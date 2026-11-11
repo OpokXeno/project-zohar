@@ -33,6 +33,7 @@
 #include "ov01/data_eth_name_get.h"
 #include "ov01/data_unit_org_get.h"
 #include "menu_shop.h"
+#include "x1_text.h"
 
 /* Shop state machine (MenuShopWorkData.state / nextState). */
 enum {
@@ -714,142 +715,89 @@ static void MenuShopParameter(TskObject *task, void *data);
 static void MenuShopLine(TskObject *task, void *data);
 static void MenuShopModelMain(TskObject *task, void *data);
 
-extern const char x1_menuShopBulletTitleText[];
 extern const MenuShopSortTable x1_menuShopRecordSortTable;
 extern const char x1_menuShopDebugModeFormat[];
 extern const char x1_menuShopDebugCategoryFormat[];
 extern const char x1_menuShopDebugListFormat[];
 extern const char x1_menuShopDebugUnitSelectionFormat[];
-extern const char *const x1_menuShopMainPromptTexts[4];
-extern const char *const x1_menuShopQuantityPromptTexts[4];
-extern const char *const x1_menuShopUnitCountPromptTexts[3];
-extern const char *const x1_menuShopFramePromptTexts[4];
-extern const char *const x1_menuShopPurchasedPromptTexts[3];
-extern const char *const x1_menuShopExchangePromptTexts[8];
+extern const char *x1_menuShopMainPromptTexts[4];
+extern const char *x1_menuShopQuantityPromptTexts[4];
+extern const char *x1_menuShopUnitCountPromptTexts[3];
+extern const char *x1_menuShopFramePromptTexts[4];
+extern const char *x1_menuShopPurchasedPromptTexts[3];
+extern const char *x1_menuShopExchangePromptTexts[8];
 extern const char *x1_menuShopMakerNames[2];
 extern const char x1_menuShopBlankText[];
-extern const char x1_menuShopPeriodText[];
 extern char x1_menuShopPeriodEndText[];
-extern const char x1_menuShopTargetTagText[];
 extern const MenuShopIconIds x1_menuShopIconSpriteTable;
 extern const float x1_menuShopIconScaleGrowStep;
 extern const float x1_menuShopIconScaleShrinkStep;
 extern const MenuShopParameterDigits8 x1_menuShopCharacterDigitsTable[];
 extern MenuShopParameterDigits7 x1_menuShopAgwsDigitsTable[];
-extern const char x1_menuShopPayText[];
-extern const char x1_menuShopMenuTagText[];
-extern const char x1_menuShopSelectTagText[];
 extern const MenuShopSortOptionTable x1_menuShopSortOptionTable;
 extern const MenuShopRowCountTable x1_menuShopRowCountTable;
 extern const DoublewordAlignedVector4 x1_menuShopModelCameraVector;
 extern const char x1_menuShopDataPath[];
-extern const char x1_menuShopHyamsMakerText[];
-extern const char x1_menuShopVectorMakerText[];
-extern const char x1_menuShopAgwsWeaponsText[24];
-extern const char x1_menuShopAgwsAmmoText[16];
-extern const char x1_MenuShopSellText[5];
-extern const char x1_MenuShopItemsText[6];
-extern const char x1_menuShopBuyFrameText[16];
-extern const char x1_menuShopCharacterAccessoriesText[24];
-extern const char x1_MenuShopCardsText[6];
-extern const char x1_menuShopFhpRestorationText[16];
-extern const char x1_menuShopAgwsText[16];
-extern const char x1_menuShopBuyGeneratorText[16];
-extern const char x1_menuShopCharacterAmmoText[16];
-extern const char x1_menuShopAgwsTuningText[16];
-extern const char x1_menuShopCharacterWeaponsText[24];
-extern const char x1_menuShopAgwsAccessoriesText[24];
-extern const char x1_MenuShopStoreText[5];
-extern const char x1_MenuShopBuyText[4];
-extern const char x1_menuShopQuitText[8];
-extern const char x1_menuShopBuyGeneratorCommandText[16];
-extern const char x1_menuShopRestoreFhpText[16];
-extern const char x1_menuShopSellItPromptText[16];
-extern const char x1_menuShopBuyItPromptText[24];
-extern const char x1_menuShopYesNoText[8];
-extern const char x1_menuShopRestoreItPromptText[16];
-extern const char x1_menuShopStockColumnText[16];
-extern const char x1_menuShopPriceColumnText[16];
-extern const char x1_menuShopMoneyText[8];
-extern const char x1_menuShopTargetText[8];
-extern const char x1_menuShopPriceText[8];
-extern const char x1_menuShopEquipText[8];
-extern const char x1_menuShopStockText[8];
-extern const char x1_menuShopResultText[8];
-extern const char x1_menuShopTotalText[8];
-extern const char x1_menuShopAglText[8];
-extern const char x1_menuShopEatkText[8];
-extern const char x1_menuShopVitText[8];
-extern const char x1_menuShopDexText[8];
-extern const char x1_menuShopStrText[8];
-extern const char x1_menuShopEvaText[8];
-extern const char x1_menuShopEdefText[8];
-extern const char x1_menuShopParmText[8];
-extern const char x1_menuShopFhpText[8];
-extern const char x1_menuShopDpowText[8];
-extern const char x1_menuShopWaglText[8];
-extern const char x1_menuShopEarmText[8];
-extern const char x1_menuShopTuneAgwsText[16];
-extern const char x1_menuShopBuyItemsWeaponsText[24];
-extern const char x1_menuShopSellItemsWeaponsText[24];
-extern const char x1_MenuShopQuitText[6];
-extern const char x1_menuShopQuantityPromptText[32];
-extern const char x1_MenuShopSelectText[8];
-extern const char x1_menuShopSellItemsText[16];
-extern const char x1_menuShopBuyItemsText[16];
-extern const char x1_menuShopRestoreFhpDescriptionText[24];
-extern const char x1_menuShopBuyGeneratorDescriptionText[32];
-extern const char x1_menuShopBuyFrameDescriptionText[24];
-extern const char x1_MenuShopIsText[5];
-extern const char x1_MenuShopGoldUnitText[3];
-extern const char x1_MenuShopSoldText[8];
-extern const char x1_MenuShopPeriodText[3];
 
-/* The texts and tables of the shop. */
-const char x1_menuShopPriceListTitleText[40] = "List                   Price";
+static const char *msg00_0_0036DAF0[16] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_STORE_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELL_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_ITEMS_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_CHARACTER_WEAPONS_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_CHARACTER_ACCESSORIES_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_CHARACTER_AMMO_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGWS_WEAPONS_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGWS_ACCESSORIES_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGWS_AMMO_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGWS_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_CARDS_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGWS_TUNING_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_FHP_RESTORATION_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_FRAME_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_GENERATOR_TEXT)};
 
-static const char *msg00_0_0036DAF0[16] = {x1_MenuShopStoreText,
-                                           x1_MenuShopBuyText,
-                                           x1_MenuShopSellText,
-                                           x1_MenuShopItemsText,
-                                           x1_menuShopCharacterWeaponsText,
-                                           x1_menuShopCharacterAccessoriesText,
-                                           x1_menuShopCharacterAmmoText,
-                                           x1_menuShopAgwsWeaponsText,
-                                           x1_menuShopAgwsAccessoriesText,
-                                           x1_menuShopAgwsAmmoText,
-                                           x1_menuShopAgwsText,
-                                           x1_MenuShopCardsText,
-                                           x1_menuShopAgwsTuningText,
-                                           x1_menuShopFhpRestorationText,
-                                           x1_menuShopBuyFrameText,
-                                           x1_menuShopBuyGeneratorText};
+static const char *msg00_1_0036DB30[8] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELL_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGWS_TUNING_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT_2),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_FRAME_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_GENERATOR_COMMAND_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_RESTORE_FHP_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT_2)};
 
-static const char *msg00_1_0036DB30[8] = {x1_MenuShopBuyText,        x1_MenuShopSellText,
-                                          x1_menuShopAgwsTuningText, x1_menuShopQuitText,
-                                          x1_menuShopBuyFrameText,   x1_menuShopBuyGeneratorCommandText,
-                                          x1_menuShopRestoreFhpText, x1_menuShopQuitText};
+static const char *msg01_2_0036DB50[4] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_IT_PROMPT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELL_IT_PROMPT_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_RESTORE_IT_PROMPT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_YES_NO_TEXT)};
 
-static const char *msg01_2_0036DB50[4] = {x1_menuShopBuyItPromptText, x1_menuShopSellItPromptText,
-                                          x1_menuShopRestoreItPromptText, x1_menuShopYesNoText};
+static const char *msg00_4_0036DB60[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_PRICE_COLUMN_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_STOCK_COLUMN_TEXT)};
 
-static const char *msg00_4_0036DB60[] = {x1_menuShopPriceColumnText, x1_menuShopStockColumnText};
+static const char *msg00_5_0036DB68[5] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_STOCK_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_MONEY_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_TARGET_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EQUIP_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_PRICE_TEXT)};
 
-static const char *msg00_5_0036DB68[5] = {x1_menuShopStockText, x1_menuShopMoneyText, x1_menuShopTargetText,
-                                          x1_menuShopEquipText, x1_menuShopPriceText};
+static const char *msg00_6[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELL_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_PAY_TEXT)};
 
-static const char *msg00_6[3] = {x1_MenuShopBuyText, x1_MenuShopSellText, x1_menuShopPayText};
+static const char *msg01_7[4] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_STOCK_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_TOTAL_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_MONEY_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_RESULT_TEXT)};
 
-static const char *msg01_7[4] = {x1_menuShopStockText, x1_menuShopTotalText, x1_menuShopMoneyText,
-                                 x1_menuShopResultText};
+static const char *msg01_8_0036DBA0[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_MONEY_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_RESULT_TEXT)};
 
-static const char *msg01_8_0036DBA0[] = {x1_menuShopMoneyText, x1_menuShopResultText};
+static const char *msg00_9[7] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_STR_TEXT),  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_VIT_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EATK_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EDEF_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_DEX_TEXT),  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EVA_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGL_TEXT)};
 
-static const char *msg00_9[7] = {x1_menuShopStrText, x1_menuShopVitText, x1_menuShopEatkText, x1_menuShopEdefText,
-                                 x1_menuShopDexText, x1_menuShopEvaText, x1_menuShopAglText};
-
-static const char *msg01_10[6] = {x1_menuShopFhpText,  x1_menuShopDpowText, x1_menuShopParmText,
-                                  x1_menuShopEarmText, x1_menuShopAglText,  x1_menuShopWaglText};
+static const char *msg01_10[6] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_FHP_TEXT),  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_DPOW_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_PARM_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EARM_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_AGL_TEXT),  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_WAGL_TEXT)};
 
 AgwsParaDisplay x1_MenuShopPara = {.value = {0, 0, 0, 0, 0, 0, 0}};
 
@@ -1266,7 +1214,7 @@ static void MenuShopInfo(TskObject *task, void *data) {
                 if (MenuShopWork->equipmentId != 0)
                     x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataEngNameGet)(MenuShopWork->equipmentId));
             }
-            x1_eMessageCat(x1_menuShopPeriodText);
+            x1_eMessageCat(x1_text(X1_TEXT_MAIN_MENU_SHOP_PERIOD_TEXT_2));
         } else {
             x1_eMessageCpy(work->message, x1_menuShopBlankText);
         }
@@ -1337,7 +1285,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
             work->menus[i].window.height = 102;
             work->menus[i].window.close_callback_arg = &work->menus[i].panel;
             work->menus[i].window.close_callback = x1_MenuSelectWindow;
-            work->menus[i].window.tag_id = x1_menuShopMenuTagText;
+            work->menus[i].window.tag_id = x1_text(X1_TEXT_MAIN_MENU_SHOP_MENU_TAG_TEXT);
             work->menus[i].panel.x1_cursor = 0;
             work->menus[i].panel.commands = MenuShopSelectListMake(work, i);
             work->menus[i].panel.rows = 2;
@@ -1351,7 +1299,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
             work->choices[i].window.width = 169;
             work->choices[i].window.height = 102;
             work->choices[i].window.style = work->depth;
-            work->choices[i].window.tag_id = x1_menuShopSelectTagText;
+            work->choices[i].window.tag_id = x1_text(X1_TEXT_MAIN_MENU_SHOP_SELECT_TAG_TEXT);
             work->choices[i].panel.text = msg01_2_0036DB50[3];
             work->choices[i].panel.heading = msg01_2_0036DB50[0];
             work->choices[i].window.close_callback_arg = &work->choices[i].panel;
@@ -1765,7 +1713,7 @@ int x1_MenuShopListChange01(int list) {
     window->height = 222;
     window->width = window_width;
     MenuShopWinSP->columns = 1;
-    MenuShopWinSP->title = x1_menuShopPriceListTitleText;
+    MenuShopWinSP->title = x1_text(X1_TEXT_MAIN_MENU_SHOP_PRICE_LIST_TITLE_TEXT);
     MenuShopWinSP->draw_flags = 7;
     MenuShopWinSP->items = x1_MenuListGet(0);
     x1_WindowSPItemChange(MenuShopWinSP);
@@ -2339,7 +2287,7 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         work->window.style = work->depth;
         work->window.width = 208;
         work->window.height = 80;
-        work->window.tag_id = x1_menuShopPayText;
+        work->window.tag_id = x1_text(X1_TEXT_MAIN_MENU_SHOP_PAY_TEXT);
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
         x1_WindowDXMain(&work->window);
         work->window.state = WINDOW_STATE_OPEN;
@@ -2482,7 +2430,7 @@ static void MenuShopEx02(TskObject *task, void *data) {
         work->ribbon.work = work->depth;
         work->ribbon.width = SHOP_PANEL_WIDTH;
         work->ribbon.height = 0x90;
-        x1_eTagFontSet(&work->label, x1_menuShopTargetTagText);
+        x1_eTagFontSet(&work->label, x1_text(X1_TEXT_MAIN_MENU_SHOP_TARGET_TAG_TEXT));
         work->label.work = work->depth + 2;
         for (i = 0; i < MenuShopWork->unitCount; i++) {
             unitIds = MenuShopWork->unitIds;
@@ -3111,7 +3059,7 @@ static void MenuShopEx2(TskObject *task, void *data) {
         work->window.y = 0x100;
         work->window.width = 0xA6;
         work->window.height = 0x1E;
-        work->window.tag_id = x1_menuShopBulletTitleText;
+        work->window.tag_id = x1_text(X1_TEXT_MAIN_MENU_SHOP_BULLET_TITLE_TEXT);
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
         x1_WindowDXMain(&work->window);
         work->window.state = WINDOW_STATE_OPEN;
@@ -3141,8 +3089,6 @@ static void MenuShopEx2(TskObject *task, void *data) {
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-/* MenuShopEx2 takes the window title by address; the string follows it in .sdata. */
-const char x1_menuShopBulletTitleText[8] = "Bullet";
 
 /*
  * Underline of the selected category. State 0 sets up the vertices; state 2
@@ -4085,88 +4031,22 @@ void x1_MenuShopMain(int shopType) {
 const DoublewordAlignedVector4 x1_menuShopModelCameraVector = {-2.0f, 1.8f, 8.5f, 1.0f};
 
 /* MenuShopInfo copies this pair and chooses the AG or VX maker prompt. */
-const char *x1_menuShopMakerNames[2] = {x1_menuShopHyamsMakerText, x1_menuShopVectorMakerText};
+const char *x1_menuShopMakerNames[2] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_HYAMS_MAKER_TEXT),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_VECTOR_MAKER_TEXT)};
 
-const char x1_menuShopBuyGeneratorText[16] = "Buy Generator ";
+const char *x1_menuShopMainPromptTexts[4] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_ITEMS_WEAPONS_TEXT),
+                                             X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELL_ITEMS_WEAPONS_TEXT),
+                                             X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_TUNE_AGWS_TEXT),
+                                             X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT)};
 
-const char x1_menuShopBuyFrameText[16] = "Buy Frame";
+const char *x1_menuShopQuantityPromptTexts[4] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_ITEMS_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELL_ITEMS_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SELECT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_QUANTITY_PROMPT_TEXT)};
 
-const char x1_menuShopFhpRestorationText[16] = "FHP Restoration";
-
-const char x1_menuShopAgwsTuningText[16] = "A.G.W.S. Tuning";
-
-const char x1_menuShopAgwsText[16] = "A.G.W.S.";
-
-const char x1_menuShopAgwsAmmoText[16] = "A.G.W.S. Ammo";
-
-const char x1_menuShopAgwsAccessoriesText[24] = "A.G.W.S. Accessories";
-
-const char x1_menuShopAgwsWeaponsText[24] = "A.G.W.S. Weapons";
-
-const char x1_menuShopCharacterAmmoText[16] = "Character Ammo";
-
-const char x1_menuShopCharacterAccessoriesText[24] = "Character Accessories";
-
-const char x1_menuShopCharacterWeaponsText[24] = "Character Weapons";
-
-const char x1_menuShopBuyItemsWeaponsText[24] = "Buy items and weapons.";
-
-const char x1_menuShopSellItemsWeaponsText[24] = "Sell items and weapons.";
-
-const char x1_menuShopTuneAgwsText[16] = "Tune A.G.W.S.";
-
-const char *const x1_menuShopMainPromptTexts[4] = {x1_menuShopBuyItemsWeaponsText, x1_menuShopSellItemsWeaponsText,
-                                                   x1_menuShopTuneAgwsText, x1_MenuShopQuitText};
-
-const char x1_menuShopBuyItemsText[16] = "Buy items.";
-
-const char x1_menuShopSellItemsText[16] = "Sell items.";
-
-/* Text: quantity.\nPress \x1E\x01 to accept. */
-const char x1_menuShopQuantityPromptText[32] = "quantity.\nPress \036\001 to accept.";
-
-const char *const x1_menuShopQuantityPromptTexts[4] = {x1_menuShopBuyItemsText, x1_menuShopSellItemsText,
-                                                       x1_MenuShopSelectText, x1_menuShopQuantityPromptText};
-
-const char x1_menuShopUnitOfText[16] = " unit(s) of ";
-
-const char x1_menuShopBuyFrameDescriptionText[24] = "Buy an A.G.W.S. Frame.";
-
-const char x1_menuShopBuyGeneratorDescriptionText[32] = "Buy an A.G.W.S. Generator.";
-
-const char x1_menuShopRestoreFhpDescriptionText[24] = "Restore A.G.W.S. FHP.";
-
-const char *const x1_menuShopFramePromptTexts[4] = {x1_menuShopBuyFrameDescriptionText,
-                                                    x1_menuShopBuyGeneratorDescriptionText,
-                                                    x1_menuShopRestoreFhpDescriptionText, x1_MenuShopQuitText};
-
-/* Text:  purchased.\x1F */
-const char x1_menuShopPurchasedText[16] = " purchased.\037";
-
-const char x1_menuShopFhpFullyRestoredText[32] = " FHP will be fully restored.";
-
-const char x1_menuShopEquippedWithText[16] = " equipped with ";
-
-const char x1_menuShopExchangeWithText[16] = "Exchange with ";
-
-const char x1_menuShopPossessiveFrameText[16] = "'s frame ";
-
-const char x1_menuShopPossessiveGeneratorText[16] = "'s generator ";
-
-const char x1_menuShopExchangedWithText[32] = "has been exchanged with ";
-
-/* Text:  FHP has been fully restored. \x1F */
-const char x1_menuShopFhpHasBeenRestoredText[32] = " FHP has been fully restored. \037";
-
-const char x1_menuShopRestoreFhpText[16] = "Restore FHP ";
-
-const char x1_menuShopBuyGeneratorCommandText[16] = "Buy Generator";
-
-const char x1_menuShopRestoreItPromptText[16] = " Restore it\?";
-
-const char x1_menuShopSellItPromptText[16] = " Sell it\?";
-
-const char x1_menuShopBuyItPromptText[24] = " Buy it\?";
+const char *x1_menuShopFramePromptTexts[4] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_FRAME_DESCRIPTION_TEXT),
+                                              X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_BUY_GENERATOR_DESCRIPTION_TEXT),
+                                              X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_RESTORE_FHP_DESCRIPTION_TEXT),
+                                              X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT)};
 
 const MenuShopSortOptionTable x1_menuShopSortOptionTable = {
     .entries = {{.type = 1, .unmodeled_01 = {0, 0, 0}, .order = 0},
@@ -4181,12 +4061,6 @@ const MenuShopSortOptionTable x1_menuShopSortOptionTable = {
 
 const MenuShopRowCountTable x1_menuShopRowCountTable = {
     .values = {11, 9, 9, 9, 6, 9, 9, 4, 3, 11, 7, 9, 9, 6, 9, 9, 4, 3}};
-
-/* Text: List{x 653}{x 524}Stock */
-const char x1_menuShopStockColumnText[16] = "List\003\215\003\014Stock";
-
-/* Text: List{x 653}{x 536}Price */
-const char x1_menuShopPriceColumnText[16] = "List\003\215\003\030Price";
 
 const char x1_menuShopDebugModeFormat[16] = "tra  %3d";
 
@@ -4204,89 +4078,24 @@ const float x1_menuShopIconScaleShrinkStep = 0.20000000298023224f;
 
 const char x1_menuShopBlankText[8] = "";
 
-const char x1_menuShopPeriodText[8] = ".";
-
-const char x1_menuShopQuitText[8] = "Quit";
-
-const char x1_menuShopYesNoText[8] = "Yes\nNo";
-
-const char x1_menuShopMenuTagText[8] = "Menu";
-
-const char x1_menuShopSelectTagText[8] = "Select";
-
-/* Text: \x01Price */
-const char x1_menuShopPriceText[8] = "\001Price";
-
-/* Text: \x01Equip */
-const char x1_menuShopEquipText[8] = "\001Equip";
-
-/* Text: \x01Target */
-const char x1_menuShopTargetText[8] = "\001Target";
-
-/* Text: \x01Money */
-const char x1_menuShopMoneyText[8] = "\001Money";
-
-/* Text: \x01Stock */
-const char x1_menuShopStockText[8] = "\001Stock";
-
-const char x1_menuShopPayText[8] = "Pay";
-
-/* Text: \x01Result */
-const char x1_menuShopResultText[8] = "\001Result";
-
-/* Text: \x01Total */
-const char x1_menuShopTotalText[8] = "\001Total";
-
-const char x1_menuShopTargetTagText[8] = "Target";
-
-/* Text: \x01AGL */
-const char x1_menuShopAglText[8] = "\001AGL";
-
-/* Text: \x01EVA */
-const char x1_menuShopEvaText[8] = "\001EVA";
-
-/* Text: \x01DEX */
-const char x1_menuShopDexText[8] = "\001DEX";
-
-/* Text: \x01EDEF */
-const char x1_menuShopEdefText[8] = "\001EDEF";
-
-/* Text: \x01EATK */
-const char x1_menuShopEatkText[8] = "\001EATK";
-
-/* Text: \x01VIT */
-const char x1_menuShopVitText[8] = "\001VIT";
-
-/* Text: \x01STR */
-const char x1_menuShopStrText[8] = "\001STR";
-
-/* Text: \x01WAGL */
-const char x1_menuShopWaglText[8] = "\001WAGL";
-
-/* Text: \x01EARM */
-const char x1_menuShopEarmText[8] = "\001EARM";
-
-/* Text: \x01PARM */
-const char x1_menuShopParmText[8] = "\001PARM";
-
-/* Text: \x01DPOW */
-const char x1_menuShopDpowText[8] = "\001DPOW";
-
-/* Text: \x01FHP */
-const char x1_menuShopFhpText[8] = "\001FHP";
-
 const MenuShopParameterDigits8 x1_menuShopCharacterDigitsTable[1] = {{.digits = {3, 3, 3, 3, 2, 2, 2, 3}}};
 
-const char *const x1_menuShopUnitCountPromptTexts[3] = {x1_MenuShopIsText, x1_MenuShopGoldUnitText,
-                                                        x1_menuShopUnitOfText};
+const char *x1_menuShopUnitCountPromptTexts[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_IS_TEXT),
+                                                  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_GOLD_UNIT_TEXT),
+                                                  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_UNIT_OF_TEXT)};
 
-const char *const x1_menuShopPurchasedPromptTexts[3] = {x1_menuShopUnitOfText, x1_menuShopPurchasedText,
-                                                        x1_MenuShopSoldText};
+const char *x1_menuShopPurchasedPromptTexts[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_UNIT_OF_TEXT),
+                                                  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_PURCHASED_TEXT),
+                                                  X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_SOLD_TEXT)};
 
-const char *const x1_menuShopExchangePromptTexts[8] = {
-    x1_menuShopFhpFullyRestoredText, x1_menuShopEquippedWithText,      x1_MenuShopPeriodText,
-    x1_menuShopExchangeWithText,     x1_menuShopPossessiveFrameText,   x1_menuShopPossessiveGeneratorText,
-    x1_menuShopExchangedWithText,    x1_menuShopFhpHasBeenRestoredText};
+const char *x1_menuShopExchangePromptTexts[8] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_FHP_FULLY_RESTORED_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EQUIPPED_WITH_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_PERIOD_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EXCHANGE_WITH_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_POSSESSIVE_FRAME_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_POSSESSIVE_GENERATOR_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_EXCHANGED_WITH_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SHOP_FHP_HAS_BEEN_RESTORED_TEXT)};
 
 const MenuShopSortTable x1_menuShopRecordSortTable = {{{ShopData.records[0].ids, 1, 20},
                                                        {ShopData.records[1].ids, 3, 20},
@@ -4304,35 +4113,97 @@ const MenuShopIconIds x1_menuShopIconSpriteTable = {
     {0x0109, 0x010a, 0x0322, 0x0324, 0x0325, 0x0328, 0x0326, 0x0327, 0x0329, 0x032a, 0x0323}};
 
 /* Text: . \x1F */
-char x1_menuShopPeriodEndText[8] = ". \037";
+char x1_menuShopPeriodEndText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_SHOP_PERIOD_END_TEXT);
 
 MenuShopParameterDigits7 x1_menuShopAgwsDigitsTable[1] = {{{4, 3, 3, 3, 2, 2, 3}}};
 
-const char x1_menuShopHyamsMakerText[40] = "Hyams Heavy Industries - AG Series";
-
-const char x1_menuShopVectorMakerText[32] = "Vector Industries - VX Series";
-
-/* The original kept these texts of the shop in the settlement screen's object
- * (seisan_count_init1.c), which no longer carries them; the shop is their only user. */
-const char x1_MenuShopCardsText[6] = "Cards";
-
-const char x1_MenuShopItemsText[6] = "Items";
-
-const char x1_MenuShopSellText[5] = "Sell";
-
-const char x1_MenuShopBuyText[4] = "Buy";
-
-const char x1_MenuShopStoreText[5] = "Shop";
-
-const char x1_MenuShopQuitText[6] = "Quit.";
-
-const char x1_MenuShopSelectText[8] = "Select ";
-
-const char x1_MenuShopIsText[5] = " is ";
-
-const char x1_MenuShopGoldUnitText[3] = "G.";
-
-/* Text:  sold.\x1F */
-const char x1_MenuShopSoldText[8] = " sold.\037";
-
-const char x1_MenuShopPeriodText[3] = ".\n";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[0], X1_TEXT_MAIN_MENU_SHOP_STORE_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[1], X1_TEXT_MAIN_MENU_SHOP_BUY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[2], X1_TEXT_MAIN_MENU_SHOP_SELL_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[3], X1_TEXT_MAIN_MENU_SHOP_ITEMS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[4], X1_TEXT_MAIN_MENU_SHOP_CHARACTER_WEAPONS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[5], X1_TEXT_MAIN_MENU_SHOP_CHARACTER_ACCESSORIES_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[6], X1_TEXT_MAIN_MENU_SHOP_CHARACTER_AMMO_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[7], X1_TEXT_MAIN_MENU_SHOP_AGWS_WEAPONS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[8], X1_TEXT_MAIN_MENU_SHOP_AGWS_ACCESSORIES_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[9], X1_TEXT_MAIN_MENU_SHOP_AGWS_AMMO_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[10], X1_TEXT_MAIN_MENU_SHOP_AGWS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[11], X1_TEXT_MAIN_MENU_SHOP_CARDS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[12], X1_TEXT_MAIN_MENU_SHOP_AGWS_TUNING_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[13], X1_TEXT_MAIN_MENU_SHOP_FHP_RESTORATION_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[14], X1_TEXT_MAIN_MENU_SHOP_BUY_FRAME_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAF0[15], X1_TEXT_MAIN_MENU_SHOP_BUY_GENERATOR_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[0], X1_TEXT_MAIN_MENU_SHOP_BUY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[1], X1_TEXT_MAIN_MENU_SHOP_SELL_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[2], X1_TEXT_MAIN_MENU_SHOP_AGWS_TUNING_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[3], X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT_2),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[4], X1_TEXT_MAIN_MENU_SHOP_BUY_FRAME_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[5], X1_TEXT_MAIN_MENU_SHOP_BUY_GENERATOR_COMMAND_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[6], X1_TEXT_MAIN_MENU_SHOP_RESTORE_FHP_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DB30[7], X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT_2),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DB50[0], X1_TEXT_MAIN_MENU_SHOP_BUY_IT_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DB50[1], X1_TEXT_MAIN_MENU_SHOP_SELL_IT_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DB50[2], X1_TEXT_MAIN_MENU_SHOP_RESTORE_IT_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DB50[3], X1_TEXT_MAIN_MENU_SHOP_YES_NO_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036DB60[0], X1_TEXT_MAIN_MENU_SHOP_PRICE_COLUMN_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036DB60[1], X1_TEXT_MAIN_MENU_SHOP_STOCK_COLUMN_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_5_0036DB68[0], X1_TEXT_MAIN_MENU_SHOP_STOCK_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_5_0036DB68[1], X1_TEXT_MAIN_MENU_SHOP_MONEY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_5_0036DB68[2], X1_TEXT_MAIN_MENU_SHOP_TARGET_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_5_0036DB68[3], X1_TEXT_MAIN_MENU_SHOP_EQUIP_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_5_0036DB68[4], X1_TEXT_MAIN_MENU_SHOP_PRICE_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_6[0], X1_TEXT_MAIN_MENU_SHOP_BUY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_6[1], X1_TEXT_MAIN_MENU_SHOP_SELL_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_6[2], X1_TEXT_MAIN_MENU_SHOP_PAY_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_7[0], X1_TEXT_MAIN_MENU_SHOP_STOCK_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_7[1], X1_TEXT_MAIN_MENU_SHOP_TOTAL_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_7[2], X1_TEXT_MAIN_MENU_SHOP_MONEY_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_7[3], X1_TEXT_MAIN_MENU_SHOP_RESULT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_8_0036DBA0[0], X1_TEXT_MAIN_MENU_SHOP_MONEY_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_8_0036DBA0[1], X1_TEXT_MAIN_MENU_SHOP_RESULT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[0], X1_TEXT_MAIN_MENU_SHOP_STR_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[1], X1_TEXT_MAIN_MENU_SHOP_VIT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[2], X1_TEXT_MAIN_MENU_SHOP_EATK_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[3], X1_TEXT_MAIN_MENU_SHOP_EDEF_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[4], X1_TEXT_MAIN_MENU_SHOP_DEX_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[5], X1_TEXT_MAIN_MENU_SHOP_EVA_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_9[6], X1_TEXT_MAIN_MENU_SHOP_AGL_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_10[0], X1_TEXT_MAIN_MENU_SHOP_FHP_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_10[1], X1_TEXT_MAIN_MENU_SHOP_DPOW_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_10[2], X1_TEXT_MAIN_MENU_SHOP_PARM_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_10[3], X1_TEXT_MAIN_MENU_SHOP_EARM_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_10[4], X1_TEXT_MAIN_MENU_SHOP_AGL_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_10[5], X1_TEXT_MAIN_MENU_SHOP_WAGL_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopMakerNames[0], X1_TEXT_MAIN_MENU_SHOP_HYAMS_MAKER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopMakerNames[1], X1_TEXT_MAIN_MENU_SHOP_VECTOR_MAKER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopMainPromptTexts[0], X1_TEXT_MAIN_MENU_SHOP_BUY_ITEMS_WEAPONS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopMainPromptTexts[1], X1_TEXT_MAIN_MENU_SHOP_SELL_ITEMS_WEAPONS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopMainPromptTexts[2], X1_TEXT_MAIN_MENU_SHOP_TUNE_AGWS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopMainPromptTexts[3], X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopQuantityPromptTexts[0], X1_TEXT_MAIN_MENU_SHOP_BUY_ITEMS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopQuantityPromptTexts[1], X1_TEXT_MAIN_MENU_SHOP_SELL_ITEMS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopQuantityPromptTexts[2], X1_TEXT_MAIN_MENU_SHOP_SELECT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopQuantityPromptTexts[3], X1_TEXT_MAIN_MENU_SHOP_QUANTITY_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopFramePromptTexts[0], X1_TEXT_MAIN_MENU_SHOP_BUY_FRAME_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopFramePromptTexts[1], X1_TEXT_MAIN_MENU_SHOP_BUY_GENERATOR_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopFramePromptTexts[2], X1_TEXT_MAIN_MENU_SHOP_RESTORE_FHP_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopFramePromptTexts[3], X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopUnitCountPromptTexts[0], X1_TEXT_MAIN_MENU_SHOP_IS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopUnitCountPromptTexts[1], X1_TEXT_MAIN_MENU_SHOP_GOLD_UNIT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopUnitCountPromptTexts[2], X1_TEXT_MAIN_MENU_SHOP_UNIT_OF_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopPurchasedPromptTexts[0], X1_TEXT_MAIN_MENU_SHOP_UNIT_OF_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopPurchasedPromptTexts[1], X1_TEXT_MAIN_MENU_SHOP_PURCHASED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopPurchasedPromptTexts[2], X1_TEXT_MAIN_MENU_SHOP_SOLD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[0], X1_TEXT_MAIN_MENU_SHOP_FHP_FULLY_RESTORED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[1], X1_TEXT_MAIN_MENU_SHOP_EQUIPPED_WITH_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[2], X1_TEXT_MAIN_MENU_SHOP_PERIOD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[3], X1_TEXT_MAIN_MENU_SHOP_EXCHANGE_WITH_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[4], X1_TEXT_MAIN_MENU_SHOP_POSSESSIVE_FRAME_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[5], X1_TEXT_MAIN_MENU_SHOP_POSSESSIVE_GENERATOR_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[6], X1_TEXT_MAIN_MENU_SHOP_EXCHANGED_WITH_TEXT),
+    X1_TEXT_POINTER_CELL(x1_menuShopExchangePromptTexts[7], X1_TEXT_MAIN_MENU_SHOP_FHP_HAS_BEEN_RESTORED_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_menuShopPeriodEndText, X1_TEXT_MAIN_MENU_SHOP_PERIOD_END_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

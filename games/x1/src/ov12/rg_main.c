@@ -27,6 +27,7 @@
 #include "ov12/xrg_sysinit.h"
 #include "ov12/xrg_v_log.h"
 #include "rg_main.h"
+#include "x1_text.h"
 
 /* libgcc float-to-double helper (shared.h cannot declare it: main/matrix_print.c uses another result type). */
 extern double fptodp(float value);
@@ -281,40 +282,6 @@ static void _GetEnemyChar(RgBattleInitPlayer *names, int player) {
     strcpy(names[player].actorName, x1_RgActorCharIDToName(charId));
 }
 
-const char x1_mainWeaponNameSmg32Vx[] = "SMG32VX";
-
-const char x1_mainWeaponNameBa15Vx[] = "BA15VX";
-
-const char x1_mainWeaponNameSmp53Ag[] = "SMP53AG";
-
-const char x1_mainWeaponNameDlc02Ag4[] = "DLC02AG4";
-
-const char x1_mainWeaponNameUnarmed[] = "UNARMED";
-
-const char x1_mainWeaponNameCb85Vx[] = "CB85VX";
-
-const char x1_mainWeaponNameHmpAg5[] = "HMP-AG5";
-
-const char x1_mainWeaponNameHggAg5[] = "HGG-AG5";
-
-const char x1_mainWeaponNameBmpAg5[] = "BMP-AG5";
-
-const char x1_mainWeaponNameHg75Vx[] = "HG75VX";
-
-const char x1_mainWeaponNameEcm1Vx[] = "ECM1-VX";
-
-const char x1_mainWeaponNameLg10Ag[] = "LG10AG";
-
-const char x1_mainWeaponNameBsw13Ag[] = "BSW13AG";
-
-const char x1_mainWeaponNameAirdAg2[] = "AIRD-AG2";
-
-const char x1_mainWeaponNameFlm64Ag[] = "FLM64AG";
-
-const char x1_mainWeaponNameLg24Vx[] = "LG24VX";
-
-const char x1_mainWeaponNameBmp45Vx[] = "BMP45VX";
-
 /*
  * Fills the player slot with the hard-mode enemy of stage. Stages 9999 and 9998
  * select the special opponents; other stages use a normal enemy.
@@ -323,39 +290,39 @@ static void _GetHardEnemyChar(RgBattleInitPlayer *names, int player, unsigned in
     switch (stage) {
     case 0:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(2));
-        strcpy(names[player].weapons.names[0], x1_mainWeaponNameSmg32Vx);
-        strcpy(names[player].weapons.names[1], x1_mainWeaponNameBa15Vx);
-        strcpy(names[player].weapons.names[2], x1_mainWeaponNameSmp53Ag);
+        strcpy(names[player].weapons.names[0], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_SMG32_VX));
+        strcpy(names[player].weapons.names[1], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_BA15_VX));
+        strcpy(names[player].weapons.names[2], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_SMP53_AG));
         break;
     case 1:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(3));
-        strcpy(names[player].weapons.names[0], x1_mainWeaponNameDlc02Ag4);
-        strcpy(names[player].weapons.names[1], x1_mainWeaponNameUnarmed);
-        strcpy(names[player].weapons.names[2], x1_mainWeaponNameCb85Vx);
+        strcpy(names[player].weapons.names[0], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_DLC02_AG4));
+        strcpy(names[player].weapons.names[1], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_UNARMED));
+        strcpy(names[player].weapons.names[2], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_CB85_VX));
         break;
     case 2:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(1));
-        strcpy(names[player].weapons.names[0], x1_mainWeaponNameHmpAg5);
-        strcpy(names[player].weapons.names[1], x1_mainWeaponNameHggAg5);
-        strcpy(names[player].weapons.names[2], x1_mainWeaponNameBmpAg5);
+        strcpy(names[player].weapons.names[0], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_HMP_AG5));
+        strcpy(names[player].weapons.names[1], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_HGG_AG5));
+        strcpy(names[player].weapons.names[2], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_BMP_AG5));
         break;
     case 3:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(4));
-        strcpy(names[player].weapons.names[0], x1_mainWeaponNameHg75Vx);
-        strcpy(names[player].weapons.names[1], x1_mainWeaponNameHg75Vx);
-        strcpy(names[player].weapons.names[2], x1_mainWeaponNameEcm1Vx);
+        strcpy(names[player].weapons.names[0], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_HG75_VX));
+        strcpy(names[player].weapons.names[1], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_HG75_VX));
+        strcpy(names[player].weapons.names[2], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_ECM1_VX));
         break;
     case 9999:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(5));
-        strcpy(names[player].weapons.names[0], x1_mainWeaponNameLg10Ag);
-        strcpy(names[player].weapons.names[1], x1_mainWeaponNameBsw13Ag);
-        strcpy(names[player].weapons.names[2], x1_mainWeaponNameAirdAg2);
+        strcpy(names[player].weapons.names[0], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_LG10_AG));
+        strcpy(names[player].weapons.names[1], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_BSW13_AG));
+        strcpy(names[player].weapons.names[2], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_AIRD_AG2));
         break;
     case 9998:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(0));
-        strcpy(names[player].weapons.names[0], x1_mainWeaponNameFlm64Ag);
-        strcpy(names[player].weapons.names[1], x1_mainWeaponNameLg24Vx);
-        strcpy(names[player].weapons.names[2], x1_mainWeaponNameBmp45Vx);
+        strcpy(names[player].weapons.names[0], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_FLM64_AG));
+        strcpy(names[player].weapons.names[1], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_LG24_VX));
+        strcpy(names[player].weapons.names[2], x1_text(X1_TEXT_OV12_MAIN_WEAPON_NAME_BMP45_VX));
         break;
     default: _GetEnemyChar(names, player); break;
     }
@@ -594,8 +561,6 @@ static void _DisposeBattleDatas(void) {
 /* The pause banner's blend colour: r, g, b, a = 0x5A, 0x5A, 0x5A, 0x7F. */
 static const XrgPaint2DRGBA x1_mainPauseColor = {0x5A, 0x5A, 0x5A, 0x7F};
 
-const char x1_mainPauseText[] = "PAUSE";
-
 /* Draws the PAUSE banner, its panel and text, when the weapon font and paint handle exist. */
 static void _DispPause(void) {
     XrgPaint2D *paint;
@@ -610,11 +575,9 @@ static void _DispPause(void) {
         x1_XrgPaint2DAlpha(paint, 2);
         x1_XrgPaint2DColor(paint, &x1_mainPauseColor);
         x1_XrgPaint2DDrawXYWH(paint, 0, 0xE4, 0xCE, 0x38, 0x18);
-        x1_RgFontStr(paint, font, x1_mainPauseText, 0xEC, 0xD2, 0);
+        x1_RgFontStr(paint, font, x1_text(X1_TEXT_OV12_MAIN_PAUSE_TEXT), 0xEC, 0xD2, 0);
     }
 }
-
-const char x1_mainHardModeText[] = "HARD MODE";
 
 static void _disp_hardmode(void) {
     RgFont *weaponFont;
@@ -623,7 +586,7 @@ static void _disp_hardmode(void) {
     if (weaponFont == 0) {
         return;
     }
-    x1_RgFontStr(x1_InstanceOfXrgPaint2D(), weaponFont, x1_mainHardModeText, 8, 0x64, 0);
+    x1_RgFontStr(x1_InstanceOfXrgPaint2D(), weaponFont, x1_text(X1_TEXT_OV12_MAIN_HARD_MODE_TEXT), 8, 0x64, 0);
 }
 
 const char x1_mainAssertBattleMgrNotNil[] = "pMgr != NIL";

@@ -14,6 +14,7 @@
 #include "main/ssd_1.h"
 #include "main/xgl_cd.h"
 #include "zohar/zmem.h"
+#include "x1_text.h"
 
 /*
  * Card master file (card.dat): CardFread loads it to CARD_DATA_BUFFER.
@@ -961,7 +962,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_nmlModelSetLight(&x1_auColor, &x1_asDir);
     }
     x1_xglFontPrint(0, 0, 0, "\031\003");
-    x1_xglFontPrint(216, 175, CARD_TEXT_COLOR, " Options");
+    x1_xglFontPrint(216, 175, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_OPTIONS));
     position[1] = 0.0098f;
     x1_xglMatrixTrans(placement, matrix, position);
     x1_xglMatrixScale(placement, placement, scale);
@@ -977,7 +978,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_nmlModelSetLight(&x1_auColor, &x1_asDir);
     }
     x1_xglFontPrint(0, 0, 0, "\031\003");
-    x1_xglFontPrint(196, 213, CARD_TEXT_COLOR, "   End Phase");
+    x1_xglFontPrint(196, 213, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_END_PHASE));
     position[1] = 0.3f;
     x1_xglMatrixTrans(placement, matrix, position);
     x1_xglMatrixScale(placement, placement, scale);
@@ -993,7 +994,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_nmlModelSetLight(&x1_auColor, &x1_asDir);
     }
     x1_xglFontPrint(0, 0, 0, "\031\003");
-    x1_xglFontPrint(206, 251, CARD_TEXT_COLOR, " Game Over");
+    x1_xglFontPrint(206, 251, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_GAME_OVER));
     position[1] = -0.2792f;
     x1_xglMatrixTrans(placement, matrix, position);
     x1_xglMatrixScale(placement, placement, scale);
@@ -1011,9 +1012,9 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         }
         x1_xglFontPrint(0, 0, 0, "\031\003");
         if (work->save->flags & CARD_SAVE_AUTO_P1)
-            x1_xglFontPrint(360, 155, CARD_TEXT_COLOR, "1P: Auto");
+            x1_xglFontPrint(360, 155, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N1P_AUTO));
         else
-            x1_xglFontPrint(360, 155, CARD_TEXT_COLOR, "1P: Manual");
+            x1_xglFontPrint(360, 155, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N1P_MANUAL));
         position[1] = 0.4415f;
         x1_xglMatrixTrans(placement, matrix, position);
         x1_xglMatrixScale(placement, placement, scale);
@@ -1028,9 +1029,9 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         }
         x1_xglFontPrint(0, 0, 0, "\031\003");
         if (work->save->flags & CARD_SAVE_AUTO_P2)
-            x1_xglFontPrint(360, 193, CARD_TEXT_COLOR, "2P: Auto");
+            x1_xglFontPrint(360, 193, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N2P_AUTO));
         else
-            x1_xglFontPrint(360, 193, CARD_TEXT_COLOR, "2P: Manual");
+            x1_xglFontPrint(360, 193, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N2P_MANUAL));
         position[1] = 0.1509f;
         x1_xglMatrixTrans(placement, matrix, position);
         x1_xglMatrixScale(placement, placement, scale);
@@ -1045,9 +1046,9 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         }
         x1_xglFontPrint(0, 0, 0, "\031\003");
         if (!(work->save->flags & CARD_SAVE_HIDE_TURN))
-            x1_xglFontPrint(341, 230, CARD_TEXT_COLOR, " Turn indicator on");
+            x1_xglFontPrint(341, 230, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_TURN_INDICATOR_ON));
         else
-            x1_xglFontPrint(341, 230, CARD_TEXT_COLOR, " Turn indicator off");
+            x1_xglFontPrint(341, 230, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_TURN_INDICATOR_OFF));
         position[1] = -0.1376f;
         x1_xglMatrixTrans(placement, matrix, position);
         x1_xglMatrixScale(placement, placement, scale);
@@ -1062,9 +1063,9 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         }
         x1_xglFontPrint(0, 0, 0, "\031\003");
         if (!(work->save->flags & CARD_SAVE_AUTO_SPIN))
-            x1_xglFontPrint(360, 265, CARD_TEXT_COLOR, "Auto spin off");
+            x1_xglFontPrint(360, 265, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_AUTO_SPIN_OFF));
         else
-            x1_xglFontPrint(360, 265, CARD_TEXT_COLOR, "Auto spin on");
+            x1_xglFontPrint(360, 265, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_AUTO_SPIN_ON));
         position[1] = -0.40780002f;
         x1_xglMatrixTrans(placement, matrix, position);
         x1_xglMatrixScale(placement, placement, scale);
@@ -1807,7 +1808,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, selectColor.text);
                 }
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0xDE, 0x8C, CARD_TEXT_COLOR, " Game");
+                x1_xglFontPrint(0xDE, 0x8C, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_GAME));
                 position[1] = 0.6787f;
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
@@ -1822,7 +1823,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, selectColor.text);
                 }
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0xDE, 0xB1, CARD_TEXT_COLOR, " Card");
+                x1_xglFontPrint(0xDE, 0xB1, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD));
                 position[1] = 0.33f;
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
@@ -1852,7 +1853,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                 }
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0xDE, 0xFB, CARD_TEXT_COLOR, " Exit");
+                x1_xglFontPrint(0xDE, 0xFB, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_EXIT));
                 position[1] = -0.3692f;
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
@@ -1871,7 +1872,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0x7A, CARD_TEXT_COLOR, "Exhibition");
+                        x1_xglFontPrint(0x168, 0x7A, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_EXHIBITION));
                         position[1] = 0.8521f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1884,7 +1886,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0x9E, CARD_TEXT_COLOR, "Tournament");
+                        x1_xglFontPrint(0x168, 0x9E, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_TOURNAMENT));
                         position[1] = 0.5015f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1897,7 +1900,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0xC2, CARD_TEXT_COLOR, "2P Battle");
+                        x1_xglFontPrint(0x168, 0xC2, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N2P_BATTLE));
                         position[1] = 0.1509f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1910,7 +1914,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0xE8, CARD_TEXT_COLOR, "Change BG");
+                        x1_xglFontPrint(0x168, 0xE8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CHANGE_BG));
                         position[1] = -0.1976f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1923,7 +1927,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0xC2, CARD_TEXT_COLOR, "Create deck");
+                        x1_xglFontPrint(0x168, 0xC2, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CREATE_DECK));
                         position[1] = 0.1509f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1936,7 +1941,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0xE8, CARD_TEXT_COLOR, "Open card");
+                        x1_xglFontPrint(0x168, 0xE8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_OPEN_CARD));
                         position[1] = -0.1976f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1949,7 +1954,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0x10D, CARD_TEXT_COLOR, "View cards");
+                        x1_xglFontPrint(0x168, 0x10D, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_VIEW_CARDS));
                         position[1] = -0.5478f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1962,7 +1968,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0xE8, CARD_TEXT_COLOR, "Tutorial");
+                        x1_xglFontPrint(0x168, 0xE8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_TUTORIAL));
                         position[1] = -0.1976f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -1975,7 +1981,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                             x1_nmlModelSetLight(&x1_asColor, &x1_asDir);
                         }
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x168, 0x10D, CARD_TEXT_COLOR, "Help");
+                        x1_xglFontPrint(0x168, 0x10D, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_HELP));
                         position[1] = -0.5478f;
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
@@ -2375,24 +2381,28 @@ s32 x1_CardMainProc(CardGameWork *work) {
             case CARD_TOURNAMENT_STEP_OPPONENTS:
                 if (ModeExit_4) {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
-                    x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\r\0Exit game?");
+                    x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_EXIT_GAME));
                     exiting = 1;
                     switch (win12) {
                     case 1:
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "The prize is 1 Card Pack if you stop here.");
+                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_THE_PRIZE_IS_1_CARD));
                         break;
                     case 2:
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "The prize is 2 Card Packs if you stop here.");
+                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_THE_PRIZE_IS_2_CARD));
                         break;
                     case 3:
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "The prize is 3 Card Packs if you stop here.");
+                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_THE_PRIZE_IS_3_CARD));
                         break;
                     case 4:
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "The prize is 4 Card Packs if you stop here.");
+                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_THE_PRIZE_IS_4_CARD));
                         break;
                     }
                     x1_xglFontPrint(0xE0, 0x180, CARD_TEXT_COLOR, x1_ModeEndMess1);
@@ -2422,26 +2432,32 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     }
                     if (win12 == 0) {
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Select an opponent.");
-                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Is this ok?");
+                        x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_SELECT_AN_OPPONENT));
+                        x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_IS_THIS_OK));
                         x1_xglFontPrint(0xE0, 0x168, CARD_TEXT_COLOR, x1_ModeContMess1);
                     } else {
                         switch (win12) {
                         case 1:
                             x1_xglFontPrint(0, 0, 0, "\031\003");
-                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Entering the second round.");
+                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                            x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_ENTERING_THE_SECOND_ROUND));
                             break;
                         case 2:
                             x1_xglFontPrint(0, 0, 0, "\031\003");
-                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Entering the third round.");
+                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                            x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_ENTERING_THE_THIRD_ROUND));
                             break;
                         case 3:
                             x1_xglFontPrint(0, 0, 0, "\031\003");
-                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Entering the fourth round.");
+                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                            x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_ENTERING_THE_FOURTH_ROUND));
                             break;
                         case 4:
                             x1_xglFontPrint(0, 0, 0, "\031\003");
-                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Entering the final round.");
+                            x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                            x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_ENTERING_THE_FINAL_ROUND));
                             break;
                         }
                         x1_xglFontPrint(0xE0, 0x180, CARD_TEXT_COLOR, x1_ModeContMess0);
@@ -2577,14 +2593,15 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 work->models[CARD_TITLE_MODEL_SLOT].visible = 1;
                 line = 0;
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0x14, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Congratulations. Your prize is: ");
+                x1_xglFontPrint(0x14, 0x138, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CONGRATULATIONS_YOUR_PRIZE_IS));
                 if (item13[PRIZE_CARD_PACK_821] != 0) {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
                     packCount[0] = x1_ZenkakuListA[item13[PRIZE_CARD_PACK_821] * 2];
                     packCount[1] = x1_ZenkakuListA[item13[PRIZE_CARD_PACK_821] * 2 + 1];
                     packCount[2] = 0;
                     line = 1;
-                    x1_xglFontPrint(0x14, 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Card Pack #821");
+                    x1_xglFontPrint(0x14, 0x150, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PACK_821));
                     x1_xglFontPrint(0xC8, 0x150, CARD_TEXT_COLOR, packCount);
                 }
                 if (item13[PRIZE_CARD_PACK_822] != 0) {
@@ -2592,18 +2609,21 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     packCount[1] = x1_ZenkakuListA[item13[PRIZE_CARD_PACK_822] * 2 + 1];
                     packCount[2] = 0;
                     x1_xglFontPrint(0, 0, 0, "\031\003");
-                    x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Card Pack #822");
+                    x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PACK_822));
                     x1_xglFontPrint(0xC8, line * 24 + 0x150, CARD_TEXT_COLOR, packCount);
                     line++;
                 }
                 if (item13[PRIZE_PROMO_CARD] != 0) {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
-                    x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0\xA3\xB1 Promotional Card");
+                    x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_PROMOTIONAL_CARD));
                     line++;
                 }
                 if (item13[PRIZE_TUNED_CIRCUIT] != 0) {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
-                    x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Tuned Circuit");
+                    x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_TUNED_CIRCUIT));
                 }
                 if (work->command.input[0].pressed & CARD_PAD_ANY_FACE_BUTTON) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -2642,7 +2662,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_CardGameProc(0, &cldtmp, work, win12);
                 work->models[CARD_TITLE_MODEL_SLOT].visible = 1;
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0x14, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Sorry, you lost. Your prize is: ");
+                x1_xglFontPrint(0x14, 0x138, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_SORRY_YOU_LOST_YOUR_PRIZE));
                 if (win12 != 0) {
                     if (item13[PRIZE_CARD_PACK_821] != 0) {
                         packCount[0] = x1_ZenkakuListA[item13[PRIZE_CARD_PACK_821] * 2];
@@ -2650,7 +2671,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         line = 1;
                         packCount[2] = 0;
                         x1_xglFontPrint(0, 0, 0, "\031\003");
-                        x1_xglFontPrint(0x14, 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Card Pack #821");
+                        x1_xglFontPrint(0x14, 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PACK_821));
                         x1_xglFontPrint(0xC8, 0x150, CARD_TEXT_COLOR, packCount);
                     }
                     if (item13[PRIZE_CARD_PACK_822] != 0) {
@@ -2658,14 +2680,16 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         packCount[0] = x1_ZenkakuListA[item13[PRIZE_CARD_PACK_822] * 2];
                         packCount[1] = x1_ZenkakuListA[item13[PRIZE_CARD_PACK_822] * 2 + 1];
                         packCount[2] = 0;
-                        x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Card Pack #822");
+                        x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PACK_822));
                         x1_xglFontPrint(0xC8, line * 24 + 0x150, CARD_TEXT_COLOR, packCount);
                         line++;
                     }
                 } else {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
                 }
-                x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Nothing.");
+                x1_xglFontPrint(0x14, line * 24 + 0x150, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_NOTHING));
                 if (work->command.input[0].pressed & CARD_PAD_ANY_FACE_BUTTON) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     work->faseStep = CARD_TOURNAMENT_STEP_ADD_PRIZES;
@@ -2796,8 +2820,9 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     }
                 } else {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
-                    x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Select an opponent.");
-                    x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Is this ok?");
+                    x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_SELECT_AN_OPPONENT));
+                    x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_IS_THIS_OK));
                     x1_xglFontPrint(0xE0, 0x168, CARD_TEXT_COLOR, x1_ModeContMess1);
                     if (work->command.input[0].pressed & PAD_CIRCLE) {
                         work->faseStep++;
@@ -2879,11 +2904,13 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_CardGameProc(0, &cldtmp, work, 0);
                 work->models[CARD_TITLE_MODEL_SLOT].visible = 1;
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Congratulations!");
+                x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_CONGRATULATIONS));
                 if (pack16 == 1)
-                    x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Your prize is 1 Card Pack #821.");
+                    x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_YOUR_PRIZE_IS_1_CARD));
                 else
-                    x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR, "\v\x19\x03\r\0Your prize is 1 Card Pack #822.");
+                    x1_xglFontPrint(0x18, 0x150, CARD_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_YOUR_PRIZE_IS_1_CARD_2));
                 if (work->command.input[0].pressed & CARD_PAD_ANY_FACE_BUTTON) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     work->fadeOutTimer = CARD_FADE_TICKS;
@@ -2924,7 +2951,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
             }
             if (ModeExit_4) {
                 x1_xglFontPrint(0, 0, 0, "\031\003");
-                x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Exit deck building mode?");
+                x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_EXIT_DECK_BUILDING_MODE));
                 x1_xglFontPrint(0xE0, 0x168, CARD_TEXT_COLOR, x1_ModeEndMess1);
                 exiting = 1;
                 if (x1_PadData[0].half_2a & PAD_CIRCLE) {
@@ -2940,7 +2968,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 }
             } else if (Message_6 != 0) {
                 exiting = 1;
-                x1_xglFontPrint(0x18, 0x138, 0xFFFF, "\v\r\0\f\x80@@");
+                x1_xglFontPrint(0x18, 0x138, 0xFFFF, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T4F58B2E3));
                 x1_xglFontPrint(0, 0, 0, "\031\003");
                 x1_xglFontPrint(0x18, 0x138, 0xFFFF, CardErrorList[Message_6]);
                 if (work->command.input[0].pressed & CARD_PAD_ANY_FACE_BUTTON) {
@@ -3032,10 +3060,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
             case CARD_DECK_BUILD_STEP_LOAD_PROMPT:
                 if (!exiting) {
                     x1_xglFontPrint(0, 0, 0, "\031\003");
-                    x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, "\v\x19\x03\r\0Load deck?");
-                    x1_xglFontPrint(
-                        0x18, 0x168, CARD_TEXT_COLOR,
-                        "\r\x02\f\x80@@\xA1\xFB \v\x19\x03\r\0Yes\xA1\xA1\r\x02\f@@\x80\xA1\xDF \v\x19\x03\r\0No");
+                    x1_xglFontPrint(0x18, 0x138, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_LOAD_DECK));
+                    x1_xglFontPrint(0x18, 0x168, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_YES_NO));
                     x1_xglFontPrint(0x78, 0x120, CARD_TEXT_COLOR, x1_cardMenuFooterEndCode);
                     if (work->command.input[0].pressed & PAD_CIRCLE) {
                         int prevId;
@@ -3135,7 +3161,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 work->models[CARD_MODEL_DECKLIST].visible = 1;
                 /* fall through */
             case CARD_DECK_BUILD_STEP_SAVE: {
-                char saveTitle[] = "\v\x19\x03\r\0Save Mode";
+                const char *saveTitle = x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_SAVE_MODE);
 
                 status = x1_CardSaveDeckProc(exiting, &cld0, &cldtmp, work, saveTitle);
                 if (status != 0) {
@@ -3224,38 +3250,43 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
-            x1_xglFontPrint(0x30, 0x60, CARD_TEXT_COLOR, "1P Deck");
-            x1_xglFontPrint(0x48, 0x78, CARD_TEXT_COLOR, "T1");
-            x1_xglFontPrint(0x90, 0x78, CARD_TEXT_COLOR, "T2");
-            x1_xglFontPrint(0xD8, 0x78, CARD_TEXT_COLOR, "T3");
-            x1_xglFontPrint(0x120, 0x78, CARD_TEXT_COLOR, "T4");
-            x1_xglFontPrint(0x168, 0x78, CARD_TEXT_COLOR, "T5");
-            x1_xglFontPrint(0x48, 0x90, CARD_TEXT_COLOR, "T6");
-            x1_xglFontPrint(0x90, 0x90, CARD_TEXT_COLOR, "T7");
-            x1_xglFontPrint(0xD8, 0x90, CARD_TEXT_COLOR, "T8");
-            x1_xglFontPrint(0x120, 0x90, CARD_TEXT_COLOR, "T9");
-            x1_xglFontPrint(0x168, 0x90, CARD_TEXT_COLOR, "T0");
-            x1_xglFontPrint(0x30, 0xC0, CARD_TEXT_COLOR, "2P deck");
-            x1_xglFontPrint(0x48, 0xD8, CARD_TEXT_COLOR, "T1");
-            x1_xglFontPrint(0x90, 0xD8, CARD_TEXT_COLOR, "T2");
-            x1_xglFontPrint(0xD8, 0xD8, CARD_TEXT_COLOR, "T3");
-            x1_xglFontPrint(0x120, 0xD8, CARD_TEXT_COLOR, "T4");
-            x1_xglFontPrint(0x168, 0xD8, CARD_TEXT_COLOR, "T5");
-            x1_xglFontPrint(0x48, 0xF0, CARD_TEXT_COLOR, "T6");
-            x1_xglFontPrint(0x90, 0xF0, CARD_TEXT_COLOR, "T7");
-            x1_xglFontPrint(0xD8, 0xF0, CARD_TEXT_COLOR, "T8");
-            x1_xglFontPrint(0x120, 0xF0, CARD_TEXT_COLOR, "T9");
-            x1_xglFontPrint(0x168, 0xF0, CARD_TEXT_COLOR, "T0");
-            x1_xglFontPrint(0x30, 0x120, CARD_TEXT_COLOR, "Game play");
-            x1_xglFontPrint(0x18, (s16)(SubMenu_3 * 0x60 + 0x60), CARD_TEXT_COLOR, ">");
+            x1_xglFontPrint(0x30, 0x60, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N1P_DECK));
+            x1_xglFontPrint(0x48, 0x78, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T1));
+            x1_xglFontPrint(0x90, 0x78, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T2));
+            x1_xglFontPrint(0xD8, 0x78, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T3));
+            x1_xglFontPrint(0x120, 0x78, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T4));
+            x1_xglFontPrint(0x168, 0x78, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T5));
+            x1_xglFontPrint(0x48, 0x90, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T6));
+            x1_xglFontPrint(0x90, 0x90, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T7));
+            x1_xglFontPrint(0xD8, 0x90, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8));
+            x1_xglFontPrint(0x120, 0x90, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T9));
+            x1_xglFontPrint(0x168, 0x90, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T0));
+            x1_xglFontPrint(0x30, 0xC0, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_N2P_DECK));
+            x1_xglFontPrint(0x48, 0xD8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T1));
+            x1_xglFontPrint(0x90, 0xD8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T2));
+            x1_xglFontPrint(0xD8, 0xD8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T3));
+            x1_xglFontPrint(0x120, 0xD8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T4));
+            x1_xglFontPrint(0x168, 0xD8, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T5));
+            x1_xglFontPrint(0x48, 0xF0, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T6));
+            x1_xglFontPrint(0x90, 0xF0, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T7));
+            x1_xglFontPrint(0xD8, 0xF0, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8));
+            x1_xglFontPrint(0x120, 0xF0, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T9));
+            x1_xglFontPrint(0x168, 0xF0, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T0));
+            x1_xglFontPrint(0x30, 0x120, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_GAME_PLAY));
+            x1_xglFontPrint(0x18, (s16)(SubMenu_3 * 0x60 + 0x60), CARD_TEXT_COLOR,
+                            x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8601A6E1));
             if (p0num_17 < 5)
-                x1_xglFontPrint((s16)(p0num_17 * 0x48 + 0x30), 0x78, CARD_TEXT_COLOR, ">");
+                x1_xglFontPrint((s16)(p0num_17 * 0x48 + 0x30), 0x78, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8601A6E1));
             else
-                x1_xglFontPrint((s16)(p0num_17 * 0x48 - 0x138), 0x90, CARD_TEXT_COLOR, ">");
+                x1_xglFontPrint((s16)(p0num_17 * 0x48 - 0x138), 0x90, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8601A6E1));
             if (p1num_18 < 5)
-                x1_xglFontPrint((s16)(p1num_18 * 0x48 + 0x30), 0xD8, CARD_TEXT_COLOR, ">");
+                x1_xglFontPrint((s16)(p1num_18 * 0x48 + 0x30), 0xD8, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8601A6E1));
             else
-                x1_xglFontPrint((s16)(p1num_18 * 0x48 - 0x138), 0xF0, CARD_TEXT_COLOR, ">");
+                x1_xglFontPrint((s16)(p1num_18 * 0x48 - 0x138), 0xF0, CARD_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_PLAY_SOUND1_T8601A6E1));
             if (x1_PadData[0].half_2a & PAD_UP) {
                 SubMenu_3--;
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
@@ -3475,18 +3506,14 @@ static char CardErrTxt05[96];
 
 static char *CardErrorList[6] = {CardErrTxt01, CardErrTxt01, CardErrTxt02, CardErrTxt03, CardErrTxt04, CardErrTxt05};
 
-char x1_P1DeckLoadStr[32] = "\x0b\x19\x03\x0d\0Load deck on 1P side";
-char x1_P2DeckLoadStr[32] = "\x0b\x19\x03\x0d\0Load deck on 2P side";
-char x1_ModeEndMess0[16] = "\x0b\x19\x03\x0d\0Finished?";
-char x1_ModeEndMess1[48] = "\x0d\x04\x0c\x80@@\xa1\xfb \x0b\x19\x03\x0d\0Exit\xa1\xa1"
-                        "\x0d\x04\x0c@@\x80\xa1\xdf \x0b\x19\x03\x0d\0Continue";
-char x1_ModeEndMess2[40] = "\x0b\x19\x03\x0d\0Do you wish to exit the game?";
-char x1_ModeEndMess3[48] = "\x0d\x04\x0c\x80@@\xa1\xfb \x0b\x19\x03\x0d\0Exit\xa1\xa1"
-                        "\x0d\x04\x0c@@\x80\xa1\xdf \x0b\x19\x03\x0d\0Continue";
-char x1_ModeContMess0[48] = "\x0d\x04\x0c\x80@@\xa1\xfb \x0b\x19\x03\x0d\0Continue\xa1\xa1"
-                         "\x0d\x04\x0c@@\x80\xa1\xdf \x0b\x19\x03\x0d\0Exit";
-char x1_ModeContMess1[48] = "\x0d\x04\x0c\x80@@\xa1\xfb \x0b\x19\x03\x0d\0Accept\xa1\xa1"
-                         "\x0d\x04\x0c@@\x80\xa1\xdf \x0b\x19\x03\x0d\0Change";
+char x1_P1DeckLoadStr[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_P1_DECK_LOAD_STR);
+char x1_P2DeckLoadStr[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_P2_DECK_LOAD_STR);
+char x1_ModeEndMess0[16] = X1_TEXT_ARRAY(X1_TEXT_OV10_MODE_END_MESS0);
+char x1_ModeEndMess1[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_MODE_END_MESS1);
+char x1_ModeEndMess2[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_MODE_END_MESS2);
+char x1_ModeEndMess3[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_MODE_END_MESS3);
+char x1_ModeContMess0[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_MODE_CONT_MESS0);
+char x1_ModeContMess1[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_MODE_CONT_MESS1);
 
 /* CardPlayTMessList follows the menu text objects in the original .data run.
  * Repeated entries intentionally point at the same string label. */
@@ -3632,131 +3659,119 @@ static const char *CardBattleWindowName(int n) {
 }
 
 const CardFontCodeRecord x1_cardHelpFontCodes = {{"\x0c\x10\x10\x10"}, {0, 0, 0}};
-char x1_cardHelpLabel[8] = " Help";
+char x1_cardHelpLabel[8] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_HELP_LABEL);
 const CardFontCode8 x1_cardPlayerLabelFontCodes = {"\x0b\x0d\0\x0c```"};
 const CardFontCodeRecord x1_cardPlayerAutoLabel = {{"\x0c\x80"}, {0, 0, 0}};
 char x1_cardMenuFooterFontCode[8] = "\x0b\x0d";
 char x1_cardMenuFooterEndCode[16] = "\x0b";
 
-static char CardPlayTMessTxt00[16] = "Text error";
+static char CardPlayTMessTxt00[16] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT00);
 
-static char CardMenuMessTxt00[184] =
-    "Play the card game. The three types of games are Exhibition, 2-Player Battle, and Tournament. You can access the "
-    "help menu by pressing the SELECT Button anytime during the game.";
+static char CardMenuMessTxt00[184] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT00);
 
-static char CardMenuMessTxt01[48] = "Create decks, unseal cards, and view cards.";
+static char CardMenuMessTxt01[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT01);
 
-static char CardMenuMessTxt02[128] = "This is the tutorial and manual for the card game. Press the SELECT Button to "
-                                     "look up any questions you have during the game.";
+static char CardMenuMessTxt02[128] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT02);
 
-static char CardMenuMessTxt03[16] = "Quit Xeno Card.";
+static char CardMenuMessTxt03[16] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT03);
 
-static char CardMenuMessTxt10[32] = "Play a single-player card game.";
+static char CardMenuMessTxt10[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT10);
 
-static char CardMenuMessTxt11[64] = "Play a single elimination tournament against five players.";
+static char CardMenuMessTxt11[64] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT11);
 
-static char CardMenuMessTxt12[40] = "Play a card game with two players.";
+static char CardMenuMessTxt12[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT12);
 
-static char CardMenuMessTxt20[48] = "Select the 40 cards you will use in the game.";
+static char CardMenuMessTxt20[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT20);
 
-static char CardMenuMessTxt21[32] = "Open card box or card pack.";
+static char CardMenuMessTxt21[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT21);
 
-static char CardMenuMessTxt22[24] = "View your cards.";
+static char CardMenuMessTxt22[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT22);
 
-static char CardMenuMessTxt23[24] = "Change the background.";
+static char CardMenuMessTxt23[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT23);
 
-static char CardMenuMessTxt24[24] = "Change the game mat.";
+static char CardMenuMessTxt24[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT24);
 
-static char CardMenuMessTxt30[32] = "This is the card game tutorial.";
+static char CardMenuMessTxt30[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT30);
 
-static char CardMenuMessTxt31[104] =
-    "This is the card game manual. Look up any questions during the game by pressing the SELECT Button.";
+static char CardMenuMessTxt31[104] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT31);
 
-static char CardExitMessTxt00[104] =
-    "Enters the help mode. You can view an explanation of the current phase by\npressing the SELECT Button.";
+static char CardExitMessTxt00[104] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT00);
 
-static char CardExitMessTxt02[64] = "Ends the current phase. You can also press the \242\242 Button.";
+static char CardExitMessTxt02[64] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT02);
 
-static char CardExitMessTxt03[16] = "Exit game.";
+static char CardExitMessTxt03[16] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT03);
 
-static char CardExitMessTxt01[88] =
-    "Phase progression\nManual: Shows you every step.\nAuto: Skip phases when you cannot move.";
+static char CardExitMessTxt01[88] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT01);
 
-static char CardExitMessTxt10[96] =
-    "Phase progression for P1\nManual: Shows you every step.\nAuto: Skip phases when you cannot move.";
+static char CardExitMessTxt10[96] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT10);
 
-static char CardExitMessTxt11[96] =
-    "Phase progression for P2\nManual: Shows you every step.\nAuto: Skip phases when you cannot move.";
+static char CardExitMessTxt11[96] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT11);
 
-static char CardExitMessTxt12[136] = "Display options for turn indicator\nShow: Use this option if you are not used to "
-                                     "the game.\nHide: This will hide the turn indicator.";
+static char CardExitMessTxt12[136] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT12);
 
-static char CardExitMessTxt13[104] =
-    "The game mat automatically turns to face the player currently in control during 2-Player Battle.";
+static char CardExitMessTxt13[104] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT13);
 
-static char CardErrTxt01[32] = "\031\003You do not have enough cards.";
+static char CardErrTxt01[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT01);
 
-static char CardErrTxt02[48] = "\031\003You do not have enough cards to make a deck.";
+static char CardErrTxt02[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT02);
 
-static char CardErrTxt03[48] = "\031\003You can't add any more cards to the deck.";
+static char CardErrTxt03[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT03);
 
-static char CardErrTxt04[80] = "\031\003This card can't be placed in the deck because the card has not been acquired.";
+static char CardErrTxt04[80] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT04);
 
-static char CardErrTxt05[96] =
-    "\031\003There are 3 of the same cards already in the deck. You can't add any more to the deck.";
+static char CardErrTxt05[96] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT05);
 
-static char CardPlayTMessTxt01[24] = "\013\031\003\r\000\243\261P Draw Phase";
+static char CardPlayTMessTxt01[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT01);
 
-static char CardPlayTMessTxt02[24] = "\013\031\003\r\000\243\261P Move Phase";
+static char CardPlayTMessTxt02[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT02);
 
-static char CardPlayTMessTxt03[24] = "\013\031\003\r\000\243\261P Set Phase";
+static char CardPlayTMessTxt03[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT03);
 
-static char CardPlayTMessTxt04[24] = "\013\031\003\r\000\243\261P Event Phase";
+static char CardPlayTMessTxt04[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT04);
 
-static char CardPlayTMessTxt05[24] = "\013\031\003\r\000\243\261P Block Phase";
+static char CardPlayTMessTxt05[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT05);
 
-static char CardPlayTMessTxt06[24] = "\013\031\003\r\000\243\261P Battle Phase";
+static char CardPlayTMessTxt06[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT06);
 
-static char CardPlayTMessTxt07[24] = "\013\031\003\r\000\243\261P Adjust Phase";
+static char CardPlayTMessTxt07[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT07);
 
-static char CardPlayTMessTxt08[24] = "\013\031\003\r\000\243\262P Draw Phase";
+static char CardPlayTMessTxt08[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT08);
 
-static char CardPlayTMessTxt09[24] = "\013\031\003\r\000\243\262P Move Phase";
+static char CardPlayTMessTxt09[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT09);
 
-static char CardPlayTMessTxt10[24] = "\013\031\003\r\000\243\262P Set Phase";
+static char CardPlayTMessTxt10[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT10);
 
-static char CardPlayTMessTxt11[24] = "\013\031\003\r\000\243\262P Event Phase";
+static char CardPlayTMessTxt11[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT11);
 
-static char CardPlayTMessTxt12[24] = "\013\031\003\r\000\243\262P Block Phase";
+static char CardPlayTMessTxt12[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT12);
 
-static char CardPlayTMessTxt13[24] = "\013\031\003\r\000\243\262P Battle Phase";
+static char CardPlayTMessTxt13[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT13);
 
-static char CardPlayTMessTxt14[24] = "\013\031\003\r\000\243\262P Adjust Phase";
+static char CardPlayTMessTxt14[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT14);
 
-static char CardPlayPMessTxt01[24] = "\013\031\003\r\000Player 1 wins";
+static char CardPlayPMessTxt01[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_P_MESS_TXT01);
 
-static char CardPlayPMessTxt02[24] = "\013\031\003\r\000Player 2 wins";
+static char CardPlayPMessTxt02[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_P_MESS_TXT02);
 
-static char CardPlayPMessTxt03[24] = "\013\031\003\r\000Drawing card.";
+static char CardPlayPMessTxt03[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_P_MESS_TXT03);
 
-static char CardPlayDMessTxt01[40] = "\013\031\003\r\000You can't place any more cards.";
+static char CardPlayDMessTxt01[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT01);
 
-static char CardPlayDMessTxt02[56] = "\013\031\003\r\000The requirements of the battlefield are not met.";
+static char CardPlayDMessTxt02[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT02);
 
-static char CardPlayDMessTxt03[56] = "\\13\031\003\r\000The requirements of the field are not met.";
+static char CardPlayDMessTxt03[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT03);
 
-static char CardPlayDMessTxt04[56] = "\013\031\003\r\000The requirement of the discarded card are not met.";
+static char CardPlayDMessTxt04[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT04);
 
-static char CardPlayDMessTxt05[80] =
-    "\013\031\003\r\000You can't place this card because the same card is already on the field.";
+static char CardPlayDMessTxt05[80] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT05);
 
-static char CardPlayDMessTxt11[48] = "\013\031\003\r\000You can't play this card in this phase.";
+static char CardPlayDMessTxt11[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT11);
 
-static char CardPlayDMessTxt12[40] = "\013\031\003\r\000You can't play in this phase.";
+static char CardPlayDMessTxt12[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT12);
 
-static char CardPlayDMessTxt13[32] = "\013\031\003\r\000You have no cards to play.";
+static char CardPlayDMessTxt13[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT13);
 
-static char CardPlayDMessTxt14[40] = "\031\003\r\000\014\200@@Too many cards in your hand.";
+static char CardPlayDMessTxt14[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT14);
 
 /* Data definitions appended last so that no existing .data object offset moves. */
 /* Version tag CardDataLoad compares the card file against. */
@@ -3826,3 +3841,71 @@ float x1_JunkPos2P[4][3] = {{-2.2969999313354492f, 1.809999942779541f, 0.0020000
                          {-1.878600001335144f, 1.8389999866485596f, 0.0020000000949949026f},
                          {-2.1972999572753906f, 1.8389999866485596f, 0.0020000000949949026f},
                          {-2.5160000324249268f, 1.8389999866485596f, 0.0020000000949949026f}};
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_P1DeckLoadStr, X1_TEXT_OV10_P1_DECK_LOAD_STR),
+    X1_TEXT_ARRAY_CELL(x1_P2DeckLoadStr, X1_TEXT_OV10_P2_DECK_LOAD_STR),
+    X1_TEXT_ARRAY_CELL(x1_ModeEndMess0, X1_TEXT_OV10_MODE_END_MESS0),
+    X1_TEXT_ARRAY_CELL(x1_ModeEndMess1, X1_TEXT_OV10_MODE_END_MESS1),
+    X1_TEXT_ARRAY_CELL(x1_ModeEndMess2, X1_TEXT_OV10_MODE_END_MESS2),
+    X1_TEXT_ARRAY_CELL(x1_ModeEndMess3, X1_TEXT_OV10_MODE_END_MESS3),
+    X1_TEXT_ARRAY_CELL(x1_ModeContMess0, X1_TEXT_OV10_MODE_CONT_MESS0),
+    X1_TEXT_ARRAY_CELL(x1_ModeContMess1, X1_TEXT_OV10_MODE_CONT_MESS1),
+    X1_TEXT_ARRAY_CELL(x1_cardHelpLabel, X1_TEXT_OV10_CARD_HELP_LABEL),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt00, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT00),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt00, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT00),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt01, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT01),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt02, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT02),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt03, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT03),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt10, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT10),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt11, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT11),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt12, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT12),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt20, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT20),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt21, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT21),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt22, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT22),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt23, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT23),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt24, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT24),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt30, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT30),
+    X1_TEXT_ARRAY_CELL(CardMenuMessTxt31, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_MENU_MESS_TXT31),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt00, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT00),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt02, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT02),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt03, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT03),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt01, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT01),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt10, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT10),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt11, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT11),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt12, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT12),
+    X1_TEXT_ARRAY_CELL(CardExitMessTxt13, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_EXIT_MESS_TXT13),
+    X1_TEXT_ARRAY_CELL(CardErrTxt01, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT01),
+    X1_TEXT_ARRAY_CELL(CardErrTxt02, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT02),
+    X1_TEXT_ARRAY_CELL(CardErrTxt03, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT03),
+    X1_TEXT_ARRAY_CELL(CardErrTxt04, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT04),
+    X1_TEXT_ARRAY_CELL(CardErrTxt05, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_ERR_TXT05),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt01, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT01),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt02, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT02),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt03, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT03),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt04, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT04),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt05, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT05),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt06, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT06),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt07, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT07),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt08, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT08),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt09, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT09),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt10, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT10),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt11, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT11),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt12, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT12),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt13, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT13),
+    X1_TEXT_ARRAY_CELL(CardPlayTMessTxt14, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_T_MESS_TXT14),
+    X1_TEXT_ARRAY_CELL(CardPlayPMessTxt01, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_P_MESS_TXT01),
+    X1_TEXT_ARRAY_CELL(CardPlayPMessTxt02, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_P_MESS_TXT02),
+    X1_TEXT_ARRAY_CELL(CardPlayPMessTxt03, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_P_MESS_TXT03),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt01, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT01),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt02, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT02),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt03, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT03),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt04, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT04),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt05, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT05),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt11, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT11),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt12, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT12),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt13, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT13),
+    X1_TEXT_ARRAY_CELL(CardPlayDMessTxt14, X1_TEXT_OV10_CARD_PLAY_SOUND1_CARD_PLAY_D_MESS_TXT14),
+};
+X1_TEXT_CELLS(x1_text_cells)

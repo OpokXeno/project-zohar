@@ -16,6 +16,7 @@
 #include "ov10/card_disp.h"
 #include "x1_card_files.h"
 #include "zohar/zlog.h"
+#include "x1_text.h"
 
 /*
  * The files of the card game are found by the name they were read under (x1_card_files.h).
@@ -642,11 +643,6 @@ extern const char x1_cgpMessFontCode[8];
 extern const char x1_cgpMessColorCode[8];
 extern float *x1_CursorTbl[32];
 extern u8 x1_HelpPageList[14];
-extern const char x1_cgpDiscardTwoPrompt[];
-extern const char x1_cgpDiscardOnePrompt[];
-extern const char x1_cgpBlockEventPrompt[];
-extern const char x1_cgpBlockFurtherPrompt[];
-extern const char x1_cgpBlockSelectCardHint[];
 extern char x1_EMTitle03Txt[24];
 extern char x1_EMMess072Txt[32];
 extern char x1_EMMess016Txt[32];
@@ -6097,7 +6093,7 @@ void x1_CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide) {
         x1_digits[1] = x1_ZenkakuListB[OfferingCnt_7 * CGP_ZENKAKU_GLYPH_SIZE + 1];
         x1_digits[2] = 0;
         x1_xglFontPrint(CGP_SET_DISCARD_TEXT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR,
-                     "\v\031\003\r\0Cards to be discarded:");
+                        x1_text(X1_TEXT_OV10_CGP_CARDS_TO_BE_DISCARDED));
         x1_xglFontPrint(CGP_SET_DISCARD_COUNT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR, x1_digits);
         scale[0] = CGP_SET_PROMPT_SCALE_X;
         scale[1] = scale[2] = scale[3] = 1.0f;
@@ -6184,7 +6180,7 @@ void x1_CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide) {
         x1_CGPCursorMove2(side, work);
         x1_CGPCursor2Pos(&target, work);
         x1_xglFontPrint(CGP_SET_PUT_DOWN_TEXT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR,
-                     "\v\031\003\r\0Where do you want to put it?");
+                        x1_text(X1_TEXT_OV10_CGP_WHERE_DO_YOU_WANT_TO));
         scale[0] = CGP_SET_PROMPT_SCALE_X;
         scale[1] = scale[2] = scale[3] = 1.0f;
         x1_xglMatrixUnit(matrix);
@@ -6386,7 +6382,8 @@ s32 x1_CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command) {
             work->command.step++;
             break;
         case 1:
-            x1_xglFontPrint(CGP_DISCARD_PROMPT_X, CGP_DISCARD_PROMPT_Y, CGP_DISCARD_PROMPT_COLOR, x1_cgpDiscardTwoPrompt);
+            x1_xglFontPrint(CGP_DISCARD_PROMPT_X, CGP_DISCARD_PROMPT_Y, CGP_DISCARD_PROMPT_COLOR,
+                            x1_text(X1_TEXT_OV10_CGP_DISCARD_TWO_PROMPT));
             firstScale[0] = CGP_DISCARD_PROMPT_SCALE_X;
             firstScale[3] = 1.0f;
             firstScale[2] = 1.0f;
@@ -6418,7 +6415,8 @@ s32 x1_CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command) {
             }
             break;
         case 2:
-            x1_xglFontPrint(CGP_DISCARD_PROMPT_X, CGP_DISCARD_PROMPT_Y, CGP_DISCARD_PROMPT_COLOR, x1_cgpDiscardOnePrompt);
+            x1_xglFontPrint(CGP_DISCARD_PROMPT_X, CGP_DISCARD_PROMPT_Y, CGP_DISCARD_PROMPT_COLOR,
+                            x1_text(X1_TEXT_OV10_CGP_DISCARD_ONE_PROMPT));
             secondScale[0] = CGP_DISCARD_PROMPT_SCALE_X;
             secondScale[3] = 1.0f;
             secondScale[2] = 1.0f;
@@ -6845,11 +6843,14 @@ void x1_CGPCFSDispSub(s32 frameSide, s32 side, CardGameWork *work, s16 cardId, s
         x1_nmlModelSetPlace(&place);
         x1_nmlModelSetTexture(work->cursorXtx[2]);
         CGPEntryCard(CGP_ANSWER_FRAME_MODEL);
-        x1_xglFontPrint(CGP_ANSWER_PROMPT_X, CGP_ANSWER_PROMPT_Y, CGP_TEXT_COLOR, x1_cgpBlockEventPrompt);
+        x1_xglFontPrint(CGP_ANSWER_PROMPT_X, CGP_ANSWER_PROMPT_Y, CGP_TEXT_COLOR,
+                        x1_text(X1_TEXT_OV10_CGP_BLOCK_EVENT_PROMPT));
     } else {
-        x1_xglFontPrint(CGP_ANSWER_PROMPT_X, CGP_ANSWER_PROMPT_Y, CGP_TEXT_COLOR, x1_cgpBlockFurtherPrompt);
+        x1_xglFontPrint(CGP_ANSWER_PROMPT_X, CGP_ANSWER_PROMPT_Y, CGP_TEXT_COLOR,
+                        x1_text(X1_TEXT_OV10_CGP_BLOCK_FURTHER_PROMPT));
     }
-    x1_xglFontPrint(CGP_ANSWER_HINT_X, CGP_ANSWER_HINT_Y, CGP_TEXT_COLOR, x1_cgpBlockSelectCardHint);
+    x1_xglFontPrint(CGP_ANSWER_HINT_X, CGP_ANSWER_HINT_Y, CGP_TEXT_COLOR,
+                    x1_text(X1_TEXT_OV10_CGP_BLOCK_SELECT_CARD_HINT));
     scale[1] = CGP_ANSWER_CARD_SCALE;
     scale[0] = CGP_ANSWER_CARD_SCALE;
     scale[3] = 1.0f;
@@ -8842,218 +8843,215 @@ s32 x1_CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 ro
     return result;
 }
 
-char x1_PermMess000Txt[8] = "\241\241\241\241";
+char x1_PermMess000Txt[8] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS000_TXT);
 
-char x1_PermMess001Txt[40] = "\013\031\003\r\000 Please select a Lv10 Shion.";
+char x1_PermMess001Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS001_TXT);
 
-char x1_PermMess002Txt[56] = "\013\031\003\r\000 Please select a card to be returned to the hand.";
+char x1_PermMess002Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS002_TXT);
 
-char x1_PermMess003Txt[56] = "\013\031\003\r\000 Please select a card to be added to the hand.";
+char x1_PermMess003Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS003_TXT);
 
-char x1_PermMess004Txt[56] = "\013\031\003\r\000 Please select a card to discard from the hand.";
+char x1_PermMess004Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS004_TXT);
 
-char x1_PermMess005Txt[56] = "\013\031\003\r\000 Please select a card to be returned to the hand.";
+char x1_PermMess005Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS005_TXT);
 
-char x1_PermMess006Txt[48] = "\013\031\003\r\000 Please select a card to be replaced.";
+char x1_PermMess006Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS006_TXT);
 
-char x1_PermMess007Txt[48] = "\013\031\003\r\000 Please select a card to recover its HP.";
+char x1_PermMess007Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS007_TXT);
 
-char x1_PermMess008Txt[48] = "\013\031\003\r\000 Please select a card to double its ATK.";
+char x1_PermMess008Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS008_TXT);
 
-char x1_PermMess009Txt[40] = "\013\031\003\r\000 Please select a card to attack.";
+char x1_PermMess009Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS009_TXT);
 
-char x1_PermMess010Txt[40] = "\013\031\003\r\000 Please select a card to down.";
+char x1_PermMess010Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS010_TXT);
 
-char x1_PermMess011Txt[56] = "\013\031\003\r\000 Please select a card to remove down status.";
+char x1_PermMess011Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS011_TXT);
 
-char x1_PermMess012Txt[48] = "\013\031\003\r\000 Please select a card to be discarded.";
+char x1_PermMess012Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS012_TXT);
 
-char x1_PermMess013Txt[56] = "\013\031\003\r\000 Please select a weapon card to be discarded.";
+char x1_PermMess013Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS013_TXT);
 
-char x1_PermMess014Txt[64] = "\013\031\003\r\000 Please select a card to return to the standby area.";
+char x1_PermMess014Txt[64] = X1_TEXT_ARRAY(X1_TEXT_OV10_PERM_MESS014_TXT);
 
-static char OLMess0000Txt[8] = "\241\241\241\241";
+static char OLMess0000Txt[8] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0000_TXT);
 
-static char OLMess0010Txt[32] = "\013\031\003\r\000 \243\261P will draw a card.";
+static char OLMess0010Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0010_TXT);
 
-static char OLMess0011Txt[48] = "\013\031\003\r\000 \243\261P can exchange a card in their hand.";
+static char OLMess0011Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0011_TXT);
 
-static char OLMess0020Txt[56] = "\013\031\003\r\000 \243\261P can move the battle cards on the field.";
+static char OLMess0020Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0020_TXT);
 
-static char OLMess0030Txt[48] = "\013\031\003\r\000 \243\261P can use a battle or situation card.";
+static char OLMess0030Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0030_TXT);
 
-static char OLMess0040Txt[56] = "\013\031\003\r\000 \243\261P can use an event card or the card text.";
+static char OLMess0040Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0040_TXT);
 
-static char OLMess0041Txt[40] = "\013\031\003\r\000 \243\261P can use an event card.";
+static char OLMess0041Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0041_TXT);
 
-static char OLMess0042Txt[40] = "\013\031\003\r\000 \243\262P can use an event card.";
+static char OLMess0042Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0042_TXT);
 
-static char OLMess0050Txt[32] = "\013\031\003\r\000 Engaging in battle.";
+static char OLMess0050Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0050_TXT);
 
-static char OLMess0060Txt[32] = "\013\031\003\r\000 \243\262P will draw a card.";
+static char OLMess0060Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0060_TXT);
 
-static char OLMess0061Txt[48] = "\013\031\003\r\000 \243\262P can exchange a card in their hand.";
+static char OLMess0061Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0061_TXT);
 
-static char OLMess0070Txt[56] = "\013\031\003\r\000 \243\262P can move the battle cards on the field.";
+static char OLMess0070Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0070_TXT);
 
-static char OLMess0080Txt[48] = "\013\031\003\r\000 \243\262P can use a battle or situation card.";
+static char OLMess0080Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0080_TXT);
 
-static char OLMess0090Txt[56] = "\013\031\003\r\000 \243\262P can use an event card or the card text.";
+static char OLMess0090Txt[56] = X1_TEXT_ARRAY(X1_TEXT_OV10_CGP_OL_MESS0090_TXT);
 
-char x1_EMTitle00Txt[24] = "\031\003\014\200@@Phase Error";
+char x1_EMTitle00Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE00_TXT);
 
-char x1_EMTitle01Txt[24] = "\031\003\014\200@@Placement Error";
+char x1_EMTitle01Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE01_TXT);
 
-char x1_EMTitle02Txt[24] = "\031\003\014\200@@Move Error";
+char x1_EMTitle02Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE02_TXT);
 
-char x1_EMTitle03Txt[24] = "\031\003\014\200@@Command Error";
+char x1_EMTitle03Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE03_TXT);
 
-char x1_EMTitle04Txt[32] = "\031\003\014\200@@Placement/Usage Error";
+char x1_EMTitle04Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE04_TXT);
 
-char x1_EMTitle90Txt[24] = "\031\003\014@@\200End of Phase";
+char x1_EMTitle90Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE90_TXT);
 
-char x1_EMTitle91Txt[24] = "\031\003\014@@\200Event Block";
+char x1_EMTitle91Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE91_TXT);
 
-char x1_EMTitle92Txt[24] = "\031\003\014@@\200Use Card Effect";
+char x1_EMTitle92Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE92_TXT);
 
-char x1_EMTitle93Txt[24] = "\031\003\014@@\200Select Card";
+char x1_EMTitle93Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE93_TXT);
 
-char x1_EMTitle94Txt[24] = "\031\003\014@@\200Exchange Cards";
+char x1_EMTitle94Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE94_TXT);
 
-char x1_EMTitle95Txt[24] = "\031\003\014@@\200Use Text Effect";
+char x1_EMTitle95Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE95_TXT);
 
-char x1_EMTitle99Txt[24] = "\014\200@\200Congratulations!";
+char x1_EMTitle99Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_TITLE99_TXT);
 
-char x1_EMMess000Txt[32] = "\013\031\003\r\000You can't use this card";
+char x1_EMMess000Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS000_TXT);
 
-char x1_EMMess001Txt[24] = "\013\031\003\r\000in this phase.";
+char x1_EMMess001Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS001_TXT);
 
-char x1_EMMess002Txt[32] = "\013\031\003\r\000You can't put this card on";
+char x1_EMMess002Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS002_TXT);
 
-char x1_EMMess003Txt[32] = "\013\031\003\r\000the field in this phase.";
+char x1_EMMess003Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS003_TXT);
 
-char x1_EMMess010Txt[32] = "\013\031\003\r\000You already have a battle";
+char x1_EMMess010Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS010_TXT);
 
-char x1_EMMess011Txt[24] = "\013\031\003\r\000card on the field.";
+char x1_EMMess011Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS011_TXT);
 
-char x1_EMMess012Txt[40] = "\013\031\003\r\000This battle card is limited";
+char x1_EMMess012Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS012_TXT);
 
-char x1_EMMess013Txt[24] = "\013\031\003\r\000to one per turn.";
+char x1_EMMess013Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS013_TXT);
 
-char x1_EMMess014Txt[40] = "\013\031\003\r\000You already have a situation";
+char x1_EMMess014Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS014_TXT);
 
-char x1_EMMess015Txt[24] = "\013\031\003\r\000card on the field.";
+char x1_EMMess015Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS015_TXT);
 
-char x1_EMMess016Txt[32] = "\013\031\003\r\000This situation card is";
+char x1_EMMess016Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS016_TXT);
 
-char x1_EMMess017Txt[32] = "\013\031\003\r\000limited to one per turn.";
+char x1_EMMess017Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS017_TXT);
 
-char x1_EMMess018Txt[32] = "\013\031\003\r\000There is no open space";
+char x1_EMMess018Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS018_TXT);
 
-char x1_EMMess019Txt[24] = "\013\031\003\r\000to put the card.";
+char x1_EMMess019Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS019_TXT);
 
-char x1_EMMess020Txt[40] = "\013\031\003\r\000You have no playable cards.";
+char x1_EMMess020Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS020_TXT);
 
-char x1_EMMess022Txt[24] = "\013\031\003\r\000End of phase.";
+char x1_EMMess022Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS022_TXT);
 
-char x1_EMMess030Txt[32] = "\013\031\003\r\000There are cards still";
+char x1_EMMess030Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS030_TXT);
 
-char x1_EMMess031Txt[24] = "\013\031\003\r\000available to play.";
+char x1_EMMess031Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS031_TXT);
 
-char x1_EMMess040Txt[32] = "\013\031\003\r\000The requirements to use";
+char x1_EMMess040Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS040_TXT);
 
-char x1_EMMess041Txt[32] = "\013\031\003\r\000this card are not met.";
+char x1_EMMess041Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS041_TXT);
 
-char x1_EMMess050Txt[32] = "\013\031\003\r\000You can't move any cards";
+char x1_EMMess050Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS050_TXT);
 
-char x1_EMMess051Txt[32] = "\013\031\003\r\000due to a card effect.";
+char x1_EMMess051Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS051_TXT);
 
-char x1_EMMess052Txt[40] = "\013\031\003\r\000You can't use this card's text.";
+char x1_EMMess052Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS052_TXT);
 
-char x1_EMMess053Txt[32] = "\013\031\003\r\000You can't use this card's";
+char x1_EMMess053Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS053_TXT);
 
-char x1_EMMess054Txt[24] = "\013\031\003\r\000text at this time.";
+char x1_EMMess054Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS054_TXT);
 
-char x1_EMMess055Txt[32] = "\013\031\003\r\000Skipping battle phase";
+char x1_EMMess055Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS055_TXT);
 
-char x1_EMMess056Txt[32] = "\013\031\003\r\000due to a card effect.";
+char x1_EMMess056Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS056_TXT);
 
 char x1_EMMess057Txt[8] = "";
 
-char x1_EMMess060Txt[32] = "\013\031\003\r\000You can't put two of these";
+char x1_EMMess060Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS060_TXT);
 
-char x1_EMMess061Txt[32] = "\013\031\003\r\000cards on the field.";
+char x1_EMMess061Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS061_TXT);
 
-char x1_EMMess062Txt[40] = "\013\031\003\r\000You can only exchange cards";
+char x1_EMMess062Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS062_TXT);
 
-char x1_EMMess063Txt[32] = "\013\031\003\r\000inside the battlefield.";
+char x1_EMMess063Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS063_TXT);
 
-char x1_EMMess070Txt[32] = "\013\031\003\r\000Block your opponent's";
+char x1_EMMess070Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS070_TXT);
 
-char x1_EMMess071Txt[24] = "\013\031\003\r\000event card\?";
+char x1_EMMess071Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS071_TXT);
 
-char x1_EMMess072Txt[32] = "\013\031\003\r\000Using this card's effect.";
+char x1_EMMess072Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS072_TXT);
 
-char x1_EMMess073Txt[24] = "\013\031\003\r\000Is this card okay\?";
+char x1_EMMess073Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS073_TXT);
 
-char x1_EMMess074Txt[32] = "\013\031\003\r\000Throw away this card\?";
+char x1_EMMess074Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS074_TXT);
 
-char x1_EMMess075Txt[40] = "\013\031\003\r\000Add this card to your hand\?";
+char x1_EMMess075Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS075_TXT);
 
 char x1_EMMess076Txt[8] = "";
 
-char x1_EMMess077Txt[32] = "\013\031\003\r\000You don't have any cards";
+char x1_EMMess077Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS077_TXT);
 
-char x1_EMMess078Txt[32] = "\013\031\003\r\000to play in this phase.";
+char x1_EMMess078Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS078_TXT);
 
-char x1_EMMess080Txt[24] = "\013\031\003\r\000Event successful.";
+char x1_EMMess080Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS080_TXT);
 
-char x1_EMMess081Txt[40] = "\013\031\003\r\000You can use this card's effect.";
+char x1_EMMess081Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS081_TXT);
 
-char x1_EMMess082Txt[24] = "\013\031\003\r\000Event blocked.";
+char x1_EMMess082Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS082_TXT);
 
-char x1_EMMess083Txt[40] = "\013\031\003\r\000This event has been blocked.";
+char x1_EMMess083Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS083_TXT);
 
-char x1_EMMess084Txt[40] = "\013\031\003\r\000This card has been discarded.";
+char x1_EMMess084Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS084_TXT);
 
-char x1_EMMess090Txt[24] = "\013\031\003\r\000Is this hand okay\?";
+char x1_EMMess090Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS090_TXT);
 
-char x1_EMMess091Txt[32] = "\013\031\003\r\000You have 3 more chances to";
+char x1_EMMess091Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS091_TXT);
 
-char x1_EMMess092Txt[32] = "\013\031\003\r\000You have 2 more chances to";
+char x1_EMMess092Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS092_TXT);
 
-char x1_EMMess093Txt[32] = "\013\031\003\r\000You have 1 more chance to";
+char x1_EMMess093Txt[32] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS093_TXT);
 
-char x1_EMMess094Txt[40] = "\013\031\003\r\000exchange your initial hand.";
+char x1_EMMess094Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS094_TXT);
 
-char x1_EMMess100Txt[40] = "\013\031\003\r\000Executing this card's text.";
+char x1_EMMess100Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS100_TXT);
 
 char x1_EMMess101Txt[8] = "";
 
-char x1_EMMess102Txt[40] = "\013\031\003\r\000The text effect has been lost.";
+char x1_EMMess102Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS102_TXT);
 
 char x1_EMMess103Txt[8] = "";
 
-char x1_EMMess110Txt[40] = "\013\031\003\r\000You can't use a card's text";
+char x1_EMMess110Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS110_TXT);
 
-char x1_EMMess111Txt[24] = "\013\031\003\r\000while it is down.";
+char x1_EMMess111Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS111_TXT);
 
-char x1_EMMess900Txt[24] = "\013\031\003\r\000End this phase\?";
+char x1_EMMess900Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS900_TXT);
 
-char x1_EMMess901Txt[40] =
-    "\241\241\241\241\014\200@@\241\373 \013\031\003\r\000Yes\241\241\r\000\014@@\200\241\337 \013\031\003\r\000No";
+char x1_EMMess901Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS901_TXT);
 
-char x1_EMMess902Txt[40] =
-    "\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\014\200@@\241\373 \013\031\003\r\000Okay";
+char x1_EMMess902Txt[40] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS902_TXT);
 
-char x1_EMMess903Txt[48] =
-    "\241\241\014\200@@\241\373 \013\031\003\r\000Keep\241\241\014@@\200\241\337 \013\031\003\r\000Exchange";
+char x1_EMMess903Txt[48] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS903_TXT);
 
-char x1_EMMess910Txt[24] = "\013\031\003\r\000Ending this phase.";
+char x1_EMMess910Txt[24] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS910_TXT);
 
-char x1_EMMess990Txt[16] = "\013\031\003\r\001P wins.";
+char x1_EMMess990Txt[16] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS990_TXT);
 
-char x1_EMMess991Txt[16] = "\013\031\003\r\002P wins.";
+char x1_EMMess991Txt[16] = X1_TEXT_ARRAY(X1_TEXT_OV10_EM_MESS991_TXT);
 
 char *x1_ErrorMessTbl[39][5] = {{x1_EMTitle90Txt, x1_EMMess900Txt, 0, 0, x1_EMMess901Txt},
                              {x1_EMTitle01Txt, x1_EMMess018Txt, x1_EMMess019Txt, 0, x1_EMMess902Txt},
@@ -9172,17 +9170,6 @@ unsigned char x1_DeckGene9[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 unsigned char *x1_EnemyDebugDeckLst[10] = {x1_SampleDeck0, x1_SampleDeck1, x1_SampleDeck2, x1_SampleDeck3, x1_SampleDeck4,
                                         x1_SampleDeck5, x1_SampleDeck6, x1_SampleDeck7, x1_SampleDeck8, x1_SampleDeck9};
 
-const char x1_cgpDiscardTwoPrompt[32] = "\013\031\003\r\000Cards to be discarded: \243\262";
-
-const char x1_cgpDiscardOnePrompt[40] = "\013\031\003\r\000Cards to be discarded: \243\261";
-
-const char x1_cgpBlockEventPrompt[24] = "\013\031\003\r\000Block this event\?";
-
-const char x1_cgpBlockFurtherPrompt[40] = "\013\031\003\r\000Event blocked. Block further\?";
-
-const char x1_cgpBlockSelectCardHint[64] =
-    "\013\031\003\r\000If yes, select card: \r\004\014\200@@\241\373 \013\031\003\r\000No: \r\004\014@@\200\241\337";
-
 static s32 cnt_0;
 
 static u8 timer_1;
@@ -9218,3 +9205,109 @@ static u8 firstattack_22;
 static s32 Now_23;
 
 static s32 Timer_24;
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_PermMess000Txt, X1_TEXT_OV10_PERM_MESS000_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess001Txt, X1_TEXT_OV10_PERM_MESS001_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess002Txt, X1_TEXT_OV10_PERM_MESS002_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess003Txt, X1_TEXT_OV10_PERM_MESS003_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess004Txt, X1_TEXT_OV10_PERM_MESS004_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess005Txt, X1_TEXT_OV10_PERM_MESS005_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess006Txt, X1_TEXT_OV10_PERM_MESS006_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess007Txt, X1_TEXT_OV10_PERM_MESS007_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess008Txt, X1_TEXT_OV10_PERM_MESS008_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess009Txt, X1_TEXT_OV10_PERM_MESS009_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess010Txt, X1_TEXT_OV10_PERM_MESS010_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess011Txt, X1_TEXT_OV10_PERM_MESS011_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess012Txt, X1_TEXT_OV10_PERM_MESS012_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess013Txt, X1_TEXT_OV10_PERM_MESS013_TXT),
+    X1_TEXT_ARRAY_CELL(x1_PermMess014Txt, X1_TEXT_OV10_PERM_MESS014_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0000Txt, X1_TEXT_OV10_CGP_OL_MESS0000_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0010Txt, X1_TEXT_OV10_CGP_OL_MESS0010_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0011Txt, X1_TEXT_OV10_CGP_OL_MESS0011_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0020Txt, X1_TEXT_OV10_CGP_OL_MESS0020_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0030Txt, X1_TEXT_OV10_CGP_OL_MESS0030_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0040Txt, X1_TEXT_OV10_CGP_OL_MESS0040_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0041Txt, X1_TEXT_OV10_CGP_OL_MESS0041_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0042Txt, X1_TEXT_OV10_CGP_OL_MESS0042_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0050Txt, X1_TEXT_OV10_CGP_OL_MESS0050_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0060Txt, X1_TEXT_OV10_CGP_OL_MESS0060_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0061Txt, X1_TEXT_OV10_CGP_OL_MESS0061_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0070Txt, X1_TEXT_OV10_CGP_OL_MESS0070_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0080Txt, X1_TEXT_OV10_CGP_OL_MESS0080_TXT),
+    X1_TEXT_ARRAY_CELL(OLMess0090Txt, X1_TEXT_OV10_CGP_OL_MESS0090_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle00Txt, X1_TEXT_OV10_EM_TITLE00_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle01Txt, X1_TEXT_OV10_EM_TITLE01_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle02Txt, X1_TEXT_OV10_EM_TITLE02_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle03Txt, X1_TEXT_OV10_EM_TITLE03_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle04Txt, X1_TEXT_OV10_EM_TITLE04_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle90Txt, X1_TEXT_OV10_EM_TITLE90_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle91Txt, X1_TEXT_OV10_EM_TITLE91_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle92Txt, X1_TEXT_OV10_EM_TITLE92_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle93Txt, X1_TEXT_OV10_EM_TITLE93_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle94Txt, X1_TEXT_OV10_EM_TITLE94_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle95Txt, X1_TEXT_OV10_EM_TITLE95_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMTitle99Txt, X1_TEXT_OV10_EM_TITLE99_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess000Txt, X1_TEXT_OV10_EM_MESS000_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess001Txt, X1_TEXT_OV10_EM_MESS001_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess002Txt, X1_TEXT_OV10_EM_MESS002_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess003Txt, X1_TEXT_OV10_EM_MESS003_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess010Txt, X1_TEXT_OV10_EM_MESS010_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess011Txt, X1_TEXT_OV10_EM_MESS011_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess012Txt, X1_TEXT_OV10_EM_MESS012_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess013Txt, X1_TEXT_OV10_EM_MESS013_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess014Txt, X1_TEXT_OV10_EM_MESS014_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess015Txt, X1_TEXT_OV10_EM_MESS015_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess016Txt, X1_TEXT_OV10_EM_MESS016_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess017Txt, X1_TEXT_OV10_EM_MESS017_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess018Txt, X1_TEXT_OV10_EM_MESS018_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess019Txt, X1_TEXT_OV10_EM_MESS019_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess020Txt, X1_TEXT_OV10_EM_MESS020_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess022Txt, X1_TEXT_OV10_EM_MESS022_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess030Txt, X1_TEXT_OV10_EM_MESS030_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess031Txt, X1_TEXT_OV10_EM_MESS031_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess040Txt, X1_TEXT_OV10_EM_MESS040_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess041Txt, X1_TEXT_OV10_EM_MESS041_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess050Txt, X1_TEXT_OV10_EM_MESS050_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess051Txt, X1_TEXT_OV10_EM_MESS051_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess052Txt, X1_TEXT_OV10_EM_MESS052_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess053Txt, X1_TEXT_OV10_EM_MESS053_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess054Txt, X1_TEXT_OV10_EM_MESS054_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess055Txt, X1_TEXT_OV10_EM_MESS055_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess056Txt, X1_TEXT_OV10_EM_MESS056_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess060Txt, X1_TEXT_OV10_EM_MESS060_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess061Txt, X1_TEXT_OV10_EM_MESS061_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess062Txt, X1_TEXT_OV10_EM_MESS062_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess063Txt, X1_TEXT_OV10_EM_MESS063_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess070Txt, X1_TEXT_OV10_EM_MESS070_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess071Txt, X1_TEXT_OV10_EM_MESS071_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess072Txt, X1_TEXT_OV10_EM_MESS072_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess073Txt, X1_TEXT_OV10_EM_MESS073_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess074Txt, X1_TEXT_OV10_EM_MESS074_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess075Txt, X1_TEXT_OV10_EM_MESS075_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess077Txt, X1_TEXT_OV10_EM_MESS077_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess078Txt, X1_TEXT_OV10_EM_MESS078_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess080Txt, X1_TEXT_OV10_EM_MESS080_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess081Txt, X1_TEXT_OV10_EM_MESS081_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess082Txt, X1_TEXT_OV10_EM_MESS082_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess083Txt, X1_TEXT_OV10_EM_MESS083_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess084Txt, X1_TEXT_OV10_EM_MESS084_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess090Txt, X1_TEXT_OV10_EM_MESS090_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess091Txt, X1_TEXT_OV10_EM_MESS091_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess092Txt, X1_TEXT_OV10_EM_MESS092_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess093Txt, X1_TEXT_OV10_EM_MESS093_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess094Txt, X1_TEXT_OV10_EM_MESS094_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess100Txt, X1_TEXT_OV10_EM_MESS100_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess102Txt, X1_TEXT_OV10_EM_MESS102_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess110Txt, X1_TEXT_OV10_EM_MESS110_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess111Txt, X1_TEXT_OV10_EM_MESS111_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess900Txt, X1_TEXT_OV10_EM_MESS900_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess901Txt, X1_TEXT_OV10_EM_MESS901_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess902Txt, X1_TEXT_OV10_EM_MESS902_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess903Txt, X1_TEXT_OV10_EM_MESS903_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess910Txt, X1_TEXT_OV10_EM_MESS910_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess990Txt, X1_TEXT_OV10_EM_MESS990_TXT),
+    X1_TEXT_ARRAY_CELL(x1_EMMess991Txt, X1_TEXT_OV10_EM_MESS991_TXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

@@ -27,6 +27,7 @@
 #include "x1_frame.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
+#include "x1_text.h"
 
 /* FileWork->text_index / MenuFileMain's mode: what the menu was opened for. */
 #define FILE_MODE_SAVE 0
@@ -495,32 +496,31 @@ typedef struct FileTaskWork {
     struct FileDataContext data;
 } FileTaskWork;
 
-char x1_MenuFileSlot1Text[8] = "slot 1";
-char x1_MenuFileSlot2Text[8] = "slot 2";
-char x1_MenuFileHardDiskDriveText[16] = "Hard Disk Drive";
-char x1_MenuFileFormatText[8] = "Format";
-char x1_MenuFileLoadText[8] = "Load";
-char x1_MenuFileSaveText[8] = "Save";
-char x1_MenuFileCancelText[8] = "Cancel.";
-char x1_MenuFileHardDiskDrivePath[24] = "/Hard Disk Drive";
-char x1_MenuFileMemoryCardSlot2Path[24] = "/MEMORY CARD slot 2";
-char x1_MenuFileMemoryCardSlot1Path[32] = "/MEMORY CARD slot 1";
+char x1_MenuFileSlot1Text[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_SLOT1_TEXT);
+char x1_MenuFileSlot2Text[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_SLOT2_TEXT);
+char x1_MenuFileHardDiskDriveText[16] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_HARD_DISK_DRIVE_TEXT);
+char x1_MenuFileFormatText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_FORMAT_TEXT);
+char x1_MenuFileLoadText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_LOAD_TEXT);
+char x1_MenuFileSaveText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_SAVE_TEXT);
+char x1_MenuFileCancelText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_CANCEL_TEXT);
+char x1_MenuFileHardDiskDrivePath[24] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_HARD_DISK_DRIVE_PATH);
+char x1_MenuFileMemoryCardSlot2Path[24] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_MEMORY_CARD_SLOT2_PATH);
+char x1_MenuFileMemoryCardSlot1Path[32] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_FILE_MEMORY_CARD_SLOT1_PATH);
 
 extern const struct FileDeviceTexts x1_fileDeviceTexts;
-extern const struct FileOperationTexts x1_fileOperationTexts;
-extern const struct FileSelectionTexts x1_fileSelectionTexts;
+extern struct FileOperationTexts x1_fileOperationTexts;
+extern struct FileSelectionTexts x1_fileSelectionTexts;
 extern struct FileListTexts x1_fileListTexts[];
-extern const struct FileConfirmationTexts x1_fileConfirmationTexts;
-extern const struct FileSlotTexts x1_fileSlotTexts;
-extern const struct FileSlotStateTexts x1_fileSlotStateTexts;
-extern const struct FileCardTexts x1_fileCardTexts;
-extern const struct FileRequestTexts x1_fileRequestTexts;
-extern const struct FileFormatTexts x1_fileFormatTexts;
+extern struct FileConfirmationTexts x1_fileConfirmationTexts;
+extern struct FileSlotTexts x1_fileSlotTexts;
+extern struct FileSlotStateTexts x1_fileSlotStateTexts;
+extern struct FileCardTexts x1_fileCardTexts;
+extern struct FileRequestTexts x1_fileRequestTexts;
+extern struct FileFormatTexts x1_fileFormatTexts;
 extern struct FileFinishTexts x1_fileFinishTexts[];
-extern const struct FileProgressTexts x1_fileProgressTexts;
+extern struct FileProgressTexts x1_fileProgressTexts;
 extern char x1_periodText[];
 extern char x1_periodEndText[];
-extern const char x1_insertCardPromptText[];
 extern XglTaskScheduler *x1_FileTask;
 extern unsigned char *x1_FileCardDataBuf;
 extern unsigned char *x1_FileExistCheckWork;
@@ -528,45 +528,16 @@ extern const unsigned char x1_cardDataNewPath[];
 extern const unsigned char x1_newDataThumbnailPath[];
 extern const unsigned char x1_unusedDataThumbnailPath[];
 extern const unsigned char x1_brokenDataThumbnailPath[];
-extern const char x1_memoryCardSlot1Text[];
-extern const char x1_memoryCardSlot2Text[];
 extern char x1_cancelText[];
 extern char x1_fileSelectText[];
 static struct FileSelectSource msg01_2_0036D650[];
-extern const char x1_shionLevelText[];
-extern const char x1_newFileText[];
-extern const char x1_corruptDataText[];
-extern const char x1_cannotSaveText[];
-extern const char x1_cannotLoadText[];
 extern char x1_slotNumberText[];
 static char *msg00_5_0036D668[];
 extern const char x1_shortNumberFormat[];
-extern const char x1_memoryCardMarkerText[];
 extern const char x1_wideNumberFormat[];
-extern const char x1_savingText[16];
-extern const char x1_formattingText[16];
-extern const char x1_loadingText[16];
 extern char x1_timeText[8];
 extern char x1_fileMoneyText[8];
-extern const char x1_cardRemoveWarningText[72];
-extern const char x1_savingToCardText[48];
-extern const char x1_newDataSaveText[64];
-extern const char x1_loadingFromCardText[48];
-extern const char x1_overwriteSaveDataText[32];
-extern const char x1_savingNewDataText[24];
-extern const char x1_powerOffWarningText[32];
-extern const char x1_saveCompleteText[24];
-extern const char x1_formattingCardText[48];
 extern char x1_saveStateBlankText[8];
-extern const char x1_saveFailedText[16];
-extern const char x1_loadFailedNotFoundText[48];
-extern const char x1_loadFailedCorruptedText[48];
-extern const char x1_saveDataCorruptedText[64];
-extern const char x1_loadFailedText[16];
-extern const char x1_maxSaveFilesHddText[64];
-extern const char x1_maxSaveFilesExceededText[104];
-extern const char x1_maxFoldersExceededText[104];
-extern const char x1_notEnoughSpaceText[56];
 
 /* The pads (main/xgl_pad.c): pressed is the buttons pressed this frame, directions the
  * buttons and directions held, direction_repeated the held ones that repeat. */
@@ -603,31 +574,29 @@ static char *msg00_1_0036D638[6] = {
     x1_MenuFileSaveText,          x1_MenuFileLoadText,  x1_MenuFileMemoryCardSlot1Path, x1_MenuFileMemoryCardSlot2Path,
     x1_MenuFileHardDiskDrivePath, x1_MenuFileFormatText};
 
-static const char *msg00_4_0036D658[3] = {x1_savingText, x1_loadingText, x1_formattingText};
+static const char *msg00_4_0036D658[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_SAVING_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_LOADING_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_FORMATTING_TEXT)};
 
 static char *msg00_5_0036D668[] = {x1_timeText, x1_fileMoneyText};
 
 char x1_saveStateBlankText[8] = "";
 
-char x1_periodText[8] = ".";
+char x1_periodText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_PERIOD_TEXT);
 
-const char x1_yesNoText[8] = "Yes\nNo";
+char x1_cancelText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_CANCEL_TEXT);
 
-char x1_cancelText[8] = "Cancel";
-
-char x1_fileSelectText[8] = "Select";
+char x1_fileSelectText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_FILE_SELECT_TEXT);
 
 /* Text: \x01Money */
-char x1_fileMoneyText[8] = "\001Money";
+char x1_fileMoneyText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_FILE_MONEY_TEXT);
 
 /* Text: \x01Time */
-char x1_timeText[8] = "\001Time";
+char x1_timeText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_TIME_TEXT);
 
-char x1_slotNumberText[8] = "No.";
+char x1_slotNumberText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SLOT_NUMBER_TEXT);
 
 const char x1_shortNumberFormat[8] = "%3d";
-
-const char x1_memoryCardMarkerText[8] = "-MC-";
 
 const char x1_wideNumberFormat[4] = "%6d";
 
@@ -640,10 +609,6 @@ FileSaveRecord *x1_FileSaveData = 0;
 unsigned char *x1_FileExistCheckWork = 0;
 
 FileObjectSystem *x1_FileObjectDataSystem = 0;
-
-const char x1_itemsText[8] = "Items";
-
-const char x1_MenuItemCancelText[8] = "Cancel.";
 
 static TyaGaugeArgs gauge;
 
@@ -1297,7 +1262,7 @@ static void MenuFileInfo(TskObject *task, void *data) {
     slot_state_text = x1_fileSlotStateTexts;
     card_text = x1_fileCardTexts;
     request_text = x1_fileRequestTexts;
-    status_text = x1_insertCardPromptText;
+    status_text = x1_text(X1_TEXT_MAIN_INSERT_CARD_PROMPT_TEXT);
     format_text = x1_fileFormatTexts;
     finish_text = x1_fileFinishTexts[0];
     progress_text = x1_fileProgressTexts;
@@ -1611,8 +1576,8 @@ static void tskFileSelect(TskObject *task, void *data) {
         struct FileSelectSource *confirmation;
 
         view->work = 0xfffff0;
-        view->entries[0].name = x1_memoryCardSlot1Text;
-        view->entries[1].name = x1_memoryCardSlot2Text;
+        view->entries[0].name = x1_text(X1_TEXT_MAIN_MEMORY_CARD_SLOT1_TEXT);
+        view->entries[1].name = x1_text(X1_TEXT_MAIN_MEMORY_CARD_SLOT2_TEXT);
         for (i = 0; i < 2; ++i)
             view->entries[i].locked = 0;
         view->entries[i].name = x1_cancelText;
@@ -1781,7 +1746,7 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
             panel->body.window.x = 576;
             panel->body.window.style = panel->color;
             panel->body.window.width = 336;
-            panel->body.window.tag_id = x1_shionLevelText;
+            panel->body.window.tag_id = x1_text(X1_TEXT_MAIN_SHION_LEVEL_TEXT);
             panel->body.window.height = 96;
             panel->body.window.state = 1;
             panel->body.window.y = 0;
@@ -1837,17 +1802,17 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
             switch (x1_FileObjectDataSystem->state[panel->slot]) {
             case FILE_SLOT_NEW:
                 panel->body.messages[1].text = 0;
-                panel->body.messages[0].text = x1_newFileText;
+                panel->body.messages[0].text = x1_text(X1_TEXT_MAIN_NEW_FILE_TEXT);
                 break;
             case FILE_SLOT_CORRUPT:
                 panel->body.messages[1].text = 0;
-                panel->body.messages[0].text = x1_corruptDataText;
+                panel->body.messages[0].text = x1_text(X1_TEXT_MAIN_CORRUPT_DATA_TEXT);
                 break;
             case FILE_SLOT_FULL:
                 if (x1_FileWork->text_index == FILE_MODE_SAVE)
-                    panel->body.messages[0].text = x1_cannotSaveText;
+                    panel->body.messages[0].text = x1_text(X1_TEXT_MAIN_CANNOT_SAVE_TEXT);
                 else
-                    panel->body.messages[0].text = x1_cannotLoadText;
+                    panel->body.messages[0].text = x1_text(X1_TEXT_MAIN_CANNOT_LOAD_TEXT);
                 panel->body.messages[1].text = 0;
                 break;
             default:
@@ -3190,7 +3155,7 @@ void x1_MenuFile(void) {
     x1_xglFontDebugPrintf(0, 0x90, x1_shortNumberFormat, x1_FileWork->action_selection);
     x1_xglFontDebugPrintf(0, 0x98, x1_shortNumberFormat, x1_FileWork->selected_slot);
     x1_xglFontDebugPrintf(0x10, 0x98, x1_shortNumberFormat, x1_FileWork->slot_count);
-    x1_xglFontDebugPrintf(0x20, 0x30, x1_memoryCardMarkerText);
+    x1_xglFontDebugPrintf(0x20, 0x30, x1_text(X1_TEXT_MAIN_MEMORY_CARD_MARKER_TEXT));
     x1_xglFontDebugHex(0x20, 0x38, x1_FileWork->card.status[0], 2);
     x1_xglFontDebugHex(0x20, 0x40, x1_FileWork->card.status[1], 2);
     x1_xglFontDebugPrintf(0x20, 0x50, x1_wideNumberFormat, x1_FileWork->available_blocks);
@@ -3378,139 +3343,23 @@ int x1_MenuFileMain(int menu_mode) {
     return x1_FileWork->result == 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_cardRemoveWarningText[72] = ".\nDo not remove Memory Card (PS2), reset, or switch off the console.";
+struct FileConfirmationTexts x1_fileConfirmationTexts = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_NEW_DATA_SAVE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_OVERWRITE_SAVE_DATA_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_FORMATTING_CARD_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_COMPLETE_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_SAVING_TO_CARD_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_LOADING_FROM_CARD_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_POWER_OFF_WARNING_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SAVING_TO_CARD_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_LOADING_FROM_CARD_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CARD_REMOVE_WARNING_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_SAVING_NEW_DATA_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CARD_REMOVE_WARNING_TEXT)}};
 
-const char x1_powerOffWarningText[32] = ".\nDo not turn power off.";
+struct FileSlotStateTexts x1_fileSlotStateTexts = {
+    {{X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_FAILED_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_DATA_CORRUPTED_TEXT),
+      x1_saveStateBlankText},
+     {X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_FAILED_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_FAILED_CORRUPTED_TEXT),
+      X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_FAILED_NOT_FOUND_TEXT)}}};
 
-const char x1_checkingCardText[48] = "Checking Memory Card (PS2) in MEMORY CARD ";
-
-const char x1_selectSlotToSaveText[40] = "Select MEMORY CARD slot to save.";
-
-const char x1_selectSlotToLoadText[40] = "Select MEMORY CARD slot to load.";
-
-const char x1_noCardInSlotText[40] = "No Memory Card (PS2) in MEMORY CARD ";
-
-const char x1_hddNotConnectedText[40] = "Hard Disk Drive is not connected.";
-
-const char x1_newDataSaveText[64] = "New data will be saved to the Memory Card (PS2) in\nMEMORY CARD ";
-
-const char x1_overwriteSaveDataText[32] = "Overwrite selected save data\?";
-
-const char x1_formattingCardText[48] = "Formatting Memory Card (PS2) in MEMORY CARD ";
-
-/* Text: Save complete! \x1F */
-const char x1_saveCompleteText[24] = "Save complete! \037";
-
-const char x1_savingToCardText[48] = "Saving to Memory Card (PS2) in MEMORY CARD ";
-
-const char x1_loadingFromCardText[48] = "Loading from Memory Card (PS2) in MEMORY CARD ";
-
-const char x1_savingNewDataText[24] = "Saving new game data.";
-
-const struct FileConfirmationTexts x1_fileConfirmationTexts = {
-    {x1_newDataSaveText, x1_overwriteSaveDataText, x1_formattingCardText, x1_saveCompleteText, x1_savingToCardText,
-     x1_loadingFromCardText, x1_powerOffWarningText, x1_savingToCardText, x1_loadingFromCardText, x1_cardRemoveWarningText,
-     x1_savingNewDataText, x1_cardRemoveWarningText}};
-
-const char x1_loadSlotPromptText[64] = "Load selected data from Memory Card (PS2) in \nMEMORY CARD ";
-
-/* Text: Load complete! \x1F */
-const char x1_loadCompleteText[24] = "Load complete! \037";
-
-const char x1_loadSlotPromptBreakText[64] = "Load selected data from Memory Card (PS2) in\nMEMORY CARD ";
-
-/* Text: Save failed. \x1F */
-const char x1_saveFailedText[16] = "Save failed. \037";
-
-/* Text: Selected save data is corrupted and cannot be overwritten. \x1F */
-const char x1_saveDataCorruptedText[64] = "Selected save data is corrupted and cannot be overwritten. \037";
-
-/* Text: Load failed. \x1F */
-const char x1_loadFailedText[16] = "Load failed. \037";
-
-/* Text: Load failed. Selected save data is corrupted. \x1F */
-const char x1_loadFailedCorruptedText[48] = "Load failed. Selected save data is corrupted. \037";
-
-/* Text: Load failed. Save data does not exist. \x1F */
-const char x1_loadFailedNotFoundText[48] = "Load failed. Save data does not exist. \037";
-
-const struct FileSlotStateTexts x1_fileSlotStateTexts = {
-    {{x1_saveFailedText, x1_saveDataCorruptedText, x1_saveStateBlankText},
-     {x1_loadFailedText, x1_loadFailedCorruptedText, x1_loadFailedNotFoundText}}};
-
-const char x1_cardInSlotText[40] = "Memory Card (PS2) in MEMORY CARD ";
-
-const char x1_formatCardText[48] = "Format Memory Card (PS2) in MEMORY CARD ";
-
-/* Text: Formatting complete! \x1F */
-const char x1_formatCompleteText[24] = "Formatting complete! \037";
-
-/* Text: Formatting failed. \x1F */
-const char x1_formatFailedText[24] = "Formatting failed. \037";
-
-const char x1_unformattedCardPrefixText[40] = "The Memory Card (PS2) in MEMORY CARD\n";
-
-/* Text:  is unformatted. \x1F */
-const char x1_unformattedSuffixText[24] = " is unformatted. \037";
-
-const char x1_cancelSaveText[16] = "Cancel Save.";
-
-const char x1_cancelLoadText[16] = "Cancel load.";
-
-/* Text: \ncannot be accessed. \x1F */
-const char x1_cannotBeAccessedText[24] = "\ncannot be accessed. \037";
-
-/* Text: Insert a Memory Card (PS2)\nin MEMORY CARD slot 1 or slot 2. Press \x1E\x01 to continue. \x1F */
-const char x1_insertCardPromptText[88] =
-    "Insert a Memory Card (PS2)\nin MEMORY CARD slot 1 or slot 2. Press \036\001 to continue. \037";
-
-const char x1_insufficientCardSpaceText[64] = "Insufficient space on the Memory Card (PS2) in \nMEMORY CARD ";
-
-/* Text: Insufficient free space to\ncreate save data. \x1F */
-const char x1_insufficientFreeSpaceText[48] = "Insufficient free space to\ncreate save data. \037";
-
-/* Text: . Xenosaga requires 165KB of free \nspace to save data. \x1F */
-const char x1_saveSpaceRequirementText[64] = ". Xenosaga requires 165KB of free \nspace to save data. \037";
-
-/* Text: Exceeds the maximum number of save files\non Hard Disk Drive.Additional save files cannot be\ncreated. \x1F */
-const char x1_maxSaveFilesExceededText[104] =
-    "Exceeds the maximum number of save files\non Hard Disk Drive.Additional save files cannot be\ncreated. \037";
-
-/* Text: Exceeds the maximum number of folders that\nmay be created.\nAdditional folders may not be created. \x1F */
-const char x1_maxFoldersExceededText[104] =
-    "Exceeds the maximum number of folders that\nmay be created.\nAdditional folders may not be created. \037";
-
-/* Text: Not enough free space exists to\ncreate save files. \x1F */
-const char x1_notEnoughSpaceText[56] = "Not enough free space exists to\ncreate save files. \037";
-
-const char x1_maxSaveFilesHddText[64] = "Exceeds the maximum number of save\nfiles on Hard Disk Drive.";
-
-const struct FileProgressTexts x1_fileProgressTexts = {
-    {x1_maxSaveFilesExceededText, x1_maxFoldersExceededText, x1_notEnoughSpaceText, x1_maxSaveFilesHddText}};
-
-const char x1_isThisOkayText[16] = "Is this okay\?";
-
-const char x1_memoryCardSlot1Text[24] = "MEMORY CARD slot 1";
-
-const char x1_memoryCardSlot2Text[24] = "MEMORY CARD slot 2";
-
-const char x1_formattingText[16] = "Formatting...";
-
-const char x1_loadingText[16] = "Loading...";
-
-const char x1_savingText[16] = "Saving...";
-
-const char x1_shionLevelText[16] = "Shion:Lv";
-
-const char x1_newFileText[16] = "New file";
-
-const char x1_corruptDataText[16] = "Corrupt data";
-
-const char x1_cannotSaveText[16] = "Cannot save";
-
-const char x1_cannotLoadText[24] = "Cannot load";
+struct FileProgressTexts x1_fileProgressTexts = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_MAX_SAVE_FILES_EXCEEDED_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MAX_FOLDERS_EXCEEDED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NOT_ENOUGH_SPACE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MAX_SAVE_FILES_HDD_TEXT)}};
 
 const unsigned char x1_cardDataNewPath[24] = "data\\carddata.new";
 
@@ -3520,60 +3369,132 @@ const unsigned char x1_unusedDataThumbnailPath[24] = "data\\endou\\n_use.jpg";
 
 const unsigned char x1_brokenDataThumbnailPath[24] = "data\\endou\\brk_d.jpg";
 
-const char x1_segmentFileText[16] = "Segment File";
-
-const char x1_agwsAmmoText[16] = "A.G.W.S. Ammo";
-
-const char x1_agwsAccessoriesText[24] = "A.G.W.S. Accessories";
-
-const char x1_agwsWeaponsText[24] = "A.G.W.S. Weapons";
-
-const char x1_characterAmmoText[16] = "Character Ammo";
-
-const char x1_characterAccessoriesText[24] = "Character Accessories";
-
-const char x1_characterWeaponsText[24] = "Character Weapons";
-
 /* Text: Special Items | Categorical Order | Numerical Order | Alphabetical Order | Sort by */
-const char x1_MenuItemInfoLabelsText[96] =
-    "Special Items\000\000\000Categorical Order\000\000\000\000\000\000\000Numerical Order\000Alphabetical "
-    "Order\000\000\000\000\000\000Sort by ";
+char x1_MenuItemInfoLabelsText[96] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_ITEM_INFO_LABELS_TEXT);
 
-static struct FileSelectSource msg01_2_0036D650[] = {{.message = x1_isThisOkayText, .title = x1_yesNoText}};
+static struct FileSelectSource msg01_2_0036D650[] = {
+    {.message = X1_TEXT_CELL(X1_TEXT_MAIN_IS_THIS_OKAY_TEXT), .title = X1_TEXT_CELL(X1_TEXT_MAIN_YES_NO_TEXT)}};
 
 const struct FileDeviceTexts x1_fileDeviceTexts = {{x1_MenuFileCancelText, x1_MenuFileSaveText, x1_MenuFileLoadText}};
 
-const struct FileOperationTexts x1_fileOperationTexts = {{x1_cardRemoveWarningText, x1_powerOffWarningText, x1_checkingCardText}};
+struct FileOperationTexts x1_fileOperationTexts = {{X1_TEXT_CELL(X1_TEXT_MAIN_CARD_REMOVE_WARNING_TEXT),
+                                                    X1_TEXT_CELL(X1_TEXT_MAIN_POWER_OFF_WARNING_TEXT),
+                                                    X1_TEXT_CELL(X1_TEXT_MAIN_CHECKING_CARD_TEXT)}};
 
-const struct FileSelectionTexts x1_fileSelectionTexts = {
-    {x1_selectSlotToSaveText, x1_selectSlotToLoadText, x1_noCardInSlotText, x1_hddNotConnectedText}};
+struct FileSelectionTexts x1_fileSelectionTexts = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_SELECT_SLOT_TO_SAVE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SELECT_SLOT_TO_LOAD_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NO_CARD_IN_SLOT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_HDD_NOT_CONNECTED_TEXT)}};
 
-const char x1_selectSaveLocationText[32] = "Select location for save data.";
+struct FileSlotTexts x1_fileSlotTexts = {{X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_SLOT_PROMPT_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_COMPLETE_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_SLOT_PROMPT_BREAK_TEXT)}};
 
-const char x1_selectLoadDataText[40] = "Select the data you wish to load.";
+struct FileCardTexts x1_fileCardTexts = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_CARD_IN_SLOT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_FORMAT_CARD_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_FORMAT_COMPLETE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_FORMAT_FAILED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_UNFORMATTED_CARD_PREFIX_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_UNFORMATTED_SUFFIX_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_UNFORMATTED_SUFFIX_TEXT)}};
 
-const struct FileSlotTexts x1_fileSlotTexts = {{x1_loadSlotPromptText, x1_loadCompleteText, x1_loadSlotPromptBreakText}};
+struct FileRequestTexts x1_fileRequestTexts = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_FAILED_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_LOAD_FAILED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CANCEL_SAVE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CANCEL_LOAD_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NO_CARD_IN_SLOT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CARD_IN_SLOT_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CARD_IN_SLOT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CANNOT_BE_ACCESSED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CANNOT_BE_ACCESSED_TEXT)}};
 
-const struct FileCardTexts x1_fileCardTexts = {{x1_cardInSlotText, x1_formatCardText, x1_formatCompleteText, x1_formatFailedText,
-                                             x1_unformattedCardPrefixText, x1_unformattedSuffixText, x1_unformattedSuffixText}};
+struct FileFormatTexts x1_fileFormatTexts = {{X1_TEXT_CELL(X1_TEXT_MAIN_INSUFFICIENT_CARD_SPACE_TEXT),
+                                              X1_TEXT_CELL(X1_TEXT_MAIN_INSUFFICIENT_FREE_SPACE_TEXT),
+                                              X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_SPACE_REQUIREMENT_TEXT)}};
 
-const struct FileRequestTexts x1_fileRequestTexts = {{x1_saveFailedText, x1_loadFailedText, x1_cancelSaveText, x1_cancelLoadText,
-                                                   x1_noCardInSlotText, x1_cardInSlotText, x1_cardInSlotText,
-                                                   x1_cannotBeAccessedText, x1_cannotBeAccessedText}};
+struct FileListTexts x1_fileListTexts[1] = {
+    {{X1_TEXT_CELL(X1_TEXT_MAIN_SELECT_SAVE_LOCATION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SELECT_LOAD_DATA_TEXT)}}};
 
-const struct FileFormatTexts x1_fileFormatTexts = {
-    {x1_insufficientCardSpaceText, x1_insufficientFreeSpaceText, x1_saveSpaceRequirementText}};
-
-/* Text: Xenosaga save data does not exist. \x1F */
-const char x1_saveDataNotExistText[40] = "Xenosaga save data does not exist. \037";
-
-const char x1_saveDataNotExistCardText[72] = "Xenosaga save data does not exist\non Memory Card (PS2) in MEMORY CARD ";
-
-struct FileListTexts x1_fileListTexts[1] = {{{x1_selectSaveLocationText, x1_selectLoadDataText}}};
-
-struct FileFinishTexts x1_fileFinishTexts[1] = {{{x1_saveDataNotExistText, x1_saveDataNotExistCardText}}};
+struct FileFinishTexts x1_fileFinishTexts[1] = {
+    {{X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_DATA_NOT_EXIST_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SAVE_DATA_NOT_EXIST_CARD_TEXT)}}};
 
 /* Text: . \x1F */
-char x1_periodEndText[8] = ". \037";
+char x1_periodEndText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_PERIOD_END_TEXT);
 
 int x1_FileWorkEndTop = 0;
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_MenuFileSlot1Text, X1_TEXT_MAIN_MENU_FILE_SLOT1_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileSlot2Text, X1_TEXT_MAIN_MENU_FILE_SLOT2_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileHardDiskDriveText, X1_TEXT_MAIN_MENU_FILE_HARD_DISK_DRIVE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileFormatText, X1_TEXT_MAIN_MENU_FILE_FORMAT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileLoadText, X1_TEXT_MAIN_MENU_FILE_LOAD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileSaveText, X1_TEXT_MAIN_MENU_FILE_SAVE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileCancelText, X1_TEXT_MAIN_MENU_FILE_CANCEL_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileHardDiskDrivePath, X1_TEXT_MAIN_MENU_FILE_HARD_DISK_DRIVE_PATH),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileMemoryCardSlot2Path, X1_TEXT_MAIN_MENU_FILE_MEMORY_CARD_SLOT2_PATH),
+    X1_TEXT_ARRAY_CELL(x1_MenuFileMemoryCardSlot1Path, X1_TEXT_MAIN_MENU_FILE_MEMORY_CARD_SLOT1_PATH),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D658[0], X1_TEXT_MAIN_SAVING_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D658[1], X1_TEXT_MAIN_LOADING_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D658[2], X1_TEXT_MAIN_FORMATTING_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_periodText, X1_TEXT_MAIN_PERIOD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_cancelText, X1_TEXT_MAIN_CANCEL_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_fileSelectText, X1_TEXT_MAIN_FILE_SELECT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_fileMoneyText, X1_TEXT_MAIN_FILE_MONEY_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_timeText, X1_TEXT_MAIN_TIME_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_slotNumberText, X1_TEXT_MAIN_SLOT_NUMBER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[0], X1_TEXT_MAIN_NEW_DATA_SAVE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[1], X1_TEXT_MAIN_OVERWRITE_SAVE_DATA_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[2], X1_TEXT_MAIN_FORMATTING_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[3], X1_TEXT_MAIN_SAVE_COMPLETE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[4], X1_TEXT_MAIN_SAVING_TO_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[5], X1_TEXT_MAIN_LOADING_FROM_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[6], X1_TEXT_MAIN_POWER_OFF_WARNING_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[7], X1_TEXT_MAIN_SAVING_TO_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[8], X1_TEXT_MAIN_LOADING_FROM_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[9], X1_TEXT_MAIN_CARD_REMOVE_WARNING_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[10], X1_TEXT_MAIN_SAVING_NEW_DATA_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileConfirmationTexts.text[11], X1_TEXT_MAIN_CARD_REMOVE_WARNING_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotStateTexts.text[0][0], X1_TEXT_MAIN_SAVE_FAILED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotStateTexts.text[0][1], X1_TEXT_MAIN_SAVE_DATA_CORRUPTED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotStateTexts.text[1][0], X1_TEXT_MAIN_LOAD_FAILED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotStateTexts.text[1][1], X1_TEXT_MAIN_LOAD_FAILED_CORRUPTED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotStateTexts.text[1][2], X1_TEXT_MAIN_LOAD_FAILED_NOT_FOUND_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileProgressTexts.text[0], X1_TEXT_MAIN_MAX_SAVE_FILES_EXCEEDED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileProgressTexts.text[1], X1_TEXT_MAIN_MAX_FOLDERS_EXCEEDED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileProgressTexts.text[2], X1_TEXT_MAIN_NOT_ENOUGH_SPACE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileProgressTexts.text[3], X1_TEXT_MAIN_MAX_SAVE_FILES_HDD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_MenuItemInfoLabelsText, X1_TEXT_MAIN_MENU_ITEM_INFO_LABELS_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D650[0].message, X1_TEXT_MAIN_IS_THIS_OKAY_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D650[0].title, X1_TEXT_MAIN_YES_NO_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileOperationTexts.text[0], X1_TEXT_MAIN_CARD_REMOVE_WARNING_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileOperationTexts.text[1], X1_TEXT_MAIN_POWER_OFF_WARNING_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileOperationTexts.text[2], X1_TEXT_MAIN_CHECKING_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSelectionTexts.text[0], X1_TEXT_MAIN_SELECT_SLOT_TO_SAVE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSelectionTexts.text[1], X1_TEXT_MAIN_SELECT_SLOT_TO_LOAD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSelectionTexts.text[2], X1_TEXT_MAIN_NO_CARD_IN_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSelectionTexts.text[3], X1_TEXT_MAIN_HDD_NOT_CONNECTED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotTexts.text[0], X1_TEXT_MAIN_LOAD_SLOT_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotTexts.text[1], X1_TEXT_MAIN_LOAD_COMPLETE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileSlotTexts.text[2], X1_TEXT_MAIN_LOAD_SLOT_PROMPT_BREAK_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[0], X1_TEXT_MAIN_CARD_IN_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[1], X1_TEXT_MAIN_FORMAT_CARD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[2], X1_TEXT_MAIN_FORMAT_COMPLETE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[3], X1_TEXT_MAIN_FORMAT_FAILED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[4], X1_TEXT_MAIN_UNFORMATTED_CARD_PREFIX_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[5], X1_TEXT_MAIN_UNFORMATTED_SUFFIX_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileCardTexts.text[6], X1_TEXT_MAIN_UNFORMATTED_SUFFIX_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[0], X1_TEXT_MAIN_SAVE_FAILED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[1], X1_TEXT_MAIN_LOAD_FAILED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[2], X1_TEXT_MAIN_CANCEL_SAVE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[3], X1_TEXT_MAIN_CANCEL_LOAD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[4], X1_TEXT_MAIN_NO_CARD_IN_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[5], X1_TEXT_MAIN_CARD_IN_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[6], X1_TEXT_MAIN_CARD_IN_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[7], X1_TEXT_MAIN_CANNOT_BE_ACCESSED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileRequestTexts.text[8], X1_TEXT_MAIN_CANNOT_BE_ACCESSED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileFormatTexts.text[0], X1_TEXT_MAIN_INSUFFICIENT_CARD_SPACE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileFormatTexts.text[1], X1_TEXT_MAIN_INSUFFICIENT_FREE_SPACE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileFormatTexts.text[2], X1_TEXT_MAIN_SAVE_SPACE_REQUIREMENT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileListTexts[0].text[0], X1_TEXT_MAIN_SELECT_SAVE_LOCATION_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileListTexts[0].text[1], X1_TEXT_MAIN_SELECT_LOAD_DATA_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileFinishTexts[0].text[0], X1_TEXT_MAIN_SAVE_DATA_NOT_EXIST_TEXT),
+    X1_TEXT_POINTER_CELL(x1_fileFinishTexts[0].text[1], X1_TEXT_MAIN_SAVE_DATA_NOT_EXIST_CARD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_periodEndText, X1_TEXT_MAIN_PERIOD_END_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

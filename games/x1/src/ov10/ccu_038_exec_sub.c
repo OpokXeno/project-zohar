@@ -8,8 +8,8 @@
 #include "main/xgl_2.h"
 #include "ov10/ccu_038_exec_sub.h"
 #include "ccu_038_exec_sub.h"
+#include "x1_text.h"
 
-const char x1_cardPlayDiscardPrompt[40] = "\x0b\x19\x03\x0d\0Select card to discard.";
 static int cnt_2;
 static int cnt_3;
 static int cnt_8;
@@ -2569,7 +2569,7 @@ s32 x1_CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operan
                 CardCommandAdvance(work);
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            x1_xglFontPrint(143, 213, 0xFFF8, x1_cardPlayDiscardPrompt);
+            x1_xglFontPrint(143, 213, 0xFFF8, x1_text(X1_TEXT_OV10_CARD_PLAY_DISCARD_PROMPT));
             scale[0] = 1.5f;
             scale[1] = scale[2] = scale[3] = 1.0f;
             translation[0] = translation[1] = 0.0f;

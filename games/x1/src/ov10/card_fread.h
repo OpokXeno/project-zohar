@@ -515,17 +515,17 @@ extern char x1_DeckListStr[10][16];
  */
 extern const char x1_cardDeckHeaderFontCode[];   /* "\x0b\x19" (a 0x0D follows the NUL): CardDeckDisp header */
 extern const char x1_cardRowPrefixFontCode[];    /* "\x19\x03": row prefix printed at the origin */
-extern const char x1_cardCopyCountFontCode[];    /* "\x0c@@": marker before the copy count */
+/* "\x0c@@": marker before the copy count */
 extern const char x1_cardCopyCountFormat[];      /* "%d": copy count format */
-extern const char x1_cardSelectedRowFontCode[];  /* "\x0c\x80": cursor marker of the selected row */
+                                                 /* "\x0c\x80": cursor marker of the selected row */
 extern const char x1_cardOtherRowFontCode[];     /* "\x0b\r": marker of the other rows */
 extern const char x1_cardWindowFooterFontCode[]; /* "\x0b\x19": window footer */
 extern const char x1_cardWindowHeaderFontCode[]; /* "\x19\x03\r": window header */
-extern const char x1_cardJunkCaption[]; /* "\r" then, after the NUL, "\x19\x03Junk": caption printed by CGCPJunkDispSub */
-extern const char x1_cardTextLineFontCode[]; /* "\x0b\r": font escape pair printed before each CardDispTxtSub line */
-extern const char x1_cardDeckCaption[]; /* "\r" then, after the NUL, "\x19\x03Deck": caption printed by CGCPYamaDispSub */
+/* "\r" then, after the NUL, "\x19\x03Junk": caption printed by CGCPJunkDispSub */
+/* "\x0b\r": font escape pair printed before each CardDispTxtSub line */
+/* "\r" then, after the NUL, "\x19\x03Deck": caption printed by CGCPYamaDispSub */
 extern const char x1_cardEnemyListHeaderFontCode[]; /* enemy list window header (CardEnemyListDisp) */
-extern const char x1_cardUnownedRowText[];          /* placeholder of an unowned list row (CardListDisp) */
+                                                    /* placeholder of an unowned list row (CardListDisp) */
 
 /* Forward declaration: defined further down, in the original function order of this TU. */
 int x1_CDTSGetStrLen(unsigned char *text);

@@ -225,9 +225,13 @@ decl src/ov01/battle_init.c:mvFname ident
 decl src/ov01/map_disp.c:mapPartsName ident
 decl src/ov02/title.c:path ident
 decl src/ov12/rg_help.c:s_ainPicNameTbl|s_apszFileTbl ident
-decl src/ov12/rg_disp.c:s_aWepPicTbl_0 ident
+# Weapon names are names of the game: the tables hold them (the battle's own tables have the same names).
+decl src/ov12/rg_disp.c:s_aWepPicTbl_0 text
 decl src/ov12/xrg_actor.c:s_aDatTbl_1 ident
-decl src/ov12/xrg_event.c:s_aWepTbl_0 ident
+decl src/ov12/xrg_event.c:s_aWepTbl_0 text
+object src/ov12/xrg_event.c:x1_eventWeapon*Name text
+object src/ov12/rg_battle_init.c:x1_battleInitUnarmedWeaponName text
+string src/ov12/rg_robot_spec.c * "UNARMED" text
 # The driver's module name and its notice carry a console mark: they are data, not program.
 decl src/audio/ssd/ssd_init.c:x1_ssd_Module text
 
@@ -339,3 +343,197 @@ string src/main/game_init_camera.c x1_DB_pathGetShortPath "%s\n" debug
 decl src/main/init_uwamono_sys.c:paths ident
 object src/main/create_evt_item_get_task.c:x1_obtained*Format|x1_evt_item_format_* text
 decl src/main/create_evt_item_get_task.c:deb debug
+
+# ---- Wave 12: the card game (ov10), the shooting game (ov12), the terminal (ov02), the main menu family
+# Overrides first (first match wins): file paths and texture names are names, on-screen
+# diagnostic lines of the original are debug, bare number formats are format directives.
+decl src/ov02/title_hdd_install.c:x1_installArchivePath ident
+object src/ov02/title_hdd_install.c:x1_installArchivePath ident
+decl src/ov02/title_hdd_install.c:x1_install*Format debug
+object src/ov02/title_hdd_install.c:x1_install*Format debug
+decl src/ov02/tsk_umn_mail_pas.c:x1_mail*DebugFormat debug
+object src/ov02/tsk_umn_mail_pas.c:x1_mail*DebugFormat debug
+decl src/ov02/tsk_umn_plugin_pas.c:x1_plugin*DebugFormat debug
+object src/ov02/tsk_umn_plugin_pas.c:x1_plugin*DebugFormat debug
+decl src/ov02/tsk_umn_simulation_pas.c:x1_simulationDebugLabel debug
+object src/ov02/tsk_umn_simulation_pas.c:x1_simulationDebugLabel debug
+decl src/ov02/umn_guno_data_base_get.c:x1_dataBase*DebugFormat debug
+object src/ov02/umn_guno_data_base_get.c:x1_dataBase*DebugFormat debug
+decl src/ov12/rg_select_agws.c:x1_agwsSelectDetermFrame*TextureName ident
+object src/ov12/rg_select_agws.c:x1_agwsSelectDetermFrame*TextureName ident
+decl src/main/file.c:x1_shortNumberFormat|x1_wideNumberFormat ident
+object src/main/file.c:x1_shortNumberFormat|x1_wideNumberFormat ident
+decl src/main/menu_shop.c:x1_menuShopDebug*Format debug
+object src/main/menu_shop.c:x1_menuShopDebug*Format debug
+decl src/main/menu_ether.c:x1_etherTreePath ident
+object src/main/menu_ether.c:x1_etherTreePath ident
+decl src/main/menu_skill.c:x1_skillDataPath ident
+object src/main/menu_skill.c:x1_skillDataPath ident
+decl src/main/menu_tec.c:x1_tecDataPath ident
+object src/main/menu_tec.c:x1_tecDataPath ident
+decl src/main/menu_tec.c:x1_msFormat|x1_sliFormat|x1_lstFormat|x1_sctFormat debug
+object src/main/menu_tec.c:x1_msFormat|x1_sliFormat|x1_lstFormat|x1_sctFormat debug
+decl src/main/menu_system.c:x1_messageDelayFormat debug
+object src/main/menu_system.c:x1_messageDelayFormat debug
+decl src/main/menu_para_pt_rate_get.c:x1_paraUpBinPath ident
+object src/main/menu_para_pt_rate_get.c:x1_paraUpBinPath ident
+# Same functions as above that take names.
+call __builtin_strcpy ident
+call strcat ident
+call x1_card_file ident
+call x1_card_file_size ident
+call CARD_FILE ident
+call CardLoadRequestSmd ident
+call x1_RgFileSysPrepareFile ident
+call x1_srsFileLoad ident
+call x1_xglCdGetFileSize ident
+call MenuModelLoadFile ident
+call x1_CardDispTxtSub text
+
+# -- ov10: file names of models, textures and sound banks are names. The prompts and messages are text.
+macro src/ov10/*:CARD_PROMPT_ACCEPT_CANCEL text
+macro src/ov10/*:* ident
+macro include/ov10/*:* ident
+# Resource names and format strings of the card game.
+decl src/ov10/*:CPISMdlLst|CPIPhaseMdlLst|CGPTurnDigitLex|CGPDigitLexL|CGPDigitLexR ident
+object src/ov10/*:CPISMdlLst|CPIPhaseMdlLst|CGPTurnDigitLex|CGPDigitLexL|CGPDigitLexR ident
+decl src/ov10/card_disp.c:names ident
+object src/ov10/card_disp.c:names ident
+decl src/ov10/card_fread.c:x1_CardSmallLexNames|cardCursorFrameNames|x1_cardCopyCountFormat ident
+object src/ov10/card_fread.c:x1_CardSmallLexNames|cardCursorFrameNames|x1_cardCopyCountFormat ident
+decl src/ov10/card_deck_chk.c:CardDeckDigitLex ident
+object src/ov10/card_deck_chk.c:CardDeckDigitLex ident
+decl src/ov10/card_play_sound1.c:CardWinResourceNames|CardWinLostTextureNames|x1_BGFileNameList|x1_card*Path|x1_card*Extension|x1_cardBattleWinBinName|IDdata ident
+object src/ov10/card_play_sound1.c:CardWinResourceNames|CardWinLostTextureNames|x1_BGFileNameList|x1_card*Path|x1_card*Extension|x1_cardBattleWinBinName|IDdata ident
+object src/ov10/card_play_sound1.c:IDdata ident
+decl src/ov10/card_tutorial.c:x1_datapath|x1_cardTutorialName*|x1_cardTutorialDirectoryName|x1_cardTutorialFirstLexName ident
+object src/ov10/card_tutorial.c:x1_datapath|x1_cardTutorialName*|x1_cardTutorialDirectoryName|x1_cardTutorialFirstLexName ident
+decl src/ov10/calc_vert_out_vec_edge.c:x1_cardMinicardEffectGroup ident
+object src/ov10/calc_vert_out_vec_edge.c:x1_cardMinicardEffectGroup ident
+# Font control codes alone (colour, size, position) carry no text.
+decl src/ov10/card_play_sound1.c:menuColor|cursorColor|x1_cardHelpFontCodes|x1_cardPlayerLabelFontCodes|x1_cardPlayerAutoLabel ident
+object src/ov10/card_play_sound1.c:menuColor|cursorColor|x1_cardHelpFontCodes|x1_cardPlayerLabelFontCodes|x1_cardPlayerAutoLabel ident
+decl src/ov10/card_fread.c:colorCode ident
+object src/ov10/card_fread.c:colorCode ident
+# The card game's own messages, help pages, titles, captions and names.
+decl src/ov10/cgp.c:x1_PermMess*|OLMess*|x1_EM* text
+object src/ov10/cgp.c:x1_PermMess*|OLMess*|x1_EM* text
+decl src/ov10/card_disp.c:Help*_txt|Title*_txt|BookMark*_txt text
+object src/ov10/card_disp.c:Help*_txt|Title*_txt|BookMark*_txt text
+decl src/ov10/card_play_sound1.c:saveTitle|x1_P1DeckLoadStr|x1_P2DeckLoadStr|Card*Txt* text
+object src/ov10/card_play_sound1.c:saveTitle|x1_P1DeckLoadStr|x1_P2DeckLoadStr|Card*Txt* text
+decl src/ov10/card_fread.c:x1_DeckListStr text
+object src/ov10/card_fread.c:x1_DeckListStr text
+decl src/ov10/card_deck_chk.c:x1_ZenkakuListA|x1_ZenkakuListB|x1_CardConvertNameLst text
+object src/ov10/card_deck_chk.c:x1_ZenkakuListA|x1_ZenkakuListB|x1_CardConvertNameLst text
+
+# -- ov12
+decl src/ov12/rg_main.c:x1_mainWeaponName* text
+object src/ov12/rg_main.c:x1_mainWeaponName* text
+decl src/ov12/rg_main.c:x1_main*FileName ident
+object src/ov12/rg_main.c:x1_main*FileName ident
+decl src/ov12/rg_select_agws.c:x1_agwsSelect*FileName ident
+object src/ov12/rg_select_agws.c:x1_agwsSelect*FileName ident
+decl src/ov12/rg_select_agws.c:x1_agwsSelectCannotEquip*|x1_agwsSelectDeterm* text
+object src/ov12/rg_select_agws.c:x1_agwsSelectCannotEquip*|x1_agwsSelectDeterm* text
+decl src/ov12/rg_select_robot.c:x1_selectRobotFloorModelName ident
+object src/ov12/rg_select_robot.c:x1_selectRobotFloorModelName ident
+decl src/ov12/rg_robot_spec.c:x1_robotSpec*Key ident
+object src/ov12/rg_robot_spec.c:x1_robotSpec*Key ident
+decl src/ov12/rg_robot.c:x1_robotCommandName* debug
+object src/ov12/rg_robot.c:x1_robotCommandName* debug
+decl src/ov12/rg_camera.c:x1_cameraDump*Text debug
+object src/ov12/rg_camera.c:x1_cameraDump*Text debug
+decl src/ov12/rg_camera.c:x1_cameraTextKey* ident
+object src/ov12/rg_camera.c:x1_cameraTextKey* ident
+decl src/ov12/rg_heap.c:x1_heap* debug
+object src/ov12/rg_heap.c:x1_heap* debug
+decl src/ov12/xrg_particle.c:x1_particleAssert* debug
+object src/ov12/xrg_particle.c:x1_particleAssert* debug
+decl src/ov12/xrg_sound.c:x1_sound*SequenceName ident
+object src/ov12/xrg_sound.c:x1_sound*SequenceName ident
+
+# -- ov02 (terminal)
+decl src/ov02/task_umn_top_win.c:x1_topMenu* text
+object src/ov02/task_umn_top_win.c:x1_topMenu* text
+decl src/ov02/title_hdd_install.c:anim_4|sztmp_5|sztmp_6 ident
+object src/ov02/title_hdd_install.c:anim_4|sztmp_5|sztmp_6 ident
+decl src/ov02/title_hdd_install.c:x1_install* text
+object src/ov02/title_hdd_install.c:x1_install* text
+decl src/ov02/tsk_umn_mail_pas.c:x1_mail* text
+object src/ov02/tsk_umn_mail_pas.c:x1_mail* text
+decl src/ov02/tsk_umn_object_task_main.c:bg*Path ident
+object src/ov02/tsk_umn_object_task_main.c:bg*Path ident
+decl src/ov02/tsk_umn_plugin_pas.c:x1_plugin* text
+object src/ov02/tsk_umn_plugin_pas.c:x1_plugin* text
+decl src/ov02/tsk_umn_simulation_pas.c:x1_sim*|x1_simulat* text
+object src/ov02/tsk_umn_simulation_pas.c:x1_sim*|x1_simulat* text
+decl src/ov02/tya_uml.c:x1_db_fileno_path|name_0|x1_tyaUmlDbHeaderPath|msg_8 ident
+object src/ov02/tya_uml.c:x1_db_fileno_path|name_0|x1_tyaUmlDbHeaderPath|msg_8 ident
+decl src/ov02/tya_uml.c:x1_umlIndexLetters text
+object src/ov02/tya_uml.c:x1_umlIndexLetters text
+decl src/ov02/umn_event_text_symbol_check.c:name|f_name|x1_eventTag*|x1_eventSpeaker* ident
+object src/ov02/umn_event_text_symbol_check.c:name|f_name|x1_eventTag*|x1_eventSpeaker* ident
+decl src/ov02/umn_guno_data_base_get.c:x1_dataBase*|x1_database* text
+object src/ov02/umn_guno_data_base_get.c:x1_dataBase*|x1_database* text
+
+# -- main: file, menus, shop
+decl src/main/file.c:x1_MenuFileHardDiskDrivePath|x1_MenuFileMemoryCardSlot*Path text
+object src/main/file.c:x1_MenuFileHardDiskDrivePath|x1_MenuFileMemoryCardSlot*Path text
+decl src/main/file.c:x1_cardDataNewPath|x1_*ThumbnailPath ident
+object src/main/file.c:x1_cardDataNewPath|x1_*ThumbnailPath ident
+decl src/main/file.c:* text
+object src/main/file.c:* text
+decl src/main/menu_1.c:f_name_*|x1_*Extension|x1_ukun*Name|x1_uknGName|x1_menuAgwsName|x1_mtnMeqpName|x1_gunoMotionName|x1_*Path ident
+object src/main/menu_1.c:f_name_*|x1_*Extension|x1_ukun*Name|x1_uknGName|x1_menuAgwsName|x1_mtnMeqpName|x1_gunoMotionName|x1_*Path ident
+decl src/main/menu_1.c:* text
+object src/main/menu_1.c:* text
+decl src/main/menu_tec.c:* text
+object src/main/menu_tec.c:* text
+decl src/main/menu_para_pt_rate_get.c:label ident
+object src/main/menu_para_pt_rate_get.c:label ident
+decl src/main/menu_para_pt_rate_get.c:* text
+object src/main/menu_para_pt_rate_get.c:* text
+decl src/main/menu_shop.c:x1_menuShopDataPath ident
+object src/main/menu_shop.c:x1_menuShopDataPath ident
+decl src/main/menu_shop.c:* text
+object src/main/menu_shop.c:* text
+decl src/main/menu_ether.c:* text
+object src/main/menu_ether.c:* text
+decl src/main/menu_skill.c:* text
+object src/main/menu_skill.c:* text
+decl src/main/menu_system.c:* text
+object src/main/menu_system.c:* text
+decl src/main/menu_model.c:x1_wpMeqpMotionPath ident
+object src/main/menu_model.c:x1_wpMeqpMotionPath ident
+decl src/main/tya_display_setting.c:x1_displaySettingImagePath ident
+decl src/main/tya.c:head ident
+object src/main/tya.c:head ident
+object src/main/tya_display_setting.c:x1_displaySettingImagePath ident
+# Version and selection lines of the original's debug screens.
+decl src/main/set_path.c:x1_debug*|x1_buildDateText|x1_buildTimeText|x1_enemy*Format debug
+object src/main/set_path.c:x1_debug*|x1_buildDateText|x1_buildTimeText|x1_enemy*Format debug
+decl src/main/set_path.c:x1_*LexName|x1_*XtxName ident
+object src/main/set_path.c:x1_*LexName|x1_*XtxName ident
+# Window tags and titles assigned to the windows of the menus.
+where assign *tag_id text
+where assign * . title text
+where assign *title_font . render . text text
+where assign *title text
+# Literals that no table or call rule reaches.
+string src/ov12/rg_heap.c * "pHeap != NIL" debug
+string src/ov12/rg_heap.c * "(HEAD_SIZE & 0xf) == 0" debug
+string src/ov12/rg_heap.c * "init-1" debug
+string src/ov10/card_disp.c x1_CardHelpFileLoad "%s%s.lex" ident
+string src/ov10/card_disp.c x1_CardHelpFileLoad "%s%s.xtx" ident
+string src/ov10/card_play_sound1.c x1_CardMainProc "%d" ident
+string src/main/menu_para_pt_rate_get.c x1_CharInfoMain "Remove " text
+string src/main/menu_para_pt_rate_get.c x1_CharInfoMain "and replace with " text
+string src/main/menu_para_pt_rate_get.c x1_CharInfoMain ".\nPress \036\001 to accept." text
+string src/main/menu_para_pt_rate_get.c x1_CharInfoMain " " text
+string src/main/menu_para_pt_rate_get.c x1_CharInfoMain "." text
+string src/main/menu_para_pt_rate_get.c x1_CharInfoMain "\nPress \036\001 to accept." text
+decl src/main/tya.c:siPicNotice text
+object src/main/tya.c:siPicNotice text
+object src/ov12/rg_equip_type.c:x1_equipTypeWeaponName* text
+object src/ov12/rg_hissatu.c:x1_hissatuWeaponName* text

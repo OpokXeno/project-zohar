@@ -4,10 +4,11 @@
 #include "menu_skill.h"
 #include "main/menu_skill.h"
 #include "main/menu_system.h"
+#include "x1_text.h"
 
-const char x1_skillExtractCommandText[9] = "/Extract";
-
-static const char *msg_0_0036DD58[3] = {x1_MenuSkillTitleText, x1_skillExtractCommandText, x1_MenuSkillSetSuffixText};
+static const char *msg_0_0036DD58[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SKILL_TITLE_TEXT),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_EXTRACT_COMMAND_TEXT),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SKILL_SET_SUFFIX_TEXT)};
 
 static short MenuSkillParty[SKILL_PARTY_MAX];
 
@@ -180,12 +181,15 @@ void x1_MenuSkillPasMain(void) {
  */
 void x1_MenuSkillInfoMain(void) {
     MenuSkillInfoWork **workSlot = &x1_MenuSkillInfo;
-    char *characterHelp[] = {"Select a character.", " cannot be selected."};
-    char *commandHelp[] = {"Extract skills from accessories.", "Allocate skills.", "Cancel."};
-    char *skillHelp[] = {"Skill: ", "\nEffect: ",
+    const char *characterHelp[] = {x1_text(X1_TEXT_MAIN_MENU_SKILL_SELECT_A_CHARACTER),
+                             x1_text(X1_TEXT_MAIN_MENU_SKILL_CANNOT_BE_SELECTED)};
+    const char *commandHelp[] = {x1_text(X1_TEXT_MAIN_MENU_SKILL_EXTRACT_SKILLS_FROM_ACCESSORIES),
+                           x1_text(X1_TEXT_MAIN_MENU_SKILL_ALLOCATE_SKILLS), x1_text(X1_TEXT_MAIN_MENU_SKILL_CANCEL)};
+    const char *skillHelp[] = {x1_text(X1_TEXT_MAIN_MENU_SKILL_SKILL), x1_text(X1_TEXT_MAIN_MENU_SKILL_EFFECT),
                          /* Text:  has been extracted. \x1F */
-                         " has been extracted. \x1F"};
-    char *learnHelp[] = {"Skill has already been extracted.", "Skill cannot be extracted from the selected item."};
+                         x1_text(X1_TEXT_MAIN_MENU_SKILL_HAS_BEEN_EXTRACTED)};
+    const char *learnHelp[] = {x1_text(X1_TEXT_MAIN_MENU_SKILL_SKILL_HAS_ALREADY_BEEN_EXTRACTED),
+                         x1_text(X1_TEXT_MAIN_MENU_SKILL_SKILL_CANNOT_BE_EXTRACTED_FROM)};
     MenuSkillInfoWork *work = *workSlot;
     short target;
 
@@ -431,12 +435,6 @@ void x1_MenuSkillStatusMain(void) {
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_skillExtractSetCancelText[19] = "Extract\nSet\nCancel";
-
-const char x1_skillExtractQuestionText[16] = " Extract skill\?";
-
 /*
  * Runs the command panel and the item-list panel of the skill menu. Each panel
  * slides in or out for the current menu state.
@@ -455,7 +453,7 @@ void x1_MenuSkillMenuMain(void) {
             self->window[i].width = 129;
             self->window[i].height = 78;
             self->window[i].style = self->color;
-            self->window[i].tag_id = x1_skillMenuText;
+            self->window[i].tag_id = x1_text(X1_TEXT_MAIN_SKILL_MENU_TEXT);
             self->window[i].close_callback = x1_MenuSelectWindow;
             self->window[i].close_callback_arg = &self->list[i];
             self->list[i].x1_cursor = 0;
@@ -502,8 +500,6 @@ void x1_MenuSkillMenuMain(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-/* Text: {color #808080}\x1E\x00: Set Search */
-const char x1_skillSetSearchText[19] = "\014\200\200\200\036\000: Set Search";
 
 /*
  * Runs the two skill ribbons, their tags and numbers, and the message line of the
@@ -667,11 +663,6 @@ void x1_MenuSkillL1R1Main(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-/* JP: 1・ /  2・ /  3・
- * EN: 1. / 2. / 3. */
-const char x1_skillNumberedListText[15] = " 1\241\246\n 2\241\246\n 3\241\246";
-
-const char x1_skillSetListText[11] = "Set Skills";
 
 /*
  * Runs the set-skill list window, which slides in for the command and equip
@@ -692,7 +683,7 @@ void x1_MenuSkillSetListMain(void) {
         self->window.y = 280;
         self->window.width = 209;
         self->window.height = 78;
-        self->window.tag_id = x1_skillSetListText;
+        self->window.tag_id = x1_text(X1_TEXT_MAIN_SKILL_SET_LIST_TEXT);
         self->window.state = WINDOWDX_STATE_OPEN;
         x1_WindowDXMain(&self->window);
         self->window.state = WINDOWDX_STATE_READY;
@@ -877,8 +868,6 @@ void x1_MenuSkillCategoryMain(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-/* Text: List{x 656}S.Lv{x 519}S.Pts */
-const char x1_skillListHeaderText[18] = "List\003\220S.Lv\003\007S.Pts";
 
 /*
  * Fills the learn list for the current tab. A row gets flag 1 (drawn dim) when it
@@ -914,7 +903,7 @@ static int MenuSkillListChange00(void) {
         if (character->skill_points < cost)
             rows[i].flag = 1;
     }
-    window->title = x1_skillListHeaderText;
+    window->title = x1_text(X1_TEXT_MAIN_SKILL_LIST_HEADER_TEXT);
     window->draw_flags = 7;
     window->columns = 1;
     window->rows = SKILL_LIST_ROWS;
@@ -945,7 +934,7 @@ static int MenuSkillListChange01(void) {
         else
             rows[i].status = 0;
     }
-    window->title = x1_skillSetText;
+    window->title = x1_text(X1_TEXT_MAIN_SKILL_SET_TEXT);
     window->draw_flags = 3;
     window->columns = 1;
     window->rows = SKILL_LIST_ROWS;
@@ -1084,23 +1073,17 @@ void x1_MenuSkillListMain(void) {
  * same section. */
 const char x1_skillEmptyText[1] = "";
 
-const char x1_skillYesNoText[7] = "Yes\nNo";
-
-const char x1_skillMenuText[5] = "Menu";
-
 /* Text: \x01S.Pts */
-char x1_skillPointsText[7] = "\001S.Pts";
+char x1_skillPointsText[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SKILL_POINTS_TEXT);
 
 /* Text: \x01S.Lv */
-char x1_skillLevelText[6] = "\001S.Lv";
+char x1_skillLevelText[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SKILL_LEVEL_TEXT);
 
 const SkillL1R1SpriteIdPair x1_skillL1R1SpriteTable[1] = {{.id = {274, 272}}};
 
 const SkillL1R1SlideStep x1_skillL1R1SlideStep[1] = {{.side = {1, -1}}};
 
 const SkillCategoryEdgeStep x1_skillCategoryEdgeStep[1] = {{.side = {1, -1}}};
-
-const char x1_skillSetText[4] = "Set";
 
 const char x1_skillDataPath[30] = "data\\endou\\skill\\skilldat.bin";
 
@@ -1471,13 +1454,15 @@ void x1_MenuSkill(void) {
  * MenuSkill's "\x0bskill" literal at 0x004DB650. */
 MenuSkillData *x1_SkillDataBuf = 0;
 
-static const char *msg00_1_0036DD68[] = {x1_skillExtractSetCancelText};
+static const char *msg00_1_0036DD68[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_EXTRACT_SET_CANCEL_TEXT)};
 
-static const char *msg01_2_0036DD70[] = {x1_skillYesNoText, x1_skillExtractQuestionText};
+static const char *msg01_2_0036DD70[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_YES_NO_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_EXTRACT_QUESTION_TEXT)};
 
-static const char *msg00_3_0036DD78[3] = {x1_skillLevelText, x1_skillPointsText, x1_skillSetSearchText};
+static const char *msg00_3_0036DD78[3] = {x1_skillLevelText, x1_skillPointsText,
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_SET_SEARCH_TEXT)};
 
-static const char *msg00_4_0036DD88[] = {x1_skillNumberedListText};
+static const char *msg00_4_0036DD88[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_NUMBERED_LIST_TEXT)};
 
 SkillPasWork *x1_MenuSkillPas = 0;
 
@@ -1496,3 +1481,18 @@ MenuSkillSetListWork *x1_MenuSkillSetList = 0;
 MenuSkillCategoryWork *x1_MenuSkillCategory = 0;
 
 MenuSkillListWork *x1_MenuSkillList = 0;
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg_0_0036DD58[0], X1_TEXT_MAIN_MENU_SKILL_TITLE_TEXT),
+    X1_TEXT_POINTER_CELL(msg_0_0036DD58[1], X1_TEXT_MAIN_SKILL_EXTRACT_COMMAND_TEXT),
+    X1_TEXT_POINTER_CELL(msg_0_0036DD58[2], X1_TEXT_MAIN_MENU_SKILL_SET_SUFFIX_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_skillPointsText, X1_TEXT_MAIN_SKILL_POINTS_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_skillLevelText, X1_TEXT_MAIN_SKILL_LEVEL_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD68[0], X1_TEXT_MAIN_SKILL_EXTRACT_SET_CANCEL_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DD70[0], X1_TEXT_MAIN_SKILL_YES_NO_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DD70[1], X1_TEXT_MAIN_SKILL_EXTRACT_QUESTION_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_3_0036DD78[2], X1_TEXT_MAIN_SKILL_SET_SEARCH_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036DD88[0], X1_TEXT_MAIN_SKILL_NUMBERED_LIST_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

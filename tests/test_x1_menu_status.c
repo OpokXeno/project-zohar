@@ -33,6 +33,7 @@
 #include "ov01/calc.h"
 #include "ov01/data_unit_org_get.h"
 #include "x1_files.h"
+#include "x1_text.h"
 #include "x1_frame.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
@@ -424,9 +425,14 @@ int main(void) {
         printf("cannot reserve the game memory\n");
         return 1;
     }
-    files = zfs_create(2);
+    files = zfs_create(3);
     if (!files || zfs_mount_pack(files, MAIN_PACK, 0, 0) != 0 || zfs_mount_pack(files, RENDER_PACK, 0, 0) != 0) {
         printf("cannot mount the packs\n");
+        return 1;
+    }
+    /* The menu texts are game text: the project data pack the build writes holds them. */
+    if (zfs_mount_pack(files, X1_PROJECT_PACK, -1, 0) != 0 || x1_text_mount(files, X1_TEXT_LANGUAGE) != 0) {
+        printf("cannot read the game text of %s\n", X1_PROJECT_PACK);
         return 1;
     }
     memset(&args, 0, sizeof(args));

@@ -17,6 +17,7 @@
 #include "main/menu_ether.h"
 #include "ov01/data_unit_org_get.h"
 #include "ov01/data_eth_name_get.h"
+#include "x1_text.h"
 #define ETHER_DATA_SIZE 0x800 /* etree.bin: four bytes per ether id 1..80, read into a 0x800-byte block */
 #define ETHER_ALIGN 0x800 /* alignment of the etree data block */
 
@@ -315,20 +316,16 @@ typedef struct EtherDetailWork {
     EMessageParam message;
 } EtherDetailWork;
 
-extern const char x1_etherEvolveMenuText[];
-extern const char x1_etherUseMenuText[];
-extern const char x1_etherConfirmText[];
 extern char x1_etherYesNoText[8];
 extern char x1_etherWtText[8];
 extern char x1_etherPointsText[8];
-extern const char x1_etherSetSearchText[20];
 extern MenuEtherWork x1_MenuWork;
 extern XglPadRecord x1_PadData[2]; /* port/x1_data.c: pad 0 drives the menus */
 extern unsigned char (*x1_MenuEtherDataBuf)[4];
 extern const EtherL1R1SpriteIdPair x1_etherL1R1SpriteTable[];
 extern const EtherL1R1SlideStep x1_etherL1R1SlideTable[];
 extern const char x1_etherTreePath[32];
-extern const char x1_etherChooseCharacterText[48];
+extern char x1_etherChooseCharacterText[48];
 extern EtherInfoCharacterHelp x1_etherCharacterHelp[];
 extern char x1_etherCancelText[8];
 extern char x1_etherPeriodText[];
@@ -352,17 +349,10 @@ extern EtherMenuListsWork *x1_MenuEtherList;
 extern EtherResultWork *x1_MenuEtherList2;
 extern unsigned char *x1_MainMenuWorkEnd;
 extern unsigned char x1_MenuKeepSelect[0x64];
-extern const EtherInfoCommandHelp x1_etherCommandHelp;
-extern const EtherInfoActionHelp x1_etherActionHelp;
-extern const EtherInfoAcquireHelp x1_etherAcquireHelp;
-extern const EtherInfoTransferHelp x1_etherTransferHelp;
-extern const char x1_etherCapLimitText[];
-extern const char x1_etherCompleteText[];
-extern const char x1_etherListEpTitleText[9];
-extern const char x1_etherListWtTitleText[9];
-extern const char x1_etherListEPointsTitleText[12];
-extern const char x1_etherListSubTitleText[12];
-extern const char x1_etherTransferRenderTitle[];
+extern EtherInfoCommandHelp x1_etherCommandHelp;
+extern EtherInfoActionHelp x1_etherActionHelp;
+extern EtherInfoAcquireHelp x1_etherAcquireHelp;
+extern EtherInfoTransferHelp x1_etherTransferHelp;
 
 void x1_WindowSPSet(WindowSPCursor *x1_cursor);
 void x1_WindowSPMain(WindowSPCursor *x1_cursor);
@@ -414,17 +404,23 @@ int x1_MenuSortGet(int listIndex, int index);
 void x1_ChangeTopLevel(int level);
 extern const char *x1_MenuCharNameGet(unsigned int charId);
 extern const char *x1_MenuTagTextGet(int index);
-static const char *msg_0_0036DC00[6] = {"Ether", "/Use", "/Set", "/Use E.Pts", "/Evolve", "/Transfer"};
+static const char *msg_0_0036DC00[6] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_ETHER),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_USE),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_SET),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_USE_E_PTS),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_EVOLVE),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_TRANSFER)};
 
-static const char *msg00_1_0036DC18[] = {x1_etherUseMenuText, x1_etherEvolveMenuText};
+static const char *msg00_1_0036DC18[] = {X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_USE_MENU_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_EVOLVE_MENU_TEXT)};
 
-static const char *msg01_2_0036DC20[] = {x1_etherYesNoText, x1_etherConfirmText};
+static const char *msg01_2_0036DC20[] = {x1_etherYesNoText, X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_CONFIRM_TEXT)};
 
 static const char *msg00_3_0036DC28[] = {x1_etherPointsText, x1_etherWtText};
 
 /* The colour bytes of this text are rewritten at run time (MenuEtherExMain),
  * so the element type is not const. */
-static char *msg01_4_0036DC30[] = {(char *)x1_etherSetSearchText};
+static char *msg01_4_0036DC30[] = {X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_SET_SEARCH_TEXT)};
 
 short x1_MenuEtherParty[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
@@ -634,89 +630,55 @@ void x1_MenuEtherPasMain(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char x1_etherChooseCharacterText[48] =
+char x1_etherChooseCharacterText[48] =
     /* Text: Choose a character. |  cannot be chosen. */
-    "Choose a character.\0\0\0\0\0 cannot be chosen.\0\0\0\0\0";
+    X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_CHOOSE_CHARACTER_TEXT);
 
-const char x1_etherUtilizeLeadText[28] = "Utilize Ether available to ";
+EtherInfoCommandHelp x1_etherCommandHelp = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_UTILIZE_LEAD_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_SET_HELP_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_USE_POINTS_HELP_TEXT), x1_etherCancelText, x1_etherPeriodText}};
 
-const char x1_etherSetHelpText[85] =
-    "Set Ether. Caution: You must complete this step in order to utilize any Ether skill.";
+EtherInfoActionHelp x1_etherActionHelp = {{X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_OBTAIN_HELP_TEXT),
+                                           X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_TRANSFER_HELP_TEXT), x1_etherCancelText}};
 
-const char x1_etherUsePointsHelpText[79] =
-    "Use E.Pts to obtain new Ether skills and/or transfer them to other characters.";
+EtherInfoAcquireHelp x1_etherAcquireHelp = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_ACQUIRE_LEAD_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_ACQUIRED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_NOT_ENOUGH_POINTS_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_MAX_LEVEL_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_ALREADY_ACQUIRED_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_NOT_ENOUGH_POINTS_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_TRANSFERRED_LOCKED_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_BATTLE_ONLY_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_NO_TRANSFER_TEXT)}};
 
-const EtherInfoCommandHelp x1_etherCommandHelp = {
-    {x1_etherUtilizeLeadText, x1_etherSetHelpText, x1_etherUsePointsHelpText, x1_etherCancelText, x1_etherPeriodText}};
-
-const char x1_etherObtainHelpText[38] = "Use E.Pts to obtain new Ether skills.";
-
-const char x1_etherTransferHelpText[72] = "Use E.Pts to transfer Ether skills to other characters.\n(Uses 1/2 E.Pt)";
-
-const EtherInfoActionHelp x1_etherActionHelp = {{x1_etherObtainHelpText, x1_etherTransferHelpText, x1_etherCancelText}};
-
-const char x1_etherAcquireLeadText[26] = "Acquire new Ether skill, ";
-
-const char x1_etherAcquiredText[14] = "You acquired ";
-
-const char x1_etherNotEnoughPointsText[18] = "Not enough E.Pts.";
-
-const char x1_etherMaxLevelText[40] = "This is the highest level of evolution.";
-
-const char x1_etherAlreadyAcquiredText[27] = "You have already acquired ";
-
-const char x1_etherTransferredLockedText[69] = "Transferred Ether skills cannot be evolved or transferred to others.";
-
-const char x1_etherBattleOnlyText[50] = "This Ether skill is only available during battle.";
-
-const char x1_etherNoTransferText[40] = "This Ether skill cannot be transferred.";
-
-const EtherInfoAcquireHelp x1_etherAcquireHelp = {{x1_etherAcquireLeadText, x1_etherAcquiredText, x1_etherNotEnoughPointsText,
-                                                x1_etherMaxLevelText, x1_etherAlreadyAcquiredText, x1_etherNotEnoughPointsText,
-                                                x1_etherTransferredLockedText, x1_etherBattleOnlyText, x1_etherNoTransferText}};
-
-const char x1_etherTransferLeadText[10] = "Transfer ";
-
-const char x1_etherCannotTransferText[23] = "Cannot be transferred.";
-
-const char x1_etherCharAlreadyAcquiredText[37] = "This character has already acquired ";
-
-const char x1_etherSelectRecipientText[43] = ".\nSelect a recipient for this Ether skill.";
-
-const EtherInfoTransferHelp x1_etherTransferHelp = {{x1_etherTransferLeadText, x1_etherTransferLeadText, x1_etherToText,
-                                                  x1_etherToText, x1_etherCannotTransferText, x1_etherCharAlreadyAcquiredText,
-                                                  x1_etherSelectRecipientText}};
-
-const char x1_etherCapLimitText[58] = "The maximum allotment \nfor Ether skills has been reached.";
-
-/* Text:  complete. \x1F */
-const char x1_etherCompleteText[13] = " complete. \037";
+EtherInfoTransferHelp x1_etherTransferHelp = {{X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_TRANSFER_LEAD_TEXT),
+                                               X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_TRANSFER_LEAD_TEXT), x1_etherToText,
+                                               x1_etherToText, X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_CANNOT_TRANSFER_TEXT),
+                                               X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_CHAR_ALREADY_ACQUIRED_TEXT),
+                                               X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_SELECT_RECIPIENT_TEXT)}};
 
 EtherInfoCharacterHelp x1_etherCharacterHelp[1] = {{{x1_etherChooseCharacterText, x1_etherChooseCharacterText + 24}}};
 
-char x1_etherCancelText[8] = "Cancel.";
+char x1_etherCancelText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_CANCEL_TEXT);
 
-char x1_etherPeriodText[8] = ".";
+char x1_etherPeriodText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_PERIOD_TEXT);
 
-char x1_etherToText[8] = " to ";
+char x1_etherToText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_TO_TEXT);
 
 char x1_etherEmptyText[8] = {0};
 
-char x1_etherPeriodNewlineText[8] = ".\n";
+char x1_etherPeriodNewlineText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_PERIOD_NEWLINE_TEXT);
 
 /* Text: . \x1F */
-char x1_etherPeriodEndText[8] = ". \x1f";
+char x1_etherPeriodEndText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_PERIOD_END_TEXT);
 
-char x1_etherOfText[8] = "of ";
+char x1_etherOfText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_OF_TEXT);
 
-char x1_etherQuestionText[8] = "?";
+char x1_etherQuestionText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_QUESTION_TEXT);
 
 /* Runs the info window at the bottom of the ether menu. It shows the help line
  * for the current menu state (extra hints while the circle-button help is on)
  * and slides the window in or out. */
 void x1_MenuEtherInfoMain(void) {
     EtherInfoWork *screen = EtherInfoWorkGet(&x1_MenuEtherInfo);
-    const char *capHelp = x1_etherCapLimitText;
+    const char *capHelp = x1_text(X1_TEXT_MAIN_ETHER_CAP_LIMIT_TEXT);
     EtherInfoCharacterHelp characterHelp = x1_etherCharacterHelp[0];
     EtherInfoCommandHelp commandHelp = x1_etherCommandHelp;
     EtherInfoActionHelp actionHelp = x1_etherActionHelp;
@@ -918,7 +880,7 @@ void x1_MenuEtherInfoMain(void) {
         if (x1_MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
             x1_eMessageCat(x1_etherQuestionText);
         } else {
-            x1_eMessageCat(x1_etherCompleteText);
+            x1_eMessageCat(x1_text(X1_TEXT_MAIN_ETHER_COMPLETE_TEXT));
         }
     } break;
     default: targetY = ETHER_OFFSCREEN_BOTTOM; break;
@@ -928,19 +890,11 @@ void x1_MenuEtherInfoMain(void) {
     x1_WindowDXMain(window);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_etherEvolveMenuText[] = "Evolve\nTransfer\nCancel";
+char x1_etherYesNoText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_YES_NO_TEXT);
 
-const char x1_etherUseMenuText[] = "Use\nSet\nUse E.Pts\nCancel";
+char x1_etherMenuTitleText[5] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_MENU_TITLE_TEXT);
 
-const char x1_etherConfirmText[] = " Is this okay?";
-
-char x1_etherYesNoText[8] = "Yes\nNo";
-
-char x1_etherMenuTitleText[5] = "Menu";
-
-char x1_etherSelectTitleText[7] = "Select";
+char x1_etherSelectTitleText[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_SELECT_TITLE_TEXT);
 
 /* Runs the ether command menu (window[0]) and its confirm window (window[1]),
  * and slides both into place for the current menu state. */
@@ -1039,15 +993,12 @@ void x1_MenuEtherMenuMain(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-/* Text: a full-width colon (\241\247) followed by Set Search. */
-const char x1_etherSetSearchText[20] = "\014\200\200\200\036\000\241\247 Set Search";
 
 /* Text: \x01Wt */
-char x1_etherWtText[8] = "\x01Wt";
+char x1_etherWtText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_WT_TEXT);
 
 /* Text: \x01E.Pts */
-char x1_etherPointsText[8] = "\x01"
-                          "E.Pts";
+char x1_etherPointsText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_POINTS_TEXT);
 
 /* Runs the two detail rows (E.Pts, and cap used of cap max) and the message
  * line. The message is dimmed while no ether is set. */
@@ -1743,17 +1694,6 @@ void x1_MenuEtherStatusMain2(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-/* Text: List{x 668}Ep */
-const char x1_etherListEpTitleText[9] = "List\003\234Ep";
-
-/* Text: List{x 669}Wt */
-const char x1_etherListWtTitleText[9] = "List\003\235Wt";
-
-/* Text: List{x 668}E.Pts */
-const char x1_etherListEPointsTitleText[12] = "List\003\234E.Pts";
-
-/* Text: List{x 666}E.Pts */
-const char x1_etherListSubTitleText[12] = "List\003\232E.Pts";
 
 /* Runs the two ether list windows: configures them on first entry and sets
  * their positions for the current menu state. */
@@ -1806,7 +1746,7 @@ void x1_MenuEtherListMain(void) {
             screen->window[0].height = 222;
             screen->window[0].rows = 9;
             screen->window[0].width = 232;
-            screen->window[0].title = x1_etherListEpTitleText;
+            screen->window[0].title = x1_text(X1_TEXT_MAIN_ETHER_LIST_EP_TITLE_TEXT);
             screen->window[0].columns = 1;
             screen->window[0].items = x1_MenuListGet(0);
             screen->window[0].draw_flags = 7;
@@ -1829,7 +1769,7 @@ void x1_MenuEtherListMain(void) {
             screen->window[0].height = 198;
             screen->window[0].rows = 8;
             screen->window[0].width = 256;
-            screen->window[0].title = x1_etherListWtTitleText;
+            screen->window[0].title = x1_text(X1_TEXT_MAIN_ETHER_LIST_WT_TITLE_TEXT);
             screen->window[0].columns = 1;
             screen->window[0].items = x1_MenuListGet(0);
             screen->window[0].draw_flags = 3;
@@ -1850,7 +1790,7 @@ void x1_MenuEtherListMain(void) {
             screen->window[0].y = 92;
             screen->window[0].height = 174;
             screen->window[0].width = 246;
-            screen->window[0].title = x1_etherListEPointsTitleText;
+            screen->window[0].title = x1_text(X1_TEXT_MAIN_ETHER_LIST_E_POINTS_TITLE_TEXT);
             screen->window[0].rows = 7;
             screen->window[0].columns = 1;
             screen->window[0].items = x1_MenuListGet(0);
@@ -1884,7 +1824,7 @@ void x1_MenuEtherListMain(void) {
             screen->window[1].draw_flags = 7;
             screen->window[1].columns = 1;
             screen->window[1].rows = 7;
-            screen->window[1].title = x1_etherListSubTitleText;
+            screen->window[1].title = x1_text(X1_TEXT_MAIN_ETHER_LIST_SUB_TITLE_TEXT);
             screen->window[1].items = x1_MenuListGet(1);
             x1_WindowSPItemChange(window);
             screen->window[1].mode = 4;
@@ -1946,11 +1886,7 @@ void x1_MenuEtherListMain(void) {
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_etherTransferRenderTitle[14] = "TransferEther";
-
-char x1_etherResultTitleText[8] = "Result";
+char x1_etherResultTitleText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_RESULT_TITLE_TEXT);
 
 /* Runs the result window of the ether menu: its messages, numbers and cursor
  * for the evolve slot and transfer views. */
@@ -2042,7 +1978,7 @@ void x1_MenuEtherListMain2(void) {
             screen->window.x = ETHER_OFFSCREEN_RIGHT;
             screen->window.y = 144;
             screen->window.height = 30;
-            screen->window.title_font.render.text = x1_etherTransferRenderTitle;
+            screen->window.title_font.render.text = x1_text(X1_TEXT_MAIN_ETHER_TRANSFER_RENDER_TITLE);
             {
                 const char **entry;
                 int next;
@@ -2955,8 +2891,50 @@ EtherMenuListsWork *x1_MenuEtherList = 0;
 
 EtherResultWork *x1_MenuEtherList2 = 0;
 
-const char x1_MenuTecUseTpText[11] = "/Use T.Pts";
-
-const char x1_MenuTecAttacksText[13] = "Tech Attacks";
-
-const char x1_MenuTecSetText[5] = "/Set";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg_0_0036DC00[0], X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_ETHER),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC00[1], X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_USE),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC00[2], X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_SET),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC00[3], X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_USE_E_PTS),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC00[4], X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_EVOLVE),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC00[5], X1_TEXT_MAIN_MENU_ETHER_MSG_0_0036_DC00_TRANSFER),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DC18[0], X1_TEXT_MAIN_ETHER_USE_MENU_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DC18[1], X1_TEXT_MAIN_ETHER_EVOLVE_MENU_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DC20[1], X1_TEXT_MAIN_ETHER_CONFIRM_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_4_0036DC30[0], X1_TEXT_MAIN_ETHER_SET_SEARCH_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherChooseCharacterText, X1_TEXT_MAIN_ETHER_CHOOSE_CHARACTER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherCommandHelp.text[0], X1_TEXT_MAIN_ETHER_UTILIZE_LEAD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherCommandHelp.text[1], X1_TEXT_MAIN_ETHER_SET_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherCommandHelp.text[2], X1_TEXT_MAIN_ETHER_USE_POINTS_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherActionHelp.text[0], X1_TEXT_MAIN_ETHER_OBTAIN_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherActionHelp.text[1], X1_TEXT_MAIN_ETHER_TRANSFER_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[0], X1_TEXT_MAIN_ETHER_ACQUIRE_LEAD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[1], X1_TEXT_MAIN_ETHER_ACQUIRED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[2], X1_TEXT_MAIN_ETHER_NOT_ENOUGH_POINTS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[3], X1_TEXT_MAIN_ETHER_MAX_LEVEL_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[4], X1_TEXT_MAIN_ETHER_ALREADY_ACQUIRED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[5], X1_TEXT_MAIN_ETHER_NOT_ENOUGH_POINTS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[6], X1_TEXT_MAIN_ETHER_TRANSFERRED_LOCKED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[7], X1_TEXT_MAIN_ETHER_BATTLE_ONLY_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherAcquireHelp.text[8], X1_TEXT_MAIN_ETHER_NO_TRANSFER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherTransferHelp.text[0], X1_TEXT_MAIN_ETHER_TRANSFER_LEAD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherTransferHelp.text[1], X1_TEXT_MAIN_ETHER_TRANSFER_LEAD_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherTransferHelp.text[4], X1_TEXT_MAIN_ETHER_CANNOT_TRANSFER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherTransferHelp.text[5], X1_TEXT_MAIN_ETHER_CHAR_ALREADY_ACQUIRED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_etherTransferHelp.text[6], X1_TEXT_MAIN_ETHER_SELECT_RECIPIENT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherCancelText, X1_TEXT_MAIN_ETHER_CANCEL_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherPeriodText, X1_TEXT_MAIN_ETHER_PERIOD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherToText, X1_TEXT_MAIN_ETHER_TO_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherPeriodNewlineText, X1_TEXT_MAIN_ETHER_PERIOD_NEWLINE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherPeriodEndText, X1_TEXT_MAIN_ETHER_PERIOD_END_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherOfText, X1_TEXT_MAIN_ETHER_OF_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherQuestionText, X1_TEXT_MAIN_ETHER_QUESTION_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherYesNoText, X1_TEXT_MAIN_ETHER_YES_NO_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherMenuTitleText, X1_TEXT_MAIN_ETHER_MENU_TITLE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherSelectTitleText, X1_TEXT_MAIN_ETHER_SELECT_TITLE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherWtText, X1_TEXT_MAIN_ETHER_WT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherPointsText, X1_TEXT_MAIN_ETHER_POINTS_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_etherResultTitleText, X1_TEXT_MAIN_ETHER_RESULT_TITLE_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

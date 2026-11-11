@@ -171,45 +171,12 @@ extern AgwsSelectWork *x1_AgwsSelect;
 extern char x1_menuWindowTitleText[];
 extern char x1_selectWindowTitleText[];
 extern const char x1_emptyMessageText[];
-extern const char x1_MenuAgwsSelectPromptText[19];
-extern const char x1_MenuAgwsEquipHelpText[31];
-extern const char x1_MenuAgwsViewHelpText[42];
-extern const char x1_MenuAgwsAssignHelpText[26];
-extern const char x1_MenuAgwsUnequipHelpText[41];
-extern const char x1_MenuAgwsRightShoulderLabel[12];
-extern const char x1_MenuAgwsLeftArmLabel[7];
-extern const char x1_MenuAgwsRightArmLabel[7];
-extern const char x1_MenuAgwsRightAltLabel[7];
-extern const char x1_MenuAgwsLeftAltLabel[7];
-extern const char x1_MenuAgwsLeftShoulderLabel[12];
-extern const char x1_MenuAgwsAccessoryAvailableText[31];
-extern const char x1_MenuAgwsNothingEquippedText[18];
-extern const char x1_MenuAgwsSeparatorText[3];
-extern const char x1_MenuAgwsAmmoRemoveBlockedText[30];
-extern const char x1_MenuAgwsWeaponAvailableText[28];
-extern const char x1_MenuAgwsEquipWeaponOnText[17];
-extern const char x1_MenuAgwsAndEquipAnotherText[27];
-extern const char x1_MenuAgwsRemoveWeaponFromText[20];
-extern const char x1_MenuAgwsAndEquipOnText[15];
-extern const char x1_MenuAgwsIsAssignedToText[17];
-extern const char x1_MenuAgwsAsPilotOfThisText[31];
-extern const char x1_MenuAgwsPilotChoicesText[26];
-extern const char x1_MenuAgwsEquipUnequipPilotText[20];
-extern const char x1_MenuAgwsArmSlotChoicesText[16];
-extern const char x1_MenuAgwsLeftShoulderSlotText[13];
-extern const char x1_MenuAgwsShoulderSlotChoicesText[24];
-extern const char x1_MenuAgwsConfirmPromptText[15];
 extern char x1_menuAgwsParaSetYesNoText[8];
 extern char x1_rightArmText[8];
 extern char x1_leftAltText[8];
-extern const char x1_MenuAgwsAltSlotChoicesText[16];
-extern const char x1_MenuAgwsGrayedSlotChoicesText[76];
 extern char x1_rightAltText[8];
-extern const char x1_MenuAgwsRightShoulderSlotText[13];
 extern char x1_leftArmText[8];
-extern const char x1_MenuAgwsEquipUnequipCancelText[21];
 extern char x1_okayQuestionText[8];
-extern const char x1_MenuAgwsAssignRemoveCancelText[21];
 
 void x1_WindowSPSet(WindowSPCursor *x1_cursor);
 void x1_WindowSPMain(WindowSPCursor *x1_cursor);
@@ -243,23 +210,23 @@ int x1_OptMntToWpnPos(int mountCode);
 char *x1_MenuCharNameGet(unsigned int charId);
 
 static const char *msg00_0_0036D940[17] = {
-    x1_MenuAgwsNameLabel,
-    x1_MenuAgwsEquipCommandLabel,
-    x1_MenuAgwsUnequipCommandLabel,
-    x1_MenuAgwsPilotCommandLabel,
-    x1_MenuAgwsListCommandLabel,
-    x1_MenuAgwsRightArmCommandLabel,
-    x1_MenuAgwsLeftArmCommandLabel,
-    x1_MenuAgwsRightShoulderCommandLabel,
-    x1_MenuAgwsLeftShoulderCommandLabel,
-    x1_MenuAgwsRightAltCommandLabel,
-    x1_MenuAgwsLeftAltCommandLabel,
-    x1_MenuAgwsAmmoCommandLabel,
-    x1_MenuAgwsAccessoryCommandLabel,
-    x1_MenuAgwsAssignCommandLabel,
-    x1_MenuAgwsRemoveCommandLabel,
-    x1_MenuAgwsEngineUnitCommandLabel,
-    x1_MenuAgwsAssignPilotCommandLabel,
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_NAME_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_EQUIP_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_UNEQUIP_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PILOT_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LIST_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_ARM_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_ARM_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_SHOULDER_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_SHOULDER_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_ALT_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_ALT_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_AMMO_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ACCESSORY_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ASSIGN_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_REMOVE_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ENGINE_UNIT_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ASSIGN_PILOT_COMMAND_LABEL),
 };
 
 static const char *msg_10[7] = {
@@ -307,45 +274,53 @@ static const char *msg_7_0036D9F8[17];
 
 static const char *msg01_8_0036DA40[3];
 
-static const char *msg00_1_0036D988[] = {x1_MenuAgwsSelectPromptText};
+static const char *msg00_1_0036D988[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_SELECT_PROMPT_TEXT)};
 
-static const char *msg01_2_0036D990[4] = {x1_MenuAgwsEquipHelpText, x1_MenuAgwsUnequipHelpText, x1_MenuAgwsAssignHelpText,
-                                          x1_MenuAgwsViewHelpText};
+static const char *msg01_2_0036D990[4] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_EQUIP_HELP_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_UNEQUIP_HELP_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ASSIGN_HELP_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_VIEW_HELP_TEXT)};
 
-static const char *msg02_3_0036D9A0[6] = {x1_MenuAgwsRightArmLabel,     x1_MenuAgwsLeftArmLabel,  x1_MenuAgwsRightShoulderLabel,
-                                          x1_MenuAgwsLeftShoulderLabel, x1_MenuAgwsRightAltLabel, x1_MenuAgwsLeftAltLabel};
+static const char *msg02_3_0036D9A0[6] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_ARM_LABEL),      X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_ARM_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_SHOULDER_LABEL), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_SHOULDER_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_ALT_LABEL),      X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_ALT_LABEL)};
 
-static const char *msg03_4_0036D9B8[5] = {x1_MenuAgwsSeparatorText, x1_MenuAgwsWeaponAvailableText,
-                                          x1_MenuAgwsNothingEquippedText, x1_MenuAgwsAmmoRemoveBlockedText,
-                                          x1_MenuAgwsAccessoryAvailableText};
+static const char *msg03_4_0036D9B8[5] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_SEPARATOR_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_WEAPON_AVAILABLE_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_NOTHING_EQUIPPED_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_AMMO_REMOVE_BLOCKED_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ACCESSORY_AVAILABLE_TEXT)};
 
-static const char *msg04_5[4] = {x1_MenuAgwsAndEquipAnotherText, x1_MenuAgwsRemoveWeaponFromText, x1_MenuAgwsAndEquipOnText,
-                                 x1_MenuAgwsEquipWeaponOnText};
+static const char *msg04_5[4] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_AND_EQUIP_ANOTHER_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_REMOVE_WEAPON_FROM_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_AND_EQUIP_ON_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_EQUIP_WEAPON_ON_TEXT)};
 
-static const char *msg05_6[5] = {X1_TEXT_CELL(X1_TEXT_MAIN_ASSIGN_VERB_TEXT),
-                                 X1_TEXT_CELL(X1_TEXT_MAIN_REMOVE_VERB_TEXT), x1_MenuAgwsIsAssignedToText,
-                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_PERIOD_TEXT),
-                                 x1_MenuAgwsAsPilotOfThisText};
+static const char *msg05_6[5] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_ASSIGN_VERB_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_REMOVE_VERB_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_IS_ASSIGNED_TO_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_PERIOD_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_AS_PILOT_OF_THIS_TEXT)};
 
 static const char *msg_7_0036D9F8[17] = {0,
-                                         x1_MenuAgwsEquipUnequipPilotText,
-                                         x1_MenuAgwsEquipUnequipCancelText,
-                                         x1_MenuAgwsEquipUnequipCancelText,
-                                         x1_MenuAgwsPilotChoicesText,
-                                         x1_MenuAgwsConfirmPromptText,
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_EQUIP_UNEQUIP_PILOT_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_EQUIP_UNEQUIP_CANCEL_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_EQUIP_UNEQUIP_CANCEL_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PILOT_CHOICES_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_CONFIRM_PROMPT_TEXT),
                                          x1_menuAgwsParaSetYesNoText,
-                                         x1_MenuAgwsGrayedSlotChoicesText,
-                                         x1_MenuAgwsArmSlotChoicesText,
-                                         x1_MenuAgwsShoulderSlotChoicesText,
-                                         x1_MenuAgwsAltSlotChoicesText,
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_GRAYED_SLOT_CHOICES_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ARM_SLOT_CHOICES_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_SHOULDER_SLOT_CHOICES_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ALT_SLOT_CHOICES_TEXT),
                                          x1_rightArmText,
                                          x1_leftArmText,
-                                         x1_MenuAgwsRightShoulderSlotText,
-                                         x1_MenuAgwsLeftShoulderSlotText,
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_RIGHT_SHOULDER_SLOT_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_LEFT_SHOULDER_SLOT_TEXT),
                                          x1_rightAltText,
                                          x1_leftAltText};
 
-static const char *msg01_8_0036DA40[3] = {x1_MenuAgwsAssignRemoveCancelText, x1_okayQuestionText, x1_menuAgwsParaSetYesNoText};
+static const char *msg01_8_0036DA40[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_ASSIGN_REMOVE_CANCEL_TEXT),
+                                          x1_okayQuestionText, x1_menuAgwsParaSetYesNoText};
 
 static unsigned short AgwsNo[16];
 
@@ -2703,6 +2678,23 @@ AgwsWeapon2MountRow x1_weapon2MountRowTable[1] = {{{0x031c, 0x031e, 0x031d}}};
 
 /* TEXT: cells of the tables of this file that x1_text_mount fills. */
 static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[0], X1_TEXT_MAIN_MENU_AGWS_NAME_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[1], X1_TEXT_MAIN_MENU_AGWS_EQUIP_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[2], X1_TEXT_MAIN_MENU_AGWS_UNEQUIP_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[3], X1_TEXT_MAIN_MENU_AGWS_PILOT_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[4], X1_TEXT_MAIN_MENU_AGWS_LIST_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[5], X1_TEXT_MAIN_MENU_AGWS_RIGHT_ARM_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[6], X1_TEXT_MAIN_MENU_AGWS_LEFT_ARM_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[7], X1_TEXT_MAIN_MENU_AGWS_RIGHT_SHOULDER_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[8], X1_TEXT_MAIN_MENU_AGWS_LEFT_SHOULDER_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[9], X1_TEXT_MAIN_MENU_AGWS_RIGHT_ALT_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[10], X1_TEXT_MAIN_MENU_AGWS_LEFT_ALT_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[11], X1_TEXT_MAIN_MENU_AGWS_AMMO_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[12], X1_TEXT_MAIN_MENU_AGWS_ACCESSORY_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[13], X1_TEXT_MAIN_MENU_AGWS_ASSIGN_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[14], X1_TEXT_MAIN_MENU_AGWS_REMOVE_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[15], X1_TEXT_MAIN_MENU_AGWS_ENGINE_UNIT_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_0_0036D940[16], X1_TEXT_MAIN_MENU_AGWS_ASSIGN_PILOT_COMMAND_LABEL),
     X1_TEXT_POINTER_CELL(msg_10[0], X1_TEXT_MAIN_MENU_AGWS_PARA_SET_FHP_TEXT),
     X1_TEXT_POINTER_CELL(msg_10[1], X1_TEXT_MAIN_DPOW_TEXT),
     X1_TEXT_POINTER_CELL(msg_10[2], X1_TEXT_MAIN_PARM_TEXT),
@@ -2710,9 +2702,43 @@ static const X1TextCell x1_text_cells[] = {
     X1_TEXT_POINTER_CELL(msg_10[4], X1_TEXT_MAIN_AGL_TEXT),
     X1_TEXT_POINTER_CELL(msg_10[5], X1_TEXT_MAIN_WAG_TEXT),
     X1_TEXT_POINTER_CELL(msg_10[6], X1_TEXT_MAIN_MENU_AGWS_PARA_SET_WEIGHT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036D988[0], X1_TEXT_MAIN_MENU_AGWS_SELECT_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D990[0], X1_TEXT_MAIN_MENU_AGWS_EQUIP_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D990[1], X1_TEXT_MAIN_MENU_AGWS_UNEQUIP_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D990[2], X1_TEXT_MAIN_MENU_AGWS_ASSIGN_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D990[3], X1_TEXT_MAIN_MENU_AGWS_VIEW_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg02_3_0036D9A0[0], X1_TEXT_MAIN_MENU_AGWS_RIGHT_ARM_LABEL),
+    X1_TEXT_POINTER_CELL(msg02_3_0036D9A0[1], X1_TEXT_MAIN_MENU_AGWS_LEFT_ARM_LABEL),
+    X1_TEXT_POINTER_CELL(msg02_3_0036D9A0[2], X1_TEXT_MAIN_MENU_AGWS_RIGHT_SHOULDER_LABEL),
+    X1_TEXT_POINTER_CELL(msg02_3_0036D9A0[3], X1_TEXT_MAIN_MENU_AGWS_LEFT_SHOULDER_LABEL),
+    X1_TEXT_POINTER_CELL(msg02_3_0036D9A0[4], X1_TEXT_MAIN_MENU_AGWS_RIGHT_ALT_LABEL),
+    X1_TEXT_POINTER_CELL(msg02_3_0036D9A0[5], X1_TEXT_MAIN_MENU_AGWS_LEFT_ALT_LABEL),
+    X1_TEXT_POINTER_CELL(msg03_4_0036D9B8[0], X1_TEXT_MAIN_MENU_AGWS_SEPARATOR_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_4_0036D9B8[1], X1_TEXT_MAIN_MENU_AGWS_WEAPON_AVAILABLE_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_4_0036D9B8[2], X1_TEXT_MAIN_MENU_AGWS_NOTHING_EQUIPPED_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_4_0036D9B8[3], X1_TEXT_MAIN_MENU_AGWS_AMMO_REMOVE_BLOCKED_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_4_0036D9B8[4], X1_TEXT_MAIN_MENU_AGWS_ACCESSORY_AVAILABLE_TEXT),
+    X1_TEXT_POINTER_CELL(msg04_5[0], X1_TEXT_MAIN_MENU_AGWS_AND_EQUIP_ANOTHER_TEXT),
+    X1_TEXT_POINTER_CELL(msg04_5[1], X1_TEXT_MAIN_MENU_AGWS_REMOVE_WEAPON_FROM_TEXT),
+    X1_TEXT_POINTER_CELL(msg04_5[2], X1_TEXT_MAIN_MENU_AGWS_AND_EQUIP_ON_TEXT),
+    X1_TEXT_POINTER_CELL(msg04_5[3], X1_TEXT_MAIN_MENU_AGWS_EQUIP_WEAPON_ON_TEXT),
     X1_TEXT_POINTER_CELL(msg05_6[0], X1_TEXT_MAIN_ASSIGN_VERB_TEXT),
     X1_TEXT_POINTER_CELL(msg05_6[1], X1_TEXT_MAIN_REMOVE_VERB_TEXT),
+    X1_TEXT_POINTER_CELL(msg05_6[2], X1_TEXT_MAIN_MENU_AGWS_IS_ASSIGNED_TO_TEXT),
     X1_TEXT_POINTER_CELL(msg05_6[3], X1_TEXT_MAIN_MENU_AGWS_PARA_SET_PERIOD_TEXT),
+    X1_TEXT_POINTER_CELL(msg05_6[4], X1_TEXT_MAIN_MENU_AGWS_AS_PILOT_OF_THIS_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[1], X1_TEXT_MAIN_MENU_AGWS_EQUIP_UNEQUIP_PILOT_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[2], X1_TEXT_MAIN_MENU_AGWS_EQUIP_UNEQUIP_CANCEL_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[3], X1_TEXT_MAIN_MENU_AGWS_EQUIP_UNEQUIP_CANCEL_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[4], X1_TEXT_MAIN_MENU_AGWS_PILOT_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[5], X1_TEXT_MAIN_MENU_AGWS_CONFIRM_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[7], X1_TEXT_MAIN_MENU_AGWS_GRAYED_SLOT_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[8], X1_TEXT_MAIN_MENU_AGWS_ARM_SLOT_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[9], X1_TEXT_MAIN_MENU_AGWS_SHOULDER_SLOT_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[10], X1_TEXT_MAIN_MENU_AGWS_ALT_SLOT_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[13], X1_TEXT_MAIN_MENU_AGWS_RIGHT_SHOULDER_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D9F8[14], X1_TEXT_MAIN_MENU_AGWS_LEFT_SHOULDER_SLOT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_8_0036DA40[0], X1_TEXT_MAIN_MENU_AGWS_ASSIGN_REMOVE_CANCEL_TEXT),
     X1_TEXT_ARRAY_CELL(x1_leftAltText, X1_TEXT_MAIN_LEFT_ALT_TEXT),
     X1_TEXT_ARRAY_CELL(x1_rightAltText, X1_TEXT_MAIN_RIGHT_ALT_TEXT),
     X1_TEXT_ARRAY_CELL(x1_leftArmText, X1_TEXT_MAIN_LEFT_ARM_TEXT),

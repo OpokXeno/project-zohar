@@ -18,6 +18,7 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_studio.h"
+#include "x1_text.h"
 
 /* The travel members of the studio camera are named in the camera code's own view of the
  * record (src/main/xgl_camera.h), which xgl_camera.c reads the studio cameras through. */
@@ -143,9 +144,7 @@ void x1_Enemy_Command_Freeze(Actor *target, int command);
 /* Data records defined at the end of this file. */
 extern const char x1_initDrillDebugFormat[];
 extern const char x1_rareItemPlacedFormat[];
-extern const char x1_elapsedTimeText[];
 extern const char x1_drillTimeoverMethodName[];
-extern const char x1_timeRemainingText[];
 extern char x1_drillTextControl[];
 extern char x1_enemyBrokenMethodName[];
 extern const char x1_drillPowerOffText[];
@@ -540,7 +539,7 @@ void x1_MAP_updateUnitDrill(MapUnitRecord *drill) {
                 seconds = (int)((float)save->frameCount / DRILL_FRAMES_PER_SECOND);
                 seconds = seconds < DRILL_TIME_DISPLAY_LIMIT ? seconds : DRILL_TIME_DISPLAY_LIMIT - 1;
                 length = x1_HexToStr(seconds, text);
-                x1_xglFontPrint(336, 24, DRILL_TEXT_OT, x1_elapsedTimeText);
+                x1_xglFontPrint(336, 24, DRILL_TEXT_OT, x1_text(X1_TEXT_MAIN_ELAPSED_TIME_TEXT));
                 x1_xglFontPrint(472 - length * 10, 24, DRILL_TEXT_OT, text);
                 x1_xglFontPrintDirectOT(DRILL_TEXT_OT, x1_drillTextControl);
             } else {
@@ -559,7 +558,7 @@ void x1_MAP_updateUnitDrill(MapUnitRecord *drill) {
                     seconds = 0;
                 }
                 length = x1_HexToStr(seconds, text);
-                x1_xglFontPrint(328, 24, DRILL_TEXT_OT, x1_timeRemainingText);
+                x1_xglFontPrint(328, 24, DRILL_TEXT_OT, x1_text(X1_TEXT_MAIN_TIME_REMAINING_TEXT));
                 x1_xglFontPrint(480 - length * 10, 24, DRILL_TEXT_OT, text);
                 x1_xglFontPrintDirectOT(DRILL_TEXT_OT, x1_drillTextControl);
             }
@@ -1232,13 +1231,7 @@ const char x1_rareItemPlacedFormat[48] =
     "\244\246\241\274\244\257\244\363\245\334\241\274\245\353\244\313%"
     "d\244\316\245\354\245\242\245\242\245\244\245\306\245\340\244\254\306\376\244\303\244\277\n";
 
-/* Text: {effect 0}{style 3}Elapsed Time{proportional 1} */
-const char x1_elapsedTimeText[24] = "\r\000\031\003Elapsed Time\025\002\004\001";
-
 const char x1_drillTimeoverMethodName[16] = "drill_timeover";
-
-/* Text: {effect 0}{style 3}Time Remaining{proportional 1} */
-const char x1_timeRemainingText[24] = "\r\000\031\003Time Remaining\025\002\004\001";
 
 const char x1_drillPowerOffText[16] = "DRILL POWEROFF";
 

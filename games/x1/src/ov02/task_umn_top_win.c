@@ -13,6 +13,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/umn_event_text_symbol_check.h"
 #include "ov02/ov02.h"
+#include "x1_text.h"
 
 /* Entries of the top menu: option_ids[] and UmnTopWinWork.option[]. */
 #define UMN_TOP_OPTION_COUNT 4
@@ -512,33 +513,25 @@ UmnEventTextRecord *x1_UmnManzaiText = 0;
 unsigned int x1_UmnManzaiFlag = 0;
 UmnManzaiWinTask x1_UmnManzaiWin[UMN_MANZAI_WINDOW_COUNT] = {{0}, {0}};
 
-extern const char x1_topMenuDatabaseTitle[16];
-extern const char x1_topMenuMailTitle[8];
-extern const char x1_topMenuSimulatorTitle[32];
-extern const char x1_topMenuPluginTitle[16];
-extern const char x1_topMenuSimulatorHelp[56];
-extern const char x1_topMenuPluginHelp[48];
-extern const char x1_topMenuDatabaseHelp[64];
-extern const char x1_topMenuMailHelp[48];
+static const char *moji00_0[4] = {
+    X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_MAIL_TITLE), X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_DATABASE_TITLE),
+    X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_SIMULATOR_TITLE), X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_PLUGIN_TITLE)};
 
-static const char *moji00_0[4] = {x1_topMenuMailTitle, x1_topMenuDatabaseTitle, x1_topMenuSimulatorTitle, x1_topMenuPluginTitle};
-
-static const char *moji01_1[4] = {x1_topMenuMailHelp, x1_topMenuDatabaseHelp, x1_topMenuSimulatorHelp, x1_topMenuPluginHelp};
-
-const char x1_topMenuPluginTitle[16] = "Plug-in Module";
-
-const char x1_topMenuSimulatorTitle[32] = "EVS (Environmental Simulator)";
-
-const char x1_topMenuDatabaseTitle[16] = "Database";
-
-const char x1_topMenuMailTitle[8] = "Mail";
-
-const char x1_topMenuPluginHelp[48] = "View list of Plug-ins currently\nequipped.";
-
-const char x1_topMenuSimulatorHelp[56] = "Simulate places that you have\nbeen to previously.";
-
-const char x1_topMenuDatabaseHelp[64] = "View database relating to the\ncharacters and the Gnosis.";
-
-const char x1_topMenuMailHelp[48] = "Read and reply to emails.\nDownload attachments.";
+static const char *moji01_1[4] = {
+    X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_MAIL_HELP), X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_DATABASE_HELP),
+    X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_SIMULATOR_HELP), X1_TEXT_CELL(X1_TEXT_OV02_TOP_MENU_PLUGIN_HELP)};
 
 const char x1_menuCursorDebugFormat[16] = "%d";
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(moji00_0[0], X1_TEXT_OV02_TOP_MENU_MAIL_TITLE),
+    X1_TEXT_POINTER_CELL(moji00_0[1], X1_TEXT_OV02_TOP_MENU_DATABASE_TITLE),
+    X1_TEXT_POINTER_CELL(moji00_0[2], X1_TEXT_OV02_TOP_MENU_SIMULATOR_TITLE),
+    X1_TEXT_POINTER_CELL(moji00_0[3], X1_TEXT_OV02_TOP_MENU_PLUGIN_TITLE),
+    X1_TEXT_POINTER_CELL(moji01_1[0], X1_TEXT_OV02_TOP_MENU_MAIL_HELP),
+    X1_TEXT_POINTER_CELL(moji01_1[1], X1_TEXT_OV02_TOP_MENU_DATABASE_HELP),
+    X1_TEXT_POINTER_CELL(moji01_1[2], X1_TEXT_OV02_TOP_MENU_SIMULATOR_HELP),
+    X1_TEXT_POINTER_CELL(moji01_1[3], X1_TEXT_OV02_TOP_MENU_PLUGIN_HELP),
+};
+X1_TEXT_CELLS(x1_text_cells)

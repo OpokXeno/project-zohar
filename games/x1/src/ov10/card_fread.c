@@ -9,6 +9,7 @@
 #include "ov10/card_enemy.h"
 #include "main/xgl_font.h"
 #include "card_fread.h"
+#include "x1_text.h"
 
 /* The size the original read returned: the file size rounded up to whole CD sectors. */
 #define CARD_FILE_SECTOR_BYTES 2048
@@ -386,7 +387,8 @@ void x1_CardDeckDisp(CardListWindow *deck, CardDefinition *definitions) {
                     definition = &definitions[cardId];
                     name = CARD_DATA_BUFFER + definition->nameOffset;
                     if (row == deck->x1_cursor) {
-                        x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                        x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                     } else {
                         x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR, x1_cardOtherRowFontCode);
                     }
@@ -398,9 +400,11 @@ void x1_CardDeckDisp(CardListWindow *deck, CardDefinition *definitions) {
                     x1_xglFontPrint(0, 0, 0, x1_cardRowPrefixFontCode);
                     x1_xglFontPrint(deck->x, deck->y + row * DECK_DISP_ROW_HEIGHT, DECK_LIST_TEXT_COLOR, nameText);
                     if (row == deck->x1_cursor) {
-                        x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                        x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                     } else {
-                        x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR, x1_cardCopyCountFontCode);
+                        x1_xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_COPY_COUNT_FONT_CODE));
                     }
                     sprintf(countText, x1_cardCopyCountFormat, deck->entries[row + deck->top].count);
                     x1_xglFontPrint(deck->x + deck->textLength * DECK_DISP_CHAR_WIDTH + DECK_DISP_COUNT_GAP,
@@ -457,7 +461,7 @@ void x1_CardDispTxtSub(u16 x, u16 y, unsigned char *text, u16 colorIndex) {
     int length;
     int i;
 
-    x1_xglFontPrint(0, 0, 0, x1_cardTextLineFontCode);
+    x1_xglFontPrint(0, 0, 0, x1_text(X1_TEXT_OV10_CARD_TEXT_LINE_FONT_CODE));
     colorValue = colorIndex * CARD_TEXT_COLOR_STEP;
     colorCode[CARD_COLOR_CODE_HIGH] = colorValue >> CARD_BYTE_BITS;
     colorCode[CARD_COLOR_CODE_LOW] = colorValue;
@@ -503,7 +507,7 @@ void x1_CardDispTxtSub2(u16 x, u16 y, unsigned char *text) {
     int length;
     int i;
 
-    x1_xglFontPrint(0, 0, 0, x1_cardTextLineFontCode);
+    x1_xglFontPrint(0, 0, 0, x1_text(X1_TEXT_OV10_CARD_TEXT_LINE_FONT_CODE));
     x1_xglFontPrint(0, 0, 0, colorCode);
 
     length = x1_CDTSGetStrLen(text);
@@ -1031,15 +1035,14 @@ void x1_CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected) {
                            (unsigned char *)(CARD_DATA_BUFFER + definition->captionOffset), CARD_TEXT_CAPTION_COLOR);
         } else {
             x1_CardDispTxtSub(CARD_TEXT_X, CARD_TEXT_CAPTION_Y,
-                           (unsigned char *)"\x0b\r\0\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9",
-                           CARD_TEXT_CAPTION_COLOR);
+                              (unsigned char *)x1_text(X1_TEXT_OV10_CARD_FREAD_TBD018761), CARD_TEXT_CAPTION_COLOR);
         }
     }
     if (owned <= 0) {
         x1_xglFontPrint(CARD_TEXT_X, CARD_TEXT_DESCRIPTION_Y, CARD_TEXT_COLOR,
-                     "\x0b\r\0\x0c@@\x80\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9");
+                        x1_text(X1_TEXT_OV10_CARD_FREAD_T101AD255));
     } else if (definition->descriptionOffset != 0) {
-        x1_xglFontPrint(CARD_TEXT_X, CARD_TEXT_TITLE_Y, CARD_TEXT_COLOR, "\x0b\r\0\x0c@@\x80");
+        x1_xglFontPrint(CARD_TEXT_X, CARD_TEXT_TITLE_Y, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_FREAD_TFBE5B1E3));
         x1_xglFontPrint(0, 0, 0, x1_cardRowPrefixFontCode);
         x1_xglFontPrint(CARD_TEXT_X, CARD_TEXT_DESCRIPTION_Y, CARD_TEXT_COLOR,
                      CARD_DATA_BUFFER + definition->descriptionOffset);
@@ -2526,7 +2529,8 @@ void x1_CardListDisp(CardListWindow *list, CardGameWork *work) {
                     definition = &definitions[cardId];
                     name = CARD_DATA_BUFFER + definition->nameOffset;
                     if (row == list->x1_cursor) {
-                        x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                        x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                     } else {
                         x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardOtherRowFontCode);
                     }
@@ -2544,21 +2548,24 @@ void x1_CardListDisp(CardListWindow *list, CardGameWork *work) {
                         }
                         sprintf(countText, x1_cardCopyCountFormat, copies);
                         if (row == list->x1_cursor) {
-                            x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                            x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                            x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                         } else {
-                            x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardCopyCountFontCode);
+                            x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                            x1_text(X1_TEXT_OV10_CARD_COPY_COUNT_FONT_CODE));
                         }
                         x1_xglFontPrint(list->x + list->textLength * DECK_DISP_CHAR_WIDTH + DECK_DISP_COUNT_GAP,
                                      list->y + row * DECK_DISP_ROW_HEIGHT, DECK_LIST_TEXT_COLOR, countText);
                     }
                 } else {
                     if (row == list->x1_cursor) {
-                        x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                        x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                        x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                     } else {
                         x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardOtherRowFontCode);
                     }
                     x1_xglFontPrint(list->x, list->y + row * DECK_DISP_ROW_HEIGHT, DECK_LIST_TEXT_COLOR,
-                                 x1_cardUnownedRowText);
+                                    x1_text(X1_TEXT_OV10_CARD_UNOWNED_ROW_TEXT));
                 }
             }
         }
@@ -2586,7 +2593,8 @@ void x1_CardDeckListDisp(CardListWindow *list) {
         if (row < list->count) {
             name = x1_DeckListStr[row];
             if (row == list->x1_cursor) {
-                x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
             } else {
                 x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardOtherRowFontCode);
             }
@@ -2627,7 +2635,8 @@ void x1_CardStrListDisp(CardListWindow *list, char **strings, int index) {
             if (row < list->count) {
                 text = *rowPtr;
                 if (row == index) {
-                    x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                    x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                 } else {
                     x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardOtherRowFontCode);
                 }
@@ -2666,7 +2675,8 @@ void x1_CardEnemyListDisp(CardListWindow *list, s32 *entries, int index) {
             if (row < list->count) {
                 text = x1_DeckListStr[*rowPtr];
                 if (row == index) {
-                    x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardSelectedRowFontCode);
+                    x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR,
+                                    x1_text(X1_TEXT_OV10_CARD_SELECTED_ROW_FONT_CODE));
                 } else {
                     x1_xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, x1_cardOtherRowFontCode);
                 }
@@ -4580,7 +4590,8 @@ void x1_CGCPYamaDispSub(CardPlaySide *side, int selectedOffset, int count, u16 f
     x1_nmlModelSetTexture(CARD_HAND_TEXTURE);
     x1_nmlModelSetPlace(&cardMatrix);
     x1_CardModelEntry(CARD_YAMA_MODEL_PILE);
-    x1_xglFontPrint(CARD_WINDOW_CAPTION_X, CARD_WINDOW_CAPTION_Y, CARD_WINDOW_CAPTION_COLOR, x1_cardDeckCaption);
+    x1_xglFontPrint(CARD_WINDOW_CAPTION_X, CARD_WINDOW_CAPTION_Y, CARD_WINDOW_CAPTION_COLOR,
+                    x1_text(X1_TEXT_OV10_CARD_DECK_CAPTION));
 }
 
 /*
@@ -4651,7 +4662,8 @@ void x1_CGCPJunkDispSub(CardPlaySide *side, int selected) {
     x1_nmlModelSetTexture(CARD_HAND_TEXTURE);
     x1_nmlModelSetPlace(&cardMatrix);
     x1_CardModelEntry(CARD_JUNK_PILE_MODEL);
-    x1_xglFontPrint(CARD_WINDOW_CAPTION_X, CARD_WINDOW_CAPTION_Y, CARD_WINDOW_CAPTION_COLOR, x1_cardJunkCaption);
+    x1_xglFontPrint(CARD_WINDOW_CAPTION_X, CARD_WINDOW_CAPTION_Y, CARD_WINDOW_CAPTION_COLOR,
+                    x1_text(X1_TEXT_OV10_CARD_JUNK_CAPTION));
 }
 
 /* Counts the operation slots of both players that hold opId. */
@@ -4899,8 +4911,12 @@ float x1_CardCondPos[4][3] = {{1.055400013923645f, -0.11680000275373459f, 0.0099
 
 static int oldno_0 = 65535;
 
-char x1_DeckListStr[10][16] = {"Deck 1", "Deck 2", "Deck 3", "Deck 4", "Deck 5",
-                            "Deck 6", "Deck 7", "Deck 8", "Deck 9", "Deck 0"};
+char x1_DeckListStr[10][16] = {
+    X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_1), X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_2),
+    X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_3), X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_4),
+    X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_5), X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_6),
+    X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_7), X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_8),
+    X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_9), X1_TEXT_ARRAY(X1_TEXT_OV10_DECK_LIST_STR_DECK_0)};
 
 float x1_CPSInfoPos[4][2] = {{-1.5740000009536743f, -0.3970000147819519f},
                           {1.5740000009536743f, -0.3970000147819519f},
@@ -4937,26 +4953,29 @@ u16 x1_CardCommandPlay[CARD_ID_COUNT] = {
 
 const char x1_cardDeckHeaderFontCode[8] = "\013\031\000\r";
 
-const char x1_cardSelectedRowFontCode[8] = "\014\200";
-
 const char x1_cardOtherRowFontCode[8] = "\013\r";
 
 const char x1_cardRowPrefixFontCode[8] = "\031\003";
-
-const char x1_cardCopyCountFontCode[8] = "\014@@";
 
 const char x1_cardCopyCountFormat[8] = "%d";
 
 const char x1_cardWindowFooterFontCode[8] = "\013\031";
 
-const char x1_cardTextLineFontCode[16] = "\013\r\000\031\003  \025\002\001\n";
-
 const char x1_cardEnemyListHeaderFontCode[8] = "\031\000\r";
-
-const char x1_cardUnownedRowText[16] = "\241\251\241\251\241\251\241\251\241\251";
 
 const char x1_cardWindowHeaderFontCode[8] = "\031\003\r";
 
-const char x1_cardDeckCaption[16] = "\r\000\031\003Deck";
-
-const char x1_cardJunkCaption[16] = "\r\000\031\003Junk";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[0], X1_TEXT_OV10_DECK_LIST_STR_DECK_1),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[1], X1_TEXT_OV10_DECK_LIST_STR_DECK_2),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[2], X1_TEXT_OV10_DECK_LIST_STR_DECK_3),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[3], X1_TEXT_OV10_DECK_LIST_STR_DECK_4),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[4], X1_TEXT_OV10_DECK_LIST_STR_DECK_5),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[5], X1_TEXT_OV10_DECK_LIST_STR_DECK_6),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[6], X1_TEXT_OV10_DECK_LIST_STR_DECK_7),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[7], X1_TEXT_OV10_DECK_LIST_STR_DECK_8),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[8], X1_TEXT_OV10_DECK_LIST_STR_DECK_9),
+    X1_TEXT_ARRAY_CELL(x1_DeckListStr[9], X1_TEXT_OV10_DECK_LIST_STR_DECK_0),
+};
+X1_TEXT_CELLS(x1_text_cells)

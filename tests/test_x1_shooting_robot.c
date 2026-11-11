@@ -50,6 +50,7 @@
 #include "rg_simple_db.h"
 #include "rg_weapon.h"
 #include "x1_files.h"
+#include "x1_text.h"
 #include "zohar/zfs.h"
 #include "zohar/zmem.h"
 #include "zohar/zrt.h"
@@ -969,9 +970,14 @@ int main(void) {
         return 1;
     }
     scope = zmem_scope_open(ZMEM_SESSION, "test");
-    files = zfs_create(2);
+    files = zfs_create(3);
     if (!scope || !files || zfs_mount_pack(files, PACK_PATH, 0, 0) != 0) {
         printf("cannot mount %s\n", PACK_PATH);
+        return 1;
+    }
+    /* The robot's default weapon name is game text: the project data pack the build writes holds it. */
+    if (zfs_mount_pack(files, X1_PROJECT_PACK, -1, 0) != 0 || x1_text_mount(files, X1_TEXT_LANGUAGE) != 0) {
+        printf("cannot read the game text of %s\n", X1_PROJECT_PACK);
         return 1;
     }
     x1_files_set_system(files);

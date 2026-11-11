@@ -8,6 +8,7 @@
 #include "ov12/assert_prog.h"
 #include "ov12/rg_error.h"
 #include "ov12/xrg_v_log.h"
+#include "x1_text.h"
 
 extern const char x1_robotSpecAssertSpecNotNil[]; /* "pSpec != NIL" */
 extern const char x1_robotSpecSourcePath[];       /* "../rg_robot_spec.euc.c" */
@@ -99,7 +100,7 @@ void x1_InitRgRobotSpec(RgRobotSpec *pSpec) {
     pSpec->bodyAttackDamage = 10.0f;
     pSpec->jetEffect[0] = 0;
     pSpec->dashEffect[0] = 0;
-    __builtin_strcpy(pSpec->sude, "UNARMED");
+    __builtin_strcpy(pSpec->sude, x1_text(X1_TEXT_OV12_RG_ROBOT_SPEC_UNARMED));
 }
 
 static void _ResetAnaAutoHoming(void) {

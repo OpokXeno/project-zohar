@@ -23,6 +23,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zr.h"
+#include "x1_text.h"
 
 /* The work area of the page loader: the page text and the decoded pictures from its start,
  * the file being read at its end. */
@@ -124,8 +125,6 @@ extern const char x1_tyaUmlDbHeaderPath[24];
  * entry colour, the two-byte entry labels (through idx_7) and the suffix
  * template msg_8, whose bytes 2 and 3 take the high and low suffix byte. */
 extern const char x1_tyaUmlIndexBarHeaderText[16];
-extern const char x1_tyaUmlIndexHighlightText[8];
-extern const char x1_tyaUmlIndexNormalText[8];
 static const char *idx_7;
 static char msg_8[5];
 
@@ -909,9 +908,9 @@ static void disp_index(TyaUmlDatabase *database, int suffix) {
                  ot, x1_tyaUmlIndexBarHeaderText);
     for (i = 0; i < TYA_UML_INDEX_COUNT; i++) {
         if (i == database->indexCursor)
-            x1_xglFontPrintDirectOT(ot, x1_tyaUmlIndexHighlightText);
+            x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_HIGHLIGHT_TEXT));
         else
-            x1_xglFontPrintDirectOT(ot, x1_tyaUmlIndexNormalText);
+            x1_xglFontPrintDirectOT(ot, x1_text(X1_TEXT_OV02_TYA_UML_INDEX_NORMAL_TEXT));
         x1_xglFontPrintDirectOT(ot, idx_7 + i * 2);
         if (suffix != 0) {
             msg_8[2] = suffix >> 8;
@@ -1153,11 +1152,9 @@ void x1_tyaUmlDispInit(void) {
     x1_tyaUmlDispInit2(0);
 }
 
-extern const char x1_umlIndexLetters[];
-
 static char name_0[18] = "data\\umn\\0000.uml";
 
-static const char *idx_7 = x1_umlIndexLetters;
+static const char *idx_7 = X1_TEXT_CELL(X1_TEXT_OV02_UML_INDEX_LETTERS);
 
 static char msg_8[5] = "\010\210";
 
@@ -1167,10 +1164,10 @@ const unsigned char x1_tyaUmlEffectCodeTable[4] = {'O', 'Q', 'V', 'Y'};
 
 const char x1_tyaUmlDbHeaderPath[24] = "data\\umn\\dbheader.lst";
 
-const char x1_umlIndexLetters[] = "A\0B\0C\0D\0E\0F\0G\0H\0I\0J\0K\0L\0M\0N\0O\0P\0R\0S\0T\0U\0V\0W\0Y\0Z\0##";
-
 const char x1_tyaUmlIndexBarHeaderText[16] = "\016\001\002\000\000\000\r\002";
 
-const char x1_tyaUmlIndexHighlightText[8] = "\014\200  ";
-
-const char x1_tyaUmlIndexNormalText[8] = "\014\200\200\200";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(idx_7, X1_TEXT_OV02_UML_INDEX_LETTERS),
+};
+X1_TEXT_CELLS(x1_text_cells)

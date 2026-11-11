@@ -587,7 +587,7 @@ typedef struct MenuItemSegmentAlignedWork {
     int texture;
 } __attribute__((aligned(32))) MenuItemSegmentAlignedWork;
 
-extern const MenuItemInfoLabels x1_infoLabels;
+extern MenuItemInfoLabels x1_infoLabels;
 extern MenuItemInfoHelpLabels x1_infoHelpTable[];
 extern const unsigned char x1_emptyText[];
 extern const char x1_menuItemPeriodText[];
@@ -616,8 +616,7 @@ static const char *msg10_3[];
 static const char *msg00_2_0036D6A8[];
 static const char *tag_msg_5[];
 
-extern const char x1_MenuItemInfoLabelsText[];
-extern const char x1_MenuItemCancelText[];
+extern char x1_MenuItemInfoLabelsText[];
 
 extern MenuItemUseData *x1_dataItmGet(s16 itemId);
 extern int *x1_MenuSortAddrGet(int list);
@@ -2693,10 +2692,10 @@ void *x1_MenuItemSegment = 0;
 /* MenuItemExMain writes the color bytes of this text at run time. */
 static char *msg00_4_0036D6B8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SORT_HEADER_TEXT)};
 
-const MenuItemInfoLabels x1_infoLabels = {
+MenuItemInfoLabels x1_infoLabels = {
     {x1_MenuItemInfoLabelsText + 16, x1_MenuItemInfoLabelsText + 40, x1_MenuItemInfoLabelsText + 56},
     x1_MenuItemInfoLabelsText + 80,
-    x1_MenuItemCancelText};
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_ITEM_CANCEL_TEXT)};
 
 const MenuItemSpriteIds x1_iconSpriteTable = {
     {0x0112, 0x0110, 0x0322, 0x0323, 0x0324, 0x0325, 0x0328, 0x0326, 0x0327, 0x0329}};
@@ -2712,6 +2711,7 @@ static const X1TextCell x1_text_cells[] = {
     X1_TEXT_POINTER_CELL(tag_msg_5[0], X1_TEXT_MAIN_LOCATION_TAG_TEXT),
     X1_TEXT_POINTER_CELL(tag_msg_5[1], X1_TEXT_MAIN_RARE_ITEM_TAG_TEXT),
     X1_TEXT_POINTER_CELL(msg00_4_0036D6B8[0], X1_TEXT_MAIN_SORT_HEADER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_infoLabels.cancel, X1_TEXT_MAIN_MENU_ITEM_CANCEL_TEXT),
     X1_TEXT_POINTER_CELL(x1_infoHelpTable[0].unavailable, X1_TEXT_MAIN_ITEM_CANNOT_BE_USED_HERE_TEXT),
     X1_TEXT_POINTER_CELL(x1_infoHelpTable[0].restricted, X1_TEXT_MAIN_ITEM_SAVE_POINT_ONLY_TEXT),
 };

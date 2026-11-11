@@ -15,7 +15,7 @@
 #include "main/xgl_sound.h"
 #include "main/xgl_pad.h"
 #include "menu_1.h"
-
+#include "x1_text.h"
 
 /* Rows of the system-options list; also the index into MenuWork.options. */
 enum {
@@ -158,10 +158,7 @@ extern MenuSystemWork x1_MenuWork;
 extern XglPadRecord x1_PadData[2];
 extern MenuSystemInfoBlock *x1_MenuSystemInfo;
 extern MenuSystemPasBlock *x1_MenuSystemPas;
-extern const char x1_MenuSystemOptionHelpText[];
 extern MenuSystemMenuBlock *x1_MenuSystemMenu;
-extern const char x1_configurationText[];
-extern const char x1_selectionText[];
 static const char *msg01_2_0036DD20[];
 static const char *msg02_3_0036DD28[];
 static const char *msg03_4_0036DD30[];
@@ -175,13 +172,6 @@ extern int x1_padModeTable[];
 extern int x1_hddModeTable[];
 extern char x1_systemText[];
 extern char x1_messageDelayFormat[];
-extern const char x1_MenuSystemDefaultText[8];
-extern const char x1_MenuSystemHddText[8];
-extern const char x1_MenuSystemStereoText[8];
-extern const char x1_MenuSystemMonoText[8];
-extern const char x1_MenuSystemOffText[8];
-extern const char x1_MenuSystemOnText[8];
-extern const char x1_MenuSystemYesNoText[8];
 extern void x1_subMenuSystemInit(unsigned char *workEnd);
 extern void x1_subMenuSystemMain(void);
 void x1_tyaDisplaySetting(u8 *framebufferOrMode);
@@ -189,45 +179,34 @@ extern void x1_MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned 
 
 extern void x1_MenuSystemMenuMain(void);
 /* The message bar's help text of each option row. */
-const MenuSystemMessageTable x1_messageTexts = {{
-    "Set all sound output during game to stereo or mono. \nDefault: Stereo",
-    "Remember cursor location.\nDefault: On",
-    "Set vibration On/Off.\nDefault: On",
-    "Set radar display On/Off.\nDefault: On",
-    "Adjust game display position on TV monitor.",
-    "Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM",
-    "Return to default settings.",
+MenuSystemMessageTable x1_messageTexts = {{
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_SET_ALL_SOUND_OUTPUT_DURING),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_REMEMBER_CURSOR_LOCATION_DEFAULT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_SET_VIBRATION_ON_OFF_DEFAULT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_SET_RADAR_DISPLAY_ON_OFF),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_ADJUST_GAME_DISPLAY_POSITION_ON),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_SET_DATA_LOCATION_ON_HARD),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MESSAGE_TEXTS_RETURN_TO_DEFAULT_SETTINGS),
 }};
 
-const char x1_monitorSettingsText[24] = "Monitor Settings";
-
-const char x1_radarDisplayText[16] = "Radar Display";
-
-const char x1_vibrationText[16] = "Vibration";
-
-const char x1_cursorLocationMemoryText[24] = "Cursor Location Memory";
-
-const char x1_soundOutputText[16] = "Sound Output";
-
-const char x1_proceedQuestionText[16] = " Proceed\?";
-
-const char x1_configurationText[16] = "Configuration";
-
-const char x1_selectionText[16] = "Selection";
-
-static const char *msg00_0_0036DCF8[] = {x1_MenuSystemOptionHelpText};
+static const char *msg00_0_0036DCF8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_OPTION_HELP_TEXT)};
 
 static const char *msg00_1_0036DD00[MENU_SYSTEM_OPTION_COUNT];
 
 static const char *msg00_1_0036DD00[MENU_SYSTEM_OPTION_COUNT] = {
-    x1_soundOutputText,     x1_cursorLocationMemoryText, x1_vibrationText,        x1_radarDisplayText,
-    x1_monitorSettingsText, x1_MenuSystemHddText,        x1_MenuSystemDefaultText};
+    X1_TEXT_CELL(X1_TEXT_MAIN_SOUND_OUTPUT_TEXT),       X1_TEXT_CELL(X1_TEXT_MAIN_CURSOR_LOCATION_MEMORY_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_VIBRATION_TEXT),          X1_TEXT_CELL(X1_TEXT_MAIN_RADAR_DISPLAY_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MONITOR_SETTINGS_TEXT),   X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_HDD_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_DEFAULT_TEXT)};
 
-static const char *msg01_2_0036DD20[] = {x1_MenuSystemStereoText, x1_MenuSystemMonoText};
+static const char *msg01_2_0036DD20[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_STEREO_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_MONO_TEXT)};
 
-static const char *msg02_3_0036DD28[] = {x1_MenuSystemOnText, x1_MenuSystemOffText};
+static const char *msg02_3_0036DD28[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_ON_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_OFF_TEXT)};
 
-static const char *msg03_4_0036DD30[] = {x1_proceedQuestionText, x1_MenuSystemYesNoText};
+static const char *msg03_4_0036DD30[] = {X1_TEXT_CELL(X1_TEXT_MAIN_PROCEED_QUESTION_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SYSTEM_YES_NO_TEXT)};
 
 /*
  * Draws the help-text panel of the system-options screen for one frame. The
@@ -367,7 +346,7 @@ void x1_MenuSystemMenuMain(void) {
         menu->titleWindow.style = menu->color;
         menu->titleWindow.width = 397;
         menu->titleWindow.height = 174;
-        menu->titleWindow.tag_id = x1_configurationText;
+        menu->titleWindow.tag_id = x1_text(X1_TEXT_MAIN_CONFIGURATION_TEXT);
         menu->titleWindow.state = WINDOWDX_STATE_OPEN;
         x1_WindowDXMain(&menu->titleWindow);
         menu->titleWindow.state = WINDOWDX_STATE_READY;
@@ -398,7 +377,7 @@ void x1_MenuSystemMenuMain(void) {
         menu->choiceWindow.style = menu->color;
         menu->choiceWindow.width = 113;
         menu->choiceWindow.height = 70;
-        menu->choiceWindow.tag_id = x1_selectionText;
+        menu->choiceWindow.tag_id = x1_text(X1_TEXT_MAIN_SELECTION_TEXT);
         menu->choiceWindow.state = WINDOWDX_STATE_OPEN;
         x1_WindowDXMain(choiceWindow);
         menu->choiceWindow.state = WINDOWDX_STATE_READY;
@@ -418,7 +397,7 @@ void x1_MenuSystemMenuMain(void) {
         menu->confirmWindow.style = menu->color;
         menu->confirmWindow.width = 169;
         menu->confirmWindow.height = 102;
-        menu->confirmWindow.tag_id = x1_selectionText;
+        menu->confirmWindow.tag_id = x1_text(X1_TEXT_MAIN_SELECTION_TEXT);
         menu->confirm.text = msg03_4_0036DD30[1];
         menu->confirmWindow.close_callback = x1_MenuSelectWindow;
         menu->confirmWindow.close_callback_arg = &menu->confirm;
@@ -838,7 +817,7 @@ int x1_padModeTable[2] = {0, 1};
 int x1_hddModeTable[2] = {1, 0};
 
 /* Text: {reset}system */
-char x1_systemText[8] = "\013system";
+char x1_systemText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SYSTEM_TEXT);
 
 /* Text: {reset}ms %2d */
 char x1_messageDelayFormat[8] = "\013ms %2d";
@@ -851,6 +830,29 @@ MenuSystemMenuBlock *x1_MenuSystemMenu = 0;
 
 XglClock x1__CountTime = {0};
 
-const char x1_MenuSkillSetSuffixText[8] = "/Set";
-
-const char x1_MenuSkillTitleText[8] = "Skills";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[0], X1_TEXT_MAIN_MESSAGE_TEXTS_SET_ALL_SOUND_OUTPUT_DURING),
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[1], X1_TEXT_MAIN_MESSAGE_TEXTS_REMEMBER_CURSOR_LOCATION_DEFAULT),
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[2], X1_TEXT_MAIN_MESSAGE_TEXTS_SET_VIBRATION_ON_OFF_DEFAULT),
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[3], X1_TEXT_MAIN_MESSAGE_TEXTS_SET_RADAR_DISPLAY_ON_OFF),
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[4], X1_TEXT_MAIN_MESSAGE_TEXTS_ADJUST_GAME_DISPLAY_POSITION_ON),
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[5], X1_TEXT_MAIN_MESSAGE_TEXTS_SET_DATA_LOCATION_ON_HARD),
+    X1_TEXT_POINTER_CELL(x1_messageTexts.messages[6], X1_TEXT_MAIN_MESSAGE_TEXTS_RETURN_TO_DEFAULT_SETTINGS),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DCF8[0], X1_TEXT_MAIN_MENU_SYSTEM_OPTION_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[0], X1_TEXT_MAIN_SOUND_OUTPUT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[1], X1_TEXT_MAIN_CURSOR_LOCATION_MEMORY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[2], X1_TEXT_MAIN_VIBRATION_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[3], X1_TEXT_MAIN_RADAR_DISPLAY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[4], X1_TEXT_MAIN_MONITOR_SETTINGS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[5], X1_TEXT_MAIN_MENU_SYSTEM_HDD_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DD00[6], X1_TEXT_MAIN_MENU_SYSTEM_DEFAULT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DD20[0], X1_TEXT_MAIN_MENU_SYSTEM_STEREO_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DD20[1], X1_TEXT_MAIN_MENU_SYSTEM_MONO_TEXT),
+    X1_TEXT_POINTER_CELL(msg02_3_0036DD28[0], X1_TEXT_MAIN_MENU_SYSTEM_ON_TEXT),
+    X1_TEXT_POINTER_CELL(msg02_3_0036DD28[1], X1_TEXT_MAIN_MENU_SYSTEM_OFF_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_4_0036DD30[0], X1_TEXT_MAIN_PROCEED_QUESTION_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_4_0036DD30[1], X1_TEXT_MAIN_MENU_SYSTEM_YES_NO_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_systemText, X1_TEXT_MAIN_SYSTEM_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

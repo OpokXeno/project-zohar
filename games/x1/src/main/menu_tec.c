@@ -13,6 +13,7 @@
 #include "main/xgl_dma.h"
 #include "main/chara_record.h"
 #include "ov01/data_unit_org_get.h"
+#include "x1_text.h"
 
 /* Sound effect ids (xglSoundEffectNormalID); see also SE_* in shared.h. */
 #define SE_EQUIP 12
@@ -297,47 +298,10 @@ extern MenuTecExWork *x1_MenuTecEx;
 static const char *msg00_3_0036DC88[];
 extern MenuTecStatusWork *x1_MenuTecStatus;
 extern unsigned char x1_MenuKeepSelect[];
-extern const char x1_techListTitleText[];
-extern const char x1_listTitleText[];
 extern const MenuTecList2MessageIds x1_list2MessageIdTable;
 extern const MenuTecList2SpriteIds x1_list2SpriteIdTable;
 extern MenuTecList2Work *x1_MenuTecList2;
-extern const char x1_setListHiTitleText[];
-extern const char x1_setListLwTitleText[];
 static const char *msg01_5[];
-extern const char x1_MenuTecAttacksText[13];
-extern const char x1_MenuTecUseTpText[11];
-extern const char x1_MenuTecSetText[5];
-extern const char x1_techSetMenuText[24];
-extern const char x1_confirmYesNoText[8];
-extern const char x1_techConfirmQuestionText[24];
-extern const char x1_techPointsText[8];
-extern const char x1_timesUsedText[16];
-extern const char x1_spiritsAbsorbedText[24];
-extern const char x1_numberDefeatedText[16];
-extern const char x1_nearText[8];
-extern const char x1_farText[8];
-extern const char x1_waitText[8];
-extern const char x1_techText[8];
-extern const char x1_speedText[8];
-extern const char x1_upOkText[8];
-extern const char x1_completeText[16];
-extern const char x1_dashLineText[8];
-extern const char x1_waitLevelA8Text[8];
-extern const char x1_waitLevelA4Text[8];
-extern const char x1_waitLevelA6Text[8];
-extern const char x1_waitLevelA9Text[8];
-extern const char x1_waitLevelA7Text[8];
-extern const char x1_waitLevelA0Text[8];
-extern const char x1_waitLevelA3Text[8];
-extern const char x1_waitLevelA5Text[8];
-extern const char x1_waitLevelA1Text[8];
-extern const char x1_waitLevelA2Text[8];
-
-/* The SPEED value of the upgrade window: LW while the speed can still be raised, HI after. */
-static const char speedLimitedValue[] = "LW";
-
-static const char speedUnlimitedValue[] = "HI";
 
 void x1_WindowSPSet(WindowSPCursor *x1_cursor);
 void x1_WindowSPMain(WindowSPCursor *x1_cursor);
@@ -395,26 +359,39 @@ static const char *msg03_10[10];
 
 static const char *msg00_4_0036DC90[3];
 
-static const char *msg_0_0036DC68[3] = {x1_MenuTecAttacksText, x1_MenuTecSetText, x1_MenuTecUseTpText};
+static const char *msg_0_0036DC68[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_TEC_ATTACKS_TEXT),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_TEC_SET_TEXT),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_MENU_TEC_USE_TP_TEXT)};
 
-static const char *msg00_1_0036DC78[] = {x1_techSetMenuText};
+static const char *msg00_1_0036DC78[] = {X1_TEXT_CELL(X1_TEXT_MAIN_TECH_SET_MENU_TEXT)};
 
-static const char *msg01_2_0036DC80[] = {x1_confirmYesNoText, x1_techConfirmQuestionText};
+static const char *msg01_2_0036DC80[] = {X1_TEXT_CELL(X1_TEXT_MAIN_CONFIRM_YES_NO_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_TECH_CONFIRM_QUESTION_TEXT)};
 
-static const char *msg00_3_0036DC88[] = {x1_techPointsText};
+static const char *msg00_3_0036DC88[] = {X1_TEXT_CELL(X1_TEXT_MAIN_TECH_POINTS_TEXT)};
 
-static const char *msg00_4_0036DC90[3] = {x1_timesUsedText, x1_numberDefeatedText, x1_spiritsAbsorbedText};
+static const char *msg00_4_0036DC90[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_TIMES_USED_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DEFEATED_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_SPIRITS_ABSORBED_TEXT)};
 
-static const char *msg01_5[] = {x1_nearText, x1_farText};
+static const char *msg01_5[] = {X1_TEXT_CELL(X1_TEXT_MAIN_NEAR_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_FAR_TEXT)};
 
-static const char *msg00_7[3] = {x1_techText, x1_speedText, x1_waitText};
+static const char *msg00_7[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_TECH_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SPEED_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_TEXT)};
 
-static const char *msg01_8_0036DCB8[3] = {x1_upOkText, x1_completeText, x1_dashLineText};
+static const char *msg01_8_0036DCB8[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_UP_OK_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_COMPLETE_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_DASH_LINE_TEXT)};
 
-static const char *msg03_10[10] = {x1_waitLevelA0Text, x1_waitLevelA1Text, x1_waitLevelA2Text, x1_waitLevelA3Text, x1_waitLevelA4Text,
-                                   x1_waitLevelA5Text, x1_waitLevelA6Text, x1_waitLevelA7Text, x1_waitLevelA8Text, x1_waitLevelA9Text};
+static const char *msg03_10[10] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A0_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A1_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A2_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A3_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A4_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A5_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A6_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A7_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A8_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_WAIT_LEVEL_A9_TEXT)};
 
-static const char *msg02_9[] = {speedLimitedValue, speedUnlimitedValue};
+static const char *msg02_9[] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_TEC_SPEED_LIMITED_VALUE),
+                                X1_TEXT_CELL(X1_TEXT_MAIN_MENU_TEC_SPEED_UNLIMITED_VALUE)};
 
 static unsigned char MenuTecTrgTbl00[] = {0, 1, 0, 0, 1, 0};
 
@@ -682,58 +659,62 @@ void x1_MenuTecPasMain(void) {
  */
 void x1_MenuTecInfoMain(void) {
     MenuTecInfoWork **workSlot = &x1_MenuTecInfo;
-    const char *characterHelp[] = {"Choose a character.", " cannot be chosen."};
-    const char *menuHelp[] = {"Set Tech Attack. \nNote: Attacks must be set to use.",
-                              "Use T.Pts to improve Tech Attacks.", "Cancel."};
-    const char *upgradeHelp[] = {"TECH", "SPEED", "WAIT", "XX's level",
+    const char *characterHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_CHOOSE_A_CHARACTER),
+                                   x1_text(X1_TEXT_MAIN_MENU_TEC_CANNOT_BE_CHOSEN)};
+    const char *menuHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_SET_TECH_ATTACK_NOTE_ATTACKS),
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_USE_T_PTS_TO_IMPROVE),
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_CANCEL)};
+    const char *upgradeHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_TECH), x1_text(X1_TEXT_MAIN_MENU_TEC_SPEED),
+                                 x1_text(X1_TEXT_MAIN_MENU_TEC_WAIT), x1_text(X1_TEXT_MAIN_MENU_TEC_XX_S_LEVEL),
                                  /* Text: is now XX.\x1F */
-                                 "is now XX.\037"};
-    const char *limitHelp[] = {"Level can be increased.",
-                               "\n(Increases attack power)",
-                               "\n(Enables Tech Attack to be set in HI Slot)",
-                               "\n(Recover faster after using Tech Attack)",
-                               "You do not have enough T.Pts.",
-                               " cannot be improved any further."};
-    const char *pointHelp[] = {"XX", " will be changed to ", "HI", "LW", " is now "};
+                                 x1_text(X1_TEXT_MAIN_MENU_TEC_IS_NOW_XX)};
+    const char *limitHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_LEVEL_CAN_BE_INCREASED),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_INCREASES_ATTACK_POWER),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_ENABLES_TECH_ATTACK_TO_BE),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_RECOVER_FASTER_AFTER_USING_TECH),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_YOU_DO_NOT_HAVE_ENOUGH),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_CANNOT_BE_IMPROVED_ANY_FURTHER)};
+    const char *pointHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_XX), x1_text(X1_TEXT_MAIN_MENU_TEC_WILL_BE_CHANGED_TO),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_HI), x1_text(X1_TEXT_MAIN_MENU_TEC_LW),
+                               x1_text(X1_TEXT_MAIN_MENU_TEC_IS_NOW)};
     const char *waitHelp[] = {/* JP: ０
                                * EN: 0 */
-                              "\243\260",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025766),
                               /* JP: １
                                * EN: 1 */
-                              "\243\261",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025919),
                               /* JP: ２
                                * EN: 2 */
-                              "\243\262",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025400),
                               /* JP: ３
                                * EN: 3 */
-                              "\243\263",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB60255B3),
                               /* JP: ４
                                * EN: 4 */
-                              "\243\264",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025E32),
                               /* JP: ５
                                * EN: 5 */
-                              "\243\265",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025FE5),
                               /* JP: ６
                                * EN: 6 */
-                              "\243\266",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025ACC),
                               /* JP: ７
                                * EN: 7 */
-                              "\243\267",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6025C7F),
                               /* JP: ８
                                * EN: 8 */
-                              "\243\270",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB60264FE),
                               /* JP: ９
                                * EN: 9 */
-                              "\243\271",
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB60266B1),
                               /* JP: Ａ
                                * EN: A */
-                              "\243\301"};
-    const char *listHelp[] = {"Set a HI SPEED Tech Attack in the HI Slot.",
-                              "Set a LW or HI SPEED Tech Attack in the LW Slot."};
-    const char *equipmentHelp[] = {
-        "Because this Tech Attack's SPEED is LW,\nit cannot be set in this slot.",
-        "Because this Tech Attack's SPEED is LW\nand it conflicts with the slot range,\nit cannot be set in this slot.",
-        "Because this Tech Attack conflicts with the slot range, it cannot be set here."};
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_TB6031769)};
+    const char *listHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_SET_A_HI_SPEED_TECH),
+                              x1_text(X1_TEXT_MAIN_MENU_TEC_SET_A_LW_OR_HI)};
+    const char *equipmentHelp[] = {x1_text(X1_TEXT_MAIN_MENU_TEC_BECAUSE_THIS_TECH_ATTACK_S),
+                                   x1_text(X1_TEXT_MAIN_MENU_TEC_BECAUSE_THIS_TECH_ATTACK_S_2),
+                                   x1_text(X1_TEXT_MAIN_MENU_TEC_BECAUSE_THIS_TECH_ATTACK_CONFLICTS)};
     short targetY;
     unsigned char wait;
     MenuTecInfoWork *work = *workSlot;
@@ -929,7 +910,7 @@ void x1_MenuTecMenuMain(void) {
         work->window[0].style = work->color;
         work->window[0].width = 193;
         work->window[0].height = 78;
-        work->window[0].tag_id = "Menu";
+        work->window[0].tag_id = x1_text(X1_TEXT_MAIN_MENU_TEC_MENU);
         work->window[0].close_callback = x1_MenuSelectWindow;
         work->window[0].close_callback_arg = &work->list[0];
         work->list[0].x1_cursor = 0;
@@ -944,7 +925,7 @@ void x1_MenuTecMenuMain(void) {
         work->window[1].style = work->color;
         work->window[1].width = 169;
         work->window[1].height = 102;
-        work->window[1].tag_id = "Select";
+        work->window[1].tag_id = x1_text(X1_TEXT_MAIN_MENU_TEC_SELECT);
         work->window[1].close_callback = x1_MenuSelectWindow;
         work->window[1].close_callback_arg = &work->list[1];
         work->list[1].x1_cursor = 0;
@@ -1316,7 +1297,7 @@ void x1_MenuTecListMain(void) {
                     work->window.rows = 5;
                     work->window.draw_flags = 7;
                     work->window.x = MENU_TEC_X_HIDDEN_RIGHT;
-                    work->window.title = x1_techListTitleText;
+                    work->window.title = x1_text(X1_TEXT_MAIN_TECH_LIST_TITLE_TEXT);
                     work->window.columns = 1;
                     work->window.items = x1_MenuListGet(0);
                     x1_WindowSPItemChange(window);
@@ -1347,7 +1328,7 @@ void x1_MenuTecListMain(void) {
                     work->window.rows = 8;
                     work->window.x = -224;
                     work->window.draw_flags = 3;
-                    work->window.title = x1_listTitleText;
+                    work->window.title = x1_text(X1_TEXT_MAIN_LIST_TITLE_TEXT);
                     work->window.columns = 1;
                     work->window.items = x1_MenuListGet(0);
                     x1_WindowSPItemChange(window);
@@ -1438,9 +1419,9 @@ void x1_MenuTecListMain2(void) {
             work->row[i].window.width = 285;
             work->row[i].window.height = rowHeight;
             if (i == 0)
-                work->row[i].window.tag_id = x1_setListHiTitleText;
+                work->row[i].window.tag_id = x1_text(X1_TEXT_MAIN_SET_LIST_HI_TITLE_TEXT);
             else
-                work->row[i].window.tag_id = x1_setListLwTitleText;
+                work->row[i].window.tag_id = x1_text(X1_TEXT_MAIN_SET_LIST_LW_TITLE_TEXT);
             work->row[i].window.state = 1;
             x1_WindowDXMain(&work->row[i].window);
             work->row[i].window.state = 3;
@@ -1680,7 +1661,7 @@ void x1_MenuTecSetWinMain(void) {
         work->window.width = 240;
         work->window.height = 64;
         /* Text: Set\x03,Lv{x 530}T.Pts */
-        work->window.tag_id = "Set\003,Lv\003\022T.Pts";
+        work->window.tag_id = x1_text(X1_TEXT_MAIN_MENU_TEC_SET_LV_T_PTS);
         work->window.state = 1;
         x1_WindowDXMain(&work->window);
         work->window.state = 3;
@@ -2285,90 +2266,16 @@ void x1_MenuTec(void) {
 /* Defined after MenuTec: the original .sdata places it after every string literal of the TU's functions. */
 MenuTecData *x1_MenuTecDataBuf = 0;
 
-const char x1_techSetMenuText[24] = "Set\nUse T.Pts\nCancel";
-
-const char x1_techConfirmQuestionText[24] = " Is this okay\?";
-
-/* Text: List\x03P\x03>Eqp */
-const char x1_techListTitleText[16] = "List\003P\003>Eqp";
-
-const char x1_spiritsAbsorbedText[24] = "Spirits Absorbed";
-
-const char x1_numberDefeatedText[16] = "Number Defeated";
-
-const char x1_timesUsedText[16] = "Times Used";
-
 const MenuTecList2MessageIds x1_list2MessageIdTable = {.id = {0, 1, 0, 0, 1, 0}};
-
-const char x1_setListHiTitleText[16] = "SetList/HI";
-
-const char x1_setListLwTitleText[16] = "SetList/LW";
 
 const MenuTecList2SpriteIds x1_list2SpriteIdTable = {.id = {513, 514, 513, 513, 513, 514, 514, 514, 514, 513}};
 
-const char x1_completeText[16] = "Complete";
-
 const char x1_tecDataPath[32] = "data\\endou\\tec\\tecdata.bin";
 
-/* Text: Game Options | Set all sound output during game to stereo or mono. \nDefault: Stereo | Remember cursor
- * location.\nDefault: On | Set vibration On/Off.\nDefault: On | Set radar display On/Off.\nDefault: On | Adjust game
- * display position on TV monitor. | Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM | Return to default settings.
- */
-const char x1_MenuSystemOptionHelpText[344] =
-    "Game Options\000\000\000\000Set all sound output during game to stereo or mono. \nDefault: "
-    "Stereo\000\000\000\000Remember cursor location.\nDefault: On\000\000\000Set vibration On/Off.\nDefault: "
-    "On\000\000\000\000\000\000\000Set radar display On/Off.\nDefault: On\000\000\000Adjust game display position on "
-    "TV monitor.\000\000\000\000\000Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM\000\000\000\000\000Return to "
-    "default settings.";
-
-char x1_infoPeriodText[8] = ".";
-
-const char x1_confirmYesNoText[8] = "Yes\nNo";
-
-/* Text: \x01T.Pts */
-const char x1_techPointsText[8] = "\001T.Pts";
-
-const char x1_listTitleText[8] = "List";
-
-const char x1_farText[8] = "Far";
-
-const char x1_nearText[8] = "Near";
-
-/* Text: \x01Wait */
-const char x1_waitText[8] = "\001Wait";
-
-/* Text: \x01Speed */
-const char x1_speedText[8] = "\001Speed";
-
-/* Text: \x01Tech */
-const char x1_techText[8] = "\001Tech";
-
-const char x1_dashLineText[8] = "-----";
-
-const char x1_upOkText[8] = "UpOK";
-
-const char x1_waitLevelA9Text[8] = "A9";
-
-const char x1_waitLevelA8Text[8] = "A8";
-
-const char x1_waitLevelA7Text[8] = "A7";
-
-const char x1_waitLevelA6Text[8] = "A6";
-
-const char x1_waitLevelA5Text[8] = "A5";
-
-const char x1_waitLevelA4Text[8] = "A4";
-
-const char x1_waitLevelA3Text[8] = "A3";
-
-const char x1_waitLevelA2Text[8] = "A2";
-
-const char x1_waitLevelA1Text[8] = "A1";
-
-const char x1_waitLevelA0Text[8] = "A0";
+char x1_infoPeriodText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_INFO_PERIOD_TEXT);
 
 /* Text: {reset}tec */
-char x1_tecLabel[8] = "\013tec";
+char x1_tecLabel[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_TEC_LABEL);
 
 /* Text: {reset}ms %2d */
 char x1_msFormat[8] = "\013ms %2d";
@@ -2400,21 +2307,45 @@ MenuTecList2Work *x1_MenuTecList2 = 0;
 
 MenuTecSetWinWork *x1_MenuTecSetWin = 0;
 
-const char x1_MenuSystemDefaultText[8] = "Default";
-
-const char x1_MenuSystemHddText[8] = "HDD";
-
-const char x1_MenuSystemMonoText[8] = "Mono";
-
-const char x1_MenuSystemStereoText[8] = "Stereo";
-
-const char x1_MenuSystemOffText[8] = "Off";
-
-const char x1_MenuSystemOnText[8] = "On";
-
-const char x1_MenuSystemYesNoText[8] = "Yes\nNo";
-
 /* Text: . \x1F */
-char x1_infoSentenceEndText[8] = ". \037";
+char x1_infoSentenceEndText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_INFO_SENTENCE_END_TEXT);
 
 signed char x1_nextMenuTable[8] = {48, 80, 16, 0, 0, 0, 0, 0};
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg_0_0036DC68[0], X1_TEXT_MAIN_MENU_TEC_ATTACKS_TEXT),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC68[1], X1_TEXT_MAIN_MENU_TEC_SET_TEXT),
+    X1_TEXT_POINTER_CELL(msg_0_0036DC68[2], X1_TEXT_MAIN_MENU_TEC_USE_TP_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DC78[0], X1_TEXT_MAIN_TECH_SET_MENU_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DC80[0], X1_TEXT_MAIN_CONFIRM_YES_NO_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036DC80[1], X1_TEXT_MAIN_TECH_CONFIRM_QUESTION_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_3_0036DC88[0], X1_TEXT_MAIN_TECH_POINTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036DC90[0], X1_TEXT_MAIN_TIMES_USED_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036DC90[1], X1_TEXT_MAIN_NUMBER_DEFEATED_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036DC90[2], X1_TEXT_MAIN_SPIRITS_ABSORBED_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_5[0], X1_TEXT_MAIN_NEAR_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_5[1], X1_TEXT_MAIN_FAR_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_7[0], X1_TEXT_MAIN_TECH_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_7[1], X1_TEXT_MAIN_SPEED_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_7[2], X1_TEXT_MAIN_WAIT_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_8_0036DCB8[0], X1_TEXT_MAIN_UP_OK_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_8_0036DCB8[1], X1_TEXT_MAIN_COMPLETE_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_8_0036DCB8[2], X1_TEXT_MAIN_DASH_LINE_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[0], X1_TEXT_MAIN_WAIT_LEVEL_A0_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[1], X1_TEXT_MAIN_WAIT_LEVEL_A1_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[2], X1_TEXT_MAIN_WAIT_LEVEL_A2_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[3], X1_TEXT_MAIN_WAIT_LEVEL_A3_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[4], X1_TEXT_MAIN_WAIT_LEVEL_A4_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[5], X1_TEXT_MAIN_WAIT_LEVEL_A5_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[6], X1_TEXT_MAIN_WAIT_LEVEL_A6_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[7], X1_TEXT_MAIN_WAIT_LEVEL_A7_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[8], X1_TEXT_MAIN_WAIT_LEVEL_A8_TEXT),
+    X1_TEXT_POINTER_CELL(msg03_10[9], X1_TEXT_MAIN_WAIT_LEVEL_A9_TEXT),
+    X1_TEXT_POINTER_CELL(msg02_9[0], X1_TEXT_MAIN_MENU_TEC_SPEED_LIMITED_VALUE),
+    X1_TEXT_POINTER_CELL(msg02_9[1], X1_TEXT_MAIN_MENU_TEC_SPEED_UNLIMITED_VALUE),
+    X1_TEXT_ARRAY_CELL(x1_infoPeriodText, X1_TEXT_MAIN_INFO_PERIOD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_tecLabel, X1_TEXT_MAIN_TEC_LABEL),
+    X1_TEXT_ARRAY_CELL(x1_infoSentenceEndText, X1_TEXT_MAIN_INFO_SENTENCE_END_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

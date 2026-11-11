@@ -13,8 +13,6 @@ enum {
 };
 
 /* Functions and data used by other translation units. */
-extern const char x1_MenuSkillSetSuffixText[8];
-extern const char x1_MenuSkillTitleText[8];
 extern XglClock x1__CountTime;
 
 #endif /* INCLUDE_MAIN_MENU_SYSTEM_H */

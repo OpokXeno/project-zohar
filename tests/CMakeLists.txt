@@ -537,6 +537,8 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_shooting_robot PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
         ${PROJECT_SOURCE_DIR}/games/x1/src/ov12)
     target_link_options(test_x1_shooting_robot PRIVATE -Wl,--allow-multiple-definition)
+    target_compile_definitions(test_x1_shooting_robot PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_shooting_robot zohar_x1_project_pack)
     add_test(NAME test_x1_shooting_robot COMMAND test_x1_shooting_robot)
     set_tests_properties(test_x1_shooting_robot PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -655,6 +657,8 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_menu_status PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
         ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
     target_link_options(test_x1_menu_status PRIVATE -Wl,--allow-multiple-definition)
+    target_compile_definitions(test_x1_menu_status PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_menu_status zohar_x1_project_pack)
     add_test(NAME test_x1_menu_status COMMAND test_x1_menu_status)
     set_tests_properties(test_x1_menu_status PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 

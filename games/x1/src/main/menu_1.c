@@ -10,6 +10,7 @@
 #include "main/xgl_mc.h"
 #include "main/save_block.h"
 #include "ov01/data_unit_org_get.h"
+#include "x1_text.h"
 
 /* Event flags tested through xglFlagsGet. */
 #define MENU_FLAG_SHION_MWS 0x3FF
@@ -174,7 +175,7 @@ struct MenuScenarioTable {
     unsigned char unmodeled_3c[4];
 };
 
-extern const MenuNumberDigits x1_numberDigitTexts;
+extern MenuNumberDigits x1_numberDigitTexts;
 extern const char x1_numberEmptyText[];
 extern const unsigned short x1_largeFaceTable[MENU_FACE_CHAR_COUNT];
 extern const unsigned short x1_largeAgwsFaceTable[MENU_FACE_CHAR_COUNT];
@@ -192,20 +193,6 @@ extern const unsigned char x1_blankText[1];
 extern const int x1_wpnMountIdTable[8];
 
 extern const int x1_boxPriceTable[MENU_EVENT_ITEM_SHOP_COUNT];
-extern const char x1_registeredReserveText[19];
-extern const char x1_registeredCombatantText[21];
-extern const char x1_combatantText[10];
-extern const char x1_dexterityText[10];
-extern const char x1_etherDefenseText[14];
-extern const char x1_etherAttackText[13];
-extern const char x1_vitalityText[9];
-extern const char x1_strengthText[9];
-extern const char x1_vx20000Name[9];
-extern const char x1_vx10000Name[9];
-extern const char x1_catalinaText[9];
-extern const char x1_cassiriaText[11];
-extern const char x1_blankNameText[11];
-extern const char x1_ziggurat8Name[11];
 extern char x1_toText[8];
 extern char x1_targetText[8];
 extern char x1_fromText[8];
@@ -307,35 +294,71 @@ const struct MenuScenarioTable x1_scenarioRangeTable[1] = {
     {{{{500, 500, 500}, {400, 400, 399}, {399, 399, 300}, {197, 197, 100}, {56, 56, 1}}}, 0}};
 
 /* The digit texts MenuNumberTextGet joins. The original kept them with the data of main/menu_item.c. */
-const MenuNumberDigits x1_numberDigitTexts = {{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}};
-
-const char x1_registeredReserveText[19] = "Registered Reserve";
-
-const char x1_registeredCombatantText[21] = "Registered Combatant";
-
-const char x1_combatantText[10] = "Combatant";
+MenuNumberDigits x1_numberDigitTexts = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N0), X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N1),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N2), X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N3),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N4), X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N5),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N6), X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N7),
+     X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N8), X1_TEXT_CELL(X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N9)}};
 
 static char f_name_0_0036D6C8[21] = "data\\endou\\mapex.bin";
 
 static char f_name_1[23] = "data\\endou\\savemap.bin";
 
-static const char *tag_name_3[MENU_TAG_COUNT] = {
-    0,          x1_combatantText, x1_menu1ReserveText, x1_registeredCombatantText, x1_registeredReserveText, x1_userText, x1_fromText,
-    x1_targetText, x1_toText};
+static const char *tag_name_3[MENU_TAG_COUNT] = {0,
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_COMBATANT_TEXT),
+                                                 x1_menu1ReserveText,
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_REGISTERED_COMBATANT_TEXT),
+                                                 X1_TEXT_CELL(X1_TEXT_MAIN_REGISTERED_RESERVE_TEXT),
+                                                 x1_userText,
+                                                 x1_fromText,
+                                                 x1_targetText,
+                                                 x1_toText};
 
-static const char *para_name_4[MENU_PARA_COUNT] = {x1_menu1HpText,     x1_epText,           x1_strengthText,  x1_vitalityText,
-                                                   x1_etherAttackText, x1_etherDefenseText, x1_dexterityText, x1_evasionText};
+static const char *para_name_4[MENU_PARA_COUNT] = {x1_menu1HpText,
+                                                   x1_epText,
+                                                   X1_TEXT_CELL(X1_TEXT_MAIN_STRENGTH_TEXT),
+                                                   X1_TEXT_CELL(X1_TEXT_MAIN_VITALITY_TEXT),
+                                                   X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_ATTACK_TEXT),
+                                                   X1_TEXT_CELL(X1_TEXT_MAIN_ETHER_DEFENSE_TEXT),
+                                                   X1_TEXT_CELL(X1_TEXT_MAIN_DEXTERITY_TEXT),
+                                                   x1_evasionText};
 
 static const char *para_name2_5[MENU_PARA_COUNT] = {x1_menu1HpText, x1_epText,   x1_strText, x1_vitText,
                                                     x1_eatkText,    x1_edefText, x1_dexText, x1_evaText};
 
-static const char *char_name_6[MENU_CHAR_NAME_COUNT] = {
-    x1_noneName,     x1_chaosName,    x1_kosMosName, x1_shionName,  x1_blankNameText, x1_menu1ZiggyName, x1_momoName,   x1_jrName,
-    x1_cassiriaText, x1_catalinaText, x1_virgilName, x1_maryName,   x1_soldierName,   x1_bic13Name,      x1_bic14Name,  x1_bic15Name,
-    x1_bic16Name,    x1_vx10000Name,  x1_vx7000Name, x1_vx9000Name, x1_vx20000Name,   x1_vx05Name,       x1_vx4000Name, x1_ag01Name,
-    x1_ag02Name,     x1_ag03Name,     x1_ag04Name,   x1_ag05Name,   x1_ag06Name,      x1_bunnieName};
+static const char *char_name_6[MENU_CHAR_NAME_COUNT] = {x1_noneName,
+                                                        x1_chaosName,
+                                                        x1_kosMosName,
+                                                        x1_shionName,
+                                                        X1_TEXT_CELL(X1_TEXT_MAIN_BLANK_NAME_TEXT),
+                                                        x1_menu1ZiggyName,
+                                                        x1_momoName,
+                                                        x1_jrName,
+                                                        X1_TEXT_CELL(X1_TEXT_MAIN_CASSIRIA_TEXT),
+                                                        X1_TEXT_CELL(X1_TEXT_MAIN_CATALINA_TEXT),
+                                                        x1_virgilName,
+                                                        x1_maryName,
+                                                        x1_soldierName,
+                                                        x1_bic13Name,
+                                                        x1_bic14Name,
+                                                        x1_bic15Name,
+                                                        x1_bic16Name,
+                                                        X1_TEXT_CELL(X1_TEXT_MAIN_VX10000_NAME),
+                                                        x1_vx7000Name,
+                                                        x1_vx9000Name,
+                                                        X1_TEXT_CELL(X1_TEXT_MAIN_VX20000_NAME),
+                                                        x1_vx05Name,
+                                                        x1_vx4000Name,
+                                                        x1_ag01Name,
+                                                        x1_ag02Name,
+                                                        x1_ag03Name,
+                                                        x1_ag04Name,
+                                                        x1_ag05Name,
+                                                        x1_ag06Name,
+                                                        x1_bunnieName};
 
-static const char *char_name2_7[] = {x1_ziggurat8Name};
+static const char *char_name2_7[] = {X1_TEXT_CELL(X1_TEXT_MAIN_ZIGGURAT8_NAME)};
 
 static MenuTextEntry dumm_msg_8 = {x1_noneName, (const char *)x1_blankText, x1_blankText};
 
@@ -350,7 +373,7 @@ static unsigned short opt_mnt_tbl[8] = {0x20, 0x21, 0x22, 0x23, 0x18, 0x19, 0x1A
 static void (*f_11[6])() = {MenuSortSubType00, MenuSortSubType01, MenuSortSubType02,
                             MenuSortSubType03, MenuSortSubType04, MenuSortSubType05};
 
-static char msg_12[9] = "No data.";
+static char msg_12[9] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_1_MSG_12);
 
 static const char *f_base_14[3] = {x1_motionPath, x1_yamamotoMotPath, x1_roboEtcPath};
 
@@ -666,83 +689,83 @@ char *x1_MenuNumberTextGet(long long number, int digitsBeforeUnits, int leadingZ
  * order. */
 const char x1_numberEmptyText[1] = "";
 
-char x1_toText[8] = "To";
+char x1_toText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_TO_TEXT);
 
-char x1_targetText[8] = "Target";
+char x1_targetText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_TARGET_TEXT);
 
-char x1_fromText[8] = "From";
+char x1_fromText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_FROM_TEXT);
 
-char x1_userText[8] = "User";
+char x1_userText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_USER_TEXT);
 
-char x1_menu1ReserveText[8] = "Reserve";
+char x1_menu1ReserveText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU1_RESERVE_TEXT);
 
-char x1_evasionText[8] = "Evasion";
+char x1_evasionText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_EVASION_TEXT);
 
-char x1_epText[8] = "EP";
+char x1_epText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_EP_TEXT);
 
-char x1_menu1HpText[8] = "HP";
+char x1_menu1HpText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU1_HP_TEXT);
 
-char x1_evaText[8] = "EVA";
+char x1_evaText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_EVA_TEXT);
 
-char x1_dexText[8] = "DEX";
+char x1_dexText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_DEX_TEXT);
 
-char x1_edefText[8] = "EDEF";
+char x1_edefText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_EDEF_TEXT);
 
-char x1_eatkText[8] = "EATK";
+char x1_eatkText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_EATK_TEXT);
 
-char x1_vitText[8] = "VIT";
+char x1_vitText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_VIT_TEXT);
 
-char x1_strText[8] = "STR";
+char x1_strText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_STR_TEXT);
 
-char x1_bunnieName[7] = "Bunnie";
+char x1_bunnieName[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_BUNNIE_NAME);
 
-char x1_ag06Name[6] = "AG-06";
+char x1_ag06Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_AG06_NAME);
 
-char x1_ag05Name[6] = "AG-05";
+char x1_ag05Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_AG05_NAME);
 
-char x1_ag04Name[6] = "AG-04";
+char x1_ag04Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_AG04_NAME);
 
-char x1_ag03Name[6] = "AG-03";
+char x1_ag03Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_AG03_NAME);
 
-char x1_ag02Name[6] = "AG-02";
+char x1_ag02Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_AG02_NAME);
 
-char x1_ag01Name[6] = "AG-01";
+char x1_ag01Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_AG01_NAME);
 
-char x1_vx4000Name[8] = "VX-4000";
+char x1_vx4000Name[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_VX4000_NAME);
 
-char x1_vx05Name[6] = "VX-05";
+char x1_vx05Name[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_VX05_NAME);
 
-char x1_vx9000Name[8] = "VX-9000";
+char x1_vx9000Name[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_VX9000_NAME);
 
-char x1_vx7000Name[8] = "VX-7000";
+char x1_vx7000Name[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_VX7000_NAME);
 
-char x1_bic16Name[7] = "BIC-16";
+char x1_bic16Name[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_BIC16_NAME);
 
-char x1_bic15Name[7] = "BIC-15";
+char x1_bic15Name[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_BIC15_NAME);
 
-char x1_bic14Name[7] = "BIC-14";
+char x1_bic14Name[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_BIC14_NAME);
 
-char x1_bic13Name[7] = "BIC-13";
+char x1_bic13Name[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_BIC13_NAME);
 
-char x1_soldierName[8] = "Soldier";
+char x1_soldierName[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SOLDIER_NAME);
 
-char x1_maryName[5] = "Mary";
+char x1_maryName[5] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MARY_NAME);
 
-char x1_virgilName[7] = "Virgil";
+char x1_virgilName[7] = X1_TEXT_ARRAY(X1_TEXT_MAIN_VIRGIL_NAME);
 
-char x1_jrName[4] = "Jr.";
+char x1_jrName[4] = X1_TEXT_ARRAY(X1_TEXT_MAIN_JR_NAME);
 
-char x1_momoName[5] = "MOMO";
+char x1_momoName[5] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MOMO_NAME);
 
-char x1_menu1ZiggyName[6] = "Ziggy";
+char x1_menu1ZiggyName[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU1_ZIGGY_NAME);
 
-char x1_shionName[6] = "Shion";
+char x1_shionName[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SHION_NAME);
 
-char x1_kosMosName[8] = "KOS-MOS";
+char x1_kosMosName[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_KOS_MOS_NAME);
 
-char x1_chaosName[6] = "chaos";
+char x1_chaosName[6] = X1_TEXT_ARRAY(X1_TEXT_MAIN_CHAOS_NAME);
 
-char x1_noneName[5] = "None";
+char x1_noneName[5] = X1_TEXT_ARRAY(X1_TEXT_MAIN_NONE_NAME);
 
 const unsigned char x1_blankText[1] = "";
 
@@ -819,30 +842,8 @@ const unsigned short x1_smallFaceTable[16] = {1026, 1025, 1024, 1030, 1029, 1027
 
 const unsigned short x1_smallAgwsFaceTable[12] = {2314, 2313, 2310, 2311, 2314, 2312, 2315, 2315, 2315, 2316, 2317, 2315};
 
-const char x1_dexterityText[10] = "Dexterity";
 
-const char x1_etherDefenseText[14] = "Ether Defense";
 
-const char x1_etherAttackText[13] = "Ether Attack";
-
-const char x1_vitalityText[9] = "Vitality";
-
-const char x1_strengthText[9] = "Strength";
-
-const char x1_vx20000Name[9] = "VX-20000";
-
-const char x1_vx10000Name[9] = "VX-10000";
-
-/* "Catalina" in katakana (EUC-JP). */
-const char x1_catalinaText[9] = "\245\253\245\277\245\352\245\312";
-
-/* "Cassiria" in katakana (EUC-JP). */
-const char x1_cassiriaText[11] = "\245\255\245\343\245\267\245\352\245\242";
-
-/* Five long-vowel marks (EUC-JP), a blank name. */
-const char x1_blankNameText[11] = "\241\274\241\274\241\274\241\274\241\274";
-
-const char x1_ziggurat8Name[11] = "Ziggurat 8";
 
 const char *x1_MenuParaNameGet(int index) {
     return para_name_4[index];
@@ -2131,3 +2132,72 @@ char *x1_MenuFileNameGet(int id, unsigned int resourceKind) {
     }
     return fname_13;
 }
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[0], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N0),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[1], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N1),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[2], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N2),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[3], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N3),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[4], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N4),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[5], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N5),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[6], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N6),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[7], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N7),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[8], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N8),
+    X1_TEXT_POINTER_CELL(x1_numberDigitTexts.text[9], X1_TEXT_MAIN_NUMBER_DIGIT_TEXTS_N9),
+    X1_TEXT_POINTER_CELL(tag_name_3[1], X1_TEXT_MAIN_COMBATANT_TEXT),
+    X1_TEXT_POINTER_CELL(tag_name_3[3], X1_TEXT_MAIN_REGISTERED_COMBATANT_TEXT),
+    X1_TEXT_POINTER_CELL(tag_name_3[4], X1_TEXT_MAIN_REGISTERED_RESERVE_TEXT),
+    X1_TEXT_POINTER_CELL(para_name_4[2], X1_TEXT_MAIN_STRENGTH_TEXT),
+    X1_TEXT_POINTER_CELL(para_name_4[3], X1_TEXT_MAIN_VITALITY_TEXT),
+    X1_TEXT_POINTER_CELL(para_name_4[4], X1_TEXT_MAIN_ETHER_ATTACK_TEXT),
+    X1_TEXT_POINTER_CELL(para_name_4[5], X1_TEXT_MAIN_ETHER_DEFENSE_TEXT),
+    X1_TEXT_POINTER_CELL(para_name_4[6], X1_TEXT_MAIN_DEXTERITY_TEXT),
+    X1_TEXT_POINTER_CELL(char_name_6[4], X1_TEXT_MAIN_BLANK_NAME_TEXT),
+    X1_TEXT_POINTER_CELL(char_name_6[8], X1_TEXT_MAIN_CASSIRIA_TEXT),
+    X1_TEXT_POINTER_CELL(char_name_6[9], X1_TEXT_MAIN_CATALINA_TEXT),
+    X1_TEXT_POINTER_CELL(char_name_6[17], X1_TEXT_MAIN_VX10000_NAME),
+    X1_TEXT_POINTER_CELL(char_name_6[20], X1_TEXT_MAIN_VX20000_NAME),
+    X1_TEXT_POINTER_CELL(char_name2_7[0], X1_TEXT_MAIN_ZIGGURAT8_NAME),
+    X1_TEXT_ARRAY_CELL(msg_12, X1_TEXT_MAIN_MENU_1_MSG_12),
+    X1_TEXT_ARRAY_CELL(x1_toText, X1_TEXT_MAIN_TO_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_targetText, X1_TEXT_MAIN_TARGET_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_fromText, X1_TEXT_MAIN_FROM_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_userText, X1_TEXT_MAIN_USER_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_menu1ReserveText, X1_TEXT_MAIN_MENU1_RESERVE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_evasionText, X1_TEXT_MAIN_EVASION_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_epText, X1_TEXT_MAIN_EP_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_menu1HpText, X1_TEXT_MAIN_MENU1_HP_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_evaText, X1_TEXT_MAIN_EVA_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_dexText, X1_TEXT_MAIN_DEX_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_edefText, X1_TEXT_MAIN_EDEF_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_eatkText, X1_TEXT_MAIN_EATK_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_vitText, X1_TEXT_MAIN_VIT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_strText, X1_TEXT_MAIN_STR_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_bunnieName, X1_TEXT_MAIN_BUNNIE_NAME),
+    X1_TEXT_ARRAY_CELL(x1_ag06Name, X1_TEXT_MAIN_AG06_NAME),
+    X1_TEXT_ARRAY_CELL(x1_ag05Name, X1_TEXT_MAIN_AG05_NAME),
+    X1_TEXT_ARRAY_CELL(x1_ag04Name, X1_TEXT_MAIN_AG04_NAME),
+    X1_TEXT_ARRAY_CELL(x1_ag03Name, X1_TEXT_MAIN_AG03_NAME),
+    X1_TEXT_ARRAY_CELL(x1_ag02Name, X1_TEXT_MAIN_AG02_NAME),
+    X1_TEXT_ARRAY_CELL(x1_ag01Name, X1_TEXT_MAIN_AG01_NAME),
+    X1_TEXT_ARRAY_CELL(x1_vx4000Name, X1_TEXT_MAIN_VX4000_NAME),
+    X1_TEXT_ARRAY_CELL(x1_vx05Name, X1_TEXT_MAIN_VX05_NAME),
+    X1_TEXT_ARRAY_CELL(x1_vx9000Name, X1_TEXT_MAIN_VX9000_NAME),
+    X1_TEXT_ARRAY_CELL(x1_vx7000Name, X1_TEXT_MAIN_VX7000_NAME),
+    X1_TEXT_ARRAY_CELL(x1_bic16Name, X1_TEXT_MAIN_BIC16_NAME),
+    X1_TEXT_ARRAY_CELL(x1_bic15Name, X1_TEXT_MAIN_BIC15_NAME),
+    X1_TEXT_ARRAY_CELL(x1_bic14Name, X1_TEXT_MAIN_BIC14_NAME),
+    X1_TEXT_ARRAY_CELL(x1_bic13Name, X1_TEXT_MAIN_BIC13_NAME),
+    X1_TEXT_ARRAY_CELL(x1_soldierName, X1_TEXT_MAIN_SOLDIER_NAME),
+    X1_TEXT_ARRAY_CELL(x1_maryName, X1_TEXT_MAIN_MARY_NAME),
+    X1_TEXT_ARRAY_CELL(x1_virgilName, X1_TEXT_MAIN_VIRGIL_NAME),
+    X1_TEXT_ARRAY_CELL(x1_jrName, X1_TEXT_MAIN_JR_NAME),
+    X1_TEXT_ARRAY_CELL(x1_momoName, X1_TEXT_MAIN_MOMO_NAME),
+    X1_TEXT_ARRAY_CELL(x1_menu1ZiggyName, X1_TEXT_MAIN_MENU1_ZIGGY_NAME),
+    X1_TEXT_ARRAY_CELL(x1_shionName, X1_TEXT_MAIN_SHION_NAME),
+    X1_TEXT_ARRAY_CELL(x1_kosMosName, X1_TEXT_MAIN_KOS_MOS_NAME),
+    X1_TEXT_ARRAY_CELL(x1_chaosName, X1_TEXT_MAIN_CHAOS_NAME),
+    X1_TEXT_ARRAY_CELL(x1_noneName, X1_TEXT_MAIN_NONE_NAME),
+};
+X1_TEXT_CELLS(x1_text_cells)

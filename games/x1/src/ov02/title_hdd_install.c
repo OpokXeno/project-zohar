@@ -28,6 +28,7 @@
 #include "ov02/umn_interface2.h"
 #include "x1_picture.h"
 #include "zohar/zr.h"
+#include "x1_text.h"
 
 /* TitleHddInstall screens: the command the title passes for the state of the hard disk. */
 #define HDD_SCREEN_INSTALL 0
@@ -80,38 +81,24 @@ typedef JpegDecodeControl HddInstallJpegRequest;
 
 extern void x1_tyaDrawGauge(struct HddInstallGauge *gauge);
 static unsigned char count_3;
-extern const char x1_installingText[];
-extern const char x1_installStartLabel[];
 extern const char x1_createPartitionLabel[];
 extern const char x1_writeResourceLabel[];
 extern const char x1_createSubPartitionFormat[];
 extern const char x1_formatPartitionLabel[];
 extern const char x1_mountPartitionLabel[];
 extern const char x1_startInstallLabel[];
-extern const char x1_installAbortButtonText[];
-extern const char x1_installAbortPromptText[];
 extern const char x1_checkFileCreateLabel[];
 extern const char x1_checkFileWriteLabel[];
 extern const char x1_checkFileCloseLabel[];
 extern const char x1_checkFileUnmountLabel[];
 extern const char x1_checkFileMountLabel[];
-extern const char x1_installCompleteLabel[];
 extern const char x1_installCallbackFormat[];
 extern const char x1_installErrorFormat[];
 static char anim_4[4];
 static char sztmp_5[3];
 static char sztmp_6[6];
 static const char *mes_7[3];
-extern const char x1_installStartPromptText[];
-extern const char x1_installCompleteText[];
-extern const char x1_installFailedText[];
-extern const char x1_uninstallStartPromptText[];
-extern const char x1_uninstallCompleteText[];
-extern const char x1_uninstallFailedText[];
 extern const char x1_installArchivePath[];
-extern const char x1_installAccessFailText[];
-extern const char x1_installCancelText[];
-extern const char x1_uninstallCancelText[];
 
 /* The offset of picture index of the install archive: the header starts with one 32-bit
  * little-endian offset per picture. */
@@ -137,8 +124,6 @@ XglTaskScheduler *x1_umn_task = 0;
 unsigned char *x1_UmnMemory = 0;
 unsigned char *x1_UmnWorkEndTop = 0;
 UmnInterface2State *x1_UmnInterface2 = 0;
-/* Font control bytes passed to the existing font-script renderer. */
-static const char installScreenFontText[8] = "\x0f\x44\x00\x80\x0d\x03";
 
 /*
  * Shows the decoded picture of the transfer buffer over the whole screen, ends the frame,
@@ -161,7 +146,7 @@ static void HddInstallSync(void) {
         x1_picture_draw(image, 0, 0, HDD_PICTURE_WIDTH, HDD_PICTURE_HEIGHT, 0, 0);
     }
     x1_xglSleep();
-    x1_xglFontPrintDirectOT(-1, installScreenFontText);
+    x1_xglFontPrintDirectOT(-1, x1_text(X1_TEXT_OV02_TITLE_HDD_INSTALL_INSTALL_SCREEN_FONT_TEXT));
 }
 
 /*
@@ -183,9 +168,11 @@ static int HddInstallCB(int command, int offset, void *param) {
         HddInstallSync();
         return *status;
     }
-    x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_installingText);
+    x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_INSTALLING_TEXT));
     switch (command) {
-    case HDD_INSTALL_STAGE_BEGIN: x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_installStartLabel); break;
+    case HDD_INSTALL_STAGE_BEGIN:
+        x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_text(X1_TEXT_OV02_INSTALL_START_LABEL));
+        break;
     case HDD_INSTALL_STAGE_RESOURCE_READ: x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_createPartitionLabel); break;
     case HDD_INSTALL_STAGE_PARTITION_OPEN: x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_writeResourceLabel); break;
     case HDD_INSTALL_STAGE_EXTEND:
@@ -214,7 +201,7 @@ static int HddInstallCB(int command, int offset, void *param) {
         gauge.unfilled_color[2] = 0x40;
         gauge.unfilled_color[3] = 0x80;
         x1_tyaDrawGauge(&gauge);
-        x1_xglFontPrint(HDD_MESSAGE_X, 80, -1, x1_installAbortButtonText);
+        x1_xglFontPrint(HDD_MESSAGE_X, 80, -1, x1_text(X1_TEXT_OV02_INSTALL_ABORT_BUTTON_TEXT));
         print_args[0].text = sztmp_5;
         print_args[1].integer = (u32)anim_4[(count_3 >> 3) & 3];
         x1_xglFontPrintf(152, 414, -1, print_args);
@@ -238,7 +225,7 @@ static int HddInstallCB(int command, int offset, void *param) {
             x1_xglSoundEffectNormalDirect(SE_CANCEL);
             HddInstallSync();
             while (1) {
-                x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_installAbortPromptText);
+                x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_INSTALL_ABORT_PROMPT_TEXT));
                 if ((x1_PadData.half_2a & PAD_CIRCLE) != 0) {
                     x1_xglSoundEffectNormalDirect(SE_DECIDE);
                     *status = 1;
@@ -266,7 +253,9 @@ static int HddInstallCB(int command, int offset, void *param) {
         case 4: x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_checkFileMountLabel); break;
         }
         break;
-    case HDD_INSTALL_STAGE_DONE: x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_installCompleteLabel); break;
+    case HDD_INSTALL_STAGE_DONE:
+        x1_xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, x1_text(X1_TEXT_OV02_INSTALL_COMPLETE_LABEL));
+        break;
     case HDD_INSTALL_FAIL_REMOUNT:
     case HDD_INSTALL_FAIL_UNMOUNT:
     case HDD_INSTALL_FAIL_CHECK_CLOSE:
@@ -304,7 +293,7 @@ static void TitleHddInstallSubInstall(void) {
         installStatus = 0;
         frames = HDD_INPUT_DELAY;
         for (;;) {
-            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_installStartPromptText);
+            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_INSTALL_START_PROMPT_TEXT));
             HddInstallSync();
             if (frames > 0) {
                 frames--;
@@ -339,7 +328,7 @@ static void TitleHddInstallSubInstall(void) {
         frames = HDD_INPUT_DELAY;
         if (result == 1) {
             for (;;) {
-                x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_installCompleteText);
+                x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_INSTALL_COMPLETE_TEXT));
                 HddInstallSync();
                 if (frames > 0) {
                     frames--;
@@ -354,7 +343,7 @@ static void TitleHddInstallSubInstall(void) {
         }
         /* Failure prompt: Circle leaves the screen, Cross returns to the start prompt. */
         for (;;) {
-            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_installFailedText);
+            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_INSTALL_FAILED_TEXT));
             HddInstallSync();
             if (frames > 0) {
                 frames--;
@@ -383,7 +372,7 @@ static void TitleHddInstallSubUninstall(void) {
     for (;;) {
         frames = HDD_INPUT_DELAY;
         for (;;) {
-            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_uninstallStartPromptText);
+            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_UNINSTALL_START_PROMPT_TEXT));
             HddInstallSync();
             if (frames > 0) {
                 frames--;
@@ -407,7 +396,7 @@ static void TitleHddInstallSubUninstall(void) {
         HddInstallSync();
         if (result == 0) {
             for (;;) {
-                x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_uninstallCompleteText);
+                x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_UNINSTALL_COMPLETE_TEXT));
                 HddInstallSync();
                 if (frames > 0) {
                     frames--;
@@ -421,7 +410,7 @@ static void TitleHddInstallSubUninstall(void) {
             }
         }
         for (;;) {
-            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_uninstallFailedText);
+            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_UNINSTALL_FAILED_TEXT));
             HddInstallSync();
             if (frames > 0) {
                 frames--;
@@ -480,7 +469,7 @@ void x1_TitleHddInstall(int command) {
     x1_xglJpegDecode(&request);
     HddInstallParam = &params;
     HddInstallSync();
-    x1_xglFontPrintDirectOT(-1, installScreenFontText);
+    x1_xglFontPrintDirectOT(-1, x1_text(X1_TEXT_OV02_TITLE_HDD_INSTALL_INSTALL_SCREEN_FONT_TEXT));
     switch (command) {
     case HDD_SCREEN_INSTALL: TitleHddInstallSubInstall(); break;
     case HDD_SCREEN_UNINSTALL: TitleHddInstallSubUninstall(); break;
@@ -490,7 +479,7 @@ void x1_TitleHddInstall(int command) {
         count = HDD_INPUT_DELAY;
         for (;;) {
             x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, mes_7[command - HDD_SCREEN_MESSAGE_FIRST]);
-            x1_xglFontPrintDirectOT(-1, x1_installCancelText);
+            x1_xglFontPrintDirectOT(-1, x1_text(X1_TEXT_OV02_INSTALL_CANCEL_TEXT));
             HddInstallSync();
             if (count > 0) {
                 count--;
@@ -503,8 +492,8 @@ void x1_TitleHddInstall(int command) {
     case HDD_SCREEN_REACTIVATE:
         count = HDD_INPUT_DELAY;
         for (;;) {
-            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_installAccessFailText);
-            x1_xglFontPrintDirectOT(-1, x1_uninstallCancelText);
+            x1_xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, x1_text(X1_TEXT_OV02_INSTALL_ACCESS_FAIL_TEXT));
+            x1_xglFontPrintDirectOT(-1, x1_text(X1_TEXT_OV02_UNINSTALL_CANCEL_TEXT));
             HddInstallSync();
             if (count > 0) {
                 count--;
@@ -522,31 +511,21 @@ void x1_TitleHddInstall(int command) {
     x1_WorkEnd = saved_work_end;
 }
 
-extern const char x1_installUnformattedText[56];
-extern const char x1_installNoSpaceText[];
-extern const char x1_installAccessFailText[];
-
 static char anim_4[4] = "-\177|/";
 
 static char sztmp_5[3] = "%c";
 
 static char sztmp_6[6] = "%3d\033\022";
 
-static const char *mes_7[3] = {x1_installAccessFailText, x1_installUnformattedText, x1_installNoSpaceText};
+static const char *mes_7[3] = {X1_TEXT_CELL(X1_TEXT_OV02_INSTALL_ACCESS_FAIL_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_OV02_INSTALL_UNFORMATTED_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_OV02_INSTALL_NO_SPACE_TEXT)};
 
 int x1_UmnVecMat = 0;
 
 int x1_UmnModel[320] = {0};
 
 u32 x1_UmnBackRgba = 0;
-
-const char x1_installingText[96] =
-    "\031\001\245\244\245\363\245\271\245\310\241\274\245\353\303\346\244\307\244\271\241\243\241\310\243\320\243\354"
-    "\243\341\243\371\243\323\243\364\243\341\243\364\243\351\243\357\243\356\010\210\000\010\243\262\241\311\313\334"
-    "\302\316\244\316\n\n\305\305\270\273\244\362\300\332\244\351\244\312\244\244\244\307\244\257\244\300\244\265\244"
-    "\244\241\243";
-
-const char x1_installStartLabel[16] = "Install Start";
 
 const char x1_createPartitionLabel[24] = "Create Partition";
 
@@ -560,15 +539,6 @@ const char x1_mountPartitionLabel[16] = "Mount Partition";
 
 const char x1_startInstallLabel[16] = "Start Install";
 
-const char x1_installAbortButtonText[32] =
-    "\031\000\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\303\346\303\307";
-
-const char x1_installAbortPromptText[104] =
-    "\245\244\245\363\245\271\245\310\241\274\245\353\244\317\244\336\244\300\264\260\316\273\244\267\244\306\244\244"
-    "\244\336\244\273\244\363\241\243\n\n\303\346\303\307\244\267\244\336\244\271\244\253\241\251\n\n\014\200  "
-    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\303\346\303\307\241\277\014  "
-    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\267\321\302\263";
-
 const char x1_checkFileCreateLabel[24] = "CheckFile Create";
 
 const char x1_checkFileWriteLabel[16] = "CheckFile Write";
@@ -579,76 +549,18 @@ const char x1_checkFileUnmountLabel[24] = "CheckFile Unmount";
 
 const char x1_checkFileMountLabel[16] = "CheckFile Mount";
 
-const char x1_installCompleteLabel[24] = "Install Complete";
-
 const char x1_installCallbackFormat[16] = "%d:%d(%08x)\n";
 
 const char x1_installErrorFormat[24] = "Error %2d/%8x";
 
-const char x1_installStartPromptText[112] =
-    "\245\274\245\316\245\265\241\274\245\254\244\316\245\244\245\363\245\271\245\310\241\274\245\353\244\362\263\253"
-    "\273\317\244\267\244\336\244\271\241\243\n\n\244\350\244\355\244\267\244\244\244\307\244\271\244\253\241\251\n\n"
-    "\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\263\253\273\317\241\277\014  "
-    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\245\255\245\343\245\363\245\273\245\353";
-
-const char x1_installCompleteText[72] =
-    "\245\244\245\363\245\271\245\310\241\274\245\353\244\254\300\265\276\357\244\313\275\252\316\273\244\267\244\336"
-    "\244\267\244\277\241\243\n\n\014\200  "
-    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
-
-const char x1_installFailedText[112] =
-    "\245\244\245\363\245\271\245\310\241\274\245\353\244\313\274\272\307\324\244\267\244\336\244\267\244\277\241\243\n"
-    "\n\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\244\253\241\251"
-    "\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\244\317\244\244\241\277\014  "
-    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\244\244\244\244\244\250";
-
-const char x1_uninstallStartPromptText[120] =
-    "\245\274\245\316\245\265\241\274\245\254\244\316\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353"
-    "\244\362\263\253\273\317\244\267\244\336\244\271\241\243\n\n\244\350\244\355\244\267\244\244\244\307\244\271\244"
-    "\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\263\253\273\317\241\277\014  "
-    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\245\255\245\343\245\363\245\273\245\353";
-
-const char x1_uninstallCompleteText[80] =
-    "\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\254\300\265\276\357\244\313\275\252\316\273"
-    "\244\267\244\336\244\267\244\277\241\243\n\n\014\200  "
-    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
-
-const char x1_uninstallFailedText[120] =
-    "\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\313\274\272\307\324\244\267\244\336\244\267"
-    "\244\277\241\243\n\n\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244"
-    "\267\244\336\244\271\244\253\241\251\n\n\014\200  "
-    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\244\317\244\244\241\277\014  "
-    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\244\244\244\244\244\250";
-
 const char x1_installArchivePath[24] = "data\\yajima\\hddi.bin";
 
-const char x1_installNoSpaceText[240] =
-    "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\313\241\242\245\274"
-    "\245\316\245\265\241\274\245\254\244\316\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\313\311\254\315"
-    "\327\244\312\266\365\244\255\315\306\316\314\244\254\302\255\244\352\244\336\244\273\244\363\241\243\n\n\010\210"
-    "\377\370\241\312\266\365\244\255\315\306\316\314\244\310\244\267\244\306\031\001\243\261\243\267\243\271\243\262"
-    "\243\315\243\302\031\000\260\312\276\345\311\254\315\327\244\307\244\271\241\243\010\210\377\370\241\313\n\n\n\n"
-    "\302\276\244\316\245\242\245\327\245\352\245\261\241\274\245\267\245\347\245\363\244\362\245\242\245\363\245\244"
-    "\245\363\245\271\245\310\241\274\245\353\244\271\244\353\244\310\241\242\n\n\245\244\245\363\245\271\245\310\241"
-    "\274\245\353\244\307\244\255\244\353\244\350\244\246\244\313\244\312\244\353\262\304\307\275\300\255\244\254\244"
-    "\242\244\352\244\336\244\271\241\243";
-
-const char x1_installUnformattedText[56] =
-    "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\254\245\325\245\251"
-    "\241\274\245\336\245\303\245\310\244\265\244\354\244\306\n\n\244\244\244\336\244\273\244\363\241\243";
-
-const char x1_installAccessFailText[48] =
-    "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\313\245\242\245\257"
-    "\245\273\245\271\244\307\244\255\244\336\244\273\244\363\241\243";
-
-const char x1_installCancelText[72] =
-    "\n\n\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\241\243\n"
-    "\n\014\200  "
-    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
-
-const char x1_uninstallCancelText[72] =
-    "\n\n\n\n\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336"
-    "\244\271\241\243\n\n\014\200  "
-    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
-
 static unsigned char count_3;
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(mes_7[0], X1_TEXT_OV02_INSTALL_ACCESS_FAIL_TEXT),
+    X1_TEXT_POINTER_CELL(mes_7[1], X1_TEXT_OV02_INSTALL_UNFORMATTED_TEXT),
+    X1_TEXT_POINTER_CELL(mes_7[2], X1_TEXT_OV02_INSTALL_NO_SPACE_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

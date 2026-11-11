@@ -16,12 +16,12 @@
 #include "ov12/rg_weapon_db.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/xrg_v_log.h"
+#include "x1_text.h"
 
 extern const char x1_battleInitAssertInfoNotNil[];
 extern const char x1_battleInitSourcePath[];
 extern const unsigned char x1_battleInitEmptyString[8];
 extern const char x1_battleInitAssertDstAndSrcNotNil[];
-extern const char x1_battleInitUnarmedWeaponName[];
 extern const char x1_battleInitBgInfoFileName[];
 extern const char x1_battleInitAssertBgGroupAndNameNotNil[];
 extern const char x1_battleInitCannotOpenFormat[];
@@ -120,8 +120,10 @@ int x1_RgBattleInitCreatePlayers(RgBattleInit *pInfo, struct RgPlayer **ppPlayer
                     weaponEssence = x1_RgWeaponDBGetEssence(pWeaponDB, pPlayer->weapons.names[weaponIndex]);
                     spec = essence.spec;
                     essence.weaponEssence[weaponIndex] = weaponEssence;
-                    *pSpareEssence = (spec == 0) ? x1_RgWeaponDBGetEssence(pWeaponDB, x1_battleInitUnarmedWeaponName)
-                                                 : x1_RgWeaponDBGetEssence(pWeaponDB, spec->sude);
+                    *pSpareEssence =
+                        (spec == 0)
+                            ? x1_RgWeaponDBGetEssence(pWeaponDB, x1_text(X1_TEXT_OV12_BATTLE_INIT_UNARMED_WEAPON_NAME))
+                            : x1_RgWeaponDBGetEssence(pWeaponDB, spec->sude);
                     pSpareEssence++;
                     weaponIndex++;
                 } while (weaponIndex < RG_BATTLE_WEAPON_SLOTS);
@@ -198,8 +200,6 @@ const char x1_battleInitSourcePath[] = "../rg_battle_init.euc.c";
 const unsigned char x1_battleInitEmptyString[8] = "";
 
 const char x1_battleInitAssertDstAndSrcNotNil[32] = "pDst != NIL && pSrc != NIL";
-
-const char x1_battleInitUnarmedWeaponName[8] = "UNARMED";
 
 const char x1_battleInitBgInfoFileName[16] = "rg_bg.info";
 

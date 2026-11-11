@@ -24,6 +24,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/umn_event_text_symbol_check.h"
 #include "ov02/umn_procurator.h"
+#include "x1_text.h"
 
 /* Captions of the mail title bar (Mail, Folder, Read, Reply, History). */
 #define UMN_MAIL_CAPTIONS 5
@@ -345,11 +346,6 @@ struct UmnMailEdgePair {
     signed char edge[2];
 };
 
-extern const char x1_mailPathRootText[];
-extern const char x1_mailPathFolderText[];
-extern const char x1_mailPathReadText[];
-extern const char x1_mailPathReplyText[];
-extern const char x1_mailPathHistoryText[];
 extern const char x1_mailTabStateDebugFormat[];
 extern const char x1_mailListCursorDebugFormat[];
 extern const char x1_mailDirectionDebugFormat[];
@@ -358,37 +354,16 @@ extern unsigned char x1_mail_folder[0x80];
  * two views of the same record: the screens keep the record as an ESprite. */
 extern void x1_eSpriteSet(void *sprite, short sprite_id);
 extern void x1_eSpriteMain(void *sprite);
-extern const char x1_mailOldPrefixText[];
-extern const char x1_mailNewPrefixText[];
-extern const char x1_mailFileAttachedText[];
-extern const char x1_mailNoAttachmentsText[];
-extern const char x1_mailFromText[];
-extern const char x1_mailReplyToText[];
-extern const char x1_mailViewMailHelpText[];
-extern const char x1_mailViewHistoryHelpText[];
-extern const char x1_mailDownloadAttachmentHelpText[];
-extern const char x1_mailCancelHelpText[];
-extern const char x1_mailSelectReplyPromptText[];
-extern const char x1_mailReplyConfirmText[];
-extern const char x1_mailReplySentText[];
-extern const char x1_mailAttachmentSavedText[];
-extern const char x1_mailInvestmentAmountText[];
-extern const char x1_mailAmountNeededText[];
-extern const char x1_mailMoneyUnitText[];
-extern const char x1_mailSentenceEndText[];
 extern const char x1_mailEmptyText[];
-extern const char x1_mailNewlineText[];
 extern char *x1_MenuNumberTextGet(long long value, int width, int flags);
-extern const struct UmnMailCaptionA x1_mailInfoCaptionTexts;
-extern const struct UmnMailCaptionB x1_mailMenuHelpTexts;
-extern const struct UmnMailCaptionC x1_mailReplyCaptionTexts;
+extern struct UmnMailCaptionA x1_mailInfoCaptionTexts;
+extern struct UmnMailCaptionB x1_mailMenuHelpTexts;
+extern struct UmnMailCaptionC x1_mailReplyCaptionTexts;
 static char sikaku_1[16];
 extern const short x1_mailSpriteIdTable[4];
 extern const char x1_mailScrollTypeDebugFormat[];
 extern const char x1_mailNowPageDebugFormat[];
 static char text_2[9];
-extern const char x1_mailSelectTagText[];
-extern const char x1_mailMenuTagText[];
 extern const char x1_mailYesNoDebugFormat[];
 static const char *text2_4[4];
 static const char *text_3_00A10650[2];
@@ -396,12 +371,13 @@ static unsigned char *text_5[3];
 extern unsigned char x1_mailHistoryCaption[16];
 extern unsigned char x1_mailSetCancelCaption[32];
 extern unsigned char x1_mailReplyBackCaption[32];
-extern const char x1_mailNumberTagText[];
 
 void x1_UmnMailFolderSet(void);
 
 static const char *msg00_0_00A10618[UMN_MAIL_CAPTIONS] = {
-    x1_mailPathRootText, x1_mailPathFolderText, x1_mailPathReadText, x1_mailPathReplyText, x1_mailPathHistoryText,
+    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_ROOT_TEXT),    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_FOLDER_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_READ_TEXT),    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_REPLY_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_HISTORY_TEXT),
 };
 
 /*
@@ -590,10 +566,10 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
                     if (box_header != 0) {
                         x1_eMessageCpy(work->text_buffer, caption_a.text[4]);
                         x1_eMessageCat(box_header->sender);
-                        x1_eMessageCat(x1_mailSentenceEndText);
+                        x1_eMessageCat(x1_text(X1_TEXT_OV02_MAIL_SENTENCE_END_TEXT));
                         x1_eMessageCat(caption_a.text[5]);
                         x1_eMessageCat(box_header->subject);
-                        x1_eMessageCat(x1_mailSentenceEndText);
+                        x1_eMessageCat(x1_text(X1_TEXT_OV02_MAIL_SENTENCE_END_TEXT));
                     } else {
                         x1_eMessageCpy(work->text_buffer, x1_mailEmptyText);
                     }
@@ -631,7 +607,7 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
                     x1_eMessageCpy(work->text_buffer, caption_c.text[4]);
                     x1_eMessageCat(x1_MenuNumberTextGet(cost, 8, 1));
                     x1_eMessageCat(caption_c.text[6]);
-                    x1_eMessageCat(x1_mailNewlineText);
+                    x1_eMessageCat(x1_text(X1_TEXT_OV02_MAIL_NEWLINE_TEXT));
                     x1_eMessageCat(caption_c.text[5]);
                     x1_eMessageCat(x1_MenuNumberTextGet(magnitude, 8, 1));
                     x1_eMessageCat(caption_c.text[6]);
@@ -1588,7 +1564,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         work->window1_visible = 0;
         x1_WindowDXSet(&work->window1);
         work->window1.style = work->color;
-        work->window1.tag_id = x1_mailSelectTagText;
+        work->window1.tag_id = x1_text(X1_TEXT_OV02_MAIL_SELECT_TAG_TEXT);
         work->window1.width = 169;
         work->window1.height = 86;
         work->select1.text = text_3_00A10650[1];
@@ -1602,7 +1578,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         work->window2.width = 125;
         work->window2.height = 102;
         work->select2.rows = 2;
-        work->window2.tag_id = x1_mailMenuTagText;
+        work->window2.tag_id = x1_text(X1_TEXT_OV02_MAIL_MENU_TAG_TEXT);
         work->window2.close_callback = x1_MenuSelectWindow;
         work->window2.close_callback_arg = &work->select2;
         work->state = UMN_MAIL_MENU_IDLE;
@@ -1745,7 +1721,7 @@ void x1_tskUmnMailExWin(UmnObjectTask *task, void *data) {
             x1_eRibbonSet(&work->rows[i].ribbon, 3);
             work->rows[i].ribbon.width = 256;
             work->rows[i].ribbon.height = 24;
-            x1_eTagFontSet(&work->rows[i].tag, x1_mailNumberTagText);
+            x1_eTagFontSet(&work->rows[i].tag, x1_text(X1_TEXT_OV02_MAIL_NUMBER_TAG_TEXT));
             x1_eNumberSet(&work->rows[i].number, 0);
         }
         work->unmodeled_00 = 0;
@@ -2423,95 +2399,38 @@ void x1_UmnMail(int menu_id) {
     x1_xglFontDebugPrintf(0, 96, x1_mailDirectionDebugFormat, x1_UmnWork.direction);
 }
 
-const char x1_mailPathHistoryText[16] = "/History";
+static char sikaku_1[16] = X1_TEXT_ARRAY(X1_TEXT_OV02_TSK_UMN_MAIL_PAS_SIKAKU_1);
 
-const char x1_mailPathReplyText[8] = "/Reply";
+static char text_2[9] = X1_TEXT_ARRAY(X1_TEXT_OV02_TSK_UMN_MAIL_PAS_TEXT_2);
 
-const char x1_mailPathReadText[8] = "/Read";
+static const char *text_3_00A10650[2] = {X1_TEXT_CELL(X1_TEXT_OV02_MAIL_CONFIRM_PROMPT),
+                                         X1_TEXT_CELL(X1_TEXT_OV02_MAIL_YES_NO_CHOICES)};
 
-const char x1_mailPathFolderText[8] = "/Folder";
-
-const char x1_mailPathRootText[8] = "Mail";
-
-extern const char x1_mailYesNoChoices[8];
-extern const char x1_mailConfirmPrompt[16];
-extern const char x1_mailReadLabel[8];
-extern const char x1_mailCancelLabel[8];
-extern const char x1_mailHistoryLabel[8];
-extern const char x1_mailDownloadLabel[16];
-extern const char x1_mailOldPrefixText[];
-extern const char x1_mailNewPrefixText[];
-extern const char x1_mailFileAttachedText[];
-extern const char x1_mailNoAttachmentsText[];
-extern const char x1_mailFromText[];
-extern const char x1_mailReplyToText[];
-extern const char x1_mailViewMailHelpText[];
-extern const char x1_mailViewHistoryHelpText[];
-extern const char x1_mailDownloadAttachmentHelpText[];
-extern const char x1_mailCancelHelpText[];
-
-static char sikaku_1[16] = "\036\000:Topic Search";
-
-static char text_2[9] = "1:\n2:\n3:";
-
-static const char *text_3_00A10650[2] = {x1_mailConfirmPrompt, x1_mailYesNoChoices};
-
-static const char *text2_4[4] = {x1_mailReadLabel, x1_mailHistoryLabel, x1_mailDownloadLabel, x1_mailCancelLabel};
+static const char *text2_4[4] = {
+    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_READ_LABEL), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_HISTORY_LABEL),
+    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_DOWNLOAD_LABEL), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_CANCEL_LABEL)};
 
 static unsigned char *text_5[3] = {x1_mailHistoryCaption, x1_mailReplyBackCaption, x1_mailSetCancelCaption};
 
 unsigned char x1_mail_folder[128] = "";
 
-const char x1_mailOldPrefixText[8] = "Old/";
+struct UmnMailCaptionA x1_mailInfoCaptionTexts = {
+    .text = {X1_TEXT_CELL(X1_TEXT_OV02_MAIL_OLD_PREFIX_TEXT), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_NEW_PREFIX_TEXT),
+             X1_TEXT_CELL(X1_TEXT_OV02_MAIL_FILE_ATTACHED_TEXT), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_NO_ATTACHMENTS_TEXT),
+             X1_TEXT_CELL(X1_TEXT_OV02_MAIL_FROM_TEXT), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_REPLY_TO_TEXT)}};
 
-const char x1_mailNewPrefixText[8] = "New/";
+struct UmnMailCaptionB x1_mailMenuHelpTexts = {.text = {X1_TEXT_CELL(X1_TEXT_OV02_MAIL_VIEW_MAIL_HELP_TEXT),
+                                                        X1_TEXT_CELL(X1_TEXT_OV02_MAIL_VIEW_HISTORY_HELP_TEXT),
+                                                        X1_TEXT_CELL(X1_TEXT_OV02_MAIL_DOWNLOAD_ATTACHMENT_HELP_TEXT),
+                                                        X1_TEXT_CELL(X1_TEXT_OV02_MAIL_CANCEL_HELP_TEXT)}};
 
-const char x1_mailFileAttachedText[16] = "File attached.";
-
-const char x1_mailNoAttachmentsText[16] = "No attachments.";
-
-const char x1_mailFromText[16] = "Mail from ";
-
-const char x1_mailReplyToText[16] = "Reply to ";
-
-const struct UmnMailCaptionA x1_mailInfoCaptionTexts = {.text = {x1_mailOldPrefixText, x1_mailNewPrefixText,
-                                                              x1_mailFileAttachedText, x1_mailNoAttachmentsText, x1_mailFromText,
-                                                              x1_mailReplyToText}};
-
-const char x1_mailViewMailHelpText[24] = "View selected mail.";
-
-const char x1_mailViewHistoryHelpText[32] = "View history of selected mail.";
-
-const char x1_mailDownloadAttachmentHelpText[24] = "Download attachment.";
-
-const char x1_mailCancelHelpText[8] = "Cancel.";
-
-const struct UmnMailCaptionB x1_mailMenuHelpTexts = {
-    .text = {x1_mailViewMailHelpText, x1_mailViewHistoryHelpText, x1_mailDownloadAttachmentHelpText, x1_mailCancelHelpText}};
-
-const char x1_mailSelectReplyPromptText[32] = "Select the reply mail to ";
-
-const char x1_mailReplyConfirmText[40] = "Will reply with the selected mail.";
-
-const char x1_mailReplySentText[16] = "Sent reply. \037";
-
-const char x1_mailAttachmentSavedText[24] = "Saved attachment. \037";
-
-const char x1_mailInvestmentAmountText[24] = "Investment amount: ";
-
-const char x1_mailAmountNeededText[16] = "Amount needed: ";
-
-const char x1_mailMoneyUnitText[8] = "G";
-
-const struct UmnMailCaptionC x1_mailReplyCaptionTexts = {
-    {x1_mailSelectReplyPromptText, x1_mailReplyConfirmText, x1_mailReplySentText, x1_mailAttachmentSavedText,
-     x1_mailInvestmentAmountText, x1_mailAmountNeededText, x1_mailMoneyUnitText}};
-
-const char x1_mailSentenceEndText[8] = ".\n";
+struct UmnMailCaptionC x1_mailReplyCaptionTexts = {
+    {X1_TEXT_CELL(X1_TEXT_OV02_MAIL_SELECT_REPLY_PROMPT_TEXT), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_REPLY_CONFIRM_TEXT),
+     X1_TEXT_CELL(X1_TEXT_OV02_MAIL_REPLY_SENT_TEXT), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_ATTACHMENT_SAVED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_OV02_MAIL_INVESTMENT_AMOUNT_TEXT), X1_TEXT_CELL(X1_TEXT_OV02_MAIL_AMOUNT_NEEDED_TEXT),
+     X1_TEXT_CELL(X1_TEXT_OV02_MAIL_MONEY_UNIT_TEXT)}};
 
 const char x1_mailEmptyText[8] = "";
-
-const char x1_mailNewlineText[8] = "\n";
 
 const short x1_mailSpriteIdTable[4] = {6401, 6400, 6402, 6403};
 
@@ -2519,35 +2438,55 @@ const char x1_mailScrollTypeDebugFormat[24] = "scrol_type : %2d";
 
 const char x1_mailNowPageDebugFormat[16] = "now_page : %2d";
 
-const char x1_mailYesNoChoices[8] = "Yes\nNo";
-
-const char x1_mailConfirmPrompt[16] = "Is this okay\?";
-
-const char x1_mailCancelLabel[8] = "Cancel";
-
-const char x1_mailDownloadLabel[16] = "Download";
-
-const char x1_mailHistoryLabel[8] = "History";
-
-const char x1_mailReadLabel[8] = "Read";
-
-const char x1_mailSelectTagText[8] = "Select";
-
-const char x1_mailMenuTagText[8] = "Menu";
-
 const char x1_mailYesNoDebugFormat[24] = "yn : %2d";
 
 /* The ex-window task rewrites the colour bytes of the next two captions: they are writable. */
-unsigned char x1_mailSetCancelCaption[32] = "\014@@@\036\001:Set    \014\200\200\200\036\003:Cancel";
+unsigned char x1_mailSetCancelCaption[32] = X1_TEXT_ARRAY(X1_TEXT_OV02_MAIL_SET_CANCEL_CAPTION);
 
-unsigned char x1_mailReplyBackCaption[32] = "\014@@@\036\001:Reply  \014\200\200\200\036\003:Back";
+unsigned char x1_mailReplyBackCaption[32] = X1_TEXT_ARRAY(X1_TEXT_OV02_MAIL_REPLY_BACK_CAPTION);
 
-unsigned char x1_mailHistoryCaption[16] = "\036\002:History";
-
-const char x1_mailNumberTagText[16] = "\001Num";
+unsigned char x1_mailHistoryCaption[16] = X1_TEXT_ARRAY(X1_TEXT_OV02_MAIL_HISTORY_CAPTION);
 
 const char x1_mailTabStateDebugFormat[8] = "%2x";
 
 const char x1_mailListCursorDebugFormat[8] = "%2d/%2d";
 
 const char x1_mailDirectionDebugFormat[8] = "%2d";
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_0_00A10618[0], X1_TEXT_OV02_MAIL_PATH_ROOT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_00A10618[1], X1_TEXT_OV02_MAIL_PATH_FOLDER_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_00A10618[2], X1_TEXT_OV02_MAIL_PATH_READ_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_00A10618[3], X1_TEXT_OV02_MAIL_PATH_REPLY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_00A10618[4], X1_TEXT_OV02_MAIL_PATH_HISTORY_TEXT),
+    X1_TEXT_ARRAY_CELL(sikaku_1, X1_TEXT_OV02_TSK_UMN_MAIL_PAS_SIKAKU_1),
+    X1_TEXT_ARRAY_CELL(text_2, X1_TEXT_OV02_TSK_UMN_MAIL_PAS_TEXT_2),
+    X1_TEXT_POINTER_CELL(text_3_00A10650[0], X1_TEXT_OV02_MAIL_CONFIRM_PROMPT),
+    X1_TEXT_POINTER_CELL(text_3_00A10650[1], X1_TEXT_OV02_MAIL_YES_NO_CHOICES),
+    X1_TEXT_POINTER_CELL(text2_4[0], X1_TEXT_OV02_MAIL_READ_LABEL),
+    X1_TEXT_POINTER_CELL(text2_4[1], X1_TEXT_OV02_MAIL_HISTORY_LABEL),
+    X1_TEXT_POINTER_CELL(text2_4[2], X1_TEXT_OV02_MAIL_DOWNLOAD_LABEL),
+    X1_TEXT_POINTER_CELL(text2_4[3], X1_TEXT_OV02_MAIL_CANCEL_LABEL),
+    X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[0], X1_TEXT_OV02_MAIL_OLD_PREFIX_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[1], X1_TEXT_OV02_MAIL_NEW_PREFIX_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[2], X1_TEXT_OV02_MAIL_FILE_ATTACHED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[3], X1_TEXT_OV02_MAIL_NO_ATTACHMENTS_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[4], X1_TEXT_OV02_MAIL_FROM_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[5], X1_TEXT_OV02_MAIL_REPLY_TO_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailMenuHelpTexts.text[0], X1_TEXT_OV02_MAIL_VIEW_MAIL_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailMenuHelpTexts.text[1], X1_TEXT_OV02_MAIL_VIEW_HISTORY_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailMenuHelpTexts.text[2], X1_TEXT_OV02_MAIL_DOWNLOAD_ATTACHMENT_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailMenuHelpTexts.text[3], X1_TEXT_OV02_MAIL_CANCEL_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[0], X1_TEXT_OV02_MAIL_SELECT_REPLY_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[1], X1_TEXT_OV02_MAIL_REPLY_CONFIRM_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[2], X1_TEXT_OV02_MAIL_REPLY_SENT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[3], X1_TEXT_OV02_MAIL_ATTACHMENT_SAVED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[4], X1_TEXT_OV02_MAIL_INVESTMENT_AMOUNT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[5], X1_TEXT_OV02_MAIL_AMOUNT_NEEDED_TEXT),
+    X1_TEXT_POINTER_CELL(x1_mailReplyCaptionTexts.text[6], X1_TEXT_OV02_MAIL_MONEY_UNIT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_mailSetCancelCaption, X1_TEXT_OV02_MAIL_SET_CANCEL_CAPTION),
+    X1_TEXT_ARRAY_CELL(x1_mailReplyBackCaption, X1_TEXT_OV02_MAIL_REPLY_BACK_CAPTION),
+    X1_TEXT_ARRAY_CELL(x1_mailHistoryCaption, X1_TEXT_OV02_MAIL_HISTORY_CAPTION),
+};
+X1_TEXT_CELLS(x1_text_cells)

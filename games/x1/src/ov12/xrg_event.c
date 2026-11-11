@@ -3,54 +3,12 @@
  */
 #include "common.h"
 #include "xrg_event.h"
+#include "x1_text.h"
 
 struct XrgEventWeaponEntry {
     const char *weapon_name;
     int weapon_id;
 };
-
-/* Defined here: the weapon names below the functions. */
-extern const char x1_eventWeaponSwd21agName[];
-extern const char x1_eventWeaponLg24vxName[];
-extern const char x1_eventWeaponHg45vxName[];
-extern const char x1_eventWeaponLg10agName[];
-extern const char x1_eventWeaponSmg99agName[];
-extern const char x1_eventWeaponGrd20agName[];
-extern const char x1_eventWeaponHmp33agName[];
-extern const char x1_eventWeaponPb55agName[];
-extern const char x1_eventWeaponShd02agName[];
-extern const char x1_eventWeaponShd12vxName[];
-extern const char x1_eventWeaponLg100vxName[];
-extern const char x1_eventWeaponSwd34vxName[];
-extern const char x1_eventWeaponHmr55agName[];
-extern const char x1_eventWeaponCb85vxName[];
-extern const char x1_eventWeaponEcm1VxName[];
-extern const char x1_eventWeaponErVxName[];
-extern const char x1_eventWeaponBmp45vxName[];
-extern const char x1_eventWeaponHg75vxName[];
-extern const char x1_eventWeaponGlg76agName[];
-extern const char x1_eventWeaponFlm64agName[];
-extern const char x1_eventWeaponDlc02ag4Name[];
-extern const char x1_eventWeaponWct02ag4Name[];
-extern const char x1_eventWeaponShb67agName[];
-extern const char x1_eventWeaponBsw13agName[];
-extern const char x1_eventWeaponBl24agName[];
-extern const char x1_eventWeaponAxe11agName[];
-extern const char x1_eventWeaponSmp53agName[];
-extern const char x1_eventWeaponSmg32vxName[];
-extern const char x1_eventWeaponEcm2VxName[];
-extern const char x1_eventWeaponLm11vxName[];
-extern const char x1_eventWeaponBa15vxName[];
-extern const char x1_eventWeaponAirdAg2Name[];
-extern const char x1_eventWeaponHmrAg5Name[];
-extern const char x1_eventWeaponAircAg2Name[];
-extern const char x1_eventWeaponBmpAg5Name[];
-extern const char x1_eventWeaponHmpAg5Name[];
-extern const char x1_eventWeaponHggAg5Name[];
-extern const char x1_eventWeaponBbcAg5Name[];
-extern const char x1_eventWeaponLcAg5Name[];
-extern const char x1_eventWeaponLwVx4Name[];
-extern const char x1_eventWeaponDefVxName[];
 
 #define XRG_EVENT_WEAPON_COUNT 41
 #define XRG_EVENT_PARTY_MAX 16
@@ -60,20 +18,47 @@ static int s_bSetEventLevel = 0;
 static int s_eEventLevel = 0;
 
 static struct XrgEventWeaponEntry s_aWepTbl_0[XRG_EVENT_WEAPON_COUNT] = {
-    {x1_eventWeaponSwd21agName, 72},  {x1_eventWeaponLg24vxName, 83},   {x1_eventWeaponHg45vxName, 75},
-    {x1_eventWeaponLg10agName, 82},   {x1_eventWeaponSmg99agName, 80},  {x1_eventWeaponGrd20agName, 90},
-    {x1_eventWeaponHmp33agName, 93},  {x1_eventWeaponPb55agName, 88},   {x1_eventWeaponShd02agName, 102},
-    {x1_eventWeaponShd12vxName, 103}, {x1_eventWeaponLg100vxName, 84},  {x1_eventWeaponSwd34vxName, 73},
-    {x1_eventWeaponHmr55agName, 77},  {x1_eventWeaponCb85vxName, 96},   {x1_eventWeaponEcm1VxName, 106},
-    {x1_eventWeaponErVxName, 109},    {x1_eventWeaponBmp45vxName, 98},  {x1_eventWeaponHg75vxName, 76},
-    {x1_eventWeaponGlg76agName, 91},  {x1_eventWeaponFlm64agName, 89},  {x1_eventWeaponDlc02ag4Name, 74},
-    {x1_eventWeaponWct02ag4Name, 78}, {x1_eventWeaponShb67agName, 101}, {x1_eventWeaponBsw13agName, 86},
-    {x1_eventWeaponBl24agName, 95},   {x1_eventWeaponAxe11agName, 71},  {x1_eventWeaponSmp53agName, 108},
-    {x1_eventWeaponSmg32vxName, 81},  {x1_eventWeaponEcm2VxName, 107},  {x1_eventWeaponLm11vxName, 87},
-    {x1_eventWeaponBa15vxName, 85},   {x1_eventWeaponAirdAg2Name, 105}, {x1_eventWeaponHmrAg5Name, 79},
-    {x1_eventWeaponAircAg2Name, 0},   {x1_eventWeaponBmpAg5Name, 100},  {x1_eventWeaponHmpAg5Name, 94},
-    {x1_eventWeaponHggAg5Name, 92},   {x1_eventWeaponBbcAg5Name, 104},  {x1_eventWeaponLcAg5Name, 99},
-    {x1_eventWeaponLwVx4Name, 110},   {x1_eventWeaponDefVxName, 111},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SWD21AG_NAME), 72},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_LG24VX_NAME), 83},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HG45VX_NAME), 75},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_LG10AG_NAME), 82},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SMG99AG_NAME), 80},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_GRD20AG_NAME), 90},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HMP33AG_NAME), 93},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_PB55AG_NAME), 88},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SHD02AG_NAME), 102},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SHD12VX_NAME), 103},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_LG100VX_NAME), 84},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SWD34VX_NAME), 73},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HMR55AG_NAME), 77},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_CB85VX_NAME), 96},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_ECM1_VX_NAME), 106},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_ER_VX_NAME), 109},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_BMP45VX_NAME), 98},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HG75VX_NAME), 76},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_GLG76AG_NAME), 91},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_FLM64AG_NAME), 89},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_DLC02AG4_NAME), 74},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_WCT02AG4_NAME), 78},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SHB67AG_NAME), 101},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_BSW13AG_NAME), 86},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_BL24AG_NAME), 95},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_AXE11AG_NAME), 71},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SMP53AG_NAME), 108},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_SMG32VX_NAME), 81},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_ECM2_VX_NAME), 107},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_LM11VX_NAME), 87},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_BA15VX_NAME), 85},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_AIRD_AG2_NAME), 105},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HMR_AG5_NAME), 79},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_AIRC_AG2_NAME), 0},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_BMP_AG5_NAME), 100},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HMP_AG5_NAME), 94},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_HGG_AG5_NAME), 92},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_BBC_AG5_NAME), 104},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_LC_AG5_NAME), 99},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_LW_VX4_NAME), 110},
+    {X1_TEXT_CELL(X1_TEXT_OV12_EVENT_WEAPON_DEF_VX_NAME), 111},
 };
 
 /* Sets the event level that XrgEventGetLevel returns. XRG_EVENT_LEVEL_NONE clears it. */
@@ -166,84 +151,48 @@ int x1_XrgEventIsUsableWeapon(RgWeaponEssence *weapon) {
     return 0;
 }
 
-const char x1_eventWeaponDefVxName[8] = "DEF-VX";
-
-const char x1_eventWeaponLwVx4Name[8] = "LW-VX4";
-
-const char x1_eventWeaponLcAg5Name[8] = "LC-AG5";
-
-const char x1_eventWeaponBbcAg5Name[8] = "BBC-AG5";
-
-const char x1_eventWeaponHggAg5Name[8] = "HGG-AG5";
-
-const char x1_eventWeaponHmpAg5Name[8] = "HMP-AG5";
-
-const char x1_eventWeaponBmpAg5Name[8] = "BMP-AG5";
-
-const char x1_eventWeaponAircAg2Name[16] = "AIRC-AG2";
-
-const char x1_eventWeaponHmrAg5Name[8] = "HMR-AG5";
-
-const char x1_eventWeaponAirdAg2Name[16] = "AIRD-AG2";
-
-const char x1_eventWeaponBa15vxName[8] = "BA15VX";
-
-const char x1_eventWeaponLm11vxName[8] = "LM11VX";
-
-const char x1_eventWeaponEcm2VxName[8] = "ECM2-VX";
-
-const char x1_eventWeaponSmg32vxName[8] = "SMG32VX";
-
-const char x1_eventWeaponSmp53agName[8] = "SMP53AG";
-
-const char x1_eventWeaponAxe11agName[8] = "AXE11AG";
-
-const char x1_eventWeaponBl24agName[8] = "BL24AG";
-
-const char x1_eventWeaponBsw13agName[8] = "BSW13AG";
-
-const char x1_eventWeaponShb67agName[8] = "SHB67AG";
-
-const char x1_eventWeaponWct02ag4Name[16] = "WCT02AG4";
-
-const char x1_eventWeaponDlc02ag4Name[16] = "DLC02AG4";
-
-const char x1_eventWeaponFlm64agName[8] = "FLM64AG";
-
-const char x1_eventWeaponGlg76agName[8] = "GLG76AG";
-
-const char x1_eventWeaponHg75vxName[8] = "HG75VX";
-
-const char x1_eventWeaponBmp45vxName[8] = "BMP45VX";
-
-const char x1_eventWeaponErVxName[8] = "ER-VX";
-
-const char x1_eventWeaponEcm1VxName[8] = "ECM1-VX";
-
-const char x1_eventWeaponCb85vxName[8] = "CB85VX";
-
-const char x1_eventWeaponHmr55agName[8] = "HMR55AG";
-
-const char x1_eventWeaponSwd34vxName[8] = "SWD34VX";
-
-const char x1_eventWeaponLg100vxName[8] = "LG100VX";
-
-const char x1_eventWeaponShd12vxName[8] = "SHD12VX";
-
-const char x1_eventWeaponShd02agName[8] = "SHD02AG";
-
-const char x1_eventWeaponPb55agName[8] = "PB55AG";
-
-const char x1_eventWeaponHmp33agName[8] = "HMP33AG";
-
-const char x1_eventWeaponGrd20agName[8] = "GRD20AG";
-
-const char x1_eventWeaponSmg99agName[8] = "SMG99AG";
-
-const char x1_eventWeaponLg10agName[8] = "LG10AG";
-
-const char x1_eventWeaponHg45vxName[8] = "HG45VX";
-
-const char x1_eventWeaponLg24vxName[8] = "LG24VX";
-
-const char x1_eventWeaponSwd21agName[8] = "SWD21AG";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[0].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SWD21AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[1].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_LG24VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[2].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HG45VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[3].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_LG10AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[4].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SMG99AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[5].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_GRD20AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[6].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HMP33AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[7].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_PB55AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[8].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SHD02AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[9].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SHD12VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[10].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_LG100VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[11].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SWD34VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[12].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HMR55AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[13].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_CB85VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[14].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_ECM1_VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[15].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_ER_VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[16].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_BMP45VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[17].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HG75VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[18].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_GLG76AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[19].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_FLM64AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[20].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_DLC02AG4_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[21].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_WCT02AG4_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[22].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SHB67AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[23].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_BSW13AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[24].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_BL24AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[25].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_AXE11AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[26].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SMP53AG_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[27].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_SMG32VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[28].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_ECM2_VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[29].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_LM11VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[30].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_BA15VX_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[31].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_AIRD_AG2_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[32].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HMR_AG5_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[33].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_AIRC_AG2_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[34].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_BMP_AG5_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[35].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HMP_AG5_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[36].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_HGG_AG5_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[37].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_BBC_AG5_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[38].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_LC_AG5_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[39].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_LW_VX4_NAME),
+    X1_TEXT_POINTER_CELL(s_aWepTbl_0[40].weapon_name, X1_TEXT_OV12_EVENT_WEAPON_DEF_VX_NAME),
+};
+X1_TEXT_CELLS(x1_text_cells)

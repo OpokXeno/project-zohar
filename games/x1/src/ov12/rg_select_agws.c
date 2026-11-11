@@ -19,6 +19,7 @@
 #include "ov12/xrg_sound.h"
 #include "ov12/xrg_v_log.h"
 #include "rg_select_agws.h"
+#include "x1_text.h"
 
 /* Values of SelDat.mode: which selector is active. */
 #define SEL_MODE_CHAR 0
@@ -124,8 +125,6 @@ extern const char x1_agwsSelectAssertTextureNotNil[];
 extern const char x1_agwsSelectWepListFrameTextureName[];
 extern const char x1_agwsSelectUpArrowTextureName[];
 extern const char x1_agwsSelectDownArrowTextureName[];
-extern const char x1_agwsSelectCannotEquipForBattleText[];
-extern const char x1_agwsSelectCannotEquipTogetherText[];
 extern const char x1_agwsSelectDumpTitleFormat[];
 extern const char x1_agwsSelectDumpCharacterFormat[];
 extern const char x1_agwsSelectDumpWeaponNameFormat[];
@@ -133,11 +132,6 @@ extern const char x1_agwsSelectAssertResultNotNil[];
 extern const char x1_agwsSelectPlayer1FrameTextureName[];
 extern const char x1_agwsSelectPlayer2FrameTextureName[];
 extern const char x1_agwsSelectAssertListNotNil[];
-extern const char x1_agwsSelectDetermLabelFullWidthL[];
-extern const char x1_agwsSelectDetermLabelFullWidthR[];
-extern const char x1_agwsSelectDetermLabelFullWidthLR[];
-extern const char x1_agwsSelectDetermConfirmText[];
-extern const char x1_agwsSelectDetermCancelText[];
 extern const char x1_agwsSelectAssertPaintNotNil[];
 extern const char x1_agwsSelectUnknownSelectModeFormat[];
 
@@ -1086,9 +1080,9 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
     if (!curConfrict) {
         x1_XrgDispMainFont(x, y, ess->displayName, 0);
     } else if (curConfrict & (1 << equipType)) {
-        x1_XrgDispMainFont(x, y, x1_agwsSelectCannotEquipForBattleText, 0);
+        x1_XrgDispMainFont(x, y, x1_text(X1_TEXT_OV12_AGWS_SELECT_CANNOT_EQUIP_FOR_BATTLE_TEXT), 0);
     } else {
-        x1_XrgDispMainFont(x, y, x1_agwsSelectCannotEquipTogetherText, 0);
+        x1_XrgDispMainFont(x, y, x1_text(X1_TEXT_OV12_AGWS_SELECT_CANNOT_EQUIP_TOGETHER_TEXT), 0);
     }
 }
 
@@ -1646,15 +1640,21 @@ static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo, SelDat *pSel
     _GetSelectCharID(selData);
     for (j = 0; j < RG_EQUIP_TYPE_NUM; j++) {
         switch (j) {
-        case 0: x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_agwsSelectDetermLabelFullWidthL, 0); break;
-        case 1: x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_agwsSelectDetermLabelFullWidthR, 0); break;
-        case 2: x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_agwsSelectDetermLabelFullWidthLR, 0); break;
+        case 0:
+            x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_text(X1_TEXT_OV12_AGWS_SELECT_DETERM_LABEL_FULL_WIDTH_L), 0);
+            break;
+        case 1:
+            x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_text(X1_TEXT_OV12_AGWS_SELECT_DETERM_LABEL_FULL_WIDTH_R), 0);
+            break;
+        case 2:
+            x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_text(X1_TEXT_OV12_AGWS_SELECT_DETERM_LABEL_FULL_WIDTH_LR), 0);
+            break;
         }
         x1_XrgDispMainFont(DETERM_NAME_X, y, apCollects[j]->displayName, charID & (1u << j));
         y += DETERM_ROW_HEIGHT;
     }
-    x1_XrgDispMainFont(372, y + 12, x1_agwsSelectDetermConfirmText, 0);
-    x1_XrgDispMainFont(372, y + 36, x1_agwsSelectDetermCancelText, 0);
+    x1_XrgDispMainFont(372, y + 12, x1_text(X1_TEXT_OV12_AGWS_SELECT_DETERM_CONFIRM_TEXT), 0);
+    x1_XrgDispMainFont(372, y + 36, x1_text(X1_TEXT_OV12_AGWS_SELECT_DETERM_CANCEL_TEXT), 0);
 }
 
 /* Loads the left and right arrow pictures and clears the arrow positions and visibility. */
@@ -2277,10 +2277,6 @@ const char x1_agwsSelectUpArrowTextureName[24] = "icon_uparrow.bmp";
 
 const char x1_agwsSelectDownArrowTextureName[24] = "icon_downarrow.bmp";
 
-const char x1_agwsSelectCannotEquipForBattleText[24] = "Cannot equip for battle";
-
-const char x1_agwsSelectCannotEquipTogetherText[24] = "Cannot equip together";
-
 const char x1_agwsSelectDumpTitleFormat[48] = "---------------- %s %d ----------------------\n";
 
 const char x1_agwsSelectDumpCharacterFormat[32] = "char %d (selectable %x)\n";
@@ -2294,16 +2290,6 @@ const char x1_agwsSelectPlayer1FrameTextureName[16] = "frm12_1p.bmp";
 const char x1_agwsSelectPlayer2FrameTextureName[16] = "frm12_2p.bmp";
 
 const char x1_agwsSelectAssertListNotNil[16] = "pList != NIL";
-
-const char x1_agwsSelectDetermLabelFullWidthL[8] = "\243\314";
-
-const char x1_agwsSelectDetermLabelFullWidthR[8] = "\243\322";
-
-const char x1_agwsSelectDetermLabelFullWidthLR[8] = "\243\314\243\322";
-
-const char x1_agwsSelectDetermConfirmText[8] = "Confirm";
-
-const char x1_agwsSelectDetermCancelText[8] = "Cancel";
 
 const SelWepPicIdx x1_agwsSelectWepPicIndexTable = {.m_idx = {0, 1, 2}};
 

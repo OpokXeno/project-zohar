@@ -18,6 +18,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tsk_umn_plugin_pas.h"
 #include "ov02/umn_event_text_symbol_check.h"
+#include "x1_text.h"
 
 /* Plug-in slots (bits of the unlock flags, entries of plugin_folder). */
 #define UMN_PLUGIN_SLOTS 16
@@ -85,13 +86,11 @@ struct UmnPluginExWin {
     struct UmnPluginExWinItem item[1];
 };
 
-extern const char x1_pluginTitleText[];
-extern const char x1_pluginListTitleText[];
 extern const char x1_pluginListPhaseDebugFormat[];
 static char msg00_1_00A10C48[5];
 extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
-static const char *msg00_0_00A10C40 = x1_pluginTitleText;
+static const char *msg00_0_00A10C40 = X1_TEXT_CELL(X1_TEXT_OV02_PLUGIN_TITLE_TEXT);
 unsigned char x1_plugin_folder[UMN_PLUGIN_SLOTS] = {0};
 static const char pluginEmptyText[8] = "";
 /* JP: プラグイン
@@ -245,7 +244,7 @@ void x1_tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
         work->window.y = 112;
         work->window.style = 0x00FF0000;
         work->window.draw_flags = WINDOWSP_DRAW_CURSORS | WINDOWSP_DRAW_MESSAGES;
-        work->window.title = x1_pluginListTitleText;
+        work->window.title = x1_text(X1_TEXT_OV02_PLUGIN_LIST_TITLE_TEXT);
         work->window.rows = 10;
         work->window.columns = 1;
         work->window.width = 400;
@@ -449,11 +448,13 @@ void x1_UmnPlugin(void) {
     x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
 }
 
-/* Defined here, after the functions: the plug-ins caption string. */
-const char x1_pluginTitleText[16] = "Plug-ins";
-
-static char msg00_1_00A10C48[5] = "\001Num";
-
-const char x1_pluginListTitleText[8] = "List";
+static char msg00_1_00A10C48[5] = X1_TEXT_ARRAY(X1_TEXT_OV02_TSK_UMN_PLUGIN_PAS_MSG00_1_00_A10_C48);
 
 const char x1_pluginListPhaseDebugFormat[16] = "list : %2d";
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_0_00A10C40, X1_TEXT_OV02_PLUGIN_TITLE_TEXT),
+    X1_TEXT_ARRAY_CELL(msg00_1_00A10C48, X1_TEXT_OV02_TSK_UMN_PLUGIN_PAS_MSG00_1_00_A10_C48),
+};
+X1_TEXT_CELLS(x1_text_cells)

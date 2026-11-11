@@ -14,6 +14,7 @@
 #include "main/xgl_sound.h"
 #include "main/nml_model_set.h"
 #include "x1_card_files.h"
+#include "x1_text.h"
 
 /*
  * PadData halfwords used by the deck screens (the shared PAD_* bits): the on-screen prompts
@@ -49,9 +50,7 @@
 #define CARD_PROMPT_STATE_Y 288
 
 /* Accept/cancel button prompt line (control codes position and colour the circle/cross icons). */
-#define CARD_PROMPT_ACCEPT_CANCEL                                                                                      \
-    "\r\x04\x0c\x80\x40\x40\xa1\xfb \x0b\x19\x03\r\0Accept\xa1\xa1\r\x04\x0c\x40\x40\x80\xa1\xdf "                     \
-    "\x0b\x19\x03\r\0Cancel"
+#define CARD_PROMPT_ACCEPT_CANCEL x1_text(X1_TEXT_OV10_CARD_DECK_CHK_CARD_PROMPT_ACCEPT_CANCEL)
 
 /* Rows kept between the cursor and the window edge before the list scrolls. */
 #define CARD_SCROLL_MARGIN 2
@@ -142,8 +141,7 @@ static void CardDeckEntry(const char *name) {
     }
 }
 
-char x1_ZenkakuListA[20] = "\xA1\xA1"
-                        "1 2 3 4 5 6 7 8 9 ";
+char x1_ZenkakuListA[20] = X1_TEXT_ARRAY(X1_TEXT_OV10_ZENKAKU_LIST_A);
 
 static int ActiveCursol_0;
 static int ActiveCursol_2;
@@ -679,7 +677,7 @@ int x1_CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
                 x1_xglFontPrint(0, 0, 0, "\x19\x03");
                 x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
                 x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
-                             "\x0b\x19\x03\r\0Please select a deck to load.");
+                                x1_text(X1_TEXT_OV10_CARD_DECK_CHK_PLEASE_SELECT_A_DECK_TO));
                 x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
                 x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
                 pressed = work->command.input[0].pressed;
@@ -821,7 +819,8 @@ int x1_CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
         }
         x1_xglFontPrint(0, 0, 0, "\x19\x03");
         x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
+                        x1_text(X1_TEXT_OV10_CARD_DECK_CHK_IS_THIS_DECK_OKAY));
         x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
         x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
         pressed = work->command.input[0].pressed;
@@ -1006,7 +1005,7 @@ int x1_CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
                 x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
             }
             x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
-                         "\x0b\x19\x03\r\0Select deck to save in.");
+                            x1_text(X1_TEXT_OV10_CARD_DECK_CHK_SELECT_DECK_TO_SAVE_IN));
             x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
             x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
             pressed = work->command.input[0].pressed;
@@ -1028,7 +1027,8 @@ int x1_CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
         }
         x1_xglFontPrint(0, 0, 0, "\x19\x03");
         x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
+                        x1_text(X1_TEXT_OV10_CARD_DECK_CHK_IS_THIS_DECK_OKAY));
         x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
         x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
         pressed = work->command.input[0].pressed;
@@ -1105,7 +1105,7 @@ int x1_CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck
                 }
                 x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
                 x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
-                             "\x0b\x19\x03\r\0Select deck to load.");
+                                x1_text(X1_TEXT_OV10_CARD_DECK_CHK_SELECT_DECK_TO_LOAD));
                 x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
                 x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
                 pressed = work->command.input[0].pressed;
@@ -1246,7 +1246,8 @@ int x1_CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck
         }
         x1_xglFontPrint(0, 0, 0, "\x19\x03");
         x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
+                        x1_text(X1_TEXT_OV10_CARD_DECK_CHK_IS_THIS_DECK_OKAY));
         x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
         x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
         pressed = work->command.input[0].pressed;
@@ -1274,14 +1275,28 @@ static int ActiveCursol_4 = 0;
 
 static int ActiveCursol_6 = 0;
 
-char x1_ZenkakuListB[20] = "0 1 2 3 4 5 6 7 8 9 ";
+char x1_ZenkakuListB[20] = X1_TEXT_ARRAY(X1_TEXT_OV10_ZENKAKU_LIST_B);
 
-char x1_CardConvertNameLst[20][24] = {
-    "\031\003PM Card A", "\031\003PM Card B",   "\031\003PM Card C",      "\031\003PM Card D",
-    "\031\003PM Card E", "\031\003PM Card F",   "\031\003PM Card G",      "\031\003PM Card H",
-    "\031\003PM Card I", "\031\003PM Card J",   "\031\003PM Card K",      "\031\003PM Card L",
-    "\031\003PM Card M", "\031\003PM Card N",   "\031\003PM Card O",      "\031\003PM Card P",
-    "\031\003PM Card Q", "\031\003Starter Set", "\031\003Card Pack #821", "\031\003Card Pack #822"};
+char x1_CardConvertNameLst[20][24] = {X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_A),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_B),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_C),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_D),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_E),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_F),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_G),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_H),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_I),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_J),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_K),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_L),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_M),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_N),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_O),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_P),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_Q),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_STARTER_SET),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_CARD_PACK_821),
+                                      X1_TEXT_ARRAY(X1_TEXT_OV10_CARD_CONVERT_NAME_LST_CARD_PACK_822)};
 
 unsigned char x1_ST1RariLst[6] = {0, 2, 3, 4, 5, 6};
 
@@ -1310,3 +1325,30 @@ static CardListWindow *pCnow_3;
 static CardListWindow *pCnow_5;
 
 static CardListWindow *pCnow_7;
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_ZenkakuListA, X1_TEXT_OV10_ZENKAKU_LIST_A),
+    X1_TEXT_ARRAY_CELL(x1_ZenkakuListB, X1_TEXT_OV10_ZENKAKU_LIST_B),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[0], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_A),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[1], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_B),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[2], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_C),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[3], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_D),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[4], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_E),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[5], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_F),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[6], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_G),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[7], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_H),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[8], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_I),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[9], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_J),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[10], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_K),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[11], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_L),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[12], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_M),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[13], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_N),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[14], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_O),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[15], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_P),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[16], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_PM_CARD_Q),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[17], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_STARTER_SET),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[18], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_CARD_PACK_821),
+    X1_TEXT_ARRAY_CELL(x1_CardConvertNameLst[19], X1_TEXT_OV10_CARD_CONVERT_NAME_LST_CARD_PACK_822),
+};
+X1_TEXT_CELLS(x1_text_cells)

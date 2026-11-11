@@ -19,6 +19,7 @@
 #include "ov02/title_hdd_install.h"
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tsk_umn_simulation_pas.h"
+#include "x1_text.h"
 
 /* Entries the scenario list can hold; the list array adds the "end" row and the terminator. */
 #define UMN_SIM_LIST_MAX 7
@@ -92,16 +93,14 @@ typedef struct UmnSimulationListWork {
     UmnListBody body;
 } UmnSimulationListWork;
 
-extern const UmnInfoName x1_simulateInfoName;
+extern UmnInfoName x1_simulateInfoName;
 extern const char x1_simulationEmptyText[];
-extern const char x1_simulationPeriodText[];
-extern const char x1_simulationInfoTitleText[];
 static const char *ListText[7];
 extern int x1_MenuScenarioNoGet(void);
 
 static int UmnSimulationScriptNoTbl[] = {0x000300EF, 0x00040149, 0x00010333, 0x00010419,
                                          0x0001058B, 0x0001097D, 0x00010B35};
-static const char *msg00_0_00A10888 = "Environmental Simulator";
+static const char *msg00_0_00A10888 = X1_TEXT_CELL(X1_TEXT_OV02_TSK_UMN_SIMULATION_PAS_MSG00_0_00_A10888);
 /* JP: シミュレーション
  * EN: Simulation */
 const char x1_simulationDebugLabel[] = "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
@@ -240,7 +239,7 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
                         if (x1_UmnWork.simulation.list_index >= 0) {
                             __builtin_memcpy(work->text_buf, x1_simulateInfoName.text, sizeof(x1_simulateInfoName.text));
                             strcat(work->text_buf, ListText[x1_UmnWork.simulation.list_index]);
-                            strcat(work->text_buf, x1_simulationPeriodText);
+                            strcat(work->text_buf, x1_text(X1_TEXT_OV02_SIMULATION_PERIOD_TEXT));
                         }
                     } else {
                         slide_target = 512;
@@ -297,7 +296,7 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
             list->body.window.style = list->body.color;
             terminator->name = 0;
             list->body.window.draw_flags = WINDOWSP_DRAW_CURSORS | WINDOWSP_DRAW_MESSAGES;
-            list->body.window.title = x1_simulationInfoTitleText;
+            list->body.window.title = x1_text(X1_TEXT_OV02_SIMULATION_INFO_TITLE_TEXT);
             list->body.window.columns = 1;
             list->body.window.rows = UMN_SIM_LIST_MAX;
             list->body.window.width = 422;
@@ -445,35 +444,26 @@ int x1_UmnSimulation(void) {
     return 0;
 }
 
-extern const char x1_simWoglindeName[16];
-extern const char x1_simKosmosName[24];
-extern const char x1_simBattleshipName[24];
-extern const char x1_simSongOfNephilimName[24];
-extern const char x1_simCathedralShipName[16];
-extern const char x1_simPleromaName[8];
-extern const char x1_simEncephalonName[16];
-
-static const char *ListText[7] = {x1_simKosmosName,        x1_simWoglindeName,   x1_simPleromaName,       x1_simBattleshipName,
-                                  x1_simCathedralShipName, x1_simEncephalonName, x1_simSongOfNephilimName};
-
-const char x1_simSongOfNephilimName[24] = "Song of Nephilim";
-
-const char x1_simEncephalonName[16] = "Encephalon";
-
-const char x1_simCathedralShipName[16] = "Cathedral Ship";
-
-const char x1_simBattleshipName[24] = "U-TIC Battleship";
-
-const char x1_simPleromaName[8] = "Pleroma";
-
-const char x1_simWoglindeName[16] = "Woglinde";
-
-const char x1_simKosmosName[24] = "KOS-MOS Simulator";
+static const char *ListText[7] = {
+    X1_TEXT_CELL(X1_TEXT_OV02_SIM_KOSMOS_NAME),          X1_TEXT_CELL(X1_TEXT_OV02_SIM_WOGLINDE_NAME),
+    X1_TEXT_CELL(X1_TEXT_OV02_SIM_PLEROMA_NAME),         X1_TEXT_CELL(X1_TEXT_OV02_SIM_BATTLESHIP_NAME),
+    X1_TEXT_CELL(X1_TEXT_OV02_SIM_CATHEDRAL_SHIP_NAME),  X1_TEXT_CELL(X1_TEXT_OV02_SIM_ENCEPHALON_NAME),
+    X1_TEXT_CELL(X1_TEXT_OV02_SIM_SONG_OF_NEPHILIM_NAME)};
 
 const char x1_simulationEmptyText[8] = "";
 
-const UmnInfoName x1_simulateInfoName = {.text = "Simulate "};
+UmnInfoName x1_simulateInfoName = {.text = X1_TEXT_ARRAY(X1_TEXT_OV02_SIMULATE_INFO_NAME_SIMULATE)};
 
-const char x1_simulationPeriodText[8] = ".";
-
-const char x1_simulationInfoTitleText[24] = "Information";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_0_00A10888, X1_TEXT_OV02_TSK_UMN_SIMULATION_PAS_MSG00_0_00_A10888),
+    X1_TEXT_POINTER_CELL(ListText[0], X1_TEXT_OV02_SIM_KOSMOS_NAME),
+    X1_TEXT_POINTER_CELL(ListText[1], X1_TEXT_OV02_SIM_WOGLINDE_NAME),
+    X1_TEXT_POINTER_CELL(ListText[2], X1_TEXT_OV02_SIM_PLEROMA_NAME),
+    X1_TEXT_POINTER_CELL(ListText[3], X1_TEXT_OV02_SIM_BATTLESHIP_NAME),
+    X1_TEXT_POINTER_CELL(ListText[4], X1_TEXT_OV02_SIM_CATHEDRAL_SHIP_NAME),
+    X1_TEXT_POINTER_CELL(ListText[5], X1_TEXT_OV02_SIM_ENCEPHALON_NAME),
+    X1_TEXT_POINTER_CELL(ListText[6], X1_TEXT_OV02_SIM_SONG_OF_NEPHILIM_NAME),
+    X1_TEXT_ARRAY_CELL(x1_simulateInfoName.text, X1_TEXT_OV02_SIMULATE_INFO_NAME_SIMULATE),
+};
+X1_TEXT_CELLS(x1_text_cells)

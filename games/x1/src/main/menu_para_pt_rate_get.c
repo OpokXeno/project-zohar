@@ -19,6 +19,7 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
+#include "x1_text.h"
 
 #define MENU_WORK_END 0xFF
 
@@ -843,42 +844,7 @@ typedef struct DirectLineVertex {
     unsigned char unmodeled_14[12];
 } DirectLineVertex;
 
-/* Menu label strings, defined further down in this TU with their sizes. */
-extern const char x1_accessoryCommandLabel[];
 
-extern const char x1_unequipCommandLabel[];
-extern const char x1_charactersLabel[];
-extern const char x1_replaceCommandLabel[];
-extern const char x1_formationCommandLabel[];
-extern const char x1_battleFormationLabel[];
-extern const char x1_drawSetCancelText[];
-extern const char x1_formationReplaceCancelText[];
-extern const char x1_equipUnequipUsePtsText[];
-extern const char x1_confirmPromptText[];
-extern const char x1_setLeadCharacterText[];
-extern const char x1_currentText[];
-extern const char x1_setCommandLabel[];
-extern const char x1_drawCommandLabel[];
-extern const char x1_otherCommandLabel[];
-extern const char x1_bodyCommandLabel[];
-extern const char x1_ammoCommandLabel[];
-extern const char x1_weaponCommandLabel[];
-extern const char x1_listCommandLabel[];
-extern const char x1_skillCommandLabel[];
-extern const char x1_equipCommandLabel[];
-extern const char x1_yesNoChoicesText[];
-extern const char x1_menuParaPtRateGetSPtsText[];
-extern const char x1_menuParaPtRateGetEPtsText[];
-extern const char x1_menuParaPtRateGetTPtsText[];
-extern const char x1_weightText[];
-extern const char x1_agilityText[];
-extern const char x1_menuParaPtRateGetEvasionText[];
-extern const char x1_menuParaPtRateGetDexterityText[];
-extern const char x1_menuParaPtRateGetEdefText[];
-extern const char x1_menuParaPtRateGetEatkText[];
-extern const char x1_menuParaPtRateGetVitalityText[];
-extern const char x1_menuParaPtRateGetStrengthText[];
-extern const char x1_totalText[];
 
 /*
  * CharPasMain reads two more bytes of the same trailing span: menuCursor
@@ -915,10 +881,6 @@ extern CharCategoryWork *x1_CharCategory;
 extern const CharCategoryIconIdTable x1_charCategoryIconTable;
 extern CharMenuWork *x1_CharMenu;
 
-/* The window titles "Menu" and "Select". */
-extern const char x1_menuTitleLabel[];
-
-extern const char x1_selectTitleLabel[];
 
 /* The confirmation window's list ("Yes\nNo") and the question above it
  * (" Is this okay?"). */
@@ -951,8 +913,6 @@ extern CharSwitchWork *x1_CharSwitch;
  * "Set lead character". */
 static char *msg_6[];
 
-/* The "T.Pts" panel title window_tex_load's string table holds. */
-extern const char x1_tPtsTitleLabel[];
 
 /* The two eTagFontSet values CharPointMain's title-row loop passes. */
 static const char *msg_7_0036D938[];
@@ -967,8 +927,6 @@ extern XglTaskScheduler *x1_MenuTask_XMX;
 /* The parameter table file read into ParaDataBuf (2 KB aligned). */
 extern const char x1_paraUpBinPath[32];
 
-/* The debug caption printed above the state dump. */
-extern const char x1_charactorText[16];
 
 /* The three menu model handles, one per attacker slot. */
 extern void *x1_MenuModelOut[];
@@ -979,8 +937,6 @@ extern const MenuCameraPair x1_formationCameraRotationTable;
 extern const MenuCameraPair x1_formationCameraPositionTable;
 extern const MenuCharacterPositions x1_battleModelPositionTable;
 extern const AlignedVector4 x1_lineFieldInitialScaleVector;
-extern const unsigned char x1_rowOpacityTable[];
-extern const unsigned char x1_columnOpacityTable[];
 
 /* Weapon slot per party character (chrNo 1..7), indexing calcTotalParaMenu's
  * attack words. */
@@ -1102,32 +1058,41 @@ static unsigned char setSlotTbl[] = {0, 1, 0, 0, 1, 0, 0, 0};
 
 static signed char ParaPointTbl[] = {10, 2, 1, 1, 1, 1, 1, 1};
 
-static const char *msg_0_0036D8A8[12] = {x1_charactersLabel,  x1_equipCommandLabel,  x1_unequipCommandLabel,   x1_skillCommandLabel,
-                                         x1_listCommandLabel, x1_weaponCommandLabel, x1_accessoryCommandLabel, x1_ammoCommandLabel,
-                                         x1_bodyCommandLabel, x1_otherCommandLabel,  x1_drawCommandLabel,      x1_setCommandLabel};
+static const char *msg_0_0036D8A8[12] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_CHARACTERS_LABEL),        X1_TEXT_CELL(X1_TEXT_MAIN_EQUIP_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_UNEQUIP_COMMAND_LABEL),   X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_LIST_COMMAND_LABEL),      X1_TEXT_CELL(X1_TEXT_MAIN_WEAPON_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_ACCESSORY_COMMAND_LABEL), X1_TEXT_CELL(X1_TEXT_MAIN_AMMO_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_BODY_COMMAND_LABEL),      X1_TEXT_CELL(X1_TEXT_MAIN_OTHER_COMMAND_LABEL),
+    X1_TEXT_CELL(X1_TEXT_MAIN_DRAW_COMMAND_LABEL),      X1_TEXT_CELL(X1_TEXT_MAIN_SET_COMMAND_LABEL)};
 
-static const char *msg01_1[3] = {x1_battleFormationLabel, x1_formationCommandLabel, x1_replaceCommandLabel};
+static const char *msg01_1[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_BATTLE_FORMATION_LABEL),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_FORMATION_COMMAND_LABEL),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_REPLACE_COMMAND_LABEL)};
 
-static char *msg00_2_0036D8E8[3] = {(char *)x1_equipUnequipUsePtsText, (char *)x1_formationReplaceCancelText,
-                                    (char *)x1_drawSetCancelText};
+static char *msg00_2_0036D8E8[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_EQUIP_UNEQUIP_USE_PTS_TEXT),
+                                    X1_TEXT_CELL(X1_TEXT_MAIN_FORMATION_REPLACE_CANCEL_TEXT),
+                                    X1_TEXT_CELL(X1_TEXT_MAIN_DRAW_SET_CANCEL_TEXT)};
 
-static const char *msg01_3[] = {x1_yesNoChoicesText, x1_confirmPromptText};
+static const char *msg01_3[] = {X1_TEXT_CELL(X1_TEXT_MAIN_YES_NO_CHOICES_TEXT),
+                                X1_TEXT_CELL(X1_TEXT_MAIN_CONFIRM_PROMPT_TEXT)};
 
-static const char *msg00_4_0036D900[3] = {x1_menuParaPtRateGetTPtsText, x1_menuParaPtRateGetEPtsText,
-                                          x1_menuParaPtRateGetSPtsText};
+static const char *msg00_4_0036D900[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T_PTS_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_E_PTS_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_S_PTS_TEXT)};
 
-static const char *msg_5[8] = {x1_menuParaPtRateGetStrengthText,
-                               x1_menuParaPtRateGetVitalityText,
-                               x1_menuParaPtRateGetEatkText,
-                               x1_menuParaPtRateGetEdefText,
-                               x1_menuParaPtRateGetDexterityText,
-                               x1_menuParaPtRateGetEvasionText,
-                               x1_agilityText,
-                               x1_weightText};
+static const char *msg_5[8] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_STRENGTH_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_VITALITY_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EATK_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EDEF_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_DEXTERITY_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EVASION_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_AGILITY_TEXT),
+                               X1_TEXT_CELL(X1_TEXT_MAIN_WEIGHT_TEXT)};
 
-static char *msg_6[] = {(char *)x1_setLeadCharacterText};
+static char *msg_6[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SET_LEAD_CHARACTER_TEXT)};
 
-static const char *msg_7_0036D938[] = {x1_currentText, x1_totalText};
+static const char *msg_7_0036D938[] = {X1_TEXT_CELL(X1_TEXT_MAIN_CURRENT_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOTAL_TEXT)};
 
 /* The step one improvement adds to each parameter, and the character ids of
  * the party positions and of the reserve list. */
@@ -1351,37 +1316,6 @@ int x1_MenuPasLengthGet(const char *text) {
     return x1_xglFontGetStringWidth(message);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_accessoryCommandLabel[16] = "/Accessory";
-
-const char x1_unequipCommandLabel[16] = "/Unequip";
-
-const char x1_charactersLabel[16] = "Characters";
-
-const char x1_replaceCommandLabel[16] = "/Replace";
-
-const char x1_formationCommandLabel[16] = "/Formation";
-
-const char x1_battleFormationLabel[32] = "Battle Formation";
-
-const char x1_setCommandLabel[8] = "/Set";
-
-const char x1_drawCommandLabel[8] = "/Draw";
-
-const char x1_otherCommandLabel[8] = "/Other";
-
-const char x1_bodyCommandLabel[8] = "/Body";
-
-const char x1_ammoCommandLabel[8] = "/Ammo";
-
-const char x1_weaponCommandLabel[8] = "/Weapon";
-
-const char x1_listCommandLabel[8] = "/List";
-
-const char x1_skillCommandLabel[8] = "/Skill";
-
-const char x1_equipCommandLabel[8] = "/Equip";
 
 /*
  * Draws the category-tab strip at the top of the character menu. The strip
@@ -1595,21 +1529,28 @@ int x1_MenuCharEquipCalcPointGet(int chrNo) {
  * current MenuWork.character.state into its message buffer.
  */
 void x1_CharInfoMain(void) {
-    char *menuHelp[3] = {"Equip weapons and accessories.", "Unequip accessories.",
-                         "Use T.Pts to improve character stats."};
-    char *equipHelp[4] = {"/", "Empty slot. A weapon can be equipped.", "Empty slot. An accessory can be equipped.",
-                          "Accessory"};
-    char *charHelp[2] = {"Please select a character.", " can't be chosen."};
-    char *partyHelp[3] = {"Change the battle formation of the combatant.", "Replace the combatant with reserves.",
-                          "Cancel."};
-    char *formationHelp[6] = {/* Text: Select a new location for your character and press \x1E\x01. */
-                              "Select a new location for your character and press \x1E\x01.", "Change places with ",
+    const char *menuHelp[3] = {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EQUIP_WEAPONS_AND_ACCESSORIES),
+                         x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_UNEQUIP_ACCESSORIES),
+                         x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_USE_T_PTS_TO_IMPROVE)};
+    const char *equipHelp[4] = {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T860189FE),
+                          x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EMPTY_SLOT_A_WEAPON_CAN),
+                          x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EMPTY_SLOT_AN_ACCESSORY_CAN),
+                          x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_ACCESSORY)};
+    const char *charHelp[2] = {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_PLEASE_SELECT_A_CHARACTER),
+                         x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_CAN_T_BE_CHOSEN)};
+    const char *partyHelp[3] = {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_CHANGE_THE_BATTLE_FORMATION_OF),
+                          x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_REPLACE_THE_COMBATANT_WITH_RESERVES),
+                          x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_CANCEL)};
+    const char *formationHelp[6] = {/* Text: Select a new location for your character and press \x1E\x01. */
+                              x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_SELECT_A_NEW_LOCATION_FOR),
+                              x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_CHANGE_PLACES_WITH),
                               /* Text: Select a character to replace and press \x1E\x01. */
-                              "Select a character to replace and press \x1E\x01.", "Move ",
+                              x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_SELECT_A_CHARACTER_TO_REPLACE),
+                              x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_MOVE),
                               /* Text: ?\nPress \x1E\x01 to accept. */
-                              "?\nPress \x1E\x01 to accept.",
+                              x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_PRESS_TO_ACCEPT),
                               /* Text:  here?\nPress \x1E\x01 to accept. */
-                              " here?\nPress \x1E\x01 to accept."};
+                              x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_HERE_PRESS_TO_ACCEPT)};
     /*
      * The confirmation of a reserve swap names two characters, and the table
      * keeps the pieces that go around those names twice: entry 0 what precedes
@@ -1617,21 +1558,32 @@ void x1_CharInfoMain(void) {
      * because a name that already ends in a period needs none of its own.
      */
     struct ReserveHelp {
-        char *firstName;  /* the piece printed with the first name */
-        char *secondName; /* the piece printed with the second name */
-        char *accept;     /* the line that asks for the button */
-    } reserveHelp[2] = {  /* Text: .\nPress \x1E\x01 to accept. */
-                        {"Remove ", "and replace with ", ".\nPress \x1E\x01 to accept."},
-                        /* Text: \nPress \x1E\x01 to accept. */
-                        {" ", ".", "\nPress \x1E\x01 to accept."}};
-    char *improveHelp[10] = {"Improve ", "Please specify points. \n", "The maximum for ", " is ",
-                             " will be increased from ", " to ", "",
+        const char *firstName;  /* the piece printed with the first name */
+        const char *secondName; /* the piece printed with the second name */
+        const char *accept;     /* the line that asks for the button */
+    } reserveHelp[2] = {
+        /* Text: .\nPress \x1E\x01 to accept. */
+        {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_REMOVE),
+         x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_AND_REPLACE_WITH),
+         x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_PRESS_TO_ACCEPT_2)},
+        /* Text: \nPress \x1E\x01 to accept. */
+        {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T8601817F), x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T86018BB1),
+         x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_PRESS_TO_ACCEPT_3)}};
+    const char *improveHelp[10] = {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_IMPROVE),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_PLEASE_SPECIFY_POINTS),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_THE_MAXIMUM_FOR),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_IS),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_WILL_BE_INCREASED_FROM),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_TO), "",
                              /* Text:  has been increased. \x1F */
-                             " has been increased. \x1F", "You do not have enough T.Pts for further improvements.",
-                             "This is the maximum for "};
-    char *leaderHelp[5] = {"Select a character.", "A new on-screen character has been chosen.",
-                           "Reserves cannot be chosen as on-screen characters.",
-                           "This is the current on-screen character.", " is not available as an on-screen character."};
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_HAS_BEEN_INCREASED),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_YOU_DO_NOT_HAVE_ENOUGH),
+                             x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_THIS_IS_THE_MAXIMUM_FOR)};
+    const char *leaderHelp[5] = {x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_SELECT_A_CHARACTER),
+                           x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_A_NEW_ON_SCREEN_CHARACTER),
+                           x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_RESERVES_CANNOT_BE_CHOSEN_AS),
+                           x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_THIS_IS_THE_CURRENT_ON),
+                           x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_IS_NOT_AVAILABLE_AS_AN)};
     CharInfoWork *work = x1_CharInfo;
     int totals[3];
     short slideTarget;
@@ -1728,7 +1680,7 @@ void x1_CharInfoMain(void) {
             if (x1_MenuWork.character.listSelect >= 0) {
                 x1_eMessageCpy(work->message, improveHelp[0]);
                 x1_eMessageCat(x1_MenuParaNameGet(x1_MenuWork.character.listSelect));
-                x1_eMessageCat(".");
+                x1_eMessageCat(x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T86018BB1));
             } else {
                 x1_eMessageCpy(work->message, "");
             }
@@ -1743,7 +1695,7 @@ void x1_CharInfoMain(void) {
             x1_eMessageCat(x1_MenuParaNameGet(x1_MenuWork.character.listSelect));
             x1_eMessageCat(improveHelp[3]);
             x1_eMessageCat(x1_MenuNumberTextGet(max, -1, 0));
-            x1_eMessageCat(".");
+            x1_eMessageCat(x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T86018BB1));
         } break;
         case CHAR_STATE_PARA_CONFIRM:
         case CHAR_STATE_PARA_CONFIRM_RUN: {
@@ -1756,7 +1708,7 @@ void x1_CharInfoMain(void) {
             x1_eMessageCat(x1_MenuNumberTextGet(now, -1, 0));
             x1_eMessageCat(improveHelp[5]);
             x1_eMessageCat(x1_MenuNumberTextGet(next, -1, 0));
-            x1_eMessageCat(".");
+            x1_eMessageCat(x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T86018BB1));
         } break;
         case CHAR_STATE_PARA_DONE:
             x1_eMessageCpy(work->message, x1_MenuParaNameGet(x1_MenuWork.character.listSelect));
@@ -1768,7 +1720,7 @@ void x1_CharInfoMain(void) {
             } else {
                 x1_eMessageCpy(work->message, improveHelp[9]);
                 x1_eMessageCat(x1_MenuParaNameGet(x1_MenuWork.character.paraIndex));
-                x1_eMessageCat(".");
+                x1_eMessageCat(x1_text(X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T86018BB1));
             }
             break;
         case CHAR_STATE_FORMATION:
@@ -1842,14 +1794,6 @@ void x1_CharInfoMain(void) {
  * same section. */
 const CharCategoryIconIdTable x1_charCategoryIconTable = {{0x0109, 0x010A, 0x0304, 0x0305, 0x0306}};
 
-const char x1_drawSetCancelText[16] = "Draw\nSet\nCancel";
-
-const char x1_formationReplaceCancelText[32] = "Formation\nReplace\nCancel";
-
-/* Text: {color #808080}Equip\nUnequip\nUse T.Pts */
-const char x1_equipUnequipUsePtsText[32] = "\014\200\200\200Equip\nUnequip\nUse T.Pts";
-
-const char x1_confirmPromptText[24] = " Is this okay\?";
 
 /*
  * Runs the category screen's five equip-category icons. State 0 creates the
@@ -2018,7 +1962,7 @@ static void CharMenuMain(void) {
             work->window[i].width = 126;
             work->window[i].height = 78;
             work->window[i].style = work->color;
-            work->window[i].tag_id = x1_menuTitleLabel;
+            work->window[i].tag_id = x1_text(X1_TEXT_MAIN_MENU_TITLE_LABEL);
             work->window[i].close_callback = x1_MenuSelectWindow;
             work->window[i].close_callback_arg = &work->list[i];
             work->list[i].x1_cursor = 0;
@@ -2029,7 +1973,7 @@ static void CharMenuMain(void) {
                 work->window[i].x = 528;
                 work->window[i].width = 166;
                 work->window[i].height = 102;
-                work->window[i].tag_id = x1_selectTitleLabel;
+                work->window[i].tag_id = x1_text(X1_TEXT_MAIN_SELECT_TITLE_LABEL);
                 work->list[i].rows = 1;
                 work->list[i].text = msg01_3[0];
                 work->list[i].heading = msg01_3[1];
@@ -3203,7 +3147,7 @@ void x1_CharPointMain(void) {
         work->panel.window.x = 0x210;
         work->panel.window.y = 0xA0;
         work->panel.window.style = work->tagBase;
-        work->panel.window.tag_id = x1_tPtsTitleLabel;
+        work->panel.window.tag_id = x1_text(X1_TEXT_MAIN_T_PTS_TITLE_LABEL);
         work->panel.window.width = 0x80;
         work->panel.window.height = 0x50;
         work->panel.window.state = 1;
@@ -3296,12 +3240,7 @@ void x1_CharPointMain(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-/* JP: ：Set lead character
- * EN: : Set lead character */
-const char x1_setLeadCharacterText[24] = "\241\247Set lead character";
 
-/* Text: \x01Current */
-const char x1_currentText[24] = "\001Current";
 
 /*
  * Resets the menu camera to the view of the current party mode and seeds the
@@ -3722,8 +3661,6 @@ const SpotLightTable x1_spotLightPositionTable = {{
 
 const char x1_paraUpBinPath[32] = "data\\endou\\para\\paraup.bin";
 
-/* Text: {reset}charactor */
-const char x1_charactorText[16] = "\013charactor";
 
 /*
  * The line-field task of the formation screen: it grows and fades its lines in
@@ -3843,8 +3780,8 @@ static int tskCharLineField(XglTaskPrefix *task) {
         x1_xglMatrixStackScale(&line->scale.x);
         x1_xglMatrixStackSave(matrix);
         x1_xglRotTransPersN(screen[0][0].component, &matrix, vertices[0], 30, 0);
-        __builtin_memcpy(rowOpacity, x1_rowOpacityTable, sizeof(rowOpacity));
-        __builtin_memcpy(columnOpacity, x1_columnOpacityTable, sizeof(columnOpacity));
+        __builtin_memcpy(rowOpacity, x1_text(X1_TEXT_MAIN_ROW_OPACITY_TABLE), sizeof(rowOpacity));
+        __builtin_memcpy(columnOpacity, x1_text(X1_TEXT_MAIN_COLUMN_OPACITY_TABLE), sizeof(columnOpacity));
         lineIndex = 0;
         do {
             float lineAlpha = line->alpha;
@@ -5019,7 +4956,7 @@ void x1_MenuCharactor(int partyMode) {
     x1_CharSwitchMain();
     x1_CharCategoryMain();
     x1_CharL1R1Main();
-    x1_xglFontDebugPrintf(0, 0x40, x1_charactorText);
+    x1_xglFontDebugPrintf(0, 0x40, x1_text(X1_TEXT_MAIN_CHARACTOR_TEXT));
     x1_xglFontDebugHex(0, 0x48, x1_MenuWork.character.state, 2);
     x1_xglFontDebugHex(0x10, 0x48, x1_MenuWork.character.partyMode, 2);
     x1_xglFontDebugHex(0, 0x38, x1_MenuWork.character.accessoryList, 2);
@@ -5044,141 +4981,28 @@ void x1_MenuCharactor(int partyMode) {
     x1_xglFontDebugHex(0x20, 0xB0, x1_MenuWork.character.weaponChanged, 8);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_MenuAgwsAssignPilotCommandLabel[16] = "/Assign Pilot";
 
-const char x1_MenuAgwsEngineUnitCommandLabel[16] = "/Engine Unit";
 
-const char x1_MenuAgwsAccessoryCommandLabel[16] = "/Accessory";
 
-const char x1_MenuAgwsLeftShoulderCommandLabel[16] = "/L. Shoulder";
 
-const char x1_MenuAgwsRightShoulderCommandLabel[16] = "/R. Shoulder";
-
-const char x1_MenuAgwsUnequipCommandLabel[16] = "/Unequip";
-
-const char x1_MenuAgwsNameLabel[16] = "A.G.W.S.";
-
-const char x1_MenuAgwsSelectPromptText[19] = "Select an A.G.W.S.";
-
-const char x1_MenuAgwsViewHelpText[42] = "View weapons and accessories for A.G.W.S.";
-
-const char x1_MenuAgwsAssignHelpText[26] = "Assign pilots to A.G.W.S.";
-
-const char x1_MenuAgwsUnequipHelpText[41] = "Unequip current weapons and accessories.";
-
-const char x1_MenuAgwsEquipHelpText[31] = "Equip weapons and accessories.";
-
-const char x1_MenuAgwsLeftShoulderLabel[12] = "L. Shoulder";
-
-const char x1_MenuAgwsRightShoulderLabel[12] = "R. Shoulder";
-
-const char x1_MenuAgwsAccessoryAvailableText[31] = "Available for accessory equip.";
-
-const char x1_MenuAgwsAmmoRemoveBlockedText[30] = "Ammo alone cannot be removed.";
-
-const char x1_MenuAgwsNothingEquippedText[18] = "Nothing equipped.";
-
-const char x1_MenuAgwsWeaponAvailableText[28] = "Available for weapon equip.";
-
-const char x1_MenuAgwsEquipWeaponOnText[17] = "Equip weapon on ";
-
-const char x1_MenuAgwsAndEquipOnText[15] = " and equip on ";
-
-const char x1_MenuAgwsRemoveWeaponFromText[20] = "Remove weapon from ";
-
-const char x1_MenuAgwsAndEquipAnotherText[27] = " and equip another weapon.";
-
-const char x1_MenuAgwsAsPilotOfThisText[31] = " as the pilot of this A.G.W.S.";
-
-const char x1_MenuAgwsIsAssignedToText[17] = " is assigned to ";
-
-const char x1_MenuAgwsLeftShoulderSlotText[13] = "L. Shoulder\n";
-
-const char x1_MenuAgwsRightShoulderSlotText[13] = "R. Shoulder\n";
-
-const char x1_MenuAgwsAltSlotChoicesText[16] = "R. Alt\nLft. Alt";
-
-const char x1_MenuAgwsShoulderSlotChoicesText[24] = "R. Shoulder\nL. Shoulder";
-
-const char x1_MenuAgwsArmSlotChoicesText[16] = "R. Arm\nLft. Arm";
-
-/* Text: {color #808080}R. Arm\n{color #808080}L. Arm\n{color #808080}R. Shoulder\n{color #808080}L. Shoulder\n{color
- * #808080}R. Alt\n{color #808080}L. Alt */
-const char x1_MenuAgwsGrayedSlotChoicesText[76] =
-    "\014\200\200\200R. Arm\n\014\200\200\200L. Arm\n\014\200\200\200R. Shoulder\n\014\200\200\200L. "
-    "Shoulder\n\014\200\200\200R. Alt\n\014\200\200\200L. Alt";
-
-const char x1_MenuAgwsConfirmPromptText[15] = " Is this okay\?";
-
-const char x1_MenuAgwsPilotChoicesText[26] = "Assign pilot\nRemove pilot";
-
-const char x1_MenuAgwsEquipUnequipCancelText[21] = "Equip\nUnequip\nCancel";
-
-const char x1_MenuAgwsEquipUnequipPilotText[20] = "Equip\nUnequip\nPilot";
-
-const char x1_MenuAgwsAssignRemoveCancelText[21] = "Assign\nRemove\nCancel";
-
-const char x1_yesNoChoicesText[8] = "Yes\nNo";
-
-const char x1_menuTitleLabel[8] = "Menu";
-
-const char x1_selectTitleLabel[8] = "Select";
-
-/* Text: \x01S.Pts */
-const char x1_menuParaPtRateGetSPtsText[8] = "\001S.Pts";
-
-/* Text: \x01E.Pts */
-const char x1_menuParaPtRateGetEPtsText[8] = "\001E.Pts";
-
-/* Text: \x01T.Pts */
-const char x1_menuParaPtRateGetTPtsText[8] = "\001T.Pts";
 
 const L1R1SpriteIdPair x1_l1r1SpriteIdTable[2] = {{0x0112, 0x0110}, {0, 0}};
 
 const L1R1SlideStep x1_l1r1SlideStepTable[4] = {{1, -1}, {0, 0}, {0, 0}, {0, 0}};
 
-/* Text: \x01Weight */
-const char x1_weightText[8] = "\001Weight";
 
-/* Text: \x01Agl */
-const char x1_agilityText[8] = "\001Agl";
 
-/* Text: \x01Eva */
-const char x1_menuParaPtRateGetEvasionText[8] = "\001Eva";
 
-/* Text: \x01Dex */
-const char x1_menuParaPtRateGetDexterityText[8] = "\001Dex";
 
-/* Text: \x01Edef */
-const char x1_menuParaPtRateGetEdefText[8] = "\001Edef";
 
-/* Text: \x01Eatk */
-const char x1_menuParaPtRateGetEatkText[8] = "\001Eatk";
 
-/* Text: \x01Vit */
-const char x1_menuParaPtRateGetVitalityText[8] = "\001Vit";
 
-/* Text: \x01Str */
-const char x1_menuParaPtRateGetStrengthText[8] = "\001Str";
 
 ParaDigitCounts x1_paraDigitCountTable[1] = {{{3, 3, 3, 3, 2, 2, 2, 3}}};
 
 const AccessoryIconTable x1_charAccessoryIconTable[1] = {{{0x032E, 0x032D, 0x030D}}};
 
-char x1_listWindowTag[8] = "List";
-
-const char x1_tPtsTitleLabel[8] = "T.Pts";
-
-/* Text: \x01Total */
-const char x1_totalText[8] = "\001Total";
-
-/* Text:  | @x@ */
-const unsigned char x1_rowOpacityTable[5] = "\000@x@";
-
-/* Text:  | @xx@ */
-const unsigned char x1_columnOpacityTable[6] = "\000@xx@";
+char x1_listWindowTag[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_LIST_WINDOW_TAG);
 
 unsigned short *x1_ParaDataBuf = 0;
 
@@ -5206,32 +5030,42 @@ CharSwitchWork *x1_CharSwitch = 0;
 
 CharPointWork *x1_CharPoint = 0;
 
-const char x1_MenuAgwsRemoveCommandLabel[8] = "/Remove";
-
-const char x1_MenuAgwsAssignCommandLabel[8] = "/Assign";
-
-const char x1_MenuAgwsAmmoCommandLabel[8] = "/Ammo";
-
-const char x1_MenuAgwsLeftAltCommandLabel[8] = "/L. Alt";
-
-const char x1_MenuAgwsRightAltCommandLabel[8] = "/R. Alt";
-
-const char x1_MenuAgwsLeftArmCommandLabel[8] = "/L. Arm";
-
-const char x1_MenuAgwsRightArmCommandLabel[8] = "/R. Arm";
-
-const char x1_MenuAgwsListCommandLabel[8] = "/List";
-
-const char x1_MenuAgwsPilotCommandLabel[8] = "/Pilot";
-
-const char x1_MenuAgwsEquipCommandLabel[8] = "/Equip";
-
-const char x1_MenuAgwsLeftAltLabel[7] = "L. Alt";
-
-const char x1_MenuAgwsRightAltLabel[7] = "R. Alt";
-
-const char x1_MenuAgwsLeftArmLabel[7] = "L. Arm";
-
-const char x1_MenuAgwsRightArmLabel[7] = "R. Arm";
-
-const char x1_MenuAgwsSeparatorText[3] = ": ";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[0], X1_TEXT_MAIN_CHARACTERS_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[1], X1_TEXT_MAIN_EQUIP_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[2], X1_TEXT_MAIN_UNEQUIP_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[3], X1_TEXT_MAIN_SKILL_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[4], X1_TEXT_MAIN_LIST_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[5], X1_TEXT_MAIN_WEAPON_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[6], X1_TEXT_MAIN_ACCESSORY_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[7], X1_TEXT_MAIN_AMMO_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[8], X1_TEXT_MAIN_BODY_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[9], X1_TEXT_MAIN_OTHER_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[10], X1_TEXT_MAIN_DRAW_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg_0_0036D8A8[11], X1_TEXT_MAIN_SET_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg01_1[0], X1_TEXT_MAIN_BATTLE_FORMATION_LABEL),
+    X1_TEXT_POINTER_CELL(msg01_1[1], X1_TEXT_MAIN_FORMATION_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg01_1[2], X1_TEXT_MAIN_REPLACE_COMMAND_LABEL),
+    X1_TEXT_POINTER_CELL(msg00_2_0036D8E8[0], X1_TEXT_MAIN_EQUIP_UNEQUIP_USE_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_2_0036D8E8[1], X1_TEXT_MAIN_FORMATION_REPLACE_CANCEL_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_2_0036D8E8[2], X1_TEXT_MAIN_DRAW_SET_CANCEL_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_3[0], X1_TEXT_MAIN_YES_NO_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_3[1], X1_TEXT_MAIN_CONFIRM_PROMPT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D900[0], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_T_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D900[1], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_E_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D900[2], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_S_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[0], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_STRENGTH_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[1], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_VITALITY_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[2], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EATK_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[3], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EDEF_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[4], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_DEXTERITY_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[5], X1_TEXT_MAIN_MENU_PARA_PT_RATE_GET_EVASION_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[6], X1_TEXT_MAIN_AGILITY_TEXT),
+    X1_TEXT_POINTER_CELL(msg_5[7], X1_TEXT_MAIN_WEIGHT_TEXT),
+    X1_TEXT_POINTER_CELL(msg_6[0], X1_TEXT_MAIN_SET_LEAD_CHARACTER_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D938[0], X1_TEXT_MAIN_CURRENT_TEXT),
+    X1_TEXT_POINTER_CELL(msg_7_0036D938[1], X1_TEXT_MAIN_TOTAL_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_listWindowTag, X1_TEXT_MAIN_LIST_WINDOW_TAG),
+};
+X1_TEXT_CELLS(x1_text_cells)

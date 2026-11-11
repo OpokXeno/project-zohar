@@ -186,13 +186,18 @@ def table_strings(folders):
                     yield name, key, b"".join(decode_c_literal(p) for p in pieces)
 
 
+# Plain English words that a linked third party library (the debug panels) holds as its own
+# strings: a table text with exactly these bytes is not a trace of the game in the program.
+LIBRARY_WORDS = {b"Selection", b"Result"}
+
+
 def scan_binary(paths, text_folders=()):
     problems = []
     moved = {}
     for table, key, data in table_strings(text_folders):
         # A text with font control codes holds zero bytes: each run between them is a string.
         for piece in data.split(b"\0"):
-            if len(piece) >= 6 and sum(1 for b in piece if b < 0x80 and chr(b).isalpha()) >= 3:
+            if piece not in LIBRARY_WORDS and len(piece) >= 6 and sum(1 for b in piece if b < 0x80 and chr(b).isalpha()) >= 3:
                 moved.setdefault(piece, f"{table}:{key}")
     for path in paths:
         with open(path, "rb") as handle:

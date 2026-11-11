@@ -18,6 +18,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tya_uml.h"
 #include "ov02/umn_guno_data_base_get.h"
+#include "x1_text.h"
 /* Buttons that close the analysis window: the original tested them as bits 18, 19 and 21
  * of the doubleword of the held and pressed halfwords, which are pressed L1, R1 and circle. */
 #define PAD_MOVE (PAD_L1 | PAD_R1 | PAD_CIRCLE)
@@ -278,10 +279,8 @@ typedef struct UmnDataBaseKeyWordWork {
 extern UmnGunoDataBase *x1_UmnGunoDataBaseTop;
 /* The help line text of the database screen (msg00.0). */
 static const char *msg00_0_00A106F8;
-extern const char x1_dataBaseRowTagText[];
 extern unsigned short x1_monster_folder[];
 extern int x1_BW3BattleOrDataBase;
-extern const char x1_dataBaseMenuTagText[];
 static const char *text2_2[3];
 extern void x1_MenuModelControl(MenuModelUnit *unit);
 extern void x1_MenuModelUnitBreak(MenuModelUnit *unit);
@@ -290,14 +289,6 @@ extern const char x1_dataBaseEntryDebugFormat[];
 extern const char x1_dataBaseListCursorDebugFormat[];
 extern const char x1_dataBaseColumnRowDebugFormat[];
 extern const char x1_dataBaseMovingDebugFormat[];
-extern const char x1_dataBaseGnosisHelpText[];
-extern const char x1_dataBaseKeywordHelpText[];
-extern const char x1_dataBaseCancelHelpText[];
-extern const char x1_dataBaseZoomOutHintText[];
-extern const char x1_dataBaseZoomInHintText[];
-extern const char x1_dataBaseRotateHintText[];
-extern const char x1_dataBaseTurnMenuOffHintText[];
-extern const char x1_dataBaseAnalysisInfoHintText[];
 
 void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 void x1_eBattleWinOpen3(UmnDataBaseWinParam *param);
@@ -550,7 +541,7 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
             work->rows[i].window.width = width;
             work->rows[i].window.style = work->color;
             work->rows[i].window.y = 80 + (i / 2) * 48;
-            work->rows[i].window.tag_id = x1_dataBaseRowTagText;
+            work->rows[i].window.tag_id = x1_text(X1_TEXT_OV02_DATA_BASE_ROW_TAG_TEXT);
             work->rows[i].window.height = 30;
             work->rows[i].window.x = (i % 2) * (width + 544) - width - 16;
             work->rows[i].window.state = WINDOWDX_STATE_OPEN;
@@ -839,7 +830,7 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
         work->window.width = 125;
         work->window.height = 78;
         work->info.rows = mode;
-        work->window.tag_id = x1_dataBaseMenuTagText;
+        work->window.tag_id = x1_text(X1_TEXT_OV02_DATA_BASE_MENU_TAG_TEXT);
         work->window.close_callback = x1_MenuSelectWindow;
         work->window.close_callback_arg = &work->info;
         work->info.commands = 0;
@@ -1022,7 +1013,6 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
     }
 }
 
-static const char dataBaseNumberTagText[5] = "\x01Num";
 static char msg00_4[16];
 
 /*
@@ -1058,7 +1048,7 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
         x1_eRibbonSet(&work->ribbon, 3);
         work->ribbon.width = 256;
         work->ribbon.height = 24;
-        x1_eTagFontSet(&work->tag, dataBaseNumberTagText);
+        x1_eTagFontSet(&work->tag, x1_text(X1_TEXT_OV02_UMN_GUNO_DATA_BASE_GET_DATA_BASE_NUMBER_TAG_TEXT));
         x1_eNumberSet(&work->number, 0);
         x1_eMessageSet(&work->message, msg00_4);
         work->message.mode = E_MODE_SHOW_START;
@@ -1471,58 +1461,30 @@ void x1_UmnDataBase(void) {
 }
 
 static const char *msg00_1_00A10700[3] = {
-    x1_dataBaseGnosisHelpText,
-    x1_dataBaseKeywordHelpText,
-    x1_dataBaseCancelHelpText,
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_GNOSIS_HELP_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_KEYWORD_HELP_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_CANCEL_HELP_TEXT),
 };
 static const char *text_3_00A10720[5] = {
-    x1_dataBaseZoomOutHintText,     x1_dataBaseZoomInHintText,       x1_dataBaseRotateHintText,
-    x1_dataBaseTurnMenuOffHintText, x1_dataBaseAnalysisInfoHintText,
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_ZOOM_OUT_HINT_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_ZOOM_IN_HINT_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_ROTATE_HINT_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_TURN_MENU_OFF_HINT_TEXT),
+    X1_TEXT_CELL(X1_TEXT_OV02_DATA_BASE_ANALYSIS_INFO_HINT_TEXT),
 };
-static char msg00_4[16] = "\x1E\0Index Search:";
+static char msg00_4[16] = X1_TEXT_ARRAY(X1_TEXT_OV02_UMN_GUNO_DATA_BASE_GET_MSG00_4);
 
-const char x1_dataBaseCancelHelpText[8] = "Cancel.";
+static const char *msg00_0_00A106F8 = X1_TEXT_CELL(X1_TEXT_OV02_DATABASE_TITLE_TEXT);
 
-const char x1_dataBaseKeywordHelpText[48] = "View keywords that you have come across.";
-
-const char x1_dataBaseGnosisHelpText[56] = "View data of all the Gnosis you have encountered.";
-
-const char x1_dataBaseAnalysisInfoHintText[24] = "\036\001\241\247Analysis info";
-
-const char x1_dataBaseTurnMenuOffHintText[24] = "\036\000\241\247Turn menu off";
-
-const char x1_dataBaseRotateHintText[16] = "\0364\241\247Rotate";
-
-const char x1_dataBaseZoomInHintText[16] = "\0365\241\247Zoom in";
-
-const char x1_dataBaseZoomOutHintText[16] = "\0366\241\247Zoom out";
-
-extern const char x1_databaseTitleText[16];
-extern const char x1_databaseCancelLabel[8];
-extern const char x1_databaseKeywordsLabel[16];
-extern const char x1_databaseGnosisLabel[8];
-
-static const char *msg00_0_00A106F8 = x1_databaseTitleText;
-
-static const char *text2_2[3] = {x1_databaseGnosisLabel, x1_databaseKeywordsLabel, x1_databaseCancelLabel};
+static const char *text2_2[3] = {X1_TEXT_CELL(X1_TEXT_OV02_DATABASE_GNOSIS_LABEL),
+                                 X1_TEXT_CELL(X1_TEXT_OV02_DATABASE_KEYWORDS_LABEL),
+                                 X1_TEXT_CELL(X1_TEXT_OV02_DATABASE_CANCEL_LABEL)};
 
 unsigned short x1_monster_folder[128] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-const char x1_databaseTitleText[16] = "Database";
-
-const char x1_dataBaseRowTagText[8] = "No.";
-
-const char x1_databaseCancelLabel[8] = "Cancel";
-
-const char x1_databaseKeywordsLabel[16] = "Keywords";
-
-const char x1_databaseGnosisLabel[8] = "Gnosis";
-
-const char x1_dataBaseMenuTagText[8] = "Menu";
 
 const char x1_dataBaseEntryDebugFormat[8] = "id %2d";
 
@@ -1531,3 +1493,21 @@ const char x1_dataBaseListCursorDebugFormat[8] = "%2d/%2d";
 const char x1_dataBaseColumnRowDebugFormat[16] = "%2d/%2d/";
 
 const char x1_dataBaseMovingDebugFormat[16] = "st=%2d";
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_1_00A10700[0], X1_TEXT_OV02_DATA_BASE_GNOSIS_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_00A10700[1], X1_TEXT_OV02_DATA_BASE_KEYWORD_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_00A10700[2], X1_TEXT_OV02_DATA_BASE_CANCEL_HELP_TEXT),
+    X1_TEXT_POINTER_CELL(text_3_00A10720[0], X1_TEXT_OV02_DATA_BASE_ZOOM_OUT_HINT_TEXT),
+    X1_TEXT_POINTER_CELL(text_3_00A10720[1], X1_TEXT_OV02_DATA_BASE_ZOOM_IN_HINT_TEXT),
+    X1_TEXT_POINTER_CELL(text_3_00A10720[2], X1_TEXT_OV02_DATA_BASE_ROTATE_HINT_TEXT),
+    X1_TEXT_POINTER_CELL(text_3_00A10720[3], X1_TEXT_OV02_DATA_BASE_TURN_MENU_OFF_HINT_TEXT),
+    X1_TEXT_POINTER_CELL(text_3_00A10720[4], X1_TEXT_OV02_DATA_BASE_ANALYSIS_INFO_HINT_TEXT),
+    X1_TEXT_ARRAY_CELL(msg00_4, X1_TEXT_OV02_UMN_GUNO_DATA_BASE_GET_MSG00_4),
+    X1_TEXT_POINTER_CELL(msg00_0_00A106F8, X1_TEXT_OV02_DATABASE_TITLE_TEXT),
+    X1_TEXT_POINTER_CELL(text2_2[0], X1_TEXT_OV02_DATABASE_GNOSIS_LABEL),
+    X1_TEXT_POINTER_CELL(text2_2[1], X1_TEXT_OV02_DATABASE_KEYWORDS_LABEL),
+    X1_TEXT_POINTER_CELL(text2_2[2], X1_TEXT_OV02_DATABASE_CANCEL_LABEL),
+};
+X1_TEXT_CELLS(x1_text_cells)

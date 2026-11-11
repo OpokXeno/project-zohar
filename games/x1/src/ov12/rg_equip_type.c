@@ -5,6 +5,7 @@
 #include "shared.h"
 #include "ov12/rg_equip_type.h"
 #include "ov12/assert_prog.h"
+#include "x1_text.h"
 
 /* Defined here: mount position -> joint id, then the assert and name strings. */
 static int s_aePosToJntID[8] = {0, 2, 4, 1, 3, 5, 6, 7};
@@ -32,9 +33,9 @@ extern const char x1_equipTypeAssertMountCountBelowMax[];    /* mount-count asse
 extern const char x1_equipTypeAssertMountCountNotNegative[]; /* "nMount >= 0" */
 extern const char x1_equipTypeAssertEquipArrayNotNil[];      /* "apEquip != NIL" */
 extern const char x1_equipTypeAssertTypeInRangeLoose[]; /* "RG_EQUIP_TYPE_MIN <= eType && eType < RG_EQUIP_TYPE_NUM" */
-extern const char x1_equipTypeWeaponNameBmp45vx[];      /* weapon name "BMP45VX" */
-extern const char x1_equipTypeWeaponNameSmp53ag[];      /* weapon name "SMP53AG" */
-extern const char x1_equipTypeWeaponNameCb85vx[];       /* weapon name "CB85VX" */
+                                                        /* weapon name "BMP45VX" */
+                                                        /* weapon name "SMP53AG" */
+                                                        /* weapon name "CB85VX" */
 /* The eight mount position names, indexed by the values RgEquipMountPos returns. */
 extern const char x1_equipMountLeftHandText[];
 extern const char x1_equipMountLeftElbowText[];
@@ -245,10 +246,10 @@ int x1_RgEquipMountPos(RgEquip *pEquip, unsigned int eType, int charID, const ch
         ePos = pMount->pos;
     }
     if (charID == 4 && pszWepName != 0) {
-        if (strcmp(pszWepName, x1_equipTypeWeaponNameBmp45vx) == 0 ||
-            strcmp(pszWepName, x1_equipTypeWeaponNameSmp53ag) == 0) {
+        if (strcmp(pszWepName, x1_text(X1_TEXT_OV12_EQUIP_TYPE_WEAPON_NAME_BMP45VX)) == 0 ||
+            strcmp(pszWepName, x1_text(X1_TEXT_OV12_EQUIP_TYPE_WEAPON_NAME_SMP53AG)) == 0) {
             ePos = RG_EQUIP_POS_BACK_RIGHT;
-        } else if (strcmp(pszWepName, x1_equipTypeWeaponNameCb85vx) == 0) {
+        } else if (strcmp(pszWepName, x1_text(X1_TEXT_OV12_EQUIP_TYPE_WEAPON_NAME_CB85VX)) == 0) {
             ePos = RG_EQUIP_POS_BACK_RIGHT;
         }
     }
@@ -300,12 +301,6 @@ const char x1_equipTypeAssertMountCountNotNegative[16] = "nMount >= 0";
 const char x1_equipTypeAssertEquipArrayNotNil[16] = "apEquip != NIL";
 
 const char x1_equipTypeAssertTypeInRangeLoose[56] = "RG_EQUIP_TYPE_MIN <= eType && eType < RG_EQUIP_TYPE_NUM";
-
-const char x1_equipTypeWeaponNameBmp45vx[8] = "BMP45VX";
-
-const char x1_equipTypeWeaponNameSmp53ag[8] = "SMP53AG";
-
-const char x1_equipTypeWeaponNameCb85vx[8] = "CB85VX";
 
 const char x1_equipMountLeftHandText[16] = "left hand";
 

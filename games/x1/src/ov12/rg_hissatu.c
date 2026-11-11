@@ -6,6 +6,7 @@
 #include "ov12/assert_prog.h"
 #include "ov12/rg_hissatu.h"
 #include "ov12/rg_weapon_db.h"
+#include "x1_text.h"
 
 /* Declared here: the assert text of _IsSpecWep, defined at the end of this file. */
 extern const char x1_hissatuAssertNameNotNil[];
@@ -13,15 +14,6 @@ extern const char x1_hissatuAssertNameNotNil[];
 /* Defined here: the assert strings and the weapon database names a special move needs. */
 const char x1_hissatuSourcePath[24] = "../rg_hissatu.euc.c";
 const char x1_hissatuAssertWeaponNotNil[16] = "apWep != NIL";
-const char x1_hissatuWeaponNameLm11vx[8] = "LM11VX";
-const char x1_hissatuWeaponNameShd02ag[8] = "SHD02AG";
-const char x1_hissatuWeaponNameShd12vx[8] = "SHD12VX";
-const char x1_hissatuWeaponNameHg75vx[8] = "HG75VX";
-const char x1_hissatuWeaponNameHg45vx[8] = "HG45VX";
-const char x1_hissatuWeaponNameErVx[8] = "ER-VX";
-const char x1_hissatuWeaponNameBsw13ag[8] = "BSW13AG";
-const char x1_hissatuWeaponNameGrd20ag[8] = "GRD20AG";
-const char x1_hissatuWeaponNameHmr55ag[8] = "HMR55AG";
 
 static int _IsSpecWep(RgWeapon *weapon, const char *weaponName);
 
@@ -90,37 +82,39 @@ int x1_RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_N
     /* Each attack type checks the weapon names, or the unarmed state, for both hands. */
     switch (attackType) {
     case 0:
-        if (_IsSpecWep(weapon1, x1_hissatuWeaponNameLm11vx) != 0) {
-            if (_IsSpecWep(weapon0, x1_hissatuWeaponNameShd02ag) != 0) {
+        if (_IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_LM11VX)) != 0) {
+            if (_IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_SHD02AG)) != 0) {
                 return 1;
             }
-            if (_IsSpecWep(weapon0, x1_hissatuWeaponNameShd12vx) != 0) {
+            if (_IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_SHD12VX)) != 0) {
                 return 1;
             }
         }
         break;
     case 2:
-        if (_IsSpecWep(weapon1, x1_hissatuWeaponNameHg75vx) != 0 || _IsSpecWep(weapon1, x1_hissatuWeaponNameHg45vx) != 0) {
-            if (_IsSpecWep(weapon0, x1_hissatuWeaponNameHg75vx) != 0) {
+        if (_IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HG75VX)) != 0 ||
+            _IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HG45VX)) != 0) {
+            if (_IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HG75VX)) != 0) {
                 return 1;
             }
-            if (_IsSpecWep(weapon0, x1_hissatuWeaponNameHg45vx) != 0) {
+            if (_IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HG45VX)) != 0) {
                 return 1;
             }
         }
         break;
     case 4:
-        if (_IsSpecWep(weapon0, x1_hissatuWeaponNameErVx) != 0) {
-            if (_IsSpecWep(weapon1, x1_hissatuWeaponNameHg75vx) != 0) {
+        if (_IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_ER_VX)) != 0) {
+            if (_IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HG75VX)) != 0) {
                 return 1;
             }
-            if (_IsSpecWep(weapon1, x1_hissatuWeaponNameHg45vx) != 0) {
+            if (_IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HG45VX)) != 0) {
                 return 1;
             }
         }
         break;
     case 5:
-        if (_IsSpecWep(weapon1, x1_hissatuWeaponNameBsw13ag) != 0 && _IsSpecWep(weapon0, x1_hissatuWeaponNameGrd20ag) != 0) {
+        if (_IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_BSW13AG)) != 0 &&
+            _IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_GRD20AG)) != 0) {
             return 1;
         }
         break;
@@ -132,7 +126,8 @@ int x1_RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_N
         }
         break;
     case 1:
-        if (_IsSpecWep(weapon1, x1_hissatuWeaponNameHmr55ag) != 0 && _IsSpecWep(weapon0, x1_hissatuWeaponNameHmr55ag) != 0) {
+        if (_IsSpecWep(weapon1, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HMR55AG)) != 0 &&
+            _IsSpecWep(weapon0, x1_text(X1_TEXT_OV12_HISSATU_WEAPON_NAME_HMR55AG)) != 0) {
             return 1;
         }
         break;
