@@ -230,6 +230,15 @@ void za_reverb_set(ZaBank *b, int core, const ZaReverbParams *params);
  * buffer, and its output keeps reading the buffer, as on the hardware. A core's
  * reverb starts disabled. Thread safety: any thread. */
 void za_reverb_enable(ZaBank *b, int core, bool enable);
+/* A reverb whose input history is silent and whose network has gone a whole turn of its work
+ * buffer without changing a sample repeats that turn exactly, and the mixer then takes the
+ * results it kept instead of running the network again: the output is the same sample for
+ * sample. The shortcut is on in a new bank unless the environment variable
+ * ZOHAR_AUDIO_REVERB_SHORTCUT is "0" (a developer option for checking that sameness).
+ * Thread safety: any thread. */
+void za_bank_set_reverb_shortcut(ZaBank *b, bool on);
+/* Output frames, summed over the cores, that the shortcut gave since the bank was created. */
+uint64_t za_bank_reverb_settled_frames(ZaBank *b);
 
 /* ---- Address callback ---- */
 

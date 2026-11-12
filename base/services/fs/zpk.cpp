@@ -1,4 +1,4 @@
-/* The pack container: writer and memory-mapped reader. */
+/* The pack container: writer and reader. */
 #include "zohar/zfs.h"
 
 #include "zohar/zlog.h"
@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -21,7 +22,6 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -460,13 +460,18 @@ int zpk_writer_finish(ZpkWriter *w) {
 
 /* ---- Reader ---- */
 
+/* The reader takes the pack's bytes with positioned reads into its own buffers. A memory map of
+ * the pack would make every page read, the movies' gigabytes included, count as the process's
+ * resident memory for as long as the system leaves them mapped. Positioned reads leave those
+ * pages in the system's file cache only, and several threads read one pack at the same time
+ * because no read moves a shared file position. */
 struct ZpkPack {
-    const uint8_t *data = nullptr;
     uint64_t size = 0;
     uint64_t generation = 0; /* a number no other pack of this process has had */
 #ifdef _WIN32
     HANDLE file = INVALID_HANDLE_VALUE;
-    HANDLE mapping = nullptr;
+#else
+    int fd = -1;
 #endif
     uint32_t kind = 0;
     uint8_t identity[16] = {};
@@ -476,9 +481,11 @@ struct ZpkPack {
     const uint8_t *record(uint64_t i) const { return &index[i * kRecordSize]; }
 };
 
-static bool map_file(ZpkPack *pack, const char *path) {
+static bool open_file(ZpkPack *pack, const char *path) {
 #ifdef _WIN32
     int wide_length = MultiByteToWideChar(CP_UTF8, 0, path, -1, nullptr, 0);
+    if (wide_length <= 0)
+        return false;
     std::vector<wchar_t> wide(static_cast<size_t>(wide_length));
     MultiByteToWideChar(CP_UTF8, 0, path, -1, wide.data(), wide_length);
     pack->file =
@@ -486,46 +493,61 @@ static bool map_file(ZpkPack *pack, const char *path) {
     if (pack->file == INVALID_HANDLE_VALUE)
         return false;
     LARGE_INTEGER size;
-    if (!GetFileSizeEx(pack->file, &size) || size.QuadPart == 0)
+    if (!GetFileSizeEx(pack->file, &size) || size.QuadPart <= 0)
         return false;
     pack->size = static_cast<uint64_t>(size.QuadPart);
-    pack->mapping = CreateFileMappingW(pack->file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-    if (!pack->mapping)
-        return false;
-    pack->data = static_cast<const uint8_t *>(MapViewOfFile(pack->mapping, FILE_MAP_READ, 0, 0, 0));
-    return pack->data != nullptr;
+    return true;
 #else
-    int fd = open(path, O_RDONLY);
-    if (fd < 0)
+    pack->fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (pack->fd < 0)
         return false;
     struct stat st;
-    if (fstat(fd, &st) != 0 || st.st_size <= 0) {
-        close(fd);
+    if (fstat(pack->fd, &st) != 0 || st.st_size <= 0)
         return false;
-    }
     pack->size = static_cast<uint64_t>(st.st_size);
-    void *map = mmap(nullptr, pack->size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (map == MAP_FAILED)
-        return false;
-    pack->data = static_cast<const uint8_t *>(map);
     return true;
 #endif
+}
+
+/* Reads size bytes at the given position of the pack file. Safe from several threads at once. */
+static bool read_at(const ZpkPack *pack, uint64_t position, void *out, size_t size) {
+    if (position > pack->size || size > pack->size - position)
+        return false;
+    uint8_t *dst = static_cast<uint8_t *>(out);
+    while (size > 0) {
+#ifdef _WIN32
+        /* On a handle opened without FILE_FLAG_OVERLAPPED, ReadFile with an OVERLAPPED record
+         * reads at the record's offset and returns when the read is complete. */
+        DWORD want = static_cast<DWORD>(std::min<size_t>(size, 1u << 30));
+        OVERLAPPED at = {};
+        at.Offset = static_cast<DWORD>(position & 0xFFFFFFFFu);
+        at.OffsetHigh = static_cast<DWORD>(position >> 32);
+        DWORD got = 0;
+        if (!ReadFile(pack->file, dst, want, &got, &at) || got == 0)
+            return false;
+#else
+        ssize_t got = pread(pack->fd, dst, std::min<size_t>(size, 1u << 30), static_cast<off_t>(position));
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            return false;
+#endif
+        dst += got;
+        position += static_cast<uint64_t>(got);
+        size -= static_cast<size_t>(got);
+    }
+    return true;
 }
 
 void zpk_close(ZpkPack *pack) {
     if (!pack)
         return;
 #ifdef _WIN32
-    if (pack->data)
-        UnmapViewOfFile(pack->data);
-    if (pack->mapping)
-        CloseHandle(pack->mapping);
     if (pack->file != INVALID_HANDLE_VALUE)
         CloseHandle(pack->file);
 #else
-    if (pack->data)
-        munmap(const_cast<uint8_t *>(pack->data), pack->size);
+    if (pack->fd >= 0)
+        close(pack->fd);
 #endif
     delete pack;
 }
@@ -542,25 +564,29 @@ ZpkPack *zpk_open(const char *path, int *error) {
         zpk_close(pack);
         return nullptr;
     };
-    if (!map_file(pack, path))
+    if (!open_file(pack, path))
         return fail(Z_ERROR_NOT_FOUND);
-    if (pack->size < kHeaderSize || get_u32(pack->data) != kMagic)
+    uint8_t header[kHeaderSize];
+    if (pack->size < kHeaderSize || !read_at(pack, 0, header, kHeaderSize) || get_u32(header) != kMagic)
         return fail(Z_ERROR_FORMAT);
-    if (get_u32(pack->data + 4) != ZPK_CONTAINER_VERSION)
+    if (get_u32(header + 4) != ZPK_CONTAINER_VERSION)
         return fail(Z_ERROR_UNSUPPORTED);
-    pack->kind = get_u32(pack->data + 8);
-    uint64_t index_offset = get_u64(pack->data + 16);
-    uint64_t index_size = get_u64(pack->data + 24);
-    pack->entry_count = get_u64(pack->data + 32);
-    std::memcpy(pack->identity, pack->data + 40, 16);
-    if (index_offset > pack->size || index_size > pack->size - index_offset)
+    pack->kind = get_u32(header + 8);
+    uint64_t index_offset = get_u64(header + 16);
+    uint64_t index_size = get_u64(header + 24);
+    pack->entry_count = get_u64(header + 32);
+    std::memcpy(pack->identity, header + 40, 16);
+    if (index_offset > pack->size || index_size > pack->size - index_offset || index_size > (1ull << 31))
         return fail(Z_ERROR_CORRUPT);
-    unsigned long long blob_size = ZSTD_getFrameContentSize(pack->data + index_offset, index_size);
+    std::vector<uint8_t> packed_index(static_cast<size_t>(index_size));
+    if (!read_at(pack, index_offset, packed_index.data(), packed_index.size()))
+        return fail(Z_ERROR_IO);
+    unsigned long long blob_size = ZSTD_getFrameContentSize(packed_index.data(), packed_index.size());
     if (blob_size == ZSTD_CONTENTSIZE_ERROR || blob_size == ZSTD_CONTENTSIZE_UNKNOWN || blob_size > (1ull << 31) ||
         pack->entry_count > blob_size / kRecordSize)
         return fail(Z_ERROR_CORRUPT);
     pack->index.resize(blob_size);
-    size_t got = ZSTD_decompress(pack->index.data(), pack->index.size(), pack->data + index_offset, index_size);
+    size_t got = ZSTD_decompress(pack->index.data(), pack->index.size(), packed_index.data(), packed_index.size());
     if (ZSTD_isError(got) || got != blob_size)
         return fail(Z_ERROR_CORRUPT);
     /* Check every record once so that later reads can trust the tables. */
@@ -633,7 +659,8 @@ int64_t zpk_find(const ZpkPack *pack, const char *key, uint32_t tag) {
 namespace {
 
 /* zpk_counters */
-std::atomic<uint64_t> g_reads{0}, g_read_bytes{0}, g_chunks_expanded{0}, g_bytes_expanded{0}, g_expand_ns{0};
+std::atomic<uint64_t> g_reads{0}, g_read_bytes{0}, g_chunks_expanded{0}, g_bytes_expanded{0}, g_expand_ns{0},
+    g_read_ns{0};
 
 uint64_t steady_ns() {
     return static_cast<uint64_t>(
@@ -656,6 +683,7 @@ void zpk_counters(ZpkCounters *out) {
     out->chunks_expanded = g_chunks_expanded.load(std::memory_order_relaxed);
     out->bytes_expanded = g_bytes_expanded.load(std::memory_order_relaxed);
     out->expand_ns = g_expand_ns.load(std::memory_order_relaxed);
+    out->read_ns = g_read_ns.load(std::memory_order_relaxed);
 }
 
 int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, size_t size) {
@@ -663,19 +691,27 @@ int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, si
         return Z_ERROR_RANGE;
     g_reads.fetch_add(1, std::memory_order_relaxed);
     g_read_bytes.fetch_add(size, std::memory_order_relaxed);
+    /* Counts the time of the read on every way out. */
+    struct Timer {
+        uint64_t started = steady_ns();
+        ~Timer() { g_read_ns.fetch_add(steady_ns() - started, std::memory_order_relaxed); }
+    } timer;
     const uint8_t *r = pack->record(index);
     uint64_t entry_size = get_u64(r + 16);
     if (offset > entry_size || size > entry_size - offset)
         return Z_ERROR_RANGE;
     const uint8_t *chunks = &pack->index[get_u64(r + 24)];
     uint8_t *dst = static_cast<uint8_t *>(out);
-    /* The last chunk this thread expanded for a part of it. A file read in small pieces, as the
-     * game reads many of its files, then expands each chunk once instead of once per piece. */
+    /* The last chunk this thread read or expanded for a part of it. A file read in small pieces,
+     * as the game reads many of its files and the movie player its movies, then reads and expands
+     * each chunk once instead of once per piece. */
     struct LastChunk {
         uint64_t generation = 0, file_offset = 0;
         std::vector<uint8_t> data;
     };
     thread_local LastChunk last;
+    /* The stored bytes of a compressed chunk, read from the file before they are expanded. */
+    thread_local std::vector<uint8_t> stored_bytes;
     while (size > 0) {
         uint64_t number = offset / ZPK_CHUNK_SIZE;
         size_t in_chunk = static_cast<size_t>(offset % ZPK_CHUNK_SIZE);
@@ -689,31 +725,45 @@ int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, si
         stored &= ~kChunkRawBit;
         if (file_offset > pack->size || stored > pack->size - file_offset)
             return Z_ERROR_CORRUPT;
-        const uint8_t *src = pack->data + file_offset;
-        if (raw) {
-            if (stored != chunk_size)
-                return Z_ERROR_CORRUPT;
-            std::memcpy(dst, src + in_chunk, n);
-        } else if (in_chunk == 0 && n == chunk_size) {
-            uint64_t started = steady_ns();
-            size_t got = ZSTD_decompress(dst, chunk_size, src, stored);
-            count_expanded(started, chunk_size);
-            if (ZSTD_isError(got) || got != chunk_size)
-                return Z_ERROR_CORRUPT;
+        if (raw && stored != chunk_size)
+            return Z_ERROR_CORRUPT;
+        const bool whole = in_chunk == 0 && n == chunk_size;
+        if (whole && raw) {
+            /* A whole stored chunk goes straight from the file to the caller. */
+            if (!read_at(pack, file_offset, dst, n))
+                return Z_ERROR_IO;
         } else {
-            if (last.generation != pack->generation || last.file_offset != file_offset ||
-                last.data.size() != chunk_size) {
-                last.generation = 0;
-                last.data.resize(chunk_size);
-                uint64_t started = steady_ns();
-                size_t got = ZSTD_decompress(last.data.data(), chunk_size, src, stored);
-                count_expanded(started, chunk_size);
-                if (ZSTD_isError(got) || got != chunk_size)
-                    return Z_ERROR_CORRUPT;
-                last.generation = pack->generation;
-                last.file_offset = file_offset;
+            const bool cached = !whole && last.generation == pack->generation && last.file_offset == file_offset &&
+                                last.data.size() == chunk_size;
+            if (!cached) {
+                uint8_t *target = dst;
+                if (!whole) {
+                    last.generation = 0;
+                    last.data.resize(chunk_size);
+                    target = last.data.data();
+                }
+                if (raw) {
+                    /* Part of a stored chunk: the whole chunk is read once for the pieces that
+                     * follow, as a movie is read, instead of one file read per piece. */
+                    if (!read_at(pack, file_offset, target, chunk_size))
+                        return Z_ERROR_IO;
+                } else {
+                    stored_bytes.resize(stored);
+                    if (!read_at(pack, file_offset, stored_bytes.data(), stored))
+                        return Z_ERROR_IO;
+                    uint64_t started = steady_ns();
+                    size_t got = ZSTD_decompress(target, chunk_size, stored_bytes.data(), stored);
+                    count_expanded(started, chunk_size);
+                    if (ZSTD_isError(got) || got != chunk_size)
+                        return Z_ERROR_CORRUPT;
+                }
+                if (!whole) {
+                    last.generation = pack->generation;
+                    last.file_offset = file_offset;
+                }
             }
-            std::memcpy(dst, last.data.data() + in_chunk, n);
+            if (!whole)
+                std::memcpy(dst, last.data.data() + in_chunk, n);
         }
         dst += n;
         offset += n;

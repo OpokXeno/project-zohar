@@ -2,6 +2,7 @@
 
 #include "za_reverb.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <new>
@@ -526,6 +527,11 @@ ZaBank *za_bank_create(uint32_t sound_memory_size, int voice_count) {
         c.master[1].set(0x3FFF);
     }
     b->cores[1].input_volume[0] = b->cores[1].input_volume[1] = 0x7FFF;
+    const char *shortcut = std::getenv("ZOHAR_AUDIO_REVERB_SHORTCUT");
+    if (shortcut && shortcut[0] == '0') {
+        for (Core &c : b->cores)
+            c.reverb.set_shortcut(false);
+    }
     return b;
 }
 
@@ -698,6 +704,24 @@ void za_reverb_set(ZaBank *b, int core, const ZaReverbParams *params) {
     c.reverb.configure(params->type, params->delay, params->feedback);
     c.depth[0] = params->depth_left;
     c.depth[1] = params->depth_right;
+}
+
+void za_bank_set_reverb_shortcut(ZaBank *b, bool on) {
+    if (!b)
+        return;
+    Guard guard(b->mutex);
+    for (Core &c : b->cores)
+        c.reverb.set_shortcut(on);
+}
+
+uint64_t za_bank_reverb_settled_frames(ZaBank *b) {
+    if (!b)
+        return 0;
+    Guard guard(b->mutex);
+    uint64_t frames = 0;
+    for (const Core &c : b->cores)
+        frames += c.reverb.settled_frames();
+    return frames;
 }
 
 void za_reverb_enable(ZaBank *b, int core, bool enable) {

@@ -1397,6 +1397,113 @@ void test_lock() {
 
 } // namespace
 
+/* The settled shortcut of the reverb gives the output the network gives, sample for sample:
+ * silence before the first sound, a burst, a silence long enough for the network to settle, a
+ * second burst and its tail, on a bank with the shortcut and on one without. */
+void test_reverb_settled() {
+    const int second = ZA_OUTPUT_RATE;
+    int settled_rooms = 0;
+    for (int type = 0; type < ZA_REVERB_TYPE_COUNT; type++) {
+        const bool echo = type == ZA_REVERB_ECHO || type == ZA_REVERB_DELAY;
+        std::vector<int16_t> out[2];
+        uint64_t before_sound = 0, after_tail = 0, total = 0;
+        for (int shortcut = 0; shortcut < 2; shortcut++) {
+            ZaBank *b = new_bank();
+            za_bank_set_reverb_shortcut(b, shortcut != 0);
+            int codes[28];
+            for (int i = 0; i < 28; i++)
+                codes[i] = (i * 5 + 3) % 16 - 8;
+            uint8_t block[16];
+            make_block(block, 1, 1, ZA_BLOCK_END, codes);
+            za_bank_write(b, 0, block, 16);
+            set_voice(b, 0, 0, 0x0800, 0x3000, 0x2000);
+            za_core_switches(b, 0, 0, 0, 1u, 0x00FFFFFFu);
+            ZaReverbParams params = {type, 0x7FFF, 0x6000, echo ? 64 : 0, echo ? 64 : 0};
+            za_reverb_set(b, 0, &params);
+            za_reverb_enable(b, 0, true);
+            render(b, 3 * second, &out[shortcut]);
+            const uint64_t silent = za_bank_reverb_settled_frames(b);
+            for (int burst = 0; burst < 2; burst++) {
+                for (int k = 0; k < 20; k++) {
+                    za_voice_key(b, 1, 0);
+                    render(b, 300, &out[shortcut]);
+                }
+                render(b, burst == 0 ? 12 * second : 3 * second, &out[shortcut]);
+                if (burst == 0 && shortcut)
+                    after_tail = za_bank_reverb_settled_frames(b) - silent;
+            }
+            if (shortcut) {
+                before_sound = silent;
+                total = za_bank_reverb_settled_frames(b);
+            } else {
+                ZTEST_CHECK_EQ(za_bank_reverb_settled_frames(b), 0u);
+            }
+            za_bank_destroy(b);
+        }
+        if (std::getenv("ZA_TEST_VERBOSE"))
+            printf("room %d: settled frames before the sound %llu, in the first tail %llu, in all %llu\n", type,
+                   static_cast<unsigned long long>(before_sound), static_cast<unsigned long long>(after_tail),
+                   static_cast<unsigned long long>(total));
+        ZTEST_CHECK(out[0].size() == out[1].size());
+        ZTEST_CHECK(out[0] == out[1]);
+        ZTEST_CHECK(energy_of(out[0], 3 * second, 4 * second) > 0);
+        /* Before the first sound the network is silent and settles after one turn of its buffer
+         * (2.05 s for the largest rooms). */
+        if (type != ZA_REVERB_OFF)
+            ZTEST_CHECK(before_sound > 0);
+        if (after_tail > 0)
+            settled_rooms++;
+    }
+    /* Some rooms settle again after a sound: their residue stops changing. */
+    ZTEST_CHECK(settled_rooms > 0);
+
+    /* A random sequence of sounds, silences, enables and room changes on both cores. */
+    std::vector<int16_t> out[2];
+    uint64_t settled = 0;
+    for (int shortcut = 0; shortcut < 2; shortcut++) {
+        ZaBank *b = new_bank();
+        za_bank_set_reverb_shortcut(b, shortcut != 0);
+        int codes[28];
+        for (int i = 0; i < 28; i++)
+            codes[i] = (i * 7 + 1) % 16 - 8;
+        uint8_t block[16];
+        make_block(block, 2, 2, ZA_BLOCK_END, codes);
+        za_bank_write(b, 0, block, 16);
+        set_voice(b, 0, 0, 0x0900, 0x2800, 0x3000);
+        set_voice(b, ZA_VOICES_PER_CORE, 0, 0x0700, 0x3000, 0x2000);
+        za_core_switches(b, 0, 0, 0, 1u, 0x00FFFFFFu);
+        za_core_switches(b, 1, 0, 0, 1u, 0x00FFFFFFu);
+        uint32_t seed = 77;
+        auto next = [&](uint32_t range) {
+            seed = seed * 1103515245u + 12345u;
+            return (seed >> 8) % range;
+        };
+        for (int segment = 0; segment < 60; segment++) {
+            const int core = static_cast<int>(next(2));
+            switch (next(5)) {
+            case 0: za_voice_key(b, core == 0 ? 1ull : 1ull << ZA_VOICES_PER_CORE, 0); break;
+            case 1: za_reverb_enable(b, core, next(3) != 0); break;
+            case 2: {
+                const int type = static_cast<int>(next(ZA_REVERB_TYPE_COUNT));
+                ZaReverbParams params = {type, 0x6000, 0x7FFF, 1 + static_cast<int>(next(127)),
+                                         1 + static_cast<int>(next(127))};
+                za_reverb_set(b, core, &params);
+                break;
+            }
+            default: break;
+            }
+            render(b, static_cast<int>(next(3 * second)), &out[shortcut]);
+        }
+        if (shortcut)
+            settled = za_bank_reverb_settled_frames(b);
+        za_bank_destroy(b);
+    }
+    if (std::getenv("ZA_TEST_VERBOSE"))
+        printf("random sequence: %zu frames, %llu settled\n", out[0].size() / 2, static_cast<unsigned long long>(settled));
+    ZTEST_CHECK(out[0] == out[1]);
+    ZTEST_CHECK(settled > 0);
+}
+
 int main() {
     test_create_and_memory();
     test_decode();
@@ -1413,6 +1520,7 @@ int main() {
     test_noise_and_pitch_modulation();
     test_determinism();
     test_reverb();
+    test_reverb_settled();
     test_lock();
     ZTEST_END();
 }

@@ -2,9 +2,12 @@
 #include "zohar/zfs.h"
 #include "ztest.h"
 
+#include <atomic>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using synthetic_iso::pattern;
@@ -93,6 +96,66 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(after.chunks_expanded - before.chunks_expanded >= 1);
         ZTEST_CHECK(after.chunks_expanded - before.chunks_expanded <= chunks);
         ZTEST_CHECK(after.bytes_expanded - before.bytes_expanded <= chunks * ZPK_CHUNK_SIZE);
+        ZTEST_CHECK(after.read_ns > before.read_ns);
+    }
+    /* Reads at any offset, inside a chunk, across one or two chunk borders and up to the end, of
+     * a compressed entry and of an entry stored as it is. */
+    {
+        const uint64_t chunk = ZPK_CHUNK_SIZE;
+        struct Case {
+            const char *key;
+            const std::vector<uint8_t> *data;
+        } cases[] = {{"data\\large.bin", &large}, {"mov\\intro.pss", &movie}};
+        for (const Case &c : cases) {
+            uint64_t index = static_cast<uint64_t>(zpk_find(pack, c.key, 0));
+            const uint64_t size = c.data->size();
+            /* Offset and length, the length cut at the end of the entry. */
+            const uint64_t spans[][2] = {{0, size},     {1, size},        {chunk - 100, 200}, {chunk - 1, 2},
+                                         {chunk, 1},    {chunk - 1, 1},   {12345, 3},         {size - 1, 1},
+                                         {size - 5000, 5000}, {chunk / 2, chunk}, {chunk - 7, chunk + 14},
+                                         {size, 0}};
+            for (const auto &span : spans) {
+                const uint64_t at = span[0];
+                const size_t length = static_cast<size_t>(std::min(span[1], size - at));
+                std::vector<uint8_t> got(length + 1, 0xEE);
+                ZTEST_CHECK_EQ(zpk_read(pack, index, at, got.data(), length), Z_OK);
+                ZTEST_CHECK(std::memcmp(got.data(), c.data->data() + at, length) == 0);
+                ZTEST_CHECK_EQ(got[length], 0xEE); /* nothing written past the request */
+            }
+            uint8_t byte = 0;
+            ZTEST_CHECK_EQ(zpk_read(pack, index, size, &byte, 1), Z_ERROR_RANGE);
+            ZTEST_CHECK_EQ(zpk_read(pack, index, size - 1, &byte, 2), Z_ERROR_RANGE);
+        }
+        /* The large entry spans three chunks and the stored one two: both readings above crossed borders. */
+        ZTEST_CHECK(large.size() > 2 * chunk && movie.size() > chunk);
+    }
+    /* Two threads read pieces of both entries at once, each with its own kept chunk. */
+    {
+        uint64_t large_index = static_cast<uint64_t>(zpk_find(pack, "data\\large.bin", 0));
+        uint64_t movie_index = static_cast<uint64_t>(zpk_find(pack, "mov\\intro.pss", 0));
+        std::atomic<int> wrong{0}, failed{0};
+        auto reader = [&](uint32_t seed) {
+            std::vector<uint8_t> got(70000);
+            for (int i = 0; i < 3000; i++) {
+                seed = seed * 1103515245u + 12345u;
+                const bool use_large = (seed >> 30) & 1;
+                const std::vector<uint8_t> &data = use_large ? large : movie;
+                const uint64_t index = use_large ? large_index : movie_index;
+                seed = seed * 1103515245u + 12345u;
+                const size_t size = 1 + (seed >> 8) % got.size();
+                seed = seed * 1103515245u + 12345u;
+                const size_t offset = (seed >> 4) % (data.size() - size + 1);
+                if (zpk_read(pack, index, offset, got.data(), size) != Z_OK)
+                    failed++;
+                else if (std::memcmp(got.data(), data.data() + offset, size) != 0)
+                    wrong++;
+            }
+        };
+        std::thread first(reader, 11u), second(reader, 29u);
+        first.join();
+        second.join();
+        ZTEST_CHECK_EQ(failed.load(), 0);
+        ZTEST_CHECK_EQ(wrong.load(), 0);
     }
     zpk_close(pack);
 

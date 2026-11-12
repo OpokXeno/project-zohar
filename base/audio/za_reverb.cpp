@@ -133,6 +133,10 @@ void Reverb::configure(int type, int delay, int feedback) {
     position_ = 0;
     odd_ = false;
     input_count_ = output_count_ = 0;
+    settled_ = false;
+    settled_steps_ = 0;
+    silent_frames_ = kInputHistory; /* both histories are cleared below */
+    zero_results_ = kOutputHistory;
     for (int side = 0; side < 2; side++) {
         for (int16_t &v : input_[side])
             v = 0;
@@ -141,6 +145,7 @@ void Reverb::configure(int type, int delay, int feedback) {
     }
     if (type == ZA_REVERB_OFF) {
         buffer_.clear();
+        turn_.clear();
         return;
     }
 
@@ -164,10 +169,16 @@ void Reverb::configure(int type, int delay, int feedback) {
 
     const uint32_t size = kRooms[type].work_bytes / 2u;
     buffer_.assign(size, 0);
+    /* A cleared network with a silent input gives zeros at every position: it is settled. */
+    turn_.assign(static_cast<size_t>(size) * 4u, 0);
+    settled_ = shortcut_;
+    cleared_ = true;
 
     auto at = [&](Field field) { return samples_from_units(f[field]) % size; };
     apf1_delay_ = samples_from_units(f[dAPF1]);
     apf2_delay_ = samples_from_units(f[dAPF2]);
+    apf1_back_ = size - apf1_delay_ % size;
+    apf2_back_ = size - apf2_delay_ % size;
     iir_ = gain(static_cast<uint16_t>(f[vIIR]));
     wall_ = gain(static_cast<uint16_t>(f[vWALL]));
     apf1_gain_ = gain(static_cast<uint16_t>(f[vAPF1]));
@@ -200,16 +211,66 @@ void Reverb::configure(int type, int delay, int feedback) {
     right_.input_gain = gain(static_cast<uint16_t>(f[vRIN]));
 }
 
+/* position_ is below the buffer size and every tap offset below twice the size (the taps that
+ * look back add the size first), so two subtractions at most give what the remainder gives. */
+static inline uint32_t wrap(uint32_t at, uint32_t size) {
+    if (at >= size)
+        at -= size;
+    if (at >= size)
+        at -= size;
+    return at;
+}
+
 int32_t Reverb::read(uint32_t offset) const {
     const uint32_t size = static_cast<uint32_t>(buffer_.size());
-    return buffer_[(position_ + offset) % size];
+    return buffer_[wrap(position_ + offset, size)];
 }
 
 void Reverb::write(uint32_t offset, int32_t value) {
     if (!enabled_)
         return;
     const uint32_t size = static_cast<uint32_t>(buffer_.size());
-    buffer_[(position_ + offset) % size] = static_cast<int16_t>(clamp16(value));
+    int16_t &sample = buffer_[wrap(position_ + offset, size)];
+    const int16_t v = static_cast<int16_t>(clamp16(value));
+    if (sample != v) {
+        sample = v;
+        changed_ = true;
+        cleared_ = false;
+    }
+}
+
+void Reverb::set_enabled(bool enabled) {
+    /* A disabled reverb does not write: the turn it repeats is not the enabled one's, unless the
+     * buffer is still cleared, where a write would write zeros. */
+    if (enabled != enabled_ && !cleared_) {
+        settled_ = false;
+        settled_steps_ = 0;
+    }
+    enabled_ = enabled;
+}
+
+void Reverb::set_shortcut(bool on) {
+    shortcut_ = on;
+    settled_ = false;
+    settled_steps_ = 0;
+}
+
+/* Called after the step made at work buffer position at, with the midpoints that followed it. */
+void Reverb::note_step(uint32_t at, int32_t middle_left, int32_t middle_right) {
+    if (!shortcut_ || changed_ || silent_frames_ < kInputHistory) {
+        settled_steps_ = 0;
+        return;
+    }
+    const uint32_t newest = (output_count_ - 1u) % kOutputHistory;
+    int16_t *entry = &turn_[static_cast<size_t>(at) * 4u];
+    entry[0] = output_[0][newest];
+    entry[1] = output_[1][newest];
+    entry[2] = static_cast<int16_t>(middle_left);
+    entry[3] = static_cast<int16_t>(middle_right);
+    /* A midpoint takes the latest twenty results: the first steps of a quiet run still see
+     * results from before it, so the run must outlast a turn by the output history. */
+    if (++settled_steps_ >= static_cast<uint32_t>(buffer_.size()) + kOutputHistory)
+        settled_ = true;
 }
 
 int32_t Reverb::side_step(const Side &s, int32_t in) {
@@ -231,12 +292,12 @@ int32_t Reverb::side_step(const Side &s, int32_t in) {
     out = clamp16(out);
 
     /* Two all-pass filters in series. */
-    int32_t delayed = read(s.apf1 + size - apf1_delay_ % size);
+    int32_t delayed = read(s.apf1 + apf1_back_);
     out = clamp16(out - ((delayed * apf1_gain_) >> 15));
     write(s.apf1, out);
     out = clamp16(((out * apf1_gain_) >> 15) + delayed);
 
-    delayed = read(s.apf2 + size - apf2_delay_ % size);
+    delayed = read(s.apf2 + apf2_back_);
     out = clamp16(out - ((delayed * apf2_gain_) >> 15));
     write(s.apf2, out);
     out = clamp16(((out * apf2_gain_) >> 15) + delayed);
@@ -248,11 +309,17 @@ void Reverb::step(int32_t in_left, int32_t in_right) {
     output_[0][at] = static_cast<int16_t>(clamp16(side_step(left_, in_left)));
     output_[1][at] = static_cast<int16_t>(clamp16(side_step(right_, in_right)));
     output_count_++;
-    position_ = (position_ + 1) % static_cast<uint32_t>(buffer_.size());
+    position_ = wrap(position_ + 1, static_cast<uint32_t>(buffer_.size()));
+    if (output_[0][at] != 0 || output_[1][at] != 0)
+        zero_results_ = 0;
+    else if (zero_results_ < kOutputHistory)
+        zero_results_++;
 }
 
 /* The filtered input at the newest 48 kHz frame. */
 int32_t Reverb::downsample(int side) const {
+    if (silent_frames_ >= kInputHistory)
+        return 0; /* every tap reads a zero */
     int32_t sum = 0;
     for (int k = 0; k < 39; k++)
         sum += kResampleTaps[k] * input_[side][(input_count_ - 1u - static_cast<uint32_t>(k)) % kInputHistory];
@@ -262,6 +329,8 @@ int32_t Reverb::downsample(int side) const {
 /* The output half way between the 24 kHz results ten and nine steps back: the even taps of
  * the filter over the latest twenty results, with the gain of the zero-stuffed upsampling. */
 int32_t Reverb::upsample_midpoint(int side) const {
+    if (zero_results_ >= 20)
+        return 0; /* every tap reads a zero */
     int32_t sum = 0;
     for (int j = 0; j < 20; j++)
         sum += kResampleTaps[2 * j] * output_[side][(output_count_ - 1u - static_cast<uint32_t>(j)) % kOutputHistory];
@@ -274,16 +343,43 @@ void Reverb::frame(int32_t in_left, int32_t in_right, int32_t *out_left, int32_t
         *out_right = 0;
         return;
     }
+    const int16_t left = static_cast<int16_t>(clamp16(in_left));
+    const int16_t right = static_cast<int16_t>(clamp16(in_right));
+    if (left != 0 || right != 0) {
+        silent_frames_ = 0;
+        settled_ = false;
+        settled_steps_ = 0;
+    } else if (silent_frames_ < kInputHistory) {
+        silent_frames_++;
+    }
     const uint32_t at = input_count_ % kInputHistory;
-    input_[0][at] = static_cast<int16_t>(clamp16(in_left));
-    input_[1][at] = static_cast<int16_t>(clamp16(in_right));
+    input_[0][at] = left;
+    input_[1][at] = right;
     input_count_++;
-    if (odd_) {
+    if (odd_ && settled_) {
+        /* The network would compute what it computed one turn ago at this position. */
+        const int16_t *entry = &turn_[static_cast<size_t>(position_) * 4u];
+        const uint32_t out_at = output_count_ % kOutputHistory;
+        output_[0][out_at] = entry[0];
+        output_[1][out_at] = entry[1];
+        output_count_++;
+        position_ = wrap(position_ + 1, static_cast<uint32_t>(buffer_.size()));
+        if (entry[0] != 0 || entry[1] != 0)
+            zero_results_ = 0;
+        else if (zero_results_ < kOutputHistory)
+            zero_results_++;
+        *out_left = entry[2];
+        *out_right = entry[3];
+        settled_frames_ += 2;
+    } else if (odd_) {
         /* Second frame of a pair: run the network on the filtered input, then output the
          * point half way between the results ten and nine steps back. */
+        const uint32_t step_at = position_;
+        changed_ = false;
         step(downsample(0), downsample(1));
         *out_left = upsample_midpoint(0);
         *out_right = upsample_midpoint(1);
+        note_step(step_at, *out_left, *out_right);
     } else {
         /* First frame: the result nine steps back itself (the filter's centre tap). */
         *out_left = output_[0][(output_count_ - 10u) % kOutputHistory];
