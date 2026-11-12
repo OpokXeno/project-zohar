@@ -106,6 +106,7 @@ void x1_session_main_turn(void *user) {
     (void)user;
     rounds++;
     x1_run_report_frame();
+    zreport_frame(); /* the program's turn counts the report's frames */
     if (rounds >= POLICY_START) {
         step = (rounds - POLICY_START) / POLICY_STEP;
         phase = (rounds - POLICY_START) % POLICY_STEP;

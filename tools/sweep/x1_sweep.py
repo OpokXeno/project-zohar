@@ -13,6 +13,19 @@ The game starts the play session in the scene the way a story jump reaches it (s
 outlives the time limit is stopped (hang), with a backtrace taken through gdb before it is
 killed. A run that dies (crash) is run again under gdb for a backtrace.
 
+The report (one JSON object, base/include/zohar/zreport.h) has the program's members, the same
+for every game: exit_reason, frames, logic_frames, gpu_errors, asserts {invariant, limit,
+original_bug}, draw, vertex_stage, the missing parts (missing_natives: [{name, calls}]),
+stand_ins ([{name, calls, battle_calls, natives: [{name, calls}]}]), problems {errors,
+warnings, notes, list: [{id, severity, count, first_frame, last_frame, title, developer, where,
+details_kept, details: [{text, count}]}]}, debug_actions {session_changes, modified, requests,
+records: [{frame, line, status, changes_game, result}]}, messages_dropped and messages
+([{channel, level, count, battle_count, text}]). The game's section adds Episode I's members
+(games/x1/include/x1_run_report.h): flips, scene_entered, scene_entry_frame, frames_in_game,
+session_ends, frames_by_mode, final_mode, final_event_id, final_script, final_script_kind,
+scripts, scenes, threads, natives, script_faults, battle (null when the battle entry started
+none), end and scene. A run with debug_actions.modified 1 was changed by a debug action.
+
 Output folder (default: x1-sweep in the system temporary folder):
     results.jsonl      one record per scene, the source of everything else (restart point)
     results.csv        one row per scene

@@ -43,7 +43,10 @@ run of the program: hidden, deterministic step mode, one process at a time, the 
 and the frames of each search window captured. A start whose uploads are in the machine's slow
 mode (below 512 MiB/s) or that finds no graphics device is killed and started again, and so is a
 run that takes three times its normal time. The runner waits while more than five game
-processes run on the machine.
+processes run on the machine. Each run also writes the program's run report into its work
+folder (`--report`, report.json: the members are listed in the module text of
+`tools/sweep/x1_sweep.py`, among them `problems` and `debug_actions`); the suite decides
+nothing from it.
 
 ## Alignment and metric
 

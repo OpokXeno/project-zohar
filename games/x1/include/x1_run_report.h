@@ -1,39 +1,19 @@
-/* What an automated run of the game met, written at exit as one JSON object (--report).
+/* The game's part of the report of an automated run (--report, zohar/zreport.h).
  *
- * The report counts, from the start of the session: the warnings and errors of the log by
- * channel and text (fault reports, assertions, renderer notices), the stand-ins of
- * x1_pending.c that were called with their call counts and the script natives they were
- * reached from, the script natives that have no function, and once per frame the game mode,
- * the scene and the script threads that can run. At exit it adds what the last frame drew.
- * The counters of the stand-ins and of the natives run in every session. The rest starts
- * with x1_run_report_start. */
+ * The program writes the report: its own members (frames, graphics errors, assertions, what the
+ * last frame drew, the stand-ins and missing parts of zohar/zdbg_stand_in.h, the problems, the
+ * debug actions and the warnings of the log) and the game's section, which this file fills: the
+ * flips, once per frame the game mode, the scene and the script threads that can run, the
+ * scripts and scenes visited, the script natives called (those without a function go to the
+ * report's "missing_natives" list), the script faults, the battle section, the end of the event
+ * and the scene counters. A battle started by the battle entry is the report's phase "battle":
+ * messages and stand-ins count apart while it runs ("battle_count", "battle_calls"). The
+ * counters of the battle and the scene run in every session; the rest starts with
+ * x1_run_report_start. */
 #ifndef X1_RUN_REPORT_H
 #define X1_RUN_REPORT_H
 
-#include <stdio.h>
-
-/* One stand-in of x1_pending.c. The record is a static of the stand-in. */
-typedef struct X1PendingCall {
-    const char *name;
-    unsigned long count;
-    struct X1PendingCall *next;
-    /* The script natives the stand-in was called from, by name, and how often. */
-    char natives[4][96];
-    unsigned long native_counts[4];
-    const void *last_native; /* the method of the last call, so that a name is built once per change */
-    int last_slot;
-    unsigned long battle_count; /* calls while the battle entry's battle ran */
-} X1PendingCall;
-
-/* Counts a call of the stand-in that owns the record. */
-void x1_pending_called(X1PendingCall *call);
-
-/* The first line of every function stand-in of x1_pending.c. */
-#define X1_PENDING_CALLED()                                                                                            \
-    do {                                                                                                               \
-        static X1PendingCall pending_call_ = {__func__};                                                               \
-        x1_pending_called(&pending_call_);                                                                             \
-    } while (0)
+#include "zohar/zreport.h"
 
 /* ---- The battle section ----
  *
@@ -100,7 +80,7 @@ void x1_run_report_battle_end(int result);
  * the monster set that the battle used. */
 int x1_battle_report_active(void);
 void x1_battle_report_frame(void);
-void x1_battle_report_write(FILE *file, int map, int set);
+void x1_battle_report_write(ZreportWriter *writer, int map, int set);
 
 /* ---- The scene section ----
  *
@@ -164,15 +144,18 @@ void x1_scene_report_frame(int in_game);
 void x1_scene_report_end(int reason, int a, int b);
 unsigned long x1_scene_report_stall_frames(void);
 /* The "end" member and the "movies" member of the report. */
-void x1_scene_report_write_end(FILE *file, unsigned long frames);
-void x1_scene_report_write_movies(FILE *file, unsigned long frames);
+void x1_scene_report_write_end(ZreportWriter *writer, unsigned long frames);
+void x1_scene_report_write_movies(ZreportWriter *writer, unsigned long frames);
 
-/* Starts the counters that need a log sink and a native hook. path is where
- * x1_run_report_write writes. Null does nothing. */
+/* Starts the report for path when the program has not started it yet (a test that runs the game
+ * without the program), then adds the game's section, the phase, the native hook and the list of
+ * missing natives. Null does nothing. */
 void x1_run_report_start(const char *path);
 /* Once per round of the game's threads. */
 void x1_run_report_frame(void);
-/* Writes the report. exit_reason is what the game's run returns. Nothing without a start. */
+/* Writes the report (zreport_write), for a test that runs the game without the program: the
+ * program writes the report itself when the game's run returns. exit_reason is what the game's
+ * run returns. Nothing without a start. */
 void x1_run_report_write(int exit_reason);
 
 #endif

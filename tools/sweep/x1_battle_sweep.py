@@ -51,6 +51,16 @@ A run that outlives the time limit is stopped (hang), with a backtrace taken thr
 that dies (crash) is run again under gdb for a backtrace. A run that could not create its
 graphics device is started again.
 
+The sweep reads the report's members as x1_sweep.py describes them, and above all the game's
+battle section: battle {id, think, set, final_set, map, outcome, result_code, ended,
+turn_limit, begin_frame, first_turn_frame, end_frame, settlement, settlement_frame, turns
+{party, enemies}, units, units_dropped, commands_party, commands_enemies, commands_unknown,
+effects_started, effects_dropped, effects, objects_created, objects_dropped, objects, messages,
+texts, log_dropped, log: [[frame, kind, chara, a, b, c]], asserts, script_faults}. A message
+or a stand-in counts for the battle by its battle_count or battle_calls (the report's phase
+"battle"), and the report's problems and debug_actions sections tell a run that a debug action
+changed.
+
 Output folder (default: x1-battlesweep in the system temporary folder):
     battles.csv          the table of all battle definitions, with the result of each
     results.jsonl        one record per battle, the source of everything else (restart point)

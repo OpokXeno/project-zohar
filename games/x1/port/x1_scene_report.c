@@ -117,52 +117,48 @@ void x1_run_report_movie(const char *name, int event) {
     }
 }
 
-/* A name written into the JSON text: the movie keys are paths of the pack. */
-static void put_name(FILE *file, const char *text) {
-    fputc('"', file);
-    for (; *text; text++) {
-        if (*text == '"' || *text == '\\')
-            fputc('\\', file);
-        if ((unsigned char)*text >= 0x20)
-            fputc(*text, file);
-    }
-    fputc('"', file);
-}
-
-void x1_scene_report_write_end(FILE *file, unsigned long frames_now) {
-    fprintf(file, "  \"end\": {\"asked\": %d, \"reason\": \"%s\", \"frame\": %lu", endAsked, endNames[endReason],
-            endReason != X1_SCENE_END_NONE ? endFrame : frames_now);
+void x1_scene_report_write_end(ZreportWriter *w, unsigned long frames_now) {
+    zreport_begin_object(w, "end", 0);
+    zreport_int(w, "asked", endAsked);
+    zreport_string(w, "reason", endNames[endReason]);
+    zreport_uint(w, "frame", endReason != X1_SCENE_END_NONE ? endFrame : frames_now);
     switch (endReason) {
     case X1_SCENE_END_JUMP:
-        fprintf(file, ", \"target\": %d, \"target_name\": \"%s%04d\", \"entrance\": %d", endA,
-                (endA & 0x10000000) ? "ev" : "cf", (endA & 0x0FFFFFFF) % 10000, endB);
+        zreport_int(w, "target", endA);
+        zreport_stringf(w, "target_name", "%s%04d", (endA & 0x10000000) ? "ev" : "cf", (endA & 0x0FFFFFFF) % 10000);
+        zreport_int(w, "entrance", endB);
         break;
     case X1_SCENE_END_BATTLE:
     case X1_SCENE_END_FIELD_BATTLE:
-        fprintf(file, ", \"battle_map\": %d, \"battle_set\": %d, \"battle_from\": \"%s\"", endA, endB,
-                endReason == X1_SCENE_END_FIELD_BATTLE ? "field" : "script");
+        zreport_int(w, "battle_map", endA);
+        zreport_int(w, "battle_set", endB);
+        zreport_string(w, "battle_from", endReason == X1_SCENE_END_FIELD_BATTLE ? "field" : "script");
         break;
     case X1_SCENE_END_MINIGAME:
-        fprintf(file, ", \"minigame\": %d", endA);
+        zreport_int(w, "minigame", endA);
         break;
     }
-    fprintf(file, ", \"stall_frames\": %lu, \"settle_frames\": %lu},\n", endStall, endSettle);
+    zreport_uint(w, "stall_frames", endStall);
+    zreport_uint(w, "settle_frames", endSettle);
+    zreport_end_object(w);
 }
 
-void x1_scene_report_write_movies(FILE *file, unsigned long frames_now) {
+void x1_scene_report_write_movies(ZreportWriter *w, unsigned long frames_now) {
     int i;
 
-    fprintf(file, "\"movies\": [");
+    zreport_begin_array(w, "movies", 0);
     for (i = 0; i < movieCount; i++) {
         const MovieNote *movie = &movieNotes[i];
 
-        fprintf(file, "%s{\"name\": ", i ? ", " : "");
-        put_name(file, movie->name);
-        fprintf(file,
-                ", \"opens\": %lu, \"failures\": %lu, \"first_frame\": %lu, \"last_frame\": %lu, \"frames_open\": %lu, "
-                "\"open_at_end\": %d}",
-                movie->opens, movie->failures, movie->first_frame, movie->last_frame,
-                movie->frames_open + (movie->open ? frames_now - movie->first_frame : 0), movie->open);
+        zreport_begin_object(w, 0, 0);
+        zreport_string(w, "name", movie->name);
+        zreport_uint(w, "opens", movie->opens);
+        zreport_uint(w, "failures", movie->failures);
+        zreport_uint(w, "first_frame", movie->first_frame);
+        zreport_uint(w, "last_frame", movie->last_frame);
+        zreport_uint(w, "frames_open", movie->frames_open + (movie->open ? frames_now - movie->first_frame : 0));
+        zreport_int(w, "open_at_end", movie->open);
+        zreport_end_object(w);
     }
-    fprintf(file, "]");
+    zreport_end_array(w);
 }

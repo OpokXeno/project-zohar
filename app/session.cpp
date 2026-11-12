@@ -20,6 +20,7 @@
 #include "zohar/zstr.h"
 #include "zohar/zr.h"
 #include "zohar/zr_gpu.h"
+#include "zohar/zreport.h"
 #include "zohar/zrt.h"
 
 #include <imgui.h>
@@ -404,6 +405,7 @@ bool service(void *user) {
     Session *s = static_cast<Session *>(user);
     bool keep_running = true;
     ZpEvent event;
+    zreport_frame();
     while (zp_poll_event(&event))
         keep_running = handle_event(s, event) && keep_running;
     if (keep_running)
@@ -693,7 +695,13 @@ int app_run_session(const AppArgs &args) {
     run.argc = static_cast<int>(game_argv.size());
     run.argv = game_argv.data();
     run.report_path = args.report.empty() ? nullptr : args.report.c_str();
+    /* The run report collects from here on and is written when the game's run returns, before
+     * the renderer finishes, so that its draw counters are those of the last executed frame. */
+    if (run.report_path)
+        zreport_start(run.report_path, s.render);
     int reason = game->run(&run);
+    if (run.report_path)
+        zreport_write(reason);
     /* The game's threads are parked now. The render thread draws and shows the last frame
      * and then waits for the end of the process, holding nothing a frame still needs. */
     zr_context_finish(s.render);

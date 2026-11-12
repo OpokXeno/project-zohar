@@ -239,29 +239,13 @@ void x1_run_report_battle_note(int kind, int chara, int a, int b, int c) {
     note->c = c;
 }
 
-/* A JSON string. The bytes of the game's own encodings are written one by one. */
-static void put_string(FILE *file, const char *text) {
-    const unsigned char *c;
-
-    fputc('"', file);
-    for (c = (const unsigned char *)text; *c; c++) {
-        if (*c == '"' || *c == '\\')
-            fprintf(file, "\\%c", *c);
-        else if (*c < 0x20 || *c >= 0x80)
-            fprintf(file, "\\u%04x", *c);
-        else
-            fputc(*c, file);
-    }
-    fputc('"', file);
-}
-
-void x1_battle_report_write(FILE *file, int map, int set) {
+void x1_battle_report_write(ZreportWriter *w, int map, int set) {
     static const char *const results[] = {"running", "won", "lost", "escaped"};
     const char *outcome;
-    int i, side, first;
+    int i, side;
 
     if (!battle.started) {
-        fprintf(file, "  \"battle\": null,\n");
+        zreport_null(w, "battle");
         return;
     }
     if (!battle.ended && !battle.turn_limit_reached)
@@ -270,63 +254,95 @@ void x1_battle_report_write(FILE *file, int map, int set) {
         outcome = battle.result >= 1 && battle.result <= 3 ? results[battle.result] : "other";
     else
         outcome = battle.turn_limit_reached ? "turn_limit" : "running";
-    fprintf(file, "  \"battle\": {\n    \"id\": \"%d.%d\", \"think\": %d, \"set\": %d, \"final_set\": %d, \"map\": %d,\n",
-            battle.think, battle.set, battle.think, battle.set, set, map);
-    fprintf(file, "    \"outcome\": \"%s\", \"result_code\": %d, \"ended\": %d, \"turn_limit\": %d,\n", outcome,
-            battle.result, battle.ended, battle.turn_limit);
-    fprintf(file,
-            "    \"begin_frame\": %lu, \"first_turn_frame\": %lu, \"end_frame\": %lu, \"settlement\": %d, "
-            "\"settlement_frame\": %lu,\n",
-            battle.begin_frame, battle.first_turn_frame, battle.end_frame, battle.settlement, battle.settlement_frame);
-    fprintf(file, "    \"turns\": {\"party\": %lu, \"enemies\": %lu},\n", battle.turns[0], battle.turns[1]);
-    fprintf(file, "    \"units\": [");
-    for (i = 0; i < battle.unit_count; i++)
-        fprintf(file, "%s{\"side\": %d, \"chara\": %d, \"frame\": %lu}", i ? ", " : "", battle.units[i].side,
-                battle.units[i].chara, battle.units[i].frame);
-    fprintf(file, "], \"units_dropped\": %lu,\n", battle.units_dropped);
+    zreport_begin_object(w, "battle", 1);
+    zreport_stringf(w, "id", "%d.%d", battle.think, battle.set);
+    zreport_int(w, "think", battle.think);
+    zreport_int(w, "set", battle.set);
+    zreport_int(w, "final_set", set);
+    zreport_int(w, "map", map);
+    zreport_string(w, "outcome", outcome);
+    zreport_int(w, "result_code", battle.result);
+    zreport_int(w, "ended", battle.ended);
+    zreport_int(w, "turn_limit", battle.turn_limit);
+    zreport_uint(w, "begin_frame", battle.begin_frame);
+    zreport_uint(w, "first_turn_frame", battle.first_turn_frame);
+    zreport_uint(w, "end_frame", battle.end_frame);
+    zreport_int(w, "settlement", battle.settlement);
+    zreport_uint(w, "settlement_frame", battle.settlement_frame);
+    zreport_begin_object(w, "turns", 0);
+    zreport_uint(w, "party", battle.turns[0]);
+    zreport_uint(w, "enemies", battle.turns[1]);
+    zreport_end_object(w);
+    zreport_begin_array(w, "units", 0);
+    for (i = 0; i < battle.unit_count; i++) {
+        zreport_begin_object(w, 0, 0);
+        zreport_int(w, "side", battle.units[i].side);
+        zreport_int(w, "chara", battle.units[i].chara);
+        zreport_uint(w, "frame", battle.units[i].frame);
+        zreport_end_object(w);
+    }
+    zreport_end_array(w);
+    zreport_uint(w, "units_dropped", battle.units_dropped);
     for (side = 0; side < 2; side++) {
-        fprintf(file, "    \"commands_%s\": {", side ? "enemies" : "party");
-        first = 1;
+        zreport_begin_object(w, side ? "commands_enemies" : "commands_party", 0);
         for (i = 0; i < BATTLE_COMMAND_COUNT; i++) {
-            if (!battle.commands[side][i])
-                continue;
-            fprintf(file, "%s\"%s\": %lu", first ? "" : ", ", battleCommandNames[i], battle.commands[side][i]);
-            first = 0;
+            if (battle.commands[side][i])
+                zreport_uint(w, battleCommandNames[i], battle.commands[side][i]);
         }
-        fprintf(file, "},\n");
+        zreport_end_object(w);
     }
-    fprintf(file, "    \"commands_unknown\": %lu,\n", battle.commands_unknown);
-    fprintf(file, "    \"effects_started\": %lu, \"effects_dropped\": %lu, \"effects\": [", battle.effects_started,
-            battle.effects_dropped);
-    for (i = 0; i < battle.effect_count; i++)
-        fprintf(file, "%s{\"effect\": %d, \"count\": %lu}", i ? ", " : "", battle.effects[i].effect,
-                battle.effects[i].count);
-    fprintf(file, "],\n    \"objects_created\": %lu, \"objects_dropped\": %lu, \"objects\": [", battle.objects_created,
-            battle.objects_dropped);
-    for (i = 0; i < battle.object_count; i++)
-        fprintf(file, "%s{\"type\": %d, \"effect\": %d, \"count\": %lu}", i ? ", " : "", battle.objects[i].type,
-                battle.objects[i].effect, battle.objects[i].count);
-    fprintf(file, "],\n    \"messages\": %lu, \"texts\": [", battle.messages);
-    for (i = 0; i < battle.text_count; i++) {
-        fprintf(file, "%s", i ? ", " : "");
-        put_string(file, battle.texts[i]);
+    zreport_uint(w, "commands_unknown", battle.commands_unknown);
+    zreport_uint(w, "effects_started", battle.effects_started);
+    zreport_uint(w, "effects_dropped", battle.effects_dropped);
+    zreport_begin_array(w, "effects", 0);
+    for (i = 0; i < battle.effect_count; i++) {
+        zreport_begin_object(w, 0, 0);
+        zreport_int(w, "effect", battle.effects[i].effect);
+        zreport_uint(w, "count", battle.effects[i].count);
+        zreport_end_object(w);
     }
-    fprintf(file, "],\n    \"log_dropped\": %lu, \"log\": [", battle.notes_dropped);
+    zreport_end_array(w);
+    zreport_uint(w, "objects_created", battle.objects_created);
+    zreport_uint(w, "objects_dropped", battle.objects_dropped);
+    zreport_begin_array(w, "objects", 0);
+    for (i = 0; i < battle.object_count; i++) {
+        zreport_begin_object(w, 0, 0);
+        zreport_int(w, "type", battle.objects[i].type);
+        zreport_int(w, "effect", battle.objects[i].effect);
+        zreport_uint(w, "count", battle.objects[i].count);
+        zreport_end_object(w);
+    }
+    zreport_end_array(w);
+    zreport_uint(w, "messages", battle.messages);
+    zreport_begin_array(w, "texts", 0);
+    for (i = 0; i < battle.text_count; i++)
+        zreport_string(w, 0, battle.texts[i]);
+    zreport_end_array(w);
+    zreport_uint(w, "log_dropped", battle.notes_dropped);
+    zreport_begin_array(w, "log", 1);
     for (i = 0; i < battle.note_count; i++) {
         const BattleNote *note = &battle.notes[i];
         int kind = note->kind > 0 && note->kind < (int)(sizeof(battleNoteNames) / sizeof(battleNoteNames[0]))
                        ? note->kind
                        : 0;
 
-        fprintf(file, "%s\n      [%lu, \"%s\", %d, %d, %d, %d]", i ? "," : "", note->frame, battleNoteNames[kind],
-                note->chara, note->a, note->b, note->c);
+        zreport_begin_array(w, 0, 0);
+        zreport_uint(w, 0, note->frame);
+        zreport_string(w, 0, battleNoteNames[kind]);
+        zreport_int(w, 0, note->chara);
+        zreport_int(w, 0, note->a);
+        zreport_int(w, 0, note->b);
+        zreport_int(w, 0, note->c);
+        zreport_end_array(w);
     }
-    fprintf(file, "],\n");
-    fprintf(file,
-            "    \"asserts\": {\"invariant\": %llu, \"limit\": %llu, \"original_bug\": %llu}, \"script_faults\": %u\n"
-            "  },\n",
-            battle.asserts_end[0] - battle.asserts_begin[0], battle.asserts_end[1] - battle.asserts_begin[1],
-            battle.asserts_end[2] - battle.asserts_begin[2], battle.script_faults_end - battle.script_faults_begin);
+    zreport_end_array(w);
+    zreport_begin_object(w, "asserts", 0);
+    zreport_uint(w, "invariant", battle.asserts_end[0] - battle.asserts_begin[0]);
+    zreport_uint(w, "limit", battle.asserts_end[1] - battle.asserts_begin[1]);
+    zreport_uint(w, "original_bug", battle.asserts_end[2] - battle.asserts_begin[2]);
+    zreport_end_object(w);
+    zreport_uint(w, "script_faults", battle.script_faults_end - battle.script_faults_begin);
+    zreport_end_object(w);
 }
 
 unsigned int x1_run_report_battle_take_object_types(void) {

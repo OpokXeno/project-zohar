@@ -25,6 +25,10 @@ target_include_directories(test_zdbg_registry PRIVATE ${PROJECT_SOURCE_DIR}/base
 zohar_test(test_zdbg_problems test_zdbg_problems.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
 target_include_directories(test_zdbg_problems PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg ${PROJECT_SOURCE_DIR}/app)
 target_link_libraries(test_zdbg_problems PRIVATE zohar_stb)
+# The run report: its JSON writer, the stand-in service, the messages, a game's section, the
+# problems and debug actions sections.
+zohar_test(test_zreport test_zreport.cpp)
+target_include_directories(test_zreport PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp

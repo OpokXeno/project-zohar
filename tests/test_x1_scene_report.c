@@ -21,14 +21,17 @@ static void check(int condition, const char *what) {
 /* The report's end member, as text. */
 static void end_text(char *text, size_t size, unsigned long frames) {
     FILE *file = tmpfile();
+    ZreportWriter *writer;
     size_t length;
 
     if (!file) {
         text[0] = 0;
         return;
     }
-    x1_scene_report_write_end(file, frames);
-    x1_scene_report_write_movies(file, frames);
+    writer = zreport_writer_create(file);
+    x1_scene_report_write_end(writer, frames);
+    x1_scene_report_write_movies(writer, frames);
+    zreport_writer_finish(writer);
     rewind(file);
     length = fread(text, 1, size - 1, file);
     text[length] = 0;

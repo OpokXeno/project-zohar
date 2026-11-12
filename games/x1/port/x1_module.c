@@ -64,7 +64,7 @@ static int run(const ZGameRunArgs *args) {
     /* The game's own entry: system initialisation, then the thread module runs until the game asks to exit. */
     x1_main(args->argc, (char **)args->argv);
     reason = x1_xglThreadExitReason();
-    x1_run_report_write(reason);
+    /* The program writes the run report when this returns (zreport.h). */
     return reason;
 }
 
