@@ -445,7 +445,7 @@ void stats_turn(Session *s) {
 void draw_performance(void *user) {
     Session *s = static_cast<Session *>(user);
     if (s->perf_rows.empty()) {
-        zdbg_text("measuring...");
+        zdbg_text("%s", "Measuring: the first figures come after one period.");
         return;
     }
     if (!zdbg_begin_table("performance", 2, 0))
