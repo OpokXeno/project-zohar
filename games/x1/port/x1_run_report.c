@@ -382,6 +382,10 @@ void x1_run_report_write(int exit_reason) {
         return;
     }
     memset(&stats, 0, sizeof(stats));
+    /* The scene counters are those of the last executed frame: with a render thread the last
+     * submitted frame is drawn first, so the report is the same with and without it. */
+    if (session && session->render)
+        zr_context_finish(session->render);
     zr_scene_last_stats(&stats);
     x1_SCRIPT_getSlot(0, &slot);
 

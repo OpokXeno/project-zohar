@@ -36,6 +36,7 @@ struct DisplayOptions {
     ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
     ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
+    ZcfgOption *render_thread = nullptr;   /* bool, read when the session starts (session.cpp) */
 };
 
 /* Registers the options in the registry (once per registry) and returns them. */

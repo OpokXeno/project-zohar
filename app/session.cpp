@@ -23,6 +23,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -99,7 +100,8 @@ struct Session {
     uint64_t stats_cpu_start_ns = 0, stats_logic_start = 0, stats_skipped_bytes = 0;
     uint64_t stats_scene_vertices = 0, stats_scene_triangles = 0, stats_scene_us = 0, stats_scene_strips = 0;
     ZpkCounters stats_reads_start = {};
-    std::vector<uint32_t> stats_work_us; /* the work time of each logic frame of the period */
+    std::vector<uint32_t> stats_work_us;    /* the work time of each logic frame of the period */
+    std::vector<uint32_t> stats_present_us; /* the time between two presents, of the period */
     std::string stats_state;             /* the game's state as its statistics text names it */
     bool first_picture_logged = false;
     uint64_t session_start_ns = 0;
@@ -172,12 +174,16 @@ void stats_turn(Session *s) {
         uint32_t discard[64];
         while (zrt_clock_take_work_us(discard, 64) == 64) {
         }
+        while (zr_context_take_present_intervals(s->render, discard, 64) == 64) {
+        }
         return;
     }
     {
         uint32_t taken[256];
         int n = zrt_clock_take_work_us(taken, 256);
         s->stats_work_us.insert(s->stats_work_us.end(), taken, taken + n);
+        n = zr_context_take_present_intervals(s->render, taken, 256);
+        s->stats_present_us.insert(s->stats_present_us.end(), taken, taken + n);
     }
     uint64_t interval = now - s->stats_last_turn_ns;
     s->stats_last_turn_ns = now;
@@ -223,6 +229,25 @@ void stats_turn(Session *s) {
         work_p99 = work[std::min(work.size() - 1, work.size() * 99 / 100)] / 1000.0;
         work_max = work.back() / 1000.0;
     }
+    /* The time between two presents: average, shortest, median, 99th percentile, longest and
+     * the standard deviation, which show how evenly the pictures are paced. */
+    std::vector<uint32_t> &presents = s->stats_present_us;
+    double present_avg = 0, present_min = 0, present_p50 = 0, present_p99 = 0, present_max = 0, present_sd = 0;
+    if (!presents.empty()) {
+        double sum = 0, squares = 0;
+        for (uint32_t p : presents) {
+            sum += p;
+            squares += static_cast<double>(p) * p;
+        }
+        const double n = static_cast<double>(presents.size());
+        std::sort(presents.begin(), presents.end());
+        present_avg = sum / n / 1000.0;
+        present_sd = std::sqrt(std::max(0.0, squares / n - (sum / n) * (sum / n))) / 1000.0;
+        present_min = presents.front() / 1000.0;
+        present_p50 = presents[presents.size() / 2] / 1000.0;
+        present_p99 = presents[std::min(presents.size() - 1, presents.size() * 99 / 100)] / 1000.0;
+        present_max = presents.back() / 1000.0;
+    }
     uint64_t logic = zrt_clock_frame_count();
     double logic_frames = static_cast<double>(std::max<uint64_t>(logic - s->stats_logic_start, 1));
     uint64_t cpu = process_cpu_ns();
@@ -231,7 +256,9 @@ void stats_turn(Session *s) {
     zpk_counters(&reads);
     zlog_write(s->log, ZLOG_INFO,
                "stats: t=%.0fs turns=%llu pictures=%llu logic=%llu turn-ms avg=%.2f max=%.1f "
-               "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
+               "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f "
+               "present-ms avg=%.2f min=%.2f p50=%.2f p99=%.2f max=%.1f sd=%.2f "
+               "cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
                "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
                "textures=%u (%.1fMiB) "
                "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
@@ -240,7 +267,8 @@ void stats_turn(Session *s) {
                static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
                static_cast<unsigned long long>(logic - s->stats_logic_start),
                static_cast<double>(s->stats_turn_sum_ns) / turns / 1e6, static_cast<double>(s->stats_turn_max_ns) / 1e6,
-               work_avg, work_p50, work_p99, work_max, cpu_share * 100.0,
+               work_avg, work_p50, work_p99, work_max, present_avg, present_min, present_p50, present_p99, present_max,
+               present_sd, cpu_share * 100.0,
                static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6,
                static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
                static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
@@ -267,6 +295,7 @@ void stats_turn(Session *s) {
     s->stats_logic_start = logic;
     s->stats_reads_start = reads;
     work.clear();
+    presents.clear();
 }
 
 /* Whether the guide button of a gamepad drives a control of the game in the profile in effect
@@ -374,8 +403,10 @@ void write_picture(const std::string &path, const Picture &picture, int log) {
         zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
 }
 
-/* Writes the captures that are due once the given number of frames has been drawn. A capture
- * whose frame went by between two turns gets the picture of the frame drawn last. */
+/* Writes the captures that are due once the given number of frames has been submitted. A
+ * capture whose frame went by between two turns gets the picture of the frame submitted last.
+ * The read waits for the render thread to draw it, so the picture of frame N is the same with
+ * and without the thread. */
 void take_captures(Session *s, uint64_t frames) {
     Picture picture;
     bool read = false;
@@ -537,6 +568,12 @@ bool service(void *user) {
         if (s->last_turn_ns)
             zdbg_frame_stats_add(s->overlay, now - s->last_turn_ns, 0);
         s->last_turn_ns = now;
+        /* Building the overlay creates, writes and frees its textures on the device, and its
+         * panels read the device's counters: the render thread is idle for it. No frame can be
+         * submitted meanwhile, since the game's threads wait for this turn to end. The overlay
+         * set here goes with every frame after the one just shown, never with half of one. */
+        if (zdbg_overlay_active(s->overlay))
+            zr_context_finish(s->render);
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
     stats_turn(s);
@@ -549,7 +586,7 @@ bool service(void *user) {
     }
     /* Captures of the game target, for checking a run by its pictures. */
     if (!s->capture_path.empty())
-        take_captures(s, zr_context_frames(s->render));
+        take_captures(s, zr_context_submitted(s->render));
     /* A change of a setting, from the settings page or a key, reaches the file at once. */
     settings_autosave_flush(s->autosave);
     zi_frame_advance();
@@ -689,6 +726,7 @@ int app_run_session(const AppArgs &args) {
     render_desc.window_width = drawable_w;
     render_desc.window_height = drawable_h;
     render_desc.backend = zcfg_get_int(display_options.backend);
+    render_desc.threaded = zcfg_get_bool(display_options.render_thread);
     s.render = zr_context_create(&render_desc);
     if (!s.render && render_desc.backend != ZR_GPU_BACKEND_DEFAULT) {
         zlog_write(s.log, ZLOG_WARN, "backend '%s' is not available, using the default",
@@ -700,6 +738,8 @@ int app_run_session(const AppArgs &args) {
         report_start_failure(args, "session.start.no_device", true, s.log);
         return Z_EXIT_ERROR;
     }
+    zlog_write(s.log, ZLOG_INFO, "frames are drawn and shown %s",
+               zr_context_threaded(s.render) ? "by the render thread" : "by the game's thread (video.render_thread off)");
     if (has_surface) {
         s.overlay = zdbg_overlay_create(s.window, zr_context_gpu(s.render));
         zdbg_register_panel(s.overlay, "Scene", zr_scene_inspector_panel, nullptr);
@@ -790,9 +830,12 @@ int app_run_session(const AppArgs &args) {
     s.game = game;
     s.stats_period_ns = static_cast<uint64_t>(args.stats_every) * 1000000000ull;
     int reason = game->run(&run);
+    /* The game's threads are parked now. The render thread draws and shows the last frame
+     * and then waits for the end of the process, holding nothing a frame still needs. */
+    zr_context_finish(s.render);
     /* The run may end right after the frame that a capture asks for. */
     if (!s.capture_path.empty())
-        take_captures(&s, zr_context_frames(s.render));
+        take_captures(&s, zr_context_submitted(s.render));
     if (args.state_hash) {
         /* What two runs of one recording in the step mode must agree on: the frames drawn, the
          * last picture and the game's memory. */

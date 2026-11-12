@@ -4,7 +4,20 @@
  * render thread (or at once, in a context without a thread). States are given in the
  * original's terms and mapped to GPU states inside. 2D coordinates are pixels of the
  * ZR_GAME_WIDTH by ZR_GAME_HEIGHT picture, 0 at its top left: a caller that holds the
- * original's drawing space coordinates subtracts the drawing origin first. */
+ * original's drawing space coordinates subtracts the drawing origin first.
+ *
+ * With a render thread the rules are these. One frame is in flight: zr_frame_submit hands
+ * frame N over once frame N-1 has been executed and presented, so the caller builds the next
+ * frame while the thread draws one, and never runs further ahead. Everything a frame
+ * references is the frame's own once submitted (its arrays, the image work recorded before
+ * it, its scene slot) or lives until the frame after it has been executed (an image given to
+ * zr_image_destroy). Everything that reads a result (zr_target_read and its kin,
+ * zr_context_read_window) and everything that changes what the thread reads outside a frame
+ * (zr_context_resize, zr_context_set_overlay with a list) waits for the submitted frames first,
+ * so it sees the same picture as without the thread. The caller must not submit a frame from
+ * another thread while such a call runs: a program whose threads take turns (zrt_coop) meets
+ * this by making these calls in a turn. Direct use of the device (zr_context_gpu) is allowed
+ * under the same condition, after zr_context_finish. */
 #ifndef ZOHAR_ZR_H
 #define ZOHAR_ZR_H
 
@@ -146,8 +159,11 @@ void zr_context_resize(ZrContext *c, int window_width, int window_height);
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options);
 /* The rectangle of the window that the picture takes with the current options. */
 void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *height);
-/* The overlay drawn over the next presented frames, or null for none. The list is copied.
- * Only for a context without a render thread: the overlay's textures belong to the caller. */
+/* The overlay drawn over the next presented frames, or null for none. The list is copied, and
+ * a list waits for the submitted frames first. The overlay's textures belong to the caller,
+ * who creates, writes and destroys them only with the render thread idle (after
+ * zr_context_finish, with no frame submitted meanwhile), so that a present never sees a
+ * texture of an overlay change half done. */
 void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list);
 /* Reads what the window shows (the picture and the overlay set last) as RGBA bytes, row by row
  * from the top, without presenting. width and height get the window's size. rgba_out may be
@@ -156,11 +172,20 @@ void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list);
 int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out);
 /* Frames executed so far. */
 uint64_t zr_context_frames(ZrContext *c);
+/* Frames submitted so far. A read made now sees the last of them, also with a render thread
+ * that has not executed it yet. */
+uint64_t zr_context_submitted(ZrContext *c);
+/* 1 for a context with a render thread. */
+int zr_context_threaded(ZrContext *c);
+/* Moves up to max of the times between two presents recorded since the last call, in
+ * microseconds and in order, to out_us, and returns their number. At most 8192 are kept. */
+int zr_context_take_present_intervals(ZrContext *c, uint32_t *out_us, int max);
 
 /* Frame. Built on a game thread. */
 ZrFrame *zr_frame_begin(ZrContext *c);
 /* Takes the frame. It is drawn into the game target and shown. In a threaded context this
- * returns when the render thread has taken the frame, not when it is drawn. */
+ * waits until the frame before has been executed and presented, hands the frame over and
+ * returns before it is drawn. */
 void zr_frame_submit(ZrFrame *frame);
 /* The context a frame belongs to. */
 ZrContext *zr_frame_context(ZrFrame *f);

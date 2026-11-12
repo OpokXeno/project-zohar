@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cfenv>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -58,7 +59,8 @@ struct FrameArrays {
     std::vector<uint32_t> indices; /* into vertices */
     std::vector<Cmd> commands;
 };
-const size_t kSpareArrays = 2; /* a frame being drawn and one waiting */
+const size_t kSpareArrays = 2;       /* a frame being drawn and one being built */
+const size_t kPresentHistory = 8192; /* present intervals kept until they are taken */
 
 /* One GPU draw that a state expands to. */
 struct Variant {
@@ -115,6 +117,10 @@ struct ZrFrame {
     std::vector<Variant> variants; /* what the current state expands to, per topology */
     int variants_topology = -1;
     bool hold = false;                       /* the hold switch as it was at submit */
+    /* The float environment (rounding and flushing) of the thread that submitted the frame.
+     * The render thread takes it while it executes the frame, so that the values it computes
+     * for the device are those the submitting thread computes without a render thread. */
+    std::fenv_t float_env = {};
     int blend_lines = 0, blend_weight = 255; /* zr_frame_line_blend as it was at submit */
     bool aux_open = false;                   /* draws go to the auxiliary target */
     int aux_width = 0, aux_height = 0;
@@ -145,6 +151,12 @@ struct ZrContext {
     ZpPacer limiter = {};                                /* render side: the frame limiter */
     uint64_t limiter_num = 0, limiter_den = 0;           /* its period as last set */
     std::atomic<uint64_t> frames{0};
+    std::atomic<uint64_t> submitted{0};
+
+    /* The time between two presents, kept for zr_context_take_present_intervals. */
+    std::mutex present_mutex;
+    std::vector<uint32_t> present_us;
+    uint64_t last_present_ns = 0;
 
     std::mutex options_mutex;
     ZrPresentOptions present = {ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0};
@@ -677,6 +689,13 @@ void ZrContext::execute(ZrFrame *frame) {
         }
         /* A held frame presents the picture shown before it again. */
         zr_gpu_present(gpu, targets[shown_target], &desc);
+        const uint64_t now = zp_time_ns();
+        {
+            std::lock_guard<std::mutex> lock(present_mutex);
+            if (last_present_ns != 0 && present_us.size() < kPresentHistory)
+                present_us.push_back(static_cast<uint32_t>(std::min<uint64_t>((now - last_present_ns) / 1000, UINT32_MAX)));
+            last_present_ns = now;
+        }
     } else {
         zr_gpu_flush(gpu);
     }
@@ -715,7 +734,11 @@ void ZrContext::run() {
             busy = true;
         }
         queue_changed.notify_all();
+        std::fenv_t own;
+        std::fegetenv(&own);
+        std::fesetenv(&frame->float_env);
         execute(frame);
+        std::fesetenv(&own);
         {
             std::lock_guard<std::mutex> lock(queue_mutex);
             busy = false;
@@ -830,7 +853,9 @@ void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *heig
 }
 
 void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list) {
-    ZDBG_ASSERT(!c->threaded || list == nullptr);
+    /* The render thread reads the copied lists while it presents, outside the lock. */
+    if (list != nullptr)
+        zr_context_finish(c);
     std::lock_guard<std::mutex> lock(c->options_mutex);
     c->overlay_set = list != nullptr && list->command_count > 0;
     if (!c->overlay_set)
@@ -864,6 +889,24 @@ int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out
 
 uint64_t zr_context_frames(ZrContext *c) {
     return c->frames.load();
+}
+
+uint64_t zr_context_submitted(ZrContext *c) {
+    return c->submitted.load();
+}
+
+int zr_context_threaded(ZrContext *c) {
+    return c->threaded ? 1 : 0;
+}
+
+int zr_context_take_present_intervals(ZrContext *c, uint32_t *out_us, int max) {
+    std::lock_guard<std::mutex> lock(c->present_mutex);
+    const int n = std::min(max, static_cast<int>(c->present_us.size()));
+    if (n <= 0)
+        return 0;
+    std::copy(c->present_us.begin(), c->present_us.begin() + n, out_us);
+    c->present_us.erase(c->present_us.begin(), c->present_us.begin() + n);
+    return n;
 }
 
 ZrFrame *zr_frame_begin(ZrContext *c) {
@@ -910,13 +953,17 @@ void zr_frame_submit(ZrFrame *frame) {
         frame->image_ops = std::move(c->pending_ops);
         c->pending_ops.clear();
     }
+    c->submitted.fetch_add(1);
     if (!c->threaded) {
         c->execute(frame);
         return;
     }
+    std::fegetenv(&frame->float_env);
     std::unique_lock<std::mutex> lock(c->queue_mutex);
-    /* At most one frame waits behind the one being drawn. */
-    c->queue_changed.wait(lock, [&] { return c->queue.size() < 1; });
+    /* One frame in flight: the frame before has been executed and presented before this one
+     * is handed over. The game builds frame N+1 while the render thread executes frame N and
+     * never runs further ahead, so a picture is shown no later than without the thread. */
+    c->queue_changed.wait(lock, [&] { return c->queue.empty() && !c->busy; });
     c->queue.push_back(frame);
     lock.unlock();
     c->queue_changed.notify_all();
