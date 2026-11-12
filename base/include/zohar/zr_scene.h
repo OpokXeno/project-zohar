@@ -275,6 +275,18 @@ typedef struct ZrDrawItem {
  * UV scroll of the file, a transparency of 1, the default state and no matrices or lights. */
 void zr_draw_item_default(ZrDrawItem *item, ZrModel *model, ZrTextureSet *set, uint32_t block);
 
+/* Where an item's vertex stage ran (ZrSceneItemRecord.stage, ZrSceneStats.items_by_stage): on
+ * the processor because the frame's stage is the processor's, on the card, or on the processor
+ * although the card was asked, by the rule that kept it there. */
+enum {
+    ZR_ITEM_STAGE_PROCESSOR = 0,
+    ZR_ITEM_STAGE_CARD = 1,
+    ZR_ITEM_STAGE_WIDE = 2,   /* its block has wide normals or wide shape targets (console arithmetic) */
+    ZR_ITEM_STAGE_JOINTS = 3, /* its block names a joint beyond the item's matrices */
+    ZR_ITEM_STAGE_ROOM = 4,   /* the card's model arena or the frame's vertex limit had no room */
+    ZR_ITEM_STAGE_COUNT = 5
+};
+
 /* Counters of the scene work done for a frame so far. */
 typedef struct ZrSceneStats {
     uint32_t views;
@@ -295,15 +307,18 @@ typedef struct ZrSceneStats {
     uint32_t highlight_strips;  /* second strips with the highlight alone */
     uint32_t reflection_strips; /* second strips with the reflection map */
     /* The stage on the graphics card (zr_scene_set_vertex_stage). Of vertices_in, the vertices
-     * and strips whose stage the card ran, and the triangles they hold: those are not in
-     * triangles_out, _rejected and _culled, which the card decides. In the comparison the
-     * processor's counters stay whole and these count the work the card did beside it. */
+     * and strips whose stage the card ran, and the triangles they hold. The card decides which of
+     * them are kept and sends its counts back a frame or two later: zr_scene_stats leaves them
+     * out of triangles_out, _rejected and _culled, zr_scene_last_stats has them (after
+     * zr_scene_settle, for the last frame too). In the comparison the processor's counters are
+     * whole and these count the work the card did beside it. */
     uint32_t vertices_card, runs_card, items_card, triangles_card;
     uint32_t blocks_on_card;      /* blocks that went to the card with this frame */
     uint32_t blocks_refused;      /* blocks kept on the processor with this frame (wide normals, no room) */
     uint64_t card_upload_bytes;   /* model arrays copied for the card with this frame */
     uint64_t card_array_bytes;    /* the model arrays held for the card, at the end of the frame */
-    uint64_t card_param_bytes;    /* the views, items, runs and groups of the frame */
+    uint64_t card_param_bytes;    /* the parameter tables of the frame, in bytes */
+    uint32_t items_by_stage[ZR_ITEM_STAGE_COUNT]; /* items drawn, by where their stage ran */
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
@@ -319,11 +334,12 @@ void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
 /* ---- Where the vertex stage runs ----
  *
  * By default the processor runs the stage, inside zr_scene_draw. The graphics card can run it
- * instead for the blocks it has a program for (every program of the families PLAIN, ENV and
- * ADD_ENV, with the joints and the shape blend): the block's arrays go to the card once, when an item first draws it on the card,
- * each frame sends the parameters of its views, items and runs, and the card computes the
- * vertices and the triangles kept in two compute passes before the frame is drawn. Every other
- * block stays on the processor, decided once per block. */
+ * instead, for every program of every family with the joints and the shape blend: the block's
+ * arrays go to the card once, when an item first draws it on the card, each frame sends the
+ * parameters of its views, items and runs, and the card computes the vertices and the triangles
+ * kept in two compute passes before the frame is drawn. A block with wide normals stays on the
+ * processor (decided once per block), and so do an item whose block names a joint beyond the
+ * item's matrices and the runs the card has no room for (ZR_ITEM_STAGE_). */
 enum {
     ZR_VERTEX_STAGE_PRECISE = 0,   /* the processor: the reference */
     ZR_VERTEX_STAGE_FAST = 1,      /* the card with integer arithmetic: the processor's results bit for bit */
@@ -406,6 +422,7 @@ typedef struct ZrSceneItemRecord {
     uint8_t textured;   /* 1 when its first run found its image */
     uint32_t image;     /* the image of the first run in the texture set, or ZR_IMAGE_NONE */
     uint32_t vertices, triangles_in, triangles_out, strips;
+    uint8_t stage; /* ZR_ITEM_STAGE_ */
 } ZrSceneItemRecord;
 
 /* The items of the last frame that was submitted or dropped, in draw order, at most
@@ -415,6 +432,12 @@ typedef struct ZrSceneItemRecord {
 int zr_scene_last_items(ZrSceneItemRecord *out, int capacity);
 /* The counters of that frame. */
 void zr_scene_last_stats(ZrSceneStats *out);
+/* With the stage on the card, the item records and the triangle counters of a frame are
+ * complete once the card's counts came back, a frame or two after it was drawn, and the two
+ * calls above give the newest frame that is complete. This waits for the frames submitted so
+ * far and for their counts, so that they give the last submitted frame. For the thread that
+ * builds frames. */
+void zr_scene_settle(ZrContext *c);
 /* A panel for the debug overlay that lists those items with their family, vertex counts,
  * texture and blend: zdbg_register_panel(overlay, "Scene", zr_scene_inspector_panel, NULL). */
 void zr_scene_inspector_panel(void *user);

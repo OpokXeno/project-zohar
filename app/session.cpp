@@ -318,6 +318,7 @@ void stats_turn(Session *s) {
                "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
                "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) arrays-sent-KiB=%.1f "
                "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
+               "items-on-card=%u kept-wide=%u kept-joints=%u kept-room=%u "
                "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f %s",
                static_cast<double>(now - s->stats_session_start_ns) / 1e9,
                static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
@@ -346,6 +347,8 @@ void stats_turn(Session *s) {
                s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
                                    : 0.0,
                static_cast<unsigned long long>(zr_scene_inherited_state_draws()),
+               scene.items_by_stage[ZR_ITEM_STAGE_CARD], scene.items_by_stage[ZR_ITEM_STAGE_WIDE],
+               scene.items_by_stage[ZR_ITEM_STAGE_JOINTS], scene.items_by_stage[ZR_ITEM_STAGE_ROOM],
                static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
                static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
                static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,

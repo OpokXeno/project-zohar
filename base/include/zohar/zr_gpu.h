@@ -334,6 +334,15 @@ void zr_gpu_compute_record(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *
 void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
                               ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index, uint32_t count,
                               int32_t base_vertex, const ZrGpuDrawParams *params);
+/* A read of size bytes (a multiple of 4) of a buffer of zr_gpu_buffer_create_for that nothing
+ * waits for: the copy is recorded after the work recorded so far, and once the device has run
+ * it (a frame or two later) the bytes can be taken. Returns a ticket, or 0 when the read cannot
+ * be made. A ticket that is not taken is given up when every read-back buffer is in use. */
+uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size);
+/* Takes the bytes of a ticket into out (at most size bytes): Z_OK once they came back,
+ * Z_ERROR_BUSY while they have not, another error when the read failed or the ticket is unknown
+ * (taken, given up, or never made). wait: waits for the device when the copy was submitted. */
+int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t size, int wait);
 
 ZOHAR_EXTERN_C_END
 

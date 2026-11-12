@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <string>
 
@@ -29,9 +30,10 @@ int log_channel() {
 }
 
 /* The outputs of the passes of one variant: the device vertices, the flags and the positions
- * after the shape blend and the joints of the vertex pass, the indices of the triangle pass. */
+ * after the shape blend and the joints of the vertex pass, the indices and the per item triangle
+ * counts of the triangle pass. */
 struct Outputs {
-    ZrGpuBuffer *vertices = nullptr, *flags = nullptr, *positions = nullptr, *indices = nullptr;
+    ZrGpuBuffer *vertices = nullptr, *flags = nullptr, *positions = nullptr, *indices = nullptr, *counts = nullptr;
 };
 
 /* The comparison counters since the start. */
@@ -102,9 +104,20 @@ struct Context {
     ZrGpuBuffer *arena = nullptr;
     ZrGpuBuffer *params = nullptr;
     Outputs out[kVariants];
-    std::vector<uint32_t> words;
+    std::vector<uint32_t> words, zeros;
     /* The comparison's read back outputs. */
     std::vector<uint32_t> read_vertices, read_flags, read_indices;
+    /* The reads of the triangle counts by frame serial: the ticket and the number of items. */
+    std::mutex counts_mutex;
+    struct CountRead {
+        uint64_t ticket;
+        uint32_t items;
+    };
+    std::map<uint64_t, CountRead> count_reads;
+    std::atomic<uint64_t> serials{0};
+    /* The frames whose records wait for their counts, oldest first. */
+    std::mutex deferred_mutex;
+    std::deque<Deferred> deferred;
 };
 
 Context *context_create(ZrGpuDevice *gpu) {
@@ -127,6 +140,7 @@ void context_destroy(Context *c) {
         zr_gpu_buffer_destroy(c->gpu, c->out[v].flags);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].positions);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].indices);
+        zr_gpu_buffer_destroy(c->gpu, c->out[v].counts);
     }
     zr_gpu_buffer_destroy(c->gpu, c->arena);
     zr_gpu_buffer_destroy(c->gpu, c->params);
@@ -157,7 +171,7 @@ bool build(Context *c, int variant) {
     if (c->built[variant] != 0)
         return c->built[variant] > 0;
     c->built[variant] = -1;
-    if (!c->caps.compute || c->caps.max_storage_buffers < 5)
+    if (!c->caps.compute || c->caps.max_storage_buffers < 6)
         return false;
     /* Both passes compute with the operations of the variant (the face test is in the triangle
      * pass). */
@@ -258,6 +272,10 @@ uint64_t frame_vertex_limit(Context *c) {
     return c->limit * 4 / sizeof(ZrGpuVertex);
 }
 
+uint64_t next_serial(Context *c) {
+    return c->serials.fetch_add(1) + 1;
+}
+
 namespace {
 
 /* Writes the frame's uploads and parameters and records the passes of a variant into out. */
@@ -270,16 +288,22 @@ bool record(Context *c, Frame *f, int variant, Outputs &out) {
     grow(d, out.flags, std::max<uint64_t>(f->vertices, 1) * 4, 0);
     grow(d, out.positions, std::max<uint64_t>(f->vertices, 1) * 12, 0);
     grow(d, out.indices, std::max<uint64_t>(f->triangles, 1) * 12, ZR_GPU_BUFFER_INDEX);
-    if (!out.vertices || !out.flags || !out.positions || !out.indices || !c->arena || !c->params)
+    const uint64_t items = f->items.size() / kItemWords;
+    grow(d, out.counts, std::max<uint64_t>(items, 1) * kCounterWords * 4, 0);
+    if (!out.vertices || !out.flags || !out.positions || !out.indices || !out.counts || !c->arena || !c->params)
         return false;
+    /* The counts start from 0. The write lands after the work submitted before, so the read of an
+     * earlier frame's counts still sees that frame's. */
+    c->zeros.assign(static_cast<size_t>(std::max<uint64_t>(items, 1) * kCounterWords), 0);
+    zr_gpu_buffer_write(d, out.counts, 0, c->zeros.data(), c->zeros.size() * 4);
     ZrGpuBuffer *vertex_buffers[5] = {c->params, c->arena, out.vertices, out.flags, out.positions};
-    ZrGpuBuffer *triangle_buffers[5] = {c->params, c->arena, out.flags, out.positions, out.indices};
+    ZrGpuBuffer *triangle_buffers[6] = {c->params, c->arena, out.flags, out.positions, out.indices, out.counts};
     const uint32_t axis = std::max<uint32_t>(c->caps.max_workgroups_per_dimension, 1);
     uint32_t gx = 0, gy = 0;
     split_groups(f->groups.size(), axis, &gx, &gy);
     zr_gpu_compute_record(d, c->vertex_pass[variant], vertex_buffers, 5, gx, gy, 1, 1);
     split_groups((f->vertices + kGroupSize - 1) / kGroupSize, axis, &gx, &gy);
-    zr_gpu_compute_record(d, c->triangle_pass[variant], triangle_buffers, 5, gx, gy, 1, 2);
+    zr_gpu_compute_record(d, c->triangle_pass[variant], triangle_buffers, 6, gx, gy, 1, 2);
     return true;
 }
 
@@ -309,25 +333,32 @@ void execute_before(Context *c, Frame *f) {
     if (f->vertices == 0)
         return;
 
-    /* The parameters: the header, the fog table, the tables. The fog values are those convert
-     * computes, in the float mode of the thread that submitted the frame, which this thread
-     * executes it in. */
+    /* The parameters: the header, the fog and normal tables, the tables of the frame, from the
+     * steadiest to the one that changes most, so that a still scene sends the least. The fog
+     * values are those convert computes, in the float mode of the thread that submitted the
+     * frame, which this thread executes it in. */
     std::vector<uint32_t> &w = c->words;
-    w.assign(kHeaderWords + kFogWords, 0);
+    w.assign(kHeaderWords + kFogWords + kNormalTableWords, 0);
     for (uint32_t i = 0; i < kFogWords; i++)
         w[kHeaderWords + i] = bits_of(static_cast<float>(i) / 255.0f);
+    const float *normal_table = zr_scene_normal_table();
+    for (uint32_t i = 0; i < kNormalTableWords; i++)
+        w[kHeaderWords + kFogWords + i] = bits_of(normal_table[i]);
     auto table = [&w](const std::vector<uint32_t> &t) {
         uint32_t at = static_cast<uint32_t>(w.size());
         w.insert(w.end(), t.begin(), t.end());
         return at;
     };
     w[kHeadFog] = kHeaderWords;
+    w[kHeadNormalTable] = kHeaderWords + kFogWords;
     w[kHeadViews] = table(f->views);
+    w[kHeadLights] = table(f->lights);
+    w[kHeadMaterials] = table(f->materials);
     w[kHeadItems] = table(f->items);
+    w[kHeadItemExtras] = table(f->item_extras);
     w[kHeadRuns] = table(f->runs);
     w[kHeadGroups] = table(f->groups);
-    w[kHeadItemExtras] = table(f->item_extras);
-    w[kHeadRunExtras] = table(f->run_extras);
+    w[kHeadBoneLists] = table(f->bone_lists);
     w[kHeadBones] = table(f->bones);
     w[kHeadGroupCount] = static_cast<uint32_t>(f->groups.size());
     w[kHeadVertices] = f->vertices;
@@ -341,9 +372,38 @@ void execute_before(Context *c, Frame *f) {
         record(c, f, kInteger, c->out[kInteger]);
         if (f->compare_native)
             record(c, f, kNative, c->out[kNative]);
-    } else {
-        record(c, f, f->variant, c->out[0]);
+        return;
     }
+    if (!record(c, f, f->variant, c->out[0]) || f->serial == 0)
+        return;
+    /* The per item counts come back without a wait, for the frame's records. */
+    const uint64_t items = f->items.size() / kItemWords;
+    const uint64_t ticket = items ? zr_gpu_readback_record(d, c->out[0].counts, 0, items * kCounterWords * 4) : 0;
+    if (ticket) {
+        std::lock_guard<std::mutex> lock(c->counts_mutex);
+        /* Reads that were never taken (a frame whose records went elsewhere) are given up. */
+        while (c->count_reads.size() >= 16)
+            c->count_reads.erase(c->count_reads.begin());
+        c->count_reads[f->serial] = {ticket, static_cast<uint32_t>(items)};
+    }
+}
+
+int take_counts(Context *c, uint64_t serial, std::vector<uint32_t> &counts, bool wait) {
+    Context::CountRead read;
+    {
+        std::lock_guard<std::mutex> lock(c->counts_mutex);
+        auto it = c->count_reads.find(serial);
+        if (it == c->count_reads.end())
+            return -1;
+        read = it->second;
+    }
+    counts.resize(static_cast<size_t>(read.items) * kCounterWords);
+    const int result = zr_gpu_readback_take(c->gpu, read.ticket, counts.data(), counts.size() * 4, wait ? 1 : 0);
+    if (result == Z_ERROR_BUSY)
+        return 0;
+    std::lock_guard<std::mutex> lock(c->counts_mutex);
+    c->count_reads.erase(serial);
+    return result == Z_OK ? 1 : -1;
 }
 
 void draw_buffers(Context *c, ZrGpuBuffer **vertices, ZrGpuBuffer **indices) {
@@ -489,22 +549,46 @@ void execute_after(Context *c, Frame *f) {
             }
 }
 
+void defer(Context *c, Deferred &&d) {
+    std::lock_guard<std::mutex> lock(c->deferred_mutex);
+    c->deferred.push_back(std::move(d));
+}
+
+void collect(Context *c, std::vector<Deferred> &out, bool wait) {
+    std::lock_guard<std::mutex> lock(c->deferred_mutex);
+    while (!c->deferred.empty()) {
+        Deferred &d = c->deferred.front();
+        const int result = take_counts(c, d.serial, d.counts, wait);
+        /* The counts come within two frames (the device layer waits for the frame two back), so
+         * a frame that waits longer than eight is given up on. */
+        if (result == 0 && c->deferred.size() <= 8)
+            break;
+        d.state = result == 1 ? 1 : -1;
+        out.push_back(std::move(d));
+        c->deferred.pop_front();
+    }
+}
+
 bool run_now(Context *c, Frame *f, int variant, std::vector<uint32_t> &vertices, std::vector<uint32_t> &flags,
-             std::vector<uint32_t> &indices) {
+             std::vector<uint32_t> &indices, std::vector<uint32_t> &counts) {
     f->compare = false;
     f->variant = variant;
+    f->serial = 0;
     execute_before(c, f);
     Outputs &out = c->out[0];
-    if (!c->vertex_pass[variant] || !out.vertices || !out.flags || !out.indices)
+    if (!c->vertex_pass[variant] || !out.vertices || !out.flags || !out.indices || !out.counts)
         return false;
     const uint64_t outputs = static_cast<uint64_t>(f->vertices) + f->seconds;
+    const uint64_t items = f->items.size() / kItemWords;
     vertices.resize(static_cast<size_t>(outputs) * 8);
     flags.resize(f->vertices);
     indices.resize(static_cast<size_t>(f->triangles) * 3);
+    counts.resize(static_cast<size_t>(items) * kCounterWords);
     return zr_gpu_buffer_read(c->gpu, out.vertices, 0, outputs * 32ull, vertices.data()) == Z_OK &&
            zr_gpu_buffer_read(c->gpu, out.flags, 0, f->vertices * 4ull, flags.data()) == Z_OK &&
            (f->triangles == 0 ||
-            zr_gpu_buffer_read(c->gpu, out.indices, 0, f->triangles * 12ull, indices.data()) == Z_OK);
+            zr_gpu_buffer_read(c->gpu, out.indices, 0, f->triangles * 12ull, indices.data()) == Z_OK) &&
+           (items == 0 || zr_gpu_buffer_read(c->gpu, out.counts, 0, items * kCounterWords * 4, counts.data()) == Z_OK);
 }
 
 void compare_totals(ZrVertexStageCompare *out) {

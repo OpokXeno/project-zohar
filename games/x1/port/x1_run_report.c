@@ -343,6 +343,49 @@ void x1_run_report_frame(void) {
 
 /* ---- Writing ---- */
 
+/* Where the scene's vertex stage ran: the stage in use, the items of the last frame by where
+ * their stage ran (processor, card, and kept on the processor for wide normals, for joints beyond
+ * the item's matrices, for want of room), the vertices of that frame and those on the card, and
+ * in the comparison the totals of the vertices and triangle decisions compared and those that
+ * differ, for the integer passes and the native ones. */
+static void write_vertex_stage(FILE *file, ZrContext *render, const ZrSceneStats *stats) {
+    static const char *const names[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very_fast", "compare"};
+    int stage = render ? zr_scene_vertex_stage(render) : ZR_VERTEX_STAGE_PRECISE;
+    int i;
+
+    if (stage < 0 || stage >= ZR_VERTEX_STAGE_COUNT)
+        stage = ZR_VERTEX_STAGE_PRECISE;
+    fprintf(file, "  \"vertex_stage\": {\"stage\": \"%s\", \"card\": %d, \"items_by_stage\": [", names[stage],
+            render ? zr_scene_vertex_stage_card(render) : -1);
+    for (i = 0; i < ZR_ITEM_STAGE_COUNT; i++)
+        fprintf(file, "%s%u", i ? ", " : "", stats->items_by_stage[i]);
+    fprintf(file, "], \"vertices\": %u, \"vertices_card\": %u", stats->vertices_in, stats->vertices_card);
+    if (stage == ZR_VERTEX_STAGE_COMPARE) {
+        static ZrVertexStageCompare compare;
+        unsigned long long totals[2][4] = {{0}};
+        int family, variant, side;
+
+        zr_scene_vertex_stage_compare(&compare);
+        for (family = 0; family < ZR_FAMILY_COUNT; family++)
+            for (variant = 0; variant < ZR_VSTAGE_VARIANTS; variant++)
+                for (side = 0; side < 2; side++) {
+                    const ZrVertexStageDiff *d =
+                        side ? &compare.native[family][variant] : &compare.integer[family][variant];
+                    totals[side][0] += d->vertices;
+                    totals[side][1] += d->differ;
+                    totals[side][2] += d->triangles;
+                    totals[side][3] += d->triangles_differ;
+                }
+        fprintf(file, ", \"compared_frames\": %llu", (unsigned long long)compare.frames);
+        for (side = 0; side < 2; side++)
+            fprintf(file,
+                    ", \"%s\": {\"vertices\": %llu, \"differ\": %llu, \"triangles\": %llu, \"triangles_differ\": "
+                    "%llu}",
+                    side ? "native" : "integer", totals[side][0], totals[side][1], totals[side][2], totals[side][3]);
+    }
+    fprintf(file, "},\n");
+}
+
 static void put_string(FILE *file, const char *text) {
     const unsigned char *c;
 
@@ -383,9 +426,10 @@ void x1_run_report_write(int exit_reason) {
     }
     memset(&stats, 0, sizeof(stats));
     /* The scene counters are those of the last executed frame: with a render thread the last
-     * submitted frame is drawn first, so the report is the same with and without it. */
+     * submitted frame is drawn first, and with the vertex stage on the card its triangle counts
+     * come back, so the report is the same with and without either. */
     if (session && session->render)
-        zr_context_finish(session->render);
+        zr_scene_settle(session->render);
     zr_scene_last_stats(&stats);
     x1_SCRIPT_getSlot(0, &slot);
 
@@ -434,6 +478,7 @@ void x1_run_report_write(int exit_reason) {
     for (i = 0; i < ZR_FAMILY_COUNT; i++)
         fprintf(file, "%s%u", i ? ", " : "", stats.items_by_family[i]);
     fprintf(file, "]},\n");
+    write_vertex_stage(file, session ? session->render : NULL, &stats);
 
     x1_battle_report_write(file, x1_GameLoopState.encount.map_number, x1_GameLoopState.encount.monster_set_number);
 

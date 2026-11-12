@@ -2050,7 +2050,8 @@ int main(int argc, char **argv) {
             zr_scene_draw(f, &it, 1);
             zr_scene_end_view(f);
             zr_frame_submit(f);
-            zr_context_finish(ctx);
+            /* With the stage on the card the records are complete once the card's counts came. */
+            zr_scene_settle(ctx);
             ZrSceneItemRecord records[4];
             ZTEST_CHECK_EQ(zr_scene_last_items(records, 4), 2);
             ZTEST_CHECK_EQ(zr_scene_last_items(nullptr, 0), 2);
@@ -2059,11 +2060,11 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(records[0].identity == 0x1234 && records[0].pass == 7 && records[0].block == kReflection);
             ZTEST_CHECK(records[0].family == ZR_FAMILY_PLAIN && records[0].variant == ZR_VARIANT_REFLECTION);
             ZTEST_CHECK(records[0].blend == ZR_BLEND_ADD && records[0].drawn == 1 && records[0].joint_mode == 0);
-            /* A strip on the card leaves the counter of kept triangles to the card. */
+            /* A strip on the card has its kept triangles counted by the card. */
             const int stage = zr_scene_vertex_stage(ctx);
-            const bool card_decides = stage == ZR_VERTEX_STAGE_FAST || stage == ZR_VERTEX_STAGE_VERY_FAST;
-            ZTEST_CHECK(records[0].vertices == 3 && records[0].triangles_in == 1 &&
-                        records[0].triangles_out == (card_decides ? 0u : 1u));
+            const bool card = stage != ZR_VERTEX_STAGE_PRECISE;
+            ZTEST_CHECK(records[0].vertices == 3 && records[0].triangles_in == 1 && records[0].triangles_out == 1);
+            ZTEST_CHECK_EQ(records[0].stage, card ? ZR_ITEM_STAGE_CARD : ZR_ITEM_STAGE_PROCESSOR);
             ZTEST_CHECK(records[0].image == ZR_IMAGE_NONE);
             ZTEST_CHECK_STR(records[1].block_name, "skin2");
             ZTEST_CHECK(records[1].drawn == 0 && records[1].joint_mode == 2 && records[1].family == ZR_FAMILY_PROREAL);
@@ -2071,6 +2072,8 @@ int main(int argc, char **argv) {
             zr_scene_last_stats(&last);
             ZTEST_CHECK_EQ(last.items, 2);
             ZTEST_CHECK_EQ(last.items_skipped, 1);
+            ZTEST_CHECK_EQ(last.triangles_out, 1);
+            ZTEST_CHECK_EQ(last.items_by_stage[card ? ZR_ITEM_STAGE_CARD : ZR_ITEM_STAGE_PROCESSOR], 1);
         }
 
         zr_model_close(fmodel);
@@ -2078,10 +2081,13 @@ int main(int argc, char **argv) {
     }
 
     /* ---- Every program the card's stage takes, in every stage ----
-     * Random strips of the families PLAIN, ENV and ADD_ENV with every color program, the joints
-     * for one, two and four entries, the mirror, the normalisation, the point lights, one fog value
-     * per model, both kinds of shape blend, the stored and the computed face test and vertices
-     * outside the clip volume. The same frame is drawn with the stage on the processor, then on
+     * Random strips of every family with every color program: the joints for one, two and four
+     * entries, the mirror, the normalisation, the point lights on the vertex normals, on the
+     * normals before the normalisation (the rigid ADD highlights) and on the normal table, the
+     * front face programs of ADD, the projector with and without the hard step, the silhouette
+     * without the clip test and with its flat alpha, the drop shadow, one fog value per model,
+     * both kinds of shape blend, the stored and the computed face test and vertices outside the
+     * clip volume. The same frame is drawn with the stage on the processor, then on
      * the card with the processor's arithmetic (the picture must be the same to the bit), with the
      * card's own floats (the picture may differ), and in the comparison, which must find no
      * vertex and no triangle decision that differs. A card that cannot run the stage leaves all of
@@ -2124,26 +2130,53 @@ int main(int argc, char **argv) {
             uint8_t shape_kind; /* 0 none, 1 positions and normals, 2 colors */
             uint32_t sides;
             bool mirror, normalize;
+            bool table;     /* normal indices */
+            int projection; /* 0 none, 1 the shade, 2 the hard step */
         };
         const Program programs[] = {
-            {"plainspec", ZR_FAMILY_PLAIN, ZR_VARIANT_SPECULAR, 0, 1, false, true, 0, ZR_SIDES_FRONT, false, true},
+            {"plainspec", ZR_FAMILY_PLAIN, ZR_VARIANT_SPECULAR, 0, 1, false, true, 0, ZR_SIDES_FRONT, false, true, false, 0},
             {"plaintwo", ZR_FAMILY_PLAIN, ZR_VARIANT_SPECULAR_TWO_STRIPS, 0, 1, false, false, 0, ZR_SIDES_BACK, false,
-             false},
-            {"plainrefl", ZR_FAMILY_PLAIN, ZR_VARIANT_REFLECTION, 0, 2, false, false, 0, ZR_SIDES_BOTH, false, true},
-            {"plainshape", ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, 0, 1, false, false, 1, ZR_SIDES_BOTH, false, false},
-            {"mapshape", ZR_FAMILY_PLAIN, ZR_VARIANT_VERTEX_COLOR, 0, 0, true, false, 2, ZR_SIDES_BOTH, false, false},
-            {"envspec", ZR_FAMILY_ENV, ZR_VARIANT_SPECULAR, 2, 1, false, false, 1, ZR_SIDES_FRONT, true, true},
+             false, false, 0},
+            {"plainrefl", ZR_FAMILY_PLAIN, ZR_VARIANT_REFLECTION, 0, 2, false, false, 0, ZR_SIDES_BOTH, false, true, false, 0},
+            {"plainshape", ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, 0, 1, false, false, 1, ZR_SIDES_BOTH, false, false, false, 0},
+            {"mapshape", ZR_FAMILY_PLAIN, ZR_VARIANT_VERTEX_COLOR, 0, 0, true, false, 2, ZR_SIDES_BOTH, false, false, false, 0},
+            {"envspec", ZR_FAMILY_ENV, ZR_VARIANT_SPECULAR, 2, 1, false, false, 1, ZR_SIDES_FRONT, true, true, false, 0},
             {"envtwo", ZR_FAMILY_ENV, ZR_VARIANT_SPECULAR_TWO_STRIPS, 1, 1, false, false, 0, ZR_SIDES_BACK, false,
-             true},
-            {"envcolor", ZR_FAMILY_ENV, ZR_VARIANT_VERTEX_COLOR, 0, 0, false, false, 2, ZR_SIDES_BOTH, false, false},
-            {"envlight", ZR_FAMILY_ENV, ZR_VARIANT_LIGHT, 4, 1, false, false, 0, ZR_SIDES_FRONT, false, false},
-            {"addrefl", ZR_FAMILY_ADD_ENV, ZR_VARIANT_REFLECTION, 4, 2, false, false, 2, ZR_SIDES_BOTH, false, true},
-            {"addlight", ZR_FAMILY_ADD_ENV, ZR_VARIANT_LIGHT, 2, 1, false, false, 1, ZR_SIDES_BACK, true, false},
-            {"addspec", ZR_FAMILY_ADD_ENV, ZR_VARIANT_SPECULAR, 1, 1, false, false, 0, ZR_SIDES_BOTH, false, true},
+             true, false, 0},
+            {"envcolor", ZR_FAMILY_ENV, ZR_VARIANT_VERTEX_COLOR, 0, 0, false, false, 2, ZR_SIDES_BOTH, false, false, false, 0},
+            {"envlight", ZR_FAMILY_ENV, ZR_VARIANT_LIGHT, 4, 1, false, false, 0, ZR_SIDES_FRONT, false, false, false, 0},
+            {"addrefl", ZR_FAMILY_ADD_ENV, ZR_VARIANT_REFLECTION, 4, 2, false, false, 2, ZR_SIDES_BOTH, false, true, false, 0},
+            {"addlight", ZR_FAMILY_ADD_ENV, ZR_VARIANT_LIGHT, 2, 1, false, false, 1, ZR_SIDES_BACK, true, false, false, 0},
+            {"addspec", ZR_FAMILY_ADD_ENV, ZR_VARIANT_SPECULAR, 1, 1, false, false, 0, ZR_SIDES_BOTH, false, true, false, 0},
             {"addtwo", ZR_FAMILY_ADD_ENV, ZR_VARIANT_SPECULAR_TWO_STRIPS, 2, 1, false, false, 0, ZR_SIDES_FRONT,
-             false, false},
+             false, false, false, 0},
             {"addcolor", ZR_FAMILY_ADD_ENV, ZR_VARIANT_VERTEX_COLOR, 4, 0, false, false, 0, ZR_SIDES_BOTH, false,
-             false},
+             false, false, 0},
+            {"addenvmap", ZR_FAMILY_ADD_ENV, ZR_VARIANT_LIGHT, 2, 0, true, false, 0, ZR_SIDES_BOTH, false, false,
+             true, 0},
+            {"rigidfrontspec", ZR_FAMILY_ADD, ZR_VARIANT_SPECULAR, 0, 1, false, true, 0, ZR_SIDES_FRONT, false,
+             true, false, 0},
+            {"rigidfronttwo", ZR_FAMILY_ADD, ZR_VARIANT_SPECULAR_TWO_STRIPS, 0, 1, false, false, 0, ZR_SIDES_FRONT,
+             false, false, false, 0},
+            {"rigidfrontrefl", ZR_FAMILY_ADD, ZR_VARIANT_REFLECTION, 0, 2, false, false, 0, ZR_SIDES_FRONT, false,
+             false, false, 0},
+            {"rigidspec", ZR_FAMILY_ADD, ZR_VARIANT_SPECULAR, 0, 1, false, false, 1, ZR_SIDES_BOTH, false, true, false, 0},
+            {"rigidtwo", ZR_FAMILY_ADD, ZR_VARIANT_SPECULAR_TWO_STRIPS, 0, 1, false, true, 0, ZR_SIDES_BACK, false,
+             false, false, 0},
+            {"rigidrefl", ZR_FAMILY_ADD, ZR_VARIANT_REFLECTION, 0, 2, false, false, 0, ZR_SIDES_BOTH, false, true, false, 0},
+            {"rigidlight", ZR_FAMILY_ADD, ZR_VARIANT_LIGHT, 0, 1, false, false, 0, ZR_SIDES_FRONT, false, false, false, 0},
+            {"rigidmap", ZR_FAMILY_ADD, ZR_VARIANT_VERTEX_COLOR, 0, 0, true, false, 2, ZR_SIDES_BOTH, false, false,
+             true, 0},
+            {"proreal", ZR_FAMILY_PROREAL, ZR_VARIANT_LIGHT, 4, 1, false, false, 0, ZR_SIDES_BOTH, false, true, false,
+             2},
+            {"prorealmap", ZR_FAMILY_PROREAL, ZR_VARIANT_VERTEX_COLOR, 0, 0, true, false, 0, ZR_SIDES_BOTH, false,
+             false, true, 2},
+            {"prorealshade", ZR_FAMILY_PROREAL, ZR_VARIANT_LIGHT, 0, 1, false, false, 0, ZR_SIDES_BOTH, false, false,
+             false, 1},
+            {"silhouette", ZR_FAMILY_TEX_ENV, ZR_VARIANT_LIGHT, 2, 1, false, false, 0, ZR_SIDES_BOTH, false, true, false, 0},
+            {"silhouette4", ZR_FAMILY_TEX_ENV, ZR_VARIANT_LIGHT, 4, 1, false, false, 0, ZR_SIDES_BOTH, false,
+             false, false, 0},
+            {"drop", ZR_FAMILY_DROP, ZR_VARIANT_LIGHT, 1, 1, false, false, 0, ZR_SIDES_BOTH, false, false, false, 0},
         };
         const int kPrograms = static_cast<int>(sizeof(programs) / sizeof(programs[0]));
         const uint32_t kStrip = 60;
@@ -2169,6 +2202,8 @@ int main(int argc, char **argv) {
                 if (pr.faces)
                     for (int k = 0; k < 3; k++)
                         block.face_normals.push_back(random(-1, 1));
+                if (pr.table)
+                    block.normal_indices.push_back(static_cast<uint8_t>(random(0, 120)));
                 if (pr.joint_mode) {
                     for (int k = 0; k < 4; k++) {
                         const float pick = random(0, 4);
@@ -2233,6 +2268,19 @@ int main(int argc, char **argv) {
             lights.point_position[k][2] = random(-1, 1);
         }
         lights.point_count = 2;
+        /* The projected texture: x and y of the picture to 0 to 1, fitted into a window. */
+        ZrProjectionParams shade = {}, step = {};
+        identity(shade.matrix);
+        shade.matrix[0] = 1.0f / 512.0f;
+        shade.matrix[5] = 1.0f / 448.0f;
+        shade.matrix[12] = random(-0.1f, 0.1f);
+        shade.uv_window[0] = 0.125f;
+        shade.uv_window[1] = 0.75f;
+        shade.uv_window[2] = 0.0625f;
+        shade.uv_window[3] = 0.875f;
+        step = shade;
+        shade.kind = ZR_PROJECTION_SHADE;
+        step.kind = ZR_PROJECTION_HARD_STEP;
         lights.ambient[0] = 0.25f;
         lights.ambient[1] = 0.2f;
         lights.ambient[2] = 0.3f;
@@ -2274,6 +2322,8 @@ int main(int argc, char **argv) {
                 it.flags |= ZR_ITEM_MIRROR_Y;
                 it.part_matrix = back;
             }
+            if (pr.projection)
+                it.projection = pr.projection == 2 ? &step : &shade;
         }
         auto draw_all = [&](int stage, std::vector<uint8_t> &picture, ZrSceneStats &stats) {
             zr_scene_set_vertex_stage(ctx, stage, 0);
@@ -2283,7 +2333,7 @@ int main(int argc, char **argv) {
             zr_scene_end_view(f);
             zr_scene_stats(f, &stats);
             zr_frame_submit(f);
-            zr_context_finish(ctx);
+            zr_scene_settle(ctx);
             read();
             picture = pixels;
         };
@@ -2297,8 +2347,11 @@ int main(int argc, char **argv) {
         std::vector<uint8_t> precise, fast, very_fast, compared;
         ZrSceneStats stats_precise, stats_fast, stats_very_fast, stats_compare;
         ZrVertexStageCompare before = {}, after = {};
+        ZrSceneStats last_precise, last_fast;
         draw_all(ZR_VERTEX_STAGE_PRECISE, precise, stats_precise);
+        zr_scene_last_stats(&last_precise);
         draw_all(ZR_VERTEX_STAGE_FAST, fast, stats_fast);
+        zr_scene_last_stats(&last_fast);
         const bool card = zr_scene_vertex_stage(ctx) == ZR_VERTEX_STAGE_FAST;
         draw_all(ZR_VERTEX_STAGE_VERY_FAST, very_fast, stats_very_fast);
         zr_scene_vertex_stage_compare(&before);
@@ -2313,13 +2366,19 @@ int main(int argc, char **argv) {
                     drawn, card ? "runs the stage" : "cannot run the stage", stats_fast.vertices_card,
                     stats_fast.vertices_in, differing(precise, very_fast));
         ZTEST_CHECK(drawn > 20000);
-        ZTEST_CHECK_EQ(stats_precise.highlight_strips, 3u);
+        ZTEST_CHECK_EQ(stats_precise.highlight_strips, 5u);
         ZTEST_CHECK_EQ(differing(precise, fast), 0u);
         ZTEST_CHECK_EQ(differing(precise, compared), 0u);
         if (card) {
             ZTEST_CHECK_EQ(stats_fast.vertices_card, stats_fast.vertices_in);
-            ZTEST_CHECK_EQ(stats_fast.highlight_strips, 3u);
-            ZTEST_CHECK_EQ(stats_fast.reflection_strips, 2u);
+            ZTEST_CHECK_EQ(stats_fast.highlight_strips, 5u);
+            ZTEST_CHECK_EQ(stats_fast.reflection_strips, 4u);
+            /* The card's counts make the counters of the frame whole. */
+            ZTEST_CHECK_EQ(last_fast.triangles_out, last_precise.triangles_out);
+            ZTEST_CHECK_EQ(last_fast.triangles_rejected, last_precise.triangles_rejected);
+            ZTEST_CHECK_EQ(last_fast.triangles_culled, last_precise.triangles_culled);
+            ZTEST_CHECK(last_precise.triangles_culled > 0 && last_precise.triangles_rejected > 0);
+            ZTEST_CHECK_EQ(last_fast.items_by_stage[ZR_ITEM_STAGE_CARD], static_cast<uint32_t>(kPrograms));
             /* The comparison: every program had vertices compared, none differ. */
             for (int b = 0; b < kPrograms; b++) {
                 const Program &pr = programs[b];

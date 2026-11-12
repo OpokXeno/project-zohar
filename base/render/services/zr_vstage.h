@@ -7,15 +7,27 @@
  * frame's first render pass, and draws the runs from the passes' output.
  *
  * Layout of the parameters (words, read by vstage_vertices.wgsl and vstage_triangles.wgsl):
- * a header of 16 words (where the views, items, runs and groups start, the number of groups, the
- * number of vertices, where the fog table starts, the number of runs, where the item and run
- * extensions and the joint matrices start, the number of second-strip vertices), the fog table
- * (256 floats, fog / 255 of convert for each fog byte), then the tables.
+ * a header of 16 words (where each table starts, the number of groups, of vertices, of runs and
+ * of second-strip vertices), then the tables. The fog table (256 floats, fog / 255 of convert for
+ * each fog byte) and the normal table (the 114 unit vectors of the map blocks' normal indices, 3
+ * floats each) come first and do not change; the views, the lights, the materials, the items,
+ * their extensions, the runs, the workgroup table, the joint lists and the joint matrices follow.
+ * Lights, materials and joint matrices are kept once per frame however many items or runs name
+ * them: an item names its light record, a run its material record, and a skinned item lists the
+ * places of its matrices in the frame's matrix table.
+ *
+ * The arrays of a block on the card lie in the model arena with a block record in front of them
+ * (kBlockWords words), written once with the arrays: a run names its block record and its first
+ * vertex within the block.
  *
  * The output vertices: the main vertex of every card vertex in run order, then the vertices of
  * the second strips (the highlight strip of the two-strip programs and the reflection strip),
  * each run's at its place among the second vertices. A second strip is drawn with the indices of
- * its run and a base vertex that leads to its own vertices. */
+ * its run and a base vertex that leads to its own vertices.
+ *
+ * The triangle pass also counts per item the triangles kept, those dropped by the clip rule and
+ * those dropped by the face test. The counts come back to the processor a frame or two later,
+ * without a wait, and complete the item records and the counters of their frame. */
 #ifndef ZOHAR_RENDER_ZR_VSTAGE_H
 #define ZOHAR_RENDER_ZR_VSTAGE_H
 
@@ -26,18 +38,23 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace zr_vstage {
 
 const uint32_t kViewWords = 8;
-const uint32_t kItemWords = 64;
-const uint32_t kRunWords = 20;
+const uint32_t kItemWords = 32;
+const uint32_t kRunWords = 8;
 const uint32_t kItemExtraWords = 48;
-const uint32_t kRunExtraWords = 16;
+const uint32_t kLightWords = 60;
+const uint32_t kMaterialWords = 20;
+const uint32_t kBlockWords = 12;
 const uint32_t kHeaderWords = 16;
 const uint32_t kFogWords = 256;
-const uint32_t kGroupSize = 64; /* invocations of a workgroup of the vertex and triangle passes */
+const uint32_t kNormalTableWords = 114 * 3;
+const uint32_t kCounterWords = 3; /* per item: kept, dropped by the clip rule, dropped by the face test */
+const uint32_t kGroupSize = 64;   /* invocations of a workgroup of the vertex and triangle passes */
 const uint32_t kNone = 0xFFFFFFFFu;
 
 /* Words of the header. */
@@ -51,9 +68,12 @@ enum {
     kHeadFog = 6,
     kHeadRunCount = 7,
     kHeadItemExtras = 8,
-    kHeadRunExtras = 9,
+    kHeadLights = 9,
     kHeadBones = 10,
-    kHeadSeconds = 11
+    kHeadSeconds = 11,
+    kHeadMaterials = 12,
+    kHeadBoneLists = 13,
+    kHeadNormalTable = 14
 };
 /* Words of an item record. */
 enum {
@@ -63,12 +83,10 @@ enum {
     kItemScroll = 18,
     kItemFog = 20,
     kItemMultiply = 24,
-    kItemDirection = 28,
-    kItemColor = 40,
-    kItemAmbient = 52,
-    kItemCamera = 56,
-    kItemExtra = 60,    /* the item's extension, or kNone */
-    kItemFogByte = 61   /* the fog byte of the families with one fog value per model */
+    kItemLight = 28,   /* the item's light record */
+    kItemExtra = 29,   /* the item's extension, or kNone */
+    kItemFogByte = 30, /* the fog byte of the families with one fog value per model */
+    kItemFlatColor = 31
 };
 /* Bits of an item's flags. The program is the ColorProgram of zr_scene.cpp, the blend 1 for
  * colors and 2 for positions and normals, the joint mode that of the block. */
@@ -85,50 +103,75 @@ enum {
     kFlagMirror = 1u << 11,
     kFlagBlendShift = 12, /* 2 bits */
     kFlagLanes3 = 1u << 14,
-    kFlagJointShift = 16 /* 3 bits */
+    kFlagAddRigid = 1u << 15,
+    kFlagJointShift = 16,            /* 3 bits */
+    kFlagFrontPrograms = 1u << 19,   /* the front face programs of the rigid ADD family */
+    kFlagRawPointNormals = 1u << 20, /* the point lights see the normal before the normalisation */
+    kFlagFlat = 1u << 21,            /* one color for every vertex: kItemFlatColor */
+    kFlagNoClipTest = 1u << 22,      /* the silhouette: only a vertex that cannot be divided is left out */
+    kFlagAlpha110 = 1u << 23,        /* the alpha limit of the silhouette, 110 in place of 128 */
+    kFlagHardStep = 1u << 24,        /* the step of the projected texture */
+    kFlagProjector = 1u << 25        /* s and t from the projector: the extension's matrix and window */
 };
 /* Words of an item's extension. */
 enum {
-    kExtBones = 0, /* where the item's joint matrices start in the joint table */
+    kExtBones = 0, /* where the item's list of joint matrices starts among the joint lists */
     kExtBoneCount = 1,
-    kExtPointCount = 2,
     kExtShapeShift = 3, /* the whole part of the shape weight, as an integer */
     kExtShapeFraction = 4,
     kExtShapeRest = 5,
     kExtRotation = 6, /* 1 when the reflection is turned */
-    kExtPointPosition = 8,
-    kExtPointColor = 20,
-    kExtReflectionWindow = 32,
-    kExtReflectionRotation = 36
+    kExtReflectionWindow = 8,
+    kExtReflectionRotation = 12,
+    kExtProjector = 24,
+    kExtProjectionWindow = 40
+};
+/* Words of a light record. */
+enum {
+    kLightDirection = 0, /* 3 directions of 4 words */
+    kLightColor = 12,    /* 3 colors of 4 words */
+    kLightAmbient = 24,
+    kLightCamera = 28,
+    kLightPointPosition = 32,
+    kLightPointColor = 44,
+    kLightPointCount = 56
+};
+/* Words of a material record: what draw_item derives per run from the material and the item. */
+enum {
+    kMatColor = 0, /* the material color times the multiply color, lane w the alpha */
+    kMatMap = 4,   /* u scale, u offset, v scale, v offset */
+    kMatSpecular = 8,
+    kMatSquarings = 11,
+    kMatSpecularColor = 12,
+    kMatReflectionMap = 15,
+    kMatReflectionColor = 19
+};
+/* Words of a block record in the arena: where the block's arrays are (kNone for one it lacks). */
+enum {
+    kBlockPositions = 0,
+    kBlockTexT = 1,
+    kBlockNormals = 2,
+    kBlockColors = 3,
+    kBlockColorKind = 4, /* 0 none, 1 floats, 2 bytes, 3 signed bytes */
+    kBlockFaceNormals = 5,
+    kBlockJointIndices = 6,
+    kBlockJointWeights = 7,
+    kBlockMorph = 8,
+    kBlockMorphQuadwords = 9, /* shape target quadwords per vertex */
+    kBlockNormalIndices = 10  /* a byte address (4 times the word), or kNone */
 };
 /* Words of a run record. */
 enum {
     kRunItem = 0,
     kRunCount = 1,
     kRunFirst = 2,
-    kRunPositions = 3,
-    kRunTexT = 4,
-    kRunNormals = 5,
-    kRunColors = 6,
-    kRunColorKind = 7,
-    kRunFaceNormals = 8,
-    kRunMaterial = 9,
-    kRunMap = 13,
-    kRunFaceMode = 17,
-    kRunExtra = 18, /* the run's extension, or kNone */
-    kRunSecond = 19 /* where the second strip's vertices start among the second vertices, or kNone */
-};
-/* Words of a run's extension. */
-enum {
-    kRunJointIndices = 0,
-    kRunJointWeights = 1,
-    kRunMorph = 2,          /* the run's shape targets in the arena */
-    kRunMorphQuadwords = 3, /* how many of them the run reads */
-    kRunSpecular = 4,
-    kRunSquarings = 7,
-    kRunReflectionMap = 8,
-    kRunReflectionColor = 12,
-    kRunSecondKind = 13 /* 1 the highlight strip, 2 the reflection strip */
+    kRunBlock = 3, /* the block record in the arena */
+    kRunLocal = 4, /* the run's first vertex within its block */
+    kRunMaterial = 5,
+    kRunModes = 6, /* bits 0 and 1 the face mode (0 none, 1 stored face normals, 2 from the
+                    * positions), bits 2 and 3 the second strip (1 the highlight strip, 2 the
+                    * reflection strip) */
+    kRunSecond = 7 /* where the second strip's vertices start among the second vertices, or kNone */
 };
 
 enum Variant { kInteger = 0, kNative = 1, kVariants = 2 };
@@ -142,17 +185,22 @@ struct Upload {
 /* What one frame gives to the card. Built by the thread that builds the frame and owned by the
  * frame, read by the thread that executes it. */
 struct Frame {
-    int variant = kInteger;          /* the variant whose output is drawn, or the compared one */
-    bool compare = false;            /* the processor's vertices are drawn, the card's are compared */
-    bool compare_native = false;     /* the native variant is computed and compared as well */
-    std::vector<Upload> uploads;     /* arrays of blocks that went to the card with this frame */
-    uint64_t arena_words = 0;        /* the arena the uploads and the runs need */
+    int variant = kInteger;      /* the variant whose output is drawn, or the compared one */
+    bool compare = false;        /* the processor's vertices are drawn, the card's are compared */
+    bool compare_native = false; /* the native variant is computed and compared as well */
+    uint64_t serial = 0;         /* the frame's number among the frames with card work, from 1 */
+    std::vector<Upload> uploads; /* arrays of blocks that went to the card with this frame */
+    uint64_t arena_words = 0;    /* the arena the uploads and the runs need */
     /* The tables. groups: for each workgroup of 64 vertices, the run that holds its first. */
     std::vector<uint32_t> views, items, runs, groups;
-    /* The extensions of items and runs that need more than the base record, and the joint
-     * matrices of the skinned items. */
-    std::vector<uint32_t> item_extras, run_extras, bones;
-    size_t last_bone_words = 0; /* the words of the last item's matrices at the end of bones */
+    /* The extensions of items that need more than the base record, the light and material
+     * records, the joint matrices and the lists of the skinned items. */
+    std::vector<uint32_t> item_extras, lights, materials, bones, bone_lists;
+    /* The records by the hash of their words, for the frame's other users of the same. */
+    std::unordered_map<uint64_t, uint32_t> light_index, material_index, bone_index;
+    /* The list of the last skinned item, which the next item with the same matrices takes too. */
+    uint32_t last_bone_list = kNone, last_bone_count = 0;
+    std::vector<float> last_bones;
     uint32_t vertices = 0, triangles = 0, seconds = 0;
     /* The comparison: the processor's device vertices, its flags (bit 0 outside the clip
      * volume, bit 1 dropped by the face test) and the family and variant of each run. */
@@ -167,9 +215,16 @@ struct Frame {
         runs.clear();
         groups.clear();
         item_extras.clear();
-        run_extras.clear();
+        lights.clear();
+        materials.clear();
         bones.clear();
-        last_bone_words = 0;
+        bone_lists.clear();
+        light_index.clear();
+        material_index.clear();
+        bone_index.clear();
+        last_bone_list = kNone;
+        last_bone_count = 0;
+        last_bones.clear();
         vertices = triangles = seconds = 0;
         expected.clear();
         expected_second.clear();
@@ -177,6 +232,7 @@ struct Frame {
         run_family.clear();
         run_variant.clear();
         compare = compare_native = false;
+        serial = 0;
         variant = kInteger;
     }
 };
@@ -208,6 +264,8 @@ uint64_t arena_live_words(Context *c);
 uint64_t arena_size_words(Context *c);
 /* Largest number of vertices one frame may give the card. */
 uint64_t frame_vertex_limit(Context *c);
+/* The serial of the next frame with card work, from 1. For the thread that builds frames. */
+uint64_t next_serial(Context *c);
 
 /* For the thread that executes frames. Before the frame's first render pass: the uploads, the
  * parameters and the passes. */
@@ -217,11 +275,34 @@ void draw_buffers(Context *c, ZrGpuBuffer **vertices, ZrGpuBuffer **indices);
 /* After the frame's work was submitted: the comparison of a compare frame (it waits for the card). */
 void execute_after(Context *c, Frame *f);
 
+/* The triangle counts of a frame's card items (kCounterWords per item, in the order of the
+ * frame's card items), by the frame's serial: 1 when they came back and are in counts, 0 while
+ * they have not, -1 when they will not come (no counts were recorded for that serial, or their
+ * read failed). With wait the call waits for the device. For the thread that executes frames,
+ * or another thread while that one is idle. */
+int take_counts(Context *c, uint64_t serial, std::vector<uint32_t> &counts, bool wait);
+
+/* A frame's item records and counters that wait for the card's triangle counts. */
+struct Deferred {
+    uint64_t serial = 0;   /* the frame's card serial */
+    uint64_t sequence = 0; /* the frame's place among all frames, for the newest-first rule */
+    std::vector<ZrSceneItemRecord> records;
+    ZrSceneStats stats = {};
+    std::vector<uint32_t> item_records; /* per card item, its record or kNone */
+    std::vector<uint32_t> counts;       /* kCounterWords per card item, once they came */
+    int state = 0;                      /* 1 the counts came, -1 they will not */
+};
+/* Keeps a frame's records until its counts come. */
+void defer(Context *c, Deferred &&d);
+/* Moves the kept frames whose counts came back, or will not come, into out, oldest first. With
+ * wait, waits for all of them. The threads of take_counts. */
+void collect(Context *c, std::vector<Deferred> &out, bool wait);
+
 /* Runs a frame's passes at once and reads the outputs back: device vertices (8 words each, the
- * main vertices and then the second vertices), flag words and indices. For the self-test, with
- * the render thread idle. */
+ * main vertices and then the second vertices), flag words, indices and the per item counts. For
+ * the self-test, with the render thread idle. */
 bool run_now(Context *c, Frame *f, int variant, std::vector<uint32_t> &vertices, std::vector<uint32_t> &flags,
-             std::vector<uint32_t> &indices);
+             std::vector<uint32_t> &indices, std::vector<uint32_t> &counts);
 
 /* The comparison counters since the start, and their reset. */
 void compare_totals(ZrVertexStageCompare *out);
@@ -246,5 +327,7 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
 void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second = false, int64_t delta = 0);
 /* convert of zr_frame.cpp: the device vertex of a 2D vertex. */
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out);
+/* zr_scene.cpp: the 114 unit vectors that normal indices select, 3 floats each. */
+const float *zr_scene_normal_table();
 
 #endif

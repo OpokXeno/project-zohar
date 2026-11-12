@@ -970,7 +970,7 @@ static void expect_flush(void) {
 static ZrSceneItemRecord records[ZR_SCENE_RECORD_LIMIT];
 
 static void check_items(const char *what, int models) {
-    int total = zr_scene_last_items(records, ZR_SCENE_RECORD_LIMIT);
+    int total;
     int at = 0;
     int i;
     int matched = 0;
@@ -984,6 +984,9 @@ static void check_items(const char *what, int models) {
     int extra = 0;
     ZrSceneStats stats;
 
+    /* With the stage on the card the last frame is complete once the card's counts came back. */
+    zr_scene_settle(context);
+    total = zr_scene_last_items(records, ZR_SCENE_RECORD_LIMIT);
     zr_scene_last_stats(&stats);
     CHECK(total > 0 && total <= ZR_SCENE_RECORD_LIMIT);
     if (total > ZR_SCENE_RECORD_LIMIT)
@@ -1039,8 +1042,9 @@ static void check_items(const char *what, int models) {
     if (stats.triangles_card)
         printf("  of them on the graphics card: %u vertices, %u triangles, kept or dropped there\n", stats.vertices_card,
                stats.triangles_card);
-    /* Triangles that the card's stage ran are kept or dropped there, out of these counters. */
-    CHECK(stats.triangles_out + stats.triangles_card > 0);
+    /* The card's counts of the triangles it kept or dropped are in these counters too. */
+    CHECK(stats.triangles_out > 0);
+    CHECK(stats.triangles_out + stats.triangles_rejected + stats.triangles_culled == stats.triangles_in);
     CHECK(drawn > 0);
     CHECK(textured > 0);
 }

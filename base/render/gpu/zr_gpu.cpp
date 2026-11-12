@@ -43,7 +43,7 @@ struct BlitUniform {
     float blend[4];
 };
 
-enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute };
+enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback };
 
 struct Cmd {
     CmdType type;
@@ -65,6 +65,10 @@ struct Cmd {
     WGPUBindGroup group = nullptr;
     uint32_t groups[3] = {};
     int timing = 0;
+    /* A read back: the buffer, the range and the slot the bytes go to. */
+    WGPUBuffer from = nullptr;
+    uint64_t from_offset = 0, size = 0;
+    int slot = -1;
 };
 
 /* A buffer that the device time of a span of dispatches is read back through, a frame or two
@@ -74,6 +78,15 @@ struct SpanSlot {
     std::atomic<int> state{0}; /* 0 free, 1 mapping, 2 mapped, 3 failed */
 };
 const int kSpanSlots = 4;
+
+/* A buffer that a read of zr_gpu_readback_record comes back through. */
+struct ReadbackSlot {
+    WGPUBuffer buffer = nullptr;
+    uint64_t capacity = 0, size = 0;
+    uint64_t ticket = 0;       /* 0 while free */
+    std::atomic<int> state{0}; /* 0 free, 1 mapping, 2 mapped, 3 failed, 4 recorded, 5 encoded */
+};
+const int kReadbackSlots = 8;
 
 WGPUStringView sv(const char *text) {
     WGPUStringView view;
@@ -188,6 +201,10 @@ struct ZrGpuDevice {
     SpanSlot span_slots[kSpanSlots];
     int span_next = 0, span_pending = -1;
     uint64_t span_ns = 0;
+    /* The reads that nothing waits for, and the slots whose copy the last encode made. */
+    ReadbackSlot readback_slots[kReadbackSlots];
+    std::vector<int> readback_encoded;
+    uint64_t readback_tickets = 0;
 };
 
 struct ZrGpuBuffer {
@@ -716,6 +733,10 @@ void on_span_map(WGPUMapAsyncStatus status, WGPUStringView, void *user, void *) 
     static_cast<SpanSlot *>(user)->state.store(status == WGPUMapAsyncStatus_Success ? 2 : 3);
 }
 
+void on_readback_map(WGPUMapAsyncStatus status, WGPUStringView, void *user, void *) {
+    static_cast<ReadbackSlot *>(user)->state.store(status == WGPUMapAsyncStatus_Success ? 2 : 3);
+}
+
 void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
     d->last_submission = wgpuQueueSubmitForIndex(d->queue, 1, &buffer);
@@ -733,6 +754,17 @@ void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         callback.userdata1 = &slot;
         wgpuBufferMapAsync(slot.buffer, WGPUMapMode_Read, 0, 16, callback);
     }
+    /* The reads come back the same way. */
+    for (int index : d->readback_encoded) {
+        ReadbackSlot &slot = d->readback_slots[index];
+        slot.state.store(1);
+        WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
+        callback.mode = WGPUCallbackMode_AllowSpontaneous;
+        callback.callback = on_readback_map;
+        callback.userdata1 = &slot;
+        wgpuBufferMapAsync(slot.buffer, WGPUMapMode_Read, 0, slot.size, callback);
+    }
+    d->readback_encoded.clear();
 }
 
 /* Takes the results of the spans that have come back. */
@@ -1046,6 +1078,13 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             to.texture = cmd.depth->texture;
             WGPUExtent3D size = {static_cast<uint32_t>(cmd.color->width), static_cast<uint32_t>(cmd.color->height), 1};
             wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
+            break;
+        }
+        case CmdType::Readback: {
+            ReadbackSlot &slot = d->readback_slots[cmd.slot];
+            wgpuCommandEncoderCopyBufferToBuffer(encoder, cmd.from, cmd.from_offset, slot.buffer, 0, cmd.size);
+            slot.state.store(5);
+            d->readback_encoded.push_back(cmd.slot);
             break;
         }
         }
@@ -1455,6 +1494,13 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         if (d->span_set)
             wgpuQuerySetRelease(d->span_set);
         for (SpanSlot &slot : d->span_slots) {
+            if (slot.buffer) {
+                if (slot.state.load() == 2)
+                    wgpuBufferUnmap(slot.buffer);
+                wgpuBufferRelease(slot.buffer);
+            }
+        }
+        for (ReadbackSlot &slot : d->readback_slots) {
             if (slot.buffer) {
                 if (slot.state.load() == 2)
                     wgpuBufferUnmap(slot.buffer);
@@ -2297,4 +2343,87 @@ void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *te
         return;
     record_draw(d, p, texture, sampler, true, first_index, count, params, vertices->buffer, indices->buffer,
                 base_vertex);
+}
+
+uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size) {
+    if (!b || size == 0 || (size & 3) || (offset & 3) || offset + size > b->size)
+        return 0;
+    /* A free slot, or else the one whose bytes came back longest ago and were not taken. */
+    int index = -1;
+    for (int k = 0; k < kReadbackSlots && index < 0; k++)
+        if (d->readback_slots[k].state.load() == 0)
+            index = k;
+    for (int k = 0; k < kReadbackSlots && index < 0; k++) {
+        const int state = d->readback_slots[k].state.load();
+        if (state == 2 || state == 3) {
+            if (state == 2)
+                wgpuBufferUnmap(d->readback_slots[k].buffer);
+            index = k;
+        }
+    }
+    if (index < 0)
+        return 0;
+    ReadbackSlot &slot = d->readback_slots[index];
+    if (slot.capacity < size) {
+        if (slot.buffer)
+            wgpuBufferRelease(slot.buffer);
+        uint64_t capacity = std::max<uint64_t>(slot.capacity, 4096);
+        while (capacity < size)
+            capacity *= 2;
+        slot.buffer = make_buffer(d, capacity, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+        slot.capacity = slot.buffer ? capacity : 0;
+        if (!slot.buffer) {
+            slot.state.store(0);
+            slot.ticket = 0;
+            return 0;
+        }
+    }
+    end_open_pass(d);
+    slot.size = size;
+    slot.ticket = ++d->readback_tickets;
+    slot.state.store(4);
+    Cmd cmd;
+    cmd.type = CmdType::Readback;
+    cmd.from = b->buffer;
+    cmd.from_offset = offset;
+    cmd.size = size;
+    cmd.slot = index;
+    d->commands.push_back(cmd);
+    return slot.ticket;
+}
+
+int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t size, int wait) {
+    ReadbackSlot *slot = nullptr;
+    for (ReadbackSlot &candidate : d->readback_slots)
+        if (ticket != 0 && candidate.ticket == ticket && candidate.state.load() != 0)
+            slot = &candidate;
+    if (!slot)
+        return Z_ERROR_NOT_FOUND;
+    if (wait) {
+        for (int tries = 0; tries < 10000; tries++) {
+            const int state = slot->state.load();
+            if (state != 1 && state != 5)
+                break;
+            wgpuDevicePoll(d->device, true, nullptr);
+        }
+    }
+    const int state = slot->state.load();
+    if (state == 2) {
+        const void *data = wgpuBufferGetConstMappedRange(slot->buffer, 0, slot->size);
+        int result = Z_ERROR_IO;
+        if (data) {
+            std::memcpy(out, data, std::min(size, slot->size));
+            result = Z_OK;
+        }
+        wgpuBufferUnmap(slot->buffer);
+        slot->ticket = 0;
+        slot->state.store(0);
+        return result;
+    }
+    if (state == 3) {
+        slot->ticket = 0;
+        slot->state.store(0);
+        return Z_ERROR_IO;
+    }
+    return Z_ERROR_BUSY;
 }
