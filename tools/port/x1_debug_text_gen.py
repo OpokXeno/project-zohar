@@ -75,6 +75,24 @@ def font_text(data):
     return data[:i]
 
 
+def missing_operands(data):
+    """The operand bytes the text's last control code reads past the end of the literal. The
+    ruby code (24) at the end of YajimaTest's ruby label takes the literal's terminating zero as
+    its operand, and the original's array holds a second zero behind it that ends the text. The
+    English carries that operand as an explicit zero, so that the font stops at its own end
+    instead of reading the bytes stored behind it."""
+    i = 0
+    while i < len(data):
+        if data[i] < 0x20 and data[i] != 0x0A:
+            n = code_size(data, i)
+            if i + 1 + n > len(data):
+                return i + 1 + n - len(data)
+            i += 1 + n
+        else:
+            i += 1
+    return 0
+
+
 def pieces(data):
     """The text as (kind, bytes): control (a font control code with its operands, or a line
     break), conversion, ascii, wide (one two-byte character), kana (one half width kana)."""
@@ -319,6 +337,7 @@ def render(pairs, order):
         if lit.rel != rel:
             rel = lit.rel
             lines.append(f"/* {rel} */")
+        english = english + b"\0" * missing_operands(original)
         lines.append(f"X1_DEBUG_TEXT({tp.encode_literal(original)}, {tp.encode_literal(english)})")
     return "\n".join(lines) + "\n"
 

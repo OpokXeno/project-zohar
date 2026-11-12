@@ -76,8 +76,10 @@
 #define CAMERA_DEFAULT_OFFSET_FIRST_FRAMES 15
 #define CAMERA_DEFAULT_OFFSET_SECOND_FRAMES 60
 
-#define FLOOR_DETERMINANT(px, pz, qx, qz, rx, rz)                                                                      \
-    ((px) * (qz) + (qx) * (rz) + (rx) * (pz) - (px) * (rz) - (qx) * (pz) - (rx) * (qz))
+/* The side of p against the floor edge from q to r, summed by the console's adder (R8 of
+ * x1_console_float.h): a look-at point on a shared edge of two floor triangles then takes the
+ * same path through the floor as on the console. */
+#define FLOOR_DETERMINANT(px, pz, qx, qz, rx, rz) x1_console_orient((px), (pz), (qx), (qz), (rx), (rz))
 
 /* The view block of the studio camera record, from StudioCamera + 0x90. */
 typedef struct CameraView {

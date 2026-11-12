@@ -40,7 +40,10 @@
  * zone triangles of MC_KUK12.id, and the console takes the zone's camera there. The edge test
  * of UnduCheckSub gives exactly zero for one of the two triangles only when the adder keeps at
  * most one guard bit, while IEEE sums give a small positive value for both and no zone. No
- * guard bit is the model used here.
+ * guard bit is the model used here. The same sums of six products appear in the crossing walk
+ * of UnduCheckSubCrossCheck and the camera floor walk of CameraType0, compiled the same way
+ * (separate multiplications, then additions and subtractions from left to right), and
+ * x1_console_orient computes all of them.
  *
  * What the host cannot hold: the console's largest magnitude does not fit a host float. The
  * float functions below return the host's FLT_MAX with the sign there, and the double
@@ -200,6 +203,55 @@ static inline float x1_console_add_aligned(float a, float b) {
 /* a - b by the console's adder (R8, R7). */
 static inline float x1_console_sub_aligned(float a, float b) {
     return x1_console_add_aligned(a, -b);
+}
+
+/*
+ * The side of point p against the edge from a to b, seen from above, as the original's floor
+ * and zone tests compute it: the six products px * az, ax * bz, bx * pz, px * bz, ax * pz and
+ * bx * az, then two additions and three subtractions from left to right, each one a separate
+ * instruction of the adder (no multiply-add). A point on the edge gives terms that cancel, and
+ * the sign of the result then depends on the adder (R8). Callers use only the sign, and its
+ * zero.
+ *
+ * When the six products are ordinary numbers of moderate size and their exact sum lies far
+ * from zero, every way of adding them gives that sign: each of the five console additions is
+ * off by less than 3 * 2^-23 times the largest partial sum, which is at most six times the
+ * largest product, so the console's sum is within 2^-16 of the largest product from the exact
+ * one. A sum beyond 2^-14 of it is then returned as it is, and only sums near zero take the
+ * console's adder.
+ */
+static inline float x1_console_orient(float px, float pz, float ax, float az, float bx, float bz) {
+    float terms[6];
+    float largest;
+    float sum;
+    double exact;
+    int i;
+
+    terms[0] = px * az;
+    terms[1] = ax * bz;
+    terms[2] = bx * pz;
+    terms[3] = px * bz;
+    terms[4] = ax * pz;
+    terms[5] = bx * az;
+    largest = 0.0f;
+    for (i = 0; i < 6; i++) {
+        if (x1_console_is_wide(terms[i]))
+            break;
+        if (fabsf(terms[i]) > largest)
+            largest = fabsf(terms[i]);
+    }
+    if (i == 6 && largest >= 0x1p-100f && largest <= 0x1p100f) {
+        exact = (double)terms[0] + (double)terms[1] + (double)terms[2] - (double)terms[3] - (double)terms[4] -
+                (double)terms[5];
+        if (fabs(exact) > (double)largest * 0x1p-14)
+            return (float)exact;
+    }
+    sum = terms[0];
+    sum = x1_console_add_aligned(sum, terms[1]);
+    sum = x1_console_add_aligned(sum, terms[2]);
+    sum = x1_console_sub_aligned(sum, terms[3]);
+    sum = x1_console_sub_aligned(sum, terms[4]);
+    return x1_console_sub_aligned(sum, terms[5]);
 }
 
 /* a * b, clamped (R2), so that a product of zero and a clamped quotient stays zero. */

@@ -7,8 +7,8 @@
 
 #include <float.h>
 
-#define UNDU_ORIENT(x0, z0, x1, z1, x2, z2)                                                                            \
-    ((x0) * (z1) + (x1) * (z2) + (x2) * (z0) - (x0) * (z2) - (x1) * (z0) - (x2) * (z1))
+/* The side of point 0 against the edge from point 1 to point 2, by the console's adder (R8). */
+#define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) x1_console_orient((x0), (z0), (x1), (z1), (x2), (z2))
 
 /*
  * UnduColiBlob.tables.type: the kind in the low bits. The original set bit 0x80
@@ -286,46 +286,7 @@ static float unduPlaneHeight(const UnduTriangle *triangle, const UnduVertex *nor
  * edge of two triangles then belongs to the same triangle as on the console.
  */
 static float unduEdge(const float *point, const UnduVertex *first, const UnduVertex *second) {
-    float sum;
-    float terms[6];
-    float largest;
-    double exact;
-    int i;
-
-    /*
-     * Callers use only the sign of the result. When the six products are ordinary numbers of
-     * moderate size and their exact sum lies far from zero, every way of adding them gives that
-     * sign: each of the five console additions is off by less than 3 * 2^-23 times the largest
-     * partial sum, which is at most six times the largest product, so the console's sum is
-     * within 2^-16 of the largest product from the exact one. A sum beyond 2^-14 of it is then
-     * returned as it is, and only sums near zero take the console's adder below.
-     */
-    terms[0] = point[0] * first->z;
-    terms[1] = first->x * second->z;
-    terms[2] = second->x * point[2];
-    terms[3] = point[0] * second->z;
-    terms[4] = first->x * point[2];
-    terms[5] = second->x * first->z;
-    largest = 0.0f;
-    for (i = 0; i < 6; i++) {
-        if (x1_console_is_wide(terms[i]))
-            break;
-        if (fabsf(terms[i]) > largest)
-            largest = fabsf(terms[i]);
-    }
-    if (i == 6 && largest >= 0x1p-100f && largest <= 0x1p100f) {
-        exact = (double)terms[0] + (double)terms[1] + (double)terms[2] - (double)terms[3] - (double)terms[4] -
-                (double)terms[5];
-        if (fabs(exact) > (double)largest * 0x1p-14)
-            return (float)exact;
-    }
-
-    sum = point[0] * first->z;
-    sum = x1_console_add_aligned(sum, first->x * second->z);
-    sum = x1_console_add_aligned(sum, second->x * point[2]);
-    sum = x1_console_sub_aligned(sum, point[0] * second->z);
-    sum = x1_console_sub_aligned(sum, first->x * point[2]);
-    return x1_console_sub_aligned(sum, second->x * first->z);
+    return x1_console_orient(point[0], point[2], first->x, first->z, second->x, second->z);
 }
 
 /*

@@ -44,7 +44,10 @@ static const Pair table[] = {
 static const char yes_original[] = "\244\317\244\244";
 
 /* The skeleton of a text of `length` bytes as the font reads it: control codes with their
- * operands and printf conversions, in order, written one after the other. Returns its length. */
+ * operands and printf conversions, in order, written one after the other. Returns its length.
+ * An operand past the end is the zero the font reads there (YajimaTest's ruby label ends with a
+ * control code whose operand is the literal's terminating zero, and its English writes that
+ * zero out). */
 static size_t skeleton(const char *text, size_t length, char *out, size_t size) {
     const unsigned char *p = (const unsigned char *)text;
     const unsigned char *end = p + length;
@@ -54,8 +57,8 @@ static size_t skeleton(const char *text, size_t length, char *out, size_t size) 
         if (*p < 32) {
             int operands = x1_xglFontGetSPcodeSize(*p, p);
 
-            for (int i = 0; i <= operands && p + i < end && n + 1 < size; i++)
-                out[n++] = (char)p[i];
+            for (int i = 0; i <= operands && n + 1 < size; i++)
+                out[n++] = p + i < end ? (char)p[i] : 0;
             p += operands + 1;
         } else if (*p == '%') {
             out[n++] = (char)*p++;

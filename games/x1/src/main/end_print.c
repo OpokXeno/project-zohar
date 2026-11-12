@@ -809,13 +809,13 @@ typedef struct PrintAaLineEnd {
 } PrintAaLineEnd;
 
 /* The color of the line at fraction t of its length, as the original's Gouraud shading gives it
- * (PRIM IIP), alpha included, with the alpha scaled by the pixel coverage (0 to 1) of the
- * antialiasing (PRIM AA1). The points' alphas carry the fades the game gives its lines (the
- * formation grid of the character menu fades each line toward its ends and in over 50 frames),
- * and the shots of the original show those fades. */
+ * (PRIM IIP), alpha included, and the alpha the blend uses with the antialiasing (PRIM AA1). A
+ * pixel whose alpha is 0x80 (1.0) takes the pixel coverage (0 to 1) in its place. Any other
+ * alpha stays as it is and the coverage does not weight it. The points' alphas carry the fades
+ * the game gives its lines (the formation grid of the character menu fades each line toward its
+ * ends and in over 50 frames), and the shots of the original show those fades. */
 static uint32_t print_aa_color(const PrintAaLineEnd *a, const PrintAaLineEnd *b, float t, float coverage) {
-    int channel[3];
-    int alpha;
+    int channel[4];
     int i;
 
     if (t < 0.0f) {
@@ -828,11 +828,13 @@ static uint32_t print_aa_color(const PrintAaLineEnd *a, const PrintAaLineEnd *b,
     } else if (coverage > 1.0f) {
         coverage = 1.0f;
     }
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         channel[i] = (int)((float)a->color[i] + ((float)b->color[i] - (float)a->color[i]) * t + 0.5f);
     }
-    alpha = (int)(((float)a->color[3] + ((float)b->color[3] - (float)a->color[3]) * t) * coverage + 0.5f);
-    return x1_screen_rgba(channel[0], channel[1], channel[2], alpha);
+    if (channel[3] == 0x80) {
+        channel[3] = (int)(0x80 * coverage + 0.5f);
+    }
+    return x1_screen_rgba(channel[0], channel[1], channel[2], channel[3]);
 }
 
 /* The depth of the line at fraction t of its length. */
@@ -844,11 +846,16 @@ static unsigned int print_aa_depth(const PrintAaLineEnd *a, const PrintAaLineEnd
 
 /*
  * One line with the original's antialiasing. Every line primitive of the print commands sets
- * the hardware's antialiasing bit (AA1): along the major axis each pixel whose sampling point
- * lies in [start, end) is drawn, and across it the line covers the two pixels around its exact
- * position, the nearer one with the larger share. The coverage takes the place of the source
- * alpha in the blend (Cs - Cd) * As + Cd. A line on a pixel boundary, as the print lines with
- * their half-pixel offset are, gives two rows or columns at half intensity.
+ * the antialiasing bit (PRIM AA1) and alpha blending (ABE): along the major axis each pixel whose
+ * sampling point lies in [start, end) is drawn, and across it the line covers the two pixels
+ * around its exact position, the nearer one with the larger coverage. The blend is
+ * (Cs - Cd) * As + Cd, and As is the coverage only where the line's alpha is 0x80 (see
+ * print_aa_color). The shots of the original show both cases: the panel lines of the main menu
+ * (alpha 0x80) lie on a pixel boundary, as the print lines with their half-pixel offset do, and
+ * are two rows or columns at half intensity. The Items separator (alpha 120) lies on a boundary
+ * too and is two rows at the full alpha 120, the formation grid lines (faded alphas) are two
+ * rows of equal value wherever they fall, and the steep sides of the separator's notch are two
+ * columns of equal value at every row.
  *
  * Pixel p of the drawing space is sampled at p * 16 and covers [p * 16 - 8, p * 16 + 8), as the
  * point command draws it. The line is drawn as runs of pixels that share their pair of rows

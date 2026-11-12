@@ -363,6 +363,13 @@ static void test_aligned_adder(void) {
 
         CHECK(x1_console_add_aligned(largest, largest) == FLT_MAX);
     }
+
+    /* The shared side test gives the console's zero on the measured edge, and the exact sign
+     * away from it. */
+    CHECK(x1_console_orient(px, pz, ax, az, bx, bz) == 0.0f);
+    CHECK(x1_console_orient(1.0f, -6.0f, ax, az, bx, bz) > 0.0f);
+    CHECK(x1_console_orient(1.0f, -8.0f, ax, az, bx, bz) < 0.0f);
+    CHECK(x1_console_orient(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f) == -1.0f);
 }
 
 int main(void) {

@@ -37,9 +37,15 @@ and the event flags the scripts give it (story.csv). Story battles are run with 
 party of a story battle is the one the story's scripts set last before the first scene that
 starts it (Runtime.setPartyData on the three attack slots, party ids 0 for an empty slot), in
 story order: the scene numbers, with the Woglinde scenes cf0010 to cf0199 after the Virtual
-Tutorial cf02NN; a developer jump scene cf90NN uses its own setting, or else the party and the
-place of the story's scenes that start the other battles of its think file. The level of the first
-start follows the story's progress (story_level).
+Tutorial cf02NN. The scripts' party resets come first (see StoryOrder): a scene that every way in
+enters only under event flags (getFlags tests around the jumpCF and jumpEvent calls that lead to
+it, through the scenes before it) is reached after the events that set them, and when a party
+setting of the scripts is itself under one of those flags (resetOutFriend and setPartyData once
+the flag is set, as ST1712 does after event SCE03035), the scene has the party set under the
+latest of them (events in the order of their script names, SCE0ccnn). A developer jump scene
+cf90NN uses its own setting, or else the party and the level of the story's place of the event
+that jumps to it (the field its chain of jumps starts from). The level of the first start
+follows the story's progress (story_level).
 
 A run that outlives the time limit is stopped (hang), with a backtrace taken through gdb. A run
 that dies (crash) is run again under gdb for a backtrace. A run that could not create its
@@ -288,7 +294,14 @@ def list_battles(args):
 MAPTBL_SOURCE = os.path.join(ROOT, "games", "x1", "src", "main", "maptbl.c")
 MAP_NAME_SOURCES = [os.path.join(ROOT, "games", "x1", "src", "main", name) for name in ("map_1.c", "maptbl.c")]
 SCENE_KEY = re.compile(r"data\\scene\\(cf\d+)\.txt$")
-INT_PUSH = re.compile(r"^\s*\d+\s+(?:iconst_(m1|\d)|bipush\s+(-?\d+)|sipush\s+(-?\d+)|ldc\s+#\d+\s+int\s+(-?\d+))\s*$")
+EVENT_KEY = re.compile(r"data\\scene\\(ev\d+)\.txt$")
+INSN = re.compile(r"^\s+(\d+)\s+(\S+)\s*(.*)$")
+FLAG_TEST = "Runtime.getFlags(II)"
+FLAG_SET = "Runtime.setFlags(III)"
+JUMP_CF = "Runtime.jumpCF(II)"
+JUMP_EVENT = "Runtime.jumpEvent(I)"
+JUMP_TARGET_MASK = 0xFFFF  # the scene number: the bits above it are flags of the jump
+INT_PUSH = re.compile(r"^\s*\d+\s+(?:iconst_(m1|\d)|bipush\s+(-?\d+)|sipush\s+(-?\d+)|ldc(?:_w)?\s+#\d+\s+int\s+(-?\d+))\s*$")
 ENEPC_CALL = re.compile(r"invoke\w+\s+#\d+ \S+\.(setGroup|setBatEvent)\((I*)\)")
 PARTY_CALL = "Runtime.setPartyData(II)"
 PARTY_SLOT_OFFSETS = (0, 4, 8)  # the party id of each attack slot in the words setPartyData writes
@@ -323,26 +336,78 @@ def int_push(line):
     return int(next(g for g in match.groups()[1:] if g is not None))
 
 
-def script_enemies(zscript, pack, script):
+def script_lines(zscript, pack, script):
+    """The disassembly of a script, one line per instruction or method header."""
+    return subprocess.run([zscript, "disasm", pack, "data\\scene\\" + script + ".evt"], capture_output=True,
+                          text=True, errors="replace").stdout.splitlines()
+
+
+def script_flow(out):
+    """What a script does to the story's order: its party settings ("setters": the flags each one
+    needs, and the three party ids), its jumps to field and event scenes ("cf", "ev": the scene
+    number and the flags the jump needs) and the flags it sets ("sets").
+
+    The flags a call needs are the getFlags tests of its method that skip it when the flag is
+    clear: getFlags(F, 1) followed by ifeq, or by iconst_1 and if_icmpne, with the call between
+    the test and the branch target. Tests of a clear flag (the scripts' "only once" flags) are
+    not needs."""
+    flow = {"setters": [], "cf": [], "ev": [], "sets": set()}
+    methods = [[]]
+    for line in out:
+        match = INSN.match(line)
+        if match:
+            methods[-1].append((int(match.group(1)), match.group(2), match.group(3), line))
+        elif "(" in line:
+            methods.append([])
+    for code in methods:
+        tests = []
+        for k, (offset, op, rest, line) in enumerate(code):
+            if FLAG_TEST in rest and k >= 2 and k + 1 < len(code):
+                flag = int_push(code[k - 2][3])
+                after = code[k + 1]
+                if flag is None:
+                    continue
+                if after[1] == "ifeq":
+                    tests.append((after[0], int(after[2].split()[0]), flag))
+                elif after[1] == "iconst_1" and k + 2 < len(code) and code[k + 2][1] == "if_icmpne":
+                    tests.append((code[k + 2][0], int(code[k + 2][2].split()[0]), flag))
+
+        def needs(at):
+            return frozenset(flag for start, end, flag in tests if start < at < end)
+
+        party = None
+        for k, (offset, op, rest, line) in enumerate(code):
+            if PARTY_CALL in rest and k >= 2:
+                where, value = int_push(code[k - 2][3]), int_push(code[k - 1][3])
+                if where is not None and value is not None and (where & 0xFFFF) in PARTY_SLOT_OFFSETS:
+                    slot = PARTY_SLOT_OFFSETS.index(where & 0xFFFF)
+                    if slot == 0:
+                        party = [needs(offset), None, None, None]
+                        flow["setters"].append(party)
+                    if party:
+                        party[slot + 1] = value
+            elif JUMP_CF in rest and k >= 2:
+                target = int_push(code[k - 2][3])
+                if target is not None:
+                    flow["cf"].append((target & JUMP_TARGET_MASK, needs(offset)))
+            elif JUMP_EVENT in rest and k >= 1:
+                target = int_push(code[k - 1][3])
+                if target is not None:
+                    flow["ev"].append((target & JUMP_TARGET_MASK, needs(offset)))
+            elif FLAG_SET in rest and k >= 3:
+                if int_push(code[k - 2][3]) == 1 and int_push(code[k - 1][3]) == 1:
+                    flag = int_push(code[k - 3][3])
+                    if flag is not None:
+                        flow["sets"].add(flag)
+    flow["setters"] = [(setter[0], tuple(setter[1:])) for setter in flow["setters"]
+                       if all(v is not None for v in setter[1:])]
+    return flow
+
+
+def script_enemies(out):
     """The field enemies of a script: per enemy field, the monster sets of its setGroup calls and
-    the event flags of its setBatEvent calls, when they are constants. Also the party the
-    script sets last (the "party" key: three party ids, or None)."""
-    out = subprocess.run([zscript, "disasm", pack, "data\\scene\\" + script + ".evt"], capture_output=True,
-                         text=True, errors="replace").stdout.splitlines()
+    the event flags of its setBatEvent calls, when they are constants."""
     enemies = collections.defaultdict(lambda: {"sets": set(), "event": set()})
-    parties = []
-    for index, line in enumerate(out):
-        if PARTY_CALL in line and index >= 2:
-            where, value = int_push(out[index - 2]), int_push(out[index - 1])
-            if where is not None and value is not None and (where & 0xFFFF) in PARTY_SLOT_OFFSETS:
-                slot = PARTY_SLOT_OFFSETS.index(where & 0xFFFF)
-                if slot == 0:
-                    parties.append([None, None, None])
-                if parties:
-                    parties[-1][slot] = value
-    # A script that sets the party on several paths: the fullest party (the last of equals).
-    complete = [tuple(party) for party in parties if all(v is not None for v in party)]
-    enemies["party"] = max(reversed(complete), key=lambda party: sum(1 for v in party if v)) if complete else None
     for index, line in enumerate(out):
         match = ENEPC_CALL.search(line)
         if not match:
@@ -358,33 +423,134 @@ def script_enemies(zscript, pack, script):
     return enemies
 
 
+class StoryOrder:
+    """What the scripts tell about the story's order beyond the scene numbers: the event flags
+    each scene needs (gates), the event that sets each flag (flag_time: the script name of the
+    first event scene that sets it, SCE0ccnn, the story's order of events), the party settings
+    made under a flag test (resets), and the field an event scene or a developer jump scene is
+    reached from (place)."""
+
+    def __init__(self, scene_scripts, flows):
+        self.scene_scripts = scene_scripts
+        self.flows = flows
+        self.script_scenes = collections.defaultdict(list)
+        for scene, script in scene_scripts.items():
+            self.script_scenes[script].append(scene)
+        self.entries = collections.defaultdict(list)
+        for script, flow in flows.items():
+            for target, needs in flow["cf"]:
+                self.entries[f"cf{target:04d}"].append((script, needs))
+            for target, needs in flow["ev"]:
+                self.entries[f"ev{target:04d}"].append((script, needs))
+        self.flag_time = {}
+        for scene, script in sorted(scene_scripts.items(), key=lambda item: item[1]):
+            if scene.startswith("ev") and script.startswith("SCE"):
+                for flag in flows.get(script, {}).get("sets", ()):
+                    self.flag_time.setdefault(flag, script)
+        self.resets = collections.defaultdict(list)
+        for script, flow in sorted(flows.items()):
+            if script.startswith("ST"):
+                for needs, party in flow["setters"]:
+                    for flag in needs:
+                        self.resets[flag].append(party)
+        self.gates = self._gates()
+        self._places = {}
+
+    def _gates(self):
+        """The flags each scene needs: the flags all its ways in need, a way in needing the flags
+        of its own test and those of the scene it leaves. Scenes with no way in need none."""
+        gates = {scene: None for scene in self.scene_scripts}
+        for _ in range(64):
+            changed = False
+            for scene in self.scene_scripts:
+                ways = self.entries.get(scene, [])
+                if not ways:
+                    new = frozenset()
+                else:
+                    new = None
+                    for script, needs in ways:
+                        known = [gates[other] for other in self.script_scenes.get(script, [])
+                                 if gates[other] is not None]
+                        if not known:
+                            continue
+                        need = needs | frozenset.intersection(*known)
+                        new = need if new is None else new & need
+                if new is not None and new != gates[scene]:
+                    gates[scene] = new
+                    changed = True
+            if not changed:
+                break
+        return {scene: gate or frozenset() for scene, gate in gates.items()}
+
+    def reset_party(self, scene):
+        """The party a scene is reached with when a flag it needs also guards a party setting of
+        the scripts: the setting under the flag the latest event sets (the last of them in that
+        script). None when no needed flag guards one."""
+        flags = [flag for flag in self.gates.get(scene, ()) if self.resets.get(flag) and flag in self.flag_time]
+        if not flags:
+            return None
+        latest = max(flags, key=lambda flag: (self.flag_time[flag], flag))
+        return self.resets[latest][-1]
+
+    def place(self, scene, seen=()):
+        """The field scene a scene's story place is: a field scene itself, an event scene or a
+        developer jump scene the earliest field its chain of jumps starts from (None if none)."""
+        if scene.startswith("cf") and not scene.startswith("cf90"):
+            return scene
+        if scene in self._places:
+            return self._places[scene]
+        found = []
+        for script, _ in self.entries.get(scene, []):
+            for source in self.script_scenes.get(script, []):
+                if source not in seen and source != scene:
+                    origin = self.place(source, seen + (scene,))
+                    if origin:
+                        found.append(origin)
+        result = min(found, key=story_key) if found else None
+        if not seen:
+            self._places[scene] = result
+        return result
+
+
 def story_battles(args, known):
     """The battles the story reaches (see the module text), {id: {"scenes": [...], "event": N}}."""
     zscript = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
     numbers = map_numbers()
     think_map = {word: index for index, word in sorted(think_map_table().items(), reverse=True) if word}
     keys = subprocess.run([zscript, "list", args.pack], capture_output=True, text=True).stdout.split()
-    scripts = {}
+    lines = {}
+    scene_scripts = {}
+    scene_maps = {}
     story = collections.OrderedDict()
-    args.party_setters = []
-    for key in sorted(k for k in keys if SCENE_KEY.match(k)):
-        scene = SCENE_KEY.match(key).group(1)
+    for key in sorted(k for k in keys if SCENE_KEY.match(k) or EVENT_KEY.match(k)):
+        scene = (SCENE_KEY.match(key) or EVENT_KEY.match(key)).group(1)
         text = (read_entry(zscript, args.pack, key) or b"").decode("latin-1")
         loadmap = re.search(r"^\s*\d+\s+loadmap\s+(\S+)", text, re.M)
         script = re.search(r"^script\s+(\S+)", text, re.M)
-        if not loadmap or not script:
+        if not script or (scene.startswith("cf") and not loadmap):
             continue
-        if script.group(1) not in scripts:
-            scripts[script.group(1)] = script_enemies(zscript, args.pack, script.group(1))
-        found_party = scripts[script.group(1)].get("party")
-        if found_party:
-            args.party_setters.append((story_key(scene), scene, found_party))
-        think = think_map.get(numbers.get(loadmap.group(1), -1))
+        scene_scripts[scene] = script.group(1)
+        if loadmap and scene.startswith("cf"):
+            scene_maps[scene] = loadmap.group(1)
+        if script.group(1) not in lines:
+            lines[script.group(1)] = script_lines(zscript, args.pack, script.group(1))
+    flows = {name: script_flow(out) for name, out in lines.items()}
+    args.order = StoryOrder(scene_scripts, flows)
+    args.party_setters = []
+    enemies = {}
+    for scene, loadmap in scene_maps.items():
+        script = scene_scripts[scene]
+        # A script that sets the party on several paths: the fullest party (the last of equals).
+        complete = [party for _, party in flows[script]["setters"]]
+        if complete:
+            party = max(reversed(complete), key=lambda party: sum(1 for v in party if v))
+            args.party_setters.append((story_key(scene), scene, party))
+        if script not in enemies:
+            enemies[script] = script_enemies(lines[script])
+        think = think_map.get(numbers.get(loadmap, -1))
         if think is None:
             continue
-        for enemy, found in sorted(scripts[script.group(1)].items()):
-            if enemy == "party":
-                continue
+        for enemy, found in sorted(enemies[script].items()):
             for monster_set in sorted(found["sets"]):
                 battle_id = f"{think}.{monster_set}"
                 if battle_id not in known:
@@ -414,20 +580,22 @@ def story_party(battle_id, args):
     scenes = sorted(place.split(":")[0] for place in places)
     if not scenes:
         return ""
+    order = getattr(args, "order", None)
     first = min(scenes, key=story_key)
     if first.startswith("cf90"):
         own = [party for _, scene, party in args.party_setters if scene == first]
         if own:
             return ".".join(str(v) for v in own[0])
-        # A developer jump without its own setting: the party of the story's first scene that
-        # starts another battle of the same think file (the same map).
-        think = battle_id.split(".")[0]
-        same_map = [place.split(":")[0] for other, entry in (args.story or {}).items()
-                    if other.split(".")[0] == think for place in entry["scenes"]
-                    if not place.startswith("cf90")]
-        if not same_map:
+    # A party reset of the scripts under a flag the scene needs.
+    reset = order.reset_party(first) if order else None
+    if reset:
+        return ".".join(str(v) for v in reset)
+    if first.startswith("cf90"):
+        # A developer jump without its own setting: the party at the story's place of the event
+        # that jumps to it.
+        first = order.place(first) if order else None
+        if not first:
             return ""
-        first = min(same_map, key=story_key)
     before = [(key, party) for key, scene, party in args.party_setters
               if key <= story_key(first) and not scene.startswith("cf90")]
     if not before:
@@ -435,11 +603,14 @@ def story_party(battle_id, args):
     return ".".join(str(v) for v in max(before)[1])
 
 
-def story_level(battle_id, story):
+def story_level(battle_id, story, order=None):
     """The party level of the first start of a story battle: the story's progress, read from the
-    place of the first scene that starts it (story_key), between the points of STORY_LEVELS."""
+    place of the first scene that starts it (story_key), between the points of STORY_LEVELS. A
+    developer jump scene takes the place of the event that jumps to it."""
     places = [place.split(":")[0] for place in story.get(battle_id, {}).get("scenes", [])]
     keys = [story_key(scene) for scene in places if not scene.startswith("cf90")]
+    if not keys and order:
+        keys = [story_key(order.place(scene)) for scene in places if order.place(scene)]
     if not keys:
         # A developer jump: the story's place of the other battles of the same think file.
         think = battle_id.split(".")[0]
@@ -511,7 +682,7 @@ def battle_level(battle_def, args):
     if args.policy not in PILOT_POLICIES:
         return 0
     if args.level == "story":
-        return story_level(battle_def["id"], args.story)
+        return story_level(battle_def["id"], args.story, getattr(args, "order", None))
     return int(args.level) if args.level else 0
 
 
@@ -548,6 +719,10 @@ def story_full_party(battle_id, args):
         return ""
     places = (args.story or {}).get(battle_id, {}).get("scenes", [])
     keys = [story_key(p.split(":")[0]) for p in places if not p.startswith("cf90")]
+    order = getattr(args, "order", None)
+    if not keys and order:
+        # A developer jump scene: the story's place of the event that jumps to it.
+        keys = [story_key(order.place(p.split(":")[0])) for p in places if order.place(p.split(":")[0])]
     if not keys:
         return ""
     full = [(key, party) for key, scene, party in args.party_setters
@@ -901,7 +1076,8 @@ def story_columns(battle_id, args):
     if not entry:
         return {}
     return {"story_scenes": " ".join(entry["scenes"]), "story_event": entry["event"],
-            "story_level": story_level(battle_id, args.story), "story_party": story_party(battle_id, args)}
+            "story_level": story_level(battle_id, args.story, getattr(args, "order", None)),
+            "story_party": story_party(battle_id, args)}
 
 
 def write_outputs(args, battles, records):
@@ -1049,6 +1225,7 @@ def main():
     wanted = battles
     args.story = {}
     args.party_setters = []
+    args.order = None
     if args.story_mode:
         args.story = story_battles(args, known)
         with open(os.path.join(args.out, "story.csv"), "w", newline="") as handle:
@@ -1058,7 +1235,8 @@ def main():
             for battle_id, entry in args.story.items():
                 battle = known[battle_id]
                 writer.writerow([battle_id, battle["stage"], battle["enemy_charas"], " ".join(entry["scenes"]),
-                                 entry["event"], story_level(battle_id, args.story), story_party(battle_id, args),
+                                 entry["event"], story_level(battle_id, args.story, args.order),
+                                 story_party(battle_id, args),
                                  battle["init_script"],
                                  battle["turn_start_script"], battle["turn_end_script"], battle["damage_scripts"]])
         print(f"{len(args.story)} battles the story reaches (story.csv)", flush=True)
