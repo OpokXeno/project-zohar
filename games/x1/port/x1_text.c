@@ -54,6 +54,32 @@ typedef struct HashIndex {
 
 static HashIndex *hash_index;
 
+/* The home of the strings of the mounted tables. The game keeps the addresses of its strings
+ * in its own memory (window titles, message and tag records), as the original kept the
+ * addresses of the strings of its program, and records of a later screen reuse that memory
+ * without clearing it, so parts of those addresses stay behind in it. A static home gives each
+ * string the same address in every run, as the program's own literals have, and a replay then
+ * leaves the same bytes in the game's memory. Tables that do not fit are read into the heap. */
+#define ARENA_BYTES ((size_t)2 << 20)
+static char arena[ARENA_BYTES];
+static size_t arena_used;
+
+static char *text_alloc(size_t size) {
+    if (size <= ARENA_BYTES - arena_used) {
+        char *p = arena + arena_used;
+        arena_used += (size + 15) & ~(size_t)15;
+        if (arena_used > ARENA_BYTES)
+            arena_used = ARENA_BYTES;
+        return p;
+    }
+    return malloc(size);
+}
+
+static void text_free(char *p) {
+    if (p && (p < arena || p >= arena + ARENA_BYTES))
+        free(p);
+}
+
 static int channel(void) {
     static int id = -1;
     if (id < 0)
@@ -292,15 +318,15 @@ static void conversions_of(const char *text, size_t length, char *out, size_t si
 static int read_table_file(ZfsFile *file, const char *path, int unit, char **storage_slot) {
     int64_t size = zfs_size(file);
     char *source = malloc((size_t)size + 1);
-    char *text = malloc((size_t)size + 1);
+    char *text = text_alloc((size_t)size + 1);
     if (!source || !text || zfs_read(file, 0, source, size) != Z_OK) {
         zlog_write(channel(), ZLOG_ERROR, "the text table %s cannot be read", path);
         fault();
         free(source);
-        free(text);
+        text_free(text);
         return -1;
     }
-    free(*storage_slot);
+    text_free(*storage_slot);
     *storage_slot = text;
     file_stamp++;
     size_t used = 0;
@@ -383,7 +409,7 @@ static void read_table(ZfsSystem *fs, int unit, const char *language) {
     }
     /* Strings of files that are no longer mounted are not referenced any more. */
     for (int layer = count; layer < MAX_LAYERS; layer++) {
-        free(storage[unit][layer]);
+        text_free(storage[unit][layer]);
         storage[unit][layer] = 0;
     }
 }
@@ -404,6 +430,14 @@ int x1_text_mount(ZfsSystem *fs, const char *language) {
         reported[i] = 0;
         seen[i] = 0;
     }
+    /* The strings of the previous mount are not referenced any more: their home is reused. */
+    for (int unit = 0; unit < UNIT_COUNT; unit++) {
+        for (int layer = 0; layer < MAX_LAYERS; layer++) {
+            text_free(storage[unit][layer]);
+            storage[unit][layer] = 0;
+        }
+    }
+    arena_used = 0;
     for (int unit = 0; unit < UNIT_COUNT; unit++)
         read_table(fs, unit, language ? language : X1_TEXT_LANGUAGE);
     int missing = 0;

@@ -42,6 +42,9 @@ namespace {
 const uint32_t kGranule = 16;
 const uint32_t kFirstOffset = 4096; /* offset 0 is the null reference, and the first page is never handed out */
 const size_t kCommitStep = 1u << 20;
+/* Where the range is asked for: 32 TiB, inside the user space of 64-bit Linux and Windows and
+ * above the shadow memory of the address sanitizer. */
+const uintptr_t kPreferredBase = static_cast<uintptr_t>(1) << 45;
 [[maybe_unused]] const uint8_t kPoisonByte = 0xDD;
 
 /* Under the address sanitizer the allocator makes overruns and late uses inside the range
@@ -330,12 +333,20 @@ int zmem_reserve(size_t range_size) {
     if (range_size < (1u << 20) || range_size > (static_cast<size_t>(1) << 32) - 65536)
         return Z_ERROR_INVALID_ARGUMENT;
     range_size = (range_size + kCommitStep - 1) / kCommitStep * kCommitStep;
+    /* The range is asked for at the same address in every run. Game records keep addresses of
+     * the range, and a record that a later one reuses without clearing keeps parts of them in
+     * bytes the later one leaves alone, so a replay leaves the same bytes in the range only when
+     * the range lies at the same place. When that address is taken, the system chooses one. */
+    void *const preferred = reinterpret_cast<void *>(kPreferredBase);
 #ifdef _WIN32
-    void *p = VirtualAlloc(nullptr, range_size, MEM_RESERVE, PAGE_NOACCESS);
+    void *p = VirtualAlloc(preferred, range_size, MEM_RESERVE, PAGE_NOACCESS);
+    if (!p)
+        p = VirtualAlloc(nullptr, range_size, MEM_RESERVE, PAGE_NOACCESS);
     if (!p)
         return Z_ERROR_OUT_OF_MEMORY;
 #else
-    void *p = mmap(nullptr, range_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    /* Without a fixed flag the address is a hint: the system takes it when it is free. */
+    void *p = mmap(preferred, range_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED)
         return Z_ERROR_OUT_OF_MEMORY;
 #endif

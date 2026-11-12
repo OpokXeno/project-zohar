@@ -26,7 +26,9 @@ typedef enum ZmemScopeKind {
 
 #define ZMEM_DEFAULT_RANGE ((size_t)512 << 20)
 
-/* Reserves the range. Called once, at process start, before any other use. */
+/* Reserves the range. Called once, at process start, before any other use. The range is asked
+ * for at one fixed address, so that it lies at the same place in every run while that address
+ * is free, and anywhere the system chooses otherwise. */
 int zmem_reserve(size_t range_size);
 /* Gives the range back. Every pointer into it becomes invalid. For tests. */
 void zmem_release(void);

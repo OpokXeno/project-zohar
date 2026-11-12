@@ -183,7 +183,9 @@ uint64_t resident_kib() {
 
 /* Adds this turn to the statistics and writes one line per period of wall time: the turns and the
  * pictures of the period, the average and the longest time between two turns, the resident memory,
- * the game memory, the draws and the uploads per turn, the textures, and the game's own counters.
+ * the game memory, the draws and the uploads per turn, the textures, the pack reads of the period
+ * (reads, KiB delivered, KiB expanded, the time spent expanding and the whole time spent in pack
+ * reads, summed over threads) and the game's own counters.
  * The render counters are those of the last picture, sampled once per turn. */
 void stats_turn(Session *s) {
     if (!s->stats_period_ns)
@@ -319,7 +321,7 @@ void stats_turn(Session *s) {
                "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) arrays-sent-KiB=%.1f "
                "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
                "items-on-card=%u kept-wide=%u kept-joints=%u kept-room=%u "
-               "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f %s",
+               "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f read-ms=%.1f %s",
                static_cast<double>(now - s->stats_session_start_ns) / 1e9,
                static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
                static_cast<unsigned long long>(logic - s->stats_logic_start),
@@ -352,7 +354,8 @@ void stats_turn(Session *s) {
                static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
                static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
                static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,
-               static_cast<double>(reads.expand_ns - s->stats_reads_start.expand_ns) / 1e6, game_text);
+               static_cast<double>(reads.expand_ns - s->stats_reads_start.expand_ns) / 1e6,
+               static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6, game_text);
     s->stats_start_ns = now;
     s->stats_frames_start = frames;
     s->stats_turns = s->stats_turn_sum_ns = s->stats_turn_max_ns = 0;
@@ -530,7 +533,10 @@ void copy_range(void *dst, const uint8_t *src, size_t n) {
 /* A hash of the game memory in use that does not depend on where the process's memory lies.
  * Runtime structures in the range hold host pointers, and their values change from run to run
  * with address space randomisation. Every aligned 64-bit word that has the form of a user space
- * pointer is therefore hashed as a marker, with its offset when it points into the range. */
+ * pointer is therefore hashed as a marker, with its offset when it points into the range. The
+ * range itself and the game's strings lie at the same addresses in every run (zmem_reserve and
+ * the game's text tables), because records that reuse memory without clearing it keep parts of
+ * such addresses in bytes they do not write, and no marker can find those parts. */
 uint64_t hash_game_memory(size_t bytes) {
     const uint8_t *base = static_cast<const uint8_t *>(zmem_range_base());
     uintptr_t first = reinterpret_cast<uintptr_t>(base);

@@ -372,6 +372,46 @@ bool open_word(const std::string &list, const std::string &word, std::string *va
     return false;
 }
 
+/* A third-party component of the program: its name, the version it is pinned at, its folder under
+ * licenses/ and the license and notice texts in that folder. */
+struct AboutComponent {
+    const char *name, *version, *folder, *files;
+};
+
+const AboutComponent kAboutComponents[] = {
+#include "about_components.inc"
+};
+
+/* About: the program's version and license, and the components with their versions and the
+ * license and notice texts of each, as the release carries them under licenses/. The list is
+ * open at the start with the word "about" of --launcher-open. */
+void draw_about(Launcher *l) {
+    ImGui::SeparatorText(ui_text("launcher.about"));
+    ImGui::TextUnformatted(ui_format("launcher.about_version", {ZOHAR_VERSION}).c_str());
+    ImGui::TextWrapped("%s", ui_text("launcher.about_text"));
+    if (l->frames == 0 && open_word(l->args.launcher_open, "about", nullptr))
+        ImGui::SetNextItemOpen(true);
+    if (!ImGui::TreeNode(ui_label("launcher.about_components", "components").c_str()))
+        return;
+    if (ImGui::BeginTable("components", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn(ui_text("launcher.about_component"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(ui_text("launcher.about_component_version"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(ui_text("launcher.about_notices"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        for (const AboutComponent &c : kAboutComponents) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(c.name);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(c.version);
+            ImGui::TableNextColumn();
+            ImGui::TextWrapped("licenses/%s/: %s", c.folder, c.files);
+        }
+        ImGui::EndTable();
+    }
+    ImGui::TreePop();
+}
+
 /* The settings: the same view as the in-game settings page, opened from the command line by the
  * words of --launcher-open (display, input, or a group's id such as ui or files). */
 void draw_settings(Launcher *l) {
@@ -501,8 +541,7 @@ void draw(void *user) {
         ImGui::PopID();
     }
     draw_settings(l);
-    ImGui::SeparatorText(ui_text("launcher.about"));
-    ImGui::TextWrapped("%s", ui_text("launcher.about_text"));
+    draw_about(l);
     if (ImGui::Button(ui_label("launcher.quit", "quit").c_str()))
         l->quit = true;
 }

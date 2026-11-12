@@ -10,6 +10,49 @@ endif()
 add_executable(zohar main.cpp session.cpp launcher.cpp display.cpp input_options.cpp input_screen.cpp overrides.cpp
     settings_view.cpp ui_strings.cpp)
 target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
+
+# The About section of the launcher shows the program's version and, for each third-party
+# component, the version it is pinned at and the license and notice texts the release carries for
+# it. Both come from the index licenses/README.md (its table: folder, component, version) and the
+# files of each folder, so the section lists what the archive ships.
+set(_about_index "${PROJECT_SOURCE_DIR}/licenses/README.md")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_about_index}")
+file(STRINGS "${_about_index}" _about_rows REGEX "^\\| `[^`]+` \\|")
+set(_about_body "/* Made by app/CMakeLists.txt from licenses/README.md and the files of licenses/. */\n")
+function(_about_c_string value out)
+    string(REPLACE "\\" "\\\\" value "${value}")
+    string(REPLACE "\"" "\\\"" value "${value}")
+    set(${out} "\"${value}\"" PARENT_SCOPE)
+endfunction()
+foreach(_row IN LISTS _about_rows)
+    if(NOT _row MATCHES "^\\| `([^`]+)` \\| ([^|]+) \\| ([^|]+) \\|")
+        continue()
+    endif()
+    set(_folder "${CMAKE_MATCH_1}")
+    string(STRIP "${CMAKE_MATCH_2}" _name)
+    string(STRIP "${CMAKE_MATCH_3}" _version)
+    # The component's name without the English words of the index ("FFmpeg: libavformat, ..."
+    # becomes "FFmpeg", "stb_image and stb_image_write" "stb_image, stb_image_write"): the parts
+    # it bundles show in the names of their license texts.
+    string(REGEX REPLACE "(:|,| with ).*$" "" _name "${_name}")
+    string(REPLACE " and " ", " _name "${_name}")
+    string(REPLACE "`" "" _name "${_name}")
+    if(NOT IS_DIRECTORY "${PROJECT_SOURCE_DIR}/licenses/${_folder}")
+        message(FATAL_ERROR "licenses/README.md names the folder ${_folder}, which licenses/ lacks")
+    endif()
+    file(GLOB _files CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}/licenses/${_folder}"
+        "${PROJECT_SOURCE_DIR}/licenses/${_folder}/*")
+    list(SORT _files)
+    list(JOIN _files ", " _files)
+    _about_c_string("${_name}" _name)
+    _about_c_string("${_version}" _version)
+    _about_c_string("${_folder}" _folder)
+    _about_c_string("${_files}" _files)
+    string(APPEND _about_body "{${_name}, ${_version}, ${_folder}, ${_files}},\n")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/about_components.inc" CONTENT "${_about_body}" @ONLY)
+target_include_directories(zohar PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_definitions(zohar PRIVATE ZOHAR_VERSION="${PROJECT_VERSION}")
 # Every library of the game goes whole into the program. A weak stand-in of the port satisfies a
 # reference, so the linker would never take the object of a library that holds the real
 # function: with whole libraries the real function is always present and wins.

@@ -36,6 +36,11 @@
 "launcher.settings" = "Ajustes"
 "launcher.about" = "Acerca de"
 "launcher.about_text" = "Project Zohar es software libre bajo la licencia MIT. No contiene datos del juego: los datos salen de tu propio disco. Los componentes de terceros y los textos de sus licencias están en la carpeta licenses de la distribución, enumerados en licenses/README.md."
+"launcher.about_version" = "Project Zohar versión {1}"
+"launcher.about_components" = "Componentes de terceros"
+"launcher.about_component" = "Componente"
+"launcher.about_component_version" = "Versión"
+"launcher.about_notices" = "Textos de licencia y avisos"
 "launcher.quit" = "Salir"
 
 "launcher.saves" = "Partidas guardadas"

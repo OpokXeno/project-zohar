@@ -55,6 +55,11 @@ const ZstrEntry kStrings[] = {
      "Project Zohar is free software under the MIT license. It contains no game data: the data comes from your own "
      "disc. The third-party components and their license texts are in the folder licenses of the distribution, "
      "listed in licenses/README.md."},
+    {"launcher.about_version", "Project Zohar version {1}"},
+    {"launcher.about_components", "Third-party components"},
+    {"launcher.about_component", "Component"},
+    {"launcher.about_component_version", "Version"},
+    {"launcher.about_notices", "License and notice texts"},
     {"launcher.quit", "Quit"},
     {"launcher.no_device", "No usable graphics device was found."},
 
