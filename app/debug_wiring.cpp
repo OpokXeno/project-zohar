@@ -4,6 +4,7 @@
 
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_freecam.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zdbg_render_views.h"
 #include "zohar/zlog.h"
@@ -335,6 +336,7 @@ void register_program_content(DebugWiring *d, const DebugStart &start) {
         zdbg_add_panel(&panel);
     }
     register_speed_content(d);
+    zdbg_freecam_register(d->overlay != nullptr);
     /* The debug views of the picture: they only look, so they are there for everyone. */
     zdbg_render_views_register(start.render);
     static const ZdbgParam kNoteParams[] = {{"text", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};

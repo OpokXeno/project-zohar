@@ -10,6 +10,7 @@
 #include "main/xgl_render.h"
 #include "xgl_render.h"
 #include "x1_frame.h"
+#include "x1_freecam.h"
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 
@@ -654,6 +655,9 @@ static void xglRenderMove(void) {
     } else if (s_nClearFrame >= RENDER_CLEAR_ON) {
         s_nClearFrame--;
     }
+    /* The 3D effects and the models draw with the port's free camera while it is on
+     * (x1_freecam.h). */
+    x1_freecam_scope_begin();
     if (x1_sRender.scene_disabled == 0) {
         x1_sefDrawEffect3D();
     }
@@ -662,6 +666,7 @@ static void xglRenderMove(void) {
     } else {
         x1_nmlModelFlushClear();
     }
+    x1_freecam_scope_end();
     if (x1_sRender.scene_disabled == 0) {
         xglRenderFinalPacket();
     }
@@ -679,6 +684,7 @@ static void xglRenderMove(void) {
     x1_xglRenderDrawEnvMove();
     x1_xglRenderDispEnvMove();
     x1_xglRenderClearEnvMove();
+    x1_freecam_frame_end();
     x1_frame_flip();
     x1_nmlModelSendPacketChangeSignal();
 }

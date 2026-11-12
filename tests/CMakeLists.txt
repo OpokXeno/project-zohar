@@ -33,6 +33,7 @@ target_include_directories(test_zreport PRIVATE ${PROJECT_SOURCE_DIR}/base/infra
 zohar_test(test_zdbg_detectors test_zdbg_detectors.cpp)
 # The world drawing: projection, clipping at the near plane, the layers and their actions.
 zohar_test(test_zdbg_world test_zdbg_world.cpp)
+zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp

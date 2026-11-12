@@ -341,6 +341,15 @@ void zp_window_text_input(ZpWindow *w, bool enabled) {
         SDL_StopTextInput(w->window);
 }
 
+void zp_window_set_relative_mouse(ZpWindow *w, bool enabled) {
+    if (w && w->window)
+        SDL_SetWindowRelativeMouseMode(w->window, enabled);
+}
+
+bool zp_window_relative_mouse(ZpWindow *w) {
+    return w && w->window && SDL_GetWindowRelativeMouseMode(w->window);
+}
+
 int zp_display_list(ZpDisplayInfo *out, int max) {
     int count = 0;
     SDL_DisplayID *ids = SDL_GetDisplays(&count);
@@ -445,6 +454,8 @@ int zp_poll_event(ZpEvent *out) {
             float density = window ? SDL_GetWindowPixelDensity(window) : 1.0f;
             out->x = e.motion.x * density;
             out->y = e.motion.y * density;
+            out->dx = e.motion.xrel * density;
+            out->dy = e.motion.yrel * density;
             return 1;
         }
         case SDL_EVENT_MOUSE_BUTTON_DOWN:

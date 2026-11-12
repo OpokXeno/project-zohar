@@ -63,7 +63,7 @@ enum {
     ZP_EVENT_KEY_DOWN,        /* a = scancode, b = repeat flag */
     ZP_EVENT_KEY_UP,          /* a = scancode */
     ZP_EVENT_TEXT,            /* text holds UTF-8 */
-    ZP_EVENT_MOUSE_MOVE,      /* x, y in drawable pixels */
+    ZP_EVENT_MOUSE_MOVE,      /* x, y in drawable pixels, dx, dy the motion since the last one */
     ZP_EVENT_MOUSE_BUTTON,    /* a = button (1 left, 2 middle, 3 right), b = down flag */
     ZP_EVENT_MOUSE_WHEEL,     /* x, y = amounts */
     ZP_EVENT_GAMEPAD_ADDED,   /* a = device id, text = model (zp_gamepad_model) */
@@ -79,6 +79,9 @@ typedef struct ZpEvent {
     char text[32];
     /* The platform library's own event, for code that must forward it (the debug overlay). */
     const void *native;
+    /* ZP_EVENT_MOUSE_MOVE: the motion in drawable pixels, also while the pointer is held in place
+     * by zp_window_set_relative_mouse. */
+    float dx, dy;
 } ZpEvent;
 
 typedef struct ZpDateTime {
@@ -118,6 +121,11 @@ void zp_window_show(ZpWindow *w);
 /* The platform library's own window object, for code that must hand it on (the debug overlay). */
 void *zp_window_library_handle(ZpWindow *w);
 void zp_window_text_input(ZpWindow *w, bool enabled);
+/* Relative mouse mode: the pointer is hidden and held inside the window, and every motion arrives
+ * as dx, dy of ZP_EVENT_MOUSE_MOVE with no limit at the window's edges. Off gives the pointer
+ * back where it was. */
+void zp_window_set_relative_mouse(ZpWindow *w, bool enabled);
+bool zp_window_relative_mouse(ZpWindow *w);
 
 int zp_display_list(ZpDisplayInfo *out, int max); /* returns the number of displays */
 int zp_display_modes(int display, ZpDisplayMode *out, int max);

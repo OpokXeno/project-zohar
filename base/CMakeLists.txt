@@ -53,6 +53,7 @@ add_library(zohar_base STATIC
     infra/dbg/zreport.cpp
     infra/dbg/zdbg_detectors.cpp
     infra/dbg/zdbg_world.cpp
+    infra/dbg/zdbg_freecam.cpp
     infra/dbg/zdbg_render_views.cpp
     ${ZOHAR_SHADER_SOURCES}
 )

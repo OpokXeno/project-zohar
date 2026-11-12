@@ -5,8 +5,13 @@
 #include "xgl_studio.h"
 #include "main/Undulate.h"
 #include "main/xgl_camera.h"
+#include "x1_freecam.h"
 
 /*
+ * Inside a drawing scope of the port's free camera (x1_freecam.h) the getters return its debug
+ * copy in place of studio 0's active camera. Outside one, and always with the free camera off,
+ * they return the studio's own cameras.
+ *
  * Each studio holds a light and eight cameras.  In a StudioCamera (include/shared.h)
  * +0 is the active flag and +4 the state; xglStudioMainCameraInit sets both to 1.
  * src/main/game.c also reads the state field.
@@ -34,7 +39,7 @@ void x1_xglStudioGetLight(StudioLight **light_out) {
 }
 
 void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index) {
-    *camera_out = &pCurrentStudio->cameras[camera_index];
+    *camera_out = x1_freecam_swap(&pCurrentStudio->cameras[camera_index]);
 }
 
 /* Returns the first active camera of the current studio, or 0 when none is active. */
@@ -46,7 +51,7 @@ StudioCamera *x1_xglStudioGetActiveCamera(void) {
         camera = x1_xglStudioGetCamera2(camera_index);
         camera_index++;
         if (camera->active != 0)
-            return camera;
+            return x1_freecam_swap(camera);
         if (camera_index >= 8)
             return 0;
     }
@@ -60,7 +65,7 @@ StudioCamera *x1_xglStudioSelectGetActiveCamera(int studio_index) {
     for (camera_index = 0; camera_index < 8; camera_index++) {
         camera = &asStudioSource[studio_index].cameras[camera_index];
         if (camera->active != 0)
-            return camera;
+            return x1_freecam_swap(camera);
     }
     return 0;
 }
@@ -82,7 +87,7 @@ StudioLight *x1_xglStudioGetLight2(void) {
 }
 
 StudioCamera *x1_xglStudioGetCamera2(int camera_index) {
-    return &pCurrentStudio->cameras[camera_index];
+    return x1_freecam_swap(&pCurrentStudio->cameras[camera_index]);
 }
 
 /* Activates camera 0 of every studio and selects studio 0. */

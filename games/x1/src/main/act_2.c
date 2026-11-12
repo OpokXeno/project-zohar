@@ -23,6 +23,7 @@
 #include "main/xgl_studio.h"
 #include "quadword.h"
 #include "main/game_loop_state.h"
+#include "x1_freecam.h"
 
 /* Animation slot constants. */
 #define ANIM_MOTION_CLEAR 0x80000000U /* ACT_setMotion id that drops the current motion */
@@ -67,6 +68,7 @@ extern EnemyWorkEntry x1_enepc[16];
 
 static void ACT_updateMotionCore(Actor *x1_actor, int pause);
 static void ACT_modelDrawSub(Actor *x1_actor);
+static unsigned int ACT_viewRenderLevel(Actor *x1_actor);
 static void ACT_updateMotionSub(Actor *x1_actor, int pause);
 
 /* Entry functions of the model library that main/nml_model_set.h does not declare. */
@@ -665,6 +667,36 @@ void x1_ACT_modelDraw(Actor *x1_actor) {
 }
 
 /*
+ * The render level a model of the actor is drawn with. Inside a drawing scope of the port's free
+ * camera its far-cull bit is the free view's: kept per actor beside the game's own bit and
+ * worked out by the game's rule, from the free camera's position, whenever the free camera
+ * jumps. The actor's own bit is left to the game camera.
+ */
+static unsigned int ACT_viewRenderLevel(Actor *x1_actor) {
+    unsigned int level = x1_actor->drawEnv.renderLevel;
+    unsigned int *bits;
+    int known;
+    int warped;
+
+    if (x1_freecam_replaced == 0)
+        return level;
+    bits = x1_freecam_actor_bits(x1_actor, level & 0x100, &known);
+    if (bits == 0)
+        return level;
+    warped = x1_freecam_view_warped();
+    if (warped < 0)
+        warped = known ? 0 : x1_nmlModelAskNonLinearCamera();
+    if ((level & 0x80) != 0 && warped != 0) {
+        *bits = 0;
+        if (x1_actor->drawEnv.cameraCullDistance <
+            x1_xglPointLengthXZ(&x1_actor->globalPosition, &x1_freecam_camera.position.vector)) {
+            *bits = 0x100;
+        }
+    }
+    return (level & ~0x100u) | *bits;
+}
+
+/*
  * Draws one actor's model. Pending deferred shape bindings are applied first,
  * then the light, scale and render state are set, and the model is submitted.
  */
@@ -762,9 +794,11 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
         scaleVector.z *= parent->scale.z;
     }
     x1_nmlModelSetScale(&scaleVector);
-    /* Sets the cull bit when the actor is farther from the camera than its cull distance. */
+    /* Sets the cull bit when the actor is farther from the camera than its cull distance. The bit
+     * stays with the actor until the camera jumps: it follows the game camera also while the
+     * port's free camera draws, which keeps its own (ACT_viewRenderLevel). */
     if (((x1_actor->drawEnv.renderLevel & 0x80) != 0) && x1_nmlModelAskNonLinearCamera() != 0) {
-        StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(0);
+        StudioCamera *camera = x1_freecam_game_camera(x1_xglStudioSelectGetActiveCamera(0));
         x1_actor->drawEnv.renderLevel = x1_actor->drawEnv.renderLevel & 0xfffffeff;
         if (x1_actor->drawEnv.cameraCullDistance < x1_xglPointLengthXZ(&x1_actor->globalPosition, &camera->position.vector)) {
             x1_actor->drawEnv.renderLevel = x1_actor->drawEnv.renderLevel | 0x100;
@@ -778,7 +812,7 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
         }
         x1_nmlModelSetParent(parent->modelResource);
         x1_nmlModelSetWindow(parent->windowId);
-        x1_nmlModelSetRenderLevel(parent->drawEnv.renderLevel);
+        x1_nmlModelSetRenderLevel(ACT_viewRenderLevel(parent));
         if ((parent->drawEnv.flags & 0x10) != 0) {
             x1_nmlModelSetAxisSymmetry(parent->position.y);
         }
@@ -806,7 +840,7 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
         default: break;
         }
         x1_nmlModelSetWindow(x1_actor->windowId);
-        x1_nmlModelSetRenderLevel(x1_actor->drawEnv.renderLevel);
+        x1_nmlModelSetRenderLevel(ACT_viewRenderLevel(x1_actor));
         if ((x1_actor->drawEnv.flags & 0x10) != 0) {
             x1_nmlModelSetAxisSymmetry(x1_actor->position.y);
         }

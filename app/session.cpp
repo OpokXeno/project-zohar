@@ -13,6 +13,8 @@
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
+#include "zohar/zdbg_content.h"
+#include "zohar/zdbg_freecam.h"
 #include "zohar/zdbg_world.h"
 #include "zohar/zfs.h"
 #include "zohar/zi.h"
@@ -315,6 +317,9 @@ bool handle_event(Session *s, ZpEvent &event) {
             toggle_settings_page(s);
         return true;
     }
+    /* The free camera's mouse look and orbit keep the mouse until the button is let go. */
+    if (zdbg_freecam_event(&event, ZDBG_FREECAM_BEFORE_OVERLAY))
+        return true;
     bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
     if (event.type == ZP_EVENT_RESIZED)
         zr_context_resize(s->render, event.a, event.b);
@@ -335,7 +340,15 @@ bool handle_event(Session *s, ZpEvent &event) {
         if (event.a >= kScancodeF5 && event.a <= kScancodeF8 && s->debug &&
             debug_speed_key(s->debug, static_cast<DebugSpeedKey>(DEBUG_KEY_PAUSE + (event.a - kScancodeF5))))
             return true;
+        /* The free camera, on and off. */
+        if (event.a == ZDBG_FREECAM_TOGGLE_SCANCODE && s->window) {
+            zdbg_action_request(zdbg_freecam_active() ? "freecam.off" : "freecam.on");
+            return true;
+        }
     }
+    /* While the free camera flies, the keys, buttons and sticks it uses do not reach the game. */
+    if (!used && zdbg_freecam_event(&event, ZDBG_FREECAM_AFTER_OVERLAY))
+        return true;
     if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
         char name[128] = "";
         zp_gamepad_name(event.a, name, sizeof(name));
@@ -412,6 +425,7 @@ bool hold_while_paused(Session *s) {
             keep_running = handle_event(s, event) && keep_running;
         debug_hold_turn(s->debug);
         detectors_held_turn();
+        zdbg_freecam_turn(zp_time_ns(), s->overlay && zdbg_overlay_takes_input(s->overlay));
         if (!debug_holding(s->debug))
             break;
         if (s->overlay) {
@@ -446,6 +460,8 @@ bool service(void *user) {
         keep_running = pause_while_unfocused(s);
     if (keep_running)
         keep_running = hold_while_paused(s);
+    /* The free camera moves by the wall time since the last turn, whatever the game's speed. */
+    zdbg_freecam_turn(zp_time_ns(), s->overlay && zdbg_overlay_takes_input(s->overlay));
     if (s->overlay) {
         /* The settings page takes the input while it is open, and the game sees the pads at rest.
          * The debug panels alone leave the input with the game. */
@@ -662,6 +678,8 @@ int app_run_session(const AppArgs &args) {
     ui_start(ui_options, s.overlay, s.log);
     zi_init();
     zi_set_blocked(args.no_input);
+    /* The free camera's relative mouse, and the game's input for the sticks it gives back. */
+    zdbg_freecam_set_platform(s.window, zi_handle_event);
     /* The profiles and pad assignments, followed from now on. A replay replaces the devices
      * whatever they are. */
     InputRuntime *input = input_start(&input_options, s.log);

@@ -309,6 +309,7 @@ static Actor *prevTouch;
 #include "game.h"
 #include "main/game.h"
 #include "main/game_defocus.h"
+#include "x1_freecam.h"
 
 const char x1_dispTagFormat[8] = "%4x\n%6x";
 
@@ -1336,6 +1337,8 @@ void x1_GameDrawSync(void) {
             GameDrawClear(x1_ClearEnv.red, x1_ClearEnv.green, x1_ClearEnv.blue);
         }
         x1_TWSYS_draw();
+        /* The world's passes draw with the port's free camera while it is on (x1_freecam.h). */
+        x1_freecam_scope_begin();
         if (x1_GameLoopState.map_draw_callback != 0) {
             x1_GameLoopState.map_draw_callback();
         } else {
@@ -1356,6 +1359,7 @@ void x1_GameDrawSync(void) {
         } else {
             x1_MAP_drawUnit();
         }
+        x1_freecam_scope_end();
         if (!(x1_GameLoopState.flags_wide & (GAME_FLAG_UMN | GAME_FLAG_PAUSE))) {
             x1_sefExecEffect();
         }

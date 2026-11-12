@@ -21,6 +21,7 @@
 #include "quadword.h"
 #include "x1_effect.h"
 #include "x1_run_report.h"
+#include "x1_freecam.h"
 #include "x1_vec.h"
 
 #include <math.h>
@@ -3438,7 +3439,10 @@ static void sefClearBattlePrm(void) {
 /* The 2D pass as a late drawing hook of the render step. */
 static void sefDrawEffect2DHook(XglPacket *packet) {
     (void)packet;
+    /* The 2D effects are projected from the world: they follow the free camera (x1_freecam.h). */
+    x1_freecam_scope_begin();
     x1_sefDrawEffect2D();
+    x1_freecam_scope_end();
 }
 
 /* Switches the effect system to battle mode, drawing through the battle callback. */

@@ -1153,6 +1153,11 @@ int zi_replay_active(void) {
     return g.replaying ? 1 : 0;
 }
 
+int zi_record_active(void) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    return g.record ? 1 : 0;
+}
+
 uint64_t zi_frame_count(void) {
     std::lock_guard<std::mutex> lock(g.mutex);
     return g.frames;

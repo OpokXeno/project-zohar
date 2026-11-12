@@ -210,6 +210,7 @@ typedef struct ZiReplayInfo {
 /* Z_ERROR_NOT_FOUND when no recording was accepted. */
 int zi_replay_info(ZiReplayInfo *out);
 int zi_replay_active(void);
+int zi_record_active(void);
 /* Frames latched since zi_init, and frames left in the replay. */
 uint64_t zi_frame_count(void);
 uint64_t zi_replay_frames_left(void);

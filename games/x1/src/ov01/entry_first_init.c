@@ -19,6 +19,7 @@
 #include "x1_boot.h"
 #include "x1_debug_actions.h"
 #include "x1_frame.h"
+#include "x1_freecam.h"
 #include "x1_battle_pilot.h"
 #include "zohar/zr.h"
 
@@ -112,7 +113,10 @@ extern int x1_rnd(int max);
 /* The draw pass of the battle's objects, run as a final callback of the render step. */
 static void battleObjectDrawHook(XglPacket *packet) {
     (void)packet;
+    /* The objects' cursors and numbers stand in the world: they follow the free camera. */
+    x1_freecam_scope_begin();
     x1_objExec2();
+    x1_freecam_scope_end();
 }
 
 /* PadPrefix (include/shared.h) fields this loop reads: half_2a holds the
@@ -886,9 +890,12 @@ int x1_battleDisp(void) {
         x1_xglStudioFlushActiveCamera();
         /* The port's lighting panel: values a tester holds are written again before the draw. */
         x1_debug_light_frame();
+        /* The world's passes draw with the port's free camera while it is on (x1_freecam.h). */
+        x1_freecam_scope_begin();
         x1_mapDisp(x1_mapNoGet());
         x1_ACT_draw();
         x1_GameDrawShadow();
+        x1_freecam_scope_end();
         break;
     case 2: x1_SeisanDisp(); break;
     }

@@ -28,6 +28,7 @@
 #include "x1_debug_content.h"
 #include "x1_debug_actions.h"
 #include "x1_files.h"
+#include "x1_freecam.h"
 #include "x1_overlay.h"
 #include "x1_script_debug.h"
 
@@ -161,6 +162,10 @@ static int reference_point(float out[3]) {
     return 1;
 }
 
+int x1_debug_world_reference_point(float out[3]) {
+    return reference_point(out);
+}
+
 static int label_near(const float at[3]) {
     float c[3], dx, dy, dz;
     if (sLabelRange <= 0 || !reference_point(c))
@@ -188,7 +193,9 @@ static bool view_source(void *user, ZdbgWorldView *out) {
     (void)user;
     if (!in_field() && !in_battle())
         return false;
-    for (id = 0; id < STUDIO_CAMERA_COUNT; id++) {
+    /* While the free camera is on, the picture is drawn with its copy (x1_freecam.h). */
+    camera = x1_freecam_view_camera();
+    for (id = 0; camera == 0 && id < STUDIO_CAMERA_COUNT; id++) {
         const StudioCamera *candidate = x1_xglStudioGetCamera2(id);
         if (candidate != 0 && candidate->active == 1) {
             camera = candidate;

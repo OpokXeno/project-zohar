@@ -13,6 +13,8 @@
 #include "main/script.h"
 #include "quadword.h"
 #include "x1_frame.h"
+#include "x1_freecam.h"
+#include "zohar/zdbg_freecam.h"
 #include "x1_nml.h"
 #include "x1_vec.h"
 #include "x1_console_float.h"
@@ -255,6 +257,12 @@ static float s_fSortOffsetEntry = 0.0f;
 static void *s_nParent = 0;
 
 static int s_nClip = 0;
+
+/* Whether entries are clipped against the cameras (s_nClip other than 1). Not inside a drawing
+ * scope of the port's free camera with its switch "no culling" on (x1_freecam.h). */
+static int nml_clip_on(void) {
+    return s_nClip != 1 && (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING) == 0;
+}
 
 static int s_nShapeNum = 0;
 
@@ -925,6 +933,10 @@ static void nml_emit_strip_tags(NmlModelBlock *block, LayoutStore *layout, int a
     u32 status = layout->fields.render_status;
 
     s_flush.fog = (status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) != 0 && (status & NML_RENDER_FOG_CANCEL) == 0;
+    /* The port's free camera can leave the fog out (x1_freecam.h). */
+    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_FOG) {
+        s_flush.fog = 0;
+    }
     s_flush.textured = (block->materialFlags & 1) != 0;
     s_flush.blended = alpha != 0;
     if (status & NML_RENDER_TEXTURE_PASS) {
@@ -1882,6 +1894,10 @@ static void nml_emit_filter_capture_draw(float opacity) {
     if (s_flush.frame == 0) {
         return;
     }
+    /* The port's free camera can leave the screen filters out (x1_freecam.h). */
+    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_FILTERS) {
+        return;
+    }
     nml_view_close();
     nml_target_apply();
     x1_nmlFilterSetBufferRender(opacity);
@@ -1907,6 +1923,9 @@ static void nml_emit_filter_flat(LayoutStore *layout) {
     if (s_flush.frame == 0) {
         return;
     }
+    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_FILTERS) {
+        return;
+    }
     s_flush.context[0].depthOff = 1;
     nml_filter_on_picture();
     x1_nmlFilterSetFlatRender(layout);
@@ -1917,6 +1936,9 @@ static void nml_emit_filter_flat(LayoutStore *layout) {
  * frame counter, which animates them. */
 static void nml_emit_filter(LayoutStore *layout, int count) {
     if (s_flush.frame == 0) {
+        return;
+    }
+    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_FILTERS) {
         return;
     }
     nml_filter_on_picture();
@@ -2288,7 +2310,9 @@ static void FLUSH_MODELSYSTEM(void) {
     s_nUseBackBuffer = 0;
     s_nMapAlphaEntry = 0;
     s_nFrameLockOff = 0;
-    camera = x1_xglStudioSelectGetActiveCamera(0);
+    /* The jump test follows the game camera, also while the port's free camera draws
+     * (x1_freecam.h keeps the free view's own). */
+    camera = x1_freecam_game_camera(x1_xglStudioSelectGetActiveCamera(0));
     if (camera != 0) {
         QuadwordCopy(&s_inMainCameraPos, &camera->position);
         QuadwordCopy(&s_inMainCameraAng, &camera->rotation);
@@ -2652,7 +2676,7 @@ int x1_nmlModelAskNonLinearCamera(void) {
     float angleY;
 
     if (s_nMainCameraWarp == 0) {
-        camera = x1_xglStudioSelectGetActiveCamera(0);
+        camera = x1_freecam_game_camera(x1_xglStudioSelectGetActiveCamera(0));
         if (camera != 0) {
             s_nMainCameraWarp = 1;
             length = x1_xglPointLength(&s_inMainCameraPos, &camera->position.vector);
@@ -3910,7 +3934,7 @@ static int nmlModelCalcEntryClip(NmlModel *model, StudioCamera *camera) {
     int anySubwindow;
     int index;
 
-    if (s_nClip != 1) {
+    if (nml_clip_on()) {
         QuadwordCopy(&clip, &x1_s_inLayout.fields.center);
         clip.w *= x1_entryClipWidthScale;
 
@@ -4650,7 +4674,7 @@ void x1_nmlModelEntry(NmlModel *model) {
                         toumeiMatrix[1][3] = toumeiSlot.f;
                     }
                 }
-                if (s_nClip != 1 && model->sampleCount != 0 &&
+                if (nml_clip_on() && model->sampleCount != 0 &&
                     (layout->fields.render_status & NML_RENDER_FACE_MODEL) == 0 &&
                     (layout->fields.renderLevel & 0x200) != 0) {
                     nmlModelCalcEntryPartsClip(model, layout);
@@ -4682,7 +4706,7 @@ void x1_nmlModelEntry(NmlModel *model) {
                 /* Route each block into the alpha or non-alpha group, skipping clipped and hidden blocks. */
                 for (index = 0; index < model->blockCount; index++) {
                     block = nmlModelBlockAt(model, index);
-                    if (s_nClip != 1) {
+                    if (nml_clip_on()) {
                         if ((block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) != 0 || s_nMapClip != 0) {
                             clipBits = x1_nmlModelCalcClipMat2AllCam(
                                 &block->clipBounds, &layout->fields.place,
