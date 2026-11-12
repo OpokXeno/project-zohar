@@ -47,6 +47,13 @@ void zdbg_overlay_set_page_open(ZdbgOverlay *o, bool open);
 bool zdbg_overlay_page_open(const ZdbgOverlay *o);
 /* Whether the overlay is drawn and takes input: the debug panels are shown or the page is open. */
 bool zdbg_overlay_active(const ZdbgOverlay *o);
+/* Whether the problems' notice (always) and their mark (with the tester tools on) may be drawn
+ * over the picture, also while the panels are hidden (zdbg_problems.h). On by default; a run that
+ * nobody watches turns it off. */
+void zdbg_overlay_set_marks(ZdbgOverlay *o, bool allowed);
+/* Whether zdbg_overlay_build draws anything now: the overlay is active, or a notice or a mark is
+ * shown. The program keeps the render thread idle while it builds such a frame. */
+bool zdbg_overlay_drawn(const ZdbgOverlay *o);
 /* Whether the overlay takes the keyboard and the gamepad from the game: while the settings page
  * or a single panel is open, or a text field of a debug panel is being typed into. The debug
  * panels alone leave them with the game and are worked with the mouse. */

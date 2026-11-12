@@ -5,6 +5,7 @@
 #include "main/xgl_mc.h"
 #include "main/xgl_2.h"
 #include "x1_saves.h"
+#include "zohar/zdbg_problems.h"
 #include "zohar/zsv.h"
 
 /* McRequestState.phase: what the next completed card call belongs to. */
@@ -458,6 +459,7 @@ static void card_write(int descriptor, const void *buffer, int size) {
         return;
     }
     if (file->kind == CARD_PATH_SAVE_DATA && zsv_slot_write(store, file->slot, buffer, size) != Z_OK) {
+        zdbg_report_save_failed("the save of slot %d (%d bytes) cannot be written", file->slot, size);
         card_finish(CARD_FAILED);
         return;
     }

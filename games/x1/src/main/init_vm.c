@@ -6,6 +6,7 @@
 #include "main/jni.h"
 #include "x1_console_float.h"
 #include "x1_script_mem.h"
+#include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 
 /* newarray element types (JVM specification, newarray atype). */
@@ -377,6 +378,7 @@ static void vmFault(JThread *thread, JavaMethod *method, VMFrame *frame, const c
     }
     /* frame->pc already points behind the opcode that failed. */
     x1_script_fault("script %s.%s at %d: %s", className, methodName, frame != 0 ? frame->pc - 1 : -1, text);
+    zdbg_report_script_stopped("%s.%s at %d: %s", className, methodName, frame != 0 ? frame->pc - 1 : -1, text);
     vmStop(thread);
 }
 

@@ -16,6 +16,7 @@
 #include "main/runtime.h"
 #include "main/script.h"
 
+#include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_gpu.h"
@@ -31,8 +32,10 @@
 static X1PendingCall *pendingFirst;
 
 void x1_pending_called(X1PendingCall *call) {
+    static const ZdbgProblem kStandIn = {"x1.stand_in", ZDBG_WARNING, "problem.stand_in", "problem.stand_in.advice", 0};
     const JavaMethod *native = x1_currentNativeMethod();
 
+    zdbg_problem(&kStandIn, "%s", call->name);
     if (call->count++ == 0) {
         call->next = pendingFirst;
         pendingFirst = call;

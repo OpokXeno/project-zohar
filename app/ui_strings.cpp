@@ -212,6 +212,12 @@ const ZstrEntry kStrings[] = {
     {"input.model_shared", "This model uses the profile of any gamepad. A change here gives it a profile of its own."},
     {"input.gamepad_profile", "For every gamepad whose model has no profile of its own."},
     {"input.use_gamepad_profile", "Use the profile of any gamepad"},
+
+    /* ---- Problem reports and the log file ---- */
+    {"problems.report.saved", "The problem report is in {1}. Nothing was sent: send this folder by hand."},
+    {"problems.report.partly", "The problem report is in {1}, but some of its files could not be written."},
+    {"problems.report.failed", "The problem report could not be written: the folder {1} of the data folder "
+                               "cannot be made."},
 };
 
 const char kLanguageFolder[] = "lang";

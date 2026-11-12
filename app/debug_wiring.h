@@ -28,6 +28,8 @@ struct DebugStart {
     std::string layout_file;    /* --debug-layout: this layout file whatever the run */
     const ZGameModule *game = nullptr;
     PerfStats *stats = nullptr; /* for the Performance panel */
+    ZcfgRegistry *settings = nullptr; /* for the problem report */
+    bool marks = true;          /* the problems' notice and mark are drawn (never in automated runs) */
     DebugOptions options;
     int log = 0;
 };

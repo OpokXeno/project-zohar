@@ -43,6 +43,9 @@ call zdbg_assert_fail debug
 call ZDBG_ORIGINAL_BUG debug
 call STREAM_GUARD debug
 call x1_script_fault debug
+call zdbg_problem debug
+call zdbg_report_save_failed debug
+call zdbg_report_script_stopped debug
 call vmFault debug
 call vmRef:5 debug
 call x1_JTHREAD_fault debug

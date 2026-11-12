@@ -106,6 +106,11 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --debug-layout FILE    keep the places of the debug panels and which are open in FILE,\n"
                      "                         also in a hidden run (by default a session with a visible window\n"
                      "                         keeps them in debug_layout.ini beside the settings)\n"
+                     "  --log CHANNEL=LEVEL    the level a log channel writes from (trace, debug, info, warn,\n"
+                     "                         error, off), several separated by commas, * for every channel\n"
+                     "                         that exists then. The log of each run is also written to\n"
+                     "                         logs/zohar.log in the data folder (logs/launcher.log for the\n"
+                     "                         launcher), and the three before it are kept as zohar.1.log and on\n"
                      "  --capture-window       captures hold the whole window with the overlay, not only the game\n"
                      "                         picture\n"
                      "  --hidden               do not show the window\n"
@@ -224,7 +229,11 @@ int main(int argc, char **argv) {
             args.debug_layout = value();
         else if (!std::strcmp(argv[i], "--debug-action"))
             args.debug_actions.push_back(value());
-        else if (!std::strcmp(argv[i], "--script-break"))
+        else if (!std::strcmp(argv[i], "--log")) {
+            const char *levels = value();
+            if (zlog_apply_levels(levels) != Z_OK)
+                std::fprintf(stderr, "--log '%s' is not CHANNEL=LEVEL[,CHANNEL=LEVEL...], see --help\n", levels);
+        } else if (!std::strcmp(argv[i], "--script-break"))
             args.script_break = value();
         else if (!std::strcmp(argv[i], "--capture-window"))
             args.capture_window = true;

@@ -1,6 +1,9 @@
 #include "zohar/zlog.h"
 
+#include "zohar/zdbg_problems.h"
+
 #include <atomic>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +30,8 @@ struct SinkEntry {
 
 struct State {
     std::mutex mutex;
+    std::atomic<uint64_t (*)(void)> frame_source{nullptr};
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     Channel channels[kMaxChannels];
     std::atomic<int> channel_count{0};
     std::vector<SinkEntry> sinks;
@@ -48,6 +53,7 @@ const char *level_name(int level) {
     case ZLOG_INFO: return "info";
     case ZLOG_WARN: return "warn";
     case ZLOG_ERROR: return "error";
+    case ZLOG_OFF: return "off";
     default: return "?";
     }
 }
@@ -60,6 +66,21 @@ void console_sink(void *, int channel, int level, const char *text) {
 void file_sink(void *user, int channel, int level, const char *text) {
     FILE *f = static_cast<FILE *>(user);
     std::fprintf(f, "[%s] %s: %s\n", level_name(level), zlog_channel_name(channel), text);
+    if (level >= ZLOG_WARN)
+        std::fflush(f);
+}
+
+/* The run file's lines: "[   12.345 f1234] [warn] channel: text". Called under the state's lock. */
+void run_file_sink(void *user, int channel, int level, const char *text) {
+    FILE *f = static_cast<FILE *>(user);
+    State &s = state();
+    double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - s.start).count();
+    uint64_t (*frame)(void) = s.frame_source.load();
+    if (frame)
+        std::fprintf(f, "[%9.3f f%llu] [%s] %s: %s\n", seconds, static_cast<unsigned long long>(frame()),
+                     level_name(level), zlog_channel_name(channel), text);
+    else
+        std::fprintf(f, "[%9.3f] [%s] %s: %s\n", seconds, level_name(level), zlog_channel_name(channel), text);
     if (level >= ZLOG_WARN)
         std::fflush(f);
 }
@@ -167,6 +188,82 @@ int zlog_add_file_sink(const char *path) {
     return handle;
 }
 
+int zlog_open_run_file(const char *folder, const char *name, int keep_older, char *path_out, size_t size) {
+    std::string base = std::string(folder ? folder : "") + (name ? name : "zohar");
+    auto numbered = [&](int n) { return n == 0 ? base + ".log" : base + "." + std::to_string(n) + ".log"; };
+    if (keep_older < 0)
+        keep_older = 0;
+    std::remove(numbered(keep_older).c_str());
+    for (int n = keep_older; n > 0; n--)
+        std::rename(numbered(n - 1).c_str(), numbered(n).c_str());
+    std::string path = numbered(0);
+    if (path_out && size)
+        std::snprintf(path_out, size, "%s", path.c_str());
+    FILE *f = std::fopen(path.c_str(), "w");
+    if (!f)
+        return Z_ERROR_IO;
+    State &s = state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    int handle = s.next_handle++;
+    s.sinks.push_back({handle, run_file_sink, f, f});
+    return handle;
+}
+
+void zlog_flush(void) {
+    State &s = state();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    for (const SinkEntry &entry : s.sinks) {
+        if (entry.owned_file)
+            std::fflush(entry.owned_file);
+    }
+}
+
+void zlog_set_frame_source(uint64_t (*frame)(void)) {
+    state().frame_source.store(frame);
+}
+
+int zlog_channel_count(void) {
+    return state().channel_count.load();
+}
+
+const char *zlog_level_name(int level) {
+    return level_name(level);
+}
+
+int zlog_level_from_name(const char *name) {
+    for (int level = ZLOG_TRACE; level <= ZLOG_OFF; level++) {
+        if (name && !std::strcmp(name, level_name(level)))
+            return level;
+    }
+    return -1;
+}
+
+int zlog_apply_levels(const char *text) {
+    std::string all = text ? text : "";
+    size_t at = 0;
+    while (at < all.size()) {
+        size_t end = all.find(',', at);
+        if (end == std::string::npos)
+            end = all.size();
+        std::string part = all.substr(at, end - at);
+        at = end + 1;
+        if (part.empty())
+            continue;
+        size_t equals = part.find('=');
+        int level = equals == std::string::npos ? -1 : zlog_level_from_name(part.c_str() + equals + 1);
+        if (equals == 0 || level < 0)
+            return Z_ERROR_INVALID_ARGUMENT;
+        std::string channel = part.substr(0, equals);
+        if (channel == "*") {
+            for (int i = 0; i < zlog_channel_count(); i++)
+                zlog_set_level(i, level);
+        } else {
+            zlog_set_level(zlog_channel(channel.c_str()), level);
+        }
+    }
+    return Z_OK;
+}
+
 void zdbg_set_assert_handler(ZdbgAssertHandler handler, void *user) {
     State &s = state();
     std::lock_guard<std::mutex> lock(s.mutex);
@@ -189,6 +286,8 @@ void zdbg_assert_fail(int kind, const char *file, int line, const char *text) {
     const char *kind_name = (kind >= 0 && kind <= 2) ? kind_names[kind] : "?";
     zlog_write(channel, kind == ZDBG_KIND_INVARIANT ? ZLOG_ERROR : ZLOG_WARN, "%s: %s (%s:%d)", kind_name, text, file,
                line);
+    /* The problems hub counts it with the others (zdbg_problems.h). */
+    zdbg_problem_from_assert(kind, file, line, text);
     ZdbgAssertHandler handler;
     void *user;
     {

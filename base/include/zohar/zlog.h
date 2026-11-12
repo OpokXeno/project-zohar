@@ -37,6 +37,27 @@ void zlog_remove_sink(int handle);
 /* Built-in sinks. */
 int zlog_add_console_sink(void);
 int zlog_add_file_sink(const char *path); /* negative ZError when the file cannot be opened */
+/* The log file of a run: folder/name.log, written anew. The files of earlier runs move one step
+ * back first (name.log to name.1.log, name.1.log to name.2.log ...), and keep_older of them stay.
+ * Each line has the time since the process started and the logic frame (zlog_set_frame_source).
+ * The full path goes to path_out (may be null). Returns a handle for zlog_remove_sink, or a
+ * negative ZError when the file cannot be opened. */
+int zlog_open_run_file(const char *folder, const char *name, int keep_older, char *path_out, size_t size);
+/* Writes what the log files hold in memory to the disk. Lines of WARN and above are written at
+ * once anyway. */
+void zlog_flush(void);
+/* The logic frame shown in the lines of the run file, null for none. */
+void zlog_set_frame_source(uint64_t (*frame)(void));
+
+/* The channels created so far: zlog_channel_name of 0 to the count less one. */
+int zlog_channel_count(void);
+/* "trace", "debug", "info", "warn", "error", "off"; and back, -1 for a word that is none. */
+const char *zlog_level_name(int level);
+int zlog_level_from_name(const char *name);
+/* Sets levels from a text "CHANNEL=LEVEL[,CHANNEL=LEVEL...]" (the command line's --log); a
+ * channel "*" sets every channel that exists. Returns Z_OK, or Z_ERROR_INVALID_ARGUMENT when a
+ * part is not of that form (the parts before it are applied). */
+int zlog_apply_levels(const char *text);
 
 /* Assertions. A failed assertion logs file, line and text on channel "assert",
  * calls the handler and then aborts unless the handler returns true. */

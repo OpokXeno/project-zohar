@@ -5,6 +5,7 @@
 #include "input_options.h"
 #include "overrides.h"
 #include "perf_stats.h"
+#include "problem_report.h"
 #include "settings_view.h"
 #include "ui_strings.h"
 
@@ -373,7 +374,7 @@ bool service(void *user) {
          * panels read the device's counters: the render thread is idle for it. No frame can be
          * submitted meanwhile, since the game's threads wait for this turn to end. The overlay
          * set here goes with every frame after the one just shown, never with half of one. */
-        if (zdbg_overlay_active(s->overlay))
+        if (zdbg_overlay_drawn(s->overlay))
             zr_context_finish(s->render);
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
@@ -443,6 +444,7 @@ int app_run_session(const AppArgs &args) {
     }
     if (zp_init("zohar") != Z_OK)
         return Z_EXIT_ERROR;
+    log_file_start("zohar", s.log);
 
     char folder[1024];
     std::string settings_path;
@@ -556,6 +558,10 @@ int app_run_session(const AppArgs &args) {
     debug_start_args.layout_file = args.debug_layout;
     debug_start_args.game = game;
     debug_start_args.stats = s.stats;
+    debug_start_args.settings = settings;
+    /* A run that nobody watches gets no notice over its pictures, unless they are pictures of
+     * the window. */
+    debug_start_args.marks = !args.hidden || args.capture_window;
     debug_start_args.options = debug_options;
     debug_start_args.log = s.log;
     s.debug = debug_start(debug_start_args);

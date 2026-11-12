@@ -2,6 +2,7 @@
  * starts a session in a new process. */
 #include "app.h"
 #include "debug_wiring.h"
+#include "problem_report.h"
 #include "display.h"
 #include "input_options.h"
 #include "input_screen.h"
@@ -611,6 +612,7 @@ int app_run_launcher(const AppArgs &args) {
     l.log = zlog_channel("launcher");
     if (zp_init("zohar") != Z_OK)
         return Z_EXIT_ERROR;
+    log_file_start("launcher", l.log);
 
     l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);
     /* An automated run has no one to press Play: it starts the first game that has data. */

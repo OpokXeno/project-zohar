@@ -21,14 +21,18 @@ zohar_test(test_zstr test_zstr.cpp)
 # The debug content registry, with the infrastructure's own view of it.
 zohar_test(test_zdbg_registry test_zdbg_registry.cpp)
 target_include_directories(test_zdbg_registry PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
+# The problems hub, the log file of each run, and what a problem report hides.
+zohar_test(test_zdbg_problems test_zdbg_problems.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
+target_include_directories(test_zdbg_problems PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg ${PROJECT_SOURCE_DIR}/app)
+target_link_libraries(test_zdbg_problems PRIVATE zohar_stb)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
                ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp
-               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp)
-target_link_libraries(test_settings_view PRIVATE zohar_base zohar_imgui zohar_warnings)
+               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
+target_link_libraries(test_settings_view PRIVATE zohar_base zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
 zohar_test(test_zp test_zp.cpp)

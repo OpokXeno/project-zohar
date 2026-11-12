@@ -2,6 +2,7 @@
  * settings page, and the layout file that keeps where the panels are. */
 #include "zohar/zdbg.h"
 
+#include "zdbg_problems_internal.h"
 #include "zdbg_registry.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zlog.h"
@@ -100,6 +101,7 @@ struct ZdbgOverlay {
     std::string layout_written; /* what the file holds, as last read or written */
     std::string open_signature; /* the ids of the open panels at the last frame */
     bool reset_places = false;  /* the next frame puts the open panels back in their first places */
+    bool marks = true;          /* the problems' notice and mark may be drawn (zdbg_overlay_set_marks) */
 
     std::vector<ZrGpuUiVertex> vertices;
     std::vector<uint32_t> indices;
@@ -398,6 +400,7 @@ void register_overlay_content(ZdbgOverlay *o) {
     panel.user = nullptr;
     zdbg_add_panel(&panel);
     zdbg_console_register();
+    zdbg_problems_register_panels();
     /* The named layouts in their order; the program's and the game's parts add their panels. */
     zdbg_add_layout("tester", "overlay.layout.tester", "");
     zdbg_add_layout("performance", "overlay.layout.performance", "base.performance,base.watch");
@@ -438,6 +441,7 @@ void register_overlay_content(ZdbgOverlay *o) {
 
 void zdbg_register_strings(void) {
     zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
+    zdbg_problems_register_strings();
 }
 
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
@@ -574,6 +578,23 @@ bool zdbg_overlay_page_open(const ZdbgOverlay *o) {
 
 bool zdbg_overlay_active(const ZdbgOverlay *o) {
     return o->visible || o->page_open;
+}
+
+void zdbg_overlay_set_marks(ZdbgOverlay *o, bool allowed) {
+    o->marks = allowed;
+}
+
+namespace {
+
+/* The mark of problems not seen yet shows only while the tester tools are on. */
+bool marks_wanted(const ZdbgOverlay *o) {
+    return o->marks && !o->single && zdbg_problems_marks_wanted(zdbg_game_changes_allowed());
+}
+
+} // namespace
+
+bool zdbg_overlay_drawn(const ZdbgOverlay *o) {
+    return zdbg_overlay_active(o) || marks_wanted(o);
 }
 
 bool zdbg_overlay_takes_input(const ZdbgOverlay *o) {
@@ -769,7 +790,7 @@ void draw_panels(ZdbgOverlay *o) {
 } // namespace
 
 const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
-    if (!zdbg_overlay_active(o))
+    if (!zdbg_overlay_drawn(o))
         return nullptr;
     ImGui::SetCurrentContext(o->context);
     if (o->font_pending)
@@ -800,10 +821,14 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         draw_menu_bar(o);
         ImGui::EndMainMenuBar();
     }
+    float menu_height = o->visible && !o->single ? ImGui::GetFrameHeight() : 0.0f;
     if (!o->single && o->page_open)
         draw_page(o);
     if (!o->single && o->visible)
         draw_panels(o);
+    /* The problems' notice and mark, over the panels and also while they are hidden. */
+    if (o->marks && !o->single)
+        zdbg_problems_draw_marks(zdbg_game_changes_allowed(), menu_height);
     /* A panel opened or closed changes the layout file as a moved window does: it is written a
      * few seconds later. */
     if (!o->layout_path.empty()) {

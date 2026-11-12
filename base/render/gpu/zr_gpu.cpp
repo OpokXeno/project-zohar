@@ -1,6 +1,7 @@
 /* The GPU device layer on wgpu-native. The only file that includes the graphics library's header. */
 #include "zohar/zr_gpu.h"
 
+#include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 
 #include <webgpu/webgpu.h>
@@ -231,6 +232,9 @@ void on_error(WGPUDevice const *, WGPUErrorType type, WGPUStringView message, vo
     d->errors.fetch_add(1);
     zlog_write(log_channel(), ZLOG_ERROR, "graphics error %d: %.*s", static_cast<int>(type),
                static_cast<int>(message.length), message.data ? message.data : "");
+    static const ZdbgProblem kGpuError = {"gpu.error", ZDBG_ERROR, "problem.gpu.error", "problem.gpu.error.advice", 0};
+    zdbg_problem(&kGpuError, "graphics error %d: %.*s", static_cast<int>(type), static_cast<int>(message.length),
+                 message.data ? message.data : "");
 }
 
 void on_lost(WGPUDevice const *, WGPUDeviceLostReason reason, WGPUStringView message, void *, void *) {

@@ -1,8 +1,10 @@
 /* The debugging facilities of a session (debug_wiring.h). */
 #include "debug_wiring.h"
+#include "problem_report.h"
 
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 #include "zohar/zr_scene.h"
@@ -19,6 +21,7 @@ struct DebugWiring {
     ZdbgOverlay *overlay = nullptr;
     DebugOptions options;
     int log = 0;
+    uint64_t flushed_ns = 0; /* when the log file was last written to the disk */
 };
 
 namespace {
@@ -32,6 +35,11 @@ const ZstrEntry kStrings[] = {
 int run_note(void *, const int *, const char *const *texts, char *result, size_t size) {
     std::snprintf(result, size, "%s", texts[0][0] ? texts[0] : "(no text)");
     return Z_OK;
+}
+
+/* Where the play is, for the problems: asked at the turn after a report. */
+void where_for_problems(void *user, char *out, size_t size) {
+    problem_where_text(static_cast<const ZGameModule *>(user), out, size);
 }
 
 void register_program_content(DebugWiring *d, const DebugStart &start) {
@@ -86,6 +94,16 @@ DebugWiring *debug_start(const DebugStart &start) {
         d->overlay = zdbg_overlay_create(start.window, zr_context_gpu(start.render));
         perf_stats_set_overlay(start.stats, d->overlay);
     }
+    /* The problems of the session: the log's warnings count among them, each knows where in the
+     * game it happened, and a tester can save them in a report. */
+    zdbg_problems_bridge_log(true);
+    zdbg_problems_set_where(where_for_problems, const_cast<ZGameModule *>(start.game));
+    ProblemReportSources report;
+    report.game = start.game;
+    report.render = start.render;
+    report.settings = start.settings;
+    report.log = start.log;
+    problem_report_register(report);
     register_program_content(d, start);
     if (start.game && start.game->register_debug)
         start.game->register_debug();
@@ -104,6 +122,7 @@ DebugWiring *debug_start(const DebugStart &start) {
     }
     if (!start.panels.empty())
         zdbg_overlay_open_panels(d->overlay, start.panels.c_str());
+    zdbg_overlay_set_marks(d->overlay, start.marks);
     zdbg_overlay_set_visible(d->overlay, start.shown);
     return d;
 }
@@ -134,6 +153,13 @@ void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
     context.settings_page_open = d->overlay && zdbg_overlay_page_open(d->overlay);
     context.unfocused = unfocused;
     zdbg_detectors_run(&context);
+    zdbg_problems_turn();
+    /* The log file reaches the disk every two seconds, so that little is lost when the process
+     * ends abruptly. */
+    if (context.now_ns - d->flushed_ns > 2000000000ull) {
+        d->flushed_ns = context.now_ns;
+        zlog_flush();
+    }
 }
 
 void debug_end(DebugWiring *d) {
