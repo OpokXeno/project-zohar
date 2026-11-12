@@ -250,7 +250,7 @@ static void gate_line(void) {
         zdbg_text_colored(COLOR_WARN, "%s", line);
     }
     if (records > 0 && zdbg_action_record(records - 1, &record)) {
-        format2(line, sizeof(line), "x1.debug.gate.last", record.line, record.result);
+        format2(line, sizeof(line), "x1.debug.gate.last", record.line, x1_debug_result_translated(record.result));
         if (record.status != Z_OK)
             zdbg_badge(text("x1.debug.gate.refused"), ZDBG_STATE_WARNING);
         zdbg_text_wrapped("%s", line);
@@ -709,4 +709,5 @@ void x1_debug_tester_register(void) {
               ZDBG_CHANGES_GAME);
     add_panel("x1.save", "x1.debug.save.title", "x1.debug.save.help", draw_save, need_field, ZDBG_CHANGES_GAME);
     zdbg_add_layout("tester", 0, "x1.where");
+    x1_debug_tester2_register();
 }

@@ -1019,6 +1019,22 @@ if(TARGET zohar_x1_main)
     add_dependencies(test_x1_debug_actions zohar_x1_project_pack)
     add_test(NAME test_x1_debug_actions COMMAND test_x1_debug_actions)
     set_tests_properties(test_x1_debug_actions PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The tester actions of the debug overlay, part 2: story flags with the scripts that use them,
+    # equipment, abilities and A.G.W.S. read back, and every interface string of those panels.
+    add_executable(test_x1_debug_actions2 test_x1_debug_actions2.c)
+    foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+        if(TARGET zohar_x1_${_unit})
+            target_link_libraries(test_x1_debug_actions2 PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+        endif()
+    endforeach()
+    target_link_libraries(test_x1_debug_actions2 PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_debug_actions2 PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_compile_definitions(test_x1_debug_actions2 PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk"
+        SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_dependencies(test_x1_debug_actions2 zohar_x1_project_pack)
+    add_test(NAME test_x1_debug_actions2 COMMAND test_x1_debug_actions2)
+    set_tests_properties(test_x1_debug_actions2 PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The render services on each graphics path of the machine.

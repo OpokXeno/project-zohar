@@ -3,8 +3,9 @@
  * Every action runs at the field gate and calls the functions that the game's own menus,
  * scripts or debug menu call for the same change:
  *   travel        Runtime.jump_sub, as the debug menu's Run CF and Run event rows
- *   battle        the path of the port's battle entry (control_entry.c): the battle
- *                 configuration screen's settings, then the debug menu's Run battle row
+ *   battle        the battle configuration screen's settings (as the port's battle entry,
+ *                 control_entry.c), then the field's own way into and out of a battle
+ *                 (GameModeCfMain's encounter path), which brings the field back as it was
  *   party         the party functions of the scripts' natives and of the main menu
  *   character     calcLvSet and calcLvUp (the settlement screen's level-up), the player
  *                 record's points with the caps of calcResultSub, CharactorAllRecovery
@@ -25,7 +26,11 @@
 #include "main/party.h"
 #include "main/runtime.h"
 #include "main/save_block.h"
+#include "main/msg_init.h"
+#include "main/twsys_init.h"
+#include "main/vibration.h"
 #include "main/xgl_cd.h"
+#include "main/xgl_sound.h"
 
 #include "zohar/zdbg_content.h"
 #include "zohar/zfs.h"
@@ -87,6 +92,21 @@ void *x1_dataUnitOrgGet(int unitOrgId);
 struct PlCharacter *x1_dataPlChaGet(int cid);
 struct CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense);
 
+/* main/game.c, main/nml.c, main/xgl_font.c, main/window_tex_load.c, main/set_motion.c, main/map_2.c:
+ * the field's encounter path. */
+void x1_Game_Data_Push(void);
+void x1_Game_Data_Pop(void);
+void x1_nmlModelSendSignalStartBattle(void);
+void x1_xglFontLoad(int font, int mode);
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+void x1_Actor_LookAt_Init(Actor *actors);
+void x1_MAP_updateUnit(void);
+extern Actor x1_actor[];
+
+/* The frames the player blinks after a battle of the field (GameModeCfMain), during which field
+ * enemies do not start another one. */
+#define BATTLE_RETURN_FLASH_FRAMES 0x4B
+
 /* The overlay of the field and the battle. */
 #define OVERLAY_FIELD 1
 
@@ -136,6 +156,12 @@ void x1_debug_format(char *text, size_t size, int english, const char *key, cons
     while (*source && used + 1 < size) {
         if (source[0] == '{' && source[1] >= '1' && source[1] <= '9' && source[2] == '}' && source[1] - '1' < count) {
             const char *arg = args[source[1] - '1'] ? args[source[1] - '1'] : "";
+            /* An argument that starts with X1_DEBUG_KEY_ARG is itself a key, put in the same
+             * language as the sentence. */
+            if (arg[0] == X1_DEBUG_KEY_ARG[0]) {
+                const char *word = english ? zstr_english(arg + 1) : zstr_get(arg + 1);
+                arg = word ? word : arg + 1;
+            }
             while (*arg && used + 1 < size)
                 text[used++] = *arg++;
             source += 3;
@@ -149,9 +175,40 @@ void x1_debug_format(char *text, size_t size, int english, const char *key, cons
     text[used] = 0;
 }
 
-/* The result sentence of an action, in English: it goes to the log and the run report. */
-static void result_text(char *result, size_t size, const char *key, const char *const *args, int count) {
+/* The last result sentences in English with the same sentence in the reader's language: the
+ * log and the run report keep the English one, a panel shows the other. */
+#define TRANSLATED_RESULTS 32
+
+static struct {
+    char english[256];
+    char translated[256];
+} sTranslated[TRANSLATED_RESULTS];
+static int sTranslatedNext;
+
+void x1_debug_result(char *result, size_t size, const char *key, const char *const *args, int count) {
+    int slot = sTranslatedNext;
+
     x1_debug_format(result, size, 1, key, args, count);
+    snprintf(sTranslated[slot].english, sizeof(sTranslated[slot].english), "%s", result);
+    x1_debug_format(sTranslated[slot].translated, sizeof(sTranslated[slot].translated), 0, key, args, count);
+    sTranslatedNext = (slot + 1) % TRANSLATED_RESULTS;
+}
+
+const char *x1_debug_result_translated(const char *english) {
+    int i;
+
+    for (i = 0; english && i < TRANSLATED_RESULTS; i++) {
+        int slot = (sTranslatedNext + TRANSLATED_RESULTS - 1 - i) % TRANSLATED_RESULTS;
+        if (sTranslated[slot].english[0] && strcmp(sTranslated[slot].english, english) == 0)
+            return sTranslated[slot].translated;
+    }
+    return english;
+}
+
+/* The result sentence of an action: English for the log and the run report, and kept in the
+ * reader's language for the panels. */
+static void result_text(char *result, size_t size, const char *key, const char *const *args, int count) {
+    x1_debug_result(result, size, key, args, count);
 }
 
 /* A game text without the font's control codes: the bytes below 0x20 (style and colour
@@ -176,6 +233,10 @@ static void plain_name(char *out, size_t size, const char *name) {
     while (used > 0 && out[used - 1] == ' ')
         used--;
     out[used] = 0;
+}
+
+void x1_debug_plain_text(char *out, size_t size, const char *text) {
+    plain_name(out, size, text);
 }
 
 /* The word a console line names a choice by: the plain name in small letters, with '_' for
@@ -361,6 +422,14 @@ static const char *at_gate(void *user) {
     return 0;
 }
 
+const char *x1_debug_at_gate(void *user) {
+    return at_gate(user);
+}
+
+void x1_debug_gate_take(void) {
+    sGateTaken = 1;
+}
+
 /* ---- Choices ---- */
 
 typedef struct ChoiceList {
@@ -492,6 +561,17 @@ int x1_debug_battle_member_choices(ZdbgChoice *out, int max) {
 
 /* ---- Travel ---- */
 
+/* The field place a travel left, for the way back from an event. */
+static int sOriginScene = -1, sOriginEntrance;
+
+int x1_debug_travel_origin(int *scene, int *entrance) {
+    if (sOriginScene < 0)
+        return 0;
+    *scene = sOriginScene;
+    *entrance = sOriginEntrance;
+    return 1;
+}
+
 static int run_travel(void *user, const int *values, const char *const *texts, char *result, size_t size) {
     char scene[16], entrance[16];
     const char *args[2] = {scene, entrance};
@@ -500,6 +580,10 @@ static int run_travel(void *user, const int *values, const char *const *texts, c
     (void)texts;
     snprintf(scene, sizeof(scene), "%s%04d", (id & 0x10000000) ? "ev" : "cf", (id & 0x0FFFFFFF) % 10000);
     number_text(entrance, sizeof(entrance), values[1]);
+    if (!(x1_GameLoopState.current_event_id & 0x10000000)) {
+        sOriginScene = x1_GameLoopState.current_event_id;
+        sOriginEntrance = x1_GameLoopState.entrance;
+    }
     /* What the debug menu's Run CF and Run event rows do: the jump of the scripts, which stops the
      * sounds and the movie, keeps the entrance unless it is -1 and loads the scene. */
     x1_Java_xeno_util_Runtime_jump_sub(id, values[1]);
@@ -527,7 +611,7 @@ static int run_battle(void *user, const int *values, const char *const *texts, c
     int party[3] = {values[3], values[4], values[5]};
     int map = values[6];
     PartyDataPrefix *data = x1_PartyDataGet();
-    char path[64], a[16], b[16], c[24];
+    char path[64], a[16], b[16], c[40];
     const char *args[3] = {a, b, c};
     ZfsFile *file;
     int slot, outcome;
@@ -580,20 +664,49 @@ static int run_battle(void *user, const int *values, const char *const *texts, c
     X1_OVERLAY_CALL(1, x1_thinkFileSet)(0, 0);
     zlog_write(log_channel(), ZLOG_INFO, "x1.battle: battle %d.%d starts", think, set);
     x1_run_report_battle_begin(think, set, 0);
-    x1_GameStateSave();
+    /* The field's way into a battle when the player touches an enemy (GameModeCfMain): the whole
+     * field is kept (the actors with their places, the effects, the hidden map parts) and
+     * brought back after it, so the player stands where they stood. The debug menu's Run battle
+     * row keeps only the light state (GameStateSave), and the battle reuses the actor records,
+     * so after it the player stood at the battle's places; a story battle of a script
+     * (Runtime.execBattle) rebuilds the actors and leaves their places to the script. The steps
+     * that belong to the touched enemy (its script methods, Enemy_After_Battle) have no enemy
+     * here and are left out, and a lost battle does not end the game, as for a battle whose
+     * encounter allows a loss. */
+    x1_Game_Data_Push();
     x1_GameLoopState.kind = GAME_MODE_BATTLE;
+    x1_nmlModelSendSignalStartBattle();
+    x1_xglSoundStreamStop(0);
+    x1_Vibration_Stop();
     X1_OVERLAY_CALL(1, x1_battleProc)();
-    x1_GameStateRestore();
+    x1_GameLoopState.frame_countdown = 0;
+    x1_GameLoopState.flags |= GAME_FLAG_BATTLE;
+    x1_MSG_init();
+    x1_TWSYS_init();
+    x1_Vibration_Stop();
+    x1_GameLoopState.map = 0;
     x1_battle_pilot_enable(0);
     outcome = X1_OVERLAY_CALL(1, x1_battleRetCodeGet)();
     x1_run_report_battle_end(outcome);
     sGateTaken = 1;
-    x1_debug_format(c, sizeof(c), 1,
-                    outcome == 1   ? "x1.debug.battle.won"
-                    : outcome == 2 ? "x1.debug.battle.lost"
-                    : outcome == 3 ? "x1.debug.battle.escaped"
-                                   : "x1.debug.battle.ended",
-                    0, 0);
+    if (x1_GameLoopState.flags & GAME_FLAG_EXIT) {
+        /* The battle's debug abort: the game loop ends, as after the field's own battle. */
+        result_text(result, size, "x1.debug.battle.aborted", args, 2);
+        return Z_OK;
+    }
+    x1_Game_Data_Pop();
+    x1_xglFontLoad(1, 0);
+    x1_WindowTexLoad(0, 0);
+    if (x1_GameLoopState.kind == GAME_MODE_CF_MAIN && x1_GameLoopState.controlled_actor) {
+        x1_GameLoopState.controlled_actor->flash_timer = BATTLE_RETURN_FLASH_FRAMES;
+        x1_Actor_LookAt_Init(x1_actor);
+        x1_MAP_updateUnit();
+    }
+    snprintf(c, sizeof(c), X1_DEBUG_KEY_ARG "%s",
+             outcome == 1   ? "x1.debug.battle.won"
+             : outcome == 2 ? "x1.debug.battle.lost"
+             : outcome == 3 ? "x1.debug.battle.escaped"
+                            : "x1.debug.battle.ended");
     result_text(result, size, "x1.debug.battle.done", args, 3);
     return Z_OK;
 }
@@ -1030,4 +1143,5 @@ void x1_debug_actions_register(void) {
         COUNT(play_time), run_play_time, 0);
     add("x1.save", "x1.debug.action.save", "x1.debug.action.save.help", 0, 0, run_save, 0);
 #undef COUNT
+    x1_debug_actions2_register();
 }

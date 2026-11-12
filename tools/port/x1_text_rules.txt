@@ -245,6 +245,7 @@ macro *_KEPT_DATA ident
 macro include/debug_break.h:DEBUG_BREAK debug
 macro include/main/act_1.h:ACTOR_CLOCK_CONGRUENT debug
 macro include/main/twsys_init.h:TWSYS_SHARED_FIELD debug
+macro include/x1_debug_actions.h:X1_DEBUG_KEY_ARG ident
 macro src/main/init_vm.c:VM_LOCAL debug
 macro src/ov01/snd.c:SND_*_FORMAT debug
 macro src/main/unit6003.c:UNIT6003_*_FORMAT|UNIT6003_*_MESSAGE debug
