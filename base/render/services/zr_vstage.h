@@ -335,11 +335,31 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
 bool zr_frame_unsnapped(const ZrFrame *f);
 /* A scene draw of count indices from first_index on of the card's output, with the scene's state.
  * For a second strip (second true), every index is moved by the frame's number of main card
- * vertices plus delta, which leads from a run's own vertices to those of its second strip. */
-void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second = false, int64_t delta = 0);
+ * vertices plus delta, which leads from a run's own vertices to those of its second strip.
+ * Every vertex alpha byte the card writes for the strip lies in alpha_low to alpha_high, so that
+ * variants of an alpha-tested state that cannot reach a pixel are left out. Returns the number
+ * of variants left out. */
+int zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second = false, int64_t delta = 0,
+                       int alpha_low = 0, int alpha_high = 255);
 /* convert of zr_frame.cpp: the device vertex of a 2D vertex. */
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out);
 /* zr_scene.cpp: the 114 unit vectors that normal indices select, 3 floats each. */
 const float *zr_scene_normal_table();
+/* zr_scene.cpp: the alpha bytes the vertex stage writes for k times a vertex alpha c, for every c
+ * from c_low to c_high: color_byte of the product with the given limit (a whole number of 255 or
+ * less), whatever the rounding of the product. margin widens the range by that many steps on each
+ * side. False when no range is known (a product below 0 or not a number): every byte is possible. */
+bool zr_scene_alpha_product(double k, double c_low, double c_high, double limit, int margin, int *low, int *high);
+/* The check of the card's alpha ranges, on with ZOHAR_CARD_ALPHA_CHECK=1 in the environment or
+ * with zr_scene_alpha_check_enable: every strip drawn from the card's output is also run through
+ * the processor's stage, and its vertex alphas are compared with the range its draw gave. Counts
+ * since the start: strips checked, their vertices inside the clip volume, strips with an alpha
+ * outside their range, variants left out by a range, and those of them whose strip has an alpha
+ * outside its range. */
+struct ZrAlphaCheck {
+    uint64_t strips, vertices, outside, left_out, left_out_outside;
+};
+void zr_scene_alpha_check_enable(bool on);
+void zr_scene_alpha_check_totals(ZrAlphaCheck *out);
 
 #endif

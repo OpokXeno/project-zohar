@@ -561,9 +561,12 @@ bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low,
 }
 
 /* Adds the draws of the current state for vertices (or indices) first to first + count. The
- * vertices drawn lie in vertex_first to vertex_first + vertex_count. */
-void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed, uint32_t vertex_first,
-          uint32_t vertex_count, bool card = false, bool card_second = false, int64_t card_delta = 0) {
+ * vertices drawn lie in vertex_first to vertex_first + vertex_count. A draw of the card's output
+ * (card) gives the range its vertex alphas lie in instead, card_low to card_high. Returns the
+ * number of variants left out because they cannot reach a pixel. */
+int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed, uint32_t vertex_first,
+         uint32_t vertex_count, bool card = false, bool card_second = false, int64_t card_delta = 0, int card_low = 0,
+         int card_high = 255) {
     if (f->variants_topology != topology) {
         expand_state(f->state, topology, f->variants);
         f->variants_topology = topology;
@@ -578,9 +581,9 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         tested = tested || variant.params.alpha_test != ZR_ATEST_ALWAYS;
     int vertex_low = 255, vertex_high = 0;
     if (tested && card) {
-        /* The card's vertices are not known here: every alpha is possible. */
-        vertex_low = 0;
-        vertex_high = 255;
+        /* The card's vertices are not known here: the range the scene service gave. */
+        vertex_low = card_low;
+        vertex_high = card_high;
     } else if (tested) {
         const ZrGpuVertex *v = f->vertices.data() + vertex_first;
         for (uint32_t i = 0; i < vertex_count; i++) {
@@ -588,9 +591,11 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
             vertex_high = std::max<int>(vertex_high, v[i].a);
         }
     }
+    int left_out = 0;
     for (const Variant &variant : f->variants) {
-        if (drawn_count < 4 &&
-            !(tested && vertex_count > 0 && draws_nothing(f->state, variant, vertex_low, vertex_high)))
+        if (tested && (vertex_count > 0 || card) && draws_nothing(f->state, variant, vertex_low, vertex_high))
+            left_out++;
+        else if (drawn_count < 4)
             drawn[drawn_count++] = &variant;
     }
     for (size_t k = 0; k < drawn_count; k++) {
@@ -632,6 +637,7 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         if (f->views_level == zr_views::kFrame)
             cmd.tag = f->tag;
     }
+    return left_out;
 }
 
 void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
@@ -1751,12 +1757,15 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
     f->emit_scene = false;
 }
 
-void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second, int64_t delta) {
+int zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second, int64_t delta, int alpha_low,
+                       int alpha_high) {
     if (count == 0)
-        return;
+        return 0;
     f->emit_scene = true;
-    emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true, second, delta);
+    const int left_out =
+        emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true, second, delta, alpha_low, alpha_high);
     f->emit_scene = false;
+    return left_out;
 }
 
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out) {

@@ -28,6 +28,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -241,6 +242,9 @@ struct ZrModel {
     /* Where the blocks' arrays are in the card's model arena, by block, once a block is drawn
      * with the stage on the card. They are released with the model. */
     std::vector<CardBlock> card;
+    /* The lowest and highest vertex color alpha of each run, two per run, once a strip of the
+     * run is drawn from the card's output (card_run_alpha). */
+    std::vector<float> run_alpha;
 };
 
 namespace {
@@ -2045,6 +2049,178 @@ void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     }
 }
 
+/* ---- The alpha range of a strip drawn from the card's output ----
+ *
+ * The frame service leaves out a variant of an alpha-tested state that cannot reach a pixel,
+ * from the range of the vertex alphas (draws_nothing of zr_frame.cpp). The vertices of a strip
+ * on the card are not known when the frame is built, so draw_item gives a range that holds every
+ * alpha byte the card's stage can write for the strip. The alpha of vertex_program (and of
+ * vstage_vertices.wgsl, which follows it) comes from these paths alone, c being the vertex
+ * color's alpha:
+ *   flat colors (drop shadow, silhouette for up to four joints)   the flat color's alpha byte
+ *   vertex color program          color_byte(c times the multiply alpha, 255)
+ *   lit programs                  color_byte(c times the material alpha, alpha limit), the material
+ *                                 alpha taken as min(alpha, 1) in the rigid ADD highlight program
+ *                                 (not in the front face programs). The limit is 128, 110 in the
+ *                                 silhouette
+ *   highlight strip               color_byte(c, 128), 128 in the rigid ADD front face programs
+ *   reflection strip              the reflection color's alpha byte
+ * The point lights, the hard step, the fog, the joints, the mirror and the shape blend of
+ * positions and normals do not touch the alpha. The shape blend of colors does: its strips get
+ * no range, nor do the second strips of flat colors (the card writes 0 for the highlight and the
+ * reflection color for the reflection there, the processor leaves both unwritten).
+ *
+ * c ranges over the vertex alphas of the run, kept with the model. A vertex outside the clip
+ * volume is written with an alpha of 0 on both paths, but every triangle that has one is
+ * dropped, so it reaches no pixel and is not part of the range. */
+
+/* The lowest and highest vertex color alpha of a run (128 without colors). False when one is
+ * not a finite number. */
+bool card_run_alpha(ZrModel *model, uint32_t run_index, const StageInput &in, uint32_t n, double *c_low,
+                    double *c_high) {
+    *c_low = *c_high = 128.0;
+    if (!in.float_colors && !in.byte_colors)
+        return true;
+    if (model->run_alpha.size() != model->runs.size() * 2)
+        model->run_alpha.assign(model->runs.size() * 2, std::nanf(""));
+    float *kept = &model->run_alpha[run_index * 2ull];
+    if (std::isnan(kept[0])) {
+        float low = INFINITY, high = -INFINITY;
+        bool finite = true;
+        for (uint32_t i = 0; i < n; i++) {
+            float c[4];
+            vertex_color(in, i, c);
+            finite = finite && std::isfinite(c[3]);
+            low = std::min(low, c[3]);
+            high = std::max(high, c[3]);
+        }
+        /* A run with a value that is not a finite number keeps -infinity to infinity. */
+        kept[0] = finite ? low : -INFINITY;
+        kept[1] = finite ? high : INFINITY;
+    }
+    *c_low = kept[0];
+    *c_high = kept[1];
+    return std::isfinite(*c_low) && std::isfinite(*c_high);
+}
+
+/* The range of the alpha bytes of a run's strip on the card, 0 to 255 when none is known. second
+ * is the run's second strip, reflect when that is the reflection strip. margin as in
+ * zr_scene_alpha_product, for the products. */
+void card_alpha_range(ZrModel *model, uint32_t run_index, const StageInput &in, uint32_t n, ColorProgram program,
+                      bool blend_colors, bool second, bool reflect, int margin, int *low, int *high) {
+    *low = 0;
+    *high = 255;
+    if (in.flat) {
+        if (!second)
+            *low = *high = static_cast<int>(in.flat_color >> 24);
+        return;
+    }
+    if (second && reflect) {
+        *low = *high = static_cast<int>(in.reflection_color >> 24);
+        return;
+    }
+    const bool front_programs = in.family == ZR_FAMILY_ADD && in.sides == ZR_SIDES_FRONT;
+    const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
+    if (second && (!lit || program != kProgramTwoStrips))
+        return;
+    if (second && front_programs) {
+        *low = *high = 128;
+        return;
+    }
+    double c_low, c_high;
+    if (blend_colors || !card_run_alpha(model, run_index, in, n, &c_low, &c_high))
+        return;
+    if (second) {
+        /* color_byte of c itself: no product to round. */
+        zr_scene_alpha_product(1.0, c_low, c_high, 128.0, 0, low, high);
+    } else if (!lit) {
+        zr_scene_alpha_product(in.multiply_color[3], c_low, c_high, 255.0, margin, low, high);
+    } else {
+        float k = in.material_color[3];
+        if (in.family == ZR_FAMILY_ADD && !front_programs && program == kProgramHighlight)
+            k = lane_min(k, 1.0f);
+        zr_scene_alpha_product(k, c_low, c_high, in.alpha_limit, margin, low, high);
+    }
+}
+
+/* The check of the ranges (zr_scene_alpha_check_enable). */
+std::atomic<int> alpha_check_state{-1}; /* -1 not read from the environment yet */
+std::atomic<uint64_t> alpha_check_strips{0}, alpha_check_vertices{0}, alpha_check_outside{0}, alpha_check_left_out{0},
+    alpha_check_left_out_outside{0};
+
+void alpha_check_report() {
+    std::fprintf(stderr,
+                 "card alpha check: %llu strips, %llu vertices, %llu strips with an alpha outside their range, %llu "
+                 "variants left out, "
+                 "%llu of them on such strips\n",
+                 static_cast<unsigned long long>(alpha_check_strips.load()),
+                 static_cast<unsigned long long>(alpha_check_vertices.load()),
+                 static_cast<unsigned long long>(alpha_check_outside.load()),
+                 static_cast<unsigned long long>(alpha_check_left_out.load()),
+                 static_cast<unsigned long long>(alpha_check_left_out_outside.load()));
+}
+
+bool alpha_check_on() {
+    int state = alpha_check_state.load(std::memory_order_relaxed);
+    if (state < 0) {
+        /* Switched on from the environment, the totals are written when the program ends. */
+        const char *value = std::getenv("ZOHAR_CARD_ALPHA_CHECK");
+        state = value && value[0] == '1' ? 1 : 0;
+        alpha_check_state.store(state, std::memory_order_relaxed);
+        if (state == 1)
+            std::atexit(alpha_check_report);
+    }
+    return state == 1;
+}
+
+/* Runs a card run through the processor's stage and compares the alphas of its vertices inside
+ * the clip volume with the ranges its draws gave (range[0] and [1] the strip's, [2] and [3] the
+ * second strip's). left_out holds the variants each draw left out. */
+void alpha_check_run(Scene &scene, const StageInput &card_in, uint32_t n, const RunPrepare &prepare, bool two_strips,
+                     bool reflect, const int range[4], const int left_out[2], const ZrModel *model) {
+    StageInput in = card_in;
+    stage_prepare(scene, in, n, prepare);
+    scene.strip.assign(n, Zr2dVertex{});
+    scene.clip.resize(n);
+    scene.highlight.assign(n, 0);
+    scene.second.assign(n, Zr2dVertex{});
+    stage_positions(in, n, scene.strip.data(), scene.clip.data());
+    stage_colors(in, n, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
+                 reflect ? scene.second.data() : nullptr);
+    const int strips = two_strips || reflect ? 2 : 1;
+    for (int s = 0; s < strips; s++) {
+        int outside = 0, first_alpha = -1;
+        uint64_t inside = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            if (scene.clip[i])
+                continue;
+            inside++;
+            const uint32_t rgba = s == 0 ? scene.strip[i].rgba : reflect ? scene.second[i].rgba : scene.highlight[i];
+            const int alpha = static_cast<int>(rgba >> 24);
+            if (alpha < range[s * 2] || alpha > range[s * 2 + 1]) {
+                outside++;
+                if (first_alpha < 0)
+                    first_alpha = alpha;
+            }
+        }
+        alpha_check_strips.fetch_add(1, std::memory_order_relaxed);
+        alpha_check_vertices.fetch_add(inside, std::memory_order_relaxed);
+        alpha_check_left_out.fetch_add(static_cast<uint64_t>(left_out[s]), std::memory_order_relaxed);
+        if (outside) {
+            alpha_check_outside.fetch_add(1, std::memory_order_relaxed);
+            alpha_check_left_out_outside.fetch_add(static_cast<uint64_t>(left_out[s]), std::memory_order_relaxed);
+            zlog_write(log_channel(), ZLOG_WARN,
+                       "card alpha range %d to %d of a %s strip of '%s' misses %d vertices (alpha %d), %d variants "
+                       "left out",
+                       range[s * 2], range[s * 2 + 1],
+                       s == 0    ? "first"
+                       : reflect ? "reflection"
+                                 : "highlight",
+                       model->info.name, outside, first_alpha, left_out[s]);
+        }
+    }
+}
+
 /* Draws one item: every run of its block through the vertex stage. */
 void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     ZrSceneStats &stats = scene.stats;
@@ -2448,20 +2624,32 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 stats.triangles_card += n - 2;
                 card_run = true;
                 if (!card_compare) {
+                    /* The range of the alpha bytes of each strip. The card's own floats get a
+                     * margin of one step for the rounding of a product. */
+                    const int margin = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? 1 : 0;
+                    const uint32_t run_index = block.info.first_run + r;
+                    int range[4] = {0, 255, 0, 255}, left_out[2] = {0, 0};
+                    card_alpha_range(model, run_index, in, n, card_input.program, blend_colors, false, false, margin,
+                                     &range[0], &range[1]);
                     zr_frame_scene_state(f, &state);
-                    zr_frame_card_draw(f, place.first_index, (n - 2) * 3);
+                    left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
                     stats.draws++;
                     if (second_strip) {
+                        card_alpha_range(model, run_index, in, n, card_input.program, blend_colors, true, reflect,
+                                         margin, &range[2], &range[3]);
                         const ZrState second_state = second_strip_state(reflect, state, reflection_state, extra);
                         zr_frame_scene_state(f, &second_state);
-                        zr_frame_card_draw(f, place.first_index, (n - 2) * 3, true,
-                                           static_cast<int64_t>(place.second) - static_cast<int64_t>(place.first));
+                        left_out[1] = zr_frame_card_draw(
+                            f, place.first_index, (n - 2) * 3, true,
+                            static_cast<int64_t>(place.second) - static_cast<int64_t>(place.first), range[2], range[3]);
                         stats.draws++;
                         if (reflect)
                             stats.reflection_strips++;
                         else
                             stats.highlight_strips++;
                     }
+                    if (alpha_check_on())
+                        alpha_check_run(scene, in, n, prepare, two_strips, reflect, range, left_out, model);
                     continue;
                 }
             } else {
@@ -2571,6 +2759,34 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
 }
 
 } // namespace
+
+bool zr_scene_alpha_product(double k, double c_low, double c_high, double limit, int margin, int *low, int *high) {
+    *low = 0;
+    *high = 255;
+    /* The product of two floats is exact in a double. A rounding of it to a float, in any mode,
+     * cannot pass the whole number below or above it, and color_byte cuts a value from 0 on
+     * toward zero and gives the limit itself from the limit on, so the floor and the ceiling of
+     * the exact products bound what the stage writes. The ends of c give the ends of the
+     * product. Below 0 a value of -1 or less wraps to a high byte. */
+    const double a = k * c_low, b = k * c_high;
+    if (!(a >= 0.0) || !(b >= 0.0) || !(limit >= 0.0) || !(limit <= 255.0))
+        return false;
+    *low = std::max(0, static_cast<int>(std::floor(std::min(std::min(a, b), limit))) - margin);
+    *high = static_cast<int>(std::min(std::ceil(std::min(std::max(a, b), limit)) + margin, limit));
+    return true;
+}
+
+void zr_scene_alpha_check_enable(bool on) {
+    alpha_check_state.store(on ? 1 : 0, std::memory_order_relaxed);
+}
+
+void zr_scene_alpha_check_totals(ZrAlphaCheck *out) {
+    out->strips = alpha_check_strips.load(std::memory_order_relaxed);
+    out->vertices = alpha_check_vertices.load(std::memory_order_relaxed);
+    out->outside = alpha_check_outside.load(std::memory_order_relaxed);
+    out->left_out = alpha_check_left_out.load(std::memory_order_relaxed);
+    out->left_out_outside = alpha_check_left_out_outside.load(std::memory_order_relaxed);
+}
 
 /* ---- Assets ---- */
 

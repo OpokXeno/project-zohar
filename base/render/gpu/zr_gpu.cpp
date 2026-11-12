@@ -141,6 +141,7 @@ struct ZrGpuPipeline {
     WGPURenderPipeline pipeline = nullptr;
     ZrGpuPipelineDesc desc = {};
     uint32_t stencil_reference = 0;
+    bool uses_reference = false; /* the mask test or write reads the stencil reference */
     bool uses_constant = false;
 };
 
@@ -625,6 +626,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
             face.passOp = WGPUStencilOperation_Replace;
             p->stencil_reference = write == ZR_MASK_WRITE_SET ? 1 : 0;
         }
+        p->uses_reference = face.compare != WGPUCompareFunction_Always || face.passOp == WGPUStencilOperation_Replace;
         depth.stencilFront = face;
         depth.stencilBack = face;
         depth.stencilReadMask = 1;
@@ -1156,7 +1158,9 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 bound_pipeline = cmd.pipeline->pipeline;
                 stats.pipeline_sets++;
             }
-            if (!stencil_known || bound_stencil != cmd.pipeline->stencil_reference) {
+            /* A pipeline whose mask test is off and that keeps or inverts the bit does not read
+             * the reference. bound_stencil stays the value last set in the pass. */
+            if (cmd.pipeline->uses_reference && (!stencil_known || bound_stencil != cmd.pipeline->stencil_reference)) {
                 wgpuRenderPassEncoderSetStencilReference(pass, cmd.pipeline->stencil_reference);
                 bound_stencil = cmd.pipeline->stencil_reference;
                 stencil_known = true;
@@ -1180,7 +1184,10 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 uniform_known = true;
             }
             ZrGpuTexture *texture = cmd.texture ? cmd.texture : d->white;
-            WGPUBindGroup group = texture_group(d, texture, cmd.sampler);
+            /* An untextured draw does not use its sample (draw.wgsl, flags.x 0), so it keeps the
+             * group an earlier draw of the pass bound. The first draw of a pass binds white. */
+            WGPUBindGroup group =
+                !cmd.texture && bound_texture ? bound_texture : texture_group(d, texture, cmd.sampler);
             if (group != bound_texture) {
                 wgpuRenderPassEncoderSetBindGroup(pass, d->immediates ? 0 : 1, group, 0, nullptr);
                 bound_texture = group;

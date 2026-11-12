@@ -1133,6 +1133,13 @@ add_test(NAME test_zr_scene_default_compare COMMAND test_zr_scene ${CMAKE_CURREN
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 set_tests_properties(test_zr_scene_default_compare PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
     ENVIRONMENT "ZOHAR_VERTEX_STAGE=compare")
+# The alpha range of the strips drawn from the card's stage: its arithmetic, and every model of
+# the user's render pack against the processor's alphas.
+add_executable(test_zr_alpha_range test_zr_alpha_range.cpp)
+target_link_libraries(test_zr_alpha_range PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_alpha_range PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/base)
+add_test(NAME test_zr_alpha_range COMMAND test_zr_alpha_range ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_alpha_range PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The frame services: captures, capture redraw, hold, the auxiliary target and read-back.
 add_executable(test_zr_services test_zr_services.cpp)
