@@ -30,6 +30,7 @@ enum : int {
     kKeyW = 26,
     kKeyLeftBracket = 47,
     kKeyRightBracket = 48,
+    kKeyF10 = 67,
     kKeyHome = 74,
     kKeyLeftCtrl = 224,
     kKeyLeftShift = 225,
@@ -83,6 +84,7 @@ struct State {
     bool has_orbit_point = false;
     float orbit_point[3] = {};
     bool pad = false;
+    bool game_keys = false; /* the keyboard is left to the game, the mouse still looks */
     /* Input held by the camera. */
     bool keys[256] = {};
     bool looking = false;  /* the right button is held */
@@ -440,6 +442,12 @@ int run_pad(void *, const int *values, const char *const *, char *result, size_t
     return Z_OK;
 }
 
+int run_game_keys(void *, const int *values, const char *const *, char *result, size_t size) {
+    zdbg_freecam_set_game_keys(values[0] != 0);
+    std::snprintf(result, size, "the keyboard %s", values[0] ? "moves the game" : "flies the free camera");
+    return Z_OK;
+}
+
 int run_speed(void *, const int *, const char *const *texts, char *result, size_t size) {
     float speed;
     if (!parse_floats(texts[0], &speed, 1) || !(speed > 0.0f)) {
@@ -516,6 +524,10 @@ void draw_panel(void *) {
             zdbg_freecam_set_switch(a.bit, value);
         zdbg_tooltip(text(a.help_key));
     }
+    bool game_keys = zdbg_freecam_game_keys();
+    if (zdbg_checkbox(text("freecam.action.game_keys"), &game_keys))
+        zdbg_freecam_set_game_keys(game_keys);
+    zdbg_tooltip(text("freecam.action.game_keys.help"));
     bool pad = zdbg_freecam_pad();
     if (zdbg_checkbox(text("freecam.action.pad"), &pad))
         zdbg_freecam_set_pad(pad);
@@ -666,6 +678,24 @@ void zdbg_freecam_set_pad(bool on) {
     take_pad(s, on && zdbg_freecam_active());
 }
 
+void zdbg_freecam_set_game_keys(bool on) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    if (s.game_keys == on)
+        return;
+    s.game_keys = on;
+    /* Keys the camera held stop moving it. The game never saw them pressed. */
+    std::memset(s.keys, 0, sizeof(s.keys));
+    zlog_write(log_channel(), ZLOG_INFO, on ? "the keyboard moves the game, the mouse still looks"
+                                            : "the keyboard flies the free camera");
+}
+
+bool zdbg_freecam_game_keys(void) {
+    State &s = g();
+    std::lock_guard<std::recursive_mutex> lock(s.mutex);
+    return s.game_keys;
+}
+
 bool zdbg_freecam_pad(void) {
     State &s = g();
     std::lock_guard<std::recursive_mutex> lock(s.mutex);
@@ -714,8 +744,19 @@ bool zdbg_freecam_event(const ZpEvent *event, int phase) {
     }
     switch (event->type) {
     case ZP_EVENT_KEY_DOWN:
+        if (event->a == kKeyF10) {
+            if (!event->b)
+                zdbg_freecam_set_game_keys(!s.game_keys);
+            return true;
+        }
         if (!camera_key(event->a))
             return false;
+        if (s.game_keys) {
+            /* The game gets the key. Alt is still followed for orbiting and the field of view. */
+            if (event->a == kKeyLeftAlt || event->a == kKeyRightAlt)
+                s.keys[event->a] = true;
+            return false;
+        }
         if (!event->b) {
             s.keys[event->a] = true;
             if (event->a == kKeyHome)
@@ -914,6 +955,11 @@ void zdbg_freecam_register(bool with_panel) {
     action.param_count = 1;
     action.run = run_pad;
     zdbg_add_action(&action);
+    action.id = "freecam.game_keys";
+    action.label_key = "freecam.action.game_keys";
+    action.help_key = "freecam.action.game_keys.help";
+    action.run = run_game_keys;
+    zdbg_add_action(&action);
     static const ZdbgParam kSpeedParams[] = {{"value", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};
     action.id = "freecam.speed";
     action.label_key = "freecam.action.speed";
@@ -938,6 +984,7 @@ void zdbg_freecam_reset(void) {
     s.speed = kDefaultSpeed;
     s.has_orbit_point = false;
     s.pad = false;
+    s.game_keys = false;
     s.pad_taken = false;
     s.axes.clear();
     release(s);

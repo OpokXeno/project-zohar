@@ -96,6 +96,11 @@ void zdbg_freecam_set_fov(float radians);
  * and up. Its sticks and triggers do not reach the game then. Off by default. */
 void zdbg_freecam_set_pad(bool on);
 bool zdbg_freecam_pad(void);
+/* Whether the keyboard is left to the game while the camera is on, so that the player can be
+ * walked under a view that stays where it is. The mouse still looks, orbits and changes the speed.
+ * F10 switches it while the camera is on. Off by default. */
+void zdbg_freecam_set_game_keys(bool on);
+bool zdbg_freecam_game_keys(void);
 
 /* ---- Input ----
  *

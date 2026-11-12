@@ -274,6 +274,41 @@ int main() {
         ZTEST_CHECK((pad.buttons & ZI_CROSS) == 0);
     }
 
+    /* The keyboard left to the game: F10 switches it, W then walks the player and does not move
+     * the camera, and the mouse still looks. F10 again takes the keyboard back. */
+    {
+        auto route = [](const ZpEvent &e) {
+            if (!feed(e))
+                zi_handle_event(&e);
+        };
+        ZiPadState pad;
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 67)));
+        feed(key(ZP_EVENT_KEY_UP, 67));
+        ZTEST_CHECK(zdbg_freecam_game_keys());
+        const ZdbgFreecamPose before = pose();
+        route(key(ZP_EVENT_KEY_DOWN, 26));
+        zi_frame_advance();
+        zi_pad_poll(0, &pad);
+        ZTEST_CHECK(pad.sticks[3] < 128);
+        zdbg_freecam_turn(zp_time_ns(), false);
+        zdbg_freecam_turn(zp_time_ns() + 50000000ull, false);
+        ZTEST_CHECK(near(pose().position[0], before.position[0]));
+        ZTEST_CHECK(near(pose().position[2], before.position[2]));
+        ZTEST_CHECK(feed(button(3, true)));
+        feed(motion(40.0f, 0.0f));
+        ZTEST_CHECK(!near(pose().yaw, before.yaw));
+        feed(button(3, false));
+        route(key(ZP_EVENT_KEY_UP, 26));
+        zi_frame_advance();
+        zi_pad_poll(0, &pad);
+        ZTEST_CHECK_EQ(pad.sticks[3], 128);
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 67)));
+        feed(key(ZP_EVENT_KEY_UP, 67));
+        ZTEST_CHECK(!zdbg_freecam_game_keys());
+        ZTEST_CHECK(feed(key(ZP_EVENT_KEY_DOWN, 26)));
+        feed(key(ZP_EVENT_KEY_UP, 26));
+    }
+
     /* Home and P as keys. */
     feed(key(ZP_EVENT_KEY_DOWN, 74));
     feed(key(ZP_EVENT_KEY_UP, 74));
