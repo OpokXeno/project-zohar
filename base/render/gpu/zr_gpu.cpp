@@ -53,7 +53,8 @@ struct Cmd {
     ZrGpuTexture *texture = nullptr;
     int sampler = 0;
     uint32_t first = 0, count = 0, uniform = 0;
-    bool indexed = false; /* first and count address the index stream */
+    int32_t base_vertex = 0; /* added to every index of an indexed draw from buffers of compute work */
+    bool indexed = false;    /* first and count address the index stream */
     bool scissor = false;
     int sx = 0, sy = 0, sw = 0, sh = 0;
     float blend_constant = 0;
@@ -1027,7 +1028,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 bound_indices = indices;
             }
             if (cmd.indexed)
-                wgpuRenderPassEncoderDrawIndexed(pass, cmd.count, 1, cmd.first, 0, 0);
+                wgpuRenderPassEncoderDrawIndexed(pass, cmd.count, 1, cmd.first, cmd.base_vertex, 0);
             else
                 wgpuRenderPassEncoderDraw(pass, cmd.count, 1, cmd.first, 0);
             stats.draws++;
@@ -1665,7 +1666,7 @@ namespace {
 
 void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, bool indexed, uint32_t first,
                  uint32_t count, const ZrGpuDrawParams *params, WGPUBuffer vertex_buffer = nullptr,
-                 WGPUBuffer index_buffer = nullptr) {
+                 WGPUBuffer index_buffer = nullptr, int32_t base_vertex = 0) {
     if (!d->in_pass || count == 0)
         return;
     ZDBG_ASSERT((p->desc.has_depth != 0) == d->pass_has_depth);
@@ -1710,13 +1711,15 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     cmd.blend_constant = std::min(params->fix / 128.0f, 1.0f);
     cmd.vertex_buffer = vertex_buffer;
     cmd.index_buffer = index_buffer;
+    cmd.base_vertex = base_vertex;
     /* A draw that continues the one before it with the same state extends it. */
     if (!d->commands.empty()) {
         Cmd &last = d->commands.back();
         if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
             last.vertex_buffer == vertex_buffer && last.index_buffer == index_buffer &&
-            last.pipeline == p && last.texture == texture && last.sampler == sampler && last.uniform == cmd.uniform &&
-            last.scissor == cmd.scissor && last.blend_constant == cmd.blend_constant &&
+            last.base_vertex == base_vertex && last.pipeline == p && last.texture == texture &&
+            last.sampler == sampler && last.uniform == cmd.uniform && last.scissor == cmd.scissor &&
+            last.blend_constant == cmd.blend_constant &&
             (!cmd.scissor || (last.sx == cmd.sx && last.sy == cmd.sy && last.sw == cmd.sw && last.sh == cmd.sh))) {
             last.count += count;
             return;
@@ -2289,8 +2292,9 @@ void zr_gpu_compute_record(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *
 
 void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
                               ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index, uint32_t count,
-                              const ZrGpuDrawParams *params) {
+                              int32_t base_vertex, const ZrGpuDrawParams *params) {
     if (!vertices || !indices)
         return;
-    record_draw(d, p, texture, sampler, true, first_index, count, params, vertices->buffer, indices->buffer);
+    record_draw(d, p, texture, sampler, true, first_index, count, params, vertices->buffer, indices->buffer,
+                base_vertex);
 }

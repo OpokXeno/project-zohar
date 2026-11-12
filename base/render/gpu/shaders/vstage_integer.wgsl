@@ -6,6 +6,8 @@ fn x_add(a: u32, b: u32) -> u32 { return sf_add(a, b); }
 fn x_sub(a: u32, b: u32) -> u32 { return sf_sub(a, b); }
 fn x_mul(a: u32, b: u32) -> u32 { return sf_mul(a, b); }
 fn x_div(a: u32, b: u32) -> u32 { return sf_div(a, b); }
+fn x_sqrt(a: u32) -> u32 { return sf_sqrt(a); }
+fn x_lane_min(value: u32, limit: u32) -> u32 { return sf_lane_min(value, limit); }
 fn x_abs(a: u32) -> u32 { return sf_abs(a); }
 fn x_lt(a: u32, b: u32) -> bool { return sf_lt(a, b); }
 fn x_le(a: u32, b: u32) -> bool { return sf_le(a, b); }

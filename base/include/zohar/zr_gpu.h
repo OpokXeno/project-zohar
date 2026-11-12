@@ -329,10 +329,11 @@ void zr_gpu_buffer_copy_now(ZrGpuDevice *d, ZrGpuBuffer *from, uint64_t from_off
 void zr_gpu_compute_record(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buffers, int buffer_count,
                            uint32_t groups_x, uint32_t groups_y, uint32_t groups_z, int timing);
 /* zr_gpu_draw_indexed with the vertices and the indices of two buffers of
- * zr_gpu_buffer_create_for in place of the frame's streams. */
+ * zr_gpu_buffer_create_for in place of the frame's streams. base_vertex is added to every index
+ * read. */
 void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
                               ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index, uint32_t count,
-                              const ZrGpuDrawParams *params);
+                              int32_t base_vertex, const ZrGpuDrawParams *params);
 
 ZOHAR_EXTERN_C_END
 

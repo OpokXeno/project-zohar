@@ -37,6 +37,10 @@ struct Cmd {
     uint32_t first = 0, count = 0;
     bool indexed = false; /* first and count address the frame's indices */
     bool card = false;    /* first and count address the indices of the card's vertex stage */
+    /* A card draw of a second strip: its vertices lie this far from the strip's own, counted from
+     * the end of the card's main vertices (zr_frame_card_draw). */
+    bool card_second = false;
+    int64_t card_delta = 0;
     /* Capture */
     int slot = 0;
     /* AuxBegin */
@@ -439,7 +443,7 @@ bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low,
 /* Adds the draws of the current state for vertices (or indices) first to first + count. The
  * vertices drawn lie in vertex_first to vertex_first + vertex_count. */
 void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed, uint32_t vertex_first,
-          uint32_t vertex_count, bool card = false) {
+          uint32_t vertex_count, bool card = false, bool card_second = false, int64_t card_delta = 0) {
     if (f->variants_topology != topology) {
         expand_state(f->state, topology, f->variants);
         f->variants_topology = topology;
@@ -475,7 +479,8 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         if (drawn_count == 1 && !f->commands.empty()) {
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card &&
-                last.first + last.count == first && last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
+                last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
+                last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
                 std::memcmp(&last.params, &variant.params, sizeof(variant.params)) == 0) {
@@ -493,6 +498,8 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         cmd.count = count;
         cmd.indexed = indexed;
         cmd.card = card;
+        cmd.card_second = card_second;
+        cmd.card_delta = card_delta;
     }
 }
 
@@ -591,6 +598,8 @@ void ZrContext::execute(ZrFrame *frame) {
     zr_vstage::execute_before(vstage, frame->vstage);
     ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
     zr_vstage::draw_buffers(vstage, &card_vertices, &card_indices);
+    /* The second strips' vertices follow the frame's main card vertices. */
+    const int64_t card_main_vertices = frame->vstage ? frame->vstage->vertices : 0;
     /* The pipeline of the last draw, for the next draw with the same description. */
     const ZrGpuPipelineDesc *last_desc = nullptr;
     ZrGpuPipeline *last_pipeline = nullptr;
@@ -634,8 +643,9 @@ void ZrContext::execute(ZrFrame *frame) {
                 last_desc = &cmd.desc;
             }
             if (cmd.card)
-                zr_gpu_draw_indexed_from(gpu, last_pipeline, texture, cmd.sampler, card_vertices, card_indices,
-                                         cmd.first, cmd.count, &params);
+                zr_gpu_draw_indexed_from(
+                    gpu, last_pipeline, texture, cmd.sampler, card_vertices, card_indices, cmd.first, cmd.count,
+                    cmd.card_second ? static_cast<int32_t>(card_main_vertices + cmd.card_delta) : 0, &params);
             else if (cmd.indexed)
                 zr_gpu_draw_indexed(gpu, last_pipeline, texture, cmd.sampler, index_base + cmd.first, cmd.count,
                                     &params);
@@ -1233,10 +1243,10 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
     indexed_draw(f, vertices, vertex_count, indices, index_count);
 }
 
-void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count) {
+void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second, int64_t delta) {
     if (count == 0)
         return;
-    emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true);
+    emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true, second, delta);
 }
 
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out) {

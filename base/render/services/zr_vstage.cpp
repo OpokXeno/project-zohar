@@ -28,9 +28,10 @@ int log_channel() {
     return channel;
 }
 
-/* The outputs of the passes of one variant. */
+/* The outputs of the passes of one variant: the device vertices, the flags and the positions
+ * after the shape blend and the joints of the vertex pass, the indices of the triangle pass. */
 struct Outputs {
-    ZrGpuBuffer *vertices = nullptr, *flags = nullptr, *indices = nullptr;
+    ZrGpuBuffer *vertices = nullptr, *flags = nullptr, *positions = nullptr, *indices = nullptr;
 };
 
 /* The comparison counters since the start. */
@@ -124,6 +125,7 @@ void context_destroy(Context *c) {
         zr_gpu_compute_destroy(c->gpu, c->triangle_pass[v]);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].vertices);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].flags);
+        zr_gpu_buffer_destroy(c->gpu, c->out[v].positions);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].indices);
     }
     zr_gpu_buffer_destroy(c->gpu, c->arena);
@@ -155,16 +157,19 @@ bool build(Context *c, int variant) {
     if (c->built[variant] != 0)
         return c->built[variant] > 0;
     c->built[variant] = -1;
-    if (!c->caps.compute || c->caps.max_storage_buffers < 4)
+    if (!c->caps.compute || c->caps.max_storage_buffers < 5)
         return false;
-    std::string source;
+    /* Both passes compute with the operations of the variant (the face test is in the triangle
+     * pass). */
+    std::string operations;
     if (variant == kInteger)
-        source = std::string(zr_gpu_shader_soft_float) + zr_gpu_shader_vstage_integer;
+        operations = std::string(zr_gpu_shader_soft_float) + zr_gpu_shader_vstage_integer;
     else
-        source = zr_gpu_shader_vstage_native;
-    source += zr_gpu_shader_vstage_vertices;
-    c->vertex_pass[variant] = zr_gpu_compute_create(c->gpu, source.c_str(), "vertex_pass");
-    c->triangle_pass[variant] = zr_gpu_compute_create(c->gpu, zr_gpu_shader_vstage_triangles, "triangle_pass");
+        operations = zr_gpu_shader_vstage_native;
+    const std::string vertices = operations + zr_gpu_shader_vstage_vertices;
+    const std::string triangles = operations + zr_gpu_shader_vstage_triangles;
+    c->vertex_pass[variant] = zr_gpu_compute_create(c->gpu, vertices.c_str(), "vertex_pass");
+    c->triangle_pass[variant] = zr_gpu_compute_create(c->gpu, triangles.c_str(), "triangle_pass");
     if (!c->vertex_pass[variant] || !c->triangle_pass[variant]) {
         zlog_write(log_channel(), ZLOG_WARN, "the %s passes of the vertex stage cannot be built on this device",
                    variant == kInteger ? "integer" : "native");
@@ -260,19 +265,21 @@ bool record(Context *c, Frame *f, int variant, Outputs &out) {
     ZrGpuDevice *d = c->gpu;
     if (!build(c, variant))
         return false;
-    grow(d, out.vertices, std::max<uint64_t>(f->vertices, 1) * sizeof(ZrGpuVertex), ZR_GPU_BUFFER_VERTEX);
+    grow(d, out.vertices, (static_cast<uint64_t>(f->vertices) + f->seconds + 1) * sizeof(ZrGpuVertex),
+         ZR_GPU_BUFFER_VERTEX);
     grow(d, out.flags, std::max<uint64_t>(f->vertices, 1) * 4, 0);
+    grow(d, out.positions, std::max<uint64_t>(f->vertices, 1) * 12, 0);
     grow(d, out.indices, std::max<uint64_t>(f->triangles, 1) * 12, ZR_GPU_BUFFER_INDEX);
-    if (!out.vertices || !out.flags || !out.indices || !c->arena || !c->params)
+    if (!out.vertices || !out.flags || !out.positions || !out.indices || !c->arena || !c->params)
         return false;
-    ZrGpuBuffer *vertex_buffers[4] = {c->params, c->arena, out.vertices, out.flags};
-    ZrGpuBuffer *triangle_buffers[3] = {c->params, out.flags, out.indices};
+    ZrGpuBuffer *vertex_buffers[5] = {c->params, c->arena, out.vertices, out.flags, out.positions};
+    ZrGpuBuffer *triangle_buffers[5] = {c->params, c->arena, out.flags, out.positions, out.indices};
     const uint32_t axis = std::max<uint32_t>(c->caps.max_workgroups_per_dimension, 1);
     uint32_t gx = 0, gy = 0;
     split_groups(f->groups.size(), axis, &gx, &gy);
-    zr_gpu_compute_record(d, c->vertex_pass[variant], vertex_buffers, 4, gx, gy, 1, 1);
+    zr_gpu_compute_record(d, c->vertex_pass[variant], vertex_buffers, 5, gx, gy, 1, 1);
     split_groups((f->vertices + kGroupSize - 1) / kGroupSize, axis, &gx, &gy);
-    zr_gpu_compute_record(d, c->triangle_pass[variant], triangle_buffers, 3, gx, gy, 1, 2);
+    zr_gpu_compute_record(d, c->triangle_pass[variant], triangle_buffers, 5, gx, gy, 1, 2);
     return true;
 }
 
@@ -314,14 +321,18 @@ void execute_before(Context *c, Frame *f) {
         w.insert(w.end(), t.begin(), t.end());
         return at;
     };
-    w[6] = kHeaderWords;
-    w[0] = table(f->views);
-    w[1] = table(f->items);
-    w[2] = table(f->runs);
-    w[3] = table(f->groups);
-    w[4] = static_cast<uint32_t>(f->groups.size());
-    w[5] = f->vertices;
-    w[7] = static_cast<uint32_t>(f->runs.size() / kRunWords);
+    w[kHeadFog] = kHeaderWords;
+    w[kHeadViews] = table(f->views);
+    w[kHeadItems] = table(f->items);
+    w[kHeadRuns] = table(f->runs);
+    w[kHeadGroups] = table(f->groups);
+    w[kHeadItemExtras] = table(f->item_extras);
+    w[kHeadRunExtras] = table(f->run_extras);
+    w[kHeadBones] = table(f->bones);
+    w[kHeadGroupCount] = static_cast<uint32_t>(f->groups.size());
+    w[kHeadVertices] = f->vertices;
+    w[kHeadRunCount] = static_cast<uint32_t>(f->runs.size() / kRunWords);
+    w[kHeadSeconds] = f->seconds;
     grow(d, c->params, w.size() * 4, 0);
     if (!c->params)
         return;
@@ -342,12 +353,14 @@ void draw_buffers(Context *c, ZrGpuBuffer **vertices, ZrGpuBuffer **indices) {
 
 namespace {
 
-void compare_variant(Context *c, Frame *f, Outputs &out, ZrVertexStageDiff (*diffs)[2], const char *name) {
+void compare_variant(Context *c, Frame *f, Outputs &out, ZrVertexStageDiff (*diffs)[ZR_VSTAGE_VARIANTS],
+                     const char *name) {
     ZrGpuDevice *d = c->gpu;
-    c->read_vertices.resize(static_cast<size_t>(f->vertices) * 8);
+    const uint64_t outputs = static_cast<uint64_t>(f->vertices) + f->seconds;
+    c->read_vertices.resize(static_cast<size_t>(outputs) * 8);
     c->read_flags.resize(f->vertices);
     c->read_indices.resize(static_cast<size_t>(f->triangles) * 3);
-    if (zr_gpu_buffer_read(d, out.vertices, 0, f->vertices * 32ull, c->read_vertices.data()) != Z_OK ||
+    if (zr_gpu_buffer_read(d, out.vertices, 0, outputs * 32ull, c->read_vertices.data()) != Z_OK ||
         zr_gpu_buffer_read(d, out.flags, 0, f->vertices * 4ull, c->read_flags.data()) != Z_OK ||
         (f->triangles && zr_gpu_buffer_read(d, out.indices, 0, f->triangles * 12ull, c->read_indices.data()) != Z_OK)) {
         zlog_write(log_channel(), ZLOG_WARN, "the comparison could not read the card's outputs back");
@@ -358,12 +371,15 @@ void compare_variant(Context *c, Frame *f, Outputs &out, ZrVertexStageDiff (*dif
         const uint32_t *run = &f->runs[static_cast<size_t>(r) * kRunWords];
         const uint32_t n = run[kRunCount], first = run[kRunFirst];
         const uint32_t family = f->run_family[r] < ZR_FAMILY_COUNT ? f->run_family[r] : 0;
-        ZrVertexStageDiff &D = diffs[family][f->run_variant[r] ? 1 : 0];
-        for (uint32_t i = 0; i < n; i++) {
+        ZrVertexStageDiff &D = diffs[family][f->run_variant[r] < ZR_VSTAGE_VARIANTS ? f->run_variant[r] : 0];
+        /* The run's own vertices, then those of its second strip. */
+        const uint32_t second = run[kRunSecond];
+        for (uint32_t k = 0; k < (second == kNone ? n : 2 * n); k++) {
+            const uint32_t i = k < n ? k : k - n;
             const uint32_t v = first + i;
-            const uint32_t *g = &c->read_vertices[static_cast<size_t>(v) * 8];
+            const uint32_t *g = &c->read_vertices[static_cast<size_t>(k < n ? v : f->vertices + second + i) * 8];
             uint32_t e[8];
-            std::memcpy(e, &f->expected[v], 32);
+            std::memcpy(e, k < n ? &f->expected[v] : &f->expected_second[second + i], 32);
             const bool g_clip = c->read_flags[v] & 1, e_clip = f->expected_flags[v] & 1;
             D.vertices++;
             bool differ = std::memcmp(g, e, 32) != 0 || g_clip != e_clip;
@@ -412,12 +428,12 @@ void compare_variant(Context *c, Frame *f, Outputs &out, ZrVertexStageDiff (*dif
                 if (compare_state.logged < 8 && std::strcmp(name, "integer") == 0) {
                     compare_state.logged++;
                     zlog_write(log_channel(), ZLOG_WARN,
-                               "the %s pass differs at run %u (family %u, variant %u) vertex %u of %u: card "
+                               "the %s pass differs at run %u (family %u, variant %u) vertex %u of %u%s: card "
                                "%08x %08x %08x %08x %08x %08x %08x %08x clip %d, processor %08x %08x %08x %08x %08x "
                                "%08x %08x %08x clip %d",
-                               name, r, f->run_family[r], f->run_variant[r], i, n, g[0], g[1], g[2], g[3], g[4], g[5],
-                               g[6], g[7], g_clip ? 1 : 0, e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7],
-                               e_clip ? 1 : 0);
+                               name, r, f->run_family[r], f->run_variant[r], i, n, k < n ? "" : " (second strip)", g[0],
+                               g[1], g[2], g[3], g[4], g[5], g[6], g[7], g_clip ? 1 : 0, e[0], e[1], e[2], e[3], e[4],
+                               e[5], e[6], e[7], e_clip ? 1 : 0);
                 }
             }
         }
@@ -455,7 +471,7 @@ void execute_after(Context *c, Frame *f) {
     ZrVertexStageCompare &t = compare_state.totals;
     t.frames++;
     for (int family = 0; family < ZR_FAMILY_COUNT; family++)
-        for (int variant = 0; variant < 2; variant++)
+        for (int variant = 0; variant < ZR_VSTAGE_VARIANTS; variant++)
             for (int side = 0; side < 2; side++) {
                 ZrVertexStageDiff &to = side ? t.native[family][variant] : t.integer[family][variant];
                 const ZrVertexStageDiff &from = side ? local.native[family][variant] : local.integer[family][variant];
@@ -481,10 +497,11 @@ bool run_now(Context *c, Frame *f, int variant, std::vector<uint32_t> &vertices,
     Outputs &out = c->out[0];
     if (!c->vertex_pass[variant] || !out.vertices || !out.flags || !out.indices)
         return false;
-    vertices.resize(static_cast<size_t>(f->vertices) * 8);
+    const uint64_t outputs = static_cast<uint64_t>(f->vertices) + f->seconds;
+    vertices.resize(static_cast<size_t>(outputs) * 8);
     flags.resize(f->vertices);
     indices.resize(static_cast<size_t>(f->triangles) * 3);
-    return zr_gpu_buffer_read(c->gpu, out.vertices, 0, f->vertices * 32ull, vertices.data()) == Z_OK &&
+    return zr_gpu_buffer_read(c->gpu, out.vertices, 0, outputs * 32ull, vertices.data()) == Z_OK &&
            zr_gpu_buffer_read(c->gpu, out.flags, 0, f->vertices * 4ull, flags.data()) == Z_OK &&
            (f->triangles == 0 ||
             zr_gpu_buffer_read(c->gpu, out.indices, 0, f->triangles * 12ull, indices.data()) == Z_OK);

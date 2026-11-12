@@ -6,25 +6,30 @@
 // walks from there to its own run. The runs of one item share their program, so the branches
 // on it are mostly the same within a group.
 //
-// The pass follows base/render/services/zr_scene.cpp step by step: stage_positions (the clip
-// product and test, the divide, the screen position in sixteenths, the depth, s, t, q, the fog
-// byte), vertex_program for the PLAIN family's vertex color and light programs, and
-// stage_face_test. Each x_ call is one operation of the C++ code, in its order. The x_
+// The pass follows base/render/services/zr_scene.cpp step by step: stage_shape_blend (colors,
+// or positions with s and normals with t), stage_skin with the mirror, stage_normalize,
+// stage_positions (the clip product and test, the divide, the screen position in sixteenths,
+// the depth, s, t, q, the fog byte), and vertex_program for the programs of the families PLAIN,
+// ENV and ADD_ENV: vertex color, light, highlight, two strips and reflection, with the point
+// lights of ADD_ENV. Each x_ call is one operation of the C++ code, in its order. The x_
 // functions come from one of two sets placed before this text: vstage_integer.wgsl (the
 // processor's operations in integer arithmetic, bit for bit) or vstage_native.wgsl (the card's
-// own floats). Every value is held as its 32-bit pattern.
+// own floats). Every value is held as its 32-bit pattern, three of them in a vec3<u32>.
 //
 // Output per vertex: the device vertex of zr_frame.cpp's convert (x / 16, y / 16, z, q, u, v,
 // the color bytes, fog / 255), all zero for a vertex outside the clip volume as the processor's
-// stage leaves it, and a flag word for the triangle pass: bit 0 outside the clip volume, bit 1
-// dropped by the face test, bit 2 the vertex ends a triangle, the run's index from bit 3 on.
+// stage leaves it, the vertex of its second strip where the run has one, the position after the
+// shape blend and the joints for the face test of the triangle pass, and a flag word for the
+// triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, the run's
+// index from bit 3 on.
 
 @group(0) @binding(0) var<storage, read> P: array<u32>;
 @group(0) @binding(1) var<storage, read> A: array<u32>;
 @group(0) @binding(2) var<storage, read_write> V: array<u32>;
 @group(0) @binding(3) var<storage, read_write> F: array<u32>;
+@group(0) @binding(4) var<storage, read_write> W: array<u32>;
 
-// The header of P: where each table starts, in words.
+// The header of P: where each table starts, in words, and the counts.
 const H_VIEWS: u32 = 0u;
 const H_ITEMS: u32 = 1u;
 const H_RUNS: u32 = 2u;
@@ -32,6 +37,9 @@ const H_GROUPS: u32 = 3u;
 const H_VERTICES: u32 = 5u;
 const H_FOG: u32 = 6u;
 const H_RUN_COUNT: u32 = 7u;
+const H_ITEM_EXTRAS: u32 = 8u;
+const H_RUN_EXTRAS: u32 = 9u;
+const H_BONES: u32 = 10u;
 
 // A view: screen scale x, y, z, screen offset x, y, z, the draw origin in sixteenths.
 const VIEW_WORDS: u32 = 8u;
@@ -39,7 +47,7 @@ const VIEW_WORDS: u32 = 8u;
 const ITEM_WORDS: u32 = 64u;
 const I_CLIP: u32 = 0u;
 const I_VIEW: u32 = 16u;
-const I_FLAGS: u32 = 17u; // bit 0 lit, bit 1 no fog, bits 2 and 3 the sides
+const I_FLAGS: u32 = 17u;
 const I_SCROLL: u32 = 18u;
 const I_FOG: u32 = 20u;
 const I_MULTIPLY: u32 = 24u;
@@ -47,6 +55,35 @@ const I_DIRECTION: u32 = 28u;
 const I_COLOR: u32 = 40u;
 const I_AMBIENT: u32 = 52u;
 const I_CAMERA: u32 = 56u;
+const I_EXTRA: u32 = 60u;
+const I_FOG_BYTE: u32 = 61u;
+// The bits of an item's flags (zr_vstage.h).
+const FLAG_LIT: u32 = 1u;
+const FLAG_NO_FOG: u32 = 2u;
+const FLAG_FOG_CONSTANT: u32 = 16u;
+const FLAG_POINT_LIGHTS: u32 = 32u;
+const FLAG_ADD_SKINNED: u32 = 64u;
+const FLAG_NORMALIZE: u32 = 128u;
+const FLAG_SKINNED: u32 = 1024u;
+const FLAG_MIRROR: u32 = 2048u;
+const FLAG_LANES3: u32 = 16384u;
+// The color programs.
+const PROGRAM_LIGHT: u32 = 0u;
+const PROGRAM_TWO_STRIPS: u32 = 2u;
+const PROGRAM_REFLECTION: u32 = 3u;
+// An item's extension.
+const IX_WORDS: u32 = 48u;
+const X_BONES: u32 = 0u;
+const X_BONE_COUNT: u32 = 1u;
+const X_POINT_COUNT: u32 = 2u;
+const X_SHAPE_SHIFT: u32 = 3u;
+const X_SHAPE_FRACTION: u32 = 4u;
+const X_SHAPE_REST: u32 = 5u;
+const X_ROTATION: u32 = 6u;
+const X_POINT_POSITION: u32 = 8u;
+const X_POINT_COLOR: u32 = 20u;
+const X_REFLECTION_WINDOW: u32 = 32u;
+const X_REFLECTION_ROTATION: u32 = 36u;
 // A run.
 const RUN_WORDS: u32 = 20u;
 const R_ITEM: u32 = 0u;
@@ -57,23 +94,113 @@ const R_TEX_T: u32 = 4u;
 const R_NORMALS: u32 = 5u;
 const R_COLORS: u32 = 6u;
 const R_COLOR_KIND: u32 = 7u; // 0 none, 1 floats, 2 bytes, 3 signed bytes
-const R_FACE_NORMALS: u32 = 8u;
 const R_MATERIAL: u32 = 9u;
 const R_MAP: u32 = 13u; // u scale, u offset, v scale, v offset
-const R_FACE_MODE: u32 = 17u; // 0 none, 1 the stored face normals, 2 from the positions
+const R_EXTRA: u32 = 18u;
+const R_SECOND: u32 = 19u;
+// A run's extension.
+const RX_WORDS: u32 = 16u;
+const RX_JOINT_INDICES: u32 = 0u;
+const RX_JOINT_WEIGHTS: u32 = 1u;
+const RX_MORPH: u32 = 2u;
+const RX_MORPH_QUADWORDS: u32 = 3u;
+const RX_SPECULAR: u32 = 4u;
+const RX_SQUARINGS: u32 = 7u;
+const RX_REFLECTION_MAP: u32 = 8u;
+const RX_REFLECTION_COLOR: u32 = 12u;
+const RX_SECOND_KIND: u32 = 13u; // 1 the highlight strip, 2 the reflection strip
 
 const NONE: u32 = 0xffffffffu;
 const ZERO: u32 = 0u;
 const ONE: u32 = 0x3f800000u;
+const HALF: u32 = 0x3f000000u;
+const F128: u32 = 0x43000000u;
+const F255: u32 = 0x437f0000u;
 
 fn pos(at: u32, i: u32, k: u32) -> u32 {
     return A[at + i * 4u + k];
+}
+
+fn load3(at: u32) -> vec3<u32> {
+    return vec3<u32>(P[at], P[at + 1u], P[at + 2u]);
+}
+
+// dot3 of zr_scene.cpp: (a0 b0 + a1 b1) + a2 b2.
+fn dot3(a: vec3<u32>, b: vec3<u32>) -> u32 {
+    return x_add(x_add(x_mul(a.x, b.x), x_mul(a.y, b.y)), x_mul(a.z, b.z));
+}
+
+fn sub3(a: vec3<u32>, b: vec3<u32>) -> vec3<u32> {
+    return vec3<u32>(x_sub(a.x, b.x), x_sub(a.y, b.y), x_sub(a.z, b.z));
+}
+
+// (w0 E0 + w1 E1) + w2 E2 for lane k of three colors of four words from at on.
+fn weighted(w: vec3<u32>, at: u32, k: u32) -> u32 {
+    return x_add(x_add(x_mul(w.x, P[at + k]), x_mul(w.y, P[at + 4u + k])), x_mul(w.z, P[at + 8u + k]));
+}
+
+// value > 0 ? value : 0.
+fn positive(value: u32) -> u32 {
+    return select(ZERO, value, x_gt(value, ZERO));
 }
 
 // ((m0 p0 + m4 p1) + m8 p2) + m12 of stage_positions, for lane j of the item's clip matrix.
 fn clip_row(item: u32, j: u32, x: u32, y: u32, z: u32) -> u32 {
     let m = item + I_CLIP;
     return x_add(x_add(x_add(x_mul(P[m + j], x), x_mul(P[m + 4u + j], y)), x_mul(P[m + 8u + j], z)), P[m + 12u + j]);
+}
+
+// stage_shape_blend for value j of a run: a (1 - f) + b f in the first lanes, where a and b are
+// the quadwords 2 j + shift and the next one of the run's targets, 0 outside them. The other
+// lanes keep what the value had.
+fn shape_blend(v: vec4<u32>, j: u32, lanes: u32, X: u32, RX: u32) -> vec4<u32> {
+    let first = i32(2u * j) + bitcast<i32>(P[X + X_SHAPE_SHIFT]);
+    let quadwords = i32(P[RX + RX_MORPH_QUADWORDS]);
+    let rest = P[X + X_SHAPE_REST];
+    let f = P[X + X_SHAPE_FRACTION];
+    let base = P[RX + RX_MORPH];
+    var out = v;
+    for (var k = 0u; k < lanes; k = k + 1u) {
+        var a = ZERO;
+        var b = ZERO;
+        if (first >= 0 && first < quadwords) {
+            a = A[base + u32(first) * 4u + k];
+        }
+        if (first + 1 >= 0 && first + 1 < quadwords) {
+            b = A[base + u32(first + 1) * 4u + k];
+        }
+        out[k] = x_add(x_mul(a, rest), x_mul(b, f));
+    }
+    return out;
+}
+
+// P of vertex_program: the point lights for the normal n at the position p.
+fn point_sum(X: u32, n: vec3<u32>, p: vec3<u32>) -> vec3<u32> {
+    var weight = vec3<u32>(ZERO, ZERO, ZERO);
+    let count = bitcast<i32>(P[X + X_POINT_COUNT]);
+    for (var k = 0u; k < 3u; k = k + 1u) {
+        if (i32(k) >= count) {
+            break;
+        }
+        let o = sub3(load3(X + X_POINT_POSITION + k * 4u), p);
+        let square = x_add(x_add(x_mul(o.x, o.x), x_mul(o.y, o.y)), x_mul(o.z, o.z));
+        let d = positive(x_add(x_add(x_mul(o.x, n.x), x_mul(o.y, n.y)), x_mul(o.z, n.z)));
+        weight[k] = select(ZERO, x_mul(d, x_div(ONE, square)), x_gt(square, ZERO));
+    }
+    var out: vec3<u32>;
+    let E = X + X_POINT_COLOR;
+    for (var k = 0u; k < 3u; k = k + 1u) {
+        out[k] = weighted(weight, E, k);
+    }
+    return out;
+}
+
+// Writes the 8 words of a device vertex at vertex index at.
+fn put_vertex(at: u32, words: array<u32, 8>) {
+    var w = words;
+    for (var k = 0u; k < 8u; k = k + 1u) {
+        V[at * 8u + k] = w[k];
+    }
 }
 
 @compute @workgroup_size(64)
@@ -94,63 +221,137 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     }
     let R = P[H_RUNS] + run_index * RUN_WORDS;
     let i = v - P[R + R_FIRST];
+    let n_run = P[R + R_COUNT];
     let item = P[H_ITEMS] + P[R + R_ITEM] * ITEM_WORDS;
     let view = P[H_VIEWS] + P[item + I_VIEW] * VIEW_WORDS;
     let flags = P[item + I_FLAGS];
-    let out = (P[R + R_FIRST] + i) * 8u;
-    let at = P[R + R_POSITIONS];
-    let px = pos(at, i, 0u);
-    let py = pos(at, i, 1u);
-    let pz = pos(at, i, 2u);
-    let ps = pos(at, i, 3u);
-
-    // stage_face_test: the triangle that ends at this vertex.
-    var skip = 0u;
-    let face_mode = P[R + R_FACE_MODE];
-    if (face_mode != 0u && i >= 2u) {
-        var n0 = ZERO;
-        var n1 = ZERO;
-        var n2 = ZERO;
-        if (face_mode == 2u) {
-            let a0 = x_sub(pos(at, i - 1u, 0u), pos(at, i - 2u, 0u));
-            let a1 = x_sub(pos(at, i - 1u, 1u), pos(at, i - 2u, 1u));
-            let a2 = x_sub(pos(at, i - 1u, 2u), pos(at, i - 2u, 2u));
-            let b0 = x_sub(px, pos(at, i - 2u, 0u));
-            let b1 = x_sub(py, pos(at, i - 2u, 1u));
-            let b2 = x_sub(pz, pos(at, i - 2u, 2u));
-            let sign = select(0xbf800000u, ONE, (i & 1u) != 0u);
-            n0 = x_mul(sign, x_sub(x_mul(a1, b2), x_mul(a2, b1)));
-            n1 = x_mul(sign, x_sub(x_mul(a2, b0), x_mul(a0, b2)));
-            n2 = x_mul(sign, x_sub(x_mul(a0, b1), x_mul(a1, b0)));
-        } else {
-            let fo = P[R + R_FACE_NORMALS] + i * 3u;
-            n0 = A[fo];
-            n1 = A[fo + 1u];
-            n2 = A[fo + 2u];
-        }
-        let t0 = x_sub(P[item + I_CAMERA], px);
-        let t1 = x_sub(P[item + I_CAMERA + 1u], py);
-        let t2 = x_sub(P[item + I_CAMERA + 2u], pz);
-        let product = x_add(x_add(x_mul(n0, t0), x_mul(n2, t2)), x_mul(n1, t1));
-        let front = x_lt(product, ZERO);
-        let front_pass = ((flags >> 2u) & 3u) == 1u;
-        skip = select(select(0u, 1u, front), select(1u, 0u, front), front_pass);
+    var X = NONE;
+    if (P[item + I_EXTRA] != NONE) {
+        X = P[H_ITEM_EXTRAS] + P[item + I_EXTRA] * IX_WORDS;
     }
+    var RX = NONE;
+    if (P[R + R_EXTRA] != NONE) {
+        RX = P[H_RUN_EXTRAS] + P[R + R_EXTRA] * RX_WORDS;
+    }
+    let second = P[R + R_SECOND];
     let ends_triangle = select(0u, 4u, i >= 2u);
-    let flag_word = (skip << 1u) | ends_triangle | (run_index << 3u);
+    let flag_word = ends_triangle | (run_index << 3u);
+
+    // The arrays of the vertex.
+    let at = P[R + R_POSITIONS];
+    var p = vec4<u32>(pos(at, i, 0u), pos(at, i, 1u), pos(at, i, 2u), pos(at, i, 3u));
+    var t = A[P[R + R_TEX_T] + i];
+    let no = P[R + R_NORMALS];
+    let has_normals = no != NONE;
+    var n = vec3<u32>(ZERO, ZERO, ZERO);
+    if (has_normals) {
+        n = vec3<u32>(A[no + i * 3u], A[no + i * 3u + 1u], A[no + i * 3u + 2u]);
+    }
+    // vertex_color.
+    var c: vec4<u32>;
+    let kind = P[R + R_COLOR_KIND];
+    if (kind == 1u) {
+        let co = P[R + R_COLORS] + i * 4u;
+        c = vec4<u32>(A[co], A[co + 1u], A[co + 2u], A[co + 3u]);
+    } else if (kind >= 2u) {
+        let packed = A[P[R + R_COLORS] + i];
+        for (var k = 0u; k < 4u; k = k + 1u) {
+            var b = (packed >> (k * 8u)) & 0xffu;
+            if (kind == 3u) {
+                b = u32(i32(b << 24u) >> 24u);
+            }
+            c[k] = x_from_i32(b);
+        }
+    } else {
+        c = vec4<u32>(F128, F128, F128, F128);
+    }
+
+    // stage_shape_blend: the colors, or the positions with s and then the normals with t (the
+    // normal of vertex i is value n + i of the run).
+    let blend = (flags >> 12u) & 3u;
+    if (blend != 0u) {
+        let lanes = select(4u, 3u, (flags & FLAG_LANES3) != 0u);
+        if (blend == 1u) {
+            c = shape_blend(c, i, lanes, X, RX);
+        } else {
+            p = shape_blend(p, i, lanes, X, RX);
+            let nt = shape_blend(vec4<u32>(n, t), n_run + i, lanes, X, RX);
+            if (has_normals) {
+                n = nt.xyz;
+            }
+            t = nt.w;
+        }
+    }
+
+    // stage_skin and the mirror.
+    if ((flags & FLAG_SKINNED) != 0u) {
+        let mode = (flags >> 16u) & 7u;
+        let limit = select(select(4u, 2u, mode == 2u), 1u, mode == 1u);
+        let indices = A[P[RX + RX_JOINT_INDICES] + i];
+        let weights = P[RX + RX_JOINT_WEIGHTS] + i * 4u;
+        let bones = P[H_BONES] + P[X + X_BONES];
+        let bone_count = P[X + X_BONE_COUNT];
+        var sum = vec3<u32>(ZERO, ZERO, ZERO);
+        var normal = vec3<u32>(ZERO, ZERO, ZERO);
+        for (var k = 0u; k < limit; k = k + 1u) {
+            let index = (indices >> (k * 8u)) & 0xffu;
+            if (index == 0xffu) {
+                if (mode == 4u) {
+                    break;
+                }
+                continue;
+            }
+            if (index >= bone_count) {
+                continue;
+            }
+            let m = bones + index * 16u;
+            let w = select(A[weights + k], ONE, mode == 1u);
+            for (var j = 0u; j < 3u; j = j + 1u) {
+                sum[j] = x_add(sum[j], x_mul(w, x_add(x_add(x_add(x_mul(P[m + j], p.x), x_mul(P[m + 4u + j], p.y)),
+                                                           x_mul(P[m + 8u + j], p.z)), P[m + 12u + j])));
+                if (has_normals) {
+                    normal[j] = x_add(normal[j], x_mul(w, x_add(x_add(x_mul(P[m + j], n.x), x_mul(P[m + 4u + j], n.y)),
+                                                                 x_mul(P[m + 8u + j], n.z))));
+                }
+            }
+        }
+        p = vec4<u32>(sum, p.w);
+        if (has_normals) {
+            n = normal;
+        }
+        if ((flags & FLAG_MIRROR) != 0u) {
+            p.y = x_sub(ZERO, p.y);
+        }
+    }
+
+    // stage_normalize.
+    if ((flags & FLAG_NORMALIZE) != 0u && has_normals) {
+        let square = dot3(n, n);
+        if (x_gt(square, ZERO)) {
+            let scale = x_div(ONE, x_sqrt(square));
+            n = vec3<u32>(x_mul(n.x, scale), x_mul(n.y, scale), x_mul(n.z, scale));
+        }
+    }
+
+    // The position for the face test.
+    W[v * 3u] = p.x;
+    W[v * 3u + 1u] = p.y;
+    W[v * 3u + 2u] = p.z;
 
     // stage_positions.
-    let x = clip_row(item, 0u, px, py, pz);
-    let y = clip_row(item, 1u, px, py, pz);
-    let z = clip_row(item, 2u, px, py, pz);
-    let w = clip_row(item, 3u, px, py, pz);
+    let x = clip_row(item, 0u, p.x, p.y, p.z);
+    let y = clip_row(item, 1u, p.x, p.y, p.z);
+    let z = clip_row(item, 2u, p.x, p.y, p.z);
+    let w = clip_row(item, 3u, p.x, p.y, p.z);
     let limit = x_abs(w);
     let inside = x_le(x_abs(x), limit) && x_le(x_abs(y), limit) && x_le(x_abs(z), limit) && x_gt(limit, ZERO);
     if (!inside) {
-        for (var k = 0u; k < 8u; k = k + 1u) {
-            V[out + k] = 0u;
+        var nothing: array<u32, 8>;
+        put_vertex(v, nothing);
+        if (second != NONE) {
+            put_vertex(P[H_VERTICES] + second + i, nothing);
         }
-        F[P[R + R_FIRST] + i] = flag_word | 1u;
+        F[v] = flag_word | 1u;
         return;
     }
     let q = x_div(ONE, w);
@@ -175,85 +376,146 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let vx = x_to_i32(x_mul(sx, sixteen)) - P[view + 6u];
     let vy = x_to_i32(x_mul(sy, sixteen)) - P[view + 7u];
     let vz = x_depth(sz);
-    let s = x_add(ps, P[item + I_SCROLL]);
-    let t = x_add(A[P[R + R_TEX_T] + i], P[item + I_SCROLL + 1u]);
+    let s = x_add(p.w, P[item + I_SCROLL]);
+    let tt = x_add(t, P[item + I_SCROLL + 1u]);
     let vs = x_add(x_mul(s, P[R + R_MAP]), P[R + R_MAP + 1u]);
-    let vt = x_add(x_mul(t, P[R + R_MAP + 2u]), P[R + R_MAP + 3u]);
+    let vt = x_add(x_mul(tt, P[R + R_MAP + 2u]), P[R + R_MAP + 3u]);
     var fog_byte = 255u;
-    if (((flags >> 1u) & 1u) == 0u) {
-        var fog = x_add(P[item + I_FOG + 2u], x_mul(P[item + I_FOG + 3u], q));
-        if (x_lt(fog, P[item + I_FOG])) {
-            fog = P[item + I_FOG];
-        }
-        if (x_gt(fog, P[item + I_FOG + 1u])) {
-            fog = P[item + I_FOG + 1u];
-        }
-        fog_byte = x_clamp_byte(fog);
-    }
-
-    // vertex_color.
-    var c: array<u32, 4>;
-    let kind = P[R + R_COLOR_KIND];
-    if (kind == 1u) {
-        let co = P[R + R_COLORS] + i * 4u;
-        for (var k = 0u; k < 4u; k = k + 1u) {
-            c[k] = A[co + k];
-        }
-    } else if (kind >= 2u) {
-        let packed = A[P[R + R_COLORS] + i];
-        for (var k = 0u; k < 4u; k = k + 1u) {
-            var b = (packed >> (k * 8u)) & 0xffu;
-            if (kind == 3u) {
-                b = u32(i32(b << 24u) >> 24u);
+    if ((flags & FLAG_NO_FOG) == 0u) {
+        if ((flags & FLAG_FOG_CONSTANT) != 0u) {
+            fog_byte = P[item + I_FOG_BYTE];
+        } else {
+            var fog = x_add(P[item + I_FOG + 2u], x_mul(P[item + I_FOG + 3u], q));
+            if (x_lt(fog, P[item + I_FOG])) {
+                fog = P[item + I_FOG];
             }
-            c[k] = x_from_i32(b);
-        }
-    } else {
-        for (var k = 0u; k < 4u; k = k + 1u) {
-            c[k] = 0x43000000u; // 128
+            if (x_gt(fog, P[item + I_FOG + 1u])) {
+                fog = P[item + I_FOG + 1u];
+            }
+            fog_byte = x_clamp_byte(fog);
         }
     }
 
-    // vertex_program: the vertex color program, or the light program without point lights.
-    let byte_limit = 0x437f0000u; // 255
+    // vertex_program.
+    let program = (flags >> 8u) & 3u;
+    var points = vec3<u32>(ZERO, ZERO, ZERO);
+    if ((flags & FLAG_POINT_LIGHTS) != 0u && has_normals) {
+        points = point_sum(X, n, p.xyz);
+    }
     var rgba = 0u;
-    if ((flags & 1u) == 0u) {
+    var highlight = 0u;
+    var in_lights = vec3<u32>(ZERO, ZERO, ZERO);
+    if ((flags & FLAG_LIT) == 0u) {
         for (var k = 0u; k < 3u; k = k + 1u) {
-            rgba = rgba | (x_color_byte(x_add(x_mul(c[k], P[item + I_MULTIPLY + k]), ZERO), byte_limit) << (k * 8u));
+            rgba = rgba | (x_color_byte(x_add(x_mul(c[k], P[item + I_MULTIPLY + k]), points[k]), F255) << (k * 8u));
         }
-        rgba = rgba | (x_color_byte(x_mul(c[3], P[item + I_MULTIPLY + 3u]), byte_limit) << 24u);
+        rgba = rgba | (x_color_byte(x_mul(c[3], P[item + I_MULTIPLY + 3u]), F255) << 24u);
     } else {
-        var weight: array<u32, 3>;
-        weight[0] = ZERO;
-        weight[1] = ZERO;
-        weight[2] = ZERO;
-        let no = P[R + R_NORMALS];
-        if (no != NONE) {
-            let nb = no + i * 3u;
+        // D.
+        var weight = vec3<u32>(ZERO, ZERO, ZERO);
+        if (has_normals) {
             for (var k = 0u; k < 3u; k = k + 1u) {
-                let L = item + I_DIRECTION + k * 4u;
-                let d = x_add(x_add(x_mul(A[nb], P[L]), x_mul(A[nb + 1u], P[L + 1u])), x_mul(A[nb + 2u], P[L + 2u]));
-                weight[k] = select(ZERO, d, x_gt(d, ZERO));
+                weight[k] = positive(dot3(n, load3(item + I_DIRECTION + k * 4u)));
             }
         }
+        var diffuse: vec3<u32>;
+        let C = item + I_COLOR;
         for (var k = 0u; k < 3u; k = k + 1u) {
-            let C = item + I_COLOR;
-            let sum = x_add(x_add(x_mul(weight[0], P[C + k]), x_mul(weight[1], P[C + 4u + k])),
-                            x_mul(weight[2], P[C + 8u + k]));
-            let diffuse = x_add(x_mul(sum, P[R + R_MATERIAL + k]), P[item + I_AMBIENT + k]);
-            rgba = rgba | (x_color_byte(x_add(ZERO, x_mul(diffuse, c[k])), byte_limit) << (k * 8u));
+            let sum = weighted(weight, C, k);
+            diffuse[k] = x_add(x_mul(sum, P[R + R_MATERIAL + k]), P[item + I_AMBIENT + k]);
         }
-        rgba = rgba | (x_color_byte(x_mul(P[R + R_MATERIAL + 3u], c[3]), 0x43000000u) << 24u);
+        let diffuse_alpha = P[R + R_MATERIAL + 3u];
+        if (program == PROGRAM_LIGHT) {
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                rgba = rgba | (x_color_byte(x_add(points[k], x_mul(diffuse[k], c[k])), F255) << (k * 8u));
+            }
+        } else {
+            // m, d and H.
+            let to_camera = sub3(load3(item + I_CAMERA), p.xyz);
+            let square = dot3(to_camera, to_camera);
+            let r = select(ZERO, x_div(ONE, x_sqrt(square)), x_gt(square, ZERO));
+            let along = dot3(n, to_camera);
+            var m: vec3<u32>;
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                let a = x_mul(n[k], along);
+                m[k] = x_sub(x_add(x_mul(a, r), x_mul(a, r)), x_mul(to_camera[k], r));
+            }
+            var power: vec3<u32>;
+            let squarings = P[RX + RX_SQUARINGS];
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                in_lights[k] = dot3(m, load3(item + I_DIRECTION + k * 4u));
+                var q2 = positive(in_lights[k]);
+                for (var step = 0u; step < squarings; step = step + 1u) {
+                    q2 = x_mul(q2, q2);
+                }
+                power[k] = q2;
+            }
+            var shine: vec3<u32>;
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                shine[k] = weighted(power, C, k);
+            }
+            if (program == PROGRAM_TWO_STRIPS) {
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    rgba = rgba | (x_color_byte(x_add(points[k], x_mul(diffuse[k], c[k])), F255) << (k * 8u));
+                }
+                highlight = x_color_byte(c[3], F128) << 24u;
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    highlight = highlight |
+                        (x_color_byte(x_mul(shine[k], x_mul(c[k], P[RX + RX_SPECULAR + k])), F255) << (k * 8u));
+                }
+            } else {
+                // The highlight and reflection programs of ENV, PLAIN and ADD_ENV.
+                let reflection = program == PROGRAM_REFLECTION;
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    let lit_color = x_lane_min(x_mul(diffuse[k], c[k]), F255);
+                    let shined = x_mul(x_mul(shine[k], P[RX + RX_SPECULAR + k]), select(c[k], F128, reflection));
+                    var value: u32;
+                    if ((flags & FLAG_ADD_SKINNED) != 0u) {
+                        value = x_add(x_add(points[k], shined), lit_color);
+                    } else {
+                        value = x_add(lit_color, shined);
+                    }
+                    rgba = rgba | (x_color_byte(value, F255) << (k * 8u));
+                }
+            }
+        }
+        rgba = rgba | (x_color_byte(x_mul(diffuse_alpha, c[3]), F128) << 24u);
     }
 
     // The device vertex of convert: x / 16 and y / 16 are exact, as is the depth's float.
-    V[out] = x_mul(x_from_i32(vx), 0x3d800000u);
-    V[out + 1u] = x_mul(x_from_i32(vy), 0x3d800000u);
-    V[out + 2u] = x_from_i32(vz);
-    V[out + 3u] = q;
-    V[out + 4u] = vs;
-    V[out + 5u] = vt;
-    V[out + 6u] = rgba;
-    V[out + 7u] = P[P[H_FOG] + fog_byte];
-    F[P[R + R_FIRST] + i] = flag_word;
+    var out: array<u32, 8>;
+    out[0] = x_mul(x_from_i32(vx), 0x3d800000u);
+    out[1] = x_mul(x_from_i32(vy), 0x3d800000u);
+    out[2] = x_from_i32(vz);
+    out[3] = q;
+    out[4] = vs;
+    out[5] = vt;
+    out[6] = rgba;
+    out[7] = P[P[H_FOG] + fog_byte];
+    put_vertex(v, out);
+    F[v] = flag_word;
+
+    // The second strip: the same vertex with the highlight's color, or with the reflection's
+    // coordinates and its constant color.
+    if (second != NONE) {
+        if (P[RX + RX_SECOND_KIND] == 1u) {
+            out[6] = highlight;
+        } else {
+            var e = vec2<u32>(in_lights.x, in_lights.y);
+            if (P[X + X_ROTATION] != 0u) {
+                let Q = X + X_REFLECTION_ROTATION;
+                let d = in_lights;
+                e.x = x_add(x_add(x_mul(P[Q], d.x), x_mul(P[Q + 4u], d.y)), x_mul(P[Q + 8u], d.z));
+                e.y = x_add(x_add(x_mul(P[Q + 1u], d.x), x_mul(P[Q + 5u], d.y)), x_mul(P[Q + 9u], d.z));
+            }
+            let window = X + X_REFLECTION_WINDOW;
+            let u = x_add(x_mul(x_mul(x_add(e.x, ONE), HALF), P[window + 1u]), P[window]);
+            let vv = x_add(x_mul(x_mul(x_add(e.y, ONE), HALF), P[window + 3u]), P[window + 2u]);
+            let map = RX + RX_REFLECTION_MAP;
+            out[4] = x_add(x_mul(u, P[map]), P[map + 1u]);
+            out[5] = x_add(x_mul(vv, P[map + 2u]), P[map + 3u]);
+            out[6] = P[RX + RX_REFLECTION_COLOR];
+        }
+        put_vertex(P[H_VERTICES] + second + i, out);
+    }
 }

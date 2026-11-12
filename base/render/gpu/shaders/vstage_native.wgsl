@@ -9,6 +9,8 @@ fn x_add(a: u32, b: u32) -> u32 { return x_u(x_f(a) + x_f(b)); }
 fn x_sub(a: u32, b: u32) -> u32 { return x_u(x_f(a) - x_f(b)); }
 fn x_mul(a: u32, b: u32) -> u32 { return x_u(x_f(a) * x_f(b)); }
 fn x_div(a: u32, b: u32) -> u32 { return x_u(x_f(a) / x_f(b)); }
+fn x_sqrt(a: u32) -> u32 { return x_u(sqrt(x_f(a))); }
+fn x_lane_min(value: u32, limit: u32) -> u32 { return select(limit, value, x_f(value) < x_f(limit)); }
 fn x_abs(a: u32) -> u32 { return x_u(abs(x_f(a))); }
 fn x_lt(a: u32, b: u32) -> bool { return x_f(a) < x_f(b); }
 fn x_le(a: u32, b: u32) -> bool { return x_f(a) <= x_f(b); }

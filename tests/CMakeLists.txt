@@ -1014,6 +1014,12 @@ add_test(NAME test_zr_scene_default_fast COMMAND test_zr_scene ${CMAKE_CURRENT_B
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 set_tests_properties(test_zr_scene_default_fast PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
     ENVIRONMENT "ZOHAR_VERTEX_STAGE=fast")
+# And in the comparison (video.vertex_stage compare): the processor's pictures, with the card's
+# vertices computed beside them and compared word by word.
+add_test(NAME test_zr_scene_default_compare COMMAND test_zr_scene ${CMAKE_CURRENT_BINARY_DIR} default
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(test_zr_scene_default_compare PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
+    ENVIRONMENT "ZOHAR_VERTEX_STAGE=compare")
 
 # The frame services: captures, capture redraw, hold, the auxiliary target and read-back.
 add_executable(test_zr_services test_zr_services.cpp)

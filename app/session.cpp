@@ -119,12 +119,13 @@ const char *const kStageNames[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very
 void stats_compare_line(Session *s) {
     static const char *const kFields[ZR_VSTAGE_FIELDS] = {"x",  "y", "xy", "z", "q", "s",   "t",
                                                           "r",  "g", "b",  "a", "fog", "clip"};
-    static const char *const kVariants[2] = {"vertex-color", "light"};
+    static const char *const kVariants[ZR_VSTAGE_VARIANTS] = {"vertex-color", "light", "highlight", "two-strips",
+                                                               "reflection"};
     ZrVertexStageCompare c = {};
     zr_scene_vertex_stage_compare(&c);
     for (int side = 0; side < 2; side++)
         for (int family = 0; family < ZR_FAMILY_COUNT; family++)
-            for (int variant = 0; variant < 2; variant++) {
+            for (int variant = 0; variant < ZR_VSTAGE_VARIANTS; variant++) {
                 const ZrVertexStageDiff &d = side ? c.native[family][variant] : c.integer[family][variant];
                 if (!d.vertices)
                     continue;

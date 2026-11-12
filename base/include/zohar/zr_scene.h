@@ -319,8 +319,8 @@ void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
 /* ---- Where the vertex stage runs ----
  *
  * By default the processor runs the stage, inside zr_scene_draw. The graphics card can run it
- * instead for the blocks it has a program for (the PLAIN family's vertex color and light
- * programs): the block's arrays go to the card once, when an item first draws it on the card,
+ * instead for the blocks it has a program for (every program of the families PLAIN, ENV and
+ * ADD_ENV, with the joints and the shape blend): the block's arrays go to the card once, when an item first draws it on the card,
  * each frame sends the parameters of its views, items and runs, and the card computes the
  * vertices and the triangles kept in two compute passes before the frame is drawn. Every other
  * block stays on the processor, decided once per block. */
@@ -377,11 +377,13 @@ typedef struct ZrVertexStageDiff {
     uint64_t triangles_differ;            /* of them, kept by one stage and dropped by the other */
     uint64_t triangles_now_kept, triangles_now_dropped; /* the card's decision where they differ */
 } ZrVertexStageDiff;
-/* By family and by the variants the card runs (vertex color, light), for the integer and the
- * native passes, over every compared frame since the start. */
+/* By family and by variant (ZR_VARIANT_, the variant the stage runs after its substitutions),
+ * for the integer and the native passes, over every compared frame since the start. The
+ * vertices of the second strips (highlight and reflection) count with their run's. */
+#define ZR_VSTAGE_VARIANTS 5
 typedef struct ZrVertexStageCompare {
     uint64_t frames;
-    ZrVertexStageDiff integer[ZR_FAMILY_COUNT][2], native[ZR_FAMILY_COUNT][2];
+    ZrVertexStageDiff integer[ZR_FAMILY_COUNT][ZR_VSTAGE_VARIANTS], native[ZR_FAMILY_COUNT][ZR_VSTAGE_VARIANTS];
 } ZrVertexStageCompare;
 /* Safe from any thread. */
 void zr_scene_vertex_stage_compare(ZrVertexStageCompare *out);

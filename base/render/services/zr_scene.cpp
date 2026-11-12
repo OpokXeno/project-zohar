@@ -202,6 +202,8 @@ struct CardBlock {
     uint32_t positions = 0, tex_t = 0, normals = zr_vstage::kNone, colors = 0;
     uint32_t color_kind = 0; /* 0 none, 1 floats, 2 bytes, 3 signed bytes */
     uint32_t face_normals = zr_vstage::kNone;
+    uint32_t joint_indices = zr_vstage::kNone, joint_weights = zr_vstage::kNone, morph = zr_vstage::kNone;
+    uint32_t max_joint = 0; /* the highest joint index of the block's vertices, 0xFF entries left out */
 };
 
 } // namespace
@@ -899,11 +901,23 @@ struct StageInput {
  * map layout (the vertex color programs of PLAIN and ADD) writes x, y and z and leaves lane
  * w as the arrays had it: out holds those values on entry when lanes is 3. The other
  * routines write all four lanes. */
-void stage_shape_blend(const float *targets, uint32_t values, float weight, int lanes, float *out) {
+struct ShapeWeight {
+    float f, rest;
+    int64_t shift;
+};
+
+/* The weight's whole part (the shift), its fraction f and 1 - f, once per run. */
+ShapeWeight shape_weight_of(float weight) {
     const float whole = static_cast<float>(static_cast<int32_t>(weight));
     const float f = weight - whole;
-    const float rest = 1.0f - f;
-    const int64_t shift = static_cast<int64_t>(whole);
+    return {f, 1.0f - f, static_cast<int64_t>(whole)};
+}
+
+void stage_shape_blend(const float *targets, uint32_t values, float weight, int lanes, float *out) {
+    const ShapeWeight split = shape_weight_of(weight);
+    const float f = split.f;
+    const float rest = split.rest;
+    const int64_t shift = split.shift;
     const int64_t quadwords = static_cast<int64_t>(values) * 2;
     static const float kZero[4] = {0, 0, 0, 0};
     for (uint32_t j = 0; j < values; j++) {
@@ -1447,7 +1461,8 @@ void window_state(const Window &w, ZrImage *image, ZrState &state, float map[4])
  *
  * The records the card's passes read (zr_vstage.h). Every value the processor derives per view,
  * item or run is derived here by the same code and sent as its bits: the card does only what
- * stage_positions, stage_colors and stage_face_test do per vertex. */
+ * stage_prepare (the shape blend, the joints, the mirror, the normalisation), stage_positions,
+ * stage_colors, stage_face_test and stage_assemble do per vertex and per triangle. */
 
 uint32_t card_bits(float v) {
     uint32_t b;
@@ -1473,7 +1488,27 @@ uint32_t card_add_view(zr_vstage::Frame &cf, const ZrViewParams &view) {
     return index;
 }
 
-uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view, uint32_t sides) {
+/* What an item's record on the card takes beside its StageInput: the choices draw_item makes
+ * for the whole item. */
+struct CardItem {
+    ColorProgram program = kProgramLight;
+    bool skinned = false, mirror = false;
+    int blend = 0; /* 1 colors, 2 positions and normals */
+    int lanes = 4;
+    float shape_weight = 0;
+    uint32_t joint_mode = 0;
+    const float *bones = nullptr;
+    uint32_t bone_count = 0;
+};
+
+/* Where a run went: the place of its first index in the card's index output, its first vertex,
+ * and where its second strip starts among the second vertices (zr_vstage::kNone without one). */
+struct CardPlace {
+    uint32_t first_index, first, second;
+};
+
+uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view, uint32_t sides,
+                       const CardItem &ci) {
     using namespace zr_vstage;
     const uint32_t index = static_cast<uint32_t>(cf.items.size() / kItemWords);
     const size_t at = cf.items.size();
@@ -1481,7 +1516,13 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     uint32_t *w = &cf.items[at];
     card_put(w + kItemClip, in.clip_matrix, 16);
     w[kItemView] = view;
-    w[kItemFlags] = (in.variant != ZR_VARIANT_VERTEX_COLOR ? 1u : 0u) | (in.fog_off ? 2u : 0u) | sides << 2;
+    w[kItemFlags] = (in.variant != ZR_VARIANT_VERTEX_COLOR ? kFlagLit : 0u) | (in.fog_off ? kFlagNoFog : 0u) |
+                    sides << kFlagSidesShift | (in.fog_constant ? kFlagFogConstant : 0u) |
+                    (in.point_lights ? kFlagPointLights : 0u) |
+                    (in.family == ZR_FAMILY_ADD_ENV ? kFlagAddSkinned : 0u) | (in.normalize ? kFlagNormalize : 0u) |
+                    static_cast<uint32_t>(ci.program) << kFlagProgramShift | (ci.skinned ? kFlagSkinned : 0u) |
+                    (ci.mirror ? kFlagMirror : 0u) | static_cast<uint32_t>(ci.blend) << kFlagBlendShift |
+                    (ci.lanes == 3 ? kFlagLanes3 : 0u) | (ci.joint_mode & 7u) << kFlagJointShift;
     card_put(w + kItemScroll, in.uv_scroll, 2);
     card_put(w + kItemFog, in.fog_params, 4);
     card_put(w + kItemMultiply, in.multiply_color, 4);
@@ -1493,13 +1534,56 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     card_put(w + kItemAmbient, l.ambient, 4);
     static const float kOrigin[4] = {0, 0, 0, 0};
     card_put(w + kItemCamera, in.lights ? in.lights->camera : kOrigin, 4);
+    /* The one fog value per model of the skinned families, as stage_positions converts it. */
+    w[kItemFogByte] = clamp_byte(in.fog_value);
+    w[kItemExtra] = kNone;
+    if (!ci.skinned && !ci.blend && !in.point_lights && ci.program == kProgramLight)
+        return index;
+
+    /* The extension: the joint matrices, the point lights, the shape weight, the reflection. */
+    w[kItemExtra] = static_cast<uint32_t>(cf.item_extras.size() / kItemExtraWords);
+    const size_t xa = cf.item_extras.size();
+    cf.item_extras.resize(xa + kItemExtraWords, 0);
+    uint32_t *x = &cf.item_extras[xa];
+    if (ci.skinned && ci.bones && ci.bone_count) {
+        /* The matrices of an item that has the same as the item before it are sent once. */
+        const size_t words = ci.bone_count * 16ull;
+        const bool same = cf.bones.size() >= words && cf.last_bone_words == words &&
+                          std::memcmp(&cf.bones[cf.bones.size() - words], ci.bones, words * 4) == 0;
+        if (!same) {
+            const size_t ba = cf.bones.size();
+            cf.bones.resize(ba + words);
+            std::memcpy(&cf.bones[ba], ci.bones, words * 4);
+            cf.last_bone_words = words;
+        }
+        x[kExtBones] = static_cast<uint32_t>(cf.bones.size() - words);
+        x[kExtBoneCount] = ci.bone_count;
+    }
+    x[kExtPointCount] = static_cast<uint32_t>(l.point_count);
+    for (int k = 0; k < 3; k++) {
+        card_put(x + kExtPointPosition + k * 4, l.point_position[k], 4);
+        card_put(x + kExtPointColor + k * 4, l.point_color[k], 4);
+    }
+    if (ci.blend) {
+        const ShapeWeight split = shape_weight_of(ci.shape_weight);
+        /* The shift is at least -2^31 and at most 1 (the weight is at most 1). */
+        x[kExtShapeShift] = static_cast<uint32_t>(static_cast<int32_t>(split.shift));
+        x[kExtShapeFraction] = card_bits(split.f);
+        x[kExtShapeRest] = card_bits(split.rest);
+    }
+    card_put(x + kExtReflectionWindow, in.reflection_window, 4);
+    if (in.reflection_rotation) {
+        x[kExtRotation] = 1;
+        card_put(x + kExtReflectionRotation, in.reflection_rotation, 12);
+    }
     return index;
 }
 
-/* Adds a run of n vertices from the block's vertex local on and returns the place of its first
- * index in the card's index output. */
-uint32_t card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb, uint32_t local, uint32_t n,
-                      const StageInput &in, uint32_t sides, uint32_t family, uint32_t variant) {
+/* Adds a run of n vertices from the block's vertex local on. second_kind is 1 for the highlight
+ * strip of the two-strip programs, 2 for the reflection strip, 0 without a second strip. */
+CardPlace card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb, uint32_t local, uint32_t n,
+                       const StageInput &in, uint32_t sides, uint32_t family, uint32_t variant, const CardItem &ci,
+                       uint32_t morph_quadwords, uint32_t second_kind) {
     using namespace zr_vstage;
     const uint32_t r = static_cast<uint32_t>(cf.runs.size() / kRunWords);
     const uint32_t first = cf.vertices;
@@ -1519,13 +1603,42 @@ uint32_t card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb, 
     const float map[4] = {in.u_scale, in.u_offset, in.v_scale, in.v_offset};
     card_put(w + kRunMap, map, 4);
     w[kRunFaceMode] = sides == ZR_SIDES_BOTH ? 0u : (in.skinned || cb.face_normals == kNone) ? 2u : 1u;
+    w[kRunExtra] = kNone;
+    w[kRunSecond] = kNone;
+    if (second_kind) {
+        w[kRunSecond] = cf.seconds;
+        cf.seconds += n;
+    }
+    if (ci.skinned || ci.blend || ci.program != kProgramLight) {
+        w[kRunExtra] = static_cast<uint32_t>(cf.run_extras.size() / kRunExtraWords);
+        const size_t xa = cf.run_extras.size();
+        cf.run_extras.resize(xa + kRunExtraWords, 0);
+        uint32_t *x = &cf.run_extras[xa];
+        if (ci.skinned) {
+            x[kRunJointIndices] = cb.joint_indices + local;
+            x[kRunJointWeights] = cb.joint_weights + local * 4;
+        }
+        if (ci.blend) {
+            /* The targets of the run's values, two quadwords each: one value per vertex for the
+             * colors, two (the position, then the normal) for the shape. */
+            x[kRunMorph] = cb.morph + local * morph_quadwords * 4;
+            x[kRunMorphQuadwords] = n * (ci.blend == 1 ? 2u : 4u);
+        }
+        card_put(x + kRunSpecular, in.specular, 3);
+        x[kRunSquarings] = static_cast<uint32_t>(in.squarings);
+        const float reflection_map[4] = {in.reflection_u_scale, in.reflection_u_offset, in.reflection_v_scale,
+                                         in.reflection_v_offset};
+        card_put(x + kRunReflectionMap, reflection_map, 4);
+        x[kRunReflectionColor] = in.reflection_color;
+        x[kRunSecondKind] = second_kind;
+    }
     while (cf.groups.size() * kGroupSize < first + n)
         cf.groups.push_back(r);
     cf.vertices += n;
     cf.triangles += n - 2;
     cf.run_family.push_back(static_cast<uint8_t>(family));
     cf.run_variant.push_back(static_cast<uint8_t>(variant));
-    return (first - 2 * r) * 3;
+    return {(first - 2 * r) * 3, first, w[kRunSecond]};
 }
 
 /* Things the card reports once. */
@@ -1536,7 +1649,13 @@ bool card_first_report(uint32_t bit) {
 
 /* The block's arrays in the card's model arena: copied there at its first draw with the stage on
  * the card. Null for a block that stays on the processor: one with wide normals, which take the
- * console's arithmetic (ConsoleNumber), or one the arena has no room for. */
+ * console's arithmetic (ConsoleNumber), in its own normals or in its shape targets, or one the
+ * arena has no room for.
+ *
+ * A normal stays below 2^32 through the shape blend (a (1 - f) + b f of two such normals, cut
+ * toward zero) and the normalisation. Through the joints it would reach 2^32 only with matrix
+ * entries near 2^31, which no pose of the game has: the card computes such a normal with host
+ * floats where the processor would take the console's arithmetic. */
 CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index) {
     ZrContext *context = zr_frame_context(f);
     zr_vstage::Context *vc = zr_frame_vstage_context(context);
@@ -1565,11 +1684,27 @@ CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index) 
             }
         }
     }
+    const bool morph = (arrays & ZR_ARRAY_MORPH) != 0;
+    const uint64_t morph_words = morph ? n * block.morph_quadwords * 4ull : 0;
+    const float *targets =
+        morph ? reinterpret_cast<const float *>(model->section[kSecMorph]) + block.first[7] * 4ull : nullptr;
+    if (morph && block.shape_bytes[3] != kShapeColors) {
+        for (uint64_t q = 0; q < morph_words / 4; q++) {
+            if (wide_normal(targets + q * 4)) {
+                scene.stats.blocks_refused++;
+                zlog_write(log_channel(), ZLOG_INFO,
+                           "'%s' of '%s' has wide shape targets: its vertices stay on the processor", block.info.name,
+                           model->info.name);
+                return nullptr;
+            }
+        }
+    }
     const bool float_colors = (arrays & ZR_ARRAY_FLOAT_COLORS) != 0;
     const bool byte_colors = !float_colors && (arrays & ZR_ARRAY_BYTE_COLORS);
     const bool face_normals = (arrays & ZR_ARRAY_FACE_NORMALS) != 0;
+    const bool skin = (arrays & ZR_ARRAY_SKIN) != 0;
     const uint64_t words = n * 4 + n + (normals ? n * 3 : 0) + (float_colors ? n * 4 : byte_colors ? n : 0) +
-                           (face_normals ? n * 3 : 0);
+                           (face_normals ? n * 3 : 0) + (skin ? n * 5 : 0) + morph_words;
     uint64_t offset = 0;
     if (words == 0 || !zr_vstage::arena_alloc(vc, words, &offset, zr_context_submitted(context))) {
         scene.stats.blocks_refused++;
@@ -1605,6 +1740,16 @@ CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index) 
     }
     if (face_normals)
         cb.face_normals = put(model->section[kSecFaceNormals] + block.first[4] * 12ull, n * 3);
+    if (skin) {
+        const uint8_t *indices = model->section[kSecJointIndices] + block.first[5] * 4ull;
+        cb.joint_indices = put(indices, n);
+        cb.joint_weights = put(model->section[kSecJointWeights] + block.first[6] * 16ull, n * 4);
+        for (uint64_t i = 0; i < n * 4; i++)
+            if (indices[i] != 0xFF)
+                cb.max_joint = std::max<uint32_t>(cb.max_joint, indices[i]);
+    }
+    if (morph)
+        cb.morph = put(reinterpret_cast<const uint8_t *>(targets), morph_words);
     cb.offset = offset;
     cb.words = words;
     cb.state = 1;
@@ -1612,6 +1757,108 @@ CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index) 
     scene.stats.blocks_on_card++;
     scene.stats.card_upload_bytes += words * 4;
     return &cb;
+}
+
+/* What the vertices of a run go through before stage_positions, as draw_item gives it. */
+struct RunPrepare {
+    const float *targets = nullptr; /* the run's shape targets */
+    bool blend_colors = false, blend_shape = false;
+    float shape_weight = 0;
+    int shape_lanes = 4;
+    bool skinned = false;
+    const uint8_t *joint_indices = nullptr;
+    const float *joint_weights = nullptr;
+    uint32_t joint_mode = 0;
+    const float *bones = nullptr;
+    uint32_t bone_count = 0;
+    bool mirror = false, raw_point_normals = false;
+};
+
+/* The shape blend, the joints with the mirror, the copy of the normals that the point lights of
+ * the rigid ADD highlight programs see, and the normalisation, for the n vertices of a run. The
+ * arrays of in then point at the results in the scene's work arrays. Returns the number of
+ * joint references to a matrix that the item did not give. */
+uint32_t stage_prepare(Scene &scene, StageInput &in, uint32_t n, const RunPrepare &rp) {
+    uint32_t bad_joints = 0;
+    /* The shape blend replaces the colors, or the positions with s and then the normals with
+     * t, by the blended targets. */
+    if (rp.blend_colors) {
+        scene.colors.resize(n * 4ull);
+        for (uint32_t i = 0; i < n; i++)
+            vertex_color(in, i, &scene.colors[i * 4ull]);
+        stage_shape_blend(rp.targets, n, rp.shape_weight, rp.shape_lanes, scene.colors.data());
+        in.float_colors = scene.colors.data();
+    } else if (rp.blend_shape) {
+        scene.blend.resize(n * 8ull);
+        for (uint32_t i = 0; i < n; i++) {
+            std::memcpy(&scene.blend[i * 4ull], in.positions + i * 4ull, 4 * sizeof(float));
+            float *normal = &scene.blend[(n + i) * 4ull];
+            if (in.normals)
+                std::memcpy(normal, in.normals + i * 3ull, 3 * sizeof(float));
+            else
+                normal[0] = normal[1] = normal[2] = 0.0f;
+            normal[3] = in.tex_t[i];
+        }
+        stage_shape_blend(rp.targets, n * 2, rp.shape_weight, rp.shape_lanes, scene.blend.data());
+        in.positions = scene.blend.data();
+        const float *blended = scene.blend.data() + n * 4ull;
+        scene.tex_t.resize(n);
+        for (uint32_t i = 0; i < n; i++)
+            scene.tex_t[i] = blended[i * 4ull + 3];
+        in.tex_t = scene.tex_t.data();
+        if (in.normals) {
+            scene.normals.resize(n * 3ull);
+            for (uint32_t i = 0; i < n; i++)
+                std::memcpy(&scene.normals[i * 3ull], blended + i * 4ull, 3 * sizeof(float));
+            in.normals = scene.normals.data();
+        }
+    }
+    if (rp.skinned) {
+        scene.positions.resize(n * 4ull);
+        /* Blended normals already live in scene.normals, which then has this size. The sum can
+         * be written in place: each vertex is read before it is written. */
+        scene.normals.resize(n * 3ull);
+        bad_joints += stage_skin(in.positions, in.normals, rp.joint_indices, rp.joint_weights, n, rp.joint_mode,
+                                 rp.bones, rp.bone_count, scene.positions.data(), scene.normals.data());
+        if (rp.mirror)
+            for (uint32_t i = 0; i < n; i++)
+                scene.positions[i * 4ull + 1] = 0.0f - scene.positions[i * 4ull + 1];
+        in.positions = scene.positions.data();
+        if (in.normals)
+            in.normals = scene.normals.data();
+    }
+    in.point_normals = nullptr;
+    if (rp.raw_point_normals && in.normals) {
+        scene.point_normals.assign(in.normals, in.normals + n * 3ull);
+        in.point_normals = scene.point_normals.data();
+    }
+    if (in.normalize && in.normals) {
+        if (in.normals != scene.normals.data()) {
+            scene.normals.assign(in.normals, in.normals + n * 3ull);
+            in.normals = scene.normals.data();
+        }
+        stage_normalize(scene.normals.data(), n);
+    }
+    return bad_joints;
+}
+
+/* The state of a run's second strip: the highlight strip, or the reflection strip with the
+ * state its set-up gave. */
+ZrState second_strip_state(bool reflect, const ZrState &state, const ZrState &reflection_state,
+                           const ZrHighlightParams *extra) {
+    if (reflect)
+        return reflection_state;
+    ZrState second;
+    if (extra && extra->highlight_state) {
+        second = *extra->highlight_state;
+    } else {
+        second = state;
+        second.blend = ZR_BLEND_FIXED_ADD;
+        second.fixed_alpha = 0x80;
+        second.depth_write = 0;
+    }
+    second.texture = ZrTextureRef{};
+    return second;
 }
 
 void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
@@ -1817,15 +2064,39 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         in.hard_step = item.projection->kind == ZR_PROJECTION_HARD_STEP;
     }
 
-    /* The stage on the card: the PLAIN family's vertex color and light programs, without the
-     * shape blend, for a block whose arrays the card holds. Every other item stays here. */
+    /* The stage on the card: the families PLAIN, ENV and ADD_ENV with every program, the shape
+     * blend and the joints, for a block whose arrays the card holds. Stay here: the other families,
+     * ADD_ENV blocks whose point lights take their normal from the table (no normals, but normal
+     * indices), and skinned items whose block names a joint beyond the item's matrices (the report
+     * of such references needs the processor's sums). */
     CardBlock *card = nullptr;
     int32_t card_item = -1;
     const bool card_compare = scene.card_mode == ZR_VERTEX_STAGE_COMPARE;
-    if (scene.card_mode != ZR_VERTEX_STAGE_PRECISE && family == ZR_FAMILY_PLAIN && variant <= ZR_VARIANT_LIGHT &&
-        !item.projection && !blend_colors && !blend_shape && !skinned && !in.flat && !in.point_lights &&
-        !in.no_clip_test && !in.fog_constant && !in.hard_step)
+    const bool card_family = family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
+    if (scene.card_mode != ZR_VERTEX_STAGE_PRECISE && card_family && !in.flat && !in.no_clip_test &&
+        !in.hard_step && !in.projector &&
+        !(in.point_lights && !(arrays & ZR_ARRAY_NORMALS) && (arrays & ZR_ARRAY_NORMAL_INDICES)))
         card = card_block(f, scene, model, item.block);
+    if (card && skinned && card->max_joint >= static_cast<uint32_t>(item.bone_count))
+        card = nullptr;
+    /* What the item's record on the card says beside the StageInput. */
+    CardItem card_input;
+    if (card) {
+        const bool lit = variant != ZR_VARIANT_VERTEX_COLOR;
+        card_input.program = !lit || !(arrays & ZR_ARRAY_NORMALS)         ? kProgramLight
+                             : variant == ZR_VARIANT_SPECULAR             ? kProgramHighlight
+                             : variant == ZR_VARIANT_SPECULAR_TWO_STRIPS ? kProgramTwoStrips
+                             : variant == ZR_VARIANT_REFLECTION           ? kProgramReflection
+                                                                          : kProgramLight;
+        card_input.skinned = skinned;
+        card_input.mirror = mirror;
+        card_input.blend = blend_colors ? 1 : blend_shape ? 2 : 0;
+        card_input.lanes = shape_lanes;
+        card_input.shape_weight = shape_weight;
+        card_input.joint_mode = block.info.joint_mode;
+        card_input.bones = item.bone_matrices;
+        card_input.bone_count = skinned ? static_cast<uint32_t>(item.bone_count) : 0;
+    }
 
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         const Run &run = model->runs[block.info.first_run + r];
@@ -1903,110 +2174,6 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 ? reinterpret_cast<const float *>(model->section[kSecFaceNormals]) + (block.first[4] + local) * 3ull
                 : nullptr;
 
-        /* A run on the card: its record, and a draw of its part of the card's output with the
-         * run's state. The card decides which triangles are kept, so the counters of kept and
-         * dropped triangles leave it out. In the comparison the run is drawn from the
-         * processor's stage below, and the card computes it beside. */
-        bool card_run = false;
-        if (card) {
-            zr_vstage::Frame &cf = *zr_frame_vstage(f);
-            if (cf.vertices + n <= zr_vstage::frame_vertex_limit(zr_frame_vstage_context(zr_frame_context(f)))) {
-                if (card_item < 0) {
-                    if (scene.card_view < 0)
-                        scene.card_view = static_cast<int32_t>(card_add_view(cf, scene.view));
-                    card_item = static_cast<int32_t>(card_add_item(cf, in, static_cast<uint32_t>(scene.card_view),
-                                                                   sides));
-                    stats.items_card++;
-                }
-                const uint32_t first_index =
-                    card_add_run(cf, static_cast<uint32_t>(card_item), *card, local, n, in, sides, family, variant);
-                cf.variant = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? zr_vstage::kNative : zr_vstage::kInteger;
-                cf.compare = card_compare;
-                cf.compare_native = card_compare && scene.card_native;
-                stats.vertices_card += n;
-                stats.runs_card++;
-                stats.triangles_card += n - 2;
-                card_run = true;
-                if (!card_compare) {
-                    record->drawn = 1;
-                    zr_frame_scene_state(f, &state);
-                    zr_frame_card_draw(f, first_index, (n - 2) * 3);
-                    stats.draws++;
-                    continue;
-                }
-            }
-        }
-
-        /* The shape blend replaces the colors, or the positions with s and then the normals
-         * with t, by the blended targets. */
-        if (blend_colors || blend_shape) {
-            const float *targets = reinterpret_cast<const float *>(model->section[kSecMorph]) +
-                                   (block.first[7] + static_cast<uint64_t>(local) * block.morph_quadwords) * 4ull;
-            stats.vertices_blended += n;
-            if (blend_colors) {
-                scene.colors.resize(n * 4ull);
-                for (uint32_t i = 0; i < n; i++)
-                    vertex_color(in, i, &scene.colors[i * 4ull]);
-                stage_shape_blend(targets, n, shape_weight, shape_lanes, scene.colors.data());
-                in.float_colors = scene.colors.data();
-            } else {
-                scene.blend.resize(n * 8ull);
-                for (uint32_t i = 0; i < n; i++) {
-                    std::memcpy(&scene.blend[i * 4ull], in.positions + i * 4ull, 4 * sizeof(float));
-                    float *normal = &scene.blend[(n + i) * 4ull];
-                    if (in.normals)
-                        std::memcpy(normal, in.normals + i * 3ull, 3 * sizeof(float));
-                    else
-                        normal[0] = normal[1] = normal[2] = 0.0f;
-                    normal[3] = in.tex_t[i];
-                }
-                stage_shape_blend(targets, n * 2, shape_weight, shape_lanes, scene.blend.data());
-                in.positions = scene.blend.data();
-                const float *blended = scene.blend.data() + n * 4ull;
-                scene.tex_t.resize(n);
-                for (uint32_t i = 0; i < n; i++)
-                    scene.tex_t[i] = blended[i * 4ull + 3];
-                in.tex_t = scene.tex_t.data();
-                if (in.normals) {
-                    scene.normals.resize(n * 3ull);
-                    for (uint32_t i = 0; i < n; i++)
-                        std::memcpy(&scene.normals[i * 3ull], blended + i * 4ull, 3 * sizeof(float));
-                    in.normals = scene.normals.data();
-                }
-            }
-        }
-        if (skinned) {
-            const uint8_t *indices = model->section[kSecJointIndices] + (block.first[5] + local) * 4ull;
-            const float *weights =
-                reinterpret_cast<const float *>(model->section[kSecJointWeights]) + (block.first[6] + local) * 4ull;
-            scene.positions.resize(n * 4ull);
-            /* Blended normals already live in scene.normals, which then has this size. The
-             * sum can be written in place: each vertex is read before it is written. */
-            scene.normals.resize(n * 3ull);
-            bad_joints +=
-                stage_skin(in.positions, in.normals, indices, weights, n, block.info.joint_mode, item.bone_matrices,
-                           static_cast<uint32_t>(item.bone_count), scene.positions.data(), scene.normals.data());
-            if (mirror)
-                for (uint32_t i = 0; i < n; i++)
-                    scene.positions[i * 4ull + 1] = 0.0f - scene.positions[i * 4ull + 1];
-            in.positions = scene.positions.data();
-            if (in.normals)
-                in.normals = scene.normals.data();
-            stats.vertices_skinned += n;
-        }
-        in.point_normals = nullptr;
-        if (raw_point_normals && in.normals) {
-            scene.point_normals.assign(in.normals, in.normals + n * 3ull);
-            in.point_normals = scene.point_normals.data();
-        }
-        if (in.normalize && in.normals) {
-            if (in.normals != scene.normals.data()) {
-                scene.normals.assign(in.normals, in.normals + n * 3ull);
-                in.normals = scene.normals.data();
-            }
-            stage_normalize(scene.normals.data(), n);
-        }
-
         /* The reflection strip of the run, when its window has an image. */
         ZrState reflection_state = {};
         bool reflect = false;
@@ -2043,12 +2210,87 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             }
         }
         const bool two_strips = variant == ZR_VARIANT_SPECULAR_TWO_STRIPS;
+        const bool second_strip = two_strips || reflect;
+
+        RunPrepare prepare;
+        if (blend_colors || blend_shape) {
+            prepare.targets = reinterpret_cast<const float *>(model->section[kSecMorph]) +
+                              (block.first[7] + static_cast<uint64_t>(local) * block.morph_quadwords) * 4ull;
+            prepare.blend_colors = blend_colors;
+            prepare.blend_shape = blend_shape;
+            prepare.shape_weight = shape_weight;
+            prepare.shape_lanes = shape_lanes;
+            stats.vertices_blended += n;
+        }
+        if (skinned) {
+            prepare.skinned = true;
+            prepare.joint_indices = model->section[kSecJointIndices] + (block.first[5] + local) * 4ull;
+            prepare.joint_weights =
+                reinterpret_cast<const float *>(model->section[kSecJointWeights]) + (block.first[6] + local) * 4ull;
+            prepare.joint_mode = block.info.joint_mode;
+            prepare.bones = item.bone_matrices;
+            prepare.bone_count = static_cast<uint32_t>(item.bone_count);
+            prepare.mirror = mirror;
+            stats.vertices_skinned += n;
+        }
+        prepare.raw_point_normals = raw_point_normals;
+
+        /* A run on the card: its record, and a draw of its part of the card's output with the
+         * run's state, then the same for its second strip. The card decides which triangles are
+         * kept, so the counters of kept and dropped triangles leave it out. In the comparison the
+         * run is drawn from the processor's stage below, and the card computes it beside. */
+        bool card_run = false;
+        uint32_t card_second = zr_vstage::kNone;
+        if (card) {
+            zr_vstage::Frame &cf = *zr_frame_vstage(f);
+            const uint64_t limit = zr_vstage::frame_vertex_limit(zr_frame_vstage_context(zr_frame_context(f)));
+            if (static_cast<uint64_t>(cf.vertices) + cf.seconds + n * (second_strip ? 2ull : 1ull) <= limit) {
+                if (card_item < 0) {
+                    if (scene.card_view < 0)
+                        scene.card_view = static_cast<int32_t>(card_add_view(cf, scene.view));
+                    card_item = static_cast<int32_t>(
+                        card_add_item(cf, in, static_cast<uint32_t>(scene.card_view), sides, card_input));
+                    stats.items_card++;
+                }
+                const CardPlace place =
+                    card_add_run(cf, static_cast<uint32_t>(card_item), *card, local, n, in, sides, family, variant,
+                                 card_input, block.morph_quadwords, second_strip ? (reflect ? 2u : 1u) : 0u);
+                card_second = place.second;
+                cf.variant = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? zr_vstage::kNative : zr_vstage::kInteger;
+                cf.compare = card_compare;
+                cf.compare_native = card_compare && scene.card_native;
+                stats.vertices_card += n;
+                stats.runs_card++;
+                stats.triangles_card += n - 2;
+                card_run = true;
+                if (!card_compare) {
+                    record->drawn = 1;
+                    zr_frame_scene_state(f, &state);
+                    zr_frame_card_draw(f, place.first_index, (n - 2) * 3);
+                    stats.draws++;
+                    if (second_strip) {
+                        const ZrState second_state = second_strip_state(reflect, state, reflection_state, extra);
+                        zr_frame_scene_state(f, &second_state);
+                        zr_frame_card_draw(f, place.first_index, (n - 2) * 3, true,
+                                           static_cast<int64_t>(place.second) - static_cast<int64_t>(place.first));
+                        stats.draws++;
+                        if (reflect)
+                            stats.reflection_strips++;
+                        else
+                            stats.highlight_strips++;
+                    }
+                    continue;
+                }
+            }
+        }
+
+        bad_joints += stage_prepare(scene, in, n, prepare);
 
         scene.strip.resize(n);
         scene.clip.resize(n);
         if (two_strips)
             scene.highlight.resize(n);
-        if (two_strips || reflect)
+        if (second_strip)
             scene.second.resize(n);
         stage_positions(in, n, scene.strip.data(), scene.clip.data());
         stage_colors(in, n, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
@@ -2060,7 +2302,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             skip = scene.skip.data();
         }
         if (card_run) {
-            /* The comparison: the processor's device vertices and flags in the card's order. */
+            /* The comparison: the processor's device vertices and flags in the card's order, and
+             * those of the second strip (0 where the vertex is outside the clip volume, as the
+             * card writes them: the processor leaves such vertices of a second strip unwritten,
+             * and no triangle that is drawn uses them). */
             zr_vstage::Frame &cf = *zr_frame_vstage(f);
             const size_t at = cf.expected.size();
             cf.expected.resize(at + n);
@@ -2068,6 +2313,18 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             for (uint32_t i = 0; i < n; i++) {
                 zr_frame_convert(&scene.strip[i], &cf.expected[at + i]);
                 cf.expected_flags[at + i] = static_cast<uint8_t>((scene.clip[i] ? 1 : 0) | (skip && skip[i] ? 2 : 0));
+            }
+            if (card_second != zr_vstage::kNone) {
+                cf.expected_second.resize(cf.seconds);
+                for (uint32_t i = 0; i < n; i++) {
+                    Zr2dVertex second = {};
+                    if (!scene.clip[i]) {
+                        second = reflect ? scene.second[i] : scene.strip[i];
+                        if (!reflect)
+                            second.rgba = scene.highlight[i];
+                    }
+                    zr_frame_convert(&second, &cf.expected_second[card_second + i]);
+                }
             }
         }
         scene.triangles.clear();
@@ -2087,25 +2344,14 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
 
         /* The second strip goes over the first: the same vertices with the color of the
          * highlight, or with the reflection's coordinates and color. */
-        if (two_strips || reflect) {
-            ZrState second_state;
-            if (reflect) {
-                second_state = reflection_state;
-            } else {
+        if (second_strip) {
+            if (!reflect) {
                 for (uint32_t i = 0; i < n; i++) {
                     scene.second[i] = scene.strip[i];
                     scene.second[i].rgba = scene.highlight[i];
                 }
-                if (extra && extra->highlight_state) {
-                    second_state = *extra->highlight_state;
-                } else {
-                    second_state = state;
-                    second_state.blend = ZR_BLEND_FIXED_ADD;
-                    second_state.fixed_alpha = 0x80;
-                    second_state.depth_write = 0;
-                }
-                second_state.texture = ZrTextureRef{};
             }
+            const ZrState second_state = second_strip_state(reflect, state, reflection_state, extra);
             /* The clip and face tests are the same, so are the triangles. */
             zr_frame_scene_state(f, &second_state);
             zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
@@ -2469,23 +2715,36 @@ struct TestNumbers {
     }
 };
 
-/* The self-test of the card: three runs of a small block through the integer passes and through
- * the processor's stage, which must give the same device vertices, flags and kept triangles. The
- * runs cover the vertex color program with byte colors and fog, the light program with normals,
- * float colors, the stored face normals and no fog, and the light program without normals or
- * colors with the face test from the positions; vertices fall inside and outside the clip
- * volume. In the stage's float mode, with the render thread idle. */
+/* The self-test of the card: runs of a small block through the integer passes and through the
+ * processor's stage, which must give the same device vertices (those of the second strips too),
+ * flags and kept triangles. The runs cover every program the card takes: in PLAIN the vertex
+ * color program with byte colors and fog, the light program with normals, float colors and the
+ * stored face normals, the light program without normals or colors with the face test from the
+ * positions, the highlight with the normalisation, the two strips and the turned reflection; in
+ * ENV the joints for two entries with the shape blend of positions and normals, the
+ * normalisation, the mirror, one fog value and the highlight, and the joints for one entry with
+ * the two strips; in ADD_ENV the joints for up to four entries with the point lights, the blend
+ * of colors and the reflection. Vertices fall inside and outside the clip volume. In the stage's
+ * float mode, with the render thread idle. */
 bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     using namespace zr_vstage;
     std::fenv_t saved;
     std::fegetenv(&saved);
     zrt_float_mode_enter();
-    const uint32_t kVertices = 96;
-    const uint32_t kRunStart[3] = {0, 40, 70}, kRunCount[3] = {40, 30, 26};
+    const uint32_t kRuns = 9;
+    const uint32_t kRunCount[kRuns] = {40, 30, 26, 30, 30, 30, 34, 34, 34};
+    uint32_t run_start[kRuns];
+    uint32_t vertices_total = 0;
+    for (uint32_t r = 0; r < kRuns; r++) {
+        run_start[r] = vertices_total;
+        vertices_total += kRunCount[r];
+    }
+    const uint32_t kVertices = vertices_total;
     TestNumbers numbers;
     std::vector<float> positions(kVertices * 4), tex_t(kVertices), normals(kVertices * 3), colors(kVertices * 4),
-        face_normals(kVertices * 3);
-    std::vector<uint8_t> bytes(kVertices * 4);
+        face_normals(kVertices * 3), weights(kVertices * 4), color_targets(kVertices * 8),
+        shape_targets(kVertices * 16);
+    std::vector<uint8_t> bytes(kVertices * 4), joints(kVertices * 4);
     for (uint32_t i = 0; i < kVertices; i++) {
         /* Most inside the clip volume, some outside. */
         const float reach = (i % 7) == 3 ? 3.0f : 1.0f;
@@ -2501,7 +2760,32 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         for (int k = 0; k < 4; k++) {
             colors[i * 4 + k] = numbers.range(0.0f, 255.0f);
             bytes[i * 4 + k] = static_cast<uint8_t>(numbers.next() >> 24);
+            /* Joints 0 to 3, with an unused entry now and then. */
+            const uint32_t pick = numbers.next() >> 28;
+            joints[i * 4 + k] = pick >= 13 ? 0xFF : static_cast<uint8_t>(pick & 3);
+            weights[i * 4 + k] = numbers.range(0.0f, 0.6f);
         }
+        for (int k = 0; k < 8; k++)
+            color_targets[i * 8 + k] = numbers.range(0.0f, 255.0f);
+        for (int k = 0; k < 16; k++)
+            shape_targets[i * 16 + k] =
+                (k / 4) % 2 == 0 && (k / 4) < 2 ? numbers.range(-300.0f, 300.0f) : numbers.range(-1.0f, 1.0f);
+    }
+    /* Four joints: turns about y and z with a translation. */
+    float bones[4 * 16];
+    for (int b = 0; b < 4; b++) {
+        float *m = bones + b * 16;
+        std::memset(m, 0, 16 * sizeof(float));
+        const float a = numbers.range(-1.5f, 1.5f), cs = std::cos(a), sn = std::sin(a);
+        m[0] = cs;
+        m[2] = -sn;
+        m[5] = 1.0f;
+        m[8] = sn;
+        m[10] = cs;
+        m[12] = numbers.range(-40.0f, 40.0f);
+        m[13] = numbers.range(-40.0f, 40.0f);
+        m[14] = numbers.range(-40.0f, 40.0f);
+        m[15] = 1.0f;
     }
     ZrViewParams view = {};
     const float clip[16] = {1.2f, 0.01f, 0.0f, 0.0f, 0.02f, 1.6f, 0.0f, 0.0f,
@@ -2519,14 +2803,21 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         for (int j = 0; j < 3; j++) {
             lights.direction[k][j] = numbers.range(-1.0f, 1.0f);
             lights.color[k][j] = numbers.range(0.0f, 1.2f);
+            lights.point_position[k][j] = numbers.range(-200.0f, 200.0f);
+            lights.point_color[k][j] = numbers.range(0.0f, 3000.0f);
         }
     }
+    lights.point_count = 2;
     const float ambient[4] = {0.2f, 0.3f, 0.25f, 1.0f}, camera[4] = {10.0f, 50.0f, -300.0f, 1.0f};
     std::memcpy(lights.ambient, ambient, sizeof(ambient));
     std::memcpy(lights.camera, camera, sizeof(camera));
+    float rotation[12];
+    for (float &value : rotation)
+        value = numbers.range(-1.0f, 1.0f);
+    const float window[4] = {0.125f, 0.5f, 0.25f, 0.75f};
 
     /* The arrays in the arena, as card_block lays them out. */
-    const uint64_t words = kVertices * (4 + 1 + 3 + 4 + 1 + 3);
+    const uint64_t words = kVertices * (4 + 1 + 3 + 4 + 1 + 3 + 1 + 4 + 8 + 16);
     uint64_t base = 0;
     if (!arena_alloc(vc, words, &base, zr_context_submitted(c))) {
         std::fesetenv(&saved);
@@ -2551,17 +2842,23 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     const uint32_t colors_at = put(colors.data(), kVertices * 4);
     const uint32_t bytes_at = put(bytes.data(), kVertices);
     const uint32_t faces_at = put(face_normals.data(), kVertices * 3);
+    all.joint_indices = put(joints.data(), kVertices);
+    all.joint_weights = put(weights.data(), kVertices * 4);
+    const uint32_t color_targets_at = put(color_targets.data(), kVertices * 8);
+    const uint32_t shape_targets_at = put(shape_targets.data(), kVertices * 16);
     frame.arena_words = arena_size_words(vc);
 
     const uint32_t view_index = card_add_view(frame, view);
-    std::vector<ZrGpuVertex> expected;
+    std::vector<ZrGpuVertex> expected, expected_second;
     std::vector<uint8_t> expected_clip;
     std::vector<uint32_t> expected_triangles; /* the kept triangles, by card vertex index */
-    std::vector<Zr2dVertex> strip;
+    Scene work;
+    std::vector<Zr2dVertex> strip, second;
+    std::vector<uint32_t> highlight;
     std::vector<uint8_t> clip_flags, skip_flags;
     std::vector<uint32_t> triangles;
-    for (int run = 0; run < 3; run++) {
-        const uint32_t start = kRunStart[run], n = kRunCount[run];
+    for (uint32_t run = 0; run < kRuns; run++) {
+        const uint32_t start = run_start[run], n = kRunCount[run];
         StageInput in = {};
         in.view = &view;
         std::memcpy(in.clip_matrix, clip, sizeof(clip));
@@ -2579,39 +2876,148 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
         std::memcpy(in.material_color, material, sizeof(material));
         in.family = ZR_FAMILY_PLAIN;
         in.alpha_limit = 128.0f;
+        for (int k = 0; k < 3; k++) {
+            in.specular_color[k] = 0.5f + 0.1f * static_cast<float>(k);
+            in.specular[k] = in.specular_color[k] * 0.75f;
+        }
+        in.squarings = 1 + static_cast<int>(run % 4) * 3;
+        std::memcpy(in.reflection_window, window, sizeof(window));
+        in.reflection_u_scale = 2.0f;
+        in.reflection_u_offset = -0.25f;
+        in.reflection_v_scale = 1.0f;
+        in.reflection_v_offset = 0.5f;
+        in.reflection_color = 0x3C3C3C3Cu;
         CardBlock cb = all;
-        uint32_t sides = ZR_SIDES_BOTH;
-        if (run == 0) {
+        CardItem ci;
+        RunPrepare rp;
+        uint32_t sides = ZR_SIDES_BOTH, morph_quadwords = 0;
+        auto with_normals = [&]() {
+            in.normals = normals.data() + start * 3;
+            cb.normals = normals_at;
+        };
+        auto with_float_colors = [&]() {
+            in.float_colors = colors.data() + start * 4;
+            cb.colors = colors_at;
+            cb.color_kind = 1;
+        };
+        auto with_joints = [&](uint32_t mode) {
+            rp.skinned = ci.skinned = true;
+            rp.joint_indices = joints.data() + start * 4;
+            rp.joint_weights = weights.data() + start * 4;
+            rp.joint_mode = ci.joint_mode = mode;
+            rp.bones = ci.bones = bones;
+            rp.bone_count = ci.bone_count = 4;
+        };
+        in.lights = &lights;
+        in.variant = ZR_VARIANT_LIGHT;
+        switch (run) {
+        case 0:
+            in.lights = nullptr;
             in.variant = ZR_VARIANT_VERTEX_COLOR;
             in.byte_colors = bytes.data() + start * 4;
             cb.colors = bytes_at;
             cb.color_kind = 2;
-        } else if (run == 1) {
-            in.variant = ZR_VARIANT_LIGHT;
-            in.lights = &lights;
+            break;
+        case 1:
             in.fog_off = true;
-            in.normals = normals.data() + start * 3;
-            in.float_colors = colors.data() + start * 4;
+            with_normals();
+            with_float_colors();
             in.face_normals = face_normals.data() + start * 3;
-            cb.normals = normals_at;
-            cb.colors = colors_at;
-            cb.color_kind = 1;
             cb.face_normals = faces_at;
             sides = ZR_SIDES_FRONT;
-        } else {
-            in.variant = ZR_VARIANT_LIGHT;
-            in.lights = &lights;
+            break;
+        case 2:
             sides = ZR_SIDES_BACK;
+            break;
+        case 3:
+            in.variant = ZR_VARIANT_SPECULAR;
+            with_normals();
+            with_float_colors();
+            in.normalize = true;
+            in.face_normals = face_normals.data() + start * 3;
+            cb.face_normals = faces_at;
+            sides = ZR_SIDES_FRONT;
+            break;
+        case 4:
+            in.variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
+            with_normals();
+            with_float_colors();
+            sides = ZR_SIDES_BACK;
+            break;
+        case 5:
+            in.variant = ZR_VARIANT_REFLECTION;
+            in.fog_off = true;
+            with_normals();
+            with_float_colors();
+            in.reflection_rotation = rotation;
+            break;
+        case 6:
+            in.family = ZR_FAMILY_ENV;
+            in.variant = ZR_VARIANT_SPECULAR;
+            with_normals();
+            with_float_colors();
+            with_joints(2);
+            rp.blend_shape = true;
+            rp.targets = shape_targets.data() + start * 16;
+            rp.shape_weight = ci.shape_weight = 0.375f;
+            ci.blend = 2;
+            morph_quadwords = 4;
+            in.normalize = true;
+            sides = ZR_SIDES_FRONT;
+            rp.mirror = ci.mirror = true;
+            break;
+        case 7:
+            in.family = ZR_FAMILY_ADD_ENV;
+            in.variant = ZR_VARIANT_REFLECTION;
+            in.point_lights = true;
+            with_normals();
+            with_float_colors();
+            with_joints(4);
+            rp.blend_colors = true;
+            rp.targets = color_targets.data() + start * 8;
+            rp.shape_weight = ci.shape_weight = 0.8125f;
+            ci.blend = 1;
+            morph_quadwords = 2;
+            break;
+        default:
+            in.family = ZR_FAMILY_ENV;
+            in.variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
+            with_normals();
+            with_float_colors();
+            with_joints(1);
+            sides = ZR_SIDES_BACK;
+            break;
         }
+        if (in.family != ZR_FAMILY_PLAIN) {
+            in.fog_constant = true;
+            in.fog_value = 117.5f;
+            in.skinned = true;
+        }
+        if (ci.blend)
+            cb.morph = ci.blend == 1 ? color_targets_at : shape_targets_at;
+        rp.shape_lanes = ci.lanes = 4;
         in.sides = sides;
-        const uint32_t item = card_add_item(frame, in, view_index, sides);
+        ci.program = in.variant == ZR_VARIANT_SPECULAR             ? kProgramHighlight
+                     : in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS ? kProgramTwoStrips
+                     : in.variant == ZR_VARIANT_REFLECTION          ? kProgramReflection
+                                                                    : kProgramLight;
+        if (!in.normals)
+            ci.program = kProgramLight;
+        const bool two_strips = in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS;
+        const bool reflect = in.variant == ZR_VARIANT_REFLECTION;
+        const uint32_t item = card_add_item(frame, in, view_index, sides, ci);
         const uint32_t first_vertex = frame.vertices;
-        card_add_run(frame, item, cb, start, n, in, sides, ZR_FAMILY_PLAIN, in.variant);
+        const CardPlace place = card_add_run(frame, item, cb, start, n, in, sides, in.family, in.variant, ci,
+                                             morph_quadwords, two_strips ? 1u : reflect ? 2u : 0u);
 
+        stage_prepare(work, in, n, rp);
         strip.assign(n, Zr2dVertex{});
+        second.assign(n, Zr2dVertex{});
+        highlight.assign(n, 0);
         clip_flags.assign(n, 0);
         stage_positions(in, n, strip.data(), clip_flags.data());
-        stage_colors(in, n, clip_flags.data(), strip.data(), nullptr, nullptr);
+        stage_colors(in, n, clip_flags.data(), strip.data(), two_strips ? highlight.data() : nullptr,
+                     reflect ? second.data() : nullptr);
         const uint8_t *skip = nullptr;
         if (sides != ZR_SIDES_BOTH) {
             skip_flags.assign(n, 0);
@@ -2626,6 +3032,16 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
             zr_frame_convert(&strip[i], &g);
             expected.push_back(g);
             expected_clip.push_back(clip_flags[i]);
+            if (place.second != kNone) {
+                Zr2dVertex s = {};
+                if (!clip_flags[i]) {
+                    s = reflect ? second[i] : strip[i];
+                    if (two_strips)
+                        s.rgba = highlight[i];
+                }
+                zr_frame_convert(&s, &g);
+                expected_second.push_back(g);
+            }
         }
         for (uint32_t corner : triangles)
             expected_triangles.push_back(first_vertex + corner);
@@ -2641,6 +3057,9 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
                 (flags[v] & 1) != expected_clip[v])
                 differ++;
         }
+        for (uint32_t v = 0; v < frame.seconds; v++)
+            if (std::memcmp(&vertices[(frame.vertices + v) * 8ull], &expected_second[v], sizeof(ZrGpuVertex)) != 0)
+                differ++;
         for (uint32_t t = 0; t < frame.triangles; t++) {
             const uint32_t *tri = &indices[t * 3ull];
             if (tri[0] == tri[2] && tri[1] == tri[2])
@@ -2652,10 +3071,10 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
     std::fesetenv(&saved);
     const bool passed = ok && differ == 0 && kept == expected_triangles;
     zlog_write(log_channel(), passed ? ZLOG_INFO : ZLOG_WARN,
-               "the card's vertex stage test: %s (%u vertices, %u differ, %zu of %u triangles kept, %zu by the "
-               "processor)",
-               !ok ? "the passes did not run" : passed ? "passed" : "FAILED", frame.vertices, differ, kept.size() / 3,
-               frame.triangles, expected_triangles.size() / 3);
+               "the card's vertex stage test: %s (%u vertices and %u of second strips, %u differ, %zu of %u "
+               "triangles kept, %zu by the processor)",
+               !ok ? "the passes did not run" : passed ? "passed" : "FAILED", frame.vertices, frame.seconds, differ,
+               kept.size() / 3, frame.triangles, expected_triangles.size() / 3);
     return passed;
 }
 

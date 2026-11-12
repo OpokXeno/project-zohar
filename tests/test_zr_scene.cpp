@@ -7,6 +7,9 @@
  * the picture with arithmetic that is written out here: the matrix palette of the joints,
  * the sums of point lights and highlights, the reflection coordinates, the face test on
  * stored and on computed normals, and the blend of shape targets.
+ * A third model carries random strips through every program the card's vertex stage takes: its
+ * frame must give the same picture with the stage on the processor and on the card, and the
+ * comparison must find no difference.
  * The backend comes from the second argument: default, vulkan or gl. */
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
@@ -1445,7 +1448,7 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(background(static_cast<int>(a.x) + 4, 150));
             ZTEST_CHECK(background(120, 150)); /* where the square lies in the file */
             ZTEST_CHECK_EQ(st.vertices_skinned, 4);
-            ZTEST_CHECK_EQ(st.triangles_out, 2);
+            CHECK_DECIDED(st, triangles_out, 2);
 
             /* One joint: entry 2 with its whole weight, whatever the weight array says. */
             zr_draw_item_default(&it, fmodel, map_set, kSkinOne);
@@ -1919,7 +1922,7 @@ int main(int argc, char **argv) {
             it.sides = ZR_SIDES_FRONT;
             draw_one(flat);
             ZTEST_CHECK(background(120, 120) && background(180, 180));
-            ZTEST_CHECK_EQ(st.triangles_culled, 2);
+            CHECK_DECIDED(st, triangles_culled, 2);
             /* The mirror turns y into -y before the test, which turns the strip over. The
              * part matrix brings the mirrored strip back into the picture: y becomes 448 - y. */
             float down[16];
@@ -2056,7 +2059,11 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(records[0].identity == 0x1234 && records[0].pass == 7 && records[0].block == kReflection);
             ZTEST_CHECK(records[0].family == ZR_FAMILY_PLAIN && records[0].variant == ZR_VARIANT_REFLECTION);
             ZTEST_CHECK(records[0].blend == ZR_BLEND_ADD && records[0].drawn == 1 && records[0].joint_mode == 0);
-            ZTEST_CHECK(records[0].vertices == 3 && records[0].triangles_in == 1 && records[0].triangles_out == 1);
+            /* A strip on the card leaves the counter of kept triangles to the card. */
+            const int stage = zr_scene_vertex_stage(ctx);
+            const bool card_decides = stage == ZR_VERTEX_STAGE_FAST || stage == ZR_VERTEX_STAGE_VERY_FAST;
+            ZTEST_CHECK(records[0].vertices == 3 && records[0].triangles_in == 1 &&
+                        records[0].triangles_out == (card_decides ? 0u : 1u));
             ZTEST_CHECK(records[0].image == ZR_IMAGE_NONE);
             ZTEST_CHECK_STR(records[1].block_name, "skin2");
             ZTEST_CHECK(records[1].drawn == 0 && records[1].joint_mode == 2 && records[1].family == ZR_FAMILY_PROREAL);
@@ -2067,6 +2074,265 @@ int main(int argc, char **argv) {
         }
 
         zr_model_close(fmodel);
+        zr_texture_set_close(map_set);
+    }
+
+    /* ---- Every program the card's stage takes, in every stage ----
+     * Random strips of the families PLAIN, ENV and ADD_ENV with every color program, the joints
+     * for one, two and four entries, the mirror, the normalisation, the point lights, one fog value
+     * per model, both kinds of shape blend, the stored and the computed face test and vertices
+     * outside the clip volume. The same frame is drawn with the stage on the processor, then on
+     * the card with the processor's arithmetic (the picture must be the same to the bit), with the
+     * card's own floats (the picture may differ), and in the comparison, which must find no
+     * vertex and no triangle decision that differs. A card that cannot run the stage leaves all of
+     * them on the processor, and the pictures are then equal as well. */
+    {
+        const int asked = zr_scene_vertex_stage(ctx);
+        uint8_t key[16], map_key[16];
+        for (int i = 0; i < 16; i++) {
+            key[i] = static_cast<uint8_t>(0x90 + i);
+            map_key[i] = static_cast<uint8_t>(0xC0 + i);
+        }
+        std::vector<TestImage> maps(1);
+        maps[0] =
+            TestImage{4, 1, 0, 1, 0, 0, 0, kNone, {255, 0, 0, 128, 0, 255, 0, 128, 0, 0, 255, 128, 255, 255, 0, 128}};
+        std::vector<uint8_t> map_twin = build_texture_twin(map_key, maps);
+        ZrTextureSet *map_set = zr_texture_set_open_memory(ctx, map_twin.data(), map_twin.size());
+        ZTEST_CHECK(map_set != nullptr);
+        std::vector<FeatureMaterial> fm(3);
+        fm[1].specular[0] = 0.9f;
+        fm[1].specular[1] = 0.6f;
+        fm[1].specular[2] = 0.3f;
+        fm[1].exponent = 4;
+        fm[1].color[0] = 0.8f;
+        fm[1].color[1] = 0.7f;
+        fm[1].color[2] = 0.9f;
+        fm[1].color[3] = 0.75f;
+        fm[2].specular[3] = 0.4f;
+        fm[2].exponent = 2.5f;
+        fm[2].reflection = true;
+
+        uint32_t seed = 0x1234567u;
+        auto random = [&seed](float low, float high) {
+            seed = seed * 1664525u + 1013904223u;
+            return low + (high - low) * static_cast<float>(seed >> 8) / 16777216.0f;
+        };
+        struct Program {
+            const char *name;
+            uint32_t family, variant, joint_mode, material;
+            bool map_layout, faces;
+            uint8_t shape_kind; /* 0 none, 1 positions and normals, 2 colors */
+            uint32_t sides;
+            bool mirror, normalize;
+        };
+        const Program programs[] = {
+            {"plainspec", ZR_FAMILY_PLAIN, ZR_VARIANT_SPECULAR, 0, 1, false, true, 0, ZR_SIDES_FRONT, false, true},
+            {"plaintwo", ZR_FAMILY_PLAIN, ZR_VARIANT_SPECULAR_TWO_STRIPS, 0, 1, false, false, 0, ZR_SIDES_BACK, false,
+             false},
+            {"plainrefl", ZR_FAMILY_PLAIN, ZR_VARIANT_REFLECTION, 0, 2, false, false, 0, ZR_SIDES_BOTH, false, true},
+            {"plainshape", ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, 0, 1, false, false, 1, ZR_SIDES_BOTH, false, false},
+            {"mapshape", ZR_FAMILY_PLAIN, ZR_VARIANT_VERTEX_COLOR, 0, 0, true, false, 2, ZR_SIDES_BOTH, false, false},
+            {"envspec", ZR_FAMILY_ENV, ZR_VARIANT_SPECULAR, 2, 1, false, false, 1, ZR_SIDES_FRONT, true, true},
+            {"envtwo", ZR_FAMILY_ENV, ZR_VARIANT_SPECULAR_TWO_STRIPS, 1, 1, false, false, 0, ZR_SIDES_BACK, false,
+             true},
+            {"envcolor", ZR_FAMILY_ENV, ZR_VARIANT_VERTEX_COLOR, 0, 0, false, false, 2, ZR_SIDES_BOTH, false, false},
+            {"envlight", ZR_FAMILY_ENV, ZR_VARIANT_LIGHT, 4, 1, false, false, 0, ZR_SIDES_FRONT, false, false},
+            {"addrefl", ZR_FAMILY_ADD_ENV, ZR_VARIANT_REFLECTION, 4, 2, false, false, 2, ZR_SIDES_BOTH, false, true},
+            {"addlight", ZR_FAMILY_ADD_ENV, ZR_VARIANT_LIGHT, 2, 1, false, false, 1, ZR_SIDES_BACK, true, false},
+            {"addspec", ZR_FAMILY_ADD_ENV, ZR_VARIANT_SPECULAR, 1, 1, false, false, 0, ZR_SIDES_BOTH, false, true},
+            {"addtwo", ZR_FAMILY_ADD_ENV, ZR_VARIANT_SPECULAR_TWO_STRIPS, 2, 1, false, false, 0, ZR_SIDES_FRONT,
+             false, false},
+            {"addcolor", ZR_FAMILY_ADD_ENV, ZR_VARIANT_VERTEX_COLOR, 4, 0, false, false, 0, ZR_SIDES_BOTH, false,
+             false},
+        };
+        const int kPrograms = static_cast<int>(sizeof(programs) / sizeof(programs[0]));
+        const uint32_t kStrip = 60;
+        std::vector<FeatureBlock> fb(kPrograms);
+        for (int b = 0; b < kPrograms; b++) {
+            const Program &pr = programs[b];
+            FeatureBlock &block = fb[b];
+            block.name = pr.name;
+            block.family = pr.family;
+            block.variant = pr.variant;
+            block.joint_mode = pr.joint_mode;
+            block.material = pr.material;
+            block.map_layout = pr.map_layout;
+            for (uint32_t i = 0; i < kStrip; i++) {
+                /* Most of the picture's area, some vertices beyond its edges or its depth. */
+                const float x = random(-40.0f, 552.0f), y = random(-40.0f, 488.0f);
+                const float z = (i % 11) == 5 ? 1.5f : random(-0.9f, 0.9f);
+                TestVertex v = vertex(x, y, z, random(0, 255), random(0, 255), random(0, 255), random(0, 160),
+                                      random(-1, 2), random(-1, 2));
+                for (float &lane : v.normal)
+                    lane = random(-1.5f, 1.5f);
+                block.vertices.push_back(v);
+                if (pr.faces)
+                    for (int k = 0; k < 3; k++)
+                        block.face_normals.push_back(random(-1, 1));
+                if (pr.joint_mode) {
+                    for (int k = 0; k < 4; k++) {
+                        const float pick = random(0, 4);
+                        block.joint_indices.push_back(pick >= 3.5f ? 0xFF : static_cast<uint8_t>(pick));
+                        block.joint_weights.push_back(random(0.1f, 0.6f));
+                    }
+                }
+            }
+            if (pr.shape_kind) {
+                block.morph_enabled = true;
+                block.shape_kind = pr.shape_kind;
+                block.morph_quadwords = pr.shape_kind == 2 ? 2 : 4;
+                for (uint32_t i = 0; i < kStrip; i++)
+                    for (int q = 0; q < 2; q++) {
+                        if (pr.shape_kind == 2) {
+                            for (int k = 0; k < 4; k++)
+                                block.morph.push_back(random(0, 255));
+                        } else {
+                            const TestVertex &v = block.vertices[i];
+                            for (float lane : {v.x + random(-30, 30), v.y + random(-30, 30), v.z, v.s})
+                                block.morph.push_back(lane);
+                        }
+                    }
+                if (pr.shape_kind == 1)
+                    for (uint32_t i = 0; i < kStrip * 2; i++)
+                        for (int k = 0; k < 4; k++)
+                            block.morph.push_back(random(-1, 1));
+            }
+        }
+        std::vector<uint8_t> twin = build_feature_twin(key, fb, fm, map_key);
+        ZrModel *model = zr_model_open_memory(ctx, twin.data(), twin.size());
+        ZTEST_CHECK(model != nullptr);
+
+        /* Four joints that turn about z by a little and move, the third one with a scale. */
+        float joints[4 * 16];
+        for (int k = 0; k < 4; k++) {
+            float *m = joints + k * 16;
+            identity(m);
+            const float a = random(-0.2f, 0.2f);
+            m[0] = std::cos(a);
+            m[1] = std::sin(a);
+            m[4] = -std::sin(a);
+            m[5] = std::cos(a);
+            m[12] = random(-20, 20);
+            m[13] = random(-20, 20);
+        }
+        joints[32] = 1.125f;
+        /* The mirror turns y into -y: the part matrix brings it back, y becomes 448 - y. */
+        float back[16];
+        identity(back);
+        back[5] = -1;
+        back[13] = 448;
+        ZrLightParams lights = {};
+        for (int k = 0; k < 3; k++) {
+            for (int j = 0; j < 3; j++) {
+                lights.direction[k][j] = random(-1, 1);
+                lights.color[k][j] = random(0.2f, 1.0f);
+                lights.point_color[k][j] = random(0, 4000);
+            }
+            lights.point_position[k][0] = random(0, 512);
+            lights.point_position[k][1] = random(0, 448);
+            lights.point_position[k][2] = random(-1, 1);
+        }
+        lights.point_count = 2;
+        lights.ambient[0] = 0.25f;
+        lights.ambient[1] = 0.2f;
+        lights.ambient[2] = 0.3f;
+        lights.ambient[3] = 0.5f;
+        lights.camera[0] = 256;
+        lights.camera[1] = 224;
+        lights.camera[2] = -400;
+        ZrHighlightParams highlight = {};
+        highlight.scale = 0.8f;
+        highlight.reflection_alpha = 0.6f;
+        highlight.reflection_window[1] = 1;
+        highlight.reflection_window[3] = 1;
+        for (int k = 0; k < 12; k++)
+            highlight.reflection_rotation[k] = random(-1, 1);
+        ZrViewParams fogged = pixel_view();
+        fogged.fog_params[0] = 30;
+        fogged.fog_params[1] = 220;
+        fogged.fog_params[2] = 400;
+        fogged.fog_params[3] = -200;
+        fogged.fog_color[3] = 140.5f;
+
+        std::vector<ZrDrawItem> items(static_cast<size_t>(kPrograms));
+        for (int b = 0; b < kPrograms; b++) {
+            ZrDrawItem &it = items[static_cast<size_t>(b)];
+            const Program &pr = programs[b];
+            zr_draw_item_default(&it, model, map_set, static_cast<uint32_t>(b));
+            it.lights = &lights;
+            it.highlight = &highlight;
+            it.sides = static_cast<uint16_t>(pr.sides);
+            it.state.fog = 1;
+            it.shape_weight = random(0, 1);
+            if (pr.joint_mode) {
+                it.bone_matrices = joints;
+                it.bone_count = 4;
+            }
+            if (pr.normalize)
+                it.flags |= ZR_ITEM_NORMALIZE;
+            if (pr.mirror) {
+                it.flags |= ZR_ITEM_MIRROR_Y;
+                it.part_matrix = back;
+            }
+        }
+        auto draw_all = [&](int stage, std::vector<uint8_t> &picture, ZrSceneStats &stats) {
+            zr_scene_set_vertex_stage(ctx, stage, 0);
+            ZrFrame *f = begin_frame();
+            zr_scene_begin_view(f, &fogged);
+            zr_scene_draw(f, items.data(), static_cast<int>(items.size()));
+            zr_scene_end_view(f);
+            zr_scene_stats(f, &stats);
+            zr_frame_submit(f);
+            zr_context_finish(ctx);
+            read();
+            picture = pixels;
+        };
+        auto differing = [](const std::vector<uint8_t> &a, const std::vector<uint8_t> &b) {
+            size_t count = 0;
+            for (size_t i = 0; i + 3 < a.size(); i += 4)
+                if (std::memcmp(&a[i], &b[i], 3) != 0)
+                    count++;
+            return count;
+        };
+        std::vector<uint8_t> precise, fast, very_fast, compared;
+        ZrSceneStats stats_precise, stats_fast, stats_very_fast, stats_compare;
+        ZrVertexStageCompare before = {}, after = {};
+        draw_all(ZR_VERTEX_STAGE_PRECISE, precise, stats_precise);
+        draw_all(ZR_VERTEX_STAGE_FAST, fast, stats_fast);
+        const bool card = zr_scene_vertex_stage(ctx) == ZR_VERTEX_STAGE_FAST;
+        draw_all(ZR_VERTEX_STAGE_VERY_FAST, very_fast, stats_very_fast);
+        zr_scene_vertex_stage_compare(&before);
+        draw_all(ZR_VERTEX_STAGE_COMPARE, compared, stats_compare);
+        zr_scene_vertex_stage_compare(&after);
+        size_t drawn = 0;
+        for (size_t i = 0; i + 3 < precise.size(); i += 4)
+            if (precise[i] != kBackground[0] || precise[i + 1] != kBackground[1] || precise[i + 2] != kBackground[2])
+                drawn++;
+        std::printf("every program: %zu pixels drawn; the card %s, %u of %u vertices on it; very fast differs in "
+                    "%zu pixels\n",
+                    drawn, card ? "runs the stage" : "cannot run the stage", stats_fast.vertices_card,
+                    stats_fast.vertices_in, differing(precise, very_fast));
+        ZTEST_CHECK(drawn > 20000);
+        ZTEST_CHECK_EQ(stats_precise.highlight_strips, 3u);
+        ZTEST_CHECK_EQ(differing(precise, fast), 0u);
+        ZTEST_CHECK_EQ(differing(precise, compared), 0u);
+        if (card) {
+            ZTEST_CHECK_EQ(stats_fast.vertices_card, stats_fast.vertices_in);
+            ZTEST_CHECK_EQ(stats_fast.highlight_strips, 3u);
+            ZTEST_CHECK_EQ(stats_fast.reflection_strips, 2u);
+            /* The comparison: every program had vertices compared, none differ. */
+            for (int b = 0; b < kPrograms; b++) {
+                const Program &pr = programs[b];
+                const ZrVertexStageDiff &d0 = before.integer[pr.family][pr.variant];
+                const ZrVertexStageDiff &d1 = after.integer[pr.family][pr.variant];
+                ZTEST_CHECK(d1.vertices > d0.vertices);
+                ZTEST_CHECK_EQ(d1.differ - d0.differ, 0u);
+                ZTEST_CHECK(d1.triangles > d0.triangles);
+                ZTEST_CHECK_EQ(d1.triangles_differ - d0.triangles_differ, 0u);
+            }
+        }
+        zr_scene_set_vertex_stage(ctx, asked, 0);
+        zr_model_close(model);
         zr_texture_set_close(map_set);
     }
 
