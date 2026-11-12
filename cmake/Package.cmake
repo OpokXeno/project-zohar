@@ -65,40 +65,11 @@ if(ZOHAR_HAVE_FFMPEG)
 endif()
 # Windows programs built for the MSVC runtime load vcruntime140.dll, vcruntime140_1.dll and
 # msvcp140.dll, which only a machine with the Visual C++ Redistributable has (the universal C
-# runtime, ucrtbase.dll and the api-ms-win-crt-* sets, is part of Windows 10 and later, and the
-# movie decoding libraries need nothing else). Microsoft lets an application carry them beside
-# itself under the Visual Studio license as distributable code. With this option the archive
-# takes the copies of the Redist folder of the Visual Studio found by vswhere (or the folder
-# given), found before the system's own copies, so that only what the programs load is copied.
-# Off by default: carrying them is a decision about the license of the building machine's Visual
-# Studio, and licenses/ then needs their component (tools/ci/legal_scan.py).
-if(WIN32)
-    option(ZOHAR_PACKAGE_MSVC_RUNTIME "Put the Visual C++ runtime libraries beside the program in the archive" OFF)
-    set(ZOHAR_MSVC_REDIST_DIR "" CACHE PATH "Folder with vcruntime140.dll and msvcp140.dll (Microsoft.VC*.CRT)")
-    if(ZOHAR_PACKAGE_MSVC_RUNTIME)
-        set(_package_crt_dir "${ZOHAR_MSVC_REDIST_DIR}")
-        if(NOT _package_crt_dir)
-            set(_package_vswhere "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer/vswhere.exe")
-            if(EXISTS "${_package_vswhere}")
-                execute_process(COMMAND "${_package_vswhere}" -latest -products * -property installationPath
-                    OUTPUT_VARIABLE _package_vs OUTPUT_STRIP_TRAILING_WHITESPACE)
-            endif()
-            string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" _package_vs_cpu)
-            if(_package_vs_cpu MATCHES "^(amd64|x86_64)$")
-                set(_package_vs_cpu x64)
-            endif()
-            file(GLOB _package_crt_dirs LIST_DIRECTORIES true
-                "${_package_vs}/VC/Redist/MSVC/*/${_package_vs_cpu}/Microsoft.VC*.CRT")
-            list(SORT _package_crt_dirs COMPARE NATURAL ORDER DESCENDING)
-            list(GET _package_crt_dirs 0 _package_crt_dir)
-        endif()
-        if(NOT EXISTS "${_package_crt_dir}/vcruntime140.dll")
-            message(FATAL_ERROR "zohar: no Visual C++ runtime libraries found, set ZOHAR_MSVC_REDIST_DIR")
-        endif()
-        message(STATUS "zohar: the archive carries the Visual C++ runtime libraries of ${_package_crt_dir}")
-        list(PREPEND _package_search_dirs "${_package_crt_dir}")
-    endif()
-endif()
+# runtime, ucrtbase.dll and the api-ms-win-crt-* sets, is part of Windows 10 and later). The
+# archive does not carry them, and README.txt names the Redistributable as a requirement.
+# Linking the runtime into the programs is not possible while the pinned wgpu-native binary is
+# built for the runtime's DLLs (its own wgpu_native.dll imports VCRUNTIME140.dll), because one
+# program must not mix the two kinds of runtime.
 install(RUNTIME_DEPENDENCY_SET zohar_release_libraries
     DESTINATION ${_package_lib_dir} COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
     PRE_EXCLUDE_REGEXES "^[Aa][Pp][Ii]-[Mm][Ss]-.*" "^[Ee][Xx][Tt]-[Mm][Ss]-.*"
