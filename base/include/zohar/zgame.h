@@ -67,6 +67,18 @@ typedef struct ZGameModule {
      * program asks for the line every frame and logs each change of that state with its time,
      * which is how load and transition times are measured. */
     void (*stats_text)(char *buffer, int size);
+    /* Declares the game's debug content (zdbg_content.h): panels, actions, watch values and
+     * detectors. The program calls it once per session, before run, after the overlay exists and
+     * also in a session without a window. Null for none. */
+    void (*register_debug)(void);
+    /* Writes where the play is, in one sentence for a problem report or a tester's note: "field
+     * place cf2130 (Kukai Foundation), the player in control", "battle 12.3, turn 4". Main
+     * thread. Null for none. */
+    void (*where_text)(char *buffer, int size);
+    /* Writes the game's state in one sentence for the Performance panel (detail 1) or as a short
+     * label for the statistics line's state changes (detail 0): "field cf2130". Main thread.
+     * Null for none. */
+    void (*state_text)(char *buffer, int size, int detail);
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

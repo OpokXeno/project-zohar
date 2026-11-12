@@ -7,7 +7,8 @@ cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 if(NOT TARGET zohar_x1_main)
     return()
 endif()
-add_executable(zohar main.cpp session.cpp launcher.cpp display.cpp input_options.cpp input_screen.cpp overrides.cpp
+add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp launcher.cpp display.cpp input_options.cpp
+    input_screen.cpp overrides.cpp
     settings_view.cpp ui_strings.cpp)
 target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
 

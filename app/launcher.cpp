@@ -1,6 +1,7 @@
 /* The launcher: lists the games of the program, converts a disc into a game's data and
  * starts a session in a new process. */
 #include "app.h"
+#include "debug_wiring.h"
 #include "display.h"
 #include "input_options.h"
 #include "input_screen.h"
@@ -339,6 +340,8 @@ void settings_open(SettingsScreen &screen, int log) {
     zi_set_actions(first->input_actions, first->input_action_count);
     input_register_options(screen.registry, screen.path.c_str(), &screen.input);
     overrides_register_option(screen.registry);
+    DebugOptions debug;
+    debug_register_options(screen.registry, &debug);
     /* Every game's options too, so that the screen shows them and writing the file keeps them. */
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)

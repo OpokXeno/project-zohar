@@ -1,5 +1,6 @@
 /* Program entry: the launcher, or one game session when a game is named. */
 #include "app.h"
+#include "debug_wiring.h"
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
@@ -54,6 +55,8 @@ void register_all_strings() {
     input_register_options(r, nullptr, &input);
     input_profile_options(&input, "pad-0000-0000"); /* a model's options, whose words every model shares */
     overrides_register_option(r);
+    DebugOptions debug;
+    debug_register_options(r, &debug);
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)
             game->register_options(r);
@@ -94,6 +97,15 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --overlay-panels LIST  open the panels whose names contain a word of LIST (comma separated,\n"
                      "                         for example scene,script,audio,flags) and show the overlay\n"
                      "  --script-break NAME    stop the game's script machine in the method NAME or Class.NAME\n"
+                     "  --debug-action LINE    queue a debug action, as the overlay's console takes it, for example\n"
+                     "                         --debug-action \"@ready base.note text=here\". \"@N\" first waits for\n"
+                     "                         logic frame N, \"@ready\" until the action can run. May be given\n"
+                     "                         several times; the results go to the log (channel debug.action).\n"
+                     "                         An action that changes the game does not need debug.tester_tools\n"
+                     "                         here. A line that is not valid ends the run with an error\n"
+                     "  --debug-layout FILE    keep the places of the debug panels and which are open in FILE,\n"
+                     "                         also in a hidden run (by default a session with a visible window\n"
+                     "                         keeps them in debug_layout.ini beside the settings)\n"
                      "  --capture-window       captures hold the whole window with the overlay, not only the game\n"
                      "                         picture\n"
                      "  --hidden               do not show the window\n"
@@ -208,7 +220,11 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--overlay-panels")) {
             args.overlay_panels = value();
             args.overlay = true;
-        } else if (!std::strcmp(argv[i], "--script-break"))
+        } else if (!std::strcmp(argv[i], "--debug-layout"))
+            args.debug_layout = value();
+        else if (!std::strcmp(argv[i], "--debug-action"))
+            args.debug_actions.push_back(value());
+        else if (!std::strcmp(argv[i], "--script-break"))
             args.script_break = value();
         else if (!std::strcmp(argv[i], "--capture-window"))
             args.capture_window = true;

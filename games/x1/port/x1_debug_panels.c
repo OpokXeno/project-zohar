@@ -14,6 +14,7 @@
 
 #include "zohar/za.h"
 #include "zohar/zbc.h"
+#include "zohar/zdbg_content.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -638,11 +639,23 @@ static void draw_resources(void *user) {
     zdbg_end_table();
 }
 
-void x1_debug_panels_register(ZdbgOverlay *overlay) {
-    zdbg_register_panel(overlay, "Script threads", draw_script_threads, 0);
-    zdbg_register_panel(overlay, "Script debugger", draw_script_debugger, 0);
-    zdbg_register_panel(overlay, "Script native calls", draw_script_trace, 0);
-    zdbg_register_panel(overlay, "Audio", draw_audio, 0);
-    zdbg_register_panel(overlay, "Event and flags", draw_flags, 0);
-    zdbg_register_panel(overlay, "Resource table", draw_resources, 0);
+/* One developer panel: its id, English title and group. */
+static void add_panel(const char *id, const char *title, const char *group, void (*draw)(void *user)) {
+    ZdbgPanelDesc desc = {0};
+
+    desc.id = id;
+    desc.title_key = title;
+    desc.group = group;
+    desc.audience = ZDBG_FOR_DEVELOPER;
+    desc.draw = draw;
+    zdbg_add_panel(&desc);
+}
+
+void x1_debug_panels_register(void) {
+    add_panel("x1.script_threads", "Script threads", ZDBG_GROUP_SCRIPTS, draw_script_threads);
+    add_panel("x1.script_debugger", "Script debugger", ZDBG_GROUP_SCRIPTS, draw_script_debugger);
+    add_panel("x1.script_calls", "Script native calls", ZDBG_GROUP_SCRIPTS, draw_script_trace);
+    add_panel("x1.audio", "Audio", ZDBG_GROUP_SOUND, draw_audio);
+    add_panel("x1.flags", "Event and flags", ZDBG_GROUP_STATE, draw_flags);
+    add_panel("x1.resources", "Resource table", ZDBG_GROUP_STATE, draw_resources);
 }

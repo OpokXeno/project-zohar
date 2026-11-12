@@ -1,5 +1,9 @@
+/* The debug overlay: the panels of the debug content registry, their menu bar by group, the
+ * settings page, and the layout file that keeps where the panels are. */
 #include "zohar/zdbg.h"
 
+#include "zdbg_registry.h"
+#include "zohar/zdbg_content.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zstr.h"
@@ -7,11 +11,13 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -21,22 +27,55 @@ namespace {
 const int kHistory = 240;
 const float kBuiltInFontSize = 13.0f;
 
-/* The overlay's own words. The debug panels' contents are developer tools and stay English. */
+/* The overlay's own words: the menus, the groups and the titles of the tester panels. The
+ * contents of developer panels stay English. */
 const ZstrEntry kStrings[] = {
     {"overlay.menu.panels", "Panels"},
     {"overlay.menu.settings", "Settings"},
     {"overlay.menu.settings_open", "Open the settings page"},
+    {"overlay.menu.layout", "Layout"},
+    {"overlay.menu.close_all", "Close every panel"},
+    {"overlay.menu.forget_places", "Put the panels back in their first places"},
+    {"overlay.menu.dev", "dev"},
+    {"overlay.group.test", "Test"},
+    {"overlay.group.problems", "Problems"},
+    {"overlay.group.state", "Game state"},
+    {"overlay.group.sound", "Sound"},
+    {"overlay.group.graphics", "Graphics"},
+    {"overlay.group.scripts", "Scripts"},
+    {"overlay.group.program", "Program"},
+    {"overlay.group.other", "Other"},
+    {"overlay.layout.tester", "Tester"},
+    {"overlay.layout.performance", "Performance"},
+    {"overlay.layout.scripts", "Scripts"},
+    {"overlay.confirm.yes", "Yes"},
+    {"overlay.confirm.no", "No"},
+    {"overlay.watch.title", "Watch values"},
+    {"overlay.watch.help", "Figures that the program and the game keep an eye on, with the limit of the original "
+                           "game where it had one. Yellow is worth a look, red is wrong."},
+    {"overlay.watch.none", "Nothing is watched yet."},
+    {"overlay.watch.highest", "highest {1}"},
 };
 const int kBuckets = 24; /* 2 ms each, the last one holds everything slower */
 
+/* The launcher's single panel and the settings page. */
 struct Panel {
     std::string name;
     void (*draw)(void *);
     void *user;
     bool open;
-    int tile = -1; /* position in the arrangement made by zdbg_overlay_open_panels */
+};
+
+/* What the overlay keeps of a registered panel, by its id: whether it is open and its place in
+ * the arrangement made by zdbg_overlay_open_panels. */
+struct PanelState {
+    bool open = false;
+    int tile = -1;
     int tile_count = 0;
 };
+
+const char *const kFrameStatsId = "base.frame_stats";
+const char *const kOverlayActions[] = {"base.panel", "base.overlay", "base.layout"};
 
 } // namespace
 
@@ -45,10 +84,11 @@ struct ZdbgOverlay {
     ZrGpuDevice *gpu = nullptr;
     ImGuiContext *context = nullptr;
     bool visible = false;
-    std::vector<Panel> panels;
+    std::map<std::string, PanelState> states; /* by panel id, also for panels not registered yet */
     bool single = false;
     Panel single_panel = {};
     std::string open_words; /* the request of zdbg_overlay_open_panels, applied to later panels too */
+    size_t panels_matched = 0; /* the registered panels when open_words was last applied */
     Panel page = {};
     bool has_page = false;
     bool page_open = false;
@@ -56,6 +96,10 @@ struct ZdbgOverlay {
     bool font_pending = false;
     std::string font_path;
     float font_size = 0;
+    std::string layout_path;    /* the layout file, empty for none */
+    std::string layout_written; /* what the file holds, as last read or written */
+    std::string open_signature; /* the ids of the open panels at the last frame */
+    bool reset_places = false;  /* the next frame puts the open panels back in their first places */
 
     std::vector<ZrGpuUiVertex> vertices;
     std::vector<uint32_t> indices;
@@ -184,6 +228,214 @@ void draw_memory(void *) {
 
 } // namespace
 
+namespace {
+
+/* The English title of a panel, which --overlay-panels matches beside its id. */
+std::string english_title(const zdbg_registry::Panel &p) {
+    const char *english = zstr_english(p.title_key.c_str());
+    return english ? english : p.title_key;
+}
+
+/* Whether the panel may be shown now: a panel that changes the game only while that is allowed. */
+bool panel_allowed(const zdbg_registry::Panel &p) {
+    return !(p.flags & ZDBG_CHANGES_GAME) || zdbg_game_changes_allowed();
+}
+
+/* Opens the panels that the words of zdbg_overlay_open_panels match, side by side. */
+int apply_open_words(ZdbgOverlay *o) {
+    std::vector<std::string> list;
+    std::string word;
+    for (const char *c = o->open_words.c_str();; c++) {
+        if (*c == ',' || *c == 0) {
+            if (!word.empty())
+                list.push_back(word);
+            word.clear();
+            if (*c == 0)
+                break;
+        } else {
+            word += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+        }
+    }
+    const std::vector<zdbg_registry::Panel> &panels = zdbg_registry::panels();
+    o->panels_matched = panels.size();
+    std::vector<std::string> chosen;
+    for (const zdbg_registry::Panel &panel : panels) {
+        std::string names = panel.id + "\n" + english_title(panel);
+        for (char &c : names)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (const std::string &w : list) {
+            if (names.find(w) != std::string::npos) {
+                chosen.push_back(panel.id);
+                break;
+            }
+        }
+    }
+    for (auto &entry : o->states)
+        entry.second.open = false;
+    for (size_t i = 0; i < chosen.size(); i++) {
+        PanelState &state = o->states[chosen[i]];
+        state.open = true;
+        state.tile = static_cast<int>(i);
+        state.tile_count = static_cast<int>(chosen.size());
+    }
+    return static_cast<int>(chosen.size());
+}
+
+/* The ids of the open panels, one per line: what the layout file lists. */
+std::string open_signature(const ZdbgOverlay *o) {
+    std::string text;
+    for (const auto &entry : o->states) {
+        if (entry.second.open)
+            text += entry.first + "\n";
+    }
+    return text;
+}
+
+/* The list of open panels in the layout file, as an entry of the interface library's own file:
+ * "[ZoharPanels][Open]" then one "open=ID" line per panel. */
+void *layout_read_open(ImGuiContext *, ImGuiSettingsHandler *handler, const char *name) {
+    ZdbgOverlay *o = static_cast<ZdbgOverlay *>(handler->UserData);
+    if (std::strcmp(name, "Open") != 0)
+        return nullptr;
+    for (auto &entry : o->states)
+        entry.second.open = false;
+    return o;
+}
+
+void layout_read_line(ImGuiContext *, ImGuiSettingsHandler *, void *entry, const char *line) {
+    ZdbgOverlay *o = static_cast<ZdbgOverlay *>(entry);
+    if (std::strncmp(line, "open=", 5) == 0 && line[5])
+        o->states[line + 5].open = true;
+}
+
+void layout_write_all(ImGuiContext *, ImGuiSettingsHandler *handler, ImGuiTextBuffer *out) {
+    ZdbgOverlay *o = static_cast<ZdbgOverlay *>(handler->UserData);
+    out->appendf("[%s][Open]\n", handler->TypeName);
+    for (const auto &entry : o->states) {
+        if (entry.second.open)
+            out->appendf("open=%s\n", entry.first.c_str());
+    }
+    out->append("\n");
+}
+
+/* Opens the panels of a named layout and closes the others. */
+bool open_layout(ZdbgOverlay *o, const std::string &id) {
+    for (const zdbg_registry::Layout &layout : zdbg_registry::layouts()) {
+        if (layout.id != id)
+            continue;
+        for (auto &entry : o->states)
+            entry.second.open = false;
+        for (const std::string &panel : layout.panels)
+            o->states[panel].open = true;
+        return true;
+    }
+    return false;
+}
+
+/* ---- The overlay's actions ---- */
+
+ZdbgOverlay *g_action_overlay = nullptr; /* the overlay the actions below work on */
+
+int panel_choices(void *, ZdbgChoice *out, int max) {
+    const std::vector<zdbg_registry::Panel> &panels = zdbg_registry::panels();
+    for (int i = 0; i < max && i < static_cast<int>(panels.size()); i++)
+        out[i] = {i, panels[static_cast<size_t>(i)].id.c_str(), zdbg_registry::text_of(panels[static_cast<size_t>(i)].title_key.c_str())};
+    return static_cast<int>(panels.size());
+}
+
+int run_panel(void *, const int *values, const char *const *, char *result, size_t size) {
+    const std::vector<zdbg_registry::Panel> &panels = zdbg_registry::panels();
+    if (!g_action_overlay || values[0] < 0 || values[0] >= static_cast<int>(panels.size())) {
+        std::snprintf(result, size, "no such panel");
+        return Z_ERROR_NOT_FOUND;
+    }
+    const zdbg_registry::Panel &p = panels[static_cast<size_t>(values[0])];
+    g_action_overlay->states[p.id].open = values[1] != 0;
+    std::snprintf(result, size, "the panel %s is %s", p.id.c_str(), values[1] ? "open" : "closed");
+    return Z_OK;
+}
+
+int run_overlay(void *, const int *values, const char *const *, char *result, size_t size) {
+    if (!g_action_overlay)
+        return Z_ERROR_NOT_FOUND;
+    zdbg_overlay_set_visible(g_action_overlay, values[0] != 0);
+    std::snprintf(result, size, "the debug panels are %s", values[0] ? "shown" : "hidden");
+    return Z_OK;
+}
+
+int layout_choices(void *, ZdbgChoice *out, int max) {
+    const std::vector<zdbg_registry::Layout> &layouts = zdbg_registry::layouts();
+    for (int i = 0; i < max && i < static_cast<int>(layouts.size()); i++)
+        out[i] = {i, layouts[static_cast<size_t>(i)].id.c_str(),
+                  zdbg_registry::text_of(layouts[static_cast<size_t>(i)].title_key.c_str())};
+    return static_cast<int>(layouts.size());
+}
+
+int run_layout(void *, const int *values, const char *const *, char *result, size_t size) {
+    const std::vector<zdbg_registry::Layout> &layouts = zdbg_registry::layouts();
+    if (!g_action_overlay || values[0] < 0 || values[0] >= static_cast<int>(layouts.size()))
+        return Z_ERROR_NOT_FOUND;
+    open_layout(g_action_overlay, layouts[static_cast<size_t>(values[0])].id);
+    std::snprintf(result, size, "the layout %s is open", layouts[static_cast<size_t>(values[0])].id.c_str());
+    return Z_OK;
+}
+
+void register_overlay_content(ZdbgOverlay *o) {
+    g_action_overlay = o;
+    ZdbgPanelDesc panel = {};
+    panel.id = kFrameStatsId;
+    panel.title_key = "Frame statistics";
+    panel.group = ZDBG_GROUP_GRAPHICS;
+    panel.audience = ZDBG_FOR_DEVELOPER;
+    panel.draw = draw_frame_stats;
+    panel.user = o;
+    zdbg_add_panel(&panel);
+    o->states[kFrameStatsId].open = true; /* open until a layout file says otherwise */
+    panel.id = "base.memory";
+    panel.title_key = "Memory";
+    panel.group = ZDBG_GROUP_PROGRAM;
+    panel.draw = draw_memory;
+    panel.user = nullptr;
+    zdbg_add_panel(&panel);
+    zdbg_console_register();
+    /* The named layouts in their order; the program's and the game's parts add their panels. */
+    zdbg_add_layout("tester", "overlay.layout.tester", "");
+    zdbg_add_layout("performance", "overlay.layout.performance", "base.performance,base.watch");
+
+    static const ZdbgParam kPanelParams[] = {
+        {"panel", ZDBG_PARAM_CHOICE, 0, 0, -1, panel_choices},
+        {"open", ZDBG_PARAM_BOOL, 0, 0, 1, nullptr},
+    };
+    ZdbgActionDesc action = {};
+    action.id = kOverlayActions[0];
+    action.label_key = "Open or close a debug panel";
+    action.help_key = "Opens (open=1) or closes (open=0) the debug panel of this id. The debug panels show while "
+                      "the overlay is shown (F1, or base.overlay).";
+    action.audience = ZDBG_FOR_DEVELOPER;
+    action.params = kPanelParams;
+    action.param_count = 2;
+    action.run = run_panel;
+    zdbg_add_action(&action);
+    static const ZdbgParam kOverlayParams[] = {{"visible", ZDBG_PARAM_BOOL, 0, 0, 1, nullptr}};
+    action.id = kOverlayActions[1];
+    action.label_key = "Show or hide the debug panels";
+    action.help_key = "Shows (visible=1) or hides (visible=0) the debug panels and their menu bar, as F1 does.";
+    action.params = kOverlayParams;
+    action.param_count = 1;
+    action.run = run_overlay;
+    zdbg_add_action(&action);
+    static const ZdbgParam kLayoutParams[] = {{"name", ZDBG_PARAM_CHOICE, 0, 0, -1, layout_choices}};
+    action.id = kOverlayActions[2];
+    action.label_key = "Open a named layout of panels";
+    action.help_key = "Opens the panels of a layout of the Layout menu (tester, performance, scripts) and closes "
+                      "the others.";
+    action.params = kLayoutParams;
+    action.run = run_layout;
+    zdbg_add_action(&action);
+}
+
+} // namespace
+
 void zdbg_register_strings(void) {
     zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
 }
@@ -195,22 +447,35 @@ ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
     IMGUI_CHECKVERSION();
     o->context = ImGui::CreateContext();
     ImGuiIO &io = ImGui::GetIO();
-    io.IniFilename = nullptr; /* the overlay keeps no file of its own */
+    io.IniFilename = nullptr; /* the layout file is read and written here (zdbg_overlay_set_layout_file) */
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
     io.BackendRendererName = "zr_gpu";
     ImGui::StyleColorsDark();
     ImGui_ImplSDL3_InitForOther(static_cast<SDL_Window *>(zp_window_library_handle(window)));
+    ImGuiSettingsHandler handler;
+    handler.TypeName = "ZoharPanels";
+    handler.TypeHash = ImHashStr("ZoharPanels");
+    handler.ReadOpenFn = layout_read_open;
+    handler.ReadLineFn = layout_read_line;
+    handler.WriteAllFn = layout_write_all;
+    handler.UserData = o;
+    ImGui::AddSettingsHandler(&handler);
     zdbg_register_strings();
-    zdbg_register_panel(o, "Frame statistics", draw_frame_stats, o);
-    o->panels.back().open = true;
-    zdbg_register_panel(o, "Memory", draw_memory, nullptr);
+    register_overlay_content(o);
     return o;
 }
 
 void zdbg_overlay_destroy(ZdbgOverlay *o) {
     if (!o)
         return;
+    zdbg_overlay_save_layout(o);
+    if (g_action_overlay == o) {
+        g_action_overlay = nullptr;
+        zdbg_remove_panel(kFrameStatsId);
+        for (const char *id : kOverlayActions)
+            zdbg_registry::remove_action(id);
+    }
     ImGui::SetCurrentContext(o->context);
     for (ImTextureData *tex : ImGui::GetPlatformIO().Textures) {
         if (tex->RefCount == 1 && tex->GetTexID() != ImTextureID_Invalid) {
@@ -224,47 +489,59 @@ void zdbg_overlay_destroy(ZdbgOverlay *o) {
     delete o;
 }
 
-void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user) {
-    o->panels.push_back({name, draw, user, false});
-    if (!o->open_words.empty())
-        zdbg_overlay_open_panels(o, o->open_words.c_str());
-}
-
 int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words) {
     o->open_words = words ? words : "";
-    std::vector<std::string> list;
-    std::string word;
-    for (const char *c = words ? words : "";; c++) {
-        if (*c == ',' || *c == 0) {
-            if (!word.empty())
-                list.push_back(word);
-            word.clear();
-            if (*c == 0)
-                break;
-        } else {
-            word += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
-        }
+    return apply_open_words(o);
+}
+
+int zdbg_overlay_set_layout_file(ZdbgOverlay *o, const char *path) {
+    o->layout_path = path ? path : "";
+    o->layout_written.clear();
+    if (o->layout_path.empty())
+        return Z_OK;
+    std::FILE *f = std::fopen(o->layout_path.c_str(), "rb");
+    if (!f)
+        return Z_OK; /* no file yet: the default layout, written when it changes */
+    std::string text;
+    char buffer[4096];
+    size_t n;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
+        text.append(buffer, n);
+    bool failed = std::ferror(f) != 0;
+    std::fclose(f);
+    if (failed)
+        return Z_ERROR_IO;
+    ImGui::SetCurrentContext(o->context);
+    ImGui::LoadIniSettingsFromMemory(text.data(), text.size());
+    o->layout_written = text;
+    o->open_signature = open_signature(o);
+    return Z_OK;
+}
+
+void zdbg_overlay_save_layout(ZdbgOverlay *o) {
+    if (o->layout_path.empty())
+        return;
+    ImGui::SetCurrentContext(o->context);
+    size_t size = 0;
+    const char *data = ImGui::SaveIniSettingsToMemory(&size);
+    ImGui::GetIO().WantSaveIniSettings = false;
+    std::string text(data, size);
+    if (text == o->layout_written)
+        return;
+    /* A new file beside the old one, then put in its place, so that a crash leaves one whole. */
+    std::string temporary = o->layout_path + ".new";
+    std::FILE *f = std::fopen(temporary.c_str(), "wb");
+    bool written = f && std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (f)
+        written = std::fclose(f) == 0 && written;
+    if (written)
+        std::remove(o->layout_path.c_str());
+    if (!written || std::rename(temporary.c_str(), o->layout_path.c_str()) != 0) {
+        zlog_write(zlog_channel("dbg"), ZLOG_WARN, "the layout of the debug panels cannot be written to '%s'",
+                   o->layout_path.c_str());
+        std::remove(temporary.c_str());
     }
-    std::vector<Panel *> chosen;
-    for (Panel &panel : o->panels) {
-        std::string name = panel.name;
-        for (char &c : name)
-            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        for (const std::string &w : list) {
-            if (name.find(w) != std::string::npos) {
-                chosen.push_back(&panel);
-                break;
-            }
-        }
-    }
-    for (Panel &panel : o->panels)
-        panel.open = false;
-    for (size_t i = 0; i < chosen.size(); i++) {
-        chosen[i]->open = true;
-        chosen[i]->tile = static_cast<int>(i);
-        chosen[i]->tile_count = static_cast<int>(chosen.size());
-    }
-    return static_cast<int>(chosen.size());
+    o->layout_written = text; /* not tried again until it changes */
 }
 
 void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user) {
@@ -384,12 +661,122 @@ void draw_page(ZdbgOverlay *o) {
 
 } // namespace
 
+namespace {
+
+/* The menu bar of the debug panels: one menu per group in the order of the groups, the layouts,
+ * and the settings page. A developer panel carries a "dev" tag. */
+void draw_menu_bar(ZdbgOverlay *o) {
+    const std::vector<zdbg_registry::Panel> &panels = zdbg_registry::panels();
+    std::vector<std::string> groups;
+    for (const zdbg_registry::Panel &p : panels) {
+        if (panel_allowed(p) && std::find(groups.begin(), groups.end(), p.group) == groups.end())
+            groups.push_back(p.group);
+    }
+    std::stable_sort(groups.begin(), groups.end(), [](const std::string &a, const std::string &b) {
+        return zdbg_registry::group_rank(a) < zdbg_registry::group_rank(b);
+    });
+    for (const std::string &group : groups) {
+        std::string key = "overlay.group." + group;
+        const char *title = zstr_known(key.c_str()) ? zstr_get(key.c_str()) : group.c_str();
+        if (!ImGui::BeginMenu((std::string(title) + "###group." + group).c_str()))
+            continue;
+        for (const zdbg_registry::Panel &p : panels) {
+            if (p.group != group || !panel_allowed(p))
+                continue;
+            PanelState &state = o->states[p.id];
+            std::string label = std::string(zdbg_registry::text_of(p.title_key.c_str())) + "##" + p.id;
+            ImGui::MenuItem(label.c_str(), p.audience == ZDBG_FOR_DEVELOPER ? zstr_get("overlay.menu.dev") : nullptr,
+                            &state.open);
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu((std::string(zstr_get("overlay.menu.layout")) + "###layout").c_str())) {
+        for (const zdbg_registry::Layout &layout : zdbg_registry::layouts()) {
+            bool any = false;
+            for (const zdbg_registry::Panel &p : panels)
+                any = any || std::find(layout.panels.begin(), layout.panels.end(), p.id) != layout.panels.end();
+            if (any && ImGui::MenuItem((std::string(zdbg_registry::text_of(layout.title_key.c_str())) + "##" + layout.id).c_str()))
+                open_layout(o, layout.id);
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem(zstr_get("overlay.menu.close_all"))) {
+            for (auto &entry : o->states)
+                entry.second.open = false;
+        }
+        if (ImGui::MenuItem(zstr_get("overlay.menu.forget_places")))
+            o->reset_places = true;
+        ImGui::EndMenu();
+    }
+    if (o->has_page && ImGui::BeginMenu((std::string(zstr_get("overlay.menu.settings")) + "###settings").c_str())) {
+        if (ImGui::MenuItem(zstr_get("overlay.menu.settings_open"), nullptr, o->page_open))
+            zdbg_overlay_set_page_open(o, !o->page_open);
+        ImGui::EndMenu();
+    }
+}
+
+/* The open panels, each in its window. A panel that cannot be used now says why instead. */
+void draw_panels(ZdbgOverlay *o) {
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    int placed = 0, index = -1;
+    for (const zdbg_registry::Panel &panel : zdbg_registry::panels()) {
+        index++;
+        PanelState &state = o->states[panel.id];
+        if (!state.open || !panel_allowed(panel))
+            continue;
+        if (o->reset_places) {
+            float step = 24.0f * static_cast<float>(placed++);
+            ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + 40.0f + step, viewport->WorkPos.y + 40.0f + step));
+            ImGui::SetNextWindowSize(ImVec2(520, 300));
+        } else if (state.tile >= 0) {
+            int columns = state.tile_count <= 1 ? 1 : state.tile_count <= 4 ? 2 : 3;
+            int rows = (state.tile_count + columns - 1) / columns;
+            float width = viewport->WorkSize.x / static_cast<float>(columns);
+            float height = viewport->WorkSize.y / static_cast<float>(rows);
+            ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + width * static_cast<float>(state.tile % columns),
+                                           viewport->WorkPos.y + height * static_cast<float>(state.tile / columns)),
+                                    ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
+        } else {
+            /* A panel's first place, a step down and right of the one before it in the list, so
+             * that panels opened together do not hide each other. */
+            float step = 24.0f * static_cast<float>(index % 12);
+            ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + 40.0f + step, viewport->WorkPos.y + 40.0f + step),
+                                    ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(ImVec2(520, 300), ImGuiCond_FirstUseEver);
+        }
+        /* The window is known by the panel's id, so that its place stays when the title is
+         * translated. */
+        std::string title = std::string(zdbg_registry::text_of(panel.title_key.c_str())) + "###" + panel.id;
+        if (ImGui::Begin(title.c_str(), &state.open)) {
+            if (!panel.help_key.empty()) {
+                zdbg_help_mark(zdbg_registry::text_of(panel.help_key.c_str()));
+                ImGui::Separator();
+            }
+            const char *why = panel.unavailable ? panel.unavailable(panel.user) : nullptr;
+            if (why) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+                ImGui::TextWrapped("%s", zdbg_registry::text_of(why));
+                ImGui::PopStyleColor();
+            } else {
+                panel.draw(panel.user);
+            }
+        }
+        ImGui::End();
+    }
+    o->reset_places = false;
+}
+
+} // namespace
+
 const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     if (!zdbg_overlay_active(o))
         return nullptr;
     ImGui::SetCurrentContext(o->context);
     if (o->font_pending)
         apply_font(o);
+    /* Panels registered since zdbg_overlay_open_panels are matched against its words too. */
+    if (!o->open_words.empty() && zdbg_registry::panels().size() != o->panels_matched)
+        apply_open_words(o);
     /* The debug panels are worked with the mouse, so that the keyboard and the gamepad stay with
      * the game. Only the settings page and a single panel are moved through with them. */
     const ImGuiConfigFlags nav = ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
@@ -410,39 +797,23 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
             o->single_panel.draw(o->single_panel.user);
         ImGui::End();
     } else if (o->visible && ImGui::BeginMainMenuBar()) {
-        if (ImGui::BeginMenu((std::string(zstr_get("overlay.menu.panels")) + "###panels").c_str())) {
-            for (Panel &panel : o->panels)
-                ImGui::MenuItem(panel.name.c_str(), nullptr, &panel.open);
-            ImGui::EndMenu();
-        }
-        if (o->has_page && ImGui::BeginMenu((std::string(zstr_get("overlay.menu.settings")) + "###settings").c_str())) {
-            if (ImGui::MenuItem(zstr_get("overlay.menu.settings_open"), nullptr, o->page_open))
-                zdbg_overlay_set_page_open(o, !o->page_open);
-            ImGui::EndMenu();
-        }
+        draw_menu_bar(o);
         ImGui::EndMainMenuBar();
     }
     if (!o->single && o->page_open)
         draw_page(o);
-    for (Panel &panel : o->panels) {
-        if (o->single || !panel.open || !o->visible)
-            continue;
-        if (panel.tile >= 0) {
-            const ImGuiViewport *viewport = ImGui::GetMainViewport();
-            int columns = panel.tile_count <= 1 ? 1 : panel.tile_count <= 4 ? 2 : 3;
-            int rows = (panel.tile_count + columns - 1) / columns;
-            float width = viewport->WorkSize.x / static_cast<float>(columns);
-            float height = viewport->WorkSize.y / static_cast<float>(rows);
-            ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + width * static_cast<float>(panel.tile % columns),
-                                           viewport->WorkPos.y + height * static_cast<float>(panel.tile / columns)),
-                                    ImGuiCond_FirstUseEver);
-            ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
-        } else {
-            ImGui::SetNextWindowSize(ImVec2(520, 300), ImGuiCond_FirstUseEver);
+    if (!o->single && o->visible)
+        draw_panels(o);
+    /* A panel opened or closed changes the layout file as a moved window does: it is written a
+     * few seconds later. */
+    if (!o->layout_path.empty()) {
+        std::string signature = open_signature(o);
+        if (signature != o->open_signature) {
+            o->open_signature = signature;
+            ImGui::MarkIniSettingsDirty();
         }
-        if (ImGui::Begin(panel.name.c_str(), &panel.open))
-            panel.draw(panel.user);
-        ImGui::End();
+        if (ImGui::GetIO().WantSaveIniSettings)
+            zdbg_overlay_save_layout(o);
     }
     ImGui::Render();
 

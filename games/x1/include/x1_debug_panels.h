@@ -4,9 +4,7 @@
 #ifndef X1_DEBUG_PANELS_H
 #define X1_DEBUG_PANELS_H
 
-#include "zohar/zdbg.h"
-
-/* Adds the panels to the overlay. */
-void x1_debug_panels_register(ZdbgOverlay *overlay);
+/* Adds the panels to the debug content registry (zohar/zdbg_content.h). */
+void x1_debug_panels_register(void);
 
 #endif

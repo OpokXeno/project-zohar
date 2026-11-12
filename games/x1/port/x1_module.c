@@ -4,7 +4,7 @@
  * the studio thread and the control thread, in the original order. */
 #include "x1_module.h"
 #include "x1_boot.h"
-#include "x1_debug_panels.h"
+#include "x1_debug_content.h"
 #include "x1_debug_tools.h"
 #include "x1_files.h"
 #include "x1_frame.h"
@@ -21,6 +21,7 @@
 
 #include <stdio.h>
 
+#include "zohar/zdbg_content.h"
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
@@ -38,6 +39,9 @@ void x1_session_main_turn(void *user) {
     x1_run_report_frame();
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
+    /* Every thread of the game waits for this turn to end: the debug actions that touch no
+     * game record run here. */
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
 }
 
 static int run(const ZGameRunArgs *args) {
@@ -53,8 +57,6 @@ static int run(const ZGameRunArgs *args) {
     /* The game text, before the overlays keep the initial values of their data. */
     x1_text_mount(args->files, X1_TEXT_LANGUAGE);
     x1_overlay_init();
-    if (args->overlay)
-        x1_debug_panels_register(args->overlay);
     if (args->debug_break)
         x1_script_debug_set_break(args->debug_break);
 
@@ -200,4 +202,7 @@ const ZGameModule x1_game_module = {
     input_actions,
     (int)(sizeof(input_actions) / sizeof(input_actions[0])),
     stats_text,
+    x1_debug_register,
+    0,
+    0,
 };

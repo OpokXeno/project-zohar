@@ -1,4 +1,5 @@
-/* Debug overlay: a registry of panels drawn over the presented picture.
+/* Debug overlay: the panels of the debug content registry (zdbg_content.h) drawn over the
+ * presented picture, and the calls that draw a panel's contents.
  *
  * All calls are for the main thread, except zdbg_frame_stats_add which may come from the render thread. */
 #ifndef ZOHAR_ZDBG_H
@@ -17,15 +18,24 @@ ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu);
  * overlay. zdbg_overlay_create does it too. */
 void zdbg_register_strings(void);
 void zdbg_overlay_destroy(ZdbgOverlay *o);
-/* Adds a panel. The draw function builds the panel's contents with the interface library. */
+/* Adds a panel to the debug content registry (zdbg_content.h): the shorthand for a developer
+ * panel of the group "other" whose id is its name. The overlay argument is not used. */
 void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user);
 /* Makes the overlay show one panel that fills the window, without the menu bar and the
  * built-in panels. The launcher's interface uses this. */
 void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
-/* Opens the panels whose name contains one of the words of a comma separated list (case does
- * not matter), arranged side by side so that a picture of the window shows all of them.
- * Every other panel is closed. Panels added later are matched as well. Returns the number of panels opened. */
+/* Opens the panels whose id or English title contains one of the words of a comma separated
+ * list (case does not matter), arranged side by side so that a picture of the window shows all
+ * of them. Every other panel is closed. Panels added later are matched as well. Returns the
+ * number of panels opened. */
 int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words);
+/* Keeps the places and sizes of the panels and which of them are open in a text file: read now,
+ * written again a few seconds after they change and by zdbg_overlay_save_layout. Without a file
+ * (the default) nothing is kept and the panels start where they always start. Returns
+ * Z_ERROR_IO when an existing file cannot be read; the layout is then the default one. */
+int zdbg_overlay_set_layout_file(ZdbgOverlay *o, const char *path);
+/* Writes the layout file now when the layout changed since it was last written. */
+void zdbg_overlay_save_layout(ZdbgOverlay *o);
 /* Shows or hides the debug panels and their menu bar. */
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible);
 bool zdbg_overlay_visible(const ZdbgOverlay *o);
@@ -53,6 +63,40 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o);
 
 /* Frame statistics, shown by the built-in panel. */
 void zdbg_frame_stats_add(ZdbgOverlay *o, uint64_t present_interval_ns, uint64_t frame_work_ns);
+
+/* ---- Values, units and states, shared by panels, watch values and the console ---- */
+
+typedef enum ZdbgUnit {
+    ZDBG_UNIT_NONE = 0,   /* a plain number */
+    ZDBG_UNIT_MS,         /* milliseconds */
+    ZDBG_UNIT_BYTES,      /* shown in B, KiB, MiB or GiB */
+    ZDBG_UNIT_PERCENT,
+    ZDBG_UNIT_FRAMES,     /* logic frames of the game */
+    ZDBG_UNIT_SECONDS,
+    ZDBG_UNIT_PER_SECOND,
+    ZDBG_UNIT_COUNT       /* a whole number of things */
+} ZdbgUnit;
+
+/* What a value means for a reader. The colour is never the only signal: the text says it too. */
+typedef enum ZdbgState {
+    ZDBG_STATE_PLAIN = 0,    /* no judgement, the panel's text colour */
+    ZDBG_STATE_GOOD = 1,     /* green: normal */
+    ZDBG_STATE_WARNING = 2,  /* yellow: worth a look */
+    ZDBG_STATE_ERROR = 3,    /* red: wrong */
+    ZDBG_STATE_INACTIVE = 4  /* grey: not applicable now */
+} ZdbgState;
+
+/* One entry of a list to choose from: the value given to the code, the name typed on the
+ * command line and the console ("cf0210", "medical_kit"), and the label shown in a panel (plain
+ * text, already in the reader's language, or null for the name). */
+typedef struct ZdbgChoice {
+    int value;
+    const char *name;
+    const char *label;
+} ZdbgChoice;
+
+/* A value with its unit, as panels show it: "4.20 ms", "27.9 MiB", "12 frames". */
+void zdbg_format_value(double value, ZdbgUnit unit, char *out, size_t size);
 
 /* ---- Drawing in a panel from C ----
  *
@@ -92,6 +136,34 @@ bool zdbg_begin_child(const char *id, float width, float height);
 void zdbg_end_child(void);
 /* Scrolls the current box or panel to its end when it was at the end (a log that follows). */
 void zdbg_scroll_to_end_if_at_end(void);
+
+/* ---- Calls for panels that people other than their author read ----
+ *
+ * Text arguments are shown as given: a translated text is looked up first (zstr_get). */
+
+/* Text broken at the panel's width. */
+void zdbg_text_wrapped(const char *format, ...) ZOHAR_PRINTF(1, 2);
+/* A tooltip for the item drawn last, shown while the mouse is over it (also when disabled). */
+void zdbg_tooltip(const char *text);
+/* A grey (?) mark with the text as its tooltip. */
+void zdbg_help_mark(const char *text);
+/* A small coloured label, for a verdict such as "too slow" beside a figure. */
+void zdbg_badge(const char *text, ZdbgState state);
+/* One row of a two-column table begun with zdbg_begin_table(id, 2, ...): the label in the first
+ * column, the value in the second in the colour of the state. */
+void zdbg_value_row(const char *label, const char *value_text, ZdbgState state);
+/* A label and a bar filled to value / limit with "12 of 64" (with the unit) on it, coloured by
+ * the state. A limit of 0 or less shows the value alone. */
+void zdbg_meter(const char *label, double value, double limit, ZdbgUnit unit, ZdbgState state);
+/* A list to choose from, with a filter field when it is long. *value is a ZdbgChoice value;
+ * returns true when the reader chose another one. */
+bool zdbg_combo(const char *label, const ZdbgChoice *choices, int count, int *value);
+/* Items between these two calls are greyed and cannot be used when reason is not null, and the
+ * reason is their tooltip. The calls pair even when reason is null. */
+void zdbg_begin_disabled(const char *reason);
+void zdbg_end_disabled(void);
+/* A button that asks the question with Yes and No before it acts. Returns true on Yes. */
+bool zdbg_confirm_button(const char *label, const char *question);
 
 ZOHAR_EXTERN_C_END
 

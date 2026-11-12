@@ -1,0 +1,50 @@
+/* The debugging facilities of a session: the debug overlay with the program's panels, the game's
+ * debug content, the requests of --debug-action, the layout file of the panels and the setting
+ * that lets the overlay change the game. All calls are for the main thread. */
+#ifndef ZOHAR_APP_DEBUG_WIRING_H
+#define ZOHAR_APP_DEBUG_WIRING_H
+
+#include "perf_stats.h"
+
+#include "zohar/zcfg.h"
+#include "zohar/zgame.h"
+
+#include <string>
+#include <vector>
+
+struct DebugOptions {
+    ZcfgOption *tester_tools = nullptr; /* debug.tester_tools: the overlay may change the game */
+};
+/* Registers the debugging options and their interface strings. */
+void debug_register_options(ZcfgRegistry *r, DebugOptions *out);
+
+struct DebugStart {
+    ZpWindow *window = nullptr;
+    ZrContext *render = nullptr;
+    bool has_surface = false;   /* the window can show the overlay */
+    bool shown = false;         /* --overlay: the panels are shown from the start */
+    std::string panels;         /* --overlay-panels */
+    bool keep_layout = false;   /* read and write the layout file (never in automated runs) */
+    std::string layout_file;    /* --debug-layout: this layout file whatever the run */
+    const ZGameModule *game = nullptr;
+    PerfStats *stats = nullptr; /* for the Performance panel */
+    DebugOptions options;
+    int log = 0;
+};
+
+struct DebugWiring;
+
+/* Creates the overlay when the window has a surface, registers the program's panels and actions
+ * and the game's debug content (also without a window). */
+DebugWiring *debug_start(const DebugStart &start);
+/* Null in a session without a window. */
+ZdbgOverlay *debug_overlay(const DebugWiring *d);
+/* Queues the requests of --debug-action. Returns false, with the reason in the log, when one of
+ * them is not valid. */
+bool debug_submit_command_line(DebugWiring *d, const std::vector<std::string> &lines);
+/* Once per main turn: follows the setting, runs the detectors. */
+void debug_turn(DebugWiring *d, bool deterministic, bool unfocused);
+/* At the end of the session: writes the layout file. */
+void debug_end(DebugWiring *d);
+
+#endif

@@ -2,6 +2,7 @@
  * option, the groups, the save at each change, the run's command line settings that a save keeps
  * out of the file, the language files (the shipped Spanish file is complete and switches the
  * strings), and every key the program's sources look up has an English text. */
+#include "debug_wiring.h"
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
@@ -75,6 +76,9 @@ int main(int argc, char **argv) {
     InputOptions input;
     input_register_options(r, nullptr, &input);
     overrides_register_option(r);
+    DebugOptions debug;
+    debug_register_options(r, &debug);
+    ZTEST_CHECK(!zcfg_get_bool(debug.tester_tools)); /* the tools that change the game are off at first */
     /* Options of the kinds a game registers. */
     ZcfgMeta now = {"settings.game.test.fix.a", ZCFG_APPLY_NEXT_SCENE};
     ZcfgOption *game_bool = zcfg_register_bool(r, "game.test.fix.a", false, &now);
@@ -102,14 +106,15 @@ int main(int argc, char **argv) {
 
     /* ---- The groups: in order, every option in exactly one ---- */
     std::vector<SettingsGroup> groups = settings_groups(r);
-    ZTEST_CHECK(groups.size() == 6);
-    if (groups.size() == 6) {
+    ZTEST_CHECK(groups.size() == 7);
+    if (groups.size() == 7) {
         ZTEST_CHECK_STR(groups[0].id.c_str(), "video");
         ZTEST_CHECK_STR(groups[1].id.c_str(), "ui");
         ZTEST_CHECK_STR(groups[2].id.c_str(), "input");
         ZTEST_CHECK_STR(groups[3].id.c_str(), "files");
         ZTEST_CHECK_STR(groups[4].id.c_str(), "game.test");
-        ZTEST_CHECK_STR(groups[5].id.c_str(), "zz");
+        ZTEST_CHECK_STR(groups[5].id.c_str(), "debug"); /* the program's other groups by name */
+        ZTEST_CHECK_STR(groups[6].id.c_str(), "zz");
         ZTEST_CHECK(groups[2].remapping && !groups[0].remapping);
         ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
         ZTEST_CHECK_STR(groups[4].title.c_str(), "Game options (test)");

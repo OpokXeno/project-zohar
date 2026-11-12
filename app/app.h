@@ -38,6 +38,8 @@ struct AppArgs {
     std::vector<std::string> settings; /* KEY=VALUE settings for this run only (--set and the display options) */
     std::vector<std::string> overrides; /* folders and packs mounted over the game's data (--override) */
     int stats_every = 0;              /* a statistics line in the log every this many seconds, 0 for none */
+    std::vector<std::string> debug_actions; /* debug action requests queued at the start (--debug-action) */
+    std::string debug_layout;         /* the debug panels' layout file, also in a hidden run (--debug-layout) */
 };
 
 /* The game modules linked into the program. */

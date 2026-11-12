@@ -1,0 +1,434 @@
+/* The program's statistics of a session: the periodic statistics line (--stats-every) and the
+ * Performance panel of the debug overlay. */
+#include "perf_stats.h"
+
+#include "zohar/zdbg.h"
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
+#include "zohar/zp.h"
+#include "zohar/zr.h"
+#include "zohar/zr_gpu.h"
+#include "zohar/zr_scene.h"
+#include "zohar/zrt.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct PerfStats {
+    ZrContext *render = nullptr;
+    ZdbgOverlay *overlay = nullptr;
+    const ZGameModule *game = nullptr;
+    int log = 0;
+    uint64_t session_start_ns = 0;
+    /* The periodic statistics line (--stats-every): its period, the game's own counters, and
+     * the sums of the current period. */
+    uint64_t stats_period_ns = 0;
+    bool stats_log = false; /* --stats-every was given: the line goes to the log */
+    /* The rows of the Performance panel: the last period's figures, a name and a value each. */
+    std::vector<std::pair<std::string, std::string>> perf_rows;
+    uint64_t stats_start_ns = 0, stats_last_turn_ns = 0, stats_session_start_ns = 0;
+    uint64_t stats_turns = 0, stats_turn_sum_ns = 0, stats_turn_max_ns = 0, stats_frames_start = 0;
+    uint64_t stats_upload_bytes = 0, stats_draws = 0;
+    uint64_t stats_vertex_bytes = 0, stats_index_bytes = 0, stats_uniform_bytes = 0, stats_texture_bytes = 0;
+    uint64_t stats_cpu_start_ns = 0, stats_logic_start = 0, stats_skipped_bytes = 0;
+    uint64_t stats_scene_vertices = 0, stats_scene_triangles = 0, stats_scene_us = 0, stats_scene_strips = 0;
+    /* The vertex stage on the card: vertices it ran, the parameters built and sent, the model
+     * arrays sent, and the sum and number of the card times seen. */
+    uint64_t stats_card_vertices = 0, stats_param_bytes = 0, stats_param_sent = 0, stats_array_sent = 0;
+    uint64_t stats_card_ns = 0, stats_card_times = 0, stats_card_runs = 0;
+    ZpkCounters stats_reads_start = {};
+    std::vector<uint32_t> stats_work_us;    /* the work time of each logic frame of the period */
+    std::vector<uint32_t> stats_present_us; /* the time between two presents, of the period */
+    std::string stats_state;             /* the game's state as its statistics text names it */
+    bool first_picture_logged = false;
+};
+
+namespace {
+
+const char *const kStageNames[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very_fast", "compare"};
+
+/* The comparison of the vertex stage on the card with the processor's, since the start: per
+ * family and variant that the card ran, the vertices compared and those that differ, then per
+ * field the count and the largest difference, and the triangle decisions. */
+void stats_compare_line(PerfStats *s) {
+    static const char *const kFields[ZR_VSTAGE_FIELDS] = {"x",  "y", "xy", "z", "q", "s",   "t",
+                                                          "r",  "g", "b",  "a", "fog", "clip"};
+    static const char *const kVariants[ZR_VSTAGE_VARIANTS] = {"vertex-color", "light", "highlight", "two-strips",
+                                                               "reflection"};
+    ZrVertexStageCompare c = {};
+    zr_scene_vertex_stage_compare(&c);
+    for (int side = 0; side < 2; side++)
+        for (int family = 0; family < ZR_FAMILY_COUNT; family++)
+            for (int variant = 0; variant < ZR_VSTAGE_VARIANTS; variant++) {
+                const ZrVertexStageDiff &d = side ? c.native[family][variant] : c.integer[family][variant];
+                if (!d.vertices)
+                    continue;
+                std::string fields;
+                for (int k = 0; k < ZR_VSTAGE_FIELDS; k++) {
+                    char text[64];
+                    std::snprintf(text, sizeof(text), " %s=%llu/%llu/%llu", kFields[k],
+                                  static_cast<unsigned long long>(d.field_differ[k]),
+                                  static_cast<unsigned long long>(d.field_max[k]),
+                                  static_cast<unsigned long long>(d.field_over_bar[k]));
+                    fields += text;
+                }
+                zlog_write(s->log, ZLOG_INFO,
+                           "stats: vertex stage compare %s family=%d %s frames=%llu vertices=%llu differ=%llu "
+                           "triangles=%llu triangles-differ=%llu (now kept %llu, now dropped %llu) fields "
+                           "(count/largest/beyond the native bar):%s",
+                           side ? "native" : "integer", family, kVariants[variant],
+                           static_cast<unsigned long long>(c.frames), static_cast<unsigned long long>(d.vertices),
+                           static_cast<unsigned long long>(d.differ), static_cast<unsigned long long>(d.triangles),
+                           static_cast<unsigned long long>(d.triangles_differ),
+                           static_cast<unsigned long long>(d.triangles_now_kept),
+                           static_cast<unsigned long long>(d.triangles_now_dropped), fields.c_str());
+            }
+}
+
+/* The processor time the process has used so far, every thread and the system's share. */
+uint64_t process_cpu_ns() {
+    std::timespec t = {};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t) != 0)
+        return 0;
+    return static_cast<uint64_t>(t.tv_sec) * 1000000000ull + static_cast<uint64_t>(t.tv_nsec);
+}
+
+/* The resident memory of the process in KiB, 0 where the system does not say. */
+uint64_t resident_kib() {
+#ifdef __linux__
+    FILE *status = std::fopen("/proc/self/status", "r");
+    uint64_t kib = 0;
+    if (!status)
+        return 0;
+    char line[256];
+    while (std::fgets(line, sizeof(line), status)) {
+        unsigned long long value = 0;
+        if (std::sscanf(line, "VmRSS: %llu kB", &value) == 1) {
+            kib = value;
+            break;
+        }
+    }
+    std::fclose(status);
+    return kib;
+#else
+    return 0;
+#endif
+}
+
+/* Empties the sums of the statistics period. */
+void stats_clear(PerfStats *s) {
+    s->stats_turns = s->stats_turn_sum_ns = s->stats_turn_max_ns = 0;
+    s->stats_upload_bytes = s->stats_draws = 0;
+    s->stats_vertex_bytes = s->stats_index_bytes = s->stats_uniform_bytes = s->stats_texture_bytes = 0;
+    s->stats_skipped_bytes = 0;
+    s->stats_scene_vertices = s->stats_scene_triangles = s->stats_scene_us = s->stats_scene_strips = 0;
+    s->stats_card_vertices = s->stats_param_bytes = s->stats_param_sent = s->stats_array_sent = 0;
+    s->stats_card_ns = s->stats_card_times = s->stats_card_runs = 0;
+    s->stats_work_us.clear();
+    s->stats_present_us.clear();
+}
+
+/* Adds this turn to the statistics and writes one line per period of wall time: the turns and the
+ * pictures of the period, the average and the longest time between two turns, the resident memory,
+ * the game memory, the draws and the uploads per turn, the textures, the pack reads of the period
+ * (reads, KiB delivered, KiB expanded, the time spent expanding and the whole time spent in pack
+ * reads, summed over threads) and the game's own counters.
+ * The render counters are those of the last picture, sampled once per turn. */
+void stats_turn(PerfStats *s) {
+    /* The figures are gathered for the log line (--stats-every) and for the Performance panel
+     * while the debug panels are shown, which takes a period of one second without the line. */
+    const bool panel = s->overlay && zdbg_overlay_visible(s->overlay);
+    if (!s->stats_log && !panel) {
+        if (s->stats_start_ns)
+            stats_clear(s);
+        s->stats_start_ns = 0;
+        return;
+    }
+    const uint64_t period_ns = s->stats_log ? s->stats_period_ns : 1000000000ull;
+    uint64_t now = zp_time_ns();
+    if (s->stats_log && !s->first_picture_logged && zr_context_frames(s->render) > 0) {
+        s->first_picture_logged = true;
+        zlog_write(s->log, ZLOG_INFO, "stats: first game picture %.0f ms after the session started",
+                   static_cast<double>(now - s->session_start_ns) / 1e6);
+    }
+    /* Each change of the game's state, with the session time and the logic frame. */
+    if (s->stats_log && s->game && s->game->stats_text) {
+        char text[256] = "";
+        s->game->stats_text(text, sizeof(text));
+        const char *bar = std::strchr(text, '|');
+        if (bar) {
+            std::string state(text, static_cast<size_t>(bar - text));
+            if (state != s->stats_state) {
+                s->stats_state = state;
+                zlog_write(s->log, ZLOG_INFO, "stats: state %s at %.3f s, frame %llu", state.c_str(),
+                           static_cast<double>(now - s->session_start_ns) / 1e9,
+                           static_cast<unsigned long long>(zrt_clock_frame_count()));
+            }
+        }
+    }
+    if (!s->stats_start_ns) {
+        s->stats_start_ns = s->stats_session_start_ns = s->stats_last_turn_ns = now;
+        s->stats_frames_start = zr_context_frames(s->render);
+        s->stats_cpu_start_ns = process_cpu_ns();
+        s->stats_logic_start = zrt_clock_frame_count();
+        zpk_counters(&s->stats_reads_start);
+        uint32_t discard[64];
+        while (zrt_clock_take_work_us(discard, 64) == 64) {
+        }
+        while (zr_context_take_present_intervals(s->render, discard, 64) == 64) {
+        }
+        return;
+    }
+    {
+        uint32_t taken[256];
+        int n = zrt_clock_take_work_us(taken, 256);
+        s->stats_work_us.insert(s->stats_work_us.end(), taken, taken + n);
+        n = zr_context_take_present_intervals(s->render, taken, 256);
+        s->stats_present_us.insert(s->stats_present_us.end(), taken, taken + n);
+    }
+    uint64_t interval = now - s->stats_last_turn_ns;
+    s->stats_last_turn_ns = now;
+    s->stats_turns++;
+    s->stats_turn_sum_ns += interval;
+    s->stats_turn_max_ns = std::max(s->stats_turn_max_ns, interval);
+    ZrGpuStats gpu = {};
+    zr_gpu_last_stats(&gpu);
+    s->stats_upload_bytes += gpu.vertex_bytes + gpu.index_bytes + gpu.uniform_bytes + gpu.texture_write_bytes -
+                             gpu.upload_skipped_bytes + gpu.storage_bytes - gpu.storage_skipped_bytes +
+                             gpu.buffer_write_bytes;
+    s->stats_param_sent += gpu.storage_bytes - gpu.storage_skipped_bytes;
+    s->stats_array_sent += gpu.buffer_write_bytes;
+    if (gpu.compute_ns) {
+        s->stats_card_ns += gpu.compute_ns;
+        s->stats_card_times++;
+    }
+    s->stats_skipped_bytes += gpu.upload_skipped_bytes;
+    ZrSceneStats scene = {};
+    zr_scene_last_stats(&scene);
+    s->stats_scene_vertices += scene.vertices_in;
+    s->stats_scene_triangles += scene.triangles_out;
+    s->stats_scene_us += scene.cpu_microseconds;
+    s->stats_scene_strips += scene.highlight_strips + scene.reflection_strips;
+    s->stats_card_vertices += scene.vertices_card;
+    s->stats_card_runs += scene.runs_card;
+    s->stats_param_bytes += scene.card_param_bytes;
+    s->stats_vertex_bytes += gpu.vertex_bytes;
+    s->stats_index_bytes += gpu.index_bytes;
+    s->stats_uniform_bytes += gpu.uniform_bytes;
+    s->stats_texture_bytes += gpu.texture_write_bytes;
+    s->stats_draws += gpu.draws;
+    if (now - s->stats_start_ns < period_ns)
+        return;
+    uint64_t frames = zr_context_frames(s->render);
+    uint64_t pictures = frames - s->stats_frames_start;
+    double turns = static_cast<double>(std::max<uint64_t>(s->stats_turns, 1));
+    ZmemInfo memory = {};
+    zmem_info(&memory);
+    char game_text[256] = "";
+    if (s->game && s->game->stats_text)
+        s->game->stats_text(game_text, sizeof(game_text));
+    /* The work time of the logic frames: average, median, 99th percentile and longest. */
+    std::vector<uint32_t> &work = s->stats_work_us;
+    double work_avg = 0, work_p50 = 0, work_p99 = 0, work_max = 0;
+    if (!work.empty()) {
+        uint64_t sum = 0;
+        for (uint32_t w : work)
+            sum += w;
+        std::sort(work.begin(), work.end());
+        work_avg = static_cast<double>(sum) / static_cast<double>(work.size()) / 1000.0;
+        work_p50 = work[work.size() / 2] / 1000.0;
+        work_p99 = work[std::min(work.size() - 1, work.size() * 99 / 100)] / 1000.0;
+        work_max = work.back() / 1000.0;
+    }
+    /* The time between two presents: average, shortest, median, 99th percentile, longest and
+     * the standard deviation, which show how evenly the pictures are paced. */
+    std::vector<uint32_t> &presents = s->stats_present_us;
+    double present_avg = 0, present_min = 0, present_p50 = 0, present_p99 = 0, present_max = 0, present_sd = 0;
+    if (!presents.empty()) {
+        double sum = 0, squares = 0;
+        for (uint32_t p : presents) {
+            sum += p;
+            squares += static_cast<double>(p) * p;
+        }
+        const double n = static_cast<double>(presents.size());
+        std::sort(presents.begin(), presents.end());
+        present_avg = sum / n / 1000.0;
+        present_sd = std::sqrt(std::max(0.0, squares / n - (sum / n) * (sum / n))) / 1000.0;
+        present_min = presents.front() / 1000.0;
+        present_p50 = presents[presents.size() / 2] / 1000.0;
+        present_p99 = presents[std::min(presents.size() - 1, presents.size() * 99 / 100)] / 1000.0;
+        present_max = presents.back() / 1000.0;
+    }
+    uint64_t logic = zrt_clock_frame_count();
+    double logic_frames = static_cast<double>(std::max<uint64_t>(logic - s->stats_logic_start, 1));
+    uint64_t cpu = process_cpu_ns();
+    double cpu_share = static_cast<double>(cpu - s->stats_cpu_start_ns) / static_cast<double>(now - s->stats_start_ns);
+    ZpkCounters reads = {};
+    zpk_counters(&reads);
+    {
+        const double seconds = static_cast<double>(now - s->stats_start_ns) / 1e9;
+        const double kib = 1.0 / 1024.0, mib = 1.0 / 1048576.0;
+        auto &rows = s->perf_rows;
+        rows.clear();
+        auto row = [&rows](const char *name, const char *format, ...) ZOHAR_PRINTF(3, 4) {
+            char text[256];
+            va_list list;
+            va_start(list, format);
+            std::vsnprintf(text, sizeof(text), format, list);
+            va_end(list);
+            rows.emplace_back(name, text);
+        };
+        row("Measured over", "%.1f seconds", seconds);
+        row("Pictures shown", "%.1f per second", static_cast<double>(pictures) / seconds);
+        row("Time between pictures", "%.2f ms on average, %.2f ms for the slowest 1 %%, %.1f ms at worst", present_avg,
+            present_p99, present_max);
+        row("Game work per frame", "%.2f ms on average, %.2f ms for the slowest 1 %%, %.1f ms at worst", work_avg,
+            work_p99, work_max);
+        row("Processor use", "%.1f %% of one core (%.2f ms per frame)", cpu_share * 100.0,
+            static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6);
+        row("Memory", "%.0f MiB for the program, %.0f MiB of it the game's own",
+            static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) * mib);
+        row("Graphics card memory", "%u textures (%.1f MiB), buffers %.1f MiB, model arrays %.1f MiB", gpu.textures,
+            static_cast<double>(gpu.texture_bytes) * mib, static_cast<double>(gpu.buffer_bytes) * mib,
+            static_cast<double>(scene.card_array_bytes) * mib);
+        row("Sent to the card per frame", "%.0f KiB (another %.0f KiB unchanged and not sent)",
+            static_cast<double>(s->stats_upload_bytes) / turns * kib,
+            static_cast<double>(s->stats_skipped_bytes) / turns * kib);
+        row("Draw calls per frame", "%.0f", static_cast<double>(s->stats_draws) / turns);
+        row("Scene per frame", "%.0f vertices, %.0f triangles drawn", static_cast<double>(s->stats_scene_vertices) / turns,
+            static_cast<double>(s->stats_scene_triangles) / turns);
+        row("Model vertices", "%s: %.0f on the graphics card, %.0f on the processor",
+            kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
+            static_cast<double>(s->stats_card_vertices) / turns,
+            static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns);
+        row("Vertex work per frame", "%.2f ms on the processor, %.3f ms on the graphics card",
+            static_cast<double>(s->stats_scene_us) / turns / 1000.0,
+            s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
+                                : 0.0);
+        row("Game data read", "%llu reads, %.0f KiB, %.1f ms",
+            static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
+            static_cast<double>(reads.bytes - s->stats_reads_start.bytes) * kib,
+            static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6);
+        if (game_text[0])
+            row("Game", "%s", game_text);
+    }
+    if (s->stats_log)
+    zlog_write(s->log, ZLOG_INFO,
+               "stats: t=%.0fs turns=%llu pictures=%llu logic=%llu turn-ms avg=%.2f max=%.1f "
+               "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f "
+               "present-ms avg=%.2f min=%.2f p50=%.2f p99=%.2f max=%.1f sd=%.2f "
+               "cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
+               "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
+               "textures=%u (%.1fMiB) "
+               "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
+               "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) arrays-sent-KiB=%.1f "
+               "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
+               "items-on-card=%u kept-wide=%u kept-joints=%u kept-room=%u "
+               "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f read-ms=%.1f %s",
+               static_cast<double>(now - s->stats_session_start_ns) / 1e9,
+               static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
+               static_cast<unsigned long long>(logic - s->stats_logic_start),
+               static_cast<double>(s->stats_turn_sum_ns) / turns / 1e6, static_cast<double>(s->stats_turn_max_ns) / 1e6,
+               work_avg, work_p50, work_p99, work_max, present_avg, present_min, present_p50, present_p99, present_max,
+               present_sd, cpu_share * 100.0,
+               static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6,
+               static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
+               static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_vertex_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_index_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_uniform_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_texture_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_skipped_bytes) / turns / 1024.0, gpu.textures,
+               static_cast<double>(gpu.texture_bytes) / 1048576.0, static_cast<double>(gpu.buffer_bytes) / 1048576.0,
+               static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
+               static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
+               kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
+               static_cast<double>(s->stats_card_vertices) / turns, static_cast<double>(s->stats_card_runs) / turns,
+               static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns,
+               static_cast<double>(s->stats_param_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_param_sent) / turns / 1024.0,
+               static_cast<double>(s->stats_array_sent) / turns / 1024.0,
+               static_cast<double>(scene.card_array_bytes) / 1048576.0,
+               s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
+                                   : 0.0,
+               static_cast<unsigned long long>(zr_scene_inherited_state_draws()),
+               scene.items_by_stage[ZR_ITEM_STAGE_CARD], scene.items_by_stage[ZR_ITEM_STAGE_WIDE],
+               scene.items_by_stage[ZR_ITEM_STAGE_JOINTS], scene.items_by_stage[ZR_ITEM_STAGE_ROOM],
+               static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
+               static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
+               static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,
+               static_cast<double>(reads.expand_ns - s->stats_reads_start.expand_ns) / 1e6,
+               static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6, game_text);
+    stats_clear(s);
+    if (s->stats_log && zr_scene_vertex_stage(s->render) == ZR_VERTEX_STAGE_COMPARE)
+        stats_compare_line(s);
+    s->stats_start_ns = now;
+    s->stats_frames_start = frames;
+    s->stats_cpu_start_ns = cpu;
+    s->stats_logic_start = logic;
+    s->stats_reads_start = reads;
+}
+
+/* The Performance panel of the debug overlay: the figures of the last period in words. */
+void draw_performance(void *user) {
+    PerfStats *s = static_cast<PerfStats *>(user);
+    if (s->perf_rows.empty()) {
+        zdbg_text("%s", "Measuring: the first figures come after one period.");
+        return;
+    }
+    if (!zdbg_begin_table("performance", 2, 0))
+        return;
+    for (const auto &r : s->perf_rows) {
+        zdbg_table_next_row();
+        zdbg_table_next_column();
+        zdbg_text("%s", r.first.c_str());
+        zdbg_table_next_column();
+        zdbg_text("%s", r.second.c_str());
+    }
+    zdbg_end_table();
+}
+
+} // namespace
+
+PerfStats *perf_stats_create(ZrContext *render, const ZGameModule *game, int log, uint64_t session_start_ns) {
+    PerfStats *s = new PerfStats();
+    s->render = render;
+    s->game = game;
+    s->log = log;
+    s->session_start_ns = session_start_ns;
+    return s;
+}
+
+void perf_stats_set_overlay(PerfStats *s, ZdbgOverlay *overlay) {
+    s->overlay = overlay;
+}
+
+void perf_stats_set_period(PerfStats *s, int seconds) {
+    s->stats_period_ns = static_cast<uint64_t>(seconds) * 1000000000ull;
+    s->stats_log = seconds > 0;
+}
+
+void perf_stats_turn(PerfStats *s) {
+    stats_turn(s);
+}
+
+void perf_stats_end(PerfStats *s) {
+    /* The comparison's totals over the whole run. */
+    if (zr_scene_vertex_stage(s->render) == ZR_VERTEX_STAGE_COMPARE)
+        stats_compare_line(s);
+}
+
+void perf_stats_draw_panel(void *user) {
+    draw_performance(user);
+}
+
+uint64_t perf_resident_kib(void) {
+    return resident_kib();
+}

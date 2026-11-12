@@ -18,12 +18,16 @@ endfunction()
 zohar_test(test_zlog test_zlog.cpp)
 zohar_test(test_zcfg test_zcfg.cpp)
 zohar_test(test_zstr test_zstr.cpp)
+# The debug content registry, with the infrastructure's own view of it.
+zohar_test(test_zdbg_registry test_zdbg_registry.cpp)
+target_include_directories(test_zdbg_registry PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
                ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
-               ${PROJECT_SOURCE_DIR}/app/overrides.cpp)
+               ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp
+               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp)
 target_link_libraries(test_settings_view PRIVATE zohar_base zohar_imgui zohar_warnings)
 target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})

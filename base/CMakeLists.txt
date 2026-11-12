@@ -42,6 +42,8 @@ add_library(zohar_base STATIC
     script/zbc.cpp
     infra/dbg/zdbg_overlay.cpp
     infra/dbg/zdbg_ui.cpp
+    infra/dbg/zdbg_registry.cpp
+    infra/dbg/zdbg_console.cpp
     ${ZOHAR_SHADER_SOURCES}
 )
 target_include_directories(zohar_base PUBLIC include)
