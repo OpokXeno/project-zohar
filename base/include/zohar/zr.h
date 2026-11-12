@@ -240,7 +240,9 @@ enum {
     ZR_SOURCE_FRAME = 0,   /* the game target of the last executed frame (what zr_target_read reads) */
     ZR_SOURCE_SHOWN = 1,   /* the picture on screen: the last frame that was not held */
     ZR_SOURCE_CAPTURE = 2, /* a capture slot, given by index */
-    ZR_SOURCE_AUX = 3      /* the auxiliary target used last */
+    ZR_SOURCE_AUX = 3,     /* the auxiliary target used last */
+    /* The picture of the debug views (zr_views.h) when a view is on, else ZR_SOURCE_SHOWN */
+    ZR_SOURCE_VIEW = 4
 };
 /* Reads pixels of a source as RGBA bytes, row by row from the top. Alpha is as the target
  * stores it: 255 for the original's 128. Waits for submitted frames first. Z_ERROR_RANGE for

@@ -13,6 +13,7 @@
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
+#include "zohar/zdbg_world.h"
 #include "zohar/zfs.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -21,6 +22,7 @@
 #include "zohar/zstr.h"
 #include "zohar/zr.h"
 #include "zohar/zr_gpu.h"
+#include "zohar/zr_views.h"
 #include "zohar/zreport.h"
 #include "zohar/zrt.h"
 
@@ -176,6 +178,18 @@ Picture read_game_picture(ZrContext *render) {
     return p;
 }
 
+/* The picture a capture saves: the game target, or the picture of the debug views while one is on
+ * (zr_views.h). The hash of a run always reads the game target (read_game_picture). */
+Picture read_capture_picture(ZrContext *render) {
+    Picture p;
+    p.width = ZR_GAME_WIDTH;
+    p.height = ZR_GAME_HEIGHT;
+    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
+    if (zr_target_read_from(render, ZR_SOURCE_VIEW, 0, 0, 0, p.width, p.height, p.rgba.data()) != Z_OK)
+        p.rgba.clear();
+    return p;
+}
+
 /* What the window shows, the overlay included. Empty when there is no window. */
 Picture read_window_picture(ZrContext *render) {
     Picture p;
@@ -221,7 +235,7 @@ void take_captures(Session *s, uint64_t frames) {
         if (due > frames)
             return;
         if (!read) {
-            picture = s->capture_window ? read_window_picture(s->render) : read_game_picture(s->render);
+            picture = s->capture_window ? read_window_picture(s->render) : read_capture_picture(s->render);
             read = true;
         }
         if (!picture.rgba.empty())
@@ -369,6 +383,15 @@ void set_picture_rect(Session *s) {
     zdbg_overlay_set_picture_rect(s->overlay, x, y, width, height);
 }
 
+/* Builds the overlay and gives it to the renderer, with the world drawing's geometry that the
+ * scene in front hides. Both go with the next frame the game draws, from the camera this turn sees. */
+void set_overlay(Session *s) {
+    if (zdbg_overlay_drawn(s->overlay))
+        zr_context_finish(s->render);
+    zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
+    zr_context_set_debug_geometry(s->render, zdbg_world_any_on() ? zdbg_world_geometry() : nullptr);
+}
+
 /* While the game is paused (the Speed panel, its keys or a speed action), the game's threads wait
  * here between two logic frames. The window keeps showing the last picture with the overlay, which
  * stays usable. Events, the requests that resume or step the game and the settings are taken
@@ -394,9 +417,7 @@ bool hold_while_paused(Session *s) {
         if (s->overlay) {
             zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
             set_picture_rect(s);
-            if (zdbg_overlay_drawn(s->overlay))
-                zr_context_finish(s->render);
-            zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
+            set_overlay(s);
             zr_context_present_last(s->render);
         }
         /* A capture asked for at the frame the game holds at shows the window while paused. */
@@ -434,9 +455,7 @@ bool service(void *user) {
          * submitted meanwhile, since the game's threads wait for this turn to end. The overlay
          * set here goes with every frame after the one just shown, never with half of one. */
         set_picture_rect(s);
-        if (zdbg_overlay_drawn(s->overlay))
-            zr_context_finish(s->render);
-        zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
+        set_overlay(s);
     }
     perf_stats_turn(s->stats);
     debug_turn(s->debug, s->step || s->replay, s->unfocused);

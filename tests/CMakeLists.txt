@@ -1136,6 +1136,15 @@ add_test(NAME test_zr_services_software_gl COMMAND test_zr_services ${CMAKE_CURR
 set_tests_properties(test_zr_services_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 
+# The debug views of the picture: a known picture in every view, read back, and their actions.
+add_executable(test_zr_views test_zr_views.cpp)
+target_link_libraries(test_zr_views PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_views PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+foreach(backend default gl)
+    add_test(NAME test_zr_views_${backend} COMMAND test_zr_views ${CMAKE_CURRENT_BINARY_DIR} ${backend})
+    set_tests_properties(test_zr_views_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+endforeach()
+
 # The render thread as a session uses it: turns with a main thread, overlay, resize, read-back.
 add_executable(test_zr_render_thread test_zr_render_thread.cpp)
 target_link_libraries(test_zr_render_thread PRIVATE zohar_base zohar_warnings)

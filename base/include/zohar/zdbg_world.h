@@ -9,19 +9,29 @@
  * picture, so captures of the game picture and its hash do not see them (only --capture-window
  * does). While every layer is off nothing is called and nothing is drawn.
  *
+ * The primitives are drawn in one of two ways. On top (the default): by the debug overlay, over
+ * everything. Hidden by walls (zdbg_world_set_hidden_by_walls): lines and fills become debug
+ * geometry of the renderer (zdbg_world_geometry, zr_context_set_debug_geometry), drawn after the
+ * frame with a test against the frame's depth buffer, so that the scene in front of a shape hides
+ * it. Labels stay on top in both ways.
+ *
+ * The overlay built in the program's turn is shown with the next frame the game draws, and that
+ * frame draws with the camera the turn saw: the shapes match the picture also while the camera
+ * moves (measured: the world projection of a turn equals the camera of the frame shown with it).
+ *
  * The camera comes from the game through a view function (zdbg_world_set_view_source), asked
  * once per overlay frame while a layer is on.
  *
- * The primitives are drawn on top of the picture: the overlay has no access to the game's depth,
- * so a line behind a wall is not hidden by it. Lines and filled shapes are clipped against the
- * near and far planes of the view (see ZdbgWorldView) before the divide, so that a shape that
- * passes behind the camera is cut where it leaves the view rather than drawn mirrored.
+ * Lines and filled shapes are clipped against the near and far planes of the view (see
+ * ZdbgWorldView) before the divide, so that a shape that passes behind the camera is cut where it
+ * leaves the view rather than drawn mirrored.
  *
  * Calls are for the main thread. */
 #ifndef ZOHAR_ZDBG_WORLD_H
 #define ZOHAR_ZDBG_WORLD_H
 
 #include "zohar/zbase.h"
+#include "zohar/zr_views.h"
 
 ZOHAR_EXTERN_C_BEGIN
 
@@ -72,6 +82,13 @@ bool zdbg_world_any_on(void);
 /* Whether labels (zdbg_world_text) are drawn. On by default. */
 void zdbg_world_set_labels(bool on);
 bool zdbg_world_labels(void);
+/* Whether lines and fills are hidden by the scene in front of them (true) or drawn on top (false,
+ * the default). The action world.depth sets it. */
+void zdbg_world_set_hidden_by_walls(bool on);
+bool zdbg_world_hidden_by_walls(void);
+/* The lines and fills of the overlay frame built last, for zr_context_set_debug_geometry, while
+ * they are hidden by walls and something was drawn. Null otherwise. Valid until the next build. */
+const ZrDebugGeometry *zdbg_world_geometry(void);
 
 /* What a layer submitted and what of it reached the picture. */
 typedef struct ZdbgWorldStats {

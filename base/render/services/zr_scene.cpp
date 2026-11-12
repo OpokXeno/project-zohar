@@ -14,6 +14,7 @@
  * port differs, the comment of the step says how. */
 #include "zohar/zr_scene.h"
 
+#include "zr_views_internal.h"
 #include "zr_vstage.h"
 
 #include "zohar/zlog.h"
@@ -2047,6 +2048,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         record = &scene.records.back();
     }
     fill_record(*record, item);
+    zr_frame_scene_item(f, record == &local_record ? -1 : static_cast<int32_t>(record - scene.records.data()),
+                        static_cast<int>(family));
     if (!model || item.block >= model->blocks.size()) {
         stats.items_skipped++;
         return;
@@ -2735,6 +2738,15 @@ void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
     scene->view_open = true;
     scene->card_view = -1;
     scene->stats.views++;
+    zr_frame_note_view(f, view);
+}
+
+void zr_scene_frame_records(ZrFrame *f, std::vector<ZrSceneItemRecord> &out) {
+    Scene *scene = static_cast<Scene *>(zr_frame_scene_slot(f));
+    if (scene)
+        out = scene->records;
+    else
+        out.clear();
 }
 
 void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count) {

@@ -31,6 +31,12 @@ struct Layer {
 std::vector<Layer> g_layers;
 std::map<std::string, bool> g_switches; /* by id, also for layers not added yet */
 bool g_labels = true;
+/* Shapes hidden by the scene in front of them (zdbg_world_set_hidden_by_walls), and what the last
+ * overlay frame gave the renderer for that. */
+bool g_hidden_by_walls = false;
+std::vector<ZrDebugVertex> g_lines, g_fills;
+ZrDebugGeometry g_geometry = {};
+bool g_geometry_ready = false;
 ZdbgWorldViewSource g_source = nullptr;
 void *g_source_user = nullptr;
 void (*g_panel_extra)(void *) = nullptr;
@@ -41,6 +47,7 @@ struct Pass {
     bool has_view = false;
     ZdbgWorldView view = {};
     ImDrawList *list = nullptr;        /* null while measuring */
+    bool geometry = false;             /* lines and fills go to the renderer's geometry, not to list */
     float x = 0, y = 0, sx = 1, sy = 1; /* game picture pixel to overlay coordinates */
     ZdbgWorldStats *stats = nullptr;
 };
@@ -145,6 +152,18 @@ ImVec2 to_overlay(const Pass &pass, const float pixel[2]) {
     return ImVec2(pass.x + pixel[0] * pass.sx, pass.y + pixel[1] * pass.sy);
 }
 
+/* A clipped point as a vertex of the renderer's geometry: the pixel and z / w. */
+ZrDebugVertex to_vertex(const ZdbgWorldView &view, const Clip &c, uint32_t rgba) {
+    float pixel[2];
+    to_pixel(view, c, pixel);
+    ZrDebugVertex v;
+    v.x = pixel[0];
+    v.y = pixel[1];
+    v.z = c.v[2] / c.v[3];
+    v.rgba = rgba;
+    return v;
+}
+
 /* The view now, from the game. */
 bool fetch_view(ZdbgWorldView *out) {
     if (!g_source)
@@ -162,7 +181,10 @@ bool segment(Pass &pass, const float a[3], const float b[3], uint32_t rgba) {
     Clip ca = to_clip(pass.view, a), cb = to_clip(pass.view, b);
     if (!clip_segment(ca, cb))
         return false;
-    if (pass.list) {
+    if (pass.geometry) {
+        g_lines.push_back(to_vertex(pass.view, ca, rgba));
+        g_lines.push_back(to_vertex(pass.view, cb, rgba));
+    } else if (pass.list) {
         float pa[2], pb[2];
         to_pixel(pass.view, ca, pa);
         to_pixel(pass.view, cb, pb);
@@ -203,6 +225,15 @@ void draw_panel(void *) {
         std::snprintf(line, sizeof(line), "world.labels on=%d", labels ? 1 : 0);
         zdbg_action_request(line);
     }
+    /* On top of everything, or hidden by the scene in front of them. */
+    bool hidden = g_hidden_by_walls;
+    if (zdbg_checkbox(zstr_get("world.hidden_by_walls"), &hidden)) {
+        char line[64];
+        std::snprintf(line, sizeof(line), "world.depth on=%d", hidden ? 1 : 0);
+        zdbg_action_request(line);
+    }
+    zdbg_same_line();
+    zdbg_help_mark(zstr_get("world.hidden_by_walls.help"));
     zdbg_separator();
     if (g_layers.empty())
         zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", zstr_get("world.none"));
@@ -277,6 +308,12 @@ int run_labels(void *, const int *values, const char *const *, char *result, siz
     return Z_OK;
 }
 
+int run_depth(void *, const int *values, const char *const *, char *result, size_t size) {
+    g_hidden_by_walls = values[0] != 0;
+    zstr_format(result, size, g_hidden_by_walls ? "world.done.hidden_by_walls" : "world.done.on_top", nullptr, 0);
+    return Z_OK;
+}
+
 } // namespace
 
 /* ---- Public calls ---- */
@@ -337,6 +374,25 @@ void zdbg_world_set_labels(bool on) {
 
 bool zdbg_world_labels(void) {
     return g_labels;
+}
+
+void zdbg_world_set_hidden_by_walls(bool on) {
+    g_hidden_by_walls = on;
+}
+
+bool zdbg_world_hidden_by_walls(void) {
+    return g_hidden_by_walls;
+}
+
+const ZrDebugGeometry *zdbg_world_geometry(void) {
+    if (!g_geometry_ready || (g_lines.empty() && g_fills.empty()))
+        return nullptr;
+    g_geometry.lines = g_lines.data();
+    g_geometry.line_vertices = static_cast<int>(g_lines.size());
+    g_geometry.triangles = g_fills.data();
+    g_geometry.triangle_vertices = static_cast<int>(g_fills.size());
+    g_geometry.depth_test = true;
+    return &g_geometry;
 }
 
 int zdbg_world_layer_count(void) {
@@ -405,7 +461,14 @@ void zdbg_world_convex(const float *points, int n, uint32_t rgba, uint32_t fill_
         int left = clip_polygon(clipped, n);
         if (left >= 3) {
             drawn = true;
-            if (pass.list) {
+            if (pass.geometry) {
+                /* A fan of triangles from the first point. */
+                for (int i = 1; i + 1 < left; i++) {
+                    g_fills.push_back(to_vertex(pass.view, clipped[0], fill_rgba));
+                    g_fills.push_back(to_vertex(pass.view, clipped[i], fill_rgba));
+                    g_fills.push_back(to_vertex(pass.view, clipped[i + 1], fill_rgba));
+                }
+            } else if (pass.list) {
                 ImVec2 screen[kClipPoints];
                 for (int i = 0; i < left; i++) {
                     float pixel[2];
@@ -545,6 +608,9 @@ bool zdbg_world_clip_line(const float a[3], const float b[3], float out[4]) {
 }
 
 void zdbg_world_draw_overlay(ImDrawList *list, float x, float y, float width, float height) {
+    g_lines.clear();
+    g_fills.clear();
+    g_geometry_ready = false;
     if (!list || !zdbg_world_any_on())
         return;
     Pass pass;
@@ -552,6 +618,11 @@ void zdbg_world_draw_overlay(ImDrawList *list, float x, float y, float width, fl
     if (!pass.has_view)
         return;
     pass.list = list;
+    pass.geometry = g_hidden_by_walls;
+    if (pass.geometry) {
+        std::memcpy(g_geometry.view_matrix, pass.view.m, sizeof(g_geometry.view_matrix));
+        g_geometry_ready = true;
+    }
     pass.x = x;
     pass.y = y;
     pass.sx = width / pass.view.width;
@@ -601,12 +672,26 @@ void zdbg_world_register(void) {
     action.param_count = 1;
     action.run = run_labels;
     zdbg_add_action(&action);
+
+    action = ZdbgActionDesc{};
+    action.id = "world.depth";
+    action.label_key = "world.action.depth";
+    action.help_key = "world.action.depth.help";
+    action.audience = ZDBG_FOR_TESTER;
+    action.params = kLabelParams;
+    action.param_count = 1;
+    action.run = run_depth;
+    zdbg_add_action(&action);
 }
 
 void zdbg_world_clear(void) {
     g_layers.clear();
     g_switches.clear();
     g_labels = true;
+    g_hidden_by_walls = false;
+    g_lines.clear();
+    g_fills.clear();
+    g_geometry_ready = false;
     g_source = nullptr;
     g_source_user = nullptr;
     g_panel_extra = nullptr;

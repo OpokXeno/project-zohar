@@ -2,7 +2,7 @@
 
 # Shader sources are embedded as string constants.
 set(ZOHAR_SHADER_SOURCES)
-foreach(shader draw present soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
+foreach(shader draw present views soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
     set(_in "${CMAKE_CURRENT_SOURCE_DIR}/render/gpu/shaders/${shader}.wgsl")
     set(_out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.wgsl.cpp")
     add_custom_command(OUTPUT "${_out}"
@@ -34,6 +34,7 @@ add_library(zohar_base STATIC
     render/services/zr_frame.cpp
     render/services/zr_scene.cpp
     render/services/zr_vstage.cpp
+    render/services/zr_views.cpp
     runtime/zmem.cpp
     audio/za_voice_bank.cpp
     audio/za_reverb.cpp
@@ -52,6 +53,7 @@ add_library(zohar_base STATIC
     infra/dbg/zreport.cpp
     infra/dbg/zdbg_detectors.cpp
     infra/dbg/zdbg_world.cpp
+    infra/dbg/zdbg_render_views.cpp
     ${ZOHAR_SHADER_SOURCES}
 )
 target_include_directories(zohar_base PUBLIC include)

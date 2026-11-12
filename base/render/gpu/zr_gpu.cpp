@@ -23,6 +23,7 @@
 
 extern const char zr_gpu_shader_draw[];
 extern const char zr_gpu_shader_present[];
+extern const char zr_gpu_shader_views[];
 
 namespace {
 
@@ -45,7 +46,7 @@ struct BlitUniform {
     float blend[4];
 };
 
-enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback };
+enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback, Resolve };
 
 struct Cmd {
     CmdType type;
@@ -71,6 +72,8 @@ struct Cmd {
     WGPUBuffer from = nullptr;
     uint64_t from_offset = 0, size = 0;
     int slot = -1;
+    /* A pass of the debug views over the whole of color, with its group in group. */
+    WGPURenderPipeline resolve = nullptr;
 };
 
 /* A buffer that the device time of a span of dispatches is read back through, a frame or two
@@ -126,6 +129,7 @@ LastStats last_stats;
 struct ZrGpuTexture {
     WGPUTexture texture = nullptr;
     WGPUTextureView view = nullptr;
+    WGPUTextureView depth_view = nullptr; /* the depth alone, of a sampled depth and mask texture */
     int width = 0, height = 0, format = 0, usage = 0;
     WGPUBindGroup bind_groups[kSamplerCount] = {};
 };
@@ -154,6 +158,17 @@ struct ZrGpuDevice {
 
     /* The draw parameters are immediate data instead of blocks of a uniform buffer. */
     bool immediates = false;
+    /* The debug views: triangles drawn as their edges, the draw programs of each view (made on
+     * first use), and the passes that turn a depth buffer or the overdraw counts into a picture. */
+    bool polygon_lines = false;
+    WGPUShaderModule view_shaders[ZR_GPU_VIEW_KINDS] = {};
+    WGPUShaderModule resolve_shader = nullptr;
+    WGPUBindGroupLayout resolve_layouts[2] = {};
+    WGPUPipelineLayout resolve_pipeline_layouts[2] = {};
+    WGPURenderPipeline resolve_pipelines[2] = {};
+    bool resolve_failed[2] = {};
+    WGPUBuffer resolve_uniforms[4] = {};
+    int resolve_next = 0;
     WGPUShaderModule draw_shader = nullptr, present_shader = nullptr;
     WGPUBindGroupLayout uniform_layout = nullptr, texture_layout = nullptr, ui_uniform_layout = nullptr,
                         blit_uniform_layout = nullptr;
@@ -422,6 +437,8 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     key = key * 4 + (desc.color_mask & 3);
     key = key * 3 + desc.topology % 3;
     key = key * 2 + (desc.has_depth ? 1 : 0);
+    key = key * ZR_GPU_VIEW_KINDS + desc.view % ZR_GPU_VIEW_KINDS;
+    key = key * 2 + (desc.polygon_lines ? 1 : 0);
     return key;
 }
 
@@ -440,6 +457,84 @@ uint64_t handle_key(const ZrGpuPipelineDesc &desc) {
         shared.mask_write = write != ZR_MASK_WRITE_KEEP ? ZR_MASK_WRITE_SET : ZR_MASK_WRITE_KEEP;
     }
     return pipeline_key(shared);
+}
+
+/* The draw program's source, with its parameter block as immediate data where the device takes
+ * them so. */
+std::string draw_source(ZrGpuDevice *d) {
+    std::string source = zr_gpu_shader_draw;
+    if (d->immediates) {
+        auto replace = [&source](const char *from, const char *to) {
+            for (size_t at = source.find(from); at != std::string::npos; at = source.find(from, at + std::strlen(to)))
+                source.replace(at, std::strlen(from), to);
+        };
+        replace("@group(0) @binding(0) var<uniform> draw: Draw;", "var<immediate> draw: Draw;");
+        replace("@group(1)", "@group(0)");
+    }
+    return source;
+}
+
+/* The fragment stage of a debug view: the draw program's own computation of the pixel (texture
+ * function, alpha test and its discards, fog), then the view's color. */
+const char kViewTail[] = R"(
+@fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4f {
+    let c = draw_color(in);
+    if (VIEW_MODE == 1u) {
+        return vec4f(draw.fog_color.rgb, c.a);
+    }
+    if (VIEW_MODE == 2u) {
+        let brightness = dot(c.rgb, vec3f(0.299, 0.587, 0.114));
+        return vec4f(draw.fog_color.rgb * (0.3 + 0.7 * brightness), c.a);
+    }
+    if (VIEW_MODE == 3u) {
+        return vec4f(1.0 / 255.0, 0.0, 0.0, 1.0);
+    }
+    return c;
+}
+)";
+
+/* The program of a view, made on first use. Null when the draw program's text has changed so
+ * that the view cannot be made from it (the log says so once). */
+WGPUShaderModule view_shader(ZrGpuDevice *d, int view) {
+    view %= ZR_GPU_VIEW_KINDS;
+    if (d->view_shaders[view])
+        return d->view_shaders[view];
+    std::string source = draw_source(d);
+    const char *entry = "@fragment\nfn fs_main(in: VertexOut) -> @location(0) vec4f {";
+    const char *color = "let cf = in.color.rgb * 255.0;";
+    const size_t entry_at = source.find(entry), color_at = source.find(color);
+    if (entry_at == std::string::npos || color_at == std::string::npos) {
+        static bool reported = false;
+        if (!reported) {
+            reported = true;
+            zlog_write(log_channel(), ZLOG_ERROR, "the debug views cannot be made from the draw program");
+        }
+        return nullptr;
+    }
+    if (view == ZR_GPU_VIEW_TEXTURE_ONLY)
+        source.replace(color_at, std::strlen(color), "let cf = vec3f(128.0);");
+    source.replace(source.find(entry), std::strlen(entry), "fn draw_color(in: VertexOut) -> vec4f {");
+    char head[64];
+    std::snprintf(head, sizeof(head), "const VIEW_MODE: u32 = %du;\n", view);
+    source = head + source + kViewTail;
+    d->view_shaders[view] = make_shader(d, source.c_str(), "draw view");
+    return d->view_shaders[view];
+}
+
+void on_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView, void *user, void *);
+
+/* Pops the error scope pushed last and tells whether nothing failed inside it. */
+bool scope_passed(ZrGpuDevice *d) {
+    int result = 0;
+    WGPUPopErrorScopeCallbackInfo callback = WGPU_POP_ERROR_SCOPE_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = on_scope;
+    callback.userdata1 = &result;
+    wgpuDevicePopErrorScope(d->device, callback);
+    for (int tries = 0; result == 0 && tries < 1000; tries++)
+        wgpuDevicePoll(d->device, true, nullptr);
+    return result == 1;
 }
 
 ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
@@ -482,8 +577,13 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     if (desc.color_mask & ZR_COLOR_MASK_ALPHA)
         target.writeMask |= WGPUColorWriteMask_Alpha;
 
+    WGPUShaderModule module = d->draw_shader;
+    if (desc.view != ZR_GPU_VIEW_NONE) {
+        if (WGPUShaderModule view = view_shader(d, desc.view))
+            module = view;
+    }
     WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
-    fragment.module = d->draw_shader;
+    fragment.module = module;
     fragment.entryPoint = sv("fs_main");
     fragment.targetCount = 1;
     fragment.targets = &target;
@@ -522,10 +622,16 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
 
     WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
     pd.layout = d->draw_layout;
-    pd.vertex.module = d->draw_shader;
+    pd.vertex.module = module;
     pd.vertex.entryPoint = sv("vs_main");
     pd.vertex.bufferCount = 1;
     pd.vertex.buffers = &vertex_layout;
+    WGPUPrimitiveStateExtras lines = {};
+    if (desc.polygon_lines && d->polygon_lines && desc.topology % 3 == ZR_TOPOLOGY_TRIANGLES) {
+        lines.chain.sType = static_cast<WGPUSType>(WGPUSType_PrimitiveStateExtras);
+        lines.polygonMode = WGPUPolygonMode_Line;
+        pd.primitive.nextInChain = &lines.chain;
+    }
     static const WGPUPrimitiveTopology kTopology[3] = {WGPUPrimitiveTopology_TriangleList,
                                                        WGPUPrimitiveTopology_LineList, WGPUPrimitiveTopology_PointList};
     pd.primitive.topology = kTopology[desc.topology % 3];
@@ -539,6 +645,19 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     auto it = d->handles.find(key);
     if (it != d->handles.end()) {
         p->pipeline = it->second;
+    } else if (desc.view != ZR_GPU_VIEW_NONE || desc.polygon_lines) {
+        /* A pipeline of the debug views that the device cannot build is left out (null), so that
+         * the views skip its draws instead of failing the frame. */
+        wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+        WGPURenderPipeline pipeline = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+        if (!scope_passed(d) && pipeline) {
+            wgpuRenderPipelineRelease(pipeline);
+            pipeline = nullptr;
+            zlog_write(log_channel(), ZLOG_WARN, "a debug view of the picture cannot be drawn on this device");
+        }
+        p->pipeline = pipeline;
+        if (pipeline)
+            d->handles[key] = pipeline;
     } else {
         p->pipeline = wgpuDeviceCreateRenderPipeline(d->device, &pd);
         d->handles[key] = p->pipeline;
@@ -663,20 +782,9 @@ void configure_surface(ZrGpuDevice *d) {
 }
 
 void create_shared_objects(ZrGpuDevice *d) {
-    if (d->immediates) {
-        /* The same program with its parameter block as immediate data and the texture in the
-         * first group. */
-        std::string source = zr_gpu_shader_draw;
-        auto replace = [&source](const char *from, const char *to) {
-            for (size_t at = source.find(from); at != std::string::npos; at = source.find(from, at + std::strlen(to)))
-                source.replace(at, std::strlen(from), to);
-        };
-        replace("@group(0) @binding(0) var<uniform> draw: Draw;", "var<immediate> draw: Draw;");
-        replace("@group(1)", "@group(0)");
-        d->draw_shader = make_shader(d, source.c_str(), "draw");
-    } else {
-        d->draw_shader = make_shader(d, zr_gpu_shader_draw, "draw");
-    }
+    /* With immediate data, the same program with its parameter block as immediate data and the
+     * texture in the first group. */
+    d->draw_shader = make_shader(d, draw_source(d).c_str(), "draw");
     d->present_shader = make_shader(d, zr_gpu_shader_present, "present");
 
     WGPUBindGroupLayoutEntry uniform_entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
@@ -1118,6 +1226,25 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
             break;
         }
+        case CmdType::Resolve: {
+            WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+            color.view = cmd.color->view;
+            color.loadOp = WGPULoadOp_Clear;
+            color.storeOp = WGPUStoreOp_Store;
+            color.clearValue = {0, 0, 0, 1};
+            WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+            rp.colorAttachmentCount = 1;
+            rp.colorAttachments = &color;
+            WGPURenderPassEncoder resolve = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+            wgpuRenderPassEncoderSetPipeline(resolve, cmd.resolve);
+            wgpuRenderPassEncoderSetBindGroup(resolve, 0, cmd.group, 0, nullptr);
+            wgpuRenderPassEncoderDraw(resolve, 3, 1, 0, 0);
+            wgpuRenderPassEncoderEnd(resolve);
+            wgpuRenderPassEncoderRelease(resolve);
+            wgpuBindGroupRelease(cmd.group);
+            stats.passes++;
+            break;
+        }
         case CmdType::Readback: {
             ReadbackSlot &slot = d->readback_slots[cmd.slot];
             wgpuCommandEncoderCopyBufferToBuffer(encoder, cmd.from, cmd.from_offset, slot.buffer, 0, cmd.size);
@@ -1380,10 +1507,17 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     d->immediates = !(immediates && immediates[0] == '0') && wgpuAdapterHasFeature(d->adapter, immediates_feature) &&
                     limits.maxImmediateSize != WGPU_LIMIT_U32_UNDEFINED &&
                     limits.maxImmediateSize >= sizeof(DrawUniform);
-    WGPUFeatureName features[2];
+    WGPUFeatureName features[3];
     size_t feature_count = 0;
     if (d->immediates)
         features[feature_count++] = immediates_feature;
+    /* Triangles drawn as their edges, for the wireframe of the debug views only. */
+    const WGPUFeatureName lines_feature = static_cast<WGPUFeatureName>(WGPUNativeFeature_PolygonModeLine);
+    const char *polygon_lines = std::getenv("ZOHAR_GPU_POLYGON_LINES");
+    d->polygon_lines =
+        !(polygon_lines && polygon_lines[0] == '0') && wgpuAdapterHasFeature(d->adapter, lines_feature);
+    if (d->polygon_lines)
+        features[feature_count++] = lines_feature;
     /* Timestamps measure the device time of compute work. Nothing in the drawing uses them. */
     const bool timestamps = wgpuAdapterHasFeature(d->adapter, WGPUFeatureName_TimestampQuery);
     if (timestamps)
@@ -1525,6 +1659,24 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         }
         if (d->draw_shader)
             wgpuShaderModuleRelease(d->draw_shader);
+        for (WGPUShaderModule module : d->view_shaders) {
+            if (module)
+                wgpuShaderModuleRelease(module);
+        }
+        if (d->resolve_shader)
+            wgpuShaderModuleRelease(d->resolve_shader);
+        for (int k = 0; k < 2; k++) {
+            if (d->resolve_pipelines[k])
+                wgpuRenderPipelineRelease(d->resolve_pipelines[k]);
+            if (d->resolve_pipeline_layouts[k])
+                wgpuPipelineLayoutRelease(d->resolve_pipeline_layouts[k]);
+            if (d->resolve_layouts[k])
+                wgpuBindGroupLayoutRelease(d->resolve_layouts[k]);
+        }
+        for (WGPUBuffer buffer : d->resolve_uniforms) {
+            if (buffer)
+                wgpuBufferRelease(buffer);
+        }
         if (d->present_shader)
             wgpuShaderModuleRelease(d->present_shader);
         if (d->timestamp_set)
@@ -1659,6 +1811,11 @@ ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int f
     ZrGpuTexture *t = new ZrGpuTexture();
     t->texture = texture;
     t->view = wgpuTextureCreateView(texture, nullptr);
+    if (format == ZR_GPU_FORMAT_DEPTH24_STENCIL8 && (usage & ZR_GPU_USAGE_SAMPLED)) {
+        WGPUTextureViewDescriptor view_desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+        view_desc.aspect = WGPUTextureAspect_DepthOnly;
+        t->depth_view = wgpuTextureCreateView(texture, &view_desc);
+    }
     t->width = width;
     t->height = height;
     t->format = format;
@@ -1681,6 +1838,8 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
             wgpuBindGroupRelease(group);
     }
     wgpuTextureViewRelease(t->view);
+    if (t->depth_view)
+        wgpuTextureViewRelease(t->depth_view);
     wgpuTextureDestroy(t->texture);
     wgpuTextureRelease(t->texture);
     d->live_textures--;
@@ -1852,6 +2011,112 @@ void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to) {
     cmd.color = from;
     cmd.depth = to;
     d->commands.push_back(cmd);
+}
+
+bool zr_gpu_polygon_lines(ZrGpuDevice *d) {
+    return d->polygon_lines;
+}
+
+namespace {
+
+/* The passes of zr_gpu_resolve, made on first use. A pass the device cannot build is not tried
+ * again. */
+bool make_resolve(ZrGpuDevice *d, int kind) {
+    if (d->resolve_pipelines[kind])
+        return true;
+    if (d->resolve_failed[kind])
+        return false;
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+    if (!d->resolve_shader)
+        d->resolve_shader = make_shader(d, zr_gpu_shader_views, "views");
+    WGPUBindGroupLayoutEntry entries[2] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+    entries[0].binding = 0;
+    entries[0].visibility = WGPUShaderStage_Fragment;
+    entries[0].buffer.type = WGPUBufferBindingType_Uniform;
+    entries[0].buffer.minBindingSize = 32;
+    entries[1].visibility = WGPUShaderStage_Fragment;
+    entries[1].texture.viewDimension = WGPUTextureViewDimension_2D;
+    /* The depth aspect is read as a float texture: OpenGL cannot load texels of a depth one. */
+    entries[1].binding = kind == ZR_GPU_RESOLVE_DEPTH ? 1 : 2;
+    entries[1].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
+    WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    layout_desc.entryCount = 2;
+    layout_desc.entries = entries;
+    d->resolve_layouts[kind] = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
+    WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+    pl.bindGroupLayoutCount = 1;
+    pl.bindGroupLayouts = &d->resolve_layouts[kind];
+    d->resolve_pipeline_layouts[kind] = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+    WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
+    target.format = kColorFormat;
+    target.writeMask = WGPUColorWriteMask_All;
+    WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
+    fragment.module = d->resolve_shader;
+    fragment.entryPoint = sv(kind == ZR_GPU_RESOLVE_DEPTH ? "fs_depth" : "fs_heat");
+    fragment.targetCount = 1;
+    fragment.targets = &target;
+    WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+    pd.layout = d->resolve_pipeline_layouts[kind];
+    pd.vertex.module = d->resolve_shader;
+    pd.vertex.entryPoint = sv("vs_full");
+    pd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+    pd.primitive.cullMode = WGPUCullMode_None;
+    pd.multisample.count = 1;
+    pd.multisample.mask = 0xFFFFFFFFu;
+    pd.fragment = &fragment;
+    WGPURenderPipeline pipeline = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+    if (!scope_passed(d) || !pipeline) {
+        if (pipeline)
+            wgpuRenderPipelineRelease(pipeline);
+        d->resolve_failed[kind] = true;
+        zlog_write(log_channel(), ZLOG_WARN, "the %s view cannot be drawn on this device",
+                   kind == ZR_GPU_RESOLVE_DEPTH ? "depth" : "overdraw");
+        return false;
+    }
+    d->resolve_pipelines[kind] = pipeline;
+    if (!d->resolve_uniforms[0]) {
+        for (WGPUBuffer &buffer : d->resolve_uniforms)
+            buffer = make_buffer(d, 32, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+    }
+    return true;
+}
+
+} // namespace
+
+bool zr_gpu_resolve(ZrGpuDevice *d, ZrGpuTexture *dest, ZrGpuTexture *source, int kind, const float params[8]) {
+    if (!dest || !source || (kind != ZR_GPU_RESOLVE_DEPTH && kind != ZR_GPU_RESOLVE_HEAT))
+        return false;
+    WGPUTextureView view = kind == ZR_GPU_RESOLVE_DEPTH ? source->depth_view : source->view;
+    if (!view || source->width != dest->width || source->height != dest->height || !make_resolve(d, kind))
+        return false;
+    end_open_pass(d);
+    WGPUBuffer uniform = d->resolve_uniforms[d->resolve_next];
+    d->resolve_next = (d->resolve_next + 1) % 4;
+    float block[8] = {};
+    if (params)
+        std::memcpy(block, params, sizeof(block));
+    wgpuQueueWriteBuffer(d->queue, uniform, 0, block, sizeof(block));
+    WGPUBindGroupEntry entries[2] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+    entries[0].binding = 0;
+    entries[0].buffer = uniform;
+    entries[0].size = sizeof(block);
+    entries[1].binding = kind == ZR_GPU_RESOLVE_DEPTH ? 1 : 2;
+    entries[1].textureView = view;
+    WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    group_desc.layout = d->resolve_layouts[kind];
+    group_desc.entryCount = 2;
+    group_desc.entries = entries;
+    Cmd cmd;
+    cmd.type = CmdType::Resolve;
+    cmd.color = dest;
+    cmd.resolve = d->resolve_pipelines[kind];
+    cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+    d->commands.push_back(cmd);
+    return true;
+}
+
+bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p) {
+    return p && p->pipeline;
 }
 
 void zr_gpu_flush(ZrGpuDevice *d) {

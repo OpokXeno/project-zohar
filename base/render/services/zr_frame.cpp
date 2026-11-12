@@ -1,6 +1,7 @@
 /* Frames, the 2D interface, runtime images, captures and presentation on the device layer. */
 #include "zohar/zr.h"
 
+#include "zr_views_internal.h"
 #include "zr_vstage.h"
 
 #include "zohar/zlog.h"
@@ -41,6 +42,11 @@ struct Cmd {
      * the end of the card's main vertices (zr_frame_card_draw). */
     bool card_second = false;
     int64_t card_delta = 0;
+    /* What drew it, for the debug views: a scene item's draw with its record and family, or a
+     * 2D draw. */
+    bool scene = false;
+    int8_t family = -1;
+    int32_t item = -1;
     /* Capture */
     int slot = 0;
     /* AuxBegin */
@@ -140,6 +146,13 @@ struct ZrFrame {
     zr_vstage::Frame *vstage = nullptr;
     /* The current state was set by a scene draw, not by a 2D caller. */
     bool scene_state = false;
+    /* The debug views (zr_views.h): what they keep of this frame (zr_views::Level, taken at its
+     * start), the scene item whose draws are emitted now and the scene views of the frame. */
+    int views_level = 0;
+    bool emit_scene = false;
+    int8_t scene_family = -1;
+    int32_t scene_item = -1;
+    std::vector<ZrViewParams> views;
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
@@ -190,6 +203,7 @@ struct ZrContext {
     std::vector<zr_vstage::Frame *> vstage_spare; /* the same for the card's records */
 
     zr_vstage::Context *vstage = nullptr; /* the vertex stage on the card */
+    zr_views::State *views = nullptr;     /* the debug views */
 
     bool threaded = false;
     std::thread thread;
@@ -201,6 +215,9 @@ struct ZrContext {
     void execute(ZrFrame *frame);
     int aux_get(int width, int height);
     void run();
+    /* Shows the picture of the shown target with the current overlay. pace: the frame limiter and
+     * the minimum interval between presents apply, and the interval is recorded. */
+    void present_picture(bool pace);
 };
 
 namespace {
@@ -476,10 +493,13 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
     }
     for (size_t k = 0; k < drawn_count; k++) {
         const Variant &variant = *drawn[k];
-        /* A draw that continues the previous one with the same state extends it. */
+        /* A draw that continues the previous one with the same state extends it, unless the
+         * debug views keep the frame and the draws come from different items. */
         if (drawn_count == 1 && !f->commands.empty()) {
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card &&
+                (f->views_level != zr_views::kFrame ||
+                 (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item))) &&
                 last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
                 last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
@@ -501,6 +521,11 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         cmd.card = card;
         cmd.card_second = card_second;
         cmd.card_delta = card_delta;
+        if (f->emit_scene) {
+            cmd.scene = true;
+            cmd.family = f->scene_family;
+            cmd.item = f->scene_item;
+        }
     }
 }
 
@@ -577,14 +602,21 @@ void ZrContext::execute(ZrFrame *frame) {
     const bool in_place = held && current_target != shown_target;
     int target_index = in_place ? current_target : current_target ^ 1;
     ZrGpuTexture *target = targets[target_index];
+    /* The debug views keep the frame's draws, or its scene views, or nothing (the normal case). */
+    const int views_level = held ? zr_views::kNone : zr_views::level(views);
+    zr_views::Kept *kept = views_level == zr_views::kFrame ? zr_views::begin_keep(views) : nullptr;
     /* A frame starts from the picture of the frame before it, as drawing into the same
      * buffer did. The very first frame starts from black. */
     ZrGpuClear clear = {};
     if (first_frame) {
         clear.clear_color = clear.clear_depth = clear.clear_mask = true;
         first_frame = false;
+        if (kept)
+            kept->start_black = true;
     } else if (!in_place) {
         zr_gpu_copy(gpu, targets[current_target], target);
+        if (kept)
+            zr_views::keep_start_picture(views, target);
     }
     /* The pass that draws take part in: the game target or an auxiliary target. */
     ZrGpuTexture *pass_color = target, *pass_depth = depth;
@@ -601,6 +633,16 @@ void ZrContext::execute(ZrFrame *frame) {
     zr_vstage::draw_buffers(vstage, &card_vertices, &card_indices);
     /* The second strips' vertices follow the frame's main card vertices. */
     const int64_t card_main_vertices = frame->vstage ? frame->vstage->vertices : 0;
+    if (kept) {
+        kept->vertices = frame->vertices;
+        kept->indices = frame->indices;
+        kept->views = frame->views;
+        zr_scene_frame_records(frame, kept->items);
+        if (frame->vstage) {
+            kept->card_vertices = card_vertices;
+            kept->card_indices = card_indices;
+        }
+    }
     /* The pipeline of the last draw, for the next draw with the same description. */
     const ZrGpuPipelineDesc *last_desc = nullptr;
     ZrGpuPipeline *last_pipeline = nullptr;
@@ -621,6 +663,13 @@ void ZrContext::execute(ZrFrame *frame) {
             c.z = 0;
             if (!aux_failed)
                 zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+            if (kept) {
+                zr_views::Record &r = kept->records.emplace_back();
+                r.op = zr_views::Op::Clear;
+                r.clear_color = cmd.clear_color;
+                r.clear_depth = cmd.clear_depth;
+                r.rgba = cmd.rgba;
+            }
             break;
         }
         case CmdType::Draw: {
@@ -652,11 +701,36 @@ void ZrContext::execute(ZrFrame *frame) {
                                     &params);
             else
                 zr_gpu_draw(gpu, last_pipeline, texture, cmd.sampler, base + cmd.first, cmd.count, &params);
+            if (kept) {
+                zr_views::Record &r = kept->records.emplace_back();
+                r.desc = cmd.desc;
+                r.params = params;
+                r.texture = texture;
+                r.texture_kind = cmd.texture.kind;
+                r.capture_slot = cmd.texture.kind == ZR_TEXTURE_CAPTURE ? static_cast<int8_t>(cmd.texture.slot) : -1;
+                r.sampler = cmd.sampler;
+                r.first = cmd.first;
+                r.count = cmd.count;
+                r.indexed = cmd.indexed && !cmd.card;
+                r.card = cmd.card;
+                r.base_vertex = cmd.card && cmd.card_second ? static_cast<int32_t>(card_main_vertices + cmd.card_delta) : 0;
+                r.kind = cmd.scene ? ZR_DRAW_KIND_SCENE
+                         : (cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX)
+                             ? ZR_DRAW_KIND_EFFECT
+                             : ZR_DRAW_KIND_2D;
+                r.family = cmd.family;
+                r.item = cmd.item;
+            }
             break;
         }
         case CmdType::Capture:
             zr_gpu_copy(gpu, target, captures[cmd.slot]);
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, nullptr);
+            if (kept) {
+                zr_views::Record &r = kept->records.emplace_back();
+                r.op = zr_views::Op::Capture;
+                r.capture_slot = static_cast<int8_t>(cmd.slot);
+            }
             break;
         case CmdType::AuxBegin: {
             int index = aux_get(cmd.aux_width, cmd.aux_height);
@@ -666,6 +740,8 @@ void ZrContext::execute(ZrFrame *frame) {
             aux_current = index;
             pass_color = aux[static_cast<size_t>(index)].color;
             pass_depth = aux[static_cast<size_t>(index)].depth;
+            if (kept)
+                kept->records.emplace_back().op = zr_views::Op::AuxBegin;
             /* The target starts empty: color and alpha 0, farthest depth, mask clear. */
             ZrGpuClear c = {};
             c.clear_color = c.clear_depth = c.clear_mask = true;
@@ -677,6 +753,8 @@ void ZrContext::execute(ZrFrame *frame) {
             pass_color = target;
             pass_depth = depth;
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, nullptr);
+            if (kept)
+                kept->records.emplace_back().op = zr_views::Op::AuxEnd;
             break;
         }
     }
@@ -687,60 +765,16 @@ void ZrContext::execute(ZrFrame *frame) {
         shown_blend_lines = frame->blend_lines;
         shown_blend_weight = frame->blend_weight;
     }
+    if (kept)
+        zr_views::end_keep(views, frames.load() + 1);
+    else if (views_level == zr_views::kViews)
+        zr_views::keep_views(views, frame->views, frames.load() + 1);
+    else if (!held)
+        zr_views::drop(views);
+    zr_views::frame_executed(views);
 
-    /* Frames that come sooner after the last present than zr_context_set_present_min_interval
-     * allows are drawn into the game target, which a later present shows, but not shown. */
-    bool skip_present = false;
-    if (const uint64_t min_interval = present_min_interval.load()) {
-        std::lock_guard<std::mutex> lock(present_mutex);
-        skip_present = last_present_ns != 0 && zp_time_ns() - last_present_ns < min_interval;
-    }
-    if (has_window && !skip_present) {
-        ZrPresentOptions options;
-        ZrGpuUiList overlay = {};
-        bool use_overlay;
-        {
-            std::lock_guard<std::mutex> lock(options_mutex);
-            options = present;
-            if (present_dirty) {
-                zr_gpu_set_vsync_mode(gpu, options.vsync);
-                present_dirty = false;
-            }
-            use_overlay = overlay_set;
-            overlay.vertices = overlay_vertices.data();
-            overlay.vertex_count = static_cast<uint32_t>(overlay_vertices.size());
-            overlay.indices = overlay_indices.data();
-            overlay.index_count = static_cast<uint32_t>(overlay_indices.size());
-            overlay.commands = overlay_commands.data();
-            overlay.command_count = static_cast<uint32_t>(overlay_commands.size());
-        }
-        ZrGpuPresentDesc desc;
-        present_desc(this, options, &desc);
-        desc.ui = use_overlay ? &overlay : nullptr;
-        /* The frame limiter: at most one present per period of its schedule. */
-        if (options.limit_period_den != 0) {
-            if (options.limit_period_num != limiter_num || options.limit_period_den != limiter_den) {
-                if (limiter_den == 0)
-                    zp_pacer_init(&limiter, options.limit_period_num, options.limit_period_den);
-                else
-                    zp_pacer_set_period(&limiter, options.limit_period_num, options.limit_period_den);
-                limiter_num = options.limit_period_num;
-                limiter_den = options.limit_period_den;
-            }
-            zp_pacer_wait(&limiter);
-        } else {
-            limiter_num = limiter_den = 0;
-        }
-        /* A held frame presents the picture shown before it again. */
-        zr_gpu_present(gpu, targets[shown_target], &desc);
-        shown_once = true;
-        const uint64_t now = zp_time_ns();
-        {
-            std::lock_guard<std::mutex> lock(present_mutex);
-            if (last_present_ns != 0 && present_us.size() < kPresentHistory)
-                present_us.push_back(static_cast<uint32_t>(std::min<uint64_t>((now - last_present_ns) / 1000, UINT32_MAX)));
-            last_present_ns = now;
-        }
+    if (has_window) {
+        present_picture(true);
     } else {
         zr_gpu_flush(gpu);
     }
@@ -829,6 +863,7 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
         capture = zr_gpu_texture_create(gpu, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_RGBA8,
                                         ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE);
     c->vstage = zr_vstage::context_create(gpu);
+    c->views = zr_views::create(gpu);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] {
@@ -877,6 +912,7 @@ void zr_context_destroy(ZrContext *c) {
     for (zr_vstage::Frame *spare : c->vstage_spare)
         delete spare;
     zr_vstage::context_destroy(c->vstage);
+    zr_views::destroy(c->views);
     zr_gpu_destroy(c->gpu);
     delete c;
 }
@@ -891,28 +927,90 @@ namespace {
  * may be in flight (zr_context_finish first), so that this thread may use the device. */
 void present_shown_again(ZrContext *c) {
     if (c->has_window && c->shown_once) {
-        ZrPresentOptions options;
-        ZrGpuUiList overlay = {};
-        bool use_overlay;
-        {
-            std::lock_guard<std::mutex> lock(c->options_mutex);
-            options = c->present;
-            use_overlay = c->overlay_set;
-            overlay.vertices = c->overlay_vertices.data();
-            overlay.vertex_count = static_cast<uint32_t>(c->overlay_vertices.size());
-            overlay.indices = c->overlay_indices.data();
-            overlay.index_count = static_cast<uint32_t>(c->overlay_indices.size());
-            overlay.commands = c->overlay_commands.data();
-            overlay.command_count = static_cast<uint32_t>(c->overlay_commands.size());
-        }
-        ZrGpuPresentDesc desc;
-        present_desc(c, options, &desc);
-        desc.ui = use_overlay ? &overlay : nullptr;
-        zr_gpu_present(c->gpu, c->targets[c->shown_target], &desc);
+        c->present_picture(false);
     }
 }
 
 } // namespace
+
+void ZrContext::present_picture(bool pace) {
+    /* Frames that come sooner after the last present than zr_context_set_present_min_interval
+     * allows are drawn into the game target, which a later present shows, but not shown. */
+    if (pace) {
+        if (const uint64_t min_interval = present_min_interval.load()) {
+            std::lock_guard<std::mutex> lock(present_mutex);
+            if (last_present_ns != 0 && zp_time_ns() - last_present_ns < min_interval) {
+                zr_gpu_flush(gpu);
+                return;
+            }
+        }
+    }
+    ZrPresentOptions options;
+    ZrGpuUiList overlay = {};
+    bool use_overlay;
+    {
+        std::lock_guard<std::mutex> lock(options_mutex);
+        options = present;
+        if (present_dirty && pace) {
+            zr_gpu_set_vsync_mode(gpu, options.vsync);
+            present_dirty = false;
+        }
+        use_overlay = overlay_set;
+        overlay.vertices = overlay_vertices.data();
+        overlay.vertex_count = static_cast<uint32_t>(overlay_vertices.size());
+        overlay.indices = overlay_indices.data();
+        overlay.index_count = static_cast<uint32_t>(overlay_indices.size());
+        overlay.commands = overlay_commands.data();
+        overlay.command_count = static_cast<uint32_t>(overlay_commands.size());
+    }
+    ZrGpuPresentDesc desc;
+    present_desc(this, options, &desc);
+    desc.ui = use_overlay ? &overlay : nullptr;
+    if (pace) {
+        /* The frame limiter: at most one present per period of its schedule. */
+        if (options.limit_period_den != 0) {
+            if (options.limit_period_num != limiter_num || options.limit_period_den != limiter_den) {
+                if (limiter_den == 0)
+                    zp_pacer_init(&limiter, options.limit_period_num, options.limit_period_den);
+                else
+                    zp_pacer_set_period(&limiter, options.limit_period_num, options.limit_period_den);
+                limiter_num = options.limit_period_num;
+                limiter_den = options.limit_period_den;
+            }
+            zp_pacer_wait(&limiter);
+        } else {
+            limiter_num = limiter_den = 0;
+        }
+    }
+    /* A held frame presents the picture shown before it again. The debug views may show another
+     * picture in its place, with their geometry over it. */
+    ZrGpuTexture *picture = targets[shown_target];
+    if (zr_views::level(views) != zr_views::kNone)
+        picture = zr_views::picture(views, picture, depth);
+    zr_gpu_present(gpu, picture, &desc);
+    shown_once = true;
+    if (pace) {
+        const uint64_t now = zp_time_ns();
+        std::lock_guard<std::mutex> lock(present_mutex);
+        if (last_present_ns != 0 && present_us.size() < kPresentHistory)
+            present_us.push_back(static_cast<uint32_t>(std::min<uint64_t>((now - last_present_ns) / 1000, UINT32_MAX)));
+        last_present_ns = now;
+    }
+}
+
+zr_views::State *zr_frame_views(ZrContext *c) {
+    return c ? c->views : nullptr;
+}
+
+void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
+    f->scene_item = record;
+    f->scene_family = static_cast<int8_t>(family);
+}
+
+void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
+    if (f->views_level != zr_views::kNone)
+        f->views.push_back(*view);
+}
 
 void zr_context_resize(ZrContext *c, int window_width, int window_height) {
     zr_context_finish(c);
@@ -986,7 +1084,10 @@ int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out
     ZrGpuPresentDesc desc;
     present_desc(c, options, &desc);
     desc.ui = use_overlay ? &overlay : nullptr;
-    return zr_gpu_present_read(c->gpu, c->targets[c->shown_target], &desc, width, height, rgba_out);
+    ZrGpuTexture *picture = c->targets[c->shown_target];
+    if (zr_views::level(c->views) != zr_views::kNone)
+        picture = zr_views::picture(c->views, picture, c->depth);
+    return zr_gpu_present_read(c->gpu, picture, &desc, width, height, rgba_out);
 }
 
 uint64_t zr_context_frames(ZrContext *c) {
@@ -1025,6 +1126,7 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
         }
     }
     zr_state_default(&f->state);
+    f->views_level = zr_views::level(c->views);
     return f;
 }
 
@@ -1266,13 +1368,17 @@ void zr_frame_scene_state(ZrFrame *f, const ZrState *state) {
 
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
                             int index_count) {
+    f->emit_scene = true;
     indexed_draw(f, vertices, vertex_count, indices, index_count);
+    f->emit_scene = false;
 }
 
 void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second, int64_t delta) {
     if (count == 0)
         return;
+    f->emit_scene = true;
     emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true, second, delta);
+    f->emit_scene = false;
 }
 
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out) {
@@ -1337,6 +1443,7 @@ ZrGpuTexture *source_texture(ZrContext *c, int source, int index) {
     case ZR_SOURCE_SHOWN: return c->targets[c->shown_target];
     case ZR_SOURCE_CAPTURE: return index >= 0 && index < ZR_CAPTURE_SLOTS ? c->captures[index] : nullptr;
     case ZR_SOURCE_AUX: return c->aux_current >= 0 ? c->aux[static_cast<size_t>(c->aux_current)].color : nullptr;
+    case ZR_SOURCE_VIEW: return zr_views::view_picture(c->views, c->targets[c->shown_target]);
     default: return nullptr;
     }
 }

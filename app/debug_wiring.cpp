@@ -5,6 +5,7 @@
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
+#include "zohar/zdbg_render_views.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 #include "zohar/zr_scene.h"
@@ -334,6 +335,8 @@ void register_program_content(DebugWiring *d, const DebugStart &start) {
         zdbg_add_panel(&panel);
     }
     register_speed_content(d);
+    /* The debug views of the picture: they only look, so they are there for everyone. */
+    zdbg_render_views_register(start.render);
     static const ZdbgParam kNoteParams[] = {{"text", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};
     ZdbgActionDesc action = {};
     action.id = "base.note";

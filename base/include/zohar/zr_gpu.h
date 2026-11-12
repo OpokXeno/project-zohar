@@ -58,7 +58,24 @@ typedef struct ZrGpuPipelineDesc {
     uint8_t color_mask; /* ZR_COLOR_MASK_ bits */
     uint8_t topology;   /* ZR_TOPOLOGY_ */
     uint8_t has_depth;  /* the pass has a depth and mask attachment */
+    /* The debug views of the picture (zr_views.h): 0 for the game's own drawing. A view replaces
+     * the color the fragment stage computes, after its texture function and alpha test
+     * (ZR_GPU_VIEW_), and polygon_lines draws the triangles' edges instead of their insides
+     * (only where zr_gpu_polygon_lines says the device can). */
+    uint8_t view;
+    uint8_t polygon_lines;
 } ZrGpuPipelineDesc;
+
+/* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
+ * parameters, which the fragment stage of a view does not use for fog. */
+enum {
+    ZR_GPU_VIEW_NONE = 0,
+    ZR_GPU_VIEW_FLAT = 1,         /* the given color, with the pixel's alpha */
+    ZR_GPU_VIEW_TINT = 2,         /* the given color scaled by the brightness of the pixel's color */
+    ZR_GPU_VIEW_COUNT = 3,        /* 1/255 in red: with an additive blend, a count of the pixel's draws */
+    ZR_GPU_VIEW_TEXTURE_ONLY = 4, /* the vertex color taken as 128 (1.0) in red, green and blue */
+    ZR_GPU_VIEW_KINDS = 5
+};
 
 /* A screen-space vertex. x and y are pixels of the target in the original's
  * drawing coordinates (pixel centres on whole numbers). z is 0 to 16777215,
@@ -211,6 +228,26 @@ void zr_gpu_draw_indexed(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture
 void zr_gpu_pass_end(ZrGpuDevice *d);
 /* Copies a whole texture to another of the same size and format. Not allowed inside a pass. */
 void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to);
+/* Whether the device draws the edges of triangles (ZrGpuPipelineDesc.polygon_lines). An optional
+ * feature of the graphics library, asked for at creation when the adapter has it.
+ * ZOHAR_GPU_POLYGON_LINES=0 leaves it off, for tests of the other path. */
+bool zr_gpu_polygon_lines(ZrGpuDevice *d);
+/* A pass over the whole of dest that turns source into a picture for a person:
+ * ZR_GPU_RESOLVE_DEPTH reads a depth and mask texture created with ZR_GPU_USAGE_SAMPLED and
+ * writes a grey ramp, ZR_GPU_RESOLVE_HEAT reads the counts of ZR_GPU_VIEW_COUNT in the red
+ * channel of a color texture and writes a heat ramp. params:
+ *   depth: [0] 0 raw, 1 linear, 2 the depth itself in red, green and blue (high byte first, for a
+ *          read back); [1] k and [2] c of the linear distance w = k / (D - c), D the
+ *          depth on its 0 to 16777215 scale; [3] unused; [4] the value shown white (raw: the
+ *          depth, linear: the distance), [5] the value shown black; a pixel at depth 0 (never
+ *          drawn) is dark blue.
+ *   heat:  [0] the count shown white.
+ * Not allowed inside a pass. At most four per frame. False when the device cannot draw the pass
+ * (nothing is recorded then). */
+enum { ZR_GPU_RESOLVE_DEPTH = 0, ZR_GPU_RESOLVE_HEAT = 1 };
+bool zr_gpu_resolve(ZrGpuDevice *d, ZrGpuTexture *dest, ZrGpuTexture *source, int kind, const float params[8]);
+/* False for a pipeline of the debug views that the device could not build: its draws are skipped. */
+bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
 
 /* Runs the recorded work. This and zr_gpu_present end a frame: they wait until the device
  * has finished the frame two frames back, so that queued work stays bounded. */
