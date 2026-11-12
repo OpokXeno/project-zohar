@@ -132,7 +132,7 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
                  "frame, no new picture and no sound. false: the game goes on in the background.");
     now.description_key = "settings.video.vertex_stage";
     o->vertex_stage = describe(
-        zcfg_register_enum(r, "video.vertex_stage", ZR_VERTEX_STAGE_PRECISE, kVertexStages, ZR_VERTEX_STAGE_COUNT,
+        zcfg_register_enum(r, "video.vertex_stage", ZR_VERTEX_STAGE_FAST, kVertexStages, ZR_VERTEX_STAGE_COUNT,
                            &now),
         "Where the corners of the 3D models are worked out each frame. precise: by the processor, exactly as the "
         "original does; the reference, and the safe choice. fast: by the graphics card, with the processor's own "
