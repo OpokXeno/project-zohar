@@ -145,6 +145,9 @@ _Static_assert(sizeof(MessageTask) <= CMD_OBJECT_TASK_BYTES, "the message task f
 
 void x1_msgObj(MessageTask *task);
 void x1_msgObj2(MessageTask *task);
+/* Ends the open battle message (its window and its task) before the settlement takes the end
+ * work area that holds the window records. */
+void x1_battleMsgEnd(void);
 extern MessageTask *x1_pMsgObj;
 
 /* The object task pool (src/ov01/obj.c): a node whose scheduler callback is callback. */

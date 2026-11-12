@@ -11,6 +11,7 @@
 #include "x1_console_float.h"
 #include "x1_vec.h"
 #include "main/game_loop_state.h"
+#include "zohar/zlog.h"
 
 /*
  * The work area of the joint producer. The original kept it at the start of the console's
@@ -2601,6 +2602,41 @@ void *x1_JNT_getRootElement(void *joint) {
 }
 
 /*
+ * Every joint file of the disc starts with the word "JNT" and a zero byte. A battle whose
+ * enemy model pack is larger than its model area (games/x1/ORIGINAL_DEFECTS.txt D1, battle
+ * 0.5: boss_018) has its joint file overwritten by the next enemy's model file, which the
+ * original then walked as a joint: its counts and its attribute size came from that model's
+ * bytes, and the channel table lay a gigabyte past the file, outside the console's memory.
+ * The port reads such a resource as a joint of no channels (the static record below, whose
+ * channels start at its attribute word as in a version 1 file), so every walk of it ends at
+ * once and the actor keeps the joint matrices it had. Reported once.
+ */
+#define JNT_FILE_MAGIC 0x00544E4Au /* "JNT" and a zero byte, read as a little-endian word */
+
+static struct {
+    JntHairIdSource header;
+    unsigned char spare[64]; /* room for the reads of a walk that start at the attribute word */
+} jntEmptyJoint = {{{'J', 'N', 'T', 0}, 1, 0, 0, 0, 0, 0, 0}};
+
+static JntHairIdSource *jntCheckJoint(JntHairIdSource *joint) {
+    static int reported;
+    unsigned int magic;
+
+    if (joint == 0) {
+        return 0;
+    }
+    __builtin_memcpy(&magic, joint->unmodeled_00, sizeof(magic));
+    if (magic == JNT_FILE_MAGIC) {
+        return joint;
+    }
+    if (!reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("JNT_setModel: the joint resource is not a joint file (overwritten by another file)");
+    }
+    return &jntEmptyJoint.header;
+}
+
+/*
  * Sets the model and hair-id source and locates the channel table. Version 2
  * and later resources read their attribute header first, and the channels
  * follow at its offset.
@@ -2608,6 +2644,7 @@ void *x1_JNT_getRootElement(void *joint) {
 void x1_JNT_setModel(void *model, JntHairIdSource *joint) {
     JntWork *work = &jntWork;
 
+    joint = jntCheckJoint(joint);
     work->model = model;
     work->hair_id_source = joint;
     work->attribute_key = 0;

@@ -750,6 +750,40 @@ static void test_skeleton(FpkFcvPack *pack, int pack_size, JntHairIdSource *skel
     CHECK(hash_bytes(skeleton, (size_t)skeleton_size) == skeleton_hash);
 }
 
+/*
+ * A joint file that another file has overwritten (games/x1/ORIGINAL_DEFECTS.txt D1, battle 0.5):
+ * the header words come from a model file, here the bytes battle 0.5 leaves there (version
+ * 59432, 16309 channels, an attribute size of about a gigabyte). JNT_setModel reads it as a
+ * joint of no channels, so the matrix walk leaves the matrices as they were.
+ */
+static void test_overwritten_skeleton(const JntHairIdSource *skeleton, int skeleton_size) {
+    static const unsigned char model_bytes[20] = {0x27, 0x8c, 0x77, 0x3f, 0x28, 0xe8, 0xb5, 0x3f, 0x9b, 0x43,
+                                                  0xaf, 0xbe, 0xd6, 0x51, 0x38, 0x3d, 0x28, 0x8c, 0x77, 0x3f};
+    JntWork *work = x1_JNT_getWork();
+    unsigned char *copy = malloc((size_t)skeleton_size);
+    JntMatrix *matrices = calloc(skeleton->channel_limit, sizeof(JntMatrix));
+    JntMatrix *before = calloc(skeleton->channel_limit, sizeof(JntMatrix));
+    int index;
+
+    memcpy(copy, skeleton, (size_t)skeleton_size);
+    memcpy(copy, model_bytes, sizeof(model_bytes));
+    for (index = 0; index < skeleton->channel_limit; index++)
+        x1_xglMatrixUnit4s(matrices[index].elements);
+    memcpy(before, matrices, skeleton->channel_limit * sizeof(JntMatrix));
+    x1_JNT_setModel(0, (JntHairIdSource *)copy);
+    CHECK(work->hair_id_source != (JntHairIdSource *)copy);
+    CHECK(work->hair_id_source->channel_limit == 0);
+    x1_JNT_setMatrix(matrices);
+    x1_JNT_setModelMatrix();
+    CHECK(memcmp(before, matrices, skeleton->channel_limit * sizeof(JntMatrix)) == 0);
+    /* The disc's own file is still read as itself. */
+    x1_JNT_setModel(0, (JntHairIdSource *)skeleton);
+    CHECK(work->hair_id_source == skeleton);
+    free(before);
+    free(matrices);
+    free(copy);
+}
+
 int main(void) {
     FILE *probe;
     FpkFcvPack *pack;
@@ -793,6 +827,7 @@ int main(void) {
     test_pack(other_pack, other_pack_size);
     test_curve(other_pack, other_pack_size);
     test_skeleton(other_pack, other_pack_size, other_skeleton, other_skeleton_size, 0);
+    test_overwritten_skeleton(skeleton, skeleton_size);
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

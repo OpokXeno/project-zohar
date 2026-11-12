@@ -15,6 +15,7 @@
 #include "cmd.h"
 #include "x1_run_report.h"
 #include "zohar/zmem.h"
+#include "zohar/zlog.h"
 
 #include <string.h>
 
@@ -1226,6 +1227,35 @@ void x1_msgObj2(MessageTask *task) {
     } else {
         x1_eBattleWinMain4();
     }
+}
+
+/*
+ * The battle's message windows keep their records in the end work area (eBattleWinInit takes
+ * it through MenuWorkEndGet), and so does the settlement screen. SeisanInit clears the area
+ * and lays its own records over the windows' while a timed message whose frames have not run
+ * out (an enemy that flees as the last one, battle 76.2) is still a task: the original then
+ * drew that window from the settlement's records, which on the host held a text address and a
+ * callback of no meaning and stopped the program. The port ends such a message when the
+ * settlement starts: its window is closed and its task removed. Reported once.
+ */
+void x1_battleMsgEnd(void) {
+    static int reported;
+    MessageTask *task = x1_pMsgObj;
+
+    if (task == 0) {
+        return;
+    }
+    if (!reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("resultProcInit: a battle message is still open when the settlement takes its work area");
+    }
+    if (task->task.task.callback == msgObj2Task) {
+        x1_eBattleWinClose4();
+    } else {
+        x1_eBattleWinClose2();
+    }
+    x1_objRemovePure(&task->task);
+    x1_pMsgObj = 0;
 }
 
 /* ---- Enemy actions ---- */

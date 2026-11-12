@@ -46,20 +46,33 @@ D1  Battle file areas of fixed size
           reaches its hit frame, effect 2371 waits for ever and the battle stops at the first
           command window. Battle 0.92 (debug set of think000): boss_012's pack overlaid by
           guno_114's, a record of size 0 makes FCV2_readAttribute loop for ever: the game hangs.
-          Battle 0.5: boss_018's model overwritten by the next enemy's, the battle stops. By the
+          Battle 0.5 (debug set of think000): boss_018's model pack (lex, xtx and jnt, 0x133800
+          bytes) runs 0x33800 bytes into the next enemy model area, where utma_012's model is
+          read next: boss_018's joint file (0xD8B8E000) then holds the bytes of utma_012.lex at
+          its offset 0x31000, and the boss's joint walk takes its counts and its attribute size
+          from them (version 59432, 16309 channels, a channel table about a gigabyte past the
+          file): on the console an access outside the memory, the battle stops. By the
           original's addresses the console does the same (an emulator check of 40.2 is open).
     Port: the areas are one block at the original's offsets, so the same files overlap the
           same way (default). Option game.x1.limit.battle_file_areas: every model area 0x300000
           bytes (0x100000 for the third weapon), every motion area 0x100000, room for the
           largest file of each kind with its weapon files behind it. The layout is chosen when
-          the block is made (first use in a run) and kept for the run.
+          the block is made (first use in a run) and kept for the run. Always on, whatever the
+          option: src/main/jnt.c, JNT_setModel (through jntCheckJoint), reads a joint resource
+          that does not start with the joint files' word "JNT" (every one of the 760 joint files
+          of the disc does) as a joint of no channels, so the walks of an overwritten joint end
+          at once and the actor keeps the joint matrices it had; reported once. Without it the
+          port faulted in JNT_setMDLMatrix whenever the boss's animation ran after the overwrite
+          (battle 0.5 in some runs, as the asynchronous reads fell).
     Proof: --game-arg battle=40.2,quit=1,turns=20 with the battle sweep's input, 3000 frames:
           default, the party never gets a turn (party 0 turns, enemies 1, one attack that does
           not land, still running at frame 3000); with the option on the battle runs (party 2
           turns, enemies 5, 69 effects) and ends at frame 1674. Battle 0.92: default hangs near
           frame 1000 in the boss's move; on: ends at frame 1455 (party 2 turns, enemies 3).
           Battle 0.5: default, the enemies never act (party 1 turn, enemies 0, running at frame
-          3000); on: ends at frame 1439 (party 3 turns, enemies 3). (The sweep's party of New
+          3000); on: ends at frame 1439 (party 3 turns, enemies 3). With the joint check, ten
+          default runs of battle=0.5,pilot=1,level=40 end without a fault (before it, one of
+          four faulted); tests/test_x1_anim.c walks the bytes battle 0.5 leaves in the joint. (The sweep's party of New
           Game loses these battles: the policy, not the areas.)
 
 # ==============================================================================================
@@ -247,6 +260,24 @@ B13 Values of the field debug menu and the script debug menu that have no data
           object debug page and of KarakamaTest's CF test): xglRotTransPers stores four words
           into an array of three, the fourth into the next word of the stack frame. The array
           has four words here (no observable result).
+
+B14 A battle message still open when the settlement screen starts
+    Sites: src/ov01/result.c, resultProcInit, and src/ov01/cmd.c, battleMsgEnd (msgObj and
+          msgObj2 are the message tasks).
+    Original: the battle's windows keep their records in the end work area (eBattleWinInit takes
+          it through MenuWorkEndGet: BW, the 256 list rows, BW2 the message window, BW3, BW4),
+          and SeisanInit takes the same area: MenuWorkEndGet clears it and the settlement's
+          records are laid over the windows' (by the original's sizes BW2 at 0x2518 lies inside
+          the item panel at 0x2310 to 0x28A4). A timed message (battleMsgPut) whose frames have
+          not run out when entryPhase70 starts the settlement stays a task of the battle's
+          object list, and msgObj goes on drawing BW2 from the settlement's bytes: its state,
+          its title text address and its close callback.
+    Observable: only when the last enemy flees and its message is still shown as the battle
+          ends (battle 76.2, field cf3021). On the console the window is drawn from
+          the item panel's words for the message's last frames; on the host the title address
+          had no meaning and the program faulted in PrintTagFont.
+    Port: the open message is ended when the settlement starts (its window closed, its task
+          removed), so nothing is drawn from the settlement's records. Reported once.
 
 # ==============================================================================================
 # Class a: reproduced, no option
