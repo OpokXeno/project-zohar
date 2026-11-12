@@ -30,6 +30,17 @@ void zrt_coop_request_exit(int reason);
 int zrt_coop_current(void);
 /* Number of hand-overs so far. */
 uint64_t zrt_coop_rotations(const ZrtCoop *c);
+/* Who holds the baton now, for a watcher on another thread (zrt_watchdog.h): the index of a
+ * cooperative thread, ZRT_COOP_MAIN_TURN while the thread that called zrt_coop_run has its turn,
+ * or -1 when no threads run. Any thread. */
+enum { ZRT_COOP_MAIN_TURN = -2 };
+int zrt_coop_holder(void);
+/* Calls idle(user) on the thread that runs zrt_coop_run while it waits for a round that has
+ * lasted longer than period_ns, then again every period_ns until the round ends: the platform's
+ * events can still be looked at there while a cooperative thread does not hand over. idle must
+ * not touch what the cooperative threads use. Applies to every runner of the process, from its
+ * next wait; null stops it. Any thread. */
+void zrt_coop_set_idle(uint64_t period_ns, void (*idle)(void *user), void *user);
 
 /* ---- Frame clock ----
  * The clock decides when the next logic frame may start. A frame takes the
@@ -90,6 +101,20 @@ bool zrt_clock_paused(void);
 void zrt_clock_step(int frames);
 /* True while the game is paused and the frames that zrt_clock_step allowed have run. */
 bool zrt_clock_holding(void);
+/* Running totals of the clock since the start, read without taking anything away, so that any
+ * number of watchers can follow them by differences. Any thread. */
+typedef struct ZrtClockCounters {
+    uint64_t frames;          /* logic frames (zrt_clock_frame_count) */
+    uint64_t late_frames;     /* frames whose wait began after their deadline: the pacing slipped */
+    uint64_t late_fields;     /* the extra fields those frames lasted */
+    uint64_t slow_frames;     /* frames whose own work took longer than the fields they asked for */
+    uint32_t last_work_us;    /* the work time of the latest frame */
+    uint32_t last_budget_us;  /* what the latest frame asked for: its fields times the field period */
+    uint64_t restarts;        /* restarts of the clock: pauses, long loads, changes of the game speed */
+    int speed_percent;        /* zrt_clock_speed */
+    bool paused;              /* zrt_clock_paused */
+} ZrtClockCounters;
+void zrt_clock_counters(ZrtClockCounters *out);
 
 /* ---- Float mode ----
  * Game code runs with the console's float behavior where the processor can provide it:

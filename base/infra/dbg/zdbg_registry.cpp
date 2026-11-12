@@ -7,6 +7,7 @@
 #include "zohar/zstr.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <cstdarg>
@@ -14,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <mutex>
 
 namespace {
@@ -47,10 +49,18 @@ struct Watch {
     bool read_once = false;
 };
 
+/* What other threads may read and count of a detector: kept apart from the list, which only the
+ * main thread changes, so that a lookup by id needs only the detectors' mutex. */
+struct DetectorShared {
+    std::string id;
+    std::atomic<bool> enabled{true};
+    std::atomic<uint64_t> fired{0};
+};
+
 struct Detector {
     std::string id, label_key;
     ZdbgDetectorDesc desc = {};
-    bool enabled = true;
+    std::shared_ptr<DetectorShared> shared;
     uint64_t turns = 0;
 };
 
@@ -59,6 +69,9 @@ struct Registry {
     std::vector<zdbg_registry::Layout> layouts;
     std::vector<Watch> watches;
     std::vector<Detector> detectors;
+    /* The detectors' shared parts by id, for any thread. */
+    std::mutex detectors_mutex;
+    std::vector<std::shared_ptr<DetectorShared>> detectors_shared;
     /* Actions, the queue and the records may be reached from any thread. */
     std::mutex mutex;
     std::vector<Action> actions;
@@ -685,6 +698,22 @@ bool zdbg_watch_read(int index, ZdbgWatchValue *out) {
 
 /* ---- Detectors ---- */
 
+namespace {
+
+/* The shared part of the detector of this id, or null. */
+std::shared_ptr<DetectorShared> shared_of(const char *id) {
+    if (!id)
+        return nullptr;
+    Registry &r = registry();
+    std::lock_guard<std::mutex> lock(r.detectors_mutex);
+    for (const auto &s : r.detectors_shared)
+        if (s->id == id)
+            return s;
+    return nullptr;
+}
+
+} // namespace
+
 void zdbg_add_detector(const ZdbgDetectorDesc *desc) {
     if (!desc || !desc->id || !desc->check)
         return;
@@ -694,22 +723,63 @@ void zdbg_add_detector(const ZdbgDetectorDesc *desc) {
     d.desc = *desc;
     d.desc.id = nullptr;
     d.desc.label_key = nullptr;
+    /* A detector added again keeps its switch and its count. */
+    d.shared = shared_of(desc->id);
+    if (!d.shared) {
+        d.shared = std::make_shared<DetectorShared>();
+        d.shared->id = desc->id;
+        Registry &r = registry();
+        std::lock_guard<std::mutex> lock(r.detectors_mutex);
+        r.detectors_shared.push_back(d.shared);
+    }
     put(registry().detectors, std::move(d));
 }
 
 int zdbg_detector_set_enabled(const char *id, bool enabled) {
     for (Detector &d : registry().detectors) {
         if (id && d.id == id) {
-            d.enabled = enabled;
+            /* Switched on again: what it saw before it was off is stale. */
+            if (!d.shared->enabled.exchange(enabled) && enabled && d.desc.reset)
+                d.desc.reset(d.desc.user);
             return Z_OK;
         }
     }
     return Z_ERROR_NOT_FOUND;
 }
 
+int zdbg_detector_count(void) {
+    return static_cast<int>(registry().detectors.size());
+}
+
+bool zdbg_detector_info(int index, ZdbgDetectorInfo *out) {
+    const auto &list = registry().detectors;
+    if (!out || index < 0 || index >= static_cast<int>(list.size()))
+        return false;
+    const Detector &d = list[static_cast<size_t>(index)];
+    out->id = d.id.c_str();
+    out->label_key = d.label_key.c_str();
+    out->audience = d.desc.audience;
+    out->flags = d.desc.flags;
+    out->enabled = d.shared->enabled.load();
+    out->fired = d.shared->fired.load();
+    return true;
+}
+
+bool zdbg_detector_enabled(const char *id) {
+    std::shared_ptr<DetectorShared> s = shared_of(id);
+    return !s || s->enabled.load(std::memory_order_relaxed);
+}
+
+void zdbg_detector_fired(const char *id) {
+    std::shared_ptr<DetectorShared> s = shared_of(id);
+    if (s)
+        s->fired.fetch_add(1, std::memory_order_relaxed);
+}
+
 void zdbg_detectors_run(const ZdbgDetectorContext *context) {
     for (Detector &d : registry().detectors) {
-        if (!d.enabled || (context->deterministic && (d.desc.flags & ZDBG_DETECTOR_REAL_TIME_ONLY)))
+        if (!d.shared->enabled.load(std::memory_order_relaxed) ||
+            (context->deterministic && (d.desc.flags & ZDBG_DETECTOR_REAL_TIME_ONLY)))
             continue;
         uint64_t period = d.desc.period_turns > 1 ? static_cast<uint64_t>(d.desc.period_turns) : 1;
         if (d.turns++ % period == 0)
@@ -731,6 +801,10 @@ void zdbg_content_clear(void) {
     r.layouts.clear();
     r.watches.clear();
     r.detectors.clear();
+    {
+        std::lock_guard<std::mutex> lock(r.detectors_mutex);
+        r.detectors_shared.clear();
+    }
     std::lock_guard<std::mutex> lock(r.mutex);
     r.actions.clear();
     r.queue.clear();

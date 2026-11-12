@@ -29,6 +29,8 @@ target_link_libraries(test_zdbg_problems PRIVATE zohar_stb)
 # problems and debug actions sections.
 zohar_test(test_zreport test_zreport.cpp)
 target_include_directories(test_zreport PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
+# The program's detectors fed with synthetic figures.
+zohar_test(test_zdbg_detectors test_zdbg_detectors.cpp)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
@@ -48,6 +50,8 @@ target_include_directories(test_display_options PRIVATE ${PROJECT_SOURCE_DIR}/ap
 zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zrt_speed test_zrt_speed.cpp)
+# The hang watchdog with a main turn that stops and a game thread that never hands over.
+zohar_test(test_zrt_watchdog test_zrt_watchdog.cpp)
 zohar_test(test_zmem_starts test_zmem_starts.cpp)
 zohar_test(test_zi test_zi.cpp)
 zohar_test(test_zi_bindings test_zi_bindings.cpp)

@@ -1,6 +1,7 @@
 /* The GPU device layer on wgpu-native. The only file that includes the graphics library's header. */
 #include "zohar/zr_gpu.h"
 
+#include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 
@@ -222,6 +223,35 @@ struct ZrGpuCompute {
 
 namespace {
 
+/* zr_gpu_upload_timing */
+struct UploadTiming {
+    std::atomic<uint64_t> writes{0}, bytes{0}, ns{0};
+} g_upload_timing;
+
+uint64_t timing_now_ns() {
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                     std::chrono::steady_clock::now().time_since_epoch())
+                                     .count());
+}
+
+void count_timed_upload(uint64_t bytes, uint64_t start_ns) {
+    const uint64_t ns = timing_now_ns() - start_ns;
+    g_upload_timing.writes.fetch_add(1, std::memory_order_relaxed);
+    g_upload_timing.bytes.fetch_add(bytes, std::memory_order_relaxed);
+    g_upload_timing.ns.fetch_add(ns, std::memory_order_relaxed);
+}
+
+/* A queue write of a buffer, timed when it is large enough for the time to be the copy's. */
+void write_buffer(WGPUQueue queue, WGPUBuffer buffer, uint64_t offset, const void *data, size_t size) {
+    if (size < ZR_GPU_TIMED_UPLOAD_BYTES) {
+        wgpuQueueWriteBuffer(queue, buffer, offset, data, size);
+        return;
+    }
+    const uint64_t start = timing_now_ns();
+    wgpuQueueWriteBuffer(queue, buffer, offset, data, size);
+    count_timed_upload(size, start);
+}
+
 void on_log(WGPULogLevel level, WGPUStringView message, void *) {
     int zlevel = level == WGPULogLevel_Error ? ZLOG_ERROR : level == WGPULogLevel_Warn ? ZLOG_WARN : ZLOG_DEBUG;
     zlog_write(log_channel(), zlevel, "%.*s", static_cast<int>(message.length), message.data ? message.data : "");
@@ -233,6 +263,10 @@ void on_error(WGPUDevice const *, WGPUErrorType type, WGPUStringView message, vo
     zlog_write(log_channel(), ZLOG_ERROR, "graphics error %d: %.*s", static_cast<int>(type),
                static_cast<int>(message.length), message.data ? message.data : "");
     static const ZdbgProblem kGpuError = {"gpu.error", ZDBG_ERROR, "problem.gpu.error", "problem.gpu.error.advice", 0};
+    /* The detector of that name can be switched off; it counts each error it reports. */
+    if (!zdbg_detector_enabled("gpu.error"))
+        return;
+    zdbg_detector_fired("gpu.error");
     zdbg_problem(&kGpuError, "graphics error %d: %.*s", static_cast<int>(type), static_cast<int>(message.length),
                  message.data ? message.data : "");
 }
@@ -805,7 +839,7 @@ void write_changed(ZrGpuDevice *d, Stream &s, uint64_t offset, const uint8_t *da
         if (same) {
             d->stats.upload_skipped_bytes += n;
             if (dirty_from != UINT64_MAX) {
-                wgpuQueueWriteBuffer(d->queue, s.buffer, offset + dirty_from, data + dirty_from, at - dirty_from);
+                write_buffer(d->queue, s.buffer, offset + dirty_from, data + dirty_from, at - dirty_from);
                 dirty_from = UINT64_MAX;
             }
             continue;
@@ -815,7 +849,7 @@ void write_changed(ZrGpuDevice *d, Stream &s, uint64_t offset, const uint8_t *da
             dirty_from = at;
     }
     if (dirty_from != UINT64_MAX)
-        wgpuQueueWriteBuffer(d->queue, s.buffer, offset + dirty_from, data + dirty_from, bytes - dirty_from);
+        write_buffer(d->queue, s.buffer, offset + dirty_from, data + dirty_from, bytes - dirty_from);
 }
 
 /* Writes bytes at the end of a stream and returns their offset. A buffer that is too small is
@@ -906,7 +940,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         d->uniform_staging.resize(bytes);
         for (size_t i = 0; i < d->uniforms.size(); i++)
             std::memcpy(&d->uniform_staging[i * kUniformStride], &d->uniforms[i], sizeof(DrawUniform));
-        wgpuQueueWriteBuffer(d->queue, d->uniform_buffer, 0, d->uniform_staging.data(), bytes);
+        write_buffer(d->queue, d->uniform_buffer, 0, d->uniform_staging.data(), bytes);
         stats.uniform_bytes += bytes;
         stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
     }
@@ -1537,6 +1571,14 @@ void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out) {
     *out = d->info;
 }
 
+void zr_gpu_upload_timing(ZrGpuUploadTiming *out) {
+    if (!out)
+        return;
+    out->writes = g_upload_timing.writes.load(std::memory_order_relaxed);
+    out->bytes = g_upload_timing.bytes.load(std::memory_order_relaxed);
+    out->ns = g_upload_timing.ns.load(std::memory_order_relaxed);
+}
+
 uint64_t zr_gpu_error_count(ZrGpuDevice *d) {
     return d->errors.load();
 }
@@ -1661,9 +1703,12 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
     layout.bytesPerRow = static_cast<uint32_t>(width) * 4;
     layout.rowsPerImage = static_cast<uint32_t>(height);
     WGPUExtent3D size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
-    d->stats.texture_write_bytes += static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4;
-    wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(width) * static_cast<size_t>(height) * 4,
-                          &layout, &size);
+    const uint64_t bytes = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4;
+    d->stats.texture_write_bytes += bytes;
+    const uint64_t start = bytes >= ZR_GPU_TIMED_UPLOAD_BYTES ? timing_now_ns() : 0;
+    wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+    if (start)
+        count_timed_upload(bytes, start);
 }
 
 ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc) {
@@ -2097,7 +2142,7 @@ void zr_gpu_buffer_write(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const 
     if (size == 0 || offset + size > b->size)
         return;
     d->stats.buffer_write_bytes += size;
-    wgpuQueueWriteBuffer(d->queue, b->buffer, offset, data, size);
+    write_buffer(d->queue, b->buffer, offset, data, size);
     /* What the shadow knew of this range is no longer what the buffer holds. */
     if (offset < b->shadow.size())
         b->shadow.resize(offset);
@@ -2283,7 +2328,7 @@ void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset
         if (same) {
             d->stats.storage_skipped_bytes += n;
             if (dirty_from != UINT64_MAX) {
-                wgpuQueueWriteBuffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, at - dirty_from);
+                write_buffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, at - dirty_from);
                 dirty_from = UINT64_MAX;
             }
             continue;
@@ -2293,7 +2338,7 @@ void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset
             dirty_from = at;
     }
     if (dirty_from != UINT64_MAX)
-        wgpuQueueWriteBuffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, size - dirty_from);
+        write_buffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, size - dirty_from);
 }
 
 void zr_gpu_buffer_copy_now(ZrGpuDevice *d, ZrGpuBuffer *from, uint64_t from_offset, ZrGpuBuffer *to,

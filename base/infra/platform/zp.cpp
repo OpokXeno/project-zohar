@@ -403,6 +403,11 @@ int zp_wait_event(uint64_t timeout_ns) {
     return SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(ms > 0x7fffffff ? 0x7fffffff : ms)) ? 1 : 0;
 }
 
+bool zp_quit_waiting(void) {
+    SDL_PumpEvents();
+    return SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+}
+
 int zp_poll_event(ZpEvent *out) {
     while (SDL_PollEvent(&g.last_event)) {
         const SDL_Event &e = g.last_event;

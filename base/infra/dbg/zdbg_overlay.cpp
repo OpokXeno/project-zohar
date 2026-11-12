@@ -1,6 +1,7 @@
 /* The debug overlay: the panels of the debug content registry, their menu bar by group, the
  * settings page, and the layout file that keeps where the panels are. */
 #include "zohar/zdbg.h"
+#include "zohar/zdbg_detectors.h"
 
 #include "zdbg_problems_internal.h"
 #include "zdbg_registry.h"
@@ -443,6 +444,7 @@ void register_overlay_content(ZdbgOverlay *o) {
 void zdbg_register_strings(void) {
     zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
     zdbg_problems_register_strings();
+    zdbg_detectors_register_strings();
 }
 
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {

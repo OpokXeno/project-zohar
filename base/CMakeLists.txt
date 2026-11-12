@@ -39,6 +39,7 @@ add_library(zohar_base STATIC
     audio/za_reverb.cpp
     audio/za_dev.cpp
     runtime/zrt.cpp
+    runtime/zrt_watchdog.cpp
     script/zbc.cpp
     infra/dbg/zdbg_overlay.cpp
     infra/dbg/zdbg_ui.cpp
@@ -49,6 +50,7 @@ add_library(zohar_base STATIC
     infra/dbg/zdbg_log_panel.cpp
     infra/dbg/zdbg_stand_in.cpp
     infra/dbg/zreport.cpp
+    infra/dbg/zdbg_detectors.cpp
     ${ZOHAR_SHADER_SOURCES}
 )
 target_include_directories(zohar_base PUBLIC include)

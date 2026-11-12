@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cfenv>
 #include <cmath>
 #include <cstdio>
@@ -119,6 +120,16 @@ namespace {
 thread_local ZrtCoop *t_coop = nullptr;
 thread_local int t_index = -1;
 ZrtCoop *g_coop = nullptr;
+/* The baton's holder as zrt_coop_holder tells it, for watchers on other threads. */
+std::atomic<int> g_holder{-1};
+
+/* zrt_coop_set_idle */
+struct Idle {
+    std::mutex mutex;
+    void (*idle)(void *) = nullptr;
+    void *user = nullptr;
+    uint64_t period_ns = 0;
+} g_idle;
 
 /* Parks the calling cooperative thread for the rest of the process. */
 [[noreturn]] void park_forever(std::unique_lock<std::mutex> &lock, ZrtCoop *c) {
@@ -143,6 +154,7 @@ void thread_main(ZrtCoop *c, int index) {
     /* An entry that returns ends its thread's part: the baton moves on for good. */
     std::unique_lock<std::mutex> lock(c->mutex);
     c->baton = (index + 1) % c->count;
+    g_holder.store(c->baton, std::memory_order_relaxed);
     c->turn.notify_all();
     park_forever(lock, c);
 }
@@ -165,9 +177,35 @@ ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t 
 int zrt_coop_run(ZrtCoop *c) {
     std::unique_lock<std::mutex> lock(c->mutex);
     c->baton = 0;
+    g_holder.store(0, std::memory_order_relaxed);
     c->turn.notify_all();
+    auto round_over = [&] { return c->exit_requested || c->baton == kMainTurn; };
     for (;;) {
-        c->finished.wait(lock, [&] { return c->exit_requested || c->baton == kMainTurn; });
+        uint64_t idle_period_ns;
+        {
+            std::lock_guard<std::mutex> idle_lock(g_idle.mutex);
+            idle_period_ns = g_idle.idle ? g_idle.period_ns : 0;
+        }
+        if (idle_period_ns) {
+            /* A round that lasts long lets this thread look at the platform's events meanwhile. */
+            const auto period = std::chrono::nanoseconds(idle_period_ns);
+            while (!c->finished.wait_for(lock, period, round_over)) {
+                void (*idle)(void *);
+                void *idle_user;
+                {
+                    std::lock_guard<std::mutex> idle_lock(g_idle.mutex);
+                    idle = g_idle.idle;
+                    idle_user = g_idle.user;
+                }
+                if (!idle)
+                    continue;
+                lock.unlock();
+                idle(idle_user);
+                lock.lock();
+            }
+        } else {
+            c->finished.wait(lock, round_over);
+        }
         if (c->exit_requested)
             break;
         /* The round is complete: this thread takes its turn, then the first thread runs again. */
@@ -177,8 +215,10 @@ int zrt_coop_run(ZrtCoop *c) {
         if (c->exit_requested)
             break;
         c->baton = 0;
+        g_holder.store(0, std::memory_order_relaxed);
         c->turn.notify_all();
     }
+    g_holder.store(-1, std::memory_order_relaxed);
     int reason = c->exit_reason;
     lock.unlock();
     /* The game threads never unwind: a session ends with its process. */
@@ -191,6 +231,13 @@ void zrt_coop_set_main_turn(ZrtCoop *c, void (*turn)(void *user), void *user) {
     std::lock_guard<std::mutex> lock(c->mutex);
     c->main_turn = turn;
     c->main_user = user;
+}
+
+void zrt_coop_set_idle(uint64_t period_ns, void (*idle)(void *user), void *user) {
+    std::lock_guard<std::mutex> lock(g_idle.mutex);
+    g_idle.idle = idle;
+    g_idle.user = user;
+    g_idle.period_ns = idle ? period_ns : 0;
 }
 
 void zrt_coop_yield(void) {
@@ -208,6 +255,7 @@ void zrt_coop_yield(void) {
         c->baton = next;
         c->turn.notify_all();
     }
+    g_holder.store(c->baton, std::memory_order_relaxed);
     c->rotations.fetch_add(1, std::memory_order_relaxed);
     c->turn.wait(lock, [&] { return c->baton == t_index || c->exit_requested; });
     if (c->exit_requested)
@@ -234,6 +282,10 @@ int zrt_coop_current(void) {
 
 uint64_t zrt_coop_rotations(const ZrtCoop *c) {
     return c->rotations.load();
+}
+
+int zrt_coop_holder(void) {
+    return g_holder.load(std::memory_order_relaxed);
 }
 
 /* ---- Frame clock ---- */
@@ -268,6 +320,12 @@ struct WorkTimes {
 } g_work;
 
 const size_t kWorkKept = 8192;
+
+/* zrt_clock_counters: running totals, written by the thread that waits for the frames. */
+struct Counters {
+    std::atomic<uint64_t> late_frames{0}, late_fields{0}, slow_frames{0}, restarts{0};
+    std::atomic<uint32_t> last_work_us{0}, last_budget_us{0};
+} g_counters;
 
 } // namespace
 
@@ -306,6 +364,7 @@ void zrt_clock_restart(void) {
         std::lock_guard<std::mutex> lock(g_clock.mutex);
         g_clock.started = false;
     }
+    g_counters.restarts.fetch_add(1, std::memory_order_relaxed);
     /* The pause is not the work of the frame that follows it. */
     std::lock_guard<std::mutex> lock(g_work.mutex);
     g_work.wait_end_ns = 0;
@@ -326,8 +385,10 @@ int zrt_clock_frame_fields(void) {
 void zrt_clock_set_speed(int percent) {
     percent = std::clamp(percent, 10, 1000);
     std::lock_guard<std::mutex> lock(g_clock.mutex);
-    if (g_clock.speed.exchange(percent) != percent)
+    if (g_clock.speed.exchange(percent) != percent) {
         g_clock.started = false;
+        g_counters.restarts.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 int zrt_clock_speed(void) {
@@ -341,6 +402,7 @@ void zrt_clock_set_paused(bool paused) {
     /* A pause holds at once, and a frame allowed by an earlier step is forgotten. */
     g_clock.release_frame = g_clock.frames.load();
     g_clock.started = false;
+    g_counters.restarts.fetch_add(1, std::memory_order_relaxed);
 }
 
 bool zrt_clock_paused(void) {
@@ -356,6 +418,7 @@ void zrt_clock_step(int frames) {
         g_clock.release_frame = now;
     g_clock.release_frame = std::max(g_clock.release_frame.load(), now) + static_cast<uint64_t>(frames);
     g_clock.started = false;
+    g_counters.restarts.fetch_add(1, std::memory_order_relaxed);
 }
 
 bool zrt_clock_holding(void) {
@@ -370,8 +433,19 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
     if (count) {
         uint64_t start = zp_time_ns();
         std::lock_guard<std::mutex> lock(g_work.mutex);
-        if (g_work.wait_end_ns && g_work.us.size() < kWorkKept)
-            g_work.us.push_back(static_cast<uint32_t>(std::min<uint64_t>((start - g_work.wait_end_ns) / 1000, UINT32_MAX)));
+        if (g_work.wait_end_ns) {
+            const uint32_t work_us =
+                static_cast<uint32_t>(std::min<uint64_t>((start - g_work.wait_end_ns) / 1000, UINT32_MAX));
+            if (g_work.us.size() < kWorkKept)
+                g_work.us.push_back(work_us);
+            const uint64_t budget_us =
+                static_cast<uint64_t>(fields_per_frame < 1 ? 1 : fields_per_frame) * g_clock.field_ns / 1000;
+            g_counters.last_work_us.store(work_us, std::memory_order_relaxed);
+            g_counters.last_budget_us.store(static_cast<uint32_t>(std::min<uint64_t>(budget_us, UINT32_MAX)),
+                                            std::memory_order_relaxed);
+            if (work_us > budget_us)
+                g_counters.slow_frames.fetch_add(1, std::memory_order_relaxed);
+        }
     }
     struct WaitEnd {
         ~WaitEnd() {
@@ -440,6 +514,10 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
             uint64_t extra = (over + field_ns - 1) / field_ns;
             if (late)
                 *late = static_cast<int>(extra > 1000 ? 1000 : extra);
+            if (count) {
+                g_counters.late_frames.fetch_add(1, std::memory_order_relaxed);
+                g_counters.late_fields.fetch_add(extra, std::memory_order_relaxed);
+            }
             next_start = deadline + extra * field_ns;
             /* After a long stall the clock starts over instead of catching up. */
             if (extra > 30)
@@ -462,6 +540,20 @@ int zrt_clock_take_work_us(uint32_t *out, int max) {
         std::memcpy(out, g_work.us.data(), static_cast<size_t>(n) * sizeof(uint32_t));
     g_work.us.clear();
     return n;
+}
+
+void zrt_clock_counters(ZrtClockCounters *out) {
+    if (!out)
+        return;
+    out->frames = g_clock.frames.load();
+    out->late_frames = g_counters.late_frames.load(std::memory_order_relaxed);
+    out->late_fields = g_counters.late_fields.load(std::memory_order_relaxed);
+    out->slow_frames = g_counters.slow_frames.load(std::memory_order_relaxed);
+    out->last_work_us = g_counters.last_work_us.load(std::memory_order_relaxed);
+    out->last_budget_us = g_counters.last_budget_us.load(std::memory_order_relaxed);
+    out->restarts = g_counters.restarts.load(std::memory_order_relaxed);
+    out->speed_percent = g_clock.speed.load();
+    out->paused = g_clock.paused.load();
 }
 
 void zrt_clock_wait_frame(int fields_per_frame, int *late) {

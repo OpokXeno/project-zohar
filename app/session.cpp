@@ -1,6 +1,7 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
 #include "debug_wiring.h"
+#include "detector_wiring.h"
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
@@ -79,6 +80,7 @@ struct Session {
     DisplayRuntime *display = nullptr;
     int log = 0;
     bool step = false;
+    bool replay = false; /* a recording plays: like --step, no real-time judgement */
     bool no_input = false; /* the pads stay at rest for the whole run */
     std::string capture_path;
     bool capture_window = false;          /* captures hold the window with the overlay */
@@ -344,6 +346,7 @@ bool pause_while_unfocused(Session *s) {
         return true;
     zlog_write(s->log, ZLOG_INFO, "the window lost the focus: the game pauses until it has it back");
     za_dev_pause_outputs(true);
+    detectors_pause(true);
     bool keep_running = true;
     while (keep_running && s->unfocused && zcfg_get_bool(s->pause_unfocused)) {
         zp_sleep_until_ns(zp_time_ns() + 50000000ull);
@@ -353,6 +356,7 @@ bool pause_while_unfocused(Session *s) {
         settings_autosave_flush(s->autosave);
     }
     za_dev_pause_outputs(false);
+    detectors_pause(false);
     zrt_clock_restart();
     zlog_write(s->log, ZLOG_INFO, "the game goes on");
     return keep_running;
@@ -377,6 +381,7 @@ bool hold_while_paused(Session *s) {
         while (zp_poll_event(&event))
             keep_running = handle_event(s, event) && keep_running;
         debug_hold_turn(s->debug);
+        detectors_held_turn();
         if (!debug_holding(s->debug))
             break;
         if (s->overlay) {
@@ -425,7 +430,8 @@ bool service(void *user) {
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
     perf_stats_turn(s->stats);
-    debug_turn(s->debug, s->step, s->unfocused);
+    debug_turn(s->debug, s->step || s->replay, s->unfocused);
+    detectors_turn();
     /* In a deterministic run the sound follows the frames: what they have lasted is mixed now. */
     if (s->step) {
         za_dev_step_to(zrt_clock_step_ns());
@@ -469,6 +475,7 @@ int app_run_session(const AppArgs &args) {
     Session s;
     s.session_start_ns = zp_time_ns();
     s.step = args.step;
+    s.replay = !args.replay.empty();
     s.no_input = args.no_input;
     s.capture_path = args.capture_path;
     s.capture_window = args.capture_window;
@@ -614,6 +621,13 @@ int app_run_session(const AppArgs &args) {
     s.overlay = debug_overlay(s.debug);
     if (s.overlay)
         zdbg_overlay_set_page(s.overlay, "settings.page.title", draw_settings_page, &s);
+    /* The detectors and the hang watchdog, from the first turn on; their actions can be asked
+     * for on the command line. */
+    DetectorStart detector_start;
+    detector_start.game = game;
+    detector_start.deterministic = args.step || !args.replay.empty();
+    detector_start.has_window = s.window != nullptr;
+    detectors_start(detector_start);
     if (!debug_submit_command_line(s.debug, args.debug_actions))
         return Z_EXIT_ERROR;
     /* The interface language and the overlay's font, followed from now on. */
@@ -673,6 +687,7 @@ int app_run_session(const AppArgs &args) {
      * command line's settings are held for the run and do not reach the file (display.h). */
     s.autosave = settings_autosave_start(settings, settings_path);
     settings_view_init(&s.settings, settings, input, s.autosave, true);
+    detectors_set_settings(s.autosave);
     if (s.overlay && args.settings_page) {
         s.settings.open = args.settings_groups;
         zdbg_overlay_set_page_open(s.overlay, true);
@@ -700,6 +715,7 @@ int app_run_session(const AppArgs &args) {
     if (run.report_path)
         zreport_start(run.report_path, s.render);
     int reason = game->run(&run);
+    detectors_end();
     if (run.report_path)
         zreport_write(reason);
     /* The game's threads are parked now. The render thread draws and shows the last frame

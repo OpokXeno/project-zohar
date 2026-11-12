@@ -138,6 +138,10 @@ int zp_poll_event(ZpEvent *out);
 /* Sleeps until an event of the platform is waiting or the time has gone by, without taking the
  * event (zp_poll_event takes it). Returns 1 when an event is waiting. */
 int zp_wait_event(uint64_t timeout_ns);
+/* Takes the platform's new events into its queue and says whether a request to quit is among
+ * them (the window's close button, a terminate signal), without taking any event: for the thread
+ * of the window while the program's own event handling cannot run. */
+bool zp_quit_waiting(void);
 
 uint64_t zp_time_ns(void); /* monotonic */
 /* Names the calling thread for the system's tools (process monitors, profilers, debuggers). At

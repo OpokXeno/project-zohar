@@ -259,6 +259,16 @@ typedef struct ZrGpuStats {
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };
 /* The counters of the last present or flush of any device. Safe from any thread. */
 void zr_gpu_last_stats(ZrGpuStats *out);
+/* The time spent copying the larger uploads (vertex, index and parameter streams, buffers and
+ * textures, each write of at least ZR_GPU_TIMED_UPLOAD_BYTES), summed over every device since
+ * the start: bytes over time is the rate the upload memory takes data at now, which drops far
+ * below ZR_GPU_SLOW_UPLOAD_MIB_S when that memory lands in the slow mappable window of video
+ * memory. Running totals, read by differences. Safe from any thread. */
+enum { ZR_GPU_TIMED_UPLOAD_BYTES = 32 * 1024 };
+typedef struct ZrGpuUploadTiming {
+    uint64_t writes, bytes, ns;
+} ZrGpuUploadTiming;
+void zr_gpu_upload_timing(ZrGpuUploadTiming *out);
 
 /* ---- Compute ----
  * Work outside the drawing: compute shaders (WGSL) over storage buffers. The calls below are

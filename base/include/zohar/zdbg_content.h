@@ -227,12 +227,31 @@ typedef struct ZdbgDetectorDesc {
 } ZdbgDetectorDesc;
 
 void zdbg_add_detector(const ZdbgDetectorDesc *desc);
-/* Turns one detector off or on (all are on when added). Returns Z_ERROR_NOT_FOUND for an unknown id. */
+/* Turns one detector off or on (all are on when added); switching it on calls its reset. Returns
+ * Z_ERROR_NOT_FOUND for an unknown id. */
 int zdbg_detector_set_enabled(const char *id, bool enabled);
 /* The program calls this once per main turn, while the game's threads are parked. */
 void zdbg_detectors_run(const ZdbgDetectorContext *context);
 /* Calls every detector's reset, after a change that makes what they saw meaningless. */
 void zdbg_detectors_reset(void);
+
+/* A detector as the registry keeps it, for a list of detectors. */
+typedef struct ZdbgDetectorInfo {
+    const char *id, *label_key; /* valid while the detector stays registered */
+    ZdbgAudience audience;
+    unsigned flags;             /* ZDBG_DETECTOR_* */
+    bool enabled;
+    uint64_t fired;             /* times it reported a problem (zdbg_detector_fired) */
+} ZdbgDetectorInfo;
+int zdbg_detector_count(void);
+/* Detector number index (registration order). Main thread. */
+bool zdbg_detector_info(int index, ZdbgDetectorInfo *out);
+/* Whether the detector of this id is on: true for an id that is not registered, so that a check
+ * made outside a detector's turn (a callback of a device) reports by default. Any thread. */
+bool zdbg_detector_enabled(const char *id);
+/* Counts one report of the detector of this id (the Detectors panel shows the count). Any
+ * thread; an unknown id is ignored. */
+void zdbg_detector_fired(const char *id);
 
 /* Removes every panel, action, watch, detector, queued request and record, and sets the
  * allowance back to off: for tests. */

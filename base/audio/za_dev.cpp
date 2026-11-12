@@ -47,6 +47,11 @@ struct Rate {
 /* za_dev_set_silent: the outputs open on the platform library's null device. */
 std::atomic<bool> g_silent{false};
 
+/* za_dev_output_counters */
+struct OutputCounters {
+    std::atomic<uint64_t> requests{0}, late_requests{0}, late_us{0};
+} g_output;
+
 void put_u32(uint8_t *out, uint32_t v) {
     for (int i = 0; i < 4; i++)
         out[i] = static_cast<uint8_t>(v >> (8 * i));
@@ -84,12 +89,21 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional_amount, in
     int frames = additional_amount / 4;
     if (frames <= 0)
         return;
+    const uint64_t start = SDL_GetTicksNS();
     if (d->buffer.size() < static_cast<size_t>(frames) * 2)
         d->buffer.resize(static_cast<size_t>(frames) * 2);
     za_bank_render(d->bank, d->buffer.data(), frames);
     apply_volume(d, frames);
     SDL_PutAudioStreamData(stream, d->buffer.data(), frames * 4);
     d->frames_given.fetch_add(static_cast<uint64_t>(frames));
+    /* Mixing slower than the sound plays leaves the output without sound for the difference. */
+    const uint64_t took = SDL_GetTicksNS() - start;
+    const uint64_t lasts = static_cast<uint64_t>(frames) * 1000000000ull / ZA_DEV_SAMPLE_RATE;
+    g_output.requests.fetch_add(1, std::memory_order_relaxed);
+    if (took > lasts) {
+        g_output.late_requests.fetch_add(1, std::memory_order_relaxed);
+        g_output.late_us.fetch_add((took - lasts) / 1000, std::memory_order_relaxed);
+    }
 }
 
 } // namespace
@@ -139,6 +153,14 @@ ZaDevice *za_dev_open(ZaBank *bank) {
     }
     SDL_ResumeAudioStreamDevice(d->stream);
     return d;
+}
+
+void za_dev_output_counters(ZaDevOutputCounters *out) {
+    if (!out)
+        return;
+    out->requests = g_output.requests.load(std::memory_order_relaxed);
+    out->late_requests = g_output.late_requests.load(std::memory_order_relaxed);
+    out->late_us = g_output.late_us.load(std::memory_order_relaxed);
 }
 
 void za_dev_set_silent(bool silent) {

@@ -38,6 +38,16 @@ void za_dev_set_rate(double ratio);
  * affected. */
 void za_dev_pause_outputs(bool paused);
 
+/* How the system outputs kept up, summed over every output since the start: the times the system
+ * asked for sound, and those where mixing took longer than the sound it made, so that the output
+ * ran dry meanwhile and played a gap. Running totals, read by differences. Any thread. */
+typedef struct ZaDevOutputCounters {
+    uint64_t requests;      /* calls of the system for more sound */
+    uint64_t late_requests; /* of them, mixed slower than they play */
+    uint64_t late_us;       /* the sum of the time by which those were late */
+} ZaDevOutputCounters;
+void za_dev_output_counters(ZaDevOutputCounters *out);
+
 /* ---- Silent output, for hidden runs ----
  * Chosen before the first za_dev_open, it makes the system outputs consume the mix at the real
  * rate without playing it anywhere: the platform library's null output takes the place of the
