@@ -37,7 +37,24 @@ struct DisplayOptions {
     ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
     ZcfgOption *vertex_stage = nullptr;    /* ZR_VERTEX_STAGE_, applied at the next frame */
+    ZcfgOption *resolution = nullptr;      /* DISPLAY_RESOLUTION_, applied at the next frame */
 };
+
+/* The values of video.resolution, the internal resolution, in the order of the setting. */
+enum {
+    DISPLAY_RESOLUTION_240P = 0,
+    DISPLAY_RESOLUTION_ORIGINAL = 1,
+    DISPLAY_RESOLUTION_480P = 2,
+    DISPLAY_RESOLUTION_720P = 3,
+    DISPLAY_RESOLUTION_1080P = 4,
+    DISPLAY_RESOLUTION_1440P = 5,
+    DISPLAY_RESOLUTION_2160P = 6,
+    DISPLAY_RESOLUTION_WINDOW = 7,
+    DISPLAY_RESOLUTION_COUNT = 8
+};
+/* The size a video.resolution value asks the render context for (zr_context_set_resolution):
+ * 0 x 0 for the original, ZR_RESOLUTION_WINDOW for the window, else the lines' 4:3 size. */
+void display_resolution_size(int value, int *width, int *height);
 
 /* Registers the options in the registry (once per registry) and returns them. */
 void display_register_options(ZcfgRegistry *r, DisplayOptions *out);
@@ -92,6 +109,7 @@ void display_set_scale(DisplayRuntime *d, int scale);           /* ZR_SCALE_ */
 void display_set_integer_aspect(DisplayRuntime *d, int aspect); /* ZR_ASPECT_ */
 void display_set_filter(DisplayRuntime *d, int filter);         /* ZR_PRESENT_ */
 void display_set_line_blend(DisplayRuntime *d, int mode);       /* ZR_LINE_BLEND_ */
+void display_set_resolution(DisplayRuntime *d, int value);      /* DISPLAY_RESOLUTION_ */
 /* The next window mode: windowed, borderless, exclusive (the F11 key). */
 void display_cycle_window_mode(DisplayRuntime *d);
 /* True while the stage chosen in video.vertex_stage cannot run on this session's graphics card

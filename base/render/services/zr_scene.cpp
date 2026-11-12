@@ -601,6 +601,7 @@ struct Scene {
     std::vector<float> tex_t;
     std::vector<float> colors; /* blended vertex colors, 4 per vertex */
     std::vector<Zr2dVertex> strip, second;
+    std::vector<float> xy; /* positions with their fraction, 2 per vertex (zr_frame_unsnapped) */
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
     std::vector<uint8_t> clip, skip;
     std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
@@ -1070,7 +1071,7 @@ void stage_normalize(float *normals, uint32_t count) {
  * clip matrix with its clip test, the divide, the screen position in sixteenths of a pixel,
  * the depth, the texture coordinates and the fog. clip[i] is not 0 for a vertex outside
  * the clip volume. */
-void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip) {
+void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip, float *xy = nullptr) {
     const float *m = in.clip_matrix;
     const ZrViewParams &view = *in.view;
     const int32_t origin_x = static_cast<int32_t>(view.draw_origin[0] * 16.0f);
@@ -1111,6 +1112,12 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
             sy = 1.0e6f;
         v.x = static_cast<int32_t>(sx * 16.0f) - origin_x;
         v.y = static_cast<int32_t>(sy * 16.0f) - origin_y;
+        if (xy) {
+            /* A raised internal resolution keeps the position's fraction: the drawing offset is
+             * taken off the unrounded position, in the order the card's stage does it. */
+            xy[i * 2] = sx - static_cast<float>(origin_x) * 0.0625f;
+            xy[i * 2 + 1] = sy - static_cast<float>(origin_y) * 0.0625f;
+        }
         v.z = !(sz > 0.0f) ? 0u : sz >= 16777215.0f ? 0xFFFFFFu : static_cast<uint32_t>(sz);
         /* The original writes s * Q, t * Q and Q. The frame takes s and t with Q beside them,
          * which is the same interpolation. */
@@ -2470,7 +2477,12 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             scene.highlight.resize(n);
         if (second_strip)
             scene.second.resize(n);
-        stage_positions(in, n, scene.strip.data(), scene.clip.data());
+        float *xy = nullptr;
+        if (zr_frame_unsnapped(f)) {
+            scene.xy.assign(static_cast<size_t>(n) * 2, 0.0f);
+            xy = scene.xy.data();
+        }
+        stage_positions(in, n, scene.strip.data(), scene.clip.data(), xy);
         stage_colors(in, n, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
                      reflect ? scene.second.data() : nullptr);
         const uint8_t *skip = nullptr;
@@ -2490,6 +2502,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             cf.expected_flags.resize(at + n);
             for (uint32_t i = 0; i < n; i++) {
                 zr_frame_convert(&scene.strip[i], &cf.expected[at + i]);
+                if (xy && !scene.clip[i]) {
+                    cf.expected[at + i].x = xy[i * 2];
+                    cf.expected[at + i].y = xy[i * 2 + 1];
+                }
                 cf.expected_flags[at + i] = static_cast<uint8_t>((scene.clip[i] ? 1 : 0) | (skip && skip[i] ? 2 : 0));
             }
             if (card_second != zr_vstage::kNone) {
@@ -2502,6 +2518,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                             second.rgba = scene.highlight[i];
                     }
                     zr_frame_convert(&second, &cf.expected_second[card_second + i]);
+                    if (xy && !scene.clip[i]) {
+                        cf.expected_second[card_second + i].x = xy[i * 2];
+                        cf.expected_second[card_second + i].y = xy[i * 2 + 1];
+                    }
                 }
             }
         }
@@ -2517,7 +2537,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         record->drawn = 1;
         zr_frame_scene_state(f, &state);
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
-                               static_cast<int>(scene.triangles.size()));
+                               static_cast<int>(scene.triangles.size()), xy);
         stats.draws++;
 
         /* The second strip goes over the first: the same vertices with the color of the
@@ -2533,7 +2553,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             /* The clip and face tests are the same, so are the triangles. */
             zr_frame_scene_state(f, &second_state);
             zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
-                                   static_cast<int>(scene.triangles.size()));
+                                   static_cast<int>(scene.triangles.size()), xy);
             stats.draws++;
             if (reflect)
                 stats.reflection_strips++;

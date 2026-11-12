@@ -23,6 +23,10 @@ const char *const kIntegerAspects[] = {"4:3", "square", "640x448", "whole-pair"}
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
+const char *const kResolutions[] = {"240p", "original", "480p", "720p", "1080p", "1440p", "4k", "window"};
+static_assert(sizeof(kResolutions) / sizeof(kResolutions[0]) == DISPLAY_RESOLUTION_COUNT, "one name per value");
+/* The lines of each value of video.resolution: 0 for the original, -1 for the window. */
+const int kResolutionLines[DISPLAY_RESOLUTION_COUNT] = {240, 0, 480, 720, 1080, 1440, 2160, -1};
 static_assert(sizeof(kVertexStages) / sizeof(kVertexStages[0]) == ZR_VERTEX_STAGE_COUNT, "one name per stage");
 
 /* The session's stage differs from the chosen one (display_vertex_stage_replaced). */
@@ -141,6 +145,29 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "with its own arithmetic, lighter still for weak and built-in graphics; a few pixels may differ by a shade "
         "and small decals on the floor may sparkle faintly for a frame. A graphics card that cannot do it leaves "
         "the work to the processor, and this page says so. Applies at the next frame.");
+    now.description_key = "settings.video.resolution";
+    o->resolution = describe(
+        zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions, DISPLAY_RESOLUTION_COUNT,
+                           &now),
+        "The internal resolution: how many pixels the game's picture is drawn with. original: the console's 512 x 448, "
+        "exactly as the original. 240p to 4k: that many lines and the width of a 4:3 picture with square pixels "
+        "(240p 320 x 240, 480p 640 x 480, 720p 960 x 720, 1080p 1440 x 1080, 1440p 1920 x 1440, 4k 2880 x 2160). "
+        "window: one pixel for each pixel of the picture's place in the window, following the window's size. The "
+        "models, effects and text are drawn at that size, not enlarged: edges get finer, textures keep their own "
+        "detail. The picture is then fitted to the window by video.scale and video.filter (not needed with window). "
+        "Higher sizes need more of the graphics card; a size it cannot make falls back to the original and the log "
+        "says so. Applies at the next frame.");
+}
+
+void display_resolution_size(int value, int *width, int *height) {
+    *width = *height = ZR_RESOLUTION_ORIGINAL;
+    if (value < 0 || value >= DISPLAY_RESOLUTION_COUNT)
+        return;
+    const int lines = kResolutionLines[value];
+    if (lines < 0)
+        *width = *height = ZR_RESOLUTION_WINDOW;
+    else if (lines > 0)
+        zr_resolution_for_lines(lines, width, height);
 }
 
 bool display_parse_resolution(const char *text, int *width, int *height, int *refresh_millihertz) {
@@ -321,6 +348,21 @@ void apply_vertex_stage(void *user) {
                use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.vertex_stage, asked) : "");
 }
 
+void apply_resolution(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || !d->options.resolution)
+        return;
+    const int value = zcfg_get_int(d->options.resolution);
+    int width = 0, height = 0;
+    display_resolution_size(value, &width, &height);
+    zr_context_set_resolution(d->render, width, height);
+    if (width > 0)
+        zlog_write(d->log, ZLOG_INFO, "internal resolution %s: %d x %d", zcfg_enum_name(d->options.resolution, value),
+                   width, height);
+    else
+        zlog_write(d->log, ZLOG_INFO, "internal resolution %s", zcfg_enum_name(d->options.resolution, value));
+}
+
 void apply_window(void *user) {
     DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
     if (d->stopped || d->applying_window)
@@ -362,6 +404,10 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     if (o.vertex_stage) {
         zcfg_on_change(o.vertex_stage, apply_vertex_stage, d);
         apply_vertex_stage(d);
+    }
+    if (o.resolution) {
+        zcfg_on_change(o.resolution, apply_resolution, d);
+        apply_resolution(d);
     }
     for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
         zcfg_on_change(option, apply_window, d);
@@ -426,6 +472,10 @@ void display_set_filter(DisplayRuntime *d, int filter) {
 
 void display_set_line_blend(DisplayRuntime *d, int mode) {
     zcfg_set_int(d->options.line_blend, mode);
+}
+
+void display_set_resolution(DisplayRuntime *d, int value) {
+    zcfg_set_int(d->options.resolution, value);
 }
 
 bool display_vertex_stage_replaced() {

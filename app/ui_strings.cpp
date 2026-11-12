@@ -1374,6 +1374,16 @@ const ZstrEntry kStrings[] = {
     {"x1.pick.tag.text", "Text"},
     {"x1.pick.tag.fade", "Global fade"},
     {"x1.pick.tag.final", "Final packets of the frame (the game's own last drawing)"},
+    /* The internal resolution (video.resolution). */
+    {"settings.video.resolution.label", "Internal resolution"},
+    {"settings.video.resolution.choice.240p", "240p (320 x 240)"},
+    {"settings.video.resolution.choice.original", "original (512 x 448)"},
+    {"settings.video.resolution.choice.480p", "480p (640 x 480)"},
+    {"settings.video.resolution.choice.720p", "720p (960 x 720)"},
+    {"settings.video.resolution.choice.1080p", "1080p (1440 x 1080)"},
+    {"settings.video.resolution.choice.1440p", "1440p (1920 x 1440)"},
+    {"settings.video.resolution.choice.4k", "4K (2880 x 2160)"},
+    {"settings.video.resolution.choice.window", "window (one pixel per screen pixel)"},
 };
 
 const char kLanguageFolder[] = "lang";

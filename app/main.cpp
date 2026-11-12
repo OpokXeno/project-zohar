@@ -78,6 +78,7 @@ const char *display_option_key(const char *flag) {
         {"--integer-aspect", "video.integer_aspect"},
         {"--filter", "video.filter"},
         {"--line-blend", "video.line_blend"},
+        {"--resolution", "video.resolution"},
     };
     for (const auto &entry : kFlags) {
         if (!std::strcmp(flag, entry[0]))
@@ -178,6 +179,8 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --integer-aspect A     4:3, square, 640x448 or whole-pair (video.integer_aspect)\n"
                      "  --filter F             nearest, linear or sharp (video.filter)\n"
                      "  --line-blend M         game, off or on (video.line_blend)\n"
+                     "  --resolution R         internal resolution: 240p, original, 480p, 720p, 1080p, 1440p, 4k\n"
+                     "                         or window (video.resolution)\n"
                      "  --help                 show this text\n"
                      "\n"
                      "Example of a fast check of a recording:\n"

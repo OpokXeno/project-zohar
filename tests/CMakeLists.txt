@@ -1155,6 +1155,17 @@ foreach(backend default gl)
     set_tests_properties(test_zr_views_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 endforeach()
 
+# The internal resolution: the size choice, the window followed, the fallback, and known pictures
+# at the original, raised and lowered sizes (edges, atlas pieces, a shifted copy, lines, read-back,
+# the debug views and pick), without a window.
+add_executable(test_zr_resolution test_zr_resolution.cpp)
+target_link_libraries(test_zr_resolution PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_resolution PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+foreach(backend default gl)
+    add_test(NAME test_zr_resolution_${backend} COMMAND test_zr_resolution ${CMAKE_CURRENT_BINARY_DIR} ${backend})
+    set_tests_properties(test_zr_resolution_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+endforeach()
+
 # The pick tool: hit tests of world shapes on a synthetic view, the world point of a pixel, and the
 # pick pass over a known frame read back without a window, with the tool's actions.
 add_executable(test_zdbg_pick test_zdbg_pick.cpp)

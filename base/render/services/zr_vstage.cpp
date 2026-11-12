@@ -364,6 +364,7 @@ void execute_before(Context *c, Frame *f) {
     w[kHeadVertices] = f->vertices;
     w[kHeadRunCount] = static_cast<uint32_t>(f->runs.size() / kRunWords);
     w[kHeadSeconds] = f->seconds;
+    w[kHeadFlags] = f->no_snap ? 1u : 0u;
     grow(d, c->params, w.size() * 4, 0);
     if (!c->params)
         return;

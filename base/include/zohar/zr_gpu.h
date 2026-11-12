@@ -184,9 +184,10 @@ typedef struct ZrGpuPresentDesc {
     int dest_x, dest_y, dest_w, dest_h; /* rectangle of the window in pixels, 0 size = whole window */
     const ZrGpuUiList *ui;              /* may be null */
     /* The picture is mixed with a copy of itself moved up by blend_lines rows of the game
-     * target, the copy with the share blend_copy (0 to 1). Below the copy's last row it adds
-     * black. 0 lines for the picture alone. */
-    int blend_lines;
+     * target (a fraction for a target larger than the game's drawing space, sampled with the
+     * present filter), the copy with the share blend_copy (0 to 1). Below the copy's last row it
+     * adds black. 0 lines for the picture alone. */
+    float blend_lines;
     float blend_copy;
 } ZrGpuPresentDesc;
 
@@ -213,6 +214,22 @@ int zr_gpu_present_mode(ZrGpuDevice *d);
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage);
 void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
+/* zr_gpu_texture_create for a large target whose creation may fail: null when the size is above
+ * the device's limit or the device reports an error (out of memory) while creating it.
+ * ZOHAR_GPU_TARGET_LIMIT=N in the environment refuses more than N pixels (for tests). */
+ZrGpuTexture *zr_gpu_texture_try_create(ZrGpuDevice *d, int width, int height, int format, int usage);
+/* The drawing space of a target: draws into it take positions, and scissor rectangles, in a space
+ * of this size, which the device maps onto the whole texture, so a target larger than the space
+ * rasterises the same drawing at its own pixel count. A texture starts with its own size as its
+ * space (one unit per pixel). */
+void zr_gpu_texture_set_space(ZrGpuTexture *t, int width, int height);
+void zr_gpu_texture_space(const ZrGpuTexture *t, int *width, int *height);
+/* The point sampling bias of a target whose side has target pixels for space units, in units of
+ * the drawing space: a sample that lies exactly on a texel border takes the texel after it. At
+ * one pixel per unit it is a thirty-second; another scale places the samples at multiples of
+ * gcd(space, target) / target from the whole units, and the bias is a quarter of that, so that
+ * it settles exact borders and moves no other sample across one. */
+float zr_gpu_tie_bias(int target, int space);
 /* Writes a rectangle of RGBA pixels, row by row without padding. */
 void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height, const void *pixels);
 

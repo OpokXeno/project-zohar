@@ -6,6 +6,7 @@ struct Draw {
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
     flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
+    space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
 }
 
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -29,8 +30,11 @@ struct VertexOut {
 @vertex
 fn vs_main(in: VertexIn) -> VertexOut {
     var out: VertexOut;
-    let px = in.position.x + draw.target_size.z;
-    let py = in.position.y + draw.target_size.z;
+    // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
+    // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
+    // original's did, and a larger target samples between them.
+    let px = in.position.x * draw.space.x + draw.target_size.z;
+    let py = in.position.y * draw.space.y + draw.target_size.z;
     let ndc = vec2f(px / draw.target_size.x * 2.0 - 1.0, 1.0 - py / draw.target_size.y * 2.0);
     // Dividing by a power of two keeps every 24-bit depth value exact.
     let depth = in.position.z / 16777216.0;
@@ -60,7 +64,9 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
     // With point sampling the original takes the texel that contains the coordinate, and its
     // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
     // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
-    let bias = vec2f(draw.target_size.w) / vec2f(textureDimensions(tex));
+    // A target of another size than its drawing space has a bias per direction in space.zw
+    // (zr_gpu_tie_bias) and none in target_size.w.
+    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
     let texel = textureSample(tex, samp, in.uv + bias);
     // Vertex color and texel alpha as 0..255 values.
     let cf = in.color.rgb * 255.0;

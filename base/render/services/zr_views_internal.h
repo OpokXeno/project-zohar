@@ -59,6 +59,10 @@ struct Kept {
 struct State;
 State *create(ZrGpuDevice *gpu);
 void destroy(State *s);
+/* The size of the game target (the internal resolution). The views' own targets take it, with
+ * the game's drawing space, and a kept frame of another size is let go. On the thread that
+ * executes frames. */
+void set_size(State *s, int width, int height);
 /* What frames are kept for now. Any thread. */
 Level level(const State *s);
 

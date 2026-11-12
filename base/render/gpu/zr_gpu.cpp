@@ -9,6 +9,7 @@
 #include <webgpu/wgpu.h>
 
 #include <algorithm>
+#include <numeric>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -37,6 +38,7 @@ struct DrawUniform {
     float fog_color[4];
     uint32_t modes[4];
     uint32_t flags[4];
+    float space[4]; /* target pixels per unit of the drawing space, x and y */
 };
 
 /* The presentation pass's parameters (struct Blit of present.wgsl). */
@@ -131,6 +133,7 @@ struct ZrGpuTexture {
     WGPUTextureView view = nullptr;
     WGPUTextureView depth_view = nullptr; /* the depth alone, of a sampled depth and mask texture */
     int width = 0, height = 0, format = 0, usage = 0;
+    int space_width = 0, space_height = 0; /* zr_gpu_texture_set_space */
     WGPUBindGroup bind_groups[kSamplerCount] = {};
 };
 
@@ -1826,6 +1829,8 @@ ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int f
     }
     t->width = width;
     t->height = height;
+    t->space_width = width;
+    t->space_height = height;
     t->format = format;
     t->usage = usage;
     d->live_textures++;
@@ -1853,6 +1858,49 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
     d->live_textures--;
     d->live_texture_bytes -= static_cast<uint64_t>(t->width) * static_cast<uint64_t>(t->height) * 4;
     delete t;
+}
+
+void zr_gpu_texture_set_space(ZrGpuTexture *t, int width, int height) {
+    if (!t)
+        return;
+    t->space_width = width > 0 ? width : t->width;
+    t->space_height = height > 0 ? height : t->height;
+}
+
+float zr_gpu_tie_bias(int target, int space) {
+    if (target <= 0 || space <= 0 || target == space)
+        return 1.0f / 32.0f;
+    const int g = std::gcd(target, space);
+    return std::min(1.0f / 32.0f, static_cast<float>(g) / static_cast<float>(target) / 4.0f);
+}
+
+void zr_gpu_texture_space(const ZrGpuTexture *t, int *width, int *height) {
+    if (width)
+        *width = t->space_width;
+    if (height)
+        *height = t->space_height;
+}
+
+ZrGpuTexture *zr_gpu_texture_try_create(ZrGpuDevice *d, int width, int height, int format, int usage) {
+    if (width <= 0 || height <= 0 || static_cast<uint32_t>(width) > d->info.max_texture_size ||
+        static_cast<uint32_t>(height) > d->info.max_texture_size)
+        return nullptr;
+    /* ZOHAR_GPU_TARGET_LIMIT=N refuses targets of more than N pixels, as a card short of memory
+     * would: for tests of the fallback. */
+    if (const char *limit = std::getenv("ZOHAR_GPU_TARGET_LIMIT")) {
+        if (static_cast<int64_t>(width) * height > std::atoll(limit))
+            return nullptr;
+    }
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_OutOfMemory);
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+    ZrGpuTexture *t = zr_gpu_texture_create(d, width, height, format, usage);
+    const bool valid = scope_passed(d);
+    const bool memory = scope_passed(d);
+    if (!valid || !memory) {
+        zr_gpu_texture_destroy(d, t);
+        return nullptr;
+    }
+    return t;
 }
 
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height) {
@@ -1939,10 +1987,22 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     if (!params)
         params = &defaults;
     DrawUniform u = {};
-    u.target_size[0] = static_cast<float>(d->pass_color->width);
-    u.target_size[1] = static_cast<float>(d->pass_color->height);
+    const ZrGpuTexture *pc = d->pass_color;
+    const bool spaced = pc->space_width != pc->width || pc->space_height != pc->height;
+    u.target_size[0] = static_cast<float>(pc->width);
+    u.target_size[1] = static_cast<float>(pc->height);
     u.target_size[2] = 0.5f;
-    u.target_size[3] = (texture && !(sampler & ZR_SAMPLER_LINEAR)) ? 1.0f / 32.0f : 0.0f;
+    u.space[0] = spaced ? static_cast<float>(static_cast<double>(pc->width) / pc->space_width) : 1.0f;
+    u.space[1] = spaced ? static_cast<float>(static_cast<double>(pc->height) / pc->space_height) : 1.0f;
+    /* With point sampling a sample that lies exactly on a texel border takes the texel after it.
+     * At one target pixel per unit the samples of a sprite drawn one texel per pixel all lie on
+     * borders, and a thirty-second of a texel settles them. A target of another size gets a bias
+     * per direction that is smaller than its samples' distance from a border (zr_gpu_tie_bias),
+     * in texels for the sprites that zr_2d_sprite draws one texel per unit. */
+    const bool point = texture && !(sampler & ZR_SAMPLER_LINEAR);
+    u.target_size[3] = point && !spaced ? 1.0f / 32.0f : 0.0f;
+    u.space[2] = point && spaced ? zr_gpu_tie_bias(pc->width, pc->space_width) : 0.0f;
+    u.space[3] = point && spaced ? zr_gpu_tie_bias(pc->height, pc->space_height) : 0.0f;
     u.fog_color[0] = params->fog_r / 255.0f;
     u.fog_color[1] = params->fog_g / 255.0f;
     u.fog_color[2] = params->fog_b / 255.0f;
@@ -1970,6 +2030,22 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     cmd.sy = params->scissor_y;
     cmd.sw = params->scissor_w;
     cmd.sh = params->scissor_h;
+    if (cmd.scissor && spaced) {
+        /* The pixels whose samples lie inside the rectangle of the drawing space: a target pixel
+         * k samples the space at k * space / size, so the rectangle [x, x + w) holds the pixels
+         * from ceil(x * size / space) to ceil((x + w) * size / space). */
+        auto edge = [](int64_t v, int size, int space) {
+            const int64_t n = v * size;
+            return static_cast<int>(n >= 0 ? (n + space - 1) / space : -((-n) / space));
+        };
+        const int x0 = edge(cmd.sx, pc->width, pc->space_width), x1 = edge(int64_t(cmd.sx) + cmd.sw, pc->width, pc->space_width);
+        const int y0 = edge(cmd.sy, pc->height, pc->space_height),
+                  y1 = edge(int64_t(cmd.sy) + cmd.sh, pc->height, pc->space_height);
+        cmd.sx = x0;
+        cmd.sy = y0;
+        cmd.sw = x1 - x0;
+        cmd.sh = y1 - y0;
+    }
     cmd.blend_constant = std::min(params->fix / 128.0f, 1.0f);
     cmd.vertex_buffer = vertex_buffer;
     cmd.index_buffer = index_buffer;
@@ -2235,7 +2311,7 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
         blit.dest[1] = static_cast<float>(h);
         blit.dest[2] = static_cast<float>(filter);
         if (desc && desc->blend_lines > 0 && desc->blend_copy > 0.0f) {
-            blit.blend[0] = static_cast<float>(desc->blend_lines);
+            blit.blend[0] = desc->blend_lines;
             blit.blend[1] = std::min(desc->blend_copy, 1.0f);
         }
         wgpuQueueWriteBuffer(d->queue, d->blit_uniform_buffer, 0, &blit, sizeof(blit));

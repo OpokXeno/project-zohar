@@ -117,7 +117,8 @@ typedef struct ZrContextDesc {
 } ZrContextDesc;
 
 /* Presentation. The game target is 512 x 448 pixels meant for a 4:3 display, so its pixels are
- * 7/6 times wider than tall. Space around the picture is black. */
+ * 7/6 times wider than tall (at another internal resolution it has the chosen size and is shown in
+ * the same rectangle). Space around the picture is black. */
 enum {
     ZR_SCALE_FIT = 0,           /* the largest 4:3 picture that fits */
     ZR_SCALE_INTEGER = 1,       /* whole factors only, in the proportions of integer_aspect */
@@ -151,6 +152,36 @@ typedef struct ZrPresentOptions {
 /* The rectangle of a window of the given size that the picture takes: out gets x, y, width
  * and height. For tests and the input mapping of tools. */
 void zr_present_rect(int window_width, int window_height, int scale_mode, int integer_aspect, int out[4]);
+
+/* Internal resolution. The game draws in the ZR_GAME_WIDTH by ZR_GAME_HEIGHT drawing space and
+ * never learns the size of the target: the services map that space onto a game target of the
+ * chosen size and rasterise every draw there, scene and 2D alike, so the picture has that many
+ * pixels of its own. The original size keeps everything as it was (the default). The picture is
+ * meant for a display of the proportions ZR_PICTURE_ASPECT_X : ZR_PICTURE_ASPECT_Y, and a size
+ * given by its lines takes the width those proportions need with square pixels. */
+#define ZR_PICTURE_ASPECT_X 4
+#define ZR_PICTURE_ASPECT_Y 3
+enum {
+    ZR_RESOLUTION_ORIGINAL = 0, /* 512 x 448 */
+    ZR_RESOLUTION_WINDOW = -1   /* the size of the picture's rectangle in the window */
+};
+/* The largest game target in pixels (about 3840 x 2880). A larger size is reduced in proportion. */
+#define ZR_RESOLUTION_MAX_PIXELS (3840 * 2880)
+/* The target size for a picture of the given lines: width = lines * ZR_PICTURE_ASPECT_X /
+ * ZR_PICTURE_ASPECT_Y, rounded to whole pixels. */
+void zr_resolution_for_lines(int lines, int *width, int *height);
+/* The game target size for a choice: width and height as given to zr_context_set_resolution, the
+ * picture's rectangle in the window (for ZR_RESOLUTION_WINDOW) and the largest side the device
+ * takes. The result is at least 1 x 1, at most max_side a side and ZR_RESOLUTION_MAX_PIXELS in
+ * all (reduced in proportion). Returns 1 when the size was reduced by a limit. */
+int zr_resolution_choose(int width, int height, int rect_width, int rect_height, int max_side, int out[2]);
+/* Chooses the game target's size: ZR_RESOLUTION_ORIGINAL (0, 0), ZR_RESOLUTION_WINDOW for the
+ * picture's rectangle (followed when the window or the scale mode changes), or a size in pixels.
+ * Applies from the next frame begun. A size the device cannot make gives the original size and a
+ * line in the log, and is not tried again until another size is chosen. */
+void zr_context_set_resolution(ZrContext *c, int width, int height);
+/* The size of the game target of the last executed frame (the original size before the first). */
+void zr_context_resolution(ZrContext *c, int *width, int *height);
 
 ZrContext *zr_context_create(const ZrContextDesc *desc);
 void zr_context_destroy(ZrContext *c);
@@ -232,8 +263,16 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count); /* pairs */
 
 /* Copies the game target as it is at this point of the frame into a capture slot. */
 void zr_target_capture(ZrFrame *f, int slot);
-/* Reads pixels of the last executed frame's game target. Waits for submitted frames first. */
+/* Reads pixels of the last executed frame's game target in the game's picture units: x, y, width
+ * and height are pixels of the ZR_GAME_WIDTH by ZR_GAME_HEIGHT picture whatever the internal
+ * resolution. A larger target gives, for each picture pixel, the target pixel whose sample lies
+ * nearest to that pixel's own sample point (zr_target_pixel): what the original rasterised there,
+ * without any filtering. Waits for submitted frames first. For the game's own read-backs. */
 int zr_target_read(ZrContext *c, int x, int y, int width, int height, void *rgba_out);
+/* The pixel of a target of target_size that samples the drawing space nearest to the point
+ * position (in units of a drawing space of space_size): floor(position * target / space + 1/2),
+ * clamped to the target. */
+int zr_target_pixel(double position, int space_size, int target_size);
 
 /* What zr_target_read_from and zr_target_size address. */
 enum {
@@ -244,14 +283,18 @@ enum {
     /* The picture of the debug views (zr_views.h) when a view is on, else ZR_SOURCE_SHOWN */
     ZR_SOURCE_VIEW = 4
 };
-/* Reads pixels of a source as RGBA bytes, row by row from the top. Alpha is as the target
- * stores it: 255 for the original's 128. Waits for submitted frames first. Z_ERROR_RANGE for
- * a source that does not exist or a rectangle outside it. For tests and screenshots. */
+/* Reads pixels of a source as RGBA bytes, row by row from the top, in the source's own pixels (a
+ * game target of a raised internal resolution has more than the picture: zr_target_size).
+ * Alpha is as the target stores it: 255 for the original's 128. Waits for submitted frames
+ * first. Z_ERROR_RANGE for a source that does not exist or a rectangle outside it. For tests and
+ * screenshots. */
 int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out);
 int zr_target_size(ZrContext *c, int source, int index, int *width, int *height);
 
 /* The auxiliary target: between begin and end the frame's clears and draws (2D and scene) go
- * to an off-screen target of the given size, in that target's own pixel coordinates, with its
+ * to an off-screen target of the given size, in that target's own pixel coordinates (at a raised
+ * internal resolution the target has the size times the game target's scale in each direction,
+ * and the given size stays its drawing space), with its
  * own depth and mask. It starts empty at each begin: color and alpha 0, farthest depth, mask
  * clear. After the end, draws go to the game target again and ZR_TEXTURE_AUX in a state
  * samples the picture, in this frame and in later ones until the next begin. A begin with

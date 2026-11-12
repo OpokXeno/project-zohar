@@ -74,6 +74,8 @@ struct Geometry {
 
 struct State {
     ZrGpuDevice *gpu = nullptr;
+    /* The game target's size, which the views' targets take (set_size). */
+    int width = ZR_GAME_WIDTH, height = ZR_GAME_HEIGHT;
     std::atomic<int> level{kNone};
     /* Executed frames still to keep with every view off (zr_views_keep_frames). */
     std::atomic<int> lease{0};
@@ -171,21 +173,37 @@ Level level(const State *s) {
 
 namespace {
 
-ZrGpuTexture *color_target(ZrGpuDevice *d, ZrGpuTexture *&t) {
-    if (!t)
-        t = zr_gpu_texture_create(d, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_RGBA8,
-                                  ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE |
-                                      ZR_GPU_USAGE_COPY_DEST);
+/* A target of the views at the game target's size, with the game's drawing space. */
+ZrGpuTexture *view_target(State &s, ZrGpuTexture *&t, int format, int usage) {
+    if (!t) {
+        const bool original = s.width == ZR_GAME_WIDTH && s.height == ZR_GAME_HEIGHT;
+        t = original ? zr_gpu_texture_create(s.gpu, s.width, s.height, format, usage)
+                     : zr_gpu_texture_try_create(s.gpu, s.width, s.height, format, usage);
+        zr_gpu_texture_set_space(t, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+    }
     return t;
 }
 
+ZrGpuTexture *color_target(State &s, ZrGpuTexture *&t) {
+    return view_target(s, t, ZR_GPU_FORMAT_RGBA8,
+                       ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST);
+}
+
+ZrGpuTexture *depth_target(State &s, ZrGpuTexture *&t) {
+    return view_target(s, t, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+}
+
 bool targets_ready(State &s) {
-    color_target(s.gpu, s.work);
-    color_target(s.gpu, s.out);
-    if (!s.depth)
-        s.depth = zr_gpu_texture_create(s.gpu, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_DEPTH24_STENCIL8,
-                                        ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    color_target(s, s.work);
+    color_target(s, s.out);
+    depth_target(s, s.depth);
     return s.work && s.out && s.depth;
+}
+
+/* The pixel of the views' targets that shows the picture pixel (x, y). */
+size_t pixel_at(const State &s, int x, int y) {
+    const int tx = zr_target_pixel(x, ZR_GAME_WIDTH, s.width), ty = zr_target_pixel(y, ZR_GAME_HEIGHT, s.height);
+    return (static_cast<size_t>(ty) * static_cast<size_t>(s.width) + static_cast<size_t>(tx)) * 4;
 }
 
 } // namespace
@@ -202,8 +220,30 @@ Kept *begin_keep(State *s) {
     return &k;
 }
 
+void set_size(State *s, int width, int height) {
+    if (!s || (width == s->width && height == s->height))
+        return;
+    std::lock_guard<std::mutex> lock(s->kept_mutex);
+    for (ZrGpuTexture **t : {&s->start, &s->work, &s->out, &s->depth, &s->compose, &s->pick_ids, &s->pick_depth,
+                             &s->pick_packed, &s->marked}) {
+        zr_gpu_texture_destroy(s->gpu, *t);
+        *t = nullptr;
+    }
+    for (ZrGpuTexture *&t : s->captures) {
+        zr_gpu_texture_destroy(s->gpu, t);
+        t = nullptr;
+    }
+    s->width = width;
+    s->height = height;
+    s->shown = nullptr;
+    s->pick_ready = false;
+    s->has_kept = false;
+    s->kept = Kept{};
+    s->kept_generation++;
+}
+
 void keep_start_picture(State *s, ZrGpuTexture *target) {
-    if (color_target(s->gpu, s->start))
+    if (color_target(*s, s->start))
         zr_gpu_copy(s->gpu, target, s->start);
 }
 
@@ -514,7 +554,7 @@ void render(State &s, const ZrViewSettings &st) {
         case Op::Capture:
             if (in_aux || r.capture_slot < 0 || r.capture_slot >= ZR_CAPTURE_SLOTS)
                 break;
-            if (color_target(d, s.captures[r.capture_slot])) {
+            if (color_target(s, s.captures[r.capture_slot])) {
                 zr_gpu_copy(d, s.work, s.captures[r.capture_slot]);
                 replay.captured[r.capture_slot] = true;
             }
@@ -556,10 +596,10 @@ void render(State &s, const ZrViewSettings &st) {
             s.unavailable = true;
             return;
         }
-        s.readback.resize(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+        s.readback.resize(static_cast<size_t>(s.width) * s.height * 4);
         uint32_t nearest = 16777215, farthest = 0;
-        if (zr_gpu_read(d, s.out, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, s.readback.data()) != Z_OK ||
-            !zr_views_depth_extent(s.readback.data(), ZR_GAME_WIDTH * ZR_GAME_HEIGHT, &nearest, &farthest)) {
+        if (zr_gpu_read(d, s.out, 0, 0, s.width, s.height, s.readback.data()) != Z_OK ||
+            !zr_views_depth_extent(s.readback.data(), s.width * s.height, &nearest, &farthest)) {
             nearest = 16777215;
             farthest = 0;
         }
@@ -611,7 +651,7 @@ ZrGpuTexture *compose(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_depth)
     if (!s.geometry_set || (g.lines.empty() && g.triangles.empty()) || !game_depth)
         return picture;
     ZrGpuDevice *d = s.gpu;
-    if (!color_target(d, s.compose))
+    if (!color_target(s, s.compose))
         return picture;
     /* The depth scale and offset of the scene view that drew with the same projection. */
     float scale = 0.0f, offset = 0.0f;
@@ -710,12 +750,7 @@ bool as_id(ZrGpuPipelineDesc &desc, ZrGpuDrawParams &p, int draw) {
 bool render_pick(State &s) {
     ZrGpuDevice *d = s.gpu;
     const Kept &k = s.kept;
-    if (!color_target(d, s.pick_ids) || !color_target(d, s.pick_packed))
-        return false;
-    if (!s.pick_depth)
-        s.pick_depth = zr_gpu_texture_create(d, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_DEPTH24_STENCIL8,
-                                             ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
-    if (!s.pick_depth)
+    if (!color_target(s, s.pick_ids) || !color_target(s, s.pick_packed) || !depth_target(s, s.pick_depth))
         return false;
     ZrViewSettings st;
     zr_views_default(&st);
@@ -775,16 +810,16 @@ bool render_pick(State &s) {
         zr_gpu_pass_end(d);
         if (pass < 2) {
             std::vector<uint8_t> &pixels = pass == 0 ? s.pick_id_pixels : s.pick_base_pixels;
-            pixels.resize(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
-            if (zr_gpu_read(d, s.pick_ids, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()) != Z_OK)
+            pixels.resize(static_cast<size_t>(s.width) * s.height * 4);
+            if (zr_gpu_read(d, s.pick_ids, 0, 0, s.width, s.height, pixels.data()) != Z_OK)
                 return false;
         }
     }
     float params[8] = {2.0f};
     if (!zr_gpu_resolve(d, s.pick_packed, s.pick_depth, ZR_GPU_RESOLVE_DEPTH, params))
         return false;
-    s.pick_depth_pixels.resize(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
-    return zr_gpu_read(d, s.pick_packed, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, s.pick_depth_pixels.data()) == Z_OK;
+    s.pick_depth_pixels.resize(static_cast<size_t>(s.width) * s.height * 4);
+    return zr_gpu_read(d, s.pick_packed, 0, 0, s.width, s.height, s.pick_depth_pixels.data()) == Z_OK;
 }
 
 /* ---- The marked draw ---- */
@@ -848,7 +883,7 @@ ZrGpuTexture *highlight(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_dept
     if (draws.empty())
         return picture;
     ZrGpuDevice *d = s.gpu;
-    if (!color_target(d, s.marked))
+    if (!color_target(s, s.marked))
         return picture;
     const Kept &k = s.kept;
     /* The marked draws' records, by their numbers. */
@@ -1348,7 +1383,8 @@ int zr_views_pick(ZrContext *c, int x, int y, ZrViewPick *out) {
     if (!s->pick_ready)
         return Z_ERROR_UNSUPPORTED;
     out->frame = s->kept.frame;
-    const size_t at = (static_cast<size_t>(y) * ZR_GAME_WIDTH + static_cast<size_t>(x)) * 4;
+    /* x and y stay pixels of the game's picture: the target pixel that samples that point. */
+    const size_t at = zr_views::pixel_at(*s, x, y);
     /* An effect on top (a copy of the picture drawn over it, often over the whole screen) is
      * named apart, and the draw is the one under it. */
     const int top = zr_views::id_of(&s->pick_id_pixels[at]);

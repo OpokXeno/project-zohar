@@ -169,27 +169,28 @@ struct Picture {
     std::vector<uint8_t> rgba;
 };
 
-/* The game target of the last executed frame. Empty when it cannot be read. */
-Picture read_game_picture(ZrContext *render) {
+/* A whole source of zr_target_read_from at its own size: the game target as rendered, at the
+ * internal resolution. */
+Picture read_source(ZrContext *render, int source) {
     Picture p;
-    p.width = ZR_GAME_WIDTH;
-    p.height = ZR_GAME_HEIGHT;
+    if (zr_target_size(render, source, 0, &p.width, &p.height) != Z_OK)
+        return p;
     p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
-    if (zr_target_read(render, 0, 0, p.width, p.height, p.rgba.data()) != Z_OK)
+    if (zr_target_read_from(render, source, 0, 0, 0, p.width, p.height, p.rgba.data()) != Z_OK)
         p.rgba.clear();
     return p;
+}
+
+/* The game target of the last executed frame, as rendered (512 x 448 at the original internal
+ * resolution, the chosen size otherwise). Empty when it cannot be read. */
+Picture read_game_picture(ZrContext *render) {
+    return read_source(render, ZR_SOURCE_FRAME);
 }
 
 /* The picture a capture saves: the game target, or the picture of the debug views while one is on
  * (zr_views.h). The hash of a run always reads the game target (read_game_picture). */
 Picture read_capture_picture(ZrContext *render) {
-    Picture p;
-    p.width = ZR_GAME_WIDTH;
-    p.height = ZR_GAME_HEIGHT;
-    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
-    if (zr_target_read_from(render, ZR_SOURCE_VIEW, 0, 0, 0, p.width, p.height, p.rgba.data()) != Z_OK)
-        p.rgba.clear();
-    return p;
+    return read_source(render, ZR_SOURCE_VIEW);
 }
 
 /* What the window shows, the overlay included. Empty when there is no window. */

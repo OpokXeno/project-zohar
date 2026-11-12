@@ -8,6 +8,10 @@
  * the picture hash of a run are the same with a view on. Only the window, zr_context_read_window
  * and the source ZR_SOURCE_VIEW show the view.
  *
+ * At another internal resolution (zr_context_set_resolution) the views' targets take the game
+ * target's size and its drawing space, so a view has the pixels of the picture it shows. Picks
+ * still take pixels of the 512 x 448 picture: the target pixel that samples that point is read.
+ *
  * A frame is kept for the views only while a view is on (or debug geometry is set): then each
  * executed frame copies its draws, and a view is drawn once per frame and again when the settings
  * change while no frame comes (a paused game: zr_context_present_last draws it again). With every

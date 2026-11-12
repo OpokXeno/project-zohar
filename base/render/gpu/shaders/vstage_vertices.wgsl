@@ -51,6 +51,7 @@ const H_MATERIALS: u32 = 12u;
 const H_BONE_LISTS: u32 = 13u;
 const H_NORMAL_TABLE: u32 = 14u;
 const H_VIEWS: u32 = 0u;
+const H_FLAGS: u32 = 15u; // bit 0: the positions keep their fraction (a raised internal resolution)
 
 // A view: screen scale x, y, z, screen offset x, y, z, the draw origin in sixteenths.
 const VIEW_WORDS: u32 = 8u;
@@ -641,6 +642,12 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     var out: array<u32, 8>;
     out[0] = x_mul(x_from_i32(vx), 0x3d800000u);
     out[1] = x_mul(x_from_i32(vy), 0x3d800000u);
+    if ((P[H_FLAGS] & 1u) != 0u) {
+        // A raised internal resolution: the drawing offset is taken off the unrounded position,
+        // as stage_positions does it then.
+        out[0] = x_sub(sx, x_mul(x_from_i32(P[view + 6u]), 0x3d800000u));
+        out[1] = x_sub(sy, x_mul(x_from_i32(P[view + 7u]), 0x3d800000u));
+    }
     out[2] = x_from_i32(vz);
     out[3] = q;
     out[4] = vs;

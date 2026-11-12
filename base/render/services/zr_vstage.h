@@ -73,7 +73,10 @@ enum {
     kHeadSeconds = 11,
     kHeadMaterials = 12,
     kHeadBoneLists = 13,
-    kHeadNormalTable = 14
+    kHeadNormalTable = 14,
+    /* Bit 0: the screen positions keep their fraction (a raised internal resolution) instead of
+     * being cut to sixteenths of a pixel. */
+    kHeadFlags = 15
 };
 /* Words of an item record. */
 enum {
@@ -202,6 +205,8 @@ struct Frame {
     uint32_t last_bone_list = kNone, last_bone_count = 0;
     std::vector<float> last_bones;
     uint32_t vertices = 0, triangles = 0, seconds = 0;
+    /* The positions are not cut to sixteenths of a pixel (zr_frame_unsnapped). */
+    bool no_snap = false;
     /* The comparison: the processor's device vertices, its flags (bit 0 outside the clip
      * volume, bit 1 dropped by the face test) and the family and variant of each run. */
     std::vector<ZrGpuVertex> expected, expected_second;
@@ -226,6 +231,7 @@ struct Frame {
         last_bone_count = 0;
         last_bones.clear();
         vertices = triangles = seconds = 0;
+        no_snap = false;
         expected.clear();
         expected_second.clear();
         expected_flags.clear();
@@ -318,9 +324,15 @@ zr_vstage::Context *zr_frame_vstage_context(ZrContext *c);
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f);
 /* The state of a scene draw: like zr_2d_set_state, and marks the state as the scene's. */
 void zr_frame_scene_state(ZrFrame *f, const ZrState *state);
-/* A scene draw on the processor: zr_2d_indexed with the scene's state. */
+/* A scene draw on the processor: zr_2d_indexed with the scene's state. xy, when not null, gives
+ * each vertex's x and y in pixels of the drawing space with their whole fraction, in place of the
+ * sixteenths of the vertices (zr_frame_unsnapped). */
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count);
+                            int index_count, const float *xy = nullptr);
+/* Whether the frame's game target is larger or smaller than the drawing space (a raised internal
+ * resolution): its scene positions keep their fraction instead of the original's sixteenths of a
+ * pixel, which would place geometry on a grid coarser than the target's pixels. */
+bool zr_frame_unsnapped(const ZrFrame *f);
 /* A scene draw of count indices from first_index on of the card's output, with the scene's state.
  * For a second strip (second true), every index is moved by the frame's number of main card
  * vertices plus delta, which leads from a run's own vertices to those of its second strip. */
