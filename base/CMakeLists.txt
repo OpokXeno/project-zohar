@@ -51,6 +51,7 @@ add_library(zohar_base STATIC
     infra/dbg/zdbg_stand_in.cpp
     infra/dbg/zreport.cpp
     infra/dbg/zdbg_detectors.cpp
+    infra/dbg/zdbg_world.cpp
     ${ZOHAR_SHADER_SOURCES}
 )
 target_include_directories(zohar_base PUBLIC include)

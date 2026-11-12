@@ -362,6 +362,13 @@ bool pause_while_unfocused(Session *s) {
     return keep_running;
 }
 
+/* Tells the overlay where the game picture is in the window, for the world layers. */
+void set_picture_rect(Session *s) {
+    int x = 0, y = 0, width = 0, height = 0;
+    zr_context_picture_rect(s->render, &x, &y, &width, &height);
+    zdbg_overlay_set_picture_rect(s->overlay, x, y, width, height);
+}
+
 /* While the game is paused (the Speed panel, its keys or a speed action), the game's threads wait
  * here between two logic frames. The window keeps showing the last picture with the overlay, which
  * stays usable. Events, the requests that resume or step the game and the settings are taken
@@ -386,6 +393,7 @@ bool hold_while_paused(Session *s) {
             break;
         if (s->overlay) {
             zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
+            set_picture_rect(s);
             if (zdbg_overlay_drawn(s->overlay))
                 zr_context_finish(s->render);
             zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
@@ -425,6 +433,7 @@ bool service(void *user) {
          * panels read the device's counters: the render thread is idle for it. No frame can be
          * submitted meanwhile, since the game's threads wait for this turn to end. The overlay
          * set here goes with every frame after the one just shown, never with half of one. */
+        set_picture_rect(s);
         if (zdbg_overlay_drawn(s->overlay))
             zr_context_finish(s->render);
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));

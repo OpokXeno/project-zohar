@@ -83,4 +83,22 @@ void x1_UnduInit(union UnduColiBlob *data);
  */
 UnduParam *x1_UnduDefaultParam(void);
 
+/*
+ * One triangle of a mesh of the current collision file, for debug drawing: its corners (x, y,
+ * z), its normal, its attribute table entry, and per edge (AB, BC, CA) whether it is open (no
+ * neighbour: a move always stops there), the neighbour's attribute, and whether this triangle
+ * is the one that draws the edge.
+ */
+typedef struct UnduDebugTriangle {
+    float corner[3][3];
+    float normal[3];
+    unsigned long long attribute;
+    unsigned long long neighbor_attribute[3];
+    int index;           /* in the mesh's triangle array */
+    unsigned char open;  /* bit e: edge e has no neighbour */
+    unsigned char owned; /* bit e: edge e is open or its neighbour comes later */
+} UnduDebugTriangle;
+int x1_UnduDebugMesh(const LayoutHeader *mesh, void (*visit)(void *user, const UnduDebugTriangle *triangle),
+                     void *user);
+
 #endif /* INCLUDE_MAIN_UNDULATE_H */

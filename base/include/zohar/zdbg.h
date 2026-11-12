@@ -63,6 +63,9 @@ bool zdbg_overlay_takes_input(const ZdbgOverlay *o);
  * language in another script needs a font file that has its letters. It takes effect at the next
  * build. Returns Z_ERROR_NOT_FOUND, and keeps the font in use, for a file that cannot be read. */
 int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size);
+/* The rectangle of the window, in pixels, that the game picture takes: the layers of the world
+ * drawing (zdbg_world.h) are fitted to it. Without it they are fitted to the whole window. */
+void zdbg_overlay_set_picture_rect(ZdbgOverlay *o, int x, int y, int width, int height);
 /* Hands an event to the overlay. Returns true when the overlay used it and the game must not. */
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event);
 /* Builds this frame's overlay. The list stays valid until the next call. Null when hidden. */

@@ -619,8 +619,9 @@ static void draw_collision(void *user) {
         request(line);
     }
     zdbg_separator();
-    zdbg_badge(text("x1.debug.display.not_drawn"), ZDBG_STATE_INACTIVE);
     zdbg_text_wrapped("%s", text("x1.debug.display.not_feasible"));
+    if (zdbg_button(text("x1.world.open_world")))
+        zdbg_action_request("base.panel panel=base.world open=1");
 }
 
 /* ---- Sound test ---- */

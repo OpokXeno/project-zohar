@@ -5,7 +5,9 @@
 
 #include "zdbg_problems_internal.h"
 #include "zdbg_registry.h"
+#include "zdbg_world_internal.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_world.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zstr.h"
@@ -102,6 +104,8 @@ struct ZdbgOverlay {
     std::string open_signature; /* the ids of the open panels at the last frame */
     bool reset_places = false;  /* the next frame puts the open panels back in their first places */
     bool marks = true;          /* the problems' notice and mark may be drawn (zdbg_overlay_set_marks) */
+
+    int picture[4] = {0, 0, 0, 0}; /* the game picture's rectangle in the window, width 0 for the whole */
 
     std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
     ZdbgState status_state = ZDBG_STATE_PLAIN;
@@ -403,6 +407,7 @@ void register_overlay_content(ZdbgOverlay *o) {
     zdbg_add_panel(&panel);
     zdbg_console_register();
     zdbg_problems_register_panels();
+    zdbg_world_register();
     /* The named layouts in their order; the program's and the game's parts add their panels. */
     zdbg_add_layout("tester", "overlay.layout.tester", "");
     zdbg_add_layout("performance", "overlay.layout.performance", "base.performance,base.watch");
@@ -601,7 +606,14 @@ bool marks_wanted(const ZdbgOverlay *o) {
 } // namespace
 
 bool zdbg_overlay_drawn(const ZdbgOverlay *o) {
-    return zdbg_overlay_active(o) || !o->status.empty() || marks_wanted(o);
+    return zdbg_overlay_active(o) || !o->status.empty() || marks_wanted(o) || (!o->single && zdbg_world_any_on());
+}
+
+void zdbg_overlay_set_picture_rect(ZdbgOverlay *o, int x, int y, int width, int height) {
+    o->picture[0] = x;
+    o->picture[1] = y;
+    o->picture[2] = width;
+    o->picture[3] = height;
 }
 
 bool zdbg_overlay_takes_input(const ZdbgOverlay *o) {
@@ -837,6 +849,18 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         ImGui::GetIO().ConfigFlags &= ~nav;
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+
+    /* The world layers, under every panel and over the game picture. */
+    if (!o->single && zdbg_world_any_on()) {
+        const ImGuiIO &io = ImGui::GetIO();
+        const ImVec2 scale = io.DisplayFramebufferScale;
+        float sx = scale.x > 0 ? scale.x : 1.0f, sy = scale.y > 0 ? scale.y : 1.0f;
+        if (o->picture[2] > 0 && o->picture[3] > 0)
+            zdbg_world_draw_overlay(ImGui::GetBackgroundDrawList(), o->picture[0] / sx, o->picture[1] / sy,
+                                    o->picture[2] / sx, o->picture[3] / sy);
+        else
+            zdbg_world_draw_overlay(ImGui::GetBackgroundDrawList(), 0, 0, io.DisplaySize.x, io.DisplaySize.y);
+    }
 
     if (o->single) {
         const ImGuiViewport *viewport = ImGui::GetMainViewport();

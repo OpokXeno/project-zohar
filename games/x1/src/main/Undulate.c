@@ -1005,6 +1005,74 @@ float x1_UnduGet(float x, float z) {
     return x1_UnduGet2(0, x, z);
 }
 
+/*
+ * Read access for the debug drawing of the port (games/x1/port/x1_debug_world.c): hands each
+ * triangle of a mesh header of the current file to visit, with its corners, its attribute and
+ * those of its neighbours. A triangle owns an edge when the edge is open or its neighbour comes
+ * later in the triangle array, so that each edge is owned once. Nothing is written. Returns
+ * the number of triangles visited.
+ */
+int x1_UnduDebugMesh(const LayoutHeader *mesh, void (*visit)(void *user, const UnduDebugTriangle *triangle),
+                     void *user) {
+    const UnduDataHeader *header = (const UnduDataHeader *)mesh;
+    const unsigned char *vertexData;
+    const unsigned char *normalData;
+    const UnduTriangle *triangles;
+    const UnduWallAttributes *table;
+    UnduDebugTriangle out;
+    int index;
+    int edge;
+    int corner;
+
+    if (CurrentColiHead == 0 || header == 0 || visit == 0) {
+        return 0;
+    }
+    vertexData = unduAt(header->vertexData);
+    normalData = unduAt(header->normalData);
+    triangles = unduAt(header->subList);
+    table = unduAt(header->wallAttributeTable);
+    if (vertexData == 0 || triangles == 0 || table == 0) {
+        return 0;
+    }
+    for (index = 0; index < header->subCount; index++) {
+        const UnduTriangle *triangle = &triangles[index];
+        const UnduWallAttributes *entry = &table[triangle->wallAttributeIndex];
+
+        __builtin_memset(&out, 0, sizeof(out));
+        for (corner = 0; corner < 3; corner++) {
+            const UnduVertex *vertex = (const UnduVertex *)(vertexData + triangle->vertexOffset[corner]);
+            out.corner[corner][0] = vertex->x;
+            out.corner[corner][1] = vertex->y;
+            out.corner[corner][2] = vertex->z;
+        }
+        if (normalData != 0) {
+            const UnduVertex *normal = (const UnduVertex *)(normalData + triangle->normalOffset);
+            out.normal[0] = normal->x;
+            out.normal[1] = normal->y;
+            out.normal[2] = normal->z;
+        }
+        out.attribute = (unsigned long long)entry->words[0] | ((unsigned long long)entry->words[1] << 32);
+        out.index = index;
+        for (edge = 0; edge < 3; edge++) {
+            int link = triangle->neighbor[edge];
+            if (link < 0 || link % UNDU_TRIANGLE_STRIDE != 0 || link / UNDU_TRIANGLE_STRIDE >= header->subCount) {
+                out.open |= (unsigned char)(1 << edge);
+                out.owned |= (unsigned char)(1 << edge);
+            } else {
+                const UnduTriangle *neighbor = &triangles[link / UNDU_TRIANGLE_STRIDE];
+                const UnduWallAttributes *other = &table[neighbor->wallAttributeIndex];
+                out.neighbor_attribute[edge] =
+                    (unsigned long long)other->words[0] | ((unsigned long long)other->words[1] << 32);
+                if (link / UNDU_TRIANGLE_STRIDE > index) {
+                    out.owned |= (unsigned char)(1 << edge);
+                }
+            }
+        }
+        visit(user, &out);
+    }
+    return header->subCount;
+}
+
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 const char x1_unduParamErrorMessage[24] = "sUnduParam->undu error";

@@ -3,7 +3,15 @@
 #ifndef X1_DEBUG_CONTENT_H
 #define X1_DEBUG_CONTENT_H
 
+#include <stddef.h>
+
 /* Declares everything once per session: the module's register_debug. */
 void x1_debug_register(void);
+/* The layers of the debug drawing in the world (x1_debug_world.c). */
+void x1_debug_world_register(void);
+/* Where the current scene's script goes from a floor script area (event 0, number = the area)
+ * or an event locator pair (event 1, number = the pair), as "cf0241:5 / ev1900". Returns 0 and
+ * an empty text when it goes nowhere or the script cannot be read. */
+int x1_debug_world_exit_text(int event, int number, char *out, size_t size);
 
 #endif

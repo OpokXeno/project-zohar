@@ -31,6 +31,8 @@ zohar_test(test_zreport test_zreport.cpp)
 target_include_directories(test_zreport PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
 # The program's detectors fed with synthetic figures.
 zohar_test(test_zdbg_detectors test_zdbg_detectors.cpp)
+# The world drawing: projection, clipping at the near plane, the layers and their actions.
+zohar_test(test_zdbg_world test_zdbg_world.cpp)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
@@ -1039,6 +1041,18 @@ if(TARGET zohar_x1_main)
     add_dependencies(test_x1_debug_actions2 zohar_x1_project_pack)
     add_test(NAME test_x1_debug_actions2 COMMAND test_x1_debug_actions2)
     set_tests_properties(test_x1_debug_actions2 PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The game's layers of the world drawing on two maps of the pack: what each layer gives, and
+    # the exits read from the scene scripts.
+    add_executable(test_x1_debug_world test_x1_debug_world.c)
+    foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+        if(TARGET zohar_x1_${_unit})
+            target_link_libraries(test_x1_debug_world PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+        endif()
+    endforeach()
+    target_link_libraries(test_x1_debug_world PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    add_test(NAME test_x1_debug_world COMMAND test_x1_debug_world)
+    set_tests_properties(test_x1_debug_world PROPERTIES SKIP_RETURN_CODE 77)
 
     # The game's detectors: each fed the case that reports and the case that does not, switched
     # off and on; a stopped script reported once; the original's defects under their register
