@@ -26,6 +26,19 @@ namespace {
 ZrContext *ctx;
 std::vector<uint8_t> pixels(ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 4);
 
+/* A triangle counter of the processor's stage. Where the card ran a strip's stage
+ * (ZOHAR_VERTEX_STAGE=fast or very_fast), the card decided which of its triangles are kept and
+ * the counters leave them out: the check is then that each triangle went to one of the two. */
+#define CHECK_DECIDED(s, field, value)                                                                     \
+    do {                                                                                                   \
+        if ((s).triangles_card == 0 || zr_scene_vertex_stage(ctx) == ZR_VERTEX_STAGE_COMPARE)              \
+            ZTEST_CHECK_EQ((s).field, value);                                                              \
+        else                                                                                               \
+            ZTEST_CHECK_EQ((s).triangles_out + (s).triangles_rejected + (s).triangles_culled +             \
+                               (s).triangles_card,                                                         \
+                           (s).triangles_in);                                                              \
+    } while (0)
+
 const uint32_t kNone = 0xFFFFFFFFu;
 const int kBackground[3] = {10, 20, 30};
 
@@ -894,7 +907,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(stats.runs, 2);
         ZTEST_CHECK_EQ(stats.vertices_in, 6);
         ZTEST_CHECK_EQ(stats.triangles_in, 2);
-        ZTEST_CHECK_EQ(stats.triangles_out, 2);
+        CHECK_DECIDED(stats, triangles_out, 2);
         ZTEST_CHECK_EQ(stats.triangles_rejected, 0);
         ZTEST_CHECK_EQ(stats.items_by_family[ZR_FAMILY_PLAIN], 2);
     }
@@ -962,8 +975,8 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(370, 320, 128, 128, 0)); /* triangle 6 */
         ZTEST_CHECK_EQ(stats.vertices_in, 9);
         ZTEST_CHECK_EQ(stats.triangles_in, 7);
-        ZTEST_CHECK_EQ(stats.triangles_out, 4);
-        ZTEST_CHECK_EQ(stats.triangles_rejected, 3);
+        CHECK_DECIDED(stats, triangles_out, 4);
+        CHECK_DECIDED(stats, triangles_rejected, 3);
     }
 
     /* ---- Perspective-correct texturing ---- */
@@ -1193,7 +1206,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(stats.items_skipped, 2);
         ZTEST_CHECK_EQ(stats.untextured_runs, 1);
         ZTEST_CHECK_EQ(stats.items_by_family[ZR_FAMILY_PROREAL], 1);
-        ZTEST_CHECK_EQ(stats.triangles_out, 4);
+        CHECK_DECIDED(stats, triangles_out, 4);
         zr_texture_set_close(other);
         zr_texture_set_close(bare);
     }
@@ -1249,7 +1262,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(stats.items, 2);
         ZTEST_CHECK_EQ(stats.items_skipped, 1);
         ZTEST_CHECK_EQ(stats.items_by_family[ZR_FAMILY_PROREAL], 2);
-        ZTEST_CHECK_EQ(stats.triangles_out, 2);
+        CHECK_DECIDED(stats, triangles_out, 2);
     }
 
     /* ---- The second model: joints, point lights, highlights, reflections, the face test and
@@ -1626,7 +1639,7 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(near(133, 133, two[0], two[1], two[2], 2));
             ZTEST_CHECK_EQ(st.highlight_strips, 1);
             ZTEST_CHECK_EQ(st.draws, 2);
-            ZTEST_CHECK_EQ(st.triangles_out, 1);
+            CHECK_DECIDED(st, triangles_out, 1);
             /* With a state of its own that replaces the picture, the second strip shows. */
             ZrState replace;
             zr_state_default(&replace);
@@ -1860,8 +1873,8 @@ int main(int argc, char **argv) {
             it.sides = ZR_SIDES_FRONT;
             draw_one(flat);
             ZTEST_CHECK(near(120, 120, 128, 128, 128, 1) && background(180, 180));
-            ZTEST_CHECK_EQ(st.triangles_culled, 1);
-            ZTEST_CHECK_EQ(st.triangles_out, 1);
+            CHECK_DECIDED(st, triangles_culled, 1);
+            CHECK_DECIDED(st, triangles_out, 1);
             it.sides = ZR_SIDES_BACK;
             draw_one(flat);
             ZTEST_CHECK(background(120, 120) && near(180, 180, 128, 128, 128, 1));
@@ -1882,7 +1895,7 @@ int main(int argc, char **argv) {
             it.sides = ZR_SIDES_FRONT;
             draw_one(flat);
             ZTEST_CHECK(background(133, 133));
-            ZTEST_CHECK_EQ(st.triangles_culled, 1);
+            CHECK_DECIDED(st, triangles_culled, 1);
 
             /* A skinned strip has no stored normals. The normal of the triangle that vertex i
              * closes is taken from its own positions, the way the stored ones of rigid
@@ -1964,7 +1977,7 @@ int main(int argc, char **argv) {
             zr_draw_item_default(&it, fmodel, map_set, kOutside);
             draw_one(deep);
             ZTEST_CHECK(background(120, 120));
-            ZTEST_CHECK_EQ(st.triangles_rejected, 1);
+            CHECK_DECIDED(st, triangles_rejected, 1);
             /* The silhouette family has no clip test, and its alpha stops at 110. */
             it.family = ZR_FAMILY_TEX_ENV;
             it.state.blend = ZR_BLEND_NORMAL;

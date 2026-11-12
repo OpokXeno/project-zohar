@@ -43,7 +43,7 @@ struct BlitUniform {
     float blend[4];
 };
 
-enum class CmdType { PassBegin, Draw, PassEnd, Copy };
+enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute };
 
 struct Cmd {
     CmdType type;
@@ -57,7 +57,22 @@ struct Cmd {
     bool scissor = false;
     int sx = 0, sy = 0, sw = 0, sh = 0;
     float blend_constant = 0;
+    /* A draw from buffers of compute work instead of the streams (null: the streams). */
+    WGPUBuffer vertex_buffer = nullptr, index_buffer = nullptr;
+    /* Compute: the pipeline, its buffers, the workgroups and the timing bits. */
+    WGPUComputePipeline compute = nullptr;
+    WGPUBindGroup group = nullptr;
+    uint32_t groups[3] = {};
+    int timing = 0;
 };
+
+/* A buffer that the device time of a span of dispatches is read back through, a frame or two
+ * later. */
+struct SpanSlot {
+    WGPUBuffer buffer = nullptr;
+    std::atomic<int> state{0}; /* 0 free, 1 mapping, 2 mapped, 3 failed */
+};
+const int kSpanSlots = 4;
 
 WGPUStringView sv(const char *text) {
     WGPUStringView view;
@@ -165,11 +180,19 @@ struct ZrGpuDevice {
     ZrGpuComputeCaps compute = {};
     WGPUQuerySet timestamp_set = nullptr;
     WGPUBuffer timestamp_resolve = nullptr, timestamp_read = nullptr;
+    /* The spans of recorded dispatches: their queries, the buffers they come back through, the
+     * slot of the span encoded last (mapped after its submission), and the last result. */
+    WGPUQuerySet span_set = nullptr;
+    WGPUBuffer span_resolve = nullptr;
+    SpanSlot span_slots[kSpanSlots];
+    int span_next = 0, span_pending = -1;
+    uint64_t span_ns = 0;
 };
 
 struct ZrGpuBuffer {
     WGPUBuffer buffer = nullptr;
     uint64_t size = 0;
+    std::vector<uint8_t> shadow; /* what zr_gpu_buffer_write_changed wrote, from the start */
 };
 
 struct ZrGpuCompute {
@@ -688,12 +711,44 @@ void create_shared_objects(ZrGpuDevice *d) {
     d->blit_uniform_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
 }
 
+void on_span_map(WGPUMapAsyncStatus status, WGPUStringView, void *user, void *) {
+    static_cast<SpanSlot *>(user)->state.store(status == WGPUMapAsyncStatus_Success ? 2 : 3);
+}
+
 void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
     d->last_submission = wgpuQueueSubmitForIndex(d->queue, 1, &buffer);
     d->submitted = true;
     wgpuCommandBufferRelease(buffer);
     wgpuCommandEncoderRelease(encoder);
+    /* The times of a span come back when the device has run it: the buffer is mapped then. */
+    if (d->span_pending >= 0) {
+        SpanSlot &slot = d->span_slots[d->span_pending];
+        d->span_pending = -1;
+        slot.state.store(1);
+        WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
+        callback.mode = WGPUCallbackMode_AllowSpontaneous;
+        callback.callback = on_span_map;
+        callback.userdata1 = &slot;
+        wgpuBufferMapAsync(slot.buffer, WGPUMapMode_Read, 0, 16, callback);
+    }
+}
+
+/* Takes the results of the spans that have come back. */
+void collect_spans(ZrGpuDevice *d) {
+    for (SpanSlot &slot : d->span_slots) {
+        int state = slot.state.load();
+        if (state == 2) {
+            const uint64_t *ticks = static_cast<const uint64_t *>(wgpuBufferGetConstMappedRange(slot.buffer, 0, 16));
+            if (ticks && ticks[1] >= ticks[0])
+                d->span_ns = static_cast<uint64_t>(static_cast<double>(ticks[1] - ticks[0]) *
+                                                   static_cast<double>(wgpuQueueGetTimestampPeriod(d->queue)));
+            wgpuBufferUnmap(slot.buffer);
+            slot.state.store(0);
+        } else if (state == 3) {
+            slot.state.store(0);
+        }
+    }
 }
 
 /* Writes bytes into a stream's buffer at an offset, leaving out the blocks that the buffer
@@ -826,7 +881,9 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     uint32_t bound_stencil = 0, bound_uniform = 0;
     float bound_constant = 0;
     WGPUBindGroup bound_texture = nullptr;
+    WGPUBuffer bound_vertices = nullptr, bound_indices = nullptr;
     int bound_scissor[4] = {};
+    int span_slot = -1; /* the slot of a span begun in this encode */
     bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
     for (const Cmd &cmd : d->commands) {
         switch (cmd.type) {
@@ -862,6 +919,45 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             if (d->index_stream.buffer)
                 wgpuRenderPassEncoderSetIndexBuffer(pass, d->index_stream.buffer, WGPUIndexFormat_Uint32, 0,
                                                     WGPU_WHOLE_SIZE);
+            bound_vertices = d->vertex_stream.buffer;
+            bound_indices = d->index_stream.buffer;
+            break;
+        }
+        case CmdType::Compute: {
+            WGPUComputePassDescriptor pass_desc = WGPU_COMPUTE_PASS_DESCRIPTOR_INIT;
+            WGPUPassTimestampWrites writes = WGPU_PASS_TIMESTAMP_WRITES_INIT;
+            const bool timed = d->span_set && cmd.timing != 0;
+            if (timed && (cmd.timing & 1)) {
+                /* A free slot for the result, or none: the span is then not measured. */
+                span_slot = -1;
+                for (int k = 0; k < kSpanSlots && span_slot < 0; k++) {
+                    int candidate = (d->span_next + k) % kSpanSlots;
+                    if (d->span_slots[candidate].state.load() == 0)
+                        span_slot = candidate;
+                }
+            }
+            if (timed && span_slot >= 0) {
+                writes.querySet = d->span_set;
+                writes.beginningOfPassWriteIndex = (cmd.timing & 1) ? 0 : WGPU_QUERY_SET_INDEX_UNDEFINED;
+                writes.endOfPassWriteIndex = (cmd.timing & 2) ? 1 : WGPU_QUERY_SET_INDEX_UNDEFINED;
+                pass_desc.timestampWrites = &writes;
+            }
+            WGPUComputePassEncoder compute = wgpuCommandEncoderBeginComputePass(encoder, &pass_desc);
+            wgpuComputePassEncoderSetPipeline(compute, cmd.compute);
+            wgpuComputePassEncoderSetBindGroup(compute, 0, cmd.group, 0, nullptr);
+            wgpuComputePassEncoderDispatchWorkgroups(compute, cmd.groups[0], cmd.groups[1], cmd.groups[2]);
+            wgpuComputePassEncoderEnd(compute);
+            wgpuComputePassEncoderRelease(compute);
+            wgpuBindGroupRelease(cmd.group);
+            stats.compute_dispatches++;
+            if (timed && span_slot >= 0 && (cmd.timing & 2)) {
+                wgpuCommandEncoderResolveQuerySet(encoder, d->span_set, 0, 2, d->span_resolve, 0);
+                wgpuCommandEncoderCopyBufferToBuffer(encoder, d->span_resolve, 0, d->span_slots[span_slot].buffer, 0,
+                                                     16);
+                d->span_pending = span_slot;
+                d->span_next = (span_slot + 1) % kSpanSlots;
+                span_slot = -1;
+            }
             break;
         }
         case CmdType::Draw: {
@@ -920,6 +1016,16 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 scissor_known = true;
                 stats.scissor_sets++;
             }
+            const WGPUBuffer vertices = cmd.vertex_buffer ? cmd.vertex_buffer : d->vertex_stream.buffer;
+            const WGPUBuffer indices = cmd.index_buffer ? cmd.index_buffer : d->index_stream.buffer;
+            if (vertices != bound_vertices) {
+                wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE);
+                bound_vertices = vertices;
+            }
+            if (cmd.indexed && indices != bound_indices) {
+                wgpuRenderPassEncoderSetIndexBuffer(pass, indices, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+                bound_indices = indices;
+            }
             if (cmd.indexed)
                 wgpuRenderPassEncoderDrawIndexed(pass, cmd.count, 1, cmd.first, 0, 0);
             else
@@ -975,6 +1081,8 @@ void publish_stats(ZrGpuDevice *d) {
     d->stats.buffer_bytes = d->vertex_stream.capacity + d->index_stream.capacity + d->uniform_capacity +
                             d->ui_vertex_capacity + d->ui_index_capacity;
     d->stats.upload_rate_mib_s = d->upload_rate_mib_s;
+    collect_spans(d);
+    d->stats.compute_ns = d->span_ns;
     {
         std::lock_guard<std::mutex> lock(last_stats.mutex);
         last_stats.stats = d->stats;
@@ -1259,6 +1367,15 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         d->compute.compute = false;
         d->compute.timestamps = false;
     }
+    if (d->compute.timestamps) {
+        WGPUQuerySetDescriptor query_desc = WGPU_QUERY_SET_DESCRIPTOR_INIT;
+        query_desc.type = WGPUQueryType_Timestamp;
+        query_desc.count = 2;
+        d->span_set = wgpuDeviceCreateQuerySet(d->device, &query_desc);
+        d->span_resolve = make_buffer(d, 16, WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
+        for (SpanSlot &slot : d->span_slots)
+            slot.buffer = make_buffer(d, 16, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+    }
     d->surface_width = width;
     d->surface_height = height;
     configure_surface(d);
@@ -1334,6 +1451,17 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuShaderModuleRelease(d->present_shader);
         if (d->timestamp_set)
             wgpuQuerySetRelease(d->timestamp_set);
+        if (d->span_set)
+            wgpuQuerySetRelease(d->span_set);
+        for (SpanSlot &slot : d->span_slots) {
+            if (slot.buffer) {
+                if (slot.state.load() == 2)
+                    wgpuBufferUnmap(slot.buffer);
+                wgpuBufferRelease(slot.buffer);
+            }
+        }
+        if (d->span_resolve)
+            wgpuBufferRelease(d->span_resolve);
         for (WGPUBuffer buffer : {d->timestamp_resolve, d->timestamp_read}) {
             if (buffer) {
                 wgpuBufferDestroy(buffer);
@@ -1536,7 +1664,8 @@ void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_
 namespace {
 
 void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, bool indexed, uint32_t first,
-                 uint32_t count, const ZrGpuDrawParams *params) {
+                 uint32_t count, const ZrGpuDrawParams *params, WGPUBuffer vertex_buffer = nullptr,
+                 WGPUBuffer index_buffer = nullptr) {
     if (!d->in_pass || count == 0)
         return;
     ZDBG_ASSERT((p->desc.has_depth != 0) == d->pass_has_depth);
@@ -1579,10 +1708,13 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     cmd.sw = params->scissor_w;
     cmd.sh = params->scissor_h;
     cmd.blend_constant = std::min(params->fix / 128.0f, 1.0f);
+    cmd.vertex_buffer = vertex_buffer;
+    cmd.index_buffer = index_buffer;
     /* A draw that continues the one before it with the same state extends it. */
     if (!d->commands.empty()) {
         Cmd &last = d->commands.back();
         if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
+            last.vertex_buffer == vertex_buffer && last.index_buffer == index_buffer &&
             last.pipeline == p && last.texture == texture && last.sampler == sampler && last.uniform == cmd.uniform &&
             last.scissor == cmd.scissor && last.blend_constant == cmd.blend_constant &&
             (!cmd.scissor || (last.sx == cmd.sx && last.sy == cmd.sy && last.sw == cmd.sw && last.sh == cmd.sh))) {
@@ -1898,7 +2030,8 @@ ZrGpuBuffer *zr_gpu_buffer_create(ZrGpuDevice *d, uint64_t size) {
 void zr_gpu_buffer_destroy(ZrGpuDevice *, ZrGpuBuffer *b) {
     if (!b)
         return;
-    wgpuBufferDestroy(b->buffer);
+    /* Released, not destroyed: work already submitted may still read it, and the library frees
+     * it once that work is done. */
     wgpuBufferRelease(b->buffer);
     delete b;
 }
@@ -1910,7 +2043,11 @@ uint64_t zr_gpu_buffer_size(const ZrGpuBuffer *b) {
 void zr_gpu_buffer_write(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const void *data, uint64_t size) {
     if (size == 0 || offset + size > b->size)
         return;
+    d->stats.buffer_write_bytes += size;
     wgpuQueueWriteBuffer(d->queue, b->buffer, offset, data, size);
+    /* What the shadow knew of this range is no longer what the buffer holds. */
+    if (offset < b->shadow.size())
+        b->shadow.resize(offset);
 }
 
 namespace {
@@ -2054,4 +2191,106 @@ int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buff
         wgpuDevicePoll(d->device, true, &index);
     }
     return d->errors.load() != errors ? Z_ERROR_GENERIC : result;
+}
+
+/* ---- Compute work inside the frames ---- */
+
+ZrGpuBuffer *zr_gpu_buffer_create_for(ZrGpuDevice *d, uint64_t size, int uses) {
+    if (!d->compute.compute || size == 0 || (size & 3) || size > d->compute.max_buffer_bytes)
+        return nullptr;
+    WGPUBufferUsage usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc;
+    if (uses & ZR_GPU_BUFFER_VERTEX)
+        usage |= WGPUBufferUsage_Vertex;
+    if (uses & ZR_GPU_BUFFER_INDEX)
+        usage |= WGPUBufferUsage_Index;
+    ZrGpuBuffer *b = new ZrGpuBuffer();
+    b->size = size;
+    b->buffer = make_buffer(d, size, usage);
+    if (!b->buffer) {
+        delete b;
+        return nullptr;
+    }
+    return b;
+}
+
+void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const void *data, uint64_t size) {
+    if (size == 0 || offset + size > b->size)
+        return;
+    const uint64_t kBlock = 16 * 1024;
+    const uint8_t *bytes = static_cast<const uint8_t *>(data);
+    const uint64_t known = b->shadow.size();
+    if (offset + size > known)
+        b->shadow.resize(offset + size);
+    uint8_t *shadow = b->shadow.data();
+    d->stats.storage_bytes += size;
+    uint64_t dirty_from = UINT64_MAX;
+    for (uint64_t at = 0; at < size; at += kBlock) {
+        const uint64_t n = std::min(kBlock, size - at);
+        const bool same = offset + at + n <= known && std::memcmp(shadow + offset + at, bytes + at, n) == 0;
+        if (same) {
+            d->stats.storage_skipped_bytes += n;
+            if (dirty_from != UINT64_MAX) {
+                wgpuQueueWriteBuffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, at - dirty_from);
+                dirty_from = UINT64_MAX;
+            }
+            continue;
+        }
+        std::memcpy(shadow + offset + at, bytes + at, n);
+        if (dirty_from == UINT64_MAX)
+            dirty_from = at;
+    }
+    if (dirty_from != UINT64_MAX)
+        wgpuQueueWriteBuffer(d->queue, b->buffer, offset + dirty_from, bytes + dirty_from, size - dirty_from);
+}
+
+void zr_gpu_buffer_copy_now(ZrGpuDevice *d, ZrGpuBuffer *from, uint64_t from_offset, ZrGpuBuffer *to,
+                            uint64_t to_offset, uint64_t size) {
+    if (size == 0 || (size & 3) || from_offset + size > from->size || to_offset + size > to->size)
+        return;
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    wgpuCommandEncoderCopyBufferToBuffer(encoder, from->buffer, from_offset, to->buffer, to_offset, size);
+    WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
+    wgpuQueueSubmit(d->queue, 1, &buffer);
+    wgpuCommandBufferRelease(buffer);
+    wgpuCommandEncoderRelease(encoder);
+    if (to_offset < to->shadow.size())
+        to->shadow.resize(to_offset);
+}
+
+void zr_gpu_compute_record(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buffers, int buffer_count,
+                           uint32_t groups_x, uint32_t groups_y, uint32_t groups_z, int timing) {
+    if (!c || buffer_count < 0 || static_cast<uint32_t>(buffer_count) > d->compute.max_storage_buffers ||
+        groups_x == 0 || groups_y == 0 || groups_z == 0)
+        return;
+    end_open_pass(d);
+    std::vector<WGPUBindGroupEntry> entries(static_cast<size_t>(buffer_count));
+    for (int i = 0; i < buffer_count; i++) {
+        WGPUBindGroupEntry &e = entries[static_cast<size_t>(i)];
+        e = WGPU_BIND_GROUP_ENTRY_INIT;
+        e.binding = static_cast<uint32_t>(i);
+        e.buffer = buffers[i]->buffer;
+        e.offset = 0;
+        e.size = buffers[i]->size;
+    }
+    WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    group_desc.layout = c->layout;
+    group_desc.entryCount = entries.size();
+    group_desc.entries = entries.data();
+    Cmd cmd;
+    cmd.type = CmdType::Compute;
+    cmd.compute = c->pipeline;
+    cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+    cmd.groups[0] = groups_x;
+    cmd.groups[1] = groups_y;
+    cmd.groups[2] = groups_z;
+    cmd.timing = timing;
+    d->commands.push_back(cmd);
+}
+
+void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
+                              ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index, uint32_t count,
+                              const ZrGpuDrawParams *params) {
+    if (!vertices || !indices)
+        return;
+    record_draw(d, p, texture, sampler, true, first_index, count, params, vertices->buffer, indices->buffer);
 }

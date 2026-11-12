@@ -1036,7 +1036,11 @@ static void check_items(const char *what, int models) {
            stats.triangles_in, stats.triangles_out, stats.triangles_rejected, stats.triangles_culled,
            stats.untextured_runs, stats.highlight_strips, stats.reflection_strips,
            (double)stats.cpu_microseconds / 1000.0);
-    CHECK(stats.triangles_out > 0);
+    if (stats.triangles_card)
+        printf("  of them on the graphics card: %u vertices, %u triangles, kept or dropped there\n", stats.vertices_card,
+               stats.triangles_card);
+    /* Triangles that the card's stage ran are kept or dropped there, out of these counters. */
+    CHECK(stats.triangles_out + stats.triangles_card > 0);
     CHECK(drawn > 0);
     CHECK(textured > 0);
 }

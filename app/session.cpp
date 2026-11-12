@@ -99,6 +99,10 @@ struct Session {
     uint64_t stats_vertex_bytes = 0, stats_index_bytes = 0, stats_uniform_bytes = 0, stats_texture_bytes = 0;
     uint64_t stats_cpu_start_ns = 0, stats_logic_start = 0, stats_skipped_bytes = 0;
     uint64_t stats_scene_vertices = 0, stats_scene_triangles = 0, stats_scene_us = 0, stats_scene_strips = 0;
+    /* The vertex stage on the card: vertices it ran, the parameters built and sent, the model
+     * arrays sent, and the sum and number of the card times seen. */
+    uint64_t stats_card_vertices = 0, stats_param_bytes = 0, stats_param_sent = 0, stats_array_sent = 0;
+    uint64_t stats_card_ns = 0, stats_card_times = 0, stats_card_runs = 0;
     ZpkCounters stats_reads_start = {};
     std::vector<uint32_t> stats_work_us;    /* the work time of each logic frame of the period */
     std::vector<uint32_t> stats_present_us; /* the time between two presents, of the period */
@@ -106,6 +110,45 @@ struct Session {
     bool first_picture_logged = false;
     uint64_t session_start_ns = 0;
 };
+
+const char *const kStageNames[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very_fast", "compare"};
+
+/* The comparison of the vertex stage on the card with the processor's, since the start: per
+ * family and variant that the card ran, the vertices compared and those that differ, then per
+ * field the count and the largest difference, and the triangle decisions. */
+void stats_compare_line(Session *s) {
+    static const char *const kFields[ZR_VSTAGE_FIELDS] = {"x",  "y", "xy", "z", "q", "s",   "t",
+                                                          "r",  "g", "b",  "a", "fog", "clip"};
+    static const char *const kVariants[2] = {"vertex-color", "light"};
+    ZrVertexStageCompare c = {};
+    zr_scene_vertex_stage_compare(&c);
+    for (int side = 0; side < 2; side++)
+        for (int family = 0; family < ZR_FAMILY_COUNT; family++)
+            for (int variant = 0; variant < 2; variant++) {
+                const ZrVertexStageDiff &d = side ? c.native[family][variant] : c.integer[family][variant];
+                if (!d.vertices)
+                    continue;
+                std::string fields;
+                for (int k = 0; k < ZR_VSTAGE_FIELDS; k++) {
+                    char text[64];
+                    std::snprintf(text, sizeof(text), " %s=%llu/%llu/%llu", kFields[k],
+                                  static_cast<unsigned long long>(d.field_differ[k]),
+                                  static_cast<unsigned long long>(d.field_max[k]),
+                                  static_cast<unsigned long long>(d.field_over_bar[k]));
+                    fields += text;
+                }
+                zlog_write(s->log, ZLOG_INFO,
+                           "stats: vertex stage compare %s family=%d %s frames=%llu vertices=%llu differ=%llu "
+                           "triangles=%llu triangles-differ=%llu (now kept %llu, now dropped %llu) fields "
+                           "(count/largest/beyond the native bar):%s",
+                           side ? "native" : "integer", family, kVariants[variant],
+                           static_cast<unsigned long long>(c.frames), static_cast<unsigned long long>(d.vertices),
+                           static_cast<unsigned long long>(d.differ), static_cast<unsigned long long>(d.triangles),
+                           static_cast<unsigned long long>(d.triangles_differ),
+                           static_cast<unsigned long long>(d.triangles_now_kept),
+                           static_cast<unsigned long long>(d.triangles_now_dropped), fields.c_str());
+            }
+}
 
 /* The processor time the process has used so far, every thread and the system's share. */
 uint64_t process_cpu_ns() {
@@ -193,7 +236,14 @@ void stats_turn(Session *s) {
     ZrGpuStats gpu = {};
     zr_gpu_last_stats(&gpu);
     s->stats_upload_bytes += gpu.vertex_bytes + gpu.index_bytes + gpu.uniform_bytes + gpu.texture_write_bytes -
-                             gpu.upload_skipped_bytes;
+                             gpu.upload_skipped_bytes + gpu.storage_bytes - gpu.storage_skipped_bytes +
+                             gpu.buffer_write_bytes;
+    s->stats_param_sent += gpu.storage_bytes - gpu.storage_skipped_bytes;
+    s->stats_array_sent += gpu.buffer_write_bytes;
+    if (gpu.compute_ns) {
+        s->stats_card_ns += gpu.compute_ns;
+        s->stats_card_times++;
+    }
     s->stats_skipped_bytes += gpu.upload_skipped_bytes;
     ZrSceneStats scene = {};
     zr_scene_last_stats(&scene);
@@ -201,6 +251,9 @@ void stats_turn(Session *s) {
     s->stats_scene_triangles += scene.triangles_out;
     s->stats_scene_us += scene.cpu_microseconds;
     s->stats_scene_strips += scene.highlight_strips + scene.reflection_strips;
+    s->stats_card_vertices += scene.vertices_card;
+    s->stats_card_runs += scene.runs_card;
+    s->stats_param_bytes += scene.card_param_bytes;
     s->stats_vertex_bytes += gpu.vertex_bytes;
     s->stats_index_bytes += gpu.index_bytes;
     s->stats_uniform_bytes += gpu.uniform_bytes;
@@ -262,6 +315,8 @@ void stats_turn(Session *s) {
                "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
                "textures=%u (%.1fMiB) "
                "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
+               "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) arrays-sent-KiB=%.1f "
+               "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
                "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f %s",
                static_cast<double>(now - s->stats_session_start_ns) / 1e9,
                static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
@@ -280,6 +335,16 @@ void stats_turn(Session *s) {
                static_cast<double>(gpu.texture_bytes) / 1048576.0, static_cast<double>(gpu.buffer_bytes) / 1048576.0,
                static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
                static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
+               kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
+               static_cast<double>(s->stats_card_vertices) / turns, static_cast<double>(s->stats_card_runs) / turns,
+               static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns,
+               static_cast<double>(s->stats_param_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_param_sent) / turns / 1024.0,
+               static_cast<double>(s->stats_array_sent) / turns / 1024.0,
+               static_cast<double>(scene.card_array_bytes) / 1048576.0,
+               s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
+                                   : 0.0,
+               static_cast<unsigned long long>(zr_scene_inherited_state_draws()),
                static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
                static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
                static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,
@@ -291,6 +356,10 @@ void stats_turn(Session *s) {
     s->stats_vertex_bytes = s->stats_index_bytes = s->stats_uniform_bytes = s->stats_texture_bytes = 0;
     s->stats_skipped_bytes = 0;
     s->stats_scene_vertices = s->stats_scene_triangles = s->stats_scene_us = s->stats_scene_strips = 0;
+    s->stats_card_vertices = s->stats_param_bytes = s->stats_param_sent = s->stats_array_sent = 0;
+    s->stats_card_ns = s->stats_card_times = s->stats_card_runs = 0;
+    if (zr_scene_vertex_stage(s->render) == ZR_VERTEX_STAGE_COMPARE)
+        stats_compare_line(s);
     s->stats_cpu_start_ns = cpu;
     s->stats_logic_start = logic;
     s->stats_reads_start = reads;
@@ -832,6 +901,9 @@ int app_run_session(const AppArgs &args) {
     /* The game's threads are parked now. The render thread draws and shows the last frame
      * and then waits for the end of the process, holding nothing a frame still needs. */
     zr_context_finish(s.render);
+    /* The comparison's totals over the whole run. */
+    if (zr_scene_vertex_stage(s.render) == ZR_VERTEX_STAGE_COMPARE)
+        stats_compare_line(&s);
     /* The run may end right after the frame that a capture asks for. */
     if (!s.capture_path.empty())
         take_captures(&s, zr_context_submitted(s.render));

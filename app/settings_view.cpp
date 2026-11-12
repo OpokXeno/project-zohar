@@ -1,6 +1,7 @@
 /* The settings view of the launcher and the in-game settings page. */
 #include "settings_view.h"
 
+#include "display.h"
 #include "ui_strings.h"
 
 #include "zohar/zp.h"
@@ -139,6 +140,8 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index) {
         int value = zcfg_get_int(o);
         if (ImGui::BeginCombo(label.c_str(), ui_option_choice(o, value).c_str())) {
             for (int i = 0; zcfg_enum_name(o, i); i++) {
+                if (display_choice_hidden(o, i))
+                    continue;
                 std::string choice = ui_option_choice(o, i) + "###" + zcfg_enum_name(o, i);
                 if (ImGui::Selectable(choice.c_str(), i == value))
                     zcfg_set_int(o, i);
@@ -187,6 +190,13 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index) {
     case SETTINGS_WIDGET_REMAPPING: break;
     }
     ImGui::SetItemTooltip("%s", ui_format("settings.key_in_file", {zcfg_key(o)}).c_str());
+    if (v->in_session && !std::strcmp(zcfg_key(o), "video.vertex_stage") && display_vertex_stage_replaced()) {
+        ImGui::Indent();
+        ImGui::PushStyleColor(ImGuiCol_Text, kNoteColor);
+        ImGui::TextWrapped("%s", ui_text("settings.note.vertex_stage_replaced"));
+        ImGui::PopStyleColor();
+        ImGui::Unindent();
+    }
     if (const char *note = settings_apply_note(o, v->in_session)) {
         /* A value changed since the start waits, and says so more plainly. */
         bool changed =

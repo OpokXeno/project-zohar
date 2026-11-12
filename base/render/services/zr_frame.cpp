@@ -1,15 +1,19 @@
 /* Frames, the 2D interface, runtime images, captures and presentation on the device layer. */
 #include "zohar/zr.h"
 
+#include "zr_vstage.h"
+
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 #include "zohar/zp_pace.h"
+#include "zohar/zr_scene.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cfenv>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -32,6 +36,7 @@ struct Cmd {
     int sampler = 0;
     uint32_t first = 0, count = 0;
     bool indexed = false; /* first and count address the frame's indices */
+    bool card = false;    /* first and count address the indices of the card's vertex stage */
     /* Capture */
     int slot = 0;
     /* AuxBegin */
@@ -127,9 +132,14 @@ struct ZrFrame {
     /* What the scene service keeps with the frame (zr_scene.h). */
     void *scene = nullptr;
     void (*scene_destroy)(void *) = nullptr;
+    /* What the frame gives to the card's vertex stage, or null. */
+    zr_vstage::Frame *vstage = nullptr;
+    /* The current state was set by a scene draw, not by a 2D caller. */
+    bool scene_state = false;
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
+        delete vstage;
     }
 };
 
@@ -172,6 +182,9 @@ struct ZrContext {
 
     std::mutex spare_mutex;
     std::vector<FrameArrays> spare; /* arrays of freed frames, emptied, with their capacity */
+    std::vector<zr_vstage::Frame *> vstage_spare; /* the same for the card's records */
+
+    zr_vstage::Context *vstage = nullptr; /* the vertex stage on the card */
 
     bool threaded = false;
     std::thread thread;
@@ -426,7 +439,7 @@ bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low,
 /* Adds the draws of the current state for vertices (or indices) first to first + count. The
  * vertices drawn lie in vertex_first to vertex_first + vertex_count. */
 void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed, uint32_t vertex_first,
-          uint32_t vertex_count) {
+          uint32_t vertex_count, bool card = false) {
     if (f->variants_topology != topology) {
         expand_state(f->state, topology, f->variants);
         f->variants_topology = topology;
@@ -440,7 +453,11 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
     for (const Variant &variant : f->variants)
         tested = tested || variant.params.alpha_test != ZR_ATEST_ALWAYS;
     int vertex_low = 255, vertex_high = 0;
-    if (tested) {
+    if (tested && card) {
+        /* The card's vertices are not known here: every alpha is possible. */
+        vertex_low = 0;
+        vertex_high = 255;
+    } else if (tested) {
         const ZrGpuVertex *v = f->vertices.data() + vertex_first;
         for (uint32_t i = 0; i < vertex_count; i++) {
             vertex_low = std::min<int>(vertex_low, v[i].a);
@@ -457,8 +474,8 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         /* A draw that continues the previous one with the same state extends it. */
         if (drawn_count == 1 && !f->commands.empty()) {
             Cmd &last = f->commands.back();
-            if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
-                last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
+            if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card &&
+                last.first + last.count == first && last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
                 std::memcmp(&last.params, &variant.params, sizeof(variant.params)) == 0) {
@@ -475,6 +492,7 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
         cmd.first = first;
         cmd.count = count;
         cmd.indexed = indexed;
+        cmd.card = card;
     }
 }
 
@@ -569,6 +587,10 @@ void ZrContext::execute(ZrFrame *frame) {
     uint32_t index_base = frame->indices.empty() ? 0
                                                  : zr_gpu_indices(gpu, frame->indices.data(),
                                                                   static_cast<uint32_t>(frame->indices.size()), base);
+    /* The card's vertex stage runs before the frame's first pass. */
+    zr_vstage::execute_before(vstage, frame->vstage);
+    ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
+    zr_vstage::draw_buffers(vstage, &card_vertices, &card_indices);
     /* The pipeline of the last draw, for the next draw with the same description. */
     const ZrGpuPipelineDesc *last_desc = nullptr;
     ZrGpuPipeline *last_pipeline = nullptr;
@@ -611,7 +633,10 @@ void ZrContext::execute(ZrFrame *frame) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &cmd.desc);
                 last_desc = &cmd.desc;
             }
-            if (cmd.indexed)
+            if (cmd.card)
+                zr_gpu_draw_indexed_from(gpu, last_pipeline, texture, cmd.sampler, card_vertices, card_indices,
+                                         cmd.first, cmd.count, &params);
+            else if (cmd.indexed)
                 zr_gpu_draw_indexed(gpu, last_pipeline, texture, cmd.sampler, index_base + cmd.first, cmd.count,
                                     &params);
             else
@@ -701,6 +726,8 @@ void ZrContext::execute(ZrFrame *frame) {
     } else {
         zr_gpu_flush(gpu);
     }
+    /* The comparison reads the card's results back once the frame's work was submitted. */
+    zr_vstage::execute_after(vstage, frame->vstage);
     for (ZrImage *image : to_destroy) {
         if (image->texture)
             zr_gpu_texture_destroy(gpu, image->texture);
@@ -718,6 +745,11 @@ void ZrContext::execute(ZrFrame *frame) {
             arrays.vertices.clear();
             arrays.indices.clear();
             arrays.commands.clear();
+        }
+        if (frame->vstage && vstage_spare.size() < kSpareArrays) {
+            frame->vstage->clear();
+            vstage_spare.push_back(frame->vstage);
+            frame->vstage = nullptr;
         }
     }
     delete frame;
@@ -778,12 +810,21 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     for (ZrGpuTexture *&capture : c->captures)
         capture = zr_gpu_texture_create(gpu, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_RGBA8,
                                         ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE);
+    c->vstage = zr_vstage::context_create(gpu);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] {
             zp_thread_set_name("render");
             c->run();
         });
+    /* The stage a context starts with, for tests and tools that do not choose one:
+     * ZOHAR_VERTEX_STAGE=precise, fast, very_fast or compare. A program's own choice replaces it. */
+    if (const char *stage = std::getenv("ZOHAR_VERTEX_STAGE")) {
+        static const char *const kNames[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very_fast", "compare"};
+        for (int i = 0; i < ZR_VERTEX_STAGE_COUNT; i++)
+            if (std::strcmp(stage, kNames[i]) == 0)
+                zr_scene_set_vertex_stage(c, i, 0);
+    }
     return c;
 }
 
@@ -815,6 +856,9 @@ void zr_context_destroy(ZrContext *c) {
         zr_gpu_texture_destroy(c->gpu, t.depth);
     }
     zr_gpu_texture_destroy(c->gpu, c->depth);
+    for (zr_vstage::Frame *spare : c->vstage_spare)
+        delete spare;
+    zr_vstage::context_destroy(c->vstage);
     zr_gpu_destroy(c->gpu);
     delete c;
 }
@@ -1080,7 +1124,21 @@ void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba) {
     f->commands.push_back(cmd);
 }
 
+namespace {
+
+/* A 2D draw whose state a scene draw set is counted (zr_scene_inherited_state_draws). */
+inline void note_state(ZrFrame *f) {
+    if (f->scene_state)
+        zr_vstage::inherited_state_draws.fetch_add(1, std::memory_order_relaxed);
+}
+
+void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
+                  int index_count);
+
+} // namespace
+
 void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
+    f->scene_state = false;
     /* The draws of an unchanged state are known already. */
     if (std::memcmp(&f->state, state, sizeof(*state)) == 0)
         return;
@@ -1089,6 +1147,7 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
 }
 
 void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
+    note_state(f);
     /* The second corner gives color, depth and fog to the whole rectangle. */
     Zr2dVertex a = corners[0], d = corners[1];
     a.rgba = d.rgba;
@@ -1105,6 +1164,7 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
 }
 
 void zr_2d_triangles(ZrFrame *f, const Zr2dVertex *vertices, int count) {
+    note_state(f);
     count -= count % 3;
     if (count <= 0)
         return;
@@ -1112,6 +1172,14 @@ void zr_2d_triangles(ZrFrame *f, const Zr2dVertex *vertices, int count) {
 }
 
 void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count) {
+    note_state(f);
+    indexed_draw(f, vertices, vertex_count, indices, index_count);
+}
+
+namespace {
+
+void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
+                  int index_count) {
     index_count -= index_count % 3;
     if (index_count <= 0 || vertex_count <= 0)
         return;
@@ -1133,7 +1201,50 @@ void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, con
          high - low + 1);
 }
 
+} // namespace
+
+zr_vstage::Context *zr_frame_vstage_context(ZrContext *c) {
+    return c->vstage;
+}
+
+zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {
+    if (!f->vstage) {
+        ZrContext *c = f->context;
+        {
+            std::lock_guard<std::mutex> lock(c->spare_mutex);
+            if (!c->vstage_spare.empty()) {
+                f->vstage = c->vstage_spare.back();
+                c->vstage_spare.pop_back();
+            }
+        }
+        if (!f->vstage)
+            f->vstage = new zr_vstage::Frame();
+    }
+    return f->vstage;
+}
+
+void zr_frame_scene_state(ZrFrame *f, const ZrState *state) {
+    zr_2d_set_state(f, state);
+    f->scene_state = true;
+}
+
+void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
+                            int index_count) {
+    indexed_draw(f, vertices, vertex_count, indices, index_count);
+}
+
+void zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count) {
+    if (count == 0)
+        return;
+    emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true);
+}
+
+void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out) {
+    *out = convert(*v);
+}
+
 void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count) {
+    note_state(f);
     if (count < 3)
         return;
     uint32_t first = static_cast<uint32_t>(f->vertices.size());
@@ -1144,6 +1255,7 @@ void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count) {
 }
 
 void zr_2d_fan(ZrFrame *f, const Zr2dVertex *vertices, int count) {
+    note_state(f);
     if (count < 3)
         return;
     uint32_t first = static_cast<uint32_t>(f->vertices.size());
@@ -1156,6 +1268,7 @@ void zr_2d_fan(ZrFrame *f, const Zr2dVertex *vertices, int count) {
 }
 
 void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count) {
+    note_state(f);
     count -= count % 2;
     if (count <= 0)
         return;
@@ -1270,20 +1383,24 @@ void zr_fx_draw_capture(ZrFrame *f, int slot, const ZrState *state, const float 
     const int height = f->aux_open ? f->aux_height : ZR_GAME_HEIGHT;
     const float whole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     const float *uv = uv_rect ? uv_rect : whole;
+    const bool scene_state = f->scene_state;
     ZrState saved = fx_capture_state(f, slot, state);
     fx_sprite(f, 0, 0, width * 16, height * 16, uv[0], uv[1], uv[2], uv[3], 0, rgba);
     zr_2d_set_state(f, &saved);
+    f->scene_state = scene_state;
 }
 
 void zr_fx_draw_capture_rects(ZrFrame *f, int slot, const ZrState *state, const ZrFxRect *rects, int count) {
     if (slot < 0 || slot >= ZR_CAPTURE_SLOTS || count <= 0)
         return;
+    const bool scene_state = f->scene_state;
     ZrState saved = fx_capture_state(f, slot, state);
     for (int i = 0; i < count; i++) {
         const ZrFxRect &r = rects[i];
         fx_sprite(f, r.x0, r.y0, r.x1, r.y1, r.u0, r.v0, r.u1, r.v1, r.z, r.rgba);
     }
     zr_2d_set_state(f, &saved);
+    f->scene_state = scene_state;
 }
 
 ZrImage *zr_image_create(ZrContext *c, int width, int height) {

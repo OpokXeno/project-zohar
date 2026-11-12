@@ -294,6 +294,16 @@ typedef struct ZrSceneStats {
     uint32_t triangles_culled;  /* triangles dropped by the face test */
     uint32_t highlight_strips;  /* second strips with the highlight alone */
     uint32_t reflection_strips; /* second strips with the reflection map */
+    /* The stage on the graphics card (zr_scene_set_vertex_stage). Of vertices_in, the vertices
+     * and strips whose stage the card ran, and the triangles they hold: those are not in
+     * triangles_out, _rejected and _culled, which the card decides. In the comparison the
+     * processor's counters stay whole and these count the work the card did beside it. */
+    uint32_t vertices_card, runs_card, items_card, triangles_card;
+    uint32_t blocks_on_card;      /* blocks that went to the card with this frame */
+    uint32_t blocks_refused;      /* blocks kept on the processor with this frame (wide normals, no room) */
+    uint64_t card_upload_bytes;   /* model arrays copied for the card with this frame */
+    uint64_t card_array_bytes;    /* the model arrays held for the card, at the end of the frame */
+    uint64_t card_param_bytes;    /* the views, items, runs and groups of the frame */
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
@@ -305,6 +315,81 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count);
 void zr_scene_end_view(ZrFrame *f);
 /* The counters of the frame, for the render inspector. Call before the frame is submitted. */
 void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
+
+/* ---- Where the vertex stage runs ----
+ *
+ * By default the processor runs the stage, inside zr_scene_draw. The graphics card can run it
+ * instead for the blocks it has a program for (the PLAIN family's vertex color and light
+ * programs): the block's arrays go to the card once, when an item first draws it on the card,
+ * each frame sends the parameters of its views, items and runs, and the card computes the
+ * vertices and the triangles kept in two compute passes before the frame is drawn. Every other
+ * block stays on the processor, decided once per block. */
+enum {
+    ZR_VERTEX_STAGE_PRECISE = 0,   /* the processor: the reference */
+    ZR_VERTEX_STAGE_FAST = 1,      /* the card with integer arithmetic: the processor's results bit for bit */
+    ZR_VERTEX_STAGE_VERY_FAST = 2, /* the card with its own floats: results close to the processor's */
+    ZR_VERTEX_STAGE_COMPARE = 3,   /* for developers: the processor's results are drawn, the card's compared */
+    ZR_VERTEX_STAGE_COUNT = 4
+};
+/* Chooses where the stage runs from the next frame on, and returns the stage in use. The card
+ * is tried once per context, at the first request for it: the passes are built and a small
+ * known input goes through the integer passes and is compared with the processor's stage. When
+ * the device has no compute or the test fails, every request gives ZR_VERTEX_STAGE_PRECISE for
+ * the context's life, with one log line. compare_native: the comparison computes and compares
+ * the native variant too. For the thread that builds frames, with no frame submitted from
+ * another thread meanwhile: the first request waits for the submitted frames and uses the
+ * device. */
+int zr_scene_set_vertex_stage(ZrContext *c, int stage, int compare_native);
+/* The stage in use. */
+int zr_scene_vertex_stage(ZrContext *c);
+/* 1 when the card passed its test, -1 when it cannot run the stage, 0 before it was tried. */
+int zr_scene_vertex_stage_card(ZrContext *c);
+
+/* Output fields of the comparison. x and y in sixteenths of a pixel, z in depth units, q in units
+ * in the last place, s and t in 1/65536 of the texture (rounded up), the color lanes and the fog
+ * in levels of 255, the clip flag. XY
+ * counts the vertices whose x or y differ (off the processor's 1/16 grid). */
+enum {
+    ZR_VSTAGE_X,
+    ZR_VSTAGE_Y,
+    ZR_VSTAGE_XY,
+    ZR_VSTAGE_Z,
+    ZR_VSTAGE_Q,
+    ZR_VSTAGE_S,
+    ZR_VSTAGE_T,
+    ZR_VSTAGE_R,
+    ZR_VSTAGE_G,
+    ZR_VSTAGE_B,
+    ZR_VSTAGE_A,
+    ZR_VSTAGE_FOG,
+    ZR_VSTAGE_CLIP,
+    ZR_VSTAGE_FIELDS
+};
+typedef struct ZrVertexStageDiff {
+    uint64_t vertices;                    /* compared */
+    uint64_t differ;                      /* with any output word different */
+    uint64_t field_differ[ZR_VSTAGE_FIELDS];
+    uint64_t field_max[ZR_VSTAGE_FIELDS]; /* the largest difference, in the units above */
+    /* Vertices whose difference in a field exceeds the looser bar of a native variant: one
+     * sixteenth in x and y, 4 units of depth, one level of color and fog (0 for the others). */
+    uint64_t field_over_bar[ZR_VSTAGE_FIELDS];
+    uint64_t triangles;                   /* triangle decisions compared */
+    uint64_t triangles_differ;            /* of them, kept by one stage and dropped by the other */
+    uint64_t triangles_now_kept, triangles_now_dropped; /* the card's decision where they differ */
+} ZrVertexStageDiff;
+/* By family and by the variants the card runs (vertex color, light), for the integer and the
+ * native passes, over every compared frame since the start. */
+typedef struct ZrVertexStageCompare {
+    uint64_t frames;
+    ZrVertexStageDiff integer[ZR_FAMILY_COUNT][2], native[ZR_FAMILY_COUNT][2];
+} ZrVertexStageCompare;
+/* Safe from any thread. */
+void zr_scene_vertex_stage_compare(ZrVertexStageCompare *out);
+/* 2D draws since the start that drew with the state a scene draw had set, without setting their
+ * own. Where the card decides that every triangle of a strip is dropped it still sets the
+ * strip's state, so such a draw could take another state than with the processor: the count
+ * tells whether that happens. Safe from any thread. */
+uint64_t zr_scene_inherited_state_draws(void);
 
 /* ---- Inspector ---- */
 

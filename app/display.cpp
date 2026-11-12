@@ -3,6 +3,7 @@
 
 #include "zohar/za_dev.h"
 #include "zohar/zlog.h"
+#include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
 
 #include <cmath>
@@ -21,6 +22,11 @@ const char *const kScaleModes[] = {"fit", "integer", "square-pixels", "stretch"}
 const char *const kIntegerAspects[] = {"4:3", "square", "640x448", "whole-pair"};
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
+const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
+static_assert(sizeof(kVertexStages) / sizeof(kVertexStages[0]) == ZR_VERTEX_STAGE_COUNT, "one name per stage");
+
+/* The session's stage differs from the chosen one (display_vertex_stage_replaced). */
+bool vertex_stage_replaced = false;
 
 /* The rate of NTSC fields: 60000/1001 per second, a period of 1001/60 milliseconds. */
 const int kNtscMillihertz = 59940;
@@ -124,6 +130,17 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         describe(zcfg_register_bool(r, "video.pause_unfocused", true, &now),
                  "When the game's window loses the focus, the game pauses until the window has it again: no game "
                  "frame, no new picture and no sound. false: the game goes on in the background.");
+    now.description_key = "settings.video.vertex_stage";
+    o->vertex_stage = describe(
+        zcfg_register_enum(r, "video.vertex_stage", ZR_VERTEX_STAGE_PRECISE, kVertexStages, ZR_VERTEX_STAGE_COUNT,
+                           &now),
+        "Where the corners of the 3D models are worked out each frame. precise: by the processor, exactly as the "
+        "original does; the reference, and the safe choice. fast: by the graphics card, with the processor's own "
+        "arithmetic, so the picture is exactly the same while the processor does less and less data goes to the "
+        "card every frame; the best choice unless the graphics card is very weak. very fast: by the graphics card "
+        "with its own arithmetic, lighter still for weak and built-in graphics; a few pixels may differ by a shade "
+        "and small decals on the floor may sparkle faintly for a frame. A graphics card that cannot do it leaves "
+        "the work to the processor, and this page says so. Applies at the next frame.");
 }
 
 bool display_parse_resolution(const char *text, int *width, int *height, int *refresh_millihertz) {
@@ -291,6 +308,19 @@ void apply_rate(void *user) {
     apply_present(user); /* the limiter follows the field period */
 }
 
+void apply_vertex_stage(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || !d->options.vertex_stage)
+        return;
+    const int asked = zcfg_get_int(d->options.vertex_stage);
+    /* The comparison of the native variant is a developer's switch of the environment. */
+    const char *native = std::getenv("ZOHAR_VERTEX_STAGE_COMPARE_NATIVE");
+    const int use = zr_scene_set_vertex_stage(d->render, asked, native && native[0] == '1');
+    vertex_stage_replaced = use != asked;
+    zlog_write(d->log, ZLOG_INFO, "vertex stage %s%s%s", zcfg_enum_name(d->options.vertex_stage, use),
+               use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.vertex_stage, asked) : "");
+}
+
 void apply_window(void *user) {
     DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
     if (d->stopped || d->applying_window)
@@ -329,6 +359,10 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     for (ZcfgOption *option : {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend})
         zcfg_on_change(option, apply_present, d);
     zcfg_on_change(o.field_rate, apply_rate, d);
+    if (o.vertex_stage) {
+        zcfg_on_change(o.vertex_stage, apply_vertex_stage, d);
+        apply_vertex_stage(d);
+    }
     for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
         zcfg_on_change(option, apply_window, d);
     apply_rate(d); /* and the present options */
@@ -392,6 +426,15 @@ void display_set_filter(DisplayRuntime *d, int filter) {
 
 void display_set_line_blend(DisplayRuntime *d, int mode) {
     zcfg_set_int(d->options.line_blend, mode);
+}
+
+bool display_vertex_stage_replaced() {
+    return vertex_stage_replaced;
+}
+
+bool display_choice_hidden(const ZcfgOption *o, int value) {
+    return !std::strcmp(zcfg_key(o), "video.vertex_stage") && value == ZR_VERTEX_STAGE_COMPARE &&
+           zcfg_get_int(o) != value;
 }
 
 void display_cycle_window_mode(DisplayRuntime *d) {

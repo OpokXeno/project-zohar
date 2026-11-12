@@ -246,6 +246,14 @@ typedef struct ZrGpuStats {
     /* Of vertex_bytes and index_bytes, the bytes not sent because the buffer already held them
      * from the frame before. */
     uint64_t upload_skipped_bytes;
+    /* Compute work. storage_bytes: bytes given to zr_gpu_buffer_write_changed, of which
+     * storage_skipped_bytes were not sent because the buffer held them already. buffer_write_bytes:
+     * bytes written with zr_gpu_buffer_write (sent whole). */
+    uint64_t storage_bytes, storage_skipped_bytes, buffer_write_bytes;
+    uint32_t compute_dispatches; /* dispatches recorded into the frames' work */
+    /* The device time of the last timed span of dispatches whose result has come back (it comes
+     * one or two frames late), in nanoseconds. 0 without timestamps or before the first. */
+    uint64_t compute_ns;
 } ZrGpuStats;
 /* Below this upload rate the layer warns that its upload memory is not in host memory. */
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };
@@ -280,6 +288,7 @@ typedef struct ZrGpuCompute ZrGpuCompute;
 /* A storage buffer of size bytes (a multiple of 4), zero at creation. Null when the device has
  * no compute or the size exceeds its limits. */
 ZrGpuBuffer *zr_gpu_buffer_create(ZrGpuDevice *d, uint64_t size);
+/* Frees the buffer once the work submitted so far no longer needs it. */
 void zr_gpu_buffer_destroy(ZrGpuDevice *d, ZrGpuBuffer *b);
 uint64_t zr_gpu_buffer_size(const ZrGpuBuffer *b);
 /* Writes bytes at an offset (both multiples of 4). The write lands before the next run. */
@@ -297,6 +306,33 @@ void zr_gpu_compute_destroy(ZrGpuDevice *d, ZrGpuCompute *c);
  * nanoseconds (0 without timestamps). Z_OK, or an error when the work could not be submitted. */
 int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buffers, int buffer_count,
                        uint32_t groups_x, uint32_t groups_y, uint32_t groups_z, uint64_t *device_ns);
+
+/* ---- Compute work inside the frames ----
+ * For the render services: dispatches recorded with the draws, which run in the order of the
+ * recorded work when it is encoded, and draws that read what they wrote. */
+
+/* What else a buffer of zr_gpu_buffer_create_for serves besides compute work. */
+enum { ZR_GPU_BUFFER_VERTEX = 1 << 0, ZR_GPU_BUFFER_INDEX = 1 << 1 };
+/* A storage buffer that draws can also take their vertices (ZR_GPU_BUFFER_VERTEX, in the layout
+ * of ZrGpuVertex) or their indices (ZR_GPU_BUFFER_INDEX, 32-bit) from. */
+ZrGpuBuffer *zr_gpu_buffer_create_for(ZrGpuDevice *d, uint64_t size, int uses);
+/* zr_gpu_buffer_write that leaves out the blocks of 16 KiB the buffer already holds from the
+ * writes made through this call: a frame whose parameters did not change sends nothing. */
+void zr_gpu_buffer_write_changed(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const void *data, uint64_t size);
+/* Copies bytes between buffers in a submission of its own, made at once: work recorded later
+ * and writes made later see the copy, earlier submitted work does not. For growing a buffer. */
+void zr_gpu_buffer_copy_now(ZrGpuDevice *d, ZrGpuBuffer *from, uint64_t from_offset, ZrGpuBuffer *to,
+                            uint64_t to_offset, uint64_t size);
+/* Records one dispatch over the buffers (bindings 0, 1, ... of group 0) after the work recorded
+ * so far. It ends an open render pass. timing: bit 0 starts a span measured on the device
+ * (ZrGpuStats.compute_ns) at this dispatch, bit 1 ends it after this dispatch. */
+void zr_gpu_compute_record(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buffers, int buffer_count,
+                           uint32_t groups_x, uint32_t groups_y, uint32_t groups_z, int timing);
+/* zr_gpu_draw_indexed with the vertices and the indices of two buffers of
+ * zr_gpu_buffer_create_for in place of the frame's streams. */
+void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
+                              ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index, uint32_t count,
+                              const ZrGpuDrawParams *params);
 
 ZOHAR_EXTERN_C_END
 

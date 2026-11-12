@@ -79,7 +79,10 @@ matches it (--references-only ignores the baseline), 1 otherwise, 2 for bad inpu
 
 Usage:
     x1_suite.py [--suite DIR] [--sets a,b] [--points id,id] [--out DIR] [--write-baseline]
-                [--references-only] [--keep-runs] [--list]
+                [--references-only] [--keep-runs] [--list] [--vertex-stage STAGE]
+
+Every run names video.vertex_stage on its command line: precise unless --vertex-stage says
+otherwise. The baseline holds pictures of the precise stage, and the fast stage must match it.
 """
 import argparse
 import csv
@@ -280,6 +283,9 @@ def program_command(args, run, work, pattern):
         command += ["--no-input"]
     for value in run["start"]["game_args"]:
         command += ["--game-arg", value]
+    # The vertex stage is named on every run, so that the baseline's pictures stay those of the
+    # processor's stage (precise) whatever the program's default is.
+    command += ["--set", "video.vertex_stage=" + args.vertex_stage]
     command += run["start"]["program_args"]
     return command
 
@@ -569,6 +575,8 @@ def main(argv=None):
     parser.add_argument("--references-only", action="store_true", help="the baseline does not decide the exit status")
     parser.add_argument("--keep-runs", action="store_true", help="keep the run folders with every capture")
     parser.add_argument("--list", action="store_true", help="list the points and their runs, run nothing")
+    parser.add_argument("--vertex-stage", default="precise", choices=["precise", "fast", "very_fast", "compare"],
+                        help="video.vertex_stage of every run (default precise: the stage of the baseline)")
     args = parser.parse_args(argv)
     args.baseline_thresholds = EXACT
     try:

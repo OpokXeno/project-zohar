@@ -2,7 +2,7 @@
 
 # Shader sources are embedded as string constants.
 set(ZOHAR_SHADER_SOURCES)
-foreach(shader draw present soft_float)
+foreach(shader draw present soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
     set(_in "${CMAKE_CURRENT_SOURCE_DIR}/render/gpu/shaders/${shader}.wgsl")
     set(_out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.wgsl.cpp")
     add_custom_command(OUTPUT "${_out}"
@@ -33,6 +33,7 @@ add_library(zohar_base STATIC
     render/gpu/zr_gpu.cpp
     render/services/zr_frame.cpp
     render/services/zr_scene.cpp
+    render/services/zr_vstage.cpp
     runtime/zmem.cpp
     audio/za_voice_bank.cpp
     audio/za_reverb.cpp
@@ -52,7 +53,7 @@ target_include_directories(zohar_base PUBLIC include)
 # heard (movie pictures, the mix of the output), or no float values at all.
 get_target_property(_fp_strict_options zohar_fp_strict INTERFACE_COMPILE_OPTIONS)
 set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp render/services/zr_scene.cpp
-    render/services/zr_frame.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
+    render/services/zr_frame.cpp render/services/zr_vstage.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
 target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui SDL3::SDL3)
 
 # Movie decoding uses the separately built shared libraries when they are present.

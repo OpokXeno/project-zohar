@@ -450,6 +450,9 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_nml_flush PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_nml_flush COMMAND test_x1_nml_flush)
     set_tests_properties(test_x1_nml_flush PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    add_test(NAME test_x1_nml_flush_fast COMMAND test_x1_nml_flush)
+    set_tests_properties(test_x1_nml_flush_fast PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
+        ENVIRONMENT "ZOHAR_VERTEX_STAGE=fast")
 
     # The effect scheduler's drawing: alters, specials, screen masks and effect objects.
     add_executable(test_x1_effect_draw test_x1_effect_draw.c)
@@ -1005,6 +1008,12 @@ foreach(backend default gl)
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     set_tests_properties(test_zr_scene_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 endforeach()
+# The same with the stage on the graphics card (video.vertex_stage fast): the same pixels. A
+# device that cannot run it falls back to the processor, and the test then checks that path.
+add_test(NAME test_zr_scene_default_fast COMMAND test_zr_scene ${CMAKE_CURRENT_BINARY_DIR} default
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(test_zr_scene_default_fast PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
+    ENVIRONMENT "ZOHAR_VERTEX_STAGE=fast")
 
 # The frame services: captures, capture redraw, hold, the auxiliary target and read-back.
 add_executable(test_zr_services test_zr_services.cpp)

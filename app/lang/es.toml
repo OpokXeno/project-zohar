@@ -87,6 +87,7 @@
 "settings.note.restart" = "Se lee al empezar: un cambio se aplica en el próximo inicio."
 "settings.note.restart_pending" = "Cambiado: el valor nuevo se aplica en el próximo inicio. Este juego mantiene el anterior."
 "settings.note.next_scene" = "Un cambio se aplica en la próxima escena."
+"settings.note.vertex_stage_replaced" = "Esta tarjeta gráfica no puede hacerlo: en esta sesión hace el trabajo el procesador (preciso), o la tarjeta gráfica con la aritmética del procesador (rápido) cuando solo falta muy rápido. La elección queda guardada."
 "settings.input.unavailable" = "El módulo de entrada no está en marcha."
 "settings.group.video" = "Pantalla"
 "settings.group.ui" = "Interfaz"
@@ -161,6 +162,12 @@
 "settings.video.line_blend.choice.on" = "activada"
 "settings.video.pause_unfocused.label" = "Pausa en segundo plano"
 "settings.video.pause_unfocused" = "Cuando la ventana del juego pierde el foco, el juego se detiene hasta que la ventana lo recupera: ningún fotograma del juego, ninguna imagen nueva y ningún sonido. Desmarcado: el juego sigue en segundo plano."
+"settings.video.vertex_stage.label" = "Vértices de los modelos"
+"settings.video.vertex_stage" = "Dónde se calculan en cada fotograma las esquinas de los modelos en 3D. Preciso: el procesador, exactamente como el original; la referencia y la opción segura. Rápido: la tarjeta gráfica, con la misma aritmética del procesador, así que la imagen es exactamente la misma mientras el procesador trabaja menos y se envían menos datos a la tarjeta en cada fotograma; la mejor opción salvo con una tarjeta gráfica muy débil. Muy rápido: la tarjeta gráfica con su propia aritmética, aún más ligero para gráficos débiles o integrados; algunos píxeles pueden cambiar un tono y pequeñas calcomanías del suelo pueden destellar levemente durante un fotograma. Si la tarjeta gráfica no puede hacerlo, el trabajo vuelve al procesador y esta página lo indica. Se aplica en el fotograma siguiente."
+"settings.video.vertex_stage.choice.precise" = "preciso"
+"settings.video.vertex_stage.choice.fast" = "rápido"
+"settings.video.vertex_stage.choice.very_fast" = "muy rápido"
+"settings.video.vertex_stage.choice.compare" = "comparar (desarrollo)"
 
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"

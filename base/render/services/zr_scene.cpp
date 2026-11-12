@@ -14,11 +14,15 @@
  * port differs, the comment of the step says how. */
 #include "zohar/zr_scene.h"
 
+#include "zr_vstage.h"
+
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
+#include <cfenv>
 #include <cfloat>
 #include <chrono>
 #include <cmath>
@@ -190,6 +194,16 @@ struct TwinBytes {
 
 std::atomic<uint64_t> next_set_serial{1};
 
+/* A block's arrays in the card's model arena (zr_vstage.h): word offsets, zr_vstage::kNone for
+ * an array the block lacks. */
+struct CardBlock {
+    int state = 0; /* 0 not decided, 1 on the card, 2 on the processor */
+    uint64_t offset = 0, words = 0;
+    uint32_t positions = 0, tex_t = 0, normals = zr_vstage::kNone, colors = 0;
+    uint32_t color_kind = 0; /* 0 none, 1 floats, 2 bytes, 3 signed bytes */
+    uint32_t face_normals = zr_vstage::kNone;
+};
+
 } // namespace
 
 struct ZrTextureSet {
@@ -217,6 +231,9 @@ struct ZrModel {
     const uint8_t *section[kModelSections] = {};
     uint32_t section_count[kModelSections] = {};
     std::vector<BoundSet> bound;
+    /* Where the blocks' arrays are in the card's model arena, by block, once a block is drawn
+     * with the stage on the card. They are released with the model. */
+    std::vector<CardBlock> card;
 };
 
 namespace {
@@ -580,6 +597,12 @@ struct Scene {
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
     std::vector<uint8_t> clip, skip;
     std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
+    /* The stage on the card: the stage of this frame (ZR_VERTEX_STAGE_, taken at its start),
+     * whether the comparison computes the native variant too, and the record of the open view
+     * among the frame's card views. */
+    int card_mode = ZR_VERTEX_STAGE_PRECISE;
+    bool card_native = false;
+    int32_t card_view = -1;
 };
 
 /* The items of the last frame that was freed, for the inspector, and the scenes of freed
@@ -627,6 +650,10 @@ Scene *scene_of(ZrFrame *f) {
         } else {
             scene = new Scene();
         }
+        zr_vstage::Context *card = zr_frame_vstage_context(zr_frame_context(f));
+        scene->card_mode = card ? zr_vstage::active_mode(card).load() : ZR_VERTEX_STAGE_PRECISE;
+        scene->card_native = card && zr_vstage::compare_native(card).load() != 0;
+        scene->card_view = -1;
         zr_frame_set_scene_slot(f, scene, destroy_scene);
     }
     return scene;
@@ -1416,6 +1443,177 @@ void window_state(const Window &w, ZrImage *image, ZrState &state, float map[4])
     map[3] = w.wrap_t != kWrapRegionRepeat ? -static_cast<float>(w.y) / static_cast<float>(w.height) : 0.0f;
 }
 
+/* ---- The stage on the card ----
+ *
+ * The records the card's passes read (zr_vstage.h). Every value the processor derives per view,
+ * item or run is derived here by the same code and sent as its bits: the card does only what
+ * stage_positions, stage_colors and stage_face_test do per vertex. */
+
+uint32_t card_bits(float v) {
+    uint32_t b;
+    std::memcpy(&b, &v, 4);
+    return b;
+}
+
+void card_put(uint32_t *out, const float *values, int count) {
+    for (int k = 0; k < count; k++)
+        out[k] = card_bits(values[k]);
+}
+
+uint32_t card_add_view(zr_vstage::Frame &cf, const ZrViewParams &view) {
+    const uint32_t index = static_cast<uint32_t>(cf.views.size() / zr_vstage::kViewWords);
+    const size_t at = cf.views.size();
+    cf.views.resize(at + zr_vstage::kViewWords);
+    uint32_t *w = &cf.views[at];
+    card_put(w, view.screen_scale, 3);
+    card_put(w + 3, view.screen_offset, 3);
+    /* The draw origin as stage_positions takes it. */
+    w[6] = static_cast<uint32_t>(static_cast<int32_t>(view.draw_origin[0] * 16.0f));
+    w[7] = static_cast<uint32_t>(static_cast<int32_t>(view.draw_origin[1] * 16.0f));
+    return index;
+}
+
+uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view, uint32_t sides) {
+    using namespace zr_vstage;
+    const uint32_t index = static_cast<uint32_t>(cf.items.size() / kItemWords);
+    const size_t at = cf.items.size();
+    cf.items.resize(at + kItemWords, 0);
+    uint32_t *w = &cf.items[at];
+    card_put(w + kItemClip, in.clip_matrix, 16);
+    w[kItemView] = view;
+    w[kItemFlags] = (in.variant != ZR_VARIANT_VERTEX_COLOR ? 1u : 0u) | (in.fog_off ? 2u : 0u) | sides << 2;
+    card_put(w + kItemScroll, in.uv_scroll, 2);
+    card_put(w + kItemFog, in.fog_params, 4);
+    card_put(w + kItemMultiply, in.multiply_color, 4);
+    const ZrLightParams &l = in.lights ? *in.lights : kNoLights;
+    for (int k = 0; k < 3; k++) {
+        card_put(w + kItemDirection + k * 4, l.direction[k], 4);
+        card_put(w + kItemColor + k * 4, l.color[k], 4);
+    }
+    card_put(w + kItemAmbient, l.ambient, 4);
+    static const float kOrigin[4] = {0, 0, 0, 0};
+    card_put(w + kItemCamera, in.lights ? in.lights->camera : kOrigin, 4);
+    return index;
+}
+
+/* Adds a run of n vertices from the block's vertex local on and returns the place of its first
+ * index in the card's index output. */
+uint32_t card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb, uint32_t local, uint32_t n,
+                      const StageInput &in, uint32_t sides, uint32_t family, uint32_t variant) {
+    using namespace zr_vstage;
+    const uint32_t r = static_cast<uint32_t>(cf.runs.size() / kRunWords);
+    const uint32_t first = cf.vertices;
+    const size_t at = cf.runs.size();
+    cf.runs.resize(at + kRunWords, 0);
+    uint32_t *w = &cf.runs[at];
+    w[kRunItem] = item;
+    w[kRunCount] = n;
+    w[kRunFirst] = first;
+    w[kRunPositions] = cb.positions + local * 4;
+    w[kRunTexT] = cb.tex_t + local;
+    w[kRunNormals] = cb.normals == kNone ? kNone : cb.normals + local * 3;
+    w[kRunColorKind] = cb.color_kind;
+    w[kRunColors] = cb.color_kind == 1 ? cb.colors + local * 4 : cb.color_kind ? cb.colors + local : 0;
+    w[kRunFaceNormals] = cb.face_normals == kNone ? kNone : cb.face_normals + local * 3;
+    card_put(w + kRunMaterial, in.material_color, 4);
+    const float map[4] = {in.u_scale, in.u_offset, in.v_scale, in.v_offset};
+    card_put(w + kRunMap, map, 4);
+    w[kRunFaceMode] = sides == ZR_SIDES_BOTH ? 0u : (in.skinned || cb.face_normals == kNone) ? 2u : 1u;
+    while (cf.groups.size() * kGroupSize < first + n)
+        cf.groups.push_back(r);
+    cf.vertices += n;
+    cf.triangles += n - 2;
+    cf.run_family.push_back(static_cast<uint8_t>(family));
+    cf.run_variant.push_back(static_cast<uint8_t>(variant));
+    return (first - 2 * r) * 3;
+}
+
+/* Things the card reports once. */
+std::atomic<uint32_t> card_reported{0};
+bool card_first_report(uint32_t bit) {
+    return (card_reported.fetch_or(bit) & bit) == 0;
+}
+
+/* The block's arrays in the card's model arena: copied there at its first draw with the stage on
+ * the card. Null for a block that stays on the processor: one with wide normals, which take the
+ * console's arithmetic (ConsoleNumber), or one the arena has no room for. */
+CardBlock *card_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index) {
+    ZrContext *context = zr_frame_context(f);
+    zr_vstage::Context *vc = zr_frame_vstage_context(context);
+    if (!vc || model->context != context)
+        return nullptr;
+    if (model->card.size() != model->blocks.size())
+        model->card.resize(model->blocks.size());
+    CardBlock &cb = model->card[index];
+    if (cb.state != 0)
+        return cb.state == 1 ? &cb : nullptr;
+    cb.state = 2;
+    const Block &block = model->blocks[index];
+    const uint32_t arrays = block.info.arrays;
+    const uint64_t n = block.info.vertex_count;
+    const float *normals = (arrays & ZR_ARRAY_NORMALS)
+                               ? reinterpret_cast<const float *>(model->section[kSecNormals]) + block.first[0] * 3ull
+                               : nullptr;
+    if (normals) {
+        for (uint64_t i = 0; i < n; i++) {
+            if (wide_normal(normals + i * 3)) {
+                scene.stats.blocks_refused++;
+                zlog_write(log_channel(), ZLOG_INFO,
+                           "'%s' of '%s' has wide normals: its vertices stay on the processor", block.info.name,
+                           model->info.name);
+                return nullptr;
+            }
+        }
+    }
+    const bool float_colors = (arrays & ZR_ARRAY_FLOAT_COLORS) != 0;
+    const bool byte_colors = !float_colors && (arrays & ZR_ARRAY_BYTE_COLORS);
+    const bool face_normals = (arrays & ZR_ARRAY_FACE_NORMALS) != 0;
+    const uint64_t words = n * 4 + n + (normals ? n * 3 : 0) + (float_colors ? n * 4 : byte_colors ? n : 0) +
+                           (face_normals ? n * 3 : 0);
+    uint64_t offset = 0;
+    if (words == 0 || !zr_vstage::arena_alloc(vc, words, &offset, zr_context_submitted(context))) {
+        scene.stats.blocks_refused++;
+        if (card_first_report(1))
+            zlog_write(log_channel(), ZLOG_WARN,
+                       "the card's model arena has no room for '%s' of '%s' (%llu words): such blocks stay on the "
+                       "processor",
+                       block.info.name, model->info.name, static_cast<unsigned long long>(words));
+        return nullptr;
+    }
+    zr_vstage::Frame &cf = *zr_frame_vstage(f);
+    cf.uploads.emplace_back();
+    zr_vstage::Upload &u = cf.uploads.back();
+    u.offset = offset;
+    u.words.resize(words);
+    uint64_t cursor = 0;
+    auto put = [&](const uint8_t *from, uint64_t count) {
+        const uint32_t at = static_cast<uint32_t>(offset + cursor);
+        std::memcpy(u.words.data() + cursor, from, count * 4);
+        cursor += count;
+        return at;
+    };
+    cb.positions = put(model->section[kSecPositions] + block.first_vertex * 16ull, n * 4);
+    cb.tex_t = put(model->section[kSecTexT] + block.first_vertex * 4ull, n);
+    if (normals)
+        cb.normals = put(model->section[kSecNormals] + block.first[0] * 12ull, n * 3);
+    if (float_colors) {
+        cb.colors = put(model->section[kSecFloatColors] + block.first[1] * 16ull, n * 4);
+        cb.color_kind = 1;
+    } else if (byte_colors) {
+        cb.colors = put(model->section[kSecByteColors] + block.first[2] * 4ull, n);
+        cb.color_kind = (arrays & ZR_ARRAY_BYTE_COLORS_SIGNED) ? 3 : 2;
+    }
+    if (face_normals)
+        cb.face_normals = put(model->section[kSecFaceNormals] + block.first[4] * 12ull, n * 3);
+    cb.offset = offset;
+    cb.words = words;
+    cb.state = 1;
+    cf.arena_words = std::max(cf.arena_words, zr_vstage::arena_size_words(vc));
+    scene.stats.blocks_on_card++;
+    scene.stats.card_upload_bytes += words * 4;
+    return &cb;
+}
+
 void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record = ZrSceneItemRecord{};
     record.identity = item.identity;
@@ -1619,6 +1817,16 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         in.hard_step = item.projection->kind == ZR_PROJECTION_HARD_STEP;
     }
 
+    /* The stage on the card: the PLAIN family's vertex color and light programs, without the
+     * shape blend, for a block whose arrays the card holds. Every other item stays here. */
+    CardBlock *card = nullptr;
+    int32_t card_item = -1;
+    const bool card_compare = scene.card_mode == ZR_VERTEX_STAGE_COMPARE;
+    if (scene.card_mode != ZR_VERTEX_STAGE_PRECISE && family == ZR_FAMILY_PLAIN && variant <= ZR_VARIANT_LIGHT &&
+        !item.projection && !blend_colors && !blend_shape && !skinned && !in.flat && !in.point_lights &&
+        !in.no_clip_test && !in.fog_constant && !in.hard_step)
+        card = card_block(f, scene, model, item.block);
+
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         const Run &run = model->runs[block.info.first_run + r];
         const Material &material = model->materials[run.material];
@@ -1694,6 +1902,40 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             (arrays & ZR_ARRAY_FACE_NORMALS)
                 ? reinterpret_cast<const float *>(model->section[kSecFaceNormals]) + (block.first[4] + local) * 3ull
                 : nullptr;
+
+        /* A run on the card: its record, and a draw of its part of the card's output with the
+         * run's state. The card decides which triangles are kept, so the counters of kept and
+         * dropped triangles leave it out. In the comparison the run is drawn from the
+         * processor's stage below, and the card computes it beside. */
+        bool card_run = false;
+        if (card) {
+            zr_vstage::Frame &cf = *zr_frame_vstage(f);
+            if (cf.vertices + n <= zr_vstage::frame_vertex_limit(zr_frame_vstage_context(zr_frame_context(f)))) {
+                if (card_item < 0) {
+                    if (scene.card_view < 0)
+                        scene.card_view = static_cast<int32_t>(card_add_view(cf, scene.view));
+                    card_item = static_cast<int32_t>(card_add_item(cf, in, static_cast<uint32_t>(scene.card_view),
+                                                                   sides));
+                    stats.items_card++;
+                }
+                const uint32_t first_index =
+                    card_add_run(cf, static_cast<uint32_t>(card_item), *card, local, n, in, sides, family, variant);
+                cf.variant = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? zr_vstage::kNative : zr_vstage::kInteger;
+                cf.compare = card_compare;
+                cf.compare_native = card_compare && scene.card_native;
+                stats.vertices_card += n;
+                stats.runs_card++;
+                stats.triangles_card += n - 2;
+                card_run = true;
+                if (!card_compare) {
+                    record->drawn = 1;
+                    zr_frame_scene_state(f, &state);
+                    zr_frame_card_draw(f, first_index, (n - 2) * 3);
+                    stats.draws++;
+                    continue;
+                }
+            }
+        }
 
         /* The shape blend replaces the colors, or the positions with s and then the normals
          * with t, by the blended targets. */
@@ -1817,6 +2059,17 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             stage_face_test(in, n, scene.skip.data());
             skip = scene.skip.data();
         }
+        if (card_run) {
+            /* The comparison: the processor's device vertices and flags in the card's order. */
+            zr_vstage::Frame &cf = *zr_frame_vstage(f);
+            const size_t at = cf.expected.size();
+            cf.expected.resize(at + n);
+            cf.expected_flags.resize(at + n);
+            for (uint32_t i = 0; i < n; i++) {
+                zr_frame_convert(&scene.strip[i], &cf.expected[at + i]);
+                cf.expected_flags[at + i] = static_cast<uint8_t>((scene.clip[i] ? 1 : 0) | (skip && skip[i] ? 2 : 0));
+            }
+        }
         scene.triangles.clear();
         uint32_t rejected = 0, culled = 0;
         stage_assemble(scene.clip.data(), skip, n, scene.triangles, rejected, culled);
@@ -1827,9 +2080,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         if (scene.triangles.empty())
             continue;
         record->drawn = 1;
-        zr_2d_set_state(f, &state);
-        zr_2d_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
-                      static_cast<int>(scene.triangles.size()));
+        zr_frame_scene_state(f, &state);
+        zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
+                               static_cast<int>(scene.triangles.size()));
         stats.draws++;
 
         /* The second strip goes over the first: the same vertices with the color of the
@@ -1854,9 +2107,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 second_state.texture = ZrTextureRef{};
             }
             /* The clip and face tests are the same, so are the triangles. */
-            zr_2d_set_state(f, &second_state);
-            zr_2d_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
-                          static_cast<int>(scene.triangles.size()));
+            zr_frame_scene_state(f, &second_state);
+            zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
+                                   static_cast<int>(scene.triangles.size()));
             stats.draws++;
             if (reflect)
                 stats.reflection_strips++;
@@ -1906,6 +2159,14 @@ ZrModel *zr_model_open_memory(ZrContext *c, const void *twin, size_t size) {
 void zr_model_close(ZrModel *model) {
     if (!model)
         return;
+    /* The arrays the card holds go back to the arena once the frame being built is submitted. */
+    if (model->context && !model->card.empty()) {
+        zr_vstage::Context *vc = zr_frame_vstage_context(model->context);
+        const uint64_t submitted = zr_context_submitted(model->context);
+        for (const CardBlock &cb : model->card)
+            if (cb.state == 1)
+                zr_vstage::arena_free(vc, cb.offset, cb.words, submitted);
+    }
     model->bytes.release();
     delete model;
 }
@@ -2054,6 +2315,7 @@ void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
     Scene *scene = scene_of(f);
     scene->view = *view;
     scene->view_open = true;
+    scene->card_view = -1;
     scene->stats.views++;
 }
 
@@ -2071,6 +2333,13 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count) {
     auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < count; i++)
         draw_item(f, *scene, items[i]);
+    if (scene->card_mode != ZR_VERTEX_STAGE_PRECISE) {
+        zr_vstage::Context *vc = zr_frame_vstage_context(zr_frame_context(f));
+        scene->stats.card_array_bytes = zr_vstage::arena_live_words(vc) * 4;
+        if (const zr_vstage::Frame *cf = zr_frame_vstage(f))
+            scene->stats.card_param_bytes =
+                (cf->views.size() + cf->items.size() + cf->runs.size() + cf->groups.size()) * 4ull;
+    }
     scene->stats.cpu_microseconds += static_cast<uint64_t>(
         std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
 }
@@ -2119,6 +2388,11 @@ void zr_scene_inspector_panel(void *) {
     ImGui::Text("%u draws, %u highlight strips, %u reflection strips, %u strips without their image, stage %.3f ms",
                 stats.draws, stats.highlight_strips, stats.reflection_strips, stats.untextured_runs,
                 static_cast<double>(stats.cpu_microseconds) / 1000.0);
+    ImGui::Text("on the graphics card: %u vertices in %u strips of %u items (%u triangles), %u blocks sent and %u "
+                "kept here this frame, arrays %.1f MiB, parameters %.1f KiB",
+                stats.vertices_card, stats.runs_card, stats.items_card, stats.triangles_card, stats.blocks_on_card,
+                stats.blocks_refused, static_cast<double>(stats.card_array_bytes) / (1024.0 * 1024.0),
+                static_cast<double>(stats.card_param_bytes) / 1024.0);
     ZrGpuStats gpu;
     zr_gpu_last_stats(&gpu);
     ImGui::Text("device: %u draws of %u given, %u passes, %u pipeline, %u bind group and %u scissor changes, "
@@ -2177,4 +2451,279 @@ void zr_scene_inspector_panel(void *) {
         }
     }
     ImGui::EndTable();
+}
+
+/* ---- Where the vertex stage runs ---- */
+
+namespace {
+
+/* A number generator of the self-test: the same input every time. */
+struct TestNumbers {
+    uint32_t state = 0x2545F491u;
+    uint32_t next() {
+        state = state * 1664525u + 1013904223u;
+        return state;
+    }
+    float range(float low, float high) {
+        return low + (high - low) * static_cast<float>(next() >> 8) / 16777216.0f;
+    }
+};
+
+/* The self-test of the card: three runs of a small block through the integer passes and through
+ * the processor's stage, which must give the same device vertices, flags and kept triangles. The
+ * runs cover the vertex color program with byte colors and fog, the light program with normals,
+ * float colors, the stored face normals and no fog, and the light program without normals or
+ * colors with the face test from the positions; vertices fall inside and outside the clip
+ * volume. In the stage's float mode, with the render thread idle. */
+bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
+    using namespace zr_vstage;
+    std::fenv_t saved;
+    std::fegetenv(&saved);
+    zrt_float_mode_enter();
+    const uint32_t kVertices = 96;
+    const uint32_t kRunStart[3] = {0, 40, 70}, kRunCount[3] = {40, 30, 26};
+    TestNumbers numbers;
+    std::vector<float> positions(kVertices * 4), tex_t(kVertices), normals(kVertices * 3), colors(kVertices * 4),
+        face_normals(kVertices * 3);
+    std::vector<uint8_t> bytes(kVertices * 4);
+    for (uint32_t i = 0; i < kVertices; i++) {
+        /* Most inside the clip volume, some outside. */
+        const float reach = (i % 7) == 3 ? 3.0f : 1.0f;
+        positions[i * 4 + 0] = numbers.range(-300.0f, 300.0f) * reach;
+        positions[i * 4 + 1] = numbers.range(-250.0f, 250.0f) * reach;
+        positions[i * 4 + 2] = numbers.range(-300.0f, 300.0f) * reach;
+        positions[i * 4 + 3] = numbers.range(-1.0f, 4.0f);
+        tex_t[i] = numbers.range(-1.0f, 4.0f);
+        for (int k = 0; k < 3; k++) {
+            normals[i * 3 + k] = numbers.range(-1.0f, 1.0f);
+            face_normals[i * 3 + k] = numbers.range(-1.0f, 1.0f);
+        }
+        for (int k = 0; k < 4; k++) {
+            colors[i * 4 + k] = numbers.range(0.0f, 255.0f);
+            bytes[i * 4 + k] = static_cast<uint8_t>(numbers.next() >> 24);
+        }
+    }
+    ZrViewParams view = {};
+    const float clip[16] = {1.2f, 0.01f, 0.0f, 0.0f, 0.02f, 1.6f, 0.0f, 0.0f,
+                            0.0f, 0.0f,  1.001f, 1.0f, 3.0f, -5.0f, -2.0f, 800.0f};
+    std::memcpy(view.clip_matrix, clip, sizeof(clip));
+    const float scale[4] = {256.0f, -224.0f, -8388600.0f, 0.0f}, offset[4] = {2048.0f, 2048.0f, 8388600.0f, 0.0f};
+    std::memcpy(view.screen_scale, scale, sizeof(scale));
+    std::memcpy(view.screen_offset, offset, sizeof(offset));
+    view.draw_origin[0] = 1792.0f;
+    view.draw_origin[1] = 1824.0f;
+    const float fog[4] = {20.0f, 230.0f, -30.0f, 90000.0f};
+    std::memcpy(view.fog_params, fog, sizeof(fog));
+    ZrLightParams lights = {};
+    for (int k = 0; k < 3; k++) {
+        for (int j = 0; j < 3; j++) {
+            lights.direction[k][j] = numbers.range(-1.0f, 1.0f);
+            lights.color[k][j] = numbers.range(0.0f, 1.2f);
+        }
+    }
+    const float ambient[4] = {0.2f, 0.3f, 0.25f, 1.0f}, camera[4] = {10.0f, 50.0f, -300.0f, 1.0f};
+    std::memcpy(lights.ambient, ambient, sizeof(ambient));
+    std::memcpy(lights.camera, camera, sizeof(camera));
+
+    /* The arrays in the arena, as card_block lays them out. */
+    const uint64_t words = kVertices * (4 + 1 + 3 + 4 + 1 + 3);
+    uint64_t base = 0;
+    if (!arena_alloc(vc, words, &base, zr_context_submitted(c))) {
+        std::fesetenv(&saved);
+        return false;
+    }
+    Frame frame;
+    frame.uploads.emplace_back();
+    Upload &u = frame.uploads.back();
+    u.offset = base;
+    u.words.resize(words);
+    uint64_t cursor = 0;
+    auto put = [&](const void *from, uint64_t count) {
+        const uint32_t at = static_cast<uint32_t>(base + cursor);
+        std::memcpy(u.words.data() + cursor, from, count * 4);
+        cursor += count;
+        return at;
+    };
+    CardBlock all;
+    all.positions = put(positions.data(), kVertices * 4);
+    all.tex_t = put(tex_t.data(), kVertices);
+    const uint32_t normals_at = put(normals.data(), kVertices * 3);
+    const uint32_t colors_at = put(colors.data(), kVertices * 4);
+    const uint32_t bytes_at = put(bytes.data(), kVertices);
+    const uint32_t faces_at = put(face_normals.data(), kVertices * 3);
+    frame.arena_words = arena_size_words(vc);
+
+    const uint32_t view_index = card_add_view(frame, view);
+    std::vector<ZrGpuVertex> expected;
+    std::vector<uint8_t> expected_clip;
+    std::vector<uint32_t> expected_triangles; /* the kept triangles, by card vertex index */
+    std::vector<Zr2dVertex> strip;
+    std::vector<uint8_t> clip_flags, skip_flags;
+    std::vector<uint32_t> triangles;
+    for (int run = 0; run < 3; run++) {
+        const uint32_t start = kRunStart[run], n = kRunCount[run];
+        StageInput in = {};
+        in.view = &view;
+        std::memcpy(in.clip_matrix, clip, sizeof(clip));
+        in.positions = positions.data() + start * 4;
+        in.tex_t = tex_t.data() + start;
+        in.uv_scroll[0] = 0.25f;
+        in.uv_scroll[1] = -0.5f;
+        in.u_scale = 1.5f;
+        in.u_offset = -0.125f;
+        in.v_scale = 0.75f;
+        in.v_offset = 0.0625f;
+        std::memcpy(in.fog_params, fog, sizeof(fog));
+        const float multiply[4] = {1.0f, 0.9f, 1.1f, 1.0f}, material[4] = {0.8f, 0.9f, 0.7f, 0.95f};
+        std::memcpy(in.multiply_color, multiply, sizeof(multiply));
+        std::memcpy(in.material_color, material, sizeof(material));
+        in.family = ZR_FAMILY_PLAIN;
+        in.alpha_limit = 128.0f;
+        CardBlock cb = all;
+        uint32_t sides = ZR_SIDES_BOTH;
+        if (run == 0) {
+            in.variant = ZR_VARIANT_VERTEX_COLOR;
+            in.byte_colors = bytes.data() + start * 4;
+            cb.colors = bytes_at;
+            cb.color_kind = 2;
+        } else if (run == 1) {
+            in.variant = ZR_VARIANT_LIGHT;
+            in.lights = &lights;
+            in.fog_off = true;
+            in.normals = normals.data() + start * 3;
+            in.float_colors = colors.data() + start * 4;
+            in.face_normals = face_normals.data() + start * 3;
+            cb.normals = normals_at;
+            cb.colors = colors_at;
+            cb.color_kind = 1;
+            cb.face_normals = faces_at;
+            sides = ZR_SIDES_FRONT;
+        } else {
+            in.variant = ZR_VARIANT_LIGHT;
+            in.lights = &lights;
+            sides = ZR_SIDES_BACK;
+        }
+        in.sides = sides;
+        const uint32_t item = card_add_item(frame, in, view_index, sides);
+        const uint32_t first_vertex = frame.vertices;
+        card_add_run(frame, item, cb, start, n, in, sides, ZR_FAMILY_PLAIN, in.variant);
+
+        strip.assign(n, Zr2dVertex{});
+        clip_flags.assign(n, 0);
+        stage_positions(in, n, strip.data(), clip_flags.data());
+        stage_colors(in, n, clip_flags.data(), strip.data(), nullptr, nullptr);
+        const uint8_t *skip = nullptr;
+        if (sides != ZR_SIDES_BOTH) {
+            skip_flags.assign(n, 0);
+            stage_face_test(in, n, skip_flags.data());
+            skip = skip_flags.data();
+        }
+        triangles.clear();
+        uint32_t rejected = 0, culled = 0;
+        stage_assemble(clip_flags.data(), skip, n, triangles, rejected, culled);
+        for (uint32_t i = 0; i < n; i++) {
+            ZrGpuVertex g;
+            zr_frame_convert(&strip[i], &g);
+            expected.push_back(g);
+            expected_clip.push_back(clip_flags[i]);
+        }
+        for (uint32_t corner : triangles)
+            expected_triangles.push_back(first_vertex + corner);
+    }
+
+    std::vector<uint32_t> vertices, flags, indices;
+    bool ok = run_now(vc, &frame, kInteger, vertices, flags, indices);
+    uint32_t differ = 0;
+    std::vector<uint32_t> kept;
+    if (ok) {
+        for (uint32_t v = 0; v < frame.vertices; v++) {
+            if (std::memcmp(&vertices[v * 8ull], &expected[v], sizeof(ZrGpuVertex)) != 0 ||
+                (flags[v] & 1) != expected_clip[v])
+                differ++;
+        }
+        for (uint32_t t = 0; t < frame.triangles; t++) {
+            const uint32_t *tri = &indices[t * 3ull];
+            if (tri[0] == tri[2] && tri[1] == tri[2])
+                continue;
+            kept.insert(kept.end(), tri, tri + 3);
+        }
+    }
+    arena_free(vc, base, words, zr_context_submitted(c));
+    std::fesetenv(&saved);
+    const bool passed = ok && differ == 0 && kept == expected_triangles;
+    zlog_write(log_channel(), passed ? ZLOG_INFO : ZLOG_WARN,
+               "the card's vertex stage test: %s (%u vertices, %u differ, %zu of %u triangles kept, %zu by the "
+               "processor)",
+               !ok ? "the passes did not run" : passed ? "passed" : "FAILED", frame.vertices, differ, kept.size() / 3,
+               frame.triangles, expected_triangles.size() / 3);
+    return passed;
+}
+
+const char *stage_name(int stage) {
+    static const char *const names[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very fast", "compare"};
+    return stage >= 0 && stage < ZR_VERTEX_STAGE_COUNT ? names[stage] : "?";
+}
+
+} // namespace
+
+int zr_scene_set_vertex_stage(ZrContext *c, int stage, int compare_native) {
+    zr_vstage::Context *vc = c ? zr_frame_vstage_context(c) : nullptr;
+    if (!vc)
+        return ZR_VERTEX_STAGE_PRECISE;
+    if (stage < 0 || stage >= ZR_VERTEX_STAGE_COUNT)
+        stage = ZR_VERTEX_STAGE_PRECISE;
+    zr_vstage::requested_mode(vc).store(stage);
+    zr_vstage::compare_native(vc).store(compare_native ? 1 : 0);
+    int use = stage;
+    if (stage != ZR_VERTEX_STAGE_PRECISE) {
+        std::atomic<int> &card = zr_vstage::card_state(vc);
+        if (card.load() == 0) {
+            zr_context_finish(c);
+            ZrGpuComputeCaps caps = {};
+            zr_gpu_compute_caps(zr_context_gpu(c), &caps);
+            const bool built = caps.compute && zr_vstage::build(vc, zr_vstage::kInteger);
+            const bool passed = built && card_self_test(c, vc);
+            card.store(passed ? 1 : -1);
+            if (!passed)
+                zlog_write(log_channel(), ZLOG_WARN,
+                           "the vertex stage cannot run on this graphics card (%s): it stays on the processor for "
+                           "this session",
+                           !caps.compute ? "no compute shaders" : !built ? "its passes cannot be built"
+                                                                         : "its test gave other results");
+        }
+        if (card.load() < 0) {
+            use = ZR_VERTEX_STAGE_PRECISE;
+        } else if (stage == ZR_VERTEX_STAGE_VERY_FAST || (stage == ZR_VERTEX_STAGE_COMPARE && compare_native)) {
+            zr_context_finish(c);
+            if (!zr_vstage::build(vc, zr_vstage::kNative)) {
+                /* The integer passes give the same pictures as the processor at a little more
+                 * cost on the card: the next best choice. */
+                if (stage == ZR_VERTEX_STAGE_VERY_FAST)
+                    use = ZR_VERTEX_STAGE_FAST;
+                zr_vstage::compare_native(vc).store(0);
+            }
+        }
+    }
+    if (zr_vstage::active_mode(vc).exchange(use) != use || use != stage)
+        zlog_write(log_channel(), ZLOG_INFO, "vertex stage: %s%s%s", stage_name(use),
+                   use != stage ? ", asked for " : "", use != stage ? stage_name(stage) : "");
+    return use;
+}
+
+int zr_scene_vertex_stage(ZrContext *c) {
+    zr_vstage::Context *vc = c ? zr_frame_vstage_context(c) : nullptr;
+    return vc ? zr_vstage::active_mode(vc).load() : ZR_VERTEX_STAGE_PRECISE;
+}
+
+int zr_scene_vertex_stage_card(ZrContext *c) {
+    zr_vstage::Context *vc = c ? zr_frame_vstage_context(c) : nullptr;
+    return vc ? zr_vstage::card_state(vc).load() : -1;
+}
+
+void zr_scene_vertex_stage_compare(ZrVertexStageCompare *out) {
+    zr_vstage::compare_totals(out);
+}
+
+uint64_t zr_scene_inherited_state_draws(void) {
+    return zr_vstage::inherited_state_draws.load();
 }

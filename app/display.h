@@ -36,6 +36,7 @@ struct DisplayOptions {
     ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
     ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
+    ZcfgOption *vertex_stage = nullptr;    /* ZR_VERTEX_STAGE_, applied at the next frame */
 };
 
 /* Registers the options in the registry (once per registry) and returns them. */
@@ -93,5 +94,11 @@ void display_set_filter(DisplayRuntime *d, int filter);         /* ZR_PRESENT_ *
 void display_set_line_blend(DisplayRuntime *d, int mode);       /* ZR_LINE_BLEND_ */
 /* The next window mode: windowed, borderless, exclusive (the F11 key). */
 void display_cycle_window_mode(DisplayRuntime *d);
+/* True while the stage chosen in video.vertex_stage cannot run on this session's graphics card
+ * and another one runs in its place: the settings page says so beside the option. */
+bool display_vertex_stage_replaced();
+/* Values of an enum option that the settings lists do not offer (developer values), unless
+ * the option holds one. */
+bool display_choice_hidden(const ZcfgOption *o, int value);
 
 #endif
