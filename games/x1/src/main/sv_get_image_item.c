@@ -32,6 +32,7 @@
 #include "x1_frame.h"
 #include "x1_nml.h"
 #include "x1_vec.h"
+#include "x1_pick.h"
 
 /* The image mapper: SV_TYPE_LIST_COUNT type lists of SV_ENTRY_COUNT entries. */
 #define SV_TYPE_LIST_COUNT 40
@@ -2504,7 +2505,9 @@ void x1_svDrawModel(SefParticle *item, void *place) {
     }
     x1_nmlModelSetClip(1);
     x1_nmlModelSetPlace((Matrix4 *)place);
+    X1_PICK_OWNER(X1_PICK_EFFECT, X1_PICK_EFFECT_IMAGE);
     x1_nmlModelEntryEffect(model->data);
+    X1_PICK_OWNER_END();
 }
 
 /*

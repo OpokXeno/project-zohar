@@ -20,6 +20,7 @@
 #include "nml_model_set.h"
 #include "x1_overlay.h"
 #include "x1_text.h"
+#include "x1_pick.h"
 
 #define UNIT_ITEM_SPIN_STEP (0.05f)
 #define UNIT_ITEM_SYMBOL_SPIN_STEP (0.05f)
@@ -624,7 +625,9 @@ void x1_MAP_drawUnitItemBox(MapUnitRecord *unit) {
     x1_nmlModelSetTexture(unit->resourceStatus);
     x1_nmlModelSetPlace(&unit->matrix);
     x1_nmlModelSetClip(1);
+    X1_PICK_OWNER(X1_PICK_MENU, X1_PICK_MENU_ITEM);
     x1_nmlModelEntry(unit->model);
+    X1_PICK_OWNER_END();
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&unit->savedPosition.x);
     x1_xglMatrixStackSave(*unit->part_matrix);

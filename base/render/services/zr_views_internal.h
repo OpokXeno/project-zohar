@@ -41,6 +41,7 @@ struct Record {
     uint8_t kind = ZR_DRAW_KIND_2D;
     int8_t family = -1;
     int32_t item = -1; /* the scene item's record in the kept items, or -1 */
+    uint32_t tag = 0;  /* the caller's tag of the draw (zr_frame_set_tag) */
 };
 
 /* A frame as the views keep it. */

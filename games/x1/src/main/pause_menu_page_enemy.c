@@ -3,6 +3,7 @@
 #include "main/pause_menu_page_enemy.h"
 #include "main/game_loop_state.h"
 #include "quadword.h"
+#include "x1_pick.h"
 
 extern UnduParam x1_UnduTemp;
 
@@ -725,7 +726,9 @@ void x1_Debug_Mark(const Vector4 *position, void *model) {
     QuadwordCopyMatrix(normalMatrix, &light->normal_matrix);
     x1_nmlModelSetLight(&colorMatrix, &normalMatrix);
     x1_nmlModelSetPlace(&place);
+    X1_PICK_OWNER(X1_PICK_MENU, X1_PICK_MENU_ENEMY);
     x1_nmlModelEntry(model);
+    X1_PICK_OWNER_END();
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

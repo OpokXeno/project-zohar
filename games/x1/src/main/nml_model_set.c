@@ -16,6 +16,7 @@
 #include "x1_freecam.h"
 #include "zohar/zdbg_freecam.h"
 #include "x1_nml.h"
+#include "x1_pick.h"
 #include "x1_vec.h"
 #include "x1_console_float.h"
 #include "zohar/zlog.h"
@@ -323,6 +324,8 @@ static int s_nStencilVal = -2147483648;
 static int s_nCount = 0;
 
 static int s_nModel = 0;
+/* The pick tool keeps an owner per entry of a frame (x1_pick.h). */
+_Static_assert(X1_PICK_ENTRIES >= NML_MODEL_MAX, "the pick tool's table holds every entry of a frame");
 
 static int s_nBlocks = 1;
 
@@ -1560,6 +1563,8 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
                          ((status & NML_RENDER_TEXTURE_PASS) || staleTexture) ? 0 : s_flush.textureSet,
                          (uint32_t)blockIndex);
     item.identity = ((uint64_t)(unsigned int)layout->fields.modelIndex << 32) | (unsigned int)blockIndex;
+    if (x1_pick_on)
+        item.owner = x1_pick_entry_owner(layout->fields.modelIndex);
     item.family = (uint16_t)s_flush.family;
     item.variant = (uint16_t)variant;
     item.pass = (uint16_t)(s_flush.pass | (s_flush.viewport << 8));
@@ -1717,7 +1722,9 @@ static int nml_emit_direct(const NmlDirectRecord *record) {
         if (record->draw != 0) {
             nml_view_close();
             nml_target_apply();
+            X1_PICK_TAG(X1_PICK_TAG_DIRECT);
             record->draw((void *)record->data);
+            X1_PICK_TAG(X1_PICK_TAG_MODELS);
         }
         break;
     case NML_DIRECT_DATA:
@@ -4651,6 +4658,8 @@ void x1_nmlModelEntry(NmlModel *model) {
                     break;
                 }
                 s_apModelLayout[s_nModel] = layout;
+                if (x1_pick_on)
+                    x1_pick_note_entry(s_nModel);
                 if (s_inMapHandle.entry != 0) {
                     s_inMapHandle.layout = layout;
                 }
@@ -4879,6 +4888,8 @@ static void entry_simple(NmlModel *model, int card) {
         alphaAdded = 0;
         nonAlphaAdded = 0;
         s_apModelLayout[s_nModel] = layout;
+        if (x1_pick_on)
+            x1_pick_note_entry(s_nModel);
         if (s_nAlphaGroup < NML_GROUP_LIMIT) {
             s_aAlphaGroup[s_nAlphaGroup].firstBlock = (short)(NML_BLOCK_POOL_LAST - s_nBlocksAlpha);
             s_aAlphaGroup[s_nAlphaGroup].blockCount = 0;
@@ -5808,6 +5819,7 @@ void x1_nmlModelFlush(void) {
 
     AlphaGroupSort();
     AlphaGroupLastEntry();
+    X1_PICK_TAG(X1_PICK_TAG_MODELS);
     nml_flush_begin();
     nml_emit_family_reset();
     nml_emit_state_begin();
@@ -5925,6 +5937,7 @@ void x1_nmlModelFlush(void) {
         s_nRenderCancel = 0;
     }
     nml_flush_end();
+    X1_PICK_TAG(X1_PICK_TAG_NONE);
     x1_nmlModelFlushClear();
 }
 

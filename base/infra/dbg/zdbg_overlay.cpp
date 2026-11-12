@@ -7,6 +7,7 @@
 #include "zdbg_registry.h"
 #include "zdbg_world_internal.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_pick.h"
 #include "zohar/zdbg_world.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
@@ -106,6 +107,7 @@ struct ZdbgOverlay {
     bool marks = true;          /* the problems' notice and mark may be drawn (zdbg_overlay_set_marks) */
 
     int picture[4] = {0, 0, 0, 0}; /* the game picture's rectangle in the window, width 0 for the whole */
+    bool pick_press = false;       /* the left button went down for the pick tool: its release is taken too */
 
     std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
     ZdbgState status_state = ZDBG_STATE_PLAIN;
@@ -639,6 +641,61 @@ int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size) {
     return Z_OK;
 }
 
+namespace {
+
+/* The pixel of the game picture under the mouse (the overlay's context current), false when the
+ * mouse is off the picture. */
+bool mouse_on_picture(const ZdbgOverlay *o, float *x, float *y) {
+    const ImGuiIO &io = ImGui::GetIO();
+    const float sx = io.DisplayFramebufferScale.x > 0 ? io.DisplayFramebufferScale.x : 1.0f;
+    const float sy = io.DisplayFramebufferScale.y > 0 ? io.DisplayFramebufferScale.y : 1.0f;
+    const float mx = io.MousePos.x * sx, my = io.MousePos.y * sy;
+    float px = static_cast<float>(o->picture[0]), py = static_cast<float>(o->picture[1]);
+    float pw = static_cast<float>(o->picture[2]), ph = static_cast<float>(o->picture[3]);
+    if (pw <= 0 || ph <= 0) {
+        px = py = 0;
+        pw = io.DisplaySize.x * sx;
+        ph = io.DisplaySize.y * sy;
+    }
+    if (!(pw > 0 && ph > 0) || mx < px || my < py || mx >= px + pw || my >= py + ph)
+        return false;
+    *x = (mx - px) * ZR_GAME_WIDTH / pw;
+    *y = (my - py) * ZR_GAME_HEIGHT / ph;
+    return true;
+}
+
+/* The pick tool's share of the mouse (zdbg_pick.h): with the panels shown, a click on the picture
+ * where no panel is picks when Ctrl is held or the tool is armed, and the overlay takes it (with
+ * its release) so that the game does not see it. Pointer moves feed the preview and are not taken. */
+bool pick_event(ZdbgOverlay *o, const ZpEvent *event) {
+    if (o->single || o->page_open || !o->visible)
+        return false;
+    const ImGuiIO &io = ImGui::GetIO();
+    float x = 0, y = 0;
+    if (event->type == ZP_EVENT_MOUSE_BUTTON && event->a == 1) {
+        if (!event->b) {
+            const bool taken = o->pick_press;
+            o->pick_press = false;
+            return taken;
+        }
+        if (io.WantCaptureMouse || !(io.KeyCtrl || zdbg_pick_armed()) || !mouse_on_picture(o, &x, &y))
+            return false;
+        o->pick_press = true;
+        zdbg_pick_request(x, y);
+        o->states["base.pick"].open = true;
+        return true;
+    }
+    if (event->type == ZP_EVENT_MOUSE_MOVE && zdbg_pick_hover_wanted()) {
+        if (!io.WantCaptureMouse && mouse_on_picture(o, &x, &y))
+            zdbg_pick_hover(x, y);
+        else
+            zdbg_pick_hover(-1, -1);
+    }
+    return false;
+}
+
+} // namespace
+
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
     /* The status line alone takes no input. */
     if (!(o->visible || o->page_open || o->single) || !event->native)
@@ -646,6 +703,8 @@ bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
     ImGui::SetCurrentContext(o->context);
     ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event->native));
     const ImGuiIO &io = ImGui::GetIO();
+    if (pick_event(o, event))
+        return true;
     switch (event->type) {
     case ZP_EVENT_KEY_DOWN:
     case ZP_EVENT_KEY_UP:
@@ -885,6 +944,9 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         zdbg_problems_draw_marks(zdbg_game_changes_allowed(), menu_height);
     if (!o->single && !o->status.empty())
         draw_status(o);
+    /* What the armed pick tool sees under the pointer, beside it. */
+    if (!o->single && o->visible && zdbg_pick_hover_text()[0] && !ImGui::GetIO().WantCaptureMouse)
+        ImGui::SetTooltip("%s", zdbg_pick_hover_text());
     /* A panel opened or closed changes the layout file as a moved window does: it is written a
      * few seconds later. */
     if (!o->layout_path.empty()) {

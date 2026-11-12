@@ -11,6 +11,7 @@
 #include "xgl_render.h"
 #include "x1_frame.h"
 #include "x1_freecam.h"
+#include "x1_pick.h"
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 
@@ -459,6 +460,7 @@ static void xglRenderFinalPacket(void) {
     XglRenderFadeCallback function;
     int i;
 
+    X1_PICK_TAG(X1_PICK_TAG_FINAL);
     if (x1_nmlModelIsBackBufferRequest() == 0) {
         for (i = 0; i < RENDER_FINAL_CALLBACK_COUNT; i++) {
             function = x1_sRender.final_packet_callback[i];
@@ -467,6 +469,7 @@ static void xglRenderFinalPacket(void) {
             }
         }
     }
+    X1_PICK_TAG(X1_PICK_TAG_NONE);
 }
 
 /* Enables the global fade and clears its colour and fade callback. */
@@ -532,6 +535,7 @@ static void xglRenderGlobalFade(void) {
     Zr2dVertex corners[2];
 
     alpha = (unsigned int)s_nGblFade >> 24;
+    X1_PICK_TAG(X1_PICK_TAG_FADE);
     /* Like the final-packet callbacks, the fade callback draws into the frame being built. */
     if (x1_sRender.fade_callback != 0) {
         x1_sRender.fade_callback(0);
@@ -547,6 +551,7 @@ static void xglRenderGlobalFade(void) {
         xglRenderScreenSprite(corners, (u32)s_nGblFade & 0xFFFFFF, 0);
         zr_2d_sprite(frame, corners);
     }
+    X1_PICK_TAG(X1_PICK_TAG_NONE);
 }
 
 /*

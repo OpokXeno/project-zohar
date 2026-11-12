@@ -83,4 +83,8 @@ int x1_nml_twin_file_count(void);
  * game data it is registered for, null past the end (for tests and debug panels). */
 const char *x1_nml_twin_file_path(int index, const void **data);
 
+/* The pack path of the texture set twin with this content key among the files the game read, or
+ * null. For the pick tool. */
+const char *x1_nml_twin_set_path(const unsigned char key[16]);
+
 #endif

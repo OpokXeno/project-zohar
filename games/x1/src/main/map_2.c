@@ -8,6 +8,7 @@
 #include "main/act_1.h"
 
 #include <string.h>
+#include "x1_pick.h"
 
 #ifndef NULL
 #define NULL ((void *)0)
@@ -284,7 +285,9 @@ void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
             if (unit->flags & MAP_UNIT_FLAG_SHADOW_MAP) {
                 x1_nmlModelSetShadowMapEntry();
             }
+            X1_PICK_OWNER_UNIT(unit);
             x1_nmlModelEntry(model);
+            X1_PICK_OWNER_END();
             x1_nmlModelGetGblPosition(&unit->globalPosition);
         }
         draw = unit->draw;

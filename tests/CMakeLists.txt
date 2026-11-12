@@ -1076,6 +1076,15 @@ if(TARGET zohar_x1_main)
         set_tests_properties(x1_world_battle_layers PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: ")
     endif()
 
+    # The pick tool in the program: a field place and a battle, characters, floor and 2D picked at
+    # the pixels where the game's records put them.
+    if(TARGET zohar)
+        add_test(NAME x1_pick COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar>
+                 -DPACK=${ZOHAR_X1_DATA_DIR}/main.zpk -DOUT=${CMAKE_CURRENT_BINARY_DIR}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_x1_pick.cmake)
+        set_tests_properties(x1_pick PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: " LABELS gpu)
+    endif()
+
     # The game's detectors: each fed the case that reports and the case that does not, switched
     # off and on; a stopped script reported once; the original's defects under their register
     # ids; the problems' texts in English and Spanish. No game data needed.
@@ -1144,6 +1153,16 @@ target_include_directories(test_zr_views PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 foreach(backend default gl)
     add_test(NAME test_zr_views_${backend} COMMAND test_zr_views ${CMAKE_CURRENT_BINARY_DIR} ${backend})
     set_tests_properties(test_zr_views_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+endforeach()
+
+# The pick tool: hit tests of world shapes on a synthetic view, the world point of a pixel, and the
+# pick pass over a known frame read back without a window, with the tool's actions.
+add_executable(test_zdbg_pick test_zdbg_pick.cpp)
+target_link_libraries(test_zdbg_pick PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zdbg_pick PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+foreach(backend default gl)
+    add_test(NAME test_zdbg_pick_${backend} COMMAND test_zdbg_pick ${CMAKE_CURRENT_BINARY_DIR} ${backend})
+    set_tests_properties(test_zdbg_pick_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 endforeach()
 
 # The render thread as a session uses it: turns with a main thread, overlay, resize, read-back.

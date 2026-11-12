@@ -11,6 +11,7 @@
 #include "x1_frame.h"
 #include "x1_options.h"
 #include "x1_overlay.h"
+#include "x1_pick.h"
 #include "x1_port.h"
 #include "x1_run_report.h"
 #include "x1_script_debug.h"
@@ -43,6 +44,8 @@ void x1_session_main_turn(void *user) {
     /* Every thread of the game waits for this turn to end: the debug actions that touch no
      * game record run here. */
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    /* Whether the pick tool wants the owners of the next frames' draws. */
+    x1_debug_pick_turn();
 }
 
 static int run(const ZGameRunArgs *args) {

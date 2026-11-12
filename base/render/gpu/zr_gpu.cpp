@@ -490,6 +490,14 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
     if (VIEW_MODE == 3u) {
         return vec4f(1.0 / 255.0, 0.0, 0.0, 1.0);
     }
+    if (VIEW_MODE >= 5u) {
+        let strongest = max(c.r, max(c.g, c.b));
+        if ((VIEW_MODE == 6u && c.a < 2.0 / 128.0) || (VIEW_MODE == 7u && strongest < 2.0 / 255.0) ||
+            (VIEW_MODE == 8u && strongest * c.a < 2.0 / 255.0)) {
+            discard;
+        }
+        return vec4f(draw.fog_color.rgb, 1.0);
+    }
     return c;
 }
 )";

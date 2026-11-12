@@ -9,6 +9,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "x1_debug_text.h"
+#include "x1_pick.h"
 
 /*
  * The font module: the print queue, the control codes and the drawing of glyphs.
@@ -1827,6 +1828,7 @@ void x1_xglFontFlush(void) {
     int remaining;
 
     fontPrintQueue[FS.queue_cursor] = 0;
+    X1_PICK_TAG(X1_PICK_TAG_TEXT);
     x1_cursor->depth = -1;
     x1_cursor->blue = FONT_COLOR_INITIAL;
     x1_cursor->green = FONT_COLOR_INITIAL;
@@ -1871,6 +1873,7 @@ void x1_xglFontFlush(void) {
         remaining--;
         slot++;
     } while (remaining >= 0);
+    X1_PICK_TAG(X1_PICK_TAG_NONE);
     buffer_reset();
 }
 

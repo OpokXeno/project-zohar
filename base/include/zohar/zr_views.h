@@ -151,6 +151,7 @@ typedef struct ZrViewDrawInfo {
      * its first run). */
     bool has_item;
     ZrSceneItemRecord item;
+    uint32_t tag; /* the caller's tag of a 2D draw (zr_frame_set_tag), 0 for none */
 } ZrViewDrawInfo;
 
 /* Z_OK, or Z_ERROR_RANGE for an index outside the kept frame. Any thread. */
@@ -183,7 +184,60 @@ void zr_context_set_debug_geometry(ZrContext *c, const ZrDebugGeometry *geometry
 /* Whether the last present with debug geometry found the scene view of its projection. */
 bool zr_context_debug_geometry_depth(ZrContext *c);
 
+/* ---- Picking: which draw put a pixel of the kept frame there ----
+ *
+ * The pick pass draws the kept frame again into targets of its own, each draw writing its own
+ * number instead of its color, with the frame's depth and alpha tests, so that a pixel tells the
+ * draw that wrote it last. A blended draw counts only where it changes the picture (its alpha or
+ * its color above 2 of 255), so that a fade at alpha 0 or the clear corners of a sprite do not
+ * take the pixels under them. A second pass draws the 3D scene alone for its depth: the world
+ * point under a pixel comes from that depth through the frame's scene view. Both passes run once
+ * per kept frame, on the first pick, and are read back whole: later picks of the same frame read
+ * memory. An effect that draws a copy of the picture over it (a screen filter) is told apart, so
+ * that it does not hide what is under it. The game target, its depth and the views' pictures are
+ * not touched. */
+
+/* Tags the draws the frame receives from now on with a number of the caller's (0 for none), for
+ * the pick tool to name 2D draws (ZrViewDrawInfo.tag). Kept only while the views keep the frame:
+ * it costs nothing otherwise. */
+void zr_frame_set_tag(ZrFrame *f, uint32_t tag);
+
+typedef struct ZrViewPick {
+    /* The draw of the kept frame that put the pixel there (index as zr_views_draw_info), -1 for
+     * none. An effect drawn over it (ZR_DRAW_KIND_EFFECT: a copy of the picture, as screen
+     * filters draw) does not count: it is over, -1 when there is none. */
+    int draw;
+    int over;
+    bool has_depth;    /* a draw of the 3D scene lies under the pixel */
+    uint32_t depth;    /* its stored depth, 0 to 16777215, larger nearer */
+    bool has_point;    /* the world point is known (the frame has a scene view with a projection) */
+    float point[3];    /* the world point of that depth under the pixel's centre */
+    float distance;    /* its distance along the view (clip w) */
+    uint64_t frame;    /* ZrViewStatus.frame of the kept frame picked in */
+} ZrViewPick;
+/* Picks pixel (x, y) of the game picture (0, 0 at the top left) in the kept frame. The thread that
+ * builds frames, which waits for the frames submitted so far. Z_OK, Z_ERROR_RANGE outside the
+ * picture, Z_ERROR_UNSUPPORTED without a kept frame (keep frames with zr_views_keep_frames first)
+ * or when the device cannot draw the pass. */
+int zr_views_pick(ZrContext *c, int x, int y, ZrViewPick *out);
+
+/* Marks one draw over the picture the window shows: a magenta tint over the pixels the draw
+ * covers and that nothing nearer hides (tested against the game's depth for a scene draw). The
+ * game target and its captures never see it. draw is a draw of the kept frame now; -1 clears.
+ * While frames go on, the mark follows the same item (its owner, model, block and pass) into
+ * each new kept frame, and a 2D draw keeps its number and tag. Any thread. */
+void zr_views_set_highlight(ZrContext *c, int draw);
+/* The draw marked in the kept frame now, or -1 (none set, or the item is not in this frame). */
+int zr_views_highlighted(ZrContext *c);
+
 /* ---- For tests ---- */
+
+/* The world point of pixel (x, y) at a stored depth under a scene view, and its distance (clip
+ * w). False when the view's matrix cannot be inverted or the point lies behind the view. */
+bool zr_views_unproject(const ZrViewParams *view, float x, float y, uint32_t depth, float out[3], float *distance);
+/* The draw view of the pick pass for a draw's blend state (ZR_GPU_VIEW_ID..), or -1 for a draw
+ * that changes the picture's color by almost nothing (a fixed share below 2 of 128). */
+int zr_views_pick_view(uint8_t blend_enable, uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t fix);
 
 /* The lines of the edges of triangles: three corners in, (a, b), (b, c), (c, a) out. count is a
  * multiple of 3 (the rest is ignored). Writes 2 * count indices and returns that number. */

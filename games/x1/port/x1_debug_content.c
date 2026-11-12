@@ -5,6 +5,7 @@
 #include "x1_debug_panels.h"
 #include "x1_detectors.h"
 #include "x1_freecam.h"
+#include "x1_pick.h"
 
 #include "zohar/zdbg_content.h"
 
@@ -16,6 +17,7 @@ void x1_debug_register(void) {
     x1_debug_world_register();
     x1_debug_light_register();
     x1_freecam_register();
+    x1_debug_pick_register();
     /* The script panels together, from the overlay's Layout menu. */
     zdbg_add_layout("scripts", "overlay.layout.scripts", "x1.script_threads,x1.script_debugger,x1.script_calls");
 }

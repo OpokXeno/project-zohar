@@ -2023,6 +2023,7 @@ ZrState second_strip_state(bool reflect, const ZrState &state, const ZrState &re
 void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record = ZrSceneItemRecord{};
     record.identity = item.identity;
+    record.owner = item.owner;
     record.block = item.block;
     record.family = item.family;
     record.variant = item.variant;
@@ -2031,6 +2032,10 @@ void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record.flags = item.flags;
     record.blend = item.state.blend;
     record.image = ZR_IMAGE_NONE;
+    if (item.texture_set) {
+        record.has_texture_set = 1;
+        zr_texture_set_key(item.texture_set, record.texture_set_key);
+    }
 }
 
 /* Draws one item: every run of its block through the vertex stage. */

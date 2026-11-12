@@ -852,11 +852,23 @@ static uint32_t walk_fill(unsigned long long attribute, int alpha) {
     return 0;
 }
 
+typedef struct WalkPass {
+    int bright;
+    int mesh;
+} WalkPass;
+
+/* The pick tag of a shape of a mesh: the mesh number and the triangle, both from 1. */
+static uint64_t triangle_tag(int mesh, int index) {
+    return (uint64_t)(unsigned int)(mesh + 1) << 32 | (uint64_t)(unsigned int)(index + 1);
+}
+
 static void walk_triangle(void *user, const UnduDebugTriangle *t) {
-    int bright = *(const int *)user;
+    const WalkPass *w = user;
+    int bright = w->bright;
     uint32_t fill = walk_fill(t->attribute, bright ? 70 : 30);
     int edge;
 
+    zdbg_world_pick_tag(triangle_tag(w->mesh, t->index));
     if (fill)
         zdbg_world_triangle(t->corner[0], t->corner[1], t->corner[2], 0, fill);
     for (edge = 0; edge < 3; edge++) {
@@ -876,8 +888,10 @@ static void emit_walk(void *user) {
     int i;
     (void)user;
     for (i = 0; (mesh = x1_UnduDataGetHeader(LIST_WALK, UNDU_HEADER_DIRECT + i)) != 0; i++) {
-        int bright = mesh == current;
-        x1_UnduDebugMesh(mesh, walk_triangle, &bright);
+        WalkPass w;
+        w.bright = mesh == current;
+        w.mesh = i;
+        x1_UnduDebugMesh(mesh, walk_triangle, &w);
     }
 }
 
@@ -941,6 +955,7 @@ static void zone_triangle(void *user, const UnduDebugTriangle *t) {
         }
         return;
     }
+    zdbg_world_pick_tag((uint64_t)zone + 1);
     zdbg_world_triangle(t->corner[0], t->corner[1], t->corner[2], 0,
                         zone_colour(zone, zone == x1_GameLoopState.camera_index ? 110 : 55));
     for (edge = 0; edge < 3; edge++) {
@@ -990,6 +1005,11 @@ typedef struct ScriptAreas {
 
 static ScriptAreas sAreas;
 
+/* Pick tags of the trigger and entrance layers: the kind in the high word. */
+#define TAG_AREA (1ull << 32)
+#define TAG_EVENT (2ull << 32)
+#define TAG_ENTRANCE (3ull << 32)
+
 static int area_shown(const ScriptAreas *w, int n) {
     if (n <= 0)
         return 0;
@@ -1022,6 +1042,7 @@ static void area_triangle(void *user, const UnduDebugTriangle *t) {
         }
         return;
     }
+    zdbg_world_pick_tag(TAG_AREA | (uint64_t)n);
     zdbg_world_triangle(t->corner[0], t->corner[1], t->corner[2], 0, (colour & 0x00ffffffu) | 0x50000000u);
     for (edge = 0; edge < 3; edge++) {
         if ((t->open & (1 << edge)) || floor_script_of(t->neighbor_attribute[edge]) != n)
@@ -1077,6 +1098,7 @@ static void emit_event_pairs(int exits_only) {
         if (exits_only && !where[0])
             continue;
         kind = x1_Get_LocaterType_Angle(first->locator.w);
+        zdbg_world_pick_tag(TAG_EVENT | (uint64_t)pair);
         set3(a, first->locator.x, first->locator.y, first->locator.z);
         set3(b, second->locator.x, second->locator.y, second->locator.z);
         dx = b[0] - a[0];
@@ -1154,6 +1176,7 @@ static void emit_entrances(void *user) {
         float yaw = locator->locator.w, s = sinf(yaw), c = cosf(yaw);
         uint32_t colour = i == x1_GameLoopState.entrance ? RGBA(90, 255, 120, 255) : RGBA(80, 220, 255, 255);
 
+        zdbg_world_pick_tag(TAG_ENTRANCE | (uint64_t)i);
         set3(at, locator->locator.x, locator->locator.y, locator->locator.z);
         set3(tip, at[0] + s * 0.8f, at[1], at[2] + c * 0.8f);
         set3(left, at[0] + s * 0.55f - c * 0.15f, at[1], at[2] + c * 0.55f + s * 0.15f);
@@ -1245,6 +1268,7 @@ static void emit_actors(void *user) {
         radius = a->body_radius > 0.01f && a->body_radius < 20.0f ? a->body_radius : 0.35f;
         s = sinf(a->rotation.y);
         c = cosf(a->rotation.y);
+        zdbg_world_pick_tag((uint64_t)i + 1);
         set3(at, a->position.x, a->position.y, a->position.z);
         set3(tip, at[0] + s * radius * 1.8f, at[1], at[2] + c * radius * 1.8f);
         zdbg_world_circle(at, radius, 1, colour);
@@ -1278,6 +1302,7 @@ static void region_triangle(void *user, const UnduDebugTriangle *t) {
     int edge;
 
     centre_of(t, centre);
+    zdbg_world_pick_tag(region > 0 && region < REGION_CLASSES ? (uint64_t)region : 0);
     if (region <= 0 || region >= REGION_CLASSES) {
         /* Plain ground: its open edges only, faint, so that the shape of the layer shows. */
         if (w->pass == 2) {
@@ -1469,6 +1494,7 @@ static void emit_placements(void *user) {
         for (i = 0; (locator = x1_UnduDataGetHeader(groups[g].list, UNDU_HEADER_DIRECT + i)) != 0; i++) {
             float at[3], tip[3], label[3];
             float s = sinf(locator->locator.w), c = cosf(locator->locator.w);
+            zdbg_world_pick_tag((uint64_t)(g + 1) << 16 | (uint64_t)(i + 1));
             set3(at, locator->locator.x, locator->locator.y, locator->locator.z);
             set3(tip, at[0] + s * 0.5f, at[1], at[2] + c * 0.5f);
             if (g == 2) {
@@ -1503,6 +1529,7 @@ static void emit_battle_units(void *user) {
         enemy = (unit->work->flags & ACTOR_FLAG_ENEMY) != 0;
         dead = (unit->work->flags & ACTOR_FLAG_DEAD) != 0;
         colour = dead ? RGBA(150, 150, 150, 255) : enemy ? RGBA(255, 80, 70, 255) : RGBA(80, 170, 255, 255);
+        zdbg_world_pick_tag((uint64_t)i + 1);
         s = sinf(a->rotation.y);
         c = cosf(a->rotation.y);
         set3(at, a->position.x, a->position.y, a->position.z);
@@ -1540,6 +1567,8 @@ static void emit_battle_units(void *user) {
 /* The places units stand on (data_unit_org_get.c's position table, the party on the positive
  * side, the enemies mirrored) and the battle camera's two points. */
 #define BATTLE_POSITIONS 36
+#define TAG_STAGE_POSITION (1ull << 32)
+#define TAG_STAGE_CAMERA (2ull << 32)
 
 static void emit_battle_stage(void *user) {
     int i, side;
@@ -1551,6 +1580,7 @@ static void emit_battle_stage(void *user) {
         for (side = 0; side < 2; side++) {
             float at[3], a[3], b[3], label[3];
             uint32_t colour = side ? RGBA(255, 150, 140, 200) : RGBA(150, 200, 255, 200);
+            zdbg_world_pick_tag(TAG_STAGE_POSITION | (uint64_t)side << 16 | (uint64_t)i);
             set3(at, side ? -p->x : p->x, p->y, p->z);
             set3(a, at[0] - 0.2f, at[1], at[2]);
             set3(b, at[0] + 0.2f, at[1], at[2]);
@@ -1569,6 +1599,7 @@ static void emit_battle_stage(void *user) {
         x1_MCamGetCurrentCoord(&target, 1);
         set3(e, eye.x, eye.y, eye.z);
         set3(t, target.x, target.y, target.z);
+        zdbg_world_pick_tag(TAG_STAGE_CAMERA);
         zdbg_world_sphere(t, 0.3f, RGBA(255, 255, 255, 255));
         zdbg_world_line(e, t, RGBA(255, 255, 255, 120));
         world_label(t, RGBA(255, 255, 255, 255), "%s", text("x1.world.camera_target"));
@@ -1641,6 +1672,7 @@ static void emit_skeleton_parts(int numbers) {
             if (parent >= j || parent == 0xFFFF || channels[j].type == 6)
                 continue;
             joint_place(m, j, world_from, p);
+            zdbg_world_pick_tag((uint64_t)(i + 1) << 16 | (uint64_t)j);
             if (numbers) {
                 world_label(p, j >= world_from ? RGBA(255, 220, 120, 230) : colour, "%d", j);
             } else {
@@ -1669,6 +1701,10 @@ static void emit_joint_numbers(void *user) {
  * A parallel light is an arrow that comes from the direction the light comes from (its
  * direction points to the light, as the model renderer's lighting reads it) and ends at the
  * player, in a battle at the battle camera's target. */
+
+#define TAG_LIGHT_PARALLEL (1ull << 32)
+#define TAG_LIGHT_POINT (2ull << 32)
+#define TAG_LIGHT_ACTOR (3ull << 32)
 
 static uint32_t light_colour(float r, float g, float b) {
     float top = r > g ? (r > b ? r : b) : (g > b ? g : b);
@@ -1699,6 +1735,7 @@ static void emit_lights(void *user) {
             for (k = 0; k < 3; k++)
                 d[k] /= length;
             colour = light_colour(e->color.x, e->color.y, e->color.z);
+            zdbg_world_pick_tag(TAG_LIGHT_PARALLEL | (uint64_t)i);
             set3(from, centre[0] + d[0] * 3.0f, centre[1] + d[1] * 3.0f, centre[2] + d[2] * 3.0f);
             zdbg_world_line(from, centre, colour);
             /* The head, in the plane of the arrow and the vertical. */
@@ -1731,6 +1768,7 @@ static void emit_lights(void *user) {
         if (!on && color.x == 0.0f && color.y == 0.0f && color.z == 0.0f)
             continue;
         set3(at, position.x, position.y, position.z);
+        zdbg_world_pick_tag(TAG_LIGHT_POINT | (uint64_t)i);
         zdbg_world_sphere(at, 0.3f, light_colour(color.x, color.y, color.z));
         world_label(at, light_colour(color.x, color.y, color.z), "%s %d", text("x1.world.point_light"), i);
     }
@@ -1746,6 +1784,7 @@ static void emit_lights(void *user) {
                     continue;
                 set3(at, a->drawEnv.lightPosition[k][0], a->drawEnv.lightPosition[k][1],
                      a->drawEnv.lightPosition[k][2]);
+                zdbg_world_pick_tag(TAG_LIGHT_ACTOR | (uint64_t)(i * 4 + k));
                 zdbg_world_sphere(at, 0.2f, light_colour(c[0], c[1], c[2]));
                 world_label(at, light_colour(c[0], c[1], c[2]), "%s %d.%d", text("x1.world.point_light"), i, k);
             }
@@ -1843,37 +1882,47 @@ static int waits_for_actor(const JThread *thread, const Actor *a) {
            thread->wait_target.object == a;
 }
 
+/* The threads tied to an actor (at most two), as "Class.method: what it does | ...". Returns how
+ * many, and sets *own when one of them is the character's own thread. */
+static int actor_scripts(const Actor *a, char *line, size_t size, int *own) {
+    const JThread *thread;
+    char name[96], wait[64];
+    size_t used = 0;
+    int ties = 0;
+
+    line[0] = 0;
+    *own = 0;
+    for (thread = x1_script_debug_first_thread(); thread != 0 && ties < 2; thread = x1_script_debug_next_thread(thread)) {
+        int mine = a->java_object != 0 && thread->object == a->java_object;
+        if (!mine && !waits_for_actor(thread, a))
+            continue;
+        if (mine && !(thread->flags & JTHREAD_FLAG_RUNNABLE) && !(thread->flags & JTHREAD_FLAG_FAULTED))
+            continue; /* the character's thread with nothing to run */
+        *own |= mine;
+        thread_name(thread, name, sizeof(name));
+        thread_wait(thread, wait, sizeof(wait));
+        used += (size_t)snprintf(line + used, used < size ? size - used : 0, "%s%s: %s", ties ? " | " : "", name, wait);
+        if (used >= size)
+            used = size - 1;
+        ties++;
+    }
+    return ties;
+}
+
 static void emit_script_actors(void *user) {
     int i;
     (void)user;
     for (i = 0; i < ACTOR_COUNT; i++) {
         const Actor *a = &x1_actor[i];
-        const JThread *thread;
-        char line[200], name[96], wait[64];
-        size_t used = 0;
-        int ties = 0, own = 0;
+        char line[200];
+        int ties, own;
         float at[3], label[3];
         uint32_t colour;
 
         if (a->inUseId == 0 || a->parent != 0)
             continue;
-        line[0] = 0;
-        for (thread = x1_script_debug_first_thread(); thread != 0 && ties < 2;
-             thread = x1_script_debug_next_thread(thread)) {
-            int mine = a->java_object != 0 && thread->object == a->java_object;
-            if (!mine && !waits_for_actor(thread, a))
-                continue;
-            if (mine && !(thread->flags & JTHREAD_FLAG_RUNNABLE) && !(thread->flags & JTHREAD_FLAG_FAULTED))
-                continue; /* the character's thread with nothing to run */
-            own |= mine;
-            thread_name(thread, name, sizeof(name));
-            thread_wait(thread, wait, sizeof(wait));
-            used += (size_t)snprintf(line + used, used < sizeof(line) ? sizeof(line) - used : 0, "%s%s: %s",
-                                     ties ? " | " : "", name, wait);
-            if (used >= sizeof(line))
-                used = sizeof(line) - 1;
-            ties++;
-        }
+        ties = actor_scripts(a, line, sizeof(line), &own);
+        zdbg_world_pick_tag((uint64_t)i + 1);
         set3(at, a->position.x, a->position.y, a->position.z);
         set3(label, at[0], at[1] + UP * 1.9f, at[2]);
         if (a == x1_GameLoopState.controlled_actor) {
@@ -1933,6 +1982,40 @@ static int run_measure(void *user, const int *values, const char *const *texts, 
     return Z_OK;
 }
 
+/* Writes to the log where an actor is in the game picture, at its feet and at its chest (0.9 above
+ * its position): for checks of the pick tool from the command line. slot -1 is the player in a
+ * field and the first party unit in a battle. Reads only. */
+static int run_actor_pixel(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    int slot = values[0];
+    const Actor *a;
+    float feet[3], chest[3], p[2], q[2];
+    (void)user;
+    (void)texts;
+    if (slot < 0) {
+        a = x1_GameLoopState.controlled_actor;
+        if (in_battle()) {
+            BattleUnit *unit = x1_unitPtrGet(0);
+            a = unit != 0 ? unit->x1_actor : 0;
+        }
+        slot = a != 0 ? (int)(a - x1_actor) : -1;
+    }
+    if (slot < 0 || slot >= ACTOR_COUNT || x1_actor[slot].inUseId == 0) {
+        snprintf(result, size, "no actor");
+        return Z_ERROR_NOT_FOUND;
+    }
+    a = &x1_actor[slot];
+    set3(feet, a->position.x, a->position.y, a->position.z);
+    set3(chest, a->position.x, a->position.y + UP * 0.9f, a->position.z);
+    if (!zdbg_world_project(feet, p) || !zdbg_world_project(chest, q)) {
+        snprintf(result, size, "actor %d is not in view", slot);
+        return Z_ERROR_RANGE;
+    }
+    zlog_write(zlog_channel("x1"), ZLOG_INFO, "actor %d id %04x at %.3f %.3f %.3f: feet at pixel %.0f %.0f, chest at pixel %.0f %.0f",
+               slot, (unsigned int)(unsigned short)a->inUseId, feet[0], feet[1], feet[2], p[0], p[1], q[0], q[1]);
+    snprintf(result, size, "actor %d: chest at pixel %.0f %.0f", slot, q[0], q[1]);
+    return Z_OK;
+}
+
 static void panel_extra(void *user) {
     char line[160];
     int range = sLabelRange;
@@ -1968,15 +2051,345 @@ int x1_debug_world_exit_text(int event, int number, char *out, size_t size) {
     return out[0] != 0;
 }
 
-/* ---- Registration ---- */
+/* ---- What a picked shape is (zdbg_world_pick, the pick tool) ----
+ *
+ * Each layer tags its shapes with zdbg_world_pick_tag, and these turn a tag back into a sentence,
+ * reading the same records again. */
 
-static void add_layer_when(const char *id, const char *key, void (*emit)(void *), const char *(*unavailable)(void *));
-
-static void add_layer(const char *id, const char *key, void (*emit)(void *)) {
-    add_layer_when(id, key, emit, need_field);
+static void say(char *out, size_t size, const char *key, const char *a, const char *b, const char *c, const char *d) {
+    const char *args[4] = {a, b, c, d};
+    zstr_format(out, size, key, args, d ? 4 : c ? 3 : b ? 2 : a ? 1 : 0);
 }
 
-static void add_layer_when(const char *id, const char *key, void (*emit)(void *), const char *(*unavailable)(void *)) {
+/* Appends a line to a text of several lines. */
+static void add_line(char *out, size_t size, const char *line) {
+    size_t used = strlen(out);
+    if (line[0] == 0 || used + 2 >= size)
+        return;
+    snprintf(out + used, size - used, "%s%s", used ? "\n" : "", line);
+}
+
+static void point_text(const float p[3], char *out, size_t size) {
+    snprintf(out, size, "%.2f %.2f %.2f", p[0], p[1], p[2]);
+}
+
+/* The floor kinds of a walk floor attribute, as the walk mesh layer colours them. */
+static void floor_words(unsigned long long attribute, char *out, size_t size) {
+    unsigned int low = (unsigned int)attribute;
+    int n = floor_script_of(attribute);
+    char number[16], where[96];
+    out[0] = 0;
+    if (low & 7)
+        add_line(out, size, text("x1.pick.floor.wall"));
+    if (n) {
+        char line[160];
+        snprintf(number, sizeof(number), "%d", n - 1);
+        if (x1_debug_world_exit_text(0, n - 1, where, sizeof(where)))
+            say(line, sizeof(line), "x1.pick.floor.script_to", number, where, 0, 0);
+        else
+            say(line, sizeof(line), "x1.pick.floor.script", number, 0, 0, 0);
+        add_line(out, size, line);
+    }
+    if ((low & 0x00300000) != 0 && (low & CAMERA_ZONE_SELECT) == 0)
+        add_line(out, size, text("x1.pick.floor.ladder"));
+    if ((low & 0x0f000000) != 0 && (low & CAMERA_ZONE_SELECT) == 0)
+        add_line(out, size, text("x1.pick.floor.conveyor"));
+    if (low & 0x10)
+        add_line(out, size, text("x1.pick.floor.walk_only"));
+    if ((low & 0xe000) == 0x4000)
+        add_line(out, size, text("x1.pick.floor.height"));
+    if ((low & 0x8000) && (low & 0x0f00))
+        add_line(out, size, text("x1.pick.floor.footstep"));
+    if (out[0] == 0)
+        add_line(out, size, text("x1.pick.floor.plain"));
+    /* One line: the kinds joined by commas. */
+    for (char *c = out; *c; c++) {
+        if (*c == '\n')
+            *c = ',';
+    }
+}
+
+typedef struct FindTriangle {
+    int index;
+    int found;
+    UnduDebugTriangle triangle;
+} FindTriangle;
+
+static void find_triangle(void *user, const UnduDebugTriangle *t) {
+    FindTriangle *f = user;
+    if (!f->found && t->index == f->index) {
+        f->found = 1;
+        f->triangle = *t;
+    }
+}
+
+static void describe_walk(void *user, uint64_t tag, char *out, size_t size) {
+    int mesh_number = (int)(tag >> 32) - 1, index = (int)(tag & 0xffffffffu) - 1;
+    const LayoutHeader *mesh = x1_UnduDataGetHeader(LIST_WALK, UNDU_HEADER_DIRECT + (unsigned int)mesh_number);
+    FindTriangle f;
+    char a[16], b[16], c[24], d[200], line[300];
+    int edge;
+    (void)user;
+    out[0] = 0;
+    if (mesh_number < 0 || mesh == 0)
+        return;
+    memset(&f, 0, sizeof(f));
+    f.index = index;
+    x1_UnduDebugMesh(mesh, find_triangle, &f);
+    if (!f.found)
+        return;
+    snprintf(a, sizeof(a), "%d", mesh_number);
+    snprintf(b, sizeof(b), "%d", index);
+    snprintf(c, sizeof(c), "0x%llx", f.triangle.attribute);
+    floor_words(f.triangle.attribute, d, sizeof(d));
+    say(line, sizeof(line), mesh == player_floor() ? "x1.pick.walk_player" : "x1.pick.walk", a, b, c, d);
+    add_line(out, size, line);
+    /* The edges: open, or the neighbour's attribute. */
+    d[0] = 0;
+    for (edge = 0; edge < 3; edge++) {
+        size_t used = strlen(d);
+        if (f.triangle.open & (1 << edge))
+            snprintf(d + used, sizeof(d) - used, "%s%s", edge ? ", " : "", text("x1.pick.edge_open"));
+        else
+            snprintf(d + used, sizeof(d) - used, "%s0x%llx", edge ? ", " : "", f.triangle.neighbor_attribute[edge]);
+    }
+    say(line, sizeof(line), "x1.pick.edges", d, 0, 0, 0);
+    add_line(out, size, line);
+}
+
+static void describe_zone(void *user, uint64_t tag, char *out, size_t size) {
+    int zone = (int)tag - 1;
+    char a[16];
+    (void)user;
+    if (zone == CAMERA_ZONE_KEEP) {
+        say(out, size, "x1.pick.zone_keep", 0, 0, 0, 0);
+        return;
+    }
+    snprintf(a, sizeof(a), "%d", zone);
+    say(out, size, zone == x1_GameLoopState.camera_index ? "x1.pick.zone_now" : "x1.pick.zone", a, 0, 0, 0);
+}
+
+static void describe_trigger(void *user, uint64_t tag, char *out, size_t size) {
+    int n = (int)(tag & 0xffffffffu);
+    char a[16], where[96], line[200];
+    (void)user;
+    out[0] = 0;
+    snprintf(a, sizeof(a), "%d", (tag & ~0xffffffffull) == TAG_AREA ? n - 1 : n);
+    if ((tag & ~0xffffffffull) == TAG_AREA) {
+        say(line, sizeof(line), "x1.pick.area", a, 0, 0, 0);
+        add_line(out, size, line);
+        if (x1_debug_world_exit_text(0, n - 1, where, sizeof(where))) {
+            say(line, sizeof(line), "x1.pick.goes_to", where, 0, 0, 0);
+            add_line(out, size, line);
+        }
+    } else if ((tag & ~0xffffffffull) == TAG_EVENT) {
+        const LayoutHeader *first = x1_UnduDataGetHeader(LIST_EVENTS, (unsigned int)(n * 2));
+        int kind = first ? x1_Get_LocaterType_Angle(first->locator.w) : 0;
+        if (kind < 0 || kind > 7)
+            kind = 0;
+        say(line, sizeof(line), "x1.pick.event", a, text(kKindKeys[kind]), 0, 0);
+        add_line(out, size, line);
+        if (x1_debug_world_exit_text(1, n, where, sizeof(where))) {
+            say(line, sizeof(line), "x1.pick.goes_to", where, 0, 0, 0);
+            add_line(out, size, line);
+        }
+    } else if ((tag & ~0xffffffffull) == TAG_ENTRANCE) {
+        const LayoutHeader *locator = x1_UnduDataGetHeader(LIST_ENTRANCES, UNDU_HEADER_DIRECT + (unsigned int)n);
+        float at[3];
+        char b[48], c[16];
+        if (locator == 0)
+            return;
+        set3(at, locator->locator.x, locator->locator.y, locator->locator.z);
+        point_text(at, b, sizeof(b));
+        snprintf(c, sizeof(c), "%.0f", locator->locator.w * 57.29578f);
+        say(line, sizeof(line), n == x1_GameLoopState.entrance ? "x1.pick.entrance_used" : "x1.pick.entrance", a, b,
+            c, 0);
+        add_line(out, size, line);
+    }
+}
+
+void x1_debug_world_actor_text(int slot, char *out, size_t size) {
+    const Actor *a;
+    char number[16], id[16], line[300], where[48], facing[16], scripts[200];
+    const char *kind;
+    int i, own;
+
+    if (size == 0)
+        return;
+    out[0] = 0;
+    if (slot < 0 || slot >= ACTOR_COUNT)
+        return;
+    a = &x1_actor[slot];
+    snprintf(number, sizeof(number), "%d", slot);
+    snprintf(id, sizeof(id), "%04x", (unsigned int)(unsigned short)a->inUseId);
+    if (a->inUseId == 0) {
+        say(out, size, "x1.pick.actor_free", number, 0, 0, 0);
+        return;
+    }
+    if (a->parent != 0) {
+        int parent = (int)(a->parent - x1_actor);
+        char of[16];
+        snprintf(of, sizeof(of), "%d", parent);
+        say(line, sizeof(line), a->kind == 1 ? "x1.pick.actor_face" : "x1.pick.actor_bound", number, id, of, 0);
+        add_line(out, size, line);
+        a = a->parent;
+    } else {
+        /* The classes of the Characters layer's colours. */
+        if (a == x1_GameLoopState.controlled_actor)
+            kind = "x1.pick.class.player";
+        else if (a->kind == 1)
+            kind = "x1.pick.class.party";
+        else if ((a->inUseId & ID_CLASS_MASK) == 0)
+            kind = "x1.pick.class.person";
+        else if ((a->inUseId & ID_CLASS_MASK) == 0x4000)
+            kind = "x1.pick.class.enemy";
+        else
+            kind = "x1.pick.class.other";
+        say(line, sizeof(line), "x1.pick.actor", number, id, text(kind), 0);
+        add_line(out, size, line);
+    }
+    {
+        float at[3];
+        set3(at, a->position.x, a->position.y, a->position.z);
+        point_text(at, where, sizeof(where));
+        snprintf(facing, sizeof(facing), "%.0f", a->rotation.y * 57.29578f);
+        say(line, sizeof(line), "x1.pick.position", where, facing, 0, 0);
+        add_line(out, size, line);
+    }
+    if (in_battle()) {
+        for (i = 0; i < 8; i++) {
+            BattleUnit *unit = x1_unitPtrGet(i);
+            const CalcUnitParam *up;
+            char u[16], position[16];
+            if (unit == 0 || unit->work == 0 || unit->x1_actor != a)
+                continue;
+            up = x1_calcUPGet(unit);
+            snprintf(u, sizeof(u), "%d", i);
+            snprintf(position, sizeof(position), "%d", up ? up->posId : -1);
+            say(line, sizeof(line), "x1.pick.battle_unit", u,
+                text((unit->work->flags & ACTOR_FLAG_ENEMY) ? "x1.world.enemy" : "x1.world.party"), position, 0);
+            add_line(out, size, line);
+        }
+    }
+    if (actor_scripts(a, scripts, sizeof(scripts), &own))
+        say(line, sizeof(line), "x1.pick.scripts", scripts, 0, 0, 0);
+    else
+        say(line, sizeof(line), "x1.pick.no_script", 0, 0, 0, 0);
+    add_line(out, size, line);
+}
+
+static void describe_actor(void *user, uint64_t tag, char *out, size_t size) {
+    (void)user;
+    x1_debug_world_actor_text((int)tag - 1, out, size);
+}
+
+static void describe_region(void (*name)(int, char *, size_t), uint64_t tag, char *out, size_t size) {
+    out[0] = 0;
+    if (tag == 0)
+        return;
+    name((int)tag, out, size);
+}
+
+static void describe_ground(void *user, uint64_t tag, char *out, size_t size) {
+    (void)user;
+    describe_region(ground_name, tag, out, size);
+}
+
+static void describe_footstep(void *user, uint64_t tag, char *out, size_t size) {
+    (void)user;
+    describe_region(footstep_name, tag, out, size);
+}
+
+static void describe_floor_light(void *user, uint64_t tag, char *out, size_t size) {
+    (void)user;
+    describe_region(floor_light_name, tag, out, size);
+}
+
+static void describe_placement(void *user, uint64_t tag, char *out, size_t size) {
+    static const unsigned int lists[3] = {0x204, 0x205, 0x206};
+    int g = (int)(tag >> 16) - 1, i = (int)(tag & 0xffff) - 1;
+    const LayoutHeader *locator;
+    char a[16], b[48];
+    float at[3];
+    (void)user;
+    out[0] = 0;
+    if (g < 0 || g > 2 || i < 0 || (locator = x1_UnduDataGetHeader(lists[g], UNDU_HEADER_DIRECT + (unsigned int)i)) == 0)
+        return;
+    snprintf(a, sizeof(a), "%d:%d", (int)(lists[g] & 0xff), i);
+    set3(at, locator->locator.x, locator->locator.y, locator->locator.z);
+    point_text(at, b, sizeof(b));
+    say(out, size, "x1.pick.place", text(g == 2 ? "x1.world.place_effect" : "x1.world.place_character"), a, b, 0);
+}
+
+static void describe_light(void *user, uint64_t tag, char *out, size_t size) {
+    int n = (int)(tag & 0xffffffffu);
+    char a[16], b[64], c[64];
+    (void)user;
+    out[0] = 0;
+    if ((tag & ~0xffffffffull) == TAG_LIGHT_PARALLEL && n >= 0 && n < 3) {
+        const StudioLightEntry *e = &x1_xglStudioGetLight2()->lights[n];
+        snprintf(a, sizeof(a), "%d", n + 1);
+        snprintf(b, sizeof(b), "%.2f %.2f %.2f", e->color.x, e->color.y, e->color.z);
+        snprintf(c, sizeof(c), "%.2f %.2f %.2f", e->direction.x, e->direction.y, e->direction.z);
+        say(out, size, "x1.pick.light", a, b, c, 0);
+    } else if ((tag & ~0xffffffffull) == TAG_LIGHT_POINT) {
+        Vector4 position, color;
+        x1_nmlModelGetGlobalPointLight((unsigned int)n, &position, &color);
+        snprintf(a, sizeof(a), "%d", n);
+        snprintf(b, sizeof(b), "%.2f %.2f %.2f", color.x, color.y, color.z);
+        say(out, size, "x1.pick.point_light", a, b, 0, 0);
+    } else if ((tag & ~0xffffffffull) == TAG_LIGHT_ACTOR && n / 4 < ACTOR_COUNT) {
+        const float *colour = x1_actor[n / 4].drawEnv.lightColor[n % 4 < 3 ? n % 4 : 0];
+        snprintf(a, sizeof(a), "%d", n / 4);
+        snprintf(b, sizeof(b), "%d", n % 4);
+        snprintf(c, sizeof(c), "%.2f %.2f %.2f", colour[0], colour[1], colour[2]);
+        say(out, size, "x1.pick.actor_light", a, b, c, 0);
+    }
+}
+
+static void describe_joint(void *user, uint64_t tag, char *out, size_t size) {
+    char a[16], b[16];
+    (void)user;
+    snprintf(a, sizeof(a), "%d", (int)(tag >> 16) - 1);
+    snprintf(b, sizeof(b), "%d", (int)(tag & 0xffff));
+    say(out, size, "x1.pick.joint", b, a, 0, 0);
+}
+
+static void describe_battle_unit(void *user, uint64_t tag, char *out, size_t size) {
+    BattleUnit *unit = x1_unitPtrGet((int)tag - 1);
+    (void)user;
+    out[0] = 0;
+    if (unit == 0 || unit->x1_actor == 0)
+        return;
+    x1_debug_world_actor_text((int)(unit->x1_actor - x1_actor), out, size);
+}
+
+static void describe_stage(void *user, uint64_t tag, char *out, size_t size) {
+    (void)user;
+    if ((tag & ~0xffffffffull) == TAG_STAGE_CAMERA) {
+        say(out, size, "x1.pick.camera_target", 0, 0, 0, 0);
+    } else {
+        int i = (int)(tag & 0xffff), side = (int)((tag >> 16) & 1);
+        char a[16], b[16];
+        snprintf(a, sizeof(a), "%d", side ? -i : i);
+        snprintf(b, sizeof(b), "%d", x1_dataPosLineGet(i));
+        say(out, size, "x1.pick.battle_position", a, b, text(side ? "x1.world.enemy" : "x1.world.party"), 0);
+    }
+}
+
+/* ---- Registration ---- */
+
+typedef void (*Describe)(void *user, uint64_t tag, char *out, size_t size);
+
+static void add_layer_when(const char *id, const char *key, void (*emit)(void *), const char *(*unavailable)(void *),
+                           Describe describe);
+
+static void add_layer(const char *id, const char *key, void (*emit)(void *), Describe describe) {
+    add_layer_when(id, key, emit, need_field, describe);
+}
+
+static void add_layer_when(const char *id, const char *key, void (*emit)(void *), const char *(*unavailable)(void *),
+                           Describe describe) {
     ZdbgWorldLayerDesc d;
     char title[64], help[64];
     memset(&d, 0, sizeof(d));
@@ -1987,27 +2400,28 @@ static void add_layer_when(const char *id, const char *key, void (*emit)(void *)
     d.help_key = help;
     d.emit = emit;
     d.unavailable = unavailable;
+    d.describe = describe;
     zdbg_add_world_layer(&d);
 }
 
 void x1_debug_world_register(void) {
     zdbg_world_set_view_source(view_source, 0);
-    add_layer("x1.walk_mesh", "walk_mesh", emit_walk);
-    add_layer("x1.camera_zones", "camera_zones", emit_camera_zones);
-    add_layer("x1.triggers", "triggers", emit_triggers);
-    add_layer("x1.entrances", "entrances", emit_entrances);
-    add_layer_when("x1.actors", "actors", emit_actors, need_world);
-    add_layer("x1.npc_ground", "npc_ground", emit_npc_ground);
-    add_layer("x1.enemy_ground", "enemy_ground", emit_enemy_ground);
-    add_layer("x1.footsteps", "footsteps", emit_footsteps);
-    add_layer("x1.floor_lights", "floor_lights", emit_floor_lights);
-    add_layer("x1.placements", "placements", emit_placements);
-    add_layer_when("x1.lights", "lights", emit_lights, need_world);
-    add_layer_when("x1.skeletons", "skeletons", emit_skeletons, need_world);
-    add_layer_when("x1.joint_numbers", "joint_numbers", emit_joint_numbers, need_world);
-    add_layer_when("x1.script_actors", "script_actors", emit_script_actors, need_world);
-    add_layer_when("x1.battle_units", "battle_units", emit_battle_units, need_battle);
-    add_layer_when("x1.battle_stage", "battle_stage", emit_battle_stage, need_battle);
+    add_layer("x1.walk_mesh", "walk_mesh", emit_walk, describe_walk);
+    add_layer("x1.camera_zones", "camera_zones", emit_camera_zones, describe_zone);
+    add_layer("x1.triggers", "triggers", emit_triggers, describe_trigger);
+    add_layer("x1.entrances", "entrances", emit_entrances, describe_trigger);
+    add_layer_when("x1.actors", "actors", emit_actors, need_world, describe_actor);
+    add_layer("x1.npc_ground", "npc_ground", emit_npc_ground, describe_ground);
+    add_layer("x1.enemy_ground", "enemy_ground", emit_enemy_ground, describe_ground);
+    add_layer("x1.footsteps", "footsteps", emit_footsteps, describe_footstep);
+    add_layer("x1.floor_lights", "floor_lights", emit_floor_lights, describe_floor_light);
+    add_layer("x1.placements", "placements", emit_placements, describe_placement);
+    add_layer_when("x1.lights", "lights", emit_lights, need_world, describe_light);
+    add_layer_when("x1.skeletons", "skeletons", emit_skeletons, need_world, describe_joint);
+    add_layer_when("x1.joint_numbers", "joint_numbers", emit_joint_numbers, need_world, describe_joint);
+    add_layer_when("x1.script_actors", "script_actors", emit_script_actors, need_world, describe_actor);
+    add_layer_when("x1.battle_units", "battle_units", emit_battle_units, need_battle, describe_battle_unit);
+    add_layer_when("x1.battle_stage", "battle_stage", emit_battle_stage, need_battle, describe_stage);
     {
         static const ZdbgParam range[] = {{"metres", ZDBG_PARAM_INT, 0, 1000, 30, 0}};
         ZdbgActionDesc a;
@@ -2028,6 +2442,18 @@ void x1_debug_world_register(void) {
         a.safe_point = ZDBG_AT_ANY_FRAME;
         a.run = run_measure;
         zdbg_add_action(&a);
+        {
+            static const ZdbgParam slot[] = {{"slot", ZDBG_PARAM_INT, -1, ACTOR_COUNT - 1, -1, 0}};
+            memset(&a, 0, sizeof(a));
+            a.id = "x1.actor_pixel";
+            a.label_key = "Write where an actor is in the game picture to the log";
+            a.audience = ZDBG_FOR_DEVELOPER;
+            a.params = slot;
+            a.param_count = 1;
+            a.safe_point = ZDBG_AT_ANY_FRAME;
+            a.run = run_actor_pixel;
+            zdbg_add_action(&a);
+        }
     }
     zdbg_world_set_panel_extra(panel_extra, 0);
     zdbg_add_layout("tester", 0, "base.world");

@@ -74,7 +74,16 @@ enum {
     ZR_GPU_VIEW_TINT = 2,         /* the given color scaled by the brightness of the pixel's color */
     ZR_GPU_VIEW_COUNT = 3,        /* 1/255 in red: with an additive blend, a count of the pixel's draws */
     ZR_GPU_VIEW_TEXTURE_ONLY = 4, /* the vertex color taken as 128 (1.0) in red, green and blue */
-    ZR_GPU_VIEW_KINDS = 5
+    /* The pick pass (zr_views_pick): the given color exactly, alpha 1, so that a draw's number
+     * written as a color reads back unchanged. The variants leave out the pixels where a blended
+     * draw changes the picture by almost nothing: an alpha below 2 of 128 (a blend by the source
+     * alpha), a color below 2 of 255 (an addition by a fixed share), or both multiplied (an
+     * addition by the source alpha). */
+    ZR_GPU_VIEW_ID = 5,
+    ZR_GPU_VIEW_ID_ALPHA = 6,
+    ZR_GPU_VIEW_ID_COLOR = 7,
+    ZR_GPU_VIEW_ID_COLOR_ALPHA = 8,
+    ZR_GPU_VIEW_KINDS = 9
 };
 
 /* A screen-space vertex. x and y are pixels of the target in the original's

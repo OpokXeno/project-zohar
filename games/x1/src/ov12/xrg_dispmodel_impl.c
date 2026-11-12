@@ -9,6 +9,7 @@
 #include "ov12/rg_heap.h"
 #include "ov12/rg_linkdata.h"
 #include "main/nml_model_set.h"
+#include "x1_pick.h"
 
 #define XRG_DISPMODEL_IMPL_SIZE 112
 
@@ -103,7 +104,9 @@ static void x1__Disp(void *pObject, RgDrawStudio *pStudio) {
     x1_nmlModelSetPlace((Matrix4 *)pDisp->local);
     x1_nmlModelSetTexture(pImpl->pXtxData);
     x1_nmlModelSetRenderLevel(XRG_DISPMODEL_IMPL_RENDER_LEVEL);
+    X1_PICK_OWNER(X1_PICK_EFFECT, X1_PICK_EFFECT_LIBRARY);
     x1_nmlModelEntry((NmlModel *)pImpl->pLexData);
+    X1_PICK_OWNER_END();
 }
 
 static void _DispRgDispModelImpl(RgDispModel *pDisp) {

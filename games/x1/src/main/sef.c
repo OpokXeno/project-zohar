@@ -23,6 +23,7 @@
 #include "x1_run_report.h"
 #include "x1_freecam.h"
 #include "x1_vec.h"
+#include "x1_pick.h"
 
 #include <math.h>
 
@@ -3652,7 +3653,9 @@ void x1_sefDrawEffect(void) {
 void x1_sefDrawEffect3D(void) {
     if (_initialize != 0) {
         if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
+            X1_PICK_TAG(X1_PICK_TAG_EFFECTS);
             x1_svDrawScheduler3D();
+            X1_PICK_TAG(X1_PICK_TAG_NONE);
         }
     }
 }
@@ -3660,7 +3663,9 @@ void x1_sefDrawEffect3D(void) {
 void x1_sefDrawEffect2D(void) {
     if (_initialize != 0) {
         if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
+            X1_PICK_TAG(X1_PICK_TAG_EFFECTS);
             x1_svDrawScheduler2D();
+            X1_PICK_TAG(X1_PICK_TAG_NONE);
         }
     }
 }

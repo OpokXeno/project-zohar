@@ -13,6 +13,7 @@
 #include "main/xgl_render.h"
 #include "main/act_1.h"
 #include "x1_frame.h"
+#include "x1_pick.h"
 
 /*
  * The resource of a map is the header of its block, SubMapLoadState of
@@ -892,7 +893,9 @@ void x1_MapDraw(void) {
         } else {
             x1_nmlModelSetClip(2);
         }
+        X1_PICK_OWNER(X1_PICK_MAP, 0);
         x1_nmlModelEntry(resource->lex_file);
+        X1_PICK_OWNER_END();
     }
 }
 

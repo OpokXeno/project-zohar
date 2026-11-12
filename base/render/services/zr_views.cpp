@@ -110,6 +110,28 @@ struct State {
     float depth_near = 0, depth_far = 0; /* of the depth view drawn last, under the kept lock */
     bool unavailable = false; /* the device could not draw the last view (its pass is missing) */
 
+    /* The pick pass of the kept frame (zr_views_pick), under the kept lock: its targets, the
+     * kept frame it was drawn for, and the draw numbers and scene depths read back. */
+    ZrGpuTexture *pick_ids = nullptr, *pick_depth = nullptr, *pick_packed = nullptr;
+    bool pick_ready = false;
+    uint64_t pick_generation = 0;
+    /* The draw numbers with every draw, and without the effects (draws from a copy of the picture). */
+    std::vector<uint8_t> pick_id_pixels, pick_base_pixels, pick_depth_pixels;
+
+    /* The marked draw (zr_views_set_highlight): what it is, to find it in later kept frames. */
+    struct Mark {
+        bool on = false;
+        int draw = -1; /* in the kept frame of generation */
+        uint64_t generation = 0;
+        bool scene = false; /* a scene item's draw: followed by its item */
+        ZrSceneItemRecord item = {};
+        uint32_t tag = 0;
+    };
+    std::mutex mark_mutex;
+    Mark mark;
+    ZrGpuTexture *marked = nullptr;
+    std::vector<ZrGpuVertex> mark_vertices;
+
     void update_level() {
         bool on;
         {
@@ -135,7 +157,8 @@ State *create(ZrGpuDevice *gpu) {
 void destroy(State *s) {
     if (!s)
         return;
-    for (ZrGpuTexture *t : {s->start, s->work, s->out, s->depth, s->compose})
+    for (ZrGpuTexture *t : {s->start, s->work, s->out, s->depth, s->compose, s->pick_ids, s->pick_depth,
+                            s->pick_packed, s->marked})
         zr_gpu_texture_destroy(s->gpu, t);
     for (ZrGpuTexture *t : s->captures)
         zr_gpu_texture_destroy(s->gpu, t);
@@ -655,6 +678,257 @@ ZrGpuTexture *compose(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_depth)
     return s.compose;
 }
 
+/* ---- The pick pass ---- */
+
+uint32_t id_color(int draw) {
+    const uint32_t n = static_cast<uint32_t>(draw + 1);
+    return (n & 0xFFFFFFu) | 0xFF000000u;
+}
+
+int id_of(const uint8_t *p) {
+    const uint32_t n = static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 | static_cast<uint32_t>(p[2]) << 16;
+    return static_cast<int>(n) - 1;
+}
+
+/* The pick pass's state of a draw: its own tests, the view that writes its number, no blend. False
+ * for a draw that writes no color or never changes it. */
+bool as_id(ZrGpuPipelineDesc &desc, ZrGpuDrawParams &p, int draw) {
+    const int view =
+        zr_views_pick_view(desc.blend_enable, desc.blend_a, desc.blend_b, desc.blend_c, desc.blend_d, p.fix);
+    if (view < 0 || !(desc.color_mask & ZR_COLOR_MASK_RGB))
+        return false;
+    desc.view = static_cast<uint8_t>(view);
+    desc.blend_enable = 0;
+    desc.color_mask = ZR_COLOR_MASK_RGB;
+    p.premultiply = ZR_PREMULTIPLY_NONE;
+    set_color(p, id_color(draw));
+    return true;
+}
+
+/* Draws the pick pass of the kept frame and reads it back. Under the kept lock, with the device
+ * idle. */
+bool render_pick(State &s) {
+    ZrGpuDevice *d = s.gpu;
+    const Kept &k = s.kept;
+    if (!color_target(d, s.pick_ids) || !color_target(d, s.pick_packed))
+        return false;
+    if (!s.pick_depth)
+        s.pick_depth = zr_gpu_texture_create(d, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_DEPTH24_STENCIL8,
+                                             ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    if (!s.pick_depth)
+        return false;
+    ZrViewSettings st;
+    zr_views_default(&st);
+    Replay replay{s, d, k, st};
+    if (!k.vertices.empty())
+        replay.base = zr_gpu_vertices(d, k.vertices.data(), static_cast<uint32_t>(k.vertices.size()));
+    if (!k.indices.empty())
+        replay.index_base =
+            zr_gpu_indices(d, k.indices.data(), static_cast<uint32_t>(k.indices.size()), replay.base);
+    ZrGpuClear clear = {};
+    clear.clear_color = clear.clear_depth = clear.clear_mask = true;
+    /* Pass 0: the number of the draw that wrote each pixel last. Pass 1: the same without the
+     * effects, which draw a copy of the picture over it. Pass 2: the 3D scene's depth. */
+    for (int pass = 0; pass < 3; pass++) {
+        ZrGpuTexture *color = pass < 2 ? s.pick_ids : s.pick_packed;
+        zr_gpu_pass_begin(d, color, s.pick_depth, &clear);
+        bool in_aux = false;
+        int n = 0;
+        for (const Record &r : k.records) {
+            switch (r.op) {
+            case Op::Draw: {
+                const int draw = n++;
+                if (in_aux || (r.card && (!k.card_vertices || !k.card_indices)))
+                    break;
+                if ((pass == 1 && r.kind == ZR_DRAW_KIND_EFFECT) || (pass == 2 && r.kind != ZR_DRAW_KIND_SCENE))
+                    break;
+                ZrGpuPipelineDesc desc = r.desc;
+                ZrGpuDrawParams p = r.params;
+                const bool writes = as_id(desc, p, draw);
+                if (pass == 2 || !writes) {
+                    /* The depth and the mask alone. */
+                    if (!desc.depth_write && !desc.mask_write)
+                        break;
+                    desc.view = ZR_GPU_VIEW_ID;
+                    desc.blend_enable = 0;
+                    desc.color_mask = 0;
+                }
+                replay.issue(r, desc, p, r.texture, false);
+                break;
+            }
+            case Op::Clear: {
+                if (in_aux)
+                    break;
+                ZrGpuClear c = {};
+                c.clear_color = pass < 2 && r.clear_color;
+                c.clear_depth = r.clear_depth;
+                c.clear_mask = r.clear_color;
+                c.mask = static_cast<uint8_t>(r.rgba >> 24) >= 128 ? 1 : 0;
+                zr_gpu_pass_begin(d, color, s.pick_depth, &c);
+                break;
+            }
+            case Op::AuxBegin: in_aux = true; break;
+            case Op::AuxEnd: in_aux = false; break;
+            default: break;
+            }
+        }
+        zr_gpu_pass_end(d);
+        if (pass < 2) {
+            std::vector<uint8_t> &pixels = pass == 0 ? s.pick_id_pixels : s.pick_base_pixels;
+            pixels.resize(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+            if (zr_gpu_read(d, s.pick_ids, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels.data()) != Z_OK)
+                return false;
+        }
+    }
+    float params[8] = {2.0f};
+    if (!zr_gpu_resolve(d, s.pick_packed, s.pick_depth, ZR_GPU_RESOLVE_DEPTH, params))
+        return false;
+    s.pick_depth_pixels.resize(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+    return zr_gpu_read(d, s.pick_packed, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, s.pick_depth_pixels.data()) == Z_OK;
+}
+
+/* ---- The marked draw ---- */
+
+bool same_item(const ZrSceneItemRecord &a, const ZrSceneItemRecord &b) {
+    if (a.owner != b.owner || a.block != b.block || a.pass != b.pass)
+        return false;
+    if (std::strcmp(a.model_name, b.model_name) != 0 || std::strcmp(a.block_name, b.block_name) != 0)
+        return false;
+    /* Without an owner, the model's entry number of the frame tells two copies of a model apart. */
+    return a.owner != 0 || a.identity == b.identity;
+}
+
+/* The draws of the kept frame that the mark names, in order. Under the kept and mark locks. */
+void marked_draws(const State &s, std::vector<int> &out) {
+    out.clear();
+    const State::Mark &m = s.mark;
+    if (!m.on || !s.has_kept)
+        return;
+    const Kept &k = s.kept;
+    int n = 0;
+    if (m.generation == s.kept_generation) {
+        /* The frame picked in: the draw itself and the other draws of its item. */
+        int32_t item = -1;
+        for (const Record &r : k.records) {
+            if (r.op == Op::Draw && n++ == m.draw)
+                item = r.kind == ZR_DRAW_KIND_SCENE ? r.item : -1;
+        }
+        n = 0;
+        for (const Record &r : k.records) {
+            if (r.op != Op::Draw)
+                continue;
+            const int draw = n++;
+            if (draw == m.draw || (item >= 0 && r.item == item))
+                out.push_back(draw);
+        }
+        return;
+    }
+    for (const Record &r : k.records) {
+        if (r.op != Op::Draw)
+            continue;
+        const int draw = n++;
+        if (m.scene) {
+            if (r.kind == ZR_DRAW_KIND_SCENE && r.item >= 0 && static_cast<size_t>(r.item) < k.items.size() &&
+                same_item(k.items[static_cast<size_t>(r.item)], m.item))
+                out.push_back(draw);
+        } else if (draw == m.draw && r.kind != ZR_DRAW_KIND_SCENE && r.tag == m.tag) {
+            out.push_back(draw);
+        }
+    }
+}
+
+/* Draws the marked draws over picture into the marked target. */
+ZrGpuTexture *highlight(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_depth) {
+    std::lock_guard<std::mutex> kept_lock(s.kept_mutex);
+    std::lock_guard<std::mutex> mark_lock(s.mark_mutex);
+    if (!s.mark.on || !s.has_kept || !game_depth)
+        return picture;
+    static thread_local std::vector<int> draws;
+    marked_draws(s, draws);
+    if (draws.empty())
+        return picture;
+    ZrGpuDevice *d = s.gpu;
+    if (!color_target(d, s.marked))
+        return picture;
+    const Kept &k = s.kept;
+    /* The marked draws' records, by their numbers. */
+    std::vector<const Record *> records;
+    {
+        int n = 0;
+        size_t next = 0;
+        for (const Record &r : k.records) {
+            if (r.op != Op::Draw)
+                continue;
+            if (next < draws.size() && n == draws[next]) {
+                records.push_back(&r);
+                next++;
+            }
+            n++;
+        }
+    }
+    /* The vertices of the draws that are not on the card, each draw's in its own order. */
+    s.mark_vertices.clear();
+    std::vector<uint32_t> starts;
+    for (const Record *r : records) {
+        starts.push_back(static_cast<uint32_t>(s.mark_vertices.size()));
+        if (r->card)
+            continue;
+        for (uint32_t i = 0; i < r->count; i++) {
+            size_t at = static_cast<size_t>(r->first) + i;
+            if (r->indexed)
+                at = at < k.indices.size() ? k.indices[at] : k.vertices.size();
+            s.mark_vertices.push_back(at < k.vertices.size() ? k.vertices[at] : ZrGpuVertex{});
+        }
+    }
+    uint32_t base = 0;
+    if (!s.mark_vertices.empty())
+        base = zr_gpu_vertices(d, s.mark_vertices.data(), static_cast<uint32_t>(s.mark_vertices.size()));
+    zr_gpu_copy(d, picture, s.marked);
+    zr_gpu_pass_begin(d, s.marked, game_depth, nullptr);
+    /* A magenta tint over the inside, then the edges in white where the device draws them. */
+    for (int edges = 0; edges < 2; edges++) {
+        if (edges && !zr_gpu_polygon_lines(d))
+            break;
+        for (size_t i = 0; i < records.size(); i++) {
+            const Record &r = *records[i];
+            if (r.card && (!k.card_vertices || !k.card_indices))
+                continue;
+            if (edges && r.desc.topology != ZR_TOPOLOGY_TRIANGLES)
+                continue;
+            ZrGpuPipelineDesc desc = r.desc;
+            ZrGpuDrawParams p = r.params;
+            const int view = zr_views_pick_view(desc.blend_enable, desc.blend_a, desc.blend_b, desc.blend_c,
+                                                desc.blend_d, p.fix);
+            desc.view = static_cast<uint8_t>(view < 0 || edges ? ZR_GPU_VIEW_ID : view);
+            desc.polygon_lines = edges ? 1 : 0;
+            desc.blend_enable = 1;
+            desc.blend_a = ZR_SEL_CS;
+            desc.blend_b = ZR_SEL_CD;
+            desc.blend_c = ZR_SEL_FIX;
+            desc.blend_d = ZR_SEL_CD;
+            desc.depth_write = 0;
+            desc.depth_test = r.kind == ZR_DRAW_KIND_SCENE ? ZR_DEPTH_GEQUAL : ZR_DEPTH_ALWAYS;
+            desc.mask_test = ZR_MASK_TEST_OFF;
+            desc.mask_write = ZR_MASK_WRITE_KEEP;
+            desc.color_mask = ZR_COLOR_MASK_RGB;
+            desc.has_depth = 1;
+            p.premultiply = ZR_PREMULTIPLY_NONE;
+            p.fix = static_cast<uint8_t>(edges ? 128 : 88);
+            set_color(p, edges ? pack(255, 255, 255) : kMark);
+            ZrGpuPipeline *pipeline = zr_gpu_pipeline_get(d, &desc);
+            if (!zr_gpu_pipeline_valid(pipeline))
+                continue;
+            if (r.card)
+                zr_gpu_draw_indexed_from(d, pipeline, r.texture, r.sampler, k.card_vertices, k.card_indices, r.first,
+                                         r.count, r.base_vertex, &p);
+            else
+                zr_gpu_draw(d, pipeline, r.texture, r.sampler, base + starts[i], r.count, &p);
+        }
+    }
+    zr_gpu_pass_end(d);
+    return s.marked;
+}
+
 } // namespace
 
 ZrGpuTexture *view_picture(State *s, ZrGpuTexture *game_picture) {
@@ -667,7 +941,7 @@ ZrGpuTexture *view_picture(State *s, ZrGpuTexture *game_picture) {
 ZrGpuTexture *picture(State *s, ZrGpuTexture *game_picture, ZrGpuTexture *game_depth) {
     if (!s || level(s) == kNone)
         return game_picture;
-    return compose(*s, view_picture(s, game_picture), game_depth);
+    return highlight(*s, compose(*s, view_picture(s, game_picture), game_depth), game_depth);
 }
 
 } // namespace zr_views
@@ -813,6 +1087,7 @@ int zr_views_draw_info(ZrContext *c, int index, ZrViewDrawInfo *out) {
             out->has_item = true;
             out->item = k.items[static_cast<size_t>(r.item)];
         }
+        out->tag = r.tag;
         return Z_OK;
     }
     return Z_ERROR_RANGE;
@@ -957,4 +1232,187 @@ float zr_views_depth_grey(const ZrViewDepthMapping *m, int depth_mapping, float 
     const float span = black - white;
     const float t = std::clamp(std::fabs(span) > 1e-30f ? (value - white) / span : 0.0f, 0.0f, 1.0f);
     return 1.0f - t;
+}
+
+/* ---- Picking ---- */
+
+int zr_views_pick_view(uint8_t blend_enable, uint8_t a, uint8_t b, uint8_t c, uint8_t d, uint8_t fix) {
+    if (!blend_enable || d != ZR_SEL_CD)
+        return ZR_GPU_VIEW_ID;
+    /* (A - B) * C + D: a share C of the source over the destination, or the source (or its
+     * negative) times C added to it. */
+    const bool mix = a == ZR_SEL_CS && b == ZR_SEL_CD;
+    const bool add = (a == ZR_SEL_CS && b == ZR_SEL_ZERO) || (a == ZR_SEL_ZERO && b == ZR_SEL_CS);
+    if (c == ZR_SEL_FIX && fix < 2 && (mix || add))
+        return -1;
+    if (mix)
+        return c == ZR_SEL_AS ? ZR_GPU_VIEW_ID_ALPHA : ZR_GPU_VIEW_ID;
+    if (add)
+        return c == ZR_SEL_AS ? ZR_GPU_VIEW_ID_COLOR_ALPHA : ZR_GPU_VIEW_ID_COLOR;
+    return ZR_GPU_VIEW_ID;
+}
+
+namespace {
+
+/* The inverse of a 4 x 4 matrix, false when it has none. */
+bool invert(const double m[16], double inv[16]) {
+    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] +
+             m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] -
+             m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] +
+             m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] -
+              m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] -
+             m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] +
+             m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] -
+             m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] +
+              m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] +
+             m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] -
+             m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] +
+              m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] -
+              m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] -
+             m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] +
+             m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] -
+              m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] +
+              m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+    const double det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    if (!(std::fabs(det) > 1e-30) || !std::isfinite(det))
+        return false;
+    for (int i = 0; i < 16; i++)
+        inv[i] /= det;
+    return true;
+}
+
+} // namespace
+
+bool zr_views_unproject(const ZrViewParams *view, float x, float y, uint32_t depth, float out[3], float *distance) {
+    if (!view || std::fabs(view->screen_scale[0]) < 1e-12f || std::fabs(view->screen_scale[1]) < 1e-12f ||
+        std::fabs(view->screen_scale[2]) < 1e-12f)
+        return false;
+    /* clip = (point, 1) * M with M stored by rows, then the divide by w and the screen's scale and
+     * offset, so that (point, 1) is w * (ndc, 1) * M^-1. Pixel (0, 0) is the drawing coordinate of
+     * the target's top left pixel. */
+    double m[16], inv[16];
+    for (int i = 0; i < 16; i++)
+        m[i] = view->clip_matrix[i];
+    if (!invert(m, inv))
+        return false;
+    const double ndc[4] = {(x + view->draw_origin[0] - view->screen_offset[0]) / view->screen_scale[0],
+                           (y + view->draw_origin[1] - view->screen_offset[1]) / view->screen_scale[1],
+                           (static_cast<double>(depth) - view->screen_offset[2]) / view->screen_scale[2], 1.0};
+    double q[4];
+    for (int j = 0; j < 4; j++)
+        q[j] = ndc[0] * inv[j] + ndc[1] * inv[4 + j] + ndc[2] * inv[8 + j] + ndc[3] * inv[12 + j];
+    if (!(std::fabs(q[3]) > 1e-30))
+        return false;
+    for (int i = 0; i < 3; i++)
+        out[i] = static_cast<float>(q[i] / q[3]);
+    /* The distance: clip w of the point found. */
+    const double w = out[0] * m[3] + out[1] * m[7] + out[2] * m[11] + m[15];
+    if (distance)
+        *distance = static_cast<float>(w);
+    return w > 0 && std::isfinite(w);
+}
+
+int zr_views_pick(ZrContext *c, int x, int y, ZrViewPick *out) {
+    *out = ZrViewPick{};
+    out->draw = -1;
+    out->over = -1;
+    zr_views::State *s = zr_frame_views(c);
+    if (!s)
+        return Z_ERROR_UNSUPPORTED;
+    if (x < 0 || y < 0 || x >= ZR_GAME_WIDTH || y >= ZR_GAME_HEIGHT)
+        return Z_ERROR_RANGE;
+    /* The executing thread is idle after this, and no frame comes before the caller returns. */
+    zr_context_finish(c);
+    std::lock_guard<std::mutex> lock(s->kept_mutex);
+    if (!s->has_kept)
+        return Z_ERROR_UNSUPPORTED;
+    if (!s->pick_ready || s->pick_generation != s->kept_generation) {
+        s->pick_ready = zr_views::render_pick(*s);
+        s->pick_generation = s->kept_generation;
+    }
+    if (!s->pick_ready)
+        return Z_ERROR_UNSUPPORTED;
+    out->frame = s->kept.frame;
+    const size_t at = (static_cast<size_t>(y) * ZR_GAME_WIDTH + static_cast<size_t>(x)) * 4;
+    /* An effect on top (a copy of the picture drawn over it, often over the whole screen) is
+     * named apart, and the draw is the one under it. */
+    const int top = zr_views::id_of(&s->pick_id_pixels[at]);
+    const int base = zr_views::id_of(&s->pick_base_pixels[at]);
+    out->draw = base >= 0 ? base : top;
+    out->over = top != out->draw ? top : -1;
+    const uint8_t *packed = &s->pick_depth_pixels[at];
+    const uint32_t depth = static_cast<uint32_t>(packed[0]) << 16 | static_cast<uint32_t>(packed[1]) << 8 | packed[2];
+    if (depth == 0)
+        return Z_OK;
+    out->has_depth = true;
+    out->depth = depth;
+    /* The frame's first scene view with a perspective projection, else its first with a depth. */
+    const ZrViewParams *best = nullptr;
+    for (const ZrViewParams &v : s->kept.views) {
+        ZrViewDepthMapping m;
+        if (!zr_views_depth_mapping(v.clip_matrix, v.screen_scale[2], v.screen_offset[2], &m))
+            continue;
+        if (m.linear) {
+            best = &v;
+            break;
+        }
+        if (!best)
+            best = &v;
+    }
+    if (best)
+        out->has_point = zr_views_unproject(best, static_cast<float>(x), static_cast<float>(y), depth, out->point,
+                                            &out->distance);
+    return Z_OK;
+}
+
+void zr_views_set_highlight(ZrContext *c, int draw) {
+    zr_views::State *s = zr_frame_views(c);
+    if (!s)
+        return;
+    std::lock_guard<std::mutex> kept_lock(s->kept_mutex);
+    std::lock_guard<std::mutex> mark_lock(s->mark_mutex);
+    zr_views::State::Mark &m = s->mark;
+    m = zr_views::State::Mark{};
+    if (draw < 0 || !s->has_kept)
+        return;
+    int n = 0;
+    for (const zr_views::Record &r : s->kept.records) {
+        if (r.op != zr_views::Op::Draw || n++ != draw)
+            continue;
+        m.on = true;
+        m.draw = draw;
+        m.generation = s->kept_generation;
+        m.tag = r.tag;
+        if (r.kind == ZR_DRAW_KIND_SCENE && r.item >= 0 && static_cast<size_t>(r.item) < s->kept.items.size()) {
+            m.scene = true;
+            m.item = s->kept.items[static_cast<size_t>(r.item)];
+        }
+        return;
+    }
+}
+
+int zr_views_highlighted(ZrContext *c) {
+    zr_views::State *s = zr_frame_views(c);
+    if (!s)
+        return -1;
+    std::lock_guard<std::mutex> kept_lock(s->kept_mutex);
+    std::lock_guard<std::mutex> mark_lock(s->mark_mutex);
+    std::vector<int> draws;
+    zr_views::marked_draws(*s, draws);
+    return draws.empty() ? -1 : draws.front();
 }

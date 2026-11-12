@@ -10,6 +10,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -25,7 +26,23 @@ struct Layer {
     void (*emit)(void *) = nullptr;
     void *user = nullptr;
     const char *(*unavailable)(void *) = nullptr;
+    void (*describe)(void *, uint64_t, char *, size_t) = nullptr;
     ZdbgWorldStats last = {};
+};
+
+/* A shape under the pixel of a pick. */
+struct Hit {
+    size_t layer = 0;
+    uint64_t tag = 0;
+    float distance = 0, area = 0;
+};
+
+/* What a pick looks for, while the layers run through it. */
+struct Pick {
+    float x = 0, y = 0, radius = 4;
+    size_t layer = 0;
+    uint64_t tag = 0;
+    std::vector<Hit> hits;
 };
 
 std::vector<Layer> g_layers;
@@ -50,6 +67,7 @@ struct Pass {
     bool geometry = false;             /* lines and fills go to the renderer's geometry, not to list */
     float x = 0, y = 0, sx = 1, sy = 1; /* game picture pixel to overlay coordinates */
     ZdbgWorldStats *stats = nullptr;
+    Pick *pick = nullptr; /* a pick: the shapes are tested against its pixel, not drawn */
 };
 Pass *g_pass = nullptr;
 
@@ -174,6 +192,66 @@ bool fetch_view(ZdbgWorldView *out) {
     return out->width > 0 && out->height > 0;
 }
 
+/* ---- Picking ---- */
+
+void add_hit(Pass &pass, float distance, float area) {
+    Pick &p = *pass.pick;
+    Hit hit;
+    hit.layer = p.layer;
+    hit.tag = p.tag;
+    hit.distance = distance;
+    hit.area = area;
+    p.hits.push_back(hit);
+}
+
+/* A clipped segment near the pick's pixel: the distance along the view at its nearest point,
+ * from 1 / w that goes evenly across the picture. */
+void pick_segment(Pass &pass, const Clip &a, const Clip &b) {
+    float pa[2], pb[2];
+    to_pixel(pass.view, a, pa);
+    to_pixel(pass.view, b, pb);
+    const float dx = pb[0] - pa[0], dy = pb[1] - pa[1];
+    const float length2 = dx * dx + dy * dy;
+    float t = length2 > 1e-12f ? ((pass.pick->x - pa[0]) * dx + (pass.pick->y - pa[1]) * dy) / length2 : 0.0f;
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float nx = pa[0] + dx * t - pass.pick->x, ny = pa[1] + dy * t - pass.pick->y;
+    if (nx * nx + ny * ny > pass.pick->radius * pass.pick->radius)
+        return;
+    const float inverse = (1.0f - t) / a.v[3] + t / b.v[3];
+    add_hit(pass, inverse > 0 ? 1.0f / inverse : a.v[3], 0.0f);
+}
+
+/* A clipped convex polygon that covers the pick's pixel: the distance along the view there, from
+ * the triangle of its fan that holds the pixel. */
+void pick_polygon(Pass &pass, const Clip *points, int count) {
+    if (count < 3)
+        return;
+    float pixel[kClipPoints][2];
+    for (int i = 0; i < count; i++)
+        to_pixel(pass.view, points[i], pixel[i]);
+    float area = 0;
+    for (int i = 0; i < count; i++) {
+        const float *a = pixel[i], *b = pixel[(i + 1) % count];
+        area += a[0] * b[1] - b[0] * a[1];
+    }
+    area = std::fabs(area) * 0.5f;
+    const float x = pass.pick->x, y = pass.pick->y;
+    for (int i = 1; i + 1 < count; i++) {
+        const float *a = pixel[0], *b = pixel[i], *c = pixel[i + 1];
+        const float d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (std::fabs(d) < 1e-9f)
+            continue;
+        const float u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d;
+        const float v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d;
+        const float w = 1.0f - u - v;
+        if (u < 0 || v < 0 || w < 0)
+            continue;
+        const float inverse = u / points[0].v[3] + v / points[i].v[3] + w / points[i + 1].v[3];
+        add_hit(pass, inverse > 0 ? 1.0f / inverse : points[0].v[3], area);
+        return;
+    }
+}
+
 /* One segment: counted, clipped and drawn. Returns whether a part is in view. */
 bool segment(Pass &pass, const float a[3], const float b[3], uint32_t rgba) {
     if (!pass.has_view)
@@ -181,7 +259,9 @@ bool segment(Pass &pass, const float a[3], const float b[3], uint32_t rgba) {
     Clip ca = to_clip(pass.view, a), cb = to_clip(pass.view, b);
     if (!clip_segment(ca, cb))
         return false;
-    if (pass.geometry) {
+    if (pass.pick) {
+        pick_segment(pass, ca, cb);
+    } else if (pass.geometry) {
         g_lines.push_back(to_vertex(pass.view, ca, rgba));
         g_lines.push_back(to_vertex(pass.view, cb, rgba));
     } else if (pass.list) {
@@ -338,6 +418,7 @@ void zdbg_add_world_layer(const ZdbgWorldLayerDesc *desc) {
     layer.emit = desc->emit;
     layer.user = desc->user;
     layer.unavailable = desc->unavailable;
+    layer.describe = desc->describe;
     if (Layer *existing = find_layer(desc->id))
         *existing = layer;
     else
@@ -461,7 +542,9 @@ void zdbg_world_convex(const float *points, int n, uint32_t rgba, uint32_t fill_
         int left = clip_polygon(clipped, n);
         if (left >= 3) {
             drawn = true;
-            if (pass.geometry) {
+            if (pass.pick) {
+                pick_polygon(pass, clipped, left);
+            } else if (pass.geometry) {
                 /* A fan of triangles from the first point. */
                 for (int i = 1; i + 1 < left; i++) {
                     g_fills.push_back(to_vertex(pass.view, clipped[0], fill_rgba));
@@ -525,6 +608,19 @@ bool circle_segments(Pass &pass, const float center[3], float radius, int axis, 
     int u = axis == 0 ? 1 : 0, v = axis == 2 ? 1 : 2;
     bool drawn = false;
     float previous[3];
+    /* A pick takes the inside of a ring on the ground too, as a fan of 8 sides. */
+    if (pass.pick && pass.has_view && axis == 1) {
+        const int kSides = 8;
+        Clip ring[kClipPoints];
+        for (int i = 0; i < kSides; i++) {
+            float angle = 6.28318530718f * static_cast<float>(i) / kSides;
+            float point[3] = {center[0], center[1], center[2]};
+            point[u] += std::cos(angle) * radius;
+            point[v] += std::sin(angle) * radius;
+            ring[i] = to_clip(pass.view, point);
+        }
+        pick_polygon(pass, ring, clip_polygon(ring, kSides));
+    }
     for (int i = 0; i <= kSegments; i++) {
         float angle = 6.28318530718f * static_cast<float>(i) / kSegments;
         float point[3] = {center[0], center[1], center[2]};
@@ -582,6 +678,65 @@ void zdbg_world_text(const float at[3], uint32_t rgba, const char *format, ...) 
     count(pass, drawn);
     if (drawn)
         pass.stats->labels++;
+}
+
+void zdbg_world_pick_tag(uint64_t tag) {
+    if (g_pass && g_pass->pick)
+        g_pass->pick->tag = tag;
+}
+
+int zdbg_world_pick(float x, float y, float radius, ZdbgWorldHit *out, int max) {
+    Pass pass;
+    pass.has_view = fetch_view(&pass.view);
+    if (!pass.has_view)
+        return 0;
+    Pick pick;
+    pick.x = x;
+    pick.y = y;
+    pick.radius = radius > 0 ? radius : 4.0f;
+    pass.pick = &pick;
+    for (size_t i = 0; i < g_layers.size(); i++) {
+        Layer &layer = g_layers[i];
+        if (!switch_of(layer.id) || (layer.unavailable && layer.unavailable(layer.user)))
+            continue;
+        pick.layer = i;
+        pick.tag = 0;
+        ZdbgWorldStats stats = {};
+        pass.stats = &stats;
+        g_pass = &pass;
+        layer.emit(layer.user);
+        g_pass = nullptr;
+    }
+    /* Nearest first, and of two at about the same distance the smaller shape. */
+    std::stable_sort(pick.hits.begin(), pick.hits.end(), [](const Hit &a, const Hit &b) {
+        const float tolerance = 0.02f * std::max(a.distance, b.distance);
+        if (std::fabs(a.distance - b.distance) > tolerance)
+            return a.distance < b.distance;
+        return a.area < b.area;
+    });
+    int n = 0;
+    std::vector<std::pair<size_t, uint64_t>> seen;
+    for (const Hit &hit : pick.hits) {
+        const std::pair<size_t, uint64_t> key(hit.layer, hit.tag);
+        if (std::find(seen.begin(), seen.end(), key) != seen.end())
+            continue;
+        seen.push_back(key);
+        if (n < max && out) {
+            const Layer &layer = g_layers[hit.layer];
+            ZdbgWorldHit &o = out[n];
+            o = ZdbgWorldHit{};
+            o.layer = layer.id.c_str();
+            o.tag = hit.tag;
+            o.distance = hit.distance;
+            o.area = hit.area;
+            if (layer.describe)
+                layer.describe(layer.user, hit.tag, o.text, sizeof(o.text));
+            if (!o.text[0])
+                std::snprintf(o.text, sizeof(o.text), "%s", zstr_get(layer.title_key.c_str()));
+        }
+        n++;
+    }
+    return n;
 }
 
 bool zdbg_world_project(const float point[3], float out[2]) {

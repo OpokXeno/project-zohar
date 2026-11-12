@@ -47,6 +47,7 @@ struct Cmd {
     bool scene = false;
     int8_t family = -1;
     int32_t item = -1;
+    uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
     /* Capture */
     int slot = 0;
     /* AuxBegin */
@@ -152,6 +153,7 @@ struct ZrFrame {
     bool emit_scene = false;
     int8_t scene_family = -1;
     int32_t scene_item = -1;
+    uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
     std::vector<ZrViewParams> views;
     ~ZrFrame() {
         if (scene && scene_destroy)
@@ -499,7 +501,8 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card &&
                 (f->views_level != zr_views::kFrame ||
-                 (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item))) &&
+                 (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) &&
+                  last.tag == f->tag)) &&
                 last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
                 last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
@@ -526,6 +529,8 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed
             cmd.family = f->scene_family;
             cmd.item = f->scene_item;
         }
+        if (f->views_level == zr_views::kFrame)
+            cmd.tag = f->tag;
     }
 }
 
@@ -720,6 +725,7 @@ void ZrContext::execute(ZrFrame *frame) {
                              : ZR_DRAW_KIND_2D;
                 r.family = cmd.family;
                 r.item = cmd.item;
+                r.tag = cmd.tag;
             }
             break;
         }
@@ -1005,6 +1011,11 @@ zr_views::State *zr_frame_views(ZrContext *c) {
 void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
     f->scene_item = record;
     f->scene_family = static_cast<int8_t>(family);
+}
+
+void zr_frame_set_tag(ZrFrame *f, uint32_t tag) {
+    if (f)
+        f->tag = tag;
 }
 
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {

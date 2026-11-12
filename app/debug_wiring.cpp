@@ -6,6 +6,7 @@
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_freecam.h"
 #include "zohar/zdbg_problems.h"
+#include "zohar/zdbg_pick.h"
 #include "zohar/zdbg_render_views.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
@@ -339,6 +340,8 @@ void register_program_content(DebugWiring *d, const DebugStart &start) {
     zdbg_freecam_register(d->overlay != nullptr);
     /* The debug views of the picture: they only look, so they are there for everyone. */
     zdbg_render_views_register(start.render);
+    /* The pick tool only looks too (zohar/zdbg_pick.h). */
+    zdbg_pick_register(start.render);
     static const ZdbgParam kNoteParams[] = {{"text", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};
     ZdbgActionDesc action = {};
     action.id = "base.note";
@@ -427,10 +430,19 @@ bool debug_submit_command_line(DebugWiring *d, const std::vector<std::string> &l
     return true;
 }
 
+/* The pick tool's turn. The world point of the last pick becomes the point the free camera
+ * orbits around, and clearing the pick forgets it. */
+static void pick_turn() {
+    zdbg_pick_turn();
+    float point[3];
+    zdbg_freecam_set_orbit_point(zdbg_pick_world_point(point) ? point : nullptr);
+}
+
 void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
     if (d->options.tester_tools)
         zdbg_set_game_changes_allowed(zcfg_get_bool(d->options.tester_tools));
     speed_turn(d);
+    pick_turn();
     ZdbgDetectorContext context = {};
     context.frame = zrt_clock_frame_count();
     context.now_ns = zp_time_ns();
@@ -459,6 +471,7 @@ void debug_hold_turn(DebugWiring *d) {
      * record run here as at any frame, so that the game can be resumed or stepped. */
     zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
     speed_turn(d);
+    pick_turn();
 }
 
 bool debug_speed_key(DebugWiring *, DebugSpeedKey key) {

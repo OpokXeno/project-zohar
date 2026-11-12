@@ -68,6 +68,9 @@ typedef struct ZdbgWorldLayerDesc {
     /* Null, or one sentence (zstr key) of why the layer has nothing to show now ("only in a
      * field place"), and emit is not called then. */
     const char *(*unavailable)(void *user);
+    /* Null, or what the shapes a layer tagged with zdbg_world_pick_tag are, for the pick tool
+     * (zdbg_pick.h): a line or two of plain text for tag. Main thread, game threads parked. */
+    void (*describe)(void *user, uint64_t tag, char *out, size_t size);
 } ZdbgWorldLayerDesc;
 
 /* Adds a layer, off. A layer whose id is registered already is replaced in its place and keeps
@@ -126,6 +129,29 @@ void zdbg_world_circle(const float center[3], float radius, int axis, uint32_t r
 void zdbg_world_sphere(const float center[3], float radius, uint32_t rgba);
 /* A short label at a world point, centred on it, while labels are on and the point is in view. */
 void zdbg_world_text(const float at[3], uint32_t rgba, const char *format, ...) ZOHAR_PRINTF(3, 4);
+
+/* ---- Picking the shapes (the pick tool, zdbg_pick.h) ----
+ *
+ * The shapes a layer submits after zdbg_world_pick_tag(tag) carry that tag until the next call
+ * (each layer starts with tag 0). zdbg_world_pick runs the emit of every layer that is on through
+ * the projection without drawing, and keeps the shapes under a pixel of the game picture: a line
+ * within radius pixels of the pixel, the inside of a filled shape, and the inside of a circle
+ * around the vertical axis (a ring on the ground). Hits come nearest first by their distance
+ * along the view at the pixel, and between two at about the same distance (within 2 %) the one
+ * that covers the smaller part of the picture first, so that a ring on a floor comes before the
+ * floor. Each layer and tag is listed once. Nothing is drawn and the layers' figures are kept. */
+void zdbg_world_pick_tag(uint64_t tag);
+
+typedef struct ZdbgWorldHit {
+    const char *layer; /* the layer's id, valid while it stays registered */
+    uint64_t tag;      /* its tag, 0 for none */
+    float distance;    /* along the view (clip w) at the pixel */
+    float area;        /* the shape's area in the picture, in pixels, 0 for a line */
+    char text[256];    /* the layer's describe for the tag, else its title */
+} ZdbgWorldHit;
+/* Up to max hits at pixel (x, y) of the game picture, nearest first. Returns how many were found
+ * (also beyond max), 0 without a view. */
+int zdbg_world_pick(float x, float y, float radius, ZdbgWorldHit *out, int max);
 
 /* ---- The projection, for tests ---- */
 

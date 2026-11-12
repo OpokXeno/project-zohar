@@ -483,3 +483,16 @@ const char *x1_nml_twin_file_path(int index, const void **data) {
         *data = sFileTwins[index].data;
     return sFileTwins[index].path;
 }
+
+const char *x1_nml_twin_set_path(const unsigned char key[16]) {
+    int i;
+    for (i = 0; i < sFileTwinCount; i++) {
+        uint8_t own[16];
+        if (sFileTwins[i].kind != TWIN_SET || sFileTwins[i].twin == NULL)
+            continue;
+        zr_texture_set_key((const ZrTextureSet *)sFileTwins[i].twin, own);
+        if (memcmp(own, key, sizeof(own)) == 0)
+            return sFileTwins[i].path;
+    }
+    return NULL;
+}
