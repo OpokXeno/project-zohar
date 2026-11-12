@@ -641,8 +641,9 @@ bool service(void *user) {
     if (keep_running)
         keep_running = pause_while_unfocused(s);
     if (s->overlay) {
-        /* The overlay takes the input while it is open, and the game sees the pads at rest. */
-        zi_set_blocked(s->no_input || zdbg_overlay_active(s->overlay));
+        /* The settings page takes the input while it is open, and the game sees the pads at rest.
+         * The debug panels alone leave the input with the game. */
+        zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
         uint64_t now = zp_time_ns();
         if (s->last_turn_ns)
             zdbg_frame_stats_add(s->overlay, now - s->last_turn_ns, 0);

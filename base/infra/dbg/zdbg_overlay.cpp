@@ -299,6 +299,15 @@ bool zdbg_overlay_active(const ZdbgOverlay *o) {
     return o->visible || o->page_open;
 }
 
+bool zdbg_overlay_takes_input(const ZdbgOverlay *o) {
+    if (o->page_open || o->single)
+        return true;
+    if (!o->visible)
+        return false;
+    ImGui::SetCurrentContext(o->context);
+    return ImGui::GetIO().WantTextInput;
+}
+
 int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size) {
     std::string file = path ? path : "";
     if (!file.empty()) {
@@ -322,12 +331,12 @@ bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
     switch (event->type) {
     case ZP_EVENT_KEY_DOWN:
     case ZP_EVENT_KEY_UP:
-    case ZP_EVENT_TEXT: return io.WantCaptureKeyboard;
+    case ZP_EVENT_TEXT: return (o->page_open || o->single) ? io.WantCaptureKeyboard : io.WantTextInput;
     case ZP_EVENT_MOUSE_MOVE:
     case ZP_EVENT_MOUSE_BUTTON:
     case ZP_EVENT_MOUSE_WHEEL: return io.WantCaptureMouse;
     case ZP_EVENT_GAMEPAD_BUTTON:
-    case ZP_EVENT_GAMEPAD_AXIS: return io.NavActive;
+    case ZP_EVENT_GAMEPAD_AXIS: return (o->page_open || o->single) && io.NavActive;
     default: return false;
     }
 }
@@ -381,6 +390,13 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     ImGui::SetCurrentContext(o->context);
     if (o->font_pending)
         apply_font(o);
+    /* The debug panels are worked with the mouse, so that the keyboard and the gamepad stay with
+     * the game. Only the settings page and a single panel are moved through with them. */
+    const ImGuiConfigFlags nav = ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    if (o->page_open || o->single)
+        ImGui::GetIO().ConfigFlags |= nav;
+    else
+        ImGui::GetIO().ConfigFlags &= ~nav;
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 

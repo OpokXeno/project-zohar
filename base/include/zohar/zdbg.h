@@ -37,6 +37,10 @@ void zdbg_overlay_set_page_open(ZdbgOverlay *o, bool open);
 bool zdbg_overlay_page_open(const ZdbgOverlay *o);
 /* Whether the overlay is drawn and takes input: the debug panels are shown or the page is open. */
 bool zdbg_overlay_active(const ZdbgOverlay *o);
+/* Whether the overlay takes the keyboard and the gamepad from the game: while the settings page
+ * or a single panel is open, or a text field of a debug panel is being typed into. The debug
+ * panels alone leave them with the game and are worked with the mouse. */
+bool zdbg_overlay_takes_input(const ZdbgOverlay *o);
 /* The overlay's font: a TrueType or OpenType file at a size in pixels (0 for the built-in
  * size), or null or "" for the built-in font, which has the Latin letters of ISO 8859-1 only. A
  * language in another script needs a font file that has its letters. It takes effect at the next
