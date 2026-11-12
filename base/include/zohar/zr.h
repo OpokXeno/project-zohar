@@ -165,6 +165,15 @@ void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *heig
  * zr_context_finish, with no frame submitted meanwhile), so that a present never sees a
  * texture of an overlay change half done. */
 void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list);
+/* Shows the picture on screen again with the overlay set last, while the game submits no frame
+ * (a paused game whose overlay still changes). Waits for the submitted frames first. Nothing
+ * happens before the first picture or in a context without a window. */
+void zr_context_present_last(ZrContext *c);
+/* Frames that come sooner than interval_ns after the last present are drawn but not shown: the
+ * window shows the newest picture at the next present. For a game run faster than the display
+ * can show its pictures, which would otherwise wait for every present. 0 (the default) shows
+ * every frame. */
+void zr_context_set_present_min_interval(ZrContext *c, uint64_t interval_ns);
 /* Reads what the window shows (the picture and the overlay set last) as RGBA bytes, row by row
  * from the top, without presenting. width and height get the window's size. rgba_out may be
  * null to ask only for the size, else it holds width * height * 4 bytes. Waits for submitted

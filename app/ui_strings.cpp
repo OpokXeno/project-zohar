@@ -218,6 +218,163 @@ const ZstrEntry kStrings[] = {
     {"problems.report.partly", "The problem report is in {1}, but some of its files could not be written."},
     {"problems.report.failed", "The problem report could not be written: the folder {1} of the data folder "
                                "cannot be made."},
+    /* The Performance and Speed panels of the debug overlay. */
+    {"perf.title", "Performance"},
+    {"perf.help",
+     "How fast the program runs, measured over the last second: each figure with what is normal for it. "
+     "Point at a row for what it measures."},
+    {"perf.measuring", "Measuring: the first figures come after one second."},
+    {"perf.deterministic",
+     "Deterministic run (--step): the game runs as fast as it can and nothing waits, so the times here are "
+     "not real-time figures."},
+    {"perf.row.period", "Measured over"},
+    {"perf.value.period", "{1} seconds"},
+    {"perf.tip.period",
+     "The figures below are averages over this time, renewed every second while the panels are shown."},
+    {"perf.row.speed", "Game speed"},
+    {"perf.value.speed", "{1} times the normal speed"},
+    {"perf.value.speed_paused", "Paused"},
+    {"perf.tip.speed",
+     "The speed was changed with the Speed panel or its keys (F5 to F8). The game runs at its normal speed "
+     "again with \"Normal speed\" or when the tester tools are switched off."},
+    {"perf.row.logic", "Game frames"},
+    {"perf.value.logic", "{1} per second, of {2} at this speed"},
+    {"perf.value.logic_plain", "{1} per second"},
+    {"perf.tip.logic",
+     "The frames of the game's own logic. Green when the game keeps its pace, yellow or red when it falls "
+     "behind because a frame took longer than it may."},
+    {"perf.row.pictures", "Pictures shown"},
+    {"perf.value.pictures", "{1} per second"},
+    {"perf.tip.pictures",
+     "How many pictures reached the window. The game draws one picture per game frame; the display "
+     "settings may show it more often."},
+    {"perf.row.present", "Time between pictures"},
+    {"perf.value.present", "{1} ms on average, {2} ms for the slowest 1 %, {3} ms at worst"},
+    {"perf.tip.present",
+     "The time from one picture on the window to the next. Even times mean smooth motion; a few long ones "
+     "are felt as stutters."},
+    {"perf.row.work", "Game work per frame"},
+    {"perf.value.work",
+     "{1} ms on average ({2} % of the {3} ms a frame may take), {4} ms for the slowest 1 %, {5} ms at "
+     "worst"},
+    {"perf.value.work_plain", "{1} ms on average, {2} ms for the slowest 1 %, {3} ms at worst"},
+    {"perf.tip.work",
+     "The time the game and the program spend on one frame, without the wait for the next one. Green when "
+     "every frame fits in its time, yellow when one did not, red when the slowest frames do not: then the "
+     "game slows down."},
+    {"perf.row.cpu", "Processor use"},
+    {"perf.value.cpu", "{1} % of one core ({2} ms per frame)"},
+    {"perf.tip.cpu",
+     "The processor time of the whole program, every thread counted. The program runs several threads (the "
+     "game, drawing, sound), so a figure above 100 % is normal: 100 % is one core busy, not the whole "
+     "processor."},
+    {"perf.row.memory", "Memory"},
+    {"perf.value.memory", "{1} MiB for the program, {2} MiB of it the game's own"},
+    {"perf.tip.memory",
+     "The memory the program holds in the machine, and the part of it that the game's records take (the "
+     "Memory panel shows them by scope)."},
+    {"perf.row.gpu_memory", "Graphics card memory"},
+    {"perf.value.gpu_memory", "{1} textures ({2} MiB), buffers {3} MiB, model arrays {4} MiB"},
+    {"perf.tip.gpu_memory",
+     "What the program keeps on the graphics card: the pictures of the models and menus, the buffers of "
+     "each frame and the models kept there for the vertex stage."},
+    {"perf.row.upload", "Sent to the card per frame"},
+    {"perf.value.upload", "{1} KiB (another {2} KiB unchanged and not sent)"},
+    {"perf.tip.upload",
+     "The data sent to the graphics card for each frame. What did not change since the frame before is not "
+     "sent again."},
+    {"perf.row.draws", "Draw calls per frame"},
+    {"perf.tip.draws",
+     "How many times a frame asks the graphics card to draw. A few hundred are normal for this game."},
+    {"perf.row.scene", "Scene per frame"},
+    {"perf.value.scene", "{1} vertices, {2} triangles drawn"},
+    {"perf.tip.scene",
+     "The size of the 3D scene of a frame: the corners of the models' surfaces and the triangles that "
+     "reach the picture."},
+    {"perf.row.model_vertices", "Model vertices"},
+    {"perf.value.model_vertices", "{1} on the graphics card, {2} on the processor (vertex stage: {3})"},
+    {"perf.tip.model_vertices",
+     "Where the models' corners are computed (the setting video.vertex_stage). Some models stay on the "
+     "processor by design."},
+    {"perf.row.vertex_work", "Vertex work per frame"},
+    {"perf.value.vertex_work", "{1} ms on the processor, {2} ms on the graphics card"},
+    {"perf.tip.vertex_work", "The time spent placing and lighting the models' corners."},
+    {"perf.row.reads", "Game data read"},
+    {"perf.value.reads", "{1} reads, {2} KiB, {3} ms"},
+    {"perf.tip.reads",
+     "The reads of the game's files during the last second: many while a place loads, none while the game "
+     "plays."},
+    {"perf.row.game", "Game"},
+    {"perf.tip.game", "What the game is doing, in the game's words."},
+    {"perf.frames.header", "Frame times"},
+    {"perf.frames.work", "Game work of the last frames (the line: the {1} ms a frame may take)"},
+    {"perf.tip.frames.work",
+     "One point per game frame. Points above the line are frames that took longer than they may: the game "
+     "falls behind there."},
+    {"perf.frames.present", "Time between the last pictures (the line: {1} ms)"},
+    {"perf.tip.frames.present", "One point per picture shown. A flat line is smooth motion; a peak is a stutter."},
+    {"perf.frames.adapter", "Graphics card: {1} ({2})"},
+    {"perf.frames.errors", "Graphics errors: {1}"},
+    {"perf.tip.frames.errors",
+     "Errors that the graphics card's driver reported. Any error is a defect of the program: note what was "
+     "on screen."},
+    {"perf.frames.pipelines", "Drawing programs prepared: {1}"},
+    {"perf.tip.frames.pipelines",
+     "The combinations of drawing states prepared on the graphics card so far. Each new one costs a little "
+     "time once."},
+    {"speed.title", "Speed"},
+    {"speed.help",
+     "Pause the game, run it one frame at a time, slow it down or speed it up. Only the program's clock "
+     "changes: the game itself does not know, and a recording or a deterministic run is not changed."},
+    {"speed.unavailable.step",
+     "A deterministic run (--step) has no game speed: every frame runs as soon as the one before it ends."},
+    {"speed.rate.quarter", "a quarter of the normal speed"},
+    {"speed.rate.half", "half the normal speed"},
+    {"speed.rate.normal", "the normal speed"},
+    {"speed.rate.double", "twice the normal speed"},
+    {"speed.rate.quadruple", "four times the normal speed"},
+    {"speed.state.normal", "The game runs at its normal speed."},
+    {"speed.state.paused", "Paused at game frame {1}."},
+    {"speed.state.slow", "Slow motion: {1}."},
+    {"speed.state.fast", "Fast forward: {1}."},
+    {"speed.status.paused", "Paused (game frame {1}). F5 goes on, F6 runs one frame"},
+    {"speed.status.slow", "Slow motion: {1}"},
+    {"speed.status.fast", "Fast forward: {1}"},
+    {"speed.movie",
+     "A movie is playing: it follows its own sound, so a speed other than normal applies after it. Pausing "
+     "works."},
+    {"speed.frame", "Game frame: {1}"},
+    {"speed.tip.frame",
+     "The number of the game's logic frame since the start. The game runs about 30 of them a second."},
+    {"speed.button.pause", "Pause (F5)"},
+    {"speed.button.resume", "Go on (F5)"},
+    {"speed.button.step", "One frame (F6)"},
+    {"speed.button.normal", "Normal speed"},
+    {"speed.tip.pause",
+     "Holds the game between two frames. The picture and these panels stay, the sound stops until the game "
+     "goes on."},
+    {"speed.tip.step", "Runs one game frame and pauses again. Pauses first when the game runs."},
+    {"speed.tip.normal", "Goes back to the normal speed and goes on if paused."},
+    {"speed.choose", "Speed (F7 slower, F8 faster):"},
+    {"speed.keys", "Keys while the tester tools are on: F5 pause or go on, F6 one frame, F7 slower, F8 faster."},
+    {"speed.sound",
+     "Sound: silent while paused. At the other speeds the sound keeps its own pace: the music keeps its "
+     "tempo and pitch, and the sounds of the game come when the game asks for them."},
+    {"speed.action.pause", "Pause the game"},
+    {"speed.action.pause.help",
+     "Holds the game between two logic frames: speed.pause, or speed.pause seconds=5 to go on by itself "
+     "after 5 seconds."},
+    {"speed.action.resume", "Let the game go on"},
+    {"speed.action.resume.help", "Ends a pause: the game goes on at the speed chosen."},
+    {"speed.action.step", "Run game frames one at a time"},
+    {"speed.action.step.help",
+     "Runs this many logic frames and pauses again (speed.step, speed.step frames=10). Pauses first when "
+     "the game runs."},
+    {"speed.action.set", "Change the game speed"},
+    {"speed.action.set.help",
+     "Runs the game slower or faster: speed.set speed=quarter, half, normal, double or quadruple."},
+    {"speed.action.normal", "Normal game speed"},
+    {"speed.action.normal.help", "The normal speed, and the game goes on if it is paused."},
 };
 
 const char kLanguageFolder[] = "lang";

@@ -248,6 +248,12 @@ struct Clock {
     uint64_t frame_start = 0; /* in the mode's own time base */
     std::atomic<uint64_t> frames{0};
     std::atomic<uint64_t> step_ns{0};
+    std::atomic<int> frame_fields{0};
+    /* Game speed: the percent of the normal pace, the pause, and the logic frame up to which a
+     * paused game may still run. */
+    std::atomic<int> speed{ZRT_SPEED_NORMAL};
+    std::atomic<bool> paused{false};
+    std::atomic<uint64_t> release_frame{0};
     uint64_t (*audio_ns)(void *) = nullptr;
     void *audio_user = nullptr;
 };
@@ -296,8 +302,13 @@ void zrt_clock_set_audio_source(uint64_t (*played_ns)(void *user), void *user) {
 }
 
 void zrt_clock_restart(void) {
-    std::lock_guard<std::mutex> lock(g_clock.mutex);
-    g_clock.started = false;
+    {
+        std::lock_guard<std::mutex> lock(g_clock.mutex);
+        g_clock.started = false;
+    }
+    /* The pause is not the work of the frame that follows it. */
+    std::lock_guard<std::mutex> lock(g_work.mutex);
+    g_work.wait_end_ns = 0;
 }
 
 uint64_t zrt_clock_frame_count(void) {
@@ -306,6 +317,49 @@ uint64_t zrt_clock_frame_count(void) {
 
 uint64_t zrt_clock_step_ns(void) {
     return g_clock.step_ns.load();
+}
+
+int zrt_clock_frame_fields(void) {
+    return g_clock.frame_fields.load();
+}
+
+void zrt_clock_set_speed(int percent) {
+    percent = std::clamp(percent, 10, 1000);
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    if (g_clock.speed.exchange(percent) != percent)
+        g_clock.started = false;
+}
+
+int zrt_clock_speed(void) {
+    return g_clock.speed.load();
+}
+
+void zrt_clock_set_paused(bool paused) {
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    if (g_clock.paused.exchange(paused) == paused)
+        return;
+    /* A pause holds at once, and a frame allowed by an earlier step is forgotten. */
+    g_clock.release_frame = g_clock.frames.load();
+    g_clock.started = false;
+}
+
+bool zrt_clock_paused(void) {
+    return g_clock.paused.load();
+}
+
+void zrt_clock_step(int frames) {
+    if (frames < 1)
+        return;
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    const uint64_t now = g_clock.frames.load();
+    if (!g_clock.paused.exchange(true))
+        g_clock.release_frame = now;
+    g_clock.release_frame = std::max(g_clock.release_frame.load(), now) + static_cast<uint64_t>(frames);
+    g_clock.started = false;
+}
+
+bool zrt_clock_holding(void) {
+    return g_clock.paused.load() && g_clock.frames.load() >= g_clock.release_frame.load();
 }
 
 namespace {
@@ -330,18 +384,22 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
         *late = 0;
     if (fields_per_frame < 1)
         fields_per_frame = 1;
-    if (count)
+    if (count) {
         g_clock.frames.fetch_add(1);
+        g_clock.frame_fields.store(fields_per_frame);
+    }
 
     ZrtClockMode mode;
     uint64_t field_ns, frame_start;
     bool started;
     uint64_t (*audio_ns)(void *);
     void *audio_user;
+    int speed;
     {
         std::lock_guard<std::mutex> lock(g_clock.mutex);
         mode = g_clock.mode;
         field_ns = g_clock.field_ns;
+        speed = g_clock.speed.load();
         frame_start = g_clock.frame_start;
         started = g_clock.started;
         audio_ns = g_clock.audio_ns;
@@ -353,6 +411,10 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
     }
     /* The display mode waits on the timer like the timer mode: no presenter reports to the clock. */
     bool audio = mode == ZRT_CLOCK_AUDIO && audio_ns != nullptr;
+    /* A changed game speed makes the timer's fields shorter or longer. The audio mode keeps the
+     * pace of the sound it follows. */
+    if (!audio && speed != ZRT_SPEED_NORMAL)
+        field_ns = std::max<uint64_t>(1, field_ns * ZRT_SPEED_NORMAL / static_cast<uint64_t>(speed));
     auto now_in_base = [&]() -> uint64_t { return audio ? audio_ns(audio_user) : zp_time_ns(); };
 
     uint64_t now = now_in_base();

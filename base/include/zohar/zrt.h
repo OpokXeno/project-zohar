@@ -68,6 +68,28 @@ uint64_t zrt_clock_step_ns(void);
  * of its own, which is what the frame cost without the pacing. At most max are written and their
  * count is returned. The clock keeps the last 8192 between calls. */
 int zrt_clock_take_work_us(uint32_t *out, int max);
+/* The fields that the last logic frame asked for: 2 for a game that runs at half the field
+ * rate. 0 before the first frame. */
+int zrt_clock_frame_fields(void);
+
+/* ---- Game speed, for testing ----
+ * The program's clock runs the game slower or faster, or holds it, without the game knowing:
+ * a frame still asks for its fields, and the timer waits for fields that are shorter or longer.
+ * Only the timer and display modes change. The step mode, where nothing waits, and the audio
+ * mode, where a movie follows its own sound, keep their pace. Every change starts the clock
+ * over, so a frame never counts as late because of it. Any thread. */
+#define ZRT_SPEED_NORMAL 100
+/* The speed in percent of the normal pace, 10 to 1000: 50 for half speed, 200 for double. */
+void zrt_clock_set_speed(int percent);
+int zrt_clock_speed(void);
+/* Pausing holds the game between two logic frames: the program asks zrt_clock_holding at its
+ * turn and keeps the game's threads waiting while it is true. */
+void zrt_clock_set_paused(bool paused);
+bool zrt_clock_paused(void);
+/* Lets this many more logic frames run and then holds again: pauses first when the game runs. */
+void zrt_clock_step(int frames);
+/* True while the game is paused and the frames that zrt_clock_step allowed have run. */
+bool zrt_clock_holding(void);
 
 /* ---- Float mode ----
  * Game code runs with the console's float behavior where the processor can provide it:

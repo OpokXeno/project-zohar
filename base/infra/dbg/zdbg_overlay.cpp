@@ -25,7 +25,6 @@
 
 namespace {
 
-const int kHistory = 240;
 const float kBuiltInFontSize = 13.0f;
 
 /* The overlay's own words: the menus, the groups and the titles of the tester panels. The
@@ -57,7 +56,6 @@ const ZstrEntry kStrings[] = {
     {"overlay.watch.none", "Nothing is watched yet."},
     {"overlay.watch.highest", "highest {1}"},
 };
-const int kBuckets = 24; /* 2 ms each, the last one holds everything slower */
 
 /* The launcher's single panel and the settings page. */
 struct Panel {
@@ -75,7 +73,8 @@ struct PanelState {
     int tile_count = 0;
 };
 
-const char *const kFrameStatsId = "base.frame_stats";
+/* The panel open until a layout file says otherwise. */
+const char *const kFirstPanelId = "base.performance";
 const char *const kOverlayActions[] = {"base.panel", "base.overlay", "base.layout"};
 
 } // namespace
@@ -103,16 +102,13 @@ struct ZdbgOverlay {
     bool reset_places = false;  /* the next frame puts the open panels back in their first places */
     bool marks = true;          /* the problems' notice and mark may be drawn (zdbg_overlay_set_marks) */
 
+    std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
+    ZdbgState status_state = ZDBG_STATE_PLAIN;
+
     std::vector<ZrGpuUiVertex> vertices;
     std::vector<uint32_t> indices;
     std::vector<ZrGpuUiCommand> commands;
     ZrGpuUiList list = {};
-
-    std::mutex stats_mutex;
-    float intervals_ms[kHistory] = {};
-    float work_ms[kHistory] = {};
-    int stats_next = 0;
-    uint64_t stats_count = 0;
 };
 
 namespace {
@@ -144,87 +140,98 @@ void update_texture(ZdbgOverlay *o, ImTextureData *tex) {
     }
 }
 
-void draw_frame_stats(void *user) {
-    ZdbgOverlay *o = static_cast<ZdbgOverlay *>(user);
-    float intervals[kHistory], work[kHistory];
-    int next;
-    uint64_t count;
-    {
-        std::lock_guard<std::mutex> lock(o->stats_mutex);
-        std::memcpy(intervals, o->intervals_ms, sizeof(intervals));
-        std::memcpy(work, o->work_ms, sizeof(work));
-        next = o->stats_next;
-        count = o->stats_count;
-    }
-    int filled = static_cast<int>(std::min<uint64_t>(count, kHistory));
-    if (filled == 0) {
-        ImGui::TextUnformatted("no frames yet");
-        return;
-    }
-    float sum = 0, worst = 0, work_sum = 0;
-    float histogram[kBuckets] = {};
-    for (int i = 0; i < filled; i++) {
-        sum += intervals[i];
-        work_sum += work[i];
-        worst = std::max(worst, intervals[i]);
-        int bucket = std::min(kBuckets - 1, static_cast<int>(intervals[i] / 2.0f));
-        histogram[bucket] += 1.0f;
-    }
-    float mean = sum / static_cast<float>(filled);
-    ImGui::Text("present interval: mean %.2f ms (%.2f per second), worst %.2f ms", static_cast<double>(mean),
-                mean > 0 ? 1000.0 / static_cast<double>(mean) : 0.0, static_cast<double>(worst));
-    ImGui::Text("frame work: mean %.2f ms", static_cast<double>(work_sum / static_cast<float>(filled)));
-    ImGui::PlotLines("interval", intervals, kHistory, next, nullptr, 0.0f, 50.0f, ImVec2(0, 60));
-    ImGui::PlotHistogram("2 ms buckets", histogram, kBuckets, 0, nullptr, 0.0f, static_cast<float>(filled),
-                         ImVec2(0, 60));
-    ZrGpuInfo info;
-    zr_gpu_get_info(o->gpu, &info);
-    ImGui::Text("adapter: %s (%s)", info.adapter, info.backend);
-    ImGui::Text("pipelines: %d, graphics errors: %llu", zr_gpu_pipeline_count(o->gpu),
-                static_cast<unsigned long long>(zr_gpu_error_count(o->gpu)));
+/* The kinds of zmem scopes in words: how long what they hold lives. */
+const char *scope_kind_text(int kind) {
+    static const char *const kKinds[] = {"whole run", "game session", "scene", "screen", "overlay", "frame"};
+    return kind >= 0 && kind < 6 ? kKinds[kind] : "?";
 }
 
+const char *const kScopeKindHelp =
+    "How long the scope's memory lives: the whole run of the program, one game session, one scene (freed at each "
+    "change of place), one screen of a menu, the time an overlay of the game is loaded, or one frame.";
+
+/* The game memory: the range of addresses the game's records live in, the scopes that hold them
+ * and the limits of the original game that the game reports as watch values. */
 void draw_memory(void *) {
-    static const char *const kKinds[] = {"process", "session", "scene", "screen", "overlay", "frame"};
+    static const double kMiB = 1048576.0;
     ZmemInfo info;
     zmem_info(&info);
     if (info.range_bytes == 0) {
-        ImGui::TextUnformatted("the game range is not reserved");
+        ImGui::TextUnformatted("The game's memory range is not reserved: no game runs in this process.");
         return;
     }
-    ImGui::Text("range %.0f MiB, committed %.1f MiB", static_cast<double>(info.range_bytes) / 1048576.0,
-                static_cast<double>(info.committed_bytes) / 1048576.0);
-    ImGui::Text("live %.2f MiB in %u blocks, high water %.2f MiB", static_cast<double>(info.live_bytes) / 1048576.0,
-                info.live_blocks, static_cast<double>(info.high_water_bytes) / 1048576.0);
+    ImGui::Text("Game memory in use: %.1f MiB in %u blocks, of %.0f MiB reserved",
+                static_cast<double>(info.live_bytes) / kMiB, info.live_blocks,
+                static_cast<double>(info.range_bytes) / kMiB);
+    zdbg_tooltip("What the game's records take now. The reserved range is a span of addresses kept for them: only "
+                 "the part in use takes memory of the machine.");
+    ImGui::Text("Most in use so far: %.1f MiB. Taken from the system: %.1f MiB",
+                static_cast<double>(info.high_water_bytes) / kMiB, static_cast<double>(info.committed_bytes) / kMiB);
+    zdbg_tooltip("The highest use since the start (the high water mark), and the part of the range that the system "
+                 "has given memory to (committed), which does not shrink when blocks are freed.");
     ZmemScopeInfo scopes[64];
-    int count = zmem_scope_list(scopes, 64);
-    if (ImGui::BeginTable("scopes", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("scope");
-        ImGui::TableSetupColumn("kind");
+    int count = std::min(zmem_scope_list(scopes, 64), 64);
+    ImGui::Separator();
+    ImGui::Text("%d scopes: each holds the blocks of one part of the game and is freed whole", count);
+    float name_width = ImGui::CalcTextSize("scope").x;
+    for (int i = 0; i < count; i++)
+        name_width = std::max(name_width, ImGui::CalcTextSize(scopes[i].name ? scopes[i].name : "?").x);
+    if (ImGui::BeginTable("scopes", 5,
+                          ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("scope", ImGuiTableColumnFlags_WidthFixed, name_width);
+        ImGui::TableSetupColumn("lives for");
         ImGui::TableSetupColumn("blocks");
-        ImGui::TableSetupColumn("live KiB");
-        ImGui::TableSetupColumn("high water KiB");
-        ImGui::TableSetupColumn("limit KiB");
+        ImGui::TableSetupColumn("in use");
+        ImGui::TableSetupColumn("most so far", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableHeadersRow();
-        for (int i = 0; i < count && i < 64; i++) {
+        for (int i = 0; i < count; i++) {
+            const ZmemScopeInfo &scope = scopes[i];
+            char value[64];
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(scopes[i].name);
+            ImGui::TextUnformatted(scope.name ? scope.name : "?");
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(scopes[i].kind >= 0 && scopes[i].kind < 6 ? kKinds[scopes[i].kind] : "?");
+            ImGui::TextUnformatted(scope_kind_text(scope.kind));
+            zdbg_tooltip(kScopeKindHelp);
             ImGui::TableNextColumn();
-            ImGui::Text("%u", scopes[i].live_blocks);
+            ImGui::Text("%u", scope.live_blocks);
             ImGui::TableNextColumn();
-            ImGui::Text("%.1f", static_cast<double>(scopes[i].live_bytes) / 1024.0);
+            zdbg_format_value(static_cast<double>(scope.live_bytes), ZDBG_UNIT_BYTES, value, sizeof(value));
+            ImGui::TextUnformatted(value);
             ImGui::TableNextColumn();
-            ImGui::Text("%.1f", static_cast<double>(scopes[i].high_water_bytes) / 1024.0);
-            ImGui::TableNextColumn();
-            if (scopes[i].limit_bytes)
-                ImGui::Text("%.1f", static_cast<double>(scopes[i].limit_bytes) / 1024.0);
-            else
-                ImGui::TextUnformatted("-");
+            ImGui::PushID(i);
+            if (scope.limit_bytes) {
+                double fill = static_cast<double>(scope.high_water_bytes) / static_cast<double>(scope.limit_bytes);
+                zdbg_meter(nullptr, static_cast<double>(scope.high_water_bytes),
+                           static_cast<double>(scope.limit_bytes), ZDBG_UNIT_BYTES,
+                           fill >= 1.0   ? ZDBG_STATE_ERROR
+                           : fill >= 0.9 ? ZDBG_STATE_WARNING
+                                         : ZDBG_STATE_GOOD);
+                zdbg_tooltip("The most this scope held so far against the limit it was given: past the limit the "
+                             "original game would have run out of room.");
+            } else {
+                zdbg_format_value(static_cast<double>(scope.high_water_bytes), ZDBG_UNIT_BYTES, value, sizeof(value));
+                ImGui::Text("%s, no limit", value);
+            }
+            ImGui::PopID();
         }
         ImGui::EndTable();
+    }
+    /* The original's limits that the game watches: the watch values with a limit, as meters. */
+    int shown = 0;
+    for (int i = 0; i < zdbg_watch_count(); i++) {
+        ZdbgWatchValue watch;
+        if (!zdbg_watch_read(i, &watch) || watch.limit <= 0)
+            continue;
+        if (shown++ == 0) {
+            ImGui::Separator();
+            ImGui::TextUnformatted("Limits of the original game");
+            zdbg_tooltip("Tables and areas of a fixed size in the original game. A red bar means the original would "
+                         "have run out of room here.");
+        }
+        ImGui::PushID(1000 + i);
+        zdbg_meter(zdbg_registry::text_of(watch.label_key), watch.value, watch.limit, watch.unit, watch.state);
+        ImGui::PopID();
     }
 }
 
@@ -385,19 +392,13 @@ int run_layout(void *, const int *values, const char *const *, char *result, siz
 void register_overlay_content(ZdbgOverlay *o) {
     g_action_overlay = o;
     ZdbgPanelDesc panel = {};
-    panel.id = kFrameStatsId;
-    panel.title_key = "Frame statistics";
-    panel.group = ZDBG_GROUP_GRAPHICS;
-    panel.audience = ZDBG_FOR_DEVELOPER;
-    panel.draw = draw_frame_stats;
-    panel.user = o;
-    zdbg_add_panel(&panel);
-    o->states[kFrameStatsId].open = true; /* open until a layout file says otherwise */
+    o->states[kFirstPanelId].open = true; /* open until a layout file says otherwise */
     panel.id = "base.memory";
     panel.title_key = "Memory";
     panel.group = ZDBG_GROUP_PROGRAM;
+    panel.audience = ZDBG_FOR_DEVELOPER;
+    panel.help_key = "The game's memory by scope, and the limits of the original game that the game watches.";
     panel.draw = draw_memory;
-    panel.user = nullptr;
     zdbg_add_panel(&panel);
     zdbg_console_register();
     zdbg_problems_register_panels();
@@ -476,7 +477,6 @@ void zdbg_overlay_destroy(ZdbgOverlay *o) {
     zdbg_overlay_save_layout(o);
     if (g_action_overlay == o) {
         g_action_overlay = nullptr;
-        zdbg_remove_panel(kFrameStatsId);
         for (const char *id : kOverlayActions)
             zdbg_registry::remove_action(id);
     }
@@ -580,6 +580,11 @@ bool zdbg_overlay_active(const ZdbgOverlay *o) {
     return o->visible || o->page_open;
 }
 
+void zdbg_overlay_set_status(ZdbgOverlay *o, const char *text, ZdbgState state) {
+    o->status = text ? text : "";
+    o->status_state = state;
+}
+
 void zdbg_overlay_set_marks(ZdbgOverlay *o, bool allowed) {
     o->marks = allowed;
 }
@@ -594,7 +599,7 @@ bool marks_wanted(const ZdbgOverlay *o) {
 } // namespace
 
 bool zdbg_overlay_drawn(const ZdbgOverlay *o) {
-    return zdbg_overlay_active(o) || marks_wanted(o);
+    return zdbg_overlay_active(o) || !o->status.empty() || marks_wanted(o);
 }
 
 bool zdbg_overlay_takes_input(const ZdbgOverlay *o) {
@@ -621,7 +626,8 @@ int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size) {
 }
 
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
-    if (!zdbg_overlay_active(o) || !event->native)
+    /* The status line alone takes no input. */
+    if (!(o->visible || o->page_open || o->single) || !event->native)
         return false;
     ImGui::SetCurrentContext(o->context);
     ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event->native));
@@ -735,6 +741,28 @@ void draw_menu_bar(ZdbgOverlay *o) {
     }
 }
 
+/* The status line at the top right, below the menu bar when it is shown, over every panel: a
+ * dark box with a border and the text in the colour of its state. */
+void draw_status(ZdbgOverlay *o) {
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImU32 colour;
+    switch (o->status_state) {
+    case ZDBG_STATE_GOOD: colour = IM_COL32(107, 204, 107, 255); break;
+    case ZDBG_STATE_WARNING: colour = IM_COL32(235, 199, 77, 255); break;
+    case ZDBG_STATE_ERROR: colour = IM_COL32(235, 97, 92, 255); break;
+    default: colour = ImGui::GetColorU32(ImGuiCol_Text); break;
+    }
+    const ImVec2 padding(8.0f, 4.0f);
+    const ImVec2 size = ImGui::CalcTextSize(o->status.c_str());
+    const ImVec2 high(viewport->WorkPos.x + viewport->WorkSize.x - 8.0f,
+                      viewport->WorkPos.y + 8.0f + size.y + 2 * padding.y);
+    const ImVec2 low(high.x - size.x - 2 * padding.x, viewport->WorkPos.y + 8.0f);
+    ImDrawList *draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(low, high, IM_COL32(20, 20, 24, 210), 4.0f);
+    draw->AddRect(low, high, colour, 4.0f);
+    draw->AddText(ImVec2(low.x + padding.x, low.y + padding.y), colour, o->status.c_str());
+}
+
 /* The open panels, each in its window. A panel that cannot be used now says why instead. */
 void draw_panels(ZdbgOverlay *o) {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
@@ -829,6 +857,8 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     /* The problems' notice and mark, over the panels and also while they are hidden. */
     if (o->marks && !o->single)
         zdbg_problems_draw_marks(zdbg_game_changes_allowed(), menu_height);
+    if (!o->single && !o->status.empty())
+        draw_status(o);
     /* A panel opened or closed changes the layout file as a moved window does: it is written a
      * few seconds later. */
     if (!o->layout_path.empty()) {
@@ -884,12 +914,4 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     o->list.commands = o->commands.data();
     o->list.command_count = static_cast<uint32_t>(o->commands.size());
     return &o->list;
-}
-
-void zdbg_frame_stats_add(ZdbgOverlay *o, uint64_t present_interval_ns, uint64_t frame_work_ns) {
-    std::lock_guard<std::mutex> lock(o->stats_mutex);
-    o->intervals_ms[o->stats_next] = static_cast<float>(present_interval_ns) / 1e6f;
-    o->work_ms[o->stats_next] = static_cast<float>(frame_work_ns) / 1e6f;
-    o->stats_next = (o->stats_next + 1) % kHistory;
-    o->stats_count++;
 }

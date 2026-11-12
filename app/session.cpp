@@ -38,6 +38,8 @@
 namespace {
 
 const int kScancodeF1 = 58, kScancodeF2 = 59, kScancodeF11 = 68;
+/* F5 to F8 in order: pause, one frame, slower, faster. */
+const int kScancodeF5 = 62, kScancodeF8 = 65;
 /* The gamepad's guide (home) button, by the platform library's number. The console pad had no
  * such button, so no control of the game is on it unless the user binds one there. */
 const int kPadGuide = 5;
@@ -75,7 +77,6 @@ struct Session {
     DebugWiring *debug = nullptr;
     DisplayRuntime *display = nullptr;
     int log = 0;
-    uint64_t last_turn_ns = 0;
     bool step = false;
     bool no_input = false; /* the pads stay at rest for the whole run */
     std::string capture_path;
@@ -313,6 +314,10 @@ bool handle_event(Session *s, ZpEvent &event) {
             toggle_settings_page(s);
             return true;
         }
+        /* The game speed's keys, while the tester tools are on. */
+        if (event.a >= kScancodeF5 && event.a <= kScancodeF8 && s->debug &&
+            debug_speed_key(s->debug, static_cast<DebugSpeedKey>(DEBUG_KEY_PAUSE + (event.a - kScancodeF5))))
+            return true;
     }
     if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
         char name[128] = "";
@@ -348,8 +353,49 @@ bool pause_while_unfocused(Session *s) {
     }
     za_dev_pause_outputs(false);
     zrt_clock_restart();
-    s->last_turn_ns = 0;
     zlog_write(s->log, ZLOG_INFO, "the game goes on");
+    return keep_running;
+}
+
+/* While the game is paused (the Speed panel, its keys or a speed action), the game's threads wait
+ * here between two logic frames. The window keeps showing the last picture with the overlay, which
+ * stays usable. Events, the requests that resume or step the game and the settings are taken
+ * about sixty times a second. The sound outputs are paused with the game and stay paused while it
+ * runs the frames of a step. The frame clock then forgets the pause. Returns false when the
+ * program is asked to quit. */
+bool hold_while_paused(Session *s) {
+    if (!debug_holding(s->debug))
+        return true;
+    zlog_write(s->log, ZLOG_INFO, "the game holds at logic frame %llu",
+               static_cast<unsigned long long>(zrt_clock_frame_count()));
+    za_dev_pause_outputs(true);
+    bool keep_running = true;
+    while (keep_running) {
+        const uint64_t start = zp_time_ns();
+        ZpEvent event;
+        while (zp_poll_event(&event))
+            keep_running = handle_event(s, event) && keep_running;
+        debug_hold_turn(s->debug);
+        if (!debug_holding(s->debug))
+            break;
+        if (s->overlay) {
+            zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
+            if (zdbg_overlay_drawn(s->overlay))
+                zr_context_finish(s->render);
+            zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
+            zr_context_present_last(s->render);
+        }
+        /* A capture asked for at the frame the game holds at shows the window while paused. */
+        if (!s->capture_path.empty())
+            take_captures(s, zr_context_submitted(s->render));
+        settings_autosave_flush(s->autosave);
+        zp_sleep_until_ns(start + 16000000ull);
+    }
+    if (!zrt_clock_paused())
+        za_dev_pause_outputs(false);
+    zrt_clock_restart();
+    zlog_write(s->log, ZLOG_INFO, "the game goes on from logic frame %llu%s",
+               static_cast<unsigned long long>(zrt_clock_frame_count()), zrt_clock_paused() ? " for a step" : "");
     return keep_running;
 }
 
@@ -362,14 +408,12 @@ bool service(void *user) {
         keep_running = handle_event(s, event) && keep_running;
     if (keep_running)
         keep_running = pause_while_unfocused(s);
+    if (keep_running)
+        keep_running = hold_while_paused(s);
     if (s->overlay) {
         /* The settings page takes the input while it is open, and the game sees the pads at rest.
          * The debug panels alone leave the input with the game. */
         zi_set_blocked(s->no_input || zdbg_overlay_takes_input(s->overlay));
-        uint64_t now = zp_time_ns();
-        if (s->last_turn_ns)
-            zdbg_frame_stats_add(s->overlay, now - s->last_turn_ns, 0);
-        s->last_turn_ns = now;
         /* Building the overlay creates, writes and frees its textures on the device, and its
          * panels read the device's counters: the render thread is idle for it. No frame can be
          * submitted meanwhile, since the game's threads wait for this turn to end. The overlay

@@ -43,6 +43,7 @@ zohar_test(test_display_options test_display_options.cpp ${PROJECT_SOURCE_DIR}/a
 target_include_directories(test_display_options PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
+zohar_test(test_zrt_speed test_zrt_speed.cpp)
 zohar_test(test_zmem_starts test_zmem_starts.cpp)
 zohar_test(test_zi test_zi.cpp)
 zohar_test(test_zi_bindings test_zi_bindings.cpp)
@@ -80,7 +81,7 @@ if(TARGET zohar)
     # linked, and no key the program lacks.
     add_test(NAME language_es_complete COMMAND zohar --check-language ${PROJECT_SOURCE_DIR}/app/lang/es.toml)
 endif()
-set_tests_properties(test_zp test_zrt test_zmem_starts PROPERTIES ENVIRONMENT "${_zohar_lsan}")
+set_tests_properties(test_zp test_zrt test_zrt_speed test_zmem_starts PROPERTIES ENVIRONMENT "${_zohar_lsan}")
 
 zohar_test(test_x1_archive test_x1_archive.cpp)
 target_link_libraries(test_x1_archive PRIVATE zohar_x1_convert)

@@ -2802,6 +2802,7 @@ const float *zr_scene_normal_table() {
 
 void zr_scene_inspector_panel(void *) {
     static std::vector<ZrSceneItemRecord> records;
+    static char filter[64];
     ZrSceneStats stats;
     {
         std::lock_guard<std::mutex> lock(last_frame.mutex);
@@ -2813,54 +2814,132 @@ void zr_scene_inspector_panel(void *) {
     static const char *const kBlends[ZR_BLEND_COUNT] = {
         "none",         "normal",           "add",        "subtract", "fixed", "fixed add", "fixed subtract", "darken",
         "darken fixed", "darken fixed add", "difference", "keep",     "zero",  "dest alpha"};
-    ImGui::Text("%u views, %u items (%u skipped), %u strips, %u vertices (%u skinned, %u blended)", stats.views,
-                stats.items, stats.items_skipped, stats.runs, stats.vertices_in, stats.vertices_skinned,
-                stats.vertices_blended);
-    ImGui::Text("triangles: %u in, %u drawn, %u outside the clip volume, %u by the face test", stats.triangles_in,
-                stats.triangles_out, stats.triangles_rejected, stats.triangles_culled);
-    ImGui::Text("%u draws, %u highlight strips, %u reflection strips, %u strips without their image, stage %.3f ms",
-                stats.draws, stats.highlight_strips, stats.reflection_strips, stats.untextured_runs,
-                static_cast<double>(stats.cpu_microseconds) / 1000.0);
-    ImGui::Text("on the graphics card: %u vertices in %u strips of %u items (%u triangles), %u blocks sent and %u "
-                "kept here this frame, arrays %.1f MiB, parameters %.1f KiB",
-                stats.vertices_card, stats.runs_card, stats.items_card, stats.triangles_card, stats.blocks_on_card,
-                stats.blocks_refused, static_cast<double>(stats.card_array_bytes) / (1024.0 * 1024.0),
-                static_cast<double>(stats.card_param_bytes) / 1024.0);
-    ImGui::Text("items by stage: %u processor, %u card; kept on the processor: %u wide normals, %u joints beyond "
-                "the matrices, %u no room",
-                stats.items_by_stage[ZR_ITEM_STAGE_PROCESSOR], stats.items_by_stage[ZR_ITEM_STAGE_CARD],
-                stats.items_by_stage[ZR_ITEM_STAGE_WIDE], stats.items_by_stage[ZR_ITEM_STAGE_JOINTS],
-                stats.items_by_stage[ZR_ITEM_STAGE_ROOM]);
+    const ImVec4 kGood(0.42f, 0.80f, 0.42f, 1.0f), kWarning(0.92f, 0.78f, 0.30f, 1.0f),
+        kError(0.92f, 0.38f, 0.36f, 1.0f);
     ZrGpuStats gpu;
     zr_gpu_last_stats(&gpu);
-    ImGui::Text("device: %u draws of %u given, %u passes, %u pipeline, %u bind group and %u scissor changes, "
-                "%u parameter blocks",
-                gpu.draws, gpu.draws_recorded, gpu.passes, gpu.pipeline_sets, gpu.bind_group_sets, gpu.scissor_sets,
-                gpu.uniform_blocks);
-    ImGui::Text("uploaded: %.1f KiB of vertices, %.1f KiB of indices, %.1f KiB of parameters; %u textures of "
-                "%.1f MiB, buffers of %.1f MiB",
-                static_cast<double>(gpu.vertex_bytes) / 1024.0, static_cast<double>(gpu.index_bytes) / 1024.0,
-                static_cast<double>(gpu.uniform_bytes) / 1024.0, gpu.textures,
-                static_cast<double>(gpu.texture_bytes) / (1024.0 * 1024.0),
-                static_cast<double>(gpu.buffer_bytes) / (1024.0 * 1024.0));
-    ImGui::Text("upload rate at start: %u MiB/s%s", gpu.upload_rate_mib_s,
-                gpu.upload_rate_mib_s < ZR_GPU_SLOW_UPLOAD_MIB_S ? " (slow: upload memory in mapped video memory)" : "");
+    /* A tooltip for the item drawn last. */
+    auto tip = [](const char *text) {
+        if (ImGui::IsItemHovered()) {
+            ImGui::BeginTooltip();
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+            ImGui::TextUnformatted(text);
+            ImGui::PopTextWrapPos();
+            ImGui::EndTooltip();
+        }
+    };
+
+    /* The summary in sentences: what was drawn, where its vertices were computed, and whether
+     * anything went wrong. */
+    const uint32_t drawn = stats.items - stats.items_skipped;
+    const uint32_t on_card = stats.items_by_stage[ZR_ITEM_STAGE_CARD];
+    const uint32_t no_room = stats.items_by_stage[ZR_ITEM_STAGE_ROOM];
+    const uint32_t by_design = stats.items_by_stage[ZR_ITEM_STAGE_WIDE] + stats.items_by_stage[ZR_ITEM_STAGE_JOINTS];
+    ImGui::Text("%u models drawn in %u views, %u triangles of %u reach the picture.", drawn, stats.views,
+                stats.triangles_out, stats.triangles_in);
+    tip("The items of the last frame's 3D scene: one block of one model each. A triangle does not reach the "
+                 "picture when it lies outside the view or faces away.");
+    if (drawn == 0)
+        ImGui::TextDisabled("No 3D scene in the last frame (a menu, a movie or a load).");
+    else if (on_card == drawn)
+        ImGui::TextColored(kGood, "All of them computed on the graphics card, nothing refused.");
+    else if (no_room > 0)
+        ImGui::TextColored(kWarning, "%u on the graphics card, %u kept on the processor for want of room on the card.",
+                           on_card, no_room);
+    else
+        ImGui::Text("%u on the graphics card, %u on the processor (%u of them by design).", on_card, drawn - on_card,
+                    by_design);
+    tip("Where the models' vertices are placed and lit (the setting video.vertex_stage). Wide normals and "
+                 "more joints than the card's matrices stay on the processor by design. Want of room means the card's "
+                 "model arrays were full: worth a report.");
+    if (gpu.upload_rate_mib_s < ZR_GPU_SLOW_UPLOAD_MIB_S)
+        ImGui::TextColored(kError, "Uploads to the graphics card: slow, %u MiB/s at the start (upload memory in mapped "
+                                   "video memory). Restart the program.",
+                           gpu.upload_rate_mib_s);
+    else
+        ImGui::TextColored(kGood, "Uploads to the graphics card: normal, %u MiB/s at the start.",
+                           gpu.upload_rate_mib_s);
+    tip("Measured once when the graphics device was made. Below 512 MiB/s every frame crawls.");
+    if (ImGui::CollapsingHeader("Details")) {
+        ImGui::Text("%u views, %u items (%u skipped), %u strips, %u vertices (%u skinned, %u blended)", stats.views,
+                    stats.items, stats.items_skipped, stats.runs, stats.vertices_in, stats.vertices_skinned,
+                    stats.vertices_blended);
+        ImGui::Text("triangles: %u in, %u drawn, %u outside the clip volume, %u by the face test", stats.triangles_in,
+                    stats.triangles_out, stats.triangles_rejected, stats.triangles_culled);
+        ImGui::Text("%u draws, %u highlight strips, %u reflection strips, %u strips without their image, stage %.3f ms",
+                    stats.draws, stats.highlight_strips, stats.reflection_strips, stats.untextured_runs,
+                    static_cast<double>(stats.cpu_microseconds) / 1000.0);
+        ImGui::Text("on the graphics card: %u vertices in %u strips of %u items (%u triangles), %u blocks sent and %u "
+                    "kept here this frame, arrays %.1f MiB, parameters %.1f KiB",
+                    stats.vertices_card, stats.runs_card, stats.items_card, stats.triangles_card, stats.blocks_on_card,
+                    stats.blocks_refused, static_cast<double>(stats.card_array_bytes) / (1024.0 * 1024.0),
+                    static_cast<double>(stats.card_param_bytes) / 1024.0);
+        ImGui::Text("items by stage: %u processor, %u card; kept on the processor: %u wide normals, %u joints beyond "
+                    "the matrices, %u no room",
+                    stats.items_by_stage[ZR_ITEM_STAGE_PROCESSOR], stats.items_by_stage[ZR_ITEM_STAGE_CARD],
+                    stats.items_by_stage[ZR_ITEM_STAGE_WIDE], stats.items_by_stage[ZR_ITEM_STAGE_JOINTS], no_room);
+        ImGui::Text("device: %u draws of %u given, %u passes, %u pipeline, %u bind group and %u scissor changes, "
+                    "%u parameter blocks",
+                    gpu.draws, gpu.draws_recorded, gpu.passes, gpu.pipeline_sets, gpu.bind_group_sets, gpu.scissor_sets,
+                    gpu.uniform_blocks);
+        ImGui::Text("uploaded: %.1f KiB of vertices, %.1f KiB of indices, %.1f KiB of parameters; %u textures of "
+                    "%.1f MiB, buffers of %.1f MiB",
+                    static_cast<double>(gpu.vertex_bytes) / 1024.0, static_cast<double>(gpu.index_bytes) / 1024.0,
+                    static_cast<double>(gpu.uniform_bytes) / 1024.0, gpu.textures,
+                    static_cast<double>(gpu.texture_bytes) / (1024.0 * 1024.0),
+                    static_cast<double>(gpu.buffer_bytes) / (1024.0 * 1024.0));
+    }
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(240.0f);
+    ImGui::InputTextWithHint("##filter", "model or block name", filter, sizeof(filter));
+    tip("Shows only the items whose model or block name holds this text.");
+    std::vector<int> shown;
+    for (int i = 0; i < static_cast<int>(records.size()); i++) {
+        const ZrSceneItemRecord &r = records[static_cast<size_t>(i)];
+        if (!filter[0] || std::strstr(r.model_name, filter) || std::strstr(r.block_name, filter))
+            shown.push_back(i);
+    }
+    ImGui::SameLine();
+    ImGui::Text("%zu of %zu items", shown.size(), records.size());
     if (!ImGui::BeginTable("items", 12,
                            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                ImGuiTableFlags_SizingFixedFit))
         return;
     static const char *const kColumns[12] = {"#",      "pass",  "model",    "block",   "family", "variant",
                                              "joints", "sides", "vertices", "texture", "blend",  "stage"};
+    static const char *const kColumnHelp[12] = {
+        "The item's place in the frame's list.",
+        "The drawing pass: the scene is drawn in passes, opaque items before see-through ones.",
+        "The model file the item comes from.",
+        "The block of the model: its number and its name in the model file.",
+        "The original's rendering family of the block: PLAIN for maps and objects, ENV for characters with joints, "
+        "ADD and ADD_ENV with point lights, and the special ones.",
+        "The vertex program of the family: vertex colours, lighting, a specular highlight (drawn as a second strip) "
+        "or a reflection.",
+        "How many joint matrices move each vertex: 0 for a rigid block.",
+        "The sides drawn: both, or only those facing the view (front) or away from it (back).",
+        "The block's vertices and strips, and the triangles that reach the picture of those given.",
+        "The image the block is textured with, by its number in the model's texture set.",
+        "How the block is mixed with what is behind it.",
+        "Where the vertices were computed: on the graphics card, or on the processor, with the reason when the card "
+        "was the choice.",
+    };
     static const char *const kStages[ZR_ITEM_STAGE_COUNT] = {"processor", "card", "processor: wide normals",
                                                              "processor: joints", "processor: no room"};
     ImGui::TableSetupScrollFreeze(0, 1);
     for (const char *column : kColumns)
         ImGui::TableSetupColumn(column);
-    ImGui::TableHeadersRow();
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    for (int c = 0; c < 12; c++) {
+        ImGui::TableSetColumnIndex(c);
+        ImGui::TableHeader(kColumns[c]);
+        tip(kColumnHelp[c]);
+    }
     ImGuiListClipper clipper;
-    clipper.Begin(static_cast<int>(records.size()));
+    clipper.Begin(static_cast<int>(shown.size()));
     while (clipper.Step()) {
-        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++) {
+        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
+            const int i = shown[static_cast<size_t>(row)];
             const ZrSceneItemRecord &r = records[static_cast<size_t>(i)];
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -2880,16 +2959,19 @@ void zr_scene_inspector_panel(void *) {
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(r.sides < 3 ? kSides[r.sides] : "?");
             ImGui::TableNextColumn();
-            ImGui::Text("%u in %u, %u of %u tris", r.vertices, r.strips, r.triangles_out, r.triangles_in);
+            ImGui::Text("%u in %u, %u of %u triangles", r.vertices, r.strips, r.triangles_out, r.triangles_in);
             ImGui::TableNextColumn();
             if (r.image != ZR_IMAGE_NONE)
                 ImGui::Text("image %u", r.image);
             else
-                ImGui::TextUnformatted("-");
+                ImGui::TextDisabled("none");
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(r.blend < ZR_BLEND_COUNT ? kBlends[r.blend] : "?");
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(r.stage < ZR_ITEM_STAGE_COUNT ? kStages[r.stage] : "?");
+            if (r.stage == ZR_ITEM_STAGE_ROOM)
+                ImGui::TextColored(kWarning, "%s", kStages[r.stage]);
+            else
+                ImGui::TextUnformatted(r.stage < ZR_ITEM_STAGE_COUNT ? kStages[r.stage] : "?");
         }
     }
     ImGui::EndTable();

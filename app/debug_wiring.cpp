@@ -11,7 +11,9 @@
 #include "zohar/zrt.h"
 #include "zohar/zstr.h"
 
+#include <atomic>
 #include <cstdio>
+#include <string>
 
 /* Whether the overlay shows and accepts what changes the game (travel, battles, the party,
  * items, story flags) without the person turning the setting on: the setting's default. */
@@ -22,6 +24,10 @@ struct DebugWiring {
     DebugOptions options;
     int log = 0;
     uint64_t flushed_ns = 0; /* when the log file was last written to the disk */
+    ZrContext *render = nullptr;
+    bool changes_allowed = false; /* the tester tools at the last turn */
+    int speed = ZRT_SPEED_NORMAL; /* the speed the presents were set for */
+    std::string status;           /* the status line shown last */
 };
 
 namespace {
@@ -30,6 +36,272 @@ const ZstrEntry kStrings[] = {
     {"settings.group.debug", "Debugging"},
     {"settings.debug.tester_tools.label", "Tester tools"},
 };
+
+/* ---- Game speed ----
+ *
+ * Pause, one frame at a time, slow motion and fast forward, with the program's frame clock only
+ * (zrt_clock_set_speed, zrt_clock_set_paused, zrt_clock_step): the game does not know. A
+ * deterministic run has no speed, since nothing waits in it. While the game is paused the
+ * session holds the game's threads at its turn (debug_holding) and keeps showing the last
+ * picture with the overlay. The sound outputs are paused with the game, so that nothing plays
+ * on and the sound's time stands still. At the other speeds the sound keeps its own pace, as the
+ * console's sound processor kept its own clock: the music keeps its tempo and pitch, and the
+ * effects come when the game asks for them. */
+
+struct SpeedChoice {
+    int percent;
+    const char *name;      /* for the command line and the console */
+    const char *button;    /* the panel's button: a factor, the same in every language */
+    const char *label_key; /* the speed in words */
+};
+
+const SpeedChoice kSpeeds[] = {
+    {25, "quarter", "×¼", "speed.rate.quarter"}, {50, "half", "×½", "speed.rate.half"},
+    {100, "normal", "×1", "speed.rate.normal"},        {200, "double", "×2", "speed.rate.double"},
+    {400, "quadruple", "×4", "speed.rate.quadruple"},
+};
+const int kSpeedCount = static_cast<int>(sizeof(kSpeeds) / sizeof(kSpeeds[0]));
+
+/* The wall time at which a pause given with a duration ends, 0 for none. */
+std::atomic<uint64_t> g_resume_at_ns{0};
+
+const char *speed_unavailable(void *) {
+    return zrt_clock_mode() == ZRT_CLOCK_STEP ? "speed.unavailable.step" : nullptr;
+}
+
+int speed_choices(void *, ZdbgChoice *out, int max) {
+    for (int i = 0; i < max && i < kSpeedCount; i++)
+        out[i] = {kSpeeds[i].percent, kSpeeds[i].name, zstr_get(kSpeeds[i].label_key)};
+    return kSpeedCount;
+}
+
+int run_pause(void *, const int *values, const char *const *, char *result, size_t size) {
+    zrt_clock_set_paused(true);
+    g_resume_at_ns = values[0] > 0 ? zp_time_ns() + static_cast<uint64_t>(values[0]) * 1000000000ull : 0;
+    if (values[0] > 0)
+        std::snprintf(result, size, "the game is paused at logic frame %llu for %d seconds",
+                      static_cast<unsigned long long>(zrt_clock_frame_count()), values[0]);
+    else
+        std::snprintf(result, size, "the game is paused at logic frame %llu",
+                      static_cast<unsigned long long>(zrt_clock_frame_count()));
+    return Z_OK;
+}
+
+int run_resume(void *, const int *, const char *const *, char *result, size_t size) {
+    g_resume_at_ns = 0;
+    zrt_clock_set_paused(false);
+    std::snprintf(result, size, "the game goes on at logic frame %llu, at %g times the normal speed",
+                  static_cast<unsigned long long>(zrt_clock_frame_count()), zrt_clock_speed() / 100.0);
+    return Z_OK;
+}
+
+int run_step(void *, const int *values, const char *const *, char *result, size_t size) {
+    zrt_clock_step(values[0]);
+    std::snprintf(result, size, "the game runs %d logic frame%s from frame %llu, then waits", values[0],
+                  values[0] == 1 ? "" : "s", static_cast<unsigned long long>(zrt_clock_frame_count()));
+    return Z_OK;
+}
+
+int run_set_speed(void *, const int *values, const char *const *, char *result, size_t size) {
+    zrt_clock_set_speed(values[0]);
+    std::snprintf(result, size, "the game runs at %g times the normal speed%s", zrt_clock_speed() / 100.0,
+                  zrt_clock_paused() ? " once it goes on" : "");
+    return Z_OK;
+}
+
+int run_normal(void *, const int *, const char *const *, char *result, size_t size) {
+    g_resume_at_ns = 0;
+    zrt_clock_set_speed(ZRT_SPEED_NORMAL);
+    zrt_clock_set_paused(false);
+    std::snprintf(result, size, "the game runs at its normal speed from logic frame %llu",
+                  static_cast<unsigned long long>(zrt_clock_frame_count()));
+    return Z_OK;
+}
+
+/* The speed choice one step slower or faster than the speed now. */
+const SpeedChoice *speed_neighbour(int direction) {
+    const int now = zrt_clock_speed();
+    if (direction < 0) {
+        for (int i = kSpeedCount - 1; i >= 0; i--)
+            if (kSpeeds[i].percent < now)
+                return &kSpeeds[i];
+    } else {
+        for (int i = 0; i < kSpeedCount; i++)
+            if (kSpeeds[i].percent > now)
+                return &kSpeeds[i];
+    }
+    return nullptr;
+}
+
+/* The speed in one translated sentence, and the colour of the status line: empty at the normal
+ * speed with the game running. */
+std::string speed_sentence(bool for_status) {
+    const char *key = nullptr;
+    for (const SpeedChoice &c : kSpeeds)
+        if (c.percent == zrt_clock_speed())
+            key = c.label_key;
+    char percent[32];
+    std::snprintf(percent, sizeof(percent), "%g", zrt_clock_speed() / 100.0);
+    const char *speed_text = key ? zstr_get(key) : percent;
+    char text[256];
+    if (zrt_clock_paused()) {
+        char frame[32];
+        std::snprintf(frame, sizeof(frame), "%llu", static_cast<unsigned long long>(zrt_clock_frame_count()));
+        const char *args[] = {frame};
+        zstr_format(text, sizeof(text), for_status ? "speed.status.paused" : "speed.state.paused", args, 1);
+        return text;
+    }
+    if (zrt_clock_speed() == ZRT_SPEED_NORMAL)
+        return for_status ? std::string() : std::string(zstr_get("speed.state.normal"));
+    const char *args[] = {speed_text};
+    zstr_format(text, sizeof(text),
+                zrt_clock_speed() < ZRT_SPEED_NORMAL ? (for_status ? "speed.status.slow" : "speed.state.slow")
+                                                     : (for_status ? "speed.status.fast" : "speed.state.fast"),
+                args, 1);
+    return text;
+}
+
+/* The Speed panel: the state in words, the buttons of the speed actions and the keys. */
+void draw_speed(void *) {
+    const bool changed = zrt_clock_paused() || zrt_clock_speed() != ZRT_SPEED_NORMAL;
+    std::string sentence = speed_sentence(false);
+    zdbg_text_state(changed ? ZDBG_STATE_WARNING : ZDBG_STATE_GOOD, "%s", sentence.c_str());
+    if (zrt_clock_mode() == ZRT_CLOCK_AUDIO)
+        zdbg_text_wrapped("%s", zstr_get("speed.movie"));
+    char line[128];
+    std::snprintf(line, sizeof(line), "%llu", static_cast<unsigned long long>(zrt_clock_frame_count()));
+    const char *frame_args[] = {line};
+    char text[256];
+    zstr_format(text, sizeof(text), "speed.frame", frame_args, 1);
+    zdbg_text("%s", text);
+    zdbg_tooltip(zstr_get("speed.tip.frame"));
+    zdbg_separator();
+    if (zrt_clock_paused()) {
+        if (zdbg_button(zstr_get("speed.button.resume")))
+            zdbg_action_request("speed.resume");
+    } else if (zdbg_button(zstr_get("speed.button.pause"))) {
+        zdbg_action_request("speed.pause");
+    }
+    zdbg_tooltip(zstr_get("speed.tip.pause"));
+    zdbg_same_line();
+    if (zdbg_button(zstr_get("speed.button.step")))
+        zdbg_action_request("speed.step");
+    zdbg_tooltip(zstr_get("speed.tip.step"));
+    zdbg_same_line();
+    if (zdbg_button(zstr_get("speed.button.normal")))
+        zdbg_action_request("speed.normal");
+    zdbg_tooltip(zstr_get("speed.tip.normal"));
+    zdbg_text("%s", zstr_get("speed.choose"));
+    for (int i = 0; i < kSpeedCount; i++) {
+        if (i > 0)
+            zdbg_same_line();
+        std::string label = std::string(kSpeeds[i].button) + "##speed" + kSpeeds[i].name;
+        const bool current = zrt_clock_speed() == kSpeeds[i].percent;
+        if (current)
+            zdbg_badge(kSpeeds[i].button, ZDBG_STATE_GOOD);
+        else if (zdbg_button(label.c_str())) {
+            std::string request = std::string("speed.set speed=") + kSpeeds[i].name;
+            zdbg_action_request(request.c_str());
+        }
+        zdbg_tooltip(zstr_get(kSpeeds[i].label_key));
+    }
+    zdbg_separator();
+    zdbg_text_wrapped("%s", zstr_get("speed.keys"));
+    zdbg_text_wrapped("%s", zstr_get("speed.sound"));
+}
+
+void register_speed_content(DebugWiring *d) {
+    if (d->overlay) {
+        ZdbgPanelDesc panel = {};
+        panel.id = "base.speed";
+        panel.title_key = "speed.title";
+        panel.group = ZDBG_GROUP_TEST;
+        panel.audience = ZDBG_FOR_TESTER;
+        panel.help_key = "speed.help";
+        panel.draw = draw_speed;
+        panel.unavailable = speed_unavailable;
+        panel.flags = ZDBG_CHANGES_GAME;
+        zdbg_add_panel(&panel);
+        zdbg_add_layout("tester", nullptr, "base.speed");
+    }
+    ZdbgActionDesc action = {};
+    action.audience = ZDBG_FOR_TESTER;
+    action.unavailable = speed_unavailable;
+    action.flags = ZDBG_CHANGES_GAME;
+    static const ZdbgParam kPauseParams[] = {{"seconds", ZDBG_PARAM_INT, 0, 3600, 0, nullptr}};
+    action.id = "speed.pause";
+    action.label_key = "speed.action.pause";
+    action.help_key = "speed.action.pause.help";
+    action.params = kPauseParams;
+    action.param_count = 1;
+    action.run = run_pause;
+    zdbg_add_action(&action);
+    action.id = "speed.resume";
+    action.label_key = "speed.action.resume";
+    action.help_key = "speed.action.resume.help";
+    action.params = nullptr;
+    action.param_count = 0;
+    action.run = run_resume;
+    zdbg_add_action(&action);
+    static const ZdbgParam kStepParams[] = {{"frames", ZDBG_PARAM_INT, 1, 3600, 1, nullptr}};
+    action.id = "speed.step";
+    action.label_key = "speed.action.step";
+    action.help_key = "speed.action.step.help";
+    action.params = kStepParams;
+    action.param_count = 1;
+    action.run = run_step;
+    zdbg_add_action(&action);
+    static const ZdbgParam kSetParams[] = {{"speed", ZDBG_PARAM_CHOICE, 0, 0, 100, speed_choices}};
+    action.id = "speed.set";
+    action.label_key = "speed.action.set";
+    action.help_key = "speed.action.set.help";
+    action.params = kSetParams;
+    action.param_count = 1;
+    action.run = run_set_speed;
+    zdbg_add_action(&action);
+    action.id = "speed.normal";
+    action.label_key = "speed.action.normal";
+    action.help_key = "speed.action.normal.help";
+    action.params = nullptr;
+    action.param_count = 0;
+    action.run = run_normal;
+    zdbg_add_action(&action);
+}
+
+/* Once per main turn and while the game is held: a pause with a duration that has run out, the
+ * tester tools switched off (the game goes back to its normal speed), and the status line. */
+void speed_turn(DebugWiring *d) {
+    const bool allowed = zdbg_game_changes_allowed();
+    if (d->changes_allowed && !allowed && (zrt_clock_paused() || zrt_clock_speed() != ZRT_SPEED_NORMAL)) {
+        g_resume_at_ns = 0;
+        zrt_clock_set_speed(ZRT_SPEED_NORMAL);
+        zrt_clock_set_paused(false);
+        zlog_write(d->log, ZLOG_INFO, "the tester tools are off: the game runs at its normal speed again");
+    }
+    d->changes_allowed = allowed;
+    const uint64_t resume_at = g_resume_at_ns.load();
+    if (resume_at && zp_time_ns() >= resume_at) {
+        g_resume_at_ns = 0;
+        zrt_clock_set_paused(false);
+        zlog_write(d->log, ZLOG_INFO, "the timed pause ends: the game goes on at logic frame %llu",
+                   static_cast<unsigned long long>(zrt_clock_frame_count()));
+    }
+    /* Faster than normal, the game makes more pictures than the display shows: those that come
+     * within three quarters of a field of the last one shown are drawn but not shown, so that the game does not
+     * wait for the display. */
+    if (zrt_clock_speed() != d->speed && d->render) {
+        d->speed = zrt_clock_speed();
+        zr_context_set_present_min_interval(d->render,
+                                            d->speed > ZRT_SPEED_NORMAL ? zrt_clock_field_period_ns() * 3 / 4 : 0);
+    }
+    if (d->overlay) {
+        std::string status = speed_sentence(true);
+        if (status != d->status) {
+            d->status = status;
+            zdbg_overlay_set_status(d->overlay, status.c_str(), ZDBG_STATE_WARNING);
+        }
+    }
+}
 
 /* base.note: a line in the log at this frame, to mark a moment of a run. */
 int run_note(void *, const int *, const char *const *texts, char *result, size_t size) {
@@ -49,14 +321,19 @@ void register_program_content(DebugWiring *d, const DebugStart &start) {
         panel.title_key = "Scene";
         panel.group = ZDBG_GROUP_GRAPHICS;
         panel.audience = ZDBG_FOR_DEVELOPER;
+        panel.help_key = "The 3D scene of the last frame: what was drawn, where its vertices were computed, and "
+                         "each item with its model, block and rendering family.";
         panel.draw = zr_scene_inspector_panel;
         zdbg_add_panel(&panel);
         panel.id = "base.performance";
-        panel.title_key = "Performance";
+        panel.title_key = "perf.title";
+        panel.audience = ZDBG_FOR_TESTER;
+        panel.help_key = "perf.help";
         panel.draw = perf_stats_draw_panel;
         panel.user = start.stats;
         zdbg_add_panel(&panel);
     }
+    register_speed_content(d);
     static const ZdbgParam kNoteParams[] = {{"text", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};
     ZdbgActionDesc action = {};
     action.id = "base.note";
@@ -88,8 +365,10 @@ DebugWiring *debug_start(const DebugStart &start) {
     DebugWiring *d = new DebugWiring();
     d->options = start.options;
     d->log = start.log;
+    d->render = start.render;
     if (d->options.tester_tools)
         zdbg_set_game_changes_allowed(zcfg_get_bool(d->options.tester_tools));
+    d->changes_allowed = zdbg_game_changes_allowed();
     if (start.has_surface) {
         d->overlay = zdbg_overlay_create(start.window, zr_context_gpu(start.render));
         perf_stats_set_overlay(start.stats, d->overlay);
@@ -146,6 +425,7 @@ bool debug_submit_command_line(DebugWiring *d, const std::vector<std::string> &l
 void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
     if (d->options.tester_tools)
         zdbg_set_game_changes_allowed(zcfg_get_bool(d->options.tester_tools));
+    speed_turn(d);
     ZdbgDetectorContext context = {};
     context.frame = zrt_clock_frame_count();
     context.now_ns = zp_time_ns();
@@ -160,6 +440,39 @@ void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
         d->flushed_ns = context.now_ns;
         zlog_flush();
     }
+}
+
+bool debug_holding(DebugWiring *d) {
+    speed_turn(d);
+    return zrt_clock_holding();
+}
+
+void debug_hold_turn(DebugWiring *d) {
+    if (d->options.tester_tools)
+        zdbg_set_game_changes_allowed(zcfg_get_bool(d->options.tester_tools));
+    /* Every thread of the game waits for the program's turn: the requests that touch no game
+     * record run here as at any frame, so that the game can be resumed or stepped. */
+    zdbg_actions_run_pending(ZDBG_AT_ANY_FRAME);
+    speed_turn(d);
+}
+
+bool debug_speed_key(DebugWiring *, DebugSpeedKey key) {
+    if (!zdbg_game_changes_allowed() || zrt_clock_mode() == ZRT_CLOCK_STEP)
+        return false;
+    switch (key) {
+    case DEBUG_KEY_PAUSE: zdbg_action_request(zrt_clock_paused() ? "speed.resume" : "speed.pause"); break;
+    case DEBUG_KEY_STEP: zdbg_action_request("speed.step"); break;
+    case DEBUG_KEY_SLOWER:
+    case DEBUG_KEY_FASTER: {
+        const SpeedChoice *next = speed_neighbour(key == DEBUG_KEY_SLOWER ? -1 : 1);
+        if (next) {
+            std::string request = std::string("speed.set speed=") + next->name;
+            zdbg_action_request(request.c_str());
+        }
+        break;
+    }
+    }
+    return true;
 }
 
 void debug_end(DebugWiring *d) {

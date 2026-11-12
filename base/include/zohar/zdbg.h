@@ -1,7 +1,7 @@
 /* Debug overlay: the panels of the debug content registry (zdbg_content.h) drawn over the
  * presented picture, and the calls that draw a panel's contents.
  *
- * All calls are for the main thread, except zdbg_frame_stats_add which may come from the render thread. */
+ * All calls are for the main thread. */
 #ifndef ZOHAR_ZDBG_H
 #define ZOHAR_ZDBG_H
 
@@ -68,9 +68,6 @@ bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event);
 /* Builds this frame's overlay. The list stays valid until the next call. Null when hidden. */
 const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o);
 
-/* Frame statistics, shown by the built-in panel. */
-void zdbg_frame_stats_add(ZdbgOverlay *o, uint64_t present_interval_ns, uint64_t frame_work_ns);
-
 /* ---- Values, units and states, shared by panels, watch values and the console ---- */
 
 typedef enum ZdbgUnit {
@@ -101,6 +98,11 @@ typedef struct ZdbgChoice {
     const char *name;
     const char *label;
 } ZdbgChoice;
+
+/* A short line at the top right of the window, shown in the colour of the state even while the
+ * debug panels are hidden: a mark that the program runs in an unusual way ("Paused"). Null or ""
+ * removes it. It takes no input. */
+void zdbg_overlay_set_status(ZdbgOverlay *o, const char *text, ZdbgState state);
 
 /* A value with its unit, as panels show it: "4.20 ms", "27.9 MiB", "12 frames". */
 void zdbg_format_value(double value, ZdbgUnit unit, char *out, size_t size);
@@ -154,6 +156,12 @@ void zdbg_text_wrapped(const char *format, ...) ZOHAR_PRINTF(1, 2);
 void zdbg_tooltip(const char *text);
 /* A grey (?) mark with the text as its tooltip. */
 void zdbg_help_mark(const char *text);
+/* Text in the colour of a state. */
+void zdbg_text_state(ZdbgState state, const char *format, ...) ZOHAR_PRINTF(2, 3);
+/* A plot of values from 0 to max with a line across it at budget, the most a value should be
+ * (the time a frame may take). overlay is shown over the plot, null for none. */
+void zdbg_plot_budget(const char *label, const float *values, int count, int offset, float max, float budget,
+                      float height, const char *overlay);
 /* A small coloured label, for a verdict such as "too slow" beside a figure. */
 void zdbg_badge(const char *text, ZdbgState state);
 /* One row of a two-column table begun with zdbg_begin_table(id, 2, ...): the label in the first

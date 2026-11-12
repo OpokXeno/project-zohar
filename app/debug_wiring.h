@@ -44,8 +44,18 @@ ZdbgOverlay *debug_overlay(const DebugWiring *d);
 /* Queues the requests of --debug-action. Returns false, with the reason in the log, when one of
  * them is not valid. */
 bool debug_submit_command_line(DebugWiring *d, const std::vector<std::string> &lines);
-/* Once per main turn: follows the setting, runs the detectors. */
+/* Once per main turn: follows the setting, the game speed and its status line, runs the detectors. */
 void debug_turn(DebugWiring *d, bool deterministic, bool unfocused);
+/* Whether the game must be held at this turn: it is paused and the frames of a step have run. */
+bool debug_holding(DebugWiring *d);
+/* Once per round of the wait while the game is held: follows the setting, runs the requests that
+ * touch no game record (a resume or a step among them) and updates the status line. */
+void debug_hold_turn(DebugWiring *d);
+/* The keys of the game speed: F5 pauses or resumes, F6 runs one frame, F7 and F8 make the game
+ * slower and faster. They work while the tester tools are on, outside a deterministic run.
+ * Returns true when the key was used. */
+enum DebugSpeedKey { DEBUG_KEY_PAUSE, DEBUG_KEY_STEP, DEBUG_KEY_SLOWER, DEBUG_KEY_FASTER };
+bool debug_speed_key(DebugWiring *d, DebugSpeedKey key);
 /* At the end of the session: writes the layout file. */
 void debug_end(DebugWiring *d);
 

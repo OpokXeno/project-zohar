@@ -173,8 +173,14 @@ void zdbg_text_wrapped(const char *format, ...) {
 }
 
 void zdbg_tooltip(const char *text) {
-    if (text && text[0] && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", text);
+    if (text && text[0] && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        /* A long tooltip is broken into lines of a readable width. */
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
 }
 
 void zdbg_help_mark(const char *text) {
@@ -211,7 +217,12 @@ void zdbg_value_row(const char *label, const char *value_text, ZdbgState state) 
     ImGui::TextUnformatted(label ? label : "");
     ImGui::TableNextColumn();
     ImGui::PushStyleColor(ImGuiCol_Text, state_colour(state));
+    /* A long value is broken at the panel's right edge, so that the column grows to the panel's
+     * width and no further. */
+    const ImGuiStyle &style = ImGui::GetStyle();
+    ImGui::PushTextWrapPos(ImGui::GetWindowWidth() - style.WindowPadding.x - style.ScrollbarSize);
     ImGui::TextUnformatted(value_text ? value_text : "");
+    ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
 }
 
@@ -312,4 +323,26 @@ bool zdbg_confirm_button(const char *label, const char *question) {
         ImGui::EndPopup();
     }
     return confirmed;
+}
+
+void zdbg_text_state(ZdbgState state, const char *format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    ImGui::PushStyleColor(ImGuiCol_Text, state_colour(state));
+    ImGui::TextV(format, arguments);
+    ImGui::PopStyleColor();
+    va_end(arguments);
+}
+
+void zdbg_plot_budget(const char *label, const float *values, int count, int offset, float max, float budget,
+                      float height, const char *overlay) {
+    ImGui::PlotLines(label, values, count, offset, overlay, 0.0f, max, ImVec2(-1.0f, height));
+    if (max <= 0 || budget <= 0 || budget > max)
+        return;
+    /* The line of the budget across the plot's frame, in the colour of a warning. */
+    const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+    const float padding = ImGui::GetStyle().FramePadding.y;
+    const float y = high.y - padding - (high.y - low.y - 2.0f * padding) * (budget / max);
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(low.x, y), ImVec2(high.x, y),
+                                        ImGui::GetColorU32(state_colour(ZDBG_STATE_WARNING)), 1.0f);
 }

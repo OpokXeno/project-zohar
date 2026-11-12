@@ -161,6 +161,7 @@ struct ZrContext {
     int aux_current = -1; /* the auxiliary target of the last zr_target_aux_begin */
     bool first_frame = true;
     std::atomic<bool> hold{false};
+    std::atomic<uint64_t> present_min_interval{0}; /* zr_context_set_present_min_interval */
     std::atomic<int> line_blend{255};                    /* zr_frame_line_blend: lines << 8 | weight */
     int shown_blend_lines = 0, shown_blend_weight = 255; /* of the frame on screen */
     ZpPacer limiter = {};                                /* render side: the frame limiter */
@@ -687,7 +688,14 @@ void ZrContext::execute(ZrFrame *frame) {
         shown_blend_weight = frame->blend_weight;
     }
 
-    if (has_window) {
+    /* Frames that come sooner after the last present than zr_context_set_present_min_interval
+     * allows are drawn into the game target, which a later present shows, but not shown. */
+    bool skip_present = false;
+    if (const uint64_t min_interval = present_min_interval.load()) {
+        std::lock_guard<std::mutex> lock(present_mutex);
+        skip_present = last_present_ns != 0 && zp_time_ns() - last_present_ns < min_interval;
+    }
+    if (has_window && !skip_present) {
         ZrPresentOptions options;
         ZrGpuUiList overlay = {};
         bool use_overlay;
@@ -877,15 +885,11 @@ ZrGpuDevice *zr_context_gpu(ZrContext *c) {
     return c->gpu;
 }
 
-void zr_context_resize(ZrContext *c, int window_width, int window_height) {
-    zr_context_finish(c);
-    c->window_width = window_width;
-    c->window_height = window_height;
-    zr_gpu_resize(c->gpu, window_width, window_height);
-    /* The picture on screen is shown again at the new size at once. The game presents 30
-     * pictures a second, and a window dragged by its edge changes size more often than that:
-     * without this the window would show its old picture stretched until the next frame. No
-     * frame is in flight here (zr_context_finish above), so this thread may use the device. */
+namespace {
+
+/* Presents the picture on screen again with the current overlay, on the calling thread. No frame
+ * may be in flight (zr_context_finish first), so that this thread may use the device. */
+void present_shown_again(ZrContext *c) {
     if (c->has_window && c->shown_once) {
         ZrPresentOptions options;
         ZrGpuUiList overlay = {};
@@ -906,6 +910,24 @@ void zr_context_resize(ZrContext *c, int window_width, int window_height) {
         desc.ui = use_overlay ? &overlay : nullptr;
         zr_gpu_present(c->gpu, c->targets[c->shown_target], &desc);
     }
+}
+
+} // namespace
+
+void zr_context_resize(ZrContext *c, int window_width, int window_height) {
+    zr_context_finish(c);
+    c->window_width = window_width;
+    c->window_height = window_height;
+    zr_gpu_resize(c->gpu, window_width, window_height);
+    /* The picture on screen is shown again at the new size at once. The game presents 30
+     * pictures a second, and a window dragged by its edge changes size more often than that:
+     * without this the window would show its old picture stretched until the next frame. */
+    present_shown_again(c);
+}
+
+void zr_context_present_last(ZrContext *c) {
+    zr_context_finish(c);
+    present_shown_again(c);
 }
 
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options) {
@@ -1054,6 +1076,10 @@ void zr_context_finish(ZrContext *c) {
         return;
     std::unique_lock<std::mutex> lock(c->queue_mutex);
     c->queue_changed.wait(lock, [&] { return c->queue.empty() && !c->busy; });
+}
+
+void zr_context_set_present_min_interval(ZrContext *c, uint64_t interval_ns) {
+    c->present_min_interval.store(interval_ns);
 }
 
 void zr_frame_hold(ZrContext *c, int enabled) {

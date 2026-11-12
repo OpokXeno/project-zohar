@@ -10,6 +10,7 @@
 #include "zohar/zr_gpu.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+#include "zohar/zstr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,9 +18,20 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
+
+/* A row of the Performance panel: a translated label, its value in a sentence, the colour of
+ * the value's verdict and a tooltip that says what the figure measures and what is normal. */
+struct PerfRow {
+    std::string label, value, tip;
+    ZdbgState state = ZDBG_STATE_PLAIN;
+};
+
+/* The frames that the plots of the Performance panel show. */
+const int kPlotFrames = 240;
 
 struct PerfStats {
     ZrContext *render = nullptr;
@@ -32,7 +44,12 @@ struct PerfStats {
     uint64_t stats_period_ns = 0;
     bool stats_log = false; /* --stats-every was given: the line goes to the log */
     /* The rows of the Performance panel: the last period's figures, a name and a value each. */
-    std::vector<std::pair<std::string, std::string>> perf_rows;
+    std::vector<PerfRow> perf_rows;
+    /* The last frames' work time and the last times between two pictures, in milliseconds, for
+     * the plots, and the budget of a frame when the rows were made. */
+    float plot_work[kPlotFrames] = {}, plot_present[kPlotFrames] = {};
+    int plot_work_next = 0, plot_present_next = 0;
+    float budget_ms = 0;
     uint64_t stats_start_ns = 0, stats_last_turn_ns = 0, stats_session_start_ns = 0;
     uint64_t stats_turns = 0, stats_turn_sum_ns = 0, stats_turn_max_ns = 0, stats_frames_start = 0;
     uint64_t stats_upload_bytes = 0, stats_draws = 0;
@@ -53,6 +70,29 @@ struct PerfStats {
 namespace {
 
 const char *const kStageNames[ZR_VERTEX_STAGE_COUNT] = {"precise", "fast", "very_fast", "compare"};
+
+/* A number as text, for the placeholders of a translated sentence. */
+std::string number(const char *format, ...) ZOHAR_PRINTF(1, 2);
+std::string number(const char *format, ...) {
+    char text[64];
+    va_list list;
+    va_start(list, format);
+    std::vsnprintf(text, sizeof(text), format, list);
+    va_end(list);
+    return text;
+}
+
+/* The sentence of a key in the reader's language with its placeholders filled. */
+std::string say(const char *key, std::initializer_list<std::string> values) {
+    const char *args[9];
+    int count = 0;
+    for (const std::string &v : values)
+        if (count < 9)
+            args[count++] = v.c_str();
+    char text[512];
+    zstr_format(text, sizeof(text), key, args, count);
+    return text;
+}
 
 /* The comparison of the vertex stage on the card with the processor's, since the start: per
  * family and variant that the card ran, the vertices compared and those that differ, then per
@@ -190,8 +230,16 @@ void stats_turn(PerfStats *s) {
         uint32_t taken[256];
         int n = zrt_clock_take_work_us(taken, 256);
         s->stats_work_us.insert(s->stats_work_us.end(), taken, taken + n);
+        for (int i = 0; i < n; i++) {
+            s->plot_work[s->plot_work_next] = static_cast<float>(taken[i]) / 1000.0f;
+            s->plot_work_next = (s->plot_work_next + 1) % kPlotFrames;
+        }
         n = zr_context_take_present_intervals(s->render, taken, 256);
         s->stats_present_us.insert(s->stats_present_us.end(), taken, taken + n);
+        for (int i = 0; i < n; i++) {
+            s->plot_present[s->plot_present_next] = static_cast<float>(taken[i]) / 1000.0f;
+            s->plot_present_next = (s->plot_present_next + 1) % kPlotFrames;
+        }
     }
     uint64_t interval = now - s->stats_last_turn_ns;
     s->stats_last_turn_ns = now;
@@ -273,99 +321,171 @@ void stats_turn(PerfStats *s) {
     ZpkCounters reads = {};
     zpk_counters(&reads);
     {
+        /* The rows of the Performance panel, in the reader's language, each with the reference
+         * that tells whether its figure is normal. */
         const double seconds = static_cast<double>(now - s->stats_start_ns) / 1e9;
         const double kib = 1.0 / 1024.0, mib = 1.0 / 1048576.0;
+        const bool deterministic = zrt_clock_mode() == ZRT_CLOCK_STEP;
+        /* The time a logic frame may take: the fields it asks for at the current speed. */
+        const int fields = zrt_clock_frame_fields();
+        const int speed = zrt_clock_speed();
+        const double budget = fields > 0
+                                  ? static_cast<double>(fields) * static_cast<double>(zrt_clock_field_period_ns()) /
+                                        1e6 * ZRT_SPEED_NORMAL / static_cast<double>(speed)
+                                  : 0.0;
+        s->budget_ms = static_cast<float>(budget);
         auto &rows = s->perf_rows;
         rows.clear();
-        auto row = [&rows](const char *name, const char *format, ...) ZOHAR_PRINTF(3, 4) {
-            char text[256];
-            va_list list;
-            va_start(list, format);
-            std::vsnprintf(text, sizeof(text), format, list);
-            va_end(list);
-            rows.emplace_back(name, text);
+        auto row = [&rows](const char *label_key, std::string value, const char *tip_key, ZdbgState state) {
+            rows.push_back({zstr_get(label_key), std::move(value), zstr_get(tip_key), state});
         };
-        row("Measured over", "%.1f seconds", seconds);
-        row("Pictures shown", "%.1f per second", static_cast<double>(pictures) / seconds);
-        row("Time between pictures", "%.2f ms on average, %.2f ms for the slowest 1 %%, %.1f ms at worst", present_avg,
-            present_p99, present_max);
-        row("Game work per frame", "%.2f ms on average, %.2f ms for the slowest 1 %%, %.1f ms at worst", work_avg,
-            work_p99, work_max);
-        row("Processor use", "%.1f %% of one core (%.2f ms per frame)", cpu_share * 100.0,
-            static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6);
-        row("Memory", "%.0f MiB for the program, %.0f MiB of it the game's own",
-            static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) * mib);
-        row("Graphics card memory", "%u textures (%.1f MiB), buffers %.1f MiB, model arrays %.1f MiB", gpu.textures,
-            static_cast<double>(gpu.texture_bytes) * mib, static_cast<double>(gpu.buffer_bytes) * mib,
-            static_cast<double>(scene.card_array_bytes) * mib);
-        row("Sent to the card per frame", "%.0f KiB (another %.0f KiB unchanged and not sent)",
-            static_cast<double>(s->stats_upload_bytes) / turns * kib,
-            static_cast<double>(s->stats_skipped_bytes) / turns * kib);
-        row("Draw calls per frame", "%.0f", static_cast<double>(s->stats_draws) / turns);
-        row("Scene per frame", "%.0f vertices, %.0f triangles drawn", static_cast<double>(s->stats_scene_vertices) / turns,
-            static_cast<double>(s->stats_scene_triangles) / turns);
-        row("Model vertices", "%s: %.0f on the graphics card, %.0f on the processor",
-            kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
-            static_cast<double>(s->stats_card_vertices) / turns,
-            static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns);
-        row("Vertex work per frame", "%.2f ms on the processor, %.3f ms on the graphics card",
-            static_cast<double>(s->stats_scene_us) / turns / 1000.0,
-            s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
-                                : 0.0);
-        row("Game data read", "%llu reads, %.0f KiB, %.1f ms",
-            static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
-            static_cast<double>(reads.bytes - s->stats_reads_start.bytes) * kib,
-            static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6);
-        if (game_text[0])
-            row("Game", "%s", game_text);
+        row("perf.row.period", say("perf.value.period", {number("%.1f", seconds)}), "perf.tip.period",
+            ZDBG_STATE_PLAIN);
+        if (zrt_clock_paused())
+            row("perf.row.speed", zstr_get("perf.value.speed_paused"), "perf.tip.speed", ZDBG_STATE_WARNING);
+        else if (speed != ZRT_SPEED_NORMAL)
+            row("perf.row.speed", say("perf.value.speed", {number("%g", speed / 100.0)}), "perf.tip.speed",
+                ZDBG_STATE_WARNING);
+        {
+            const double rate = static_cast<double>(logic - s->stats_logic_start) / seconds;
+            if (budget > 0 && !deterministic) {
+                const double expected = 1000.0 / budget;
+                ZdbgState state = rate >= expected * 0.97  ? ZDBG_STATE_GOOD
+                                  : rate >= expected * 0.9 ? ZDBG_STATE_WARNING
+                                                           : ZDBG_STATE_ERROR;
+                if (zrt_clock_paused())
+                    state = ZDBG_STATE_INACTIVE;
+                row("perf.row.logic", say("perf.value.logic", {number("%.1f", rate), number("%.2f", expected)}),
+                    "perf.tip.logic", state);
+            } else {
+                row("perf.row.logic", say("perf.value.logic_plain", {number("%.1f", rate)}), "perf.tip.logic",
+                    ZDBG_STATE_PLAIN);
+            }
+        }
+        /* The pictures that reached the window: the presents, which in fast forward are fewer than
+         * the frames drawn. */
+        row("perf.row.pictures",
+            say("perf.value.pictures",
+                {number("%.1f", static_cast<double>(presents.empty() ? pictures : presents.size()) / seconds)}),
+            "perf.tip.pictures", ZDBG_STATE_PLAIN);
+        row("perf.row.present",
+            say("perf.value.present",
+                {number("%.2f", present_avg), number("%.2f", present_p99), number("%.1f", present_max)}),
+            "perf.tip.present", ZDBG_STATE_PLAIN);
+        if (budget > 0 && !deterministic) {
+            /* Red when the slowest 1 % of the frames take longer than a frame may, yellow when one did. */
+            ZdbgState state = work_p99 > budget   ? ZDBG_STATE_ERROR
+                              : work_max > budget ? ZDBG_STATE_WARNING
+                                                  : ZDBG_STATE_GOOD;
+            row("perf.row.work",
+                say("perf.value.work", {number("%.2f", work_avg), number("%.0f", work_avg / budget * 100.0),
+                                        number("%.1f", budget), number("%.2f", work_p99), number("%.1f", work_max)}),
+                "perf.tip.work", state);
+        } else {
+            row("perf.row.work",
+                say("perf.value.work_plain",
+                    {number("%.2f", work_avg), number("%.2f", work_p99), number("%.1f", work_max)}),
+                "perf.tip.work", ZDBG_STATE_PLAIN);
+        }
+        row("perf.row.cpu",
+            say("perf.value.cpu",
+                {number("%.1f", cpu_share * 100.0),
+                 number("%.2f", static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6)}),
+            "perf.tip.cpu", ZDBG_STATE_PLAIN);
+        row("perf.row.memory",
+            say("perf.value.memory", {number("%.0f", static_cast<double>(resident_kib()) / 1024.0),
+                                      number("%.0f", static_cast<double>(memory.live_bytes) * mib)}),
+            "perf.tip.memory", ZDBG_STATE_PLAIN);
+        row("perf.row.gpu_memory",
+            say("perf.value.gpu_memory",
+                {number("%u", gpu.textures), number("%.1f", static_cast<double>(gpu.texture_bytes) * mib),
+                 number("%.1f", static_cast<double>(gpu.buffer_bytes) * mib),
+                 number("%.1f", static_cast<double>(scene.card_array_bytes) * mib)}),
+            "perf.tip.gpu_memory", ZDBG_STATE_PLAIN);
+        row("perf.row.upload",
+            say("perf.value.upload", {number("%.0f", static_cast<double>(s->stats_upload_bytes) / turns * kib),
+                                      number("%.0f", static_cast<double>(s->stats_skipped_bytes) / turns * kib)}),
+            "perf.tip.upload", ZDBG_STATE_PLAIN);
+        row("perf.row.draws", number("%.0f", static_cast<double>(s->stats_draws) / turns), "perf.tip.draws",
+            ZDBG_STATE_PLAIN);
+        row("perf.row.scene",
+            say("perf.value.scene", {number("%.0f", static_cast<double>(s->stats_scene_vertices) / turns),
+                                     number("%.0f", static_cast<double>(s->stats_scene_triangles) / turns)}),
+            "perf.tip.scene", ZDBG_STATE_PLAIN);
+        row("perf.row.model_vertices",
+            say("perf.value.model_vertices",
+                {number("%.0f", static_cast<double>(s->stats_card_vertices) / turns),
+                 number("%.0f", static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns),
+                 kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT]}),
+            "perf.tip.model_vertices", ZDBG_STATE_PLAIN);
+        row("perf.row.vertex_work",
+            say("perf.value.vertex_work",
+                {number("%.2f", static_cast<double>(s->stats_scene_us) / turns / 1000.0),
+                 number("%.3f", s->stats_card_times ? static_cast<double>(s->stats_card_ns) /
+                                                          static_cast<double>(s->stats_card_times) / 1e6
+                                                    : 0.0)}),
+            "perf.tip.vertex_work", ZDBG_STATE_PLAIN);
+        row("perf.row.reads",
+            say("perf.value.reads",
+                {number("%llu", static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads)),
+                 number("%.0f", static_cast<double>(reads.bytes - s->stats_reads_start.bytes) * kib),
+                 number("%.1f", static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6)}),
+            "perf.tip.reads", ZDBG_STATE_PLAIN);
+        /* The game's state in a sentence, when the game gives one. */
+        if (s->game && s->game->state_text) {
+            char state_text[256] = "";
+            s->game->state_text(state_text, sizeof(state_text), 1);
+            if (state_text[0])
+                row("perf.row.game", state_text, "perf.tip.game", ZDBG_STATE_PLAIN);
+        }
     }
     if (s->stats_log)
-    zlog_write(s->log, ZLOG_INFO,
-               "stats: t=%.0fs turns=%llu pictures=%llu logic=%llu turn-ms avg=%.2f max=%.1f "
-               "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f "
-               "present-ms avg=%.2f min=%.2f p50=%.2f p99=%.2f max=%.1f sd=%.2f "
-               "cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
-               "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
-               "textures=%u (%.1fMiB) "
-               "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
-               "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) arrays-sent-KiB=%.1f "
-               "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
-               "items-on-card=%u kept-wide=%u kept-joints=%u kept-room=%u "
-               "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f read-ms=%.1f %s",
-               static_cast<double>(now - s->stats_session_start_ns) / 1e9,
-               static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
-               static_cast<unsigned long long>(logic - s->stats_logic_start),
-               static_cast<double>(s->stats_turn_sum_ns) / turns / 1e6, static_cast<double>(s->stats_turn_max_ns) / 1e6,
-               work_avg, work_p50, work_p99, work_max, present_avg, present_min, present_p50, present_p99, present_max,
-               present_sd, cpu_share * 100.0,
-               static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6,
-               static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
-               static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
-               static_cast<double>(s->stats_vertex_bytes) / turns / 1024.0,
-               static_cast<double>(s->stats_index_bytes) / turns / 1024.0,
-               static_cast<double>(s->stats_uniform_bytes) / turns / 1024.0,
-               static_cast<double>(s->stats_texture_bytes) / turns / 1024.0,
-               static_cast<double>(s->stats_skipped_bytes) / turns / 1024.0, gpu.textures,
-               static_cast<double>(gpu.texture_bytes) / 1048576.0, static_cast<double>(gpu.buffer_bytes) / 1048576.0,
-               static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
-               static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
-               kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
-               static_cast<double>(s->stats_card_vertices) / turns, static_cast<double>(s->stats_card_runs) / turns,
-               static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns,
-               static_cast<double>(s->stats_param_bytes) / turns / 1024.0,
-               static_cast<double>(s->stats_param_sent) / turns / 1024.0,
-               static_cast<double>(s->stats_array_sent) / turns / 1024.0,
-               static_cast<double>(scene.card_array_bytes) / 1048576.0,
-               s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
-                                   : 0.0,
-               static_cast<unsigned long long>(zr_scene_inherited_state_draws()),
-               scene.items_by_stage[ZR_ITEM_STAGE_CARD], scene.items_by_stage[ZR_ITEM_STAGE_WIDE],
-               scene.items_by_stage[ZR_ITEM_STAGE_JOINTS], scene.items_by_stage[ZR_ITEM_STAGE_ROOM],
-               static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
-               static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
-               static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,
-               static_cast<double>(reads.expand_ns - s->stats_reads_start.expand_ns) / 1e6,
-               static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6, game_text);
+        zlog_write(
+            s->log, ZLOG_INFO,
+            "stats: t=%.0fs turns=%llu pictures=%llu logic=%llu turn-ms avg=%.2f max=%.1f "
+            "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f "
+            "present-ms avg=%.2f min=%.2f p50=%.2f p99=%.2f max=%.1f sd=%.2f "
+            "cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
+            "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
+            "textures=%u (%.1fMiB) "
+            "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
+            "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) "
+            "arrays-sent-KiB=%.1f "
+            "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
+            "items-on-card=%u kept-wide=%u kept-joints=%u kept-room=%u "
+            "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f read-ms=%.1f %s",
+            static_cast<double>(now - s->stats_session_start_ns) / 1e9, static_cast<unsigned long long>(s->stats_turns),
+            static_cast<unsigned long long>(pictures), static_cast<unsigned long long>(logic - s->stats_logic_start),
+            static_cast<double>(s->stats_turn_sum_ns) / turns / 1e6, static_cast<double>(s->stats_turn_max_ns) / 1e6,
+            work_avg, work_p50, work_p99, work_max, present_avg, present_min, present_p50, present_p99, present_max,
+            present_sd, cpu_share * 100.0, static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6,
+            static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
+            static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_vertex_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_index_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_uniform_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_texture_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_skipped_bytes) / turns / 1024.0, gpu.textures,
+            static_cast<double>(gpu.texture_bytes) / 1048576.0, static_cast<double>(gpu.buffer_bytes) / 1048576.0,
+            static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
+            static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
+            kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
+            static_cast<double>(s->stats_card_vertices) / turns, static_cast<double>(s->stats_card_runs) / turns,
+            static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns,
+            static_cast<double>(s->stats_param_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_param_sent) / turns / 1024.0,
+            static_cast<double>(s->stats_array_sent) / turns / 1024.0,
+            static_cast<double>(scene.card_array_bytes) / 1048576.0,
+            s->stats_card_times ? static_cast<double>(s->stats_card_ns) / static_cast<double>(s->stats_card_times) / 1e6
+                                : 0.0,
+            static_cast<unsigned long long>(zr_scene_inherited_state_draws()), scene.items_by_stage[ZR_ITEM_STAGE_CARD],
+            scene.items_by_stage[ZR_ITEM_STAGE_WIDE], scene.items_by_stage[ZR_ITEM_STAGE_JOINTS],
+            scene.items_by_stage[ZR_ITEM_STAGE_ROOM],
+            static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
+            static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
+            static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,
+            static_cast<double>(reads.expand_ns - s->stats_reads_start.expand_ns) / 1e6,
+            static_cast<double>(reads.read_ns - s->stats_reads_start.read_ns) / 1e6, game_text);
     stats_clear(s);
     if (s->stats_log && zr_scene_vertex_stage(s->render) == ZR_VERTEX_STAGE_COMPARE)
         stats_compare_line(s);
@@ -376,23 +496,48 @@ void stats_turn(PerfStats *s) {
     s->stats_reads_start = reads;
 }
 
-/* The Performance panel of the debug overlay: the figures of the last period in words. */
+/* The Performance panel of the debug overlay: the figures of the last period in sentences with
+ * their references, then the frame times of the last frames against the time a frame may take. */
 void draw_performance(void *user) {
     PerfStats *s = static_cast<PerfStats *>(user);
+    if (zrt_clock_mode() == ZRT_CLOCK_STEP)
+        zdbg_text_wrapped("%s", zstr_get("perf.deterministic"));
     if (s->perf_rows.empty()) {
-        zdbg_text("%s", "Measuring: the first figures come after one period.");
+        zdbg_text("%s", zstr_get("perf.measuring"));
         return;
     }
-    if (!zdbg_begin_table("performance", 2, 0))
-        return;
-    for (const auto &r : s->perf_rows) {
-        zdbg_table_next_row();
-        zdbg_table_next_column();
-        zdbg_text("%s", r.first.c_str());
-        zdbg_table_next_column();
-        zdbg_text("%s", r.second.c_str());
+    if (zdbg_begin_table("performance", 2, 0)) {
+        for (const PerfRow &r : s->perf_rows) {
+            zdbg_value_row(r.label.c_str(), r.value.c_str(), r.state);
+            zdbg_tooltip(r.tip.c_str());
+        }
+        zdbg_end_table();
     }
-    zdbg_end_table();
+    if (!zdbg_collapsing_header(zstr_get("perf.frames.header"), true))
+        return;
+    /* The plots reach twice the budget, so that the line of the budget sits in their middle. */
+    const float budget = s->budget_ms;
+    const float top = budget > 0 ? budget * 2.0f : 50.0f;
+    std::string caption = say("perf.frames.work", {number("%.1f", static_cast<double>(budget))});
+    zdbg_text_wrapped("%s", caption.c_str());
+    zdbg_tooltip(zstr_get("perf.tip.frames.work"));
+    zdbg_plot_budget("##work", s->plot_work, kPlotFrames, s->plot_work_next, top, budget, 60.0f, nullptr);
+    caption = say("perf.frames.present", {number("%.1f", static_cast<double>(budget))});
+    zdbg_text_wrapped("%s", caption.c_str());
+    zdbg_tooltip(zstr_get("perf.tip.frames.present"));
+    zdbg_plot_budget("##present", s->plot_present, kPlotFrames, s->plot_present_next, top, budget, 60.0f, nullptr);
+    ZrGpuDevice *gpu = zr_context_gpu(s->render);
+    ZrGpuInfo info;
+    zr_gpu_get_info(gpu, &info);
+    caption = say("perf.frames.adapter", {info.adapter, info.backend});
+    zdbg_text("%s", caption.c_str());
+    const uint64_t errors = zr_gpu_error_count(gpu);
+    caption = say("perf.frames.errors", {number("%llu", static_cast<unsigned long long>(errors))});
+    zdbg_text_state(errors ? ZDBG_STATE_ERROR : ZDBG_STATE_GOOD, "%s", caption.c_str());
+    zdbg_tooltip(zstr_get("perf.tip.frames.errors"));
+    caption = say("perf.frames.pipelines", {number("%d", zr_gpu_pipeline_count(gpu))});
+    zdbg_text("%s", caption.c_str());
+    zdbg_tooltip(zstr_get("perf.tip.frames.pipelines"));
 }
 
 } // namespace
