@@ -161,8 +161,6 @@
 "settings.video.line_blend.choice.on" = "activada"
 "settings.video.pause_unfocused.label" = "Pausa en segundo plano"
 "settings.video.pause_unfocused" = "Cuando la ventana del juego pierde el foco, el juego se detiene hasta que la ventana lo recupera: ningún fotograma del juego, ninguna imagen nueva y ningún sonido. Desmarcado: el juego sigue en segundo plano."
-"settings.video.render_thread.label" = "Hilo de dibujo (desarrollo)"
-"settings.video.render_thread" = "Una opción de desarrollo. Activado: un hilo propio envía cada imagen terminada a la tarjeta gráfica y la muestra mientras el juego sigue con el fotograma siguiente. Desmarcado: lo hace el propio hilo del juego, como remedio ante un problema de un controlador gráfico. Las imágenes son las mismas en los dos casos. Se lee al empezar."
 
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"

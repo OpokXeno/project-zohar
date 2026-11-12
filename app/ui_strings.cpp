@@ -148,7 +148,6 @@ const ZstrEntry kStrings[] = {
     {"settings.video.filter.label", "Filter"},
     {"settings.video.line_blend.label", "Line blend"},
     {"settings.video.pause_unfocused.label", "Pause in the background"},
-    {"settings.video.render_thread.label", "Render thread (developer)"},
     {"settings.ui.language.label", "Language"},
     {"settings.ui.font.label", "Font file"},
     {"settings.ui.font_size.label", "Font size"},

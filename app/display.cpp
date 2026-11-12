@@ -124,12 +124,6 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         describe(zcfg_register_bool(r, "video.pause_unfocused", true, &now),
                  "When the game's window loses the focus, the game pauses until the window has it again: no game "
                  "frame, no new picture and no sound. false: the game goes on in the background.");
-    restart.description_key = "settings.video.render_thread";
-    o->render_thread = describe(
-        zcfg_register_bool(r, "video.render_thread", true, &restart),
-        "A developer setting. true: a thread of its own sends each finished picture to the graphics card and shows "
-        "it, while the game goes on with the next frame. false: the game's own thread does it, as a way round a "
-        "problem with a graphics driver. The pictures are the same either way. Read at start.");
 }
 
 bool display_parse_resolution(const char *text, int *width, int *height, int *refresh_millihertz) {

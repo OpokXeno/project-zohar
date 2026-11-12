@@ -726,7 +726,8 @@ int app_run_session(const AppArgs &args) {
     render_desc.window_width = drawable_w;
     render_desc.window_height = drawable_h;
     render_desc.backend = zcfg_get_int(display_options.backend);
-    render_desc.threaded = zcfg_get_bool(display_options.render_thread);
+    /* Frames are drawn and shown by the render thread (the hand-over rule is in zr.h). */
+    render_desc.threaded = true;
     s.render = zr_context_create(&render_desc);
     if (!s.render && render_desc.backend != ZR_GPU_BACKEND_DEFAULT) {
         zlog_write(s.log, ZLOG_WARN, "backend '%s' is not available, using the default",
@@ -738,8 +739,6 @@ int app_run_session(const AppArgs &args) {
         report_start_failure(args, "session.start.no_device", true, s.log);
         return Z_EXIT_ERROR;
     }
-    zlog_write(s.log, ZLOG_INFO, "frames are drawn and shown %s",
-               zr_context_threaded(s.render) ? "by the render thread" : "by the game's thread (video.render_thread off)");
     if (has_surface) {
         s.overlay = zdbg_overlay_create(s.window, zr_context_gpu(s.render));
         zdbg_register_panel(s.overlay, "Scene", zr_scene_inspector_panel, nullptr);

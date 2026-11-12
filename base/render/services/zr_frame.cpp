@@ -142,6 +142,7 @@ struct ZrContext {
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
     int current_target = 0; /* the target of the last executed frame */
     int shown_target = 0;   /* the target of the last frame that was shown */
+    bool shown_once = false; /* a frame was presented: there is a picture to show again */
     std::vector<AuxTarget> aux;
     int aux_current = -1; /* the auxiliary target of the last zr_target_aux_begin */
     bool first_frame = true;
@@ -689,6 +690,7 @@ void ZrContext::execute(ZrFrame *frame) {
         }
         /* A held frame presents the picture shown before it again. */
         zr_gpu_present(gpu, targets[shown_target], &desc);
+        shown_once = true;
         const uint64_t now = zp_time_ns();
         {
             std::lock_guard<std::mutex> lock(present_mutex);
@@ -826,6 +828,30 @@ void zr_context_resize(ZrContext *c, int window_width, int window_height) {
     c->window_width = window_width;
     c->window_height = window_height;
     zr_gpu_resize(c->gpu, window_width, window_height);
+    /* The picture on screen is shown again at the new size at once. The game presents 30
+     * pictures a second, and a window dragged by its edge changes size more often than that:
+     * without this the window would show its old picture stretched until the next frame. No
+     * frame is in flight here (zr_context_finish above), so this thread may use the device. */
+    if (c->has_window && c->shown_once) {
+        ZrPresentOptions options;
+        ZrGpuUiList overlay = {};
+        bool use_overlay;
+        {
+            std::lock_guard<std::mutex> lock(c->options_mutex);
+            options = c->present;
+            use_overlay = c->overlay_set;
+            overlay.vertices = c->overlay_vertices.data();
+            overlay.vertex_count = static_cast<uint32_t>(c->overlay_vertices.size());
+            overlay.indices = c->overlay_indices.data();
+            overlay.index_count = static_cast<uint32_t>(c->overlay_indices.size());
+            overlay.commands = c->overlay_commands.data();
+            overlay.command_count = static_cast<uint32_t>(c->overlay_commands.size());
+        }
+        ZrGpuPresentDesc desc;
+        present_desc(c, options, &desc);
+        desc.ui = use_overlay ? &overlay : nullptr;
+        zr_gpu_present(c->gpu, c->targets[c->shown_target], &desc);
+    }
 }
 
 void zr_context_set_present(ZrContext *c, const ZrPresentOptions *options) {
