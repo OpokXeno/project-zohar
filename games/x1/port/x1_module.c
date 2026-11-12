@@ -4,6 +4,7 @@
  * the studio thread and the control thread, in the original order. */
 #include "x1_module.h"
 #include "x1_boot.h"
+#include "x1_debug_actions.h"
 #include "x1_debug_content.h"
 #include "x1_debug_tools.h"
 #include "x1_files.h"
@@ -203,6 +204,6 @@ const ZGameModule x1_game_module = {
     (int)(sizeof(input_actions) / sizeof(input_actions[0])),
     stats_text,
     x1_debug_register,
-    0,
-    0,
+    x1_debug_where_text,
+    x1_debug_state_text,
 };

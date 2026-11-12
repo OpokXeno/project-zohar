@@ -3,6 +3,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "x1_boot.h"
+#include "x1_debug_actions.h"
 #include "x1_frame.h"
 #include "x1_run_report.h"
 #include "shared.h"
@@ -1506,7 +1507,7 @@ int x1_GameModeCfMain(void) {
     }
     /* START pauses and TRIANGLE opens the main menu, when no talk, window or script blocks it. */
     if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending() || x1_boot_battle_pending() ||
-        x1_run_report_end_asked()) {
+        x1_run_report_end_asked() || x1_debug_gate_pending()) {
         const u64 *button_words;
         u64 held_buttons;
 
@@ -1530,6 +1531,11 @@ int x1_GameModeCfMain(void) {
             }
             if (x1_ControlBattleRun()) {
                 /* The port's battle entry (x1_boot.h) starts its battle once, here. */
+                return 0;
+            }
+            if (x1_debug_gate()) {
+                /* The debug overlay's queued actions (x1_debug_actions.h) run here: a travel, a
+                 * battle, a new leader or the save screen takes the frame. */
                 return 0;
             }
             if (x1_PadData.pressed & PAD_START) {

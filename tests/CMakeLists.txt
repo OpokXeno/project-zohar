@@ -994,6 +994,23 @@ if(TARGET zohar_x1_main)
         ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
     add_test(NAME test_x1_menu_pointa COMMAND test_x1_menu_pointa)
     set_tests_properties(test_x1_menu_pointa PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The tester actions of the debug overlay on a New Game party: queued requests run by the
+    # field gate, money, items, party, points and play time read back, and every interface string
+    # of the tester panels in English and Spanish.
+    add_executable(test_x1_debug_actions test_x1_debug_actions.c)
+    foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+        if(TARGET zohar_x1_${_unit})
+            target_link_libraries(test_x1_debug_actions PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+        endif()
+    endforeach()
+    target_link_libraries(test_x1_debug_actions PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_debug_actions PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_compile_definitions(test_x1_debug_actions PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk"
+        SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_dependencies(test_x1_debug_actions zohar_x1_project_pack)
+    add_test(NAME test_x1_debug_actions COMMAND test_x1_debug_actions)
+    set_tests_properties(test_x1_debug_actions PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The render services on each graphics path of the machine.
