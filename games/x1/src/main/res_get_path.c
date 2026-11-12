@@ -20,6 +20,7 @@
 #include "res_get_path.h"
 #include "x1_nml.h"
 #include "x1_resource.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 /* Scene resource script. */
@@ -1667,7 +1668,7 @@ static void arc_header_overrun(void) {
         return;
     if (!reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("next_arc_size: a scene archive table of more than 63 entries runs past archeader");
+        X1_ORIGINAL_DEFECT(A9, "next_arc_size: a scene archive table of more than 63 entries runs past archeader");
     }
     for (index = ARC_HEADER_WORDS; index <= count && (size_t)index * 4 + 4 <= (size_t)arc_bytes; index++) {
         u32 word = arc_word(index);
@@ -3511,7 +3512,7 @@ static void *res_load(int command, int callback, int resource_id, const char *re
          * only by ST0322.entered(0) and ST0411.entered(2), and the rooms that replaced them
          * (cf0381, cf0382) carry scene archives. */
         if (entry->address == 0) {
-            ZDBG_ORIGINAL_BUG("RES_loadFile: a slot behind the first free one is loaded to address 0");
+            X1_ORIGINAL_DEFECT(B1, "RES_loadFile: a slot behind the first free one is loaded to address 0");
             zlog_write(log_channel(), ZLOG_WARN, "resource slot %d lies behind the first free slot %d: not loaded",
                        command, resource_get_free());
             return 0;

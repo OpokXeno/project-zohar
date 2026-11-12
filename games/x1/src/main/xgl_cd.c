@@ -643,6 +643,10 @@ int x1_xglCdSync(void) {
     return LW.dispatch_state != CD_STATE_IDLE;
 }
 
+int x1_xglCdReading(void) {
+    return LW.dispatch_state == CD_STATE_ASYNC_READ || LW.dispatch_state == CD_STATE_SYNC_READ;
+}
+
 /*
  * Opens path as the source of stream. The stream is registered in StrList when it has a
  * ring buffer. Returns 0, or -1 when the path cannot be found.

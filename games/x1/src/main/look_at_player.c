@@ -8,6 +8,7 @@
 #include "main/look_at_player.h"
 #include "main/act_2.h"
 #include "main/enemy_1.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/exm_2.h"
 #include "main/game_radar.h"
@@ -695,7 +696,7 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
 
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("GameCfPlayerLoadResource: no controlled actor to give the player's motion");
+            X1_ORIGINAL_DEFECT(B8, "GameCfPlayerLoadResource: no controlled actor to give the player's motion");
         }
         return;
     }

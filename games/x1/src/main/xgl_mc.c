@@ -4,6 +4,7 @@
 #include "xgl_mc.h"
 #include "main/xgl_mc.h"
 #include "main/xgl_2.h"
+#include "x1_detectors.h"
 #include "x1_saves.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zsv.h"
@@ -433,12 +434,19 @@ static void card_read(int descriptor, void *buffer, int size) {
         return;
     }
     if ((unsigned int)size == info.size) {
-        card_finish(zsv_slot_read(store, file->slot, buffer, info.size) == Z_OK ? size : CARD_FAILED);
+        if (zsv_slot_read(store, file->slot, buffer, info.size) != Z_OK) {
+            x1_detect_save_read_failed(file->slot, size);
+            card_finish(CARD_FAILED);
+            return;
+        }
+        card_finish(size);
         return;
     }
     /* The store reads whole blocks. A request of another size gets the part that both hold. */
     block = malloc(info.size ? info.size : 1);
     if (block == 0 || zsv_slot_read(store, file->slot, block, info.size) != Z_OK) {
+        if (block != 0)
+            x1_detect_save_read_failed(file->slot, size);
         free(block);
         card_finish(CARD_FAILED);
         return;

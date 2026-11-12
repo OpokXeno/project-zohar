@@ -8,7 +8,6 @@
 #include "main/act_1.h"
 #include "main/twsys_init.h"
 #include "main/scene_1.h"
-#include "zohar/zdbg_problems.h"
 
 /*
  * The VM thread list node, `JThread` in include/main/jni.h. The functions
@@ -51,8 +50,7 @@ void x1_JTHREAD_fault(JThread *thread, const char *format, ...) {
     va_start(arguments, format);
     vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
-    x1_script_fault("script thread %p: %s", (void *)thread, text);
-    zdbg_report_script_stopped("a script thread: %s", text);
+    x1_script_stopped("a script thread: %s", text);
     if (thread != 0) {
         thread->flags |= JTHREAD_FLAG_FAULTED | JTHREAD_FLAG_DONE | JTHREAD_FLAG_WAITING;
         thread->flags &=

@@ -18,6 +18,7 @@
 #include "x1_boot.h"
 #include "x1_run_report.h"
 #include "zohar/zgame.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zrt.h"
@@ -55,6 +56,12 @@ static ZmemScope *sWorkScope;
 /* The end of the console's work area (0x00C00000), where its packet buffers began. */
 static u8 *sWorkLimit;
 
+size_t x1_work_area_used(void) {
+    if (sWorkLimit == 0 || x1_WorkEnd == 0 || x1_WorkEnd < sWorkLimit - WORK_AREA_SIZE)
+        return 0;
+    return (size_t)(x1_WorkEnd - (sWorkLimit - WORK_AREA_SIZE));
+}
+
 /* Reports once when a program left WorkEnd past the end of the console's work area (see
  * WORK_AREA_OVERRUN_SIZE). */
 static void workAreaCheck(void) {
@@ -62,7 +69,7 @@ static void workAreaCheck(void) {
 
     if (!reported && sWorkLimit != 0 && x1_WorkEnd > sWorkLimit) {
         reported = 1;
-        zdbg_assert_fail(ZDBG_KIND_LIMIT, __FILE__, __LINE__, "WorkEnd passed the end of the work area of the console");
+        X1_ORIGINAL_LIMIT(B2, "WorkEnd passed the end of the work area of the console");
     }
 }
 

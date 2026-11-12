@@ -145,6 +145,8 @@ int x1_xglCdFileSelect(CdFileSelect *select);
 void x1_xglCdPowerOffCB(void);
 void x1_xglCdInitial(void);
 int x1_xglCdSync(void);
+/* True while a read of a file (not a stream) is in progress. */
+int x1_xglCdReading(void);
 void x1_xglCdReset(void);
 void x1_xglCdArcCheck(void);
 void x1_xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed);

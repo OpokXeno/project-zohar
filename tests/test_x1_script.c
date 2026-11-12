@@ -846,9 +846,9 @@ static void test_guards(void) {
     CHECK(flags & JTHREAD_FLAG_FAULTED);
     CHECK_INT(x1_script_fault_count(), faults + 7);
 
-    /* Every one of these went through the base's report as a defect of the original, and the
-     * thread works again for the next call. */
-    CHECK_INT(reports[ZDBG_KIND_ORIGINAL_BUG], before + 7);
+    /* Each of these stopped its thread: a fault of the port's guards, reported as a script that
+     * stopped and not as a defect of the original. The thread works again for the next call. */
+    CHECK_INT(reports[ZDBG_KIND_ORIGINAL_BUG], before);
     CHECK_INT(reports[ZDBG_KIND_INVARIANT], 0);
     arguments[0].f = 3.14159f;
     result.i = 0;

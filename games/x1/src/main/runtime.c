@@ -14,6 +14,7 @@
 #include "main/fx_screen_mask.h"
 #include "main/game.h"
 #include "main/game_defocus.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/game_movie.h"
 #include "main/jthread.h"
@@ -2042,7 +2043,7 @@ void x1_Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, VMSlot *argumen
                 reported = 1;
                 snprintf(text, sizeof(text), "Runtime.setDefocus: GameDefocusSet reads 16 words of a table of %u (type %d)",
                          length, arguments[1].i);
-                ZDBG_ORIGINAL_BUG(text);
+                X1_ORIGINAL_DEFECT(B6, text);
             }
             elements = settings;
         }

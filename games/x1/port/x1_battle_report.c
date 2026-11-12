@@ -4,6 +4,7 @@
  * settlement screen). The file depends on the base library only, so that the battle and effect
  * code that calls it does not bring the whole report and the game loop into the tests that link
  * a part of the game. */
+#include "x1_detectors.h"
 #include "x1_run_report.h"
 
 #include "x1_script_mem.h"
@@ -140,6 +141,8 @@ void x1_run_report_battle_end(int result) {
 void x1_run_report_battle_event(int event, int a, int b, const char *text) {
     int i;
 
+    /* The detectors follow every battle, reported or not (x1_detectors.h). */
+    x1_detect_battle_event(event, a);
     if (!active)
         return;
     switch (event) {

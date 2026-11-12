@@ -37,6 +37,7 @@
 #include "main/party.h"
 #include "main/res_get_path.h"
 #include "main/rsrc.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/scene_1.h"
 #include "main/sef_print.h"
@@ -1524,7 +1525,8 @@ static CdFileSelect *scriptFileSelectSetUp(void) {
         browser->list_size = sizeof(scriptFileSelectList);
         browser->print = x1_xglFontDebugPrintf;
         fileSelect = browser;
-        ZDBG_ORIGINAL_BUG("DB_scriptFileSelect, DB_light: the file browser pointer was never set, the dialog used address 0");
+        X1_ORIGINAL_DEFECT(
+            B12, "DB_scriptFileSelect, DB_light: the file browser pointer was never set, the dialog used address 0");
     }
     return fileSelect;
 }
@@ -1540,13 +1542,15 @@ static void runResourceScript(char *directory, char *name) {
 
     if (x1_rcFile == 0) {
         x1_rcFile = x1_RSRC_create(scriptRcArena, sizeof(scriptRcArena), SCRIPT_RC_ARENA_ITEMS);
-        ZDBG_ORIGINAL_BUG("DB_scriptFileSelect, DB_lightSave: the .rc resource arena was never set, RSRC_init ran on address 0");
+        X1_ORIGINAL_DEFECT(
+            B12, "DB_scriptFileSelect, DB_lightSave: the .rc resource arena was never set, RSRC_init ran on address 0");
     }
     x1_RSRC_init(x1_rcFile);
     handle = x1_RSRC_loadFile2(x1_rcFile, directory, name);
     item = x1_RSRC_getItem(x1_rcFile, handle);
     if (handle == 0 || item == 0) {
-        ZDBG_ORIGINAL_BUG("DB_scriptFileSelect, DB_lightSave: the chosen .rc file was not read, JS_exec ran from address 0");
+        X1_ORIGINAL_DEFECT(
+            B12, "DB_scriptFileSelect, DB_lightSave: the chosen .rc file was not read, JS_exec ran from address 0");
         return;
     }
     x1_JS_exec(handle, handle + item->size);
@@ -1754,7 +1758,7 @@ static int DB_stageSelect(XglTaskPrefix *prefix) {
              * them anyway and the loader copied the map's name from address 0. A number
              * without a name loads nothing here, as the slider showed no name for it. */
             if (value >= 0 && x1_MapGetName(task->map_no) == 0) {
-                ZDBG_ORIGINAL_BUG("DB_stageSelect: a map number without a map");
+                X1_ORIGINAL_DEFECT(B13, "DB_stageSelect: a map number without a map");
                 value = -1;
             }
             if (value >= 0) {

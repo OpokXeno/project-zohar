@@ -10,6 +10,7 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
 
@@ -145,8 +146,8 @@ unsigned short x1_MenuPointaGuardWord(const PartyDataPrefix *party, int index) {
         static int reported;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG(
-                "tskMenuTaiPointa: the fourth pointer reads two technique levels as a party id and draws nothing");
+            X1_ORIGINAL_DEFECT(
+                A11, "tskMenuTaiPointa: the fourth pointer reads two technique levels as a party id and draws nothing");
         }
         return (unsigned short)(party->tech_records[0].level[0] | party->tech_records[0].level[1] << 8);
     }

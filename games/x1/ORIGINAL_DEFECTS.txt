@@ -2,8 +2,11 @@
 #
 # The rules: the default of every option is the original's behaviour, each optional fix is its
 # own option, and fixes of crashes and memory corruption are not options but always on and
-# listed here. Sites report themselves at run time: ZDBG_ORIGINAL_BUG for a defect, ZDBG_KIND_LIMIT
-# for a limit (counted in the --report file).
+# listed here. Sites report themselves at run time with the entry's id: X1_ORIGINAL_DEFECT(B5, text)
+# for a defect, X1_ORIGINAL_LIMIT(B3, text) for a limit (include/x1_original_defect.h; counted in the
+# --report file, and each id is a problem of its own, original.B5 or limit.B3). The line "Reported:"
+# of each entry says whether the code has such a site ("at run time") or not ("no run-time site");
+# tools/ci/check_defect_register.py checks both directions.
 #
 # Classes:
 #   a  reproduced, no option: the port gives what the console gives (harmless, or not
@@ -30,6 +33,7 @@
 # ==============================================================================================
 
 D1  Battle file areas of fixed size
+    Reported: at run time
     Site: src/ov01/data_unit_org_get.c, dataBattleBuffers, the motion placement in
           dataUnitFileLoadMot and the weapon placement in dataUnitFileLoadWep.
     Original: a battle's models and motions are read to fixed addresses, seven model areas
@@ -80,6 +84,7 @@ D1  Battle file areas of fixed size
 # ==============================================================================================
 
 C1  The card game's attack effect files overlap
+    Reported: at run time
     Site: src/ov10/cgp.c, CGPAtacOverlap, and port/x1_card_files.c, x1_card_atac_overlap.
     Original: effect\atac_a.bin (0x13380 bytes) is read to 0x01A01000 and effect\atac_b.bin to
           0x01A14000, 0x380 bytes before the end of the first file: the second read overwrites
@@ -94,6 +99,7 @@ C1  The card game's attack effect files overlap
 # ==============================================================================================
 
 B1  Scenes whose resource script loads a motion that is not on the disc
+    Reported: at run time
     Site: src/main/res_get_path.c, res_load.
     Original: cf0350, cf0380 and cf0410 load guno_301, which is not on the disc; the slot
           after it gets no address and their map is read to address 0, over the console's
@@ -105,6 +111,7 @@ B1  Scenes whose resource script loads a motion that is not on the disc
           rooms appear would invent the data of the missing motion.
 
 B2  Developer test programs move WorkEnd past the work area
+    Reported: at run time
     Site: src/main/control_entry.c, workAreaCheck and InitializeSystem;
           include/main/control_entry.h, WORK_AREA_OVERRUN_SIZE.
     Original: some test programs of the developers (test=NAME) leave WorkEnd past the end of
@@ -114,6 +121,7 @@ B2  Developer test programs move WorkEnd past the work area
           a limit.
 
 B3  Script heap without a limit check
+    Reported: at run time
     Site: src/main/xheap.c, xmalloc.
     Original: allocates behind the last block whatever the heap's size.
     Observable: nothing on the disc's scripts.
@@ -121,6 +129,7 @@ B3  Script heap without a limit check
           reported as a limit.
 
 B4  Script call depth and stack
+    Reported: at run time
     Site: src/main/init_vm.c, virtualMachine (the call depth and the stack checks).
     Original: never compares the depth with the thread's frame count and goes on with a full
           stack, writing behind the thread's slots.
@@ -129,6 +138,7 @@ B4  Script call depth and stack
           deeper call stops the thread with a script fault.
 
 B5  Script integer division by zero
+    Reported: at run time
     Site: src/main/init_vm.c, vmDivide.
     Original: the processor does not trap: quotient -1 or 1 by the dividend's sign, remainder
           the dividend; the smallest integer divided by -1 gives itself.
@@ -136,12 +146,14 @@ B5  Script integer division by zero
     Port: computes the console's results (the host would trap). Class a for the values.
 
 B6  Runtime.setDefocus copies 16 words from a shorter table
+    Reported: at run time
     Site: src/main/runtime.c, Java_xeno_util_Runtime_setDefocus__IIaI.
     Original: reads past the script array into the next heap object.
     Observable: possibly a different blur value; the next object's bytes have no fixed value.
     Port: the elements are copied, 0 behind them, reported.
 
 B7  A weapon without a technique has no motion or technique record
+    Reported: at run time
     Site: src/ov01/data_unit_org_get.c, dataMotNameGetMenu and dataUnitFileTecKind.
     Original: reads through a null record: the kind byte at kernel address 0x11 (0 in every
           capture), and for the menu a name pointer at an unreadable address (a fault).
@@ -149,12 +161,14 @@ B7  A weapon without a technique has no motion or technique record
     Port: kind 0 as the console read it; no motion name for the menu.
 
 B8  GameCfPlayerLoadResource with no controlled actor
+    Reported: at run time
     Site: src/main/look_at_player.c, GameCfPlayerLoadResource.
     Original: sets motion, model and hand of a null actor, writing into kernel memory.
     Observable: nothing.
     Port: reported, the actor is left alone.
 
 B9  One-frame camera and path splines
+    Reported: at run time
     Site: src/ov01/calc.c, calcSplineStepZero.
     Original: divides frame 0 by a step of 0; the console's 0/0 is the largest float and its
           index reads the point in front of the curve's table for one frame.
@@ -162,6 +176,7 @@ B9  One-frame camera and path splines
     Port: the output keeps its value for that frame, reported.
 
 B10 Card results written after their caller returned
+    Reported: no run-time site
     Sites: src/ov02/logo.c (the card check before the logos), src/ov02/title.c.
     Original: xglMcMain gives each request's status when it ends, even with requests still
           queued (a save's SAVE and FREE_SPACE, which file.c's save step expects). The card
@@ -175,6 +190,7 @@ B10 Card results written after their caller returned
           (x1_xglMcQueued), so every result arrives while its variable lives.
 
 B11 Over-reads and overflows bounded without an observable result
+    Reported: at run time
     Each is bounded or checked at its site. None changes what the game shows.
     - src/main/xgl_cd.c (reads past the end of a file stop at the file's end)
     - src/audio/ssd/ssd_strm.c, STREAM_GUARD (stream calls without a ring buffer or with too many
@@ -207,6 +223,7 @@ B11 Over-reads and overflows bounded without an observable result
       0 to 63: no door of the disc has one, the scripts set 0, -1 or a unit slot)
 
 B12 The script debug menu's file dialogs without a browser and a resource arena
+    Reported: at run time
     Sites: src/main/script.c, DB_scriptFileSelect (ScriptExec), DB_light and DB_lightSave (the
           light editor's save dialog), the file browser fileSelect and the .rc arena rcFile.
     Original: nothing assigns the browser pointer fileSelect or the arena rcFile. ScriptExec's
@@ -232,6 +249,7 @@ B12 The script debug menu's file dialogs without a browser and a resource arena
           same record.
 
 B13 Values of the field debug menu and the script debug menu that have no data
+    Reported: at run time
     Sites: src/main/game_debug_menu.c, PauseMenuPage3 (Change leader) and PauseMenuPage2
           (model number check); src/main/script.c, DB_stageSelect (BgChange);
           src/main/pause_menu_page_enemy.c, PauseMenuPageEnemy; src/main/set_motion.c,
@@ -262,6 +280,7 @@ B13 Values of the field debug menu and the script debug menu that have no data
           has four words here (no observable result).
 
 B14 A battle message still open when the settlement screen starts
+    Reported: at run time
     Sites: src/ov01/result.c, resultProcInit, and src/ov01/cmd.c, battleMsgEnd (msgObj and
           msgObj2 are the message tasks).
     Original: the battle's windows keep their records in the end work area (eBattleWinInit takes
@@ -279,11 +298,23 @@ B14 A battle message still open when the settlement screen starts
     Port: the open message is ended when the settlement starts (its window closed, its task
           removed), so nothing is drawn from the settlement's records. Reported once.
 
+B15 Assertions of the original that fail
+    Reported: at run time
+    Sites: include/debug_break.h (DEBUG_BREAK), used by src/main/chr.c, Java_xeno_Chr_setShadow__aB
+          (no free entry in DropShadowDefineTable), and src/main/look_at_player.c,
+          GameCfPlayerLoadResource (the player's resource block has another size).
+    Original: the developers' assertion ends in a debugger trap that a debugger resumes past.
+          setShadow then copies the shadow tokens to a null destination; the player load goes on
+          with the block it has.
+    Observable: not met on the recorded routes.
+    Port: the trap is reported and the code goes on; setShadow returns without the copy.
+
 # ==============================================================================================
 # Class a: reproduced, no option
 # ==============================================================================================
 
 A1  Enemy route marks past their rows
+    Reported: at run time
     Site: src/main/enemy_1.c, Enemy_Route (through RouteMarkByteOffset and RouteMarkByte).
     Original: a mark cursor runs past its 8-byte row into the next members of the work record
           and past the spline points.
@@ -291,6 +322,7 @@ A1  Enemy route marks past their rows
     Port: each offset reads and writes the member that holds it in the original's layout.
 
 A2  Reads in front of menu and battle tables
+    Reported: at run time
     Sites: src/main/menu_1.c, MenuFaceEpidGet and MenuSortGet; src/main/menu_tec.c,
           subListChange (through tecSaveByteGet); src/main/menu_para_pt_rate_get.c,
           CharWeaponMain (through charSetSlotWeaponGet); src/ov01/data_unit_org_get.c,
@@ -302,18 +334,21 @@ A2  Reads in front of menu and battle tables
     Port: reproduced, reported once.
 
 A3  GameStateSave with no controlled actor
+    Reported: at run time
     Site: src/main/game.c, GameStateSave (through GameStateSaveWithoutActor).
     Original: reads the actor's fields through null, from the console's kernel code.
     Observable: the saved actor position words, only if such a state is written to a save.
     Port: saves the same values as every capture of the console shows.
 
 A4  A motion frame past the last step curve
+    Reported: at run time
     Site: src/ov01/unit_cmd.c, unitCmdPosAdj (through adjCurveRead).
     Original: reads the padding and the next curve behind the last one.
     Observable: a small position offset in four battles of the sweep.
     Port: reproduced through the curve table's layout, reported.
 
 A5  Console float results at zero divisors and overflows
+    Reported: no run-time site
     Sites: include/x1_console_float.h, include/x1_vec.h and their callers: src/main/get.c
           (enemy step 0, spline speed 0), src/main/look.c (asin past 1), src/ov01/unit_cmd.c
           (length 0), src/ov10/cgp.c (a hand of one card), src/main/game_camera.c (equal
@@ -331,12 +366,14 @@ A5  Console float results at zero divisors and overflows
     Port: the console's results.
 
 A6  Quirks of the original's arithmetic kept by keeping the code
+    Reported: no run-time site
     - xglFlagsGet32 shifts a 32-bit value by 32, which the processor treats as 0.
     - src/ov12/rg_select_subcon.c, _get_all_weapons, shifts by -1, the console takes the low
       five bits.
     - The random generators start from a fixed seed; Math natives with sine and cosine swapped.
 
 A7  Text and arrays filled to the last byte
+    Reported: no run-time site
     Site: src/ov10/card_play_sound1.c, CardErrTxt04 (80 bytes).
     Original: the card game's message that a card cannot go into the deck before it is
           acquired, with its two control bytes, is 79 bytes and its terminator, which fill the
@@ -346,6 +383,7 @@ A7  Text and arrays filled to the last byte
     Port: the same bytes.
 
 A8  The last piece of a movie's sound is not played
+    Reported: no run-time site
     Site: src/main/xgl_1.c, movie_audio_stage (xglMpeg2Play in the original).
     Original: the sound packets of a movie go into a ring, and a piece of 4 KiB goes from the
           ring to the sound driver only while the ring holds more than 4 KiB. The last piece
@@ -354,6 +392,7 @@ A8  The last piece of a movie's sound is not played
     Port: the same rule on the sound read ahead from the file.
 
 A9  Scene archive tables past the 64-word copy
+    Reported: at run time
     Site: src/main/res_get_path.c, arc_header_overrun (called by next_arc_size).
     Original: the first next_arc_size of an archive copies its end offset table, N + 1 words,
           into the 64-word array archeader (0x004DD3C0). Fifteen archives have more than 63
@@ -372,6 +411,7 @@ A9  Scene archive tables past the 64-word copy
           cf1800.a have no place.
 
 A10 The battle's item drop list without a bound
+    Reported: at run time
     Site: src/ov01/battle_init.c, monsGainSet, read by src/ov01/calc.c (the box items) and
           src/ov01/entry_first_init.c (entryPhase80).
     Original: the gain record (0x58 bytes at 0x00A57B90) lists the items the defeated monsters
@@ -384,6 +424,7 @@ A10 The battle's item drop list without a bound
           modelled, reported.
 
 A11 The main menu's fourth formation pointer reads past the attack slots
+    Reported: at run time
     Site: src/main/menu_top_command_check.c, tskMenuTaiPointa (through x1_MenuPointaGuardWord
           and x1_MenuPointaOutcome), created four times by MenuBackModelSet.
     Original: four pointer tasks for three attack slots. Each takes the party id of its slot

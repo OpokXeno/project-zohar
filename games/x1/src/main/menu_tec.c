@@ -14,6 +14,7 @@
 #include "main/chara_record.h"
 #include "ov01/data_unit_org_get.h"
 #include "x1_text.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 /* Sound effect ids (xglSoundEffectNormalID); see also SE_* in shared.h. */
@@ -1584,7 +1585,7 @@ static int tecSaveByteGet(int chrNo, size_t field, int point) {
                       (long)((chrNo & 0xFFFF) - 1) * (long)sizeof(TecInitEntry) + (long)field + point;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("subListChange: no technique under the cursor reads the byte in front of the field");
+            X1_ORIGINAL_DEFECT(A2, "subListChange: no technique under the cursor reads the byte in front of the field");
         }
         return offset >= 0 && offset < (long)sizeof(PartyDataPrefix) ? party[offset] : 0;
     }

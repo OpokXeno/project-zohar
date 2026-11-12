@@ -8,6 +8,7 @@
 #include "main/data.h"
 #include "main/res_get_path.h"
 #include "main/xgl_mc.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/save_block.h"
 #include "ov01/data_unit_org_get.h"
@@ -837,7 +838,7 @@ unsigned short x1_MenuFaceEpidGet(int charId, int smallPortrait) {
 
             if (!reported) {
                 reported = 1;
-                ZDBG_ORIGINAL_BUG("MenuFaceEpidGet: a small face id outside the A.G.W.S. table is read below it");
+                X1_ORIGINAL_DEFECT(A2, "MenuFaceEpidGet: a small face id outside the A.G.W.S. table is read below it");
             }
             if ((unsigned int)(charId - MENU_CHAR_CHAOS) < MENU_FACE_SMALL_COUNT)
                 return x1_smallFaceTable[charId - MENU_CHAR_CHAOS];
@@ -2030,7 +2031,7 @@ int x1_MenuSortGet(int listIndex, int entryIndex) {
         int flat = listIndex * MENU_LIST_CAPACITY + entryIndex;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("MenuSortGet: a negative entry reads the word in front of the list");
+            X1_ORIGINAL_DEFECT(A2, "MenuSortGet: a negative entry reads the word in front of the list");
         }
         if (flat >= 0)
             return sort[flat / MENU_LIST_CAPACITY][flat % MENU_LIST_CAPACITY];

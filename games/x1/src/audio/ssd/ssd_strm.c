@@ -1,6 +1,7 @@
 #include "ssd/ssd_strm.h"
 #include "ssd/ssd_pcm.h"
 #include "ssd/ssd_vag.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 /* SsdStreamWork.mode */
@@ -69,7 +70,7 @@ SsdStreamWork x1_ssd_RssdStrWork;
                                                                                                                        \
         if (!reported) {                                                                                               \
             reported = 1;                                                                                              \
-            ZDBG_ORIGINAL_BUG(what);                                                                                   \
+            X1_ORIGINAL_DEFECT(B11, what);                                                                             \
         }                                                                                                              \
     } while (0)
 

@@ -5,8 +5,9 @@
 #include "main/get_method_signature_class.h"
 #include "main/jni.h"
 #include "x1_console_float.h"
+#include "x1_detectors.h"
 #include "x1_script_mem.h"
-#include "zohar/zdbg_problems.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 /* newarray element types (JVM specification, newarray atype). */
@@ -377,8 +378,7 @@ static void vmFault(JThread *thread, JavaMethod *method, VMFrame *frame, const c
         }
     }
     /* frame->pc already points behind the opcode that failed. */
-    x1_script_fault("script %s.%s at %d: %s", className, methodName, frame != 0 ? frame->pc - 1 : -1, text);
-    zdbg_report_script_stopped("%s.%s at %d: %s", className, methodName, frame != 0 ? frame->pc - 1 : -1, text);
+    x1_script_stopped("script %s.%s at %d: %s", className, methodName, frame != 0 ? frame->pc - 1 : -1, text);
     vmStop(thread);
 }
 
@@ -450,7 +450,7 @@ static int vmFloatToInt(float value) {
  */
 static int vmDivide(int left, int right, int *remainder) {
     if (right == 0) {
-        ZDBG_ORIGINAL_BUG("script: integer division by zero");
+        X1_ORIGINAL_DEFECT(B5, "script: integer division by zero");
         *remainder = left;
         return left < 0 ? 1 : -1;
     }
@@ -539,7 +539,7 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             return;
         }
         if (thread->frame_depth >= thread->frame_limit) {
-            zdbg_assert_fail(ZDBG_KIND_LIMIT, __FILE__, __LINE__, "script call depth at the thread's frame count");
+            X1_ORIGINAL_LIMIT(B4, "script call depth at the thread's frame count");
         }
         frame = &thread->frames[thread->frame_depth];
         code = method->code;
@@ -1677,6 +1677,10 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             thread->flags = flags & ~JTHREAD_FLAG_FRAME_RETURNED;
             break;
         }
+        /* A jump back closes a loop. The detectors count them between two frames of the
+         * program to find a thread that never lets the game go on (x1_detectors.h). */
+        if (frame->nextPc <= pc && ++x1_scriptLoopJumps >= X1_SCRIPT_LOOP_JUMPS_LIMIT)
+            x1_detect_script_no_yield(thread, method);
         frame->pc = frame->nextPc;
     }
 

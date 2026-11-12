@@ -11,6 +11,7 @@
 #include "x1_console_float.h"
 #include "x1_vec.h"
 #include "main/game_loop_state.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 /*
@@ -2631,7 +2632,7 @@ static JntHairIdSource *jntCheckJoint(JntHairIdSource *joint) {
     }
     if (!reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("JNT_setModel: the joint resource is not a joint file (overwritten by another file)");
+        X1_ORIGINAL_DEFECT(D1, "JNT_setModel: the joint resource is not a joint file (overwritten by another file)");
     }
     return &jntEmptyJoint.header;
 }

@@ -6,6 +6,7 @@
 #include "xheap.h"
 #include "main/xheap.h"
 #include "x1_script_mem.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 extern void x1_reloadClassEntry(void *heap_boundary);
@@ -186,7 +187,7 @@ void *x1_xmalloc(unsigned int size, int category) {
     }
     if (!limit_reported && position + size + sizeof(xheap_block) > (size_t)heap_size * XHEAP_HOST_SCALE) {
         limit_reported = 1;
-        zdbg_assert_fail(ZDBG_KIND_LIMIT, __FILE__, __LINE__, "the script heap passed the size the game gave it");
+        X1_ORIGINAL_LIMIT(B3, "the script heap passed the size the game gave it");
     }
     block->position = (unsigned int)position;
     block->size_words = size >> 2;
@@ -218,4 +219,8 @@ size_t x1_xheap_position(const void *payload) {
 
 size_t x1_xheap_used(void) {
     return zmem_linear_mark(x1_script_heap());
+}
+
+size_t x1_xheap_limit(void) {
+    return (size_t)(heap_size > 0 ? heap_size : XHEAP_DEFAULT_SIZE) * XHEAP_HOST_SCALE;
 }

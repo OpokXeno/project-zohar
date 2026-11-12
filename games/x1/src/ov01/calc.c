@@ -7,6 +7,7 @@
 #include "main/xgl_2.h"
 #include "ov01/battle_init.h"
 #include "calc.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_run_report.h"
 
@@ -4427,7 +4428,7 @@ static int calcSplineStepZero(float step) {
         return 0;
     if (!reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("calcSpline: a curve of one frame has a segment step of 0");
+        X1_ORIGINAL_DEFECT(B9, "calcSpline: a curve of one frame has a segment step of 0");
     }
     return 1;
 }

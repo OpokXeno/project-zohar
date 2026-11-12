@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/enemy_1.h"
 #include "enemy_1.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 #include <string.h>
@@ -529,7 +530,7 @@ static int RouteMarkByteOffset(int row, int index) {
 
     if ((index < 0 || index >= ENEMY_ROUTE_MARK_COUNT) && !reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("Enemy_Route: a mark cursor beyond its row reaches the next members of the work record");
+        X1_ORIGINAL_DEFECT(A1, "Enemy_Route: a mark cursor beyond its row reaches the next members of the work record");
     }
     return offset;
 }
@@ -569,7 +570,7 @@ static int RouteMarkByte(EnemyWorkEntry *work, int offset, int write, int store)
 
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("Enemy_Route: a mark cursor beyond the spline points of the work record");
+            X1_ORIGINAL_DEFECT(A1, "Enemy_Route: a mark cursor beyond the spline points of the work record");
         }
         return 0;
     }

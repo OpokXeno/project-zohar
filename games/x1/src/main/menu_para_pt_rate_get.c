@@ -18,6 +18,7 @@
 #include "main/open_close_main.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/xgl_sound.h"
 #include "x1_text.h"
@@ -2728,7 +2729,7 @@ static short charSetSlotWeaponGet(const CharParaData *total, int chrNo) {
         static int reported;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("CharWeaponMain: character 0 reads the set slot in front of setSlotTbl");
+            X1_ORIGINAL_DEFECT(A2, "CharWeaponMain: character 0 reads the set slot in front of setSlotTbl");
         }
         slot = x1_ParaDataChangeTbl[7];
     } else {

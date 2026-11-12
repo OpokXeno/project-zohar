@@ -8,6 +8,7 @@
 #include "game_debug_menu.h"
 #include "main/game_debug_menu.h"
 
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 
@@ -216,7 +217,8 @@ static void PauseMenuPage2(void) {
 
                 if (!reported) {
                     reported = 1;
-                    ZDBG_ORIGINAL_BUG("debug flag page, model number check: a number past the actor or map unit table");
+                    X1_ORIGINAL_DEFECT(
+                        B13, "debug flag page, model number check: a number past the actor or map unit table");
                 }
                 kind = 0;
             }
@@ -510,7 +512,7 @@ static void PauseMenuPage3(void) {
              * (RES_GetLeaderSeName, seven entries) and reads past it. A number without an
              * entry there names no leader: the row refuses it and keeps the leader. */
             if (x1_GameLoopState.debug_work.menu.leader_battle_id >= DEBUG_LEADER_ID_COUNT) {
-                ZDBG_ORIGINAL_BUG("debug menu, Change leader: a leader number past the leaders' tables");
+                X1_ORIGINAL_DEFECT(B13, "debug menu, Change leader: a leader number past the leaders' tables");
                 break;
             }
             x1_PartyDataGet()->leader_battle_id = x1_GameLoopState.debug_work.menu.leader_battle_id;

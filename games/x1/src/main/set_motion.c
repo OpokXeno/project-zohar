@@ -3,6 +3,7 @@
 #include "main/game_loop_state.h"
 #include "main/enemy_1.h"
 #include "main/enemy_3.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/get.h"
 #include "main/Undulate.h"
@@ -946,7 +947,7 @@ void x1_Disp_Homing(void) {
 
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("Disp_Homing: the debug actor has no enemy record");
+            X1_ORIGINAL_DEFECT(B13, "Disp_Homing: the debug actor has no enemy record");
         }
         return;
     }

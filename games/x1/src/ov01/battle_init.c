@@ -6,6 +6,7 @@
 #include "shared.h"
 #include "battle_init.h"
 #include "ov01/battle_init.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "obj.h"
 #include "x1_picture.h"
@@ -4881,7 +4882,7 @@ static void monsGainDropAdd(int grp, int id) {
 
     if (cnt >= 8 && !reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("monsGainSet: a ninth item drop runs past the record's lists");
+        X1_ORIGINAL_DEFECT(A10, "monsGainSet: a ninth item drop runs past the record's lists");
     }
     if (grpWord != 0)
         *grpWord = grp;

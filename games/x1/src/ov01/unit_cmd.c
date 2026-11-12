@@ -7,6 +7,7 @@
 #include "ov01/battle_init.h"
 #include "x1_console_float.h"
 #include "x1_run_report.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 static BattleUnit *unitTbl[8];
@@ -4279,7 +4280,7 @@ static float adjCurveRead(const float *curve, int index) {
         static int reported;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("unitCmdPosAdj: motion frame past the end of the last step curve");
+            X1_ORIGINAL_DEFECT(A4, "unitCmdPosAdj: motion frame past the end of the last step curve");
         }
     }
     return 0.0f;

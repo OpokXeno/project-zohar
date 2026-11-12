@@ -67,8 +67,10 @@ const ZstrEntry kStrings[] = {
     {"problem.stand_in.advice", "What happens next may be wrong. Save a problem report."},
     {"problem.limit", "A limit of the original game was passed"},
     {"problem.limit.advice", "The original game would have run out of room here. The port goes on."},
-    {"problem.original", "A known defect of the original game happened"},
-    {"problem.original.advice", "The port does what the console did here: this is not a new problem."},
+    {"problem.original", "A known defect of the original game happened, which the port bounds"},
+    {"problem.original.advice", "This is not a fault of the port: it gives what the console gave, or keeps the "
+                                "defect from doing harm, as the defect's entry in the register of the original's "
+                                "defects says (the details name the entry). The game goes on."},
     {"problem.invariant", "The program found an internal error"},
     {"problem.log", "The program wrote a warning in its log"},
     {"problem.test", "A test problem, made by a debug action"},
@@ -329,6 +331,22 @@ void zdbg_problem_from_assert(int kind, const char *file, int line, const char *
     }
     char detail[1024];
     std::snprintf(detail, sizeof(detail), "%s (%s:%d)", text ? text : "", name, line);
+    /* A limit or a defect of the original whose text starts with its entry in the game's register
+     * of the original's defects ("B5: ...", one capital and one to three digits) is a problem of
+     * its own, "original.B5" or "limit.B3", so that each entry is counted apart. */
+    if (kind != ZDBG_KIND_INVARIANT && text && text[0] >= 'A' && text[0] <= 'Z') {
+        size_t digits = 0;
+        while (digits < 3 && text[1 + digits] >= '0' && text[1 + digits] <= '9')
+            digits++;
+        if (digits > 0 && text[1 + digits] == ':' && text[2 + digits] == ' ') {
+            std::string id =
+                std::string(kKinds[kind].id, kind == ZDBG_KIND_LIMIT ? 5 : 8) + "." + std::string(text, 1 + digits);
+            ZdbgProblem entry = kKinds[kind];
+            entry.id = id.c_str();
+            record(&entry, detail);
+            return;
+        }
+    }
     record(&kKinds[kind], detail); /* the assertion wrote its own line in the log */
 }
 

@@ -133,6 +133,10 @@ add_test(NAME test_layout COMMAND test_layout)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(NAME check_includes COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_includes.py ${PROJECT_SOURCE_DIR})
+    # Every register id that the code reports exists in the register of the original's defects,
+    # and every entry reported at run time has a site.
+    add_test(NAME check_defect_register COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_defect_register.py
+        ${PROJECT_SOURCE_DIR})
     add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
     # The programs hold no name and no string of the game text tables.
     set(_zohar_programs $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
@@ -1035,6 +1039,20 @@ if(TARGET zohar_x1_main)
     add_dependencies(test_x1_debug_actions2 zohar_x1_project_pack)
     add_test(NAME test_x1_debug_actions2 COMMAND test_x1_debug_actions2)
     set_tests_properties(test_x1_debug_actions2 PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The game's detectors: each fed the case that reports and the case that does not, switched
+    # off and on; a stopped script reported once; the original's defects under their register
+    # ids; the problems' texts in English and Spanish. No game data needed.
+    add_executable(test_x1_detectors test_x1_detectors.c)
+    foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+        if(TARGET zohar_x1_${_unit})
+            target_link_libraries(test_x1_detectors PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+        endif()
+    endforeach()
+    target_link_libraries(test_x1_detectors PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_detectors PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_compile_definitions(test_x1_detectors PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_test(NAME test_x1_detectors COMMAND test_x1_detectors)
 endif()
 
 # The render services on each graphics path of the machine.

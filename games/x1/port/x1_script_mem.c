@@ -1,6 +1,9 @@
 /* The scope of the script machine's memory and the guards on its references. */
 #include "x1_script_mem.h"
 
+#include "x1_detectors.h"
+
+#include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 
 #include <stdarg.h>
@@ -61,6 +64,10 @@ ZmemLinear *x1_script_heap(void) {
     return sHeap;
 }
 
+size_t x1_script_heap_used(void) {
+    return sHeap ? zmem_linear_mark(sHeap) : 0;
+}
+
 void *x1_script_image_alloc(size_t size, const char *tag) {
     return zmem_alloc(x1_script_scope(), size, 16, tag ? tag : "x1 script image");
 }
@@ -70,14 +77,30 @@ void x1_script_image_free(void *image) {
         zmem_free(image);
 }
 
+/* Counts a fault, keeps its text and writes it in the log. A fault is caught by a guard of the
+ * port: it is not a defect of the original met (x1_original_defect.h), which is reported apart. */
+static void note_fault(const char *format, va_list arguments) {
+    vsnprintf(sLastFault, sizeof(sLastFault), format, arguments);
+    sFaultCount++;
+    zlog_write(zlog_channel("x1.script"), ZLOG_WARN, "script fault: %s", sLastFault);
+}
+
 void x1_script_fault(const char *format, ...) {
     va_list arguments;
 
     va_start(arguments, format);
-    vsnprintf(sLastFault, sizeof(sLastFault), format, arguments);
+    note_fault(format, arguments);
     va_end(arguments);
-    sFaultCount++;
-    zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, sLastFault);
+    x1_detect_script_guard(sLastFault);
+}
+
+void x1_script_stopped(const char *format, ...) {
+    va_list arguments;
+
+    va_start(arguments, format);
+    note_fault(format, arguments);
+    va_end(arguments);
+    zdbg_report_script_stopped("%s", sLastFault);
 }
 
 unsigned int x1_script_fault_count(void) {

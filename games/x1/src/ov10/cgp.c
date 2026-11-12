@@ -16,6 +16,7 @@
 #include "ov10/card_disp.h"
 #include "x1_card_files.h"
 #include "x1_console_float.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
 
@@ -2866,7 +2867,7 @@ static void CGPAtacOverlap(void) {
         x1_card_file_size("effect\\atac_b.bin") < CGP_ATAC_A_SIZE - CGP_ATAC_OVERLAP_OFFSET) {
         return;
     }
-    ZDBG_ORIGINAL_BUG("atac_b.bin overwrites the end of atac_a.bin");
+    X1_ORIGINAL_DEFECT(C1, "atac_b.bin overwrites the end of atac_a.bin");
     memcpy(first + CGP_ATAC_OVERLAP_OFFSET, second, CGP_ATAC_A_SIZE - CGP_ATAC_OVERLAP_OFFSET);
 }
 

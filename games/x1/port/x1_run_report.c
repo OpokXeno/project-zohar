@@ -2,6 +2,7 @@
 #include "x1_run_report.h"
 
 #include "x1_boot.h"
+#include "x1_detectors.h"
 #include "x1_effect.h"
 #include "x1_frame.h"
 #include "x1_movie.h"
@@ -16,7 +17,6 @@
 #include "main/runtime.h"
 #include "main/script.h"
 
-#include "zohar/zdbg_stand_in.h"
 #include "zohar/zreport.h"
 #include "zohar/zrt.h"
 
@@ -35,7 +35,6 @@ typedef struct Visit {
 } Visit;
 
 static int reportOn;
-static int missingNatives = -1; /* the report's list of the natives without a function */
 static unsigned long nativeCalls, nativeCallsMissing;
 static VMNativeHook nextHook;
 
@@ -64,17 +63,6 @@ static unsigned long lastNativeFrame;
 static unsigned long lastBusyFrame;
 static unsigned long effectsStarted;
 static int effectSchedulers, effectSchedulersMax;
-
-/* The name of a script native, for the stand-ins and the missing natives (zdbg_stand_in.h). */
-static bool native_name(const void *method, char *out, size_t size, void *user) {
-    (void)user;
-    return x1_nativeMethodName((JavaMethod *)method, out, (int)size) != 0;
-}
-
-static const void *current_native(void *user) {
-    (void)user;
-    return x1_currentNativeMethod();
-}
 
 /* The report's phase "battle": the battle entry's battle runs. */
 static bool battle_phase(void *user) {
@@ -146,12 +134,10 @@ static int native_hook(JThread *thread, JavaMethod *method, VMSlot *arguments, V
     nativeCalls++;
     if (note_native(method, arguments))
         return 1;
-    if (!bound) {
+    /* The list of the natives without a function is kept in every session by the detectors'
+     * hook (x1_detectors.h), which runs after this one. */
+    if (!bound)
         nativeCallsMissing++;
-        /* A method of a script that was loaded again has a new record with the same name: the
-         * list counts it under that name. */
-        zdbg_missing_note(missingNatives, method, native_name, 0);
-    }
     return nextHook ? nextHook(thread, method, arguments, result, bound) : 0;
 }
 
@@ -168,8 +154,7 @@ void x1_run_report_start(const char *path) {
     zreport_set_phase("battle", battle_phase, 0);
     /* The notes of the parts of the game that the port leaves out are kept with the warnings. */
     zreport_keep_info_containing("not ported");
-    zdbg_stand_in_set_context("natives", current_native, native_name, 0);
-    missingNatives = zdbg_missing_list("missing_natives");
+    x1_detectors_hook_natives();
     nextHook = x1_setNativeHook(native_hook);
 }
 

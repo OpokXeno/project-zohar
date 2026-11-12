@@ -30,5 +30,8 @@ int x1_xheap_info(int *category_totals);
 size_t x1_xheap_position(const void *payload);
 /* The position that the next block gets. */
 size_t x1_xheap_used(void);
+/* The size past which the heap passes the size the game gave it (a limit of the original,
+ * scaled for the port's larger records). */
+size_t x1_xheap_limit(void);
 
 #endif /* INCLUDE_MAIN_XHEAP_H */

@@ -15,6 +15,7 @@
 #include "cmd.h"
 #include "x1_run_report.h"
 #include "zohar/zmem.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 
 #include <string.h>
@@ -1247,7 +1248,8 @@ void x1_battleMsgEnd(void) {
     }
     if (!reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("resultProcInit: a battle message is still open when the settlement takes its work area");
+        X1_ORIGINAL_DEFECT(B14,
+                           "resultProcInit: a battle message is still open when the settlement takes its work area");
     }
     if (task->task.task.callback == msgObj2Task) {
         x1_eBattleWinClose4();

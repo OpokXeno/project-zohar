@@ -3,6 +3,7 @@
 #include "ssd/ssd_data.h"
 #include "ssd/ssd_dev.h"
 #include "ssd/ssd_init.h"
+#include "x1_detectors.h"
 
 void x1_SsdKeyoffUnlinkVoice(SsdVoice *voice);
 void x1_SsdCutoffVoice(SsdVoice *voice);
@@ -53,10 +54,14 @@ SsdVoice *x1_SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
             return voice;
         voice = &x1_SsdWork.voices[range->first];
         priority = (channel->priority << 16) + SSD_VOICE_PRIORITY_ACTIVE;
-        if (voice->allocation.priority < priority)
+        if (voice->allocation.priority < priority) {
+            if (voice->allocation.priority >= SSD_VOICE_PRIORITY_ACTIVE)
+                x1_detect_voice_taken(0);
             x1_SsdUnlinkChannelVoice(voice);
-        else
+        } else {
+            x1_detect_voice_taken(1);
             voice = 0;
+        }
         return voice;
     case 1:
         voice = channel->voices;
@@ -80,9 +85,13 @@ SsdVoice *x1_SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
     }
     i = selected;
     if (selected >= SSD_VOICE_COUNT) {
+        x1_detect_voice_taken(1);
         voice = 0;
     } else {
         voice = &x1_SsdWork.voices[i];
+        /* The detectors count a note that takes a voice still sounding (x1_detectors.h). */
+        if (voice->allocation.priority >= SSD_VOICE_PRIORITY_ACTIVE)
+            x1_detect_voice_taken(0);
         x1_SsdUnlinkChannelVoice(voice);
     }
     return voice;

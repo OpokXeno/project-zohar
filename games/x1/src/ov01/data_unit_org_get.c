@@ -13,6 +13,7 @@
 #include "quadword.h"
 #include "x1_nml.h"
 #include "x1_options.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 
@@ -52,7 +53,7 @@ void *x1_dataUnitOrgGet(int unitOrgId) {
         static int reported;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("dataUnitOrgGet: id below the table reads the record in front of orgData");
+            X1_ORIGINAL_DEFECT(A2, "dataUnitOrgGet: id below the table reads the record in front of orgData");
         }
         return &unitOrgBeforeTable;
     }
@@ -89,7 +90,7 @@ PlCharacter *x1_dataPlChaGet(int cid) {
         static int reported;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("dataPlChaGet: id below the table reads the record in front of plChaData");
+            X1_ORIGINAL_DEFECT(A2, "dataPlChaGet: id below the table reads the record in front of plChaData");
         }
         return plChaBeforeTable();
     }
@@ -1631,7 +1632,7 @@ int x1_dataMotNameGetMenu(char *name, int orgId, int weaponSlot) {
 
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("dataMotNameGetMenu: a weapon without a technique has no motion record");
+            X1_ORIGINAL_DEFECT(B7, "dataMotNameGetMenu: a weapon without a technique has no motion record");
         }
         return 0;
     }
@@ -1730,7 +1731,7 @@ int x1_dataUnitFileTecKind(int tecId) {
     if (tecId <= 0) {
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("dataUnitFileLoad: a weapon without a technique has no technique record");
+            X1_ORIGINAL_DEFECT(B7, "dataUnitFileLoad: a weapon without a technique has no technique record");
         }
         return 0;
     }

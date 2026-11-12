@@ -1,5 +1,6 @@
 #include "common.h"
 #include "zohar/zmem.h"
+#include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "x1_boot.h"
@@ -673,7 +674,7 @@ static void GameStateSaveWithoutActor(void) {
 
     if (!reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("GameStateSave: no controlled actor, its fields are read through a null pointer");
+        X1_ORIGINAL_DEFECT(A3, "GameStateSave: no controlled actor, its fields are read through a null pointer");
     }
     x1_GameLoopState.saved_actor_flags = 0x3C1A8001u;
     x1_GameLoopState.saved_actor_state84 = 0;

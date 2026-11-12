@@ -29,6 +29,8 @@ int x1_main(int argc, char **argv);
 /* Initialises the game's system modules in the original order. Called by x1_main. A
  * session that starts the threads itself calls it before x1_xglThreadInitial. */
 void x1_InitializeSystem(void);
+/* The bytes of the work area in use (WorkEnd past the area's start), 0 before it exists. */
+size_t x1_work_area_used(void);
 /* The entry of the control thread (see main/xgl_thread.c). */
 void x1_ControlEntry(void *argument);
 

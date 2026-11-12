@@ -6,9 +6,9 @@
  * (the script heap and the images of the script volumes) and the checks that turn a
  * reference into a pointer.
  *
- * A reference that fails its check is reported through zdbg_assert_fail as a defect of the
- * original game that triggered, the check returns null, and the interpreter stops the script
- * thread that used it. The process goes on.
+ * A reference that fails its check is a fault: it is counted, written in the log and reported
+ * as a problem of the port's guards (zdbg_problems.h), the check returns null, and the
+ * interpreter stops the script thread that used it. The process goes on.
  *
  * The module also holds two things of the host side of the machine that need no knowledge
  * of the machine's records: the memory and the handles of engine records that scripts
@@ -29,6 +29,8 @@ void x1_script_mem_close(void);
 
 /* The linear allocator behind the script heap (main/xheap.c). Created on first use. */
 ZmemLinear *x1_script_heap(void);
+/* The bytes of the script heap in use, 0 before the heap exists. Does not create it. */
+size_t x1_script_heap_used(void);
 
 /* Memory for the image of a script volume or of another file whose bytes scripts may
  * reference. Null when the range is full. */
@@ -53,9 +55,14 @@ int x1_script_ptr_ok(const void *pointer, size_t size);
 /* True when the pointer lies in the range, without a report. */
 int x1_script_in_range(const void *pointer);
 
-/* Reports a defect that a guard caught. The text names what happened. */
+/* Reports a fault that a guard of the port caught where the script goes on (a native that gets
+ * no object, a reference that names nothing): the problem "x1.script.guard". The text names what
+ * happened. */
 void x1_script_fault(const char *format, ...) __attribute__((format(printf, 1, 2)));
-/* Number of reports since the start and the text of the last one. */
+/* Reports a fault that stopped a script thread: counted as a fault and reported once, as the
+ * problem of a script that stopped (zdbg_report_script_stopped). */
+void x1_script_stopped(const char *format, ...) __attribute__((format(printf, 1, 2)));
+/* Number of faults of both kinds since the start and the text of the last one. */
 unsigned int x1_script_fault_count(void);
 const char *x1_script_last_fault(void);
 
