@@ -6,8 +6,9 @@
  * call, so the machine can be stopped only between frames: a breakpoint names a method, and it
  * is hit when a script thread that is about to run has that method as its innermost one (a
  * thread that starts it, or that resumes inside it). A thread whose state has not changed since
- * the machine was resumed does not hit again. The panels of the overlay (x1_debug_panels.c) are
- * the user of this module. All calls are for the thread that runs the game. */
+ * the machine was resumed does not hit again. The overlay's script panels, written in the base
+ * (zohar/zscript_inspect.h), read and drive the machine through the table that
+ * x1_script_debug_register_panels gives them. All calls are for the thread that runs the game. */
 #ifndef X1_SCRIPT_DEBUG_H
 #define X1_SCRIPT_DEBUG_H
 
@@ -73,5 +74,9 @@ unsigned int x1_script_debug_update_count(void);
 
 /* The machine's update asks this before it runs. True: skip the update. */
 int x1_script_debug_hold(void);
+
+/* Adds the overlay's script panels (threads, debugger, native calls) with the ids
+ * "x1.script_threads", "x1.script_debugger" and "x1.script_calls", fed by this module. */
+void x1_script_debug_register_panels(void);
 
 #endif

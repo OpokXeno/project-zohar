@@ -1076,6 +1076,10 @@ endforeach()
 zohar_test(test_zbc test_zbc.cpp)
 zohar_test(test_zdbg_ui test_zdbg_ui.cpp)
 target_link_libraries(test_zdbg_ui PRIVATE zohar_imgui)
+# The script panels of the overlay against a made-up script machine's inspection table.
+zohar_test(test_zscript_inspect test_zscript_inspect.cpp)
+target_include_directories(test_zscript_inspect PRIVATE ${PROJECT_SOURCE_DIR}/base/infra/dbg)
+target_link_libraries(test_zscript_inspect PRIVATE zohar_imgui)
 add_test(NAME test_zscript_disasm
     COMMAND ${CMAKE_COMMAND} -DZSCRIPT=$<TARGET_FILE:zscript> -DPACK=${PROJECT_SOURCE_DIR}/out/x1/main.zpk
             -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_zscript_disasm.cmake)
