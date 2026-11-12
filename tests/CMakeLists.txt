@@ -1054,6 +1054,27 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_debug_world COMMAND test_x1_debug_world)
     set_tests_properties(test_x1_debug_world PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The lighting panel's actions on the game's records: each kind changed, restored bit for
+    # bit, a value the scene writes again noted and held, bad numbers refused.
+    add_executable(test_x1_debug_light test_x1_debug_light.c)
+    foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+        if(TARGET zohar_x1_${_unit})
+            target_link_libraries(test_x1_debug_light PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+        endif()
+    endforeach()
+    target_link_libraries(test_x1_debug_light PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    add_test(NAME test_x1_debug_light COMMAND test_x1_debug_light)
+    set_tests_properties(test_x1_debug_light PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The world layers of a battle in the program: a battle started from a field place, the
+    # units, the stage, the characters, the lights and the skeletons give shapes there.
+    if(TARGET zohar)
+        add_test(NAME x1_world_battle_layers COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar>
+                 -DPACK=${ZOHAR_X1_DATA_DIR}/main.zpk -DOUT=${CMAKE_CURRENT_BINARY_DIR}
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_x1_world_battle.cmake)
+        set_tests_properties(x1_world_battle_layers PROPERTIES SKIP_REGULAR_EXPRESSION "skipped: ")
+    endif()
+
     # The game's detectors: each fed the case that reports and the case that does not, switched
     # off and on; a stopped script reported once; the original's defects under their register
     # ids; the problems' texts in English and Spanish. No game data needed.

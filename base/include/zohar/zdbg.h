@@ -183,6 +183,17 @@ void zdbg_end_disabled(void);
 /* A button that asks the question with Yes and No before it acts. Returns true on Yes. */
 bool zdbg_confirm_button(const char *label, const char *question);
 
+/* ---- Value editors ---- */
+
+/* A slider from min to max, the value written with format ("%.2f"). Returns true while the
+ * reader changes the value. */
+bool zdbg_slider_float(const char *label, float *value, float min, float max, const char *format);
+/* A colour swatch with red, green and blue (1 is full) that opens a colour picker. Values above
+ * 1 are kept (a light may be brighter than white). Returns true while the reader changes it. */
+bool zdbg_color_edit3(const char *label, float rgb[3]);
+/* Puts the text on the system clipboard. */
+void zdbg_copy_text(const char *text);
+
 ZOHAR_EXTERN_C_END
 
 #endif

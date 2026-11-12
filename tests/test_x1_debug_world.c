@@ -132,7 +132,7 @@ int main(void) {
     zdbg_content_clear();
     zdbg_world_clear();
     x1_debug_world_register();
-    CHECK(zdbg_world_layer_count() == 5);
+    CHECK(zdbg_world_layer_count() == 16);
 
     /* Two characters in use. */
     memset(&x1_actor[0], 0, sizeof(x1_actor[0]));
@@ -170,6 +170,36 @@ int main(void) {
     printf("cf0230 area 1 -> %s\n", text);
     CHECK(strcmp(text, "cf0241:6 / cf0240:6") == 0);
     CHECK(x1_debug_world_exit_text(0, 2, text, sizeof(text)) == 0);
+
+    /* The other ground layers and the placement points of MC_VOK23: walls of the ground of other
+     * characters, enemy territories, footstep materials, floor lights and effect points. */
+    {
+        static const char *const more[6] = {"x1.npc_ground", "x1.enemy_ground", "x1.footsteps",
+                                            "x1.floor_lights", "x1.placements", "x1.lights"};
+        for (i = 0; i < 6; i++) {
+            ZdbgWorldStats s = measure(more[i]);
+            printf("MC_VOK23 cf0230 %-16s %d shapes\n", more[i], s.submitted);
+            CHECK(s.submitted >= 1);
+        }
+        CHECK(measure("x1.enemy_ground").submitted >= 50);
+        CHECK(measure("x1.floor_lights").submitted >= 10);
+        /* No script thread exists here: the player alone, free, gets a circle and a label. */
+        CHECK(measure("x1.script_actors").submitted == 2);
+        /* No actor has joint matrices here. */
+        CHECK(measure("x1.skeletons").submitted == 0);
+        CHECK(zdbg_world_layer_measure("x1.battle_units", &stats[0]) == Z_ERROR_UNSUPPORTED);
+    }
+
+    /* A battle: its stage (the position table of the battle overlay) and its layers. */
+    x1_GameLoopState.kind = GAME_MODE_BATTLE;
+    {
+        ZdbgWorldStats s = measure("x1.battle_stage");
+        printf("battle x1.battle_stage %d shapes\n", s.submitted);
+        CHECK(s.submitted >= 100); /* two crosses and a label per position, on both sides */
+        CHECK(zdbg_world_layer_measure("x1.walk_mesh", &stats[0]) == Z_ERROR_UNSUPPORTED);
+        CHECK(zdbg_world_layer_measure("x1.battle_units", &stats[0]) == Z_OK);
+    }
+    x1_GameLoopState.kind = GAME_MODE_CF_MAIN;
 
     /* Outside the field (the title's overlay) every layer is unavailable. */
     x1_overlay_load(2);

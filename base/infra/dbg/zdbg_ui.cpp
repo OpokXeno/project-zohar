@@ -346,3 +346,15 @@ void zdbg_plot_budget(const char *label, const float *values, int count, int off
     ImGui::GetWindowDrawList()->AddLine(ImVec2(low.x, y), ImVec2(high.x, y),
                                         ImGui::GetColorU32(state_colour(ZDBG_STATE_WARNING)), 1.0f);
 }
+
+bool zdbg_slider_float(const char *label, float *value, float min, float max, const char *format) {
+    return ImGui::SliderFloat(label, value, min, max, format ? format : "%.3f");
+}
+
+bool zdbg_color_edit3(const char *label, float rgb[3]) {
+    return ImGui::ColorEdit3(label, rgb, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
+}
+
+void zdbg_copy_text(const char *text) {
+    ImGui::SetClipboardText(text ? text : "");
+}

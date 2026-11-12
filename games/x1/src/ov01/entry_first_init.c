@@ -17,6 +17,7 @@
 #include "ov01/cmd.h"
 #include "ov01/snd.h"
 #include "x1_boot.h"
+#include "x1_debug_actions.h"
 #include "x1_frame.h"
 #include "x1_battle_pilot.h"
 #include "zohar/zr.h"
@@ -883,6 +884,8 @@ int x1_battleDisp(void) {
     case 1:
         x1_MBattleExec();
         x1_xglStudioFlushActiveCamera();
+        /* The port's lighting panel: values a tester holds are written again before the draw. */
+        x1_debug_light_frame();
         x1_mapDisp(x1_mapNoGet());
         x1_ACT_draw();
         x1_GameDrawShadow();

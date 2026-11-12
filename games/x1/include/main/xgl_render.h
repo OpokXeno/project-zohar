@@ -58,6 +58,7 @@ void x1_xglRenderCopyDisp2Draw(void);
 extern void x1_xglRenderGlobalFadeInit(void);
 extern void x1_xglRenderClearOff(void);
 void x1_xglRenderClearColor(u32 color);
+u32 x1_xglRenderClearColorGet(void);
 void x1_xglRenderDrawFlipPk(XglPacket *packet);
 
 #endif /* INCLUDE_MAIN_XGL_RENDER_H */

@@ -28,6 +28,14 @@ int x1_debug_gate(void);
  * game is doing instead ("an event holds the player"). Reads only. */
 const char *x1_debug_gate_wait_reason(void);
 
+/* The lighting panel's point in a frame (x1_debug_light.c): game.c's GameDrawSync and the
+ * battle's display call it after the frame's scripts ran and before the scene is drawn. It
+ * notes when the scene's own code changed a value the tester edited and, for the values the
+ * tester holds, writes the tester's value again. It returns at once while nothing was edited. */
+void x1_debug_light_frame(void);
+/* Registers the lighting panel and its actions (x1_debug_light.c). */
+void x1_debug_light_register(void);
+
 /* The condition of every gate action (ZdbgActionDesc.unavailable): null only while the gate runs
  * and no action took the frame yet. */
 const char *x1_debug_at_gate(void *user);

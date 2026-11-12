@@ -488,6 +488,7 @@ void x1_nmlModelDirectSendXtx(int modelId, void *data);
 struct ZrState;
 void x1_nmlModelDirectState(struct ZrState *state);
 void x1_nmlModelSetGlobalPointLightReset(void);
+int x1_nmlModelGetGlobalPointLight(unsigned int index, Vector4 *position, Vector4 *color);
 void x1_nmlModelSetFadeOutCancel(int frames);
 void x1_nmlModelSetMapLastInit(void);
 void x1_nmlModelSetFilter(int filter, float x1_start, float end);

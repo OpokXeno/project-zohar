@@ -1326,6 +1326,8 @@ void x1_GameDrawSync(void) {
     if (x1_GameLoopState.frame_hook != 0) {
         x1_GameLoopState.frame_hook(GAME_HOOK_DRAW_BEGIN);
     }
+    /* The port's lighting panel: values a tester holds are written again before the draw. */
+    x1_debug_light_frame();
     /* Scene passes in order: clear, map, actors, shadows, units, effects, movie and sound. */
     if (x1_GameLoopState.flags & GAME_FLAG_DRAW) {
         if (x1_GameLoopState.clear_callback != 0) {

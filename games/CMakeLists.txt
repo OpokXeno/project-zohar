@@ -69,7 +69,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_sources(zohar_x1_port PRIVATE x1/port/x1_scene_report.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_effect_probe.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_detectors.c x1/port/x1_detector_hooks.c)
-    target_sources(zohar_x1_port PRIVATE x1/port/x1_debug_world.c)
+    target_sources(zohar_x1_port PRIVATE x1/port/x1_debug_world.c x1/port/x1_debug_light.c)
     # The port's glue calls into the game's main unit and the other way round.
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_main)
     target_include_directories(zohar_x1_port PUBLIC x1/include)

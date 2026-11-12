@@ -13,6 +13,7 @@ void x1_debug_register(void) {
     x1_debug_tester_register();
     x1_detectors_register();
     x1_debug_world_register();
+    x1_debug_light_register();
     /* The script panels together, from the overlay's Layout menu. */
     zdbg_add_layout("scripts", "overlay.layout.scripts", "x1.script_threads,x1.script_debugger,x1.script_calls");
 }

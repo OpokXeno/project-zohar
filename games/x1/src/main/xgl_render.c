@@ -335,6 +335,13 @@ void x1_xglRenderClearColor(u32 color) {
     x1_ClearEnv.value.color_a = (color >> 24) & 0xff;
 }
 
+/* The clear colour as xglRenderClearColor takes it: red in the low byte, then green, blue and
+ * alpha. For the port's debug panels. */
+u32 x1_xglRenderClearColorGet(void) {
+    return (x1_ClearEnv.value.color_r & 0xff) | ((x1_ClearEnv.value.color_g & 0xff) << 8) |
+           ((x1_ClearEnv.value.color_b & 0xff) << 16) | ((x1_ClearEnv.value.color_a & 0xff) << 24);
+}
+
 /* Initializes ClearEnv: the full clear and the default black colour. */
 static void xglRenderClearEnvInit(void) {
     x1_xglRenderClearFrame();

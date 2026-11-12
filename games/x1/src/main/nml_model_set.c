@@ -2762,6 +2762,21 @@ void x1_nmlModelSetGlobalPointLightReset(void) {
     QuadwordZeroMatrix(s_inGblPointC);
 }
 
+/* For the port's debug drawing: global point light index (0 to 2) as the setters above keep it,
+ * the colour as given to them (the stored colour is 128 times larger). Returns whether the
+ * global point lights are on. Reads only. */
+int x1_nmlModelGetGlobalPointLight(unsigned int index, Vector4 *position, Vector4 *color) {
+    if (index >= NML_POINT_LIGHT_MAX) {
+        return 0;
+    }
+    *position = s_inGblPointP[index];
+    color->x = s_inGblPointC[index].x / 128.0f;
+    color->y = s_inGblPointC[index].y / 128.0f;
+    color->z = s_inGblPointC[index].z / 128.0f;
+    color->w = s_inGblPointC[index].w;
+    return (x1_s_inLayout.fields.render_status & NML_RENDER_GLOBAL_POINT_LIGHT) != 0;
+}
+
 void x1_nmlModelSetPointLight(unsigned int index, const Vector4 *position, const Vector4 *color) {
     if (index < NML_POINT_LIGHT_MAX) {
         QuadwordCopy(&x1_s_inLayout.fields.pointPosition[index], position);
