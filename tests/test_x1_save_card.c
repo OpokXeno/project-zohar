@@ -1,7 +1,7 @@
 /* The first game's saves on the console's memory cards (x1_save_card.h), on a synthetic save
  * block and a synthetic icon template that the test builds itself:
  *   - the folder names of the slots and the block check of the save screen (size, version 3,
- *     the checksum of docs/formats/x1-save-block.md)
+ *     the checksum of docs/x1/save-block.md)
  *   - slot to .psu to slot and slot to card image to slot, the block identical, the folder's
  *     files and the slot number in the icon title as the game writes them
  *   - an import that would replace a save only with overwrite, a folder of another game left
@@ -45,7 +45,7 @@ static void put_u64(unsigned char *p, unsigned long long v) {
     put_u32(p + 4, (unsigned int)(v >> 32));
 }
 
-/* The checksum as docs/formats/x1-save-block.md gives it. */
+/* The checksum as docs/x1/save-block.md gives it. */
 static long long checksum_formula(const unsigned char *bytes) {
     unsigned long long sum = 0;
     int i;

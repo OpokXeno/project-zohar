@@ -9,7 +9,7 @@
  *   - a save of a new game (TitleGameInit, a party, money, items, flags, a map): the screen
  *     takes the thumbnail of the picture on screen, lists the empty slots of MEMORY CARD
  *     slot 1, saves to the first one after the confirmation and shows it in the list
- *   - the slot file: every field that docs/formats/x1-save-block.md lists for the save screen
+ *   - the slot file: every field that docs/x1/save-block.md lists for the save screen
  *     (version, checksum by the documented formula, save count, map, scenario rank, date,
  *     play time, party state, character 3's level byte, money, thumbnail) against the state saved,
  *     and the JPEG thumbnail decodes to a picture of the screen that was shown
@@ -410,7 +410,7 @@ static short block_s16(const unsigned char *block, int offset) {
     return value;
 }
 
-/* The checksum as docs/formats/x1-save-block.md gives it. */
+/* The checksum as docs/x1/save-block.md gives it. */
 static long long checksum_formula(const unsigned char *block) {
     long long sum = 0;
     int i;

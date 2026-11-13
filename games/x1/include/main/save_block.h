@@ -7,7 +7,7 @@
  * The layout of the save block (x1_SaveData, MC_SAVE_DATA_SIZE bytes), which the memory card
  * module writes and reads as one piece. The block is the original's byte for byte, so that a
  * save of the original game can be read: every field has a fixed width and a fixed offset and
- * nothing in it is an address. docs/formats/x1-save-block.md lists the fields. The game keeps
+ * nothing in it is an address. docs/x1/save-block.md lists the fields. The game keeps
  * some of its state in the block all the time (the flags, the party state, the mail state and
  * the minigame blocks) and copies the rest in at save time (GamePushSaveDataUser).
  *

@@ -25,8 +25,7 @@ Inside it:
   data/x1/main.zpk      the game files converted from your disc
   data/x1/render.zpk    pictures, fonts and models decoded for drawing
   data/x1/saves/        your saves
-  config/settings.toml  your settings (only the values you changed)
-  cache/                files the program can make again
+  config/settings.toml  your settings (a setting you did not change is a comment)
 
 Portable use: an empty file named portable.txt beside the program makes the
 program's own folder the user folder, so that everything stays in the folder
@@ -38,9 +37,8 @@ run.
 -----------------------
 
 Run the converter from a terminal in the folder of this archive, with your disc
-image and the game folder inside the user folder. The converter does not make
-that folder: make it first (Linux and macOS: mkdir -p "<folder>", Windows:
-mkdir "<folder>").
+image and the game folder inside the user folder. The converter makes that
+folder when it is not there.
 
   Linux     ./zconv convert /path/to/your-disc.iso ~/.local/share/zohar/data/x1
   Windows   zconv.exe convert C:\path\to\your-disc.iso "%APPDATA%\zohar\data\x1"
@@ -51,9 +49,8 @@ verifies it by reading it back, and then writes render.zpk. It can be stopped:
 a second run continues where the first one ended.
 An unknown or modified disc is refused (zconv identify <disc> tells what it is).
 
-The launcher's "Add disc" screen also converts a disc. After it, run
-  zconv twins <user folder>/data/x1/main.zpk <user folder>/data/x1
-once, to write render.zpk beside main.zpk.
+The launcher's "Add disc" screen does the same conversion and writes both
+files.
 
 Saves of a memory card image, a folder card or a .psu file can be copied into
 the program's slots with

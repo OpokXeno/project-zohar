@@ -2,7 +2,7 @@
  * (main/party.c, main/data.c), against the converted pack.
  *
  * What is checked:
- *   - the layout: the offsets and sizes that docs/formats/x1-save-block.md lists, the width of the
+ *   - the layout: the offsets and sizes that docs/x1/save-block.md lists, the width of the
  *     fields the block holds (no field is the size of a pointer), the alignment of its 64-bit fields
  *   - a new game: PartyDataInit on a block full of a marker byte. Every documented value is there,
  *     the two data files it reads (tecinit.bin and skilldat.bin) are copied as the original

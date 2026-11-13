@@ -45,7 +45,7 @@ typedef union SaveDataVersions {
 
 /*
  * The save block (x1_SaveData, MC_SAVE_DATA_SIZE bytes) with the fields that the save screen
- * reads and writes. The offsets are those of main/save_block.h and docs/formats/x1-save-block.md.
+ * reads and writes. The offsets are those of main/save_block.h and docs/x1/save-block.md.
  * The block has no address in it, so the record is the same on every host. The staging copy
  * FileSaveData, which each slot is read into, is one of these records too.
  */
