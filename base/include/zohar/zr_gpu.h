@@ -108,6 +108,11 @@ typedef struct ZrGpuPipelineDesc {
     uint8_t outputs;
     uint8_t output_write;
     uint8_t output_source;
+    /* 1: the fragment stage lights each pixel (ZrGpuLighting): it reads a ZrGpuSurface per vertex
+     * like a draw with ZR_GPU_OUTPUT_VERTEX, and the draw names its record in
+     * ZrGpuDrawParams.lighting. Only where zr_gpu_lighting_supported says so. Not for the debug
+     * views. */
+    uint8_t lighting;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -162,7 +167,9 @@ typedef struct ZrGpuSurface {
      * in lane w. */
     int16_t normal[4];
     /* The color the texture function takes in place of the vertex's lit color for the base color
-     * output, red, green and blue with 128 for 1.0 as the vertex colors. Lane w is not read. */
+     * output, red, green and blue with 128 for 1.0 as the vertex colors. A draw lit per pixel
+     * (ZrGpuPipelineDesc.lighting) takes the vertex color itself here, before the material color,
+     * which its record holds. Lane w is not read. */
     uint8_t base_color[4];
     uint32_t id[2]; /* the identity of the vertex's object, low word first */
 } ZrGpuSurface;
@@ -196,7 +203,52 @@ typedef struct ZrGpuDrawParams {
     /* The texture is a target, which stores alpha with 1.0 for the original's 128 (an image
      * stores the original's byte). Its alpha is brought to the original's scale. */
     uint8_t texture_is_target;
+    /* For a pipeline with ZrGpuPipelineDesc.lighting: n names the record n - 1 of those given with
+     * zr_gpu_lighting since the last flush or present. */
+    uint32_t lighting;
 } ZrGpuDrawParams;
+
+/* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
+ * zr_scene.h, with their point lights) evaluated for each pixel instead of each vertex, from the
+ * world position and the normal of the pixel's surface (its vertices' ZrGpuSurface, the normal
+ * interpolated and brought to length 1) and the vertex color c (ZrGpuSurface.base_color). The
+ * result takes the place of the vertex color's red, green and blue in the texture function, its
+ * lanes clamped to 0 to 255; the alpha stays the vertex's. Everything is in the world.
+ *   D = ((w0 C0 + w1 C1) + w2 C2) M + A, wk = max(0, n . Lk)
+ *   P = (u0 E0 + u1 E1 + u2 E2) s, uk = max(0, n . ok) / (ok . ok), ok from the pixel to point k
+ *   m = 2 n (n . t) - t with t the unit direction to the camera, qk = max(0, m . Lk) squared
+ *   `squarings` times, H = (q0 C0 + q1 C1) + q2 C2, S the specular color times the highlight scale
+ * and each program combines them as the vertex program of the same name does (zr_scene.cpp). */
+enum {
+    ZR_GPU_LIGHT_PROGRAM_LIGHT = 0,          /* P + D c */
+    ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT = 1,      /* the highlight program */
+    ZR_GPU_LIGHT_PROGRAM_TWO_STRIPS = 2,     /* the first strip of the two-strip program */
+    ZR_GPU_LIGHT_PROGRAM_REFLECTION = 3,     /* the first strip of the reflection program */
+    ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT_STRIP = 4 /* the second strip of the two-strip program: H S c */
+};
+enum {
+    ZR_GPU_LIGHT_POINTS = 1 << 0,      /* the point lights take part (the families ADD and ADD_ENV) */
+    ZR_GPU_LIGHT_ADD_RIGID = 1 << 1,   /* the programs of the rigid ADD family */
+    ZR_GPU_LIGHT_ADD_SKINNED = 1 << 2, /* the programs of the skinned ADD_ENV family */
+    ZR_GPU_LIGHT_FRONT = 1 << 3        /* the front face programs of the rigid ADD family */
+};
+typedef struct ZrGpuLighting {
+    float direction[3][4]; /* unit vectors from a surface toward each directional light */
+    float color[3][4];     /* their colors, 1.0 full */
+    float ambient[4];
+    float point_position[3][4];
+    float point_color[3][4]; /* 128 is full intensity at distance 1 */
+    /* The material color times the multiply color, M, and in lane w the scale s of the point
+     * lights: distances in the space the vertex stage lit in are those of the world over s. */
+    float material[4];
+    float specular[4];       /* S */
+    float specular_color[4]; /* the specular color alone (the front face programs' strip) */
+    float camera[4];         /* the camera's position */
+    uint32_t program;        /* ZR_GPU_LIGHT_PROGRAM_ */
+    uint32_t flags;          /* ZR_GPU_LIGHT_ */
+    uint32_t point_count;    /* 0 to 3 */
+    uint32_t squarings;
+} ZrGpuLighting;
 
 typedef struct ZrGpuClear {
     bool clear_color, clear_depth, clear_mask;
@@ -329,6 +381,13 @@ void zr_gpu_pass_begin_outputs(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture
  * their formats and a pipeline once per set. Never on the OpenGL path. ZOHAR_GPU_OUTPUTS=0 in the
  * environment says no (for tests of the path without them). */
 bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs);
+/* Whether the device can draw with per-pixel lighting (ZrGpuPipelineDesc.lighting): it tries a
+ * pipeline once. Never on the OpenGL path. */
+bool zr_gpu_lighting_supported(ZrGpuDevice *d);
+/* Adds lighting records for the draws recorded until the next flush or present, copied, and
+ * returns the number of records given before them: a draw names record i of these with
+ * ZrGpuDrawParams.lighting = returned + i + 1. */
+uint32_t zr_gpu_lighting(ZrGpuDevice *d, const ZrGpuLighting *records, uint32_t count);
 void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_vertex,
                  uint32_t count, const ZrGpuDrawParams *params);
 /* Like zr_gpu_draw with the vertices that count indices of the index stream name, from first_index on. */

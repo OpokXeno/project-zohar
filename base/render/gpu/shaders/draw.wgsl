@@ -7,6 +7,7 @@ struct Draw {
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
     flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
+    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel
 }
 
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -138,7 +139,11 @@ fn texel_of(uv: vec2f) -> vec4f {
 // before light in place of their color, without the alpha the highlight functions add, the fog
 // and the factors of the blend. Alpha 1 says that a surface wrote it.
 fn base_color_of(in: VertexOutputs, texel: vec4f) -> vec4f {
-    let cf = in.base.rgb * 255.0;
+    return base_color_from(in.base.rgb * 255.0, texel);
+}
+
+// base_color_of with the color before light given, cf on the scale 0 to 255.
+fn base_color_from(cf: vec3f, texel: vec4f) -> vec4f {
     var rgb = cf;
     if (draw.flags.x != 0u) {
         let ct = texel.rgb * 255.0;

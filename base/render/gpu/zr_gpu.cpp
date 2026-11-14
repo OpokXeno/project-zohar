@@ -23,6 +23,7 @@
 #include <vector>
 
 extern const char zr_gpu_shader_draw[];
+extern const char zr_gpu_shader_lighting[];
 extern const char zr_gpu_shader_present[];
 extern const char zr_gpu_shader_views[];
 
@@ -40,7 +41,8 @@ struct DrawUniform {
     float fog_color[4];
     uint32_t modes[4];
     uint32_t flags[4];
-    float space[4]; /* target pixels per unit of the drawing space, x and y */
+    float space[4];    /* target pixels per unit of the drawing space, x and y */
+    uint32_t light[4]; /* the draw's lighting record in lane 0 (ZrGpuDrawParams.lighting - 1) */
 };
 
 /* The presentation pass's parameters (struct Blit of present.wgsl). */
@@ -150,6 +152,7 @@ struct ZrGpuPipeline {
     bool uses_reference = false; /* the mask test or write reads the stencil reference */
     bool uses_constant = false;
     bool reads_surface = false; /* the vertex stage reads a ZrGpuSurface per vertex */
+    bool lit = false;           /* the fragment stage lights each pixel and reads the lighting records */
 };
 
 struct ZrGpuDevice {
@@ -185,6 +188,19 @@ struct ZrGpuDevice {
      * whether a set can be drawn: 0 not tried, 1 yes, -1 no. */
     WGPUShaderModule output_shaders[kOutputSets] = {};
     int output_support[kOutputSets] = {};
+    /* Per-pixel lighting: the draw programs that light each pixel, without extra outputs and per
+     * set of them (made on first use), the group of the lighting records and the layout of the
+     * pipelines that take it, the records of this encode and their buffer, and whether the device
+     * can draw so: 0 not tried, 1 yes, -1 no. */
+    WGPUShaderModule lit_shader = nullptr;
+    WGPUShaderModule lit_output_shaders[kOutputSets] = {};
+    WGPUBindGroupLayout lighting_layout = nullptr;
+    WGPUPipelineLayout lit_layout = nullptr;
+    std::vector<ZrGpuLighting> lighting;
+    WGPUBuffer lighting_buffer = nullptr;
+    uint64_t lighting_capacity = 0;
+    WGPUBindGroup lighting_group = nullptr;
+    int lighting_support = 0;
     WGPUBindGroupLayout uniform_layout = nullptr, texture_layout = nullptr, ui_uniform_layout = nullptr,
                         blit_uniform_layout = nullptr;
     WGPUPipelineLayout draw_layout = nullptr, blit_layout = nullptr, ui_layout = nullptr;
@@ -460,6 +476,7 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     key = key * kOutputSets + static_cast<uint64_t>(outputs);
     key = key * kOutputSets + static_cast<uint64_t>(written);
     key = key * 2 + (written && desc.output_source == ZR_GPU_OUTPUT_VERTEX ? 1 : 0);
+    key = key * 2 + (desc.lighting && desc.view == ZR_GPU_VIEW_NONE ? 1 : 0);
     return key;
 }
 
@@ -493,6 +510,51 @@ std::string draw_source(ZrGpuDevice *d) {
         replace("@group(1)", "@group(0)");
     }
     return source;
+}
+
+/* The draw program with the per-pixel lighting after it (lighting.wgsl), whose records are the
+ * group after the draw program's own. */
+std::string lighting_source(ZrGpuDevice *d) {
+    std::string lighting = zr_gpu_shader_lighting;
+    if (d->immediates) {
+        const char *from = "@group(2)";
+        for (size_t at = lighting.find(from); at != std::string::npos; at = lighting.find(from, at))
+            lighting.replace(at, std::strlen(from), "@group(1)");
+    }
+    return draw_source(d) + "\n" + lighting;
+}
+
+/* The group layout of the lighting records and the layout of the pipelines that take them: the
+ * draw program's groups and the records' after them. */
+void make_lighting_layouts(ZrGpuDevice *d) {
+    if (d->lit_layout)
+        return;
+    WGPUBindGroupLayoutEntry entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+    entry.binding = 0;
+    entry.visibility = WGPUShaderStage_Fragment;
+    entry.buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+    entry.buffer.minBindingSize = sizeof(ZrGpuLighting);
+    WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    layout_desc.entryCount = 1;
+    layout_desc.entries = &entry;
+    d->lighting_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
+    WGPUBindGroupLayout groups[3] = {d->uniform_layout, d->texture_layout, d->lighting_layout};
+    WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+    pl.bindGroupLayoutCount = 3;
+    pl.bindGroupLayouts = groups;
+    if (d->immediates) {
+        pl.bindGroupLayoutCount = 2;
+        pl.bindGroupLayouts = groups + 1;
+        pl.immediateSize = sizeof(DrawUniform);
+    }
+    d->lit_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+}
+
+/* The program of the draws lit per pixel without extra outputs: fs_lit. */
+WGPUShaderModule lit_shader(ZrGpuDevice *d) {
+    if (!d->lit_shader)
+        d->lit_shader = make_shader(d, lighting_source(d).c_str(), "draw lit");
+    return d->lit_shader;
 }
 
 /* The fragment stage of a debug view: the draw program's own computation of the pixel (texture
@@ -553,12 +615,14 @@ WGPUShaderModule view_shader(ZrGpuDevice *d, int view) {
 
 /* The program of the passes with a set of extra outputs: the draw program with two fragment
  * stages that write the picture's color, as fs_main does, and the outputs of the set. fs_outputs
- * writes the motion from the vertices' ZrGpuSurface (vs_outputs) and zero to the other kinds,
- * fs_zero writes zero to every output. */
-WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs) {
+ * writes every output of the set from the vertices' ZrGpuSurface (vs_outputs), fs_zero writes zero
+ * to every output. lit: the picture's color is lit per pixel (lighting.wgsl), and both stages
+ * take the vertices' ZrGpuSurface. */
+WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
     outputs &= kOutputSets - 1;
-    if (d->output_shaders[outputs])
-        return d->output_shaders[outputs];
+    WGPUShaderModule &made = lit ? d->lit_output_shaders[outputs] : d->output_shaders[outputs];
+    if (made)
+        return made;
     static const char *const kField[ZR_GPU_OUTPUT_KINDS] = {"motion: vec2f", "normal: vec4f", "base_color: vec4f",
                                                             "id: vec2u"};
     static const char *const kZero[ZR_GPU_OUTPUT_KINDS] = {"o.motion = vec2f(0.0);", "o.normal = vec4f(0.0);",
@@ -566,6 +630,7 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs) {
     static const char *const kValue[ZR_GPU_OUTPUT_KINDS] = {
         "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = base_color_of(in, texel);",
         "o.id = in.id;"};
+    static const char kLitBase[] = "o.base_color = base_color_from(lit_base(in), texel);";
     std::string fields = "struct Outputs {\n    @location(0) color: vec4f,\n";
     std::string zeros, values;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
@@ -573,21 +638,22 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs) {
             continue;
         fields += "    @location(" + std::to_string(1 + k) + ") " + kField[k] + ",\n";
         zeros += std::string("    ") + kZero[k] + "\n";
-        values += std::string("    ") + kValue[k] + "\n";
+        values += std::string("    ") + (lit && k == ZR_GPU_OUTPUT_BASE_COLOR ? kLitBase : kValue[k]) + "\n";
     }
     fields += "}\n";
+    const char *const color = lit ? "    o.color = draw_color(lit_vertex(in));\n"
+                                  : "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog));\n";
     std::string source =
-        draw_source(d) + "\n" + fields +
+        (lit ? lighting_source(d) : draw_source(d)) + "\n" + fields +
         "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n" +
         /* The sample and the derivatives come before draw_color, whose test may discard. */
         ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv);\n" : "") +
         ((outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
-        "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog));\n" + values + "    return o;\n}\n" +
-        "\n@fragment\nfn fs_zero(in: VertexOut) -> Outputs {\n    var o: Outputs;\n"
-        "    o.color = draw_color(in);\n" +
-        zeros + "    return o;\n}\n";
-    d->output_shaders[outputs] = make_shader(d, source.c_str(), "draw outputs");
-    return d->output_shaders[outputs];
+        color + values + "    return o;\n}\n" + "\n@fragment\nfn fs_zero(in: " + (lit ? "VertexOutputs" : "VertexOut") +
+        ") -> Outputs {\n    var o: Outputs;\n" + (lit ? color : "    o.color = draw_color(in);\n") + zeros +
+        "    return o;\n}\n";
+    made = make_shader(d, source.c_str(), lit ? "draw lit outputs" : "draw outputs");
+    return made;
 }
 
 WGPUTextureFormat library_format(int format) {
@@ -689,6 +755,10 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     const int outputs = desc.view == ZR_GPU_VIEW_NONE ? desc.outputs & (kOutputSets - 1) : 0;
     const int written = desc.output_write & outputs;
     const bool motion = written && desc.output_source == ZR_GPU_OUTPUT_VERTEX;
+    /* A draw lit per pixel reads its vertices' ZrGpuSurface whatever it writes. */
+    const bool lit = desc.lighting && desc.view == ZR_GPU_VIEW_NONE;
+    if (lit)
+        make_lighting_layouts(d);
     WGPUColorTargetState targets[1 + ZR_GPU_OUTPUT_KINDS];
     targets[0] = target;
     uint32_t target_count = 1;
@@ -707,14 +777,19 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
         t.writeMask = (written & (1 << k)) ? WGPUColorWriteMask_All : WGPUColorWriteMask_None;
     }
     WGPUShaderModule fragment_module = module;
-    p->reads_surface = motion;
+    p->reads_surface = motion || lit;
+    p->lit = lit;
     if (written) {
-        fragment_module = output_shader(d, outputs);
+        fragment_module = output_shader(d, outputs, lit);
         fragment_entry = motion ? "fs_outputs" : "fs_zero";
         /* Both stages from the one program: the OpenGL path links them by the program. */
         module = fragment_module;
-        if (motion)
+        if (motion || lit)
             vertex_entry = "vs_outputs";
+    } else if (lit) {
+        fragment_module = module = lit_shader(d);
+        fragment_entry = "fs_lit";
+        vertex_entry = "vs_outputs";
     }
     WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
     fragment.module = fragment_module;
@@ -756,10 +831,10 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     }
 
     WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
-    pd.layout = d->draw_layout;
+    pd.layout = lit ? d->lit_layout : d->draw_layout;
     pd.vertex.module = module;
     pd.vertex.entryPoint = sv(vertex_entry);
-    pd.vertex.bufferCount = motion ? 2 : 1;
+    pd.vertex.bufferCount = p->reads_surface ? 2 : 1;
     pd.vertex.buffers = vertex_layouts;
     WGPUPrimitiveStateExtras lines = {};
     if (desc.polygon_lines && d->polygon_lines && desc.topology % 3 == ZR_TOPOLOGY_TRIANGLES) {
@@ -1191,6 +1266,28 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
     }
 
+    /* The lighting records of this encode, in a storage buffer of their own. */
+    if (!d->lighting.empty() && d->lighting_layout) {
+        const uint64_t bytes = d->lighting.size() * sizeof(ZrGpuLighting);
+        const uint64_t before = d->lighting_capacity;
+        grow_buffer(d, &d->lighting_buffer, &d->lighting_capacity, bytes, WGPUBufferUsage_Storage);
+        if (d->lighting_capacity != before || !d->lighting_group) {
+            if (d->lighting_group)
+                wgpuBindGroupRelease(d->lighting_group);
+            WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
+            entry.binding = 0;
+            entry.buffer = d->lighting_buffer;
+            entry.size = d->lighting_capacity;
+            WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+            group_desc.layout = d->lighting_layout;
+            group_desc.entryCount = 1;
+            group_desc.entries = &entry;
+            d->lighting_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+        }
+        write_buffer(d->queue, d->lighting_buffer, 0, d->lighting.data(), static_cast<size_t>(bytes));
+        stats.uniform_bytes += bytes;
+    }
+
     WGPURenderPassEncoder pass = nullptr;
     int pass_width = 0, pass_height = 0;
     /* What the pass has bound. A new pass starts with nothing known. */
@@ -1202,6 +1299,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     int bound_scissor[4] = {};
     int span_slot = -1; /* the slot of a span begun in this encode */
     bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
+    bool lighting_bound = false;
     for (const Cmd &cmd : d->commands) {
         switch (cmd.type) {
         case CmdType::PassBegin: {
@@ -1250,6 +1348,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             bound_pipeline = nullptr;
             bound_texture = nullptr;
             stencil_known = constant_known = uniform_known = scissor_known = false;
+            lighting_bound = false;
             if (d->vertex_stream.buffer)
                 wgpuRenderPassEncoderSetVertexBuffer(pass, 0, d->vertex_stream.buffer, 0, WGPU_WHOLE_SIZE);
             if (d->index_stream.buffer)
@@ -1337,6 +1436,15 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 wgpuRenderPassEncoderSetBindGroup(pass, d->immediates ? 0 : 1, group, 0, nullptr);
                 bound_texture = group;
                 stats.bind_group_sets++;
+            }
+            if (cmd.pipeline->lit) {
+                if (!d->lighting_group)
+                    break; /* no record was given: the draw cannot be lit */
+                if (!lighting_bound) {
+                    wgpuRenderPassEncoderSetBindGroup(pass, d->immediates ? 1 : 2, d->lighting_group, 0, nullptr);
+                    lighting_bound = true;
+                    stats.bind_group_sets++;
+                }
             }
             int sx = 0, sy = 0, sw = pass_width, sh = pass_height;
             if (cmd.scissor) {
@@ -1429,6 +1537,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         s->used = s->given = 0;
     d->uniforms.clear();
     d->uniform_index.clear();
+    d->lighting.clear();
 }
 
 /* Frames the device may work on while the next ones are recorded. */
@@ -1833,6 +1942,20 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             if (module)
                 wgpuShaderModuleRelease(module);
         }
+        for (WGPUShaderModule module : d->lit_output_shaders) {
+            if (module)
+                wgpuShaderModuleRelease(module);
+        }
+        if (d->lit_shader)
+            wgpuShaderModuleRelease(d->lit_shader);
+        if (d->lighting_group)
+            wgpuBindGroupRelease(d->lighting_group);
+        if (d->lighting_buffer)
+            wgpuBufferRelease(d->lighting_buffer);
+        if (d->lit_layout)
+            wgpuPipelineLayoutRelease(d->lit_layout);
+        if (d->lighting_layout)
+            wgpuBindGroupLayoutRelease(d->lighting_layout);
         for (WGPUShaderModule module : d->view_shaders) {
             if (module)
                 wgpuShaderModuleRelease(module);
@@ -2237,6 +2360,45 @@ bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs) {
     return true;
 }
 
+bool zr_gpu_lighting_supported(ZrGpuDevice *d) {
+    if (d->lighting_support != 0)
+        return d->lighting_support > 0;
+    d->lighting_support = -1;
+    /* The OpenGL path stays with the lighting of the vertex stage. */
+    if (std::strncmp(d->info.backend, "opengl", 6) == 0 || d->compute.max_storage_buffers == 0)
+        return false;
+    ZrGpuPipelineDesc desc = {};
+    desc.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+    desc.has_depth = 1;
+    desc.depth_write = 1;
+    desc.lighting = 1;
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+    const bool made = zr_gpu_pipeline_get(d, &desc)->pipeline != nullptr;
+    if (!scope_passed(d) || !made) {
+        auto it = d->pipelines.find(pipeline_key(desc));
+        if (it != d->pipelines.end()) {
+            delete it->second;
+            d->pipelines.erase(it);
+        }
+        auto handle = d->handles.find(handle_key(desc));
+        if (handle != d->handles.end()) {
+            if (handle->second)
+                wgpuRenderPipelineRelease(handle->second);
+            d->handles.erase(handle);
+        }
+        zlog_write(log_channel(), ZLOG_WARN, "per-pixel lighting cannot be drawn on this device");
+        return false;
+    }
+    d->lighting_support = 1;
+    return true;
+}
+
+uint32_t zr_gpu_lighting(ZrGpuDevice *d, const ZrGpuLighting *records, uint32_t count) {
+    const uint32_t first = static_cast<uint32_t>(d->lighting.size());
+    d->lighting.insert(d->lighting.end(), records, records + count);
+    return first;
+}
+
 namespace {
 
 void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, bool indexed, uint32_t first,
@@ -2291,6 +2453,12 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[2] = params->alpha_test_invert;
     u.flags[3] = params->premultiply;
     u.fog_color[3] = params->fix / 128.0f;
+    if (p->lit) {
+        /* A lit draw without a record of this encode is not drawn. */
+        if (params->lighting == 0 || params->lighting > d->lighting.size())
+            return;
+        u.light[0] = params->lighting - 1;
+    }
     d->stats.draws_recorded++;
     Cmd cmd;
     cmd.type = CmdType::Draw;
