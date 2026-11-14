@@ -27,15 +27,18 @@
 //
 // Output per vertex: the device vertex of zr_frame.cpp's convert (x / 16, y / 16, z, q, u, v,
 // the color bytes, fog / 255), the vertex of its second strip where the run has one, the
-// position after the shape blend and the joints for the face test of the triangle pass, and a
-// flag word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a
-// triangle, the run's index from bit 3 on.
+// position after the shape blend and the joints for the face test of the triangle pass, a flag
+// word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, the
+// run's index from bit 3 on, and the vertex's position in the frame before (ZrGpuMotion: x, y and
+// q, q 0 for none) for the motion output, with the second strip's vertex too. The position in the
+// frame before is the vertex's own position for now: its motion is zero.
 
 @group(0) @binding(0) var<storage, read> P: array<u32>;
 @group(0) @binding(1) var<storage, read> A: array<u32>;
 @group(0) @binding(2) var<storage, read_write> V: array<u32>;
 @group(0) @binding(3) var<storage, read_write> F: array<u32>;
 @group(0) @binding(4) var<storage, read_write> W: array<u32>;
+@group(0) @binding(5) var<storage, read_write> M: array<u32>;
 
 // The header of P: where each table starts, in words, and the counts (zr_vstage.h).
 const H_ITEMS: u32 = 1u;
@@ -281,6 +284,13 @@ fn put_vertex(at: u32, words: array<u32, 8>) {
     }
 }
 
+// The position of the frame before of an output vertex: x, y and q as their bit patterns.
+fn put_motion(at: u32, x: u32, y: u32, q: u32) {
+    M[at * 3u] = x;
+    M[at * 3u + 1u] = y;
+    M[at * 3u + 2u] = q;
+}
+
 @compute @workgroup_size(64)
 fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>,
                @builtin(num_workgroups) groups: vec3<u32>) {
@@ -366,8 +376,10 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     if (!inside) {
         var nothing: array<u32, 8>;
         put_vertex(v, nothing);
+        put_motion(v, 0u, 0u, 0u);
         if (second != NONE) {
             put_vertex(P[H_VERTICES] + second + i, nothing);
+            put_motion(P[H_VERTICES] + second + i, 0u, 0u, 0u);
         }
         F[v] = flag_word | 1u;
         return;
@@ -655,6 +667,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     out[6] = rgba;
     out[7] = P[P[H_FOG] + fog_byte];
     put_vertex(v, out);
+    put_motion(v, out[0], out[1], out[3]);
     F[v] = flag_word;
 
     // The second strip: the same vertex with the highlight's color, or with the reflection's
@@ -683,5 +696,6 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             out[6] = P[M + M_REFLECTION_COLOR];
         }
         put_vertex(P[H_VERTICES] + second + i, out);
+        put_motion(P[H_VERTICES] + second + i, out[0], out[1], out[3]);
     }
 }

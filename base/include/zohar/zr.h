@@ -290,6 +290,12 @@ enum {
  * screenshots. */
 int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out);
 int zr_target_size(ZrContext *c, int source, int index, int *width, int *height);
+/* Reads the extra output of a kind (ZR_GPU_OUTPUT_ of zr_gpu.h) that the frame executed last left
+ * beside the game target: its pixels as stored, zr_gpu_format_bytes of the kind's format each, row
+ * by row from the top, at the game target's size. With out null, only the size. Waits for
+ * submitted frames first. Z_ERROR_UNSUPPORTED when the game target has no output of that kind.
+ * For tests and debug pictures. */
+int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void *out);
 
 /* The auxiliary target: between begin and end the frame's clears and draws (2D and scene) go
  * to an off-screen target of the given size, in that target's own pixel coordinates (at a raised

@@ -278,6 +278,9 @@ uint64_t next_serial(Context *c);
 void execute_before(Context *c, Frame *f);
 /* The buffers the frame's card draws read. */
 void draw_buffers(Context *c, ZrGpuBuffer **vertices, ZrGpuBuffer **indices);
+/* The ZrGpuMotion of the card's output vertices, at their places: the vertex pass writes each
+ * vertex's position in the frame before. */
+ZrGpuBuffer *motion_buffer(Context *c);
 /* After the frame's work was submitted: the comparison of a compare frame (it waits for the card). */
 void execute_after(Context *c, Frame *f);
 
@@ -326,9 +329,11 @@ zr_vstage::Frame *zr_frame_vstage(ZrFrame *f);
 void zr_frame_scene_state(ZrFrame *f, const ZrState *state);
 /* A scene draw on the processor: zr_2d_indexed with the scene's state. xy, when not null, gives
  * each vertex's x and y in pixels of the drawing space with their whole fraction, in place of the
- * sixteenths of the vertices (zr_frame_unsnapped). */
+ * sixteenths of the vertices (zr_frame_unsnapped). previous, when not null, gives each vertex's
+ * position in the frame before (ZrGpuMotion), which the draw writes to the motion output; without
+ * it the vertices have none. */
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy = nullptr);
+                            int index_count, const float *xy = nullptr, const ZrGpuMotion *previous = nullptr);
 /* Whether the frame's game target is larger or smaller than the drawing space (a raised internal
  * resolution): its scene positions keep their fraction instead of the original's sixteenths of a
  * pixel, which would place geometry on a grid coarser than the target's pixels. */

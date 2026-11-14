@@ -77,6 +77,7 @@ struct ImageOp {
 /* The arrays of a frame, kept for the next frames when it is freed. */
 struct FrameArrays {
     std::vector<ZrGpuVertex> vertices;
+    std::vector<ZrGpuMotion> motion;
     std::vector<uint32_t> indices; /* into vertices */
     std::vector<Cmd> commands;
 };
@@ -131,6 +132,9 @@ struct ZrImage {
 struct ZrFrame {
     ZrContext *context = nullptr;
     std::vector<ZrGpuVertex> vertices;
+    /* The ZrGpuMotion of the vertices, from the first to the last scene vertex (zero for the 2D
+     * vertices among them): what the scene draws write to the motion output. */
+    std::vector<ZrGpuMotion> motion;
     std::vector<uint32_t> indices;
     std::vector<Cmd> commands;
     std::vector<ImageOp> image_ops;
@@ -176,6 +180,11 @@ struct ZrContext {
     int window_width = 0, window_height = 0;
     ZrGpuTexture *targets[2] = {};
     ZrGpuTexture *depth = nullptr;
+    /* The extra outputs of the game target (zr_gpu.h), one texture per kind of output_set and
+     * null for the others: per-pixel data of the surfaces the scene draws leave in the picture.
+     * The set is chosen once, from what the device can draw: the motion. */
+    ZrGpuTexture *outputs[ZR_GPU_OUTPUT_KINDS] = {};
+    int output_set = -1; /* -1 before the first target */
     /* Made on first use at the game target's size. */
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
     /* The game target's size now (render side), the choice of zr_context_set_resolution and the
@@ -740,6 +749,8 @@ void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to) {
 }
 
 const int kTargetUsage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+/* The extra outputs the game target has: the motion. The other kinds wait for data to write. */
+const int kOutputSet = 1 << ZR_GPU_OUTPUT_MOTION;
 const int kCaptureUsage = ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE;
 
 } // namespace
@@ -771,11 +782,25 @@ void ZrContext::set_target_size(int width, int height) {
     ZrGpuTexture *made[2] = {make(ZR_GPU_FORMAT_RGBA8, kTargetUsage), nullptr};
     if (made[0])
         made[1] = make(ZR_GPU_FORMAT_RGBA8, kTargetUsage);
-    ZrGpuTexture *made_depth = made[1] ? make(ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET) : nullptr;
-    if (!made[0] || !made[1] || !made_depth) {
+    /* The depth can be sampled, which changes nothing it draws. */
+    ZrGpuTexture *made_depth =
+        made[1] ? make(ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED) : nullptr;
+    if (output_set < 0)
+        output_set = zr_gpu_outputs_supported(gpu, kOutputSet) ? kOutputSet : 0;
+    ZrGpuTexture *made_outputs[ZR_GPU_OUTPUT_KINDS] = {};
+    bool outputs_made = made_depth != nullptr;
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS && outputs_made; k++) {
+        if (output_set & (1 << k)) {
+            made_outputs[k] = make(zr_gpu_output_format(k), ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE);
+            outputs_made = made_outputs[k] != nullptr;
+        }
+    }
+    if (!made[0] || !made[1] || !made_depth || !outputs_made) {
         zr_gpu_texture_destroy(gpu, made[0]);
         zr_gpu_texture_destroy(gpu, made[1]);
         zr_gpu_texture_destroy(gpu, made_depth);
+        for (ZrGpuTexture *t : made_outputs)
+            zr_gpu_texture_destroy(gpu, t);
         zlog_write(log_channel(), ZLOG_WARN, "the internal resolution %d x %d cannot be made on this graphics card, %s",
                    width, height, original ? "nothing is drawn" : "the original 512 x 448 is used");
         {
@@ -788,6 +813,8 @@ void ZrContext::set_target_size(int width, int height) {
         return;
     }
     for (ZrGpuTexture *t : {made[0], made[1], made_depth})
+        zr_gpu_texture_set_space(t, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+    for (ZrGpuTexture *t : made_outputs)
         zr_gpu_texture_set_space(t, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
     const bool had = targets[0] != nullptr;
     target_width = width;
@@ -817,11 +844,16 @@ void ZrContext::set_target_size(int width, int height) {
         zr_gpu_texture_destroy(gpu, targets[0]);
         zr_gpu_texture_destroy(gpu, targets[1]);
         zr_gpu_texture_destroy(gpu, depth);
+        for (ZrGpuTexture *t : outputs)
+            zr_gpu_texture_destroy(gpu, t);
         zlog_write(log_channel(), ZLOG_INFO, "internal resolution %d x %d", width, height);
     }
     targets[0] = made[0];
     targets[1] = made[1];
     depth = made_depth;
+    /* The outputs start cleared: every frame clears them at its start. */
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+        outputs[k] = made_outputs[k];
     zr_views::set_size(views, width, height);
 }
 
@@ -874,8 +906,15 @@ void ZrContext::execute(ZrFrame *frame) {
         if (kept)
             zr_views::keep_start_picture(views, target);
     }
-    /* The pass that draws take part in: the game target or an auxiliary target. */
+    /* The pass that draws take part in: the game target or an auxiliary target. A pass on the game
+     * target has its extra outputs. */
     ZrGpuTexture *pass_color = target, *pass_depth = depth;
+    auto pass_begin = [&](const ZrGpuClear *pass_clear) {
+        if (pass_color == target && output_set > 0)
+            zr_gpu_pass_begin_outputs(gpu, pass_color, outputs, pass_depth, pass_clear);
+        else
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, pass_clear);
+    };
     bool aux_failed = false; /* inside an auxiliary target that could not be created */
     uint32_t base = frame->vertices.empty()
                         ? 0
@@ -883,10 +922,13 @@ void ZrContext::execute(ZrFrame *frame) {
     uint32_t index_base = frame->indices.empty() ? 0
                                                  : zr_gpu_indices(gpu, frame->indices.data(),
                                                                   static_cast<uint32_t>(frame->indices.size()), base);
+    if (!frame->motion.empty() && output_set > 0)
+        zr_gpu_vertex_motion(gpu, base, frame->motion.data(), static_cast<uint32_t>(frame->motion.size()));
     /* The card's vertex stage runs before the frame's first pass. */
     zr_vstage::execute_before(vstage, frame->vstage);
     ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
     zr_vstage::draw_buffers(vstage, &card_vertices, &card_indices);
+    ZrGpuBuffer *card_motion = zr_vstage::motion_buffer(vstage);
     /* The second strips' vertices follow the frame's main card vertices. */
     const int64_t card_main_vertices = frame->vstage ? frame->vstage->vertices : 0;
     if (kept) {
@@ -900,9 +942,12 @@ void ZrContext::execute(ZrFrame *frame) {
         }
     }
     /* The pipeline of the last draw, for the next draw with the same description. */
-    const ZrGpuPipelineDesc *last_desc = nullptr;
+    ZrGpuPipelineDesc last_desc = {};
+    bool last_known = false;
     ZrGpuPipeline *last_pipeline = nullptr;
-    zr_gpu_pass_begin(gpu, target, depth, &clear);
+    /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
+    clear.clear_outputs = true;
+    pass_begin(&clear);
     for (const Cmd &cmd : frame->commands) {
         switch (cmd.type) {
         case CmdType::Clear: {
@@ -917,8 +962,10 @@ void ZrContext::execute(ZrFrame *frame) {
             c.a = static_cast<float>(std::min<int>(alpha, 128)) / 128.0f;
             c.mask = alpha >= 128 ? 1 : 0;
             c.z = 0;
+            /* A cleared picture has no surfaces left. */
+            c.clear_outputs = cmd.clear_color;
             if (!aux_failed)
-                zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+                pass_begin(&c);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Clear;
@@ -944,14 +991,27 @@ void ZrContext::execute(ZrFrame *frame) {
                 break; /* a target is not its own texture */
             ZrGpuDrawParams params = cmd.params;
             params.texture_is_target = cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX;
-            if (!last_desc || std::memcmp(last_desc, &cmd.desc, sizeof(cmd.desc)) != 0) {
-                last_pipeline = zr_gpu_pipeline_get(gpu, &cmd.desc);
-                last_desc = &cmd.desc;
+            /* On the game target, a draw that writes depth writes the extra outputs too, so that
+             * they describe the surface the depth holds: a scene draw its vertices' motion, a 2D
+             * draw zero. The other draws leave them as they are. */
+            ZrGpuPipelineDesc desc = cmd.desc;
+            if (pass_color == target && output_set > 0) {
+                desc.outputs = static_cast<uint8_t>(output_set);
+                if (desc.has_depth && desc.depth_write) {
+                    desc.output_write = static_cast<uint8_t>(output_set);
+                    desc.output_source = cmd.scene ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
+                }
+            }
+            if (!last_known || std::memcmp(&last_desc, &desc, sizeof(desc)) != 0) {
+                last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
+                last_desc = desc;
+                last_known = true;
             }
             if (cmd.card)
-                zr_gpu_draw_indexed_from(
-                    gpu, last_pipeline, texture, cmd.sampler, card_vertices, card_indices, cmd.first, cmd.count,
-                    cmd.card_second ? static_cast<int32_t>(card_main_vertices + cmd.card_delta) : 0, &params);
+                zr_gpu_draw_indexed_from_motion(
+                    gpu, last_pipeline, texture, cmd.sampler, card_vertices, card_motion, card_indices, cmd.first,
+                    cmd.count, cmd.card_second ? static_cast<int32_t>(card_main_vertices + cmd.card_delta) : 0,
+                    &params);
             else if (cmd.indexed)
                 zr_gpu_draw_indexed(gpu, last_pipeline, texture, cmd.sampler, index_base + cmd.first, cmd.count,
                                     &params);
@@ -983,7 +1043,7 @@ void ZrContext::execute(ZrFrame *frame) {
         case CmdType::Capture:
             if (ZrGpuTexture *slot = capture(cmd.slot))
                 zr_gpu_copy(gpu, target, slot);
-            zr_gpu_pass_begin(gpu, pass_color, pass_depth, nullptr);
+            pass_begin(nullptr);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Capture;
@@ -1003,14 +1063,14 @@ void ZrContext::execute(ZrFrame *frame) {
             /* The target starts empty: color and alpha 0, farthest depth, mask clear. */
             ZrGpuClear c = {};
             c.clear_color = c.clear_depth = c.clear_mask = true;
-            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+            pass_begin(&c);
             break;
         }
         case CmdType::AuxEnd:
             aux_failed = false;
             pass_color = target;
             pass_depth = depth;
-            zr_gpu_pass_begin(gpu, pass_color, pass_depth, nullptr);
+            pass_begin(nullptr);
             if (kept)
                 kept->records.emplace_back().op = zr_views::Op::AuxEnd;
             break;
@@ -1050,9 +1110,11 @@ void ZrContext::execute(ZrFrame *frame) {
         if (spare.size() < kSpareArrays) {
             FrameArrays &arrays = spare.emplace_back();
             arrays.vertices.swap(frame->vertices);
+            arrays.motion.swap(frame->motion);
             arrays.indices.swap(frame->indices);
             arrays.commands.swap(frame->commands);
             arrays.vertices.clear();
+            arrays.motion.clear();
             arrays.indices.clear();
             arrays.commands.clear();
         }
@@ -1163,6 +1225,8 @@ void zr_context_destroy(ZrContext *c) {
         zr_gpu_texture_destroy(c->gpu, t.depth);
     }
     zr_gpu_texture_destroy(c->gpu, c->depth);
+    for (ZrGpuTexture *t : c->outputs)
+        zr_gpu_texture_destroy(c->gpu, t);
     for (zr_vstage::Frame *spare : c->vstage_spare)
         delete spare;
     zr_vstage::context_destroy(c->vstage);
@@ -1461,6 +1525,7 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
         if (!c->spare.empty()) {
             FrameArrays &arrays = c->spare.back();
             f->vertices.swap(arrays.vertices);
+            f->motion.swap(arrays.motion);
             f->indices.swap(arrays.indices);
             f->commands.swap(arrays.commands);
             c->spare.pop_back();
@@ -1611,8 +1676,8 @@ inline void note_state(ZrFrame *f) {
         zr_vstage::inherited_state_draws.fetch_add(1, std::memory_order_relaxed);
 }
 
-void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                  int index_count, const float *xy = nullptr);
+void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
+                  const float *xy = nullptr, const ZrGpuMotion *previous = nullptr);
 
 } // namespace
 
@@ -1688,8 +1753,8 @@ void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, con
 
 namespace {
 
-void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                  int index_count, const float *xy) {
+void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
+                  const float *xy, const ZrGpuMotion *previous) {
     index_count -= index_count % 3;
     if (index_count <= 0 || vertex_count <= 0)
         return;
@@ -1708,6 +1773,16 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
             v[i].x = xy[(low + i) * 2];
             v[i].y = xy[(low + i) * 2 + 1];
         }
+    }
+    if (f->emit_scene) {
+        /* A scene draw's motion, none where the stage gave none. The 2D vertices before it get
+         * zeros, which no draw reads. */
+        f->motion.resize(f->vertices.size());
+        ZrGpuMotion *m = f->motion.data() + first_vertex;
+        if (previous)
+            std::memcpy(m, previous + low, sizeof(ZrGpuMotion) * (high - low + 1));
+        else
+            std::memset(m, 0, sizeof(ZrGpuMotion) * (high - low + 1));
     }
     const size_t first = f->indices.size();
     f->indices.resize(first + static_cast<size_t>(index_count));
@@ -1751,9 +1826,9 @@ bool zr_frame_unsnapped(const ZrFrame *f) {
 }
 
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy) {
+                            int index_count, const float *xy, const ZrGpuMotion *previous) {
     f->emit_scene = true;
-    indexed_draw(f, vertices, vertex_count, indices, index_count, xy);
+    indexed_draw(f, vertices, vertex_count, indices, index_count, xy, previous);
     f->emit_scene = false;
 }
 
@@ -1938,6 +2013,21 @@ int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int w
     if (!texture)
         return Z_ERROR_RANGE;
     return zr_gpu_read(c->gpu, texture, x, y, width, height, rgba_out);
+}
+
+int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void *out) {
+    zr_context_finish(c);
+    if (kind < 0 || kind >= ZR_GPU_OUTPUT_KINDS || !c->outputs[kind])
+        return Z_ERROR_UNSUPPORTED;
+    int w = 0, h = 0;
+    zr_gpu_texture_size(c->outputs[kind], &w, &h);
+    if (width)
+        *width = w;
+    if (height)
+        *height = h;
+    if (!out)
+        return Z_OK;
+    return zr_gpu_read_raw(c->gpu, c->outputs[kind], 0, 0, w, h, out);
 }
 
 void zr_target_aux_begin(ZrFrame *f, int width, int height) {
