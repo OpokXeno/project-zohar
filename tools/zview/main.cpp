@@ -448,7 +448,7 @@ int main(int argc, char **argv) {
                     continue;
                 ZrDrawItem item;
                 zr_draw_item_default(&item, m.model, m.set, b);
-                item.identity = static_cast<uint64_t>(index) << 32 | b;
+                item.key = static_cast<uint64_t>(index) << 32 | b;
                 item.pass = static_cast<uint16_t>(pass);
                 item.state.depth_test = ZR_DEPTH_GEQUAL;
                 item.state.depth_write = 1;

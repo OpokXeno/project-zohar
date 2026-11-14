@@ -895,6 +895,12 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_console_float PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     add_test(NAME test_x1_console_float COMMAND test_x1_console_float)
     # Float words of the user's pack that only the console reads as numbers, by file format.
+    # The stable keys of the model entries: one model's key over frames where other models enter
+    # before it, leave or are culled, the fields of a key, children, copies and new owners.
+    add_executable(test_x1_item_key test_x1_item_key.c)
+    target_link_libraries(test_x1_item_key PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_item_key COMMAND test_x1_item_key)
+
     add_executable(test_x1_float_data_scan test_x1_float_data_scan.c)
     target_link_libraries(test_x1_float_data_scan PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_float_data_scan COMMAND test_x1_float_data_scan)

@@ -3,7 +3,7 @@
  */
 #include "common.h"
 #include "map_disp.h"
-#include "x1_pick.h"
+#include "x1_item_key.h"
 
 static const char *mapPartsName[2] = {"ten", "yuka"};
 static unsigned int mapDispWork[4];
@@ -84,9 +84,9 @@ void x1_mapDisp(int mapNo) {
     }
 
     x1_nmlModelSetMapEntry();
-    X1_PICK_OWNER(X1_PICK_BATTLE_MAP, 0);
+    X1_KEY_OWNER(X1_KEY_BATTLE_MAP, 0);
     x1_nmlModelEntry(model);
-    X1_PICK_OWNER_END();
+    X1_KEY_OWNER_END();
 }
 
 void x1_mapDispTest(void) {}

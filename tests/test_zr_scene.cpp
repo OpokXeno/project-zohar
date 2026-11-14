@@ -2042,7 +2042,7 @@ int main(int argc, char **argv) {
             zr_scene_begin_view(f, &flat);
             zr_draw_item_default(&it, fmodel, map_set, kReflection);
             it.pass = 7;
-            it.identity = 0x1234;
+            it.key = 0x1234;
             it.state.blend = ZR_BLEND_ADD;
             zr_scene_draw(f, &it, 1);
             zr_draw_item_default(&it, fmodel, map_set, kSkinTwo);
@@ -2057,7 +2057,7 @@ int main(int argc, char **argv) {
             ZTEST_CHECK_EQ(zr_scene_last_items(nullptr, 0), 2);
             ZTEST_CHECK_STR(records[0].model_name, "/features");
             ZTEST_CHECK_STR(records[0].block_name, "reflection");
-            ZTEST_CHECK(records[0].identity == 0x1234 && records[0].pass == 7 && records[0].block == kReflection);
+            ZTEST_CHECK(records[0].key == 0x1234 && records[0].pass == 7 && records[0].block == kReflection);
             ZTEST_CHECK(records[0].family == ZR_FAMILY_PLAIN && records[0].variant == ZR_VARIANT_REFLECTION);
             ZTEST_CHECK(records[0].blend == ZR_BLEND_ADD && records[0].drawn == 1 && records[0].joint_mode == 0);
             /* A strip on the card has its kept triangles counted by the card. */

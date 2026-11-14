@@ -38,7 +38,7 @@ ZOHAR_EXTERN_C_BEGIN
 /* What the game says about the draws of a pick. Each writes a few lines of plain text ('\n'
  * between lines), or nothing. Main thread, the game's threads parked. */
 typedef struct ZdbgPickGame {
-    /* A scene item: its owner (ZrSceneItemRecord.owner, 0 when the game set none), its model,
+    /* A scene item: its key (ZrSceneItemRecord.key, which names who entered it), its model,
      * block and texture set. */
     void (*describe_item)(void *user, const ZrSceneItemRecord *item, char *out, size_t size);
     /* A 2D draw's tag (zr_frame_set_tag). */
@@ -53,7 +53,7 @@ void zdbg_pick_register(ZrContext *render);
  * use and runs the picks that wait for a frame. */
 void zdbg_pick_turn(void);
 
-/* Whether the game should tag its draws now (owners of model entries, tags of 2D draws). */
+/* Whether the game should tag its 2D draws now. */
 bool zdbg_pick_tags_on(void);
 
 /* The world point of the last pick, for the free camera's "orbit here". False when the last pick

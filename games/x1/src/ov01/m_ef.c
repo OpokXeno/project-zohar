@@ -7,7 +7,7 @@
 #include "main/act_2.h"
 #include "quadword.h"
 #include "x1_vec.h"
-#include "x1_pick.h"
+#include "x1_item_key.h"
 
 const char x1_efMEfCheckWorkSizeTheSizeOfHasOverflowedText[64] =
     "MEfCheckWorkSize: The size of %s has overflowed [%d > %d]";
@@ -130,9 +130,9 @@ void x1_MEfDrawModel(Matrix4 *place, NmlModel *model, const char *texture) {
         x1_nmlModelSetTexture(texture);
     }
     x1_nmlModelSetPlace(place);
-    X1_PICK_OWNER(X1_PICK_EFFECT, X1_PICK_EFFECT_BATTLE);
+    X1_KEY_OWNER(X1_KEY_EFFECT_BATTLE, 0);
     x1_nmlModelEntry(model);
-    X1_PICK_OWNER_END();
+    X1_KEY_OWNER_END();
 }
 
 /*

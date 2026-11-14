@@ -104,7 +104,7 @@ void draw_rows(const ZdbgPickResult &r, Rows &rows) {
         const ZrSceneItemRecord &it = info.item;
         rows.emplace_back("pick.row.model", format("%s", it.model_name));
         rows.emplace_back("pick.row.block", format("%u %s", it.block, it.block_name));
-        rows.emplace_back("pick.row.identity", format("%016" PRIx64 ", pass %u, variant %u", it.identity,
+        rows.emplace_back("pick.row.key", format("%016" PRIx64 ", pass %u, variant %u", it.key,
                                                       static_cast<unsigned>(it.pass), static_cast<unsigned>(it.variant)));
     }
     std::string texture;

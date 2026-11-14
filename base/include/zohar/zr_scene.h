@@ -239,11 +239,12 @@ typedef struct ZrFogParams {
 
 /* One block of an entered model in one pass. */
 typedef struct ZrDrawItem {
-    uint64_t identity;         /* model entry and block index, stable across frames */
-    /* Who entered the model, in the game's own terms (an actor, the map, an effect), for the
-     * pick tool (zdbg_pick.h): 0 for nobody known. The renderer only keeps it in the item's
-     * record. */
-    uint64_t owner;
+    /* Names the block's geometry across frames: the caller gives the same block of the same
+     * object the same key in every frame it draws it, whatever else enters, leaves or is
+     * culled. Several items of one block (its passes, its programs, its viewports) share it.
+     * The caller builds it from who entered the model (zr_draw_item_default sets the block
+     * index alone). The renderer keeps it in the item's record. */
+    uint64_t key;
     ZrModel *model;            /* the twin of the entered model */
     ZrTextureSet *texture_set; /* the set bound at entry, or null: untextured */
     uint16_t block;
@@ -426,8 +427,7 @@ uint64_t zr_scene_inherited_state_draws(void);
 
 /* What became of one draw item. */
 typedef struct ZrSceneItemRecord {
-    uint64_t identity;
-    uint64_t owner; /* ZrDrawItem.owner */
+    uint64_t key; /* ZrDrawItem.key */
     char model_name[33], block_name[33];
     uint16_t block, family, variant, pass, sides, flags;
     uint8_t blend;      /* ZR_BLEND_ of the item's state */

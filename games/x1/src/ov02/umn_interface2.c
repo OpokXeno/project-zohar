@@ -18,7 +18,7 @@
 #include "ov02/umn_interface2.h"
 #include "x1_frame.h"
 #include "zohar/zr.h"
-#include "x1_pick.h"
+#include "x1_item_key.h"
 
 /* tskUmnBgCubeMain states. */
 #define UMN_BG_CUBE_INIT 0
@@ -151,9 +151,9 @@ int x1_tskUmnBgCubeMain(XglTaskPrefix *task_opaque) {
     x1_nmlModelSetLight(&work.color_modifier_matrix, &work.normal_matrix);
     x1_nmlModelSetTexture((const char *)task->texture);
     x1_nmlModelSetPlace(&task->data->matrix);
-    X1_PICK_OWNER(X1_PICK_MENU, X1_PICK_MENU_TITLE);
+    X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_TITLE);
     x1_nmlModelEntry((NmlModel *)task->model);
-    X1_PICK_OWNER_END();
+    X1_KEY_OWNER_END();
     return 0;
 }
 

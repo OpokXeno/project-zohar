@@ -16,6 +16,10 @@
  *   - a block that is drawn on both sides in two programs gives two items of one block
  * The frames are written to the folder flush-check of the test output as PNG files for a look.
  *
+ * The keys of the items (x1_item_key.h) are checked over frames in which another character is
+ * entered before the first one, culled behind the camera or drawn beside her, and leaves again:
+ * the first character's and the map's keys stay the same.
+ *
  * Character 2 stands in the pose of the first frame of its first field motion
  * (data\motion\kosmos_cf.fpk), computed by the skeleton code and written into her model
  * as the actor draw does. Her face model follows her head joint rigidly: each of its skin
@@ -49,6 +53,7 @@
 #include "nml_model_set.h"
 #include "x1_files.h"
 #include "x1_frame.h"
+#include "x1_item_key.h"
 #include "x1_nml.h"
 #include "x1_resource.h"
 #include "zohar/zfs.h"
@@ -866,7 +871,7 @@ static void placement(Matrix4 out, float yaw, const float position[3]) {
 /* ---- The entry side's lists, read before the flush ---- */
 typedef struct Expected {
     uint16_t pass;
-    uint64_t identity;
+    uint64_t key;
 } Expected;
 
 static Expected expected[8192];
@@ -875,14 +880,14 @@ static int last_entry_groups;
 static int opaque_slots;
 static int alpha_slots;
 
-static uint64_t slot_identity(const NmlEntrySlotInfo *slot) {
-    return ((uint64_t)(unsigned int)slot->layout->fields.modelIndex << 32) | (unsigned int)slot->blockIndex;
+static uint64_t slot_key(const NmlEntrySlotInfo *slot) {
+    return x1_key_item(slot->layout->fields.modelIndex, slot->blockIndex);
 }
 
-static void expect(int pass, uint64_t identity) {
+static void expect(int pass, uint64_t key) {
     if (expected_count < (int)(sizeof(expected) / sizeof(expected[0]))) {
         expected[expected_count].pass = (uint16_t)pass;
-        expected[expected_count].identity = identity;
+        expected[expected_count].key = key;
         expected_count++;
     }
 }
@@ -922,7 +927,7 @@ static void expect_flush(void) {
             NmlEntrySlotInfo slot;
 
             if (x1_nmlModelSlotInfo(i, &slot) == 0 && slot.layout->fields.modelTwin) {
-                expect(NML_PASS_OPAQUE, slot_identity(&slot));
+                expect(NML_PASS_OPAQUE, slot_key(&slot));
                 opaque_slots++;
             }
         }
@@ -952,13 +957,13 @@ static void expect_flush(void) {
             NmlEntrySlotInfo slot;
 
             if (x1_nmlModelSlotInfo(i, &slot) == 0 && slot.layout->fields.modelTwin && depth_pass_draws(&slot))
-                expect(NML_PASS_ALPHA_DEPTH, slot_identity(&slot));
+                expect(NML_PASS_ALPHA_DEPTH, slot_key(&slot));
         }
         for (i = group->firstSlot; i > group->firstSlot - group->blockCount; i--) {
             NmlEntrySlotInfo slot;
 
             if (x1_nmlModelSlotInfo(i, &slot) == 0 && slot.layout->fields.modelTwin) {
-                expect(NML_PASS_ALPHA_COLOR, slot_identity(&slot));
+                expect(NML_PASS_ALPHA_COLOR, slot_key(&slot));
                 alpha_slots++;
             }
         }
@@ -1005,11 +1010,11 @@ static void check_items(const char *what, int models) {
             order_ok = 0;
         last_pass = pass;
         /* Two items in a row of one block in one pass are its two programs. */
-        if (i > 0 && records[i - 1].identity == r->identity && records[i - 1].pass == r->pass) {
+        if (i > 0 && records[i - 1].key == r->key && records[i - 1].pass == r->pass) {
             collapsed++;
             continue;
         }
-        if (at < expected_count && expected[at].pass == pass && expected[at].identity == r->identity) {
+        if (at < expected_count && expected[at].pass == pass && expected[at].key == r->key) {
             matched++;
             at++;
         } else if (at >= expected_count && pass == NML_PASS_ALPHA_COLOR) {
@@ -1024,10 +1029,10 @@ static void check_items(const char *what, int models) {
     CHECK(extra <= last_entry_groups);
     CHECK_INT(by_pass[NML_PASS_SILHOUETTE] + by_pass[NML_PASS_PROREAL] + by_pass[NML_PASS_DROP], 0);
     if (mismatch >= 0) {
-        printf("  first difference at item %d: pass %d identity %016llx, expected pass %d identity %016llx\n", mismatch,
-               records[mismatch].pass, (unsigned long long)records[mismatch].identity,
+        printf("  first difference at item %d: pass %d key %016llx, expected pass %d key %016llx\n", mismatch,
+               records[mismatch].pass, (unsigned long long)records[mismatch].key,
                at < expected_count ? expected[at].pass : -1,
-               at < expected_count ? (unsigned long long)expected[at].identity : 0ull);
+               at < expected_count ? (unsigned long long)expected[at].key : 0ull);
     }
     printf("%s: %d models, %d items (%d opaque, %d alpha depth, %d alpha color; %d second programs of a block), "
            "%d drawn, %d textured; the entry listed %d opaque and %d alpha slots, %d last entry groups\n",
@@ -1103,6 +1108,39 @@ static void enter_character(void) {
     x1_nmlModelSetPlace(&character_place);
     x1_nmlModelEntry(face->first_file);
 }
+
+/* ---- Keys that stay when other models enter, leave or are culled ---- */
+
+/* The keys and passes of the last frame's items, sorted. */
+typedef struct KeyPass {
+    uint64_t key;
+    uint16_t pass;
+} KeyPass;
+
+static int key_pass_order(const void *a, const void *b) {
+    const KeyPass *x = a, *y = b;
+    if (x->key != y->key)
+        return x->key < y->key ? -1 : 1;
+    return (int)x->pass - (int)y->pass;
+}
+
+static int last_keys(KeyPass *out, int capacity) {
+    int total;
+    int i;
+
+    zr_scene_settle(context);
+    total = zr_scene_last_items(records, ZR_SCENE_RECORD_LIMIT);
+    if (total > capacity)
+        total = capacity;
+    for (i = 0; i < total; i++) {
+        out[i].key = records[i].key;
+        out[i].pass = records[i].pass;
+    }
+    qsort(out, (size_t)total, sizeof(out[0]), key_pass_order);
+    return total;
+}
+
+static KeyPass keys_alone[ZR_SCENE_RECORD_LIMIT], keys_with_other[ZR_SCENE_RECORD_LIMIT];
 
 /* One frame: the entries, then a turn of the system threads, whose render step flushes
  * the library into the frame and hands the frame over. */
@@ -1314,6 +1352,82 @@ void x1_ControlEntry(void *argument) {
         CHECK(outside < 200);
     }
     CHECK(zr_gpu_error_count(zr_context_gpu(context)) == 0);
+
+    /* The keys of the map and the character, owned by actor slot 2, do not change when another
+     * character (slot 5) is entered before them, which moves their entry numbers, whether it is
+     * culled (far behind the camera) or drawn, nor when it leaves again. */
+    {
+        Matrix4 kept_place;
+        int alone;
+        int with_other;
+        int i;
+        int found;
+        ZrSceneStats stats;
+
+        memcpy(kept_place, character_place, sizeof(kept_place));
+        x1_key_born(X1_KEY_ACTOR, 2);
+        x1_key_born(X1_KEY_ACTOR, 5);
+        X1_KEY_OWNER(X1_KEY_MAP, 0);
+        enter_map();
+        X1_KEY_OWNER(X1_KEY_ACTOR, 2);
+        enter_character();
+        X1_KEY_OWNER_END();
+        x1_xglSleep();
+        alone = last_keys(keys_alone, ZR_SCENE_RECORD_LIMIT);
+        CHECK(alone > 0);
+        for (int other_visible = 0; other_visible < 2; other_visible++) {
+            /* The other character: behind the camera, or beside the first one. */
+            character_place[3][0] =
+                kept_place[3][0] + (other_visible ? kept_place[0][0] * 0.8f : kept_place[2][0] * 60.0f);
+            character_place[3][2] =
+                kept_place[3][2] + (other_visible ? kept_place[0][2] * 0.8f : kept_place[2][2] * 60.0f);
+            X1_KEY_OWNER(X1_KEY_ACTOR, 5);
+            enter_character();
+            memcpy(character_place, kept_place, sizeof(kept_place));
+            X1_KEY_OWNER(X1_KEY_MAP, 0);
+            enter_map();
+            X1_KEY_OWNER(X1_KEY_ACTOR, 2);
+            enter_character();
+            X1_KEY_OWNER_END();
+            x1_xglSleep();
+            with_other = last_keys(keys_with_other, ZR_SCENE_RECORD_LIMIT);
+            zr_scene_last_stats(&stats);
+            printf("keys: %d items alone, %d with the other character %s (%u models culled)\n", alone, with_other,
+                   other_visible ? "beside her" : "behind the camera", stats.models_culled_by_caller);
+            if (other_visible)
+                CHECK(with_other > alone);
+            else
+                CHECK(stats.models_culled_by_caller >= 1);
+            found = 0;
+            for (i = 0; i < alone; i++)
+                found += bsearch(&keys_alone[i], keys_with_other, (size_t)with_other, sizeof(keys_with_other[0]),
+                                 key_pass_order) != 0;
+            CHECK_INT(found, alone);
+        }
+        /* The other leaves: the same keys as before it came. */
+        X1_KEY_OWNER(X1_KEY_MAP, 0);
+        enter_map();
+        X1_KEY_OWNER(X1_KEY_ACTOR, 2);
+        enter_character();
+        X1_KEY_OWNER_END();
+        x1_xglSleep();
+        with_other = last_keys(keys_with_other, ZR_SCENE_RECORD_LIMIT);
+        CHECK_INT(with_other, alone);
+        CHECK(memcmp(keys_alone, keys_with_other, (size_t)alone * sizeof(keys_alone[0])) == 0);
+        /* A new actor in slot 2 is another object: its keys differ. */
+        x1_key_born(X1_KEY_ACTOR, 2);
+        X1_KEY_OWNER(X1_KEY_ACTOR, 2);
+        enter_character();
+        X1_KEY_OWNER_END();
+        x1_xglSleep();
+        with_other = last_keys(keys_with_other, ZR_SCENE_RECORD_LIMIT);
+        found = 0;
+        for (i = 0; i < with_other; i++)
+            found +=
+                bsearch(&keys_with_other[i], keys_alone, (size_t)alone, sizeof(keys_alone[0]), key_pass_order) != 0;
+        CHECK(with_other > 0);
+        CHECK_INT(found, 0);
+    }
 
     run_ok = 1;
     x1_GameResourceInit(0, AREA);

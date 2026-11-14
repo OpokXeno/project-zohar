@@ -22,6 +22,7 @@
 #include "x1_freecam.h"
 #include "x1_battle_pilot.h"
 #include "zohar/zr.h"
+#include "x1_item_key.h"
 
 /* The player side's party slots (unitTblGet(0, ...) and plUnitTblGet). */
 #define BATTLE_PARTY_SLOT_COUNT 3
@@ -135,6 +136,8 @@ void x1_battleProc(void) {
     int mask;
 
     printf(x1_entryFirstInitBattleStartText);
+    /* A new battle stage: its models get keys of their own. */
+    x1_key_born(X1_KEY_BATTLE_MAP, 0);
     x1_xglClockRead(&clock);
     clock.second = clock.second * 100;
     while (--clock.second != 0xFF) {

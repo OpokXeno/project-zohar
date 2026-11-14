@@ -13,7 +13,7 @@
 #include "main/xgl_render.h"
 #include "main/act_1.h"
 #include "x1_frame.h"
-#include "x1_pick.h"
+#include "x1_item_key.h"
 
 /*
  * The resource of a map is the header of its block, SubMapLoadState of
@@ -778,6 +778,8 @@ SubMapLoadState *x1_MapGetResource(void) {
 void x1_MapReset(void) {
     SubMapLoadState *resource = x1_GameLoopState.map;
 
+    /* The map and its units are new: their models get keys of their own. */
+    x1_key_born(X1_KEY_MAP, 0);
     x1_UnduInit(resource != 0 ? resource->id_file : 0);
     x1_GameLoopState.camera_flags |= 0x80;
     x1_GameLoopState.flags |= 0x30;
@@ -893,9 +895,9 @@ void x1_MapDraw(void) {
         } else {
             x1_nmlModelSetClip(2);
         }
-        X1_PICK_OWNER(X1_PICK_MAP, 0);
+        X1_KEY_OWNER(X1_KEY_MAP, 0);
         x1_nmlModelEntry(resource->lex_file);
-        X1_PICK_OWNER_END();
+        X1_KEY_OWNER_END();
     }
 }
 

@@ -7,6 +7,7 @@
 #include "main/rsrc.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
+#include "x1_item_key.h"
 
 /* PadData's pressed-button halfword layout as ACT_info reads it. */
 typedef struct ActInfoPad {
@@ -294,6 +295,8 @@ Actor *x1_ACT_create(int slot, int id) {
         return 0;
     }
     self = &x1_actor[slot];
+    /* The slot holds a new actor: its models get keys of their own. */
+    x1_key_born(X1_KEY_ACTOR, slot);
     self->kind = id >> 16;
     self->flags = ACTOR_FLAGS_INITIAL;
     self->number = slot;

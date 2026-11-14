@@ -2049,8 +2049,7 @@ ZrState second_strip_state(bool reflect, const ZrState &state, const ZrState &re
 
 void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record = ZrSceneItemRecord{};
-    record.identity = item.identity;
-    record.owner = item.owner;
+    record.key = item.key;
     record.block = item.block;
     record.family = item.family;
     record.variant = item.variant;
@@ -2976,7 +2975,7 @@ void zr_draw_item_default(ZrDrawItem *item, ZrModel *model, ZrTextureSet *set, u
     item->model = model;
     item->texture_set = set;
     item->block = static_cast<uint16_t>(block);
-    item->identity = block;
+    item->key = block;
     zr_state_default(&item->state);
     item->transparency = 1.0f;
     for (int k = 0; k < 4; k++)

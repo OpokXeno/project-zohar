@@ -16,6 +16,7 @@
 #include "x1_freecam.h"
 #include "zohar/zdbg_freecam.h"
 #include "x1_nml.h"
+#include "x1_item_key.h"
 #include "x1_pick.h"
 #include "x1_vec.h"
 #include "x1_console_float.h"
@@ -324,8 +325,8 @@ static int s_nStencilVal = -2147483648;
 static int s_nCount = 0;
 
 static int s_nModel = 0;
-/* The pick tool keeps an owner per entry of a frame (x1_pick.h). */
-_Static_assert(X1_PICK_ENTRIES >= NML_MODEL_MAX, "the pick tool's table holds every entry of a frame");
+/* The key builder keeps a key per entry of a frame (x1_item_key.h). */
+_Static_assert(X1_KEY_ENTRIES >= NML_MODEL_MAX, "the key table holds every entry of a frame");
 
 static int s_nBlocks = 1;
 
@@ -1566,9 +1567,7 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     zr_draw_item_default(&item, layout->fields.modelTwin,
                          ((status & NML_RENDER_TEXTURE_PASS) || staleTexture) ? 0 : s_flush.textureSet,
                          (uint32_t)blockIndex);
-    item.identity = ((uint64_t)(unsigned int)layout->fields.modelIndex << 32) | (unsigned int)blockIndex;
-    if (x1_pick_on)
-        item.owner = x1_pick_entry_owner(layout->fields.modelIndex);
+    item.key = x1_key_item(layout->fields.modelIndex, blockIndex);
     item.family = (uint16_t)s_flush.family;
     item.variant = (uint16_t)variant;
     item.pass = (uint16_t)(s_flush.pass | (s_flush.viewport << 8));
@@ -2311,6 +2310,7 @@ static void FLUSH_MODELSYSTEM(void) {
     x1_nml_frame_flip();
     s_nBlocks = 1;
     s_nModel = 0;
+    x1_key_frame_begin();
     s_nCulledModels = 0;
     s_nCulledBlocks = 0;
     s_nDirect = 0;
@@ -4666,8 +4666,7 @@ void x1_nmlModelEntry(NmlModel *model) {
                     break;
                 }
                 s_apModelLayout[s_nModel] = layout;
-                if (x1_pick_on)
-                    x1_pick_note_entry(s_nModel);
+                x1_key_note_entry(s_nModel, model, s_nParent);
                 if (s_inMapHandle.entry != 0) {
                     s_inMapHandle.layout = layout;
                 }
@@ -4898,8 +4897,7 @@ static void entry_simple(NmlModel *model, int card) {
         alphaAdded = 0;
         nonAlphaAdded = 0;
         s_apModelLayout[s_nModel] = layout;
-        if (x1_pick_on)
-            x1_pick_note_entry(s_nModel);
+        x1_key_note_entry(s_nModel, model, s_nParent);
         if (s_nAlphaGroup < NML_GROUP_LIMIT) {
             s_aAlphaGroup[s_nAlphaGroup].firstBlock = (short)(NML_BLOCK_POOL_LAST - s_nBlocksAlpha);
             s_aAlphaGroup[s_nAlphaGroup].blockCount = 0;

@@ -26,6 +26,7 @@
 #include "x1_pick.h"
 
 #include <math.h>
+#include "x1_item_key.h"
 
 #define circle_angle_scale_literal (0.01745329238474369f)
 
@@ -587,6 +588,8 @@ static int sevAllocPtAllocator(void) {
         return -1;
 
     _ptAlloc.head = next_head;
+    /* The handle names a new particle: its model gets keys of its own. */
+    x1_key_born(X1_KEY_EFFECT_PARTICLE, _ptAlloc.freeSlots[head]);
     return _ptAlloc.freeSlots[head];
 }
 

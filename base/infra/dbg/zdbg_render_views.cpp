@@ -121,7 +121,7 @@ void draw_details(int index) {
     if (info.has_item) {
         const ZrSceneItemRecord &r = info.item;
         row("views.draw.model", "%s / %s (block %u)", r.model_name, r.block_name, r.block);
-        row("views.draw.identity", "%016" PRIx64 ", pass %u, variant %u", r.identity, r.pass, r.variant);
+        row("views.draw.key", "%016" PRIx64 ", pass %u, variant %u", r.key, r.pass, r.variant);
         if (r.image != ZR_IMAGE_NONE)
             row("views.draw.image", "%u", r.image);
     }

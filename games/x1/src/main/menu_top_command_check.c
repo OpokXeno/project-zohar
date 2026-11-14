@@ -13,7 +13,7 @@
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
-#include "x1_pick.h"
+#include "x1_item_key.h"
 
 /* TopMenu states (MenuWork.state). */
 #define MENU_TOP_STATE_INIT 0
@@ -660,9 +660,9 @@ static int tskMenuTai(XglTaskPrefix *prefix) {
         x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
         x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelXtxAddr);
         x1_nmlModelSetPlace(&task->model->place);
-        X1_PICK_OWNER(X1_PICK_MENU, X1_PICK_MENU_MAIN);
+        X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_MAIN);
         x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelLexAddr);
-        X1_PICK_OWNER_END();
+        X1_KEY_OWNER_END();
         x1_nmlModelFlush();
 
         /* Lay out the 24 grid points, 2 x 4 x 3, in model space. */
@@ -861,9 +861,9 @@ static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
             x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
             x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelPointerXtxAddr);
             x1_nmlModelSetPlace(&task->pointer->place);
-            X1_PICK_OWNER(X1_PICK_MENU, X1_PICK_MENU_MAIN);
+            X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_MAIN);
             x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelPointerLexAddr);
-            X1_PICK_OWNER_END();
+            X1_KEY_OWNER_END();
             x1_nmlModelFlush();
         }
         break;

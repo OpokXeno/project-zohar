@@ -6,6 +6,7 @@
 #include "main/enemy_system_init.h"
 #include "main/game_loop_state.h"
 #include "zohar/zlog.h"
+#include "x1_item_key.h"
 
 #define ENEMY_INITIAL_MOTION_ID 30
 
@@ -173,6 +174,8 @@ Actor *x1_ACT_createEnemy(int number, int id) {
 
     enemy = &x1_actor[number];
     params = &enemy->enemy;
+    /* The slot holds a new actor: its models get keys of their own. */
+    x1_key_born(X1_KEY_ACTOR, number);
 
     enemy->number = number;
     enemy->inUseId = id;

@@ -825,12 +825,9 @@ bool render_pick(State &s) {
 /* ---- The marked draw ---- */
 
 bool same_item(const ZrSceneItemRecord &a, const ZrSceneItemRecord &b) {
-    if (a.owner != b.owner || a.block != b.block || a.pass != b.pass)
+    if (a.key != b.key || a.block != b.block || a.pass != b.pass)
         return false;
-    if (std::strcmp(a.model_name, b.model_name) != 0 || std::strcmp(a.block_name, b.block_name) != 0)
-        return false;
-    /* Without an owner, the model's entry number of the frame tells two copies of a model apart. */
-    return a.owner != 0 || a.identity == b.identity;
+    return std::strcmp(a.model_name, b.model_name) == 0 && std::strcmp(a.block_name, b.block_name) == 0;
 }
 
 /* The draws of the kept frame that the mark names, in order. Under the kept and mark locks. */

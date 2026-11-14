@@ -1,6 +1,7 @@
-/* The game's descriptions for the pick tool (zohar/zdbg_pick.h): what the owner of a model entry
- * (x1_pick.h) and the tag of a 2D draw are, in the game's own terms. Only reads the game's
- * records. */
+/* The game's descriptions for the pick tool (zohar/zdbg_pick.h): what the owner named by an
+ * item's key (x1_item_key.h) and the tag of a 2D draw are, in the game's own terms. Only reads
+ * the game's records. */
+#include "x1_item_key.h"
 #include "x1_pick.h"
 #include "x1_debug_content.h"
 #include "x1_nml.h"
@@ -17,7 +18,6 @@
 #include <stdio.h>
 #include <string.h>
 
-extern Actor x1_actor[ACTOR_COUNT];
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 
 
@@ -34,20 +34,20 @@ static void add_line(char *out, size_t size, const char *line) {
 }
 
 static void describe_item(void *user, const ZrSceneItemRecord *item, char *out, size_t size) {
-    int kind = (int)(item->owner >> 56), number = (int)(item->owner & 0xffffffffu);
+    int kind = x1_key_kind(item->key), number = x1_key_number(item->key);
     char line[512], a[64], b[96];
     (void)user;
     out[0] = 0;
     switch (kind) {
-    case X1_PICK_ACTOR: x1_debug_world_actor_text(number, out, size); break;
-    case X1_PICK_MAP: {
+    case X1_KEY_ACTOR: x1_debug_world_actor_text(number, out, size); break;
+    case X1_KEY_MAP: {
         const char *name = x1_GameLoopState.map_number >= 0 ? x1_MapGetName(x1_GameLoopState.map_number) : 0;
         snprintf(a, sizeof(a), "%s (%d)", name ? name : "?", x1_GameLoopState.map_number);
         say(line, sizeof(line), "x1.pick.map", a, item->block_name);
         add_line(out, size, line);
         break;
     }
-    case X1_PICK_MAP_UNIT: {
+    case X1_KEY_MAP_UNIT: {
         const MapUnitRecord *u = number >= 0 && number < MAP_UNIT_COUNT ? &x1_MapUnit[number] : 0;
         if (u == 0)
             break;
@@ -57,18 +57,19 @@ static void describe_item(void *user, const ZrSceneItemRecord *item, char *out, 
         add_line(out, size, line);
         break;
     }
-    case X1_PICK_BATTLE_MAP:
+    case X1_KEY_BATTLE_MAP:
         say(line, sizeof(line), "x1.pick.battle_map", item->block_name, 0);
         add_line(out, size, line);
         break;
-    case X1_PICK_EFFECT: {
-        static const char *const kKeys[4] = {"x1.pick.effect.0", "x1.pick.effect.1", "x1.pick.effect.2",
-                                             "x1.pick.effect.3"};
-        say(line, sizeof(line), "x1.pick.effect", zstr_get(kKeys[number >= 0 && number < 4 ? number : 0]), 0);
+    case X1_KEY_EFFECT_BATTLE:
+    case X1_KEY_EFFECT_PARTICLE:
+    case X1_KEY_EFFECT_LIBRARY: {
+        static const char *const kKeys[3] = {"x1.pick.effect.1", "x1.pick.effect.2", "x1.pick.effect.3"};
+        say(line, sizeof(line), "x1.pick.effect", zstr_get(kKeys[kind - X1_KEY_EFFECT_BATTLE]), 0);
         add_line(out, size, line);
         break;
     }
-    case X1_PICK_MENU: {
+    case X1_KEY_MENU: {
         static const char *const kKeys[5] = {"x1.pick.menu.0", "x1.pick.menu.1", "x1.pick.menu.2", "x1.pick.menu.3",
                                              "x1.pick.menu.4"};
         say(line, sizeof(line), "x1.pick.menu", zstr_get(kKeys[number >= 0 && number < 5 ? number : 0]), 0);
@@ -103,7 +104,6 @@ static void describe_tag(void *user, uint32_t tag, char *out, size_t size) {
 void x1_debug_pick_register(void) {
     ZdbgPickGame game;
     memset(&game, 0, sizeof(game));
-    x1_pick_set_arrays(x1_actor, sizeof(Actor), ACTOR_COUNT, x1_MapUnit, sizeof(MapUnitRecord), MAP_UNIT_COUNT);
     game.describe_item = describe_item;
     game.describe_tag = describe_tag;
     zdbg_pick_set_game(&game);

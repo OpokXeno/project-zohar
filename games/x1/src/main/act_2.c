@@ -24,7 +24,7 @@
 #include "quadword.h"
 #include "main/game_loop_state.h"
 #include "x1_freecam.h"
-#include "x1_pick.h"
+#include "x1_item_key.h"
 
 /* Animation slot constants. */
 #define ANIM_MOTION_CLEAR 0x80000000U /* ACT_setMotion id that drops the current motion */
@@ -867,7 +867,7 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
         x1_nmlModelSetShadowHeight(0.0f);
     }
     /* Draws through the actor's own model when flag 0x4000 is set, else through the shared model entry. */
-    X1_PICK_OWNER_ACTOR(x1_actor);
+    X1_KEY_OWNER_ACTOR(x1_actor);
     if ((x1_actor->flags & 0x4000) != 0) {
         x1_MDL_draw(&x1_actor->model[0], &matrixBuffer);
         x1_nmlModelGetGblPosition(&x1_actor->globalPosition);
@@ -878,7 +878,7 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
         x1_nmlModelEntry(model);
         x1_nmlModelGetGblPosition(&x1_actor->globalPosition);
     }
-    X1_PICK_OWNER_END();
+    X1_KEY_OWNER_END();
     (void)move;
     (void)scaleVector;
 }

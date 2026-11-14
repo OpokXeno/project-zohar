@@ -151,8 +151,8 @@ typedef struct ZrViewDrawInfo {
     uint8_t depth_test, depth_write, mask_test, mask_write, color_mask;
     uint8_t alpha_test, alpha_ref, alpha_test_invert, tfx, fog, scissor;
     int scissor_rect[4];
-    /* A scene draw's item: has_item, then its record (identity, model and block names, image of
-     * its first run). */
+    /* A scene draw's item: has_item, then its record (key, model and block names, image of its
+     * first run). */
     bool has_item;
     ZrSceneItemRecord item;
     uint32_t tag; /* the caller's tag of a 2D draw (zr_frame_set_tag), 0 for none */
