@@ -316,7 +316,25 @@ typedef struct ZrDrawItem {
      * the change and this without it. Null: part_matrix is the world matrix. The vertices drawn
      * go through part_matrix alone. */
     const float *world_matrix;
+    /* The number of the frame's light set (zr_scene_add_light_set) whose lights in the world are
+     * the lights the item's programs take in its own space, 0 for none: an item whose programs
+     * take no light, or lights that are no set of the scene (a projector's). */
+    uint32_t light_set;
 } ZrDrawItem;
+
+/* The lights of a light set as the caller keeps them in the world, before it brings them into
+ * the space of each block it draws with them (ZrLightParams). For readers of the frame's scene:
+ * the vertex stage does not read them. */
+typedef struct ZrSceneLightSet {
+    float direction[3][4]; /* from a surface toward each directional light, lane w 0 */
+    float color[3][4];     /* their colors, 1.0 full */
+    float ambient[4];      /* red, green and blue, lane w 0 */
+    int point_count;       /* point lights, 0 to 3 */
+    float point_position[3][4];
+    float point_color[3][4]; /* as ZrLightParams.point_color: 128 is full intensity at distance 1 */
+    /* The directional light whose direction the caller's own shadows follow, -1 for none. */
+    int key_light;
+} ZrSceneLightSet;
 
 /* Fills an item for a block with what the twin states: family, variant, multiply color and
  * UV scroll of the file, a transparency of 1, the default state and no matrices or lights. */
@@ -401,6 +419,11 @@ void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
 /* Adds to the frame's counters the models and blocks the caller culled itself and so never
  * handed to zr_scene_draw. Only counted: nothing is drawn or left out by it. */
 void zr_scene_note_culled(ZrFrame *f, uint32_t models, uint32_t blocks);
+/* Enters a light set into the frame's table and returns its number for ZrDrawItem.light_set: 1
+ * for the first set of the frame, the number of an equal set entered before, 0 when the table
+ * holds ZR_SCENE_LIGHT_SET_LIMIT sets already. The set is copied. */
+#define ZR_SCENE_LIGHT_SET_LIMIT 256
+uint32_t zr_scene_add_light_set(ZrFrame *f, const ZrSceneLightSet *set);
 
 /* ---- Where the vertex stage runs ----
  *
@@ -496,7 +519,8 @@ typedef struct ZrSceneItemRecord {
     uint8_t stage; /* ZR_ITEM_STAGE_ */
     uint8_t has_texture_set; /* the item names a texture set, whose content key follows */
     uint8_t texture_set_key[16];
-    uint8_t role; /* ZrDrawItem.role */
+    uint8_t role;       /* ZrDrawItem.role */
+    uint32_t light_set; /* ZrDrawItem.light_set */
 } ZrSceneItemRecord;
 
 /* The items of the last frame that was submitted or dropped, in draw order, at most
@@ -506,6 +530,9 @@ typedef struct ZrSceneItemRecord {
 int zr_scene_last_items(ZrSceneItemRecord *out, int capacity);
 /* The counters of that frame. */
 void zr_scene_last_stats(ZrSceneStats *out);
+/* The light sets of that frame (zr_scene_add_light_set), set number n at index n - 1. Copies up
+ * to capacity sets and returns how many the frame had. Safe from any thread. */
+int zr_scene_last_light_sets(ZrSceneLightSet *out, int capacity);
 /* With the stage on the card, the item records and the triangle counters of a frame are
  * complete once the card's counts came back, a frame or two after it was drawn, and the two
  * calls above give the newest frame that is complete. This waits for the frames submitted so

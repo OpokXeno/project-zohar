@@ -2447,10 +2447,22 @@ int main(int argc, char **argv) {
         {
             ZrFrame *f = begin_frame();
             zr_scene_begin_view(f, &flat);
+            /* Light sets: an equal set keeps its number. */
+            ZrSceneLightSet sun = {}, lamp = {};
+            sun.direction[0][1] = 1;
+            sun.color[0][0] = 0.5f;
+            sun.key_light = 0;
+            lamp = sun;
+            lamp.point_count = 1;
+            lamp.point_position[0][1] = 20;
+            const uint32_t sun_number = zr_scene_add_light_set(f, &sun);
+            const uint32_t lamp_number = zr_scene_add_light_set(f, &lamp);
+            ZTEST_CHECK(sun_number == 1 && lamp_number == 2 && zr_scene_add_light_set(f, &sun) == 1);
             zr_draw_item_default(&it, fmodel, map_set, kReflection);
             it.pass = 7;
             it.key = 0x1234;
             it.state.blend = ZR_BLEND_ADD;
+            it.light_set = lamp_number;
             zr_scene_draw(f, &it, 1);
             zr_draw_item_default(&it, fmodel, map_set, kSkinTwo);
             it.family = ZR_FAMILY_PROREAL;
@@ -2477,6 +2489,11 @@ int main(int argc, char **argv) {
             ZTEST_CHECK_STR(records[1].block_name, "skin2");
             ZTEST_CHECK(records[1].drawn == 0 && records[1].joint_mode == 2 && records[1].family == ZR_FAMILY_PROREAL);
             ZTEST_CHECK(records[0].role == ZR_ROLE_MAIN && records[1].role == ZR_ROLE_REDRAW);
+            ZTEST_CHECK(records[0].light_set == 2 && records[1].light_set == 0);
+            ZrSceneLightSet sets[4];
+            ZTEST_CHECK_EQ(zr_scene_last_light_sets(sets, 4), 2);
+            ZTEST_CHECK(std::memcmp(&sets[0], &sun, sizeof(sun)) == 0 &&
+                        std::memcmp(&sets[1], &lamp, sizeof(lamp)) == 0);
             ZrSceneStats last;
             zr_scene_last_stats(&last);
             ZTEST_CHECK_EQ(last.items, 2);

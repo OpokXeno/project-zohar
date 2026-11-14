@@ -1560,6 +1560,39 @@ static uint8_t nml_role_of(int pass) {
     }
 }
 
+/* The number of the frame's light set (zr_scene_add_light_set) that the programs of the item take
+ * their lights from: the layout's lights in the world, as nml_emit_block_matrices reads them before
+ * it brings them into the part's space. 0 for an item that takes none: the map layout's vertex
+ * color programs without point lights, a block of the single light parameter set, the projected
+ * texture pass (a projector's direction and colors) and the drop pass (a flat color). Light 0 is
+ * the light whose direction the shadows of the model library and of the actors follow. */
+static uint32_t nml_light_set_of(const NmlModelBlock *block, const LayoutStore *layout, int variant) {
+    ZrSceneLightSet set;
+    int points = s_flush.family == NML_FAMILY_ADD || s_flush.family == NML_FAMILY_ADD_ENV;
+    int lit = variant != ZR_VARIANT_VERTEX_COLOR && (block->materialFlags & NML_MATERIAL_LIGHT_PARA) == 0;
+    int row;
+
+    if (s_flush.pass == NML_PASS_PROREAL || s_flush.pass == NML_PASS_DROP || (!lit && !points)) {
+        return 0;
+    }
+    memset(&set, 0, sizeof(set));
+    for (row = 0; row < 3; row++) {
+        memcpy(set.direction[row], layout->fields.lightNormalMatrix[row], 3 * sizeof(float));
+        memcpy(set.color[row], layout->fields.lightColorMatrix[row], 4 * sizeof(float));
+    }
+    memcpy(set.ambient, layout->fields.lightColorMatrix[3], 3 * sizeof(float));
+    if (layout->fields.render_status & (NML_RENDER_GLOBAL_POINT_LIGHT | NML_RENDER_POINT_LIGHT)) {
+        set.point_count = NML_POINT_LIGHT_MAX;
+        for (row = 0; row < (int)NML_POINT_LIGHT_MAX; row++) {
+            memcpy(set.point_position[row], &layout->fields.pointPosition[row].x, 3 * sizeof(float));
+            set.point_position[row][3] = 1.0f;
+            memcpy(set.point_color[row], &layout->fields.pointColor[row], 4 * sizeof(float));
+        }
+    }
+    set.key_light = 0;
+    return zr_scene_add_light_set(s_flush.frame, &set);
+}
+
 /* The draw item of one program call of the block. */
 static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int blockIndex, int variant, int sides) {
     ZrDrawItem item;
@@ -1599,6 +1632,7 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     item.part_matrix = s_flush.part;
     item.world_matrix = s_flush.world;
     item.role = nml_role_of(s_flush.pass);
+    item.light_set = nml_light_set_of(block, layout, variant);
     if (block->flags & 1) {
         item.bone_matrices = s_flush.bones;
         item.bone_count = s_flush.boneCount;

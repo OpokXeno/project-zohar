@@ -973,6 +973,52 @@ static void expect_flush(void) {
 
 /* ---- The items of the last frame against the expected order ---- */
 static ZrSceneItemRecord records[ZR_SCENE_RECORD_LIMIT];
+static ZrSceneLightSet light_sets[ZR_SCENE_LIGHT_SET_LIMIT];
+
+/* The light sets of the last frame: the map and the character are entered with the studio's
+ * light, whose directions are the columns of its normal matrix (the entry turns them into rows)
+ * and whose colors and ambient are the rows of its color matrix. The map's vertex color programs
+ * take no light, every other item takes that set. */
+static void check_light_sets(int total) {
+    const StudioLight *light = x1_xglStudioGetLight2();
+    int count = zr_scene_last_light_sets(light_sets, ZR_SCENE_LIGHT_SET_LIMIT);
+    int lit = 0;
+    int unlit = 0;
+    int i;
+    int row;
+    int lane;
+
+    CHECK(count >= 0 && count <= ZR_SCENE_LIGHT_SET_LIMIT);
+    if (count > ZR_SCENE_LIGHT_SET_LIMIT)
+        return;
+    for (row = 0; count > 0 && row < 3; row++) {
+        for (lane = 0; lane < 3; lane++) {
+            CHECK(light_sets[0].direction[row][lane] == light->normal_matrix[lane][row]);
+        }
+        CHECK(light_sets[0].direction[row][3] == 0.0f);
+        CHECK(memcmp(light_sets[0].color[row], light->color_modifier_matrix[row], 4 * sizeof(float)) == 0);
+    }
+    if (count > 0) {
+        CHECK(memcmp(light_sets[0].ambient, light->color_modifier_matrix[3], 3 * sizeof(float)) == 0);
+        CHECK_INT(light_sets[0].key_light, 0);
+        CHECK_INT(light_sets[0].point_count, 0);
+    }
+    for (i = 0; i < total; i++) {
+        const ZrSceneItemRecord *r = &records[i];
+
+        CHECK(r->light_set <= (uint32_t)count);
+        if (r->variant == ZR_VARIANT_VERTEX_COLOR && r->family != ZR_FAMILY_ADD && r->family != ZR_FAMILY_ADD_ENV) {
+            CHECK_INT(r->light_set, 0);
+            unlit++;
+        } else if (r->light_set != 0) {
+            lit++;
+        }
+    }
+    CHECK(unlit > 0);
+    /* One light for everything: one set, and it exists only when an item takes it. */
+    CHECK_INT(count, lit > 0 ? 1 : 0);
+    printf("  light sets: %d, %d items take one, %d map items take none\n", count, lit, unlit);
+}
 
 static void check_items(const char *what, int models) {
     int total;
@@ -1026,6 +1072,7 @@ static void check_items(const char *what, int models) {
         }
     }
     CHECK(order_ok);
+    check_light_sets(total);
     CHECK_INT(mismatch, -1);
     CHECK_INT(matched, expected_count);
     CHECK(extra <= last_entry_groups);

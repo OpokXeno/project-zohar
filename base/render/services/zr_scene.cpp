@@ -599,6 +599,7 @@ struct Scene {
     bool view_continues = false; /* the open view's camera follows on from the frame before */
     ZrSceneStats stats = {};
     std::vector<ZrSceneItemRecord> records;
+    std::vector<ZrSceneLightSet> light_sets; /* zr_scene_add_light_set */
     /* Work arrays of the vertex stage, kept between runs. */
     std::vector<float> blend;     /* blended shape values, 4 per value */
     std::vector<float> positions; /* x, y, z, s after the shape blend and the joints */
@@ -635,6 +636,7 @@ struct Scene {
 struct LastFrame {
     std::mutex mutex;
     std::vector<ZrSceneItemRecord> records;
+    std::vector<ZrSceneLightSet> light_sets;
     ZrSceneStats stats = {};
     uint64_t sequence = 0;
     std::vector<Scene *> spare;
@@ -665,6 +667,7 @@ void publish(zr_vstage::Deferred &d) {
         return;
     last_frame.sequence = d.sequence;
     last_frame.records.swap(d.records);
+    last_frame.light_sets.swap(d.light_sets);
     last_frame.stats = d.stats;
 }
 
@@ -680,6 +683,7 @@ void destroy_scene(void *data) {
     zr_vstage::Deferred d;
     d.sequence = scene->sequence;
     d.records.swap(scene->records);
+    d.light_sets.swap(scene->light_sets);
     d.stats = scene->stats;
     if (scene->card_serial && scene->card_context) {
         /* The card's counts of this frame come later: the frame waits for them, and the frames
@@ -720,6 +724,7 @@ Scene *scene_of(ZrFrame *f) {
             scene->view = ZrViewParams{};
             scene->stats = ZrSceneStats{};
             scene->records.clear();
+            scene->light_sets.clear();
             scene->card_item_records.clear();
         } else {
             scene = new Scene();
@@ -2161,6 +2166,7 @@ void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record.flags = item.flags;
     record.blend = item.state.blend;
     record.role = item.role;
+    record.light_set = item.light_set;
     record.image = ZR_IMAGE_NONE;
     if (item.texture_set) {
         record.has_texture_set = 1;
@@ -3278,6 +3284,17 @@ void zr_scene_note_culled(ZrFrame *f, uint32_t models, uint32_t blocks) {
     stats.blocks_culled_by_caller += blocks;
 }
 
+uint32_t zr_scene_add_light_set(ZrFrame *f, const ZrSceneLightSet *set) {
+    std::vector<ZrSceneLightSet> &sets = scene_of(f)->light_sets;
+    for (size_t i = 0; i < sets.size(); i++)
+        if (std::memcmp(&sets[i], set, sizeof(*set)) == 0)
+            return static_cast<uint32_t>(i + 1);
+    if (sets.size() >= ZR_SCENE_LIGHT_SET_LIMIT)
+        return 0;
+    sets.push_back(*set);
+    return static_cast<uint32_t>(sets.size());
+}
+
 void zr_scene_note_depth_write_after_scene(ZrFrame *f) {
     if (Scene *scene = static_cast<Scene *>(zr_frame_scene_slot(f)))
         scene->stats.depth_writes_after_scene++;
@@ -3290,6 +3307,14 @@ int zr_scene_last_items(ZrSceneItemRecord *out, int capacity) {
     int count = static_cast<int>(last_frame.records.size());
     for (int i = 0; out && i < count && i < capacity; i++)
         out[i] = last_frame.records[static_cast<size_t>(i)];
+    return count;
+}
+
+int zr_scene_last_light_sets(ZrSceneLightSet *out, int capacity) {
+    std::lock_guard<std::mutex> lock(last_frame.mutex);
+    const int count = static_cast<int>(last_frame.light_sets.size());
+    for (int i = 0; out && i < count && i < capacity; i++)
+        out[i] = last_frame.light_sets[static_cast<size_t>(i)];
     return count;
 }
 
