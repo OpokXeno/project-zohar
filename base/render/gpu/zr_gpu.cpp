@@ -119,6 +119,7 @@ struct Stream {
     WGPUBuffer buffer = nullptr;
     uint64_t capacity = 0; /* bytes */
     uint64_t used = 0;     /* bytes written since the last encode */
+    uint64_t given = 0;    /* of them, the bytes given: a write at a place beyond the end leaves a gap */
     /* What the buffer holds from its start, as last written. A frame that draws what the frame
      * before drew writes only the parts that differ (stream_write). */
     std::vector<uint8_t> shadow;
@@ -1110,6 +1111,7 @@ uint64_t stream_write(ZrGpuDevice *d, Stream &s, WGPUBufferUsage usage, const vo
     if (bytes > 0)
         write_changed(d, s, offset, static_cast<const uint8_t *>(data), bytes);
     s.used = needed;
+    s.given += bytes;
     return offset;
 }
 
@@ -1145,7 +1147,7 @@ uint32_t uniform_of(ZrGpuDevice *d, const DrawUniform &u) {
 /* Encodes every recorded command. State that a draw would set again unchanged is left as it is. */
 void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     ZrGpuStats &stats = d->stats;
-    stats.vertex_bytes += d->vertex_stream.used + d->motion_stream.used;
+    stats.vertex_bytes += d->vertex_stream.given + d->motion_stream.given;
     stats.index_bytes += d->index_stream.used;
     if (d->immediates) {
         stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
@@ -1408,9 +1410,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         }
     }
     d->commands.clear();
-    d->vertex_stream.used = 0;
-    d->index_stream.used = 0;
-    d->motion_stream.used = 0;
+    for (Stream *s : {&d->vertex_stream, &d->index_stream, &d->motion_stream})
+        s->used = s->given = 0;
     d->uniforms.clear();
     d->uniform_index.clear();
 }
