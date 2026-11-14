@@ -7,11 +7,12 @@
  * frame's first render pass, and draws the runs from the passes' output.
  *
  * Layout of the parameters (words, read by vstage_vertices.wgsl and vstage_triangles.wgsl):
- * a header of 16 words (where each table starts, the number of groups, of vertices, of runs and
+ * a header of 20 words (where each table starts, the number of groups, of vertices, of runs and
  * of second-strip vertices), then the tables. The fog table (256 floats, fog / 255 of convert for
  * each fog byte) and the normal table (the 114 unit vectors of the map blocks' normal indices, 3
  * floats each) come first and do not change; the views, the lights, the materials, the items,
- * their extensions, the runs, the workgroup table, the joint lists and the joint matrices follow.
+ * their extensions, the runs, the workgroup table, the joint lists, the joint matrices and the
+ * items' records of the frame before follow.
  * Lights, materials and joint matrices are kept once per frame however many items or runs name
  * them: an item names its light record, a run its material record, and a skinned item lists the
  * places of its matrices in the frame's matrix table.
@@ -50,7 +51,8 @@ const uint32_t kItemExtraWords = 48;
 const uint32_t kLightWords = 60;
 const uint32_t kMaterialWords = 20;
 const uint32_t kBlockWords = 12;
-const uint32_t kHeaderWords = 16;
+const uint32_t kPreviousWords = 28;
+const uint32_t kHeaderWords = 20;
 const uint32_t kFogWords = 256;
 const uint32_t kNormalTableWords = 114 * 3;
 const uint32_t kCounterWords = 3; /* per item: kept, dropped by the clip rule, dropped by the face test */
@@ -76,7 +78,28 @@ enum {
     kHeadNormalTable = 14,
     /* Bit 0: the screen positions keep their fraction (a raised internal resolution) instead of
      * being cut to sixteenths of a pixel. */
-    kHeadFlags = 15
+    kHeadFlags = 15,
+    kHeadPrevious = 16, /* per item: its record of the frame before, or kNone */
+    kHeadPreviousRecords = 17
+};
+/* Words of an item's record of the frame before (zr_scene_history.h): what the vertex pass takes to
+ * compute where each vertex was, for the motion output. */
+enum {
+    kPrevClip = 0,   /* the part times the view's clip matrix */
+    kPrevScale = 16, /* x and y */
+    kPrevOffset = 18,
+    kPrevOrigin = 20, /* the draw origin in sixteenths, x and y as integers */
+    kPrevBones = 22,  /* where the list of the joint matrices starts among the joint lists */
+    kPrevBoneCount = 23,
+    kPrevShapeShift = 24, /* the shape weight's whole part, fraction and 1 - fraction */
+    kPrevShapeFraction = 25,
+    kPrevShapeRest = 26,
+    kPrevFlags = 27 /* kPrevFlag bits */
+};
+enum {
+    kPrevFlagPose = 1u << 0,   /* the positions before the clip product are this frame's */
+    kPrevFlagMirror = 1u << 1, /* the mirror of the frame before */
+    kPrevFlagBlend = 1u << 2   /* the shape blend of the positions with the weight of the frame before */
 };
 /* Words of an item record. */
 enum {
@@ -199,6 +222,9 @@ struct Frame {
     /* The extensions of items that need more than the base record, the light and material
      * records, the joint matrices and the lists of the skinned items. */
     std::vector<uint32_t> item_extras, lights, materials, bones, bone_lists;
+    /* Per item the place of its record of the frame before (kNone for an item without motion),
+     * and those records. */
+    std::vector<uint32_t> previous, previous_records;
     /* The records by the hash of their words, for the frame's other users of the same. */
     std::unordered_map<uint64_t, uint32_t> light_index, material_index, bone_index;
     /* The list of the last skinned item, which the next item with the same matrices takes too. */
@@ -224,6 +250,8 @@ struct Frame {
         materials.clear();
         bones.clear();
         bone_lists.clear();
+        previous.clear();
+        previous_records.clear();
         light_index.clear();
         material_index.clear();
         bone_index.clear();

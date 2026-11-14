@@ -365,6 +365,8 @@ void execute_before(Context *c, Frame *f) {
     w[kHeadGroups] = table(f->groups);
     w[kHeadBoneLists] = table(f->bone_lists);
     w[kHeadBones] = table(f->bones);
+    w[kHeadPrevious] = table(f->previous);
+    w[kHeadPreviousRecords] = table(f->previous_records);
     w[kHeadGroupCount] = static_cast<uint32_t>(f->groups.size());
     w[kHeadVertices] = f->vertices;
     w[kHeadRunCount] = static_cast<uint32_t>(f->runs.size() / kRunWords);

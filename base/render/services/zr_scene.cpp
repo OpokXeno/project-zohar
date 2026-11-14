@@ -609,6 +609,9 @@ struct Scene {
     std::vector<Zr2dVertex> strip, second;
     std::vector<float> xy; /* positions with their fraction, 2 per vertex (zr_frame_unsnapped) */
     std::vector<ZrGpuMotion> previous; /* positions in the frame before, for the motion output */
+    /* The positions after the shape blend and the joints with the inputs of the frame before, and
+     * the positions of now with their fraction where the frame does not take them (zr_frame_unsnapped). */
+    std::vector<float> previous_blend, previous_positions, now_xy;
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
     std::vector<uint8_t> clip, skip;
     std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
@@ -985,12 +988,14 @@ ShapeWeight shape_weight_of(float weight) {
     return {f, 1.0f - f, static_cast<int64_t>(whole)};
 }
 
-void stage_shape_blend(const float *targets, uint32_t values, float weight, int lanes, float *out) {
+/* bound: the number of values the targets hold when it is more than are blended (the positions of
+ * a run without their normals). */
+void stage_shape_blend(const float *targets, uint32_t values, float weight, int lanes, float *out, uint32_t bound = 0) {
     const ShapeWeight split = shape_weight_of(weight);
     const float f = split.f;
     const float rest = split.rest;
     const int64_t shift = split.shift;
-    const int64_t quadwords = static_cast<int64_t>(values) * 2;
+    const int64_t quadwords = static_cast<int64_t>(bound > values ? bound : values) * 2;
     static const float kZero[4] = {0, 0, 0, 0};
     for (uint32_t j = 0; j < values; j++) {
         const int64_t first = static_cast<int64_t>(j) * 2 + shift;
@@ -1078,21 +1083,6 @@ void stage_normalize(float *normals, uint32_t count) {
  * clip matrix with its clip test, the divide, the screen position in sixteenths of a pixel,
  * the depth, the texture coordinates and the fog. clip[i] is not 0 for a vertex outside
  * the clip volume. */
-/* The position of each vertex of a strip in the frame before, for the motion output: for now the
- * vertex's own drawing position, as the frame converts it, so that its motion is zero. None for a
- * vertex outside the clip volume. */
-void stage_previous(const Zr2dVertex *strip, const uint8_t *clip, const float *xy, uint32_t count, ZrGpuMotion *out) {
-    for (uint32_t i = 0; i < count; i++) {
-        if (clip[i]) {
-            out[i] = {0.0f, 0.0f, 0.0f};
-            continue;
-        }
-        out[i].x = xy ? xy[i * 2] : static_cast<float>(strip[i].x) / 16.0f;
-        out[i].y = xy ? xy[i * 2 + 1] : static_cast<float>(strip[i].y) / 16.0f;
-        out[i].q = strip[i].q;
-    }
-}
-
 void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint8_t *clip, float *xy = nullptr) {
     const float *m = in.clip_matrix;
     const ZrViewParams &view = *in.view;
@@ -1654,6 +1644,7 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     const uint32_t index = static_cast<uint32_t>(cf.items.size() / kItemWords);
     const size_t at = cf.items.size();
     cf.items.resize(at + kItemWords, 0);
+    cf.previous.push_back(kNone);
     const bool front_programs = in.family == ZR_FAMILY_ADD && in.sides == ZR_SIDES_FRONT;
     uint32_t *w = &cf.items[at];
     card_put(w + kItemClip, in.clip_matrix, 16);
@@ -1733,6 +1724,39 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     }
     cf.items[at + kItemExtra] = extra;
     return index;
+}
+
+/* The record of the frame before of a card item whose vertices moved (zr_vstage::kPrev): the clip
+ * product and the screen of the frame before, and unless pose says the positions before the clip
+ * product are this frame's, the joint matrices (in the frame's matrix table with the others), the
+ * shape weight and the mirror. */
+void card_add_previous(zr_vstage::Frame &cf, uint32_t item, const zr_history::Previous &before, bool pose,
+                       const CardItem &ci) {
+    using namespace zr_vstage;
+    uint32_t r[kPreviousWords] = {};
+    card_put(r + kPrevClip, before.clip, 16);
+    card_put(r + kPrevScale, before.screen.scale, 2);
+    card_put(r + kPrevOffset, before.screen.offset, 2);
+    r[kPrevOrigin] = static_cast<uint32_t>(before.screen.origin[0]);
+    r[kPrevOrigin + 1] = static_cast<uint32_t>(before.screen.origin[1]);
+    r[kPrevFlags] = pose ? kPrevFlagPose : 0u;
+    if (!pose) {
+        if (before.mirror)
+            r[kPrevFlags] |= kPrevFlagMirror;
+        if (ci.blend == 2 && before.shape_weight != ci.shape_weight) {
+            const ShapeWeight split = shape_weight_of(before.shape_weight);
+            r[kPrevFlags] |= kPrevFlagBlend;
+            r[kPrevShapeShift] = static_cast<uint32_t>(static_cast<int32_t>(split.shift));
+            r[kPrevShapeFraction] = card_bits(split.f);
+            r[kPrevShapeRest] = card_bits(split.rest);
+        }
+        if (ci.skinned && before.bones && before.bone_count) {
+            r[kPrevBones] = card_bone_list(cf, before.bones, before.bone_count);
+            r[kPrevBoneCount] = before.bone_count;
+        }
+    }
+    cf.previous[item] = static_cast<uint32_t>(cf.previous_records.size() / kPreviousWords);
+    cf.previous_records.insert(cf.previous_records.end(), r, r + kPreviousWords);
 }
 
 /* The material record of a run: what draw_item derived for it from its material and the item.
@@ -2028,6 +2052,83 @@ uint32_t stage_prepare(Scene &scene, StageInput &in, uint32_t n, const RunPrepar
         stage_normalize(scene.normals.data(), n);
     }
     return bad_joints;
+}
+
+/* Whether the joints, the shape weight and the mirror of the frame before are this frame's, so
+ * that the positions before the clip product are the same. */
+bool same_pose(const zr_history::Previous &before, const zr_history::Inputs &now) {
+    return before.shape_weight == now.shape_weight && before.mirror == now.mirror &&
+           before.bone_count == now.bone_count &&
+           (before.bone_count == 0 || before.bones == now.bones ||
+            std::memcmp(before.bones, now.bones, before.bone_count * 16ull * sizeof(float)) == 0);
+}
+
+/* The position of each vertex of a run in the frame before (ZrGpuMotion), for the motion output.
+ * The vertices of an item without inputs of the frame before, or whose vertices did not move,
+ * have none (q 0), so that their motion is zero, and so has a vertex outside the clip volume.
+ * The others go through the position steps of the stage again with the inputs of the frame
+ * before: the shape blend of the positions, the joints and the mirror, the clip product, the
+ * divide and the screen, without the cut to sixteenths, in plain floats. A vertex behind the
+ * camera of the frame before (w 0 or less) has none.
+ *
+ * The position given is where the vertex is drawn now plus the difference between the two
+ * positions with their fraction, so that the motion does not take in the cut of this frame's
+ * position to sixteenths of a pixel. raw: the run's positions as the twin has them. now_xy: this
+ * frame's positions with their fraction (stage_positions). drawn_xy: those the frame draws in
+ * place of the strip's sixteenths, or null. */
+void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose, const StageInput &in,
+                    const RunPrepare &rp, const float *raw, uint32_t n, const float *now_xy, const float *drawn_xy,
+                    ZrGpuMotion *out) {
+    if (before.kind != zr_history::kMoved) {
+        std::memset(out, 0, n * sizeof(ZrGpuMotion));
+        return;
+    }
+    /* The positions before the clip product. */
+    const float *p = in.positions;
+    if (!pose) {
+        const float *shaped = raw;
+        if (rp.blend_shape && before.shape_weight == rp.shape_weight) {
+            shaped = scene.blend.data();
+        } else if (rp.blend_shape) {
+            scene.previous_blend.assign(raw, raw + n * 4ull);
+            stage_shape_blend(rp.targets, n, before.shape_weight, rp.shape_lanes, scene.previous_blend.data(), n * 2);
+            shaped = scene.previous_blend.data();
+        }
+        p = shaped;
+        if (rp.skinned) {
+            scene.previous_positions.resize(n * 4ull);
+            stage_skin(shaped, nullptr, rp.joint_indices, rp.joint_weights, n, rp.joint_mode, before.bones,
+                       before.bone_count, scene.previous_positions.data(), nullptr);
+            if (before.mirror)
+                for (uint32_t i = 0; i < n; i++)
+                    scene.previous_positions[i * 4ull + 1] = 0.0f - scene.previous_positions[i * 4ull + 1];
+            p = scene.previous_positions.data();
+        }
+    }
+    const float *m = before.clip;
+    const float origin_x = static_cast<float>(before.screen.origin[0]) * 0.0625f;
+    const float origin_y = static_cast<float>(before.screen.origin[1]) * 0.0625f;
+    for (uint32_t i = 0; i < n; i++) {
+        out[i] = {0.0f, 0.0f, 0.0f};
+        if (scene.clip[i])
+            continue;
+        const float *v = p + i * 4ull;
+        const float x = ((m[0] * v[0] + m[4] * v[1]) + m[8] * v[2]) + m[12];
+        const float y = ((m[1] * v[0] + m[5] * v[1]) + m[9] * v[2]) + m[13];
+        const float w = ((m[3] * v[0] + m[7] * v[1]) + m[11] * v[2]) + m[15];
+        if (!(w > 0.0f))
+            continue;
+        const float q = 1.0f / w;
+        const float sx = std::clamp(x * q * before.screen.scale[0] + before.screen.offset[0], -1.0e6f, 1.0e6f);
+        const float sy = std::clamp(y * q * before.screen.scale[1] + before.screen.offset[1], -1.0e6f, 1.0e6f);
+        if (std::isnan(sx) || std::isnan(sy))
+            continue;
+        const float drawn_x = drawn_xy ? drawn_xy[i * 2] : static_cast<float>(scene.strip[i].x) * 0.0625f;
+        const float drawn_y = drawn_xy ? drawn_xy[i * 2 + 1] : static_cast<float>(scene.strip[i].y) * 0.0625f;
+        out[i].x = drawn_x + ((sx - origin_x) - now_xy[i * 2]);
+        out[i].y = drawn_y + ((sy - origin_y) - now_xy[i * 2 + 1]);
+        out[i].q = q;
+    }
 }
 
 /* The state of a run's second strip: the highlight strip, or the reflection strip with the
@@ -2465,8 +2566,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     /* What moved the item's vertices since the frame before. The silhouette draws into an
      * auxiliary target, which has no motion output. */
     zr_history::Previous previous;
+    zr_history::Inputs now;
     if (!silhouette) {
-        zr_history::Inputs now;
         now.clip = in.clip_matrix;
         now.part = item.part_matrix;
         now.screen = zr_history::screen_of(scene.view);
@@ -2484,6 +2585,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         stats.items_matched++;
     if (previous.kind == zr_history::kStill)
         stats.items_still++;
+    /* The positions before the clip product are this frame's: only the clip product and the
+     * screen are those of the frame before. */
+    const bool pose = previous.kind == zr_history::kMoved && same_pose(previous, now);
 
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         const Run &run = model->runs[block.info.first_run + r];
@@ -2638,6 +2742,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                         scene.card_view = static_cast<int32_t>(card_add_view(cf, scene.view));
                     card_item = static_cast<int32_t>(
                         card_add_item(cf, in, static_cast<uint32_t>(scene.card_view), sides, card_input));
+                    if (previous.kind == zr_history::kMoved)
+                        card_add_previous(cf, static_cast<uint32_t>(card_item), previous, pose, card_input);
                     stats.items_card++;
                     /* The card's counts of the item's triangles complete its record later. */
                     scene.card_item_records.push_back(record == &local_record
@@ -2697,6 +2803,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             }
         }
 
+        const float *raw = in.positions;
         bad_joints += stage_prepare(scene, in, n, prepare);
 
         scene.strip.resize(n);
@@ -2710,7 +2817,13 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             scene.xy.assign(static_cast<size_t>(n) * 2, 0.0f);
             xy = scene.xy.data();
         }
-        stage_positions(in, n, scene.strip.data(), scene.clip.data(), xy);
+        /* The positions of now with their fraction, for the motion. */
+        float *now_xy = xy;
+        if (!now_xy && previous.kind == zr_history::kMoved) {
+            scene.now_xy.assign(static_cast<size_t>(n) * 2, 0.0f);
+            now_xy = scene.now_xy.data();
+        }
+        stage_positions(in, n, scene.strip.data(), scene.clip.data(), now_xy);
         stage_colors(in, n, scene.clip.data(), scene.strip.data(), two_strips ? scene.highlight.data() : nullptr,
                      reflect ? scene.second.data() : nullptr);
         const uint8_t *skip = nullptr;
@@ -2764,7 +2877,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             continue;
         record->drawn = 1;
         scene.previous.resize(n);
-        stage_previous(scene.strip.data(), scene.clip.data(), xy, n, scene.previous.data());
+        stage_previous(scene, previous, pose, in, prepare, raw, n, now_xy, xy, scene.previous.data());
         zr_frame_scene_state(f, &state);
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), xy, scene.previous.data());
@@ -2782,7 +2895,6 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             const ZrState second_state = second_strip_state(reflect, state, reflection_state, extra);
             /* The clip and face tests are the same, so are the triangles. */
             zr_frame_scene_state(f, &second_state);
-            stage_previous(scene.second.data(), scene.clip.data(), xy, n, scene.previous.data());
             zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
                                    static_cast<int>(scene.triangles.size()), xy, scene.previous.data());
             stats.draws++;

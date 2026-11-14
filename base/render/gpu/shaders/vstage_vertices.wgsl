@@ -30,8 +30,13 @@
 // position after the shape blend and the joints for the face test of the triangle pass, a flag
 // word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, the
 // run's index from bit 3 on, and the vertex's position in the frame before (ZrGpuMotion: x, y and
-// q, q 0 for none) for the motion output, with the second strip's vertex too. The position in the
-// frame before is the vertex's own position for now: its motion is zero.
+// q, q 0 for none) for the motion output, with the second strip's vertex too.
+//
+// The position in the frame before follows stage_previous of zr_scene.cpp: the item's record of
+// the frame before gives the clip product and the screen of that frame, and unless the positions
+// before the clip product are this frame's, its joint matrices, its shape weight and its mirror.
+// It is computed in the card's own floats in both variants: it never reaches the picture. An
+// item without a record has no motion.
 
 @group(0) @binding(0) var<storage, read> P: array<u32>;
 @group(0) @binding(1) var<storage, read> A: array<u32>;
@@ -55,6 +60,8 @@ const H_BONE_LISTS: u32 = 13u;
 const H_NORMAL_TABLE: u32 = 14u;
 const H_VIEWS: u32 = 0u;
 const H_FLAGS: u32 = 15u; // bit 0: the positions keep their fraction (a raised internal resolution)
+const H_PREVIOUS: u32 = 16u;
+const H_PREVIOUS_RECORDS: u32 = 17u;
 
 // A view: screen scale x, y, z, screen offset x, y, z, the draw origin in sixteenths.
 const VIEW_WORDS: u32 = 8u;
@@ -144,6 +151,22 @@ const R_LOCAL: u32 = 4u;
 const R_MATERIAL: u32 = 5u;
 const R_MODES: u32 = 6u; // bits 2 and 3: 1 the highlight strip, 2 the reflection strip
 const R_SECOND: u32 = 7u;
+
+// An item's record of the frame before.
+const PREVIOUS_WORDS: u32 = 28u;
+const PV_CLIP: u32 = 0u;
+const PV_SCALE: u32 = 16u;
+const PV_OFFSET: u32 = 18u;
+const PV_ORIGIN: u32 = 20u;
+const PV_BONES: u32 = 22u;
+const PV_BONE_COUNT: u32 = 23u;
+const PV_SHAPE_SHIFT: u32 = 24u;
+const PV_SHAPE_FRACTION: u32 = 25u;
+const PV_SHAPE_REST: u32 = 26u;
+const PV_FLAGS: u32 = 27u;
+const PV_FLAG_POSE: u32 = 1u;
+const PV_FLAG_MIRROR: u32 = 2u;
+const PV_FLAG_BLEND: u32 = 4u;
 
 const NONE: u32 = 0xffffffffu;
 const ZERO: u32 = 0u;
@@ -276,6 +299,59 @@ fn point_sum(L: u32, n: vec3<u32>, p: vec3<u32>) -> vec3<u32> {
     return out;
 }
 
+fn as_f32(bits: u32) -> f32 {
+    return bitcast<f32>(bits);
+}
+
+// shape_blend of a position in the card's own floats.
+fn shape_blend_real(v: vec4<f32>, j: u32, lanes: u32, s: Shape) -> vec4<f32> {
+    let first = i32(2u * j) + s.shift;
+    var out = v;
+    for (var k = 0u; k < lanes; k = k + 1u) {
+        var a = 0.0;
+        var b = 0.0;
+        if (first >= 0 && first < s.quadwords) {
+            a = as_f32(A[s.base + u32(first) * 4u + k]);
+        }
+        if (first + 1 >= 0 && first + 1 < s.quadwords) {
+            b = as_f32(A[s.base + u32(first + 1) * 4u + k]);
+        }
+        out[k] = a * as_f32(s.rest) + b * as_f32(s.f);
+    }
+    return out;
+}
+
+// skin of a position in the card's own floats.
+fn skin_real(s: Skin, value: vec3<f32>) -> vec3<f32> {
+    let limit = select(select(4u, 2u, s.mode == 2u), 1u, s.mode == 1u);
+    var sum = vec3<f32>(0.0, 0.0, 0.0);
+    for (var k = 0u; k < limit; k = k + 1u) {
+        let index = (s.indices >> (k * 8u)) & 0xffu;
+        if (index == 0xffu) {
+            if (s.mode == 4u) {
+                break;
+            }
+            continue;
+        }
+        if (index >= s.count) {
+            continue;
+        }
+        let m = P[H_BONES] + P[s.list + index] * 16u;
+        let w = select(as_f32(A[s.weights + k]), 1.0, s.mode == 1u);
+        for (var j = 0u; j < 3u; j = j + 1u) {
+            let product = ((as_f32(P[m + j]) * value.x + as_f32(P[m + 4u + j]) * value.y) + as_f32(P[m + 8u + j]) * value.z) +
+                          as_f32(P[m + 12u + j]);
+            sum[j] = sum[j] + w * product;
+        }
+    }
+    return sum;
+}
+
+// row of a matrix of P in the card's own floats.
+fn row_real(m: u32, j: u32, p: vec3<f32>) -> f32 {
+    return ((as_f32(P[m + j]) * p.x + as_f32(P[m + 4u + j]) * p.y) + as_f32(P[m + 8u + j]) * p.z) + as_f32(P[m + 12u + j]);
+}
+
 // Writes the 8 words of a device vertex at vertex index at.
 fn put_vertex(at: u32, words: array<u32, 8>) {
     var w = words;
@@ -344,6 +420,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     if (blend == 2u) {
         p = shape_blend(p, i, lanes, shape);
     }
+    let shaped = p;
     let skinned = (flags & FLAG_SKINNED) != 0u;
     var sk: Skin;
     if (skinned) {
@@ -667,7 +744,54 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     out[6] = rgba;
     out[7] = P[P[H_FOG] + fog_byte];
     put_vertex(v, out);
-    put_motion(v, out[0], out[1], out[3]);
+
+    // The position in the frame before: where the vertex is drawn now plus the difference between
+    // the positions with their fraction of the frame before and of now.
+    var motion = vec3<u32>(0u, 0u, 0u);
+    let previous = P[P[H_PREVIOUS] + P[R + R_ITEM]];
+    if (previous != NONE) {
+        let PR = P[H_PREVIOUS_RECORDS] + previous * PREVIOUS_WORDS;
+        let pflags = P[PR + PV_FLAGS];
+        var pp = vec3<f32>(as_f32(p.x), as_f32(p.y), as_f32(p.z));
+        if ((pflags & PV_FLAG_POSE) == 0u) {
+            pp = vec3<f32>(as_f32(shaped.x), as_f32(shaped.y), as_f32(shaped.z));
+            if ((pflags & PV_FLAG_BLEND) != 0u) {
+                var before = shape;
+                before.shift = bitcast<i32>(P[PR + PV_SHAPE_SHIFT]);
+                before.f = P[PR + PV_SHAPE_FRACTION];
+                before.rest = P[PR + PV_SHAPE_REST];
+                let raw = vec4<f32>(as_f32(A[pa]), as_f32(A[pa + 1u]), as_f32(A[pa + 2u]), as_f32(A[pa + 3u]));
+                pp = shape_blend_real(raw, i, lanes, before).xyz;
+            }
+            if (skinned) {
+                var before = sk;
+                before.list = P[H_BONE_LISTS] + P[PR + PV_BONES];
+                before.count = P[PR + PV_BONE_COUNT];
+                pp = skin_real(before, pp);
+                if ((pflags & PV_FLAG_MIRROR) != 0u) {
+                    pp.y = -pp.y;
+                }
+            }
+        }
+        let bx = row_real(PR + PV_CLIP, 0u, pp);
+        let by = row_real(PR + PV_CLIP, 1u, pp);
+        let bw = row_real(PR + PV_CLIP, 3u, pp);
+        if (bw > 0.0) {
+            let bq = 1.0 / bw;
+            let bsx = clamp(bx * bq * as_f32(P[PR + PV_SCALE]) + as_f32(P[PR + PV_OFFSET]), -1.0e6, 1.0e6);
+            let bsy = clamp(by * bq * as_f32(P[PR + PV_SCALE + 1u]) + as_f32(P[PR + PV_OFFSET + 1u]), -1.0e6, 1.0e6);
+            let before_x = bsx - f32(bitcast<i32>(P[PR + PV_ORIGIN])) * 0.0625;
+            let before_y = bsy - f32(bitcast<i32>(P[PR + PV_ORIGIN + 1u])) * 0.0625;
+            let now_x = as_f32(sx) - f32(bitcast<i32>(P[view + 6u])) * 0.0625;
+            let now_y = as_f32(sy) - f32(bitcast<i32>(P[view + 7u])) * 0.0625;
+            let mx = as_f32(out[0]) + (before_x - now_x);
+            let my = as_f32(out[1]) + (before_y - now_y);
+            if (mx == mx && my == my) {
+                motion = vec3<u32>(bitcast<u32>(mx), bitcast<u32>(my), bitcast<u32>(bq));
+            }
+        }
+    }
+    put_motion(v, motion.x, motion.y, motion.z);
     F[v] = flag_word;
 
     // The second strip: the same vertex with the highlight's color, or with the reflection's
@@ -696,6 +820,6 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             out[6] = P[M + M_REFLECTION_COLOR];
         }
         put_vertex(P[H_VERTICES] + second + i, out);
-        put_motion(P[H_VERTICES] + second + i, out[0], out[1], out[3]);
+        put_motion(P[H_VERTICES] + second + i, motion.x, motion.y, motion.z);
     }
 }
