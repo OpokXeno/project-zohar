@@ -92,6 +92,10 @@ typedef struct NmlBlockGroup {
     /* Whether the view being flushed draws any block of the group, by kind of pass (NML_DRAW_). */
     unsigned short draw;
     float sortDistance; /* alpha groups only */
+    /* What sortDistance was computed from (alpha groups of the entry): the point and the sort
+     * offset, so that a view of another camera can sort them again. */
+    Vector4 sortPosition;
+    float sortOffset;
     u32 flags;
     struct {
         union LayoutStore *layout; /* layout record this group was built from */

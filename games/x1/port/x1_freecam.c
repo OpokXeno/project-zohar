@@ -11,9 +11,7 @@
  * The camera move works on the game's matrix stack, which is saved and put back around it, so
  * that the drawing code that follows finds the stack as it left it (x1_freecam_game.c).
  *
- * The copy is built at the first scope after a frame was handed over and kept for the frame. The
- * frame's game thread passes come first (they run in one round of the game's threads and the
- * render step that flushes them in the next), so both see one pose. */
+ * The copy is built at the first scope after a frame was handed over and kept for the frame. */
 #include "x1_freecam.h"
 
 #include "common.h"
@@ -28,7 +26,6 @@
  * code that calls the scopes needs no more of the game than it has. */
 static StudioCamera *(*sActiveCamera)(int studio_index);
 static void (*sMoveCamera)(StudioCamera *camera);
-static int (*sJumped)(const StudioCamera *before, const StudioCamera *now);
 
 /* The game camera's travel record inside the StudioCamera (src/main/xgl_camera.h CameraTravel):
  * the angles about x, y and z in radians, the eye position and the field of view. Its rotation
@@ -41,16 +38,6 @@ static StudioCamera *sBuiltFor; /* the game camera it was built from */
 static int sUsed;               /* a scope of this frame drew with the copy */
 static StudioCamera sDrawn;     /* the copy that drew the frame handed over last */
 static int sHasDrawn;
-static int sViewWarp = -1;      /* x1_freecam_view_warped of the frame being drawn */
-
-/* The free view's own far-cull bits of the actors (x1_freecam_actor_bits), kept while the free
- * camera draws frame after frame and forgotten when it stops. */
-#define ACTOR_BITS 256
-static struct {
-    const void *actor;
-    unsigned bits;
-} sActorBits[ACTOR_BITS];
-static int sActorBitCount;
 
 static void build(StudioCamera *game) {
     ZdbgFreecamView view;
@@ -68,28 +55,6 @@ static void build(StudioCamera *game) {
     sMoveCamera(&x1_freecam_camera);
     sBuilt = 1;
     sBuiltFor = game;
-    sViewWarp = sHasDrawn ? sJumped(&sDrawn, &x1_freecam_camera) : -1;
-}
-
-int x1_freecam_view_warped(void) {
-    return sViewWarp;
-}
-
-unsigned *x1_freecam_actor_bits(const void *actor, unsigned stored_bits, int *known) {
-    int i;
-
-    for (i = 0; i < sActorBitCount; i++) {
-        if (sActorBits[i].actor == actor) {
-            *known = 1;
-            return &sActorBits[i].bits;
-        }
-    }
-    *known = 0;
-    if (sActorBitCount == ACTOR_BITS)
-        return 0;
-    sActorBits[sActorBitCount].actor = actor;
-    sActorBits[sActorBitCount].bits = stored_bits;
-    return &sActorBits[sActorBitCount++].bits;
 }
 
 void x1_freecam_scope_begin(void) {
@@ -129,19 +94,15 @@ void x1_freecam_scope_end(void) {
 void x1_freecam_frame_end(void) {
     if (sUsed)
         memcpy(&sDrawn, &x1_freecam_camera, sizeof(sDrawn));
-    else
-        sActorBitCount = 0;
     sHasDrawn = sUsed;
     sUsed = 0;
     sBuilt = 0;
 }
 
 void x1_freecam_set_camera_functions(StudioCamera *(*active_camera)(int studio_index),
-                                     void (*move_camera)(StudioCamera *camera),
-                                     int (*jumped)(const StudioCamera *before, const StudioCamera *now)) {
+                                     void (*move_camera)(StudioCamera *camera)) {
     sActiveCamera = active_camera;
     sMoveCamera = move_camera;
-    sJumped = jumped;
 }
 
 const StudioCamera *x1_freecam_view_camera(void) {

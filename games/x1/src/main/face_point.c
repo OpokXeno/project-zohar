@@ -6,9 +6,7 @@
 #include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "x1_freecam.h"
 #include "x1_vec.h"
-#include "zohar/zdbg_freecam.h"
 
 typedef int s32;
 
@@ -1001,15 +999,11 @@ static s32 _ModelCalcClip(const Vector4 *model, const Matrix4 clip[2]) {
     return _ModelClipSphere(clip, *model, 0.0f + model->w);
 }
 
-/* Returns nonzero when the model is clipped by the active camera's planes or its culling volumes.
- * These tests pass everything inside a drawing scope of the port's free camera with its switch
- * "no culling" on (x1_freecam.h). */
+/* Returns nonzero when the model is clipped by the active camera's planes or its culling volumes. */
 s32 x1_nmlModelCalcClip(const Vector4 *model) {
     s32 clip;
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     if (camera != 0) {
         clip = _ModelCalcClip(model, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, model);
@@ -1021,8 +1015,6 @@ s32 x1_nmlModelCalcClip(const Vector4 *model) {
 s32 x1_nmlModelCalcClipParts(const Vector4 *model) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     if (camera != 0) {
         s32 outside = _ModelCalcClip(model, camera->clipMatrices);
         s32 occluded = x1_xglCullingCheck(camera, model);
@@ -1038,8 +1030,6 @@ s32 x1_nmlModelCalcClipParts(const Vector4 *model) {
 s32 x1_nmlModelCalcClipNoCulling(const Vector4 *model) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     if (camera != 0) {
         return _ModelCalcClip(model, camera->clipMatrices);
     }
@@ -1051,8 +1041,6 @@ s32 x1_nmlModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
     s32 clip;
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     if (camera != 0) {
         x1_vec_apply_matrix_xyz(&bounds, matrix, model);
         clip = _ModelCalcClip(&bounds, camera->clipMatrices);
@@ -1067,8 +1055,6 @@ s32 x1_nmlModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const 
     s32 clip;
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     if (camera != 0) {
         x1_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
         clip = _ModelCalcClip(&bounds, camera->clipMatrices);
@@ -1096,8 +1082,6 @@ s32 x1_nmlModelCalcClipStudio(const Vector4 *model, s32 cameraIndex) {
     s32 clip = 0;
     const StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(cameraIndex);
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     if (camera != 0) {
         clip = _ModelCalcClip(model, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, model);
@@ -1116,8 +1100,6 @@ s32 x1_nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
     s32 clip;
     s32 i;
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     for (i = 0; i < SUB_WINDOW_COUNT; i++) {
         camera = x1_xglStudioSelectGetActiveCamera(i);
         if (camera == 0) {
@@ -1149,8 +1131,6 @@ s32 x1_nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, 
     s32 clip;
     s32 i;
 
-    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
-        return 0;
     for (i = 0; i < 3; i++) {
         if (x1_g_aSubWindow[i] != 0) {
             camera = x1_xglStudioSelectGetActiveCamera(i);

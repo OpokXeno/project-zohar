@@ -261,10 +261,9 @@ static void *s_nParent = 0;
 
 static int s_nClip = 0;
 
-/* Whether entries are clipped against the cameras (s_nClip other than 1). Not inside a drawing
- * scope of the port's free camera with its switch "no culling" on (x1_freecam.h). */
+/* Whether entries are clipped against the cameras (s_nClip other than 1). */
 static int nml_clip_on(void) {
-    return s_nClip != 1 && (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING) == 0;
+    return s_nClip != 1;
 }
 
 static int s_nShapeNum = 0;
@@ -798,6 +797,35 @@ static int nml_non_alpha_group_count(void) {
 
 static NmlBlockGroup *nml_non_alpha_group(int index) {
     return index < s_nNonAlphaGroup ? &s_aNonAlphaGroup[index] : &s_aOutNonAlphaGroup[index - s_nNonAlphaGroup];
+}
+
+/* Sorts the alpha groups of the first window again from where its camera stands, when the flush
+ * draws it with another camera than the one the models were entered with (the port's free
+ * camera): the distances of the entry are the game camera's. The game camera's own view keeps
+ * the entry's sort. */
+static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second);
+static void alpha_group_sort(NmlBlockGroup *groups, int count);
+static void nml_alpha_sort_presented(void) {
+    StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(0);
+    NmlBlockGroup *lists[2] = {s_aAlphaGroup, s_aOutAlphaGroup};
+    int counts[2] = {s_nAlphaGroupSorted, s_nOutAlphaGroupSorted};
+    int list;
+    int index;
+
+    if (camera == 0 || x1_freecam_game_camera(camera) == camera) {
+        return;
+    }
+    for (list = 0; list < 2; list++) {
+        for (index = 0; index < counts[list]; index++) {
+            NmlBlockGroup *group = &lists[list][index];
+
+            if (group->owner.layout->fields.window == 0) {
+                group->sortDistance =
+                    x1_console_add(_VectorLengthSQ(&camera->position.vector, &group->sortPosition), group->sortOffset);
+            }
+        }
+        alpha_group_sort(lists[list], counts[list]);
+    }
 }
 
 /* The alpha groups in the order the flush walks them: the sorted groups of the entry and those
@@ -3816,6 +3844,8 @@ static float alpha_group_sort_distance(const Vector4 *position) {
 
 static void AlphaGroupSortEntry(const Vector4 *position) {
     s_aAlphaGroup[s_nAlphaGroup].sortDistance = alpha_group_sort_distance(position);
+    s_aAlphaGroup[s_nAlphaGroup].sortPosition = *position;
+    s_aAlphaGroup[s_nAlphaGroup].sortOffset = s_fSortOffset;
 }
 
 /* Moves the saved last-entry blocks into the alpha block pool, one alpha group per block while the group limit allows.
@@ -4905,6 +4935,8 @@ static int entry_move_out(int first, int count, int alpha, LayoutStore *layout, 
         group = &s_aOutAlphaGroup[s_nOutAlphaGroup++];
         group->firstBlock = (short)(destination + count - 1);
         group->sortDistance = alpha_group_sort_distance(sortPos);
+        group->sortPosition = *sortPos;
+        group->sortOffset = s_fSortOffset;
     } else {
         destination = NML_BLOCK_MAIN_SLOTS + s_nOutBlocks;
         s_nOutBlocks += count;
@@ -6280,6 +6312,7 @@ void x1_nmlModelFlush(void) {
     }
     AlphaGroupSort();
     AlphaGroupLastEntry();
+    nml_alpha_sort_presented();
     nml_alpha_order();
     X1_PICK_TAG(X1_PICK_TAG_MODELS);
     nml_flush_begin();

@@ -899,12 +899,11 @@ int x1_battleDisp(void) {
         x1_xglStudioFlushActiveCamera();
         /* The port's lighting panel: values a tester holds are written again before the draw. */
         x1_debug_light_frame();
-        /* The world's passes draw with the port's free camera while it is on (x1_freecam.h). */
-        x1_freecam_scope_begin();
+        /* The world's passes enter their models with the game camera, also while the port's free
+         * camera is on: it draws them in the render step (x1_freecam.h). */
         x1_mapDisp(x1_mapNoGet());
         x1_ACT_draw();
         x1_GameDrawShadow();
-        x1_freecam_scope_end();
         break;
     case 2: x1_SeisanDisp(); break;
     }
