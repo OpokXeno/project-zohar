@@ -334,6 +334,7 @@ struct Deferred {
     uint64_t sequence = 0; /* the frame's place among all frames, for the newest-first rule */
     std::vector<ZrSceneItemRecord> records;
     std::vector<ZrSceneLightSet> light_sets;
+    std::vector<ZrSceneViewDepth> views;
     ZrSceneStats stats = {};
     std::vector<uint32_t> item_records; /* per card item, its record or kNone */
     std::vector<uint32_t> counts;       /* kCounterWords per card item, once they came */

@@ -13,6 +13,7 @@
  * The arithmetic of each step is that of the original's programs, read from them. Where the
  * port differs, the comment of the step says how. */
 #include "zohar/zr_scene.h"
+#include "zohar/zr_views.h"
 
 #include "zr_scene_history.h"
 #include "zr_views_internal.h"
@@ -600,6 +601,7 @@ struct Scene {
     ZrSceneStats stats = {};
     std::vector<ZrSceneItemRecord> records;
     std::vector<ZrSceneLightSet> light_sets; /* zr_scene_add_light_set */
+    std::vector<ZrSceneViewDepth> view_depths; /* zr_scene_last_views */
     /* Work arrays of the vertex stage, kept between runs. */
     std::vector<float> blend;     /* blended shape values, 4 per value */
     std::vector<float> positions; /* x, y, z, s after the shape blend and the joints */
@@ -637,6 +639,7 @@ struct LastFrame {
     std::mutex mutex;
     std::vector<ZrSceneItemRecord> records;
     std::vector<ZrSceneLightSet> light_sets;
+    std::vector<ZrSceneViewDepth> views;
     ZrSceneStats stats = {};
     uint64_t sequence = 0;
     std::vector<Scene *> spare;
@@ -668,6 +671,7 @@ void publish(zr_vstage::Deferred &d) {
     last_frame.sequence = d.sequence;
     last_frame.records.swap(d.records);
     last_frame.light_sets.swap(d.light_sets);
+    last_frame.views.swap(d.views);
     last_frame.stats = d.stats;
 }
 
@@ -684,6 +688,7 @@ void destroy_scene(void *data) {
     d.sequence = scene->sequence;
     d.records.swap(scene->records);
     d.light_sets.swap(scene->light_sets);
+    d.views.swap(scene->view_depths);
     d.stats = scene->stats;
     if (scene->card_serial && scene->card_context) {
         /* The card's counts of this frame come later: the frame waits for them, and the frames
@@ -725,6 +730,7 @@ Scene *scene_of(ZrFrame *f) {
             scene->stats = ZrSceneStats{};
             scene->records.clear();
             scene->light_sets.clear();
+            scene->view_depths.clear();
             scene->card_item_records.clear();
         } else {
             scene = new Scene();
@@ -3316,8 +3322,53 @@ bool camera_continues(const ZrViewCamera &before, const ZrViewCamera &now, bool 
 
 } // namespace
 
+/* The depth record of a view with a camera (ZrSceneViewDepth). False for a view without one. */
+static bool view_depth_of(const ZrViewParams &view, ZrSceneViewDepth *out) {
+    const ZrViewCamera &camera = view.camera;
+    if (!(camera.flags & ZR_VIEW_CAMERA_VALID) || !(camera.guard > 0.0f))
+        return false;
+    *out = ZrSceneViewDepth{};
+    out->camera = camera;
+    /* The visible window: the clip volume's x and y within 1 / guard, through the screen scale
+     * and offset, less the drawing origin. */
+    float box[4] = {0.0f, 0.0f, static_cast<float>(ZR_GAME_WIDTH), static_cast<float>(ZR_GAME_HEIGHT)};
+    for (int axis = 0; axis < 2; axis++) {
+        const float half = std::fabs(view.screen_scale[axis]) / camera.guard;
+        const float centre = view.screen_offset[axis] - view.draw_origin[axis];
+        box[axis] = std::max(box[axis], centre - half);
+        box[axis + 2] = std::min(box[axis + 2], centre + half);
+    }
+    if (view.scissor[2] > 0 && view.scissor[3] > 0) {
+        box[0] = std::max(box[0], static_cast<float>(view.scissor[0]));
+        box[1] = std::max(box[1], static_cast<float>(view.scissor[1]));
+        box[2] = std::min(box[2], static_cast<float>(view.scissor[0] + view.scissor[2]));
+        box[3] = std::min(box[3], static_cast<float>(view.scissor[1] + view.scissor[3]));
+    }
+    const int x0 = static_cast<int>(std::floor(box[0])), y0 = static_cast<int>(std::floor(box[1]));
+    out->region[0] = static_cast<int16_t>(x0);
+    out->region[1] = static_cast<int16_t>(y0);
+    out->region[2] = static_cast<int16_t>(std::max(0, static_cast<int>(std::ceil(box[2])) - x0));
+    out->region[3] = static_cast<int16_t>(std::max(0, static_cast<int>(std::ceil(box[3])) - y0));
+    ZrViewDepthMapping mapping;
+    zr_views_depth_mapping(view.clip_matrix, view.screen_scale[2], view.screen_offset[2], &mapping);
+    out->raw_near = mapping.raw_near;
+    out->raw_far = mapping.raw_far;
+    out->perspective = mapping.linear ? 1 : 0;
+    out->k = mapping.k;
+    out->c = mapping.c;
+    return true;
+}
+
 void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
     Scene *scene = scene_of(f);
+    ZrSceneViewDepth depth;
+    if (view_depth_of(*view, &depth)) {
+        bool known = false;
+        for (const ZrSceneViewDepth &d : scene->view_depths)
+            known = known || std::memcmp(&d, &depth, sizeof(depth)) == 0;
+        if (!known)
+            scene->view_depths.push_back(depth);
+    }
     scene->view = *view;
     scene->view_open = true;
     scene->card_view = -1;
@@ -3442,6 +3493,14 @@ int zr_scene_last_items(ZrSceneItemRecord *out, int capacity) {
     int count = static_cast<int>(last_frame.records.size());
     for (int i = 0; out && i < count && i < capacity; i++)
         out[i] = last_frame.records[static_cast<size_t>(i)];
+    return count;
+}
+
+int zr_scene_last_views(ZrSceneViewDepth *out, int capacity) {
+    std::lock_guard<std::mutex> lock(last_frame.mutex);
+    const int count = static_cast<int>(last_frame.views.size());
+    for (int i = 0; out && i < count && i < capacity; i++)
+        out[i] = last_frame.views[static_cast<size_t>(i)];
     return count;
 }
 

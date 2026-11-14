@@ -533,6 +533,30 @@ void zr_scene_last_stats(ZrSceneStats *out);
 /* The light sets of that frame (zr_scene_add_light_set), set number n at index n - 1. Copies up
  * to capacity sets and returns how many the frame had. Safe from any thread. */
 int zr_scene_last_light_sets(ZrSceneLightSet *out, int capacity);
+
+/* What a reader of the game target's depth needs of a scene view with a camera
+ * (ZR_VIEW_CAMERA_VALID) to turn the depth of a pixel of its region into a distance.
+ *
+ * The depth target stores D, 0 to 16777215 with larger values nearer, and a sampled depth is
+ * D / 2^24. A view's projection is a perspective one when the stored depth is an affine map of
+ * clip z / w, as the game's cameras are: the distance of the point along the camera's view (minus
+ * z in the camera's space, which is clip w) is then k / (D - c). The planes of the camera's near_z
+ * and far_z store raw_near and raw_far, so (D - raw_far) / (raw_near - raw_far) is the standard
+ * reversed depth, 1 at the near plane and 0 at the far one. Pixels whose depth a 2D draw or a
+ * clear wrote have no such meaning (ZrSceneStats.depth_writes_after_scene). */
+typedef struct ZrSceneViewDepth {
+    ZrViewCamera camera; /* the view's camera: view, field of view, aspect, near, far */
+    /* The pixels of the drawing space (the game's 512 x 448) that the view shows: its camera's
+     * visible window (the clip volume without its guard band), within its scissor when it has one
+     * and within the target. x, y, width, height. */
+    int16_t region[4];
+    float raw_near, raw_far;
+    int perspective; /* 1 when the distance below is known */
+    float k, c;      /* distance = k / (D - c) */
+} ZrSceneViewDepth;
+/* The views with a camera of that frame, each different one once, in the order they began. Copies
+ * up to capacity and returns how many the frame had. Safe from any thread. */
+int zr_scene_last_views(ZrSceneViewDepth *out, int capacity);
 /* With the stage on the card, the item records and the triangle counters of a frame are
  * complete once the card's counts came back, a frame or two after it was drawn, and the two
  * calls above give the newest frame that is complete. This waits for the frames submitted so

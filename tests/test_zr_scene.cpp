@@ -1202,6 +1202,72 @@ void surface_streams(ZrModel *model, ZrTextureSet *set, const std::vector<Featur
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* ---- The depth of the views ---- */
+
+/* A camera as the game builds one: a frustum with a guard band of 8 for row vectors, the screen
+ * scale and offset of the full 512 x 448 window, depth 0 to 16000000 with near largest. The
+ * stored depth of a point at a distance in front of it, by the stage's arithmetic, turns back
+ * into the distance through its record. A camera whose window is moved right shows a smaller
+ * region, a view without a camera has no record, and an equal view is kept once. */
+void view_depths() {
+    const float n = 0.5f, far_plane = 900.0f, t = 0.4f, aspect = 1.2f, guard = 8.0f, range = 16000000.0f;
+    auto camera_view = [&](uint32_t id, float offset_x) {
+        ZrViewParams v = pixel_view();
+        std::memset(v.clip_matrix, 0, sizeof(v.clip_matrix));
+        v.clip_matrix[0] = 1.0f / (t * guard * aspect);
+        v.clip_matrix[5] = 1.0f / (t * guard);
+        v.clip_matrix[10] = -(far_plane + n) / (far_plane - n);
+        v.clip_matrix[11] = -1.0f;
+        v.clip_matrix[14] = -2.0f * far_plane * n / (far_plane - n);
+        v.screen_scale[0] = 256.0f * guard;
+        v.screen_scale[1] = -224.0f * guard;
+        v.screen_scale[2] = -range / 2;
+        v.screen_offset[0] = 2048.0f + offset_x;
+        v.screen_offset[1] = 2048.0f;
+        v.screen_offset[2] = range / 2;
+        v.camera.id = id;
+        v.camera.flags = ZR_VIEW_CAMERA_VALID;
+        v.camera.tan_half_fov = t;
+        v.camera.aspect = aspect;
+        v.camera.guard = guard;
+        v.camera.near_z = n;
+        v.camera.far_z = far_plane;
+        return v;
+    };
+    const ZrViewParams full = camera_view(7, 0.0f), moved = camera_view(8, 100.0f);
+    ZrViewParams none = pixel_view();
+    none.camera.id = 9;
+    ZrFrame *f = begin_frame();
+    const ZrViewParams *const views[4] = {&full, &moved, &full, &none};
+    for (const ZrViewParams *v : views) {
+        zr_scene_begin_view(f, v);
+        zr_scene_end_view(f);
+    }
+    zr_frame_submit(f);
+    zr_scene_settle(ctx);
+    ZrSceneViewDepth records[4];
+    ZTEST_CHECK_EQ(zr_scene_last_views(records, 4), 2);
+    const ZrSceneViewDepth &a = records[0], &b = records[1];
+    ZTEST_CHECK(a.camera.id == 7 && b.camera.id == 8);
+    ZTEST_CHECK(a.region[0] == 0 && a.region[1] == 0 && a.region[2] == 512 && a.region[3] == 448);
+    ZTEST_CHECK(b.region[0] == 100 && b.region[1] == 0 && b.region[2] == 412 && b.region[3] == 448);
+    ZTEST_CHECK(a.perspective == 1 && a.camera.near_z == n && a.camera.far_z == far_plane);
+    ZTEST_CHECK(std::fabs(a.raw_near - range) < 2 && std::fabs(a.raw_far) < 2);
+    for (double distance : {0.6, 2.0, 15.0, 120.0, 800.0}) {
+        /* stage_positions: z / w through the scale and the offset, cut to a whole number. */
+        const float z = static_cast<float>(-distance);
+        const float clip_z = z * full.clip_matrix[10] + full.clip_matrix[14], w = -z;
+        const float stored = std::floor((clip_z * (1.0f / w)) * full.screen_scale[2] + full.screen_offset[2]);
+        const double back = a.k / (stored - a.c);
+        const double standard = (stored - a.raw_far) / (a.raw_near - a.raw_far);
+        /* One unit of stored depth is about distance^2 / (n range) away, here 1e-4 at 800. */
+        const bool ok = std::fabs(back - distance) < 1e-3 * distance && standard > 0 && standard <= 1;
+        if (!ok)
+            std::fprintf(stderr, "  depth %g of distance %g reads back as %g\n", stored, distance, back);
+        ZTEST_CHECK(ok);
+    }
+}
+
 /* ---- The outputs that describe the surfaces ---- */
 
 /* An extra output read back, raw: bytes per pixel by its format. */
@@ -1387,6 +1453,7 @@ int main(int argc, char **argv) {
     }
 
     camera_history();
+    view_depths();
 
     /* ---- The texture set: a red ramp, and a sheet with a green ramp in a region ---- */
     uint8_t set_key[16], other_key[16], model_key[16];
