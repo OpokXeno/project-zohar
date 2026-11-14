@@ -16,6 +16,8 @@ _Static_assert(sizeof(ZrGpuVertex) == 32, "the vertex layout is fixed by the pip
 _Static_assert(offsetof(ZrGpuVertex, u) == 16, "vertex texture coordinates");
 _Static_assert(offsetof(ZrGpuVertex, r) == 24, "vertex color");
 _Static_assert(offsetof(ZrGpuVertex, fog) == 28, "vertex fog");
+_Static_assert(sizeof(ZrGpuMotion) == 12,
+               "the motion layout is fixed by the pipeline's attribute and the card's stage");
 _Static_assert(sizeof(ZrGpuUiVertex) == 20, "the overlay vertex matches the interface library's vertex");
 _Static_assert(offsetof(ZrGpuUiVertex, color) == 16, "overlay vertex color");
 _Static_assert(ZD_SECTOR_SIZE == 2048, "disc sector size");

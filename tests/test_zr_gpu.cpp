@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -33,7 +34,7 @@ static ZrGpuPipelineDesc base_desc() {
 }
 
 static void begin(float r, float g, float b, float a) {
-    ZrGpuClear clear = {true, true, true, r, g, b, a, 0, 0};
+    ZrGpuClear clear = {true, true, true, r, g, b, a, 0, 0, false};
     zr_gpu_pass_begin(dev, color, depth, &clear);
 }
 
@@ -431,6 +432,165 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(24, 24, 0, 0, 0));
         ZTEST_CHECK(near(15, 16, 0, 0, 0));
         ZTEST_CHECK(near(30, 40, 0, 255, 0));
+    }
+
+    /* ---- Extra outputs: what each draw writes beside the picture, and a picture that does not change ---- */
+    {
+        const int all = (1 << ZR_GPU_OUTPUT_KINDS) - 1;
+        if (!zr_gpu_outputs_supported(dev, all)) {
+            std::printf("extra outputs: not on this device\n");
+        } else {
+            ZrGpuTexture *outputs[ZR_GPU_OUTPUT_KINDS];
+            for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+                outputs[k] = zr_gpu_texture_create(dev, W, H, zr_gpu_output_format(k),
+                                                   ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE);
+            ZrGpuTexture *plain =
+                zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE);
+            /* A depth that can be sampled draws like one that cannot. */
+            ZrGpuTexture *sampled_depth = zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_DEPTH24_STENCIL8,
+                                                                ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+            ZTEST_CHECK(plain && sampled_depth);
+            for (ZrGpuTexture *t : outputs)
+                ZTEST_CHECK(t != nullptr);
+            ZrGpuPipelineDesc moving = base_desc();
+            moving.depth_test = ZR_DEPTH_GEQUAL;
+            moving.depth_write = 1;
+            moving.outputs = static_cast<uint8_t>(all);
+            moving.output_write = static_cast<uint8_t>(all);
+            moving.output_source = ZR_GPU_OUTPUT_VERTEX;
+            ZrGpuPipelineDesc zeroing = moving;
+            zeroing.output_source = ZR_GPU_OUTPUT_ZERO;
+            ZrGpuPipelineDesc keeping = moving;
+            keeping.output_write = 0;
+            keeping.blend_enable = 1;
+            keeping.blend_a = ZR_SEL_CS;
+            keeping.blend_b = ZR_SEL_CD;
+            keeping.blend_c = ZR_SEL_AS;
+            keeping.blend_d = ZR_SEL_CD;
+            keeping.depth_write = 0;
+            ZrGpuPipelineDesc moving_plain = moving;
+            moving_plain.outputs = moving_plain.output_write = 0;
+            ZrGpuPipelineDesc keeping_plain = keeping;
+            keeping_plain.outputs = 0;
+
+            /* A textured quad with a perspective term, a quad over part of it, then a blended one. */
+            uint8_t texels[4 * 4 * 4];
+            for (int i = 0; i < 16; i++) {
+                texels[i * 4] = static_cast<uint8_t>(i * 16);
+                texels[i * 4 + 1] = static_cast<uint8_t>(255 - i * 9);
+                texels[i * 4 + 2] = static_cast<uint8_t>(i * 5);
+                texels[i * 4 + 3] = 128;
+            }
+            ZrGpuTexture *image =
+                zr_gpu_texture_create(dev, 4, 4, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+            zr_gpu_texture_write(dev, image, 0, 0, 4, 4, texels);
+            std::vector<ZrGpuVertex> a, b, c, none;
+            quad(a, 4, 4, 44, 36, 4000000, 200, 128, 90, 128);
+            a[1].q = a[4].q = 0.5f;
+            a[5].q = 0.75f;
+            quad(b, 30, 20, 60, 60, 9000000, 60, 70, 200, 128);
+            quad(c, 0, 30, 20, 50, 12000000, 255, 255, 255, 64);
+            quad(none, 48, 2, 62, 16, 3000000, 10, 20, 30, 128);
+            /* The motion of a: the frame before had it 3 pixels to the right and 2 up. b moves
+             * nowhere, and one vertex of none has no position of the frame before. */
+            std::vector<ZrGpuMotion> ma(a.size()), mb(b.size()), mnone(none.size());
+            for (size_t i = 0; i < a.size(); i++)
+                ma[i] = {a[i].x + 3.0f, a[i].y - 2.0f, a[i].q};
+            for (size_t i = 0; i < b.size(); i++)
+                mb[i] = {b[i].x, b[i].y, b[i].q};
+            for (size_t i = 0; i < none.size(); i++)
+                mnone[i] = {none[i].x - 5.0f, none[i].y, i == 1 || i == 4 ? 0.0f : none[i].q};
+            ZrGpuDrawParams textured = default_params();
+            auto frame = [&](ZrGpuTexture *target, ZrGpuTexture *const *outs, bool with_outputs) {
+                ZrGpuClear clear = {true, true, true, 0.1f, 0.2f, 0.3f, 1.0f, 0, 0, true};
+                zr_gpu_pass_begin_outputs(dev, target, outs, sampled_depth, &clear);
+                uint32_t fa = zr_gpu_vertices(dev, a.data(), static_cast<uint32_t>(a.size()));
+                uint32_t fb = zr_gpu_vertices(dev, b.data(), static_cast<uint32_t>(b.size()));
+                uint32_t fc = zr_gpu_vertices(dev, c.data(), static_cast<uint32_t>(c.size()));
+                uint32_t fn = zr_gpu_vertices(dev, none.data(), static_cast<uint32_t>(none.size()));
+                if (with_outputs) {
+                    zr_gpu_vertex_motion(dev, fa, ma.data(), static_cast<uint32_t>(ma.size()));
+                    zr_gpu_vertex_motion(dev, fb, mb.data(), static_cast<uint32_t>(mb.size()));
+                    zr_gpu_vertex_motion(dev, fn, mnone.data(), static_cast<uint32_t>(mnone.size()));
+                }
+                const ZrGpuPipelineDesc &m = with_outputs ? moving : moving_plain;
+                const ZrGpuPipelineDesc &z = with_outputs ? zeroing : moving_plain;
+                const ZrGpuPipelineDesc &k = with_outputs ? keeping : keeping_plain;
+                zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &m), image, 0, fa, static_cast<uint32_t>(a.size()),
+                            &textured);
+                zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &m), nullptr, 0, fb, static_cast<uint32_t>(b.size()),
+                            nullptr);
+                zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &k), nullptr, 0, fc, static_cast<uint32_t>(c.size()),
+                            nullptr);
+                zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &m), nullptr, 0, fn, static_cast<uint32_t>(none.size()),
+                            nullptr);
+                /* A draw that writes zeros: the corner of b. */
+                std::vector<ZrGpuVertex> corner;
+                quad(corner, 56, 56, 64, 64, 15000000, 0, 0, 0, 128);
+                uint32_t fz = zr_gpu_vertices(dev, corner.data(), static_cast<uint32_t>(corner.size()));
+                zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &z), nullptr, 0, fz, static_cast<uint32_t>(corner.size()),
+                            nullptr);
+                zr_gpu_pass_end(dev);
+            };
+            frame(color, outputs, true);
+            frame(plain, nullptr, false);
+            std::vector<uint8_t> with(W * H * 4), without(W * H * 4);
+            ZTEST_CHECK_EQ(zr_gpu_read(dev, color, 0, 0, W, H, with.data()), Z_OK);
+            ZTEST_CHECK_EQ(zr_gpu_read(dev, plain, 0, 0, W, H, without.data()), Z_OK);
+            for (int i = 0; i < W * H && with != without; i++) {
+                if (std::memcmp(&with[i * 4], &without[i * 4], 4) != 0)
+                    std::fprintf(stderr, "  pixel (%d,%d) is %d %d %d %d with the outputs, %d %d %d %d without\n",
+                                 i % W, i / W, with[i * 4], with[i * 4 + 1], with[i * 4 + 2], with[i * 4 + 3],
+                                 without[i * 4], without[i * 4 + 1], without[i * 4 + 2], without[i * 4 + 3]);
+            }
+            ZTEST_CHECK(with == without);
+
+            std::vector<uint16_t> motion(W * H * 2);
+            ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, outputs[ZR_GPU_OUTPUT_MOTION], 0, 0, W, H, motion.data()), Z_OK);
+            auto half = [](uint16_t h) {
+                const int exponent = (h >> 10) & 31, mantissa = h & 1023;
+                const float value = exponent == 0 ? std::ldexp(static_cast<float>(mantissa), -24)
+                                                  : std::ldexp(static_cast<float>(mantissa | 1024), exponent - 25);
+                return (h & 0x8000) ? -value : value;
+            };
+            auto motion_near = [&](int x, int y, float mx, float my) {
+                const float vx = half(motion[(y * W + x) * 2]), vy = half(motion[(y * W + x) * 2 + 1]);
+                const bool ok = std::fabs(vx - mx) < 0.02f && std::fabs(vy - my) < 0.02f;
+                if (!ok)
+                    std::fprintf(stderr, "  motion (%d,%d) is %g %g, expected %g %g\n", x, y, vx, vy, mx, my);
+                return ok;
+            };
+            ZTEST_CHECK(motion_near(6, 6, 3.0f, -2.0f));   /* a */
+            ZTEST_CHECK(motion_near(28, 30, 3.0f, -2.0f)); /* a, near its far corner */
+            ZTEST_CHECK(motion_near(10, 34, 3.0f, -2.0f)); /* a under the blended c */
+            ZTEST_CHECK(motion_near(40, 30, 0.0f, 0.0f));  /* b over a */
+            ZTEST_CHECK(motion_near(58, 58, 0.0f, 0.0f));  /* zeros over b */
+            ZTEST_CHECK(motion_near(55, 10, 0.0f, 0.0f));  /* a vertex without a position before */
+            ZTEST_CHECK(motion_near(2, 60, 0.0f, 0.0f));   /* cleared */
+            std::vector<uint32_t> ids(W * H * 2, 1);
+            ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, outputs[ZR_GPU_OUTPUT_ID], 0, 0, W, H, ids.data()), Z_OK);
+            ZTEST_CHECK(ids[(6 * W + 6) * 2] == 0 && ids[(6 * W + 6) * 2 + 1] == 0);
+            std::vector<uint8_t> base(W * H * 4, 1);
+            ZTEST_CHECK_EQ(zr_gpu_read_raw(dev, outputs[ZR_GPU_OUTPUT_BASE_COLOR], 0, 0, W, H, base.data()), Z_OK);
+            ZTEST_CHECK(base[(6 * W + 6) * 4] == 0);
+
+            /* The depth of the pass, read through its sampled view. */
+            ZrGpuTexture *gray =
+                zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE);
+            const float raw[8] = {2, 0, 0, 0, 0, 0, 0, 0};
+            if (zr_gpu_resolve(dev, gray, sampled_depth, ZR_GPU_RESOLVE_DEPTH, raw)) {
+                std::vector<uint8_t> d(W * H * 4);
+                ZTEST_CHECK_EQ(zr_gpu_read(dev, gray, 0, 0, W, H, d.data()), Z_OK);
+                const uint8_t *p = &d[(40 * W + 40) * 4];
+                ZTEST_CHECK_EQ((p[0] << 16) | (p[1] << 8) | p[2], 9000000);
+            }
+            zr_gpu_texture_destroy(dev, gray);
+            zr_gpu_texture_destroy(dev, image);
+            for (ZrGpuTexture *t : outputs)
+                zr_gpu_texture_destroy(dev, t);
+            zr_gpu_texture_destroy(dev, plain);
+            zr_gpu_texture_destroy(dev, sampled_depth);
+        }
     }
 
     /* ---- The upload rate measured at creation reaches the counters ---- */

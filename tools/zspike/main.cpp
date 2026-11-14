@@ -202,7 +202,7 @@ void draw_frame(Scene &s, int frame) {
     rng_state = 12345; /* the same scene every frame, moved by the frame number */
     const float t = static_cast<float>(frame);
     std::vector<ZrGpuVertex> v;
-    ZrGpuClear clear = {true, true, true, 0.05f, 0.05f, 0.1f, 0.0f, 0, 0};
+    ZrGpuClear clear = {true, true, true, 0.05f, 0.05f, 0.1f, 0.0f, 0, 0, false};
     zr_gpu_pass_begin(s.gpu, s.target, s.depth, &clear);
 
     /* 1. Opaque models: depth-tested textured triangles in batches per texture, some with a cutout test. */

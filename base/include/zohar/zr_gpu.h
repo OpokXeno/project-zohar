@@ -26,7 +26,36 @@ enum {
     ZR_GPU_BACKEND_METAL,
     ZR_GPU_BACKEND_DX12
 };
-enum { ZR_GPU_FORMAT_RGBA8 = 0, ZR_GPU_FORMAT_DEPTH24_STENCIL8 = 1 };
+enum {
+    ZR_GPU_FORMAT_RGBA8 = 0,
+    ZR_GPU_FORMAT_DEPTH24_STENCIL8 = 1,
+    ZR_GPU_FORMAT_RG16F = 2,   /* two half floats */
+    ZR_GPU_FORMAT_RGBA16F = 3, /* four half floats */
+    ZR_GPU_FORMAT_RG32UI = 4   /* two 32-bit unsigned integers */
+};
+/* Bytes of one pixel of a format. */
+int zr_gpu_format_bytes(int format);
+
+/* Extra outputs: per-pixel data that the draws of a pass write beside the picture, each in a
+ * color attachment of its own. The output of kind k is the attachment 1 + k, whichever others the
+ * pass has. A pass has them when zr_gpu_pass_begin_outputs gives them, and every pipeline drawn in
+ * such a pass names the same set (ZrGpuPipelineDesc.outputs). */
+enum {
+    /* RG16F: where the pixel's surface was in the frame before less where it is now, in target
+     * pixels. 0 for no motion and where nothing told where the surface was. */
+    ZR_GPU_OUTPUT_MOTION = 0,
+    ZR_GPU_OUTPUT_NORMAL = 1,     /* RGBA16F: the surface's normal in xyz */
+    ZR_GPU_OUTPUT_BASE_COLOR = 2, /* RGBA8: the surface's color before light */
+    ZR_GPU_OUTPUT_ID = 3,         /* RG32UI: a 64-bit identity of the surface's object, low word first */
+    ZR_GPU_OUTPUT_KINDS = 4
+};
+/* The ZR_GPU_FORMAT_ of an output kind. */
+int zr_gpu_output_format(int kind);
+/* What a draw that writes the extra outputs writes (ZrGpuPipelineDesc.output_source). */
+enum {
+    ZR_GPU_OUTPUT_ZERO = 0,  /* zero in every lane: a surface without such data */
+    ZR_GPU_OUTPUT_VERTEX = 1 /* the motion from the draw's ZrGpuMotion data, zero in the others */
+};
 enum {
     ZR_GPU_USAGE_SAMPLED = 1 << 0,
     ZR_GPU_USAGE_TARGET = 1 << 1,
@@ -64,6 +93,13 @@ typedef struct ZrGpuPipelineDesc {
      * (only where zr_gpu_polygon_lines says the device can). */
     uint8_t view;
     uint8_t polygon_lines;
+    /* The extra outputs of the pass (bit k: kind k), those the draw writes (bit k: kind k; the
+     * others keep what they hold) and what it writes to them (ZR_GPU_OUTPUT_ZERO or _VERTEX).
+     * A draw with ZR_GPU_OUTPUT_VERTEX reads a ZrGpuMotion per vertex beside its vertices:
+     * zr_gpu_vertex_motion, or zr_gpu_draw_indexed_from_motion. Not for the debug views. */
+    uint8_t outputs;
+    uint8_t output_write;
+    uint8_t output_source;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -96,6 +132,13 @@ typedef struct ZrGpuVertex {
     uint8_t r, g, b, a; /* original scale: 128 is 1.0 */
     float fog;          /* 0 = all fog color, 1 = none */
 } ZrGpuVertex;
+
+/* What the extra outputs know of a vertex beside its ZrGpuVertex: its x and y in the frame before,
+ * in the same drawing coordinates, and its perspective term q there. q of 0 or less: the vertex
+ * has no position of the frame before, and the pixels of its triangles get no motion. */
+typedef struct ZrGpuMotion {
+    float x, y, q;
+} ZrGpuMotion;
 
 /* Texture functions and alpha tests, numbered as in the original. */
 enum { ZR_TFX_MODULATE = 0, ZR_TFX_DECAL = 1, ZR_TFX_HIGHLIGHT = 2, ZR_TFX_HIGHLIGHT2 = 3 };
@@ -133,6 +176,7 @@ typedef struct ZrGpuClear {
     float r, g, b, a; /* 0..1 as stored */
     uint32_t z;       /* 0..16777215 */
     uint8_t mask;
+    bool clear_outputs; /* the extra outputs of the pass are set to zero */
 } ZrGpuClear;
 
 /* How the game target is resampled to the window. The sharp filter scales each direction by
@@ -244,8 +288,20 @@ uint32_t zr_gpu_vertices(ZrGpuDevice *d, const ZrGpuVertex *vertices, uint32_t c
  * base_vertex is added to each index (the value zr_gpu_vertices returned). Copied like the
  * vertices. */
 uint32_t zr_gpu_indices(ZrGpuDevice *d, const uint32_t *indices, uint32_t count, uint32_t base_vertex);
+/* Gives the ZrGpuMotion of count vertices of the frame's stream from first_vertex on (a value
+ * zr_gpu_vertices returned), for the draws with ZR_GPU_OUTPUT_VERTEX. Calls of one frame name
+ * increasing vertices. A vertex never given one reads an unknown value. Copied like the vertices. */
+void zr_gpu_vertex_motion(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuMotion *motion, uint32_t count);
 
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
+/* A pass with extra outputs: outputs[k] the texture of the output kind k (of the target's size and
+ * the kind's format, made with ZR_GPU_USAGE_TARGET) or null when the pass has none of that kind. */
+void zr_gpu_pass_begin_outputs(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *const *outputs,
+                               ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
+/* Whether the device can draw passes with the extra outputs of a set (bit k: kind k): it tries
+ * their formats and a pipeline once per set. Never on the OpenGL path. ZOHAR_GPU_OUTPUTS=0 in the
+ * environment says no (for tests of the path without them). */
+bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs);
 void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_vertex,
                  uint32_t count, const ZrGpuDrawParams *params);
 /* Like zr_gpu_draw with the vertices that count indices of the index stream name, from first_index on. */
@@ -280,6 +336,9 @@ bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
 void zr_gpu_flush(ZrGpuDevice *d);
 /* Runs the recorded work and reads RGBA pixels back. Slow: for captures and tests. */
 int zr_gpu_read(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int height, void *rgba_out);
+/* zr_gpu_read of a texture of any color format: the pixels as stored, zr_gpu_format_bytes each,
+ * row by row without padding. */
+int zr_gpu_read_raw(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int height, void *out);
 /* Runs the recorded work and shows the game target in the window. Z_ERROR_BUSY when the frame was skipped. */
 int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc);
 /* Draws what zr_gpu_present would show into an image of the window's size and reads it back as
@@ -387,7 +446,7 @@ int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buff
 /* What else a buffer of zr_gpu_buffer_create_for serves besides compute work. */
 enum { ZR_GPU_BUFFER_VERTEX = 1 << 0, ZR_GPU_BUFFER_INDEX = 1 << 1 };
 /* A storage buffer that draws can also take their vertices (ZR_GPU_BUFFER_VERTEX, in the layout
- * of ZrGpuVertex) or their indices (ZR_GPU_BUFFER_INDEX, 32-bit) from. */
+ * of ZrGpuVertex or of ZrGpuMotion) or their indices (ZR_GPU_BUFFER_INDEX, 32-bit) from. */
 ZrGpuBuffer *zr_gpu_buffer_create_for(ZrGpuDevice *d, uint64_t size, int uses);
 /* zr_gpu_buffer_write that leaves out the blocks of 16 KiB the buffer already holds from the
  * writes made through this call: a frame whose parameters did not change sends nothing. */
@@ -411,6 +470,12 @@ void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *te
  * waits for: the copy is recorded after the work recorded so far, and once the device has run
  * it (a frame or two later) the bytes can be taken. Returns a ticket, or 0 when the read cannot
  * be made. A ticket that is not taken is given up when every read-back buffer is in use. */
+/* zr_gpu_draw_indexed_from for a pipeline with ZR_GPU_OUTPUT_VERTEX: motion holds a ZrGpuMotion
+ * for every vertex of vertices, at the same place. */
+void zr_gpu_draw_indexed_from_motion(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
+                                     ZrGpuBuffer *vertices, ZrGpuBuffer *motion, ZrGpuBuffer *indices,
+                                     uint32_t first_index, uint32_t count, int32_t base_vertex,
+                                     const ZrGpuDrawParams *params);
 uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size);
 /* Takes the bytes of a ticket into out (at most size bytes): Z_OK once they came back,
  * Z_ERROR_BUSY while they have not, another error when the read failed or the ticket is unknown

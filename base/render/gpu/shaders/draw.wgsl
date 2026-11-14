@@ -27,8 +27,24 @@ struct VertexOut {
     @location(2) @interpolate(linear) fog: f32,
 }
 
-@vertex
-fn vs_main(in: VertexIn) -> VertexOut {
+// The extra outputs' data of a vertex (ZrGpuMotion): its drawing position in the frame before
+// and the perspective term there, q, which is 0 or less when it has none.
+struct MotionIn {
+    @location(4) previous: vec3f,
+}
+
+// VertexOut with the frame before's position in target pixels, as x w, y w and w with w = 1 / q,
+// so that it is interpolated with the perspective of the frame before. Lane w is 1 where the
+// vertex has a position of the frame before and 0 where it has none.
+struct VertexOutputs {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+    @location(1) @interpolate(linear) color: vec4f,
+    @location(2) @interpolate(linear) fog: f32,
+    @location(3) previous: vec4f,
+}
+
+fn place(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     // The drawing space's point x lands on target pixel x * scale: a target pixel k samples the
     // drawing space at k / scale, so at one pixel per unit the samples lie on whole units as the
@@ -46,6 +62,38 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return out;
 }
 
+@vertex
+fn vs_main(in: VertexIn) -> VertexOut {
+    return place(in);
+}
+
+@vertex
+fn vs_outputs(in: VertexIn, motion: MotionIn) -> VertexOutputs {
+    let placed = place(in);
+    var out: VertexOutputs;
+    out.position = placed.position;
+    out.uv = placed.uv;
+    out.color = placed.color;
+    out.fog = placed.fog;
+    out.previous = vec4f(0.0);
+    if (motion.previous.z > 0.0) {
+        let w = 1.0 / motion.previous.z;
+        let px = motion.previous.x * draw.space.x + draw.target_size.z;
+        let py = motion.previous.y * draw.space.y + draw.target_size.z;
+        out.previous = vec4f(px * w, py * w, w, 1.0);
+    }
+    return out;
+}
+
+// The motion of a pixel: where its surface was in the frame before, less where it is, in target
+// pixels. 0 where a vertex of the triangle has no position of the frame before.
+fn motion_of(in: VertexOutputs) -> vec2f {
+    if (in.previous.w < 0.999 || in.previous.z <= 0.0) {
+        return vec2f(0.0);
+    }
+    return in.previous.xy / in.previous.z - in.position.xy;
+}
+
 fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
     switch mode {
         case 0u: { return false; }
@@ -59,8 +107,9 @@ fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
     }
 }
 
-@fragment
-fn fs_main(in: VertexOut) -> @location(0) vec4f {
+// The color of a pixel: the texture function, the alpha test and its discards, the fog and the
+// factors above 1.0.
+fn draw_color(in: VertexOut) -> vec4f {
     // With point sampling the original takes the texel that contains the coordinate, and its
     // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
     // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
@@ -112,4 +161,9 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
         rgb = min(rgb * draw.fog_color.a, vec3f(255.0));
     }
     return vec4f(rgb / 255.0, min(alpha / 128.0, 1.0));
+}
+
+@fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4f {
+    return draw_color(in);
 }
