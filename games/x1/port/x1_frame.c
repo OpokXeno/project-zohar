@@ -57,6 +57,21 @@ void x1_frame_flip(void) {
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 
+/* The frame being built, or null without a session to draw for. */
+static ZrFrame *frame_if_drawing(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    return session != 0 && session->render != 0 ? x1_frame_current() : 0;
+}
+
+void x1_frame_layer_begin(int layer) {
+    zr_frame_layer_begin(frame_if_drawing(), layer);
+}
+
+void x1_frame_layer_end(void) {
+    zr_frame_layer_end(frame_if_drawing());
+}
+
 uint32_t x1_frame_flips(void) {
     return flips;
 }

@@ -535,7 +535,8 @@ static void xglRenderGlobalFade(void) {
     Zr2dVertex corners[2];
 
     alpha = (unsigned int)s_nGblFade >> 24;
-    X1_PICK_TAG(X1_PICK_TAG_FADE);
+    /* The fade and its callback draw over the whole picture, interface included. */
+    x1_frame_layer_begin(ZR_LAYER_POST);
     /* Like the final-packet callbacks, the fade callback draws into the frame being built. */
     if (x1_sRender.fade_callback != 0) {
         x1_sRender.fade_callback(0);
@@ -551,7 +552,7 @@ static void xglRenderGlobalFade(void) {
         xglRenderScreenSprite(corners, (u32)s_nGblFade & 0xFFFFFF, 0);
         zr_2d_sprite(frame, corners);
     }
-    X1_PICK_TAG(X1_PICK_TAG_NONE);
+    x1_frame_layer_end();
 }
 
 /*
@@ -608,7 +609,10 @@ static void xglRenderScanLineInterpolate(void) {
     rect.v1 = (RENDER_INTERP_HEIGHT + 1.0f) / RENDER_INTERP_HEIGHT;
     rect.rgba = RENDER_INTERP_NEUTRAL;
     rect.z = 0;
+    /* The picture drawn over itself, interface included. */
+    zr_frame_layer_begin(frame, ZR_LAYER_POST);
     zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &state, &rect, 1);
+    zr_frame_layer_end(frame);
 }
 
 void x1_xglRenderClearOn(void) {

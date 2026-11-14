@@ -74,6 +74,8 @@ const char *family_name(int family) {
 }
 
 const char *const kKindKeys[ZR_DRAW_KINDS] = {"views.kind.2d", "views.kind.scene", "views.kind.effect"};
+const char *const kLayerKeys[ZR_LAYER_COUNT] = {"views.layer.scene", "views.layer.effects", "views.layer.interface",
+                                                "views.layer.post"};
 const char *const kClassKeys[ZR_VIEW_CLASSES] = {
     "views.class.opaque", "views.class.no_depth_write", "views.class.alpha_test", "views.class.blend",
     "views.class.add",    "views.class.subtract",       "views.class.other",
@@ -99,6 +101,7 @@ void draw_rows(const ZdbgPickResult &r, Rows &rows) {
                                                   info.family));
     else
         rows.emplace_back("pick.row.kind", text(kKindKeys[info.kind % ZR_DRAW_KINDS]));
+    rows.emplace_back("pick.row.layer", text(kLayerKeys[info.layer % ZR_LAYER_COUNT]));
     rows.emplace_back("pick.row.draw", format("%d / %d", r.draw + 1, r.draws));
     if (info.has_item) {
         const ZrSceneItemRecord &it = info.item;
@@ -185,7 +188,9 @@ void game_text(const ZrViewDrawInfo &info, char *out, size_t size) {
     out[0] = 0;
     if (info.has_item && g.game.describe_item)
         g.game.describe_item(g.game.user, &info.item, out, size);
-    else if (!info.has_item && info.tag && g.game.describe_tag)
+    else if (!info.has_item && info.tag && info.layer == ZR_LAYER_SCENE && g.game.describe_tag)
+        /* Outside the scene layer the layer says what the draw is, and a tag set around it (the
+         * flush's, the final packets') would name the pass it runs in instead. */
         g.game.describe_tag(g.game.user, info.tag, out, size);
 }
 

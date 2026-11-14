@@ -116,7 +116,10 @@ static void battleObjectDrawHook(XglPacket *packet) {
     (void)packet;
     /* The objects' cursors and numbers stand in the world: they follow the free camera. */
     x1_freecam_scope_begin();
+    /* The battle's menus, gauges, cursors and numbers are interface. */
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     x1_objExec2();
+    x1_frame_layer_end();
     x1_freecam_scope_end();
 }
 
@@ -1053,10 +1056,13 @@ void x1_fadeObjDraw(FadeObjTask *self) {
     sprite.vertex[1].x = FADE_X1;
     sprite.vertex[1].y = FADE_Y1;
     sprite.vertex[1].z = FADE_DEPTH;
+    /* A full-screen pass over the scene and the interface drawn before it. */
+    x1_frame_layer_begin(ZR_LAYER_POST);
     x1_grOpenSpr(&packet);
     x1_grPutSpr(&packet, &sprite, 1);
     x1_grCloseSpr();
     x1_grPacketSend(&packet);
+    x1_frame_layer_end();
 }
 
 /*
@@ -1147,7 +1153,10 @@ static int encEffStep(XglTaskPrefix *task) {
 }
 
 static void encEffDraw(ObjectTask *task) {
+    /* The encounter grid shatters the whole last picture of the field: a pass over everything. */
+    x1_frame_layer_begin(ZR_LAYER_POST);
     x1_encEffObjDraw((FadeObjTask *)task);
+    x1_frame_layer_end();
 }
 
 /*

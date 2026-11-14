@@ -123,10 +123,17 @@ static ZrImage *LoadImage(const char *path) {
 
 /* Puts the decoded picture into the frame. The original transferred it into the buffer the
  * frame is drawn into. */
-static void DrawImage(ZrImage *image) {
+static void DrawImagePlain(ZrImage *image) {
     if (image != 0 && x1_screen_frame() != 0) {
         x1_picture_draw(image, 0, 0, GAME_OVER_PICTURE_WIDTH, GAME_OVER_PICTURE_HEIGHT, 0, 0);
     }
+}
+
+/* The picture of the screen, drawn by the game thread: a 2D screen of its own. */
+static void DrawImage(ZrImage *image) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    DrawImagePlain(image);
+    x1_frame_layer_end();
 }
 
 /* A sprite over the whole picture with the given state, color and texture rectangle. */
@@ -144,7 +151,7 @@ static void DrawScreenSprite(ZrFrame *frame, const ZrState *state, uint32_t rgba
  * frame as (Cs - Cd) * FIX + Cd with FIX the alpha clamped to 0 or more: 128 shows the old
  * picture only, 0 leaves the new one. The depth test always passes and depth 0 is written.
  */
-static void DrawBack(int alpha) {
+static void DrawBackPlain(int alpha) {
     ZrFrame *frame = x1_screen_frame();
     ZrState state;
     uint32_t neutral =
@@ -165,9 +172,16 @@ static void DrawBack(int alpha) {
     DrawScreenSprite(frame, &state, neutral, 1.0f, 1.0f);
 }
 
+/* The cross-fade from the kept picture covers the whole picture. */
+static void DrawBack(int alpha) {
+    x1_frame_layer_begin(ZR_LAYER_POST);
+    DrawBackPlain(alpha);
+    x1_frame_layer_end();
+}
+
 /* Darkens the frame: a gray sprite taken off the picture as Cd - Cs * FIX, with FIX the fade
  * level. At 255 the picture is black. */
-static void DrawFade(int alpha) {
+static void DrawFadePlain(int alpha) {
     ZrFrame *frame = x1_screen_frame();
     ZrState state;
     uint32_t gray =
@@ -182,6 +196,13 @@ static void DrawFade(int alpha) {
     state.depth_test = ZR_DEPTH_ALWAYS;
     state.depth_write = 1;
     DrawScreenSprite(frame, &state, gray, 0.0f, 0.0f);
+}
+
+/* The darkening covers the whole picture. */
+static void DrawFade(int alpha) {
+    x1_frame_layer_begin(ZR_LAYER_POST);
+    DrawFadePlain(alpha);
+    x1_frame_layer_end();
 }
 
 /* One frame of the fade-out: present the image, darken it, and wait for the next frame. */

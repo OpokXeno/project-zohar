@@ -118,6 +118,9 @@ void draw_details(int index) {
         row("views.draw.what", "%s, %s %d", zstr_get(kKindKeys[info.kind]), family_name(info.family), info.family);
     else
         row("views.draw.what", "%s", zstr_get(kKindKeys[info.kind % ZR_DRAW_KINDS]));
+    static const char *const kLayerKeys[ZR_LAYER_COUNT] = {"views.layer.scene", "views.layer.effects",
+                                                           "views.layer.interface", "views.layer.post"};
+    row("views.draw.layer", "%s", zstr_get(kLayerKeys[info.layer % ZR_LAYER_COUNT]));
     if (info.has_item) {
         const ZrSceneItemRecord &r = info.item;
         row("views.draw.model", "%s / %s (block %u)", r.model_name, r.block_name, r.block);

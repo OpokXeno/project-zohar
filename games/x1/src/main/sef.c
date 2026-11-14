@@ -27,6 +27,7 @@
 
 #include <math.h>
 #include "x1_item_key.h"
+#include "x1_frame.h"
 
 #define circle_angle_scale_literal (0.01745329238474369f)
 
@@ -3648,7 +3649,10 @@ void x1_sefDrawEffect(void) {
     if (_initialize != 0) {
         if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
             sefCalcInvView(&x1__invView);
+            /* Sprites, trails and effect objects stand in the world: their own class of draws. */
+            x1_frame_layer_begin(ZR_LAYER_EFFECTS);
             x1_svDrawScheduler();
+            x1_frame_layer_end();
         }
     }
 }

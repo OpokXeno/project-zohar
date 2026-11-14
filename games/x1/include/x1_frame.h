@@ -41,4 +41,9 @@ void x1_frame_flip(void);
 /* Frames handed over so far. */
 uint32_t x1_frame_flips(void);
 
+/* Marks the draws added from now on as a layer of the picture (ZR_LAYER_, zr_frame_layer_begin)
+ * until the matching end. Nothing without a session, as for a program that only runs game code. */
+void x1_frame_layer_begin(int layer);
+void x1_frame_layer_end(void);
+
 #endif

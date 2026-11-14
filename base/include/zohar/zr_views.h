@@ -156,6 +156,7 @@ typedef struct ZrViewDrawInfo {
     bool has_item;
     ZrSceneItemRecord item;
     uint32_t tag; /* the caller's tag of a 2D draw (zr_frame_set_tag), 0 for none */
+    int layer;    /* the layer the draw belongs to (ZR_LAYER_) */
 } ZrViewDrawInfo;
 
 /* Z_OK, or Z_ERROR_RANGE for an index outside the kept frame. Any thread. */

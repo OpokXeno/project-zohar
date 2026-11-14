@@ -10,13 +10,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Tags of 2D draws (zr_frame_set_tag). */
+/* Tags of 2D draws (zr_frame_set_tag), for the passes of the scene layer. What the interface
+ * and the passes over the whole picture are says their layer (zr_frame_layer_begin). */
 enum {
     X1_PICK_TAG_NONE = 0,
-    X1_PICK_TAG_EFFECTS = 1, /* the 3D effects, projected by the game and drawn as 2D */
+    X1_PICK_TAG_EFFECTS = 1, /* the effect passes, projected by the game and drawn as 2D */
     X1_PICK_TAG_MODELS = 2,  /* the model library's flush: its screen passes (filters, stencil shadows) */
-    X1_PICK_TAG_TEXT = 3,    /* the text of the font flush */
-    X1_PICK_TAG_FADE = 4,    /* the global fade */
     X1_PICK_TAG_FINAL = 5,   /* the final packets of the frame */
     X1_PICK_TAG_DIRECT = 6   /* a draw the game handed to the model library to run in its flush */
 };

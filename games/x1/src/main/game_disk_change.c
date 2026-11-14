@@ -8,6 +8,7 @@
 #include "main/xgl_thread.h"
 #include "x1_field_screens.h"
 #include "x1_text.h"
+#include "x1_frame.h"
 
 #define DISK_CHANGE_DISC_COUNT 3
 #define DISK_CHANGE_TEXT_WHITE 0xFFFFFF
@@ -67,7 +68,7 @@ u8 x1_GameDiskChangeT10K = 0;
 
 /* Draws the backdrop that the prompt is printed over. The original sent it as a fixed
  * packet into the current packet list. */
-static void drawbg(void) {
+static void drawbg_plain(void) {
     ZrFrame *frame = x1_screen_frame();
     ZrState state;
     Zr2dVertex corners[2];
@@ -83,6 +84,13 @@ static void drawbg(void) {
     x1_screen_vertex(&corners[0], DISK_CHANGE_BG_X0, DISK_CHANGE_BG_Y0, 0, color, 0.0f, 0.0f);
     x1_screen_vertex(&corners[1], DISK_CHANGE_BG_X1, DISK_CHANGE_BG_Y1, 0, color, 0.0f, 0.0f);
     zr_2d_sprite(frame, corners);
+}
+
+/* The backdrop is interface, drawn by the game thread under the prompt. */
+static void drawbg(void) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    drawbg_plain();
+    x1_frame_layer_end();
 }
 
 /* Replaces each fullwidth-digit placeholder in `str` with the digit for `disk_number`. */

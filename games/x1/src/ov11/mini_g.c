@@ -403,7 +403,7 @@ static void CasinoCorner(Zr2dVertex *vertex, int x, int y, unsigned int depth, u
  * format chooses the texture (formats 1 and 3 also double the v coordinate).
  * The left and top texel edges are u + 1 and v + 1, the right and bottom ones
  * u + w and v + h, as the original computed them. */
-static void MakeSprite(const struct SpriteTex *tex, const struct SpriteRect *pos) {
+static void MakeSpritePlain(const struct SpriteTex *tex, const struct SpriteRect *pos) {
     ZrFrame *frame = x1_frame_current();
     X1TextureSet *set;
     ZrImage *image;
@@ -474,6 +474,13 @@ static void MakeSprite(const struct SpriteTex *tex, const struct SpriteRect *pos
     zr_2d_strip(frame, corners, 4);
 }
 
+/* The casino draws its whole picture as 2D from the game thread: interface. */
+static void MakeSprite(const struct SpriteTex *tex, const struct SpriteRect *pos) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    MakeSpritePlain(tex, pos);
+    x1_frame_layer_end();
+}
+
 /* The draw state: the alpha test against 1 with the depth test GEQUAL, and the
  * blend chosen by mode (0..6). Modes 5 and 6 take arg as the constant, mode 2
  * the constant 0x60. */
@@ -540,7 +547,7 @@ static void SetRGBA(short red, short green, short blue, short alpha) {
 
 /* Draws a filled box at (x, y), sized width by height, colored by BoxRGBA: a
  * flat-shaded triangle strip at depth 1. */
-static void DrawNonTextureBox(int x, int y, int width, int height) {
+static void DrawNonTextureBoxPlain(int x, int y, int width, int height) {
     ZrFrame *frame = x1_frame_current();
     ZrState state;
     Zr2dVertex corners[4];
@@ -557,6 +564,13 @@ static void DrawNonTextureBox(int x, int y, int width, int height) {
     CasinoState(&state, 0);
     zr_2d_set_state(frame, &state);
     zr_2d_strip(frame, corners, 4);
+}
+
+/* A box of the casino's 2D picture: interface. */
+static void DrawNonTextureBox(int x, int y, int width, int height) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    DrawNonTextureBoxPlain(x, y, width, height);
+    x1_frame_layer_end();
 }
 
 /* ---- Files ---- */

@@ -88,16 +88,11 @@ static void describe_item(void *user, const ZrSceneItemRecord *item, char *out, 
 }
 
 static void describe_tag(void *user, uint32_t tag, char *out, size_t size) {
-    static const char *const kKeys[7] = {"",
-                                         "x1.pick.tag.effects",
-                                         "x1.pick.tag.models",
-                                         "x1.pick.tag.text",
-                                         "x1.pick.tag.fade",
-                                         "x1.pick.tag.final",
-                                         "x1.pick.tag.direct"};
+    static const char *const kKeys[7] = {"", "x1.pick.tag.effects", "x1.pick.tag.models", "",
+                                         "", "x1.pick.tag.final",   "x1.pick.tag.direct"};
     (void)user;
     out[0] = 0;
-    if (tag > 0 && tag < 7)
+    if (tag > 0 && tag < 7 && kKeys[tag][0] != 0)
         snprintf(out, size, "%s", zstr_get(kKeys[tag]));
 }
 

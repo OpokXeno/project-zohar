@@ -234,6 +234,24 @@ ZrContext *zr_frame_context(ZrFrame *f);
  * rest of a frame under construction, the slot is for the thread that builds the frame. */
 void *zr_frame_scene_slot(ZrFrame *f);
 void zr_frame_set_scene_slot(ZrFrame *f, void *data, void (*destroy)(void *));
+/* Layers of a frame's picture. Every draw recorded in a frame belongs to the layer current
+ * when it was recorded. A frame starts in the scene layer.
+ *   ZR_LAYER_SCENE      the 3D scene and what the game draws within it
+ *   ZR_LAYER_EFFECTS    effects that stand in the world but that the game projects and draws
+ *                       as 2D draws itself (particles, trails, effect objects)
+ *   ZR_LAYER_INTERFACE  text, windows, menus, gauges and other screen-anchored interface
+ *   ZR_LAYER_POST       full-screen passes over everything drawn before (fades, line mixing)
+ * The marks only name the draws: the picture is drawn in the order of the draws, as without
+ * them. A layer can be entered and left several times in a frame, and marks nest: an end
+ * returns to the layer that was current at its begin. */
+enum { ZR_LAYER_SCENE = 0, ZR_LAYER_EFFECTS = 1, ZR_LAYER_INTERFACE = 2, ZR_LAYER_POST = 3, ZR_LAYER_COUNT = 4 };
+/* Begins a layer in the frame and ends it. Up to 8 marks can be open at once: a begin beyond
+ * them still counts for its end but changes nothing, and an end without a begin is ignored.
+ * Both accept a null frame. For the thread that builds the frame. */
+void zr_frame_layer_begin(ZrFrame *f, int layer);
+void zr_frame_layer_end(ZrFrame *f);
+/* The layer current in the frame now. */
+int zr_frame_layer(const ZrFrame *f);
 /* Blocks until every submitted frame has been executed. */
 void zr_context_finish(ZrContext *c);
 /* Keeps showing the last frame: frames submitted while held are executed but not shown.

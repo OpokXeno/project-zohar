@@ -48,6 +48,7 @@ struct Cmd {
     int8_t family = -1;
     int32_t item = -1;
     uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
+    uint8_t layer = ZR_LAYER_SCENE; /* the frame's layer when the draw was recorded */
     /* Capture */
     int slot = 0;
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
@@ -169,6 +170,11 @@ struct ZrFrame {
     std::vector<ZrViewParams> views;
     /* A scene draw went into the game target: later 2D draws that write depth are counted. */
     bool scene_on_target = false;
+    /* The layer draws are recorded in now (zr_frame_layer_begin), the layers to return to and
+     * the number of open marks, which can exceed the places kept. */
+    uint8_t layer = ZR_LAYER_SCENE;
+    uint8_t layer_stack[8] = {};
+    int layer_depth = 0;
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
@@ -626,7 +632,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
          * debug views keep the frame and the draws come from different items. */
         if (drawn_count == 1 && !f->commands.empty()) {
             Cmd &last = f->commands.back();
-            if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card &&
+            if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card && last.layer == f->layer &&
                 (f->views_level != zr_views::kFrame ||
                  (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) &&
                   last.tag == f->tag)) &&
@@ -651,6 +657,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         cmd.card = card;
         cmd.card_second = card_second;
         cmd.card_delta = card_delta;
+        cmd.layer = f->layer;
         if (f->emit_scene) {
             cmd.scene = true;
             cmd.family = f->scene_family;
@@ -1050,6 +1057,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.family = cmd.family;
                 r.item = cmd.item;
                 r.tag = cmd.tag;
+                r.layer = cmd.layer;
             }
             break;
         }
@@ -1341,6 +1349,29 @@ void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
 void zr_frame_set_tag(ZrFrame *f, uint32_t tag) {
     if (f)
         f->tag = tag;
+}
+
+void zr_frame_layer_begin(ZrFrame *f, int layer) {
+    if (!f)
+        return;
+    if (f->layer_depth < static_cast<int>(sizeof(f->layer_stack))) {
+        f->layer_stack[f->layer_depth] = f->layer;
+        if (layer >= 0 && layer < ZR_LAYER_COUNT)
+            f->layer = static_cast<uint8_t>(layer);
+    }
+    f->layer_depth++;
+}
+
+void zr_frame_layer_end(ZrFrame *f) {
+    if (!f || f->layer_depth == 0)
+        return;
+    f->layer_depth--;
+    if (f->layer_depth < static_cast<int>(sizeof(f->layer_stack)))
+        f->layer = f->layer_stack[f->layer_depth];
+}
+
+int zr_frame_layer(const ZrFrame *f) {
+    return f ? f->layer : ZR_LAYER_SCENE;
 }
 
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {

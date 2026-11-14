@@ -930,8 +930,8 @@ void x1_XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line) {
     _NextReq(paint);
 }
 
-/* The batch's drawing function, called by the model library's flush: every primitive in order. */
-static void _DrawBatch(void *user) {
+/* Every primitive of a batch in order. */
+static void _DrawBatchPrims(void *user) {
     const XrgPaint2DBatch *batch = user;
     ZrFrame *frame = x1_frame_current();
     int i;
@@ -946,6 +946,14 @@ static void _DrawBatch(void *user) {
             zr_2d_strip(frame, prim->vertex, 4);
         }
     }
+}
+
+/* The batch's drawing function, called by the model library's flush. The robot game's gauges and
+ * readouts are interface, drawn at their place in the flush of each view. */
+static void _DrawBatch(void *user) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    _DrawBatchPrims(user);
+    x1_frame_layer_end();
 }
 
 /*

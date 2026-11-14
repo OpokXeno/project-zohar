@@ -270,6 +270,7 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
      * picture (the original's blend (Cs - Cd) * FIX + Cd with FIX at 1.0), with a linear
      * filter and clamped texture coordinates.
      */
+    zr_frame_layer_begin(frame, ZR_LAYER_INTERFACE);
     if (labels != 0) {
         zr_state_default(&state);
         state.blend = ZR_BLEND_FIXED;
@@ -321,6 +322,7 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
             }
         }
     }
+    zr_frame_layer_end(frame);
 
     /*
      * The picture kept by copyframe, over the whole frame, mixed as (Cs - Cd) * FIX + Cd
@@ -328,6 +330,7 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
      * it. The original sampled the flip buffer as a texture without alpha and drew the
      * sprite in every frame, also with a weight of 0.
      */
+    zr_frame_layer_begin(frame, ZR_LAYER_POST);
     zr_state_default(&state);
     state.blend = ZR_BLEND_FIXED;
     state.fixed_alpha = (u8)fade;
@@ -344,6 +347,7 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
     zr_2d_set_state(frame, &state);
     title_sprite(frame, OV02_GS_VERTEX_X, TITLE_SPRITE_ORIGIN_Y, OV02_GS_VERTEX_X + OV02_SCREEN_WIDTH * 16,
                  TITLE_SPRITE_ORIGIN_Y + OV02_SCREEN_HEIGHT * 16, 0.0f, 0.0f, 1.0f, 1.0f, TITLE_COLOR_NEUTRAL);
+    zr_frame_layer_end(frame);
 }
 
 /*

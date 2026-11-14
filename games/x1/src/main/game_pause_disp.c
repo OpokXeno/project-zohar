@@ -74,10 +74,13 @@ static void DrawShade(ZrFrame *frame) {
     state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
     state.depth_test = ZR_DEPTH_GREATER;
     state.depth_write = 0;
+    /* The shade belongs to the pause screen's interface, whoever draws it. */
+    zr_frame_layer_begin(frame, ZR_LAYER_INTERFACE);
     zr_2d_set_state(frame, &state);
     x1_screen_vertex(&corners[0], PAUSE_SHADE_X0, PAUSE_SHADE_Y0, PAUSE_SHADE_DEPTH, rgba, 0.0f, 0.0f);
     x1_screen_vertex(&corners[1], PAUSE_SHADE_X1, PAUSE_SHADE_Y1, PAUSE_SHADE_DEPTH, rgba, 0.0f, 0.0f);
     zr_2d_sprite(frame, corners);
+    zr_frame_layer_end(frame);
 }
 
 /* Font-draw callback: the shade, drawn in the order of the text queue. The draw changed the

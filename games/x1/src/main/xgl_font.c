@@ -1828,7 +1828,8 @@ void x1_xglFontFlush(void) {
     int remaining;
 
     fontPrintQueue[FS.queue_cursor] = 0;
-    X1_PICK_TAG(X1_PICK_TAG_TEXT);
+    /* Everything the font queue draws is interface: text, windows, menus, the print module. */
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     x1_cursor->depth = -1;
     x1_cursor->blue = FONT_COLOR_INITIAL;
     x1_cursor->green = FONT_COLOR_INITIAL;
@@ -1873,7 +1874,7 @@ void x1_xglFontFlush(void) {
         remaining--;
         slot++;
     } while (remaining >= 0);
-    X1_PICK_TAG(X1_PICK_TAG_NONE);
+    x1_frame_layer_end();
     buffer_reset();
 }
 

@@ -1120,6 +1120,7 @@ int zr_views_draw_info(ZrContext *c, int index, ZrViewDrawInfo *out) {
             out->item = k.items[static_cast<size_t>(r.item)];
         }
         out->tag = r.tag;
+        out->layer = r.layer;
         return Z_OK;
     }
     return Z_ERROR_RANGE;

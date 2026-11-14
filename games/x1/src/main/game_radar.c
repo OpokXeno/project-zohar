@@ -11,6 +11,7 @@
 #include "x1_field_screens.h"
 #include "x1_nml.h"
 #include "zohar/zlog.h"
+#include "x1_frame.h"
 
 #define TWO_PI (6.2831854820251465f)
 #define ACTOR_ANGLE_MAX (6.2831854820251465f)
@@ -131,7 +132,7 @@ static ZrImage *RadarTexture(int palette, int *width, int *height) {
  * The original asked for smoothed edges of the markers, which the render services do not
  * offer.
  */
-static void RadarDraw(void *user) {
+static void RadarDrawMarkers(void *user) {
     const RadarDrawRecord *record = user;
     ZrFrame *frame = x1_screen_frame();
     Zr2dVertex vertices[RADAR_PING_VERTICES];
@@ -198,6 +199,14 @@ static void RadarDraw(void *user) {
         }
         zr_2d_triangles(frame, vertices, 3);
     }
+}
+
+/* The radar is interface, drawn at its place inside the model library's flush, before the world
+ * effects. */
+static void RadarDraw(void *user) {
+    x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    RadarDrawMarkers(user);
+    x1_frame_layer_end();
 }
 
 /*

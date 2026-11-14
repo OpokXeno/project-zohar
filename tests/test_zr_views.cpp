@@ -342,6 +342,75 @@ static void actions() {
     zdbg_content_clear();
 }
 
+/* Layer marks: every draw carries the layer current when it was recorded, marks nest, a draw does
+ * not continue one of another layer, and the picture is the one drawn without marks. */
+static void draw_layers(bool marks) {
+    ZrFrame *f = zr_frame_begin(ctx);
+    zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+    ZrState state;
+    zr_state_default(&state);
+    state.depth_write = 1;
+    state.blend = ZR_BLEND_NORMAL;
+    zr_2d_set_state(f, &state);
+    ZTEST_CHECK_EQ(zr_frame_layer(f), ZR_LAYER_SCENE);
+    sprite(f, 10, 10, 60, 60, 1000, rgba(255, 0, 0, 128));
+    sprite(f, 70, 10, 120, 60, 1000, rgba(255, 0, 0, 128));
+    if (marks)
+        zr_frame_layer_begin(f, ZR_LAYER_INTERFACE);
+    sprite(f, 30, 30, 90, 90, 2000, rgba(0, 255, 0, 128));
+    if (marks)
+        zr_frame_layer_begin(f, ZR_LAYER_POST);
+    ZTEST_CHECK_EQ(zr_frame_layer(f), marks ? ZR_LAYER_POST : ZR_LAYER_SCENE);
+    sprite(f, 0, 0, 512, 448, 3000, rgba(0, 0, 255, 32));
+    if (marks)
+        zr_frame_layer_end(f);
+    ZTEST_CHECK_EQ(zr_frame_layer(f), marks ? ZR_LAYER_INTERFACE : ZR_LAYER_SCENE);
+    sprite(f, 50, 50, 100, 100, 4000, rgba(255, 255, 0, 128));
+    if (marks) {
+        zr_frame_layer_end(f);
+        zr_frame_layer_end(f); /* without a begin: ignored */
+    }
+    sprite(f, 200, 200, 300, 300, 5000, rgba(255, 0, 255, 128));
+    zr_frame_submit(f);
+}
+
+static void layers() {
+    zr_views_keep_frames(ctx, 1);
+    draw_layers(false);
+    std::vector<uint8_t> plain(pixels.size());
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, plain.data()), Z_OK);
+    ZrViewStatus status;
+    zr_views_status(ctx, &status);
+    ZTEST_CHECK_EQ(status.draws, 1); /* one state, contiguous vertices: one draw */
+    zr_views_keep_frames(ctx, 1);
+    draw_layers(true);
+    std::vector<uint8_t> marked(pixels.size());
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, marked.data()), Z_OK);
+    ZTEST_CHECK(marked == plain);
+    zr_views_status(ctx, &status);
+    ZTEST_CHECK_EQ(status.draws, 5);
+    const int expected[5] = {ZR_LAYER_SCENE, ZR_LAYER_INTERFACE, ZR_LAYER_POST, ZR_LAYER_INTERFACE, ZR_LAYER_SCENE};
+    for (int i = 0; i < 5; i++) {
+        ZrViewDrawInfo info;
+        ZTEST_CHECK_EQ(zr_views_draw_info(ctx, i, &info), Z_OK);
+        ZTEST_CHECK_EQ(info.layer, expected[i]);
+        ZTEST_CHECK_EQ(info.count, i == 0 ? 12u : 6u);
+    }
+    /* Marks beyond the places kept count for their ends, a null frame is accepted. */
+    ZrFrame *f = zr_frame_begin(ctx);
+    for (int i = 0; i < 10; i++)
+        zr_frame_layer_begin(f, ZR_LAYER_INTERFACE);
+    for (int i = 0; i < 9; i++)
+        zr_frame_layer_end(f);
+    ZTEST_CHECK_EQ(zr_frame_layer(f), ZR_LAYER_INTERFACE);
+    zr_frame_layer_end(f);
+    ZTEST_CHECK_EQ(zr_frame_layer(f), ZR_LAYER_SCENE);
+    zr_frame_layer_begin(nullptr, ZR_LAYER_POST);
+    zr_frame_layer_end(nullptr);
+    ZTEST_CHECK_EQ(zr_frame_layer(nullptr), ZR_LAYER_SCENE);
+    zr_frame_submit(f);
+}
+
 static bool run_backend(const std::string &backend) {
     ZrContextDesc desc = {};
     desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
@@ -358,6 +427,7 @@ static bool run_backend(const std::string &backend) {
                 zr_gpu_polygon_lines(zr_context_gpu(ctx)) ? "yes" : "no");
     views(zr_gpu_polygon_lines(zr_context_gpu(ctx)));
     actions();
+    layers();
     zr_context_destroy(ctx);
     return true;
 }
