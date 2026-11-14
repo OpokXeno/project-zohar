@@ -357,6 +357,12 @@ typedef struct ZrSceneStats {
     /* Views with a camera that does not follow on from the frame before
      * (zr_scene_view_continues), and of them those the caller did not count as a cut. */
     uint32_t camera_cuts, camera_cuts_detected;
+    /* Items by where the positions of their vertices in the frame before came from (the motion
+     * output): their own inputs of the frame before, this frame's inputs seen from where the
+     * camera was (an item the frame before did not have), or none (a camera that does not follow
+     * on, a view without a camera, the silhouette). Of the first two, the items whose vertices
+     * did not move. */
+    uint32_t items_matched, items_camera_only, items_without_previous, items_still;
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */

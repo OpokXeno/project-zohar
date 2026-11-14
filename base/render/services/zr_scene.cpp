@@ -14,6 +14,7 @@
  * port differs, the comment of the step says how. */
 #include "zohar/zr_scene.h"
 
+#include "zr_scene_history.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
 
@@ -2461,6 +2462,29 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         card_input.bone_count = skinned ? static_cast<uint32_t>(item.bone_count) : 0;
     }
 
+    /* What moved the item's vertices since the frame before. The silhouette draws into an
+     * auxiliary target, which has no motion output. */
+    zr_history::Previous previous;
+    if (!silhouette) {
+        zr_history::Inputs now;
+        now.clip = in.clip_matrix;
+        now.part = item.part_matrix;
+        now.screen = zr_history::screen_of(scene.view);
+        now.bones = skinned ? item.bone_matrices : nullptr;
+        now.bone_count = skinned ? static_cast<uint32_t>(item.bone_count) : 0;
+        now.shape_weight = blend_shape ? shape_weight : 0.0f;
+        now.mirror = mirror;
+        previous = zr_history::note_item(scene.view, scene.view_continues, item.key, item.pass, now);
+    }
+    if (previous.kind == zr_history::kNone)
+        stats.items_without_previous++;
+    else if (previous.camera_only)
+        stats.items_camera_only++;
+    else
+        stats.items_matched++;
+    if (previous.kind == zr_history::kStill)
+        stats.items_still++;
+
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         const Run &run = model->runs[block.info.first_run + r];
         const Material &material = model->materials[run.material];
@@ -3045,6 +3069,7 @@ void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
     scene->card_view = -1;
     scene->stats.views++;
     scene->view_continues = false;
+    zr_history::begin_view(zr_frame_context(f), zr_context_submitted(zr_frame_context(f)), *view);
     if (view->camera.id != 0) {
         ZrContext *context = zr_frame_context(f);
         const uint64_t frame = zr_context_submitted(context);

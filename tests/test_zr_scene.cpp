@@ -684,6 +684,73 @@ void camera_history() {
     ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.18f), camera_view(0, 0, 0, 0, 0.36f)}) == V({0, 0, 1, 0}));
 }
 
+/* The notes of the frame before: an item finds its own by its key, its camera, its pass and its
+ * place among the items with the same three, whatever entered or left before it. An item that
+ * is new is seen from where its camera was, an item whose camera cut has none. */
+void history_matches(ZrModel *model, ZrTextureSet *set, uint32_t rigid_block, uint32_t skinned_block) {
+    ZrViewParams view = pixel_view();
+    view.camera.id = 4242;
+    float bones[3 * 16], moved[3 * 16];
+    for (int k = 0; k < 3; k++) {
+        identity(bones + k * 16);
+        identity(moved + k * 16);
+    }
+    moved[16 + 12] = 5;
+    float parts[2][16];
+    identity(parts[0]);
+    identity(parts[1]);
+    parts[1][12] = 30;
+    struct Entry {
+        uint64_t key;
+        int part;
+        bool skinned, bones_moved;
+    };
+    /* One frame with these items; matched, camera only, without, still. */
+    auto frame = [&](const ZrViewParams &v, const std::vector<Entry> &entries) {
+        std::vector<ZrDrawItem> items(entries.size());
+        for (size_t i = 0; i < entries.size(); i++) {
+            ZrDrawItem &it = items[i];
+            zr_draw_item_default(&it, model, set, entries[i].skinned ? skinned_block : rigid_block);
+            it.key = entries[i].key;
+            it.part_matrix = parts[entries[i].part];
+            if (entries[i].skinned) {
+                it.bone_matrices = entries[i].bones_moved ? moved : bones;
+                it.bone_count = 3;
+            }
+        }
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &v);
+        zr_scene_draw(f, items.data(), static_cast<int>(items.size()));
+        zr_scene_end_view(f);
+        ZrSceneStats st;
+        zr_scene_stats(f, &st);
+        zr_frame_submit(f);
+        return std::vector<uint32_t>{st.items_matched, st.items_camera_only, st.items_without_previous, st.items_still};
+    };
+    using V = std::vector<uint32_t>;
+    ZTEST_CHECK(frame(view, {{1, 0, true, false}, {2, 0, false, false}, {3, 1, false, false}}) == V({0, 0, 3, 0}));
+    /* 2 left, 3 and 1 came in the other order, 4 is new: seen from where the camera was. */
+    ZTEST_CHECK(frame(view, {{3, 1, false, false}, {1, 0, true, false}, {4, 1, false, false}}) == V({2, 1, 0, 3}));
+    /* A joint of 1 moved. */
+    ZTEST_CHECK(frame(view, {{3, 1, false, false}, {1, 0, true, true}, {4, 1, false, false}}) == V({3, 0, 0, 2}));
+    /* 3 moved: its part is another. The camera moved: the new item 5 moves with it. */
+    ZrViewParams turned = view;
+    turned.clip_matrix[12] += 0.01f;
+    ZTEST_CHECK(frame(turned, {{3, 0, false, false}, {1, 0, true, true}, {4, 1, false, false}, {5, 0, false, false}}) ==
+                V({3, 1, 0, 0}));
+    /* Two items with one key and pass pair by their order. */
+    ZTEST_CHECK(frame(turned, {{6, 0, false, false}, {6, 1, false, false}}) == V({0, 2, 0, 2}));
+    ZTEST_CHECK(frame(turned, {{6, 0, false, false}, {6, 1, false, false}}) == V({2, 0, 0, 2}));
+    /* A cut, and a view without a camera: no positions of the frame before. */
+    ZrViewParams cut = turned;
+    cut.camera.cut++;
+    ZTEST_CHECK(frame(cut, {{6, 0, false, false}, {6, 1, false, false}}) == V({0, 0, 2, 0}));
+    ZrViewParams none = cut;
+    none.camera.id = 0;
+    ZTEST_CHECK(frame(none, {{6, 0, false, false}}) == V({0, 0, 1, 0}));
+    ZTEST_CHECK(frame(none, {{6, 0, false, false}}) == V({0, 0, 1, 0}));
+}
+
 static int g_float_mode_asserts = 0;
 static bool count_assert(void *, int kind, const char *, int, const char *text) {
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
@@ -1442,6 +1509,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(skin_weights && skin_weights[8] == 0.25f && skin_weights[9] == 0.75f);
         ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kPoint, nullptr, nullptr), Z_ERROR_NOT_FOUND);
         ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kFeatureCount, nullptr, nullptr), Z_ERROR_RANGE);
+        history_matches(fmodel, map_set, kFace, kSkinTwo);
 
         /* A view like the first, but with a depth that no position leaves. */
         ZrViewParams flat = pixel_view();
