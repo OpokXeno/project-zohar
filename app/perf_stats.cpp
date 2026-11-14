@@ -56,6 +56,8 @@ struct PerfStats {
     uint64_t stats_vertex_bytes = 0, stats_index_bytes = 0, stats_uniform_bytes = 0, stats_texture_bytes = 0;
     uint64_t stats_cpu_start_ns = 0, stats_logic_start = 0, stats_skipped_bytes = 0;
     uint64_t stats_scene_vertices = 0, stats_scene_triangles = 0, stats_scene_us = 0, stats_scene_strips = 0;
+    /* What the game culled itself, and the 2D draws that wrote depth after the scene. */
+    uint64_t stats_culled_models = 0, stats_culled_blocks = 0, stats_depth_after_scene = 0;
     /* The vertex stage on the card: vertices it ran, the parameters built and sent, the model
      * arrays sent, and the sum and number of the card times seen. */
     uint64_t stats_card_vertices = 0, stats_param_bytes = 0, stats_param_sent = 0, stats_array_sent = 0;
@@ -169,6 +171,7 @@ void stats_clear(PerfStats *s) {
     s->stats_vertex_bytes = s->stats_index_bytes = s->stats_uniform_bytes = s->stats_texture_bytes = 0;
     s->stats_skipped_bytes = 0;
     s->stats_scene_vertices = s->stats_scene_triangles = s->stats_scene_us = s->stats_scene_strips = 0;
+    s->stats_culled_models = s->stats_culled_blocks = s->stats_depth_after_scene = 0;
     s->stats_card_vertices = s->stats_param_bytes = s->stats_param_sent = s->stats_array_sent = 0;
     s->stats_card_ns = s->stats_card_times = s->stats_card_runs = 0;
     s->stats_work_us.clear();
@@ -264,6 +267,9 @@ void stats_turn(PerfStats *s) {
     s->stats_scene_triangles += scene.triangles_out;
     s->stats_scene_us += scene.cpu_microseconds;
     s->stats_scene_strips += scene.highlight_strips + scene.reflection_strips;
+    s->stats_culled_models += scene.models_culled_by_caller;
+    s->stats_culled_blocks += scene.blocks_culled_by_caller;
+    s->stats_depth_after_scene += scene.depth_writes_after_scene;
     s->stats_card_vertices += scene.vertices_card;
     s->stats_card_runs += scene.runs_card;
     s->stats_param_bytes += scene.card_param_bytes;
@@ -449,6 +455,7 @@ void stats_turn(PerfStats *s) {
             "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
             "textures=%u (%.1fMiB) "
             "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
+            "culled-models=%.1f culled-blocks=%.1f depth-writes-after-scene=%.1f "
             "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) "
             "arrays-sent-KiB=%.1f "
             "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
@@ -469,6 +476,8 @@ void stats_turn(PerfStats *s) {
             static_cast<double>(gpu.texture_bytes) / 1048576.0, static_cast<double>(gpu.buffer_bytes) / 1048576.0,
             static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
             static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
+            static_cast<double>(s->stats_culled_models) / turns, static_cast<double>(s->stats_culled_blocks) / turns,
+            static_cast<double>(s->stats_depth_after_scene) / turns,
             kStageNames[zr_scene_vertex_stage(s->render) % ZR_VERTEX_STAGE_COUNT],
             static_cast<double>(s->stats_card_vertices) / turns, static_cast<double>(s->stats_card_runs) / turns,
             static_cast<double>(s->stats_scene_vertices - s->stats_card_vertices) / turns,

@@ -3045,6 +3045,19 @@ void zr_scene_stats(ZrFrame *f, ZrSceneStats *out) {
     *out = scene_of(f)->stats;
 }
 
+void zr_scene_note_culled(ZrFrame *f, uint32_t models, uint32_t blocks) {
+    if (!f || (models == 0 && blocks == 0))
+        return;
+    ZrSceneStats &stats = scene_of(f)->stats;
+    stats.models_culled_by_caller += models;
+    stats.blocks_culled_by_caller += blocks;
+}
+
+void zr_scene_note_depth_write_after_scene(ZrFrame *f) {
+    if (Scene *scene = static_cast<Scene *>(zr_frame_scene_slot(f)))
+        scene->stats.depth_writes_after_scene++;
+}
+
 /* ---- Inspector ---- */
 
 int zr_scene_last_items(ZrSceneItemRecord *out, int capacity) {
@@ -3111,6 +3124,11 @@ void zr_scene_inspector_panel(void *) {
                 stats.triangles_out, stats.triangles_in);
     tip("The items of the last frame's 3D scene: one block of one model each. A triangle does not reach the "
                  "picture when it lies outside the view or faces away.");
+    ImGui::Text("The game culled %u models and %u blocks itself. %u 2D draws wrote depth after the scene.",
+                stats.models_culled_by_caller, stats.blocks_culled_by_caller, stats.depth_writes_after_scene);
+    tip("Models and blocks the game left out because they lay outside every view: they never reach the scene "
+        "renderer. The 2D draws count those into the game picture that write depth after its first scene draw, "
+        "so that the depth at the end of the frame is not the scene's alone.");
     if (drawn == 0)
         ImGui::TextDisabled("No 3D scene in the last frame (a menu, a movie or a load).");
     else if (on_card == drawn)

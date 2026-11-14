@@ -167,6 +167,8 @@ struct ZrFrame {
     int32_t scene_item = -1;
     uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
     std::vector<ZrViewParams> views;
+    /* A scene draw went into the game target: later 2D draws that write depth are counted. */
+    bool scene_on_target = false;
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
@@ -606,6 +608,17 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             left_out++;
         else if (drawn_count < 4)
             drawn[drawn_count++] = &variant;
+    }
+    if (!f->aux_open && drawn_count > 0) {
+        if (f->emit_scene) {
+            f->scene_on_target = true;
+        } else if (f->scene_on_target) {
+            bool writes_depth = false;
+            for (size_t k = 0; k < drawn_count; k++)
+                writes_depth = writes_depth || (drawn[k]->desc.has_depth && drawn[k]->desc.depth_write);
+            if (writes_depth)
+                zr_scene_note_depth_write_after_scene(f);
+        }
     }
     for (size_t k = 0; k < drawn_count; k++) {
         const Variant &variant = *drawn[k];

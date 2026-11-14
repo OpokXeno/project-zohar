@@ -323,6 +323,12 @@ typedef struct ZrSceneStats {
     uint64_t card_array_bytes;    /* the model arrays held for the card, at the end of the frame */
     uint64_t card_param_bytes;    /* the parameter tables of the frame, in bytes */
     uint32_t items_by_stage[ZR_ITEM_STAGE_COUNT]; /* items drawn, by where their stage ran */
+    /* What the caller left out of the frame because it lay outside every view, as it reported
+     * with zr_scene_note_culled: whole models, and single blocks of models it drew. */
+    uint32_t models_culled_by_caller, blocks_culled_by_caller;
+    /* 2D draws into the game target that write depth after the frame's first scene draw there.
+     * Depth read after such a draw is not the scene's alone. */
+    uint32_t depth_writes_after_scene;
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
@@ -334,6 +340,9 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count);
 void zr_scene_end_view(ZrFrame *f);
 /* The counters of the frame, for the render inspector. Call before the frame is submitted. */
 void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
+/* Adds to the frame's counters the models and blocks the caller culled itself and so never
+ * handed to zr_scene_draw. Only counted: nothing is drawn or left out by it. */
+void zr_scene_note_culled(ZrFrame *f, uint32_t models, uint32_t blocks);
 
 /* ---- Where the vertex stage runs ----
  *

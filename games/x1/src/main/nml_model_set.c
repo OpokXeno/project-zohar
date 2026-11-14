@@ -344,6 +344,10 @@ static int s_nUseGnosys = 0;
 static int s_nMapAlphaEntry = 0;
 
 static int s_nMainCameraWarp = 0;
+/* The models whose bounding sphere lay outside every active window, and the blocks left out by
+ * the per-block culls, since the last flush: counters of the port for the frame's statistics. */
+static unsigned int s_nCulledModels = 0;
+static unsigned int s_nCulledBlocks = 0;
 
 static int s_nRenderCancel = 0;
 
@@ -2307,6 +2311,8 @@ static void FLUSH_MODELSYSTEM(void) {
     x1_nml_frame_flip();
     s_nBlocks = 1;
     s_nModel = 0;
+    s_nCulledModels = 0;
+    s_nCulledBlocks = 0;
     s_nDirect = 0;
     s_nBlocksAlpha = 0;
     s_nBlocksAlphaLast = 0;
@@ -3965,10 +3971,12 @@ static int nmlModelCalcEntryClip(NmlModel *model, StudioCamera *camera) {
                 }
                 if (passed == active) {
                     x1_s_inLayout.fields.render_status |= NML_RENDER_CULLED;
+                    s_nCulledModels++;
                 }
             } else if (x1_nmlModelCalcClipStudio(&clip, 0) != 0) {
                 x1_s_inLayout.fields.viewportFlags[0] = 1;
                 x1_s_inLayout.fields.render_status |= NML_RENDER_CULLED;
+                s_nCulledModels++;
             }
         }
     }
@@ -4722,9 +4730,11 @@ void x1_nmlModelEntry(NmlModel *model) {
                                 &layout->fields.weightedMatrices[block->matrixIndices[0] - 1].matrix);
                             layout->fields.clipMasks[index] |= clipBits;
                             if ((layout->fields.clipMasks[index] & 0x80) != 0) {
+                                s_nCulledBlocks++;
                                 continue;
                             }
                         } else if (layout->fields.clipMasks[index] != 0) {
+                            s_nCulledBlocks++;
                             continue;
                         }
                     }
@@ -5821,6 +5831,7 @@ void x1_nmlModelFlush(void) {
     AlphaGroupLastEntry();
     X1_PICK_TAG(X1_PICK_TAG_MODELS);
     nml_flush_begin();
+    zr_scene_note_culled(s_flush.frame, s_nCulledModels, s_nCulledBlocks);
     nml_emit_family_reset();
     nml_emit_state_begin();
     nml_emit_depth_write_off(0);

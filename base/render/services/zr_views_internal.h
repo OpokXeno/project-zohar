@@ -99,5 +99,8 @@ void zr_frame_scene_item(ZrFrame *f, int32_t record, int family);
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view);
 /* Defined in zr_scene.cpp: the item records of a frame, in draw order. */
 void zr_scene_frame_records(ZrFrame *f, std::vector<ZrSceneItemRecord> &out);
+/* Defined in zr_scene.cpp: counts a 2D draw that writes the game target's depth after a scene
+ * draw (ZrSceneStats.depth_writes_after_scene). */
+void zr_scene_note_depth_write_after_scene(ZrFrame *f);
 
 #endif
