@@ -1128,7 +1128,7 @@ set_tests_properties(test_zr_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS g
 # The scene renderer: the vertex stage against reference arithmetic and real models.
 add_executable(test_zr_scene test_zr_scene.cpp)
 target_link_libraries(test_zr_scene PRIVATE zohar_base zohar_warnings)
-target_include_directories(test_zr_scene PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(test_zr_scene PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/base)
 foreach(backend default gl)
     add_test(NAME test_zr_scene_${backend} COMMAND test_zr_scene ${CMAKE_CURRENT_BINARY_DIR} ${backend}
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

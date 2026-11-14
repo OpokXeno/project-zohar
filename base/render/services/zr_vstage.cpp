@@ -372,6 +372,8 @@ void execute_before(Context *c, Frame *f) {
     w[kHeadRunCount] = static_cast<uint32_t>(f->runs.size() / kRunWords);
     w[kHeadSeconds] = f->seconds;
     w[kHeadFlags] = f->no_snap ? 1u : 0u;
+    w[kHeadJitter] = bits_of(f->jitter[0]);
+    w[kHeadJitter + 1] = bits_of(f->jitter[1]);
     grow(d, c->params, w.size() * 4, 0);
     if (!c->params)
         return;

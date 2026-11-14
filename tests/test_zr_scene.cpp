@@ -15,6 +15,7 @@
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+#include "render/services/zr_vstage.h"
 #include "ztest.h"
 
 #include <cmath>
@@ -975,6 +976,67 @@ void motion_vectors(ZrModel *model, ZrTextureSet *set) {
     ZTEST_CHECK_EQ(m.width, ZR_GAME_WIDTH * 2);
     compare(m, strips(a, cut), strips(b, cut), kMoveItems, 2);
     zr_context_set_resolution(ctx, 0, 0);
+
+    /* ---- The frame's offset of the scene's vertices ---- */
+    /* The same two frames with a 2D sprite, without an offset and with one of 3 pixels right and 2
+     * down: the scene moves by it, the sprite does not, and the motion leaves it out. */
+    auto with_sprite = [&](const Pose &p, std::vector<uint8_t> &picture, float offset_x, float offset_y) {
+        ZrFrame *f = begin_frame();
+        float offset[2] = {-1, -1};
+        zr_frame_jitter(f, offset);
+        ZTEST_CHECK(offset[0] == offset_x && offset[1] == offset_y);
+        zr_scene_begin_view(f, &cut);
+        const std::vector<ZrDrawItem> items = items_of(p, false);
+        zr_scene_draw(f, items.data(), static_cast<int>(items.size()));
+        zr_scene_end_view(f);
+        ZrState state;
+        zr_state_default(&state);
+        zr_2d_set_state(f, &state);
+        const Zr2dVertex corners[2] = {{440 * 16, 20 * 16, 0, 0x80204080u, 0, 0, 1, 255},
+                                       {500 * 16, 80 * 16, 0, 0x80204080u, 1, 1, 1, 255}};
+        zr_2d_sprite(f, corners);
+        zr_frame_submit(f);
+        read();
+        picture = pixels;
+        return read_motion();
+    };
+    std::vector<uint8_t> plain, offset;
+    with_sprite(a, plain, 0, 0);
+    const MotionPicture still = with_sprite(b, plain, 0, 0);
+    zr_context_set_jitter(ctx, 3, 2);
+    with_sprite(a, offset, 3, 2);
+    const MotionPicture shifted = with_sprite(b, offset, 3, 2);
+    zr_context_set_jitter(ctx, 0, 0);
+    auto moved_by = [](std::vector<std::vector<V3>> strips_of, double dx, double dy) {
+        for (std::vector<V3> &strip : strips_of)
+            for (V3 &v : strip) {
+                v.x += dx;
+                v.y += dy;
+            }
+        return strips_of;
+    };
+    compare(still, strips(a, cut), strips(b, cut), kMoveLate, 1);
+    compare(shifted, moved_by(strips(a, cut), 3, 2), moved_by(strips(b, cut), 3, 2), kMoveLate, 1);
+    /* Around the turned model: where its edge makes the pixel 3 right and 2 down another, the
+     * picture with the offset has there what the picture without has here. */
+    int edges = 0, moved_pixels = 0, same = 0;
+    for (int y = 20; y < 160; y++)
+        for (int x = 4; x < 140; x++) {
+            const size_t from = (static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4,
+                         to = (static_cast<size_t>(y + 2) * ZR_GAME_WIDTH + x + 3) * 4;
+            if (std::memcmp(&plain[from], &plain[to], 4) == 0)
+                continue;
+            edges++;
+            moved_pixels += std::memcmp(&plain[from], &offset[to], 4) == 0 ? 1 : 0;
+        }
+    ZTEST_CHECK(edges > 200);
+    ZTEST_CHECK(moved_pixels > edges * 9 / 10);
+    for (int y = 20; y < 80; y++)
+        for (int x = 440; x < 500; x++) {
+            const size_t at = (static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4;
+            same += std::memcmp(&plain[at], &offset[at], 4) == 0 ? 1 : 0;
+        }
+    ZTEST_CHECK_EQ(same, 60 * 60);
 }
 
 static int g_float_mode_asserts = 0;

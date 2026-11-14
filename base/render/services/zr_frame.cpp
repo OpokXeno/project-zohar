@@ -178,6 +178,9 @@ struct ZrFrame {
     uint8_t layer = ZR_LAYER_SCENE;
     uint8_t layer_stack[8] = {};
     int layer_depth = 0;
+    /* The offset of the scene's vertices in pixels of the target (zr_frame_jitter), and the same in
+     * units of the drawing space. */
+    float jitter[2] = {0.0f, 0.0f}, jitter_space[2] = {0.0f, 0.0f};
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
@@ -199,6 +202,8 @@ struct ZrContext {
     /* Per pass opening of the frame being executed (plan_output_passes): which passes on the game
      * target attach the extra outputs. Kept between frames for its storage. */
     std::vector<uint8_t> output_passes;
+    /* The offset of the scene's vertices of the frames begun from now on (zr_context_set_jitter). */
+    float jitter[2] = {0.0f, 0.0f};
     /* Made on first use at the game target's size. */
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
     /* The game target's size now (render side), the choice of zr_context_set_resolution and the
@@ -1657,6 +1662,11 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     }
     zr_state_default(&f->state);
     f->views_level = zr_views::level(c->views);
+    for (int k = 0; k < 2; k++) {
+        f->jitter[k] = c->jitter[k];
+        f->jitter_space[k] = c->jitter[k] * static_cast<float>(k == 0 ? ZR_GAME_WIDTH : ZR_GAME_HEIGHT) /
+                             static_cast<float>(k == 0 ? f->width : f->height);
+    }
     return f;
 }
 
@@ -1907,6 +1917,21 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
             std::memcpy(m, previous + low, sizeof(ZrGpuMotion) * (high - low + 1));
         else
             std::memset(m, 0, sizeof(ZrGpuMotion) * (high - low + 1));
+        /* The offset of the frame moves the vertices after the cut to sixteenths, and their
+         * positions of the frame before with them, so that the motion leaves it out. Only an offset
+         * other than 0 is added: adding 0 would turn -0 into 0. The silhouette draws into an
+         * auxiliary target and keeps its place. */
+        if ((f->jitter_space[0] != 0.0f || f->jitter_space[1] != 0.0f) && f->scene_family != ZR_FAMILY_TEX_ENV) {
+            ZrGpuVertex *v = f->vertices.data() + first_vertex;
+            for (uint32_t i = 0; i <= high - low; i++) {
+                v[i].x += f->jitter_space[0];
+                v[i].y += f->jitter_space[1];
+                if (m[i].q > 0.0f) {
+                    m[i].x += f->jitter_space[0];
+                    m[i].y += f->jitter_space[1];
+                }
+            }
+        }
     }
     const size_t first = f->indices.size();
     f->indices.resize(first + static_cast<size_t>(index_count));
@@ -1936,6 +1961,8 @@ zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {
         if (!f->vstage)
             f->vstage = new zr_vstage::Frame();
         f->vstage->no_snap = zr_frame_unsnapped(f);
+        f->vstage->jitter[0] = f->jitter_space[0];
+        f->vstage->jitter[1] = f->jitter_space[1];
     }
     return f->vstage;
 }
@@ -1943,6 +1970,16 @@ zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {
 void zr_frame_scene_state(ZrFrame *f, const ZrState *state) {
     zr_2d_set_state(f, state);
     f->scene_state = true;
+}
+
+void zr_context_set_jitter(ZrContext *c, float x, float y) {
+    c->jitter[0] = x;
+    c->jitter[1] = y;
+}
+
+void zr_frame_jitter(const ZrFrame *f, float out[2]) {
+    out[0] = f->jitter[0];
+    out[1] = f->jitter[1];
 }
 
 bool zr_frame_unsnapped(const ZrFrame *f) {

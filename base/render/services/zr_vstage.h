@@ -80,7 +80,8 @@ enum {
      * being cut to sixteenths of a pixel. */
     kHeadFlags = 15,
     kHeadPrevious = 16, /* per item: its record of the frame before, or kNone */
-    kHeadPreviousRecords = 17
+    kHeadPreviousRecords = 17,
+    kHeadJitter = 18 /* x and y: the offset of the vertices in units of the drawing space (zr_frame_jitter) */
 };
 /* Words of an item's record of the frame before (zr_scene_history.h): what the vertex pass takes to
  * compute where each vertex was, for the motion output. */
@@ -233,6 +234,8 @@ struct Frame {
     uint32_t vertices = 0, triangles = 0, seconds = 0;
     /* The positions are not cut to sixteenths of a pixel (zr_frame_unsnapped). */
     bool no_snap = false;
+    /* The offset of the vertices in units of the drawing space (zr_frame_jitter). */
+    float jitter[2] = {0.0f, 0.0f};
     /* The comparison: the processor's device vertices, its flags (bit 0 outside the clip
      * volume, bit 1 dropped by the face test) and the family and variant of each run. */
     std::vector<ZrGpuVertex> expected, expected_second;
@@ -260,6 +263,7 @@ struct Frame {
         last_bones.clear();
         vertices = triangles = seconds = 0;
         no_snap = false;
+        jitter[0] = jitter[1] = 0.0f;
         expected.clear();
         expected_second.clear();
         expected_flags.clear();
@@ -366,6 +370,16 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
  * resolution): its scene positions keep their fraction instead of the original's sixteenths of a
  * pixel, which would place geometry on a grid coarser than the target's pixels. */
 bool zr_frame_unsnapped(const ZrFrame *f);
+/* The offset of the scene's vertices of a frame, in pixels of its game target, x right and y down:
+ * added after the cut to sixteenths of a pixel, to the vertices and to their positions of the
+ * frame before, so that the motion output leaves it out. The silhouette family, which draws into
+ * an auxiliary target, has none. It is the context's offset when the frame began, 0 unless
+ * zr_context_set_jitter set another. A picture drawn with an offset other than 0 is not the
+ * original's. */
+void zr_frame_jitter(const ZrFrame *f, float out[2]);
+/* The offset of the scene's vertices for the frames begun from now on. For the thread that builds
+ * frames. */
+void zr_context_set_jitter(ZrContext *c, float x, float y);
 /* A scene draw of count indices from first_index on of the card's output, with the scene's state.
  * For a second strip (second true), every index is moved by the frame's number of main card
  * vertices plus delta, which leads from a run's own vertices to those of its second strip.

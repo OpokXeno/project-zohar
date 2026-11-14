@@ -62,6 +62,7 @@ const H_VIEWS: u32 = 0u;
 const H_FLAGS: u32 = 15u; // bit 0: the positions keep their fraction (a raised internal resolution)
 const H_PREVIOUS: u32 = 16u;
 const H_PREVIOUS_RECORDS: u32 = 17u;
+const H_JITTER: u32 = 18u; // x and y: the offset of the vertices in units of the drawing space
 
 // A view: screen scale x, y, z, screen offset x, y, z, the draw origin in sixteenths.
 const VIEW_WORDS: u32 = 8u;
@@ -737,6 +738,14 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         out[0] = x_sub(sx, x_mul(x_from_i32(P[view + 6u]), 0x3d800000u));
         out[1] = x_sub(sy, x_mul(x_from_i32(P[view + 7u]), 0x3d800000u));
     }
+    // The frame's offset, after the cut to sixteenths, only when it is not 0 (adding 0 would turn
+    // -0 into 0). The silhouette draws into an auxiliary target and keeps its place.
+    let jitter = vec2<f32>(as_f32(P[H_JITTER]), as_f32(P[H_JITTER + 1u]));
+    let jittered = (jitter.x != 0.0 || jitter.y != 0.0) && (flags & FLAG_NO_CLIP_TEST) == 0u;
+    if (jittered) {
+        out[0] = x_add(out[0], P[H_JITTER]);
+        out[1] = x_add(out[1], P[H_JITTER + 1u]);
+    }
     out[2] = x_from_i32(vz);
     out[3] = q;
     out[4] = vs;
@@ -784,6 +793,7 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             let before_y = bsy - f32(bitcast<i32>(P[PR + PV_ORIGIN + 1u])) * 0.0625;
             let now_x = as_f32(sx) - f32(bitcast<i32>(P[view + 6u])) * 0.0625;
             let now_y = as_f32(sy) - f32(bitcast<i32>(P[view + 7u])) * 0.0625;
+            // out[0] and out[1] carry the frame's offset, so the motion leaves it out.
             let mx = as_f32(out[0]) + (before_x - now_x);
             let my = as_f32(out[1]) + (before_y - now_y);
             if (mx == mx && my == my) {
