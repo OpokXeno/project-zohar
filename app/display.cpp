@@ -23,11 +23,13 @@ const char *const kIntegerAspects[] = {"4:3", "square", "640x448", "whole-pair"}
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
+const char *const kLightingModes[] = {"vertex", "pixel"};
 const char *const kResolutions[] = {"240p", "original", "480p", "720p", "1080p", "1440p", "4k", "window"};
 static_assert(sizeof(kResolutions) / sizeof(kResolutions[0]) == DISPLAY_RESOLUTION_COUNT, "one name per value");
 /* The lines of each value of video.resolution: 0 for the original, -1 for the window. */
 const int kResolutionLines[DISPLAY_RESOLUTION_COUNT] = {240, 0, 480, 720, 1080, 1440, 2160, -1};
 static_assert(sizeof(kVertexStages) / sizeof(kVertexStages[0]) == ZR_VERTEX_STAGE_COUNT, "one name per stage");
+static_assert(sizeof(kLightingModes) / sizeof(kLightingModes[0]) == ZR_LIGHTING_COUNT, "one name per mode");
 
 /* The session's stage differs from the chosen one (display_vertex_stage_replaced). */
 bool vertex_stage_replaced = false;
@@ -145,6 +147,15 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "with its own arithmetic, lighter still for weak and built-in graphics; a few pixels may differ by a shade "
         "and small decals on the floor may sparkle faintly for a frame. A graphics card that cannot do it leaves "
         "the work to the processor, and this page says so. Applies at the next frame.");
+    now.description_key = "settings.video.lighting";
+    o->lighting = describe(
+        zcfg_register_enum(r, "video.lighting", ZR_LIGHTING_VERTEX, kLightingModes, ZR_LIGHTING_COUNT, &now),
+        "Where the light on the characters and objects is worked out. vertex: at the corners of the models, "
+        "with the colors blended across each triangle, exactly as the original. pixel: at every pixel, with the "
+        "same lights and the same formulas: rounder shading and highlights on models with few corners, a "
+        "little brighter between the corners of curved surfaces. The places and rooms keep their own painted "
+        "light in both. With the OpenGL graphics interface the light stays at the corners. Applies at the next "
+        "frame.");
     now.description_key = "settings.video.resolution";
     o->resolution = describe(
         zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions, DISPLAY_RESOLUTION_COUNT,
@@ -348,6 +359,16 @@ void apply_vertex_stage(void *user) {
                use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.vertex_stage, asked) : "");
 }
 
+void apply_lighting(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || !d->options.lighting)
+        return;
+    const int asked = zcfg_get_int(d->options.lighting);
+    const int use = zr_scene_set_lighting(d->render, asked);
+    zlog_write(d->log, ZLOG_INFO, "lighting %s%s%s", zcfg_enum_name(d->options.lighting, use),
+               use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.lighting, asked) : "");
+}
+
 void apply_resolution(void *user) {
     DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
     if (d->stopped || !d->options.resolution)
@@ -408,6 +429,10 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     if (o.resolution) {
         zcfg_on_change(o.resolution, apply_resolution, d);
         apply_resolution(d);
+    }
+    if (o.lighting) {
+        zcfg_on_change(o.lighting, apply_lighting, d);
+        apply_lighting(d);
     }
     for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
         zcfg_on_change(option, apply_window, d);

@@ -173,6 +173,10 @@
 "settings.video.vertex_stage.choice.fast" = "rápido"
 "settings.video.vertex_stage.choice.very_fast" = "muy rápido"
 "settings.video.vertex_stage.choice.compare" = "comparar (desarrollo)"
+"settings.video.lighting.label" = "Iluminación"
+"settings.video.lighting" = "Dónde se calcula la luz sobre los personajes y los objetos. Vertex: en las esquinas de los modelos, con los colores mezclados a lo largo de cada triángulo, exactamente como el original. Pixel: en cada píxel, con las mismas luces y las mismas fórmulas: sombreado y brillos más redondos en modelos con pocas esquinas, algo más claro entre las esquinas de las superficies curvas. Los lugares y las salas conservan su propia luz pintada en ambos casos. Con la interfaz gráfica OpenGL la luz se queda en las esquinas. Se aplica en el fotograma siguiente."
+"settings.video.lighting.choice.vertex" = "por vértice (original)"
+"settings.video.lighting.choice.pixel" = "por píxel"
 
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"

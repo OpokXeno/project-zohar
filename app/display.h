@@ -38,6 +38,7 @@ struct DisplayOptions {
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
     ZcfgOption *vertex_stage = nullptr;    /* ZR_VERTEX_STAGE_, applied at the next frame */
     ZcfgOption *resolution = nullptr;      /* DISPLAY_RESOLUTION_, applied at the next frame */
+    ZcfgOption *lighting = nullptr;        /* ZR_LIGHTING_, applied at the next frame */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */
