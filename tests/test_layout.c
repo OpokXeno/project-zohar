@@ -8,6 +8,7 @@
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zr_effects.h"
 #include "zohar/zr_gpu.h"
 
 #include <stddef.h>

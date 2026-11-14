@@ -13,5 +13,9 @@ void x1_xglCameraMove(StudioCamera *camera);
  * distance are the caller's. The projection's fields are marked valid only once the camera has
  * a guard band: its first move after init computes none. */
 void x1_xglCameraViewRecord(const StudioCamera *camera, ZrViewCamera *out);
+/* The camera's part of a scene view: its record (x1_xglCameraViewRecord) with the given id, the
+ * game's cut count and the jump distance of the original's own test, and the screen scale and
+ * offset of x, y and z. The clip matrix, the drawing origin and the rest are the caller's. */
+void x1_xglCameraViewParams(const StudioCamera *camera, unsigned int id, ZrViewParams *view);
 
 #endif /* INCLUDE_MAIN_XGL_CAMERA_H */

@@ -211,10 +211,8 @@ static void fnSMP01_DP000(void *self, void *workArea) {
         if (work->smokeActive[i] != 0) {
             texture = i < 5 ? work->smokeTexture0First : work->smokeTexture0Second;
             for (j = 0; j < SMP01_SMOKE_POINTS; j++) {
-                if (x1_MEfMake4Vertex2(verts, &work->smokePoints[i][j], sztbl_2_00A51550[i], work->smokeAngles[i][j]) ==
-                    0) {
-                    x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A514B0[i], verts);
-                }
+                x1_MEfMake4Vertex2(verts, &work->smokePoints[i][j], sztbl_2_00A51550[i], work->smokeAngles[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A514B0[i], verts);
             }
         }
     }

@@ -11,14 +11,15 @@
  * the places of the two chunks. Here the places are only counted, and svGetImage finds the
  * resident picture of a pair through x1_effect_image.h.
  *
- * The particles of the effects are drawn through the 2D interface of the render services:
- * a sprite particle becomes a strip of two triangles in screen space, which the original
- * projected on the vector unit and wrote as hardware records. The projection is computed
- * with the plain vector functions of x1_vec.h in the original's order of operations. Model
- * particles go to the model library as before.
+ * The particles of the effects are drawn through the render services. A sprite particle is
+ * handed to the world effects of the render services (zohar/zr_effects.h) as its four corners
+ * and its placement in the world, with the camera of the scheduler, and the render services
+ * project it as the original's vector unit did. The particles of the 2D pass are placed on the
+ * screen and drawn through the 2D interface. Model particles go to the model library as before.
  */
 #include "common.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_camera.h"
 #include "shared.h"
 #include "main/srs.h"
 #include "sv_get_image_item.h"
@@ -33,6 +34,7 @@
 #include "x1_nml.h"
 #include "x1_vec.h"
 #include "x1_item_key.h"
+#include "zohar/zr_effects.h"
 
 /* The image mapper: SV_TYPE_LIST_COUNT type lists of SV_ENTRY_COUNT entries. */
 #define SV_TYPE_LIST_COUNT 40
@@ -132,12 +134,19 @@ typedef struct SvParticleListCfContext {
     int schedulerVariant;
 } SvParticleListCfContext;
 
+/* What a primitive the packet collected holds: positions on the screen, or points that the
+ * render services project (zr_effects.h), a quad's corners with its placement or a strip's
+ * points in the world. */
+enum { SGS_SCREEN = 0, SGS_WORLD_QUAD = 1, SGS_WORLD_STRIP = 2 };
+
 /* A primitive the packet collected: its vertices and the state it is drawn with. */
 typedef struct SGsPrimitive {
     int first;
     int count;
     int prim;
     ZrState state;
+    int world;                /* SGS_SCREEN or SGS_WORLD_ */
+    unsigned int effectFlags; /* ZR_EFFECT_ of a world primitive */
 } SGsPrimitive;
 
 /* How a particle blends, by its blend value: the equation and its constant. */
@@ -1267,6 +1276,13 @@ static Zr2dVertex svPacketVertices[SGS_VERTEX_CAPACITY];
 static SGsPrimitive svPacketPrimitives[SGS_PRIMITIVE_CAPACITY];
 static ZrState svEnvironment;
 static int svEnvironmentSet;
+/* The points of the world primitives, at the places of their vertices, the placements of the
+ * world quads, at the places of their primitives, and the camera the collected world primitives
+ * are drawn with (svPacketViewUsed: one of them is collected). */
+static ZrEffectVertex svPacketPoints[SGS_VERTEX_CAPACITY];
+static float svPacketPlaces[SGS_PRIMITIVE_CAPACITY][16];
+static ZrViewParams svPacketView;
+static int svPacketViewUsed;
 
 static const float _svUnitMatrix[4][4] = {
     {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
@@ -1315,6 +1331,20 @@ static void svPacketDraw(SGsPacket *packet) {
         int count = primitive->count;
         int v;
 
+        /* A world primitive sets its state only when it draws something. */
+        if (primitive->world == SGS_WORLD_QUAD) {
+            if (count == 4)
+                zr_effect_quad(frame, &svPacketView, svPacketPlaces[i], &svPacketPoints[primitive->first],
+                               primitive->effectFlags, &primitive->state);
+            last = 0;
+            continue;
+        }
+        if (primitive->world == SGS_WORLD_STRIP) {
+            zr_effect_strip(frame, &svPacketView, &svPacketPoints[primitive->first], count, primitive->effectFlags,
+                            &primitive->state);
+            last = 0;
+            continue;
+        }
         if (last == 0 || memcmp(last, &primitive->state, sizeof(ZrState)) != 0) {
             zr_2d_set_state(frame, &primitive->state);
             last = &primitive->state;
@@ -1336,6 +1366,7 @@ static void svPacketDraw(SGsPacket *packet) {
         }
     }
     packet->primitiveCount = 0;
+    svPacketViewUsed = 0;
 }
 
 /*
@@ -1345,12 +1376,23 @@ static void svPacketDraw(SGsPacket *packet) {
  */
 static void svPacketMakeRoom(SGsPacket *packet) {
     int keep = packet->open ? packet->count - packet->tagIndex : 0;
+    int open = packet->primitiveCount;
+    int viewUsed = svPacketViewUsed;
 
     svPacketDraw(packet);
     if (keep >= SGS_VERTEX_CAPACITY)
         keep = 0;
-    if (keep > 0)
+    if (keep > 0) {
         memmove(packet->base, &packet->base[packet->tagIndex], (size_t)keep * sizeof(Zr2dVertex));
+        memmove(svPacketPoints, &svPacketPoints[packet->tagIndex], (size_t)keep * sizeof(ZrEffectVertex));
+    }
+    /* The open primitive's record moves to the first place with its vertices. */
+    if (packet->open && open > 0 && open < SGS_PRIMITIVE_CAPACITY) {
+        packet->primitives[0] = packet->primitives[open];
+        memcpy(svPacketPlaces[0], svPacketPlaces[open], sizeof(svPacketPlaces[0]));
+    }
+    if (packet->open && packet->primitives[0].world != SGS_SCREEN)
+        svPacketViewUsed = viewUsed;
     packet->tagIndex = 0;
     packet->count = keep;
 }
@@ -1361,6 +1403,16 @@ static void svPacketAddVertex(SGsPacket *packet, const Zr2dVertex *vertex) {
     if (packet->count >= SGS_VERTEX_CAPACITY)
         svPacketMakeRoom(packet);
     packet->base[packet->count++] = *vertex;
+}
+
+/* A point of the open world primitive. */
+static void svPacketAddPoint(SGsPacket *packet, const ZrEffectVertex *point) {
+    if (packet->base == 0 || !packet->open)
+        return;
+    if (packet->count >= SGS_VERTEX_CAPACITY)
+        svPacketMakeRoom(packet);
+    memset(&packet->base[packet->count], 0, sizeof(Zr2dVertex));
+    svPacketPoints[packet->count++] = *point;
 }
 
 /* A vertex at a position of the original's drawing space, with the pending texture position
@@ -2016,6 +2068,7 @@ void x1_SGsInitGifPacket(SGsPacket *packet) {
     packet->open = 0;
     packet->tagIndex = 0;
     packet->count = 0;
+    svPacketViewUsed = 0;
 }
 
 /*
@@ -2111,6 +2164,8 @@ void x1_SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registe
     primitive = &packet->primitives[packet->primitiveCount];
     svPacketState(packet, prim, &primitive->state);
     primitive->prim = prim;
+    primitive->world = SGS_SCREEN;
+    primitive->effectFlags = 0;
     packet->loopCount = 1;
     packet->tagIndex = packet->count;
     packet->prim = prim;
@@ -2140,6 +2195,60 @@ void x1_SGsCloseGifPacket(SGsPacket *packet) {
     primitive = &packet->primitives[packet->primitiveCount++];
     primitive->first = packet->tagIndex;
     primitive->count = count;
+}
+
+void x1_SGsSetWorldCamera(SGsPacket *packet, const StudioCamera *camera, const Matrix4 clip, const Vector4 *scale,
+                          const Vector4 *offset) {
+    ZrViewParams view;
+    int lane;
+
+    memset(&view, 0, sizeof(view));
+    memcpy(view.clip_matrix, clip, sizeof(view.clip_matrix));
+    x1_xglCameraViewParams(camera, x1_xglStudioCameraId(camera), &view);
+    for (lane = 0; lane < 3; lane++) {
+        view.screen_scale[lane] = (&scale->x)[lane];
+        view.screen_offset[lane] = (&offset->x)[lane];
+    }
+    view.draw_origin[0] = (float)(SGS_ORIGIN_X / 16);
+    view.draw_origin[1] = (float)(SGS_ORIGIN_Y / 16);
+    if (svPacketViewUsed && memcmp(&view, &svPacketView, sizeof(view)) != 0) {
+        /* The world primitives collected keep the camera they were collected with. */
+        if (packet->open)
+            x1_SGsCloseGifPacket(packet);
+        svPacketMakeRoom(packet);
+    }
+    svPacketView = view;
+}
+
+void x1_SGsOpenWorldPacket(SGsPacket *packet, int prim, unsigned int effectFlags, const Matrix4 *place) {
+    SGsPrimitive *primitive;
+
+    x1_SGsOpenGifPacket(packet, prim, 0, 0);
+    primitive = &packet->primitives[packet->primitiveCount];
+    primitive->effectFlags = effectFlags;
+    if (place != 0) {
+        primitive->world = SGS_WORLD_QUAD;
+        memcpy(svPacketPlaces[packet->primitiveCount], place, sizeof(svPacketPlaces[0]));
+    } else {
+        primitive->world = SGS_WORLD_STRIP;
+        if ((prim & SGS_PRIM_KIND) == SGS_PRIM_LINES || (prim & SGS_PRIM_KIND) == SGS_PRIM_LINE_STRIP)
+            primitive->effectFlags |= ZR_EFFECT_LINES;
+    }
+    svPacketViewUsed = 1;
+}
+
+void x1_SGsAddWorldVertex(SGsPacket *packet, const Vector4 *point, float s, float t, unsigned int rgba) {
+    ZrEffectVertex vertex;
+
+    x1_vec_store(vertex.position, x1_vec_load(point));
+    vertex.s = s;
+    vertex.t = t;
+    vertex.rgba = rgba;
+    svPacketAddPoint(packet, &vertex);
+}
+
+unsigned int x1_SGsPackRgba(const unsigned int words[4]) {
+    return svPacketRgba(words);
 }
 
 void x1_SGsSetImage(SGsPacket *packet, ZrImage *image) {
@@ -2215,8 +2324,9 @@ void x1_SGsAddGifUV(SGsPacket *packet, int u_coordinate, int v_coordinate) {
  * the rotation of its particles before it draws them.
  */
 typedef struct SvParticleDrawer {
-    Matrix4 view;        /* the view matrix of the active camera */
-    Vector4 screenScale; /* screen position = screenOffset + projected position * screenScale */
+    const StudioCamera *camera; /* the active camera */
+    Matrix4 view;               /* the view matrix of the active camera */
+    Vector4 screenScale;        /* screen position = screenOffset + projected position * screenScale */
     Vector4 screenOffset;
     Matrix4 inverseView; /* x1__invView: the frame of the sprites that face the camera */
     Vector4 rotation[3]; /* the rotation rows the particles are placed with */
@@ -2226,6 +2336,7 @@ static SvParticleDrawer svDrawer;
 
 /* The camera of one scheduler slot. */
 static void svDrawerSetCamera(SvParticleDrawer *drawer, const StudioCamera *camera) {
+    drawer->camera = camera;
     x1_vec_copy_matrix(drawer->view, camera->viewMatrix);
     drawer->screenScale = camera->screenScale;
     drawer->screenOffset = camera->screenOffset;
@@ -2301,21 +2412,6 @@ static void svScaleRows(Matrix4 rows, Vector4 scale) {
     x1_vec_set_row(rows, 3, x1_vec_scale(x1_vec_row(rows, 3), scale.w));
 }
 
-/*
- * The screen position of a projected corner that was divided by its w: screen offset plus
- * corner times screen scale, converted to fixed point with 4 fraction bits for x and y and
- * none for z.
- */
-static void svScreenCorner(int32_t screen[3], const SvParticleDrawer *drawer, Vector4 corner) {
-    float x = drawer->screenOffset.x + corner.x * drawer->screenScale.x;
-    float y = drawer->screenOffset.y + corner.y * drawer->screenScale.y;
-    float z = drawer->screenOffset.z + corner.z * drawer->screenScale.z;
-
-    screen[0] = x1_vec_to_fixed(x, 4);
-    screen[1] = x1_vec_to_fixed(y, 4);
-    screen[2] = x1_vec_to_fixed(z, 0);
-}
-
 static unsigned int svParticleColor(const SefParticle *particle) {
     return ((unsigned int)particle->color[0] & 0xFFu) | ((unsigned int)particle->color[1] & 0xFFu) << 8 |
            ((unsigned int)particle->color[2] & 0xFFu) << 16 | ((unsigned int)particle->color[3] & 0xFFu) << 24;
@@ -2335,19 +2431,27 @@ static void svBeginParticle(SGsPacket *packet, ZrImage *image, const SefParticle
     x1_SGsOpenGifPacket(packet, SV_PARTICLE_PRIM, 0, 0);
 }
 
-/* A vertex from a fixed point screen position (svScreenCorner). */
-static void svCornerVertex(Zr2dVertex *vertex, const int32_t screen[3], unsigned int rgba,
-                           const SvTexturePosition *texture, float q) {
-    int32_t z = screen[2];
+/*
+ * Adds a sprite particle in the world: its four corners in the space of rows, which places them
+ * in the world, with the texture positions of the context and the particle's color. The render
+ * services project it with the drawer's camera when the packet is drawn and leave it out when a
+ * corner lies outside the clip volume (zr_effect_quad).
+ */
+static void svAddWorldParticle(SGsPacket *packet, const SvParticleDrawer *drawer, ZrImage *image,
+                               const SefParticle *particle, const Matrix4 rows, const Vector4 corners[4],
+                               const SvTexturePosition *textureCoordinates, unsigned int effectFlags) {
+    const SvParticleBlend *blend = &alphaTbl_004CBE78[particle->blend & 3];
+    unsigned int rgba = svParticleColor(particle);
+    int i;
 
-    vertex->x = (screen[0] & 0xFFFF) - SGS_ORIGIN_X;
-    vertex->y = (screen[1] & 0xFFFF) - SGS_ORIGIN_Y;
-    vertex->z = z < 0 ? 0u : (z > 0xFFFFFF ? 0xFFFFFFu : (unsigned int)z);
-    vertex->rgba = rgba;
-    vertex->s = texture->s;
-    vertex->t = texture->t;
-    vertex->q = q;
-    vertex->fog = 255;
+    x1_SGsSetWorldCamera(packet, drawer->camera, drawer->view, &drawer->screenScale, &drawer->screenOffset);
+    x1_SGsSetImage(packet, image);
+    x1_SGsSetBlend(packet, blend->blend, blend->fixedAlpha);
+    x1_SGsOpenWorldPacket(packet, SV_PARTICLE_PRIM, effectFlags, (const Matrix4 *)rows);
+    for (i = 0; i < 4; i++) {
+        x1_SGsAddWorldVertex(packet, &corners[i], textureCoordinates[i].s, textureCoordinates[i].t, rgba);
+    }
+    x1_SGsCloseGifPacket(packet);
 }
 
 /*
@@ -2511,33 +2615,24 @@ void x1_svDrawModel(SefParticle *item, void *place) {
 }
 
 /*
- * Adds a projected particle that lies in a plane of its own orientation (drawVariant 1 the
- * xy plane, 2 the xz plane, 4 the yz plane), with perspective texture positions. The
- * particle is left out when a corner lies outside the clip volume.
+ * Adds a particle that lies in a plane of its own orientation (drawVariant 1 the xy plane, 2
+ * the xz plane, 4 the yz plane), with perspective texture positions. The particle is left out
+ * when a corner lies outside the clip volume.
  */
 void x1_sefDrawParticle2(SefParticle *particle, const Vector4 *position, SGsPacket *packet,
                          SvParticleDrawContext *context) {
     const SvParticleDrawer *drawer = &svDrawer;
     const Vector4 *plane = &particle->sizeTrack.vector.floats;
-    const SvTexturePosition *textureCoordinates;
     float halfWidth = particle->anim.halfWidth;
     float halfHeight = particle->anim.halfHeight;
-    float q[4];
     Matrix4 rows;
-    Matrix4 projection;
     Vector4 corners[4];
-    int32_t screen[4][3];
-    uint32_t clip;
-    Zr2dVertex vertices[4];
-    unsigned int rgba;
     ZrImage *image;
     int drawVariant;
-    int i;
 
-    /* The particle's orientation placed at its position and scaled, then through the view. */
+    /* The particle's orientation placed at its position and scaled. */
     svPlaceRows(rows, drawer, *position, particle->localMatrix);
     svScaleRows(rows, *context->scale);
-    x1_vec_mul_matrix(projection, drawer->view, rows);
 
     drawVariant = context->drawVariant;
     if (drawVariant & 1) {
@@ -2549,44 +2644,21 @@ void x1_sefDrawParticle2(SefParticle *particle, const Vector4 *position, SGsPack
     } else {
         return;
     }
-
-    /* Project each corner, judge it against the clip volume and divide it by its w. */
-    clip = 0;
-    for (i = 0; i < 4; i++) {
-        Vector4 projected = x1_vec_apply_point(projection, corners[i]);
-
-        clip = x1_vec_clip_push(clip, x1_vec_clip_judgement(projected, projected.w));
-        q[i] = x1_vec_quotient(1.0f, projected.w);
-        svScreenCorner(screen[i], drawer, x1_vec_scale_xyz(projected, q[i]));
-    }
-    if (clip != 0) {
-        return;
-    }
     image = svParticleImage(particle);
     if (image == 0) {
         return;
     }
-    rgba = svParticleColor(particle);
-    textureCoordinates = context->textureCoordinates;
-    for (i = 0; i < 4; i++) {
-        svCornerVertex(&vertices[i], screen[i], rgba, &textureCoordinates[i], q[i]);
-    }
-    svBeginParticle(packet, image, particle);
-    for (i = 0; i < 4; i++) {
-        svPacketAddVertex(packet, &vertices[i]);
-    }
-    x1_SGsCloseGifPacket(packet);
+    svAddWorldParticle(packet, drawer, image, particle, rows, corners, context->textureCoordinates, 0);
 }
 
 /*
- * Adds a projected particle that faces the camera, turned by its angle, with the texture
- * positions as they are. The particle is left out when a corner lies outside the clip
- * volume.
+ * Adds a particle that faces the camera, turned by its angle, with the texture positions as
+ * they are: its corners are divided by the w of the first one, so that it lies flat on the
+ * screen. The particle is left out when a corner lies outside the clip volume.
  */
 void x1_sefDrawParticle(SefParticle *particle, const Vector4 *position, SGsPacket *packet,
                         SvParticleDrawContext *context) {
     const SvParticleDrawer *drawer = &svDrawer;
-    const SvTexturePosition *textureCoordinates;
     float angle = particle->rotationSum.z;
     float cosine;
     float sine;
@@ -2594,20 +2666,12 @@ void x1_sefDrawParticle(SefParticle *particle, const Vector4 *position, SGsPacke
     Vector4 first;
     Vector4 second;
     Matrix4 rows;
-    Matrix4 projection;
     Vector4 corners[4];
-    Vector4 projected[4];
-    int32_t screen[4][3];
-    uint32_t clip;
-    float q;
-    Zr2dVertex vertices[4];
-    unsigned int rgba;
     ZrImage *image;
-    int i;
 
     /* The rows of the inverse view through the rotation, with the position as translation. */
     svPlaceRows(rows, drawer, *position, drawer->inverseView);
-    /* Turn the first two rows by the angle, scale the four rows and project them. */
+    /* Turn the first two rows by the angle and scale the four rows. */
     cosine = 0.0f + x1_vec_cos(angle);
     sine = 0.0f + x1_vec_sin(angle);
     scale = *context->scale;
@@ -2617,38 +2681,14 @@ void x1_sefDrawParticle(SefParticle *particle, const Vector4 *position, SGsPacke
     x1_vec_set_row(rows, 1, x1_vec_scale(second, scale.y));
     x1_vec_set_row(rows, 2, x1_vec_scale(x1_vec_row(rows, 2), scale.z));
     x1_vec_set_row(rows, 3, x1_vec_scale(x1_vec_row(rows, 3), scale.w));
-    x1_vec_mul_matrix(projection, drawer->view, rows);
 
     x1_vec_quad_corners(corners, particle->sizeTrack.vector.floats, particle->anim.halfWidth, particle->anim.halfHeight,
                         0, 1);
-
-    /* Project the corners and judge them. All four are divided by the w of the first. */
-    clip = 0;
-    for (i = 0; i < 4; i++) {
-        projected[i] = x1_vec_apply_point(projection, corners[i]);
-        clip = x1_vec_clip_push(clip, x1_vec_clip_judgement(projected[i], projected[i].w));
-    }
-    q = x1_vec_quotient(1.0f, projected[0].w);
-    for (i = 0; i < 4; i++) {
-        svScreenCorner(screen[i], drawer, x1_vec_scale_xyz(projected[i], q));
-    }
-    if (clip != 0) {
-        return;
-    }
     image = svParticleImage(particle);
     if (image == 0) {
         return;
     }
-    rgba = svParticleColor(particle);
-    textureCoordinates = context->textureCoordinates;
-    for (i = 0; i < 4; i++) {
-        svCornerVertex(&vertices[i], screen[i], rgba, &textureCoordinates[i], 1.0f);
-    }
-    svBeginParticle(packet, image, particle);
-    for (i = 0; i < 4; i++) {
-        svPacketAddVertex(packet, &vertices[i]);
-    }
-    x1_SGsCloseGifPacket(packet);
+    svAddWorldParticle(packet, drawer, image, particle, rows, corners, context->textureCoordinates, ZR_EFFECT_FACING);
 }
 
 /* True for a line whose particles are drawn in screen space by the 2D pass. */

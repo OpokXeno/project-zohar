@@ -31,6 +31,7 @@ add_library(zohar_base STATIC
     services/video/zv_pss.cpp
     services/video/zv_pss_reader.cpp
     render/gpu/zr_gpu.cpp
+    render/services/zr_effects.cpp
     render/services/zr_frame.cpp
     render/services/zr_scene.cpp
     render/services/zr_vstage.cpp
@@ -63,11 +64,13 @@ target_include_directories(zohar_base PUBLIC include)
 # what the game state reads: no fused multiply-add there (zohar_fp_strict). The vertex stage of
 # the scene renderer is the reference that every platform must reproduce bit for bit, and the
 # game reads its pixels back: zr_scene.cpp computes the vertices and zr_frame.cpp converts them
-# for the device, so both are strict too. The rest of the base computes only what is shown or
-# heard (movie pictures, the mix of the output), or no float values at all.
+# for the device, so both are strict too. zr_effects.cpp projects the game's world effects in the
+# game's own arithmetic, strict for the same reason. The rest of the base computes only what is
+# shown or heard (movie pictures, the mix of the output), or no float values at all.
 get_target_property(_fp_strict_options zohar_fp_strict INTERFACE_COMPILE_OPTIONS)
 set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp render/services/zr_scene.cpp
-    render/services/zr_frame.cpp render/services/zr_vstage.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
+    render/services/zr_frame.cpp render/services/zr_vstage.cpp render/services/zr_effects.cpp
+    PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
 target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui SDL3::SDL3)
 
 # Movie decoding uses the separately built shared libraries when they are present.

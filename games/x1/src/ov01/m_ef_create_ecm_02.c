@@ -132,25 +132,19 @@ static void fnECM02_DP000(void *self, void *workArea) {
     unsigned int colour[2][4];
     Vector4 point[2];
     Vector4 vertex[2];
-    StudioCamera *screen;
-    Matrix4 *view;
     MEfGsPacket *packet;
     float width;
-    int clip;
     int drawn;
     int side;
     int segment;
 
     (void)self;
-    screen = x1_mefCamParams.screen;
-    view = x1_mefCamParams.matrix;
     packet = &state->packet;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
 
     /* Two strips, one per side: the outer point is offset by the side's width. */
     for (side = -1; side < 2; side += 2) {
-        clip = 0;
         drawn = 0;
         for (segment = 0; segment < ECM02_TRAIL_DRAWN; segment++) {
             if (state->visible[segment] == 0) {
@@ -171,18 +165,8 @@ static void fnECM02_DP000(void *self, void *workArea) {
             makeCoord(&point[0], state->radius[segment], state->angle[segment], state);
             makeCoord(&point[1], state->radius[segment] + width, state->angle[segment], state);
 
-            if (x1_MMathRotTransPersClip(&vertex[0], screen, view, &point[0])) {
-                clip = 2;
-            } else if (clip != 0) {
-                clip--;
-                x1_MGsMarkVertex(&vertex[0]);
-            }
-            if (x1_MMathRotTransPersClip(&vertex[1], screen, view, &point[1])) {
-                clip = 2;
-            } else if (clip != 0) {
-                clip--;
-                x1_MGsMarkVertex(&vertex[1]);
-            }
+            vertex[0] = x1_vec_load(&point[0]);
+            vertex[1] = x1_vec_load(&point[1]);
             memcpy(vertices[drawn * 2].rgba, colour[0], sizeof(colour[0]));
             vertices[drawn * 2].point = vertex[0];
             memcpy(vertices[drawn * 2 + 1].rgba, colour[1], sizeof(colour[1]));

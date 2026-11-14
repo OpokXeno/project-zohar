@@ -85,6 +85,23 @@ unsigned int x1_xglStudioActiveCameraId(int studio_index) {
     return 0;
 }
 
+/* The id of a studio camera for the renderer's camera record, as x1_xglStudioActiveCameraId
+ * gives it, whether the camera is active or not: 0 for a camera that is not a studio's. The free
+ * camera's copy has the id of the game camera it draws in place of. */
+unsigned int x1_xglStudioCameraId(const StudioCamera *camera) {
+    const StudioCamera *game = x1_freecam_game_camera((StudioCamera *)camera);
+    int studio_index;
+    int camera_index;
+
+    for (studio_index = 0; studio_index < 4; studio_index++) {
+        for (camera_index = 0; camera_index < 8; camera_index++) {
+            if (&asStudioSource[studio_index].cameras[camera_index] == game)
+                return 1u + (unsigned int)studio_index * 8u + (unsigned int)camera_index;
+        }
+    }
+    return 0;
+}
+
 /* Moves the active camera of each of the four studios. */
 void x1_xglStudioFlushActiveCamera(void) {
     int studio_index;

@@ -197,9 +197,8 @@ static void fnAMP02_DP000(void *self, void *workArea) {
         if (work->active[i] != 0) {
             texture = work->cloudTexture[i < 6 ? 0 : 1];
             for (j = 0; j < AMP02_TRAIL_POINTS; j++) {
-                if (x1_MEfMake4Vertex2(verts, &work->points[i][j], sztbl_2_00A51650[i], work->twist[i][j]) == 0) {
-                    x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A515B0[i], verts);
-                }
+                x1_MEfMake4Vertex2(verts, &work->points[i][j], sztbl_2_00A51650[i], work->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A515B0[i], verts);
             }
         }
     }

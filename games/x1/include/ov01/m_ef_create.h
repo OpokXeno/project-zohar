@@ -41,10 +41,11 @@ void x1_MGsSetAdditive(MEfGsPacket *packet);
 
 /*
  * A vertex of an effect strip: its texture position (0 to 1), its color (red, green, blue
- * and alpha words, 128 is full) and its screen point as MMathRotTransPersClip gives it, whose
- * w word is MGS_VERTEX_MARK for a point outside the view. The original drew a strip whose
- * marked vertices close no triangle. The color words are those of the original's RGBAQ
- * quadwords.
+ * and alpha words, 128 is full) and its point in the world, with the w the original
+ * projected it with. The render services project the points with the camera of the effect
+ * objects (mefCamParams) and draw a triangle of a strip, or a segment of a line, only when its
+ * points are inside the view: the original marked the vertices after one outside so that they
+ * closed nothing. The color words are those of the original's RGBAQ quadwords.
  */
 typedef struct MGsVertex {
     float s;
@@ -53,21 +54,17 @@ typedef struct MGsVertex {
     Vector4 point;
 } MGsVertex;
 
-#define MGS_VERTEX_MARK 0x8000
-
-/* Marks a screen point as one that closes no triangle of its strip. */
-void x1_MGsMarkVertex(Vector4 *point);
-
 /* Draws a strip of `count` vertices. prim holds the SGS_PRIM_ flags of the strip
  * (SGS_PRIM_TEXTURED with the packet's image, SGS_PRIM_SHADED, SGS_PRIM_BLENDED). */
 void x1_MGsPutStrip(MEfGsPacket *packet, int prim, const MGsVertex *vertices, int count);
 
 /* Draws a line through `count` points, shaded and blended (the original's line strips of
- * prim 0x4A). A marked point ends no segment: the segment that ends at it is left out. */
+ * prim 0x4A). */
 void x1_MGsPutLineStrip(MEfGsPacket *packet, const MGsVertex *vertices, int count);
 
 /* Draws the textured square of the four corners MEfMake4Vertex or MEfMake4Vertex2 made, with
- * the texture corners of McEfSTQtbl and one color, additively blended. */
+ * the texture corners of McEfSTQtbl and one color, additively blended, or nothing when a
+ * corner lies outside the view. */
 void x1_MGsPutTexturedQuad(MEfGsPacket *packet, ZrImage *image, const unsigned int rgba[4], const Vector4 corners[4]);
 
 /* The picture of the request's image pair `pair` (0 to 2), or null when the pair is empty or

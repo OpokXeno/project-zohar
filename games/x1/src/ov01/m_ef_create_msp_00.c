@@ -177,9 +177,8 @@ static void fnMSP00_DP000(void *self, void *workArea) {
     for (i = 0; i < MSP00_TRAIL_SLOTS; i++) {
         if (effect->active[i] != 0) {
             for (j = 0; j < MSP00_TRAIL_POINTS; j++) {
-                if (x1_MEfMake4Vertex2(verts, &effect->points[i][j], sztbl_2_00A51430[i], effect->twist[i][j]) == 0) {
-                    x1_MGsPutTexturedQuad(pk, textures[(j ^ i) & 1], coltbl_1_00A51390[i], verts);
-                }
+                x1_MEfMake4Vertex2(verts, &effect->points[i][j], sztbl_2_00A51430[i], effect->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, textures[(j ^ i) & 1], coltbl_1_00A51390[i], verts);
             }
         }
     }

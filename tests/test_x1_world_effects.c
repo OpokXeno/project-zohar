@@ -1,0 +1,270 @@
+/* The projection of world effects by the render services (zohar/zr_effects.h) against the game's
+ * own arithmetic: the sprite particles' projection as the effect code computed it with the vector
+ * functions of x1_vec.h (kept here as the reference), and the effect objects' and trails' points
+ * through x1_MMathRotTransPersClip. Every vertex must be the same bit for bit, and the rules the
+ * same: a quad dropped when a corner is outside its w, a camera-facing quad divided by its first
+ * corner's w with q 1, a strip's point outside when its divided x, y or z leaves -1 to 1, the
+ * depth clamped for quads and cut to 24 bits for strips. Runs in the game's float mode. Needs no game data and no
+ * device. */
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "shared.h"
+#include "x1_vec.h"
+#include "zohar/zr_effects.h"
+#include "zohar/zrt.h"
+
+#undef printf
+
+int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
+                             const Vector4 *point);
+
+static int checks;
+static int failures;
+
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        checks++;                                                                                                      \
+        if (!(condition)) {                                                                                            \
+            failures++;                                                                                                \
+            if (failures < 20)                                                                                         \
+                printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                                            \
+        }                                                                                                              \
+    } while (0)
+
+/* The drawing origin of the game's picture in sixteenths of a pixel. */
+#define ORIGIN_X 0x7000
+#define ORIGIN_Y 0x7200
+
+static uint32_t seed = 12345;
+
+static float random_in(float low, float high) {
+    seed = seed * 1103515245u + 12345u;
+    return low + (high - low) * (float)((seed >> 8) & 0xFFFF) / 65535.0f;
+}
+
+/* A camera like the game's: a view turned and moved, through a frustum widened 8 times. */
+static void make_camera(Matrix4 clip, StudioCamera *camera, float yaw, float pitch, Vector4 position) {
+    Matrix4 view, frustum;
+    Vector4 low = {-0.0364f * 8.0f * 1.143f, -0.0364f * 8.0f, 0.01f, 0.0f};
+    Vector4 high = {0.0364f * 8.0f * 1.143f, 0.0364f * 8.0f, 99000.0f, 0.0f};
+
+    x1_vec_matrix_identity(view);
+    x1_vec_matrix_rotate_y(view, yaw);
+    x1_vec_matrix_rotate_x(view, pitch);
+    x1_vec_set_row(view, 3, position);
+    x1_vec_matrix_invert(view);
+    x1_vec_matrix_identity(frustum);
+    x1_vec_matrix_frustum(frustum, low, high);
+    x1_vec_mul_matrix(clip, frustum, view);
+    memset(camera, 0, sizeof(*camera));
+    camera->screenScale = x1_vec_make(2048.0f, -2048.0f * 0.875f, -8388607.5f, 0.0f);
+    camera->screenOffset = x1_vec_make(2048.0f, 2048.0f, 8388607.5f, 0.0f);
+}
+
+static void make_view(ZrViewParams *view, const Matrix4 clip, const StudioCamera *camera, uint32_t id) {
+    memset(view, 0, sizeof(*view));
+    memcpy(view->clip_matrix, clip, sizeof(view->clip_matrix));
+    memcpy(view->screen_scale, &camera->screenScale, sizeof(view->screen_scale));
+    memcpy(view->screen_offset, &camera->screenOffset, sizeof(view->screen_offset));
+    view->draw_origin[0] = ORIGIN_X / 16;
+    view->draw_origin[1] = ORIGIN_Y / 16;
+    view->camera.id = id;
+}
+
+/* ---- The game's sprite projection, as the effect code computed it ---- */
+
+static void screen_corner(int32_t screen[3], const StudioCamera *camera, Vector4 corner) {
+    float x = camera->screenOffset.x + corner.x * camera->screenScale.x;
+    float y = camera->screenOffset.y + corner.y * camera->screenScale.y;
+    float z = camera->screenOffset.z + corner.z * camera->screenScale.z;
+
+    screen[0] = x1_vec_to_fixed(x, 4);
+    screen[1] = x1_vec_to_fixed(y, 4);
+    screen[2] = x1_vec_to_fixed(z, 0);
+}
+
+static void corner_vertex(Zr2dVertex *vertex, const int32_t screen[3], unsigned int rgba, float s, float t, float q) {
+    int32_t z = screen[2];
+
+    memset(vertex, 0, sizeof(*vertex));
+    vertex->x = (screen[0] & 0xFFFF) - ORIGIN_X;
+    vertex->y = (screen[1] & 0xFFFF) - ORIGIN_Y;
+    vertex->z = z < 0 ? 0u : (z > 0xFFFFFF ? 0xFFFFFFu : (unsigned int)z);
+    vertex->rgba = rgba;
+    vertex->s = s;
+    vertex->t = t;
+    vertex->q = q;
+    vertex->fog = 255;
+}
+
+/* Returns 1 when the sprite is drawn. facing: all corners by the first corner's w, q 1. */
+static int game_sprite(const Matrix4 clip, const StudioCamera *camera, const Matrix4 rows, const Vector4 corners[4],
+                       int facing, unsigned int rgba, Zr2dVertex out[4]) {
+    Matrix4 projection;
+    Vector4 projected[4];
+    int32_t screen[4][3];
+    uint32_t flags = 0;
+    float q[4];
+    int i;
+
+    x1_vec_mul_matrix(projection, clip, rows);
+    for (i = 0; i < 4; i++) {
+        projected[i] = x1_vec_apply_point(projection, corners[i]);
+        flags = x1_vec_clip_push(flags, x1_vec_clip_judgement(projected[i], projected[i].w));
+    }
+    for (i = 0; i < 4; i++) {
+        q[i] = x1_vec_quotient(1.0f, facing ? projected[0].w : projected[i].w);
+        screen_corner(screen[i], camera, x1_vec_scale_xyz(projected[i], q[i]));
+        corner_vertex(&out[i], screen[i], rgba, (float)(i & 1), (float)(i >> 1), facing ? 1.0f : q[i]);
+    }
+    return flags == 0;
+}
+
+static int same_vertex(const Zr2dVertex *a, const Zr2dVertex *b) {
+    return a->x == b->x && a->y == b->y && a->z == b->z && a->rgba == b->rgba && memcmp(&a->s, &b->s, 4) == 0 &&
+           memcmp(&a->t, &b->t, 4) == 0 && memcmp(&a->q, &b->q, 4) == 0 && a->fog == b->fog;
+}
+
+static int quads_drawn, quads_dropped, points_outside;
+
+static void check_quad(const Matrix4 clip, const StudioCamera *camera, const ZrViewParams *view, const Matrix4 rows,
+                       const Vector4 corners[4], int facing) {
+    Zr2dVertex expected[4], got[4];
+    ZrEffectVertex in[4];
+    int drawn, kept, i;
+
+    for (i = 0; i < 4; i++) {
+        memcpy(in[i].position, &corners[i], sizeof(in[i].position));
+        in[i].s = (float)(i & 1);
+        in[i].t = (float)(i >> 1);
+        in[i].rgba = 0x80402010u;
+    }
+    drawn = game_sprite(clip, camera, rows, corners, facing, 0x80402010u, expected);
+    kept = zr_effect_project_quad(view, &rows[0][0], in, facing ? ZR_EFFECT_FACING : 0, got);
+    CHECK(drawn == kept);
+    for (i = 0; i < 4; i++)
+        CHECK(same_vertex(&expected[i], &got[i]));
+    if (drawn)
+        quads_drawn++;
+    else
+        quads_dropped++;
+}
+
+/* A sprite's rows as the effect code builds them: an orientation through a rotation, placed at a
+ * position and scaled. */
+static void random_rows(Matrix4 rows, Vector4 at) {
+    x1_vec_matrix_identity(rows);
+    x1_vec_matrix_rotate_y(rows, random_in(-3.0f, 3.0f));
+    x1_vec_matrix_rotate_z(rows, random_in(-3.0f, 3.0f));
+    x1_vec_matrix_scale(rows, x1_vec_make(random_in(0.1f, 3.0f), random_in(0.1f, 3.0f), random_in(0.1f, 3.0f), 1.0f));
+    x1_vec_set_row(rows, 3, at);
+}
+
+static void test_quads(void) {
+    Matrix4 clip;
+    StudioCamera camera;
+    ZrViewParams view;
+    int n, i;
+
+    make_camera(clip, &camera, 0.4f, -0.2f, x1_vec_make(1.5f, 2.0f, 9.0f, 1.0f));
+    make_view(&view, clip, &camera, 9);
+    for (n = 0; n < 20000; n++) {
+        Matrix4 rows;
+        Vector4 corners[4];
+        /* Points around the camera: most in view, some beside it, behind it or on its plane. */
+        Vector4 at = x1_vec_make(random_in(-30.0f, 30.0f), random_in(-20.0f, 20.0f), random_in(-60.0f, 20.0f), 1.0f);
+
+        random_rows(rows, at);
+        x1_vec_quad_corners(corners, x1_vec_make(random_in(-1.0f, 1.0f), random_in(-1.0f, 1.0f), 0.0f, 1.0f),
+                            random_in(0.01f, 4.0f), random_in(0.01f, 4.0f), 0, n & 1 ? 1 : 2);
+        check_quad(clip, &camera, &view, rows, corners, n & 2);
+    }
+    /* Special cases: a corner on the camera's plane (w 0), a sprite far beyond the guard band
+     * whose screen position saturates, corners that are not numbers, and minus zero. */
+    {
+        Matrix4 rows;
+        Vector4 corners[4];
+        float specials[] = {0.0f, -0.0f, 1e30f, -1e30f, NAN, 1e-40f};
+
+        for (i = 0; i < (int)(sizeof(specials) / sizeof(specials[0])); i++) {
+            x1_vec_matrix_identity(rows);
+            x1_vec_set_row(rows, 3, x1_vec_make(specials[i], 1.0f, 9.0f, 1.0f));
+            x1_vec_quad_corners(corners, x1_vec_make(0.0f, 0.0f, 0.0f, 1.0f), 1.0f, specials[i], 0, 1);
+            check_quad(clip, &camera, &view, rows, corners, 0);
+            check_quad(clip, &camera, &view, rows, corners, 1);
+        }
+    }
+}
+
+/* ---- Strips: the effect objects' and trails' points through the game's helper ---- */
+
+static void test_strips(void) {
+    Matrix4 clip;
+    StudioCamera camera;
+    ZrViewParams view;
+    enum { COUNT = 64 };
+    int n, i;
+
+    make_camera(clip, &camera, -1.1f, 0.3f, x1_vec_make(-4.0f, 1.0f, 3.0f, 1.0f));
+    make_view(&view, clip, &camera, 9);
+    for (n = 0; n < 400; n++) {
+        ZrEffectVertex points[COUNT];
+        Zr2dVertex got[COUNT];
+        uint8_t outside[COUNT];
+        int outside_count = 0;
+        int counted;
+
+        for (i = 0; i < COUNT; i++) {
+            Vector4 p = x1_vec_make(random_in(-40.0f, 40.0f), random_in(-30.0f, 30.0f), random_in(-80.0f, 30.0f),
+                                    n % 3 == 0 ? random_in(0.5f, 1.5f) : 1.0f);
+            if (n == 0 && i < 6) {
+                float specials[] = {0.0f, NAN, 1e30f, -1e30f, -0.0f, 1e-40f};
+                p.x = specials[i];
+            }
+            memcpy(points[i].position, &p, sizeof(points[i].position));
+            points[i].s = random_in(0.0f, 4.0f);
+            points[i].t = (float)(i & 1);
+            points[i].rgba = 0x20406080u + (uint32_t)i;
+        }
+        counted = zr_effect_project_strip(&view, points, COUNT, got, outside);
+        for (i = 0; i < COUNT; i++) {
+            Vector4 screen, p;
+            int32_t fixed[4];
+            Zr2dVertex expected;
+            int clipped;
+
+            memcpy(&p, points[i].position, sizeof(p));
+            clipped = x1_MMathRotTransPersClip(&screen, &camera, (const Matrix4 *)clip, &p);
+            memcpy(fixed, &screen, sizeof(fixed));
+            /* The packet's position register: 16 bits less the origin, the depth's low 24 bits. */
+            memset(&expected, 0, sizeof(expected));
+            expected.x = (int)((unsigned int)fixed[0] & 0xFFFFu) - ORIGIN_X;
+            expected.y = (int)((unsigned int)fixed[1] & 0xFFFFu) - ORIGIN_Y;
+            expected.z = (unsigned int)fixed[2] & 0xFFFFFFu;
+            expected.rgba = points[i].rgba;
+            expected.s = points[i].s;
+            expected.t = points[i].t;
+            expected.q = 1.0f;
+            expected.fog = 255;
+            CHECK(same_vertex(&expected, &got[i]));
+            CHECK((clipped != 0) == (outside[i] != 0));
+            outside_count += clipped != 0;
+        }
+        CHECK(counted == outside_count);
+        points_outside += outside_count;
+    }
+}
+
+int main(void) {
+    zrt_float_mode_enter();
+    test_quads();
+    test_strips();
+    printf("%d quads drawn, %d dropped, %d strip points outside\n", quads_drawn, quads_dropped, points_outside);
+    CHECK(quads_drawn > 1000 && quads_dropped > 1000 && points_outside > 1000);
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

@@ -165,6 +165,7 @@ static signed char aaiVertexIndex[6][3] = {{0, 2, 4}, {1, 0, 5}, {0, 1, 2}, {3, 
 /* Declared here, not at the top: moving it up changes the original code. */
 #include "xgl_camera.h"
 #include "main/xgl_camera.h"
+#include "x1_frame.h"
 
 static void xglCameraControlInit(StudioCamera *camera) {
     camera->state = camera->active = 0;
@@ -638,6 +639,21 @@ void x1_xglCameraViewRecord(const StudioCamera *studio, ZrViewCamera *out) {
     out->flags = 0;
     if (guard > 0.0f && guard < 1e6f && out->aspect > 0.0f && out->tan_half_fov > 0.0f)
         out->flags |= ZR_VIEW_CAMERA_VALID;
+}
+
+void x1_xglCameraViewParams(const StudioCamera *camera, unsigned int id, ZrViewParams *view) {
+    int lane;
+
+    /* A move of 1.0 in one frame is what the original's own jump test calls a jump
+     * (x1_nmlModelAskNonLinearCamera). */
+    x1_xglCameraViewRecord(camera, &view->camera);
+    view->camera.id = id;
+    view->camera.cut = x1_frame_camera_cuts();
+    view->camera.jump_distance = 1.0f;
+    for (lane = 0; lane < 3; lane++) {
+        view->screen_scale[lane] = (&camera->screenScale.x)[lane];
+        view->screen_offset[lane] = (&camera->screenOffset.x)[lane];
+    }
 }
 
 /* Updates the camera's screen, travel and view volume with no offset. */

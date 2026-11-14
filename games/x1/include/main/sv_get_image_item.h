@@ -1,6 +1,7 @@
 #ifndef INCLUDE_MAIN_SV_GET_IMAGE_ITEM_H
 #define INCLUDE_MAIN_SV_GET_IMAGE_ITEM_H
 
+#include "shared.h"
 #include "zohar/zr.h"
 
 /*
@@ -70,6 +71,18 @@ typedef struct SvImageParameter {
  *                      the value that comes next in the list: a position adds a vertex
  *   SGsCloseGifPacket  ends the primitive. One without vertices only carried settings
  *   SGsSendPacket      draws the closed primitives into the frame being built
+ *
+ * The effects placed in the world are collected as world primitives, which the render services
+ * project when they are drawn (zohar/zr_effects.h):
+ *
+ *   SGsSetWorldCamera  the camera of the world primitives opened from now on: the studio
+ *                      camera, the world-to-clip matrix and the screen scale and offset the
+ *                      original projected them with
+ *   SGsOpenWorldPacket opens a world primitive of kind and flags prim with the ZR_EFFECT_ flags:
+ *                      with a placement, a quad whose four corners lie in the placement's space
+ *                      (SV sprites), without one, a strip or with SGS_PRIM_LINES a line strip
+ *                      whose points lie in the world. SGsCloseGifPacket ends it
+ *   SGsAddWorldVertex  a corner or a point with its texture position and color
  *
  * count is the number of vertices collected, tagIndex the first vertex of the primitive
  * that is open and loopCount the number of vertices of the primitive closed last. Positions
@@ -143,5 +156,12 @@ void x1_SGsAddGifData(SGsPacket *packet, Quadword data);
 void x1_SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q);
 void x1_SGsAddGifUV(SGsPacket *packet, int u_coordinate, int v_coordinate);
 void x1_SGsSendPacket(SGsPacket *packet);
+void x1_SGsSetWorldCamera(SGsPacket *packet, const StudioCamera *camera, const Matrix4 clip, const Vector4 *scale,
+                          const Vector4 *offset);
+void x1_SGsOpenWorldPacket(SGsPacket *packet, int prim, unsigned int effectFlags, const Matrix4 *place);
+/* rgba has red in the low byte (x1_SGsPackRgba). */
+void x1_SGsAddWorldVertex(SGsPacket *packet, const Vector4 *point, float s, float t, unsigned int rgba);
+/* The color of the red, green, blue and alpha words of an RGBAQ value, red in the low byte. */
+unsigned int x1_SGsPackRgba(const unsigned int words[4]);
 
 #endif /* INCLUDE_MAIN_SV_GET_IMAGE_ITEM_H */

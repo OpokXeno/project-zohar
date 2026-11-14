@@ -645,6 +645,13 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_vec PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_vec COMMAND test_x1_vec)
 
+    # The render services' projection of world effects against the game's own arithmetic.
+    add_executable(test_x1_world_effects test_x1_world_effects.c)
+    target_link_libraries(test_x1_world_effects PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_world_effects PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_world_effects PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_world_effects COMMAND test_x1_world_effects)
+
     # The robot, weapon and data side of the shooting game overlay on the user's real data.
     add_executable(test_x1_shooting_robot test_x1_shooting_robot.c)
     target_link_libraries(test_x1_shooting_robot PRIVATE zohar_x1_ov12 zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd
@@ -1148,6 +1155,12 @@ add_test(NAME test_zr_alpha_range COMMAND test_zr_alpha_range ${CMAKE_CURRENT_BI
 set_tests_properties(test_zr_alpha_range PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The extra outputs of the game target through the frame services.
+add_executable(test_zr_effects test_zr_effects.cpp)
+target_link_libraries(test_zr_effects PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_effects PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/base)
+add_test(NAME test_zr_effects COMMAND test_zr_effects ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_effects PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
 add_executable(test_zr_outputs test_zr_outputs.cpp)
 target_link_libraries(test_zr_outputs PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_outputs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/base)

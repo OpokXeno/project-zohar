@@ -738,17 +738,8 @@ static void nml_view_open(int kind, const float *clip) {
             view.screen_scale[lane] = 1.0f;
         }
     } else if (camera != 0) {
-        /* The camera apart: its view and projection, its studio and slot, and the game's cuts.
-         * A move of 1.0 in one frame is what the original's own jump test calls a jump
-         * (x1_nmlModelAskNonLinearCamera). */
-        x1_xglCameraViewRecord(camera, &view.camera);
-        view.camera.id = x1_xglStudioActiveCameraId(s_flush.viewport);
-        view.camera.cut = x1_frame_camera_cuts();
-        view.camera.jump_distance = 1.0f;
-        for (lane = 0; lane < 3; lane++) {
-            view.screen_scale[lane] = (&camera->screenScale.x)[lane];
-            view.screen_offset[lane] = (&camera->screenOffset.x)[lane];
-        }
+        /* The camera apart: its view and projection, its studio and slot, and the game's cuts. */
+        x1_xglCameraViewParams(camera, x1_xglStudioActiveCameraId(s_flush.viewport), &view);
     }
     view.draw_origin[0] = 2048.0f - ZR_GAME_WIDTH / 2;
     view.draw_origin[1] = 2048.0f - ZR_GAME_HEIGHT / 2;

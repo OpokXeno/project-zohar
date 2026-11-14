@@ -126,20 +126,15 @@ static void fnECM01_DP000(void *self, void *workArea) {
     Matrix4 matrix;
     Vector4 point;
     Vector4 vertex[2];
-    StudioCamera *screen;
-    Matrix4 *view;
     MEfGsPacket *packet;
     float radius;
     float width;
     float angle;
-    int clip;
     int drawn;
     int side;
     int segment;
 
     (void)self;
-    screen = x1_mefCamParams.screen;
-    view = x1_mefCamParams.matrix;
     packet = &work->packet;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
@@ -148,7 +143,6 @@ static void fnECM01_DP000(void *self, void *workArea) {
     for (side = -1; side < 2; side += 2) {
         drawn = 0;
         memcpy(colour[0], work->dimensions, sizeof(colour[0]));
-        clip = 0;
         memcpy(colour[1], work->vector_origin, sizeof(colour[1]));
         radius = work->size;
         QuadwordCopyT0(&currentPosition, &work->position);
@@ -174,21 +168,11 @@ static void fnECM01_DP000(void *self, void *workArea) {
                 x1_MMathApplyMatrix(&point, &matrix, &point);
                 x1_vec_set_row(matrix, 3, x1_vec_with_w(point, 1.0f));
                 point = x1_vec_with_w(x1_vec_row(matrix, 3), 1.0f);
-                if (x1_MMathRotTransPersClip(&vertex[0], screen, view, &point)) {
-                    clip = 2;
-                } else if (clip != 0) {
-                    clip--;
-                    x1_MGsMarkVertex(&vertex[0]);
-                }
+                vertex[0] = x1_vec_load(&point);
                 point = x1_vec_origin();
                 point.y = width;
                 x1_MMathApplyMatrix(&point, &matrix, &point);
-                if (x1_MMathRotTransPersClip(&vertex[1], screen, view, &point)) {
-                    clip = 2;
-                } else if (clip != 0) {
-                    clip--;
-                    x1_MGsMarkVertex(&vertex[1]);
-                }
+                vertex[1] = x1_vec_load(&point);
                 memcpy(vertices[drawn * 2].rgba, colour[0], sizeof(colour[0]));
                 vertices[drawn * 2].point = vertex[0];
                 memcpy(vertices[drawn * 2 + 1].rgba, colour[1], sizeof(colour[1]));

@@ -1414,52 +1414,27 @@ const float x1_McMathUnitMatrix[4][4] = {
     {0.0f, 0.0f, 0.0f, 1.0f},
 };
 
-/* A vertex of a trail: texture position, color and screen point, and whether the original
- * marked it as one that draws no triangle. */
+/* A vertex of a trail: texture position, color and its point in the world. */
 typedef struct SdvAlterVertex {
     float s;
     float t;
     unsigned int rgba[4];
-    SdvScreenQuad screen;
+    Vector4 point;
 } SdvAlterVertex;
 
-static void sdvAddAlterVertex(SGsPacket *packet, const SdvAlterVertex *vertex) {
-    Quadword color;
-    Quadword position;
-
-    memcpy(&color, vertex->rgba, sizeof(color));
-    memcpy(&position, &vertex->screen, sizeof(position));
-    x1_SGsAddGifSTQ(packet, vertex->s, vertex->t, 1.0f);
-    x1_SGsAddGifRGBA(packet, color);
-    x1_SGsAddGifData(packet, position);
-}
-
 /*
- * Draws one segment of a trail, ten vertices of a strip. The original's strip skipped a
- * triangle whose last vertex it marked (w of the screen point 0x8000): a vertex outside
- * the view and the two after it. A segment with such marks is drawn as the triangles that
- * remain.
+ * Draws one segment of a trail, ten vertices of a strip, as a strip in the world that the
+ * render services project. The original's strip skipped a triangle whose last vertex it
+ * marked: a vertex outside the view and the two after it. So a triangle is drawn only when its
+ * three vertices are inside, which is the rule of the world strips (zr_effect_strip).
  */
 static void sdvDrawAlterSegment(SGsPacket *packet, int prim, const SdvAlterVertex *vertices, int count) {
-    int marked = 0;
     int v;
 
+    x1_SGsOpenWorldPacket(packet, (prim & ~SGS_PRIM_KIND) | SGS_PRIM_STRIP, 0, 0);
     for (v = 0; v < count; v++)
-        marked |= vertices[v].screen.point.w != 0;
-    if (!marked) {
-        x1_SGsOpenGifPacket(packet, (prim & ~SGS_PRIM_KIND) | SGS_PRIM_STRIP, 0x512, 3);
-        for (v = 0; v < count; v++)
-            sdvAddAlterVertex(packet, &vertices[v]);
-    } else {
-        x1_SGsOpenGifPacket(packet, (prim & ~SGS_PRIM_KIND) | SGS_PRIM_TRIANGLES, 0x512, 3);
-        for (v = 2; v < count; v++) {
-            if (vertices[v].screen.point.w != 0)
-                continue;
-            sdvAddAlterVertex(packet, &vertices[v - 2]);
-            sdvAddAlterVertex(packet, &vertices[v - 1]);
-            sdvAddAlterVertex(packet, &vertices[v]);
-        }
-    }
+        x1_SGsAddWorldVertex(packet, &vertices[v].point, vertices[v].s, vertices[v].t,
+                             x1_SGsPackRgba(vertices[v].rgba));
     x1_SGsCloseGifPacket(packet);
 }
 
@@ -1480,7 +1455,7 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     int head;
     StudioCamera *camera;
     int count;
-    int counter; /* Hermite sample position, then the countdown of marked vertices */
+    int counter; /* Hermite sample position */
     int previous;
     int current;
     int next;
@@ -1532,6 +1507,7 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     }
     x1_SGsSetBlend(packet, sdvAlterBlend[alter->parameters.blend & 3], 0x80);
     memcpy(view, camera->viewMatrix, sizeof(Matrix4));
+    x1_SGsSetWorldCamera(packet, camera, view, &camera->screenScale, &camera->screenOffset);
     /* One strip segment per pair of samples, from the newest sample back. */
     for (i = 0; i < count - 1; i++) {
         current = (head - i) & (SDV_ALTER_SAMPLES - 1);
@@ -1562,21 +1538,12 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             textureS = alter->level[current];
             s_step = (alter->level[next] - textureS) * 0.25f;
         }
-        counter = 0;
         for (k = 0; k < 5; k++) {
             color[3] = (unsigned int)alpha;
             for (j = 0; j < 2; j++) {
                 SdvAlterVertex *vertex = &vertices[k * 2 + j];
 
-                x1_MMathRotTransPersClip(&vertex->screen.vector, camera, &view, (const Vector4 *)&points[j][k]);
-                if (vertex->screen.point.w != 0) {
-                    counter = 2;
-                } else {
-                    counter--;
-                    if (counter >= 0) {
-                        vertex->screen.point.w = 0x8000;
-                    }
-                }
+                vertex->point = x1_vec_load(&points[j][k]);
                 vertex->s = textureS;
                 vertex->t = (float)j;
                 memcpy(vertex->rgba, color, sizeof(color));

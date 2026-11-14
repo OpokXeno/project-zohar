@@ -55,6 +55,9 @@ extern Actor x1_actor[ACTOR_COUNT];
 
 #undef printf
 
+/* The camera of the effect objects (main/m_ef_obj.c). */
+extern MEfObjCamParams x1_mefCamParams;
+
 #define MAIN_PACK X1_TEST_MAIN_PACK
 #define PI 3.14159265358979
 
@@ -668,7 +671,7 @@ static void test_effect_geometry(void) {
 
     /* The squares of the vertex makers around a point straight ahead of the camera. */
     {
-        Vector4 ahead, vertices[4], local = {0.0f, 0.0f, -5.0f, 1.0f};
+        Vector4 ahead, vertices[4], screen[4], local = {0.0f, 0.0f, -5.0f, 1.0f};
         /* The camera given back has not been moved since the studio set it up: its screen
          * takes two moves to settle (the clip range is derived from the projection of the
          * move before). */
@@ -676,23 +679,33 @@ static void test_effect_geometry(void) {
         x1_xglCameraMove(camera);
         x1_xglVectorMulMat(&ahead, ((XglCamera *)camera)->transform, &local);
         x1_MEfObjExec1st();
-        rejected = x1_MEfMake4Vertex(vertices, &ahead, 0.25f);
-        CHECK(rejected == 0);
-        for (i = 0; i < 4; i++)
+        /* The corners are points in the world, which the render services project with the
+         * effect camera as the original's helper did. */
+        x1_MEfMake4Vertex(vertices, &ahead, 0.25f);
+        rejected = 0;
+        for (i = 0; i < 4; i++) {
             CHECK(finite4(&vertices[i]));
-        /* The corners are screen points of whole sixteenths of a pixel (SdvScreenPoint): the
-         * square, 0.25 to each side of a point 5 ahead, is centred on the middle of the
+            rejected +=
+                x1_MMathRotTransPersClip(&screen[i], x1_mefCamParams.screen, x1_mefCamParams.matrix, &vertices[i]) != 0;
+        }
+        CHECK(rejected == 0);
+        /* The projected corners are screen points of whole sixteenths of a pixel (SdvScreenPoint):
+         * the square, 0.25 to each side of a point 5 ahead, is centred on the middle of the
          * drawing space and symmetric. */
         {
             SdvScreenQuad q[4];
-            memcpy(q, vertices, sizeof(q));
+            memcpy(q, screen, sizeof(q));
             printf("square corners: (%d %d) (%d %d) (%d %d) (%d %d)\n", q[0].point.x, q[0].point.y, q[1].point.x,
                    q[1].point.y, q[2].point.x, q[2].point.y, q[3].point.x, q[3].point.y);
             CHECK(q[0].point.x != q[2].point.x && q[0].point.y != q[1].point.y);
             CHECK(abs((q[0].point.x + q[2].point.x) / 2 - 0x8000) <= 16 &&
                   abs((q[0].point.y + q[1].point.y) / 2 - 0x8000) <= 16);
         }
-        rejected = x1_MEfMake4Vertex2(vertices, &ahead, 0.25f, 0.4f);
+        x1_MEfMake4Vertex2(vertices, &ahead, 0.25f, 0.4f);
+        rejected = 0;
+        for (i = 0; i < 4; i++)
+            rejected +=
+                x1_MMathRotTransPersClip(&screen[i], x1_mefCamParams.screen, x1_mefCamParams.matrix, &vertices[i]) != 0;
         CHECK(rejected == 0);
     }
 }

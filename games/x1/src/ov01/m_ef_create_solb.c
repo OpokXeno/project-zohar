@@ -214,15 +214,11 @@ static void solbTrailMatrix(Matrix4 *matrix, SolbState *state, int i) {
     x1_vec_set_row(*matrix, 3, x1_vec_with_w(x1_vec_load(point), 1.0f));
 }
 
-/* Projects a point of the trail into a vertex, counting down the points after one outside
- * the view that are marked. */
-static void solbProject(MGsVertex *vertex, const Vector4 *point, int *clip, int restart) {
-    if (x1_MMathRotTransPersClip(&vertex->point, x1_mefCamParams.screen, x1_mefCamParams.matrix, point)) {
-        *clip = restart;
-    } else if (*clip != 0) {
-        (*clip)--;
-        x1_MGsMarkVertex(&vertex->point);
-    }
+/* A point of the trail as a vertex. The render services project it: a ribbon's triangle and a
+ * fibre's segment are drawn when their points are inside the view, which is the rule the
+ * original kept by marking the points after one outside. */
+static void solbPoint(MGsVertex *vertex, const Vector4 *point) {
+    vertex->point = x1_vec_load(point);
 }
 
 /*
@@ -243,7 +239,6 @@ static void fnSOLB_DP000(void *self, void *workArea) {
     Vector4 lead;
     float width;
     int alpha;
-    int clip;
     int drawn;
     int pass;
     int i;
@@ -260,7 +255,6 @@ static void fnSOLB_DP000(void *self, void *workArea) {
     for (pass = 0; pass < 2; pass++) {
         float *lane = pass == 0 ? &lead.x : &lead.y;
 
-        clip = 0;
         drawn = 0;
         lead = x1_vec_origin();
         for (i = 0; i < SOLB_TRAIL_DRAWN; i++) {
@@ -286,10 +280,10 @@ static void fnSOLB_DP000(void *self, void *workArea) {
             solbTrailMatrix(&matrix, state, i);
             *lane = width;
             x1_MMathApplyMatrix(&aim, &matrix, &lead);
-            solbProject(&vertex[0], &aim, &clip, 2);
+            solbPoint(&vertex[0], &aim);
             *lane = -width;
             x1_MMathApplyMatrix(&aim, &matrix, &lead);
-            solbProject(&vertex[1], &aim, &clip, 2);
+            solbPoint(&vertex[1], &aim);
             memcpy(vertex[0].rgba, color, sizeof(color));
             memcpy(vertex[1].rgba, color, sizeof(color));
             drawn++;
@@ -303,7 +297,6 @@ static void fnSOLB_DP000(void *self, void *workArea) {
      * index and the pass. Then two passes with a random angle at each point. */
     memcpy(color, coltbl_1_00A43780[1], sizeof(color));
     for (pass = 0; pass < SOLB_FIBER_COUNT + 2; pass++) {
-        clip = 0;
         drawn = 0;
         for (j = 0; j < SOLB_TRAIL_DRAWN; j++) {
             if (state->active[j] == 0) {
@@ -337,7 +330,7 @@ static void fnSOLB_DP000(void *self, void *workArea) {
                 }
             }
             x1_MMathApplyMatrix(&aim, &matrix, &aim);
-            solbProject(&vertices[drawn], &aim, &clip, 1);
+            solbPoint(&vertices[drawn], &aim);
             memcpy(vertices[drawn].rgba, color, sizeof(color));
             drawn++;
         }

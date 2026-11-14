@@ -136,13 +136,13 @@ void x1_MEfDrawModel(Matrix4 *place, NmlModel *model, const char *texture) {
 }
 
 /*
- * Builds the four corners of a square of the given half-size around source,
- * on the camera basis vectors in mefCamParams, transforms and perspective-
- * projects each of them, and returns how many the clipper rejected.
+ * Builds the four corners of a square of the given half-size around source, on the camera
+ * basis vectors in mefCamParams, as points in the world. The render services project them
+ * when the square is drawn and leave the square out when a corner lies outside the view, as
+ * the original's clipper did (x1_MGsPutTexturedQuad).
  */
-int x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
+void x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
     const MEfObjCamParams *cam = &x1_mefCamParams;
-    int rejected = 0;
     Matrix4 corner;
     Vector4 offset;
     Vector4 *vertex;
@@ -164,21 +164,17 @@ int x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
         offset.y = (i & 1) ? -size : size;
 
         x1_MMathApplyMatrix(&offset, &corner, &offset);
-        if (x1_MMathRotTransPersClip(vertex, cam->screen, cam->matrix, &offset)) {
-            rejected++;
-        }
+        *vertex = offset;
         vertex++;
     }
-    return rejected;
 }
 
 /*
  * As MEfMake4Vertex, but the corners sit at angleBase plus the per-corner
  * bearings of mefVertex2CornerTable, so the quad need not be axis aligned.
  */
-int x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase) {
+void x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase) {
     const MEfObjCamParams *cam = &x1_mefCamParams;
-    int rejected = 0;
     MEfCornerAngles angleTable;
     Matrix4 corner;
     Vector4 offset;
@@ -210,12 +206,9 @@ int x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float an
         offset.y = size * sine;
 
         x1_MMathApplyMatrix(&offset, &corner, &offset);
-        if (x1_MMathRotTransPersClip(vertex, cam->screen, cam->matrix, &offset)) {
-            rejected++;
-        }
+        *vertex = offset;
         vertex++;
     }
-    return rejected;
 }
 
 /*

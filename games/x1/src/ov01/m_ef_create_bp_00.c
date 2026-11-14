@@ -162,24 +162,18 @@ static void fnBP00_DP000(void *self, void *workArea) {
     BP00Work *work = workArea;
     MEfGsPacket drawPacket = {0};
     MEfGsPacket *packet = &drawPacket;
-    StudioCamera *screen;
-    Matrix4 *view;
     MGsVertex vertices[BP00_POINTS];
     unsigned int colour[4] = {0x00, 0x20, 0xFF, 0xFF};
-    int clip;
     int drawn;
     int strand;
     int point;
     int fade;
 
     (void)self;
-    screen = x1_mefCamParams.screen;
-    view = x1_mefCamParams.matrix;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
     for (strand = 0; strand < BP00_STRANDS; strand++) {
         drawn = 0;
-        clip = 0;
         for (point = 0; point < BP00_POINTS; point++) {
             MGsVertex *vertex = &vertices[drawn];
 
@@ -197,12 +191,7 @@ static void fnBP00_DP000(void *self, void *workArea) {
                 colour[1] >>= 1;
                 colour[2] >>= 1;
             }
-            if (x1_MMathRotTransPersClip(&vertex->point, screen, view, &work->trail[strand].point[point])) {
-                clip = 1;
-            } else if (clip != 0) {
-                clip--;
-                x1_MGsMarkVertex(&vertex->point);
-            }
+            vertex->point = x1_vec_load(&work->trail[strand].point[point]);
             vertex->s = 0.0f;
             vertex->t = 0.0f;
             memcpy(vertex->rgba, colour, sizeof(vertex->rgba));

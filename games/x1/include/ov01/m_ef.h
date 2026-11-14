@@ -27,8 +27,8 @@ extern Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const
 extern Vector4 *x1_MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix);
 /* Draws a model of the model library at the place matrix, with texture when it is not null. */
 extern void x1_MEfDrawModel(Matrix4 *place, NmlModel *model, const char *texture);
-extern int x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size);
-extern int x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase);
+extern void x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size);
+extern void x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase);
 extern Vector4 *x1_MEfCalcCircumXZ(Vector4 *out, Vector4 *center, float radius);
 extern Vector4 *x1_MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *actor, float spread);
 extern Vector4 *x1_MEfCalcWeaponCoord(Vector4 *destination, const MEfWeaponCoord *weapon);

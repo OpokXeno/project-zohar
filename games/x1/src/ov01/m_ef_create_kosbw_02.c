@@ -197,16 +197,14 @@ static void fnKOSBW02_DP000(void *self, void *workArea) {
         if (state->active[i] != 0) {
             texture = state->smoke_texture[i < 6 ? 0 : 1];
             for (j = 0; j < KOSBW02_TRAIL_POINTS; j++) {
-                if (x1_MEfMake4Vertex2(verts, &state->points[i][j], sztbl_1[i], state->twist[i][j]) == 0) {
-                    x1_MGsPutTexturedQuad(pk, texture, coltbl_0_00A518A0[i], verts);
-                }
+                x1_MEfMake4Vertex2(verts, &state->points[i][j], sztbl_1[i], state->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, coltbl_0_00A518A0[i], verts);
             }
         }
     }
     if (state->frame < KOSBW02_HEAD_FRAMES) {
-        if (x1_MEfMake4Vertex(verts, &state->position, 0.5f) == 0) {
-            x1_MGsPutTexturedQuad(pk, x1_MEfCreateImage(&state->request, 0), headColor, verts);
-        }
+        x1_MEfMake4Vertex(verts, &state->position, 0.5f);
+        x1_MGsPutTexturedQuad(pk, x1_MEfCreateImage(&state->request, 0), headColor, verts);
     }
     x1_MGsGPTerm(pk);
 }

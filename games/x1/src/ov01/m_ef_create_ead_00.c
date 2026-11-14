@@ -122,22 +122,17 @@ static void fnEAD00_DP000(void *self, void *workArea) {
     Vector4 angles;
     Vector4 point;
     Matrix4 rotation;
-    StudioCamera *screen;
-    Matrix4 *view;
     MEfGsPacket *packet;
     unsigned int alpha[2];
     float phase;
     float ray_angle;
     float width;
-    int clip;
     int fan;
     int ray;
     int segment;
     int drawn;
 
     (void)self;
-    screen = x1_mefCamParams.screen;
-    view = x1_mefCamParams.matrix;
     packet = &state->packet;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
@@ -154,7 +149,6 @@ static void fnEAD00_DP000(void *self, void *workArea) {
             x1_start = &state->x1_start[fan];
             displacement = &state->displacement[fan];
             angle = &state->angle[fan];
-            clip = 0;
             ray_angle = (float)ray * 1.5707963f + phase;
             QuadwordCopyT0(&position, x1_start);
             drawn = 0;
@@ -188,21 +182,11 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                 position = x1_vec_add_xyz(position, x1_vec_load(displacement));
                 point = x1_vec_with_w(x1_vec_row(rotation, 3), 1.0f);
 
-                if (x1_MMathRotTransPersClip(&vertex[0].point, screen, view, &point)) {
-                    clip = 2;
-                } else if (clip != 0) {
-                    clip--;
-                    x1_MGsMarkVertex(&vertex[0].point);
-                }
+                vertex[0].point = x1_vec_load(&point);
                 point = x1_vec_origin();
                 point.x = width;
                 x1_MMathApplyMatrix(&point, &rotation, &point);
-                if (x1_MMathRotTransPersClip(&vertex[1].point, screen, view, &point)) {
-                    clip = 2;
-                } else if (clip != 0) {
-                    clip--;
-                    x1_MGsMarkVertex(&vertex[1].point);
-                }
+                vertex[1].point = x1_vec_load(&point);
                 memcpy(vertex[0].rgba, coltbl_0_00A437B0[0], sizeof(vertex[0].rgba));
                 memcpy(vertex[1].rgba, coltbl_0_00A437B0[1], sizeof(vertex[1].rgba));
                 vertex[0].rgba[3] = alpha[0];

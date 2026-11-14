@@ -274,9 +274,8 @@ static void fnMSP02_DP000(void *self, void *workArea) {
         if (effect->active[i] != 0) {
             texture = effect->cloudTexture[i < 6 ? 0 : 1];
             for (j = 0; j < MSP02_TRAIL_POINTS; j++) {
-                if (x1_MEfMake4Vertex2(verts, &effect->points[i][j], sztbl_2_00A51750[i], effect->twist[i][j]) == 0) {
-                    x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A516B0[i], verts);
-                }
+                x1_MEfMake4Vertex2(verts, &effect->points[i][j], sztbl_2_00A51750[i], effect->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A516B0[i], verts);
             }
         }
     }
