@@ -544,6 +544,7 @@ static struct {
     int normalize;
     float shapeWeight;
     float part[16];
+    float world[16]; /* the block's space to the world, without the drop pass's flattening */
     float bones[48 * 16];
     int boneCount;
     ZrLightParams lights;
@@ -1400,6 +1401,7 @@ static int nml_emit_block_matrices(NmlModelBlock *block, LayoutStore *layout, St
     } else {
         memcpy(s_flush.part, part, sizeof(part));
     }
+    memcpy(s_flush.world, s_flush.part, sizeof(s_flush.world));
     if (layout->fields.render_status & NML_RENDER_DROP_PASS) {
         nml_matrix_multiply(s_flush.part, s_flush.part, &layout->fields.projectionMatrix[0][0]);
     }
@@ -1547,6 +1549,17 @@ static int nml_projection_of(const NmlModelBlock *block, const LayoutStore *layo
     return 1;
 }
 
+/* What the items of a pass are to the scene (ZR_ROLE_). */
+static uint8_t nml_role_of(int pass) {
+    switch (pass) {
+    case NML_PASS_ALPHA_DEPTH: return ZR_ROLE_DEPTH_PREPASS;
+    case NML_PASS_PROREAL: return ZR_ROLE_REDRAW;
+    case NML_PASS_DROP: return ZR_ROLE_FAKE_SHADOW;
+    case NML_PASS_SILHOUETTE: return ZR_ROLE_AUX;
+    default: return ZR_ROLE_MAIN;
+    }
+}
+
 /* The draw item of one program call of the block. */
 static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int blockIndex, int variant, int sides) {
     ZrDrawItem item;
@@ -1584,6 +1597,8 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
         item.flags |= ZR_ITEM_MIRROR_Y;
     }
     item.part_matrix = s_flush.part;
+    item.world_matrix = s_flush.world;
+    item.role = nml_role_of(s_flush.pass);
     if (block->flags & 1) {
         item.bone_matrices = s_flush.bones;
         item.bone_count = s_flush.boneCount;

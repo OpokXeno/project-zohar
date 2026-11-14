@@ -261,6 +261,18 @@ typedef struct ZrFogParams {
     float params[4];
 } ZrFogParams;
 
+/* What an item's draws are to the scene (ZrDrawItem.role). A renderer that builds something of
+ * its own from the scene (shadows from casters, a structure for rays, data per pixel) takes each
+ * surface once, from its main item, and leaves out what only stands for something else. */
+enum {
+    ZR_ROLE_MAIN = 0,          /* the block's surface as the picture shows it: its opaque or its alpha color pass */
+    ZR_ROLE_DEPTH_PREPASS = 1, /* the same surface drawn into the depth before its color pass (alpha groups) */
+    ZR_ROLE_REDRAW = 2,        /* a surface drawn again over itself: the receivers of a projected texture */
+    ZR_ROLE_FAKE_SHADOW = 3,   /* a shadow made of geometry: a model flattened onto the ground */
+    ZR_ROLE_AUX = 4,           /* drawn into an auxiliary target, not into the picture: the silhouette */
+    ZR_ROLE_COUNT = 5
+};
+
 /* One block of an entered model in one pass. */
 typedef struct ZrDrawItem {
     /* Names the block's geometry across frames: the caller gives the same block of the same
@@ -298,6 +310,12 @@ typedef struct ZrDrawItem {
     float transparency; /* multiplies the material's alpha scale */
     const ZrProjectionParams *projection; /* for the PROREAL family, which is not drawn without */
     const ZrHighlightParams *highlight; /* for the variants above ZR_VARIANT_LIGHT, or null */
+    uint8_t role;                       /* ZR_ROLE_ */
+    /* The block's space to the world where part_matrix is not that: a pass that changes the
+     * geometry on its way to the picture (the flattening of the drop shadow) gives part_matrix with
+     * the change and this without it. Null: part_matrix is the world matrix. The vertices drawn
+     * go through part_matrix alone. */
+    const float *world_matrix;
 } ZrDrawItem;
 
 /* Fills an item for a block with what the twin states: family, variant, multiply color and
@@ -478,6 +496,7 @@ typedef struct ZrSceneItemRecord {
     uint8_t stage; /* ZR_ITEM_STAGE_ */
     uint8_t has_texture_set; /* the item names a texture set, whose content key follows */
     uint8_t texture_set_key[16];
+    uint8_t role; /* ZrDrawItem.role */
 } ZrSceneItemRecord;
 
 /* The items of the last frame that was submitted or dropped, in draw order, at most

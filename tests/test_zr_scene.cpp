@@ -2454,6 +2454,7 @@ int main(int argc, char **argv) {
             zr_scene_draw(f, &it, 1);
             zr_draw_item_default(&it, fmodel, map_set, kSkinTwo);
             it.family = ZR_FAMILY_PROREAL;
+            it.role = ZR_ROLE_REDRAW;
             zr_scene_draw(f, &it, 1);
             zr_scene_end_view(f);
             zr_frame_submit(f);
@@ -2475,6 +2476,7 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(records[0].image == ZR_IMAGE_NONE);
             ZTEST_CHECK_STR(records[1].block_name, "skin2");
             ZTEST_CHECK(records[1].drawn == 0 && records[1].joint_mode == 2 && records[1].family == ZR_FAMILY_PROREAL);
+            ZTEST_CHECK(records[0].role == ZR_ROLE_MAIN && records[1].role == ZR_ROLE_REDRAW);
             ZrSceneStats last;
             zr_scene_last_stats(&last);
             ZTEST_CHECK_EQ(last.items, 2);

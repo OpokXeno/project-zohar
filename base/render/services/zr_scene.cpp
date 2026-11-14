@@ -2160,6 +2160,7 @@ void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record.sides = item.sides;
     record.flags = item.flags;
     record.blend = item.state.blend;
+    record.role = item.role;
     record.image = ZR_IMAGE_NONE;
     if (item.texture_set) {
         record.has_texture_set = 1;

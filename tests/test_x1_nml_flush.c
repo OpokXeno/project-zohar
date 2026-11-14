@@ -1005,6 +1005,8 @@ static void check_items(const char *what, int models) {
         drawn += r->drawn != 0;
         textured += r->textured != 0;
         CHECK_INT(r->pass >> 8, 0);
+        /* The depth pass of an alpha group draws the surface its color pass shows. */
+        CHECK_INT(r->role, pass == NML_PASS_ALPHA_DEPTH ? ZR_ROLE_DEPTH_PREPASS : ZR_ROLE_MAIN);
         /* The opaque pass comes before the alpha passes. */
         if (pass == NML_PASS_OPAQUE && last_pass != 0 && last_pass != NML_PASS_OPAQUE)
             order_ok = 0;
