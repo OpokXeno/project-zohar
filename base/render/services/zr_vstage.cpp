@@ -34,7 +34,7 @@ int log_channel() {
  * counts of the triangle pass. */
 struct Outputs {
     ZrGpuBuffer *vertices = nullptr, *flags = nullptr, *positions = nullptr, *indices = nullptr, *counts = nullptr;
-    ZrGpuBuffer *motion = nullptr; /* a ZrGpuMotion per output vertex */
+    ZrGpuBuffer *surface = nullptr; /* a ZrGpuSurface per output vertex */
 };
 
 /* The comparison counters since the start. */
@@ -142,7 +142,7 @@ void context_destroy(Context *c) {
         zr_gpu_buffer_destroy(c->gpu, c->out[v].positions);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].indices);
         zr_gpu_buffer_destroy(c->gpu, c->out[v].counts);
-        zr_gpu_buffer_destroy(c->gpu, c->out[v].motion);
+        zr_gpu_buffer_destroy(c->gpu, c->out[v].surface);
     }
     zr_gpu_buffer_destroy(c->gpu, c->arena);
     zr_gpu_buffer_destroy(c->gpu, c->params);
@@ -287,21 +287,21 @@ bool record(Context *c, Frame *f, int variant, Outputs &out) {
         return false;
     grow(d, out.vertices, (static_cast<uint64_t>(f->vertices) + f->seconds + 1) * sizeof(ZrGpuVertex),
          ZR_GPU_BUFFER_VERTEX);
-    grow(d, out.motion, (static_cast<uint64_t>(f->vertices) + f->seconds + 1) * sizeof(ZrGpuMotion),
+    grow(d, out.surface, (static_cast<uint64_t>(f->vertices) + f->seconds + 1) * sizeof(ZrGpuSurface),
          ZR_GPU_BUFFER_VERTEX);
     grow(d, out.flags, std::max<uint64_t>(f->vertices, 1) * 4, 0);
     grow(d, out.positions, std::max<uint64_t>(f->vertices, 1) * 12, 0);
     grow(d, out.indices, std::max<uint64_t>(f->triangles, 1) * 12, ZR_GPU_BUFFER_INDEX);
     const uint64_t items = f->items.size() / kItemWords;
     grow(d, out.counts, std::max<uint64_t>(items, 1) * kCounterWords * 4, 0);
-    if (!out.vertices || !out.motion || !out.flags || !out.positions || !out.indices || !out.counts || !c->arena ||
+    if (!out.vertices || !out.surface || !out.flags || !out.positions || !out.indices || !out.counts || !c->arena ||
         !c->params)
         return false;
     /* The counts start from 0. The write lands after the work submitted before, so the read of an
      * earlier frame's counts still sees that frame's. */
     c->zeros.assign(static_cast<size_t>(std::max<uint64_t>(items, 1) * kCounterWords), 0);
     zr_gpu_buffer_write(d, out.counts, 0, c->zeros.data(), c->zeros.size() * 4);
-    ZrGpuBuffer *vertex_buffers[6] = {c->params, c->arena, out.vertices, out.flags, out.positions, out.motion};
+    ZrGpuBuffer *vertex_buffers[6] = {c->params, c->arena, out.vertices, out.flags, out.positions, out.surface};
     ZrGpuBuffer *triangle_buffers[6] = {c->params, c->arena, out.flags, out.positions, out.indices, out.counts};
     const uint32_t axis = std::max<uint32_t>(c->caps.max_workgroups_per_dimension, 1);
     uint32_t gx = 0, gy = 0;
@@ -421,8 +421,8 @@ void draw_buffers(Context *c, ZrGpuBuffer **vertices, ZrGpuBuffer **indices) {
     *indices = c->out[0].indices;
 }
 
-ZrGpuBuffer *motion_buffer(Context *c) {
-    return c->out[0].motion;
+ZrGpuBuffer *surface_buffer(Context *c) {
+    return c->out[0].surface;
 }
 
 namespace {

@@ -66,8 +66,8 @@ struct Cmd {
     int sx = 0, sy = 0, sw = 0, sh = 0;
     float blend_constant = 0;
     /* A draw from buffers of compute work instead of the streams (null: the streams), and the
-     * buffer of their ZrGpuMotion (null: the motion stream). */
-    WGPUBuffer vertex_buffer = nullptr, index_buffer = nullptr, motion_buffer = nullptr;
+     * buffer of their ZrGpuSurface (null: the surface stream). */
+    WGPUBuffer vertex_buffer = nullptr, index_buffer = nullptr, surface_buffer = nullptr;
     /* Pass begin: the extra outputs, by kind. */
     ZrGpuTexture *outputs[ZR_GPU_OUTPUT_KINDS] = {};
     /* Compute: the pipeline, its buffers, the workgroups and the timing bits. */
@@ -149,7 +149,7 @@ struct ZrGpuPipeline {
     uint32_t stencil_reference = 0;
     bool uses_reference = false; /* the mask test or write reads the stencil reference */
     bool uses_constant = false;
-    bool reads_motion = false; /* the vertex stage reads a ZrGpuMotion per vertex */
+    bool reads_surface = false; /* the vertex stage reads a ZrGpuSurface per vertex */
 };
 
 struct ZrGpuDevice {
@@ -196,7 +196,7 @@ struct ZrGpuDevice {
     std::map<uint64_t, WGPURenderPipeline> handles;
     WGPURenderPipeline blit_pipeline = nullptr, ui_pipeline = nullptr;
 
-    Stream vertex_stream, index_stream, motion_stream;
+    Stream vertex_stream, index_stream, surface_stream;
     std::vector<uint32_t> index_scratch; /* indices with their base vertex added */
     WGPUBuffer uniform_buffer = nullptr;
     uint64_t uniform_capacity = 0;
@@ -553,7 +553,7 @@ WGPUShaderModule view_shader(ZrGpuDevice *d, int view) {
 
 /* The program of the passes with a set of extra outputs: the draw program with two fragment
  * stages that write the picture's color, as fs_main does, and the outputs of the set. fs_outputs
- * writes the motion from the vertices' ZrGpuMotion (vs_outputs) and zero to the other kinds,
+ * writes the motion from the vertices' ZrGpuSurface (vs_outputs) and zero to the other kinds,
  * fs_zero writes zero to every output. */
 WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs) {
     outputs &= kOutputSets - 1;
@@ -634,13 +634,13 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     vertex_layout.arrayStride = sizeof(ZrGpuVertex);
     vertex_layout.attributeCount = 4;
     vertex_layout.attributes = attributes;
-    /* The ZrGpuMotion of the vertices, in a buffer of its own. */
+    /* The ZrGpuSurface of the vertices, in a buffer of its own. */
     WGPUVertexAttribute motion_attribute = WGPU_VERTEX_ATTRIBUTE_INIT;
     motion_attribute.format = WGPUVertexFormat_Float32x3;
-    motion_attribute.offset = 0;
+    motion_attribute.offset = offsetof(ZrGpuSurface, previous);
     motion_attribute.shaderLocation = 4;
     vertex_layouts[1].stepMode = WGPUVertexStepMode_Vertex;
-    vertex_layouts[1].arrayStride = sizeof(ZrGpuMotion);
+    vertex_layouts[1].arrayStride = sizeof(ZrGpuSurface);
     vertex_layouts[1].attributeCount = 1;
     vertex_layouts[1].attributes = &motion_attribute;
 
@@ -692,7 +692,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
         t.writeMask = (written & (1 << k)) ? WGPUColorWriteMask_All : WGPUColorWriteMask_None;
     }
     WGPUShaderModule fragment_module = module;
-    p->reads_motion = motion;
+    p->reads_surface = motion;
     if (written) {
         fragment_module = output_shader(d, outputs);
         fragment_entry = motion ? "fs_outputs" : "fs_zero";
@@ -1147,7 +1147,7 @@ uint32_t uniform_of(ZrGpuDevice *d, const DrawUniform &u) {
 /* Encodes every recorded command. State that a draw would set again unchanged is left as it is. */
 void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     ZrGpuStats &stats = d->stats;
-    stats.vertex_bytes += d->vertex_stream.given + d->motion_stream.given;
+    stats.vertex_bytes += d->vertex_stream.given + d->surface_stream.given;
     stats.index_bytes += d->index_stream.used;
     if (d->immediates) {
         stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
@@ -1183,7 +1183,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     uint32_t bound_stencil = 0, bound_uniform = 0;
     float bound_constant = 0;
     WGPUBindGroup bound_texture = nullptr;
-    WGPUBuffer bound_vertices = nullptr, bound_indices = nullptr, bound_motion = nullptr;
+    WGPUBuffer bound_vertices = nullptr, bound_indices = nullptr, bound_surface = nullptr;
     int bound_scissor[4] = {};
     int span_slot = -1; /* the slot of a span begun in this encode */
     bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
@@ -1242,7 +1242,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                                                     WGPU_WHOLE_SIZE);
             bound_vertices = d->vertex_stream.buffer;
             bound_indices = d->index_stream.buffer;
-            bound_motion = nullptr;
+            bound_surface = nullptr;
             break;
         }
         case CmdType::Compute: {
@@ -1349,11 +1349,11 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 wgpuRenderPassEncoderSetVertexBuffer(pass, 0, vertices, 0, WGPU_WHOLE_SIZE);
                 bound_vertices = vertices;
             }
-            if (cmd.pipeline->reads_motion) {
-                const WGPUBuffer motion = cmd.motion_buffer ? cmd.motion_buffer : d->motion_stream.buffer;
-                if (motion != bound_motion) {
-                    wgpuRenderPassEncoderSetVertexBuffer(pass, 1, motion, 0, WGPU_WHOLE_SIZE);
-                    bound_motion = motion;
+            if (cmd.pipeline->reads_surface) {
+                const WGPUBuffer surface = cmd.surface_buffer ? cmd.surface_buffer : d->surface_stream.buffer;
+                if (surface != bound_surface) {
+                    wgpuRenderPassEncoderSetVertexBuffer(pass, 1, surface, 0, WGPU_WHOLE_SIZE);
+                    bound_surface = surface;
                 }
             }
             if (cmd.indexed && indices != bound_indices) {
@@ -1410,7 +1410,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         }
     }
     d->commands.clear();
-    for (Stream *s : {&d->vertex_stream, &d->index_stream, &d->motion_stream})
+    for (Stream *s : {&d->vertex_stream, &d->index_stream, &d->surface_stream})
         s->used = s->given = 0;
     d->uniforms.clear();
     d->uniform_index.clear();
@@ -1438,7 +1438,7 @@ void end_frame(ZrGpuDevice *d) {
 void publish_stats(ZrGpuDevice *d) {
     d->stats.textures = d->live_textures;
     d->stats.texture_bytes = d->live_texture_bytes;
-    d->stats.buffer_bytes = d->vertex_stream.capacity + d->index_stream.capacity + d->motion_stream.capacity +
+    d->stats.buffer_bytes = d->vertex_stream.capacity + d->index_stream.capacity + d->surface_stream.capacity +
                             d->uniform_capacity + d->ui_vertex_capacity + d->ui_index_capacity;
     d->stats.upload_rate_mib_s = d->upload_rate_mib_s;
     collect_spans(d);
@@ -1788,7 +1788,7 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         if (d->ui_pipeline)
             wgpuRenderPipelineRelease(d->ui_pipeline);
         for (WGPUBuffer buffer :
-             {d->vertex_stream.buffer, d->index_stream.buffer, d->motion_stream.buffer, d->uniform_buffer,
+             {d->vertex_stream.buffer, d->index_stream.buffer, d->surface_stream.buffer, d->uniform_buffer,
               d->ui_vertex_buffer, d->ui_index_buffer, d->ui_uniform_buffer, d->blit_uniform_buffer}) {
             if (buffer)
                 wgpuBufferRelease(buffer);
@@ -2113,13 +2113,13 @@ uint32_t zr_gpu_vertices(ZrGpuDevice *d, const ZrGpuVertex *vertices, uint32_t c
     return static_cast<uint32_t>(offset / sizeof(ZrGpuVertex));
 }
 
-void zr_gpu_vertex_motion(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuMotion *motion, uint32_t count) {
+void zr_gpu_vertex_surface(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuSurface *surface, uint32_t count) {
     if (count == 0)
         return;
-    const uint64_t at = static_cast<uint64_t>(first_vertex) * sizeof(ZrGpuMotion);
-    ZDBG_ASSERT(at >= d->motion_stream.used);
-    stream_write(d, d->motion_stream, WGPUBufferUsage_Vertex, motion,
-                 static_cast<uint64_t>(count) * sizeof(ZrGpuMotion), at);
+    const uint64_t at = static_cast<uint64_t>(first_vertex) * sizeof(ZrGpuSurface);
+    ZDBG_ASSERT(at >= d->surface_stream.used);
+    stream_write(d, d->surface_stream, WGPUBufferUsage_Vertex, surface,
+                 static_cast<uint64_t>(count) * sizeof(ZrGpuSurface), at);
 }
 
 uint32_t zr_gpu_indices(ZrGpuDevice *d, const uint32_t *indices, uint32_t count, uint32_t base_vertex) {
@@ -2226,19 +2226,19 @@ namespace {
 
 void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, bool indexed, uint32_t first,
                  uint32_t count, const ZrGpuDrawParams *params, WGPUBuffer vertex_buffer = nullptr,
-                 WGPUBuffer index_buffer = nullptr, int32_t base_vertex = 0, WGPUBuffer motion_buffer = nullptr) {
+                 WGPUBuffer index_buffer = nullptr, int32_t base_vertex = 0, WGPUBuffer surface_buffer = nullptr) {
     if (!d->in_pass || count == 0)
         return;
     ZDBG_ASSERT((p->desc.has_depth != 0) == d->pass_has_depth);
     ZDBG_ASSERT(p->desc.view != ZR_GPU_VIEW_NONE || (p->desc.outputs & (kOutputSets - 1)) == d->pass_outputs);
-    if (p->reads_motion && !motion_buffer) {
-        /* The motion stream reaches every vertex a draw of the streams without indices names. The
-         * library does not check indexed draws: the caller gives the motion of the vertices those
+    if (p->reads_surface && !surface_buffer) {
+        /* The surface stream reaches every vertex a draw of the streams without indices names. The
+         * library does not check indexed draws: the caller gives the surface of the vertices those
          * name. */
-        const uint64_t needed = (indexed ? 1 : static_cast<uint64_t>(first) + count) * sizeof(ZrGpuMotion);
-        if (d->motion_stream.used < needed) {
-            std::vector<uint8_t> none(static_cast<size_t>(needed - d->motion_stream.used), 0);
-            stream_write(d, d->motion_stream, WGPUBufferUsage_Vertex, none.data(), none.size());
+        const uint64_t needed = (indexed ? 1 : static_cast<uint64_t>(first) + count) * sizeof(ZrGpuSurface);
+        if (d->surface_stream.used < needed) {
+            std::vector<uint8_t> none(static_cast<size_t>(needed - d->surface_stream.used), 0);
+            stream_write(d, d->surface_stream, WGPUBufferUsage_Vertex, none.data(), none.size());
         }
     }
     ZrGpuDrawParams defaults = {};
@@ -2311,13 +2311,13 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     cmd.vertex_buffer = vertex_buffer;
     cmd.index_buffer = index_buffer;
     cmd.base_vertex = base_vertex;
-    cmd.motion_buffer = motion_buffer;
+    cmd.surface_buffer = surface_buffer;
     /* A draw that continues the one before it with the same state extends it. */
     if (!d->commands.empty()) {
         Cmd &last = d->commands.back();
         if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
             last.vertex_buffer == vertex_buffer && last.index_buffer == index_buffer &&
-            last.motion_buffer == motion_buffer && last.base_vertex == base_vertex && last.pipeline == p &&
+            last.surface_buffer == surface_buffer && last.base_vertex == base_vertex && last.pipeline == p &&
             last.texture == texture && last.sampler == sampler && last.uniform == cmd.uniform &&
             last.scissor == cmd.scissor && last.blend_constant == cmd.blend_constant &&
             (!cmd.scissor || (last.sx == cmd.sx && last.sy == cmd.sy && last.sw == cmd.sw && last.sh == cmd.sh))) {
@@ -3006,20 +3006,20 @@ void zr_gpu_compute_record(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *
 void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
                               ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index, uint32_t count,
                               int32_t base_vertex, const ZrGpuDrawParams *params) {
-    if (!vertices || !indices || p->reads_motion)
+    if (!vertices || !indices || p->reads_surface)
         return;
     record_draw(d, p, texture, sampler, true, first_index, count, params, vertices->buffer, indices->buffer,
                 base_vertex);
 }
 
-void zr_gpu_draw_indexed_from_motion(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
-                                     ZrGpuBuffer *vertices, ZrGpuBuffer *motion, ZrGpuBuffer *indices,
-                                     uint32_t first_index, uint32_t count, int32_t base_vertex,
-                                     const ZrGpuDrawParams *params) {
-    if (!vertices || !indices || (p->reads_motion && !motion))
+void zr_gpu_draw_indexed_from_surface(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
+                                      ZrGpuBuffer *vertices, ZrGpuBuffer *surface, ZrGpuBuffer *indices,
+                                      uint32_t first_index, uint32_t count, int32_t base_vertex,
+                                      const ZrGpuDrawParams *params) {
+    if (!vertices || !indices || (p->reads_surface && !surface))
         return;
     record_draw(d, p, texture, sampler, true, first_index, count, params, vertices->buffer, indices->buffer,
-                base_vertex, p->reads_motion ? motion->buffer : nullptr);
+                base_vertex, p->reads_surface ? surface->buffer : nullptr);
 }
 
 uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size) {

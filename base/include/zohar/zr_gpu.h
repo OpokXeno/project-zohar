@@ -54,7 +54,7 @@ int zr_gpu_output_format(int kind);
 /* What a draw that writes the extra outputs writes (ZrGpuPipelineDesc.output_source). */
 enum {
     ZR_GPU_OUTPUT_ZERO = 0,  /* zero in every lane: a surface without such data */
-    ZR_GPU_OUTPUT_VERTEX = 1 /* the motion from the draw's ZrGpuMotion data, zero in the others */
+    ZR_GPU_OUTPUT_VERTEX = 1 /* the motion from the draw's ZrGpuSurface data, zero in the others */
 };
 enum {
     ZR_GPU_USAGE_SAMPLED = 1 << 0,
@@ -95,8 +95,8 @@ typedef struct ZrGpuPipelineDesc {
     uint8_t polygon_lines;
     /* The extra outputs of the pass (bit k: kind k), those the draw writes (bit k: kind k; the
      * others keep what they hold) and what it writes to them (ZR_GPU_OUTPUT_ZERO or _VERTEX).
-     * A draw with ZR_GPU_OUTPUT_VERTEX reads a ZrGpuMotion per vertex beside its vertices:
-     * zr_gpu_vertex_motion, or zr_gpu_draw_indexed_from_motion. Not for the debug views. */
+     * A draw with ZR_GPU_OUTPUT_VERTEX reads a ZrGpuSurface per vertex beside its vertices:
+     * zr_gpu_vertex_surface, or zr_gpu_draw_indexed_from_surface. Not for the debug views. */
     uint8_t outputs;
     uint8_t output_write;
     uint8_t output_source;
@@ -139,6 +139,20 @@ typedef struct ZrGpuVertex {
 typedef struct ZrGpuMotion {
     float x, y, q;
 } ZrGpuMotion;
+
+/* Where a vertex's normal came from (ZrGpuSurface.normal[3]): the normal of its surface, the
+ * nearest direction of a table the block names, or none. */
+enum { ZR_GPU_NORMAL_NONE = 0, ZR_GPU_NORMAL_TABLE = 16384, ZR_GPU_NORMAL_VERTEX = 32767 };
+
+/* What the extra outputs know of a vertex beside its ZrGpuVertex: its position in the frame
+ * before, where it lies in the world and which way its surface faces there. */
+typedef struct ZrGpuSurface {
+    ZrGpuMotion previous;
+    float world[3];
+    /* A unit vector in signed 16-bit fractions (32767 for 1), and the ZR_GPU_NORMAL_ it came from
+     * in lane w. */
+    int16_t normal[4];
+} ZrGpuSurface;
 
 /* Texture functions and alpha tests, numbered as in the original. */
 enum { ZR_TFX_MODULATE = 0, ZR_TFX_DECAL = 1, ZR_TFX_HIGHLIGHT = 2, ZR_TFX_HIGHLIGHT2 = 3 };
@@ -288,10 +302,10 @@ uint32_t zr_gpu_vertices(ZrGpuDevice *d, const ZrGpuVertex *vertices, uint32_t c
  * base_vertex is added to each index (the value zr_gpu_vertices returned). Copied like the
  * vertices. */
 uint32_t zr_gpu_indices(ZrGpuDevice *d, const uint32_t *indices, uint32_t count, uint32_t base_vertex);
-/* Gives the ZrGpuMotion of count vertices of the frame's stream from first_vertex on (a value
+/* Gives the ZrGpuSurface of count vertices of the frame's stream from first_vertex on (a value
  * zr_gpu_vertices returned), for the draws with ZR_GPU_OUTPUT_VERTEX. Calls of one frame name
  * increasing vertices. A vertex never given one reads an unknown value. Copied like the vertices. */
-void zr_gpu_vertex_motion(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuMotion *motion, uint32_t count);
+void zr_gpu_vertex_surface(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuSurface *surface, uint32_t count);
 
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
 /* A pass with extra outputs: outputs[k] the texture of the output kind k (of the target's size and
@@ -446,7 +460,7 @@ int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buff
 /* What else a buffer of zr_gpu_buffer_create_for serves besides compute work. */
 enum { ZR_GPU_BUFFER_VERTEX = 1 << 0, ZR_GPU_BUFFER_INDEX = 1 << 1 };
 /* A storage buffer that draws can also take their vertices (ZR_GPU_BUFFER_VERTEX, in the layout
- * of ZrGpuVertex or of ZrGpuMotion) or their indices (ZR_GPU_BUFFER_INDEX, 32-bit) from. */
+ * of ZrGpuVertex or of ZrGpuSurface) or their indices (ZR_GPU_BUFFER_INDEX, 32-bit) from. */
 ZrGpuBuffer *zr_gpu_buffer_create_for(ZrGpuDevice *d, uint64_t size, int uses);
 /* zr_gpu_buffer_write that leaves out the blocks of 16 KiB the buffer already holds from the
  * writes made through this call: a frame whose parameters did not change sends nothing. */
@@ -470,12 +484,12 @@ void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *te
  * waits for: the copy is recorded after the work recorded so far, and once the device has run
  * it (a frame or two later) the bytes can be taken. Returns a ticket, or 0 when the read cannot
  * be made. A ticket that is not taken is given up when every read-back buffer is in use. */
-/* zr_gpu_draw_indexed_from for a pipeline with ZR_GPU_OUTPUT_VERTEX: motion holds a ZrGpuMotion
+/* zr_gpu_draw_indexed_from for a pipeline with ZR_GPU_OUTPUT_VERTEX: surface holds a ZrGpuSurface
  * for every vertex of vertices, at the same place. */
-void zr_gpu_draw_indexed_from_motion(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
-                                     ZrGpuBuffer *vertices, ZrGpuBuffer *motion, ZrGpuBuffer *indices,
-                                     uint32_t first_index, uint32_t count, int32_t base_vertex,
-                                     const ZrGpuDrawParams *params);
+void zr_gpu_draw_indexed_from_surface(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
+                                      ZrGpuBuffer *vertices, ZrGpuBuffer *surface, ZrGpuBuffer *indices,
+                                      uint32_t first_index, uint32_t count, int32_t base_vertex,
+                                      const ZrGpuDrawParams *params);
 uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size);
 /* Takes the bytes of a ticket into out (at most size bytes): Z_OK once they came back,
  * Z_ERROR_BUSY while they have not, another error when the read failed or the ticket is unknown

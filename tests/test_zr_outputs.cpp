@@ -57,9 +57,9 @@ void scene_rect(ZrFrame *f, int x0, int y0, int x1, int y1, uint32_t z, uint32_t
                        {x1 * 16, y0 * 16, z, color, 1, 0, q[1], 255},
                        {x0 * 16, y1 * 16, z, color, 0, 1, q[2], 255},
                        {x1 * 16, y1 * 16, z, color, 1, 1, q[3], 255}};
-    ZrGpuMotion previous[4];
+    ZrGpuSurface previous[4] = {};
     for (int i = 0; i < 4; i++)
-        previous[i] = {static_cast<float>(v[i].x) / 16.0f + dx, static_cast<float>(v[i].y) / 16.0f + dy, q[i]};
+        previous[i].previous = {static_cast<float>(v[i].x) / 16.0f + dx, static_cast<float>(v[i].y) / 16.0f + dy, q[i]};
     const uint32_t indices[6] = {0, 1, 2, 2, 1, 3};
     zr_frame_scene_indexed(f, v, 4, indices, 6, nullptr, previous);
 }

@@ -15,6 +15,7 @@
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+#include "render/services/zr_effects_internal.h"
 #include "render/services/zr_vstage.h"
 #include "ztest.h"
 
@@ -616,21 +617,24 @@ std::vector<TestVertex> corner(float grey) {
 
 /* Blocks of the second model. */
 enum {
-    kSkinTwo,    /* two joints per vertex with different weights on the two columns */
-    kSkinOne,    /* one joint, with a weight that the program does not read */
-    kSkinFour,   /* up to four joints, with an entry after the end of the list */
-    kSkinLit,    /* two joints of which one turns the normal */
-    kPoint,      /* float layout under a point light */
-    kPointMap,   /* map layout with normal indices under a point light */
-    kSpecular,   /* a highlight */
-    kReflection, /* a reflection map */
-    kFace,       /* stored face normals, one triangle each way */
-    kFaceSkin,   /* a skinned strip for the face test on its own positions */
-    kShape,      /* shape targets for positions and normals */
-    kShapeColor, /* shape targets for colors */
-    kOutside,    /* a triangle with a vertex outside the clip volume */
+    kSkinTwo,     /* two joints per vertex with different weights on the two columns */
+    kSkinOne,     /* one joint, with a weight that the program does not read */
+    kSkinFour,    /* up to four joints, with an entry after the end of the list */
+    kSkinLit,     /* two joints of which one turns the normal */
+    kPoint,       /* float layout under a point light */
+    kPointMap,    /* map layout with normal indices under a point light */
+    kSpecular,    /* a highlight */
+    kReflection,  /* a reflection map */
+    kFace,        /* stored face normals, one triangle each way */
+    kFaceSkin,    /* a skinned strip for the face test on its own positions */
+    kShape,       /* shape targets for positions and normals */
+    kShapeColor,  /* shape targets for colors */
+    kOutside,     /* a triangle with a vertex outside the clip volume */
     kSpecularDim, /* a highlight on vertex colors of 64 */
     kWide,        /* a highlight block whose normals the converter wrote wide */
+    kSkinSlant,   /* two joints, normals that lean toward x */
+    kSlant,       /* float layout, normals that lean toward x */
+    kMapPlain,    /* map layout without normal indices */
     kFeatureCount
 };
 
@@ -1037,6 +1041,165 @@ void motion_vectors(ZrModel *model, ZrTextureSet *set) {
             same += std::memcmp(&plain[at], &offset[at], 4) == 0 ? 1 : 0;
         }
     ZTEST_CHECK_EQ(same, 60 * 60);
+}
+
+/* ---- Where the vertices lie in the world and which way they face ---- */
+
+/* The ZrGpuSurface of the vertices of one item drawn alone in a frame, as the stage in use gives
+ * them: from the frame's stream on the processor (the vertices of its drawn strips, in order),
+ * from the card's output on the card (every vertex of its runs, in order). */
+std::vector<ZrGpuSurface> surface_of(const ZrDrawItem &item, const ZrViewParams &view) {
+    std::vector<ZrGpuSurface> out;
+    ZrFrame *f = begin_frame();
+    zr_scene_begin_view(f, &view);
+    zr_scene_draw(f, &item, 1);
+    zr_scene_end_view(f);
+    const int stage = zr_scene_vertex_stage(ctx);
+    if (stage == ZR_VERTEX_STAGE_PRECISE || stage == ZR_VERTEX_STAGE_COMPARE) {
+        size_t count = 0;
+        const ZrGpuSurface *s = zr_frame_surface(f, &count);
+        out.assign(s, s + count);
+    }
+    const uint32_t card_vertices = stage == ZR_VERTEX_STAGE_PRECISE ? 0 : zr_frame_vstage(f)->vertices;
+    zr_frame_submit(f);
+    zr_scene_settle(ctx);
+    if (card_vertices && stage != ZR_VERTEX_STAGE_COMPARE) {
+        out.resize(card_vertices);
+        ZrGpuBuffer *buffer = zr_vstage::surface_buffer(zr_frame_vstage_context(ctx));
+        ZTEST_CHECK_EQ(
+            zr_gpu_buffer_read(zr_context_gpu(ctx), buffer, 0, card_vertices * sizeof(ZrGpuSurface), out.data()), Z_OK);
+    }
+    return out;
+}
+
+/* The world stream of a lit block under a part with a scale, of a skinned block with a joint
+ * that turns its normals, of a map block with normal indices (one of them past the table) under
+ * a world matrix apart from its part matrix, of a map block without normals, and of a mirrored
+ * skinned block: against arithmetic written out here, on every stage. */
+void surface_streams(ZrModel *model, ZrTextureSet *set, const std::vector<FeatureBlock> &blocks) {
+    const ZrViewParams view = pixel_view();
+    float scaled[16], moved[16], lifted[16], flip[16], bones[3 * 16];
+    identity(scaled);
+    scaled[0] = 2;
+    scaled[12] = 10;
+    scaled[13] = 20;
+    identity(moved);
+    moved[12] = 2;
+    moved[13] = 3;
+    identity(lifted);
+    lifted[14] = 7;
+    /* The mirror turns y over after the joints, the part turns it back. */
+    identity(flip);
+    flip[5] = -1;
+    flip[13] = 50;
+    for (int k = 0; k < 3; k++)
+        identity(bones + k * 16);
+    /* Joint 1 turns a quarter about z and moves 300 right: x becomes 300 - y, y becomes x. */
+    float *turn = bones + 16;
+    turn[0] = 0;
+    turn[1] = 1;
+    turn[4] = -1;
+    turn[5] = 0;
+    turn[12] = 300;
+    struct Case {
+        const char *name;
+        uint32_t block;
+        const float *part, *world;
+        bool skinned, mirror;
+    };
+    const Case cases[] = {{"lit under a scale", kSlant, scaled, nullptr, false, false},
+                          {"skinned", kSkinSlant, moved, nullptr, true, false},
+                          {"map with normal indices", kPointMap, nullptr, lifted, false, false},
+                          {"map without normals", kMapPlain, moved, nullptr, false, false},
+                          {"mirrored", kSkinSlant, flip, nullptr, true, true}};
+    const float *table = zr_scene_normal_table();
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        for (const Case &c : cases) {
+            const FeatureBlock &b = blocks[c.block];
+            /* The expected position after the joints and the mirror, and the normal. */
+            std::vector<V3> positions, normals;
+            std::vector<int> kinds;
+            for (size_t i = 0; i < b.vertices.size(); i++) {
+                const TestVertex &v = b.vertices[i];
+                V3 p = {v.x, v.y, v.z}, n = {v.normal[0], v.normal[1], v.normal[2]};
+                int kind = ZR_GPU_NORMAL_VERTEX;
+                if (c.skinned) {
+                    const int joints[2] = {1, 2};
+                    const double w[2] = {b.joint_weights[i * 4], b.joint_weights[i * 4 + 1]};
+                    p = palette(p, bones, joints, w, 2, 1);
+                    n = palette(n, bones, joints, w, 2, 0);
+                }
+                if (b.map_layout) {
+                    const uint8_t index = i < b.normal_indices.size() ? b.normal_indices[i] : 255;
+                    kind = index < 114 ? ZR_GPU_NORMAL_TABLE : ZR_GPU_NORMAL_NONE;
+                    if (index < 114)
+                        n = {table[index * 3], table[index * 3 + 1], table[index * 3 + 2]};
+                }
+                if (c.mirror) {
+                    p.y = -p.y;
+                    n.y = -n.y;
+                }
+                const float *m = c.world ? c.world : c.part;
+                float id[16];
+                identity(id);
+                if (!m)
+                    m = id;
+                positions.push_back(through(p, m, 1));
+                /* The transpose of the inverse of the matrices here: x scaled by 2 becomes x by a
+                 * half, y turned over stays turned over. */
+                V3 t = n;
+                if (m == scaled)
+                    t.x *= 0.5;
+                if (m == flip)
+                    t.y = -t.y;
+                normals.push_back(kind == ZR_GPU_NORMAL_NONE ? V3{0, 0, 0} : unit(t));
+                kinds.push_back(kind);
+            }
+            ZrDrawItem it;
+            zr_draw_item_default(&it, model, set, c.block);
+            it.part_matrix = c.part;
+            it.world_matrix = c.world;
+            it.key = 0x5000 + c.block;
+            if (c.skinned) {
+                it.bone_matrices = bones;
+                it.bone_count = 3;
+            }
+            if (c.mirror) {
+                it.flags |= ZR_ITEM_MIRROR_Y;
+                it.sides = ZR_SIDES_BACK;
+            }
+            std::vector<ZrGpuSurface> got = surface_of(it, view);
+            if (c.mirror && got.empty()) {
+                it.sides = ZR_SIDES_FRONT;
+                got = surface_of(it, view);
+            }
+            ZTEST_CHECK_EQ(got.size(), b.vertices.size());
+            if (got.size() != b.vertices.size()) {
+                std::fprintf(stderr, "  %s, stage %d: %zu vertices\n", c.name, stage, got.size());
+                continue;
+            }
+            for (size_t i = 0; i < got.size(); i++) {
+                const ZrGpuSurface &g = got[i];
+                const V3 e = positions[i], en = normals[i];
+                const bool at = std::fabs(g.world[0] - e.x) < 0.01 && std::fabs(g.world[1] - e.y) < 0.01 &&
+                                std::fabs(g.world[2] - e.z) < 0.01;
+                const double nx = g.normal[0] / 32767.0, ny = g.normal[1] / 32767.0, nz = g.normal[2] / 32767.0;
+                const bool facing = std::fabs(nx - en.x) < 1e-4 && std::fabs(ny - en.y) < 1e-4 &&
+                                    std::fabs(nz - en.z) < 1e-4 && g.normal[3] == kinds[i];
+                if (!at || !facing)
+                    std::fprintf(stderr,
+                                 "  %s, stage %d, vertex %zu: world %g %g %g normal %g %g %g (%d), expected %g %g %g "
+                                 "and %g %g %g (%d)\n",
+                                 c.name, stage, i, g.world[0], g.world[1], g.world[2], nx, ny, nz, g.normal[3], e.x,
+                                 e.y, e.z, en.x, en.y, en.z, kinds[i]);
+                ZTEST_CHECK(at && facing);
+            }
+        }
+    }
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
 static int g_float_mode_asserts = 0;
@@ -1783,6 +1946,22 @@ int main(int argc, char **argv) {
         fb[kWide].vertices = corner(128);
         for (TestVertex &v : fb[kWide].vertices)
             v.normal[0] = v.normal[1] = v.normal[2] = kStandIn;
+        fb[kSkinSlant].name = "skinslant";
+        fb[kSkinSlant].vertices = square(100, 100, 200, 200);
+        skin(fb[kSkinSlant], 2, {1, 2, X, X, 1, 2, X, X, 1, 2, X, X, 1, 2, X, X},
+             {0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0.75f, 0.25f, 0, 0, 0.75f, 0.25f, 0, 0});
+        fb[kSlant].name = "slant";
+        fb[kSlant].vertices = corner(128);
+        for (FeatureBlock *b : {&fb[kSkinSlant], &fb[kSlant]})
+            for (TestVertex &v : b->vertices) {
+                v.normal[0] = 0.6f;
+                v.normal[1] = 0.0f;
+                v.normal[2] = 0.8f;
+            }
+        fb[kMapPlain].name = "mapplain";
+        fb[kMapPlain].map_layout = true;
+        fb[kMapPlain].variant = ZR_VARIANT_VERTEX_COLOR;
+        fb[kMapPlain].vertices = corner(64);
 
         std::vector<uint8_t> feature_twin = build_feature_twin(feature_key, fb, fm, feature_set_key);
         ZrModel *fmodel = zr_model_open_memory(ctx, feature_twin.data(), feature_twin.size());
@@ -1799,6 +1978,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kFeatureCount, nullptr, nullptr), Z_ERROR_RANGE);
         history_matches(fmodel, map_set, kFace, kSkinTwo);
         motion_vectors(fmodel, map_set);
+        surface_streams(fmodel, map_set, fb);
 
         /* A view like the first, but with a depth that no position leaves. */
         ZrViewParams flat = pixel_view();

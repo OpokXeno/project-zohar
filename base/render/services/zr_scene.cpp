@@ -609,7 +609,7 @@ struct Scene {
     std::vector<float> colors; /* blended vertex colors, 4 per vertex */
     std::vector<Zr2dVertex> strip, second;
     std::vector<float> xy; /* positions with their fraction, 2 per vertex (zr_frame_unsnapped) */
-    std::vector<ZrGpuMotion> previous; /* positions in the frame before, for the motion output */
+    std::vector<ZrGpuSurface> surface; /* what the extra outputs know of each vertex (stage_surface) */
     /* The positions after the shape blend and the joints with the inputs of the frame before, and
      * the positions of now with their fraction where the frame does not take them (zr_frame_unsnapped). */
     std::vector<float> previous_blend, previous_positions, now_xy;
@@ -971,6 +971,10 @@ struct StageInput {
     const float *projector;
     float projection_window[4];
     bool hard_step; /* the step instead of the light, see ZrProjectionParams */
+    /* The block's space to the world (ZrDrawItem.world_matrix): rows 0 to 3 without lane w, and
+     * the matrix of its normals (surface_matrices). */
+    float world[12];
+    float normal_matrix[9];
 };
 
 /* The shape blend of the batch routines. The targets are pairs of quadwords, one pair per
@@ -1666,6 +1670,8 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
                     (in.no_clip_test ? kFlagNoClipTest : 0u) | (in.alpha_limit != 128.0f ? kFlagAlpha110 : 0u) |
                     (in.hard_step ? kFlagHardStep : 0u) | (in.projector ? kFlagProjector : 0u);
     card_put(w + kItemScroll, in.uv_scroll, 2);
+    card_put(w + kItemWorld, in.world, 12);
+    card_put(w + kItemNormalMatrix, in.normal_matrix, 9);
     card_put(w + kItemFog, in.fog_params, 4);
     card_put(w + kItemMultiply, in.multiply_color, 4);
     /* The lights, kept once per frame for every item that has the same. */
@@ -2083,9 +2089,10 @@ bool same_pose(const zr_history::Previous &before, const zr_history::Inputs &now
  * place of the strip's sixteenths, or null. */
 void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose, const StageInput &in,
                     const RunPrepare &rp, const float *raw, uint32_t n, const float *now_xy, const float *drawn_xy,
-                    ZrGpuMotion *out) {
+                    ZrGpuSurface *out) {
     if (before.kind != zr_history::kMoved) {
-        std::memset(out, 0, n * sizeof(ZrGpuMotion));
+        for (uint32_t i = 0; i < n; i++)
+            out[i].previous = ZrGpuMotion{0.0f, 0.0f, 0.0f};
         return;
     }
     /* The positions before the clip product. */
@@ -2114,7 +2121,7 @@ void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose,
     const float origin_x = static_cast<float>(before.screen.origin[0]) * 0.0625f;
     const float origin_y = static_cast<float>(before.screen.origin[1]) * 0.0625f;
     for (uint32_t i = 0; i < n; i++) {
-        out[i] = {0.0f, 0.0f, 0.0f};
+        out[i].previous = ZrGpuMotion{0.0f, 0.0f, 0.0f};
         if (scene.clip[i])
             continue;
         const float *v = p + i * 4ull;
@@ -2130,9 +2137,87 @@ void stage_previous(Scene &scene, const zr_history::Previous &before, bool pose,
             continue;
         const float drawn_x = drawn_xy ? drawn_xy[i * 2] : static_cast<float>(scene.strip[i].x) * 0.0625f;
         const float drawn_y = drawn_xy ? drawn_xy[i * 2 + 1] : static_cast<float>(scene.strip[i].y) * 0.0625f;
-        out[i].x = drawn_x + ((sx - origin_x) - now_xy[i * 2]);
-        out[i].y = drawn_y + ((sy - origin_y) - now_xy[i * 2 + 1]);
-        out[i].q = q;
+        out[i].previous.x = drawn_x + ((sx - origin_x) - now_xy[i * 2]);
+        out[i].previous.y = drawn_y + ((sy - origin_y) - now_xy[i * 2 + 1]);
+        out[i].previous.q = q;
+    }
+}
+
+/* The block's world matrix as stage_surface and the card take it (StageInput.world): rows 0 to 3
+ * without lane w, the identity for null. And the matrix that takes its normals into the world:
+ * the transpose of the inverse of its upper 3 x 3, here the matrix of its cofactors times the sign
+ * of its determinant, which differs from it by a positive scale that the normalisation after it
+ * removes, and which a matrix without an inverse has too. */
+void surface_matrices(const float *m, float world[12], float normal[9]) {
+    static const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    if (!m)
+        m = kIdentity;
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 3; c++)
+            world[r * 3 + c] = m[r * 4 + c];
+    double a[3][3];
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            a[r][c] = m[r * 4 + c];
+    double cofactor[3][3];
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++) {
+            const int r1 = (r + 1) % 3, r2 = (r + 2) % 3, c1 = (c + 1) % 3, c2 = (c + 2) % 3;
+            cofactor[r][c] = a[r1][c1] * a[r2][c2] - a[r1][c2] * a[r2][c1];
+        }
+    const double det = a[0][0] * cofactor[0][0] + a[0][1] * cofactor[0][1] + a[0][2] * cofactor[0][2];
+    const double sign = det < 0.0 ? -1.0 : 1.0;
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 3; c++)
+            normal[r * 3 + c] = static_cast<float>(cofactor[r][c] * sign);
+}
+
+/* A lane of a unit vector as a signed 16-bit fraction. */
+int16_t snorm16(float v) {
+    const float clamped = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+    return static_cast<int16_t>(std::lround(clamped * 32767.0f));
+}
+
+/* Where each vertex of a run lies in the world and which way its surface faces there
+ * (ZrGpuSurface.world and .normal), from its position and its normal after the shape blend, the
+ * joints and the mirror (which turns the normal's y over with the position's): the position
+ * through the world matrix, the normal through the matrix of the normals and brought to length 1
+ * in plain floats. A block without normals takes the direction of the table its normal indices
+ * name (ZR_GPU_NORMAL_TABLE), one without either has none. A vertex outside the clip volume gets
+ * zeros: it is never drawn. This computes nothing that the picture takes. */
+void stage_surface(const StageInput &in, uint32_t n, const uint8_t *clip, bool mirror, ZrGpuSurface *out) {
+    const float *w = in.world, *nm = in.normal_matrix;
+    const float *table = !in.normals && in.normal_indices ? normal_table() : nullptr;
+    for (uint32_t i = 0; i < n; i++) {
+        ZrGpuSurface &o = out[i];
+        o.world[0] = o.world[1] = o.world[2] = 0.0f;
+        o.normal[0] = o.normal[1] = o.normal[2] = o.normal[3] = 0;
+        if (clip[i])
+            continue;
+        const float *p = in.positions + i * 4ull;
+        for (int c = 0; c < 3; c++)
+            o.world[c] = ((p[0] * w[c] + p[1] * w[3 + c]) + p[2] * w[6 + c]) + w[9 + c];
+        const float *source = nullptr;
+        int16_t kind = ZR_GPU_NORMAL_VERTEX;
+        if (in.normals) {
+            source = in.normals + i * 3ull;
+        } else if (table && in.normal_indices[i] < kNormalTableSize) {
+            source = table + in.normal_indices[i] * 3ull;
+            kind = ZR_GPU_NORMAL_TABLE;
+        }
+        if (!source)
+            continue;
+        const float v[3] = {source[0], mirror ? -source[1] : source[1], source[2]};
+        float t[3];
+        for (int c = 0; c < 3; c++)
+            t[c] = (v[0] * nm[c] + v[1] * nm[3 + c]) + v[2] * nm[6 + c];
+        const float square = (t[0] * t[0] + t[1] * t[1]) + t[2] * t[2];
+        if (!(square > 0.0f) || !std::isfinite(square))
+            continue;
+        const float scale = 1.0f / std::sqrt(square);
+        for (int c = 0; c < 3; c++)
+            o.normal[c] = snorm16(t[c] * scale);
+        o.normal[3] = kind;
     }
 }
 
@@ -2451,6 +2536,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
 
     StageInput in = {};
     in.view = &scene.view;
+    surface_matrices(item.world_matrix ? item.world_matrix : item.part_matrix, in.world, in.normal_matrix);
     if (item.part_matrix)
         matrix_multiply(in.clip_matrix, item.part_matrix, scene.view.clip_matrix);
     else
@@ -2883,11 +2969,18 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         if (scene.triangles.empty())
             continue;
         record->drawn = 1;
-        scene.previous.resize(n);
-        stage_previous(scene, previous, pose, in, prepare, raw, n, now_xy, xy, scene.previous.data());
+        /* What the extra outputs know of the vertices. The silhouette draws into an auxiliary
+         * target, which has none. */
+        const ZrGpuSurface *surface = nullptr;
+        if (!silhouette) {
+            scene.surface.resize(n);
+            stage_previous(scene, previous, pose, in, prepare, raw, n, now_xy, xy, scene.surface.data());
+            stage_surface(in, n, scene.clip.data(), mirror, scene.surface.data());
+            surface = scene.surface.data();
+        }
         zr_frame_scene_state(f, &state);
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
-                               static_cast<int>(scene.triangles.size()), xy, scene.previous.data());
+                               static_cast<int>(scene.triangles.size()), xy, surface);
         stats.draws++;
 
         /* The second strip goes over the first: the same vertices with the color of the
@@ -2903,7 +2996,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             /* The clip and face tests are the same, so are the triangles. */
             zr_frame_scene_state(f, &second_state);
             zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
-                                   static_cast<int>(scene.triangles.size()), xy, scene.previous.data());
+                                   static_cast<int>(scene.triangles.size()), xy, surface);
             stats.draws++;
             if (reflect)
                 stats.reflection_strips++;

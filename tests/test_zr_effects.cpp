@@ -91,15 +91,16 @@ ZrState effect_state(int blend) {
 /* The motion entries of the frame from first on. */
 std::vector<ZrGpuMotion> motion_from(ZrFrame *f, size_t first) {
     size_t count = 0;
-    const ZrGpuMotion *m = zr_frame_motion(f, &count);
-    if (first >= count)
-        return {};
-    return std::vector<ZrGpuMotion>(m + first, m + count);
+    const ZrGpuSurface *m = zr_frame_surface(f, &count);
+    std::vector<ZrGpuMotion> out;
+    for (size_t i = first; i < count; i++)
+        out.push_back(m[i].previous);
+    return out;
 }
 
 size_t motion_size(ZrFrame *f) {
     size_t count = 0;
-    zr_frame_motion(f, &count);
+    zr_frame_surface(f, &count);
     return count;
 }
 

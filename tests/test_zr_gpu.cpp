@@ -493,13 +493,13 @@ int main(int argc, char **argv) {
             quad(none, 48, 2, 62, 16, 3000000, 10, 20, 30, 128);
             /* The motion of a: the frame before had it 3 pixels to the right and 2 up. b moves
              * nowhere, and one vertex of none has no position of the frame before. */
-            std::vector<ZrGpuMotion> ma(a.size()), mb(b.size()), mnone(none.size());
+            std::vector<ZrGpuSurface> ma(a.size()), mb(b.size()), mnone(none.size());
             for (size_t i = 0; i < a.size(); i++)
-                ma[i] = {a[i].x + 3.0f, a[i].y - 2.0f, a[i].q};
+                ma[i].previous = {a[i].x + 3.0f, a[i].y - 2.0f, a[i].q};
             for (size_t i = 0; i < b.size(); i++)
-                mb[i] = {b[i].x, b[i].y, b[i].q};
+                mb[i].previous = {b[i].x, b[i].y, b[i].q};
             for (size_t i = 0; i < none.size(); i++)
-                mnone[i] = {none[i].x - 5.0f, none[i].y, i == 1 || i == 4 ? 0.0f : none[i].q};
+                mnone[i].previous = {none[i].x - 5.0f, none[i].y, i == 1 || i == 4 ? 0.0f : none[i].q};
             ZrGpuDrawParams textured = default_params();
             auto frame = [&](ZrGpuTexture *target, ZrGpuTexture *const *outs, bool with_outputs) {
                 ZrGpuClear clear = {true, true, true, 0.1f, 0.2f, 0.3f, 1.0f, 0, 0, true};
@@ -509,9 +509,9 @@ int main(int argc, char **argv) {
                 uint32_t fc = zr_gpu_vertices(dev, c.data(), static_cast<uint32_t>(c.size()));
                 uint32_t fn = zr_gpu_vertices(dev, none.data(), static_cast<uint32_t>(none.size()));
                 if (with_outputs) {
-                    zr_gpu_vertex_motion(dev, fa, ma.data(), static_cast<uint32_t>(ma.size()));
-                    zr_gpu_vertex_motion(dev, fb, mb.data(), static_cast<uint32_t>(mb.size()));
-                    zr_gpu_vertex_motion(dev, fn, mnone.data(), static_cast<uint32_t>(mnone.size()));
+                    zr_gpu_vertex_surface(dev, fa, ma.data(), static_cast<uint32_t>(ma.size()));
+                    zr_gpu_vertex_surface(dev, fb, mb.data(), static_cast<uint32_t>(mb.size()));
+                    zr_gpu_vertex_surface(dev, fn, mnone.data(), static_cast<uint32_t>(mnone.size()));
                 }
                 const ZrGpuPipelineDesc &m = with_outputs ? moving : moving_plain;
                 const ZrGpuPipelineDesc &z = with_outputs ? zeroing : moving_plain;

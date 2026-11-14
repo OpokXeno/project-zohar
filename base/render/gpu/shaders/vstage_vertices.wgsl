@@ -29,14 +29,21 @@
 // the color bytes, fog / 255), the vertex of its second strip where the run has one, the
 // position after the shape blend and the joints for the face test of the triangle pass, a flag
 // word for the triangle pass: bit 0 outside the clip volume, bit 2 the vertex ends a triangle, the
-// run's index from bit 3 on, and the vertex's position in the frame before (ZrGpuMotion: x, y and
-// q, q 0 for none) for the motion output, with the second strip's vertex too.
+// run's index from bit 3 on, and what the extra outputs know of the vertex (ZrGpuSurface, with the
+// second strip's vertex too): its position in the frame before (x, y and q, q 0 for none) for the
+// motion output, its position in the world and its normal there.
 //
 // The position in the frame before follows stage_previous of zr_scene.cpp: the item's record of
 // the frame before gives the clip product and the screen of that frame, and unless the positions
 // before the clip product are this frame's, its joint matrices, its shape weight and its mirror.
 // It is computed in the card's own floats in both variants: it never reaches the picture. An
 // item without a record has no motion.
+//
+// The position in the world and the normal there follow stage_surface of zr_scene.cpp, in the
+// card's own floats too: the position after the shape blend, the joints and the mirror through
+// the item's world matrix, the normal after the same (its y turned over with the mirror) through
+// the item's matrix of normals and brought to length 1, or the direction of the normal table
+// for a block with normal indices and no normals.
 
 @group(0) @binding(0) var<storage, read> P: array<u32>;
 @group(0) @binding(1) var<storage, read> A: array<u32>;
@@ -67,7 +74,7 @@ const H_JITTER: u32 = 18u; // x and y: the offset of the vertices in units of th
 // A view: screen scale x, y, z, screen offset x, y, z, the draw origin in sixteenths.
 const VIEW_WORDS: u32 = 8u;
 // An item.
-const ITEM_WORDS: u32 = 32u;
+const ITEM_WORDS: u32 = 56u;
 const I_CLIP: u32 = 0u;
 const I_VIEW: u32 = 16u;
 const I_FLAGS: u32 = 17u;
@@ -78,6 +85,8 @@ const I_LIGHT: u32 = 28u;
 const I_EXTRA: u32 = 29u;
 const I_FOG_BYTE: u32 = 30u;
 const I_FLAT_COLOR: u32 = 31u;
+const I_WORLD: u32 = 32u;         // rows 0 to 3 of the world matrix, 3 words each
+const I_NORMAL_MATRIX: u32 = 44u; // 3 rows of 3
 // The bits of an item's flags.
 const FLAG_LIT: u32 = 1u;
 const FLAG_NO_FOG: u32 = 2u;
@@ -177,6 +186,11 @@ const F110: u32 = 0x42dc0000u;
 const F128: u32 = 0x43000000u;
 const F255: u32 = 0x437f0000u;
 const NORMAL_TABLE_SIZE: u32 = 114u;
+// A ZrGpuSurface: the motion, the position in the world, the normal as four 16-bit fractions.
+const SURFACE_WORDS: u32 = 8u;
+const NORMAL_NONE: i32 = 0;
+const NORMAL_TABLE: i32 = 16384;
+const NORMAL_VERTEX: i32 = 32767;
 
 fn load3(at: u32) -> vec3<u32> {
     return vec3<u32>(P[at], P[at + 1u], P[at + 2u]);
@@ -361,11 +375,40 @@ fn put_vertex(at: u32, words: array<u32, 8>) {
     }
 }
 
-// The position of the frame before of an output vertex: x, y and q as their bit patterns.
-fn put_motion(at: u32, x: u32, y: u32, q: u32) {
-    M[at * 3u] = x;
-    M[at * 3u + 1u] = y;
-    M[at * 3u + 2u] = q;
+// The ZrGpuSurface of an output vertex: the position of the frame before (x, y and q as their bit
+// patterns), the position in the world and the normal's two words.
+fn put_surface(at: u32, motion: vec3<u32>, world: vec3<f32>, normal: vec2<u32>) {
+    let o = at * SURFACE_WORDS;
+    M[o] = motion.x;
+    M[o + 1u] = motion.y;
+    M[o + 2u] = motion.z;
+    M[o + 3u] = bitcast<u32>(world.x);
+    M[o + 4u] = bitcast<u32>(world.y);
+    M[o + 5u] = bitcast<u32>(world.z);
+    M[o + 6u] = normal.x;
+    M[o + 7u] = normal.y;
+}
+
+// A lane of a unit vector as a signed 16-bit fraction, in the low 16 bits.
+fn snorm16(v: f32) -> u32 {
+    return u32(i32(round(clamp(v, -1.0, 1.0) * 32767.0))) & 0xffffu;
+}
+
+// The normal of stage_surface: n through the item's matrix of normals, brought to length 1, as
+// the two words of four 16-bit fractions with where it came from in lane w. No normal when its
+// length is 0 or not a number.
+fn surface_normal(item: u32, n: vec3<f32>, kind: i32) -> vec2<u32> {
+    let N = item + I_NORMAL_MATRIX;
+    var t: vec3<f32>;
+    for (var c = 0u; c < 3u; c = c + 1u) {
+        t[c] = (n.x * as_f32(P[N + c]) + n.y * as_f32(P[N + 3u + c])) + n.z * as_f32(P[N + 6u + c]);
+    }
+    let square = (t.x * t.x + t.y * t.y) + t.z * t.z;
+    if (!(square > 0.0) || !(square < 3.0e38)) {
+        return vec2<u32>(0u, 0u);
+    }
+    let u = t * (1.0 / sqrt(square));
+    return vec2<u32>(snorm16(u.x) | (snorm16(u.y) << 16u), snorm16(u.z) | (u32(kind) << 16u));
 }
 
 @compute @workgroup_size(64)
@@ -454,10 +497,10 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     if (!inside) {
         var nothing: array<u32, 8>;
         put_vertex(v, nothing);
-        put_motion(v, 0u, 0u, 0u);
+        put_surface(v, vec3<u32>(0u, 0u, 0u), vec3<f32>(0.0, 0.0, 0.0), vec2<u32>(0u, 0u));
         if (second != NONE) {
             put_vertex(P[H_VERTICES] + second + i, nothing);
-            put_motion(P[H_VERTICES] + second + i, 0u, 0u, 0u);
+            put_surface(P[H_VERTICES] + second + i, vec3<u32>(0u, 0u, 0u), vec3<f32>(0.0, 0.0, 0.0), vec2<u32>(0u, 0u));
         }
         F[v] = flag_word | 1u;
         return;
@@ -801,7 +844,29 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             }
         }
     }
-    put_motion(v, motion.x, motion.y, motion.z);
+    // stage_surface: where the vertex lies in the world and which way its surface faces there.
+    let wp = vec3<f32>(as_f32(p.x), as_f32(p.y), as_f32(p.z));
+    let WM = item + I_WORLD;
+    var world: vec3<f32>;
+    for (var c = 0u; c < 3u; c = c + 1u) {
+        world[c] = ((wp.x * as_f32(P[WM + c]) + wp.y * as_f32(P[WM + 3u + c])) + wp.z * as_f32(P[WM + 6u + c])) +
+                   as_f32(P[WM + 9u + c]);
+    }
+    var normal = vec2<u32>(0u, 0u);
+    let mirror_sign = select(1.0, -1.0, (flags & FLAG_MIRROR) != 0u);
+    if (has_normals) {
+        let rn = vec3<f32>(as_f32(raw_normal.x), as_f32(raw_normal.y), as_f32(raw_normal.z));
+        normal = surface_normal(item, vec3<f32>(rn.x, rn.y * mirror_sign, rn.z), NORMAL_VERTEX);
+    } else if (A[B + B_NORMAL_INDICES] != NONE) {
+        let address = A[B + B_NORMAL_INDICES] + j;
+        let index = (A[address >> 2u] >> ((address & 3u) * 8u)) & 0xffu;
+        if (index < NORMAL_TABLE_SIZE) {
+            let tn = load3(P[H_NORMAL_TABLE] + index * 3u);
+            let table_n = vec3<f32>(as_f32(tn.x), as_f32(tn.y), as_f32(tn.z));
+            normal = surface_normal(item, vec3<f32>(table_n.x, table_n.y * mirror_sign, table_n.z), NORMAL_TABLE);
+        }
+    }
+    put_surface(v, motion, world, normal);
     F[v] = flag_word;
 
     // The second strip: the same vertex with the highlight's color, or with the reflection's
@@ -830,6 +895,6 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             out[6] = P[M + M_REFLECTION_COLOR];
         }
         put_vertex(P[H_VERTICES] + second + i, out);
-        put_motion(P[H_VERTICES] + second + i, motion.x, motion.y, motion.z);
+        put_surface(P[H_VERTICES] + second + i, motion, world, normal);
     }
 }
