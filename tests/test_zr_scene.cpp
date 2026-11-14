@@ -689,6 +689,29 @@ void camera_history() {
     ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.18f), camera_view(0, 0, 0, 0, 0.36f)}) == V({0, 0, 1, 0}));
 }
 
+/* Which blocks a view draws: for the camera the caller culled for exactly those it kept, every
+ * block for any other camera. The statistics count the decisions. */
+void view_culling() {
+    ZrViewCamera own = {}, other = {}, all = {};
+    own.flags = ZR_VIEW_CAMERA_VALID | ZR_VIEW_CAMERA_CALLER_CULLS;
+    other.flags = ZR_VIEW_CAMERA_VALID;
+    all.flags = ZR_VIEW_CAMERA_VALID | ZR_VIEW_CAMERA_CALLER_CULLS | ZR_VIEW_CAMERA_DRAW_ALL;
+    ZrFrame *f = zr_frame_begin(ctx);
+    ZrCullBlock kept = {{0, 0, 0, 1}, ZR_CULL_TESTED};
+    ZrCullBlock outside = {{0, 0, 0, 1}, ZR_CULL_TESTED | ZR_CULL_BOUNDS};
+    ZrCullBlock untested = {{0, 0, 0, 1}, 0};
+    ZTEST_CHECK(zr_scene_cull_block(f, &own, &kept) == 1);
+    ZTEST_CHECK(zr_scene_cull_block(f, &own, &outside) == 0);
+    ZTEST_CHECK(zr_scene_cull_block(f, &own, &untested) == 1);
+    ZTEST_CHECK(zr_scene_cull_block(f, &other, &outside) == 1);
+    ZTEST_CHECK(zr_scene_cull_block(f, &all, &outside) == 1);
+    ZrSceneStats stats;
+    zr_scene_stats(f, &stats);
+    ZTEST_CHECK(stats.blocks_given == 5);
+    ZTEST_CHECK(stats.blocks_hidden == 1);
+    zr_frame_submit(f);
+}
+
 /* The notes of the frame before: an item finds its own by its key, its camera, its pass and its
  * place among the items with the same three, whatever entered or left before it. An item that
  * is new is seen from where its camera was, an item whose camera cut has none. */
@@ -1454,6 +1477,7 @@ int main(int argc, char **argv) {
 
     camera_history();
     view_depths();
+    view_culling();
 
     /* ---- The texture set: a red ramp, and a sheet with a green ramp in a region ---- */
     uint8_t set_key[16], other_key[16], model_key[16];

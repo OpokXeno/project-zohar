@@ -926,13 +926,15 @@ static void expect_flush(void) {
         for (i = group.firstSlot; i < group.firstSlot + group.blockCount; i++) {
             NmlEntrySlotInfo slot;
 
-            if (x1_nmlModelSlotInfo(i, &slot) == 0 && slot.layout->fields.modelTwin) {
+            if (x1_nmlModelSlotInfo(i, &slot) == 0 && (slot.cull & ZR_CULL_REASONS) == 0 &&
+                slot.layout->fields.modelTwin) {
                 expect(NML_PASS_OPAQUE, slot_key(&slot));
                 opaque_slots++;
             }
         }
     }
-    /* The alpha groups, sorted as AlphaGroupSort does: far to near, stable. */
+    /* The alpha groups, sorted as AlphaGroupSort does: far to near, stable. Blocks the view test
+     * left out are not drawn in the game's own view. */
     count = x1_nmlModelGroupCount(1);
     for (g = 0; g < count && g < 512; g++) {
         x1_nmlModelGroupInfo(1, g, &groups[g]);
@@ -956,13 +958,15 @@ static void expect_flush(void) {
         for (i = group->firstSlot; i > group->firstSlot - group->blockCount; i--) {
             NmlEntrySlotInfo slot;
 
-            if (x1_nmlModelSlotInfo(i, &slot) == 0 && slot.layout->fields.modelTwin && depth_pass_draws(&slot))
+            if (x1_nmlModelSlotInfo(i, &slot) == 0 && (slot.cull & ZR_CULL_REASONS) == 0 &&
+                slot.layout->fields.modelTwin && depth_pass_draws(&slot))
                 expect(NML_PASS_ALPHA_DEPTH, slot_key(&slot));
         }
         for (i = group->firstSlot; i > group->firstSlot - group->blockCount; i--) {
             NmlEntrySlotInfo slot;
 
-            if (x1_nmlModelSlotInfo(i, &slot) == 0 && slot.layout->fields.modelTwin) {
+            if (x1_nmlModelSlotInfo(i, &slot) == 0 && (slot.cull & ZR_CULL_REASONS) == 0 &&
+                slot.layout->fields.modelTwin) {
                 expect(NML_PASS_ALPHA_COLOR, slot_key(&slot));
                 alpha_slots++;
             }

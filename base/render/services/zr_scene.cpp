@@ -3481,6 +3481,22 @@ uint32_t zr_scene_add_light_set(ZrFrame *f, const ZrSceneLightSet *set) {
     return static_cast<uint32_t>(sets.size());
 }
 
+int zr_scene_cull_block(ZrFrame *f, const ZrViewCamera *camera, const ZrCullBlock *block) {
+    int drawn;
+    ZrSceneStats *stats = f ? &scene_of(f)->stats : nullptr;
+    const uint32_t reasons = block->caller & ZR_CULL_REASONS;
+    if ((camera->flags & (ZR_VIEW_CAMERA_DRAW_ALL | ZR_VIEW_CAMERA_CALLER_CULLS)) == ZR_VIEW_CAMERA_CALLER_CULLS)
+        drawn = reasons == 0;
+    else
+        drawn = 1;
+    if (stats) {
+        stats->blocks_given++;
+        if (!drawn)
+            stats->blocks_hidden++;
+    }
+    return drawn;
+}
+
 void zr_scene_note_depth_write_after_scene(ZrFrame *f) {
     if (Scene *scene = static_cast<Scene *>(zr_frame_scene_slot(f)))
         scene->stats.depth_writes_after_scene++;
@@ -3568,11 +3584,14 @@ void zr_scene_inspector_panel(void *) {
                 stats.triangles_out, stats.triangles_in);
     tip("The items of the last frame's 3D scene: one block of one model each. A triangle does not reach the "
                  "picture when it lies outside the view or faces away.");
-    ImGui::Text("The game culled %u models and %u blocks itself. %u 2D draws wrote depth after the scene.",
-                stats.models_culled_by_caller, stats.blocks_culled_by_caller, stats.depth_writes_after_scene);
-    tip("Models and blocks the game left out because they lay outside every view: they never reach the scene "
-        "renderer. The 2D draws count those into the game picture that write depth after its first scene draw, "
-        "so that the depth at the end of the frame is not the scene's alone.");
+    ImGui::Text("The game's view rule left out %u models and %u blocks. The views drew %u of the %u blocks given "
+                "to them. %u 2D draws wrote depth after the scene.",
+                stats.models_culled_by_caller, stats.blocks_culled_by_caller, stats.blocks_given - stats.blocks_hidden,
+                stats.blocks_given, stats.depth_writes_after_scene);
+    tip("Models and blocks that lay outside the game's own view by the game's rule. They still reach the scene "
+        "renderer, which draws them only in the views of other cameras. The 2D draws count those into the game "
+        "picture that write depth after its first scene draw, so that the depth at the end of the frame is not the "
+        "scene's alone.");
     ImGui::Text("%u of the views' cameras did not follow on from the frame before (%u found by the renderer's own "
                 "check).",
                 stats.camera_cuts, stats.camera_cuts_detected);

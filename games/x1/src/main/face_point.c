@@ -1018,6 +1018,23 @@ s32 x1_nmlModelCalcClip(const Vector4 *model) {
     return 0;
 }
 
+s32 x1_nmlModelCalcClipParts(const Vector4 *model) {
+    const StudioCamera *camera = x1_xglStudioGetActiveCamera();
+
+    if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING)
+        return 0;
+    if (camera != 0) {
+        s32 outside = _ModelCalcClip(model, camera->clipMatrices);
+        s32 occluded = x1_xglCullingCheck(camera, model);
+
+        if (outside != 0)
+            return 1;
+        if (occluded != 0)
+            return 1 | NML_CLIP_OCCLUDED;
+    }
+    return 0;
+}
+
 s32 x1_nmlModelCalcClipNoCulling(const Vector4 *model) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 

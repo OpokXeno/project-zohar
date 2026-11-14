@@ -12,7 +12,10 @@
  *     the map's last entry parts go to a list of their own
  *   - it goes into the non-alpha group unless its material has bit 2, the model is entered
  *     as transparent, its material has both 4 and 0x40000, or its part has a transparency
- *   - non-alpha blocks fill the pool upward from slot 1, alpha blocks downward from slot 4095
+ *   - non-alpha blocks fill the pool upward from slot 1, alpha blocks downward from its last slot.
+ *     A block the view test leaves out stays in its place among them with the reason, and the
+ *     groups count the blocks kept (gameBlockCount) as the original did. The left-out blocks of
+ *     a model without a group of that kind form a group apart
  *   - the group flags follow the request bits of the render status
  *   - the family is ENV for a skinned block and PLAIN otherwise, with point lights ADD_ENV
  *     and ADD, except a map block without normal indices, which stays PLAIN
@@ -37,6 +40,7 @@
 #include "x1_nml.h"
 #include "zohar/zfs.h"
 #include "zohar/zmem.h"
+#include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
 
 #include <math.h>
@@ -52,7 +56,9 @@
 #define BODY_PATH "data\\char\\pc\\kosmos.lex"
 #define FACE_PATH "data\\char\\pc\\kosmos_face.lex"
 #define ARX_MAGIC 0x00585241u
-#define POOL_LAST 4095
+/* The pool's last slot: the original's 4096 slots and the room for the blocks the view test
+ * leaves out among them. */
+#define POOL_LAST 12287
 
 void x1_xglRenderSetReso(int resolution);
 void x1_xglCullingMapInit(void);
@@ -329,19 +335,26 @@ static int expected_family(const FileModel *m, int block, uint32_t status) {
     return skinned ? 1 : 2;
 }
 
-/* Compares the slots of a group with a list of block indices. An alpha group runs
- * downward from its first slot. */
-static void check_group_slots(const FileModel *m, const void *model, int alpha, int first_slot, const int *blocks,
-                              int count, int model_index, uint32_t status) {
+/* Compares the slots of a group with a list of block indices, passing over the slots of blocks
+ * the view test left out. An alpha group runs downward from its first slot. Returns the slot
+ * after the last one compared. */
+static int check_group_slots(const FileModel *m, const void *model, int alpha, int first_slot, const int *blocks,
+                             int count, int model_index, uint32_t status) {
     int index;
+    int number = first_slot;
 
     for (index = 0; index < count; index++) {
         NmlEntrySlotInfo slot;
-        int number = alpha ? first_slot - index : first_slot + index;
 
-        if (x1_nmlModelSlotInfo(number, &slot) != 0) {
-            CHECK(!"the slot is in use");
-            return;
+        for (;;) {
+            if (x1_nmlModelSlotInfo(number, &slot) != 0) {
+                CHECK(!"the slot is in use");
+                return number;
+            }
+            number += alpha ? -1 : 1;
+            if ((slot.cull & ZR_CULL_REASONS) == 0)
+                break;
+            CHECK_INT(slot.modelIndex, model_index);
         }
         CHECK_INT(slot.blockIndex, blocks[index]);
         CHECK(slot.block == (const NmlModelBlock *)((const char *)model + block_offset(m, blocks[index])));
@@ -349,6 +362,7 @@ static void check_group_slots(const FileModel *m, const void *model, int alpha, 
         CHECK(slot.layout == x1_nmlModelEntryLayout(model_index));
         CHECK_INT(slot.family, expected_family(m, blocks[index], status));
     }
+    return number;
 }
 
 /* ---- The camera ---- */
@@ -814,14 +828,14 @@ static void test_character(void *body, void *face, void *texture_set) {
     CHECK_INT(x1_nmlModelGroupCount(1), lists.alpha_count > 0);
     if (x1_nmlModelGroupInfo(0, 0, &group) == 0) {
         CHECK_INT(group.firstSlot, 1);
-        CHECK_INT(group.blockCount, lists.opaque_count);
+        CHECK_INT(group.gameBlockCount, lists.opaque_count);
         CHECK_INT(group.flags, 0);
         CHECK(group.layout == layout);
         check_group_slots(&m, body, 0, group.firstSlot, lists.opaque, lists.opaque_count, 0, 0);
     }
     if (x1_nmlModelGroupInfo(1, 0, &group) == 0) {
         CHECK_INT(group.firstSlot, POOL_LAST);
-        CHECK_INT(group.blockCount, lists.alpha_count);
+        CHECK_INT(group.gameBlockCount, lists.alpha_count);
         check_group_slots(&m, body, 1, group.firstSlot, lists.alpha, lists.alpha_count, 0, 0);
     }
     printf("  in view: %d blocks in the non-alpha group, %d in the alpha group, %d in both\n", lists.opaque_count,
@@ -873,7 +887,7 @@ static void test_character(void *body, void *face, void *texture_set) {
     CHECK_INT(x1_nmlModelGroupCount(0), 0);
     CHECK_INT(x1_nmlModelGroupCount(1), 1);
     if (x1_nmlModelGroupInfo(1, 0, &group) == 0) {
-        CHECK_INT(group.blockCount, lists.alpha_count);
+        CHECK_INT(group.gameBlockCount, lists.alpha_count);
         CHECK_INT(group.flags, expected_group_flags(routing.status));
         check_group_slots(&m, body, 1, group.firstSlot, lists.alpha, lists.alpha_count, 0, routing.status);
     }
@@ -889,7 +903,7 @@ static void test_character(void *body, void *face, void *texture_set) {
     CHECK_INT(enter(body), 0);
     CHECK_INT(x1_nmlModelGroupCount(1), 0);
     if (x1_nmlModelGroupInfo(0, 0, &group) == 0)
-        CHECK_INT(group.blockCount, lists.opaque_count);
+        CHECK_INT(group.gameBlockCount, lists.opaque_count);
 
     /* Point lights choose the point light families. A hidden part leaves its blocks out, a
      * part with a transparency moves its blocks to the alpha group and marks its matrix,
@@ -917,11 +931,11 @@ static void test_character(void *body, void *face, void *texture_set) {
     CHECK_INT(enter(body), 0);
     layout = x1_nmlModelEntryLayout(0);
     if (x1_nmlModelGroupInfo(0, 0, &group) == 0) {
-        CHECK_INT(group.blockCount, lists.opaque_count);
+        CHECK_INT(group.gameBlockCount, lists.opaque_count);
         check_group_slots(&m, body, 0, group.firstSlot, lists.opaque, lists.opaque_count, 0, routing.status);
     }
     if (x1_nmlModelGroupInfo(1, 0, &group) == 0) {
-        CHECK_INT(group.blockCount, lists.alpha_count);
+        CHECK_INT(group.gameBlockCount, lists.alpha_count);
         check_group_slots(&m, body, 1, group.firstSlot, lists.alpha, lists.alpha_count, 0, routing.status);
     }
     if (layout) {
@@ -980,18 +994,16 @@ static void test_character(void *body, void *face, void *texture_set) {
     CHECK_INT(x1_nmlModelGroupCount(0), 1);
     CHECK_INT(x1_nmlModelGroupCount(1), lists.alpha_count + face_lists.alpha_count > 0);
     if (x1_nmlModelGroupInfo(0, 0, &group) == 0) {
-        CHECK_INT(group.blockCount, lists.opaque_count + face_lists.opaque_count);
-        check_group_slots(&m, body, 0, group.firstSlot, lists.opaque, lists.opaque_count, 0, 0);
-        check_group_slots(&f, face, 0, group.firstSlot + lists.opaque_count, face_lists.opaque, face_lists.opaque_count,
-                          1, 0);
+        CHECK_INT(group.gameBlockCount, lists.opaque_count + face_lists.opaque_count);
+        int next = check_group_slots(&m, body, 0, group.firstSlot, lists.opaque, lists.opaque_count, 0, 0);
+        check_group_slots(&f, face, 0, next, face_lists.opaque, face_lists.opaque_count, 1, 0);
     }
     if (x1_nmlModelGroupInfo(1, 0, &group) == 0) {
         CHECK_INT(group.firstSlot, POOL_LAST);
-        CHECK_INT(group.blockCount, lists.alpha_count + face_lists.alpha_count);
+        CHECK_INT(group.gameBlockCount, lists.alpha_count + face_lists.alpha_count);
         if (lists.alpha_count > 0 && face_lists.alpha_count > 0) {
-            check_group_slots(&f, face, 1, group.firstSlot, face_lists.alpha, face_lists.alpha_count, 1, 0);
-            check_group_slots(&m, body, 1, group.firstSlot - face_lists.alpha_count, lists.alpha, lists.alpha_count, 0,
-                              0);
+            int next = check_group_slots(&f, face, 1, group.firstSlot, face_lists.alpha, face_lists.alpha_count, 1, 0);
+            check_group_slots(&m, body, 1, next, lists.alpha, lists.alpha_count, 0, 0);
         }
     }
     printf("  %s behind its body: %d blocks, non-alpha group of %d + %d, alpha group of %d (face) + %d\n", FACE_PATH,
@@ -1057,12 +1069,12 @@ static void test_map(void *map, void *body) {
     CHECK_INT(x1_nmlModelGroupCount(1), lists.alpha_count > 0);
     if (x1_nmlModelGroupInfo(0, 0, &group) == 0) {
         CHECK_INT(group.firstSlot, 1);
-        CHECK_INT(group.blockCount, lists.opaque_count);
+        CHECK_INT(group.gameBlockCount, lists.opaque_count);
         CHECK_INT(group.flags, expected_group_flags(routing.status));
         check_group_slots(&m, map, 0, group.firstSlot, lists.opaque, lists.opaque_count, 0, routing.status);
     }
     if (x1_nmlModelGroupInfo(1, 0, &group) == 0) {
-        CHECK_INT(group.blockCount, lists.alpha_count);
+        CHECK_INT(group.gameBlockCount, lists.alpha_count);
         CHECK_INT(group.flags, expected_group_flags(routing.status));
         check_group_slots(&m, map, 1, group.firstSlot, lists.alpha, lists.alpha_count, 0, routing.status);
     }
@@ -1127,11 +1139,11 @@ static void test_map(void *map, void *body) {
         routing.clip = clip;
         expected_lists(&m, &routing, &lists);
         if (x1_nmlModelGroupInfo(0, 0, &group) == 0) {
-            CHECK_INT(group.blockCount, lists.opaque_count);
+            CHECK_INT(group.gameBlockCount, lists.opaque_count);
             check_group_slots(&m, map, 0, group.firstSlot, lists.opaque, lists.opaque_count, 0, routing.status);
         }
         if (lists.alpha_count > 0 && x1_nmlModelGroupInfo(1, 0, &group) == 0) {
-            CHECK_INT(group.blockCount, lists.alpha_count);
+            CHECK_INT(group.gameBlockCount, lists.alpha_count);
             check_group_slots(&m, map, 1, group.firstSlot, lists.alpha, lists.alpha_count, 0, routing.status);
         }
         printf("  view test from z = %d: %d blocks inside by a wide margin, %d outside, %d near the edge, %d of %d "
@@ -1156,7 +1168,41 @@ static void test_map(void *map, void *body) {
     CHECK_INT(routed, 0);
     CHECK_INT(x1_nmlModelGroupCount(0), 0);
     CHECK_INT(x1_nmlModelGroupCount(1), 0);
-    printf("  off screen: %d blocks kept, %d groups\n", routed, x1_nmlModelGroupCount(0) + x1_nmlModelGroupCount(1));
+    /* The blocks are still handed down: in groups apart, each with its reason, for other views. */
+    memset(&routing, 0, sizeof(routing));
+    routing.status = RENDER_MAP_ENTRY;
+    expected_lists(&m, &routing, &lists);
+    {
+        int out_blocks = 0;
+        int alpha;
+
+        for (alpha = 0; alpha < 2; alpha++) {
+            int g;
+
+            CHECK_INT(x1_nmlModelOutGroupCount(alpha), (alpha ? lists.alpha_count : lists.opaque_count) > 0);
+            for (g = 0; g < x1_nmlModelOutGroupCount(alpha); g++) {
+                NmlEntryGroupInfo info;
+                int i;
+
+                CHECK_INT(x1_nmlModelOutGroupInfo(alpha, g, &info), 0);
+                CHECK_INT(info.gameBlockCount, 0);
+                CHECK_INT(info.blockCount, alpha ? lists.alpha_count : lists.opaque_count);
+                for (i = 0; i < info.blockCount; i++) {
+                    NmlEntrySlotInfo slot;
+
+                    if (x1_nmlModelSlotInfo(alpha ? info.firstSlot - i : info.firstSlot + i, &slot) != 0) {
+                        CHECK(!"the slot is in use");
+                        break;
+                    }
+                    CHECK_INT(slot.cull, ZR_CULL_TESTED | ZR_CULL_BOUNDS);
+                    CHECK_INT(slot.blockIndex, alpha ? lists.alpha[i] : lists.opaque[i]);
+                    out_blocks++;
+                }
+            }
+        }
+        printf("  off screen: %d blocks kept, %d groups, %d blocks handed down apart\n", routed,
+               x1_nmlModelGroupCount(0) + x1_nmlModelGroupCount(1), out_blocks);
+    }
 
     /* The sort. The map and four transparent characters at different distances, two of
      * them at the same place, one moved by a sort offset. Then the last entry blocks. */
@@ -1279,7 +1325,7 @@ static void test_map(void *map, void *body) {
         for (index = 0; index < lists.last_count; index++) {
             if (x1_nmlModelGroupInfo(1, entries + index, &group) != 0)
                 break;
-            CHECK_INT(group.blockCount, 1);
+            CHECK_INT(group.gameBlockCount, 1);
             CHECK(group.sortDistance == 0.0f);
             CHECK_INT(group.flags, expected_group_flags(RENDER_MAP_ENTRY));
             check_group_slots(&m, map, 1, group.firstSlot, &lists.last[index], 1, 0, RENDER_MAP_ENTRY);

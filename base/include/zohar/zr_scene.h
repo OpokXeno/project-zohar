@@ -172,7 +172,14 @@ int zr_model_bind(ZrModel *model, ZrTextureSet *set);
  * jump, a switch of cameras, a new place or a new battle). The scene service compares a view's
  * camera with that of the same id in the frame before and treats it as cut also when the caller
  * did not say so but the camera turned or moved too far for one frame (zr_scene_view_continues). */
-enum { ZR_VIEW_CAMERA_VALID = 1 }; /* the projection's fields below are known */
+enum {
+    ZR_VIEW_CAMERA_VALID = 1, /* the projection's fields below are known */
+    /* The caller's own view rule ran for this camera: the scene draws exactly the blocks the
+     * caller kept for it (zr_scene_cull_block). */
+    ZR_VIEW_CAMERA_CALLER_CULLS = 2,
+    /* Every block is drawn, whatever its bounds: a debug view that shows what any camera leaves out. */
+    ZR_VIEW_CAMERA_DRAW_ALL = 4
+};
 typedef struct ZrViewCamera {
     uint32_t id;
     uint32_t cut;
@@ -340,6 +347,28 @@ typedef struct ZrSceneLightSet {
  * UV scroll of the file, a transparency of 1, the default state and no matrices or lights. */
 void zr_draw_item_default(ZrDrawItem *item, ZrModel *model, ZrTextureSet *set, uint32_t block);
 
+/* ---- Which blocks a view draws ----
+ *
+ * The caller hands every block of the scene to the view's test, also the blocks its own view
+ * rule leaves out for its own camera, with the reasons that rule gave. The scene decides per view
+ * (zr_scene_cull_block): for the camera the caller's rule ran for it keeps exactly the blocks the
+ * caller kept, so that the picture is the caller's, and any other camera draws every block. A
+ * block a view does not draw costs the test alone. */
+enum {
+    ZR_CULL_MODEL = 1u << 0,    /* the bounds of the whole model lie outside the camera's view */
+    ZR_CULL_BOUNDS = 1u << 1,   /* the block's own bounds lie outside */
+    ZR_CULL_JOINTS = 1u << 2,   /* every joint of a skinned block lies outside */
+    ZR_CULL_OCCLUDED = 1u << 3, /* behind one of the caller's occlusion volumes, valid for its camera alone */
+    ZR_CULL_WINDOW = 1u << 4,   /* outside this view's window, where the caller draws several windows */
+    ZR_CULL_REASON_COUNT = 5,
+    ZR_CULL_REASONS = (1u << ZR_CULL_REASON_COUNT) - 1,
+    ZR_CULL_TESTED = 1u << 8 /* the caller tested the block's own bounds: kept unless a reason is set */
+};
+typedef struct ZrCullBlock {
+    float sphere[4]; /* a sphere around the block in the world: centre and radius */
+    uint32_t caller; /* ZR_CULL_ bits of the caller's rule for its camera */
+} ZrCullBlock;
+
 /* Where an item's vertex stage ran (ZrSceneItemRecord.stage, ZrSceneStats.items_by_stage): on
  * the processor because the frame's stage is the processor's, on the card, or on the processor
  * although the card was asked, by the rule that kept it there. */
@@ -384,8 +413,8 @@ typedef struct ZrSceneStats {
     uint64_t card_array_bytes;    /* the model arrays held for the card, at the end of the frame */
     uint64_t card_param_bytes;    /* the parameter tables of the frame, in bytes */
     uint32_t items_by_stage[ZR_ITEM_STAGE_COUNT]; /* items drawn, by where their stage ran */
-    /* What the caller left out of the frame because it lay outside every view, as it reported
-     * with zr_scene_note_culled: whole models, and single blocks of models it drew. */
+    /* What the caller's own view rule found outside every view of its camera, as it reported with
+     * zr_scene_note_culled: whole models, and single blocks of models it drew. */
     uint32_t models_culled_by_caller, blocks_culled_by_caller;
     /* 2D draws into the game target that write depth after the frame's first scene draw there.
      * Depth read after such a draw is not the scene's alone. */
@@ -399,6 +428,8 @@ typedef struct ZrSceneStats {
      * on, a view without a camera, the silhouette). Of the first two, the items whose vertices
      * did not move. */
     uint32_t items_matched, items_camera_only, items_without_previous, items_still;
+    /* Blocks given to zr_scene_cull_block, and of them those not drawn in their view. */
+    uint32_t blocks_given, blocks_hidden;
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
@@ -416,14 +447,20 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count);
 void zr_scene_end_view(ZrFrame *f);
 /* The counters of the frame, for the render inspector. Call before the frame is submitted. */
 void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
-/* Adds to the frame's counters the models and blocks the caller culled itself and so never
- * handed to zr_scene_draw. Only counted: nothing is drawn or left out by it. */
+/* Adds to the frame's counters the models and blocks the caller's own view rule found outside
+ * the view of its camera. Only counted: what is drawn is decided by zr_scene_cull_block. */
 void zr_scene_note_culled(ZrFrame *f, uint32_t models, uint32_t blocks);
 /* Enters a light set into the frame's table and returns its number for ZrDrawItem.light_set: 1
  * for the first set of the frame, the number of an equal set entered before, 0 when the table
  * holds ZR_SCENE_LIGHT_SET_LIMIT sets already. The set is copied. */
 #define ZR_SCENE_LIGHT_SET_LIMIT 256
 uint32_t zr_scene_add_light_set(ZrFrame *f, const ZrSceneLightSet *set);
+/* 1 when the view of this camera draws the block, 0 when it does not. The camera is the one the
+ * view is or will be opened with (ZrViewParams.camera). With ZR_VIEW_CAMERA_CALLER_CULLS and
+ * without ZR_VIEW_CAMERA_DRAW_ALL a block is drawn exactly when the caller gave no reason against
+ * it. Every other camera draws every block. Counted in the frame's statistics. For the thread
+ * that builds the frame. */
+int zr_scene_cull_block(ZrFrame *f, const ZrViewCamera *camera, const ZrCullBlock *block);
 
 /* ---- Where the vertex stage runs ----
  *

@@ -86,6 +86,11 @@ enum NmlBlend {
 typedef struct NmlBlockGroup {
     short firstBlock;
     short blockCount;
+    /* Of blockCount, the blocks the entry's view rule keeps for the game's camera: the
+     * original's count. The others are drawn only in other views (nml_model_set.c). */
+    short gameBlockCount;
+    /* Whether the view being flushed draws any block of the group, by kind of pass (NML_DRAW_). */
+    unsigned short draw;
     float sortDistance; /* alpha groups only */
     u32 flags;
     struct {
@@ -235,6 +240,7 @@ int x1_nmlModelBlockFamily(const NmlModelBlock *block, const LayoutStore *layout
 typedef struct NmlEntryGroupInfo {
     int firstSlot; /* first block slot. An alpha group runs downward from it */
     int blockCount;
+    int gameBlockCount; /* of blockCount, the blocks the entry's view rule keeps */
     float sortDistance;
     u32 flags; /* enum NmlGroupFlag */
     const LayoutStore *layout;
@@ -245,7 +251,8 @@ typedef struct NmlEntrySlotInfo {
     int blockIndex; /* index of the block in its model */
     int modelIndex; /* index of the entered model */
     const LayoutStore *layout;
-    int family; /* enum NmlMicrocode, outside the shadow passes */
+    int family;        /* enum NmlMicrocode, outside the shadow passes */
+    unsigned int cull; /* what the entry's view rule says of the block (ZR_CULL_ of zohar/zr_scene.h) */
 } NmlEntrySlotInfo;
 
 int x1_nmlModelEntryCount(void);
@@ -253,6 +260,10 @@ const LayoutStore *x1_nmlModelEntryLayout(int modelIndex);
 /* alpha 0: the non-alpha groups. alpha 1: the alpha groups. */
 int x1_nmlModelGroupCount(int alpha);
 int x1_nmlModelGroupInfo(int alpha, int groupIndex, NmlEntryGroupInfo *out);
+/* The groups of blocks the entry's view rule left out, of models without a group of that kind
+ * otherwise, which only views of other cameras draw. */
+int x1_nmlModelOutGroupCount(int alpha);
+int x1_nmlModelOutGroupInfo(int alpha, int groupIndex, NmlEntryGroupInfo *out);
 int x1_nmlModelSlotInfo(int slot, NmlEntrySlotInfo *out);
 /* Blocks waiting in the map's last entry list. */
 int x1_nmlModelLastEntryCount(void);

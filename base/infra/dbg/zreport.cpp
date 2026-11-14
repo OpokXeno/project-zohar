@@ -342,6 +342,8 @@ void write_draw(ZreportWriter *w, const ZrSceneStats &stats) {
     zreport_uint(w, "untextured_runs", stats.untextured_runs);
     zreport_uint(w, "models_culled_by_caller", stats.models_culled_by_caller);
     zreport_uint(w, "blocks_culled_by_caller", stats.blocks_culled_by_caller);
+    zreport_uint(w, "blocks_given", stats.blocks_given);
+    zreport_uint(w, "blocks_hidden", stats.blocks_hidden);
     zreport_uint(w, "depth_writes_after_scene", stats.depth_writes_after_scene);
     zreport_begin_array(w, "items_by_family", 0);
     for (int i = 0; i < ZR_FAMILY_COUNT; i++)

@@ -439,21 +439,88 @@ static NmlDirectRecord s_aDirect[NML_DIRECT_MAX];
 
 /*
  * The block pool: non-alpha blocks upward from slot 1, alpha blocks downward
- * from the last slot. Three parallel arrays give a slot's block, the index of
- * the block in its model and the index of the entered model.
+ * from the last slot. Parallel arrays give a slot's block, the index of the
+ * block in its model, the index of the entered model, what the entry's view
+ * rule says about the block (ZR_CULL_ bits) and a sphere around it in the world.
+ *
+ * The pool holds every block of an entered model, also those the view rule of
+ * the entry leaves out for the game's camera, which the original dropped. The
+ * scene's view test decides per view which blocks are drawn (nml_cull_census):
+ * for the game's own camera exactly those the rule kept. The groups and the
+ * limits stay those of the original, counted in the blocks the rule keeps
+ * (s_nGameBlocks, s_nGameBlocksAlpha, the groups' gameBlockCount), so that the
+ * game's own view draws the same blocks in the same groups and order:
+ *   - a left-out block of a model whose blocks of the same kind go to a group
+ *     (blocks the rule kept, or a group the model joins) is stored beside them
+ *     in that group, in its place in the model's order;
+ *   - the left-out blocks of a model that has no group of that kind otherwise
+ *     form a group of their own in a region and a group list apart
+ *     (s_aOutAlphaGroup, s_aOutNonAlphaGroup), which the game's own view never
+ *     walks.
  */
-static NmlModelBlock *s_apBlock[NML_BLOCK_POOL_SIZE];
+#define NML_BLOCK_MIXED_ROOM 8192
+#define NML_BLOCK_MAIN_SLOTS (NML_BLOCK_POOL_SIZE + NML_BLOCK_MIXED_ROOM)
+#define NML_BLOCK_MAIN_LAST (NML_BLOCK_MAIN_SLOTS - 1)
+#define NML_BLOCK_OUT_ROOM 8192
+#define NML_BLOCK_SLOTS (NML_BLOCK_MAIN_SLOTS + NML_BLOCK_OUT_ROOM)
+#define NML_BLOCK_OUT_LAST (NML_BLOCK_SLOTS - 1)
+_Static_assert(NML_BLOCK_SLOTS <= 32767, "a group's first slot is a short");
 
-static unsigned short s_aBlockIndex[NML_BLOCK_POOL_SIZE];
+static NmlModelBlock *s_apBlock[NML_BLOCK_SLOTS];
 
-static unsigned short s_aBlockLayout[NML_BLOCK_POOL_SIZE];
+static unsigned short s_aBlockIndex[NML_BLOCK_SLOTS];
 
-/* The map's last entry list, with the same three values per block. */
-static NmlModelBlock *s_apBlockLast[32];
+static unsigned short s_aBlockLayout[NML_BLOCK_SLOTS];
 
-static unsigned short s_aBlockIndexLast[32];
+static unsigned short s_aBlockCull[NML_BLOCK_SLOTS];
 
-static unsigned short s_aBlockLayoutLast[32];
+static Vector4 s_aBlockSphere[NML_BLOCK_SLOTS];
+
+/* Per slot, which passes of the view being flushed draw the block, from nml_cull_census: the
+ * shading passes, the group's presence in them, and the other passes (projected textures and
+ * shadows), which the original's culls of a whole model and of a window did not stop. */
+enum { NML_DRAW_COLOR = 1, NML_DRAW_GROUP = 2, NML_DRAW_OTHER = 4 };
+static unsigned char s_aBlockDraw[NML_BLOCK_SLOTS];
+
+/* The blocks the rule keeps, in the original's counts, and the blocks it leaves out that are
+ * stored among them. */
+static int s_nGameBlocks = 1;
+static int s_nGameBlocksAlpha = 0;
+static int s_nMixedBlocks = 0;
+/* The region of the groups of left-out blocks alone: non-alpha upward from its first slot,
+ * alpha downward from its last. */
+static int s_nOutBlocks = 0;
+static int s_nOutBlocksAlpha = 0;
+
+/* The map's last entry list, with the same values per block. 32 places hold the blocks the
+ * rule keeps, as in the original, the others those it leaves out. */
+#define NML_LAST_ENTRY_MAX 32
+#define NML_LAST_ENTRY_SLOTS 256
+
+static NmlModelBlock *s_apBlockLast[NML_LAST_ENTRY_SLOTS];
+
+static unsigned short s_aBlockIndexLast[NML_LAST_ENTRY_SLOTS];
+
+static unsigned short s_aBlockLayoutLast[NML_LAST_ENTRY_SLOTS];
+
+static unsigned short s_aBlockCullLast[NML_LAST_ENTRY_SLOTS];
+
+static Vector4 s_aBlockSphereLast[NML_LAST_ENTRY_SLOTS];
+
+static int s_nGameBlocksAlphaLast = 0;
+
+/* The groups of left-out blocks alone (see the pool), and of them the alpha groups sorted by
+ * their distance, before the last entry list's. */
+#define NML_OUT_GROUP_MAX (NML_MODEL_MAX + NML_LAST_ENTRY_SLOTS)
+static NmlBlockGroup s_aOutAlphaGroup[NML_OUT_GROUP_MAX];
+static NmlBlockGroup s_aOutNonAlphaGroup[NML_MODEL_MAX];
+static int s_nOutAlphaGroup = 0;
+static int s_nOutAlphaGroupSorted = 0;
+static int s_nOutNonAlphaGroup = 0;
+static int s_nAlphaGroupSorted = 0;
+/* The alpha groups in the order the flush walks them (nml_alpha_order). */
+static NmlBlockGroup *s_apAlphaOrder[NML_GROUP_MAX + NML_OUT_GROUP_MAX];
+static int s_nAlphaOrder = 0;
 
 static LayoutStore *s_apModelLayout[NML_MODEL_MAX];
 
@@ -461,14 +528,8 @@ static Vector4 s_inMulColor;
 
 static NmlBlockGroup s_aNonAlphaGroup[NML_GROUP_MAX];
 
-/* Work arrays of the face model's move inside its parent's alpha group. */
+/* The original's bound on the blocks of a face model moved inside its parent's alpha group. */
 #define NML_FACE_SAVE_MAX 256
-
-static unsigned short s_aBLsave[NML_FACE_SAVE_MAX];
-
-static unsigned short s_aBIsave[NML_FACE_SAVE_MAX];
-
-static NmlModelBlock *s_aBPsave[NML_FACE_SAVE_MAX];
 
 static float s_aTexOffset[2];
 
@@ -718,6 +779,110 @@ static void nml_target_apply(void) {
     s_flush.targetOpen = s_flush.target;
 }
 
+/* The camera of the view a studio camera draws: its record (x1_xglCameraViewParams), with the
+ * game's own view rule marked as having run for it. The port's free camera draws another camera
+ * than the one the rule ran for, and its switch "no culling" draws every block. */
+static void nml_view_camera(const StudioCamera *camera, int viewport, ZrViewParams *view) {
+    x1_xglCameraViewParams(camera, x1_xglStudioActiveCameraId(viewport), view);
+    if (x1_freecam_game_camera((StudioCamera *)camera) == camera) {
+        view->camera.flags |= ZR_VIEW_CAMERA_CALLER_CULLS;
+    } else if (x1_freecam_draw_switches & ZDBG_FREECAM_NO_CULLING) {
+        view->camera.flags |= ZR_VIEW_CAMERA_DRAW_ALL;
+    }
+}
+
+/* The non-alpha groups the flush walks: the entry's, then those of left-out blocks alone. */
+static int nml_non_alpha_group_count(void) {
+    return s_nNonAlphaGroup + s_nOutNonAlphaGroup;
+}
+
+static NmlBlockGroup *nml_non_alpha_group(int index) {
+    return index < s_nNonAlphaGroup ? &s_aNonAlphaGroup[index] : &s_aOutNonAlphaGroup[index - s_nNonAlphaGroup];
+}
+
+/* The alpha groups in the order the flush walks them: the sorted groups of the entry and those
+ * of left-out blocks alone, merged far to near (the entry's first at equal distances), then the
+ * groups of the last entry list, the entry's first. Left-out blocks are drawn in no view whose
+ * camera the entry's rule ran for, so for that view the order is the original's. */
+static void nml_alpha_order(void) {
+    int main = 0;
+    int out = 0;
+    int index;
+
+    s_nAlphaOrder = 0;
+    while (main < s_nAlphaGroupSorted || out < s_nOutAlphaGroupSorted) {
+        if (out >= s_nOutAlphaGroupSorted ||
+            (main < s_nAlphaGroupSorted &&
+             x1_console_le(s_aOutAlphaGroup[out].sortDistance, s_aAlphaGroup[main].sortDistance))) {
+            s_apAlphaOrder[s_nAlphaOrder++] = &s_aAlphaGroup[main++];
+        } else {
+            s_apAlphaOrder[s_nAlphaOrder++] = &s_aOutAlphaGroup[out++];
+        }
+    }
+    for (index = s_nAlphaGroupSorted; index < s_nAlphaGroup; index++) {
+        s_apAlphaOrder[s_nAlphaOrder++] = &s_aAlphaGroup[index];
+    }
+    for (index = s_nOutAlphaGroupSorted; index < s_nOutAlphaGroup; index++) {
+        s_apAlphaOrder[s_nAlphaOrder++] = &s_aOutAlphaGroup[index];
+    }
+}
+
+/* Which passes of a viewport's view draw each block of a group, by the scene's test of the view
+ * (zr_scene_cull_block): the entry's reasons for the block, the original's cull of the whole
+ * model for the shading passes of its group, and the original's cull of a window for the
+ * shading passes of a block when several windows are drawn. */
+static void nml_cull_census_group(NmlBlockGroup *group, int step, int viewport, const ZrViewCamera *camera) {
+    int index;
+    int count;
+
+    group->draw = 0;
+    for (count = 0, index = group->firstBlock; count < group->blockCount; count++, index += step) {
+        LayoutStore *layout = s_apModelLayout[s_aBlockLayout[index]];
+        unsigned int entry = s_aBlockCull[index];
+        unsigned int shown = entry | ((group->flags & NML_GROUP_CULLED) != 0 ? ZR_CULL_MODEL : 0);
+        unsigned int color = shown;
+        ZrCullBlock block;
+        unsigned char draw;
+
+        if (s_nAnotherStudio != 0 && (layout->fields.viewportFlags[viewport] != 0 ||
+                                      ((layout->fields.clipMasks[viewport] >> viewport) & 1) != 0)) {
+            color |= ZR_CULL_WINDOW;
+        }
+        memcpy(block.sphere, &s_aBlockSphere[index], sizeof(block.sphere));
+        block.caller = color;
+        draw =
+            zr_scene_cull_block(s_flush.frame, camera, &block) ? NML_DRAW_COLOR | NML_DRAW_GROUP | NML_DRAW_OTHER : 0;
+        if (shown != color) {
+            block.caller = shown;
+            draw = (unsigned char)((draw & NML_DRAW_COLOR) |
+                                   (zr_scene_cull_block(s_flush.frame, camera, &block) ? NML_DRAW_GROUP | NML_DRAW_OTHER
+                                                                                       : 0));
+        }
+        if (entry != shown) {
+            block.caller = entry;
+            draw = (unsigned char)((draw & (NML_DRAW_COLOR | NML_DRAW_GROUP)) |
+                                   (zr_scene_cull_block(s_flush.frame, camera, &block) ? NML_DRAW_OTHER : 0));
+        }
+        s_aBlockDraw[index] = draw;
+        group->draw |= draw;
+    }
+}
+
+/* Runs the view's test over every block of the groups for a viewport, before its passes. */
+static void nml_cull_census(int viewport, const StudioCamera *camera) {
+    ZrViewParams view;
+    int index;
+
+    memset(&view, 0, sizeof(view));
+    nml_view_camera(camera, viewport, &view);
+    for (index = 0; index < nml_non_alpha_group_count(); index++) {
+        nml_cull_census_group(nml_non_alpha_group(index), 1, viewport, &view.camera);
+    }
+    for (index = 0; index < s_nAlphaOrder; index++) {
+        nml_cull_census_group(s_apAlphaOrder[index], -1, viewport, &view.camera);
+    }
+}
+
 /* A view with this clip matrix: over the camera's screen (kind 1), or, for the silhouette
  * pass (kind 2), with the projection matrix alone. The layout's projection matrix ends in
  * the scale and the offset of the texture area's drawing coordinates (the screen vectors of
@@ -740,7 +905,7 @@ static void nml_view_open(int kind, const float *clip) {
         }
     } else if (camera != 0) {
         /* The camera apart: its view and projection, its studio and slot, and the game's cuts. */
-        x1_xglCameraViewParams(camera, x1_xglStudioActiveCameraId(s_flush.viewport), &view);
+        nml_view_camera(camera, s_flush.viewport, &view);
     }
     view.draw_origin[0] = 2048.0f - ZR_GAME_WIDTH / 2;
     view.draw_origin[1] = 2048.0f - ZR_GAME_HEIGHT / 2;
@@ -2217,6 +2382,8 @@ static void CONSTRUCT_CIRCLR_SHADOW(void) {
 static void CONSTRUCT_ALPHA_GROUP(void) {
     s_nAlphaGroup = 0;
     s_nNonAlphaGroup = 0;
+    s_nOutAlphaGroup = 0;
+    s_nOutNonAlphaGroup = 0;
 }
 
 static void INIT_ALPHA_GROUP(void) {
@@ -2226,6 +2393,8 @@ static void INIT_ALPHA_GROUP(void) {
 static void FLUSH_ALPHA_GROUP(void) {
     s_nAlphaGroup = 0;
     s_nNonAlphaGroup = 0;
+    s_nOutAlphaGroup = 0;
+    s_nOutNonAlphaGroup = 0;
 }
 
 static void CLEAR_PROREAL(NmlProRealState *proReal) {
@@ -2322,9 +2491,15 @@ static void CONSTRUCT_MODELSYSTEM(void) {
     x1_g_aSubWindow[0] = primaryWindow;
     s_nModel = 0;
     s_nBlocks = initialBlockCount;
+    s_nGameBlocks = initialBlockCount;
     s_nDirect = 0;
     s_nBlocksAlpha = 0;
+    s_nGameBlocksAlpha = 0;
+    s_nMixedBlocks = 0;
+    s_nOutBlocks = 0;
+    s_nOutBlocksAlpha = 0;
     s_nBlocksAlphaLast = 0;
+    s_nGameBlocksAlphaLast = 0;
     s_nAnotherStudio = 0;
     s_nUseStealth = 0;
     s_nUseGnosys = 0;
@@ -2362,7 +2537,13 @@ static void FLUSH_MODELSYSTEM(void) {
     s_nCulledBlocks = 0;
     s_nDirect = 0;
     s_nBlocksAlpha = 0;
+    s_nGameBlocks = 1;
+    s_nGameBlocksAlpha = 0;
+    s_nMixedBlocks = 0;
+    s_nOutBlocks = 0;
+    s_nOutBlocksAlpha = 0;
     s_nBlocksAlphaLast = 0;
+    s_nGameBlocksAlphaLast = 0;
     s_nAnotherStudio = 0;
     s_nUseStealth = 0;
     s_nUseGnosys = 0;
@@ -3565,8 +3746,25 @@ void x1_nmlModelDirectSendXtx(int modelId, void *data) {
     }
 }
 
+static void set_group_flags(const LayoutStore *layout, u32 *status);
+
+/* The group flags of a layout's render_status. */
+static u32 group_status_of(const LayoutStore *layout) {
+    u32 status = 0;
+
+    set_group_flags(layout, &status);
+    return status;
+}
+
 /* Builds the group flags from render_status and sets s_nUseZwrite when the Z-write bit is set. */
 static void set_group_status(LayoutStore *layout, u32 *status) {
+    set_group_flags(layout, status);
+    if (layout->fields.render_status & NML_RENDER_ZWRITE) {
+        s_nUseZwrite = 1;
+    }
+}
+
+static void set_group_flags(const LayoutStore *layout, u32 *status) {
     *status = 0;
     if (layout->fields.render_status & NML_RENDER_FOG) {
         *status = NML_GROUP_FOG;
@@ -3603,43 +3801,66 @@ static void set_group_status(LayoutStore *layout, u32 *status) {
     }
     if (layout->fields.render_status & NML_RENDER_ZWRITE) {
         *status |= NML_GROUP_ZWRITE;
-        s_nUseZwrite = 1;
     }
 }
 
-static void AlphaGroupSortEntry(const Vector4 *position) {
+/* The sort distance of an alpha group with this position. */
+static float alpha_group_sort_distance(const Vector4 *position) {
     StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(x1_s_inLayout.fields.window);
     float distance = 0.0f;
     if (camera != 0) {
         distance = _VectorLengthSQ(&camera->position.vector, position);
     }
-    s_aAlphaGroup[s_nAlphaGroup].sortDistance = x1_console_add(distance, s_fSortOffset);
+    return x1_console_add(distance, s_fSortOffset);
+}
+
+static void AlphaGroupSortEntry(const Vector4 *position) {
+    s_aAlphaGroup[s_nAlphaGroup].sortDistance = alpha_group_sort_distance(position);
 }
 
 /* Moves the saved last-entry blocks into the alpha block pool, one alpha group per block while the group limit allows.
- */
+ * A block the view rule left out becomes a group of its own among the groups of left-out blocks. */
 static void AlphaGroupLastEntry(void) {
     int index;
 
+    s_nAlphaGroupSorted = s_nAlphaGroup;
+    s_nOutAlphaGroupSorted = s_nOutAlphaGroup;
     for (index = 0; index < s_nBlocksAlphaLast; ++index) {
-        if (s_nBlocksAlpha + s_nBlocks < NML_BLOCK_POOL_LAST && s_nAlphaGroup < NML_GROUP_LIMIT) {
-            int groupIndex = s_nAlphaGroup;
-            int slot = NML_BLOCK_POOL_LAST - s_nBlocksAlpha;
-            LayoutStore *modelLayout = s_apModelLayout[s_aBlockLayoutLast[index]];
+        LayoutStore *modelLayout = s_apModelLayout[s_aBlockLayoutLast[index]];
+        NmlBlockGroup *group;
+        int slot;
 
-            s_apBlock[slot] = s_apBlockLast[index];
-            s_aBlockIndex[slot] = s_aBlockIndexLast[index];
-            s_aBlockLayout[slot] = s_aBlockLayoutLast[index];
-            s_aAlphaGroup[groupIndex].firstBlock = (short)slot;
-            s_aAlphaGroup[groupIndex].blockCount = 1;
+        if (s_aBlockCullLast[index] & ZR_CULL_REASONS) {
+            if (s_nOutBlocks + s_nOutBlocksAlpha >= NML_BLOCK_OUT_ROOM || s_nOutAlphaGroup >= NML_OUT_GROUP_MAX) {
+                continue;
+            }
+            slot = NML_BLOCK_OUT_LAST - s_nOutBlocksAlpha++;
+            group = &s_aOutAlphaGroup[s_nOutAlphaGroup++];
+            group->gameBlockCount = 0;
+            group->flags = group_status_of(modelLayout);
+        } else {
+            if (!(s_nGameBlocksAlpha + s_nGameBlocks < NML_BLOCK_POOL_LAST && s_nAlphaGroup < NML_GROUP_LIMIT)) {
+                continue;
+            }
+            slot = NML_BLOCK_MAIN_LAST - s_nBlocksAlpha;
+            group = &s_aAlphaGroup[s_nAlphaGroup];
             s_nBlocksAlpha++;
-            s_aAlphaGroup[groupIndex].sortDistance = 0.0f;
+            s_nGameBlocksAlpha++;
+            group->gameBlockCount = 1;
             /* The original left the owner of the group as the slot's last
              * user had set it. The flush reads the block's own layout. */
-            s_aAlphaGroup[groupIndex].owner.layout = modelLayout;
-            set_group_status(modelLayout, &s_aAlphaGroup[groupIndex].flags);
+            set_group_status(modelLayout, &group->flags);
             ++s_nAlphaGroup;
         }
+        s_apBlock[slot] = s_apBlockLast[index];
+        s_aBlockIndex[slot] = s_aBlockIndexLast[index];
+        s_aBlockLayout[slot] = s_aBlockLayoutLast[index];
+        s_aBlockCull[slot] = s_aBlockCullLast[index];
+        s_aBlockSphere[slot] = s_aBlockSphereLast[index];
+        group->firstBlock = (short)slot;
+        group->blockCount = 1;
+        group->sortDistance = 0.0f;
+        group->owner.layout = modelLayout;
     }
 }
 
@@ -3653,15 +3874,14 @@ static void AlphaGroupLastEntry(void) {
  * orders every bit pattern: with the host's, a NaN distance made a pair that
  * swapped on every walk, and the sort never ended.
  */
-static void AlphaGroupSort(void) {
-    int count = s_nAlphaGroup;
+static void alpha_group_sort(NmlBlockGroup *groups, int count) {
     int swaps;
 
     if (count < 2) {
         return;
     }
     do {
-        NmlBlockGroup *group = s_aAlphaGroup;
+        NmlBlockGroup *group = groups;
         int remaining = count - 1;
 
         swaps = 0;
@@ -3680,6 +3900,12 @@ static void AlphaGroupSort(void) {
             remaining--;
         } while (remaining != 0);
     } while (swaps != 0);
+}
+
+/* The alpha groups, and apart from them the groups of left-out blocks for the other views. */
+static void AlphaGroupSort(void) {
+    alpha_group_sort(s_aAlphaGroup, s_nAlphaGroup);
+    alpha_group_sort(s_aOutAlphaGroup, s_nOutAlphaGroup);
 }
 
 static int is_shadow_map_parts(const LayoutStore *layout, int partId) {
@@ -4491,7 +4717,7 @@ static void nmlModelCalcEntryPartsClip(NmlModel *model, LayoutStore *layout) {
                                 (layout->fields.weightedMatrices + block->matrixIndices[0] - 1)->matrix,
                                 &block->clipBounds);
                 x1__ApplyMatrix(&partClipBounds, layout->fields.place, &partClipBounds);
-                layout->fields.clipMasks[partIndex] = (unsigned char)x1_nmlModelCalcClip(&partClipBounds);
+                layout->fields.clipMasks[partIndex] = (unsigned char)x1_nmlModelCalcClipParts(&partClipBounds);
             } else {
                 int weightedIndex = 0;
                 unsigned char passingCount = 0;
@@ -4575,11 +4801,123 @@ static LayoutStore *entry_copy_layout(void) {
     return x1_nml_frame_copy(&x1_s_inLayout, sizeof(x1_s_inLayout));
 }
 
-/* Stores a block in a slot of the pool. */
-static void entry_store_block(int slot, NmlModelBlock *block, int blockIndex) {
+/* Stores a block in a slot of the pool, with what the view rule said of it and its sphere. */
+static void entry_store_block(int slot, NmlModelBlock *block, int blockIndex, unsigned int cull,
+                              const Vector4 *sphere) {
     s_apBlock[slot] = block;
     s_aBlockIndex[slot] = (unsigned short)blockIndex;
     s_aBlockLayout[slot] = (unsigned short)s_nModel;
+    s_aBlockCull[slot] = (unsigned short)cull;
+    s_aBlockSphere[slot] = *sphere;
+}
+
+static void slot_swap(int first, int second) {
+    NmlModelBlock *block = s_apBlock[first];
+    unsigned short blockIndex = s_aBlockIndex[first];
+    unsigned short layout = s_aBlockLayout[first];
+    unsigned short cull = s_aBlockCull[first];
+    Vector4 sphere = s_aBlockSphere[first];
+
+    s_apBlock[first] = s_apBlock[second];
+    s_aBlockIndex[first] = s_aBlockIndex[second];
+    s_aBlockLayout[first] = s_aBlockLayout[second];
+    s_aBlockCull[first] = s_aBlockCull[second];
+    s_aBlockSphere[first] = s_aBlockSphere[second];
+    s_apBlock[second] = block;
+    s_aBlockIndex[second] = blockIndex;
+    s_aBlockLayout[second] = layout;
+    s_aBlockCull[second] = cull;
+    s_aBlockSphere[second] = sphere;
+}
+
+static void slots_reverse(int low, int high) {
+    while (low < high) {
+        slot_swap(low++, high--);
+    }
+}
+
+/* Turns the slots first to first + count - 1 so that the slot first + by comes first. */
+static void slots_rotate(int first, int count, int by) {
+    slots_reverse(first, first + by - 1);
+    slots_reverse(first + by, first + count - 1);
+    slots_reverse(first, first + count - 1);
+}
+
+/* Copies count slots from source to destination, which do not overlap. */
+static void slots_copy(int destination, int source, int count) {
+    int index;
+
+    for (index = 0; index < count; index++) {
+        s_apBlock[destination + index] = s_apBlock[source + index];
+        s_aBlockIndex[destination + index] = s_aBlockIndex[source + index];
+        s_aBlockLayout[destination + index] = s_aBlockLayout[source + index];
+        s_aBlockCull[destination + index] = s_aBlockCull[source + index];
+        s_aBlockSphere[destination + index] = s_aBlockSphere[source + index];
+    }
+}
+
+/* A sphere around a block in the world, for the views' tests: a rigid block's own bounds through
+ * its part and the placement, for a skinned block the model's sphere of the entry's test. */
+static void entry_block_sphere(Vector4 *out, const NmlModelBlock *block, LayoutStore *layout) {
+    if ((block->flags & 1) == 0) {
+        x1__ApplyMatrix(out, layout->fields.weightedMatrices[block->matrixIndices[0] - 1].matrix, &block->clipBounds);
+        x1__ApplyMatrix(out, layout->fields.place, out);
+        out->w = block->clipBounds.w;
+    } else {
+        QuadwordCopy(out, &layout->fields.center);
+        out->w *= x1_entryClipWidthScale;
+    }
+}
+
+/* What the per-block culls of the entry say of a block: 0 kept without a test, ZR_CULL_TESTED
+ * kept by a test, or the reasons it is left out. clipMasks has the original's bits: bit 0 from
+ * the test of the part (NML_CLIP_OCCLUDED beside it when only the culling volumes failed), the
+ * bits of the windows and CLIP_ALL_VIEWS_CLIPPED from the test against every window. */
+static unsigned int entry_block_cull(const NmlModelBlock *block, LayoutStore *layout, int index, int partsTested) {
+    unsigned char mask = layout->fields.clipMasks[index];
+
+    if ((block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) != 0 || s_nMapClip != 0) {
+        return (mask & 0x80) != 0 ? ZR_CULL_TESTED | ZR_CULL_BOUNDS : ZR_CULL_TESTED;
+    }
+    if (mask != 0) {
+        if ((block->flags & 1) != 0) {
+            return ZR_CULL_TESTED | ZR_CULL_JOINTS;
+        }
+        return ZR_CULL_TESTED | ((mask & NML_CLIP_OCCLUDED) != 0 ? ZR_CULL_OCCLUDED : ZR_CULL_BOUNDS);
+    }
+    return partsTested ? ZR_CULL_TESTED : 0;
+}
+
+/* Moves the left-out blocks a model stored last in the pool, count of them from slot first, to
+ * the region of left-out blocks as a group of their own. Returns 0 when that region is full: the
+ * blocks are then not kept. */
+static int entry_move_out(int first, int count, int alpha, LayoutStore *layout, const Vector4 *sortPos) {
+    NmlBlockGroup *group;
+    int destination;
+
+    if (s_nOutBlocks + s_nOutBlocksAlpha + count > NML_BLOCK_OUT_ROOM ||
+        (alpha ? s_nOutAlphaGroup >= NML_OUT_GROUP_MAX : s_nOutNonAlphaGroup >= NML_MODEL_MAX)) {
+        return 0;
+    }
+    if (alpha) {
+        destination = NML_BLOCK_OUT_LAST - s_nOutBlocksAlpha - count + 1;
+        s_nOutBlocksAlpha += count;
+        group = &s_aOutAlphaGroup[s_nOutAlphaGroup++];
+        group->firstBlock = (short)(destination + count - 1);
+        group->sortDistance = alpha_group_sort_distance(sortPos);
+    } else {
+        destination = NML_BLOCK_MAIN_SLOTS + s_nOutBlocks;
+        s_nOutBlocks += count;
+        group = &s_aOutNonAlphaGroup[s_nOutNonAlphaGroup++];
+        group->firstBlock = (short)destination;
+        group->sortDistance = 0.0f;
+    }
+    slots_copy(destination, first, count);
+    group->blockCount = (short)count;
+    group->gameBlockCount = 0;
+    group->owner.layout = layout;
+    group->flags = group_status_of(layout);
+    return 1;
 }
 
 /*
@@ -4605,12 +4943,16 @@ void x1_nmlModelEntry(NmlModel *model) {
     int parentAlphaCount;
     int parentNonAlphaCount;
     int alphaBlockCount;
+    int alphaSlotCount;
+    int nonAlphaSlotCount;
+    int partsTested;
+    unsigned int cull;
+    Vector4 sphere;
     unsigned int fogValue;
     int groupIndex;
     int copyCount;
     int displayed;
     int listIndex;
-    int copyIndex;
     int alphaGroupDelta;
     int nonAlphaGroupDelta;
     unsigned int clipBits;
@@ -4619,7 +4961,7 @@ void x1_nmlModelEntry(NmlModel *model) {
     NmlBlockGroup *alphaGroup;
 
     while (x1_nmlModelLexDataCheck(model) == 0 && s_nModel < NML_MODEL_MAX &&
-           s_nBlocks + s_nBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
+           s_nGameBlocks + s_nGameBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
         parentEntry = 0;
         parent = parent_buf_search(s_nParent);
         nonAlphaParentAdded = 0;
@@ -4742,9 +5084,10 @@ void x1_nmlModelEntry(NmlModel *model) {
                         toumeiMatrix[1][3] = toumeiSlot.f;
                     }
                 }
-                if (nml_clip_on() && model->sampleCount != 0 &&
-                    (layout->fields.render_status & NML_RENDER_FACE_MODEL) == 0 &&
-                    (layout->fields.renderLevel & 0x200) != 0) {
+                partsTested = nml_clip_on() && model->sampleCount != 0 &&
+                              (layout->fields.render_status & NML_RENDER_FACE_MODEL) == 0 &&
+                              (layout->fields.renderLevel & 0x200) != 0;
+                if (partsTested) {
                     nmlModelCalcEntryPartsClip(model, layout);
                 }
                 /* Open this model's alpha and non-alpha block groups. */
@@ -4752,11 +5095,14 @@ void x1_nmlModelEntry(NmlModel *model) {
                 alphaAdded = 0;
                 nonAlphaAdded = 0;
                 alphaBlockCount = 0;
+                alphaSlotCount = 0;
+                nonAlphaSlotCount = 0;
                 parentAlphaCount = 0;
                 parentNonAlphaCount = 0;
                 if (s_nAlphaGroup < NML_GROUP_LIMIT) {
-                    alphaGroup->firstBlock = (short)(NML_BLOCK_POOL_LAST - s_nBlocksAlpha);
+                    alphaGroup->firstBlock = (short)(NML_BLOCK_MAIN_LAST - s_nBlocksAlpha);
                     alphaGroup->blockCount = 0;
+                    alphaGroup->gameBlockCount = 0;
                     alphaGroup->sortDistance = 0.0f;
                     alphaGroup->owner.layout = layout;
                     set_group_status(layout, &alphaGroup->flags);
@@ -4764,6 +5110,7 @@ void x1_nmlModelEntry(NmlModel *model) {
                 if (s_nNonAlphaGroup < NML_GROUP_LIMIT) {
                     s_aNonAlphaGroup[s_nNonAlphaGroup].firstBlock = (short)s_nBlocks;
                     s_aNonAlphaGroup[s_nNonAlphaGroup].blockCount = 0;
+                    s_aNonAlphaGroup[s_nNonAlphaGroup].gameBlockCount = 0;
                     s_aNonAlphaGroup[s_nNonAlphaGroup].owner.layout = layout;
                     set_group_status(layout, &s_aNonAlphaGroup[s_nNonAlphaGroup].flags);
                 }
@@ -4771,22 +5118,23 @@ void x1_nmlModelEntry(NmlModel *model) {
                     parentAlphaCount = parent->alphaCount;
                     parentNonAlphaCount = parent->nonAlphaCount;
                 }
-                /* Route each block into the alpha or non-alpha group, skipping clipped and hidden blocks. */
+                alphaGroupDelta = (s_nParent != 0 && parent != 0 && parentAlphaCount != 0) ? -1 : 0;
+                nonAlphaGroupDelta = (s_nParent != 0 && parent != 0 && parentNonAlphaCount != 0) ? -1 : 0;
+                /* Route each block into the alpha or non-alpha group, skipping hidden parts. A block
+                 * the view rule leaves out is routed too, with its reasons (see the pool). */
                 for (index = 0; index < model->blockCount; index++) {
                     block = nmlModelBlockAt(model, index);
+                    cull = 0;
                     if (nml_clip_on()) {
                         if ((block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) != 0 || s_nMapClip != 0) {
                             clipBits = x1_nmlModelCalcClipMat2AllCam(
                                 &block->clipBounds, &layout->fields.place,
                                 &layout->fields.weightedMatrices[block->matrixIndices[0] - 1].matrix);
                             layout->fields.clipMasks[index] |= clipBits;
-                            if ((layout->fields.clipMasks[index] & 0x80) != 0) {
-                                s_nCulledBlocks++;
-                                continue;
-                            }
-                        } else if (layout->fields.clipMasks[index] != 0) {
+                        }
+                        cull = entry_block_cull(block, layout, index, partsTested);
+                        if (cull & ZR_CULL_REASONS) {
                             s_nCulledBlocks++;
-                            continue;
                         }
                     }
                     if (s_nDispVisible >= 0) {
@@ -4801,7 +5149,12 @@ void x1_nmlModelEntry(NmlModel *model) {
                             continue;
                         }
                     }
-                    if ((block->flags & 0x48) == 0 && s_nBlocksAlpha + s_nBlocks < NML_BLOCK_POOL_LAST) {
+                    /* The original's room counts the blocks the rule keeps. A block it leaves out
+                     * takes room of its own, two slots at most. */
+                    if ((block->flags & 0x48) == 0 &&
+                        ((cull & ZR_CULL_REASONS) == 0 ? s_nGameBlocksAlpha + s_nGameBlocks < NML_BLOCK_POOL_LAST
+                                                       : s_nMixedBlocks + 2 <= NML_BLOCK_MIXED_ROOM)) {
+                        entry_block_sphere(&sphere, block, layout);
                         if (((layout->fields.renderLevel & 0x800) == 0 ||
                              (x1_s_inLayout.fields.render_status & NML_RENDER_TOUMEI) != 0) &&
                             !((block->materialFlags & 6) == 0 &&
@@ -4813,42 +5166,61 @@ void x1_nmlModelEntry(NmlModel *model) {
                                  * a map names only when those parts have more
                                  * transparent blocks, and a block beyond them
                                  * is left out here. */
-                                if (s_nBlocksAlphaLast < 32) {
+                                if ((cull & ZR_CULL_REASONS) == 0 ? s_nGameBlocksAlphaLast < NML_LAST_ENTRY_MAX
+                                                                  : s_nBlocksAlphaLast - s_nGameBlocksAlphaLast <
+                                                                        NML_LAST_ENTRY_SLOTS - NML_LAST_ENTRY_MAX) {
                                     s_apBlockLast[s_nBlocksAlphaLast] = block;
                                     s_aBlockIndexLast[s_nBlocksAlphaLast] = (unsigned short)index;
+                                    s_aBlockCullLast[s_nBlocksAlphaLast] = (unsigned short)cull;
+                                    s_aBlockSphereLast[s_nBlocksAlphaLast] = sphere;
                                     s_aBlockLayoutLast[s_nBlocksAlphaLast++] = (unsigned short)s_nModel;
+                                    if ((cull & ZR_CULL_REASONS) == 0) {
+                                        s_nGameBlocksAlphaLast++;
+                                    }
                                 }
                             } else {
-                                alphaGroupDelta = (s_nParent != 0 && parent != 0 && parentAlphaCount != 0) ? -1 : 0;
-                                alphaAdded = 1;
+                                if ((cull & ZR_CULL_REASONS) == 0) {
+                                    alphaAdded = 1;
+                                    s_aAlphaGroup[s_nAlphaGroup + alphaGroupDelta].gameBlockCount++;
+                                    s_nGameBlocksAlpha++;
+                                    alphaBlockCount++;
+                                    if (parentEntry != 0) {
+                                        parentEntry->alphaCount++;
+                                    }
+                                    if (s_nParent != 0 && parent != 0 && parentAlphaCount == 0) {
+                                        alphaParentAdded = 1;
+                                        parent->alphaCount++;
+                                    }
+                                } else {
+                                    s_nMixedBlocks++;
+                                }
                                 s_aAlphaGroup[s_nAlphaGroup + alphaGroupDelta].blockCount++;
-                                entry_store_block(NML_BLOCK_POOL_LAST - s_nBlocksAlpha, block, index);
+                                entry_store_block(NML_BLOCK_MAIN_LAST - s_nBlocksAlpha, block, index, cull, &sphere);
                                 s_nBlocksAlpha++;
-                                alphaBlockCount++;
-                                if (parentEntry != 0) {
-                                    parentEntry->alphaCount++;
-                                }
-                                if (s_nParent != 0 && parent != 0 && parentAlphaCount == 0) {
-                                    alphaParentAdded = 1;
-                                    parent->alphaCount++;
-                                }
+                                alphaSlotCount++;
                             }
                         }
                         if ((block->materialFlags & 2) == 0 &&
                             (layout->fields.render_status & NML_RENDER_TOUMEI) == 0 &&
                             (block->materialFlags & 0x40004) != 0x40004 && is_parts_transparency(block) == 0) {
-                            nonAlphaGroupDelta = (s_nParent != 0 && parent != 0 && parentNonAlphaCount != 0) ? -1 : 0;
-                            nonAlphaAdded = 1;
+                            if ((cull & ZR_CULL_REASONS) == 0) {
+                                nonAlphaAdded = 1;
+                                s_aNonAlphaGroup[s_nNonAlphaGroup + nonAlphaGroupDelta].gameBlockCount++;
+                                s_nGameBlocks++;
+                                if (parentEntry != 0) {
+                                    parentEntry->nonAlphaCount++;
+                                }
+                                if (s_nParent != 0 && parent != 0 && parentNonAlphaCount == 0) {
+                                    nonAlphaParentAdded = 1;
+                                    parent->nonAlphaCount++;
+                                }
+                            } else {
+                                s_nMixedBlocks++;
+                            }
                             s_aNonAlphaGroup[s_nNonAlphaGroup + nonAlphaGroupDelta].blockCount++;
-                            entry_store_block(s_nBlocks, block, index);
+                            entry_store_block(s_nBlocks, block, index, cull, &sphere);
                             s_nBlocks++;
-                            if (parentEntry != 0) {
-                                parentEntry->nonAlphaCount++;
-                            }
-                            if (s_nParent != 0 && parent != 0 && parentNonAlphaCount == 0) {
-                                nonAlphaParentAdded = 1;
-                                parent->nonAlphaCount++;
-                            }
+                            nonAlphaSlotCount++;
                         }
                     }
                 }
@@ -4857,36 +5229,41 @@ void x1_nmlModelEntry(NmlModel *model) {
                  * A face model entered behind its parent: its alpha blocks,
                  * which were added at the low end of the parent's alpha
                  * group, move to the group's first slots, and the parent's
-                 * blocks move down behind them.
+                 * blocks move down behind them. The test counts the blocks
+                 * the view rule keeps, as the original's, and the move takes
+                 * the left-out blocks along in their places.
                  */
-                if (s_nAlphaGroup > 0 && s_aAlphaGroup[s_nAlphaGroup - 1].blockCount > 0 && alphaBlockCount > 0 &&
-                    alphaBlockCount < s_aAlphaGroup[s_nAlphaGroup - 1].blockCount && s_nParent != 0 && parent != 0 &&
-                    alphaParentAdded == 0 && (layout->fields.render_status & NML_RENDER_FACE_MODEL) != 0 &&
-                    s_nAlphaGroup < NML_GROUP_LIMIT && alphaBlockCount <= NML_FACE_SAVE_MAX) {
-                    int lowest = NML_BLOCK_POOL_SIZE - s_nBlocksAlpha;
-                    int target = 1 + s_aAlphaGroup[s_nAlphaGroup - 1].firstBlock - alphaBlockCount;
+                if (s_nAlphaGroup > 0 && s_aAlphaGroup[s_nAlphaGroup - 1].gameBlockCount > 0 && alphaBlockCount > 0 &&
+                    alphaBlockCount < s_aAlphaGroup[s_nAlphaGroup - 1].gameBlockCount && s_nParent != 0 &&
+                    parent != 0 && alphaParentAdded == 0 &&
+                    (layout->fields.render_status & NML_RENDER_FACE_MODEL) != 0 && s_nAlphaGroup < NML_GROUP_LIMIT &&
+                    alphaBlockCount <= NML_FACE_SAVE_MAX) {
+                    int lowest = NML_BLOCK_MAIN_SLOTS - s_nBlocksAlpha;
 
-                    memcpy(s_aBLsave, &s_aBlockLayout[lowest], (size_t)alphaBlockCount * sizeof(s_aBLsave[0]));
-                    memcpy(s_aBIsave, &s_aBlockIndex[lowest], (size_t)alphaBlockCount * sizeof(s_aBIsave[0]));
-                    memcpy(s_aBPsave, &s_apBlock[lowest], (size_t)alphaBlockCount * sizeof(s_aBPsave[0]));
-                    copyCount = s_aAlphaGroup[s_nAlphaGroup - 1].blockCount - alphaBlockCount;
-                    for (copyIndex = 0; copyIndex < copyCount; copyIndex++) {
-                        s_aBlockLayout[lowest + copyIndex] = s_aBlockLayout[lowest + alphaBlockCount + copyIndex];
-                        s_aBlockIndex[lowest + copyIndex] = s_aBlockIndex[lowest + alphaBlockCount + copyIndex];
-                        s_apBlock[lowest + copyIndex] = s_apBlock[lowest + alphaBlockCount + copyIndex];
-                    }
-                    memcpy(&s_aBlockLayout[target], s_aBLsave, (size_t)alphaBlockCount * sizeof(s_aBLsave[0]));
-                    memcpy(&s_aBlockIndex[target], s_aBIsave, (size_t)alphaBlockCount * sizeof(s_aBIsave[0]));
-                    memcpy(&s_apBlock[target], s_aBPsave, (size_t)alphaBlockCount * sizeof(s_aBPsave[0]));
+                    copyCount = s_aAlphaGroup[s_nAlphaGroup - 1].blockCount - alphaSlotCount;
+                    slots_rotate(lowest, alphaSlotCount + copyCount, alphaSlotCount);
+                }
+                /* The left-out blocks of a model without a group of their kind form one of their own
+                 * apart, where the game's own view does not walk. */
+                QuadwordCopy(&sortPos, &layout->fields.center);
+                first = nmlModelBlockAt(model, 0);
+                if (first->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) {
+                    sortPos.z = 10000.0f;
+                    sortPos.y = 10000.0f;
+                    sortPos.x = 10000.0f;
+                }
+                if (alphaAdded == 0 && alphaSlotCount != 0 && alphaGroupDelta == 0) {
+                    s_nBlocksAlpha -= alphaSlotCount;
+                    s_nMixedBlocks -= alphaSlotCount;
+                    entry_move_out(NML_BLOCK_MAIN_SLOTS - s_nBlocksAlpha - alphaSlotCount, alphaSlotCount, 1, layout,
+                                   &sortPos);
+                }
+                if (nonAlphaAdded == 0 && nonAlphaSlotCount != 0 && nonAlphaGroupDelta == 0) {
+                    s_nBlocks -= nonAlphaSlotCount;
+                    s_nMixedBlocks -= nonAlphaSlotCount;
+                    entry_move_out(s_nBlocks, nonAlphaSlotCount, 0, layout, &sortPos);
                 }
                 if (alphaAdded != 0 && (s_nParent == 0 || alphaParentAdded != 0) && s_nAlphaGroup < NML_GROUP_LIMIT) {
-                    QuadwordCopy(&sortPos, &layout->fields.center);
-                    first = nmlModelBlockAt(model, 0);
-                    if (first->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) {
-                        sortPos.z = 10000.0f;
-                        sortPos.y = 10000.0f;
-                        sortPos.x = 10000.0f;
-                    }
                     AlphaGroupSortEntry(&sortPos);
                     s_nAlphaGroup = s_nAlphaGroup + 1;
                 }
@@ -4921,8 +5298,9 @@ static void entry_simple(NmlModel *model, int card) {
     int nonAlphaAdded;
     int nonAlphaGroupDelta;
     Vector4 sortPos;
+    Vector4 sphere;
 
-    if (s_nModel < NML_MODEL_MAX && s_nBlocks + s_nBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
+    if (s_nModel < NML_MODEL_MAX && s_nGameBlocks + s_nGameBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
         x1_s_inLayout.fields.modelIndex = s_nModel;
         s_fSortOffset = s_fSortOffsetEntry;
         x1_s_inLayout.fields.model = model;
@@ -4951,8 +5329,9 @@ static void entry_simple(NmlModel *model, int card) {
         s_apModelLayout[s_nModel] = layout;
         x1_key_note_entry(s_nModel, model, s_nParent);
         if (s_nAlphaGroup < NML_GROUP_LIMIT) {
-            s_aAlphaGroup[s_nAlphaGroup].firstBlock = (short)(NML_BLOCK_POOL_LAST - s_nBlocksAlpha);
+            s_aAlphaGroup[s_nAlphaGroup].firstBlock = (short)(NML_BLOCK_MAIN_LAST - s_nBlocksAlpha);
             s_aAlphaGroup[s_nAlphaGroup].blockCount = 0;
+            s_aAlphaGroup[s_nAlphaGroup].gameBlockCount = 0;
             s_aAlphaGroup[s_nAlphaGroup].sortDistance = 0.0f;
             s_aAlphaGroup[s_nAlphaGroup].owner.layout = layout;
             set_group_status(layout, &s_aAlphaGroup[s_nAlphaGroup].flags);
@@ -4960,26 +5339,32 @@ static void entry_simple(NmlModel *model, int card) {
         if (s_nNonAlphaGroup < NML_GROUP_LIMIT) {
             s_aNonAlphaGroup[s_nNonAlphaGroup].firstBlock = (short)s_nBlocks;
             s_aNonAlphaGroup[s_nNonAlphaGroup].blockCount = 0;
+            s_aNonAlphaGroup[s_nNonAlphaGroup].gameBlockCount = 0;
             s_aNonAlphaGroup[s_nNonAlphaGroup].owner.layout = layout;
             set_group_status(layout, &s_aNonAlphaGroup[s_nNonAlphaGroup].flags);
         }
         for (index = 0; index < model->blockCount; index++) {
             block = nmlModelBlockAt(model, index);
-            if (s_nBlocksAlpha + s_nBlocks < NML_BLOCK_POOL_LAST) {
+            if (s_nGameBlocksAlpha + s_nGameBlocks < NML_BLOCK_POOL_LAST) {
+                entry_block_sphere(&sphere, block, layout);
                 if ((block->materialFlags & 6) != 0 || (layout->fields.render_status & NML_RENDER_TOUMEI) != 0 ||
                     is_parts_transparency(block) != 0) {
                     s_aAlphaGroup[s_nAlphaGroup].blockCount++;
+                    s_aAlphaGroup[s_nAlphaGroup].gameBlockCount++;
                     alphaAdded = 1;
-                    entry_store_block(NML_BLOCK_POOL_LAST - s_nBlocksAlpha, block, index);
+                    entry_store_block(NML_BLOCK_MAIN_LAST - s_nBlocksAlpha, block, index, 0, &sphere);
                     s_nBlocksAlpha++;
+                    s_nGameBlocksAlpha++;
                 }
                 if ((block->materialFlags & 2) == 0 && (layout->fields.render_status & NML_RENDER_TOUMEI) == 0 &&
                     (block->materialFlags & 0x40004) != 0x40004 && is_parts_transparency(block) == 0) {
                     nonAlphaGroupDelta = (!card && s_nParent != 0) ? -1 : 0;
                     nonAlphaAdded = 1;
                     s_aNonAlphaGroup[s_nNonAlphaGroup + nonAlphaGroupDelta].blockCount++;
-                    entry_store_block(s_nBlocks, block, index);
+                    s_aNonAlphaGroup[s_nNonAlphaGroup + nonAlphaGroupDelta].gameBlockCount++;
+                    entry_store_block(s_nBlocks, block, index, 0, &sphere);
                     s_nBlocks++;
+                    s_nGameBlocks++;
                 }
             }
         }
@@ -5031,23 +5416,26 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
         return 0;
     }
     nml_emit_forget_block_state();
-    for (groupIndex = 0; groupIndex < s_nNonAlphaGroup; groupIndex++) {
+    for (groupIndex = 0; groupIndex < nml_non_alpha_group_count(); groupIndex++) {
+        NmlBlockGroup *group = nml_non_alpha_group(groupIndex);
         int cube;
         int pass;
         int visible;
 
-        visible = (s_aNonAlphaGroup[groupIndex].flags & NML_GROUP_MAP) ? (model->fields.texMapMode & 1)
-                                                                       : (model->fields.texMapMode & 2);
+        if ((group->draw & NML_DRAW_OTHER) == 0) {
+            continue;
+        }
+        visible = (group->flags & NML_GROUP_MAP) ? (model->fields.texMapMode & 1) : (model->fields.texMapMode & 2);
         if (visible == 0) {
             continue;
         }
         cube = nml_emit_filter_volume(&model->fields.proreal->bounds_min, &model->fields.proreal->bounds_max);
         pass = (model->fields.texMapMode & 0x40000) ? 1 : cube;
-        if (model == s_aNonAlphaGroup[groupIndex].owner.layout) {
+        if (model == group->owner.layout) {
             continue;
         }
-        if ((s_aNonAlphaGroup[groupIndex].flags & NML_GROUP_MAP) == 0) {
-            Vector4 *bound = &s_aNonAlphaGroup[groupIndex].owner.layout->fields.center.v;
+        if ((group->flags & NML_GROUP_MAP) == 0) {
+            Vector4 *bound = &group->owner.layout->fields.center.v;
             if (model->fields.proreal->bounds_max.x < bound->x || bound->z > model->fields.proreal->bounds_max.z ||
                 bound->x < model->fields.proreal->bounds_min.x || bound->z < model->fields.proreal->bounds_min.z) {
                 continue;
@@ -5071,7 +5459,7 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
             nml_emit_pixel_test(NML_TEST_DEPTH_GEQUAL | NML_TEST_ALPHA_ON | NML_TEST_ALPHA_FAIL_COLOR_ONLY |
                                 NML_TEST_DEST_ALPHA_ON | NML_TEST_DEST_ALPHA_ONE);
         }
-        if (s_aNonAlphaGroup[groupIndex].flags & NML_GROUP_MAP) {
+        if (group->flags & NML_GROUP_MAP) {
             nml_emit_blend(model->fields.proreal->alpha);
         } else {
             nml_emit_blend(model->fields.proreal->alpha);
@@ -5080,17 +5468,20 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
         nml_emit_strip_tags_standard(1, 1);
 
         /* Cull each block by its bounds, then add it to the packet. */
-        for (index = s_aNonAlphaGroup[groupIndex].firstBlock;
-             index < s_aNonAlphaGroup[groupIndex].firstBlock + s_aNonAlphaGroup[groupIndex].blockCount; index++) {
+        for (index = group->firstBlock; index < group->firstBlock + group->blockCount; index++) {
             NmlModelBlockBounds *entry = (NmlModelBlockBounds *)s_apBlock[index];
             LayoutStore *layout = s_apModelLayout[s_aBlockLayout[index]];
+
+            if ((s_aBlockDraw[index] & NML_DRAW_OTHER) == 0) {
+                continue;
+            }
 
             worldMin = &pointC;
             worldMax = &pointD;
             if (layout->fields.render_status & NML_RENDER_FACE_MODEL) {
                 continue;
             }
-            if (s_aNonAlphaGroup[groupIndex].flags & NML_GROUP_MAP) {
+            if (group->flags & NML_GROUP_MAP) {
                 if (layout == s_inMapHandle.layout && model->fields.mapShadowPartCount != 0) {
                     if (!is_shadow_map_parts(model, entry->block.partId)) {
                         continue;
@@ -5195,6 +5586,9 @@ render_body:
     index = range->firstBlock - step;
     while (index != range->firstBlock + range->blockCount * step - step) {
         index += step;
+        if ((s_aBlockDraw[index] & NML_DRAW_OTHER) == 0) {
+            continue;
+        }
         material = s_apBlock[index];
         layout = s_apModelLayout[s_aBlockLayout[index]];
         if ((layout->fields.render_status & NML_RENDER_FACE_MODEL) == 0) {
@@ -5258,6 +5652,10 @@ static int nmlModelRenderCircle(const NmlBlockGroup *group, int pitch, int frame
                 break;
             }
             index += pitch;
+            if ((s_aBlockDraw[index] & NML_DRAW_OTHER) == 0) {
+                model = 0;
+                continue;
+            }
             model = s_apModelLayout[s_aBlockLayout[index]];
             if ((model->fields.render_status & NML_RENDER_FACE_MODEL) != 0) {
                 model = 0;
@@ -5286,6 +5684,9 @@ static int nmlModelRenderDropCircle(const NmlBlockGroup *group, int pitch, Studi
         end = group->firstBlock + group->blockCount * pitch - pitch;
         while (index != end) {
             index += pitch;
+            if ((s_aBlockDraw[index] & NML_DRAW_OTHER) == 0) {
+                continue;
+            }
             model = s_apModelLayout[s_aBlockLayout[index]];
             if ((model->fields.render_status & NML_RENDER_FACE_MODEL) == 0)
                 break;
@@ -5321,6 +5722,9 @@ static int nmlModelRenderDrop(NmlBlockGroup *range, int step, StudioCamera *scre
         index = range->firstBlock - step;
         while (index != range->firstBlock + range->blockCount * step - step) {
             index += step;
+            if ((s_aBlockDraw[index] & NML_DRAW_OTHER) == 0) {
+                continue;
+            }
             block = s_apBlock[index];
             layout = s_apModelLayout[s_aBlockLayout[index]];
             if ((layout->fields.render_status & NML_RENDER_FACE_MODEL) == 0) {
@@ -5359,21 +5763,22 @@ static int nmlModelFlushSubNonAlpha(int viewport, StudioCamera *camera) {
 
     group_index = 0;
     result = group_index;
-    for (group_index = 0; group_index < s_nNonAlphaGroup; group_index++) {
+    for (group_index = 0; group_index < nml_non_alpha_group_count(); group_index++) {
+        NmlBlockGroup *group = nml_non_alpha_group(group_index);
         LayoutStore *layout;
         int block_index;
 
         previous_tag = -1;
 
-        if (s_aNonAlphaGroup[group_index].flags & (NML_GROUP_PROREAL | NML_GROUP_CULLED)) {
+        /* A culled model's group is left out where the view's test says so (nml_cull_census). */
+        if ((group->flags & NML_GROUP_PROREAL) != 0 || (group->draw & NML_DRAW_GROUP) == 0) {
             continue;
         }
 
-        nml_emit_target(x1_sRender.display_buffer_base,
-                        ((s_aNonAlphaGroup[group_index].flags & NML_GROUP_STENCIL) == 0) ? s_nStencilVal : 0);
-        nml_emit_dest_alpha_mark(s_aNonAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+        nml_emit_target(x1_sRender.display_buffer_base, ((group->flags & NML_GROUP_STENCIL) == 0) ? s_nStencilVal : 0);
+        nml_emit_dest_alpha_mark(group->flags & NML_GROUP_STENCIL);
 
-        layout = s_apModelLayout[s_aBlockLayout[s_aNonAlphaGroup[group_index].firstBlock]];
+        layout = s_apModelLayout[s_aBlockLayout[group->firstBlock]];
         {
             int subwindow = x1_g_aSubWindow[viewport];
             if (subwindow == 1) {
@@ -5395,18 +5800,13 @@ static int nmlModelFlushSubNonAlpha(int viewport, StudioCamera *camera) {
         }
         nml_emit_state_flush();
 
-        for (block_index = s_aNonAlphaGroup[group_index].firstBlock;
-             block_index < s_aNonAlphaGroup[group_index].firstBlock + s_aNonAlphaGroup[group_index].blockCount;
-             block_index++) {
+        for (block_index = group->firstBlock; block_index < group->firstBlock + group->blockCount; block_index++) {
+            /* The view's test, with the windows' culls of the original (nml_cull_census). */
+            if ((s_aBlockDraw[block_index] & NML_DRAW_COLOR) == 0) {
+                continue;
+            }
             material = s_apBlock[block_index];
             layout = s_apModelLayout[s_aBlockLayout[block_index]];
-
-            if (s_nAnotherStudio != 0) {
-                if (layout->fields.viewportFlags[viewport] != 0 ||
-                    ((layout->fields.clipMasks[viewport] >> viewport) & 1) != 0) {
-                    continue;
-                }
-            }
 
             tag = (material->materialFlags & 1) |
                   (layout->fields.render_status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_TEXMAP_TEXTURE | NML_RENDER_FOG));
@@ -5452,13 +5852,15 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
     group_index = 0;
     result = group_index;
     nml_emit_forget_block_state();
-    for (group_index = 0; group_index < s_nAlphaGroup; ++group_index) {
+    for (group_index = 0; group_index < s_nAlphaOrder; ++group_index) {
+        NmlBlockGroup *group = s_apAlphaOrder[group_index];
         LayoutStore *filter_model;
         int display_base;
         int block_index;
 
         filter_model = 0;
-        if (s_aAlphaGroup[group_index].flags & (NML_GROUP_PROREAL | NML_GROUP_CULLED)) {
+        /* A culled model's group is left out where the view's test says so (nml_cull_census). */
+        if ((group->flags & NML_GROUP_PROREAL) != 0 || (group->draw & NML_DRAW_GROUP) == 0) {
             continue;
         }
         if (result != 0) {
@@ -5466,29 +5868,22 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
         }
         nml_emit_depth_write_off(0);
         nml_emit_blend(NML_BLEND_FIXED_ADD);
-        nml_emit_target(x1_sRender.display_buffer_base,
-                        (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0xffffff : s_nStencilVal);
+        nml_emit_target(x1_sRender.display_buffer_base, (group->flags & NML_GROUP_STENCIL) ? 0xffffff : s_nStencilVal);
         nml_emit_target_2(x1_sRender.display_buffer_base,
-                          (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0xffffff : s_nStencilVal);
-        nml_emit_dest_alpha_mark(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
-        nml_emit_dest_alpha_mark_2(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+                          (group->flags & NML_GROUP_STENCIL) ? 0xffffff : s_nStencilVal);
+        nml_emit_dest_alpha_mark(group->flags & NML_GROUP_STENCIL);
+        nml_emit_dest_alpha_mark_2(group->flags & NML_GROUP_STENCIL);
         nml_emit_strip_tags_standard(1, 1);
         nml_emit_state_flush();
         nml_emit_forget_block_state();
 
-        for (block_index = s_aAlphaGroup[group_index].firstBlock;
-             block_index > s_aAlphaGroup[group_index].firstBlock - s_aAlphaGroup[group_index].blockCount;
-             --block_index) {
+        for (block_index = group->firstBlock; block_index > group->firstBlock - group->blockCount; --block_index) {
             LayoutStore *layout = s_apModelLayout[s_aBlockLayout[block_index]];
             NmlModelBlock *material = s_apBlock[block_index];
 
-            if (s_nAnotherStudio != 0) {
-                if (layout->fields.viewportFlags[viewport] != 0) {
-                    continue;
-                }
-                if (((layout->fields.clipMasks[viewport] >> viewport) & 1) != 0) {
-                    continue;
-                }
+            /* The view's test, with the windows' culls of the original (nml_cull_census). */
+            if ((s_aBlockDraw[block_index] & NML_DRAW_COLOR) == 0) {
+                continue;
             }
             if (layout->fields.packetFilterFlags != 0) {
                 filter_model = layout;
@@ -5539,40 +5934,32 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
         }
 
         {
-            if (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) {
+            if (group->flags & NML_GROUP_BACK_CLEAR) {
                 nml_emit_filter_back_clear();
             }
             nml_emit_state_begin();
             nml_emit_depth_write_off(1);
             nml_emit_pixel_test(NML_TEST_DEPTH_GEQUAL);
             display_base = x1_sRender.display_buffer_base;
-            if (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) {
+            if (group->flags & NML_GROUP_BACK_CLEAR) {
                 display_base = x1_sRender.flip_base;
             }
             previous_gif_flags = -1;
-            nml_emit_target((unsigned short)display_base,
-                            (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0 : s_nStencilVal);
-            nml_emit_target_2((unsigned short)display_base,
-                              (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0 : s_nStencilVal);
-            nml_emit_dest_alpha_mark(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
-            nml_emit_dest_alpha_mark_2(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+            nml_emit_target((unsigned short)display_base, (group->flags & NML_GROUP_STENCIL) ? 0 : s_nStencilVal);
+            nml_emit_target_2((unsigned short)display_base, (group->flags & NML_GROUP_STENCIL) ? 0 : s_nStencilVal);
+            nml_emit_dest_alpha_mark(group->flags & NML_GROUP_STENCIL);
+            nml_emit_dest_alpha_mark_2(group->flags & NML_GROUP_STENCIL);
             nml_emit_state_flush();
 
-            for (block_index = s_aAlphaGroup[group_index].firstBlock;
-                 block_index > s_aAlphaGroup[group_index].firstBlock - s_aAlphaGroup[group_index].blockCount;
-                 --block_index) {
+            for (block_index = group->firstBlock; block_index > group->firstBlock - group->blockCount; --block_index) {
                 LayoutStore *layout = s_apModelLayout[s_aBlockLayout[block_index]];
                 NmlModelBlock *material = s_apBlock[block_index];
                 unsigned int flags;
                 unsigned int render_status;
 
-                if (s_nAnotherStudio != 0) {
-                    if (layout->fields.viewportFlags[viewport] != 0) {
-                        continue;
-                    }
-                    if (((layout->fields.clipMasks[viewport] >> viewport) & 1) != 0) {
-                        continue;
-                    }
+                /* The view's test, with the windows' culls of the original (nml_cull_census). */
+                if ((s_aBlockDraw[block_index] & NML_DRAW_COLOR) == 0) {
+                    continue;
                 }
                 if (x1_g_aSubWindow[viewport] == 1) {
                     if (viewport != layout->fields.window) {
@@ -5587,7 +5974,7 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
                 if (layout->fields.packetFilterFlags != 0) {
                     filter_model = layout;
                 }
-                if (filter_model == 0 && (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) != 0) {
+                if (filter_model == 0 && (group->flags & NML_GROUP_BACK_CLEAR) != 0) {
                     filter_model = layout;
                 }
 
@@ -5641,7 +6028,7 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
             }
         }
 
-        if (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) {
+        if (group->flags & NML_GROUP_BACK_CLEAR) {
             nml_emit_filter_flat(filter_model);
         }
         if (s_nUseStealth != 0) {
@@ -5653,8 +6040,7 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
         if (result != 0) {
             break;
         }
-        if ((s_aAlphaGroup[group_index].flags & NML_GROUP_MAP) != 0 && viewport == 0 && s_nUseStealth != 0 &&
-            s_nMapAlphaEntry != 0) {
+        if ((group->flags & NML_GROUP_MAP) != 0 && viewport == 0 && s_nUseStealth != 0 && s_nMapAlphaEntry != 0) {
             nml_emit_filter_capture(x1_sRender.display_buffer_base);
         }
         if (result != 0) {
@@ -5680,6 +6066,7 @@ static int nmlModelFlushSub(int viewport) {
         return 0;
     }
     s_flush.viewport = viewport;
+    nml_cull_census(viewport, camera);
     nml_emit_screen(camera);
     nml_emit_state_begin();
     nml_emit_scissor(((u64)(int)SCISSOR_F(camera, 0) | ((u64)(int)SCISSOR_F(camera, 1) << 32)) |
@@ -5711,31 +6098,35 @@ static int nmlModelFlushSub(int viewport) {
     if (result_clear) {
         nml_emit_filter_dest_alpha_clear();
         index = result;
-        for (; index < s_nNonAlphaGroup; index++) {
-            unsigned int flags = s_aNonAlphaGroup[index].flags;
+        for (; index < nml_non_alpha_group_count(); index++) {
+            NmlBlockGroup *group = nml_non_alpha_group(index);
+            unsigned int flags = group->flags;
+            if ((group->draw & NML_DRAW_OTHER) == 0) {
+                continue;
+            }
             if (flags & NML_GROUP_TEXTURE) {
-                result = nmlModelRenderTexture(&s_aNonAlphaGroup[index], 1, viewport);
+                result = nmlModelRenderTexture(group, 1, viewport);
                 if (result != 0) {
                     break;
                 }
                 continue;
             }
             if (flags & NML_GROUP_CIRCLE) {
-                result = nmlModelRenderCircle(&s_aNonAlphaGroup[index], 1, viewport);
+                result = nmlModelRenderCircle(group, 1, viewport);
                 if (result != 0) {
                     break;
                 }
                 continue;
             }
             if (flags & NML_GROUP_DROP_CIRCLE) {
-                result = nmlModelRenderDropCircle(&s_aNonAlphaGroup[index], 1, camera);
+                result = nmlModelRenderDropCircle(group, 1, camera);
                 if (result != 0) {
                     break;
                 }
                 continue;
             }
             if (flags & NML_GROUP_DROP) {
-                result = nmlModelRenderDrop(&s_aNonAlphaGroup[index], 1, camera, viewport);
+                result = nmlModelRenderDrop(group, 1, camera, viewport);
                 if (result != 0) {
                     break;
                 }
@@ -5746,30 +6137,34 @@ static int nmlModelFlushSub(int viewport) {
         }
         {
             int callback_mode = -1;
-            for (index = 0; index < s_nAlphaGroup && result == 0; index++) {
-                if (s_aAlphaGroup[index].flags & NML_GROUP_TOUMEI) {
-                    if (s_aAlphaGroup[index].flags & NML_GROUP_TEXTURE) {
-                        result = nmlModelRenderTexture(&s_aAlphaGroup[index], callback_mode, viewport);
+            for (index = 0; index < s_nAlphaOrder && result == 0; index++) {
+                NmlBlockGroup *group = s_apAlphaOrder[index];
+                if ((group->draw & NML_DRAW_OTHER) == 0) {
+                    continue;
+                }
+                if (group->flags & NML_GROUP_TOUMEI) {
+                    if (group->flags & NML_GROUP_TEXTURE) {
+                        result = nmlModelRenderTexture(group, callback_mode, viewport);
                         if (result != 0) {
                             break;
                         }
                         continue;
-                    } else if (s_aAlphaGroup[index].flags & NML_GROUP_CIRCLE) {
-                        result = nmlModelRenderCircle(&s_aAlphaGroup[index], callback_mode, viewport);
+                    } else if (group->flags & NML_GROUP_CIRCLE) {
+                        result = nmlModelRenderCircle(group, callback_mode, viewport);
                         if (result != 0) {
                             break;
                         }
                         continue;
-                    } else if (s_aAlphaGroup[index].flags & NML_GROUP_DROP_CIRCLE) {
-                        result = nmlModelRenderDropCircle(&s_aAlphaGroup[index], callback_mode, camera);
+                    } else if (group->flags & NML_GROUP_DROP_CIRCLE) {
+                        result = nmlModelRenderDropCircle(group, callback_mode, camera);
                         if (result != 0) {
                             break;
                         }
                         continue;
-                    } else if ((s_aAlphaGroup[index].flags & NML_GROUP_DROP) == 0) {
+                    } else if ((group->flags & NML_GROUP_DROP) == 0) {
                         continue;
                     } else {
-                        result = nmlModelRenderDrop(&s_aAlphaGroup[index], callback_mode, camera, viewport);
+                        result = nmlModelRenderDrop(group, callback_mode, camera, viewport);
                         if (result != 0) {
                             break;
                         }
@@ -5885,6 +6280,7 @@ void x1_nmlModelFlush(void) {
     }
     AlphaGroupSort();
     AlphaGroupLastEntry();
+    nml_alpha_order();
     X1_PICK_TAG(X1_PICK_TAG_MODELS);
     nml_flush_begin();
     zr_scene_note_culled(s_flush.frame, s_nCulledModels, s_nCulledBlocks);
@@ -6075,6 +6471,27 @@ int x1_nmlModelGroupInfo(int alpha, int groupIndex, NmlEntryGroupInfo *out) {
     group = alpha ? &s_aAlphaGroup[groupIndex] : &s_aNonAlphaGroup[groupIndex];
     out->firstSlot = group->firstBlock;
     out->blockCount = group->blockCount;
+    out->gameBlockCount = group->gameBlockCount;
+    out->sortDistance = group->sortDistance;
+    out->flags = group->flags;
+    out->layout = group->owner.layout;
+    return 0;
+}
+
+int x1_nmlModelOutGroupCount(int alpha) {
+    return alpha ? s_nOutAlphaGroup : s_nOutNonAlphaGroup;
+}
+
+int x1_nmlModelOutGroupInfo(int alpha, int groupIndex, NmlEntryGroupInfo *out) {
+    const NmlBlockGroup *group;
+
+    if (groupIndex < 0 || groupIndex >= x1_nmlModelOutGroupCount(alpha)) {
+        return -1;
+    }
+    group = alpha ? &s_aOutAlphaGroup[groupIndex] : &s_aOutNonAlphaGroup[groupIndex];
+    out->firstSlot = group->firstBlock;
+    out->blockCount = group->blockCount;
+    out->gameBlockCount = group->gameBlockCount;
     out->sortDistance = group->sortDistance;
     out->flags = group->flags;
     out->layout = group->owner.layout;
@@ -6082,7 +6499,8 @@ int x1_nmlModelGroupInfo(int alpha, int groupIndex, NmlEntryGroupInfo *out) {
 }
 
 int x1_nmlModelSlotInfo(int slot, NmlEntrySlotInfo *out) {
-    if (slot < 1 || slot > NML_BLOCK_POOL_LAST || (slot >= s_nBlocks && slot <= NML_BLOCK_POOL_LAST - s_nBlocksAlpha)) {
+    if (slot < 1 || slot > NML_BLOCK_OUT_LAST || (slot >= s_nBlocks && slot <= NML_BLOCK_MAIN_LAST - s_nBlocksAlpha) ||
+        (slot >= NML_BLOCK_MAIN_SLOTS + s_nOutBlocks && slot <= NML_BLOCK_OUT_LAST - s_nOutBlocksAlpha)) {
         return -1;
     }
     out->block = s_apBlock[slot];
@@ -6090,6 +6508,7 @@ int x1_nmlModelSlotInfo(int slot, NmlEntrySlotInfo *out) {
     out->modelIndex = s_aBlockLayout[slot];
     out->layout = s_apModelLayout[s_aBlockLayout[slot]];
     out->family = x1_nmlModelBlockFamily(out->block, out->layout);
+    out->cull = s_aBlockCull[slot];
     return 0;
 }
 

@@ -58,6 +58,8 @@ struct PerfStats {
     uint64_t stats_scene_vertices = 0, stats_scene_triangles = 0, stats_scene_us = 0, stats_scene_strips = 0;
     /* What the game culled itself, and the 2D draws that wrote depth after the scene. */
     uint64_t stats_culled_models = 0, stats_culled_blocks = 0, stats_depth_after_scene = 0;
+    /* Blocks given to the views' test and those it did not draw. */
+    uint64_t stats_blocks_given = 0, stats_blocks_hidden = 0;
     /* Views whose camera did not follow on from the frame before, and of them those that only the
      * scene service's own check found. */
     uint64_t stats_camera_cuts = 0, stats_camera_cuts_detected = 0;
@@ -175,6 +177,7 @@ void stats_clear(PerfStats *s) {
     s->stats_skipped_bytes = 0;
     s->stats_scene_vertices = s->stats_scene_triangles = s->stats_scene_us = s->stats_scene_strips = 0;
     s->stats_culled_models = s->stats_culled_blocks = s->stats_depth_after_scene = 0;
+    s->stats_blocks_given = s->stats_blocks_hidden = 0;
     s->stats_camera_cuts = s->stats_camera_cuts_detected = 0;
     s->stats_card_vertices = s->stats_param_bytes = s->stats_param_sent = s->stats_array_sent = 0;
     s->stats_card_ns = s->stats_card_times = s->stats_card_runs = 0;
@@ -273,6 +276,8 @@ void stats_turn(PerfStats *s) {
     s->stats_scene_strips += scene.highlight_strips + scene.reflection_strips;
     s->stats_culled_models += scene.models_culled_by_caller;
     s->stats_culled_blocks += scene.blocks_culled_by_caller;
+    s->stats_blocks_given += scene.blocks_given;
+    s->stats_blocks_hidden += scene.blocks_hidden;
     s->stats_depth_after_scene += scene.depth_writes_after_scene;
     s->stats_camera_cuts += scene.camera_cuts;
     s->stats_camera_cuts_detected += scene.camera_cuts_detected;
@@ -461,7 +466,8 @@ void stats_turn(PerfStats *s) {
             "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
             "textures=%u (%.1fMiB) "
             "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
-            "culled-models=%.1f culled-blocks=%.1f depth-writes-after-scene=%.1f camera-cuts=%llu (detected %llu) "
+            "culled-models=%.1f culled-blocks=%.1f blocks-given=%.1f blocks-hidden=%.1f depth-writes-after-scene=%.1f "
+            "camera-cuts=%llu (detected %llu) "
             "card: stage=%s vertices=%.0f strips=%.0f cpu-vertices=%.0f params-KiB=%.1f (sent %.1f) "
             "arrays-sent-KiB=%.1f "
             "arrays-held=%.1fMiB card-ms=%.3f inherited-state-draws=%llu "
@@ -483,6 +489,7 @@ void stats_turn(PerfStats *s) {
             static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
             static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
             static_cast<double>(s->stats_culled_models) / turns, static_cast<double>(s->stats_culled_blocks) / turns,
+            static_cast<double>(s->stats_blocks_given) / turns, static_cast<double>(s->stats_blocks_hidden) / turns,
             static_cast<double>(s->stats_depth_after_scene) / turns,
             static_cast<unsigned long long>(s->stats_camera_cuts),
             static_cast<unsigned long long>(s->stats_camera_cuts_detected),
