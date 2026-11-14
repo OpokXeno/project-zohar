@@ -1,6 +1,7 @@
 /* Frames, the 2D interface, runtime images, captures and presentation on the device layer. */
 #include "zohar/zr.h"
 
+#include "zr_effects_internal.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
 
@@ -133,8 +134,10 @@ struct ZrImage {
 struct ZrFrame {
     ZrContext *context = nullptr;
     std::vector<ZrGpuVertex> vertices;
-    /* The ZrGpuMotion of the vertices, from the first to the last scene vertex (zero for the 2D
-     * vertices among them): what the scene draws write to the motion output. */
+    /* The ZrGpuMotion of the vertices, from the first to the last scene or world effect vertex
+     * (zero for the 2D vertices among them): what the scene draws write to the motion output. The
+     * world effects' positions of the frame before are kept here too, though their draws write no
+     * output. */
     std::vector<ZrGpuMotion> motion;
     std::vector<uint32_t> indices;
     std::vector<Cmd> commands;
@@ -1453,6 +1456,7 @@ int zr_frame_layer(const ZrFrame *f) {
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     if (f->views_level != zr_views::kNone)
         f->views.push_back(*view);
+    zr_effects_note_view(f, view);
 }
 
 void zr_context_resize(ZrContext *c, int window_width, int window_height) {
@@ -1976,6 +1980,38 @@ void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count) {
         for (int k = 0; k < 3; k++)
             f->vertices.push_back(convert(vertices[i + k]));
     emit(f, ZR_TOPOLOGY_TRIANGLES, first, static_cast<uint32_t>((count - 2) * 3));
+}
+
+void zr_frame_effect_draw(ZrFrame *f, ZrEffectShape shape, const Zr2dVertex *vertices, const ZrGpuMotion *previous,
+                          int count) {
+    const size_t first = f->vertices.size();
+    switch (shape) {
+    case ZrEffectShape::Triangles: zr_2d_triangles(f, vertices, count); break;
+    case ZrEffectShape::Strip: zr_2d_strip(f, vertices, count); break;
+    case ZrEffectShape::Lines: zr_2d_lines(f, vertices, count); break;
+    }
+    const size_t added = f->vertices.size() - first;
+    if (added == 0)
+        return;
+    /* The vertex each device vertex came from: a strip gives each triangle's three in turn, lines
+     * at another size than the drawing space a band of six per line (zr_2d_lines). */
+    f->motion.resize(f->vertices.size());
+    ZrGpuMotion *m = f->motion.data() + first;
+    const bool band = shape == ZrEffectShape::Lines && added != static_cast<size_t>(count - count % 2);
+    static const int kBand[6] = {0, 1, 0, 0, 1, 1};
+    for (size_t k = 0; k < added; k++) {
+        size_t from = k;
+        if (shape == ZrEffectShape::Strip)
+            from = k / 3 + k % 3;
+        else if (band)
+            from = k / 6 * 2 + static_cast<size_t>(kBand[k % 6]);
+        m[k] = previous[from];
+    }
+}
+
+const ZrGpuMotion *zr_frame_motion(ZrFrame *f, size_t *count) {
+    *count = f->motion.size();
+    return f->motion.data();
 }
 
 void zr_2d_fan(ZrFrame *f, const Zr2dVertex *vertices, int count) {

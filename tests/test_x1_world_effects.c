@@ -4,8 +4,8 @@
  * through x1_MMathRotTransPersClip. Every vertex must be the same bit for bit, and the rules the
  * same: a quad dropped when a corner is outside its w, a camera-facing quad divided by its first
  * corner's w with q 1, a strip's point outside when its divided x, y or z leaves -1 to 1, the
- * depth clamped for quads and cut to 24 bits for strips. Runs in the game's float mode. Needs no game data and no
- * device. */
+ * depth clamped for quads and cut to 24 bits for strips. Also the positions of the frame before
+ * through another camera. Runs in the game's float mode. Needs no game data and no device. */
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
@@ -259,10 +259,76 @@ static void test_strips(void) {
     }
 }
 
+/* ---- Positions of the frame before ---- */
+
+static int near_value(float a, double b, double tolerance) {
+    return fabs((double)a - b) <= tolerance;
+}
+
+static void test_previous(void) {
+    Matrix4 clip, before_clip;
+    StudioCamera camera, before;
+    ZrViewParams view, previous;
+    ZrGpuMotion motion[4];
+    ZrEffectVertex corners[4];
+    Zr2dVertex now[4];
+    Matrix4 rows;
+    int moved = 0;
+    int i;
+
+    make_camera(clip, &camera, 0.2f, 0.0f, x1_vec_make(0.0f, 1.0f, 10.0f, 1.0f));
+    make_camera(before_clip, &before, 0.25f, 0.02f, x1_vec_make(0.3f, 1.0f, 10.5f, 1.0f));
+    make_view(&view, clip, &camera, 3);
+    make_view(&previous, before_clip, &before, 3);
+    x1_vec_matrix_identity(rows);
+    x1_vec_set_row(rows, 3, x1_vec_make(0.5f, 1.5f, 2.0f, 1.0f));
+    for (i = 0; i < 4; i++) {
+        memset(&corners[i], 0, sizeof(corners[i]));
+        corners[i].position[0] = (i & 1) ? 0.5f : -0.5f;
+        corners[i].position[1] = (i & 2) ? -0.5f : 0.5f;
+    }
+    /* The same camera gives the vertex's own position, without the cut to sixteenths. */
+    CHECK(zr_effect_project_quad(&view, &rows[0][0], corners, 0, now) == 1);
+    zr_effect_previous_quad(&view, &rows[0][0], corners, 0, motion);
+    for (i = 0; i < 4; i++) {
+        CHECK(near_value(motion[i].x, now[i].x / 16.0, 1.0 / 16.0));
+        CHECK(near_value(motion[i].y, now[i].y / 16.0, 1.0 / 16.0));
+        CHECK(near_value(motion[i].q, now[i].q, 1e-6));
+    }
+    /* The camera of the frame before: the world corner through its matrix, in double. */
+    zr_effect_previous_quad(&previous, &rows[0][0], corners, 0, motion);
+    for (i = 0; i < 4; i++) {
+        double world[4] = {corners[i].position[0] + 0.5, corners[i].position[1] + 1.5, 2.0, 1.0};
+        double p[4];
+        int lane;
+
+        for (lane = 0; lane < 4; lane++)
+            p[lane] = world[0] * before_clip[0][lane] + world[1] * before_clip[1][lane] +
+                      world[2] * before_clip[2][lane] + world[3] * before_clip[3][lane];
+        CHECK(near_value(motion[i].x, 2048.0 + p[0] / p[3] * 2048.0 - ORIGIN_X / 16, 1e-2));
+        CHECK(near_value(motion[i].y, 2048.0 + p[1] / p[3] * (-2048.0 * 0.875) - ORIGIN_Y / 16, 1e-2));
+        CHECK(near_value(motion[i].q, 1.0 / p[3], 1e-6));
+        moved = moved || fabs(motion[i].x - now[i].x / 16.0) > 0.5;
+    }
+    CHECK(moved);
+    /* A facing quad keeps q 1, a strip too. Without a camera there is no position. */
+    zr_effect_previous_quad(&previous, &rows[0][0], corners, ZR_EFFECT_FACING, motion);
+    for (i = 0; i < 4; i++)
+        CHECK(motion[i].q == 1.0f);
+    zr_effect_previous_strip(&previous, corners, 4, motion);
+    CHECK(motion[0].q == 1.0f || motion[0].q == 0.0f);
+    zr_effect_previous_quad(0, &rows[0][0], corners, 0, motion);
+    for (i = 0; i < 4; i++)
+        CHECK(motion[i].q == 0.0f);
+    zr_effect_previous_strip(0, corners, 4, motion);
+    CHECK(motion[3].q == 0.0f);
+}
+
 int main(void) {
     zrt_float_mode_enter();
     test_quads();
     test_strips();
+    test_previous();
     printf("%d quads drawn, %d dropped, %d strip points outside\n", quads_drawn, quads_dropped, points_outside);
     CHECK(quads_drawn > 1000 && quads_dropped > 1000 && points_outside > 1000);
     printf("%d checks, %d failures\n", checks, failures);

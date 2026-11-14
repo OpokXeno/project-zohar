@@ -34,12 +34,19 @@
  * A primitive that draws something sets its state first, as zr_2d_set_state (null keeps the
  * frame's 2D state), and one that draws nothing leaves the frame's state as it was. The draws
  * take the frame's layer, as 2D draws do.
- */
+ *
+ * Each vertex drawn also gets its position in the frame before (ZrGpuMotion), with the camera of
+ * the same id as the frame before had it in a scene view, when the caller did not count a cut in
+ * between: the motion of the camera alone. Vertices without such a camera get none. The frame
+ * keeps it with the vertex in the motion stream that the scene draws write to the motion output.
+ * World effects write no depth, and only draws that write depth write that output, so the value
+ * reaches no output today. */
 #ifndef ZOHAR_ZR_EFFECTS_H
 #define ZOHAR_ZR_EFFECTS_H
 
 #include "zohar/zbase.h"
 #include "zohar/zr.h"
+#include "zohar/zr_gpu.h"
 #include "zohar/zr_scene.h"
 
 ZOHAR_EXTERN_C_BEGIN
@@ -67,12 +74,25 @@ int zr_effect_project_quad(const ZrViewParams *view, const float place[16], cons
  * outside and 0 for the others. Returns the number of points outside. */
 int zr_effect_project_strip(const ZrViewParams *view, const ZrEffectVertex *points, int count, Zr2dVertex *out,
                             uint8_t *outside);
+/* The positions of the frame before of a quad's corners and of a strip's points through the
+ * camera previous: x and y in pixels from the top left of the picture with their fraction, q by
+ * the primitive's rule (1 / w per corner, or 1). With previous null, or a point behind that
+ * camera, q is 0: no position. */
+void zr_effect_previous_quad(const ZrViewParams *previous, const float place[16], const ZrEffectVertex corners[4],
+                             uint32_t flags, ZrGpuMotion out[4]);
+void zr_effect_previous_strip(const ZrViewParams *previous, const ZrEffectVertex *points, int count, ZrGpuMotion *out);
+
 /* Draws a quad into the frame. Returns 1 when drawn, 0 when dropped. */
 int zr_effect_quad(ZrFrame *f, const ZrViewParams *view, const float place[16], const ZrEffectVertex corners[4],
                    uint32_t flags, const ZrState *state);
 /* Draws a strip of count points into the frame. Returns the number of points outside. */
 int zr_effect_strip(ZrFrame *f, const ZrViewParams *view, const ZrEffectVertex *points, int count, uint32_t flags,
                     const ZrState *state);
+
+/* The camera of the same id as the view's in the frame before, as a scene view of that frame
+ * had it: 1 and the view in previous_out, or 0 when that frame had no view of the camera, frames
+ * without one came between, or the caller counted a cut since. */
+int zr_effect_previous_view(ZrFrame *f, const ZrViewParams *view, ZrViewParams *previous_out);
 
 ZOHAR_EXTERN_C_END
 

@@ -2,12 +2,15 @@
  * arithmetic of the original's vector unit, and their draws (zohar/zr_effects.h). */
 #include "zohar/zr_effects.h"
 
+#include "zr_effects_internal.h"
+
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
 #include <cfloat>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 namespace {
@@ -125,23 +128,82 @@ V4 position(const ZrEffectVertex &v) {
     return V4{v.position[0], v.position[1], v.position[2], v.position[3]};
 }
 
-/* The draw of projected vertices after their state, as the 2D draw of that shape. Nothing to
- * draw leaves the frame's state as it was. */
-enum class Shape { Triangles, Strip, Lines };
+/* A position of the frame before from a point through that frame's clip matrix, divided by r: in
+ * pixels from the picture's top left, without the cut to sixteenths. Not for the picture. */
+ZrGpuMotion previous_point(const ZrViewParams &view, V4 p, float r, float q) {
+    ZrGpuMotion m;
+    m.x = view.screen_offset[0] + p.x * r * view.screen_scale[0] - view.draw_origin[0];
+    m.y = view.screen_offset[1] + p.y * r * view.screen_scale[1] - view.draw_origin[1];
+    m.q = q;
+    return m;
+}
 
-void draw(ZrFrame *f, const ZrState *state, Shape shape, const Zr2dVertex *v, int count) {
+/* ---- The cameras of the scene views, for the positions of the frame before ---- */
+
+struct CameraHistory {
+    std::mutex mutex;
+    ZrContext *context = nullptr;
+    uint64_t frame = 0; /* frames submitted when the views of current were noted */
+    std::vector<ZrViewParams> previous, current;
+};
+CameraHistory history;
+
+/* Starts the history's lists for the frame being built, under the lock. */
+void history_frame(CameraHistory &h, ZrContext *context) {
+    const uint64_t frame = zr_context_submitted(context);
+    if (h.context == context && h.frame == frame)
+        return;
+    if (h.context == context && h.frame + 1 == frame)
+        h.previous.swap(h.current);
+    else
+        h.previous.clear();
+    h.current.clear();
+    h.context = context;
+    h.frame = frame;
+}
+
+void note(ZrFrame *f, const ZrViewParams *view) {
+    if (view->camera.id == 0)
+        return;
+    std::lock_guard<std::mutex> lock(history.mutex);
+    history_frame(history, zr_frame_context(f));
+    for (const ZrViewParams &v : history.current)
+        if (v.camera.id == view->camera.id)
+            return;
+    history.current.push_back(*view);
+}
+
+/* The draw of projected vertices with their positions of the frame before, after their state.
+ * Nothing to draw leaves the frame's state as it was. */
+void draw(ZrFrame *f, const ZrState *state, ZrEffectShape shape, const Zr2dVertex *v, const ZrGpuMotion *m, int count) {
     if (count <= 0)
         return;
     if (state)
         zr_2d_set_state(f, state);
-    switch (shape) {
-    case Shape::Triangles: zr_2d_triangles(f, v, count); break;
-    case Shape::Strip: zr_2d_strip(f, v, count); break;
-    case Shape::Lines: zr_2d_lines(f, v, count); break;
-    }
+    zr_frame_effect_draw(f, shape, v, m, count);
 }
 
 } // namespace
+
+void zr_effects_note_view(ZrFrame *f, const ZrViewParams *view) {
+    note(f, view);
+}
+
+int zr_effect_previous_view(ZrFrame *f, const ZrViewParams *view, ZrViewParams *previous_out) {
+    if (view->camera.id == 0)
+        return 0;
+    std::lock_guard<std::mutex> lock(history.mutex);
+    history_frame(history, zr_frame_context(f));
+    for (const ZrViewParams &v : history.previous) {
+        if (v.camera.id == view->camera.id) {
+            if (v.camera.cut != view->camera.cut)
+                return 0;
+            *previous_out = v;
+            return 1;
+        }
+    }
+    return 0;
+}
 
 int zr_effect_project_quad(const ZrViewParams *view, const float place[16], const ZrEffectVertex corners[4],
                            uint32_t flags, Zr2dVertex out[4]) {
@@ -182,21 +244,62 @@ int zr_effect_project_strip(const ZrViewParams *view, const ZrEffectVertex *poin
     return out_count;
 }
 
+void zr_effect_previous_quad(const ZrViewParams *previous, const float place[16], const ZrEffectVertex corners[4],
+                             uint32_t flags, ZrGpuMotion out[4]) {
+    if (!previous) {
+        for (int i = 0; i < 4; i++)
+            out[i] = ZrGpuMotion{0.0f, 0.0f, 0.0f};
+        return;
+    }
+    float m[16];
+    projection(previous->clip_matrix, place, m);
+    V4 p[4];
+    for (int i = 0; i < 4; i++)
+        p[i] = apply_point(m, position(corners[i]));
+    const bool facing = (flags & ZR_EFFECT_FACING) != 0;
+    for (int i = 0; i < 4; i++) {
+        const float w = facing ? p[0].w : p[i].w;
+        if (!(w > 0.0f)) {
+            out[i] = ZrGpuMotion{0.0f, 0.0f, 0.0f};
+            continue;
+        }
+        const float r = 1.0f / w;
+        out[i] = previous_point(*previous, p[i], r, facing ? 1.0f : r);
+    }
+}
+
+void zr_effect_previous_strip(const ZrViewParams *previous, const ZrEffectVertex *points, int count, ZrGpuMotion *out) {
+    for (int i = 0; i < count; i++) {
+        if (!previous) {
+            out[i] = ZrGpuMotion{0.0f, 0.0f, 0.0f};
+            continue;
+        }
+        const V4 p = apply(previous->clip_matrix, position(points[i]));
+        out[i] = p.w > 0.0f ? previous_point(*previous, p, 1.0f / p.w, 1.0f) : ZrGpuMotion{0.0f, 0.0f, 0.0f};
+    }
+}
+
 int zr_effect_quad(ZrFrame *f, const ZrViewParams *view, const float place[16], const ZrEffectVertex corners[4],
                    uint32_t flags, const ZrState *state) {
     /* The results are the game's own only in its float mode: round toward zero, denormals
      * flushed. */
     ZDBG_ASSERT(zrt_float_mode_active());
+    note(f, view);
     Zr2dVertex v[4];
     if (!zr_effect_project_quad(view, place, corners, flags, v))
         return 0;
-    draw(f, state, Shape::Strip, v, 4);
+    ZrViewParams before;
+    const bool found = zr_effect_previous_view(f, view, &before) != 0;
+    ZrGpuMotion m[4];
+    zr_effect_previous_quad(found ? &before : nullptr, place, corners, flags, m);
+    draw(f, state, ZrEffectShape::Strip, v, m, 4);
     return 1;
 }
 
 int zr_effect_strip(ZrFrame *f, const ZrViewParams *view, const ZrEffectVertex *points, int count, uint32_t flags,
                     const ZrState *state) {
     ZDBG_ASSERT(zrt_float_mode_active());
+    note(f, view);
     if (count <= 0)
         return 0;
     std::vector<Zr2dVertex> v(static_cast<size_t>(count));
@@ -204,24 +307,33 @@ int zr_effect_strip(ZrFrame *f, const ZrViewParams *view, const ZrEffectVertex *
     const int out_count = zr_effect_project_strip(view, points, count, v.data(), outside.data());
     if (out_count > 0 && (flags & ZR_EFFECT_DROP_ANY))
         return out_count;
+    ZrViewParams before;
+    const bool found = zr_effect_previous_view(f, view, &before) != 0;
+    std::vector<ZrGpuMotion> m(static_cast<size_t>(count));
+    zr_effect_previous_strip(found ? &before : nullptr, points, count, m.data());
+
     const bool lines = (flags & ZR_EFFECT_LINES) != 0;
     if (!lines && out_count == 0) {
-        draw(f, state, Shape::Strip, v.data(), count);
+        draw(f, state, ZrEffectShape::Strip, v.data(), m.data(), count);
         return 0;
     }
     /* What remains: the segments, or the triangles of three consecutive points, whose points are
      * all inside. */
     const int size = lines ? 2 : 3;
     std::vector<Zr2dVertex> kept;
+    std::vector<ZrGpuMotion> kept_motion;
     for (int last = size - 1; last < count; last++) {
         bool inside = true;
         for (int k = last - size + 1; k <= last; k++)
             inside = inside && !outside[static_cast<size_t>(k)];
         if (!inside)
             continue;
-        for (int k = last - size + 1; k <= last; k++)
+        for (int k = last - size + 1; k <= last; k++) {
             kept.push_back(v[static_cast<size_t>(k)]);
+            kept_motion.push_back(m[static_cast<size_t>(k)]);
+        }
     }
-    draw(f, state, lines ? Shape::Lines : Shape::Triangles, kept.data(), static_cast<int>(kept.size()));
+    draw(f, state, lines ? ZrEffectShape::Lines : ZrEffectShape::Triangles, kept.data(), kept_motion.data(),
+         static_cast<int>(kept.size()));
     return out_count;
 }
