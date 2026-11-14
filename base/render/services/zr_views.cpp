@@ -657,7 +657,7 @@ ZrGpuTexture *compose(State &s, ZrGpuTexture *picture, ZrGpuTexture *game_depth)
     float scale = 0.0f, offset = 0.0f;
     bool matched = false;
     for (const ZrViewParams &v : s.shown_views) {
-        if (same_matrix(v.view_matrix, g.view_matrix) || same_matrix(v.clip_matrix, g.view_matrix)) {
+        if (same_matrix(v.clip_matrix, g.view_matrix)) {
             scale = v.screen_scale[2];
             offset = v.screen_offset[2];
             matched = scale != 0.0f;

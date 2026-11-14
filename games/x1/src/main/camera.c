@@ -10,6 +10,7 @@
 #include "x1_script_peers.h"
 #include "x1_script_mem.h"
 #include "main/game_loop_state.h"
+#include "x1_frame.h"
 
 typedef struct TCamera TCamera;
 
@@ -282,6 +283,10 @@ static void camera_change(int camera_id) {
     StudioCamera *studio_camera;
     int index;
 
+    /* Another camera shows the scene from now on: a cut. */
+    if (camera_id != x1_GameLoopState.active_camera) {
+        x1_frame_camera_cut();
+    }
     for (index = 0; index < STUDIO_CAMERA_COUNT; index++) {
         studio_camera = x1_xglStudioGetCamera2(index);
         if (camera_id == index) {

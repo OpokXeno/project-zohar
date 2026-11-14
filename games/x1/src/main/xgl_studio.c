@@ -70,6 +70,21 @@ StudioCamera *x1_xglStudioSelectGetActiveCamera(int studio_index) {
     return 0;
 }
 
+/* The id of the active camera of a studio for the renderer's camera record: 1 + the studio * 8
+ * + the camera's slot, 0 without an active camera. It names the game's camera: the port's free
+ * camera, which draws in its place, keeps its id. */
+unsigned int x1_xglStudioActiveCameraId(int studio_index) {
+    int camera_index;
+
+    if (studio_index < 0 || studio_index >= 4)
+        return 0;
+    for (camera_index = 0; camera_index < 8; camera_index++) {
+        if (asStudioSource[studio_index].cameras[camera_index].active != 0)
+            return 1u + (unsigned int)studio_index * 8u + (unsigned int)camera_index;
+    }
+    return 0;
+}
+
 /* Moves the active camera of each of the four studios. */
 void x1_xglStudioFlushActiveCamera(void) {
     int studio_index;

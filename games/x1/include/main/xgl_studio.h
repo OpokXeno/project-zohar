@@ -33,6 +33,8 @@ extern StudioCamera *x1_xglStudioGetCamera2(int camera_id);
 extern void x1_xglStudioGetLight(StudioLight **light_out);
 extern void x1_xglStudioChange(int studio_index);
 extern StudioCamera *x1_xglStudioSelectGetActiveCamera(int studio_index);
+/* The id of the active camera of a studio for the renderer (xgl_studio.c). */
+unsigned int x1_xglStudioActiveCameraId(int studio_index);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern StudioCamera *x1_xglStudioMainCameraMove(void);
 extern void x1_xglStudioMove(void);

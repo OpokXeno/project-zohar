@@ -162,9 +162,33 @@ int zr_model_bind(ZrModel *model, ZrTextureSet *set);
 
 /* ---- Scene ---- */
 
+/* The camera of a scene view, with its view and its projection apart. The view's clip matrix
+ * stays the one the vertices go through: what the caller computed, in its own arithmetic. The
+ * matrices are 4 x 4 for row vectors, a point p becomes p * m, as the clip matrix.
+ *
+ * id names the camera across frames: the caller gives one camera the same id in every frame, and
+ * 0 means the view has no camera (a projection of its own, a layout). cut is the caller's count
+ * of cuts: it changes when what the camera shows does not follow on from the frame before (a
+ * jump, a switch of cameras, a new place or a new battle). The scene service compares a view's
+ * camera with that of the same id in the frame before and treats it as cut also when the caller
+ * did not say so but the camera turned or moved too far for one frame (zr_scene_view_continues). */
+enum { ZR_VIEW_CAMERA_VALID = 1 }; /* the projection's fields below are known */
+typedef struct ZrViewCamera {
+    uint32_t id;
+    uint32_t cut;
+    uint32_t flags;      /* ZR_VIEW_CAMERA_ */
+    float view[16];      /* world to camera space, where the camera looks along -z */
+    float position[4];   /* the camera's position in the world */
+    float tan_half_fov;  /* the tangent of half the vertical field of view */
+    float aspect;        /* the projection's width over its height, the pixels' aspect included */
+    float guard;         /* how many times wider and higher than the visible window the clip volume is */
+    float near_z, far_z; /* the distances of the near and the far planes */
+    float jump_distance; /* a move of the camera this far or farther in one frame is a cut, 0 for no limit */
+} ZrViewCamera;
+
 typedef struct ZrViewParams {
     float clip_matrix[16]; /* world to clip space: the camera's view matrix with its projection */
-    float view_matrix[16]; /* world to camera, for later variants */
+    ZrViewCamera camera;   /* the camera, view and projection apart */
     /* After the divide by w: x, y and z times the scale plus the offset give the original's
      * drawing coordinates (the area of 4096 units with the screen centred on 2048) and the
      * depth, 0 to 16777215 with larger values nearer. */
@@ -330,10 +354,19 @@ typedef struct ZrSceneStats {
     /* 2D draws into the game target that write depth after the frame's first scene draw there.
      * Depth read after such a draw is not the scene's alone. */
     uint32_t depth_writes_after_scene;
+    /* Views with a camera that does not follow on from the frame before
+     * (zr_scene_view_continues), and of them those the caller did not count as a cut. */
+    uint32_t camera_cuts, camera_cuts_detected;
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
 void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view);
+/* 1 when the open view's camera follows on from the view of the same camera id in the frame
+ * before, 0 when it does not or the view has no camera: that frame had no such camera, frames
+ * without one came between, the caller's cut count changed, or the camera turned by more than
+ * 60 degrees, moved its jump distance or farther, or changed its field of view by a quarter or
+ * more. What a renderer keeps of the picture from frame to frame is valid only while it does. */
+int zr_scene_view_continues(ZrFrame *f);
 /* Draws items in the order given. The vertex stage runs inside the call, on the calling
  * thread, so everything the items point to only has to stay valid until it returns. The
  * thread must be in the float mode of zrt_float_mode_enter: the call asserts it. */

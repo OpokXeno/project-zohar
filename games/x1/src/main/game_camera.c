@@ -13,6 +13,7 @@
 #include "quadword.h"
 #include "x1_vec.h"
 #include "x1_console_float.h"
+#include "x1_frame.h"
 
 #define MoveHokanStateFlag (x1_GameLoopState.camera_flags)
 
@@ -1230,6 +1231,10 @@ void x1_GameCamera(void) {
     if (fog[0] != 0.0f && fog[1] != 0.0f) {
         x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
         x1_nmlModelSetGlobalFogCol(&work->definition->fog_color);
+    }
+    /* The camera went to its target at once this step: a cut, before the flag is cleared. */
+    if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
+        x1_frame_camera_cut();
     }
     x1_GameLoopState.camera_flags &= GAME_CAMERA_FLAGS_KEEP_MASK;
 }

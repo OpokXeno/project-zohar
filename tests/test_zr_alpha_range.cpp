@@ -245,7 +245,7 @@ void draw_models(Pack &pack, uint64_t *items_out, bool flat_seconds) {
         view.clip_matrix[14] = -centre[2] * scale;
         view.clip_matrix[15] = 1.0f;
         for (int i = 0; i < 4; i++)
-            view.view_matrix[i * 5] = 1;
+            view.camera.view[i * 5] = 1;
         view.screen_scale[0] = view.screen_scale[1] = 256;
         view.screen_scale[2] = -8000000;
         view.screen_offset[0] = view.screen_offset[1] = 2048;

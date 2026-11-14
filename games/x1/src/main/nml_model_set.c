@@ -5,6 +5,7 @@
 #include "shared.h"
 #include "nml_model_set.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_camera.h"
 #include "main/get.h"
 #include "main/nml_model_set.h"
 #include "main/face_point.h"
@@ -737,7 +738,13 @@ static void nml_view_open(int kind, const float *clip) {
             view.screen_scale[lane] = 1.0f;
         }
     } else if (camera != 0) {
-        memcpy(view.view_matrix, camera->viewMatrix, sizeof(view.view_matrix));
+        /* The camera apart: its view and projection, its studio and slot, and the game's cuts.
+         * A move of 1.0 in one frame is what the original's own jump test calls a jump
+         * (x1_nmlModelAskNonLinearCamera). */
+        x1_xglCameraViewRecord(camera, &view.camera);
+        view.camera.id = x1_xglStudioActiveCameraId(s_flush.viewport);
+        view.camera.cut = x1_frame_camera_cuts();
+        view.camera.jump_distance = 1.0f;
         for (lane = 0; lane < 3; lane++) {
             view.screen_scale[lane] = (&camera->screenScale.x)[lane];
             view.screen_offset[lane] = (&camera->screenOffset.x)[lane];
@@ -2678,32 +2685,37 @@ int x1_nmlModelGetFadeLevel(void) {
 }
 
 /*
- * Returns non-zero when the main camera has jumped in position or in Y angle
- * since the saved main camera state. The result is cached in
- * s_nMainCameraWarp once it has been computed.
+ * Whether the main camera has jumped in position or in Y angle since the
+ * saved main camera state: 2 when it has, 1 when not, 0 without a camera.
+ * x1_nmlModelAskNonLinearCamera caches the result in s_nMainCameraWarp once
+ * it has been computed. The flush asks it again, without the cache, for the
+ * port's count of camera cuts.
  */
-int x1_nmlModelAskNonLinearCamera(void) {
+static int main_camera_warp(void) {
     StudioCamera *camera;
     Vector4 angleDelta;
     float length;
     float angleY;
 
+    camera = x1_freecam_game_camera(x1_xglStudioSelectGetActiveCamera(0));
+    if (camera == 0) {
+        return 0;
+    }
+    length = x1_xglPointLength(&s_inMainCameraPos, &camera->position.vector);
+    if (length >= 1.0f) {
+        return 2;
+    }
+    x1_vec_store(&angleDelta, x1_vec_sub_xyz(x1_vec_load(&s_inMainCameraAng), x1_vec_load(&camera->rotation)));
+    angleY = __builtin_fabsf(angleDelta.y);
+    if (x1_nonLinearCameraMinAngleY < angleY && angleY < x1_nonLinearCameraMaxAngleY) {
+        return 2;
+    }
+    return 1;
+}
+
+int x1_nmlModelAskNonLinearCamera(void) {
     if (s_nMainCameraWarp == 0) {
-        camera = x1_freecam_game_camera(x1_xglStudioSelectGetActiveCamera(0));
-        if (camera != 0) {
-            s_nMainCameraWarp = 1;
-            length = x1_xglPointLength(&s_inMainCameraPos, &camera->position.vector);
-            if (length >= 1.0f) {
-                s_nMainCameraWarp = 2;
-            } else {
-                x1_vec_store(&angleDelta,
-                             x1_vec_sub_xyz(x1_vec_load(&s_inMainCameraAng), x1_vec_load(&camera->rotation)));
-                angleY = __builtin_fabsf(angleDelta.y);
-                if (x1_nonLinearCameraMinAngleY < angleY && angleY < x1_nonLinearCameraMaxAngleY) {
-                    s_nMainCameraWarp = 2;
-                }
-            }
-        }
+        s_nMainCameraWarp = main_camera_warp();
     }
     return s_nMainCameraWarp == 2;
 }
@@ -5825,6 +5837,12 @@ void x1_nmlModelFlush(void) {
         }
     }
 
+    /* The game's own notions of a camera cut, for the scene views of this flush: the original's
+     * jump test of the main camera since the last flush, a cancelled main view, and the frozen
+     * or captured picture of the back buffer. */
+    if (main_camera_warp() == 2 || s_nRenderCancel != 0 || s_inBackBuffer[0] != 0 || s_inBackBuffer[5] == 1) {
+        x1_frame_camera_cut();
+    }
     AlphaGroupSort();
     AlphaGroupLastEntry();
     X1_PICK_TAG(X1_PICK_TAG_MODELS);

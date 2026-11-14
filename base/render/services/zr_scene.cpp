@@ -595,6 +595,7 @@ const BoundSet *bound_set(ZrModel *model, ZrTextureSet *set) {
 struct Scene {
     bool view_open = false;
     ZrViewParams view = {};
+    bool view_continues = false; /* the open view's camera follows on from the frame before */
     ZrSceneStats stats = {};
     std::vector<ZrSceneItemRecord> records;
     /* Work arrays of the vertex stage, kept between runs. */
@@ -2991,13 +2992,100 @@ void zr_draw_item_default(ZrDrawItem *item, ZrModel *model, ZrTextureSet *set, u
     }
 }
 
+namespace {
+
+/* The cameras of the views of the frame being built and of the frame before it, for
+ * zr_scene_view_continues. Frames are built by one thread at a time. */
+struct CameraHistory {
+    std::mutex mutex;
+    ZrContext *context = nullptr;
+    uint64_t frame = 0; /* frames submitted when the cameras of current were noted */
+    std::vector<ZrViewCamera> previous, current;
+};
+CameraHistory camera_history;
+
+/* A camera that turns farther than this in one frame cut, whatever the caller said: the cosine
+ * of 60 degrees between the directions it looks along. */
+const float kCutTurnCosine = 0.5f;
+/* A field of view that changes by this factor or more in one frame cut. */
+const float kCutZoom = 1.25f;
+
+/* Whether a camera follows on from the same camera in the frame before: false for a camera
+ * the frame before did not have, for a cut the caller counted, and for a turn, a move or a zoom
+ * too large for one frame. detected tells the last case. */
+bool camera_continues(const ZrViewCamera &before, const ZrViewCamera &now, bool *detected) {
+    *detected = false;
+    if (before.cut != now.cut)
+        return false;
+    /* The direction the camera looks along in the world is the view's third column, negated. */
+    const float a[3] = {before.view[2], before.view[6], before.view[10]};
+    const float b[3] = {now.view[2], now.view[6], now.view[10]};
+    const float la = a[0] * a[0] + a[1] * a[1] + a[2] * a[2], lb = b[0] * b[0] + b[1] * b[1] + b[2] * b[2];
+    const float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    bool cut = la > 0.0f && lb > 0.0f && dot < kCutTurnCosine * std::sqrt(la * lb);
+    if (now.jump_distance > 0.0f) {
+        const float dx = now.position[0] - before.position[0], dy = now.position[1] - before.position[1],
+                    dz = now.position[2] - before.position[2];
+        cut = cut || dx * dx + dy * dy + dz * dz >= now.jump_distance * now.jump_distance;
+    }
+    if ((before.flags & now.flags & ZR_VIEW_CAMERA_VALID) && before.tan_half_fov > 0.0f && now.tan_half_fov > 0.0f) {
+        const float zoom = now.tan_half_fov / before.tan_half_fov;
+        cut = cut || zoom >= kCutZoom || zoom * kCutZoom <= 1.0f;
+    }
+    *detected = cut;
+    return !cut;
+}
+
+} // namespace
+
 void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
     Scene *scene = scene_of(f);
     scene->view = *view;
     scene->view_open = true;
     scene->card_view = -1;
     scene->stats.views++;
+    scene->view_continues = false;
+    if (view->camera.id != 0) {
+        ZrContext *context = zr_frame_context(f);
+        const uint64_t frame = zr_context_submitted(context);
+        std::lock_guard<std::mutex> lock(camera_history.mutex);
+        CameraHistory &h = camera_history;
+        if (h.context != context || h.frame != frame) {
+            /* A new frame: the cameras of the frame before are those to follow on from, unless
+             * frames without a camera came between. */
+            if (h.context == context && h.frame + 1 == frame)
+                h.previous.swap(h.current);
+            else
+                h.previous.clear();
+            h.current.clear();
+            h.context = context;
+            h.frame = frame;
+        }
+        const ZrViewCamera *before = nullptr;
+        for (const ZrViewCamera &c : h.previous)
+            if (c.id == view->camera.id) {
+                before = &c;
+                break;
+            }
+        bool detected = false;
+        scene->view_continues = before && camera_continues(*before, view->camera, &detected);
+        if (!scene->view_continues) {
+            scene->stats.camera_cuts++;
+            if (detected)
+                scene->stats.camera_cuts_detected++;
+        }
+        bool noted = false;
+        for (const ZrViewCamera &c : h.current)
+            noted = noted || c.id == view->camera.id;
+        if (!noted)
+            h.current.push_back(view->camera);
+    }
     zr_frame_note_view(f, view);
+}
+
+int zr_scene_view_continues(ZrFrame *f) {
+    Scene *scene = static_cast<Scene *>(zr_frame_scene_slot(f));
+    return scene && scene->view_open && scene->view_continues ? 1 : 0;
 }
 
 void zr_scene_frame_records(ZrFrame *f, std::vector<ZrSceneItemRecord> &out) {
@@ -3128,6 +3216,12 @@ void zr_scene_inspector_panel(void *) {
     tip("Models and blocks the game left out because they lay outside every view: they never reach the scene "
         "renderer. The 2D draws count those into the game picture that write depth after its first scene draw, "
         "so that the depth at the end of the frame is not the scene's alone.");
+    ImGui::Text("%u of the views' cameras did not follow on from the frame before (%u found by the renderer's own "
+                "check).",
+                stats.camera_cuts, stats.camera_cuts_detected);
+    tip("A camera cuts when the game says so (a jump, a switch of cameras, a new place or battle) or when it "
+        "turned, moved or zoomed too far for one frame. What a renderer keeps from frame to frame is only valid "
+        "while a camera does not cut.");
     if (drawn == 0)
         ImGui::TextDisabled("No 3D scene in the last frame (a menu, a movie or a load).");
     else if (on_card == drawn)

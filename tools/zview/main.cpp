@@ -401,7 +401,7 @@ int main(int argc, char **argv) {
                 target.z + distance * std::cos(yaw_r) * std::cos(pitch_r)};
 
     ZrViewParams view = {};
-    look_at(view.view_matrix, eye, target);
+    look_at(view.camera.view, eye, target);
     /* The picture's top edge lies at tan(fov / 2) and clip space reaches 8 times as far
      * (4096 units of drawing area for 512 pixels). The width follows from the pixel shape of
      * the 512 pixel mode: 12.272727 / 10.8 wider than tall. */
@@ -412,7 +412,18 @@ int main(int argc, char **argv) {
     float right = top * (ZR_GAME_WIDTH * kPixelAspect / ZR_GAME_HEIGHT);
     float projection[16];
     frustum(projection, right, top, near, far);
-    multiply(view.clip_matrix, view.view_matrix, projection);
+    multiply(view.clip_matrix, view.camera.view, projection);
+    view.camera.id = 1;
+    view.camera.flags = ZR_VIEW_CAMERA_VALID;
+    view.camera.position[0] = eye.x;
+    view.camera.position[1] = eye.y;
+    view.camera.position[2] = eye.z;
+    view.camera.position[3] = 1.0f;
+    view.camera.tan_half_fov = std::tan(fov * kPi / 360);
+    view.camera.aspect = ZR_GAME_WIDTH * kPixelAspect / ZR_GAME_HEIGHT;
+    view.camera.guard = kGuard;
+    view.camera.near_z = near;
+    view.camera.far_z = far;
     view.screen_scale[0] = 2048.0f;
     view.screen_scale[1] = -(4096.0f * ZR_GAME_HEIGHT / ZR_GAME_WIDTH) * 0.5f;
     view.screen_scale[2] = -(16777215.0f * 0.5f);

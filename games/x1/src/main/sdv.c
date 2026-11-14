@@ -8,6 +8,7 @@
 #include "main/xgl_studio.h"
 #include "quadword.h"
 #include "x1_vec.h"
+#include "x1_frame.h"
 
 /* Interpolates one key field between key0 and key1; blend is the 8-bit fraction. */
 #define SDV_BLEND(dest, field)                                                                                         \
@@ -794,6 +795,8 @@ int x1_sdvProgressPrm(int kind, SdvCameraPhase *phase, int size) {
             }
             memset(&params, 0, sizeof(params));
             if ((unsigned int)kind < 2U) {
+                /* The camera's position or target goes to the key's point at once: a cut. */
+                x1_frame_camera_cut();
                 has_camera_params = 1;
                 sdvSetCameraParam(&params, current[7], current + 4);
                 sdvSetCameraOffset(&params.coordOffset, current[11], current + 8);

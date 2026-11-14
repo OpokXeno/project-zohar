@@ -778,8 +778,10 @@ SubMapLoadState *x1_MapGetResource(void) {
 void x1_MapReset(void) {
     SubMapLoadState *resource = x1_GameLoopState.map;
 
-    /* The map and its units are new: their models get keys of their own. */
+    /* The map and its units are new: their models get keys of their own, and the cameras show
+     * another place. */
     x1_key_born(X1_KEY_MAP, 0);
+    x1_frame_camera_cut();
     x1_UnduInit(resource != 0 ? resource->id_file : 0);
     x1_GameLoopState.camera_flags |= 0x80;
     x1_GameLoopState.flags |= 0x30;

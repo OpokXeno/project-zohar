@@ -427,6 +427,8 @@ void x1_xglRenderDispOff(void) {
 /* Shows the picture from the next frame on, see xglRenderDispEnvMove. */
 void x1_xglRenderDispOn(void) {
     x1_DispEnv.pmode.en2 = 1;
+    /* What was hidden does not follow on from the last picture shown: a cut. */
+    x1_frame_camera_cut();
 }
 
 /* Sets the 512-wide resolution with circuit-blend interpolation and clears the render state. */
@@ -674,6 +676,8 @@ static void xglRenderMove(void) {
         x1_nmlModelFlush();
     } else {
         x1_nmlModelFlushClear();
+        /* No scene this frame: the next one does not follow on from the last. */
+        x1_frame_camera_cut();
     }
     x1_freecam_scope_end();
     if (x1_sRender.scene_disabled == 0) {

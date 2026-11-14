@@ -46,4 +46,9 @@ uint32_t x1_frame_flips(void);
 void x1_frame_layer_begin(int layer);
 void x1_frame_layer_end(void);
 
+/* The game's count of camera cuts, which the scene views carry (ZrViewCamera.cut): the places
+ * where what the cameras show does not follow on from the frame before call x1_frame_camera_cut. */
+void x1_frame_camera_cut(void);
+uint32_t x1_frame_camera_cuts(void);
+
 #endif

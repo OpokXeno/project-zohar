@@ -167,7 +167,7 @@ int zr_views_draw_info(ZrContext *c, int index, ZrViewDrawInfo *out);
  * Lines and triangles in the pixels of the game picture with the depth of a world projection,
  * drawn over the picture that the window shows, after the frame and before the overlay. With
  * depth_test they are hidden where the game's depth buffer is nearer: the depth comes from the
- * shown frame's scene view whose matrix (view or clip matrix) equals view_matrix, through that
+ * shown frame's scene view whose clip matrix equals view_matrix, through that
  * view's depth scale and offset, and without such a view they are drawn on top. They never reach
  * the game target or its captures. */
 typedef struct ZrDebugVertex {

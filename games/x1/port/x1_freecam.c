@@ -22,6 +22,7 @@
 #include "zohar/zdbg_freecam.h"
 
 #include <string.h>
+#include "x1_frame.h"
 
 /* The game's camera functions, given at registration (x1_freecam_game.c), so that the drawing
  * code that calls the scopes needs no more of the game than it has. */
@@ -94,15 +95,23 @@ unsigned *x1_freecam_actor_bits(const void *actor, unsigned stored_bits, int *kn
 void x1_freecam_scope_begin(void) {
     StudioCamera *game;
 
-    if (!zdbg_freecam_active() || sActiveCamera == 0)
+    if (!zdbg_freecam_active() || sActiveCamera == 0) {
+        /* The game camera draws again after the free camera drew the frame before: a cut. */
+        if (sHasDrawn)
+            x1_frame_camera_cut();
         return;
+    }
     if (sDepth++ > 0)
         return;
     game = sActiveCamera(0);
     if (game == 0)
         return;
-    if (!sBuilt || sBuiltFor != game)
+    if (!sBuilt || sBuiltFor != game) {
+        /* The free camera draws in the game camera's place from this frame on: a cut. */
+        if (!sHasDrawn)
+            x1_frame_camera_cut();
         build(game);
+    }
     x1_freecam_replaced = game;
     x1_freecam_draw_switches = zdbg_freecam_switches();
     sUsed = 1;

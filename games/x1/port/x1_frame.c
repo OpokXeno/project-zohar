@@ -6,6 +6,7 @@
 static const ZGameRunArgs *session_override;
 static ZrFrame *current;
 static uint32_t flips;
+static uint32_t camera_cuts;
 
 /* The clear recorded at the start of every frame. */
 static int clear_color;
@@ -70,6 +71,14 @@ void x1_frame_layer_begin(int layer) {
 
 void x1_frame_layer_end(void) {
     zr_frame_layer_end(frame_if_drawing());
+}
+
+void x1_frame_camera_cut(void) {
+    camera_cuts++;
+}
+
+uint32_t x1_frame_camera_cuts(void) {
+    return camera_cuts;
 }
 
 uint32_t x1_frame_flips(void) {

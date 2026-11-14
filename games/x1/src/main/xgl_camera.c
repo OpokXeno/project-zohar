@@ -619,6 +619,27 @@ void x1_xglCameraInit(StudioCamera *camera) {
     xglCameraTravelInit(camera);
 }
 
+void x1_xglCameraViewRecord(const StudioCamera *studio, ZrViewCamera *out) {
+    const XglCamera *camera = (const XglCamera *)studio;
+    const XglCameraScreen *screen = &camera->screen;
+    float guard;
+    int i;
+
+    memcpy(out->view, camera->inverseTransform, sizeof(out->view));
+    for (i = 0; i < 3; i++)
+        out->position[i] = camera->transform[3][i];
+    out->position[3] = 1.0f;
+    out->tan_half_fov = tanf(camera->travel.fov * 0.5f);
+    out->aspect = screen->projection.y != 0.0f ? screen->projection.x / screen->projection.y : 0.0f;
+    guard = screen->projection.y != 0.0f ? screen->clipRange.w / screen->projection.y : 0.0f;
+    out->guard = guard;
+    out->near_z = screen->clipRange.x;
+    out->far_z = screen->clipRange.y;
+    out->flags = 0;
+    if (guard > 0.0f && guard < 1e6f && out->aspect > 0.0f && out->tan_half_fov > 0.0f)
+        out->flags |= ZR_VIEW_CAMERA_VALID;
+}
+
 /* Updates the camera's screen, travel and view volume with no offset. */
 void x1_xglCameraMove(StudioCamera *camera) {
     Vector4 offset;

@@ -139,8 +139,9 @@ void x1_battleProc(void) {
     int mask;
 
     printf(x1_entryFirstInitBattleStartText);
-    /* A new battle stage: its models get keys of their own. */
+    /* A new battle stage: its models get keys of their own, and the cameras show the battle. */
     x1_key_born(X1_KEY_BATTLE_MAP, 0);
+    x1_frame_camera_cut();
     x1_xglClockRead(&clock);
     clock.second = clock.second * 100;
     while (--clock.second != 0xFF) {
@@ -211,6 +212,8 @@ void x1_battleProcEnd(void) {
     x1_xglRenderClearOff();
     x1_sRender.final_packet_callback[ENTRY_OBJECT_DRAW_CALLBACK_SLOT] = 0;
     pauseFlag = 0;
+    /* The cameras leave the battle. */
+    x1_frame_camera_cut();
     x1_thinkSysInit();
     x1_sefDestroyEffect();
     x1_MBattleDestroy();

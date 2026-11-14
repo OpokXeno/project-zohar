@@ -306,7 +306,7 @@ ZrViewParams pixel_view() {
     view.clip_matrix[13] = -224.0f / 256;
     view.clip_matrix[15] = 1;
     for (int i = 0; i < 4; i++)
-        view.view_matrix[i * 5] = 1;
+        view.camera.view[i * 5] = 1;
     view.screen_scale[0] = 256;
     view.screen_scale[1] = 256;
     view.screen_scale[2] = -8000000;
@@ -636,6 +636,54 @@ enum {
 } // namespace
 
 /* Counts the failed assertions of the check that the stage runs in the console's float mode. */
+/* The camera history of the views: a camera follows on from the same camera id in the frame
+ * before unless the caller's cut count changed, it turned, moved or zoomed too far, or frames
+ * without it came between. */
+void camera_history() {
+    auto camera_view = [](uint32_t id, uint32_t cut, float yaw, float x, float tan_half_fov) {
+        ZrViewParams v = pixel_view();
+        v.camera.id = id;
+        v.camera.cut = cut;
+        v.camera.flags = ZR_VIEW_CAMERA_VALID;
+        v.camera.tan_half_fov = tan_half_fov;
+        v.camera.jump_distance = 1.0f;
+        v.camera.position[0] = x;
+        /* A turn about y: the third column is the direction the camera looks along, negated. */
+        const float c = std::cos(yaw), s = std::sin(yaw);
+        float m[16] = {c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1};
+        std::memcpy(v.camera.view, m, sizeof(m));
+        return v;
+    };
+    /* One frame with these views; the result of zr_scene_view_continues for each. */
+    auto frame = [](const std::vector<ZrViewParams> &views) {
+        std::vector<int> out;
+        ZrFrame *f = zr_frame_begin(ctx);
+        for (const ZrViewParams &v : views) {
+            zr_scene_begin_view(f, &v);
+            out.push_back(zr_scene_view_continues(f));
+            zr_scene_end_view(f);
+        }
+        ZrSceneStats stats;
+        zr_scene_stats(f, &stats);
+        out.push_back(static_cast<int>(stats.camera_cuts));
+        out.push_back(static_cast<int>(stats.camera_cuts_detected));
+        zr_frame_submit(f);
+        return out;
+    };
+    using V = std::vector<int>;
+    ZTEST_CHECK(frame({camera_view(1, 0, 0, 0, 0.36f), camera_view(9, 0, 0, 0, 0.36f)}) == V({0, 0, 2, 0}));
+    /* Small moves follow on. Camera 9 cut by the caller. */
+    ZTEST_CHECK(frame({camera_view(1, 0, 0.1f, 0.5f, 0.37f), camera_view(9, 1, 0, 0, 0.36f)}) == V({1, 0, 1, 0}));
+    /* A turn of 90 degrees, a move of 2, a zoom by half: found by the check. */
+    ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 0.5f, 0.37f)}) == V({0, 1, 1}));
+    ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.37f)}) == V({0, 1, 1}));
+    ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.18f)}) == V({0, 1, 1}));
+    ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.18f)}) == V({1, 0, 0}));
+    /* A frame without views between: no history. A view without a camera never follows on. */
+    frame({});
+    ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.18f), camera_view(0, 0, 0, 0, 0.36f)}) == V({0, 0, 1, 0}));
+}
+
 static int g_float_mode_asserts = 0;
 static bool count_assert(void *, int kind, const char *, int, const char *text) {
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
@@ -659,6 +707,8 @@ int main(int argc, char **argv) {
         std::printf("no device for backend '%s', skipped\n", backend.c_str());
         return 77;
     }
+
+    camera_history();
 
     /* ---- The texture set: a red ramp, and a sheet with a green ramp in a region ---- */
     uint8_t set_key[16], other_key[16], model_key[16];
