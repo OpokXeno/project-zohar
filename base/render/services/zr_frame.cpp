@@ -46,6 +46,8 @@ struct Cmd {
     /* What drew it, for the debug views: a scene item's draw with its record and family, or a
      * 2D draw. */
     bool scene = false;
+    /* A scene draw whose vertices carry positions of the frame before. */
+    bool motion = false;
     int8_t family = -1;
     int32_t item = -1;
     uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
@@ -134,11 +136,13 @@ struct ZrImage {
 struct ZrFrame {
     ZrContext *context = nullptr;
     std::vector<ZrGpuVertex> vertices;
-    /* The ZrGpuMotion of the vertices, from the first to the last scene or world effect vertex
-     * (zero for the 2D vertices among them): what the scene draws write to the motion output. The
-     * world effects' positions of the frame before are kept here too, though their draws write no
-     * output. */
+    /* The ZrGpuMotion of the vertices, from the first to the last scene or world effect vertex:
+     * what the scene draws write to the motion output. Only the ranges of motion_ranges (first
+     * vertex and count), those of the scene draws that carry positions of the frame before, go to
+     * the device. The world effects' positions of the frame before are kept here too, though their
+     * draws write no output and are not sent. */
     std::vector<ZrGpuMotion> motion;
+    std::vector<std::pair<uint32_t, uint32_t>> motion_ranges;
     std::vector<uint32_t> indices;
     std::vector<Cmd> commands;
     std::vector<ImageOp> image_ops;
@@ -167,6 +171,7 @@ struct ZrFrame {
      * start), the scene item whose draws are emitted now and the scene views of the frame. */
     int views_level = 0;
     bool emit_scene = false;
+    bool emit_motion = false; /* the draws emitted now carry positions of the frame before */
     int8_t scene_family = -1;
     int32_t scene_item = -1;
     uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
@@ -640,16 +645,18 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
     for (size_t k = 0; k < drawn_count; k++) {
         const Variant &variant = *drawn[k];
         /* A draw that continues the previous one with the same state extends it, unless the
-         * debug views keep the frame and the draws come from different items. */
+         * debug views keep the frame and the draws come from different items, or only one of the
+         * two carries positions of the frame before. */
         if (drawn_count == 1 && !f->commands.empty()) {
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card && last.layer == f->layer &&
                 (f->views_level != zr_views::kFrame ||
                  (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) &&
                   last.tag == f->tag)) &&
-                last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
-                last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
-                last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
+                last.motion == f->emit_motion && last.card_second == card_second && last.card_delta == card_delta &&
+                last.first + last.count == first && last.sampler == sampler &&
+                last.texture.kind == f->state.texture.kind && last.texture.slot == f->state.texture.slot &&
+                last.texture.image == f->state.texture.image &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
                 std::memcmp(&last.params, &variant.params, sizeof(variant.params)) == 0) {
                 last.count += count;
@@ -669,6 +676,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         cmd.card_second = card_second;
         cmd.card_delta = card_delta;
         cmd.layer = f->layer;
+        cmd.motion = f->emit_motion;
         if (f->emit_scene) {
             cmd.scene = true;
             cmd.family = f->scene_family;
@@ -1017,8 +1025,9 @@ void ZrContext::execute(ZrFrame *frame) {
     uint32_t index_base = frame->indices.empty() ? 0
                                                  : zr_gpu_indices(gpu, frame->indices.data(),
                                                                   static_cast<uint32_t>(frame->indices.size()), base);
-    if (!frame->motion.empty() && output_set > 0)
-        zr_gpu_vertex_motion(gpu, base, frame->motion.data(), static_cast<uint32_t>(frame->motion.size()));
+    if (output_set > 0)
+        for (const std::pair<uint32_t, uint32_t> &range : frame->motion_ranges)
+            zr_gpu_vertex_motion(gpu, base + range.first, frame->motion.data() + range.first, range.second);
     /* The card's vertex stage runs before the frame's first pass. */
     zr_vstage::execute_before(vstage, frame->vstage);
     ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
@@ -1095,7 +1104,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 desc.outputs = static_cast<uint8_t>(output_set);
                 if (desc.has_depth && desc.depth_write) {
                     desc.output_write = static_cast<uint8_t>(output_set);
-                    desc.output_source = cmd.scene ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
+                    desc.output_source = cmd.card || cmd.motion ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
                 }
             }
             if (!last_known || std::memcmp(&last_desc, &desc, sizeof(desc)) != 0) {
@@ -1909,24 +1918,35 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
         }
     }
     if (f->emit_scene) {
-        /* A scene draw's motion, none where the stage gave none. The 2D vertices before it get
-         * zeros, which no draw reads. */
-        f->motion.resize(f->vertices.size());
-        ZrGpuMotion *m = f->motion.data() + first_vertex;
-        if (previous)
-            std::memcpy(m, previous + low, sizeof(ZrGpuMotion) * (high - low + 1));
-        else
-            std::memset(m, 0, sizeof(ZrGpuMotion) * (high - low + 1));
+        /* A scene draw whose vertices have positions of the frame before keeps them for the motion
+         * output. A draw whose vertices have none writes zero motion without them, and sends
+         * nothing for them to the device. */
+        const uint32_t count = high - low + 1;
+        bool moving = false;
+        for (uint32_t i = 0; previous && i < count && !moving; i++)
+            moving = previous[low + i].q > 0.0f;
+        ZrGpuMotion *m = nullptr;
+        if (moving) {
+            f->motion.resize(f->vertices.size());
+            m = f->motion.data() + first_vertex;
+            std::memcpy(m, previous + low, sizeof(ZrGpuMotion) * count);
+            std::pair<uint32_t, uint32_t> *last = f->motion_ranges.empty() ? nullptr : &f->motion_ranges.back();
+            if (last && last->first + last->second == first_vertex)
+                last->second += count;
+            else
+                f->motion_ranges.emplace_back(first_vertex, count);
+        }
+        f->emit_motion = moving;
         /* The offset of the frame moves the vertices after the cut to sixteenths, and their
          * positions of the frame before with them, so that the motion leaves it out. Only an offset
          * other than 0 is added: adding 0 would turn -0 into 0. The silhouette draws into an
          * auxiliary target and keeps its place. */
         if ((f->jitter_space[0] != 0.0f || f->jitter_space[1] != 0.0f) && f->scene_family != ZR_FAMILY_TEX_ENV) {
             ZrGpuVertex *v = f->vertices.data() + first_vertex;
-            for (uint32_t i = 0; i <= high - low; i++) {
+            for (uint32_t i = 0; i < count; i++) {
                 v[i].x += f->jitter_space[0];
                 v[i].y += f->jitter_space[1];
-                if (m[i].q > 0.0f) {
+                if (m && m[i].q > 0.0f) {
                     m[i].x += f->jitter_space[0];
                     m[i].y += f->jitter_space[1];
                 }
@@ -1940,6 +1960,7 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
         out[i] = indices[i] - low + first_vertex;
     emit(f, ZR_TOPOLOGY_TRIANGLES, static_cast<uint32_t>(first), static_cast<uint32_t>(index_count), true, first_vertex,
          high - low + 1);
+    f->emit_motion = false;
 }
 
 } // namespace
