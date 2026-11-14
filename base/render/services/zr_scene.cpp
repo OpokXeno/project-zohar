@@ -3481,14 +3481,47 @@ uint32_t zr_scene_add_light_set(ZrFrame *f, const ZrSceneLightSet *set) {
     return static_cast<uint32_t>(sets.size());
 }
 
+int zr_scene_sphere_in_view(const ZrViewCamera *camera, const float sphere[4]) {
+    if (!(camera->flags & ZR_VIEW_CAMERA_VALID))
+        return 1;
+    const float *v = camera->view;
+    float c[3];
+    for (int j = 0; j < 3; j++)
+        c[j] = sphere[0] * v[j] + sphere[1] * v[4 + j] + sphere[2] * v[8 + j] + v[12 + j];
+    const float r = sphere[3];
+    const float tx = camera->tan_half_fov * camera->aspect, ty = camera->tan_half_fov;
+    /* Outward distances to the six planes: the four sides through the camera, then near and far. */
+    const float sx = 1.0f / std::sqrt(1.0f + tx * tx), sy = 1.0f / std::sqrt(1.0f + ty * ty);
+    const float d[6] = {(c[0] + tx * c[2]) * sx,  (-c[0] + tx * c[2]) * sx, (c[1] + ty * c[2]) * sy,
+                        (-c[1] + ty * c[2]) * sy, c[2] + camera->near_z,    -c[2] - camera->far_z};
+    for (float distance : d)
+        if (!(distance < r))
+            return 0;
+    return 1;
+}
+
 int zr_scene_cull_block(ZrFrame *f, const ZrViewCamera *camera, const ZrCullBlock *block) {
     int drawn;
     ZrSceneStats *stats = f ? &scene_of(f)->stats : nullptr;
     const uint32_t reasons = block->caller & ZR_CULL_REASONS;
-    if ((camera->flags & (ZR_VIEW_CAMERA_DRAW_ALL | ZR_VIEW_CAMERA_CALLER_CULLS)) == ZR_VIEW_CAMERA_CALLER_CULLS)
-        drawn = reasons == 0;
-    else
+    if (camera->flags & ZR_VIEW_CAMERA_DRAW_ALL) {
         drawn = 1;
+    } else if (camera->flags & ZR_VIEW_CAMERA_CALLER_CULLS) {
+        drawn = reasons == 0;
+        if (stats && (camera->flags & ZR_VIEW_CAMERA_VALID)) {
+            const int tested = zr_scene_sphere_in_view(camera, block->sphere);
+            if (!drawn && tested)
+                stats->cull_kept_by_test[std::countr_zero(reasons)]++;
+            else if (drawn && !tested) {
+                if (block->caller & ZR_CULL_TESTED)
+                    stats->cull_left_by_test_tested++;
+                else
+                    stats->cull_left_by_test_untested++;
+            }
+        }
+    } else {
+        drawn = zr_scene_sphere_in_view(camera, block->sphere);
+    }
     if (stats) {
         stats->blocks_given++;
         if (!drawn)

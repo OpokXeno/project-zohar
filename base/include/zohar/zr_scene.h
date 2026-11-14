@@ -175,7 +175,7 @@ int zr_model_bind(ZrModel *model, ZrTextureSet *set);
 enum {
     ZR_VIEW_CAMERA_VALID = 1, /* the projection's fields below are known */
     /* The caller's own view rule ran for this camera: the scene draws exactly the blocks the
-     * caller kept for it (zr_scene_cull_block). */
+     * caller kept for it (zr_scene_cull_block), and its own test only checks them. */
     ZR_VIEW_CAMERA_CALLER_CULLS = 2,
     /* Every block is drawn, whatever its bounds: a debug view that shows what any camera leaves out. */
     ZR_VIEW_CAMERA_DRAW_ALL = 4
@@ -352,8 +352,8 @@ void zr_draw_item_default(ZrDrawItem *item, ZrModel *model, ZrTextureSet *set, u
  * The caller hands every block of the scene to the view's test, also the blocks its own view
  * rule leaves out for its own camera, with the reasons that rule gave. The scene decides per view
  * (zr_scene_cull_block): for the camera the caller's rule ran for it keeps exactly the blocks the
- * caller kept, so that the picture is the caller's, and any other camera draws every block. A
- * block a view does not draw costs the test alone. */
+ * caller kept, so that the picture is the caller's, and for any other camera it tests the block's
+ * bounds against that camera's view. A block a view does not draw costs the test alone. */
 enum {
     ZR_CULL_MODEL = 1u << 0,    /* the bounds of the whole model lie outside the camera's view */
     ZR_CULL_BOUNDS = 1u << 1,   /* the block's own bounds lie outside */
@@ -430,6 +430,12 @@ typedef struct ZrSceneStats {
     uint32_t items_matched, items_camera_only, items_without_previous, items_still;
     /* Blocks given to zr_scene_cull_block, and of them those not drawn in their view. */
     uint32_t blocks_given, blocks_hidden;
+    /* For views whose camera the caller culled for (ZR_VIEW_CAMERA_CALLER_CULLS), where the scene's
+     * own test of the same block against the same camera disagrees with the caller: blocks the
+     * caller left out that the test keeps, by the caller's first reason (ZR_CULL_ bit index), and
+     * blocks the caller kept that the test leaves out, those it tested itself and the others. */
+    uint32_t cull_kept_by_test[ZR_CULL_REASON_COUNT];
+    uint32_t cull_left_by_test_tested, cull_left_by_test_untested;
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
@@ -456,11 +462,19 @@ void zr_scene_note_culled(ZrFrame *f, uint32_t models, uint32_t blocks);
 #define ZR_SCENE_LIGHT_SET_LIMIT 256
 uint32_t zr_scene_add_light_set(ZrFrame *f, const ZrSceneLightSet *set);
 /* 1 when the view of this camera draws the block, 0 when it does not. The camera is the one the
- * view is or will be opened with (ZrViewParams.camera). With ZR_VIEW_CAMERA_CALLER_CULLS and
- * without ZR_VIEW_CAMERA_DRAW_ALL a block is drawn exactly when the caller gave no reason against
- * it. Every other camera draws every block. Counted in the frame's statistics. For the thread
- * that builds the frame. */
+ * view is or will be opened with (ZrViewParams.camera). With ZR_VIEW_CAMERA_DRAW_ALL every block
+ * is drawn. With ZR_VIEW_CAMERA_CALLER_CULLS a block is drawn exactly when the caller gave no
+ * reason against it, and the scene's own test runs beside the caller's for the statistics.
+ * Otherwise the sphere is tested against the camera's visible frustum (zr_scene_sphere_in_view),
+ * and a camera without a known projection draws every block. Counted in the frame's statistics.
+ * For the thread that builds the frame. */
 int zr_scene_cull_block(ZrFrame *f, const ZrViewCamera *camera, const ZrCullBlock *block);
+/* Whether a sphere (world centre and radius) reaches into the visible part of a camera's view: the
+ * frustum around the camera's -z axis with the half extents tan_half_fov * aspect across and
+ * tan_half_fov up per unit of depth, between near_z and far_z. The guard band is not part of it.
+ * A sphere that touches a plane counts as outside, as in the original's test. 1 for a camera
+ * without ZR_VIEW_CAMERA_VALID. Any thread. */
+int zr_scene_sphere_in_view(const ZrViewCamera *camera, const float sphere[4]);
 
 /* ---- Where the vertex stage runs ----
  *

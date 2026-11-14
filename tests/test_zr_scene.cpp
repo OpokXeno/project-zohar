@@ -689,26 +689,77 @@ void camera_history() {
     ZTEST_CHECK(frame({camera_view(1, 0, 1.67f, 2.5f, 0.18f), camera_view(0, 0, 0, 0, 0.36f)}) == V({0, 0, 1, 0}));
 }
 
-/* Which blocks a view draws: for the camera the caller culled for exactly those it kept, every
- * block for any other camera. The statistics count the decisions. */
+/* Which blocks a view draws: for the camera the caller culled for exactly those it kept, for any
+ * other camera those whose sphere reaches into its visible frustum, with every block for a debug
+ * view and for a camera without a known projection. The statistics count the decisions and,
+ * for the caller's camera, where the scene's own test disagrees with the caller. */
 void view_culling() {
-    ZrViewCamera own = {}, other = {}, all = {};
-    own.flags = ZR_VIEW_CAMERA_VALID | ZR_VIEW_CAMERA_CALLER_CULLS;
-    other.flags = ZR_VIEW_CAMERA_VALID;
-    all.flags = ZR_VIEW_CAMERA_VALID | ZR_VIEW_CAMERA_CALLER_CULLS | ZR_VIEW_CAMERA_DRAW_ALL;
+    /* A camera at (0, 0, 10) looking along -z, 90 degrees up and down and twice as wide. */
+    ZrViewCamera cam = {};
+    cam.flags = ZR_VIEW_CAMERA_VALID;
+    identity(cam.view);
+    cam.view[14] = -10.0f;
+    cam.tan_half_fov = 1.0f;
+    cam.aspect = 2.0f;
+    cam.guard = 8.0f;
+    cam.near_z = 1.0f;
+    cam.far_z = 100.0f;
+    auto in = [&](float x, float y, float z, float r) {
+        const float s[4] = {x, y, z, r};
+        return zr_scene_sphere_in_view(&cam, s);
+    };
+    ZTEST_CHECK(in(0, 0, 0, 0.5f) == 1);
+    ZTEST_CHECK(in(0, 0, 20, 0.5f) == 0);   /* behind the camera */
+    ZTEST_CHECK(in(0, 0, 9.5f, 0.4f) == 0); /* in front of the near plane */
+    ZTEST_CHECK(in(0, 0, 9.5f, 0.6f) == 1); /* reaching through it */
+    ZTEST_CHECK(in(0, 0, -95, 1.0f) == 0);  /* beyond the far plane */
+    /* 10 in front: the visible window is 20 across each way and 10 up and down. */
+    ZTEST_CHECK(in(19, 0, 0, 0.5f) == 1);
+    ZTEST_CHECK(in(22, 0, 0, 0.5f) == 0);
+    ZTEST_CHECK(in(-21, 0, 0, 1.0f) == 1); /* the distance to the side plane is 1 / sqrt(5) */
+    ZTEST_CHECK(in(0, 11, 0, 0.5f) == 0);
+    ZTEST_CHECK(in(0, -11, 0, 1.0f) == 1);
+    /* The guard band is not part of the visible frustum. */
+    ZTEST_CHECK(in(0, 30, 0, 0.5f) == 0);
+    /* A camera turned half round about y looks along +z. */
+    ZrViewCamera turned = cam;
+    identity(turned.view);
+    turned.view[0] = -1.0f;
+    turned.view[10] = -1.0f;
+    const float behind[4] = {0, 0, 5, 0.5f}, ahead[4] = {0, 0, -5, 0.5f};
+    ZTEST_CHECK(zr_scene_sphere_in_view(&turned, behind) == 1);
+    ZTEST_CHECK(zr_scene_sphere_in_view(&turned, ahead) == 0);
+    ZrViewCamera unknown = cam;
+    unknown.flags = 0;
+    ZTEST_CHECK(zr_scene_sphere_in_view(&unknown, ahead) == 1);
+
     ZrFrame *f = zr_frame_begin(ctx);
-    ZrCullBlock kept = {{0, 0, 0, 1}, ZR_CULL_TESTED};
-    ZrCullBlock outside = {{0, 0, 0, 1}, ZR_CULL_TESTED | ZR_CULL_BOUNDS};
-    ZrCullBlock untested = {{0, 0, 0, 1}, 0};
-    ZTEST_CHECK(zr_scene_cull_block(f, &own, &kept) == 1);
+    ZrCullBlock inside = {{0, 0, 0, 0.5f}, ZR_CULL_TESTED};
+    ZrCullBlock outside = {{0, 0, 20, 0.5f}, ZR_CULL_TESTED | ZR_CULL_BOUNDS};
+    ZrCullBlock occluded = {{0, 0, 0, 0.5f}, ZR_CULL_TESTED | ZR_CULL_OCCLUDED};
+    ZrCullBlock untested = {{0, 0, 20, 0.5f}, 0};
+    ZrViewCamera own = cam, other = cam, all = cam;
+    own.flags |= ZR_VIEW_CAMERA_CALLER_CULLS;
+    all.flags |= ZR_VIEW_CAMERA_DRAW_ALL;
+    /* The caller's camera: its own decision, whatever the test says. */
+    ZTEST_CHECK(zr_scene_cull_block(f, &own, &inside) == 1);
     ZTEST_CHECK(zr_scene_cull_block(f, &own, &outside) == 0);
+    ZTEST_CHECK(zr_scene_cull_block(f, &own, &occluded) == 0);
     ZTEST_CHECK(zr_scene_cull_block(f, &own, &untested) == 1);
-    ZTEST_CHECK(zr_scene_cull_block(f, &other, &outside) == 1);
+    /* Another camera: the test alone, the occlusion volumes of the caller do not count. */
+    ZTEST_CHECK(zr_scene_cull_block(f, &other, &inside) == 1);
+    ZTEST_CHECK(zr_scene_cull_block(f, &other, &outside) == 0);
+    ZTEST_CHECK(zr_scene_cull_block(f, &other, &occluded) == 1);
+    ZTEST_CHECK(zr_scene_cull_block(f, &other, &untested) == 0);
     ZTEST_CHECK(zr_scene_cull_block(f, &all, &outside) == 1);
     ZrSceneStats stats;
     zr_scene_stats(f, &stats);
-    ZTEST_CHECK(stats.blocks_given == 5);
-    ZTEST_CHECK(stats.blocks_hidden == 1);
+    ZTEST_CHECK(stats.blocks_given == 9);
+    ZTEST_CHECK(stats.blocks_hidden == 4);
+    ZTEST_CHECK(stats.cull_kept_by_test[3] == 1); /* the occluded block, which the test keeps */
+    ZTEST_CHECK(stats.cull_kept_by_test[1] == 0);
+    ZTEST_CHECK(stats.cull_left_by_test_untested == 1);
+    ZTEST_CHECK(stats.cull_left_by_test_tested == 0);
     zr_frame_submit(f);
 }
 
