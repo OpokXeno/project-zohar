@@ -87,6 +87,7 @@ const I_FOG_BYTE: u32 = 30u;
 const I_FLAT_COLOR: u32 = 31u;
 const I_WORLD: u32 = 32u;         // rows 0 to 3 of the world matrix, 3 words each
 const I_NORMAL_MATRIX: u32 = 44u; // 3 rows of 3
+const I_KEY: u32 = 53u;           // the item's key, low word first
 // The bits of an item's flags.
 const FLAG_LIT: u32 = 1u;
 const FLAG_NO_FOG: u32 = 2u;
@@ -186,8 +187,9 @@ const F110: u32 = 0x42dc0000u;
 const F128: u32 = 0x43000000u;
 const F255: u32 = 0x437f0000u;
 const NORMAL_TABLE_SIZE: u32 = 114u;
-// A ZrGpuSurface: the motion, the position in the world, the normal as four 16-bit fractions.
-const SURFACE_WORDS: u32 = 8u;
+// A ZrGpuSurface: the motion, the position in the world, the normal as four 16-bit fractions, the
+// color before light as four bytes, the identity.
+const SURFACE_WORDS: u32 = 11u;
 const NORMAL_NONE: i32 = 0;
 const NORMAL_TABLE: i32 = 16384;
 const NORMAL_VERTEX: i32 = 32767;
@@ -376,9 +378,13 @@ fn put_vertex(at: u32, words: array<u32, 8>) {
 }
 
 // The ZrGpuSurface of an output vertex: the position of the frame before (x, y and q as their bit
-// patterns), the position in the world and the normal's two words.
-fn put_surface(at: u32, motion: vec3<u32>, world: vec3<f32>, normal: vec2<u32>) {
+// patterns), the position in the world, the normal's two words, the color before light and the
+// identity (the item's key, or 0 for a vertex outside the clip volume).
+fn put_surface(at: u32, motion: vec3<u32>, world: vec3<f32>, normal: vec2<u32>, base: u32, id: vec2<u32>) {
     let o = at * SURFACE_WORDS;
+    M[o + 8u] = base;
+    M[o + 9u] = id.x;
+    M[o + 10u] = id.y;
     M[o] = motion.x;
     M[o + 1u] = motion.y;
     M[o + 2u] = motion.z;
@@ -497,10 +503,11 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     if (!inside) {
         var nothing: array<u32, 8>;
         put_vertex(v, nothing);
-        put_surface(v, vec3<u32>(0u, 0u, 0u), vec3<f32>(0.0, 0.0, 0.0), vec2<u32>(0u, 0u));
+        put_surface(v, vec3<u32>(0u, 0u, 0u), vec3<f32>(0.0, 0.0, 0.0), vec2<u32>(0u, 0u), 0u, vec2<u32>(0u, 0u));
         if (second != NONE) {
             put_vertex(P[H_VERTICES] + second + i, nothing);
-            put_surface(P[H_VERTICES] + second + i, vec3<u32>(0u, 0u, 0u), vec3<f32>(0.0, 0.0, 0.0), vec2<u32>(0u, 0u));
+            put_surface(P[H_VERTICES] + second + i, vec3<u32>(0u, 0u, 0u), vec3<f32>(0.0, 0.0, 0.0), vec2<u32>(0u, 0u),
+                        0u, vec2<u32>(0u, 0u));
         }
         F[v] = flag_word | 1u;
         return;
@@ -598,6 +605,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let alpha_limit = select(F128, F110, (flags & FLAG_ALPHA110) != 0u);
     var rgba = 0u;
     var highlight = 0u;
+    // The color before light of stage_surface's base_color, in the card's own floats.
+    var base = 0x808080u;
     var in_lights = vec3<u32>(ZERO, ZERO, ZERO);
     var mirrored = vec3<u32>(ZERO, ZERO, ZERO);
     if ((flags & FLAG_FLAT) != 0u) {
@@ -623,6 +632,20 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         }
         if (blend == 1u) {
             c = shape_blend(c, i, lanes, shape);
+        }
+        base = 0u;
+        for (var k = 0u; k < 3u; k = k + 1u) {
+            var factor = 128.0 * as_f32(P[item + I_MULTIPLY + k]);
+            if ((flags & FLAG_LIT) != 0u) {
+                factor = as_f32(c[k]) * as_f32(P[M + M_COLOR + k]);
+            }
+            var lane = 0u;
+            if (factor >= 255.0) {
+                lane = 255u;
+            } else if (factor > 0.0) {
+                lane = u32(factor);
+            }
+            base = base | (lane << (k * 8u));
         }
         // The normal from the table by the vertex's index, for the point lights and the hard step
         // of a block without normals.
@@ -866,7 +889,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             normal = surface_normal(item, vec3<f32>(table_n.x, table_n.y * mirror_sign, table_n.z), NORMAL_TABLE);
         }
     }
-    put_surface(v, motion, world, normal);
+    let id = vec2<u32>(P[item + I_KEY], P[item + I_KEY + 1u]);
+    put_surface(v, motion, world, normal, base, id);
     F[v] = flag_word;
 
     // The second strip: the same vertex with the highlight's color, or with the reflection's
@@ -895,6 +919,6 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             out[6] = P[M + M_REFLECTION_COLOR];
         }
         put_vertex(P[H_VERTICES] + second + i, out);
-        put_surface(P[H_VERTICES] + second + i, motion, world, normal);
+        put_surface(P[H_VERTICES] + second + i, motion, world, normal, base, id);
     }
 }

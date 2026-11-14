@@ -975,6 +975,7 @@ struct StageInput {
      * the matrix of its normals (surface_matrices). */
     float world[12];
     float normal_matrix[9];
+    uint64_t key; /* ZrDrawItem.key, the identity of the surface */
 };
 
 /* The shape blend of the batch routines. The targets are pairs of quadwords, one pair per
@@ -1672,6 +1673,8 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
     card_put(w + kItemScroll, in.uv_scroll, 2);
     card_put(w + kItemWorld, in.world, 12);
     card_put(w + kItemNormalMatrix, in.normal_matrix, 9);
+    w[kItemKey] = static_cast<uint32_t>(in.key);
+    w[kItemKey + 1] = static_cast<uint32_t>(in.key >> 32);
     card_put(w + kItemFog, in.fog_params, 4);
     card_put(w + kItemMultiply, in.multiply_color, 4);
     /* The lights, kept once per frame for every item that has the same. */
@@ -2178,13 +2181,38 @@ int16_t snorm16(float v) {
     return static_cast<int16_t>(std::lround(clamped * 32767.0f));
 }
 
+/* The color before light of a vertex (ZrGpuSurface.base_color), 128 for 1.0 as the vertex colors:
+ * what the texture function takes in place of the lit color for the base color output.
+ *   lit programs          the vertex color c times the material color times the multiply color,
+ *                         that is c times the factor of the directional light D (vertex_program):
+ *                         the light itself (the sums of the lights and the ambient, the highlights
+ *                         and the point lights) is left out
+ *   vertex color programs 128 times the multiply color: the map's vertex colors are its light
+ *   flat colors           128
+ * Lanes above 255 are cut to 255, below 0 to 0. Lane w is 0. */
+uint32_t base_color(const StageInput &in, uint32_t i) {
+    if (in.flat)
+        return 0x808080u;
+    float c[4];
+    vertex_color(in, i, c);
+    const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
+    uint32_t out = 0;
+    for (int k = 0; k < 3; k++) {
+        const float v = lit ? c[k] * in.material_color[k] : 128.0f * in.multiply_color[k];
+        const uint32_t lane = !(v > 0.0f) ? 0u : v >= 255.0f ? 255u : static_cast<uint32_t>(v);
+        out |= lane << (k * 8);
+    }
+    return out;
+}
+
 /* Where each vertex of a run lies in the world and which way its surface faces there
  * (ZrGpuSurface.world and .normal), from its position and its normal after the shape blend, the
  * joints and the mirror (which turns the normal's y over with the position's): the position
  * through the world matrix, the normal through the matrix of the normals and brought to length 1
  * in plain floats. A block without normals takes the direction of the table its normal indices
- * name (ZR_GPU_NORMAL_TABLE), one without either has none. A vertex outside the clip volume gets
- * zeros: it is never drawn. This computes nothing that the picture takes. */
+ * name (ZR_GPU_NORMAL_TABLE), one without either has none. Then its color before light
+ * (base_color) and the item's key as the identity. A vertex outside the clip volume gets zeros: it
+ * is never drawn. This computes nothing that the picture takes. */
 void stage_surface(const StageInput &in, uint32_t n, const uint8_t *clip, bool mirror, ZrGpuSurface *out) {
     const float *w = in.world, *nm = in.normal_matrix;
     const float *table = !in.normals && in.normal_indices ? normal_table() : nullptr;
@@ -2192,8 +2220,14 @@ void stage_surface(const StageInput &in, uint32_t n, const uint8_t *clip, bool m
         ZrGpuSurface &o = out[i];
         o.world[0] = o.world[1] = o.world[2] = 0.0f;
         o.normal[0] = o.normal[1] = o.normal[2] = o.normal[3] = 0;
+        std::memset(o.base_color, 0, sizeof(o.base_color));
+        o.id[0] = o.id[1] = 0;
         if (clip[i])
             continue;
+        const uint32_t base = base_color(in, i);
+        std::memcpy(o.base_color, &base, sizeof(base));
+        o.id[0] = static_cast<uint32_t>(in.key);
+        o.id[1] = static_cast<uint32_t>(in.key >> 32);
         const float *p = in.positions + i * 4ull;
         for (int c = 0; c < 3; c++)
             o.world[c] = ((p[0] * w[c] + p[1] * w[3 + c]) + p[2] * w[6 + c]) + w[9 + c];
@@ -2537,6 +2571,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     StageInput in = {};
     in.view = &scene.view;
     surface_matrices(item.world_matrix ? item.world_matrix : item.part_matrix, in.world, in.normal_matrix);
+    in.key = item.key;
+    /* The draws of a surface's main item and of its depth pass describe the surface in the extra
+     * outputs. The others, and every second strip, write their motion alone. */
+    const bool surface_outputs = item.role == ZR_ROLE_MAIN || item.role == ZR_ROLE_DEPTH_PREPASS;
     if (item.part_matrix)
         matrix_multiply(in.clip_matrix, item.part_matrix, scene.view.clip_matrix);
     else
@@ -2871,7 +2909,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     card_alpha_range(model, run_index, in, n, card_input.program, blend_colors, false, false, margin,
                                      &range[0], &range[1]);
                     zr_frame_scene_state(f, &state);
+                    zr_frame_scene_surface_outputs(f, surface_outputs);
                     left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
+                    zr_frame_scene_surface_outputs(f, false);
                     stats.draws++;
                     if (second_strip) {
                         card_alpha_range(model, run_index, in, n, card_input.program, blend_colors, true, reflect,
@@ -2979,8 +3019,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             surface = scene.surface.data();
         }
         zr_frame_scene_state(f, &state);
+        zr_frame_scene_surface_outputs(f, surface_outputs);
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), xy, surface);
+        zr_frame_scene_surface_outputs(f, false);
         stats.draws++;
 
         /* The second strip goes over the first: the same vertices with the color of the

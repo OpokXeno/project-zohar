@@ -563,6 +563,9 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs) {
                                                             "id: vec2u"};
     static const char *const kZero[ZR_GPU_OUTPUT_KINDS] = {"o.motion = vec2f(0.0);", "o.normal = vec4f(0.0);",
                                                            "o.base_color = vec4f(0.0);", "o.id = vec2u(0u);"};
+    static const char *const kValue[ZR_GPU_OUTPUT_KINDS] = {
+        "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = base_color_of(in, texel);",
+        "o.id = in.id;"};
     std::string fields = "struct Outputs {\n    @location(0) color: vec4f,\n";
     std::string zeros, values;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
@@ -570,17 +573,19 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs) {
             continue;
         fields += "    @location(" + std::to_string(1 + k) + ") " + kField[k] + ",\n";
         zeros += std::string("    ") + kZero[k] + "\n";
-        values += k == ZR_GPU_OUTPUT_MOTION ? std::string("    o.motion = motion_of(in);\n")
-                                            : std::string("    ") + kZero[k] + "\n";
+        values += std::string("    ") + kValue[k] + "\n";
     }
     fields += "}\n";
-    std::string source = draw_source(d) + "\n" + fields +
-                         "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n"
-                         "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog));\n" +
-                         values + "    return o;\n}\n" +
-                         "\n@fragment\nfn fs_zero(in: VertexOut) -> Outputs {\n    var o: Outputs;\n"
-                         "    o.color = draw_color(in);\n" +
-                         zeros + "    return o;\n}\n";
+    std::string source =
+        draw_source(d) + "\n" + fields +
+        "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n" +
+        /* The sample and the derivatives come before draw_color, whose test may discard. */
+        ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv);\n" : "") +
+        ((outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
+        "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog));\n" + values + "    return o;\n}\n" +
+        "\n@fragment\nfn fs_zero(in: VertexOut) -> Outputs {\n    var o: Outputs;\n"
+        "    o.color = draw_color(in);\n" +
+        zeros + "    return o;\n}\n";
     d->output_shaders[outputs] = make_shader(d, source.c_str(), "draw outputs");
     return d->output_shaders[outputs];
 }
@@ -635,14 +640,24 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     vertex_layout.attributeCount = 4;
     vertex_layout.attributes = attributes;
     /* The ZrGpuSurface of the vertices, in a buffer of its own. */
-    WGPUVertexAttribute motion_attribute = WGPU_VERTEX_ATTRIBUTE_INIT;
-    motion_attribute.format = WGPUVertexFormat_Float32x3;
-    motion_attribute.offset = offsetof(ZrGpuSurface, previous);
-    motion_attribute.shaderLocation = 4;
+    WGPUVertexAttribute surface_attributes[5] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT,
+                                                 WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT,
+                                                 WGPU_VERTEX_ATTRIBUTE_INIT};
+    const WGPUVertexFormat surface_formats[5] = {WGPUVertexFormat_Float32x3, WGPUVertexFormat_Float32x3,
+                                                 WGPUVertexFormat_Snorm16x4, WGPUVertexFormat_Unorm8x4,
+                                                 WGPUVertexFormat_Uint32x2};
+    const uint64_t surface_offsets[5] = {offsetof(ZrGpuSurface, previous), offsetof(ZrGpuSurface, world),
+                                         offsetof(ZrGpuSurface, normal), offsetof(ZrGpuSurface, base_color),
+                                         offsetof(ZrGpuSurface, id)};
+    for (uint32_t k = 0; k < 5; k++) {
+        surface_attributes[k].format = surface_formats[k];
+        surface_attributes[k].offset = surface_offsets[k];
+        surface_attributes[k].shaderLocation = 4 + k;
+    }
     vertex_layouts[1].stepMode = WGPUVertexStepMode_Vertex;
     vertex_layouts[1].arrayStride = sizeof(ZrGpuSurface);
-    vertex_layouts[1].attributeCount = 1;
-    vertex_layouts[1].attributes = &motion_attribute;
+    vertex_layouts[1].attributeCount = 5;
+    vertex_layouts[1].attributes = surface_attributes;
 
     WGPUBlendState blend = {};
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;

@@ -1202,6 +1202,166 @@ void surface_streams(ZrModel *model, ZrTextureSet *set, const std::vector<Featur
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* ---- The outputs that describe the surfaces ---- */
+
+/* An extra output read back, raw: bytes per pixel by its format. */
+struct OutputPicture {
+    int width = 0, height = 0, bytes = 0;
+    std::vector<uint8_t> data;
+    const uint8_t *at(int x, int y) const {
+        return &data[(static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * bytes];
+    }
+    /* The normal output's four lanes. */
+    void normal(int x, int y, double out[4]) const {
+        uint16_t h[4];
+        std::memcpy(h, at(x, y), sizeof(h));
+        for (int k = 0; k < 4; k++)
+            out[k] = half_float(h[k]);
+    }
+    uint64_t id(int x, int y) const {
+        uint32_t w[2];
+        std::memcpy(w, at(x, y), sizeof(w));
+        return static_cast<uint64_t>(w[1]) << 32 | w[0];
+    }
+};
+
+OutputPicture read_output(int kind) {
+    OutputPicture o;
+    o.bytes = kind == ZR_GPU_OUTPUT_BASE_COLOR ? 4 : 8;
+    ZTEST_CHECK_EQ(zr_target_read_output(ctx, kind, &o.width, &o.height, nullptr), Z_OK);
+    o.data.assign(static_cast<size_t>(o.width) * static_cast<size_t>(o.height) * static_cast<size_t>(o.bytes), 0xEE);
+    ZTEST_CHECK_EQ(zr_target_read_output(ctx, kind, nullptr, nullptr, o.data.data()), Z_OK);
+    return o;
+}
+
+/* The normal, the base color and the identity outputs of: a lit block under a light and a part
+ * with a scale (its normals through the transpose of the inverse, its color before light without
+ * the light), a map block without normals (the plane of its triangle, facing the camera), a map
+ * block with normal indices (the table's directions), a textured map quad (the texel times the
+ * multiply color), a shadow made of geometry over the map block (motion alone: the map block's
+ * surface stays), and a 2D draw that writes depth (no surface). On every stage. */
+void surface_outputs(ZrModel *model, ZrTextureSet *set, ZrModel *fmodel, ZrTextureSet *fset) {
+    if (!zr_gpu_outputs_supported(zr_context_gpu(ctx), (1 << ZR_GPU_OUTPUT_KINDS) - 1)) {
+        std::printf("no surface outputs on this device: their checks are left out\n");
+        return;
+    }
+    ZrViewParams view = pixel_view();
+    float scaled[16], moved[16], below[16], textured_at[16];
+    identity(scaled);
+    scaled[0] = 2;
+    scaled[12] = 10;
+    scaled[13] = 20;
+    identity(moved);
+    moved[12] = 2;
+    moved[13] = 3;
+    identity(below);
+    below[13] = 230;
+    identity(textured_at);
+    textured_at[12] = 150;
+    textured_at[13] = 120;
+    ZrLightParams lights = {};
+    lights.direction[0][2] = 1;
+    lights.color[0][0] = lights.color[0][1] = lights.color[0][2] = 0.5f;
+    lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.25f;
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        auto item = [&](ZrModel *m, ZrTextureSet *t, uint32_t block, const float *part, uint64_t key) {
+            ZrDrawItem it;
+            zr_draw_item_default(&it, m, t, block);
+            it.part_matrix = part;
+            it.key = key;
+            it.state.depth_write = 1;
+            return it;
+        };
+        ZrDrawItem lit = item(fmodel, fset, kSlant, scaled, 0x1111222233334444ull);
+        lit.lights = &lights;
+        const ZrDrawItem plain = item(fmodel, fset, kMapPlain, moved, 0x55);
+        const ZrDrawItem indexed = item(fmodel, fset, kPointMap, below, 0x66);
+        ZrDrawItem textured = item(model, set, kBlockScroll, textured_at, 0x77);
+        textured.multiply_color[0] = textured.multiply_color[1] = textured.multiply_color[2] = 0.5f;
+        ZrDrawItem shadow = item(fmodel, fset, kMapPlain, moved, 0x88);
+        shadow.role = ZR_ROLE_FAKE_SHADOW;
+        shadow.state.depth_test = ZR_DEPTH_GEQUAL;
+        for (const ZrDrawItem *it :
+             {static_cast<const ZrDrawItem *>(&lit), &plain, &indexed, static_cast<const ZrDrawItem *>(&textured),
+              static_cast<const ZrDrawItem *>(&shadow)})
+            zr_scene_draw(f, it, 1);
+        zr_scene_end_view(f);
+        /* A 2D draw that writes depth over the right end of the lit block. */
+        ZrState state;
+        zr_state_default(&state);
+        state.depth_write = 1;
+        zr_2d_set_state(f, &state);
+        const Zr2dVertex corners[2] = {{380 * 16, 110 * 16, 0, 0x80808080u, 0, 0, 1, 255},
+                                       {420 * 16, 140 * 16, 0, 0x80808080u, 1, 1, 1, 255}};
+        zr_2d_sprite(f, corners);
+        zr_frame_submit(f);
+        read();
+        const OutputPicture normal = read_output(ZR_GPU_OUTPUT_NORMAL), base = read_output(ZR_GPU_OUTPUT_BASE_COLOR),
+                            id = read_output(ZR_GPU_OUTPUT_ID);
+        auto normal_is = [&](int x, int y, V3 e, double w, const char *what) {
+            double n[4];
+            normal.normal(x, y, n);
+            const bool ok = std::fabs(n[0] - e.x) < 2e-3 && std::fabs(n[1] - e.y) < 2e-3 &&
+                            std::fabs(n[2] - e.z) < 2e-3 && n[3] == w;
+            if (!ok)
+                std::fprintf(stderr, "  stage %d, %s: normal (%d,%d) is %g %g %g %g, expected %g %g %g %g\n", stage,
+                             what, x, y, n[0], n[1], n[2], n[3], e.x, e.y, e.z, w);
+            ZTEST_CHECK(ok);
+        };
+        auto base_is = [&](int x, int y, int r, int g, int b, int a, int tolerance, const char *what) {
+            const uint8_t *p = base.at(x, y);
+            const bool ok = std::abs(p[0] - r) <= tolerance && std::abs(p[1] - g) <= tolerance &&
+                            std::abs(p[2] - b) <= tolerance && p[3] == a;
+            if (!ok)
+                std::fprintf(stderr, "  stage %d, %s: base color (%d,%d) is %d %d %d %d, expected %d %d %d %d\n", stage,
+                             what, x, y, p[0], p[1], p[2], p[3], r, g, b, a);
+            ZTEST_CHECK(ok);
+        };
+        /* The lit block lies at x 210 to 410, y 120 to 220. Its normal (0.6, 0, 0.8) through a
+         * part that doubles x leans half as far. Lit, it is brighter than its color before light,
+         * 128 from a vertex color of 128 and a white material. */
+        normal_is(240, 140, unit({0.3, 0, 0.8}), 1.0, "lit");
+        base_is(240, 140, 128, 128, 128, 255, 1, "lit");
+        ZTEST_CHECK(pixels[(140 * ZR_GAME_WIDTH + 240) * 4] != 128);
+        ZTEST_CHECK(id.id(240, 140) == 0x1111222233334444ull);
+        /* Under the 2D draw that wrote depth: no surface. */
+        normal_is(390, 125, {0, 0, 0}, 0.0, "2D");
+        base_is(390, 125, 0, 0, 0, 0, 0, "2D");
+        ZTEST_CHECK(id.id(390, 125) == 0);
+        /* The map block without normals at x 102 to 202, y 103 to 203: the plane of its triangle,
+         * facing the camera of this view, which looks along z. Its shadow left it as it was. */
+        normal_is(120, 130, {0, 0, -1}, 0.25, "map without normals");
+        base_is(120, 130, 128, 128, 128, 255, 0, "map without normals");
+        ZTEST_CHECK(id.id(120, 130) == 0x55);
+        /* The map block with normal indices at x 100 to 200, y 330 to 430. */
+        double n[4];
+        normal.normal(110, 360, n);
+        ZTEST_CHECK(n[3] == 0.5 && std::fabs(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - 1) < 4e-3);
+        ZTEST_CHECK(id.id(110, 360) == 0x66);
+        /* The textured quad at x 250 to 506, y 220 to 320, the red ramp of texel c at 250 + 4 c:
+         * the texel times the multiply color, as the picture with a vertex color of 128. */
+        for (int x : {266, 330, 394}) {
+            const int red = pixels[(270 * ZR_GAME_WIDTH + x) * 4];
+            if (red <= 4)
+                std::fprintf(stderr, "  stage %d: picture at (%d, 270) is %d %d %d\n", stage, x, red,
+                             pixels[(270 * ZR_GAME_WIDTH + x) * 4 + 1], pixels[(270 * ZR_GAME_WIDTH + x) * 4 + 2]);
+            ZTEST_CHECK(red > 4);
+            base_is(x, 270, red, 0, 0, 255, 1, "textured");
+        }
+        normal_is(330, 270, {0, 0, -1}, 0.25, "textured");
+        /* Nothing drew here. */
+        normal_is(30, 30, {0, 0, 0}, 0.0, "background");
+        base_is(30, 30, 0, 0, 0, 0, 0, "background");
+        ZTEST_CHECK(id.id(30, 30) == 0);
+    }
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 static int g_float_mode_asserts = 0;
 static bool count_assert(void *, int kind, const char *, int, const char *text) {
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
@@ -1979,6 +2139,7 @@ int main(int argc, char **argv) {
         history_matches(fmodel, map_set, kFace, kSkinTwo);
         motion_vectors(fmodel, map_set);
         surface_streams(fmodel, map_set, fb);
+        surface_outputs(model, set, fmodel, map_set);
 
         /* A view like the first, but with a depth that no position leaves. */
         ZrViewParams flat = pixel_view();

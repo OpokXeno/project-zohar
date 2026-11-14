@@ -117,7 +117,8 @@ enum {
     /* The block's space to the world (ZrDrawItem.world_matrix): rows 0 to 3 without lane w. */
     kItemWorld = 32,
     /* The normals' matrix of the world matrix, the transpose of its inverse: 3 rows of 3. */
-    kItemNormalMatrix = 44
+    kItemNormalMatrix = 44,
+    kItemKey = 53 /* ZrDrawItem.key, low word first */
 };
 /* Bits of an item's flags. The program is the ColorProgram of zr_scene.cpp, the blend 1 for
  * colors and 2 for positions and normals, the joint mode that of the block. */
@@ -371,6 +372,11 @@ void zr_frame_scene_state(ZrFrame *f, const ZrState *state);
  * writes to the motion output, and its place in the world. Without it the vertices have none. */
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
                             int index_count, const float *xy = nullptr, const ZrGpuSurface *surface = nullptr);
+/* Whether the scene draws from now on write the extra outputs that describe a surface (normal,
+ * base color, identity) where they write depth: the draws of a surface's main item and of its
+ * depth pass. The others write the motion alone and leave those as the surface under them has
+ * them. */
+void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes);
 /* Whether the frame's game target is larger or smaller than the drawing space (a raised internal
  * resolution): its scene positions keep their fraction instead of the original's sixteenths of a
  * pixel, which would place geometry on a grid coarser than the target's pixels. */

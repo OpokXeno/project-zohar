@@ -44,9 +44,17 @@ enum {
     /* RG16F: where the pixel's surface was in the frame before less where it is now, in target
      * pixels. 0 for no motion and where nothing told where the surface was. */
     ZR_GPU_OUTPUT_MOTION = 0,
-    ZR_GPU_OUTPUT_NORMAL = 1,     /* RGBA16F: the surface's normal in xyz */
-    ZR_GPU_OUTPUT_BASE_COLOR = 2, /* RGBA8: the surface's color before light */
-    ZR_GPU_OUTPUT_ID = 3,         /* RG32UI: a 64-bit identity of the surface's object, low word first */
+    /* RGBA16F: the surface's normal in the world in xyz, a unit vector facing out of the surface,
+     * and in w where it came from: 1 the normals of the surface's vertices, interpolated and
+     * brought to length 1, 0.5 the directions of a normal table its vertices name, 0.25 the plane
+     * of the triangle itself (from the world positions of the pixel's neighbours, facing the
+     * camera) where the vertices have none, 0 no surface data. */
+    ZR_GPU_OUTPUT_NORMAL = 1,
+    /* RGBA8: the surface's color before light: the texel through the draw's texture function with
+     * the vertices' color before light in place of their lit color, red, green and blue on the
+     * scale of the picture, alpha 1 where a surface wrote it and 0 where none did. */
+    ZR_GPU_OUTPUT_BASE_COLOR = 2,
+    ZR_GPU_OUTPUT_ID = 3, /* RG32UI: a 64-bit identity of the surface's object, low word first, 0 for none */
     ZR_GPU_OUTPUT_KINDS = 4
 };
 /* The ZR_GPU_FORMAT_ of an output kind. */
@@ -54,7 +62,7 @@ int zr_gpu_output_format(int kind);
 /* What a draw that writes the extra outputs writes (ZrGpuPipelineDesc.output_source). */
 enum {
     ZR_GPU_OUTPUT_ZERO = 0,  /* zero in every lane: a surface without such data */
-    ZR_GPU_OUTPUT_VERTEX = 1 /* the motion from the draw's ZrGpuSurface data, zero in the others */
+    ZR_GPU_OUTPUT_VERTEX = 1 /* every output from the draw's ZrGpuSurface data and its texel */
 };
 enum {
     ZR_GPU_USAGE_SAMPLED = 1 << 0,
@@ -145,13 +153,18 @@ typedef struct ZrGpuMotion {
 enum { ZR_GPU_NORMAL_NONE = 0, ZR_GPU_NORMAL_TABLE = 16384, ZR_GPU_NORMAL_VERTEX = 32767 };
 
 /* What the extra outputs know of a vertex beside its ZrGpuVertex: its position in the frame
- * before, where it lies in the world and which way its surface faces there. */
+ * before, where it lies in the world, which way its surface faces there, its color before light
+ * and the identity of its object. */
 typedef struct ZrGpuSurface {
     ZrGpuMotion previous;
     float world[3];
     /* A unit vector in signed 16-bit fractions (32767 for 1), and the ZR_GPU_NORMAL_ it came from
      * in lane w. */
     int16_t normal[4];
+    /* The color the texture function takes in place of the vertex's lit color for the base color
+     * output, red, green and blue with 128 for 1.0 as the vertex colors. Lane w is not read. */
+    uint8_t base_color[4];
+    uint32_t id[2]; /* the identity of the vertex's object, low word first */
 } ZrGpuSurface;
 
 /* Texture functions and alpha tests, numbered as in the original. */

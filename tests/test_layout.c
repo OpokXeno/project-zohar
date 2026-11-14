@@ -18,8 +18,9 @@ _Static_assert(offsetof(ZrGpuVertex, u) == 16, "vertex texture coordinates");
 _Static_assert(offsetof(ZrGpuVertex, r) == 24, "vertex color");
 _Static_assert(offsetof(ZrGpuVertex, fog) == 28, "vertex fog");
 _Static_assert(sizeof(ZrGpuMotion) == 12, "the motion layout is fixed by the pipeline's attribute");
-_Static_assert(sizeof(ZrGpuSurface) == 32 && offsetof(ZrGpuSurface, world) == 12 &&
-                   offsetof(ZrGpuSurface, normal) == 24,
+_Static_assert(sizeof(ZrGpuSurface) == 44 && offsetof(ZrGpuSurface, world) == 12 &&
+                   offsetof(ZrGpuSurface, normal) == 24 && offsetof(ZrGpuSurface, base_color) == 32 &&
+                   offsetof(ZrGpuSurface, id) == 36,
                "the surface layout is fixed by the pipeline's attributes and the card's stage");
 _Static_assert(sizeof(ZrGpuUiVertex) == 20, "the overlay vertex matches the interface library's vertex");
 _Static_assert(offsetof(ZrGpuUiVertex, color) == 16, "overlay vertex color");

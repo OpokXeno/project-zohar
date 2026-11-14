@@ -27,21 +27,33 @@ struct VertexOut {
     @location(2) @interpolate(linear) fog: f32,
 }
 
-// The extra outputs' data of a vertex (ZrGpuMotion): its drawing position in the frame before
-// and the perspective term there, q, which is 0 or less when it has none.
-struct MotionIn {
+// The extra outputs' data of a vertex (ZrGpuSurface): its drawing position in the frame before
+// and the perspective term there, q, which is 0 or less when it has none, its position in the
+// world, its normal there with where that came from in w, its color before light (128 is 1.0 in
+// 0 to 255 as the vertex colors) and the identity of its object.
+struct SurfaceIn {
     @location(4) previous: vec3f,
+    @location(5) world: vec3f,
+    @location(6) normal: vec4f,
+    @location(7) base: vec4f,
+    @location(8) id: vec2u,
 }
 
 // VertexOut with the frame before's position in target pixels, as x w, y w and w with w = 1 / q,
 // so that it is interpolated with the perspective of the frame before. Lane w is 1 where the
-// vertex has a position of the frame before and 0 where it has none.
+// vertex has a position of the frame before and 0 where it has none. The world position and the
+// normal are interpolated with the perspective, the color before light in screen space as the
+// color, the identity not at all.
 struct VertexOutputs {
     @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(linear) color: vec4f,
     @location(2) @interpolate(linear) fog: f32,
     @location(3) previous: vec4f,
+    @location(4) world: vec3f,
+    @location(5) normal: vec4f,
+    @location(6) @interpolate(linear) base: vec4f,
+    @location(7) @interpolate(flat) id: vec2u,
 }
 
 fn place(in: VertexIn) -> VertexOut {
@@ -68,7 +80,7 @@ fn vs_main(in: VertexIn) -> VertexOut {
 }
 
 @vertex
-fn vs_outputs(in: VertexIn, motion: MotionIn) -> VertexOutputs {
+fn vs_outputs(in: VertexIn, surface: SurfaceIn) -> VertexOutputs {
     let placed = place(in);
     var out: VertexOutputs;
     out.position = placed.position;
@@ -76,12 +88,16 @@ fn vs_outputs(in: VertexIn, motion: MotionIn) -> VertexOutputs {
     out.color = placed.color;
     out.fog = placed.fog;
     out.previous = vec4f(0.0);
-    if (motion.previous.z > 0.0) {
-        let w = 1.0 / motion.previous.z;
-        let px = motion.previous.x * draw.space.x + draw.target_size.z;
-        let py = motion.previous.y * draw.space.y + draw.target_size.z;
+    if (surface.previous.z > 0.0) {
+        let w = 1.0 / surface.previous.z;
+        let px = surface.previous.x * draw.space.x + draw.target_size.z;
+        let py = surface.previous.y * draw.space.y + draw.target_size.z;
         out.previous = vec4f(px * w, py * w, w, 1.0);
     }
+    out.world = surface.world;
+    out.normal = surface.normal;
+    out.base = surface.base;
+    out.id = surface.id;
     return out;
 }
 
@@ -92,6 +108,47 @@ fn motion_of(in: VertexOutputs) -> vec2f {
         return vec2f(0.0);
     }
     return in.previous.xy / in.previous.z - in.position.xy;
+}
+
+// The surface's normal in the world: the vertices' normals interpolated and brought to length 1
+// with their source (1 the surface's own, 0.5 a table's) in w, or where the vertices have none the
+// plane of the triangle with 0.25: the cross product of the world position's change down and
+// across the target, which faces the camera in every view that keeps the screen's handedness.
+fn normal_of(in: VertexOutputs, facing: vec3f) -> vec4f {
+    if (in.normal.w >= 0.25) {
+        let square = dot(in.normal.xyz, in.normal.xyz);
+        if (square > 1e-12) {
+            return vec4f(in.normal.xyz * inverseSqrt(square), select(0.5, 1.0, in.normal.w >= 0.75));
+        }
+    }
+    let square = dot(facing, facing);
+    if (square > 0.0 && square < 3.0e38) {
+        return vec4f(facing * inverseSqrt(square), 0.25);
+    }
+    return vec4f(0.0);
+}
+
+// The texel draw_color samples.
+fn texel_of(uv: vec2f) -> vec4f {
+    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
+    return textureSample(tex, samp, uv + bias);
+}
+
+// The surface's color before light: the texture function of draw_color with the vertices' color
+// before light in place of their color, without the alpha the highlight functions add, the fog
+// and the factors of the blend. Alpha 1 says that a surface wrote it.
+fn base_color_of(in: VertexOutputs, texel: vec4f) -> vec4f {
+    let cf = in.base.rgb * 255.0;
+    var rgb = cf;
+    if (draw.flags.x != 0u) {
+        let ct = texel.rgb * 255.0;
+        if (draw.modes.x == 1u) {
+            rgb = ct;
+        } else {
+            rgb = min(ct * cf / 128.0, vec3f(255.0));
+        }
+    }
+    return vec4f(rgb / 255.0, 1.0);
 }
 
 fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {

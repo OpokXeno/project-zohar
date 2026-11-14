@@ -46,8 +46,10 @@ struct Cmd {
     /* What drew it, for the debug views: a scene item's draw with its record and family, or a
      * 2D draw. */
     bool scene = false;
-    /* A scene draw whose vertices carry what the extra outputs know of them (ZrGpuSurface). */
-    bool surface = false;
+    /* A scene draw whose vertices carry what the extra outputs know of them (ZrGpuSurface), and
+     * whether it writes the outputs that describe a surface (normal, base color, identity) or the
+     * motion alone. */
+    bool surface = false, surface_outputs = false;
     int8_t family = -1;
     int32_t item = -1;
     uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
@@ -172,6 +174,7 @@ struct ZrFrame {
     int views_level = 0;
     bool emit_scene = false;
     bool emit_surface = false; /* the draws emitted now carry their vertices' ZrGpuSurface */
+    bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
     int8_t scene_family = -1;
     int32_t scene_item = -1;
     uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
@@ -653,10 +656,10 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 (f->views_level != zr_views::kFrame ||
                  (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) &&
                   last.tag == f->tag)) &&
-                last.surface == f->emit_surface && last.card_second == card_second && last.card_delta == card_delta &&
-                last.first + last.count == first && last.sampler == sampler &&
-                last.texture.kind == f->state.texture.kind && last.texture.slot == f->state.texture.slot &&
-                last.texture.image == f->state.texture.image &&
+                last.surface == f->emit_surface && last.surface_outputs == f->surface_outputs &&
+                last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
+                last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
+                last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
                 std::memcmp(&last.params, &variant.params, sizeof(variant.params)) == 0) {
                 last.count += count;
@@ -677,6 +680,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         cmd.card_delta = card_delta;
         cmd.layer = f->layer;
         cmd.surface = f->emit_surface;
+        cmd.surface_outputs = f->emit_scene && f->surface_outputs;
         if (f->emit_scene) {
             cmd.scene = true;
             cmd.family = f->scene_family;
@@ -788,8 +792,10 @@ void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to) {
 }
 
 const int kTargetUsage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
-/* The extra outputs the game target has: the motion. The other kinds wait for data to write. */
-const int kOutputSet = 1 << ZR_GPU_OUTPUT_MOTION;
+/* The extra outputs the game target has: every kind. */
+const int kOutputSet = (1 << ZR_GPU_OUTPUT_KINDS) - 1;
+/* The outputs that describe a surface, which only the draws of a surface's main items write. */
+const int kSurfaceOutputs = kOutputSet & ~(1 << ZR_GPU_OUTPUT_MOTION);
 const int kCaptureUsage = ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE;
 
 /* Flags of a pass opening in plan_output_passes. */
@@ -871,7 +877,9 @@ void ZrContext::set_target_size(int width, int height) {
     ZrGpuTexture *made_depth =
         made[1] ? make(ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED) : nullptr;
     if (output_set < 0)
-        output_set = zr_gpu_outputs_supported(gpu, kOutputSet) ? kOutputSet : 0;
+        output_set = zr_gpu_outputs_supported(gpu, kOutputSet)                  ? kOutputSet
+                     : zr_gpu_outputs_supported(gpu, 1 << ZR_GPU_OUTPUT_MOTION) ? 1 << ZR_GPU_OUTPUT_MOTION
+                                                                                : 0;
     ZrGpuTexture *made_outputs[ZR_GPU_OUTPUT_KINDS] = {};
     bool outputs_made = made_depth != nullptr;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS && outputs_made; k++) {
@@ -1097,14 +1105,18 @@ void ZrContext::execute(ZrFrame *frame) {
             ZrGpuDrawParams params = cmd.params;
             params.texture_is_target = cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX;
             /* On the game target, a draw that writes depth writes the extra outputs too, so that
-             * they describe the surface the depth holds: a scene draw its vertices' motion, a 2D
-             * draw zero. The other draws leave them as they are. */
+             * they describe the surface the depth holds: the draw of a surface's main item all of
+             * them from its vertices, another scene draw (a shadow made of geometry, a surface
+             * drawn again, a second strip) its motion and leaves the surface's own as they are, a
+             * 2D draw zero to all. The other draws leave them as they are. */
             ZrGpuPipelineDesc desc = cmd.desc;
             if (pass_color == target && pass_outputs) {
                 desc.outputs = static_cast<uint8_t>(output_set);
                 if (desc.has_depth && desc.depth_write) {
-                    desc.output_write = static_cast<uint8_t>(output_set);
-                    desc.output_source = cmd.card || cmd.surface ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
+                    const bool vertex = cmd.card || cmd.surface;
+                    desc.output_write = static_cast<uint8_t>(
+                        cmd.scene && !cmd.surface_outputs ? output_set & ~kSurfaceOutputs : output_set);
+                    desc.output_source = vertex ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
                 }
             }
             if (!last_known || std::memcmp(&last_desc, &desc, sizeof(desc)) != 0) {
@@ -1437,6 +1449,10 @@ zr_views::State *zr_frame_views(ZrContext *c) {
 void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
     f->scene_item = record;
     f->scene_family = static_cast<int8_t>(family);
+}
+
+void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes) {
+    f->surface_outputs = writes;
 }
 
 void zr_frame_set_tag(ZrFrame *f, uint32_t tag) {
