@@ -237,8 +237,8 @@ void zr_frame_set_scene_slot(ZrFrame *f, void *data, void (*destroy)(void *));
 /* Layers of a frame's picture. Every draw recorded in a frame belongs to the layer current
  * when it was recorded. A frame starts in the scene layer.
  *   ZR_LAYER_SCENE      the 3D scene and what the game draws within it
- *   ZR_LAYER_EFFECTS    effects that stand in the world but that the game projects and draws
- *                       as 2D draws itself (particles, trails, effect objects)
+ *   ZR_LAYER_EFFECTS    effects that stand in the world and are drawn without writing depth
+ *                       (particles, trails, effect objects)
  *   ZR_LAYER_INTERFACE  text, windows, menus, gauges and other screen-anchored interface
  *   ZR_LAYER_POST       full-screen passes over everything drawn before (fades, line mixing)
  * The marks only name the draws: the picture is drawn in the order of the draws, as without
