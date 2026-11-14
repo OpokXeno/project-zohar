@@ -193,6 +193,9 @@ struct ZrContext {
      * The set is chosen once, from what the device can draw: the motion. */
     ZrGpuTexture *outputs[ZR_GPU_OUTPUT_KINDS] = {};
     int output_set = -1; /* -1 before the first target */
+    /* Per pass opening of the frame being executed (plan_output_passes): which passes on the game
+     * target attach the extra outputs. Kept between frames for its storage. */
+    std::vector<uint8_t> output_passes;
     /* Made on first use at the game target's size. */
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
     /* The game target's size now (render side), the choice of zr_context_set_resolution and the
@@ -773,6 +776,52 @@ const int kTargetUsage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USA
 const int kOutputSet = 1 << ZR_GPU_OUTPUT_MOTION;
 const int kCaptureUsage = ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE;
 
+/* Flags of a pass opening in plan_output_passes. */
+const uint8_t kPassWrites = 1; /* a draw of the pass writes the extra outputs */
+const uint8_t kPassLast = 2;   /* the frame's last pass on the game target */
+
+/* Whether a draw on the game target writes its extra outputs: the draws that write depth. */
+inline bool writes_outputs(const Cmd &cmd) {
+    return cmd.type == CmdType::Draw && cmd.desc.has_depth && cmd.desc.depth_write;
+}
+
+/* Marks the pass openings on the game target of a frame's commands: index 0 for the pass the
+ * frame starts with, 1 + i for command i when it opens a pass there (a clear, a capture, the end
+ * of an auxiliary target). A pass that has no draw writing the extra outputs opens without them,
+ * so that it neither loads nor stores them. */
+void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &plan) {
+    plan.assign(commands.size() + 1, 0);
+    bool in_aux = false;
+    size_t open = 0, last = 0;
+    bool on_target = true;
+    for (size_t i = 0; i < commands.size(); i++) {
+        const Cmd &cmd = commands[i];
+        switch (cmd.type) {
+        case CmdType::Clear:
+        case CmdType::Capture:
+            if (!in_aux) {
+                open = last = i + 1;
+                on_target = true;
+            }
+            break;
+        case CmdType::AuxBegin:
+            in_aux = true;
+            on_target = false;
+            break;
+        case CmdType::AuxEnd:
+            in_aux = false;
+            open = last = i + 1;
+            on_target = true;
+            break;
+        case CmdType::Draw:
+            if (on_target && writes_outputs(cmd))
+                plan[open] |= kPassWrites;
+            break;
+        }
+    }
+    plan[last] |= kPassLast;
+}
+
 } // namespace
 
 ZrGpuTexture *ZrContext::capture(int slot) {
@@ -927,13 +976,31 @@ void ZrContext::execute(ZrFrame *frame) {
             zr_views::keep_start_picture(views, target);
     }
     /* The pass that draws take part in: the game target or an auxiliary target. A pass on the game
-     * target has its extra outputs. */
+     * target has its extra outputs when one of its draws writes them. A clear of the outputs waits
+     * for the next pass that has them, since no pass between writes them, or for the frame's last
+     * pass on the game target. */
     ZrGpuTexture *pass_color = target, *pass_depth = depth;
-    auto pass_begin = [&](const ZrGpuClear *pass_clear) {
-        if (pass_color == target && output_set > 0)
-            zr_gpu_pass_begin_outputs(gpu, pass_color, outputs, pass_depth, pass_clear);
-        else
+    bool pass_outputs = false, outputs_clear = false;
+    if (output_set > 0)
+        plan_output_passes(frame->commands, output_passes);
+    auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
+        pass_outputs = false;
+        if (pass_color != target || output_set <= 0) {
             zr_gpu_pass_begin(gpu, pass_color, pass_depth, pass_clear);
+            return;
+        }
+        ZrGpuClear c = pass_clear ? *pass_clear : ZrGpuClear{};
+        outputs_clear = outputs_clear || c.clear_outputs;
+        const uint8_t plan = opening < output_passes.size() ? output_passes[opening] : kPassWrites;
+        if ((plan & kPassWrites) || (outputs_clear && (plan & kPassLast))) {
+            c.clear_outputs = outputs_clear;
+            outputs_clear = false;
+            pass_outputs = true;
+            zr_gpu_pass_begin_outputs(gpu, pass_color, outputs, pass_depth, &c);
+        } else {
+            c.clear_outputs = false;
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+        }
     };
     bool aux_failed = false; /* inside an auxiliary target that could not be created */
     uint32_t base = frame->vertices.empty()
@@ -967,8 +1034,9 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuPipeline *last_pipeline = nullptr;
     /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
     clear.clear_outputs = true;
-    pass_begin(&clear);
-    for (const Cmd &cmd : frame->commands) {
+    pass_begin(&clear, 0);
+    for (size_t command = 0; command < frame->commands.size(); command++) {
+        const Cmd &cmd = frame->commands[command];
         switch (cmd.type) {
         case CmdType::Clear: {
             ZrGpuClear c = {};
@@ -985,7 +1053,7 @@ void ZrContext::execute(ZrFrame *frame) {
             /* A cleared picture has no surfaces left. */
             c.clear_outputs = cmd.clear_color;
             if (!aux_failed)
-                pass_begin(&c);
+                pass_begin(&c, command + 1);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Clear;
@@ -1015,7 +1083,7 @@ void ZrContext::execute(ZrFrame *frame) {
              * they describe the surface the depth holds: a scene draw its vertices' motion, a 2D
              * draw zero. The other draws leave them as they are. */
             ZrGpuPipelineDesc desc = cmd.desc;
-            if (pass_color == target && output_set > 0) {
+            if (pass_color == target && pass_outputs) {
                 desc.outputs = static_cast<uint8_t>(output_set);
                 if (desc.has_depth && desc.depth_write) {
                     desc.output_write = static_cast<uint8_t>(output_set);
@@ -1064,7 +1132,7 @@ void ZrContext::execute(ZrFrame *frame) {
         case CmdType::Capture:
             if (ZrGpuTexture *slot = capture(cmd.slot))
                 zr_gpu_copy(gpu, target, slot);
-            pass_begin(nullptr);
+            pass_begin(nullptr, command + 1);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Capture;
@@ -1084,18 +1152,26 @@ void ZrContext::execute(ZrFrame *frame) {
             /* The target starts empty: color and alpha 0, farthest depth, mask clear. */
             ZrGpuClear c = {};
             c.clear_color = c.clear_depth = c.clear_mask = true;
-            pass_begin(&c);
+            pass_begin(&c, command + 1);
             break;
         }
         case CmdType::AuxEnd:
             aux_failed = false;
             pass_color = target;
             pass_depth = depth;
-            pass_begin(nullptr);
+            pass_begin(nullptr, command + 1);
             if (kept)
                 kept->records.emplace_back().op = zr_views::Op::AuxEnd;
             break;
         }
+    }
+    if (outputs_clear) {
+        /* A clear of the outputs no pass took, when the frame's passes did not open as planned. */
+        pass_color = target;
+        pass_depth = depth;
+        ZrGpuClear c = {};
+        c.clear_outputs = true;
+        zr_gpu_pass_begin_outputs(gpu, target, outputs, depth, &c);
     }
     zr_gpu_pass_end(gpu);
     current_target = target_index;

@@ -144,6 +144,34 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(m.near(25, 25, 0.0f, 0.0f));
     }
 
+    /* ---- Passes without writers between a clear and the next writer, and a clear after the last
+     * writer: the outputs hold what they would if every pass had them ---- */
+    {
+        ZrFrame *f = zr_frame_begin(c);
+        scene_rect(f, 20, 20, 220, 180, 1000000, 0x80406080u, 3.0f, -2.0f);
+        zr_clear(f, 1, 1, 0x00302010u);
+        sprite(f, 0, 0, 8, 8, 1, 0x80000000u, false);
+        zr_target_capture(f, 0);
+        sprite(f, 0, 0, 8, 8, 1, 0x80000000u, false);
+        scene_rect(f, 300, 300, 340, 340, 1000000, 0x80406080u, 1.0f, 2.0f);
+        zr_frame_submit(f);
+        const Motion m = read_motion(c);
+        ZTEST_CHECK(m.near(25, 25, 0.0f, 0.0f));   /* cleared after its draw */
+        ZTEST_CHECK(m.near(310, 310, 1.0f, 2.0f)); /* drawn after the capture */
+
+        f = zr_frame_begin(c);
+        scene_rect(f, 20, 20, 220, 180, 1000000, 0x80406080u, 3.0f, -2.0f);
+        zr_target_capture(f, 0);
+        sprite(f, 0, 0, 8, 8, 1, 0x80000000u, false);
+        zr_clear(f, 1, 1, 0x00302010u);
+        sprite(f, 0, 0, 8, 8, 1, 0x80000000u, false);
+        zr_target_capture(f, 0);
+        zr_frame_submit(f);
+        const Motion n = read_motion(c);
+        ZTEST_CHECK(n.near(25, 25, 0.0f, 0.0f));   /* the clear after the last writer */
+        ZTEST_CHECK(n.near(310, 310, 0.0f, 0.0f)); /* the frame before's motion is gone */
+    }
+
     /* ---- At a raised internal resolution the output has the target's size and pixels ---- */
     {
         zr_context_set_resolution(c, ZR_GAME_WIDTH * 2, ZR_GAME_HEIGHT * 2);
