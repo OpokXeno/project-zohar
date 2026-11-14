@@ -751,6 +751,232 @@ void history_matches(ZrModel *model, ZrTextureSet *set, uint32_t rigid_block, ui
     ZTEST_CHECK(frame(none, {{6, 0, false, false}}) == V({0, 0, 1, 0}));
 }
 
+/* ---- The motion output against the finite difference of screen positions ---- */
+
+float half_float(uint16_t h) {
+    const int exponent = (h >> 10) & 31, mantissa = h & 1023;
+    const float value = exponent == 0 ? std::ldexp(static_cast<float>(mantissa), -24)
+                                      : std::ldexp(static_cast<float>(mantissa | 1024), exponent - 25);
+    return (h & 0x8000) ? -value : value;
+}
+
+/* The motion output read back: x and y per pixel, in pixels of the target. */
+struct MotionPicture {
+    int width = 0, height = 0;
+    std::vector<uint16_t> lanes;
+    bool at(int x, int y, double *mx, double *my) const {
+        if (x < 0 || y < 0 || x >= width || y >= height)
+            return false;
+        const size_t i = (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 2;
+        *mx = half_float(lanes[i]);
+        *my = half_float(lanes[i + 1]);
+        return true;
+    }
+};
+
+MotionPicture read_motion() {
+    MotionPicture m;
+    ZTEST_CHECK_EQ(zr_target_read_output(ctx, ZR_GPU_OUTPUT_MOTION, &m.width, &m.height, nullptr), Z_OK);
+    m.lanes.assign(static_cast<size_t>(m.width) * static_cast<size_t>(m.height) * 2, 0x7C00);
+    ZTEST_CHECK_EQ(zr_target_read_output(ctx, ZR_GPU_OUTPUT_MOTION, nullptr, nullptr, m.lanes.data()), Z_OK);
+    return m;
+}
+
+/* Where a point of the block's space lands on the drawing space (x and y with their fraction,
+ * from the target's top left corner), through the part's matrix and the view. */
+V3 screen_of(V3 p, const float *part, const ZrViewParams &v) {
+    const V3 world = through(p, part, 1);
+    const float *m = v.clip_matrix;
+    const double x = world.x * m[0] + world.y * m[4] + world.z * m[8] + m[12];
+    const double y = world.x * m[1] + world.y * m[5] + world.z * m[9] + m[13];
+    const double w = world.x * m[3] + world.y * m[7] + world.z * m[11] + m[15];
+    return {x / w * v.screen_scale[0] + v.screen_offset[0] - v.draw_origin[0],
+            y / w * v.screen_scale[1] + v.screen_offset[1] - v.draw_origin[1], 0};
+}
+
+/* Compares the motion output inside each triangle of a strip with the finite difference of the
+ * strip's screen positions between the frame before and this one, interpolated at the pixel:
+ * the pixels near each vertex and at each triangle's middle. scale: target pixels per unit of
+ * the drawing space. Returns the number of pixels compared. */
+int check_strip(const MotionPicture &m, const std::vector<V3> &before, const std::vector<V3> &now, double scale,
+                const char *what) {
+    static const double kWeights[4][3] = {
+        {1.0 / 3, 1.0 / 3, 1.0 / 3}, {0.8, 0.1, 0.1}, {0.1, 0.8, 0.1}, {0.1, 0.1, 0.8}};
+    int compared = 0;
+    for (size_t t = 2; t < now.size(); t++) {
+        const V3 a = now[t - 2], b = now[t - 1], c = now[t];
+        const double area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+        if (std::fabs(area) < 1)
+            continue;
+        for (const auto &w : kWeights) {
+            /* The pixel near the point and the point it samples. */
+            const int px = static_cast<int>(std::floor((w[0] * a.x + w[1] * b.x + w[2] * c.x) * scale + 0.5));
+            const int py = static_cast<int>(std::floor((w[0] * a.y + w[1] * b.y + w[2] * c.y) * scale + 0.5));
+            const double sx = px / scale, sy = py / scale;
+            const double la = ((b.x - sx) * (c.y - sy) - (c.x - sx) * (b.y - sy)) / area;
+            const double lb = ((c.x - sx) * (a.y - sy) - (a.x - sx) * (c.y - sy)) / area;
+            const double lc = 1 - la - lb;
+            if (la < 0.02 || lb < 0.02 || lc < 0.02)
+                continue;
+            const double ex =
+                (la * (before[t - 2].x - a.x) + lb * (before[t - 1].x - b.x) + lc * (before[t].x - c.x)) * scale;
+            const double ey =
+                (la * (before[t - 2].y - a.y) + lb * (before[t - 1].y - b.y) + lc * (before[t].y - c.y)) * scale;
+            double mx = 0, my = 0;
+            const bool read = m.at(px, py, &mx, &my);
+            const bool ok = read && std::fabs(mx - ex) < 0.05 && std::fabs(my - ey) < 0.05;
+            if (!ok)
+                std::fprintf(stderr, "  %s: motion (%d,%d) is %g %g, the finite difference %g %g\n", what, px, py, mx,
+                             my, ex, ey);
+            ZTEST_CHECK(ok);
+            compared++;
+        }
+    }
+    return compared;
+}
+
+/* A model moved, a joint moved, the shape weight changed and a mirrored skinned block moved, then
+ * the camera moved, then a new block appeared while the camera moved, then the camera cut: the
+ * motion output against the finite difference of the vertices' screen positions. */
+void motion_vectors(ZrModel *model, ZrTextureSet *set) {
+    if (!zr_gpu_outputs_supported(zr_context_gpu(ctx), 1 << ZR_GPU_OUTPUT_MOTION)) {
+        std::printf("no extra outputs on this device: the motion checks are left out\n");
+        return;
+    }
+    /* What the frames change. */
+    struct Pose {
+        float rigid[16], skin_part[16], skin[3 * 16], shape_part[16], mirror_part[16], mirror[3 * 16], late[16];
+        float weight;
+    };
+    auto translate = [](float *m, float x, float y) {
+        identity(m);
+        m[12] = x;
+        m[13] = y;
+    };
+    Pose a;
+    translate(a.rigid, -80, -60);
+    translate(a.skin_part, 150, -60);
+    for (int k = 0; k < 3; k++) {
+        identity(a.skin + k * 16);
+        identity(a.mirror + k * 16);
+    }
+    translate(a.shape_part, -100, 150);
+    /* The mirror turns y over after the joints, the part turns it back. */
+    translate(a.mirror_part, 200, 380);
+    a.mirror_part[5] = -1;
+    a.mirror_part[13] = 50;
+    translate(a.late, 280, 150);
+    a.weight = 0.25f;
+    Pose b = a;
+    /* The model turns by 0.05 radians and moves, a joint moves, the shape weight grows, the
+     * mirrored block's joint moves. */
+    const float turn = 0.05f, cosine = std::cos(turn), sine = std::sin(turn);
+    b.rigid[0] = cosine;
+    b.rigid[1] = sine;
+    b.rigid[4] = -sine;
+    b.rigid[5] = cosine;
+    b.rigid[12] = -77;
+    b.rigid[13] = -66;
+    b.skin[32 + 12] = 8;
+    b.skin[32 + 13] = 4;
+    b.weight = 0.5f;
+    b.mirror[12] = 3;
+    b.mirror[13] = 2;
+
+    ZrViewParams view = pixel_view();
+    view.camera.id = 31337;
+    enum { kMoveRigid, kMoveSkin, kMoveShape, kMoveMirror, kMoveLate, kMoveItems };
+    auto items_of = [&](const Pose &p, bool late) {
+        std::vector<ZrDrawItem> items(late ? kMoveItems : kMoveLate);
+        for (size_t i = 0; i < items.size(); i++) {
+            static const uint32_t blocks[kMoveItems] = {kFace, kSkinTwo, kShape, kFaceSkin, kFace};
+            ZrDrawItem &it = items[i];
+            zr_draw_item_default(&it, model, set, blocks[i]);
+            it.key = 0x1000 + i;
+            it.sides = ZR_SIDES_BOTH;
+            it.state.depth_write = 1;
+        }
+        items[kMoveRigid].part_matrix = p.rigid;
+        items[kMoveSkin].part_matrix = p.skin_part;
+        items[kMoveSkin].bone_matrices = p.skin;
+        items[kMoveSkin].bone_count = 3;
+        items[kMoveShape].part_matrix = p.shape_part;
+        items[kMoveShape].shape_weight = p.weight;
+        items[kMoveMirror].part_matrix = p.mirror_part;
+        items[kMoveMirror].bone_matrices = p.mirror;
+        items[kMoveMirror].bone_count = 3;
+        items[kMoveMirror].flags |= ZR_ITEM_MIRROR_Y;
+        items[kMoveMirror].sides = ZR_SIDES_BACK;
+        if (late)
+            items[kMoveLate].part_matrix = p.late;
+        return items;
+    };
+    auto draw = [&](const ZrViewParams &v, const std::vector<ZrDrawItem> &items) {
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &v);
+        zr_scene_draw(f, items.data(), static_cast<int>(items.size()));
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        return read_motion();
+    };
+    /* The screen positions of each block's strip, by the arithmetic of this file. */
+    auto strips = [&](const Pose &p, const ZrViewParams &v) {
+        std::vector<std::vector<V3>> out(kMoveItems);
+        const std::vector<TestVertex> squares = square(100, 100, 200, 200);
+        const int joints[2] = {1, 2};
+        const double left[2] = {1, 0}, right[2] = {0.25, 0.75};
+        for (size_t i = 0; i < squares.size(); i++) {
+            const V3 s = {squares[i].x, squares[i].y, 0};
+            out[kMoveRigid].push_back(screen_of(s, p.rigid, v));
+            out[kMoveSkin].push_back(screen_of(palette(s, p.skin, joints, i < 2 ? left : right, 2, 1), p.skin_part, v));
+            /* The second target of each pair lies 100 further right: the weight moves the square. */
+            out[kMoveShape].push_back(screen_of({s.x + 100 * p.weight, s.y, 0}, p.shape_part, v));
+            V3 m = through(s, p.mirror, 1);
+            m.y = -m.y;
+            out[kMoveMirror].push_back(screen_of(m, p.mirror_part, v));
+            out[kMoveLate].push_back(screen_of(s, p.late, v));
+        }
+        return out;
+    };
+    auto compare = [&](const MotionPicture &m, const std::vector<std::vector<V3>> &before,
+                       const std::vector<std::vector<V3>> &now, int count, double scale) {
+        static const char *const names[kMoveItems] = {"model", "joint", "shape", "mirror", "new block"};
+        for (int i = 0; i < count; i++)
+            ZTEST_CHECK(check_strip(m, before[i], now[i], scale, names[i]) >= 6);
+    };
+
+    /* The first frame of the camera: no motion. */
+    draw(view, items_of(a, false));
+    /* The model, the joint, the shape weight and the mirrored joint move. */
+    MotionPicture m = draw(view, items_of(b, false));
+    compare(m, strips(a, view), strips(b, view), kMoveLate, 1);
+    /* The camera moves 2 pixels right and 1 down: everything moves with it. */
+    ZrViewParams moved = view;
+    moved.clip_matrix[12] += 2.0f / 256;
+    moved.clip_matrix[13] += 1.0f / 256;
+    m = draw(moved, items_of(b, false));
+    compare(m, strips(b, view), strips(b, moved), kMoveLate, 1);
+    /* A block the frame before did not have, while the camera moves on: seen from where the
+     * camera was. */
+    ZrViewParams further = moved;
+    further.clip_matrix[12] += 3.0f / 256;
+    m = draw(further, items_of(b, true));
+    compare(m, strips(b, moved), strips(b, further), kMoveItems, 1);
+    /* A cut: no motion. */
+    ZrViewParams cut = further;
+    cut.camera.cut++;
+    cut.clip_matrix[12] += 10.0f / 256;
+    m = draw(cut, items_of(b, true));
+    compare(m, strips(b, cut), strips(b, cut), kMoveItems, 1);
+    /* At twice the resolution the motion is in the target's pixels. */
+    zr_context_set_resolution(ctx, ZR_GAME_WIDTH * 2, ZR_GAME_HEIGHT * 2);
+    draw(cut, items_of(a, true));
+    m = draw(cut, items_of(b, true));
+    ZTEST_CHECK_EQ(m.width, ZR_GAME_WIDTH * 2);
+    compare(m, strips(a, cut), strips(b, cut), kMoveItems, 2);
+    zr_context_set_resolution(ctx, 0, 0);
+}
+
 static int g_float_mode_asserts = 0;
 static bool count_assert(void *, int kind, const char *, int, const char *text) {
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
@@ -1510,6 +1736,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kPoint, nullptr, nullptr), Z_ERROR_NOT_FOUND);
         ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kFeatureCount, nullptr, nullptr), Z_ERROR_RANGE);
         history_matches(fmodel, map_set, kFace, kSkinTwo);
+        motion_vectors(fmodel, map_set);
 
         /* A view like the first, but with a depth that no position leaves. */
         ZrViewParams flat = pixel_view();
