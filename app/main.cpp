@@ -145,6 +145,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --capture-frame N      the frame of a single capture (0 for the first)\n"
                      "  --capture-every N      a capture every N frames\n"
                      "  --capture-frames A,B   captures of the listed frames\n"
+                     "  --capture-outputs      hidden runs: each capture also writes a picture of each extra\n"
+                     "                         output of the game target beside it (NAME.motion.png: red and\n"
+                     "                         green 128 plus 8 per pixel of motion in x and y, blue 128)\n"
                      "  --state-hash           print at exit one line with the frame count, a hash of the last\n"
                      "                         picture and a hash of the game memory, to compare runs\n"
                      "  --game-arg KEY=VALUE   an argument for the game itself, may be given several times (the\n"
@@ -241,6 +244,8 @@ int main(int argc, char **argv) {
             args.script_break = value();
         else if (!std::strcmp(argv[i], "--capture-window"))
             args.capture_window = true;
+        else if (!std::strcmp(argv[i], "--capture-outputs"))
+            args.capture_outputs = true;
         else if (!std::strcmp(argv[i], "--hidden"))
             args.hidden = true;
         else if (!std::strcmp(argv[i], "--replay"))

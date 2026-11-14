@@ -31,6 +31,7 @@ struct AppArgs {
     std::string overlay_panels;       /* panels open at the start, by words of their names (implies --overlay) */
     std::string script_break;         /* the game's debugger stops at this script method */
     bool capture_window = false;      /* captures hold the window (with the overlay), not the game picture */
+    bool capture_outputs = false;     /* hidden runs: each capture also writes the game target's extra outputs */
     bool state_hash = false;          /* print a hash of the observable state at exit */
     std::vector<std::string> game_args; /* the game's own arguments, KEY=VALUE (--game-arg) */
     std::string report;               /* the game writes what the run met to this file at exit */

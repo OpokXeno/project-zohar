@@ -31,6 +31,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -88,6 +89,7 @@ struct Session {
     bool no_input = false; /* the pads stay at rest for the whole run */
     std::string capture_path;
     bool capture_window = false;          /* captures hold the window with the overlay */
+    bool capture_outputs = false;         /* captures also write the extra outputs (hidden runs) */
     std::vector<uint64_t> capture_frames; /* the listed frames to capture, in order */
     size_t capture_next = 0;              /* the first of them not written yet */
     uint64_t capture_every = 0;           /* one capture every this many frames, 0 for none */
@@ -222,6 +224,41 @@ void write_picture(const std::string &path, const Picture &picture, int log) {
         zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
 }
 
+/* The picture of an extra output of the game target, for a person: the motion as red and green
+ * 128 plus 8 per pixel of motion in x and y (clamped), blue 128. Empty when there is none. */
+Picture read_output_picture(ZrContext *render, int kind) {
+    Picture p;
+    if (kind != ZR_GPU_OUTPUT_MOTION || zr_target_read_output(render, kind, &p.width, &p.height, nullptr) != Z_OK)
+        return p;
+    std::vector<uint16_t> lanes(static_cast<size_t>(p.width) * p.height * 2);
+    if (zr_target_read_output(render, kind, nullptr, nullptr, lanes.data()) != Z_OK)
+        return p;
+    auto half = [](uint16_t h) {
+        const int exponent = (h >> 10) & 31, mantissa = h & 1023;
+        if (exponent == 31)
+            return 0.0f;
+        const float value = exponent == 0 ? std::ldexp(static_cast<float>(mantissa), -24)
+                                          : std::ldexp(static_cast<float>(mantissa | 1024), exponent - 25);
+        return (h & 0x8000) ? -value : value;
+    };
+    auto level = [](float v) { return static_cast<uint8_t>(std::clamp(128.0f + 8.0f * v, 0.0f, 255.0f) + 0.5f); };
+    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
+    for (size_t i = 0; i < lanes.size() / 2; i++) {
+        p.rgba[i * 4] = level(half(lanes[i * 2]));
+        p.rgba[i * 4 + 1] = level(half(lanes[i * 2 + 1]));
+        p.rgba[i * 4 + 2] = 128;
+        p.rgba[i * 4 + 3] = 255;
+    }
+    return p;
+}
+
+/* The name of an output's picture beside a capture: NAME.motion.png for NAME.png. */
+std::string output_name(const std::string &capture, const char *kind) {
+    const size_t slash = capture.find_last_of('/'), dot = capture.find_last_of('.');
+    const size_t at = dot != std::string::npos && (slash == std::string::npos || dot > slash) ? dot : capture.size();
+    return capture.substr(0, at) + "." + kind + capture.substr(at);
+}
+
 /* Writes the captures that are due once the given number of frames has been submitted. A
  * capture whose frame went by between two turns gets the picture of the frame submitted last.
  * The read waits for the render thread to draw it, so the picture of frame N is the same with
@@ -241,9 +278,14 @@ void take_captures(Session *s, uint64_t frames) {
             picture = s->capture_window ? read_window_picture(s->render) : read_capture_picture(s->render);
             read = true;
         }
-        if (!picture.rgba.empty())
+        if (!picture.rgba.empty()) {
             write_picture(capture_name(s->capture_path, due), picture, s->log);
-        else
+            if (s->capture_outputs) {
+                const Picture motion = read_output_picture(s->render, ZR_GPU_OUTPUT_MOTION);
+                if (!motion.rgba.empty())
+                    write_picture(output_name(capture_name(s->capture_path, due), "motion"), motion, s->log);
+            }
+        } else
             zlog_write(s->log, ZLOG_WARN, "the picture for the capture at frame %llu cannot be read",
                        static_cast<unsigned long long>(due));
         while (s->capture_next < s->capture_frames.size() && s->capture_frames[s->capture_next] <= due)
@@ -524,6 +566,8 @@ int app_run_session(const AppArgs &args) {
     s.no_input = args.no_input;
     s.capture_path = args.capture_path;
     s.capture_window = args.capture_window;
+    /* The extra outputs are a picture for tests, not for a session a person watches. */
+    s.capture_outputs = args.capture_outputs && args.hidden;
     for (int frame : args.capture_frames)
         if (frame >= 0)
             s.capture_frames.push_back(static_cast<uint64_t>(frame));
