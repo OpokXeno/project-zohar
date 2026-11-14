@@ -224,15 +224,40 @@ void write_picture(const std::string &path, const Picture &picture, int log) {
         zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
 }
 
-/* The picture of an extra output of the game target, for a person: the motion as red and green
- * 128 plus 8 per pixel of motion in x and y (clamped), blue 128. Empty when there is none. */
+/* The picture of an extra output of the game target, for a person. Empty when there is none.
+ *   motion      red and green 128 plus 8 per pixel of motion in x and y (clamped), blue 128
+ *   normal      x, y and z of the normal from -1 to 1 as 0 to 254 in red, green and blue, black
+ *               where no surface wrote one
+ *   base color  as written
+ *   id          a color of its own for each identity, made from its bits, black for none */
 Picture read_output_picture(ZrContext *render, int kind) {
     Picture p;
-    if (kind != ZR_GPU_OUTPUT_MOTION || zr_target_read_output(render, kind, &p.width, &p.height, nullptr) != Z_OK)
+    if (zr_target_read_output(render, kind, &p.width, &p.height, nullptr) != Z_OK)
         return p;
-    std::vector<uint16_t> lanes(static_cast<size_t>(p.width) * p.height * 2);
-    if (zr_target_read_output(render, kind, nullptr, nullptr, lanes.data()) != Z_OK)
+    const size_t pixels = static_cast<size_t>(p.width) * p.height;
+    std::vector<uint8_t> raw(pixels * static_cast<size_t>(zr_gpu_format_bytes(zr_gpu_output_format(kind))));
+    if (zr_target_read_output(render, kind, nullptr, nullptr, raw.data()) != Z_OK)
         return p;
+    p.rgba.assign(pixels * 4, 255);
+    if (kind == ZR_GPU_OUTPUT_BASE_COLOR) {
+        for (size_t i = 0; i < pixels * 4; i++)
+            p.rgba[i] = (i % 4 == 3) ? 255 : raw[i];
+        return p;
+    }
+    if (kind == ZR_GPU_OUTPUT_ID) {
+        for (size_t i = 0; i < pixels; i++) {
+            uint64_t id = 0;
+            std::memcpy(&id, &raw[i * 8], 8);
+            /* A mix of the bits, so that neighbouring identities differ in color. */
+            uint64_t h = id * 0x9E3779B97F4A7C15ull;
+            h ^= h >> 29;
+            for (int k = 0; k < 3; k++)
+                p.rgba[i * 4 + k] = id ? static_cast<uint8_t>(64 + ((h >> (k * 8)) & 0xBF)) : 0;
+        }
+        return p;
+    }
+    std::vector<uint16_t> lanes(raw.size() / 2);
+    std::memcpy(lanes.data(), raw.data(), raw.size());
     auto half = [](uint16_t h) {
         const int exponent = (h >> 10) & 31, mantissa = h & 1023;
         if (exponent == 31)
@@ -241,13 +266,21 @@ Picture read_output_picture(ZrContext *render, int kind) {
                                           : std::ldexp(static_cast<float>(mantissa | 1024), exponent - 25);
         return (h & 0x8000) ? -value : value;
     };
+    if (kind == ZR_GPU_OUTPUT_NORMAL) {
+        for (size_t i = 0; i < pixels; i++) {
+            const bool written = half(lanes[i * 4 + 3]) > 0.0f;
+            for (int k = 0; k < 3; k++)
+                p.rgba[i * 4 + k] =
+                    written ? static_cast<uint8_t>(std::clamp(half(lanes[i * 4 + k]), -1.0f, 1.0f) * 127.0f + 127.5f)
+                            : 0;
+        }
+        return p;
+    }
     auto level = [](float v) { return static_cast<uint8_t>(std::clamp(128.0f + 8.0f * v, 0.0f, 255.0f) + 0.5f); };
-    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
-    for (size_t i = 0; i < lanes.size() / 2; i++) {
+    for (size_t i = 0; i < pixels; i++) {
         p.rgba[i * 4] = level(half(lanes[i * 2]));
         p.rgba[i * 4 + 1] = level(half(lanes[i * 2 + 1]));
         p.rgba[i * 4 + 2] = 128;
-        p.rgba[i * 4 + 3] = 255;
     }
     return p;
 }
@@ -281,9 +314,12 @@ void take_captures(Session *s, uint64_t frames) {
         if (!picture.rgba.empty()) {
             write_picture(capture_name(s->capture_path, due), picture, s->log);
             if (s->capture_outputs) {
-                const Picture motion = read_output_picture(s->render, ZR_GPU_OUTPUT_MOTION);
-                if (!motion.rgba.empty())
-                    write_picture(output_name(capture_name(s->capture_path, due), "motion"), motion, s->log);
+                static const char *const kNames[ZR_GPU_OUTPUT_KINDS] = {"motion", "normal", "base", "id"};
+                for (int kind = 0; kind < ZR_GPU_OUTPUT_KINDS; kind++) {
+                    const Picture output = read_output_picture(s->render, kind);
+                    if (!output.rgba.empty())
+                        write_picture(output_name(capture_name(s->capture_path, due), kNames[kind]), output, s->log);
+                }
             }
         } else
             zlog_write(s->log, ZLOG_WARN, "the picture for the capture at frame %llu cannot be read",
