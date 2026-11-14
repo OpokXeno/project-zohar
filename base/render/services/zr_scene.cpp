@@ -623,6 +623,8 @@ struct Scene {
      * among the frame's card views. */
     int card_mode = ZR_VERTEX_STAGE_PRECISE;
     bool card_native = false;
+    /* Where the lit programs are evaluated in this frame (ZR_LIGHTING_, taken at its start). */
+    int lighting = ZR_LIGHTING_VERTEX;
     int32_t card_view = -1;
     /* The frame's card serial when the card counts its triangles (0: it does not), the card's
      * context, the record of each card item (zr_vstage::kNone beyond the record limit), and the
@@ -738,6 +740,7 @@ Scene *scene_of(ZrFrame *f) {
         zr_vstage::Context *card = zr_frame_vstage_context(zr_frame_context(f));
         scene->card_mode = card ? zr_vstage::active_mode(card).load() : ZR_VERTEX_STAGE_PRECISE;
         scene->card_native = card && zr_vstage::compare_native(card).load() != 0;
+        scene->lighting = zr_context_lighting(zr_frame_context(f)).load();
         scene->card_view = -1;
         scene->card_serial = 0;
         scene->card_context = card;
@@ -982,6 +985,9 @@ struct StageInput {
     float world[12];
     float normal_matrix[9];
     uint64_t key; /* ZrDrawItem.key, the identity of the surface */
+    /* The run is lit per pixel (ZrGpuLighting): its vertices' color before light is the vertex
+     * color itself. */
+    bool pixel_light;
 };
 
 /* The shape blend of the batch routines. The targets are pairs of quadwords, one pair per
@@ -1675,7 +1681,8 @@ uint32_t card_add_item(zr_vstage::Frame &cf, const StageInput &in, uint32_t view
                     (in.family == ZR_FAMILY_ADD ? kFlagAddRigid : 0u) | (front_programs ? kFlagFrontPrograms : 0u) |
                     (ci.raw_point_normals ? kFlagRawPointNormals : 0u) | (in.flat ? kFlagFlat : 0u) |
                     (in.no_clip_test ? kFlagNoClipTest : 0u) | (in.alpha_limit != 128.0f ? kFlagAlpha110 : 0u) |
-                    (in.hard_step ? kFlagHardStep : 0u) | (in.projector ? kFlagProjector : 0u);
+                    (in.hard_step ? kFlagHardStep : 0u) | (in.projector ? kFlagProjector : 0u) |
+                    (in.pixel_light ? kFlagPixelLight : 0u);
     card_put(w + kItemScroll, in.uv_scroll, 2);
     card_put(w + kItemWorld, in.world, 12);
     card_put(w + kItemNormalMatrix, in.normal_matrix, 9);
@@ -2187,6 +2194,19 @@ int16_t snorm16(float v) {
     return static_cast<int16_t>(std::lround(clamped * 32767.0f));
 }
 
+/* The vertex color c of a vertex lit per pixel as ZrGpuSurface.base_color takes it: each lane
+ * rounded to the nearest whole number and held to 0 to 255. Colors of whole numbers in that range,
+ * as byte colors are, come through exactly. */
+uint32_t pixel_light_color(const float c[4]) {
+    uint32_t out = 0;
+    for (int k = 0; k < 3; k++) {
+        const float v = c[k];
+        const uint32_t lane = !(v > 0.0f) ? 0u : v >= 254.5f ? 255u : static_cast<uint32_t>(v + 0.5f);
+        out |= lane << (k * 8);
+    }
+    return out;
+}
+
 /* The color before light of a vertex (ZrGpuSurface.base_color), 128 for 1.0 as the vertex colors:
  * what the texture function takes in place of the lit color for the base color output.
  *   lit programs          the vertex color c times the material color times the multiply color,
@@ -2195,12 +2215,15 @@ int16_t snorm16(float v) {
  *                         and the point lights) is left out
  *   vertex color programs 128 times the multiply color: the map's vertex colors are its light
  *   flat colors           128
+ *   lit per pixel         the vertex color c, rounded (pixel_light_color)
  * Lanes above 255 are cut to 255, below 0 to 0. Lane w is 0. */
 uint32_t base_color(const StageInput &in, uint32_t i) {
     if (in.flat)
         return 0x808080u;
     float c[4];
     vertex_color(in, i, c);
+    if (in.pixel_light)
+        return pixel_light_color(c);
     const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
     uint32_t out = 0;
     for (int k = 0; k < 3; k++) {
@@ -2259,6 +2282,60 @@ void stage_surface(const StageInput &in, uint32_t n, const uint8_t *clip, bool m
             o.normal[c] = snorm16(t[c] * scale);
         o.normal[3] = kind;
     }
+}
+
+/* The lighting record of a run lit per pixel: the directions and the places of the item's light set
+ * in the world, the colors as the item's programs take them (ZrDrawItem.lights: a block that the
+ * caller lights with an ambient of 1 alone keeps that), the run's material terms as stage_colors
+ * takes them, and the camera brought from the part's space into the world. P is computed in the
+ * part's space by the vertex program, where distances are those of the world over the scale of the
+ * world matrix: the record's scale is the cube root of its determinant. */
+void lighting_record(const StageInput &in, const ZrSceneLightSet &set, uint32_t program, ZrGpuLighting &out) {
+    out = ZrGpuLighting{};
+    const ZrLightParams &l = *in.lights;
+    for (int k = 0; k < 3; k++) {
+        const float *d = set.direction[k];
+        const float square = (d[0] * d[0] + d[1] * d[1]) + d[2] * d[2];
+        const float scale = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
+        for (int c = 0; c < 3; c++) {
+            out.direction[k][c] = d[c] * scale;
+            out.color[k][c] = l.color[k][c];
+            out.point_position[k][c] = set.point_position[k][c];
+            out.point_color[k][c] = l.point_color[k][c];
+        }
+    }
+    for (int c = 0; c < 3; c++) {
+        out.ambient[c] = l.ambient[c];
+        out.material[c] = in.material_color[c];
+        out.specular[c] = in.specular[c];
+        out.specular_color[c] = in.specular_color[c];
+    }
+    const float *w = in.world;
+    const double det =
+        static_cast<double>(w[0]) * (static_cast<double>(w[4]) * w[8] - static_cast<double>(w[5]) * w[7]) -
+        static_cast<double>(w[1]) * (static_cast<double>(w[3]) * w[8] - static_cast<double>(w[5]) * w[6]) +
+        static_cast<double>(w[2]) * (static_cast<double>(w[3]) * w[7] - static_cast<double>(w[4]) * w[6]);
+    out.material[3] = static_cast<float>(std::cbrt(std::fabs(det)));
+    for (int c = 0; c < 3; c++)
+        out.camera[c] = ((l.camera[0] * w[c] + l.camera[1] * w[3 + c]) + l.camera[2] * w[6 + c]) + w[9 + c];
+    out.camera[3] = 1.0f;
+    out.program = program;
+    out.flags = (in.point_lights ? ZR_GPU_LIGHT_POINTS : 0u) |
+                (in.family == ZR_FAMILY_ADD ? ZR_GPU_LIGHT_ADD_RIGID : 0u) |
+                (in.family == ZR_FAMILY_ADD_ENV ? ZR_GPU_LIGHT_ADD_SKINNED : 0u) |
+                (in.family == ZR_FAMILY_ADD && in.sides == ZR_SIDES_FRONT ? ZR_GPU_LIGHT_FRONT : 0u);
+    out.point_count =
+        in.point_lights ? static_cast<uint32_t>(std::clamp(std::min(l.point_count, set.point_count), 0, 3)) : 0u;
+    out.squarings = static_cast<uint32_t>(in.squarings);
+}
+
+/* Whether a vertex of the run has a wide normal (see ConsoleNumber), whose light only the vertex
+ * stage's arithmetic gives. */
+bool run_has_wide_normal(const StageInput &in, uint32_t n) {
+    for (uint32_t i = 0; in.normals && i < n; i++)
+        if (wide_normal(in.normals + i * 3ull))
+            return true;
+    return false;
 }
 
 /* The state of a run's second strip: the highlight strip, or the reflection strip with the
@@ -2617,6 +2694,21 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         in.flat_color = 110u << 24;
     }
     const bool mirror = (item.flags & ZR_ITEM_MIRROR_Y) && skinned && face_skinned && sides != ZR_SIDES_BOTH;
+    /* Per-pixel lighting takes over the light of the lit programs of the four families that draw
+     * the picture, for a block with normals and an item whose lights are a set of the scene. The
+     * others keep the vertex stage's: the vertex color programs (the map's light is in its colors),
+     * blocks without normals or with normals from the table, the projected texture (a projector's
+     * light), the silhouette, the drop shadow, flat colors, signed byte colors, and the lights that
+     * are no set of the scene. */
+    const ZrSceneLightSet *light_set = item.light_set >= 1 && item.light_set <= scene.light_sets.size()
+                                           ? &scene.light_sets[item.light_set - 1]
+                                           : nullptr;
+    const bool pixel_lit = scene.lighting == ZR_LIGHTING_PIXEL && light_set && item.lights &&
+                           (family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD ||
+                            family == ZR_FAMILY_ADD_ENV) &&
+                           variant != ZR_VARIANT_VERTEX_COLOR && (arrays & ZR_ARRAY_NORMALS) && !in.flat &&
+                           !(arrays & ZR_ARRAY_BYTE_COLORS_SIGNED);
+    in.pixel_light = pixel_lit;
 
     ZrState state = item.state;
     const float *fog_color = item.fog ? item.fog->color : scene.view.fog_color;
@@ -2916,8 +3008,21 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                                      &range[0], &range[1]);
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
+                    ZrGpuLighting lighting;
+                    if (pixel_lit) {
+                        lighting_record(in, *light_set, variant - ZR_VARIANT_LIGHT, lighting);
+                        zr_frame_scene_lighting(f, &lighting);
+                    }
                     left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
                     zr_frame_scene_surface_outputs(f, false);
+                    /* The highlight strip is lit per pixel with its run, the reflection strip keeps the
+                     * coordinates of its vertices. */
+                    if (pixel_lit && !reflect) {
+                        lighting.program = ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT_STRIP;
+                        zr_frame_scene_lighting(f, &lighting);
+                    } else {
+                        zr_frame_scene_lighting(f, nullptr);
+                    }
                     stats.draws++;
                     if (second_strip) {
                         card_alpha_range(model, run_index, in, n, card_input.program, blend_colors, true, reflect,
@@ -2933,6 +3038,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                         else
                             stats.highlight_strips++;
                     }
+                    zr_frame_scene_lighting(f, nullptr);
                     if (alpha_check_on())
                         alpha_check_run(scene, in, n, prepare, two_strips, reflect, range, left_out, model);
                     continue;
@@ -2944,6 +3050,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
 
         const float *raw = in.positions;
         bad_joints += stage_prepare(scene, in, n, prepare);
+        const bool run_lit = pixel_lit && !run_has_wide_normal(in, n);
+        in.pixel_light = run_lit;
 
         scene.strip.resize(n);
         scene.clip.resize(n);
@@ -3026,9 +3134,16 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         zr_frame_scene_state(f, &state);
         zr_frame_scene_surface_outputs(f, surface_outputs);
+        ZrGpuLighting lighting;
+        if (run_lit) {
+            lighting_record(in, *light_set, variant - ZR_VARIANT_LIGHT, lighting);
+            zr_frame_scene_lighting(f, &lighting);
+        }
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), xy, surface);
         zr_frame_scene_surface_outputs(f, false);
+        zr_frame_scene_lighting(f, nullptr);
+        in.pixel_light = pixel_lit;
         stats.draws++;
 
         /* The second strip goes over the first: the same vertices with the color of the
@@ -3041,10 +3156,16 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 }
             }
             const ZrState second_state = second_strip_state(reflect, state, reflection_state, extra);
-            /* The clip and face tests are the same, so are the triangles. */
+            /* The clip and face tests are the same, so are the triangles. The highlight strip is lit
+             * per pixel with its run, the reflection strip keeps the coordinates of its vertices. */
             zr_frame_scene_state(f, &second_state);
+            if (run_lit && !reflect) {
+                lighting.program = ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT_STRIP;
+                zr_frame_scene_lighting(f, &lighting);
+            }
             zr_frame_scene_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
                                    static_cast<int>(scene.triangles.size()), xy, surface);
+            zr_frame_scene_lighting(f, nullptr);
             stats.draws++;
             if (reflect)
                 stats.reflection_strips++;
@@ -4370,6 +4491,25 @@ int zr_scene_set_vertex_stage(ZrContext *c, int stage, int compare_native) {
 int zr_scene_vertex_stage(ZrContext *c) {
     zr_vstage::Context *vc = c ? zr_frame_vstage_context(c) : nullptr;
     return vc ? zr_vstage::active_mode(vc).load() : ZR_VERTEX_STAGE_PRECISE;
+}
+
+int zr_scene_set_lighting(ZrContext *c, int mode) {
+    if (!c)
+        return ZR_LIGHTING_VERTEX;
+    int use = mode == ZR_LIGHTING_PIXEL ? ZR_LIGHTING_PIXEL : ZR_LIGHTING_VERTEX;
+    if (use == ZR_LIGHTING_PIXEL) {
+        zr_context_finish(c);
+        if (!zr_gpu_lighting_supported(zr_context_gpu(c)))
+            use = ZR_LIGHTING_VERTEX;
+    }
+    if (zr_context_lighting(c).exchange(use) != use || use != mode)
+        zlog_write(log_channel(), ZLOG_INFO, "lighting: %s%s", use == ZR_LIGHTING_PIXEL ? "per pixel" : "per vertex",
+                   use != mode ? ", per pixel cannot be drawn on this device" : "");
+    return use;
+}
+
+int zr_scene_lighting(ZrContext *c) {
+    return c ? zr_context_lighting(c).load() : ZR_LIGHTING_VERTEX;
 }
 
 int zr_scene_vertex_stage_card(ZrContext *c) {

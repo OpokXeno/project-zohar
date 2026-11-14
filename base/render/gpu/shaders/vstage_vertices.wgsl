@@ -106,6 +106,7 @@ const FLAG_NO_CLIP_TEST: u32 = 0x400000u;
 const FLAG_ALPHA110: u32 = 0x800000u;
 const FLAG_HARD_STEP: u32 = 0x1000000u;
 const FLAG_PROJECTOR: u32 = 0x2000000u;
+const FLAG_PIXEL_LIGHT: u32 = 0x4000000u;
 // The color programs.
 const PROGRAM_LIGHT: u32 = 0u;
 const PROGRAM_HIGHLIGHT: u32 = 1u;
@@ -640,7 +641,15 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                 factor = as_f32(c[k]) * as_f32(P[M + M_COLOR + k]);
             }
             var lane = 0u;
-            if (factor >= 255.0) {
+            if ((flags & FLAG_PIXEL_LIGHT) != 0u) {
+                // pixel_light_color: the vertex color itself, rounded.
+                let v = as_f32(c[k]);
+                if (v >= 254.5) {
+                    lane = 255u;
+                } else if (v > 0.0) {
+                    lane = u32(v + 0.5);
+                }
+            } else if (factor >= 255.0) {
                 lane = 255u;
             } else if (factor > 0.0) {
                 lane = u32(factor);

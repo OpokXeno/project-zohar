@@ -143,7 +143,8 @@ enum {
     kFlagNoClipTest = 1u << 22,      /* the silhouette: only a vertex that cannot be divided is left out */
     kFlagAlpha110 = 1u << 23,        /* the alpha limit of the silhouette, 110 in place of 128 */
     kFlagHardStep = 1u << 24,        /* the step of the projected texture */
-    kFlagProjector = 1u << 25        /* s and t from the projector: the extension's matrix and window */
+    kFlagProjector = 1u << 25,       /* s and t from the projector: the extension's matrix and window */
+    kFlagPixelLight = 1u << 26       /* lit per pixel: the surface's color before light is the vertex color */
 };
 /* Words of an item's extension. */
 enum {
@@ -378,6 +379,13 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
  * depth pass. The others write the motion alone and leave those as the surface under them has
  * them. */
 void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes);
+/* The lighting record of the scene draws from now on, which then light each pixel with it
+ * (ZrGpuLighting, ZrGpuPipelineDesc.lighting), or null for the light their vertices carry. The
+ * record is copied, and equal records are kept once per frame. Such draws take their vertices'
+ * ZrGpuSurface, so they are scene draws with one. */
+void zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record);
+/* The lighting mode of the frames a context begins (ZR_LIGHTING_, zr_scene_set_lighting). */
+std::atomic<int> &zr_context_lighting(ZrContext *c);
 /* Whether the frame's game target is larger or smaller than the drawing space (a raised internal
  * resolution): its scene positions keep their fraction instead of the original's sixteenths of a
  * pixel, which would place geometry on a grid coarser than the target's pixels. */

@@ -506,6 +506,28 @@ int zr_scene_vertex_stage(ZrContext *c);
 /* 1 when the card passed its test, -1 when it cannot run the stage, 0 before it was tried. */
 int zr_scene_vertex_stage_card(ZrContext *c);
 
+/* ---- Where the lighting is evaluated ----
+ *
+ * By default the vertex stage lights each vertex and the picture interpolates its colors, as the
+ * original did: the reference. Per-pixel lighting evaluates the same programs for each pixel
+ * instead, from the interpolated normal brought to length 1, the world position and the item's light
+ * set (zr_gpu.h, ZrGpuLighting). It takes over the light of the lit programs (ZR_VARIANT_LIGHT and
+ * above, with their point lights and the highlight strip of the two-strip program) of the families
+ * ENV, PLAIN, ADD and ADD_ENV, for blocks with normals and items whose light_set names a set of the
+ * frame. Every other draw keeps the light of its vertices: the vertex color programs, blocks without
+ * normals or with normals from the table, the projected texture, the silhouette, the drop shadow,
+ * flat colors, signed byte colors, a run with wide normals, and the reflection strip, whose
+ * coordinates stay those of its vertices. The vertices, their alpha and every test are those of
+ * the vertex stage in both modes. */
+enum { ZR_LIGHTING_VERTEX = 0, ZR_LIGHTING_PIXEL = 1, ZR_LIGHTING_COUNT = 2 };
+/* Chooses where the lighting is evaluated from the next frame on, and returns the mode in use:
+ * ZR_LIGHTING_VERTEX where the device cannot light per pixel (zr_gpu_lighting_supported, never on
+ * the OpenGL path). The first request for per-pixel lighting waits for the submitted frames and
+ * uses the device. For the thread that builds frames. */
+int zr_scene_set_lighting(ZrContext *c, int mode);
+/* The mode in use. */
+int zr_scene_lighting(ZrContext *c);
+
 /* Output fields of the comparison. x and y in sixteenths of a pixel, z in depth units, q in units
  * in the last place, s and t in 1/65536 of the texture (rounded up), the color lanes and the fog
  * in levels of 255, the clip flag. XY

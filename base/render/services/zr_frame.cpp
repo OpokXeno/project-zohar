@@ -175,6 +175,11 @@ struct ZrFrame {
     bool emit_scene = false;
     bool emit_surface = false; /* the draws emitted now carry their vertices' ZrGpuSurface */
     bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
+    /* The lighting records of the frame's draws lit per pixel (zr_frame_scene_lighting), each once,
+     * and the record of the scene draws emitted now: 1 + its index, 0 for none. */
+    std::vector<ZrGpuLighting> lighting;
+    std::unordered_map<uint64_t, uint32_t> lighting_index;
+    uint32_t scene_lighting = 0;
     int8_t scene_family = -1;
     int32_t scene_item = -1;
     uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
@@ -256,8 +261,9 @@ struct ZrContext {
     std::vector<FrameArrays> spare; /* arrays of freed frames, emptied, with their capacity */
     std::vector<zr_vstage::Frame *> vstage_spare; /* the same for the card's records */
 
-    zr_vstage::Context *vstage = nullptr; /* the vertex stage on the card */
-    zr_views::State *views = nullptr;     /* the debug views */
+    zr_vstage::Context *vstage = nullptr;          /* the vertex stage on the card */
+    std::atomic<int> lighting{ZR_LIGHTING_VERTEX}; /* zr_scene_set_lighting */
+    zr_views::State *views = nullptr;              /* the debug views */
 
     bool threaded = false;
     std::thread thread;
@@ -646,7 +652,11 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         }
     }
     for (size_t k = 0; k < drawn_count; k++) {
-        const Variant &variant = *drawn[k];
+        Variant variant = *drawn[k];
+        if (f->emit_scene && f->scene_lighting) {
+            variant.desc.lighting = 1;
+            variant.params.lighting = f->scene_lighting;
+        }
         /* A draw that continues the previous one with the same state extends it, unless the
          * debug views keep the frame and the draws come from different items, or only one of the
          * two carries positions of the frame before. */
@@ -1033,9 +1043,14 @@ void ZrContext::execute(ZrFrame *frame) {
     uint32_t index_base = frame->indices.empty() ? 0
                                                  : zr_gpu_indices(gpu, frame->indices.data(),
                                                                   static_cast<uint32_t>(frame->indices.size()), base);
-    if (output_set > 0)
+    if (output_set > 0 || !frame->lighting.empty())
         for (const std::pair<uint32_t, uint32_t> &range : frame->surface_ranges)
             zr_gpu_vertex_surface(gpu, base + range.first, frame->surface.data() + range.first, range.second);
+    /* The lighting records of the draws lit per pixel, after those the device holds already. */
+    const uint32_t lighting_base =
+        frame->lighting.empty()
+            ? 0
+            : zr_gpu_lighting(gpu, frame->lighting.data(), static_cast<uint32_t>(frame->lighting.size()));
     /* The card's vertex stage runs before the frame's first pass. */
     zr_vstage::execute_before(vstage, frame->vstage);
     ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
@@ -1104,6 +1119,8 @@ void ZrContext::execute(ZrFrame *frame) {
                 break; /* a target is not its own texture */
             ZrGpuDrawParams params = cmd.params;
             params.texture_is_target = cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX;
+            if (params.lighting)
+                params.lighting += lighting_base;
             /* On the game target, a draw that writes depth writes the extra outputs too, so that
              * they describe the surface the depth holds: the draw of a surface's main item all of
              * them from its vertices, another scene draw (a shadow made of geometry, a surface
@@ -1138,6 +1155,10 @@ void ZrContext::execute(ZrFrame *frame) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.desc = cmd.desc;
                 r.params = params;
+                /* The views draw again without the frame's surfaces: a draw lit per pixel takes the
+                 * vertex stage's own light there. */
+                r.desc.lighting = 0;
+                r.params.lighting = 0;
                 r.texture = texture;
                 r.texture_kind = cmd.texture.kind;
                 r.capture_slot = cmd.texture.kind == ZR_TEXTURE_CAPTURE ? static_cast<int8_t>(cmd.texture.slot) : -1;
@@ -1449,6 +1470,27 @@ zr_views::State *zr_frame_views(ZrContext *c) {
 void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
     f->scene_item = record;
     f->scene_family = static_cast<int8_t>(family);
+}
+
+void zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record) {
+    if (!record) {
+        f->scene_lighting = 0;
+        return;
+    }
+    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(record);
+    uint64_t h = 0xCBF29CE484222325ull;
+    for (size_t i = 0; i < sizeof(*record); i++)
+        h = (h ^ bytes[i]) * 0x100000001B3ull;
+    auto it = f->lighting_index.find(h);
+    if (it != f->lighting_index.end() && std::memcmp(&f->lighting[it->second], record, sizeof(*record)) == 0) {
+        f->scene_lighting = it->second + 1;
+        return;
+    }
+    const uint32_t index = static_cast<uint32_t>(f->lighting.size());
+    f->lighting.push_back(*record);
+    if (it == f->lighting_index.end())
+        f->lighting_index.emplace(h, index);
+    f->scene_lighting = index + 1;
 }
 
 void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes) {
@@ -1979,6 +2021,10 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
 
 zr_vstage::Context *zr_frame_vstage_context(ZrContext *c) {
     return c->vstage;
+}
+
+std::atomic<int> &zr_context_lighting(ZrContext *c) {
+    return c->lighting;
 }
 
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {
