@@ -185,7 +185,7 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "memory. Applies at the next frame.");
     now.description_key = "settings.video.shadow_strength";
     o->shadow_strength = describe(
-        zcfg_register_float(r, "video.shadow_strength", 0.5f, 0.0f, 1.0f, &now),
+        zcfg_register_float(r, "video.shadow_strength", 0.15f, 0.0f, 1.0f, &now),
         "With video.shadows dynamic: how much of the painted light of the places a shadow takes away, 0 none, 1 "
         "all. Applies at the next frame.");
     now.description_key = "settings.video.resolution";

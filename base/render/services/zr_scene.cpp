@@ -639,7 +639,7 @@ struct Scene {
      * the frame's shadow pass (zr_scene_shadow_begin to zr_scene_shadow_end). */
     int shadows = ZR_SHADOWS_ORIGINAL;
     int shadow_size = 2048;
-    float shadow_strength = 0.5f;
+    float shadow_strength = 0.15f;
     struct ShadowPass {
         bool open = false;   /* between begin and end: casters are taken */
         bool active = false; /* the frame's draws receive the shadow */
