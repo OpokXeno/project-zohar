@@ -213,7 +213,7 @@ typedef struct ZrGpuDrawParams {
  * world position and the normal of the pixel's surface (its vertices' ZrGpuSurface, the normal
  * interpolated and brought to length 1) and the vertex color c (ZrGpuSurface.base_color). The
  * result takes the place of the vertex color's red, green and blue in the texture function, its
- * lanes clamped to 0 to 255; the alpha stays the vertex's. Everything is in the world.
+ * lanes clamped to 0 to 255, while the alpha stays the vertex's. Everything is in the world.
  *   D = ((w0 C0 + w1 C1) + w2 C2) M + A, wk = max(0, n . Lk)
  *   P = (u0 E0 + u1 E1 + u2 E2) s, uk = max(0, n . ok) / (ok . ok), ok from the pixel to point k
  *   m = 2 n (n . t) - t with t the unit direction to the camera, qk = max(0, m . Lk) squared

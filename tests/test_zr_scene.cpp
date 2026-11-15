@@ -635,6 +635,8 @@ enum {
     kSkinSlant,   /* two joints, normals that lean toward x */
     kSlant,       /* float layout, normals that lean toward x */
     kMapPlain,    /* map layout without normal indices */
+    kFlatLit,     /* a lit quad with one normal and vertex colors that differ */
+    kCurveLit,    /* a lit quad whose normals turn 60 degrees from its left edge to its right */
     kFeatureCount
 };
 
@@ -1502,6 +1504,156 @@ void surface_outputs(ZrModel *model, ZrTextureSet *set, ZrModel *fmodel, ZrTextu
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* ---- Lighting per pixel ---- */
+
+/* The same lit quads in both lighting modes, under one directional light of 0.9 along z and an
+ * ambient of 0.1, on every stage. A flat quad with one normal: the vertex stage's light is the same
+ * at every vertex, so the two pictures differ by the cut of the vertices' colors to whole numbers
+ * alone, at most one level. A quad whose normals turn by 60 degrees across it: per vertex every
+ * vertex has the light of a normal 30 degrees off the light, cos 30 of it, and the picture keeps
+ * that across the quad. Per pixel the normal between the edges is brought back to length 1, so the
+ * directional part grows toward the middle, where the normal faces the light, by 1 / cos 30 - 1
+ * (15.5 percent), and is never darker. Then the other lit programs per pixel (the highlight, both
+ * strips of the two-strip program, the reflection program and the point lights of the rigid ADD
+ * family's front faces), which differ from the vertex stage's by nature: the processor's and the
+ * card's stages draw the same picture of each, within one level. */
+void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    if (zr_scene_set_lighting(ctx, ZR_LIGHTING_PIXEL) != ZR_LIGHTING_PIXEL) {
+        std::printf("no per-pixel lighting on this device: its checks are left out\n");
+        return;
+    }
+    ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX), ZR_LIGHTING_VERTEX);
+    const ZrViewParams view = pixel_view();
+    ZrLightParams lights = {};
+    ZrSceneLightSet set = {};
+    lights.direction[0][2] = set.direction[0][2] = 1;
+    for (int k = 0; k < 3; k++) {
+        lights.color[0][k] = set.color[0][k] = 0.9f;
+        lights.ambient[k] = set.ambient[k] = 0.1f;
+    }
+    set.key_light = 0;
+    auto picture = [&](int mode, uint32_t block, uint32_t family = 0, uint32_t variant = 0, uint16_t sides = 0) {
+        ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, mode), mode);
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, fmodel, fset, block);
+        it.key = 0x9000 + block;
+        it.lights = &lights;
+        it.light_set = zr_scene_add_light_set(f, &set);
+        if (family)
+            it.family = static_cast<uint16_t>(family);
+        if (variant)
+            it.variant = static_cast<uint16_t>(variant);
+        it.sides = sides;
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+        return pixels;
+    };
+    auto grey = [](const std::vector<uint8_t> &p, int x, int y) {
+        return static_cast<int>(p[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4]);
+    };
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        /* The flat quad at x 100 to 300, y 100 to 200. */
+        const std::vector<uint8_t> flat_vertex = picture(ZR_LIGHTING_VERTEX, kFlatLit);
+        const std::vector<uint8_t> flat_pixel = picture(ZR_LIGHTING_PIXEL, kFlatLit);
+        int most = 0;
+        for (int y = 102; y < 198; y++)
+            for (int x = 102; x < 298; x++)
+                for (int k = 0; k < 3; k++) {
+                    const size_t at = (static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4 + k;
+                    most = std::max(most, std::abs(flat_vertex[at] - flat_pixel[at]));
+                }
+        if (most > 1)
+            std::fprintf(stderr, "  stage %d: the flat quad differs by %d levels between the modes\n", stage, most);
+        ZTEST_CHECK(most <= 1);
+        /* Lit at all: the corner's grey of 100 under 0.9 0.8 + 0.1 is 82. */
+        ZTEST_CHECK(std::abs(grey(flat_pixel, 102, 102) - 82) <= 1);
+        /* The curved quad at x 100 to 400, y 240 to 340: a row through its middle. */
+        const std::vector<uint8_t> curve_vertex = picture(ZR_LIGHTING_VERTEX, kCurveLit);
+        const std::vector<uint8_t> curve_pixel = picture(ZR_LIGHTING_PIXEL, kCurveLit);
+        const double ambient = 0.1 * 128, half = 30.0 * 3.14159265358979 / 180.0;
+        const int at_vertex = static_cast<int>(std::floor(128 * (0.9 * std::cos(half) + 0.1)));
+        bool never_darker = true;
+        for (int x = 102; x < 398; x++)
+            never_darker = never_darker && grey(curve_pixel, x, 290) + 1 >= grey(curve_vertex, x, 290);
+        ZTEST_CHECK(never_darker);
+        const int vertex_middle = grey(curve_vertex, 250, 290), pixel_middle = grey(curve_pixel, 250, 290);
+        const double gain = (pixel_middle - ambient) / (vertex_middle + 0.5 - ambient);
+        const bool expected = std::abs(vertex_middle - at_vertex) <= 1 && std::abs(pixel_middle - 128) <= 1 &&
+                              std::fabs(gain - 1.0 / std::cos(half)) < 0.01;
+        if (!expected)
+            std::fprintf(stderr, "  stage %d: the curved quad's middle is %d per vertex, %d per pixel (gain %g)\n",
+                         stage, vertex_middle, pixel_middle, gain);
+        ZTEST_CHECK(expected);
+        /* At the edges, beside the vertices, the two agree. */
+        ZTEST_CHECK(std::abs(grey(curve_pixel, 102, 290) - grey(curve_vertex, 102, 290)) <= 2);
+        ZTEST_CHECK(std::abs(grey(curve_pixel, 397, 290) - grey(curve_vertex, 397, 290)) <= 2);
+    }
+    /* The other programs, with a camera in front of the blocks for their highlights and a point
+     * light before the corner of the point light block. */
+    lights.camera[0] = 150;
+    lights.camera[1] = 150;
+    lights.camera[2] = 400;
+    lights.point_count = set.point_count = 1;
+    const float point[3] = {120, 130, 20};
+    for (int k = 0; k < 3; k++) {
+        lights.point_position[0][k] = set.point_position[0][k] = point[k];
+        lights.point_color[0][k] = set.point_color[0][k] = 2000.0f;
+    }
+    /* differs: the program's picture per pixel differs from the vertex stage's here. The
+     * reflection program's first strip on a flat block is held at 128 in both. */
+    struct Program {
+        const char *name;
+        uint32_t block, family, variant;
+        uint16_t sides;
+        bool differs;
+    };
+    const Program programs[] = {
+        {"highlight", kSpecular, 0, 0, ZR_SIDES_BOTH, true},
+        {"two strips", kSpecular, 0, ZR_VARIANT_SPECULAR_TWO_STRIPS, ZR_SIDES_BOTH, true},
+        {"reflection", kReflection, 0, 0, ZR_SIDES_BOTH, false},
+        {"point lights", kPoint, ZR_FAMILY_ADD, ZR_VARIANT_LIGHT, ZR_SIDES_BOTH, true},
+        {"front face highlight", kFace, ZR_FAMILY_ADD, ZR_VARIANT_SPECULAR, ZR_SIDES_FRONT, true}};
+    std::vector<std::vector<uint8_t>> reference(sizeof(programs) / sizeof(programs[0]));
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        for (size_t p = 0; p < reference.size(); p++) {
+            const Program &g = programs[p];
+            const std::vector<uint8_t> lit = picture(ZR_LIGHTING_PIXEL, g.block, g.family, g.variant, g.sides);
+            const std::vector<uint8_t> by_vertex = picture(ZR_LIGHTING_VERTEX, g.block, g.family, g.variant, g.sides);
+            int drawn = 0, changed = 0, most = 0;
+            for (int y = 101; y < 199; y++)
+                for (int x = 101; x < 199; x++) {
+                    const size_t at = (static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4;
+                    drawn += lit[at] != kBackground[0] || lit[at + 1] != kBackground[1] || lit[at + 2] != kBackground[2]
+                                 ? 1
+                                 : 0;
+                    changed += std::memcmp(&lit[at], &by_vertex[at], 3) != 0 ? 1 : 0;
+                    for (int k = 0; k < 3 && !reference[p].empty(); k++)
+                        most = std::max(most, std::abs(lit[at + k] - reference[p][at + k]));
+                }
+            if (reference[p].empty())
+                reference[p] = lit;
+            const bool ok = drawn >= 4000 && (changed > 0 || !g.differs) && most <= 1;
+            if (!ok)
+                std::fprintf(stderr,
+                             "  stage %d, %s per pixel: %d pixels drawn, %d differ per vertex, %d levels from "
+                             "the processor's\n",
+                             stage, g.name, drawn, changed, most);
+            ZTEST_CHECK(ok);
+        }
+    }
+    zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 static int g_float_mode_asserts = 0;
 static bool count_assert(void *, int kind, const char *, int, const char *text) {
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
@@ -2264,6 +2416,24 @@ int main(int argc, char **argv) {
         fb[kMapPlain].map_layout = true;
         fb[kMapPlain].variant = ZR_VARIANT_VERTEX_COLOR;
         fb[kMapPlain].vertices = corner(64);
+        fb[kFlatLit].name = "flatlit";
+        fb[kFlatLit].vertices = square(100, 100, 300, 200);
+        const float kFlatGreys[4] = {100, 128, 160, 200};
+        for (size_t i = 0; i < 4; i++) {
+            TestVertex &v = fb[kFlatLit].vertices[i];
+            v.color[0] = v.color[1] = v.color[2] = kFlatGreys[i];
+            v.normal[0] = 0.6f;
+            v.normal[1] = 0.0f;
+            v.normal[2] = 0.8f;
+        }
+        fb[kCurveLit].name = "curvelit";
+        fb[kCurveLit].vertices = square(100, 240, 400, 340);
+        for (size_t i = 0; i < 4; i++) {
+            TestVertex &v = fb[kCurveLit].vertices[i];
+            v.normal[0] = i < 2 ? -0.5f : 0.5f;
+            v.normal[1] = 0.0f;
+            v.normal[2] = std::sqrt(0.75f);
+        }
 
         std::vector<uint8_t> feature_twin = build_feature_twin(feature_key, fb, fm, feature_set_key);
         ZrModel *fmodel = zr_model_open_memory(ctx, feature_twin.data(), feature_twin.size());
@@ -2282,6 +2452,7 @@ int main(int argc, char **argv) {
         motion_vectors(fmodel, map_set);
         surface_streams(fmodel, map_set, fb);
         surface_outputs(model, set, fmodel, map_set);
+        pixel_lighting(fmodel, map_set);
 
         /* A view like the first, but with a depth that no position leaves. */
         ZrViewParams flat = pixel_view();
