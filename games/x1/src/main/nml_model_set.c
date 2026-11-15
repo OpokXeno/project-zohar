@@ -2015,7 +2015,8 @@ static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alph
  * the main viewport: every block of the entry that the light's volume reaches, whatever the view's
  * test said, as its pass in the picture draws it. The opaque groups give every block, the alpha
  * groups the blocks cut by their texture's alpha (material flag 4) that are not added to the
- * picture. The light is that of the map (the first group of the map layout), or of the first
+ * picture. Of the characters and objects only the blocks not cut by alpha cast: their cut blocks
+ * are hair and lashes, whose shadows mask the faces. The light is that of the map (the first group of the map layout), or of the first
  * group, and the shadows' direction the original's: the key light's across the ground with a
  * fixed rise of 1.5, or the scene's shadow vector. The flush's own state is left as it was.
  */
@@ -2073,6 +2074,9 @@ static void nml_shadow_casters(int viewport, StudioCamera *camera) {
             LayoutStore *layout = s_apModelLayout[s_aBlockLayout[blockIndex]];
             ZrCullBlock cull;
 
+            if ((group->flags & NML_GROUP_MAP) == 0 && (material->materialFlags & 4) != 0) {
+                continue;
+            }
             memcpy(cull.sphere, &s_aBlockSphere[blockIndex], sizeof(cull.sphere));
             cull.caller = 0;
             if (!zr_scene_shadow_cull(s_flush.frame, &cull)) {
@@ -2093,7 +2097,7 @@ static void nml_shadow_casters(int viewport, StudioCamera *camera) {
         NmlBlockGroup *group = s_apAlphaOrder[index];
         int blockIndex;
 
-        if ((group->flags & NML_GROUP_PROREAL) != 0) {
+        if ((group->flags & (NML_GROUP_PROREAL | NML_GROUP_MAP)) != NML_GROUP_MAP) {
             continue;
         }
         for (blockIndex = group->firstBlock; blockIndex > group->firstBlock - group->blockCount; --blockIndex) {
