@@ -2,6 +2,7 @@
 #include "zohar/zr.h"
 
 #include "zr_effects_internal.h"
+#include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
 
@@ -167,6 +168,8 @@ struct ZrFrame {
     void (*scene_destroy)(void *) = nullptr;
     /* What the frame gives to the card's vertex stage, or null. */
     zr_vstage::Frame *vstage = nullptr;
+    /* What the frame's shadow passes draw (zr_scene.h, ZR_SHADOWS_DYNAMIC), or null. */
+    zr_shadow::Frame *shadow = nullptr;
     /* The current state was set by a scene draw, not by a 2D caller. */
     bool scene_state = false;
     /* The debug views (zr_views.h): what they keep of this frame (zr_views::Level, taken at its
@@ -199,6 +202,7 @@ struct ZrFrame {
         if (scene && scene_destroy)
             scene_destroy(scene);
         delete vstage;
+        delete shadow;
     }
 };
 
@@ -264,6 +268,17 @@ struct ZrContext {
 
     zr_vstage::Context *vstage = nullptr;          /* the vertex stage on the card */
     std::atomic<int> lighting{ZR_LIGHTING_VERTEX}; /* zr_scene_set_lighting */
+    /* Shadows (zr_scene_set_shadows and its kin), the casters' arena as the frames are built, and on
+     * the render side the map, the arena's buffers and their generation, and a spare frame record. */
+    std::atomic<int> shadows{ZR_SHADOWS_ORIGINAL};
+    std::atomic<int> shadow_size{2048};
+    std::atomic<float> shadow_strength{0.5f};
+    zr_shadow::Arena shadow_arena;
+    ZrGpuShadowMap *shadow_map = nullptr;
+    int shadow_map_size = 0;
+    ZrGpuBuffer *shadow_vertices = nullptr, *shadow_indices = nullptr;
+    uint64_t shadow_generation = 0;
+    zr_shadow::Frame *shadow_spare = nullptr;
     zr_views::State *views = nullptr;              /* the debug views */
 
     bool threaded = false;
@@ -274,6 +289,8 @@ struct ZrContext {
     bool busy = false, stopping = false;
 
     void execute(ZrFrame *frame);
+    /* The frame's shadow passes, and what its lit draws read of them. */
+    void shadow_passes(ZrFrame *frame);
     int aux_get(int width, int height, int space_width, int space_height);
     /* Makes the game target, its depth and the captures of a size, keeping their pictures. */
     void set_target_size(int width, int height);
@@ -1052,8 +1069,9 @@ void ZrContext::execute(ZrFrame *frame) {
         frame->lighting.empty()
             ? 0
             : zr_gpu_lighting(gpu, frame->lighting.data(), static_cast<uint32_t>(frame->lighting.size()));
-    /* The card's vertex stage runs before the frame's first pass. */
+    /* The card's vertex stage runs before the frame's first pass, and so do the shadow passes. */
     zr_vstage::execute_before(vstage, frame->vstage);
+    shadow_passes(frame);
     ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
     zr_vstage::draw_buffers(vstage, &card_vertices, &card_indices);
     ZrGpuBuffer *card_surface = zr_vstage::surface_buffer(vstage);
@@ -1271,8 +1289,73 @@ void ZrContext::execute(ZrFrame *frame) {
             vstage_spare.push_back(frame->vstage);
             frame->vstage = nullptr;
         }
+        if (frame->shadow && !shadow_spare) {
+            frame->shadow->clear();
+            shadow_spare = frame->shadow;
+            frame->shadow = nullptr;
+        }
     }
     delete frame;
+}
+
+void ZrContext::shadow_passes(ZrFrame *frame) {
+    zr_shadow::Frame *s = frame->shadow;
+    if (!s || s->cascades <= 0) {
+        zr_gpu_shadow_receive(gpu, nullptr, nullptr);
+        return;
+    }
+    /* The arena of the frame's generation, made again when the frame starts a new one. */
+    if (s->generation != shadow_generation || !shadow_vertices || !shadow_indices) {
+        zr_gpu_buffer_destroy(gpu, shadow_vertices);
+        zr_gpu_buffer_destroy(gpu, shadow_indices);
+        shadow_vertices =
+            zr_gpu_buffer_create_for(gpu, std::max<uint64_t>(s->vertex_capacity, 1) * sizeof(ZrGpuShadowVertex),
+                                     ZR_GPU_BUFFER_VERTEX);
+        shadow_indices = zr_gpu_buffer_create_for(gpu, std::max<uint64_t>(s->index_capacity, 1) * sizeof(uint32_t),
+                                                  ZR_GPU_BUFFER_INDEX);
+        shadow_generation = s->generation;
+    }
+    if (shadow_map_size != s->size) {
+        zr_gpu_shadow_map_destroy(gpu, shadow_map);
+        shadow_map = zr_gpu_shadow_map_create(gpu, s->size, zr_shadow::kCascades);
+        shadow_map_size = s->size;
+        if (!shadow_map)
+            zlog_write(log_channel(), ZLOG_WARN, "a shadow map of %d texels could not be made", s->size);
+    }
+    if (!shadow_vertices || !shadow_indices || !shadow_map) {
+        zr_gpu_shadow_receive(gpu, nullptr, nullptr);
+        return;
+    }
+    size_t at = 0;
+    for (size_t k = 0; k < s->vertex_offsets.size(); k++) {
+        zr_gpu_buffer_write(gpu, shadow_vertices, s->vertex_offsets[k] * sizeof(ZrGpuShadowVertex),
+                            s->vertices.data() + at, s->vertex_counts[k] * sizeof(ZrGpuShadowVertex));
+        at += s->vertex_counts[k];
+    }
+    at = 0;
+    for (size_t k = 0; k < s->index_offsets.size(); k++) {
+        zr_gpu_buffer_write(gpu, shadow_indices, s->index_offsets[k] * sizeof(uint32_t), s->indices.data() + at,
+                            s->index_counts[k] * sizeof(uint32_t));
+        at += s->index_counts[k];
+    }
+    zr_gpu_shadow_casters(gpu, s->receive.matrix[0], static_cast<uint32_t>(s->cascades), s->items.data(),
+                          static_cast<uint32_t>(s->items.size()), s->bones.data(),
+                          static_cast<uint32_t>(s->bones.size() / 16), s->records.data(),
+                          static_cast<uint32_t>(s->records.size()));
+    for (int layer = 0; layer < s->cascades; layer++) {
+        zr_gpu_shadow_pass_begin(gpu, shadow_map, layer);
+        for (const zr_shadow::Draw &draw : s->draws) {
+            if (static_cast<int>(draw.layer) != layer)
+                continue;
+            ZrGpuTexture *texture = draw.alpha_image ? draw.alpha_image->texture : nullptr;
+            if (draw.alpha_image && !texture)
+                continue; /* an image that never received pixels cuts everything */
+            zr_gpu_shadow_draw(gpu, shadow_vertices, shadow_indices, draw.first_index, draw.count, draw.base_vertex,
+                               draw.record, texture, draw.sampler);
+        }
+        zr_gpu_pass_end(gpu);
+    }
+    zr_gpu_shadow_receive(gpu, shadow_map, &s->receive);
 }
 
 void ZrContext::run() {
@@ -1377,6 +1460,10 @@ void zr_context_destroy(ZrContext *c) {
         zr_gpu_texture_destroy(c->gpu, t);
     for (zr_vstage::Frame *spare : c->vstage_spare)
         delete spare;
+    delete c->shadow_spare;
+    zr_gpu_shadow_map_destroy(c->gpu, c->shadow_map);
+    zr_gpu_buffer_destroy(c->gpu, c->shadow_vertices);
+    zr_gpu_buffer_destroy(c->gpu, c->shadow_indices);
     zr_vstage::context_destroy(c->vstage);
     zr_views::destroy(c->views);
     zr_gpu_destroy(c->gpu);
@@ -2043,6 +2130,36 @@ zr_vstage::Context *zr_frame_vstage_context(ZrContext *c) {
 
 std::atomic<int> &zr_context_lighting(ZrContext *c) {
     return c->lighting;
+}
+
+zr_shadow::Frame *zr_frame_shadow(ZrFrame *f) {
+    if (!f->shadow) {
+        ZrContext *c = f->context;
+        {
+            std::lock_guard<std::mutex> lock(c->spare_mutex);
+            f->shadow = c->shadow_spare;
+            c->shadow_spare = nullptr;
+        }
+        if (!f->shadow)
+            f->shadow = new zr_shadow::Frame();
+    }
+    return f->shadow;
+}
+
+zr_shadow::Arena &zr_context_shadow_arena(ZrContext *c) {
+    return c->shadow_arena;
+}
+
+std::atomic<int> &zr_context_shadows(ZrContext *c) {
+    return c->shadows;
+}
+
+std::atomic<int> &zr_context_shadow_size(ZrContext *c) {
+    return c->shadow_size;
+}
+
+std::atomic<float> &zr_context_shadow_strength(ZrContext *c) {
+    return c->shadow_strength;
 }
 
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {

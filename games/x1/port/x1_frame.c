@@ -1,6 +1,7 @@
 /* The frame being built, see x1_frame.h. */
 #include "x1_frame.h"
 
+#include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
 
 static const ZGameRunArgs *session_override;
@@ -83,4 +84,10 @@ uint32_t x1_frame_camera_cuts(void) {
 
 uint32_t x1_frame_flips(void) {
     return flips;
+}
+
+int x1_frame_dynamic_shadows(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    return session != 0 && session->render != 0 && zr_scene_shadows(session->render) == ZR_SHADOWS_DYNAMIC;
 }

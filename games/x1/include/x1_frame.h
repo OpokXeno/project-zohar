@@ -51,4 +51,8 @@ void x1_frame_layer_end(void);
 void x1_frame_camera_cut(void);
 uint32_t x1_frame_camera_cuts(void);
 
+/* 1 when the render services draw the scene's shadows themselves (zr_scene_shadows,
+ * ZR_SHADOWS_DYNAMIC): the game then leaves out its own shadows. 0 without a session to draw for. */
+int x1_frame_dynamic_shadows(void);
+
 #endif

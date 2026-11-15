@@ -1,0 +1,83 @@
+/* The shadow maps of a frame (zr_scene.h, ZR_SHADOWS_DYNAMIC): what the scene renderer hands the
+ * frame for the depth passes that run before the frame's own, and the place of the casters' arrays
+ * in the context's buffers. Internal to the render services. */
+#ifndef ZOHAR_ZR_SHADOW_H
+#define ZOHAR_ZR_SHADOW_H
+
+#include "zohar/zr.h"
+#include "zohar/zr_gpu.h"
+
+#include <atomic>
+#include <cstdint>
+#include <vector>
+
+namespace zr_shadow {
+
+/* The cascades of a frame. */
+const int kCascades = 3;
+
+/* One draw of a depth pass: the indices of a caster's arrays, its record, and the image an alpha
+ * test reads or null. */
+struct Draw {
+    uint32_t layer = 0;
+    uint32_t first_index = 0, count = 0;
+    int32_t base_vertex = 0;
+    uint32_t record = 0;
+    ZrImage *alpha_image = nullptr;
+    int sampler = 0;
+};
+
+/* The casters' arrays live in two buffers of the context, filled as blocks are first drawn into a
+ * shadow map: vertex_used vertices and index_used indices. When they are full they start again,
+ * larger, under a new generation, and every block is written again at its next draw. Kept by the
+ * thread that builds frames. */
+struct Arena {
+    uint64_t generation = 0;
+    uint64_t vertex_capacity = 0, vertex_used = 0;
+    uint64_t index_capacity = 0, index_used = 0;
+};
+
+/* What a frame's shadow passes draw, and what its lit draws read. */
+struct Frame {
+    int size = 0;     /* the map's texels along a side */
+    int cascades = 0; /* 0: no shadow passes */
+    ZrGpuShadowReceive receive = {};
+    /* The arena of the frame: its generation and size, and the arrays to write into it. */
+    uint64_t generation = 0, vertex_capacity = 0, index_capacity = 0;
+    std::vector<uint64_t> vertex_offsets, index_offsets; /* where each upload starts */
+    std::vector<uint32_t> vertex_counts, index_counts;
+    std::vector<ZrGpuShadowVertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<ZrGpuShadowItem> items;
+    std::vector<float> bones; /* 16 per matrix */
+    std::vector<ZrGpuShadowDraw> records;
+    std::vector<Draw> draws;
+    void clear() {
+        size = cascades = 0;
+        receive = ZrGpuShadowReceive{};
+        vertex_offsets.clear();
+        index_offsets.clear();
+        vertex_counts.clear();
+        index_counts.clear();
+        vertices.clear();
+        indices.clear();
+        items.clear();
+        bones.clear();
+        records.clear();
+        draws.clear();
+    }
+};
+
+} // namespace zr_shadow
+
+/* The frame's shadow data, made on first use. */
+zr_shadow::Frame *zr_frame_shadow(ZrFrame *f);
+/* The context's arena bookkeeping, for the thread that builds frames. */
+zr_shadow::Arena &zr_context_shadow_arena(ZrContext *c);
+/* The shadow mode, the map's size and the darkening of the frames a context begins
+ * (zr_scene_set_shadows and its kin). */
+std::atomic<int> &zr_context_shadows(ZrContext *c);
+std::atomic<int> &zr_context_shadow_size(ZrContext *c);
+std::atomic<float> &zr_context_shadow_strength(ZrContext *c);
+
+#endif

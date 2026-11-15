@@ -70,6 +70,10 @@ void x1_key_born(int kind, int number);
 void x1_key_frame_begin(void);
 void x1_key_note_entry(int model_index, const void *model, const void *parent);
 uint64_t x1_key_item(int model_index, int block);
+/* The object entry model_index belongs to: bits 63 to 32 of the key of the entry it was entered
+ * under, followed up through the parents (a character's face and hair entered under its body),
+ * or of its own key. 0 for an entry the table does not hold. */
+uint32_t x1_key_group(int model_index);
 
 /* The fields of a key. */
 static inline int x1_key_kind(uint64_t key) {

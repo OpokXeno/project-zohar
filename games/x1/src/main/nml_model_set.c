@@ -1786,6 +1786,10 @@ static uint32_t nml_light_set_of(const NmlModelBlock *block, const LayoutStore *
     return zr_scene_add_light_set(s_flush.frame, &set);
 }
 
+/* The sphere of the block that the shadow pass hands its item to (nml_shadow_casters), or null
+ * while the flush draws the views. */
+static const float *s_pShadowSphere = 0;
+
 /* The draw item of one program call of the block. */
 static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int blockIndex, int variant, int sides) {
     ZrDrawItem item;
@@ -1805,6 +1809,11 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
                          ((status & NML_RENDER_TEXTURE_PASS) || staleTexture) ? 0 : s_flush.textureSet,
                          (uint32_t)blockIndex);
     item.key = x1_key_item(layout->fields.modelIndex, blockIndex);
+    /* The object for the scene's own shadows: the owner of the model, or of the model it is entered
+     * under (a face and its hair under the body). The map's blocks belong to none. */
+    item.owner = x1_key_kind(item.key) == X1_KEY_MAP || x1_key_kind(item.key) == X1_KEY_BATTLE_MAP
+                     ? 0u
+                     : x1_key_group(layout->fields.modelIndex);
     item.family = (uint16_t)s_flush.family;
     item.variant = (uint16_t)variant;
     item.pass = (uint16_t)(s_flush.pass | (s_flush.viewport << 8));
@@ -1869,6 +1878,10 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
         item.highlight = &s_flush.highlight;
     }
     if (s_flush.family == NML_FAMILY_PROREAL && !nml_projection_of(block, layout, &item)) {
+        return;
+    }
+    if (s_pShadowSphere != 0) {
+        zr_scene_shadow_draw(s_flush.frame, &item, s_pShadowSphere);
         return;
     }
     if (textureFamily && (status & NML_RENDER_TEXTURE_PASS)) {
@@ -1940,6 +1953,179 @@ static void nml_emit_block(NmlModelBlock *block, LayoutStore *layout, int alphaP
             nml_draw_program(block, layout, blockIndex, variant, sides);
         }
     }
+}
+
+/* ---- The shadow pass of the render services' own shadows ---- */
+
+/* The light set of a layout's lights, as nml_light_set_of enters it for the layout's items. */
+static uint32_t nml_shadow_light_set(const LayoutStore *layout) {
+    ZrSceneLightSet set;
+    int row;
+
+    memset(&set, 0, sizeof(set));
+    for (row = 0; row < 3; row++) {
+        memcpy(set.direction[row], layout->fields.lightNormalMatrix[row], 3 * sizeof(float));
+        memcpy(set.color[row], layout->fields.lightColorMatrix[row], 4 * sizeof(float));
+    }
+    memcpy(set.ambient, layout->fields.lightColorMatrix[3], 3 * sizeof(float));
+    if (layout->fields.render_status & (NML_RENDER_GLOBAL_POINT_LIGHT | NML_RENDER_POINT_LIGHT)) {
+        set.point_count = NML_POINT_LIGHT_MAX;
+        for (row = 0; row < (int)NML_POINT_LIGHT_MAX; row++) {
+            memcpy(set.point_position[row], &layout->fields.pointPosition[row].x, 3 * sizeof(float));
+            set.point_position[row][3] = 1.0f;
+            memcpy(set.point_color[row], &layout->fields.pointColor[row], 4 * sizeof(float));
+        }
+    }
+    set.key_light = 0;
+    return zr_scene_add_light_set(s_flush.frame, &set);
+}
+
+/* One block of the shadow pass: the item of the program its pass in the picture calls first, handed
+ * to the pass with the block's sphere. */
+static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alphaPass, const Vector4 *sphere) {
+    u32 status = layout->fields.render_status;
+    int blockIndex;
+    int row = 3;
+    int variant;
+    int sides;
+
+    if (layout->fields.modelTwin == 0 ||
+        (status & (NML_RENDER_TEXTURE_PASS | NML_RENDER_PROREAL | NML_RENDER_DROP_PASS)) != 0) {
+        return;
+    }
+    blockIndex = nml_block_index(layout->fields.model, block);
+    if (blockIndex < 0) {
+        return;
+    }
+    s_flush.pass = alphaPass ? NML_PASS_ALPHA_COLOR : NML_PASS_OPAQUE;
+    if ((block->flags & 0x80) || (status & 0x100)) {
+        row = 1;
+    } else if ((block->flags & 0x100) || (status & 0x200) || (block->flags & 0x200)) {
+        row = 2;
+    }
+    if (nml_program(block, layout, s_flush.family, row, &variant, &sides)) {
+        s_pShadowSphere = &sphere->x;
+        nml_draw_program(block, layout, blockIndex, variant, sides);
+        s_pShadowSphere = 0;
+    }
+}
+
+/*
+ * The shadow pass of the render services' own shadows (zr_scene_shadow_begin), before the views of
+ * the main viewport: every block of the entry that the light's volume reaches, whatever the view's
+ * test said, as its pass in the picture draws it. The opaque groups give every block, the alpha
+ * groups the blocks cut by their texture's alpha (material flag 4) that are not added to the
+ * picture. The light is that of the map (the first group of the map layout), or of the first
+ * group, and the shadows' direction the original's: the key light's across the ground with a
+ * fixed rise of 1.5, or the scene's shadow vector. The flush's own state is left as it was.
+ */
+static void nml_shadow_casters(int viewport, StudioCamera *camera) {
+    static unsigned char saved[sizeof(s_flush)];
+    const ZGameRunArgs *session = x1_frame_session();
+    LayoutStore *light = 0;
+    ZrViewParams view;
+    float direction[3];
+    uint32_t lightSet;
+    int savedTest = s_nPixelTestType;
+    const NmlModel *savedCache = s_pModelCache;
+    int index;
+
+    if (s_flush.frame == 0 || camera == 0 || session == 0 || session->render == 0 ||
+        zr_scene_shadows(session->render) != ZR_SHADOWS_DYNAMIC) {
+        return;
+    }
+    for (index = 0; index < nml_non_alpha_group_count() && light == 0; index++) {
+        NmlBlockGroup *group = nml_non_alpha_group(index);
+        if ((group->flags & NML_GROUP_MAP) != 0 && group->blockCount > 0) {
+            light = s_apModelLayout[s_aBlockLayout[group->firstBlock]];
+        }
+    }
+    if (light == 0 && nml_non_alpha_group_count() > 0 && nml_non_alpha_group(0)->blockCount > 0) {
+        light = s_apModelLayout[s_aBlockLayout[nml_non_alpha_group(0)->firstBlock]];
+    }
+    if (light == 0) {
+        return;
+    }
+    lightSet = nml_shadow_light_set(light);
+    direction[0] = light->fields.lightNormalMatrix[0][0];
+    direction[1] = 1.5f;
+    direction[2] = light->fields.lightNormalMatrix[0][2];
+    if (s_nShadowVec != 0) {
+        direction[0] = s_inShadowVec.x;
+        direction[2] = s_inShadowVec.z;
+    }
+    memset(&view, 0, sizeof(view));
+    nml_view_camera(camera, viewport, &view);
+    if (!zr_scene_shadow_begin(s_flush.frame, &view.camera, lightSet, direction)) {
+        return;
+    }
+    memcpy(saved, &s_flush, sizeof(s_flush));
+
+    for (index = 0; index < nml_non_alpha_group_count(); index++) {
+        NmlBlockGroup *group = nml_non_alpha_group(index);
+        int blockIndex;
+
+        if ((group->flags & NML_GROUP_PROREAL) != 0) {
+            continue;
+        }
+        for (blockIndex = group->firstBlock; blockIndex < group->firstBlock + group->blockCount; blockIndex++) {
+            NmlModelBlock *material = s_apBlock[blockIndex];
+            LayoutStore *layout = s_apModelLayout[s_aBlockLayout[blockIndex]];
+            ZrCullBlock cull;
+
+            memcpy(cull.sphere, &s_aBlockSphere[blockIndex], sizeof(cull.sphere));
+            cull.caller = 0;
+            if (!zr_scene_shadow_cull(s_flush.frame, &cull)) {
+                continue;
+            }
+            nml_emit_depth_write_off(0);
+            nml_emit_strip_tags(material, layout, 0);
+            nml_emit_family(material, layout);
+            nml_emit_texture_set(layout);
+            s_nPixelTestType = -1;
+            nml_emit_pixel_control(material, layout, viewport);
+            nml_emit_block_material(material, layout, 0, viewport);
+            nml_emit_block_matrices(material, layout, camera);
+            nml_shadow_block(material, layout, 0, &s_aBlockSphere[blockIndex]);
+        }
+    }
+    for (index = 0; index < s_nAlphaOrder; index++) {
+        NmlBlockGroup *group = s_apAlphaOrder[index];
+        int blockIndex;
+
+        if ((group->flags & NML_GROUP_PROREAL) != 0) {
+            continue;
+        }
+        for (blockIndex = group->firstBlock; blockIndex > group->firstBlock - group->blockCount; --blockIndex) {
+            NmlModelBlock *material = s_apBlock[blockIndex];
+            LayoutStore *layout = s_apModelLayout[s_aBlockLayout[blockIndex]];
+            ZrCullBlock cull;
+
+            if ((material->materialFlags & 4) == 0 ||
+                (material->materialFlags & (NML_MATERIAL_BLEND_ADD | NML_MATERIAL_BLEND_SUB)) != 0) {
+                continue;
+            }
+            memcpy(cull.sphere, &s_aBlockSphere[blockIndex], sizeof(cull.sphere));
+            cull.caller = 0;
+            if (!zr_scene_shadow_cull(s_flush.frame, &cull)) {
+                continue;
+            }
+            nml_emit_depth_write_off(1);
+            nml_emit_strip_tags(material, layout, 1);
+            nml_emit_family(material, layout);
+            nml_emit_texture_set(layout);
+            s_nPixelTestType = -1;
+            nml_emit_pixel_control(material, layout, viewport | 0x10000);
+            nml_emit_blend(layout->fields.alpha);
+            nml_emit_block_material(material, layout, 0, viewport);
+            nml_emit_block_matrices(material, layout, camera);
+            nml_shadow_block(material, layout, 1, &s_aBlockSphere[blockIndex]);
+        }
+    }
+    zr_scene_shadow_end(s_flush.frame);
+    memcpy(&s_flush, saved, sizeof(s_flush));
+    s_nPixelTestType = savedTest;
+    s_pModelCache = savedCache;
 }
 
 /* nmlPacketClrModelCache: forgot the last bone matrix list, primitive tag
@@ -3117,6 +3303,11 @@ void x1_nmlModelSetTexMap(int mode, int size, float weight) {
     }
 
     texMapState = (unsigned int)layout->fields.texMapMode;
+    /* With the render services' own shadows the model casts its shadow from its geometry: none of
+     * the flattened model, the circle or the projected silhouette is drawn. */
+    if (x1_frame_dynamic_shadows()) {
+        return;
+    }
     if ((texMapState & 0x10001) == 0x10001) {
         layout->fields.render_status |= NML_RENDER_TEXMAP_DROP;
     } else if ((texMapState & 0x20001) == 0x20001) {
@@ -6099,6 +6290,9 @@ static int nmlModelFlushSub(int viewport) {
     }
     s_flush.viewport = viewport;
     nml_cull_census(viewport, camera);
+    if (viewport == 0) {
+        nml_shadow_casters(viewport, camera);
+    }
     nml_emit_screen(camera);
     nml_emit_state_begin();
     nml_emit_scissor(((u64)(int)SCISSOR_F(camera, 0) | ((u64)(int)SCISSOR_F(camera, 1) << 32)) |

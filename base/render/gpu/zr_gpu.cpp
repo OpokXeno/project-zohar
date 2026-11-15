@@ -25,6 +25,7 @@
 extern const char zr_gpu_shader_draw[];
 extern const char zr_gpu_shader_lighting[];
 extern const char zr_gpu_shader_present[];
+extern const char zr_gpu_shader_shadow[];
 extern const char zr_gpu_shader_views[];
 
 namespace {
@@ -52,7 +53,7 @@ struct BlitUniform {
     float blend[4];
 };
 
-enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback, Resolve };
+enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback, Resolve, ShadowPass, ShadowDraw };
 
 struct Cmd {
     CmdType type;
@@ -83,6 +84,8 @@ struct Cmd {
     int slot = -1;
     /* A pass of the debug views over the whole of color, with its group in group. */
     WGPURenderPipeline resolve = nullptr;
+    /* A shadow pass: the map and its layer (in slot). A shadow draw: its record in uniform. */
+    ZrGpuShadowMap *shadow_map = nullptr;
 };
 
 /* A buffer that the device time of a span of dispatches is read back through, a frame or two
@@ -145,6 +148,17 @@ struct ZrGpuTexture {
     WGPUBindGroup bind_groups[kSamplerCount] = {};
 };
 
+struct ZrGpuShadowMap {
+    WGPUTexture texture = nullptr;
+    WGPUTextureView array_view = nullptr;   /* every layer, for the lit draws */
+    std::vector<WGPUTextureView> layer_views; /* one per layer, for its depth pass */
+    /* The owner of each texel's caster (32-bit unsigned), with the same views. */
+    WGPUTexture owners = nullptr;
+    WGPUTextureView owner_array_view = nullptr;
+    std::vector<WGPUTextureView> owner_layer_views;
+    int size = 0, layers = 0;
+};
+
 struct ZrGpuPipeline {
     WGPURenderPipeline pipeline = nullptr;
     ZrGpuPipelineDesc desc = {};
@@ -201,6 +215,26 @@ struct ZrGpuDevice {
     uint64_t lighting_capacity = 0;
     WGPUBindGroup lighting_group = nullptr;
     int lighting_support = 0;
+    /* Shadow maps: whether the device can draw them (0 not tried, 1 yes, -1 no), the program and the
+     * pipelines of the depth passes (without and with the alpha test), their group of the caster
+     * data and its buffers (records, items, joint matrices, cascades) with the data of this encode,
+     * and what the lit draws read: the parameters' buffer, the map of this
+     * encode (null: the blank one) and the map the lighting group was made with. */
+    int shadow_support = 0;
+    WGPUShaderModule shadow_shader = nullptr;
+    WGPUBindGroupLayout shadow_layout = nullptr;
+    WGPUPipelineLayout shadow_pipeline_layout = nullptr;
+    WGPURenderPipeline shadow_pipelines[2] = {};
+    WGPUBuffer shadow_buffers[4] = {};
+    uint64_t shadow_capacity[4] = {};
+    std::vector<uint8_t> shadow_data[4];
+    WGPUBindGroup shadow_group = nullptr;
+
+    WGPUBuffer shadow_receive_buffer = nullptr;
+    ZrGpuShadowReceive shadow_receive = {};
+    ZrGpuShadowMap *shadow_map = nullptr;
+    ZrGpuShadowMap *shadow_blank = nullptr;
+    ZrGpuShadowMap *lighting_group_map = nullptr;
     WGPUBindGroupLayout uniform_layout = nullptr, texture_layout = nullptr, ui_uniform_layout = nullptr,
                         blit_uniform_layout = nullptr;
     WGPUPipelineLayout draw_layout = nullptr, blit_layout = nullptr, ui_layout = nullptr;
@@ -524,19 +558,35 @@ std::string lighting_source(ZrGpuDevice *d) {
     return draw_source(d) + "\n" + lighting;
 }
 
+ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers);
+
 /* The group layout of the lighting records and the layout of the pipelines that take them: the
- * draw program's groups and the records' after them. */
+ * draw program's groups and the records' after them. The group holds the shadow map too: its
+ * parameters and its texture of every layer, which the draws read texel by texel, a blank map of
+ * one texel when the encode has none. */
 void make_lighting_layouts(ZrGpuDevice *d) {
     if (d->lit_layout)
         return;
-    WGPUBindGroupLayoutEntry entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
-    entry.binding = 0;
-    entry.visibility = WGPUShaderStage_Fragment;
-    entry.buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
-    entry.buffer.minBindingSize = sizeof(ZrGpuLighting);
+    WGPUBindGroupLayoutEntry entries[4] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+    for (uint32_t k = 0; k < 4; k++) {
+        entries[k].binding = k;
+        entries[k].visibility = WGPUShaderStage_Fragment;
+    }
+    entries[0].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+    entries[0].buffer.minBindingSize = sizeof(ZrGpuLighting);
+    entries[1].buffer.type = WGPUBufferBindingType_Uniform;
+    entries[1].buffer.minBindingSize = sizeof(ZrGpuShadowReceive);
+    entries[2].texture.sampleType = WGPUTextureSampleType_Depth;
+    entries[2].texture.viewDimension = WGPUTextureViewDimension_2DArray;
+    entries[3].texture.sampleType = WGPUTextureSampleType_Uint;
+    entries[3].texture.viewDimension = WGPUTextureViewDimension_2DArray;
     WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
-    layout_desc.entryCount = 1;
-    layout_desc.entries = &entry;
+    layout_desc.entryCount = 4;
+    layout_desc.entries = entries;
+    d->shadow_receive_buffer =
+        make_buffer(d, sizeof(ZrGpuShadowReceive), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+    d->shadow_blank = shadow_map_make(d, 1, 1);
     d->lighting_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
     WGPUBindGroupLayout groups[3] = {d->uniform_layout, d->texture_layout, d->lighting_layout};
     WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
@@ -1266,26 +1316,72 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
     }
 
-    /* The lighting records of this encode, in a storage buffer of their own. */
+    /* The lighting records of this encode, in a storage buffer of their own, and the shadow map
+     * they read. */
     if (!d->lighting.empty() && d->lighting_layout) {
         const uint64_t bytes = d->lighting.size() * sizeof(ZrGpuLighting);
         const uint64_t before = d->lighting_capacity;
         grow_buffer(d, &d->lighting_buffer, &d->lighting_capacity, bytes, WGPUBufferUsage_Storage);
-        if (d->lighting_capacity != before || !d->lighting_group) {
+        ZrGpuShadowMap *map = d->shadow_map ? d->shadow_map : d->shadow_blank;
+        if (d->lighting_capacity != before || !d->lighting_group || d->lighting_group_map != map) {
             if (d->lighting_group)
                 wgpuBindGroupRelease(d->lighting_group);
-            WGPUBindGroupEntry entry = WGPU_BIND_GROUP_ENTRY_INIT;
-            entry.binding = 0;
-            entry.buffer = d->lighting_buffer;
-            entry.size = d->lighting_capacity;
+            WGPUBindGroupEntry entries[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+                                             WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+            entries[0].binding = 0;
+            entries[0].buffer = d->lighting_buffer;
+            entries[0].size = d->lighting_capacity;
+            entries[1].binding = 1;
+            entries[1].buffer = d->shadow_receive_buffer;
+            entries[1].size = sizeof(ZrGpuShadowReceive);
+            entries[2].binding = 2;
+            entries[2].textureView = map->array_view;
+            entries[3].binding = 3;
+            entries[3].textureView = map->owner_array_view;
             WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
             group_desc.layout = d->lighting_layout;
-            group_desc.entryCount = 1;
-            group_desc.entries = &entry;
+            group_desc.entryCount = 4;
+            group_desc.entries = entries;
             d->lighting_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+            d->lighting_group_map = map;
         }
         write_buffer(d->queue, d->lighting_buffer, 0, d->lighting.data(), static_cast<size_t>(bytes));
-        stats.uniform_bytes += bytes;
+        ZrGpuShadowReceive receive = {};
+        if (d->shadow_map)
+            receive = d->shadow_receive;
+        receive.size = static_cast<float>(map->size);
+        write_buffer(d->queue, d->shadow_receive_buffer, 0, &receive, sizeof(receive));
+        stats.uniform_bytes += bytes + sizeof(receive);
+    }
+    /* The caster data of this encode's shadow passes. */
+    if (d->shadow_layout && !d->shadow_data[0].empty()) {
+        bool grown = !d->shadow_group;
+        for (int k = 0; k < 4; k++) {
+            const uint64_t before = d->shadow_capacity[k];
+            const uint64_t bytes = std::max<uint64_t>(d->shadow_data[k].size(), 256);
+            grow_buffer(d, &d->shadow_buffers[k], &d->shadow_capacity[k], bytes, WGPUBufferUsage_Storage);
+            grown = grown || d->shadow_capacity[k] != before;
+            if (!d->shadow_data[k].empty()) {
+                write_buffer(d->queue, d->shadow_buffers[k], 0, d->shadow_data[k].data(), d->shadow_data[k].size());
+                stats.uniform_bytes += d->shadow_data[k].size();
+            }
+        }
+        if (grown) {
+            if (d->shadow_group)
+                wgpuBindGroupRelease(d->shadow_group);
+            WGPUBindGroupEntry entries[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+                                             WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
+            for (uint32_t k = 0; k < 4; k++) {
+                entries[k].binding = k;
+                entries[k].buffer = d->shadow_buffers[k];
+                entries[k].size = d->shadow_capacity[k];
+            }
+            WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+            group_desc.layout = d->shadow_layout;
+            group_desc.entryCount = 4;
+            group_desc.entries = entries;
+            d->shadow_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+        }
     }
 
     WGPURenderPassEncoder pass = nullptr;
@@ -1490,6 +1586,66 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             stats.draws++;
             break;
         }
+        case CmdType::ShadowPass: {
+            WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+            depth.view = cmd.shadow_map->layer_views[static_cast<size_t>(cmd.slot)];
+            depth.depthLoadOp = WGPULoadOp_Clear;
+            depth.depthStoreOp = WGPUStoreOp_Store;
+            depth.depthClearValue = 1.0f;
+            WGPURenderPassColorAttachment owner = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+            owner.view = cmd.shadow_map->owner_layer_views[static_cast<size_t>(cmd.slot)];
+            owner.loadOp = WGPULoadOp_Clear;
+            owner.storeOp = WGPUStoreOp_Store;
+            owner.clearValue = {0, 0, 0, 0};
+            WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+            rp.colorAttachmentCount = 1;
+            rp.colorAttachments = &owner;
+            rp.depthStencilAttachment = &depth;
+            pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+            stats.passes++;
+            pass_width = pass_height = cmd.shadow_map->size;
+            bound_pipeline = nullptr;
+            bound_texture = nullptr;
+            bound_vertices = bound_indices = bound_surface = nullptr;
+            stencil_known = constant_known = uniform_known = scissor_known = false;
+            lighting_bound = false;
+            if (d->shadow_group)
+                wgpuRenderPassEncoderSetBindGroup(pass, 0, d->shadow_group, 0, nullptr);
+            break;
+        }
+        case CmdType::ShadowDraw: {
+            if (!d->shadow_group)
+                break;
+            WGPURenderPipeline pipeline = d->shadow_pipelines[cmd.texture ? 1 : 0];
+            if (pipeline != bound_pipeline) {
+                wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+                bound_pipeline = pipeline;
+                stats.pipeline_sets++;
+            }
+            if (cmd.texture) {
+                WGPUBindGroup group = texture_group(d, cmd.texture, cmd.sampler);
+                if (group != bound_texture) {
+                    wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, nullptr);
+                    bound_texture = group;
+                    stats.bind_group_sets++;
+                }
+            } else if (!bound_texture) {
+                /* The opaque pipeline's layout names the texture group too. */
+                bound_texture = texture_group(d, d->white, 0);
+                wgpuRenderPassEncoderSetBindGroup(pass, 1, bound_texture, 0, nullptr);
+            }
+            if (cmd.vertex_buffer != bound_vertices) {
+                wgpuRenderPassEncoderSetVertexBuffer(pass, 0, cmd.vertex_buffer, 0, WGPU_WHOLE_SIZE);
+                bound_vertices = cmd.vertex_buffer;
+            }
+            if (cmd.index_buffer != bound_indices) {
+                wgpuRenderPassEncoderSetIndexBuffer(pass, cmd.index_buffer, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
+                bound_indices = cmd.index_buffer;
+            }
+            wgpuRenderPassEncoderDrawIndexed(pass, cmd.count, 1, cmd.first, cmd.base_vertex, cmd.uniform);
+            stats.draws++;
+            break;
+        }
         case CmdType::PassEnd:
             wgpuRenderPassEncoderEnd(pass);
             wgpuRenderPassEncoderRelease(pass);
@@ -1538,6 +1694,9 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     d->uniforms.clear();
     d->uniform_index.clear();
     d->lighting.clear();
+    for (std::vector<uint8_t> &data : d->shadow_data)
+        data.clear();
+    d->shadow_map = nullptr;
 }
 
 /* Frames the device may work on while the next ones are recorded. */
@@ -1956,6 +2115,25 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuPipelineLayoutRelease(d->lit_layout);
         if (d->lighting_layout)
             wgpuBindGroupLayoutRelease(d->lighting_layout);
+        zr_gpu_shadow_map_destroy(d, d->shadow_blank);
+        if (d->shadow_receive_buffer)
+            wgpuBufferRelease(d->shadow_receive_buffer);
+        if (d->shadow_group)
+            wgpuBindGroupRelease(d->shadow_group);
+        for (WGPUBuffer buffer : d->shadow_buffers) {
+            if (buffer)
+                wgpuBufferRelease(buffer);
+        }
+        for (WGPURenderPipeline pipeline : d->shadow_pipelines) {
+            if (pipeline)
+                wgpuRenderPipelineRelease(pipeline);
+        }
+        if (d->shadow_pipeline_layout)
+            wgpuPipelineLayoutRelease(d->shadow_pipeline_layout);
+        if (d->shadow_layout)
+            wgpuBindGroupLayoutRelease(d->shadow_layout);
+        if (d->shadow_shader)
+            wgpuShaderModuleRelease(d->shadow_shader);
         for (WGPUShaderModule module : d->view_shaders) {
             if (module)
                 wgpuShaderModuleRelease(module);
@@ -3286,4 +3464,244 @@ int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t si
         return Z_ERROR_IO;
     }
     return Z_ERROR_BUSY;
+}
+
+/* ---- Shadow maps ---- */
+
+namespace {
+
+ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers) {
+    WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    desc.dimension = WGPUTextureDimension_2D;
+    desc.size = {static_cast<uint32_t>(size), static_cast<uint32_t>(size), static_cast<uint32_t>(layers)};
+    desc.format = WGPUTextureFormat_Depth32Float;
+    desc.mipLevelCount = 1;
+    desc.sampleCount = 1;
+    desc.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment;
+    WGPUTexture texture = wgpuDeviceCreateTexture(d->device, &desc);
+    if (!texture)
+        return nullptr;
+    ZrGpuShadowMap *map = new ZrGpuShadowMap();
+    map->texture = texture;
+    map->size = size;
+    map->layers = layers;
+    WGPUTextureViewDescriptor view = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+    view.dimension = WGPUTextureViewDimension_2DArray;
+    view.arrayLayerCount = static_cast<uint32_t>(layers);
+    view.mipLevelCount = 1;
+    map->array_view = wgpuTextureCreateView(texture, &view);
+    desc.format = WGPUTextureFormat_R32Uint;
+    map->owners = wgpuDeviceCreateTexture(d->device, &desc);
+    if (!map->owners) {
+        zr_gpu_shadow_map_destroy(d, map);
+        return nullptr;
+    }
+    map->owner_array_view = wgpuTextureCreateView(map->owners, &view);
+    for (int k = 0; k < layers; k++) {
+        view.dimension = WGPUTextureViewDimension_2D;
+        view.baseArrayLayer = static_cast<uint32_t>(k);
+        view.arrayLayerCount = 1;
+        map->layer_views.push_back(wgpuTextureCreateView(texture, &view));
+        map->owner_layer_views.push_back(wgpuTextureCreateView(map->owners, &view));
+    }
+    return map;
+}
+
+/* The program, the group layout and the two pipelines of the depth passes. */
+bool make_shadow_pipelines(ZrGpuDevice *d) {
+    if (d->shadow_pipelines[0])
+        return true;
+    if (!d->shadow_shader)
+        d->shadow_shader = make_shader(d, zr_gpu_shader_shadow, "shadow");
+    WGPUBindGroupLayoutEntry entries[4] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+    for (uint32_t k = 0; k < 4; k++) {
+        entries[k].binding = k;
+        entries[k].visibility = WGPUShaderStage_Vertex | (k == 0 ? WGPUShaderStage_Fragment : WGPUShaderStage_None);
+        entries[k].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+    }
+    WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    layout_desc.entryCount = 4;
+    layout_desc.entries = entries;
+    d->shadow_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
+    WGPUBindGroupLayout groups[2] = {d->shadow_layout, d->texture_layout};
+    WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+    pl.bindGroupLayoutCount = 2;
+    pl.bindGroupLayouts = groups;
+    d->shadow_pipeline_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+
+    WGPUVertexAttribute attributes[4] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT,
+                                         WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT};
+    const WGPUVertexFormat formats[4] = {WGPUVertexFormat_Float32x3, WGPUVertexFormat_Float32x2,
+                                         WGPUVertexFormat_Uint8x4, WGPUVertexFormat_Float32x4};
+    const uint64_t offsets[4] = {offsetof(ZrGpuShadowVertex, position), offsetof(ZrGpuShadowVertex, s),
+                                 offsetof(ZrGpuShadowVertex, joints), offsetof(ZrGpuShadowVertex, weights)};
+    for (uint32_t k = 0; k < 4; k++) {
+        attributes[k].format = formats[k];
+        attributes[k].offset = offsets[k];
+        attributes[k].shaderLocation = k;
+    }
+    WGPUVertexBufferLayout vertex_layout = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
+    vertex_layout.stepMode = WGPUVertexStepMode_Vertex;
+    vertex_layout.arrayStride = sizeof(ZrGpuShadowVertex);
+    vertex_layout.attributeCount = 4;
+    vertex_layout.attributes = attributes;
+
+    WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
+    depth.format = WGPUTextureFormat_Depth32Float;
+    depth.depthWriteEnabled = WGPUOptionalBool_True;
+    depth.depthCompare = WGPUCompareFunction_Less;
+    /* The slope of a surface seen at a grazing angle from the light pushes its depth away, so that
+     * it does not shadow itself between the texels' samples. */
+    depth.depthBiasSlopeScale = 2.0f;
+    /* The fragment stages write the caster's owner (the alpha test's discards first). */
+    WGPUColorTargetState owner = WGPU_COLOR_TARGET_STATE_INIT;
+    owner.format = WGPUTextureFormat_R32Uint;
+    owner.writeMask = WGPUColorWriteMask_All;
+    WGPUFragmentState fragments[2] = {WGPU_FRAGMENT_STATE_INIT, WGPU_FRAGMENT_STATE_INIT};
+    for (int k = 0; k < 2; k++) {
+        fragments[k].module = d->shadow_shader;
+        fragments[k].entryPoint = sv(k == 1 ? "fs_shadow_alpha" : "fs_shadow");
+        fragments[k].targetCount = 1;
+        fragments[k].targets = &owner;
+    }
+    for (int k = 0; k < 2; k++) {
+        WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+        pd.layout = d->shadow_pipeline_layout;
+        pd.vertex.module = d->shadow_shader;
+        pd.vertex.entryPoint = sv("vs_shadow");
+        pd.vertex.bufferCount = 1;
+        pd.vertex.buffers = &vertex_layout;
+        pd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+        pd.primitive.cullMode = WGPUCullMode_None;
+        pd.depthStencil = &depth;
+        pd.fragment = &fragments[k];
+        d->shadow_pipelines[k] = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+    }
+    return d->shadow_pipelines[0] && d->shadow_pipelines[1];
+}
+
+void put_bytes(std::vector<uint8_t> &out, const void *data, size_t bytes) {
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    if (bytes == 0)
+        out.clear();
+    else
+        out.assign(p, p + bytes);
+}
+
+} // namespace
+
+bool zr_gpu_shadows_supported(ZrGpuDevice *d) {
+    if (d->shadow_support != 0)
+        return d->shadow_support > 0;
+    d->shadow_support = -1;
+    /* The OpenGL path stays with the original's shadows. */
+    if (std::strncmp(d->info.backend, "opengl", 6) == 0 || d->compute.max_storage_buffers < 4 ||
+        !zr_gpu_lighting_supported(d))
+        return false;
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+    bool made = make_shadow_pipelines(d);
+    make_lighting_layouts(d);
+    made = made && d->shadow_blank;
+    if (!scope_passed(d) || !made) {
+        zlog_write(log_channel(), ZLOG_WARN, "shadow maps cannot be drawn on this device");
+        return false;
+    }
+    d->shadow_support = 1;
+    return true;
+}
+
+ZrGpuShadowMap *zr_gpu_shadow_map_create(ZrGpuDevice *d, int size, int layers) {
+    if (size <= 0 || layers <= 0 || layers > ZR_GPU_SHADOW_CASCADES ||
+        static_cast<uint32_t>(size) > d->info.max_texture_size)
+        return nullptr;
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_OutOfMemory);
+    ZrGpuShadowMap *map = shadow_map_make(d, size, layers);
+    if (!scope_passed(d)) {
+        zr_gpu_shadow_map_destroy(d, map);
+        return nullptr;
+    }
+    return map;
+}
+
+void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map) {
+    if (!map)
+        return;
+    /* Recorded work may still name the map. */
+    if (!d->commands.empty()) {
+        end_open_pass(d);
+        flush_work(d);
+    }
+    if (d->lighting_group_map == map && d->lighting_group) {
+        wgpuBindGroupRelease(d->lighting_group);
+        d->lighting_group = nullptr;
+        d->lighting_group_map = nullptr;
+    }
+    for (WGPUTextureView view : map->layer_views)
+        wgpuTextureViewRelease(view);
+    for (WGPUTextureView view : map->owner_layer_views)
+        wgpuTextureViewRelease(view);
+    if (map->array_view)
+        wgpuTextureViewRelease(map->array_view);
+    if (map->owner_array_view)
+        wgpuTextureViewRelease(map->owner_array_view);
+    wgpuTextureDestroy(map->texture);
+    wgpuTextureRelease(map->texture);
+    if (map->owners) {
+        wgpuTextureDestroy(map->owners);
+        wgpuTextureRelease(map->owners);
+    }
+    delete map;
+}
+
+uint64_t zr_gpu_shadow_map_bytes(const ZrGpuShadowMap *map) {
+    return map ? static_cast<uint64_t>(map->size) * map->size * map->layers * 8 : 0;
+}
+
+void zr_gpu_shadow_casters(ZrGpuDevice *d, const float *cascades, uint32_t cascade_count, const ZrGpuShadowItem *items,
+                           uint32_t item_count, const float *bones, uint32_t bone_count, const ZrGpuShadowDraw *draws,
+                           uint32_t draw_count) {
+    static_assert(sizeof(ZrGpuShadowItem) == 96 && sizeof(ZrGpuShadowDraw) == 48, "the layouts of shadow.wgsl");
+    static_assert(sizeof(ZrGpuShadowVertex) == 40, "the vertex layout of the shadow pipelines");
+    put_bytes(d->shadow_data[0], draws, draw_count * sizeof(ZrGpuShadowDraw));
+    put_bytes(d->shadow_data[1], items, item_count * sizeof(ZrGpuShadowItem));
+    put_bytes(d->shadow_data[2], bones, bone_count * 16 * sizeof(float));
+    put_bytes(d->shadow_data[3], cascades, cascade_count * 16 * sizeof(float));
+}
+
+void zr_gpu_shadow_pass_begin(ZrGpuDevice *d, ZrGpuShadowMap *map, int layer) {
+    end_open_pass(d);
+    if (!map || layer < 0 || layer >= map->layers || !make_shadow_pipelines(d))
+        return;
+    Cmd cmd;
+    cmd.type = CmdType::ShadowPass;
+    cmd.shadow_map = map;
+    cmd.slot = layer;
+    d->commands.push_back(cmd);
+    d->in_pass = true;
+    d->pass_color = nullptr;
+    d->pass_has_depth = true;
+}
+
+void zr_gpu_shadow_draw(ZrGpuDevice *d, ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index,
+                        uint32_t count, int32_t base_vertex, uint32_t draw, ZrGpuTexture *alpha_texture, int sampler) {
+    if (!d->in_pass || d->pass_color || count == 0 || !vertices || !indices)
+        return;
+    Cmd cmd;
+    cmd.type = CmdType::ShadowDraw;
+    cmd.vertex_buffer = vertices->buffer;
+    cmd.index_buffer = indices->buffer;
+    cmd.first = first_index;
+    cmd.count = count;
+    cmd.base_vertex = base_vertex;
+    cmd.uniform = draw;
+    cmd.texture = alpha_texture;
+    cmd.sampler = sampler;
+    d->stats.draws_recorded++;
+    d->commands.push_back(cmd);
+}
+
+void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShadowReceive *receive) {
+    d->shadow_map = receive ? map : nullptr;
+    d->shadow_receive = receive && map ? *receive : ZrGpuShadowReceive{};
 }

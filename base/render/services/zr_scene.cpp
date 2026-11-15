@@ -16,6 +16,7 @@
 #include "zohar/zr_views.h"
 
 #include "zr_scene_history.h"
+#include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
 
@@ -244,6 +245,15 @@ struct ZrModel {
     /* Where the blocks' arrays are in the card's model arena, by block, once a block is drawn
      * with the stage on the card. They are released with the model. */
     std::vector<CardBlock> card;
+    /* Where each block's arrays are in the shadow casters' arena (zr_shadow::Arena), once a block
+     * casts a shadow: valid while generation is the arena's. Per run, the first of its triangles'
+     * indices after the block's first, and their count. */
+    struct ShadowBlock {
+        uint64_t generation = 0;
+        uint32_t base_vertex = 0, first_index = 0;
+        std::vector<uint32_t> run_first, run_count;
+    };
+    std::vector<ShadowBlock> shadow;
     /* The lowest and highest vertex color alpha of each run, two per run, once a strip of the
      * run is drawn from the card's output (card_run_alpha). */
     std::vector<float> run_alpha;
@@ -625,6 +635,25 @@ struct Scene {
     bool card_native = false;
     /* Where the lit programs are evaluated in this frame (ZR_LIGHTING_, taken at its start). */
     int lighting = ZR_LIGHTING_VERTEX;
+    /* Shadows (ZR_SHADOWS_, taken at the frame's start with the map's size and the strength), and
+     * the frame's shadow pass (zr_scene_shadow_begin to zr_scene_shadow_end). */
+    int shadows = ZR_SHADOWS_ORIGINAL;
+    int shadow_size = 2048;
+    float shadow_strength = 0.5f;
+    struct ShadowPass {
+        bool open = false;   /* between begin and end: casters are taken */
+        bool active = false; /* the frame's draws receive the shadow */
+        bool arena_full = false; /* a block found no room: the next pass starts a larger arena */
+        uint32_t key = 0;        /* the key light's index in the set */
+        float direction[3] = {}, right[3] = {}, up[3] = {}, forward[3] = {};
+        float camera[3] = {};
+        int count = 0;
+        struct Cascade {
+            float radius = 0, x = 0, y = 0, z = 0; /* the centre in the light's axes, x and y in whole texels */
+            float nearest = 0;                     /* the light's side of the nearest caster */
+        } cascade[zr_shadow::kCascades];
+        zr_shadow::Frame *out = nullptr;
+    } shadow;
     int32_t card_view = -1;
     /* The frame's card serial when the card counts its triangles (0: it does not), the card's
      * context, the record of each card item (zr_vstage::kNone beyond the record limit), and the
@@ -741,6 +770,15 @@ Scene *scene_of(ZrFrame *f) {
         scene->card_mode = card ? zr_vstage::active_mode(card).load() : ZR_VERTEX_STAGE_PRECISE;
         scene->card_native = card && zr_vstage::compare_native(card).load() != 0;
         scene->lighting = zr_context_lighting(zr_frame_context(f)).load();
+        scene->shadows = zr_context_shadows(zr_frame_context(f)).load();
+        /* Dynamic shadows take the key light away per pixel: characters and objects are lit per pixel
+         * with them, whatever the lighting asked for (zr_scene_set_shadows needs a device that can). */
+        if (scene->shadows == ZR_SHADOWS_DYNAMIC)
+            scene->lighting = ZR_LIGHTING_PIXEL;
+        scene->shadow_size = zr_context_shadow_size(zr_frame_context(f)).load();
+        scene->shadow_strength = zr_context_shadow_strength(zr_frame_context(f)).load();
+        scene->shadow.open = scene->shadow.active = false;
+        scene->shadow.out = nullptr;
         scene->card_view = -1;
         scene->card_serial = 0;
         scene->card_context = card;
@@ -2718,6 +2756,32 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     ZrGpuLighting lighting;
     if (pixel_lit)
         lighting_item(in, *light_set, lighting);
+    /* The shadow of the frame's shadow pass on the main items of the four families that draw the
+     * picture (those that are not added to the picture), looked up at each pixel: the key light's
+     * terms taken away from the records of the draws lit per pixel (every lit draw that per-pixel
+     * lighting covers, since dynamic shadows light per pixel), and the color of every other draw (the
+     * map with its painted light, and the draws per-pixel lighting does not cover) darkened by the
+     * strength, through a record of its own whose color is its vertices'. */
+    uint32_t shade_record = 0;
+    const bool receives = scene.shadow.active && item.role == ZR_ROLE_MAIN && !silhouette && !drop && !proreal &&
+                          !in.flat &&
+                          (item.state.blend == ZR_BLEND_NONE || item.state.blend == ZR_BLEND_NORMAL ||
+                           item.state.blend == ZR_BLEND_FIXED);
+    if (receives) {
+        if (pixel_lit) {
+            lighting.flags |= ZR_GPU_LIGHT_SHADOW_KEY | scene.shadow.key << ZR_GPU_LIGHT_SHADOW_KEY_SHIFT;
+            lighting.shadow_owner = item.owner;
+        } else {
+            ZrGpuLighting shade = {};
+            for (int c = 0; c < 3; c++)
+                shade.material[c] = 1.0f;
+            shade.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
+            shade.flags = ZR_GPU_LIGHT_SHADOW_DARKEN;
+            shade.shadow_owner = item.owner;
+            shade_record = zr_frame_scene_lighting(f, &shade);
+            zr_frame_scene_lighting_number(f, 0);
+        }
+    }
     /* The frame's records of the item's runs, made again only when a run's material differs from
      * the run's before it: the run itself and its highlight strip. */
     uint32_t lit_material = kNone, lit_run = 0, lit_highlight = 0;
@@ -3033,6 +3097,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                         light_run(run.material);
                         zr_frame_scene_lighting_number(f, lit_run);
                     }
+                    if (shade_record)
+                        zr_frame_scene_lighting_number(f, shade_record);
                     left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
                     zr_frame_scene_surface_outputs(f, false);
                     /* The highlight strip is lit per pixel with its run, the reflection strip keeps the
@@ -3153,6 +3219,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             light_run(run.material);
             zr_frame_scene_lighting_number(f, lit_run);
         }
+        if (shade_record)
+            zr_frame_scene_lighting_number(f, shade_record);
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), xy, surface);
         zr_frame_scene_surface_outputs(f, false);
@@ -4521,6 +4589,429 @@ int zr_scene_set_lighting(ZrContext *c, int mode) {
 
 int zr_scene_lighting(ZrContext *c) {
     return c ? zr_context_lighting(c).load() : ZR_LIGHTING_VERTEX;
+}
+
+/* ---- Shadows ---- */
+
+int zr_scene_set_shadows(ZrContext *c, int mode) {
+    if (!c)
+        return ZR_SHADOWS_ORIGINAL;
+    int use = mode == ZR_SHADOWS_DYNAMIC ? ZR_SHADOWS_DYNAMIC : ZR_SHADOWS_ORIGINAL;
+    bool refused = false;
+    if (use == ZR_SHADOWS_DYNAMIC) {
+        zr_context_finish(c);
+        refused = !zr_gpu_shadows_supported(zr_context_gpu(c));
+        if (refused)
+            use = ZR_SHADOWS_ORIGINAL;
+    }
+    if (zr_context_shadows(c).exchange(use) != use || refused)
+        zlog_write(log_channel(), ZLOG_INFO, "shadows: %s%s", use == ZR_SHADOWS_DYNAMIC ? "dynamic" : "the original's",
+                   refused ? ", shadow maps cannot be drawn on this device" : "");
+    return use;
+}
+
+int zr_scene_shadows(ZrContext *c) {
+    return c ? zr_context_shadows(c).load() : ZR_SHADOWS_ORIGINAL;
+}
+
+void zr_scene_set_shadow_size(ZrContext *c, int size) {
+    if (c)
+        zr_context_shadow_size(c).store(std::clamp(size, 512, 4096));
+}
+
+void zr_scene_set_shadow_strength(ZrContext *c, float strength) {
+    if (c)
+        zr_context_shadow_strength(c).store(!(strength > 0.0f) ? 0.0f : strength > 1.0f ? 1.0f : strength);
+}
+
+namespace {
+
+/* How far from the camera the cascades reach, how the view is split among them (0 evenly, 1 by
+ * equal ratios), how far toward the light a caster may stand in front of its cascade, the normal
+ * offset of a receiver in texels and its depth bias in texels of depth. */
+const float kShadowDistance = 60.0f;
+const float kShadowSplit = 0.75f;
+const float kShadowReach = 400.0f;
+const float kShadowNormalOffset = 1.5f;
+const float kShadowDepthBias = 1.0f;
+/* The share of a shadow that a surface keeps where the caster is its own object. */
+const float kShadowSelf = 0.35f;
+/* The arena's first size, in vertices and indices. */
+const uint64_t kShadowArenaVertices = 1u << 19, kShadowArenaIndices = 3u << 19;
+
+inline float dot3f(const float *a, const float *b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+void normalize3(float *v) {
+    const float length = std::sqrt(dot3f(v, v));
+    if (length > 0.0f)
+        for (int k = 0; k < 3; k++)
+            v[k] /= length;
+}
+
+void cross3(const float *a, const float *b, float *out) {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+/* The cascades a sphere reaches, one bit each. */
+int shadow_mask(const Scene::ShadowPass &sp, const float sphere[4]) {
+    const float x = dot3f(sphere, sp.right), y = dot3f(sphere, sp.up), z = dot3f(sphere, sp.forward);
+    const float r = std::fabs(sphere[3]);
+    int mask = 0;
+    for (int k = 0; k < sp.count; k++) {
+        const Scene::ShadowPass::Cascade &c = sp.cascade[k];
+        if (std::fabs(x - c.x) <= c.radius + r && std::fabs(y - c.y) <= c.radius + r && z - r <= c.z + c.radius &&
+            z + r >= c.z - c.radius - kShadowReach)
+            mask |= 1 << k;
+    }
+    return mask;
+}
+
+/* The block's arrays in the casters' arena, written into the frame's uploads when the arena does not
+ * hold them. Null when the arena has no room left: the next pass starts a larger one. */
+const ZrModel::ShadowBlock *shadow_block(ZrFrame *f, Scene &scene, ZrModel *model, uint32_t index) {
+    zr_shadow::Arena &arena = zr_context_shadow_arena(zr_frame_context(f));
+    if (model->shadow.size() != model->blocks.size())
+        model->shadow.assign(model->blocks.size(), ZrModel::ShadowBlock{});
+    ZrModel::ShadowBlock &sb = model->shadow[index];
+    if (sb.generation == arena.generation)
+        return &sb;
+    const Block &block = model->blocks[index];
+    const uint32_t n = block.info.vertex_count;
+    const float *positions = reinterpret_cast<const float *>(model->section[kSecPositions]);
+    const float *tex_t = reinterpret_cast<const float *>(model->section[kSecTexT]);
+    /* The triangles of each strip, without those of no area (the strips' joins). */
+    std::vector<uint32_t> indices;
+    std::vector<uint32_t> run_first, run_count;
+    for (uint32_t r = 0; r < block.info.run_count; r++) {
+        const Run &run = model->runs[block.info.first_run + r];
+        const uint32_t local = run.first_vertex - block.first_vertex;
+        run_first.push_back(static_cast<uint32_t>(indices.size()));
+        for (uint32_t i = 2; i < run.vertex_count; i++) {
+            const uint32_t t[3] = {local + i - 2, local + i - 1, local + i};
+            const float *p[3];
+            for (int k = 0; k < 3; k++)
+                p[k] = positions + (block.first_vertex + t[k]) * 4ull;
+            float e1[3], e2[3], c[3];
+            for (int k = 0; k < 3; k++) {
+                e1[k] = p[1][k] - p[0][k];
+                e2[k] = p[2][k] - p[0][k];
+            }
+            cross3(e1, e2, c);
+            if (!(dot3f(c, c) > 0.0f))
+                continue;
+
+            indices.insert(indices.end(), t, t + 3);
+        }
+        run_count.push_back(static_cast<uint32_t>(indices.size()) - run_first.back());
+    }
+    if (arena.vertex_used + n > arena.vertex_capacity || arena.index_used + indices.size() > arena.index_capacity) {
+        scene.shadow.arena_full = true;
+        return nullptr;
+    }
+    zr_shadow::Frame &out = *scene.shadow.out;
+    const bool skin = (block.info.arrays & ZR_ARRAY_SKIN) != 0;
+    const size_t at = out.vertices.size();
+    out.vertices.resize(at + n);
+    for (uint32_t i = 0; i < n; i++) {
+        ZrGpuShadowVertex &v = out.vertices[at + i];
+        const float *p = positions + (block.first_vertex + i) * 4ull;
+        v.position[0] = p[0];
+        v.position[1] = p[1];
+        v.position[2] = p[2];
+        v.s = p[3];
+        v.t = tex_t[block.first_vertex + i];
+        if (skin) {
+            std::memcpy(v.joints, model->section[kSecJointIndices] + (block.first[5] + i) * 4ull, 4);
+            std::memcpy(v.weights,
+                        reinterpret_cast<const float *>(model->section[kSecJointWeights]) + (block.first[6] + i) * 4ull,
+                        16);
+        } else {
+            std::memset(v.joints, 0xFF, 4);
+            std::memset(v.weights, 0, 16);
+        }
+    }
+    out.vertex_offsets.push_back(arena.vertex_used);
+    out.vertex_counts.push_back(n);
+    out.index_offsets.push_back(arena.index_used);
+    out.index_counts.push_back(static_cast<uint32_t>(indices.size()));
+    out.indices.insert(out.indices.end(), indices.begin(), indices.end());
+    sb.generation = arena.generation;
+    sb.base_vertex = static_cast<uint32_t>(arena.vertex_used);
+    sb.first_index = static_cast<uint32_t>(arena.index_used);
+    sb.run_first = std::move(run_first);
+    sb.run_count = std::move(run_count);
+    arena.vertex_used += n;
+    arena.index_used += indices.size();
+    return &sb;
+}
+
+} // namespace
+
+int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light_set, const float direction[3]) {
+    Scene &scene = *scene_of(f);
+    Scene::ShadowPass &sp = scene.shadow;
+    sp.open = sp.active = false;
+    if (scene.shadows != ZR_SHADOWS_DYNAMIC || !camera || !(camera->flags & ZR_VIEW_CAMERA_VALID) || light_set == 0 ||
+        light_set > scene.light_sets.size())
+        return 0;
+    const ZrSceneLightSet &set = scene.light_sets[light_set - 1];
+    if (set.key_light < 0 || set.key_light > 2)
+        return 0;
+    /* The light: the direction the caller's own shadows fall along, or the key light's. */
+    sp.key = static_cast<uint32_t>(set.key_light);
+    const float *d = direction ? direction : set.direction[set.key_light];
+    for (int k = 0; k < 3; k++)
+        sp.direction[k] = d[k];
+    normalize3(sp.direction);
+    if (!(dot3f(sp.direction, sp.direction) > 0.5f))
+        return 0;
+    /* The light's axes: forward along the light's travel, right and up across it. */
+    for (int k = 0; k < 3; k++)
+        sp.forward[k] = -sp.direction[k];
+    float world_up[3] = {0.0f, 1.0f, 0.0f};
+    if (std::fabs(sp.forward[1]) > 0.99f) {
+        world_up[0] = 1.0f;
+        world_up[1] = 0.0f;
+    }
+    cross3(world_up, sp.forward, sp.right);
+    normalize3(sp.right);
+    cross3(sp.forward, sp.right, sp.up);
+
+    /* The cascades: the view from near to the shadows' distance, split between equal steps and equal
+     * ratios. Each slice's sphere is centred on the view's axis where it is smallest, so that its
+     * size depends on the camera's projection alone and does not change while the camera moves. */
+    for (int k = 0; k < 3; k++)
+        sp.camera[k] = camera->position[k];
+    const float near_z = std::max(camera->near_z, 0.05f);
+    const float far_z = std::min(camera->far_z, kShadowDistance);
+    if (!(far_z > near_z))
+        return 0;
+    const float spread = camera->tan_half_fov * camera->tan_half_fov * (1.0f + camera->aspect * camera->aspect);
+    float view_z[3] = {camera->view[2], camera->view[6], camera->view[10]};
+    normalize3(view_z);
+    const int count = zr_shadow::kCascades;
+    const int size = scene.shadow_size;
+    float split[zr_shadow::kCascades + 1];
+    for (int k = 0; k <= count; k++) {
+        const float t = static_cast<float>(k) / count;
+        split[k] = kShadowSplit * near_z * std::pow(far_z / near_z, t) + (1.0f - kShadowSplit) * (near_z + (far_z - near_z) * t);
+    }
+    for (int k = 0; k < count; k++) {
+        const float a = split[k], b = split[k + 1];
+        float c = (a + b) * (1.0f + spread) * 0.5f;
+        float radius = 0.0f;
+        if (c >= b) {
+            c = b;
+            radius = b * std::sqrt(spread);
+        } else {
+            radius = std::sqrt((b - c) * (b - c) + b * b * spread);
+        }
+        /* In steps of a sixteenth of a unit, so that rounding does not change it between frames. */
+        radius = std::ceil(radius * 16.0f) / 16.0f;
+        float centre[3];
+        for (int i = 0; i < 3; i++)
+            centre[i] = camera->position[i] - view_z[i] * c;
+        Scene::ShadowPass::Cascade &cascade = sp.cascade[k];
+        const float texel = 2.0f * radius / static_cast<float>(size);
+        cascade.radius = radius;
+        cascade.x = std::floor(dot3f(centre, sp.right) / texel) * texel;
+        cascade.y = std::floor(dot3f(centre, sp.up) / texel) * texel;
+        cascade.z = dot3f(centre, sp.forward);
+        cascade.nearest = cascade.z - radius;
+    }
+    sp.count = count;
+    zr_shadow::Arena &arena = zr_context_shadow_arena(zr_frame_context(f));
+    if (arena.generation == 0 || sp.arena_full) {
+        arena.generation++;
+        arena.vertex_capacity = std::max(kShadowArenaVertices, arena.vertex_capacity * (sp.arena_full ? 2 : 1));
+        arena.index_capacity = std::max(kShadowArenaIndices, arena.index_capacity * (sp.arena_full ? 2 : 1));
+        arena.vertex_used = arena.index_used = 0;
+        sp.arena_full = false;
+    }
+    sp.out = zr_frame_shadow(f);
+    sp.out->clear();
+    sp.out->size = size;
+    sp.out->generation = arena.generation;
+    sp.out->vertex_capacity = arena.vertex_capacity;
+    sp.out->index_capacity = arena.index_capacity;
+    sp.open = true;
+    return 1;
+}
+
+int zr_scene_shadow_cull(ZrFrame *f, const ZrCullBlock *block) {
+    Scene &scene = *scene_of(f);
+    return scene.shadow.open && block ? shadow_mask(scene.shadow, block->sphere) : 0;
+}
+
+void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4]) {
+    Scene &scene = *scene_of(f);
+    Scene::ShadowPass &sp = scene.shadow;
+    if (!sp.open || !item || !sphere)
+        return;
+    ZrModel *model = item->model;
+    const uint32_t family = item->family;
+    if (!model || item->block >= model->blocks.size() ||
+        (family != ZR_FAMILY_PLAIN && family != ZR_FAMILY_ENV && family != ZR_FAMILY_ADD &&
+         family != ZR_FAMILY_ADD_ENV))
+        return;
+    const Block &block = model->blocks[item->block];
+    /* A block of the map whose sphere holds the camera does not cast: the floor, walls and ceiling of
+     * the room or place the camera stands in, which would hide the whole room from a light the scene
+     * gives to light it. */
+    if (block.info.material_flags & kMaterialMapLayout) {
+        const float to[3] = {sphere[0] - sp.camera[0], sphere[1] - sp.camera[1], sphere[2] - sp.camera[2]};
+        if (dot3f(to, to) < sphere[3] * sphere[3])
+            return;
+    }
+    /* Opaque, or cut by an alpha test: a blended or added draw casts nothing. */
+    const bool tested = item->state.alpha_test != ZR_ATEST_ALWAYS && item->state.alpha_test != ZR_ATEST_NEVER;
+    if (item->state.blend != ZR_BLEND_NONE && !tested)
+        return;
+    const int mask = shadow_mask(sp, sphere);
+    if (!mask)
+        return;
+    const ZrModel::ShadowBlock *sb = shadow_block(f, scene, model, item->block);
+    if (!sb)
+        return;
+    zr_shadow::Frame &out = *sp.out;
+
+    const float r = std::fabs(sphere[3]);
+    const float z = dot3f(sphere, sp.forward);
+    for (int k = 0; k < sp.count; k++)
+        if (mask & (1 << k))
+            sp.cascade[k].nearest = std::min(sp.cascade[k].nearest, z - r);
+
+    /* The item: its matrix to the world and, for a skinned block of a skinned family, its joints. */
+    ZrGpuShadowItem record = {};
+    const float *world = item->world_matrix ? item->world_matrix : item->part_matrix;
+    if (world) {
+        std::memcpy(record.matrix, world, sizeof(record.matrix));
+    } else {
+        for (int k = 0; k < 4; k++)
+            record.matrix[k * 5] = 1.0f;
+    }
+    const bool skin_family = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
+    if (skin_family && (block.info.arrays & ZR_ARRAY_SKIN) && block.info.joint_mode != 0 && item->bone_matrices &&
+        item->bone_count > 0) {
+        record.first_bone = static_cast<uint32_t>(out.bones.size() / 16);
+        record.bone_count = static_cast<uint32_t>(item->bone_count);
+        record.joint_mode = block.info.joint_mode;
+        if ((item->flags & ZR_ITEM_MIRROR_Y) && item->sides != ZR_SIDES_BOTH)
+            record.flags |= ZR_GPU_SHADOW_MIRROR_Y;
+        out.bones.insert(out.bones.end(), item->bone_matrices, item->bone_matrices + item->bone_count * 16ull);
+    }
+    record.owner = item->owner;
+    const uint32_t item_index = static_cast<uint32_t>(out.items.size());
+    out.items.push_back(record);
+
+    /* The runs, joined where they follow each other with the same image (or none). */
+    const BoundSet *bound = tested && item->texture_set && !(item->flags & ZR_ITEM_STATE_TEXTURE)
+                                ? bound_set(model, item->texture_set)
+                                : nullptr;
+    struct Range {
+        uint32_t first, count;
+        ZrImage *image;
+        int sampler;
+        float window[4];
+    };
+    std::vector<Range> ranges;
+    for (uint32_t r = 0; r < block.info.run_count; r++) {
+        const uint32_t count = sb->run_count[r];
+        if (count == 0)
+            continue;
+        const Run &run = model->runs[block.info.first_run + r];
+        const Material &material = model->materials[run.material];
+        ZrImage *image = nullptr;
+        float map[4] = {1.0f, 0.0f, 1.0f, 0.0f};
+        int sampler = 0;
+        if (bound && material.texture.mode != 0 && material.texture.alpha_from_texture) {
+            const uint32_t index = bound->images[run.material * 2ull];
+            image = index != kNone ? zr_texture_set_image(item->texture_set, index) : nullptr;
+            if (image) {
+                ZrState state = item->state;
+                window_state(material.texture, image, state, map);
+                sampler = (state.filter_linear ? ZR_SAMPLER_LINEAR : 0) | (state.clamp_u ? ZR_SAMPLER_CLAMP_U : 0) |
+                          (state.clamp_v ? ZR_SAMPLER_CLAMP_V : 0);
+            }
+        }
+        const uint32_t first = sb->first_index + sb->run_first[r];
+        if (!ranges.empty() && ranges.back().first + ranges.back().count == first && ranges.back().image == image &&
+            (!image || (ranges.back().sampler == sampler && std::memcmp(ranges.back().window, map, sizeof(map)) == 0))) {
+            ranges.back().count += count;
+            continue;
+        }
+        ranges.push_back(Range{first, count, image, sampler, {map[0], map[1], map[2], map[3]}});
+    }
+    for (int k = 0; k < sp.count; k++) {
+        if (!(mask & (1 << k)))
+            continue;
+        for (const Range &range : ranges) {
+            ZrGpuShadowDraw draw = {};
+            draw.item = item_index;
+            draw.cascade = static_cast<uint32_t>(k);
+            draw.alpha_test = range.image ? item->state.alpha_test : ZR_ATEST_ALWAYS;
+            draw.alpha_ref = item->state.alpha_ref;
+            std::memcpy(draw.window, range.window, sizeof(draw.window));
+            draw.scroll[0] = item->uv_scroll[0];
+            draw.scroll[1] = item->uv_scroll[1];
+            zr_shadow::Draw d;
+            d.layer = static_cast<uint32_t>(k);
+            d.first_index = range.first;
+            d.count = range.count;
+            d.base_vertex = static_cast<int32_t>(sb->base_vertex);
+            d.record = static_cast<uint32_t>(out.records.size());
+            d.alpha_image = range.image;
+            d.sampler = range.sampler;
+            out.records.push_back(draw);
+            out.draws.push_back(d);
+        }
+    }
+}
+
+void zr_scene_shadow_end(ZrFrame *f) {
+    Scene &scene = *scene_of(f);
+    Scene::ShadowPass &sp = scene.shadow;
+    if (!sp.open)
+        return;
+    sp.open = false;
+    zr_shadow::Frame &out = *sp.out;
+    ZrGpuShadowReceive &receive = out.receive;
+    const float size = static_cast<float>(out.size);
+    for (int k = 0; k < sp.count; k++) {
+        const Scene::ShadowPass::Cascade &c = sp.cascade[k];
+        /* From the nearest caster (no farther than the reach) to the far side of the cascade. */
+        const float near_side = std::max(c.nearest, c.z - c.radius - kShadowReach);
+        const float far_side = c.z + c.radius;
+        const float depth = std::max(far_side - near_side, 1e-3f);
+        float *m = receive.matrix[k];
+        for (int i = 0; i < 3; i++) {
+            m[i * 4 + 0] = sp.right[i] / c.radius;
+            m[i * 4 + 1] = sp.up[i] / c.radius;
+            m[i * 4 + 2] = sp.forward[i] / depth;
+            m[i * 4 + 3] = 0.0f;
+        }
+        m[12] = -c.x / c.radius;
+        m[13] = -c.y / c.radius;
+        m[14] = -near_side / depth;
+        m[15] = 1.0f;
+        const float texel = 2.0f * c.radius / size;
+        receive.texel[k][0] = texel;
+        receive.texel[k][1] = kShadowNormalOffset;
+        receive.texel[k][2] = kShadowDepthBias * texel / depth;
+        receive.texel[k][3] = 0.0f;
+    }
+    for (int i = 0; i < 3; i++)
+        receive.direction[i] = sp.direction[i];
+    receive.strength = scene.shadow_strength;
+    receive.cascades = static_cast<float>(sp.count);
+    receive.size = size;
+    receive.self = kShadowSelf;
+    out.cascades = sp.count;
+    sp.active = true;
 }
 
 int zr_scene_vertex_stage_card(ZrContext *c) {

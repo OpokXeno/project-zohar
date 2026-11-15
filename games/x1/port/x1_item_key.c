@@ -23,6 +23,7 @@ static uint16_t sMapGeneration, sBattleMapGeneration;
  * the parent model it was entered under. */
 static uint64_t sEntryKey[X1_KEY_ENTRIES];
 static const void *sEntryParent[X1_KEY_ENTRIES];
+static const void *sEntryModel[X1_KEY_ENTRIES];
 static int sEntryCount;
 
 /* The model header bytes the hash covers: the name and the counts that follow it. */
@@ -112,7 +113,25 @@ void x1_key_note_entry(int model_index, const void *model, const void *parent) {
     key |= (uint64_t)(copy > 0xff ? 0xff : copy) << 16;
     sEntryKey[model_index] = key;
     sEntryParent[model_index] = parent;
+    sEntryModel[model_index] = model;
     sEntryCount = model_index + 1;
+}
+
+uint32_t x1_key_group(int model_index) {
+    int depth;
+
+    if (model_index < 0 || model_index >= sEntryCount)
+        return 0;
+    /* Up through the parents: the nearest entry before it of the model it was entered under. */
+    for (depth = 0; depth < 8 && sEntryParent[model_index] != NULL; depth++) {
+        int i = model_index - 1;
+        while (i >= 0 && sEntryModel[i] != sEntryParent[model_index])
+            i--;
+        if (i < 0)
+            break;
+        model_index = i;
+    }
+    return (uint32_t)(sEntryKey[model_index] >> 32);
 }
 
 uint64_t x1_key_item(int model_index, int block) {

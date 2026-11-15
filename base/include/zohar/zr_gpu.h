@@ -220,17 +220,27 @@ typedef struct ZrGpuDrawParams {
  *   `squarings` times, H = (q0 C0 + q1 C1) + q2 C2, S the specular color times the highlight scale
  * and each program combines them as the vertex program of the same name does (zr_scene.cpp). */
 enum {
-    ZR_GPU_LIGHT_PROGRAM_LIGHT = 0,          /* P + D c */
-    ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT = 1,      /* the highlight program */
-    ZR_GPU_LIGHT_PROGRAM_TWO_STRIPS = 2,     /* the first strip of the two-strip program */
-    ZR_GPU_LIGHT_PROGRAM_REFLECTION = 3,     /* the first strip of the reflection program */
-    ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT_STRIP = 4 /* the second strip of the two-strip program: H S c */
+    ZR_GPU_LIGHT_PROGRAM_LIGHT = 0,           /* P + D c */
+    ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT = 1,       /* the highlight program */
+    ZR_GPU_LIGHT_PROGRAM_TWO_STRIPS = 2,      /* the first strip of the two-strip program */
+    ZR_GPU_LIGHT_PROGRAM_REFLECTION = 3,      /* the first strip of the reflection program */
+    ZR_GPU_LIGHT_PROGRAM_HIGHLIGHT_STRIP = 4, /* the second strip of the two-strip program: H S c */
+    /* The vertices' own lit color (a draw lit by the vertex stage, or the map's painted light), which
+     * only the shadow flags below change. */
+    ZR_GPU_LIGHT_PROGRAM_SHADE = 5
 };
 enum {
     ZR_GPU_LIGHT_POINTS = 1 << 0,      /* the point lights take part (the families ADD and ADD_ENV) */
     ZR_GPU_LIGHT_ADD_RIGID = 1 << 1,   /* the programs of the rigid ADD family */
     ZR_GPU_LIGHT_ADD_SKINNED = 1 << 2, /* the programs of the skinned ADD_ENV family */
-    ZR_GPU_LIGHT_FRONT = 1 << 3        /* the front face programs of the rigid ADD family */
+    ZR_GPU_LIGHT_FRONT = 1 << 3,       /* the front face programs of the rigid ADD family */
+    /* Shadows (zr_gpu_shadow_receive). KEY: the terms of the key light, directional light
+     * (flags >> ZR_GPU_LIGHT_SHADOW_KEY_SHIFT) & 3, are multiplied by the share of it the shadow map
+     * lets through. DARKEN: the finished color is multiplied by 1 - strength (1 - that share), where
+     * the surface faces the light. Both are looked up at each pixel. */
+    ZR_GPU_LIGHT_SHADOW_KEY = 1 << 4,
+    ZR_GPU_LIGHT_SHADOW_DARKEN = 1 << 5,
+    ZR_GPU_LIGHT_SHADOW_KEY_SHIFT = 8
 };
 typedef struct ZrGpuLighting {
     float direction[3][4]; /* unit vectors from a surface toward each directional light */
@@ -248,6 +258,10 @@ typedef struct ZrGpuLighting {
     uint32_t flags;          /* ZR_GPU_LIGHT_ */
     uint32_t point_count;    /* 0 to 3 */
     uint32_t squarings;
+    /* The object the receiving surface belongs to (ZrGpuShadowItem.owner), 0 for none: a shadow its
+     * own object casts on it keeps ZrGpuShadowReceive.self of its darkness. */
+    uint32_t shadow_owner;
+    uint32_t unused[3];
 } ZrGpuLighting;
 
 typedef struct ZrGpuClear {
@@ -567,6 +581,88 @@ uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset,
  * Z_ERROR_BUSY while they have not, another error when the read failed or the ticket is unknown
  * (taken, given up, or never made). wait: waits for the device when the copy was submitted. */
 int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t size, int wait);
+
+/* ---- Shadow maps ----
+ * The depth of the scene seen from a directional light, in up to ZR_GPU_SHADOW_CASCADES layers of
+ * one texture (cascades: each covers a part of the view at its own scale), with the object the
+ * nearest caster of each texel belongs to in a second texture of the same layers, drawn by depth
+ * passes of their own before the frame's passes, and read by the draws lit per pixel (ZrGpuLighting)
+ * of the same encode, which take the light away or darken where a caster stands between a pixel and
+ * the light. Never on the OpenGL path. */
+enum { ZR_GPU_SHADOW_CASCADES = 4 };
+
+/* A caster's vertex in the buffers its draws read (zr_gpu_buffer_create_for with
+ * ZR_GPU_BUFFER_VERTEX): its position in the block's space, its texture coordinates s and t before
+ * the window of its material, and for a skinned block four indices into its item's matrices (255
+ * unused) and their weights. */
+typedef struct ZrGpuShadowVertex {
+    float position[3];
+    float s, t;
+    uint8_t joints[4];
+    float weights[4];
+} ZrGpuShadowVertex;
+
+/* How a caster's vertices reach the world: through its joints, then through its matrix. */
+enum { ZR_GPU_SHADOW_MIRROR_Y = 1 };
+typedef struct ZrGpuShadowItem {
+    float matrix[16];    /* the block's space to the world, rows first, a point is a row vector */
+    uint32_t first_bone; /* the item's first matrix among those given with zr_gpu_shadow_casters */
+    uint32_t bone_count; /* 0 for a rigid block */
+    uint32_t joint_mode; /* joints per vertex: 1, 2 or 4 (the scene's rules of each), 0 for none */
+    uint32_t flags;      /* ZR_GPU_SHADOW_ */
+    uint32_t owner;      /* the object the caster belongs to, 0 for none */
+    uint32_t unused[3];
+} ZrGpuShadowItem;
+
+/* One caster draw: its item, the cascade it is drawn into, and for a draw cut by its texture's alpha
+ * the test (ZR_ATEST_, ZR_ATEST_ALWAYS for none) with its reference and the coordinates of its
+ * texture: u = (s + scroll[0]) * window[0] + window[1], v = (t + scroll[1]) * window[2] + window[3]. */
+typedef struct ZrGpuShadowDraw {
+    uint32_t item, cascade, alpha_test, alpha_ref;
+    float window[4];
+    float scroll[4];
+} ZrGpuShadowDraw;
+
+/* What the lit draws read of the shadow map. Each cascade maps the world to its clip space: x and
+ * y from -1 to 1 across the map (y up), z from 0 at the light to 1. texel[k] is the size of one
+ * texel of cascade k in the world, its normal offset in texels and its depth bias, and lane w 0.
+ * direction points from a surface toward the light. strength: the share of the light the darkening
+ * of ZR_GPU_LIGHT_SHADOW_DARKEN takes away. self: the share of a shadow that a surface keeps where
+ * the caster is its own object (the same owner, not 0). */
+typedef struct ZrGpuShadowReceive {
+    float matrix[ZR_GPU_SHADOW_CASCADES][16];
+    float texel[ZR_GPU_SHADOW_CASCADES][4];
+    float direction[4];
+    float strength;
+    float cascades; /* the number in use, 0 for none */
+    float size;     /* texels along a side */
+    float self;
+} ZrGpuShadowReceive;
+
+typedef struct ZrGpuShadowMap ZrGpuShadowMap;
+/* Whether the device can draw and read shadow maps: it tries the pipelines once. */
+bool zr_gpu_shadows_supported(ZrGpuDevice *d);
+/* A shadow map of size x size texels and layers cascades (32-bit depth), or null. */
+ZrGpuShadowMap *zr_gpu_shadow_map_create(ZrGpuDevice *d, int size, int layers);
+void zr_gpu_shadow_map_destroy(ZrGpuDevice *d, ZrGpuShadowMap *map);
+/* The bytes the map takes in video memory. */
+uint64_t zr_gpu_shadow_map_bytes(const ZrGpuShadowMap *map);
+/* The data of the caster draws until the next flush or present, copied: the cascades' matrices
+ * (16 floats each, as ZrGpuShadowReceive.matrix), the items, their joint matrices (16 floats each,
+ * the first three lanes of each row read) and the draws. */
+void zr_gpu_shadow_casters(ZrGpuDevice *d, const float *cascades, uint32_t cascade_count, const ZrGpuShadowItem *items,
+                           uint32_t item_count, const float *bones, uint32_t bone_count, const ZrGpuShadowDraw *draws,
+                           uint32_t draw_count);
+/* A depth pass into one layer of the map, cleared to the far side. Ended by zr_gpu_pass_end. */
+void zr_gpu_shadow_pass_begin(ZrGpuDevice *d, ZrGpuShadowMap *map, int layer);
+/* Draws the triangles of count indices of a caster's buffers from first_index on with the draw
+ * record draw of zr_gpu_shadow_casters. alpha_texture: the texture its alpha test reads, or null for
+ * a draw without one. */
+void zr_gpu_shadow_draw(ZrGpuDevice *d, ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index,
+                        uint32_t count, int32_t base_vertex, uint32_t draw, ZrGpuTexture *alpha_texture, int sampler);
+/* The map and its parameters that the lit draws read until the next flush or present, or null for
+ * none. */
+void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShadowReceive *receive);
 
 ZOHAR_EXTERN_C_END
 

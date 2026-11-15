@@ -977,7 +977,8 @@ void x1_ACT_DrawShadow(Actor *x1_actor) {
     if (x1_actor->jointMatrices == 0)
         return;
 
-    switch (x1_actor->shadow_kind) {
+    /* With the render services' own shadows the actor casts its shadow from its model. */
+    switch (x1_frame_dynamic_shadows() ? 0 : x1_actor->shadow_kind) {
     case 0:
     case 5:
     case 6:

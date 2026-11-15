@@ -1654,6 +1654,129 @@ void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
     zr_scene_set_vertex_stage(ctx, stage_before, 0);
 }
 
+/* ---- Shadows ---- */
+
+/* The shadow of a caster over a lit quad, on every stage: the corner triangle (x 100 to 200, y 100 to
+ * 200) lifted 10 toward a light along z over the flat quad (x 100 to 300, y 100 to 200, normal
+ * (0.6, 0, 0.8)) under that light of 0.9 and an ambient of 0.1. Where the triangle stands between
+ * the quad and the light, per-pixel lighting leaves the ambient alone: 0.1 of 0.82 of the lit
+ * picture, also when the lighting asked for is per vertex (dynamic shadows light per pixel). Where
+ * the caster is the receiver's own object 0.35 of the shadow is left: 0.1 + 0.72 x 0.65 of 0.82. A
+ * block of the map (the corner triangle with its painted grey of 64 under the caster) is darkened by
+ * the strength, 0.5. Outside the triangle's shadow the picture is the one without shadows. */
+void shadows(ZrModel *fmodel, ZrTextureSet *fset) {
+    const int stage_before = zr_scene_vertex_stage(ctx);
+    if (zr_scene_set_shadows(ctx, ZR_SHADOWS_DYNAMIC) != ZR_SHADOWS_DYNAMIC) {
+        std::printf("no shadow maps on this device: the shadows' checks are left out\n");
+        return;
+    }
+    ZTEST_CHECK_EQ(zr_scene_shadows(ctx), ZR_SHADOWS_DYNAMIC);
+    zr_scene_set_shadow_size(ctx, 512);
+    zr_scene_set_shadow_strength(ctx, 0.5f);
+    const ZrViewParams view = pixel_view();
+    /* A camera above the quads looking along -z, wide enough for the cascades to hold them. */
+    ZrViewCamera camera = view.camera;
+    camera.id = 77;
+    camera.flags = ZR_VIEW_CAMERA_VALID;
+    camera.position[0] = 250;
+    camera.position[1] = 250;
+    camera.position[2] = 20;
+    camera.view[12] = -250;
+    camera.view[13] = -250;
+    camera.view[14] = -20;
+    camera.tan_half_fov = 20;
+    camera.aspect = 1;
+    camera.guard = 1;
+    camera.near_z = 1;
+    camera.far_z = 60;
+    ZrLightParams lights = {};
+    ZrSceneLightSet set = {};
+    for (int k = 0; k < 3; k++) {
+        lights.color[0][k] = set.color[0][k] = 0.9f;
+        lights.ambient[k] = set.ambient[k] = 0.1f;
+    }
+    set.key_light = 0;
+    float lift[16];
+    identity(lift);
+    float sphere[4] = {150, 150, 10, 80};
+    /* The light and the caster on the side of z the receiver faces: the map's block has no normals,
+     * and its plane faces the camera of the view, toward -z here. */
+    auto picture = [&](int mode, int lighting, uint32_t caster_owner, uint32_t receiver) {
+        const float side = receiver == kMapPlain ? -1.0f : 1.0f;
+        lights.direction[0][2] = set.direction[0][2] = side;
+        lift[14] = sphere[2] = 10 * side;
+        ZTEST_CHECK_EQ(zr_scene_set_shadows(ctx, mode), mode);
+        ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, lighting), lighting);
+        ZrFrame *f = begin_frame();
+        const uint32_t light_set = zr_scene_add_light_set(f, &set);
+        const int begun = zr_scene_shadow_begin(f, &camera, light_set, nullptr);
+        ZTEST_CHECK_EQ(begun, mode == ZR_SHADOWS_DYNAMIC ? 1 : 0);
+        if (begun) {
+            ZrCullBlock far_away = {{5000, 5000, 0, 10}, 0};
+            ZrCullBlock near = {{sphere[0], sphere[1], sphere[2], sphere[3]}, 0};
+            ZTEST_CHECK_EQ(zr_scene_shadow_cull(f, &far_away), 0);
+            ZTEST_CHECK(zr_scene_shadow_cull(f, &near) != 0);
+            ZrDrawItem caster;
+            zr_draw_item_default(&caster, fmodel, fset, kSlant);
+            caster.key = 0x9200;
+            caster.part_matrix = lift;
+            caster.lights = &lights;
+            caster.owner = caster_owner;
+            zr_scene_shadow_draw(f, &caster, sphere);
+            zr_scene_shadow_end(f);
+        }
+        zr_scene_begin_view(f, &view);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, fmodel, fset, receiver);
+        it.key = 0x9201;
+        it.lights = &lights;
+        it.light_set = light_set;
+        it.owner = receiver == kFlatLit ? 7 : 0;
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+        return pixels;
+    };
+    auto grey = [](const std::vector<uint8_t> &p, int x, int y) {
+        return static_cast<double>(p[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4]);
+    };
+    const struct {
+        int lighting;
+        uint32_t caster_owner, receiver;
+        double ratio; /* of the shadowed grey to the lit one */
+    } cases[] = {{ZR_LIGHTING_PIXEL, 0, kFlatLit, 0.1 / 0.82},
+                 {ZR_LIGHTING_VERTEX, 0, kFlatLit, 0.1 / 0.82},
+                 {ZR_LIGHTING_PIXEL, 7, kFlatLit, (0.1 + 0.72 * 0.65) / 0.82},
+                 {ZR_LIGHTING_VERTEX, 7, kFlatLit, (0.1 + 0.72 * 0.65) / 0.82},
+                 {ZR_LIGHTING_VERTEX, 7, kMapPlain, 0.5}};
+    for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
+        if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
+            continue;
+        for (const auto &c : cases) {
+            /* The picture without shadows is lit per pixel too, so that only the shadow differs. */
+            const std::vector<uint8_t> lit =
+                picture(ZR_SHADOWS_ORIGINAL, ZR_LIGHTING_PIXEL, c.caster_owner, c.receiver);
+            const std::vector<uint8_t> shaded = picture(ZR_SHADOWS_DYNAMIC, c.lighting, c.caster_owner, c.receiver);
+            /* Inside the triangle's shadow, and on the quad beyond it. */
+            const double in_lit = grey(lit, 120, 130), in_shaded = grey(shaded, 120, 130);
+            const double ratio = in_shaded / std::max(in_lit, 1.0);
+            const double out_lit = grey(lit, 260, 150), out_shaded = grey(shaded, 260, 150);
+            const bool ok = std::fabs(ratio - c.ratio) < 0.05 && std::fabs(out_lit - out_shaded) <= 1.0;
+            if (!ok)
+                std::fprintf(stderr,
+                             "  stage %d, lighting %d, caster %u, receiver %u: %g in the shadow and %g without (ratio %g, %g expected), %g "
+                             "beside it and %g without\n",
+                             stage, c.lighting, c.caster_owner, c.receiver, in_shaded, in_lit, ratio, c.ratio, out_shaded, out_lit);
+            ZTEST_CHECK(ok);
+        }
+    }
+    zr_scene_set_shadows(ctx, ZR_SHADOWS_ORIGINAL);
+    ZTEST_CHECK_EQ(zr_scene_shadows(ctx), ZR_SHADOWS_ORIGINAL);
+    zr_scene_set_lighting(ctx, ZR_LIGHTING_VERTEX);
+    zr_scene_set_vertex_stage(ctx, stage_before, 0);
+}
+
 static int g_float_mode_asserts = 0;
 static bool count_assert(void *, int kind, const char *, int, const char *text) {
     if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
@@ -2453,6 +2576,7 @@ int main(int argc, char **argv) {
         surface_streams(fmodel, map_set, fb);
         surface_outputs(model, set, fmodel, map_set);
         pixel_lighting(fmodel, map_set);
+        shadows(fmodel, map_set);
 
         /* A view like the first, but with a depth that no position leaves. */
         ZrViewParams flat = pixel_view();

@@ -24,12 +24,21 @@ const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
 const char *const kLightingModes[] = {"vertex", "pixel"};
+
+const char *const kShadowModes[] = {"original", "dynamic"};
+const char *const kShadowQualities[] = {"low", "medium", "high"};
+/* The shadow map's texels along a side for each value of video.shadow_quality. */
+const int kShadowSizes[] = {1024, 2048, 4096};
+static_assert(sizeof(kShadowModes) / sizeof(kShadowModes[0]) == ZR_SHADOWS_COUNT, "one name per mode");
+static_assert(sizeof(kShadowQualities) / sizeof(kShadowQualities[0]) == sizeof(kShadowSizes) / sizeof(kShadowSizes[0]),
+              "one size per value");
 const char *const kResolutions[] = {"240p", "original", "480p", "720p", "1080p", "1440p", "4k", "window"};
 static_assert(sizeof(kResolutions) / sizeof(kResolutions[0]) == DISPLAY_RESOLUTION_COUNT, "one name per value");
 /* The lines of each value of video.resolution: 0 for the original, -1 for the window. */
 const int kResolutionLines[DISPLAY_RESOLUTION_COUNT] = {240, 0, 480, 720, 1080, 1440, 2160, -1};
 static_assert(sizeof(kVertexStages) / sizeof(kVertexStages[0]) == ZR_VERTEX_STAGE_COUNT, "one name per stage");
 static_assert(sizeof(kLightingModes) / sizeof(kLightingModes[0]) == ZR_LIGHTING_COUNT, "one name per mode");
+
 
 /* The session's stage differs from the chosen one (display_vertex_stage_replaced). */
 bool vertex_stage_replaced = false;
@@ -154,8 +163,31 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "with the colors blended across each triangle, exactly as the original. pixel: at every pixel, with the "
         "same lights and the same formulas: rounder shading and highlights on models with few corners, a "
         "little brighter between the corners of curved surfaces. The places and rooms keep their own painted "
-        "light in both. With the OpenGL graphics interface the light stays at the corners. Applies at the next "
-        "frame.");
+        "light in both. With video.shadows dynamic the characters and objects are always lit at every pixel. "
+        "With the OpenGL graphics interface the light stays at the corners. Applies at the next frame.");
+    now.description_key = "settings.video.shadows";
+    o->shadows = describe(
+        zcfg_register_enum(r, "video.shadows", ZR_SHADOWS_ORIGINAL, kShadowModes, ZR_SHADOWS_COUNT, &now),
+        "The shadows of characters and objects. original: the original's own shadows (a circle, a flattened "
+        "model or a silhouette under the characters), exactly as the original. dynamic: an experiment, shadows "
+        "cast from the models' shapes along the scene's main light onto the places and onto each other, in place "
+        "of the original's, worked out at every pixel. The places cast shadows too, except the room or place "
+        "the camera stands in. Dynamic shadows light the characters and objects at every pixel, whatever "
+        "video.lighting says, and a shadow takes the main light away from them; on the places, whose light is "
+        "painted, it darkens by video.shadow_strength. With the OpenGL graphics interface the shadows stay the "
+        "original's. Applies at the next frame.");
+    now.description_key = "settings.video.shadow_quality";
+    o->shadow_quality = describe(
+        zcfg_register_enum(r, "video.shadow_quality", 1, kShadowQualities,
+                           static_cast<int>(sizeof(kShadowQualities) / sizeof(kShadowQualities[0])), &now),
+        "With video.shadows dynamic: the detail of the shadows, the size of the picture of the scene seen from "
+        "the light (low 1024, medium 2048, high 4096 points along a side). Higher is sharper and takes more video "
+        "memory. Applies at the next frame.");
+    now.description_key = "settings.video.shadow_strength";
+    o->shadow_strength = describe(
+        zcfg_register_float(r, "video.shadow_strength", 0.5f, 0.0f, 1.0f, &now),
+        "With video.shadows dynamic: how much of the painted light of the places a shadow takes away, 0 none, 1 "
+        "all. Applies at the next frame.");
     now.description_key = "settings.video.resolution";
     o->resolution = describe(
         zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions, DISPLAY_RESOLUTION_COUNT,
@@ -369,6 +401,21 @@ void apply_lighting(void *user) {
                use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.lighting, asked) : "");
 }
 
+
+void apply_shadows(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || !d->options.shadows)
+        return;
+    if (d->options.shadow_quality)
+        zr_scene_set_shadow_size(d->render, kShadowSizes[zcfg_get_int(d->options.shadow_quality)]);
+    if (d->options.shadow_strength)
+        zr_scene_set_shadow_strength(d->render, zcfg_get_float(d->options.shadow_strength));
+    const int asked = zcfg_get_int(d->options.shadows);
+    const int use = zr_scene_set_shadows(d->render, asked);
+    zlog_write(d->log, ZLOG_INFO, "shadows %s%s%s", zcfg_enum_name(d->options.shadows, use),
+               use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.shadows, asked) : "");
+}
+
 void apply_resolution(void *user) {
     DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
     if (d->stopped || !d->options.resolution)
@@ -433,6 +480,13 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     if (o.lighting) {
         zcfg_on_change(o.lighting, apply_lighting, d);
         apply_lighting(d);
+    }
+
+    if (o.shadows) {
+        for (ZcfgOption *option : {o.shadows, o.shadow_quality, o.shadow_strength})
+            if (option)
+                zcfg_on_change(option, apply_shadows, d);
+        apply_shadows(d);
     }
     for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
         zcfg_on_change(option, apply_window, d);
