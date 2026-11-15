@@ -545,8 +545,10 @@ int zr_scene_lighting(ZrContext *c);
  * (zr_scene_shadow_begin), hands every block of the scene that the light's volume reaches, whatever
  * its own view rule decided (zr_scene_shadow_cull, zr_scene_shadow_draw), and closes it, before it
  * draws the views. The light is the set's key light, and the shadow falls along the direction the
- * caller's own shadows follow. Every block casts, the map, characters and objects, except a block
- * of the map layout whose sphere holds the camera (the room or place it stands in). The shadow is
+ * caller's own shadows follow; where that falls straight down, its direction across the ground comes
+ * from another light of the set. Every block casts, the map, characters and objects, except the
+ * triangles of the map layout that lie flat (ceilings, roofs and floors, which would hide a room
+ * from the light that lights it). The shadow is
  * looked up at every pixel from its own position and normal. With dynamic shadows the lit programs
  * are lit per pixel whatever zr_scene_set_lighting chose, and lose the key light's terms (diffuse and
  * highlight) where it is shadowed. Every other receiver, the map with its painted light and the draws

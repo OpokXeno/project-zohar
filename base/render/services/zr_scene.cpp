@@ -646,7 +646,6 @@ struct Scene {
         bool arena_full = false; /* a block found no room: the next pass starts a larger arena */
         uint32_t key = 0;        /* the key light's index in the set */
         float direction[3] = {}, right[3] = {}, up[3] = {}, forward[3] = {};
-        float camera[3] = {};
         int count = 0;
         struct Cascade {
             float radius = 0, x = 0, y = 0, z = 0; /* the centre in the light's axes, x and y in whole texels */
@@ -4634,6 +4633,11 @@ const float kShadowSplit = 0.75f;
 const float kShadowReach = 400.0f;
 const float kShadowNormalOffset = 1.5f;
 const float kShadowDepthBias = 1.0f;
+/* A triangle of the map whose plane's normal is this close to vertical lies flat and casts nothing. */
+const float kShadowFlatCosine = 0.9f;
+/* A shadow direction whose part across the ground is below this share of its rise falls straight
+ * down: its direction across the ground comes from another light of the set. */
+const float kShadowOverhead = 0.2f;
 /* The share of a shadow that a surface keeps where the caster is its own object. */
 const float kShadowSelf = 0.35f;
 /* The arena's first size, in vertices and indices. */
@@ -4683,7 +4687,11 @@ const ZrModel::ShadowBlock *shadow_block(ZrFrame *f, Scene &scene, ZrModel *mode
     const uint32_t n = block.info.vertex_count;
     const float *positions = reinterpret_cast<const float *>(model->section[kSecPositions]);
     const float *tex_t = reinterpret_cast<const float *>(model->section[kSecTexT]);
-    /* The triangles of each strip, without those of no area (the strips' joins). */
+    /* The triangles of each strip, without those of no area (the strips' joins), and for a block of
+     * the map without those that lie flat (ceilings, roofs, floors): a room's ceiling would hide the
+     * whole room from a light the scene gives to light it, while its walls, pillars, steps and
+     * machines cast. Flat is told by the plane alone, whichever way the strip turns. */
+    const bool map = (block.info.material_flags & kMaterialMapLayout) != 0;
     std::vector<uint32_t> indices;
     std::vector<uint32_t> run_first, run_count;
     for (uint32_t r = 0; r < block.info.run_count; r++) {
@@ -4703,7 +4711,8 @@ const ZrModel::ShadowBlock *shadow_block(ZrFrame *f, Scene &scene, ZrModel *mode
             cross3(e1, e2, c);
             if (!(dot3f(c, c) > 0.0f))
                 continue;
-
+            if (map && c[1] * c[1] > kShadowFlatCosine * kShadowFlatCosine * dot3f(c, c))
+                continue;
             indices.insert(indices.end(), t, t + 3);
         }
         run_count.push_back(static_cast<uint32_t>(indices.size()) - run_first.back());
@@ -4766,6 +4775,22 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     const float *d = direction ? direction : set.direction[set.key_light];
     for (int k = 0; k < 3; k++)
         sp.direction[k] = d[k];
+    /* A light straight overhead casts every shadow under its caster, where nothing shows. The
+     * original's own shadows rise 1.5 over the key light's direction across the ground, which such a
+     * light lacks: that direction comes from the first other light of the set that has one and
+     * shines from above, with the same rise. */
+    if (std::hypot(sp.direction[0], sp.direction[2]) < kShadowOverhead * std::fabs(sp.direction[1])) {
+        for (int j = 0; j < 3; j++) {
+            const float *o = set.direction[j];
+            const float across = std::hypot(o[0], o[2]);
+            if (j != set.key_light && o[1] > 0.1f && across > kShadowOverhead) {
+                sp.direction[0] = o[0] / across;
+                sp.direction[1] = 1.5f;
+                sp.direction[2] = o[2] / across;
+                break;
+            }
+        }
+    }
     normalize3(sp.direction);
     if (!(dot3f(sp.direction, sp.direction) > 0.5f))
         return 0;
@@ -4784,8 +4809,6 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     /* The cascades: the view from near to the shadows' distance, split between equal steps and equal
      * ratios. Each slice's sphere is centred on the view's axis where it is smallest, so that its
      * size depends on the camera's projection alone and does not change while the camera moves. */
-    for (int k = 0; k < 3; k++)
-        sp.camera[k] = camera->position[k];
     const float near_z = std::max(camera->near_z, 0.05f);
     const float far_z = std::min(camera->far_z, kShadowDistance);
     if (!(far_z > near_z))
@@ -4859,14 +4882,6 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
          family != ZR_FAMILY_ADD_ENV))
         return;
     const Block &block = model->blocks[item->block];
-    /* A block of the map whose sphere holds the camera does not cast: the floor, walls and ceiling of
-     * the room or place the camera stands in, which would hide the whole room from a light the scene
-     * gives to light it. */
-    if (block.info.material_flags & kMaterialMapLayout) {
-        const float to[3] = {sphere[0] - sp.camera[0], sphere[1] - sp.camera[1], sphere[2] - sp.camera[2]};
-        if (dot3f(to, to) < sphere[3] * sphere[3])
-            return;
-    }
     /* Opaque, or cut by an alpha test: a blended or added draw casts nothing. */
     const bool tested = item->state.alpha_test != ZR_ATEST_ALWAYS && item->state.alpha_test != ZR_ATEST_NEVER;
     if (item->state.blend != ZR_BLEND_NONE && !tested)

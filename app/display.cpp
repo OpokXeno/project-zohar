@@ -171,8 +171,8 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "The shadows of characters and objects. original: the original's own shadows (a circle, a flattened "
         "model or a silhouette under the characters), exactly as the original. dynamic: an experiment, shadows "
         "cast from the models' shapes along the scene's main light onto the places and onto each other, in place "
-        "of the original's, worked out at every pixel. The places cast shadows too, except the room or place "
-        "the camera stands in. Dynamic shadows light the characters and objects at every pixel, whatever "
+        "of the original's, worked out at every pixel. The places cast shadows too from their walls, pillars, "
+        "steps and machines (not from ceilings and floors). Dynamic shadows light the characters and objects at every pixel, whatever "
         "video.lighting says, and a shadow takes the main light away from them; on the places, whose light is "
         "painted, it darkens by video.shadow_strength. With the OpenGL graphics interface the shadows stay the "
         "original's. Applies at the next frame.");
