@@ -180,6 +180,7 @@ struct ZrFrame {
     std::vector<ZrGpuLighting> lighting;
     std::unordered_map<uint64_t, uint32_t> lighting_index;
     uint32_t scene_lighting = 0;
+    uint32_t scene_lighting_last = UINT32_MAX; /* the record given last, for the next run */
     int8_t scene_family = -1;
     int32_t scene_item = -1;
     uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
@@ -1472,25 +1473,42 @@ void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
     f->scene_family = static_cast<int8_t>(family);
 }
 
-void zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record) {
+void zr_frame_scene_lighting_number(ZrFrame *f, uint32_t number) {
+    f->scene_lighting = number <= f->lighting.size() ? number : 0;
+}
+
+uint32_t zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record) {
     if (!record) {
         f->scene_lighting = 0;
-        return;
+        return 0;
     }
-    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(record);
-    uint64_t h = 0xCBF29CE484222325ull;
-    for (size_t i = 0; i < sizeof(*record); i++)
-        h = (h ^ bytes[i]) * 0x100000001B3ull;
+    /* The runs of an item mostly take the record of the run before. */
+    if (f->scene_lighting_last < f->lighting.size() &&
+        std::memcmp(&f->lighting[f->scene_lighting_last], record, sizeof(*record)) == 0) {
+        f->scene_lighting = f->scene_lighting_last + 1;
+        return f->scene_lighting;
+    }
+    static_assert(sizeof(ZrGpuLighting) % 8 == 0, "the record hashes as 64-bit words");
+    uint64_t words[sizeof(ZrGpuLighting) / 8];
+    std::memcpy(words, record, sizeof(words));
+    uint64_t h = 0;
+    for (uint64_t w : words) {
+        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
+        h ^= h >> 29;
+    }
     auto it = f->lighting_index.find(h);
     if (it != f->lighting_index.end() && std::memcmp(&f->lighting[it->second], record, sizeof(*record)) == 0) {
+        f->scene_lighting_last = it->second;
         f->scene_lighting = it->second + 1;
-        return;
+        return f->scene_lighting;
     }
     const uint32_t index = static_cast<uint32_t>(f->lighting.size());
     f->lighting.push_back(*record);
     if (it == f->lighting_index.end())
         f->lighting_index.emplace(h, index);
+    f->scene_lighting_last = index;
     f->scene_lighting = index + 1;
+    return f->scene_lighting;
 }
 
 void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes) {

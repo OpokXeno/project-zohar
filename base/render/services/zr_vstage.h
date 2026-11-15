@@ -381,9 +381,11 @@ void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_c
 void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes);
 /* The lighting record of the scene draws from now on, which then light each pixel with it
  * (ZrGpuLighting, ZrGpuPipelineDesc.lighting), or null for the light their vertices carry. The
- * record is copied, and equal records are kept once per frame. Such draws take their vertices'
- * ZrGpuSurface, so they are scene draws with one. */
-void zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record);
+ * record is copied, and equal records are kept once per frame. Returns the record's number in the
+ * frame (0 for null), which zr_frame_scene_lighting_number takes to name it again. Such draws take
+ * their vertices' ZrGpuSurface, so they are scene draws with one. */
+uint32_t zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record);
+void zr_frame_scene_lighting_number(ZrFrame *f, uint32_t number);
 /* The lighting mode of the frames a context begins (ZR_LIGHTING_, zr_scene_set_lighting). */
 std::atomic<int> &zr_context_lighting(ZrContext *c);
 /* Whether the frame's game target is larger or smaller than the drawing space (a raised internal
