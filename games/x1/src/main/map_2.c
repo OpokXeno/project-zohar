@@ -285,9 +285,20 @@ void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
             if (unit->flags & MAP_UNIT_FLAG_SHADOW_MAP) {
                 x1_nmlModelSetShadowMapEntry();
             }
-            /* The render services' own shadows: the unit casts as dark as its own shadow. */
-            x1_nmlModelSetShadowCaster(unit->texMapMode, unit->texMapSize);
             X1_KEY_OWNER_UNIT(unit);
+            /* The render services' own shadows: the unit casts as dark as its own shadow. A unit a
+             * character carries (Unit.setParent) is part of the character, as dark as its shadow and
+             * casting none on it. */
+            if (unit->parent_peer != 0) {
+                Actor *root = (Actor *)unit->parent_peer;
+                for (i = 0; i < 8 && root->parent != 0; i++) {
+                    root = root->parent;
+                }
+                x1_nmlModelSetShadowCaster(root->shadow_kind, root->shadowSize);
+                x1_key_group_actor(unit->parent_peer);
+            } else {
+                x1_nmlModelSetShadowCaster(unit->texMapMode, unit->texMapSize);
+            }
             x1_nmlModelEntry(model);
             X1_KEY_OWNER_END();
             x1_nmlModelGetGblPosition(&unit->globalPosition);

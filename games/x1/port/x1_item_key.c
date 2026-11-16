@@ -9,9 +9,11 @@
 #include <stddef.h>
 #include <string.h>
 
-/* The owner named by the callers now. */
+/* The owner named by the callers now, and the group of its entries when another object's
+ * (x1_key_group_actor), 0 for their own. */
 static int sKind;
 static int sNumber;
+static uint32_t sGroup;
 
 /* The generations: one per actor slot and per particle handle, one for the map and its units,
  * one for the battle stage. */
@@ -24,6 +26,7 @@ static uint16_t sMapGeneration, sBattleMapGeneration;
 static uint64_t sEntryKey[X1_KEY_ENTRIES];
 static const void *sEntryParent[X1_KEY_ENTRIES];
 static const void *sEntryModel[X1_KEY_ENTRIES];
+static uint32_t sEntryGroup[X1_KEY_ENTRIES];
 static int sEntryCount;
 
 /* The model header bytes the hash covers: the name and the counts that follow it. */
@@ -33,6 +36,7 @@ static int sEntryCount;
 void x1_key_owner(int kind, int number) {
     sKind = kind > X1_KEY_NONE && kind < X1_KEY_KINDS ? kind : X1_KEY_NONE;
     sNumber = sKind == X1_KEY_NONE ? 0 : number;
+    sGroup = 0;
 }
 
 void x1_key_born(int kind, int number) {
@@ -61,6 +65,12 @@ static unsigned int generation_of(int kind, int number) {
     case X1_KEY_BATTLE_MAP: return sBattleMapGeneration;
     default: return 0;
     }
+}
+
+void x1_key_group_of_actor(int number) {
+    if (number >= 0 && number < ACTOR_COUNT)
+        sGroup = (uint32_t)X1_KEY_ACTOR << 28 | (uint32_t)(number & 0xffff) << 12 |
+                 (generation_of(X1_KEY_ACTOR, number) & 0xfffu);
 }
 
 /* Whether the owner kind has a number of its own that tells its models apart. */
@@ -114,6 +124,7 @@ void x1_key_note_entry(int model_index, const void *model, const void *parent) {
     sEntryKey[model_index] = key;
     sEntryParent[model_index] = parent;
     sEntryModel[model_index] = model;
+    sEntryGroup[model_index] = sGroup;
     sEntryCount = model_index + 1;
 }
 
@@ -131,7 +142,7 @@ uint32_t x1_key_group(int model_index) {
             break;
         model_index = i;
     }
-    return (uint32_t)(sEntryKey[model_index] >> 32);
+    return sEntryGroup[model_index] != 0 ? sEntryGroup[model_index] : (uint32_t)(sEntryKey[model_index] >> 32);
 }
 
 uint64_t x1_key_item(int model_index, int block) {

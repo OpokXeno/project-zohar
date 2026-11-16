@@ -56,6 +56,13 @@ void x1_key_owner_unit(const void *unit);
 #define X1_KEY_OWNER_UNIT(unit) x1_key_owner_unit(unit)
 #define X1_KEY_OWNER_END() x1_key_owner(X1_KEY_NONE, 0)
 
+/* The models entered from now on, until the owner is named again, belong to the object of the
+ * actor at this address of the actor array, or of the actor at the root of its family (a map unit
+ * a character carries): x1_key_group gives that actor's group. Their keys stay their owner's. */
+void x1_key_group_actor(const void *actor);
+/* The same for the actor of slot number. */
+void x1_key_group_of_actor(int number);
+
 /* A new owner takes the slot number of kind: its keys differ from those of the slot's last
  * owner. X1_KEY_MAP advances the generation of the map and of its units. */
 void x1_key_born(int kind, int number);

@@ -25,3 +25,12 @@ void x1_key_owner_unit(const void *unit) {
     else
         x1_key_owner(X1_KEY_NONE, 0);
 }
+
+void x1_key_group_actor(const void *actor) {
+    const Actor *a = actor;
+    int depth;
+    for (depth = 0; depth < 8 && a != NULL && a->parent != NULL; depth++)
+        a = a->parent;
+    if (a != NULL && a >= x1_actor && a < x1_actor + ACTOR_COUNT)
+        x1_key_group_of_actor((int)(a - x1_actor));
+}
