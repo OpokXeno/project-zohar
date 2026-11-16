@@ -644,6 +644,9 @@ struct Scene {
     struct ShadowPass {
         bool open = false;   /* between begin and end: casters are taken */
         bool active = false; /* the frame's draws receive the shadow */
+        /* The characters and objects lose only the key light's share of their light
+         * (ZR_GPU_LIGHT_SHADOW_SHARE). Temporary: ZOHAR_SHADOW_RECEIVER=share chooses it. */
+        bool share = false;
         bool arena_full = false; /* a block found no room: the next pass starts a larger arena */
         float direction[3] = {}, right[3] = {}, up[3] = {}, forward[3] = {};
         /* The view's axis away from the camera with minus its product with the camera's position, and
@@ -780,6 +783,13 @@ Scene *scene_of(ZrFrame *f) {
         scene->shadow_strength = zr_context_shadow_strength(zr_frame_context(f)).load();
         scene->shadow_softness = zr_context_shadow_softness(zr_frame_context(f)).load();
         scene->shadow.open = scene->shadow.active = false;
+        {
+            static const bool share_env = [] {
+                const char *v = std::getenv("ZOHAR_SHADOW_RECEIVER");
+                return v && std::strcmp(v, "share") == 0;
+            }();
+            scene->shadow.share = share_env;
+        }
         scene->shadow.out = nullptr;
         scene->card_view = -1;
         scene->card_serial = 0;
@@ -2779,22 +2789,49 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                           !in.flat &&
                           (item.state.blend == ZR_BLEND_NONE || item.state.blend == ZR_BLEND_NORMAL ||
                            item.state.blend == ZR_BLEND_FIXED);
+    /* With the key light's share (ZR_GPU_LIGHT_SHADOW_SHARE), a character's or an object's surface
+     * lit by a set of the scene loses only what the key light gave it. The map keeps its painted
+     * light, which the shadow darkens as a whole. */
+    const bool share = receives && scene.shadow.share && light_set && item.lights && light_set->key_light >= 0 &&
+                       light_set->key_light <= 2 &&
+                       (family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD ||
+                        family == ZR_FAMILY_ADD_ENV) &&
+                       variant != ZR_VARIANT_VERTEX_COLOR && (arrays & ZR_ARRAY_NORMALS) &&
+                       !(block.info.material_flags & kMaterialMapLayout);
+    ZrGpuLighting shade = {};
+    uint32_t shade_material = kNone;
     if (receives) {
         const uint32_t owner = shadow_owner_number(scene.shadow, item.owner);
+        const uint32_t share_flags = share ? ZR_GPU_LIGHT_SHADOW_SHARE : 0u;
+        const uint32_t key = share ? static_cast<uint32_t>(light_set->key_light) : 0u;
         if (pixel_lit) {
-            lighting.flags |= ZR_GPU_LIGHT_SHADOW;
+            lighting.flags |= ZR_GPU_LIGHT_SHADOW | share_flags;
             lighting.shadow_owner = owner;
+            lighting.shadow_key = key;
         } else {
-            ZrGpuLighting shade = {};
+            /* A record of its own whose color is the vertices'. With the key light's share it holds
+             * the item's lights and, per run (shade_run), the run's material color M. */
+            if (share)
+                lighting_item(in, *light_set, shade);
             for (int c = 0; c < 3; c++)
                 shade.material[c] = 1.0f;
             shade.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
-            shade.flags = ZR_GPU_LIGHT_SHADOW;
+            shade.flags = ZR_GPU_LIGHT_SHADOW | share_flags;
+            shade.point_count = 0;
             shade.shadow_owner = owner;
+            shade.shadow_key = key;
             shade_record = zr_frame_scene_lighting(f, &shade);
             zr_frame_scene_lighting_number(f, 0);
         }
     }
+    auto shade_run = [&](uint32_t material) {
+        if (!share || !shade_record || material == shade_material)
+            return;
+        shade_material = material;
+        for (int c = 0; c < 3; c++)
+            shade.material[c] = in.material_color[c];
+        shade_record = zr_frame_scene_lighting(f, &shade);
+    };
     /* The frame's records of the item's runs, made again only when a run's material differs from
      * the run's before it: the run itself and its highlight strip. */
     uint32_t lit_material = kNone, lit_run = 0, lit_highlight = 0;
@@ -3110,6 +3147,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                         light_run(run.material);
                         zr_frame_scene_lighting_number(f, lit_run);
                     }
+                    shade_run(run.material);
                     if (shade_record)
                         zr_frame_scene_lighting_number(f, shade_record);
                     left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
@@ -3232,6 +3270,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             light_run(run.material);
             zr_frame_scene_lighting_number(f, lit_run);
         }
+        shade_run(run.material);
         if (shade_record)
             zr_frame_scene_lighting_number(f, shade_record);
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),

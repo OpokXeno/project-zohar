@@ -17,7 +17,7 @@ struct Lighting {
     specular_color: vec4f, // the specular color alone
     camera: vec4f,
     modes: vec4u,          // program, flags, point count, squarings
-    shadow: vec4u,         // the receiver's owner (ZrGpuShadowItem.owner)
+    shadow: vec4u,         // the receiver's owner (ZrGpuShadowItem.owner), the key light
 }
 
 // The shadow map of the key light (ZrGpuShadowReceive of zr_gpu.h).
@@ -47,6 +47,7 @@ const LIGHT_ADD_RIGID: u32 = 2u;
 const LIGHT_ADD_SKINNED: u32 = 4u;
 const LIGHT_FRONT: u32 = 8u;
 const LIGHT_SHADOW: u32 = 16u;
+const LIGHT_SHADOW_SHARE: u32 = 32u;
 // The weights of the filter's rows and columns of samples, at -1.5, -0.5, 0.5 and 1.5 spacings from
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
@@ -60,19 +61,18 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
     return in.normal.xyz * inverseSqrt(square);
 }
 
-// The factor the shadow multiplies the finished color of the point p of a surface facing n by: the
+// The share of the shadow at the point p of a surface facing n, from 0 (lit) to 1: the
 // first cascade that holds the point, read at 4 x 4 samples around it (texel.w texels apart, each a
 // bilinear comparison of the 2 x 2 texels around it, weighted as a Gaussian), with the point moved
 // along its normal by a part of a texel that grows as the surface turns away from the light and the
 // depth moved toward the light by the cascade's bias. A texel whose caster is the receiver's own
-// object (owner, 0 for none) counts as lit. 1 - c d, with c the weighted share of the samples in a
-// shadow, faded out toward the depth in the view where the shadows end, and d the darkness of the
-// shadows. 1 outside every cascade.
-fn shadow_factor(p: vec3f, n: vec3f, owner: u32) -> f32 {
+// object (owner, 0 for none) counts as lit. The weighted share of the samples in a shadow, faded out
+// toward the depth in the view where the shadows end. 0 outside every cascade.
+fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
     let depth_in_view = dot(shadow.view.xyz, p) + shadow.view.w;
     let away = clamp((shadow.fade.y - depth_in_view) / max(shadow.fade.y - shadow.fade.x, 1e-6), 0.0, 1.0);
     if (away <= 0.0) {
-        return 1.0;
+        return 0.0;
     }
     let count = min(u32(shadow.params.y), 4u);
     let size = shadow.params.z;
@@ -109,9 +109,21 @@ fn shadow_factor(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 }
             }
         }
-        return 1.0 - shadow.params.x * (cover / total) * away;
+        return (cover / total) * away;
     }
-    return 1.0;
+    return 0.0;
+}
+
+// The key light's share of the light of record i's surface facing n (ZR_GPU_LIGHT_SHADOW_SHARE of
+// zr_gpu.h), per lane: its term times its color and M over the three lights' times M plus the ambient.
+fn key_share(i: u32, n: vec3f) -> vec3f {
+    let w = vec3f(max(dot(n, lighting[i].direction[0].xyz), 0.0), max(dot(n, lighting[i].direction[1].xyz), 0.0),
+                  max(dot(n, lighting[i].direction[2].xyz), 0.0));
+    let m = lighting[i].material.rgb;
+    let sum = (w.x * lighting[i].color[0].rgb + w.y * lighting[i].color[1].rgb) + w.z * lighting[i].color[2].rgb;
+    let all = sum * m + lighting[i].ambient.rgb;
+    let key = w[min(lighting[i].shadow.y, 2u)] * lighting[i].color[min(lighting[i].shadow.y, 2u)].rgb * m;
+    return select(vec3f(0.0), clamp(key / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
 }
 
 // The red, green and blue of the draw's program at one pixel, before the clamp.
@@ -214,7 +226,8 @@ fn lit_vertex(in: VertexOutputs) -> VertexOut {
 
 // The finished color of a pixel with a lighting record: draw_color of lit_vertex, multiplied by the
 // shadow (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at
-// the plane of the triangle, which faces the camera.
+// the plane of the triangle, which faces the camera: 1 - c d, with c the shadow's cover and d the
+// darkness, or with the key light's share s at that normal 1 - c d s (LIGHT_SHADOW_SHARE).
 fn lit_color(in: VertexOutputs) -> vec4f {
     // The plane of the triangle, outside the branches, where the derivatives are defined.
     let plane = cross(dpdy(in.world), dpdx(in.world));
@@ -228,11 +241,20 @@ fn lit_color(in: VertexOutputs) -> vec4f {
     if (dot(n, n) == 0.0 && square > 0.0 && square < 3.0e38) {
         n = plane * inverseSqrt(square);
     }
-    return vec4f(color.rgb * shadow_factor(in.world, n, record.shadow.x), color.a);
+    let cover = shadow_cover(in.world, n, record.shadow.x) * shadow.params.x;
+    var share = vec3f(1.0);
+    if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u) {
+        share = key_share(draw.light.x, n);
+    }
+    return vec4f(color.rgb * (vec3f(1.0) - cover * share), color.a);
 }
 
-// The color before light of a pixel lit here (the base color output): c times M.
+// The color before light of a pixel lit here (the base color output): c times M. A record of the
+// shade program colors nothing: its vertices' color before light is already c times M.
 fn lit_base(in: VertexOutputs) -> vec3f {
+    if (lighting[draw.light.x].modes.x == LIGHT_PROGRAM_SHADE) {
+        return in.base.rgb * 255.0;
+    }
     return in.base.rgb * 255.0 * lighting[draw.light.x].material.rgb;
 }
 

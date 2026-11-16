@@ -239,7 +239,14 @@ enum {
      * (ZrGpuShadowReceive.darkness) and c the share of the filter's samples in which a caster stands
      * between the pixel and the light. Samples whose caster is the receiver's own object
      * (shadow_owner) count as lit. */
-    ZR_GPU_LIGHT_SHADOW = 1 << 4
+    ZR_GPU_LIGHT_SHADOW = 1 << 4,
+    /* With ZR_GPU_LIGHT_SHADOW: the shadow takes away only the key light's share of the surface's
+     * light, 1 - c d s, with s = (w M L) / (D M + A) per lane at the surface's normal, w the key
+     * light's term max(n . l, 0), L its color, D the sum of the three lights' terms times their
+     * colors, M the material color and A the ambient (the record's directions, colors, ambient and
+     * material, shadow_key the key light). A surface turned away from the key light keeps its color.
+     * Temporary: the switch between this rule and the plain one (ZOHAR_SHADOW_RECEIVER). */
+    ZR_GPU_LIGHT_SHADOW_SHARE = 1 << 5
 };
 typedef struct ZrGpuLighting {
     float direction[3][4]; /* unit vectors from a surface toward each directional light */
@@ -260,7 +267,8 @@ typedef struct ZrGpuLighting {
     /* The object the receiving surface belongs to (ZrGpuShadowItem.owner), 0 for none: its own
      * object casts no shadow on it. */
     uint32_t shadow_owner;
-    uint32_t unused[3];
+    uint32_t shadow_key; /* the key light, 0 to 2 (ZR_GPU_LIGHT_SHADOW_SHARE) */
+    uint32_t unused[2];
 } ZrGpuLighting;
 
 typedef struct ZrGpuClear {
