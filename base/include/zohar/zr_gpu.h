@@ -245,7 +245,8 @@ enum {
      * light's term max(n . l, 0), L its color, D the sum of the three lights' terms times their
      * colors, M the material color and A the ambient (the record's directions, colors, ambient and
      * material, shadow_key the key light). A surface turned away from the key light keeps its color.
-     * Temporary: the switch between this rule and the plain one (ZOHAR_SHADOW_RECEIVER). */
+     * Set for the characters and objects lit by a light set. The map, whose light is painted, has
+     * the plain rule. */
     ZR_GPU_LIGHT_SHADOW_SHARE = 1 << 5
 };
 typedef struct ZrGpuLighting {

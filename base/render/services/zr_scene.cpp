@@ -644,9 +644,6 @@ struct Scene {
     struct ShadowPass {
         bool open = false;   /* between begin and end: casters are taken */
         bool active = false; /* the frame's draws receive the shadow */
-        /* The characters and objects lose only the key light's share of their light
-         * (ZR_GPU_LIGHT_SHADOW_SHARE). Temporary: ZOHAR_SHADOW_RECEIVER=share chooses it. */
-        bool share = false;
         bool arena_full = false; /* a block found no room: the next pass starts a larger arena */
         float direction[3] = {}, right[3] = {}, up[3] = {}, forward[3] = {};
         /* The view's axis away from the camera with minus its product with the camera's position, and
@@ -783,13 +780,6 @@ Scene *scene_of(ZrFrame *f) {
         scene->shadow_strength = zr_context_shadow_strength(zr_frame_context(f)).load();
         scene->shadow_softness = zr_context_shadow_softness(zr_frame_context(f)).load();
         scene->shadow.open = scene->shadow.active = false;
-        {
-            static const bool share_env = [] {
-                const char *v = std::getenv("ZOHAR_SHADOW_RECEIVER");
-                return v && std::strcmp(v, "share") == 0;
-            }();
-            scene->shadow.share = share_env;
-        }
         scene->shadow.out = nullptr;
         scene->card_view = -1;
         scene->card_serial = 0;
@@ -2789,10 +2779,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                           !in.flat &&
                           (item.state.blend == ZR_BLEND_NONE || item.state.blend == ZR_BLEND_NORMAL ||
                            item.state.blend == ZR_BLEND_FIXED);
-    /* With the key light's share (ZR_GPU_LIGHT_SHADOW_SHARE), a character's or an object's surface
-     * lit by a set of the scene loses only what the key light gave it. The map keeps its painted
+    /* A character's or an object's surface lit by a set of the scene loses only what the key light
+     * gave it (ZR_GPU_LIGHT_SHADOW_SHARE). The map keeps its painted
      * light, which the shadow darkens as a whole. */
-    const bool share = receives && scene.shadow.share && light_set && item.lights && light_set->key_light >= 0 &&
+    const bool share = receives && light_set && item.lights && light_set->key_light >= 0 &&
                        light_set->key_light <= 2 &&
                        (family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD ||
                         family == ZR_FAMILY_ADD_ENV) &&
