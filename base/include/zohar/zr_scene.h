@@ -542,8 +542,8 @@ int zr_scene_lighting(ZrContext *c);
  *
  * Per frame the caller opens the shadow pass with the camera of its main view and its light set
  * (zr_scene_shadow_begin), hands the blocks that cast and that the light's volume reaches, whatever
- * its own view rule decided (zr_scene_shadow_cull, zr_scene_shadow_draw), each with its darkness, and
- * closes it, before it draws the views. The caller chooses the casters. A block lit by its vertex
+ * its own view rule decided (zr_scene_shadow_cull, zr_scene_shadow_draw), and closes it, before it
+ * draws the views. The caller chooses the casters. A block lit by its vertex
  * colors (the painted light of the map layout) never casts: its paint holds its own shadows. A
  * caster casts when it is opaque or cut by an alpha test, which then reads its texture.
  *
@@ -554,12 +554,11 @@ int zr_scene_lighting(ZrContext *c);
  *
  * Receivers are the main items of the four families that draw the picture that are not added to it.
  * At every pixel the shadow multiplies the finished color (after the light, the texture and the fog)
- * by 1 - d, with d the darkness of the caster between the pixel and the light times the strength
+ * by 1 - d, with d one darkness for every shadow, 45 / 128 times the strength
  * (zr_scene_set_shadow_strength), at most 1, in both lighting modes and on every receiver alike: the
  * map with its painted light, characters and objects. A caster casts nothing on its own object
- * (ZrDrawItem.owner, the same and not 0: hair on a face, an arm on the body). Where the map holds
- * several casters within the reach of the filter the darkest decides, and along one line toward the
- * light the map holds the caster nearest to the light. The edges are softened over a width in the
+ * (ZrDrawItem.owner, the same and not 0: hair on a face, an arm on the body). Along one line toward
+ * the light the map holds the caster nearest to the light. The edges are softened over a width in the
  * world that the softness scales (zr_scene_set_shadow_softness). Where the device cannot draw shadow
  * maps the mode stays ZR_SHADOWS_ORIGINAL. */
 enum { ZR_SHADOWS_ORIGINAL = 0, ZR_SHADOWS_DYNAMIC = 1, ZR_SHADOWS_COUNT = 2 };
@@ -569,7 +568,7 @@ enum { ZR_SHADOWS_ORIGINAL = 0, ZR_SHADOWS_DYNAMIC = 1, ZR_SHADOWS_COUNT = 2 };
  * device. */
 int zr_scene_set_shadows(ZrContext *c, int mode);
 int zr_scene_shadows(ZrContext *c);
-/* The shadow map's texels along a side, 512 to 4096 (2048 by default), the scale of the casters'
+/* The shadow map's texels along a side, 512 to 4096 (2048 by default), the scale of the shadows'
  * darkness, 0 to 2 (1 by default), and the width of the soft edges, 0 (hard) to 2 (1 by default). */
 void zr_scene_set_shadow_size(ZrContext *c, int size);
 void zr_scene_set_shadow_strength(ZrContext *c, float strength);
@@ -582,10 +581,9 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
 /* The cascades a block's sphere reaches, one bit each, 0 for none or outside an open pass. */
 int zr_scene_shadow_cull(ZrFrame *f, const ZrCullBlock *block);
 /* Draws an item into the cascades its block's sphere (centre and radius in the world) reaches. The
- * item is the block's main item, as the caller would draw it. darkness: the share of a receiver's
- * color its shadow takes away at a strength of 1, 0 to 1. Everything it names only has to stay valid
- * until the call returns. */
-void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4], float darkness);
+ * item is the block's main item, as the caller would draw it. Everything it names only has to stay
+ * valid until the call returns. */
+void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4]);
 /* Closes the shadow pass: the draws of the views after it receive its shadows. */
 void zr_scene_shadow_end(ZrFrame *f);
 

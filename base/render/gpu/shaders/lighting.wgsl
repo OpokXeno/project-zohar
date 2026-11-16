@@ -27,7 +27,7 @@ struct ShadowReceive {
     direction: vec4f,       // toward the light
     view: vec4f,            // a point's depth in the view is dot(view.xyz, p) + view.w
     fade: vec4f,            // the depths where the shadows start to fade out and where they end
-    params: vec4f,          // strength, cascades, texels along a side, unused
+    params: vec4f,          // darkness, cascades, texels along a side, unused
 }
 
 @group(2) @binding(0) var<storage, read> lighting: array<Lighting>;
@@ -66,8 +66,8 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
 // along its normal by a part of a texel that grows as the surface turns away from the light and the
 // depth moved toward the light by the cascade's bias. A texel whose caster is the receiver's own
 // object (owner, 0 for none) counts as lit. 1 - c d, with c the weighted share of the samples in a
-// shadow and d the darkest of their casters times the strength, at most 1, and faded out toward the
-// depth in the view where the shadows end. 1 outside every cascade.
+// shadow, faded out toward the depth in the view where the shadows end, and d the darkness of the
+// shadows. 1 outside every cascade.
 fn shadow_factor(p: vec3f, n: vec3f, owner: u32) -> f32 {
     let depth_in_view = dot(shadow.view.xyz, p) + shadow.view.w;
     let away = clamp((shadow.fade.y - depth_in_view) / max(shadow.fade.y - shadow.fade.x, 1e-6), 0.0, 1.0);
@@ -89,7 +89,6 @@ fn shadow_factor(p: vec3f, n: vec3f, owner: u32) -> f32 {
         let depth = q.z - texel.z;
         var cover = 0.0;
         var total = 0.0;
-        var dark = 0u;
         for (var j = 0; j < 4; j = j + 1) {
             for (var i = 0; i < 4; i = i + 1) {
                 let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
@@ -104,15 +103,13 @@ fn shadow_factor(p: vec3f, n: vec3f, owner: u32) -> f32 {
                 let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
                 let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
                 for (var c = 0; c < 4; c = c + 1) {
-                    let word = words[c];
-                    if (depth > stored[c] && (owner == 0u || (word & 0xffffffu) != owner)) {
+                    if (depth > stored[c] && (owner == 0u || words[c] != owner)) {
                         cover = cover + weight * bilinear[c];
-                        dark = max(dark, word >> 24u);
                     }
                 }
             }
         }
-        return 1.0 - min(f32(dark) / 255.0 * shadow.params.x, 1.0) * (cover / total) * away;
+        return 1.0 - shadow.params.x * (cover / total) * away;
     }
     return 1.0;
 }

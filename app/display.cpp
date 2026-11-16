@@ -171,10 +171,10 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "The shadows of characters and objects. original: the original's own shadows (a circle, a flattened "
         "model or a silhouette under the characters), exactly as the original. dynamic: an experiment, shadows "
         "cast from the shapes of the characters and objects along the scene's main light onto the places and "
-        "onto each other, in place of the original's, worked out at every pixel. Each shadow is as dark as the "
-        "original's shadow of the same character in that scene, and darkens what it falls on by the same share "
-        "everywhere. The places cast no shadows, since their painted light already holds them, and nothing "
-        "casts a shadow on itself. Works with both values of video.lighting. With the OpenGL graphics interface "
+        "onto each other, in place of the original's, worked out at every pixel. Every shadow is as dark as the "
+        "others, as dark as the original's shadows of the main characters in the story scenes, and darkens what "
+        "it falls on by the same share everywhere. The places cast no shadows, since their painted light already "
+        "holds them, and nothing casts a shadow on itself. Works with both values of video.lighting. With the OpenGL graphics interface "
         "the shadows stay the original's. Applies at the next frame.");
     now.description_key = "settings.video.shadow_quality";
     o->shadow_quality = describe(
@@ -186,8 +186,8 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.shadow_strength";
     o->shadow_strength = describe(
         zcfg_register_float(r, "video.shadow_strength", 1.0f, 0.0f, 2.0f, &now),
-        "With video.shadows dynamic: how dark the shadows are, as a share of the original's darkness. 1 is the "
-        "original's, 0 none, 2 twice as dark. Applies at the next frame.");
+        "With video.shadows dynamic: how dark the shadows are. 1 is the default, as dark as the original's shadows "
+        "of the main characters in the story scenes, 0 none, 2 twice as dark. Applies at the next frame.");
     now.description_key = "settings.video.shadow_softness";
     o->shadow_softness = describe(
         zcfg_register_float(r, "video.shadow_softness", 1.0f, 0.0f, 2.0f, &now),

@@ -435,7 +435,8 @@ union LayoutStore {
         struct ZrModel *modelTwin;
         struct ZrTextureSet *textureTwin;
         /* For the render services' own shadows (x1_nmlModelSetShadowCaster): whether the model
-         * casts, and the original's shadow kind and size of its actor or map unit. */
+         * casts, and the original's shadow kind and size of its actor or map unit, which say
+         * whether the original's shadow is there. */
         int shadowCaster;
         int shadowCasterKind;
         int shadowCasterSize;
@@ -476,9 +477,9 @@ void x1_nmlModelGetGblPosition(Vector4 *position);
 void x1_nmlModelSetMapShadowParts(int partId);
 void x1_nmlModelSetTexMap(int mode, int size, float weight);
 /* The port's: the model entered next casts the render services' own shadows (zr_scene_shadows,
- * ZR_SHADOWS_DYNAMIC), as dark as the original's shadow of the kind and size of its actor (an actor's
- * shadow_kind and shadowSize) or map unit (its texMapMode and texMapSize). Kind 0 is a caster without
- * a shadow of its own, which takes the size of the game mode's own shadows. */
+ * ZR_SHADOWS_DYNAMIC) wherever the original draws a shadow of the kind and size of its actor (an
+ * actor's shadow_kind and shadowSize) or map unit (its texMapMode and texMapSize). Kind 0 is a caster
+ * without a shadow of its own, which takes the size of the game mode's own shadows. */
 void x1_nmlModelSetShadowCaster(int kind, int size);
 /* Marks model fades for processing during the next render pass. */
 void x1_nmlModelSetFadeDoit(void);

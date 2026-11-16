@@ -235,10 +235,10 @@ enum {
     ZR_GPU_LIGHT_ADD_SKINNED = 1 << 2, /* the programs of the skinned ADD_ENV family */
     ZR_GPU_LIGHT_FRONT = 1 << 3,       /* the front face programs of the rigid ADD family */
     /* The shadow map (zr_gpu_shadow_receive) darkens the draw: its finished color (after the texture
-     * function and the fog) is multiplied at each pixel by 1 - c d, with d the darkness of the casters
-     * that the map holds between the pixel and the light, the darkest of them, times the strength and
-     * at most 1, and c the share of the filter's samples they cover. Samples whose caster is the
-     * receiver's own object (shadow_owner) count as lit. */
+     * function and the fog) is multiplied at each pixel by 1 - c d, with d the darkness of the shadows
+     * (ZrGpuShadowReceive.darkness) and c the share of the filter's samples in which a caster stands
+     * between the pixel and the light. Samples whose caster is the receiver's own object
+     * (shadow_owner) count as lit. */
     ZR_GPU_LIGHT_SHADOW = 1 << 4
 };
 typedef struct ZrGpuLighting {
@@ -584,11 +584,10 @@ int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t si
 /* ---- Shadow maps ----
  * The depth of the scene seen from a directional light, in up to ZR_GPU_SHADOW_CASCADES layers of
  * one texture (cascades: each covers a part of the view at its own scale), with the object the
- * nearest caster of each texel belongs to and its darkness in a second texture of the same layers
- * (bits 0 to 23 the owner, bits 24 to 31 the darkness in 255ths), drawn by depth passes of their own
- * before the frame's passes, and read by the draws with a lighting record (ZrGpuLighting) of the
- * same encode, which darken where a caster stands between a pixel and the light. Never on the
- * OpenGL path. */
+ * nearest caster of each texel belongs to in a second texture of the same layers, drawn by depth
+ * passes of their own before the frame's passes, and read by the draws with a lighting record
+ * (ZrGpuLighting) of the same encode, which darken where a caster stands between a pixel and the
+ * light. Never on the OpenGL path. */
 enum { ZR_GPU_SHADOW_CASCADES = 4 };
 
 /* A caster's vertex in the buffers its draws read (zr_gpu_buffer_create_for with
@@ -610,10 +609,8 @@ typedef struct ZrGpuShadowItem {
     uint32_t bone_count; /* 0 for a rigid block */
     uint32_t joint_mode; /* joints per vertex: 1, 2 or 4 (the scene's rules of each), 0 for none */
     uint32_t flags;      /* ZR_GPU_SHADOW_ */
-    uint32_t owner;      /* the object the caster belongs to, 0 for none, below 1 << 24 */
-    /* The share of a receiver's color its shadow takes away, 0 to 1 (ZR_GPU_LIGHT_SHADOW). */
-    float darkness;
-    uint32_t unused[2];
+    uint32_t owner;      /* the object the caster belongs to, 0 for none */
+    uint32_t unused[3];
 } ZrGpuShadowItem;
 
 /* One caster draw: its item, the cascade it is drawn into, and for a draw cut by its texture's alpha
@@ -632,14 +629,15 @@ typedef struct ZrGpuShadowDraw {
  * Gaussian), 0 for a single sample. direction points from a surface toward the light. view: the
  * camera's view axis, and in lane w minus its product with the camera's position, so that a point's
  * depth in the view is view . p + w. The shadows fade out from the depth fade[0] to fade[1], where
- * they end. strength scales the casters' darkness (ZR_GPU_LIGHT_SHADOW). */
+ * they end. darkness: the share of a receiver's color a shadow takes away, 0 to 1
+ * (ZR_GPU_LIGHT_SHADOW). */
 typedef struct ZrGpuShadowReceive {
     float matrix[ZR_GPU_SHADOW_CASCADES][16];
     float texel[ZR_GPU_SHADOW_CASCADES][4];
     float direction[4];
     float view[4];
     float fade[4]; /* lanes 2 and 3 unused */
-    float strength;
+    float darkness;
     float cascades; /* the number in use, 0 for none */
     float size;     /* texels along a side */
     float unused;

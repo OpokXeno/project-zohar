@@ -4655,6 +4655,9 @@ const float kShadowSplit = 0.5f;
 const float kShadowReach = 400.0f;
 const float kShadowNormalOffset = 1.5f;
 const float kShadowDepthBias = 1.0f;
+/* The share of a receiver's color a shadow takes away at a strength of 1, the same for every
+ * caster: 45 / 128, the darkness of the principals' shadows in the original's events. */
+const float kShadowDarkness = 45.0f / 128.0f;
 /* The spacing of the filter's samples at a softness of 1: kShadowSoftTexels texels of a map of
  * kShadowSoftSize texels along a side, so that the edges are as wide in the world at every size. */
 const float kShadowSoftTexels = 1.25f;
@@ -4906,7 +4909,7 @@ int zr_scene_shadow_cull(ZrFrame *f, const ZrCullBlock *block) {
     return scene.shadow.open && block ? shadow_mask(scene.shadow, block->sphere) : 0;
 }
 
-void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4], float darkness) {
+void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4]) {
     Scene &scene = *scene_of(f);
     Scene::ShadowPass &sp = scene.shadow;
     if (!sp.open || !item || !sphere)
@@ -4964,7 +4967,6 @@ void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere
         sp.owners.push_back(item->owner);
         record.owner = static_cast<uint32_t>(sp.owners.size());
     }
-    record.darkness = !(darkness > 0.0f) ? 0.0f : darkness > 1.0f ? 1.0f : darkness;
     const uint32_t item_index = static_cast<uint32_t>(out.items.size());
     out.items.push_back(record);
 
@@ -5071,7 +5073,7 @@ void zr_scene_shadow_end(ZrFrame *f) {
     receive.view[3] = sp.view[3];
     receive.fade[0] = sp.distance * (1.0f - kShadowFade);
     receive.fade[1] = sp.distance;
-    receive.strength = scene.shadow_strength;
+    receive.darkness = std::min(kShadowDarkness * scene.shadow_strength, 1.0f);
     receive.cascades = static_cast<float>(sp.count);
     receive.size = size;
     out.cascades = sp.count;

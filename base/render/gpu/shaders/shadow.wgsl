@@ -15,9 +15,10 @@ struct Record {
 struct Item {
     matrix: mat4x4f,
     bones: vec4u, // first matrix, count, joints per vertex, flags
-    owner: u32,     // the object the caster belongs to
-    darkness: f32,  // the share of a receiver's color its shadow takes away
-    unused: vec2u,
+    owner: u32, // the object the caster belongs to
+    unused_0: u32,
+    unused_1: u32,
+    unused_2: u32,
 }
 
 @group(0) @binding(0) var<storage, read> records: array<Record>;
@@ -40,7 +41,7 @@ struct VertexOut {
     @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) @interpolate(flat) record: u32,
-    // The texel's word of the owner texture: the owner in bits 0 to 23, the darkness in 255ths above.
+    // The texel's word of the owner texture: the caster's object.
     @location(2) @interpolate(flat) owner: u32,
 }
 
@@ -85,12 +86,11 @@ fn vs_shadow(in: VertexIn, @builtin(instance_index) index: u32) -> VertexOut {
     out.uv = vec2f((in.st.x + record.scroll.x) * record.window.x + record.window.y,
                    (in.st.y + record.scroll.y) * record.window.z + record.window.w);
     out.record = index;
-    let darkness = u32(round(clamp(item.darkness, 0.0, 1.0) * 255.0));
-    out.owner = (darkness << 24u) | (item.owner & 0xffffffu);
+    out.owner = item.owner;
     return out;
 }
 
-// An opaque caster: its object's number and its darkness into the owner texture beside its depth.
+// An opaque caster: its object's number into the owner texture beside its depth.
 @fragment
 fn fs_shadow(in: VertexOut) -> @location(0) u32 {
     return in.owner;

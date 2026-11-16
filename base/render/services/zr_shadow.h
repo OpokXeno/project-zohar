@@ -74,7 +74,7 @@ struct Frame {
 zr_shadow::Frame *zr_frame_shadow(ZrFrame *f);
 /* The context's arena bookkeeping, for the thread that builds frames. */
 zr_shadow::Arena &zr_context_shadow_arena(ZrContext *c);
-/* The shadow mode, the map's size, the scale of the casters' darkness and the softness of the
+/* The shadow mode, the map's size, the scale of the shadows' darkness and the softness of the
  * edges of the frames a context begins (zr_scene_set_shadows and its kin). */
 std::atomic<int> &zr_context_shadows(ZrContext *c);
 std::atomic<int> &zr_context_shadow_size(ZrContext *c);

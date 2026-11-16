@@ -1788,9 +1788,8 @@ static uint32_t nml_light_set_of(const NmlModelBlock *block, const LayoutStore *
 }
 
 /* The sphere of the block that the shadow pass hands its item to (nml_shadow_casters), or null
- * while the flush draws the views, and the darkness of its shadow. */
+ * while the flush draws the views. */
 static const float *s_pShadowSphere = 0;
-static float s_fShadowDarkness = 0.0f;
 
 /* The draw item of one program call of the block. */
 static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int blockIndex, int variant, int sides) {
@@ -1883,7 +1882,7 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
         return;
     }
     if (s_pShadowSphere != 0) {
-        zr_scene_shadow_draw(s_flush.frame, &item, s_pShadowSphere, s_fShadowDarkness);
+        zr_scene_shadow_draw(s_flush.frame, &item, s_pShadowSphere);
         return;
     }
     if (textureFamily && (status & NML_RENDER_TEXTURE_PASS)) {
@@ -1983,14 +1982,15 @@ static uint32_t nml_shadow_light_set(const LayoutStore *layout) {
 }
 
 /*
- * The share of a receiver's color that a caster's shadow takes away, the original's darkness of the
- * shadow of its kind, size / 128 with the size as the original weighs it for that kind: the circles
- * and the volumes of the actors (kinds 1 to 4) at their size, the projected silhouettes (5, 6 and
- * 10) by the fade with the distance, the flattened model (7) by the transparency and the fog, the
- * projected circle (8) dropped where the fade ends, the circle on the floor (9) by the transparency.
- * A caster without a shadow of its own (kind 0) takes the game mode's size by its transparency.
+ * Whether a caster's entry casts in this frame: whether the original's shadow of its kind is there,
+ * with the size as the original weighs it for that kind above 0: the circles and the volumes of the
+ * actors (kinds 1 to 4) at their size, the projected silhouettes (5, 6 and 10) by the fade with the
+ * distance, the flattened model (7) by the transparency and the fog, the projected circle (8)
+ * dropped where the fade ends, the circle on the floor (9) by the transparency. A caster without a
+ * shadow of its own (kind 0) takes the game mode's size by its transparency. Every shadow that is
+ * there is as dark as the others (zr_scene_shadow_draw).
  */
-static float nml_shadow_darkness(const LayoutStore *layout, int viewport) {
+static int nml_shadow_present(const LayoutStore *layout, int viewport) {
     float size = (float)layout->fields.shadowCasterSize;
 
     switch (layout->fields.shadowCasterKind) {
@@ -2014,10 +2014,7 @@ static float nml_shadow_darkness(const LayoutStore *layout, int viewport) {
     case 9: size *= layout->fields.circleShadowScale; break;
     default: size *= layout->fields.transparency; break;
     }
-    if (!(size > 0.0f)) {
-        return 0.0f;
-    }
-    return size >= 128.0f ? 1.0f : size / 128.0f;
+    return size > 0.0f;
 }
 
 /* One block of the shadow pass: the item of the program its pass in the picture calls first, handed
@@ -2043,9 +2040,9 @@ static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alph
     } else if ((block->flags & 0x100) || (status & 0x200) || (block->flags & 0x200)) {
         row = 2;
     }
-    if (nml_program(block, layout, s_flush.family, row, &variant, &sides)) {
+    if (nml_shadow_present(layout, s_flush.viewport) &&
+        nml_program(block, layout, s_flush.family, row, &variant, &sides)) {
         s_pShadowSphere = &sphere->x;
-        s_fShadowDarkness = nml_shadow_darkness(layout, s_flush.viewport);
         nml_draw_program(block, layout, blockIndex, variant, sides);
         s_pShadowSphere = 0;
     }
