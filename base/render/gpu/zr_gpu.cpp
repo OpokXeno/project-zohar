@@ -1401,6 +1401,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     int span_slot = -1; /* the slot of a span begun in this encode */
     bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
     bool lighting_bound = false;
+    bool bound_lit = false; /* the bound pipeline lights each pixel (its layout is the lit one) */
     for (const Cmd &cmd : d->commands) {
         switch (cmd.type) {
         case CmdType::PassBegin: {
@@ -1500,7 +1501,13 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         case CmdType::Draw: {
             if (cmd.pipeline->pipeline != bound_pipeline) {
                 wgpuRenderPassEncoderSetPipeline(pass, cmd.pipeline->pipeline);
+                /* Immediate data does not outlive a change of the pipeline layout (the draw layout
+                 * and the layout of the draws lit per pixel): the next draw sets its parameters
+                 * again, even when they are those of the draw before. */
+                if (d->immediates && bound_pipeline && cmd.pipeline->lit != bound_lit)
+                    uniform_known = false;
                 bound_pipeline = cmd.pipeline->pipeline;
+                bound_lit = cmd.pipeline->lit;
                 stats.pipeline_sets++;
             }
             /* A pipeline whose mask test is off and that keeps or inverts the bit does not read

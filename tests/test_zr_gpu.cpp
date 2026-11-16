@@ -593,6 +593,34 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* ---- A draw lit per pixel between draws of the plain program with the same parameters: each
+     * pipeline layout gets its parameters, also when they repeat those of the draw before ---- */
+    if (zr_gpu_lighting_supported(dev)) {
+        begin(0, 0, 0, 1);
+        ZrGpuLighting record = {};
+        record.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
+        for (int c = 0; c < 3; c++)
+            record.material[c] = 1.0f;
+        const uint32_t first_record = zr_gpu_lighting(dev, &record, 1);
+        ZrGpuDrawParams plain_params = default_params();
+        ZrGpuDrawParams lit_params = plain_params;
+        lit_params.lighting = first_record + 1;
+        ZrGpuPipelineDesc lit_desc = base_desc();
+        lit_desc.lighting = 1;
+        std::vector<ZrGpuVertex> left, middle, right;
+        quad(left, 0, 0, 20, H, 0, 255, 0, 0, 128);
+        quad(middle, 20, 0, 40, H, 0, 0, 255, 0, 128);
+        quad(right, 40, 0, W, H, 0, 0, 0, 255, 128);
+        draw(base_desc(), left, nullptr, &plain_params);
+        draw(lit_desc, middle, nullptr, &lit_params);
+        draw(base_desc(), right, nullptr, &plain_params);
+        zr_gpu_pass_end(dev);
+        read();
+        ZTEST_CHECK(near(10, 32, 255, 0, 0));
+        ZTEST_CHECK(near(30, 32, 0, 255, 0));
+        ZTEST_CHECK(near(50, 32, 0, 0, 255));
+    }
+
     /* ---- The upload rate measured at creation reaches the counters ---- */
     {
         zr_gpu_flush(dev);
