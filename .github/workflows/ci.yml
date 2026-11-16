@@ -1,9 +1,10 @@
 name: ci
 
-# Started by hand from the Actions page, or by a pull request. A push alone starts nothing.
+# Started only by a tag pushed to the repository. A push of commits starts nothing.
 on:
-  workflow_dispatch:
-  pull_request:
+  push:
+    tags:
+      - '**'
 
 concurrency:
   group: ci-${{ github.ref }}
