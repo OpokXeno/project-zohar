@@ -1,6 +1,6 @@
 # Project Zohar documentation
 
-Project Zohar is an unofficial PC port of the three Xenosaga games: *Xenosaga Episode I: Der Wille zur Macht*, *Episode II: Jenseits von Gut und Böse* and *Episode III: Also sprach Zarathustra*. The project makes programs of them for Linux, Windows and macOS that run without emulating that console. The game runs as ordinary compiled code on the computer's own processor and draws through a modern graphics interface. These pages call the games Episode I, II and III, and call the PlayStation 2 the console.
+Project Zohar is an unofficial PC port of the three main Xenosaga games: *Xenosaga Episode I: Der Wille zur Macht*, *Episode II: Jenseits von Gut und Böse* and *Episode III: Also sprach Zarathustra*. The project makes programs of them for Linux, Windows and macOS that run without emulating the Playstation 2. These pages call the games Episode I, II and III, and call the PlayStation 2 the console.
 
 The three games share one base and one program. The base is the code that every game stands on: memory, threads, files, settings, input, sound, rendering, movies, saves, disc reading and the debug panels. The program, `zohar`, is the executable a player starts. It holds the base and the game modules, where a game module is the code of one game, and runs one game at a time.
 
