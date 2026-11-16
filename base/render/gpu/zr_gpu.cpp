@@ -2118,8 +2118,11 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         }
         if (d->lit_shader)
             wgpuShaderModuleRelease(d->lit_shader);
+        /* Released once: the blank shadow map's destruction below releases a group made with it. */
         if (d->lighting_group)
             wgpuBindGroupRelease(d->lighting_group);
+        d->lighting_group = nullptr;
+        d->lighting_group_map = nullptr;
         if (d->lighting_buffer)
             wgpuBufferRelease(d->lighting_buffer);
         if (d->lit_layout)
