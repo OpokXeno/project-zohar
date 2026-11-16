@@ -57,30 +57,31 @@ const ImVec4 kChangedColor(0.55f, 0.80f, 1.0f, 1.0f);
 struct SectionRule {
     const char *key, *section;
 };
-const char *const kSectionOrder[] = {"window", "picture", "timing", "graphics", "advanced"};
+const char *const kSectionOrder[] = {"window", "picture", "graphics", "advanced"};
 const SectionRule kSections[] = {
     {"video.window_mode", "window"},
-    {"video.display", "window"},
     {"video.exclusive_resolution", "window"},
-    {"video.window_width", "window"},
-    {"video.window_height", "window"},
     {"video.pause_unfocused", "window"},
     {"video.resolution", "picture"},
-    {"video.scale", "picture"},
-    {"video.integer_aspect", "picture"},
-    {"video.filter", "picture"},
-    {"video.line_blend", "picture"},
-    {"video.field_rate", "timing"},
-    {"video.frame_limiter", "timing"},
-    {"video.vsync", "timing"},
+    {"video.vsync", "picture"},
+    {"video.frame_limiter", "picture"},
     {"video.lighting", "graphics"},
     {"video.shadows", "graphics"},
     {"video.shadow_quality", "graphics"},
     {"video.shadow_strength", "graphics"},
     {"video.shadow_softness", "graphics"},
+    {"video.filter", "advanced"},
+    {"video.line_blend", "advanced"},
+    {"video.field_rate", "advanced"},
     {"video.vertex_stage", "advanced"},
     {"video.backend", "advanced"},
 };
+
+/* Settings the view leaves out: the window's place and size and the display it was on, which the
+ * program keeps by itself at exit, and the way the picture fills the window, whose default suits
+ * every display. They stay in the settings file and on the command line. */
+const char *const kUnlisted[] = {"video.window_width", "video.window_height", "video.window_x",   "video.window_y",
+                                 "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect"};
 
 /* An option that only acts under one choice of another option. */
 struct EnableRule {
@@ -88,9 +89,6 @@ struct EnableRule {
 };
 const EnableRule kEnableRules[] = {
     {"video.exclusive_resolution", "video.window_mode", "exclusive"},
-    {"video.window_width", "video.window_mode", "windowed"},
-    {"video.window_height", "video.window_mode", "windowed"},
-    {"video.integer_aspect", "video.scale", "integer"},
     {"video.shadow_quality", "video.shadows", "dynamic"},
     {"video.shadow_strength", "video.shadows", "dynamic"},
     {"video.shadow_softness", "video.shadows", "dynamic"},
@@ -375,6 +373,14 @@ const char *settings_section_for(const ZcfgOption *o) {
     return starts_with(key, "video.") ? "advanced" : nullptr;
 }
 
+bool settings_option_listed(const ZcfgOption *o) {
+    for (const char *key : kUnlisted) {
+        if (!std::strcmp(key, zcfg_key(o)))
+            return false;
+    }
+    return true;
+}
+
 bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
     for (const EnableRule &rule : kEnableRules) {
         if (std::strcmp(rule.key, zcfg_key(o)) != 0)
@@ -547,7 +553,7 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
     auto shown_of = [&](const SettingsGroup &g) {
         std::vector<int> shown;
         for (size_t i = 0; i < g.options.size(); i++) {
-            if (!g.remapping && matches(g.options[i], search))
+            if (!g.remapping && settings_option_listed(g.options[i]) && matches(g.options[i], search))
                 shown.push_back(static_cast<int>(i));
         }
         return shown;

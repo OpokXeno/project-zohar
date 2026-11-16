@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(settings_apply_note(display.backend, false) == nullptr);
 
     /* ---- Labels, descriptions and choices in English ---- */
-    ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "Wait for the display (vsync)");
+    ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "VSync");
     ZTEST_CHECK_STR(ui_option_label(game_bool).c_str(), "game.test.fix.a"); /* no label: the key */
     ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
     ZTEST_CHECK(ui_option_description(game_float).empty());
@@ -140,15 +140,14 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_text_key(game_float).c_str(), "settings.game.test.limit.b");
 
     /* ---- Sections of a tab, and options that wait for another's choice ---- */
-    ZTEST_CHECK_STR(settings_section_for(display.vsync), "timing");
-    ZTEST_CHECK_STR(settings_section_for(display.window_x), "advanced"); /* not listed: the last section */
+    ZTEST_CHECK_STR(settings_section_for(display.vsync), "picture");
+    ZTEST_CHECK_STR(settings_section_for(display.display_name), "advanced"); /* not listed: the last section */
     ZTEST_CHECK(settings_section_for(ui.font) == nullptr);
-    ZTEST_CHECK(zstr_known("settings.section.timing") && zstr_known("settings.section.advanced"));
-    ZcfgOption *integer_aspect = zcfg_find(r, "video.integer_aspect");
-    ZTEST_CHECK(integer_aspect && !settings_option_enabled(r, integer_aspect));
-    zcfg_set_int(display.scale, ZR_SCALE_INTEGER);
-    ZTEST_CHECK(settings_option_enabled(r, integer_aspect));
-    zcfg_reset(display.scale);
+    ZTEST_CHECK(zstr_known("settings.section.picture") && zstr_known("settings.section.advanced"));
+    ZTEST_CHECK(!settings_option_listed(display.window_x) && !settings_option_listed(display.scale));
+    ZTEST_CHECK(settings_option_listed(display.vsync));
+    ZcfgOption *exclusive = zcfg_find(r, "video.exclusive_resolution");
+    ZTEST_CHECK(exclusive && !settings_option_enabled(r, exclusive));
     ZTEST_CHECK(settings_option_enabled(r, display.vsync));
 
     /* ---- Save at each change, at the next flush ---- */
@@ -235,7 +234,7 @@ int main(int argc, char **argv) {
     zcfg_set_string(language, "es");
     ZTEST_CHECK_STR(zstr_language(), "es");
     ZTEST_CHECK_STR(ui_text("launcher.play"), "Jugar");
-    ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "Esperar a la pantalla (vsync)");
+    ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "VSync");
     ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptativo");
     ZTEST_CHECK(contains(ui_option_description(display.scale), "Cómo llena la ventana"));
     ZTEST_CHECK_STR(ui_format("launcher.data_ready", {"12"}).c_str(), "Datos listos (12 archivos).");

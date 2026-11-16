@@ -45,10 +45,12 @@ struct SettingsGroup {
 /* The groups of the registry: display, interface, input, files, each game's, then the rest. */
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r);
 
-/* The section of its group's tab that an option is listed under ("window", "picture", "timing",
- * "graphics", "advanced": the title is the string settings.section.NAME), or null for a group
- * without sections. */
+/* The section of its group's tab that an option is listed under ("window", "picture", "graphics",
+ * "advanced": the title is the string settings.section.NAME), or null for a group without
+ * sections. */
 const char *settings_section_for(const ZcfgOption *o);
+/* False for an option the view does not show: the settings file and the command line set it. */
+bool settings_option_listed(const ZcfgOption *o);
 /* False for an option that does nothing under the present choice of another, such as the detail
  * of the dynamic shadows while the shadows are the original's. The view shows it greyed. */
 bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o);
