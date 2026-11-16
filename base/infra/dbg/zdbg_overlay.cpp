@@ -927,7 +927,7 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         ImGui::SetNextWindowSize(viewport->WorkSize);
         if (ImGui::Begin(o->single_panel.name.c_str(), nullptr,
                          ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                             ImGuiWindowFlags_NoSavedSettings))
+                             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoSavedSettings))
             o->single_panel.draw(o->single_panel.user);
         ImGui::End();
     } else if (o->visible && ImGui::BeginMainMenuBar()) {

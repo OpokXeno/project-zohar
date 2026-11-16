@@ -50,30 +50,67 @@ bool matches(const ZcfgOption *o, const std::string &search) {
            folded(ui_option_description(o)).find(search) != std::string::npos;
 }
 
-bool word_in(const std::string &list, const std::string &word) {
-    size_t at = 0;
-    while (at <= list.size()) {
-        size_t end = list.find(',', at);
-        if (end == std::string::npos)
-            end = list.size();
-        if (list.compare(at, end - at, word) == 0)
-            return true;
-        at = end + 1;
-    }
-    return false;
-}
-
 const ImVec4 kNoteColor(1.0f, 0.75f, 0.25f, 1.0f);
+const ImVec4 kChangedColor(0.55f, 0.80f, 1.0f, 1.0f);
 
-void draw_description(const ZcfgOption *o) {
-    std::string description = ui_option_description(o);
-    if (description.empty())
-        return;
-    ImGui::Indent();
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-    ImGui::TextWrapped("%s", description.c_str());
-    ImGui::PopStyleColor();
-    ImGui::Unindent();
+/* The sections of a group's tab, in the order shown, and the options of each in their order. */
+struct SectionRule {
+    const char *key, *section;
+};
+const char *const kSectionOrder[] = {"window", "picture", "timing", "graphics", "advanced"};
+const SectionRule kSections[] = {
+    {"video.window_mode", "window"},
+    {"video.display", "window"},
+    {"video.exclusive_resolution", "window"},
+    {"video.window_width", "window"},
+    {"video.window_height", "window"},
+    {"video.pause_unfocused", "window"},
+    {"video.resolution", "picture"},
+    {"video.scale", "picture"},
+    {"video.integer_aspect", "picture"},
+    {"video.filter", "picture"},
+    {"video.line_blend", "picture"},
+    {"video.field_rate", "timing"},
+    {"video.frame_limiter", "timing"},
+    {"video.vsync", "timing"},
+    {"video.lighting", "graphics"},
+    {"video.shadows", "graphics"},
+    {"video.shadow_quality", "graphics"},
+    {"video.shadow_strength", "graphics"},
+    {"video.shadow_softness", "graphics"},
+    {"video.vertex_stage", "advanced"},
+    {"video.backend", "advanced"},
+};
+
+/* An option that only acts under one choice of another option. */
+struct EnableRule {
+    const char *key, *controller, *choice;
+};
+const EnableRule kEnableRules[] = {
+    {"video.exclusive_resolution", "video.window_mode", "exclusive"},
+    {"video.window_width", "video.window_mode", "windowed"},
+    {"video.window_height", "video.window_mode", "windowed"},
+    {"video.integer_aspect", "video.scale", "integer"},
+    {"video.shadow_quality", "video.shadows", "dynamic"},
+    {"video.shadow_strength", "video.shadows", "dynamic"},
+    {"video.shadow_softness", "video.shadows", "dynamic"},
+};
+
+/* The place of an option in its tab: its section's place, then its place in the section. */
+int section_rank(const ZcfgOption *o, int *within) {
+    const char *section = settings_section_for(o);
+    *within = static_cast<int>(sizeof(kSections) / sizeof(kSections[0]));
+    if (!section)
+        return 0;
+    for (int i = 0; i < *within; i++) {
+        if (!std::strcmp(kSections[i].key, zcfg_key(o)))
+            *within = i;
+    }
+    for (int i = 0; i < static_cast<int>(sizeof(kSectionOrder) / sizeof(kSectionOrder[0])); i++) {
+        if (!std::strcmp(kSectionOrder[i], section))
+            return i;
+    }
+    return 0;
 }
 
 bool draw_language(ZcfgOption *o, const std::string &label) {
@@ -125,10 +162,24 @@ bool draw_display(ZcfgRegistry *r, ZcfgOption *o, const std::string &label) {
     return changed;
 }
 
-/* One option as its widget, with its notes and its description. */
+/* One option as a row of its tab's table: its label and its widget. The row pointed at, or the
+ * one the keyboard or a gamepad is on, is the one the help strip describes. */
 void draw_option(SettingsView *v, ZcfgOption *o, int index) {
-    std::string label = ui_option_label(o) + "###" + zcfg_key(o);
+    std::string label = std::string("##") + zcfg_key(o);
     ImGui::PushID(index);
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::BeginDisabled(!settings_option_enabled(v->registry, o));
+    ImGui::AlignTextToFramePadding();
+    bool changed = !zcfg_is_default(o);
+    if (changed)
+        ImGui::PushStyleColor(ImGuiCol_Text, kChangedColor);
+    ImGui::TextWrapped("%s", ui_option_label(o).c_str());
+    if (changed)
+        ImGui::PopStyleColor();
+    bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(-FLT_MIN);
     switch (settings_widget_for(o)) {
     case SETTINGS_WIDGET_CHECKBOX: {
         bool value = zcfg_get_bool(o);
@@ -168,7 +219,7 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index) {
         double min = 0, max = 0;
         zcfg_range(o, &min, &max);
         float value = zcfg_get_float(o);
-        if (ImGui::SliderFloat(label.c_str(), &value, static_cast<float>(min), static_cast<float>(max)))
+        if (ImGui::SliderFloat(label.c_str(), &value, static_cast<float>(min), static_cast<float>(max), "%.2f"))
             zcfg_set_float(o, value);
         break;
     }
@@ -189,28 +240,104 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index) {
     case SETTINGS_WIDGET_DISPLAY: draw_display(v->registry, o, label); break;
     case SETTINGS_WIDGET_REMAPPING: break;
     }
-    ImGui::SetItemTooltip("%s", ui_format("settings.key_in_file", {zcfg_key(o)}).c_str());
-    if (v->in_session && !std::strcmp(zcfg_key(o), "video.vertex_stage") && display_vertex_stage_replaced()) {
-        ImGui::Indent();
-        ImGui::PushStyleColor(ImGuiCol_Text, kNoteColor);
-        ImGui::TextWrapped("%s", ui_text("settings.note.vertex_stage_replaced"));
-        ImGui::PopStyleColor();
-        ImGui::Unindent();
+    if (hovered || ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemActive())
+        v->pointed = o;
+    if (ImGui::IsItemFocused())
+        v->focused = o;
+    ImGui::EndDisabled();
+    ImGui::PopID();
+}
+
+int index_of(const SettingsView *v, const ZcfgOption *o) {
+    int index = 0;
+    while (index < zcfg_count(v->registry) && zcfg_at(v->registry, index) != o)
+        index++;
+    return index;
+}
+
+/* The options of one group as rows, under the titles of their sections, and the button that
+ * takes the whole group back to its defaults. */
+void draw_group(SettingsView *v, const SettingsGroup &g, const std::vector<int> &shown) {
+    std::vector<int> order = shown;
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        int wa = 0, wb = 0;
+        int ra = section_rank(g.options[static_cast<size_t>(a)], &wa);
+        int rb = section_rank(g.options[static_cast<size_t>(b)], &wb);
+        return ra != rb ? ra < rb : wa < wb;
+    });
+    const char *section = nullptr;
+    bool table = false;
+    for (size_t n = 0; n < order.size(); n++) {
+        ZcfgOption *o = g.options[static_cast<size_t>(order[n])];
+        const char *now = settings_section_for(o);
+        bool new_section = now && (!section || std::strcmp(now, section) != 0);
+        if (new_section || !table) {
+            if (table)
+                ImGui::EndTable();
+            section = now;
+            if (new_section)
+                ImGui::SeparatorText(ui_text((std::string("settings.section.") + now).c_str()));
+            table = ImGui::BeginTable("##options", 2, ImGuiTableFlags_SizingStretchProp);
+            if (!table)
+                break;
+            ImGui::TableSetupColumn("##label", ImGuiTableColumnFlags_WidthStretch, 0.42f);
+            ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch, 0.58f);
+        }
+        ImGui::PushID(static_cast<int>(n));
+        draw_option(v, o, index_of(v, o));
+        ImGui::PopID();
     }
-    if (const char *note = settings_apply_note(o, v->in_session)) {
+    if (table)
+        ImGui::EndTable();
+    bool any_changed = false;
+    for (ZcfgOption *o : g.options)
+        any_changed = any_changed || !zcfg_is_default(o);
+    ImGui::Spacing();
+    ImGui::BeginDisabled(!any_changed);
+    if (ImGui::Button(ui_text("settings.defaults"))) {
+        for (ZcfgOption *o : g.options) {
+            if (!zcfg_is_default(o))
+                zcfg_reset(o);
+        }
+    }
+    ImGui::EndDisabled();
+}
+
+/* The help strip under the options: the label, the key in the settings file, the notes and the
+ * description of the option last pointed at. */
+void draw_help(SettingsView *v) {
+    ImGui::BeginChild("##help", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    const ZcfgOption *o = v->help;
+    if (!o) {
+        ImGui::TextDisabled("%s", ui_text("settings.help.hint"));
+        ImGui::EndChild();
+        return;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, kChangedColor);
+    ImGui::TextUnformatted(ui_option_label(o).c_str());
+    ImGui::PopStyleColor();
+    if (ui_option_label(o) != zcfg_key(o)) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", zcfg_key(o));
+    }
+    int index = index_of(v, o);
+    const char *note = settings_apply_note(o, v->in_session);
+    if (note) {
         /* A value changed since the start waits, and says so more plainly. */
         bool changed =
             index < static_cast<int>(v->values_at_start.size()) && v->values_at_start[index] != value_text(o);
         if (changed && zcfg_apply(o) == ZCFG_APPLY_RESTART)
             note = "settings.note.restart_pending";
-        ImGui::Indent();
+    }
+    if (v->in_session && !std::strcmp(zcfg_key(o), "video.vertex_stage") && display_vertex_stage_replaced())
+        note = "settings.note.vertex_stage_replaced";
+    if (note) {
         ImGui::PushStyleColor(ImGuiCol_Text, kNoteColor);
         ImGui::TextWrapped("%s", ui_text(note));
         ImGui::PopStyleColor();
-        ImGui::Unindent();
     }
-    draw_description(o);
-    ImGui::PopID();
+    ImGui::TextWrapped("%s", ui_option_description(o).c_str());
+    ImGui::EndChild();
 }
 
 } // namespace
@@ -237,6 +364,26 @@ SettingsWidget settings_widget_for(const ZcfgOption *o) {
                    : SETTINGS_WIDGET_INPUT_FLOAT;
     default: return SETTINGS_WIDGET_TEXT;
     }
+}
+
+const char *settings_section_for(const ZcfgOption *o) {
+    const char *key = zcfg_key(o);
+    for (const SectionRule &rule : kSections) {
+        if (!std::strcmp(rule.key, key))
+            return rule.section;
+    }
+    return starts_with(key, "video.") ? "advanced" : nullptr;
+}
+
+bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
+    for (const EnableRule &rule : kEnableRules) {
+        if (std::strcmp(rule.key, zcfg_key(o)) != 0)
+            continue;
+        const ZcfgOption *controller = zcfg_find(r, rule.controller);
+        const char *choice = controller ? zcfg_enum_name(controller, zcfg_get_int(controller)) : nullptr;
+        return !choice || !std::strcmp(choice, rule.choice);
+    }
+    return true;
 }
 
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
@@ -369,36 +516,23 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
         v->strings_for = zcfg_count(v->registry);
         ui_register_option_strings(v->registry); /* options registered since, such as a new gamepad model's */
     }
-    ImGui::TextWrapped("%s", ui_text(v->in_session ? "settings.intro.session" : "settings.intro.launcher"));
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##search", ui_text("settings.search"), v->search, sizeof(v->search));
     std::string search = folded(v->search);
     int result = settings_autosave_result(v->autosave);
-    if (result != Z_ERROR_NOT_FOUND) {
-        ImGui::PushStyleColor(ImGuiCol_Text,
-                              result == Z_OK ? ImGui::GetStyle().Colors[ImGuiCol_TextDisabled] : kNoteColor);
-        ImGui::TextWrapped("%s", ui_text(result == Z_OK ? "settings.saved" : "settings.save_failed"));
+    if (result != Z_ERROR_NOT_FOUND && result != Z_OK) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kNoteColor);
+        ImGui::TextWrapped("%s", ui_text("settings.save_failed"));
         ImGui::PopStyleColor();
     }
+    const ImGuiStyle &style = ImGui::GetStyle();
+    float help_height = ImGui::GetTextLineHeightWithSpacing() * 5.0f + style.WindowPadding.y * 2.0f;
+    float body_height = -(help_height + style.ItemSpacing.y);
+    v->pointed = v->focused = nullptr;
     std::vector<SettingsGroup> groups = settings_groups(v->registry);
-    for (const SettingsGroup &g : groups) {
-        std::vector<int> shown;
-        for (size_t i = 0; i < g.options.size(); i++) {
-            if (!g.remapping && matches(g.options[i], search))
-                shown.push_back(static_cast<int>(i));
-        }
-        bool title_matches = folded(g.title).find(search) != std::string::npos;
-        if (!search.empty() && shown.empty() && !(g.remapping && title_matches))
-            continue;
-        if (v->draws == 0 && word_in(v->open, g.id))
-            ImGui::SetNextItemOpen(true);
-        if (!search.empty())
-            ImGui::SetNextItemOpen(true);
-        if (!ImGui::CollapsingHeader((g.title + "###group." + g.id).c_str()))
-            continue;
-        /* Opened from the command line: brought to the top once its place is known. */
-        if (v->draws == 1 && word_in(v->open, g.id) && v->open.find(',') == std::string::npos)
-            ImGui::SetScrollHereY(0.0f);
+    /* The first group named at the start is the tab shown first. */
+    std::string first_open = v->open.substr(0, v->open.find(','));
+    auto draw_body = [&](const SettingsGroup &g, const std::vector<int> &shown) {
         ImGui::PushID(g.id.c_str());
         if (g.remapping) {
             if (v->input)
@@ -406,27 +540,49 @@ void settings_view_draw(SettingsView *v, uint64_t now_ns) {
             else
                 ImGui::TextDisabled("%s", ui_text("settings.input.unavailable"));
         } else {
-            for (int i : shown) {
-                ZcfgOption *o = g.options[static_cast<size_t>(i)];
-                int index = 0;
-                while (index < zcfg_count(v->registry) && zcfg_at(v->registry, index) != o)
-                    index++;
-                draw_option(v, o, index);
-            }
-            bool any_changed = false;
-            for (ZcfgOption *o : g.options)
-                any_changed = any_changed || !zcfg_is_default(o);
-            ImGui::BeginDisabled(!any_changed);
-            if (ImGui::Button(ui_text("settings.defaults"))) {
-                for (ZcfgOption *o : g.options) {
-                    if (!zcfg_is_default(o))
-                        zcfg_reset(o);
-                }
-            }
-            ImGui::EndDisabled();
+            draw_group(v, g, shown);
         }
         ImGui::PopID();
+    };
+    auto shown_of = [&](const SettingsGroup &g) {
+        std::vector<int> shown;
+        for (size_t i = 0; i < g.options.size(); i++) {
+            if (!g.remapping && matches(g.options[i], search))
+                shown.push_back(static_cast<int>(i));
+        }
+        return shown;
+    };
+    if (!search.empty()) {
+        /* A search shows what it finds in every group, one below the other. */
+        ImGui::BeginChild("##found", ImVec2(0, body_height));
+        for (const SettingsGroup &g : groups) {
+            std::vector<int> shown = shown_of(g);
+            bool title_matches = folded(g.title).find(search) != std::string::npos;
+            if (shown.empty() && !(g.remapping && title_matches))
+                continue;
+            ImGui::SeparatorText(g.title.c_str());
+            draw_body(g, shown);
+        }
+        ImGui::EndChild();
+    } else if (ImGui::BeginTabBar("##groups", ImGuiTabBarFlags_FittingPolicyScroll)) {
+        for (const SettingsGroup &g : groups) {
+            ImGuiTabItemFlags flags = v->draws == 0 && g.id == first_open ? ImGuiTabItemFlags_SetSelected : 0;
+            if (!ImGui::BeginTabItem((g.title + "###group." + g.id).c_str(), nullptr, flags))
+                continue;
+            ImGui::BeginChild("##tab", ImVec2(0, body_height));
+            draw_body(g, shown_of(g));
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
     }
+    /* The pointer wins, and the keyboard or a gamepad moves the help when it moves on. */
+    if (v->pointed)
+        v->help = v->pointed;
+    else if (v->focused && v->focused != v->last_focused)
+        v->help = v->focused;
+    v->last_focused = v->focused;
+    draw_help(v);
     v->draws++;
 }
 

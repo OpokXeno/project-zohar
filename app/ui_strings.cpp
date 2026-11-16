@@ -24,10 +24,11 @@ const ZstrEntry kStrings[] = {
     /* ---- The launcher ---- */
     {"launcher.data_ready", "Data ready ({1} files)."},
     {"launcher.play", "Play"},
-    {"launcher.no_data",
-     "No data yet. Choose your own disc of this game ({1}): an image file (iso, chd, cso, zso) or a folder with "
-     "the disc's files."},
+    {"launcher.no_data", "Choose your own disc of this game ({1}) to convert its data."},
     {"launcher.disc", "Disc"},
+    {"launcher.disc_hint", "Image file (iso, chd, cso, zso) or folder with the disc's files"},
+    {"launcher.data", "Game data"},
+    {"launcher.saves.need_data", "Convert the game's data first."},
     {"launcher.browse", "Browse"},
     {"launcher.disc_dialog", "Disc image"},
     {"launcher.convert", "Convert"},
@@ -45,9 +46,7 @@ const ZstrEntry kStrings[] = {
      "Stopped while building the render pack. The data read from the disc is kept, and the render pack is "
      "built again from the beginning."},
     {"launcher.convert.render_failed", "The render pack could not be built:"},
-    {"launcher.no_render_pack",
-     "The data read from the disc is ready, but the render pack (pictures, fonts and models prepared for "
-     "drawing) is missing. Build it to play."},
+    {"launcher.no_render_pack", "The render pack is missing. Build it to play."},
     {"launcher.build_render_pack", "Build the render pack"},
     {"launcher.settings", "Settings"},
     {"launcher.about", "About"},
@@ -108,18 +107,16 @@ const ZstrEntry kStrings[] = {
 
     /* ---- The settings view and the in-game settings page ---- */
     {"settings.page.title", "Settings"},
-    {"settings.page.hint",
-     "F2 or the guide button of a gamepad opens and closes this page. The game goes on running, and sees the pads "
-     "at rest while the page is open."},
-    {"settings.intro.launcher",
-     "The settings of every game. They take effect when a game starts, and in a running game on its settings page "
-     "(F2). Each change is saved at once, and the settings file describes each option too."},
-    {"settings.intro.session", "A change takes effect at once unless its note says otherwise, and is saved at once."},
+    {"settings.page.hint", "F2 or a gamepad's guide button closes this page. The game goes on running."},
     {"settings.search", "Search the settings"},
-    {"settings.saved", "Saved."},
+    {"settings.help.hint", "Point at a setting to read what it does. Every change is saved at once."},
+    {"settings.section.window", "Window"},
+    {"settings.section.picture", "Picture"},
+    {"settings.section.timing", "Timing"},
+    {"settings.section.graphics", "Graphics"},
+    {"settings.section.advanced", "Advanced"},
     {"settings.save_failed", "The settings file cannot be written."},
     {"settings.defaults", "Back to the defaults"},
-    {"settings.key_in_file", "In the settings file: {1}"},
     {"settings.note.restart", "Read at start: a change applies at the next start."},
     {"settings.note.restart_pending", "Changed: the new value applies at the next start. This game keeps the old one."},
     {"settings.note.next_scene", "A change applies at the next scene."},
@@ -139,6 +136,10 @@ const ZstrEntry kStrings[] = {
     {"settings.display.absent", "not connected"},
 
     /* The labels of the options. Their descriptions come with the options. */
+    {"settings.game.x1.limit.battle_file_areas.label", "Larger battle file areas"},
+    {"settings.game.x1.fix.card_attack_palette.label", "Card game: fix the attack effect's colours"},
+    {"settings.game.x1.debug.menus.label", "The original's debug menus"},
+    {"settings.game.x1.debug.english.label", "Debug menus in English"},
     {"settings.video.window_mode.label", "Window mode"},
     {"settings.video.window_width.label", "Window width"},
     {"settings.video.window_height.label", "Window height"},

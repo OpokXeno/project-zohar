@@ -139,6 +139,18 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptive");
     ZTEST_CHECK_STR(ui_option_text_key(game_float).c_str(), "settings.game.test.limit.b");
 
+    /* ---- Sections of a tab, and options that wait for another's choice ---- */
+    ZTEST_CHECK_STR(settings_section_for(display.vsync), "timing");
+    ZTEST_CHECK_STR(settings_section_for(display.window_x), "advanced"); /* not listed: the last section */
+    ZTEST_CHECK(settings_section_for(ui.font) == nullptr);
+    ZTEST_CHECK(zstr_known("settings.section.timing") && zstr_known("settings.section.advanced"));
+    ZcfgOption *integer_aspect = zcfg_find(r, "video.integer_aspect");
+    ZTEST_CHECK(integer_aspect && !settings_option_enabled(r, integer_aspect));
+    zcfg_set_int(display.scale, ZR_SCALE_INTEGER);
+    ZTEST_CHECK(settings_option_enabled(r, integer_aspect));
+    zcfg_reset(display.scale);
+    ZTEST_CHECK(settings_option_enabled(r, display.vsync));
+
     /* ---- Save at each change, at the next flush ---- */
     char config[1024];
     ZTEST_CHECK_EQ(zp_path(ZP_PATH_CONFIG, config, sizeof(config)), Z_OK);

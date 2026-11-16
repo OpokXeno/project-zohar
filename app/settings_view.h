@@ -1,5 +1,6 @@
-/* The settings view: every option of the registry, grouped by its namespace, each with its
- * label, its description and a widget chosen by its type, choices and range. The launcher and the
+/* The settings view: every option of the registry, grouped by its namespace into tabs, each a
+ * row with its label and a widget chosen by its type, choices and range. A strip under the rows
+ * holds the description of the option pointed at, and a search lists what it finds in every group. The launcher and the
  * in-game settings page draw this same view, so that both show the same options. Custom widgets
  * stand in where a type alone says too little: the remapping screen for the input options, the
  * list of displays and the list of languages.
@@ -44,6 +45,14 @@ struct SettingsGroup {
 /* The groups of the registry: display, interface, input, files, each game's, then the rest. */
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r);
 
+/* The section of its group's tab that an option is listed under ("window", "picture", "timing",
+ * "graphics", "advanced": the title is the string settings.section.NAME), or null for a group
+ * without sections. */
+const char *settings_section_for(const ZcfgOption *o);
+/* False for an option that does nothing under the present choice of another, such as the detail
+ * of the dynamic shadows while the shadows are the original's. The view shows it greyed. */
+bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o);
+
 /* The key of the note shown with an option whose change waits: for the next start, or the next
  * scene. Null for an option that applies at once. in_session: the view is the in-game page. */
 const char *settings_apply_note(const ZcfgOption *o, bool in_session);
@@ -64,11 +73,14 @@ struct SettingsView {
     InputScreen input_screen;
     SettingsAutosave *autosave = nullptr; /* its result is shown, may be null */
     bool in_session = false;
-    std::string open; /* group ids to open at the first draw, comma separated */
+    std::string open; /* group ids named at the start, comma separated: the first is the tab shown */
     int draws = 0;
     char search[128] = "";
     std::vector<std::string> values_at_start; /* by option index, for the restart note */
     int strings_for = -1;                     /* the option count whose strings were added */
+    /* The option the help strip describes, and what chose it: the row pointed at in this draw,
+     * the row with the keyboard focus in this draw and in the one before. */
+    const ZcfgOption *help = nullptr, *pointed = nullptr, *focused = nullptr, *last_focused = nullptr;
 };
 void settings_view_init(SettingsView *v, ZcfgRegistry *r, InputRuntime *input, SettingsAutosave *autosave,
                         bool in_session);
