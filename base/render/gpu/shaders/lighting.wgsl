@@ -17,21 +17,24 @@ struct Lighting {
     specular_color: vec4f, // the specular color alone
     camera: vec4f,
     modes: vec4u,          // program, flags, point count, squarings
-    shadow: vec4u,         // the receiver's owner
+    shadow: vec4u,         // the receiver's owner (ZrGpuShadowItem.owner)
 }
 
 // The shadow map of the key light (ZrGpuShadowReceive of zr_gpu.h).
 struct ShadowReceive {
     matrix: array<mat4x4f, 4>,
-    texel: array<vec4f, 4>, // a texel's size in the world, the normal offset in texels, the depth bias
+    texel: array<vec4f, 4>, // a texel's size in the world, the normal offset in texels, the depth bias, the filter's spacing in texels
     direction: vec4f,       // toward the light
-    params: vec4f,          // strength, cascades, texels along a side, the share of a shadow of the own object
+    view: vec4f,            // a point's depth in the view is dot(view.xyz, p) + view.w
+    fade: vec4f,            // the depths where the shadows start to fade out and where they end
+    params: vec4f,          // strength, cascades, texels along a side, unused
 }
 
 @group(2) @binding(0) var<storage, read> lighting: array<Lighting>;
 @group(2) @binding(1) var<uniform> shadow: ShadowReceive;
 @group(2) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(2) @binding(3) var shadow_owner: texture_2d_array<u32>;
+@group(2) @binding(4) var shadow_sampler: sampler;
 
 const LIGHT_PROGRAM_LIGHT: u32 = 0u;
 const LIGHT_PROGRAM_HIGHLIGHT: u32 = 1u;
@@ -43,9 +46,10 @@ const LIGHT_POINTS: u32 = 1u;
 const LIGHT_ADD_RIGID: u32 = 2u;
 const LIGHT_ADD_SKINNED: u32 = 4u;
 const LIGHT_FRONT: u32 = 8u;
-const LIGHT_SHADOW_KEY: u32 = 16u;
-const LIGHT_SHADOW_DARKEN: u32 = 32u;
-const LIGHT_SHADOW_KEY_SHIFT: u32 = 8u;
+const LIGHT_SHADOW: u32 = 16u;
+// The weights of the filter's rows and columns of samples, at -1.5, -0.5, 0.5 and 1.5 spacings from
+// the point: a Gaussian of a deviation of one spacing.
+const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
 
 // The pixel's normal: the interpolated normal of its vertices brought to length 1, or none.
 fn lit_normal(in: VertexOutputs) -> vec3f {
@@ -56,49 +60,65 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
     return in.normal.xyz * inverseSqrt(square);
 }
 
-// The share of the key light that reaches the point p of a surface facing n: the first cascade that
-// holds the point, compared with the 4 x 4 texels around it and weighted as a 3 x 3 filter of
-// bilinear comparisons, with the point moved along its normal by a part of a texel that grows as
-// the surface turns away from the light and the depth moved toward the light by the cascade's bias.
-// A texel whose caster is the receiver's own object (owner, 0 for none) keeps the share self of its
-// shadow. 1 outside every cascade.
-fn shadow_visibility(p: vec3f, n: vec3f, owner: u32) -> f32 {
-    let count = u32(shadow.params.y);
+// The factor the shadow multiplies the finished color of the point p of a surface facing n by: the
+// first cascade that holds the point, read at 4 x 4 samples around it (texel.w texels apart, each a
+// bilinear comparison of the 2 x 2 texels around it, weighted as a Gaussian), with the point moved
+// along its normal by a part of a texel that grows as the surface turns away from the light and the
+// depth moved toward the light by the cascade's bias. A texel whose caster is the receiver's own
+// object (owner, 0 for none) counts as lit. 1 - c d, with c the weighted share of the samples in a
+// shadow and d the darkest of their casters times the strength, at most 1, and faded out toward the
+// depth in the view where the shadows end. 1 outside every cascade.
+fn shadow_factor(p: vec3f, n: vec3f, owner: u32) -> f32 {
+    let depth_in_view = dot(shadow.view.xyz, p) + shadow.view.w;
+    let away = clamp((shadow.fade.y - depth_in_view) / max(shadow.fade.y - shadow.fade.x, 1e-6), 0.0, 1.0);
+    if (away <= 0.0) {
+        return 1.0;
+    }
+    let count = min(u32(shadow.params.y), 4u);
     let size = shadow.params.z;
     let facing = clamp(dot(n, shadow.direction.xyz), 0.0, 1.0);
     let turned = sqrt(max(1.0 - facing * facing, 0.0));
-    for (var k = 0u; k < min(count, 4u); k = k + 1u) {
+    for (var k = 0u; k < count; k = k + 1u) {
         let texel = shadow.texel[k];
         let q = shadow.matrix[k] * vec4f(p + n * (texel.x * texel.y * (0.25 + turned)), 1.0);
         let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
-        let margin = 3.0 / size;
+        let margin = (1.5 * texel.w + 2.0) / size;
         if (any(uv < vec2f(margin)) || any(uv > vec2f(1.0 - margin)) || q.z > 1.0) {
             continue;
         }
         let depth = q.z - texel.z;
-        let at = uv * size - vec2f(0.5);
-        let base = vec2i(floor(at));
-        let f = at - floor(at);
-        let wx = array<f32, 4>(1.0 - f.x, 1.0, 1.0, f.x);
-        let wy = array<f32, 4>(1.0 - f.y, 1.0, 1.0, f.y);
-        var sum = 0.0;
-        for (var y = 0; y < 4; y = y + 1) {
-            for (var x = 0; x < 4; x = x + 1) {
-                let at = base + vec2i(x - 1, y - 1);
-                let stored = textureLoad(shadow_map, at, i32(k), 0);
-                let own = owner != 0u && textureLoad(shadow_owner, at, i32(k), 0).x == owner;
-                let dark = select(1.0, shadow.params.w, own);
-                sum = sum + select(wx[x] * wy[y] * (1.0 - dark), wx[x] * wy[y], depth <= stored);
+        var cover = 0.0;
+        var total = 0.0;
+        var dark = 0u;
+        for (var j = 0; j < 4; j = j + 1) {
+            for (var i = 0; i < 4; i = i + 1) {
+                let weight = SHADOW_WEIGHTS[i] * SHADOW_WEIGHTS[j];
+                total = total + weight;
+                let at = uv * size - vec2f(0.5) + (vec2f(f32(i), f32(j)) - vec2f(1.5)) * texel.w;
+                let corner = floor(at);
+                let f = at - corner;
+                // The 2 x 2 texels from corner on, gathered at the point they share: x (0, 1), y (1, 1),
+                // z (1, 0) and w (0, 0).
+                let point = (corner + vec2f(1.0)) / size;
+                let stored = textureGather(shadow_map, shadow_sampler, point, k);
+                let words = textureGather(0, shadow_owner, shadow_sampler, point, k);
+                let bilinear = vec4f((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
+                for (var c = 0; c < 4; c = c + 1) {
+                    let word = words[c];
+                    if (depth > stored[c] && (owner == 0u || (word & 0xffffffu) != owner)) {
+                        cover = cover + weight * bilinear[c];
+                        dark = max(dark, word >> 24u);
+                    }
+                }
             }
         }
-        return sum / 9.0;
+        return 1.0 - min(f32(dark) / 255.0 * shadow.params.x, 1.0) * (cover / total) * away;
     }
     return 1.0;
 }
 
-// The red, green and blue of the draw's program at one pixel, before the clamp. vis: the share of
-// the key light the shadow map lets through (ZR_GPU_LIGHT_SHADOW_KEY).
-fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f, vis: f32) -> vec3f {
+// The red, green and blue of the draw's program at one pixel, before the clamp.
+fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let program = lighting[i].modes.x;
     let flags = lighting[i].modes.y;
     // P.
@@ -117,13 +137,8 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f, vis: f32) -> vec3f {
                   weight.z * lighting[i].point_color[2].rgb) * lighting[i].material.w;
     }
     // D.
-    var w = vec3f(max(dot(n, lighting[i].direction[0].xyz), 0.0), max(dot(n, lighting[i].direction[1].xyz), 0.0),
+    let w = vec3f(max(dot(n, lighting[i].direction[0].xyz), 0.0), max(dot(n, lighting[i].direction[1].xyz), 0.0),
                   max(dot(n, lighting[i].direction[2].xyz), 0.0));
-    var key = vec3f(1.0);
-    if ((flags & LIGHT_SHADOW_KEY) != 0u) {
-        key[min((flags >> LIGHT_SHADOW_KEY_SHIFT) & 3u, 2u)] = vis;
-        w = w * key;
-    }
     let sum = (w.x * lighting[i].color[0].rgb + w.y * lighting[i].color[1].rgb) + w.z * lighting[i].color[2].rgb;
     let diffuse = sum * lighting[i].material.rgb + lighting[i].ambient.rgb;
     if (program == LIGHT_PROGRAM_LIGHT) {
@@ -146,9 +161,6 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f, vis: f32) -> vec3f {
             q = q * q;
         }
         power[k] = q;
-    }
-    if ((flags & LIGHT_SHADOW_KEY) != 0u) {
-        power = power * key;
     }
     let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
                 power.z * lighting[i].color[2].rgb;
@@ -194,33 +206,32 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f, vis: f32) -> vec3f {
 
 // The vertex data of draw_color with the color of the pixel's light in place of the vertices'.
 fn lit_vertex(in: VertexOutputs) -> VertexOut {
-    let c = in.base.rgb * 255.0;
+    var rgb = in.color.rgb * 255.0;
+    if (lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE) {
+        let c = in.base.rgb * 255.0;
+        rgb = clamp(lit_rgb(draw.light.x, lit_normal(in), in.world, c), vec3f(0.0), vec3f(255.0));
+    }
+    let color = vec4f(rgb / 255.0, in.color.a);
+    return VertexOut(in.position, in.uv, color, in.fog);
+}
+
+// The finished color of a pixel with a lighting record: draw_color of lit_vertex, multiplied by the
+// shadow (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at
+// the plane of the triangle, which faces the camera.
+fn lit_color(in: VertexOutputs) -> vec4f {
     // The plane of the triangle, outside the branches, where the derivatives are defined.
     let plane = cross(dpdy(in.world), dpdx(in.world));
+    let color = draw_color(lit_vertex(in));
     let record = lighting[draw.light.x];
-    let n = lit_normal(in);
-    // The shadow: at the surface's own normal, or where the vertices have none at the plane of the
-    // triangle, which faces the camera.
-    var vis = 1.0;
-    var facing_n = n;
-    if ((record.modes.y & (LIGHT_SHADOW_KEY | LIGHT_SHADOW_DARKEN)) != 0u) {
-        let square = dot(plane, plane);
-        if (dot(n, n) == 0.0 && square > 0.0 && square < 3.0e38) {
-            facing_n = plane * inverseSqrt(square);
-        }
-        vis = shadow_visibility(in.world, facing_n, record.shadow.x);
+    if ((record.modes.y & LIGHT_SHADOW) == 0u) {
+        return color;
     }
-    var rgb = in.color.rgb * 255.0;
-    if (record.modes.x != LIGHT_PROGRAM_SHADE) {
-        rgb = clamp(lit_rgb(draw.light.x, n, in.world, c, vis), vec3f(0.0), vec3f(255.0));
+    var n = lit_normal(in);
+    let square = dot(plane, plane);
+    if (dot(n, n) == 0.0 && square > 0.0 && square < 3.0e38) {
+        n = plane * inverseSqrt(square);
     }
-    if ((record.modes.y & LIGHT_SHADOW_DARKEN) != 0u) {
-        // Only where the surface faces the light: a surface turned away has none of it to lose.
-        let toward = smoothstep(0.0, 0.2, dot(facing_n, shadow.direction.xyz));
-        rgb = rgb * (1.0 - shadow.params.x * (1.0 - vis) * toward);
-    }
-    let color = vec4f(clamp(rgb, vec3f(0.0), vec3f(255.0)) / 255.0, in.color.a);
-    return VertexOut(in.position, in.uv, color, in.fog);
+    return vec4f(color.rgb * shadow_factor(in.world, n, record.shadow.x), color.a);
 }
 
 // The color before light of a pixel lit here (the base color output): c times M.
@@ -230,5 +241,5 @@ fn lit_base(in: VertexOutputs) -> vec3f {
 
 @fragment
 fn fs_lit(in: VertexOutputs) -> @location(0) vec4f {
-    return draw_color(lit_vertex(in));
+    return lit_color(in);
 }

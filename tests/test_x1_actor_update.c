@@ -560,6 +560,10 @@ STAND_IN void x1_nmlModelSetTexMap(int mode, int size, float weight) {
     (void)size;
     (void)weight;
 }
+STAND_IN void x1_nmlModelSetShadowCaster(int kind, int size) {
+    (void)kind;
+    (void)size;
+}
 STAND_IN void x1_nmlModelSetHumanModel(int enabled) {
     (void)enabled;
 }

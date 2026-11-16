@@ -675,6 +675,7 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
     void *move;
     JntMatrix *matrices;
     Actor *parent;
+    Actor *root;
     unsigned int flagsNow;
     Matrix4 matrixBuffer;
     AlignedVector4 scaleVector;
@@ -813,6 +814,13 @@ static void ACT_modelDrawSub(Actor *x1_actor) {
             x1_nmlModelSetAxisSymmetry(x1_actor->position.y);
         }
     }
+    /* The render services' own shadows: the model casts as dark as the original's shadow of the
+     * actor at the root of its family (a face, hair or a weapon with its body). */
+    root = x1_actor;
+    for (i = 0; i < 8 && root->parent != 0; i++) {
+        root = root->parent;
+    }
+    x1_nmlModelSetShadowCaster(root->shadow_kind, root->shadowSize);
     /* Per-model render state, then the draw call. */
     x1_nmlModelSetFaceModel(x1_actor->kind == 1);
     x1_nmlModelSetHumanModel(x1_actor->humanKind);

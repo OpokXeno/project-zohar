@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/game.h"
 #include "main/game_loop_state.h"
 #include "main/xgl_render.h"
 #include "main/xgl_2.h"
@@ -1787,8 +1788,9 @@ static uint32_t nml_light_set_of(const NmlModelBlock *block, const LayoutStore *
 }
 
 /* The sphere of the block that the shadow pass hands its item to (nml_shadow_casters), or null
- * while the flush draws the views. */
+ * while the flush draws the views, and the darkness of its shadow. */
 static const float *s_pShadowSphere = 0;
+static float s_fShadowDarkness = 0.0f;
 
 /* The draw item of one program call of the block. */
 static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int blockIndex, int variant, int sides) {
@@ -1881,7 +1883,7 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
         return;
     }
     if (s_pShadowSphere != 0) {
-        zr_scene_shadow_draw(s_flush.frame, &item, s_pShadowSphere);
+        zr_scene_shadow_draw(s_flush.frame, &item, s_pShadowSphere, s_fShadowDarkness);
         return;
     }
     if (textureFamily && (status & NML_RENDER_TEXTURE_PASS)) {
@@ -1980,6 +1982,44 @@ static uint32_t nml_shadow_light_set(const LayoutStore *layout) {
     return zr_scene_add_light_set(s_flush.frame, &set);
 }
 
+/*
+ * The share of a receiver's color that a caster's shadow takes away, the original's darkness of the
+ * shadow of its kind, size / 128 with the size as the original weighs it for that kind: the circles
+ * and the volumes of the actors (kinds 1 to 4) at their size, the projected silhouettes (5, 6 and
+ * 10) by the fade with the distance, the flattened model (7) by the transparency and the fog, the
+ * projected circle (8) dropped where the fade ends, the circle on the floor (9) by the transparency.
+ * A caster without a shadow of its own (kind 0) takes the game mode's size by its transparency.
+ */
+static float nml_shadow_darkness(const LayoutStore *layout, int viewport) {
+    float size = (float)layout->fields.shadowCasterSize;
+
+    switch (layout->fields.shadowCasterKind) {
+    case 1:
+    case 2:
+    case 3:
+    case 4: break;
+    case 5:
+    case 6:
+    case 10:
+        size = layout->fields.textureTransparency <= x1_textureTransparencyMin
+                   ? 0.0f
+                   : size * layout->fields.textureTransparency;
+        break;
+    case 7: size *= layout->fields.transparency * layout->fields.fogIntensity[viewport]; break;
+    case 8:
+        if (layout->fields.textureTransparency <= x1_circleViewLimitMin) {
+            size = 0.0f;
+        }
+        break;
+    case 9: size *= layout->fields.circleShadowScale; break;
+    default: size *= layout->fields.transparency; break;
+    }
+    if (!(size > 0.0f)) {
+        return 0.0f;
+    }
+    return size >= 128.0f ? 1.0f : size / 128.0f;
+}
+
 /* One block of the shadow pass: the item of the program its pass in the picture calls first, handed
  * to the pass with the block's sphere. */
 static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alphaPass, const Vector4 *sphere) {
@@ -2005,6 +2045,7 @@ static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alph
     }
     if (nml_program(block, layout, s_flush.family, row, &variant, &sides)) {
         s_pShadowSphere = &sphere->x;
+        s_fShadowDarkness = nml_shadow_darkness(layout, s_flush.viewport);
         nml_draw_program(block, layout, blockIndex, variant, sides);
         s_pShadowSphere = 0;
     }
@@ -2012,14 +2053,21 @@ static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alph
 
 /*
  * The shadow pass of the render services' own shadows (zr_scene_shadow_begin), before the views of
- * the main viewport: every block of the entry that the light's volume reaches, whatever the view's
- * test said, as its pass in the picture draws it. The opaque groups give every block, the alpha
- * groups the blocks cut by their texture's alpha (material flag 4) that are not added to the
- * picture. Of the characters and objects only the blocks not cut by alpha cast: their cut blocks
- * are hair and lashes, whose shadows mask the faces. The light is that of the map (the first group of the map layout), or of the first
- * group, and the shadows' direction the original's: the key light's across the ground with a
- * fixed rise of 1.5, or the scene's shadow vector. The flush's own state is left as it was.
+ * the main viewport: every block of the casters' entries (x1_nmlModelSetShadowCaster: characters and
+ * objects) that the light's volume reaches, whatever the view's test said, as its pass in the
+ * picture draws it. The opaque groups give every block, the alpha groups the blocks cut by their
+ * texture's alpha (material flag 4) that are not added to the picture. The map casts nothing: its
+ * paint holds its shadows. The
+ * light is that of the map (the first group of the map layout), or of the first group, and the
+ * shadows' direction the original's: the key light's across the ground with a fixed rise of 1.5, or
+ * the scene's shadow vector. The flush's own state is left as it was.
  */
+/* Whether a block of a group casts: a block of a caster's entry, not of the map. The render
+ * services leave out its painted blocks themselves. */
+static int nml_shadow_casts(const NmlBlockGroup *group, const LayoutStore *layout) {
+    return layout->fields.shadowCaster != 0 && (group->flags & NML_GROUP_MAP) == 0;
+}
+
 static void nml_shadow_casters(int viewport, StudioCamera *camera) {
     static unsigned char saved[sizeof(s_flush)];
     const ZGameRunArgs *session = x1_frame_session();
@@ -2074,7 +2122,7 @@ static void nml_shadow_casters(int viewport, StudioCamera *camera) {
             LayoutStore *layout = s_apModelLayout[s_aBlockLayout[blockIndex]];
             ZrCullBlock cull;
 
-            if ((group->flags & NML_GROUP_MAP) == 0 && (material->materialFlags & 4) != 0) {
+            if (!nml_shadow_casts(group, layout)) {
                 continue;
             }
             memcpy(cull.sphere, &s_aBlockSphere[blockIndex], sizeof(cull.sphere));
@@ -2097,7 +2145,7 @@ static void nml_shadow_casters(int viewport, StudioCamera *camera) {
         NmlBlockGroup *group = s_apAlphaOrder[index];
         int blockIndex;
 
-        if ((group->flags & (NML_GROUP_PROREAL | NML_GROUP_MAP)) != NML_GROUP_MAP) {
+        if ((group->flags & NML_GROUP_PROREAL) != 0) {
             continue;
         }
         for (blockIndex = group->firstBlock; blockIndex > group->firstBlock - group->blockCount; --blockIndex) {
@@ -2105,7 +2153,7 @@ static void nml_shadow_casters(int viewport, StudioCamera *camera) {
             LayoutStore *layout = s_apModelLayout[s_aBlockLayout[blockIndex]];
             ZrCullBlock cull;
 
-            if ((material->materialFlags & 4) == 0 ||
+            if (!nml_shadow_casts(group, layout) || (material->materialFlags & 4) == 0 ||
                 (material->materialFlags & (NML_MATERIAL_BLEND_ADD | NML_MATERIAL_BLEND_SUB)) != 0) {
                 continue;
             }
@@ -2516,6 +2564,7 @@ void x1_CLEAR_LAYOUT_MODEL(LayoutStore *arg0) {
     arg0->fields.transparency = 1.0f;
     arg0->fields.reflTransparency = 2.0f;
     arg0->fields.circleShadowScale = 1.0f;
+    arg0->fields.shadowCaster = 0;
     arg0->fields.texture = 0;
     x1_xglMatrixUnit(arg0->fields.place);
     x1_xglMatrixUnit(arg0->fields.inversePlace);
@@ -3307,8 +3356,9 @@ void x1_nmlModelSetTexMap(int mode, int size, float weight) {
     }
 
     texMapState = (unsigned int)layout->fields.texMapMode;
-    /* With the render services' own shadows the model casts its shadow from its geometry: none of
-     * the flattened model, the circle or the projected silhouette is drawn. */
+    /* With the render services' own shadows the model casts its shadow from its geometry
+     * (x1_nmlModelSetShadowCaster): none of the flattened model, the circle or the projected
+     * silhouette is drawn. */
     if (x1_frame_dynamic_shadows()) {
         return;
     }
@@ -3321,6 +3371,23 @@ void x1_nmlModelSetTexMap(int mode, int size, float weight) {
     } else {
         layout->fields.render_status |= NML_RENDER_TEXMAP_TEXTURE;
     }
+}
+
+/* The size of the game mode's own shadows, for a caster without a shadow of its own: the party's
+ * in the field (16), the principals' in events (45), every unit's in battle (60). */
+static int nml_shadow_mode_size(void) {
+    switch (x1_GameLoopState.kind) {
+    case GAME_MODE_CF_EVENT: return 45;
+    case GAME_MODE_BATTLE: return 60;
+    default: return 16;
+    }
+}
+
+void x1_nmlModelSetShadowCaster(int kind, int size) {
+    x1_s_inLayout.fields.shadowCaster = 1;
+    /* A kind the original does not know draws its circle (x1_ACT_DrawShadow). */
+    x1_s_inLayout.fields.shadowCasterKind = kind < 0 || kind > 10 ? 1 : kind;
+    x1_s_inLayout.fields.shadowCasterSize = kind == 0 ? nml_shadow_mode_size() : size;
 }
 
 /* Stores input in s_inProReal and derives its transform, texture window and clamp words. */

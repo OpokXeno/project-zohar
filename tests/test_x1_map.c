@@ -245,6 +245,10 @@ STAND_IN void x1_nmlModelSetReflTransparency(float transparency) {
 STAND_IN void x1_nmlModelSetShadowMapEntry(void) {
     note_call(CALL_SET_SHADOW_MAP_ENTRY);
 }
+STAND_IN void x1_nmlModelSetShadowCaster(int kind, int size) {
+    (void)kind;
+    (void)size;
+}
 STAND_IN void x1_nmlModelGetGblPosition(Vector4 *position) {
     note_call(CALL_GET_GBL_POSITION)->pointer = position;
     position->x = 11.0f;

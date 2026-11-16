@@ -163,19 +163,19 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "with the colors blended across each triangle, exactly as the original. pixel: at every pixel, with the "
         "same lights and the same formulas: rounder shading and highlights on models with few corners, a "
         "little brighter between the corners of curved surfaces. The places and rooms keep their own painted "
-        "light in both. With video.shadows dynamic the characters and objects are always lit at every pixel. "
-        "With the OpenGL graphics interface the light stays at the corners. Applies at the next frame.");
+        "light in both. With the OpenGL graphics interface the light stays at the corners. Applies at the next "
+        "frame.");
     now.description_key = "settings.video.shadows";
     o->shadows = describe(
         zcfg_register_enum(r, "video.shadows", ZR_SHADOWS_ORIGINAL, kShadowModes, ZR_SHADOWS_COUNT, &now),
         "The shadows of characters and objects. original: the original's own shadows (a circle, a flattened "
         "model or a silhouette under the characters), exactly as the original. dynamic: an experiment, shadows "
-        "cast from the models' shapes along the scene's main light onto the places and onto each other, in place "
-        "of the original's, worked out at every pixel. The places cast shadows too from their walls, pillars, "
-        "steps and machines (not from ceilings and floors). Dynamic shadows light the characters and objects at every pixel, whatever "
-        "video.lighting says, and a shadow takes the main light away from them; on the places, whose light is "
-        "painted, it darkens by video.shadow_strength. With the OpenGL graphics interface the shadows stay the "
-        "original's. Applies at the next frame.");
+        "cast from the shapes of the characters and objects along the scene's main light onto the places and "
+        "onto each other, in place of the original's, worked out at every pixel. Each shadow is as dark as the "
+        "original's shadow of the same character in that scene, and darkens what it falls on by the same share "
+        "everywhere. The places cast no shadows, since their painted light already holds them, and nothing "
+        "casts a shadow on itself. Works with both values of video.lighting. With the OpenGL graphics interface "
+        "the shadows stay the original's. Applies at the next frame.");
     now.description_key = "settings.video.shadow_quality";
     o->shadow_quality = describe(
         zcfg_register_enum(r, "video.shadow_quality", 1, kShadowQualities,
@@ -185,9 +185,14 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "memory. Applies at the next frame.");
     now.description_key = "settings.video.shadow_strength";
     o->shadow_strength = describe(
-        zcfg_register_float(r, "video.shadow_strength", 0.15f, 0.0f, 1.0f, &now),
-        "With video.shadows dynamic: how much of the painted light of the places a shadow takes away, 0 none, 1 "
-        "all. Applies at the next frame.");
+        zcfg_register_float(r, "video.shadow_strength", 1.0f, 0.0f, 2.0f, &now),
+        "With video.shadows dynamic: how dark the shadows are, as a share of the original's darkness. 1 is the "
+        "original's, 0 none, 2 twice as dark. Applies at the next frame.");
+    now.description_key = "settings.video.shadow_softness";
+    o->shadow_softness = describe(
+        zcfg_register_float(r, "video.shadow_softness", 1.0f, 0.0f, 2.0f, &now),
+        "With video.shadows dynamic: how soft the edges of the shadows are, 0 sharp, 1 the default, 2 twice as "
+        "wide. The width is the same at every value of video.shadow_quality. Applies at the next frame.");
     now.description_key = "settings.video.resolution";
     o->resolution = describe(
         zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions, DISPLAY_RESOLUTION_COUNT,
@@ -410,6 +415,8 @@ void apply_shadows(void *user) {
         zr_scene_set_shadow_size(d->render, kShadowSizes[zcfg_get_int(d->options.shadow_quality)]);
     if (d->options.shadow_strength)
         zr_scene_set_shadow_strength(d->render, zcfg_get_float(d->options.shadow_strength));
+    if (d->options.shadow_softness)
+        zr_scene_set_shadow_softness(d->render, zcfg_get_float(d->options.shadow_softness));
     const int asked = zcfg_get_int(d->options.shadows);
     const int use = zr_scene_set_shadows(d->render, asked);
     zlog_write(d->log, ZLOG_INFO, "shadows %s%s%s", zcfg_enum_name(d->options.shadows, use),
@@ -483,7 +490,7 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     }
 
     if (o.shadows) {
-        for (ZcfgOption *option : {o.shadows, o.shadow_quality, o.shadow_strength})
+        for (ZcfgOption *option : {o.shadows, o.shadow_quality, o.shadow_strength, o.shadow_softness})
             if (option)
                 zcfg_on_change(option, apply_shadows, d);
         apply_shadows(d);

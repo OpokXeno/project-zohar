@@ -171,6 +171,7 @@ const ZstrEntry kStrings[] = {
     {"settings.video.shadow_quality.choice.medium", "medium"},
     {"settings.video.shadow_quality.choice.high", "high"},
     {"settings.video.shadow_strength.label", "Shadow strength"},
+    {"settings.video.shadow_softness.label", "Shadow softness"},
     {"settings.ui.language.label", "Language"},
     {"settings.ui.font.label", "Font file"},
     {"settings.ui.font_size.label", "Font size"},

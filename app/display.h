@@ -42,7 +42,8 @@ struct DisplayOptions {
 
     ZcfgOption *shadows = nullptr;         /* ZR_SHADOWS_, applied at the next frame */
     ZcfgOption *shadow_quality = nullptr;  /* the shadow map's size (kShadowSizes), at the next frame */
-    ZcfgOption *shadow_strength = nullptr; /* float 0 to 1, applied at the next frame */
+    ZcfgOption *shadow_strength = nullptr; /* float 0 to 2, applied at the next frame */
+    ZcfgOption *shadow_softness = nullptr; /* float 0 to 2, applied at the next frame */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

@@ -327,8 +327,8 @@ typedef struct ZrDrawItem {
      * the lights the item's programs take in its own space, 0 for none: an item whose programs
      * take no light, or lights that are no set of the scene (a projector's). */
     uint32_t light_set;
-    /* The object the item belongs to, for the scene's own shadows (zr_scene_shadow_begin): a shadow
-     * that an object casts on itself is lighter than one it casts on another. 0 for none (the map). */
+    /* The object the item belongs to, for the scene's own shadows (zr_scene_shadow_begin): an
+     * object casts no shadow on itself. 0 for none (the map). */
     uint32_t owner;
 } ZrDrawItem;
 
@@ -526,8 +526,7 @@ enum { ZR_LIGHTING_VERTEX = 0, ZR_LIGHTING_PIXEL = 1, ZR_LIGHTING_COUNT = 2 };
 /* Chooses where the lighting is evaluated from the next frame on, and returns the mode in use:
  * ZR_LIGHTING_VERTEX where the device cannot light per pixel (zr_gpu_lighting_supported, never on
  * the OpenGL path). The first request for per-pixel lighting waits for the submitted frames and
- * uses the device. For the thread that builds frames. While the frames have dynamic shadows
- * (zr_scene_set_shadows) the lit programs are lit per pixel whatever this chose. */
+ * uses the device. For the thread that builds frames. */
 int zr_scene_set_lighting(ZrContext *c, int mode);
 /* The mode in use. */
 int zr_scene_lighting(ZrContext *c);
@@ -542,23 +541,27 @@ int zr_scene_lighting(ZrContext *c);
  * (zr_scene_shadows says whether the frames it builds have them).
  *
  * Per frame the caller opens the shadow pass with the camera of its main view and its light set
- * (zr_scene_shadow_begin), hands every block of the scene that the light's volume reaches, whatever
- * its own view rule decided (zr_scene_shadow_cull, zr_scene_shadow_draw), and closes it, before it
- * draws the views. The light is the set's key light, and the shadow falls along the direction the
- * caller's own shadows follow; where that falls straight down, its direction across the ground comes
- * from another light of the set. Every block casts, the map, characters and objects, except the
- * triangles of the map layout that lie flat (ceilings, roofs and floors, which would hide a room
- * from the light that lights it). The shadow is
- * looked up at every pixel from its own position and normal. With dynamic shadows the lit programs
- * are lit per pixel whatever zr_scene_set_lighting chose, and lose the key light's terms (diffuse and
- * highlight) where it is shadowed. Every other receiver, the map with its painted light and the draws
- * that per-pixel lighting does not cover, is darkened by the strength (zr_scene_set_shadow_strength)
- * where it faces the light. A shadow that an object casts on itself
- * (ZrDrawItem.owner, the same and not 0: hair on a face, an arm on the body) keeps a third of its
- * darkness. Receivers are the main items of the four
- * families that draw the picture. A caster casts when it is opaque or cut by an alpha test, which
- * then reads its texture. Where the device cannot draw shadow maps the mode stays
- * ZR_SHADOWS_ORIGINAL. */
+ * (zr_scene_shadow_begin), hands the blocks that cast and that the light's volume reaches, whatever
+ * its own view rule decided (zr_scene_shadow_cull, zr_scene_shadow_draw), each with its darkness, and
+ * closes it, before it draws the views. The caller chooses the casters. A block lit by its vertex
+ * colors (the painted light of the map layout) never casts: its paint holds its own shadows. A
+ * caster casts when it is opaque or cut by an alpha test, which then reads its texture.
+ *
+ * The shadow falls along the direction the caller's own shadows follow (or the key light's), at
+ * most 60 degrees from vertical. Where that falls straight down it leans 20 degrees from vertical,
+ * away from the first other light of the set that shines across the ground, or else away from a
+ * fixed direction of the world.
+ *
+ * Receivers are the main items of the four families that draw the picture that are not added to it.
+ * At every pixel the shadow multiplies the finished color (after the light, the texture and the fog)
+ * by 1 - d, with d the darkness of the caster between the pixel and the light times the strength
+ * (zr_scene_set_shadow_strength), at most 1, in both lighting modes and on every receiver alike: the
+ * map with its painted light, characters and objects. A caster casts nothing on its own object
+ * (ZrDrawItem.owner, the same and not 0: hair on a face, an arm on the body). Where the map holds
+ * several casters within the reach of the filter the darkest decides, and along one line toward the
+ * light the map holds the caster nearest to the light. The edges are softened over a width in the
+ * world that the softness scales (zr_scene_set_shadow_softness). Where the device cannot draw shadow
+ * maps the mode stays ZR_SHADOWS_ORIGINAL. */
 enum { ZR_SHADOWS_ORIGINAL = 0, ZR_SHADOWS_DYNAMIC = 1, ZR_SHADOWS_COUNT = 2 };
 #define ZR_SHADOW_CASCADES 3
 /* Chooses the shadows from the next frame on and returns the mode in use. For the thread that
@@ -566,10 +569,11 @@ enum { ZR_SHADOWS_ORIGINAL = 0, ZR_SHADOWS_DYNAMIC = 1, ZR_SHADOWS_COUNT = 2 };
  * device. */
 int zr_scene_set_shadows(ZrContext *c, int mode);
 int zr_scene_shadows(ZrContext *c);
-/* The shadow map's texels along a side, 512 to 4096 (2048 by default), and the share of the light
- * the darkening takes away, 0 to 1 (0.5 by default). */
+/* The shadow map's texels along a side, 512 to 4096 (2048 by default), the scale of the casters'
+ * darkness, 0 to 2 (1 by default), and the width of the soft edges, 0 (hard) to 2 (1 by default). */
 void zr_scene_set_shadow_size(ZrContext *c, int size);
 void zr_scene_set_shadow_strength(ZrContext *c, float strength);
+void zr_scene_set_shadow_softness(ZrContext *c, float softness);
 /* Opens the frame's shadow pass for the view of a camera, with the light set light_set of the
  * frame (zr_scene_add_light_set) and the direction the caller's own shadows fall along (from a
  * surface toward the light, or null for the key light's). Returns 1 when shadows are drawn, 0 when
@@ -578,9 +582,10 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
 /* The cascades a block's sphere reaches, one bit each, 0 for none or outside an open pass. */
 int zr_scene_shadow_cull(ZrFrame *f, const ZrCullBlock *block);
 /* Draws an item into the cascades its block's sphere (centre and radius in the world) reaches. The
- * item is the block's main item, as the caller would draw it. Everything it names only has to stay
- * valid until the call returns. */
-void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4]);
+ * item is the block's main item, as the caller would draw it. darkness: the share of a receiver's
+ * color its shadow takes away at a strength of 1, 0 to 1. Everything it names only has to stay valid
+ * until the call returns. */
+void zr_scene_shadow_draw(ZrFrame *f, const ZrDrawItem *item, const float sphere[4], float darkness);
 /* Closes the shadow pass: the draws of the views after it receive its shadows. */
 void zr_scene_shadow_end(ZrFrame *f);
 

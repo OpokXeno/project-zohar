@@ -155,6 +155,7 @@ STAND_IN void x1_nmlModelEntry(void *model) {}
 STAND_IN void x1_nmlModelSetSortOffset(float offset) {}
 STAND_IN void x1_nmlModelSetMapShadowParts(int partId) {}
 STAND_IN void x1_nmlModelSetTexMap(int mode, int size, float weight) {}
+STAND_IN void x1_nmlModelSetShadowCaster(int kind, int size) {}
 STAND_IN void x1_nmlModelSetToumei(int enabled) {}
 STAND_IN void x1_nmlModelSetZwrite(int enabled) {}
 STAND_IN void x1_nmlModelSetStencil(int enabled) {}

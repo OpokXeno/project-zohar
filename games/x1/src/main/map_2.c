@@ -285,6 +285,8 @@ void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
             if (unit->flags & MAP_UNIT_FLAG_SHADOW_MAP) {
                 x1_nmlModelSetShadowMapEntry();
             }
+            /* The render services' own shadows: the unit casts as dark as its own shadow. */
+            x1_nmlModelSetShadowCaster(unit->texMapMode, unit->texMapSize);
             X1_KEY_OWNER_UNIT(unit);
             x1_nmlModelEntry(model);
             X1_KEY_OWNER_END();

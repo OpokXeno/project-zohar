@@ -272,7 +272,8 @@ struct ZrContext {
      * the render side the map, the arena's buffers and their generation, and a spare frame record. */
     std::atomic<int> shadows{ZR_SHADOWS_ORIGINAL};
     std::atomic<int> shadow_size{2048};
-    std::atomic<float> shadow_strength{0.5f};
+    std::atomic<float> shadow_strength{1.0f};
+    std::atomic<float> shadow_softness{1.0f};
     zr_shadow::Arena shadow_arena;
     ZrGpuShadowMap *shadow_map = nullptr;
     int shadow_map_size = 0;
@@ -2160,6 +2161,10 @@ std::atomic<int> &zr_context_shadow_size(ZrContext *c) {
 
 std::atomic<float> &zr_context_shadow_strength(ZrContext *c) {
     return c->shadow_strength;
+}
+
+std::atomic<float> &zr_context_shadow_softness(ZrContext *c) {
+    return c->shadow_softness;
 }
 
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {
