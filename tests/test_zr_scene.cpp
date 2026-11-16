@@ -1659,9 +1659,9 @@ void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
 /* The shadow of a caster over a lit quad, on every stage: the corner triangle (x 100 to 200, y 100 to
  * 200) lifted 10 toward a light along z over the flat quad (x 100 to 300, y 100 to 200, normal
  * (0.6, 0, 0.8)) under that light of 0.9 and an ambient of 0.1. Where the triangle stands between
- * the quad and the light, the finished picture is multiplied by 1 - 45 / 128 times the strength, the
- * darkness of every shadow, in both lighting modes and on the map's block (the corner triangle with its painted grey
- * of 64 under the caster) as on the lit quad. A caster of the receiver's own object casts nothing on
+ * the quad and the light, the map's block (the corner triangle with its painted grey of 64 under the
+ * caster) is multiplied by 1 - 45 / 128 times the strength, the darkness of every shadow. The lit
+ * quad loses that darkness times the key light's share of its light, in both lighting modes. A caster of the receiver's own object casts nothing on
  * it, and neither does a block of the map layout. Another caster drawn first beside the quad casts
  * nothing on it. Outside the triangle's shadow the picture is the one without shadows. The softness widens the shadow's edge. */
 void shadows(ZrModel *fmodel, ZrTextureSet *fset) {
@@ -1763,10 +1763,13 @@ void shadows(ZrModel *fmodel, ZrTextureSet *fset) {
         return static_cast<double>(p[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4]);
     };
     const double d = 45.0 / 128.0;
-    const Case cases[] = {{ZR_LIGHTING_PIXEL, kSlant, 0, kFlatLit, 1.0f, 1.0f, 1.0 - d},
-                          {ZR_LIGHTING_VERTEX, kSlant, 0, kFlatLit, 1.0f, 1.0f, 1.0 - d},
-                          {ZR_LIGHTING_PIXEL, kSlant, 0, kFlatLit, 0.5f, 1.0f, 1.0 - 0.5 * d},
-                          {ZR_LIGHTING_VERTEX, kSlant, 0, kFlatLit, 2.0f, 1.0f, 1.0 - 2.0 * d},
+    /* The key light's share of the lit quad's light: its term 0.8 times its color 0.9, over that
+     * plus the ambient. */
+    const double share = 0.72 / 0.82;
+    const Case cases[] = {{ZR_LIGHTING_PIXEL, kSlant, 0, kFlatLit, 1.0f, 1.0f, 1.0 - d * share},
+                          {ZR_LIGHTING_VERTEX, kSlant, 0, kFlatLit, 1.0f, 1.0f, 1.0 - d * share},
+                          {ZR_LIGHTING_PIXEL, kSlant, 0, kFlatLit, 0.5f, 1.0f, 1.0 - 0.5 * d * share},
+                          {ZR_LIGHTING_VERTEX, kSlant, 0, kFlatLit, 2.0f, 1.0f, 1.0 - 2.0 * d * share},
                           {ZR_LIGHTING_PIXEL, kSlant, 7, kFlatLit, 1.0f, 1.0f, 1.0},
                           {ZR_LIGHTING_VERTEX, kSlant, 7, kFlatLit, 1.0f, 1.0f, 1.0},
                           {ZR_LIGHTING_VERTEX, kMapPlain, 0, kFlatLit, 1.0f, 1.0f, 1.0},
@@ -1795,7 +1798,7 @@ void shadows(ZrModel *fmodel, ZrTextureSet *fset) {
     /* The edge: the pixels of a row across the triangle's slanted side (x + y = 300 at y 150) that
      * are neither lit nor fully in the shadow (at a strength of 2), sharp and twice as soft. */
     auto edge = [&](float softness) {
-        const Case c = {ZR_LIGHTING_PIXEL, kSlant, 0, kFlatLit, 2.0f, softness, 1.0 - 2.0 * d};
+        const Case c = {ZR_LIGHTING_PIXEL, kSlant, 0, kFlatLit, 2.0f, softness, 1.0 - 2.0 * d * share};
         const std::vector<uint8_t> lit = picture(ZR_SHADOWS_ORIGINAL, c);
         const std::vector<uint8_t> shaded = picture(ZR_SHADOWS_DYNAMIC, c);
         int between = 0;
