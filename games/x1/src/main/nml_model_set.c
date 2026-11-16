@@ -2051,23 +2051,22 @@ static void nml_shadow_block(NmlModelBlock *block, LayoutStore *layout, int alph
     }
 }
 
-/*
- * The shadow pass of the render services' own shadows (zr_scene_shadow_begin), before the views of
- * the main viewport: every block of the casters' entries (x1_nmlModelSetShadowCaster: characters and
- * objects) that the light's volume reaches, whatever the view's test said, as its pass in the
- * picture draws it. The opaque groups give every block, the alpha groups the blocks cut by their
- * texture's alpha (material flag 4) that are not added to the picture. The map casts nothing: its
- * paint holds its shadows. The
- * light is that of the map (the first group of the map layout), or of the first group, and the
- * shadows' direction the original's: the key light's across the ground with a fixed rise of 1.5, or
- * the scene's shadow vector. The flush's own state is left as it was.
- */
 /* Whether a block of a group casts: a block of a caster's entry, not of the map. The render
  * services leave out its painted blocks themselves. */
 static int nml_shadow_casts(const NmlBlockGroup *group, const LayoutStore *layout) {
     return layout->fields.shadowCaster != 0 && (group->flags & NML_GROUP_MAP) == 0;
 }
 
+/*
+ * The shadow pass of the render services' own shadows (zr_scene_shadow_begin), before the views of
+ * the main viewport: every block of the casters' entries (x1_nmlModelSetShadowCaster: characters and
+ * objects) that the light's volume reaches, whatever the view's test said, as its pass in the
+ * picture draws it. The opaque groups give every block, the alpha groups the blocks cut by their
+ * texture's alpha (material flag 4) that are not added to the picture. The map casts nothing: its
+ * paint holds its shadows. The light is that of the map (the first group of the map layout), or of
+ * the first group, and the shadows' direction the original's: the key light's across the ground
+ * with a fixed rise of 1.5, or the scene's shadow vector. The flush's own state is left as it was.
+ */
 static void nml_shadow_casters(int viewport, StudioCamera *camera) {
     static unsigned char saved[sizeof(s_flush)];
     const ZGameRunArgs *session = x1_frame_session();
