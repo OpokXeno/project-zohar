@@ -17,6 +17,8 @@
 !/base/**
 !/cmake/
 !/cmake/**
+!/docs/
+!/docs/**
 !/engine/
 !/engine/**
 !/games/

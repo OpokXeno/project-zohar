@@ -1,0 +1,312 @@
+# Running the program
+
+The program `zohar` has two roles. Started without options it opens the launcher, a small window that lists the games, converts a disc, imports saves and edits the settings. Started with `--game ID` it runs one game in a session, the program's name for one run of a game in one process. The launcher itself starts a game by running the same executable again with `--game`, so a game always has a process of its own and the launcher's window is there again when the game ends.
+
+Both roles read the same settings, from the same user folder, and both take options on the command line. This guide groups the options by purpose, then explains the launcher, the settings and their file, the files the program keeps, the display and the internal resolution, input and remapping, and the keys that belong to the program. [From a disc to a running game](getting-started.md) covers the first conversion and start, and [Building](building.md) the build.
+
+[← Back to the index](../README.md)
+
+## Options
+
+An option that takes a value reads the next argument. An unknown option is reported on the error stream and ignored, and the run goes on. `zohar --help` (or `-h`) prints the full list with a line or more for each option, followed by the arguments of each game module, which a run passes with `--game-arg`. The tables below group the options and say what each is for. The help text is the reference when a detail matters.
+
+### Choosing the game and its data
+
+| Option | What it does |
+| --- | --- |
+| `--game ID` | Runs the game `ID` (`x1` for Episode I) in this process instead of opening the launcher |
+| `--data-dir DIR` | Uses `DIR` as the user folder for this run: `DIR/data/` and `DIR/config/` |
+| `--pack FILE` | Mounts this main pack instead of `data/<id>/main.zpk`. The render pack is looked for beside it |
+| `--override PATH` | Mounts a folder or a pack over the game's data for this run. May repeat, and the last one named wins |
+| `--set KEY=VALUE` | Sets a setting for this run only, without writing it to the settings file. May repeat |
+| `--game-arg KEY=VALUE` | Passes an argument to the game module itself. May repeat. [Automated runs of Episode I](../x1/automated-runs.md) lists those of Episode I |
+
+### Display
+
+These options are short forms of `--set` for the display settings described [below](#display). Each holds for one run.
+
+| Option | Setting |
+| --- | --- |
+| `--backend NAME` | `video.backend`: `default`, `vulkan`, `opengl`, `metal` or `dx12` |
+| `--window-mode M` | `video.window_mode` |
+| `--window-size WxH` | `video.window_width` and `video.window_height` |
+| `--display N` | `video.display` |
+| `--vsync M` | `video.vsync` |
+| `--frame-limiter B` | `video.frame_limiter` |
+| `--field-rate R` | `video.field_rate` |
+| `--scale M` | `video.scale` |
+| `--integer-aspect A` | `video.integer_aspect` |
+| `--filter F` | `video.filter` |
+| `--line-blend M` | `video.line_blend` |
+| `--resolution R` | `video.resolution`, the internal resolution |
+
+### Debugging and logging
+
+| Option | What it does |
+| --- | --- |
+| `--overlay` | Opens the session with the debug panels shown. The code calls them the overlay (`zdbg_overlay`) |
+| `--overlay-panels LIST` | Opens the panels whose names contain a word of the comma separated list, and shows them |
+| `--overlay-settings LIST` | Opens the settings page at the start, with the listed groups open (`video`, `ui`, `input`, `files`, `game.ID`, or `-` for none) |
+| `--debug-layout FILE` | Keeps the places of the debug panels, and which are open, in `FILE`. Also works in a hidden run |
+| `--debug-action LINE` | Queues a debug action as the panels' console takes it. `@N` first waits for logic frame `N`, `@ready` until the action can run. May repeat |
+| `--script-break NAME` | Stops the game's script machine in the method `NAME` or `Class.NAME` |
+| `--log CHANNEL=LEVEL` | Sets the level a log channel writes from: `trace`, `debug`, `info`, `warn`, `error` or `off`. Several are separated by commas, and `*` names every channel |
+| `--stats-every SECONDS` | Writes a statistics line to the log every `SECONDS` of wall time. [Reporting a problem](reporting-problems.md#the-statistics-line) describes it |
+
+[Debug tools](debug-tools.md) explains the panels, the actions and the console.
+
+### Automated runs and captures
+
+| Option | What it does |
+| --- | --- |
+| `--hidden` | Runs without showing a window. A failure at the start prints a line and opens no dialog |
+| `--frames N` | Stops after `N` frames. The exit status is an error when fewer ran or the graphics device reported errors |
+| `--step` | A deterministic run: frames do not wait for the wall clock, sound is mixed per frame and not played, file reads finish at once and the date is fixed |
+| `--audio-out FILE.wav` | With `--step`, writes the mixed sound to a file |
+| `--replay FILE` | Plays an input recording (`.zrec`) in place of the devices |
+| `--no-input` | The game sees the pads at rest for the whole run |
+| `--capture FILE` | Writes the game picture as PPM, or PNG when the name ends in `.png`. A `%d` in the name becomes the frame number |
+| `--capture-frame N`, `--capture-every N`, `--capture-frames A,B` | Chooses the frames to capture. Without them the first frame is captured |
+| `--capture-window` | Captures the whole window with the debug panels, not only the game picture |
+| `--capture-outputs` | In a hidden run, writes beside each capture a picture of each per-pixel output of the game target. [Automated runs](automated-runs.md#captures) describes them |
+| `--state-hash` | Prints at exit one line with the frame counts, a hash of the last picture and a hash of the game memory |
+| `--report FILE.json` | Writes at exit what the run met, as one JSON object |
+
+[Automated runs](automated-runs.md) explains how these fit together.
+
+### The launcher and the interface strings
+
+| Option | What it does |
+| --- | --- |
+| `--launcher-open LIST` | Opens launcher sections at the start, or runs a conversion and quits. The words are listed [below](#opening-sections-from-the-command-line) |
+| `--launcher-frames N` | Shows the launcher for `N` frames and quits. With `--capture FILE.png` its window is written at the end |
+| `--strings` | Prints every interface string with its English text, as a language file to start a translation from, and quits |
+| `--check-language FILE` | Lists the problems of a language file and quits, with status 1 when there is any |
+| `--help`, `-h` | Prints the help text and the arguments of each game |
+
+### Exit status
+
+| Status | Meaning |
+| --- | --- |
+| 0 | The game or the launcher ended normally |
+| 1 | The game asked to go back to the launcher, or `--check-language` found a problem in the file |
+| 2 | An error: the session could not start, a limited run failed its check, or an automatic conversion failed |
+| 3 | The hang watchdog ended a program that did not respond to a request to quit ([Reporting a problem](reporting-problems.md#the-hang-watchdog)) |
+
+## The launcher
+
+The launcher is one window of 900 x 600 pixels. A bar at its left names four pages and holds the Quit entry.
+
+| Page | What it shows |
+| --- | --- |
+| Play | For each game linked into the program, the state of that game's data: a request for the disc with the disc field and the Convert button when there is none, a button that builds the render pack when only that is missing, or a Play button and the number of files when both packs are there. A conversion shows its progress and a Stop button here. With the data in place the disc field sits under a closed "Game data" heading |
+| Saves | For Episode I, once its data is there: the slots, the import of saves from the console's memory card and the export of a slot |
+| Settings | The settings view described [below](#the-settings-page) |
+| About | The program's version and the third-party components with their licenses |
+
+The launcher draws only when something can have changed: for its first second, for a few frames after each event, and all the time while a conversion runs. Otherwise it sleeps until an event comes and draws twice a second.
+
+Play starts the game in a new process and waits for it. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--override`, and nothing else. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
+
+### Opening sections from the command line
+
+The words of `--launcher-open` are separated by commas.
+
+| Word | What it opens or does |
+| --- | --- |
+| `saves`, `settings`, `about` | That page |
+| `display` | The display settings (`video`) |
+| `input`, `input=PROFILE` | The input settings, showing the profile `keyboard`, `gamepad` or a gamepad model |
+| `capture=ACTION` | A capture of a new binding for that action of the profile shown, waiting from the start |
+| `ui`, `files`, `video`, `debug`, `game.ID` | The tab of that group of settings. The first group named is the tab shown |
+| `convert=DISC` | Converts that disc at once, then quits with the outcome as the exit status, also with `--hidden` |
+| `render` | Builds the render pack from the main pack that is there, then quits the same way |
+
+## Settings
+
+Every part of the program that has a setting registers it at the start with its key, its type, its range or its choices, its default and a description. The settings registry (`base/include/zohar/zcfg.h`, described in [Settings](../base/settings.md)) keeps them, the launcher and the settings page draw them from it, and the settings file is written from it. A game module registers its own settings under `game.<id>.`.
+
+### The settings file
+
+The file is `config/settings.toml` in the user folder. It is TOML, and the program writes every described setting into it with its description as a comment, so the file documents itself. A setting at its default is written as a comment, with its default value, so the file shows what can be set and a later version of the program can change a default. A setting the player changed is written as a plain line.
+
+The program writes the file as soon as a setting changes, from the launcher, the settings page or a key, so a crash loses nothing. It writes a new file beside the old one first and replaces it, so a failed write keeps the old settings. A setting given on the command line with `--set` or one of its short forms holds for the run only and never reaches the file, unless it is changed again on the settings page during the run.
+
+### When a change applies
+
+| The setting says | A change applies |
+| --- | --- |
+| Nothing | At once |
+| Read at start | At the next start of a game. The running game keeps the old value |
+| At the next scene | When the game loads its next scene |
+
+### The settings page
+
+In a game, F2 or a gamepad's guide button opens the settings page over the picture. It is the same view as the launcher's Settings page. Each group is a tab: `video`, `ui`, `input`, `files`, one group per game, and then the rest. A tab lists one setting per row, the label at the left and the control at the right, and the display tab orders its rows under the headings Window, Picture, Graphics and Advanced. The view leaves out the settings the program keeps by itself (the window's size and place and the display it was on) and the way the picture fills the window (`video.scale`, `video.integer_aspect`): the settings file and `--set` change those. A label in blue marks a value that is not the default, and a greyed row is a setting that does nothing under the present choice of another, such as the shadow detail while the shadows are the original's. A strip under the rows holds the description of the setting pointed at, with its key in the settings file and a note when the change waits for the next start or the next scene. A search field lists the settings of every group that match by key, label or description, and each tab has a button that puts its settings back to their defaults. The game keeps running behind the page and sees its pads at rest while the page is open.
+
+### The settings
+
+The input settings are described in [Input and remapping](#input-and-remapping). The others are these:
+
+| Key | Default | Values and meaning |
+| --- | --- | --- |
+| `video.window_mode` | `windowed` | `windowed`, `borderless` (the whole display, no mode change) or `exclusive` (the display alone, in the mode of `video.exclusive_resolution`, where the system offers it) |
+| `video.window_width`, `video.window_height` | 1280, 960 | Size of the window in the windowed mode. Kept at exit |
+| `video.window_x`, `video.window_y` | -32768 | Place of the window in the windowed mode. -32768 centres it |
+| `video.display` | -1 | The display by its number in the system's list. -1 for the primary |
+| `video.display_name` | empty | A display found by this name first, so the choice survives displays being added or removed |
+| `video.exclusive_resolution` | `desktop` | `desktop`, `WxH` or `WxH@HZ` for the exclusive mode. The closest mode is taken |
+| `video.backend` | `default` | `default`, `vulkan`, `opengl`, `metal` or `dx12`. Read at start |
+| `video.vsync` | `on` | `on`, `off` or `adaptive` |
+| `video.frame_limiter` | `true` | At most one new picture per display field of the game |
+| `video.field_rate` | `console` | `console` (59.94 fields per second) or `60` |
+| `video.scale` | `fit` | `fit`, `integer`, `square-pixels` or `stretch` |
+| `video.integer_aspect` | `4:3` | `4:3`, `square`, `640x448` or `whole-pair`, for the integer scale |
+| `video.filter` | `linear` | `linear`, `nearest` or `sharp` |
+| `video.line_blend` | `game` | `game`, `off` or `on` |
+| `video.resolution` | `original` | `original`, `240p`, `480p`, `720p`, `1080p`, `1440p`, `4k` or `window` |
+| `video.vertex_stage` | `fast` | `precise`, `fast`, `very_fast` or `compare` |
+| `video.lighting` | `vertex` | `vertex` or `pixel` |
+| `video.shadows` | `original` | `original` or `dynamic` |
+| `video.shadow_quality` | `medium` | `low`, `medium` or `high` |
+| `video.shadow_strength` | 1 | 0 to 2 |
+| `video.shadow_softness` | 1 | 0 to 2 |
+| `video.pause_unfocused` | `true` | Pause the game while its window does not have the focus |
+| `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
+| `ui.font` | empty | A TrueType or OpenType font file for the launcher and the panels. Empty for the built-in font |
+| `ui.font_size` | 0 | The size of that font in pixels. 0 for the built-in size of 13 |
+| `files.overrides` | empty | Folders and packs mounted over the game's data, separated by `;`. Read at start |
+| `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
+| `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |
+| `game.x1.fix.card_attack_palette` | `false` | Fixes a palette defect of Episode I's card game. Applies at the next card game |
+| `game.x1.debug.menus` | `false` | Starts Episode I with the game's own debug menus reachable. Read at start |
+| `game.x1.debug.english` | `false` | Shows the labels of Episode I's debug tools in English |
+
+The settings of Episode I are explained in [Options and the defect register](../x1/options-and-defects.md) and [Debug tools of Episode I](../x1/debug-tools.md).
+
+## Files the program keeps
+
+The program keeps its files in the user folder, whose place [From a disc to a running game](getting-started.md#the-user-folder) gives for each system, with `portable.txt` and `--data-dir` to move it. Besides the game data and the saves, these files appear there:
+
+| Path | Contents |
+| --- | --- |
+| `config/settings.toml` | The settings |
+| `config/debug_layout.ini` | Where the debug panels are and which are open, kept by a session with a visible window |
+| `config/lang/` | Interface language files of the player's own |
+| `data/logs/` | The log of the last runs of the game (`zohar.log`) and of the launcher (`launcher.log`) |
+| `data/problem_reports/` | One folder per problem report |
+
+Beside the program the folder `lang/` holds the interface languages that come with it, and each game's project data pack holds its text tables.
+
+## Display
+
+The game draws a picture of 512 x 448 pixels meant for a 4:3 television, at the console's field rate. Three groups of settings decide how that picture reaches the window: how many pixels it is drawn with, how it is fitted into the window, and when it is shown.
+
+### Window modes
+
+`video.window_mode` chooses between a window, a borderless full screen on the chosen display, and an exclusive full screen in a display mode of its own. F11 cycles through the three. The exclusive mode exists where the system offers it, on Windows and on X11. Elsewhere it acts as borderless. The windowed size and place are kept at exit.
+
+### Fitting the picture into the window
+
+`video.scale` decides the size of the picture in the window. `fit` gives the largest 4:3 picture, as a television showed it. `integer` uses whole factors only, in the proportions of `video.integer_aspect`, so every source pixel covers the same number of window pixels. `square-pixels` is an integer scale with square pixels. `stretch` fills the window. The rest of the window is black.
+
+`video.filter` decides how the picture is resampled to that size. `linear` is smooth, near the softness of a television. `nearest` keeps hard pixel blocks, which are uneven at factors that are not whole. `sharp` enlarges by the largest whole factor first and then linearly the rest of the way, which keeps pixels crisp without shimmer.
+
+`video.line_blend` reproduces a property of the console's display output: each line mixed half and half with the line below, which calmed the flicker of an interlaced picture. `game` follows what the game sets, which is on in most scenes. `off` shows the sharper picture of the game's drawing alone.
+
+### Internal resolution
+
+`video.resolution` sets how many pixels the game's picture is drawn with. `original` is the console's 512 x 448, exactly as the original. The other values draw the models, the effects and the text at that size instead of scaling a finished picture, so edges get finer while textures keep their own detail:
+
+| Value | Picture size |
+| --- | --- |
+| `original` | 512 x 448 |
+| `240p` | 320 x 240 |
+| `480p` | 640 x 480 |
+| `720p` | 960 x 720 |
+| `1080p` | 1440 x 1080 |
+| `1440p` | 1920 x 1440 |
+| `4k` | 2880 x 2160 |
+| `window` | One pixel for each pixel of the picture's place in the window, following the window's size |
+
+The sizes have square pixels in 4:3 proportions. The game itself never learns the size: it keeps drawing in its 512 x 448 space and the renderer maps that space onto the chosen target. The picture is then fitted to the window by `video.scale` and `video.filter`, which `window` makes unnecessary. A change applies at the next frame. Larger sizes need more of the graphics card, and a size the card cannot make falls back to the original with a line in the log. [Rendering](../base/render.md) explains the mechanism.
+
+`video.vertex_stage` chooses where the corners of the 3D models are computed each frame. `precise` uses the processor, exactly as the original does. `fast` uses the graphics card with the processor's own arithmetic, so the picture is the same with less work for the processor. `very_fast` uses the card's own arithmetic, which is lighter still and may change a few pixels by a shade. `compare` runs two stages and reports where they differ, for developers. A card that cannot run the work on its side leaves it to the processor, and the settings page says so. [The scene renderer](../base/render-scene.md) has the details.
+
+`video.lighting` chooses where the light on characters and objects is worked out. `vertex` works it out at the corners of the models and blends the colours across each triangle, exactly as the original does. `pixel` applies the same lights and the same formulas at every pixel: shading and highlights are rounder on models with few corners, and curved surfaces are slightly brighter between corners. Places and rooms keep their painted light in both. With the OpenGL graphics interface the light stays at the corners. It applies at the next frame.
+
+`video.shadows` chooses the shadows of characters and objects. `original` draws the original's own shadows: a circle, a flattened model or a silhouette under each character. `dynamic` replaces them with shadows cast from the scene's key light and looked up at each pixel, in both lighting modes. Only characters and lit objects cast them. The places never cast, because their light and their shadows are painted, and nothing shadows itself. On the places a shadow takes away 45/128 of the picture's colour at a strength of 1. On a character or an object it takes away only the share of the surface's light that the key light gave, so a surface lit by the other lights keeps its colour. `video.shadow_strength` scales the darkness, `video.shadow_softness` the width of the edge (0 is a hard edge), and `video.shadow_quality` sets the size of the shadow maps: 1024, 2048 or 4096 points along a side. The three settings act only while the shadows are dynamic.
+
+### Timing
+
+The game runs at its own rate whatever the display does. `video.field_rate` sets that rate: `console` is the console's rate of 59.94 fields per second (29.97 logic frames), with the original's timing and pitch. `60` runs at exactly 60 fields, which paces evenly on a 60 Hz display at the price of game and sound 0.1 % faster. `video.vsync` decides whether a picture waits for the display's refresh (`on`, no tearing), is shown at once (`off`) or waits but shows a late picture at once (`adaptive`). `video.frame_limiter` keeps the pictures to one per field on a schedule that does not drift, which matters when the display does not wait. A deterministic run (`--step`) keeps vsync and the limiter off whatever the settings say.
+
+`video.backend` picks the graphics interface at the start. When the chosen one is not available, the session logs a warning and uses the default.
+
+### Pausing when unfocused
+
+With `video.pause_unfocused` on, which is the default, the game stops when its window loses the focus: no logic frame, no new picture and no sound. The program still takes events a few times a second, so the focus coming back, a request to quit or a change of the window reach it. When the window has the focus again the game goes on, and its frame clock forgets the pause, as it does after a long load. The log notes both moments. A hidden run and a deterministic run never pause this way, since their windows have no focus to lose.
+
+## Input and remapping
+
+The game sees the console's pads, two of them. The program maps the computer's devices onto those pads through profiles, sets of bindings from keys, mouse buttons, gamepad buttons and axes to the pad's controls. The base's input module does the mapping ([Input](../base/input.md)). The settings decide which device drives which pad and what each profile binds.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `input.keyboard.pad` | `pad1` | The pad that the keyboard and mouse drive: `pad1`, `pad2` or `none` |
+| `input.pad1.gamepad` | `auto` | The gamepad that drives pad 1: `auto` for the first connected one that pad 2 does not have, `none`, or a model id such as `pad-045e-028e` for the first gamepad of that model |
+| `input.pad2.gamepad` | `auto` | The gamepad that drives pad 2, by default the second one connected |
+
+A gamepad keeps its pad while it stays connected, and a pad that loses its gamepad takes the next one.
+
+### Profiles
+
+There are three kinds of profile. The keyboard profile binds keys, mouse buttons and the mouse wheel. The gamepad profile binds buttons and axes for every gamepad whose model has no profile of its own. A model profile, `input.profile.<model>.*`, holds the bindings and tuning of one gamepad model and starts empty, meaning "as the gamepad profile". Model profiles that the settings file names are registered when it is loaded.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `input.profile.keyboard.bindings` | The keyboard layout | The keys and mouse buttons of each control |
+| `input.profile.gamepad.bindings` | The layout by position | The buttons and axes of each control |
+| `input.profile.gamepad.dead_zone` | 0 | Percent of a stick's travel read as rest, for a worn stick |
+| `input.profile.gamepad.threshold` | 50 | Percent of an axis's travel that presses a button bound to it, such as a trigger on L2 |
+| `input.profile.gamepad.sensitivity` | 100 | Percent factor on a stick's travel past the dead zone |
+| `input.profile.<model>.name` | empty | The name the gamepad gave, for reading the file |
+| `input.profile.<model>.bindings` | empty | That model's bindings. Empty for those of the gamepad profile, `none` for no binding |
+| `input.profile.<model>.dead_zone`, `threshold`, `sensitivity` | -1 | That model's tuning. -1 for the gamepad profile's value |
+
+A bindings value is a list of `ACTION=SOURCE SOURCE` entries joined by `; `. A keyboard source is `key:NAME` (such as `key:Z`, `key:Space`, `key:Up`), `mouse:left` and the other mouse buttons, or a wheel direction such as `mouse:wheelup`. A gamepad source is `pad:BUTTON` (`south`, `east`, `west`, `north`, `start`, the shoulders, the d-pad and so on) or `axis:AXIS+` and `axis:AXIS-`, optionally with `/threshold=N` or `/dead_zone=N`. Several sources may drive one control and one source may drive several. The default layouts are in [From a disc to a running game](getting-started.md#controls).
+
+### The remapping screen
+
+The input group of the launcher and of the settings page shows the pads and their gamepads, a tab per profile, and the bindings of each control with their conflicts. A new binding is made by capture: choose the control, then press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else.
+
+The names of the controls come from the game module, which gives each a name for the file and a label for the screen. Episode I names the console pad's controls: `cross`, `circle`, `square`, `triangle`, the directions, `l1` to `r3`, `start`, `select` and the stick directions such as `left_stick_up`. A keyboard binding then reads, for example, `cross=key:Z key:Space`.
+
+## Interface language
+
+The launcher, the settings and the debug panels are translated through language files. A language file is `CODE.toml` in `config/lang/` of the user folder or in `lang/` beside the program, and the player's own file of a code wins over the one that comes with the program. `ui.language` chooses the code. `auto` takes the first of the system's languages that has a file, trying each with and without its region, and English otherwise. The program comes with a Spanish file.
+
+`zohar --strings` prints every interface string with its English text as a template to start a translation from, and `zohar --check-language FILE` lists the keys a file lacks, the keys the program does not have and the texts it cannot use. The built-in font has the Latin letters with accents only, so a language in another script needs `ui.font`.
+
+The game's own text does not change with `ui.language`. A translation of the game is an override.
+
+## Overrides
+
+An override is a folder or a pack mounted above the game's data. A file in it with the same game path as a file of the game replaces that file, in every pack below it, the project data pack's text tables included. Overrides carry translations of a game and other changes to its files. `files.overrides` lists overrides that every session mounts, and `--override` adds more for one run. They are mounted in order, each above the one before, so the last one named wins. A missing or damaged override is logged and left out, and the game runs without it. [Translations](../x1/translations.md) shows how Episode I uses this.
+
+## Keys of the program
+
+These keys belong to the program in a session. The game never sees them.
+
+| Key | What it does |
+| --- | --- |
+| F1 | Shows and hides the debug panels |
+| F2, or a gamepad's guide button | Opens and closes the settings page. The guide button goes to the game instead when the profile in effect binds it |
+| F5 | Pauses and resumes the game, while the tester tools are on |
+| F6 | Runs one frame while paused, while the tester tools are on |
+| F7, F8 | Slows the game down and speeds it up, while the tester tools are on |
+| F9 | Turns the free camera on and off |
+| F10 | While the free camera is on, gives the keyboard back to the game and takes it again |
+| F11 | Cycles the window mode |
+
+The speed keys do nothing in a deterministic run. While the free camera flies, the keys, buttons and sticks it uses do not reach the game. [Debug tools](debug-tools.md) explains the speed controls and the free camera.

@@ -1,0 +1,144 @@
+# From a disc to a running game
+
+The program plays a game from data packs, files in the project's own container format (`.zpk`), that the player makes once from their own disc. Nothing of the game comes with the program: the release archive and the repository hold the program, the converter and the project's own text tables, and the player's disc supplies everything else. Getting to the first picture of a game therefore takes three steps: find the program, convert the disc into the user folder, and start the game.
+
+This guide follows those steps for *Xenosaga Episode I*. It is written for someone who has unpacked a release archive or built the program from source ([Building](building.md) explains the build). [Running the program](running.md) goes further into the options, the settings and the keys.
+
+[← Back to the index](../README.md)
+
+## What you need
+
+You need your own disc of the game. For Episode I the program knows one disc: the one with the product code SLUS-20469, which is the data set id the launcher names when it asks for data. The disc can be given in any of these forms:
+
+| Form | Notes |
+| --- | --- |
+| `.iso` | A plain image of the disc |
+| `.chd` | A compressed image |
+| `.cso`, `.zso` | Compressed images made of blocks |
+| A folder | A folder that holds the files of the disc |
+
+The converter identifies the disc before it writes anything. A disc it does not know, or one whose files were modified, is refused with a list of what differs. `zconv identify <disc>` tells what a disc is without converting it.
+
+On Windows the programs also need the Microsoft Visual C++ Redistributable for x64 (versions 2015 to 2022), which most computers that run games already have. When Windows reports that `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` or `MSVCP140.dll` was not found, that package is missing.
+
+## Where the programs are
+
+The two programs a player uses are `zohar`, which is the launcher and the game, and `zconv`, the converter. Beside `zohar` sit the project data pack of each game (`x1.project.zpk`, the text tables the game logic uses) and the folder `lang/` with the translations of the program's interface. `zohar` looks for both in its own folder.
+
+In a release archive everything is in the top folder of the archive (with `.exe` names on Windows), and shared libraries are in `lib/` on Linux and macOS and beside the programs on Windows:
+
+```text
+zohar-<version>-<system>-<processor>/
+    zohar, zconv          the program and the converter
+    x1.project.zpk        the text tables of Episode I
+    lang/                 interface translations
+    lib/                  shared libraries (Linux and macOS)
+    LICENSE.txt, README.txt
+    licenses/             license texts of the third-party components
+```
+
+In a build tree made with a preset, the program is `build/<preset>/app/zohar` with the project data pack and `lang/` beside it, and the converter is `build/<preset>/tools/zconv`.
+
+## The user folder
+
+The program keeps everything that belongs to the player in one user folder: the converted game data, the saves, the settings and the logs. Its place depends on the system:
+
+| System | User folder |
+| --- | --- |
+| Linux | `~/.local/share/zohar/` (or `$XDG_DATA_HOME/zohar/` when that variable is set) |
+| Windows | `%APPDATA%\zohar\` |
+| macOS | `~/Library/Application Support/zohar/` |
+
+Two things change the place. An empty file named `portable.txt` beside the program makes the program's own folder the user folder, so a copy of the program on a removable drive keeps everything with it. The option `--data-dir FOLDER` names any other folder for one run, which is how tests and automated runs keep their files apart.
+
+Inside the user folder, Episode I uses these places:
+
+| Path | Contents |
+| --- | --- |
+| `data/x1/main.zpk` | The main pack: the files of your disc, converted |
+| `data/x1/render.zpk` | The render pack: pictures, fonts and models of the disc decoded for drawing |
+| `data/x1/saves/` | Your save slots |
+| `data/logs/` | The log of the last runs |
+| `data/problem_reports/` | Problem reports, when you save one |
+| `config/settings.toml` | Your settings |
+| `config/lang/` | Interface translations of your own, if you add any |
+
+The data of each game goes to `data/<id>/`, so a second game will sit beside Episode I without touching its files.
+
+## Converting the disc
+
+Conversion reads the disc once and writes two packs into `data/x1/`. The main pack holds every file of the disc's archives under its game path, unchanged except that files the disc stores packed are expanded. It is compressed, except the movies, which are stored as they are. The render pack holds what a modern graphics card needs and the disc stores in the console's own formats: the pictures of the textures, the glyphs of the fonts and the models, decoded ahead of time so the game does not decode them while it plays. The render pack is made from the main pack, never from the disc directly. [Disc conversion](../x1/conversion.md) describes what goes into each.
+
+The conversion takes a while, and both ways of running it show progress and can be stopped.
+
+### With the launcher
+
+Start `zohar` without options and the launcher opens. For a game without data it shows a sentence that asks for your disc, a field for the disc's path with a button that opens a file dialog, and a Convert button. Press Convert and the launcher runs the conversion on a thread of its own, with a progress bar and a Stop button. It reads the disc into the main pack, verifies the pack by reading every entry back, and then builds the render pack.
+
+When the conversion ends the launcher says how it went. A stopped conversion of the main pack continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the main pack is there and only the render pack is missing, the launcher says so and offers a button that builds the render pack alone.
+
+The same conversion runs without a person at the window: `zohar --launcher-open convert=DISC` starts it at once and quits when it ends, with the outcome as the exit status. `--launcher-open render` builds the render pack alone from the main pack that is there.
+
+### With zconv
+
+`zconv convert` does the same work from a terminal. It takes the disc and the game's folder inside the user folder, and makes that folder when it does not exist:
+
+```sh
+# Linux
+./zconv convert /path/to/your-disc.iso ~/.local/share/zohar/data/x1
+
+# macOS
+./zconv convert /path/to/your-disc.iso "$HOME/Library/Application Support/zohar/data/x1"
+
+# Windows
+zconv.exe convert C:\path\to\your-disc.iso "%APPDATA%\zohar\data\x1"
+```
+
+It identifies the disc, writes `main.zpk` and prints how many files it wrote and how many it kept from an earlier run that was stopped. Then it verifies the pack by reading every entry back and builds `render.zpk` beside it. Interrupt it and run the same command again, and it continues where the main pack stopped.
+
+`zconv twins <main.zpk> <folder>` rebuilds the render pack alone from a main pack, for example when the render pack is missing or damaged. `zconv verify <pack>` reads every entry of a pack again and reports a damaged one. [Data packs and tools](data-packs-and-tools.md) lists the other commands of `zconv`.
+
+## Starting the game
+
+When both packs are in place, the launcher shows how many files the game data holds and a Play button. Play starts the game in a new process of the same program, and the launcher's window waits behind it until the game ends. `zohar --game x1` skips the launcher and starts the game at once.
+
+At the start the program mounts three packs into one file system: the main pack, the render pack beside it, and the project data pack beside the program. A missing main pack ends the start with a message that asks for the disc. A missing render pack or project data pack is a warning in the log, and the game then runs without its text and textures, or without the texts of its tables. If you see a game with missing text or blank surfaces, look at the log first ([Reporting a problem](reporting-problems.md) says where it is).
+
+A start can also fail before the game runs: when the program cannot reserve the game's memory, cannot open a window, or finds no usable graphics device. Each failure shows a dialog in the interface language and writes a line on the error stream.
+
+## Controls
+
+The game sees the console's pad. A gamepad drives it by the position of its buttons: the console's cross is the gamepad's bottom face button, circle the right one, square the left and triangle the top, with L2 and R2 on the triggers. The keyboard drives the first pad with these keys by default:
+
+| Console control | Key |
+| --- | --- |
+| Direction buttons | Arrow keys |
+| Cross, circle, square, triangle | Z, X, C, V |
+| Start, select | Enter, Backspace |
+| L1, R1 | Q, E |
+| L2, R2 | 1, 3 |
+| L3, R3 | R, F |
+| Left stick | W, A, S, D |
+| Right stick | I, J, K, L |
+
+Every binding can be changed in the launcher's input screen or in the game's settings page, and each gamepad model can have a profile of its own. [Running the program](running.md#input-and-remapping) explains the profiles.
+
+A few function keys belong to the program, not to the game:
+
+| Key | What it does |
+| --- | --- |
+| F2, or a gamepad's guide button | Opens and closes the settings page over the game |
+| F11 | Switches the window between windowed, borderless and exclusive full screen |
+| F1 | Shows and hides the debug panels |
+
+The settings page and the launcher show the same settings. Every setting starts at the original's behaviour, and the settings file describes each one.
+
+## Saves
+
+The game saves into slots of the program, numbered 0 to 98 as the folders of the console's memory card were. They live in `data/x1/saves/` and need no memory card.
+
+Saves made on the console can come along. The launcher's Saves section, shown once the game data is ready, imports every save of Episode I from a memory card image, a folder that holds save folders, a `.psu` file or a `.max` file into the slots of the same numbers. It checks each save as the game's own save screen does before it lets a save load, and keeps occupied slots unless you tick the box that replaces them. The same section exports a slot as a `.psu` file or into a card image. `zconv saves import <source> --game x1 --data-dir <user folder>` and `zconv saves export` do the same from a terminal. [Saves](../x1/saves.md) describes the slots and the formats.
+
+## When something goes wrong
+
+The program writes a log of every run into `data/logs/` of the user folder, and the debug panels (F1) have a Problems panel that lists what went wrong in the session with advice for each kind. [Reporting a problem](reporting-problems.md) explains what the program records and how to send a report.

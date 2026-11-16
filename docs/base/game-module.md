@@ -1,0 +1,136 @@
+# The game module interface
+
+`zgame` is the contract between the program and a game. A game module gives the program one descriptor, a `ZGameModule`, that names the game, describes its discs and its data, registers its settings and controls, and supplies a `run` function and a few optional hooks. The program prepares everything a session needs (memory, files, settings, the window, rendering, input, debug panels, detectors) and then calls `run`, which returns an exit reason when the game ends. The interface is the header `base/include/zohar/zgame.h` and nothing else. The base has no implementation for it: the program in `app/` is the caller and the game module is the callee.
+
+This page is written for someone who writes or maintains a game module. It explains what the descriptor and the run arguments mean, what the program does before and after `run`, what `run` is expected to do, and which parts of the contract are still shaped by having one game. Episode I's module, in `games/x1/port/x1_module.c`, serves as the example throughout.
+
+[← Back to the index](README.md)
+
+## One session, one process
+
+A session is one run of a game, in a process of its own. The launcher lists the linked game modules, and when the user presses play it starts the program's own executable again with `--game ID` (`zp_spawn_self`, see [platform](platform.md)) and waits for it to exit. The child process runs `app_run_session` in `app/session.cpp` and ends when the game does.
+
+A game module can rely on that. Its global variables start at their initial values, exactly once. Its threads are created once and are never unwound: when the session ends they stay parked until the process exits ([runtime](runtime.md)). Game code was written for a machine that loaded a fresh program at power-on, and a fresh process gives it the same start. The cost is that a game cannot return to the launcher inside one process, and the interface does not try to support it.
+
+## The descriptor
+
+The program finds a game's descriptor by its id. The list of descriptors is `app_games` in `app/main.cpp`. Each field of `ZGameModule` is constant data or a function, and every string and table it points to lives for the whole program.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The game's id, such as `"x1"`. Selected with `--game`, used as the name of the game's data folder and of its project pack, and by convention in its settings keys (`game.x1.`) |
+| `label` | A neutral label shown before any data is converted, as the launcher's heading for the game |
+| `discs`, `disc_count` | The discs the game expects, as `ZGameDiscSpec` entries |
+| `main_pack` | The file name of the main pack inside the game's data folder, such as `"main.zpk"` |
+| `run` | Runs one session and returns an exit reason |
+| `register_options` | Registers the game's settings in the registry ([settings](settings.md)). May be null |
+| `argument_help` | The lines that `--help` prints for the game's own arguments. May be null |
+| `input_actions`, `input_action_count` | The game's controls, with the names and labels of the remapping screen and the settings file. Null for the input module's table of the console pad ([input](input.md)) |
+| `stats_text` | Writes a short line of the game's own counters for the statistics line. May be null |
+| `register_debug` | Declares the game's debug content: panels, actions, watch values and detectors. May be null |
+| `where_text` | Writes where the play is, in one sentence, for a problem report or a tester's note. May be null |
+| `state_text` | Writes the game's state in one sentence or as a short label. May be null |
+
+| Field of `ZGameDiscSpec` | Meaning |
+| --- | --- |
+| `label` | A neutral label such as `"disc 1"` |
+| `boot_file` | The name of the boot program on the disc |
+| `data_set_id` | The product code of the data set, which the launcher names when no converted data was found |
+| `field_rate_millihertz` | The display field rate the game's data was made for, 59940 for 59.94 fields per second |
+
+The field rate is the fact the base cares about most. The program sets the frame clock's field period from it ([runtime](runtime.md)), the display's pacing derives from it, and a replay is refused when its recording was made at another rate.
+
+### The optional hooks
+
+The four hooks after the controls let the program describe the game without knowing it. Each is called on the main thread, at the main turn, while the game's threads wait, so it may read game state freely.
+
+`stats_text(buffer, size)` writes a short line of counters for the statistics that `--stats-every` writes to the log and the Performance panel shows. The text before a `|`, when there is one, names the game's state, such as a mode and a scene. With statistics on, the program asks for the line every frame and logs each change of that state with its time, which is how load and transition times are measured. Episode I writes `mode=N event=N | field-tasks=N`.
+
+`register_debug()` declares the game's debug content through `zohar/zdbg_content.h`: panels for the debug panels (the code calls them the overlay, `zdbg_overlay`), actions with typed parameters, watch values and detectors ([debug panels](debug.md)). The program calls it once per session, before `run`, after the overlay exists, and also in a session without a window, so that actions given with `--debug-action` and detectors work in hidden runs too.
+
+`where_text(buffer, size)` writes where the play is, in one sentence, such as "field place cf2130, the player in control" or "battle 12.3, turn 4". Problem reports and the problems hub attach it to every problem, so a tester's report says where it happened ([problems and reports](problems-and-reports.md)).
+
+`state_text(buffer, size, detail)` writes the game's state. With detail 1 it is a sentence for the Performance panel. With detail 0 it is a short label, such as "field cf2130", which the hang watchdog keeps and puts into a hang report. When a game has no `state_text`, the program uses the part of its `stats_text` line before the bar.
+
+## The run arguments
+
+`run` receives a `ZGameRunArgs`. Every pointer in it stays valid until `run` returns, and the program owns everything it passes in: the game must not destroy the file system, the registry, the render context or the debug panels.
+
+| Field | Meaning |
+| --- | --- |
+| `files` | The file system with the game's packs and the overrides mounted ([files](files.md)) |
+| `config` | The settings registry, loaded from the settings file and the command line |
+| `render` | The render context, with its render thread running ([rendering](render.md)) |
+| `overlay` | The debug panels, or null in a session without a window surface |
+| `service`, `service_user` | The program's turn. The game calls it once per round of its threads, on the main thread. It returns false when the user asked to quit |
+| `debug_break` | A break request for the game's own debugger, such as the name of a script method (`--script-break`), or null |
+| `frame_limit` | For automated runs: stop after this many frames (`--frames`), or 0 for no limit |
+| `argc`, `argv` | The game's own arguments: `argv[0]` is the game's id, then one `KEY=VALUE` per `--game-arg`, in the order given |
+| `report_path` | For automated runs: the file of the run report (`--report`), or null |
+
+### Exit reasons
+
+| Reason | Value | Meaning |
+| --- | --- | --- |
+| `Z_EXIT_QUIT` | 0 | The user quit, or the frame limit was reached |
+| `Z_EXIT_TO_LAUNCHER` | 1 | Back to the launcher. Defined, but neither the program nor any game returns it |
+| `Z_EXIT_ERROR` | 2 | The session failed |
+
+The exit reason of `run` becomes the exit status of the session's process, which the launcher logs. A limited run (`--frames`) ends with `Z_EXIT_ERROR` instead when graphics errors were counted or fewer frames than asked for were drawn, so that an automated check fails on either.
+
+## A session from the program's side
+
+`app_run_session` prepares the session in a fixed order. A game module sees the results, and the order explains what is ready when its functions are called.
+
+1. It reserves the game memory range with `zmem_reserve`, before anything else takes address space ([game memory](memory.md)). If the system refuses, the session ends with a message.
+2. It finds the descriptor by id, starts the platform layer and opens the run log ([logging](logging.md)).
+3. It registers the interface strings and the settings: the program's display and interface options, the game's controls (`zi_set_actions`), the input options, the game's options (`register_options`), the debug options and the override list. Then it loads `settings.toml`, applies the command line's settings for this run only and sets the interface language.
+4. It creates the file system with two workers and mounts the main pack (`data/<id>/<main_pack>` in the user folder, or `--pack`), the render pack beside it, the project pack `<id>.project.zpk` beside the program and the overrides. A missing main pack ends the session with a message to the user.
+5. It creates the window, and the render context with its render thread. With a native surface it creates the debug panels.
+6. It starts the debug wiring: the problems hub's log bridge, the problem report, the program's own debug content and then the game's `register_debug`, and the panels' saved layout.
+7. It starts the detectors and the hang watchdog, and queues the actions given with `--debug-action`.
+8. It starts input, with the pads held at rest for `--no-input`, connects the free camera to the window and the input, and, for `--replay`, opens the recording and refuses it when it was made with another game id or at another field rate.
+9. It sets the frame clock's field period from the first disc's field rate. For `--step` it puts the clock into the step mode, the sound into stepped mixing and fixes the date. A hidden run that is not stepped mixes its sound and plays it nowhere.
+10. It starts the display options, the settings autosave and the in-game settings page.
+11. It fills `ZGameRunArgs`, starts the run report for `--report`, and calls `run`.
+
+After `run` returns, the game's threads are parked. The program stops the detectors and the watchdog, writes the run report (with the game's section, see below), lets the render thread draw and show the last frame, takes the last captures, prints the state hash for `--state-hash`, decides the exit status, puts back the settings held for this run, saves the settings file and returns. Nothing the game's threads could still touch is torn down, and the process ends right after.
+
+## A session from the game's side
+
+`run` is called once per process, on the main thread. What it must do is start the game and keep the main thread inside the game's thread rotation until the game ends. Episode I's `run` shows the usual shape:
+
+1. keep the run arguments for the rest of the session (`x1_session`), so that any part of the game can reach the file system, the render context and the frame limit.
+2. read the game's own arguments (`x1_boot_read_arguments`) and settings.
+3. add its section to the run report when `report_path` is set (`x1_run_report_start`, which calls `zreport_add_section`). The program writes the report. The game only contributes its part ([problems and reports](problems-and-reports.md)).
+4. hand the file system to its file layer, mount its text and prepare its code overlays.
+5. call the game's own entry, which creates the cooperative threads, gives them a main turn, and runs them with `zrt_coop_run` until one asks to exit.
+6. return the exit reason those threads stopped with.
+
+The main turn is where the game calls `service`. Episode I's `x1_session_main_turn` calls it, and when it returns false asks the threads to exit with `Z_EXIT_QUIT`. In the same turn it runs the queued debug actions that touch no game record, which may run at any frame since every game thread waits there. The frame limit is the game's to enforce: Episode I counts the frames it submits (`x1_frame_flip` in `games/x1/port/x1_frame.c`) and asks for exit at the limit.
+
+The rules for a game module follow from this:
+
+- `service` must be called on the thread that called `run`, which is the only thread where the platform's events may be handled. A game calls it from the main turn of its cooperative threads, while none of them runs.
+- `service` should be called once per logic frame. Input is latched there, captures are taken there, and the watchdog's beat comes from there. A game that stops calling it for ten seconds is reported as hung.
+- A game must not create a window, read the platform's events or touch the graphics device directly. It draws through the render context and reads input through the input module.
+- A game must not destroy anything it was given, and must not keep pointers from `ZGameRunArgs` past the process. It never needs to, since the process ends with the session.
+
+## What is still shaped by one game
+
+The interface is meant for three games. Several parts of the program around it still call Episode I directly or assume what Episode I happens to need. Each of these is a known limit, and each needs work before a second game module can run.
+
+- **The list of games is fixed at build time.** `app_games` in `app/main.cpp` holds `x1_game_module` and nothing else, and the program includes Episode I's header to get it. Adding a game means adding it there.
+- **The converter is not part of the descriptor.** The launcher includes Episode I's converter header and calls `x1::convert_main_pack`, `x1::verify_pack` and `x1::build_render_pack` directly (`app/launcher.cpp`). A second game needs a converter entry in the descriptor, or the launcher cannot make its packs.
+- **Saves in the launcher are Episode I's.** The launcher's save section is drawn only for the id `"x1"` and calls Episode I's save card functions directly to import and export saves. The save service itself is in the base ([saves](saves.md)), but nothing in the descriptor describes a game's saves.
+- **Only the first disc is used.** The program reads `discs[0]` for the field rate, the replay check and the launcher's message, and nothing ever selects a disc in the file system (`zfs_set_disc`). The pack format and the file system already support entries per disc ([files](files.md)). Episode II and III are games of several discs, so this is a real gap in the interface: the descriptor can list several discs, but the program has no notion of which one is in use or of changing discs during play.
+- **`label` and `boot_file` of a disc are not read by the program.** Episode I's converter identifies discs by its own table.
+- **The interface strings of a game live in the program.** A game has no hook to register its own interface strings. The English texts of Episode I's debug panels, tester tools and detectors are in the program's table in `app/ui_strings.cpp`.
+- **The pack names are the same for every game.** The session always mounts `render.zpk` beside the main pack and `<id>.project.zpk` beside the program, whether the game has such packs or not. A game without them gets a warning in the log.
+- **No return to the launcher.** `Z_EXIT_TO_LAUNCHER` is defined and unused. A game that wants to offer "back to the launcher" cannot do so.
+
+None of this affects how a game module is written inside its own folder. It affects the program's side, which has grown around one game and will need these entries when the second arrives.
+
+## How it is checked
+
+A short session of the real program runs a small test pack through `app_run_session` and Episode I's `run` for a few frames, ended by the frame limit. Registering every game's strings and options through the descriptors is exercised by `--check-language` on the shipped language file ([automated checks](../guide/checks.md)).

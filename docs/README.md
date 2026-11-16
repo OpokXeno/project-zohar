@@ -1,0 +1,129 @@
+# Project Zohar documentation
+
+Project Zohar is an unofficial PC port of the three Xenosaga games: *Xenosaga Episode I: Der Wille zur Macht*, *Episode II: Jenseits von Gut und Böse* and *Episode III: Also sprach Zarathustra*. The project makes programs of them for Linux, Windows and macOS that run without emulating that console. The game runs as ordinary compiled code on the computer's own processor and draws through a modern graphics interface. These pages call the games Episode I, II and III, and call the PlayStation 2 the console.
+
+The three games share one base and one program. The base is the code that every game stands on: memory, threads, files, settings, input, sound, rendering, movies, saves, disc reading and the debug panels. The program, `zohar`, is the executable a player starts. It holds the base and the game modules, where a game module is the code of one game, and runs one game at a time.
+
+The repository holds no game data. Each player converts their own disc once, and the program plays from the converted files.
+
+## How the port is put together
+
+The port has four parts that meet only at run time: the player's disc, the converter, the data packs and the program.
+
+The disc is the player's own, as an image file (`.iso`, `.chd`, `.cso`, `.zso`) or a folder of its files. The program never reads it while playing. Instead the converter, `zconv`, reads it once. It checks that the disc is one the game module knows, then writes data packs, which are files in the project's own container format (`.zpk`): the main pack holds every file of the disc's archives under its game path, unchanged except that files the disc stores packed are expanded, and the render pack holds pictures, fonts and models already decoded into forms that a modern graphics card takes directly. The launcher inside the program can run the same conversion. Both packs go to the player's user folder.
+
+The build adds a third pack of its own, the project data pack (`x1.project.zpk` for Episode I). It holds the text tables of the game module and sits beside the program. A player can add more packs or folders on top, called overrides, for translations and mods.
+
+The program is made of the base, the application code in `app/` (the launcher, the game session, the settings screens) and the linked game modules. When a game starts, the program reserves the game's memory, mounts the packs into one file system, opens the window and the graphics device, and calls the game module's run function. From then on the game module drives the frames and the base serves its requests for files, pictures, sound and input.
+
+The diagram follows the data from the disc to a running game.
+
+```mermaid
+flowchart LR
+    disc["The player's disc<br/>(image file or folder)"]
+    conv["Converter<br/>zconv, or the launcher"]
+    main["main.zpk<br/>files of the disc"]
+    render["render.zpk<br/>decoded pictures, fonts, models"]
+    project["x1.project.zpk<br/>text tables, made by the build"]
+    over["Overrides<br/>translations, mods"]
+    subgraph program["The program zohar"]
+        app["app/<br/>launcher, session, settings"]
+        base["base/<br/>memory, files, input, audio,<br/>rendering, saves, debug panels"]
+        game["Game module<br/>games/x1/"]
+    end
+    disc --> conv
+    conv --> main
+    conv --> render
+    main --> base
+    render --> base
+    project --> base
+    over --> base
+    app --> base
+    game --> base
+```
+
+Three rules keep the parts apart. The base never includes a header of a game module, so nothing in it depends on one game. The game code of a module never includes a header of another game module or of a third-party library. And a game module reaches the program through one descriptor, `ZGameModule` in `base/include/zohar/zgame.h`, which names its id, its packs, its run function, its settings and its debug content. A second game adds a folder under `games/`, a converter part and a descriptor, and the program, the base and the data pack format stay as they are.
+
+## A reading path
+
+For a first visit, read in this order:
+
+1. [About the project](about.md): what the project is.
+2. [From a disc to a running game](guide/getting-started.md): the player's view, from a disc image to the first picture.
+3. [The base](base/README.md): the architecture of the shared code, its layers, its threads and one frame from start to end.
+4. [The game module interface](base/game-module.md): what a game gives the program and what it gets back.
+5. [Episode I](x1/README.md): how the first game module is laid out and where each of its subsystems lives.
+
+Then follow the subject at hand. Someone who wants to change the code reads [Building](guide/building.md) and [Automated checks](guide/checks.md). Someone who tests by hand reads [Running the program](guide/running.md), [Debug tools](guide/debug-tools.md) and [Reporting a problem](guide/reporting-problems.md). The [glossary](glossary.md) defines every term these pages use, with a link to where each is explained.
+
+## Guide
+
+| Page | Subjects |
+| --- | --- |
+| [About the project](about.md) | Goals, what the repository holds |
+| [From a disc to a running game](guide/getting-started.md) | The supported disc, the user folder, converting with the launcher or `zconv`, the first start, saves of the console's memory card |
+| [Building](guide/building.md) | Requirements, presets, the dependencies fetched at configure time, the movie decoding library, platform notes, the release archive |
+| [Running the program](guide/running.md) | The options by purpose, the launcher, the settings and the settings file, the user folder, display, input and remapping, function keys |
+| [Reporting a problem](guide/reporting-problems.md) | The log files, the problems the program detects, the hang watchdog, the problem report folder, what to send |
+| [Debug tools](guide/debug-tools.md) | A tour of the debug panels: panels, actions, the free camera, picking, world drawing, render views, performance, tester tools |
+| [Automated runs](guide/automated-runs.md) | Step mode, input recordings and replays, the state hash, captures, the run report |
+| [Data packs and tools](guide/data-packs-and-tools.md) | The pack kinds and the command line tools |
+| [Automated checks](guide/checks.md) | The tests, the rule checks and the scans of the release archive |
+| [Glossary](glossary.md) | Every term of the documentation, with a link to its explanation |
+
+## The base
+
+| Page | Subjects |
+| --- | --- |
+| [The base](base/README.md) | The architecture: layers, modules, threads, the frame, what a game module gets |
+| [Common definitions](base/common.md) | `zbase`: the error codes and the macros every public header shares |
+| [Game memory](base/memory.md) | `zmem`: the reserved range that holds a game's memory |
+| [Threads, clock and float mode](base/runtime.md) | `zrt`: the game's threads, the frame clock, the float mode, the hang watchdog |
+| [Packs and the file system](base/files.md) | `zfs`: the pack format and the stack of mounted packs and folders |
+| [Settings](base/settings.md) | `zcfg`: the settings registry and the settings file |
+| [Logging](base/logging.md) | `zlog`: channels, levels, sinks and the log file of a run |
+| [Interface strings](base/strings.md) | `zstr`: translated texts of the program's interface |
+| [Window, events, time and pacing](base/platform.md) | `zp`: the window, events, the user folders, time |
+| [The game module interface](base/game-module.md) | `zgame`: the descriptor of a game and the arguments of its run |
+| [Script bytecode and script inspection](base/bytecode.md) | `zbc`, `zscript_inspect`: reading and inspecting the games' script code |
+| [Input](base/input.md) | `zi`: the console's pads, bindings, profiles, recordings |
+| [Audio](base/audio.md) | `za`: the voice model, mixing and output |
+| [Movies](base/video.md) | `zv`: movie decoding through the movie decoding library |
+| [Saves](base/saves.md) | `zsv`: save slots and the console's memory card formats |
+| [Disc images](base/disc.md) | `zd`: image files and folders of a disc |
+| [Rendering](base/render.md) | `zr`: the context, the frame, the render thread, internal resolution, presentation, the 2D services |
+| [The device layer](base/render-device.md) | `zr_gpu`: the layer over the graphics interface |
+| [The scene renderer](base/render-scene.md) | `zr_scene` and its vertex stages |
+| [Per-pixel outputs and the frame before](base/render-outputs.md) | Motion, normal, base colour and id beside the picture, the previous-frame store, camera cuts |
+| [Debug panels](base/debug.md) | `zdbg`: panels, the registry, actions, layout, content and tester tools |
+| [World drawing, free camera, picking and render views](base/debug-world-tools.md) | The debug tools that look into the game's world and its pictures |
+| [Problems, detectors, stand-ins and the run report](base/problems-and-reports.md) | `zdbg_problems`, `zdbg_detectors`, `zdbg_stand_in`, `zreport` |
+
+## Episode I
+
+The game module of Episode I is `games/x1/`. Episode II and Episode III will get their own folders here, `x2/` and `x3/`, when their work starts.
+
+| Page | Subjects |
+| --- | --- |
+| [Episode I](x1/README.md) | Overview of the game module: layout, units, how it is built, where each subsystem is |
+| [Start-up, the frame and code overlays](x1/start-up-and-code-overlays.md) | How the game starts, one logic frame, the parts of the program loaded on demand |
+| [Files and resources](x1/files-and-resources.md) | How the game finds and loads its files |
+| [Math](x1/math.md) | Vectors, matrices and the arithmetic the game depends on |
+| [Rendering](x1/rendering.md) | How Episode I draws through the base's renderer |
+| [Disc conversion](x1/conversion.md) | What the converter reads from the disc and writes to the packs |
+| [Field and maps](x1/field.md) | The field, its places and its actors |
+| [The script machine](x1/script-machine.md) | The machine that runs the game's scripts |
+| [Effects](x1/effects.md) | The effect system |
+| [Sound](x1/sound.md) | Music, sound effects, voices and streams |
+| [Movies](x1/movies.md) | How the game plays its movies |
+| [Battle](x1/battle.md) | The battle system |
+| [Menus](x1/menus.md) | The menus and their screens |
+| [Saves](x1/saves.md) | Saving and loading, the slots and memory card import and export |
+| [The save block](x1/save-block.md) | The format of the saved record |
+| [Text](x1/text.md) | Fonts, messages and the text tables |
+| [Translations](x1/translations.md) | How a translation of the game is made and loaded |
+| [Minigames](x1/minigames.md) | The minigames |
+| [Terminal, mail and database](x1/terminal.md) | The in-game terminal |
+| [Debug tools of Episode I](x1/debug-tools.md) | The game's debug menu and test screens, the module's panels, layers and tester actions |
+| [Options and the defect register](x1/options-and-defects.md) | The game's settings and the register of the original's defects |
+| [Automated runs of Episode I](x1/automated-runs.md) | The game's arguments, its report sections and the sweeps |

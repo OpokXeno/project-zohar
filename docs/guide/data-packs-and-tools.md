@@ -1,0 +1,218 @@
+# Data packs and tools
+
+The program never reads a game disc while it plays. The repository holds no game data, and a user converts their own disc once into *data packs*: single files (`.zpk`) that hold many entries, each found by a key. A session mounts a few packs on top of each other and reads every game file through them. Next to the program the build makes a set of command line tools: the converter, inspectors for the converted data, comparison tools for pictures and sound, and scripts that run the program many times and gather what it met.
+
+This page names the packs a session reads and where each comes from, then goes through the tools under `tools/`, what each is for and its main commands. The container format of a pack and the mount stack are described in [Packs and the file system](../base/files.md), the converter of Episode I in [Disc conversion](../x1/conversion.md).
+
+[← Back to the index](../README.md)
+
+## The packs a session reads
+
+A pack's entries are named by a game path in the game's own form, with backslashes as the game writes them (`data\font1.tex`), or by a *content key*, a hash of an entry's content written as 32 hexadecimal digits. Each pack records a kind in its header (`ZPK_KIND_*` in `base/include/zohar/zfs.h`). The file system looks a path up through a stack of mounts, highest first, and the first mount that holds the path answers. A file in a higher mount therefore replaces the file of the same path in every mount below it.
+
+| Pack | Kind | Made by | Where a session finds it |
+| --- | --- | --- | --- |
+| `main.zpk` | main | The converter, from the user's disc | `<data folder>/<game id>/main.zpk`, or `--pack FILE` |
+| `render.zpk` | render | The converter, from the main pack alone | Beside the main pack |
+| `<game id>.project.zpk` | project | The build, from the repository | Beside the program |
+| Overrides | override, or a plain folder | `zpack override`, the translation tools, or by hand | The setting `files.overrides` and `--override PATH` |
+
+The session (`app_run_session` in `app/session.cpp`) mounts them at these priorities, which give this stack, from the top:
+
+```
+  overrides            priority 100 and up, the last one named on top
+  render.zpk           priority 0
+  main.zpk             priority 0     (the two hold different paths)
+  <game>.project.zpk   priority -1
+```
+
+### The main pack
+
+The *main pack* holds every file of the game's archives on the disc under its game path, expanded from the game's own packing and otherwise with the bytes the disc holds. It is what the game reads in place of the disc. The converter first identifies the disc by its boot file and hashes of its directories, and refuses a disc it does not know unless told otherwise. A conversion can be stopped and continued: the pack is written with a journal beside it, and the next run goes on after the last complete entry. After writing, the converter reads every entry back and checks its content hash. Without a main pack a session does not start.
+
+The launcher converts a disc from its window, and `zconv convert` does the same from a command line. Both write the main pack and then the render pack into the same folder.
+
+### The render pack
+
+Some files of the disc hold pictures, fonts and models laid out for the console's graphics hardware: texture data arranged for its video memory, palettes in its order, geometry in its vertex formats. The converter decodes them once, ahead of time, and the result of decoding one file is called its *twin*: a copy of a game file in a form a modern graphics card can use directly, kept beside the original so that the main pack stays exactly as the disc had it. The *render pack* holds the twins, each under its content key, and entries `twin:<game path>` that map a game file to the key of its twin. Two files with the same content share one twin.
+
+The render pack is built from the main pack alone, so a change of a twin format needs a rebuild of the render pack and no disc. A session without a render pack still starts, with the warning that text and textures will be missing. The twin formats of Episode I are described in [Disc conversion](../x1/conversion.md).
+
+### The project data pack
+
+The *project data pack* holds data that the repository itself provides for a game. For Episode I it is `x1.project.zpk` with the game's text tables (`games/x1/text/*.txt`, one table per unit of the game). A custom command in `tools/CMakeLists.txt` writes it beside the program with `zpack` whenever a table changes, and the program target depends on it. Each table is stored under its path relative to `games/x1`, so `games/x1/text/main.en.txt` becomes the key `text\main.en.txt`. It is mounted below the game's packs so that an override can replace a table like any other file. How the text reaches the game is described in [Text](../x1/text.md).
+
+### Overrides
+
+An *override* is a folder or a pack whose files replace the game files of the same paths: a translation, a mod, a fixed texture. The setting `files.overrides` lists overrides for every run, separated by `;`, and `--override PATH` adds one for a single run and may be repeated. Later ones are mounted higher, and the command line's come above the setting's. An override that cannot be mounted is left out with an error in the log, and the game runs without it. The main pack is never rebuilt or touched by an override. Building a translation as an override is described in [Translations](../x1/translations.md).
+
+## The tools
+
+The tools under `tools/` are of three sorts: compiled programs built with the program, Python scripts that drive the program, and a shell script that builds a dependency. Several of them belong to Episode I. Each game brings its own converter and its own inspectors.
+
+| Tool | What it is for | Game |
+| --- | --- | --- |
+| `zconv` | Converting a disc into packs, inspecting discs, packs, textures and fonts, memory card saves | Episode I |
+| `zpack` | Writing a project data pack or an override pack from files | any |
+| `zscript` | Reading and patching the script volumes of a converted pack | Episode I |
+| `zmodel` | Inspecting model files and building their twins | Episode I |
+| `zview` | Drawing one model of the converted packs to a picture, without a window | Episode I data |
+| `zimgcmp` | Comparing a picture with a reference by the picture metric | any |
+| `zaudcmp` | Comparing a sound recording with a reference by the audio metric | any |
+| `zvbench` | Measuring the cost of the scene renderer's vertex arithmetic on the processor and the graphics card | any |
+| `zspike` | A synthetic stress scene for the graphics device layer | any |
+| `tools/suite/` | The reference capture suite | Episode I |
+| `tools/sweep/` | Runs over every scene, battle or stage, with their reports | Episode I |
+| `tools/translation/` | Building a translation override and checking text sizes | Episode I |
+| `tools/port/` | Maintenance scripts over the game code | Episode I |
+| `tools/build/` | Building the movie decoding library | any |
+| `tools/ci/` | The repository checks, described in [Automated checks](checks.md) | any |
+
+The compiled tools are built by the same build as the program (see [Building](building.md)). Every compiled tool except the two comparison tools links the base, and `zconv` and `zmodel` also link the converter library of Episode I (`zohar_x1_convert`).
+
+### zconv
+
+`tools/zconv/main.cpp`, with `saves.cpp` and `glyphs.cpp`, is the command line converter of Episode I and its inspection tool for discs and packs. `<disc>` is an ISO, CHD, CSO or ZSO image, or a folder holding the disc's files.
+
+| Command | What it does |
+| --- | --- |
+| `info <disc>` | Kind of source, volume id, boot file, size, layers and the boot file's hash |
+| `ls <disc> [directory]` | A directory of the disc's file system |
+| `list <disc> [--totals]` | The files of the game's archive groups with their sizes |
+| `identify <disc>` | Which known data set the disc is, or how an unknown disc differs. Status 1 when unknown |
+| `convert <disc> <folder> [--unknown-disc]` | Writes and verifies the main pack, then builds the render pack in the same folder |
+| `verify <pack>` | Reads every entry of a pack back and checks it |
+| `twins <main.zpk> <folder> [--verbose] [--threads n]` | Rebuilds the render pack from a main pack and prints what it holds |
+| `hash <disc> <file>` | The content hash of one file of the disc |
+| `xtxinfo`, `texture`, `fonttwin`, `fontpng`, `texturetwin`, `texturepng`, `modeltex` | Inspect texture sets, fonts and model materials, and write them as pictures |
+| `glyphs <main.zpk> <patch.txt> <folder>` | Draws new or changed glyphs into a font and writes the font and its twin into an override folder |
+| `glyphcells <main.zpk> <font path> escape <xx>\|cell <n> [count]` | Prints cells of a font in the form of a glyph patch |
+| `saves list <source>`, `saves check <card image>` | The save folders of a memory card image, a folder card, a `.psu` or a `.max` file, and a walk of a card image's structure |
+| `saves slots`, `saves import`, `saves export` | The program's save slots, and copying saves between them and memory card files (`--game x1 --data-dir <dir>`) |
+
+The commands that read twins take a render pack, or a main pack with its `render.zpk` beside it. A key is a game path, a model path with `#set` for a texture set inside a model, or 32 hexadecimal digits. The glyph commands are tools of a translation ([Translations](../x1/translations.md)) and the save commands are described in [Saves](../x1/saves.md).
+
+### zpack
+
+`tools/zpack/main.cpp` writes a pack from files on disk. It writes to a temporary name and renames at the end, so a failed run leaves no half pack under the final name.
+
+| Form | What it writes |
+| --- | --- |
+| `zpack <out.zpk> <root folder> <file>...` | A project data pack: each file under its path relative to the root, with `\` between the parts |
+| `zpack override <out.zpk> <override folder>` | An override pack of every file below the folder. A file below the top folder `twin` becomes a twin path entry (`twin/data/font1.tex` becomes `twin:data\font1.tex`) |
+
+The build uses the first form for the project data pack. The second form turns an override folder into one file, which the program mounts the same way.
+
+### zscript
+
+`tools/zscript/main.cpp` reads the script volumes of Episode I (`.evt` files of a converted pack, containers of class files of a bytecode format that the game's script machine runs) offline. It decodes the bytecode with the base's decoder (`base/include/zohar/zbc.h`) and shares no code with the game's script machine, on purpose: a test compares a digest that `info` prints with the same digest computed by the machine, so two independent readers must agree.
+
+| Command | What it prints or does |
+| --- | --- |
+| `list <main.zpk> [text]` | The keys of the pack, or those that contain the text |
+| `info <main.zpk> <key>` | The classes, methods and constant strings of a volume |
+| `disasm <main.zpk> <key> [class [method]]` | A listing of the bytecode |
+| `jumps <main.zpk> [start volume]` | The jump calls of each volume and the chain from the opening script |
+| `strings <source> <key> [class]` | The string literals of a volume, numbered |
+| `replace <source> <key> <class> <number> <text> <out.evt> [--expect <hash>]` | A copy of the volume with one literal replaced |
+| `relayout <main.zpk>` | Checks that every volume rewrites byte for byte |
+
+`strings` and `replace` are the tools of a translation that changes text inside scripts. The script machine is described in [The script machine](../x1/script-machine.md) and the decoder in [Script bytecode and script inspection](../base/bytecode.md).
+
+### zmodel and zview
+
+`tools/zmodel/main.cpp` looks at the model files of a converted pack of Episode I and builds their twins with the converter's code.
+
+| Command | What it does |
+| --- | --- |
+| `find <main.zpk> <suffix>` | The entries whose key ends in the suffix |
+| `info <main.zpk> <key>` | Header, blocks, batches, vertex counts and materials of a model |
+| `twin <main.zpk> <key> <out-file>` | Writes the model's twin |
+| `obj <main.zpk> <key> <out.obj>` | Writes the rest pose as a Wavefront OBJ file |
+| `census <main.zpk>` | Parses every model of the pack and prints totals |
+
+`tools/zview/main.cpp` draws one model from the two converted packs into a PNG file without a window, through the base's scene renderer, so a model can be checked apart from the game:
+
+```
+zview <main.zpk> <render.zpk> <model game path> <out.png> [options]
+```
+
+Its options place an orbit camera around the model (`--yaw`, `--pitch`, `--distance`, `--fov`, `--target`), choose the texture set (`--set`) or one block (`--block`), add further models to the scene (`--with`, for example a character's face, which is a model of its own), bend one joint of the skin (`--pose bend` with `--joint`, `--angle`, `--axis`, `--root`), add up to three point lights (`--point x,y,z,r,g,b`), and override the lighting family, the drawn faces and the highlight variants (`--family`, `--sides`, `--no-highlight`, `--shape`). The camera follows the game's projection conventions, with a 24-bit depth and the near plane at the largest depth value.
+
+### zimgcmp
+
+`tools/zimgcmp/main.cpp` compares a picture with a reference picture of the same size (PNG or BMP) by the *picture metric* (`tools/zimgcmp/compare.cpp`). A pixel differs when any channel differs by more than a threshold, and the comparison passes when the share of differing pixels, the size of the largest connected group of them and the mean channel error are all within their limits.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--channel <n>` | 8 | The channel difference that makes a pixel differ |
+| `--share <percent>` | 0.5 | Allowed share of differing pixels |
+| `--cluster <n>` | 64 | Allowed size of the largest group of differing pixels |
+| `--mean <x>` | 1.0 | Allowed mean channel error |
+| `--mask <file>` | none | Leaves out the pixels that are black in this picture |
+| `--offset <dx,dy>` | 0,0 | Compares the picture's pixel (x+dx, y+dy) with the reference's (x, y) |
+| `--diff <file.png>` | none | Writes a picture that marks the differing pixels |
+| `--side <file.png>` | none | Writes the reference, the picture and the difference side by side |
+| `--json` | off | Prints the result as one JSON object |
+
+The exit status is 0 for a pass, 1 for a fail and 2 for bad input.
+
+### zaudcmp
+
+`tools/zaudcmp/main.cpp` compares a reference sound recording with the program's recording of the same test item (WAV files, for example written by a step run with `--audio-out`) by the *audio metric* of `tools/zaudcmp/audcmp.h`. It first aligns the two recordings by the correlation of their level envelopes, then compares three measures: the level envelope in 10 ms windows, the long-term spectrum in third-octave bands, and the timing of note onsets. Stereo recordings are compared channel by channel. Options set the item's name in the report, the parts of each recording to compare (`--skip`, `--length`, `--port-skip`, `--port-length`), the alignment search window and the tolerances, and write the result as JSON or append it to a text report. `zaudcmp stats <file.wav>` prints the length, peak and RMS level, clipped samples and the span above -50 dB of one recording. The exit status is 0 for a pass, 1 for a fail and 2 for bad input. The report holds numbers only, never sound.
+
+### zvbench and zspike
+
+`tools/zvbench/main.cpp` measures what the scene renderer's vertex stage costs. It computes the vertex arithmetic of the most common vertex program family three times on synthetic vertices shaped like a field scene: with the processor's float operations, in a compute pass on the graphics card with the integer float library, and in a compute pass with the card's own float operations. It checks that the integer pass gives the processor's results bit for bit, counts the differences of the native pass, and reports times as median and spread. Options choose the graphics path (`--backend default|vulkan|gl`), the repetitions and the vertex counts. It is run by hand.
+
+`tools/zspike/main.cpp` draws a synthetic 512 x 448 scene through the graphics device layer and prints the device, the pipeline creation time and the frame times. The scene covers what Episode I's frames use: screen-space triangle lists at the game's counts with a vertex upload per frame, every blend equation the game uses, the mask cases, a capture of the picture in the middle of a frame and expanded palette textures. Its options are `--backend default|vulkan|gl` (`gl` here, where the program's own option says `opengl`), `--frames`, `--triangles`, `--out picture.png` and `--no-sync`. It exits with 77 when the chosen graphics path is absent.
+
+### The capture suite
+
+`tools/suite/` holds the *reference capture suite* of Episode I. It runs the program over fixed capture points (each a recording or start arguments and a frame) and compares the program's pictures with pictures of the original taken by the user (references, with the picture metric) and with pictures the program drew before (the regression baseline, compared exactly). Everything that holds game imagery stays outside the repository, by default under `out/x1/suite/`.
+
+| Script | What it does |
+| --- | --- |
+| `x1_suite.py` | Runs the sets, compares and writes results, a summary and side-by-side pictures of the failures. `--sets`, `--points`, `--categories` choose what runs, `--write-baseline` stores the program's pictures as the baseline, `--list` runs nothing |
+| `x1_suite_points.py` | Writes the capture point list of the whole game as sets, without pictures |
+| `x1_suite_locate.py` | Places pictures taken without frame numbers (real-time screenshots) on the frames of a program run |
+
+Points with the same start share one run of the program: hidden, in the step mode, one process at a time. A point without a reference is reported as "no reference", never as a pass. `tools/suite/README.md` describes the folder layout, the alignment and the categories of points.
+
+### The sweeps
+
+`tools/sweep/` holds scripts that run the program once per scene, battle or battle stage of Episode I, each run in a process of its own, and keep one result per run built from its report, its exit status and its log.
+
+| Script | What it does |
+| --- | --- |
+| `x1_sweep.py` | The scene sweep: every scene resource script, with the pads at rest, or played until its event ends (`--deep`) |
+| `x1_battle_sweep.py` | The battle sweep: every battle definition with a scripted input policy |
+| `x1_battle_sound_check.py` | The battle sweep with the sound loading lines of each battle kept and summarised |
+| `x1_stage_sweep.py` | One battle per battle stage, with captures of the entry camera and a contact sheet per stage |
+| `x1_effect_sheets.py` | Contact sheets of an effect probe run, one per effect |
+
+What each run of a sweep looks like and how its outcome is decided is described in [Automated runs of Episode I](../x1/automated-runs.md).
+
+### Translation scripts
+
+`tools/translation/x1_override.py` builds an override folder, and optionally an override pack, from a *translation recipe*: a text file whose lines copy files into the override, replace string literals of script volumes (through `zscript replace`, guarded by the hash `zscript strings` prints so that a recipe refuses other data) and add glyphs to fonts (through `zconv glyphs`). The files it makes are derived from the user's main pack, so the resulting folder holds game data and is for the user's own machine. What a translation distributes is its recipe and the files it wrote itself. `tools/translation/x1_text_cells.py` lists the entries of the text tables that the game copies into fixed-size character arrays, and checks that a table's entries fit them. The sample in `tests/data/x1_translation_sample/` and [Translations](../x1/translations.md) describe the whole process.
+
+### Game code scripts
+
+`tools/port/` holds Python scripts that work over the game code of Episode I as a whole.
+
+| Script | What it does |
+| --- | --- |
+| `x1_text_pass.py` | Moves the visible text of the game code into the text tables (`apply`), lists every string literal with its class (`list`), and reports whether every literal is decided (`report`, run by ctest) |
+| `x1_text_rules.txt` | The rules and per-string decisions of the text pass |
+| `x1_debug_text_gen.py` | Writes, checks or reports the table of English labels of the original's developer tools (`write`, `check`, `report`), used by the setting `game.x1.debug.english` |
+| `x1_debug_text_overrides.txt` | English labels that the generator cannot take from the source comments |
+| `x1_backlog.py` | Compiles every game code file with the game code's compiler flags and writes what fails, per file and by kind, to `games/x1/BACKLOG.txt` |
+| `x1_screen.py` | Lists the game code files that compile for the host and carry no trace of the console's hardware or development kit, and adds them to the build list `games/x1/PORT_STATUS.txt` with `--add` |
+| `x1_libc_pass.py`, `x1_pointer_pass.py`, `x1_static_pass.py` | Mechanical rewrites of the game code for a 64-bit host: C library declarations, address arithmetic in 32-bit integers, conflicting static declarations |
+
+The text pass is described in [Text](../x1/text.md) and its report in [Automated checks](checks.md#the-text-pass-report).
+
+### Building the movie decoding library
+
+`tools/build/build_ffmpeg.sh [jobs]` builds the movie decoding library (FFmpeg, with dav1d for AV1) as shared libraries with the small set of components the project uses, nothing under the GPL, nothing non-free and no network component. The result goes to a cache folder that `cmake/FFmpeg.cmake` picks up. It needs a POSIX shell, so on Windows it runs in an MSYS2 shell. [Building](building.md) says when it is needed.
