@@ -1662,8 +1662,8 @@ void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
  * the quad and the light, the finished picture is multiplied by 1 - 45 / 128 times the strength, the
  * darkness of every shadow, in both lighting modes and on the map's block (the corner triangle with its painted grey
  * of 64 under the caster) as on the lit quad. A caster of the receiver's own object casts nothing on
- * it, and neither does a block of the map layout. Outside the triangle's shadow the picture is the one
- * without shadows. The softness widens the shadow's edge. */
+ * it, and neither does a block of the map layout. Another caster drawn first beside the quad casts
+ * nothing on it. Outside the triangle's shadow the picture is the one without shadows. The softness widens the shadow's edge. */
 void shadows(ZrModel *fmodel, ZrTextureSet *fset) {
     const int stage_before = zr_scene_vertex_stage(ctx);
     if (zr_scene_set_shadows(ctx, ZR_SHADOWS_DYNAMIC) != ZR_SHADOWS_DYNAMIC) {
@@ -1725,6 +1725,18 @@ void shadows(ZrModel *fmodel, ZrTextureSet *fset) {
             ZrCullBlock near = {{sphere[0], sphere[1], sphere[2], sphere[3]}, 0};
             ZTEST_CHECK_EQ(zr_scene_shadow_cull(f, &far_away), 0);
             ZTEST_CHECK(zr_scene_shadow_cull(f, &near) != 0);
+            /* A first caster beside the quad, of an object of its own, so that the one over it is not
+             * the first record of the pass. */
+            float aside[16];
+            std::memcpy(aside, lift, sizeof(aside));
+            aside[13] = -150;
+            ZrDrawItem other;
+            zr_draw_item_default(&other, fmodel, fset, kSlant);
+            other.key = 0x91ff;
+            other.part_matrix = aside;
+            other.lights = &lights;
+            other.owner = 9;
+            zr_scene_shadow_draw(f, &other, sphere);
             ZrDrawItem caster;
             zr_draw_item_default(&caster, fmodel, fset, c.caster);
             caster.key = 0x9200;
