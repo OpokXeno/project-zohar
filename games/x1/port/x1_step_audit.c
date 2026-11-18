@@ -74,3 +74,11 @@ void x1_step_test_delay(void) {
     if (ms > 0)
         zp_sleep_until_ns(zp_time_ns() + (uint64_t)ms * 1000000ull);
 }
+
+int x1_step_player_whole(void) {
+    static int whole = -1;
+
+    if (whole < 0)
+        whole = getenv("X1_STEP_PLAYER_WHOLE") != 0;
+    return whole;
+}

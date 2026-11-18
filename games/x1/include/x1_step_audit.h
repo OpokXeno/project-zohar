@@ -14,6 +14,10 @@ int x1_step_audit_mode(void);
 /* X1_STEP_DELAY_MS: sleeps this long in every drawn frame, to stand in for a display or a
  * machine that shows fewer pictures than the frame rate asks for. */
 void x1_step_test_delay(void);
+/* X1_STEP_PLAYER_WHOLE=1: the player takes whole logic frame steps and the picture follows
+ * them, as the other movers do. A recording then plays the same route at every frame rate, which
+ * lets two rates be compared over a whole run. */
+int x1_step_player_whole(void);
 /* 1 while time is frozen between logic frames. */
 int x1_step_freeze(void);
 

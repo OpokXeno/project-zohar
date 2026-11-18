@@ -1,3 +1,4 @@
+#include "x1_step_audit.h"
 #include "main/xgl_thread.h"
 #include "common.h"
 #include "shared.h"
@@ -442,7 +443,9 @@ void x1_GameCfPlayerMove(void) {
     }
     /* On the ground the player's own steps move it on every piece: nothing is left to show
      * along a recorded step. */
-    x1_ActStepCancel(player);
+    if (!x1_step_player_whole()) {
+        x1_ActStepCancel(player);
+    }
     speed = 0.0f;
     stick_speed = 0;
     player->flags |= 0x20;
@@ -511,8 +514,12 @@ void x1_GameCfPlayerMove(void) {
     }
     /* The step of this piece of the logic frame. The pieces that follow take theirs from
      * x1_GameCfPlayerPiece, each with the stick as it is then. */
-    PlayerAdvance(player, x1_Step.dt);
-    sPlayerSteps = 1;
+    if (x1_step_player_whole()) {
+        PlayerAdvance(player, 1.0f);
+    } else {
+        PlayerAdvance(player, x1_Step.dt);
+        sPlayerSteps = 1;
+    }
     if (x1_GameLoopState.shoot_control & 1) {
         x1_ShootMapUnit();
     }

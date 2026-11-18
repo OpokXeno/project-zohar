@@ -575,10 +575,15 @@ bool service(void *user) {
         take_captures(s, zr_context_submitted(s->render));
     if (s->picture_hashes) {
         std::vector<uint8_t> rgba = read_game_picture(s->render).rgba;
-        std::fprintf(s->picture_hashes, "%llu %llu %016llx\n",
+        /* The mean of the colour bytes follows fades and flashes through a run. */
+        uint64_t sum = 0;
+        for (size_t i = 0; i + 3 < rgba.size(); i += 4)
+            sum += rgba[i] + rgba[i + 1] + rgba[i + 2];
+        std::fprintf(s->picture_hashes, "%llu %llu %016llx %.3f\n",
                      static_cast<unsigned long long>(zr_context_submitted(s->render)),
                      static_cast<unsigned long long>(zrt_clock_frame_count()),
-                     static_cast<unsigned long long>(XXH3_64bits(rgba.data(), rgba.size())));
+                     static_cast<unsigned long long>(XXH3_64bits(rgba.data(), rgba.size())),
+                     rgba.empty() ? 0.0 : static_cast<double>(sum) / (static_cast<double>(rgba.size() / 4) * 3.0));
     }
     /* A change of a setting, from the settings page or a key, reaches the file at once. */
     settings_autosave_flush(s->autosave);

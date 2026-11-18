@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "shared.h"
 #include "main/maptbl.h"
@@ -727,14 +728,38 @@ const char *x1_MAP_getPath(void) {
  * passes and writes red, green and blue only, and a depth test that its nearest depth passes. Here that is a draw of
  * the capture slot that stands for the flip buffer, with the same blend, writing color only.
  */
+/* The map change fade's count has run out and its last level is still being shown. */
+static int sMapFadeEnded;
+
 static void taskMapChange(XglPacket *packet) {
+    static int drawn_state; /* the level that the last logic frame drew */
+    float level;
+
     (void)packet;
+    /* The count steps once per logic frame. A frame drawn before the end of its logic frame
+     * shows the kept picture that much stronger, and a frame that starts no logic frame shows
+     * what the logic frame's end shows. */
+    if (x1_StepDrawTick) {
+        if (sMapFadeEnded) {
+            sMapFadeEnded = 0;
+            x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = 0;
+            return;
+        }
+        drawn_state = x1_tsk.state;
+    }
+    level = (float)drawn_state;
+    if (x1_StepPhase > 0.0f && x1_StepPhase < 1.0f) {
+        level += (float)MAP_FADE_STEP * (1.0f - x1_StepPhase);
+        if (level > (float)MAP_FADE_START) {
+            level = (float)MAP_FADE_START;
+        }
+    }
     if (x1_frame_session() != 0) {
         ZrState state;
 
         zr_state_default(&state);
         state.blend = ZR_BLEND_FIXED;
-        state.fixed_alpha = x1_tsk.state;
+        state.fixed_alpha = (int)level;
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 0;
         state.color_mask = ZR_WRITE_RGB;
@@ -745,9 +770,18 @@ static void taskMapChange(XglPacket *packet) {
         zr_fx_draw_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP, &state, 0, 0x80808080u);
     }
     x1_nmlModelSendBackBufferSignal();
+    if (!x1_StepDrawTick) {
+        return;
+    }
     x1_tsk.state -= MAP_FADE_STEP;
     if (x1_tsk.state == 0) {
-        x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = 0;
+        /* With frames between logic frames the last level is still shown on the frames up to
+         * the next logic frame, which then ends the fade. */
+        if (x1_StepFrameDt < 1.0f) {
+            sMapFadeEnded = 1;
+        } else {
+            x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = 0;
+        }
     }
 }
 
@@ -756,6 +790,7 @@ void x1_MapChangeFadeSet(void) {
     if (x1_GameLoopState.frame_countdown <= 0) {
         x1_xglRenderDrawFlipPk(0);
         x1_tsk.state = MAP_FADE_START;
+        sMapFadeEnded = 0;
         x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = taskMapChange;
         x1_nmlModelSetFadeInCancel(5);
         x1_nmlModelSetFadeOutCancel(5);
