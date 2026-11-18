@@ -272,11 +272,23 @@ int x1_MenuSelectMove2(int selection, int count) {
 
 /* Moves *current toward *target by about the distance divided by rate, and snaps to the target when that step is zero.
  */
+/*
+ * In a loop that draws between passes (main/step_loop.h) the pass moves the field and it shows
+ * the part of the step that the picture has reached, and a draw run shows that part again
+ * without moving it.
+ */
 void x1_MoveSlide(short *current, short *target, float rate) {
-    short current_position = *current;
+    short current_position;
     short target_position = *target;
+    short from;
     int movement;
 
+    if (x1_StepDrawRun) {
+        x1_StepShownAgain(current);
+        return;
+    }
+    current_position = x1_StepShownLogical(current);
+    from = current_position;
     if (current_position == target_position)
         return;
 
@@ -297,13 +309,21 @@ void x1_MoveSlide(short *current, short *target, float rate) {
 
     *current = current_position;
     *target = target_position;
+    x1_StepShownMove(current, from, current_position);
 }
 
 /* Moves *current toward *target by step, without passing the target. */
 void x1_MoveSlide2(short *current, short *target, short step) {
-    short current_position = *current;
+    short current_position;
     short target_position = *target;
+    short from;
 
+    if (x1_StepDrawRun) {
+        x1_StepShownAgain(current);
+        return;
+    }
+    current_position = x1_StepShownLogical(current);
+    from = current_position;
     if (current_position == target_position)
         return;
 
@@ -319,6 +339,7 @@ void x1_MoveSlide2(short *current, short *target, short step) {
 
     *current = current_position;
     *target = target_position;
+    x1_StepShownMove(current, from, current_position);
 }
 
 /* Load-event callback: event 1 and 4 adjust MenuLoadCount, -1 and -2 set it to the error value. */
@@ -472,16 +493,32 @@ unsigned char *x1_MenuBgTaskInit(unsigned char *work, int camera_id) {
     return (unsigned char *)saved_end;
 }
 
-/* Steps the background colour, draws it and runs the background task. */
+/* The background's level before the last step: the picture shows the step from it to the level
+ * after (main/step_loop.h). */
+static unsigned char menuBgLevelFrom;
+
+/* Steps the background colour, draws it and runs the background task. A draw run draws the
+ * colour of the last step where the picture has reached and runs the task to draw only. */
 void x1_MenuBgTaskMain(void) {
     int level = x1_MenuBgRgba.r + 0xF8;
+    unsigned char shown[4];
 
-    if (x1_MenuBgRgba.r != 0) {
-        x1_MenuBgRgba.r = level;
-        x1_MenuBgRgba.g = level;
-        x1_MenuBgRgba.b = level;
+    if (!x1_StepDrawRun) {
+        menuBgLevelFrom = x1_MenuBgRgba.r;
+        if (x1_MenuBgRgba.r != 0) {
+            x1_MenuBgRgba.r = level;
+            x1_MenuBgRgba.g = level;
+            x1_MenuBgRgba.b = level;
+        }
     }
-    x1_endBackTexDraw(x1_MenuBgRgba.rgba);
+    if (x1_StepDrawReached >= 1.0f) {
+        x1_endBackTexDraw(x1_MenuBgRgba.rgba);
+    } else {
+        shown[0] = shown[1] = shown[2] =
+            (unsigned char)x1_StepBetween(menuBgLevelFrom, x1_MenuBgRgba.r, x1_StepDrawReached);
+        shown[3] = x1_MenuBgRgba.rgba[3];
+        x1_endBackTexDraw(shown);
+    }
     x1_xglTaskExecute(x1_MenuBgTask);
     x1_MenuModelDirectSendZClear();
 }
@@ -574,6 +611,40 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
 }
 
 /*
+ * The pages of the main menu that draw without their logic (main/step_loop.h): the page and
+ * whatever runs with it can be drawn on a frame without a pass. The formation models of the
+ * background tasks draw so. A page's own tasks and the menu models are not drawn so yet: while
+ * one of them runs, the frames between passes show the picture of the last pass.
+ */
+static int MenuPageDrawable(void) {
+    if (x1_MenuTask->active_head != 0 || x1_MenuModelTask->active_head != 0) {
+        return 0;
+    }
+    switch (x1_MenuWork.menu_state[1]) {
+    case MENU_LEVEL_TOP: return x1_TopMenuDrawable();
+    default: return 0;
+    }
+}
+
+/* A frame without a pass: the page and the background drawn as the last pass left them, the
+ * steps of that pass where the picture has reached. */
+static void MenuDrawRun(void) {
+    switch (x1_MenuWork.menu_state[1]) {
+    case MENU_LEVEL_TOP: x1_TopMenu(); break;
+    default: break;
+    }
+    x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+    x1_MenuBgTaskMain();
+    x1_nmlModelFlush();
+    x1_xglTaskExecute(x1_MenuTask_XMX);
+    x1_xglFontDebugPrintf(0, 0, x1_mainMenuLabel);
+    x1_xglFontDebugHex(0, 0x10, x1_MenuWork.menu_state[1], 2);
+    x1_xglFontDebugHex(0, 0x18, x1_MenuWork.item_selection, 2);
+    x1_xglFontDebugHex(0, 0x20, x1_MenuWork.sub_selection, 2);
+    x1_xglFontDebugHex(0, 0x28, x1_MenuWork.menu_state[3], 2);
+}
+
+/*
  * Runs the main menu: loads its resources, runs the menu loop until quit, then
  * starts the chosen mini-game or reloads the game data.
  */
@@ -658,7 +729,16 @@ void x1_MainMenu(void) {
     /* Menu loop: dispatch the current level until it becomes MENU_LEVEL_QUIT. One pass per
      * logic frame, run at once for a press (main/step_loop.h). */
     while (x1_MenuWork.menu_state[1] != MENU_LEVEL_QUIT) {
-        if (!x1_StepPassBegin(&menuPass)) {
+        int run = x1_StepPassBegin(&menuPass);
+
+        /* A page that draws without its logic draws on the frames between passes too. */
+        x1_StepPassDrawable(&menuPass, MenuPageDrawable());
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&menuPass);
+            continue;
+        }
+        if (!run) {
+            MenuDrawRun();
             x1_StepPassEnd(&menuPass);
             continue;
         }

@@ -3,6 +3,7 @@
 #include "open_close_main.h"
 #include "main/end_print.h"
 #include "main/xgl_2.h"
+#include "main/step_loop.h"
 
 /* OpenCloseController.phase: 0 starts the transition, 1 runs it, -1 when done. */
 #define OPEN_CLOSE_PHASE_START 0
@@ -108,6 +109,37 @@ typedef struct EWindowMainData {
 
 static void OpenSubType00(OpenCloseController *);
 static void OpenSubType01(OpenCloseController *);
+
+/*
+ * The frame of the transition that the picture shows. A pass draws its frame and steps it.
+ * In a loop that draws between passes (main/step_loop.h) the picture shows the frame of the
+ * pass before moving on to the frame of the last pass, and a draw run draws that again without
+ * stepping. At the original rate this is the frame the pass draws.
+ */
+static float openCloseShownFrame(const OpenCloseController *controller) {
+    int drawn = controller->frame;
+    float shown;
+
+    if (x1_StepDrawRun && controller->phase != OPEN_CLOSE_PHASE_DONE) {
+        /* The last pass drew the frame before this one. */
+        drawn--;
+    }
+    if (x1_StepDrawReached >= 1.0f) {
+        return (float)drawn;
+    }
+    shown = (float)drawn - 1.0f + x1_StepDrawReached;
+    return shown < 0.0f ? 0.0f : shown;
+}
+
+/* Steps the transition after a pass's draw: done on its last frame. Nothing in a draw run. */
+static void openCloseAdvance(OpenCloseController *controller, int last) {
+    if (x1_StepDrawRun)
+        return;
+    if (controller->frame == last)
+        controller->phase = OPEN_CLOSE_PHASE_DONE;
+    else
+        controller->frame++;
+}
 static void CloseSubType00(OpenCloseController *);
 extern void x1_endSpriteSet(void *, int);
 
@@ -126,8 +158,8 @@ const char x1_OpenCloseCfwinPath[32] = "data\\endou\\cfwin.xtx";
  * by cos. Advances the frame, or sets the phase to done on the last frame.
  */
 static void OpenSubType00(OpenCloseController *controller) {
-    int frames_remaining = OPEN_CLOSE_FRAMES - controller->frame;
-    int segment_parameter = frames_remaining * 5 + 10;
+    const float frames_remaining = (float)OPEN_CLOSE_FRAMES - openCloseShownFrame(controller);
+    int segment_parameter = (int)(frames_remaining * 5.0f + 10.0f);
     int segment;
 
     for (segment = 0; segment < OPEN_CLOSE_SEGMENTS; segment++) {
@@ -201,10 +233,7 @@ static void OpenSubType00(OpenCloseController *controller) {
         x1_endPrintExtFunc(x1_primitive->work, END_PRINT_CMD_FRAME, x1_primitive);
     }
 
-    if (frames_remaining == 0)
-        controller->phase = OPEN_CLOSE_PHASE_DONE;
-    else
-        controller->frame++;
+    openCloseAdvance(controller, OPEN_CLOSE_FRAMES);
 }
 
 /*
@@ -213,8 +242,8 @@ static void OpenSubType00(OpenCloseController *controller) {
  * sets the phase to done on the last frame.
  */
 static void CloseSubType00(OpenCloseController *controller) {
-    int frames_remaining = OPEN_CLOSE_FRAMES - controller->frame;
-    int segment_parameter = frames_remaining * 5 + 10;
+    const float frames_remaining = (float)OPEN_CLOSE_FRAMES - openCloseShownFrame(controller);
+    int segment_parameter = (int)(frames_remaining * 5.0f + 10.0f);
     int segment;
 
     for (segment = 0; segment < OPEN_CLOSE_SEGMENTS; segment++) {
@@ -285,10 +314,7 @@ static void CloseSubType00(OpenCloseController *controller) {
         x1_endPrintExtFunc(x1_primitive->work, END_PRINT_CMD_FRAME, x1_primitive);
     }
 
-    if (frames_remaining == 0)
-        controller->phase = OPEN_CLOSE_PHASE_DONE;
-    else
-        controller->frame++;
+    openCloseAdvance(controller, OPEN_CLOSE_FRAMES);
 }
 
 /*
@@ -318,7 +344,7 @@ static void OpenSubType01(OpenCloseController *controller) {
         half_height = (short)controller->height / 2;
         final_duration = total_frames;
         center_y = controller->y + half_height;
-        displacement = half_height * ((double)(int)controller->frame / final_duration);
+        displacement = half_height * ((double)openCloseShownFrame(controller) / final_duration);
         top = (int)(center_y - displacement);
         bottom = (int)(center_y + displacement);
         draw_height = bottom - top;
@@ -333,16 +359,21 @@ static void OpenSubType01(OpenCloseController *controller) {
         ++x1_primitive;
     } while (draw_count >= 0);
 
-    if (controller->frame == (int)final_duration)
-        controller->phase = OPEN_CLOSE_PHASE_DONE;
-    else
-        controller->frame++;
+    openCloseAdvance(controller, (int)final_duration);
 }
 
 /* Starts the transition on its first call, then runs the handler for the subtype. */
 void x1_OpenCloseMain(OpenCloseController *controller) {
     OpenCloseCallbacks callbacks;
 
+    if (x1_StepDrawRun) {
+        /* A draw run draws a running transition where it is and starts none. */
+        if (controller->phase != OPEN_CLOSE_PHASE_RUNNING)
+            return;
+        callbacks = x1_openCloseHandlers;
+        callbacks.entry[(controller->subtype >> 4) * 2 + (controller->subtype & 15)](controller);
+        return;
+    }
     if (controller->phase != OPEN_CLOSE_PHASE_START) {
         if (controller->phase <= 0)
             return;
@@ -360,6 +391,21 @@ void x1_OpenCloseMain(OpenCloseController *controller) {
 /* Runs one step of the window state machine and draws the window while it is visible. */
 void x1_eWindowMain(EWindowMainData *window) {
     unsigned char mode = window->mode;
+
+    if (x1_StepDrawRun) {
+        /* A draw run: the open transition where it is, or the window where it stands now. */
+        if (mode == E_MODE_OPEN_STEP) {
+            x1_OpenCloseMain(&window->controller);
+        } else if (mode == E_MODE_RUN_STEP) {
+            window->x1_primitive.x = (unsigned short)window->x;
+            window->x1_primitive.y = (unsigned short)window->y;
+            window->x1_primitive.width = (unsigned short)window->width;
+            window->x1_primitive.height = (unsigned short)window->height;
+        }
+        if (window->visible)
+            x1_endPrintExtFunc(window->x1_primitive.work, END_PRINT_CMD_WINDOW, &window->x1_primitive);
+        return;
+    }
 
     switch (mode) {
     case E_MODE_INIT:
@@ -436,6 +482,18 @@ void x1_eWindowSet(EWindow *window) {
 
 /* Advances the cursor state machine one frame and draws its sprite while active. */
 void x1_eCursolMain(ECursolMainData *cursol) {
+    if (x1_StepDrawRun) {
+        /* A draw run: the sprite where the cursor stands now, in the frame of its cycle that the
+         * last pass drew. */
+        if (cursol->state == E_MODE_RUN_STEP || cursol->state == E_MODE_RUN_START) {
+            cursol->sprite.x = cursol->x;
+            cursol->sprite.y = cursol->y;
+        }
+        if (cursol->active) {
+            x1_endPrintExtFunc(cursol->sprite.work, END_PRINT_CMD_SPRITE, &cursol->sprite);
+        }
+        return;
+    }
     switch (cursol->state) {
     case E_MODE_INIT:
         cursol->active = 0;

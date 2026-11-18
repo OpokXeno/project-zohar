@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/step_loop.h"
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "main/xgl_camera.h"
@@ -295,12 +296,21 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
  * frame, and the task is removed once tasks_finished is non-zero. Returns the
  * work block while the task continues.
  */
+/* The width of each row before its last step: the picture shows the step from it to the width
+ * after (main/step_loop.h). */
+static float menuBgScaleFrom[MENU_BG_TASK_COUNT];
+
 static int task_menubg(XglTaskPrefix *task_prefix) {
     MenuBgTask *task = (MenuBgTask *)task_prefix;
     int frame_delay;
+    float scale;
 
-    /* INIT picks the random offsets and start delay, DELAY waits, SHRINK decays horizontal_scale to zero. */
-    switch (task->state) {
+    if (!x1_StepDrawRun && task->index < MENU_BG_TASK_COUNT) {
+        menuBgScaleFrom[task->index] = task->horizontal_scale;
+    }
+    /* INIT picks the random offsets and start delay, DELAY waits, SHRINK decays horizontal_scale to
+     * zero. A draw run draws the rows as the last pass left them. */
+    switch (x1_StepDrawRun ? MENU_BG_STATE_DONE : task->state) {
     case MENU_BG_STATE_INIT:
         task->horizontal_offset = 2.0f * (x1_xglFRand() - 1.5f);
         task->vertical_offset = x1_I2F((8 - task->index) * 2) * MENU_BG_VERTICAL_OFFSET_FACTOR;
@@ -344,9 +354,15 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
         x1_xglCameraMove(camera);
     }
 
+    /* The walls at the width that the picture has reached, the row's own width kept. */
+    scale = task->horizontal_scale;
+    if (x1_StepDrawReached < 1.0f && task->index < MENU_BG_TASK_COUNT) {
+        task->horizontal_scale = x1_StepBetweenF(menuBgScaleFrom[task->index], scale, x1_StepDrawReached);
+    }
     task_menubg_sub(task_prefix, 1.0f);
     task_menubg_sub(task_prefix, -1.0f);
-    if (task->work->tasks_finished == 0) {
+    task->horizontal_scale = scale;
+    if (task->work->tasks_finished == 0 || x1_StepDrawRun) {
         return 1;
     }
     return x1_xglTaskRemove(task_prefix);

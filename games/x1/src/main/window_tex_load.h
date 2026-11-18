@@ -174,6 +174,8 @@ extern unsigned char *x1_MenuBackModelSet(unsigned char *);
 extern unsigned char *x1_MenuMapExTextLoad(unsigned char *, int);
 extern unsigned char *x1_MenuTairetuLoad(unsigned char *, int);
 extern void x1_TopMenu(void);
+extern int x1_TopMenuDrawable(void);
+extern XglTaskScheduler *x1_MenuModelTask;
 extern int x1_MenuItem(void);
 extern void x1_MenuEther(void);
 extern void x1_MenuCharactor(int);

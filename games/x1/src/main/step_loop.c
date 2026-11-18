@@ -132,6 +132,103 @@ static void passClear(X1StepPass *pass) {
     memset(pass->direction_released, 0, sizeof(pass->direction_released));
 }
 
+/*
+ * Drawing between passes.
+ *
+ * A loop of passes whose page can draw without running its logic (x1_StepPassDrawable) draws
+ * on every frame: the pass draws in the frame it runs, and a frame without a pass runs the
+ * page's code once more with x1_StepDrawRun set, in which it changes no state and only draws.
+ * What a pass moves by a step is drawn x1_StepDrawReached of the way from its value before the
+ * pass to its value after: the shorts that the slides move go through x1_StepShownMove, which
+ * writes the value shown into the field. The next pass gives every such field its own value
+ * back before it runs.
+ */
+int x1_StepDrawRun = 0;
+float x1_StepDrawReached = 1.0f;
+
+#define STEP_SHOWN_MAX 256
+
+typedef struct StepShown {
+    short *field;
+    short from;
+    short to;
+    short shown;
+} StepShown;
+
+static StepShown stepShown[STEP_SHOWN_MAX];
+static int stepShownCount;
+
+/* Gives the fields that the last pass moved the values the pass left them, where a draw
+ * changed them, and forgets them: the pass that comes records them again. */
+static void stepShownRestore(void) {
+    int i;
+
+    for (i = 0; i < stepShownCount; i++) {
+        if (*stepShown[i].field == stepShown[i].shown) {
+            *stepShown[i].field = stepShown[i].to;
+        }
+    }
+    stepShownCount = 0;
+}
+
+static StepShown *stepShownFind(const short *field) {
+    int i;
+
+    for (i = 0; i < stepShownCount; i++) {
+        if (stepShown[i].field == field) {
+            return &stepShown[i];
+        }
+    }
+    return 0;
+}
+
+short x1_StepShownLogical(short *field) {
+    StepShown *record;
+
+    if (x1_StepDrawRun || x1_StepDrawReached >= 1.0f) {
+        return *field;
+    }
+    record = stepShownFind(field);
+    if (record != 0 && *field == record->shown) {
+        *field = record->to;
+    }
+    return *field;
+}
+
+short x1_StepShownMove(short *field, short from, short to) {
+    StepShown *record;
+
+    if (x1_StepDrawReached >= 1.0f) {
+        *field = to;
+        return to;
+    }
+    record = stepShownFind(field);
+    if (record == 0) {
+        if (stepShownCount >= STEP_SHOWN_MAX) {
+            *field = to;
+            return to;
+        }
+        record = &stepShown[stepShownCount++];
+        record->field = field;
+        record->from = from;
+    }
+    record->to = to;
+    record->shown = (short)x1_StepBetween(record->from, to, x1_StepDrawReached);
+    *field = record->shown;
+    return record->shown;
+}
+
+int x1_StepShownAgain(short *field) {
+    StepShown *record = stepShownFind(field);
+
+    if (record == 0 || (*field != record->shown && *field != record->to)) {
+        return 0;
+    }
+    record->shown = (short)x1_StepBetween(record->from, record->to, x1_StepDrawReached);
+    *field = record->shown;
+    return 1;
+}
+
 int x1_StepPassBegin(X1StepPass *pass) {
     ZstepPiece pieces[2];
     int count = x1_xglStepPieces(pieces);
@@ -139,6 +236,8 @@ int x1_StepPassBegin(X1StepPass *pass) {
 
     pass->frame_tick = pieces[count - 1].tick;
     pass->frame_dt = x1_StepFrameDt;
+    pass->piece_dt = pieces[count - 1].dt;
+    pass->drawn = 0;
     pass->frames = zstep_frames();
     if (!zstep_active()) {
         /* Every frame is a logic frame and the game's records are the pads. */
@@ -166,6 +265,8 @@ int x1_StepPassBegin(X1StepPass *pass) {
         }
     }
     if (run) {
+        /* What draws changed since the last pass takes its own value again. */
+        stepShownRestore();
         /* The pass is one whole logic frame for the code it runs. */
         x1_xglRenderRepeat = 0;
         x1_Step.dt = 1.0f;
@@ -194,12 +295,42 @@ void x1_StepPassEnd(X1StepPass *pass) {
         x1_StepDrawTick = pass->frame_tick;
         x1_StepFrameDt = pass->frame_dt;
     }
-    /* A frame without a pass drew nothing: the picture of the last pass is shown again. */
-    x1_xglRenderRepeat = !pass->ran;
+    /* A frame without a pass and without a draw run drew nothing: the picture before is shown
+     * again. */
+    x1_xglRenderRepeat = !pass->ran && !pass->drawn;
+    x1_StepDrawRun = 0;
     x1_xglSleepFrame();
+}
+
+int x1_StepPassDrawable(X1StepPass *pass, int drawable) {
+    if (!zstep_active() || !drawable) {
+        pass->reached = 1.0f;
+        pass->drawable = 0;
+    } else {
+        if (pass->ran) {
+            /* A pass at the start of a logic frame has the part of the frame after it behind
+             * it, a pass run ahead for a press the whole frame. */
+            pass->reached = pass->frame_tick ? pass->piece_dt : pass->frame_dt;
+        } else {
+            pass->reached += pass->frame_dt;
+        }
+        if (pass->reached > STEP_REACHED_END) {
+            pass->reached = 1.0f;
+        }
+        pass->drawable = 1;
+    }
+    x1_StepDrawReached = pass->reached;
+    if (!pass->ran && pass->drawable) {
+        pass->drawn = 1;
+        x1_StepDrawRun = 1;
+    }
+    return pass->drawable;
 }
 
 void x1_StepPassLeave(X1StepPass *pass) {
     (void)pass;
+    x1_StepDrawReached = 1.0f;
+    stepShownRestore();
+    x1_StepDrawRun = 0;
     x1_xglRenderRepeat = 0;
 }
