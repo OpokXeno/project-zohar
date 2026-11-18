@@ -141,6 +141,12 @@ static int battleFramePieces(void);
 static int battleDispMode;
 /* The encounter effect is running: it feeds the picture back into itself. */
 static int encEffLive;
+/* The logic frame, plus one, whose fade out drew its last, black picture from the logic. */
+static uint64_t fadeOutBlackFrame;
+extern int x1_menuWinOpenChk(void);
+extern int x1_battleMsgOpenChk(void);
+extern int x1_specWinOpenChk(void);
+void x1_fadeObjDraw(FadeObjTask *self);
 
 /* A unit that moves further than this in one logic frame was placed, not stepped: the picture
  * shows it at its new place at once. */
@@ -994,10 +1000,21 @@ extern void x1_ACT_draw(void);
 extern void x1_GameDrawShadow(void);
 extern void x1_SeisanDisp(void);
 
-/* The next frame advances by pieces: the battle view is shown, without the encounter effect or
- * a full screen movie. */
+/*
+ * The next frame advances by pieces: the battle view is shown, without the encounter effect or
+ * a full screen movie. The battle's text windows (the message windows, the analysis window, the
+ * ether and item lists) are drawn by the logic once per logic frame, together with the steps of
+ * their animations, and have no draw of their own to repeat: while one is up the battle keeps
+ * whole logic frames.
+ */
 static int battleFramePieces(void) {
-    return battleDispMode == 1 && !encEffLive && !x1_MMv2IsPlaying();
+    if (battleDispMode != 1 || encEffLive || x1_MMv2IsPlaying()) {
+        return 0;
+    }
+    if (x1_battleMsgOpenChk() || x1_menuWinOpenChk() || x1_specWinOpenChk()) {
+        return 0;
+    }
+    return 1;
 }
 
 /*
@@ -1005,6 +1022,14 @@ static int battleFramePieces(void) {
  * result view for mode 2, and nothing for mode 0.
  */
 int x1_battleDisp(void) {
+    /* The last picture of a fade out, which the logic drew once, on the frames of its logic
+     * frame that start none. */
+    if (!x1_StepDrawTick && fadeOutBlackFrame == x1_xglStepLogicFrame() + 1) {
+        FadeObjTask black;
+
+        memset(&black, 0, sizeof(black));
+        x1_fadeObjDraw(&black);
+    }
     switch (battleDispMode) {
     case 0: break;
     case 1:
@@ -1136,6 +1161,7 @@ void x1_fadeOutObj(FadeObjTask *self) {
          * is already 0 on this path. */
         self->life = 0;
         x1_fadeObjDraw(self);
+        fadeOutBlackFrame = x1_xglStepLogicFrame() + 1;
         fadeFlag = 1;
         x1_objRemove(&self->node.base);
     }

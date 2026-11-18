@@ -3,6 +3,7 @@
 #include "main/xgl_studio.h"
 #include "main/m_ef_obj.h"
 #include "m_ef_obj.h"
+#include "main/xgl_thread.h"
 
 /* The pool holds 96 objects. */
 #define MEFOBJ_COUNT 0x60
@@ -16,6 +17,14 @@ extern void x1_MOutputDebugStringWarn(const char *format, ...);
 static u32 mefObjSysFlags = 0;
 
 static MEfObj mefObjBuff[MEFOBJ_COUNT];
+
+/*
+ * The objects run in the render step of every drawn frame. Their first callback of the first
+ * pass (the update: movement, counters, random trails) and the second callback of the second
+ * pass (the post step: the life count, the hit and the end) belong to the logic frame: they run
+ * on a drawn frame that holds the start of one. The draws (the model of the first pass, the
+ * packets of the second) run on every drawn frame and show the state as it stands.
+ */
 
 /* Clears the object pool and marks the system ready. */
 void x1_MEfObjInit(void) {
@@ -56,7 +65,7 @@ void x1_MEfObjExec1st(void) {
         for (index = 0; index < MEFOBJ_COUNT; index++) {
             MEfObj *obj = &objects[index];
             if (obj->head.flags & MEFOBJ_ACTIVE) {
-                if (obj->head.exec1st[0] != 0) {
+                if (obj->head.exec1st[0] != 0 && x1_StepDrawTick) {
                     obj->head.exec1st[0](obj, obj->work);
                 }
                 if (obj->head.exec1st[1] != 0) {
@@ -79,7 +88,7 @@ void x1_MEfObjExec2nd(void) {
                 if (obj->head.exec2nd[0] != 0) {
                     obj->head.exec2nd[0](obj, obj->work);
                 }
-                if (obj->head.exec2nd[1] != 0) {
+                if (obj->head.exec2nd[1] != 0 && x1_StepDrawTick) {
                     obj->head.exec2nd[1](obj, obj->work);
                 }
             }

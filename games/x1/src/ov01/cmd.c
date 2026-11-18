@@ -1171,6 +1171,11 @@ static int msgObj2Task(XglTaskPrefix *task) {
     return 0;
 }
 
+/* A battle message window is up: the logic draws it, once per logic frame. */
+int x1_battleMsgOpenChk(void) {
+    return x1_pMsgObj != 0;
+}
+
 /* Opens a timed battle message window for frames frames and records its task in pMsgObj. */
 void x1_battleMsgPut(int x, int y, const char *text, int frames) {
     BattleMsgOpen2Params params;
