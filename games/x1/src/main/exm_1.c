@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "main/exm_1.h"
 #include "exm_1.h"
@@ -2208,6 +2209,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
     int jointIndex;
     unsigned int baseMatrixIndex;
     float response;
+    float step = 1.0f;
     unsigned short groupStart;
 
     switch (channel->type) {
@@ -2280,6 +2282,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
         }
         index = 1;
         x1_EXM_ResetWave();
+        step = x1_StepSince;
         jointCount = work->matrix_index;
         for (; index < jointCount;) {
             Matrix *current = &ExMotionMatrices(work)[work->saved_index + index + 1];
@@ -2312,20 +2315,53 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                 x1_MATRIX_rotZ4s(current->rows, state->rotation.x);
                 x1_MATRIX_rotY4s(current->rows, state->rotation.y);
                 x1_MATRIX_rotX4s(current->rows, state->rotation.z);
-                if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
-                    position[1] -= parameters->gravity;
-                }
-                if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
-                    x1_EXM_GetWindPower(position, work, position);
-                }
                 amount = (float)index * 0.3f + 0.4f;
                 response = parameters->chain_response / ((float)(index - 1) + parameters->chain_response);
-                position[0] += sway.x * amount;
-                position[1] += sway.y * amount;
-                position[2] += sway.z * amount;
-                position[0] += (current->elements[12] - position[0]) * parameters->response[0] * response;
-                position[1] += (current->elements[13] - position[1]) * parameters->response[1] * response;
-                position[2] += (current->elements[14] - position[2]) * parameters->response[2] * response;
+                if (step == 1.0f) {
+                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
+                        position[1] -= parameters->gravity;
+                    }
+                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
+                        x1_EXM_GetWindPower(position, work, position);
+                    }
+                    position[0] += sway.x * amount;
+                    position[1] += sway.y * amount;
+                    position[2] += sway.z * amount;
+                    position[0] += (current->elements[12] - position[0]) * parameters->response[0] * response;
+                    position[1] += (current->elements[13] - position[1]) * parameters->response[1] * response;
+                    position[2] += (current->elements[14] - position[2]) * parameters->response[2] * response;
+                } else {
+                    /* A part of a logic frame went by since the last pose. The pull toward the
+                     * animated pose becomes the pull of that part, and what pushes the joint away
+                     * from it (gravity, wind, sway) shrinks in the same proportion, so that the
+                     * joint comes to rest where the original's does. */
+                    float pull[3];
+                    float push[3];
+                    float blown[3];
+                    int axis;
+
+                    for (axis = 0; axis < 3; axis++) {
+                        float whole = parameters->response[axis] * response;
+
+                        pull[axis] = zstep_blend(whole, step);
+                        push[axis] = whole != 0.0f ? pull[axis] / whole : step;
+                    }
+                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
+                        position[1] -= parameters->gravity * push[1];
+                    }
+                    if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
+                        x1_EXM_GetWindPower(position, work, blown);
+                        position[0] += (blown[0] - position[0]) * push[0];
+                        position[1] += (blown[1] - position[1]) * push[1];
+                        position[2] += (blown[2] - position[2]) * push[2];
+                    }
+                    position[0] += sway.x * amount * push[0];
+                    position[1] += sway.y * amount * push[1];
+                    position[2] += sway.z * amount * push[2];
+                    position[0] += (current->elements[12] - position[0]) * pull[0];
+                    position[1] += (current->elements[13] - position[1]) * pull[1];
+                    position[2] += (current->elements[14] - position[2]) * pull[2];
+                }
                 if (flags & EX_HAIR_FLAG_COAT_WIDTH) {
                     int coatIndex;
                     AdjustJrCoatWidth(0.25f, (Vector4 *)position,
@@ -2368,7 +2404,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     float weightedX;
                     float weightedY;
                     float weightedZ;
-                    response = parameters->length_response / distance;
+                    response = zstep_blend(parameters->length_response, step) / distance;
                     weightedX = response * difference.x;
                     weightedY = response * difference.y;
                     weightedZ = response * difference.z;
@@ -2376,7 +2412,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     position[1] += weightedY * (state->translation.x * current->elements[7] - distance);
                     position[2] += weightedZ * (state->translation.x * current->elements[11] - distance);
                 } else {
-                    position[1] -= parameters->gravity;
+                    position[1] -= parameters->gravity * step;
                 }
                 if (flags & EX_HAIR_FLAG_SKIRT) {
                     EXM_CheckSkirtCollision(work, position,
@@ -2385,11 +2421,13 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     collision.primitives = collisionTable;
                     collision.flags = flags;
                     if (EXM_CheckExCollision(work, position, ExMatrixConstRows(current), &collision)) {
+                        const float keep = zstep_decay(0.9f, step);
+
                         position[0] =
-                            (position[0] - previousPosition[0]) * 0.9f + collision.correction[0] + previousPosition[0];
+                            (position[0] - previousPosition[0]) * keep + collision.correction[0] + previousPosition[0];
                         position[1] += collision.correction[1];
                         position[2] =
-                            (position[2] - previousPosition[2]) * 0.9f + collision.correction[2] + previousPosition[2];
+                            (position[2] - previousPosition[2]) * keep + collision.correction[2] + previousPosition[2];
                     }
                 }
             }

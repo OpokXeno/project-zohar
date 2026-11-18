@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "shared.h"
 #include "main/exm_2.h"
@@ -189,14 +190,14 @@ void x1_EXM_ClearWindStruct(void) {
  */
 void x1_EXM_StepShakeWind(void) {
     if (wind != 0) {
-        wind->shake_rad += wind->shake_time;
+        wind->shake_rad += wind->shake_time * x1_StepFrameDt;
         if (wind->shake_rad > SHAKE_ANGLE_MAX) {
             wind->shake_rad -= SHAKE_ANGLE_MAX;
         } else if (wind->shake_rad < 0.0f) {
             wind->shake_rad += SHAKE_ANGLE_MAX;
         }
     }
-    waverad += EXM_WAVE_RAD_STEP;
+    waverad += EXM_WAVE_RAD_STEP * x1_StepFrameDt;
     if (waverad > SHAKE_ANGLE_MAX) {
         waverad -= SHAKE_ANGLE_MAX;
     } else if (waverad < 0.0f) {

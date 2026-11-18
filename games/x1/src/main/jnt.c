@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "main/xgl_2.h"
 #include "shared.h"
@@ -3221,8 +3222,9 @@ void *x1_JNT_computeMatrix(JntWork *work, JntStaticChannel *channel, void *consu
             animation_flags |= 0x40000000;
         }
     }
-    /* Derive the owner's follow speed from how far it moved since the last frame. */
-    if (owner != 0) {
+    /* Derive the owner's follow speed from how far it moved since the last frame. The measure is
+     * one of whole logic frames: a pose produced between two of them keeps the last one's. */
+    if (owner != 0 && x1_Step.tick) {
         previous_speed = owner->moved_hair_sway.y;
         speed = 0.0f;
         distance = speed;

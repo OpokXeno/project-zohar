@@ -22,6 +22,9 @@ extern int x1_StepDrawTick;
  * start: 0 on the piece that starts one. What is read from the logic's state for a moment
  * inside a logic frame, such as a pose, is read at this phase. */
 extern float x1_StepPhase;
+/* How long ago the piece before this one began, in logic frames: the time between the poses
+ * of two pieces in a row. What follows a pose with a delay, such as hair, advances by this. */
+extern float x1_StepSince;
 /* The length in logic frames of the frame being drawn: the sum of its pieces. What advances
  * once per drawn frame advances by this. */
 extern float x1_StepFrameDt;

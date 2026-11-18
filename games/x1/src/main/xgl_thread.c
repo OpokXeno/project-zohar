@@ -56,6 +56,7 @@ int x1_xglThreadExitReason(void) {
 ZstepPiece x1_Step = {1.0f, 1};
 int x1_StepDrawTick = 1;
 float x1_StepPhase = 0.0f;
+float x1_StepSince = 1.0f;
 float x1_StepFrameDt = 1.0f;
 
 /* The control thread's last sleep ended a whole logic frame: the next frame is taken as one too. */
@@ -70,6 +71,7 @@ void x1_xglSleep(void) {
     x1_Step.tick = 1;
     x1_StepDrawTick = 1;
     x1_StepPhase = 0.0f;
+    x1_StepSince = 1.0f;
     x1_StepFrameDt = 1.0f;
     zrt_coop_yield();
 }

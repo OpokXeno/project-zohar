@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "main/game.h"
 #include "main/game_loop_state.h"
@@ -4322,8 +4323,9 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
             if (s_nPause == 0 && (block->translationStepX != 0.0f || block->translationStepY != 0.0f)) {
                 float wrapX = 0.5f;
                 float wrapY = 1.0f;
-                block->translationX += block->translationStepX;
-                block->translationY += block->translationStepY;
+                /* The steps are per logic frame: a drawn frame scrolls by its share of one. */
+                block->translationX += block->translationStepX * x1_StepFrameDt;
+                block->translationY += block->translationStepY * x1_StepFrameDt;
 
                 if (block->translationX >= wrapX) {
                     block->translationX -= wrapX;
@@ -6591,7 +6593,8 @@ void x1_nmlModelFlush(void) {
     nml_emit_blend_2(((u64)0x80 << 32) | NML_BLEND_FIXED_ADD);
     nml_emit_state_flush();
 
-    if (s_nPause == 0) {
+    /* The count is one of logic frames: shapes and filters that swing by it keep their pace. */
+    if (s_nPause == 0 && x1_StepDrawTick) {
         ++s_nCount;
     }
     game_flags = x1_GameLoopState.flags;
