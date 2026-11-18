@@ -123,7 +123,7 @@ The C and C++ sources follow the repository's `.clang-format`. The continuous in
 
 | Job | What it runs |
 | --- | --- |
-| `build` | On Linux x86_64, Windows x86_64 and macOS arm64: builds the movie decoding library with `tools/build/build_ffmpeg.sh`, configures the `release` preset with SDL built from the pinned source, builds, runs `ctest` with `SDL_VIDEODRIVER=dummy`, builds the release archive, runs `legal_scan.py archive` on it and uploads it |
+| `build` | On Linux x86_64, Windows x86_64, macOS arm64 and macOS x86_64: builds the movie decoding library with `tools/build/build_ffmpeg.sh`, configures the `release` preset with SDL built from the pinned source, builds, runs `ctest` with `SDL_VIDEODRIVER=dummy`, builds the release archive, runs `legal_scan.py archive` on it and uploads it |
 | `formatting` | `clang-format --dry-run --Werror` over the tracked C and C++ files |
 | `repository rules` | `check_includes.py` and `legal_scan.py source` |
 | `address sanitizer` | The `asan` preset on Linux, then `ctest --preset asan -LE gpu` |

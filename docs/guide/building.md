@@ -71,7 +71,7 @@ Source file names that the code keeps as text, in assertions and log lines, are 
 
 ## Third-party components
 
-The configure step fetches every component at a pinned version, so two builds of the same commit use the same code. `cmake/Dependencies.cmake` holds the pins. Every component except the graphics library is cloned from its Git repository at a fixed commit through CMake's `FetchContent` and built as a static library from source. The graphics library, wgpu-native, comes as a prebuilt archive that the configure step downloads and checks against a SHA-256 hash. The pinned binaries exist for Linux on x86-64 and ARM64, Windows on x86-64 and ARM64 and macOS on ARM64. Any other combination stops the configure step with an error.
+The configure step fetches every component at a pinned version, so two builds of the same commit use the same code. `cmake/Dependencies.cmake` holds the pins. Every component except the graphics library is cloned from its Git repository at a fixed commit through CMake's `FetchContent` and built as a static library from source. The graphics library, wgpu-native, comes as a prebuilt archive that the configure step downloads and checks against a SHA-256 hash. The pinned binaries exist for Linux on x86-64 and ARM64, Windows on x86-64 and ARM64 and macOS on x86-64 and ARM64. Any other combination stops the configure step with an error.
 
 | Component | What the project uses it for |
 | --- | --- |
@@ -110,7 +110,7 @@ The project is developed and run on Linux. The Windows and macOS code is written
 
 **Windows.** The build uses Clang from LLVM with Ninja, and the programs link the Microsoft C runtime as DLLs because the pinned graphics library does. A computer that runs them needs the Visual C++ Redistributable for x64 (versions 2015 to 2022). The movie decoding library builds in an MSYS2 shell of the CLANG64 or UCRT64 environment. Windows has no run path, so the build copies the FFmpeg DLLs beside every program it links, and the release archive puts all shared libraries beside the program.
 
-**macOS.** Only ARM64 has a pinned graphics library. Installing the release files changes the run path to `@executable_path/lib` and strips the programs, which breaks the signature that the linker gives every ARM64 program, so the install step signs the programs and libraries again with a local signature that names no one.
+**macOS.** Both x86-64 and ARM64 have a pinned graphics library, and a build targets the processor of the machine that runs it. Installing the release files changes the run path to `@executable_path/lib` and strips the programs, which breaks the signature that the linker gives every ARM64 program, so the install step signs the programs and libraries again with a local signature that names no one.
 
 ## The release archive
 
