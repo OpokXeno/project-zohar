@@ -6,7 +6,9 @@
 #include "xgl_render.h"
 #include "x1_field_screens.h"
 #include "x1_frame.h"
+#include "main/xgl_thread.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 #define NULL ((void *)0)
@@ -84,6 +86,89 @@ DefocusLayer x1_GameDefocusParam[DEFOCUS_LAYER_COUNT] = {0};
  * asked for the flip buffer to receive the picture this frame. */
 static uint32_t sLastCaptureFlip = 0xFFFFFFFFu;
 static int sFlipWriteBack;
+/* The flip buffer holds the picture of the frame before (a type 9 layer wrote it back at the
+ * end of that frame, and no layer of this frame has copied a picture into it since). */
+static int sFlipHoldsLast;
+
+/* ---- Frames shorter than a logic frame ----
+ *
+ * DefocusMain runs on every drawn frame. What its layers count (fade steps, moves, phases,
+ * lifetimes, random sparks) advances on the frames that hold the start of a logic frame
+ * (x1_StepDrawTick), as the original's frames did, and the frames between draw the layer at
+ * the moment they reach in the logic frame, without counting. Layers that draw the picture of
+ * the frame before over the new one keep their trail as long as the original's in time: their
+ * alpha is converted to the length of the drawn frame. A loop of whole logic frames draws
+ * every layer as the original did. */
+
+/* The part of the logic frame that the frame being drawn reaches: 1 in a loop of whole logic
+ * frames. */
+static float defocus_reached(void) {
+    float reached = x1_StepPhase;
+
+    if (!(reached > 0.0f && reached < 1.0f)) {
+        return 1.0f;
+    }
+    return reached;
+}
+
+/*
+ * The alpha (0x80 = 1) of `passes` draws of the picture of the frame before over the new one,
+ * for a drawn frame of x1_StepFrameDt logic frames. The passes together keep a part p of the
+ * old picture per frame: kept over a logic frame, p^dt per drawn frame keeps the same part, and
+ * the alpha of one pass follows from it. A whole logic frame keeps the original's alpha.
+ */
+static u32 defocus_feedback_alpha(u32 alpha, u32 passes) {
+    const float dt = x1_StepFrameDt;
+    float pass;
+    float kept;
+
+    if (!(dt > 0.0f && dt < 1.0f) || alpha == 0 || alpha >= 0x80 || passes == 0) {
+        return alpha;
+    }
+    pass = (float)alpha / 128.0f;
+    kept = 1.0f - powf(1.0f - pass, (float)passes);
+    kept = zstep_decay(kept, dt);
+    pass = 1.0f - powf(1.0f - kept, 1.0f / (float)passes);
+    return (u32)(pass * 128.0f + 0.5f);
+}
+
+/* A colour whose alpha byte is converted by defocus_feedback_alpha. */
+static u32 defocus_feedback_color(u32 rgba, u32 passes) {
+    return (rgba & 0x00FFFFFFu) | (defocus_feedback_alpha(rgba >> 24, passes) << 24);
+}
+
+/* Whether picture source `type` holds the picture of the frame before. */
+static int defocus_source_is_last(int type) {
+    return type == DEFOCUS_SOURCE_DISPLAY || (type == DEFOCUS_SOURCE_FLIP && sFlipHoldsLast);
+}
+
+/* A private generator for the random sparks of the frames between two logic frames: the
+ * game's generators are drawn from once per logic frame, as the original drew from them. */
+static u32 sBetweenRandom = 0x2545F491u;
+
+static u32 defocus_between_rand(void) {
+    sBetweenRandom = sBetweenRandom * 1103515245u + 12345u;
+    return (sBetweenRandom >> 16) & 0x7fff;
+}
+
+/* A number from 1.0 up to 2.0, as x1_xglFRand gives. */
+static float defocus_between_frand(void) {
+    return 1.0f + (float)defocus_between_rand() / 32768.0f;
+}
+
+/* Linear steps of a layer between two logic frames: the values of the last logic frame's
+ * picture and of the one before, by layer. */
+static int sStepBefore[DEFOCUS_LAYER_COUNT][5];
+static int sStepAfter[DEFOCUS_LAYER_COUNT][5];
+
+/* The value a part `reached` of the way from `before` to `after`, rounded down; `after` at the
+ * end of the logic frame. */
+static int defocus_between(int before, int after, float reached) {
+    if (reached >= 1.0f) {
+        return after;
+    }
+    return before + (int)floorf((float)(after - before) * reached);
+}
 
 /* ---- Drawing ---- */
 
@@ -176,12 +261,19 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
     int bottom;
     int slot;
     u32 repeat = 0;
+    u32 color;
 
     if (frame == NULL || layer->parameters[1] == 0) {
         return;
     }
     right = layer->parameters[4] + layer->parameters[6];
     bottom = layer->parameters[5] + layer->parameters[7];
+    /* Over the picture of the frame before, the passes leave a trail: its alpha follows the
+     * length of the drawn frame. */
+    color = (u32)layer->parameters[3];
+    if (defocus_source_is_last(layer->parameters[0])) {
+        color = defocus_feedback_color(color, (u32)layer->parameters[1]);
+    }
     do {
         repeat++;
         slot = defocus_source(frame, layer->parameters[0]);
@@ -194,7 +286,7 @@ static void DefocusMainType01(DefocusLayer *layer, ZrFrame *frame) {
         defocus_sprite(frame, (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS,
                        (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS, 0, 0, (right << 4) + DEFOCUS_SCREEN_X_END,
                        (bottom << 4) + DEFOCUS_SCREEN_Y_END, DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
-                       layer->parameters[2], (u32)layer->parameters[3]);
+                       layer->parameters[2], color);
     } while (repeat < (u32)layer->parameters[1]);
 }
 
@@ -242,6 +334,7 @@ static void DefocusMainType02(DefocusLayer *layer, ZrFrame *frame) {
         zr_2d_sprite(frame, corners);
     }
     zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
+    sFlipHoldsLast = 0;
 
     /* The picture as it was, color and alpha. */
     zr_state_default(&state);
@@ -276,7 +369,10 @@ static void DefocusMainType03(DefocusLayer *layer, ZrFrame *frame) {
     }
     right = layer->parameters[2] + layer->parameters[4];
     bottom = layer->parameters[3] + layer->parameters[5];
-    defocus_state(&state, ZR_BLEND_FIXED, 0x40);
+    /* Over the picture of the frame before, the passes leave a trail: its alpha follows the
+     * length of the drawn frame. */
+    defocus_state(&state, ZR_BLEND_FIXED,
+                  sFlipHoldsLast ? (int)defocus_feedback_alpha(0x40, (u32)layer->parameters[0]) : 0x40);
     defocus_test_alpha_above_zero(&state);
     defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 1, 1);
     zr_2d_set_state(frame, &state);
@@ -440,6 +536,9 @@ static void DefocusMainType07(DefocusLayer *layer, ZrFrame *frame) {
     if (frame == NULL) {
         return;
     }
+    if (sFlipHoldsLast) {
+        color = defocus_feedback_color(color, 1);
+    }
     defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
     defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 0, 1);
     zr_2d_set_state(frame, &state);
@@ -525,6 +624,10 @@ static void DefocusMainType08(DefocusLayer *layer, ZrFrame *frame) {
     u32 lifetime;
     u32 *slot;
     u32 phase;
+    /* The sparks and the rings' lifetimes and phases are drawn from the game's generators
+     * once per logic frame. The frames between draw sparks of their own from a private
+     * generator and keep the rings' lifetimes. */
+    const int logic = x1_StepDrawTick;
 
     if (frame != NULL) {
         defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
@@ -538,9 +641,15 @@ static void DefocusMainType08(DefocusLayer *layer, ZrFrame *frame) {
     if (layer->parameters[2] != 0) {
         do {
             index++;
-            spark_x = x1_xglSRand() & 0x1fff;
-            spark_y = x1_xglSRand() & 0x1fff;
-            angle = base_angle + (x1_xglFRand() - 1.5f) * spread;
+            if (logic) {
+                spark_x = x1_xglSRand() & 0x1fff;
+                spark_y = x1_xglSRand() & 0x1fff;
+                angle = base_angle + (x1_xglFRand() - 1.5f) * spread;
+            } else {
+                spark_x = defocus_between_rand() & 0x1fff;
+                spark_y = defocus_between_rand() & 0x1fff;
+                angle = base_angle + (defocus_between_frand() - 1.5f) * spread;
+            }
             spark_x += 28672;
             spark_y += 29184;
             along_x = x1_F2I(x1_xglCos(angle) * 4.0f * 16.0f);
@@ -573,18 +682,20 @@ static void DefocusMainType08(DefocusLayer *layer, ZrFrame *frame) {
      * 32 segments of six vertices. */
     for (row = 0; row < (u32)layer->parameters[5]; row++) {
         slot = (u32 *)&layer->parameters[8 + row];
-        if ((*slot >> 24) == 0) {
-            spawn_x = x1_xglSRand();
-            spawn_y = x1_xglSRand();
-            lifetime = x1_xglSRand();
-            *slot = ((((spawn_x & 0x1fff) + 28672) & 0xfff0) << 8) + (((spawn_y & 0x1fff) + 29184) >> 4) +
-                    ((lifetime % (u32)layer->parameters[6] + 1) << 24);
+        if (logic) {
+            if ((*slot >> 24) == 0) {
+                spawn_x = x1_xglSRand();
+                spawn_y = x1_xglSRand();
+                lifetime = x1_xglSRand();
+                *slot = ((((spawn_x & 0x1fff) + 28672) & 0xfff0) << 8) + (((spawn_y & 0x1fff) + 29184) >> 4) +
+                        ((lifetime % (u32)layer->parameters[6] + 1) << 24);
+            }
+            *slot -= 0x1000000;
         }
-        *slot -= 0x1000000;
         x = (*slot >> 8) & 0xfff0;
         y = (*slot << 4) & 0xfff0;
         depth = layer->parameters[0];
-        phase = x1_xglSRand() & 3;
+        phase = (logic ? x1_xglSRand() : defocus_between_rand()) & 3;
         if (frame == NULL) {
             continue;
         }
@@ -641,6 +752,41 @@ static void DefocusMainType09Final(DefocusLayer *layer) {
 }
 
 /*
+ * The copy of a type 10 layer at the part `reached` of a logic frame: colour and rectangle
+ * (the colour word, then parameters[6..9]) on their way from `before` to `after`.
+ */
+static void DefocusMainType10Draw(ZrFrame *frame, const int *before, const int *after, float reached) {
+    ZrState state;
+    u32 color = 0;
+    int shift;
+    int left;
+    int top;
+    int width;
+    int height;
+
+    if (frame == NULL) {
+        return;
+    }
+    for (shift = 0; shift < 32; shift += 8) {
+        int from = (int)(((u32)before[0] >> shift) & 0xFF);
+        int to = (int)(((u32)after[0] >> shift) & 0xFF);
+
+        color |= (u32)defocus_between(from, to, reached) << shift;
+    }
+    left = defocus_between(before[1] << 4, after[1] << 4, reached);
+    top = defocus_between(before[2] << 4, after[2] << 4, reached);
+    width = defocus_between(before[3] << 4, after[3] << 4, reached);
+    height = defocus_between(before[4] << 4, after[4] << 4, reached);
+    defocus_state(&state, ZR_BLEND_NORMAL, 0x80);
+    defocus_test_alpha_above_zero(&state);
+    defocus_texture(&state, defocus_source(frame, DEFOCUS_SOURCE_FLIP), 0, 1);
+    zr_2d_set_state(frame, &state);
+    defocus_sprite(frame, left + DEFOCUS_SCREEN_X_BIAS, top + DEFOCUS_SCREEN_Y_BIAS, 0, 0,
+                   left + width + DEFOCUS_SCREEN_X_END, top + height + DEFOCUS_SCREEN_Y_END,
+                   DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED, DEFOCUS_DEPTH_NEAREST, color);
+}
+
+/*
  * Fades a copy of the picture out. State 0 copies the picture into the flip buffer. Every
  * frame then takes the per-channel decrement parameters[0] from the colour kept in
  * parameters[5] and draws the flip buffer with that colour over a rectangle that moves by
@@ -658,6 +804,10 @@ static void DefocusMainType10(DefocusLayer *layer, ZrFrame *frame) {
     u8 alpha_decrement;
     int right;
     u32 color;
+    int started = 0;
+    int number = (int)(layer - x1_GameDefocusParam);
+    int *before = sStepBefore[number];
+    int *after = sStepAfter[number];
 
     switch (layer->state) {
     /* State 0: copy the picture and start the fade. */
@@ -665,14 +815,27 @@ static void DefocusMainType10(DefocusLayer *layer, ZrFrame *frame) {
         if (frame != NULL) {
             zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
         }
+        sFlipHoldsLast = 0;
         layer->parameters[5] = DEFOCUS_COLOR_NEUTRAL;
         layer->state = 1;
         layer->parameters[6] = 0;
         layer->parameters[7] = 0;
         layer->parameters[8] = 0;
         layer->parameters[9] = 0;
+        started = 1;
         /* The copy is followed by the first fade step. */
     case 1:
+        /* A frame between two logic frames draws the copy on its way from the last logic
+         * frame's picture to the one before it, at the moment it reaches. */
+        if (!x1_StepDrawTick && !started) {
+            DefocusMainType10Draw(frame, before, after, defocus_reached());
+            break;
+        }
+        before[0] = layer->parameters[5];
+        before[1] = layer->parameters[6];
+        before[2] = layer->parameters[7];
+        before[3] = layer->parameters[8];
+        before[4] = layer->parameters[9];
         red_decrement = (u32)layer->parameters[0] & 0xFF;
         green_decrement = ((u32)layer->parameters[0] >> 8) & 0xFF;
         blue_decrement = ((u32)layer->parameters[0] >> 16) & 0xFF;
@@ -695,7 +858,16 @@ static void DefocusMainType10(DefocusLayer *layer, ZrFrame *frame) {
         layer->parameters[7] += layer->parameters[2];
         layer->parameters[8] += layer->parameters[3];
         layer->parameters[9] += layer->parameters[4];
+        after[0] = layer->parameters[5];
+        after[1] = layer->parameters[6];
+        after[2] = layer->parameters[7];
+        after[3] = layer->parameters[8];
+        after[4] = layer->parameters[9];
         if (frame == NULL) {
+            break;
+        }
+        if (defocus_reached() < 1.0f) {
+            DefocusMainType10Draw(frame, before, after, defocus_reached());
             break;
         }
         right = layer->parameters[6] + layer->parameters[8];
@@ -730,11 +902,28 @@ static void DefocusMainType11(DefocusLayer *layer, ZrFrame *frame) {
     int x;
     int y;
     u32 color = (u32)layer->parameters[1];
+    float reached = defocus_reached();
 
-    layer->parameters[8] += layer->parameters[4];
-    layer->parameters[9] += layer->parameters[7];
-    phase_x = x1_I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
-    phase_y = x1_I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
+    /* The phases advance once per logic frame. A picture drawn before the end of the logic
+     * frame shows them that much earlier, in the same units (4096 to a turn). */
+    if (x1_StepDrawTick) {
+        layer->parameters[8] += layer->parameters[4];
+        layer->parameters[9] += layer->parameters[7];
+    }
+    if (reached >= 1.0f) {
+        phase_x = x1_I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
+        phase_y = x1_I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
+    } else {
+        float earlier = 1.0f - reached;
+        float turn_x = (float)(layer->parameters[8] & 0xfff) - (float)layer->parameters[4] * earlier;
+        float turn_y = (float)(layer->parameters[9] & 0xfff) - (float)layer->parameters[7] * earlier;
+
+        phase_x = (turn_x - 4096.0f * floorf(turn_x / 4096.0f)) * 0.0015339808f;
+        phase_y = (turn_y - 4096.0f * floorf(turn_y / 4096.0f)) * 0.0015339808f;
+    }
+    if (sFlipHoldsLast) {
+        color = defocus_feedback_color(color, 1);
+    }
     /* Sample 17 points of each sine wave, stepping the phases by parameters[3] and [6]. */
     for (index = 0; index <= 16; index++) {
         wave_x_table[index] = x1_F2I(x1_xglSin(phase_x) * x1_I2F(layer->parameters[2]));
@@ -773,6 +962,8 @@ static void DefocusMain(XglPacket *packet) {
     int type;
 
     (void)packet;
+    /* The flip buffer holds the frame before when that frame wrote it back at its end. */
+    sFlipHoldsLast = sFlipWriteBack && sLastCaptureFlip + 1 == x1_frame_flips();
     sFlipWriteBack = 0;
     remaining = DEFOCUS_LAYER_COUNT - 1;
     do {

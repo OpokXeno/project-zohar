@@ -130,6 +130,10 @@ typedef struct {
     int cancelFrames;
     int startDelay;
     int locked;
+    /* The frame count that the step of the last logic frame drew the fade at, and whether it
+     * drew it: the frames drawn before the next logic frame show the fade on its way from there. */
+    int drawnFrame;
+    int drawn;
 } FadeControl;
 
 /* Parent records reference render layouts, with the two counters of the

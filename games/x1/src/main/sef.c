@@ -28,6 +28,7 @@
 #include <math.h>
 #include "x1_item_key.h"
 #include "x1_frame.h"
+#include "main/xgl_thread.h"
 
 #define circle_angle_scale_literal (0.01745329238474369f)
 
@@ -567,6 +568,219 @@ int x1_sefSearchMapperIndex(int effect_id) {
 }
 
 /*
+ * What the picture shows between two logic frames.
+ *
+ * The effects keep the original's logic: their scripts, emissions, keys, ages, signals and
+ * deletions advance once per logic frame, in sefLogicFrame. A frame shorter than a logic frame
+ * shows the particles and the effects' places part of the way along the step of their logic
+ * frame: each value is drawn at the part of the logic frame that the picture reaches
+ * (x1_StepPhase when the frame is drawn) between its value before the logic frame and its value
+ * after it, as the actors are (field_step.c). A picture that reaches the end of a logic frame
+ * shows the logic's values exactly, and the next logic frame starts from them.
+ *
+ * Positions, scales, sizes and the translation of the parent matrices move this way. Colours,
+ * alpha, rotations and the trails keep the value of their logic frame.
+ */
+#define SEF_SHOW_PARTICLE_VALUES 12 /* position, scale, size, parent translation: x, y, z each */
+#define SEF_SHOW_SCHEDULER_VALUES 6 /* the translation of the world and the local matrix */
+#define SEF_SHOW_VALUES_MAX SEF_SHOW_PARTICLE_VALUES
+
+enum { SEF_SHOW_NONE, SEF_SHOW_STARTED, SEF_SHOW_SHOWN };
+
+typedef struct SefShowRecord {
+    unsigned char state;
+    unsigned short live; /* one bit per value that moves on the pictures of the logic frame */
+    float start[SEF_SHOW_VALUES_MAX];
+    float end[SEF_SHOW_VALUES_MAX];
+    float shown[SEF_SHOW_VALUES_MAX];
+} SefShowRecord;
+
+static SefShowRecord sefShowParticles[SEF_PARTICLE_COUNT];
+static SefShowRecord sefShowSchedulers[SEF_SCHEDULER_COUNT];
+/* The logic frame each scheduler was stepped in last: its matrices have a start only when the
+ * logic frame before stepped it too. */
+static unsigned int sefSchedulerStepped[SEF_SCHEDULER_COUNT];
+static unsigned int sefLogicSerial = 2;
+
+static float *sefShowComponent(Vector4 *vector, int component) {
+    return component == 0 ? &vector->x : component == 1 ? &vector->y : &vector->z;
+}
+
+static void sefShowParticleValues(SefParticle *particle, float *values[SEF_SHOW_PARTICLE_VALUES]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = sefShowComponent(&particle->position, component);
+        values[3 + component] = sefShowComponent(&particle->scale, component);
+        values[6 + component] = sefShowComponent(&particle->sizeTrack.vector.floats, component);
+        values[9 + component] = &particle->parentMatrix[3][component];
+    }
+}
+
+static void sefShowSchedulerValues(SchedulerState *scheduler, float *values[SEF_SHOW_SCHEDULER_VALUES]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &scheduler->worldMatrix[3][component];
+        values[3 + component] = &scheduler->localMatrix[3][component];
+    }
+}
+
+/* Bitwise equality: a value counts as untouched only when it holds the very value written. */
+static int sefShowSame(float a, float b) {
+    u32 bits_a;
+    u32 bits_b;
+
+    __builtin_memcpy(&bits_a, &a, sizeof(bits_a));
+    __builtin_memcpy(&bits_b, &b, sizeof(bits_b));
+    return bits_a == bits_b;
+}
+
+/* The part of the logic frame that the frame being drawn reaches. A loop of whole logic frames
+ * draws each one at its end. */
+static float sefShowReached(void) {
+    float reached = x1_StepPhase;
+
+    if (!(reached > 0.0f && reached < 1.0f)) {
+        return 1.0f;
+    }
+    return reached;
+}
+
+static void sefShowStart(SefShowRecord *record, float *const *values, int count) {
+    int i;
+
+    record->state = SEF_SHOW_STARTED;
+    for (i = 0; i < count; i++) {
+        record->start[i] = *values[i];
+    }
+}
+
+static void sefShowAt(SefShowRecord *record, float *const *values, int count, float reached) {
+    int first = 0;
+    int i;
+
+    if (record->state == SEF_SHOW_STARTED) {
+        record->live = 0;
+        for (i = 0; i < count; i++) {
+            record->end[i] = *values[i];
+            if (!sefShowSame(record->end[i], record->start[i])) {
+                record->live |= (unsigned short)(1u << i);
+            }
+        }
+        record->state = SEF_SHOW_SHOWN;
+        first = 1;
+    }
+    if (record->state != SEF_SHOW_SHOWN) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        float value;
+
+        if (!(record->live & (1u << i))) {
+            continue;
+        }
+        /* A value that something else wrote since the last picture is left as written. */
+        if (!first && !sefShowSame(*values[i], record->shown[i])) {
+            record->live &= (unsigned short)~(1u << i);
+            continue;
+        }
+        if (reached >= 1.0f) {
+            value = record->end[i];
+        } else {
+            value = record->start[i] + (record->end[i] - record->start[i]) * reached;
+        }
+        record->shown[i] = value;
+        *values[i] = value;
+    }
+}
+
+static void sefShowFinish(SefShowRecord *record, float *const *values, int count) {
+    int i;
+
+    if (record->state == SEF_SHOW_SHOWN) {
+        for (i = 0; i < count; i++) {
+            if ((record->live & (1u << i)) && sefShowSame(*values[i], record->shown[i])) {
+                *values[i] = record->end[i];
+            }
+        }
+    }
+    record->state = SEF_SHOW_NONE;
+}
+
+/* Gives every value that a picture moved its logical value back, before a logic frame runs. */
+static void sefShowFinishAll(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int index;
+
+    for (index = 0; index < SEF_PARTICLE_COUNT; index++) {
+        if (sefShowParticles[index].state != SEF_SHOW_NONE) {
+            sefShowParticleValues(&_ptAlloc.records[index], values);
+            sefShowFinish(&sefShowParticles[index], values, SEF_SHOW_PARTICLE_VALUES);
+        }
+    }
+    for (index = 0; index < SEF_SCHEDULER_COUNT; index++) {
+        if (sefShowSchedulers[index].state != SEF_SHOW_NONE) {
+            sefShowSchedulerValues(&_scheduler[index], values);
+            sefShowFinish(&sefShowSchedulers[index], values, SEF_SHOW_SCHEDULER_VALUES);
+        }
+    }
+}
+
+/* Places every particle and effect at the part `reached` of its logic frame's step. */
+static void sefShowAll(float reached) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int index;
+
+    for (index = 0; index < SEF_PARTICLE_COUNT; index++) {
+        if (sefShowParticles[index].state != SEF_SHOW_NONE) {
+            sefShowParticleValues(&_ptAlloc.records[index], values);
+            sefShowAt(&sefShowParticles[index], values, SEF_SHOW_PARTICLE_VALUES, reached);
+        }
+    }
+    for (index = 0; index < SEF_SCHEDULER_COUNT; index++) {
+        if (sefShowSchedulers[index].state != SEF_SHOW_NONE) {
+            sefShowSchedulerValues(&_scheduler[index], values);
+            sefShowAt(&sefShowSchedulers[index], values, SEF_SHOW_SCHEDULER_VALUES, reached);
+        }
+    }
+}
+
+/* A particle that a logic frame steps: its values before the step. */
+static void sefShowStartParticle(int handle) {
+    float *values[SEF_SHOW_PARTICLE_VALUES];
+
+    if (handle < 0 || handle >= SEF_PARTICLE_COUNT) {
+        return;
+    }
+    sefShowParticleValues(&_ptAlloc.records[handle], values);
+    sefShowStart(&sefShowParticles[handle], values, SEF_SHOW_PARTICLE_VALUES);
+}
+
+/* A scheduler that a logic frame steps: its matrices before the step, when the logic frame
+ * before stepped it too. A scheduler that runs twice in one logic frame (a restart of its
+ * loop) keeps the start of the first run. */
+static void sefShowStartScheduler(int index) {
+    float *values[SEF_SHOW_SCHEDULER_VALUES];
+
+    if (sefSchedulerStepped[index] + 1 == sefLogicSerial) {
+        sefShowSchedulerValues(&_scheduler[index], values);
+        sefShowStart(&sefShowSchedulers[index], values, SEF_SHOW_SCHEDULER_VALUES);
+    } else if (sefSchedulerStepped[index] != sefLogicSerial) {
+        sefShowSchedulers[index].state = SEF_SHOW_NONE;
+    }
+    sefSchedulerStepped[index] = sefLogicSerial;
+}
+
+/* A scheduler that ends or begins: it has no step to show. */
+static void sefShowForgetScheduler(int index) {
+    if (index >= 0 && index < SEF_SCHEDULER_COUNT) {
+        sefSchedulerStepped[index] = 0;
+        sefShowSchedulers[index].state = SEF_SHOW_NONE;
+    }
+}
+
+/*
  * Clears the particle records and the scheduler context, then fills the
  * allocator's ring of free handles with the indices 0 to 0x3ff.
  * sefInitEffect is its only caller.
@@ -576,6 +790,7 @@ static void sevInitPtAllocator(void) {
 
     memset(&_ptAlloc, 0, sizeof(_ptAlloc));
     memset(&_battleData, 0, sizeof(_battleData));
+    memset(sefShowParticles, 0, sizeof(sefShowParticles));
     for (index = 0; index < SEF_PARTICLE_COUNT; index++) {
         _ptAlloc.freeSlots[index] = (short)index;
     }
@@ -589,6 +804,7 @@ static int sevAllocPtAllocator(void) {
         return -1;
 
     _ptAlloc.head = next_head;
+    sefShowParticles[_ptAlloc.freeSlots[head]].state = SEF_SHOW_NONE;
     /* The handle names a new particle: its model gets keys of its own. */
     x1_key_born(X1_KEY_EFFECT_PARTICLE, _ptAlloc.freeSlots[head]);
     return _ptAlloc.freeSlots[head];
@@ -599,6 +815,7 @@ static void sevFreePtAllocator(unsigned int handle) {
     unsigned int next_tail;
 
     if (handle < SEF_PARTICLE_COUNT && _ptAlloc.head != tail) {
+        sefShowParticles[handle].state = SEF_SHOW_NONE;
         _ptAlloc.freeSlots[tail] = (short)handle;
         next_tail = (tail + 1u) & (SEF_PARTICLE_COUNT - 1);
         _ptAlloc.tail = next_tail;
@@ -1550,6 +1767,7 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
                 particle->age = 1023;
             }
             if (particle->age <= particle->life) {
+                sefShowStartParticle(handle);
                 component_result = 0;
                 update_rotation = particle->anim.renderType != 4 || previous_mode != 0;
                 if (scale_keys != 0) {
@@ -2513,6 +2731,8 @@ void x1_sefInitScheduler(void) {
 
     memset(_scheduler, 0, sizeof(_scheduler));
     memset(_lineData, 0, sizeof(_lineData));
+    memset(sefShowSchedulers, 0, sizeof(sefShowSchedulers));
+    memset(sefSchedulerStepped, 0, sizeof(sefSchedulerStepped));
     for (index = 0; index < SEF_SCHEDULER_COUNT; index++) {
         ScriptBinding *binding = &_scheduler[index].scriptBinding;
 
@@ -2544,6 +2764,7 @@ static int sefAllocScheduler(const SefEffectDescriptor *descriptors) {
             scheduler->scriptBinding.script_id = x1__nowScript;
             scheduler->scriptBinding.task_id = x1__nowEvent;
             scheduler->inUse = 1;
+            sefShowForgetScheduler(index);
             scheduler->descriptors = descriptors;
             _schridx_1 = (index + 1) % 128;
             scheduler->scriptBinding.state = 0;
@@ -2560,6 +2781,7 @@ void x1_sefFreeSchedulerCf(SchedulerState *scheduler) {
     int i;
 
     if (scheduler != 0 && scheduler->inUse != 0) {
+        sefShowForgetScheduler((int)(scheduler - _scheduler));
         soundId = scheduler->soundId;
         if (soundId > 0) {
             x1_xglSoundEffectStopID(soundId, 0);
@@ -2597,6 +2819,7 @@ void x1_sefFreeScheduler(unsigned int scheduler_index) {
         x1_sefFreeSchedulerCf(scheduler);
         return;
     }
+    sefShowForgetScheduler((int)scheduler_index);
     for (i = 0; i < SEF_EFFECT_COUNT; i++) {
         sefDestroyEffectData(&scheduler->effects[i]);
     }
@@ -2741,6 +2964,7 @@ int x1_sefCreateScheduler2(unsigned short *record, void *parameters, void *posit
         return -1;
     }
     scheduler = &_scheduler[scheduler_index];
+    sefShowForgetScheduler(scheduler_index);
 
     /* Copies the request and sets the caster, target and position fields. */
     origin = position;
@@ -3032,6 +3256,7 @@ int x1_sefExecScheduler(void) {
             x1__nowEftNo = scheduler->effectNo;
             battle->rotated = sefIsNonZeroVector(&scheduler->rotation);
             _nowScheduler = scheduler;
+            sefShowStartScheduler(index);
             x1_sefCalcRotTransSMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale,
                                    &scheduler->localMatrix);
 
@@ -3623,8 +3848,10 @@ int x1_sefCheckLoad(void) {
     return x1_srsLeaveCdRead() > 0;
 }
 
-/* Runs one frame of the scripts and effect alters, then clears the hit and sound signals. */
-void x1_sefExecEffect(void) {
+/* Runs one logic frame of the scripts and effect alters, then clears the hit and sound signals. */
+static void sefLogicFrame(void) {
+    sefShowFinishAll();
+    sefLogicSerial++;
     x1_scExecEffect();
     x1_sdvExecAlters();
     x1__hitFlag = 0;
@@ -3632,15 +3859,31 @@ void x1_sefExecEffect(void) {
     x1__seSignal = 0;
 }
 
+/*
+ * The effects' step of a drawn frame. Their logic runs once per logic frame, when the frame
+ * being drawn holds the start of one (x1_StepDrawTick), so a loop that calls this once per
+ * drawn frame advances the effects by the frame's length at any frame rate. Then every
+ * particle and effect is placed where the frame reaches along its logic frame's step.
+ */
+void x1_sefExecEffect(void) {
+    if (x1_StepDrawTick) {
+        sefLogicFrame();
+    }
+    sefShowAll(sefShowReached());
+}
+
+/* Runs frame_count logic frames of the effects at once. */
 void x1_sefProgressEffect(int frame_count) {
     int remaining;
 
     if (frame_count > 0) {
         remaining = frame_count;
         do {
-            x1_sefExecEffect();
+            sefLogicFrame();
             remaining--;
         } while (remaining != 0);
+        /* The values of the last of them stay as the logic left them. */
+        sefShowFinishAll();
     }
 }
 
@@ -3877,6 +4120,7 @@ static SchedulerState *sefCreateEffectCf2(int effectNo, const Vector4 *position,
                                schedulerIndex);
     if (index >= 0) {
         scheduler = &_scheduler[index];
+        sefShowForgetScheduler(index);
         scheduler->flags |= 0x412;
         if (orientation != 0) {
             QuadwordCopyT0(&scheduler->rotation, orientation);
