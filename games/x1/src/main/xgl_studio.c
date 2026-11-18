@@ -180,14 +180,14 @@ void x1_xglStudioMove(void) {
 
 /* Task entry: initializes the studios, then moves the cameras each frame unless StudioEntrySkip is set. */
 void x1_xglStudioEntry(void *argument) {
-    x1_xglSleep();
+    x1_xglYield();
     x1_xglStudioInit();
     x1_xglStudioMainCameraInit();
     for (;;) {
-        if (x1_StudioEntrySkip == 0) {
+        if (x1_StudioEntrySkip == 0 && x1_xglStepRoundTick()) {
             x1_xglStudioMainCameraMove();
             x1_xglStudioMove();
         }
-        x1_xglSleep();
+        x1_xglYield();
     }
 }

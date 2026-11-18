@@ -42,6 +42,7 @@ add_library(zohar_base STATIC
     audio/za_reverb.cpp
     audio/za_dev.cpp
     runtime/zrt.cpp
+    runtime/zstep.cpp
     runtime/zrt_watchdog.cpp
     script/zbc.cpp
     infra/dbg/zdbg_overlay.cpp

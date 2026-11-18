@@ -772,6 +772,7 @@ WRAP_VOID(x1_xglSoundStreamMain, "sound stream")
 WRAP_VOID(x1_SCRIPT_sceneChangeTimeDec, "scene change timer")
 WRAP_VOID(x1_Disp_Homing, "homing")
 WRAP_VOID(x1_xglSleep, "sleep")
+WRAP_VOID(x1_xglSleepFrame, "sleep")
 
 void __real_x1_xglTaskExecute(XglTaskScheduler *scheduler);
 void __wrap_x1_xglTaskExecute(XglTaskScheduler *scheduler) {

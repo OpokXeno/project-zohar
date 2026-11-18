@@ -53,9 +53,77 @@ int x1_xglThreadExitReason(void) {
     return sExitReason;
 }
 
-/* Lets the next system thread run and returns when the turn comes back. */
+ZstepPiece x1_Step = {1.0f, 1};
+int x1_StepDrawTick = 1;
+
+/* The control thread's last sleep ended a whole logic frame: the next frame is taken as one too. */
+static int sWholeLoop = 1;
+/* The frame of this round, decided by the render thread. */
+static ZstepPiece sPieces[2] = {{1.0f, 1}, {0.0f, 0}};
+static int sPieceCount = 1;
+
 void x1_xglSleep(void) {
+    sWholeLoop = 1;
+    x1_Step.dt = 1.0f;
+    x1_Step.tick = 1;
+    x1_StepDrawTick = 1;
     zrt_coop_yield();
+}
+
+void x1_xglSleepFrame(void) {
+    sWholeLoop = 0;
+    zrt_coop_yield();
+    /* Until the loop takes its pieces, code runs as on a logic frame boundary. */
+    x1_Step.dt = 1.0f;
+    x1_Step.tick = 1;
+    x1_StepDrawTick = 1;
+}
+
+void x1_xglYield(void) {
+    zrt_coop_yield();
+}
+
+/* The frame decided last, and the one decided before it: the render thread hands that one over
+ * during the round of the last. */
+static ZstepSpan sSpan = {1, 1, 1}, sHandedSpan = {1, 1, 1};
+static unsigned int sElapsedMillionths = 500000;
+
+void x1_xglStepElapsed(unsigned int millionths) {
+    sElapsedMillionths = millionths;
+}
+
+ZstepSpan x1_xglStepHandedSpan(void) {
+    return sHandedSpan;
+}
+
+void x1_xglStepRound(void) {
+    const unsigned int elapsed_millionths = sElapsedMillionths;
+
+    sHandedSpan = sSpan;
+    if (sWholeLoop || !zstep_active()) {
+        zstep_frame_whole();
+        sPieces[0].dt = 1.0f;
+        sPieces[0].tick = 1;
+        sPieceCount = 1;
+    } else if (zstep_measured()) {
+        sPieceCount = zstep_frame_begin_measured(elapsed_millionths, sPieces);
+    } else {
+        sPieceCount = zstep_frame_begin(sPieces);
+    }
+    sSpan = zstep_frame_span();
+}
+
+int x1_xglStepRoundTick(void) {
+    return sPieces[sPieceCount - 1].tick;
+}
+
+int x1_xglStepPieces(ZstepPiece pieces[2]) {
+    int i;
+
+    for (i = 0; i < sPieceCount; i++)
+        pieces[i] = sPieces[i];
+    x1_StepDrawTick = sPieces[sPieceCount - 1].tick;
+    return sPieceCount;
 }
 
 /* Creates the system threads. They start in x1_xglThreadRotate. */

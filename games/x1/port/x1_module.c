@@ -38,6 +38,9 @@ const ZGameRunArgs *x1_session(void) {
 /* The program's turn, once per round of the game's threads, on the thread that runs them. */
 void x1_session_main_turn(void *user) {
     (void)user;
+    /* How long the frame of the next round lasts is decided here, before the program latches
+     * the pads for it. */
+    x1_xglStepRound();
     x1_run_report_frame();
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
@@ -209,4 +212,5 @@ const ZGameModule x1_game_module = {
     x1_debug_register,
     x1_debug_where_text,
     x1_debug_state_text,
+    2,
 };

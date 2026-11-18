@@ -15,6 +15,14 @@
 
 /* The field rate the game is clocked at. */
 enum { DISPLAY_RATE_CONSOLE = 0, DISPLAY_RATE_WHOLE = 1 };
+/* video.frame_rate: the rate of rendered frames. The first values are frames per second, the
+ * first of them the game's own rate. */
+enum {
+    DISPLAY_FRAME_RATE_ORIGINAL = 0,
+    DISPLAY_FRAME_RATE_DISPLAY = 10,   /* the refresh rate of the window's display */
+    DISPLAY_FRAME_RATE_UNLIMITED = 11, /* as many as the machine draws */
+    DISPLAY_FRAME_RATE_COUNT = 12
+};
 /* The value of video.window_x and video.window_y for a window at the centre of its display. */
 enum { DISPLAY_CENTERED = -32768 };
 
@@ -31,6 +39,7 @@ struct DisplayOptions {
     ZcfgOption *vsync = nullptr;           /* ZR_VSYNC_ */
     ZcfgOption *frame_limiter = nullptr;   /* bool */
     ZcfgOption *field_rate = nullptr;      /* DISPLAY_RATE_ */
+    ZcfgOption *frame_rate = nullptr;      /* DISPLAY_FRAME_RATE_ */
     ZcfgOption *scale = nullptr;           /* ZR_SCALE_ FIT, INTEGER, STRETCH */
     ZcfgOption *integer_aspect = nullptr;  /* ZR_ASPECT_ */
     ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
@@ -100,7 +109,7 @@ struct DisplayRuntime;
  * their changes. field_rate_millihertz: the game's data. step: a deterministic run, whose clock,
  * sound and presentation stay as the step mode sets them (the options are kept for the file). */
 DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrContext *render, int field_rate_millihertz,
-                              bool step, int log);
+                              int fields_per_frame, bool step, int log);
 /* Writes the window's windowed size and place back to the options and stops applying changes.
  * The runtime stays allocated: the registry's change callbacks keep its address. */
 void display_stop(DisplayRuntime *d);

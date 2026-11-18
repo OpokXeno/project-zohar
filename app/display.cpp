@@ -5,6 +5,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+#include "zohar/zstep.h"
 
 #include <cmath>
 #include <cstdio>
@@ -18,6 +19,10 @@ namespace {
 const char *const kWindowModes[] = {"windowed", "borderless", "exclusive"};
 const char *const kVsyncModes[] = {"off", "on", "adaptive"};
 const char *const kFieldRates[] = {"console", "60"};
+const char *const kFrameRates[] = {"30", "60", "75", "90", "120", "144", "165", "180", "200", "240", "display", "unlimited"};
+/* Frames per second of the numbered values of video.frame_rate. */
+const int kFrameRateValues[] = {30, 60, 75, 90, 120, 144, 165, 180, 200, 240};
+static_assert(sizeof(kFrameRates) / sizeof(kFrameRates[0]) == DISPLAY_FRAME_RATE_COUNT, "one name per value");
 const char *const kScaleModes[] = {"fit", "integer", "square-pixels", "stretch"};
 const char *const kIntegerAspects[] = {"4:3", "square", "640x448", "whole-pair"};
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
@@ -106,6 +111,15 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "drift, as the console could not show more. The game itself always runs at its own rate, paced by its frame "
         "clock: this keeps the pictures evenly spaced when the display does not wait (vsync off, or a display much "
         "faster than the game). false shows each picture as soon as it is drawn.");
+    now.description_key = "settings.video.frame_rate";
+    o->frame_rate = describe(
+        zcfg_register_enum(r, "video.frame_rate", DISPLAY_FRAME_RATE_ORIGINAL, kFrameRates, DISPLAY_FRAME_RATE_COUNT,
+                           &now),
+        "Frames per second. 30: the original's rate, one picture per step of the game. A higher value makes the game "
+        "itself advance in smaller steps, so every picture is a real one: motion, animation and the camera are "
+        "worked out for each picture, not blended from two others. display: the refresh rate of the display. "
+        "unlimited: as many as the machine draws. Parts of the game that are not adapted yet keep moving 30 times "
+        "per second, and movies always keep their own rate.");
     now.description_key = "settings.video.field_rate";
     o->field_rate = describe(
         zcfg_register_enum(r, "video.field_rate", DISPLAY_RATE_CONSOLE, kFieldRates, 2, &now),
@@ -351,6 +365,7 @@ struct DisplayRuntime {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
     int field_rate_millihertz = 0;
+    int fields_per_frame = 2;
     bool step = false;
     int log = 0;
     bool applying_window = false; /* the window mode is being set: its own change is not applied again */
@@ -364,7 +379,58 @@ void apply_present(void *user) {
     if (d->stopped)
         return;
     ZrPresentOptions p = display_present_options(d->options, d->field_rate_millihertz, d->step);
+    /* The limiter spaces the pictures of a higher frame rate by that rate's period, and leaves a
+     * rate without limit alone. */
+    if (p.limit_period_den != 0 && zstep_active()) {
+        p.limit_period_num *= static_cast<uint64_t>(d->fields_per_frame) * zstep_logic_millihertz();
+        p.limit_period_den *= zstep_picture_millihertz();
+    }
+    if (zstep_measured())
+        p.limit_period_num = p.limit_period_den = 0;
     zr_context_set_present(d->render, &p);
+}
+
+/* video.frame_rate: the rates of the step service. The game's logic rate is its field rate over
+ * its fields per frame, the same whichever field rate runs, so a numbered value keeps its
+ * proportion to it: 60 is twice the logic rate. */
+void apply_frame_rate(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped)
+        return;
+    const int choice = d->options.frame_rate ? zcfg_get_int(d->options.frame_rate) : DISPLAY_FRAME_RATE_ORIGINAL;
+    const int field_rate = d->field_rate_millihertz > 0 ? d->field_rate_millihertz : kNtscMillihertz;
+    const uint32_t nominal = static_cast<uint32_t>((field_rate + 500) / 1000 * 1000 / d->fields_per_frame);
+    uint32_t logic = nominal, picture = nominal;
+    bool measured = false;
+    if (choice == DISPLAY_FRAME_RATE_UNLIMITED && !d->step) {
+        measured = true;
+    } else if (choice == DISPLAY_FRAME_RATE_DISPLAY && !d->step) {
+        ZpDisplayInfo displays[16];
+        const int count = zp_display_list(displays, 16);
+        const int index = d->window ? zp_window_display(d->window) : 0;
+        const int refresh = index >= 0 && index < count ? displays[index].refresh_millihertz : 0;
+        /* The logic rate that runs: the field rate chosen, over the fields per frame. */
+        uint64_t num = 0, den = 0;
+        display_field_period(d->field_rate_millihertz, zcfg_get_int(d->options.field_rate), &num, &den);
+        logic = static_cast<uint32_t>(1000000000000ull * den / num / static_cast<uint64_t>(d->fields_per_frame));
+        picture = refresh > 0 ? static_cast<uint32_t>(refresh) : logic;
+        /* A refresh rate within half a percent of a whole multiple of the logic rate is that
+         * multiple: the pictures then fall on the logic frames exactly. */
+        const uint32_t multiple = (picture + logic / 2) / logic;
+        const uint32_t exact = multiple * logic;
+        const uint32_t off = picture > exact ? picture - exact : exact - picture;
+        if (multiple >= 1 && static_cast<uint64_t>(off) * 200 <= exact) {
+            logic = 1;
+            picture = multiple;
+        }
+    } else if (choice > DISPLAY_FRAME_RATE_ORIGINAL && choice < DISPLAY_FRAME_RATE_DISPLAY) {
+        picture = static_cast<uint32_t>(kFrameRateValues[choice]) * 1000;
+    }
+    zstep_set_rates(logic, picture);
+    zstep_set_measured(measured);
+    zlog_write(d->log, ZLOG_INFO, "frame rate %s: %s", zcfg_enum_name(d->options.frame_rate, choice),
+               measured ? "no limit" : zstep_active() ? "frames shorter than the game's logic frames" : "the game's own");
+    apply_present(user);
 }
 
 void apply_rate(void *user) {
@@ -471,17 +537,23 @@ void apply_window(void *user) {
 } // namespace
 
 DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrContext *render, int field_rate_millihertz,
-                              bool step, int log) {
+                              int fields_per_frame, bool step, int log) {
     DisplayRuntime *d = new DisplayRuntime();
     d->options = o;
     d->window = window;
     d->render = render;
     d->field_rate_millihertz = field_rate_millihertz;
+    d->fields_per_frame = fields_per_frame > 0 ? fields_per_frame : 2;
     d->step = step;
     d->log = log;
     for (ZcfgOption *option : {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend})
         zcfg_on_change(option, apply_present, d);
     zcfg_on_change(o.field_rate, apply_rate, d);
+    if (o.frame_rate) {
+        zcfg_on_change(o.frame_rate, apply_frame_rate, d);
+        zcfg_on_change(o.field_rate, apply_frame_rate, d);
+        apply_frame_rate(d);
+    }
     if (o.vertex_stage) {
         zcfg_on_change(o.vertex_stage, apply_vertex_stage, d);
         apply_vertex_stage(d);

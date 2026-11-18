@@ -203,6 +203,19 @@ static void xglRenderSyncInit(void) {
  */
 static void xglRenderSyncMove(void) {
     int late = 0;
+    ZstepSpan span = x1_xglStepHandedSpan();
+
+    /* A frame shorter than a logic frame lasts its share of the two fields, or what it took
+     * when nothing fixes the rate. A logic frame is counted when one began in it. */
+    if (span.num != span.den) {
+        if (zstep_measured()) {
+            x1_xglStepElapsed(zrt_clock_mark_span(RENDER_VSYNC_PER_FRAME, span.ticks != 0));
+        } else {
+            zrt_clock_wait_span(RENDER_VSYNC_PER_FRAME, span.num, span.den, span.ticks != 0, &late);
+        }
+        x1_VSyncCount = 0;
+        return;
+    }
 
     if (x1_FLAG_FRAME_60 == 1) {
         zrt_clock_wait_frame(1, &late);
@@ -663,7 +676,7 @@ static void xglRenderClear(void) {
 static void xglRenderMove(void) {
     if (s_nClearFrame == RENDER_CLEAR_DRAW && x1_sRender.scene_disabled == 0) {
         xglRenderClear();
-    } else if (s_nClearFrame >= RENDER_CLEAR_ON) {
+    } else if (s_nClearFrame >= RENDER_CLEAR_ON && x1_StepDrawTick) {
         s_nClearFrame--;
     }
     /* The 3D effects and the models draw with the port's free camera while it is on
@@ -691,8 +704,10 @@ static void xglRenderMove(void) {
         xglRenderScanLineInterpolate();
     }
     xglRenderSyncMove();
-    x1_FrameCount++;
-    x1_LoopCount++;
+    if (x1_StepDrawTick) {
+        x1_FrameCount++;
+        x1_LoopCount++;
+    }
     x1_xglRenderSwapBase();
     x1_xglRenderDrawEnvMove();
     x1_xglRenderDispEnvMove();
@@ -705,12 +720,15 @@ static void xglRenderMove(void) {
 /* Render thread entry: initializes the renderer, then runs the frame loop forever. */
 void x1_xglRenderEntry(void *argument) {
     (void)argument;
-    x1_xglSleep();
+    x1_xglYield();
     x1_xglRenderInit();
     for (;;) {
         xglRenderMove();
         x1_xglSendSePacket();
-        x1_xglPadRead();
-        x1_xglSleep();
+        /* The pad that the game's logic reads changes once per logic frame. */
+        if (x1_xglStepRoundTick()) {
+            x1_xglPadRead();
+        }
+        x1_xglYield();
     }
 }

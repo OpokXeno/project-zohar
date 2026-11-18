@@ -27,6 +27,7 @@
 #include "zohar/zr_views.h"
 #include "zohar/zreport.h"
 #include "zohar/zrt.h"
+#include "zohar/zstep.h"
 
 #include <imgui.h>
 
@@ -567,7 +568,10 @@ bool service(void *user) {
         take_captures(s, zr_context_submitted(s->render));
     /* A change of a setting, from the settings page or a key, reaches the file at once. */
     settings_autosave_flush(s->autosave);
-    zi_frame_advance();
+    /* The game's logic reads the pads once per logic frame: they are latched for the frames
+     * that begin one. */
+    if (zstep_frame_span().ticks)
+        zi_frame_advance();
     return keep_running;
 }
 
@@ -807,7 +811,8 @@ int app_run_session(const AppArgs &args) {
     /* The display options, followed from now on. A deterministic run does not wait for the
      * display and keeps the clock and the sound of the step mode. */
     s.display =
-        display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz, args.step, s.log);
+        display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz, game->fields_per_frame, args.step,
+                      s.log);
     if (!args.hidden && !args.step)
         s.pause_unfocused = display_options.pause_unfocused;
     /* From here on every change of a setting is written at once, so that a crash loses none. The

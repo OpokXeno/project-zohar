@@ -219,7 +219,10 @@ void x1_xglCdControlThread(void *argument) {
         x1_s64 bytes_done;
         int status;
 
-        x1_xglSleep();
+        x1_xglYield();
+        /* The reads advance once per logic frame, as the game's loads expect. */
+        if (!x1_xglStepRoundTick())
+            continue;
         if (ReadClockInterval > 0)
             ReadClockInterval--;
 

@@ -1320,10 +1320,18 @@ static void GameDrawClear(u32 red, u32 green, u32 blue) {
  * Draws one frame: camera and studio updates, the frame hooks, the scene draw
  * passes (each one replaceable by a callback) and the frame countdown.
  */
+/* The field loop's own draw: its sleep ends a frame of the step service's pieces. */
+static int sFieldFrameSleep;
+
 void x1_GameDrawSync(void) {
-    x1_VibrationEngine();
-    x1_xglStudioMainCameraMove();
-    x1_xglStudioMove();
+    /* What these advance per logic frame runs when one began in the frame being drawn. */
+    const int tick = x1_StepDrawTick;
+
+    if (tick) {
+        x1_VibrationEngine();
+        x1_xglStudioMainCameraMove();
+        x1_xglStudioMove();
+    }
     if (x1_GameLoopState.frame_hook != 0) {
         x1_GameLoopState.frame_hook(GAME_HOOK_DRAW_BEGIN);
     }
@@ -1359,11 +1367,13 @@ void x1_GameDrawSync(void) {
         } else {
             x1_MAP_drawUnit();
         }
-        if (!(x1_GameLoopState.flags_wide & (GAME_FLAG_UMN | GAME_FLAG_PAUSE))) {
+        if (tick && !(x1_GameLoopState.flags_wide & (GAME_FLAG_UMN | GAME_FLAG_PAUSE))) {
             x1_sefExecEffect();
         }
         x1_GameMovieMain();
-        x1_xglSoundStreamMain();
+        if (tick) {
+            x1_xglSoundStreamMain();
+        }
         if (x1_GameLoopState.flags & GAME_FLAG_DISP_TAG) {
             GameDispTag();
         }
@@ -1373,13 +1383,17 @@ void x1_GameDrawSync(void) {
     }
     x1_GameSnapShotCheck();
     x1_StudioEntrySkip = 1;
-    x1_xglSleep();
+    if (sFieldFrameSleep) {
+        x1_xglSleepFrame();
+    } else {
+        x1_xglSleep();
+    }
     x1_nmlModelSetGlobalFogReset();
     x1_StudioEntrySkip = 0;
-    if (x1_GameLoopState.frame_countdown > 0) {
+    if (tick && x1_GameLoopState.frame_countdown > 0) {
         x1_GameLoopState.frame_countdown--;
     }
-    if (x1_GameLoopState.frame_hook != 0) {
+    if (tick && x1_GameLoopState.frame_hook != 0) {
         x1_GameLoopState.frame_hook(GAME_HOOK_FRAME_END);
     }
 }
@@ -1982,31 +1996,55 @@ void x1_Game(void) {
     } else {
         x1_Java_xeno_util_Runtime_jump_sub(x1_GameLoopState.current_event_id, -1);
     }
-    /* Each frame runs the current mode, then the scheduler and the draw. */
+    /* Each frame runs the current mode, then the scheduler and the draw. A frame shorter than
+     * a logic frame advances in pieces (zstep.h): what has not learnt to advance by a part of a
+     * logic frame runs on the piece that starts one, and the draw comes once, after the pieces. */
     while (1) {
-        if (x1_GameLoopState.frame_hook != 0) {
-            x1_GameLoopState.frame_hook(GAME_HOOK_FRAME_START);
+        ZstepPiece pieces[2];
+        int piece_count = x1_xglStepPieces(pieces);
+        int piece;
+        int leave = 0;
+
+        for (piece = 0; piece < piece_count && !leave; piece++) {
+            x1_Step = pieces[piece];
+            if (!x1_Step.tick) {
+                continue;
+            }
+            if (x1_GameLoopState.frame_hook != 0) {
+                x1_GameLoopState.frame_hook(GAME_HOOK_FRAME_START);
+            }
+            x1_nmlModelSendPauseSignal(x1_GameLoopState.flags & GAME_FLAG_PAUSE);
+            x1_SCRIPT_sceneChangeTimeDec();
+            x1_Disp_Homing();
+            if (x1_GameLoopState.status != 0) {
+                x1_GameLoopState.status--;
+            }
+            switch (x1_GameLoopState.kind) {
+            case GAME_MODE_INIT: x1_GameLoopState.kind = GAME_MODE_CF_MAIN; break;
+            case GAME_MODE_PAUSE: GameModePause(); break;
+            case GAME_MODE_CF_MAIN: x1_GameModeCfMain(); break;
+            case GAME_MODE_CF_EVENT: GameModeCfEvent(); break;
+            case GAME_MODE_EVT_DEBUG: GameModeEvtDebug(); break;
+            case GAME_MODE_EVT_TOOLS: GameModeEvtTools(); break;
+            case GAME_MODE_DEBUG_MENU: x1_GameModeDebugMenu(); break;
+            }
+            if (x1_GameLoopState.flags & GAME_FLAG_LEAVE_LOOP) {
+                leave = 1;
+                break;
+            }
+            x1_xglTaskExecute(x1_GameLoopState.scheduler);
         }
-        x1_nmlModelSendPauseSignal(x1_GameLoopState.flags & GAME_FLAG_PAUSE);
-        x1_SCRIPT_sceneChangeTimeDec();
-        x1_Disp_Homing();
-        if (x1_GameLoopState.status != 0) {
-            x1_GameLoopState.status--;
-        }
-        switch (x1_GameLoopState.kind) {
-        case GAME_MODE_INIT: x1_GameLoopState.kind = GAME_MODE_CF_MAIN; break;
-        case GAME_MODE_PAUSE: GameModePause(); break;
-        case GAME_MODE_CF_MAIN: x1_GameModeCfMain(); break;
-        case GAME_MODE_CF_EVENT: GameModeCfEvent(); break;
-        case GAME_MODE_EVT_DEBUG: GameModeEvtDebug(); break;
-        case GAME_MODE_EVT_TOOLS: GameModeEvtTools(); break;
-        case GAME_MODE_DEBUG_MENU: x1_GameModeDebugMenu(); break;
-        }
-        if (x1_GameLoopState.flags & GAME_FLAG_LEAVE_LOOP) {
+        if (leave) {
             break;
         }
-        x1_xglTaskExecute(x1_GameLoopState.scheduler);
+        /* A loop that ran inside the mode slept whole logic frames and left this frame behind. */
+        x1_StepDrawTick = pieces[piece_count - 1].tick;
+        /* The field and its events advance by pieces. The pause screen, which darkens the
+         * picture before it at every draw, and the developer modes keep whole logic frames. */
+        sFieldFrameSleep = (x1_GameLoopState.kind == GAME_MODE_CF_MAIN || x1_GameLoopState.kind == GAME_MODE_CF_EVENT) &&
+                           !(x1_GameLoopState.flags & GAME_FLAG_PAUSE);
         x1_GameDrawSync();
+        sFieldFrameSleep = 0;
     }
     x1_xglSoundStreamStop(0);
     x1_GameMovieStop();

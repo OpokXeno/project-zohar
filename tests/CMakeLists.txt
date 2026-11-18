@@ -53,6 +53,7 @@ target_include_directories(test_display_options PRIVATE ${PROJECT_SOURCE_DIR}/ap
 zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zrt_speed test_zrt_speed.cpp)
+zohar_test(test_zstep test_zstep.cpp)
 # The hang watchdog with a main turn that stops and a game thread that never hands over.
 zohar_test(test_zrt_watchdog test_zrt_watchdog.cpp)
 zohar_test(test_zmem_starts test_zmem_starts.cpp)
@@ -420,7 +421,7 @@ if(TARGET zohar_x1_main)
     set(_x1_game_loop_wraps x1_SCRIPT_update x1_TWSYS_update x1_PLAY_ctrl x1_TCAMERA_update x1_ACT_update
         x1_MAP_updateUnit x1_VibrationEngine x1_xglStudioMainCameraMove x1_xglStudioMove x1_TWSYS_draw x1_MapDraw
         x1_ACT_draw x1_MAP_drawUnit x1_sefExecEffect x1_GameMovieMain x1_xglSoundStreamMain
-        x1_SCRIPT_sceneChangeTimeDec x1_Disp_Homing x1_xglSleep x1_xglTaskExecute x1_nmlModelSendPauseSignal)
+        x1_SCRIPT_sceneChangeTimeDec x1_Disp_Homing x1_xglSleep x1_xglSleepFrame x1_xglTaskExecute x1_nmlModelSendPauseSignal)
     foreach(_wrap IN LISTS _x1_game_loop_wraps)
         target_link_options(test_x1_game_loop PRIVATE -Wl,--wrap=${_wrap})
     endforeach()

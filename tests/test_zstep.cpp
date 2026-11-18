@@ -1,0 +1,107 @@
+/* The step service: the pieces of rendered frames at rates above the logic rate. */
+#include "zohar/zstep.h"
+#include "ztest.h"
+
+#include <cmath>
+
+namespace {
+
+/* Runs frames until ticks logic frames began and returns the time advanced, in logic frames. */
+double run(int ticks, int *frames, int *split) {
+    double time = 0;
+    *frames = *split = 0;
+    for (;;) {
+        ZstepPiece pieces[2];
+        const int n = zstep_frame_begin(pieces);
+        if (pieces[n - 1].tick && static_cast<int>(zstep_ticks()) > ticks)
+            return time;
+        (*frames)++;
+        *split += n == 2;
+        for (int i = 0; i < n; i++) {
+            /* Only the last piece of a frame may start a logic frame, and it starts on one. */
+            ZTEST_CHECK(i == n - 1 || !pieces[i].tick);
+            if (pieces[i].tick)
+                ZTEST_CHECK(std::fabs(time - std::round(time)) < 1e-4);
+            time += pieces[i].dt;
+        }
+    }
+}
+
+} // namespace
+
+int main() {
+    ZstepPiece pieces[2];
+    int frames = 0, split = 0;
+
+    /* Equal rates: every frame is one whole logic frame, with dt exactly 1. */
+    zstep_set_rates(29970, 29970);
+    ZTEST_CHECK(!zstep_active());
+    for (int i = 0; i < 5; i++) {
+        ZTEST_CHECK_EQ(zstep_frame_begin(pieces), 1);
+        ZTEST_CHECK(pieces[0].dt == 1.0f && pieces[0].tick == 1);
+    }
+    ZTEST_CHECK_EQ(static_cast<int>(zstep_ticks()), 5);
+    /* A picture rate below the logic rate is the logic rate. */
+    zstep_set_rates(30000, 20000);
+    ZTEST_CHECK(!zstep_active());
+
+    /* Twice the logic rate: halves, a tick on every second frame, never a split. */
+    zstep_set_rates(30000, 60000);
+    ZTEST_CHECK(zstep_active());
+    ZTEST_CHECK(std::fabs(run(100, &frames, &split) - 100.0) < 1e-3);
+    ZTEST_CHECK_EQ(frames, 200);
+    ZTEST_CHECK_EQ(split, 0);
+
+    /* 144 against 30: 24 frames per 5 logic frames, split where a boundary falls inside. */
+    zstep_set_rates(30000, 144000);
+    ZTEST_CHECK(std::fabs(run(500, &frames, &split) - 500.0) < 1e-2);
+    ZTEST_CHECK_EQ(frames, 2400);
+    ZTEST_CHECK_EQ(split, 400); /* 4 of every 5 boundaries fall inside a frame */
+    ZstepSpan span = zstep_frame_span();
+    ZTEST_CHECK(span.num == 30000 && span.den == 144000);
+
+    /* A whole frame returns the phase to a boundary. */
+    zstep_set_rates(30000, 144000);
+    zstep_frame_begin(pieces);
+    zstep_frame_begin(pieces);
+    zstep_frame_whole();
+    span = zstep_frame_span();
+    ZTEST_CHECK(span.num == span.den && span.ticks == 1);
+    ZTEST_CHECK_EQ(zstep_frame_begin(pieces), 1);
+    ZTEST_CHECK(pieces[0].tick == 1);
+
+    /* Measured frames: any length, the boundaries still exact. */
+    zstep_set_rates(30000, 60000);
+    zstep_set_measured(1);
+    ZTEST_CHECK(zstep_measured() && zstep_active());
+    ZTEST_CHECK_EQ(zstep_frame_begin_measured(300000, pieces), 1); /* 0.0 to 0.3 */
+    ZTEST_CHECK(pieces[0].tick == 1);
+    ZTEST_CHECK_EQ(zstep_frame_begin_measured(600000, pieces), 1); /* to 0.9 */
+    ZTEST_CHECK(pieces[0].tick == 0);
+    ZTEST_CHECK_EQ(zstep_frame_begin_measured(250000, pieces), 2); /* to 1.15 */
+    ZTEST_CHECK(std::fabs(pieces[0].dt - 0.1f) < 1e-6f && pieces[0].tick == 0);
+    ZTEST_CHECK(std::fabs(pieces[1].dt - 0.15f) < 1e-6f && pieces[1].tick == 1);
+    ZTEST_CHECK_EQ(zstep_frame_begin_measured(5000000, pieces), 2); /* taken as one logic frame */
+    zstep_set_measured(0);
+
+    /* The helpers return the original constants at dt 1 and compose over parts. */
+    ZTEST_CHECK(zstep_blend(0.25f, 1.0f) == 0.25f);
+    ZTEST_CHECK(zstep_decay(0.9f, 1.0f) == 0.9f);
+    ZTEST_CHECK(zstep_fall(2.0f, -0.05f, 1.0f) == 2.0f + -0.05f);
+    float x = 0.0f, v = 1.0f;
+    for (int i = 0; i < 2; i++) {
+        x += (10.0f - x) * zstep_blend(0.25f, 0.5f);
+        v *= zstep_decay(0.9f, 0.5f);
+    }
+    ZTEST_CHECK(std::fabs(x - 2.5f) < 1e-4f);
+    ZTEST_CHECK(std::fabs(v - 0.9f) < 1e-5f);
+    /* Two half steps of a fall land where the original's whole step lands. */
+    float p = 0.0f, speed = 2.0f;
+    for (int i = 0; i < 2; i++) {
+        p += zstep_fall(speed, -0.05f, 0.5f);
+        speed += -0.05f * 0.5f;
+    }
+    ZTEST_CHECK(std::fabs(p - (2.0f - 0.05f)) < 1e-5f);
+    ZTEST_CHECK(std::fabs(speed - 1.95f) < 1e-5f);
+    ZTEST_END();
+}

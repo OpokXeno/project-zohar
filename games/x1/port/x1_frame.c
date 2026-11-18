@@ -3,10 +3,12 @@
 
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+#include "main/xgl_thread.h"
 
 static const ZGameRunArgs *session_override;
 static ZrFrame *current;
 static uint32_t flips;
+static uint32_t logic_flips;
 static uint32_t camera_cuts;
 
 /* The clear recorded at the start of every frame. */
@@ -27,6 +29,7 @@ void x1_frame_session_set(const ZGameRunArgs *args) {
     session_override = args;
     current = 0;
     flips = 0;
+    logic_flips = 0;
 }
 
 /* The clear comes first in the frame, so everything drawn later lands on top of it. The
@@ -54,8 +57,12 @@ void x1_frame_flip(void) {
 
     zr_frame_submit(x1_frame_current());
     flips++;
+    /* The limit of an automated run counts logic frames, so that a run lasts the same game time
+     * at every frame rate. */
+    if (x1_StepDrawTick)
+        logic_flips++;
     begin();
-    if (session->frame_limit > 0 && flips >= (uint32_t)session->frame_limit)
+    if (session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 

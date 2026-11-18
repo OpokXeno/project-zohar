@@ -79,6 +79,9 @@ typedef struct ZGameModule {
      * label for the statistics line's state changes (detail 0): "field cf2130". Main thread.
      * Null for none. */
     void (*state_text)(char *buffer, int size, int detail);
+    /* Display fields per logic frame of the game: 2 for a game that advances once every second
+     * field. 0 is taken as 2. */
+    int fields_per_frame;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

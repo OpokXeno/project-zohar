@@ -151,6 +151,7 @@ const ZstrEntry kStrings[] = {
     {"settings.video.vsync.label", "VSync"},
     {"settings.video.frame_limiter.label", "Frame limiter"},
     {"settings.video.field_rate.label", "Field rate"},
+    {"settings.video.frame_rate.label", "Frame rate"},
     {"settings.video.scale.label", "Scaling"},
     {"settings.video.integer_aspect.label", "Integer scale proportions"},
     {"settings.video.filter.label", "Filter"},

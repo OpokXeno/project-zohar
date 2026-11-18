@@ -79,6 +79,11 @@ struct {
 int x1_StudioEntrySkip;
 
 void x1_xglSleep(void) {}
+void x1_xglYield(void) {}
+int x1_StepDrawTick = 1;
+int x1_xglStepRoundTick(void) {
+    return 1;
+}
 
 /* The current matrix helpers of the matrix print file, which align.c calls after the part
  * that is checked here. */

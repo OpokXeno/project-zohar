@@ -427,9 +427,16 @@ bool zrt_clock_holding(void) {
 
 namespace {
 
-/* Waits until the frame that began at the previous wait has lasted the given fields. A new
- * logic frame is counted only when count is set. */
-void clock_wait_fields(int fields_per_frame, int *late, bool count) {
+/* Waits until the frame that began at the previous wait has lasted num / den of the given fields.
+ * A new logic frame is counted only when count is set. A whole frame (num == den) that is late
+ * ends on a field boundary, a part of one ends at once. */
+void clock_wait_fields(int fields_per_frame, int *late, bool count, uint32_t num = 1, uint32_t den = 1) {
+    if (den == 0 || num == 0 || num > den)
+        num = den = 1;
+    const bool whole = num == den;
+    auto span_of = [&](uint64_t field) {
+        return static_cast<uint64_t>(fields_per_frame < 1 ? 1 : fields_per_frame) * field * num / den;
+    };
     if (count) {
         uint64_t start = zp_time_ns();
         std::lock_guard<std::mutex> lock(g_work.mutex);
@@ -438,8 +445,7 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
                 static_cast<uint32_t>(std::min<uint64_t>((start - g_work.wait_end_ns) / 1000, UINT32_MAX));
             if (g_work.us.size() < kWorkKept)
                 g_work.us.push_back(work_us);
-            const uint64_t budget_us =
-                static_cast<uint64_t>(fields_per_frame < 1 ? 1 : fields_per_frame) * g_clock.field_ns / 1000;
+            const uint64_t budget_us = span_of(g_clock.field_ns) / 1000;
             g_counters.last_work_us.store(work_us, std::memory_order_relaxed);
             g_counters.last_budget_us.store(static_cast<uint32_t>(std::min<uint64_t>(budget_us, UINT32_MAX)),
                                             std::memory_order_relaxed);
@@ -480,7 +486,7 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
         audio_user = g_clock.audio_user;
     }
     if (mode == ZRT_CLOCK_STEP) {
-        g_clock.step_ns.fetch_add(static_cast<uint64_t>(fields_per_frame) * field_ns);
+        g_clock.step_ns.fetch_add(span_of(field_ns));
         return;
     }
     /* The display mode waits on the timer like the timer mode: no presenter reports to the clock. */
@@ -496,7 +502,7 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
     if (!started) {
         next_start = now;
     } else {
-        uint64_t deadline = frame_start + static_cast<uint64_t>(fields_per_frame) * field_ns;
+        uint64_t deadline = frame_start + span_of(field_ns);
         if (now <= deadline) {
             if (audio) {
                 /* The audio position advances in device blocks, so wait in short timer sleeps. */
@@ -520,7 +526,7 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
             }
             next_start = deadline + extra * field_ns;
             /* After a long stall the clock starts over instead of catching up. */
-            if (extra > 30)
+            if (extra > 30 || !whole)
                 next_start = now;
             else if (!audio)
                 zp_sleep_until_ns(next_start);
@@ -558,6 +564,37 @@ void zrt_clock_counters(ZrtClockCounters *out) {
 
 void zrt_clock_wait_frame(int fields_per_frame, int *late) {
     clock_wait_fields(fields_per_frame, late, true);
+}
+
+void zrt_clock_wait_span(int fields_per_frame, uint32_t num, uint32_t den, bool tick, int *late) {
+    clock_wait_fields(fields_per_frame, late, tick, num, den);
+}
+
+uint32_t zrt_clock_mark_span(int fields_per_frame, bool tick) {
+    if (fields_per_frame < 1)
+        fields_per_frame = 1;
+    if (tick) {
+        g_clock.frames.fetch_add(1);
+        g_clock.frame_fields.store(fields_per_frame);
+    }
+    const uint64_t now = zp_time_ns();
+    {
+        std::lock_guard<std::mutex> lock(g_work.mutex);
+        g_work.wait_end_ns = now;
+    }
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    uint64_t field_ns = g_clock.field_ns;
+    const int speed = g_clock.speed.load();
+    if (speed != ZRT_SPEED_NORMAL)
+        field_ns = std::max<uint64_t>(1, field_ns * ZRT_SPEED_NORMAL / static_cast<uint64_t>(speed));
+    const uint64_t frame_ns = static_cast<uint64_t>(fields_per_frame) * field_ns;
+    uint64_t elapsed = g_clock.started && g_clock.mode != ZRT_CLOCK_STEP && now > g_clock.frame_start
+                           ? now - g_clock.frame_start
+                           : 1000000000ull / 60;
+    g_clock.frame_start = now;
+    g_clock.started = true;
+    const uint64_t millionths = elapsed * 1000000ull / frame_ns;
+    return static_cast<uint32_t>(std::clamp<uint64_t>(millionths, 1, 1000000));
 }
 
 void zrt_clock_wait_field(int *late) {

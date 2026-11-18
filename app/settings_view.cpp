@@ -64,6 +64,7 @@ const SectionRule kSections[] = {
     {"video.pause_unfocused", "window"},
     {"video.resolution", "picture"},
     {"video.vsync", "picture"},
+    {"video.frame_rate", "picture"},
     {"video.frame_limiter", "picture"},
     {"video.lighting", "graphics"},
     {"video.shadows", "graphics"},

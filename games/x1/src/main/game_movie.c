@@ -110,7 +110,8 @@ void x1_GameMovieMain(void) {
     X1MovieSprite sprite;
 
     if (mi.width != 0) {
-        if (!(x1_GameLoopState.flags & 1)) {
+        /* The movie advances once per logic frame and is drawn in every frame. */
+        if (!(x1_GameLoopState.flags & 1) && x1_StepDrawTick) {
             mi.threshold0 = x1_GameMovieTransparent;
             x1_xglMoviePlay(&mi);
         }
