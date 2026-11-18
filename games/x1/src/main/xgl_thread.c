@@ -55,6 +55,8 @@ int x1_xglThreadExitReason(void) {
 
 ZstepPiece x1_Step = {1.0f, 1};
 int x1_StepDrawTick = 1;
+float x1_StepPhase = 0.0f;
+float x1_StepFrameDt = 1.0f;
 
 /* The control thread's last sleep ended a whole logic frame: the next frame is taken as one too. */
 static int sWholeLoop = 1;
@@ -67,6 +69,8 @@ void x1_xglSleep(void) {
     x1_Step.dt = 1.0f;
     x1_Step.tick = 1;
     x1_StepDrawTick = 1;
+    x1_StepPhase = 0.0f;
+    x1_StepFrameDt = 1.0f;
     zrt_coop_yield();
 }
 
@@ -120,8 +124,13 @@ int x1_xglStepRoundTick(void) {
 int x1_xglStepPieces(ZstepPiece pieces[2]) {
     int i;
 
-    for (i = 0; i < sPieceCount; i++)
+    x1_StepFrameDt = 0.0f;
+    for (i = 0; i < sPieceCount; i++) {
         pieces[i] = sPieces[i];
+        x1_StepFrameDt += sPieces[i].dt;
+    }
+    if (sPieceCount == 1 && sPieces[0].dt == 1.0f)
+        x1_StepFrameDt = 1.0f;
     x1_StepDrawTick = sPieces[sPieceCount - 1].tick;
     return sPieceCount;
 }

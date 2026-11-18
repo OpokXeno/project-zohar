@@ -2013,8 +2013,11 @@ void x1_Game(void) {
             x1_Step = pieces[piece];
             if (!x1_Step.tick) {
                 GameCfPiece();
+                x1_StepPhase += x1_Step.dt;
                 continue;
             }
+            x1_StepPhase = 0.0f;
+            x1_ACT_stepLogicFrame();
             if (x1_GameLoopState.frame_hook != 0) {
                 x1_GameLoopState.frame_hook(GAME_HOOK_FRAME_START);
             }
@@ -2038,6 +2041,7 @@ void x1_Game(void) {
                 break;
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
+            x1_StepPhase += x1_Step.dt;
         }
         if (leave) {
             break;
@@ -2087,6 +2091,7 @@ static void GameCfPiece(void) {
     if (x1_GameLoopState.flags & GAME_FLAG_PAUSE) {
         return;
     }
+    x1_ACT_stepMotion(x1_StepPhase);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
