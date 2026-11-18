@@ -101,6 +101,10 @@ static const char radarTexturePath[32] = "data\\yajima\\cf_rader00.xtx";
 static X1TextureSet *radarImage;
 
 static u8 radarRate;
+/* 0 while the radar is drawn again for a frame that starts no logic frame. */
+static int radarAdvance = 1;
+static RadarOrigin radarOrigin;
+static int radarDrawn; /* the last logic frame drew the radar */
 
 static u8 ping;
 
@@ -214,12 +218,34 @@ static void RadarDraw(void *user) {
  * flag or a GameLoopState bit is clear, or a window is active) and fades in
  * otherwise; nothing is drawn once it reaches zero.
  */
+void x1_GameRadarDrawAgain(void) {
+    if (radarDrawn) {
+        RadarOrigin origin = radarOrigin;
+
+        radarAdvance = 0;
+        x1_GameRadarDraw(&origin);
+        radarAdvance = 1;
+    }
+}
+
+void x1_GameRadarLogicFrame(void) {
+    radarDrawn = 0;
+}
+
 void x1_GameRadarDraw(RadarOrigin *origin) {
     RadarDrawRecord *record;
     int xOrigin;
     int yOrigin;
 
-    if (!x1_SaveData[X1_SAVE_RADAR] || !(x1_GameLoopState.flags & RADAR_GAME_FLAG_SHOWN) || x1_WIN_checkActiveWindow()) {
+    /* The fade and the ring advance once per logic frame. A frame that starts none draws the
+     * radar as the last logic frame left it. */
+    radarOrigin = *origin;
+    radarDrawn = 1;
+    if (!radarAdvance) {
+        if (!radarRate)
+            return;
+    } else if (!x1_SaveData[X1_SAVE_RADAR] || !(x1_GameLoopState.flags & RADAR_GAME_FLAG_SHOWN) ||
+               x1_WIN_checkActiveWindow()) {
         if (!radarRate)
             return;
         radarRate >>= 1;
@@ -290,7 +316,7 @@ static void DrawRadarPing(RadarDrawRecord *record, int *origin) {
         record->ping_rgba[vertex] = x1_screen_rgba(96, 96, 128, radarRate >> 1);
         vertex++;
     } while (segment < RADAR_PING_SEGMENTS + 1);
-    if (!(x1_GameLoopState.flags & RADAR_GAME_FLAG_PING_STOPPED))
+    if (radarAdvance && !(x1_GameLoopState.flags & RADAR_GAME_FLAG_PING_STOPPED))
         ping += 8;
 }
 

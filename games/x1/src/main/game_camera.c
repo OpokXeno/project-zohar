@@ -1,3 +1,4 @@
+#include "main/field_step.h"
 #include "common.h"
 #include "shared.h"
 
@@ -464,9 +465,14 @@ static void GetCenter(Vector4 *center, const Actor *source) {
         vertical_offset = CAMERA_CENTER_HEIGHT_LARGE;
     }
 
-    center->x = CfCameraOfsNow[0] + source->position.x;
-    center->y = CfCameraOfsNow[1] + source->position.y + vertical_offset;
-    center->z = CfCameraOfsNow[2] + source->position.z;
+    /* The camera follows the actor where the picture shows it: on a piece of a logic frame the
+     * logic already holds the position of the frame's end. */
+    Vector4 shown;
+
+    x1_ActStepShownPosition((Actor *)source, &shown);
+    center->x = CfCameraOfsNow[0] + shown.x;
+    center->y = CfCameraOfsNow[1] + shown.y + vertical_offset;
+    center->z = CfCameraOfsNow[2] + shown.z;
     center->w = 1.0f;
 }
 

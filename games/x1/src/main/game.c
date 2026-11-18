@@ -2045,6 +2045,7 @@ void x1_Game(void) {
             x1_FieldStepTick();
             x1_StepPhase = 0.0f;
             x1_ACT_stepLogicFrame();
+            x1_GameRadarLogicFrame();
             if (x1_GameLoopState.frame_hook != 0) {
                 x1_GameLoopState.frame_hook(GAME_HOOK_FRAME_START);
             }
@@ -2132,6 +2133,10 @@ static void GameCfPiece(void) {
         x1_GameLoopState.camera_callback();
     }
     x1_ACT_stepMotion(x1_StepPhase);
+    /* What the logic frame's own code draws is drawn again on a frame that has no logic frame. */
+    if (!x1_StepDrawTick && x1_GameLoopState.kind == GAME_MODE_CF_MAIN) {
+        x1_GameRadarDrawAgain();
+    }
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
