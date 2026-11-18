@@ -161,6 +161,9 @@ void x1_xglFontDebugPrintEnable(int enable);
 unsigned int x1_xglFontGetProportionalSize(int code);
 extern int x1_xglFontGetStringWidth2(const char *text, int);
 void x1_xglFontFlush(void);
+/* The code of a logic frame has printed what it prints: the queue as it stands is kept and
+ * drawn again on the frames that start no logic frame. For loops that advance by pieces. */
+void x1_xglFontTickEnd(void);
 void x1_xglFontInitial(void);
 void x1_xglFontDebugMode(int mode);
 void *x1_xglFontGetLoadAddress(void);

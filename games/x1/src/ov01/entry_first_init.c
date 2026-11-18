@@ -1,6 +1,7 @@
 /*
  * OV01 original TU 7: 0x00a22628..0x00a24a98 (50 functions)
  */
+#include "main/xgl_font.h"
 #include "common.h"
 #include "entry_first_init.h"
 #include "main/act_1.h"
@@ -270,6 +271,8 @@ void x1_battleProc(void) {
             if (x1_Step.dt < 1.0f) {
                 x1_ACT_stepMotion(x1_Step.dt);
             }
+            /* What the logic frame printed shows on the frames up to the next one too. */
+            x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
         }
         if (leave) {
@@ -1011,9 +1014,8 @@ static int battleFramePieces(void) {
     if (battleDispMode != 1 || encEffLive || x1_MMv2IsPlaying()) {
         return 0;
     }
-    if (x1_battleMsgOpenChk() || x1_menuWinOpenChk() || x1_specWinOpenChk()) {
-        return 0;
-    }
+    /* The windows that the logic prints (messages, the ether and item lists, the analysis
+     * window) are kept by the font module for the frames that start no logic frame. */
     return 1;
 }
 

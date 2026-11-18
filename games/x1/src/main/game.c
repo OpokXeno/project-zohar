@@ -2071,6 +2071,8 @@ void x1_Game(void) {
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
             x1_FieldStepShow();
+            /* What the logic frame printed shows on the frames up to the next one too. */
+            x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
         }
         if (leave) {

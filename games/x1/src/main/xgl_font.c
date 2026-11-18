@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_cd.h"
@@ -820,6 +821,34 @@ void x1_xglFontDebugHex(int x, int y, unsigned int value, int x1_digits) {
     }
 }
 
+/*
+ * What the code of a logic frame printed, kept for the frames that start no logic frame. Such
+ * code runs once per logic frame and its prints would show in one drawn frame only. A loop that
+ * advances by the pieces of a frame calls x1_xglFontTickEnd when its logic frame's code is
+ * done: the queue as it stands then is kept, and a flush of a frame without a logic frame draws
+ * the kept records of each bucket before that frame's own, which is the order they would have
+ * had.
+ */
+static FontQueueSlot keptSlots[FONT_QUEUE_BUCKETS];
+static unsigned char keptQueue[FONT_QUEUE_BYTES + FONT_QUEUE_GUARD];
+static FontQueuedCall keptCalls[FONT_QUEUED_CALLS];
+static unsigned int keptCallCount;
+static int keptValid;     /* the kept queue belongs to the logic frame that runs */
+static int keptThisFrame; /* x1_xglFontTickEnd was called since the last flush */
+/* The queued calls that the records being flushed name. */
+static const FontQueuedCall *flushCalls = fontQueuedCalls;
+static unsigned int flushCallCount;
+
+void x1_xglFontTickEnd(void) {
+    memcpy(keptSlots, fontQueueSlots, sizeof(keptSlots));
+    memcpy(keptQueue, fontPrintQueue, FS.queue_cursor);
+    keptQueue[FS.queue_cursor] = 0;
+    memcpy(keptCalls, fontQueuedCalls, fontQueuedCallCount * sizeof(keptCalls[0]));
+    keptCallCount = fontQueuedCallCount;
+    keptValid = 1;
+    keptThisFrame = 1;
+}
+
 /* Empties the print queue: every bucket is cleared and the queue cursor starts over. */
 static void buffer_reset(void) {
     memset(fontQueueSlots, 0, sizeof(fontQueueSlots));
@@ -1521,8 +1550,8 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
             if (function & FONT_EXT_QUEUED_CALL) {
                 unsigned int call = function & ~FONT_EXT_QUEUED_CALL;
 
-                if (call < fontQueuedCallCount)
-                    fontQueuedCalls[call].function(x1_cursor, fontQueuedCalls[call].argument);
+                if (call < flushCallCount)
+                    flushCalls[call].function(x1_cursor, flushCalls[call].argument);
             } else if (function >= 1 && function <= (unsigned int)fontExtCodeFunctionCount) {
                 fontExtCodeFunctions[function - 1](x1_cursor, argument);
             } else {
@@ -1859,10 +1888,31 @@ void x1_xglFontFlush(void) {
     fontClip.enabled = 0;
     x1_xglFontReloadTexture(x1_cursor, 0x80000001);
 
-    /* Draw each bucket's record chain in bucket order. */
+    /* A logic frame whose loop kept nothing has nothing for the frames after it. */
+    if (x1_StepDrawTick && !keptThisFrame) {
+        keptValid = 0;
+    }
+    keptThisFrame = 0;
+    /* Draw each bucket's record chain in bucket order. On a frame that starts no logic frame
+     * the records that the logic frame's code printed come first in each bucket. */
     slot = fontQueueSlots;
     do {
-        unsigned short offset = slot->first;
+        unsigned short offset;
+
+        if (!x1_StepDrawTick && keptValid) {
+            offset = keptSlots[FONT_QUEUE_BUCKETS - 1 - remaining].first;
+            flushCalls = keptCalls;
+            flushCallCount = keptCallCount;
+            while (offset) {
+                const unsigned char *record = &keptQueue[offset];
+                const unsigned char *text = record + 2;
+                offset = record[0] + (record[1] << 8);
+                xglFontFlushCore(x1_cursor, text);
+            }
+        }
+        flushCalls = fontQueuedCalls;
+        flushCallCount = fontQueuedCallCount;
+        offset = slot->first;
         if (offset) {
             do {
                 const unsigned char *record = &fontPrintQueue[offset];
