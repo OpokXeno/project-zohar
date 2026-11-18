@@ -76,6 +76,8 @@ int zcfg_set_from_text(ZcfgOption *o, const char *text);
  * Z_ERROR_FORMAT or Z_ERROR_RANGE, and holds nothing, for a text the option does not take. */
 int zcfg_hold_for_run(ZcfgOption *o, const char *saved_text);
 bool zcfg_held_for_run(const ZcfgOption *o);
+/* Ends a hold without changing the value. */
+void zcfg_release_hold(ZcfgOption *o);
 
 /* The callback runs after each change of value, on the thread that made it. */
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);

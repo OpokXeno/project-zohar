@@ -39,8 +39,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zcfg_get_int(o.field_rate), DISPLAY_RATE_CONSOLE);
     ZTEST_CHECK_EQ(zcfg_get_int(o.scale), ZR_SCALE_FIT);
     ZTEST_CHECK_EQ(zcfg_get_int(o.integer_aspect), ZR_ASPECT_4_3);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.filter), ZR_PRESENT_LINEAR);
-    ZTEST_CHECK_EQ(zcfg_get_int(o.line_blend), ZR_LINE_BLEND_GAME);
+    ZTEST_CHECK_EQ(zcfg_get_int(o.filter), ZR_PRESENT_NEAREST);
+    ZTEST_CHECK_EQ(zcfg_get_int(o.line_blend), ZR_LINE_BLEND_OFF);
     ZTEST_CHECK_EQ(zcfg_get_int(o.window_x), DISPLAY_CENTERED);
     int described = 0;
     for (int i = 0; i < zcfg_count(r); i++) {

@@ -596,7 +596,8 @@ void draw(void *user) {
                                                     "launcher.about"};
     const ImGuiStyle &style = ImGui::GetStyle();
     const float kBarWidth = 170.0f, kEntryHeight = 30.0f;
-    ImGui::BeginChild("##bar", ImVec2(kBarWidth, 0.0f));
+    /* As wide as its design at the built-in text size, wider with larger text. */
+    ImGui::BeginChild("##bar", ImVec2(kBarWidth * std::max(1.0f, ImGui::GetFontSize() / 13.0f), 0.0f));
     ImGui::Spacing();
     ImGui::TextUnformatted("Project Zohar");
     ImGui::TextDisabled("%s", ZOHAR_VERSION);

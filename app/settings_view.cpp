@@ -81,7 +81,8 @@ const SectionRule kSections[] = {
  * program keeps by itself at exit, and the way the picture fills the window, whose default suits
  * every display. They stay in the settings file and on the command line. */
 const char *const kUnlisted[] = {"video.window_width", "video.window_height", "video.window_x",   "video.window_y",
-                                 "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect"};
+                                 "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect",
+                                 "ui.font"};
 
 /* An option that only acts under one choice of another option. */
 struct EnableRule {

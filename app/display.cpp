@@ -129,14 +129,14 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "640 x 448 proportions, so every pixel is a block of whole size. A window too small for a factor of 1 gets "
         "the fit picture.");
     now.description_key = "settings.video.filter";
-    o->filter = describe(zcfg_register_enum(r, "video.filter", ZR_PRESENT_LINEAR, kFilters, 3, &now),
+    o->filter = describe(zcfg_register_enum(r, "video.filter", ZR_PRESENT_NEAREST, kFilters, 3, &now),
                          "How the picture is resampled to its size in the window. linear: smooth, near the softness "
                          "of a television. nearest: hard pixel blocks, uneven in width at factors that are not whole. "
                          "sharp: enlarged by the largest whole factor as nearest does, then the rest of the way "
                          "linearly, so pixels stay crisp without shimmer or blur.");
     now.description_key = "settings.video.line_blend";
     o->line_blend = describe(
-        zcfg_register_enum(r, "video.line_blend", ZR_LINE_BLEND_GAME, kLineBlends, 3, &now),
+        zcfg_register_enum(r, "video.line_blend", ZR_LINE_BLEND_OFF, kLineBlends, 3, &now),
         "The console's blend of its two display circuits, which shows each line mixed half and half with the line "
         "below to calm the flicker of the interlaced picture. game: as the game sets it, which is on in most scenes. "
         "off: never, the sharper picture of the game's drawing alone. on: always.");
@@ -334,8 +334,14 @@ void display_restore_overrides(DisplayOverrides *o) {
     /* An option still held gets its value from before, that of its first entry. One that was
      * changed during the run (in the settings page) keeps the change. */
     for (size_t i = 0; i < o->entries.size(); i++) {
-        if (zcfg_held_for_run(o->entries[i].option))
+        bool first = true;
+        for (size_t j = 0; j < i; j++)
+            first = first && o->entries[j].option != o->entries[i].option;
+        if (first && zcfg_held_for_run(o->entries[i].option)) {
             zcfg_set_from_text(o->entries[i].option, o->entries[i].before.c_str());
+            /* The value from before can be the run's own value, which changes nothing. */
+            zcfg_release_hold(o->entries[i].option);
+        }
     }
     o->entries.clear();
 }

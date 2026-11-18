@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(contains(read_file(settings_path), "\nvideo.scale = \"stretch\"\n"));
     display_restore_overrides(&overridden);
     ZTEST_CHECK_EQ(zcfg_get_int(display.scale), ZR_SCALE_STRETCH);
-    ZTEST_CHECK_EQ(zcfg_get_int(display.filter), ZR_PRESENT_LINEAR); /* from before both entries */
+    ZTEST_CHECK_EQ(zcfg_get_int(display.filter), ZR_PRESENT_NEAREST); /* from before both entries */
     ZTEST_CHECK(!zcfg_held_for_run(display.filter));
     ZTEST_CHECK_EQ(zcfg_hold_for_run(display.filter, "blurry"), Z_ERROR_FORMAT);
     ZTEST_CHECK(!zcfg_held_for_run(display.filter));

@@ -213,8 +213,8 @@ The module registers no settings of its own. The program's display options in `a
 | `video.resolution` | `original` | The internal resolution: `original` (512 x 448), `240p`, `480p`, `720p`, `1080p`, `1440p`, `4k` (that many lines at 4:3 with square pixels, for example 1440 x 1080 for `1080p`), `window` (the picture's rectangle). Also `--resolution` |
 | `video.scale` | `fit` | `fit`, `integer`, `square-pixels`, `stretch` |
 | `video.integer_aspect` | `4:3` | `4:3`, `square`, `640x448`, `whole-pair`: proportions of the integer scale |
-| `video.filter` | `linear` | `nearest`, `linear`, `sharp` |
-| `video.line_blend` | `game` | `game`, `off`, `on` |
+| `video.filter` | `nearest` | `nearest`, `linear`, `sharp` |
+| `video.line_blend` | `off` | `game`, `off`, `on` |
 | `video.vsync` | `on` | `off`, `on`, `adaptive` |
 | `video.frame_limiter` | `true` | At most one present per display field of the game |
 | `video.field_rate` | `console` | `console` (the console's rate) or `60`: the rate of the game's fields, which the limiter follows |

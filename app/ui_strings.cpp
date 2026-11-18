@@ -147,7 +147,7 @@ const ZstrEntry kStrings[] = {
     {"settings.video.display.label", "Display"},
     {"settings.video.display_name.label", "Display name"},
     {"settings.video.exclusive_resolution.label", "Exclusive mode resolution"},
-    {"settings.video.backend.label", "Graphics interface"},
+    {"settings.video.backend.label", "Graphics backend"},
     {"settings.video.vsync.label", "VSync"},
     {"settings.video.frame_limiter.label", "Frame limiter"},
     {"settings.video.field_rate.label", "Field rate"},
@@ -1550,7 +1550,7 @@ void ui_register_options(ZcfgRegistry *r, UiOptions *o) {
                          "Greek, Cyrillic, Japanese or Chinese, needs a font file that has its letters.");
     now.description_key = "settings.ui.font_size";
     o->font_size = zcfg_register_int(r, "ui.font_size", 0, 0, 64, &now);
-    zcfg_set_description(o->font_size, "The size of the font file's letters in pixels. 0: the built-in size of 13.");
+    zcfg_set_description(o->font_size, "The size of the interface's letters in pixels. 0: the built-in size of 13.");
 }
 
 std::vector<UiLanguage> ui_languages() {
@@ -1678,7 +1678,7 @@ UiRuntime *ui_start(const UiOptions &o, ZdbgOverlay *overlay, int log) {
     rt->overlay = overlay;
     rt->log = log;
     language_changed(rt);
-    if (zcfg_get_string(o.font)[0])
+    if (zcfg_get_string(o.font)[0] || zcfg_get_int(o.font_size) > 0)
         font_changed(rt);
     zcfg_on_change(o.language, language_changed, rt);
     zcfg_on_change(o.font, font_changed, rt);

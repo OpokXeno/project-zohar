@@ -725,6 +725,8 @@ void apply_font(ZdbgOverlay *o) {
     o->font_pending = false;
     ImGuiIO &io = ImGui::GetIO();
     float size = o->font_size > 0 ? o->font_size : kBuiltInFontSize;
+    /* The size of the text of either font. */
+    ImGui::GetStyle().FontSizeBase = size;
     if (o->font_path.empty()) {
         io.FontDefault = nullptr; /* the first font of the atlas, the built-in one */
         return;

@@ -445,6 +445,10 @@ bool zcfg_held_for_run(const ZcfgOption *o) {
     return o->held;
 }
 
+void zcfg_release_hold(ZcfgOption *o) {
+    o->held = false;
+}
+
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user) {
     o->callbacks.push_back({callback, user});
 }

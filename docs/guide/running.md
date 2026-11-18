@@ -162,8 +162,8 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.field_rate` | `console` | `console` (59.94 fields per second) or `60` |
 | `video.scale` | `fit` | `fit`, `integer`, `square-pixels` or `stretch` |
 | `video.integer_aspect` | `4:3` | `4:3`, `square`, `640x448` or `whole-pair`, for the integer scale |
-| `video.filter` | `linear` | `linear`, `nearest` or `sharp` |
-| `video.line_blend` | `game` | `game`, `off` or `on` |
+| `video.filter` | `nearest` | `linear`, `nearest` or `sharp` |
+| `video.line_blend` | `off` | `game`, `off` or `on` |
 | `video.resolution` | `original` | `original`, `240p`, `480p`, `720p`, `1080p`, `1440p`, `4k` or `window` |
 | `video.vertex_stage` | `fast` | `precise`, `fast`, `very_fast` or `compare` |
 | `video.lighting` | `vertex` | `vertex` or `pixel` |
@@ -173,8 +173,8 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.shadow_softness` | 1 | 0 to 2 |
 | `video.pause_unfocused` | `true` | Pause the game while its window does not have the focus |
 | `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
-| `ui.font` | empty | A TrueType or OpenType font file for the launcher and the panels. Empty for the built-in font |
-| `ui.font_size` | 0 | The size of that font in pixels. 0 for the built-in size of 13 |
+| `ui.font` | empty | A TrueType or OpenType font file for the launcher and the panels. Empty for the built-in font. Not shown in the settings view |
+| `ui.font_size` | 0 | The size of the interface's letters in pixels. 0 for the built-in size of 13 |
 | `files.overrides` | empty | Folders and packs mounted over the game's data, separated by `;`. Read at start |
 | `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
 | `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |

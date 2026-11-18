@@ -129,7 +129,7 @@
 "settings.video.display_name" = "El nombre de la pantalla elegida. Cuando una pantalla tiene este nombre se usa, sea cual sea su número, para que la elección sobreviva a que se añadan o quiten pantallas."
 "settings.video.exclusive_resolution.label" = "Resolución del modo exclusivo"
 "settings.video.exclusive_resolution" = "El modo de pantalla del modo exclusivo: desktop (el del escritorio), o ANCHOxALTO, o ANCHOxALTO@HERCIOS como 1920x1080@59.94. Se toma el modo más cercano que tenga la pantalla."
-"settings.video.backend.label" = "Interfaz gráfica"
+"settings.video.backend.label" = "Backend gráfico"
 "settings.video.backend" = "La interfaz gráfica. Por defecto deja elegir a la biblioteca gráfica. Se lee al empezar."
 "settings.video.backend.choice.default" = "por defecto"
 "settings.video.backend.choice.vulkan" = "Vulkan"
@@ -201,7 +201,7 @@
 "settings.ui.font.label" = "Archivo de fuente"
 "settings.ui.font" = "Un archivo de fuente TrueType u OpenType para el lanzador y la capa superpuesta. Vacío: la fuente incorporada, que solo tiene las letras latinas con acentos. Un idioma con otra escritura, como el griego, el cirílico, el japonés o el chino, necesita un archivo de fuente que tenga sus letras."
 "settings.ui.font_size.label" = "Tamaño de la fuente"
-"settings.ui.font_size" = "El tamaño de las letras del archivo de fuente en píxeles. 0: el tamaño incorporado de 13."
+"settings.ui.font_size" = "El tamaño de las letras de la interfaz en píxeles. 0: el tamaño incorporado de 13."
 
 # Las opciones de archivos.
 "settings.files.overrides.label" = "Carpetas y paquetes superpuestos"
