@@ -105,6 +105,7 @@ struct Session {
     /* The window is one a person looks at: pictures are presented only while it can be seen. */
     bool follow_window = false;
     FILE *picture_hashes = nullptr; /* --picture-hashes */
+    bool replay_every_frame = false; /* --replay-every-frame */
     PerfStats *stats = nullptr; /* the statistics line and the Performance panel */
     uint64_t session_start_ns = 0;
 };
@@ -589,7 +590,7 @@ bool service(void *user) {
     settings_autosave_flush(s->autosave);
     /* The game's logic reads the pads once per logic frame: they are latched for the frames
      * that begin one. */
-    if (zstep_frame_span().ticks)
+    if (zstep_frame_span().ticks || s->replay_every_frame)
         zi_frame_advance();
     else
         zi_frame_refresh();
@@ -630,6 +631,7 @@ int app_run_session(const AppArgs &args) {
     /* The extra outputs are a picture for tests, not for a session a person watches. */
     s.capture_outputs = args.capture_outputs && args.hidden;
     s.follow_window = !args.hidden;
+    s.replay_every_frame = args.replay_every_frame;
     if (!args.picture_hashes.empty())
         s.picture_hashes = std::fopen(args.picture_hashes.c_str(), "w");
     for (int frame : args.capture_frames)

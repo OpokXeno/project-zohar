@@ -151,6 +151,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         NAME.normal.png (the world normal's x, y, z from -1 to 1 as 0\n"
                      "                         to 254, black for none), NAME.base.png (the color before\n"
                      "                         light), NAME.id.png (a color per object, black for none)\n"
+                     "  --replay-every-frame   with --replay and a frame rate above the game's: take a record of the\n"
+                     "                         recording on every rendered frame, not once per logic frame, to\n"
+                     "                         replay presses made between two logic frames\n"
                      "  --picture-hashes FILE  write one line per frame to FILE: the frames drawn, the logic frames\n"
                      "                         a hash of the game picture and the mean of its colour bytes, to\n"
                      "                         find where two runs part, which frames repeat the picture before\n"
@@ -275,6 +278,8 @@ int main(int argc, char **argv) {
             args.audio_out = value();
         else if (!std::strcmp(argv[i], "--state-hash"))
             args.state_hash = true;
+        else if (!std::strcmp(argv[i], "--replay-every-frame"))
+            args.replay_every_frame = true;
         else if (!std::strcmp(argv[i], "--picture-hashes"))
             args.picture_hashes = value();
         else if (!std::strcmp(argv[i], "--game-arg"))
