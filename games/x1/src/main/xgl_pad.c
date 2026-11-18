@@ -205,10 +205,25 @@ static int sReadFrame;
 
 static void padReadRecords(void);
 
+/* Presses that the frame pads saw on frames between two logic frames. A button pressed and
+ * let go between two reads of the game's own records would never show in them. */
+static unsigned short sPressedBetween[PAD_PORT_COUNT];
+static unsigned short sDirectionPressedBetween[PAD_PORT_COUNT];
+
 void x1_xglPadRead(void) {
+    int port;
+
     sReadPads = x1_PadData;
     sReadFrame = 0;
     padReadRecords();
+    for (port = 0; port < PAD_PORT_COUNT; ++port) {
+        x1_PadData[port].pressed |= sPressedBetween[port];
+        x1_PadData[port].repeated |= sPressedBetween[port];
+        x1_PadData[port].direction_pressed |= sDirectionPressedBetween[port];
+        x1_PadData[port].direction_repeated |= sDirectionPressedBetween[port];
+        sPressedBetween[port] = 0;
+        sDirectionPressedBetween[port] = 0;
+    }
 }
 
 /* The frame pads: read on every rendered frame, with their presses and releases against the
@@ -237,6 +252,12 @@ void x1_xglPadFrameRead(void) {
     sReadFrame = 1;
     padReadRecords();
     sReadFrame = 0;
+    if (!x1_xglStepRoundTick()) {
+        for (port = 0; port < PAD_PORT_COUNT; ++port) {
+            sPressedBetween[port] |= x1_PadFrame[port].pressed;
+            sDirectionPressedBetween[port] |= x1_PadFrame[port].direction_pressed;
+        }
+    }
 }
 
 static void padReadRecords(void) {
