@@ -44,7 +44,7 @@ void ui_register_option_strings(ZcfgRegistry *r);
 struct UiOptions {
     ZcfgOption *language = nullptr;  /* "auto", "en" or the code of a language file */
     ZcfgOption *font = nullptr;      /* a font file for the overlay, "" for the built-in font */
-    ZcfgOption *font_size = nullptr; /* pixels, 0 for the built-in size */
+    ZcfgOption *font_size = nullptr; /* pixels above the built-in size */
 };
 void ui_register_options(ZcfgRegistry *r, UiOptions *out);
 

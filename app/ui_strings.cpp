@@ -1549,8 +1549,8 @@ void ui_register_options(ZcfgRegistry *r, UiOptions *o) {
                          "font, which has the Latin letters with accents only. A language in another script, such as "
                          "Greek, Cyrillic, Japanese or Chinese, needs a font file that has its letters.");
     now.description_key = "settings.ui.font_size";
-    o->font_size = zcfg_register_int(r, "ui.font_size", 0, 0, 64, &now);
-    zcfg_set_description(o->font_size, "The size of the interface's letters in pixels. 0: the built-in size of 13.");
+    o->font_size = zcfg_register_int(r, "ui.font_size", 0, 0, 12, &now);
+    zcfg_set_description(o->font_size, "Pixels added to the size of the interface's letters. 0: the built-in size of 13.");
 }
 
 std::vector<UiLanguage> ui_languages() {
@@ -1666,7 +1666,9 @@ void font_changed(void *user) {
     if (!rt->overlay)
         return;
     const char *path = zcfg_get_string(rt->options.font);
-    if (zdbg_overlay_set_font(rt->overlay, path, static_cast<float>(zcfg_get_int(rt->options.font_size))) != Z_OK)
+    /* The setting counts pixels above the built-in size of 13. */
+    const int extra = zcfg_get_int(rt->options.font_size);
+    if (zdbg_overlay_set_font(rt->overlay, path, extra > 0 ? 13.0f + static_cast<float>(extra) : 0.0f) != Z_OK)
         zlog_write(rt->log, ZLOG_WARN, "the font file '%s' cannot be read: the built-in font stays", path);
 }
 

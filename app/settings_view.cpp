@@ -308,7 +308,9 @@ void draw_help(SettingsView *v) {
     ImGui::BeginChild("##help", ImVec2(0, 0), ImGuiChildFlags_Borders);
     const ZcfgOption *o = v->help;
     if (!o) {
-        ImGui::TextDisabled("%s", ui_text("settings.help.hint"));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", ui_text("settings.help.hint"));
+        ImGui::PopStyleColor();
         ImGui::EndChild();
         return;
     }

@@ -92,7 +92,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(settings_widget_for(display.frame_limiter), SETTINGS_WIDGET_CHECKBOX);
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
-    ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 64 */
+    ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */
     ZTEST_CHECK_EQ(settings_widget_for(display.display_name), SETTINGS_WIDGET_TEXT);
     ZTEST_CHECK_EQ(settings_widget_for(display.display), SETTINGS_WIDGET_DISPLAY);
     ZTEST_CHECK_EQ(settings_widget_for(ui.language), SETTINGS_WIDGET_LANGUAGE);

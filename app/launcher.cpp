@@ -402,16 +402,17 @@ void draw_about() {
     ImGui::TextWrapped("%s", ui_text("launcher.about_text"));
     ImGui::SeparatorText(ui_text("launcher.about_components"));
     if (ImGui::BeginTable("components", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-        ImGui::TableSetupColumn(ui_text("launcher.about_component"), ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn(ui_text("launcher.about_component_version"), ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn(ui_text("launcher.about_notices"), ImGuiTableColumnFlags_WidthStretch);
+        /* Shares of the width, with every cell wrapped, so that large text never pushes a column out. */
+        ImGui::TableSetupColumn(ui_text("launcher.about_component"), ImGuiTableColumnFlags_WidthStretch, 1.2f);
+        ImGui::TableSetupColumn(ui_text("launcher.about_component_version"), ImGuiTableColumnFlags_WidthStretch, 1.5f);
+        ImGui::TableSetupColumn(ui_text("launcher.about_notices"), ImGuiTableColumnFlags_WidthStretch, 2.3f);
         ImGui::TableHeadersRow();
         for (const AboutComponent &c : kAboutComponents) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(c.name);
+            ImGui::TextWrapped("%s", c.name);
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(c.version);
+            ImGui::TextWrapped("%s", c.version);
             ImGui::TableNextColumn();
             ImGui::TextWrapped("licenses/%s/: %s", c.folder, c.files);
         }
@@ -595,9 +596,12 @@ void draw(void *user) {
     static const char *const kTitles[PAGE_COUNT] = {"launcher.play", "launcher.saves", "launcher.settings",
                                                     "launcher.about"};
     const ImGuiStyle &style = ImGui::GetStyle();
-    const float kBarWidth = 170.0f, kEntryHeight = 30.0f;
-    /* As wide as its design at the built-in text size, wider with larger text. */
-    ImGui::BeginChild("##bar", ImVec2(kBarWidth * std::max(1.0f, ImGui::GetFontSize() / 13.0f), 0.0f));
+    /* The bar and its entries grow with the text, so that no name is cut. */
+    float bar_width = 170.0f;
+    for (int page = 0; page < PAGE_COUNT; page++)
+        bar_width = std::max(bar_width, ImGui::CalcTextSize(ui_text(kTitles[page])).x + 48.0f);
+    const float kEntryHeight = std::max(30.0f, ImGui::GetFontSize() + 14.0f);
+    ImGui::BeginChild("##bar", ImVec2(bar_width, 0.0f));
     ImGui::Spacing();
     ImGui::TextUnformatted("Project Zohar");
     ImGui::TextDisabled("%s", ZOHAR_VERSION);

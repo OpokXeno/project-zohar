@@ -201,7 +201,7 @@
 "settings.ui.font.label" = "Archivo de fuente"
 "settings.ui.font" = "Un archivo de fuente TrueType u OpenType para el lanzador y la capa superpuesta. Vacío: la fuente incorporada, que solo tiene las letras latinas con acentos. Un idioma con otra escritura, como el griego, el cirílico, el japonés o el chino, necesita un archivo de fuente que tenga sus letras."
 "settings.ui.font_size.label" = "Tamaño de la fuente"
-"settings.ui.font_size" = "El tamaño de las letras de la interfaz en píxeles. 0: el tamaño incorporado de 13."
+"settings.ui.font_size" = "Píxeles que se suman al tamaño de las letras de la interfaz. 0: el tamaño incorporado de 13."
 
 # Las opciones de archivos.
 "settings.files.overrides.label" = "Carpetas y paquetes superpuestos"
