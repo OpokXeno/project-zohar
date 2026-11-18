@@ -38,6 +38,10 @@ void x1_frame_set_clear(int color, int depth, uint32_t rgba);
 /* Hands the frame being built to the render services and begins the next one. Asks the
  * threads to exit when the session's frame limit is reached. */
 void x1_frame_flip(void);
+/* Hands over a frame without draws in place of the frame being built, which stays open: the
+ * picture of the frame before is shown again. For a turn in which the game drew nothing new.
+ * Counts as a flip. */
+void x1_frame_repeat(void);
 /* Frames handed over so far. */
 uint32_t x1_frame_flips(void);
 

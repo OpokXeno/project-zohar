@@ -123,6 +123,8 @@ u32 x1_VSyncCount = 0;
 
 int x1_ScanLineInterpolate = 0;
 
+int x1_xglRenderRepeat = 0;
+
 static const XglRenderReso asDispReso[RENDER_COUNT_RESO] = {
     {RENDER_FORMAT_DEPTH_24, RENDER_FORMAT_COLOR_32, 640, RENDER_HEIGHT},
     {RENDER_FORMAT_DEPTH_24, RENDER_FORMAT_COLOR_32, 512, RENDER_HEIGHT},
@@ -687,6 +689,24 @@ static void xglRenderClear(void) {
  * which starts with the clear.
  */
 static void xglRenderMove(void) {
+    /* A turn in which the control thread drew nothing new (x1_xglRenderRepeat): nothing is
+     * drawn and the picture before is shown again. What the steps below count per logic
+     * frame or advance per draw waits for a turn that draws. */
+    if (x1_xglRenderRepeat) {
+        xglRenderSyncMove();
+        if (x1_StepDrawTick) {
+            x1_FrameCount++;
+            x1_LoopCount++;
+        }
+        x1_xglRenderSwapBase();
+        x1_xglRenderDrawEnvMove();
+        x1_xglRenderDispEnvMove();
+        x1_xglRenderClearEnvMove();
+        x1_freecam_frame_end();
+        x1_frame_repeat();
+        x1_nmlModelSendPacketChangeSignal();
+        return;
+    }
     if (s_nClearFrame == RENDER_CLEAR_DRAW && x1_sRender.scene_disabled == 0) {
         xglRenderClear();
     } else if (s_nClearFrame >= RENDER_CLEAR_ON && x1_StepDrawTick) {

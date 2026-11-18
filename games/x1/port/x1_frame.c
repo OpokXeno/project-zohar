@@ -66,6 +66,20 @@ void x1_frame_flip(void) {
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 
+void x1_frame_repeat(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    /* A frame starts from the picture of the frame before it: one without draws shows that
+     * picture again. The frame being built stays open for the next one. */
+    if (session != 0 && session->render != 0)
+        zr_frame_submit(zr_frame_begin(session->render));
+    flips++;
+    if (x1_StepDrawTick)
+        logic_flips++;
+    if (session != 0 && session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
+        zrt_coop_request_exit(Z_EXIT_QUIT);
+}
+
 /* The frame being built, or null without a session to draw for. */
 static ZrFrame *frame_if_drawing(void) {
     const ZGameRunArgs *session = x1_frame_session();

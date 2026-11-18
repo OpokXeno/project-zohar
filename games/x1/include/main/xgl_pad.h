@@ -56,6 +56,9 @@ void x1_xglPadRead(void);
  * repeats at the pace of logic frames. For loops that advance by the pieces of a frame. */
 extern XglPadRecord x1_PadFrame[2];
 void x1_xglPadFrameRead(void);
+/* Presses that a loop took from the frame pads on a frame between two logic frames: the game's
+ * own records leave them out of the presses they give at the next logic frame. */
+void x1_xglPadFrameTaken(int port, unsigned int pressed, unsigned int direction_pressed);
 /* The sticks and the buttons of a pad as they are held now, without the work that x1_xglPadRead
  * does once per logic frame (edges, repeats, vibration): sticks in the order of the pad record's
  * axis, with its dead zones, and the buttons as in its buttons field. */

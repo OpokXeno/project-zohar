@@ -52,6 +52,10 @@ extern XglRenderState x1_sRender;
 
 /* Functions and data used by other translation units. */
 extern int x1_ScanLineInterpolate;
+/* 1 while the control thread's last turn drew nothing new: the render step of the next turn
+ * draws nothing and shows the picture before again. Set by the loops that run whole passes
+ * once per logic frame (main/step_loop.h). */
+extern int x1_xglRenderRepeat;
 void x1_xglRenderClearFrame(void);
 extern void x1_xglRenderInit(void);
 void x1_xglRenderCopyDisp2Draw(void);
