@@ -81,6 +81,7 @@ int x1_StudioEntrySkip;
 void x1_xglSleep(void) {}
 void x1_xglYield(void) {}
 int x1_StepDrawTick = 1;
+float x1_StepFrameDt = 1.0f;
 int x1_xglStepRoundTick(void) {
     return 1;
 }

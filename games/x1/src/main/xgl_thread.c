@@ -123,6 +123,14 @@ int x1_xglStepRoundTick(void) {
     return sPieces[sPieceCount - 1].tick;
 }
 
+uint64_t x1_xglStepLogicFrame(void) {
+    /* The logic frames are counted when a frame begins: a piece without a tick in a frame that
+     * holds a tick comes before that tick, in the logic frame before it. */
+    if (!x1_Step.tick && x1_StepDrawTick)
+        return zstep_ticks() - 1;
+    return zstep_ticks();
+}
+
 int x1_xglStepPieces(ZstepPiece pieces[2]) {
     int i;
 

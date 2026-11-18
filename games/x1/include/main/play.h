@@ -93,5 +93,7 @@ _Static_assert(sizeof(TCHParams) == 16, "layout visible to scripts");
 
 /* Functions and data used by other translation units. */
 void x1_PLAY_ctrl(void);
+/* Moves the play's camera along its source on a piece of a frame that starts no logic frame. */
+void x1_PLAY_cameraPiece(void);
 
 #endif /* INCLUDE_MAIN_PLAY_H */

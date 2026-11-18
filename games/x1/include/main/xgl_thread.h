@@ -30,6 +30,10 @@ extern float x1_StepSince;
 extern float x1_StepFrameDt;
 /* The pieces of the frame that begins, for a loop that advances by them. Returns their count. */
 int x1_xglStepPieces(ZstepPiece pieces[2]);
+/* The number of the logic frame that the piece being advanced belongs to. Code that keeps what
+ * the piece starting a logic frame did, for the other pieces of that logic frame, checks with it
+ * that its record is of the same logic frame. */
+uint64_t x1_xglStepLogicFrame(void);
 /* Decides how long the frame of the next round lasts, at the program's turn that ends a round. */
 void x1_xglStepRound(void);
 /* What the render thread measured the last frame to last, in millionths of a logic frame, for a

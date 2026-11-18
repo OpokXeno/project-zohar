@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "quadword.h"
 #include "x1_vec.h"
+#include "main/xgl_thread.h"
 
 /* Studio camera states handled by xglCameraControl. */
 #define CAMERA_STATE_TRAVEL_MANUAL 2 /* pad-flown free camera */
@@ -211,6 +212,25 @@ static void xglCameraTravelInit(StudioCamera *studio) {
     QuadwordCopy(&travel->chase_position, &sChaseIntPos_9);
 }
 
+/*
+ * The travel cameras advance once per drawn frame, by the frame's length dt in logic frames
+ * (x1_StepFrameDt). A logic frame damps a velocity by CAMERA_VELOCITY_DAMPING, adds the pad's
+ * step to it and adds it to the position. A frame of dt damps by the damping to the power dt, adds
+ * dt times the step and dt times the velocity: the original at dt 1.0f, and close to it on logic
+ * frame boundaries otherwise.
+ */
+static Vector4 xglCameraTravelAdvance(Vector4 position, Vector4 velocity, float dt) {
+    return x1_vec_make(position.x + velocity.x * dt, position.y + velocity.y * dt, position.z + velocity.z * dt,
+                       position.w);
+}
+
+/* Scales the steps of the pad by the frame's length. */
+static void xglCameraTravelSpan(CameraTravel *travel, float dt) {
+    travel->scale *= dt;
+    x1_xglVectorScaleXYZ(&travel->angle_delta, &travel->angle_delta, dt);
+    x1_xglVectorScaleXYZ(&travel->place_delta, &travel->place_delta, dt);
+}
+
 static void xglCameraTravelReset(CameraTravel *travel) {
     travel->scale = 0.0f;
     QuadwordCopy(&travel->angle_delta, &sShootAngleA_10);
@@ -262,6 +282,7 @@ static void xglCameraTravelManual(XglCamera *camera) {
     CameraTravel *travel = &camera->travel;
     Vector4 axes[4];
     float damping;
+    const float dt = x1_StepFrameDt;
 
     xglCameraTravelReset(travel);
     xglCameraTravelFocus(travel);
@@ -310,10 +331,11 @@ static void xglCameraTravelManual(XglCamera *camera) {
             (x1_PadData[1].analog_signed[3] - x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
     }
     /* Damp the velocities, add the deltas, then integrate them into rotation and position. */
-    damping = CAMERA_VELOCITY_DAMPING;
+    damping = zstep_decay(CAMERA_VELOCITY_DAMPING, dt);
     xglCameraTravelScale(travel);
+    xglCameraTravelSpan(travel, dt);
     travel->fov_velocity = travel->fov_velocity * damping + travel->scale;
-    travel->fov += travel->fov_velocity;
+    travel->fov += travel->fov_velocity * dt;
     x1_xglVectorScaleXYZ(&travel->angle_velocity, &travel->angle_velocity, damping);
     x1_xglVectorScaleXYZ(&travel->place_velocity, &travel->place_velocity, damping);
     travel->angle_velocity = x1_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
@@ -323,8 +345,8 @@ static void xglCameraTravelManual(XglCamera *camera) {
     x1_xglVectorScaleAddXYZ(travel->place_delta.x, &travel->place_velocity, &axes[0], &travel->place_velocity);
     travel->place_velocity.y += travel->place_delta.y;
     x1_xglVectorScaleAddXYZ(travel->place_delta.z, &travel->place_velocity, &axes[2], &travel->place_velocity);
-    travel->rotation = x1_vec_add_xyz(travel->rotation, travel->angle_velocity);
-    travel->position = x1_vec_add_xyz(travel->position, travel->place_velocity);
+    travel->rotation = xglCameraTravelAdvance(travel->rotation, travel->angle_velocity, dt);
+    travel->position = xglCameraTravelAdvance(travel->position, travel->place_velocity, dt);
 }
 
 /*
@@ -337,6 +359,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
     Vector4 offset;
     Vector4 placement[4];
     float damping;
+    const float dt = x1_StepFrameDt;
     float yaw_sine;
 
     xglCameraTravelReset(travel);
@@ -363,16 +386,17 @@ static void xglCameraTravelChase(XglCamera *camera) {
         travel->place_delta.z =
             (x1_PadData[1].analog_signed[3] - x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
     }
-    damping = CAMERA_VELOCITY_DAMPING;
+    damping = zstep_decay(CAMERA_VELOCITY_DAMPING, dt);
     xglCameraTravelScale(travel);
+    xglCameraTravelSpan(travel, dt);
     travel->fov_velocity = travel->fov_velocity * damping + travel->scale;
-    travel->fov += travel->fov_velocity;
+    travel->fov += travel->fov_velocity * dt;
     x1_xglVectorScaleXYZ(&travel->angle_velocity, &travel->angle_velocity, damping);
     x1_xglVectorScaleXYZ(&travel->place_velocity, &travel->place_velocity, damping);
     travel->angle_velocity = x1_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
     travel->place_velocity = x1_vec_add_xyz(travel->place_velocity, travel->place_delta);
-    travel->chase_distance += travel->place_velocity.z;
-    travel->chase_yaw += travel->angle_velocity.y;
+    travel->chase_distance += travel->place_velocity.z * dt;
+    travel->chase_yaw += travel->angle_velocity.y * dt;
     if (travel->chase_distance < CAMERA_CHASE_DISTANCE_MIN) {
         travel->chase_distance = CAMERA_CHASE_DISTANCE_MIN;
     }
@@ -384,7 +408,8 @@ static void xglCameraTravelChase(XglCamera *camera) {
     offset = x1_vec_sub_xyz(travel->chase_reference, travel->chase_position);
     x1_xglVectorLength(&offset.w, &offset);
     if (offset.w < 1.0f) {
-        x1_xglVectorScaleAddXYZ(CAMERA_CHASE_FOLLOW_RATE, &travel->chase_position, &offset, &travel->chase_position);
+        x1_xglVectorScaleAddXYZ(zstep_blend(CAMERA_CHASE_FOLLOW_RATE, dt), &travel->chase_position, &offset,
+                                &travel->chase_position);
     } else {
         QuadwordCopy(&travel->chase_position, &travel->chase_reference);
     }
@@ -397,7 +422,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
     x1_xglMatrixStackRotY(travel->chase_yaw);
     x1_xglMatrixStackTrans(&offset.x);
     x1_xglMatrixStackSave((float (*)[4])placement);
-    travel->position.y += travel->place_velocity.y;
+    travel->position.y += travel->place_velocity.y * dt;
     travel->position.x = placement[3].x;
     travel->position.z = placement[3].z;
     if (travel->position.y < CAMERA_CHASE_HEIGHT_MIN) {

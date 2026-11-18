@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/play.h"
+#include "main/xgl_thread.h"
 #include "play.h"
 #include "main/jni.h"
 #include "x1_script_mem.h"
@@ -116,6 +117,58 @@ void x1_PLAY_setObserver(Play *play, int chart_index, int key_index, SceneObject
 void x1_PLAY_loadCamera(void) {}
 
 /*
+ * The camera of the play between logic frames. On the tick of a logic frame the camera samples
+ * its source at the play's time before the time advances, and the picture at the end of that
+ * logic frame shows that sample. Inside the logic frame the sampled time therefore moves from the
+ * time sampled on the tick before (from) to the play's time (to), in proportion to the part of the
+ * logic frame that has passed. A time that wraps, is scrubbed back or starts over jumps as
+ * in the original. A frame of the original rate samples at the play's time itself.
+ */
+static struct {
+    const Play *play; /* the play sampled on the tick before, 0 for none */
+    uint64_t logic_frame; /* the logic frame of that tick */
+    float from;
+    float to;
+} playCamera;
+
+/* Moves the play's camera to the sampled time of the piece being advanced. */
+static void PlayCameraMove(Play *play) {
+    StudioCamera *camera;
+    /* The part of the logic frame that has passed at the end of the piece. */
+    const float phase = x1_StepPhase + x1_Step.dt;
+    float time = phase >= 1.0f ? playCamera.to : playCamera.from + (playCamera.to - playCamera.from) * phase;
+
+    x1_xglStudioGetCamera(&camera, play->cameraIndex);
+    if (camera->state != 2 && play->source != 0) {
+        if (play->source->formatTag == PLAY_SOURCE_FORMAT_MAC) {
+            /* The pack takes a key within half of its step for the key itself: the step shrinks
+             * with the piece, so a time between two keys is not drawn to one of them, and comes
+             * back for the next reader. */
+            x1_FCV2_setStep(play->frameStep * x1_Step.dt);
+            x1_TCAMERA_transMPack2(camera, play->source, time);
+            if (x1_Step.dt != 1.0f) {
+                x1_FCV2_setStep(play->frameStep);
+            }
+        } else {
+            x1_TCAMERA_transMPack(camera, play->source, time);
+        }
+    }
+}
+
+void x1_PLAY_cameraPiece(void) {
+    Play *play = playControl;
+
+    if (play == 0 || play != playCamera.play || playCamera.logic_frame != x1_xglStepLogicFrame() ||
+        !x1_script_ptr_ok(play, sizeof(Play))) {
+        return;
+    }
+    if (!(play->flags & PLAY_FLAG_ENABLED) || play->cameraIndex < 0) {
+        return;
+    }
+    PlayCameraMove(play);
+}
+
+/*
  * Advances the current play while it is enabled: moves the camera along its
  * source, steps the time (from the pad in manual mode, otherwise by frameStep),
  * wraps or clamps the time at the ends, and calls the observers for each curve
@@ -125,7 +178,6 @@ void x1_PLAY_ctrl(void) {
     Play *play;
     PlayPadData *pad_data;
     TCHParams *callback_params;
-    StudioCamera *camera;
     PlayObserver *observer;
     PlayTCHCurveSet *curve_set;
     Vector4 stick;
@@ -146,21 +198,28 @@ void x1_PLAY_ctrl(void) {
     /* A controller that nothing has asked for yet is not enabled. */
     play = playControl;
     if (play == 0 || !x1_script_ptr_ok(play, sizeof(Play))) {
+        playCamera.play = 0;
         return;
     }
     pad_data = &x1_PadData;
+    if (!(play->flags & PLAY_FLAG_ENABLED)) {
+        playCamera.play = 0;
+    }
 
     if (play->flags & PLAY_FLAG_ENABLED) {
         if (play->cameraIndex >= 0) {
-            x1_xglStudioGetCamera(&camera, play->cameraIndex);
-            if (camera->state != 2 && play->source != 0) {
-                if (play->source->formatTag == PLAY_SOURCE_FORMAT_MAC) {
-                    x1_FCV2_setStep(play->frameStep);
-                    x1_TCAMERA_transMPack2(camera, play->source, play->currentTime);
-                } else {
-                    x1_TCAMERA_transMPack(camera, play->source, play->currentTime);
-                }
+            current_time = play->currentTime;
+            start_time = playCamera.to;
+            if (playCamera.play != play || !(start_time <= current_time && current_time - start_time <= play->frameStep * 1.5f)) {
+                start_time = current_time;
             }
+            playCamera.play = play;
+            playCamera.from = start_time;
+            playCamera.to = current_time;
+            playCamera.logic_frame = x1_xglStepLogicFrame();
+            PlayCameraMove(play);
+        } else {
+            playCamera.play = 0;
         }
 
         /* Manual time: the stick scrubs the time, and the frame readout is printed while it is pushed or the show-frame
