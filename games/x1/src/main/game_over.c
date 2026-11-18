@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "game_over.h"
 #include "main/game_loop_state.h"
 #include "main/game_over.h"
@@ -205,11 +206,29 @@ static void DrawFade(int alpha) {
     x1_frame_layer_end();
 }
 
-/* One frame of the fade-out: present the image, darken it, and wait for the next frame. */
-static void DrawFadeFrame(ZrImage *image, int alpha) {
-    DrawImage(image);
-    DrawFade(alpha);
-    x1_xglSleep();
+/*
+ * The screens below advance by the pieces of a frame (main/step_loop.h): the fades and the
+ * hold counts step once per logic frame, the fades are drawn between their values before and
+ * after the last logic frame, the picture is drawn on every frame and the buttons are read on
+ * every frame. At the original rate every frame is one logic frame.
+ */
+
+/* Begins a frame of these screens and gives the pad they read. They take every press from the
+ * frame pads. */
+static const XglPadRecord *ScreenFrameBegin(X1StepFrame *frame) {
+    x1_StepFrameBegin(frame);
+    x1_StepPadTaken(0, 0xffff, 0xffff);
+    return x1_StepPad(0);
+}
+
+/* The same for a loop that may start in a frame that the loop before it began and left
+ * without ending it (*begun): the original's loops ran on in the frame that a break left. */
+static const XglPadRecord *ScreenFrameNext(X1StepFrame *frame, int *begun) {
+    if (*begun) {
+        *begun = 0;
+        return x1_StepPad(0);
+    }
+    return ScreenFrameBegin(frame);
 }
 
 /*
@@ -235,14 +254,42 @@ static void redraw_frame(ZrImage *image) {
     x1_xglSleep();
 }
 
+/* Fades the image in over the kept picture, then holds it for hold more logic frames. Leaves
+ * the frame of its last logic frame begun and not ended. */
+static void FadeInHold(X1StepFrame *frame, ZrImage *image, int hold) {
+    int alpha = GAME_OVER_FADE_COVER;
+    int alphaFrom = alpha;
+    int count = 0;
+
+    for (;;) {
+        ScreenFrameBegin(frame);
+        if (frame->tick) {
+            alphaFrom = alpha;
+            if (alpha > 0) {
+                alpha -= GAME_OVER_FADE_IN_STEP;
+            } else {
+                count += 1;
+                if (count >= hold) {
+                    break;
+                }
+            }
+        }
+        DrawImage(image);
+        DrawBack(x1_StepBetween(alphaFrom, alpha, frame->reached));
+        x1_StepFrameEnd(frame);
+    }
+}
+
 /* The ending screen: fade the ending image in, ask whether to save, and
  * either run the save menu or (after a second confirmation) fade out. */
 static void GameEnd(void) {
+    X1StepFrame frame = X1_STEP_FRAME_INIT;
     ZrImage *image;
     int alpha;
-    /* One local serves as both the fade-in hold counter and the prompt outcome. */
+    /* The prompt outcome. */
     int count;
     int buttons;
+    int begun;
 
     /* The original stored 10 at +0x50 of the record, the map number. */
     x1_GameLoopState.map_number = 10;
@@ -252,27 +299,17 @@ static void GameEnd(void) {
     x1_xglSleep();
 
     /* Fade the image in, then hold it for 121 more frames. */
-    alpha = GAME_OVER_FADE_COVER;
+    FadeInHold(&frame, image, GAME_END_HOLD_FRAMES);
+    begun = 1;
     count = 0;
-    for (;;) {
-        if (alpha > 0) {
-            alpha -= GAME_OVER_FADE_IN_STEP;
-        } else {
-            count += 1;
-            if (count >= GAME_END_HOLD_FRAMES) {
-                break;
-            }
-        }
-        DrawImage(image);
-        DrawBack(alpha);
-        x1_xglSleep();
-    }
 
     /* Save prompt: circle saves; cross asks to quit, and a second circle confirms it. */
     for (;;) {
+        const XglPadRecord *pad = ScreenFrameNext(&frame, &begun);
+
         DrawImage(image);
         x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_text(X1_TEXT_MAIN_GAME_END_SAVE_QUESTION));
-        buttons = x1_PadData.half_2a;
+        buttons = pad->pressed;
         if (buttons & PAD_CIRCLE) {
             redraw_frame(image);
             x1_xglStudioMainCameraInit();
@@ -283,11 +320,12 @@ static void GameEnd(void) {
         if (buttons & PAD_CROSS) {
             x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
             do {
-                x1_xglSleep();
+                x1_StepFrameEnd(&frame);
+                pad = ScreenFrameBegin(&frame);
                 DrawImage(image);
                 x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_text(X1_TEXT_MAIN_GAME_END_QUESTION));
-            } while (!(x1_PadData.half_2a & (PAD_CIRCLE | PAD_CROSS)));
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            } while (!(pad->pressed & (PAD_CIRCLE | PAD_CROSS)));
+            if (pad->pressed & PAD_CIRCLE) {
                 x1_xglSoundEffectNormalDirect(GAME_OVER_SE_DECIDE);
                 redraw_frame(image);
                 count = END_CHOICE_QUIT;
@@ -295,25 +333,38 @@ static void GameEnd(void) {
             }
             x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
         }
-        x1_xglSleep();
+        x1_StepFrameEnd(&frame);
     }
 
     if (count == END_CHOICE_QUIT) {
-        /* Fade to black. The outcome is checked again after every frame. */
+        /* Fade to black. The outcome is checked again after every logic frame. */
+        int alphaFrom;
+        int first = 1;
+
         alpha = GAME_OVER_FADE_OUT_START;
+        alphaFrom = alpha;
         for (;;) {
-            DrawFadeFrame(image, alpha);
-            if (count != END_CHOICE_QUIT) {
-                break;
-            }
-            if (alpha < GAME_OVER_FADE_OUT_MAX) {
-                alpha += GAME_OVER_FADE_OUT_STEP;
-                if (alpha > GAME_OVER_FADE_OUT_MAX) {
-                    alpha = GAME_OVER_FADE_OUT_MAX;
+            ScreenFrameBegin(&frame);
+            if (frame.tick) {
+                if (!first) {
+                    if (count != END_CHOICE_QUIT) {
+                        break;
+                    }
+                    if (alpha < GAME_OVER_FADE_OUT_MAX) {
+                        alphaFrom = alpha;
+                        alpha += GAME_OVER_FADE_OUT_STEP;
+                        if (alpha > GAME_OVER_FADE_OUT_MAX) {
+                            alpha = GAME_OVER_FADE_OUT_MAX;
+                        }
+                    } else {
+                        break;
+                    }
                 }
-            } else {
-                break;
+                first = 0;
             }
+            DrawImage(image);
+            DrawFade(x1_StepBetween(alphaFrom, alpha, frame.reached));
+            x1_StepFrameEnd(&frame);
         }
     }
     copyframe();
@@ -324,9 +375,12 @@ static void GameEnd(void) {
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
 void x1_GameOver(void) {
+    X1StepFrame frame = X1_STEP_FRAME_INIT;
     ZrImage *image;
     int alpha;
+    int alphaFrom;
     int frame_count;
+    int first;
 
     if (x1_GameLoopState.current_event_id == GAME_END_SCENE_ID) {
         GameEnd();
@@ -348,40 +402,58 @@ void x1_GameOver(void) {
 
     /* Fade in, then hold the picture: a non-negative xglSoundStreamMain()
      * status restarts the 121-frame hold, and a circle/start press ends it. */
+    alphaFrom = alpha;
     for (;;) {
-        if (alpha > 0) {
-            alpha -= GAME_OVER_FADE_IN_STEP;
-        } else {
-            frame_count += 1;
-            if (frame_count >= GAME_END_HOLD_FRAMES || (x1_PadData.half_2a & (PAD_CIRCLE | PAD_START))) {
-                break;
+        const XglPadRecord *pad = ScreenFrameBegin(&frame);
+
+        if (frame.tick) {
+            alphaFrom = alpha;
+            if (alpha > 0) {
+                alpha -= GAME_OVER_FADE_IN_STEP;
+            } else {
+                frame_count += 1;
+                if (frame_count >= GAME_END_HOLD_FRAMES || (pad->pressed & (PAD_CIRCLE | PAD_START))) {
+                    break;
+                }
             }
+        } else if (alpha <= 0 && (pad->pressed & (PAD_CIRCLE | PAD_START))) {
+            break;
         }
         DrawImage(image);
-        DrawBack(alpha);
-        if (x1_xglSoundStreamMain() >= 0) {
+        DrawBack(x1_StepBetween(alphaFrom, alpha, frame.reached));
+        /* The stream is fed once per logic frame. */
+        if (frame.tick && x1_xglSoundStreamMain() >= 0) {
             frame_count = 0;
         }
-        x1_xglSleep();
+        x1_StepFrameEnd(&frame);
     }
     x1_xglSleep();
 
     /* Fade the picture to black while the stream volume falls with it. */
     alpha = GAME_OVER_FADE_OUT_START;
+    alphaFrom = alpha;
+    first = 1;
     for (;;) {
-        DrawImage(image);
-        DrawFade(alpha);
-        x1_SsdSetVagStreamVolume(-1, (GAME_OVER_FADE_OUT_MAX - alpha) >> 1, 0);
-        x1_xglSoundStreamMain();
-        x1_xglSleep();
-        if (alpha < GAME_OVER_FADE_OUT_MAX) {
-            alpha += GAME_OVER_FADE_OUT_STEP;
-            if (alpha > GAME_OVER_FADE_OUT_MAX) {
-                alpha = GAME_OVER_FADE_OUT_MAX;
+        ScreenFrameBegin(&frame);
+        if (frame.tick) {
+            if (!first) {
+                if (alpha < GAME_OVER_FADE_OUT_MAX) {
+                    alphaFrom = alpha;
+                    alpha += GAME_OVER_FADE_OUT_STEP;
+                    if (alpha > GAME_OVER_FADE_OUT_MAX) {
+                        alpha = GAME_OVER_FADE_OUT_MAX;
+                    }
+                } else {
+                    break;
+                }
             }
-        } else {
-            break;
+            first = 0;
+            x1_SsdSetVagStreamVolume(-1, (GAME_OVER_FADE_OUT_MAX - alpha) >> 1, 0);
+            x1_xglSoundStreamMain();
         }
+        DrawImage(image);
+        DrawFade(x1_StepBetween(alphaFrom, alpha, frame.reached));
+        x1_StepFrameEnd(&frame);
     }
     x1_xglSoundStreamStop(0);
     copyframe();
@@ -395,44 +467,33 @@ void x1_GameOver(void) {
  * offers the save prompt: circle opens the save menu, cross continues.
  */
 void x1_Intermission(int chapter) {
+    X1StepFrame frame = X1_STEP_FRAME_INIT;
     ZrImage *image;
-    int alpha;
-    int count;
     int buttons;
+    int begun;
 
     if (x1_GameLoopState.kindDetail == 1) {
         return;
     }
     /* The original stored chapter + 1 at +0x50 of the record, the map number. */
     x1_GameLoopState.map_number = chapter + 1;
-    alpha = GAME_OVER_FADE_COVER;
     copyframe();
-    count = 0;
     name_6[INTERMISSION_NAME_ONES] = chapter % 10 + '0';
     name_6[INTERMISSION_NAME_TENS] = chapter / 10 % 10 + '0';
     image = LoadImage(name_6);
     x1_xglRenderDrawFlipPk(0);
     x1_xglSleep();
 
-    for (;;) {
-        if (alpha > 0) {
-            alpha -= GAME_OVER_FADE_IN_STEP;
-        } else {
-            count += 1;
-            if (count >= INTERMISSION_HOLD_FRAMES) {
-                break;
-            }
-        }
-        DrawImage(image);
-        DrawBack(alpha);
-        x1_xglSleep();
-    }
+    FadeInHold(&frame, image, INTERMISSION_HOLD_FRAMES);
+    begun = 1;
 
     /* Save prompt for the intermission: circle opens the save menu, cross continues. */
     for (;;) {
+        const XglPadRecord *pad = ScreenFrameNext(&frame, &begun);
+
         DrawImage(image);
         x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, gameOverSavePromptText);
-        buttons = x1_PadData.half_2a;
+        buttons = pad->pressed;
         if (buttons & PAD_CIRCLE) {
             redraw_frame(image);
             x1_xglStudioMainCameraInit();
@@ -444,7 +505,7 @@ void x1_Intermission(int chapter) {
             redraw_frame(image);
             break;
         }
-        x1_xglSleep();
+        x1_StepFrameEnd(&frame);
     }
     x1_GameResourceReset(0);
     copyframe();

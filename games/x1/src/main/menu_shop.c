@@ -1,3 +1,4 @@
+#include "main/step_loop.h"
 #include "common.h"
 #include "shared.h"
 #include "main/data.h"
@@ -3837,6 +3838,7 @@ static void MenuShopDataLoadCallback(int event, int value) {
  * shop reaches SHOP_STATE_END.
  */
 void x1_MenuShopMain(int shopType) {
+    X1StepPass shopPass = X1_STEP_PASS_INIT;
     int partyIds[16];
     unsigned char *workspace;
     unsigned char *modelMemory;
@@ -3934,14 +3936,25 @@ void x1_MenuShopMain(int shopType) {
         MenuShopWork->modelBreakPending = 0;
     x1_MenuScenarioNo = x1_MenuScenarioNoGet();
 
-    while ((x1_GameSnapShotCheck(), MenuShopWork->state != SHOP_STATE_END) && (x1_MenuShopCore(), 1)) {
+    /* One pass per logic frame, run at once for a press (main/step_loop.h). */
+    for (;;) {
+        if (!x1_StepPassBegin(&shopPass)) {
+            x1_StepPassEnd(&shopPass);
+            continue;
+        }
+        x1_GameSnapShotCheck();
+        if (MenuShopWork->state == SHOP_STATE_END) {
+            break;
+        }
+        x1_MenuShopCore();
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_MenuBgTaskMain();
         x1_nmlModelFlush();
         x1_xglTaskExecute(MenuShopTask);
         x1_MenuModelMain();
-        x1_xglSleep();
+        x1_StepPassEnd(&shopPass);
     }
+    x1_StepPassLeave(&shopPass);
 
     x1_MenuLoadCancel();
     x1_MenuBgTaskBreak();

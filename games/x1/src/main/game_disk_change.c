@@ -6,6 +6,7 @@
 #include "main/xgl_dma.h"
 #include "main/xgl_font.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "x1_field_screens.h"
 #include "x1_text.h"
 #include "x1_frame.h"
@@ -114,6 +115,7 @@ static void replace(u8 *str, int disk_number) {
  * START skips the wait.  Returns -1 for an invalid disc number, otherwise 0.
  */
 int x1_GameDiskChange(int disk_number) {
+    X1StepFrame frame = X1_STEP_FRAME_INIT;
     int disk_check;
     int retry;
 
@@ -142,10 +144,23 @@ int x1_GameDiskChange(int disk_number) {
 
     /* From here on the requested disc is held as its bit in the drive's disc mask. */
     disk_number = 1 << (disk_number - 1);
-    /* Redraw the prompt each frame until the wanted disc is found or START is pressed. */
-    while ((disk_check = x1_xglCdDiskCheck()) <= 0 || !(disk_check & disk_number)) {
-        if (disk_check == CD_CHECK_SHELL_OPEN) {
-            retry = 1;
+    /* Redraw the prompt each frame until the wanted disc is found or START is pressed. The
+     * drive is asked once per logic frame, the prompt is drawn and START read on every frame
+     * (main/step_loop.h). */
+    for (;;) {
+        const XglPadRecord *pad;
+
+        x1_StepFrameBegin(&frame);
+        x1_StepPadTaken(0, 0xffff, 0xffff);
+        pad = x1_StepPad(0);
+        if (frame.tick) {
+            disk_check = x1_xglCdDiskCheck();
+            if (!(disk_check <= 0 || !(disk_check & disk_number))) {
+                break;
+            }
+            if (disk_check == CD_CHECK_SHELL_OPEN) {
+                retry = 1;
+            }
         }
         drawbg();
         x1_xglFontPrintDirectOT(DISK_CHANGE_TEXT_WHITE, x1_diskChangeEffectControl);
@@ -156,10 +171,10 @@ int x1_GameDiskChange(int disk_number) {
         }
         x1_xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_PROMPT_Y, DISK_CHANGE_TEXT_WHITE,
                         x1_text(X1_TEXT_MAIN_PRESS_START_FORCE_CONTINUE_TEXT));
-        if (x1_PadData.half_2a & PAD_START) {
+        if (pad->pressed & PAD_START) {
             break;
         }
-        x1_xglSleep();
+        x1_StepFrameEnd(&frame);
     }
 
     x1_xglCdArcCheck();

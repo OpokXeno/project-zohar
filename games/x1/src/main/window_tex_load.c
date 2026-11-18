@@ -1,3 +1,4 @@
+#include "main/step_loop.h"
 #include "common.h"
 #include "shared.h"
 #include "main/window_tex_load.h"
@@ -577,6 +578,7 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
  * starts the chosen mini-game or reloads the game data.
  */
 void x1_MainMenu(void) {
+    X1StepPass menuPass = X1_STEP_PASS_INIT;
     MenuLightConfig lighting;
     void *light;
     MenuModelUnit **out;
@@ -653,8 +655,13 @@ void x1_MainMenu(void) {
         }
         x1_ChangeTopLevel(MENU_LEVEL_UMN);
     }
-    /* Menu loop: dispatch the current level until it becomes MENU_LEVEL_QUIT. */
+    /* Menu loop: dispatch the current level until it becomes MENU_LEVEL_QUIT. One pass per
+     * logic frame, run at once for a press (main/step_loop.h). */
     while (x1_MenuWork.menu_state[1] != MENU_LEVEL_QUIT) {
+        if (!x1_StepPassBegin(&menuPass)) {
+            x1_StepPassEnd(&menuPass);
+            continue;
+        }
         x1_GameSnapShotCheck();
         switch (x1_MenuWork.menu_state[1]) {
         case MENU_LEVEL_TOP: x1_TopMenu(); break;
@@ -700,8 +707,9 @@ void x1_MainMenu(void) {
         x1_xglFontDebugHex(0, 0x18, x1_MenuWork.item_selection, 2);
         x1_xglFontDebugHex(0, 0x20, x1_MenuWork.sub_selection, 2);
         x1_xglFontDebugHex(0, 0x28, x1_MenuWork.menu_state[3], 2);
-        x1_xglSleep();
+        x1_StepPassEnd(&menuPass);
     }
+    x1_StepPassLeave(&menuPass);
     /* Tear down the menu tasks and textures. */
     x1_MenuLoadCancel();
     x1_MenuBgTaskBreak();

@@ -1,3 +1,4 @@
+#include "main/step_loop.h"
 #include "common.h"
 #include "main/e_battle_win_open.h"
 #include "main/open_close_main.h"
@@ -3176,6 +3177,7 @@ static void FileSnapShotTake(unsigned char *thumbnail) {
  * confirmation sets it to 1.
  */
 int x1_MenuFileMain(int menu_mode) {
+    X1StepPass filePass = X1_STEP_PASS_INIT;
     unsigned char *task_work;
     XglTaskPrefix *entry;
     FileObjectEntryView *images;
@@ -3256,15 +3258,24 @@ int x1_MenuFileMain(int menu_mode) {
     x1_FileWork->input_flags = FILE_INPUT_SKIP;
     x1_FileWork->result = 0;
     /* Runs the state machine each frame until FILE_STATE_DONE. */
-    for (;; x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0), x1_MenuBgTaskMain(),
-            x1_xglTaskExecute(x1_FileTask), x1_xglSleep()) {
+    /* One pass per logic frame, run at once for a press (main/step_loop.h). */
+    for (;;) {
+        if (!x1_StepPassBegin(&filePass)) {
+            x1_StepPassEnd(&filePass);
+            continue;
+        }
         x1_GameSnapShotCheck();
         if (x1_FileWork->state != FILE_STATE_DONE) {
             x1_MenuFile();
         } else {
             break;
         }
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_MenuBgTaskMain();
+        x1_xglTaskExecute(x1_FileTask);
+        x1_StepPassEnd(&filePass);
     }
+    x1_StepPassLeave(&filePass);
     x1_MenuBgTaskBreak();
     x1_xglTaskExecute(x1_FileTask);
     x1_MenuCfTaikiPop();

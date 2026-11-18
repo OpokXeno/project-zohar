@@ -260,6 +260,10 @@ TWSYS_SHARED_FIELD(ownerPosition, ownerPosition);
 void x1_TWSYS_init(void);
 void x1_TWSYS_update(void);
 void x1_TWSYS_draw(void);
+/* A piece of the field's frame that starts no logic frame: the windows' fades and scroll move
+ * on, and on a frame without a logic frame the presses of the frame pad reach the windows,
+ * menus and sliders that wait for them. */
+void x1_TWSYS_piece(void);
 void x1_TWSYS_setGRPStatus(int group, int status);
 unsigned char x1_TWSYS_getGRPStatus(int group);
 TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup);

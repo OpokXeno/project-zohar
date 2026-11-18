@@ -8,6 +8,7 @@
 #include "main/twsys_init.h"
 #include "twsys_init.h"
 #include "main/xgl_sound.h"
+#include "main/step_loop.h"
 #include "x1_script_mem.h"
 #include "x1_text.h"
 #include "x1_debug_text.h"
@@ -109,6 +110,11 @@ static TComponentSlot tcomponentOutsideRange[TWSYS_SLOT_COUNT];
  * declared three bytes and a fourth one behind them, and cleared all four together. */
 static unsigned char groupStatus[4];
 
+static void twsysShownForget(int slotIndex);
+static unsigned int twinPress(TComponent *window, unsigned int pressed);
+static unsigned int tmenuDecide(TMenu *menu, const XglPadRecord *pad);
+static unsigned int tmenuMove(TMenu *menu, const XglPadRecord *pad, int oldSelection);
+
 static TComponentSlot *componentTable(void) {
     if (zmem_range_base() == 0) {
         return tcomponentOutsideRange;
@@ -178,7 +184,115 @@ TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup) {
     }
     component = &table[slotIndex].component;
     component->kindAndGroup = (slotIndex << 8) | kindAndGroup;
+    twsysShownForget(slotIndex);
     return component;
+}
+
+/*
+ * The components on the frames between two logic frames.
+ *
+ * The updates run once per logic frame, in the field's logic frame code, and keep the state
+ * that scripts wait on. On the frames between, x1_TWSYS_piece takes the presses that end a
+ * window's wait or work a menu or a slider from the frame pads, in the frame they are made in,
+ * and the fades and the scroll of the windows are drawn between their values before and after
+ * the last update (TwsysShown). The draw writes the value it shows into the field the widget
+ * reads, and the next update first gives the field its own value back.
+ */
+typedef struct TwsysShown {
+    int valid;       /* the component of the slot was updated and the values below are its own */
+    int shown;       /* the fields hold the values the draw wrote */
+    int fixFrom;     /* the mask's fix word before and after the last update */
+    int fixTo;
+    int fixShown;
+    int offsetFrom;  /* a text window's text offset before and after the last update */
+    int offsetTo;
+    int offsetShown;
+} TwsysShown;
+
+static TwsysShown twsysShown[TWSYS_SLOT_COUNT];
+
+/* The part of the logic frame since the last update that the picture shows: 1 at the
+ * original rate. */
+static float twsysReached = 1.0f;
+
+/* A new component in the slot: nothing is drawn between values of the one before. */
+static void twsysShownForget(int slotIndex) {
+    twsysShown[slotIndex].valid = 0;
+    twsysShown[slotIndex].shown = 0;
+}
+
+/* The mask widget of a component, or null: text windows and menus have one. */
+static EwMaskWidget *twsysMask(TComponentSlot *slot) {
+    switch (slot->component.kindAndGroup & TCOMP_KIND_MASK) {
+    case TCOMP_KIND_MENU: return (EwMaskWidget *)slot->menu.widgets[TMENU_WIDGET_MASK];
+    case TCOMP_KIND_SLIDER: return 0;
+    default: return (EwMaskWidget *)slot->component.widgets[TWIN_WIDGET_MASK];
+    }
+}
+
+/* 1 for a text window, whose text offset scrolls. */
+static int twsysScrolls(const TComponent *component) {
+    switch (component->kindAndGroup & TCOMP_KIND_MASK) {
+    case TCOMP_KIND_MENU:
+    case TCOMP_KIND_SLIDER: return 0;
+    default: return 1;
+    }
+}
+
+/* Gives the fields of a slot back the values of its last update where the draw changed them. */
+static void twsysShownRestore(int slotIndex, TComponentSlot *slot) {
+    TwsysShown *record = &twsysShown[slotIndex];
+    EwMaskWidget *mask;
+
+    if (!record->valid || !record->shown) {
+        return;
+    }
+    record->shown = 0;
+    mask = twsysMask(slot);
+    if (mask != 0 && mask->mask.fix == record->fixShown) {
+        mask->mask.fix = record->fixTo;
+    }
+    if (twsysScrolls(&slot->component) && (short)slot->component.textVerticalOffset == record->offsetShown) {
+        slot->component.textVerticalOffset = (unsigned short)record->offsetTo;
+    }
+}
+
+/* The mask's two intensities between two fix words, the other bits of the second. */
+static int twsysFixBetween(int from, int to, float reached) {
+    int first = x1_StepBetween((from >> 8) & 0xFF, (to >> 8) & 0xFF, reached);
+    int second = x1_StepBetween((from >> 16) & 0xFF, (to >> 16) & 0xFF, reached);
+
+    return (to & ~0x00FFFF00) | (first << 8) | (second << 16);
+}
+
+/* Writes into the fields of a slot the values that the picture shows. */
+static void twsysShownApply(int slotIndex, TComponentSlot *slot) {
+    TwsysShown *record = &twsysShown[slotIndex];
+    EwMaskWidget *mask;
+    int scrolls;
+
+    if (!record->valid || !(slot->component.flags & TCOMP_FLAG_ACTIVE)) {
+        record->valid = 0;
+        return;
+    }
+    mask = twsysMask(slot);
+    scrolls = twsysScrolls(&slot->component);
+    /* A field that someone else set since belongs to them: the record is dropped. */
+    if ((mask != 0 && mask->mask.fix != (record->shown ? record->fixShown : record->fixTo)) ||
+        (scrolls &&
+         (short)slot->component.textVerticalOffset != (record->shown ? record->offsetShown : record->offsetTo))) {
+        record->valid = 0;
+        return;
+    }
+    if (mask != 0) {
+        record->fixShown = twsysFixBetween(record->fixFrom, record->fixTo, twsysReached);
+        mask->mask.fix = record->fixShown;
+    }
+    if (scrolls) {
+        record->offsetShown = x1_StepBetween(record->offsetFrom, record->offsetTo, twsysReached);
+        slot->component.textVerticalOffset = (unsigned short)record->offsetShown;
+    }
+    record->shown = 1;
 }
 
 /* Runs the per-frame update of every active component whose group allows it. */
@@ -189,12 +303,28 @@ void x1_TWSYS_update(void) {
     unsigned int group;
     unsigned int kind;
 
+    twsysReached = x1_Step.dt;
+    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
+        twsysShownRestore(slotIndex, &table[slotIndex]);
+        /* A component that this update leaves alone shows no motion. */
+        twsysShown[slotIndex].fixFrom = twsysShown[slotIndex].fixTo;
+        twsysShown[slotIndex].offsetFrom = twsysShown[slotIndex].offsetTo;
+    }
     for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
         component = &table[slotIndex].component;
         group = (component->kindAndGroup >> 4) & 3;
         if (!(groupStatus[group] & TWSYS_GROUP_UPDATE_OFF)) {
             kind = component->kindAndGroup & TCOMP_KIND_MASK;
             if (component->flags & TCOMP_FLAG_ACTIVE) {
+                TwsysShown *record = &twsysShown[slotIndex];
+                EwMaskWidget *mask = twsysMask(&table[slotIndex]);
+                /* A text window on its last line that scrolls in this update moves its lines up
+                 * by one when the scroll ends, and its offset starts over. */
+                int lastScroll = twsysScrolls(component) && component->state == TCOMP_STATE_SCROLL_LINE &&
+                                 component->currentLineIndex >= component->line_count - 1;
+
+                record->fixFrom = mask != 0 ? mask->mask.fix : 0;
+                record->offsetFrom = (short)component->textVerticalOffset;
                 switch (kind) {
                 case TCOMP_KIND_MENU: x1_TMENU_updateDefault(component); break;
                 case TCOMP_KIND_SLIDER: x1_TSLIDER_updateDefault(component); break;
@@ -202,9 +332,75 @@ void x1_TWSYS_update(void) {
                 case TCOMP_KIND_TEXT_FIELD: x1_TWIN_update2(component); break;
                 case TCOMP_KIND_TEXT_SCENE: x1_TWIN_update2(component); break;
                 }
+                record->valid = (component->flags & TCOMP_FLAG_ACTIVE) != 0 && twsysMask(&table[slotIndex]) == mask;
+                record->shown = 0;
+                if (record->valid) {
+                    record->fixTo = mask != 0 ? mask->mask.fix : 0;
+                    record->offsetTo = (short)component->textVerticalOffset;
+                    if (lastScroll && component->state == TCOMP_STATE_IDLE) {
+                        record->offsetFrom += TWIN_CF_LINE_PITCH;
+                    }
+                }
             }
         }
     }
+}
+
+/*
+ * A piece of the field's frame that starts no logic frame. The picture moves on toward the
+ * values of the last update, and on a frame without a logic frame the presses of the frame
+ * pad do what the update does with them, so that a window or a menu answers in the frame of
+ * the press. What the presses change is seen by the scripts at the next logic frame, as a
+ * press made then. The frame that starts a logic frame leaves its presses to the update.
+ */
+void x1_TWSYS_piece(void) {
+    TComponentSlot *table = componentTable();
+    const XglPadRecord *pad;
+    unsigned int takenPressed = 0;
+    unsigned int takenDirections = 0;
+    int slotIndex;
+
+    twsysReached += x1_Step.dt;
+    if (twsysReached > 1.0f) {
+        twsysReached = 1.0f;
+    }
+    if (x1_StepDrawTick) {
+        return;
+    }
+    pad = x1_StepPad(0);
+    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
+        TComponent *component = &table[slotIndex].component;
+        unsigned int group = (component->kindAndGroup >> 4) & 3;
+
+        if ((groupStatus[group] & TWSYS_GROUP_UPDATE_OFF) || !(component->flags & TCOMP_FLAG_ACTIVE)) {
+            continue;
+        }
+        if ((component->flags & (TCOMP_FLAG_WAIT | TCOMP_FLAG_RUN)) != (TCOMP_FLAG_WAIT | TCOMP_FLAG_RUN)) {
+            continue;
+        }
+        switch (component->kindAndGroup & TCOMP_KIND_MASK) {
+        case TCOMP_KIND_MENU:
+            if (component->state == TCOMP_STATE_INPUT) {
+                TMenu *menu = (TMenu *)component;
+                int oldSelection = menu->selectedItem;
+                unsigned int decided = tmenuDecide(menu, pad);
+
+                takenDirections |= decided;
+                if (decided == 0) {
+                    takenDirections |= tmenuMove(menu, pad, oldSelection);
+                }
+            }
+            break;
+        case TCOMP_KIND_SLIDER:
+            if (component->state == TCOMP_STATE_INPUT) {
+                takenPressed |= x1_TSLIDER_decide(component, pad);
+                takenPressed |= x1_TSLIDER_move(component, pad);
+            }
+            break;
+        default: takenPressed |= twinPress(component, pad->pressed); break;
+        }
+    }
+    x1_StepPadTaken(0, takenPressed, takenDirections);
 }
 
 /*
@@ -221,6 +417,7 @@ void x1_TWSYS_draw(void) {
     for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
         component = &table[slotIndex].component;
         group = (component->kindAndGroup >> 4) & 3;
+        twsysShownApply(slotIndex, &table[slotIndex]);
         if (!(groupStatus[group] & TWSYS_GROUP_DRAW_OFF)) {
             if (component->flags & TCOMP_FLAG_ACTIVE) {
                 x1_xglFontPrintDirectOT(EW_ORDER_TEXT, x1_twsysResetControl);
@@ -807,6 +1004,48 @@ void x1_TWIN_popScene(TComponent *window) {
 }
 
 /*
+ * What the circle button does to a text window that waits for it, in the update or on a
+ * frame between two updates. Returns the button when the window took it.
+ */
+static unsigned int twinPress(TComponent *window, unsigned int pressed) {
+    int lineIndex;
+
+    if (!(pressed & PAD_CIRCLE)) {
+        return 0;
+    }
+    switch (window->state) {
+    case TCOMP_STATE_WAIT_RESULT:
+        window->flags &= ~TCOMP_FLAG_WAIT;
+        window->state = TCOMP_STATE_IDLE;
+        window->closeState = window->pendingMessage;
+        return PAD_CIRCLE;
+    case TCOMP_STATE_WAIT_SCENE:
+        window->flags &= ~TCOMP_FLAG_WAIT;
+        window->state = TCOMP_STATE_IDLE;
+        window->lineCharacterOffset = 0;
+        window->currentLineIndex = 0;
+        for (lineIndex = 0; lineIndex < window->line_count; lineIndex++) {
+            window->lineBufferPointers[lineIndex][0] = '\0';
+        }
+        return PAD_CIRCLE;
+    case TCOMP_STATE_WAIT_CLEAR:
+        window->flags &= ~TCOMP_FLAG_WAIT;
+        window->state = TCOMP_STATE_IDLE;
+        window->currentLineIndex = 0;
+        window->currentPage = 0;
+        for (lineIndex = 0; lineIndex < window->line_count; lineIndex++) {
+            window->lineBufferPointers[lineIndex][0] = '\0';
+        }
+        return PAD_CIRCLE;
+    case TCOMP_STATE_WAIT_SCROLL:
+        window->waitFrames = 0;
+        window->state = TCOMP_STATE_SCROLL_LINE;
+        return PAD_CIRCLE;
+    default: return 0;
+    }
+}
+
+/*
  * Advances one text window for a frame: fades its mask in, pops queued text
  * for its kind, and steps its wait and scroll state machine.
  */
@@ -873,24 +1112,9 @@ void x1_TWIN_update2(TComponent *component) {
     /* Waiting: advance on the circle button or when a timer runs out. */
     switch (window->state) {
     case TCOMP_STATE_WAIT_RESULT:
-        window->waitFrames = (window->waitFrames + 1) & 31;
-        if (x1_PadData[0].pressed & PAD_CIRCLE) {
-            window->flags &= ~TCOMP_FLAG_WAIT;
-            window->state = TCOMP_STATE_IDLE;
-            window->closeState = window->pendingMessage;
-        }
-        break;
     case TCOMP_STATE_WAIT_SCENE:
         window->waitFrames = (window->waitFrames + 1) & 31;
-        if (x1_PadData[0].pressed & PAD_CIRCLE) {
-            window->flags &= ~TCOMP_FLAG_WAIT;
-            window->state = TCOMP_STATE_IDLE;
-            window->lineCharacterOffset = 0;
-            window->currentLineIndex = 0;
-            for (lineIndex = 0; lineIndex < window->line_count; lineIndex++) {
-                window->lineBufferPointers[lineIndex][0] = '\0';
-            }
-        }
+        twinPress(window, x1_StepPad(0)->pressed);
         break;
     case TCOMP_STATE_WAIT_FRAMES:
         window->waitFrames--;
@@ -917,23 +1141,12 @@ void x1_TWIN_update2(TComponent *component) {
         }
         break;
     case TCOMP_STATE_WAIT_CLEAR:
-        if (x1_PadData[0].pressed & PAD_CIRCLE) {
-            window->flags &= ~TCOMP_FLAG_WAIT;
-            window->state = TCOMP_STATE_IDLE;
-            window->currentLineIndex = 0;
-            window->currentPage = 0;
-            for (lineIndex = 0; lineIndex < window->line_count; lineIndex++) {
-                window->lineBufferPointers[lineIndex][0] = '\0';
-            }
-        }
+        twinPress(window, x1_StepPad(0)->pressed);
         window->waitFrames++;
         break;
     case TCOMP_STATE_WAIT_SCROLL:
         window->waitFrames++;
-        if (x1_PadData[0].pressed & PAD_CIRCLE) {
-            window->waitFrames = 0;
-            window->state = TCOMP_STATE_SCROLL_LINE;
-        }
+        twinPress(window, x1_StepPad(0)->pressed);
         break;
     /* Scroll: on the last line, shift every line up once the timer finishes. */
     case TCOMP_STATE_SCROLL_LINE:
@@ -1398,6 +1611,67 @@ void x1_TMENU_addItem(TMenu *menu, const char *text) {
 }
 
 /*
+ * The buttons of a menu in its input state, in the update or on a frame between two updates.
+ * Cross cancels and circle decides: returns the button taken, 0 for neither.
+ */
+static unsigned int tmenuDecide(TMenu *menu, const XglPadRecord *pad) {
+    if (pad->direction_pressed & PAD_CROSS) {
+        x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+        menu->flags &= ~TCOMP_FLAG_WAIT;
+        menu->state = TCOMP_STATE_DONE;
+        menu->selectionResult = -1;
+        return PAD_CROSS;
+    }
+    if (pad->direction_pressed & PAD_CIRCLE) {
+        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+        menu->flags &= ~TCOMP_FLAG_WAIT;
+        menu->state = TCOMP_STATE_DONE;
+        return PAD_CIRCLE;
+    }
+    return 0;
+}
+
+/* Up and down move the selection and keep it in the visible lines. Returns the directions
+ * taken. */
+static unsigned int tmenuMove(TMenu *menu, const XglPadRecord *pad, int oldSelection) {
+    unsigned int taken = 0;
+
+    if ((pad->direction_repeated & PAD_UP) && oldSelection > 0 && menu->selectionResult == 0) {
+        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+        menu->selectedItem--;
+        menu->waitFrames = 0;
+        taken |= PAD_UP;
+    }
+    if ((pad->direction_repeated & PAD_DOWN) && menu->selectedItem < menu->itemCount - 1) {
+        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+        menu->selectedItem++;
+        menu->waitFrames = 0;
+        taken |= PAD_DOWN;
+    }
+    if (menu->selectedItem != oldSelection) {
+        if (menu->selectedItem < 0) {
+            menu->selectedItem = 0;
+        }
+        if (menu->selectedItem >= menu->firstVisibleItem + menu->visibleLineCount) {
+            menu->firstVisibleItem = menu->firstVisibleItem + 1;
+        }
+        if (menu->selectedItem >= menu->itemCount) {
+            menu->selectedItem = menu->itemCount - 1;
+        }
+        if (menu->firstVisibleItem > menu->selectedItem) {
+            menu->firstVisibleItem = menu->firstVisibleItem - 1;
+        }
+        if (menu->firstVisibleItem < 0) {
+            menu->firstVisibleItem = 0;
+        }
+        if (menu->firstVisibleItem >= menu->itemCount - menu->visibleLineCount) {
+            menu->firstVisibleItem = menu->itemCount - menu->visibleLineCount;
+        }
+    }
+    return taken;
+}
+
+/*
  * Advances a menu by one frame: runs its opening, reveal, wait and closing
  * states, and moves the item selection from pad input while it is in input.
  */
@@ -1474,51 +1748,12 @@ void x1_TMENU_updateDefault(TComponent *component) {
         break;
     /* Input: cross cancels, circle decides, and up/down move the selection. */
     case TCOMP_STATE_INPUT:
-        if (x1_PadData[0].direction_pressed & PAD_CROSS) {
-            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            menu->flags &= ~TCOMP_FLAG_WAIT;
-            menu->state = TCOMP_STATE_DONE;
-            menu->selectionResult = -1;
-            break;
-        }
         oldSelection = menu->selectedItem;
-        if (x1_PadData[0].direction_pressed & PAD_CIRCLE) {
-            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-            menu->flags &= ~TCOMP_FLAG_WAIT;
-            menu->state = TCOMP_STATE_DONE;
+        if (tmenuDecide(menu, x1_StepPad(0)) != 0) {
             break;
         }
         menu->waitFrames = (menu->waitFrames + 1) & 0xFF;
-        if ((x1_PadData[0].direction_repeated & PAD_UP) && oldSelection > 0 && menu->selectionResult == 0) {
-            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
-            menu->selectedItem--;
-            menu->waitFrames = 0;
-        }
-        if ((x1_PadData[0].direction_repeated & PAD_DOWN) && menu->selectedItem < menu->itemCount - 1) {
-            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
-            menu->selectedItem++;
-            menu->waitFrames = 0;
-        }
-        if (menu->selectedItem != oldSelection) {
-            if (menu->selectedItem < 0) {
-                menu->selectedItem = 0;
-            }
-            if (menu->selectedItem >= menu->firstVisibleItem + menu->visibleLineCount) {
-                menu->firstVisibleItem = menu->firstVisibleItem + 1;
-            }
-            if (menu->selectedItem >= menu->itemCount) {
-                menu->selectedItem = menu->itemCount - 1;
-            }
-            if (menu->firstVisibleItem > menu->selectedItem) {
-                menu->firstVisibleItem = menu->firstVisibleItem - 1;
-            }
-            if (menu->firstVisibleItem < 0) {
-                menu->firstVisibleItem = 0;
-            }
-            if (menu->firstVisibleItem >= menu->itemCount - menu->visibleLineCount) {
-                menu->firstVisibleItem = menu->itemCount - menu->visibleLineCount;
-            }
-        }
+        tmenuMove(menu, x1_StepPad(0), oldSelection);
         break;
     case TCOMP_STATE_WAIT_FRAMES:
         menu->waitFrames--;

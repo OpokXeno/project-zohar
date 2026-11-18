@@ -1,6 +1,7 @@
 /*
  * OV02 original TU 5: 0x00a023a8..0x00a02d68 (7 functions)
  */
+#include "main/step_loop.h"
 #include "common.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
@@ -206,6 +207,8 @@ static void UmnInit(void) {
  * tears the menu models down.
  */
 void x1_UmnMain(void) {
+    X1StepPass umnPass = X1_STEP_PASS_INIT;
+
     UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
     x1_xglSleep();
 
@@ -224,8 +227,13 @@ void x1_UmnMain(void) {
     x1_UmnChangeTopLevel(UMN_MODE_TOP_MENU);
     UmnFirstLoad();
 
-    /* Per frame: run the current mode, then update the UI, the tasks and the menu model. */
+    /* Per frame: run the current mode, then update the UI, the tasks and the menu model. One
+     * pass per logic frame, run at once for a press (main/step_loop.h). */
     for (;;) {
+        if (!x1_StepPassBegin(&umnPass)) {
+            x1_StepPassEnd(&umnPass);
+            continue;
+        }
         x1_GameSnapShotCheck();
         switch (x1_UmnWork.mode) {
         case UMN_MODE_TOP_MENU: x1_UmnTopMenu(); break;
@@ -241,7 +249,7 @@ void x1_UmnMain(void) {
         x1_xglTaskExecute(x1_task_xmx);
         x1_MenuModelMain();
         x1_xglTaskExecute(x1_umn_task);
-        x1_xglSleep();
+        x1_StepPassEnd(&umnPass);
 
         if (x1_UmnWork.mode != UMN_MODE_NONE) {
             if (x1_UmnSimulationNo == 0)
@@ -250,6 +258,7 @@ void x1_UmnMain(void) {
         }
         break;
     }
+    x1_StepPassLeave(&umnPass);
 
     /* Tear down: copy the last frame, run the remaining tasks and break every menu model. */
     UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
@@ -318,7 +327,13 @@ void x1_UmnMain2(int menuId) {
     }
 
     if (x1_UmnWork.mode == UMN_MODE_MAIL) {
+        X1StepPass mailPass = X1_STEP_PASS_INIT;
+
         do {
+            if (!x1_StepPassBegin(&mailPass)) {
+                x1_StepPassEnd(&mailPass);
+                continue;
+            }
             x1_GameSnapShotCheck();
             x1_UmnMail(menuId);
             x1_UmnInterface2Main();
@@ -327,8 +342,9 @@ void x1_UmnMain2(int menuId) {
             x1_MenuModelMain();
             x1_xglTaskExecute(x1_umn_task);
             x1_VibrationEngine();
-            x1_xglSleep();
+            x1_StepPassEnd(&mailPass);
         } while (x1_UmnWork.mode == UMN_MODE_MAIL);
+        x1_StepPassLeave(&mailPass);
     }
 
     /* Leave UMN: restore the game state and reload its resources. */

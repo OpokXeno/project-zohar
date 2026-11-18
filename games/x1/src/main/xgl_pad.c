@@ -210,6 +210,11 @@ static void padReadRecords(void);
 static unsigned short sPressedBetween[PAD_PORT_COUNT];
 static unsigned short sDirectionPressedBetween[PAD_PORT_COUNT];
 
+void x1_xglPadFrameTaken(int port, unsigned int pressed, unsigned int direction_pressed) {
+    sPressedBetween[port] &= (unsigned short)~pressed;
+    sDirectionPressedBetween[port] &= (unsigned short)~direction_pressed;
+}
+
 void x1_xglPadRead(void) {
     int port;
 

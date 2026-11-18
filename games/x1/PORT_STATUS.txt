@@ -6,6 +6,7 @@
 # host and has no trace of the console's hardware or kit. It does not say that the file's
 # behavior has been checked: that comes with the tests that exercise it.
 src/main/xgl_thread.c
+src/main/step_loop.c
 src/main/xgl_thread.h
 src/audio/ssd/ssd_data.c
 src/audio/ssd/ssd_dbg.c

@@ -221,6 +221,7 @@ extern void x1_sefPopEffect(void);
 extern void x1_ClearUwamonoEffect(MapUnitRecord *unit);
 extern void x1_nmlModelSetPartsVisible(NmlModel *model, int part, int visible);
 extern void x1_TWSYS_update(void);
+extern void x1_TWSYS_piece(void);
 extern void x1_ACT_pauseUpdate(void);
 extern void x1_GameDebugMenu(void);
 extern int x1_GameDebugEntry(void);
@@ -2139,6 +2140,9 @@ static void GameCfPiece(void) {
         x1_GameLoopState.camera_callback();
     }
     x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
+    /* The text windows: their fades and scroll, and the presses of a frame without a logic
+     * frame that end a wait or work a menu. */
+    x1_TWSYS_piece();
     /* What the logic frame's own code draws is drawn again on a frame that has no logic frame. */
     if (!x1_StepDrawTick && x1_GameLoopState.kind == GAME_MODE_CF_MAIN) {
         x1_GameRadarDrawAgain();
