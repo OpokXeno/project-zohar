@@ -6,6 +6,7 @@
 #include "main/xgl_task.h"
 #include "ov01/obj.h"
 #include "obj.h"
+#include "main/xgl_thread.h"
 
 /* A transform arrives once each of its three axes (x, y, z) has reached its target. */
 #define OBJ_AXIS_COUNT 3
@@ -27,6 +28,118 @@ _Static_assert(offsetof(ObjectTaskPool, slots) == sizeof(XglTaskScheduler), "the
 
 static ObjectWork objWork[OBJ_WORK_COUNT];
 static ObjectTaskPool taskPool;
+
+/*
+ * The objects' positions between two logic frames. The objects move in their steps, once per
+ * logic frame (objStdMove and the like). A picture inside a logic frame draws each object that
+ * moved in it at the part of its step that the picture reaches: x1_objShowBegin keeps the
+ * positions as the logic frame finds them, and objExec2 draws with the position part of the way
+ * from there to the logic's, then puts the logic's back. A picture at the end of a logic frame
+ * draws the logic's positions. An object made in the logic frame, or one that moved further than
+ * OBJ_SHOW_JUMP (placed, not moved), is drawn where the logic put it.
+ */
+#define OBJ_SHOW_JUMP 128.0f
+
+typedef struct ObjectShowRecord {
+    unsigned int serial; /* the slot's allocation it was kept for, 0 for none */
+    Vector4 from;
+    Vector4 logic; /* the logic's position while a draw shows another */
+} ObjectShowRecord;
+
+static unsigned int objSlotSerial[OBJ_TASK_CAPACITY];  /* allocations of each slot */
+static unsigned char objSlotHasWork[OBJ_TASK_CAPACITY]; /* the slot's task has a work slot */
+static ObjectShowRecord objShow[OBJ_TASK_CAPACITY];
+static uint64_t objShowFrame; /* the logic frame, plus one, of the kept positions */
+
+/* The slot of a task of the pool, or -1. */
+static int objSlotOf(const void *task) {
+    const ObjectTaskStorage *slot = (const ObjectTaskStorage *)task;
+
+    if (slot < taskPool.slots || slot >= taskPool.slots + OBJ_TASK_CAPACITY) {
+        return -1;
+    }
+    return (int)(slot - taskPool.slots);
+}
+
+/* The part of the logic frame that the picture being drawn reaches: 1 for a picture at the end of
+ * one and in a loop of whole logic frames. */
+static float objShowReached(void) {
+    float reached = x1_StepPhase;
+
+    if (!(reached > 0.0f && reached < 1.0f)) {
+        return 1.0f;
+    }
+    return reached;
+}
+
+unsigned int x1_objSerialGet(const void *task) {
+    int slot = objSlotOf(task);
+
+    if (slot < 0 || !objSlotHasWork[slot]) {
+        return 0;
+    }
+    return objSlotSerial[slot];
+}
+
+void x1_objShowBegin(void) {
+    ObjectTaskNode *task;
+    int slot;
+
+    for (slot = 0; slot < OBJ_TASK_CAPACITY; slot++) {
+        objShow[slot].serial = 0;
+    }
+    for (task = (ObjectTaskNode *)taskPool.manager.active_head; task != 0;
+         task = (ObjectTaskNode *)task->base.task.next) {
+        slot = objSlotOf(task);
+        if (slot < 0 || !objSlotHasWork[slot]) {
+            continue;
+        }
+        objShow[slot].serial = objSlotSerial[slot];
+        objShow[slot].from = ((ObjectWork *)task->base.work)->transform.homogeneousVector;
+    }
+    objShowFrame = x1_xglStepLogicFrame() + 1;
+}
+
+/* Puts every object that moved in this logic frame part of the way along its step, or back
+ * where the logic put it. */
+static void objShowApply(int show, float reached) {
+    ObjectTaskNode *task;
+
+    for (task = (ObjectTaskNode *)taskPool.manager.active_head; task != 0;
+         task = (ObjectTaskNode *)task->base.task.next) {
+        ObjectShowRecord *record;
+        Vector4 *position;
+        float dx;
+        float dy;
+        float dz;
+        int slot = objSlotOf(task);
+
+        if (slot < 0 || !objSlotHasWork[slot]) {
+            continue;
+        }
+        record = &objShow[slot];
+        if (record->serial == 0 || record->serial != objSlotSerial[slot]) {
+            continue;
+        }
+        position = &((ObjectWork *)task->base.work)->transform.homogeneousVector;
+        if (!show) {
+            position->x = record->logic.x;
+            position->y = record->logic.y;
+            position->z = record->logic.z;
+            continue;
+        }
+        record->logic = *position;
+        dx = position->x - record->from.x;
+        dy = position->y - record->from.y;
+        dz = position->z - record->from.z;
+        if (dx * dx + dy * dy + dz * dz > OBJ_SHOW_JUMP * OBJ_SHOW_JUMP) {
+            continue;
+        }
+        position->x = record->from.x + dx * reached;
+        position->y = record->from.y + dy * reached;
+        position->z = record->from.z + dz * reached;
+    }
+}
 
 const char x1_objRemoveError[24] = "** objRemove: Error\n";
 const char x1_objEntryPureErrorText[24] = "** objEntryPure: Error\n";
@@ -50,6 +163,8 @@ void x1_objInit(void) {
     }
     x1_xglTaskInitial(&taskPool.manager, OBJ_TASK_CAPACITY, 0);
     x1_objWorkInit();
+    memset(objSlotHasWork, 0, sizeof(objSlotHasWork));
+    objShowFrame = 0;
 }
 
 void x1_objExec(void) {
@@ -60,11 +175,17 @@ void x1_objExecSub(XglTaskScheduler *manager) {
     x1_xglTaskExecute(manager);
 }
 
-/* Runs the exec callback of each active task. The next task is read from next_to_visit after each callback. */
+/* Runs the exec callback of each active task. The next task is read from next_to_visit after each
+ * callback. A picture inside a logic frame draws the objects part of the way along their steps. */
 void x1_objExec2(void) {
     XglTaskScheduler *manager;
     ObjectTaskNode *task;
+    const float reached = objShowReached();
+    const int show = reached < 1.0f && objShowFrame == x1_xglStepLogicFrame() + 1;
 
+    if (show) {
+        objShowApply(1, reached);
+    }
     manager = &taskPool.manager;
     task = (ObjectTaskNode *)manager->active_head;
     while (task != 0) {
@@ -78,6 +199,9 @@ void x1_objExec2(void) {
             callback(&task->base);
         }
         task = (ObjectTaskNode *)manager->next_to_visit;
+    }
+    if (show) {
+        objShowApply(0, reached);
     }
 }
 
@@ -115,6 +239,10 @@ ObjectTask *x1_objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback sc
         printf(x1_objEntryErrorText);
         return 0;
     }
+    if (objSlotOf(allocated) >= 0) {
+        objSlotSerial[objSlotOf(allocated)]++;
+        objSlotHasWork[objSlotOf(allocated)] = 1;
+    }
     ((ObjectTaskNode *)allocated)->exec = 0;
     ((ObjectTaskNode *)allocated)->base.work = work;
     return (ObjectTask *)allocated;
@@ -142,6 +270,9 @@ void x1_objRemove(ObjectTask *task) {
     }
 
     ((ObjectTaskNode *)task)->exec = 0;
+    if (objSlotOf(task) >= 0) {
+        objSlotHasWork[objSlotOf(task)] = 0;
+    }
     x1_objWorkFree(task->work);
     x1_xglTaskRemove(&task->task);
 }
@@ -163,6 +294,10 @@ ObjectTask *x1_objEntryPure(ObjectSchedulerCallback callback) {
     allocated = x1_xglTaskEntryNext(scheduler, callback, entry);
     task = (ObjectTask *)allocated;
     if (task != 0) {
+        if (objSlotOf(task) >= 0) {
+            objSlotSerial[objSlotOf(task)]++;
+            objSlotHasWork[objSlotOf(task)] = 0;
+        }
         return task;
     }
     printf(x1_objEntryPureErrorText);
@@ -173,6 +308,9 @@ void x1_objRemovePure(ObjectTask *task) {
     if (task == 0) {
         printf(x1_objRemovePureError);
         return;
+    }
+    if (objSlotOf(task) >= 0) {
+        objSlotHasWork[objSlotOf(task)] = 0;
     }
     x1_xglTaskRemove(&task->task);
 }

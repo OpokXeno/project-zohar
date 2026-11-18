@@ -6,6 +6,8 @@
 #include "data_unit_org_get.h"
 #include "ov01/calc.h"
 #include "main/xgl_pad.h"
+#include "main/xgl_thread.h"
+#include "x1_battle_pilot.h"
 #include "main/party.h"
 #include "main/sdv.h"
 #include "main/res_get_path.h"
@@ -3115,6 +3117,25 @@ int x1_dataPadRead(int padNo) {
         value = (unsigned short)padData;
     }
     return value;
+}
+
+/*
+ * The same words for the battle's menus, which handle their buttons once per drawn frame: from
+ * the frame pad, whose presses count in the frame they are made in (dataPadRead's pad also
+ * carries the presses made between two logic frames into the next one). At the original rate, in
+ * virtual-pad mode and while the port's battle pilot plays, the buttons are the logic frame's,
+ * on the piece that starts one, and none on the others.
+ */
+int x1_dataPadReadFrame(int padNo) {
+    if (!zstep_active() || padMode != 0 || x1_battle_pilot_enabled()) {
+        return x1_Step.tick ? x1_dataPadRead(padNo) : 0;
+    }
+    switch (padNo) {
+    case 0: return x1_PadFrame[0].directions;
+    case 1: return x1_PadFrame[0].direction_pressed;
+    case 2: return x1_PadFrame[0].direction_repeated;
+    }
+    return 0;
 }
 
 char x1_unitOrgDataYamamotoMotText[24] = "data\\yamamoto\\mot\\";
