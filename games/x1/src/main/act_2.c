@@ -543,6 +543,16 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
          * one) divides by zero. The console's result keeps the weight finite, and an IEEE
          * infinity would turn the weight and every joint matrix into NaN. */
         frame = 1.0f - (animation->blendEndFrame - poseFrame) * x1_console_div(1.0f, animation->blendDuration);
+        /* A pose of a moment between two logic frames keeps the blend inside its range: a
+         * blend of no length is done, and one whose end the moment lies before weighs
+         * nothing less than the pose before. */
+        if (poseFrame != slot->frame) {
+            if (!(animation->blendDuration > 0.0f) || frame > 1.0f) {
+                frame = 1.0f;
+            } else if (!(frame > 0.0f)) {
+                frame = 0.0f;
+            }
+        }
         x1_JNT_setInterpMatrix(x1_actor->previousJointMatrices, frame);
         x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
     } else {
@@ -999,10 +1009,12 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->continuing = record->serial + 1 == sPoseSerial && record->motion == animation->animData;
         /* A clock that started over shows its way to the end only when it is the same stretch
          * of the same motion that starts again: a loop. Anything else (another entry of the
-         * pack, other limits) has no way to show. */
+         * pack, other limits, a motion set again that blends in from the pose before) has no
+         * way to show. */
         if (record->continuing && ((slot->speed >= 0.0f && slot->frame < record->frame) ||
                                    (slot->speed < 0.0f && slot->frame > record->frame))) {
-            record->continuing = (slot->flags & 8) != 0 && record->reverseLimit == slot->reverseLimit &&
+            record->continuing = (slot->flags & 8) != 0 && (slotFlags & 2) == 0 &&
+                                 record->reverseLimit == slot->reverseLimit &&
                                  record->forwardLimit == slot->forwardLimit;
         }
         record->from = record->frame;

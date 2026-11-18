@@ -149,12 +149,19 @@ uint64_t zstep_ticks(void) {
 float zstep_blend(float k, float dt) {
     if (dt == 1.0f)
         return k;
+    /* A factor of 1 or more reaches or passes the target in one logic frame, and one of 0 or
+     * less does not approach it: neither has a root to take. They act by their share. */
+    if (!(k > 0.0f && k < 1.0f))
+        return k * dt;
     return 1.0f - std::pow(1.0f - k, dt);
 }
 
 float zstep_decay(float k, float dt) {
     if (dt == 1.0f)
         return k;
+    /* A factor of 0 or less has no root: the value goes its share of the way to it. */
+    if (!(k > 0.0f))
+        return 1.0f + (k - 1.0f) * dt;
     return std::pow(k, dt);
 }
 
