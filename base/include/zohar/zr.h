@@ -253,6 +253,19 @@ enum { ZR_LAYER_SCENE = 0, ZR_LAYER_EFFECTS = 1, ZR_LAYER_INTERFACE = 2, ZR_LAYE
  * them still counts for its end but changes nothing, and an end without a begin is ignored.
  * Both accept a null frame. For the thread that builds the frame. */
 void zr_frame_layer_begin(ZrFrame *f, int layer);
+/* Keeping draws for later frames. A game that advances in steps shorter than its logic frames
+ * has code that draws once per logic frame, and the frames between need those draws again.
+ * zr_frame_keep_begin marks a place in the frame, and zr_frame_keep_end keeps the plain 2D draws
+ * recorded since then under a slot of the context, with their state, texture and layer, in
+ * place of what the slot held. zr_frame_keep_replay records a slot's draws again in another
+ * frame, at the place of the call. A kept draw names its texture: the texture must still exist
+ * when it is replayed. zr_context_keep_clear empties a slot, or every slot with -1. All accept a
+ * null frame. For the thread that builds the frames. */
+enum { ZR_KEEP_SLOTS = 32 };
+void zr_frame_keep_begin(ZrFrame *f);
+void zr_frame_keep_end(ZrFrame *f, int slot);
+void zr_frame_keep_replay(ZrFrame *f, int slot);
+void zr_context_keep_clear(ZrContext *c, int slot);
 void zr_frame_layer_end(ZrFrame *f);
 /* The layer current in the frame now. */
 int zr_frame_layer(const ZrFrame *f);

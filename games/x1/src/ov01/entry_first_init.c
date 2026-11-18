@@ -1028,12 +1028,8 @@ static int battleFramePieces(void) {
     if (battleDispMode != 1 || encEffLive || x1_MMv2IsPlaying()) {
         return 0;
     }
-    /* The windows that the logic draws (messages, the ether and item lists, the analysis
-     * window) draw their frames straight into the frame being built, which nothing keeps for
-     * the frames that start no logic frame: while one is up the battle runs whole frames. */
-    if (x1_battleMsgOpenChk() || x1_menuWinOpenChk() || x1_specWinOpenChk()) {
-        return 0;
-    }
+    /* The windows that the logic prints (messages, the ether and item lists, the analysis
+     * window) are kept by the font module for the frames that start no logic frame. */
     return 1;
 }
 

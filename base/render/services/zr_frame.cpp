@@ -195,6 +195,9 @@ struct ZrFrame {
     uint8_t layer = ZR_LAYER_SCENE;
     uint8_t layer_stack[8] = {};
     int layer_depth = 0;
+    /* zr_frame_keep_begin: where the draws being kept start in the frame's arrays, -1 for none. */
+    int64_t keep_command = -1;
+    size_t keep_vertex = 0, keep_index = 0;
     /* The offset of the scene's vertices in pixels of the target (zr_frame_jitter), and the same in
      * units of the drawing space. */
     float jitter[2] = {0.0f, 0.0f}, jitter_space[2] = {0.0f, 0.0f};
@@ -206,7 +209,16 @@ struct ZrFrame {
     }
 };
 
+/* Draws that a frame kept for the frames after it (zr_frame_keep_end): the commands with their
+ * vertices and indices, addressed from the start of the kept arrays. */
+struct KeptDraws {
+    std::vector<Cmd> commands;
+    std::vector<ZrGpuVertex> vertices;
+    std::vector<uint32_t> indices;
+};
+
 struct ZrContext {
+    KeptDraws kept[ZR_KEEP_SLOTS];
     ZrGpuDevice *gpu = nullptr;
     bool has_window = false;
     int window_width = 0, window_height = 0;
@@ -680,7 +692,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         /* A draw that continues the previous one with the same state extends it, unless the
          * debug views keep the frame and the draws come from different items, or only one of the
          * two carries positions of the frame before. */
-        if (drawn_count == 1 && !f->commands.empty()) {
+        if (drawn_count == 1 && !f->commands.empty() &&
+            static_cast<int64_t>(f->commands.size()) != f->keep_command) {
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card && last.layer == f->layer &&
                 (f->views_level != zr_views::kFrame ||
@@ -1850,6 +1863,70 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
 
 ZrContext *zr_frame_context(ZrFrame *f) {
     return f->context;
+}
+
+void zr_frame_keep_begin(ZrFrame *f) {
+    if (!f)
+        return;
+    f->keep_command = static_cast<int64_t>(f->commands.size());
+    f->keep_vertex = f->vertices.size();
+    f->keep_index = f->indices.size();
+}
+
+void zr_frame_keep_end(ZrFrame *f, int slot) {
+    if (!f || f->keep_command < 0)
+        return;
+    const size_t first_command = static_cast<size_t>(f->keep_command);
+    f->keep_command = -1;
+    if (slot < 0 || slot >= ZR_KEEP_SLOTS)
+        return;
+    KeptDraws &kept = f->context->kept[slot];
+    kept.commands.clear();
+    kept.vertices.assign(f->vertices.begin() + static_cast<std::ptrdiff_t>(f->keep_vertex), f->vertices.end());
+    kept.indices.assign(f->indices.begin() + static_cast<std::ptrdiff_t>(f->keep_index), f->indices.end());
+    for (uint32_t &index : kept.indices)
+        index -= static_cast<uint32_t>(f->keep_vertex);
+    for (size_t i = first_command; i < f->commands.size(); i++) {
+        Cmd cmd = f->commands[i];
+        /* Plain 2D draws of the kept stretch only: a scene draw, a draw of the card's vertex
+         * stage, a capture or a clear belongs to its own frame. */
+        if (cmd.type != CmdType::Draw || cmd.card || cmd.scene || cmd.surface)
+            continue;
+        const size_t base = cmd.indexed ? f->keep_index : f->keep_vertex;
+        if (cmd.first < base)
+            continue;
+        cmd.first -= static_cast<uint32_t>(base);
+        kept.commands.push_back(cmd);
+    }
+}
+
+void zr_frame_keep_replay(ZrFrame *f, int slot) {
+    if (!f || slot < 0 || slot >= ZR_KEEP_SLOTS)
+        return;
+    const KeptDraws &kept = f->context->kept[slot];
+    if (kept.commands.empty())
+        return;
+    const uint32_t vertex_base = static_cast<uint32_t>(f->vertices.size());
+    const uint32_t index_base = static_cast<uint32_t>(f->indices.size());
+    f->vertices.insert(f->vertices.end(), kept.vertices.begin(), kept.vertices.end());
+    for (uint32_t index : kept.indices)
+        f->indices.push_back(index + vertex_base);
+    for (Cmd cmd : kept.commands) {
+        cmd.first += cmd.indexed ? index_base : vertex_base;
+        f->commands.push_back(cmd);
+    }
+}
+
+void zr_context_keep_clear(ZrContext *c, int slot) {
+    if (!c)
+        return;
+    for (int i = 0; i < ZR_KEEP_SLOTS; i++) {
+        if (slot < 0 || slot == i) {
+            c->kept[i].commands.clear();
+            c->kept[i].vertices.clear();
+            c->kept[i].indices.clear();
+        }
+    }
 }
 
 void *zr_frame_scene_slot(ZrFrame *f) {
