@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "tslider_create.h"
 #include "main/tslider_create.h"
+#include "main/step_loop.h"
 
 /* Slider defaults (TSLIDER_create). */
 #define TSLIDER_DEFAULT_DIGITS 4
@@ -98,42 +99,9 @@ void x1_TSLIDER_updateDefault(TComponent *slider) {
         slider->flags &= ~TCOMP_FLAG_WAIT;
         break;
     case TCOMP_STATE_INPUT:
-        if (x1_PadData[0].pressed & PAD_CIRCLE) {
-            slider->state = TCOMP_STATE_DONE;
-            slider->flags &= ~TCOMP_FLAG_WAIT;
-        }
-        if (x1_PadData[0].pressed & PAD_CROSS) {
-            slider->state = TCOMP_STATE_DONE;
-            slider->flags &= ~TCOMP_FLAG_WAIT;
-            slider->value = TSLIDER_CANCELLED;
-        }
+        x1_TSLIDER_decide(slider, x1_StepPad(0));
         slider->waitFrames = (slider->waitFrames + 1) & 0xFF;
-        if (x1_PadData[0].repeated & PAD_LEFT) {
-            slider->waitFrames = 0;
-            slider->value -= TSLIDER_STEP_COARSE;
-            if (slider->value < slider->min_value) {
-                slider->value = slider->min_value;
-            }
-        } else if (x1_PadData[0].repeated & PAD_DOWN) {
-            slider->waitFrames = 0;
-            slider->value -= TSLIDER_STEP_FINE;
-            if (slider->value < slider->min_value) {
-                slider->value = slider->min_value;
-            }
-        }
-        if (x1_PadData[0].repeated & PAD_RIGHT) {
-            slider->waitFrames = 0;
-            slider->value += TSLIDER_STEP_COARSE;
-            if (slider->max_value < slider->value) {
-                slider->value = slider->max_value;
-            }
-        } else if (x1_PadData[0].repeated & PAD_UP) {
-            slider->waitFrames = 0;
-            slider->value += TSLIDER_STEP_FINE;
-            if (slider->max_value < slider->value) {
-                slider->value = slider->max_value;
-            }
-        }
+        x1_TSLIDER_move(slider, x1_StepPad(0));
         break;
     case TCOMP_STATE_CLOSING:
         slider->waitFrames--;
@@ -149,6 +117,60 @@ void x1_TSLIDER_updateDefault(TComponent *slider) {
         }
         break;
     }
+}
+
+unsigned int x1_TSLIDER_decide(TComponent *slider, const XglPadRecord *pad) {
+    unsigned int taken = 0;
+
+    if (pad->pressed & PAD_CIRCLE) {
+        slider->state = TCOMP_STATE_DONE;
+        slider->flags &= ~TCOMP_FLAG_WAIT;
+        taken |= PAD_CIRCLE;
+    }
+    if (pad->pressed & PAD_CROSS) {
+        slider->state = TCOMP_STATE_DONE;
+        slider->flags &= ~TCOMP_FLAG_WAIT;
+        slider->value = TSLIDER_CANCELLED;
+        taken |= PAD_CROSS;
+    }
+    return taken;
+}
+
+/* The value steps of the directions, coarse to the sides and fine up and down. */
+unsigned int x1_TSLIDER_move(TComponent *slider, const XglPadRecord *pad) {
+    unsigned int taken = 0;
+
+    if (pad->repeated & PAD_LEFT) {
+        slider->waitFrames = 0;
+        slider->value -= TSLIDER_STEP_COARSE;
+        if (slider->value < slider->min_value) {
+            slider->value = slider->min_value;
+        }
+        taken |= PAD_LEFT;
+    } else if (pad->repeated & PAD_DOWN) {
+        slider->waitFrames = 0;
+        slider->value -= TSLIDER_STEP_FINE;
+        if (slider->value < slider->min_value) {
+            slider->value = slider->min_value;
+        }
+        taken |= PAD_DOWN;
+    }
+    if (pad->repeated & PAD_RIGHT) {
+        slider->waitFrames = 0;
+        slider->value += TSLIDER_STEP_COARSE;
+        if (slider->max_value < slider->value) {
+            slider->value = slider->max_value;
+        }
+        taken |= PAD_RIGHT;
+    } else if (pad->repeated & PAD_UP) {
+        slider->waitFrames = 0;
+        slider->value += TSLIDER_STEP_FINE;
+        if (slider->max_value < slider->value) {
+            slider->value = slider->max_value;
+        }
+        taken |= PAD_UP;
+    }
+    return taken;
 }
 
 /* Draws the current value as full-width digits, indented by the digit cells it does not use. */
