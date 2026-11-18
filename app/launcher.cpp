@@ -7,6 +7,7 @@
 #include "input_options.h"
 #include "input_screen.h"
 #include "overrides.h"
+#include "perf_stats.h"
 #include "settings_view.h"
 #include "ui_strings.h"
 
@@ -94,6 +95,8 @@ struct Launcher {
     SavesScreen saves;
     SettingsScreen settings;
     int frames = 0; /* drawn so far */
+    uint64_t memory_checked_ns = 0;  /* watch_memory */
+    uint64_t memory_limit_mib = 512; /* the size that watch_memory reports next */
     /* A conversion asked for on the command line (--launcher-open convert=DISC or render): the
      * launcher starts it on its first frame and quits when it ends, with its outcome as the
      * exit status. */
@@ -665,6 +668,23 @@ void capture_window(ZrContext *render, const std::string &path, int log) {
         zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
 }
 
+/* The launcher needs a few hundred megabytes at most. Its resident memory is read twice a
+ * minute, and a size that passes a limit is logged once per limit, each twice the one before, so
+ * that a growth leaves its trace in the log with the time it took. */
+void watch_memory(Launcher *l) {
+    const uint64_t now = zp_time_ns();
+    if (l->memory_checked_ns != 0 && now - l->memory_checked_ns < 30000000000ull)
+        return;
+    l->memory_checked_ns = now;
+    const uint64_t mib = perf_resident_kib() / 1024;
+    if (mib < l->memory_limit_mib)
+        return;
+    zlog_write(l->log, ZLOG_WARN, "memory: the launcher holds %llu MiB after %llu frames, more than it should",
+               static_cast<unsigned long long>(mib), static_cast<unsigned long long>(l->frames));
+    while (l->memory_limit_mib <= mib)
+        l->memory_limit_mib *= 2;
+}
+
 int start_session(Launcher *l, const ZGameModule *game) {
     std::vector<std::string> strings = {"--game", game->id};
     if (l->args.frame_limit > 0) {
@@ -799,6 +819,13 @@ int app_run_launcher(const AppArgs &args) {
             if (event.type == ZP_EVENT_RESIZED)
                 zr_context_resize(l.render, event.a, event.b);
         }
+        /* Nothing is drawn while the window cannot be seen: it is minimised, or wholly covered. */
+        if (!args.hidden && !zp_window_shown(l.window)) {
+            settle = 0;
+            watch_memory(&l);
+            continue;
+        }
+        watch_memory(&l);
         zr_context_set_overlay(l.render, zdbg_overlay_build(l.overlay));
         ZrFrame *frame = zr_frame_begin(l.render);
         zr_clear(frame, 1, 1, 0x00181410u);
