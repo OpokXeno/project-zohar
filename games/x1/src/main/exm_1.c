@@ -2432,6 +2432,14 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     if (EXM_CheckExCollision(work, position, ExMatrixConstRows(current), &collision)) {
                         const float keep = zstep_decay(0.9f, step);
 
+                        if (step != 1.0f) {
+                            /* The push out of the collider is one of a whole logic frame: a part
+                             * of one pushes by its share, so that the joint settles in the same
+                             * place however many poses a logic frame has. */
+                            collision.correction[0] *= step;
+                            collision.correction[1] *= step;
+                            collision.correction[2] *= step;
+                        }
                         position[0] =
                             (position[0] - previousPosition[0]) * keep + collision.correction[0] + previousPosition[0];
                         position[1] += collision.correction[1];

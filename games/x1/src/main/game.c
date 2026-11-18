@@ -2028,7 +2028,6 @@ void x1_Game(void) {
             if (sFieldFreeze && !x1_Step.tick) {
                 x1_Step.dt = 0.0f;
                 x1_StepSince = 0.0f;
-                x1_StepPhase = 0.0f;
                 x1_StepFrameDt = 0.0f;
             } else if (sFieldFreeze) {
                 /* The piece that starts a logic frame then takes the whole of it, as at the
@@ -2132,7 +2131,7 @@ static void GameCfPiece(void) {
         x1_GameLoopState.camera_callback != 0) {
         x1_GameLoopState.camera_callback();
     }
-    x1_ACT_stepMotion(x1_StepPhase);
+    x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
     /* What the logic frame's own code draws is drawn again on a frame that has no logic frame. */
     if (!x1_StepDrawTick && x1_GameLoopState.kind == GAME_MODE_CF_MAIN) {
         x1_GameRadarDrawAgain();

@@ -32,8 +32,8 @@ void x1_ACT_setMotion(Actor *x1_actor, int motionId);
 void x1_ACT_updateMotion(Actor *x1_actor);
 /* A logic frame begins: the poses produced since the last one are forgotten. */
 void x1_ACT_stepLogicFrame(void);
-/* Produces the actors' poses phase logic frames after the last logic frame's update. */
-void x1_ACT_stepMotion(float phase);
+/* Produces the actors' poses for a picture that shows the part `reached` of the logic frame. */
+void x1_ACT_stepMotion(float reached);
 /* A developer's check of the drawn poses with time frozen, after the actors' draw. */
 void x1_ACT_stepAuditDraw(void);
 void x1_ACT_initExMotion(Actor *target, unsigned int slot, void *motion);

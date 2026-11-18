@@ -587,6 +587,29 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
     }
 }
 
+/*
+ * The moment of a motion that a picture shows. The update of a logic frame produces the pose of
+ * the clock's frame, and the picture of that logic frame's end shows it beside the positions of
+ * that end. A picture that shows the part `reached` of the logic frame (0 to 1) shows the
+ * motion that much short of it: frame - speed * (1 - reached), taken round a loop's seam. At
+ * reached 1 it is the clock's frame itself.
+ */
+static float ACT_poseMoment(float frame, float speed, float reached, unsigned int clockFlags, float reverseLimit,
+                            float forwardLimit) {
+    float moment;
+
+    if (reached == 1.0f) {
+        return frame;
+    }
+    moment = frame - speed * (1.0f - reached);
+    if (speed >= 0.0f && moment < reverseLimit) {
+        moment = (clockFlags & 8) && forwardLimit > reverseLimit ? forwardLimit - (reverseLimit - moment) : reverseLimit;
+    } else if (speed < 0.0f && moment > forwardLimit) {
+        moment = (clockFlags & 8) && forwardLimit > reverseLimit ? reverseLimit + (moment - forwardLimit) : forwardLimit;
+    }
+    return moment;
+}
+
 /* What the update of a logic frame produced an actor's pose from, so that the frames between two
  * logic frames can produce the pose of their own moment: the same motion, further along. */
 typedef struct ActorPoseRecord {
@@ -595,6 +618,7 @@ typedef struct ActorPoseRecord {
     unsigned int slotFlags;
     unsigned int animFlags;
     float frame;
+    float reverseLimit, forwardLimit;
     float speed;
     void *animData;
     Vector4 rootTranslation;
@@ -618,7 +642,7 @@ void x1_ACT_stepLogicFrame(void) {
     }
 }
 
-static void ACT_poseMotionSub(Actor *x1_actor, float phase) {
+static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
     ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
     void *matrices = x1_actor->jointMatrices;
     void *model = x1_actor->modelResource;
@@ -639,7 +663,10 @@ static void ACT_poseMotionSub(Actor *x1_actor, float phase) {
         record->rootTranslation = x1_actor->rootTranslation;
         record->posed = 1;
     }
-    ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->frame + record->speed * phase, 0);
+    ACT_producePose(x1_actor, record->slotFlags, record->animFlags,
+                    ACT_poseMoment(record->frame, record->speed, reached, record->animFlags, record->reverseLimit,
+                                   record->forwardLimit),
+                    0);
 }
 
 /*
@@ -664,7 +691,7 @@ static void ACT_auditPose(Actor *x1_actor) {
     x1_StepSince = 0.0f;
     x1_Step.dt = 0.0f;
     x1_Step.tick = 0;
-    ACT_poseMotionSub(x1_actor, 0.0f);
+    ACT_poseMotionSub(x1_actor, x1_StepPhase);
     x1_StepSince = since;
     x1_Step = piece;
     for (word = 0; word < sizeof(Actor) / 4; word++) {
@@ -824,11 +851,11 @@ static void ACT_auditPoses(void) {
 }
 
 /*
- * Produces the pose of every actor whose motion the last logic frame updated, phase logic
- * frames after that update: the motion's clock stays the logic's, and the pose is read from the
- * motion at the moment of the frame being drawn.
+ * Produces the pose of every actor whose motion the last logic frame updated, for a picture
+ * that shows the part `reached` of the logic frame: the motion's clock stays the logic's, and
+ * the pose is read from the motion at the moment of the frame being drawn (ACT_poseMoment).
  */
-void x1_ACT_stepMotion(float phase) {
+void x1_ACT_stepMotion(float reached) {
     int index;
 
     if (x1_step_audit_mode()) {
@@ -842,11 +869,11 @@ void x1_ACT_stepMotion(float phase) {
         if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid) {
             continue;
         }
-        ACT_poseMotionSub(root, phase);
+        ACT_poseMotionSub(root, reached);
         if (root->childCount > 0) {
             if ((root->flags & 0x1000) == 0) {
                 for (childIndex = 0; childIndex < root->childCount; childIndex++) {
-                    ACT_poseMotionSub(root->children[childIndex], phase);
+                    ACT_poseMotionSub(root->children[childIndex], reached);
                 }
             } else {
                 for (childIndex = 0; childIndex < root->childCount; childIndex++) {
@@ -913,7 +940,13 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->frame = slot->frame;
         record->speed = slot->speed;
         record->animFlags = slot->flags;
-        ACT_producePose(x1_actor, slotFlags, slot->flags, slot->frame, (slotFlags & 0x10000) != 0);
+        record->reverseLimit = slot->reverseLimit;
+        record->forwardLimit = slot->forwardLimit;
+        /* The piece that starts the logic frame reaches its own length of it. */
+        ACT_producePose(x1_actor, slotFlags, slot->flags,
+                        ACT_poseMoment(slot->frame, slot->speed, x1_Step.dt, slot->flags, slot->reverseLimit,
+                                       slot->forwardLimit),
+                        (slotFlags & 0x10000) != 0);
         record->animData = animation->animData;
         record->posed = 0;
         record->valid = 1;
