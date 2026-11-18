@@ -151,6 +151,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         NAME.normal.png (the world normal's x, y, z from -1 to 1 as 0\n"
                      "                         to 254, black for none), NAME.base.png (the color before\n"
                      "                         light), NAME.id.png (a color per object, black for none)\n"
+                     "  --picture-hashes FILE  write one line per frame to FILE: the frames drawn, the logic frames\n"
+                     "                         and a hash of the game picture, to find where two runs part or\n"
+                     "                         which frames repeat the picture before them\n"
                      "  --state-hash           print at exit one line with the frame count, a hash of the last\n"
                      "                         picture and a hash of the game memory, to compare runs\n"
                      "  --game-arg KEY=VALUE   an argument for the game itself, may be given several times (the\n"
@@ -271,6 +274,8 @@ int main(int argc, char **argv) {
             args.audio_out = value();
         else if (!std::strcmp(argv[i], "--state-hash"))
             args.state_hash = true;
+        else if (!std::strcmp(argv[i], "--picture-hashes"))
+            args.picture_hashes = value();
         else if (!std::strcmp(argv[i], "--game-arg"))
             args.game_args.push_back(value());
         else if (!std::strcmp(argv[i], "--report"))

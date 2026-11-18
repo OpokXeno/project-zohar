@@ -104,6 +104,7 @@ struct Session {
     bool unfocused = false; /* the window lost the focus and has not had it back */
     /* The window is one a person looks at: pictures are presented only while it can be seen. */
     bool follow_window = false;
+    FILE *picture_hashes = nullptr; /* --picture-hashes */
     PerfStats *stats = nullptr; /* the statistics line and the Performance panel */
     uint64_t session_start_ns = 0;
 };
@@ -572,6 +573,13 @@ bool service(void *user) {
     /* Captures of the game target, for checking a run by its pictures. */
     if (!s->capture_path.empty())
         take_captures(s, zr_context_submitted(s->render));
+    if (s->picture_hashes) {
+        std::vector<uint8_t> rgba = read_game_picture(s->render).rgba;
+        std::fprintf(s->picture_hashes, "%llu %llu %016llx\n",
+                     static_cast<unsigned long long>(zr_context_submitted(s->render)),
+                     static_cast<unsigned long long>(zrt_clock_frame_count()),
+                     static_cast<unsigned long long>(XXH3_64bits(rgba.data(), rgba.size())));
+    }
     /* A change of a setting, from the settings page or a key, reaches the file at once. */
     settings_autosave_flush(s->autosave);
     /* The game's logic reads the pads once per logic frame: they are latched for the frames
@@ -615,6 +623,8 @@ int app_run_session(const AppArgs &args) {
     /* The extra outputs are a picture for tests, not for a session a person watches. */
     s.capture_outputs = args.capture_outputs && args.hidden;
     s.follow_window = !args.hidden;
+    if (!args.picture_hashes.empty())
+        s.picture_hashes = std::fopen(args.picture_hashes.c_str(), "w");
     for (int frame : args.capture_frames)
         if (frame >= 0)
             s.capture_frames.push_back(static_cast<uint64_t>(frame));

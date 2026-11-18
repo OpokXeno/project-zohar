@@ -2350,7 +2350,11 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                         position[1] -= parameters->gravity * push[1];
                     }
                     if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
-                        x1_EXM_GetWindPower(position, work, blown);
+                        /* The wind writes only what it moves, so it starts from the joint. */
+                        blown[0] = position[0];
+                        blown[1] = position[1];
+                        blown[2] = position[2];
+                        x1_EXM_GetWindPower(blown, work, position);
                         position[0] += (blown[0] - position[0]) * push[0];
                         position[1] += (blown[1] - position[1]) * push[1];
                         position[2] += (blown[2] - position[2]) * push[2];
@@ -2404,10 +2408,15 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     float weightedX;
                     float weightedY;
                     float weightedZ;
-                    response = zstep_blend(parameters->length_response, step) / distance;
-                    weightedX = response * difference.x;
-                    weightedY = response * difference.y;
-                    weightedZ = response * difference.z;
+                    float pullLength;
+
+                    /* The code after the joints reads this value as the last joint left it, so
+                     * it keeps the original's, and the part of a logic frame gets its own. */
+                    response = parameters->length_response / distance;
+                    pullLength = step == 1.0f ? response : zstep_blend(parameters->length_response, step) / distance;
+                    weightedX = pullLength * difference.x;
+                    weightedY = pullLength * difference.y;
+                    weightedZ = pullLength * difference.z;
                     position[0] += weightedX * (state->translation.x * current->elements[3] - distance);
                     position[1] += weightedY * (state->translation.x * current->elements[7] - distance);
                     position[2] += weightedZ * (state->translation.x * current->elements[11] - distance);

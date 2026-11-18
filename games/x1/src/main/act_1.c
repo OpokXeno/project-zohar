@@ -385,6 +385,7 @@ void x1_ACT_draw(void) {
         remaining -= 1;
         x1_cursor += 1;
     } while (remaining >= 0);
+    x1_ACT_stepAuditDraw();
 }
 
 /*

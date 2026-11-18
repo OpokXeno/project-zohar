@@ -1325,6 +1325,7 @@ static int sFieldFrameSleep;
 static void GameCfPiece(void);
 /* The length of the piece that the field loop advanced last, 1 after a loop of whole frames. */
 static float sFieldPieceBefore = 1.0f;
+static int sFieldFreeze = -1; /* X1_STEP_FREEZE */
 
 void x1_GameDrawSync(void) {
     /* What these advance per logic frame runs when one began in the frame being drawn. */
@@ -2015,6 +2016,25 @@ void x1_Game(void) {
             x1_Step = pieces[piece];
             x1_StepSince = sFieldPieceBefore;
             sFieldPieceBefore = x1_Step.dt;
+            /* A developer's check (the environment variable X1_STEP_FREEZE): no time goes by on a
+             * piece that starts no logic frame, so a frame made of such pieces must show the
+             * picture before it. A picture that differs points at something that advances once
+             * per piece or per drawn frame instead of by the time gone by. */
+            if (sFieldFreeze < 0) {
+                sFieldFreeze = getenv("X1_STEP_FREEZE") != 0;
+            }
+            if (sFieldFreeze && !x1_Step.tick) {
+                x1_Step.dt = 0.0f;
+                x1_StepSince = 0.0f;
+                x1_StepPhase = 0.0f;
+                x1_StepFrameDt = 0.0f;
+            } else if (sFieldFreeze) {
+                /* The piece that starts a logic frame then takes the whole of it, as at the
+                 * original rate. */
+                x1_Step.dt = 1.0f;
+                x1_StepSince = 1.0f;
+                x1_StepFrameDt = 1.0f;
+            }
             if (!x1_Step.tick) {
                 GameCfPiece();
                 x1_StepPhase += x1_Step.dt;

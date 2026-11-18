@@ -1,3 +1,7 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include "zohar/zmem.h"
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "x1_console_float.h"
 #include "act_1.h"
@@ -472,9 +476,10 @@ static inline void ACT_runQueuedMotion(Actor *x1_actor, ActorAnimSlot *queue) {
  * Produces an actor's joints for one moment of its motion: rebuilds the root matrix from the
  * actor's transform, sets up the joint layer (blending from the previous pose while the slot
  * blends) and runs the joint production at poseFrame. slotFlags are the slot's flags as they
- * were when the logic frame's update began.
+ * were when the logic frame's update began, and animFlags as they were when it produced its pose.
  */
-static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, float poseFrame, int swapBuffers) {
+static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned int animFlags, float poseFrame,
+                            int swapBuffers) {
     ActorAnimationState *animation = &x1_actor->animation;
     ActorAnimSlot *slot = &animation->slot;
     unsigned int flags;
@@ -510,7 +515,7 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, float poseF
         }
     }
     x1_FCV2_setStep(slot->speed);
-    x1_JNT_animSetFlags(slot->flags);
+    x1_JNT_animSetFlags(animFlags);
     /* Blends from the previous pose while the slot has flag 2 and the actor is not paused; otherwise uses the plain
      * flags. */
     if ((slotFlags & 2) != 0 && x1_actor->pauseCounter == 0) {
@@ -576,7 +581,7 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, float poseF
     if ((x1_actor->jointProducer.pending_output & 0x10) != 0) {
         x1_actor->flags |= 0x2000;
     }
-    flags = slot->flags;
+    flags = animFlags;
     if ((flags & 0x10000000) != 0 && (x1_actor->jointProducer.pending_output & 0x40) != 0) {
         x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
     }
@@ -588,6 +593,7 @@ typedef struct ActorPoseRecord {
     unsigned char valid;
     unsigned char posed; /* a pose of a later moment replaced the update's since */
     unsigned int slotFlags;
+    unsigned int animFlags;
     float frame;
     float speed;
     void *animData;
@@ -633,7 +639,196 @@ static void ACT_poseMotionSub(Actor *x1_actor, float phase) {
         record->rootTranslation = x1_actor->rootTranslation;
         record->posed = 1;
     }
-    ACT_producePose(x1_actor, record->slotFlags, record->frame + record->speed * phase, 0);
+    ACT_producePose(x1_actor, record->slotFlags, record->animFlags, record->frame + record->speed * phase, 0);
+}
+
+/*
+ * The check of a developer (the environment variable X1_STEP_AUDIT): produces each actor's pose
+ * once more for the moment of the logic frame's own pose, with no time gone by since it. Nothing
+ * of the actor's record may change then. A word that does change belongs to something that
+ * advances once per pose instead of by the time between poses, and is reported once, with its
+ * offset in the record.
+ */
+static void ACT_auditPose(Actor *x1_actor) {
+    static unsigned char reported[sizeof(Actor) / 4 + 1];
+    static Actor before;
+    ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
+    const float since = x1_StepSince;
+    const ZstepPiece piece = x1_Step;
+    unsigned int word;
+
+    if (!record->valid || x1_actor->inUseId == 0 || x1_actor->animation.animData != record->animData) {
+        return;
+    }
+    memcpy(&before, x1_actor, sizeof(Actor));
+    x1_StepSince = 0.0f;
+    x1_Step.dt = 0.0f;
+    x1_Step.tick = 0;
+    ACT_poseMotionSub(x1_actor, 0.0f);
+    x1_StepSince = since;
+    x1_Step = piece;
+    for (word = 0; word < sizeof(Actor) / 4; word++) {
+        unsigned int old_value, new_value;
+
+        memcpy(&old_value, (const char *)&before + word * 4, 4);
+        memcpy(&new_value, (const char *)x1_actor + word * 4, 4);
+        if (old_value != new_value && !reported[word]) {
+            reported[word] = 1;
+            fprintf(stderr, "step audit: actor %d (%s) word +0x%x changed with no time gone by: %08x -> %08x (%g -> %g)\n",
+                    (int)(x1_actor - sActors), x1_actor->modelResource ? actModelName(x1_actor->modelResource) : "?",
+                    word * 4, old_value, new_value, (double)*(float *)&old_value, (double)*(float *)&new_value);
+        }
+    }
+}
+
+/*
+ * The check of the drawn poses, with time frozen (X1_STEP_FREEZE): after the actors are drawn,
+ * each actor's joint matrices must be what they were after the draw before, on a frame that
+ * starts no logic frame. The first matrix that differs is reported once per actor.
+ */
+void x1_ACT_stepAuditDraw(void) {
+    static int on = -1;
+    static unsigned char *copies[ACTOR_COUNT];
+    static size_t sizes[ACTOR_COUNT];
+    static unsigned char reported[ACTOR_COUNT];
+    int index;
+
+    if (on < 0) {
+        on = getenv("X1_STEP_FREEZE") != 0;
+    }
+    if (!on) {
+        return;
+    }
+    for (index = 0; index < ACTOR_COUNT; index++) {
+        Actor *actor = &sActors[index];
+        const unsigned char *block;
+        size_t size;
+
+        if (actor->inUseId == 0 || actor->jointMatrices == 0) {
+            sizes[index] = 0;
+            continue;
+        }
+        block = (const unsigned char *)actor->jointMatrices;
+        size = zmem_block_size(block) - (size_t)(block - (const unsigned char *)zmem_block_base(block));
+        if (size > 64 * 256) {
+            size = 64 * 256;
+        }
+        if (!x1_StepDrawTick && sizes[index] == size && !reported[index] && memcmp(copies[index], block, size) != 0) {
+            size_t at;
+
+            for (at = 0; at + 4 <= size && memcmp(copies[index] + at, block + at, 4) == 0; at += 4) {
+            }
+            {
+                size_t m;
+
+                fprintf(stderr, "step audit: actor %d matrices that differ:", index);
+                for (m = 0; m * 64 + 64 <= size; m++) {
+                    if (memcmp(copies[index] + m * 64, block + m * 64, 64) != 0) {
+                        fprintf(stderr, " %zu", m);
+                    }
+                }
+                fprintf(stderr, "\n");
+            }
+            reported[index] = 1;
+            fprintf(stderr, "step audit: drawn matrices of actor %d (%s, parent %d) differ at matrix %zu word %zu: %g -> %g\n",
+                    index, actor->modelResource ? actModelName(actor->modelResource) : "?",
+                    actor->parent ? (int)(actor->parent - sActors) : -1, at / 64, at % 64 / 4,
+                    (double)*(const float *)(copies[index] + at), (double)*(const float *)(block + at));
+        }
+        if (sizes[index] != size) {
+            copies[index] = (unsigned char *)realloc(copies[index], size);
+            sizes[index] = size;
+        }
+        memcpy(copies[index], block, size);
+    }
+}
+
+/* The audit's pass over every actor that has a pose. */
+static void ACT_auditPass(void) {
+    int index;
+
+    for (index = 0; index < ACTOR_COUNT; index++) {
+        Actor *root = &sActors[index];
+        int childIndex;
+
+        if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid) {
+            continue;
+        }
+        ACT_auditPose(root);
+        for (childIndex = 0; childIndex < root->childCount; childIndex++) {
+            ACT_auditPose(root->children[childIndex]);
+        }
+    }
+}
+
+/*
+ * The audit of a piece: two passes of poses with no time gone by. The first compares each
+ * actor's record. Between the first and the second the whole game memory must stay as it is,
+ * and every allocation that does not is reported once, with the first offset that changed.
+ */
+static void ACT_auditPoses(void) {
+    static unsigned char *snapshot;
+    static size_t snapshot_size;
+    static void *reported[256];
+    static int reported_count;
+    const unsigned char *base = (const unsigned char *)zmem_range_base();
+    ZmemInfo info;
+    size_t at;
+
+    static unsigned int pieces;
+
+    /* The copy of the game memory is heavy: one piece in sixteen takes it. */
+    if ((pieces++ & 15) != 0) {
+        ACT_auditPass();
+        return;
+    }
+    /* X1_STEP_AUDIT=2 compares the logic frame's own poses with the first pass instead. */
+    if (getenv("X1_STEP_AUDIT")[0] != '2') {
+        ACT_auditPass();
+    }
+    zmem_info(&info);
+    if (snapshot_size < info.committed_bytes) {
+        snapshot = (unsigned char *)realloc(snapshot, info.committed_bytes);
+        snapshot_size = info.committed_bytes;
+    }
+    memcpy(snapshot, base, info.committed_bytes);
+    ACT_auditPass();
+    for (at = 0; at + 8 <= info.committed_bytes; at += 8) {
+        void *block;
+        int known;
+
+        if (memcmp(snapshot + at, base + at, 8) == 0) {
+            continue;
+        }
+        block = zmem_block_base(base + at);
+        for (known = 0; known < reported_count && reported[known] != block; known++) {
+        }
+        if (known == reported_count && reported_count < 256) {
+            unsigned int old_value, new_value;
+
+            reported[reported_count++] = block;
+            memcpy(&old_value, snapshot + at, 4);
+            memcpy(&new_value, base + at, 4);
+            {
+                int owner;
+                const char *name = "?";
+
+                for (owner = 0; owner < ACTOR_COUNT; owner++) {
+                    if (sActors[owner].inUseId != 0 && sActors[owner].jointMatrices != 0 &&
+                        zmem_block_base(sActors[owner].jointMatrices) == block && sActors[owner].modelResource) {
+                        name = actModelName(sActors[owner].modelResource);
+                    }
+                }
+                fprintf(stderr,
+                        "step audit: game memory block of %zu bytes (matrices of %s) changed at +0x%zx (matrix %zu word %zu) with no time gone by: %08x -> %08x (%g -> %g)\n",
+                        zmem_block_size(base + at), name,
+                        block ? (size_t)(base + at - (const unsigned char *)block) : at,
+                        block ? (size_t)(base + at - (const unsigned char *)block) / 64 : 0,
+                        block ? (size_t)(base + at - (const unsigned char *)block) % 64 / 4 : 0, old_value, new_value,
+                        (double)*(float *)&old_value, (double)*(float *)&new_value);
+            }
+        }
+    }
 }
 
 /*
@@ -642,7 +837,15 @@ static void ACT_poseMotionSub(Actor *x1_actor, float phase) {
  * motion at the moment of the frame being drawn.
  */
 void x1_ACT_stepMotion(float phase) {
+    static int audit = -1;
     int index;
+
+    if (audit < 0) {
+        audit = getenv("X1_STEP_AUDIT") != 0;
+    }
+    if (audit) {
+        ACT_auditPoses();
+    }
 
     for (index = 0; index < ACTOR_COUNT; index++) {
         Actor *root = &sActors[index];
@@ -721,7 +924,8 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->slotFlags = slotFlags;
         record->frame = slot->frame;
         record->speed = slot->speed;
-        ACT_producePose(x1_actor, slotFlags, slot->frame, (slotFlags & 0x10000) != 0);
+        record->animFlags = slot->flags;
+        ACT_producePose(x1_actor, slotFlags, slot->flags, slot->frame, (slotFlags & 0x10000) != 0);
         record->animData = animation->animData;
         record->posed = 0;
         record->valid = 1;

@@ -34,6 +34,8 @@ void x1_ACT_updateMotion(Actor *x1_actor);
 void x1_ACT_stepLogicFrame(void);
 /* Produces the actors' poses phase logic frames after the last logic frame's update. */
 void x1_ACT_stepMotion(float phase);
+/* A developer's check of the drawn poses with time frozen, after the actors' draw. */
+void x1_ACT_stepAuditDraw(void);
 void x1_ACT_initExMotion(Actor *target, unsigned int slot, void *motion);
 void x1_ACT_loadMotion(Actor *x1_actor, int id, int bank);
 void x1_ACT_loadResource(Actor *x1_actor, int resourceId);
