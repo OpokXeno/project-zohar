@@ -3119,6 +3119,12 @@ int x1_dataPadRead(int padNo) {
     return value;
 }
 
+/* The battle's menus take their buttons once per drawn frame from the frame pad: not at the
+ * original rate, in virtual-pad mode or while the port's battle pilot plays. */
+int x1_dataPadFrameMode(void) {
+    return zstep_active() && padMode == 0 && !x1_battle_pilot_enabled();
+}
+
 /*
  * The same words for the battle's menus, which handle their buttons once per drawn frame: from
  * the frame pad, whose presses count in the frame they are made in (dataPadRead's pad also
@@ -3127,7 +3133,7 @@ int x1_dataPadRead(int padNo) {
  * on the piece that starts one, and none on the others.
  */
 int x1_dataPadReadFrame(int padNo) {
-    if (!zstep_active() || padMode != 0 || x1_battle_pilot_enabled()) {
+    if (!x1_dataPadFrameMode()) {
         return x1_Step.tick ? x1_dataPadRead(padNo) : 0;
     }
     switch (padNo) {

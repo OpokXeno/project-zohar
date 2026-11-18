@@ -175,28 +175,84 @@ void x1_eBattleWinClose(void *window) {
 }
 
 /*
+ * The pressed directions that the list cursors test before they wrap round: the logic frame's
+ * pad, or those of the drawn frame for a list that takes its buttons once per drawn frame
+ * (eBattleWinFrameSelect sets them while it moves the cursor).
+ */
+static int sWrapPressed = -1;
+
+static unsigned short WindowSPWrapPressed(void) {
+    return sWrapPressed >= 0 ? (unsigned short)sWrapPressed : x1_PadData.half_32;
+}
+
+/* The command window's cursor: moves it with input when handle is set, and shows the description
+ * of the selected command. Returns the selection, -1 for none. */
+static int eBattleWinSelect(unsigned short input, int handle) {
+    int selection = -1;
+    int mode = x1_BW->mode;
+    BattleWinCommand *command;
+    WindowSPCursor *list = &x1_BW->list;
+
+    if (mode >= -1 && mode < 2) {
+        if (handle) {
+            selection = x1_WindowSPSelect(list, input);
+        } else if (list->items != 0 && list->item_count != 0 && list->state == 3) {
+            /* What WindowSPSelect would return without moving the cursor. */
+            selection = list->selected_index;
+        }
+        if (selection >= 0) {
+            command = x1_BW->commands + selection;
+            x1_BW->message.text = command->description;
+        }
+    }
+    return selection;
+}
+
+static void eBattleWinMainWith(BattleWinTask *task, unsigned short input, unsigned short pressed, int handle);
+
+/*
  * Runs one frame of the command window. While mode is not -1, it reads the
  * pad selection into the task and updates the windows; otherwise it passes
  * mode to the task as the selection.
  */
 void x1_eBattleWinMain(BattleWinTask *task) {
+    eBattleWinMainWith(task, x1_PadData.half_34, x1_PadData.half_2a, 1);
+}
+
+/*
+ * The command window for a list that takes its buttons once per drawn frame: on the frame that
+ * holds a logic frame's start, the frame's repeated directions (input), pressed directions
+ * (wrap_pressed) and pressed buttons move the cursor (unless handle is 0: a choice made before
+ * waits for the logic), then the window is printed as the frames before left it.
+ */
+void x1_eBattleWinMainFrame(BattleWinTask *task, int input, int wrap_pressed, int pressed, int handle) {
+    sWrapPressed = wrap_pressed & 0xffff;
+    eBattleWinMainWith(task, (unsigned short)input, (unsigned short)pressed, handle);
+    sWrapPressed = -1;
+}
+
+/* The command window's cursor on a drawn frame that holds no logic frame's start: moved with the
+ * frame's buttons, nothing printed. Returns the selection, -1 for none. */
+int x1_eBattleWinFrameSelect(int input, int wrap_pressed) {
+    int selection;
+
+    if (x1_BW->mode == -1) {
+        return -1;
+    }
+    sWrapPressed = wrap_pressed & 0xffff;
+    selection = eBattleWinSelect((unsigned short)input, 1);
+    sWrapPressed = -1;
+    return selection;
+}
+
+static void eBattleWinMainWith(BattleWinTask *task, unsigned short input, unsigned short pressed, int handle) {
     int selection = -1;
     int mode = x1_BW->mode;
-    BattleWinCommand *command;
-    unsigned short input = x1_PadData.half_34;
 
     if (mode != -1) {
-        if (mode >= -1) {
-            if (mode < 2) {
-                selection = x1_WindowSPSelect(&x1_BW->list, input);
-                if (selection >= 0) {
-                    command = x1_BW->commands + selection;
-                    x1_BW->message.text = command->description;
-                }
-            }
-        }
+        selection = eBattleWinSelect(input, handle);
         task->selection = selection;
-        task->buttons = x1_PadData.half_2a;
+        task->buttons = pressed;
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_WindowSPMain(&x1_BW->list);
         x1_BW->list.window.ribbon_initialized = 1;
@@ -1061,7 +1117,7 @@ void x1_subMWControlType00(WindowSPCursor *list) {
     if (list->buttons & PAD_UP) {
         list->selected_index--;
         if (list->selected_index < 0) {
-            if (x1_PadData.half_32 & PAD_UP) {
+            if (WindowSPWrapPressed() & PAD_UP) {
                 list->selected_index = list->item_count - 1;
                 list->visible_bottom = list->visible_rows - 1;
                 list->current_row = list->max_scroll;
@@ -1081,7 +1137,7 @@ void x1_subMWControlType00(WindowSPCursor *list) {
     if (list->buttons & PAD_DOWN) {
         list->selected_index++;
         if (list->item_count - 1 < list->selected_index) {
-            if (x1_PadData.half_32 & PAD_DOWN) {
+            if (WindowSPWrapPressed() & PAD_DOWN) {
                 list->selected_index = 0;
                 list->visible_bottom = 0;
                 list->current_row = 0;
@@ -1108,7 +1164,7 @@ void x1_subMWControlType01(WindowSPCursor *list) {
     if (list->buttons & PAD_LEFT) {
         list->selected_index--;
         if (list->selected_index < 0) {
-            if (x1_PadData.half_32 & PAD_LEFT) {
+            if (WindowSPWrapPressed() & PAD_LEFT) {
                 list->selected_index = list->item_count - 1;
                 list->current_row = list->max_scroll;
                 list->visible_bottom = list->visible_rows - 1;
@@ -1133,7 +1189,7 @@ void x1_subMWControlType01(WindowSPCursor *list) {
     if (list->buttons & PAD_RIGHT) {
         list->selected_index++;
         if (list->item_count - 1 < list->selected_index) {
-            if (x1_PadData.half_32 & PAD_RIGHT) {
+            if (WindowSPWrapPressed() & PAD_RIGHT) {
                 list->selected_index = 0;
                 list->current_row = 0;
                 list->visible_bottom = 0;
@@ -1161,7 +1217,7 @@ void x1_subMWControlType01(WindowSPCursor *list) {
     if (list->buttons & PAD_UP) {
         list->selected_index -= list->visible_cols;
         if (list->selected_index < 0) {
-            if (x1_PadData.half_32 & PAD_UP) {
+            if (WindowSPWrapPressed() & PAD_UP) {
                 if ((list->item_count - 1) % 2 != 0) {
                     list->selected_index = list->item_count + list->selected_index;
                 } else {
@@ -1187,7 +1243,7 @@ void x1_subMWControlType01(WindowSPCursor *list) {
         list->selected_index += list->visible_cols;
         if (list->item_count - 1 < list->selected_index) {
             if ((list->item_count - 1) % 2 != 0) {
-                if (x1_PadData.half_32 & PAD_DOWN) {
+                if (WindowSPWrapPressed() & PAD_DOWN) {
                     list->visible_bottom = 0;
                     list->selected_index -= list->item_count;
                     list->current_row = 0;
@@ -1196,7 +1252,7 @@ void x1_subMWControlType01(WindowSPCursor *list) {
                     list->selected_index -= list->visible_cols;
                 }
             } else if (list->item_count != list->selected_index) {
-                if (x1_PadData.half_32 & PAD_DOWN) {
+                if (WindowSPWrapPressed() & PAD_DOWN) {
                     list->selected_index = 0;
                     list->visible_bottom = 0;
                     list->current_row = 0;

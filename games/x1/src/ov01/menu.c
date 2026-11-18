@@ -19,6 +19,7 @@
 #include "zohar/zr.h"
 #include "x1_text.h"
 #include "main/xgl_thread.h"
+#include "main/xgl_pad.h"
 
 /* The pad's direction bits: PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT. */
 #define PAD_DPAD_MASK 0xF000
@@ -305,6 +306,11 @@ static MenuBattleWin ethWin;
 static MenuBattleWin itmWin;
 /* The ether or the item window is open: the logic draws it, once per logic frame. */
 static int menuWinOpen;
+/* The list window that is open. */
+static MenuBattleWin *menuWinCurrent;
+/* The buttons a list window took on drawn frames without a logic frame's start, kept until the
+ * logic reads them (menuListResultFrame). */
+static int menuListLatched;
 
 extern unsigned int x1_objSerialGet(const void *task);
 
@@ -823,6 +829,8 @@ void x1_menuOpenEth(BattleUnit *unit) {
     ethWin.unk0C = 0;
     x1_eBattleWinOpen(&ethWin);
     menuWinOpen = 1;
+    menuWinCurrent = &ethWin;
+    menuListLatched = 0;
     x1_sndSysSePlay(7);
 }
 
@@ -835,6 +843,77 @@ void x1_menuCloseEth(void) {
 }
 
 void x1_eBattleWinMain(void *window);
+extern int x1_dataPadFrameMode(void);
+extern void x1_eBattleWinMainFrame(void *window, int input, int wrap_pressed, int pressed, int handle);
+extern int x1_eBattleWinFrameSelect(int input, int wrap_pressed);
+
+/*
+ * The list windows take their buttons once per drawn frame when the frame pads serve the menus
+ * (dataPadFrameMode). On a drawn frame without a logic frame's start, x1_menuListFrame moves the
+ * cursor with the frame's buttons, plays the sounds of a choice and keeps the pressed buttons
+ * for the logic. On the frame of a logic frame's start, menuListResultFrame takes that frame's
+ * buttons, hands the logic the kept ones with them and prints the window. After a choice
+ * (circle, cross or triangle) the window waits for the logic: the cursor stays where it was
+ * chosen and further presses wait for the next logic frame. A press is handled once: the
+ * windows read only the frame pads, never the logic frame's pad, which carries the presses made
+ * between two logic frames.
+ */
+#define MENU_LIST_CHOICE (PAD_CIRCLE | PAD_CROSS | PAD_TRIANGLE)
+
+/* The sound of a choice in a list window, as the results play it. */
+static void menuListSound(MenuBattleWin *win, int selection, int buttons) {
+    if (selection == -1) {
+        return;
+    }
+    if (buttons & PAD_CIRCLE) {
+        if (win->commands[selection].id != 0) {
+            x1_sndSysSePlay(SE_DECIDE);
+        } else {
+            x1_sndSysSePlay(SE_BUZZER);
+        }
+    } else if (buttons & PAD_CROSS) {
+        x1_sndSysSePlay(SE_CANCEL);
+    }
+}
+
+/* The result of a list window on the frame of a logic frame's start, with the frame pads. */
+static int menuListResultFrame(MenuBattleWin *win, int *id) {
+    const XglPadRecord *pad = &x1_PadFrame[0];
+    int frameButtons = (pad->direction_pressed & ~PAD_DPAD_MASK) | (pad->direction_repeated & PAD_DPAD_MASK);
+    int handle = (menuListLatched & MENU_LIST_CHOICE) == 0;
+    int buttons = menuListLatched | (handle ? frameButtons : 0);
+
+    menuListLatched = 0;
+    win->buttons = buttons;
+    x1_eBattleWinMainFrame(win, pad->direction_repeated, pad->direction_pressed, pad->pressed, handle);
+    if (win->selection == -1) {
+        *id = win->selection;
+    } else {
+        *id = win->commands[win->selection].id;
+        if (handle) {
+            menuListSound(win, win->selection, frameButtons);
+        }
+    }
+    return buttons;
+}
+
+/* A list window's buttons on a drawn frame that holds no logic frame's start. */
+void x1_menuListFrame(void) {
+    const XglPadRecord *pad = &x1_PadFrame[0];
+    int pressed;
+    int selection;
+
+    if (!menuWinOpen || menuWinCurrent == 0 || !x1_dataPadFrameMode()) {
+        return;
+    }
+    if (menuListLatched & MENU_LIST_CHOICE) {
+        return;
+    }
+    selection = x1_eBattleWinFrameSelect(pad->direction_repeated, pad->direction_pressed);
+    pressed = pad->direction_pressed & ~PAD_DPAD_MASK;
+    menuListSound(menuWinCurrent, selection, pressed);
+    menuListLatched |= pressed;
+}
 
 /*
  * The ether window's result: pad 2's direction bits (0xF000) replace pad 1's
@@ -846,6 +925,9 @@ int x1_menuResultEth(int *ethId) {
     int held;
     int buttons;
 
+    if (x1_dataPadFrameMode()) {
+        return menuListResultFrame(&ethWin, ethId);
+    }
     held = x1_dataPadRead(2) & PAD_DPAD_MASK;
     buttons = x1_dataPadRead(1) & ~PAD_DPAD_MASK;
     buttons |= held;
@@ -919,6 +1001,8 @@ void x1_menuOpenItm(BattleUnit *unit) {
     itmWin.unk0C = 0;
     x1_eBattleWinOpen(&itmWin);
     menuWinOpen = 1;
+    menuWinCurrent = &itmWin;
+    menuListLatched = 0;
     x1_sndSysSePlay(7);
 }
 
@@ -933,6 +1017,9 @@ int x1_menuResultItm(int *itmId) {
     int held;
     int buttons;
 
+    if (x1_dataPadFrameMode()) {
+        return menuListResultFrame(&itmWin, itmId);
+    }
     held = x1_dataPadRead(2) & PAD_DPAD_MASK;
     buttons = x1_dataPadRead(1) & ~PAD_DPAD_MASK;
     buttons |= held;

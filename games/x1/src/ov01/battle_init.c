@@ -14,6 +14,7 @@
 #include "x1_boot.h"
 #include "ov01/calc.h"
 #include "ov01/unit_cmd.h"
+#include "main/xgl_thread.h"
 #include "ov01/snd.h"
 #include "ov01/menu.h"
 #include "ov01/gr_gp_init.h"
@@ -5271,6 +5272,55 @@ extern int x1_dataPadRead(int padNo);
  */
 extern void x1_curMove2Pos(CursorObject *x1_cursor, CursorSelectList *list);
 
+extern int x1_dataPadReadFrame(int padNo);
+extern int x1_dataPadFrameMode(void);
+
+/*
+ * The target choice on drawn frames between two logic frames. The logic frame's code rebuilds
+ * the list from the logic's target before it reads the pad (curEnProcInit, curTgtProcInit) and
+ * tells a change by the index it found. When the frame pads serve the menus, x1_curSelFrame moves
+ * the selection with the buttons of a drawn frame that holds no logic frame's start, sends the
+ * cursor and plays the sound there, and keeps what was chosen. The next logic frame's curSel
+ * finds the selection of the logic frame before and the kept one in its list again: it starts
+ * from the first, so it sees the change once, and goes to the second, without the sound, which
+ * was heard. A list that no longer holds the kept choice drops it.
+ */
+typedef struct CursorSelChoice {
+    BattleUnit *unit; /* the unit chosen, in unit mode */
+    int posId;        /* the position id chosen */
+} CursorSelChoice;
+
+static struct {
+    uint64_t frame;          /* the logic frame, plus one, whose curSel ran last */
+    CursorObject *cursor;    /* its cursor and list and its buttons */
+    CursorSelectList *list;
+    int nextMask;
+    int prevMask;
+    CursorSelChoice from;    /* the selection that logic frame left */
+    CursorSelChoice to;      /* the selection the drawn frames since then chose */
+    int pending;
+} curSelFrame;
+
+static CursorSelChoice curSelChoiceAt(const CursorSelectList *list, int index) {
+    CursorSelChoice choice;
+
+    choice.unit = list->posMode ? 0 : list->units[index];
+    choice.posId = list->entries[index];
+    return choice;
+}
+
+/* The index of a choice in the list, or -1. */
+static int curSelChoiceFind(const CursorSelectList *list, const CursorSelChoice *choice) {
+    int i;
+
+    for (i = 0; i < list->count && i < 9; i++) {
+        if (list->posMode ? list->entries[i] == choice->posId : list->units[i] == choice->unit) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 /*
  * Steps the selection in curMove by one entry for nextMask or prevMask,
  * wrapping at both ends. When the entry's position id differs from the cursor's
@@ -5280,9 +5330,25 @@ extern void x1_curMove2Pos(CursorObject *x1_cursor, CursorSelectList *list);
 int x1_curSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, int prevMask) {
     CursorCommandState *state;
     int posId;
+    /* The index a change is told from, and the one the sound is told from. */
+    int soundIdx;
 
     list->prevIdx = list->curIdx;
-    if (x1_dataPadRead(1) & nextMask) {
+    soundIdx = list->prevIdx;
+    if (curSelFrame.pending && curSelFrame.list == list && curSelFrame.frame + 1 == x1_xglStepLogicFrame() + 1) {
+        int from = curSelChoiceFind(list, &curSelFrame.from);
+        int to = curSelChoiceFind(list, &curSelFrame.to);
+
+        if (to >= 0 && list->count > 0) {
+            if (from >= 0) {
+                list->prevIdx = from;
+            }
+            list->curIdx = to;
+            soundIdx = to;
+        }
+    }
+    curSelFrame.pending = 0;
+    if (x1_dataPadReadFrame(1) & nextMask) {
         list->curIdx++;
         if (list->curIdx >= list->count) {
             list->curIdx = 0;
@@ -5299,11 +5365,59 @@ int x1_curSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, int
     if (state->targetPosId != posId) {
         state->targetPosId = posId;
         x1_curMove2Pos(x1_cursor, list);
-        if (list->curIdx != list->prevIdx) {
+        if (list->curIdx != soundIdx) {
             x1_sndSysSePlay(0xA);
         }
     }
+    curSelFrame.frame = x1_xglStepLogicFrame() + 1;
+    curSelFrame.cursor = x1_cursor;
+    curSelFrame.list = list;
+    curSelFrame.nextMask = nextMask;
+    curSelFrame.prevMask = prevMask;
+    if (list->count > 0) {
+        curSelFrame.from = curSelChoiceAt(list, list->curIdx);
+    }
     return list->curIdx;
+}
+
+/* The target choice's buttons on a drawn frame that holds no logic frame's start. */
+void x1_curSelFrame(void) {
+    CursorSelectList *list = curSelFrame.list;
+    CursorObject *x1_cursor = curSelFrame.cursor;
+    CursorCommandState *state;
+    int pressed;
+    int before;
+    int posId;
+
+    /* Only while the logic frame's own code chose with the cursor. */
+    if (!x1_dataPadFrameMode() || list == 0 || curSelFrame.frame != x1_xglStepLogicFrame() + 1 || list->count <= 0) {
+        return;
+    }
+    pressed = x1_dataPadReadFrame(1);
+    before = list->curIdx;
+    if (pressed & curSelFrame.nextMask) {
+        list->curIdx++;
+        if (list->curIdx >= list->count) {
+            list->curIdx = 0;
+        }
+    } else if (pressed & curSelFrame.prevMask) {
+        list->curIdx--;
+        if (list->curIdx < 0) {
+            list->curIdx = list->count - 1;
+        }
+    }
+    if (list->curIdx == before) {
+        return;
+    }
+    curSelFrame.to = curSelChoiceAt(list, list->curIdx);
+    curSelFrame.pending = 1;
+    state = x1_cursor->state;
+    posId = list->entries[list->curIdx];
+    if (state->targetPosId != posId) {
+        state->targetPosId = posId;
+        x1_curMove2Pos(x1_cursor, list);
+    }
+    x1_sndSysSePlay(0xA);
 }
 
 /*

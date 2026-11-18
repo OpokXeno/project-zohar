@@ -120,6 +120,8 @@ extern void x1_menuShowBegin(void);
 extern void x1_menuShowEnd(void);
 extern void x1_objShowBegin(void);
 extern void x1_menuBatFrame(void);
+extern void x1_menuListFrame(void);
+extern void x1_curSelFrame(void);
 
 /* The draw pass of the battle's objects, run as a final callback of the render step. */
 static void battleObjectDrawHook(XglPacket *packet) {
@@ -291,10 +293,13 @@ void x1_battleProc(void) {
         x1_StepDrawTick = pieces[piece_count - 1].tick;
         x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
         battleReached = x1_StepPhase;
-        /* The command menu takes the buttons of a frame without a logic frame's start here, once
-         * per frame: its step takes them on the frame that has one. */
+        /* The command menu, the list windows and the target choice take the buttons of a frame
+         * without a logic frame's start here, once per frame: the logic frame's code takes them
+         * on the frame that has one. */
         if (!x1_StepDrawTick) {
             x1_menuBatFrame();
+            x1_menuListFrame();
+            x1_curSelFrame();
         }
         x1_battleDisp();
         x1_GameSnapShotCheck();
