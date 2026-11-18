@@ -216,7 +216,8 @@ The module registers no settings of its own. The program's display options in `a
 | `video.filter` | `nearest` | `nearest`, `linear`, `sharp` |
 | `video.line_blend` | `off` | `game`, `off`, `on` |
 | `video.vsync` | `on` | `off`, `on`, `adaptive` |
-| `video.frame_limiter` | `true` | At most one present per display field of the game |
+| `video.frame_rate` | `30` | The rate of rendered frames, see [the step service](runtime.md#the-step-service): numbered rates, `display` or `unlimited` |
+| `video.frame_limiter` | `true` | At most one present per display field of the game, or per frame of a higher frame rate |
 | `video.field_rate` | `console` | `console` (the console's rate) or `60`: the rate of the game's fields, which the limiter follows |
 | `video.vertex_stage` | `fast` | `precise`, `fast`, `very_fast`, `compare`: where the scene renderer's vertex stage runs (see [The scene renderer](render-scene.md)) |
 | `video.lighting` | `vertex` | `vertex`, `pixel`: where the scene renderer evaluates the light of lit draws (see [The scene renderer](render-scene.md)) |

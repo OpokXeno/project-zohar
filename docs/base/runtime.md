@@ -91,6 +91,25 @@ For testing, the program can run the game slower or faster, pause it between two
 
 The clock does not stop anything itself. The program asks `zrt_clock_holding` at its main turn and, while it is true, keeps the turn going without returning to the game threads: it takes events, keeps the debug panels usable and shows the last picture again about sixty times a second. Every change of speed or pause restarts the clock, so the first frame after it never counts as late.
 
+## The step service
+
+A game written for a fixed number of logic frames per second can be shown at a higher rate in two ways. One draws extra pictures between two finished logic frames by blending them, which costs a frame of delay and guesses what lies between. The base takes the other way: the game itself advances in smaller steps, so every picture is one the game worked out. `zohar/zstep.h` (`base/runtime/zstep.cpp`) holds the arithmetic of those steps and knows nothing of any game.
+
+Time is counted in logic frames. A rendered frame lasts dt logic frames, with dt above 0 and at most 1. `zstep_set_rates(logic, picture)` takes both rates in millihertz, and dt is their ratio, so any picture rate works, not only whole multiples of the logic rate. The position inside the current logic frame, the phase, is an integer in units of the picture rate and does not drift.
+
+A rendered frame is advanced in one or two pieces. `zstep_frame_begin` returns them. When the start of a logic frame falls inside the rendered frame, the frame is split there: one piece up to the boundary and one piece from it. A piece that starts on a boundary carries `tick`. A game's code is then of two kinds:
+
+- Continuous code advances by a piece's dt on every piece: motion, cameras, physics, effects.
+- Tick code runs only on a piece with `tick`, so once per logic frame and exactly on the boundary: script machines, timers, decisions, random rolls, events of one frame.
+
+A game moves its systems from tick code to continuous code one at a time, and a loop that knows nothing of the service begins whole logic frames with `zstep_frame_whole`. With equal rates every frame is one piece with dt 1.0 and `tick`, and `x * dt` is x: the arithmetic of the original rate is untouched. The helpers keep that property. `zstep_blend(k, dt)` converts the factor of `x += (target - x) * k`, `zstep_decay(k, dt)` the factor of `v *= k`, and `zstep_fall(v, a, dt)` gives the distance that `v += a; p += v` covers in dt so that the positions on logic frame boundaries are the original's. Each returns the original constant at dt 1.
+
+A picture rate that nothing fixes (`zstep_set_measured`) has no ratio to work from: the game measures what each frame lasted and begins the next with `zstep_frame_begin_measured`, in millionths of a logic frame. The same call serves a frame of a fixed rate that came late, so that the game takes the time it lost in its next step and keeps pace with the clock and with the sound.
+
+The frame clock has the matching waits. `zrt_clock_wait_span(fields, num, den, tick, &late)` waits for num / den of a frame of that many fields, counts a logic frame only when `tick` is set, and returns what the frame lasted in millionths of a whole frame: its share when it ended on time, more when it was late. `zrt_clock_mark_span` ends a frame without waiting and returns its length, for the rate without a limit. The game module's descriptor says how many fields a logic frame has (`ZGameModule.fields_per_frame`), and the display code sets the rates from the `video.frame_rate` setting ([running the program](../guide/running.md)).
+
+`tests/test_zstep.cpp` checks the pieces at equal rates, at twice the logic rate, at a rate that is no multiple of it, after a whole frame and with measured frames, and the helpers.
+
 ## Float mode
 
 The console's processor computed single-precision floats with rounding toward zero and flushed tiny (denormal) results to zero. A PC processor rounds to nearest and keeps denormals by default. Most results agree, but not all, and game logic that compares, accumulates or converts floats can take another path when the last bit differs. The runtime therefore runs game code with the same rules where the host processor can provide them. Episode I's use of these rules is described in [math](../x1/math.md).
