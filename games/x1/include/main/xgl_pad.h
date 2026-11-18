@@ -52,6 +52,10 @@ typedef struct XglPadRecord {
 
 /* Functions and data used by other translation units. */
 void x1_xglPadRead(void);
+/* The frame pads, read on every rendered frame: presses and releases against the frame before,
+ * repeats at the pace of logic frames. For loops that advance by the pieces of a frame. */
+extern XglPadRecord x1_PadFrame[2];
+void x1_xglPadFrameRead(void);
 /* The sticks and the buttons of a pad as they are held now, without the work that x1_xglPadRead
  * does once per logic frame (edges, repeats, vibration): sticks in the order of the pad record's
  * axis, with its dead zones, and the buttons as in its buttons field. */

@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "shared.h"
 #include "xgl_pad.h"
@@ -196,7 +197,49 @@ void x1_xglPadReadNow(int port, signed char sticks[4], unsigned int *buttons) {
     *buttons = ~(packet[3] + (packet[2] << 8)) & 0xffff;
 }
 
+/* The records that the read below fills: the game's own, or the frame pads. */
+static XglPadRecord *sReadPads;
+/* 1 while the frame pads are read: the motors stay with the game's own records, and the
+ * repeats count logic frames. */
+static int sReadFrame;
+
+static void padReadRecords(void);
+
 void x1_xglPadRead(void) {
+    sReadPads = x1_PadData;
+    sReadFrame = 0;
+    padReadRecords();
+}
+
+/* The frame pads: read on every rendered frame, with their presses and releases against the
+ * frame before. A loop that advances by the pieces of a frame takes its buttons from them, so
+ * a press counts in the frame it happens in. Their repeats keep the pace of logic frames. */
+XglPadRecord x1_PadFrame[PAD_PORT_COUNT];
+
+void x1_xglPadFrameRead(void) {
+    int port;
+
+    /* What the game set up on its own records (the button map, the dead zones, the repeat
+     * settings) holds for the frame pads too. */
+    for (port = 0; port < PAD_PORT_COUNT; ++port) {
+        XglPadRecord *frame = &x1_PadFrame[port];
+        const XglPadRecord *game = &x1_PadData[port];
+
+        memcpy(frame->button_map, game->button_map, sizeof(frame->button_map));
+        memcpy(frame->axis_dead_zone, game->axis_dead_zone, sizeof(frame->axis_dead_zone));
+        frame->horizontal_dead_zone = game->horizontal_dead_zone;
+        frame->vertical_dead_zone = game->vertical_dead_zone;
+        frame->repeat_delay = game->repeat_delay;
+        frame->repeat_interval = game->repeat_interval;
+        frame->repeat_mask = game->repeat_mask;
+    }
+    sReadPads = x1_PadFrame;
+    sReadFrame = 1;
+    padReadRecords();
+    sReadFrame = 0;
+}
+
+static void padReadRecords(void) {
     int port;
     unsigned char button_bits;
     unsigned char button_down;
@@ -218,7 +261,7 @@ void x1_xglPadRead(void) {
            repeated-button word, keeping the original register reuse. */
         int result;
 
-        pad = &x1_PadData[port];
+        pad = &sReadPads[port];
         buttons = 0;
         pad->connection_state = padGetState(port, 0);
         if (!pad->connection_state)
@@ -303,7 +346,9 @@ void x1_xglPadRead(void) {
                     pad->actuator[4] = 0;
                     pad->actuator[5] = 0;
                 }
-                padSetActDirect(port, 0, pad->actuator);
+                if (!sReadFrame) {
+                    padSetActDirect(port, 0, pad->actuator);
+                }
                 pad->actuator[0] = 0;
                 pad->actuator[1] = 0;
                 pad->actuator[2] = 0;
@@ -520,7 +565,9 @@ void x1_xglPadRead(void) {
             int repeat = directions & pad->repeat_mask;
             unsigned char repeat_count;
 
-            if (repeat && pad->repeat_wait > pad->repeat_delay) {
+            if (sReadFrame && !x1_xglStepRoundTick()) {
+                /* The repeat counts logic frames: a frame between two of them repeats nothing. */
+            } else if (repeat && pad->repeat_wait > pad->repeat_delay) {
                 repeat_count = pad->repeat_count;
                 if (pad->repeat_count > pad->repeat_interval) {
                     pad->direction_repeated = repeat;

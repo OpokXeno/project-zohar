@@ -742,6 +742,7 @@ void x1_xglRenderEntry(void *argument) {
         if (x1_xglStepRoundTick()) {
             x1_xglPadRead();
         }
+        x1_xglPadFrameRead();
         x1_xglYield();
     }
 }
