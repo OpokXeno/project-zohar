@@ -1,3 +1,4 @@
+#include "main/menu_pages_draw.h"
 #include "main/step_loop.h"
 #include "common.h"
 #include "shared.h"
@@ -621,11 +622,19 @@ static int MenuPageDrawable(void) {
     if (x1_MenuTask == 0 || x1_MenuModelTask == 0) {
         return 0;
     }
-    if (x1_MenuTask->active_head != 0 || x1_MenuModelTask->active_head != 0) {
+    if ((x1_MenuTask->active_head != 0 || x1_MenuModelTask->active_head != 0) && !x1_MenuTasksDrawable()) {
         return 0;
     }
     switch (x1_MenuWork.menu_state[1]) {
     case MENU_LEVEL_TOP: return x1_TopMenuDrawable();
+    case MENU_LEVEL_ITEM: return x1_MenuItemDrawable();
+    case MENU_LEVEL_ETHER: return x1_MenuEtherDrawable();
+    case MENU_LEVEL_CHARACTER: return x1_MenuCharactorDrawable(0);
+    case MENU_LEVEL_FORMATION: return x1_MenuCharactorDrawable(1);
+    case MENU_LEVEL_TEC: return x1_MenuTecDrawable();
+    case MENU_LEVEL_SKILL: return x1_MenuSkillDrawable();
+    case MENU_LEVEL_AGWS: return x1_MenuAgwsDrawable();
+    case MENU_LEVEL_SYSTEM: return x1_MenuSystemDrawable();
     default: return 0;
     }
 }
@@ -635,6 +644,14 @@ static int MenuPageDrawable(void) {
 static void MenuDrawRun(void) {
     switch (x1_MenuWork.menu_state[1]) {
     case MENU_LEVEL_TOP: x1_TopMenu(); break;
+    case MENU_LEVEL_ITEM: (void)x1_MenuItem(); break;
+    case MENU_LEVEL_ETHER: x1_MenuEther(); break;
+    case MENU_LEVEL_CHARACTER: x1_MenuCharactor(0); break;
+    case MENU_LEVEL_FORMATION: x1_MenuCharactor(1); break;
+    case MENU_LEVEL_TEC: x1_MenuTec(); break;
+    case MENU_LEVEL_SKILL: x1_MenuSkill(); break;
+    case MENU_LEVEL_AGWS: x1_MenuAgws(); break;
+    case MENU_LEVEL_SYSTEM: x1_MenuSystem(); break;
     default: break;
     }
     x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
