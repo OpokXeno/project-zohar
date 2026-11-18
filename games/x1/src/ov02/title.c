@@ -22,6 +22,7 @@
 #include "main/xgl_jpeg.h"
 #include "main/xgl_hdd.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_dma.h"
 #include "main/control_entry.h"
@@ -88,6 +89,23 @@
 extern unsigned short x1_xglSRand(void);
 
 static TitleParticleView sParticles[TITLE_PARTICLE_COUNT];
+
+/*
+ * What the picture shows of a particle: the place it was drawn at in the logic frame before
+ * and in the last one, with the size and the random alpha of the last one. The original drew
+ * each particle where it was and moved it after. A particle that started over is drawn where
+ * it starts, not on its way there.
+ */
+typedef struct TitleParticleShown {
+    s16 fromX, fromZ;
+    s16 toX, toZ;
+    u16 speed;
+    u8 alpha;
+    u8 jump;    /* the place before is not on the way */
+    u8 started; /* the move of the last logic frame started the particle over */
+} TitleParticleShown;
+
+static TitleParticleShown sParticleShown[TITLE_PARTICLE_COUNT];
 
 /* The identity of the background picture for x1_picture_image. */
 static const char sTitlePictureKey = 0;
@@ -213,11 +231,41 @@ static ZrImage *load_background(void) {
 }
 
 /*
+ * The snow of a logic frame: each particle takes its random alpha and is drawn where it is,
+ * then moves, and starts over once it leaves the visible area. The random numbers are taken
+ * in the original's order.
+ */
+static void title_move(void) {
+    int particleIndex;
+
+    for (particleIndex = 0; TITLE_PARTICLE_COUNT > particleIndex; particleIndex++) {
+        TitleParticleView *particle = &sParticles[particleIndex];
+        TitleParticleShown *shown = &sParticleShown[particleIndex];
+
+        shown->alpha = (u8)(1 + (x1_xglSRand() & 0xf));
+        shown->fromX = shown->toX;
+        shown->fromZ = shown->toZ;
+        shown->toX = (s16)particle->x;
+        shown->toZ = (s16)particle->z;
+        shown->speed = (u16)particle->speed;
+        shown->jump = shown->started;
+        shown->started = 0;
+        particle->x = (u16)particle->x + (u16)particle->y;
+        particle->z = (s16)((u16)particle->z + (u16)particle->depth);
+        if (!(8193 > (u16)particle->x && 0 <= particle->z && 7169 > particle->z)) {
+            particle_reset(sParticles, particleIndex);
+            shown->started = 1;
+        }
+    }
+}
+
+/*
  * Draws one frame of the title: the background, the snow, the menu labels and the mix with
- * the kept picture. Moves the particles.
+ * the kept picture. The snow is drawn reached of the way from its places of the logic frame
+ * before to those of the last one.
  */
 static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int labelWidth, int labelHeight, int flag,
-                       int cursor, int fade) {
+                       int cursor, int fade, float reached) {
     ZrFrame *frame;
     ZrState state;
     int particleIndex;
@@ -248,20 +296,19 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
     state.texture.image = dot;
     zr_2d_set_state(frame, &state);
     for (particleIndex = 0; TITLE_PARTICLE_COUNT > particleIndex; particleIndex++) {
-        TitleParticleView *particle = &sParticles[particleIndex];
-        u32 alpha;
+        const TitleParticleShown *shown = &sParticleShown[particleIndex];
         int x;
         int y;
 
-        alpha = 1 + (x1_xglSRand() & 0xf);
-        x = OV02_GS_VERTEX_X + (s16)particle->x;
-        y = OV02_GS_VERTEX_Y + (s16)particle->z;
-        title_sprite(frame, x, y, x + (u16)particle->speed, y + (u16)particle->speed, 0.0f, 0.0f, 1.0f, 1.0f,
-                     0x808080u | (alpha << 24));
-        particle->x = (u16)particle->x + (u16)particle->y;
-        particle->z = (s16)((u16)particle->z + (u16)particle->depth);
-        if (!(8193 > (u16)particle->x && 0 <= particle->z && 7169 > particle->z))
-            particle_reset(sParticles, particleIndex);
+        if (shown->jump) {
+            x = OV02_GS_VERTEX_X + shown->toX;
+            y = OV02_GS_VERTEX_Y + shown->toZ;
+        } else {
+            x = OV02_GS_VERTEX_X + x1_StepBetween(shown->fromX, shown->toX, reached);
+            y = OV02_GS_VERTEX_Y + x1_StepBetween(shown->fromZ, shown->toZ, reached);
+        }
+        title_sprite(frame, x, y, x + shown->speed, y + shown->speed, 0.0f, 0.0f, 1.0f, 1.0f,
+                     0x808080u | ((u32)shown->alpha << 24));
     }
 
     /*
@@ -426,62 +473,90 @@ int x1_Title(void) {
     dot = x1_picture_image(sDotPixels, TITLE_DOT_SIZE, TITLE_DOT_SIZE);
     if (dot != 0)
         zr_image_update(dot, sDotPixels);
-    for (i = 0; TITLE_PARTICLE_COUNT > i; i++)
+    for (i = 0; TITLE_PARTICLE_COUNT > i; i++) {
         particle_reset(sParticles, i);
+        sParticleShown[i].started = 1;
+    }
     copyframe();
     fade = TITLE_FADE_MAX;
     preroll = TITLE_PREROLL_FRAMES;
     timedOut = 0;
 
-    /* Per-frame loop: handles input, then draws the frame. */
-    for (;;) {
-        int step;
-        int maxFlag;
-        u16 repeat;
+    /* Per-frame loop: handles input, then draws the frame. The counts, the fade and the snow
+     * advance once per logic frame, the buttons are read on every frame and the picture is
+     * drawn on every frame (main/step_loop.h). */
+    {
+        X1StepFrame stepFrame = X1_STEP_FRAME_INIT;
+        int fadeFrom = fade;
 
-        frameTimer--;
-        if (0 >= frameTimer) {
-            timedOut = 1;
-            break;
-        }
-        if (0 < preroll) {
-            preroll--;
-        } else if (fade == 0 && (x1_PadData.half_2a & (PAD_START | PAD_CIRCLE))) {
-            if (flag == TITLE_CHOICE_HDD_INSTALL && x1_cursor < 0) {
-                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
-            } else {
-                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-                copyframe();
-                x1_xglSleep();
-                break;
-            }
-        }
+        for (;;) {
+            const XglPadRecord *pad;
+            int step;
+            int maxFlag;
+            u16 repeat;
+            int decide;
 
-        repeat = x1_PadData.mappedRepeat;
-        maxFlag = x1_cursor < 0 ? 1 : 2;
-        step = 0;
-        if (repeat & PAD_UP)
-            step = 0 < flag ? -1 : 0;
-        if (repeat & PAD_DOWN)
-            step = maxFlag > flag ? 1 : step;
-        if (0 != step) {
-            while (0 != step) {
-                flag += step;
-                if (flag != TITLE_CHOICE_HDD_INSTALL || x1_cursor != TITLE_HDD_UNAVAILABLE)
+            x1_StepFrameBegin(&stepFrame);
+            pad = x1_StepPad(0);
+            /* The loop reads every press from the frame pads. */
+            x1_StepPadTaken(0, 0xffff, 0xffff);
+            decide = 0;
+            if (stepFrame.tick) {
+                frameTimer--;
+                if (0 >= frameTimer) {
+                    timedOut = 1;
                     break;
+                }
+                if (0 < preroll) {
+                    preroll--;
+                } else {
+                    decide = 1;
+                }
+            } else {
+                decide = 0 == preroll;
             }
-            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
-            if (preroll < TITLE_PREROLL_FRAMES)
-                preroll = TITLE_PREROLL_FRAMES;
-            frameTimer = TITLE_TIMEOUT_FRAMES;
-        }
-        if (0 < fade) {
-            fade -= TITLE_FADE_STEP;
-            fade = 0 > fade ? 0 : fade;
-        }
+            if (decide && fade == 0 && (pad->pressed & (PAD_START | PAD_CIRCLE))) {
+                if (flag == TITLE_CHOICE_HDD_INSTALL && x1_cursor < 0) {
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
+                } else {
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                    copyframe();
+                    x1_xglSleep();
+                    break;
+                }
+            }
 
-        title_draw(background, dot, labels, labelWidth, labelHeight, flag, x1_cursor, fade);
-        x1_xglSleep();
+            repeat = pad->direction_repeated;
+            maxFlag = x1_cursor < 0 ? 1 : 2;
+            step = 0;
+            if (repeat & PAD_UP)
+                step = 0 < flag ? -1 : 0;
+            if (repeat & PAD_DOWN)
+                step = maxFlag > flag ? 1 : step;
+            if (0 != step) {
+                while (0 != step) {
+                    flag += step;
+                    if (flag != TITLE_CHOICE_HDD_INSTALL || x1_cursor != TITLE_HDD_UNAVAILABLE)
+                        break;
+                }
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                if (preroll < TITLE_PREROLL_FRAMES)
+                    preroll = TITLE_PREROLL_FRAMES;
+                frameTimer = TITLE_TIMEOUT_FRAMES;
+            }
+            if (stepFrame.tick) {
+                fadeFrom = fade;
+                if (0 < fade) {
+                    fade -= TITLE_FADE_STEP;
+                    fade = 0 > fade ? 0 : fade;
+                }
+                title_move();
+            }
+
+            title_draw(background, dot, labels, labelWidth, labelHeight, flag, x1_cursor,
+                       x1_StepBetween(fadeFrom, fade, stepFrame.reached), stepFrame.reached);
+            x1_StepFrameEnd(&stepFrame);
+        }
     }
 
     /* The title's pictures are not drawn again: the last frame stays in the game target. */
