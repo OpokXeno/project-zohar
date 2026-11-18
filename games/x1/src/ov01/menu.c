@@ -306,6 +306,64 @@ static MenuBattleWin itmWin;
 /* The ether or the item window is open: the logic draws it, once per logic frame. */
 static int menuWinOpen;
 
+extern unsigned int x1_objSerialGet(const void *task);
+
+/*
+ * The interface between two logic frames. The rings turn, the map panel opens, the gauges fill
+ * and the damage numbers bounce in the objects' steps, once per logic frame. A picture inside a
+ * logic frame draws each of them at the part of its step that the picture reaches, from the
+ * value the step found to the value it left (x1_menuShowBegin), and the logic's values are put
+ * back after the draw (x1_menuShowEnd). A picture at the end of a logic frame, and every picture
+ * of a loop of whole logic frames, draws the logic's values.
+ */
+typedef struct MenuShowFloat {
+    uint64_t frame; /* the logic frame, plus one, the step kept `from` in */
+    float from;
+    float logic;
+} MenuShowFloat;
+
+typedef struct MenuShowStat {
+    uint64_t frame;
+    unsigned int serial; /* the status object it was kept for */
+    float from[4];       /* ap, hp, ep, bp */
+    float logic[4];
+} MenuShowStat;
+
+#define MENU_SHOW_DMG_COUNT 16
+
+typedef struct MenuShowDmg {
+    uint64_t frame;
+    ObjectTask *task;
+    unsigned int serial;
+    int from;
+    int logic;
+} MenuShowDmg;
+
+static MenuShowFloat showETRot;
+static MenuShowFloat showRingRot;
+static MenuShowFloat showMapH;
+static MenuShowStat showStat[4];
+static MenuShowDmg showDmg[MENU_SHOW_DMG_COUNT];
+static float showReached = 1.0f; /* the part of the logic frame the draw in progress shows */
+static int showActive;           /* the draw in progress shows values between two logic frames */
+
+/* The logic frame, plus one, that the step running now or the picture drawn now belongs to. */
+static uint64_t menuShowFrame(void) {
+    return x1_xglStepLogicFrame() + 1;
+}
+
+/* An angle part of the way from `from` to `to`, the short way round. */
+static float menuShowAngle(float from, float to, float reached) {
+    float difference = to - from;
+
+    if (difference > 3.1415927f) {
+        difference -= 6.2831855f;
+    } else if (difference < -3.1415927f) {
+        difference += 6.2831855f;
+    }
+    return from + difference * reached;
+}
+
 void x1_menuInitBat(void) {
     pMenuBat = 0;
 }
@@ -448,11 +506,18 @@ void x1_menuBatObj(ObjectTask *task) {
 }
 
 extern int x1_dataPadRead(int padNo);
+extern int x1_dataPadReadFrame(int padNo);
 int x1_menuCmdExecChk(BattleUnit *unit, int command);
 
 /*
  * Reads the pad for the battle menu: moves the highlighted line, plays the
  * cursor sound, and on a confirmed command sets menuResBat to its id.
+ *
+ * It runs once per drawn frame: from the menu's step on the frame that holds a logic frame's
+ * start, and from x1_menuBatFrame on the others, with the buttons of the frame
+ * (dataPadReadFrame), so a press acts in the frame it is made in. A chosen command stays in
+ * menuResBat until the logic has read it: only the step of a logic frame, which runs after the
+ * logic, clears it.
  */
 void x1_menuBatObjFree(ObjectTask *task) {
     BattleUnit *unit;
@@ -464,7 +529,7 @@ void x1_menuBatObjFree(ObjectTask *task) {
     } else {
         table = chaTbl_00A3F038;
     }
-    if (x1_dataPadRead(1) & PAD_DOWN) {
+    if (x1_dataPadReadFrame(1) & PAD_DOWN) {
         /* A local, not a literal: the original keeps the 4 in a register for the comparison. */
         int lastLine = 4;
 
@@ -474,7 +539,7 @@ void x1_menuBatObjFree(ObjectTask *task) {
         }
         menuSelCnt = 0;
         x1_sndSysSePlay(SE_CURSOR);
-    } else if (x1_dataPadRead(1) & PAD_UP) {
+    } else if (x1_dataPadReadFrame(1) & PAD_UP) {
         menuSel--;
         if (menuSel < 0) {
             menuSel = 4;
@@ -482,7 +547,7 @@ void x1_menuBatObjFree(ObjectTask *task) {
         menuSelCnt = 0;
         x1_sndSysSePlay(SE_CURSOR);
     }
-    if (x1_dataPadRead(1) & PAD_CIRCLE) {
+    if (x1_dataPadReadFrame(1) & PAD_CIRCLE) {
         if (x1_menuCmdExecChk(unit, table[menuSel].command) != 0) {
             menuResBat = table[menuSel].command;
             x1_sndSysSePlay(SE_DECIDE);
@@ -491,14 +556,31 @@ void x1_menuBatObjFree(ObjectTask *task) {
         }
         return;
     }
-    if (x1_dataPadRead(1) & PAD_CROSS) {
+    if (x1_dataPadReadFrame(1) & PAD_CROSS) {
         x1_sndSysSePlay(SE_CANCEL);
     }
-    menuResBat = 0;
+    if (x1_Step.tick) {
+        menuResBat = 0;
+    }
+}
+
+/* The command menu's buttons on a drawn frame that holds no logic frame's start. */
+void x1_menuBatFrame(void) {
+    if (pMenuBat != 0) {
+        x1_menuBatObjFree(pMenuBat);
+    }
 }
 
 extern const MenuRGBA x1_menuStartGray;
 void x1_menuTexTrans(void);
+static float menuShowReached(void);
+
+/* The command window's fly-in on the pictures of a logic frame (menuBatObjDraw). */
+static ObjectTask *batFlyTask;
+static unsigned int batFlySerial;
+static Vector4 batFlyFrom;
+static Vector4 batFlyTo;
+static Vector4 batFlyShown;
 void x1_menuEnvMake(void *packet);
 
 /*
@@ -526,6 +608,32 @@ void x1_menuBatObjDraw(ObjectTask *task) {
     fy = work->pos.z;
     unit = work->unit;
     col = x1_menuStartGray;
+    /* The fly-in point this picture shows. The step of the spline belongs to the frame that holds
+     * a logic frame's start: it shows the way from the point that the logic frame before showed
+     * to the point the spline stands at, and the frames after it in the logic frame go on along
+     * that way. */
+    if (batFlyTask != task || batFlySerial != x1_objSerialGet(task)) {
+        batFlyTask = task;
+        batFlySerial = x1_objSerialGet(task);
+        batFlyFrom = work->splinePoints[0];
+        batFlyTo = work->splinePoints[0];
+    }
+    if (x1_StepDrawTick) {
+        batFlyFrom = batFlyTo;
+        batFlyTo = work->splinePoints[0];
+    }
+    batFlyShown = work->splinePoints[0];
+    {
+        float reached = menuShowReached();
+
+        if (reached < 1.0f) {
+            batFlyShown.x = batFlyFrom.x + (batFlyTo.x - batFlyFrom.x) * reached;
+            batFlyShown.z = batFlyFrom.z + (batFlyTo.z - batFlyFrom.z) * reached;
+        } else {
+            batFlyShown.x = batFlyTo.x;
+            batFlyShown.z = batFlyTo.z;
+        }
+    }
     x = (int)fx;
     y = (int)fy;
     if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
@@ -539,12 +647,12 @@ void x1_menuBatObjDraw(ObjectTask *task) {
     i = 4;
     anchor = &table[4].offsetY;
     do {
-        cx = (int)work->splinePoints[0].x;
-        if (!(work->splinePoints[0].x < (float)anchor[-1])) {
+        cx = (int)batFlyShown.x;
+        if (!(batFlyShown.x < (float)anchor[-1])) {
             cx = anchor[-1];
         }
-        cy = (int)work->splinePoints[0].z;
-        if (!(work->splinePoints[0].z < (float)anchor[0])) {
+        cy = (int)batFlyShown.z;
+        if (!(batFlyShown.z < (float)anchor[0])) {
             cy = anchor[0];
         }
         if (menuSel == i) {
@@ -1233,6 +1341,10 @@ void x1_menuATBObj(ObjectTask *task) {
     float rot;
     float distance;
 
+    showETRot.frame = menuShowFrame();
+    showETRot.from = ETRot;
+    showMapH.frame = showETRot.frame;
+    showMapH.from = (float)mapH;
     entry = x1_objCmdPtrGet(task);
     /* Unsigned switch; the case 2 body is written ahead of case 1 to match the
      * original's layout. */
@@ -1328,6 +1440,16 @@ void x1_menuStatObj(ObjectTask *arg0) {
     int bit;
 
     display = &((MenuStatObjWork *)arg0->work)->display;
+    for (i = 0; i < 4; i++) {
+        if (pStatObj[i] == arg0) {
+            showStat[i].frame = menuShowFrame();
+            showStat[i].serial = x1_objSerialGet(arg0);
+            showStat[i].from[0] = display->ap;
+            showStat[i].from[1] = display->hp;
+            showStat[i].from[2] = display->ep;
+            showStat[i].from[3] = display->bp;
+        }
+    }
     cmd = x1_objCmdPtrGet(arg0);
     switch ((unsigned int)cmd->selector) {
     case 0: break;
@@ -1463,6 +1585,8 @@ void x1_menuBoostObj(ObjectTask *task) {
     float twoPi;
     float rot;
 
+    showRingRot.frame = menuShowFrame();
+    showRingRot.from = RingRot;
     x1_objCmdPtrGet(task);
     twoPi = 6.2831855f;
     rot = RingRot - 0.034906585f;
@@ -3184,6 +3308,30 @@ void x1_objDmgNum(ObjectTask *task) {
     DmgNumWork *work;
 
     work = task->work;
+    {
+        /* The bounce as the step finds it, for the pictures inside the logic frame. */
+        MenuShowDmg *record = 0;
+        int k;
+
+        for (k = 0; k < MENU_SHOW_DMG_COUNT; k++) {
+            if (showDmg[k].task == task && showDmg[k].serial == x1_objSerialGet(task)) {
+                record = &showDmg[k];
+                break;
+            }
+        }
+        for (k = 0; record == 0 && k < MENU_SHOW_DMG_COUNT; k++) {
+            if (showDmg[k].task == 0 || showDmg[k].serial != x1_objSerialGet(showDmg[k].task) ||
+                showDmg[k].frame + 1 < menuShowFrame()) {
+                record = &showDmg[k];
+            }
+        }
+        if (record != 0) {
+            record->task = task;
+            record->serial = x1_objSerialGet(task);
+            record->frame = menuShowFrame();
+            record->from = work->dy;
+        }
+    }
     x1_sefGetNullPosition(&work->position, work->target->x1_actor, 15, 0);
     /* On the last step (countdown 0) the original reads ofs[30], the stack word at sp+0x78 of its
      * 0xA0-byte frame (the table is copied to sp+0, the saved s0 is at sp+0x80). Nothing in the
@@ -3793,3 +3941,109 @@ static const X1TextCell x1_text_cells[] = {
     X1_TEXT_POINTER_CELL(atr3Name[5], X1_TEXT_OV01_MENU_JP_TEXT),
 };
 X1_TEXT_CELLS(x1_text_cells)
+
+/* The part of the logic frame that the picture being drawn reaches: 1 for a picture at the end of
+ * one and in a loop of whole logic frames. */
+static float menuShowReached(void) {
+    float reached = x1_StepPhase;
+
+    if (!(reached > 0.0f && reached < 1.0f)) {
+        return 1.0f;
+    }
+    return reached;
+}
+
+/* Puts the shown values in place of the logic's for the draw of the battle's objects. */
+void x1_menuShowBegin(void) {
+    const uint64_t frame = menuShowFrame();
+    float reached = menuShowReached();
+    int i;
+
+    showReached = reached;
+    showActive = reached < 1.0f;
+    if (!showActive) {
+        return;
+    }
+    if (showETRot.frame == frame) {
+        showETRot.logic = ETRot;
+        ETRot = menuShowAngle(showETRot.from, ETRot, reached);
+    }
+    if (showRingRot.frame == frame) {
+        showRingRot.logic = RingRot;
+        RingRot = menuShowAngle(showRingRot.from, RingRot, reached);
+    }
+    if (showMapH.frame == frame) {
+        showMapH.logic = (float)mapH;
+        mapH = (int)(showMapH.from + ((float)mapH - showMapH.from) * reached);
+    }
+    for (i = 0; i < 4; i++) {
+        MenuStatDisplay *display;
+        float *values[4];
+        int k;
+
+        if (showStat[i].frame != frame || pStatObj[i] == 0 || showStat[i].serial != x1_objSerialGet(pStatObj[i])) {
+            showStat[i].frame = 0;
+            continue;
+        }
+        display = &((MenuStatObjWork *)pStatObj[i]->work)->display;
+        values[0] = &display->ap;
+        values[1] = &display->hp;
+        values[2] = &display->ep;
+        values[3] = &display->bp;
+        for (k = 0; k < 4; k++) {
+            showStat[i].logic[k] = *values[k];
+            *values[k] = showStat[i].from[k] + (*values[k] - showStat[i].from[k]) * reached;
+        }
+    }
+    for (i = 0; i < MENU_SHOW_DMG_COUNT; i++) {
+        MenuShowDmg *record = &showDmg[i];
+        DmgNumWork *work;
+
+        if (record->task == 0 || record->frame != frame || record->serial != x1_objSerialGet(record->task)) {
+            continue;
+        }
+        work = record->task->work;
+        record->logic = work->dy;
+        work->dy = record->from + (int)((float)(work->dy - record->from) * reached);
+    }
+}
+
+/* Puts the logic's values back after the draw. */
+void x1_menuShowEnd(void) {
+    const uint64_t frame = menuShowFrame();
+    int i;
+
+    if (!showActive) {
+        return;
+    }
+    showActive = 0;
+    if (showETRot.frame == frame) {
+        ETRot = showETRot.logic;
+    }
+    if (showRingRot.frame == frame) {
+        RingRot = showRingRot.logic;
+    }
+    if (showMapH.frame == frame) {
+        mapH = (int)showMapH.logic;
+    }
+    for (i = 0; i < 4; i++) {
+        MenuStatDisplay *display;
+
+        if (showStat[i].frame != frame || pStatObj[i] == 0 || showStat[i].serial != x1_objSerialGet(pStatObj[i])) {
+            continue;
+        }
+        display = &((MenuStatObjWork *)pStatObj[i]->work)->display;
+        display->ap = showStat[i].logic[0];
+        display->hp = showStat[i].logic[1];
+        display->ep = showStat[i].logic[2];
+        display->bp = showStat[i].logic[3];
+    }
+    for (i = 0; i < MENU_SHOW_DMG_COUNT; i++) {
+        MenuShowDmg *record = &showDmg[i];
+
+        if (record->task == 0 || record->frame != frame || record->serial != x1_objSerialGet(record->task)) {
+            continue;
+        }
+        ((DmgNumWork *)record->task->work)->dy = record->logic;
+    }
+}

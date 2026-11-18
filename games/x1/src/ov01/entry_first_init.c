@@ -116,6 +116,11 @@ extern int x1_rnd(int max);
 #define ENTRY_DEFOCUS_CALLBACK_SLOT 4
 #define ENTRY_OBJECT_DRAW_CALLBACK_SLOT 6
 
+extern void x1_menuShowBegin(void);
+extern void x1_menuShowEnd(void);
+extern void x1_objShowBegin(void);
+extern void x1_menuBatFrame(void);
+
 /* The draw pass of the battle's objects, run as a final callback of the render step. */
 static void battleObjectDrawHook(XglPacket *packet) {
     (void)packet;
@@ -123,7 +128,10 @@ static void battleObjectDrawHook(XglPacket *packet) {
     x1_freecam_scope_begin();
     /* The battle's menus, gauges, cursors and numbers are interface. */
     x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    /* A picture inside a logic frame draws the interface part of the way along its steps. */
+    x1_menuShowBegin();
     x1_objExec2();
+    x1_menuShowEnd();
     x1_frame_layer_end();
     x1_freecam_scope_end();
 }
@@ -242,6 +250,7 @@ void x1_battleProc(void) {
             }
             /* The units' transforms as the logic frame finds them. */
             x1_ActStepBeginAll(BATTLE_STEP_JUMP);
+            x1_objShowBegin();
             /* The port's battle pilot chooses this frame's buttons (x1_battle_pilot.h). */
             x1_battle_pilot_frame();
             if (x1_pauseProc() != 0) {
@@ -282,6 +291,11 @@ void x1_battleProc(void) {
         x1_StepDrawTick = pieces[piece_count - 1].tick;
         x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
         battleReached = x1_StepPhase;
+        /* The command menu takes the buttons of a frame without a logic frame's start here, once
+         * per frame: its step takes them on the frame that has one. */
+        if (!x1_StepDrawTick) {
+            x1_menuBatFrame();
+        }
         x1_battleDisp();
         x1_GameSnapShotCheck();
         if (x1_StepDrawTick) {

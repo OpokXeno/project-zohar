@@ -52,6 +52,11 @@ void x1_objExec(void);
 extern void x1_objExecSub(XglTaskScheduler *manager);
 
 void x1_objExec2(void);
+/* Keeps the objects' positions as a logic frame finds them, for the pictures inside it. */
+void x1_objShowBegin(void);
+/* The allocation count of the task's slot while the task holds a work slot, else 0: what keeps a
+ * record of an object from being applied to the next object of the same slot. */
+unsigned int x1_objSerialGet(const void *task);
 
 ObjectTask *x1_objEntry(ObjectSchedulerCallback schedulerCallback);
 
