@@ -10,6 +10,7 @@
 #include "main/Undulate.h"
 #include "main/xgl_2.h"
 #include "main/game_defocus.h"
+#include "main/xgl_thread.h"
 #include "quadword.h"
 #include "x1_vec.h"
 #include "x1_console_float.h"
@@ -203,6 +204,7 @@ static void CalcLookAt(struct CameraWork *work);
 static void CalcCameraPos(struct CameraWork *work);
 static void CameraType1Core(void);
 static void CameraType0(void);
+static void GameCameraMove(struct CameraWork *work);
 
 static struct CameraWork cameraWork;
 
@@ -227,6 +229,20 @@ static int t_1;
 static UnduParam CamPlayer;
 
 static Vector4 CamPlyPosOld;
+
+/*
+ * The camera advances on every piece of a frame (xgl_thread.h). MoveHokan moves by the length of
+ * the piece (hokanDt) and counts its interpolation down only on the piece that starts a logic
+ * frame (hokanTick). offsetMove is the offset smoothing that the piece starting a logic frame
+ * chose for that whole logic frame: 0 none, 1 toward zero, 2 toward the facing offset.
+ */
+static float hokanDt = 1.0f;
+static int hokanTick = 1;
+static int offsetMove;
+
+#define CAMERA_OFFSET_STILL 0
+#define CAMERA_OFFSET_TO_ZERO 1
+#define CAMERA_OFFSET_TO_FACING 2
 
 /* The start of the current map's collision file, which the mesh references count from. */
 static const unsigned char *cameraCollisionFile(void) {
@@ -386,6 +402,11 @@ void x1_GameCameraChangeID(int id, int unused1, int unused2) {
  * is zero or the snap flag is set, or when *remaining (counted down by step)
  * runs out or the distance is outside [step, CAMERA_HOKAN_MAX_DISTANCE].
  * Otherwise current interpolates toward target. unused is not read.
+ *
+ * Each logic frame multiplies the distance to the target by *remaining. A piece of hokanDt logic
+ * frames multiplies it by *remaining to the power hokanDt, so the pieces of a logic frame give
+ * the factor of the logic frame. The countdown and its tests belong to the piece that starts the
+ * logic frame.
  */
 static void MoveHokan(void *unused, const Vector4 *target, Vector4 *current, float step, float *remaining) {
     Vector4 difference;
@@ -400,16 +421,19 @@ static void MoveHokan(void *unused, const Vector4 *target, Vector4 *current, flo
 
     difference = x1_vec_sub(*current, *target);
 
-    distance = __builtin_sqrtf(difference.x * difference.x + difference.y * difference.y + difference.z * difference.z);
+    if (hokanTick) {
+        distance =
+            __builtin_sqrtf(difference.x * difference.x + difference.y * difference.y + difference.z * difference.z);
 
-    *remaining -= step;
-    if (distance < step || CAMERA_HOKAN_MAX_DISTANCE < distance || *remaining < 0.0f)
-        *remaining = 0.0f;
+        *remaining -= step;
+        if (distance < step || CAMERA_HOKAN_MAX_DISTANCE < distance || *remaining < 0.0f)
+            *remaining = 0.0f;
+    }
 
     if (*remaining == 0.0f) {
         QuadwordCopy(current, target);
     } else {
-        x1_xglVectorScaleAddXYZ(*remaining, current, &difference, target);
+        x1_xglVectorScaleAddXYZ(zstep_decay(*remaining, hokanDt), current, &difference, target);
     }
 }
 
@@ -1021,9 +1045,62 @@ static void GameCameraDefocus(struct CameraWork *work) {
 }
 
 /*
+ * The part of the camera update that runs on every piece: the offset smoothing chosen on the
+ * piece that started the logic frame, the view routine of the mode, the defocus layers and fog.
+ */
+static void GameCameraMove(struct CameraWork *work) {
+    const float *fog;
+
+    if (work->definition->pedestal_mode == 0) {
+        if (offsetMove == CAMERA_OFFSET_TO_ZERO) {
+            work->translation[0] = -CfCameraOfsNow[0];
+            work->translation[1] = -CfCameraOfsNow[1];
+            work->translation[2] = -CfCameraOfsNow[2];
+            x1_xglVectorScaleAddXYZ(zstep_blend(work->definition->parameters.offset.second_value, hokanDt),
+                                    (Vector4 *)CfCameraOfsNow, &work->translation_vector, (Vector4 *)CfCameraOfsNow);
+        } else if (offsetMove == CAMERA_OFFSET_TO_FACING) {
+            work->translation[0] = work->definition->offset[0];
+            work->translation[1] = work->definition->offset[1];
+            work->translation[2] = work->definition->offset[2];
+            work->translation[3] = 1.0f;
+            x1_xglMatrixStackUnit();
+            x1_xglMatrixStackRotY(work->target->target_angle);
+            x1_xglMatrixStackTrans(work->translation);
+            x1_xglMatrixStackSave(work->matrix);
+            x1_vec_store(work->translation, x1_vec_sub_xyz(x1_vec_load(work->matrix[3]), x1_vec_load(CfCameraOfsNow)));
+            x1_xglVectorScaleAddXYZ(zstep_blend(work->definition->parameters.offset.first_value, hokanDt),
+                                    (Vector4 *)CfCameraOfsNow, &work->translation_vector, (Vector4 *)CfCameraOfsNow);
+        }
+    } else {
+        CfCameraOfsNow[0] = 0.0f;
+        CfCameraOfsNow[1] = 0.0f;
+        CfCameraOfsNow[2] = 0.0f;
+    }
+    /* Modes 0 and 2 use CameraType0, 1 and 3 CameraType1, 4 CameraType4. */
+    switch (x1_GameLoopState.camera_mode) {
+    default:
+    case 0:
+    case 2: CameraType0(); break;
+    case 1:
+    case 3: CameraType1(); break;
+    case 4: CameraType4(); break;
+    }
+    GameCameraDefocus(work);
+    fog = work->definition->fog_parameters;
+    if (fog[0] != 0.0f && fog[1] != 0.0f) {
+        x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
+        x1_nmlModelSetGlobalFogCol(&work->definition->fog_color);
+    }
+}
+
+/*
  * Per-frame game camera update. Picks the camera definition from the ground
  * under the player, applies the offset, runs the view routine for the current
  * mode, then sets the defocus layers and fog. Does nothing without a map.
+ *
+ * It runs on every piece of a frame. The choice of the definition and mode, the restart of the
+ * interpolation, the snap and the frame counts of the offset belong to the piece that starts a
+ * logic frame. The offset and the view move on every piece by its length.
  */
 void x1_GameCamera(void) {
     struct CameraWork *work = &cameraWork;
@@ -1034,17 +1111,28 @@ void x1_GameCamera(void) {
     int count;
     DoublewordAlignedVector4 *saved_look_at;
     DoublewordAlignedVector4 *saved_position;
-    const float *fog;
+    const int tick = x1_Step.tick;
 
     if (x1_GameLoopState.map == 0) {
         return;
     }
+    hokanDt = x1_Step.dt;
+    hokanTick = tick;
     work->initial_wait = CAMERA_INITIAL_WAIT;
     work->reserved_1f = 0;
     work->studio = x1_xglStudioGetCamera2(0);
     work->view = (struct CameraView *)((char *)work->studio + CAMERA_VIEW_OFFSET);
     work->look_at.w = 1.0f;
     work->target = x1_GameLoopState.controlled_actor;
+    if (!tick) {
+        work->definition = &x1_CfCameraDefine[x1_GameLoopState.camera_index];
+        if ((x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_DISABLED) ||
+            x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF) {
+            return;
+        }
+        GameCameraMove(work);
+        return;
+    }
     if (x1_GameLoopState.flags & GAME_FLAG_RESCAN_GROUND) {
         LayoutHeader *header;
 
@@ -1139,7 +1227,10 @@ void x1_GameCamera(void) {
                     saved_position = &work->saved_position;
                     *saved_look_at = CamLookAtPos;
                     *saved_position = CamPosPos;
+                    /* This pass moves the view by a whole logic frame at once, as in the original. */
+                    hokanDt = 1.0f;
                     CameraType1Core();
+                    hokanDt = x1_Step.dt;
                     work->translation[0] = saved_look_at->x - CamLookAtPos.x;
                     work->translation[1] = saved_look_at->y - CamLookAtPos.y;
                     work->translation[2] = saved_look_at->z - CamLookAtPos.z;
@@ -1191,47 +1282,15 @@ void x1_GameCamera(void) {
         }
         if (distance == CAMERA_NO_FACING) {
             /* No facing: shrink the offset toward zero after second_mode frames. */
-            if (work->definition->parameters.offset.second_mode < count) {
-                work->translation[0] = -CfCameraOfsNow[0];
-                work->translation[1] = -CfCameraOfsNow[1];
-                work->translation[2] = -CfCameraOfsNow[2];
-                x1_xglVectorScaleAddXYZ(work->definition->parameters.offset.second_value, (Vector4 *)CfCameraOfsNow,
-                                     &work->translation_vector, (Vector4 *)CfCameraOfsNow);
-            }
-        } else if (work->definition->parameters.offset.first_mode < count) {
+            offsetMove = work->definition->parameters.offset.second_mode < count ? CAMERA_OFFSET_TO_ZERO
+                                                                                  : CAMERA_OFFSET_STILL;
+        } else {
             /* Facing target: move the offset toward the definition offset rotated by the facing. */
-            work->translation[0] = work->definition->offset[0];
-            work->translation[1] = work->definition->offset[1];
-            work->translation[2] = work->definition->offset[2];
-            work->translation[3] = 1.0f;
-            x1_xglMatrixStackUnit();
-            x1_xglMatrixStackRotY(work->target->target_angle);
-            x1_xglMatrixStackTrans(work->translation);
-            x1_xglMatrixStackSave(work->matrix);
-            x1_vec_store(work->translation, x1_vec_sub_xyz(x1_vec_load(work->matrix[3]), x1_vec_load(CfCameraOfsNow)));
-            x1_xglVectorScaleAddXYZ(work->definition->parameters.offset.first_value, (Vector4 *)CfCameraOfsNow,
-                                 &work->translation_vector, (Vector4 *)CfCameraOfsNow);
+            offsetMove = work->definition->parameters.offset.first_mode < count ? CAMERA_OFFSET_TO_FACING
+                                                                                 : CAMERA_OFFSET_STILL;
         }
-    } else {
-        CfCameraOfsNow[0] = 0.0f;
-        CfCameraOfsNow[1] = 0.0f;
-        CfCameraOfsNow[2] = 0.0f;
     }
-    /* Modes 0 and 2 use CameraType0, 1 and 3 CameraType1, 4 CameraType4. */
-    switch (x1_GameLoopState.camera_mode) {
-    default:
-    case 0:
-    case 2: CameraType0(); break;
-    case 1:
-    case 3: CameraType1(); break;
-    case 4: CameraType4(); break;
-    }
-    GameCameraDefocus(work);
-    fog = work->definition->fog_parameters;
-    if (fog[0] != 0.0f && fog[1] != 0.0f) {
-        x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
-        x1_nmlModelSetGlobalFogCol(&work->definition->fog_color);
-    }
+    GameCameraMove(work);
     /* The camera went to its target at once this step: a cut, before the flag is cleared. */
     if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
         x1_frame_camera_cut();

@@ -22,6 +22,8 @@ typedef struct TCamera {
 
 /* Functions and data used by other translation units. */
 void x1_TCAMERA_update(void);
+/* Moves the cameras' channels on a piece of a frame that starts no logic frame. */
+void x1_TCAMERA_piece(void);
 void x1_TCAMERA_init(void);
 TCamera *x1_TCAMERA_get(int camera_id);
 /* The setters of an event camera. camera is the studio camera they move; the angles are degrees. */

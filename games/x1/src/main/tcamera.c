@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "main/tcamera.h"
 #include "camera.h"
 #include "main/game_init_camera.h"
@@ -332,9 +333,166 @@ void x1_TCAMERA_fovSPL(TCamera *camera, void *spline, float frame) {
 }
 
 /*
- * Per-frame camera update: applies each camera's translate, view, roll and
- * field-of-view channels, advancing their frame counters, and sets the fog of
- * the active camera. L1 with SELECT toggles the debug readout.
+ * Sampling between logic frames. On the tick of a logic frame a channel samples its curve at its
+ * frame counter, and the picture at the end of that logic frame shows that sample. Inside the
+ * logic frame the parameter therefore moves from the one sampled on the tick before (from) to the
+ * counter (to), in proportion to the part of the logic frame that has passed. A channel that
+ * starts over, changes mode or was not sampled on the tick before jumps to its counter as in the
+ * original. A frame of the original rate samples at the counter itself.
+ */
+typedef struct TCameraChannelSpan {
+    float from;
+    float to;
+    int mode;
+    unsigned int update; /* the tick that sampled the channel last */
+} TCameraChannelSpan;
+
+static TCameraChannelSpan channelSpan[STUDIO_CAMERA_COUNT][4];
+
+/* Ticks of TCAMERA_update, and the part of the current logic frame that has passed at the end of
+ * the piece being advanced. */
+static unsigned int channelUpdate;
+static float channelPhase = 1.0f;
+
+/* The parameter at which a channel samples on this piece. On the tick it also records the span. */
+static float TCameraChannelFrame(int cameraIndex, int channel, int mode, int tick, int frame) {
+    TCameraChannelSpan *span = &channelSpan[cameraIndex][channel];
+
+    if (tick) {
+        float to = (float)frame;
+        float from = span->to;
+
+        if (span->mode != mode || span->update + 1u != channelUpdate || !(from <= to && to - from <= 1.0f)) {
+            from = to;
+        }
+        span->from = from;
+        span->to = to;
+        span->mode = mode;
+        span->update = channelUpdate;
+    }
+    if (channelPhase >= 1.0f) {
+        return span->to;
+    }
+    return span->from + (span->to - span->from) * channelPhase;
+}
+
+/*
+ * Applies one camera's translate, view, roll and field-of-view channels. On the tick of a logic
+ * frame the frame counters advance as in the original, on the other pieces they stay.
+ */
+static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
+    CameraWork *work = &x1_tcamera[cameraIndex];
+    int mode;
+    float frame;
+
+    /* Translation channel first, then the view channel. */
+    mode = work->mode[CAMERA_CHANNEL_TRANSLATE];
+    switch (mode) {
+    case CAMERA_MODE_MOTION_PACK2:
+        x1_TCAMERA_transMPack2(camera, work->translate.packed.source, work->translate.packed.frame);
+        if (tick) {
+            work->frame[CAMERA_CHANNEL_TRANSLATE]++;
+        }
+        break;
+    case CAMERA_MODE_MOTION_PACK:
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_TRANSLATE, mode, tick,
+                                    work->frame[CAMERA_CHANNEL_TRANSLATE]);
+        x1_TCAMERA_transMPack(camera, work->translate.packed.source, frame);
+        if (tick) {
+            work->frame[CAMERA_CHANNEL_TRANSLATE]++;
+        }
+        break;
+    case CAMERA_MODE_SPLINE:
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_TRANSLATE, mode, tick,
+                                    work->frame[CAMERA_CHANNEL_TRANSLATE]);
+        x1_TCAMERA_transSPL(camera, &work->translate.spline, frame);
+        if (!tick) {
+            break;
+        }
+        if (work->translate.spline.first_key >= 0) {
+            work->frame[CAMERA_CHANNEL_TRANSLATE]++;
+            if (work->translate.spline.last_key < work->frame[CAMERA_CHANNEL_TRANSLATE]) {
+                work->frame[CAMERA_CHANNEL_TRANSLATE] = work->translate.spline.last_key;
+            }
+        } else {
+            work->frame[CAMERA_CHANNEL_TRANSLATE]++;
+        }
+        break;
+    case CAMERA_MODE_CONSTANT:
+        x1_TCAMERA_transCNS(camera, &work->translate.constant.reference_position, &work->translate.constant.offset,
+                            work->translate.constant.reference_mode);
+        break;
+    }
+
+    mode = work->mode[CAMERA_CHANNEL_VIEW];
+    switch (mode) {
+    case CAMERA_MODE_MOTION_PACK:
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_VIEW, mode, tick, work->frame[CAMERA_CHANNEL_VIEW]);
+        x1_TCAMERA_viewMPack(camera, work->view.packed.source, frame);
+        if (tick) {
+            work->frame[CAMERA_CHANNEL_VIEW]++;
+        }
+        break;
+    case CAMERA_MODE_SPLINE:
+    case CAMERA_MODE_ROTATE_SPLINE:
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_VIEW, mode, tick, work->frame[CAMERA_CHANNEL_VIEW]);
+        if (mode == CAMERA_MODE_SPLINE) {
+            x1_TCAMERA_viewSPL(camera, &work->view.spline, frame);
+        } else {
+            x1_TCAMERA_rotateSPL(camera, &work->view.spline, frame);
+        }
+        if (!tick) {
+            break;
+        }
+        if (work->view.spline.first_key >= 0) {
+            work->frame[CAMERA_CHANNEL_VIEW]++;
+            if (work->view.spline.last_key < work->frame[CAMERA_CHANNEL_VIEW]) {
+                work->frame[CAMERA_CHANNEL_VIEW] = work->view.spline.last_key;
+            }
+        } else {
+            work->frame[CAMERA_CHANNEL_VIEW]++;
+        }
+        break;
+    case CAMERA_MODE_CONSTANT:
+        x1_TCAMERA_viewCNS(camera, &work->view.constant.reference_position, &work->view.constant.offset,
+                           work->view.constant.reference_mode);
+        break;
+    }
+
+    if (work->mode[CAMERA_CHANNEL_ROLL] == CAMERA_MODE_SPLINE) {
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_ROLL, CAMERA_MODE_SPLINE, tick,
+                                    work->frame[CAMERA_CHANNEL_ROLL]);
+        x1_TCAMERA_rollSPL(camera, &work->roll.spline, frame);
+        if (tick) {
+            work->frame[CAMERA_CHANNEL_ROLL]++;
+        }
+    }
+    if (work->mode[CAMERA_CHANNEL_FOV] == CAMERA_MODE_SPLINE) {
+        frame = TCameraChannelFrame(cameraIndex, CAMERA_CHANNEL_FOV, CAMERA_MODE_SPLINE, tick,
+                                    work->frame[CAMERA_CHANNEL_FOV]);
+        x1_TCAMERA_fovSPL(camera, &work->fov.spline, frame);
+        if (tick) {
+            work->frame[CAMERA_CHANNEL_FOV]++;
+        }
+    }
+}
+
+/* Sets the fog of the active camera from its definition. */
+static void TCameraFog(const StudioCamera *studioCamera) {
+    if (studioCamera->active != 0) {
+        float *fog = x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_parameters;
+
+        if (fog[0] != 0.0f && fog[1] != 0.0f) {
+            x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
+            x1_nmlModelSetGlobalFogCol(&x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_color);
+        }
+    }
+}
+
+/*
+ * Per-frame camera update, on the piece that starts a logic frame: applies each camera's
+ * translate, view, roll and field-of-view channels, advancing their frame counters, and sets the
+ * fog of the active camera. L1 with SELECT toggles the debug readout.
  */
 void x1_TCAMERA_update(void) {
     int cameraIndex;
@@ -344,10 +502,11 @@ void x1_TCAMERA_update(void) {
         camDisp = (camDisp + 1) & 1;
     }
 
+    channelUpdate++;
+    channelPhase = x1_Step.dt;
     radiansPerHalfTurn = 3.1415927f;
     for (cameraIndex = 0; cameraIndex < STUDIO_CAMERA_COUNT; cameraIndex++) {
         StudioCamera *studioCamera = x1_xglStudioGetCamera2(cameraIndex);
-        TCamera *camera = (TCamera *)studioCamera;
         Vector4 *position = &studioCamera->position.vector;
         Vector4 *rotation = &studioCamera->rotation.vector;
 
@@ -361,87 +520,25 @@ void x1_TCAMERA_update(void) {
         }
 
         if (studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL) {
-            CameraWork *work = &x1_tcamera[cameraIndex];
-
-            /* Translation channel first, then the view channel. */
-            switch (work->mode[CAMERA_CHANNEL_TRANSLATE]) {
-            case CAMERA_MODE_MOTION_PACK2:
-                x1_TCAMERA_transMPack2(camera, work->translate.packed.source, work->translate.packed.frame);
-                work->frame[CAMERA_CHANNEL_TRANSLATE]++;
-                break;
-            case CAMERA_MODE_MOTION_PACK:
-                x1_TCAMERA_transMPack(camera, work->translate.packed.source, (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
-                work->frame[CAMERA_CHANNEL_TRANSLATE]++;
-                break;
-            case CAMERA_MODE_SPLINE:
-                x1_TCAMERA_transSPL(camera, &work->translate.spline, (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
-                if (work->translate.spline.first_key >= 0) {
-                    work->frame[CAMERA_CHANNEL_TRANSLATE]++;
-                    if (work->translate.spline.last_key < work->frame[CAMERA_CHANNEL_TRANSLATE]) {
-                        work->frame[CAMERA_CHANNEL_TRANSLATE] = work->translate.spline.last_key;
-                    }
-                } else {
-                    work->frame[CAMERA_CHANNEL_TRANSLATE]++;
-                }
-                break;
-            case CAMERA_MODE_CONSTANT:
-                x1_TCAMERA_transCNS(camera, &work->translate.constant.reference_position, &work->translate.constant.offset,
-                                 work->translate.constant.reference_mode);
-                break;
-            }
-
-            switch (work->mode[CAMERA_CHANNEL_VIEW]) {
-            case CAMERA_MODE_MOTION_PACK:
-                x1_TCAMERA_viewMPack(camera, work->view.packed.source, (float)work->frame[CAMERA_CHANNEL_VIEW]);
-                work->frame[CAMERA_CHANNEL_VIEW]++;
-                break;
-            case CAMERA_MODE_SPLINE:
-                x1_TCAMERA_viewSPL(camera, &work->view.spline, (float)work->frame[CAMERA_CHANNEL_VIEW]);
-                if (work->view.spline.first_key >= 0) {
-                    work->frame[CAMERA_CHANNEL_VIEW]++;
-                    if (work->view.spline.last_key < work->frame[CAMERA_CHANNEL_VIEW]) {
-                        work->frame[CAMERA_CHANNEL_VIEW] = work->view.spline.last_key;
-                    }
-                } else {
-                    work->frame[CAMERA_CHANNEL_VIEW]++;
-                }
-                break;
-            case CAMERA_MODE_ROTATE_SPLINE:
-                x1_TCAMERA_rotateSPL(camera, &work->view.spline, (float)work->frame[CAMERA_CHANNEL_VIEW]);
-                if (work->view.spline.first_key >= 0) {
-                    work->frame[CAMERA_CHANNEL_VIEW]++;
-                    if (work->view.spline.last_key < work->frame[CAMERA_CHANNEL_VIEW]) {
-                        work->frame[CAMERA_CHANNEL_VIEW] = work->view.spline.last_key;
-                    }
-                } else {
-                    work->frame[CAMERA_CHANNEL_VIEW]++;
-                }
-                break;
-            case CAMERA_MODE_CONSTANT:
-                x1_TCAMERA_viewCNS(camera, &work->view.constant.reference_position, &work->view.constant.offset,
-                                work->view.constant.reference_mode);
-                break;
-            }
-
-            if (work->mode[CAMERA_CHANNEL_ROLL] == CAMERA_MODE_SPLINE) {
-                x1_TCAMERA_rollSPL(camera, &work->roll.spline, (float)work->frame[CAMERA_CHANNEL_ROLL]);
-                work->frame[CAMERA_CHANNEL_ROLL]++;
-            }
-            if (work->mode[CAMERA_CHANNEL_FOV] == CAMERA_MODE_SPLINE) {
-                x1_TCAMERA_fovSPL(camera, &work->fov.spline, (float)work->frame[CAMERA_CHANNEL_FOV]);
-                work->frame[CAMERA_CHANNEL_FOV]++;
-            }
+            TCameraChannels(cameraIndex, (TCamera *)studioCamera, 1);
         }
+        TCameraFog(studioCamera);
+    }
+}
 
-        /* Fog comes from the definition of the active camera. */
-        if (studioCamera->active != 0) {
-            float *fog = x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_parameters;
+/* The same channels on a piece without a tick: sampled further into the logic frame, the frame
+ * counters unchanged. */
+void x1_TCAMERA_piece(void) {
+    int cameraIndex;
 
-            if (fog[0] != 0.0f && fog[1] != 0.0f) {
-                x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
-                x1_nmlModelSetGlobalFogCol(&x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_color);
-            }
+    channelPhase += x1_Step.dt;
+    for (cameraIndex = 0; cameraIndex < STUDIO_CAMERA_COUNT; cameraIndex++) {
+        StudioCamera *studioCamera = x1_xglStudioGetCamera2(cameraIndex);
+
+        if (studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL) {
+            TCameraChannels(cameraIndex, (TCamera *)studioCamera, 0);
         }
+        TCameraFog(studioCamera);
     }
 }
 

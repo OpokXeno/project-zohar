@@ -1330,9 +1330,11 @@ void x1_GameDrawSync(void) {
 
     if (tick) {
         x1_VibrationEngine();
-        x1_xglStudioMainCameraMove();
-        x1_xglStudioMove();
     }
+    /* The cameras moved on every piece: their views are built on every frame, and the travel
+     * cameras advance by the frame's length (x1_StepDrawDt). */
+    x1_xglStudioMainCameraMove();
+    x1_xglStudioMove();
     if (x1_GameLoopState.frame_hook != 0) {
         x1_GameLoopState.frame_hook(GAME_HOOK_DRAW_BEGIN);
     }
@@ -2044,6 +2046,7 @@ void x1_Game(void) {
         }
         /* A loop that ran inside the mode slept whole logic frames and left this frame behind. */
         x1_StepDrawTick = pieces[piece_count - 1].tick;
+        x1_StepDrawDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
         /* The field and its events advance by pieces. The pause screen, which darkens the
          * picture before it at every draw, and the developer modes keep whole logic frames. */
         sFieldFrameSleep = (x1_GameLoopState.kind == GAME_MODE_CF_MAIN || x1_GameLoopState.kind == GAME_MODE_CF_EVENT) &&
@@ -2086,6 +2089,15 @@ static void GameCfPiece(void) {
     }
     if (x1_GameLoopState.flags & GAME_FLAG_PAUSE) {
         return;
+    }
+    /* The cameras follow what moved before them in the piece, as in the mode functions. */
+    if (x1_GameLoopState.kind == GAME_MODE_CF_EVENT) {
+        x1_PLAY_cameraPiece();
+    }
+    x1_TCAMERA_piece();
+    if (x1_GameLoopState.kind == GAME_MODE_CF_MAIN && x1_xglStudioGetCamera2(0)->state == STUDIO_CAMERA_STATE_GAME &&
+        x1_GameLoopState.camera_callback != 0) {
+        x1_GameLoopState.camera_callback();
     }
 }
 

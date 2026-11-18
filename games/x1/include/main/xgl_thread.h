@@ -18,6 +18,9 @@ void x1_xglYield(void);
 extern ZstepPiece x1_Step;
 /* 1 while the frame being drawn holds the start of a logic frame. */
 extern int x1_StepDrawTick;
+/* The length of the frame being drawn in logic frames: what all its pieces add up to, 1.0f in a
+ * loop of whole frames. What the draw advances once per rendered frame advances by this. */
+extern float x1_StepDrawDt;
 /* The pieces of the frame that begins, for a loop that advances by them. Returns their count. */
 int x1_xglStepPieces(ZstepPiece pieces[2]);
 /* Decides how long the frame of the next round lasts, at the program's turn that ends a round. */
