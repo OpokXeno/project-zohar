@@ -617,6 +617,10 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
  * one of them runs, the frames between passes show the picture of the last pass.
  */
 static int MenuPageDrawable(void) {
+    /* A menu entered without its task lists (the terminal's own start) has nothing to check. */
+    if (x1_MenuTask == 0 || x1_MenuModelTask == 0) {
+        return 0;
+    }
     if (x1_MenuTask->active_head != 0 || x1_MenuModelTask->active_head != 0) {
         return 0;
     }
