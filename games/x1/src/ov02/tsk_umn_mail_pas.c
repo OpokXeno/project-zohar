@@ -2,6 +2,7 @@
  * OV02 original TU 9: 0x00a05738..0x00a097d8 (10 functions)
  */
 #include "common.h"
+#include "main/step_loop.h"
 
 #include "shared.h"
 #include "main/e_battle_win_open.h"
@@ -315,6 +316,32 @@ extern unsigned char x1_mailReplyBackCaption[32];
 
 void x1_UmnMailFolderSet(void);
 
+/*
+ * The value a slide field has after the move of this pass. In a loop that draws between passes
+ * (main/step_loop.h) the move leaves the field at the value shown, and the conditions of the
+ * logic read the value the move reached. The field keeps the value shown. At the original rate
+ * this is the field itself.
+ */
+static short mailSlideLogical(short *field) {
+    short logical = x1_StepShownLogical(field);
+
+    x1_StepShownAgain(field);
+    return logical;
+}
+
+/* The common head of the tasks: a draw run draws a running task and starts and ends none.
+ * Returns 1 when the task has nothing to do. */
+static int mailTaskSkip(UmnObjectTask *task) {
+    if (x1_StepDrawRun) {
+        return task->state != UMN_TASK_RUN;
+    }
+    if (x1_UmnWork.mode != UMN_MODE_MAIL) {
+        task->state = UMN_TASK_END;
+        return 1;
+    }
+    return 0;
+}
+
 static const char *msg00_0_00A10618[UMN_MAIL_CAPTIONS] = {
     X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_ROOT_TEXT),    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_FOLDER_TEXT),
     X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_READ_TEXT),    X1_TEXT_CELL(X1_TEXT_OV02_MAIL_PATH_REPLY_TEXT),
@@ -336,7 +363,10 @@ void x1_tskUmnMailPas(UmnObjectTask *task, void *data) {
     }
 
     mail_mode = x1_UmnWork.mode;
-    if (mail_mode != UMN_MODE_MAIL) {
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && mail_mode != UMN_MODE_MAIL) {
         task->state = UMN_TASK_END;
     } else {
         switch (task->state) {
@@ -448,8 +478,7 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
     unsigned char info_mode;
 
     mail_mode = x1_UmnWork.mode;
-    if (mail_mode != UMN_MODE_MAIL) {
-        task->state = UMN_TASK_END;
+    if (mailTaskSkip(task)) {
         return;
     }
     state = task->state;
@@ -478,7 +507,8 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
     case UMN_TASK_RUN:
         slide_target = 386;
         info_mode = work->mode;
-        switch (info_mode) {
+        /* A draw run keeps the text of the last pass. */
+        switch (x1_StepDrawRun ? -1 : info_mode) {
         case 0:
             work->saved_mail_mode = mail_mode;
             work->mode = state;
@@ -596,8 +626,7 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
     int more;
     UmnMailFolderHead *head;
 
-    if (x1_UmnWork.mode != UMN_MODE_MAIL) {
-        task->state = UMN_TASK_END;
+    if (mailTaskSkip(task)) {
         return;
     }
     switch (task->state) {
@@ -631,11 +660,19 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
         break;
 
     case UMN_TASK_RUN:
-        work->count = x1_UmnWork.count;
-        if (work->count >= UMN_MAIL_FOLDER_VISIBLE + 1) {
-            work->count = UMN_MAIL_FOLDER_VISIBLE;
+        if (x1_StepDrawRun) {
+            /* The rows where the last pass's moves have reached. */
+            for (i = 0; i <= UMN_MAIL_FOLDER_VISIBLE; i++) {
+                x1_StepShownAgain(&work->records[i].x);
+                x1_StepShownAgain(&work->records[i].y);
+            }
+        } else {
+            work->count = x1_UmnWork.count;
+            if (work->count >= UMN_MAIL_FOLDER_VISIBLE + 1) {
+                work->count = UMN_MAIL_FOLDER_VISIBLE;
+            }
         }
-        switch (work->state) {
+        switch (x1_StepDrawRun ? -1 : work->state) {
         case UMN_MAIL_FOLDER_IDLE:
             work->flag = 0;
             work->state = UMN_MAIL_FOLDER_WAIT;
@@ -669,11 +706,11 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
             for (i = 0; i < work->count; i++) {
                 tx = 32;
                 x1_MoveSlide(&work->records[i].x, &tx, 3.0f);
-                if (work->records[i].x == tx) {
+                if (mailSlideLogical(&work->records[i].x) == tx) {
                     if (i == x1_UmnWork.row) {
                         ty_arg = UMN_MAIL_FOLDER_TOP + UMN_MAIL_FOLDER_PITCH * i;
                         x1_MoveSlide(&work->records[i].y, &ty_arg, 3.0f);
-                        if (work->records[i].y == ty_arg) {
+                        if (mailSlideLogical(&work->records[i].y) == ty_arg) {
                             moved++;
                         }
                     } else {
@@ -734,13 +771,17 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
 
         case UMN_MAIL_FOLDER_SCROLL: {
             short ty;
+            short rowFrom[UMN_MAIL_FOLDER_VISIBLE + 1];
+            short extraFrom;
             UmnWorkData *state;
             for (i = 0; i < work->count; i++) {
+                rowFrom[i] = x1_StepShownLogical(&work->records[i].y);
                 work->records[i].y -= x1_UmnWork.direction * UMN_MAIL_FOLDER_SCROLL_SPEED;
             }
             state = &x1_UmnWork;
             if (state->direction == 1) {
                 ty = work->records[UMN_MAIL_FOLDER_VISIBLE].y = work->records[0].y - UMN_MAIL_FOLDER_PITCH;
+                extraFrom = rowFrom[0] - UMN_MAIL_FOLDER_PITCH;
                 if (ty == 32) {
                     work->state = UMN_MAIL_FOLDER_LIST;
                     state->direction = 0;
@@ -749,12 +790,19 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
             } else {
                 ty = work->records[UMN_MAIL_FOLDER_VISIBLE].y =
                     work->records[UMN_MAIL_FOLDER_VISIBLE - 1].y + UMN_MAIL_FOLDER_PITCH;
+                extraFrom = rowFrom[UMN_MAIL_FOLDER_VISIBLE - 1] + UMN_MAIL_FOLDER_PITCH;
                 if (ty == 352) {
                     work->state = UMN_MAIL_FOLDER_LIST;
                     state->direction = 0;
                     state->moving = 0;
                 }
             }
+            /* The picture shows the rows' step reached of the way. */
+            for (i = 0; i < work->count; i++) {
+                x1_StepShownMove(&work->records[i].y, rowFrom[i], work->records[i].y);
+            }
+            x1_StepShownMove(&work->records[UMN_MAIL_FOLDER_VISIBLE].y, extraFrom,
+                             work->records[UMN_MAIL_FOLDER_VISIBLE].y);
         } break;
 
         case UMN_MAIL_FOLDER_SLIDE_MENU:
@@ -767,7 +815,7 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
             for (i = 0; i < work->count; i++) {
                 x1_MoveSlide(&work->records[i].x, &tx, 3.0f);
             }
-            if (work->records[x1_UmnWork.row].x == tx) {
+            if (mailSlideLogical(&work->records[x1_UmnWork.row].x) == tx) {
                 switch (work->state) {
                 case UMN_MAIL_FOLDER_SLIDE_MENU: work->state = UMN_MAIL_FOLDER_MENU; break;
                 case UMN_MAIL_FOLDER_SLIDE_OUT:
@@ -796,11 +844,11 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
                     short ty;
                     ty = 48;
                     x1_MoveSlide(&work->records[i].y, &ty, 3.0f);
-                    if (work->records[i].y == ty) {
+                    if (mailSlideLogical(&work->records[i].y) == ty) {
                         short tx_top;
                         tx_top = 16;
                         x1_MoveSlide(&work->records[i].x, &tx_top, 3.0f);
-                        if (work->records[i].x == tx_top) {
+                        if (mailSlideLogical(&work->records[i].x) == tx_top) {
                             cnt++;
                         }
                     }
@@ -808,7 +856,7 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
                     short tx_side;
                     tx_side = UMN_MAIL_FOLDER_HIDDEN_X;
                     x1_MoveSlide(&work->records[i].x, &tx_side, 3.0f);
-                    if (work->records[i].x == tx_side) {
+                    if (mailSlideLogical(&work->records[i].x) == tx_side) {
                         cnt++;
                     }
                 }
@@ -831,7 +879,7 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
             short tx;
             tx = UMN_MAIL_FOLDER_HIDDEN_X;
             x1_MoveSlide(&work->records[x1_UmnWork.row].x, &tx, 3.0f);
-            if (work->records[x1_UmnWork.row].x == tx) {
+            if (mailSlideLogical(&work->records[x1_UmnWork.row].x) == tx) {
                 work->state = UMN_MAIL_FOLDER_HIDDEN;
             }
         } break;
@@ -857,7 +905,7 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
             for (i = 0; i < work->count; i++) {
                 tx = UMN_MAIL_FOLDER_HIDDEN_X;
                 x1_MoveSlide(&work->records[i].x, &tx, 3.0f);
-                if (work->records[i].x == tx) {
+                if (mailSlideLogical(&work->records[i].x) == tx) {
                     moved2++;
                 }
             }
@@ -877,6 +925,10 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
                 more = 1;
             }
             for (i = 0; i < work->count + more; i++) {
+                if (x1_StepDrawRun) {
+                    /* The headers of the last pass stay. */
+                    continue;
+                }
                 k = x1_UmnWork.list_cursor - x1_UmnWork.row + i;
                 if (i == UMN_MAIL_FOLDER_VISIBLE && x1_UmnWork.direction == 1) {
                     k = x1_UmnWork.list_cursor - x1_UmnWork.row - 1;
@@ -976,10 +1028,14 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
                     }
                 }
 
-                x1_eMessageSet(&work->records[i].messages[0], hdr->subject);
-                x1_eMessageSet(&work->records[i].messages[1], hdr->sender);
+                if (!x1_StepDrawRun) {
+                    x1_eMessageSet(&work->records[i].messages[0], hdr->subject);
+                    x1_eMessageSet(&work->records[i].messages[1], hdr->sender);
+                }
                 for (j = 0; j < 2; j++) {
-                    x1_eMessageModeChange(&work->records[i].messages[j], E_MODE_SHOW_START);
+                    if (!x1_StepDrawRun) {
+                        x1_eMessageModeChange(&work->records[i].messages[j], E_MODE_SHOW_START);
+                    }
                     work->records[i].messages[j].x = work->records[i].sprites[j + 1].x + 20;
                     work->records[i].messages[j].y = work->records[i].sprites[j + 1].y;
                     work->records[i].messages[j].draw_parameter = work->records[i].sprites[j + 1].work + 2;
@@ -1015,6 +1071,50 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
     x1_xglFontDebugPrintf(0, 16, "Folder : %2d", work->state);
 }
 
+/* The animation of the four arrows before the last pass: the picture shows it between this
+ * and the value after the pass (main/step_loop.h). */
+static signed char mailDispItemFrom[4];
+
+/*
+ * The size and place of the text window from the slide that opens or closes it, as the step
+ * of the window computes them. In a loop that draws between passes (main/step_loop.h) the
+ * window is sized again from the slide where the picture has reached.
+ */
+static void mailDispGeometry(UmnMailDispWork *work) {
+    int goal_x = 240;
+    int goal_y;
+    int offset_y;
+
+    switch (work->step) {
+    case UMN_MAIL_DISP_OPEN:
+    case UMN_MAIL_DISP_SHOWN:
+        goal_y = 147;
+        offset_y = 112;
+        break;
+    case UMN_MAIL_DISP_NAME_OPEN:
+    case UMN_MAIL_DISP_NAME_SHOWN:
+        goal_y = 123;
+        offset_y = 128;
+        break;
+    case UMN_MAIL_DISP_CLOSE:
+        work->pos_x = 256 - (unsigned short)work->slide_x;
+        work->pos_y = 259 - (unsigned short)work->slide_y;
+        work->window.width = work->slide_x * 2;
+        work->window.height = work->slide_y * 2;
+        work->display.render_width = work->window.width - 6;
+        work->display.render_height = work->window.height - 6;
+        return;
+    default: return;
+    }
+    work->pos_x = (unsigned short)goal_x - work->slide_x + 16;
+    work->pos_y = (unsigned short)goal_y - work->slide_y + offset_y;
+    work->window.width = work->slide_x * 2;
+    work->window.height = work->slide_y * 2;
+    work->display.clip_x = (unsigned short)goal_x - work->slide_x;
+    work->display.render_width = work->window.width - 6;
+    work->display.render_height = work->window.height - 6;
+}
+
 /*
  * Mail text window task: opens the window for the selected mail, scrolls its text with the
  * pad (line, page, top, bottom and column steps) while it is read, and closes it again.
@@ -1041,8 +1141,7 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
     unsigned char mail_mode;
 
     mail_mode = x1_UmnWork.mode;
-    if (mail_mode != UMN_MODE_MAIL) {
-        task->state = UMN_TASK_END;
+    if (mailTaskSkip(task)) {
         return;
     }
 
@@ -1083,7 +1182,17 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
         work->step = UMN_MAIL_DISP_IDLE;
         break;
     case UMN_TASK_RUN:
-        switch (work->step) {
+        if (x1_StepDrawRun) {
+            /* The scroll and the slide where the last pass's step has reached. */
+            x1_StepShownAgain(&work->display.clip_y);
+            x1_StepShownAgain(&work->slide_x);
+            x1_StepShownAgain(&work->slide_y);
+        } else {
+            for (i = 0; i < 4; i++) {
+                mailDispItemFrom[i] = work->item_anim[i];
+            }
+        }
+        switch (x1_StepDrawRun ? -1 : work->step) {
         case UMN_MAIL_DISP_IDLE:
             work->state = 0;
             work->step = UMN_MAIL_DISP_WAIT;
@@ -1129,7 +1238,7 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
             work->display.clip_x = (unsigned short)goal30_x - work->slide_x;
             work->display.render_width = work->window.width - 6;
             work->display.render_height = work->window.height - 6;
-            if (work->slide_x == goal30_x && work->slide_y == goal30_y) {
+            if (mailSlideLogical(&work->slide_x) == goal30_x && mailSlideLogical(&work->slide_y) == goal30_y) {
                 work->flag_06 = 1;
                 work->step = UMN_MAIL_DISP_SHOWN;
                 work->flag_07 = 1;
@@ -1193,20 +1302,24 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
                 kind = work->scrol_type;
                 switch (kind) {
                 case UMN_MAIL_SCROLL_LINE_UP:
+                    cur = x1_StepShownLogical(&work->display.clip_y);
                     work->display.clip_y = work->display.clip_y - 8;
                     if ((short)work->display.clip_y < 48) {
                         work->display.clip_y = 48;
                     }
                     quotient = ((short)work->display.clip_y - 48) / (short)work->display.render_height;
+                    x1_StepShownMove(&work->display.clip_y, cur, work->display.clip_y);
                     work->scrol_type = UMN_MAIL_SCROLL_NONE;
                     work->now_page = quotient;
                     break;
                 case UMN_MAIL_SCROLL_LINE_DOWN:
+                    cur = x1_StepShownLogical(&work->display.clip_y);
                     work->display.clip_y = work->display.clip_y + 8;
                     if ((short)work->display.clip_y > (short)work->display.clip_height - (short)work->display.render_height) {
                         work->display.clip_y = work->display.clip_height - work->display.render_height;
                     }
                     quotient = ((short)work->display.clip_y - 48) / (short)work->display.render_height;
+                    x1_StepShownMove(&work->display.clip_y, cur, work->display.clip_y);
                     work->scrol_type = UMN_MAIL_SCROLL_NONE;
                     work->now_page = quotient;
                     break;
@@ -1233,8 +1346,8 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
                         break;
                     default: break;
                     }
-                    x1_MoveSlide(&cur, &target, 3.0f);
-                    work->display.clip_y = cur;
+                    x1_MoveSlide(&work->display.clip_y, &target, 3.0f);
+                    cur = mailSlideLogical(&work->display.clip_y);
                     if (cur == target) {
                         if (work->scrol_type != UMN_MAIL_SCROLL_PAGE_DOWN) {
                             quotient = ((int)cur - 48) / (short)work->display.render_height;
@@ -1268,7 +1381,7 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
             work->window.height = work->slide_y * 2;
             work->display.render_width = work->window.width - 6;
             work->display.render_height = work->window.height - 6;
-            if (work->slide_x == goal50_x && work->slide_y == goal50_y) {
+            if (mailSlideLogical(&work->slide_x) == goal50_x && mailSlideLogical(&work->slide_y) == goal50_y) {
                 work->step = UMN_MAIL_DISP_IDLE;
                 work->state = 0;
             }
@@ -1301,7 +1414,7 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
             work->display.clip_x = (unsigned short)goal70_x - work->slide_x;
             work->display.render_width = work->window.width - 6;
             work->display.render_height = work->window.height - 6;
-            if (work->slide_x == goal70_x && work->slide_y == goal70_y) {
+            if (mailSlideLogical(&work->slide_x) == goal70_x && mailSlideLogical(&work->slide_y) == goal70_y) {
                 work->step = UMN_MAIL_DISP_NAME_SHOWN;
             }
             if (work->shown_entry != x1_UmnWork.selected_reply) {
@@ -1328,6 +1441,9 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
         }
 
         if (work->state != 0) {
+            if (x1_StepDrawRun || x1_StepDrawReached < 1.0f) {
+                mailDispGeometry(work);
+            }
             work->window.x = work->pos_x;
             work->window.y = work->pos_y;
             work->window.style = work->pos_kind;
@@ -1362,7 +1478,7 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
             work->tex_addr = x1_UmnTexAddr;
             x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &work->tex_addr);
             for (i = 0; i < 4; i++) {
-                if (work->item_anim[i] != 0) {
+                if (!x1_StepDrawRun && work->item_anim[i] != 0) {
                     if (i < 2) {
                         work->item_anim[i] = work->item_anim[i] + 1;
                     } else {
@@ -1370,7 +1486,9 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
                     }
                 }
                 work->sprites[i].x = 256 + 32 * i;
-                work->sprites[i].y = work->item_anim[i] - work->scroll_target + 480;
+                /* The arrow's animation where the picture has reached. */
+                work->sprites[i].y = x1_StepBetween(mailDispItemFrom[i], work->item_anim[i], x1_StepDrawReached) -
+                                     work->scroll_target + 480;
                 x1_eSpriteMain(&work->sprites[i]);
             }
             x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
@@ -1395,8 +1513,7 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
     UmnMailHeader *header;
 
     mail_mode = x1_UmnWork.mode;
-    if (mail_mode != UMN_MODE_MAIL) {
-        task->state = UMN_TASK_END;
+    if (mailTaskSkip(task)) {
         return;
     }
     switch (task->state) {
@@ -1417,7 +1534,10 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
         work->step = UMN_MAIL_HENSIN_IDLE;
         break;
     case UMN_TASK_RUN:
-        switch (work->step) {
+        if (x1_StepDrawRun) {
+            x1_StepShownAgain(&work->anchor_x);
+        }
+        switch (x1_StepDrawRun ? -1 : work->step) {
         case UMN_MAIL_HENSIN_IDLE:
             work->state = 0;
             work->step = UMN_MAIL_HENSIN_WAIT;
@@ -1432,7 +1552,7 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
         case UMN_MAIL_HENSIN_SLIDE_IN:
             goal[0] = 16;
             x1_MoveSlide(&work->anchor_x, &goal[0], 3.0f);
-            if (work->anchor_x == goal[0]) {
+            if (mailSlideLogical(&work->anchor_x) == goal[0]) {
                 work->step = UMN_MAIL_HENSIN_SHOWN;
             }
             break;
@@ -1446,7 +1566,7 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
         case UMN_MAIL_HENSIN_SLIDE_OUT:
             goal[1] = 528;
             x1_MoveSlide(&work->anchor_x, &goal[1], 3.0f);
-            if (work->anchor_x == goal[1]) {
+            if (mailSlideLogical(&work->anchor_x) == goal[1]) {
                 work->step = UMN_MAIL_HENSIN_IDLE;
             }
             break;
@@ -1462,19 +1582,27 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
     work->window.y = work->anchor_y;
     work->window.style = work->anchor_color;
     x1_WindowDXMain(&work->window);
-    x1_eMessageSet(&work->message, text_2);
+    if (!x1_StepDrawRun) {
+        x1_eMessageSet(&work->message, text_2);
+    }
     work->message.x = work->window.x + 19;
     work->message.y = work->window.y + 3;
     work->message.draw_parameter = work->window.style + 2;
-    x1_eMessageModeChange(&work->message, E_MODE_SHOW_START);
+    if (!x1_StepDrawRun) {
+        x1_eMessageModeChange(&work->message, E_MODE_SHOW_START);
+    }
     x1_eMessageMain(&work->message);
     for (i = 0; i < x1_UmnWork.reply_count; i++) {
-        header = x1_UmnMailHeaderGet(x1_UmnWork.reply_ids[i]);
-        x1_eMessageSet(&work->messages[i], header->subject);
+        if (!x1_StepDrawRun) {
+            header = x1_UmnMailHeaderGet(x1_UmnWork.reply_ids[i]);
+            x1_eMessageSet(&work->messages[i], header->subject);
+        }
         work->messages[i].x = work->window.x + 59;
         work->messages[i].draw_parameter = work->window.style + 2;
         work->messages[i].y = work->window.y + i * 24 + 3;
-        x1_eMessageModeChange(&work->messages[i], E_MODE_SHOW_START);
+        if (!x1_StepDrawRun) {
+            x1_eMessageModeChange(&work->messages[i], E_MODE_SHOW_START);
+        }
         x1_eMessageMain(&work->messages[i]);
     }
     work->x1_cursor.x = work->window.x + 3;
@@ -1492,8 +1620,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
     UmnMailMenuWork *work = data;
     int i;
 
-    if (x1_UmnWork.mode != UMN_MODE_MAIL) {
-        task->state = UMN_TASK_END;
+    if (mailTaskSkip(task)) {
         return;
     }
 
@@ -1527,7 +1654,11 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         break;
 
     case UMN_TASK_RUN:
-        switch (work->state) {
+        if (x1_StepDrawRun) {
+            x1_StepShownAgain(&work->window1.x);
+            x1_StepShownAgain(&work->window2.x);
+        }
+        switch (x1_StepDrawRun ? -1 : work->state) {
         case UMN_MAIL_MENU_IDLE:
             work->flag = 1;
             work->state = UMN_MAIL_MENU_WAIT;
@@ -1571,7 +1702,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         case UMN_MAIL_MENU_SLIDE_IN: {
             short target = 16;
             x1_MoveSlide(&work->window2.x, &target, 3.0f);
-            if (work->window2.x == target) {
+            if (mailSlideLogical(&work->window2.x) == target) {
                 work->state = UMN_MAIL_MENU_SHOWN;
             }
             break;
@@ -1587,7 +1718,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         case UMN_MAIL_MENU_SLIDE_OUT: {
             short target = -125;
             x1_MoveSlide(&work->window2.x, &target, 3.0f);
-            if (work->window2.x == target) {
+            if (mailSlideLogical(&work->window2.x) == target) {
                 work->state = UMN_MAIL_MENU_IDLE;
                 work->window2_visible = 0;
             }
@@ -1596,7 +1727,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         case UMN_MAIL_CONFIRM_SLIDE_IN: {
             short target = 496 - work->window1.width;
             x1_MoveSlide(&work->window1.x, &target, 3.0f);
-            if (work->window1.x == target) {
+            if (mailSlideLogical(&work->window1.x) == target) {
                 work->state = UMN_MAIL_CONFIRM_SHOWN;
             }
             break;
@@ -1612,7 +1743,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
         case UMN_MAIL_CONFIRM_SLIDE_OUT: {
             short target = 528;
             x1_MoveSlide(&work->window1.x, &target, 3.0f);
-            if (work->window1.x == target) {
+            if (mailSlideLogical(&work->window1.x) == target) {
                 work->state = UMN_MAIL_MENU_IDLE;
                 work->window1_visible = 0;
             }
@@ -1641,8 +1772,7 @@ void x1_tskUmnMailExWin(UmnObjectTask *task, void *data) {
     UmnMailExWork *work = data;
     int i;
 
-    if (x1_UmnWork.mode != UMN_MODE_MAIL) {
-        task->state = UMN_TASK_END;
+    if (mailTaskSkip(task)) {
         return;
     }
     switch (task->state) {
@@ -1677,7 +1807,8 @@ void x1_tskUmnMailExWin(UmnObjectTask *task, void *data) {
             slots[i] = 528;
             targets[i] = -272;
         }
-        switch (x1_UmnWork.tab_state) {
+        /* A draw run keeps the colours of the last pass: the slides only draw. */
+        switch (x1_StepDrawRun ? -1 : x1_UmnWork.tab_state) {
         case UMN_MAIL_STEP_FOLDER_OPEN:
         case UMN_MAIL_STEP_FOLDER:
         case UMN_MAIL_STEP_MENU_OPEN:
@@ -1874,6 +2005,13 @@ void x1_UmnMailFolderSet(void) {
 void x1_UmnMail(int menu_id) {
     int i;
 
+    /* A draw run (main/step_loop.h) changes nothing: the tasks draw. */
+    if (x1_StepDrawRun) {
+        x1_xglFontDebugPrintf(0, 80, x1_mailTabStateDebugFormat, (unsigned char)x1_UmnWork.tab_state);
+        x1_xglFontDebugPrintf(0, 88, x1_mailListCursorDebugFormat, x1_UmnWork.list_cursor, x1_UmnWork.count);
+        x1_xglFontDebugPrintf(0, 96, x1_mailDirectionDebugFormat, x1_UmnWork.direction);
+        return;
+    }
     switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT: {
         unsigned char *task_base;
@@ -2338,6 +2476,13 @@ void x1_UmnMail(int menu_id) {
     x1_xglFontDebugPrintf(0, 80, x1_mailTabStateDebugFormat, (unsigned char)x1_UmnWork.tab_state);
     x1_xglFontDebugPrintf(0, 88, x1_mailListCursorDebugFormat, x1_UmnWork.list_cursor, x1_UmnWork.count);
     x1_xglFontDebugPrintf(0, 96, x1_mailDirectionDebugFormat, x1_UmnWork.direction);
+}
+
+int x1_UmnMailDrawable(void);
+
+/* 1 while the mail screen's tasks run: a draw run (main/step_loop.h) can draw every state of it. */
+int x1_UmnMailDrawable(void) {
+    return x1_UmnWork.mode == UMN_MODE_MAIL && x1_UmnWork.tab_state != UMN_STEP_INIT;
 }
 
 static char sikaku_1[16] = X1_TEXT_ARRAY(X1_TEXT_OV02_TSK_UMN_MAIL_PAS_SIKAKU_1);

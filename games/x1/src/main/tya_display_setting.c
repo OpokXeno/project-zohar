@@ -9,6 +9,7 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "xgl_render.h"
 #include "x1_field_screens.h"
 #include "x1_picture.h"
@@ -113,6 +114,14 @@ static void DrawImage(ZrImage *image) {
     }
 }
 
+/* Draws the adjust screen: the offsets as numbers and the test picture. Nothing on it moves, so a
+ * draw run shows what the last pass showed. */
+static void DrawAdjustScreen(ZrImage *image) {
+    x1_xglFontDebugPrintf(8, 8, x1_displayHalfwordFormat, x1_DispEnv.display1.field.dx, x1_DispEnv.display1.field.dy,
+                          savedOffset(X1_SAVE_DISPLAY_X), savedOffset(X1_SAVE_DISPLAY_Y));
+    DrawImage(image);
+}
+
 /*
  * Display adjustment. TYA_DISPLAY_APPLY applies the saved offsets, TYA_DISPLAY_RESET resets
  * them to zero, and TYA_DISPLAY_ADJUST runs the adjust screen: the test picture is shown and
@@ -142,9 +151,22 @@ void x1_tyaDisplaySetting(TyaDisplayMode mode) {
         short horizontal;
         short vertical;
         int directions;
+        X1StepPass pass = X1_STEP_PASS_INIT;
 
-        /* Adjust loop: redraw each frame until CIRCLE (confirm) or CROSS (cancel) is pressed. */
+        /* Adjust loop: one pass per logic frame and a draw run on the frames between, until CIRCLE
+         * (confirm) or CROSS (cancel) is pressed (main/step_loop.h). */
         for (;;) {
+            int run = x1_StepPassBegin(&pass);
+
+            /* The screen is only the picture and its numbers, so it always draws on its own. */
+            x1_StepPassDrawable(&pass, 1);
+            if (!run) {
+                if (x1_StepDrawRun) {
+                    DrawAdjustScreen(image);
+                }
+                x1_StepPassEnd(&pass);
+                continue;
+            }
             horizontal = savedOffset(X1_SAVE_DISPLAY_X);
             vertical = savedOffset(X1_SAVE_DISPLAY_Y);
             directions = x1_PadData[0].direction_repeated;
@@ -203,16 +225,14 @@ void x1_tyaDisplaySetting(TyaDisplayMode mode) {
                 } else if (input_event & PAD_CROSS) {
                     x1_xglSoundEffectNormalDirect(SE_CANCEL);
                 } else {
-                    x1_xglFontDebugPrintf(8, 8, x1_displayHalfwordFormat, x1_DispEnv.display1.field.dx,
-                                          x1_DispEnv.display1.field.dy, savedOffset(X1_SAVE_DISPLAY_X),
-                                          savedOffset(X1_SAVE_DISPLAY_Y));
-                    DrawImage(image);
-                    x1_xglSleep();
+                    DrawAdjustScreen(image);
+                    x1_StepPassEnd(&pass);
                     continue;
                 }
                 break;
             }
         }
+        x1_StepPassLeave(&pass);
     }
     x1_picture_release(&sPictureKey);
     x1_xglSleep();

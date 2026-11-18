@@ -2,6 +2,7 @@
  * OV02 original TU 11: 0x00a0baf8..0x00a0c488 (4 functions)
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
 #include "main/e_message.h"
@@ -105,13 +106,30 @@ static const char *msg00_0_00A10888 = X1_TEXT_CELL(X1_TEXT_OV02_TSK_UMN_SIMULATI
  * EN: Simulation */
 const char x1_simulationDebugLabel[] = "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
 
+/*
+ * The value a slide field has after the move of this pass. In a loop that draws between passes
+ * (main/step_loop.h) the move leaves the field at the value shown, and the conditions of the
+ * logic read the value the move reached. The field keeps the value shown. At the original rate
+ * this is the field itself.
+ */
+static short simulationSlideLogical(short *field) {
+    short logical = x1_StepShownLogical(field);
+
+    x1_StepShownAgain(field);
+    return logical;
+}
+
 /* Object task for the simulation window and its message. It opens them in UMN_TASK_INIT and slides them in and out with
  * the tab state. */
 void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
     UmnSimulationPasWork *work = data;
     unsigned char simulation_state = x1_UmnWork.mode;
 
-    if (simulation_state != UMN_MODE_SIMULATION) {
+    /* A draw run (main/step_loop.h) draws a running task and starts and ends none. */
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && simulation_state != UMN_MODE_SIMULATION) {
         task->state = UMN_TASK_END;
     } else {
         switch (task->state) {
@@ -188,7 +206,10 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
     UmnInfoWork *work = data;
     unsigned char simulation_state = x1_UmnWork.mode;
 
-    if (simulation_state != UMN_MODE_SIMULATION) {
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && simulation_state != UMN_MODE_SIMULATION) {
         task->state = UMN_TASK_END;
     } else {
         int command = task->state;
@@ -224,7 +245,9 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
             short slide_target = 386;
             unsigned char mode = work->mode;
 
-            if (mode != 0 && mode != command) {
+            if (x1_StepDrawRun) {
+                /* The text of the last pass stays. */
+            } else if (mode != 0 && mode != command) {
                 mode = 0;
             } else {
                 int tab_state;
@@ -262,10 +285,17 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
     UmnSimulationListWork *list = data;
     unsigned char simulation_state = x1_UmnWork.mode;
 
-    if (simulation_state != UMN_MODE_SIMULATION) {
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && simulation_state != UMN_MODE_SIMULATION) {
         task->state = UMN_TASK_END;
     } else {
-        int command = task->state;
+        int command = x1_StepDrawRun ? -2 : task->state;
+
+        if (x1_StepDrawRun) {
+            x1_StepShownAgain(&list->body.slide[0]);
+        }
 
         switch (command) {
         case UMN_TASK_INIT: {
@@ -331,7 +361,7 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
                     slide_target = 32;
                 }
                 x1_MoveSlide(&list->body.slide[0], &slide_target, 3.0f);
-                if (list->body.slide[0] == slide_target) {
+                if (simulationSlideLogical(&list->body.slide[0]) == slide_target) {
                     if (list->state == UMN_SIM_LIST_SLIDE_IN) {
                         list->state = UMN_SIM_LIST_SELECT;
                     } else {
@@ -362,6 +392,13 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
  * while active it handles selection and cancel; on leave it sets the chosen script and returns to the top level. */
 int x1_UmnSimulation(void) {
     unsigned char state = x1_UmnWork.tab_state;
+
+    /* A draw run (main/step_loop.h) changes nothing: the tasks draw. */
+    if (x1_StepDrawRun) {
+        x1_xglFontDebugPrintf(32, 208, x1_simulationDebugLabel);
+        x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
+        return 0;
+    }
 
     switch (state) {
     case UMN_STEP_INIT: {
@@ -442,6 +479,13 @@ int x1_UmnSimulation(void) {
     x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
     /* The original returned whatever xglFontDebugHex left in the result register. No caller reads it. */
     return 0;
+}
+
+int x1_UmnSimulationDrawable(void);
+
+/* 1 while the simulator screen's tasks run: a draw run (main/step_loop.h) can draw it. */
+int x1_UmnSimulationDrawable(void) {
+    return x1_UmnWork.mode == UMN_MODE_SIMULATION && x1_UmnWork.tab_state != UMN_STEP_INIT;
 }
 
 static const char *ListText[7] = {

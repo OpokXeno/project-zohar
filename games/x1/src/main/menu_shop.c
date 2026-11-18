@@ -13,6 +13,7 @@
 #include "main/look_at_player.h"
 #include "main/menu_1.h"
 #include "main/menu_model.h"
+#include "main/menu_pages_draw.h"
 #include "main/menu_shop.h"
 #include "main/menu_top_command_check.h"
 #include "main/nml_model_set.h"
@@ -613,6 +614,7 @@ int x1_MenuEngineEquipCheck(int unitId, int engineId);
 /* menu_agws_para_set.c */
 void x1_MenuAgwsParaSet(int unitId, int mode);
 /* menu_model.c */
+extern XglTaskScheduler *x1_MenuModelTask;
 /* window_tex_load.c */
 int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern int x1_MenuLoadCount;
@@ -747,6 +749,41 @@ static XglTaskScheduler *MenuShopTask;
 
 static unsigned char *ShopDataBufTop;
 
+/* The shop's screen, for the check of a draw run, and whether a whole pass has run, which
+ * starts every task. */
+static MenuShopScreen *MenuShopScreenWork;
+static int MenuShopPassed;
+
+/*
+ * What the category strip and the underline had before the last pass: the pass moves them by
+ * a step, and the picture shows them where it has reached between that and the pass's values
+ * (main/step_loop.h).
+ */
+static struct {
+    unsigned char slide;
+    float scale;
+    signed char categoryLift[SHOP_CAT_COUNT];
+    unsigned char lineAlpha;
+} MenuShopIconFrom;
+
+/*
+ * The value a slide of this pass has reached, as the logic reads it: a slide that a pass moved
+ * shows the part of its step that the picture has reached, and the logic goes on from the
+ * value the step ended on (main/step_loop.h). The field keeps the value it shows.
+ */
+static short MenuShopSlideLogical(short *field) {
+    short shown = *field;
+    short logical = x1_StepShownLogical(field);
+
+    *field = shown;
+    return logical;
+}
+
+/* In a draw run: writes again the value shown of a slide that the last pass moved. */
+static void MenuShopSlideShown(short *field) {
+    (void)x1_StepShownAgain(field);
+}
+
 /*
  * Clears the A.G.W.S. slots that PartyTakeAgwsCheck reports as taken, then
  * moves the remaining slots to the front.
@@ -786,6 +823,13 @@ static void TskObjectSet3(TskObject *task, TskObjectWorker worker, void *data) {
 static int tskTskMain3(XglTaskPrefix *entry) {
     TskObject *task = (TskObject *)entry;
     TskObjectWorker worker = task->worker;
+
+    /* A draw run (main/step_loop.h) draws the tasks that have started and removes none. */
+    if (x1_StepDrawRun) {
+        if (task->state == 2)
+            worker(task, task->data);
+        return 0;
+    }
 
     if (MenuShopWork->state == SHOP_STATE_END) {
         x1_xglTaskWaitRemove(&task->base);
@@ -872,6 +916,9 @@ static void MenuShopModelMain(TskObject *task, void *data) {
     int category;
     int enabled;
 
+    /* No model exists while a draw run is taken (MenuShopDrawable). */
+    if (x1_StepDrawRun)
+        return;
     modelId = &model->modelId;
     enabled = MenuShopWork->modelBreakPending;
     work = MenuShopWork;
@@ -1059,10 +1106,11 @@ static void MenuShopInfo(TskObject *task, void *data) {
     default: return;
     }
 
-    /* Pick the description text for the current shop state. */
+    /* Pick the description text for the current shop state. A draw run (main/step_loop.h)
+     * keeps the text of the pass and shows the slide of the pass. */
     targetY = SHOP_INFO_SHOWN_Y;
     targetH = SHOP_INFO_HEIGHT;
-    switch (MenuShopWork->state) {
+    switch (x1_StepDrawRun ? -1 : MenuShopWork->state) {
     case SHOP_STATE_MODE_SELECT: x1_eMessageCpy(work->message, mainPrompts[MenuShopWork->mode]); break;
     case SHOP_STATE_BUY_LIST:
     case SHOP_STATE_SELL_LIST:
@@ -1262,8 +1310,9 @@ static void MenuShopSelect(TskObject *task, void *data) {
                 choiceX[i] = SHOP_PANEL_HIDDEN_X;
         }
         shop = MenuShopWork;
-        /* Place the command menu and the popup for the current shop state. */
-        switch (shop->state) {
+        /* Place the command menu and the popup for the current shop state. A draw run
+         * (main/step_loop.h) moves and changes nothing and shows the slides of the pass. */
+        switch (x1_StepDrawRun ? -1 : shop->state) {
         case SHOP_STATE_MODE_SELECT:
             if (shop->stateFlags & SHOP_FLAG_STATE_ENTERED) {
                 work->menus[SHOP_MENU_MAIN].window.x = SHOP_PANEL_HIDDEN_X;
@@ -1686,6 +1735,13 @@ static void MenuShopList(TskObject *task, void *data) {
         work->active = 0;
         return;
     case 2:
+        /* A draw run changes no state: it shows the slide of the pass and draws the list. */
+        if (x1_StepDrawRun) {
+            MenuShopSlideShown(&work->window.x);
+            if (work->active != 0)
+                x1_WindowSPMain(&work->window);
+            break;
+        }
         switch (work->state) {
         case SHOP_LIST_CLOSED:
             work->active = 0;
@@ -1736,7 +1792,7 @@ static void MenuShopList(TskObject *task, void *data) {
         case SHOP_LIST_CLOSING:
             closeX = -((unsigned short)work->window.width + 0x10);
             x1_MoveSlide(&work->window.x, &closeX, SHOP_SLIDE_RATE);
-            if (work->window.x == closeX)
+            if (MenuShopSlideLogical(&work->window.x) == closeX)
                 work->state = SHOP_LIST_CLOSED;
             break;
         case SHOP_LIST_AGWS_OPEN:
@@ -1841,8 +1897,9 @@ static void MenuShopEx(TskObject *task, void *data) {
         totalX[0] = SHOP_PANEL_HIDDEN_X;
         totalY[0] = 0xcb;
 
-        /* Choose which panels slide in for the current shop state. */
-        switch ((*shop)->state) {
+        /* Choose which panels slide in for the current shop state. A draw run
+         * (main/step_loop.h) changes nothing and shows the slides of the pass. */
+        switch (x1_StepDrawRun ? -1 : (*shop)->state) {
         case SHOP_STATE_BUY_LIST:
         case SHOP_STATE_SELL_LIST:
         case SHOP_STATE_RESULT:
@@ -1917,7 +1974,7 @@ static void MenuShopEx(TskObject *task, void *data) {
 
         for (i = 0; i < 2; i++) {
             x1_MoveSlide(&work->headers[i].ribbon.x, &ribbonX[i], SHOP_SLIDE_RATE);
-            if (work->headers[i].ribbon.x == ribbonX[i])
+            if (x1_StepDrawRun || MenuShopSlideLogical(&work->headers[i].ribbon.x) == ribbonX[i])
                 x1_MoveSlide(&work->headers[i].ribbon.y, &ribbonY[i], SHOP_SLIDE_RATE);
             x1_eRibbonMain(&work->headers[i].ribbon);
             work->headers[i].number.x = work->headers[i].ribbon.x + 0x40;
@@ -1952,7 +2009,7 @@ static void MenuShopEx(TskObject *task, void *data) {
 
         for (i = 0; i < 2; i++) {
             x1_MoveSlide(&work->parties[i].ribbon.x, &rosterX[i], SHOP_SLIDE_RATE);
-            if (work->parties[i].ribbon.x == rosterX[i])
+            if (x1_StepDrawRun || MenuShopSlideLogical(&work->parties[i].ribbon.x) == rosterX[i])
                 x1_MoveSlide(&work->parties[i].ribbon.y, &rosterY[i], SHOP_SLIDE_RATE);
             x1_eRibbonMain(&work->parties[i].ribbon);
             if (i == 0) {
@@ -1995,7 +2052,8 @@ static void MenuShopEx(TskObject *task, void *data) {
                     int usable;
 
                     usable = 0;
-                    x1_eSpriteSet(&work->parties[i].sprites[j], x1_MenuFaceEpidGet((*shop)->unitIds[j], 1));
+                    if (!x1_StepDrawRun)
+                        x1_eSpriteSet(&work->parties[i].sprites[j], x1_MenuFaceEpidGet((*shop)->unitIds[j], 1));
                     if ((*shop)->modelId != 0) {
                         switch (SHOP_ITEM_KIND((*shop)->itemId)) {
                         case ITEM_KIND_WEAPON:
@@ -2033,7 +2091,7 @@ static void MenuShopEx(TskObject *task, void *data) {
             x1_eTagFontMain(&work->parties[i].label);
         }
         x1_MoveSlide(&work->equipment.ribbon.x, &totalX[0], SHOP_SLIDE_RATE);
-        if (work->equipment.ribbon.x == totalX[0])
+        if (x1_StepDrawRun || MenuShopSlideLogical(&work->equipment.ribbon.x) == totalX[0])
             x1_MoveSlide(&work->equipment.ribbon.y, &totalY[0], SHOP_SLIDE_RATE);
         x1_eRibbonMain(&work->equipment.ribbon);
         work->equipment.number.x = work->equipment.ribbon.x + 0x40;
@@ -2247,8 +2305,9 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         work->state = 0;
         break;
     case 2:
-        /* Open, slide and close the popup for the restore or the buy step. */
-        switch (work->state) {
+        /* Open, slide and close the popup for the restore or the buy step. A draw run
+         * (main/step_loop.h) changes no state and shows the slide of the pass. */
+        switch (x1_StepDrawRun ? -1 : work->state) {
         case SHOP_PAY_CLOSED:
             work->flag = 0;
             work->state = SHOP_PAY_IDLE;
@@ -2275,7 +2334,7 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         case SHOP_PAY_RESTORE_CLOSING:
             slideTargetBack = -224;
             x1_MoveSlide(&work->window.x, &slideTargetBack, SHOP_SLIDE_RATE);
-            if (work->window.x == slideTargetBack)
+            if (MenuShopSlideLogical(&work->window.x) == slideTargetBack)
                 work->state = SHOP_PAY_CLOSED;
             break;
         case SHOP_PAY_BUY_OPEN:
@@ -2297,10 +2356,12 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         case SHOP_PAY_BUY_CLOSING:
             slideTarget528 = SHOP_PANEL_HIDDEN_X;
             x1_MoveSlide(&work->window.x, &slideTarget528, SHOP_SLIDE_RATE);
-            if (work->window.x == slideTarget528)
+            if (MenuShopSlideLogical(&work->window.x) == slideTarget528)
                 work->state = SHOP_PAY_CLOSED;
             break;
         }
+        if (x1_StepDrawRun)
+            MenuShopSlideShown(&work->window.x);
 
         if (!work->flag)
             return;
@@ -2379,7 +2440,8 @@ static void MenuShopEx02(TskObject *task, void *data) {
         return;
     }
     case 2:
-        switch (work->state) {
+        /* A draw run (main/step_loop.h) changes no state and shows the slide of the pass. */
+        switch (x1_StepDrawRun ? -1 : work->state) {
         case SHOP_UNITS_CLOSED:
             work->active = 0;
             work->state = SHOP_UNITS_IDLE;
@@ -2462,11 +2524,13 @@ static void MenuShopEx02(TskObject *task, void *data) {
         case SHOP_UNITS_CLOSING:
             closeX = SHOP_PANEL_HIDDEN_X;
             x1_MoveSlide(&work->ribbon.x, &closeX, SHOP_SLIDE_RATE);
-            if (work->ribbon.x == closeX)
+            if (MenuShopSlideLogical(&work->ribbon.x) == closeX)
                 work->state = SHOP_UNITS_CLOSED;
             work->cursor.state = 0;
             break;
         }
+        if (x1_StepDrawRun)
+            MenuShopSlideShown(&work->ribbon.x);
         if (work->active != 0) {
             x1_eRibbonMain(&work->ribbon);
             work->label.x = work->ribbon.x + 8;
@@ -2493,6 +2557,8 @@ static void MenuShopEx02(TskObject *task, void *data) {
  */
 static void MenuShopIcon(TskObject *task, void *data) {
     struct MenuShopIconDisplay *work = data;
+    float shownSlide;
+    float shownScale;
     int i;
 
     switch (task->state) {
@@ -2527,82 +2593,93 @@ static void MenuShopIcon(TskObject *task, void *data) {
         work->state = 2;
         return;
     case 2:
-        switch (MenuShopWork->state) {
-        case SHOP_STATE_MODE_SELECT:
-            if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
-                for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
-                    work->sprites[i].color[2] = -0x80;
-                    work->sprites[i].color[1] = -0x80;
-                    work->sprites[i].color[0] = -0x80;
-                }
-            }
-            if (work->slide != 0)
-                work->slide--;
-            if (work->scale != 1.0f)
-                work->scale += 0.2;
-            break;
-        case SHOP_STATE_QUANTITY:
-        case SHOP_STATE_RESULT:
-        case SHOP_STATE_CONFIRM:
-        case SHOP_STATE_BUY_LIST:
-        case SHOP_STATE_SELL_LIST:
-            if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
-                for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
-                    if (((MenuShopWork->categoryMask >> (i - SHOP_ICON_CATEGORY_FIRST)) & 1) == 0) {
-                        work->sprites[i].color[2] = SHOP_SPRITE_DIM;
-                        work->sprites[i].color[1] = SHOP_SPRITE_DIM;
-                        work->sprites[i].color[0] = SHOP_SPRITE_DIM;
-                    } else {
+        /* A pass moves the strip by a step and keeps the values it had, and a draw run leaves
+         * them as they are. The picture shows them where it has reached between the two
+         * (main/step_loop.h). */
+        if (!x1_StepDrawRun) {
+            MenuShopIconFrom.slide = work->slide;
+            MenuShopIconFrom.scale = work->scale;
+            for (i = 0; i < SHOP_CAT_COUNT; i++)
+                MenuShopIconFrom.categoryLift[i] = work->categoryLift[i];
+            switch (MenuShopWork->state) {
+            case SHOP_STATE_MODE_SELECT:
+                if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
+                    for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
                         work->sprites[i].color[2] = -0x80;
                         work->sprites[i].color[1] = -0x80;
                         work->sprites[i].color[0] = -0x80;
                     }
                 }
-            }
-            if (work->slide != 0)
-                work->slide--;
-            work->scale += x1_menuShopIconScaleGrowStep;
-            if (work->scale > 1.0f)
-                work->scale = 1.0f;
-            break;
-        case SHOP_STATE_EXIT:
-            work->active = 0;
-            /* fall through */
-        case SHOP_STATE_END:
-            if (work->slide != SHOP_ICON_SLIDE_MAX)
-                work->slide++;
-            break;
-        default:
-            if (work->slide != 0)
-                work->slide--;
-            work->scale -= x1_menuShopIconScaleShrinkStep;
-            if (work->scale < 0.0f)
-                work->scale = 0.0f;
-            break;
-        }
-        for (i = 0; i < SHOP_CAT_COUNT; i++) {
-            if (i == MenuShopWork->category) {
-                unsigned char state = MenuShopWork->state;
-                if (state != SHOP_STATE_MODE_SELECT && state != SHOP_STATE_EXIT &&
-                    (state >> 4) != SHOP_STATE_GROUP_AGWS_MENU && (state >> 4) != SHOP_STATE_GROUP_AGWS_BUY) {
-                    if (work->categoryLift[i] != SHOP_ICON_LIFT_MAX)
-                        work->categoryLift[i]++;
-                    continue;
+                if (work->slide != 0)
+                    work->slide--;
+                if (work->scale != 1.0f)
+                    work->scale += 0.2;
+                break;
+            case SHOP_STATE_QUANTITY:
+            case SHOP_STATE_RESULT:
+            case SHOP_STATE_CONFIRM:
+            case SHOP_STATE_BUY_LIST:
+            case SHOP_STATE_SELL_LIST:
+                if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
+                    for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
+                        if (((MenuShopWork->categoryMask >> (i - SHOP_ICON_CATEGORY_FIRST)) & 1) == 0) {
+                            work->sprites[i].color[2] = SHOP_SPRITE_DIM;
+                            work->sprites[i].color[1] = SHOP_SPRITE_DIM;
+                            work->sprites[i].color[0] = SHOP_SPRITE_DIM;
+                        } else {
+                            work->sprites[i].color[2] = -0x80;
+                            work->sprites[i].color[1] = -0x80;
+                            work->sprites[i].color[0] = -0x80;
+                        }
+                    }
                 }
+                if (work->slide != 0)
+                    work->slide--;
+                work->scale += x1_menuShopIconScaleGrowStep;
+                if (work->scale > 1.0f)
+                    work->scale = 1.0f;
+                break;
+            case SHOP_STATE_EXIT:
+                work->active = 0;
+                /* fall through */
+            case SHOP_STATE_END:
+                if (work->slide != SHOP_ICON_SLIDE_MAX)
+                    work->slide++;
+                break;
+            default:
+                if (work->slide != 0)
+                    work->slide--;
+                work->scale -= x1_menuShopIconScaleShrinkStep;
+                if (work->scale < 0.0f)
+                    work->scale = 0.0f;
+                break;
             }
-            if (work->categoryLift[i] != 0)
-                work->categoryLift[i]--;
+            for (i = 0; i < SHOP_CAT_COUNT; i++) {
+                if (i == MenuShopWork->category) {
+                    unsigned char state = MenuShopWork->state;
+                    if (state != SHOP_STATE_MODE_SELECT && state != SHOP_STATE_EXIT &&
+                        (state >> 4) != SHOP_STATE_GROUP_AGWS_MENU && (state >> 4) != SHOP_STATE_GROUP_AGWS_BUY) {
+                        if (work->categoryLift[i] != SHOP_ICON_LIFT_MAX)
+                            work->categoryLift[i]++;
+                        continue;
+                    }
+                }
+                if (work->categoryLift[i] != 0)
+                    work->categoryLift[i]--;
+            }
+            work->phase++;
         }
-        work->phase++;
+        shownSlide = x1_StepBetweenF((float)MenuShopIconFrom.slide, (float)work->slide, x1_StepDrawReached);
+        shownScale = x1_StepBetweenF(MenuShopIconFrom.scale, work->scale, x1_StepDrawReached);
         {
             for (i = 0; i < 2; i++) {
                 float cosine;
                 float alpha;
                 work->sprites[i].x = 0x102 + i * 0xdd;
                 cosine = x1_xglCos((float)i * 3.1415927f);
-                work->sprites[i].x = (int)((float)work->sprites[i].x + cosine * (float)-(work->slide * 2));
+                work->sprites[i].x = (int)((float)work->sprites[i].x + cosine * -(shownSlide * 2.0f));
                 work->sprites[i].y = 14;
-                alpha = (128.0f - (float)work->slide * 0.0625f * 128.0f) * work->scale;
+                alpha = (128.0f - shownSlide * 0.0625f * 128.0f) * shownScale;
                 work->sprites[i].color[3] = (signed char)(int)alpha;
             }
         }
@@ -2612,9 +2689,12 @@ static void MenuShopIcon(TskObject *task, void *data) {
                 work->sprites[i].x = 0x121 + (i - SHOP_ICON_CATEGORY_FIRST) * SHOP_ICON_SPACING;
                 work->sprites[i].x =
                     (int)((float)work->sprites[i].x +
-                          x1_xglCos((float)(i - SHOP_ICON_CATEGORY_FIRST) * 0.448798954f) * (float)-(work->slide * 2));
-                work->sprites[i].y = work->categoryLift[i - SHOP_ICON_CATEGORY_FIRST] + 12;
-                alpha = (128.0f - (float)work->slide * 0.0625f * 128.0f) * work->scale;
+                          x1_xglCos((float)(i - SHOP_ICON_CATEGORY_FIRST) * 0.448798954f) * -(shownSlide * 2.0f));
+                work->sprites[i].y = x1_StepBetween(MenuShopIconFrom.categoryLift[i - SHOP_ICON_CATEGORY_FIRST],
+                                                    work->categoryLift[i - SHOP_ICON_CATEGORY_FIRST],
+                                                    x1_StepDrawReached) +
+                                            12;
+                alpha = (128.0f - shownSlide * 0.0625f * 128.0f) * shownScale;
                 work->sprites[i].color[3] = (signed char)(int)alpha;
             }
         }
@@ -2834,8 +2914,9 @@ static void MenuShopParameter(TskObject *task, void *data) {
         break;
     case 2:
         targetX = -0x1f0;
-        /* Load the stat rows for the current state and category. */
-        switch (MenuShopWork->state) {
+        /* Load the stat rows for the current state and category. A draw run (main/step_loop.h)
+         * keeps the rows the pass loaded. */
+        switch (x1_StepDrawRun ? -1 : MenuShopWork->state) {
         case SHOP_STATE_BUY_LIST: {
             int category = MenuShopWork->category;
             switch (category) {
@@ -3004,8 +3085,9 @@ static void MenuShopEx2(TskObject *task, void *data) {
 
     case 2:
         x = -0xB6;
-        if (MenuShopWork->state == SHOP_STATE_BUY_LIST && MenuShopWork->category == SHOP_CAT_AGWS_WEAPON &&
-            MenuShopWork->listIndex >= 0) {
+        /* A draw run keeps the bullet text of the pass, and only slides the window. */
+        if (!x1_StepDrawRun && MenuShopWork->state == SHOP_STATE_BUY_LIST &&
+            MenuShopWork->category == SHOP_CAT_AGWS_WEAPON && MenuShopWork->listIndex >= 0) {
             weapon = X1_OVERLAY_CALL(1, x1_dataWpnGet)((short)x1_MenuSortGet(0, MenuShopWork->listIndex));
             if (weapon != 0 && (weapon->flags & SHOP_WEAPON_FLAG_BULLET) && weapon->bullet != 0) {
                 work->message.text = *X1_OVERLAY_CALL(1, x1_dataBltNameGet)(weapon->bullet);
@@ -3034,6 +3116,7 @@ static void MenuShopLine(TskObject *task, void *data) {
     short verticalTarget[1];
     int i;
     short *target;
+    signed char shownAlpha;
 
     switch (task->state) {
     case 0:
@@ -3053,30 +3136,35 @@ static void MenuShopLine(TskObject *task, void *data) {
         targets[1] = MenuShopWork->category * SHOP_ICON_SPACING + 298;
         targets[2] = MenuShopWork->category * SHOP_ICON_SPACING + 302;
         targets[3] = SHOP_LINE_END_X;
-        switch (MenuShopWork->state) {
-        case SHOP_STATE_BUY_LIST:
-        case SHOP_STATE_SELL_LIST:
-        case SHOP_STATE_QUANTITY:
-        case SHOP_STATE_CONFIRM:
-        case SHOP_STATE_RESULT:
-            if (targets[0] == work->vertices[1].x)
-                verticalTarget[0] = 40;
-            if (work->alpha != SHOP_LINE_ALPHA_MAX)
-                work->alpha += SHOP_LINE_ALPHA_STEP;
-            break;
-        default:
-            if (work->alpha != 0)
-                work->alpha -= SHOP_LINE_ALPHA_STEP;
-            break;
+        /* The fade moves by a step in a pass, and a draw run leaves it where the pass put it. */
+        if (!x1_StepDrawRun) {
+            MenuShopIconFrom.lineAlpha = work->alpha;
+            switch (MenuShopWork->state) {
+            case SHOP_STATE_BUY_LIST:
+            case SHOP_STATE_SELL_LIST:
+            case SHOP_STATE_QUANTITY:
+            case SHOP_STATE_CONFIRM:
+            case SHOP_STATE_RESULT:
+                if (targets[0] == work->vertices[1].x)
+                    verticalTarget[0] = 40;
+                if (work->alpha != SHOP_LINE_ALPHA_MAX)
+                    work->alpha += SHOP_LINE_ALPHA_STEP;
+                break;
+            default:
+                if (work->alpha != 0)
+                    work->alpha -= SHOP_LINE_ALPHA_STEP;
+                break;
+            }
         }
+        shownAlpha = (signed char)x1_StepBetween(MenuShopIconFrom.lineAlpha, work->alpha, x1_StepDrawReached);
         work->vertices[0].x = 0;
         work->vertices[5].x = SHOP_LINE_END_X;
         target = targets;
         for (i = 1; i < 5; i++, target++) {
             x1_MoveSlide(&work->vertices[i].x, target, SHOP_SLIDE_RATE);
-            work->vertices[i].alpha = work->alpha;
+            work->vertices[i].alpha = shownAlpha;
         }
-        work->vertices[0].alpha = work->alpha;
+        work->vertices[0].alpha = shownAlpha;
         x1_MoveSlide(&work->vertices[2].y, verticalTarget, 8.0f);
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, work->vertices);
         break;
@@ -3174,6 +3262,17 @@ static void subMenuShopNumerDec(MenuShopQuantityChange *quantityState) {
             quantityState->playChangeSound = 0;
         }
     }
+}
+
+/* Debug overlay of the state, the next state and the selection values. A draw run prints it
+ * again. */
+static void MenuShopDebugDraw(void) {
+    x1_xglFontDebugHex(0, 0x48, MenuShopWork->state, 2);
+    x1_xglFontDebugHex(0, 0x50, MenuShopWork->nextState, 2);
+    x1_xglFontDebugPrintf(0, 0x60, x1_menuShopDebugModeFormat, MenuShopWork->mode);
+    x1_xglFontDebugPrintf(0, 0x68, x1_menuShopDebugCategoryFormat, MenuShopWork->category);
+    x1_xglFontDebugPrintf(0, 0x70, x1_menuShopDebugListFormat, MenuShopWork->listIndex);
+    x1_xglFontDebugPrintf(0, 0x80, x1_menuShopDebugUnitSelectionFormat, MenuShopWork->unitSelection);
 }
 
 /*
@@ -3797,13 +3896,7 @@ void x1_MenuShopCore(void) {
         break;
     }
     MenuShopWork->stateFlags &= 0xFD;
-    /* Debug overlay of the state, the next state and the selection values. */
-    x1_xglFontDebugHex(0, 0x48, MenuShopWork->state, 2);
-    x1_xglFontDebugHex(0, 0x50, MenuShopWork->nextState, 2);
-    x1_xglFontDebugPrintf(0, 0x60, x1_menuShopDebugModeFormat, MenuShopWork->mode);
-    x1_xglFontDebugPrintf(0, 0x68, x1_menuShopDebugCategoryFormat, MenuShopWork->category);
-    x1_xglFontDebugPrintf(0, 0x70, x1_menuShopDebugListFormat, MenuShopWork->listIndex);
-    x1_xglFontDebugPrintf(0, 0x80, x1_menuShopDebugUnitSelectionFormat, MenuShopWork->unitSelection);
+    MenuShopDebugDraw();
 }
 
 /*
@@ -3830,6 +3923,22 @@ static void MenuShopDataLoadCallback(int event, int value) {
         break;
     }
     (void)value;
+}
+
+/*
+ * 1 when the screen can run as a draw run (main/step_loop.h) in its present state: after the
+ * first whole pass, until the shop ends, and while every menu model task can be drawn without
+ * its logic. Every task of the screen draws what it drew, its list included, with its slides
+ * and fades where the picture has reached.
+ */
+static int MenuShopDrawable(void) {
+    if (!MenuShopPassed || MenuShopScreenWork == 0 || MenuShopWork == 0) {
+        return 0;
+    }
+    if (MenuShopWork->state == 0 || MenuShopWork->state == SHOP_STATE_END) {
+        return 0;
+    }
+    return x1_MenuTasksDrawable();
 }
 
 /*
@@ -3936,25 +4045,44 @@ void x1_MenuShopMain(int shopType) {
         MenuShopWork->modelBreakPending = 0;
     x1_MenuScenarioNo = x1_MenuScenarioNoGet();
 
-    /* One pass per logic frame, run at once for a press (main/step_loop.h). */
+    MenuShopScreenWork = screen;
+    MenuShopPassed = 0;
+
+    /* One pass per logic frame, run at once for a press (main/step_loop.h). A frame without a
+     * pass draws the screen as a draw run while it can. */
     for (;;) {
-        if (!x1_StepPassBegin(&shopPass)) {
+        int run = x1_StepPassBegin(&shopPass);
+
+        x1_StepPassDrawable(&shopPass, MenuShopDrawable());
+        if (!run && !x1_StepDrawRun) {
             x1_StepPassEnd(&shopPass);
             continue;
         }
-        x1_GameSnapShotCheck();
-        if (MenuShopWork->state == SHOP_STATE_END) {
-            break;
+        if (!x1_StepDrawRun) {
+            x1_GameSnapShotCheck();
+            if (MenuShopWork->state == SHOP_STATE_END) {
+                break;
+            }
+            x1_MenuShopCore();
+        } else {
+            MenuShopDebugDraw();
         }
-        x1_MenuShopCore();
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_MenuBgTaskMain();
         x1_nmlModelFlush();
         x1_xglTaskExecute(MenuShopTask);
-        x1_MenuModelMain();
+        if (!x1_StepDrawRun) {
+            x1_MenuModelMain();
+            MenuShopPassed = 1;
+        } else {
+            /* The menu models enter their actors again with the pose of the pass. Their loader
+             * has no part in a draw run. */
+            x1_xglTaskExecute(x1_MenuModelTask);
+        }
         x1_StepPassEnd(&shopPass);
     }
     x1_StepPassLeave(&shopPass);
+    MenuShopScreenWork = 0;
 
     x1_MenuLoadCancel();
     x1_MenuBgTaskBreak();

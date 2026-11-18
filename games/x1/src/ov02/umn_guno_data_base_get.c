@@ -2,6 +2,7 @@
  * OV02 original TU 10: 0x00a097d8..0x00a0baf8 (10 functions)
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
 #include "main/e_message.h"
@@ -248,6 +249,32 @@ UmnGunoDataBase *x1_UmnGunoDataBaseGet(int id) {
 static const char *msg00_1_00A10700[3];
 
 /*
+ * The value a slide field has after the move of this pass. In a loop that draws between passes
+ * (main/step_loop.h) the move leaves the field at the value shown, and the conditions of the
+ * logic read the value the move reached. The field keeps the value shown. At the original rate
+ * this is the field itself.
+ */
+static short dataBaseSlideLogical(short *field) {
+    short logical = x1_StepShownLogical(field);
+
+    x1_StepShownAgain(field);
+    return logical;
+}
+
+/* The common head of the tasks: a draw run (main/step_loop.h) draws a running task and starts
+ * and ends none. Returns 1 when the task has nothing to do. */
+static int dataBaseTaskSkip(UmnObjectTask *task) {
+    if (x1_StepDrawRun) {
+        return task->state != UMN_TASK_RUN;
+    }
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
+        task->state = UMN_TASK_END;
+        return 1;
+    }
+    return 0;
+}
+
+/*
  * The title window of the database screen with its message. The window and
  * the message slide in or out according to the terminal's current step.
  */
@@ -257,8 +284,7 @@ void x1_tskUmnDataBasePas(UmnObjectTask *task, void *data) {
     short windowTarget;
     int i;
 
-    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
         return;
     }
     switch (task->state) {
@@ -394,8 +420,7 @@ void x1_tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
     int state;
     short slideTarget;
 
-    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
         return;
     }
 
@@ -429,7 +454,9 @@ void x1_tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
         } else if (state < UMN_STEP_OPEN) {
             slideTarget = 480;
         }
-        work->info.text = msg00_1_00A10700[x1_UmnWork.x1_cursor];
+        if (!x1_StepDrawRun) {
+            work->info.text = msg00_1_00A10700[x1_UmnWork.x1_cursor];
+        }
         x1_MoveSlide(&work->window.y, &slideTarget, 3.0f);
         x1_WindowDXMain(&work->window);
         break;
@@ -453,8 +480,7 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
     int i;
     int r;
 
-    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
         return;
     }
 
@@ -490,8 +516,15 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
         break;
     }
     case UMN_TASK_RUN: {
+        if (x1_StepDrawRun) {
+            /* The rows where the last pass's slides have reached. */
+            for (i = 0; i < work->count; i++) {
+                x1_StepShownAgain(&work->rows[i].window.x);
+                x1_StepShownAgain(&work->rows[i].window.y);
+            }
+        }
         /* Slides the rows into the list, then to the detail view or back out. */
-        switch (work->step) {
+        switch (x1_StepDrawRun ? -1 : work->step) {
         case UMN_DB_NAME_WAIT:
         case 1:
             if (x1_UmnWork.tab_state == UMN_DB_STEP_LIST) {
@@ -524,14 +557,14 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
                 if (selected == i) {
                     yTarget = 80 + (i / 2) * 48;
                     x1_MoveSlide(&work->rows[i].window.y, &yTarget, 3.0f);
-                    if (work->rows[i].window.y != yTarget) {
+                    if (dataBaseSlideLogical(&work->rows[i].window.y) != yTarget) {
                         continue;
                     }
                     selected = -1;
                 }
                 xTarget = (work->rows[0].window.width + 16) * (i % 2) + 32;
                 x1_MoveSlide(&work->rows[i].window.x, &xTarget, 3.0f);
-                if (work->rows[i].window.x == xTarget) {
+                if (dataBaseSlideLogical(&work->rows[i].window.x) == xTarget) {
                     done++;
                 }
             }
@@ -565,11 +598,11 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
                     xTarget = 272;
                 }
                 x1_MoveSlide(&work->rows[i].window.x, &xTarget, 3.0f);
-                if (work->rows[i].window.x == xTarget) {
+                if (dataBaseSlideLogical(&work->rows[i].window.x) == xTarget) {
                     if (work->step == UMN_DB_NAME_SLIDE_DETAIL && selected == i) {
                         yTarget = 32;
                         x1_MoveSlide(&work->rows[i].window.y, &yTarget, 3.0f);
-                        if (work->rows[i].window.y == yTarget) {
+                        if (dataBaseSlideLogical(&work->rows[i].window.y) == yTarget) {
                             matched++;
                         }
                     } else {
@@ -635,8 +668,10 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
                     work->rows[r].window.style += 16;
                 }
                 x1_WindowDXMain(&work->rows[r].window);
-                x1_eMessageSet(&work->rows[r].message, x1_UmnGunoDataBaseGet(work->rows[r].id)->unit_name);
-                work->rows[r].message.mode = E_MODE_SHOW_START;
+                if (!x1_StepDrawRun) {
+                    x1_eMessageSet(&work->rows[r].message, x1_UmnGunoDataBaseGet(work->rows[r].id)->unit_name);
+                    work->rows[r].message.mode = E_MODE_SHOW_START;
+                }
                 work->rows[r].message.draw_parameter = work->rows[r].window.style + 2;
                 work->rows[r].message.x = work->rows[r].window.x + 19;
                 work->rows[r].message.y = work->rows[r].window.y + 3;
@@ -666,8 +701,14 @@ void x1_tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
     UmnDataBaseWinParam param;
     UmnGunoDataBase *entry;
 
-    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
+        return;
+    }
+    /* A draw run draws the analysis window as the last pass left it and changes nothing. */
+    if (x1_StepDrawRun) {
+        if (UMN_DB_ANALYSIS_OPENED(task) != 0) {
+            x1_eBattleWinMain3();
+        }
         return;
     }
 
@@ -744,8 +785,7 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
     int mode;
 
     mode = x1_UmnWork.mode;
-    if (mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
         return;
     }
     switch (task->state) {
@@ -767,7 +807,10 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
         work->opened = 0;
         break;
     case UMN_TASK_RUN:
-        switch (work->state) {
+        if (x1_StepDrawRun) {
+            x1_StepShownAgain(&work->window.x);
+        }
+        switch (x1_StepDrawRun ? -1 : work->state) {
         case UMN_DB_MENU_IDLE:
             work->opened = 0;
             work->state = UMN_DB_MENU_WAIT_OPEN;
@@ -801,7 +844,7 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
         case UMN_DB_MENU_SLIDE_IN:
             slideTarget = 192;
             x1_MoveSlide(&work->window.x, &slideTarget, 3.0f);
-            if (work->window.x == slideTarget) {
+            if (dataBaseSlideLogical(&work->window.x) == slideTarget) {
                 work->state = UMN_DB_MENU_SHOWN;
             }
             break;
@@ -820,7 +863,7 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
                 work->window.x = -125;
             } else {
                 x1_MoveSlide(&work->window.x, &closeTarget, 3.0f);
-                if (work->window.x == closeTarget) {
+                if (dataBaseSlideLogical(&work->window.x) == closeTarget) {
                     work->state = UMN_DB_MENU_IDLE;
                     work->pending = 0;
                 }
@@ -856,8 +899,7 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
     int pressed;
     int i;
 
-    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
         return;
     }
 
@@ -892,21 +934,23 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
             for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
                 lineTarget[i] = 0x10;
             }
-            buttons = x1_PadData.half_2a;
-            if (buttons & PAD_SQUARE) {
-                work->textShown ^= 1;
-                buttons = x1_PadData.half_2a;
-            }
-            pressed = buttons & 0xFFFF;
             arrowTarget[0] = 8;
             arrowTarget[1] = 0x1DB;
-            if (pressed == PAD_L1) {
-                work->drift[0] = -6;
+            if (!x1_StepDrawRun) {
+                buttons = x1_PadData.half_2a;
+                if (buttons & PAD_SQUARE) {
+                    work->textShown ^= 1;
+                    buttons = x1_PadData.half_2a;
+                }
+                pressed = buttons & 0xFFFF;
+                if (pressed == PAD_L1) {
+                    work->drift[0] = -6;
+                }
+                if (pressed == PAD_R1) {
+                    work->drift[1] = 6;
+                }
             }
-            if (pressed == PAD_R1) {
-                work->drift[1] = 6;
-            }
-        } else {
+        } else if (!x1_StepDrawRun) {
             work->textShown = 1;
         }
         for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
@@ -930,12 +974,21 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
             }
         }
         for (i = 0; i < UMN_DB_EXWIN_ARROWS; i++) {
-            if (work->drift[i] != 0) {
-                arrowStep = dataBaseArrowStepTable;
-                work->drift[i] += arrowStep.step[i];
+            if (x1_StepDrawRun) {
+                /* The arrow where the last pass's move and drift have reached. */
+                x1_StepShownAgain(&work->sprites[i].x);
+            } else {
+                short before = x1_StepShownLogical(&work->sprites[i].x);
+
+                if (work->drift[i] != 0) {
+                    arrowStep = dataBaseArrowStepTable;
+                    work->drift[i] += arrowStep.step[i];
+                }
+                x1_MoveSlide(&work->sprites[i].x, &arrowTarget[i], 3.0f);
+                /* The drift is part of the same step: the picture shows both of the way. */
+                x1_StepShownMove(&work->sprites[i].x, before,
+                                 (short)(dataBaseSlideLogical(&work->sprites[i].x) + work->drift[i]));
             }
-            x1_MoveSlide(&work->sprites[i].x, &arrowTarget[i], 3.0f);
-            work->sprites[i].x += work->drift[i];
             x1_eSpriteMain(&work->sprites[i]);
         }
     } break;
@@ -954,8 +1007,7 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
     UmnDataBaseKeyWordWork *work = data;
     short slideTarget;
 
-    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
-        task->state = UMN_TASK_END;
+    if (dataBaseTaskSkip(task)) {
         return;
     }
 
@@ -985,7 +1037,7 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
         work->active = 0;
         break;
     case UMN_TASK_RUN:
-        switch (work->step) {
+        switch (x1_StepDrawRun ? -1 : work->step) {
         case UMN_DB_KEYWORD_IDLE:
             work->active = 0;
             work->disp.state = 0;
@@ -1009,17 +1061,22 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
         }
 
         if (work->active != 0) {
-            if (work->disp.fileIndex >= 0) {
-                if (x1_PadData.half_2a & PAD_CIRCLE) {
-                    work->messageShown = 0;
+            if (x1_StepDrawRun) {
+                /* The page where the last pass left it, its scroll where the picture has reached. */
+                (void)x1_tyaUmlDatabaseMain(&work->disp);
+            } else {
+                if (work->disp.fileIndex >= 0) {
+                    if (x1_PadData.half_2a & PAD_CIRCLE) {
+                        work->messageShown = 0;
+                    }
+                    if (x1_PadData.half_2a & PAD_CROSS) {
+                        work->messageShown = 1;
+                    }
                 }
-                if (x1_PadData.half_2a & PAD_CROSS) {
-                    work->messageShown = 1;
-                }
+                x1_UmnWork.database.data_base_result = x1_tyaUmlDatabaseMain(&work->disp);
+                work->indexNo = work->disp.fileIndex;
+                work->selectNo = work->disp.foundCount;
             }
-            x1_UmnWork.database.data_base_result = x1_tyaUmlDatabaseMain(&work->disp);
-            work->indexNo = work->disp.fileIndex;
-            work->selectNo = work->disp.foundCount;
             if (work->messageShown != 0) {
                 work->message.x = 48;
                 work->message.y = 416;
@@ -1035,7 +1092,7 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
                 slideTarget = 0;
             }
             x1_MoveSlide(&work->x, &slideTarget, 3.0f);
-            if (work->x == UMN_KEYWORD_HIDDEN_X) {
+            if (!x1_StepDrawRun && dataBaseSlideLogical(&work->x) == UMN_KEYWORD_HIDDEN_X) {
                 work->visible = 0;
             }
             work->y = 48;
@@ -1066,6 +1123,11 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
  */
 void x1_UmnDataBaseModel(MenuModelUnit *work, void *context) {
     Actor *model = work->x1_actor;
+
+    /* A draw run (main/step_loop.h) moves nothing of the model. */
+    if (x1_StepDrawRun) {
+        return;
+    }
 
     if (model == 0) {
         if (x1_UmnWork.database.model_flag != 0) {
@@ -1133,6 +1195,16 @@ void x1_UmnDataBase(void) {
     int steps;
     int column;
 
+    /* A draw run (main/step_loop.h) changes nothing: the tasks draw. */
+    if (x1_StepDrawRun) {
+        x1_xglFontDebugHex(0, 0x40, x1_UmnWork.tab_state, 2);
+        x1_xglFontDebugPrintf(0x10, 0x18, x1_dataBaseEntryDebugFormat, x1_UmnWork.entry);
+        x1_xglFontDebugPrintf(0x10, 0x20, x1_dataBaseListCursorDebugFormat, x1_UmnWork.list_cursor, x1_UmnWork.count);
+        x1_xglFontDebugPrintf(0x10, 0x28, x1_dataBaseColumnRowDebugFormat, x1_UmnWork.column, x1_UmnWork.row,
+                              x1_UmnWork.rows);
+        x1_xglFontDebugPrintf(0x10, 0x30, x1_dataBaseMovingDebugFormat, x1_UmnWork.moving);
+        return;
+    }
     switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT:
         found = 0;
@@ -1387,6 +1459,13 @@ void x1_UmnDataBase(void) {
     x1_xglFontDebugPrintf(0x10, 0x20, x1_dataBaseListCursorDebugFormat, x1_UmnWork.list_cursor, x1_UmnWork.count);
     x1_xglFontDebugPrintf(0x10, 0x28, x1_dataBaseColumnRowDebugFormat, x1_UmnWork.column, x1_UmnWork.row, x1_UmnWork.rows);
     x1_xglFontDebugPrintf(0x10, 0x30, x1_dataBaseMovingDebugFormat, x1_UmnWork.moving);
+}
+
+int x1_UmnDataBaseDrawable(void);
+
+/* 1 while the database screen can draw on a draw run (main/step_loop.h): every state of it can. */
+int x1_UmnDataBaseDrawable(void) {
+    return x1_UmnWork.mode == UMN_MODE_DATA_BASE && x1_UmnWork.tab_state != UMN_STEP_INIT;
 }
 
 static const char *msg00_1_00A10700[3] = {

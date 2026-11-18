@@ -1041,6 +1041,13 @@ void x1_TskObjectSet(TskObject *task, TskObjectWorker worker, void *data) {
 void x1_tskTskMain(TskObject *task) {
     TskObjectWorker worker = task->worker;
 
+    /* A draw run (main/step_loop.h) only draws the tasks that run: it neither starts a task nor
+     * removes one. */
+    if (x1_StepDrawRun) {
+        if (task->state == 2 && x1_FileWork->state != FILE_STATE_DONE)
+            worker(task, task->data);
+        return;
+    }
     if (x1_FileWork->state == FILE_STATE_DONE) {
         x1_xglTaskWaitRemove(&task->base);
         return;
@@ -1061,6 +1068,18 @@ void x1_tskTskMain(TskObject *task) {
 static int FileTaskCallback(XglTaskPrefix *task) {
     x1_tskTskMain((TskObject *)task);
     return 0;
+}
+
+/*
+ * Whether a slide has got to its target. A pass that moves the field by a part of the step
+ * leaves the part reached in it, so the logical value is taken for the check and the part
+ * reached goes back in (main/step_loop.h).
+ */
+static int FileSlideAt(short *field, short target) {
+    int at = x1_StepShownLogical(field) == target;
+
+    x1_StepShownAgain(field);
+    return at;
 }
 
 /* Drives the top banner: slides in the action, card, HDD and format labels that the current FileWork->state uses, and
@@ -1230,7 +1249,8 @@ static void MenuFileInfo(TskObject *task, void *data) {
     case 2:
         target_y = 378;
         target_height = 54;
-        switch (x1_FileWork->state) {
+        /* A draw run keeps the text and the targets of the last pass: the slides below show again. */
+        switch (x1_StepDrawRun ? -1 : x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
             x1_eMessageCpy(view->text, selection_text.text[x1_FileWork->text_index]);
             switch (x1_FileWork->device_selection) {
@@ -1564,7 +1584,8 @@ static void tskFileSelect(TskObject *task, void *data) {
 
         for (i = 0; i < 4; ++i)
             targets[i] = FILE_SELECT_HIDDEN_X;
-        switch (x1_FileWork->state) {
+        /* A draw run changes no window or cursor: the slides below show the last pass again. */
+        switch (x1_StepDrawRun ? -1 : x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
             if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
                 view->windows[0].x = FILE_SLIDE_IN_X;
@@ -1626,7 +1647,9 @@ static void tskFileEx(TskObject *task, void *data) {
         text->open = 0;
         break;
     case 2:
-        switch (x1_FileWork->state) {
+        /* A draw run changes no state: the text slides and draws as the last pass left it. */
+        switch (x1_StepDrawRun ? -1 : x1_FileWork->state) {
+        case -1: break;
         case FILE_STATE_SAVE_WRITE:
         case FILE_STATE_SAVE_CREATE:
         case FILE_STATE_LOAD_READ:
@@ -1674,6 +1697,9 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
     FileObjectEntryView *entry;
     const unsigned char *map_name;
 
+    /* A draw run does not build a panel that the last pass did not draw. */
+    if (x1_StepDrawRun && panel->state == 0)
+        return;
     switch (panel->state) {
         do {
         case 0:
@@ -1879,7 +1905,14 @@ static void tskFileData(TskObject *task, void *data) {
         return;
     }
     case 2:
-        switch (view->state) {
+        if (x1_StepDrawRun) {
+            /* The panels draw where the picture has reached on the way the last pass moved them. */
+            for (i = 0; i < FILE_PANELS_MAX; ++i) {
+                x1_StepShownAgain(&view->panels[i].x);
+                x1_StepShownAgain(&view->panels[i].y);
+            }
+        }
+        switch (x1_StepDrawRun ? -1 : view->state) {
         case FILE_PANEL_HIDDEN: view->visible = 0; view->state = FILE_PANEL_WAIT;
         case FILE_PANEL_WAIT:
             if (x1_FileWork->state == FILE_STATE_SLOT_LIST) {
@@ -1901,10 +1934,10 @@ static void tskFileData(TskObject *task, void *data) {
             entrance_x = FILE_PANEL_X;
             for (panel_index = 0; panel_index < FILE_PANELS_VISIBLE; ++panel_index) {
                 x1_MoveSlide(&view->panels[panel_index].x, &entrance_x, 3.0f);
-                if (view->panels[panel_index].x == entrance_x) {
+                if (FileSlideAt(&view->panels[panel_index].x, entrance_x)) {
                     entrance_y = FILE_PANEL_TOP + panel_index * FILE_PANEL_PITCH;
                     x1_MoveSlide(&view->panels[panel_index].y, &entrance_y, 3.0f);
-                    if (view->panels[panel_index].y == entrance_y)
+                    if (FileSlideAt(&view->panels[panel_index].y, entrance_y))
                         ++complete;
                 }
             }
@@ -1922,11 +1955,11 @@ static void tskFileData(TskObject *task, void *data) {
             for (panel_index = 0; panel_index < FILE_PANELS_VISIBLE; ++panel_index) {
                 if (x1_FileWork->selected_panel != panel_index) {
                     x1_MoveSlide(&view->panels[panel_index].x, &exit_x, 3.0f);
-                    if (view->panels[panel_index].x == exit_x)
+                    if (FileSlideAt(&view->panels[panel_index].x, exit_x))
                         ++exit_complete;
                 } else {
                     x1_MoveSlide(&view->panels[panel_index].y, &exit_y, 3.0f);
-                    if (view->panels[panel_index].y == exit_y)
+                    if (FileSlideAt(&view->panels[panel_index].y, exit_y))
                         ++exit_complete;
                 }
             }
@@ -1938,7 +1971,7 @@ static void tskFileData(TskObject *task, void *data) {
 
             expanded_y = 112;
             x1_MoveSlide(&view->panels[x1_FileWork->selected_panel].y, &expanded_y, 3.0f);
-            if (view->panels[x1_FileWork->selected_panel].y == expanded_y)
+            if (FileSlideAt(&view->panels[x1_FileWork->selected_panel].y, expanded_y))
                 view->state = FILE_PANEL_EXPANDED;
             break;
         }
@@ -1950,7 +1983,7 @@ static void tskFileData(TskObject *task, void *data) {
             closing_x = FILE_PANEL_OFFSCREEN_X;
             for (panel_index = 0; panel_index < FILE_PANELS_VISIBLE; ++panel_index) {
                 x1_MoveSlide(&view->panels[panel_index].x, &closing_x, 3.0f);
-                if (view->panels[panel_index].x == closing_x)
+                if (FileSlideAt(&view->panels[panel_index].x, closing_x))
                     ++exit_complete;
             }
             if (exit_complete == FILE_PANELS_VISIBLE)
@@ -1993,8 +2026,13 @@ static void tskFileData(TskObject *task, void *data) {
                     scroll_speed = FILE_SCROLL_SPEED;
                     if (scroll_work->fast_scroll)
                         scroll_speed = FILE_SCROLL_SPEED_FAST;
-                    for (scroll_index = 0; scroll_index < FILE_PANELS_MAX; ++scroll_index)
+                    /* The slots moved by one panel above, so the picture goes on from there by the step. */
+                    for (scroll_index = 0; scroll_index < FILE_PANELS_MAX; ++scroll_index) {
+                        short scroll_from = view->panels[scroll_index].y;
+
                         view->panels[scroll_index].y += scroll_speed * -x1_FileWork->scroll_direction;
+                        x1_StepShownMove(&view->panels[scroll_index].y, scroll_from, view->panels[scroll_index].y);
+                    }
                 }
                 view->extra_panel = 1;
                 view->state = FILE_PANEL_SCROLL;
@@ -2020,13 +2058,20 @@ static void tskFileData(TskObject *task, void *data) {
             break;
         case FILE_PANEL_SCROLL: {
             int scroll_speed = FILE_SCROLL_SPEED;
+            int scroll_done = 0;
 
             if (x1_FileWork->fast_scroll)
                 scroll_speed = FILE_SCROLL_SPEED_FAST;
 
-            for (i = 0; i < FILE_PANELS_MAX; ++i)
+            for (i = 0; i < FILE_PANELS_MAX; ++i) {
+                short scroll_from = view->panels[i].y;
+
                 view->panels[i].y += scroll_speed * -x1_FileWork->scroll_direction;
-            if (view->panels[0].y == FILE_PANEL_TOP) {
+                if (i == 0)
+                    scroll_done = view->panels[0].y == FILE_PANEL_TOP;
+                x1_StepShownMove(&view->panels[i].y, scroll_from, view->panels[i].y);
+            }
+            if (scroll_done) {
                 view->extra_panel = 0;
                 view->state = FILE_PANEL_BROWSE;
                 x1_FileWork->scroll_direction = 0;
@@ -2037,9 +2082,9 @@ static void tskFileData(TskObject *task, void *data) {
         if (view->visible) {
             FileWorkBlock *work;
 
-            for (i = 0; i < FILE_PANELS_VISIBLE; ++i)
+            for (i = 0; i < FILE_PANELS_VISIBLE && !x1_StepDrawRun; ++i)
                 view->panels[i].slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, i);
-            if (view->extra_panel) {
+            if (view->extra_panel && !x1_StepDrawRun) {
                 if (x1_FileWork->scroll_direction < 0)
                     view->panels[3].slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, 3);
                 else
@@ -3176,6 +3221,41 @@ static void FileSnapShotTake(unsigned char *thumbnail) {
  * screen is restored. Returns 1 when FileWork->result stayed 0; cancelling a load or accepting a
  * confirmation sets it to 1.
  */
+/* 1 once the screen's tasks have run: they have started and a draw run can draw them. */
+static int fileTasksStarted;
+
+/*
+ * Whether the screen can draw on a frame without a pass (main/step_loop.h): its tasks only
+ * draw what the state machine and the last pass left. The states that make a card or disk
+ * request or wait for its answer, and a card that is busy, run the machine's polling and
+ * stay on the picture of the last pass.
+ */
+static int FileDrawable(void) {
+    if (!fileTasksStarted || x1_FileWork == 0)
+        return 0;
+    switch (x1_FileWork->state) {
+    case FILE_STATE_CHECK_DEVICE:
+    case 38:
+    case FILE_STATE_LOAD_SLOTS:
+    case FILE_STATE_SAVE_WRITE:
+    case FILE_STATE_SAVE_CREATE:
+    case FILE_STATE_LOAD_READ:
+    case FILE_STATE_FORMAT:
+    case FILE_STATE_DONE: return 0;
+    default: break;
+    }
+    if (!x1_FileWork->use_hdd && x1_FileWork->card.status[x1_FileWork->card_number] == MC_STATUS_BUSY)
+        return 0;
+    return 1;
+}
+
+/* A frame without a pass: the screen drawn as the last pass left it. */
+static void FileDrawRun(void) {
+    x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+    x1_MenuBgTaskMain();
+    x1_xglTaskExecute(x1_FileTask);
+}
+
 int x1_MenuFileMain(int menu_mode) {
     X1StepPass filePass = X1_STEP_PASS_INIT;
     unsigned char *task_work;
@@ -3259,8 +3339,18 @@ int x1_MenuFileMain(int menu_mode) {
     x1_FileWork->result = 0;
     /* Runs the state machine each frame until FILE_STATE_DONE. */
     /* One pass per logic frame, run at once for a press (main/step_loop.h). */
+    fileTasksStarted = 0;
     for (;;) {
-        if (!x1_StepPassBegin(&filePass)) {
+        int run = x1_StepPassBegin(&filePass);
+
+        /* The screen draws on the frames between passes too while its state allows. */
+        x1_StepPassDrawable(&filePass, FileDrawable());
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&filePass);
+            continue;
+        }
+        if (!run) {
+            FileDrawRun();
             x1_StepPassEnd(&filePass);
             continue;
         }
@@ -3273,8 +3363,10 @@ int x1_MenuFileMain(int menu_mode) {
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_MenuBgTaskMain();
         x1_xglTaskExecute(x1_FileTask);
+        fileTasksStarted = 1;
         x1_StepPassEnd(&filePass);
     }
+    fileTasksStarted = 0;
     x1_StepPassLeave(&filePass);
     x1_MenuBgTaskBreak();
     x1_xglTaskExecute(x1_FileTask);

@@ -658,6 +658,9 @@ static void MenuDrawRun(void) {
     x1_MenuBgTaskMain();
     x1_nmlModelFlush();
     x1_xglTaskExecute(x1_MenuTask_XMX);
+    /* The menu models enter their actors again with the pose of the last pass. Their
+     * loader, which a pass runs with them, has no part in a draw run. */
+    x1_xglTaskExecute(x1_MenuModelTask);
     x1_xglFontDebugPrintf(0, 0, x1_mainMenuLabel);
     x1_xglFontDebugHex(0, 0x10, x1_MenuWork.menu_state[1], 2);
     x1_xglFontDebugHex(0, 0x18, x1_MenuWork.item_selection, 2);

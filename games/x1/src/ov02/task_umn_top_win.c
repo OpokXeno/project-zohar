@@ -2,6 +2,7 @@
  * OV02 original TU 7: UmnTopMenu, its window task and the manzai window records.
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "main/e_message.h"
 #include "main/e_number_main.h"
 #include "main/end_print.h"
@@ -162,8 +163,13 @@ void x1_eWindowSet(UmnTopWindow *window);
 void x1_eSpriteSet(ESprite *sprite, short spriteId);
 void x1_eSpriteMain(ESprite *sprite);
 
+/* The options' fade before the last pass: the picture shows it between this and the fade
+ * after the pass (main/step_loop.h). */
+static float topFadeFrom[UMN_TOP_OPTION_COUNT];
+
 /*
- * Task of the top menu window. The init state sets up the window, the messages,
+ * Task of the top menu window. A draw run (main/step_loop.h) draws it as the last pass left
+ * it, with the scroll and the fade where the picture has reached. The init state sets up the window, the messages,
  * the option ribbons and the sprites. Each run frame scrolls the options toward
  * the cursor and draws the panels, option entries and messages.
  */
@@ -185,11 +191,17 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
     int index;
     int nav;
     int waiting;
+    int step;
+    float shownFade;
     int graphicsTemp;
     unsigned char *bar;
     float fade;
 
-    if (x1_UmnWork.mode != UMN_MODE_TOP_MENU) {
+    if (x1_StepDrawRun) {
+        if (task->state != UMN_TASK_RUN) {
+            return;
+        }
+    } else if (x1_UmnWork.mode != UMN_MODE_TOP_MENU) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -259,7 +271,17 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
         work->visible = 1;
         break;
     case UMN_TASK_RUN:
-        switch (work->state) {
+        if (x1_StepDrawRun) {
+            /* The options where the last pass's scroll has reached. */
+            for (v = 0; v < x1_UmnWork.menu_count; v++) {
+                x1_StepShownAgain(&work->option[v].y);
+            }
+        } else {
+            for (v = 0; v < UMN_TOP_OPTION_COUNT; v++) {
+                topFadeFrom[v] = work->option[v].fade;
+            }
+        }
+        switch (x1_StepDrawRun ? -1 : work->state) {
         case UMN_TOP_WIN_INIT: work->state = UMN_TOP_WIN_WAIT;
         case UMN_TOP_WIN_WAIT:
             nav = x1_UmnWork.direction;
@@ -284,7 +306,9 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
         case UMN_TOP_WIN_SCROLL:
             /* Scroll the options. When the cursor option reaches the selected position, the cursor steps on if its
              * option id is 0; otherwise the scroll ends. */
+            step = -x1_UmnWork.direction * UMN_TOP_OPTION_SCROLL_STEP;
             for (v = 0; v < x1_UmnWork.menu_count; v++) {
+                x1_StepShownLogical(&work->option[v].y);
                 work->option[v].y -= x1_UmnWork.direction * UMN_TOP_OPTION_SCROLL_STEP;
                 if (work->option[v].y == UMN_TOP_OPTION_WRAP_BOTTOM) {
                     work->option[v].y = UMN_TOP_OPTION_WRAP_TOP;
@@ -302,6 +326,11 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
                     work->state = UMN_TOP_WIN_WAIT;
                     x1_UmnWork.direction = 0;
                 }
+            }
+            /* The picture shows the step reached of the way. An option that wrapped round came
+             * from the other end by the same step, which is where its step started. */
+            for (v = 0; v < x1_UmnWork.menu_count; v++) {
+                x1_StepShownMove(&work->option[v].y, work->option[v].y - step, work->option[v].y);
             }
         }
         /* Draws the panels, the option entries, the sprites and the messages while the window is visible. */
@@ -347,7 +376,9 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
                     work->option[k].sprite.x = work->option[k].x;
                     work->option[k].sprite.y = work->option[k].y;
                     work->option[k].sprite.work = work->graphics - 2;
-                    if (x1_UmnWork.menu_cursor == k) {
+                    if (x1_StepDrawRun) {
+                        /* No change of the fade. */
+                    } else if (x1_UmnWork.menu_cursor == k) {
                         fade = work->option[k].fade + 0.1f;
                         work->option[k].fade = fade;
                         if (fade > 1.0f) {
@@ -360,9 +391,15 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
                             work->option[k].fade = 0.5f;
                         }
                     }
-                    work->option[k].sprite.color[0] = (unsigned char)(work->option[k].fade * 128.0f);
-                    work->option[k].sprite.color[1] = (unsigned char)(work->option[k].fade * 128.0f);
-                    work->option[k].sprite.color[2] = (unsigned char)(work->option[k].fade * 128.0f);
+                    /* The fade where the picture has reached: the fade itself at the end of the step. */
+                    if (x1_StepDrawRun || x1_StepDrawReached < 1.0f) {
+                        shownFade = x1_StepBetweenF(topFadeFrom[k], work->option[k].fade, x1_StepDrawReached);
+                    } else {
+                        shownFade = work->option[k].fade;
+                    }
+                    work->option[k].sprite.color[0] = (unsigned char)(shownFade * 128.0f);
+                    work->option[k].sprite.color[1] = (unsigned char)(shownFade * 128.0f);
+                    work->option[k].sprite.color[2] = (unsigned char)(shownFade * 128.0f);
                     x1_eSpriteMain(&work->option[k].sprite);
                 } else {
                     int px[5] = {work->option[k].x, work->option[k].x + 100, work->option[k].x + 100, work->option[k].x,
@@ -427,6 +464,11 @@ void x1_UmnTopMenu(void) {
     unsigned short navPad;
     signed char nav;
 
+    /* A draw run (main/step_loop.h) changes nothing: the step and the window's task draw. */
+    if (x1_StepDrawRun) {
+        x1_xglFontDebugPrintf(0, 64, x1_menuCursorDebugFormat, x1_UmnWork.menu_cursor);
+        return;
+    }
     switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT:
         x1_UmnObjectTaskCreate(x1_taskUmnTopWin, x1_UmnWorkAlign(x1_UmnWorkEnd));
@@ -507,6 +549,29 @@ void x1_UmnTopMenu(void) {
         x1_UmnWork.wait = x1_UmnWork.wait - 1;
     }
     x1_xglFontDebugPrintf(0, 64, x1_menuCursorDebugFormat, x1_UmnWork.menu_cursor);
+}
+
+int x1_UmnTopMenuDrawable(void);
+
+/* 1 while the top menu waits for a press and its window is the only task running: a draw run
+ * (main/step_loop.h) can draw it. */
+int x1_UmnTopMenuDrawable(void) {
+    XglTaskPrefix *task;
+    int found = 0;
+
+    if (x1_UmnWork.mode != UMN_MODE_TOP_MENU || x1_UmnWork.tab_state != UMN_TOP_STEP_ACTIVE || x1_umn_task == 0) {
+        return 0;
+    }
+    for (task = x1_umn_task->active_head; task != 0; task = task->next) {
+        const UmnObjectTask *object = (const UmnObjectTask *)task;
+
+        if (task->callback != x1_tskUmnObjectTaskMain || object->state != UMN_TASK_RUN ||
+            object->worker != x1_taskUmnTopWin) {
+            return 0;
+        }
+        found = 1;
+    }
+    return found;
 }
 
 UmnEventTextRecord *x1_UmnManzaiText = 0;

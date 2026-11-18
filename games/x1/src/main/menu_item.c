@@ -11,6 +11,8 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 #include "main/game_loop_state.h"
+#include "main/step_loop.h"
+#include "main/menu_pages_draw.h"
 #include "x1_text.h"
 
 #define MENU_ITEM_SPECIAL_ID 36
@@ -635,6 +637,9 @@ extern const char *x1_MenuSegmentInfoTextGet(int segment);
 extern char *x1_dataEvtItmNameGet(int item);
 extern unsigned char *x1_WindowTexAddrGet(int texture);
 
+extern void x1_subMWPosSet(WindowSPCursor *list);
+extern void x1_subMWDraw(WindowSPCursor *list);
+
 static short MenuItemParty[8];
 
 static short MenuItemAgws[8];
@@ -642,6 +647,19 @@ static short MenuItemAgws[8];
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 static char msg00_1_0036D698[10];
+
+/*
+ * The value a slide field holds in the logic. In a pass that draws between logic frames
+ * (main/step_loop.h) the field holds the value shown, so a test of where a slide stands reads
+ * it through here. The field keeps the value shown.
+ */
+static short menuItemLogical(short *field) {
+    short shown = *field;
+    short logical = x1_StepShownLogical(field);
+
+    *field = shown;
+    return logical;
+}
 
 /* Returns the MENU_ITEM_USE_* result for item itemId. */
 int x1_MenuItemUseCheck(s16 itemId) {
@@ -693,6 +711,10 @@ void x1_MenuItemPasMain(void) {
     short slideTarget;
     int i;
 
+    /* A draw run (main/step_loop.h) draws the strip as the last pass left it. */
+    if (x1_StepDrawRun && pas->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (pas->state) {
     case MENU_ITEM_STATE_INIT:
         pas->x = MENU_ITEM_SLIDE_X_HIDDEN;
@@ -763,6 +785,9 @@ void x1_MenuItemInfoMain(void) {
     short targetY;
     short targetHeight;
 
+    if (x1_StepDrawRun && info->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (info->state) {
     case MENU_ITEM_STATE_INIT: {
         signed char windowState;
@@ -794,23 +819,26 @@ void x1_MenuItemInfoMain(void) {
 
     targetY = MENU_ITEM_INFO_Y_LIST;
     targetHeight = MENU_ITEM_INFO_HEIGHT;
-    if (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED) {
-        info->help = 0;
-    }
-    if (info->help == 0) {
-        if (x1_PadData.pressed & PAD_CIRCLE) {
-            info->help = 1;
+    if (!x1_StepDrawRun) {
+        if (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED) {
+            info->help = 0;
         }
-    } else if (x1_PadData.activity != 0) {
-        info->help = 0;
+        if (info->help == 0) {
+            if (x1_PadData.pressed & PAD_CIRCLE) {
+                info->help = 1;
+            }
+        } else if (x1_PadData.activity != 0) {
+            info->help = 0;
+        }
     }
 
-    /* Pick the text for the current mode; segment mode only moves the window. */
+    /* Pick the text for the current mode; segment mode only moves the window. A draw run keeps the
+     * text of the last pass. */
     switch (x1_MenuWork.mode) {
     case MENU_ITEM_MODE_LIST:
     case MENU_ITEM_MODE_TARGET:
     case MENU_ITEM_MODE_PICK:
-        if (x1_MenuWork.busy == 0) {
+        if (!x1_StepDrawRun && x1_MenuWork.busy == 0) {
             if (x1_MenuWork.selectDir >= 0) {
                 strcpy(info->buffer, x1_MenuTextGet(x1_MenuSortGet(0, x1_MenuWork.selectDir))->auxiliary);
                 if (x1_MenuWork.listTab == MENU_ITEM_TAB_ITEMS && info->help == 1) {
@@ -828,6 +856,9 @@ void x1_MenuItemInfoMain(void) {
         }
         break;
     case MENU_ITEM_MODE_SORT:
+        if (x1_StepDrawRun) {
+            break;
+        }
         if (x1_MenuWork.sortSelection == MENU_ITEM_SORT_CANCEL) {
             strcpy(info->buffer, labels.cancel);
         } else {
@@ -843,7 +874,9 @@ void x1_MenuItemInfoMain(void) {
     default: targetY = MENU_ITEM_INFO_Y_IDLE; break;
     }
 
-    info->text.text = info->buffer;
+    if (!x1_StepDrawRun) {
+        info->text.text = info->buffer;
+    }
     x1_MoveSlide(&info->window.y, &targetY, MENU_ITEM_SLIDE_RATE);
     x1_MoveSlide(&info->window.height, &targetHeight, MENU_ITEM_SLIDE_RATE);
     x1_WindowDXMain(&info->window);
@@ -853,10 +886,18 @@ void x1_MenuItemInfoMain(void) {
  * Updates the separator lines around the tab strip: initializes them on the first run,
  * then slides them toward the current tab and fades them in or out.
  */
+/* The fade level of the lines before the last step: the picture shows the step from it to the
+ * level after (main/step_loop.h). */
+static unsigned char menuItemLineFrom;
+
 void x1_MenuItemLineMain(void) {
     MenuItemLineWork *line = x1_MenuItemLine;
     int i;
+    unsigned char alpha;
 
+    if (x1_StepDrawRun && line->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (line->state) {
     case MENU_ITEM_STATE_INIT:
         line->color = MENU_ITEM_DRAW_KEY;
@@ -903,28 +944,32 @@ void x1_MenuItemLineMain(void) {
         }
 
         /* The lines fade in for the list-style modes and fade out for the others. */
-        switch (menu->mode) {
-        case MENU_ITEM_MODE_LIST:
-        case MENU_ITEM_MODE_TARGET:
-        case MENU_ITEM_MODE_SEGMENT:
-        case MENU_ITEM_MODE_PICK:
-        case MENU_ITEM_MODE_SORT:
-            if (line->alpha != MENU_ITEM_LINE_ALPHA_MAX) {
-                line->alpha += MENU_ITEM_LINE_ALPHA_STEP;
+        if (!x1_StepDrawRun) {
+            menuItemLineFrom = line->alpha;
+            switch (menu->mode) {
+            case MENU_ITEM_MODE_LIST:
+            case MENU_ITEM_MODE_TARGET:
+            case MENU_ITEM_MODE_SEGMENT:
+            case MENU_ITEM_MODE_PICK:
+            case MENU_ITEM_MODE_SORT:
+                if (line->alpha != MENU_ITEM_LINE_ALPHA_MAX) {
+                    line->alpha += MENU_ITEM_LINE_ALPHA_STEP;
+                }
+                break;
+            default:
+                if (line->alpha != 0) {
+                    line->alpha -= MENU_ITEM_LINE_ALPHA_STEP;
+                }
+                break;
             }
-            break;
-        default:
-            if (line->alpha != 0) {
-                line->alpha -= MENU_ITEM_LINE_ALPHA_STEP;
-            }
-            break;
         }
+        alpha = (unsigned char)x1_StepBetween(menuItemLineFrom, line->alpha, x1_StepDrawReached);
 
         for (i = 1; i < 5; i++) {
             x1_MoveSlide(&line->separators[i].x, &slide.targetY[i - 1], MENU_ITEM_SLIDE_RATE);
-            line->separators[i].alpha = line->alpha;
+            line->separators[i].alpha = alpha;
         }
-        line->separators[0].alpha = line->alpha;
+        line->separators[0].alpha = alpha;
         x1_MoveSlide(&line->separators[2].y, &slide.centerLength, 8.0f);
         x1_endPrintExtFunc(line->color, END_PRINT_CMD_LINE, line->separators);
         break;
@@ -942,6 +987,9 @@ void x1_MenuItemStatusMain(void) {
     short targetY[8];
     int i;
 
+    if (x1_StepDrawRun && status->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (status->state) {
     case MENU_ITEM_STATE_INIT: {
         status->style = MENU_ITEM_DRAW_KEY_STATUS;
@@ -1014,7 +1062,7 @@ void x1_MenuItemStatusMain(void) {
     /* Rows slide in for the item list and the target choice; a single target also scrolls them. */
     switch (x1_MenuWork.mode) {
     case MENU_ITEM_MODE_LIST:
-        if (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED) {
+        if (!x1_StepDrawRun && (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED)) {
             status->cursors[0].state = 0;
         }
         if (x1_MenuWork.listTab == MENU_ITEM_TAB_ITEMS && x1_MenuWork.agwsMode == 0) {
@@ -1024,7 +1072,7 @@ void x1_MenuItemStatusMain(void) {
         }
         break;
     case MENU_ITEM_MODE_TARGET:
-        if (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED) {
+        if (!x1_StepDrawRun && (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED)) {
             status->cursors[0].state = 32;
         }
         if (x1_MenuWork.agwsMode == 0) {
@@ -1033,7 +1081,8 @@ void x1_MenuItemStatusMain(void) {
             }
             if (x1_MenuWork.selectionMode == MENU_ITEM_USE_SINGLE) {
                 if (x1_MenuWork.partyCount >= MENU_ITEM_STATUS_SCROLL_PARTY) {
-                    if (x1_MenuWork.scrollDir == -1) {
+                    /* The scroll of the rows is a logic step: a draw run leaves it. */
+                    if (!x1_StepDrawRun && x1_MenuWork.scrollDir == -1) {
                         if (status->scrollTick == 0) {
                             if (status->scrollStart != 0) {
                                 status->scrollStart--;
@@ -1042,7 +1091,7 @@ void x1_MenuItemStatusMain(void) {
                             status->scrollTick--;
                         }
                         x1_MenuWork.scrollDir = 2;
-                    } else if (x1_MenuWork.scrollDir == 1) {
+                    } else if (!x1_StepDrawRun && x1_MenuWork.scrollDir == 1) {
                         if (status->scrollTick == 2) {
                             if (status->scrollStart != x1_MenuWork.partyCount - MENU_ITEM_STATUS_VISIBLE_ROWS) {
                                 status->scrollStart++;
@@ -1056,7 +1105,7 @@ void x1_MenuItemStatusMain(void) {
                         targetY[i] = MENU_ITEM_STATUS_TOP_Y + (i - status->scrollStart) * MENU_ITEM_STATUS_ROW_PITCH;
                     }
                 }
-            } else {
+            } else if (!x1_StepDrawRun) {
                 int rowCount = x1_MenuWork.partyCount;
 
                 if (rowCount >= MENU_ITEM_STATUS_SCROLL_PARTY) {
@@ -1083,7 +1132,7 @@ void x1_MenuItemStatusMain(void) {
     for (i = 0; i < x1_MenuWork.partyCount; i++) {
         x1_MoveSlide(&status->windows[i].x, &targetX[i], MENU_ITEM_SLIDE_RATE);
         x1_MoveSlide(&status->windows[i].y, &targetY[i], MENU_ITEM_SLIDE_RATE);
-        if (status->windows[i].y == targetY[i]) {
+        if (!x1_StepDrawRun && menuItemLogical(&status->windows[i].y) == targetY[i]) {
             x1_MenuWork.scrollDir = 0;
         }
         x1_WindowDXMain(&status->windows[i]);
@@ -1133,6 +1182,9 @@ void x1_MenuItemStatusAgwsMain(void) {
     int defense[2];
     register int i;
 
+    if (x1_StepDrawRun && status->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (status->state) {
     case MENU_ITEM_STATE_INIT: {
         status->color = MENU_ITEM_DRAW_KEY_STATUS;
@@ -1171,7 +1223,7 @@ void x1_MenuItemStatusAgwsMain(void) {
         targetX[i] = MENU_ITEM_SLIDE_X_HIDDEN;
     }
     if (x1_MenuWork.mode == MENU_ITEM_MODE_LIST || x1_MenuWork.mode == MENU_ITEM_MODE_TARGET) {
-        if (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED) {
+        if (!x1_StepDrawRun && (x1_MenuWork.flags & MENU_ITEM_FLAG_MODE_ENTERED)) {
             if (x1_MenuWork.mode == MENU_ITEM_MODE_LIST) {
                 status->x1_cursor.state = 0;
             } else {
@@ -1187,7 +1239,9 @@ void x1_MenuItemStatusAgwsMain(void) {
     /* Each row's name, HP label and HP number follow its window. */
     i = 0;
     while (i < x1_MenuWork.agwsCount) {
-        MenuItemHpParameters *parameters = (MenuItemHpParameters *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuItemAgws[i], attack, defense);
+        /* A draw run keeps the HP the last pass calculated. */
+        MenuItemHpParameters *parameters =
+            x1_StepDrawRun ? 0 : (MenuItemHpParameters *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuItemAgws[i], attack, defense);
 
         x1_MoveSlide(&status->rows[i].window.x, &targetX[i], MENU_ITEM_SLIDE_RATE);
         x1_WindowDXMain(&status->rows[i].window);
@@ -1198,9 +1252,11 @@ void x1_MenuItemStatusAgwsMain(void) {
         status->rows[i].hpLabel.y = status->rows[i].window.y + 29;
         x1_eTagFontMain(&status->rows[i].hpLabel);
         {
-            unsigned int packedHp = parameters->hp + ((unsigned int)parameters->maxHp << 16);
+            if (!x1_StepDrawRun) {
+                unsigned int packedHp = parameters->hp + ((unsigned int)parameters->maxHp << 16);
 
-            status->rows[i].hpNumber.value = packedHp;
+                status->rows[i].hpNumber.value = packedHp;
+            }
             status->rows[i].hpNumber.x = status->rows[i].hpLabel.x + 52;
             status->rows[i].hpNumber.y = status->rows[i].hpLabel.y;
         }
@@ -1364,6 +1420,24 @@ void x1_MenuItemListMain(void) {
     short targetX;
     int i;
 
+    if (x1_StepDrawRun) {
+        /*
+         * A draw run (main/step_loop.h) shows the slide where the picture has reached and draws the
+         * rows as the last pass left them. The window's own logic is not run: only its placement
+         * and its draw.
+         */
+        short unusedTarget = 0;
+
+        if (list->state == MENU_ITEM_STATE_RUN) {
+            x1_MoveSlide(&list->window.x, &unusedTarget, MENU_ITEM_SLIDE_RATE);
+            if (list->window.x != MENU_ITEM_LIST_X_HIDDEN && list->window.items != 0 &&
+                (list->window.state & 0xf) == WINDOWSP_STATE_ACTIVE) {
+                x1_subMWPosSet(&list->window);
+                x1_subMWDraw(&list->window);
+            }
+        }
+        return;
+    }
     switch (list->state) {
     case MENU_ITEM_STATE_INIT:
         list->window.x = MENU_ITEM_LIST_X_HIDDEN;
@@ -1468,6 +1542,9 @@ void x1_MenuItemSelectMain(void) {
     short windowWidth;
     short windowHeight;
 
+    if (x1_StepDrawRun && select->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (select->state) {
     case MENU_ITEM_STATE_INIT:
         select->color = MENU_ITEM_DRAW_KEY;
@@ -1516,7 +1593,9 @@ void x1_MenuItemSelectMain(void) {
     if (menu->mode == MENU_ITEM_MODE_SORT) {
         slideTarget.x = 80;
         slideTarget.mode = 1;
-        select->content.selection = menu->sortSelection;
+        if (!x1_StepDrawRun) {
+            select->content.selection = menu->sortSelection;
+        }
     }
     {
         short *currentX = &select->window[0].x;
@@ -1536,6 +1615,63 @@ void x1_MenuItemSelectMain(void) {
 }
 
 /*
+ * The header icons' motion that a pass steps: the slide, the two nudges of the scroll arrows
+ * and the bounce of each tab icon. The picture shows each from the value that the pass before
+ * drew to the value that the last pass drew (main/step_loop.h).
+ */
+#define MENU_ITEM_MOTION_SLIDE 0
+#define MENU_ITEM_MOTION_NUDGE 1
+#define MENU_ITEM_MOTION_BOUNCE (MENU_ITEM_MOTION_NUDGE + MENU_ITEM_ICON_ARROWS)
+#define MENU_ITEM_MOTION_COUNT (MENU_ITEM_MOTION_BOUNCE + MENU_ITEM_TAB_COUNT)
+
+static short menuItemIconFrom[MENU_ITEM_MOTION_COUNT];
+static short menuItemIconTo[MENU_ITEM_MOTION_COUNT];
+
+/* Draws the header icons at the part of the logic frame that the picture has reached. */
+static void menuItemIconDraw(MenuItemIconWork *icon) {
+    const float reached = x1_StepDrawReached;
+    const float slide = x1_StepBetweenF(menuItemIconFrom[MENU_ITEM_MOTION_SLIDE],
+                                        menuItemIconTo[MENU_ITEM_MOTION_SLIDE], reached);
+    int i;
+
+    for (i = 0; i < MENU_ITEM_ICON_ARROWS; i++) {
+        float cosine;
+        float slideOffset;
+        int nudge = x1_StepBetween(menuItemIconFrom[MENU_ITEM_MOTION_NUDGE + i],
+                                   menuItemIconTo[MENU_ITEM_MOTION_NUDGE + i], reached);
+
+        icon->sprites[i].x = 264 + i * 208 + nudge;
+        cosine = x1_xglCos(i * x1_menuItemPi);
+        slideOffset = -2.0f * slide;
+        icon->sprites[i].y = 13;
+        icon->sprites[i].x += cosine * slideOffset;
+        icon->sprites[i].alpha = 128.0f - (slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f;
+        if (x1_MenuWork.mode == MENU_ITEM_MODE_SEGMENT) {
+            icon->sprites[i].red = icon->sprites[i].green = icon->sprites[i].blue = 64;
+        } else {
+            icon->sprites[i].red = icon->sprites[i].green = icon->sprites[i].blue = -128;
+        }
+    }
+    for (i = MENU_ITEM_ICON_ARROWS; i < MENU_ITEM_ICON_COUNT; i++) {
+        int tab = i - MENU_ITEM_ICON_ARROWS;
+        float cosine;
+        float slideOffset;
+
+        icon->sprites[i].x = MENU_ITEM_TAB_ICON_X + tab * MENU_ITEM_TAB_ICON_SPACING;
+        cosine = x1_xglCos(tab * x1_iconAngleStep);
+        slideOffset = -2.0f * slide;
+        icon->sprites[i].y = 12;
+        icon->sprites[i].x += cosine * slideOffset;
+        icon->sprites[i].y += x1_StepBetween(menuItemIconFrom[MENU_ITEM_MOTION_BOUNCE + tab],
+                                             menuItemIconTo[MENU_ITEM_MOTION_BOUNCE + tab], reached);
+        icon->sprites[i].alpha = 128.0f - (slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f;
+    }
+    for (i = 0; i < MENU_ITEM_ICON_COUNT; i++) {
+        x1_eSpriteMain(&icon->sprites[i]);
+    }
+}
+
+/*
  * Updates the header icons: two scroll arrows and one icon per tab, each with a slide
  * animation; the tab icons also bounce.
  */
@@ -1543,9 +1679,16 @@ void x1_MenuItemIconMain(void) {
     MenuItemIconWork *icon = x1_MenuItemIcon;
     signed char *tabBounce;
     signed char *tabBounceIterator;
+    int fresh = 0;
     int i;
 
     if (x1_MenuWork.mode == MENU_ITEM_MODE_INIT) {
+        return;
+    }
+    if (x1_StepDrawRun) {
+        if (icon->state == MENU_ITEM_STATE_RUN) {
+            menuItemIconDraw(icon);
+        }
         return;
     }
     switch (icon->state) {
@@ -1576,6 +1719,7 @@ void x1_MenuItemIconMain(void) {
             *bounce-- = 0;
         }
         icon->state = MENU_ITEM_STATE_RUN;
+        fresh = 1;
         break;
     }
     case MENU_ITEM_STATE_RUN: tabBounce = &icon->displacement[2]; break;
@@ -1620,35 +1764,20 @@ void x1_MenuItemIconMain(void) {
     }
     icon->pulsePhase++;
 
+    /* What this pass draws: the slide and the nudges after their step, the bounce before it. */
+    for (i = 0; i < MENU_ITEM_MOTION_COUNT; i++) {
+        menuItemIconFrom[i] = menuItemIconTo[i];
+    }
+    menuItemIconTo[MENU_ITEM_MOTION_SLIDE] = icon->slide;
     for (i = 0; i < MENU_ITEM_ICON_ARROWS; i++) {
-        float cosine;
-        int slideOffset;
-
-        icon->sprites[i].x = 264 + i * 208 + icon->displacement[i];
-        cosine = x1_xglCos(i * x1_menuItemPi);
-        slideOffset = -2 * icon->slide;
-        icon->sprites[i].y = 13;
-        icon->sprites[i].x += cosine * slideOffset;
-        icon->sprites[i].alpha = 128.0f - (icon->slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f;
-        if (x1_MenuWork.mode == MENU_ITEM_MODE_SEGMENT) {
-            icon->sprites[i].red = icon->sprites[i].green = icon->sprites[i].blue = 64;
-        } else {
-            icon->sprites[i].red = icon->sprites[i].green = icon->sprites[i].blue = -128;
-        }
+        menuItemIconTo[MENU_ITEM_MOTION_NUDGE + i] = icon->displacement[i];
     }
     /* The selected tab's icon bounces up while the icons are shown; the others bounce back down. */
     tabBounceIterator = tabBounce;
     for (i = MENU_ITEM_ICON_ARROWS; i < MENU_ITEM_ICON_COUNT; i++) {
         int tab = i - MENU_ITEM_ICON_ARROWS;
-        float cosine;
-        int slideOffset;
 
-        icon->sprites[i].x = MENU_ITEM_TAB_ICON_X + tab * MENU_ITEM_TAB_ICON_SPACING;
-        cosine = x1_xglCos(tab * x1_iconAngleStep);
-        slideOffset = -2 * icon->slide;
-        icon->sprites[i].y = 12;
-        icon->sprites[i].x += cosine * slideOffset;
-        icon->sprites[i].y += *tabBounceIterator;
+        menuItemIconTo[MENU_ITEM_MOTION_BOUNCE + tab] = *tabBounceIterator;
         if (icon->slide == 0 && x1_MenuWork.listTab == tab) {
             if (*tabBounceIterator != 6) {
                 (*tabBounceIterator)++;
@@ -1656,12 +1785,14 @@ void x1_MenuItemIconMain(void) {
         } else if (*tabBounceIterator != 0) {
             (*tabBounceIterator)--;
         }
-        icon->sprites[i].alpha = 128.0f - (icon->slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f;
         tabBounceIterator++;
     }
-    for (i = 0; i < MENU_ITEM_ICON_COUNT; i++) {
-        x1_eSpriteMain(&icon->sprites[i]);
+    if (fresh) {
+        for (i = 0; i < MENU_ITEM_MOTION_COUNT; i++) {
+            menuItemIconFrom[i] = menuItemIconTo[i];
+        }
     }
+    menuItemIconDraw(icon);
 }
 
 /*
@@ -1676,6 +1807,9 @@ void x1_MenuItemExMain(void) {
     char *textColor;
     int i;
 
+    if (x1_StepDrawRun && ex->state != MENU_ITEM_STATE_RUN) {
+        return;
+    }
     switch (ex->state) {
     case MENU_ITEM_STATE_INIT: {
         int initialX = MENU_ITEM_EX_X_HIDDEN;
@@ -1699,9 +1833,10 @@ void x1_MenuItemExMain(void) {
         if (x1_MenuWork.mode == MENU_ITEM_MODE_LIST) {
             targetX = MENU_ITEM_EX_X_SHOWN;
             textColor = msg00_4_0036D6B8[0] + 1;
-            if (x1_MenuWork.selectDir >= 0) {
+            /* A draw run keeps the colour of the last pass. */
+            if (!x1_StepDrawRun && x1_MenuWork.selectDir >= 0) {
                 textColor[0] = textColor[1] = textColor[2] = -128;
-            } else {
+            } else if (!x1_StepDrawRun) {
                 textColor[0] = textColor[1] = textColor[2] = 64;
             }
         }
@@ -1761,6 +1896,121 @@ int x1_subRoboPartsCheck(int part) {
 }
 
 /*
+ * The name of the rare item of the selected segment, and its description written to
+ * description: the owned parts decide which of the two items of a pair shows.
+ */
+static const char *menuItemSegmentRareText(MenuItemSegmentWork *segment, char *description) {
+    const char *itemName;
+
+    switch (segment->selected) {
+    case 0:
+        if (segment->ownedParts & 0x40) {
+            itemName = x1_MenuSegmentItemNameGet(19);
+            strcpy(description, x1_MenuSegmentInfoTextGet(19));
+        } else {
+            itemName = x1_dataEvtItmNameGet(56);
+            strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        }
+        break;
+    case 1:
+        if (segment->ownedParts & 0x80) {
+            itemName = x1_MenuSegmentItemNameGet(21);
+            strcpy(description, x1_MenuSegmentInfoTextGet(21));
+        } else {
+            itemName = x1_dataEvtItmNameGet(59);
+            strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        }
+        break;
+    case 8:
+        if (segment->ownedParts & 0x100) {
+            itemName = x1_MenuSegmentItemNameGet(20);
+            strcpy(description, x1_MenuSegmentInfoTextGet(20));
+        } else {
+            itemName = x1_dataEvtItmNameGet(58);
+            strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        }
+        break;
+    case 6:
+        if (segment->ownedParts & 0x100) {
+            itemName = x1_MenuSegmentItemNameGet(20);
+            strcpy(description, x1_MenuSegmentInfoTextGet(20));
+        } else {
+            itemName = x1_dataEvtItmNameGet(57);
+            strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        }
+        break;
+    case 7:
+        if (segment->ownedParts & 0x200) {
+            itemName = x1_MenuSegmentItemNameGet(22);
+            strcpy(description, x1_MenuSegmentInfoTextGet(22));
+        } else {
+            itemName = x1_dataEvtItmNameGet(61);
+            strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        }
+        break;
+    case 2:
+        if (segment->ownedParts & 0x200) {
+            itemName = x1_MenuSegmentItemNameGet(22);
+            strcpy(description, x1_MenuSegmentInfoTextGet(22));
+        } else {
+            itemName = x1_dataEvtItmNameGet(60);
+            strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        }
+        break;
+    default:
+        itemName = x1_MenuSegmentItemNameGet(segment->selected + 1);
+        strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
+        break;
+    }
+    return itemName;
+}
+
+/* Steps the emphasis of the highlight of segment i: it grows while the segment is selected or
+ * shares the selected one's rare item, and fades otherwise. */
+static void menuItemSegmentEmphasis(MenuItemSegmentWork *segment, int i) {
+    int highlighted = 0;
+
+    if (segment->selected == i) {
+        highlighted = 1;
+    } else if (segment->selectedParts != 0 && (segment->rows[segment->selected].flags & MENU_SEGMENT_ROW_RARE_ITEM) &&
+               x1_subRoboPartsCheck(i + 1) != 0) {
+        if (segment->rows[i].flags & MENU_SEGMENT_ROW_RARE_ITEM) {
+            highlighted = 1;
+        } else {
+            highlighted = 0;
+        }
+    }
+    if (highlighted == 1 && segment->rows[i].emphasisDirection == 0) {
+        segment->rows[i].emphasisDirection = 4;
+    }
+    segment->rows[i].emphasis += segment->rows[i].emphasisDirection;
+    if (segment->rows[i].emphasis >= MENU_SEGMENT_PULSE_MAX) {
+        segment->rows[i].emphasis = MENU_SEGMENT_PULSE_MAX;
+        segment->rows[i].emphasisDirection = -segment->rows[i].emphasisDirection;
+    }
+    if (segment->rows[i].emphasis == 0) {
+        segment->rows[i].emphasis = 0;
+        segment->rows[i].emphasisDirection = -segment->rows[i].emphasisDirection;
+    }
+    if (highlighted == 0) {
+        if (segment->rows[i].emphasisDirection >= 0) {
+            segment->rows[i].emphasisDirection = -segment->rows[i].emphasisDirection;
+        }
+        if (segment->rows[i].emphasis == 0) {
+            segment->rows[i].emphasisDirection = 0;
+        }
+    }
+}
+
+/* The pulses of the segment map before the last step: the picture shows each step from them to
+ * the values after it (main/step_loop.h). */
+static struct {
+    unsigned char pulse;
+    unsigned char outline;
+    unsigned char emphasis[MENU_SEGMENT_COUNT];
+} menuItemSegmentFrom;
+
+/*
  * Updates the segment (robo parts) map: initializes its rows and sprites on the first
  * run, slides it in and out, moves the selection in browse state, and draws it.
  */
@@ -1769,8 +2019,12 @@ void x1_MenuItemSegmentMain(void) {
     int i;
     MenuItemSegmentAlignedWork *aligned = (MenuItemSegmentAlignedWork *)segment;
 
-    /* State machine: init, slide in, browse the segments, slide out. */
-    switch (segment->state) {
+    /* A draw run (main/step_loop.h) draws the map as the last pass left it. */
+    if (x1_StepDrawRun && segment->state == MENU_ITEM_STATE_INIT) {
+        return;
+    }
+    /* State machine: init, slide in, browse the segments, slide out. A draw run skips it. */
+    switch (x1_StepDrawRun ? -1 : segment->state) {
     case MENU_ITEM_STATE_INIT: {
         segment->x = -512;
         segment->y = 52;
@@ -1864,7 +2118,7 @@ void x1_MenuItemSegmentMain(void) {
         short targetX = MENU_ITEM_SLIDE_X_SHOWN;
 
         x1_MoveSlide(&segment->x, &targetX, MENU_ITEM_SLIDE_RATE);
-        if (segment->x == targetX) {
+        if (menuItemLogical(&segment->x) == targetX) {
             segment->state = MENU_SEGMENT_STATE_BROWSE;
         }
         if (x1_MenuWork.mode != MENU_ITEM_MODE_SEGMENT) {
@@ -1901,12 +2155,15 @@ void x1_MenuItemSegmentMain(void) {
         short targetX = -512;
 
         x1_MoveSlide(&segment->x, &targetX, MENU_ITEM_SLIDE_RATE);
-        if (segment->x == targetX) {
+        if (menuItemLogical(&segment->x) == targetX) {
             segment->visible = 0;
             segment->state = MENU_ITEM_STATE_RUN;
         }
         break;
     }
+    }
+    if (x1_StepDrawRun) {
+        x1_StepShownAgain(&segment->x);
     }
     if (segment->visible == 0) {
         return;
@@ -1921,7 +2178,9 @@ void x1_MenuItemSegmentMain(void) {
         segment->text[0].x = segment->windows[0].x + 7;
         segment->text[0].y = segment->windows[0].y + 3;
         segment->text[0].draw_parameter = segment->windows[0].style + 2;
-        segment->text[0].text = x1_MenuSegmentMapNameGet(segment->selected + 1);
+        if (!x1_StepDrawRun) {
+            segment->text[0].text = x1_MenuSegmentMapNameGet(segment->selected + 1);
+        }
         x1_eMessageMain(&segment->text[0]);
     }
     {
@@ -1930,80 +2189,38 @@ void x1_MenuItemSegmentMain(void) {
         char *description = info->buffer;
 
         if (segment->rows[segment->selected].flags & MENU_SEGMENT_ROW_RARE_ITEM) {
-            switch (segment->selected) {
-            case 0:
-                if (segment->ownedParts & 0x40) {
-                    itemName = x1_MenuSegmentItemNameGet(19);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(19));
-                } else {
-                    itemName = x1_dataEvtItmNameGet(56);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                }
-                break;
-            case 1:
-                if (segment->ownedParts & 0x80) {
-                    itemName = x1_MenuSegmentItemNameGet(21);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(21));
-                } else {
-                    itemName = x1_dataEvtItmNameGet(59);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                }
-                break;
-            case 8:
-                if (segment->ownedParts & 0x100) {
-                    itemName = x1_MenuSegmentItemNameGet(20);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(20));
-                } else {
-                    itemName = x1_dataEvtItmNameGet(58);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                }
-                break;
-            case 6:
-                if (segment->ownedParts & 0x100) {
-                    itemName = x1_MenuSegmentItemNameGet(20);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(20));
-                } else {
-                    itemName = x1_dataEvtItmNameGet(57);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                }
-                break;
-            case 7:
-                if (segment->ownedParts & 0x200) {
-                    itemName = x1_MenuSegmentItemNameGet(22);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(22));
-                } else {
-                    itemName = x1_dataEvtItmNameGet(61);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                }
-                break;
-            case 2:
-                if (segment->ownedParts & 0x200) {
-                    itemName = x1_MenuSegmentItemNameGet(22);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(22));
-                } else {
-                    itemName = x1_dataEvtItmNameGet(60);
-                    strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                }
-                break;
-            default:
-                itemName = x1_MenuSegmentItemNameGet(segment->selected + 1);
-                strcpy(description, x1_MenuSegmentInfoTextGet(segment->selected + 1));
-                break;
+            if (!x1_StepDrawRun) {
+                itemName = menuItemSegmentRareText(segment, description);
+                segment->text[1].text = itemName;
             }
-            segment->text[1].text = itemName;
             segment->text[1].x = segment->windows[1].x + 7;
             segment->text[1].y = segment->windows[1].y + 3;
             segment->text[1].draw_parameter = segment->windows[1].style + 2;
             x1_eMessageMain(&segment->text[1]);
-        } else {
+        } else if (!x1_StepDrawRun) {
             description[0] = x1_emptyText[0];
         }
     }
     segment->texture = x1_WindowTexAddrGet(2);
     x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &segment->texture);
-    segment->rows[0].pulse += segment->rows[0].pulseDirection;
-    if (segment->rows[0].pulse == MENU_SEGMENT_PULSE_MAX || segment->rows[0].pulse == 0) {
-        segment->rows[0].pulseDirection = -segment->rows[0].pulseDirection;
+    /* The pulses step once per logic frame, the picture shows each between its values before and after. */
+    if (!x1_StepDrawRun) {
+        menuItemSegmentFrom.pulse = segment->rows[0].pulse;
+        menuItemSegmentFrom.outline = segment->outlines[0].pulse;
+        for (i = 0; i < MENU_SEGMENT_COUNT; i++) {
+            menuItemSegmentFrom.emphasis[i] = segment->rows[i].emphasis;
+        }
+        segment->rows[0].pulse += segment->rows[0].pulseDirection;
+        if (segment->rows[0].pulse == MENU_SEGMENT_PULSE_MAX || segment->rows[0].pulse == 0) {
+            segment->rows[0].pulseDirection = -segment->rows[0].pulseDirection;
+        }
+        for (i = 0; i < MENU_SEGMENT_COUNT; i++) {
+            menuItemSegmentEmphasis(segment, i);
+        }
+        segment->outlines[0].pulse += segment->outlines[0].pulseDirection;
+        if (segment->outlines[0].pulse == MENU_SEGMENT_PULSE_MAX || segment->outlines[0].pulse == 32) {
+            segment->outlines[0].pulseDirection = -segment->outlines[0].pulseDirection;
+        }
     }
     /* Draw each segment tile with its marks, complete glow and emphasis highlight. */
     for (i = 0; i < MENU_SEGMENT_COUNT; i++) {
@@ -2027,48 +2244,15 @@ void x1_MenuItemSegmentMain(void) {
             segment->rows[i].sprites[3].x = segment->rows[i].sprites[0].x + 39;
             segment->rows[i].sprites[3].style = segment->rows[i].sprites[0].style + 1;
             segment->rows[i].sprites[3].y = segment->rows[i].sprites[0].y;
-            segment->rows[i].sprites[3].alpha = segment->rows[0].pulse;
+            segment->rows[i].sprites[3].alpha =
+                x1_StepBetween(menuItemSegmentFrom.pulse, segment->rows[0].pulse, x1_StepDrawReached);
             x1_eSpriteMain(&segment->rows[i].sprites[3]);
-        }
-        {
-            int highlighted = 0;
-
-            if (segment->selected == i) {
-                highlighted = 1;
-            } else if (segment->selectedParts != 0 &&
-                       (segment->rows[segment->selected].flags & MENU_SEGMENT_ROW_RARE_ITEM) &&
-                       x1_subRoboPartsCheck(i + 1) != 0) {
-                if (segment->rows[i].flags & MENU_SEGMENT_ROW_RARE_ITEM) {
-                    highlighted = 1;
-                } else {
-                    highlighted = 0;
-                }
-            }
-            if (highlighted == 1 && segment->rows[i].emphasisDirection == 0) {
-                segment->rows[i].emphasisDirection = 4;
-            }
-            segment->rows[i].emphasis += segment->rows[i].emphasisDirection;
-            if (segment->rows[i].emphasis >= MENU_SEGMENT_PULSE_MAX) {
-                segment->rows[i].emphasis = MENU_SEGMENT_PULSE_MAX;
-                segment->rows[i].emphasisDirection = -segment->rows[i].emphasisDirection;
-            }
-            if (segment->rows[i].emphasis == 0) {
-                segment->rows[i].emphasis = 0;
-                segment->rows[i].emphasisDirection = -segment->rows[i].emphasisDirection;
-            }
-            if (highlighted == 0) {
-                if (segment->rows[i].emphasisDirection >= 0) {
-                    segment->rows[i].emphasisDirection = -segment->rows[i].emphasisDirection;
-                }
-                if (segment->rows[i].emphasis == 0) {
-                    segment->rows[i].emphasisDirection = 0;
-                }
-            }
         }
         segment->rows[i].sprites[4].x = segment->rows[i].sprites[0].x + 2;
         segment->rows[i].sprites[4].style = segment->rows[i].sprites[0].style + 1;
         segment->rows[i].sprites[4].y = segment->rows[i].sprites[0].y + 2;
-        segment->rows[i].sprites[4].alpha = segment->rows[i].emphasis;
+        segment->rows[i].sprites[4].alpha =
+            x1_StepBetween(menuItemSegmentFrom.emphasis[i], segment->rows[i].emphasis, x1_StepDrawReached);
         x1_eSpriteMain(&segment->rows[i].sprites[4]);
     }
     {
@@ -2076,11 +2260,9 @@ void x1_MenuItemSegmentMain(void) {
 
         for (outline = 0; outline < 1; outline++) {
             int border;
+            const int outlinePulse =
+                x1_StepBetween(menuItemSegmentFrom.outline, segment->outlines[outline].pulse, x1_StepDrawReached);
 
-            segment->outlines[outline].pulse += segment->outlines[outline].pulseDirection;
-            if (segment->outlines[outline].pulse == MENU_SEGMENT_PULSE_MAX || segment->outlines[outline].pulse == 32) {
-                segment->outlines[outline].pulseDirection = -segment->outlines[outline].pulseDirection;
-            }
             for (border = 0; border < 2; border++) {
                 int point;
 
@@ -2088,7 +2270,7 @@ void x1_MenuItemSegmentMain(void) {
                     segment->outlines[outline].points[border * 6 + point].red = -2 - border * 64;
                     segment->outlines[outline].points[border * 6 + point].green = -88 - border * 64;
                     segment->outlines[outline].points[border * 6 + point].blue = 1;
-                    segment->outlines[outline].points[border * 6 + point].alpha = segment->outlines[outline].pulse;
+                    segment->outlines[outline].points[border * 6 + point].alpha = outlinePulse;
                 }
                 {
                     segment->outlines[outline].points[border * 6].x =
@@ -2206,6 +2388,23 @@ void x1_MenuItemSegmentMain(void) {
     }
 }
 
+/* Updates every widget for this frame: logic and draw in a pass, the draw alone in a draw run. */
+static void menuItemWidgets(void) {
+    x1_MenuItemPasMain();
+    x1_MenuItemInfoMain();
+    x1_MenuItemStatusMain();
+    x1_MenuItemStatusAgwsMain();
+    x1_MenuItemListMain();
+    x1_MenuItemIconMain();
+    x1_MenuItemSelectMain();
+    x1_MenuItemExMain();
+    x1_MenuItemLineMain();
+    x1_MenuItemSegmentMain();
+    x1_xglFontDebugPrintf(0, 0x40, x1_debugItemLabel);
+    x1_xglFontDebugPrintf(0, 0x48, x1_listIndexFormat, x1_MenuWork.selectDir);
+    x1_xglFontDebugPrintf(0, 0x50, x1_listIndexFormat, x1_MenuWork.selectionMode);
+}
+
 /*
  * Runs one frame of the item menu. The first call carves the widget work areas from
  * the shared buffer. Returns the picked item in pick mode, otherwise 0.
@@ -2217,6 +2416,11 @@ int x1_MenuItem(void) {
     int i;
     int memberIndex;
 
+    /* A draw run (main/step_loop.h) draws the widgets as the last pass left them: no logic, no input. */
+    if (x1_StepDrawRun) {
+        menuItemWidgets();
+        return 0;
+    }
     if (x1_MenuWork.mode == MENU_ITEM_MODE_INIT) {
         /*
          * The widgets lie one after another in the order and with the gaps of the original
@@ -2603,21 +2807,52 @@ int x1_MenuItem(void) {
     case MENU_ITEM_MODE_DONE: x1_ChangeTopLevel(0); break;
     }
 
-    /* Update every widget for this frame. */
-    x1_MenuItemPasMain();
-    x1_MenuItemInfoMain();
-    x1_MenuItemStatusMain();
-    x1_MenuItemStatusAgwsMain();
-    x1_MenuItemListMain();
-    x1_MenuItemIconMain();
-    x1_MenuItemSelectMain();
-    x1_MenuItemExMain();
-    x1_MenuItemLineMain();
-    x1_MenuItemSegmentMain();
-    x1_xglFontDebugPrintf(0, 0x40, x1_debugItemLabel);
-    x1_xglFontDebugPrintf(0, 0x48, x1_listIndexFormat, x1_MenuWork.selectDir);
-    x1_xglFontDebugPrintf(0, 0x50, x1_listIndexFormat, x1_MenuWork.selectionMode);
+    menuItemWidgets();
     return 0;
+}
+
+/*
+ * 1 while the item menu can run as a draw run (main/step_loop.h): every widget is built and runs,
+ * and the mode is one in which the widgets are drawn. The list is built once its window is out
+ * of the hidden place.
+ */
+int x1_MenuItemDrawable(void) {
+    MenuItemPasWork *pas = x1_MenuItemPas;
+    MenuItemInfoWork *info = x1_MenuItemInfo;
+    MenuItemPartyStatusWork *status = x1_MenuItemStatus;
+    MenuItemAgwsStatusWork *agws = x1_MenuItemStatusAgws;
+    MenuItemListWork *list = x1_MenuItemList;
+    MenuItemIconWork *icon = x1_MenuItemIcon;
+    MenuItemSelectWork *select = x1_MenuItemSelect;
+    MenuItemExWork *ex = x1_MenuItemEx;
+    MenuItemLineWork *line = x1_MenuItemLine;
+    MenuItemSegmentWork *segment = x1_MenuItemSegment;
+
+    /* The pick mode returns to the caller without drawing and the done mode leaves the page. */
+    switch (x1_MenuWork.mode) {
+    case MENU_ITEM_MODE_LIST:
+    case MENU_ITEM_MODE_TARGET:
+    case MENU_ITEM_MODE_SEGMENT:
+    case MENU_ITEM_MODE_SORT:
+    case MENU_ITEM_MODE_CLOSE: break;
+    default: return 0;
+    }
+    if (pas == 0 || info == 0 || status == 0 || agws == 0 || list == 0 || icon == 0 || select == 0 || ex == 0 ||
+        line == 0 || segment == 0) {
+        return 0;
+    }
+    if (pas->state != MENU_ITEM_STATE_RUN || info->state != MENU_ITEM_STATE_RUN ||
+        status->state != MENU_ITEM_STATE_RUN || agws->state != MENU_ITEM_STATE_RUN ||
+        list->state != MENU_ITEM_STATE_RUN || icon->state != MENU_ITEM_STATE_RUN ||
+        select->state != MENU_ITEM_STATE_RUN || ex->state != MENU_ITEM_STATE_RUN ||
+        line->state != MENU_ITEM_STATE_RUN || segment->state == MENU_ITEM_STATE_INIT) {
+        return 0;
+    }
+    /* A list window out of the hidden place has been built and runs. */
+    if (list->window.x != MENU_ITEM_LIST_X_HIDDEN && (list->window.state & 0xf) != WINDOWSP_STATE_ACTIVE) {
+        return 0;
+    }
+    return 1;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/step_loop.h"
 #include "ether_tree.h"
 #include "main/xgl_pad.h"
 #include "main/chara_record.h"
@@ -859,7 +860,24 @@ void x1_EtherTreeRightMain(void) {
     }
 }
 
-/* Eases the slot toward its object and draws it as a circle at the resulting screen position. */
+/* Eases each shown right-panel slot toward its object by a frame. A pass does this after the slots' counters
+ * step, and the draw that follows shows the result. */
+static void EtherTreeRightSlide(void) {
+    int i;
+
+    if (!(x1_EtherTreeSystem->flags & 1))
+        return;
+    for (i = 0; i < 2; i++) {
+        EtherTreeRightData *record = &x1_EtherTreeRight[i];
+
+        if ((record->flags & 1) && record->mode != 0) {
+            x1_subMoveSlide(&record->position.x, &record->object->position.x, 0.2f);
+            x1_subMoveSlide(&record->position.y, &record->object->position.y, 0.2f);
+        }
+    }
+}
+
+/* Draws the slot as a circle at the screen position of its place. */
 void x1_subRightDraw(EtherTreeRightData *record) {
     EtherTreeSystemData *system = x1_EtherTreeSystem;
     float *positionX = &record->position.x;
@@ -870,10 +888,8 @@ void x1_subRightDraw(EtherTreeRightData *record) {
     float screenY;
     float depth;
 
-    x1_subMoveSlide(positionX, &record->object->position.x, 0.2f);
     node = &system->node;
     center = &system->center;
-    x1_subMoveSlide(positionY, &record->object->position.y, 0.2f);
     screenX = (*positionX + node->x) + center->x;
     screenY = (*positionY + node->y) + center->y;
     depth = node->z + 4.0f;
@@ -1250,7 +1266,29 @@ void x1_EtherTreeLine2Main(void) {
     }
 }
 
-/* Pulses the lamp brightness between 0 and 128, then draws the lamp beside the object's sprite. */
+/* Steps the lamp brightness of every shown set object, pulsing it between 0 and 128. */
+static void EtherTreeLampStep(void) {
+    int i;
+
+    if (!(x1_EtherTreeSystem->flags & 1))
+        return;
+    for (i = 0; i < ETHER_TREE_OBJECT_COUNT; i++) {
+        EtherTreeObjectData *object = &x1_EtherTreeObject[i];
+
+        if ((object->flags & 8) && (object->flags & 2)) {
+            object->lampBrightness += object->setValue;
+            if (object->lampBrightness < 0) {
+                object->lampBrightness = 0;
+                object->setValue = -object->setValue;
+            } else if (object->lampBrightness > 128) {
+                object->lampBrightness = 128;
+                object->setValue = -object->setValue;
+            }
+        }
+    }
+}
+
+/* Draws the lamp beside the object's sprite at its brightness. */
 void x1_sub2ObjectLampDraw(EtherTreeObjectData *object) {
     EtherTreeSprite *lamp = &object->lamp;
     EtherTreeNodeTransform *node = &x1_EtherTreeSystem->node;
@@ -1260,14 +1298,6 @@ void x1_sub2ObjectLampDraw(EtherTreeObjectData *object) {
     float lampHeight;
     float originX;
 
-    object->lampBrightness += object->setValue;
-    if (object->lampBrightness < 0) {
-        object->lampBrightness = 0;
-        object->setValue = -object->setValue;
-    } else if (object->lampBrightness > 128) {
-        object->lampBrightness = 128;
-        object->setValue = -object->setValue;
-    }
     object->lamp.uv = ETHER_TREE_UV_LAMP;
     x1_endSpriteSet(lamp, 255);
     lampWidth = object->lamp.width;
@@ -1538,13 +1568,98 @@ void x1_EtherTreeCursolDraw(void) {
 }
 
 /*
- * Draws the whole tree when it is active: stores the window texture address,
- * draws the objects, lines, cursor and panels, then reloads the font texture.
+ * What the tree's pass moves by a step (main/step_loop.h): the centre and node, the right panels'
+ * counters and places, the black fade, the moving ends of the second line block and the lamps.
+ * The values before the step are kept, and the picture shows each on its way from them to the
+ * values after the step, where the picture has reached.
  */
-void x1_EtherTreeDraw(void) {
-    if (!(x1_EtherTreeSystem->flags & 1))
-        return;
+typedef struct EtherTreeShown {
+    int valid;
+    float centerX;
+    float centerY;
+    float nodeX;
+    float nodeY;
+    int rightCounter[2];
+    float rightX[2];
+    float rightY[2];
+    short blackCounter;
+    float line2X[3];
+    float line2Y[3];
+    short lamp[ETHER_TREE_OBJECT_COUNT];
+} EtherTreeShown;
 
+static EtherTreeShown etherTreeFrom;
+
+static void EtherTreeShownRead(EtherTreeShown *out) {
+    EtherTreeSystemData *system = x1_EtherTreeSystem;
+    int i;
+
+    out->valid = 1;
+    out->centerX = system->center.x;
+    out->centerY = system->center.y;
+    out->nodeX = system->node.x;
+    out->nodeY = system->node.y;
+    for (i = 0; i < 2; i++) {
+        out->rightCounter[i] = x1_EtherTreeRight[i].counter;
+        out->rightX[i] = x1_EtherTreeRight[i].position.x;
+        out->rightY[i] = x1_EtherTreeRight[i].position.y;
+    }
+    out->blackCounter = x1_EtherTreeBlack->counter;
+    for (i = 0; i < 3; i++) {
+        out->line2X[i] = x1_EtherTreeLine2->to[i].x;
+        out->line2Y[i] = x1_EtherTreeLine2->to[i].y;
+    }
+    for (i = 0; i < ETHER_TREE_OBJECT_COUNT; i++)
+        out->lamp[i] = x1_EtherTreeObject[i].lampBrightness;
+}
+
+static void EtherTreeShownWrite(const EtherTreeShown *in) {
+    EtherTreeSystemData *system = x1_EtherTreeSystem;
+    int i;
+
+    system->center.x = in->centerX;
+    system->center.y = in->centerY;
+    system->node.x = in->nodeX;
+    system->node.y = in->nodeY;
+    for (i = 0; i < 2; i++) {
+        x1_EtherTreeRight[i].counter = in->rightCounter[i];
+        x1_EtherTreeRight[i].position.x = in->rightX[i];
+        x1_EtherTreeRight[i].position.y = in->rightY[i];
+    }
+    x1_EtherTreeBlack->counter = in->blackCounter;
+    for (i = 0; i < 3; i++) {
+        x1_EtherTreeLine2->to[i].x = in->line2X[i];
+        x1_EtherTreeLine2->to[i].y = in->line2Y[i];
+    }
+    for (i = 0; i < ETHER_TREE_OBJECT_COUNT; i++)
+        x1_EtherTreeObject[i].lampBrightness = in->lamp[i];
+}
+
+/* The values between from and to at the part reached. */
+static void EtherTreeShownMix(EtherTreeShown *out, const EtherTreeShown *from, const EtherTreeShown *to,
+                              float reached) {
+    int i;
+
+    out->valid = 1;
+    out->centerX = x1_StepBetweenF(from->centerX, to->centerX, reached);
+    out->centerY = x1_StepBetweenF(from->centerY, to->centerY, reached);
+    out->nodeX = x1_StepBetweenF(from->nodeX, to->nodeX, reached);
+    out->nodeY = x1_StepBetweenF(from->nodeY, to->nodeY, reached);
+    for (i = 0; i < 2; i++) {
+        out->rightCounter[i] = x1_StepBetween(from->rightCounter[i], to->rightCounter[i], reached);
+        out->rightX[i] = x1_StepBetweenF(from->rightX[i], to->rightX[i], reached);
+        out->rightY[i] = x1_StepBetweenF(from->rightY[i], to->rightY[i], reached);
+    }
+    out->blackCounter = (short)x1_StepBetween(from->blackCounter, to->blackCounter, reached);
+    for (i = 0; i < 3; i++) {
+        out->line2X[i] = x1_StepBetweenF(from->line2X[i], to->line2X[i], reached);
+        out->line2Y[i] = x1_StepBetweenF(from->line2Y[i], to->line2Y[i], reached);
+    }
+    for (i = 0; i < ETHER_TREE_OBJECT_COUNT; i++)
+        out->lamp[i] = (short)x1_StepBetween(from->lamp[i], to->lamp[i], reached);
+}
+
+static void EtherTreeDrawAll(void) {
     x1_EtherTreeSystem->windowTexAddr = x1_WindowTexAddrGet(2);
     x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &x1_EtherTreeSystem->windowTexAddr);
     x1_EtherTreeObjectDraw();
@@ -1554,6 +1669,25 @@ void x1_EtherTreeDraw(void) {
     x1_EtherTreeRightDraw();
     x1_EtherTreeBlackDraw();
     x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
+}
+
+/* Draws the whole tree when it is active, its moving parts where the picture has reached. */
+void x1_EtherTreeDraw(void) {
+    if (!(x1_EtherTreeSystem->flags & 1))
+        return;
+
+    if (x1_StepDrawReached < 1.0f && etherTreeFrom.valid) {
+        EtherTreeShown kept;
+        EtherTreeShown shown;
+
+        EtherTreeShownRead(&kept);
+        EtherTreeShownMix(&shown, &etherTreeFrom, &kept, x1_StepDrawReached);
+        EtherTreeShownWrite(&shown);
+        EtherTreeDrawAll();
+        EtherTreeShownWrite(&kept);
+    } else {
+        EtherTreeDrawAll();
+    }
 }
 
 /*
@@ -1593,6 +1727,11 @@ static int RoboEtherCheck(int etherIndex) {
 void x1_EtherTreeMain(void) {
     unsigned char *modeFlag = &x1_EtherTreeSystem->panelFlags;
 
+    /* A draw run (main/step_loop.h) only draws the tree where the last pass left it. */
+    if (x1_StepDrawRun) {
+        x1_EtherTreeDraw();
+        return;
+    }
     switch (x1_MenuWork.state) {
     /* Equip opens the tree panels on enter; the ether list closes them. */
     case ETHER_TREE_STATE_EQUIP:
@@ -1723,10 +1862,17 @@ void x1_EtherTreeMain(void) {
         break;
     }
 
+    /* What the step below moves starts from these values. */
+    if (x1_EtherTreeSystem->flags & 1)
+        EtherTreeShownRead(&etherTreeFrom);
+    else
+        etherTreeFrom.valid = 0;
     x1_EtherTreeCenterMove();
     x1_EtherTreeLine2Main();
     x1_EtherTreeRightMain();
+    EtherTreeRightSlide();
     x1_EtherTreeBlackMain();
+    EtherTreeLampStep();
     x1_EtherTreeDraw();
 }
 

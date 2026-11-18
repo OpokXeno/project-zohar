@@ -3,6 +3,7 @@
  * The Manzai windows and the procurator model workers.
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_message.h"
 #include "main/end_print.h"
@@ -150,12 +151,41 @@ int x1_UmnManzaiInit(int event_no) {
     return 0;
 }
 
+/*
+ * Moves the slide of a window (row 4) toward its target and takes the other rows along by the
+ * step it made. In a loop that draws between passes (main/step_loop.h) the rows show the step
+ * reached of the way and keep the values it reached for the logic. Returns where the slide
+ * reached.
+ */
+static short manzaiWinSlide(UmnManzaiWinTask *window, short *target) {
+    short *slide = &window->rows[4].x;
+    short old_x = x1_StepShownLogical(slide);
+    short old_2 = x1_StepShownLogical(&window->rows[2].x);
+    short old_3 = x1_StepShownLogical(&window->rows[3].x);
+    short old_5 = x1_StepShownLogical(&window->rows[5].x);
+    short moved;
+    short row_2;
+
+    x1_MoveSlide(slide, target, 3.0f);
+    moved = x1_StepShownLogical(slide);
+    x1_StepShownAgain(slide);
+    row_2 = old_2 + (moved - old_x);
+    x1_StepShownMove(&window->rows[5].x, old_5, moved);
+    x1_StepShownMove(&window->rows[2].x, old_2, row_2);
+    x1_StepShownMove(&window->rows[3].x, old_3, row_2);
+    return moved;
+}
+
 /* Window worker: the title-window step machine, run once per window record. */
 void x1_tskUmnManzaiWin(UmnObjectTask *task, void *data) {
     UmnManzaiWinTask *window = data;
     unsigned char mode = x1_UmnWork.mode;
     int i;
-    if (mode != UMN_MODE_MAIL) {
+    /* A draw run (main/step_loop.h) draws a running window and starts and ends none. */
+    if (x1_StepDrawRun) {
+        if (task->state != UMN_TASK_RUN)
+            return;
+    } else if (mode != UMN_MODE_MAIL) {
         task->state = -1;
         return;
     }
@@ -189,8 +219,13 @@ void x1_tskUmnManzaiWin(UmnObjectTask *task, void *data) {
         return;
     }
 
+    /* The window's slide where the last pass's step has reached. */
+    if (x1_StepDrawRun) {
+        for (i = 2; i < UMN_MANZAI_ROW_COUNT; i++)
+            x1_StepShownAgain(&window->rows[i].x);
+    }
     /* Steps the window through its slide-in, idle and slide-out phases. */
-    switch (window->phase) {
+    switch (x1_StepDrawRun ? -1 : window->phase) {
     case UMN_MANZAI_WIN_START:
         window->phase = UMN_MANZAI_WIN_WAIT_SHOWN;
         /* fall through */
@@ -240,15 +275,10 @@ void x1_tskUmnManzaiWin(UmnObjectTask *task, void *data) {
         window->ready = 1;
         /* fall through */
     case UMN_MANZAI_WIN_SLIDE_IN: {
-        short old_x = window->rows[4].x;
-        short *slide = &window->rows[4].x;
         short targets[UMN_MANZAI_WINDOW_COUNT] = {464, 48};
+        short moved = manzaiWinSlide(window, &targets[window->task_index - 1]);
 
-        x1_MoveSlide(slide, &targets[window->task_index - 1], 3.0f);
-        window->rows[5].x = window->rows[4].x;
-        window->rows[2].x += window->rows[4].x - old_x;
-        window->rows[3].x = window->rows[2].x;
-        if (*slide == targets[window->task_index - 1]) {
+        if (moved == targets[window->task_index - 1]) {
             window->phase = UMN_MANZAI_WIN_IDLE;
             x1_eMessageTextChange(&window->message, window->text->text);
             x1_eMessageModeChange(&window->message, E_MODE_OPEN_START);
@@ -260,15 +290,10 @@ void x1_tskUmnManzaiWin(UmnObjectTask *task, void *data) {
         x1_eMessageModeChange(&window->message, E_MODE_HIDE_START);
         /* fall through */
     case UMN_MANZAI_WIN_SLIDE_OUT: {
-        short old_x = window->rows[4].x;
-        short *slide = &window->rows[4].x;
         short targets[UMN_MANZAI_WINDOW_COUNT] = {0, OV02_SCREEN_WIDTH};
+        short moved = manzaiWinSlide(window, &targets[window->task_index - 1]);
 
-        x1_MoveSlide(slide, &targets[window->task_index - 1], 3.0f);
-        window->rows[5].x = window->rows[4].x;
-        window->rows[2].x += window->rows[4].x - old_x;
-        window->rows[3].x = window->rows[2].x;
-        if (*slide == targets[window->task_index - 1]) {
+        if (moved == targets[window->task_index - 1]) {
             if (x1_UmnManzaiFlag & UMN_MANZAI_FINISHED) {
                 task->state = -1;
                 return;
@@ -326,6 +351,10 @@ void x1_UmnProcuratorManzai2(MenuModelUnit *task, void *argument) {
     UmnSubWindow *sub;
     short target_x;
     short target_y;
+
+    /* A draw run (main/step_loop.h) moves nothing of the model. */
+    if (x1_StepDrawRun)
+        return;
 
     if (task->active == 0)
         return;
@@ -519,6 +548,10 @@ void x1_UmnProcuratorManzai(MenuModelUnit *task, void *argument) {
     short x;
     short y;
 
+    /* A draw run (main/step_loop.h) moves nothing of the model. */
+    if (x1_StepDrawRun)
+        return;
+
     if (task->active == 0)
         return;
 
@@ -664,6 +697,9 @@ void x1_UmnProcuratorMail(MenuModelUnit *task, void *argument) {
     int done;
     int state;
 
+    /* A draw run (main/step_loop.h) moves nothing of the model. */
+    if (x1_StepDrawRun)
+        return;
     if (task->active == 0)
         return;
 
@@ -732,6 +768,9 @@ void x1_UmnProcuratorTop(MenuModelUnit *task, void *argument) {
     int state;
     Actor *x1_actor;
 
+    /* A draw run (main/step_loop.h) moves nothing of the model. */
+    if (x1_StepDrawRun)
+        return;
     if (task->active == 0)
         return;
 
@@ -761,6 +800,9 @@ void x1_UmnProcuratorGoodBy(MenuModelUnit *task, void *argument) {
     ActorMenuControl *menu;
     AlignedVector4 *rotation;
 
+    /* A draw run (main/step_loop.h) moves nothing of the model. */
+    if (x1_StepDrawRun)
+        return;
     if (task->active == 0)
         return;
 

@@ -4,6 +4,7 @@
  * browser of the database.
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
 #include "main/menu_top_command_check.h"
@@ -668,6 +669,14 @@ int x1_tyaUmlDispMain(TyaUmlDispParam *parameter) {
     if (parameter == 0)
         return -1;
 
+    /* A draw run (main/step_loop.h) draws the page of the last pass and changes nothing: it
+     * clears and loads nothing, and a page still to be loaded is not drawn. */
+    if (x1_StepDrawRun) {
+        if (parameter->resource_id >= 0 && parameter->resource_id != parameter->loaded_resource_id)
+            return 0;
+        tyaUmlDispType3(parameter);
+        return 0;
+    }
     if (parameter->resource_id < 0) {
         area = work_area();
         if (area != 0)
@@ -938,6 +947,50 @@ int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
     cursorA = database->cursorA;
     cursorB = database->cursorB;
 
+    /*
+     * A draw run (main/step_loop.h) changes nothing: it draws what the last pass drew, with the
+     * scroll of the text view where the picture has reached. The list moves by whole rows and
+     * stays as the pass left it.
+     */
+    if (x1_StepDrawRun) {
+        switch (database->state) {
+        case TYA_UML_DB_LIST:
+            x1_WindowDXMain(window);
+            x1_MenuSelectWindow(window, menu);
+            if (window->state == WINDOWDX_STATE_READY) {
+                if (database->topRow != 0)
+                    x1_eCursolMain(cursorA);
+                if (database->topRow + database->rowsPerPage - 1 != database->lastEntry)
+                    x1_eCursolMain(cursorB);
+                tyaUmlDispType3(&database->display);
+            }
+            disp_index(database, 0);
+            return 0;
+        case TYA_UML_DB_VIEW_TEXT: {
+            s16 shownMax;
+
+            x1_StepShownAgain(&database->display.clip_y);
+            shownMax = (s16)(database->display.clip_height - database->display.render_height);
+            if (shownMax < 0)
+                shownMax = 0;
+            x1_tyaUmlDispMain(&database->display);
+            if (database->display.clip_y != 0)
+                x1_eCursolMain(cursorA);
+            if (database->display.clip_y != shownMax)
+                x1_eCursolMain(cursorB);
+            return 0;
+        }
+        case TYA_UML_DB_CLOSE:
+        case TYA_UML_DB_CLOSE_2:
+        case TYA_UML_DB_CLOSE_3:
+            x1_WindowDXMain(window);
+            x1_MenuSelectWindow(window, menu);
+            disp_index(database, database->state - 3);
+            return 0;
+        default: return 0;
+        }
+    }
+
     switch (database->state) {
     /* Open the window and place its two cursors, then load the header. */
     case TYA_UML_DB_INIT:
@@ -1080,10 +1133,12 @@ int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
     /* Text view: scroll with Up and Down, return to the list on Cross. */
     case TYA_UML_DB_VIEW_TEXT: {
         s16 max;
+        s16 scrollFrom;
 
         max = (s16)(database->display.clip_height - database->display.render_height);
         if (max < 0)
             max = 0;
+        scrollFrom = x1_StepShownLogical(&database->display.clip_y);
         if (x1_PadData.mappedRepeat & PAD_UP)
             database->display.clip_y -= TYA_UML_SCROLL_STEP;
         if (x1_PadData.mappedRepeat & PAD_DOWN)
@@ -1092,6 +1147,8 @@ int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
             database->display.clip_y = 0;
         if (database->display.clip_y > max)
             database->display.clip_y = max;
+        /* The picture shows the scroll of this step reached of the way. */
+        x1_StepShownMove(&database->display.clip_y, scrollFrom, database->display.clip_y);
         if (x1_PadData.half_2a & PAD_CROSS) {
             x1_xglSoundEffectNormalDirect(SE_CANCEL);
             database->display.resource_id = -1;

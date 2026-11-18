@@ -2,6 +2,7 @@
  * OV02 original TU 13: 0x00a0de20..0x00a0e938 (5 functions)
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
 #include "main/e_message.h"
@@ -96,12 +97,29 @@ static const char pluginEmptyText[8] = "";
  * EN: Plugin */
 static const char pluginDebugLabel[16] = "\xA5\xD7\xA5\xE9\xA5\xB0\xA5\xA4\xA5\xF3";
 
+/*
+ * The value a slide field has after the move of this pass. In a loop that draws between passes
+ * (main/step_loop.h) the move leaves the field at the value shown, and the conditions of the
+ * logic read the value the move reached. The field keeps the value shown. At the original rate
+ * this is the field itself.
+ */
+static short pluginSlideLogical(short *field) {
+    short logical = x1_StepShownLogical(field);
+
+    x1_StepShownAgain(field);
+    return logical;
+}
+
 /* Object task for the plug-in caption window and its message. It opens them in UMN_TASK_INIT and slides them in and out
  * with the tab state. */
 void x1_tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginPasWork *work = work_opaque;
 
-    if (x1_UmnWork.mode != UMN_MODE_PLUGIN) {
+    /* A draw run (main/step_loop.h) draws a running task and starts and ends none. */
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && x1_UmnWork.mode != UMN_MODE_PLUGIN) {
         task->state = UMN_TASK_END;
     } else {
         switch (task->state) {
@@ -175,7 +193,10 @@ void x1_tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
 void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginInfoWork *work = work_opaque;
 
-    if (x1_UmnWork.mode != UMN_MODE_PLUGIN) {
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && x1_UmnWork.mode != UMN_MODE_PLUGIN) {
         task->state = UMN_TASK_END;
     } else {
         switch (task->state) {
@@ -210,7 +231,9 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
                 }
             }
             plugin_id = x1_UmnWork.entry;
-            if (plugin_id < UMN_PLUGIN_LIST_MAX) {
+            if (x1_StepDrawRun) {
+                /* The text of the last pass stays. */
+            } else if (plugin_id < UMN_PLUGIN_LIST_MAX) {
                 work->info.text = x1_UmnPluginTextGet((signed char)plugin_id) + UMN_PLUGIN_DESCRIPTION_OFFSET;
             } else {
                 work->info.text = pluginEmptyText;
@@ -228,11 +251,18 @@ void x1_tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginListWork *work = work_opaque;
     int i;
 
-    if (x1_UmnWork.mode != UMN_MODE_PLUGIN) {
+    if (x1_StepDrawRun) {
+        if (task->state != UMN_TASK_RUN) {
+            return;
+        }
+    } else if (x1_UmnWork.mode != UMN_MODE_PLUGIN) {
         task->state = UMN_TASK_END;
         return;
     }
-    switch (task->state) {
+    if (x1_StepDrawRun) {
+        x1_StepShownAgain(&work->slide_x);
+    }
+    switch (x1_StepDrawRun ? -2 : task->state) {
     case UMN_TASK_INIT:
         work->phase = UMN_PLUGIN_LIST_IDLE;
         work->redraw = 0;
@@ -284,7 +314,7 @@ void x1_tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
             short slide_target = 56;
 
             x1_MoveSlide(&work->slide_x, &slide_target, 3.0f);
-            if (work->slide_x == slide_target) {
+            if (pluginSlideLogical(&work->slide_x) == slide_target) {
                 work->phase = UMN_PLUGIN_LIST_SELECT;
             }
             break;
@@ -305,7 +335,7 @@ void x1_tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
             short slide_target = 528;
 
             x1_MoveSlide(&work->slide_x, &slide_target, 3.0f);
-            if (work->slide_x == slide_target) {
+            if (pluginSlideLogical(&work->slide_x) == slide_target) {
                 work->phase = UMN_PLUGIN_LIST_IDLE;
             }
             break;
@@ -328,7 +358,10 @@ void x1_tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginExWin *work = work_opaque;
     int i;
 
-    if (x1_UmnWork.mode != UMN_MODE_PLUGIN) {
+    if (x1_StepDrawRun && task->state != UMN_TASK_RUN) {
+        return;
+    }
+    if (!x1_StepDrawRun && x1_UmnWork.mode != UMN_MODE_PLUGIN) {
         task->state = UMN_TASK_END;
     } else {
         switch (task->state) {
@@ -382,6 +415,12 @@ void x1_tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque) {
 /* Runs one frame of the plug-in menu. On open it creates the four object tasks and builds plugin_folder from the
  * unlocked plug-ins; Cross leaves the menu, and leaving returns to the top level. */
 void x1_UmnPlugin(void) {
+    /* A draw run (main/step_loop.h) changes nothing: the tasks draw. */
+    if (x1_StepDrawRun) {
+        x1_xglFontDebugPrintf(32, 208, pluginDebugLabel);
+        x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
+        return;
+    }
     switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT: {
         unsigned short unlocked_plugins;
@@ -445,6 +484,13 @@ void x1_UmnPlugin(void) {
     }
     x1_xglFontDebugPrintf(32, 208, pluginDebugLabel);
     x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
+}
+
+int x1_UmnPluginDrawable(void);
+
+/* 1 while the plug-in screen's tasks run: a draw run (main/step_loop.h) can draw it. */
+int x1_UmnPluginDrawable(void) {
+    return x1_UmnWork.mode == UMN_MODE_PLUGIN && x1_UmnWork.tab_state != UMN_STEP_INIT;
 }
 
 static char msg00_1_00A10C48[5] = X1_TEXT_ARRAY(X1_TEXT_OV02_TSK_UMN_PLUGIN_PAS_MSG00_1_00_A10_C48);

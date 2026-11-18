@@ -1480,6 +1480,21 @@ void x1_WindowSPMain(WindowSPCursor *list) {
     if (list->items == 0) {
         return;
     }
+    /* A draw run (main/step_loop.h) draws the list as the last pass left it: its window while
+     * it opens or closes, its rows, numbers and cursors while it is active. Nothing is set up,
+     * opened, closed or scrolled. */
+    if (x1_StepDrawRun) {
+        switch (list->state & 0xf) {
+        case WINDOWSP_STATE_OPEN_WAIT:
+        case WINDOWSP_STATE_CLOSING: x1_WindowDXMain(&list->window); break;
+        case WINDOWSP_STATE_ACTIVE:
+            x1_subMWPosSet(list);
+            x1_subMWDraw(list);
+            break;
+        default: break;
+        }
+        return;
+    }
     switch (list->state & 0xf) {
     case WINDOWSP_STATE_OPEN:
         /* The high nibble of state selects a fresh open or one without animation. */

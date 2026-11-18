@@ -1,5 +1,7 @@
 #include "common.h"
 #include "main/menu_model.h"
+#include "main/menu_pages_draw.h"
+#include "main/step_loop.h"
 #include "main/xgl_light.h"
 #include "main/xgl_studio.h"
 #include "shared.h"
@@ -125,6 +127,7 @@ typedef struct MenuModelResourceStateBuffer {
 } MenuModelResourceStateBuffer;
 
 extern XglTaskScheduler *x1_MenuModelTask;
+extern XglTaskScheduler *x1_MenuTask;
 
 /* The task slot of a menu model: the scheduler links and the record it runs. */
 typedef struct MenuModelTask {
@@ -761,13 +764,26 @@ void x1_MenuModelMenuMotionLoad(void) {
     x1_MenuModelResourceRequest(motionHandle, motionId, 0);
 }
 
+/* Sets the camera window and mode of the unit's sub window. It changes nothing that the next
+ * pass reads, so a draw run applies it again for the picture. */
+static void MenuModelSubWindowApply(MenuModelUnit *unit) {
+    MenuModelSubWindowAccess *subWindow = unit->subWindow;
+    Actor *x1_actor = unit->x1_actor;
+
+    x1_xglCameraSetWindow(subWindow->camera, subWindow->x, subWindow->y, subWindow->width, subWindow->height);
+    x1_nmlModelUseSubWindow(subWindow->studioId, subWindow->mode);
+    if (subWindow->mode == 1) {
+        x1_actor->windowId = subWindow->studioId;
+    } else {
+        x1_actor->windowId = 0;
+    }
+}
+
 /* Applies the unit's sub window: closes it when flagged, otherwise sets its camera window and mode. */
 static void MenuModelSubWindowMainSub(MenuModelUnit *unit) {
     MenuModelSubWindowAccess *subWindow;
-    Actor *x1_actor;
 
     subWindow = unit->subWindow;
-    x1_actor = unit->x1_actor;
     if (x1_MenuModelFlag & MENU_MODEL_FLAG_BREAK) {
         subWindow->closeFlag = -1;
     }
@@ -778,13 +794,7 @@ static void MenuModelSubWindowMainSub(MenuModelUnit *unit) {
             return;
         }
     }
-    x1_xglCameraSetWindow(subWindow->camera, subWindow->x, subWindow->y, subWindow->width, subWindow->height);
-    x1_nmlModelUseSubWindow(subWindow->studioId, subWindow->mode);
-    if (subWindow->mode == 1) {
-        x1_actor->windowId = subWindow->studioId;
-    } else {
-        x1_actor->windowId = 0;
-    }
+    MenuModelSubWindowApply(unit);
 }
 
 void x1_MenuModelSubWindowMain(MenuModelUnit *unit) {
@@ -1336,6 +1346,8 @@ void x1_MenuModelDrawTypeMain(MenuModelUnit *context) {
     }
 }
 
+static void MenuModelUpdateMotion(Actor *x1_actor);
+
 /* Per-frame task of a weapon: waits for its resource, spawns its actor, then runs it until it ends. */
 static int tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
     MenuModelUnit *weapon;
@@ -1343,6 +1355,10 @@ static int tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
     MenuModelUnit *unit;
     MenuModelResourceAccess *resource;
 
+    /* A weapon draws with its unit's actor: a draw run has nothing of its own to do. */
+    if (x1_StepDrawRun) {
+        return 0;
+    }
     weapon = MenuModelRecord(task);
     x1_actor = weapon->x1_actor;
     resource = weapon->resource;
@@ -1398,10 +1414,72 @@ static int tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
     if (x1_actor != 0) {
         x1_MenuModelDrawTypeMain(weapon);
         if (weapon->resourceLoaded != 0) {
-            x1_ACT_updateMotion(x1_actor);
+            MenuModelUpdateMotion(x1_actor);
         }
     }
     return 0;
+}
+
+/* The transparency of each unit's actor before the last pass moved it: the picture shows the
+ * fade from it to the transparency after (main/step_loop.h). */
+static float menuModelTransparencyFrom[MENU_MODEL_TASK_COUNT];
+
+/* The extra functions of the characters and formation pages (menu_para_pt_rate_get.c). */
+void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument);
+void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument);
+
+/*
+ * The motion update of a menu model's actor in a pass. A pass's picture shows a part of its
+ * logic frame (x1_StepDrawReached), so the pose is produced for that part, as the field's
+ * actors are posed for the piece that starts a logic frame.
+ */
+static void MenuModelUpdateMotion(Actor *x1_actor) {
+    if (x1_StepDrawReached < 1.0f) {
+        const ZstepPiece piece = x1_Step;
+        const float since = x1_StepSince;
+
+        x1_Step.dt = x1_StepDrawReached;
+        x1_StepSince = x1_StepDrawReached;
+        x1_ACT_updateMotion(x1_actor);
+        x1_Step = piece;
+        x1_StepSince = since;
+    } else {
+        x1_ACT_updateMotion(x1_actor);
+    }
+}
+
+/* Draws a unit's actor again as the last pass left it, the fade at the part reached. Changes no
+ * state: the transparency is put back after the draw. */
+static void MenuModelDrawAgain(MenuModelUnit *unit) {
+    Actor *x1_actor = unit->x1_actor;
+    ActorMenuControl *control;
+    float logical;
+
+    if (unit->taskPhase != MENU_MODEL_PHASE_RUN || x1_actor == 0 || x1_actor->menu.enabled == 0) {
+        return;
+    }
+    control = &x1_actor->menu;
+    x1_xglStudioChange(0);
+    x1_xglStudioGetCamera2(0)->active = 1;
+    if (unit->subWindow != 0) {
+        MenuModelSubWindowApply(unit);
+    }
+    logical = control->transparency;
+    control->transparency = x1_StepBetweenF(menuModelTransparencyFrom[unit - menuModelRecords], logical, x1_StepDrawReached);
+    {
+        /* The pose of the part of the logic frame that this picture shows. */
+        const ZstepPiece piece = x1_Step;
+        const float since = x1_StepSince;
+
+        x1_Step.dt = x1_StepFrameDt;
+        x1_Step.tick = 0;
+        x1_StepSince = x1_StepFrameDt;
+        x1_ACT_stepMotionActor(x1_actor, x1_StepDrawReached);
+        x1_Step = piece;
+        x1_StepSince = since;
+    }
+    x1_ACT_modelDraw(x1_actor);
+    control->transparency = logical;
 }
 
 /*
@@ -1419,6 +1497,17 @@ static int tskMenuModelTaskMain(XglTaskPrefix *task) {
     MenuModelResourceAccess *resource;
 
     unit = MenuModelRecord(task);
+    if (x1_StepDrawRun) {
+        /* The models of the characters and formation pages are placed by their extra
+         * functions, which in a draw run place them where the picture has reached and change
+         * nothing else. The other pages' extra functions are logic alone and stay out. */
+        if (unit->taskPhase == MENU_MODEL_PHASE_RUN &&
+            (unit->extFunc1 == x1_MenuCharModelMain || unit->extFunc1 == x1_MenuBattleModelMain)) {
+            unit->extFunc1(unit, unit->extFunc2);
+        }
+        MenuModelDrawAgain(unit);
+        return 0;
+    }
     x1_actor = unit->x1_actor;
     resource = unit->resource;
     if (x1_MenuModelFlag & MENU_MODEL_FLAG_BREAK) {
@@ -1486,13 +1575,24 @@ static int tskMenuModelTaskMain(XglTaskPrefix *task) {
                 control->scale = one;
             }
         }
+        menuModelTransparencyFrom[unit - menuModelRecords] = control->transparency;
         if (control->enabled != 0) {
             x1_MenuModelSubWindowMain(unit);
             x1_MenuModelNavelMove(unit);
             x1_MenuModelDrawTypeMain(unit);
         }
-        x1_ACT_updateMotion(x1_actor);
-        x1_ACT_modelDraw(x1_actor);
+        MenuModelUpdateMotion(x1_actor);
+        if (x1_StepDrawReached < 1.0f) {
+            /* The fade at the part reached, the logical value kept for the next pass. */
+            float logical = control->transparency;
+
+            control->transparency = x1_StepBetweenF(menuModelTransparencyFrom[unit - menuModelRecords], logical,
+                                                    x1_StepDrawReached);
+            x1_ACT_modelDraw(x1_actor);
+            control->transparency = logical;
+        } else {
+            x1_ACT_modelDraw(x1_actor);
+        }
         if (control->enabled == 0) {
             control->enabled = 1;
             control->position = x1_actor->globalPosition;
@@ -1756,3 +1856,40 @@ const char x1_navelScaleXFormat[16] = "scl :   %f";
 const MenuModelScaleLimits x1_minimumScaleTable[1] = {{.value = {0.80000001192092896f, 0.72500002384185791f}}};
 
 const MenuModelScaleLimits x1_maximumScaleTable[1] = {{.value = {2.0f, 1.0f}}};
+
+/*
+ * Whether every active task of the menu's task lists can run as a draw run. Only the menu
+ * model tasks can: a unit draws its actor again, a weapon draws with its unit. A unit that is
+ * ending or that closes a sub window, and every task of the menu's own list, make a draw run
+ * unsafe.
+ */
+int x1_MenuTasksDrawable(void) {
+    XglTaskPrefix *task;
+
+    if (x1_MenuTask != 0 && x1_MenuTask->active_head != 0) {
+        return 0;
+    }
+    if (x1_MenuModelTask == 0) {
+        return 1;
+    }
+    if (x1_MenuModelFlag & MENU_MODEL_FLAG_BREAK) {
+        return 0;
+    }
+    for (task = x1_MenuModelTask->active_head; task != 0; task = task->next) {
+        MenuModelUnit *unit;
+
+        if (task->callback != tskMenuModelTaskMain && task->callback != tskMenuModelWeaponTaskMain) {
+            return 0;
+        }
+        unit = MenuModelRecord(task);
+        /* A unit's extra function is its page's logic: a draw run does not call it and draws
+         * the actor as the last pass left it. */
+        if (unit == 0 || unit->taskPhase == MENU_MODEL_PHASE_END) {
+            return 0;
+        }
+        if (task->callback == tskMenuModelTaskMain && unit->subWindow != 0 && unit->subWindow->closeFlag != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}

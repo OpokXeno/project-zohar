@@ -919,6 +919,29 @@ static void ACT_auditPoses(void) {
     }
 }
 
+/* The same for one actor and the actors attached to it: for code that draws an actor of its own
+ * on frames between two logic frames (the models of the menus). */
+void x1_ACT_stepMotionActor(Actor *root, float reached) {
+    int index = (int)(root - sActors);
+    int childIndex;
+
+    if (index < 0 || index >= ACTOR_COUNT || root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid) {
+        return;
+    }
+    ACT_poseMotionSub(root, reached);
+    if (root->childCount > 0) {
+        if ((root->flags & 0x1000) == 0) {
+            for (childIndex = 0; childIndex < root->childCount; childIndex++) {
+                ACT_poseMotionSub(root->children[childIndex], reached);
+            }
+        } else {
+            for (childIndex = 0; childIndex < root->childCount; childIndex++) {
+                root->children[childIndex]->flags |= 0x1000;
+            }
+        }
+    }
+}
+
 /*
  * Produces the pose of every actor whose motion the last logic frame updated, for a picture
  * that shows the part `reached` of the logic frame: the motion's clock stays the logic's, and

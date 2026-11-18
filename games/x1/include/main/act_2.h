@@ -34,6 +34,7 @@ void x1_ACT_updateMotion(Actor *x1_actor);
 void x1_ACT_stepLogicFrame(void);
 /* Produces the actors' poses for a picture that shows the part `reached` of the logic frame. */
 void x1_ACT_stepMotion(float reached);
+void x1_ACT_stepMotionActor(Actor *root, float reached);
 /* A developer's check of the drawn poses with time frozen, after the actors' draw. */
 void x1_ACT_stepAuditDraw(void);
 void x1_ACT_initExMotion(Actor *target, unsigned int slot, void *motion);

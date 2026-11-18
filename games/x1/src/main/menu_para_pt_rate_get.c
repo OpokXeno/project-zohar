@@ -6,6 +6,8 @@
 #include "main/xgl_2.h"
 #include "main/menu_1.h"
 #include "main/xgl_pad.h"
+#include "main/step_loop.h"
+#include "main/menu_pages_draw.h"
 #include "menu_1.h"
 #include "ov01/data_unit_org_get.h"
 #include "main/menu_para_pt_rate_get.h"
@@ -24,6 +26,12 @@
 #include "x1_text.h"
 
 #define MENU_WORK_END 0xFF
+
+/*
+ * The value that a switch over MenuWork.character.state takes in a draw run (main/step_loop.h):
+ * no case of the switch matches it, so none of its state changes runs.
+ */
+#define CHAR_STATE_DRAW_RUN (-1)
 
 /* MenuWork.character.state >> 4 for the 0xB0..0xBF states (jump-table cases 0xB2..0xB6
  * and 0xBF), the only ones in which the spotlight fades in. */
@@ -1610,9 +1618,13 @@ void x1_CharInfoMain(void) {
         work->state = CHAR_INFO_MAIN;
         /* fallthrough */
     case CHAR_INFO_MAIN:
-        para = (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, totals, totals);
+        /* A draw run shows the help text that the last pass wrote and changes nothing. */
+        para = x1_StepDrawRun ? 0
+                              : (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, totals,
+                                                                                         totals);
         slideTarget = 386;
-        switch (x1_MenuWork.character.state) {
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
+        case CHAR_STATE_DRAW_RUN: break;
         case CHAR_STATE_STATUS:
         case CHAR_STATE_STATUS_RUN:
             if (work->reasonShown == 0) {
@@ -1778,7 +1790,9 @@ void x1_CharInfoMain(void) {
             x1_eMessageCpy(work->message, "");
             break;
         }
-        work->info.text = work->message;
+        if (!x1_StepDrawRun) {
+            work->info.text = work->message;
+        }
         x1_MoveSlide(&work->window.y, &slideTarget, 3.0f);
         x1_WindowDXMain(&work->window);
         break;
@@ -1795,8 +1809,17 @@ const CharCategoryIconIdTable x1_charCategoryIconTable = {{0x0109, 0x010A, 0x030
  * sprites and resets the counters; state 2 advances the pulse and flash and
  * places the icons every frame.
  */
+/* The pulse and the pad nudges of the category icons before the last pass: the picture shows each
+ * on its way from them to its value after the pass (main/step_loop.h). */
+static struct {
+    int pulse;
+    int edge[2];
+} charCategoryFrom;
+
 void x1_CharCategoryMain(void) {
     CharCategoryWork *work = x1_CharCategory;
+    float pulseShown;
+    int edgeShown[2];
     int i;
 
     switch (work->state) {
@@ -1831,7 +1854,13 @@ void x1_CharCategoryMain(void) {
             rowBase = 32;
         }
 
-        switch (x1_MenuWork.character.state) {
+        if (!x1_StepDrawRun) {
+            charCategoryFrom.pulse = work->pulseCounter;
+            charCategoryFrom.edge[0] = work->edgeDelta[0];
+            charCategoryFrom.edge[1] = work->edgeDelta[1];
+        }
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
+        case CHAR_STATE_DRAW_RUN: break;
         case CHAR_STATE_EQUIP_LIST:
             work->pendingReset = 0;
             /* fallthrough */
@@ -1867,20 +1896,25 @@ void x1_CharCategoryMain(void) {
             break;
         }
 
-        if (work->edgeDelta[0] != 0) {
-            work->edgeDelta[0]++;
-        }
-        if (work->edgeDelta[1] != 0) {
-            work->edgeDelta[1]--;
-        }
-
-        if (work->tickCounter & 1) {
-            work->flashLevel += work->flashStep;
-            if (work->flashLevel >= 11) {
-                work->flashStep = -work->flashStep;
+        if (!x1_StepDrawRun) {
+            if (work->edgeDelta[0] != 0) {
+                work->edgeDelta[0]++;
             }
+            if (work->edgeDelta[1] != 0) {
+                work->edgeDelta[1]--;
+            }
+
+            if (work->tickCounter & 1) {
+                work->flashLevel += work->flashStep;
+                if (work->flashLevel >= 11) {
+                    work->flashStep = -work->flashStep;
+                }
+            }
+            work->tickCounter++;
         }
-        work->tickCounter++;
+        pulseShown = x1_StepBetweenF((float)charCategoryFrom.pulse, (float)work->pulseCounter, x1_StepDrawReached);
+        edgeShown[0] = x1_StepBetween(charCategoryFrom.edge[0], work->edgeDelta[0], x1_StepDrawReached);
+        edgeShown[1] = x1_StepBetween(charCategoryFrom.edge[1], work->edgeDelta[1], x1_StepDrawReached);
 
         /* Icons 0 and 1 sit on the arc; icons 2..4 form a row, the accessoryList one brightened. */
         {
@@ -1888,31 +1922,29 @@ void x1_CharCategoryMain(void) {
 
             for (i = 0; i < 2; i++) {
                 float cosVal;
-                int negTwicePulse;
-                unsigned char edge; /* the pad nudge byte, applied signed */
+                float negTwicePulse;
 
                 work->icons[i].x = arcSpan + i * 110;
                 cosVal = x1_xglCos((float)i * 3.1415927f);
-                negTwicePulse = -(work->pulseCounter * 2);
-                work->icons[i].x = (short)((float)work->icons[i].x + cosVal * (float)negTwicePulse);
-                edge = work->edgeDelta[i];
+                negTwicePulse = -(pulseShown * 2.0f);
+                work->icons[i].x = (short)((float)work->icons[i].x + cosVal * negTwicePulse);
                 work->icons[i].y = rowY;
-                work->icons[i].x += (signed char)edge;
-                work->icons[i].alpha = (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
+                work->icons[i].x += edgeShown[i];
+                work->icons[i].alpha = (unsigned char)(128.0f - pulseShown * 0.125f * 128.0f);
             }
 
             for (i = 2; i < 5; i++) {
                 float cosVal;
-                int negTwicePulse;
+                float negTwicePulse;
                 short x;
 
                 work->icons[i].x = arcSpan + 36 + (i - 2) * 24;
                 cosVal = x1_xglCos((float)(i - 2) * 1.0471976f);
-                negTwicePulse = -(work->pulseCounter * 2);
+                negTwicePulse = -(pulseShown * 2.0f);
                 work->icons[i].y = rowY;
-                x = (short)((float)work->icons[i].x + cosVal * (float)negTwicePulse);
+                x = (short)((float)work->icons[i].x + cosVal * negTwicePulse);
                 work->icons[i].x = x;
-                work->icons[i].alpha = (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
+                work->icons[i].alpha = (unsigned char)(128.0f - pulseShown * 0.125f * 128.0f);
                 if (i - 2 == x1_MenuWork.character.accessoryList) {
                     work->icons[i].color[2] = -0x80;
                     work->icons[i].color[1] = -0x80;
@@ -1989,7 +2021,8 @@ static void CharMenuMain(void) {
         /* fallthrough */
     case 2:
         target[0] = target[1] = target[2] = 528;
-        switch (x1_MenuWork.character.state) {
+        /* A draw run changes none of the window's state. */
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
         case 32:
         case 33: {
             char *row = msg00_2_0036D8E8[0] + 1;
@@ -2093,6 +2126,18 @@ void x1_CharExMain(void) {
  * on the two pages that show the hints and steps a pressed side's offset back
  * to zero.
  */
+/* The x of each hint sprite before the last pass: the picture shows it on its way to the x after. */
+static short charL1R1From[2];
+
+/* Draws a hint sprite where the picture has reached on its way from charL1R1From to its x. */
+static void charL1R1Draw(CharL1R1Work *self, int i) {
+    const short kept = self->sprite[i].x;
+
+    self->sprite[i].x = (short)x1_StepBetween(charL1R1From[i], kept, x1_StepDrawReached);
+    x1_eSpriteMain(&self->sprite[i]);
+    self->sprite[i].x = kept;
+}
+
 void x1_CharL1R1Main(void) {
     CharL1R1Work *self = x1_CharL1R1;
     signed char *slideOffset;
@@ -2133,12 +2178,22 @@ void x1_CharL1R1Main(void) {
             if (menuState >= 32) {
                 target[0] = 8;
                 target[1] = 475;
-                if (x1_PadData[0].pressed & PAD_L1) {
-                    self->slideOffset[0] = -6;
-                } else if (x1_PadData[0].pressed & PAD_R1) {
-                    self->slideOffset[1] = 6;
+                if (!x1_StepDrawRun) {
+                    if (x1_PadData[0].pressed & PAD_L1) {
+                        self->slideOffset[0] = -6;
+                    } else if (x1_PadData[0].pressed & PAD_R1) {
+                        self->slideOffset[1] = 6;
+                    }
                 }
             }
+        }
+
+        if (x1_StepDrawRun) {
+            /* The sprites carry the nudge of the last pass already. */
+            for (i = 0; i < 2; i++) {
+                charL1R1Draw(self, i);
+            }
+            return;
         }
 
         {
@@ -2152,9 +2207,13 @@ void x1_CharL1R1Main(void) {
         }
 
         for (i = 0; i < 2; i++) {
+            charL1R1From[i] = self->sprite[i].x;
             x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
+            /* The nudge joins the position that the slide keeps, so the sprite goes back to its own
+             * value before it, and the picture shows the whole step by charL1R1Draw. */
+            x1_StepShownLogical(&self->sprite[i].x);
             self->sprite[i].x = self->sprite[i].x + slideOffset[i];
-            x1_eSpriteMain(&self->sprite[i]);
+            charL1R1Draw(self, i);
         }
     }
 }
@@ -2165,6 +2224,18 @@ void x1_CharL1R1Main(void) {
  * current menu state (party list, parameter or equipment columns, reserve swap)
  * and draws them.
  */
+/*
+ * Whether a field that the slides move stands at its target in the logic of the pass. The field
+ * shows the part of the step reached, so its own value is not compared: the value of the
+ * logic is, and the field goes back to the value shown.
+ */
+static int charSlideAt(short *field, short target) {
+    const int at = x1_StepShownLogical(field) == target;
+
+    x1_StepShownAgain(field);
+    return at;
+}
+
 void x1_CharStatusMain(void) {
     CharStatusBlock *block = x1_CharStatus;
     CharStatusWork *status = &block->work;
@@ -2289,8 +2360,13 @@ void x1_CharStatusMain(void) {
                 targetOffset[3 + i] = 0;
             }
         }
-        status->panel[x1_MenuWork.character.partyCursor].hpMark = status->panel[x1_MenuWork.character.partyCursor].epMark = 0;
-        switch (x1_MenuWork.character.state) {
+        if (!x1_StepDrawRun) {
+            status->panel[x1_MenuWork.character.partyCursor].hpMark =
+                status->panel[x1_MenuWork.character.partyCursor].epMark = 0;
+        }
+        /* A draw run changes none of the layout's state: the windows and cursors stay where the
+         * last pass put them and are drawn at the part of the step reached. */
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
             status->cursorOn = 1;
             status->x1_cursor[0].state = CHAR_STATUS_CURSOR_STATE;
@@ -2463,23 +2539,26 @@ void x1_CharStatusMain(void) {
         }
         if (x1_MenuWork.character.partyMode == 0) {
             for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
+                /* A draw run writes again the value shown of each field that the last pass moved. */
                 if (status->moveVert == 0) {
                     x1_MoveSlide(&status->window[i].height, &targetHeight[i], 3.0f);
                     x1_MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
-                    if (status->window[i].x == targetX[i]) {
+                    if (x1_StepDrawRun || charSlideAt(&status->window[i].x, targetX[i])) {
                         x1_MoveSlide(&status->window[i].y, &targetY[i], 3.0f);
                     }
                 } else {
                     x1_MoveSlide(&status->window[i].y, &targetY[i], 3.0f);
-                    if (status->window[i].y == targetY[i]) {
+                    if (x1_StepDrawRun || charSlideAt(&status->window[i].y, targetY[i])) {
                         x1_MoveSlide(&status->window[i].height, &targetHeight[i], 3.0f);
                         x1_MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
                     }
                 }
-                if (i == x1_MenuWork.character.partyCursor) {
-                    status->window[i].style = CHAR_STATUS_COLOR_SELECTED;
-                } else {
-                    status->window[i].style = CHAR_STATUS_COLOR_NORMAL;
+                if (!x1_StepDrawRun) {
+                    if (i == x1_MenuWork.character.partyCursor) {
+                        status->window[i].style = CHAR_STATUS_COLOR_SELECTED;
+                    } else {
+                        status->window[i].style = CHAR_STATUS_COLOR_NORMAL;
+                    }
                 }
                 x1_WindowDXMain(&status->window[i]);
             }
@@ -2597,7 +2676,7 @@ void x1_CharParameterMain(void) {
         short targetX;
 
         targetX = PARA_WINDOW_HIDDEN;
-        switch (x1_MenuWork.character.state) {
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
         case 82:
             work->mask = 7;
             /* fallthrough */
@@ -2626,7 +2705,8 @@ void x1_CharParameterMain(void) {
         case 134:
         case 135: targetX = PARA_WINDOW_SHOWN; break;
         }
-        switch (x1_MenuWork.character.state) {
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
+        case CHAR_STATE_DRAW_RUN: break;
         case 130:
         case 131:
             if (x1_MenuWork.character.paraIndex >= 2) {
@@ -2722,6 +2802,13 @@ const WeaponIconTable x1_charWeaponIconTable = {{0x0307, 0x0308, 0x032C, 0, 0x03
  * setSlotTbl[-1]: the byte in front of it, the last entry of ParaDataChangeTbl, 5. Slot 5 of
  * the three weapons is the third accessory, which follows them in the unit record.
  */
+/* A sprite's image on a pass: a draw run keeps what the pass set. */
+static void charSpriteSet(ESprite *sprite, short spriteId) {
+    if (!x1_StepDrawRun) {
+        x1_eSpriteSet(sprite, spriteId);
+    }
+}
+
 static short charSetSlotWeaponGet(const CharParaData *total, int chrNo) {
     int slot;
 
@@ -2797,7 +2884,8 @@ void x1_CharWeaponMain(void) {
             targetX[i] = -238;
             targetY[i] = i * 54 + 48;
         }
-        switch (x1_MenuWork.character.state) {
+        /* A draw run leaves the cursor's state as the last pass set it. */
+        switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
         case CHAR_STATE_STATUS_RUN:
         case CHAR_STATE_COMMAND:
@@ -2824,7 +2912,9 @@ void x1_CharWeaponMain(void) {
         x1_MoveSlide(&work->window[0].y, &targetY[0], 3.0f);
         if (x1_MenuMainCharCheck(x1_MenuWork.character.chrNo) != 0) {
             x1_WindowDXMain(&work->window[0]);
-            work->message[0].text = x1_MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weaponId)->name;
+            if (!x1_StepDrawRun) {
+                work->message[0].text = x1_MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weaponId)->name;
+            }
             work->message[0].x = work->window[0].x + 39;
             work->message[0].draw_parameter = work->color + 2;
             work->message[0].y = work->window[0].y + (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP + 3;
@@ -2832,20 +2922,22 @@ void x1_CharWeaponMain(void) {
             {
                 WeaponIconTable weaponIcon = x1_charWeaponIconTable;
 
-                x1_eSpriteSet(&work->sprite[0], weaponIcon.icon[x1_MenuWork.character.chrNo - 1]);
+                charSpriteSet(&work->sprite[0], weaponIcon.icon[x1_MenuWork.character.chrNo - 1]);
             }
             work->sprite[0].x = work->window[0].x + 19;
             work->sprite[0].work = work->color + 2;
             work->sprite[0].y = work->window[0].y + (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP + 3;
             x1_eSpriteMain(&work->sprite[0]);
             if (bulletFits != 0) {
-                work->message[1].text =
-                    x1_MenuTextGet(MENU_TEXT_BULLET + total->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]])->name;
+                if (!x1_StepDrawRun) {
+                    work->message[1].text =
+                        x1_MenuTextGet(MENU_TEXT_BULLET + total->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]])->name;
+                }
                 work->message[1].x = work->window[0].x + 39;
                 work->message[1].draw_parameter = work->color + 2;
                 work->message[1].y = work->window[0].y + 27;
                 x1_eMessageMain(&work->message[1]);
-                x1_eSpriteSet(&work->sprite[1], SPRITE_BULLET);
+                charSpriteSet(&work->sprite[1], SPRITE_BULLET);
                 work->sprite[1].x = work->window[0].x + 19;
                 work->sprite[1].work = work->color + 2;
                 work->sprite[1].y = work->window[0].y + 27;
@@ -2857,8 +2949,10 @@ void x1_CharWeaponMain(void) {
         x1_WindowDXMain(&work->window[1]);
         if (work->window[1].state == 3) {
             for (i = 0; i < 3; i++) {
-                work->message[i + 2].text =
-                    x1_MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)total->accessory[i])->name;
+                if (!x1_StepDrawRun) {
+                    work->message[i + 2].text =
+                        x1_MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)total->accessory[i])->name;
+                }
                 work->message[i + 2].x = work->window[1].x + 39;
                 work->message[i + 2].y = work->window[1].y + i * MENU_WEAPON_ROW_HEIGHT + 3;
                 work->message[i + 2].draw_parameter = work->color + 2;
@@ -2869,7 +2963,7 @@ void x1_CharWeaponMain(void) {
 
                     spriteId = accessoryIcon.icon[((BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(total->accessory[i]))->category];
                 }
-                x1_eSpriteSet(&work->sprite[i + 2], spriteId);
+                charSpriteSet(&work->sprite[i + 2], spriteId);
                 work->sprite[i + 2].x = work->window[1].x + 19;
                 work->sprite[i + 2].work = work->color + 2;
                 work->sprite[i + 2].y = work->window[1].y + i * MENU_WEAPON_ROW_HEIGHT + 3;
@@ -3008,7 +3102,8 @@ void x1_CharListMain(void) {
     CharListWork *list = x1_CharList;
     int i;
 
-    switch (list->state) {
+    /* A draw run changes none of the list's state: its window draws the list as the pass left it. */
+    switch (x1_StepDrawRun ? CHAR_STATE_DRAW_RUN : list->state) {
     case 0:
         list->weapon.x = 528;
         list->weapon.y = 64;
@@ -3078,7 +3173,7 @@ void x1_CharListMain(void) {
             target = -244;
         }
         x1_MoveSlide(&list->weapon.x, &target, 3.0f);
-        if (list->weapon.x == target) {
+        if (charSlideAt(&list->weapon.x, target)) {
             switch (list->state) {
             case 13: list->state = 2; break;
             case 11: list->state = 12; break;
@@ -3104,6 +3199,12 @@ void x1_CharListMain(void) {
     }
 
     if (list->active) {
+        if (x1_StepDrawRun) {
+            /* The list slides where the picture has reached, then the window draws as the pass left it. */
+            short unused = 0;
+
+            x1_MoveSlide(&list->weapon.x, &unused, 3.0f);
+        }
         x1_WindowSPMain(&list->weapon);
     }
 }
@@ -3232,18 +3333,22 @@ void x1_CharPointMain(void) {
         work->panel.sprite.y = work->panel.window.y + 28;
         x1_eSpriteMain(&work->panel.sprite);
 
-        record = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
-        points = record->points;
-        work->panel.numberSlots[0].value = points;
-        cost = x1_MenuWork.character.paraCost;
-        work->panel.numberSlots[1].value = cost;
-        work->panel.numberSlots[2].value = points - cost;
+        if (!x1_StepDrawRun) {
+            record = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
+            points = record->points;
+            work->panel.numberSlots[0].value = points;
+            cost = x1_MenuWork.character.paraCost;
+            work->panel.numberSlots[1].value = cost;
+            work->panel.numberSlots[2].value = points - cost;
+        }
 
         for (i = 0; i < 3; i++) {
             work->panel.numberSlots[i].x = work->panel.window.x + 72;
             work->panel.numberSlots[i].y = work->panel.window.y + ((i % 3) * 24 + (i / 3) * 80) + 4;
-            work->panel.numberSlots[i].format = 0;
-            work->panel.numberSlots[i].x1_digits = 4;
+            if (!x1_StepDrawRun) {
+                work->panel.numberSlots[i].format = 0;
+                work->panel.numberSlots[i].x1_digits = 4;
+            }
             x1_eNumberMain(&work->panel.numberSlots[i]);
         }
 
@@ -3258,6 +3363,22 @@ void x1_CharPointMain(void) {
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 
+
+/*
+ * The camera's position and rotation before and after the last pass: the picture shows the camera
+ * on its way from one to the other (main/step_loop.h). shown is what the camera was given to show,
+ * to take it back before the next pass moves it.
+ */
+static struct {
+    int valid;
+    int applied;
+    Vector4 fromPosition;
+    Vector4 fromRotation;
+    Vector4 toPosition;
+    Vector4 toRotation;
+    Vector4 shownPosition;
+    Vector4 shownRotation;
+} charCameraShown;
 
 /*
  * Resets the menu camera to the view of the current party mode and seeds the
@@ -3282,6 +3403,8 @@ void x1_MenuCharCameraSet(void) {
     Vector4 *cameraPosition;
 
     x1_xglCameraInit(camera);
+    charCameraShown.valid = 0;
+    charCameraShown.applied = 0;
     positionValues = &position.storage.values;
     rotationValues = &rotation.storage.values;
     cameraRotation = &camera->rotation.vector;
@@ -3324,7 +3447,7 @@ const MenuCameraPair x1_formationCameraPositionTable = {
  * the single-character view in party mode 0, otherwise the formation view. The
  * camera eases toward the table entries.
  */
-void x1_MenuCharCameraMove(void) {
+static void charCameraStep(void) {
     MenuCameraPair singlePositions;
     MenuCameraPair singleRotations;
     MenuCameraPair formationRotations;
@@ -3434,12 +3557,177 @@ void x1_MenuCharCameraMove(void) {
     }
 }
 
+static int charVectorSame(const Vector4 *a, const Vector4 *b) {
+    return a->x == b->x && a->y == b->y && a->z == b->z;
+}
+
+static void charVectorBetween(Vector4 *out, const Vector4 *from, const Vector4 *to) {
+    out->x = x1_StepBetweenF(from->x, to->x, x1_StepDrawReached);
+    out->y = x1_StepBetweenF(from->y, to->y, x1_StepDrawReached);
+    out->z = x1_StepBetweenF(from->z, to->z, x1_StepDrawReached);
+}
+
+/* Gives the camera the position and rotation that the picture has reached. */
+static void charCameraShow(StudioCamera *camera) {
+    Vector4 *position = &camera->position.vector;
+    Vector4 *rotation = &camera->rotation.vector;
+
+    charVectorBetween(position, &charCameraShown.fromPosition, &charCameraShown.toPosition);
+    charVectorBetween(rotation, &charCameraShown.fromRotation, &charCameraShown.toRotation);
+    charCameraShown.shownPosition = *position;
+    charCameraShown.shownRotation = *rotation;
+    charCameraShown.applied = 1;
+}
+
 /*
- * Model task of a menu character: it opens the model, rebuilds the weapon when
+ * Moves the menu camera one frame (charCameraStep) and shows it at the part of the step that the
+ * picture has reached. A draw run only shows it again.
+ */
+void x1_MenuCharCameraMove(void) {
+    StudioCamera *camera = x1_xglStudioGetCamera2(0);
+    Vector4 *position = &camera->position.vector;
+    Vector4 *rotation = &camera->rotation.vector;
+
+    if (x1_StepDrawRun) {
+        if (charCameraShown.valid) {
+            charCameraShow(camera);
+        }
+        return;
+    }
+    if (charCameraShown.applied && charVectorSame(position, &charCameraShown.shownPosition) &&
+        charVectorSame(rotation, &charCameraShown.shownRotation)) {
+        /* The camera takes the values of the pass before back. */
+        *position = charCameraShown.toPosition;
+        *rotation = charCameraShown.toRotation;
+    }
+    charCameraShown.applied = 0;
+    charCameraShown.fromPosition = *position;
+    charCameraShown.fromRotation = *rotation;
+    charCameraStep();
+    charCameraShown.toPosition = *position;
+    charCameraShown.toRotation = *rotation;
+    charCameraShown.valid = 1;
+    if (x1_StepDrawReached < 1.0f) {
+        charCameraShow(camera);
+    }
+}
+
+/*
+ * A model's offset, rotation and scale before and after the last pass: the picture shows each model
+ * on its way from the first to the second (main/step_loop.h). The models are the task's own, so
+ * their ext functions take the pose that the step left and give it back at the next pass.
+ */
+#define CHAR_MODEL_SHOWN_MAX 8
+#define CHAR_MODEL_VECTORS 3
+
+typedef struct CharModelShown {
+    const MenuModelUnit *unit;
+    int applied;
+    Vector4 from[CHAR_MODEL_VECTORS];
+    Vector4 to[CHAR_MODEL_VECTORS];
+    Vector4 shown[CHAR_MODEL_VECTORS];
+} CharModelShown;
+
+static CharModelShown charModelShown[CHAR_MODEL_SHOWN_MAX];
+
+static CharModelShown *charModelShownFind(const MenuModelUnit *unit, int make) {
+    CharModelShown *free = 0;
+    int i;
+
+    for (i = 0; i < CHAR_MODEL_SHOWN_MAX; i++) {
+        if (charModelShown[i].unit == unit) {
+            return &charModelShown[i];
+        }
+        if (free == 0 && charModelShown[i].unit == 0) {
+            free = &charModelShown[i];
+        }
+    }
+    if (make && free != 0) {
+        memset(free, 0, sizeof(*free));
+        free->unit = unit;
+    }
+    return make ? free : 0;
+}
+
+static void charModelVectors(ActorMenuControl *transform, Vector4 *vectors[CHAR_MODEL_VECTORS]) {
+    vectors[0] = &transform->offset;
+    vectors[1] = &transform->rotation;
+    vectors[2] = &transform->scale;
+}
+
+/* 1 while the model's pose is one of the two that the picture gave it or took from it. */
+static int charModelPoseIs(Vector4 *const vectors[CHAR_MODEL_VECTORS], const Vector4 *pose) {
+    int i;
+
+    for (i = 0; i < CHAR_MODEL_VECTORS; i++) {
+        if (!charVectorSame(vectors[i], &pose[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void charModelShow(CharModelShown *record, Vector4 *const vectors[CHAR_MODEL_VECTORS]) {
+    int i;
+
+    for (i = 0; i < CHAR_MODEL_VECTORS; i++) {
+        charVectorBetween(vectors[i], &record->from[i], &record->to[i]);
+        record->shown[i] = *vectors[i];
+    }
+    record->applied = 1;
+}
+
+/* Runs the step of a model's ext function and shows the pose it leaves at the part reached. */
+static void charModelStepShown(MenuModelUnit *unit, void *argument, void (*step)(MenuModelUnit *, void *)) {
+    Vector4 *vectors[CHAR_MODEL_VECTORS];
+    CharModelShown *record;
+    int i;
+
+    if (x1_StepDrawRun) {
+        /* The model draws again at the part reached of the step of the last pass. */
+        record = charModelShownFind(unit, 0);
+        if (record != 0 && unit->x1_actor != 0 && unit->active != 0) {
+            charModelVectors(&unit->x1_actor->menu, vectors);
+            if (charModelPoseIs(vectors, record->shown) || charModelPoseIs(vectors, record->to)) {
+                charModelShow(record, vectors);
+            }
+        }
+        return;
+    }
+    if (unit->x1_actor == 0 || unit->active == 0) {
+        step(unit, argument);
+        return;
+    }
+    charModelVectors(&unit->x1_actor->menu, vectors);
+    record = charModelShownFind(unit, 1);
+    if (record != 0 && record->applied && charModelPoseIs(vectors, record->shown)) {
+        /* The pose of the pass before, back from the one shown. */
+        for (i = 0; i < CHAR_MODEL_VECTORS; i++) {
+            *vectors[i] = record->to[i];
+        }
+    }
+    if (record != 0) {
+        record->applied = 0;
+        for (i = 0; i < CHAR_MODEL_VECTORS; i++) {
+            record->from[i] = *vectors[i];
+        }
+    }
+    step(unit, argument);
+    if (record != 0 && unit->x1_actor != 0 && x1_StepDrawReached < 1.0f) {
+        charModelVectors(&unit->x1_actor->menu, vectors);
+        for (i = 0; i < CHAR_MODEL_VECTORS; i++) {
+            record->to[i] = *vectors[i];
+        }
+        charModelShow(record, vectors);
+    }
+}
+
+/*
+ * Model step of a menu character: it opens the model, rebuilds the weapon when
  * weaponChanged is set, fades the model out when the screen exits, and eases its
  * offset, rotation and scale toward the pose of the current menu state.
  */
-void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument) {
+static void charModelStep(MenuModelUnit *unit, void *argument) {
     AlignedVector4 position;
     Vector4 rotation;
     AlignedVector4 scale;
@@ -3549,6 +3837,10 @@ void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument) {
     }
 }
 
+void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument) {
+    charModelStepShown(unit, argument, charModelStep);
+}
+
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 const MenuCharacterPositions x1_battleModelPositionTable = {
@@ -3564,7 +3856,7 @@ const MenuCharacterPositions x1_battleModelPositionTable = {
  * battle position table, or toward the swapped position while a formation
  * exchange runs.
  */
-void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
+static void battleModelStep(MenuModelUnit *unit, void *argument) {
     Actor *x1_actor = unit->x1_actor;
 
     if (x1_actor == 0 && x1_MenuWork.character.state == CHAR_STATE_EXIT) {
@@ -3663,6 +3955,10 @@ void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
     }
 }
 
+void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
+    charModelStepShown(unit, argument, battleModelStep);
+}
+
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 const AlignedVector4 x1_lineFieldInitialScaleVector = {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 1.0f};
@@ -3683,9 +3979,16 @@ const char x1_paraUpBinPath[32] = "data\\endou\\para\\paraup.bin";
  * The line-field task of the formation screen: it grows and fades its lines in
  * and out, and removes itself when the menu ends or in the single-character view.
  */
-static int tskCharLineField(XglTaskPrefix *task) {
-    CharLineFieldTask *line = (CharLineFieldTask *)task;
-    AlignedVector4 initialScale;
+/* The line field's scale and alpha before the last pass: the picture shows them on their way to the
+ * values after it (main/step_loop.h). */
+static struct {
+    float scaleX;
+    float scaleZ;
+    float alpha;
+} charLineFieldFrom;
+
+/* Draws the lines of the field with the scale and alpha that the task holds. */
+static void charLineFieldDraw(CharLineFieldTask *line) {
     Vector4 vertices[6][5];
     LineProjection screen[6][5];
     DirectLineVertex points[8];
@@ -3695,6 +3998,94 @@ static int tskCharLineField(XglTaskPrefix *task) {
     int lineIndex;
     int vertexIndex;
 
+    if (line->visible != 0) {
+        {
+            for (vertexIndex = 0; vertexIndex < 6; vertexIndex++) {
+                float x = 2.5f - vertexIndex;
+                lineIndex = 0;
+                do {
+                    Vector4 *vertex = &vertices[vertexIndex][lineIndex];
+                    vertex->x = x;
+                    vertex->y = 0.0f;
+                    vertex->z = lineIndex * 1.2f;
+                    vertex->z = 2.4f - vertex->z;
+                    vertex->w = 1;
+                    lineIndex++;
+                } while (lineIndex < 5);
+            }
+        }
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackScale(&line->scale.x);
+        x1_xglMatrixStackSave(matrix);
+        x1_xglRotTransPersN(screen[0][0].component, &matrix, vertices[0], 30, 0);
+        __builtin_memcpy(rowOpacity, x1_text(X1_TEXT_MAIN_ROW_OPACITY_TABLE), sizeof(rowOpacity));
+        __builtin_memcpy(columnOpacity, x1_text(X1_TEXT_MAIN_COLUMN_OPACITY_TABLE), sizeof(columnOpacity));
+        lineIndex = 0;
+        do {
+            float lineAlpha = line->alpha;
+            vertexIndex = 0;
+            do {
+                points[vertexIndex].coordinates = screen[lineIndex + 1][vertexIndex];
+                points[vertexIndex].color.red = 96;
+                points[vertexIndex].color.blue = 160;
+                points[vertexIndex].color.green = 160;
+                points[vertexIndex].color.alpha = (unsigned char)(rowOpacity[vertexIndex] * lineAlpha);
+                vertexIndex++;
+            } while (vertexIndex < 5);
+            points[vertexIndex].coordinates.component[2] = 0;
+            x1_endPrintDirectLine(points);
+            lineIndex++;
+        } while (lineIndex < 4);
+        lineIndex = 0;
+        do {
+            float lineAlpha = line->alpha;
+            vertexIndex = 0;
+            do {
+                points[vertexIndex].coordinates = screen[vertexIndex][lineIndex + 1];
+                points[vertexIndex].color.red = 96;
+                points[vertexIndex].color.blue = 160;
+                points[vertexIndex].color.green = 160;
+                points[vertexIndex].color.alpha = (unsigned char)(columnOpacity[vertexIndex] * lineAlpha);
+                vertexIndex++;
+            } while (vertexIndex < 6);
+            points[vertexIndex].coordinates.component[2] = 0;
+            x1_endPrintDirectLine(points);
+            lineIndex++;
+        } while (lineIndex < 3);
+    }
+}
+
+/* The field where the picture has reached, the task's own scale and alpha kept. */
+static void charLineFieldDrawShown(CharLineFieldTask *line) {
+    const float scaleX = line->scale.x;
+    const float scaleZ = line->scale.z;
+    const float alpha = line->alpha;
+
+    if (x1_StepDrawReached < 1.0f) {
+        line->scale.x = x1_StepBetweenF(charLineFieldFrom.scaleX, scaleX, x1_StepDrawReached);
+        line->scale.z = x1_StepBetweenF(charLineFieldFrom.scaleZ, scaleZ, x1_StepDrawReached);
+        line->alpha = x1_StepBetweenF(charLineFieldFrom.alpha, alpha, x1_StepDrawReached);
+    }
+    charLineFieldDraw(line);
+    line->scale.x = scaleX;
+    line->scale.z = scaleZ;
+    line->alpha = alpha;
+}
+
+static int tskCharLineField(XglTaskPrefix *task) {
+    CharLineFieldTask *line = (CharLineFieldTask *)task;
+    AlignedVector4 initialScale;
+
+    if (x1_StepDrawRun) {
+        /* A draw run draws the field of the last pass once it is running, and changes nothing. */
+        if (line->state >= 10) {
+            charLineFieldDrawShown(line);
+        }
+        return 0;
+    }
+    charLineFieldFrom.scaleX = line->scale.x;
+    charLineFieldFrom.scaleZ = line->scale.z;
+    charLineFieldFrom.alpha = line->alpha;
     if (x1_MenuWork.character.state == MENU_WORK_END || x1_MenuWork.character.partyMode == 0) {
         return x1_xglTaskWaitRemove(task);
     }
@@ -3777,61 +4168,7 @@ static int tskCharLineField(XglTaskPrefix *task) {
     if (line->wait != 0) {
         line->wait--;
     }
-    if (line->visible != 0) {
-        {
-            for (vertexIndex = 0; vertexIndex < 6; vertexIndex++) {
-                float x = 2.5f - vertexIndex;
-                lineIndex = 0;
-                do {
-                    Vector4 *vertex = &vertices[vertexIndex][lineIndex];
-                    vertex->x = x;
-                    vertex->y = 0.0f;
-                    vertex->z = lineIndex * 1.2f;
-                    vertex->z = 2.4f - vertex->z;
-                    vertex->w = 1;
-                    lineIndex++;
-                } while (lineIndex < 5);
-            }
-        }
-        x1_xglMatrixStackUnit();
-        x1_xglMatrixStackScale(&line->scale.x);
-        x1_xglMatrixStackSave(matrix);
-        x1_xglRotTransPersN(screen[0][0].component, &matrix, vertices[0], 30, 0);
-        __builtin_memcpy(rowOpacity, x1_text(X1_TEXT_MAIN_ROW_OPACITY_TABLE), sizeof(rowOpacity));
-        __builtin_memcpy(columnOpacity, x1_text(X1_TEXT_MAIN_COLUMN_OPACITY_TABLE), sizeof(columnOpacity));
-        lineIndex = 0;
-        do {
-            float lineAlpha = line->alpha;
-            vertexIndex = 0;
-            do {
-                points[vertexIndex].coordinates = screen[lineIndex + 1][vertexIndex];
-                points[vertexIndex].color.red = 96;
-                points[vertexIndex].color.blue = 160;
-                points[vertexIndex].color.green = 160;
-                points[vertexIndex].color.alpha = (unsigned char)(rowOpacity[vertexIndex] * lineAlpha);
-                vertexIndex++;
-            } while (vertexIndex < 5);
-            points[vertexIndex].coordinates.component[2] = 0;
-            x1_endPrintDirectLine(points);
-            lineIndex++;
-        } while (lineIndex < 4);
-        lineIndex = 0;
-        do {
-            float lineAlpha = line->alpha;
-            vertexIndex = 0;
-            do {
-                points[vertexIndex].coordinates = screen[vertexIndex][lineIndex + 1];
-                points[vertexIndex].color.red = 96;
-                points[vertexIndex].color.blue = 160;
-                points[vertexIndex].color.green = 160;
-                points[vertexIndex].color.alpha = (unsigned char)(columnOpacity[vertexIndex] * lineAlpha);
-                vertexIndex++;
-            } while (vertexIndex < 6);
-            points[vertexIndex].coordinates.component[2] = 0;
-            x1_endPrintDirectLine(points);
-            lineIndex++;
-        } while (lineIndex < 3);
-    }
+    charLineFieldDrawShown(line);
     return 0;
 }
 
@@ -3841,16 +4178,77 @@ static int tskCharLineField(XglTaskPrefix *task) {
  * it while visible.
  * The task slot passes the task prefix and the scheduler ignores the result.
  */
-static int tskCharSpotLight(XglTaskPrefix *prefix) {
-    CharSpotLightTask *light = (CharSpotLightTask *)prefix;
-    SpotLightTable positions = x1_spotLightPositionTable;
+/* The spotlight's position, size and pulse before the last pass: the picture shows them on their way to
+ * the values after it (main/step_loop.h). */
+static struct {
+    Vector4 position;
+    float size;
+    float pulse;
+} charSpotLightFrom;
+
+/* Draws the circle with the position, size and pulse that the task holds. */
+static void charSpotLightDraw(CharSpotLightTask *light) {
     DirectCircle circle;
     int screen[4];
 
+    x1_xglRotTransPersN(screen, 0, &light->position, 1, 0);
+    screen[0] = screen[0] / 16 - CIRCLE_ORIGIN_X;
+    screen[1] = screen[1] / 16 - CIRCLE_ORIGIN_Y;
+    circle.x = screen[0];
+    circle.y = screen[1];
+    circle.z = screen[2];
+    circle.innerColor[0] = 0xA0;
+    circle.innerColor[1] = 0xA0;
+    circle.innerColor[2] = 0x60;
+    circle.innerColor[3] = 0x80;
+    circle.radius = light->size * 48.0f + light->pulse * 16.0f;
+    circle.segments = 32;
+    circle.outerColor[0] = 0xA0;
+    circle.outerColor[1] = 0xA0;
+    circle.outerColor[2] = 0x60;
+    circle.outerColor[3] = 0;
+    x1_endPrintDirectCircle(&circle);
+}
+
+/* The circle where the picture has reached, the task's own position, size and pulse kept. */
+static void charSpotLightDrawShown(CharSpotLightTask *light) {
+    const Vector4 position = light->position;
+    const float size = light->size;
+    const float pulse = light->pulse;
+
+    if (x1_StepDrawReached < 1.0f) {
+        light->position.x = x1_StepBetweenF(charSpotLightFrom.position.x, position.x, x1_StepDrawReached);
+        light->position.y = x1_StepBetweenF(charSpotLightFrom.position.y, position.y, x1_StepDrawReached);
+        light->position.z = x1_StepBetweenF(charSpotLightFrom.position.z, position.z, x1_StepDrawReached);
+        light->size = x1_StepBetweenF(charSpotLightFrom.size, size, x1_StepDrawReached);
+        light->pulse = x1_StepBetweenF(charSpotLightFrom.pulse, pulse, x1_StepDrawReached);
+    }
+    charSpotLightDraw(light);
+    light->position = position;
+    light->size = size;
+    light->pulse = pulse;
+}
+
+static int tskCharSpotLight(XglTaskPrefix *prefix) {
+    CharSpotLightTask *light = (CharSpotLightTask *)prefix;
+    SpotLightTable positions = x1_spotLightPositionTable;
+    int wasVisible;
+
+    if (x1_StepDrawRun) {
+        /* A draw run draws the circle of the last pass while it is shown, and changes nothing. */
+        if ((light->mode == SPOTLIGHT_SHOWN || light->mode == SPOTLIGHT_FADE_OUT) && light->visible) {
+            charSpotLightDrawShown(light);
+        }
+        return 0;
+    }
     if (x1_MenuWork.character.state == MENU_WORK_END || x1_MenuWork.character.partyMode == 0) {
         x1_xglTaskWaitRemove(&light->task);
         return 0;
     }
+    wasVisible = light->mode != SPOTLIGHT_START && light->visible;
+    charSpotLightFrom.position = light->position;
+    charSpotLightFrom.size = light->size;
+    charSpotLightFrom.pulse = light->pulse;
     switch (light->mode) {
     case SPOTLIGHT_START:
         light->mode = SPOTLIGHT_HIDDEN;
@@ -3886,6 +4284,12 @@ static int tskCharSpotLight(XglTaskPrefix *prefix) {
         }
         break;
     }
+    if (!wasVisible) {
+        /* A circle that appears in this pass starts from the values it appears with. */
+        charSpotLightFrom.position = light->position;
+        charSpotLightFrom.size = light->size;
+        charSpotLightFrom.pulse = light->pulse;
+    }
     light->pulse += light->pulseStep;
     if (light->pulseStep > 0.0f) {
         if (light->pulse >= 1.0f) {
@@ -3901,23 +4305,7 @@ static int tskCharSpotLight(XglTaskPrefix *prefix) {
             (positions.position[x1_MenuWork.character.formationSlot - 1].y - light->position.y) * SPOT_LIGHT_EASE_RATE;
         light->position.z +=
             (positions.position[x1_MenuWork.character.formationSlot - 1].z - light->position.z) * SPOT_LIGHT_EASE_RATE;
-        x1_xglRotTransPersN(screen, 0, &light->position, 1, 0);
-        screen[0] = screen[0] / 16 - CIRCLE_ORIGIN_X;
-        screen[1] = screen[1] / 16 - CIRCLE_ORIGIN_Y;
-        circle.x = screen[0];
-        circle.y = screen[1];
-        circle.z = screen[2];
-        circle.innerColor[0] = 0xA0;
-        circle.innerColor[1] = 0xA0;
-        circle.innerColor[2] = 0x60;
-        circle.innerColor[3] = 0x80;
-        circle.radius = light->size * 48.0f + light->pulse * 16.0f;
-        circle.segments = 32;
-        circle.outerColor[0] = 0xA0;
-        circle.outerColor[1] = 0xA0;
-        circle.outerColor[2] = 0x60;
-        circle.outerColor[3] = 0;
-        x1_endPrintDirectCircle(&circle);
+        charSpotLightDrawShown(light);
     }
     return 0;
 }
@@ -3996,8 +4384,38 @@ static void *CharHeapTake(unsigned char **heap, size_t size) {
     return block;
 }
 
+/*
+ * 1 while the page runs as a draw run (main/step_loop.h): every block of the page is built and the
+ * page is not ending. The list window is drawn by x1_WindowSPMain, which is draw-run aware. The state
+ * machine and the blocks' own state steps then run on passes only, and the draw runs draw the
+ * windows, sprites, camera, models, line field and spotlight as the last pass left them, with the
+ * slides and the steps of the counters and easings at the part of the logic frame reached.
+ */
+int x1_MenuCharactorDrawable(int formation) {
+    if (x1_MenuWork.character.state == 0 || x1_MenuWork.character.state == MENU_WORK_END ||
+        x1_MenuWork.character.partyMode != formation) {
+        return 0;
+    }
+    if (x1_CharPas == 0 || x1_CharCategory == 0 || x1_CharMenu == 0 || x1_CharInfo == 0 || x1_CharStatus == 0 ||
+        x1_CharParameter == 0 || x1_CharEx == 0 || x1_CharWeapon == 0 || x1_CharList == 0 || x1_CharSwitch == 0 ||
+        x1_CharL1R1 == 0 || x1_CharPoint == 0) {
+        return 0;
+    }
+    /* A block that is not built yet builds itself on the pass that comes. */
+    if (x1_CharPas->state != 2 || x1_CharCategory->state != 2 || x1_CharMenu->state != 2 ||
+        x1_CharInfo->state != CHAR_INFO_MAIN || x1_CharStatus->work.state != CHAR_STATUS_RUN ||
+        x1_CharParameter->state != 2 || x1_CharEx->state != CHAR_EX_SLIDE || x1_CharWeapon->state != 2 ||
+        x1_CharSwitch->state != 2 || x1_CharL1R1->state != 2 || x1_CharPoint->state != 1) {
+        return 0;
+    }
+    return 1;
+}
+
 void x1_MenuCharactor(int partyMode) {
-    if (x1_MenuWork.character.state == 0) {
+    if (x1_StepDrawRun) {
+        /* A draw run changes no state of the page: the camera is shown again at the part reached. */
+        x1_MenuCharCameraMove();
+    } else if (x1_MenuWork.character.state == 0) {
         unsigned char *heap = x1_MainMenuWorkEnd;
         PartyAttackPosition *slot;
         int i;

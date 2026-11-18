@@ -1,4 +1,6 @@
 #include "common.h"
+#include "main/step_loop.h"
+#include "main/menu_pages_draw.h"
 #include "main/e_battle_win_open.h"
 #include "main/menu_1.h"
 #include "shared.h"
@@ -388,83 +390,123 @@ void x1_MenuAgwsParaSet(int chrNo, int state) {
 }
 
 /*
+ * The position a slid field has reached for the logic of a pass. The field itself shows the part
+ * of the step that the picture has reached (main/step_loop.h), which is the position itself at
+ * the original rate. The field keeps showing that part.
+ */
+static short SlideLogical(short *field) {
+    short logical = x1_StepShownLogical(field);
+
+    x1_StepShownAgain(field);
+    return logical;
+}
+
+/*
+ * One step of x1_MoveSlide for a position that is not moved through the shown fields of the
+ * step layer.
+ */
+static short SlideStep(short current, short target, float rate) {
+    int movement;
+
+    if (current == target)
+        return current;
+    if (target < current) {
+        movement = (int)(((float)(current - target) / rate) + 1.5);
+        if (movement < 0)
+            movement = 0;
+    } else {
+        movement = (int)(((float)(current - target) / rate) - 1.5);
+        if (movement > 0)
+            movement = 0;
+    }
+    if (movement == 0)
+        return target;
+    return (short)(current - movement);
+}
+
+/*
  * Opens the pas window on the first call, then slides it and its tabs
- * toward the targets for the current AGWS state.
+ * toward the targets for the current AGWS state. A draw run draws them where the last pass left
+ * them, the slides at the part of the step reached.
  */
 void x1_AgwsPasMain(void) {
     AgwsPasWork *pas = x1_AgwsPas;
     int tabLength[17];
-    short tabTarget[17];
-    short slideTarget;
+    short tabTarget[17] = {0};
+    short slideTarget = AGWS_PAS_X_IN;
     int i;
 
-    for (i = 0; i < 17; i++)
-        tabLength[i] = x1_MenuPasLengthGet(msg00_0_0036D940[i]);
+    if (x1_StepDrawRun && pas->state != AGWS_PAS_SLIDE)
+        return;
 
-    switch (pas->state) {
-    case AGWS_PAS_START:
-        pas->color = AGWS_PAS_COLOR;
-        x1_WindowDXSet(&pas->window);
-        pas->window.x = AGWS_PAS_X_OUT;
-        pas->window.y = 8;
-        pas->window.style = pas->color;
-        pas->window.width = AGWS_PAS_WIDTH;
-        pas->window.height = 0x20;
-        pas->window.close_callback = x1_MenuPasWindow;
-        pas->window.close_callback_arg = pas->callbackWork;
-        pas->window.state = WINDOWDX_STATE_OPEN;
-        x1_WindowDXMain(&pas->window);
-        pas->window.state = WINDOWDX_STATE_READY;
-        for (i = 0; i < 17; i++) {
-            x1_eMessageSet(&pas->message[i], msg00_0_0036D940[i]);
-            pas->message[i].mode = E_MODE_SHOW_START;
-            pas->message[i].x = AGWS_PAS_TAB_PARKED;
-            pas->message[i].y = 0xB;
-            pas->message[i].draw_parameter = pas->color + 2;
+    if (!x1_StepDrawRun) {
+        for (i = 0; i < 17; i++)
+            tabLength[i] = x1_MenuPasLengthGet(msg00_0_0036D940[i]);
+
+        switch (pas->state) {
+        case AGWS_PAS_START:
+            pas->color = AGWS_PAS_COLOR;
+            x1_WindowDXSet(&pas->window);
+            pas->window.x = AGWS_PAS_X_OUT;
+            pas->window.y = 8;
+            pas->window.style = pas->color;
+            pas->window.width = AGWS_PAS_WIDTH;
+            pas->window.height = 0x20;
+            pas->window.close_callback = x1_MenuPasWindow;
+            pas->window.close_callback_arg = pas->callbackWork;
+            pas->window.state = WINDOWDX_STATE_OPEN;
+            x1_WindowDXMain(&pas->window);
+            pas->window.state = WINDOWDX_STATE_READY;
+            for (i = 0; i < 17; i++) {
+                x1_eMessageSet(&pas->message[i], msg00_0_0036D940[i]);
+                pas->message[i].mode = E_MODE_SHOW_START;
+                pas->message[i].x = AGWS_PAS_TAB_PARKED;
+                pas->message[i].y = 0xB;
+                pas->message[i].draw_parameter = pas->color + 2;
+            }
+            pas->mask = 1;
+            pas->selectNo = -1;
+            pas->state = AGWS_PAS_SLIDE;
+            /* fallthrough */
+        case AGWS_PAS_SLIDE: break;
+        default: return;
         }
-        pas->mask = 1;
-        pas->selectNo = -1;
-        pas->state = AGWS_PAS_SLIDE;
-        /* fallthrough */
-    case AGWS_PAS_SLIDE: break;
-    default: return;
-    }
 
-    slideTarget = AGWS_PAS_X_IN;
-    for (i = 0; i < 17; i++)
-        tabTarget[i] = AGWS_PAS_TAB_PARKED;
+        for (i = 0; i < 17; i++)
+            tabTarget[i] = AGWS_PAS_TAB_PARKED;
 
-    /* Choose the window and tab targets for the current menu state. */
-    {
-        AgwsMenuWork *menu = &x1_MenuWork.agws;
+        /* Choose the window and tab targets for the current menu state. */
+        {
+            AgwsMenuWork *menu = &x1_MenuWork.agws;
 
-        switch (menu->state) {
-        case AGWS_STATE_SELECT:
-        case 0x20:
-        case AGWS_STATE_COMMAND: tabTarget[0] = 0x10; break;
-        case AGWS_STATE_WEAPON_LIST:
-            tabTarget[0] = -(tabLength[0] + AGWS_PAS_TAB_GAP);
-            tabTarget[menu->reserveCursor + 1] = 0x10;
-            tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] = tabLength[menu->reserveCursor + 1] + 0x10;
-            break;
-        case AGWS_STATE_AMMO_LIST:
-            tabTarget[0] = -(tabLength[0] + tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
-            tabTarget[menu->reserveCursor + 1] = -(tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
-            tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] = 0x10;
-            tabTarget[AGWS_PAS_TAB_AMMO] = tabLength[menu->selectedIndex + AGWS_PAS_TAB_SLOT] + 0x10;
-            break;
-        case AGWS_STATE_ACCESSORY_LIST:
-            tabTarget[0] = -(tabLength[0] + AGWS_PAS_TAB_GAP);
-            tabTarget[menu->reserveCursor + 1] = 0x10;
-            tabTarget[AGWS_PAS_TAB_ACCESSORY] = tabLength[menu->reserveCursor + 1] + 0x10;
-            break;
-        case AGWS_STATE_EQUIP:
-        case AGWS_STATE_WEAPON_MOUNT:
-        case AGWS_STATE_PILOT_LIST:
-            tabTarget[0] = 0x10;
-            tabTarget[menu->reserveCursor + 1] = tabLength[0] + 0x10;
-            break;
-        default: slideTarget = AGWS_PAS_X_OUT; break;
+            switch (menu->state) {
+            case AGWS_STATE_SELECT:
+            case 0x20:
+            case AGWS_STATE_COMMAND: tabTarget[0] = 0x10; break;
+            case AGWS_STATE_WEAPON_LIST:
+                tabTarget[0] = -(tabLength[0] + AGWS_PAS_TAB_GAP);
+                tabTarget[menu->reserveCursor + 1] = 0x10;
+                tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] = tabLength[menu->reserveCursor + 1] + 0x10;
+                break;
+            case AGWS_STATE_AMMO_LIST:
+                tabTarget[0] = -(tabLength[0] + tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
+                tabTarget[menu->reserveCursor + 1] = -(tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
+                tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] = 0x10;
+                tabTarget[AGWS_PAS_TAB_AMMO] = tabLength[menu->selectedIndex + AGWS_PAS_TAB_SLOT] + 0x10;
+                break;
+            case AGWS_STATE_ACCESSORY_LIST:
+                tabTarget[0] = -(tabLength[0] + AGWS_PAS_TAB_GAP);
+                tabTarget[menu->reserveCursor + 1] = 0x10;
+                tabTarget[AGWS_PAS_TAB_ACCESSORY] = tabLength[menu->reserveCursor + 1] + 0x10;
+                break;
+            case AGWS_STATE_EQUIP:
+            case AGWS_STATE_WEAPON_MOUNT:
+            case AGWS_STATE_PILOT_LIST:
+                tabTarget[0] = 0x10;
+                tabTarget[menu->reserveCursor + 1] = tabLength[0] + 0x10;
+                break;
+            default: slideTarget = AGWS_PAS_X_OUT; break;
+            }
         }
     }
 
@@ -488,7 +530,7 @@ void x1_AgwsPasMain(void) {
 
 /*
  * Builds the help text for the current AGWS state and slides the help
- * panel in or out.
+ * panel in or out. A draw run draws the panel with the text of the last pass.
  */
 void x1_AgwsInfoMain(void) {
     AgwsInfoWork *info = x1_AgwsInfo;
@@ -499,6 +541,14 @@ void x1_AgwsInfoMain(void) {
     int selectedRow;
     MenuListEntry *row;
 
+    if (x1_StepDrawRun) {
+        if (info->state == 2) {
+            targetY = 0;
+            x1_MoveSlide(&info->window.y, &targetY, 3.0f);
+            x1_WindowDXMain(&info->window);
+        }
+        return;
+    }
     switch (info->state) {
     case 0:
         info->color = 0x00FFFFF0;
@@ -664,6 +714,19 @@ void x1_AgwsSelectMain(void) {
     AgwsSelectWork *select = x1_AgwsSelect;
     int i;
 
+    /* A draw run draws the windows where the last pass left them, the slides at the part of the
+     * step reached. */
+    if (x1_StepDrawRun) {
+        if (select->state == 2) {
+            for (i = 0; i < 4; i++) {
+                targetX[i] = targetY[i] = 0;
+                x1_MoveSlide(&select->window[i].x, &targetX[i], 3.0f);
+                x1_MoveSlide(&select->window[i].y, &targetY[i], 3.0f);
+                x1_WindowDXMain(&select->window[i]);
+            }
+        }
+        return;
+    }
     switch (select->state) {
     case 0: {
         select->color = 0x00FFFFF0;
@@ -893,6 +956,16 @@ void x1_AgwsListMain(void) {
     int count;
     MenuListEntry *rows;
 
+    /* A draw run draws the list window and its pilot tags where the last pass left them, the
+     * slide at the part of the step reached, and runs none of the state machine. */
+    if (x1_StepDrawRun) {
+        if (list->state == 0)
+            return;
+        if (list->visible != 0) {
+            targetX = 0;
+            x1_MoveSlide(&list->window[0].x, &targetX, 3.0f);
+        }
+    } else
     switch (list->state) {
     case 0:
         list->color = 0x00FFF000;
@@ -962,7 +1035,7 @@ void x1_AgwsListMain(void) {
         case 43: targetX = 528; break;
         }
         x1_MoveSlide(&list->window[0].x, &targetX, 3.0f);
-        if (list->window[0].x == targetX) {
+        if (SlideLogical(&list->window[0].x) == targetX) {
             switch (list->state) {
             case 21: list->state = 22; break;
             case 11:
@@ -994,10 +1067,12 @@ void x1_AgwsListMain(void) {
             rows = x1_MenuListGet(0);
             for (i = 0; i < count; i++) {
                 short chrNo = x1_MenuSortGet(0, i);
-                if (x1_PartyAttackerCheck(chrNo)) {
-                    x1_eTagFontSet(&list->tag[i], x1_MenuTagTextGet(MENU_TAG_COMBATANT));
-                } else {
-                    x1_eTagFontSet(&list->tag[i], x1_MenuTagTextGet(MENU_TAG_RESERVE));
+                if (!x1_StepDrawRun) {
+                    if (x1_PartyAttackerCheck(chrNo)) {
+                        x1_eTagFontSet(&list->tag[i], x1_MenuTagTextGet(MENU_TAG_COMBATANT));
+                    } else {
+                        x1_eTagFontSet(&list->tag[i], x1_MenuTagTextGet(MENU_TAG_RESERVE));
+                    }
                 }
                 if (rows[i].flag == 1) {
                     list->tag[i].color[1] = 64;
@@ -1013,7 +1088,8 @@ void x1_AgwsListMain(void) {
                 list->tag[i].y = list->window[0].y + i * 24 + 7;
                 x1_eTagFontMain(&list->tag[i]);
                 if (chrNo == x1_MenuAgwsPilotCheck(x1_MenuWork.agws.chrNo)) {
-                    x1_eSpriteSet(&list->x1_cursor, 0x60A);
+                    if (!x1_StepDrawRun)
+                        x1_eSpriteSet(&list->x1_cursor, 0x60A);
                     list->x1_cursor.x = list->window[0].x + list->window[0].width - 24;
                     list->x1_cursor.y = list->window[0].y + i * 24 + 3;
                     list->x1_cursor.depth = list->window[0].style + 2;
@@ -1032,6 +1108,8 @@ void x1_AgwsStatusMain(void) {
     AgwsStatusWork *status = x1_AgwsStatus;
     int i;
 
+    if (x1_StepDrawRun && status->state != AGWS_STATUS_SLIDE)
+        return;
     switch (status->state) {
     case AGWS_STATUS_START:
         status->color = AGWS_STATUS_COLOR;
@@ -1066,24 +1144,26 @@ void x1_AgwsStatusMain(void) {
     case AGWS_STATUS_SLIDE: {
         short slideTarget = AGWS_STATUS_X_OUT;
 
-        switch (x1_MenuWork.agws.state) {
-        case AGWS_STATE_EQUIP:
-            slideTarget = AGWS_STATUS_X_IN;
-            if (x1_MenuWork.agws.reserveCursor == 1) {
-                status->mask = 1;
-            } else {
+        if (!x1_StepDrawRun) {
+            switch (x1_MenuWork.agws.state) {
+            case AGWS_STATE_EQUIP:
+                slideTarget = AGWS_STATUS_X_IN;
+                if (x1_MenuWork.agws.reserveCursor == 1) {
+                    status->mask = 1;
+                } else {
+                    status->mask = 0;
+                }
+                break;
+            case AGWS_STATE_COMMAND: slideTarget = AGWS_STATUS_X_IN; break;
+            case AGWS_STATE_WEAPON_MOUNT:
+            case AGWS_STATE_WEAPON_LIST:
+            case AGWS_STATE_AMMO_LIST:
+            case AGWS_STATE_ACCESSORY_LIST:
+            case AGWS_STATE_PILOT_LIST:
                 status->mask = 0;
+                slideTarget = AGWS_STATUS_X_IN;
+                break;
             }
-            break;
-        case AGWS_STATE_COMMAND: slideTarget = AGWS_STATUS_X_IN; break;
-        case AGWS_STATE_WEAPON_MOUNT:
-        case AGWS_STATE_WEAPON_LIST:
-        case AGWS_STATE_AMMO_LIST:
-        case AGWS_STATE_ACCESSORY_LIST:
-        case AGWS_STATE_PILOT_LIST:
-            status->mask = 0;
-            slideTarget = AGWS_STATUS_X_IN;
-            break;
         }
         x1_MoveSlide(&status->window.x, &slideTarget, 3.0f);
         x1_WindowDXMain(&status->window);
@@ -1154,6 +1234,10 @@ void x1_AgwsWeapon2Main(void) {
     AgwsWeapon2MountSide mountSide;
     short icon[2];
 
+    /* A draw run draws the rows and the cursor where the last pass left them, the slides at the
+     * part of the step reached, and sets up none of the texts and sprites. */
+    if (x1_StepDrawRun && work->state != AGWS_WEAPON2_MAIN)
+        return;
     switch (work->state) {
     case AGWS_WEAPON2_SETUP:
         work->color = 0xFFFF00;
@@ -1188,9 +1272,13 @@ void x1_AgwsWeapon2Main(void) {
         case AGWS_STATE_EQUIP:
             for (i = 0; i < 4; i++)
                 x[i] = 0x10;
-            storage->x1_cursor.cursol.control.state = E_MODE_SHOW_START;
+            if (!x1_StepDrawRun)
+                storage->x1_cursor.cursol.control.state = E_MODE_SHOW_START;
             break;
-        case AGWS_STATE_COMMAND: storage->x1_cursor.cursol.control.state = 0; break;
+        case AGWS_STATE_COMMAND:
+            if (!x1_StepDrawRun)
+                storage->x1_cursor.cursol.control.state = 0;
+            break;
         case AGWS_STATE_WEAPON_MOUNT:
         case AGWS_STATE_WEAPON_LIST:
         case AGWS_STATE_AMMO_LIST:
@@ -1225,8 +1313,10 @@ void x1_AgwsWeapon2Main(void) {
                     lines = 1;
             }
             for (textIndex = 0; textIndex < lines; textIndex++) {
-                x1_eMessageSet(&work->row[i].message[textIndex], text[textIndex]);
-                work->row[i].message[textIndex].mode = E_MODE_SHOW_START;
+                if (!x1_StepDrawRun) {
+                    x1_eMessageSet(&work->row[i].message[textIndex], text[textIndex]);
+                    work->row[i].message[textIndex].mode = E_MODE_SHOW_START;
+                }
                 work->row[i].message[textIndex].draw_parameter = work->row[i].window.style + 2;
                 work->row[i].message[textIndex].x = work->row[i].window.x + 39;
                 work->row[i].message[textIndex].y = work->row[i].window.y + ((lines & 1) * 12 + textIndex * 24) + 3;
@@ -1239,7 +1329,8 @@ void x1_AgwsWeapon2Main(void) {
                 icon[0] = mountRow.icon[position / 2];
                 icon[1] = mountSide.icon[position & 1];
                 for (digit = 0; digit < 2; digit++) {
-                    x1_eSpriteSet(&work->row[i].sprite[digit], icon[digit]);
+                    if (!x1_StepDrawRun)
+                        x1_eSpriteSet(&work->row[i].sprite[digit], icon[digit]);
                     px = work->row[i].window.x + digit + 19;
                     work->row[i].sprite[digit].x = px;
                     sy = work->row[i].window.y + (digit * 14 + (bullet[i] ^ 1) * 12) + 3;
@@ -1248,7 +1339,8 @@ void x1_AgwsWeapon2Main(void) {
                     x1_eSpriteMain(&work->row[i].sprite[digit]);
                 }
                 if (bullet[i] != 0) {
-                    x1_eSpriteSet(&work->row[i].sprite[2], 0x31B);
+                    if (!x1_StepDrawRun)
+                        x1_eSpriteSet(&work->row[i].sprite[2], 0x31B);
                     px = work->row[i].window.x + 19;
                     work->row[i].sprite[2].x = px;
                     work->row[i].sprite[2].color = work->row[i].window.style + 2;
@@ -1257,7 +1349,8 @@ void x1_AgwsWeapon2Main(void) {
                     x1_eSpriteMain(&work->row[i].sprite[2]);
                 }
             } else {
-                x1_eSpriteSet(&work->row[i].sprite[2], 0x321);
+                if (!x1_StepDrawRun)
+                    x1_eSpriteSet(&work->row[i].sprite[2], 0x321);
                 work->row[i].sprite[2].x = work->row[i].window.x + 19;
                 work->row[i].sprite[2].color = work->row[i].window.style + 2;
                 work->row[i].sprite[2].y = work->row[i].window.y + 15;
@@ -1267,13 +1360,16 @@ void x1_AgwsWeapon2Main(void) {
         /* Row 3: the three accessory slots. */
         x1_WindowDXMain(&work->row[3].window);
         for (i = 0; i < 3; i++) {
-            x1_eSpriteSet(&work->row[3].sprite[i], 0x315);
+            if (!x1_StepDrawRun)
+                x1_eSpriteSet(&work->row[3].sprite[i], 0x315);
             work->row[3].sprite[i].x = work->row[3].window.x + 19;
             work->row[3].sprite[i].color = work->row[3].window.style + 2;
             work->row[3].sprite[i].y = work->row[3].window.y + i * 24 + 3;
             x1_eSpriteMain(&work->row[3].sprite[i]);
-            x1_eMessageSet(&work->row[3].message[i], x1_MenuTextGet(x1_MenuIdChange(para->accessoryId[i], 5))->name);
-            work->row[3].message[i].mode = E_MODE_SHOW_START;
+            if (!x1_StepDrawRun) {
+                x1_eMessageSet(&work->row[3].message[i], x1_MenuTextGet(x1_MenuIdChange(para->accessoryId[i], 5))->name);
+                work->row[3].message[i].mode = E_MODE_SHOW_START;
+            }
             work->row[3].message[i].x = work->row[3].window.x + 39;
             work->row[3].message[i].draw_parameter = work->row[3].window.style + 2;
             work->row[3].message[i].y = work->row[3].window.y + i * 24 + 3;
@@ -1333,8 +1429,12 @@ void x1_AgwsNameMain(void) {
     AgwsWeapon2Cursol *x1_cursor;
 
     name = x1_AgwsName;
+    /* A draw run draws the panels where the last pass left them, the slides at the part of the
+     * step reached, and runs none of the steps of the panels. */
+    if (x1_StepDrawRun && name->state == 0)
+        return;
     X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.agws.chrNo);
-    switch (name->state) {
+    switch (x1_StepDrawRun ? -1 : name->state) {
     case 0x0: {
         int band;
         int pilot;
@@ -1425,7 +1525,7 @@ void x1_AgwsNameMain(void) {
             else
                 target = (rowIndex & 1) * 0x320 - 0x100;
             x1_MoveSlide(&name->window[rowIndex].x, &target, 3.0f);
-            if (name->window[rowIndex].x == target)
+            if (SlideLogical(&name->window[rowIndex].x) == target)
                 settledRows++;
         }
         if (settledRows == x1_MenuWork.agws.agwsCount) {
@@ -1461,9 +1561,9 @@ void x1_AgwsNameMain(void) {
                 targetY = rowIndex / 2 * 0x60 + 0x40;
             }
             x1_MoveSlide(&name->window[rowIndex].x, &targetX, 3.0f);
-            if (name->window[rowIndex].x == targetX) {
+            if (SlideLogical(&name->window[rowIndex].x) == targetX) {
                 x1_MoveSlide(&name->window[rowIndex].y, &targetY, 3.0f);
-                if (name->window[rowIndex].y == targetY)
+                if (SlideLogical(&name->window[rowIndex].y) == targetY)
                     settledRows++;
             }
         }
@@ -1478,9 +1578,9 @@ void x1_AgwsNameMain(void) {
             targetX = (rowIndex & 1) * 0xF0 + 0x18;
             targetY = rowIndex / 2 * 0x60 + 0x40;
             x1_MoveSlide(&name->window[rowIndex].y, &targetY, 3.0f);
-            if (name->window[rowIndex].y == targetY) {
+            if (SlideLogical(&name->window[rowIndex].y) == targetY) {
                 x1_MoveSlide(&name->window[rowIndex].x, &targetX, 3.0f);
-                if (name->window[rowIndex].x == targetX)
+                if (SlideLogical(&name->window[rowIndex].x) == targetX)
                     settledRows++;
             }
         }
@@ -1511,7 +1611,7 @@ void x1_AgwsNameMain(void) {
         if (name->state == 0x1E)
             slideTargetY = -0x40;
         x1_MoveSlide(&name->window[x1_MenuWork.agws.selectedAgws].y, &slideTargetY, 3.0f);
-        if (name->window[x1_MenuWork.agws.selectedAgws].y == slideTargetY) {
+        if (SlideLogical(&name->window[x1_MenuWork.agws.selectedAgws].y) == slideTargetY) {
             if (name->state == 0x1E)
                 name->state = 0x20;
             else
@@ -1658,6 +1758,22 @@ void x1_AgwsFaceMain(void) {
     AgwsFaceWork *self = x1_AgwsFace;
     short target;
 
+    /* A draw run draws the face panel where the last pass left it, the slide at the part of the
+     * step reached. */
+    if (x1_StepDrawRun) {
+        if (self->state == 2 && self->visible != 0) {
+            target = 0;
+            x1_MoveSlide(&self->window.x, &target, 3.0f);
+            x1_WindowDXMain(&self->window);
+            if (x1_MenuWork.agws.listSelect >= 0) {
+                self->face.x = self->window.x + 3;
+                self->face.y = self->window.y + 3;
+                self->face.work = self->window.style + 2;
+                x1_eSpriteMain(&self->face);
+            }
+        }
+        return;
+    }
     switch (self->state) {
     case 0:
         self->color = 0x00FFFFF0;
@@ -1689,7 +1805,7 @@ void x1_AgwsFaceMain(void) {
     }
     if (self->visible != 0) {
         x1_MoveSlide(&self->window.x, &target, 3.0f);
-        if (self->window.x == -103) {
+        if (SlideLogical(&self->window.x) == -103) {
             self->visible = 0;
         }
         x1_WindowDXMain(&self->window);
@@ -1704,13 +1820,42 @@ void x1_AgwsFaceMain(void) {
 }
 
 /*
+ * The switch sprites' positions of the last pass. A pass moves a sprite from the position it
+ * had to the one it reaches, and the picture shows the part of that step that it has reached
+ * (main/step_loop.h). The next pass takes the position it reached back.
+ */
+typedef struct AgwsSwitchShown {
+    int moved;
+    short from;
+    short to;
+    short shown;
+} AgwsSwitchShown;
+
+static AgwsSwitchShown agwsSwitchShown[2];
+
+/*
  * Opens the two switch sprites on the first call, then slides them for the
- * current AGWS state. In state 34, L1 and R1 nudge the matching sprite.
+ * current AGWS state. In state 34, L1 and R1 nudge the matching sprite. A draw run draws the
+ * sprites where the last pass left them, at the part of the step reached.
  */
 void x1_AgwsSwitchMain(void) {
     AgwsSwitchWork *self = x1_AgwsSwitch;
     int i;
 
+    if (x1_StepDrawRun) {
+        if (self->state != 2)
+            return;
+        for (i = 0; i < 2; i++) {
+            AgwsSwitchShown *record = &agwsSwitchShown[i];
+
+            if (record->moved && (self->sprite[i].x == record->shown || self->sprite[i].x == record->to)) {
+                record->shown = (short)x1_StepBetween(record->from, record->to, x1_StepDrawReached);
+                self->sprite[i].x = record->shown;
+            }
+            x1_eSpriteMain(&self->sprite[i]);
+        }
+        return;
+    }
     switch (self->state) {
     case 0:
         self->spriteWork = 0x00FFFFFF;
@@ -1721,6 +1866,7 @@ void x1_AgwsSwitchMain(void) {
         for (i = 0; i < 2; i++) {
             self->sprite[i].work = self->spriteWork;
             self->sprite[i].y = 224;
+            agwsSwitchShown[i].moved = 0;
         }
         self->slideOffset[1] = 0;
         self->state = 2;
@@ -1756,18 +1902,47 @@ void x1_AgwsSwitchMain(void) {
         }
 
         for (i = 0; i < 2; i++) {
-            x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
-            self->sprite[i].x = self->sprite[i].x + self->slideOffset[i];
+            AgwsSwitchShown *record = &agwsSwitchShown[i];
+            short from;
+            short to;
+
+            /* The sprite takes back the position the last pass reached. */
+            if (record->moved && self->sprite[i].x == record->shown)
+                self->sprite[i].x = record->to;
+            record->moved = 0;
+            from = self->sprite[i].x;
+            to = (short)(SlideStep(from, target[i], 3.0f) + self->slideOffset[i]);
+            self->sprite[i].x = to;
+            if (x1_StepDrawReached < 1.0f) {
+                record->moved = 1;
+                record->from = from;
+                record->to = to;
+                record->shown = (short)x1_StepBetween(from, to, x1_StepDrawReached);
+                self->sprite[i].x = record->shown;
+            }
             x1_eSpriteMain(&self->sprite[i]);
         }
     }
 }
+
+/*
+ * The camera position of the last pass. A pass moves the camera from the position it had to the
+ * one it reaches, and the picture shows the part of that step that it has reached
+ * (main/step_loop.h). The next pass takes the position it reached back.
+ */
+static struct {
+    int moved;
+    Vector4 from;
+    Vector4 to;
+    Vector4 shown;
+} agwsCameraShown;
 
 /* Resets the AGWS camera to the preset position and rotation. */
 void x1_MenuAgwsCameraSet(void) {
     AgwsCameraPreset preset = x1_cameraSetPreset;
     StudioCamera *camera;
 
+    agwsCameraShown.moved = 0;
     camera = x1_xglStudioGetCamera2(0);
     x1_xglCameraInit(camera);
     camera->position.vector = preset.vectors[0];
@@ -1775,11 +1950,39 @@ void x1_MenuAgwsCameraSet(void) {
     camera->rotation.vector = preset.vectors[1];
 }
 
-/* Moves the AGWS camera a tenth of the way toward the target for the current state. */
+/*
+ * Moves the AGWS camera a tenth of the way toward the target for the current state. The camera
+ * shows the part of the step that the picture has reached. A draw run only shows it again.
+ */
 void x1_MenuAgwsCameraMove(void) {
     Vector4 *position = &x1_xglStudioGetCamera2(0)->position.vector;
     AgwsCameraTargets targets = x1_cameraMoveTargets;
     int target;
+
+    if (x1_StepDrawRun) {
+        if (agwsCameraShown.moved &&
+            ((position->x == agwsCameraShown.shown.x && position->y == agwsCameraShown.shown.y &&
+              position->z == agwsCameraShown.shown.z) ||
+             (position->x == agwsCameraShown.to.x && position->y == agwsCameraShown.to.y &&
+              position->z == agwsCameraShown.to.z))) {
+            position->x = agwsCameraShown.shown.x =
+                x1_StepBetweenF(agwsCameraShown.from.x, agwsCameraShown.to.x, x1_StepDrawReached);
+            position->y = agwsCameraShown.shown.y =
+                x1_StepBetweenF(agwsCameraShown.from.y, agwsCameraShown.to.y, x1_StepDrawReached);
+            position->z = agwsCameraShown.shown.z =
+                x1_StepBetweenF(agwsCameraShown.from.z, agwsCameraShown.to.z, x1_StepDrawReached);
+        }
+        return;
+    }
+    /* The camera takes back the position the last pass reached. */
+    if (agwsCameraShown.moved && position->x == agwsCameraShown.shown.x && position->y == agwsCameraShown.shown.y &&
+        position->z == agwsCameraShown.shown.z) {
+        position->x = agwsCameraShown.to.x;
+        position->y = agwsCameraShown.to.y;
+        position->z = agwsCameraShown.to.z;
+    }
+    agwsCameraShown.moved = 0;
+    agwsCameraShown.from = *position;
 
     switch (x1_MenuWork.agws.state) {
     case AGWS_STATE_SELECT:
@@ -1790,6 +1993,54 @@ void x1_MenuAgwsCameraMove(void) {
     position->x += (targets.value[target][0] - position->x) * 0.1f;
     position->y += (targets.value[target][1] - position->y) * 0.1f;
     position->z += (targets.value[target][2] - position->z) * 0.1f;
+    if (x1_StepDrawReached < 1.0f) {
+        agwsCameraShown.moved = 1;
+        agwsCameraShown.to = *position;
+        position->x = agwsCameraShown.shown.x =
+            x1_StepBetweenF(agwsCameraShown.from.x, agwsCameraShown.to.x, x1_StepDrawReached);
+        position->y = agwsCameraShown.shown.y =
+            x1_StepBetweenF(agwsCameraShown.from.y, agwsCameraShown.to.y, x1_StepDrawReached);
+        position->z = agwsCameraShown.shown.z =
+            x1_StepBetweenF(agwsCameraShown.from.z, agwsCameraShown.to.z, x1_StepDrawReached);
+    }
+}
+
+/*
+ * The turn and scale of the unit's actor in the last pass. A pass turns the model from the
+ * pose it had to the one it reaches, and the picture shows the part of that step that it has
+ * reached (main/step_loop.h): the model task draws the actor again on a draw run with the
+ * transform the actor holds, which is the shown one. The next pass takes the pose it reached
+ * back.
+ */
+static struct {
+    const Actor *actor;
+    Vector4 from[2];
+    Vector4 to[2];
+    Vector4 shown[2];
+} agwsModelShown;
+
+static int AgwsVectorIs(const AlignedVector4 *vector, const Vector4 *value) {
+    return vector->x == value->x && vector->y == value->y && vector->z == value->z;
+}
+
+static void AgwsVectorSet(AlignedVector4 *vector, const Vector4 *value) {
+    vector->x = value->x;
+    vector->y = value->y;
+    vector->z = value->z;
+}
+
+/* Writes the pose that the picture has reached of the step of the last pass. */
+static void AgwsModelShow(ActorMenuControl *transform) {
+    AlignedVector4 *vector[2];
+    int i;
+
+    vector[0] = &transform->rotation;
+    vector[1] = &transform->scale;
+    for (i = 0; i < 2; i++) {
+        agwsModelShown.shown[i].x = vector[i]->x = x1_StepBetweenF(agwsModelShown.from[i].x, agwsModelShown.to[i].x, x1_StepDrawReached);
+        agwsModelShown.shown[i].y = vector[i]->y = x1_StepBetweenF(agwsModelShown.from[i].y, agwsModelShown.to[i].y, x1_StepDrawReached);
+        agwsModelShown.shown[i].z = vector[i]->z = x1_StepBetweenF(agwsModelShown.from[i].z, agwsModelShown.to[i].z, x1_StepDrawReached);
+    }
 }
 
 /*
@@ -1801,6 +2052,19 @@ void x1_MenuAgwsModelMain(MenuModelUnit *self, void *context) {
     ActorMenuControl *transform;
     int weaponIndex;
 
+    /* A draw run does not call this function: the model task draws the actor again with the pose
+     * that the pass left. */
+    if (x1_StepDrawRun)
+        return;
+    /* The actor takes back the pose the last pass reached. */
+    if (x1_actor != 0 && agwsModelShown.actor == x1_actor) {
+        if (AgwsVectorIs(&x1_actor->menu.rotation, &agwsModelShown.shown[0]) &&
+            AgwsVectorIs(&x1_actor->menu.scale, &agwsModelShown.shown[1])) {
+            AgwsVectorSet(&x1_actor->menu.rotation, &agwsModelShown.to[0]);
+            AgwsVectorSet(&x1_actor->menu.scale, &agwsModelShown.to[1]);
+        }
+        agwsModelShown.actor = 0;
+    }
     if (x1_actor == 0) {
         if (x1_MenuWork.agws.modelBreak != 0 || x1_MenuWork.agws.state == 0x10) {
             x1_MenuModelUnitBreak(self);
@@ -1829,12 +2093,28 @@ void x1_MenuAgwsModelMain(MenuModelUnit *self, void *context) {
             target = &angles.position[x1_MenuWork.agws.weaponSlot[x1_MenuWork.agws.selectedIndex]];
             break;
         }
+        agwsModelShown.from[0].x = rotation->x;
+        agwsModelShown.from[0].y = rotation->y;
+        agwsModelShown.from[0].z = rotation->z;
+        agwsModelShown.from[1].x = scale->x;
+        agwsModelShown.from[1].y = scale->y;
+        agwsModelShown.from[1].z = scale->z;
         rotation->x += (target->x - rotation->x) * 0.2f;
         rotation->y += (target->y - rotation->y) * 0.2f;
         rotation->z += (target->z - rotation->z) * 0.2f;
         scale->x += (unitScale.x - scale->x) * 0.2f;
         scale->y += (unitScale.y - scale->y) * 0.2f;
         scale->z += (unitScale.z - scale->z) * 0.2f;
+        if (x1_StepDrawReached < 1.0f) {
+            agwsModelShown.actor = x1_actor;
+            agwsModelShown.to[0].x = rotation->x;
+            agwsModelShown.to[0].y = rotation->y;
+            agwsModelShown.to[0].z = rotation->z;
+            agwsModelShown.to[1].x = scale->x;
+            agwsModelShown.to[1].y = scale->y;
+            agwsModelShown.to[1].z = scale->z;
+            AgwsModelShow(transform);
+        }
     }
     if (x1_MenuWork.agws.modelBreak != 0 || x1_MenuWork.agws.state == 0x10) {
         self->extFuncFlag = 30;
@@ -1908,7 +2188,9 @@ static void *AgwsWorkCarve(void **cursor, size_t size, size_t align) {
     return record;
 }
 
-void x1_MenuAgws(void) {
+/* The logic of a pass of the page: the first frame's setup, the state change, the camera, the
+ * pad and the state machine of the page. */
+static void AgwsLogic(void) {
     int occupiedMount[3];
     unsigned char previousWeaponHand;
     AgwsPasWork *pas;
@@ -2592,6 +2874,18 @@ void x1_MenuAgws(void) {
         x1_MenuModelAllBreak();
         break;
     }
+}
+
+/*
+ * One frame of the page. A draw run (main/step_loop.h) runs no logic: it shows the camera and
+ * draws every part of the page where the last pass left it, with what slides at the part of the
+ * step reached.
+ */
+void x1_MenuAgws(void) {
+    if (x1_StepDrawRun)
+        x1_MenuAgwsCameraMove();
+    else
+        AgwsLogic();
     /* Update the sub-screens for this frame. */
     x1_AgwsPasMain();
     x1_AgwsInfoMain();
@@ -2617,6 +2911,22 @@ void x1_MenuAgws(void) {
     x1_xglFontDebugPrintf(0x40, 0x60, x1_paddedNumberFormat, x1_MenuWork.agws.selectedAccessory);
     x1_xglFontDebugPrintf(0x40, 0x68, x1_paddedNumberFormat, x1_MenuWork.agws.listSelect);
     x1_xglFontDebugPrintf(0x40, 0x78, x1_equipPosFormat, x1_MenuWork.agws.pilotId);
+}
+
+/*
+ * 1 while the page can run as a draw run (main/step_loop.h): every part of it is past its setup.
+ * The list window draws in a draw run in every state of the list, the states that set the list
+ * up only have it hidden.
+ */
+int x1_MenuAgwsDrawable(void) {
+    if (x1_MenuWork.agws.state == 0 || x1_MenuWork.agws.state == AGWS_STATE_EXIT)
+        return 0;
+    return x1_AgwsPas != 0 && x1_AgwsPas->state == AGWS_PAS_SLIDE && x1_AgwsInfo != 0 && x1_AgwsInfo->state == 2 &&
+           x1_AgwsSelect != 0 && x1_AgwsSelect->state == 2 && x1_AgwsList != 0 && x1_AgwsList->state != 0 &&
+           x1_AgwsStatus != 0 && x1_AgwsStatus->state == AGWS_STATUS_SLIDE &&
+           x1_AgwsWeapon2 != 0 && x1_AgwsWeapon2->panels.state == AGWS_WEAPON2_MAIN && x1_AgwsSwitch != 0 &&
+           x1_AgwsSwitch->state == 2 && x1_AgwsFace != 0 && x1_AgwsFace->state == 2 && x1_AgwsName != 0 &&
+           x1_AgwsName->state != 0;
 }
 
 const char x1_equipPosFormat[16] = "equip_pos %4d";

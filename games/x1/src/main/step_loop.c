@@ -1,4 +1,6 @@
 /* Loops of the control thread that advance by the pieces of a frame. See main/step_loop.h. */
+#include "main/act_1.h"
+#include "main/act_2.h"
 #include "main/step_loop.h"
 #include "main/xgl_render.h"
 #include "zohar/zstep.h"
@@ -263,6 +265,11 @@ int x1_StepPassBegin(X1StepPass *pass) {
             passPads(pass);
             passClear(pass);
         }
+    }
+    if (run && zstep_active()) {
+        /* A pass is a logic frame of the actors that it updates: their poses of the frames
+         * after it are produced from this pass's motion. */
+        x1_ACT_stepLogicFrame();
     }
     if (run) {
         /* What draws changed since the last pass takes its own value again. */

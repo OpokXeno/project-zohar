@@ -1,4 +1,6 @@
 #include "common.h"
+#include "main/step_loop.h"
+#include "main/menu_pages_draw.h"
 #include "main/menu_top_command_check.h"
 #include "main/e_battle_win_open.h"
 #include "main/menu_1.h"
@@ -407,6 +409,19 @@ static inline EtherInfoWork *EtherInfoWorkGet(EtherInfoWork **slot) {
     return *slot;
 }
 
+/*
+ * The value a slide field has after the move of this pass. In a loop that draws between passes
+ * (main/step_loop.h) the move leaves the field at the value shown, and the conditions of the logic
+ * read the value the move reached. The field keeps the value shown. At the original rate this is
+ * the field itself.
+ */
+static short EtherSlideLogical(short *field) {
+    short logical = x1_StepShownLogical(field);
+
+    x1_StepShownAgain(field);
+    return logical;
+}
+
 /* Returns the four-byte record of an ether id, or 0 when the id is outside 1..80. */
 unsigned char *x1_MenuEtherDataGet(int etherId) {
     unsigned char (*records)[4] = x1_MenuEtherDataBuf;
@@ -526,6 +541,10 @@ void x1_MenuEtherPasMain(void) {
     short slideTarget;
     int i;
 
+    /* A draw run draws the header as the last pass left it and sets none up. */
+    if (x1_StepDrawRun && pas->state != ETHER_BLOCK_RUN) {
+        return;
+    }
     for (i = 0; i < 6; i++) {
         tabLength[i] = x1_MenuPasLengthGet(msg_0_0036DC00[i]);
     }
@@ -667,6 +686,16 @@ void x1_MenuEtherInfoMain(void) {
     WindowDX *window;
     char *text;
 
+    /* A draw run draws the window with the help text of the last pass, the slide where the picture has
+     * reached, and reads no button. */
+    if (x1_StepDrawRun) {
+        if (screen->state == ETHER_BLOCK_RUN) {
+            targetY = ETHER_OFFSCREEN_BOTTOM;
+            x1_MoveSlide(&screen->window.y, &targetY, 3.0f);
+            x1_WindowDXMain(&screen->window);
+        }
+        return;
+    }
     switch (screen->state) {
     case ETHER_BLOCK_INIT:
         screen->work = ETHER_STYLE_WINDOW;
@@ -882,6 +911,18 @@ void x1_MenuEtherMenuMain(void) {
     short target[2];
     int i;
 
+    /* A draw run draws both windows as the last pass left them, their slides where the picture has reached. */
+    if (x1_StepDrawRun) {
+        if (work->state == ETHER_BLOCK_RUN) {
+            target[1] = ETHER_OFFSCREEN_RIGHT;
+            target[0] = ETHER_OFFSCREEN_RIGHT;
+            for (i = 0; i < 2; i++) {
+                x1_MoveSlide(&work->window[i].x, &target[i], 3.0f);
+                x1_WindowDXMain(&work->window[i]);
+            }
+        }
+        return;
+    }
     switch (work->state) {
     case ETHER_BLOCK_INIT:
         work->color = ETHER_STYLE_WINDOW;
@@ -989,6 +1030,11 @@ void x1_MenuEtherExMain(void) {
     int equippedSum;
     UnitOrgRecord *unit;
     char *messageColor;
+
+    /* A draw run draws the rows as the last pass left them and sets none up. */
+    if (x1_StepDrawRun && screen->state != ETHER_BLOCK_RUN) {
+        return;
+    }
     switch (screen->state) {
     case ETHER_BLOCK_INIT:
         screen->work = ETHER_STYLE_WINDOW;
@@ -1077,21 +1123,23 @@ void x1_MenuEtherExMain(void) {
         x1_eNumberMain(&renderWork->rows[i].number);
     }
 
-    equippedSum = 0;
-    messageColor = &msg01_4_0036DC30[0][1];
-    unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
-    for (i = 0; i < ETHER_SLOT_COUNT; i++) {
-        equippedSum += unit->etherId[i];
-    }
+    if (!x1_StepDrawRun) {
+        equippedSum = 0;
+        messageColor = &msg01_4_0036DC30[0][1];
+        unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+        for (i = 0; i < ETHER_SLOT_COUNT; i++) {
+            equippedSum += unit->etherId[i];
+        }
 
-    if (equippedSum == 0) {
-        messageColor[2] = ETHER_TINT_DIM;
-        messageColor[1] = ETHER_TINT_DIM;
-        messageColor[0] = ETHER_TINT_DIM;
-    } else {
-        messageColor[2] = ETHER_TINT_BRIGHT;
-        messageColor[1] = ETHER_TINT_BRIGHT;
-        messageColor[0] = ETHER_TINT_BRIGHT;
+        if (equippedSum == 0) {
+            messageColor[2] = ETHER_TINT_DIM;
+            messageColor[1] = ETHER_TINT_DIM;
+            messageColor[0] = ETHER_TINT_DIM;
+        } else {
+            messageColor[2] = ETHER_TINT_BRIGHT;
+            messageColor[1] = ETHER_TINT_BRIGHT;
+            messageColor[0] = ETHER_TINT_BRIGHT;
+        }
     }
     x1_MoveSlide(&screen->message.x, &messageTarget, 3.0f);
     x1_eMessageMain(&screen->message);
@@ -1111,6 +1159,10 @@ void x1_MenuEtherL1R1Main(void) {
     signed char *slideOffset;
     int i;
 
+    /* A draw run draws the marks as the last pass left them and sets none up. */
+    if (x1_StepDrawRun && self->state != ETHER_BLOCK_RUN) {
+        return;
+    }
     switch (self->state) {
     case ETHER_BLOCK_INIT:
         spriteIds = x1_etherL1R1SpriteTable[0];
@@ -1141,14 +1193,16 @@ void x1_MenuEtherL1R1Main(void) {
         if (menuState == ETHER_STATE_COMMAND) {
             target[0] = 8;
             target[1] = 475;
-            if (x1_PadData[0].pressed & PAD_L1) {
-                self->slideOffset[0] = -ETHER_ARROW_KICK;
-            } else if (x1_PadData[0].pressed & PAD_R1) {
-                self->slideOffset[1] = ETHER_ARROW_KICK;
+            if (!x1_StepDrawRun) {
+                if (x1_PadData[0].pressed & PAD_L1) {
+                    self->slideOffset[0] = -ETHER_ARROW_KICK;
+                } else if (x1_PadData[0].pressed & PAD_R1) {
+                    self->slideOffset[1] = ETHER_ARROW_KICK;
+                }
             }
         }
 
-        {
+        if (!x1_StepDrawRun) {
             EtherL1R1SlideStep step = x1_etherL1R1SlideTable[0];
 
             for (i = 0; i < 2; i++) {
@@ -1159,8 +1213,17 @@ void x1_MenuEtherL1R1Main(void) {
         }
 
         for (i = 0; i < 2; i++) {
-            x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
-            self->sprite[i].x = self->sprite[i].x + slideOffset[i];
+            if (x1_StepDrawRun) {
+                x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
+            } else {
+                /* The offset belongs to the position that the mark moves to, so the picture
+                 * moves from the position before the pass to the one with the offset. */
+                short from = x1_StepShownLogical(&self->sprite[i].x);
+
+                x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
+                x1_StepShownMove(&self->sprite[i].x, from,
+                                 (short)(x1_StepShownLogical(&self->sprite[i].x) + slideOffset[i]));
+            }
             x1_eSpriteMain(&self->sprite[i]);
         }
     }
@@ -1178,6 +1241,10 @@ void x1_MenuEtherStatusMain(void) {
     short targetPanelX[8];
     int i;
 
+    /* A draw run draws the windows as the last pass left them and sets none up. */
+    if (x1_StepDrawRun && screen->header.state != ETHER_BLOCK_RUN) {
+        return;
+    }
     switch (screen->header.state) {
     case ETHER_BLOCK_INIT:
         screen->header.color = ETHER_STYLE_STATUS;
@@ -1234,8 +1301,8 @@ void x1_MenuEtherStatusMain(void) {
             targetPanelX[i] = 0;
         }
 
-        /* Slide targets for the windows, by menu state. */
-        switch (x1_MenuWork.state) {
+        /* Slide targets for the windows, by menu state. A draw run changes none of them. */
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.state) {
         case ETHER_STATE_CHARACTER:
             if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
                 screen->header.active = 1;
@@ -1329,17 +1396,24 @@ void x1_MenuEtherStatusMain(void) {
 
         /* Move each window toward its target, then draw it. */
         for (i = 0; i < x1_MenuWork.partyCount; i++) {
-            if (screen->header.verticalFirst == 0) {
+            if (x1_StepDrawRun) {
+                /* Every field the last pass moved, at the part reached. */
                 x1_MoveSlide(&screen->window[i].width, &targetWidth[i], 3.0f);
                 x1_MoveSlide(&screen->window[i].height, &targetHeight[i], 3.0f);
                 x1_MoveSlide(&screen->panel[i].offsetX, &targetPanelX[i], 3.0f);
                 x1_MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
-                if (screen->window[i].x == targetX[i]) {
+                x1_MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
+            } else if (screen->header.verticalFirst == 0) {
+                x1_MoveSlide(&screen->window[i].width, &targetWidth[i], 3.0f);
+                x1_MoveSlide(&screen->window[i].height, &targetHeight[i], 3.0f);
+                x1_MoveSlide(&screen->panel[i].offsetX, &targetPanelX[i], 3.0f);
+                x1_MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
+                if (EtherSlideLogical(&screen->window[i].x) == targetX[i]) {
                     x1_MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
                 }
             } else {
                 x1_MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
-                if (screen->window[i].y == targetY[i]) {
+                if (EtherSlideLogical(&screen->window[i].y) == targetY[i]) {
                     x1_MoveSlide(&screen->window[i].width, &targetWidth[i], 3.0f);
                     x1_MoveSlide(&screen->panel[i].offsetX, &targetPanelX[i], 3.0f);
                     x1_MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
@@ -1371,6 +1445,10 @@ void x1_MenuEtherStatusMain2(void) {
     int i;
 
     if (x1_MenuWork.state == ETHER_STATE_EXIT) {
+        return;
+    }
+    /* A draw run draws the windows as the last pass left them and sets none up. */
+    if (x1_StepDrawRun && screen->state != ETHER_BLOCK_RUN) {
         return;
     }
     switch (screen->state) {
@@ -1431,8 +1509,8 @@ void x1_MenuEtherStatusMain2(void) {
             targetX[i] = -272;
             targetY[i] = i * 104 + 64;
         }
-        /* Target list layout for the menu state. */
-        switch (x1_MenuWork.state) {
+        /* Target list layout for the menu state. A draw run changes none of it. */
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.state) {
         case ETHER_STATE_USE_LIST:
             screen->active = 1;
             screen->drawFrame = 1;
@@ -1570,13 +1648,15 @@ void x1_MenuEtherStatusMain2(void) {
             targetY[x1_MenuWork.targetCursor] = 96;
             break;
         default:
-            screen->scrollOffset = 0;
-            screen->visibleRow = 0;
-            screen->targetInitialized = 0;
-            if (screen->window[0].x == targetX[0]) {
-                screen->drawFrame = 0;
+            if (!x1_StepDrawRun) {
+                screen->scrollOffset = 0;
+                screen->visibleRow = 0;
+                screen->targetInitialized = 0;
+                if (screen->window[0].x == targetX[0]) {
+                    screen->drawFrame = 0;
+                }
+                screen->listMode = 0;
             }
-            screen->listMode = 0;
             break;
         }
 
@@ -1601,7 +1681,7 @@ void x1_MenuEtherStatusMain2(void) {
             short *xTarget = &targetX[i];
 
             x1_MoveSlide(&screen->window[i].x, xTarget, 3.0f);
-            if (screen->window[i].x == *xTarget) {
+            if (x1_StepDrawRun || EtherSlideLogical(&screen->window[i].x) == *xTarget) {
                 x1_MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
             }
             {
@@ -1644,7 +1724,9 @@ void x1_MenuEtherStatusMain2(void) {
                 count = 3;
             }
 
-            if (screen->multiCursor == count - 1) {
+            if (x1_StepDrawRun) {
+                /* The cursor stays on the window of the last pass. */
+            } else if (screen->multiCursor == count - 1) {
                 screen->multiCursor = 0;
             } else {
                 screen->multiCursor++;
@@ -1681,6 +1763,10 @@ void x1_MenuEtherListMain(void) {
     EtherMenuListsWork *screen = x1_MenuEtherList;
     int i;
 
+    /* A draw run draws the lists as the last pass left them and sets none up. */
+    if (x1_StepDrawRun && screen->state != ETHER_BLOCK_RUN) {
+        return;
+    }
     switch (screen->state) {
     case ETHER_BLOCK_INIT:
         screen->work = ETHER_STYLE_LIST;
@@ -1715,7 +1801,8 @@ void x1_MenuEtherListMain(void) {
         targetX[1] = -262;
         targetX[0] = -262;
     }
-    switch (x1_MenuWork.state) {
+    /* A draw run changes none of what the menu state sets up. */
+    switch (x1_StepDrawRun ? -1 : x1_MenuWork.state) {
     case ETHER_STATE_USE_LIST:
         if ((x1_MenuWork.flags & MENU_FLAG_ENTER) && screen->configured == 0) {
             WindowSPCursor *window = &screen->window[0];
@@ -1829,7 +1916,11 @@ void x1_MenuEtherListMain(void) {
     }
         /* fall through */
     case ETHER_STATE_TRANSFER_DONE: targetX[1] = 10; break;
-    default: screen->configured = 0; break;
+    default:
+        if (!x1_StepDrawRun) {
+            screen->configured = 0;
+        }
+        break;
     }
     for (i = 0; i < 2; i++) {
         x1_MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
@@ -1876,6 +1967,10 @@ void x1_MenuEtherListMain2(void) {
     short targetY;
     int i;
 
+    /* A draw run draws the result window as the last pass left it and sets none up. */
+    if (x1_StepDrawRun && screen->state != ETHER_BLOCK_RUN) {
+        return;
+    }
     switch (screen->state) {
     case ETHER_BLOCK_INIT:
         screen->work = ETHER_STYLE_LIST;
@@ -1919,8 +2014,8 @@ void x1_MenuEtherListMain2(void) {
         targetX = ETHER_OFFSCREEN_RIGHT;
         targetY = 144;
     }
-    /* Slide target and text for the menu state. */
-    switch (x1_MenuWork.state) {
+    /* Slide target and text for the menu state. A draw run changes none of it. */
+    switch (x1_StepDrawRun ? -1 : x1_MenuWork.state) {
     case ETHER_STATE_EVOLVE_SLOT:
         if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
             unsigned char *slotEthers;
@@ -1983,11 +2078,15 @@ void x1_MenuEtherListMain2(void) {
         targetX = 272;
         targetY = 144;
         break;
-    default: screen->x1_cursor.state = 0; break;
+    default:
+        if (!x1_StepDrawRun) {
+            screen->x1_cursor.state = 0;
+        }
+        break;
     }
 
     x1_MoveSlide(&window->x, &targetX, 3.0f);
-    if (window->x == targetX) {
+    if (x1_StepDrawRun || EtherSlideLogical(&window->x) == targetX) {
         x1_MoveSlide(&screen->window.y, &targetY, 3.0f);
     }
     x1_WindowDXMain(window);
@@ -2179,7 +2278,7 @@ const char x1_etherTreePath[32] = "data\\endou\\ether\\etree.bin";
  * work blocks after it and builds the party list; every later call advances
  * the MenuWork.state machine and runs the sub-screens.
  */
-void x1_MenuEther(void) {
+static void MenuEtherStep(void) {
     if (x1_MenuWork.state == 0) {
         unsigned char *heap;
         PartyAttackPosition *slot;
@@ -2816,6 +2915,37 @@ void x1_MenuEther(void) {
         break;
 
     case ETHER_STATE_EXIT: x1_ChangeTopLevel(0); break;
+    }
+}
+
+/*
+ * 1 while the ether menu can run as a draw run (main/step_loop.h): in every state once its
+ * sub-screens, the tree and the list windows are set up. The sub-screens, the ether tree and the list
+ * windows change no state in a draw run, and the state machine does not run in one.
+ */
+int x1_MenuEtherDrawable(void) {
+    if (x1_MenuWork.state == 0 || x1_MenuWork.state == ETHER_STATE_EXIT) {
+        return 0;
+    }
+    if (x1_MenuEtherPas == 0 || x1_MenuEtherInfo == 0 || x1_MenuEtherStatus == 0 || x1_MenuEtherStatus2 == 0 ||
+        x1_MenuEtherMenu == 0 || x1_MenuEtherList == 0 || x1_MenuEtherList2 == 0 || x1_MenuEtherEx == 0 ||
+        x1_MenuEtherL1R1 == 0) {
+        return 0;
+    }
+    if (x1_MenuEtherPas->state != ETHER_BLOCK_RUN || x1_MenuEtherInfo->state != ETHER_BLOCK_RUN ||
+        x1_MenuEtherStatus->header.state != ETHER_BLOCK_RUN || x1_MenuEtherStatus2->state != ETHER_BLOCK_RUN ||
+        x1_MenuEtherMenu->state != ETHER_BLOCK_RUN || x1_MenuEtherList->state != ETHER_BLOCK_RUN ||
+        x1_MenuEtherList2->state != ETHER_BLOCK_RUN || x1_MenuEtherEx->state != ETHER_BLOCK_RUN ||
+        x1_MenuEtherL1R1->state != ETHER_BLOCK_RUN) {
+        return 0;
+    }
+    return 1;
+}
+
+void x1_MenuEther(void) {
+    /* A draw run (main/step_loop.h) draws what the last pass left and steps nothing. */
+    if (!x1_StepDrawRun) {
+        MenuEtherStep();
     }
     /* Run the sub-screens for this frame. */
     x1_EtherTreeMain();

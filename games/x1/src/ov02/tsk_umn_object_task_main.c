@@ -10,6 +10,7 @@
 #include "main/game_snap_shot.h"
 #include "main/look_at_player.h"
 #include "main/menu_model.h"
+#include "main/menu_pages_draw.h"
 #include "main/res_get_path.h"
 #include "main/vibration.h"
 #include "main/party.h"
@@ -70,6 +71,14 @@ extern void x1_xglRenderClearDepth(void);
 extern void x1_GameCFSoundMenuPurge(int flag);
 extern void x1_GameCFSoundMenuReload(void);
 extern const UmnLightTable x1_objectLightTable;
+extern XglTaskScheduler *x1_MenuModelTask;
+/* Each says whether the task its file runs can be drawn on a draw run (main/step_loop.h). */
+int x1_UmnTopMenuDrawable(void);
+int x1_UmnBgCubeDrawable(void);
+int x1_UmnPluginDrawable(void);
+int x1_UmnSimulationDrawable(void);
+int x1_UmnDataBaseDrawable(void);
+int x1_UmnMailDrawable(void);
 
 /*
  * The frame copies of the original: endPrintDirectFrameCopy copied one picture buffer to
@@ -91,6 +100,13 @@ int x1_tskUmnObjectTaskMain(XglTaskPrefix *base) {
     UmnObjectTask *task = (UmnObjectTask *)base;
     UmnObjectTaskWorker worker = task->worker;
 
+    /* A draw run (main/step_loop.h) draws the tasks that run: it starts and ends none and
+     * checks no mode. */
+    if (x1_StepDrawRun) {
+        if (task->state == UMN_TASK_RUN)
+            worker(task, task->data);
+        return 0;
+    }
     if (x1_UmnWork.mode == UMN_MODE_NONE)
         task->state = UMN_TASK_END;
 
@@ -202,6 +218,46 @@ static void UmnInit(void) {
     x1_UmnWorkEnd = next + UMN_EVENT_TEXT_BUFFER_SIZE;
 }
 
+/* 1 when the umn scheduler has tasks and every one of them runs: none starts or ends in a
+ * draw run (main/step_loop.h). */
+static int UmnTasksRunning(void) {
+    const XglTaskPrefix *task;
+    int found = 0;
+
+    if (x1_umn_task == 0) {
+        return 0;
+    }
+    for (task = x1_umn_task->active_head; task != 0; task = task->next) {
+        if (task->callback != x1_tskUmnObjectTaskMain || ((const UmnObjectTask *)task)->state != UMN_TASK_RUN) {
+            return 0;
+        }
+        found = 1;
+    }
+    return found;
+}
+
+/*
+ * Whether the screen can draw on a frame without a pass (main/step_loop.h): every screen of
+ * the terminal, with its tasks and the background cube running, and no menu model that
+ * cannot be drawn. Each screen says which of its own states it can draw.
+ */
+static int UmnDrawable(void) {
+    int screen;
+
+    if (x1_UmnSimulationNo != 0 || x1_UmnInterface2 == 0 || !x1_UmnBgCubeDrawable()) {
+        return 0;
+    }
+    switch (x1_UmnWork.mode) {
+    case UMN_MODE_TOP_MENU: screen = x1_UmnTopMenuDrawable(); break;
+    case UMN_MODE_MAIL: screen = UmnTasksRunning() && x1_UmnMailDrawable(); break;
+    case UMN_MODE_DATA_BASE: screen = UmnTasksRunning() && x1_UmnDataBaseDrawable(); break;
+    case UMN_MODE_SIMULATION: screen = UmnTasksRunning() && x1_UmnSimulationDrawable(); break;
+    case UMN_MODE_PLUGIN: screen = UmnTasksRunning() && x1_UmnPluginDrawable(); break;
+    default: screen = 0; break;
+    }
+    return screen && x1_MenuTasksDrawable();
+}
+
 /*
  * Top-level UMN loop: runs the current mode each frame until the mode is cleared, then
  * tears the menu models down.
@@ -228,26 +284,49 @@ void x1_UmnMain(void) {
     UmnFirstLoad();
 
     /* Per frame: run the current mode, then update the UI, the tasks and the menu model. One
-     * pass per logic frame, run at once for a press (main/step_loop.h). */
+     * pass per logic frame, run at once for a press (main/step_loop.h). A screen that draws
+     * without its logic runs on the frames between passes as a draw run. */
     for (;;) {
-        if (!x1_StepPassBegin(&umnPass)) {
+        int run = x1_StepPassBegin(&umnPass);
+
+        x1_StepPassDrawable(&umnPass, UmnDrawable());
+        if (!run && !x1_StepDrawRun) {
             x1_StepPassEnd(&umnPass);
             continue;
         }
-        x1_GameSnapShotCheck();
-        switch (x1_UmnWork.mode) {
-        case UMN_MODE_TOP_MENU: x1_UmnTopMenu(); break;
-        case UMN_MODE_MAIL: x1_UmnMail(0); break;
-        case UMN_MODE_DATA_BASE: x1_UmnDataBase(); break;
-        case UMN_MODE_SIMULATION: x1_UmnSimulation(); break;
-        case UMN_MODE_PLUGIN: x1_UmnPlugin(); break;
-        default: x1_UmnChangeTopLevel(UMN_MODE_TOP_MENU); break;
+        if (run)
+            x1_GameSnapShotCheck();
+        if (x1_StepDrawRun) {
+            /* The screens that UmnDrawable accepts. */
+            switch (x1_UmnWork.mode) {
+            case UMN_MODE_TOP_MENU: x1_UmnTopMenu(); break;
+            case UMN_MODE_MAIL: x1_UmnMail(0); break;
+            case UMN_MODE_DATA_BASE: x1_UmnDataBase(); break;
+            case UMN_MODE_SIMULATION: (void)x1_UmnSimulation(); break;
+            case UMN_MODE_PLUGIN: x1_UmnPlugin(); break;
+            default: break;
+            }
+        } else {
+            switch (x1_UmnWork.mode) {
+            case UMN_MODE_TOP_MENU: x1_UmnTopMenu(); break;
+            case UMN_MODE_MAIL: x1_UmnMail(0); break;
+            case UMN_MODE_DATA_BASE: x1_UmnDataBase(); break;
+            case UMN_MODE_SIMULATION: x1_UmnSimulation(); break;
+            case UMN_MODE_PLUGIN: x1_UmnPlugin(); break;
+            default: x1_UmnChangeTopLevel(UMN_MODE_TOP_MENU); break;
+            }
         }
 
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_UmnInterface2Main();
         x1_xglTaskExecute(x1_task_xmx);
-        x1_MenuModelMain();
+        if (x1_StepDrawRun) {
+            /* The menu models enter their actors again with the pose of the last pass. Their
+             * loader, which a pass runs with them, has no part in a draw run. */
+            x1_xglTaskExecute(x1_MenuModelTask);
+        } else {
+            x1_MenuModelMain();
+        }
         x1_xglTaskExecute(x1_umn_task);
         x1_StepPassEnd(&umnPass);
 
@@ -330,18 +409,28 @@ void x1_UmnMain2(int menuId) {
         X1StepPass mailPass = X1_STEP_PASS_INIT;
 
         do {
-            if (!x1_StepPassBegin(&mailPass)) {
+            int run = x1_StepPassBegin(&mailPass);
+
+            x1_StepPassDrawable(&mailPass, UmnDrawable());
+            if (!run && !x1_StepDrawRun) {
                 x1_StepPassEnd(&mailPass);
                 continue;
             }
-            x1_GameSnapShotCheck();
+            if (run) {
+                x1_GameSnapShotCheck();
+            }
             x1_UmnMail(menuId);
             x1_UmnInterface2Main();
             x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
             x1_xglTaskExecute(x1_task_xmx);
-            x1_MenuModelMain();
+            if (x1_StepDrawRun) {
+                x1_xglTaskExecute(x1_MenuModelTask);
+            } else {
+                x1_MenuModelMain();
+            }
             x1_xglTaskExecute(x1_umn_task);
-            x1_VibrationEngine();
+            if (!x1_StepDrawRun)
+                x1_VibrationEngine();
             x1_StepPassEnd(&mailPass);
         } while (x1_UmnWork.mode == UMN_MODE_MAIL);
         x1_StepPassLeave(&mailPass);

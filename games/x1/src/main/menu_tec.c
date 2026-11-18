@@ -1,4 +1,6 @@
 #include "common.h"
+#include "main/step_loop.h"
+#include "main/menu_pages_draw.h"
 #include "main/e_battle_win_open.h"
 #include "main/e_message.h"
 #include "main/menu_top_command_check.h"
@@ -566,6 +568,9 @@ void x1_MenuTecPasMain(void) {
     short slideTarget;
     int i;
 
+    /* A draw run (main/step_loop.h) only draws a window that is built. */
+    if (x1_StepDrawRun && pas->state != MENU_TEC_WIDGET_RUN)
+        return;
     for (i = 0; i < MENU_TEC_MENU_ENTRIES; i++)
         tabLength[i] = x1_MenuPasLengthGet(msg_0_0036DC68[i]);
 
@@ -700,6 +705,8 @@ void x1_MenuTecInfoMain(void) {
     unsigned char wait;
     MenuTecInfoWork *work = *workSlot;
 
+    if (x1_StepDrawRun && work->state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (work->state) {
     case MENU_TEC_WIDGET_INIT:
         work->color = MENU_TEC_DRAW_KEY;
@@ -722,14 +729,16 @@ void x1_MenuTecInfoMain(void) {
         work->state = MENU_TEC_WIDGET_RUN;
     case MENU_TEC_WIDGET_RUN:
         targetY = 386;
-        if (work->showCharacterHelp == 0) {
+        if (x1_StepDrawRun) {
+            /* A draw run reads no button and keeps the help text of the last pass. */
+        } else if (work->showCharacterHelp == 0) {
             if (x1_PadData.half_2a & PAD_CIRCLE)
                 work->showCharacterHelp = 1;
         } else if (x1_PadData.mappedRepeat != 0) {
             work->showCharacterHelp = 0;
         }
         /* Pick the help line for the current menu state. */
-        switch (x1_MenuWork.menu_state[3]) {
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_CHARACTER:
             x1_eMessageCpy(work->message, characterHelp[0]);
             if (work->showCharacterHelp && x1_MenuWork.characterHelp != 0) {
@@ -882,6 +891,8 @@ void x1_MenuTecMenuMain(void) {
     short target[2];
     int i;
 
+    if (x1_StepDrawRun && work->state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (work->state) {
     case MENU_TEC_WIDGET_INIT: {
         work->color = MENU_TEC_DRAW_KEY;
@@ -921,7 +932,7 @@ void x1_MenuTecMenuMain(void) {
         /* fallthrough */
     case MENU_TEC_WIDGET_RUN:
         target[0] = target[1] = MENU_TEC_X_HIDDEN_RIGHT;
-        switch (x1_MenuWork.menu_state[3]) {
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_MENU:
             if (x1_MenuWork.resetFlags & MENU_TEC_FLAG_STATE_ENTERED) {
                 work->window[0].x = MENU_TEC_X_HIDDEN_RIGHT;
@@ -955,6 +966,8 @@ void x1_MenuTecExMain(void) {
     MenuTecExWork *work = x1_MenuTecEx;
     int i;
 
+    if (x1_StepDrawRun && work->state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (work->state) {
     case MENU_TEC_WIDGET_INIT: {
         const char **labelWords = msg00_3_0036DC88;
@@ -990,7 +1003,7 @@ void x1_MenuTecExMain(void) {
         short target[1];
 
         target[0] = -256;
-        switch (x1_MenuWork.menu_state[3]) {
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_MENU:
         case MENU_TEC_STATE_SET_SLOT:
         case MENU_TEC_STATE_SET_LIST:
@@ -1022,11 +1035,19 @@ void x1_MenuTecExMain(void) {
  * Runs the L1 and R1 sprites: builds them on first call, slides them in for the
  * menu state, and offsets each one while its shoulder button is held.
  */
+/* The slide of each sprite in the last pass: where it started, where it ended and where the pass
+ * left the sprite with its offset (main/step_loop.h). */
+static short tecL1R1Logical[2];
+static short tecL1R1From[2];
+static short tecL1R1To[2];
+
 void x1_MenuTecL1R1Main(void) {
     MenuTecL1R1Work *self = x1_MenuTecL1R1;
     signed char *slideOffset;
     int i;
 
+    if (x1_StepDrawRun && self->state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (self->state) {
     case MENU_TEC_WIDGET_INIT: {
         MenuTecL1R1SpriteIds spriteIds = {{0x112, 0x110}};
@@ -1042,6 +1063,11 @@ void x1_MenuTecL1R1Main(void) {
         slideOffset = self->slideOffset;
         self->slideOffset[1] = 0;
         self->slideOffset[0] = 0;
+        for (i = 0; i < 2; i++) {
+            tecL1R1Logical[i] = self->sprite[i].x;
+            tecL1R1From[i] = self->sprite[i].x;
+            tecL1R1To[i] = self->sprite[i].x;
+        }
         i = 2;
         self->state = i;
         break;
@@ -1058,7 +1084,9 @@ void x1_MenuTecL1R1Main(void) {
         if (x1_MenuWork.menu_state[3] == MENU_TEC_STATE_MENU) {
             target[0] = 8;
             target[1] = 475;
-            if (x1_PadData.half_2a & PAD_L1) {
+            if (x1_StepDrawRun) {
+                /* A draw run reads no button. */
+            } else if (x1_PadData.half_2a & PAD_L1) {
                 self->slideOffset[0] = -6;
             } else if (x1_PadData.half_2a & PAD_R1) {
                 self->slideOffset[1] = 6;
@@ -1068,16 +1096,34 @@ void x1_MenuTecL1R1Main(void) {
         {
             MenuTecL1R1SlideStep step = {{1, -1}};
 
-            for (i = 0; i < 2; i++) {
+            for (i = 0; i < 2 && !x1_StepDrawRun; i++) {
                 if (self->slideOffset[i] != 0) {
                     self->slideOffset[i] = self->slideOffset[i] + step.side[i];
                 }
             }
         }
 
+        /*
+         * The offset stays in the sprite's own position from one pass to the next, so the slide is
+         * kept apart from it: the pass slides from the position it left (tecL1R1Logical), keeps the
+         * step it made, and the sprite is drawn at the part of that step that the picture has
+         * reached, with the offset. A draw run draws the same step again.
+         */
         for (i = 0; i < 2; i++) {
-            x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
-            self->sprite[i].x = self->sprite[i].x + slideOffset[i];
+            short shown;
+
+            if (x1_StepDrawRun) {
+                shown = (short)x1_StepBetween(tecL1R1From[i], tecL1R1To[i], x1_StepDrawReached);
+                self->sprite[i].x = shown + slideOffset[i];
+            } else {
+                self->sprite[i].x = tecL1R1Logical[i];
+                tecL1R1From[i] = self->sprite[i].x;
+                x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
+                shown = self->sprite[i].x;
+                tecL1R1To[i] = x1_StepShownLogical(&self->sprite[i].x);
+                tecL1R1Logical[i] = tecL1R1To[i] + slideOffset[i];
+                self->sprite[i].x = shown + slideOffset[i];
+            }
             x1_eSpriteMain(&self->sprite[i]);
         }
     }
@@ -1088,6 +1134,16 @@ void x1_MenuTecL1R1Main(void) {
  * lays them out for the current menu state and moves the cursor to the
  * selected member.
  */
+/* The position that a slide of this pass moves a field to, which the field shows only where the
+ * picture has reached. The field keeps its value shown. */
+static short tecLogical(short *field) {
+    short shown = *field;
+    short logical = x1_StepShownLogical(field);
+
+    *field = shown;
+    return logical;
+}
+
 void x1_MenuTecStatusMain(void) {
     MenuTecStatusWork *work = x1_MenuTecStatus;
     short targetX[8];
@@ -1097,6 +1153,8 @@ void x1_MenuTecStatusMain(void) {
     short targetDetail[8];
     int i;
 
+    if (x1_StepDrawRun && work->header.state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (work->header.state) {
     case MENU_TEC_WIDGET_INIT:
         work->header.color = MENU_TEC_DRAW_KEY_STATUS;
@@ -1145,7 +1203,7 @@ void x1_MenuTecStatusMain(void) {
             targetHeight[i] = 82;
             targetDetail[i] = 0;
         }
-        switch (x1_MenuWork.menu_state[3]) {
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_CHARACTER:
             if (x1_MenuWork.resetFlags & 1) {
                 work->header.mode = 1;
@@ -1206,16 +1264,23 @@ void x1_MenuTecStatusMain(void) {
         }
         /* Slide each window toward its target, horizontally or vertically first. */
         for (i = 0; i < x1_MenuWork.rosterCount; i++) {
-            if (!work->header.verticalFirst) {
+            if (x1_StepDrawRun) {
+                /* A draw run shows again what the last pass moved. */
+                x1_StepShownAgain(&work->window[i].width);
+                x1_StepShownAgain(&work->window[i].height);
+                x1_StepShownAgain(&work->detail[i].offsetX);
+                x1_StepShownAgain(&work->window[i].x);
+                x1_StepShownAgain(&work->window[i].y);
+            } else if (!work->header.verticalFirst) {
                 x1_MoveSlide(&work->window[i].width, &targetWidth[i], 3.0f);
                 x1_MoveSlide(&work->window[i].height, &targetHeight[i], 3.0f);
                 x1_MoveSlide(&work->detail[i].offsetX, &targetDetail[i], 3.0f);
                 x1_MoveSlide(&work->window[i].x, &targetX[i], 3.0f);
-                if (work->window[i].x == targetX[i])
+                if (tecLogical(&work->window[i].x) == targetX[i])
                     x1_MoveSlide(&work->window[i].y, &targetY[i], 3.0f);
             } else {
                 x1_MoveSlide(&work->window[i].y, &targetY[i], 3.0f);
-                if (work->window[i].y == targetY[i]) {
+                if (tecLogical(&work->window[i].y) == targetY[i]) {
                     x1_MoveSlide(&work->window[i].width, &targetWidth[i], 3.0f);
                     x1_MoveSlide(&work->detail[i].offsetX, &targetDetail[i], 3.0f);
                     x1_MoveSlide(&work->window[i].x, &targetX[i], 3.0f);
@@ -1245,6 +1310,8 @@ void x1_MenuTecListMain(void) {
     MenuTecListWork *work = x1_MenuTecList;
     unsigned char state = work->state;
 
+    if (x1_StepDrawRun && state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (state) {
     case MENU_TEC_WIDGET_INIT:
         work->color = MENU_TEC_DRAW_KEY_LIST;
@@ -1266,7 +1333,8 @@ void x1_MenuTecListMain(void) {
             target[0] = MENU_TEC_X_HIDDEN_RIGHT;
         else
             target[0] = -224;
-        switch (x1_MenuWork.menu_state[3]) {
+        /* A draw run changes no state: the list is drawn as the last pass left it. */
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_SET_SLOT:
             if (x1_MenuWork.resetFlags & 1) {
                 if (!work->valid) {
@@ -1325,7 +1393,10 @@ void x1_MenuTecListMain(void) {
         case MENU_TEC_STATE_UPGRADE_ROW:
         case MENU_TEC_STATE_UPGRADE_CONFIRM:
         case MENU_TEC_STATE_UPGRADE_DONE: target[0] = 32; break;
-        default: work->valid = 0; break;
+        default:
+            if (!x1_StepDrawRun)
+                work->valid = 0;
+            break;
         }
         x1_MoveSlide(&work->window.x, target, 3.0f);
         x1_WindowSPMain(&work->window);
@@ -1384,6 +1455,8 @@ void x1_MenuTecListMain2(void) {
     short targetY[8];
     short targetDetail;
 
+    if (x1_StepDrawRun && work->state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (work->state) {
     case MENU_TEC_WIDGET_INIT:
         work->color = MENU_TEC_DRAW_KEY_LIST;
@@ -1468,7 +1541,7 @@ void x1_MenuTecListMain2(void) {
             targetY[i] = i * 68 + 192;
         }
         targetDetail = -304;
-        switch (x1_MenuWork.menu_state[3]) {
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_MENU:
             targetX[1] = 0;
             targetX[0] = 0;
@@ -1497,7 +1570,10 @@ void x1_MenuTecListMain2(void) {
             subMenuTecListChange(work);
             break;
         }
-        default: work->x1_cursor.state = 0; break;
+        default:
+            if (!x1_StepDrawRun)
+                work->x1_cursor.state = 0;
+            break;
         }
         /* Slide the rows, then place their markers, names and icons inside them. */
         for (i = 0; i < 2; i++) {
@@ -1657,6 +1733,8 @@ void x1_MenuTecSetWinMain(void) {
     short slide;
     int j;
 
+    if (x1_StepDrawRun && work->state != MENU_TEC_WIDGET_RUN)
+        return;
     switch (work->state) {
     case MENU_TEC_WIDGET_INIT:
         work->color = MENU_TEC_DRAW_KEY_LIST;
@@ -1694,7 +1772,7 @@ void x1_MenuTecSetWinMain(void) {
         /* fallthrough */
     case MENU_TEC_WIDGET_RUN:
         slide = MENU_TEC_X_HIDDEN_RIGHT;
-        switch (x1_MenuWork.menu_state[3]) {
+        switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_SET_LIST:
             if (x1_MenuWork.resetFlags & 1) {
                 work->x1_cursor.state = 0;
@@ -1723,7 +1801,10 @@ void x1_MenuTecSetWinMain(void) {
             subListChange(work);
             slide = 264;
             break;
-        default: work->x1_cursor.state = 0; break;
+        default:
+            if (!x1_StepDrawRun)
+                work->x1_cursor.state = 0;
+            break;
         }
         x1_MoveSlide(&work->window.x, &slide, 3.0f);
         x1_WindowDXMain(&work->window);
@@ -1874,6 +1955,25 @@ void x1_MenuTecListMake01(void) {
 }
 
 /*
+ * 1 while the technique menu can run as a draw run (main/step_loop.h): its windows are built and
+ * it is past its first call and before its last. Every state in between draws from the state of
+ * the last pass alone.
+ */
+int x1_MenuTecDrawable(void) {
+    if (x1_MenuWork.menu_state[3] == MENU_TEC_STATE_INIT || x1_MenuWork.menu_state[3] == MENU_TEC_STATE_DONE)
+        return 0;
+    if (x1_MenuTecPas == 0 || x1_MenuTecInfo == 0 || x1_MenuTecStatus == 0 || x1_MenuTecMenu == 0 ||
+        x1_MenuTecList == 0 || x1_MenuTecSetWin == 0 || x1_MenuTecList2 == 0 || x1_MenuTecEx == 0 ||
+        x1_MenuTecL1R1 == 0)
+        return 0;
+    return x1_MenuTecPas->state == MENU_TEC_WIDGET_RUN && x1_MenuTecInfo->state == MENU_TEC_WIDGET_RUN &&
+           x1_MenuTecStatus->header.state == MENU_TEC_WIDGET_RUN && x1_MenuTecMenu->state == MENU_TEC_WIDGET_RUN &&
+           x1_MenuTecList->state == MENU_TEC_WIDGET_RUN && x1_MenuTecSetWin->state == MENU_TEC_WIDGET_RUN &&
+           x1_MenuTecList2->state == MENU_TEC_WIDGET_RUN && x1_MenuTecEx->state == MENU_TEC_WIDGET_RUN &&
+           x1_MenuTecL1R1->state == MENU_TEC_WIDGET_RUN;
+}
+
+/*
  * Runs the technique menu for one frame. The first call loads the tech data
  * and carves the sub-window work buffers from the heap. Each frame then handles
  * the input of the current state, and the sub-windows are updated last.
@@ -1893,7 +1993,7 @@ void x1_MenuTec(void) {
     int canImprove[3];
 
     /* First call: carve each sub-window's work buffer from the heap and fill the roster. */
-    if (x1_MenuWork.menu_state[3] == MENU_TEC_STATE_INIT) {
+    if (!x1_StepDrawRun && x1_MenuWork.menu_state[3] == MENU_TEC_STATE_INIT) {
         MenuTecPasWork *pas;
         MenuTecInfoWork *info;
         MenuTecStatusWork *status;
@@ -1968,16 +2068,18 @@ void x1_MenuTec(void) {
         }
     }
     /* A changed state sets resetFlags bit 0 for one frame, so the state can reset itself. */
-    if (x1_MenuWork.menu_state[3] != x1_MenuWork.nextState) {
+    if (x1_StepDrawRun) {
+        /* A draw run (main/step_loop.h) changes no state and reads no button. */
+    } else if (x1_MenuWork.menu_state[3] != x1_MenuWork.nextState) {
         x1_MenuWork.menu_state[3] = x1_MenuWork.nextState;
         x1_MenuWork.resetFlags |= 1;
     } else {
         x1_MenuWork.resetFlags &= 0xfe;
     }
-    if (x1_MenuWork.inputDelay != 0)
+    if (!x1_StepDrawRun && x1_MenuWork.inputDelay != 0)
         x1_MenuWork.inputDelay--;
     /* Input for the current state. Each case sets nextState to change state. */
-    switch (x1_MenuWork.menu_state[3]) {
+    switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
     case MENU_TEC_STATE_CHARACTER:
         if (x1_MenuWork.resetFlags & 1) {
             x1_MenuWork.listCursor = 0;
@@ -2259,7 +2361,8 @@ void x1_MenuTec(void) {
     x1_MenuTecListMain2();
     x1_MenuTecExMain();
     x1_MenuTecL1R1Main();
-    x1_MenuWork.resetFlags |= 2;
+    if (!x1_StepDrawRun)
+        x1_MenuWork.resetFlags |= 2;
     x1_xglFontDebugPrintf(0, 64, x1_tecLabel);
     x1_xglFontDebugPrintf(0, 80, x1_msFormat, x1_MenuWork.listCursor);
     x1_xglFontDebugPrintf(0, 88, x1_sliFormat, x1_MenuWork.mode);

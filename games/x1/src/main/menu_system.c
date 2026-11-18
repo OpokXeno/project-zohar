@@ -6,6 +6,8 @@
 #include "main/window_tex_load.h"
 #include "main/menu_top_command_check.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
+#include "main/menu_pages_draw.h"
 #include "main/menu_system.h"
 #include "main/end_print.h"
 #include "main/menu_model.h"
@@ -312,7 +314,11 @@ void x1_MenuSystemInfoMain(void) {
     case MENU_SYSTEM_STATE_VIBRATION:
     case MENU_SYSTEM_STATE_CURSOR_MEMORY:
     case MENU_SYSTEM_STATE_DEFAULT:
-    case MENU_SYSTEM_STATE_HDD: x1_eMessageCpy(info->text, messageTable.messages[x1_MenuWork.messageIndex]); break;
+    case MENU_SYSTEM_STATE_HDD:
+        /* A draw run shows the text the last pass copied. */
+        if (!x1_StepDrawRun)
+            x1_eMessageCpy(info->text, messageTable.messages[x1_MenuWork.messageIndex]);
+        break;
     default: targetY = 512; break;
     }
     x1_MoveSlide(&info->window.y, &targetY, 3.0f);
@@ -424,7 +430,7 @@ void x1_MenuSystemMenuMain(void) {
     switch (x1_MenuWork.state) {
     case MENU_SYSTEM_STATE_LIST: titleTarget = 48; break;
     case MENU_SYSTEM_STATE_SOUND_OUTPUT:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
+        if (!x1_StepDrawRun && (unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
             menu->choiceWindow.height = 54;
             menu->choiceLabel[0].text = msg01_2_0036DD20[0];
             menu->choiceLabel[1].text = msg01_2_0036DD20[1];
@@ -437,7 +443,7 @@ void x1_MenuSystemMenuMain(void) {
     case MENU_SYSTEM_STATE_VIBRATION:
     case MENU_SYSTEM_STATE_CURSOR_MEMORY:
     case MENU_SYSTEM_STATE_HDD:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
+        if (!x1_StepDrawRun && (unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
             menu->choiceWindow.height = 54;
             menu->choiceLabel[0].text = msg02_3_0036DD28[0];
             menu->choiceLabel[1].text = msg02_3_0036DD28[1];
@@ -533,196 +539,199 @@ void x1_subMenuSystemMain(void) {
     int padModes[2];
     int hddModes[2];
 
-    if (x1_MenuWork.state != x1_MenuWork.nextState) {
-        x1_MenuWork.state = x1_MenuWork.nextState;
-        x1_MenuWork.flags |= MENU_FLAG_ENTER;
-    } else {
-        x1_MenuWork.flags &= ~MENU_FLAG_ENTER;
-    }
-    if (x1_MenuWork.inputDelay != 0)
-        x1_MenuWork.inputDelay--;
+    /* A draw run (main/step_loop.h) draws the blocks as the last pass left them and changes nothing. */
+    if (!x1_StepDrawRun) {
+        if (x1_MenuWork.state != x1_MenuWork.nextState) {
+            x1_MenuWork.state = x1_MenuWork.nextState;
+            x1_MenuWork.flags |= MENU_FLAG_ENTER;
+        } else {
+            x1_MenuWork.flags &= ~MENU_FLAG_ENTER;
+        }
+        if (x1_MenuWork.inputDelay != 0)
+            x1_MenuWork.inputDelay--;
 
-    /* Pad input of the current state; each choice sets nextState. */
-    switch (x1_MenuWork.state) {
-    case MENU_SYSTEM_STATE_LIST:
-        if (x1_MenuWork.inputDelay == 0) {
-            signed char previousSelection = x1_MenuWork.messageIndex;
-            int selection = x1_MenuSelectMove(previousSelection, MENU_SYSTEM_OPTION_COUNT, 0);
-            x1_MenuWork.messageIndex = selection;
-            if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD)
-                x1_MenuWork.messageIndex = selection + (selection - previousSelection);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                __builtin_memcpy(optionStates, x1_optionStateTable, sizeof(optionStates));
-                if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_MONITOR) {
-                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-                    x1_MenuModelMemorySet(0);
-                    x1_xglSleep();
-                    x1_tyaDisplaySetting(TYA_DISPLAY_ADJUST);
-                } else if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0) {
-                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
-                } else if (optionStates[x1_MenuWork.messageIndex] != 0) {
-                    x1_MenuWork.nextState = optionStates[x1_MenuWork.messageIndex];
-                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+        /* Pad input of the current state; each choice sets nextState. */
+        switch (x1_MenuWork.state) {
+        case MENU_SYSTEM_STATE_LIST:
+            if (x1_MenuWork.inputDelay == 0) {
+                signed char previousSelection = x1_MenuWork.messageIndex;
+                int selection = x1_MenuSelectMove(previousSelection, MENU_SYSTEM_OPTION_COUNT, 0);
+                x1_MenuWork.messageIndex = selection;
+                if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD)
+                    x1_MenuWork.messageIndex = selection + (selection - previousSelection);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    __builtin_memcpy(optionStates, x1_optionStateTable, sizeof(optionStates));
+                    if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_MONITOR) {
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_MenuModelMemorySet(0);
+                        x1_xglSleep();
+                        x1_tyaDisplaySetting(TYA_DISPLAY_ADJUST);
+                    } else if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0) {
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
+                    } else if (optionStates[x1_MenuWork.messageIndex] != 0) {
+                        x1_MenuWork.nextState = optionStates[x1_MenuWork.messageIndex];
+                        x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                    }
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_CLOSE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_CLOSE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            }
-        }
-        break;
-    case MENU_SYSTEM_STATE_SOUND_OUTPUT:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.choiceIndex = 0;
-        if (x1_MenuWork.inputDelay != 0)
             break;
-        {
-            x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                __builtin_memcpy(outputModes, x1_outputModeTable, sizeof(outputModes));
-                x1_SsdSetOutputMode(outputModes[x1_MenuWork.choiceIndex]);
-                x1_SaveData[SAVE_DATA_SOUND_OUTPUT] = outputModes[x1_MenuWork.choiceIndex];
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
-                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-            }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            }
-        }
-        break;
-    case MENU_SYSTEM_STATE_RADAR:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.choiceIndex = 0;
-        if (x1_MenuWork.inputDelay != 0)
-            break;
-        {
-            x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                PartyDataPrefix *party;
-                __builtin_memcpy(displayModes, x1_displayModeTable, sizeof(displayModes));
-                x1_PartyRadarDispSet(displayModes[x1_MenuWork.choiceIndex]);
-                party = x1_PartyDataGet();
-                x1_MenuWork.displayMode = party->radar_disp ^ 1;
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-            }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            }
-        }
-        break;
-    case MENU_SYSTEM_STATE_VIBRATION:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.choiceIndex = 0;
-        if (x1_MenuWork.inputDelay != 0)
-            break;
-        {
-            x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                __builtin_memcpy(vibrationModes, x1_vibrationModeTable, sizeof(vibrationModes));
-                x1_PadData[0].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
-                x1_SaveData[SAVE_DATA_VIBRATION] = vibrationModes[x1_MenuWork.choiceIndex];
-                x1_PadData[1].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
-                x1_MenuWork.radarMode = vibrationModes[x1_MenuWork.choiceIndex];
-                if (vibrationModes[x1_MenuWork.choiceIndex] == 0)
-                    x1_MenuBibrationSet(0, 1, MENU_SYSTEM_VIBRATION_TEST_STRENGTH, MENU_SYSTEM_VIBRATION_TEST_DURATION);
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-            }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            }
-        }
-        break;
-    case MENU_SYSTEM_STATE_CURSOR_MEMORY:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.choiceIndex = 0;
-        if (x1_MenuWork.inputDelay != 0)
-            break;
-        {
-            x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                __builtin_memcpy(padModes, x1_padModeTable, sizeof(padModes));
-                x1_SaveData[SAVE_DATA_CURSOR_MEMORY] = padModes[x1_MenuWork.choiceIndex];
-                x1_MenuWork.padMode = padModes[x1_MenuWork.choiceIndex];
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-            }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            }
-        }
-        break;
-    case MENU_SYSTEM_STATE_DEFAULT:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.choiceIndex = 0;
-        if (x1_MenuWork.inputDelay != 0)
-            break;
-        {
-            x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                if (x1_MenuWork.choiceIndex == 0) {
-                    x1_MenuSystemInitSet();
+        case MENU_SYSTEM_STATE_SOUND_OUTPUT:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.choiceIndex = 0;
+            if (x1_MenuWork.inputDelay != 0)
+                break;
+            {
+                x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    __builtin_memcpy(outputModes, x1_outputModeTable, sizeof(outputModes));
+                    x1_SsdSetOutputMode(outputModes[x1_MenuWork.choiceIndex]);
+                    x1_SaveData[SAVE_DATA_SOUND_OUTPUT] = outputModes[x1_MenuWork.choiceIndex];
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
-                } else {
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                     x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                     x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
-            }
-        }
-        break;
-    case MENU_SYSTEM_STATE_HDD:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.choiceIndex = 0;
-        if (x1_MenuWork.inputDelay != 0)
             break;
-        {
-            x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData[0].pressed & PAD_CIRCLE) {
-                __builtin_memcpy(hddModes, x1_hddModeTable, sizeof(hddModes));
-                x1_SaveData[SAVE_DATA_HDD] = hddModes[x1_MenuWork.choiceIndex] ^ 1;
-                x1_xglHddActivate(hddModes[x1_MenuWork.choiceIndex]);
-                x1_MenuWork.hddActive = x1_SaveData[SAVE_DATA_HDD];
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+        case MENU_SYSTEM_STATE_RADAR:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.choiceIndex = 0;
+            if (x1_MenuWork.inputDelay != 0)
+                break;
+            {
+                x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    PartyDataPrefix *party;
+                    __builtin_memcpy(displayModes, x1_displayModeTable, sizeof(displayModes));
+                    x1_PartyRadarDispSet(displayModes[x1_MenuWork.choiceIndex]);
+                    party = x1_PartyDataGet();
+                    x1_MenuWork.displayMode = party->radar_disp ^ 1;
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                }
             }
-            if (x1_PadData[0].pressed & PAD_CROSS) {
-                x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
-                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
-                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+            break;
+        case MENU_SYSTEM_STATE_VIBRATION:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.choiceIndex = 0;
+            if (x1_MenuWork.inputDelay != 0)
+                break;
+            {
+                x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    __builtin_memcpy(vibrationModes, x1_vibrationModeTable, sizeof(vibrationModes));
+                    x1_PadData[0].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
+                    x1_SaveData[SAVE_DATA_VIBRATION] = vibrationModes[x1_MenuWork.choiceIndex];
+                    x1_PadData[1].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
+                    x1_MenuWork.radarMode = vibrationModes[x1_MenuWork.choiceIndex];
+                    if (vibrationModes[x1_MenuWork.choiceIndex] == 0)
+                        x1_MenuBibrationSet(0, 1, MENU_SYSTEM_VIBRATION_TEST_STRENGTH, MENU_SYSTEM_VIBRATION_TEST_DURATION);
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                }
             }
+            break;
+        case MENU_SYSTEM_STATE_CURSOR_MEMORY:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.choiceIndex = 0;
+            if (x1_MenuWork.inputDelay != 0)
+                break;
+            {
+                x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    __builtin_memcpy(padModes, x1_padModeTable, sizeof(padModes));
+                    x1_SaveData[SAVE_DATA_CURSOR_MEMORY] = padModes[x1_MenuWork.choiceIndex];
+                    x1_MenuWork.padMode = padModes[x1_MenuWork.choiceIndex];
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                }
+            }
+            break;
+        case MENU_SYSTEM_STATE_DEFAULT:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.choiceIndex = 0;
+            if (x1_MenuWork.inputDelay != 0)
+                break;
+            {
+                x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    if (x1_MenuWork.choiceIndex == 0) {
+                        x1_MenuSystemInitSet();
+                        x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                        x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                    } else {
+                        x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                        x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                        x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                    }
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                }
+            }
+            break;
+        case MENU_SYSTEM_STATE_HDD:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.choiceIndex = 0;
+            if (x1_MenuWork.inputDelay != 0)
+                break;
+            {
+                x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
+                    __builtin_memcpy(hddModes, x1_hddModeTable, sizeof(hddModes));
+                    x1_SaveData[SAVE_DATA_HDD] = hddModes[x1_MenuWork.choiceIndex] ^ 1;
+                    x1_xglHddActivate(hddModes[x1_MenuWork.choiceIndex]);
+                    x1_MenuWork.hddActive = x1_SaveData[SAVE_DATA_HDD];
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                }
+                if (x1_PadData[0].pressed & PAD_CROSS) {
+                    x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
+                    x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                }
+            }
+            break;
+        /* Waits for the close delay, then moves to the done state. */
+        case MENU_SYSTEM_STATE_CLOSE:
+            if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
+                x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CLOSE;
+            if (x1_MenuWork.inputDelay == 0)
+                x1_MenuWork.nextState = MENU_SYSTEM_STATE_DONE;
+            break;
         }
-        break;
-    /* Waits for the close delay, then moves to the done state. */
-    case MENU_SYSTEM_STATE_CLOSE:
-        if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER))
-            x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CLOSE;
-        if (x1_MenuWork.inputDelay == 0)
-            x1_MenuWork.nextState = MENU_SYSTEM_STATE_DONE;
-        break;
     }
     x1_MenuSystemPasMain();
     x1_MenuSystemInfoMain();
@@ -764,9 +773,24 @@ void x1_subMenuSystemInit(unsigned char *workEnd) {
     }
 }
 
+/* 1 while the options screen runs its list and option states: a draw run (main/step_loop.h) can
+ * draw its blocks. The display adjust screen runs inside a pass with its own loop, so no draw run
+ * happens while it is open. */
+int x1_MenuSystemDrawable(void) {
+    return x1_MenuWork.menuState == MENU_SYSTEM_TASK_RUN && x1_MenuWork.state != MENU_SYSTEM_STATE_DONE &&
+           x1_MenuSystemPas != 0 && x1_MenuSystemPas->state == MENU_SYSTEM_BLOCK_RUN && x1_MenuSystemInfo != 0 &&
+           x1_MenuSystemInfo->state == MENU_SYSTEM_BLOCK_RUN && x1_MenuSystemMenu != 0 &&
+           x1_MenuSystemMenu->state == MENU_SYSTEM_BLOCK_RUN;
+}
+
 /* Runs the options menu task: init, one main step per frame, then leaves to
- * the top level. */
+ * the top level. A draw run only draws. */
 void x1_MenuSystem(void) {
+    if (x1_StepDrawRun) {
+        if (x1_MenuSystemDrawable())
+            x1_subMenuSystemMain();
+        return;
+    }
     switch (x1_MenuWork.menuState) {
         /* Both completion paths share this do { } while (0) scope. */
         do {

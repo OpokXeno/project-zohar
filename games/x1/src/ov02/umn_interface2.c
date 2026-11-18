@@ -4,6 +4,7 @@
  * that was shown before.
  */
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/xgl_2.h"
 #include "main/xgl_camera.h"
@@ -78,6 +79,10 @@ extern const UmnBgCubeLights x1_bgCubeLightTable;
 extern const UmnIf2Coordinates x1_backdropQuadXTable;
 extern const UmnIf2Coordinates x1_backdropQuadYTable;
 
+/* The cube's turn before the last pass: the picture shows it between this and the turn
+ * after the pass. */
+static float umnBgCubeFrom[3];
+
 /*
  * Task callback for the background cube: runs the INIT/RUN/END state machine,
  * then builds the cube's matrix and submits its lights and model.
@@ -96,11 +101,17 @@ int x1_tskUmnBgCubeMain(XglTaskPrefix *task_opaque) {
     StudioCamera *camera;
     int i;
 
+    float shown[3];
+
+    /* A draw run (main/step_loop.h) draws the cube as the last pass left it, turned to the
+     * part of the step that the picture has reached. It starts and ends nothing. */
+    if (x1_StepDrawRun && task->state != UMN_BG_CUBE_RUN)
+        return 0;
     /* Ends the cube task when UmnWork.mode is UMN_MODE_NONE. */
-    if (x1_UmnWork.mode == UMN_MODE_NONE)
+    if (!x1_StepDrawRun && x1_UmnWork.mode == UMN_MODE_NONE)
         task->state = UMN_BG_CUBE_END;
 
-    switch (task->state) {
+    switch (x1_StepDrawRun ? -1 : task->state) {
     case UMN_BG_CUBE_INIT:
         task->state = UMN_BG_CUBE_RUN;
         task->enabled = 1;
@@ -122,8 +133,10 @@ int x1_tskUmnBgCubeMain(XglTaskPrefix *task_opaque) {
         scale->v.x = 7.5f;
         /* fall through */
     case UMN_BG_CUBE_RUN:
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < 3; i++) {
+            umnBgCubeFrom[i] = rotation->f[i];
             rotation->f[i] += 0.001f;
+        }
         break;
     case UMN_BG_CUBE_END: x1_xglTaskWaitRemove(task_opaque); return 0;
     }
@@ -135,9 +148,11 @@ int x1_tskUmnBgCubeMain(XglTaskPrefix *task_opaque) {
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackScale(scale->f);
     x1_xglMatrixStackTrans(position->f);
-    x1_xglMatrixStackRotZ(rotation->v.z);
-    x1_xglMatrixStackRotY(rotation->v.y);
-    x1_xglMatrixStackRotX(rotation->v.x);
+    for (i = 0; i < 3; i++)
+        shown[i] = x1_StepBetweenF(umnBgCubeFrom[i], rotation->f[i], x1_StepDrawReached);
+    x1_xglMatrixStackRotZ(shown[2]);
+    x1_xglMatrixStackRotY(shown[1]);
+    x1_xglMatrixStackRotX(shown[0]);
     x1_xglMatrixStackSave(matrix);
     lights = x1_bgCubeLightTable;
     x1_xglLightIntensityAmbient(&work, &lights.v[0].quadword);
@@ -155,6 +170,23 @@ int x1_tskUmnBgCubeMain(XglTaskPrefix *task_opaque) {
     x1_nmlModelEntry((NmlModel *)task->model);
     X1_KEY_OWNER_END();
     return 0;
+}
+
+int x1_UmnBgCubeDrawable(void);
+
+/* 1 while the cube is the only task of task_xmx and it runs: a draw run can draw it. */
+int x1_UmnBgCubeDrawable(void) {
+    XglTaskPrefix *task;
+    int found = 0;
+
+    if (x1_task_xmx == 0)
+        return 0;
+    for (task = x1_task_xmx->active_head; task != 0; task = task->next) {
+        if (task->callback != x1_tskUmnBgCubeMain || ((UmnBgCubeMainTask *)task)->state != UMN_BG_CUBE_RUN)
+            return 0;
+        found = 1;
+    }
+    return found;
 }
 
 /*
@@ -254,16 +286,37 @@ static void DrawUmnInterface2(FontDrawCursor *x1_cursor, void *argument) {
     zr_2d_fan(x1_cursor->frame, vertices, UMN_IF2_VERTEX_COUNT);
 }
 
-/* Fades both intensity counters and draws the backdrop while either is still nonzero. */
+/* Fades both intensity counters and draws the backdrop while either is still nonzero. The
+ * picture shows the counters between their values before and after the last step
+ * (main/step_loop.h): a draw run changes nothing. */
 void x1_UmnInterface2Main(void) {
-    if (x1_UmnInterface2->intensity_a != 0) {
-        x1_UmnInterface2->intensity_a -= UMN_IF2_FADE_STEP_A;
+    static unsigned char fromA;
+    static unsigned char fromB;
+    static UmnInterface2State shown;
+    int intensityA;
+    int intensityB;
+
+    if (!x1_StepDrawRun) {
+        fromA = x1_UmnInterface2->intensity_a;
+        fromB = x1_UmnInterface2->intensity_b;
+        if (x1_UmnInterface2->intensity_a != 0) {
+            x1_UmnInterface2->intensity_a -= UMN_IF2_FADE_STEP_A;
+        }
+        if (x1_UmnInterface2->intensity_b != 0) {
+            x1_UmnInterface2->intensity_b -= UMN_IF2_FADE_STEP_B;
+        }
     }
-    if (x1_UmnInterface2->intensity_b != 0) {
-        x1_UmnInterface2->intensity_b -= UMN_IF2_FADE_STEP_B;
-    }
-    if (x1_UmnInterface2->intensity_a != 0 || x1_UmnInterface2->intensity_b != 0) {
-        x1_xglFontPrintExtFunc(UMN_IF2_ORDER, DrawUmnInterface2, x1_UmnInterface2);
+    intensityA = x1_StepBetween(fromA, x1_UmnInterface2->intensity_a, x1_StepDrawReached);
+    intensityB = x1_StepBetween(fromB, x1_UmnInterface2->intensity_b, x1_StepDrawReached);
+    if (intensityA != 0 || intensityB != 0) {
+        if (x1_StepDrawReached >= 1.0f) {
+            x1_xglFontPrintExtFunc(UMN_IF2_ORDER, DrawUmnInterface2, x1_UmnInterface2);
+        } else {
+            shown = *x1_UmnInterface2;
+            shown.intensity_a = (unsigned char)intensityA;
+            shown.intensity_b = (unsigned char)intensityB;
+            x1_xglFontPrintExtFunc(UMN_IF2_ORDER, DrawUmnInterface2, &shown);
+        }
     }
 }
 
