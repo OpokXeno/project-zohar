@@ -11,7 +11,7 @@ int x1_step_audit_mode(void) {
     if (mode < 0) {
         const char *value = getenv("X1_STEP_AUDIT");
 
-        mode = value == 0 ? 0 : value[0] == '2' ? 2 : 1;
+        mode = value == 0 ? 0 : value[0] == '2' ? 2 : value[0] == '3' ? 3 : 1;
     }
     return mode;
 }
@@ -55,4 +55,8 @@ void x1_step_audit_matrices(int actor, const char *model, int parent, const size
     for (i = 0; i < count; i++)
         fprintf(stderr, " %zu", joints[i]);
     fprintf(stderr, ": the first at word %zu, %g -> %g\n", word, (double)old_value, (double)new_value);
+}
+
+void x1_step_audit_jump(int actor, int tick, float squared_move) {
+    fprintf(stderr, "step jump: %d %d %g\n", actor, tick, (double)squared_move);
 }

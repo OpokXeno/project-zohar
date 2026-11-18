@@ -9,7 +9,7 @@
 
 #include <stddef.h>
 
-/* 0 off, 1 or 2 as above. */
+/* 0 off, 1 or 2 as above, 3 for the report of the largest joint move of every drawn frame. */
 int x1_step_audit_mode(void);
 /* 1 while time is frozen between logic frames. */
 int x1_step_freeze(void);
@@ -21,5 +21,8 @@ void x1_step_audit_memory(size_t block_bytes, const char *model, size_t offset, 
 /* The joints of an actor whose drawn matrices differ: count indexes, then the first difference. */
 void x1_step_audit_matrices(int actor, const char *model, int parent, const size_t *joints, int count, size_t word,
                             float old_value, float new_value);
+
+/* The largest squared move of a joint against its root in a drawn frame, and the actor it is in. */
+void x1_step_audit_jump(int actor, int tick, float squared_move);
 
 #endif

@@ -591,21 +591,29 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
  * The moment of a motion that a picture shows. The update of a logic frame produces the pose of
  * the clock's frame, and the picture of that logic frame's end shows it beside the positions of
  * that end. A picture that shows the part `reached` of the logic frame (0 to 1) shows the
- * motion that much short of it: frame - speed * (1 - reached), taken round a loop's seam. At
- * reached 1 it is the clock's frame itself.
+ * motion on its way there: from the frame of the logic frame before, `from`, by the clock's
+ * speed, and no further than the motion's limits (a loop that starts over has its end on that
+ * way). At reached 1 it is the clock's frame itself. A motion that the logic frame before did
+ * not play has no way to show, and shows its frame.
  */
-static float ACT_poseMoment(float frame, float speed, float reached, unsigned int clockFlags, float reverseLimit,
+static float ACT_poseMoment(float frame, float from, float speed, float reached, int continuing, float reverseLimit,
                             float forwardLimit) {
     float moment;
 
-    if (reached == 1.0f) {
+    if (reached == 1.0f || !continuing) {
         return frame;
     }
-    moment = frame - speed * (1.0f - reached);
-    if (speed >= 0.0f && moment < reverseLimit) {
-        moment = (clockFlags & 8) && forwardLimit > reverseLimit ? forwardLimit - (reverseLimit - moment) : reverseLimit;
-    } else if (speed < 0.0f && moment > forwardLimit) {
-        moment = (clockFlags & 8) && forwardLimit > reverseLimit ? reverseLimit + (moment - forwardLimit) : forwardLimit;
+    if ((speed >= 0.0f && frame >= from) || (speed < 0.0f && frame <= from)) {
+        /* The clock went on: the way is the stretch between its two frames. */
+        return from + (frame - from) * reached;
+    }
+    /* The clock started over: the way runs on to the limit it passed. */
+    moment = from + speed * reached;
+    if (moment > forwardLimit) {
+        moment = forwardLimit;
+    }
+    if (moment < reverseLimit) {
+        moment = reverseLimit;
     }
     return moment;
 }
@@ -619,12 +627,18 @@ typedef struct ActorPoseRecord {
     unsigned int animFlags;
     float frame;
     float reverseLimit, forwardLimit;
+    float from;           /* the frame of the logic frame before */
+    unsigned char continuing;
+    unsigned int serial;  /* the logic frame that wrote the record */
+    void *motion;         /* the motion data that the update played */
     float speed;
     void *animData;
     Vector4 rootTranslation;
 } ActorPoseRecord;
 
 static ActorPoseRecord sPoseRecords[ACTOR_COUNT];
+/* Counts the logic frames, to tell a record of the logic frame before from an older one. */
+static unsigned int sPoseSerial = 1;
 /* The actor table, under a name that the functions' own actor parameter does not hide. */
 static Actor *const sActors = x1_actor;
 
@@ -633,6 +647,7 @@ static Actor *const sActors = x1_actor;
 void x1_ACT_stepLogicFrame(void) {
     int index;
 
+    sPoseSerial++;
     for (index = 0; index < ACTOR_COUNT; index++) {
         if (sPoseRecords[index].posed) {
             sActors[index].rootTranslation = sPoseRecords[index].rootTranslation;
@@ -664,8 +679,8 @@ static void ACT_poseMotionSub(Actor *x1_actor, float reached) {
         record->posed = 1;
     }
     ACT_producePose(x1_actor, record->slotFlags, record->animFlags,
-                    ACT_poseMoment(record->frame, record->speed, reached, record->animFlags, record->reverseLimit,
-                                   record->forwardLimit),
+                    ACT_poseMoment(record->frame, record->from, record->speed, reached, record->continuing,
+                                   record->reverseLimit, record->forwardLimit),
                     0);
 }
 
@@ -719,6 +734,50 @@ void x1_ACT_stepAuditDraw(void) {
     static unsigned char reported[ACTOR_COUNT];
     int index;
 
+    if (x1_step_audit_mode() == 3) {
+        /* The check of jumps: how far any joint moved against its actor's root since the draw
+         * before. A pose that falls apart for a frame shows as a far larger move than the
+         * motion around it. The largest move of each drawn frame is reported. */
+        float largest = 0.0f;
+        int who = -1;
+
+        for (index = 0; index < ACTOR_COUNT; index++) {
+            Actor *actor = &sActors[index];
+            const float *now;
+            const float *before;
+            size_t size, joint;
+
+            if (actor->inUseId == 0 || actor->jointMatrices == 0) {
+                sizes[index] = 0;
+                continue;
+            }
+            now = (const float *)actor->jointMatrices;
+            size = zmem_block_size(now) - (size_t)((const unsigned char *)now - (const unsigned char *)zmem_block_base(now));
+            if (size > 64 * 128) {
+                size = 64 * 128;
+            }
+            if (sizes[index] == size) {
+                before = (const float *)copies[index];
+                for (joint = 1; joint * 64 + 64 <= size; joint++) {
+                    float dx = (now[joint * 16 + 12] - now[12]) - (before[joint * 16 + 12] - before[12]);
+                    float dy = (now[joint * 16 + 13] - now[13]) - (before[joint * 16 + 13] - before[13]);
+                    float dz = (now[joint * 16 + 14] - now[14]) - (before[joint * 16 + 14] - before[14]);
+                    float move = dx * dx + dy * dy + dz * dz;
+
+                    if (move > largest && move < 1.0e12f) {
+                        largest = move;
+                        who = index;
+                    }
+                }
+            } else {
+                copies[index] = (unsigned char *)realloc(copies[index], size);
+                sizes[index] = size;
+            }
+            memcpy(copies[index], now, size);
+        }
+        x1_step_audit_jump(who, x1_StepDrawTick, largest);
+        return;
+    }
     if (!x1_step_freeze()) {
         return;
     }
@@ -936,6 +995,19 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
     {
         /* The pose is produced from the clock as it stands before this update moves it. */
         ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
+        /* The motion goes on from the logic frame before when that one played the same data. */
+        record->continuing = record->serial + 1 == sPoseSerial && record->motion == animation->animData;
+        /* A clock that started over shows its way to the end only when it is the same stretch
+         * of the same motion that starts again: a loop. Anything else (another entry of the
+         * pack, other limits) has no way to show. */
+        if (record->continuing && ((slot->speed >= 0.0f && slot->frame < record->frame) ||
+                                   (slot->speed < 0.0f && slot->frame > record->frame))) {
+            record->continuing = (slot->flags & 8) != 0 && record->reverseLimit == slot->reverseLimit &&
+                                 record->forwardLimit == slot->forwardLimit;
+        }
+        record->from = record->frame;
+        record->serial = sPoseSerial;
+        record->motion = animation->animData;
         record->slotFlags = slotFlags;
         record->frame = slot->frame;
         record->speed = slot->speed;
@@ -944,8 +1016,8 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
         record->forwardLimit = slot->forwardLimit;
         /* The piece that starts the logic frame reaches its own length of it. */
         ACT_producePose(x1_actor, slotFlags, slot->flags,
-                        ACT_poseMoment(slot->frame, slot->speed, x1_Step.dt, slot->flags, slot->reverseLimit,
-                                       slot->forwardLimit),
+                        ACT_poseMoment(slot->frame, record->from, slot->speed, x1_Step.dt, record->continuing,
+                                       slot->reverseLimit, slot->forwardLimit),
                         (slotFlags & 0x10000) != 0);
         record->animData = animation->animData;
         record->posed = 0;
