@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "look.h"
 #include "main/look.h"
@@ -72,6 +73,8 @@ float x1_xglAsin(float value) {
 
 /* Moves *angle one step of limit toward zero; an angle within limit of zero becomes 0. */
 void x1_look_limit(float *angle, float limit) {
+    /* A step per logic frame, taken by the part of one since the pose before. */
+    limit *= x1_StepSince;
     if (__builtin_fabsf(*angle) < limit) {
         *angle = 0.0f;
         return;
@@ -87,6 +90,10 @@ void x1_look_limit(float *angle, float limit) {
 /* Moves *angle toward target by at most step; it snaps to target when within one step. */
 void x1_look_limit_add(float *angle, float target, float step) {
     float delta = *angle - target;
+
+    /* The steps are per logic frame, and the angles turn with every pose: a pose that follows
+     * the one before by a part of a logic frame turns by that part. */
+    step *= x1_StepSince;
 
     if (__builtin_fabsf(delta) < step) {
         *angle = target;
@@ -373,7 +380,10 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, Actor *x1_actor, int
                            s_aEyeIdling[eyes[side].frame][EYE_STEP]);
             x1_look_limit_add(&eyes[side].pitch, s_aEyeIdling[eyes[side].frame][EYE_PITCH],
                            s_aEyeIdling[eyes[side].frame][EYE_STEP]);
-            eyes[side].timer++;
+            /* The idle table counts logic frames. */
+            if (x1_Step.tick) {
+                eyes[side].timer++;
+            }
             if (eyes[side].timer >= (int)s_aEyeIdling[eyes[side].frame][EYE_DURATION]) {
                 eyes[side].timer = 0;
                 eyes[side].frame++;
