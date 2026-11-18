@@ -190,6 +190,13 @@ void x1_MMvStop(void) {
     }
 }
 
+/* Draws the movie's picture again without advancing it, on a frame that starts no logic frame. */
+void x1_MMvDrawAgain(void) {
+    if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
+        x1_movie_draw(&mvParams.movie, &mvParams.sprite);
+    }
+}
+
 int x1_MMvIsPlaying(void) {
     return (mvFlags_00A43720 >> MV_PLAYING_BIT) & 1;
 }

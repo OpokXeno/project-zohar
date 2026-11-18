@@ -18,6 +18,7 @@
 #include "x1_picture.h"
 #include "zohar/zr.h"
 #include "x1_text.h"
+#include "main/xgl_thread.h"
 
 /* The pad's direction bits: PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT. */
 #define PAD_DPAD_MASK 0xF000
@@ -302,6 +303,8 @@ static int mapHDist;
 static int menuResBat;
 static MenuBattleWin ethWin;
 static MenuBattleWin itmWin;
+/* The ether or the item window is open: the logic draws it, once per logic frame. */
+static int menuWinOpen;
 
 void x1_menuInitBat(void) {
     pMenuBat = 0;
@@ -408,6 +411,11 @@ void x1_menuCloseBat(void) {
 
 int x1_menuResultBat(void) {
     return menuResBat;
+}
+
+/* The ether or the item window is open. */
+int x1_menuWinOpenChk(void) {
+    return menuWinOpen;
 }
 
 int x1_menuOpenChkBat(void) {
@@ -548,7 +556,9 @@ void x1_menuBatObjDraw(ObjectTask *task) {
                     x1_menuStatSpriteRGB(packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F,
                                       table[menuSel].iconRow * 0x14, &col);
                 }
-            } else {
+            } else if (x1_StepDrawTick) {
+                /* The highlighted line's animation goes on once per logic frame: a frame that
+                 * starts none draws it as it stands. */
                 t = menuSelCnt + 1;
                 menuSelCnt = t;
                 if (t >= 4) {
@@ -561,7 +571,10 @@ void x1_menuBatObjDraw(ObjectTask *task) {
         i -= 1;
         anchor -= 4;
     } while (i >= 0);
-    x1_calcSpline(&sSp, &work->splinePoints[0], 2);
+    /* The lines fly in by one step of the spline per logic frame. */
+    if (x1_StepDrawTick) {
+        x1_calcSpline(&sSp, &work->splinePoints[0], 2);
+    }
 }
 
 extern int x1_dataItmBoxChk(int id);
@@ -701,6 +714,7 @@ void x1_menuOpenEth(BattleUnit *unit) {
     ethWin.commands = ethBw;
     ethWin.unk0C = 0;
     x1_eBattleWinOpen(&ethWin);
+    menuWinOpen = 1;
     x1_sndSysSePlay(7);
 }
 
@@ -708,6 +722,7 @@ void x1_eBattleWinClose(void *window);
 
 void x1_menuCloseEth(void) {
     x1_eBattleWinClose(&ethWin);
+    menuWinOpen = 0;
     x1_sndSysSePlay(8);
 }
 
@@ -795,11 +810,13 @@ void x1_menuOpenItm(BattleUnit *unit) {
     itmWin.commands = itmBw;
     itmWin.unk0C = 0;
     x1_eBattleWinOpen(&itmWin);
+    menuWinOpen = 1;
     x1_sndSysSePlay(7);
 }
 
 void x1_menuCloseItm(void) {
     x1_eBattleWinClose(&itmWin);
+    menuWinOpen = 0;
     x1_sndSysSePlay(8);
 }
 

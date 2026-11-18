@@ -10,6 +10,25 @@
 #include "quadword.h"
 #include "x1_vec.h"
 #include "m_ef_create_solb.h"
+#include "main/xgl_thread.h"
+
+extern float x1_MMathMakeRandom2PI(void);
+
+/*
+ * The random angle of a fiber of the trail. The draw runs on every drawn frame: on a frame that
+ * holds the start of a logic frame it takes the game's random number as the original's draw
+ * did, on the others a number of its own, so the game's sequence of random numbers advances
+ * once per logic frame.
+ */
+static float solbDrawRandom2PI(void) {
+    static unsigned int seed = 0x12345678u;
+
+    if (x1_StepDrawTick) {
+        return x1_MMathMakeRandom2PI();
+    }
+    seed = seed * 1103515245u + 12345u;
+    return (float)((seed >> 16) & 0x7fff) * 0.00019175344f;
+}
 
 #define SOLB_TRAIL_LENGTH 31
 #define SOLB_CONTROL_POINTS 4
@@ -322,7 +341,7 @@ static void fnSOLB_DP000(void *self, void *workArea) {
                     aim.y = x1_vec_sin(width);
                     aim.y = aim.y * 0.1f;
                 } else {
-                    width = x1_MMathMakeRandom2PI();
+                    width = solbDrawRandom2PI();
                     aim.x = x1_vec_cos(width);
                     aim.x = aim.x * 0.25f;
                     aim.y = x1_vec_sin(width);

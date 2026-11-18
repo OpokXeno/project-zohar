@@ -3719,6 +3719,8 @@ int x1_specNusumuProc(ScenarioBatExec *arg0, BattleUnit **arg1);
  * Per-frame step of the special-flow technique exec->tecId: waits for its
  * effect, summon or battle message. Returns nonzero once the flow is done.
  */
+static int specWinOpen;
+
 int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
     int summonId;
     int done = 0;
@@ -3729,6 +3731,7 @@ int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
         if (x1_dataPadRead(1) & (PAD_CIRCLE | PAD_CROSS)) {
             done = 1;
             x1_eBattleWinClose3();
+            specWinOpen = 0;
         }
         break;
     case 565:
@@ -4080,6 +4083,12 @@ void x1_specAnalyzeProc(BattleUnit *arg0) {
     w.item = temp[0x10] + (temp[0xD] << 8);
     w.rare_item = temp[0x11] + (temp[0xE] << 8);
     x1_eBattleWinOpen3(&w);
+    specWinOpen = 1;
+}
+
+/* The analysis window is open: the logic draws it, once per logic frame. */
+int x1_specWinOpenChk(void) {
+    return specWinOpen;
 }
 
 void x1_specEscapeProc(void) {
