@@ -349,8 +349,9 @@ typedef struct TCameraChannelSpan {
 
 static TCameraChannelSpan channelSpan[STUDIO_CAMERA_COUNT][4];
 
-/* Ticks of TCAMERA_update. */
+/* Ticks of TCAMERA_update, and the logic frame of the last one. */
 static unsigned int channelUpdate;
+static uint64_t channelLogicFrame = (uint64_t)-1;
 
 /* The parameter at which a channel samples on this piece. On the tick it also records the span. */
 static float TCameraChannelFrame(int cameraIndex, int channel, int mode, int tick, int frame) {
@@ -503,6 +504,7 @@ void x1_TCAMERA_update(void) {
     }
 
     channelUpdate++;
+    channelLogicFrame = x1_xglStepLogicFrame();
     radiansPerHalfTurn = 3.1415927f;
     for (cameraIndex = 0; cameraIndex < STUDIO_CAMERA_COUNT; cameraIndex++) {
         StudioCamera *studioCamera = x1_xglStudioGetCamera2(cameraIndex);
@@ -530,6 +532,10 @@ void x1_TCAMERA_update(void) {
 void x1_TCAMERA_piece(void) {
     int cameraIndex;
 
+    /* The spans are of the tick of this logic frame, or there is nothing to move along. */
+    if (channelLogicFrame != x1_xglStepLogicFrame()) {
+        return;
+    }
     for (cameraIndex = 0; cameraIndex < STUDIO_CAMERA_COUNT; cameraIndex++) {
         StudioCamera *studioCamera = x1_xglStudioGetCamera2(cameraIndex);
 

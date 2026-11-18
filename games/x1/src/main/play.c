@@ -126,6 +126,7 @@ void x1_PLAY_loadCamera(void) {}
  */
 static struct {
     const Play *play; /* the play sampled on the tick before, 0 for none */
+    uint64_t logic_frame; /* the logic frame of that tick */
     float from;
     float to;
 } playCamera;
@@ -157,7 +158,8 @@ static void PlayCameraMove(Play *play) {
 void x1_PLAY_cameraPiece(void) {
     Play *play = playControl;
 
-    if (play == 0 || play != playCamera.play || !x1_script_ptr_ok(play, sizeof(Play))) {
+    if (play == 0 || play != playCamera.play || playCamera.logic_frame != x1_xglStepLogicFrame() ||
+        !x1_script_ptr_ok(play, sizeof(Play))) {
         return;
     }
     if (!(play->flags & PLAY_FLAG_ENABLED) || play->cameraIndex < 0) {
@@ -214,6 +216,7 @@ void x1_PLAY_ctrl(void) {
             playCamera.play = play;
             playCamera.from = start_time;
             playCamera.to = current_time;
+            playCamera.logic_frame = x1_xglStepLogicFrame();
             PlayCameraMove(play);
         } else {
             playCamera.play = 0;

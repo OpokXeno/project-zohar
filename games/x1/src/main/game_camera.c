@@ -240,6 +240,24 @@ static float hokanDt = 1.0f;
 static int hokanTick = 1;
 static int offsetMove;
 
+/*
+ * The floor walkers of the look-at point and the camera position move from where they stood
+ * toward their goals, sliding along the camera floor, so walking again toward the same goal can
+ * end elsewhere. The walk of a logic frame therefore always starts from the walkers as the piece
+ * that starts the logic frame left them before it moved (walkersHead), and the last piece of the
+ * logic frame, which ends on the boundary, leaves the walkers where the original's single walk
+ * would.
+ */
+typedef struct CameraWalkers {
+    UnduParam look_at;
+    DoublewordAlignedVector4 look_at_position;
+    UnduParam position;
+    DoublewordAlignedVector4 position_position;
+} CameraWalkers;
+
+static CameraWalkers walkersHead;
+static uint64_t walkersHeadFrame = (uint64_t)-1; /* the logic frame they are of */
+
 #define CAMERA_OFFSET_STILL 0
 #define CAMERA_OFFSET_TO_ZERO 1
 #define CAMERA_OFFSET_TO_FACING 2
@@ -1044,6 +1062,23 @@ static void GameCameraDefocus(struct CameraWork *work) {
     x1_GameDefocusCheck();
 }
 
+/* Keeps the walkers as the piece that starts a logic frame leaves them before it moves. */
+static void CameraWalkersSave(void) {
+    walkersHead.look_at = CamLookAt;
+    walkersHead.look_at_position = CamLookAtPos;
+    walkersHead.position = CamPos;
+    walkersHead.position_position = CamPosPos;
+    walkersHeadFrame = x1_xglStepLogicFrame();
+}
+
+/* Puts the walkers back where the piece that started the logic frame left them before it moved. */
+static void CameraWalkersLoad(void) {
+    CamLookAt = walkersHead.look_at;
+    CamLookAtPos = walkersHead.look_at_position;
+    CamPos = walkersHead.position;
+    CamPosPos = walkersHead.position_position;
+}
+
 /*
  * The part of the camera update that runs on every piece: the offset smoothing chosen on the
  * piece that started the logic frame, the view routine of the mode, the defocus layers and fog.
@@ -1127,9 +1162,11 @@ void x1_GameCamera(void) {
     if (!tick) {
         work->definition = &x1_CfCameraDefine[x1_GameLoopState.camera_index];
         if ((x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_DISABLED) ||
-            x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF) {
+            x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF ||
+            walkersHeadFrame != x1_xglStepLogicFrame()) {
             return;
         }
+        CameraWalkersLoad();
         GameCameraMove(work);
         return;
     }
@@ -1290,6 +1327,7 @@ void x1_GameCamera(void) {
                                                                                  : CAMERA_OFFSET_STILL;
         }
     }
+    CameraWalkersSave();
     GameCameraMove(work);
     /* The camera went to its target at once this step: a cut, before the flag is cleared. */
     if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
