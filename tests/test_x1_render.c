@@ -71,6 +71,7 @@ void x1_xglFontFlush(void) {
     font_flushes++;
 }
 void x1_xglSendSePacket(void) {}
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {
     pad_reads++;
 }

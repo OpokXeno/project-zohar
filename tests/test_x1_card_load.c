@@ -118,6 +118,7 @@ static int script_state = -1;
 static int script_wait;
 static int scripting;
 
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {
     XglPadRecord *pad = &x1_PadData[0];
     int state;

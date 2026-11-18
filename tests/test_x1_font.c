@@ -73,6 +73,7 @@ int x1_nmlModelSendPacketChangeSignal(void) {
     return 0;
 }
 void x1_xglSendSePacket(void) {}
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {}
 void x1_xglPadInitial(void) {}
 void x1_xglStudioInit(void) {}

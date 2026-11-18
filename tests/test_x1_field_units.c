@@ -145,6 +145,7 @@ static int pad_press_frames;
 
 static void frame_hook(int hook_stage);
 
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {
     XglPadRecord *pad = &x1_PadData[0];
 

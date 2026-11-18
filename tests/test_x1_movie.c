@@ -273,6 +273,7 @@ int x1_nmlModelSendPacketChangeSignal(void) {
 }
 void x1_xglFontFlush(void) {}
 void x1_xglSendSePacket(void) {}
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {}
 void x1_xglStudioInit(void) {}
 void x1_xglStudioMainCameraInit(void) {}

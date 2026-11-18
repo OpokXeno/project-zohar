@@ -210,6 +210,7 @@ static PadAnswer answer_none(void) {
     return answer;
 }
 
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {
     XglPadRecord *pad = &x1_PadData[0];
     PadAnswer answer;

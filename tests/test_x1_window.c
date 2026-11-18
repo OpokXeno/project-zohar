@@ -91,6 +91,7 @@ int x1_nmlModelSendPacketChangeSignal(void) {
     return 0;
 }
 void x1_xglSendSePacket(void) {}
+void x1_xglPadFrameRead(void) {}
 void x1_xglPadRead(void) {}
 void x1_xglPadInitial(void) {}
 /* The message converter splits its tags with the tokenizer of main/js_init.c, which also
