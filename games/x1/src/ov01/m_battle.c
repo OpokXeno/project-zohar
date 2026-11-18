@@ -65,6 +65,22 @@ void x1_MBattleExec(void) {
     x1_MMv2Exec();
 }
 
+extern void x1_MCamShow(float reached);
+extern void x1_MMvDrawAgain(void);
+extern int x1_StepDrawTick;
+
+/*
+ * The battle's camera and movie on the picture of a frame: the camera as it is at the part
+ * reached of the logic frame, and the movie's picture again on a frame that starts no logic
+ * frame (MBattleExec advanced and drew it on the frame that started one).
+ */
+void x1_MBattleShow(float reached) {
+    x1_MCamShow(reached);
+    if (!x1_StepDrawTick) {
+        x1_MMvDrawAgain();
+    }
+}
+
 void x1_MBattlePause(short pause) {
     if (pause != 0) {
         batFlags |= MBATTLE_FLAG_PAUSED;

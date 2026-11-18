@@ -40,6 +40,7 @@ typedef struct {
     int owner;           /* the identity of the actor or unit it was begun for */
     StepState state;
     int marked;           /* the motion update has posed the actor */
+    float jump;           /* a move longer than this in one logic frame is shown at once, 0 for none */
     unsigned int live;    /* one bit per component that advances on the pieces */
     float theta;          /* the fraction of the logic frame reached */
     float start[STEP_COMPONENTS];
@@ -98,10 +99,11 @@ static float stepAt(const StepRecord *record, int index, float end, float theta)
     return record->start[index] + difference * theta;
 }
 
-/* The pieces of the field loop are running and the current one is shorter than a logic frame. */
+/* The pieces of the field loop or of the battle loop are running and the current one is shorter
+ * than a logic frame. */
 static int stepActive(void) {
-    return x1_Step.dt < 1.0f &&
-           (x1_GameLoopState.kind == GAME_MODE_CF_MAIN || x1_GameLoopState.kind == GAME_MODE_CF_EVENT);
+    return x1_Step.dt < 1.0f && (x1_GameLoopState.kind == GAME_MODE_CF_MAIN ||
+                                 x1_GameLoopState.kind == GAME_MODE_CF_EVENT || x1_GameLoopState.kind == GAME_MODE_BATTLE);
 }
 
 static void stepBegin(StepRecord *record, int owner, Vector4 *position, Vector4 *rotation, Vector4 *scale) {
@@ -114,6 +116,7 @@ static void stepBegin(StepRecord *record, int owner, Vector4 *position, Vector4 
     record->serial = sStepSerial;
     record->owner = owner;
     record->marked = 0;
+    record->jump = 0.0f;
     record->theta = x1_Step.dt;
     stepRead(record->start, position, rotation, scale);
 }
@@ -135,6 +138,17 @@ static void stepShow(StepRecord *record, int owner, Vector4 *position, Vector4 *
     if (!stepBegun(record) || record->owner != owner) {
         record->state = STEP_IDLE;
         return;
+    }
+    /* A placement far from where the actor stood is not a step: it shows at once. */
+    if (record->jump > 0.0f) {
+        float dx = position->x - record->start[0];
+        float dy = position->y - record->start[1];
+        float dz = position->z - record->start[2];
+
+        if (dx * dx + dy * dy + dz * dz > record->jump * record->jump) {
+            record->state = STEP_IDLE;
+            return;
+        }
     }
     record->live = 0;
     for (i = 0; i < STEP_COMPONENTS; i++) {
@@ -192,6 +206,18 @@ static void stepFinish(StepRecord *record, Vector4 *position, Vector4 *rotation,
 
 void x1_ActStepBegin(Actor *x1_actor) {
     stepBegin(&sActorStep[x1_actor->number], x1_actor->inUseId, &x1_actor->position, &x1_actor->rotation, &x1_actor->scale);
+}
+
+void x1_ActStepBeginAll(float jump) {
+    int i;
+
+    for (i = 0; i < ACTOR_COUNT; i++) {
+        if (x1_actor[i].inUseId == 0)
+            continue;
+        x1_ActStepBegin(&x1_actor[i]);
+        if (sActorStep[i].state == STEP_BEGUN && sActorStep[i].serial == sStepSerial)
+            sActorStep[i].jump = jump;
+    }
 }
 
 void x1_ActStepCancel(Actor *x1_actor) {

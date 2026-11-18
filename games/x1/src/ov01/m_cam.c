@@ -6,6 +6,7 @@
 #include "ov01/data_unit_org_get.h"
 #include "ov01/m_cam.h"
 #include "main/act_1.h"
+#include "main/xgl_thread.h"
 #include "quadword.h"
 #include "x1_vec.h"
 
@@ -148,6 +149,23 @@ enum CamFlag {
 static enum CamFlag camFlags;
 static MCamParameterStorage camParams;
 
+/*
+ * The camera between logic frames. Its moves advance once per logic frame (MCamExec), and the
+ * picture at the end of that logic frame shows where they got. A picture inside the logic frame
+ * shows each move that ran in it at its fraction of that step (MCamShow): the elapsed count
+ * less one plus the part of the logic frame reached, so the last step of a move that ended
+ * also shows its way. The shake keeps its value for the whole logic frame. What the logic reads
+ * (camParams) stays the logic's: the shown values go to the studio camera only.
+ */
+enum { CAM_SHOWN_COORD, CAM_SHOWN_TARGET, CAM_SHOWN_BANK, CAM_SHOWN_PERS, CAM_SHOWN_COUNT };
+static uint64_t camMoveFrame[CAM_SHOWN_COUNT]; /* the logic frame each move last ran in, plus one */
+static int camOutputValid;                     /* camOutput holds the output of the last MCamExec */
+static struct {
+    DoublewordVector4 position;
+    DoublewordVector4 rotation;
+    float fov;
+} camOutput;
+
 /* Original local labels are interior views in camParams, not extra storage. */
 #define camActorLengthFirst (camParams.actorLength[0])
 #define camActorLengthSecond (camParams.actorLength[1])
@@ -222,6 +240,10 @@ void x1_MCamExec(void) {
         MCamExec_Control();
         MCamExec_SetParams();
         MCamExec_DispParams();
+        camOutput.position = sysCam->position;
+        camOutput.rotation = sysCam->rotation;
+        camOutput.fov = sysCam->fov;
+        camOutputValid = 1;
     }
 }
 
@@ -252,6 +274,8 @@ int x1_MCamTakeControl(void) {
         return 0;
     }
     sysCam = x1_xglStudioGetCamera2(0);
+    camOutputValid = 0;
+    memset(camMoveFrame, 0, sizeof(camMoveFrame));
     saved = &sysCamBuff;
     memcpy(&sysCamBuff, sysCam, sizeof(sysCamBuff));
     x1_xglCameraInit(sysCam);
@@ -286,6 +310,7 @@ int x1_MCamReleaseControl(void) {
 
     memcpy(sysCam, &sysCamBuff, sizeof(sysCamBuff));
     camFlags &= ~CAM_FLAG_ACTIVE;
+    camOutputValid = 0;
     return 1;
 }
 
@@ -553,9 +578,12 @@ static void MCamShakeProc(void);
  * coordinate with no offset.
  */
 static void MCamExec_Control(void) {
+    const uint64_t frame = x1_xglStepLogicFrame() + 1;
+
     if (camFlags & CAM_FLAG_MOVE_COORD) {
         MCamCoordMove *move = &camParams.coordMove[0];
 
+        camMoveFrame[CAM_SHOWN_COORD] = frame;
         if (MCamMoveProc_Coord(move)) {
             camParams.point[0].fixedCoord = camParams.coordMove[0].currentCoord;
         } else {
@@ -571,6 +599,7 @@ static void MCamExec_Control(void) {
     if (camFlags & CAM_FLAG_MOVE_TARGET) {
         MCamCoordMove *move = &camParams.coordMove[1];
 
+        camMoveFrame[CAM_SHOWN_TARGET] = frame;
         if (MCamMoveProc_Coord(move)) {
             camParams.point[1].fixedCoord = camParams.coordMove[1].currentCoord;
         } else {
@@ -584,12 +613,14 @@ static void MCamExec_Control(void) {
         }
     }
     if (camFlags & CAM_FLAG_MOVE_BANK) {
+        camMoveFrame[CAM_SHOWN_BANK] = frame;
         if (!MCamMoveProc_Bank(&camParams.bankMove)) {
             camFlags &= ~CAM_FLAG_MOVE_BANK;
         }
         camParams.bank = camParams.bankMove.current;
     }
     if (camFlags & CAM_FLAG_MOVE_PERS) {
+        camMoveFrame[CAM_SHOWN_PERS] = frame;
         if (!MCamMoveProc_Pers(&camParams.perspectiveMove)) {
             camFlags &= ~CAM_FLAG_MOVE_PERS;
         }
@@ -750,6 +781,8 @@ static void MCamMove_Pers(MCamMoveRequest *request) {
     camFlags |= CAM_FLAG_MOVE_PERS;
 }
 
+static float MCamMoveProc_Ease(unsigned int mode, float ratio);
+
 /*
  * Maps elapsed/duration to the ratio of the move's interpolation mode (MCamIpType).
  * A zero duration warns and returns 0.
@@ -763,7 +796,11 @@ static float MCamMoveProc_CalcRatio(unsigned int mode, unsigned int elapsed, uns
     }
 
     ratio = (float)elapsed / (float)duration;
+    return MCamMoveProc_Ease(mode, ratio);
+}
 
+/* The ratio of the move's interpolation mode (MCamIpType) for the linear ratio given. */
+static float MCamMoveProc_Ease(unsigned int mode, float ratio) {
     /* The sine cases evaluate their curve with the sine routine of the vector unit's
      * resident program. */
     switch (mode) {
@@ -801,20 +838,18 @@ static __inline__ void MCamAddDrift(MCamCoordMove *move, Vector4 *coord, Vector4
 }
 
 /*
- * One frame of a coordinate move. The target may itself be moving: the
+ * The coordinate of a move at an eased ratio. The target may itself be moving: the
  * difference between its current and its stored end coordinate, scaled by the
  * eased ratio, is added to the path's point. Path 0 is straight, path 1 an arc
  * around the pivot's x, y and z.
  */
-static int MCamMoveProc_Coord(MCamCoordMove *move) {
+static void MCamMoveCoordAt(MCamCoordMove *move, float ratio) {
     Vector4 drift;
     Vector4 origin;
     Vector4 coord;
     Vector4 difference;
     Vector4 offset;
-    float ratio;
 
-    ratio = MCamMoveProc_CalcRatio(move->mode, ++move->elapsed, move->duration);
     MCamCalcCoord(&coord, &move->target);
     difference = x1_vec_sub_xyz(coord, move->endCoord);
     drift = x1_vec_scale_xyz(difference, ratio);
@@ -838,7 +873,69 @@ static int MCamMoveProc_Coord(MCamCoordMove *move) {
         MCamAddDrift(move, &coord, &drift);
         break;
     }
+}
+
+/* One frame of a coordinate move. Returns nonzero while frames remain. */
+static int MCamMoveProc_Coord(MCamCoordMove *move) {
+    float ratio;
+
+    ratio = MCamMoveProc_CalcRatio(move->mode, ++move->elapsed, move->duration);
+    MCamMoveCoordAt(move, ratio);
     return (unsigned int)move->elapsed < (unsigned int)move->duration;
+}
+
+/* The eased ratio of a move at the part reached of the logic frame of its last step. */
+static float MCamShownRatio(unsigned int mode, unsigned int elapsed, unsigned int duration, float reached) {
+    if (duration == 0 || elapsed == 0) {
+        return 0.0f;
+    }
+    return MCamMoveProc_Ease(mode, ((float)(elapsed - 1) + reached) / (float)duration);
+}
+
+/*
+ * Writes to the studio camera the camera that the picture shows at the part reached of the
+ * logic frame. At the end of the logic frame that is MCamExec's own output.
+ */
+void x1_MCamShow(float reached) {
+    MCamParameterStorage logic;
+    const uint64_t frame = x1_xglStepLogicFrame() + 1;
+    int i;
+
+    if (!(camFlags & CAM_FLAG_ACTIVE) || !camOutputValid) {
+        return;
+    }
+    if (reached >= 1.0f) {
+        sysCam->position = camOutput.position;
+        sysCam->rotation = camOutput.rotation;
+        sysCam->fov = camOutput.fov;
+        return;
+    }
+    logic = camParams;
+    for (i = 0; i < 2; i++) {
+        MCamCoordMove *move = &camParams.coordMove[i];
+
+        if (camMoveFrame[CAM_SHOWN_COORD + i] != frame) {
+            continue;
+        }
+        MCamMoveCoordAt(move, MCamShownRatio(move->mode, move->elapsed, move->duration, reached));
+        camParams.point[i].mode = MCAM_BASE_FIXED;
+        camParams.point[i].fixedCoord = move->currentCoord;
+        camParams.point[i].coordOffset.mode = MCAM_OFFSET_NONE;
+    }
+    if (camMoveFrame[CAM_SHOWN_BANK] == frame) {
+        MCamMoveState *state = &camParams.bankMove;
+        float ratio = MCamShownRatio(state->mode, state->elapsed, state->duration, reached);
+
+        camParams.bank = state->x1_start + (state->end - state->x1_start) * ratio;
+    }
+    if (camMoveFrame[CAM_SHOWN_PERS] == frame) {
+        MCamMoveState *state = &camParams.perspectiveMove;
+        float ratio = MCamShownRatio(state->mode, state->elapsed, state->duration, reached);
+
+        camParams.perspectiveStart = state->x1_start + (state->end - state->x1_start) * ratio;
+    }
+    MCamExec_SetParams();
+    camParams = logic;
 }
 
 /* Advances the bank move one frame. Returns nonzero while frames remain. */

@@ -20,6 +20,9 @@
 struct MapUnitRecord;
 void x1_ActStepBegin(Actor *x1_actor);
 void x1_ActStepMotion(Actor *x1_actor);
+/* Begins every actor in use, for a loop whose movers do not begin their actors themselves (the
+ * battle). A move longer than jump in one logic frame is a placement and shows at once. */
+void x1_ActStepBeginAll(float jump);
 /* Drops the actor's record of this logic frame: its mover advances it on every piece itself. */
 void x1_ActStepCancel(Actor *x1_actor);
 void x1_ActStepShownPosition(Actor *x1_actor, Vector4 *out);

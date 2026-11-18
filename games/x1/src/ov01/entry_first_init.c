@@ -12,6 +12,10 @@
 #include "main/xgl_packet.h"
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
+#include "main/act_2.h"
+#include "main/field_step.h"
+#include "x1_step_audit.h"
 #include "ov01/battle_init.h"
 #include "ov01/calc.h"
 #include "ov01/cmd.h"
@@ -130,13 +134,50 @@ extern PadPrefix x1_PadData;
 /* Held buttons that, with START pressed, abandon the battle. */
 #define BATTLE_ABORT_HOLD_MASK (PAD_SELECT | PAD_L1 | PAD_R1)
 
+extern void x1_MBattleExec(void);
+extern void x1_MBattleShow(float reached);
+extern int x1_MMv2IsPlaying(void);
+static int battleFramePieces(void);
+static int battleDispMode;
+/* The encounter effect is running: it feeds the picture back into itself. */
+static int encEffLive;
+
+/* A unit that moves further than this in one logic frame was placed, not stepped: the picture
+ * shows it at its new place at once. */
+#define BATTLE_STEP_JUMP 2.0f
+
+/* The length of the piece that the battle loop advanced last, 1 after a loop of whole frames. */
+static float battlePieceBefore = 1.0f;
+/* The part of the logic frame that the drawn picture shows. */
+static float battleReached = 1.0f;
+
+/* A piece of a frame that starts no logic frame: the units go on along their steps and the poses
+ * follow them. The logic and its counters wait for the next logic frame. */
+static void battlePiece(void) {
+    x1_FieldStepPiece();
+    x1_ACT_stepMotion(x1_StepPhase + x1_Step.dt);
+}
+
 /*
  * Runs the battle main loop until the sequencer returns 0. Holding the abort
  * buttons with START leaves the loop early.
+ *
+ * A frame shorter than a logic frame advances in pieces (zstep.h). The battle's logic (the
+ * sequencer, the think programs, the objects and their counters, the actors' updates, the
+ * camera's moves) runs on the piece that starts a logic frame, in its original order. Every
+ * piece moves the units along the step that their logic frame took and poses them for that
+ * moment, and the battle is drawn once per frame. A loop that ran inside the logic slept whole
+ * logic frames.
  */
 void x1_battleProc(void) {
     XglClock clock;
     int mask;
+    /* The step of the loop that started the battle, given back when the battle ends. */
+    const ZstepPiece outerStep = x1_Step;
+    const float outerPhase = x1_StepPhase;
+    const float outerSince = x1_StepSince;
+    const int outerDrawTick = x1_StepDrawTick;
+    const float outerFrameDt = x1_StepFrameDt;
 
     printf(x1_entryFirstInitBattleStartText);
     /* A new battle stage: its models get keys of their own, and the cameras show the battle. */
@@ -152,42 +193,109 @@ void x1_battleProc(void) {
     pauseFlag = 0;
     battleSeq = x1_entryPhase00;
     memset(battleSeqWk, 0, 0x20);
+    battlePieceBefore = 1.0f;
+    encEffLive = 0;
     for (;;) {
-        mask = BATTLE_ABORT_HOLD_MASK;
-        if ((x1_PadData.half_30 & mask) == mask && (x1_PadData.half_2a & PAD_START)) {
-            x1_GameLoopState.flags |= GAME_FLAG_EXIT;
-            x1_battleRetCodeSet(1);
-            x1_battleProcEnd();
-            x1_sndMuStop();
+        ZstepPiece pieces[2];
+        int piece_count = x1_xglStepPieces(pieces);
+        int piece;
+        int leave = 0;
+
+        for (piece = 0; piece < piece_count; piece++) {
+            x1_Step = pieces[piece];
+            x1_StepSince = battlePieceBefore;
+            battlePieceBefore = x1_Step.dt;
+            /* The developer's check of the step layer (x1_step_audit.h): no time goes by on a
+             * piece that starts no logic frame, and the piece that starts one takes all of it. */
+            if (x1_step_freeze() && !x1_Step.tick) {
+                x1_Step.dt = 0.0f;
+                x1_StepSince = 0.0f;
+                x1_StepFrameDt = 0.0f;
+            } else if (x1_step_freeze()) {
+                x1_Step.dt = 1.0f;
+                x1_StepSince = 1.0f;
+                x1_StepFrameDt = 1.0f;
+            }
+            if (!x1_Step.tick) {
+                battlePiece();
+                x1_StepPhase += x1_Step.dt;
+                continue;
+            }
+            x1_FieldStepTick();
+            x1_StepPhase = 0.0f;
+            x1_ACT_stepLogicFrame();
+            mask = BATTLE_ABORT_HOLD_MASK;
+            if ((x1_PadData.half_30 & mask) == mask && (x1_PadData.half_2a & PAD_START)) {
+                x1_GameLoopState.flags |= GAME_FLAG_EXIT;
+                x1_battleRetCodeSet(1);
+                x1_battleProcEnd();
+                x1_sndMuStop();
+                leave = 1;
+                break;
+            }
+            /* The units' transforms as the logic frame finds them. */
+            x1_ActStepBeginAll(BATTLE_STEP_JUMP);
+            /* The port's battle pilot chooses this frame's buttons (x1_battle_pilot.h). */
+            x1_battle_pilot_frame();
+            if (x1_pauseProc() != 0) {
+                if (battleSeq() == 0) {
+                    leave = 1;
+                    break;
+                }
+                x1_thinkProcessExec();
+                x1_objExec();
+                x1_ACT_update();
+                x1_sefExecEffect();
+                /* The port's effect probe (x1_boot.h), when the program asked for one. */
+                x1_effect_probe_frame();
+            } else {
+                x1_xglFontDebugPrintf(0x6C, 0, x1_entryFirstInitPAUSEText);
+                x1_ACT_pauseUpdate();
+            }
+            x1_nmlModelSendPauseSignal(pauseFlag);
+            /* The camera's moves and the battle's movies advance once per logic frame after the
+             * logic, where the draw of the logic frame began with them. */
+            if (battleDispMode == 1) {
+                x1_MBattleExec();
+            }
+            /* The units show the part of their step that this piece reaches and are posed
+             * there. */
+            x1_FieldStepShow();
+            if (x1_Step.dt < 1.0f) {
+                x1_ACT_stepMotion(x1_Step.dt);
+            }
+            x1_StepPhase += x1_Step.dt;
+        }
+        if (leave) {
             break;
         }
-        /* The port's battle pilot chooses this frame's buttons (x1_battle_pilot.h). */
-        x1_battle_pilot_frame();
-        if (x1_pauseProc() != 0) {
-            if (battleSeq() == 0) {
-                goto end;
-            }
-            x1_thinkProcessExec();
-            x1_objExec();
-            x1_ACT_update();
-            x1_sefExecEffect();
-            /* The port's effect probe (x1_boot.h), when the program asked for one. */
-            x1_effect_probe_frame();
-        } else {
-            x1_xglFontDebugPrintf(0x6C, 0, x1_entryFirstInitPAUSEText);
-            x1_ACT_pauseUpdate();
-        }
-        x1_nmlModelSendPauseSignal(pauseFlag);
+        /* A loop that ran inside the logic slept whole logic frames and left this frame behind. */
+        x1_StepDrawTick = pieces[piece_count - 1].tick;
+        x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
+        battleReached = x1_StepPhase;
         x1_battleDisp();
         x1_GameSnapShotCheck();
-        frameCnt++;
-        x1_xglSleep();
+        if (x1_StepDrawTick) {
+            frameCnt++;
+        }
+        /* The battle view advances by pieces. The screens before and after it, the encounter
+         * effect, which feeds the picture back, and the full screen movies, which keep their own
+         * pace, take whole logic frames. */
+        if (battleFramePieces()) {
+            x1_xglSleepFrame();
+        } else {
+            x1_xglSleep();
+        }
     }
-end:
     battleSeq = x1_entryPhase00;
     /* The port's release of the battle's copy of the think data (see battleProcEnd). */
     x1_thinkRelease();
     printf(x1_entryFirstInitBattleEndText);
+    x1_Step = outerStep;
+    x1_StepPhase = outerPhase;
+    x1_StepSince = outerSince;
+    x1_StepDrawTick = outerDrawTick;
+    x1_StepFrameDt = outerFrameDt;
 }
 
 extern int x1_cameraFlagGet(void);
@@ -880,12 +988,17 @@ void x1_cfSnap(void) {
     x1_vramCopyObjCreate(dispIdx, x1_grBBIdxGet());
 }
 
-extern void x1_MBattleExec(void);
 extern void x1_xglStudioFlushActiveCamera(void);
 extern void x1_mapDisp(int mapNo);
 extern void x1_ACT_draw(void);
 extern void x1_GameDrawShadow(void);
 extern void x1_SeisanDisp(void);
+
+/* The next frame advances by pieces: the battle view is shown, without the encounter effect or
+ * a full screen movie. */
+static int battleFramePieces(void) {
+    return battleDispMode == 1 && !encEffLive && !x1_MMv2IsPlaying();
+}
 
 /*
  * Draws the battle for the current display mode: the battle view for mode 1, the
@@ -895,7 +1008,9 @@ int x1_battleDisp(void) {
     switch (battleDispMode) {
     case 0: break;
     case 1:
-        x1_MBattleExec();
+        /* The camera and the movies advanced with the logic frame (battleProc). The picture
+         * shows the part of the logic frame that the frame reaches. */
+        x1_MBattleShow(battleReached);
         x1_xglStudioFlushActiveCamera();
         /* The port's lighting panel: values a tester holds are written again before the draw. */
         x1_debug_light_frame();
@@ -1267,6 +1382,7 @@ void x1_encEffObjInit(void) {
 
     printf(x1_entryFirstInitFreeTopEndText, 0, encObjCnt);
     task = (FadeObjTask *)x1_objEntry2(encEffStep, encEffDraw);
+    encEffLive = task != 0;
     task->life = FADE_LIFE_FULL;
     task->speed = 8;
     task->delay = 0;
@@ -1306,6 +1422,7 @@ void x1_encEffObj(ObjectTask *task) {
     default:
         if (--self->delay == 0) {
             x1_objRemove(task);
+            encEffLive = 0;
             return;
         }
         break;
