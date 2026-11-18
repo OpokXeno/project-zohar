@@ -72,6 +72,39 @@ The frame being drawn is a `ZrFrame` of the render services ([rendering in the b
 
 `x1_frame_flip` is the only place where a picture leaves the game. From there the base's render thread draws and presents it, which is a thread of the program and not one of the four game threads. The header also names capture slots, copies of the picture that drawing code takes and draws from later: `X1_FRAME_CAPTURE_FLIP` stands for the console's third picture buffer, which kept a finished picture for cross-fades, and the others belong to the Gnosis filter, the field's screen effects and the menus' print module.
 
+## Frames shorter than a logic frame
+
+With `video.frame_rate` above the game's own rate, a round of the four threads is a rendered frame that lasts a part of a logic frame ([the step service](../base/runtime.md#the-step-service)). `src/main/xgl_thread.c` holds the game's side of it.
+
+| Name | Meaning |
+| --- | --- |
+| `x1_xglSleep` | Ends a whole logic frame. Every loop that knows nothing of the step service sleeps with it and runs as at the original rate |
+| `x1_xglSleepFrame` | Ends a frame of pieces, for a loop that advances by them |
+| `x1_xglStepPieces` | The one or two pieces of the frame that begins |
+| `x1_Step` | The piece being advanced: its length `dt` and whether a logic frame starts with it (`tick`) |
+| `x1_StepPhase` | The moment the piece begins at, in logic frames since the logic frame's start |
+| `x1_StepSince` | How long ago the piece before began: the time between two poses |
+| `x1_StepFrameDt` | The length of the frame being drawn |
+| `x1_StepDrawTick` | 1 while the frame being drawn holds the start of a logic frame |
+| `x1_xglStepRound` | Called at the program's turn: decides how long the frame of the next round lasts, from the rate, or from what the frame before took when that one was late |
+
+The render thread waits the rate's period instead of two fields, the file and studio threads work on the rounds that start a logic frame, and the program latches the pads for those rounds. A run limit (`--frames`) counts logic frames, so a run lasts the same game time at every rate.
+
+A loop is converted by taking its pieces, running its code of once per logic frame on the piece that starts one, in the original order, drawing once per rendered frame and sleeping with `x1_xglSleepFrame`. The field loop `x1_Game` (`src/main/game.c`) is the model, and the battle loop `x1_battleProc` follows it. What happens on the pieces:
+
+- **Poses.** The motion clocks stay the logic's. `x1_ACT_stepMotion(reached)` produces each actor's pose again for the part of the logic frame that the picture shows, read from the motion on its way from the logic frame before (`ACT_poseMoment` in `src/main/act_2.c`). A motion that just began shows its first pose for that logic frame, as the original's blend from the pose before does.
+- **Hair and coats** advance by the time since the pose before, with the pull converted and gravity, wind and the collision push in the same proportion, so a joint settles where the original's does. Head and eye turns take the same time.
+- **The player** takes its own step on every piece (`PlayerSteer`, `PlayerAdvance` in `src/main/look_at_player.c`): the stick as it is then, the velocity, the collisions with the ground, the map units and other actors, the fall and the turn. The choice of motion, the ground effects, the ladders and the triggers stay with the logic frame.
+- **Other movers** (script sequences, non-player characters, enemies, map units, battle units) run their whole step on the logic frame, and the picture advances along that step on every piece (`src/main/field_step.c`). The logic reads the original's positions.
+- **Cameras.** The field camera follows the position that the picture shows. The event camera and the time chart sample between the values of two logic frames. The battle camera evaluates its eased moves for the part reached.
+- **Effects, fades and layers that feed the picture back** run their logic on the logic frame, show particles and levels at the part reached, and convert the factor of a feedback draw to the frame's length.
+- **What the logic frame draws.** Text and windows printed through the font module are kept by `x1_xglFontTickEnd` and drawn again on the frames that start no logic frame. The radar has its own repeat.
+- **Pads.** `x1_PadData` changes once per logic frame and also carries a press made and let go between two of them. `x1_PadFrame` is read on every rendered frame.
+
+A picture shows the state at the end of its last piece. With a piece of a whole logic frame every expression is the original's: products by 1.0, helpers that return the original constant, and branches on the length where an expression would otherwise change.
+
+`port/x1_step_audit.c` holds the developer's checks. `X1_STEP_FREEZE=1` lets no time go by on the pieces that start no logic frame, so those frames must repeat the picture and the joint matrices before them, and the last picture of a run must be the original rate's. `X1_STEP_AUDIT` produces poses with no time gone by and compares the actor records and the game memory (1 and 2), or reports the largest joint move of every drawn frame (3). `X1_STEP_DELAY_MS` adds a delay to every frame, to stand in for a display that shows fewer pictures than the rate asks for. The program's `--picture-hashes FILE` writes a line per frame with the frames drawn, the logic frames and the picture's hash.
+
 ## The control thread and where the title leads
 
 `x1_ControlEntry` loads the boot sound banks, waits until their waves are in sound memory, turns the display on and loads overlay 2. Then it takes one of four ways in:
