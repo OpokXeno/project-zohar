@@ -102,6 +102,8 @@ struct Session {
      * a hidden or a deterministic run, whose windows have no focus to lose. */
     ZcfgOption *pause_unfocused = nullptr;
     bool unfocused = false; /* the window lost the focus and has not had it back */
+    /* The window is one a person looks at: pictures are presented only while it can be seen. */
+    bool follow_window = false;
     PerfStats *stats = nullptr; /* the statistics line and the Performance panel */
     uint64_t session_start_ns = 0;
 };
@@ -536,6 +538,10 @@ bool service(void *user) {
     zreport_frame();
     while (zp_poll_event(&event))
         keep_running = handle_event(s, event) && keep_running;
+    /* A minimised or covered window is given no pictures: the game goes on and draws, and the
+     * picture comes back with the window. */
+    if (s->follow_window && s->window && s->render)
+        zr_context_set_window_shown(s->render, zp_window_shown(s->window));
     if (keep_running)
         keep_running = pause_while_unfocused(s);
     if (keep_running)
@@ -608,6 +614,7 @@ int app_run_session(const AppArgs &args) {
     s.capture_window = args.capture_window;
     /* The extra outputs are a picture for tests, not for a session a person watches. */
     s.capture_outputs = args.capture_outputs && args.hidden;
+    s.follow_window = !args.hidden;
     for (int frame : args.capture_frames)
         if (frame >= 0)
             s.capture_frames.push_back(static_cast<uint64_t>(frame));

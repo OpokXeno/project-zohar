@@ -121,21 +121,21 @@ void x1_PLAY_loadCamera(void) {}
  * its source at the play's time before the time advances, and the picture at the end of that
  * logic frame shows that sample. Inside the logic frame the sampled time therefore moves from the
  * time sampled on the tick before (from) to the play's time (to), in proportion to the part of the
- * logic frame that has passed (phase). A time that wraps, is scrubbed back or starts over jumps as
+ * logic frame that has passed. A time that wraps, is scrubbed back or starts over jumps as
  * in the original. A frame of the original rate samples at the play's time itself.
  */
 static struct {
     const Play *play; /* the play sampled on the tick before, 0 for none */
     float from;
     float to;
-    float phase;
 } playCamera;
 
 /* Moves the play's camera to the sampled time of the piece being advanced. */
 static void PlayCameraMove(Play *play) {
     StudioCamera *camera;
-    float time = playCamera.phase >= 1.0f ? playCamera.to
-                                          : playCamera.from + (playCamera.to - playCamera.from) * playCamera.phase;
+    /* The part of the logic frame that has passed at the end of the piece. */
+    const float phase = x1_StepPhase + x1_Step.dt;
+    float time = phase >= 1.0f ? playCamera.to : playCamera.from + (playCamera.to - playCamera.from) * phase;
 
     x1_xglStudioGetCamera(&camera, play->cameraIndex);
     if (camera->state != 2 && play->source != 0) {
@@ -163,7 +163,6 @@ void x1_PLAY_cameraPiece(void) {
     if (!(play->flags & PLAY_FLAG_ENABLED) || play->cameraIndex < 0) {
         return;
     }
-    playCamera.phase += x1_Step.dt;
     PlayCameraMove(play);
 }
 
@@ -215,7 +214,6 @@ void x1_PLAY_ctrl(void) {
             playCamera.play = play;
             playCamera.from = start_time;
             playCamera.to = current_time;
-            playCamera.phase = x1_Step.dt;
             PlayCameraMove(play);
         } else {
             playCamera.play = 0;

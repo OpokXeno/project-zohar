@@ -330,6 +330,10 @@ void zp_window_show(ZpWindow *w) {
     SDL_ShowWindow(w->window);
 }
 
+bool zp_window_shown(ZpWindow *w) {
+    return (SDL_GetWindowFlags(w->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN | SDL_WINDOW_OCCLUDED)) == 0;
+}
+
 void *zp_window_library_handle(ZpWindow *w) {
     return w->window;
 }

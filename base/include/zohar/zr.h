@@ -205,6 +205,10 @@ void zr_context_present_last(ZrContext *c);
  * can show its pictures, which would otherwise wait for every present. 0 (the default) shows
  * every frame. */
 void zr_context_set_present_min_interval(ZrContext *c, uint64_t interval_ns);
+/* Whether the window can be seen. While it cannot, frames are still drawn into the game target
+ * but none is presented: a system that shows nothing of a window hands no picture back, and
+ * presenting to it only piles pictures up. On by default. Any thread. */
+void zr_context_set_window_shown(ZrContext *c, bool shown);
 /* Reads what the window shows (the picture and the overlay set last) as RGBA bytes, row by row
  * from the top, without presenting. width and height get the window's size. rgba_out may be
  * null to ask only for the size, else it holds width * height * 4 bytes. Waits for submitted

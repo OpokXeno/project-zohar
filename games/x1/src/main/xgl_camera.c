@@ -214,7 +214,7 @@ static void xglCameraTravelInit(StudioCamera *studio) {
 
 /*
  * The travel cameras advance once per drawn frame, by the frame's length dt in logic frames
- * (x1_StepDrawDt). A logic frame damps a velocity by CAMERA_VELOCITY_DAMPING, adds the pad's
+ * (x1_StepFrameDt). A logic frame damps a velocity by CAMERA_VELOCITY_DAMPING, adds the pad's
  * step to it and adds it to the position. A frame of dt damps by the damping to the power dt, adds
  * dt times the step and dt times the velocity: the original at dt 1.0f, and close to it on logic
  * frame boundaries otherwise.
@@ -282,7 +282,7 @@ static void xglCameraTravelManual(XglCamera *camera) {
     CameraTravel *travel = &camera->travel;
     Vector4 axes[4];
     float damping;
-    const float dt = x1_StepDrawDt;
+    const float dt = x1_StepFrameDt;
 
     xglCameraTravelReset(travel);
     xglCameraTravelFocus(travel);
@@ -359,7 +359,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
     Vector4 offset;
     Vector4 placement[4];
     float damping;
-    const float dt = x1_StepDrawDt;
+    const float dt = x1_StepFrameDt;
     float yaw_sine;
 
     xglCameraTravelReset(travel);

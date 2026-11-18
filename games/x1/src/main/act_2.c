@@ -469,6 +469,204 @@ static inline void ACT_runQueuedMotion(Actor *x1_actor, ActorAnimSlot *queue) {
 }
 
 /*
+ * Produces an actor's joints for one moment of its motion: rebuilds the root matrix from the
+ * actor's transform, sets up the joint layer (blending from the previous pose while the slot
+ * blends) and runs the joint production at poseFrame. slotFlags are the slot's flags as they
+ * were when the logic frame's update began.
+ */
+static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, float poseFrame, int swapBuffers) {
+    ActorAnimationState *animation = &x1_actor->animation;
+    ActorAnimSlot *slot = &animation->slot;
+    unsigned int flags;
+    void *model = x1_actor->modelResource;
+    void *move = x1_actor->move;
+    void *matrices = x1_actor->jointMatrices;
+    float frame;
+
+    /* Rebuilds the joint matrix from the actor's transform. */
+    x1_CUR_MATRIX_Unit4s();
+    x1_CUR_MATRIX_SetT(&x1_actor->position);
+    x1_CUR_MATRIX_Rx4s((const int *)&x1_actor->rotation.x);
+    x1_CUR_MATRIX_Ry4s((const int *)&x1_actor->rotation.y);
+    x1_CUR_MATRIX_Rz4s((const int *)&x1_actor->rotation.z);
+    x1_CUR_MATRIX_Sxyz4s(&x1_actor->scale);
+    x1_CUR_MATRIX_Get(((JntMatrix *)matrices)->elements);
+    x1_actor->flags &= ~0x1000;
+    if (swapBuffers) {
+        /* Swaps the current and previous matrix buffers when the slot asks for it. */
+        if ((slotFlags & 0x10000) != 0) {
+            void *swapTmp;
+            void *valueTmp;
+
+            swapTmp = x1_actor->jointMatrices;
+            valueTmp = x1_actor->valueRecords;
+            x1_actor->jointMatrices = x1_actor->previousJointMatrices;
+            x1_actor->previousJointMatrices = swapTmp;
+            x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1u) & 1u;
+            swapTmp = x1_actor->staticValueRecords;
+            x1_actor->staticValueRecords = valueTmp;
+            x1_actor->valueRecords = swapTmp;
+            QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
+        }
+    }
+    x1_FCV2_setStep(slot->speed);
+    x1_JNT_animSetFlags(slot->flags);
+    /* Blends from the previous pose while the slot has flag 2 and the actor is not paused; otherwise uses the plain
+     * flags. */
+    if ((slotFlags & 2) != 0 && x1_actor->pauseCounter == 0) {
+        unsigned int pausedFlags = 0x8002u;
+
+        if (1 == x1_actor->kind) {
+            pausedFlags = 0x8082u;
+        }
+        if ((x1_actor->flags & 0x200) != 0) {
+            pausedFlags |= 0x100;
+        }
+        if ((x1_actor->flags & 8) != 0 && (x1_actor->drawEnv.flags & 0x100) == 0) {
+            pausedFlags |= 0x200;
+        }
+        if (model != 0) {
+            if (strstr(actModelName(model), "chaos") != 0) {
+                pausedFlags |= 0x40000;
+            }
+            if (strstr(actModelName(model), "boss_016") != 0 || strstr(actModelName(model), "boss_019") != 0) {
+                pausedFlags |= 0x20000;
+            }
+        }
+        x1_JNT_setFlags(pausedFlags);
+        /* A blend of zero duration (a battle move to a target closer than one step sets
+         * one) divides by zero. The console's result keeps the weight finite, and an IEEE
+         * infinity would turn the weight and every joint matrix into NaN. */
+        frame = 1.0f - (animation->blendEndFrame - poseFrame) * x1_console_div(1.0f, animation->blendDuration);
+        x1_JNT_setInterpMatrix(x1_actor->previousJointMatrices, frame);
+        x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
+    } else {
+        unsigned int plainFlags = 0x8000u;
+
+        if ((x1_actor->flags & 0x200) != 0) {
+            plainFlags = 0x8100;
+        }
+
+        if ((x1_actor->flags & 8) != 0 && (x1_actor->drawEnv.flags & 0x100) == 0) {
+            plainFlags |= 0x200;
+        }
+        x1_JNT_setFlags(plainFlags);
+    }
+    x1_JNT_setClipR(animation->blendWork[3]);
+    if (x1_FCV2_checkData(animation->animData) != 0 && animation->animData != 0) {
+        animation->animData = 0;
+    }
+    x1_JNT_setModel(model, move);
+    x1_JNT_setFCurve(animation->animData, slot->channelMask);
+    x1_JNT_setMatrix(x1_actor->jointMatrices);
+    x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
+    /* Clamps the frame to the forward or reverse limit, by playback direction. */
+    frame = poseFrame;
+    if (0.0f <= slot->speed) {
+        if (slot->forwardLimit < frame) {
+            frame = slot->forwardLimit;
+        }
+    } else {
+        if (frame < slot->reverseLimit) {
+            frame = slot->reverseLimit;
+        }
+    }
+    x1_JNT_startProduction(frame, &x1_actor->jointProducer, x1_actor);
+    x1_JNT_getRootTrans(&x1_actor->rootTranslation);
+    if ((x1_actor->jointProducer.pending_output & 0x10) != 0) {
+        x1_actor->flags |= 0x2000;
+    }
+    flags = slot->flags;
+    if ((flags & 0x10000000) != 0 && (x1_actor->jointProducer.pending_output & 0x40) != 0) {
+        x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
+    }
+}
+
+/* What the update of a logic frame produced an actor's pose from, so that the frames between two
+ * logic frames can produce the pose of their own moment: the same motion, further along. */
+typedef struct ActorPoseRecord {
+    unsigned char valid;
+    unsigned char posed; /* a pose of a later moment replaced the update's since */
+    unsigned int slotFlags;
+    float frame;
+    float speed;
+    void *animData;
+    Vector4 rootTranslation;
+} ActorPoseRecord;
+
+static ActorPoseRecord sPoseRecords[ACTOR_COUNT];
+/* The actor table, under a name that the functions' own actor parameter does not hide. */
+static Actor *const sActors = x1_actor;
+
+/* Forgets the poses of the logic frame before, as a logic frame begins, and gives each actor
+ * back the root translation that its update produced: the logic reads that one. */
+void x1_ACT_stepLogicFrame(void) {
+    int index;
+
+    for (index = 0; index < ACTOR_COUNT; index++) {
+        if (sPoseRecords[index].posed) {
+            sActors[index].rootTranslation = sPoseRecords[index].rootTranslation;
+        }
+        sPoseRecords[index].valid = 0;
+        sPoseRecords[index].posed = 0;
+    }
+}
+
+static void ACT_poseMotionSub(Actor *x1_actor, float phase) {
+    ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
+    void *matrices = x1_actor->jointMatrices;
+    void *model = x1_actor->modelResource;
+    void *move = x1_actor->move;
+
+    /* A motion that the logic changed after the update starts with the next logic frame. */
+    if (!record->valid || x1_actor->inUseId == 0 || x1_actor->animation.animData != record->animData) {
+        return;
+    }
+    if (0x408 == (x1_actor->flags & 0x408)) {
+        return;
+    }
+    if (matrices == 0 || (model != 0 && memcmp(model, "lex", 3) != 0) || (0 != move && memcmp(move, "JNT", 3) != 0)) {
+        return;
+    }
+    /* The root translation that the update produced, as the logic left it. */
+    if (!record->posed) {
+        record->rootTranslation = x1_actor->rootTranslation;
+        record->posed = 1;
+    }
+    ACT_producePose(x1_actor, record->slotFlags, record->frame + record->speed * phase, 0);
+}
+
+/*
+ * Produces the pose of every actor whose motion the last logic frame updated, phase logic
+ * frames after that update: the motion's clock stays the logic's, and the pose is read from the
+ * motion at the moment of the frame being drawn.
+ */
+void x1_ACT_stepMotion(float phase) {
+    int index;
+
+    for (index = 0; index < ACTOR_COUNT; index++) {
+        Actor *root = &sActors[index];
+        int childIndex;
+
+        if (root->inUseId == 0 || root->parent != 0 || !sPoseRecords[index].valid) {
+            continue;
+        }
+        ACT_poseMotionSub(root, phase);
+        if (root->childCount > 0) {
+            if ((root->flags & 0x1000) == 0) {
+                for (childIndex = 0; childIndex < root->childCount; childIndex++) {
+                    ACT_poseMotionSub(root->children[childIndex], phase);
+                }
+            } else {
+                for (childIndex = 0; childIndex < root->childCount; childIndex++) {
+                    root->children[childIndex]->flags |= 0x1000;
+                }
+            }
+        }
+    }
+}
+
+/*
  * Advances one actor's animation by a frame: counts down its pause, transition
  * and hold counters, applies the queued motion, rebuilds and swaps the joint
  * matrices, and runs the joint production.
@@ -517,100 +715,16 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
     if (matrices == 0 || (model != 0 && memcmp(model, "lex", 3) != 0) || (0 != move && memcmp(move, "JNT", 3) != 0)) {
         return;
     }
-    /* Rebuilds the joint matrix from the actor's transform. */
-    x1_CUR_MATRIX_Unit4s();
-    x1_CUR_MATRIX_SetT(&x1_actor->position);
-    x1_CUR_MATRIX_Rx4s((const int *)&x1_actor->rotation.x);
-    x1_CUR_MATRIX_Ry4s((const int *)&x1_actor->rotation.y);
-    x1_CUR_MATRIX_Rz4s((const int *)&x1_actor->rotation.z);
-    x1_CUR_MATRIX_Sxyz4s(&x1_actor->scale);
-    x1_CUR_MATRIX_Get(((JntMatrix *)matrices)->elements);
-    x1_actor->flags &= ~0x1000;
-    /* Swaps the current and previous matrix buffers when the slot asks for it. */
-    if ((slotFlags & 0x10000) != 0) {
-        void *swapTmp;
-        void *valueTmp;
-
-        swapTmp = x1_actor->jointMatrices;
-        valueTmp = x1_actor->valueRecords;
-        x1_actor->jointMatrices = x1_actor->previousJointMatrices;
-        x1_actor->previousJointMatrices = swapTmp;
-        x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1u) & 1u;
-        swapTmp = x1_actor->staticValueRecords;
-        x1_actor->staticValueRecords = valueTmp;
-        x1_actor->valueRecords = swapTmp;
-        QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
-    }
-    x1_FCV2_setStep(slot->speed);
-    x1_JNT_animSetFlags(slot->flags);
-    /* Blends from the previous pose while the slot has flag 2 and the actor is not paused; otherwise uses the plain
-     * flags. */
-    if ((slotFlags & 2) != 0 && x1_actor->pauseCounter == 0) {
-        unsigned int pausedFlags = 0x8002u;
-
-        if (1 == x1_actor->kind) {
-            pausedFlags = 0x8082u;
-        }
-        if ((x1_actor->flags & 0x200) != 0) {
-            pausedFlags |= 0x100;
-        }
-        if ((x1_actor->flags & 8) != 0 && (x1_actor->drawEnv.flags & 0x100) == 0) {
-            pausedFlags |= 0x200;
-        }
-        if (model != 0) {
-            if (strstr(actModelName(model), "chaos") != 0) {
-                pausedFlags |= 0x40000;
-            }
-            if (strstr(actModelName(model), "boss_016") != 0 || strstr(actModelName(model), "boss_019") != 0) {
-                pausedFlags |= 0x20000;
-            }
-        }
-        x1_JNT_setFlags(pausedFlags);
-        /* A blend of zero duration (a battle move to a target closer than one step sets
-         * one) divides by zero. The console's result keeps the weight finite, and an IEEE
-         * infinity would turn the weight and every joint matrix into NaN. */
-        frame = 1.0f - (animation->blendEndFrame - slot->frame) * x1_console_div(1.0f, animation->blendDuration);
-        x1_JNT_setInterpMatrix(x1_actor->previousJointMatrices, frame);
-        x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
-    } else {
-        unsigned int plainFlags = 0x8000u;
-
-        if ((x1_actor->flags & 0x200) != 0) {
-            plainFlags = 0x8100;
-        }
-
-        if ((x1_actor->flags & 8) != 0 && (x1_actor->drawEnv.flags & 0x100) == 0) {
-            plainFlags |= 0x200;
-        }
-        x1_JNT_setFlags(plainFlags);
-    }
-    x1_JNT_setClipR(animation->blendWork[3]);
-    if (x1_FCV2_checkData(animation->animData) != 0 && animation->animData != 0) {
-        animation->animData = 0;
-    }
-    x1_JNT_setModel(model, move);
-    x1_JNT_setFCurve(animation->animData, slot->channelMask);
-    x1_JNT_setMatrix(x1_actor->jointMatrices);
-    x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
-    /* Clamps the frame to the forward or reverse limit, by playback direction. */
-    frame = slot->frame;
-    if (0.0f <= slot->speed) {
-        if (slot->forwardLimit < frame) {
-            frame = slot->forwardLimit;
-        }
-    } else {
-        if (frame < slot->reverseLimit) {
-            frame = slot->reverseLimit;
-        }
-    }
-    x1_JNT_startProduction(frame, &x1_actor->jointProducer, x1_actor);
-    x1_JNT_getRootTrans(&x1_actor->rootTranslation);
-    if ((x1_actor->jointProducer.pending_output & 0x10) != 0) {
-        x1_actor->flags |= 0x2000;
-    }
-    flags = slot->flags;
-    if ((flags & 0x10000000) != 0 && (x1_actor->jointProducer.pending_output & 0x40) != 0) {
-        x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
+    {
+        /* The pose is produced from the clock as it stands before this update moves it. */
+        ActorPoseRecord *record = &sPoseRecords[x1_actor - sActors];
+        record->slotFlags = slotFlags;
+        record->frame = slot->frame;
+        record->speed = slot->speed;
+        ACT_producePose(x1_actor, slotFlags, slot->frame, (slotFlags & 0x10000) != 0);
+        record->animData = animation->animData;
+        record->posed = 0;
+        record->valid = 1;
     }
     if ((slotFlags & 0x10000) != 0) {
         slot->flags = slot->flags & 0xfffeffff;

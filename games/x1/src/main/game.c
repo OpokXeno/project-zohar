@@ -1332,7 +1332,7 @@ void x1_GameDrawSync(void) {
         x1_VibrationEngine();
     }
     /* The cameras moved on every piece: their views are built on every frame, and the travel
-     * cameras advance by the frame's length (x1_StepDrawDt). */
+     * cameras advance by the frame's length (x1_StepFrameDt). */
     x1_xglStudioMainCameraMove();
     x1_xglStudioMove();
     if (x1_GameLoopState.frame_hook != 0) {
@@ -2015,8 +2015,11 @@ void x1_Game(void) {
             x1_Step = pieces[piece];
             if (!x1_Step.tick) {
                 GameCfPiece();
+                x1_StepPhase += x1_Step.dt;
                 continue;
             }
+            x1_StepPhase = 0.0f;
+            x1_ACT_stepLogicFrame();
             if (x1_GameLoopState.frame_hook != 0) {
                 x1_GameLoopState.frame_hook(GAME_HOOK_FRAME_START);
             }
@@ -2040,13 +2043,14 @@ void x1_Game(void) {
                 break;
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
+            x1_StepPhase += x1_Step.dt;
         }
         if (leave) {
             break;
         }
         /* A loop that ran inside the mode slept whole logic frames and left this frame behind. */
         x1_StepDrawTick = pieces[piece_count - 1].tick;
-        x1_StepDrawDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
+        x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
         /* The field and its events advance by pieces. The pause screen, which darkens the
          * picture before it at every draw, and the developer modes keep whole logic frames. */
         sFieldFrameSleep = (x1_GameLoopState.kind == GAME_MODE_CF_MAIN || x1_GameLoopState.kind == GAME_MODE_CF_EVENT) &&
@@ -2099,6 +2103,7 @@ static void GameCfPiece(void) {
         x1_GameLoopState.camera_callback != 0) {
         x1_GameLoopState.camera_callback();
     }
+    x1_ACT_stepMotion(x1_StepPhase);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

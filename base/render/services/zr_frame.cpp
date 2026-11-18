@@ -239,6 +239,7 @@ struct ZrContext {
     bool first_frame = true;
     std::atomic<bool> hold{false};
     std::atomic<uint64_t> present_min_interval{0}; /* zr_context_set_present_min_interval */
+    std::atomic<bool> window_shown{true};          /* zr_context_set_window_shown */
     std::atomic<int> line_blend{255};                    /* zr_frame_line_blend: lines << 8 | weight */
     int shown_blend_lines = 0, shown_blend_weight = 255; /* of the frame on screen */
     ZpPacer limiter = {};                                /* render side: the frame limiter */
@@ -1490,6 +1491,10 @@ void present_shown_again(ZrContext *c) {
 void ZrContext::present_picture(bool pace) {
     /* Frames that come sooner after the last present than zr_context_set_present_min_interval
      * allows are drawn into the game target, which a later present shows, but not shown. */
+    if (!window_shown.load()) {
+        zr_gpu_flush(gpu);
+        return;
+    }
     if (pace) {
         if (const uint64_t min_interval = present_min_interval.load()) {
             std::lock_guard<std::mutex> lock(present_mutex);
@@ -1891,6 +1896,10 @@ void zr_context_finish(ZrContext *c) {
         return;
     std::unique_lock<std::mutex> lock(c->queue_mutex);
     c->queue_changed.wait(lock, [&] { return c->queue.empty() && !c->busy; });
+}
+
+void zr_context_set_window_shown(ZrContext *c, bool shown) {
+    c->window_shown.store(shown);
 }
 
 void zr_context_set_present_min_interval(ZrContext *c, uint64_t interval_ns) {

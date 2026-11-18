@@ -118,6 +118,9 @@ int zp_window_display(ZpWindow *w); /* index into zp_display_list */
 void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height);
 void zp_window_set_title(ZpWindow *w, const char *title);
 void zp_window_show(ZpWindow *w);
+/* False while nothing of the window can be seen: it is minimised, hidden or wholly covered. A
+ * program has no picture to draw then. */
+bool zp_window_shown(ZpWindow *w);
 /* The platform library's own window object, for code that must hand it on (the debug overlay). */
 void *zp_window_library_handle(ZpWindow *w);
 void zp_window_text_input(ZpWindow *w, bool enabled);

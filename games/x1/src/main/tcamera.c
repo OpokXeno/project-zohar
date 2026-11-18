@@ -349,14 +349,14 @@ typedef struct TCameraChannelSpan {
 
 static TCameraChannelSpan channelSpan[STUDIO_CAMERA_COUNT][4];
 
-/* Ticks of TCAMERA_update, and the part of the current logic frame that has passed at the end of
- * the piece being advanced. */
+/* Ticks of TCAMERA_update. */
 static unsigned int channelUpdate;
-static float channelPhase = 1.0f;
 
 /* The parameter at which a channel samples on this piece. On the tick it also records the span. */
 static float TCameraChannelFrame(int cameraIndex, int channel, int mode, int tick, int frame) {
     TCameraChannelSpan *span = &channelSpan[cameraIndex][channel];
+    /* The part of the logic frame that has passed at the end of the piece. */
+    const float phase = x1_StepPhase + x1_Step.dt;
 
     if (tick) {
         float to = (float)frame;
@@ -370,10 +370,10 @@ static float TCameraChannelFrame(int cameraIndex, int channel, int mode, int tic
         span->mode = mode;
         span->update = channelUpdate;
     }
-    if (channelPhase >= 1.0f) {
+    if (phase >= 1.0f) {
         return span->to;
     }
-    return span->from + (span->to - span->from) * channelPhase;
+    return span->from + (span->to - span->from) * phase;
 }
 
 /*
@@ -503,7 +503,6 @@ void x1_TCAMERA_update(void) {
     }
 
     channelUpdate++;
-    channelPhase = x1_Step.dt;
     radiansPerHalfTurn = 3.1415927f;
     for (cameraIndex = 0; cameraIndex < STUDIO_CAMERA_COUNT; cameraIndex++) {
         StudioCamera *studioCamera = x1_xglStudioGetCamera2(cameraIndex);
@@ -531,7 +530,6 @@ void x1_TCAMERA_update(void) {
 void x1_TCAMERA_piece(void) {
     int cameraIndex;
 
-    channelPhase += x1_Step.dt;
     for (cameraIndex = 0; cameraIndex < STUDIO_CAMERA_COUNT; cameraIndex++) {
         StudioCamera *studioCamera = x1_xglStudioGetCamera2(cameraIndex);
 
