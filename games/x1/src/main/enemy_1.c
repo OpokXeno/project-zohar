@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/enemy_1.h"
+#include "main/field_step.h"
 #include "enemy_1.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
@@ -1049,6 +1050,7 @@ void x1_ACT_updateEnemy(Actor *self) {
     int type;
     unsigned short id;
 
+    x1_ActStepBegin(self);
     color[2] = 255;
     color[3] = 128;
     marker.y = 2.0f;
@@ -1190,7 +1192,7 @@ void x1_ACT_updateEnemy(Actor *self) {
             self->scale.x = self->scale.y = self->scale.z = scale;
             self->scale.w = 1.0f;
         }
-        x1_ACT_updateMotion(self);
+        x1_ActStepMotion(self);
         if (work->freeze_state == ENEMY_FREEZE_SCRIPTED && params->gravity_mode == 0) {
             float height;
 
@@ -1349,7 +1351,7 @@ void x1_ACT_updateEnemy(Actor *self) {
         if (groundHeight(&self->position, work->map_index, 16) == GROUND_HEIGHT_NONE)
             self->position = self->saved_position;
     }
-    x1_ACT_updateMotion(self);
+    x1_ActStepMotion(self);
     if (params->gravity_mode == 0) {
         float height = groundHeight(&self->position, work->map_index, 16);
 

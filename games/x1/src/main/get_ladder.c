@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "main/xgl_2.h"
 #include "main/get_ladder.h"
+#include "main/field_step.h"
 #include "main/act_1.h"
 #include "main/act_2.h"
 #include "main/xgl_font.h"
@@ -750,7 +751,7 @@ int x1_Ladder_Main(Actor *x1_actor) {
     x1_xglMatrixStackRotZ(x1_actor->rotation.z);
     x1_xglMatrixStackRotY(x1_actor->rotation.y);
     x1_xglMatrixStackRotX(x1_actor->rotation.x);
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepMotion(x1_actor);
     return 1;
 }
 

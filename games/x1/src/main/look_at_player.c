@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "debug_break.h"
 #include "main/near_dir.h"
+#include "main/field_step.h"
 #include "main/get_ladder.h"
 #include "main/get.h"
 #include "main/game_loop_state.h"
@@ -247,6 +248,7 @@ void x1_GameCfPlayerMove(void) {
     AlignedVector4 position_before_move;
     const Vector4 *before_move;
 
+    x1_ActStepBegin(player);
     if (x1_Check_EnemyBurn() == 0 && x1_xglSoundEffectCheckID(SE_ID_DAMAGE_EXPLOSION, 0) != 0) {
         x1_xglSoundEffectStopID(SE_ID_DAMAGE_EXPLOSION, 0);
     }
@@ -459,7 +461,7 @@ void x1_GameCfPlayerMove(void) {
         x1_ShootMapUnit();
     }
     x1_LookAt_Player(player);
-    x1_ACT_updateMotion(player);
+    x1_ActStepMotion(player);
     x1_GameIdLightSet(player, 0);
     x1_Set_Shadow(player);
     x1_Get_EnemyIDPos(&player->position, &x1_EnemyTarget.vector);
