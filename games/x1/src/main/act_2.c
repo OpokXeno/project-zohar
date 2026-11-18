@@ -1,5 +1,5 @@
-#include <stdio.h>
 #include <stdlib.h>
+#include "x1_step_audit.h"
 #include "zohar/zmem.h"
 #include "main/xgl_thread.h"
 #include "common.h"
@@ -674,9 +674,9 @@ static void ACT_auditPose(Actor *x1_actor) {
         memcpy(&new_value, (const char *)x1_actor + word * 4, 4);
         if (old_value != new_value && !reported[word]) {
             reported[word] = 1;
-            fprintf(stderr, "step audit: actor %d (%s) word +0x%x changed with no time gone by: %08x -> %08x (%g -> %g)\n",
-                    (int)(x1_actor - sActors), x1_actor->modelResource ? actModelName(x1_actor->modelResource) : "?",
-                    word * 4, old_value, new_value, (double)*(float *)&old_value, (double)*(float *)&new_value);
+            x1_step_audit_word((int)(x1_actor - sActors),
+                               x1_actor->modelResource ? actModelName(x1_actor->modelResource) : 0, word * 4, old_value,
+                               new_value);
         }
     }
 }
@@ -687,16 +687,12 @@ static void ACT_auditPose(Actor *x1_actor) {
  * starts no logic frame. The first matrix that differs is reported once per actor.
  */
 void x1_ACT_stepAuditDraw(void) {
-    static int on = -1;
     static unsigned char *copies[ACTOR_COUNT];
     static size_t sizes[ACTOR_COUNT];
     static unsigned char reported[ACTOR_COUNT];
     int index;
 
-    if (on < 0) {
-        on = getenv("X1_STEP_FREEZE") != 0;
-    }
-    if (!on) {
+    if (!x1_step_freeze()) {
         return;
     }
     for (index = 0; index < ACTOR_COUNT; index++) {
@@ -719,21 +715,21 @@ void x1_ACT_stepAuditDraw(void) {
             for (at = 0; at + 4 <= size && memcmp(copies[index] + at, block + at, 4) == 0; at += 4) {
             }
             {
+                size_t joints[64];
+                int count = 0;
                 size_t m;
 
-                fprintf(stderr, "step audit: actor %d matrices that differ:", index);
-                for (m = 0; m * 64 + 64 <= size; m++) {
+                for (m = 0; m * 64 + 64 <= size && count < 64; m++) {
                     if (memcmp(copies[index] + m * 64, block + m * 64, 64) != 0) {
-                        fprintf(stderr, " %zu", m);
+                        joints[count++] = m;
                     }
                 }
-                fprintf(stderr, "\n");
+                reported[index] = 1;
+                x1_step_audit_matrices(index, actor->modelResource ? actModelName(actor->modelResource) : 0,
+                                       actor->parent ? (int)(actor->parent - sActors) : -1, joints, count,
+                                       at % 64 / 4, *(const float *)(copies[index] + at),
+                                       *(const float *)(block + at));
             }
-            reported[index] = 1;
-            fprintf(stderr, "step audit: drawn matrices of actor %d (%s, parent %d) differ at matrix %zu word %zu: %g -> %g\n",
-                    index, actor->modelResource ? actModelName(actor->modelResource) : "?",
-                    actor->parent ? (int)(actor->parent - sActors) : -1, at / 64, at % 64 / 4,
-                    (double)*(const float *)(copies[index] + at), (double)*(const float *)(block + at));
         }
         if (sizes[index] != size) {
             copies[index] = (unsigned char *)realloc(copies[index], size);
@@ -783,7 +779,7 @@ static void ACT_auditPoses(void) {
         return;
     }
     /* X1_STEP_AUDIT=2 compares the logic frame's own poses with the first pass instead. */
-    if (getenv("X1_STEP_AUDIT")[0] != '2') {
+    if (x1_step_audit_mode() != 2) {
         ACT_auditPass();
     }
     zmem_info(&info);
@@ -811,7 +807,7 @@ static void ACT_auditPoses(void) {
             memcpy(&new_value, base + at, 4);
             {
                 int owner;
-                const char *name = "?";
+                const char *name = 0;
 
                 for (owner = 0; owner < ACTOR_COUNT; owner++) {
                     if (sActors[owner].inUseId != 0 && sActors[owner].jointMatrices != 0 &&
@@ -819,13 +815,9 @@ static void ACT_auditPoses(void) {
                         name = actModelName(sActors[owner].modelResource);
                     }
                 }
-                fprintf(stderr,
-                        "step audit: game memory block of %zu bytes (matrices of %s) changed at +0x%zx (matrix %zu word %zu) with no time gone by: %08x -> %08x (%g -> %g)\n",
-                        zmem_block_size(base + at), name,
-                        block ? (size_t)(base + at - (const unsigned char *)block) : at,
-                        block ? (size_t)(base + at - (const unsigned char *)block) / 64 : 0,
-                        block ? (size_t)(base + at - (const unsigned char *)block) % 64 / 4 : 0, old_value, new_value,
-                        (double)*(float *)&old_value, (double)*(float *)&new_value);
+                x1_step_audit_memory(zmem_block_size(base + at), name,
+                                     block ? (size_t)(base + at - (const unsigned char *)block) : at, old_value,
+                                     new_value);
             }
         }
     }
@@ -837,13 +829,9 @@ static void ACT_auditPoses(void) {
  * motion at the moment of the frame being drawn.
  */
 void x1_ACT_stepMotion(float phase) {
-    static int audit = -1;
     int index;
 
-    if (audit < 0) {
-        audit = getenv("X1_STEP_AUDIT") != 0;
-    }
-    if (audit) {
+    if (x1_step_audit_mode()) {
         ACT_auditPoses();
     }
 

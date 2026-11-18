@@ -1,3 +1,4 @@
+#include "x1_step_audit.h"
 #include "common.h"
 #include "zohar/zmem.h"
 #include "x1_original_defect.h"
@@ -2023,9 +2024,7 @@ void x1_Game(void) {
              * piece that starts no logic frame, so a frame made of such pieces must show the
              * picture before it. A picture that differs points at something that advances once
              * per piece or per drawn frame instead of by the time gone by. */
-            if (sFieldFreeze < 0) {
-                sFieldFreeze = getenv("X1_STEP_FREEZE") != 0;
-            }
+            sFieldFreeze = x1_step_freeze();
             if (sFieldFreeze && !x1_Step.tick) {
                 x1_Step.dt = 0.0f;
                 x1_StepSince = 0.0f;
