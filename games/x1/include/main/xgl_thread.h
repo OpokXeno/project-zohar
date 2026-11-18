@@ -36,8 +36,9 @@ int x1_xglStepPieces(ZstepPiece pieces[2]);
 uint64_t x1_xglStepLogicFrame(void);
 /* Decides how long the frame of the next round lasts, at the program's turn that ends a round. */
 void x1_xglStepRound(void);
-/* What the render thread measured the last frame to last, in millionths of a logic frame, for a
- * rate that nothing fixes. */
+/* What the render thread measured the last frame to last, in millionths of a logic frame: for a
+ * rate that nothing fixes, and for a frame of a fixed rate that was late. 0 for a frame of a
+ * fixed rate that ended on time, which takes its exact share. */
 void x1_xglStepElapsed(unsigned int millionths);
 /* The length of the frame that the render thread hands over in this round. */
 ZstepSpan x1_xglStepHandedSpan(void);

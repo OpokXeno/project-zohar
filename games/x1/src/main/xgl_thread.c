@@ -92,7 +92,7 @@ void x1_xglYield(void) {
 /* The frame decided last, and the one decided before it: the render thread hands that one over
  * during the round of the last. */
 static ZstepSpan sSpan = {1, 1, 1}, sHandedSpan = {1, 1, 1};
-static unsigned int sElapsedMillionths = 500000;
+static unsigned int sElapsedMillionths = 0;
 
 void x1_xglStepElapsed(unsigned int millionths) {
     sElapsedMillionths = millionths;
@@ -111,8 +111,11 @@ void x1_xglStepRound(void) {
         sPieces[0].dt = 1.0f;
         sPieces[0].tick = 1;
         sPieceCount = 1;
-    } else if (zstep_measured()) {
+    } else if (zstep_measured() || elapsed_millionths != 0) {
+        /* A rate that nothing fixes, or a frame of a fixed rate that was late: the frame lasts
+         * what the one before it took. */
         sPieceCount = zstep_frame_begin_measured(elapsed_millionths, sPieces);
+        sElapsedMillionths = 0;
     } else {
         sPieceCount = zstep_frame_begin(sPieces);
     }

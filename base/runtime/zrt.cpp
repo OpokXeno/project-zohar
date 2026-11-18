@@ -430,7 +430,8 @@ namespace {
 /* Waits until the frame that began at the previous wait has lasted num / den of the given fields.
  * A new logic frame is counted only when count is set. A whole frame (num == den) that is late
  * ends on a field boundary, a part of one ends at once. */
-void clock_wait_fields(int fields_per_frame, int *late, bool count, uint32_t num = 1, uint32_t den = 1) {
+void clock_wait_fields(int fields_per_frame, int *late, bool count, uint32_t num = 1, uint32_t den = 1,
+                       uint32_t *actual_millionths = nullptr) {
     if (den == 0 || num == 0 || num > den)
         num = den = 1;
     const bool whole = num == den;
@@ -464,6 +465,9 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count, uint32_t num
         *late = 0;
     if (fields_per_frame < 1)
         fields_per_frame = 1;
+    /* What the frame lasted, in millionths of a whole frame: its share when it ended on time. */
+    if (actual_millionths)
+        *actual_millionths = static_cast<uint32_t>(1000000ull * num / den);
     if (count) {
         g_clock.frames.fetch_add(1);
         g_clock.frame_fields.store(fields_per_frame);
@@ -528,6 +532,11 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count, uint32_t num
             /* After a long stall the clock starts over instead of catching up. */
             if (extra > 30 || !whole)
                 next_start = now;
+            if (actual_millionths) {
+                const uint64_t frame_ns = static_cast<uint64_t>(fields_per_frame) * field_ns;
+                *actual_millionths =
+                    static_cast<uint32_t>(std::min<uint64_t>((now - frame_start) * 1000000ull / frame_ns, 1000000));
+            }
             else if (!audio)
                 zp_sleep_until_ns(next_start);
         }
@@ -566,8 +575,10 @@ void zrt_clock_wait_frame(int fields_per_frame, int *late) {
     clock_wait_fields(fields_per_frame, late, true);
 }
 
-void zrt_clock_wait_span(int fields_per_frame, uint32_t num, uint32_t den, bool tick, int *late) {
-    clock_wait_fields(fields_per_frame, late, tick, num, den);
+uint32_t zrt_clock_wait_span(int fields_per_frame, uint32_t num, uint32_t den, bool tick, int *late) {
+    uint32_t actual = 0;
+    clock_wait_fields(fields_per_frame, late, tick, num, den, &actual);
+    return actual;
 }
 
 uint32_t zrt_clock_mark_span(int fields_per_frame, bool tick) {

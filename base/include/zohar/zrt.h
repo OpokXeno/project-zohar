@@ -65,8 +65,10 @@ void zrt_clock_set_audio_source(uint64_t (*played_ns)(void *user), void *user);
 void zrt_clock_wait_frame(int fields_per_frame, int *late);
 /* The same for a rendered frame that lasts num / den of fields_per_frame fields. A logic frame is
  * counted only when tick is set. A frame that ends late is not stretched to a field: the next one
- * starts at once, and *late gets the whole fields that went by. */
-void zrt_clock_wait_span(int fields_per_frame, uint32_t num, uint32_t den, bool tick, int *late);
+ * starts at once, and *late gets the whole fields that went by. Returns what the frame lasted in
+ * millionths of a frame of fields_per_frame fields, at most 1000000: its share when it ended on
+ * time and more when it was late, so that the game can take the time it lost in its next step. */
+uint32_t zrt_clock_wait_span(int fields_per_frame, uint32_t num, uint32_t den, bool tick, int *late);
 /* Ends a rendered frame without waiting, for a picture rate that nothing fixes, and returns
  * how long it lasted in millionths of a frame of fields_per_frame fields, 1 to 1000000. The first
  * frame after a start or a restart of the clock counts as a 60th of a second. A logic frame is

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "zohar/zp.h"
+
 int x1_step_audit_mode(void) {
     static int mode = -1;
 
@@ -59,4 +61,16 @@ void x1_step_audit_matrices(int actor, const char *model, int parent, const size
 
 void x1_step_audit_jump(int actor, int tick, float squared_move) {
     fprintf(stderr, "step jump: %d %d %g\n", actor, tick, (double)squared_move);
+}
+
+void x1_step_test_delay(void) {
+    static int ms = -1;
+
+    if (ms < 0) {
+        const char *value = getenv("X1_STEP_DELAY_MS");
+
+        ms = value ? atoi(value) : 0;
+    }
+    if (ms > 0)
+        zp_sleep_until_ns(zp_time_ns() + (uint64_t)ms * 1000000ull);
 }

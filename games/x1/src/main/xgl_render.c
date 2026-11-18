@@ -1,3 +1,4 @@
+#include "x1_step_audit.h"
 #include "common.h"
 #include "main/xgl_2.h"
 #include "shared.h"
@@ -205,13 +206,25 @@ static void xglRenderSyncMove(void) {
     int late = 0;
     ZstepSpan span = x1_xglStepHandedSpan();
 
+    x1_step_test_delay();
+
     /* A frame shorter than a logic frame lasts its share of the two fields, or what it took
      * when nothing fixes the rate. A logic frame is counted when one began in it. */
     if (span.num != span.den) {
         if (zstep_measured()) {
             x1_xglStepElapsed(zrt_clock_mark_span(RENDER_VSYNC_PER_FRAME, span.ticks != 0));
         } else {
-            zrt_clock_wait_span(RENDER_VSYNC_PER_FRAME, span.num, span.den, span.ticks != 0, &late);
+            /* A frame that took longer than its share (a slow moment, or a display that shows
+             * fewer pictures than the rate asks for) tells the next one how long it was, and
+             * the next one advances the game by that: the game keeps pace with the clock and
+             * with the sound. */
+            /* The wait is the rate's own period, also for a frame that advanced the game by
+             * more to make up for a late one. */
+            unsigned int num = zstep_logic_millihertz(), den = zstep_picture_millihertz();
+            unsigned int planned = (unsigned int)(1000000ull * num / den);
+            unsigned int actual = zrt_clock_wait_span(RENDER_VSYNC_PER_FRAME, num, den, span.ticks != 0, &late);
+
+            x1_xglStepElapsed(actual > planned + planned / 16 ? actual : 0);
         }
         x1_VSyncCount = 0;
         return;

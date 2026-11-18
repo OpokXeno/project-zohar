@@ -11,6 +11,9 @@
 
 /* 0 off, 1 or 2 as above, 3 for the report of the largest joint move of every drawn frame. */
 int x1_step_audit_mode(void);
+/* X1_STEP_DELAY_MS: sleeps this long in every drawn frame, to stand in for a display or a
+ * machine that shows fewer pictures than the frame rate asks for. */
+void x1_step_test_delay(void);
 /* 1 while time is frozen between logic frames. */
 int x1_step_freeze(void);
 
