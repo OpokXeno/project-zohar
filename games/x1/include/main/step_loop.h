@@ -78,13 +78,17 @@ typedef struct X1StepPass {
     int ran;          /* the pass runs in the frame being run */
     int frame_tick;   /* the frame being run starts a logic frame */
     float frame_dt;   /* its length in logic frames */
+    float piece_dt;   /* the length of its last piece */
+    int drawable;     /* the page draws on the frames without a pass (x1_StepPassDrawable) */
+    int drawn;        /* the frame runs a draw run */
+    float reached;    /* the part of a logic frame since the last pass that the picture shows */
     unsigned long long frames; /* zstep_frames() when the frame began */
     /* The edges of the frame pads since the last pass. */
     unsigned short pressed[2], repeated[2], released[2];
     unsigned short direction_pressed[2], direction_repeated[2], direction_released[2];
 } X1StepPass;
 
-#define X1_STEP_PASS_INIT {0, 1, 1, 1.0f, 0, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}}
+#define X1_STEP_PASS_INIT {0, 1, 1, 1.0f, 1.0f, 0, 0, 1.0f, 0, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}}
 
 /* Begins a rendered frame of a loop of passes. Returns 1 when the pass runs in this frame. */
 int x1_StepPassBegin(X1StepPass *pass);
@@ -92,5 +96,35 @@ int x1_StepPassBegin(X1StepPass *pass);
 void x1_StepPassEnd(X1StepPass *pass);
 /* The loop is left: the render step draws again. */
 void x1_StepPassLeave(X1StepPass *pass);
+
+/*
+ * Drawing between passes. After x1_StepPassBegin the loop says whether its page can draw
+ * without its logic (drawable). For a drawable page the pass draws the steps it makes reached
+ * of the way (x1_StepDrawReached), and a frame without a pass becomes a draw run: the loop
+ * runs the page's code with x1_StepDrawRun set, in which the code changes no state and draws
+ * what it drew, with the steps reached of the way. Returns drawable as taken: 0 at the
+ * original rate, where every frame has its pass and everything is drawn whole. In a draw run
+ * x1_StepPassEnd does not repeat the picture.
+ *
+ *       run = x1_StepPassBegin(&pass);
+ *       x1_StepPassDrawable(&pass, the page can draw alone);
+ *       if (run || x1_StepDrawRun) { the pass or its draw run }
+ *       x1_StepPassEnd(&pass);
+ */
+int x1_StepPassDrawable(X1StepPass *pass, int drawable);
+/* 1 while the code of a pass runs only to draw. */
+extern int x1_StepDrawRun;
+/* The part of the logic frame since the last pass that the picture shows: 1 outside the loops
+ * that draw between passes, and always at the original rate. */
+extern float x1_StepDrawReached;
+/* A short that a pass moves from from to to: the field shows the value reached of the way and
+ * gets to back before the next pass. Returns the value shown. */
+short x1_StepShownMove(short *field, short from, short to);
+/* In a draw run: writes again the value shown of a field that the last pass moved. Returns 0
+ * for a field that the last pass did not move. */
+int x1_StepShownAgain(short *field);
+/* In a pass: a field that this pass already moved takes its own value back, for a second move
+ * of the same field. Returns that value. */
+short x1_StepShownLogical(short *field);
 
 #endif /* INCLUDE_MAIN_STEP_LOOP_H */

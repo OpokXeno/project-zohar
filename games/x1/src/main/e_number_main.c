@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_number_main.h"
 #include "main/end_print.h"
@@ -371,6 +372,38 @@ void x1_eSpriteSet(ESprite *sprite, short spriteId) {
     sprite->spriteId = spriteId;
 }
 
+/* The right edge of a growing ribbon at a step of its growth. In a loop that draws between
+ * passes (main/step_loop.h) the growth is drawn from the step before, the part of the logic
+ * frame reached. At the original rate this is the step itself. */
+static int ribbonRight(const ERibbonMainData *ribbon, int progress) {
+    float step = (float)progress;
+
+    if (x1_StepDrawReached < 1.0f) {
+        step = step - 1.0f + x1_StepDrawReached;
+        if (step < 0.0f)
+            step = 0.0f;
+    }
+    return (int)((float)ribbon->x + (float)ribbon->width * (step * 0.125f));
+}
+
+/* The points of a running ribbon from its place and size. */
+static void ribbonRunPoints(ERibbonMainData *ribbon) {
+    if (ribbon->style == 0) {
+        ribbon->points[0].x = ribbon->points[1].x = ribbon->x;
+        ribbon->points[2].x = ribbon->points[3].x = ribbon->x + ribbon->width / 2;
+        ribbon->points[4].x = ribbon->points[5].x = ribbon->x + ribbon->width;
+    } else {
+        ribbon->points[0].x = ribbon->points[1].x = ribbon->x;
+        ribbon->points[2].x = ribbon->points[3].x = ribbon->x + ribbon->width / 10;
+        ribbon->points[4].x = ribbon->points[5].x = ribbon->x + ribbon->width;
+    }
+    ribbon->points[0].y = ribbon->points[2].y = ribbon->points[4].y = ribbon->y;
+    ribbon->points[1].y = ribbon->points[3].y = ribbon->points[5].y = ribbon->y + ribbon->height;
+    ribbon->points[0].work = ribbon->points[1].work = ribbon->points[2].work = ribbon->points[3].work =
+        ribbon->points[4].work = ribbon->points[5].work = ribbon->work;
+    ribbon->renderCount = 0;
+}
+
 /*
  * Advances a ribbon through its show, run and end modes and queues it for
  * printing when it is visible.
@@ -378,6 +411,20 @@ void x1_eSpriteSet(ESprite *sprite, short spriteId) {
 void x1_eRibbonMain(ERibbonMainData *ribbon) {
     int right;
 
+    if (x1_StepDrawRun) {
+        /* A draw run (main/step_loop.h): the ribbon where it stands now, its growth where the
+         * picture has reached, and no change of mode. */
+        switch (ribbon->mode) {
+        case E_MODE_SHOW_STEP:
+            ribbon->points[3].x = ribbon->points[2].x = ribbonRight(ribbon, ribbon->progress - 1);
+            break;
+        case E_MODE_RUN_STEP: ribbonRunPoints(ribbon); break;
+        default: break;
+        }
+        if (ribbon->visible)
+            x1_endPrintExtFunc(ribbon->points[0].work, END_PRINT_CMD_RIBBON, &ribbon->points[0]);
+        return;
+    }
     switch (ribbon->mode) {
     case E_MODE_SHOW_START:
         ribbon->points[1].x = ribbon->points[0].x = ribbon->x;
@@ -388,7 +435,7 @@ void x1_eRibbonMain(ERibbonMainData *ribbon) {
         ribbon->mode = E_MODE_SHOW_STEP;
         ribbon->progress = 0;
     case E_MODE_SHOW_STEP:
-        right = (int)((float)ribbon->x + (float)ribbon->width * ((float)ribbon->progress * 0.125f));
+        right = ribbonRight(ribbon, ribbon->progress);
         ribbon->progress++;
         ribbon->points[3].x = ribbon->points[2].x = right;
         if (ribbon->progress > 8)
@@ -398,22 +445,7 @@ void x1_eRibbonMain(ERibbonMainData *ribbon) {
     case E_MODE_INIT:
     case 0x2F: ribbon->mode = E_MODE_RUN_START; break;
     case E_MODE_RUN_START: ribbon->mode = E_MODE_RUN_STEP; ribbon->visible = 1;
-    case E_MODE_RUN_STEP:
-        if (ribbon->style == 0) {
-            ribbon->points[0].x = ribbon->points[1].x = ribbon->x;
-            ribbon->points[2].x = ribbon->points[3].x = ribbon->x + ribbon->width / 2;
-            ribbon->points[4].x = ribbon->points[5].x = ribbon->x + ribbon->width;
-        } else {
-            ribbon->points[0].x = ribbon->points[1].x = ribbon->x;
-            ribbon->points[2].x = ribbon->points[3].x = ribbon->x + ribbon->width / 10;
-            ribbon->points[4].x = ribbon->points[5].x = ribbon->x + ribbon->width;
-        }
-        ribbon->points[0].y = ribbon->points[2].y = ribbon->points[4].y = ribbon->y;
-        ribbon->points[1].y = ribbon->points[3].y = ribbon->points[5].y = ribbon->y + ribbon->height;
-        ribbon->points[0].work = ribbon->points[1].work = ribbon->points[2].work = ribbon->points[3].work =
-            ribbon->points[4].work = ribbon->points[5].work = ribbon->work;
-        ribbon->renderCount = 0;
-        break;
+    case E_MODE_RUN_STEP: ribbonRunPoints(ribbon); break;
     case 0x0F:
     case E_MODE_END_START:
     case E_MODE_END_STEP: break;
@@ -503,7 +535,8 @@ void x1_eLineMain(ELineEntry *line) {
     int *sourceWork;
     ELinePoint *render;
 
-    switch (line->state) {
+    /* A draw run (main/step_loop.h) draws the line as the last pass left it. */
+    switch (x1_StepDrawRun ? E_MODE_IDLE : line->state) {
     case E_MODE_INIT: line->state = E_MODE_RUN_START; break;
     case E_MODE_IDLE: break;
     case 0x10:

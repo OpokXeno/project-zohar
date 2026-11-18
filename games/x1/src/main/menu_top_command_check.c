@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/step_loop.h"
 #include "main/menu_top_command_check.h"
 #include "menu_top_command_check.h"
 #include "main/e_battle_win_open.h"
@@ -183,6 +184,9 @@ void x1_TopStatusWinMain(void) {
     int i;
     int y;
 
+    if (x1_StepDrawRun && status->state != MENU_TOP_TASK_RUN) {
+        return;
+    }
     switch (status->state) {
     case MENU_TOP_TASK_INIT: {
         status->count = 0;
@@ -249,6 +253,9 @@ void x1_TopInfoMain(void) {
     MenuTopInfo *info = x1_TopInfo;
     short slideTarget;
 
+    if (x1_StepDrawRun && info->state != MENU_TOP_TASK_RUN) {
+        return;
+    }
     switch (info->state) {
     case MENU_TOP_TASK_INIT:
         x1_WindowDXSet(&info->window);
@@ -299,6 +306,9 @@ void x1_TopMenuWinMain(void) {
     short slideTarget;
     int i;
 
+    if (x1_StepDrawRun && menu->state != MENU_TOP_TASK_RUN) {
+        return;
+    }
     switch (menu->state) {
     case MENU_TOP_TASK_INIT:
         menu->color = MENU_TOP_DRAW_KEY_STATUS;
@@ -355,6 +365,9 @@ void x1_TopFaceExWinMain(void) {
     int i;
     int j;
 
+    if (x1_StepDrawRun && face->state != MENU_TOP_TASK_RUN) {
+        return;
+    }
     switch (face->state) {
     case MENU_TOP_TASK_INIT:
         face->first = 0;
@@ -433,6 +446,14 @@ void x1_TopFaceExWinMain(void) {
     }
 }
 
+/* 1 once the top menu's windows run: a draw run (main/step_loop.h) can draw them. */
+int x1_TopMenuDrawable(void) {
+    return x1_MenuWork.state != 0 && x1_TopStatusWin != 0 && x1_TopStatusWin->state == MENU_TOP_TASK_RUN &&
+           x1_TopInfo != 0 && x1_TopInfo->state == MENU_TOP_TASK_RUN && x1_TopMenuWin != 0 &&
+           x1_TopMenuWin->state == MENU_TOP_TASK_RUN && x1_TopFaceExWin != 0 &&
+           x1_TopFaceExWin->state == MENU_TOP_TASK_RUN;
+}
+
 /* Takes size bytes aligned to align from the menu work at *workEnd and moves *workEnd past them. */
 static void *MenuTopWorkCarve(unsigned char **workEnd, size_t size, size_t align) {
     unsigned char *base = *workEnd;
@@ -451,7 +472,8 @@ void x1_TopMenu(void) {
     int soundEffect;
     MenuTopWork *initialWork = &x1_MenuWork;
 
-    switch (initialWork->state) {
+    /* A draw run (main/step_loop.h) draws the windows as the last pass left them. */
+    switch (x1_StepDrawRun ? -1 : initialWork->state) {
     case 0: {
         /*
          * The four window records are carved one after the other from the menu work and
@@ -554,8 +576,178 @@ void x1_TopMenu(void) {
 }
 
 /*
+ * The formation models' turn and growth of the pass before: the picture shows each model on
+ * its way from them to the values of the last pass (main/step_loop.h).
+ */
+#define MENU_TAI_MODELS 3
+#define MENU_POINTA_MODELS 4
+
+typedef struct MenuModelShown {
+    Vector4 rotation;
+    Vector4 scale;
+} MenuModelShown;
+
+static MenuModelShown menuTaiFrom[MENU_TAI_MODELS];
+static MenuModelShown menuPointaFrom[MENU_POINTA_MODELS];
+
+/* The model's transform where the picture has reached; its own transform goes in *kept. */
+static void menuModelShownBegin(MenuModelTransform *model, const MenuModelShown *from, MenuModelShown *kept) {
+    const float reached = x1_StepDrawReached;
+
+    kept->rotation = model->rotation;
+    kept->scale = model->scale;
+    model->rotation.x = x1_StepBetweenF(from->rotation.x, kept->rotation.x, reached);
+    model->rotation.y = x1_StepBetweenF(from->rotation.y, kept->rotation.y, reached);
+    model->rotation.z = x1_StepBetweenF(from->rotation.z, kept->rotation.z, reached);
+    model->scale.x = x1_StepBetweenF(from->scale.x, kept->scale.x, reached);
+    model->scale.y = x1_StepBetweenF(from->scale.y, kept->scale.y, reached);
+    model->scale.z = x1_StepBetweenF(from->scale.z, kept->scale.z, reached);
+}
+
+static void menuModelShownEnd(MenuModelTransform *model, const MenuModelShown *kept) {
+    model->rotation = kept->rotation;
+    model->scale = kept->scale;
+}
+
+/* Draws the formation model and its wireframe grid. */
+static void menuTaiDraw(MenuTaiTask *task) {
+    StudioLight light;
+    MenuLightingSources sources;
+    Vector4 grid[24];
+    Vector4 *gridPoint;
+    MenuModelProjectedPoint projected[2][4][3];
+    MenuModelLinePoint lines[98];
+    MenuModelLinePoint *point;
+    int i;
+    int j;
+    int k;
+    int tint;
+    int shade;
+
+    x1_xglStudioGetCamera2(0)->active = 0;
+    x1_xglStudioGetCamera2(1)->active = 0;
+    x1_xglStudioGetCamera2(2)->active = 1;
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackScale(&task->model->scale.x);
+    x1_xglMatrixStackTrans(&task->model->position.x);
+    x1_xglMatrixStackRotZ(task->model->rotation.z);
+    x1_xglMatrixStackRotY(task->model->rotation.y);
+    x1_xglMatrixStackRotX(task->model->rotation.x);
+    x1_xglMatrixStackSave(task->model->place);
+    __builtin_memcpy(sources.words, menuLightingDefaults.words, sizeof(sources.words));
+    x1_xglLightIntensityAmbient(&light, sources.value.ambient);
+    x1_xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
+    x1_xglLightDirection(&light, 0, sources.value.direction[0]);
+    x1_xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
+    x1_xglLightDirection(&light, 1, sources.value.direction[1]);
+    x1_xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
+    x1_xglLightDirection(&light, 2, sources.value.direction[2]);
+    x1_xglLightCalcMatrix(&light);
+    x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
+    x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelXtxAddr);
+    x1_nmlModelSetPlace(&task->model->place);
+    X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_MAIN);
+    x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelLexAddr);
+    X1_KEY_OWNER_END();
+    x1_nmlModelFlush();
+
+    /* Lay out the 24 grid points, 2 x 4 x 3, in model space. */
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < 4; j++) {
+            for (k = 0; k < 3; k++) {
+                gridPoint = &grid[j * 3 + i * 12 + k];
+                gridPoint->x = k * 0.1875f + -0.1875f;
+                gridPoint->y = i * 0.375f;
+                gridPoint->z = j * 0.1875f + -0.253125f;
+                gridPoint->w = 1.0f;
+            }
+        }
+    }
+    x1_xglRotTransPersN(projected, &task->model->place, grid, 24, 2);
+    /* Emit the wireframe segments between the projected points. */
+    point = lines;
+    for (i = 0, tint = 64; i < 2; i++) {
+        shade = tint - 128;
+        for (j = 0; j < 4; j++) {
+            for (k = 0; k < 4; k++) {
+                if (k != 3) {
+                    point->point = projected[i][j][k];
+                    point->r = tint + 64;
+                    point->b = shade;
+                    point->g = shade;
+                    point->a = 128;
+                } else {
+                    point->point.depth = 0;
+                    if (i == 0) {
+                        if (j == 0 || j == k) {
+                            x1_endPrintDirectLine(point - 3);
+                        }
+                    } else {
+                        x1_endPrintDirectLine(point - 3);
+                    }
+                }
+                point++;
+            }
+        }
+        for (j = 0; j < 3; j++) {
+            for (k = 0; k < 5; k++) {
+                if (k != 4) {
+                    point->point = projected[i][k][j];
+                    point->r = 64;
+                    point->b = 128;
+                    point->g = 128;
+                    point->a = 128;
+                } else {
+                    point->point.depth = 0;
+                    if (i == 0) {
+                        if (j != 1) {
+                            x1_endPrintDirectLine(point - 4);
+                        }
+                    } else {
+                        x1_endPrintDirectLine(point - 4);
+                    }
+                }
+                point++;
+            }
+        }
+        tint -= 64;
+    }
+    for (i = 0; i < 4; i++) {
+        for (j = 0; j < 3; j++) {
+            for (k = 0; k < 3; k++) {
+                if (k != 2) {
+                    point->point = projected[k][i][j];
+                    point->r = 64;
+                    point->b = 128;
+                    point->g = 128;
+                    point->a = 128;
+                } else {
+                    point->point.depth = 0;
+                    x1_endPrintDirectLine(point - 2);
+                }
+                point++;
+            }
+        }
+    }
+}
+
+/* The formation model where the picture has reached. */
+static void menuTaiDrawShown(MenuTaiTask *task) {
+    MenuModelShown kept;
+
+    if (x1_StepDrawReached >= 1.0f || task->index >= MENU_TAI_MODELS) {
+        menuTaiDraw(task);
+        return;
+    }
+    menuModelShownBegin(task->model, &menuTaiFrom[task->index], &kept);
+    menuTaiDraw(task);
+    menuModelShownEnd(task->model, &kept);
+}
+
+/*
  * Task that animates the formation model while command 0 is active and draws
- * its wireframe grid; it removes itself when command 12 is set.
+ * its wireframe grid; it removes itself when command 12 is set. A draw run draws the model
+ * as the last pass left it.
  * The task slot passes the task prefix and the scheduler ignores the result.
  */
 static int tskMenuTai(XglTaskPrefix *prefix) {
@@ -577,6 +769,12 @@ static int tskMenuTai(XglTaskPrefix *prefix) {
     int tint;
     int shade;
 
+    if (x1_StepDrawRun) {
+        if (task->state == MENU_TOP_TASK_RUN && task->enabled != 0 && x1_MenuWork.command == 0) {
+            menuTaiDrawShown(task);
+        }
+        return 0;
+    }
     if (x1_MenuWork.command == 12) {
         x1_xglTaskWaitRemove(&task->link);
         return 0;
@@ -620,6 +818,10 @@ static int tskMenuTai(XglTaskPrefix *prefix) {
                 task->initialized = task->enabled = 1;
             }
             model = task->model;
+            if (task->index < MENU_TAI_MODELS) {
+                menuTaiFrom[task->index].rotation = model->rotation;
+                menuTaiFrom[task->index].scale = model->scale;
+            }
             __builtin_memcpy(&targetRotation, pointerTargetRotationVector, sizeof(targetRotation));
             targetScale = 0.0f;
             if (x1_MenuWork.state == 33) {
@@ -638,119 +840,65 @@ static int tskMenuTai(XglTaskPrefix *prefix) {
         if (task->enabled == 0) {
             break;
         }
-        x1_xglStudioGetCamera2(0)->active = 0;
-        x1_xglStudioGetCamera2(1)->active = 0;
-        x1_xglStudioGetCamera2(2)->active = 1;
-        x1_xglMatrixStackUnit();
-        x1_xglMatrixStackScale(&task->model->scale.x);
-        x1_xglMatrixStackTrans(&task->model->position.x);
-        x1_xglMatrixStackRotZ(task->model->rotation.z);
-        x1_xglMatrixStackRotY(task->model->rotation.y);
-        x1_xglMatrixStackRotX(task->model->rotation.x);
-        x1_xglMatrixStackSave(task->model->place);
-        __builtin_memcpy(sources.words, menuLightingDefaults.words, sizeof(sources.words));
-        x1_xglLightIntensityAmbient(&light, sources.value.ambient);
-        x1_xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
-        x1_xglLightDirection(&light, 0, sources.value.direction[0]);
-        x1_xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
-        x1_xglLightDirection(&light, 1, sources.value.direction[1]);
-        x1_xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
-        x1_xglLightDirection(&light, 2, sources.value.direction[2]);
-        x1_xglLightCalcMatrix(&light);
-        x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
-        x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelXtxAddr);
-        x1_nmlModelSetPlace(&task->model->place);
-        X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_MAIN);
-        x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelLexAddr);
-        X1_KEY_OWNER_END();
-        x1_nmlModelFlush();
-
-        /* Lay out the 24 grid points, 2 x 4 x 3, in model space. */
-        for (i = 0; i < 2; i++) {
-            for (j = 0; j < 4; j++) {
-                for (k = 0; k < 3; k++) {
-                    gridPoint = &grid[j * 3 + i * 12 + k];
-                    gridPoint->x = k * 0.1875f + -0.1875f;
-                    gridPoint->y = i * 0.375f;
-                    gridPoint->z = j * 0.1875f + -0.253125f;
-                    gridPoint->w = 1.0f;
-                }
-            }
-        }
-        x1_xglRotTransPersN(projected, &task->model->place, grid, 24, 2);
-        /* Emit the wireframe segments between the projected points. */
-        point = lines;
-        for (i = 0, tint = 64; i < 2; i++) {
-            shade = tint - 128;
-            for (j = 0; j < 4; j++) {
-                for (k = 0; k < 4; k++) {
-                    if (k != 3) {
-                        point->point = projected[i][j][k];
-                        point->r = tint + 64;
-                        point->b = shade;
-                        point->g = shade;
-                        point->a = 128;
-                    } else {
-                        point->point.depth = 0;
-                        if (i == 0) {
-                            if (j == 0 || j == k) {
-                                x1_endPrintDirectLine(point - 3);
-                            }
-                        } else {
-                            x1_endPrintDirectLine(point - 3);
-                        }
-                    }
-                    point++;
-                }
-            }
-            for (j = 0; j < 3; j++) {
-                for (k = 0; k < 5; k++) {
-                    if (k != 4) {
-                        point->point = projected[i][k][j];
-                        point->r = 64;
-                        point->b = 128;
-                        point->g = 128;
-                        point->a = 128;
-                    } else {
-                        point->point.depth = 0;
-                        if (i == 0) {
-                            if (j != 1) {
-                                x1_endPrintDirectLine(point - 4);
-                            }
-                        } else {
-                            x1_endPrintDirectLine(point - 4);
-                        }
-                    }
-                    point++;
-                }
-            }
-            tint -= 64;
-        }
-        for (i = 0; i < 4; i++) {
-            for (j = 0; j < 3; j++) {
-                for (k = 0; k < 3; k++) {
-                    if (k != 2) {
-                        point->point = projected[k][i][j];
-                        point->r = 64;
-                        point->b = 128;
-                        point->g = 128;
-                        point->a = 128;
-                    } else {
-                        point->point.depth = 0;
-                        x1_endPrintDirectLine(point - 2);
-                    }
-                    point++;
-                }
-            }
-        }
+        menuTaiDrawShown(task);
         break;
     }
     return 0;
 }
 
+/* Draws the formation pointer on its slot. */
+static void menuPointaDraw(MenuPointaTask *task) {
+    StudioLight light;
+    MenuLightingSources sources;
+
+    x1_xglStudioGetCamera2(0)->active = 0;
+    x1_xglStudioGetCamera2(1)->active = 0;
+    x1_xglStudioGetCamera2(2)->active = 1;
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackLoad(task->formation[task->selectedSlot].place);
+    x1_xglMatrixStackTrans(&task->pointer->position.x);
+    x1_xglMatrixStackScale(&task->pointer->scale.x);
+    x1_xglMatrixStackSave(task->pointer->place);
+    sources = x1_pointerLightingSources;
+    {
+        /* The ambient colour table's .rodata initializer is only
+         * 8-aligned, so it is not an AlignedVector4. */
+        DoublewordAlignedVector4 ambient[3] = {
+            {0.40499997f, 0.27f, 0.179999992f, 1.0f}, {0.3f, 0.5f, 0.1f, 1.0f}, {1.0f, 0.3f, 0.3f, 1.0f}};
+        x1_xglLightIntensityAmbient(&light, &ambient[task->paletteIndex].x);
+    }
+    x1_xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
+    x1_xglLightDirection(&light, 0, sources.value.direction[0]);
+    x1_xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
+    x1_xglLightDirection(&light, 1, sources.value.direction[1]);
+    x1_xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
+    x1_xglLightDirection(&light, 2, sources.value.direction[2]);
+    x1_xglLightCalcMatrix(&light);
+    x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
+    x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelPointerXtxAddr);
+    x1_nmlModelSetPlace(&task->pointer->place);
+    X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_MAIN);
+    x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelPointerLexAddr);
+    X1_KEY_OWNER_END();
+    x1_nmlModelFlush();
+}
+
+/* The formation pointer where the picture has reached. */
+static void menuPointaDrawShown(MenuPointaTask *task) {
+    MenuModelShown kept;
+
+    if (x1_StepDrawReached >= 1.0f || task->index >= MENU_POINTA_MODELS) {
+        menuPointaDraw(task);
+        return;
+    }
+    menuModelShownBegin(task->pointer, &menuPointaFrom[task->index], &kept);
+    menuPointaDraw(task);
+    menuModelShownEnd(task->pointer, &kept);
+}
+
 /*
  * Task that places the formation pointer on its party slot and draws it while
- * command 0 is active. Slot 3 has no formation position, so its pointer stays off
+ * command 0 is active. A draw run draws the pointer as the last pass left it. Slot 3 has no formation position, so its pointer stays off
  * (x1_MenuPointaOutcome).
  * The task slot passes the task prefix and the scheduler ignores the result.
  */
@@ -763,6 +911,12 @@ static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
 
     __builtin_memcpy(positions.words, x1_menuFormationPositionTable.words, sizeof(positions.words));
 
+    if (x1_StepDrawRun) {
+        if (task->state == MENU_TOP_TASK_RUN && task->enabled != 0 && x1_MenuWork.command == 0) {
+            menuPointaDrawShown(task);
+        }
+        return 0;
+    }
     if (x1_MenuWork.command == 12 || x1_MenuPointaOutcome(x1_PartyDataGet(), task->index) == MENU_POINTA_REMOVED) {
         x1_xglTaskWaitRemove(&task->link);
         return 0;
@@ -826,6 +980,10 @@ static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
                 }
                 task->initialized = 1;
             }
+            if (task->index < MENU_POINTA_MODELS) {
+                menuPointaFrom[task->index].rotation = task->pointer->rotation;
+                menuPointaFrom[task->index].scale = task->pointer->scale;
+            }
             targetScale.x = targetScale.y = targetScale.z = targetScale.w = 1.0f;
             scalePointer = task->pointer;
             scalePointer->scale.x += (targetScale.x - scalePointer->scale.x) * x1_pointerScaleRate;
@@ -835,36 +993,7 @@ static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
             task->enabled = 0;
         }
         if (task->enabled != 0) {
-            x1_xglStudioGetCamera2(0)->active = 0;
-            x1_xglStudioGetCamera2(1)->active = 0;
-            x1_xglStudioGetCamera2(2)->active = 1;
-            x1_xglMatrixStackUnit();
-            x1_xglMatrixStackLoad(task->formation[task->selectedSlot].place);
-            x1_xglMatrixStackTrans(&task->pointer->position.x);
-            x1_xglMatrixStackScale(&task->pointer->scale.x);
-            x1_xglMatrixStackSave(task->pointer->place);
-            sources = x1_pointerLightingSources;
-            {
-                /* The ambient colour table's .rodata initializer is only
-                 * 8-aligned, so it is not an AlignedVector4. */
-                DoublewordAlignedVector4 ambient[3] = {
-                    {0.40499997f, 0.27f, 0.179999992f, 1.0f}, {0.3f, 0.5f, 0.1f, 1.0f}, {1.0f, 0.3f, 0.3f, 1.0f}};
-                x1_xglLightIntensityAmbient(&light, &ambient[task->paletteIndex].x);
-            }
-            x1_xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
-            x1_xglLightDirection(&light, 0, sources.value.direction[0]);
-            x1_xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
-            x1_xglLightDirection(&light, 1, sources.value.direction[1]);
-            x1_xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
-            x1_xglLightDirection(&light, 2, sources.value.direction[2]);
-            x1_xglLightCalcMatrix(&light);
-            x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
-            x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelPointerXtxAddr);
-            x1_nmlModelSetPlace(&task->pointer->place);
-            X1_KEY_OWNER(X1_KEY_MENU, X1_KEY_MENU_MAIN);
-            x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelPointerLexAddr);
-            X1_KEY_OWNER_END();
-            x1_nmlModelFlush();
+            menuPointaDrawShown(task);
         }
         break;
     }
@@ -1477,7 +1606,7 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
             }
             scan++;
         }
-        if (panel->inputLock == 0) {
+        if (panel->inputLock == 0 && !x1_StepDrawRun) {
             if (panel->lineCount >= 3) {
                 if (x1_PadData.half_2a & 2) {
                     panel->page ^= 1;
@@ -1561,7 +1690,9 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
             color = panel->scroll.color = window->style;
             panel->scroll.x = window->x + window->width - 64;
             panel->scroll.y = window->y + window->height - 30;
-            panel->blink++;
+            if (!x1_StepDrawRun) {
+                panel->blink++;
+            }
             x1_endPrintExtFunc(color, END_PRINT_CMD_SPRITE, &panel->scroll);
         } else if (panel->inputLock == 0) {
             panel->blink = 0;

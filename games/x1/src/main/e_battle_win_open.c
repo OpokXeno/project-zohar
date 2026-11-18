@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/step_loop.h"
 #include "shared.h"
 #include "main/e_battle_win_open.h"
 #include "e_battle_win_open.h"
@@ -781,12 +782,61 @@ void x1_WindowDXSet(WindowDX *window) {
     window->color_r = 0x80;
 }
 
+/* The ready window: its frame, ribbons, title and the content its callback draws. */
+static void windowDXDrawReady(WindowDX *window) {
+    window->rect.x = window->x;
+    window->rect.y = window->y;
+    window->rect.style = window->style;
+    window->rect.width = window->width;
+    window->rect.height = window->height;
+    x1_endPrintExtFunc(window->style, END_PRINT_CMD_WINDOW, &window->rect);
+    if (window->tag_id != 0) {
+        window->ribbon_top.x = window->x;
+        window->ribbon_top.y = window->y - 13;
+        window->ribbon_top.work = window->style;
+        window->ribbon_top.width = window->width - 2;
+        window->ribbon_top.height = 14;
+        x1_eRibbonMain(&window->ribbon_top);
+        window->title_font.x = window->x + 8;
+        window->title_font.y = window->y - 14;
+        window->title_font.work = window->style + 2;
+        window->title_font.color[3] = 0x80;
+        window->title_font.color[1] = 0x80;
+        window->title_font.color[2] = 0x80;
+        window->title_font.color[0] = 0x80;
+        x1_eTagFontMain(&window->title_font);
+    }
+    if (window->ribbon_initialized == 0) {
+        window->ribbon_bottom.x = window->rect.x + 3;
+        window->ribbon_bottom.y = window->rect.y + 3;
+        window->ribbon_bottom.work = window->rect.style;
+        window->ribbon_bottom.width = window->rect.width - 6;
+        window->ribbon_bottom.height = window->rect.height - 6;
+        x1_eRibbonMain(&window->ribbon_bottom);
+    }
+    if (window->close_callback != 0) {
+        ((WindowDXCallback)window->close_callback)(window, window->close_callback_arg);
+    }
+}
+
 /*
  * Runs one frame of a window. Open and close animate through the frame state;
- * the ready state draws the frame, its ribbons and its title.
+ * the ready state draws the frame, its ribbons and its title. In a draw run (main/step_loop.h)
+ * the window draws what it shows and changes no state: its callback is called in the draw run
+ * too and must draw only.
  */
 void x1_WindowDXMain(WindowDX *window) {
     char state;
+
+    if (x1_StepDrawRun) {
+        switch (window->state & 0xf) {
+        case WINDOWDX_STATE_OPENING:
+        case WINDOWDX_STATE_CLOSING: x1_OpenCloseMain(&window->frame); break;
+        case WINDOWDX_STATE_READY: windowDXDrawReady(window); break;
+        default: break;
+        }
+        return;
+    }
 
     switch (window->state & 0xf) {
     case WINDOWDX_STATE_CLOSED: break;
@@ -846,39 +896,7 @@ void x1_WindowDXMain(WindowDX *window) {
         }
         window->state = WINDOWDX_STATE_READY;
     case WINDOWDX_STATE_READY:
-        window->rect.x = window->x;
-        window->rect.y = window->y;
-        window->rect.style = window->style;
-        window->rect.width = window->width;
-        window->rect.height = window->height;
-        x1_endPrintExtFunc(window->style, END_PRINT_CMD_WINDOW, &window->rect);
-        if (window->tag_id != 0) {
-            window->ribbon_top.x = window->x;
-            window->ribbon_top.y = window->y - 13;
-            window->ribbon_top.work = window->style;
-            window->ribbon_top.width = window->width - 2;
-            window->ribbon_top.height = 14;
-            x1_eRibbonMain(&window->ribbon_top);
-            window->title_font.x = window->x + 8;
-            window->title_font.y = window->y - 14;
-            window->title_font.work = window->style + 2;
-            window->title_font.color[3] = 0x80;
-            window->title_font.color[1] = 0x80;
-            window->title_font.color[2] = 0x80;
-            window->title_font.color[0] = 0x80;
-            x1_eTagFontMain(&window->title_font);
-        }
-        if (window->ribbon_initialized == 0) {
-            window->ribbon_bottom.x = window->rect.x + 3;
-            window->ribbon_bottom.y = window->rect.y + 3;
-            window->ribbon_bottom.work = window->rect.style;
-            window->ribbon_bottom.width = window->rect.width - 6;
-            window->ribbon_bottom.height = window->rect.height - 6;
-            x1_eRibbonMain(&window->ribbon_bottom);
-        }
-        if (window->close_callback != 0) {
-            ((WindowDXCallback)window->close_callback)(window, window->close_callback_arg);
-        }
+        windowDXDrawReady(window);
         break;
     case WINDOWDX_STATE_CLOSE:
         window->frame.mode = 16;

@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/step_loop.h"
 #include "main/e_message.h"
 #include "main/end_print.h"
 #include "main/xgl_font.h"
@@ -509,8 +510,9 @@ void x1_eMessageDrawType01(EMessageParam *message) {
  * message is visible and has text.
  */
 void x1_eMessageMain(EMessageParam *message) {
-    /* Each *_START case sets visibility and mode, then falls into its *_STEP case. */
-    switch (message->mode) {
+    /* Each *_START case sets visibility and mode, then falls into its *_STEP case. A draw run
+     * (main/step_loop.h) draws the text as the last pass left it. */
+    switch (x1_StepDrawRun ? E_MODE_RUN_STEP : message->mode) {
     case E_MODE_INIT:
         message->visible = 0;
         message->mode = E_MODE_IDLE;
