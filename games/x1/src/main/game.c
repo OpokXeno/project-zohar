@@ -1322,6 +1322,7 @@ static void GameDrawClear(u32 red, u32 green, u32 blue) {
  */
 /* The field loop's own draw: its sleep ends a frame of the step service's pieces. */
 static int sFieldFrameSleep;
+static void GameCfPiece(void);
 
 void x1_GameDrawSync(void) {
     /* What these advance per logic frame runs when one began in the frame being drawn. */
@@ -2008,6 +2009,7 @@ void x1_Game(void) {
         for (piece = 0; piece < piece_count && !leave; piece++) {
             x1_Step = pieces[piece];
             if (!x1_Step.tick) {
+                GameCfPiece();
                 continue;
             }
             if (x1_GameLoopState.frame_hook != 0) {
@@ -2068,6 +2070,20 @@ void x1_Game(void) {
     x1_GameLoopState.kind = GAME_MODE_INIT;
     x1_xglSleep();
     x1_xglSleep();
+}
+
+/*
+ * A piece of a frame that does not start a logic frame: only what advances by a part of a logic
+ * frame runs, by x1_Step.dt. The same systems advance by the dt of the piece that starts a logic
+ * frame from their places in the mode functions.
+ */
+static void GameCfPiece(void) {
+    if (x1_GameLoopState.kind != GAME_MODE_CF_MAIN && x1_GameLoopState.kind != GAME_MODE_CF_EVENT) {
+        return;
+    }
+    if (x1_GameLoopState.flags & GAME_FLAG_PAUSE) {
+        return;
+    }
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
