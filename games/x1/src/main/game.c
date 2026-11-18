@@ -1389,7 +1389,10 @@ void x1_GameDrawSync(void) {
     } else {
         x1_xglSleep();
     }
-    x1_nmlModelSetGlobalFogReset();
+    /* The fog is set again by the logic of each logic frame: a frame without one keeps it. */
+    if (x1_xglStepRoundTick()) {
+        x1_nmlModelSetGlobalFogReset();
+    }
     x1_StudioEntrySkip = 0;
     if (tick && x1_GameLoopState.frame_countdown > 0) {
         x1_GameLoopState.frame_countdown--;
