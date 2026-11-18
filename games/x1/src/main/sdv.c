@@ -9,6 +9,7 @@
 #include "quadword.h"
 #include "x1_vec.h"
 #include "x1_frame.h"
+#include "main/xgl_thread.h"
 
 /* Interpolates one key field between key0 and key1; blend is the 8-bit fraction. */
 #define SDV_BLEND(dest, field)                                                                                         \
@@ -1473,8 +1474,10 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         return;
     textureS = alter->phase;
     x1_SGsInitGifPacket(packet);
+    /* The trail is drawn on every frame: its texture slides by the length of the drawn frame
+     * and its images change once per logic frame. */
     if (alter->parameters.mode == 2) {
-        alter->phase -= alter->parameters.length / ((float)alter->parameters.max_samples * 2.0f);
+        alter->phase -= alter->parameters.length / ((float)alter->parameters.max_samples * 2.0f) * x1_StepFrameDt;
         if (alter->phase < -20.0f) {
             alter->phase += 20.0f;
         }
@@ -1491,7 +1494,9 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         const SdvAlterImage *image;
 
         prim = SGS_PRIM_STRIP | SGS_PRIM_SHADED | SGS_PRIM_TEXTURED | SGS_PRIM_BLENDED;
-        alter->parameters.image_timer++;
+        if (x1_StepDrawTick) {
+            alter->parameters.image_timer++;
+        }
         if (alter->parameters.image_timer >= alter->parameters.image_frames) {
             alter->parameters.image_timer = 0;
             alter->parameters.image_index++;

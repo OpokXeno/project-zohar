@@ -2731,6 +2731,7 @@ static void CONSTRUCT_FADE_CONTROL(FadeControl *control) {
     control->cancelFrames = 0;
     control->startDelay = 0;
     control->locked = 0;
+    control->drawn = 0;
 }
 
 static void INIT_FADE_CONTROL(FadeControl *control) {
@@ -2939,13 +2940,84 @@ int x1_nmlModelSetRenderLevel(int level) {
     return renderLevel;
 }
 
-/* Advances one fade control by a frame and, unless skipRender is set, queues its fade sprite on packet. */
+/*
+ * The part of the logic frame that the frame being drawn reaches (x1_StepPhase when it is
+ * drawn). A loop of whole logic frames draws each one at its end: 1.
+ */
+static float nmlStepReached(void) {
+    float reached = x1_StepPhase;
+
+    if (!(reached > 0.0f && reached < 1.0f)) {
+        return 1.0f;
+    }
+    return reached;
+}
+
+/*
+ * The level of a fade at frame count `frame` plus `later` frames. A fade counts down, so a
+ * picture drawn a part of a logic frame before the logic frame's end shows the count that
+ * much higher. With later 0 the arithmetic is the original's.
+ */
+static int fade_level(const FadeControl *control, int frame, float later) {
+    int level;
+
+    /* A fade of 0 frames divides by 0: the console's quotient is the largest float and its
+     * conversion to an integer saturates, so the level is clamped to its end below. IEEE gives
+     * NaN for 0 / 0, which converts to the smallest integer. */
+    if (later == 0.0f) {
+        if (control->direction == 0) {
+            level = x1_vec_to_fixed(
+                x1_console_mul(x1_console_div((float)(frame - 5), (float)control->duration), 128.0f), 0);
+        } else {
+            level = x1_vec_to_fixed(x1_console_mul(x1_console_div((float)frame, (float)control->duration), 128.0f), 0);
+        }
+    } else if (control->direction == 0) {
+        level = x1_vec_to_fixed(
+            x1_console_mul(x1_console_div((float)(frame - 5) + later, (float)control->duration), 128.0f), 0);
+    } else {
+        level = x1_vec_to_fixed(x1_console_mul(x1_console_div((float)frame + later, (float)control->duration), 128.0f),
+                                0);
+    }
+    if (control->direction == 0) {
+        level = NML_FADE_LEVEL_MAX - level;
+    }
+    if (level < 0) {
+        level = 0;
+    }
+    if (level > NML_FADE_LEVEL_MAX) {
+        level = NML_FADE_LEVEL_MAX;
+    }
+    return level;
+}
+
+/*
+ * A frame drawn between two logic frames: the fade's counts stay as the logic frame left them,
+ * and the sprite that frame drew is drawn again at the level of the moment this frame reaches.
+ */
+static void fade_render_between(XglPacket *packet, FadeControl *control) {
+    unsigned int depthAndFog = control->direction == 0 ? 0x00fffffc : 0x02ffffff;
+
+    if (control->drawn) {
+        nml_emit_fade_sprite(packet, control->color, fade_level(control, control->drawnFrame, 1.0f - nmlStepReached()),
+                             depthAndFog);
+    }
+}
+
+/*
+ * Advances one fade control by a logic frame and, unless skipRender is set, queues its fade
+ * sprite on packet. The frames drawn between two logic frames only draw (fade_render_between).
+ */
 static void fade_render(XglPacket *packet, FadeControl *control) {
     int mode = control->direction;
     unsigned int zeroModeDepthAndFog = 0x00fffffc;
     unsigned int depthAndFog = 0x02ffffff;
     int frame;
 
+    if (!x1_StepDrawTick) {
+        fade_render_between(packet, control);
+        return;
+    }
+    control->drawn = 0;
     if (mode == 0) {
         depthAndFog = zeroModeDepthAndFog;
     }
@@ -2962,28 +3034,16 @@ static void fade_render(XglPacket *packet, FadeControl *control) {
         }
         if (frame >= 0) {
             if (control->cancelFrames == 0) {
-                /* A fade of 0 frames divides by 0: the console's quotient is the largest float
-                 * and its conversion to an integer saturates, so the level is clamped to its
-                 * end below. IEEE gives NaN for 0 / 0, which converts to the smallest integer. */
-                if (mode == 0) {
-                    control->level = x1_vec_to_fixed(
-                        x1_console_mul(x1_console_div((float)(frame - 5), (float)control->duration), 128.0f), 0);
-                } else {
-                    control->level =
-                        x1_vec_to_fixed(x1_console_mul(x1_console_div((float)frame, (float)control->duration), 128.0f), 0);
-                }
-                if (mode == 0) {
-                    control->level = NML_FADE_LEVEL_MAX - control->level;
-                }
-                if (control->level < 0) {
-                    control->level = 0;
-                }
-                if (control->level > NML_FADE_LEVEL_MAX) {
-                    control->level = NML_FADE_LEVEL_MAX;
-                }
+                /* The picture is drawn where it reaches in the logic frame: at its end, the
+                 * original's level. */
+                float later = 1.0f - nmlStepReached();
+
+                control->level = fade_level(control, frame, later);
                 /* Queue the fade as one sprite over the picture. */
                 if (control->skipRender == 0) {
                     nml_emit_fade_sprite(packet, control->color, control->level, depthAndFog);
+                    control->drawn = 1;
+                    control->drawnFrame = frame;
                     frame = control->frame;
                 }
             }
@@ -3072,7 +3132,11 @@ void x1_nmlModelSetFadeOutCancel(int frames) {
     s_inFadeOut.cancelFrames = (frames < 0) ? 0 : frames;
 }
 
+/* Counts the fades' cancel frames down, once per logic frame. */
 void x1_nmlModelFadeDoit(void) {
+    if (!x1_StepDrawTick) {
+        return;
+    }
     if (s_inFadeIn.cancelFrames != 0) {
         s_inFadeIn.cancelFrames--;
     }
@@ -3118,6 +3182,78 @@ void x1_nmlModelSetFadeIn(int duration, int mode) {
     x1_GameLoopState.fade_out.color[1] = zeroValue;
     x1_GameLoopState.fade_out.frames = 30.0f;
     x1_GameLoopState.fade_out.color[0] = zeroValue;
+}
+
+/*
+ * The kept picture of the back buffer (Stage.setFrameRender): what the flush of the last logic
+ * frame drew of it, for the frames drawn before the next one. -1 nothing, 0 the cross-fade of
+ * mode 0 at the count sBackDrawnCount, 1 the picture of mode 1.
+ */
+static int sBackDrawnMode = -1;
+static int sBackDrawnCount;
+
+/* The blend of the cross-fade of mode 0 at count `count` plus `later` frames: with later 0 the
+ * original's. The cross-fade counts down, so a picture drawn before the end of its logic frame
+ * shows more of the kept picture, never more than all of it. */
+static float nmlBackBufferBlend(int count, float later) {
+    float blend;
+
+    if (later == 0.0f) {
+        return (float)count / (float)s_inBackBuffer[2];
+    }
+    blend = ((float)count + later) / (float)s_inBackBuffer[2];
+    if (blend > 1.0f) {
+        blend = 1.0f;
+    }
+    return blend;
+}
+
+/* The back buffer's draw and counts of a logic frame. */
+static void nmlBackBufferTick(void) {
+    int back_buffer_mode = s_inBackBuffer[5];
+
+    switch (back_buffer_mode) {
+    case 0: {
+        float blend = 1.0f;
+        if (s_inBackBuffer[8] != 0) {
+            blend = nmlBackBufferBlend(s_inBackBuffer[1], 1.0f - nmlStepReached());
+        }
+        if (s_inBackBuffer[1] > 0) {
+            sBackDrawnMode = 0;
+            sBackDrawnCount = s_inBackBuffer[1];
+            --s_inBackBuffer[1];
+            nml_emit_filter_capture_draw(blend);
+            s_inBackBuffer[7] = 1;
+        }
+        break;
+    }
+    case 1:
+        nml_emit_filter_capture_draw(1.0f);
+        sBackDrawnMode = 1;
+        s_inBackBuffer[7] = back_buffer_mode;
+        if (s_inBackBuffer[6] > 0 && --s_inBackBuffer[6] == 0) {
+            INIT_BACK_BUFFER();
+        }
+        if (s_nFrameLockOff != 0) {
+            INIT_BACK_BUFFER();
+        }
+        break;
+    }
+}
+
+/* A frame drawn between two logic frames: the counts stay, and what the logic frame drew of
+ * the kept picture is drawn again at the moment this frame reaches. */
+static void nmlBackBufferBetween(void) {
+    if (sBackDrawnMode == 0) {
+        float blend = 1.0f;
+
+        if (s_inBackBuffer[8] != 0) {
+            blend = nmlBackBufferBlend(sBackDrawnCount, 1.0f - nmlStepReached());
+        }
+        nml_emit_filter_capture_draw(blend);
+    } else if (sBackDrawnMode == 1) {
+        nml_emit_filter_capture_draw(1.0f);
+    }
 }
 
 void x1_nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue) {
@@ -6635,46 +6771,26 @@ void x1_nmlModelFlush(void) {
         }
     }
 
-    /* Advance the back-buffer timers, then capture the buffer when one is requested. */
-    if (s_inBackBuffer[3] != 0 && --s_inBackBuffer[3] == 0) {
-        s_inBackBuffer[0] = 1;
-        s_inBackBuffer[1] = s_inBackBuffer[2];
-    }
-    if (s_inBackBuffer[0] != 0) {
-        int display_buffer = (short)x1_sRender.display_buffer_base;
-        s_inBackBuffer[0] = 0;
-        if (s_inBackBuffer[4] >= 0) {
-            display_buffer = (short)s_inBackBuffer[4];
+    /* Advance the back-buffer timers, then capture the buffer when one is requested. The
+     * timers count logic frames: a frame drawn between two logic frames draws the kept picture
+     * at the blend of the moment it reaches (nmlBackBufferBetween). */
+    if (!x1_StepDrawTick) {
+        nmlBackBufferBetween();
+    } else {
+        sBackDrawnMode = -1;
+        if (s_inBackBuffer[3] != 0 && --s_inBackBuffer[3] == 0) {
+            s_inBackBuffer[0] = 1;
+            s_inBackBuffer[1] = s_inBackBuffer[2];
         }
-        nml_emit_filter_capture((unsigned short)display_buffer);
-    }
-
-    {
-        int back_buffer_mode = s_inBackBuffer[5];
-        switch (back_buffer_mode) {
-        case 0: {
-            float blend = 1.0f;
-            if (s_inBackBuffer[8] != 0) {
-                blend = (float)s_inBackBuffer[1] / (float)s_inBackBuffer[2];
+        if (s_inBackBuffer[0] != 0) {
+            int display_buffer = (short)x1_sRender.display_buffer_base;
+            s_inBackBuffer[0] = 0;
+            if (s_inBackBuffer[4] >= 0) {
+                display_buffer = (short)s_inBackBuffer[4];
             }
-            if (s_inBackBuffer[1] > 0) {
-                --s_inBackBuffer[1];
-                nml_emit_filter_capture_draw(blend);
-                s_inBackBuffer[7] = 1;
-            }
-            break;
+            nml_emit_filter_capture((unsigned short)display_buffer);
         }
-        case 1:
-            nml_emit_filter_capture_draw(1.0f);
-            s_inBackBuffer[7] = back_buffer_mode;
-            if (s_inBackBuffer[6] > 0 && --s_inBackBuffer[6] == 0) {
-                INIT_BACK_BUFFER();
-            }
-            if (s_nFrameLockOff != 0) {
-                INIT_BACK_BUFFER();
-            }
-            break;
-        }
+        nmlBackBufferTick();
     }
 
     x1_nmlModelFadeDoit();

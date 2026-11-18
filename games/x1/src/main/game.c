@@ -1375,7 +1375,9 @@ void x1_GameDrawSync(void) {
         } else {
             x1_MAP_drawUnit();
         }
-        if (tick && !(x1_GameLoopState.flags_wide & (GAME_FLAG_UMN | GAME_FLAG_PAUSE))) {
+        /* The effects run their logic when a logic frame began in the frame being drawn and
+         * show every frame where it reaches along that logic frame's step. */
+        if (!(x1_GameLoopState.flags_wide & (GAME_FLAG_UMN | GAME_FLAG_PAUSE))) {
             x1_sefExecEffect();
         }
         x1_GameMovieMain();
