@@ -52,5 +52,9 @@ typedef struct XglPadRecord {
 
 /* Functions and data used by other translation units. */
 void x1_xglPadRead(void);
+/* The sticks and the buttons of a pad as they are held now, without the work that x1_xglPadRead
+ * does once per logic frame (edges, repeats, vibration): sticks in the order of the pad record's
+ * axis, with its dead zones, and the buttons as in its buttons field. */
+void x1_xglPadReadNow(int port, signed char sticks[4], unsigned int *buttons);
 
 #endif /* INCLUDE_MAIN_XGL_PAD_H */

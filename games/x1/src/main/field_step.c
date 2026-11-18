@@ -194,6 +194,10 @@ void x1_ActStepBegin(Actor *x1_actor) {
     stepBegin(&sActorStep[x1_actor->number], x1_actor->inUseId, &x1_actor->position, &x1_actor->rotation, &x1_actor->scale);
 }
 
+void x1_ActStepCancel(Actor *x1_actor) {
+    sActorStep[x1_actor->number].state = STEP_IDLE;
+}
+
 void x1_ActStepMotion(Actor *x1_actor) {
     StepRecord *record = &sActorStep[x1_actor->number];
     Vector4 position;

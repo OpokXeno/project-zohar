@@ -20,6 +20,8 @@
 struct MapUnitRecord;
 void x1_ActStepBegin(Actor *x1_actor);
 void x1_ActStepMotion(Actor *x1_actor);
+/* Drops the actor's record of this logic frame: its mover advances it on every piece itself. */
+void x1_ActStepCancel(Actor *x1_actor);
 void x1_ActStepShownPosition(Actor *x1_actor, Vector4 *out);
 void x1_UnitStepBegin(struct MapUnitRecord *unit);
 void x1_UnitStepMark(struct MapUnitRecord *unit);

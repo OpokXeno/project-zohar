@@ -2121,6 +2121,9 @@ static void GameCfPiece(void) {
         return;
     }
     /* The movers first: the cameras and the poses follow where they put the actors. */
+    if (x1_GameLoopState.kind == GAME_MODE_CF_MAIN) {
+        x1_GameCfPlayerPiece();
+    }
     x1_FieldStepPiece();
     /* The cameras follow what moved before them in the piece, as in the mode functions. */
     if (x1_GameLoopState.kind == GAME_MODE_CF_EVENT) {

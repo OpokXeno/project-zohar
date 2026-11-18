@@ -1,3 +1,4 @@
+#include "main/xgl_thread.h"
 #include "common.h"
 #include "shared.h"
 #include "debug_break.h"
@@ -233,6 +234,162 @@ void x1_GameCfPlayerMoveInit(void) {
     VECTOR_RATE = DEFAULT_VECTOR_RATE;
 }
 
+/* 1 while the player moves by its own steps on every piece: set by the logic frame's move. */
+static int sPlayerSteps;
+
+/* What the stick asks of the player in a frame: the logic frame's choice of motion reads it. */
+typedef struct PlayerDrive {
+    float speed;
+    int stick_speed;
+    float run_scale;
+} PlayerDrive;
+
+/*
+ * Turns the stick (or the d-pad) into a walk or run speed and a heading, and adds the
+ * velocity it asks for to the player's. The velocity is one of a whole logic frame.
+ */
+static void PlayerSteer(Actor *player, signed char stick_x, signed char stick_y, unsigned int buttons,
+                        PlayerDrive *drive) {
+    float speed = 0.0f;
+    int terrain_bits;
+
+    float length;
+    float angle;
+
+    if (buttons & (PAD_LEFT | PAD_RIGHT)) {
+        stick_x = (buttons & PAD_LEFT) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
+    }
+    if (buttons & (PAD_UP | PAD_DOWN)) {
+        stick_y = (buttons & PAD_UP) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
+    }
+    if (x1_GameLoopState.flags & GAME_LOOP_FLAG_REUSE_STICK) {
+        stick_x = player->stick_x;
+        stick_y = player->stick_y;
+    } else {
+        player->stick_x = stick_x;
+        player->stick_y = stick_y;
+    }
+    if (x1_GameLoopState.camera_mode != 2) {
+        float x = x1_I2F(stick_x);
+        float y = x1_I2F(stick_y);
+
+        length = __builtin_sqrtf(x * x + y * y);
+        angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f + x1_CfCameraDefine[0].angles.values[1];
+    } else {
+        length = -x1_I2F(stick_y);
+        angle = player->rotation.y - x1_I2F(stick_x) * 0.001f;
+    }
+    if (STICK_RANGE <= length) {
+        length = STICK_RANGE;
+    }
+    if (WALK_THRESHOLD_F <= length) {
+        player->target_angle = angle;
+        if (player->attribute_flags & ACTOR_ATTR_WALK_ONLY) {
+            if (RUN_THRESHOLD_F <= length) {
+                length = RUN_THRESHOLD_F - 0.1f;
+            }
+        }
+        if (buttons & PAD_R2) {
+            length = (RUN_THRESHOLD_F - 0.1f) / 1.5f;
+        }
+        drive->stick_speed = x1_F2I(length);
+        speed = length * VECTOR_RATE;
+        terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
+        if (!(terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK)) {
+            static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
+
+            speed *= rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
+        }
+    } else {
+        drive->stick_speed = 0;
+        speed = 0.0f;
+    }
+    player->rotation.w = speed;
+    player->velocity.x += x1_xglSin(player->target_angle) * speed;
+    player->velocity.y += 0.0f;
+    player->velocity.z += x1_xglCos(player->target_angle) * speed;
+    {
+        static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
+        static u8 idx[16] = {0, 1, 3, 2, 5, 0, 4, 0, 7, 8, 0, 0, 6, 0, 0, 0};
+        static float vec[9][2] = {
+            {0.0f, 0.0f},  {0.0f, 1.0f},   {1.0f, 1.0f},  {1.0f, 0.0f},  {1.0f, -1.0f},
+            {0.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 0.0f}, {-1.0f, 1.0f},
+        };
+
+        terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
+        if (terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) {
+            float scale = VECTOR_RATE * STICK_RANGE * rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
+            float *direction =
+                vec[idx[((u32)terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) >> ACTOR_ATTR_FLOOR_DIR_SHIFT]];
+
+            player->velocity.x += scale * direction[0];
+            player->velocity.z += scale * direction[1];
+        }
+        drive->run_scale = rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
+    }
+    drive->speed = speed;
+}
+
+/*
+ * Moves the player by dt of a logic frame: the stick's velocity and the fall, the collisions
+ * with actors and map units and with the ground, the turn toward the heading, and the
+ * transform. With dt 1 it is the original's step of a whole logic frame.
+ */
+static void PlayerAdvance(Actor *player, float dt) {
+    AlignedVector4 position_before_move;
+    const Vector4 *before_move;
+    float fall;
+    float speed_after_fall;
+    int hit;
+
+    /* Apply the frame's motion, then resolve collisions with actors and map units. */
+    player->velocity.x += player->acceleration.x;
+    player->velocity.z += player->acceleration.z;
+    /* The fall of the part: the same heights on the logic frame boundaries as a whole step. */
+    fall = zstep_fall(player->velocity.y, player->acceleration.y, dt);
+    speed_after_fall = dt == 1.0f ? fall : player->velocity.y + player->acceleration.y * dt;
+    player->velocity.y = fall;
+    position_before_move = player->position;
+    before_move = &position_before_move;
+    player->position.x += player->velocity.x * dt;
+    player->position.z += player->velocity.z * dt;
+    x1_HitCheckMapUnitWithNyuru(player);
+    hit = HitCheckActor(player);
+    if (hit != -1) {
+        NyuruActor(player, &x1_actor[hit]);
+    }
+    player->velocity.x = player->position.x - before_move->x;
+    player->velocity.z = player->position.z - before_move->z;
+    player->status_flags = (player->status_flags & 0xfff8) | 2;
+    player->position.x = before_move->x;
+    player->position.z = before_move->z;
+    {
+        float floor_height = x1_UnduCheck(&player->position.x, &player->velocity, &player->ground_query);
+
+        if (dt != 1.0f) {
+            /* The velocity goes back from the part's displacement to one of a whole logic frame. */
+            player->velocity.x /= dt;
+            player->velocity.z /= dt;
+            player->velocity.y = speed_after_fall;
+        }
+        if (floor_height != GROUND_HEIGHT_NONE && player->position.y < floor_height) {
+            player->position.y = floor_height;
+            player->velocity.y = 0.0f;
+        }
+    }
+    if (x1_HitCheckMapUnit(player) != -1) {
+        player->position = position_before_move;
+    }
+    /* Turn toward the target heading, then rebuild the player's transform. */
+    player->rotation.y = x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(
+        player->rotation.y, player->target_angle, dt == 1.0f ? 4.0f : 1.0f / zstep_blend(0.25f, dt));
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&player->position.x);
+    x1_xglMatrixStackRotZ(player->rotation.z);
+    x1_xglMatrixStackRotY(player->rotation.y);
+    x1_xglMatrixStackRotX(player->rotation.x);
+}
+
 /*
  * Advances the player by one frame: flash and ladder state, stick-driven
  * velocity, collision with actors and map units, then the transform.
@@ -244,10 +401,9 @@ void x1_GameCfPlayerMove(void) {
     int stick_speed;
     int terrain_bits;
     int ground_effect;
-    int hit;
-    AlignedVector4 position_before_move;
-    const Vector4 *before_move;
+    PlayerDrive drive = {0.0f, 0, 1.0f};
 
+    sPlayerSteps = 0;
     x1_ActStepBegin(player);
     if (x1_Check_EnemyBurn() == 0 && x1_xglSoundEffectCheckID(SE_ID_DAMAGE_EXPLOSION, 0) != 0) {
         x1_xglSoundEffectStopID(SE_ID_DAMAGE_EXPLOSION, 0);
@@ -284,6 +440,9 @@ void x1_GameCfPlayerMove(void) {
         player->flags &= ~0x20;
         return;
     }
+    /* On the ground the player's own steps move it on every piece: nothing is left to show
+     * along a recorded step. */
+    x1_ActStepCancel(player);
     speed = 0.0f;
     stick_speed = 0;
     player->flags |= 0x20;
@@ -298,82 +457,11 @@ void x1_GameCfPlayerMove(void) {
     /* Turn the stick (or d-pad) into a walk or run speed and a heading. */
     if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_INPUT_DISABLED) && x1_SCRIPT_getCfTime() >= 3) {
         XglPadRecord *pad = &x1_PadData[0];
-        signed char stick_x = pad->axis[PLAYER_STICK_X];
-        signed char stick_y = pad->axis[PLAYER_STICK_Y];
-        float length;
-        float angle;
 
-        if (pad->buttons & (PAD_LEFT | PAD_RIGHT)) {
-            stick_x = (pad->buttons & PAD_LEFT) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
-        }
-        if (pad->buttons & (PAD_UP | PAD_DOWN)) {
-            stick_y = (pad->buttons & PAD_UP) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
-        }
-        if (x1_GameLoopState.flags & GAME_LOOP_FLAG_REUSE_STICK) {
-            stick_x = player->stick_x;
-            stick_y = player->stick_y;
-        } else {
-            player->stick_x = stick_x;
-            player->stick_y = stick_y;
-        }
-        if (x1_GameLoopState.camera_mode != 2) {
-            float x = x1_I2F(stick_x);
-            float y = x1_I2F(stick_y);
-
-            length = __builtin_sqrtf(x * x + y * y);
-            angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f + x1_CfCameraDefine[0].angles.values[1];
-        } else {
-            length = -x1_I2F(stick_y);
-            angle = player->rotation.y - x1_I2F(stick_x) * 0.001f;
-        }
-        if (STICK_RANGE <= length) {
-            length = STICK_RANGE;
-        }
-        if (WALK_THRESHOLD_F <= length) {
-            player->target_angle = angle;
-            if (player->attribute_flags & ACTOR_ATTR_WALK_ONLY) {
-                if (RUN_THRESHOLD_F <= length) {
-                    length = RUN_THRESHOLD_F - 0.1f;
-                }
-            }
-            if (pad->buttons & PAD_R2) {
-                length = (RUN_THRESHOLD_F - 0.1f) / 1.5f;
-            }
-            stick_speed = x1_F2I(length);
-            speed = length * VECTOR_RATE;
-            terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
-            if (!(terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK)) {
-                static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
-
-                speed *= rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
-            }
-        } else {
-            stick_speed = 0;
-            speed = 0.0f;
-        }
-        player->rotation.w = speed;
-        player->velocity.x += x1_xglSin(player->target_angle) * speed;
-        player->velocity.y += 0.0f;
-        player->velocity.z += x1_xglCos(player->target_angle) * speed;
-        {
-            static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
-            static u8 idx[16] = {0, 1, 3, 2, 5, 0, 4, 0, 7, 8, 0, 0, 6, 0, 0, 0};
-            static float vec[9][2] = {
-                {0.0f, 0.0f},  {0.0f, 1.0f},   {1.0f, 1.0f},  {1.0f, 0.0f},  {1.0f, -1.0f},
-                {0.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 0.0f}, {-1.0f, 1.0f},
-            };
-
-            terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
-            if (terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) {
-                float scale = VECTOR_RATE * STICK_RANGE * rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
-                float *direction =
-                    vec[idx[((u32)terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) >> ACTOR_ATTR_FLOOR_DIR_SHIFT]];
-
-                player->velocity.x += scale * direction[0];
-                player->velocity.z += scale * direction[1];
-            }
-            run_scale = rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
-        }
+        PlayerSteer(player, pad->axis[PLAYER_STICK_X], pad->axis[PLAYER_STICK_Y], pad->buttons, &drive);
+        speed = drive.speed;
+        stick_speed = drive.stick_speed;
+        run_scale = drive.run_scale;
     }
     /* Choose the idle, walk or run motion from the stick magnitude. */
     if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_MOTION_FROZEN)) {
@@ -421,42 +509,10 @@ void x1_GameCfPlayerMove(void) {
             player->effect_timer = ground_effect;
         }
     }
-    /* Apply the frame's motion, then resolve collisions with actors and map units. */
-    player->velocity.x += player->acceleration.x;
-    player->velocity.y += player->acceleration.y;
-    player->velocity.z += player->acceleration.z;
-    position_before_move = player->position;
-    before_move = &position_before_move;
-    player->position.x += player->velocity.x;
-    player->position.z += player->velocity.z;
-    x1_HitCheckMapUnitWithNyuru(player);
-    hit = HitCheckActor(player);
-    if (hit != -1) {
-        NyuruActor(player, &x1_actor[hit]);
-    }
-    player->velocity.x = player->position.x - before_move->x;
-    player->velocity.z = player->position.z - before_move->z;
-    player->status_flags = (player->status_flags & 0xfff8) | 2;
-    player->position.x = before_move->x;
-    player->position.z = before_move->z;
-    {
-        float floor_height = x1_UnduCheck(&player->position.x, &player->velocity, &player->ground_query);
-
-        if (floor_height != GROUND_HEIGHT_NONE && player->position.y < floor_height) {
-            player->position.y = floor_height;
-            player->velocity.y = 0.0f;
-        }
-    }
-    if (x1_HitCheckMapUnit(player) != -1) {
-        player->position = position_before_move;
-    }
-    /* Turn toward the target heading, then rebuild the player's transform. */
-    player->rotation.y = x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(player->rotation.y, player->target_angle, 4.0f);
-    x1_xglMatrixStackUnit();
-    x1_xglMatrixStackTrans(&player->position.x);
-    x1_xglMatrixStackRotZ(player->rotation.z);
-    x1_xglMatrixStackRotY(player->rotation.y);
-    x1_xglMatrixStackRotX(player->rotation.x);
+    /* The step of this piece of the logic frame. The pieces that follow take theirs from
+     * x1_GameCfPlayerPiece, each with the stick as it is then. */
+    PlayerAdvance(player, x1_Step.dt);
+    sPlayerSteps = 1;
     if (x1_GameLoopState.shoot_control & 1) {
         x1_ShootMapUnit();
     }
@@ -468,6 +524,35 @@ void x1_GameCfPlayerMove(void) {
     if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_INPUT_DISABLED)) {
         x1_Check_Locater(player);
     }
+}
+
+/*
+ * A piece of a frame that starts no logic frame: the player goes on by the piece's length, with
+ * the stick as it is now. What the logic frame decides once (the motion, the ground effects,
+ * the triggers) stays its own.
+ */
+void x1_GameCfPlayerPiece(void) {
+    Actor *player = x1_GameLoopState.controlled_actor;
+    PlayerDrive drive = {0.0f, 0, 1.0f};
+
+    if (!sPlayerSteps || player == 0 || !(x1_Step.dt > 0.0f)) {
+        return;
+    }
+    player->acceleration.y = -0.05f;
+    player->velocity.x = 0.0f;
+    player->velocity.z = 0.0f;
+    player->acceleration.x = 0.0f;
+    player->acceleration.z = 0.0f;
+    if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_INPUT_DISABLED) && x1_SCRIPT_getCfTime() >= 3) {
+        signed char stick[4];
+        unsigned int buttons;
+
+        x1_xglPadReadNow(0, stick, &buttons);
+        PlayerSteer(player, stick[PLAYER_STICK_X], stick[PLAYER_STICK_Y], buttons, &drive);
+    }
+    PlayerAdvance(player, x1_Step.dt);
+    x1_GameIdLightSet(player, 0);
+    x1_Set_Shadow(player);
 }
 
 /* Returns the index of the first other actor whose body overlaps the player's, or -1. */

@@ -781,6 +781,8 @@ extern const char x1_ResCSName[];
 extern const char x1_ResKMName[];
 extern const char x1_ResSOName[];
 void x1_GameCfPlayerMove(void);
+/* The player's step on a piece of a frame that starts no logic frame. */
+void x1_GameCfPlayerPiece(void);
 void x1_GameCfPlayerMoveInit(void);
 
 #endif /* INCLUDE_MAIN_LOOK_AT_PLAYER_H */

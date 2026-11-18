@@ -789,6 +789,14 @@ void zi_set_blocked(bool blocked) {
     g.blocked = blocked;
 }
 
+void zi_frame_refresh(void) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (g.replaying)
+        return;
+    for (int i = 0; i < ZI_PORTS; i++)
+        g.ports[i].latched = compute(i);
+}
+
 void zi_frame_advance(void) {
     std::lock_guard<std::mutex> lock(g.mutex);
     g.frames++;

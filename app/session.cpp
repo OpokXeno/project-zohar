@@ -586,6 +586,8 @@ bool service(void *user) {
      * that begin one. */
     if (zstep_frame_span().ticks)
         zi_frame_advance();
+    else
+        zi_frame_refresh();
     return keep_running;
 }
 

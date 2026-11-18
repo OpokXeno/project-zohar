@@ -128,6 +128,10 @@ void zi_set_blocked(bool blocked);
 /* Latches the pad states for the next logic frame. Called once per logic frame.
  * During a replay the states come from the recording instead of the devices. */
 void zi_frame_advance(void);
+/* Latches the devices' state as it is now without starting a frame of input: for a rendered
+ * frame that starts no logic frame, whose code reads what is held (sticks, held buttons) but
+ * takes no presses. Does nothing while a recording is replayed, whose records are the frames. */
+void zi_frame_refresh(void);
 /* Marks an anchor reached in the current logic frame, for recordings. */
 void zi_anchor(uint32_t anchor_id);
 void zi_pad_poll(int port, ZiPadState *out);
