@@ -33,6 +33,7 @@
 #include "main/map_1.h"
 #include "main/msg_init.h"
 #include "main/near_dir.h"
+#include "main/field_step.h"
 #include "main/outer_product.h"
 #include "main/party.h"
 #include "main/play.h"
@@ -2020,6 +2021,7 @@ void x1_Game(void) {
                 x1_StepPhase += x1_Step.dt;
                 continue;
             }
+            x1_FieldStepTick();
             x1_StepPhase = 0.0f;
             x1_ACT_stepLogicFrame();
             if (x1_GameLoopState.frame_hook != 0) {
@@ -2045,6 +2047,7 @@ void x1_Game(void) {
                 break;
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
+            x1_FieldStepShow();
             x1_StepPhase += x1_Step.dt;
         }
         if (leave) {
@@ -2095,6 +2098,7 @@ static void GameCfPiece(void) {
     if (x1_GameLoopState.flags & GAME_FLAG_PAUSE) {
         return;
     }
+    x1_FieldStepPiece();
     x1_ACT_stepMotion(x1_StepPhase);
 }
 

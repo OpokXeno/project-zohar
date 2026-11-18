@@ -14,6 +14,7 @@
 #include "main/xgl_2.h"
 #include "quadword.h"
 #include "x1_vec.h"
+#include "main/field_step.h"
 
 /* Actor.flags bits this file handles. */
 #define ACTOR_FLAG_SEQUENCE_ACTIVE 0x2 /* the busy flag: cleared when no sequence channel runs */
@@ -659,6 +660,7 @@ void x1_SEQ_motion(Actor *x1_actor) {
 void x1_ACT_updateSequence(Actor *x1_actor) {
     ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
 
+    x1_ActStepBegin(x1_actor);
     runSequenceHandlers(x1_actor, &sequence->state);
 
     if (sequence->state.flags & SEQ_USE_CHANNEL_MASK) {
@@ -687,7 +689,7 @@ void x1_ACT_updateSequence(Actor *x1_actor) {
         if (height != GROUND_HEIGHT_NONE)
             x1_actor->position.y = height;
     }
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepMotion(x1_actor);
 }
 
 /*
@@ -702,6 +704,7 @@ void x1_ACT_updateNPC(Actor *x1_actor) {
     float x;
     float z;
 
+    x1_ActStepBegin(x1_actor);
     moved.x = x1_actor->position.x;
     moved.y = x1_actor->position.y;
     moved.z = x1_actor->position.z;
@@ -748,17 +751,19 @@ void x1_ACT_updateNPC(Actor *x1_actor) {
                 sequence->state.state_flags &= ~SEQ_CHANNEL_MOVE;
         }
     }
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepMotion(x1_actor);
 }
 
 void x1_ACT_updateDefault(Actor *x1_actor) {
+    x1_ActStepBegin(x1_actor);
     if (x1_actor->flags & ACTOR_FLAG_FOLLOW_GROUND)
         x1_actor->position.y = x1_UnduGet(x1_actor->position.x, x1_actor->position.z);
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepMotion(x1_actor);
 }
 
 void x1_ACT_updateRECTRand(Actor *x1_actor) {
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepBegin(x1_actor);
+    x1_ActStepMotion(x1_actor);
 }
 
 /*
@@ -775,6 +780,7 @@ void x1_ACT_updatePlayer(Actor *x1_actor) {
     Matrix4 matrix;
     float speed;
 
+    x1_ActStepBegin(x1_actor);
     /* SELECT held: L2 returns the player to the origin, L1 toggles state84. */
     if (pad->buttons & PAD_SELECT) {
         if ((u16)(pad->pressed & PAD_L2)) {
@@ -869,7 +875,7 @@ void x1_ACT_updatePlayer(Actor *x1_actor) {
         x1_actor->rotation.y -= (int)(x1_actor->rotation.y * 0.31830987f) * 3.1415927f;
     if (x1_actor->state84 == 0)
         x1_actor->position.y = x1_UnduGet2(&x1_actor->ground_query, x1_actor->position.x, x1_actor->position.z);
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepMotion(x1_actor);
 }
 
 /* Clears the flags, the handlers and the cleared-on-init fields of one actor's sequence entry. */
@@ -1039,9 +1045,10 @@ void x1_ACT_updateMPack(Actor *x1_actor) {
     Play *play = x1_PLAY_getCurrent();
     Matrix4 *root;
 
+    x1_ActStepBegin(x1_actor);
     x1_xglMatrixStackUnit();
     x1_SEQ_motion(x1_actor);
-    x1_ACT_updateMotion(x1_actor);
+    x1_ActStepMotion(x1_actor);
 
     /* The frame follows the time of the current time chart. */
     x1_actor->animation.slot.frame = play->currentTime;

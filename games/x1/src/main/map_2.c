@@ -6,6 +6,7 @@
 #include "main/nml_model_set.h"
 #include "main/res_get_path.h"
 #include "main/act_1.h"
+#include "main/field_step.h"
 
 #include <string.h>
 #include "x1_item_key.h"
@@ -180,12 +181,14 @@ void x1_MAP_updateUnit(void) {
 
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
         if (unit->serial >= 0 && !(unit->flags & MAP_UNIT_FLAG_SUSPENDED)) {
+            x1_UnitStepBegin(unit);
             if (unit->update != NULL) {
                 unit->update(unit);
             }
             if (unit->typeUpdate != NULL) {
                 unit->typeUpdate(unit);
             }
+            x1_UnitStepMark(unit);
         }
         unit++;
     }

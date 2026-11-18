@@ -476,6 +476,8 @@ include/main/map_2.h
 include/main/map_create_unit_peer.h
 include/main/maptbl.h
 src/main/near_dir.c
+src/main/field_step.c
+include/main/field_step.h
 src/main/near_dir.h
 include/main/near_dir.h
 src/main/set_motion.c
