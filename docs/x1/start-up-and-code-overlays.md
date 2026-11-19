@@ -111,6 +111,14 @@ A picture shows the state at the end of its last piece. With a piece of a whole 
 
 `port/x1_step_audit.c` holds the developer's checks. `X1_STEP_FREEZE=1` lets no time go by on the pieces that start no logic frame, so those frames must repeat the picture and the joint matrices before them, and the last picture of a run must be the original rate's. `X1_STEP_AUDIT` produces poses with no time gone by and compares the actor records and the game memory (1 and 2), or reports the largest joint move of every drawn frame (3). `X1_STEP_DELAY_MS` adds a delay to every frame, to stand in for a display that shows fewer pictures than the rate asks for. The program's `--picture-hashes FILE` writes a line per frame with the frames drawn, the logic frames and the picture's hash.
 
+## Pictures wider than the original
+
+With `video.aspect` at a wide shape the game draws a picture of the same lines and more columns (`x1_frame_picture_width`, `x1_frame_picture_extend` in `include/x1_frame.h`). The render module gives the cameras the picture's width in place of the 512 of its resolution row, so the projection, the view volume and the game's own culling cover the wider view. The dots of a pixel stay those of the 512 row: the pixels keep their shape. The game's tests of what is in view use the wide view.
+
+Passes that cover the screen (the fades, the defocus layers, the copies of the picture in battle, the encounter effect, the map change, the event backgrounds) are drawn over the whole width. Movies and still pictures keep their shape in the middle with black at the sides. What the game reads back of its picture for itself is the middle.
+
+The interface keeps its coordinates and sizes. The code of each element says where it belongs with `x1_frame_anchor_set` before it draws or prints and sets the middle again after. Text and the widgets queued through the font module keep the anchor of the moment they were queued. Windows that wait off a side of the screen either take that side's anchor or have their hidden place moved out by the extension, so they are not seen at the sides. A camera's window inside an interface element is in the coordinates of the wide picture (`x1_frame_anchor_shift`).
+
 ## The control thread and where the title leads
 
 `x1_ControlEntry` loads the boot sound banks, waits until their waves are in sound memory, turns the display on and loads overlay 2. Then it takes one of four ways in:

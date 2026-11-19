@@ -253,6 +253,13 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
         } else {
             points[i].x = (task->horizontal_offset + model[i].x) * scale;
         }
+        /* The walls were made as long as the original picture is wide. In a wider picture each
+         * runs further at both ends, in proportion, so they reach its sides. */
+        if (x1_frame_picture_extend() != 0) {
+            const float longer = model[1].x * ((float)x1_frame_picture_width() / (float)ZR_GAME_WIDTH - 1.0f) * 0.5f;
+
+            points[i].x += model[i].x == 0.0f ? -longer : longer;
+        }
         points[i].y = model[i].y;
         points[i].z = model[i].z;
         points[i].w = 1.0f;

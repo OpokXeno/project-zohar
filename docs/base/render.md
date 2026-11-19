@@ -143,6 +143,24 @@ The console drew a 512 x 448 picture, and by default so does the program. The **
 
 When the size changes between frames, the two game targets and the capture slots are drawn again at the new size with linear filtering (`scaled_copy`), so the next frame still starts from the last picture and the effects that read captures still find them. The depth and the mask start cleared.
 
+## Wider pictures
+
+The original picture is 512 drawing units wide for a 4:3 display. A wider picture keeps its 448 lines and the shape of its pixels and has more columns: 614 units for 16:10, 682 for 16:9, 910 for 21:9 and 1366 for 32:9 (`zr_picture_width_for`). The original's 512 units lie in its middle, and it runs `E` units further on each side. Nothing is scaled to fill it. The width is part of the present options (`ZrPresentOptions.picture_width`), a frame takes it when it begins, and the game target, the captures, the internal resolution and the picture's place in the window follow it (`zr_resolution_for_picture`, `zr_present_rect_wide`). The original width gives every value of the original picture.
+
+A game learns the width when its session starts and widens its own cameras: the scene shows more to its sides at the same vertical field of view, and the views give the drawing coordinate of the wide picture's left edge as their origin.
+
+2D coordinates stay those of the original picture. An **anchor** says where they lie in the wide one, named by the state of a draw (`ZrState.anchor`) or set for the draws that follow (`zr_frame_set_anchor`):
+
+| Anchor | Placement |
+| --- | --- |
+| `ZR_ANCHOR_CENTRE` | In the middle, as given. The default |
+| `ZR_ANCHOR_LEFT`, `ZR_ANCHOR_RIGHT` | As far from that edge as from the original picture's edge |
+| `ZR_ANCHOR_SPAN` | Each vertex by its side, so a bar across the original picture runs across the wide one |
+| `ZR_ANCHOR_FILL` | Scaled about the middle to cover the whole width: for a fade or a fill, which has no shape to distort |
+| `ZR_ANCHOR_PICTURE` | Coordinates of the wide picture itself, 0 at its left edge: for a caller that works from the picture's width |
+
+The scissor of a state is placed by the same rule. The edge anchors go as far as the interface width allows (`ZrPresentOptions.interface_width`): with the middle 16:9 on a 32:9 picture the interface stays there, and what an edge anchor places beyond that width is not drawn, as a window that waits off the side of its screen is not seen on the original picture.
+
 ### What scales and what stays
 
 The table lists how each part of the drawing behaves at a raised internal resolution.
