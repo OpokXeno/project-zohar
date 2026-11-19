@@ -571,6 +571,31 @@ void x1_movie_draw(const void *work, const X1MovieSprite *sprite) {
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = movie->image;
     frame = x1_frame_current();
+    if (x1_frame_picture_extend() != 0 && sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater &&
+        sprite->x0 <= 0 && sprite->y0 <= 0 && sprite->x1 >= ZR_GAME_WIDTH * 16 && sprite->y1 >= ZR_GAME_HEIGHT * 16) {
+        /* A movie that replaces the whole original picture keeps its shape in the middle of a
+         * wider one, and the sides beside it are black. */
+        const int extend = x1_frame_picture_extend();
+        ZrState plain;
+        Zr2dVertex side[2];
+        int i;
+
+        zr_state_default(&plain);
+        plain.depth_test = state.depth_test;
+        plain.depth_write = 0;
+        zr_2d_set_state(frame, &plain);
+        for (i = 0; i < 2; i++) {
+            memset(side, 0, sizeof(side));
+            side[0].x = (i == 0 ? -extend : ZR_GAME_WIDTH) * 16;
+            side[1].x = (i == 0 ? 0 : ZR_GAME_WIDTH + extend) * 16;
+            side[1].y = ZR_GAME_HEIGHT * 16;
+            side[0].z = side[1].z = sprite->z;
+            side[0].rgba = side[1].rgba = 0x80000000u;
+            side[0].q = side[1].q = 1.0f;
+            side[0].fog = side[1].fog = 255;
+            zr_2d_sprite(frame, side);
+        }
+    }
     zr_2d_set_state(frame, &state);
     zr_2d_sprite(frame, corners);
 }
