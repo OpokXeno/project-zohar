@@ -43,7 +43,11 @@ enum {
     ZR_VIEW_TEXTURES_ONLY = 5,  /* the textures without the vertex color */
     ZR_VIEW_OVERDRAW = 6,       /* how many draws wrote each pixel, as a heat ramp */
     ZR_VIEW_STATES = 7,         /* each draw tinted by its blend and tests (ZR_VIEW_CLASS_) */
-    ZR_VIEW_MODES = 8
+    /* The layout of the interface across the picture: each 2D draw tinted by its anchor
+     * (zr_view_anchor_color) over the scene as drawn, with the sides of the original picture in
+     * white and the sides of the interface width in yellow. */
+    ZR_VIEW_LAYOUT = 8,
+    ZR_VIEW_MODES = 9
 };
 
 /* What a draw of a frame is. */
@@ -77,6 +81,9 @@ enum {
 };
 /* The tint of a class, red in the low byte. */
 uint32_t zr_view_class_color(int view_class);
+/* The tint of an anchor (ZR_ANCHOR_) in ZR_VIEW_LAYOUT, red in the low byte: CENTRE green, LEFT
+ * blue, RIGHT red, SPAN yellow, FILL purple, PICTURE grey. */
+uint32_t zr_view_anchor_color(int anchor);
 
 /* How the depth view maps depth to grey. The ramp runs from the nearest depth drawn in the picture
  * (white) to the farthest (black), both taken from the picture itself (the 1st and 99th
@@ -131,6 +138,13 @@ typedef struct ZrViewStatus {
     /* The nearest and farthest depth of the picture as the depth view drew it last: distances when
      * depth_linear, else stored depths. 0 and 0 before it was drawn. */
     float depth_near, depth_far;
+    /* The layout of the kept frame's interface. picture_width is the picture's width in drawing
+     * units. layout_revealed counts the draws anchored to the middle that show something in the
+     * picture outside the original's sides: what the original picture's edge hid (a window that
+     * waits beside the screen) or cut (a bar that ran off the screen). A screen laid out for the
+     * picture has none. */
+    int picture_width;
+    int layout_revealed;
     uint64_t frame;          /* the context's count of executed frames when the kept frame was drawn */
     bool unavailable;        /* the device could not draw the last view: the normal picture is shown */
 } ZrViewStatus;
@@ -157,6 +171,9 @@ typedef struct ZrViewDrawInfo {
     ZrSceneItemRecord item;
     uint32_t tag; /* the caller's tag of a 2D draw (zr_frame_set_tag), 0 for none */
     int layer;    /* the layer the draw belongs to (ZR_LAYER_) */
+    int anchor;   /* ZR_ANCHOR_ of a 2D draw of the game target, -1 for none */
+    /* The layout mark of the draw (ZrViewStatus.layout_revealed). */
+    bool layout_revealed;
 } ZrViewDrawInfo;
 
 /* Z_OK, or Z_ERROR_RANGE for an index outside the kept frame. Any thread. */

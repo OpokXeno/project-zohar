@@ -95,9 +95,9 @@ static ZrFrame *frame_if_drawing(void) {
 }
 
 int x1_frame_picture_width(void) {
-    const ZGameRunArgs *session = x1_frame_session();
-
-    return session != 0 && session->render != 0 ? zr_context_picture_width(session->render) : ZR_GAME_WIDTH;
+    /* The width of the frame being built: one width for everything the frame draws, whenever the
+     * option changes. */
+    return zr_frame_picture_width(frame_if_drawing());
 }
 
 int x1_frame_picture_extend(void) {

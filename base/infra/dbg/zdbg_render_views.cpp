@@ -8,6 +8,7 @@
 #include "zohar/zr_views.h"
 #include "zohar/zstr.h"
 
+#include <string>
 #include <imgui.h>
 
 #include <algorithm>
@@ -33,11 +34,13 @@ const Named kModes[ZR_VIEW_MODES] = {
     {"textures_only", "views.mode.textures_only"},
     {"overdraw", "views.mode.overdraw"},
     {"states", "views.mode.states"},
+    {"layout", "views.mode.layout"},
 };
 const char *const kModeHelp[ZR_VIEW_MODES] = {
     "views.mode.normal.help",   "views.mode.wireframe.help",     "views.mode.wireframe_over.help",
     "views.mode.depth.help",    "views.mode.no_textures.help",   "views.mode.textures_only.help",
     "views.mode.overdraw.help", "views.mode.states.help",
+    "views.mode.layout.help",
 };
 
 /* The switches of render.option: the kinds of drawing left out, and the depth mapping. */
@@ -396,6 +399,38 @@ int run_heat(void *, const int *values, const char *const *, char *result, size_
     return Z_OK;
 }
 
+/* The layout marks of the kept frame: the count, then the numbers of the first marked draws. A frame is kept from the next one on when none is. */
+int run_layout(void *, const int *, const char *const *, char *result, size_t size) {
+    if (!g_render) {
+        zstr_format(result, size, "views.no_renderer", nullptr, 0);
+        return Z_ERROR_UNSUPPORTED;
+    }
+    zr_views_keep_frames(g_render, 600);
+    ZrViewStatus status;
+    zr_views_status(g_render, &status);
+    if (!status.frame_kept) {
+        zstr_format(result, size, "views.layout.no_frame", nullptr, 0);
+        return Z_ERROR_UNSUPPORTED;
+    }
+    std::string marked;
+    int listed = 0;
+    for (int i = 0; i < status.draws && listed < 12; i++) {
+        ZrViewDrawInfo info;
+        if (zr_views_draw_info(g_render, i, &info) != Z_OK || !info.layout_revealed)
+            continue;
+        char one[48];
+        std::snprintf(one, sizeof(one), " %d", i + 1);
+        marked += one;
+        listed++;
+    }
+    char width[16], revealed[16];
+    std::snprintf(width, sizeof(width), "%d", status.picture_width);
+    std::snprintf(revealed, sizeof(revealed), "%d", status.layout_revealed);
+    const char *args[3] = {width, revealed, marked.c_str()};
+    zstr_format(result, size, "views.done.layout", args, 3);
+    return Z_OK;
+}
+
 } // namespace
 
 void zdbg_render_views_register(ZrContext *render) {
@@ -463,5 +498,13 @@ void zdbg_render_views_register(ZrContext *render) {
     action.params = kHeatParams;
     action.param_count = 1;
     action.run = run_heat;
+    zdbg_add_action(&action);
+
+    action = ZdbgActionDesc{};
+    action.id = "render.layout";
+    action.label_key = "views.action.layout";
+    action.help_key = "views.action.layout.help";
+    action.audience = ZDBG_FOR_TESTER;
+    action.run = run_layout;
     zdbg_add_action(&action);
 }

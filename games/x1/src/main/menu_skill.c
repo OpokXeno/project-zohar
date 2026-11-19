@@ -1545,7 +1545,10 @@ void x1_MenuSkill(void) {
     if (!x1_StepDrawRun)
         x1_MenuWork.flags |= MENU_FLAG_DRAW;
     x1_MenuSkillStatusMain();
+    /* The title panel hugs the left edge of the screen, which cuts its end: it stays at the edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_MenuSkillPasMain();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_MenuSkillInfoMain();
     x1_MenuSkillMenuMain();
     x1_MenuSkillExMain();

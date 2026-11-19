@@ -121,6 +121,7 @@ zohar --game x1 --overlay --debug-action "@ready base.layout name=tester" --debu
 | --- | --- | --- |
 | `base.panel panel=ID open=0\|1`, `base.overlay visible=0\|1`, `base.layout name=NAME` | Open or close a panel, show or hide the panels, open a layout | no |
 | `base.note text=TEXT` | Writes the text in the log with the logic frame, to mark a moment of a run | no |
+| `settings.set option=KEY value=TEXT` | Gives a setting a value, written as the settings file writes it, for example `option=video.aspect value=16:9` | no |
 | `base.problem_report note=TEXT` | Saves a problem report folder | no |
 | `base.detector name=ID on=0\|1` | Switches a detector off or on for the session | no |
 | `speed.pause`, `speed.resume`, `speed.step`, `speed.set`, `speed.normal` | The game speed, see below | yes |

@@ -63,6 +63,9 @@ enum {
     MENU_BG_STATE_DONE = 3
 };
 
+/* Rows drawn beyond the first and the last in a picture wider than the original. */
+#define MENU_BG_WIDE_ROWS 3
+
 #define MENU_BG_START_DELAY_MASK 7 /* random start delay, 0..7 frames */
 
 /* The colour intensities of the work block, in MenuBgTaskParameters.initialization_values. */
@@ -179,9 +182,9 @@ static void menu_bg_wall_draw(void *user) {
     state.clamp_v = 0;
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = menu_bg_image;
-    /* The walls are projected by a camera as wide as the picture, in the coordinates of the
-     * original's picture that lies in the middle of a wide one: no interface anchor applies. */
-    x1_frame_anchor_apply(ZR_ANCHOR_CENTRE);
+    /* The walls are projected by a camera as wide as the picture and lie in the picture's own
+     * coordinates: no interface anchor applies. */
+    x1_frame_anchor_apply(ZR_ANCHOR_PICTURE);
     zr_2d_set_state(frame, &state);
     for (i = 0; i < MENU_BG_QUAD_COUNT; i++) {
         zr_2d_strip(frame, draw->quads[i], 4);
@@ -192,7 +195,7 @@ static void menu_bg_wall_draw(void *user) {
 /* A projected point as a corner of a wall quad, with its texture position in sixteenths of
  * a texel. */
 static void menu_bg_vertex(Zr2dVertex *vertex, const MenuBgProjectedPoint *point, u32 rgba, int s, int t) {
-    vertex->x = point->screen.x - MENU_BG_ORIGIN_X;
+    vertex->x = point->screen.x - MENU_BG_ORIGIN_X + x1_frame_picture_extend() * 16;
     vertex->y = point->screen.y - MENU_BG_ORIGIN_Y;
     vertex->z = (u32)point->screen.z & MENU_BG_DEPTH_MASK;
     vertex->rgba = rgba;
@@ -202,15 +205,48 @@ static void menu_bg_vertex(Zr2dVertex *vertex, const MenuBgProjectedPoint *point
     vertex->fog = 255;
 }
 
+/* The eight points of a wall: a prism 7 long. */
+static const Vector4 menu_bg_model[MENU_BG_POINT_COUNT] = {
+    {0.0f, 0.4f, -0.8f, 1.0f}, {7.0f, 0.4f, -0.8f, 1.0f}, {0.0f, 0.4f, 0.0f, 1.0f},   {7.0f, 0.4f, 0.0f, 1.0f},
+    {0.0f, -0.4f, 0.0f, 1.0f}, {7.0f, -0.4f, 0.0f, 1.0f}, {0.0f, -0.4f, -0.8f, 1.0f}, {7.0f, -0.4f, -0.8f, 1.0f},
+};
+
+/*
+ * Projects the eight points of one wall, its outer end moved by outer along the wall. Points
+ * with x 0 in the model take their x from horizontal_scale. Returns 0 when a projected point
+ * is outside the drawing space or behind the camera.
+ */
+static int menu_bg_wall_project(const MenuBgTask *task, Matrix4 matrix, float scale, float outer,
+                                MenuBgProjectedPoint *screen_points) {
+    Vector4 points[MENU_BG_POINT_COUNT];
+    int i;
+
+    for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
+        if (menu_bg_model[i].x == 0.0f) {
+            points[i].x = task->horizontal_offset + task->horizontal_scale * scale;
+        } else {
+            points[i].x = (task->horizontal_offset + menu_bg_model[i].x) * scale + outer;
+        }
+        points[i].y = menu_bg_model[i].y;
+        points[i].z = menu_bg_model[i].z;
+        points[i].w = 1.0f;
+    }
+    x1_xglRotTransPersN(&screen_points[0].vector, matrix, points, MENU_BG_POINT_COUNT, task->work->camera_id);
+    for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
+        if (((u32)screen_points[i].screen.x & MENU_BG_SCREEN_CLIP_MASK) != 0 ||
+            ((u32)screen_points[i].screen.y & MENU_BG_SCREEN_CLIP_MASK) != 0 || screen_points[i].screen.z < 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /*
  * Draws one wall of the menu background at the given scale. Nothing is drawn when
  * a projected point is outside the screen range or has negative depth.
  */
 static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
-    static const Vector4 model[MENU_BG_POINT_COUNT] = {
-        {0.0f, 0.4f, -0.8f, 1.0f}, {7.0f, 0.4f, -0.8f, 1.0f}, {0.0f, 0.4f, 0.0f, 1.0f},   {7.0f, 0.4f, 0.0f, 1.0f},
-        {0.0f, -0.4f, 0.0f, 1.0f}, {7.0f, -0.4f, 0.0f, 1.0f}, {0.0f, -0.4f, -0.8f, 1.0f}, {7.0f, -0.4f, -0.8f, 1.0f},
-    };
+    const Vector4 *model = menu_bg_model;
     static const MenuBgQuad index[MENU_BG_QUAD_COUNT] = {
         {0xb0, 0xb0, 0xb0, 0x80, {1, 3, 0, 2}},
         {0x80, 0x80, 0x80, 0x80, {3, 5, 2, 4}},
@@ -221,9 +257,9 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
     MenuBgTaskParameters *work = task->work;
     Matrix4 saved_matrix;
     Vector4 translation;
-    Vector4 points[MENU_BG_POINT_COUNT];
     MenuBgProjectedPoint screen_points[MENU_BG_POINT_COUNT];
     MenuBgWallDraw *draw;
+    float outer;
     int i;
     int texture_x;
     int texture_right;
@@ -246,31 +282,31 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
     x1_xglMatrixStackTrans(&translation.x);
     x1_xglMatrixStackSave(saved_matrix);
 
-    /* Set the eight wall points from the model; points with x 0 take their x from horizontal_scale. */
-    for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
-        if (model[i].x == 0.0f) {
-            points[i].x = task->horizontal_offset + task->horizontal_scale * scale;
-        } else {
-            points[i].x = (task->horizontal_offset + model[i].x) * scale;
-        }
-        /* The walls were made as long as the original picture is wide. In a wider picture each
-         * runs further at both ends, in proportion, so they reach its sides. */
-        if (x1_frame_picture_extend() != 0) {
-            const float longer = model[1].x * ((float)x1_frame_picture_width() / (float)ZR_GAME_WIDTH - 1.0f) * 0.5f;
-
-            points[i].x += model[i].x == 0.0f ? -longer : longer;
-        }
-        points[i].y = model[i].y;
-        points[i].z = model[i].z;
-        points[i].w = 1.0f;
+    outer = 0.0f;
+    if (x1_frame_picture_extend() != 0) {
+        /* The two walls of a row meet at the row's offset and run outwards as far as the original
+         * picture's sides need. In a wider picture the outer end runs further in proportion. */
+        outer = (task->horizontal_offset + model[1].x) * scale *
+                ((float)x1_frame_picture_width() / (float)ZR_GAME_WIDTH - 1.0f);
     }
+    if (!menu_bg_wall_project(task, saved_matrix, scale, 0.0f, screen_points)) {
+        return;
+    }
+    if (outer != 0.0f && !menu_bg_wall_project(task, saved_matrix, scale, outer, screen_points)) {
+        /* The longer wall comes too near the camera for its end to have a place in the drawing
+         * space. It runs as far as an end still has one, which lies far outside the picture. */
+        float reach = 0.0f, beyond = outer;
 
-    x1_xglRotTransPersN(&screen_points[0].vector, saved_matrix, points, MENU_BG_POINT_COUNT, work->camera_id);
-    for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
-        if (((u32)screen_points[i].screen.x & MENU_BG_SCREEN_CLIP_MASK) != 0 ||
-            ((u32)screen_points[i].screen.y & MENU_BG_SCREEN_CLIP_MASK) != 0 || screen_points[i].screen.z < 0) {
-            return;
+        for (i = 0; i < 12; i++) {
+            const float middle = (reach + beyond) * 0.5f;
+
+            if (menu_bg_wall_project(task, saved_matrix, scale, middle, screen_points)) {
+                reach = middle;
+            } else {
+                beyond = middle;
+            }
         }
+        menu_bg_wall_project(task, saved_matrix, scale, reach, screen_points);
     }
 
     texture_x = task->position_x;
@@ -372,6 +408,21 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
     }
     task_menubg_sub(task_prefix, 1.0f);
     task_menubg_sub(task_prefix, -1.0f);
+    if (x1_frame_picture_extend() != 0 && (task->index == 0 || task->index == MENU_BG_TASK_COUNT - 1)) {
+        /* The rows lie at an angle, and the sixteen cover the original picture's corners only. In a
+         * wider picture the first and the last row are drawn again as the rows beyond them. */
+        const float kept = task->vertical_offset;
+        int row;
+
+        for (row = 1; row <= MENU_BG_WIDE_ROWS; row++) {
+            const int index = task->index == 0 ? -row : MENU_BG_TASK_COUNT - 1 + row;
+
+            task->vertical_offset = x1_I2F((8 - index) * 2) * MENU_BG_VERTICAL_OFFSET_FACTOR;
+            task_menubg_sub(task_prefix, 1.0f);
+            task_menubg_sub(task_prefix, -1.0f);
+        }
+        task->vertical_offset = kept;
+    }
     task->horizontal_scale = scale;
     if (task->work->tasks_finished == 0 || x1_StepDrawRun) {
         return 1;

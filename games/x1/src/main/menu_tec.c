@@ -2361,7 +2361,10 @@ void x1_MenuTec(void) {
     case MENU_TEC_STATE_DONE: x1_ChangeTopLevel(0); break;
     }
     /* Update the sub-windows for this frame. */
+    /* The title panel hugs the left edge of the screen, which cuts its end: it stays at the edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_MenuTecPasMain();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_MenuTecInfoMain();
     x1_MenuTecStatusMain();
     x1_MenuTecMenuMain();

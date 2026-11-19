@@ -2960,7 +2960,10 @@ void x1_MenuEther(void) {
     }
     /* Run the sub-screens for this frame. */
     x1_EtherTreeMain();
+    /* The title panel hugs the left edge of the screen, which cuts its end: it stays at the edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_MenuEtherPasMain();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_MenuEtherInfoMain();
     x1_MenuEtherStatusMain();
     x1_MenuEtherStatusMain2();

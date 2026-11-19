@@ -55,6 +55,8 @@ struct Cmd {
     int32_t item = -1;
     uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
     uint8_t layer = ZR_LAYER_SCENE; /* the frame's layer when the draw was recorded */
+    /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
+    uint8_t anchor = 255;
     /* Capture */
     int slot = 0;
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
@@ -645,6 +647,18 @@ bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low,
     return p.alpha_test_invert ? all_pass : none_pass;
 }
 
+/* Whether the frame's 2D draws are placed: a wider picture, and the game target (an auxiliary
+ * target has a drawing space of its own). */
+inline bool places(const ZrFrame *f) {
+    return f->extend != 0 && !f->aux_open;
+}
+
+/* The anchor of the draws of the state set last: its own, or the frame's when it names none. */
+inline int state_anchor(const ZrFrame *f) {
+    const int own = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
+    return own != ZR_ANCHOR_CENTRE ? own : f->anchor;
+}
+
 /* Adds the draws of the current state for vertices (or indices) first to first + count. The
  * vertices drawn lie in vertex_first to vertex_first + vertex_count. A draw of the card's output
  * (card) gives the range its vertex alphas lie in instead, card_low to card_high. Returns the
@@ -694,6 +708,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 zr_scene_note_depth_write_after_scene(f);
         }
     }
+    /* What the debug views know of the draw's place: the anchor of a 2D draw of the game target. */
+    const uint8_t draw_anchor = f->emit_scene || f->aux_open ? 255 : static_cast<uint8_t>(state_anchor(f));
     for (size_t k = 0; k < drawn_count; k++) {
         Variant variant = *drawn[k];
         if (f->emit_scene && f->scene_lighting) {
@@ -709,7 +725,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card && last.layer == f->layer &&
                 (f->views_level != zr_views::kFrame ||
                  (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) &&
-                  last.tag == f->tag)) &&
+                  last.tag == f->tag && last.anchor == draw_anchor)) &&
                 last.surface == f->emit_surface && last.surface_outputs == f->surface_outputs &&
                 last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
                 last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
@@ -740,8 +756,10 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             cmd.family = f->scene_family;
             cmd.item = f->scene_item;
         }
-        if (f->views_level == zr_views::kFrame)
+        if (f->views_level == zr_views::kFrame) {
             cmd.tag = f->tag;
+            cmd.anchor = draw_anchor;
+        }
     }
     return left_out;
 }
@@ -763,18 +781,6 @@ inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x) {
     case ZR_ANCHOR_PICTURE: return x;
     default: return x + f->extend * 16;
     }
-}
-
-/* Whether the frame's 2D draws are placed: a wider picture, and the game target (an auxiliary
- * target has a drawing space of its own). */
-inline bool places(const ZrFrame *f) {
-    return f->extend != 0 && !f->aux_open;
-}
-
-/* The anchor of the draws of the state set last: its own, or the frame's when it names none. */
-inline int state_anchor(const ZrFrame *f) {
-    const int own = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
-    return own != ZR_ANCHOR_CENTRE ? own : f->anchor;
 }
 
 /* The vertices of a 2D draw where they lie in the frame's picture: the caller's own when
@@ -852,15 +858,19 @@ int ZrContext::aux_get(int width, int height, int space_width, int space_height)
 namespace {
 
 /* Draws a whole picture into another target of another size, filtered linearly: the pictures a
- * frame starts from and the captures keep what they showed when the internal resolution changes.
- * Only at such a change. */
-void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to) {
+ * frame starts from and the captures keep what they showed when the internal resolution or the
+ * picture's width changes. from_space is the width of the picture's drawing space. Only at such a
+ * change. */
+void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to, int from_space) {
     int sw = 0, sh = 0;
     zr_gpu_texture_space(to, &sw, &sh);
+    /* A picture of another width keeps its shape about the middle: the wider one starts black
+     * at its sides, the narrower one loses the sides. */
+    const float left = static_cast<float>(sw - from_space) * 0.5f;
     ZrGpuVertex v[6] = {};
     const float xs[6] = {0, 1, 0, 0, 1, 1}, ys[6] = {0, 0, 1, 1, 0, 1};
     for (int i = 0; i < 6; i++) {
-        v[i].x = xs[i] * static_cast<float>(sw);
+        v[i].x = left + xs[i] * static_cast<float>(from_space);
         v[i].y = ys[i] * static_cast<float>(sh);
         v[i].q = 1.0f;
         v[i].u = xs[i];
@@ -869,7 +879,9 @@ void scaled_copy(ZrGpuDevice *gpu, ZrGpuTexture *from, ZrGpuTexture *to) {
         v[i].fog = 1.0f;
     }
     const uint32_t first = zr_gpu_vertices(gpu, v, 6);
-    zr_gpu_pass_begin(gpu, to, nullptr, nullptr);
+    ZrGpuClear black = {};
+    black.clear_color = true;
+    zr_gpu_pass_begin(gpu, to, nullptr, from_space < sw ? &black : nullptr);
     ZrGpuPipelineDesc desc = {};
     desc.topology = ZR_TOPOLOGY_TRIANGLES;
     desc.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
@@ -1002,6 +1014,7 @@ void ZrContext::set_target_size(int width, int height, int space) {
         zr_gpu_texture_set_space(t, space, ZR_GAME_HEIGHT);
     for (ZrGpuTexture *t : made_outputs)
         zr_gpu_texture_set_space(t, space, ZR_GAME_HEIGHT);
+    const int space_before = space_width;
     space_width = space;
     const bool had = targets[0] != nullptr;
     target_width = width;
@@ -1010,8 +1023,8 @@ void ZrContext::set_target_size(int width, int height, int space) {
         /* The pictures of the two targets and of the captures stay, drawn at the new size. The
          * depth and the mask start cleared. */
         if (!first_frame) {
-            scaled_copy(gpu, targets[0], made[0]);
-            scaled_copy(gpu, targets[1], made[1]);
+            scaled_copy(gpu, targets[0], made[0], space_before);
+            scaled_copy(gpu, targets[1], made[1], space_before);
         }
         for (ZrGpuTexture *&old : captures) {
             if (!old)
@@ -1022,7 +1035,7 @@ void ZrContext::set_target_size(int width, int height, int space) {
                                                                        kCaptureUsage | ZR_GPU_USAGE_TARGET);
             if (grown) {
                 zr_gpu_texture_set_space(grown, space, ZR_GAME_HEIGHT);
-                scaled_copy(gpu, old, grown);
+                scaled_copy(gpu, old, grown, space_before);
             }
             zr_gpu_texture_destroy(gpu, old);
             old = grown;
@@ -1147,6 +1160,9 @@ void ZrContext::execute(ZrFrame *frame) {
         kept->vertices = frame->vertices;
         kept->indices = frame->indices;
         kept->views = frame->views;
+        kept->space_width = frame->space_width;
+        kept->extend = frame->extend;
+        kept->edge = frame->edge;
         zr_scene_frame_records(frame, kept->items);
         if (frame->vstage) {
             kept->card_vertices = card_vertices;
@@ -1261,6 +1277,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.item = cmd.item;
                 r.tag = cmd.tag;
                 r.layer = cmd.layer;
+                r.anchor = cmd.anchor;
             }
             break;
         }

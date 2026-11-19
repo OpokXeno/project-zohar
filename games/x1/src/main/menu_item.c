@@ -2396,7 +2396,10 @@ void x1_MenuItemSegmentMain(void) {
 
 /* Updates every widget for this frame: logic and draw in a pass, the draw alone in a draw run. */
 static void menuItemWidgets(void) {
+    /* The title panel hugs the left edge of the screen, which cuts its end: it stays at the edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_MenuItemPasMain();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_MenuItemInfoMain();
     x1_MenuItemStatusMain();
     x1_MenuItemStatusAgwsMain();

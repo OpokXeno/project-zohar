@@ -701,6 +701,27 @@ void x1_xglCameraMoveOffset(StudioCamera *camera, Vector4 *offset) {
 }
 
 /*
+ * The picture's width changed from before to now. A camera laid out for the picture takes the
+ * new width: a window over the whole picture covers the new one, and a smaller window keeps its
+ * place about the picture's middle. The camera's next move computes its projection from them.
+ */
+void x1_xglCameraPictureWidth(StudioCamera *studio, int before, int now) {
+    XglCameraScreen *screen = &((XglCamera *)studio)->screen;
+    const float shift = (float)(now - before) * 0.5f;
+
+    if (screen->resolution.x != (float)before) {
+        return;
+    }
+    screen->resolution.x = screen->resolution.z = (float)now;
+    if (screen->window.x == 0.0f && screen->window.z == (float)before) {
+        screen->window.z = (float)now;
+    } else {
+        screen->window.x += shift;
+        screen->window.z += shift;
+    }
+}
+
+/*
  * Sets the screen window of camera to the rectangle (left, top)-(right, bottom).
  * Reversed edges are swapped and each edge is clamped to the render size.
  * Does nothing when camera is null.

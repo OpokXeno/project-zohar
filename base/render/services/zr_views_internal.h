@@ -43,6 +43,7 @@ struct Record {
     int32_t item = -1; /* the scene item's record in the kept items, or -1 */
     uint32_t tag = 0;  /* the caller's tag of the draw (zr_frame_set_tag) */
     uint8_t layer = 0; /* ZR_LAYER_ of the draw */
+    uint8_t anchor = 255; /* ZR_ANCHOR_ of a 2D draw of the game target, 255 for none */
 };
 
 /* A frame as the views keep it. */
@@ -53,6 +54,9 @@ struct Kept {
     std::vector<ZrSceneItemRecord> items;
     std::vector<ZrViewParams> views;
     ZrGpuBuffer *card_vertices = nullptr, *card_indices = nullptr;
+    /* The frame's picture: its width in drawing units, how far it runs beyond the original's on
+     * each side, and how far the edge anchors go. */
+    int space_width = ZR_GAME_WIDTH, extend = 0, edge = 0;
     bool start_black = false; /* the frame started from black (the first frame) */
     uint64_t frame = 0;
 };

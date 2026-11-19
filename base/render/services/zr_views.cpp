@@ -55,6 +55,39 @@ int class_of(const ZrGpuPipelineDesc &desc, const ZrGpuDrawParams &params) {
     return ZR_VIEW_CLASS_OTHER;
 }
 
+/* The tints of ZR_VIEW_LAYOUT, by ZR_ANCHOR_. */
+const uint32_t kAnchorColors[6] = {
+    pack(60, 220, 90),   /* CENTRE */
+    pack(70, 130, 255),  /* LEFT */
+    pack(255, 80, 70),   /* RIGHT */
+    pack(250, 220, 60),  /* SPAN */
+    pack(190, 90, 230),  /* FILL */
+    pack(150, 150, 150), /* PICTURE */
+};
+
+/* The layout mark of a 2D draw of a kept frame (ZrViewStatus.layout_revealed). */
+bool layout_revealed(const zr_views::Kept &k, const zr_views::Record &r) {
+    if (r.op != zr_views::Op::Draw || r.card || r.anchor != ZR_ANCHOR_CENTRE || k.extend == 0)
+        return false;
+    const float width = static_cast<float>(k.space_width), height = static_cast<float>(ZR_GAME_HEIGHT);
+    const float original0 = static_cast<float>(k.extend), original1 = original0 + ZR_GAME_WIDTH;
+    for (uint32_t i = 0; i < r.count; i++) {
+        size_t at = static_cast<size_t>(r.first) + i;
+        if (r.indexed) {
+            if (at >= k.indices.size())
+                return false;
+            at = k.indices[at];
+        }
+        if (at >= k.vertices.size())
+            return false;
+        const ZrGpuVertex &v = k.vertices[at];
+        if (v.x > 0.0f && v.x < width && v.y > 0.0f && v.y < height &&
+            (v.x < original0 - 0.5f || v.x > original1 + 0.5f))
+            return true;
+    }
+    return false;
+}
+
 void set_color(ZrGpuDrawParams &p, uint32_t rgba) {
     p.fog_r = static_cast<uint8_t>(rgba);
     p.fog_g = static_cast<uint8_t>(rgba >> 8);
@@ -423,6 +456,12 @@ struct Replay {
             desc.view = ZR_GPU_VIEW_TINT;
             set_color(p, kClassColors[class_of(r.desc, r.params)]);
             break;
+        case ZR_VIEW_LAYOUT:
+            if (r.anchor < 6) {
+                desc.view = ZR_GPU_VIEW_TINT;
+                set_color(p, kAnchorColors[r.anchor]);
+            }
+            break;
         case ZR_VIEW_OVERDRAW:
             if (!(desc.color_mask & ZR_COLOR_MASK_RGB))
                 return; /* writes no color */
@@ -503,6 +542,28 @@ void render(State &s, const ZrViewSettings &st) {
     if (!k.indices.empty())
         replay.index_base =
             zr_gpu_indices(d, k.indices.data(), static_cast<uint32_t>(k.indices.size()), replay.base);
+    /* The sides of the original picture, then those of the interface width where they differ:
+     * bars a drawing unit wide. */
+    uint32_t bars_base = 0, bars_count = 0;
+    if (st.mode == ZR_VIEW_LAYOUT && k.extend != 0) {
+        ZrGpuVertex bars[24];
+        const int at[4] = {k.extend, k.extend + ZR_GAME_WIDTH - 1, k.extend - k.edge, k.space_width - (k.extend - k.edge) - 1};
+        const int sides = k.edge != 0 && k.edge != k.extend ? 4 : 2;
+        for (int i = 0; i < sides; i++) {
+            const float x0 = static_cast<float>(at[i]) - 0.5f, x1 = x0 + 1.0f, y0 = -0.5f, y1 = ZR_GAME_HEIGHT - 0.5f;
+            const float corner[6][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x1, y1}, {x0, y1}};
+            for (int c = 0; c < 6; c++) {
+                ZrGpuVertex &v = bars[bars_count++];
+                v = ZrGpuVertex{};
+                v.x = corner[c][0];
+                v.y = corner[c][1];
+                v.q = 1.0f;
+                v.r = v.g = v.b = v.a = 128;
+                v.fog = 1.0f;
+            }
+        }
+        bars_base = zr_gpu_vertices(d, bars, bars_count);
+    }
     const bool lines_only = st.mode == ZR_VIEW_WIREFRAME, counting = st.mode == ZR_VIEW_OVERDRAW;
     ZrGpuClear clear = {};
     clear.clear_depth = clear.clear_mask = true;
@@ -584,6 +645,20 @@ void render(State &s, const ZrViewSettings &st) {
     }
     if (marked)
         replay.mark(*marked);
+    if (st.mode == ZR_VIEW_LAYOUT && bars_count != 0) {
+        ZrGpuPipelineDesc desc = {};
+        ZrGpuDrawParams p = {};
+        desc.has_depth = 1;
+        as_lines(desc, p, pack(255, 255, 255));
+        ZrGpuPipeline *pipeline = zr_gpu_pipeline_get(d, &desc);
+        if (zr_gpu_pipeline_valid(pipeline)) {
+            zr_gpu_draw(d, pipeline, nullptr, 0, bars_base, 12, &p);
+            if (bars_count > 12) {
+                set_color(p, pack(250, 220, 60));
+                zr_gpu_draw(d, pipeline, nullptr, 0, bars_base + 12, bars_count - 12, &p);
+            }
+        }
+    }
     zr_gpu_pass_end(d);
     s.shown = s.work;
     s.unavailable = false;
@@ -982,6 +1057,10 @@ ZrGpuTexture *picture(State *s, ZrGpuTexture *game_picture, ZrGpuTexture *game_d
 
 /* ---- Public calls ---- */
 
+uint32_t zr_view_anchor_color(int anchor) {
+    return anchor >= 0 && anchor < 6 ? kAnchorColors[anchor] : 0;
+}
+
 uint32_t zr_view_class_color(int view_class) {
     return view_class >= 0 && view_class < ZR_VIEW_CLASSES ? kClassColors[view_class] : 0;
 }
@@ -1059,7 +1138,9 @@ void zr_views_status(ZrContext *c, ZrViewStatus *out) {
         out->draws_by_kind[r.kind < ZR_DRAW_KINDS ? r.kind : 0]++;
         if (r.card)
             out->card_draws++;
+        out->layout_revealed += layout_revealed(k, r) ? 1 : 0;
     }
+    out->picture_width = k.space_width;
     out->card_lines_missing = out->card_draws > 0 && !out->polygon_lines;
     ZrViewDepthMapping m;
     out->depth_from_view = zr_views::frame_mapping(k.views, &m);
@@ -1087,6 +1168,8 @@ int zr_views_draw_info(ZrContext *c, int index, ZrViewDrawInfo *out) {
             continue;
         *out = ZrViewDrawInfo{};
         out->kind = r.kind;
+        out->anchor = r.anchor < 6 ? r.anchor : -1;
+        out->layout_revealed = layout_revealed(k, r);
         out->family = r.family;
         out->view_class = class_of(r.desc, r.params);
         out->topology = r.desc.topology;

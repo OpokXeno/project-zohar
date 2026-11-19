@@ -213,6 +213,25 @@ void draw_speed(void *) {
     zdbg_text_wrapped("%s", zstr_get("speed.sound"));
 }
 
+/* The settings of the session, for settings.set. */
+ZcfgRegistry *g_settings = nullptr;
+
+/* settings.set: an option takes a value as the settings file writes it. */
+int run_settings_set(void *, const int *, const char *const *texts, char *result, size_t size) {
+    ZcfgOption *option = g_settings ? zcfg_find(g_settings, texts[0]) : nullptr;
+    const char *args[2] = {texts[0], texts[1]};
+    if (!option) {
+        zstr_format(result, size, "settings.action.set.unknown", args, 2);
+        return Z_ERROR_RANGE;
+    }
+    if (zcfg_set_from_text(option, texts[1]) != Z_OK) {
+        zstr_format(result, size, "settings.action.set.refused", args, 2);
+        return Z_ERROR_RANGE;
+    }
+    zstr_format(result, size, "settings.action.set.done", args, 2);
+    return Z_OK;
+}
+
 void register_speed_content(DebugWiring *d) {
     if (d->overlay) {
         ZdbgPanelDesc panel = {};
@@ -337,6 +356,20 @@ void register_program_content(DebugWiring *d, const DebugStart &start) {
         zdbg_add_panel(&panel);
     }
     register_speed_content(d);
+    g_settings = start.settings;
+    {
+        static const ZdbgParam kSetParams[] = {{"option", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr},
+                                               {"value", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};
+        ZdbgActionDesc action = {};
+        action.id = "settings.set";
+        action.label_key = "settings.action.set";
+        action.help_key = "settings.action.set.help";
+        action.audience = ZDBG_FOR_TESTER;
+        action.params = kSetParams;
+        action.param_count = 2;
+        action.run = run_settings_set;
+        zdbg_add_action(&action);
+    }
     zdbg_freecam_register(d->overlay != nullptr);
     /* The debug views of the picture: they only look, so they are there for everyone. */
     zdbg_render_views_register(start.render);

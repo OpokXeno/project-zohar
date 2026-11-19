@@ -131,6 +131,7 @@ The render views (`zr_views.h`, with the panel and actions of `zdbg_render_views
 | `textures_only` | The textures without the vertex colour |
 | `overdraw` | How many draws wrote each pixel, as a heat ramp |
 | `states` | Each draw tinted by its blend and tests: grey opaque, yellow without depth write, green alpha-tested, blue blended, red added, purple subtracted, magenta other |
+| `layout` | Each 2D draw tinted by its anchor across a wide picture, over the scene as drawn: green in the middle, blue to the left edge, red to the right edge, yellow from edge to edge, purple scaled to fill, grey in the picture's own coordinates. White lines mark the sides of the original picture and yellow lines the interface width |
 
 Switches leave out kinds of drawing: the 2D interface, the 3D scene, effects (2D draws that sample a capture or the auxiliary target), fog, or the scene draws of one vertex program family. The **draw limit** shows only the first N draws of the frame, the last one marked in magenta, which lets a person step through a frame draw by draw.
 
@@ -143,6 +144,9 @@ The depth view maps depth to grey from the nearest depth drawn in the picture to
 | `render.step n=` | 0 for every draw, N for the first N draws |
 | `render.depth_range percent=` | The far end of the depth ramp, 1 to 100 percent |
 | `render.heat max=` | The overdraw count shown white |
+| `render.layout` | Counts the draws of the kept frame that a wide picture reveals, and lists the first by their number in the frame |
+
+A draw is **revealed** when it is anchored to the middle and shows something in the picture outside the sides of the original one: a window that waits beside the original screen, or a bar that the original screen's edge cut. A screen laid out for a wide picture has none but what it means to show there. `render.step n=` with a listed number shows the draw. The counts and the mark of each draw are in `ZrViewStatus.layout_revealed` and `ZrViewDrawInfo`.
 
 ### How a view is drawn
 

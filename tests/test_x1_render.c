@@ -76,6 +76,10 @@ void x1_xglPadRead(void) {
     pad_reads++;
 }
 void x1_xglStudioInit(void) {}
+void x1_xglStudioPictureWidth(int before, int now) {
+    (void)before;
+    (void)now;
+}
 void x1_xglStudioMainCameraInit(void) {}
 
 void x1_xglCdControlThread(void *argument) {

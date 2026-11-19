@@ -148,13 +148,14 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "taken as 640 x 448 first, then one whole factor. whole-pair: whole factors in each direction nearest to "
         "640 x 448 proportions, so every pixel is a block of whole size. A window too small for a factor of 1 gets "
         "the fit picture.");
-    restart.description_key = "settings.video.aspect";
+    now.description_key = "settings.video.aspect";
     o->aspect = describe(
-        zcfg_register_enum(r, "video.aspect", 0, kPictureAspects, 5, &restart),
+        zcfg_register_enum(r, "video.aspect", 0, kPictureAspects, 5, &now),
         "The shape of the game's picture. 4:3: the original picture. 16:10, 16:9, 21:9, 32:9: a wider picture "
         "with the same lines: the scene shows more to its sides and nothing is stretched. The interface is laid "
         "out for the wider picture, and movies and still pictures keep their own shape in the middle. A window "
-        "of another shape gets black bars. Applies when the game is started again.");
+        "of another shape gets black bars. Applies at the next frame: a screen that is open keeps the places of "
+        "its hidden windows until it is opened again.");
     now.description_key = "settings.video.interface_width";
     o->interface_width = describe(
         zcfg_register_enum(r, "video.interface_width", 0, kInterfaceWidths, 2, &now),
@@ -305,9 +306,6 @@ void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc) {
     desc->y = desc->positioned ? y : 0;
 }
 
-/* The value of video.aspect that the running session took, -1 before it has. */
-static int sSessionShape = -1;
-
 ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate_millihertz, bool step) {
     ZrPresentOptions p = {};
     p.scale_mode = zcfg_get_int(o.scale);
@@ -316,10 +314,7 @@ ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate
     p.integer_aspect = zcfg_get_int(o.integer_aspect);
     p.line_blend = zcfg_get_int(o.line_blend);
     if (o.aspect) {
-        /* The game lays its cameras and its picture out for the shape once, at its start. */
-        if (sSessionShape < 0)
-            sSessionShape = zcfg_get_int(o.aspect);
-        const int shape = sSessionShape;
+        const int shape = zcfg_get_int(o.aspect);
         if (shape > 0 && shape < 5)
             p.picture_width = zr_picture_width_for(kPictureAspectX[shape], kPictureAspectY[shape]);
     }
@@ -577,7 +572,6 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     d->fields_per_frame = fields_per_frame > 0 ? fields_per_frame : 2;
     d->step = step;
     d->log = log;
-    sSessionShape = -1;
     for (ZcfgOption *option :
          {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend, o.aspect, o.interface_width})
         zcfg_on_change(option, apply_present, d);

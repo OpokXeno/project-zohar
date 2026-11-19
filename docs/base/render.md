@@ -147,7 +147,7 @@ When the size changes between frames, the two game targets and the capture slots
 
 The original picture is 512 drawing units wide for a 4:3 display. A wider picture keeps its 448 lines and the shape of its pixels and has more columns: 614 units for 16:10, 682 for 16:9, 910 for 21:9 and 1366 for 32:9 (`zr_picture_width_for`). The original's 512 units lie in its middle, and it runs `E` units further on each side. Nothing is scaled to fill it. The width is part of the present options (`ZrPresentOptions.picture_width`), a frame takes it when it begins, and the game target, the captures, the internal resolution and the picture's place in the window follow it (`zr_resolution_for_picture`, `zr_present_rect_wide`). The original width gives every value of the original picture.
 
-A game learns the width when its session starts and widens its own cameras: the scene shows more to its sides at the same vertical field of view, and the views give the drawing coordinate of the wide picture's left edge as their origin.
+A game reads the width of each frame it builds (`zr_frame_picture_width`) and widens its own cameras, also when the option changes while it runs: the scene shows more to its sides at the same vertical field of view, and the views give the drawing coordinate of the wide picture's left edge as their origin.
 
 2D coordinates stay those of the original picture. An **anchor** says where they lie in the wide one, named by the state of a draw (`ZrState.anchor`) or set for the draws that follow (`zr_frame_set_anchor`):
 

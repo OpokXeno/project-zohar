@@ -96,6 +96,7 @@ typedef struct XglRenderVram {
 } XglRenderVram;
 
 extern void x1_xglRenderSetReso(int index);
+extern void x1_xglStudioPictureWidth(int before, int now);
 extern int x1_nmlModelIsBackBufferRequest(void);
 static void xglRenderMove(void);
 extern void x1_xglSendSePacket(void);
@@ -435,8 +436,28 @@ void x1_xglRenderSetReso(int resolution) {
     x1_xglStudioMainCameraInit();
 }
 
+/*
+ * Takes a picture width that changed since the last frame (the option of the picture's shape):
+ * the resolution's width, and with it the cameras that drew the whole picture or a window of it.
+ * What a screen placed from the old width (a window that waits beside the picture) keeps its
+ * place until the screen sets it again.
+ */
+static void xglRenderPictureWidth(void) {
+    const int before = x1_sRender.reso.frame_width;
+    const int now = x1_frame_picture_width();
+
+    if (sResoTableWidth != ZR_GAME_WIDTH || now == before) {
+        return;
+    }
+    x1_sRender.reso.frame_width = (u16)now;
+    x1_xglStudioPictureWidth(before, now);
+    /* The wider or narrower picture does not follow on from the last one. */
+    x1_frame_camera_cut();
+}
+
 /* Swaps the display and draw buffer identities and resets the per-frame render state. */
 void x1_xglRenderSwapBase(void) {
+    xglRenderPictureWidth();
     u32 accumulated_frames;
     u16 next_display_base;
     u16 next_draw_base;
