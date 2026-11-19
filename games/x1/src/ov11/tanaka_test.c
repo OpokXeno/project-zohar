@@ -3,6 +3,7 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "main/step_loop.h"
 #include "main/xgl_studio.h"
 #include "ov11/mini_g.h"
 
@@ -49,6 +50,8 @@ const char x1_casinoExitDebugText[] = "Casino Exit\n";
 
 /* Runs the casino test: clears the frame, runs the mini-game until it returns nonzero, then clears depth. */
 void x1_TanakaTest(void) {
+    X1StepPass pass = X1_STEP_PASS_INIT;
+
     x1_xglRenderClearFrame();
     x1_ClearEnv.color_a = 0x80;
     x1_ClearEnv.color_g = 0;
@@ -57,9 +60,22 @@ void x1_TanakaTest(void) {
     Init();
     printf(x1_casinoEntryDebugText);
     x1_MiniG_Init();
-    while (x1_MiniG_Main() == 0) {
-        x1_xglSleep();
+    /* One pass per logic frame, run at once for a press, and the screens that have something
+     * moving are drawn on the frames between passes (main/step_loop.h). */
+    for (;;) {
+        int run = x1_StepPassBegin(&pass);
+
+        x1_StepPassDrawable(&pass, x1_MiniG_Drawable());
+        if (run) {
+            if (x1_MiniG_Main() != 0) {
+                break;
+            }
+        } else if (x1_StepDrawRun) {
+            x1_MiniG_DrawRun();
+        }
+        x1_StepPassEnd(&pass);
     }
+    x1_StepPassLeave(&pass);
     x1_xglSleep();
     x1_xglSleep();
     printf(x1_casinoExitDebugText);

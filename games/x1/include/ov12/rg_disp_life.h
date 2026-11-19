@@ -29,6 +29,8 @@ typedef struct RgDispLife {
     int winCount[2];             /* +0x50: clamped to 0..2 by RgDispLifeSetWin */
     int winnerMask;              /* +0x58: bit i set when player i won */
     float elapsedTime;           /* +0x5c: blink phase, wraps past 1.0 */
+    float timerBefore;           /* the timer before the last logic frame, for pictures between two logic frames */
+    unsigned int timerSerial;    /* the logic frame that last set the timer, 0 before the first */
 } RgDispLife;
 
 /* Functions and data used by other translation units. */

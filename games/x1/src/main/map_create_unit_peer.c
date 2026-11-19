@@ -7,6 +7,9 @@
 #include "main/play.h"
 #include "main/align.h"
 #include "main/nml_model_set.h"
+#include "main/game_loop_state.h"
+#include "main/game.h"
+#include "main/xgl_thread.h"
 #include "x1_vec.h"
 #include "x1_script_mem.h"
 
@@ -51,6 +54,14 @@
     } while (0)
 
 extern Play *x1_PLAY_getCurrent(void);
+extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
+
+/* MapUnitRecord.flags: the unit's update is skipped (the unit list of map_2.c). */
+#define MAP_PARTS_SUSPENDED 0x10
+
+/* The part of the logic frame that the picture shows, 1 whenever the field is not between two
+ * logic frames. Set by x1_MapPartsShow. */
+float x1_MapPartsReached = 1.0f;
 
 /* The joint matrices of an actor that a sequence follows, one 4 by 4 matrix per joint. */
 static Matrix4 *actorJointMatrices(void *actor) {
@@ -716,6 +727,23 @@ void x1_MAP_initUnitSequance(void) {
 }
 
 /*
+ * Saves the matrix of a unit of the first parts kind, built from its position, rotation and
+ * scale, into its part slot. The logic frame and the picture both write it.
+ */
+static void partsSequenceMatrix(MapUnitRecord *unit, Matrix4 *matrices, int partCount) {
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackScale(&unit->scale.x);
+    /* The original did not check for a negative index. No unit with a free serial is updated. */
+    if (partCount > unit->partIndex && unit->partIndex >= 0) {
+        x1_xglMatrixStackSave(matrices[unit->partIndex]);
+    }
+}
+
+/*
  * Runs the unit's sequence callbacks and snaps it to the ground when flagged.
  * Without a resource model, saves its matrix into its part slot of the map
  * model.
@@ -735,17 +763,94 @@ void x1_MAP_updateUnitPartsSequence(MapUnitRecord *unit) {
     if (unit->resourceModel == 0) {
         matrices = mapPartMatrices(&partCount);
         if (matrices != 0) {
-            x1_xglMatrixStackUnit();
-            x1_xglMatrixStackTrans(&unit->position.x);
-            x1_xglMatrixStackRotX(unit->rotation.x);
-            x1_xglMatrixStackRotY(unit->rotation.y);
-            x1_xglMatrixStackRotZ(unit->rotation.z);
-            x1_xglMatrixStackScale(&unit->scale.x);
-            /* The original did not check for a negative index. No unit with a free serial is updated. */
-            if (partCount > unit->partIndex && unit->partIndex >= 0) {
-                x1_xglMatrixStackSave(matrices[unit->partIndex]);
-            }
+            partsSequenceMatrix(unit, matrices, partCount);
         }
+    }
+}
+
+/*
+ * Builds the part matrix of a unit of the second parts kind about the sequence pivot in the axis
+ * selected by axis_w, from the unit's position, rotation and scale and the matrix it was given,
+ * and saves it into the unit's part slot. The logic frame and the picture both write it.
+ */
+static void partsSequence2Matrix(MapUnitRecord *unit, UnitSequenceEntry *sequence_entry, Matrix4 *matrices,
+                                 int partCount) {
+    Matrix4 local;
+    Matrix4 aligned;
+    Matrix4 inverse;
+    Vector4 delta;
+    Vector4 angles;
+    Vector4 centre;
+    Vector4 negated;
+    float rot_x;
+    float rot_y;
+    float rz;
+
+    memcpy(local, unit->matrix, sizeof(Matrix4));
+    local[3][0] = 0.0f;
+    local[3][3] = 1.0f;
+    local[3][1] = 0.0f;
+    local[3][2] = 0.0f;
+    switch ((int)sequence_entry->axis_w) {
+    case 1: x1_alignXAxis((const Vector4 *)&sequence_entry->axis_x, aligned); break;
+    case 2: x1_alignYAxis((const Vector4 *)&sequence_entry->axis_x, aligned); break;
+    case 3: x1_alignZAxis((const Vector4 *)&sequence_entry->axis_x, aligned); break;
+    }
+    x1_xglMatrixStackLoad(aligned);
+    x1_xglMatrixStackReverse();
+    x1_xglMatrixStackSave(inverse);
+    x1_xglMatrixStackLoad(aligned);
+    x1_xglMatrixStackMul(local);
+    x1_vec_store(&delta, x1_vec_sub(x1_vec_load(&sequence_entry->pivot_x), x1_vec_load(unit->matrix[3])));
+    rot_x = unit->rotation.x;
+    rot_y = unit->rotation.y;
+    rz = unit->rotation.z;
+    angles.x = (rot_x * local[1][0] + rot_x * local[1][1] + rot_x * local[1][2]) * local[2][0] +
+               (rot_x * local[1][0] + rot_x * local[1][1] + rot_x * local[1][2]) * local[2][1] +
+               (rot_x * local[1][0] + rot_x * local[1][1] + rot_x * local[1][2]) * local[2][2];
+    angles.y = (rot_y * local[0][0] + rot_y * local[0][1] + rot_y * local[0][2]) * local[2][0] +
+               (rot_y * local[0][0] + rot_y * local[0][1] + rot_y * local[0][2]) * local[2][1] +
+               (rot_y * local[0][0] + rot_y * local[0][1] + rot_y * local[0][2]) * local[2][2];
+    angles.z = (rz * local[0][0] + rz * local[0][1] + rz * local[0][2]) * local[1][0] +
+               (rz * local[0][0] + rz * local[0][1] + rz * local[0][2]) * local[1][1] +
+               (rz * local[0][0] + rz * local[0][1] + rz * local[0][2]) * local[1][2];
+    centre.x = local[0][0] * delta.x + local[0][1] * delta.y + local[0][2] * delta.z;
+    negated.x = -centre.x;
+    centre.y = local[1][0] * delta.x + local[1][1] * delta.y + local[1][2] * delta.z;
+    negated.y = -centre.y;
+    centre.z = local[2][0] * delta.x + local[2][1] * delta.y + local[2][2] * delta.z;
+    negated.z = -centre.z;
+    centre.w = 1.0f;
+    delta.x = centre.x;
+    delta.y = centre.y;
+    delta.z = centre.z;
+    negated.w = 1.0f;
+    /*
+     * Compose the part matrix about the pivot, then save it to local.
+     */
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&centre.x);
+    x1_xglMatrixStackMul(inverse);
+    x1_xglMatrixStackRotX(angles.x);
+    x1_xglMatrixStackRotY(angles.y);
+    x1_xglMatrixStackRotZ(angles.z);
+    x1_xglMatrixStackScale(&unit->scale.x);
+    x1_xglMatrixStackMul(local);
+    x1_xglMatrixStackMul(aligned);
+    x1_xglMatrixStackTrans(&negated.x);
+    x1_xglMatrixStackSave(local);
+    /* Fold the rotated unit position into the translation row. */
+    angles.x =
+        unit->position.x * inverse[0][0] + unit->position.y * inverse[1][0] + unit->position.z * inverse[2][0];
+    angles.y =
+        unit->position.x * inverse[0][1] + unit->position.y * inverse[1][1] + unit->position.z * inverse[2][1];
+    angles.z =
+        unit->position.x * inverse[0][2] + unit->position.y * inverse[1][2] + unit->position.z * inverse[2][2];
+    local[3][0] = local[3][0] + angles.x + unit->matrix[3][0];
+    local[3][1] = local[3][1] + angles.y + unit->matrix[3][1];
+    local[3][2] = local[3][2] + angles.z + unit->matrix[3][2];
+    if (unit->partIndex < partCount && unit->partIndex >= 0) {
+        memcpy(matrices[unit->partIndex], local, sizeof(Matrix4));
     }
 }
 
@@ -768,83 +873,60 @@ void x1_MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
     if (unit->resourceModel == 0) {
         matrices = mapPartMatrices(&partCount);
         if (matrices != 0) {
-            Matrix4 local;
-            Matrix4 aligned;
-            Matrix4 inverse;
-            Vector4 delta;
-            Vector4 angles;
-            Vector4 centre;
-            Vector4 negated;
-            float rot_x;
-            float rot_y;
-            float rz;
-
-            memcpy(local, unit->matrix, sizeof(Matrix4));
-            local[3][0] = 0.0f;
-            local[3][3] = 1.0f;
-            local[3][1] = 0.0f;
-            local[3][2] = 0.0f;
-            switch ((int)sequence_entry->axis_w) {
-            case 1: x1_alignXAxis((const Vector4 *)&sequence_entry->axis_x, aligned); break;
-            case 2: x1_alignYAxis((const Vector4 *)&sequence_entry->axis_x, aligned); break;
-            case 3: x1_alignZAxis((const Vector4 *)&sequence_entry->axis_x, aligned); break;
-            }
-            x1_xglMatrixStackLoad(aligned);
-            x1_xglMatrixStackReverse();
-            x1_xglMatrixStackSave(inverse);
-            x1_xglMatrixStackLoad(aligned);
-            x1_xglMatrixStackMul(local);
-            x1_vec_store(&delta, x1_vec_sub(x1_vec_load(&sequence_entry->pivot_x), x1_vec_load(unit->matrix[3])));
-            rot_x = unit->rotation.x;
-            rot_y = unit->rotation.y;
-            rz = unit->rotation.z;
-            angles.x = (rot_x * local[1][0] + rot_x * local[1][1] + rot_x * local[1][2]) * local[2][0] +
-                       (rot_x * local[1][0] + rot_x * local[1][1] + rot_x * local[1][2]) * local[2][1] +
-                       (rot_x * local[1][0] + rot_x * local[1][1] + rot_x * local[1][2]) * local[2][2];
-            angles.y = (rot_y * local[0][0] + rot_y * local[0][1] + rot_y * local[0][2]) * local[2][0] +
-                       (rot_y * local[0][0] + rot_y * local[0][1] + rot_y * local[0][2]) * local[2][1] +
-                       (rot_y * local[0][0] + rot_y * local[0][1] + rot_y * local[0][2]) * local[2][2];
-            angles.z = (rz * local[0][0] + rz * local[0][1] + rz * local[0][2]) * local[1][0] +
-                       (rz * local[0][0] + rz * local[0][1] + rz * local[0][2]) * local[1][1] +
-                       (rz * local[0][0] + rz * local[0][1] + rz * local[0][2]) * local[1][2];
-            centre.x = local[0][0] * delta.x + local[0][1] * delta.y + local[0][2] * delta.z;
-            negated.x = -centre.x;
-            centre.y = local[1][0] * delta.x + local[1][1] * delta.y + local[1][2] * delta.z;
-            negated.y = -centre.y;
-            centre.z = local[2][0] * delta.x + local[2][1] * delta.y + local[2][2] * delta.z;
-            negated.z = -centre.z;
-            centre.w = 1.0f;
-            delta.x = centre.x;
-            delta.y = centre.y;
-            delta.z = centre.z;
-            negated.w = 1.0f;
-            /*
-             * Compose the part matrix about the pivot, then save it to local.
-             */
-            x1_xglMatrixStackUnit();
-            x1_xglMatrixStackTrans(&centre.x);
-            x1_xglMatrixStackMul(inverse);
-            x1_xglMatrixStackRotX(angles.x);
-            x1_xglMatrixStackRotY(angles.y);
-            x1_xglMatrixStackRotZ(angles.z);
-            x1_xglMatrixStackScale(&unit->scale.x);
-            x1_xglMatrixStackMul(local);
-            x1_xglMatrixStackMul(aligned);
-            x1_xglMatrixStackTrans(&negated.x);
-            x1_xglMatrixStackSave(local);
-            /* Fold the rotated unit position into the translation row. */
-            angles.x =
-                unit->position.x * inverse[0][0] + unit->position.y * inverse[1][0] + unit->position.z * inverse[2][0];
-            angles.y =
-                unit->position.x * inverse[0][1] + unit->position.y * inverse[1][1] + unit->position.z * inverse[2][1];
-            angles.z =
-                unit->position.x * inverse[0][2] + unit->position.y * inverse[1][2] + unit->position.z * inverse[2][2];
-            local[3][0] = local[3][0] + angles.x + unit->matrix[3][0];
-            local[3][1] = local[3][1] + angles.y + unit->matrix[3][1];
-            local[3][2] = local[3][2] + angles.z + unit->matrix[3][2];
-            if (unit->partIndex < partCount && unit->partIndex >= 0) {
-                memcpy(matrices[unit->partIndex], local, sizeof(Matrix4));
-            }
+            partsSequence2Matrix(unit, sequence_entry, matrices, partCount);
         }
     }
+}
+
+/*
+ * Shows the moving parts of the map at the part of the logic frame that the picture has reached.
+ * Called by the field loop after the transforms of the units have been placed for the piece
+ * (x1_FieldStepShow on the piece that starts a logic frame, x1_FieldStepPiece on the others).
+ * The parts that a unit's position, rotation and scale make (the parts sequences, the doors and
+ * the drill) are written again from the unit's transform as it is shown. The elevator takes the
+ * part of the logic frame reached and the item box draws its lid from it. The logic writes every
+ * one of these parts again from the logical values on its next logic frame. At the original rate
+ * the pieces are whole logic frames, nothing is shown in between and nothing is written.
+ * Returns whether the parts were written: the field loop then has the doors, the drill and the
+ * elevator write theirs (x1_MapPartsReached holds the part reached).
+ */
+int x1_MapPartsShow(void) {
+    static int shown;
+    int stepping = x1_Step.dt < 1.0f &&
+                   (x1_GameLoopState.kind == GAME_MODE_CF_MAIN || x1_GameLoopState.kind == GAME_MODE_CF_EVENT) &&
+                   !(x1_GameLoopState.flags & GAME_FLAG_PAUSE);
+    float reached = 1.0f;
+    Matrix4 *matrices;
+    int partCount = 0;
+    int i;
+
+    if (stepping) {
+        reached = x1_StepPhase + x1_Step.dt;
+        if (reached > 1.0f) {
+            reached = 1.0f;
+        }
+    }
+    x1_MapPartsReached = reached;
+    /* The last call showed something between logic frames: it is written once more, whole. */
+    if (!stepping && !shown) {
+        return 0;
+    }
+    shown = stepping;
+
+    x1_xglMatrixStackPush();
+    matrices = mapPartMatrices(&partCount);
+    for (i = 0; i < MAP_UNIT_COUNT; i++) {
+        MapUnitRecord *unit = &x1_MapUnit[i];
+
+        if (matrices == 0 || unit->serial < 0 || (unit->flags & MAP_PARTS_SUSPENDED) != 0 || unit->resourceModel != 0) {
+            continue;
+        }
+        if (unit->update == x1_MAP_updateUnitPartsSequence) {
+            partsSequenceMatrix(unit, matrices, partCount);
+        } else if (unit->update == x1_MAP_updateUnitPartsSequence2) {
+            partsSequence2Matrix(unit, &x1_unitSequence[unit->slot], matrices, partCount);
+        }
+    }
+    x1_xglMatrixStackPop(1);
+    return 1;
 }

@@ -4534,6 +4534,10 @@ void x1_spWepDispOffSub(BattleUnit *unit, int slot, int fade) {
     x1_transWepOut(unit, slot);
 }
 
+extern void x1_unitActdraw(Actor *x1_actor);
+extern int x1_unitTransFrame(Actor *x1_actor);
+extern void x1_unitTransPlaced(Actor *x1_actor);
+
 void x1_transWepIn(BattleUnit *unit, int slot) {
     Actor *weapon;
 
@@ -4542,15 +4546,20 @@ void x1_transWepIn(BattleUnit *unit, int slot) {
         weapon->flags &= ~WEAPON_HIDDEN_BIT;
         weapon->draw = x1_transWepInDraw;
         x1_actorBattle(weapon)->transparency = 0.0f;
+        x1_unitTransPlaced(weapon);
     }
 }
 
-extern void x1_unitActdraw(void);
-
+/* The weapon's fade steps once per logic frame, after the first picture of it, and the pictures
+ * between show the transparency part of the way (x1_unitActdraw). */
 void x1_transWepInDraw(Actor *x1_actor) {
     float transparency;
+    const int step = x1_unitTransFrame(x1_actor);
 
-    x1_unitActdraw();
+    x1_unitActdraw(x1_actor);
+    if (!step) {
+        return;
+    }
     transparency = x1_actorBattle(x1_actor)->transparency + 0.1f;
     x1_actorBattle(x1_actor)->transparency = transparency;
     if (transparency >= 1.0f) {
@@ -4566,13 +4575,18 @@ void x1_transWepOut(BattleUnit *unit, int slot) {
     if (weapon != 0) {
         weapon->draw = x1_transWepOutDraw;
         x1_actorBattle(weapon)->transparency = 1.0f;
+        x1_unitTransPlaced(weapon);
     }
 }
 
 void x1_transWepOutDraw(Actor *x1_actor) {
     float transparency;
+    const int step = x1_unitTransFrame(x1_actor);
 
-    x1_unitActdraw();
+    x1_unitActdraw(x1_actor);
+    if (!step) {
+        return;
+    }
     transparency = x1_actorBattle(x1_actor)->transparency - 0.1f;
     x1_actorBattle(x1_actor)->transparency = transparency;
     if (transparency <= 0.0f) {
@@ -5148,6 +5162,8 @@ void x1_objCurRemove(void) {
 
 /* Defined in src/main/sef.c. */
 extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
+/* Defined in src/ov01/obj.c. */
+extern void x1_objShowPlaced(const void *task, unsigned int key);
 
 /*
  * The cursor task's per-frame step: run the queued command. A position
@@ -5171,6 +5187,8 @@ int x1_objCur(XglTaskPrefix *prefix) {
         flags = state->flags;
         if (!(flags & CURSOR_STATE_FLAG_HIDDEN)) {
             x1_sefGetNullPosition(position, unit->x1_actor, 0, 0);
+            /* A cursor that goes to another unit is placed there: it is drawn there at once. */
+            x1_objShowPlaced(x1_cursor, (unsigned int)cmd->argument + 1u);
             flags = state->flags;
         }
         state->flags = flags & ~CURSOR_STATE_FLAG_QUEUED;
@@ -5935,6 +5953,23 @@ void x1_objDispCurSubEn(GrPacket *packet, CursorObject *x1_cursor, int outOfLine
 static GrFT4STQVertices cur1;
 
 /*
+ * The turn of the cursor's ring in degrees: a degree per logic frame. The frame counter counts
+ * at the end of the frame that holds the start of a logic frame, so the logic frame being drawn
+ * has the count itself on that frame and the count less one after it. The picture shows the
+ * turn part of the way from the logic frame before.
+ */
+static float curRingDegrees(void) {
+    const unsigned int count = (unsigned int)x1_frameCntGet() - (x1_StepDrawTick ? 0u : 1u);
+    const float reached = x1_StepPhase;
+    float degrees = (float)(count % 360);
+
+    if (reached > 0.0f && reached < 1.0f) {
+        degrees -= 1.0f - reached;
+    }
+    return degrees;
+}
+
+/*
  * Draw the spinning cursor quad: the cursor's transform is flattened onto the ground, given
  * a unit scale and a one-turn-per-360-frames Y rotation, turned into a matrix and restored
  * afterwards. The quad is drawn with curEnvMake's state changed as the original's two register
@@ -5955,7 +5990,7 @@ void x1_curPutSub(GrPacket *packet, CursorObject *x1_cursor) {
     transform->fields.scale.z = 1.0f;
     transform->fields.position.y = 0.0f;
     degToRad = 0.017453292f; /* pi/180 */
-    transform->fields.rotation.y = degToRad * (float)((unsigned int)x1_frameCntGet() % 360);
+    transform->fields.rotation.y = degToRad * curRingDegrees();
     x1_grCalcMatrix((ObjectTask *)x1_cursor, &matrix);
     packet->state.filter_linear = 1;
     packet->state.blend = ZR_BLEND_NORMAL;

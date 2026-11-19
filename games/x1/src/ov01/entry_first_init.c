@@ -98,7 +98,6 @@ extern void x1_xglClockRead(XglClock *clock);
 extern void x1_objExec2(void);
 extern void x1_objExec(void);
 extern void x1_ACT_update(void);
-extern void x1_sefExecEffect(void);
 extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 extern void x1_ACT_pauseUpdate(void);
 extern void x1_nmlModelSendPauseSignal(int flag);
@@ -147,8 +146,18 @@ extern PadPrefix x1_PadData;
 
 extern void x1_MBattleExec(void);
 extern void x1_MBattleShow(float reached);
+/* The effects' logic of one logic frame, their placing at the part of it that a frame reaches,
+ * and the values of the logic frame given back before the next logic frame (sef.c). */
+extern void x1_sefExecEffectLogic(void);
+extern void x1_sefShowFrame(void);
+extern void x1_sefShowRestore(void);
 extern int x1_MMv2IsPlaying(void);
 static int battleFramePieces(void);
+extern int x1_SeisanDrawable(void);
+extern void x1_SeisanDispReached(float reached);
+extern void x1_SeisanDrawAgain(float reached);
+extern void x1_eBattleWinBetweenSet(int on);
+extern void x1_eBattleWinDrawBetween(float reached);
 static int battleDispMode;
 /* The encounter effect is running: it feeds the picture back into itself. */
 static int encEffLive;
@@ -167,6 +176,9 @@ void x1_fadeObjDraw(FadeObjTask *self);
 static float battlePieceBefore = 1.0f;
 /* The part of the logic frame that the drawn picture shows. */
 static float battleReached = 1.0f;
+/* The effects stepped in the last logic frame: a frame shows them along it. A logic frame that
+ * the pause holds does not step them. */
+static int battleEffectsShow = 1;
 
 /* A piece of a frame that starts no logic frame: the units go on along their steps and the poses
  * follow them. The logic and its counters wait for the next logic frame. */
@@ -212,6 +224,8 @@ void x1_battleProc(void) {
     memset(battleSeqWk, 0, 0x20);
     battlePieceBefore = 1.0f;
     encEffLive = 0;
+    battleEffectsShow = 1;
+    x1_eBattleWinBetweenSet(1);
     for (;;) {
         ZstepPiece pieces[2];
         int piece_count = x1_xglStepPieces(pieces);
@@ -240,6 +254,9 @@ void x1_battleProc(void) {
             }
             x1_FieldStepTick();
             x1_StepPhase = 0.0f;
+            /* What the frames before showed of the particles, the effects and their trails
+             * and filters goes back to the logic's values before the logic reads them. */
+            x1_sefShowRestore();
             x1_ACT_stepLogicFrame();
             mask = BATTLE_ABORT_HOLD_MASK;
             if ((x1_PadData.half_30 & mask) == mask && (x1_PadData.half_2a & PAD_START)) {
@@ -263,12 +280,14 @@ void x1_battleProc(void) {
                 x1_thinkProcessExec();
                 x1_objExec();
                 x1_ACT_update();
-                x1_sefExecEffect();
+                x1_sefExecEffectLogic();
+                battleEffectsShow = 1;
                 /* The port's effect probe (x1_boot.h), when the program asked for one. */
                 x1_effect_probe_frame();
             } else {
                 x1_xglFontDebugPrintf(0x6C, 0, x1_entryFirstInitPAUSEText);
                 x1_ACT_pauseUpdate();
+                battleEffectsShow = 0;
             }
             x1_nmlModelSendPauseSignal(pauseFlag);
             /* The camera's moves and the battle's movies advance once per logic frame after the
@@ -293,6 +312,11 @@ void x1_battleProc(void) {
         x1_StepDrawTick = pieces[piece_count - 1].tick;
         x1_StepFrameDt = piece_count == 1 ? pieces[0].dt : pieces[0].dt + pieces[1].dt;
         battleReached = x1_StepPhase;
+        /* The particles and the effects are placed where the frame reaches along the step of
+         * their logic frame, as the units are (x1_StepPhase is the frame's reach here). */
+        if (battleEffectsShow) {
+            x1_sefShowFrame();
+        }
         /* The command menu, the list windows and the target choice take the buttons of a frame
          * without a logic frame's start here, once per frame: the logic frame's code takes them
          * on the frame that has one. */
@@ -301,6 +325,8 @@ void x1_battleProc(void) {
             x1_menuListFrame();
             x1_curSelFrame();
         }
+        /* The battle's text windows draw on every frame, at the part reached. */
+        x1_eBattleWinDrawBetween(battleReached);
         x1_battleDisp();
         x1_GameSnapShotCheck();
         if (x1_StepDrawTick) {
@@ -315,6 +341,7 @@ void x1_battleProc(void) {
             x1_xglSleep();
         }
     }
+    x1_eBattleWinBetweenSet(0);
     battleSeq = x1_entryPhase00;
     /* The port's release of the battle's copy of the think data (see battleProcEnd). */
     x1_thinkRelease();
@@ -1030,7 +1057,14 @@ extern void x1_SeisanDisp(void);
  * whole logic frames.
  */
 static int battleFramePieces(void) {
-    if (battleDispMode != 1 || encEffLive || x1_MMv2IsPlaying()) {
+    if (x1_MMv2IsPlaying()) {
+        return 0;
+    }
+    if (battleDispMode == 2) {
+        /* The result view draws between logic frames once its tasks are up. */
+        return x1_SeisanDrawable();
+    }
+    if (battleDispMode != 1) {
         return 0;
     }
     /* The windows that the logic prints (messages, the ether and item lists, the analysis
@@ -1066,7 +1100,15 @@ int x1_battleDisp(void) {
         x1_ACT_draw();
         x1_GameDrawShadow();
         break;
-    case 2: x1_SeisanDisp(); break;
+    case 2:
+        if (!battleFramePieces()) {
+            x1_SeisanDisp();
+        } else if (x1_StepDrawTick) {
+            x1_SeisanDispReached(battleReached);
+        } else {
+            x1_SeisanDrawAgain(battleReached);
+        }
+        break;
     }
     return 1;
 }
@@ -1107,6 +1149,12 @@ void x1_vramCopyObj(ObjectTask *task) {
 void x1_fadeInObj(ObjectTask *task);
 void x1_fadeOutObj(FadeObjTask *self);
 void x1_fadeObjDraw(FadeObjTask *self);
+
+/* The fade that a logic frame stepped last, the direction of its step (1 up, -1 down) and the
+ * logic frame, plus one: the pictures between two logic frames show its life part of the way. */
+static const FadeObjTask *fadeStepped;
+static int fadeStepSign;
+static uint64_t fadeStepFrame;
 
 static int fadeInStep(XglTaskPrefix *task) {
     x1_fadeInObj((ObjectTask *)task);
@@ -1160,6 +1208,9 @@ void x1_fadeInObj(ObjectTask *task) {
         return;
     }
     self->life += self->speed;
+    fadeStepped = self;
+    fadeStepSign = 1;
+    fadeStepFrame = x1_xglStepLogicFrame() + 1;
     if ((unsigned int)self->life > FADE_LIFE_FULL) {
         fadeFlag = 1;
         x1_objRemove(task);
@@ -1177,6 +1228,9 @@ void x1_fadeOutObj(FadeObjTask *self) {
     }
 
     self->life -= self->speed;
+    fadeStepped = self;
+    fadeStepSign = -1;
+    fadeStepFrame = x1_xglStepLogicFrame() + 1;
     if (self->life == 0) {
         /* A second store of 0 to life is kept from the original, though life
          * is already 0 on this path. */
@@ -1196,6 +1250,16 @@ void x1_fadeOutObj(FadeObjTask *self) {
 #define FADE_Y1 0x8E00
 #define FADE_DEPTH 0xFFFFFC
 
+/* The life of a fade that a picture shows: while the logic frame that stepped the fade is
+ * drawn, the part of the step that the picture reaches, from the life before the step. */
+static int fadeLifeShown(const FadeObjTask *self) {
+    if (self == fadeStepped && fadeStepFrame == x1_xglStepLogicFrame() + 1 && x1_StepPhase > 0.0f &&
+        x1_StepPhase < 1.0f) {
+        return self->life - fadeStepSign * (int)((float)self->speed * (1.0f - x1_StepPhase));
+    }
+    return self->life;
+}
+
 /*
  * Draws the fade: a rectangle over the whole picture that multiplies it by the fade's life
  * (Cd * FIX, 128 leaves it as it is), where the depth test "greater or equal" passes.
@@ -1208,7 +1272,7 @@ void x1_fadeObjDraw(FadeObjTask *self) {
     x1_grGpInit(&packet);
     zr_state_default(&state);
     state.blend = ZR_BLEND_DARKEN_FIXED;
-    state.fixed_alpha = (unsigned char)self->life;
+    state.fixed_alpha = (unsigned char)fadeLifeShown(self);
     state.depth_test = ZR_DEPTH_GEQUAL;
     state.texture.kind = ZR_TEXTURE_NONE;
     x1_grSetState(&packet, &state);
@@ -1296,6 +1360,14 @@ static int encObjCnt;
 extern const char x1_entryFirstInitFreeTopEndText[];
 static float theta;
 static float thetaInc;
+/* What the logic frame before the picture changed, for the pictures between two logic frames:
+ * the turn, the command, the colours and the square's size before the step, and the logic frame
+ * (plus one) that stepped. */
+static float encThetaBefore;
+static int encCmdBefore;
+static int encSizeBefore;
+static unsigned char encColorBefore[ENC_GRID_CELLS * ENC_GRID_CELLS][3];
+static uint64_t encStepFrame;
 void x1_encEffObj(ObjectTask *task);
 void x1_encEffObjDraw(FadeObjTask *self);
 void x1_encEffVramCopy(int size);
@@ -1348,6 +1420,7 @@ void x1_encEffObjInit(void) {
     theta = 0.0f;
     thetaInc = ENC_THETA_STEP;
     encEffCmd = 0;
+    encStepFrame = 0;
 
     /* Lattice point positions, 8 pixels apart, each pulled by half its row's or column's
      * distance from the middle line. */
@@ -1451,6 +1524,9 @@ void x1_encEffObj(ObjectTask *task) {
     int cy = ENC_SCREEN_CENTER_Y;
 
     obj = encEffObjs;
+    encThetaBefore = theta;
+    encCmdBefore = encEffCmd;
+    encSizeBefore = self->speed;
     switch (encEffCmd) {
     case 0:
         theta += thetaInc;
@@ -1484,6 +1560,7 @@ void x1_encEffObj(ObjectTask *task) {
     }
     /* Place each object's corners on the screen and fade its colour. */
     for (objIndex = 0; objIndex < encObjCnt; objIndex++, obj++) {
+        memcpy(encColorBefore[objIndex], obj->prim.color, sizeof(encColorBefore[objIndex]));
         for (i = 0; i < 4; i++) {
             x1_xglVectorMulMat(&transformed, mats[obj->idx[i]], &obj->v[i]);
             obj->prim.points[i].x = (int)(cx + transformed.x);
@@ -1506,6 +1583,36 @@ void x1_encEffObj(ObjectTask *task) {
             }
             break;
         }
+    }
+    encStepFrame = x1_xglStepLogicFrame() + 1;
+}
+
+/* Whether the picture being drawn lies inside the logic frame that stepped the effect, and the
+ * part of it that the picture reaches. */
+static int encEffShown(float *reached) {
+    if (encStepFrame != x1_xglStepLogicFrame() + 1 || !(x1_StepPhase > 0.0f && x1_StepPhase < 1.0f)) {
+        return 0;
+    }
+    *reached = x1_StepPhase;
+    return 1;
+}
+
+/* The turn at the part of the step that a picture reaches. A turn that wraps past a whole turn
+ * wraps where the logic's does. */
+static float encEffThetaAt(float reached) {
+    float shown;
+
+    switch (encCmdBefore) {
+    case 0:
+        shown = encThetaBefore + thetaInc * reached;
+        if (shown > ENC_THETA_TURN) {
+            shown -= ENC_THETA_TURN;
+        }
+        return shown;
+    case 1:
+        shown = encThetaBefore - thetaInc * reached;
+        return shown <= 0.0f ? 0.0f : shown;
+    default: return 0.0f;
     }
 }
 
@@ -1548,17 +1655,52 @@ void x1_encEffObjDraw(FadeObjTask *self) {
     GrPacket packet;
     EncEffObj *obj;
     int i;
+    float reached = 1.0f;
+    int shown = encEffShown(&reached);
+    float mats[ENC_GRID_POINTS][4][4];
+    float logicTheta = theta;
 
     obj = encEffObjs;
     if (encEffCmd != 0) {
-        x1_encEffVramCopy(self->speed);
+        /* The square of the battle grows by a step per logic frame. */
+        x1_encEffVramCopy(shown ? encSizeBefore + (int)((float)(self->speed - encSizeBefore) * reached)
+                                : self->speed);
+    }
+    if (shown) {
+        /* The grid turns part of the way along the step, from the turn before it. */
+        theta = encEffThetaAt(reached);
+        for (i = 0; i < ENC_GRID_POINTS; i++) {
+            x1_effCalcMatrix((ObjectTask *)self, mats[i], i);
+        }
+        theta = logicTheta;
     }
     x1_grGpInit(&packet);
     x1_encEnvMake(&packet, self->life);
     for (i = 0; i < encObjCnt; i++, obj++) {
         if (obj->active == 1) {
+            GrFT4STQVertices quad;
+
+            if (shown) {
+                Vector4 transformed;
+                int corner;
+                int channel;
+
+                quad = obj->prim;
+                for (corner = 0; corner < 4; corner++) {
+                    x1_xglVectorMulMat(&transformed, mats[obj->idx[corner]], &obj->v[corner]);
+                    quad.points[corner].x = (int)(ENC_SCREEN_CENTER_X + transformed.x);
+                    quad.points[corner].y = (int)(ENC_SCREEN_CENTER_Y + transformed.y);
+                    quad.points[corner].z = ENC_CELL_DEPTH;
+                }
+                for (channel = 0; channel < 3; channel++) {
+                    const int before = encColorBefore[i][channel];
+
+                    quad.color[channel] =
+                        (unsigned char)(before + (int)((float)(obj->prim.color[channel] - before) * reached));
+                }
+            }
             x1_grOpenFT4(&packet);
-            x1_grPutFT4(&packet, &obj->prim, 0);
+            x1_grPutFT4(&packet, shown ? &quad : &obj->prim, 0);
             x1_grCloseFT4();
         }
     }

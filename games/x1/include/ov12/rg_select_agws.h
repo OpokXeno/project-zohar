@@ -45,6 +45,8 @@ struct RgSelectAGWS {
     struct XrgPaint2D *paint;
     RgDrawStudio *pStudio;
     RgSelectRobot *pRobot;
+    int ofsXBefore;            /* the slide before the last logic frame, for pictures between two logic frames */
+    unsigned int ofsXSerial;   /* the logic frame that last moved the slide */
 };
 
 /* Values returned by RgSelectAGWSIsEnd. */

@@ -161,6 +161,13 @@ void x1_RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect);
 RgDrawView *x1_RgDrawStudioGetView(RgDrawStudio *pStudio);
 int x1_RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float margin);
 void x1_RgDrawJob(RgDraw *pDraw);
+/* The pictures between two logic frames (x1_RgShownReached below 1). Place sets the views and the
+ * actors to what the picture shows, before the draw job runs. GiveBack returns what the logic
+ * produced, before the next logic frame. */
+void x1_RgShownPlace(void);
+void x1_RgShownGiveBack(void);
+/* GiveBack at the end of a loop, then forgets what was kept for the pictures between logic frames. */
+void x1_RgShownLeave(void);
 void x1_RgDrawFadeIn(RgDraw *pDraw);
 void x1_RgDrawFadeOut(RgDraw *pDraw);
 

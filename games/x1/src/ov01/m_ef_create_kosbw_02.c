@@ -151,11 +151,15 @@ static void fnKOSBW02_PR000(void *self, void *workArea) {
 static void fnKOSBW02_DM000(void *self, void *workArea) {
     Kosbw02Work *work = workArea;
     Matrix4 matrix;
+    Vector4 place;
+    float reached = x1_MEfShownReached();
 
     (void)self;
-    if (work->frame < KOSBW02_FLIGHT_FRAMES) {
+    if (x1_MEfStepFrame(work->frame) < KOSBW02_FLIGHT_FRAMES) {
+        /* The heading is that of the whole step, the place the part of it that the picture reaches. */
         x1_MMathRotateMatrixYXZ(&matrix, 0, &work->rotation);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
+        x1_MEfShownPoint(&place, &work->previous_position, &work->position, reached);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }
@@ -186,6 +190,10 @@ static void fnKOSBW02_DP000(void *self, void *workArea) {
     MEfGsPacket *pk = &packet;
     Vector4 verts[4];
     ZrImage *texture;
+    Vector4 point;
+    unsigned int color[4];
+    float reached = x1_MEfShownReached();
+    int stepFrame = x1_MEfStepFrame(state->frame);
     int i;
     int j;
 
@@ -196,14 +204,25 @@ static void fnKOSBW02_DP000(void *self, void *workArea) {
     for (i = 0; i < KOSBW02_TRAIL_SLOTS; i++) {
         if (state->active[i] != 0) {
             texture = state->smoke_texture[i < 6 ? 0 : 1];
+            x1_MEfShownTrailColor(color, coltbl_0_00A518A0, i, reached);
             for (j = 0; j < KOSBW02_TRAIL_POINTS; j++) {
-                x1_MEfMake4Vertex2(verts, &state->points[i][j], sztbl_1[i], state->twist[i][j]);
-                x1_MGsPutTexturedQuad(pk, texture, coltbl_0_00A518A0[i], verts);
+                point = state->points[i][j];
+                if (i == 0) {
+                    x1_MEfShownSlide(&point, &state->points[0][j], &state->previous_position, &state->position,
+                                     reached);
+                }
+                x1_MEfMake4Vertex2(verts, &point, x1_MEfShownTrailSize(sztbl_1, i, reached), state->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
         }
     }
-    if (state->frame < KOSBW02_HEAD_FRAMES) {
-        x1_MEfMake4Vertex(verts, &state->position, 0.5f);
+    if (stepFrame < KOSBW02_HEAD_FRAMES) {
+        /* The head square follows the step while the head still travels. */
+        point = state->position;
+        if (stepFrame < KOSBW02_FLIGHT_FRAMES) {
+            x1_MEfShownPoint(&point, &state->previous_position, &state->position, reached);
+        }
+        x1_MEfMake4Vertex(verts, &point, 0.5f);
         x1_MGsPutTexturedQuad(pk, x1_MEfCreateImage(&state->request, 0), headColor, verts);
     }
     x1_MGsGPTerm(pk);

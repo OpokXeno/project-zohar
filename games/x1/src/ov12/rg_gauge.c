@@ -4,6 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "ov12/rg_gauge.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/xrg_paint2d.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_heap.h"
@@ -27,6 +28,8 @@ static void _InitGauge(RgGauge *pGauge) {
     pGauge->targetValue = 1.0f;
     pGauge->initialized = 0;
     pGauge->active = 1;
+    pGauge->valueBefore = 1.0f;
+    pGauge->shownSerial = 0;
     pGauge->disp = x1_CreateRgGaugeDisp();
 }
 
@@ -106,6 +109,10 @@ void x1_RgGaugePassTime(RgGauge *pGauge, float deltaTime) {
     if (pGauge->active == 0) {
         return;
     }
+    if (x1_RgShownTrack && pGauge->shownSerial != x1_RgShownSerial) {
+        pGauge->valueBefore = pGauge->currentValue;
+        pGauge->shownSerial = x1_RgShownSerial;
+    }
     diff = pGauge->targetValue - pGauge->currentValue;
     if (diff > 0.0f) {
         sign = 1;
@@ -138,6 +145,12 @@ void x1_RgGaugeDraw(RgGauge *pGauge, XrgPaint2D *pPaint) {
     if (pGauge->active == 0) {
         return;
     }
-    x1_RgGaugeDispSetValue(pGauge->disp, pGauge->currentValue, pGauge->maxValue);
+    /* A picture between two logic frames shows the value on its way from the one before. */
+    if (x1_RgShownReached < 1.0f && pGauge->shownSerial == x1_RgShownSerial) {
+        x1_RgGaugeDispSetValue(pGauge->disp, x1_RgShownBetween(pGauge->valueBefore, pGauge->currentValue),
+                               pGauge->maxValue);
+    } else {
+        x1_RgGaugeDispSetValue(pGauge->disp, pGauge->currentValue, pGauge->maxValue);
+    }
     x1_RgGaugeDispDraw(pGauge->disp, pPaint);
 }

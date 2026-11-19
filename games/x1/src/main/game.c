@@ -35,6 +35,7 @@
 #include "main/msg_init.h"
 #include "main/near_dir.h"
 #include "main/field_step.h"
+#include "main/game_snap_shot.h"
 #include "main/outer_product.h"
 #include "main/party.h"
 #include "main/play.h"
@@ -110,6 +111,9 @@
 #define SYMBOL_EFFECT_SHOP_RETURN 0x2d9
 #define GAME_SE_SYMBOL 12
 #define GAME_SE_PAUSE 4
+/* A thing that moves further than this in one logic frame was placed, not stepped (the player runs
+ * at most a third of a unit and an actor's body is under two units tall): it shows at once. */
+#define FIELD_STEP_JUMP 2.0f
 
 /* Script flags of an actor (getScriptFlag). */
 #define SCRIPT_FLAG_FACE_PLAYER 2
@@ -1325,7 +1329,21 @@ static void GameDrawClear(u32 red, u32 green, u32 blue) {
  */
 /* The field loop's own draw: its sleep ends a frame of the step service's pieces. */
 static int sFieldFrameSleep;
+int x1_MapPartsShow(void);
+void x1_MapDoorPartsShow(void);
+void x1_DrillPartsShow(void);
+void x1_ElevatorShow(float reached);
+extern float x1_MapPartsReached;
 static void GameCfPiece(void);
+
+/* The moving parts of the map, written for where the picture has reached. */
+static void FieldMapPartsShow(void) {
+    if (x1_MapPartsShow()) {
+        x1_MapDoorPartsShow();
+        x1_DrillPartsShow();
+        x1_ElevatorShow(x1_MapPartsReached);
+    }
+}
 /* The length of the piece that the field loop advanced last, 1 after a loop of whole frames. */
 static float sFieldPieceBefore = 1.0f;
 static int sFieldFreeze = -1; /* X1_STEP_FREEZE */
@@ -1685,6 +1703,9 @@ int x1_GameModeCfMain(void) {
         x1_MAP_updateUnit();
         return 0;
     }
+    /* The transforms as the logic frame finds them: what the scripts, the observers and the hooks
+     * change in it is shown along the frame. A move longer than the jump limit is a placement. */
+    x1_ActStepBeginAll(FIELD_STEP_JUMP);
     /* Debug: L2 held with L1 pressed cycles the controlled actor through the actor array. */
     if (x1_FLAG_FRAME_60 != 0) {
         if ((x1_PadData.held & PAD_L2) && (x1_PadData.pressed & PAD_L1)) {
@@ -1892,6 +1913,8 @@ static int GameModeCfEvent(void) {
         return 1;
     }
 
+    /* The transforms as the logic frame finds them, before the scripts and the observers move them. */
+    x1_ActStepBeginAll(FIELD_STEP_JUMP);
     x1_TWSYS_update();
     x1_SCRIPT_update();
     x1_PLAY_ctrl();
@@ -1933,6 +1956,7 @@ void x1_Game(void) {
     void *work_end = x1_WorkEnd;
     short *pause_flag = &pause_check;
 
+    x1_FieldStepMovieAlpha(&x1_GameMovieAlpha);
     x1_GameLoopState.map_number = (s16)-1;
     x1_GameLoopState.saved_work_end = work_end;
     x1_GameLoopState.frame_hook = (void *)0;
@@ -2072,6 +2096,7 @@ void x1_Game(void) {
             }
             x1_xglTaskExecute(x1_GameLoopState.scheduler);
             x1_FieldStepShow();
+            FieldMapPartsShow();
             /* What the logic frame printed shows on the frames up to the next one too. */
             x1_xglFontTickEnd();
             x1_StepPhase += x1_Step.dt;
@@ -2123,6 +2148,8 @@ static void GameCfPiece(void) {
         return;
     }
     if (x1_GameLoopState.flags & GAME_FLAG_PAUSE) {
+        /* The map's moving parts settle at their logical places. */
+        FieldMapPartsShow();
         return;
     }
     /* The movers first: the cameras and the poses follow where they put the actors. */
@@ -2130,6 +2157,8 @@ static void GameCfPiece(void) {
         x1_GameCfPlayerPiece();
     }
     x1_FieldStepPiece();
+    /* The map parts that units move are written for where the units are shown. */
+    FieldMapPartsShow();
     /* The cameras follow what moved before them in the piece, as in the mode functions. */
     if (x1_GameLoopState.kind == GAME_MODE_CF_EVENT) {
         x1_PLAY_cameraPiece();

@@ -14,24 +14,12 @@
 
 extern float x1_MMathMakeRandom2PI(void);
 
-/*
- * The random angle of a fiber of the trail. The draw runs on every drawn frame: on a frame that
- * holds the start of a logic frame it takes the game's random number as the original's draw
- * did, on the others a number of its own, so the game's sequence of random numbers advances
- * once per logic frame.
- */
-static float solbDrawRandom2PI(void) {
-    static unsigned int seed = 0x12345678u;
-
-    if (x1_StepDrawTick) {
-        return x1_MMathMakeRandom2PI();
-    }
-    seed = seed * 1103515245u + 12345u;
-    return (float)((seed >> 16) & 0x7fff) * 0.00019175344f;
-}
-
 #define SOLB_TRAIL_LENGTH 31
 #define SOLB_CONTROL_POINTS 4
+#define SOLB_FIBER_COUNT 6
+#define SOLB_TRAIL_DRAWN 30
+/* The fibres at random angles: the passes after the wound ones. */
+#define SOLB_RANDOM_FIBERS 2
 
 /*
  * The work area of a SOLB object. The request names the actor whose yaw turns the path
@@ -42,6 +30,9 @@ static float solbDrawRandom2PI(void) {
  * The trail keeps SOLB_TRAIL_LENGTH entries, newest first: whether the entry is drawn, the
  * age of the effect when it was made, and its point. The path is a Hermite curve through the
  * control points, walked segment by segment with the frame counts of timetbl.
+ *
+ * The random angles of the fibres are taken once per logic frame, by the draw of the picture that
+ * holds its start, and kept for the pictures that follow it, to a 65536th of a turn.
  */
 typedef struct SolbState {
     MEfCreateParam request;
@@ -54,6 +45,7 @@ typedef struct SolbState {
     HermiteVector control[SOLB_CONTROL_POINTS];
     HermiteVector tangent_at_segment_start;
     HermiteVector tangent_at_segment_end;
+    unsigned short random_angle[SOLB_RANDOM_FIBERS][SOLB_TRAIL_DRAWN]; /* in 65536ths of a turn */
 } SolbState;
 
 _Static_assert(sizeof(SolbState) <= MEF_OBJ_WORK_BYTES, "the SOLB work fits an effect object");
@@ -220,15 +212,12 @@ static void fnSOLB_PR000(void *self, void *workArea) {
 static const unsigned int coltbl_1_00A43780[3][4] = {
     {0xa0, 0xa0, 0xa0, 0xff}, {0x00, 0x20, 0xa0, 0xff}, {0xc0, 0x80, 0x20, 0xff}};
 
-#define SOLB_FIBER_COUNT 6
-#define SOLB_TRAIL_DRAWN 30
-
 /* The orientation of the trail at entry i, placed at that entry: the turn towards the next. */
-static void solbTrailMatrix(Matrix4 *matrix, SolbState *state, int i) {
+static void solbTrailMatrix(Matrix4 *matrix, Vector4 *trail, int i) {
     Vector4 aim;
-    Vector4 *point = &state->trail[i];
+    Vector4 *point = &trail[i];
 
-    x1_MEfCalcAngle(&aim, point, &state->trail[i + 1]);
+    x1_MEfCalcAngle(&aim, point, &trail[i + 1]);
     x1_MMathRotateMatrixYXZ(matrix, 0, &aim);
     x1_vec_set_row(*matrix, 3, x1_vec_with_w(x1_vec_load(point), 1.0f));
 }
@@ -243,7 +232,9 @@ static void solbPoint(MGsVertex *vertex, const Vector4 *point) {
 /*
  * Draw-packet callback: two ribbon passes (the ribbon spread across x, then across y), six
  * fibre passes wound around the trail and two fibre passes at random angles, all additively
- * blended. The entries fade with the age they were made at. The packet lives for one drawing
+ * blended. The entries fade with the age they were made at. A picture between two logic frames
+ * draws the head of the ribbon the part of its last step that it reaches and winds the fibres
+ * as far on as the entries have aged. The packet lives for one drawing
  * pass only, so it is a local of the pass rather than a member of the work area, which it
  * would not fit beside the trail on the host.
  */
@@ -256,7 +247,10 @@ static void fnSOLB_DP000(void *self, void *workArea) {
     Matrix4 matrix;
     Vector4 aim;
     Vector4 lead;
+    Vector4 trail[SOLB_TRAIL_LENGTH];
     float width;
+    float reached = x1_MEfShownReached();
+    float back = 1.0f - reached;
     int alpha;
     int drawn;
     int pass;
@@ -264,6 +258,10 @@ static void fnSOLB_DP000(void *self, void *workArea) {
     int j;
 
     (void)self;
+    memcpy(trail, state->trail, sizeof(trail));
+    if (state->active[0] != 0 && state->active[1] != 0) {
+        x1_MEfShownPoint(&trail[0], &state->trail[1], &state->trail[0], reached);
+    }
     memset(&packetStore, 0, sizeof(packetStore));
     memset(vertices, 0, sizeof(vertices));
     x1_MGsGPInit(packet, 0, 0);
@@ -296,7 +294,7 @@ static void fnSOLB_DP000(void *self, void *workArea) {
             } else {
                 width = 0.0f;
             }
-            solbTrailMatrix(&matrix, state, i);
+            solbTrailMatrix(&matrix, trail, i);
             *lane = width;
             x1_MMathApplyMatrix(&aim, &matrix, &lead);
             solbPoint(&vertex[0], &aim);
@@ -330,18 +328,25 @@ static void fnSOLB_DP000(void *self, void *workArea) {
                 }
                 color[3] = alpha;
             }
-            solbTrailMatrix(&matrix, state, j);
+            solbTrailMatrix(&matrix, trail, j);
             aim = x1_vec_origin();
             if (j != 0 && j < SOLB_TRAIL_DRAWN - 1) {
                 if (pass < SOLB_FIBER_COUNT) {
-                    width = (float)j * 0.2094395f;
+                    width = ((float)j - back) * 0.2094395f;
                     width = width + (float)pass * 1.0471975f;
                     aim.x = x1_vec_cos(width);
                     aim.x = aim.x * 0.1f;
                     aim.y = x1_vec_sin(width);
                     aim.y = aim.y * 0.1f;
                 } else {
-                    width = solbDrawRandom2PI();
+                    unsigned short *kept = &state->random_angle[pass - SOLB_FIBER_COUNT][j];
+
+                    if (x1_StepDrawTick) {
+                        width = x1_MMathMakeRandom2PI();
+                        *kept = (unsigned short)(unsigned int)(width * (65536.0f / 6.2831855f));
+                    } else {
+                        width = (float)*kept * (6.2831855f / 65536.0f);
+                    }
                     aim.x = x1_vec_cos(width);
                     aim.x = aim.x * 0.25f;
                     aim.y = x1_vec_sin(width);

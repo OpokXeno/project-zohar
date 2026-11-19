@@ -5,6 +5,7 @@
 #include "shared.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_error.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_matrices_effector.h"
 #include "ov12/rg_vector.h"
@@ -288,16 +289,19 @@ static void _ConstraintStartFunc(MatrixEffector *effector) {
         return;
     }
 
-    if (constraint->effector.activity != 0) {
-        constraint->weight += MATRIX_CONSTRAINT_WEIGHT_STEP;
-    } else {
-        constraint->weight -= MATRIX_CONSTRAINT_WEIGHT_STEP;
-    }
-    bound = 0.0f;
-    if (bound > constraint->weight) {
-        constraint->weight = 0.0f;
-    } else {
-        constraint->weight = constraint->weight > 1.0f ? 1.0f : constraint->weight;
+    /* A pose made again for a picture between two logic frames leaves the weight as it is. */
+    if (!x1_RgShownReplay) {
+        if (constraint->effector.activity != 0) {
+            constraint->weight += MATRIX_CONSTRAINT_WEIGHT_STEP;
+        } else {
+            constraint->weight -= MATRIX_CONSTRAINT_WEIGHT_STEP;
+        }
+        bound = 0.0f;
+        if (bound > constraint->weight) {
+            constraint->weight = 0.0f;
+        } else {
+            constraint->weight = constraint->weight > 1.0f ? 1.0f : constraint->weight;
+        }
     }
 
     _ManiGet(constraint->root_manipulator, root_matrix);
@@ -410,7 +414,8 @@ static void _CombineStartFunc(MatrixEffector *effector) {
     x1_XrgInvMatrix(combine->root_inverse, combine->root_matrix);
     x1_XrgInvMatrix(combine->top_inverse, combine->top_matrix);
 
-    {
+    /* A pose made again for a picture between two logic frames leaves the weight as it is. */
+    if (!x1_RgShownReplay) {
         float weight = 0.0f;
         float step = MATRIX_COMBINE_WEIGHT_RISE;
         float boundary;

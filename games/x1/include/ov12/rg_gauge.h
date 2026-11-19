@@ -17,6 +17,8 @@ typedef struct RgGauge {
     float targetValue;  /* +0x10 */
     float changeSpeed;  /* +0x14: set by _InitGauge */
     RgGaugeDisp *disp;  /* +0x18 */
+    float valueBefore;  /* the value before the last logic frame moved it, for pictures between two logic frames */
+    unsigned int shownSerial; /* the logic frame that last moved the value */
 } RgGauge;
 
 /* Functions and data used by other translation units. */

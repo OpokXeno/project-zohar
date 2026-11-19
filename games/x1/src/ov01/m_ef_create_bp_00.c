@@ -156,7 +156,10 @@ static void fnBP00_PR010(void *self, void *workArea) {
 /*
  * Draws the strands: one line per strand through its visible points, the colour fading
  * from blue-white at the head along the trail and the head itself at half strength. A
- * point outside the view cuts the line there.
+ * point outside the view cuts the line there. A strand that grew in the last step draws its
+ * head the part of that step that the picture reaches, from the point before it. The step
+ * that restarted the strands placed their heads and slides nothing. The older points and the
+ * cut of the tail change once per logic frame.
  */
 static void fnBP00_DP000(void *self, void *workArea) {
     BP00Work *work = workArea;
@@ -168,8 +171,9 @@ static void fnBP00_DP000(void *self, void *workArea) {
     int strand;
     int point;
     int fade;
+    float reached = x1_MEfShownReached();
+    int restarted = x1_MEfStepFrame(work->counter) == 0 && ((MEfObjRecord *)self)->head.exec1st[0] == fnBP00_PR010;
 
-    (void)self;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
     for (strand = 0; strand < BP00_STRANDS; strand++) {
@@ -191,7 +195,14 @@ static void fnBP00_DP000(void *self, void *workArea) {
                 colour[1] >>= 1;
                 colour[2] >>= 1;
             }
-            vertex->point = x1_vec_load(&work->trail[strand].point[point]);
+            if (point == 0 && work->visibility[strand].flag[1] != 0 && !restarted) {
+                Vector4 shown;
+
+                x1_MEfShownPoint(&shown, &work->trail[strand].point[1], &work->trail[strand].point[0], reached);
+                vertex->point = x1_vec_load(&shown);
+            } else {
+                vertex->point = x1_vec_load(&work->trail[strand].point[point]);
+            }
             vertex->s = 0.0f;
             vertex->t = 0.0f;
             memcpy(vertex->rgba, colour, sizeof(vertex->rgba));

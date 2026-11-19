@@ -3,6 +3,7 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_battle_common_data.h"
 #include "ov12/rg_bxx.h"
@@ -424,6 +425,21 @@ void x1_RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime) {
 }
 
 /*
+ * Advances the fade-in counter of the clear panels by one per logic frame and returns the alpha it
+ * gives. A picture between two logic frames shows the alpha on its way from the one before.
+ */
+static int _ClearFadeAlpha(RgAnnounce *pAnn) {
+    int stageTick;
+
+    if (x1_RgShownTick) {
+        pAnn->stageClearTick++;
+    }
+    stageTick = pAnn->stageClearTick;
+    return (int)x1_RgShownBetween((float)((stageTick - 1) * RG_ANNOUNCE_CLEAR_FADE_STEP),
+                                  (float)(stageTick * RG_ANNOUNCE_CLEAR_FADE_STEP));
+}
+
+/*
  * Draws the announcement: its draw function, then the stage-clear or game-clear
  * panel when one is active, and flushes the paint object.
  */
@@ -445,15 +461,12 @@ void x1_RgAnnounceDisp(RgAnnounce *pAnn) {
         XrgPaint2DRGBA color;
         int alpha;
         int fadeAlpha;
-        int stageTick;
 
         paint = pAnn->paint;
         memset(&color, 0, sizeof(color));
         color.a = RG_ANNOUNCE_CLEAR_PANEL_ALPHA;
         alpha = 0;
-        stageTick = pAnn->stageClearTick + 1;
-        fadeAlpha = stageTick * RG_ANNOUNCE_CLEAR_FADE_STEP;
-        pAnn->stageClearTick = stageTick;
+        fadeAlpha = _ClearFadeAlpha(pAnn);
         if (fadeAlpha >= 0) {
             if (fadeAlpha <= color.a) {
                 alpha = fadeAlpha;
@@ -479,16 +492,13 @@ void x1_RgAnnounceDisp(RgAnnounce *pAnn) {
         RgAnnounceColorHalves fixedColor;
         int alpha;
         int fadeAlpha;
-        int stageTick;
 
         paint = pAnn->paint;
         memset(&color, 0, sizeof(color));
         color.a = RG_ANNOUNCE_CLEAR_PANEL_ALPHA;
         totalTime = 0;
         totalDamage = 0.0f;
-        stageTick = pAnn->stageClearTick + 1;
-        pAnn->stageClearTick = stageTick;
-        fadeAlpha = stageTick * RG_ANNOUNCE_CLEAR_FADE_STEP;
+        fadeAlpha = _ClearFadeAlpha(pAnn);
         alpha = 0;
         if (fadeAlpha >= 0) {
             if (fadeAlpha <= color.a) {

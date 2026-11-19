@@ -2,7 +2,10 @@
 #include "game_id_light_set.h"
 #include "main/game_id_light_set.h"
 #include "main/Undulate.h"
+#include "main/game_loop_state.h"
 #include "main/xgl_2.h"
+#include "main/xgl_thread.h"
+#include "x1_step_audit.h"
 
 /* UnduDataGetHeader list holding the light-id floor attributes, and the unit asked for (the
  * map default). */
@@ -32,6 +35,69 @@
 #define ACTOR_LIGHT_BLEND_STEPS(actor) ((actor)->unmodeled_92[1])
 
 /*
+ * The blend of an actor's light as the picture shows it. The logic takes one step of the
+ * blend per logic frame and keeps its light as that step leaves it. A frame shorter than a
+ * logic frame shows the colors at the part of the step that it reached, and the light is
+ * given back to the logic's value at the next step. The directions jump with the step.
+ */
+typedef struct IdLightShow {
+    StudioLight from;
+    StudioLight to;
+    int blending; /* the last step blended */
+    int shown;    /* the actor's light holds a value between from and to */
+} IdLightShow;
+
+extern Actor x1_actor[ACTOR_COUNT];
+
+static IdLightShow sShow[ACTOR_COUNT];
+
+static IdLightShow *show_of(const Actor *actor) {
+    const int index = (int)(actor - x1_actor);
+
+    if (index < 0 || index >= ACTOR_COUNT) {
+        return 0;
+    }
+    return &sShow[index];
+}
+
+/* Puts the blend of one actor's light at the given part of its last step. */
+static void show_blend(Actor *actor, IdLightShow *show, float reached) {
+    StudioLight *light = &actor->light;
+    int pair;
+
+    if (!show->blending) {
+        return;
+    }
+    if (reached >= 1.0f) {
+        if (show->shown) {
+            *light = show->to;
+            show->shown = 0;
+            actor->flags |= ID_LIGHT_FLAG_CHANGED;
+        }
+        return;
+    }
+    *light = show->to;
+    x1_xglVectorInter(reached, &light->ambient_color, &show->from.ambient_color, &show->to.ambient_color);
+    for (pair = 0; pair < 3; pair++) {
+        x1_xglVectorInter(reached, &light->lights[pair].color, &show->from.lights[pair].color,
+                          &show->to.lights[pair].color);
+    }
+    show->shown = 1;
+    actor->flags |= ID_LIGHT_FLAG_CHANGED;
+}
+
+/* Puts every actor's blend at the part of the logic frame that a piece reaches. */
+static void show_all(float reached) {
+    int i;
+
+    for (i = 0; i < ACTOR_COUNT; i++) {
+        if (sShow[i].blending) {
+            show_blend(&x1_actor[i], &sShow[i], reached);
+        }
+    }
+}
+
+/*
  * Updates an actor's light from the light id in the floor attribute: either copies the
  * preset light or blends towards it over ID_LIGHT_BLEND_STEPS frames. With a null query the
  * built-in query block probes the floor at the actor's position first.
@@ -46,6 +112,20 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
     StudioLight *light = &x1_actor->light;
     float fraction;
     int pair;
+    IdLightShow *show = show_of(x1_actor);
+    const float reached = x1_StepPhase + x1_Step.dt;
+    /* The player's pieces between logic frames show every blend, and the blends take their
+     * steps on the logic frames alone. */
+    if (!x1_Step.tick) {
+        if (x1_actor == x1_GameLoopState.controlled_actor && !x1_step_player_whole()) {
+            show_all(reached);
+        }
+        return;
+    }
+    if (show != 0 && show->shown) {
+        *light = show->to;
+        show->shown = 0;
+    }
 
     if (query == 0) {
         query = x1_UnduDefaultParam();
@@ -81,6 +161,9 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
         } else {
             target = &x1_GameIdLight[id - 1];
         }
+        if (show != 0) {
+            show->from = *light;
+        }
         ACTOR_LIGHT_BLEND_STEPS(x1_actor)--;
         fraction = 1.0f / x1_I2F(ACTOR_LIGHT_BLEND_STEPS(x1_actor) + 1);
         x1_xglVectorInter(fraction, &light->ambient_color, &light->ambient_color, &target->ambient_color);
@@ -91,5 +174,16 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
         for (pair = 0; pair < 3; pair++) {
             light->lights[pair].direction = target->lights[pair].direction;
         }
+        if (show != 0) {
+            show->to = *light;
+            show->blending = 1;
+            if (!x1_step_player_whole()) {
+                show_blend(x1_actor, show, reached);
+            }
+        }
+        return;
+    }
+    if (show != 0) {
+        show->blending = 0;
     }
 }

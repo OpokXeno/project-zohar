@@ -3,6 +3,7 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/rg_disp_life.h"
 #include "ov12/rg_gauge.h"
 #include "ov12/xrg_paint2d.h"
@@ -158,6 +159,8 @@ static void _InitDisp(RgDispLife *pDisp, RgBxx *pBxx, RgFont *timeFont) {
     pDisp->lifePic[7] = x1_RgBxxGetPic(pBxx, x1_dispLifeRightBarPictureName);
     pDisp->winnerMask = 0;
     pDisp->elapsedTime = 0.0f;
+    pDisp->timerBefore = 0.0f;
+    pDisp->timerSerial = 0;
     for (i = 0; i < RG_DISP_LIFE_PLAYERS; ++i) {
         RgGaugeDisp *gaugeDisp;
         RgBxxPic *barPic;
@@ -230,6 +233,11 @@ void x1_RgDispLifeSetTimer(RgDispLife *pDisp, float timer) {
         x1_assert_prog(x1_dispLifeAssertDispNotNil, x1_dispLifeSourcePath, 0xE5);
     }
     if (timer >= 0.0f) {
+        if (x1_RgShownTrack && pDisp->timerSerial != x1_RgShownSerial) {
+            /* The first timer of a logic frame: the picture starts from the one before. */
+            pDisp->timerBefore = pDisp->timerSerial != 0 ? pDisp->timer : timer;
+            pDisp->timerSerial = x1_RgShownSerial;
+        }
         pDisp->timer = timer;
     }
 }
@@ -316,7 +324,11 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
     }
 
     /* Timer text: minutes, seconds and centiseconds. */
-    centis = (unsigned int)floorf(pDisp->timer * 100.0f);
+    if (x1_RgShownReached < 1.0f && pDisp->timerSerial == x1_RgShownSerial) {
+        centis = (unsigned int)floorf(x1_RgShownBetween(pDisp->timerBefore, pDisp->timer) * 100.0f);
+    } else {
+        centis = (unsigned int)floorf(pDisp->timer * 100.0f);
+    }
     x1_timeText[0] = (char)('0' + (centis / (RG_DISP_LIFE_CENTIS_PER_MINUTE * 10U)) % 10U);
     x1_timeText[1] = (char)('0' + (centis / RG_DISP_LIFE_CENTIS_PER_MINUTE) % 10U);
     x1_timeText[2] = '\'';

@@ -132,6 +132,9 @@ static int seisan_inits;
 STAND_IN void x1_SeisanInit(void) { seisan_inits++; }
 STAND_IN int x1_SeisanMain(void) { return 0; }
 STAND_IN void x1_SeisanDisp(void) {}
+STAND_IN int x1_SeisanDrawable(void) { return 0; }
+STAND_IN void x1_SeisanDispReached(float reached) { (void)reached; }
+STAND_IN void x1_SeisanDrawAgain(float reached) { (void)reached; }
 /* The battle interface pictures of the port (x1_battle_ui.c, not in the library yet). */
 STAND_IN void *x1_battle_ui_texture_at(void) { return 0; }
 /* The first movie player (ov01/m_mv.c). */

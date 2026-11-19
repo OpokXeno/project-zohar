@@ -12,7 +12,9 @@
 #include "ov12/rg_debug_flags.h"
 #include "ov12/rg_draw.h"
 #include "ov12/rg_error.h"
+#include "main/xgl_thread.h"
 #include "ov12/rg_filesys.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_light.h"
 #include "ov12/rg_matrices_effector.h"
@@ -27,6 +29,8 @@
  * fourth argument), so this TU declares the ACT_ functions it uses itself.
  */
 extern void x1_ACT_initMotion(Actor *pXenoAct);
+extern void x1_ACT_stepLogicFrame(void);
+extern void x1_ACT_stepMotionActor(Actor *root, float reached);
 extern void x1_ACT_initExMotion(Actor *pXenoAct, unsigned int slot, void *motion);
 extern int x1_ACT_jointGetAccessories(Actor *pXenoAct, int jntID);
 extern void x1_ACT_updateMotion(Actor *pXenoAct);
@@ -377,6 +381,8 @@ void x1__DisposeUseXenoActor(XrgActor *pActor) {
     unsigned int i;
     unsigned int j;
 
+    x1_XrgActorShownForget(pActor);
+
     if (pActor->resourceFiles[0] != 0) {
         x1_DisposeRgFileSysData_sub(pActor->resourceFiles[0], x1_actorSourcePath, 321);
     }
@@ -437,17 +443,131 @@ static void _store_matrix(RgMatrix dst, const RgMatrix src) {
 }
 
 /*
- * Advances the actor's motion by dt (or by fixed 1/30 s frames in coma stepping),
- * places a root actor from its local matrix, re-poses the paka-paka joints
- * against the parent actor and runs the effectors.
+ * The actors that the last logic frame advanced, for the pictures between two logic frames. An
+ * actor moves by a step per logic frame and its picture goes along that step: the position and
+ * the turn of a root actor are drawn between the values of the logic frame before and of this
+ * one, and the pose is made again for the moment that the picture reaches. The logic keeps the
+ * values it produced: the joint matrices are copied before the pose of the picture replaces them
+ * and given back before the next logic frame.
  */
-void x1__PassTime(XrgActor *pActor, float dt) {
+#define XRG_SHOWN_MAX 96
+/* A root actor that moves further than this in one logic frame was placed, not stepped. */
+#define XRG_SHOWN_JUMP 10.0f
+
+typedef struct XrgShown {
+    XrgActor *actor;
+    unsigned int serial; /* the logic frame that last advanced the actor */
+    int moves;           /* a root actor: its position and turn follow its local matrix */
+    int pool;            /* the copy of its joint matrices in s_shownPool */
+    unsigned int saved;  /* joint matrices copied, 0 while the actor holds the logic's values */
+    float positionFrom[3];
+    float positionTo[3];
+    float rotationFrom;
+    float rotationTo;
+} XrgShown;
+
+/* The actors in the order of their advance in the last logic frame, the stale ones before. */
+static XrgShown s_shown[XRG_SHOWN_MAX];
+static int s_shownCount;
+static RgMatrix s_shownPool[XRG_SHOWN_MAX][XRG_ACTOR_MAX_JOINT_ELEMENTS];
+static unsigned char s_shownPoolUsed[XRG_SHOWN_MAX];
+
+static int _ShownFind(const XrgActor *pActor) {
+    int i;
+
+    for (i = 0; i < s_shownCount; i++) {
+        if (s_shown[i].actor == pActor) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void _ShownRemove(int index) {
+    int i;
+
+    s_shownPoolUsed[s_shown[index].pool] = 0;
+    for (i = index; i < s_shownCount - 1; i++) {
+        s_shown[i] = s_shown[i + 1];
+    }
+    s_shownCount--;
+}
+
+/* Gives the actor its place at the end of the list for this logic frame. Returns its record, or
+ * 0 when the list is full. continued is set when the logic frame before advanced it too. */
+static XrgShown *_ShownNote(XrgActor *pActor, int *continued) {
+    XrgShown record;
+    int index = _ShownFind(pActor);
+    int pool;
+
+    *continued = 0;
+    if (index >= 0) {
+        if (s_shown[index].serial == x1_RgShownSerial) {
+            *continued = 1;
+            return &s_shown[index];
+        }
+        record = s_shown[index];
+        *continued = record.serial + 1 == x1_RgShownSerial;
+        for (; index < s_shownCount - 1; index++) {
+            s_shown[index] = s_shown[index + 1];
+        }
+        s_shown[s_shownCount - 1] = record;
+        s_shown[s_shownCount - 1].serial = x1_RgShownSerial;
+        return &s_shown[s_shownCount - 1];
+    }
+    if (s_shownCount >= XRG_SHOWN_MAX) {
+        return 0;
+    }
+    for (pool = 0; pool < XRG_SHOWN_MAX && s_shownPoolUsed[pool]; pool++) {
+    }
+    memset(&s_shown[s_shownCount], 0, sizeof(XrgShown));
+    s_shown[s_shownCount].actor = pActor;
+    s_shown[s_shownCount].serial = x1_RgShownSerial;
+    s_shown[s_shownCount].pool = pool;
+    s_shownPoolUsed[pool] = 1;
+    return &s_shown[s_shownCount++];
+}
+
+/* Takes an actor that is going away out of the list. */
+static void _ShownForget(XrgActor *pActor) {
+    int index = _ShownFind(pActor);
+
+    if (index >= 0) {
+        _ShownRemove(index);
+    }
+}
+
+/* The record of a root actor's step: from where its logic frame before left it. */
+static void _ShownMove(XrgShown *shown, const Actor *pXenoAct, int continued) {
+    float dx = pXenoAct->position.x - shown->positionTo[0];
+    float dy = pXenoAct->position.y - shown->positionTo[1];
+    float dz = pXenoAct->position.z - shown->positionTo[2];
+
+    if (continued && shown->moves && dx * dx + dy * dy + dz * dz <= XRG_SHOWN_JUMP * XRG_SHOWN_JUMP) {
+        memcpy(shown->positionFrom, shown->positionTo, sizeof(shown->positionFrom));
+        shown->rotationFrom = shown->rotationTo;
+    } else {
+        shown->positionFrom[0] = pXenoAct->position.x;
+        shown->positionFrom[1] = pXenoAct->position.y;
+        shown->positionFrom[2] = pXenoAct->position.z;
+        shown->rotationFrom = pXenoAct->rotation.y;
+    }
+    shown->positionTo[0] = pXenoAct->position.x;
+    shown->positionTo[1] = pXenoAct->position.y;
+    shown->positionTo[2] = pXenoAct->position.z;
+    shown->rotationTo = pXenoAct->rotation.y;
+    shown->moves = 1;
+}
+
+/*
+ * Re-poses the own joints of a paka-paka actor against the parent actor's joint matrices, then
+ * runs each live effector. The poses of a picture between two logic frames make them again.
+ */
+static void _PoseAfterMotion(XrgActor *pActor, Actor *pXenoAct, XrgActor *pParent) {
     RgMatrix locals[XRG_ACTOR_MAX_JOINT_ELEMENTS];
     RgMatrix a;
     RgMatrix b;
     RgMatrix c;
-    Actor *pXenoAct;
-    XrgActor *pParent;
     Actor *pParentAct;
     SkeJointData *pJntData;
     RgMatrix *pOwnMatrices;
@@ -456,40 +576,8 @@ void x1__PassTime(XrgActor *pActor, float dt) {
     unsigned int numElement;
     unsigned int i;
     unsigned int j;
-    float step;
-    const float frameTime = 1.0f / 30.0f;
 
-    if (pActor == 0) {
-        x1_assert_prog(x1_actorAssertTexts.actorNotNil, x1_actorSourcePath, 371);
-    }
-    pXenoAct = pActor->pXenoAct;
-    if (pXenoAct == 0) {
-        return;
-    }
-    pParent = pActor->parent;
-    if (pParent == 0) {
-        pParentAct = 0;
-        pXenoAct->position.x = pActor->local[12];
-        pXenoAct->position.y = pActor->local[13] - 1.5f;
-        pXenoAct->position.z = pActor->local[14];
-        pXenoAct->rotation.y = atan2(-pActor->local[8], -pActor->local[10]);
-    } else {
-        pParentAct = pParent->pXenoAct;
-    }
-    /* Coma stepping: play one fixed frame each time 1/30 s has accumulated, else hold. */
-    if (pActor->motionComaStep != 0) {
-        step = pActor->motionComaStepAccum + dt;
-        pActor->motionComaStepAccum = step;
-        if (!(frameTime <= step)) {
-            pXenoAct->animation.slot.speed = 0.0f;
-        } else {
-            pActor->motionComaStepAccum = step - frameTime;
-            pXenoAct->animation.slot.speed = frameTime;
-        }
-    } else {
-        pXenoAct->animation.slot.speed = dt;
-    }
-    x1_ACT_updateMotion(pXenoAct);
+    pParentAct = pParent == 0 ? 0 : pParent->pXenoAct;
     /* Paka-paka joints: re-pose the own joints relative to the parent's joint matrices. */
     if (pActor->pakaPaka != 0 && pParentAct != 0) {
         nKataJnt_2 = pActor->pakaBaseJnt;
@@ -536,6 +624,162 @@ void x1__PassTime(XrgActor *pActor, float dt) {
             } else {
                 x1_RgWarn(x1_actorCharEffectErrorFormat, x1_actorSourcePath, 487, pActor->charID, i, j);
             }
+        }
+    }
+}
+
+/*
+ * Advances the actor's motion by dt (or by fixed 1/30 s frames in coma stepping),
+ * places a root actor from its local matrix, re-poses the paka-paka joints
+ * against the parent actor and runs the effectors.
+ */
+void x1__PassTime(XrgActor *pActor, float dt) {
+    Actor *pXenoAct;
+    XrgActor *pParent;
+    XrgShown *shown;
+    float step;
+    float pieceDt;
+    int continued = 0;
+    const float frameTime = 1.0f / 30.0f;
+
+    if (pActor == 0) {
+        x1_assert_prog(x1_actorAssertTexts.actorNotNil, x1_actorSourcePath, 371);
+    }
+    pXenoAct = pActor->pXenoAct;
+    if (pXenoAct == 0) {
+        return;
+    }
+    shown = x1_RgShownTrack ? _ShownNote(pActor, &continued) : 0;
+    pParent = pActor->parent;
+    if (pParent == 0) {
+        pXenoAct->position.x = pActor->local[12];
+        pXenoAct->position.y = pActor->local[13] - 1.5f;
+        pXenoAct->position.z = pActor->local[14];
+        pXenoAct->rotation.y = atan2(-pActor->local[8], -pActor->local[10]);
+        if (shown != 0) {
+            _ShownMove(shown, pXenoAct, continued);
+        }
+    }
+    /* Coma stepping: play one fixed frame each time 1/30 s has accumulated, else hold. */
+    if (pActor->motionComaStep != 0) {
+        step = pActor->motionComaStepAccum + dt;
+        pActor->motionComaStepAccum = step;
+        if (!(frameTime <= step)) {
+            pXenoAct->animation.slot.speed = 0.0f;
+        } else {
+            pActor->motionComaStepAccum = step - frameTime;
+            pXenoAct->animation.slot.speed = frameTime;
+        }
+    } else {
+        pXenoAct->animation.slot.speed = dt;
+    }
+    /* The logic reads the pose of its whole logic frame, whatever part of it the picture shows:
+     * the update produces it for a piece of the length one. */
+    pieceDt = x1_Step.dt;
+    if (x1_RgShownTrack) {
+        x1_Step.dt = 1.0f;
+    }
+    x1_ACT_updateMotion(pXenoAct);
+    x1_Step.dt = pieceDt;
+    _PoseAfterMotion(pActor, pXenoAct, pParent);
+}
+
+/* Takes an actor that is going away out of the list of the pictures between logic frames. */
+void x1_XrgActorShownForget(XrgActor *pActor) {
+    _ShownForget(pActor);
+}
+
+/* Forgets every actor: the loop that advanced them is left. */
+void x1_XrgActorShownClear(void) {
+    s_shownCount = 0;
+    memset(s_shownPoolUsed, 0, sizeof(s_shownPoolUsed));
+}
+
+/*
+ * Gives the actors the values of the logic: the joint matrices that the logic frame produced and
+ * the position and turn of the step's end. Runs before a logic frame begins.
+ */
+void x1_XrgActorShownGiveBack(void) {
+    int i;
+
+    for (i = 0; i < s_shownCount; i++) {
+        XrgShown *shown = &s_shown[i];
+        Actor *pXenoAct = shown->actor->pXenoAct;
+
+        if (pXenoAct == 0) {
+            continue;
+        }
+        if (shown->saved != 0 && pXenoAct->jointMatrices != 0) {
+            memcpy(pXenoAct->jointMatrices, s_shownPool[shown->pool], shown->saved * sizeof(RgMatrix));
+        }
+        shown->saved = 0;
+        if (shown->moves && shown->serial == x1_RgShownSerial) {
+            pXenoAct->position.x = shown->positionTo[0];
+            pXenoAct->position.y = shown->positionTo[1];
+            pXenoAct->position.z = shown->positionTo[2];
+            pXenoAct->rotation.y = shown->rotationTo;
+        }
+    }
+    x1_ACT_stepLogicFrame();
+}
+
+/*
+ * Poses the actors that the last logic frame advanced for the part of it that the picture shows
+ * (x1_RgShownReached): the roots go along their step, the motions are posed for that moment and
+ * the effectors apply once more to the new pose without advancing.
+ */
+void x1_XrgActorShownPlace(void) {
+    int i;
+
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick)) {
+        return;
+    }
+    for (i = 0; i < s_shownCount; i++) {
+        XrgShown *shown = &s_shown[i];
+        Actor *pXenoAct = shown->actor->pXenoAct;
+        SkeJointData *pJntData;
+        unsigned int count;
+
+        if (shown->serial != x1_RgShownSerial || pXenoAct == 0 || shown->saved != 0) {
+            continue;
+        }
+        pJntData = pXenoAct->move;
+        if (pJntData == 0 || pXenoAct->jointMatrices == 0) {
+            continue;
+        }
+        count = pJntData->numElement;
+        if (count > XRG_ACTOR_MAX_JOINT_ELEMENTS) {
+            count = XRG_ACTOR_MAX_JOINT_ELEMENTS;
+        }
+        memcpy(s_shownPool[shown->pool], pXenoAct->jointMatrices, count * sizeof(RgMatrix));
+        shown->saved = count;
+    }
+    for (i = 0; i < s_shownCount; i++) {
+        Actor *pXenoAct = s_shown[i].actor->pXenoAct;
+
+        if (s_shown[i].serial == x1_RgShownSerial && s_shown[i].saved != 0 && pXenoAct->parent == 0) {
+            x1_ACT_stepMotionActor(pXenoAct, x1_RgShownReached);
+        }
+    }
+    x1_RgShownReplay = 1;
+    for (i = 0; i < s_shownCount; i++) {
+        XrgShown *shown = &s_shown[i];
+
+        if (shown->serial == x1_RgShownSerial && shown->saved != 0) {
+            _PoseAfterMotion(shown->actor, shown->actor->pXenoAct, shown->actor->parent);
+        }
+    }
+    x1_RgShownReplay = 0;
+    for (i = 0; i < s_shownCount; i++) {
+        XrgShown *shown = &s_shown[i];
+
+        if (shown->serial == x1_RgShownSerial && shown->moves && shown->actor->pXenoAct != 0) {
+            Actor *pXenoAct = shown->actor->pXenoAct;
+
+            pXenoAct->position.x = x1_RgShownBetween(shown->positionFrom[0], shown->positionTo[0]);
+            pXenoAct->position.y = x1_RgShownBetween(shown->positionFrom[1], shown->positionTo[1]);
+            pXenoAct->position.z = x1_RgShownBetween(shown->positionFrom[2], shown->positionTo[2]);
+            pXenoAct->rotation.y = x1_RgShownBetweenAngle(shown->rotationFrom, shown->rotationTo);
         }
     }
 }

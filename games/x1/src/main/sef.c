@@ -581,6 +581,10 @@ int x1_sefSearchMapperIndex(int effect_id) {
  * Positions, scales, sizes and the translation of the parent matrices move this way. Colours,
  * alpha, rotations and the trails keep the value of their logic frame.
  */
+/* The ambient dimming and the screen filters of the special effects (sdv.c). */
+void x1_sdvShow(float reached);
+void x1_sdvShowFinish(void);
+
 #define SEF_SHOW_PARTICLE_VALUES 12 /* position, scale, size, parent translation: x, y, z each */
 #define SEF_SHOW_SCHEDULER_VALUES 6 /* the translation of the world and the local matrix */
 #define SEF_SHOW_VALUES_MAX SEF_SHOW_PARTICLE_VALUES
@@ -713,6 +717,7 @@ static void sefShowFinishAll(void) {
     float *values[SEF_SHOW_VALUES_MAX];
     int index;
 
+    x1_sdvShowFinish();
     for (index = 0; index < SEF_PARTICLE_COUNT; index++) {
         if (sefShowParticles[index].state != SEF_SHOW_NONE) {
             sefShowParticleValues(&_ptAlloc.records[index], values);
@@ -727,11 +732,13 @@ static void sefShowFinishAll(void) {
     }
 }
 
-/* Places every particle and effect at the part `reached` of its logic frame's step. */
+/* Places every particle and effect at the part `reached` of its logic frame's step, and shows
+ * the ambient dimming and the screen filters there too. */
 static void sefShowAll(float reached) {
     float *values[SEF_SHOW_VALUES_MAX];
     int index;
 
+    x1_sdvShow(reached);
     for (index = 0; index < SEF_PARTICLE_COUNT; index++) {
         if (sefShowParticles[index].state != SEF_SHOW_NONE) {
             sefShowParticleValues(&_ptAlloc.records[index], values);
@@ -3870,6 +3877,29 @@ void x1_sefExecEffect(void) {
         sefLogicFrame();
     }
     sefShowAll(sefShowReached());
+}
+
+/* The battle loop runs the effects' logic on the piece that starts a logic frame and places them
+ * once per drawn frame, at the part that the frame reaches, in separate calls. */
+void x1_sefExecEffectLogic(void);
+void x1_sefShowFrame(void);
+void x1_sefShowRestore(void);
+
+/* One logic frame of the effects, without placing them. */
+void x1_sefExecEffectLogic(void) {
+    sefLogicFrame();
+}
+
+/* Places every particle and effect, the ambient dimming and the screen filters where the frame
+ * being drawn reaches along its logic frame's step (x1_StepPhase). */
+void x1_sefShowFrame(void) {
+    sefShowAll(sefShowReached());
+}
+
+/* Gives the effects the values of their logic frame back: for a loop that reads them before its
+ * next logic frame runs the effects. */
+void x1_sefShowRestore(void) {
+    sefShowFinishAll();
 }
 
 /* Runs frame_count logic frames of the effects at once. */

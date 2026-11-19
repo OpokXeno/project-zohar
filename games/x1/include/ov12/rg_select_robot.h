@@ -57,6 +57,15 @@ struct RgSelectRobot {
     RgWeaponEssence *weapon;
     int weaponSlot;
     void *heapBuffer;
+    /* What the last logic frame moved, for pictures between two logic frames: the values before it
+     * and the logic frame that moved them. */
+    float screenPosBefore;
+    unsigned int screenPosSerial;
+    float displayYawBefore;
+    unsigned int shownSerial;
+    float actorFrom[4]; /* position and turn of the actor in the picture before */
+    float actorTo[4];   /* and of the actor in the picture of the last logic frame */
+    int actorKnown;
 };
 
 typedef struct RgSelectRobot RgSelectRobot;

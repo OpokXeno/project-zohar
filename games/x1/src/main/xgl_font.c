@@ -431,9 +431,21 @@ static void queue_put(unsigned char value) {
  * behind the bucket's last record and reserves its own zeroed two-byte link. Returns 0 when
  * the queue has no room for another record.
  */
+/* Prints are held back: code whose windows are drawn by a draw of their own on every frame runs
+ * its logic frame with the queue shut (x1_xglFontQueueMute). */
+static int fontQueueMuted;
+
+void x1_xglFontQueueMute(int mute) {
+    fontQueueMuted = mute;
+}
+
 static int set_ot(int ot) {
     FontQueueSlot *slot = &fontQueueSlots[((ot >> 22) & 0x3c) / 4];
     unsigned short offset = FS.queue_cursor;
+
+    if (fontQueueMuted) {
+        return 0;
+    }
 
     if (FS.queue_cursor + FONT_QUEUE_RECORD_MIN > FONT_QUEUE_BYTES - 1) {
         if (!FS.queue_full) {

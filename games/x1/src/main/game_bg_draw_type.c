@@ -5,7 +5,9 @@
 #include "main/game_loop_state.h"
 #include "main/xgl_2.h"
 #include "main/xgl_light.h"
+#include "main/step_loop.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "x1_field_screens.h"
 #include "x1_picture.h"
 
@@ -96,6 +98,9 @@ extern void x1_xglRotTransPersN(Vector4 *destination, Matrix4 matrix, const Vect
 
 GameBgDrawType1Parameters x1_GameBgDrawType1Param = {0};
 
+/* Whether a particle was placed anew by the last step, which then shows no slide to its place. */
+static unsigned char sParticleRespawned[GAME_BG_PARTICLE_MAX];
+
 GameBgBandParameters x1_GameBgDrawType2Param = {0};
 
 /* Light presets of the field, set by the scripts and read by GameIdLightSet. */
@@ -137,10 +142,11 @@ void x1_GameBgDrawType0(void) {}
 static void nullfunc(void) {}
 
 /*
- * Draws the type 1 particle background: moves each particle, respawns those that leave the
- * visible area, and draws each as a line from its position to the next one, black with alpha
+ * Draws the type 1 particle background: moves each particle once per logic frame, respawns
+ * those that leave the visible area, and draws each as a line from its position to the next one, black with alpha
  * 0 at the start and white with alpha 0x80 at the end. Positions are those of the drawing
- * space. Lines are blended by the vertex alpha with the depth test "greater or equal" at
+ * space. A frame between two logic frames draws each particle at the part of its step that
+ * the picture has reached, and a respawned particle appears at its new place at once. Lines are blended by the vertex alpha with the depth test "greater or equal" at
  * depth 0, and the alpha test never passes and then writes color and alpha only.
  *
  * The original asked the hardware to smooth the edges of the lines, which the render
@@ -154,6 +160,7 @@ void x1_GameBgDrawType1(void) {
     int j;
     int k;
     GameBgDrawType1Parameters *param = &x1_GameBgDrawType1Param;
+    const float reached = x1_StepPhase;
 
     switch (param->initialized) {
     case 0:
@@ -164,12 +171,15 @@ void x1_GameBgDrawType1(void) {
         param->initialized = 1;
         /* fallthrough */
     case 1:
-        /* Advance each particle and respawn it once it leaves the window. */
-        for (j = 0; j < param->particle_count; j++) {
+        /* Advance each particle and respawn it once it leaves the window, on the frame that
+         * starts a logic frame. */
+        for (j = 0; x1_StepDrawTick && j < param->particle_count; j++) {
+            sParticleRespawned[j] = 0;
             param->particles[j].x += param->particles[j].velocity_x;
             param->particles[j].y += param->particles[j].velocity_y;
             if ((u16)(param->particles[j].x + 0xC000) > 0x8000 || param->particles[j].y < 0x4000 ||
                 param->particles[j].y > 0xC000) {
+                sParticleRespawned[j] = 1;
                 do {
                     param->particles[j].x = param->spawn_x;
                     param->particles[j].y = param->spawn_y;
@@ -191,10 +201,18 @@ void x1_GameBgDrawType1(void) {
         state.depth_write = 0;
         zr_2d_set_state(frame, &state);
         for (k = 0; k < param->particle_count; k++) {
-            x1_screen_vertex(&line[0], param->particles[k].x, param->particles[k].y, 0, x1_screen_rgba(0, 0, 0, 0),
-                             0.0f, 0.0f);
-            x1_screen_vertex(&line[1], (u16)(param->particles[k].x + param->particles[k].velocity_x),
-                             (u16)(param->particles[k].y + param->particles[k].velocity_y), 0,
+            u16 shown_x = param->particles[k].x;
+            u16 shown_y = param->particles[k].y;
+
+            if (!sParticleRespawned[k]) {
+                shown_x = (u16)(shown_x + x1_StepBetween(0, param->particles[k].velocity_x, reached) -
+                                param->particles[k].velocity_x);
+                shown_y = (u16)(shown_y + x1_StepBetween(0, param->particles[k].velocity_y, reached) -
+                                param->particles[k].velocity_y);
+            }
+            x1_screen_vertex(&line[0], shown_x, shown_y, 0, x1_screen_rgba(0, 0, 0, 0), 0.0f, 0.0f);
+            x1_screen_vertex(&line[1], (u16)(shown_x + param->particles[k].velocity_x),
+                             (u16)(shown_y + param->particles[k].velocity_y), 0,
                              x1_screen_rgba(255, 255, 255, 128), 0.0f, 0.0f);
             zr_2d_lines(frame, line, 2);
         }
@@ -212,6 +230,7 @@ void x1_GameBgDrawType1Entry(void) {
     x1_GameLoopState.map_draw_callback = nullfunc;
     x1_GameBgDrawType1Param.spawn_y = -32768;
     x1_GameBgDrawType1Param.initialized = 0;
+    memset(sParticleRespawned, 0, sizeof(sParticleRespawned));
 }
 
 /* Hands the star texture to its image, as the original sent it to texture memory each frame. */
@@ -244,8 +263,10 @@ static void projected_point(GameBgProjectedPoint *point, const Vector4 *lanes) {
 }
 
 /*
- * Draws the band background. The first call builds the star texture; every call scrolls it,
- * updates the band phases and point rings, and draws the bands: for each band and each of
+ * Draws the band background. The first logic frame's call builds the star texture; the frame
+ * that starts a logic frame scrolls it one row and moves the band phases, and every frame
+ * updates the point rings and draws the bands, the phases and the scroll at the part of the
+ * logic frame that the picture has reached: for each band and each of
  * six depth segments a ring of quads, textured with the stars in perspective, added to the
  * picture as Cs * As + Cd with the depth test "greater" and no depth write.
  */
@@ -290,7 +311,14 @@ void x1_GameBgDrawType2(void) {
     float point_y;
     float front_z;
     int clipped;
+    const float reached = x1_StepPhase;
+    float shown_phase[4];
+    float row_shift;
 
+    if (param->initialized == 0 && !x1_StepDrawTick) {
+        clear();
+        return;
+    }
     switch (param->initialized) {
     case 0:
         x1_xglRenderClearColor(GAME_BG_CLEAR_COLOR);
@@ -313,14 +341,29 @@ void x1_GameBgDrawType2(void) {
         band_index = 0;
         do {
             band_angle = param->bands[band_index].angle;
-            phase = param->bands[band_index].texture_phase + param->bands[band_index].texture_velocity;
-            while (phase > 1.0f) {
-                phase -= 1.0f;
+            phase = param->bands[band_index].texture_phase;
+            if (x1_StepDrawTick) {
+                phase += param->bands[band_index].texture_velocity;
+                while (phase > 1.0f) {
+                    phase -= 1.0f;
+                }
+                while (phase < -1.0f) {
+                    phase += 1.0f;
+                }
+                param->bands[band_index].texture_phase = phase;
             }
-            while (phase < -1.0f) {
-                phase += 1.0f;
+            /* The phase the picture shows: before this logic frame's step by the part of it
+             * not yet reached. */
+            if (reached < 1.0f) {
+                phase -= param->bands[band_index].texture_velocity * (1.0f - reached);
+                while (phase > 1.0f) {
+                    phase -= 1.0f;
+                }
+                while (phase < -1.0f) {
+                    phase += 1.0f;
+                }
             }
-            param->bands[band_index].texture_phase = phase;
+            shown_phase[band_index] = phase;
             animation_point_index = 0;
             if (param->point_count != 0) {
                 full_turn = 6.2831855f;
@@ -345,19 +388,24 @@ void x1_GameBgDrawType2(void) {
         texture = param->texture_packet;
         source_pixel = &texture->pixels[32];
         destination_pixel = texture->pixels;
-        /* Scroll the star texture up one row, then clear its last row. */
-        for (texture_pixel_index = GAME_BG_STAR_TEXTURE_PIXELS - GAME_BG_STAR_TEXTURE_WIDTH - 1;
-             texture_pixel_index >= 0; texture_pixel_index--) {
-            *destination_pixel++ = *source_pixel++;
+        /* Scroll the star texture up one row, then clear its last row. The scroll is a whole
+         * row per logic frame: before the picture reaches the end of it, the texture is
+         * sampled that part of a row lower. */
+        if (x1_StepDrawTick) {
+            for (texture_pixel_index = GAME_BG_STAR_TEXTURE_PIXELS - GAME_BG_STAR_TEXTURE_WIDTH - 1;
+                 texture_pixel_index >= 0; texture_pixel_index--) {
+                *destination_pixel++ = *source_pixel++;
+            }
+            clear_color = GAME_BG_CLEAR_COLOR;
+            for (texture_pixel_index = 31; texture_pixel_index >= 0; texture_pixel_index--) {
+                destination_pixel[texture_pixel_index] = clear_color;
+            }
+            star = x1_xglSRand();
+            color = x1_xglLRand();
+            star &= 31;
+            destination_pixel[star] = (color & GAME_BG_STAR_COLOR_MASK) + GAME_BG_STAR_COLOR_BASE;
         }
-        clear_color = GAME_BG_CLEAR_COLOR;
-        for (texture_pixel_index = 31; texture_pixel_index >= 0; texture_pixel_index--) {
-            destination_pixel[texture_pixel_index] = clear_color;
-        }
-        star = x1_xglSRand();
-        color = x1_xglLRand();
-        star &= 31;
-        destination_pixel[star] = (color & GAME_BG_STAR_COLOR_MASK) + GAME_BG_STAR_COLOR_BASE;
+        row_shift = reached < 1.0f ? (1.0f - reached) / (float)GAME_BG_STAR_TEXTURE_HEIGHT : 0.0f;
 
         /* The texture: the stars sampled linearly and repeated, their alpha taking part. */
         frame = x1_screen_frame();
@@ -383,9 +431,12 @@ void x1_GameBgDrawType2(void) {
         /* One quad strip per band and depth segment, one quad per ring point. */
         for (draw_band_index = 0; draw_band_index < 4; draw_band_index++) {
             for (depth_index = 0; depth_index < 6; depth_index++) {
-                t_front = param->depths[depth_index].z * 0.00025f + 0.5f + param->bands[draw_band_index].texture_phase;
-                t_back =
-                    param->depths[depth_index + 1].z * 0.00025f + 0.5f + param->bands[draw_band_index].texture_phase;
+                t_front = param->depths[depth_index].z * 0.00025f + 0.5f + shown_phase[draw_band_index];
+                t_back = param->depths[depth_index + 1].z * 0.00025f + 0.5f + shown_phase[draw_band_index];
+                if (row_shift != 0.0f) {
+                    t_front += row_shift;
+                    t_back += row_shift;
+                }
                 for (point_index = 0; point_index < param->point_count; point_index++) {
                     s_start = x1_I2F(point_index) * 7.0f / x1_I2F(param->point_count);
                     s_end = x1_I2F(point_index + 1) * 7.0f / x1_I2F(param->point_count);

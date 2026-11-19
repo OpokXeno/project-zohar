@@ -343,13 +343,21 @@ typedef struct MenuShowDmg {
     unsigned int serial;
     int from;
     int logic;
+    int countFrom; /* the countdown the step found */
 } MenuShowDmg;
+
+/* A stock face's width as its step found it, for the pictures inside the logic frame. */
+typedef struct MenuShowStock {
+    uint64_t frame; /* the logic frame, plus one, the step kept `from` in */
+    int from;
+} MenuShowStock;
 
 static MenuShowFloat showETRot;
 static MenuShowFloat showRingRot;
 static MenuShowFloat showMapH;
 static MenuShowStat showStat[4];
 static MenuShowDmg showDmg[MENU_SHOW_DMG_COUNT];
+static MenuShowStock showStock[5];
 static float showReached = 1.0f; /* the part of the logic frame the draw in progress shows */
 static int showActive;           /* the draw in progress shows values between two logic frames */
 
@@ -368,6 +376,17 @@ static float menuShowAngle(float from, float to, float reached) {
         difference += 6.2831855f;
     }
     return from + difference * reached;
+}
+
+extern int x1_frameCntGet(void);
+
+/* Twice the logic frame count that a pulse reads. A picture inside a logic frame reads it part of
+ * the way from the count before the step to the count after it. */
+static int menuShowCountTwice(void) {
+    if (!showActive) {
+        return x1_frameCntGet() * 2;
+    }
+    return (int)floorf(((float)(x1_frameCntGet() - 1) + showReached) * 2.0f);
 }
 
 void x1_menuInitBat(void) {
@@ -2284,6 +2303,17 @@ void x1_menuStockObj(ObjectTask *task) {
     MenuStockWork *stock;
 
     entry = x1_objCmdPtrGet(task);
+    {
+        /* The width as the step finds it, for the pictures inside the logic frame. */
+        int slot;
+
+        for (slot = 0; slot < 5; slot++) {
+            if (pStockObj[slot] == task) {
+                showStock[slot].frame = menuShowFrame();
+                showStock[slot].from = ((MenuStockWork *)task->work)->width.value;
+            }
+        }
+    }
     /* Unsigned switch, which reproduces the original's equality chain; a
      * signed selector would split it differently. */
     switch ((unsigned int)entry->selector) {
@@ -2365,6 +2395,7 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     int faceY;
     int inset;
     int pulse;
+    int shown;
 
     if (((MenuStockWork *)task->work)->flags & MENU_STOCK_HIDDEN) {
         return;
@@ -2412,11 +2443,19 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     }
     faceY = y + raise;
     width = ((MenuStockWork *)task->work)->width.value;
+    if (showActive) {
+        /* The width grows by a step per logic frame: a picture inside one shows part of it. */
+        for (shown = 0; shown < 5; shown++) {
+            if (pStockObj[shown] == task && showStock[shown].frame == menuShowFrame()) {
+                width = showStock[shown].from + (int)((float)(width - showStock[shown].from) * showReached);
+            }
+        }
+    }
     inset = 10 - width / 2;
     faceX = x + inset;
     x1_menuStatSprite2(packet, faceX, faceY, width, 0x18, srcX, srcY, srcX + 0x14, srcY + 0x18);
     if (index == 0 || index == MENU_STOCK_BOOST_FACE) {
-        pulse = (x1_frameCntGet() * 2) & 0x7F;
+        pulse = menuShowCountTwice() & 0x7F;
         if (pulse >= 0x40) {
             pulse = 0x7F - pulse;
         }
@@ -2792,7 +2831,7 @@ void x1_menuPlStatPut(ObjectTask *task, GrPacket *packet, BattleUnit *unit) {
     faceU = (chrId % 6) * 40;
     faceV = (chrId / 6) * 80;
     x1_menuFaceEnvMake(packet);
-    pulse = (x1_frameCntGet() * 2) & 0xFF;
+    pulse = menuShowCountTwice() & 0xFF;
     if (pulse >= 0x80) {
         pulse = 0xFF - pulse;
     }
@@ -3417,6 +3456,7 @@ void x1_objDmgNum(ObjectTask *task) {
             record->serial = x1_objSerialGet(task);
             record->frame = menuShowFrame();
             record->from = work->dy;
+            record->countFrom = work->countdown;
         }
     }
     x1_sefGetNullPosition(&work->position, work->target->x1_actor, 15, 0);
@@ -3460,6 +3500,23 @@ void x1_objDmgNumDraw(ObjectTask *task) {
         ofs = work->countdown - 8;
         bits = (flags >> 8) & 0xFF;
         ofs = (ofs >= 0) ? -ofs : 0;
+        if (showActive) {
+            /* The icon slides in by a pixel per logic frame: a picture inside one shows part of it. */
+            int k;
+
+            for (k = 0; k < MENU_SHOW_DMG_COUNT; k++) {
+                MenuShowDmg *record = &showDmg[k];
+
+                if (record->task == task && record->frame == menuShowFrame() &&
+                    record->serial == x1_objSerialGet(task)) {
+                    int before = record->countFrom - 8;
+
+                    before = (before >= 0) ? -before : 0;
+                    ofs = before + (int)((float)(ofs - before) * showReached);
+                    break;
+                }
+            }
+        }
         dy = work->dy;
         switch (type) {
         case 0: x1_dmgMsgPut(packet, x, y + dy, 2); break;

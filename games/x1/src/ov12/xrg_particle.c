@@ -7,6 +7,7 @@
 #include "ov12/rg_heap.h"
 #include "ov12/rg_singleton_id.h"
 #include "ov12/rg_draw.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/xrg_particle.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/xrg_bxx_pic.h"
@@ -201,6 +202,65 @@ static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
     }
 }
 
+/*
+ * The positions that the particles had before the last logic frame moved them, for the pictures
+ * between two logic frames: a picture shows each particle between that position and the one the
+ * logic frame left. The positions are copied as a calc request begins and are valid for the logic
+ * frame that copied them.
+ */
+#define XRG_PARTICLE_SHOWN_ARRAYS 256
+#define XRG_PARTICLE_SHOWN_POINTS 32768
+
+typedef struct XrgParticleShown {
+    const XrgParticle *array;
+    int count;
+    float (*before)[4];
+} XrgParticleShown;
+
+static XrgParticleShown s_particleShown[XRG_PARTICLE_SHOWN_ARRAYS];
+static int s_particleShownCount;
+static float s_particleShownPool[XRG_PARTICLE_SHOWN_POINTS][4];
+static int s_particleShownUsed;
+static unsigned int s_particleShownSerial;
+
+/* Copies the positions of an array that a calc request is about to move. */
+static void _ShownBefore(const XrgParticle *particle, int count) {
+    int i;
+
+    if (s_particleShownSerial != x1_RgShownSerial) {
+        s_particleShownSerial = x1_RgShownSerial;
+        s_particleShownCount = 0;
+        s_particleShownUsed = 0;
+    }
+    if (count <= 0 || s_particleShownCount >= XRG_PARTICLE_SHOWN_ARRAYS ||
+        s_particleShownUsed + count > XRG_PARTICLE_SHOWN_POINTS) {
+        return;
+    }
+    s_particleShown[s_particleShownCount].array = particle;
+    s_particleShown[s_particleShownCount].count = count;
+    s_particleShown[s_particleShownCount].before = &s_particleShownPool[s_particleShownUsed];
+    for (i = 0; i < count; i++) {
+        __builtin_memcpy(s_particleShownPool[s_particleShownUsed + i], particle[i].position.vec, sizeof(float[4]));
+    }
+    s_particleShownUsed += count;
+    s_particleShownCount++;
+}
+
+/* The positions before the last logic frame of an array that it moved, or 0. */
+static float (*_ShownFind(const XrgParticle *particle, int count))[4] {
+    int i;
+
+    if (s_particleShownSerial != x1_RgShownSerial) {
+        return 0;
+    }
+    for (i = 0; i < s_particleShownCount; i++) {
+        if (s_particleShown[i].array == particle && s_particleShown[i].count == count) {
+            return s_particleShown[i].before;
+        }
+    }
+    return 0;
+}
+
 static RgDrawView *s_pCurView_00A511F4;
 
 /* The batch's drawing function, called by the model library's flush: every sprite as a strip. */
@@ -276,6 +336,8 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
     Vector4 axisX;
     Vector4 axisY;
     Vector4 scaledAxis;
+    const XrgParticle *first = pPoints;
+    float (*before)[4] = x1_RgShownReached < 1.0f ? _ShownFind(pPoints, (int)count) : 0;
 
     /* The view matrix and the axis vectors, kept for the whole call. */
     __builtin_memcpy(view, pView->viewMatrix, sizeof(view));
@@ -294,14 +356,15 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
         for (; n-- > 0; pPoints++) {
             /* The point through the view matrix, its clip judgement against its own w, then
              * the perspective division and axisY + p * axisX on all four lanes. */
-            Vector4 point = x1_vec_apply_point(view, x1_vec_load(pPoints->position.vec));
+            float shownPosition[4];
+            Vector4 point;
             Vector4 screen;
             Vector4 half;
             Vector4 extent;
             int center[4];
             int size[2];
-            unsigned int mask = x1_vec_clip_judgement(point, point.w) & 0x3f;
-            float reciprocal = x1_vec_quotient(1.0f, point.w);
+            unsigned int mask;
+            float reciprocal;
             float intensity;
             uint32_t channel;
             uint32_t rgba;
@@ -310,6 +373,20 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
             int x0;
             int x1;
 
+            /* The position the picture shows: on the way from where the particle was before the
+             * last logic frame to where that left it. */
+            __builtin_memcpy(shownPosition, pPoints->position.vec, sizeof(shownPosition));
+            if (before != 0) {
+                const float *was = before[pPoints - first];
+                int axis;
+
+                for (axis = 0; axis < 3; axis++) {
+                    shownPosition[axis] = x1_RgShownBetween(was[axis], shownPosition[axis]);
+                }
+            }
+            point = x1_vec_apply_point(view, x1_vec_load(shownPosition));
+            mask = x1_vec_clip_judgement(point, point.w) & 0x3f;
+            reciprocal = x1_vec_quotient(1.0f, point.w);
             screen = x1_vec_add(axisY, x1_vec_mul(x1_vec_scale(point, reciprocal), axisX));
             screen.w = 0.0f;
             /* A particle outside the view, or at or beyond the depth limit, is skipped. */
@@ -453,6 +530,9 @@ void x1_XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed) {
     }
     for (i = 0; i < pDrv->m_uReqCalcNum; i++) {
         req = &pDrv->calcReq[i];
+        if (x1_RgShownTrack) {
+            _ShownBefore(req->particle, req->count);
+        }
         _Calc(req->particle, req->count, req->rate, elapsed);
     }
     pDrv->m_uReqCalcNum = 0;

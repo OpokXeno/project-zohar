@@ -9,6 +9,7 @@
 #include "x1_run_report.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
+#include "main/xgl_thread.h"
 
 static BattleUnit *unitTbl[8];
 static int unitPlNum;
@@ -355,6 +356,8 @@ extern void x1_objStdInit(ObjectTask *task);
 extern ObjectTask *x1_objEntry(UnitTaskFunc callback);
 void x1_unitActupdate(Actor *x1_actor);
 void x1_unitActdraw(Actor *x1_actor);
+int x1_unitTransFrame(Actor *x1_actor);
+void x1_unitTransPlaced(Actor *x1_actor);
 void x1_unitParaInit(BattleUnit *unit, int charaId, int flag);
 
 /*
@@ -429,6 +432,7 @@ BattleUnit *x1_unitCreate(s16 *pl, int side, UnitTaskFunc func) {
     act->drawEnv.renderLevel |= 0x200;
     unit->x1_actor->flags |= 8;
     x1_actorBattle(act)->transparency = zero;
+    x1_unitTransPlaced(act);
     x1_actorBattle(act)->posSnapX = 0.1f;
     x1_actorBattle(act)->motionFrame = 0;
     x1_actorBattle(act)->motion = 0;
@@ -575,10 +579,62 @@ void x1_unitActupdate(Actor *x1_actor) {
     x1_ACT_updateMotion(x1_actor);
 }
 
+/*
+ * The transparency of each actor as the logic left it in the logic frame before and in the
+ * logic frame being drawn. The logic changes it by a step per logic frame (the fades), a picture
+ * inside a logic frame shows it part of the way from the one to the other.
+ */
+typedef struct UnitTransShow {
+    uint64_t frame; /* the logic frame, plus one, that cur was taken in */
+    float prev;
+    float cur;
+} UnitTransShow;
+
+#define UNIT_TRANS_NONE (~(uint64_t)0)
+
+static UnitTransShow unitTransShow[ACTOR_COUNT];
+
+/*
+ * Takes the transparency of the actor for the logic frame being drawn, on the first draw of it.
+ * Reports 1 on that draw and 0 on the later pictures of the same logic frame, which keep the
+ * value of the first. A fade that stepped from the value drawn in the logic frame before shows
+ * between the two, any other change (the first draw, a value that was set) shows at once.
+ */
+int x1_unitTransFrame(Actor *x1_actor) {
+    UnitTransShow *record = &unitTransShow[x1_actor->number];
+    const uint64_t frame = x1_xglStepLogicFrame() + 1;
+    const float live = x1_actorBattle(x1_actor)->transparency;
+
+    if (record->frame == frame) {
+        return 0;
+    }
+    record->prev = record->frame == frame - 1 ? record->cur : live;
+    record->cur = live;
+    record->frame = frame;
+    return 1;
+}
+
+/* The transparency was set, not stepped: the next draw shows it at once. */
+void x1_unitTransPlaced(Actor *x1_actor) {
+    unitTransShow[x1_actor->number].frame = UNIT_TRANS_NONE;
+}
+
+/* The transparency that the picture being drawn shows. */
+static float unitTransShown(Actor *x1_actor) {
+    const UnitTransShow *record = &unitTransShow[x1_actor->number];
+    const float reached = x1_StepPhase;
+
+    if (!(reached > 0.0f && reached < 1.0f) || record->prev == record->cur) {
+        return record->cur;
+    }
+    return record->prev + (record->cur - record->prev) * reached;
+}
+
 void x1_unitActdraw(Actor *x1_actor) {
     float transparency;
 
-    transparency = x1_actorBattle(x1_actor)->transparency;
+    x1_unitTransFrame(x1_actor);
+    transparency = unitTransShown(x1_actor);
     if (transparency < 1.0f) {
         x1_nmlModelSetTransparency(transparency);
         x1_nmlModelSetToumei(1);
@@ -3130,6 +3186,7 @@ int x1_unitTelIn(BattleUnit *unit) {
 
     if (x1_actor->movePhaseTimer == 0) {
         x1_actorBattle(motionActor)->transparency = 0.0f;
+        x1_unitTransPlaced(motionActor);
         unit->x1_actor->flags &= ~ACTOR_FLAG_HIDDEN;
         x1_actor->movePhaseTimer++;
     } else {

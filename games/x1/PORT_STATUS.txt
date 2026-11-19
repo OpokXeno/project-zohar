@@ -120,6 +120,7 @@ src/ov10/calc_vert_out_vec_edge.c
 src/ov10/card_deck_chk.c
 src/ov10/card_enemy.c
 src/ov10/card_tutorial.c
+src/ov10/card_show.c
 src/ov10/card_view_proc.c
 src/ov10/card_view_proc.h
 src/ov10/cgp.c

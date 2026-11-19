@@ -9,9 +9,11 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xgl_light.h"
 #include "main/xgl_cd.h"
 #include "zohar/zmem.h"
+#include "ov10/card_show.h"
 
 #define CARD_SOUND_EFFECT_BANK 2            /* effect bank the card game loads its sounds into */
 #define CARD_SOUND_EFFECT_BANK_COMMON 1     /* the other effect bank, unloaded together with the card game's own */
@@ -190,8 +192,36 @@ void x1_CardGameRoot(void) {
     if (x1_CardMainInit(&proc_0) < 0)
         printf(x1_cardInitErrorFormat);
 
-    while (x1_CardMainProc(&proc_0))
-        x1_xglSleep();
+    /*
+     * One pass per logic frame, run at once for a press (main/step_loop.h). The pass mixes the
+     * state machine with the drawing of the screen, so what it draws is recorded
+     * (ov10/card_show.h) and a frame without a pass draws that record again, with what moved
+     * placed the part of the way that the picture has reached.
+     */
+    {
+        X1StepPass pass = X1_STEP_PASS_INIT;
+
+        x1_cardShowDiscard();
+        for (;;) {
+            int run = x1_StepPassBegin(&pass);
+
+            x1_StepPassDrawable(&pass, x1_cardShowReady());
+            if (run) {
+                int alive;
+
+                x1_cardShowPassBegin();
+                alive = x1_CardMainProc(&proc_0);
+                x1_cardShowPassEnd();
+                if (!alive)
+                    break;
+            } else if (x1_StepDrawRun) {
+                x1_cardShowReplay();
+            }
+            x1_StepPassEnd(&pass);
+        }
+        x1_StepPassLeave(&pass);
+        x1_cardShowDiscard();
+    }
 
     x1_xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK_COMMON);
     x1_xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK);

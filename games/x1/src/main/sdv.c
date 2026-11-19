@@ -10,6 +10,7 @@
 #include "x1_vec.h"
 #include "x1_frame.h"
 #include "main/xgl_thread.h"
+#include "main/game_defocus.h"
 
 /* Interpolates one key field between key0 and key1; blend is the 8-bit fraction. */
 #define SDV_BLEND(dest, field)                                                                                         \
@@ -403,6 +404,11 @@ const char *x1_instructionCodeName[240] = {x1_sdvOpNameNop,
 static short _sdvSpecialBuf[8];
 
 static SdvAlter _sdvAlter[SDV_ALTER_COUNT];
+/* The logic frame of the alters, counted by sdvExecAlters, and the one in which each trail took
+ * its newest sample (0 for none): the pictures between logic frames draw that sample's place
+ * part of the way from the one before. */
+static unsigned int sdvAlterFrame;
+static unsigned int sdvAlterSampled[SDV_ALTER_COUNT];
 
 static int charID_0;
 
@@ -419,9 +425,14 @@ static int sdvWaitsForHit(void) {
     return (unsigned char)sdvBattle()->request.special != 0;
 }
 
+static int _sdvAmbStepped;
+static int _sdvAmbShown;
+
 void x1_sdvInitAmbient(void) {
     _sdvAmbFrame = 0;
     _sdvAmbState = 0;
+    _sdvAmbStepped = 0;
+    _sdvAmbShown = 0;
 }
 
 /* Saves the current ambient and map colors, then resets the ambient fade. */
@@ -434,6 +445,8 @@ void x1_sdvSaveAmbient(void) {
     QuadwordCopy(&_sdvMapRgb, map_rgb);
     _sdvAmbFrame = 0;
     _sdvAmbState = 0;
+    _sdvAmbStepped = 0;
+    _sdvAmbShown = 0;
 }
 
 /*
@@ -474,19 +487,40 @@ void x1_sdvRestoreAmbient(void) {
     x1_sdvSetAmbient(&_sdvMapRgb, &_sdvAmbient);
 }
 
+/* The frame of the ambient fade before the logic frame's step (_sdvAmbStepped: that step
+ * dimmed, _sdvAmbShown: a picture shows a value between the two). */
+static int _sdvAmbBefore;
+
+/* Dims the map color and the ambient light to the given frame (0 to 20) of the fade. */
+static void sdvAmbientApply(float frame) {
+    Vector4 map_rgb;
+    Vector4 ambient;
+    float parameter;
+    float half = 0.5f;
+    float divisor = 20.0f;
+
+    parameter = frame / divisor;
+    /* Halve the RGB of both saved colors; the interpolation below moves toward these. */
+    map_rgb = x1_vec_scale_xyz(_sdvMapRgb, half);
+    ambient = x1_vec_scale_xyz(_sdvAmbient, half);
+    x1_MMathVectorInterpolation(&map_rgb, &_sdvMapRgb, &map_rgb, parameter);
+    x1_MMathVectorInterpolation(&ambient, &_sdvAmbient, &ambient, parameter);
+    x1_sdvSetAmbient(&map_rgb, &ambient);
+}
+
 /*
  * Advances the ambient fade by one frame and applies the resulting colors.
  * State 1 counts the frame up to 20; state 2 counts it down to 0.
  */
 void x1_sdvExecAmbient(void) {
-    Vector4 map_rgb;
-    Vector4 ambient;
-    float parameter;
     int state = _sdvAmbState;
 
+    _sdvAmbStepped = 0;
+    _sdvAmbShown = 0;
     if (state == 0) {
         return;
     }
+    _sdvAmbBefore = _sdvAmbFrame;
 
     if (state == 1) {
         if (_sdvAmbFrame >= 20) {
@@ -507,17 +541,35 @@ void x1_sdvExecAmbient(void) {
     }
 
     if (state != 0) {
-        float half = 0.5f;
-        float divisor = 20.0f;
-
-        parameter = (float)_sdvAmbFrame / divisor;
-        /* Halve the RGB of both saved colors; the interpolation below moves toward these. */
-        map_rgb = x1_vec_scale_xyz(_sdvMapRgb, half);
-        ambient = x1_vec_scale_xyz(_sdvAmbient, half);
-        x1_MMathVectorInterpolation(&map_rgb, &_sdvMapRgb, &map_rgb, parameter);
-        x1_MMathVectorInterpolation(&ambient, &_sdvAmbient, &ambient, parameter);
-        x1_sdvSetAmbient(&map_rgb, &ambient);
+        _sdvAmbStepped = 1;
+        sdvAmbientApply((float)_sdvAmbFrame);
     }
+}
+
+/* Shows the ambient fade at the part of the logic frame that a picture reaches, between the
+ * frame before the step and the frame after it. The end of the logic frame is what the logic
+ * applied. */
+static void sdvShowAmbient(float reached) {
+    if (!_sdvAmbStepped) {
+        return;
+    }
+    if (reached >= 1.0f) {
+        if (_sdvAmbShown) {
+            sdvAmbientApply((float)_sdvAmbFrame);
+            _sdvAmbShown = 0;
+        }
+        return;
+    }
+    sdvAmbientApply((float)_sdvAmbBefore + (float)(_sdvAmbFrame - _sdvAmbBefore) * reached);
+    _sdvAmbShown = 1;
+}
+
+/* Gives the ambient fade the value of the logic frame back, before the next logic frame. */
+static void sdvShowAmbientFinish(void) {
+    if (_sdvAmbStepped && _sdvAmbShown) {
+        sdvAmbientApply((float)_sdvAmbFrame);
+    }
+    _sdvAmbShown = 0;
 }
 
 /*
@@ -930,20 +982,192 @@ static int sdvTransOffset(SdvScreenPoint *screen, const SdvScreenPoint *offset, 
     return 1;
 }
 
+/*
+ * What the pictures between two logic frames show of the screen filters and colour fills of the
+ * special effects. A logic frame sets each layer's parameters once. The layers that stay the
+ * same kind from one logic frame to the next show their continuous parameters (the colour, the
+ * place, the size, the intensity, the depth) part of the way from the logic frame before to this
+ * one. A layer that starts, ends or changes kind shows the logic's values.
+ */
+typedef struct SdvSpecialShow {
+    int valid;
+    int type;
+    int before[GAME_DEFOCUS_LAYER_PARAMETERS];
+    int after[GAME_DEFOCUS_LAYER_PARAMETERS];
+    int shown[GAME_DEFOCUS_LAYER_PARAMETERS];
+} SdvSpecialShow;
+
+static SdvSpecialShow sdvSpecialShow[8];
+/* 0: nothing to show, 1: the layers before the logic frame are kept, 2: a picture has shown. */
+static int sdvSpecialShowState;
+
+/* The parameters of a layer type that move between two logic frames, one bit each, and the
+ * parameter that holds a packed colour, or -1. */
+static unsigned int sdvSpecialShowMask(int type, int *color) {
+    *color = -1;
+    switch (type) {
+    case 7:
+    case 6:
+    case 5:
+    case 3:
+        *color = 1;
+        return type == 7 ? 0x7Fu : 0x3Fu;
+    case 1:
+        *color = 3;
+        return 0xFEu;
+    default:
+        return 0;
+    }
+}
+
+/* The layers go back to the values of the logic frame that a picture moved. */
+static void sdvSpecialShowFinish(void) {
+    int i;
+    int p;
+
+    if (sdvSpecialShowState == 2) {
+        for (i = 0; i < 8; i++) {
+            SdvSpecialShow *show = &sdvSpecialShow[i];
+            DefocusLayer *layer = &x1_GameDefocusParam[i];
+
+            if (!show->valid || layer->type != show->type) {
+                continue;
+            }
+            for (p = 0; p < GAME_DEFOCUS_LAYER_PARAMETERS; p++) {
+                if (layer->parameters[p] == show->shown[p]) {
+                    layer->parameters[p] = show->after[p];
+                }
+            }
+        }
+    }
+    sdvSpecialShowState = 0;
+}
+
+/* Keeps the layers that the logic frame before set, before this one clears them. */
+static void sdvSpecialShowBegin(void) {
+    int i;
+
+    sdvSpecialShowFinish();
+    for (i = 0; i < 8; i++) {
+        SdvSpecialShow *show = &sdvSpecialShow[i];
+        DefocusLayer *layer = &x1_GameDefocusParam[i];
+        int color;
+
+        show->valid = 0;
+        if (_sdvSpecialBuf[i] != 0 && layer->type > 0 && sdvSpecialShowMask(layer->type, &color) != 0) {
+            show->valid = 1;
+            show->type = layer->type;
+            memcpy(show->before, layer->parameters, sizeof(show->before));
+        }
+    }
+    sdvSpecialShowState = 1;
+}
+
+/* One packed colour moved part of the way, a byte at a time. */
+static int sdvSpecialShowColor(int before, int after, float reached) {
+    unsigned int result = 0;
+    int shift;
+
+    for (shift = 0; shift < 32; shift += 8) {
+        int a = (int)(((unsigned int)before >> shift) & 0xFF);
+        int b = (int)(((unsigned int)after >> shift) & 0xFF);
+
+        result |= (unsigned int)(a + (int)((float)(b - a) * reached)) << shift;
+    }
+    return (int)result;
+}
+
+/* Shows the layers of the special effects at the part of the logic frame that a picture reaches. */
+static void sdvShowSpecial(float reached) {
+    int i;
+    int p;
+    int first = 0;
+
+    if (sdvSpecialShowState == 0) {
+        return;
+    }
+    if (sdvSpecialShowState == 1) {
+        for (i = 0; i < 8; i++) {
+            SdvSpecialShow *show = &sdvSpecialShow[i];
+            DefocusLayer *layer = &x1_GameDefocusParam[i];
+
+            if (show->valid && _sdvSpecialBuf[i] != 0 && layer->type == show->type) {
+                memcpy(show->after, layer->parameters, sizeof(show->after));
+                memcpy(show->shown, layer->parameters, sizeof(show->shown));
+            } else {
+                show->valid = 0;
+            }
+        }
+        sdvSpecialShowState = 2;
+        first = 1;
+    }
+    if (reached >= 1.0f) {
+        sdvSpecialShowFinish();
+        return;
+    }
+    for (i = 0; i < 8; i++) {
+        SdvSpecialShow *show = &sdvSpecialShow[i];
+        DefocusLayer *layer = &x1_GameDefocusParam[i];
+        int color;
+        unsigned int mask;
+
+        if (!show->valid || layer->type != show->type) {
+            continue;
+        }
+        mask = sdvSpecialShowMask(show->type, &color);
+        for (p = 0; p < GAME_DEFOCUS_LAYER_PARAMETERS; p++) {
+            int value;
+
+            if (!(mask & (1u << p)) || show->before[p] == show->after[p]) {
+                continue;
+            }
+            /* A value that something else wrote since the last picture is left as written. */
+            if (!first && layer->parameters[p] != show->shown[p]) {
+                continue;
+            }
+            if (p == color) {
+                value = sdvSpecialShowColor(show->before[p], show->after[p], reached);
+            } else {
+                value = show->before[p] + (int)((float)(show->after[p] - show->before[p]) * reached);
+            }
+            layer->parameters[p] = value;
+            show->shown[p] = value;
+        }
+    }
+}
+
 void x1_sdvInitSpecialWork(void) {
     memset(_sdvSpecialBuf, 0, sizeof(_sdvSpecialBuf));
+    memset(sdvSpecialShow, 0, sizeof(sdvSpecialShow));
+    sdvSpecialShowState = 0;
 }
 
 /* Resets each active special work slot through GameDefocusSet. */
 void x1_sdvClearSpecialWork(void) {
     int i;
 
+    sdvSpecialShowBegin();
     for (i = 0; i < 8; i++) {
         if (_sdvSpecialBuf[i] != 0) {
             x1_GameDefocusSet(i, 0, 0);
             _sdvSpecialBuf[i] = 0;
         }
     }
+}
+
+/* Shows the ambient dimming and the screen filters of the special effects at the part of the
+ * logic frame that a picture reaches (sef.c places the particles with them). */
+void x1_sdvShow(float reached);
+void x1_sdvShow(float reached) {
+    sdvShowAmbient(reached);
+    sdvShowSpecial(reached);
+}
+
+/* Gives both the values of the logic frame back, before a logic frame runs. */
+void x1_sdvShowFinish(void);
+void x1_sdvShowFinish(void) {
+    sdvShowAmbientFinish();
+    sdvSpecialShowFinish();
 }
 
 /*
@@ -1310,6 +1534,7 @@ int x1_sdvCreateAlter(const SdvAlterParameters *parameters) {
             _sdvAlter[index].samples = 0;
             _sdvAlter[index].phase = 0.0f;
             _sdvAlter[index].x1_cursor = 0;
+            sdvAlterSampled[index] = 0;
             return (serial << 16) | index;
         }
     }
@@ -1396,6 +1621,9 @@ void x1_sdvExecAlter(SdvAlter *alter) {
                     alter->phase -= 20.0f;
             }
         }
+        if (alter >= _sdvAlter && alter < _sdvAlter + SDV_ALTER_COUNT) {
+            sdvAlterSampled[alter - _sdvAlter] = sdvAlterFrame;
+        }
         alter->samples++;
         if (alter->samples >= SDV_ALTER_SAMPLES) {
             alter->wrapped = 1;
@@ -1466,12 +1694,34 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     float alpha_step = 0.0f;
     float s_step = 0.0f;
     float textureS;
+    Vector4 headSaved[2];
+    int headShown = 0;
 
     count = alter->x1_cursor;
     head = alter->samples - 1;
     camera = x1_xglStudioGetActiveCamera();
     if (camera == 0)
         return;
+    /* The head of the trail follows the weapon, which a picture shows part of the way along the
+     * step of its logic frame: the newest sample is drawn at that part of its step from the
+     * sample before, and given back after the draw. */
+    if (count >= 2 && alter >= _sdvAlter && alter < _sdvAlter + SDV_ALTER_COUNT &&
+        sdvAlterSampled[alter - _sdvAlter] == sdvAlterFrame && (alter->wrapped != 0 || alter->samples >= 2) &&
+        x1_StepPhase > 0.0f && x1_StepPhase < 1.0f) {
+        const int newest = head & (SDV_ALTER_SAMPLES - 1);
+        const int older = (head - 1) & (SDV_ALTER_SAMPLES - 1);
+
+        for (j = 0; j < 2; j++) {
+            Vector4 *sample = &alter->trail[j][newest];
+            const Vector4 *prior = &alter->trail[j][older];
+
+            headSaved[j] = *sample;
+            sample->x = prior->x + (sample->x - prior->x) * x1_StepPhase;
+            sample->y = prior->y + (sample->y - prior->y) * x1_StepPhase;
+            sample->z = prior->z + (sample->z - prior->z) * x1_StepPhase;
+        }
+        headShown = 1;
+    }
     textureS = alter->phase;
     x1_SGsInitGifPacket(packet);
     /* The trail is drawn on every frame: its texture slides by the length of the drawn frame
@@ -1564,6 +1814,11 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         }
     }
     x1_SGsSendPacket(packet);
+    if (headShown) {
+        for (j = 0; j < 2; j++) {
+            alter->trail[j][head & (SDV_ALTER_SAMPLES - 1)] = headSaved[j];
+        }
+    }
 }
 
 void x1_sdvInitAlters(void) {
@@ -1585,6 +1840,7 @@ void x1_sdvDestroyAlters(void) {
 void x1_sdvExecAlters(void) {
     int i;
 
+    sdvAlterFrame++;
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
         if (_sdvAlter[i].active != 0) {
             x1_sdvExecAlter(&_sdvAlter[i]);

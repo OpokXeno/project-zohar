@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/enemy_1.h"
 #include "main/field_step.h"
+#include "main/xgl_thread.h"
 #include "enemy_1.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
@@ -1033,6 +1034,25 @@ const char x1_animNumberFormat[20] = "%3d AnimNumb  = %3d";
 
 const char x1_animBlendFormat[20] = "%3d Hokan     = %8f";
 
+/* The fall of an enemy that a script froze: it drops under gravity until it stands on the
+ * ground below it. */
+static void ScriptedFall(Actor *self, EnemyWorkEntry *work, EnemyParams *params) {
+    float height;
+
+    if (work->freeze_state != ENEMY_FREEZE_SCRIPTED || params->gravity_mode != 0) {
+        return;
+    }
+    self->data_header = x1_UnduDataGetHeader(work->map_index, 0x8000);
+    height = groundHeight(&self->position, work->map_index, 16);
+    self->translate_y = height;
+    work->fall_speed += ENEMY_FALL_ACCEL;
+    self->position.y += work->fall_speed;
+    if (self->position.y < height) {
+        self->position.y = height;
+        work->fall_speed = 0.0f;
+    }
+}
+
 /*
  * Per-frame update of an enemy actor: applies its light and floor effects, handles
  * freeze and scale, runs the handler of its current action, then checks sight,
@@ -1192,19 +1212,15 @@ void x1_ACT_updateEnemy(Actor *self) {
             self->scale.x = self->scale.y = self->scale.z = scale;
             self->scale.w = 1.0f;
         }
+        /* In a frame shorter than a logic frame the fall goes before the motion update, so that
+         * the step layer sees it as part of the logic frame's move and shows it along the
+         * frame. The motion update gives the logical position back. */
+        if (x1_Step.dt < 1.0f) {
+            ScriptedFall(self, work, params);
+        }
         x1_ActStepMotion(self);
-        if (work->freeze_state == ENEMY_FREEZE_SCRIPTED && params->gravity_mode == 0) {
-            float height;
-
-            self->data_header = x1_UnduDataGetHeader(work->map_index, 0x8000);
-            height = groundHeight(&self->position, work->map_index, 16);
-            self->translate_y = height;
-            work->fall_speed += ENEMY_FALL_ACCEL;
-            self->position.y += work->fall_speed;
-            if (self->position.y < height) {
-                self->position.y = height;
-                work->fall_speed = 0.0f;
-            }
+        if (!(x1_Step.dt < 1.0f)) {
+            ScriptedFall(self, work, params);
         }
         if (work->mark != 0)
             x1_Disp_EnemyMark(self);

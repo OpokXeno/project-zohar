@@ -26,6 +26,7 @@
 #include "main/data.h"
 #include "main/save_block.h"
 #include "main/ssd_1.h"
+#include "main/step_loop.h"
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_flags.h"
@@ -774,12 +775,12 @@ static int AddCoin(int amount) {
 /* Returns the picture on reel `reel` at cell offset `positionOffset` from the
  * stop position, wrapping around the strip. `row` selects the table entry
  * realpt[reel + row * 3]. */
-static short SlGetPic(int reel, int positionOffset, int row) {
+static short SlGetPicAt(int reelPosition, int reel, int positionOffset, int row) {
     int position;
     int pictureIndex;
     short *pictures;
 
-    position = Gwork.slot.reel_pos[reel] / SLOT_CELL_SIZE;
+    position = reelPosition / SLOT_CELL_SIZE;
     pictures = realpt[reel + row * 3];
     position -= positionOffset;
     pictureIndex = position + 2;
@@ -792,6 +793,38 @@ static short SlGetPic(int reel, int positionOffset, int row) {
     return pictures[pictureIndex];
 }
 
+static short SlGetPic(int reel, int positionOffset, int row) {
+    return SlGetPicAt(Gwork.slot.reel_pos[reel], reel, positionOffset, row);
+}
+
+/* What a draw between passes shows of the parts that move continuously. A pass draws before its
+ * logic moves a part, so the picture follows the logic by one step: a part is drawn between its
+ * value at the pass before (from) and its value at this pass (to), by the part of the step that
+ * the picture has reached (x1_StepDrawReached, 1 at the original rate, where the value drawn is
+ * to itself). Draws between passes change no state and use the values the last pass recorded. */
+static int slotReelFrom[3];
+static int slotReelTo[3];
+
+/* The position of a reel as drawn: between its two recorded values, across the wrap of the
+ * strip. A jump of more than half the strip is not a movement and is drawn as it is. */
+static int SlReelShown(int reel) {
+    int from = slotReelFrom[reel];
+    int to = slotReelTo[reel];
+    int shown;
+
+    if (to < from) {
+        to += SLOT_REEL_LENGTH;
+    }
+    if (to - from > SLOT_REEL_LENGTH / 2) {
+        return slotReelTo[reel];
+    }
+    shown = x1_StepBetween(from, to, x1_StepDrawReached);
+    if (shown > SLOT_REEL_LENGTH) {
+        shown -= SLOT_REEL_LENGTH;
+    }
+    return shown;
+}
+
 /* Draws the three slot reels: wraps each reel position (Gwork.slot.reel_pos)
  * back by SLOT_REEL_LENGTH when it passes that value, then for each reel
  * draws six picture cells (SlGetPic for the current row) scrolled by the
@@ -802,12 +835,19 @@ static void SlRealDraw(void) {
     int i;
     int j;
     int n;
+    int shown[3];
 
     SetDrawStatus(3, 0);
     for (n = 0; n < 3; n++) {
-        if (Gwork.slot.reel_pos[n] > SLOT_REEL_LENGTH) {
-            Gwork.slot.reel_pos[n] -= SLOT_REEL_LENGTH;
+        if (!x1_StepDrawRun) {
+            if (Gwork.slot.reel_pos[n] > SLOT_REEL_LENGTH) {
+                Gwork.slot.reel_pos[n] -= SLOT_REEL_LENGTH;
+            }
+            /* Only a spinning screen moves its reels between two passes. */
+            slotReelFrom[n] = Gwork.slot.state == SLOT_STATE_SPINNING ? slotReelTo[n] : Gwork.slot.reel_pos[n];
+            slotReelTo[n] = Gwork.slot.reel_pos[n];
         }
+        shown[n] = SlReelShown(n);
     }
     rect.w = 0x70;
     rect.h = 0x40;
@@ -815,8 +855,8 @@ static void SlRealDraw(void) {
         rect.x = xpos_3[i];
         for (n = 4; n >= -1; n--) {
             j = 2 - n;
-            rect.y = Gwork.slot.reel_pos[i] % SLOT_CELL_SIZE + j * SLOT_CELL_SIZE + 0x32;
-            MakeSprite(&Real_2[SlGetPic(i, j, Gwork.slot.row)], &rect);
+            rect.y = shown[i] % SLOT_CELL_SIZE + j * SLOT_CELL_SIZE + 0x32;
+            MakeSprite(&Real_2[SlGetPicAt(shown[i], i, j, Gwork.slot.row)], &rect);
         }
     }
     SetDrawStatus(2, 0);
@@ -936,26 +976,33 @@ static int check_spin(void) {
 /* Slot: draws the spin button. Its sprite follows check_spin()'s result and
  * the push counter pushcnt_7. */
 static void SpinBtnPrint(void) {
+    static int drawn = 1;
     int index;
 
-    switch (check_spin()) {
-    case 0: index = 1; break;
-    case -1: index = 0; break;
-    case 1:
-        index = 2;
-        pushcnt_7 = 0;
-        break;
-    default:
-        if (pushcnt_7 >= 0) {
+    if (x1_StepDrawRun) {
+        /* A draw between passes shows the button as the last pass drew it. */
+        index = drawn;
+    } else {
+        switch (check_spin()) {
+        case 0: index = 1; break;
+        case -1: index = 0; break;
+        case 1:
             index = 2;
-            pushcnt_7 = pushcnt_7 + 1;
-            if (pushcnt_7 >= 5) {
-                pushcnt_7 = -1;
+            pushcnt_7 = 0;
+            break;
+        default:
+            if (pushcnt_7 >= 0) {
+                index = 2;
+                pushcnt_7 = pushcnt_7 + 1;
+                if (pushcnt_7 >= 5) {
+                    pushcnt_7 = -1;
+                }
+            } else {
+                index = 3;
             }
-        } else {
-            index = 3;
+            break;
         }
-        break;
+        drawn = index;
     }
     if (index != 0) {
         MakeSprite(&spinbt[index - 1], &spinbt_rect_6);
@@ -1190,20 +1237,27 @@ static void SlModePrint(void) {
         elapsed = 180.0f * (elapsed / RES_GetBonusTime());
         bar.w = (int)elapsed;
         MakeSprite(&TimeBar_19, &bar);
-        if (Gwork.slot.event == 0) {
-            Gwork.slot.bonus_time--;
-        }
-        if (Gwork.slot.bonus_time == 0) {
-            if (Gwork.slot.state != SLOT_STATE_IDLE) {
-                Gwork.slot.bonus_time = 1;
-            } else {
-                Gwork.slot.event = 7;
+        if (!x1_StepDrawRun) {
+            if (Gwork.slot.event == 0) {
+                Gwork.slot.bonus_time--;
+            }
+            if (Gwork.slot.bonus_time == 0) {
+                if (Gwork.slot.state != SLOT_STATE_IDLE) {
+                    Gwork.slot.bonus_time = 1;
+                } else {
+                    Gwork.slot.event = 7;
+                }
             }
         }
     }
 }
 
 static void SlGuidPrint(int index) {
+    if (x1_StepDrawRun) {
+        /* The frame the last pass drew again. */
+        MakeSprite(&GuidPtTex[(seq_21 + 9) % 10], &point_rect_20[index]);
+        return;
+    }
     MakeSprite(&GuidPtTex[seq_21], &point_rect_20[index]);
     seq_21 = seq_21 + 1;
     seq_21 = seq_21 % 10;
@@ -1217,6 +1271,9 @@ static void point_control(void) {
     case 0: SlGuidPrint(Gwork.slot.guide); break;
     case 1:
         SlGuidPrint(Gwork.slot.pointer + 5);
+        if (x1_StepDrawRun) {
+            break;
+        }
         if (x1_PadData[0].pressed & PAD_RIGHT) {
             Gwork.slot.pointer = Gwork.slot.pointer + 1;
             if (Gwork.slot.pointer >= 3) {
@@ -1611,7 +1668,25 @@ static void slot_key(void) {
  * 0x90). Mode 2 holds for 16 more calls. Mode 3 shrinks the width to 0
  * while stretching the height to 0x800, then returns 0 and goes back to
  * mode 0. Otherwise it draws the banner and returns 1. */
+static struct SpriteRect prizeFrom;
+
+/* Draws the prize banner between its place before the last step and its place after it. */
+static void SlPrizeSprite(void) {
+    struct SpriteRect rect = rect_29;
+
+    rect.x = x1_StepBetween(prizeFrom.x, rect_29.x, x1_StepDrawReached);
+    rect.y = x1_StepBetween(prizeFrom.y, rect_29.y, x1_StepDrawReached);
+    rect.w = x1_StepBetween(prizeFrom.w, rect_29.w, x1_StepDrawReached);
+    rect.h = x1_StepBetween(prizeFrom.h, rect_29.h, x1_StepDrawReached);
+    SetDrawStatus(1, 0);
+    CasinoTextureTrans(SLOT_W1_TEX_BUFFER);
+    MakeSprite(&tex_28, &rect);
+    SetDrawStatus(3, 0);
+    CasinoTextureTrans(BASE_TEX_BUFFER);
+}
+
 static int SlPrizeEffect(int kind) {
+    prizeFrom = rect_29;
     /* Steps the prize banner through the state in mode_24. */
     switch (mode_24) {
     case 0:
@@ -1623,6 +1698,7 @@ static int SlPrizeEffect(int kind) {
         case 4: tex_28.v = 0; break;
         }
         rect_29 = x1_prizeEffectRectDefault;
+        prizeFrom = rect_29;
         count_25 = 0;
         dx_26 = -0x20;
         dy_27 = 0;
@@ -1680,11 +1756,7 @@ static int SlPrizeEffect(int kind) {
         }
         break;
     }
-    SetDrawStatus(1, 0);
-    CasinoTextureTrans(SLOT_W1_TEX_BUFFER);
-    MakeSprite(&tex_28, &rect_29);
-    SetDrawStatus(3, 0);
-    CasinoTextureTrans(BASE_TEX_BUFFER);
+    SlPrizeSprite();
     return 1;
 }
 
@@ -1696,12 +1768,53 @@ static int SlPrizeEffect(int kind) {
  * different from the current one. Mode 3 shrinks the panels. Mode 4 clears
  * or sets the bonus state (setting the bonus time from RES_GetBonusTime),
  * returns 0 and starts over. Returns 1 while the animation runs. */
+static int slotPanelFrom[3];
+
+/* Draws one panel of the reel-change animation at a height. */
+static void SlRealEffectPanel(int i, int size) {
+    struct SpriteRect rect;
+
+    tex_30.h = size;
+    tex_30.v = 0x1D0 - size;
+    rect = (struct SpriteRect){0x50 + i * 0x78, 0x32, 0x70, size};
+    MakeSprite(&tex_30, &rect);
+}
+
+/* Draws the reel-change animation again between passes, its panels between their heights before
+ * the last step and after it. */
+static void SlRealEffectDraw(void) {
+    int i;
+
+    switch (mode_33) {
+    case 1:
+        for (i = 0; i < 3; i++) {
+            if (sht_31[i].state != 0 && sht_31[i].size > 0) {
+                SlRealEffectPanel(i, x1_StepBetween(slotPanelFrom[i], sht_31[i].size, x1_StepDrawReached));
+            }
+        }
+        break;
+    case 2:
+        for (i = 0; i < 3; i++) {
+            SlRealEffectPanel(i, 0xC4);
+        }
+        break;
+    case 3:
+        for (i = 0; i < 3; i++) {
+            SlRealEffectPanel(i, x1_StepBetween(slotPanelFrom[i], sht_31[i].size, x1_StepDrawReached));
+        }
+        break;
+    }
+}
+
 static int SlChangeRealEffect(int bonus) {
     struct SpriteRect rect;
     int done;
     int i;
     unsigned int number;
 
+    for (i = 0; i < 3; i++) {
+        slotPanelFrom[i] = sht_31[i].size;
+    }
     /* Panels grow (1), hold (2) and shrink (3); mode 4 applies the bonus state. */
     switch (mode_33) {
     case 0:
@@ -1734,10 +1847,7 @@ static int SlChangeRealEffect(int bonus) {
                 if (psht_32->size == 0xC4) {
                     done++;
                 }
-                tex_30.h = psht_32->size;
-                tex_30.v = 0x1D0 - psht_32->size;
-                rect = (struct SpriteRect){0x50 + i * 0x78, 0x32, 0x70, psht_32->size};
-                MakeSprite(&tex_30, &rect);
+                SlRealEffectPanel(i, x1_StepBetween(slotPanelFrom[i], psht_32->size, x1_StepDrawReached));
             }
         }
         if (done == 3) {
@@ -1780,10 +1890,7 @@ static int SlChangeRealEffect(int bonus) {
                 psht_32->size = 0;
                 done++;
             }
-            tex_30.h = psht_32->size;
-            tex_30.v = 0x1D0 - psht_32->size;
-            rect = (struct SpriteRect){0x50 + i * 0x78, 0x32, 0x70, psht_32->size};
-            MakeSprite(&tex_30, &rect);
+            SlRealEffectPanel(i, x1_StepBetween(slotPanelFrom[i], psht_32->size, x1_StepDrawReached));
         }
         if (done == 3) {
             mode_33 = 4;
@@ -1860,6 +1967,22 @@ static int SlEvent(int event) {
     return 1;
 }
 
+/* The animation of the current event drawn again between passes. */
+static void SlEventDraw(void) {
+    switch (Gwork.slot.event) {
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+        if (mode_24 != 0) {
+            SlPrizeSprite();
+        }
+        break;
+    case 6:
+    case 7: SlRealEffectDraw(); break;
+    }
+}
+
 /* Slot help screen: uploads the help texture (SLOT_HELP_TEX_BUFFER) and draws
  * it as one sprite from the slotHelpTex descriptor and slotHelpRect rectangle. */
 static void SlHelpMode(void) {
@@ -1896,12 +2019,33 @@ static void slot_main(void) {
     } else {
         SlResultDraw();
     }
-    if (SlEvent(Gwork.slot.event) == 0) {
+    if (x1_StepDrawRun) {
+        SlEventDraw();
+    } else if (SlEvent(Gwork.slot.event) == 0) {
         slot_key();
     }
     if (Gwork.slot.help == 1) {
         SlHelpMode();
     }
+}
+
+/* Whether the slot screen has something moving that a draw between passes shows: spinning reels,
+ * an event's animation, or the last step of a reel that has just stopped. */
+static int SlotDrawable(void) {
+    int i;
+
+    if (busy_35 != 0) {
+        return 0;
+    }
+    if (Gwork.slot.state == SLOT_STATE_SPINNING || Gwork.slot.event != 0) {
+        return 1;
+    }
+    for (i = 0; i < 3; i++) {
+        if (slotReelFrom[i] != slotReelTo[i]) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Loads the five slot-machine texture resources into their
@@ -1945,7 +2089,7 @@ static void NgPaidPrint(void) {
 static void NgGetsDownBtnPrint(int button) {
     int index;
 
-    if (button >= 0) {
+    if (button >= 0 && !x1_StepDrawRun) {
         count_39 = button;
     }
     index = 0;
@@ -1957,7 +2101,7 @@ static void NgGetsDownBtnPrint(int button) {
     }
     SetDrawStatus(3, 0);
     MakeSprite(&tex_37[index], &rect_38);
-    if (count_39 != 0) {
+    if (count_39 != 0 && !x1_StepDrawRun) {
         count_39 = count_39 - 1;
         if (count_39 == 0) {
             count_39 = -1;
@@ -1970,7 +2114,7 @@ static void NgGetsDownBtnPrint(int button) {
 static void NgSpinBtnPrint(int button) {
     int index;
 
-    if (button >= 0) {
+    if (button >= 0 && !x1_StepDrawRun) {
         count_41 = button;
     }
     index = 0;
@@ -1982,7 +2126,7 @@ static void NgSpinBtnPrint(int button) {
     }
     SetDrawStatus(3, 0);
     MakeSprite(&spinbt[index], &rect_40);
-    if (count_41 != 0) {
+    if (count_41 != 0 && !x1_StepDrawRun) {
         count_41 = count_41 - 1;
         if (count_41 == 0) {
             count_41 = -1;
@@ -2004,6 +2148,11 @@ static void NgLamp(void) {
     SetDrawStatus(0, 0);
     for (i = 0; i < Gwork.nine.counter; i++) {
         MakeSprite(&pay_window[1], &RateLamp_Rect[i]);
+    }
+    if (x1_StepDrawRun) {
+        /* The frame the last pass drew again. */
+        MakeSprite(&pay_window[(anm_42 + 1) % 2], &RateLamp_Rect[i]);
+        return;
     }
     MakeSprite(&pay_window[anm_42 % 2], &RateLamp_Rect[i]);
     anm_42++;
@@ -2029,6 +2178,11 @@ static void NgStopGuidPt(void) {
     rect.y = GuidPt_46[Gwork.nine.mode].y;
     rect.h = 8;
     rect.w = 8;
+    if (x1_StepDrawRun) {
+        /* The frame the last pass drew again. */
+        MakeSprite(&GuidPtTex[(seq_45 + 9) % 10], &rect);
+        return;
+    }
     MakeSprite(&GuidPtTex[seq_45 % 10], &rect);
     seq_45 = seq_45 + 1;
 }
@@ -2179,6 +2333,30 @@ static void DrawNgPanel(int index, int y, int x) {
     MakeSprite(&tex, &rect);
 }
 
+/* The positions a nine-game reel was drawn at in the last two passes (see SlReelShown). */
+static int ngReelFrom[9];
+static int ngReelTo[9];
+
+/* The position of a reel as drawn. A reel moves at most 12 a step and wraps to 0 at 0x3F0, a
+ * larger change is a jump and is drawn as it is. */
+static int NgReelShown(int reel) {
+    int from = ngReelFrom[reel];
+    int delta = ngReelTo[reel] - from;
+    int shown;
+
+    if (delta < 0) {
+        delta += 0x3F0;
+    }
+    if (delta > 12) {
+        return ngReelTo[reel];
+    }
+    shown = x1_StepBetween(from, from + delta, x1_StepDrawReached);
+    if (shown >= 0x3F0) {
+        shown -= 0x3F0;
+    }
+    return shown;
+}
+
 /* Nine-game: draws the nine reel panels, then advances each reel's state
  * machine (+12 per frame, finishing when the remaining distance runs out,
  * wrapping at 0x3F0). */
@@ -2187,9 +2365,16 @@ static void NgReal(void) {
     struct NineGameReel *reel;
 
     for (i = 0; i < 9; i++) {
-        if (Gwork.nine.reel[i].state != 3) {
-            DrawNgPanel(i, Gwork.nine.reel[i].position, Gwork.nine.reel[i].number);
+        if (!x1_StepDrawRun) {
+            ngReelFrom[i] = ngReelTo[i];
+            ngReelTo[i] = Gwork.nine.reel[i].position;
         }
+        if (Gwork.nine.reel[i].state != 3) {
+            DrawNgPanel(i, NgReelShown(i), Gwork.nine.reel[i].number);
+        }
+    }
+    if (x1_StepDrawRun) {
+        return;
     }
     for (i = 0; i < 9; i++) {
         reel = &Gwork.nine.reel[i];
@@ -2383,15 +2568,17 @@ static void NineGameMain(void) {
     NgTimePrint(Gwork.nine.time_left);
     NgStopBtnPrint();
     NgStopGuidPt();
-    switch (Gwork.nine.guide) {
-    case 0: NgGame_Select(); break;
-    case 1: NgGame_Key(); break;
-    case 2: NgGame_Paid(); break;
-    }
-    if (Gwork.nine.guide == 1) {
-        Gwork.nine.time_left--;
-        if (Gwork.nine.time_left <= 0) {
-            NgGame_GetsDown();
+    if (!x1_StepDrawRun) {
+        switch (Gwork.nine.guide) {
+        case 0: NgGame_Select(); break;
+        case 1: NgGame_Key(); break;
+        case 2: NgGame_Paid(); break;
+        }
+        if (Gwork.nine.guide == 1) {
+            Gwork.nine.time_left--;
+            if (Gwork.nine.time_left <= 0) {
+                NgGame_GetsDown();
+            }
         }
     }
     if (Gwork.nine.flag == 1) {
@@ -2414,6 +2601,8 @@ static void init_ninegame(void) {
     for (i = 0; i < 9; i++) {
         Gwork.nine.reel[i].number = -1;
         Gwork.nine.reel[i].position = 0;
+        ngReelFrom[i] = 0;
+        ngReelTo[i] = 0;
         Gwork.nine.reel[i].state = 1;
     }
     for (i = 0; i < 9; i++) {
@@ -2592,23 +2781,49 @@ static void PoCardDraw(void) {
  * reaches 5) until all five arrive, then switches to state 2 with a 4-call
  * hold; state 2 keeps drawing and, when the hold ends, resets to state 0
  * and returns 1. Otherwise returns 0. */
+/* The heights a dealt card was drawn at in the last two passes. The animation draws a card before
+ * it moves it, so a draw is made between them (see SlReelShown). */
+static int dealFrom[5];
+static int dealCur[5];
+
+/* Draws dealt card i, recording its height when a pass draws it. */
+static void PoDealSprite(int i) {
+    struct SpriteRect rect = card_74[i];
+
+    if (!x1_StepDrawRun) {
+        dealFrom[i] = dealCur[i];
+        dealCur[i] = card_74[i].y;
+    }
+    rect.y = x1_StepBetween(dealFrom[i], dealCur[i], x1_StepDrawReached);
+    MakeSprite(&tex_72, &rect);
+}
+
 static int PoCardDrawAnime(void) {
     int i;
     int arrived;
 
     CasinoTextureTrans(POKER_SPADE_TEX_BUFFER);
+    if (x1_StepDrawRun) {
+        if (status_73 != 0) {
+            for (i = 0; i < 5; i++) {
+                PoDealSprite(i);
+            }
+        }
+        return 0;
+    }
     switch (status_73) {
     case 0:
         for (i = 0; i < 5; i++) {
             card_74[i] = CardPos[i];
             card_74[i].y = card_74[i].y - i * 128 - 0xA0;
+            dealCur[i] = card_74[i].y;
         }
         status_73 = 1;
         /* fall through */
     case 1:
         arrived = 0;
         for (i = 0; i < 5; i++) {
-            MakeSprite(&tex_72, &card_74[i]);
+            PoDealSprite(i);
             if (card_74[i].y == 5) {
                 RES_SoundEffect(0x36);
             }
@@ -2625,7 +2840,7 @@ static int PoCardDrawAnime(void) {
         return 0;
     case 2:
         for (i = 0; i < 5; i++) {
-            MakeSprite(&tex_72, &card_74[i]);
+            PoDealSprite(i);
         }
         if (--wait_75 == 0) {
             status_73 = 0;
@@ -2643,20 +2858,43 @@ static int PoCardDrawAnime(void) {
  * switches to state 2 with a 4-call hold; in state 2 it keeps drawing and,
  * when the hold runs out, sets that hand slot to 0x35 (face-down) and marks it
  * selected, returning 1. Otherwise returns 0. */
+static int bonusCardFrom;
+static int bonusCardCur;
+
+/* Draws the bonus card between its heights in the last two passes, recording the height when a
+ * pass draws it. */
+static void PoBonusSprite(void) {
+    struct SpriteRect rect = card_78;
+
+    if (!x1_StepDrawRun) {
+        bonusCardFrom = bonusCardCur;
+        bonusCardCur = card_78.y;
+    }
+    rect.y = x1_StepBetween(bonusCardFrom, bonusCardCur, x1_StepDrawReached);
+    MakeSprite(&tex_76, &rect);
+}
+
 static int PoBonusCardAnime(void) {
     int card;
     int blank;
 
     CasinoTextureTrans(POKER_SPADE_TEX_BUFFER);
+    if (x1_StepDrawRun) {
+        if (status_77 != 0) {
+            PoBonusSprite();
+        }
+        return 0;
+    }
     card = Gwork.poker_deal.bonus_round;
     switch (status_77) {
     case 0:
         status_77 = 1;
         card_78 = CardPos[card];
         card_78.y -= 0xA0;
+        bonusCardCur = card_78.y;
         /* fall through */
     case 1:
-        MakeSprite(&tex_76, &card_78);
+        PoBonusSprite();
         card_78.y += 0x20;
         if (card_78.y == 5) {
             RES_SoundEffect(0x3D);
@@ -2667,7 +2905,7 @@ static int PoBonusCardAnime(void) {
         }
         return 0;
     case 2:
-        MakeSprite(&tex_76, &card_78);
+        PoBonusSprite();
         blank = 0x35;
         if (--wait_79 == 0) {
             status_77 = 0;
@@ -2696,16 +2934,18 @@ static void PoBonusBGDraw(void) {
 
     CasinoTextureTrans(POKER_TABLE2_TEX_BUFFER);
     MakeSprite(&tex_85, &rect_86);
-    if (cnt_82 < 8) {
-        add_83 = 8;
-    } else {
-        add_83 = -8;
+    if (!x1_StepDrawRun) {
+        if (cnt_82 < 8) {
+            add_83 = 8;
+        } else {
+            add_83 = -8;
+        }
+        cnt_82 = cnt_82 + 1;
+        if (cnt_82 == 16) {
+            cnt_82 = 0;
+        }
+        rate_84 = rate_84 + add_83;
     }
-    cnt_82 = cnt_82 + 1;
-    if (cnt_82 == 16) {
-        cnt_82 = 0;
-    }
-    rate_84 = rate_84 + add_83;
     SetDrawStatus(6, 0x40);
     for (i = 0; i < Gwork.poker_deal.bonus_round; i++) {
         MakeSprite(&MarkerTex_87, &MarkerPos_88[i]);
@@ -3305,6 +3545,20 @@ PokerReadyMessageTable x1_pokerReadyTexts = {{
 }};
 const PokerReadyWidthTable x1_pokerReadyWidthTable = {{29, 30, 30, 31}};
 
+/* The end of the poker screen: the rate table unless hidden, then the balance or the pot. */
+static void PokerTailDraw(void) {
+    SetDrawStatus(3, 0);
+    CasinoTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    if (Gwork.poker_deal.rates_hidden == 0) {
+        PoRateTableDraw();
+    }
+    if (Gwork.poker_deal.in_round == 0) {
+        PoMoneyPrint(0, SaveWork->coin_balance);
+    } else {
+        PoMoneyPrint(1, Gwork.poker_deal.pot);
+    }
+}
+
 /* Poker main loop, one call per frame, switching on Gwork.poker_deal.seq
  * (enum PokerSeq):
  *   READY: if the coin balance is below the level's stake (PokerCoinRate)
@@ -3578,17 +3832,27 @@ static void PokerMain(void) {
         }
         break;
     }
-    SetDrawStatus(3, 0);
+    PokerTailDraw();
+}
+
+/* Whether the poker screen has a card on its way that a draw between passes shows. */
+static int PokerDrawable(void) {
+    return (Gwork.poker_deal.seq == POKER_SEQ_DEAL && status_73 != 0) ||
+           (Gwork.poker_deal.seq == POKER_SEQ_BONUS_DEAL && status_77 != 0);
+}
+
+/* The poker screen drawn again between passes, for the two sequences that deal cards. */
+static void PokerDrawRun(void) {
+    PoBgDraw();
     CasinoTextureTrans(POKER_TABLE2_TEX_BUFFER);
-    /* Rate table unless hidden, then the balance or the pot. */
-    if (Gwork.poker_deal.rates_hidden == 0) {
-        PoRateTableDraw();
-    }
-    if (Gwork.poker_deal.in_round == 0) {
-        PoMoneyPrint(0, SaveWork->coin_balance);
+    if (Gwork.poker_deal.seq == POKER_SEQ_DEAL) {
+        PoCardDrawAnime();
     } else {
-        PoMoneyPrint(1, Gwork.poker_deal.pot);
+        PoBonusCardAnime();
+        PoCardDraw();
+        PoBonusBGDraw();
     }
+    PokerTailDraw();
 }
 
 /* Resets five poker words before a session (its only caller is
@@ -4380,6 +4644,14 @@ static int VW_ViewModeInit(int index) {
  * and x the same way with stick[0] and stick[2] only when the type is 1, then
  * clamps the offsets and draws the key sprite. Returns 1 when cross is pressed
  * (sound 0x1C), else 0. */
+/* The scroll offsets drawn in the last two passes (see SlReelShown), and whether the next pass
+ * starts a view, which does not move from the offsets of the one before. */
+static int viewFromX;
+static int viewFromY;
+static int viewToX;
+static int viewToY;
+static int viewFresh = 1;
+
 static int VW_ViewMode(int arg) {
     struct SpriteRect rect[4];
     int type;
@@ -4394,8 +4666,28 @@ static int VW_ViewMode(int arg) {
     signed char abs_bx;
     signed char abs_by;
     signed char by_char;
+    int shown_x;
+    int shown_y;
 
-    type = VW_ViewModeInit(arg);
+    if (x1_StepDrawRun) {
+        type = fileinfo[arg];
+    } else {
+        int changed = arg != old_113;
+
+        type = VW_ViewModeInit(arg);
+        if (viewFresh || changed) {
+            viewFromX = Gwork.viewer.scroll_x;
+            viewFromY = Gwork.viewer.scroll_y;
+            viewFresh = 0;
+        } else {
+            viewFromX = viewToX;
+            viewFromY = viewToY;
+        }
+        viewToX = Gwork.viewer.scroll_x;
+        viewToY = Gwork.viewer.scroll_y;
+    }
+    shown_x = x1_StepBetween(viewFromX, viewToX, x1_StepDrawReached);
+    shown_y = x1_StepBetween(viewFromY, viewToY, x1_StepDrawReached);
     rect[3].w = 578;
     rect[2].w = 578;
     rect[1].w = 578;
@@ -4404,14 +4696,14 @@ static int VW_ViewMode(int arg) {
     rect[3].h = 448;
     rect[0].h = 512;
     rect[1].h = 448;
-    rect[0].x = Gwork.viewer.scroll_x;
-    rect[1].x = Gwork.viewer.scroll_x;
-    rect[2].y = Gwork.viewer.scroll_y;
-    rect[0].y = Gwork.viewer.scroll_y;
-    rect[3].y = Gwork.viewer.scroll_y + 512;
-    rect[1].y = Gwork.viewer.scroll_y + 512;
-    rect[2].x = Gwork.viewer.scroll_x + 578;
-    rect[3].x = Gwork.viewer.scroll_x + 578;
+    rect[0].x = shown_x;
+    rect[1].x = shown_x;
+    rect[2].y = shown_y;
+    rect[0].y = shown_y;
+    rect[3].y = shown_y + 512;
+    rect[1].y = shown_y + 512;
+    rect[2].x = shown_x + 578;
+    rect[3].x = shown_x + 578;
     SetDrawStatus(3, 0);
     CasinoTextureTrans(VW_IMAGE_1_BUFFER);
     MakeSprite(&tex_114, &rect[0]);
@@ -4422,6 +4714,11 @@ static int VW_ViewMode(int arg) {
         MakeSprite(&tex_114, &rect[2]);
         CasinoTextureTrans(VW_IMAGE_4_BUFFER);
         MakeSprite(&tex_114, &rect[3]);
+    }
+    if (x1_StepDrawRun) {
+        CasinoTextureTrans(VW_DATAVIEWER_TEX_BUFFER);
+        MakeSprite(&keytex_115, &keyrect_116);
+        return 0;
     }
     /* Halved stick values, with their absolute values for choosing the larger axis. */
     ax = x1_PadData[0].axis[0] / 2;
@@ -4564,6 +4861,7 @@ static void VW_Main(void) {
         if (x1_PadData[0].pressed & PAD_TRIANGLE) {
             RES_SoundEffect(0x1A);
             mode_123 = 1;
+            viewFresh = 1;
         }
     }
     if (x1_PadData[0].pressed & PAD_CROSS) {
@@ -4720,6 +5018,34 @@ int x1_MiniG_Main(void) {
     }
     x1_xglFontDebugPrintf(4, 0, x1_versionDebugFormat, x1_casinoBuildDateText);
     return 0;
+}
+
+/* Whether the game on screen has something moving that x1_MiniG_DrawRun can draw between two
+ * passes: the slot's reels and animations, the poker deal, the nine-game's reels, and the
+ * viewer's picture while it is shown. The menu, the exchange and the shop only blink and jump
+ * by whole steps and are shown again as the last pass drew them. */
+int x1_MiniG_Drawable(void) {
+    switch (Gwork.modes.game) {
+    case CASINO_SLOT: return Gwork.modes.initialized[1] != 0 && SlotDrawable();
+    case CASINO_POKER: return Gwork.modes.initialized[2] != 0 && PokerDrawable();
+    case CASINO_NINE_GAME: return 1;
+    case CASINO_VIEWER: return Gwork.modes.initialized[5] != 0 && mode_123 == 1;
+    default: return 0;
+    }
+}
+
+/* The picture of x1_MiniG_Main drawn again between two passes with x1_StepDrawRun set: nothing
+ * of the game changes, the moving parts are drawn by the part of the step that the picture has
+ * reached. Only called while x1_MiniG_Drawable is nonzero. */
+void x1_MiniG_DrawRun(void) {
+    switch (Gwork.modes.game) {
+    case CASINO_SLOT: slot_main(); break;
+    case CASINO_POKER: PokerDrawRun(); break;
+    case CASINO_NINE_GAME: NineGameMain(); break;
+    case CASINO_VIEWER: VW_ViewMode(pic_124); break;
+    default: return;
+    }
+    x1_xglFontDebugPrintf(4, 0, x1_versionDebugFormat, x1_casinoBuildDateText);
 }
 
 static short real01array[SLOT_REEL_CELLS] = {1, 3, 1, 0, 4, 4, 0, 1, 3, 1, 0, 2, 1, 0, 1, 2, 1, 0, 5, 5, 0};

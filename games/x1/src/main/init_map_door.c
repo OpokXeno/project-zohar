@@ -1,10 +1,12 @@
 #include "common.h"
 #include "shared.h"
 #include "init_map_door.h"
+#include "main/field_step.h"
 #include "main/karakama_test.h"
 #include "main/near_dir.h"
 #include "main/outer_product.h"
 #include "main/xgl_dma.h"
+#include "main/xgl_thread.h"
 
 /* UwamonoWork.doorType */
 enum DoorType {
@@ -79,6 +81,20 @@ static const float *DoorModelDirection(const MapUnitRecord *door) {
     return door->basis[0];
 }
 
+/*
+ * The door unit's position is its logical place whenever its update starts (the field step has
+ * given it back), and the update leaves the part's translation equal to it. Takes the part's
+ * translation back to that place after the picture wrote the shown one.
+ */
+static void DoorPartPlace(MapUnitRecord *door) {
+    if (door->basis == 0) {
+        return;
+    }
+    DoorModelPosition(door)[0] = door->position.x;
+    DoorModelPosition(door)[1] = door->position.y;
+    DoorModelPosition(door)[2] = door->position.z;
+}
+
 const char x1_doorInfoFormat[56] = "InitMapDoor id=%d kind=%d doorType=%d doorRange=%f\n";
 
 const char x1_doorPositionFormat[32] = "doorpos[X]=%f Y=%f Z=%f\n";
@@ -151,7 +167,19 @@ void x1_InitMapDoor(MapUnitRecord *door) {
  */
 void x1_MAP_updateUnitDoor(MapUnitRecord *door) {
     UwamonoWork *params = &door->uwamono;
+    int linked_index = params->linkUnit;
+    int linked_valid = linked_index >= 0 && linked_index < MAP_UNIT_COUNT;
 
+    if (x1_Step.dt < 1.0f) {
+        /* Between logic frames the picture has written the shown place into the part's matrix:
+         * the logic goes on from the place the door was left at. The linked door moves with this
+         * one, so its step is begun here, whichever of the two the unit list updates first. */
+        DoorPartPlace(door);
+        if (linked_valid) {
+            DoorPartPlace(&x1_MapUnit[linked_index]);
+            x1_UnitStepBegin(&x1_MapUnit[linked_index]);
+        }
+    }
     /* Case 5 is written before case 4: the original emitted the HalfAutoDoorFunc block first. */
     switch (params->doorType) {
     case DOOR_TYPE_AUTO: x1_AutoDoorFunc(door); break;
@@ -173,6 +201,27 @@ void x1_MAP_updateUnitDoor(MapUnitRecord *door) {
         linked->position.x = DoorModelPosition(linked)[0];
         linked->position.y = DoorModelPosition(linked)[1];
         linked->position.z = DoorModelPosition(linked)[2];
+        x1_UnitStepMark(linked);
+    }
+}
+
+/*
+ * Shows the doors between logic frames. The units' positions are placed for the piece by the
+ * field step, and the map draw reads the part matrix, so the part's translation takes the
+ * shown position. The door's own logic keeps its logical place: DoorPartPlace gives it back.
+ */
+void x1_MapDoorPartsShow(void) {
+    int i;
+
+    for (i = 0; i < MAP_UNIT_COUNT; i++) {
+        MapUnitRecord *door = &x1_MapUnit[i];
+
+        if (door->serial < 0 || door->update != x1_MAP_updateUnitDoor || door->basis == 0) {
+            continue;
+        }
+        DoorModelPosition(door)[0] = door->position.x;
+        DoorModelPosition(door)[1] = door->position.y;
+        DoorModelPosition(door)[2] = door->position.z;
     }
 }
 

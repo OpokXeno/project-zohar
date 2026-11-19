@@ -15,6 +15,7 @@
 #include "main/nml_model_set.h"
 #include "x1_card_files.h"
 #include "x1_text.h"
+#include "ov10/card_show.h"
 
 /*
  * PadData halfwords used by the deck screens (the shared PAD_* bits): the on-screen prompts

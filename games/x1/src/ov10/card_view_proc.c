@@ -15,6 +15,7 @@
 #include "main/xgl_font.h"
 #include "main/nml_model_set.h"
 #include "x1_text.h"
+#include "ov10/card_show.h"
 
 /* CardViewProc: the card list window and the digit models of the list position shown beside it. */
 /* CardMakeDispList masks the type byte with the high byte and the subtype

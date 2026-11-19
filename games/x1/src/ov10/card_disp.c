@@ -12,6 +12,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 #include "x1_text.h"
+#include "ov10/card_show.h"
 
 /* main/nml_model_set.c: sets the render level of the next model and returns the old one. */
 extern int x1_nmlModelSetRenderLevel(int level);

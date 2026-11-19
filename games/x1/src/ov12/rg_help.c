@@ -5,6 +5,7 @@
 #include "common.h"
 #include "shared.h"
 #include "rg_help.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_bxx.h"
@@ -378,6 +379,16 @@ void x1_RgHelpDisp(RgHelp *pHelp) {
         x1_assert_prog(x1_helpAssertHelpNotNil, x1_helpSourcePath, 257);
     }
 
+    /* The fade counts down once per logic frame: a picture between two shows the brightness on its
+     * way from the one before. */
+    if (pHelp->phase == RG_HELP_PHASE_FADE && x1_RgShownReached < 1.0f) {
+        float before = pHelp->countdown + RG_FRAME_TIME;
+
+        if (before > RG_HELP_FADE_SECONDS) {
+            before = RG_HELP_FADE_SECONDS;
+        }
+        _set_global_blight(2.0f * x1_RgShownBetween(before, pHelp->countdown));
+    }
     if (pHelp->phase != RG_HELP_PHASE_FADE) {
         if (pHelp->phase == RG_HELP_PHASE_WAIT) {
             _paint_bg_lower(pHelp);

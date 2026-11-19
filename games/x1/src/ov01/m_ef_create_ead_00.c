@@ -22,6 +22,8 @@ typedef struct EAD00ProcessWork {
     Vector4 end[3];
     Vector4 displacement[3];
     Vector4 angle[3];
+    Vector4 previous_start[3];
+    Vector4 previous_end[3];
     MEfGsPacket packet;
 } EAD00ProcessWork;
 
@@ -73,6 +75,10 @@ static void fnEAD00_PR000(void *self, void *workArea) {
     second_point.x = -9.0f;
     second_point.z = 28.0f;
 
+    /* The places of the beams before this step, for the pictures between two logic frames. The
+     * first step has none. */
+    memcpy(state->previous_start, state->x1_start, sizeof(state->previous_start));
+    memcpy(state->previous_end, state->end, sizeof(state->previous_end));
     x1_MEfGetActorMatrix(&actor_matrix, state->request.spawn_context2, state->request.command_flag);
     frame_scale = 1.0f;
     if (state->frame < 8) {
@@ -99,6 +105,10 @@ static void fnEAD00_PR000(void *self, void *workArea) {
         x1_MEfCalcAngle(&state->angle[point_index], &state->x1_start[point_index], &state->end[point_index]);
         point_index++;
     }
+    if (state->frame == 0) {
+        memcpy(state->previous_start, state->x1_start, sizeof(state->previous_start));
+        memcpy(state->previous_end, state->end, sizeof(state->previous_end));
+    }
 }
 
 /* The colors of the inner and outer edge of a ribbon (red, green, blue, alpha). The third
@@ -113,7 +123,9 @@ static const unsigned int coltbl_0_00A437B0[3][4] = {
  * Draw callback: for each beam, EAD00_RAYS ribbons that turn around its axis, each a strip of
  * EAD00_SEGMENTS pairs of points, additively blended. The color fades along the length and,
  * in the final frames, out entirely. A point outside the view and the two after it close no
- * triangle.
+ * triangle. A picture between two logic frames turns the ribbons on by the part of the step that
+ * it reaches and places the beams along their last step. The fade out keeps the value of the
+ * logic frame.
  */
 static void fnEAD00_DP000(void *self, void *workArea) {
     EAD00ProcessWork *state = workArea;
@@ -127,6 +139,9 @@ static void fnEAD00_DP000(void *self, void *workArea) {
     float phase;
     float ray_angle;
     float width;
+    float reached = x1_MEfShownReached();
+    float back = 1.0f - reached;
+    int stepFrame = x1_MEfStepFrame(state->frame);
     int fan;
     int ray;
     int segment;
@@ -138,17 +153,30 @@ static void fnEAD00_DP000(void *self, void *workArea) {
     x1_MGsSetAdditive(packet);
     x1_MGsGPTerm(packet);
 
-    phase = (float)state->frame * -0.31415927f;
+    phase = ((float)stepFrame - back) * -0.31415927f;
     for (fan = 0; fan < 3; fan++) {
         Vector4 *x1_start;
         Vector4 *displacement;
         Vector4 *angle;
+        Vector4 shownStart;
+        Vector4 shownEnd;
+        Vector4 shownDisplacement;
+        Vector4 shownAngle;
 
         x1_MGsGPInit(packet, 0, 0);
         for (ray = 0; ray < EAD00_RAYS; ray++) {
             x1_start = &state->x1_start[fan];
             displacement = &state->displacement[fan];
             angle = &state->angle[fan];
+            if (reached < 1.0f) {
+                x1_MEfShownPoint(&shownStart, &state->previous_start[fan], &state->x1_start[fan], reached);
+                x1_MEfShownPoint(&shownEnd, &state->previous_end[fan], &state->end[fan], reached);
+                x1_MMathSubVectorDivS(&shownDisplacement, &shownEnd, &shownStart, 50.0f);
+                x1_MEfCalcAngle(&shownAngle, &shownStart, &shownEnd);
+                x1_start = &shownStart;
+                displacement = &shownDisplacement;
+                angle = &shownAngle;
+            }
             ray_angle = (float)ray * 1.5707963f + phase;
             QuadwordCopyT0(&position, x1_start);
             drawn = 0;
@@ -169,9 +197,9 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                     alpha[0] = fade < 0 ? 0 : fade;
                     alpha[1] = tail < 0 ? 0 : tail;
                 }
-                if (state->frame >= EAD00_FADE_START) {
-                    alpha[0] = alpha[0] * (70 - state->frame) / 8;
-                    alpha[1] = alpha[1] * (70 - state->frame) / 8;
+                if (stepFrame >= EAD00_FADE_START) {
+                    alpha[0] = alpha[0] * (70 - stepFrame) / 8;
+                    alpha[1] = alpha[1] * (70 - stepFrame) / 8;
                 }
                 QuadwordCopyT0(&angles, angle);
                 angles.z = ray_angle + (float)segment * 0.5235988f;

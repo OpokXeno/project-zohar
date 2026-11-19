@@ -3,6 +3,7 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_bxx.h"
 #include "ov12/rg_draw.h"
@@ -240,14 +241,24 @@ static RgFont *_CreateSelectWepFont(struct RgBxxPic *pic) {
 }
 
 static float s_fSinRad = 0.0f;
+/* The phase before the last step, for the pictures between two logic frames. */
+static float s_fSinBefore = 0.0f;
 
 static void _SinInit(void) {
     s_fSinRad = 0.0f;
+    s_fSinBefore = 0.0f;
 }
 
-/* Advances the arrow bobbing phase by SEL_SIN_STEP, wrapped into -SEL_PI..SEL_PI. */
+/* Advances the arrow bobbing phase by SEL_SIN_STEP, wrapped into -SEL_PI..SEL_PI. The phase
+ * moves once per logic frame. */
 static void _SinPassTime(void) {
-    float phase = s_fSinRad + SEL_SIN_STEP;
+    float phase;
+
+    if (!x1_RgShownTick) {
+        return;
+    }
+    s_fSinBefore = s_fSinRad;
+    phase = s_fSinRad + SEL_SIN_STEP;
     while (phase > SEL_PI)
         phase -= SEL_TWO_PI;
     while (phase < -SEL_PI)
@@ -256,7 +267,19 @@ static void _SinPassTime(void) {
 }
 
 static int _SinGet(int amplitude) {
-    return (int)(sinf(s_fSinRad) * (float)amplitude);
+    return (int)(sinf(x1_RgShownBetweenAngle(s_fSinBefore, s_fSinRad)) * (float)amplitude);
+}
+
+/* The slide of the picture lists that the picture shows: on its way from where the last logic
+ * frame found it. */
+static int _ShownOfsX(const RgSelectAGWS *pSel) {
+    float shown;
+
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick) || pSel->ofsXSerial != x1_RgShownSerial) {
+        return pSel->ofsX;
+    }
+    shown = x1_RgShownBetween((float)pSel->ofsXBefore, (float)pSel->ofsX);
+    return (int)(shown < 0.0f ? shown - 0.5f : shown + 0.5f);
 }
 
 /* Returns the equip conflict result of the weapon essences, one per equip type, at slot. */
@@ -1870,6 +1893,10 @@ static void x1__PassTime(RgSelectAGWS *pSel, float deltaTime) {
     if (pSel == 0) {
         x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1798);
     }
+    if (x1_RgShownTrack) {
+        pSel->ofsXBefore = pSel->ofsX;
+        pSel->ofsXSerial = x1_RgShownSerial;
+    }
     switch (pSel->state) {
     case AGWS_STATE_CHAR_SELECT:
         x1_RgSelectRobotScreenPos(pSel->pRobot, 0.0f);
@@ -2041,26 +2068,28 @@ const char x1_agwsSelectAssertCollectsNotNil[24] = "apCollects != NIL";
  */
 void x1__Disp(RgSelectAGWS *pSel) {
     SelDat *pSelDat;
+    int ofsX;
 
     if (pSel == 0) {
         x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x7DA);
     }
     pSelDat = pSel->pSelDat;
+    ofsX = _ShownOfsX(pSel);
     _SinPassTime();
     x1_RgSelectRobotDisp(pSel->pRobot);
     _DrawPlayerMode(pSel->paint, pSel->pBxx, _GetPlayerModeSelectData(pSelDat));
     _SetCharSelDisp(pSel->pAgwsSel, &pSelDat->selChar, _GetPlayerModeSelectData(pSelDat));
     _SetWepSelPicList(pSel->pWepSel, pSelDat);
-    _DrawWepListDisp(pSel->pWepListDisp, pSel->paint, pSel->ofsX, pSel->ofsY);
+    _DrawWepListDisp(pSel->pWepListDisp, pSel->paint, ofsX, pSel->ofsY);
     x1_RgPicSetAlpha(x1_RgPicListGetPic(pSel->pAgwsSelTop, 0), 3);
     x1_RgPicSetAlpha(x1_RgPicListGetPic(pSel->pWepSelTop, 0x19), 3);
     x1_RgPicListDraw(pSel->pAgwsSelTop, pSel->paint);
     x1_RgPicListDraw(pSel->pWepSelTop, pSel->paint);
-    x1_RgPicListSetOffset(pSel->pAgwsSel, pSel->ofsX, pSel->ofsY);
-    x1_RgPicListSetOffset(pSel->pWepSel, pSel->ofsX, pSel->ofsY);
+    x1_RgPicListSetOffset(pSel->pAgwsSel, ofsX, pSel->ofsY);
+    x1_RgPicListSetOffset(pSel->pWepSel, ofsX, pSel->ofsY);
     x1_RgPicListDraw(pSel->pAgwsSel, pSel->paint);
     x1_RgPicListDraw(pSel->pWepSel, pSel->paint);
-    _DispWepSelOverlaps(pSel->paint, pSel->pBxx, pSelDat, pSel->ofsX, pSel->ofsY);
+    _DispWepSelOverlaps(pSel->paint, pSel->pBxx, pSelDat, ofsX, pSel->ofsY);
     x1_XrgPaint2DFlush(pSel->paint);
 }
 
@@ -2120,6 +2149,8 @@ void x1__InitSelect(RgSelectAGWS *pSel) {
     x1_RgPicListSetDrawEnable(pSel->pWepSel, 1);
     pSel->ofsY = 0;
     pSel->ofsX = 0;
+    pSel->ofsXBefore = 0;
+    pSel->ofsXSerial = 0;
     pSel->pWepListDisp = _CreateWepListDisp(pSel->pBxx);
     pSel->paint = x1_CreateXrgPaint2D_sub(x1_agwsSelectSourcePath, 0x841);
     pSel->pRobot = x1_CreateRgSelectRobot(pSel->pStudio);

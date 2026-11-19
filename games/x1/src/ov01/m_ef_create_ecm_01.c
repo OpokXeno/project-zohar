@@ -117,12 +117,19 @@ static void fnECM01_PR000(void *self, void *workArea) {
  * vertices placed on the swinging arc, the middle one with the ribbon's color and the edge
  * one transparent. currentPosition walks position_delta per segment. The two vertices after
  * a point outside the view close no triangle.
+ *
+ * The ribbon is a function of the frame count and of the segment's age. A picture between two
+ * logic frames draws it `back` of a logic frame earlier: every segment is that much younger and
+ * the frame count that much lower, so the ribbon slides on along its path. The newest segment
+ * keeps the start of the ribbon.
  */
 static void fnECM01_DP000(void *self, void *workArea) {
     ECM01Work *work = workArea;
     MGsVertex vertices[ECM01_HISTORY_COUNT * 2];
     unsigned int colour[2][4];
     Vector4 currentPosition;
+    Vector4 shownPosition;
+    float shownRadius;
     Matrix4 matrix;
     Vector4 point;
     Vector4 vertex[2];
@@ -130,6 +137,9 @@ static void fnECM01_DP000(void *self, void *workArea) {
     float radius;
     float width;
     float angle;
+    float initialAngle;
+    float back = 1.0f - x1_MEfShownReached();
+    int stepFrame = x1_MEfStepFrame(work->frame);
     int drawn;
     int side;
     int segment;
@@ -146,7 +156,7 @@ static void fnECM01_DP000(void *self, void *workArea) {
         memcpy(colour[1], work->vector_origin, sizeof(colour[1]));
         radius = work->size;
         QuadwordCopyT0(&currentPosition, &work->position);
-        work->initial_angle = work->angle_step * (float)work->frame;
+        initialAngle = work->angle_step * (float)stepFrame;
         /* Hidden history entries emit nothing, but the position and radius still advance. */
         for (segment = 0; segment < ECM01_HISTORY_COUNT;) {
             if (work->visibility[segment] != 0) {
@@ -155,16 +165,27 @@ static void fnECM01_DP000(void *self, void *workArea) {
                     width = 0.0f;
                 }
                 colour[0][3] = 255 - segment * 8;
+                if (segment != 0 && back > 0.0f) {
+                    colour[0][3] += (unsigned int)(back * 8.0f);
+                }
                 if (work->frame_age[segment] >= 40) {
                     colour[0][3] = colour[0][3] * (60 - work->frame_age[segment]) / 20;
                 }
                 /* Build the segment's rotation, then place its two vertices on the arc. */
                 x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
-                x1_vec_set_row(matrix, 3, x1_vec_with_w(currentPosition, 1.0f));
-                angle = work->initial_angle + work->angle_step * (float)(work->frame - segment);
+                shownPosition = currentPosition;
+                shownRadius = radius;
+                if (segment != 0 && back > 0.0f) {
+                    shownPosition.x -= work->position_delta.x * back;
+                    shownPosition.y -= work->position_delta.y * back;
+                    shownPosition.z -= work->position_delta.z * back;
+                    shownRadius -= work->size_step * back;
+                }
+                x1_vec_set_row(matrix, 3, x1_vec_with_w(shownPosition, 1.0f));
+                angle = initialAngle + work->angle_step * ((float)(stepFrame - segment) - back);
                 point = x1_vec_origin();
                 angle = x1_vec_sin(angle);
-                point.y = radius * angle;
+                point.y = shownRadius * angle;
                 x1_MMathApplyMatrix(&point, &matrix, &point);
                 x1_vec_set_row(matrix, 3, x1_vec_with_w(point, 1.0f));
                 point = x1_vec_with_w(x1_vec_row(matrix, 3), 1.0f);

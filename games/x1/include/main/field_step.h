@@ -32,4 +32,8 @@ void x1_FieldStepTick(void);
 void x1_FieldStepShow(void);
 void x1_FieldStepPiece(void);
 
+/* Names the movie layer's alpha as a value that scripts set and the picture shows along the
+ * logic frame. */
+void x1_FieldStepMovieAlpha(char *alpha);
+
 #endif /* INCLUDE_MAIN_FIELD_STEP_H */

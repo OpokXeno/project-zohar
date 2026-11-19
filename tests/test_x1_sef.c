@@ -227,6 +227,10 @@ REPLACES void x1_sdvExecAmbient(void) {}
 REPLACES void x1_sdvInitAmbient(void) {}
 REPLACES void x1_sdvInitSpecialWork(void) {}
 REPLACES void x1_sdvClearSpecialWork(void) {}
+REPLACES void x1_sdvShow(float reached) {
+    (void)reached;
+}
+REPLACES void x1_sdvShowFinish(void) {}
 REPLACES void x1_sdvScheduleSound(void *sound) {
     (void)sound;
     timeline_steps++;

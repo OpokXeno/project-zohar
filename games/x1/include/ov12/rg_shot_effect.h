@@ -24,6 +24,11 @@ typedef struct RgShotEffect {
     RgMatrix matrix;                  /* 0x40 */
     RgVector startPos;                /* 0x80 */
     RgVector endPos;                  /* 0x90 */
+    /* The end points before the last logic frame moved them, for the pictures between two logic frames. */
+    RgVector startBefore;
+    RgVector endBefore;
+    unsigned int shownSerial; /* the logic frame that last set the points */
+    int shownKnown;           /* the points were set at least once */
 } RgShotEffect;
 
 /* Functions and data used by other translation units. */

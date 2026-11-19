@@ -14,6 +14,7 @@
 #include "ov12/rg_battle_common_data.h"
 #include "ov12/rg_dispmodel.h"
 #include "ov12/rg_error.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/rg_filesys.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_select_robot.h"
@@ -253,6 +254,11 @@ static void *_InitAct(RgSelectRobot *pCont, unsigned char *x1_cursor, int region
     pCont->drawCount = 0;
     pCont->displayYaw = pCont->screenPos;
     pCont->displayPosition = pCont->screenPos;
+    pCont->screenPosBefore = pCont->screenPos;
+    pCont->screenPosSerial = 0;
+    pCont->displayYawBefore = pCont->displayYaw;
+    pCont->shownSerial = 0;
+    pCont->actorKnown = 0;
 
     for (i = 0; i < RG_SELECT_ROBOT_FILE_MAX; i++) {
         pCont->names[i][0] = 0;
@@ -316,13 +322,29 @@ void x1__select_light(StudioLight *light) {
     }
 }
 
+/* The screen position that the picture shows: on its way from where the last logic frame found it. */
+static float _ShownScreenPos(const RgSelectRobot *pCont) {
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick) || pCont->screenPosSerial != x1_RgShownSerial) {
+        return pCont->screenPos;
+    }
+    return x1_RgShownBetween(pCont->screenPosBefore, pCont->screenPos);
+}
+
+/* The turn of the floor model that the picture shows. */
+static float _ShownYaw(const RgSelectRobot *pCont) {
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick) || pCont->shownSerial != x1_RgShownSerial) {
+        return pCont->displayYaw;
+    }
+    return x1_RgShownBetweenAngle(pCont->displayYawBefore, pCont->displayYaw);
+}
+
 /* The two positions _ActorPos interpolates between, weighted by
    RgSelectRobot::screenPos: index 1 is the weighted argument, index 0 the
    complement-weighted one. */
-static void _ActorPos(RgSelectRobot *pCont, RgVector position) {
+static void _ActorPos(RgSelectRobot *pCont, RgVector position, float screenPos) {
     static RgVector s_aPos[2] = {{0x1.333334p+1f, -0x1.8p+0f, -0x1.a66666p+2f, 0.0f},
                                  {-0x1.333334p+1f, -0x1.8p+0f, -0x1.a66666p+2f, 0.0f}};
-    x1_XrgLinearIntpVector(position, s_aPos[1], s_aPos[0], pCont->screenPos);
+    x1_XrgLinearIntpVector(position, s_aPos[1], s_aPos[0], screenPos);
 }
 
 /*
@@ -342,8 +364,27 @@ static void _ActorPosUpdate(RgSelectRobot *pCont) {
     if (pCont->parent != 0) {
         return;
     }
-    _ActorPos(pCont, position);
+    _ActorPos(pCont, position, pCont->screenPos);
     x1_actor = pCont->x1_actor;
+    if (x1_RgShownTrack) {
+        /* The picture before shows the actor where the logic frame before put it (the values the
+         * pictures between wrote into the actor are not the logic's). */
+        if (pCont->actorKnown && pCont->shownSerial + 1 == x1_RgShownSerial) {
+            memcpy(pCont->actorFrom, pCont->actorTo, sizeof(pCont->actorFrom));
+        } else {
+            pCont->actorFrom[0] = position[0];
+            pCont->actorFrom[1] = position[1];
+            pCont->actorFrom[2] = position[2];
+            pCont->actorFrom[3] = pCont->displayYaw;
+        }
+        pCont->actorTo[0] = position[0];
+        pCont->actorTo[1] = position[1];
+        pCont->actorTo[2] = position[2];
+        pCont->actorTo[3] = pCont->displayYaw;
+        pCont->actorKnown = 1;
+        pCont->displayYawBefore = pCont->displayYaw;
+        pCont->shownSerial = x1_RgShownSerial;
+    }
     x1_actor->position.x = position[0];
     x1_actor->position.y = position[1];
     x1_actor->position.z = position[2];
@@ -702,9 +743,9 @@ static void _DrawAct(RgSelectRobot *pCont) {
         x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 653);
     }
     if (pCont->displayModel != 0) {
-        _ActorPos(pCont, position);
+        _ActorPos(pCont, position, _ShownScreenPos(pCont));
         x1_XrgUnitMatrix(matrix);
-        x1_XrgRotMatrixY(matrix, matrix, pCont->displayYaw);
+        x1_XrgRotMatrixY(matrix, matrix, _ShownYaw(pCont));
         matrix[12] = position[0];
         matrix[13] = position[1];
         matrix[14] = position[2];
@@ -730,7 +771,10 @@ static void _DrawAct(RgSelectRobot *pCont) {
                 }
             }
         }
-        pCont->drawCount++;
+        /* The blink counts the logic frames. */
+        if (x1_RgShownTick) {
+            pCont->drawCount++;
+        }
         if (count != 0) {
             index = (pCont->drawCount / SELECT_ROBOT_WEAPON_BLINK_FRAMES) % (count + 1);
             for (i = 0; i < count; i++) {
@@ -797,6 +841,10 @@ void x1_RgSelectRobotScreenPos(RgSelectRobot *pCont, float screenPos) {
     if (pCont == 0) {
         x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 766);
     }
+    if (x1_RgShownTrack && pCont->screenPosSerial != x1_RgShownSerial) {
+        pCont->screenPosBefore = pCont->screenPos;
+        pCont->screenPosSerial = x1_RgShownSerial;
+    }
     pCont->screenPos = screenPos;
 }
 
@@ -830,6 +878,24 @@ void x1_RgSelectRobotPassTime(RgSelectRobot *pCont, float deltaTime) {
     _JobAct(pCont, deltaTime);
 }
 
+/* Places the preview actor for the picture: on its way from where the logic frame before put it,
+ * and posed for the moment that the picture reaches. */
+static void _ShownPlaceAct(RgSelectRobot *pCont) {
+    Actor *x1_actor = pCont->x1_actor;
+
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick) || x1_actor == 0 || pCont->parent != 0 || !pCont->actorKnown ||
+        pCont->shownSerial != x1_RgShownSerial) {
+        return;
+    }
+    x1_actor->position.x = x1_RgShownBetween(pCont->actorFrom[0], pCont->actorTo[0]);
+    x1_actor->position.y = x1_RgShownBetween(pCont->actorFrom[1], pCont->actorTo[1]);
+    x1_actor->position.z = x1_RgShownBetween(pCont->actorFrom[2], pCont->actorTo[2]);
+    x1_actor->rotation.y = x1_RgShownBetweenAngle(pCont->actorFrom[3], pCont->actorTo[3]);
+    /* The pose of the part of the logic frame that the picture shows, on the frame that starts
+     * the logic frame too. */
+    x1_ACT_stepMotionActor(x1_actor, x1_RgShownReached);
+}
+
 void x1_RgSelectRobotDisp(RgSelectRobot *pCont) {
     unsigned int i;
     int weapon;
@@ -843,9 +909,13 @@ void x1_RgSelectRobotDisp(RgSelectRobot *pCont) {
         weapon = pCont->weapons[i]->state;
         x1_xglFontDebugPrintf(0, 16 + i * 8, x1_selectRobotDebugWeaponFormat, i, weapon);
     }
+    _ShownPlaceAct(pCont);
     x1_ACT_draw();
     _DrawAct(pCont);
-    _JobLoad();
+    /* The loading advances once per logic frame. */
+    if (x1_RgShownTick) {
+        _JobLoad();
+    }
 }
 
 static void x1__DumpHead(void) {}

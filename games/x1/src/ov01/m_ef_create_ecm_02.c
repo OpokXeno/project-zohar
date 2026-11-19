@@ -124,7 +124,9 @@ static void fnECM02_PR000(void *self, void *workArea) {
 /*
  * Draw callback: one additive strip per side along the trail. Hidden entries are skipped
  * and the colour fades over the last ten entries. The outer vertex of each pair has alpha
- * 32. The two vertices after a point outside the view close no triangle.
+ * 32. The two vertices after a point outside the view close no triangle. While the head
+ * advances, a picture between two logic frames draws it the part of its last step that the
+ * picture reaches, from the entry before it. The older entries are those of the logic frame.
  */
 static void fnECM02_DP000(void *self, void *workArea) {
     ECM02Work *state = workArea;
@@ -134,6 +136,10 @@ static void fnECM02_DP000(void *self, void *workArea) {
     Vector4 vertex[2];
     MEfGsPacket *packet;
     float width;
+    float radius;
+    float angle;
+    float reached = x1_MEfShownReached();
+    int advanced = x1_MEfStepFrame(state->frame) < ECM02_HIT_FRAME;
     int drawn;
     int side;
     int segment;
@@ -162,8 +168,14 @@ static void fnECM02_DP000(void *self, void *workArea) {
             } else {
                 width = 0.0f;
             }
-            makeCoord(&point[0], state->radius[segment], state->angle[segment], state);
-            makeCoord(&point[1], state->radius[segment] + width, state->angle[segment], state);
+            radius = state->radius[segment];
+            angle = state->angle[segment];
+            if (segment == 0 && advanced) {
+                radius = x1_MEfShownBlend(state->radius[1], radius, reached);
+                angle = x1_MEfShownBlend(state->angle[1], angle, reached);
+            }
+            makeCoord(&point[0], radius, angle, state);
+            makeCoord(&point[1], radius + width, angle, state);
 
             vertex[0] = x1_vec_load(&point[0]);
             vertex[1] = x1_vec_load(&point[1]);

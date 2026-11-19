@@ -19,6 +19,7 @@
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
+#include "ov10/card_show.h"
 
 /*
  * The files of the card game are found by the name they were read under (x1_card_files.h).

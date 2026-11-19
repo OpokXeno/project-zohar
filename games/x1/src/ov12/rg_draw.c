@@ -5,6 +5,8 @@
 #include "shared.h"
 #include "main/xgl_studio.h"
 #include "ov12/rg_draw.h"
+#include "ov12/rg_get_frame_time.h"
+#include "ov12/xrg_actor.h"
 #include "ov12/rg_singleton_id.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/assert_prog.h"
@@ -458,6 +460,140 @@ void x1_RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog) {
     _CopyFog(&pDraw->m_Fog, pFog);
 }
 
+/*
+ * The views of the screens for the pictures between two logic frames. The camera sets its view
+ * once per logic frame, and a picture shows the view between the value before that logic frame
+ * and the value the camera set. Each component of the studio camera (the position, then the
+ * three turns) is noted when it is set. RgDrawShownPlace writes the values of the picture and
+ * RgDrawShownGiveBack the values the camera set before the next logic frame.
+ */
+#define RG_DRAW_VIEW_COMPONENTS 6
+#define RG_DRAW_VIEW_POSITION 0
+#define RG_DRAW_VIEW_ROTATE_X 3
+#define RG_DRAW_VIEW_ROTATE_Y 4
+#define RG_DRAW_VIEW_ROTATE_Z 5
+/* A view that moves further than this in one logic frame was placed, not stepped. */
+#define RG_DRAW_VIEW_JUMP 20.0f
+
+typedef struct RgDrawViewShown {
+    float from;
+    float to;
+    unsigned int serial; /* the logic frame that last set the component */
+    int valid;
+} RgDrawViewShown;
+
+static RgDrawViewShown s_viewShown[RG_DRAW_STUDIO_COUNT][RG_DRAW_VIEW_COMPONENTS];
+static int s_viewPlaced[RG_DRAW_STUDIO_COUNT];
+
+static void _ViewNote(int screenIndex, int component, float value) {
+    RgDrawViewShown *shown = &s_viewShown[screenIndex][component];
+    int isAngle = component >= RG_DRAW_VIEW_ROTATE_X;
+
+    if (!x1_RgShownTrack) {
+        return;
+    }
+    if (!shown->valid) {
+        shown->from = value;
+    } else if (shown->serial != x1_RgShownSerial) {
+        shown->from = shown->to;
+    }
+    if (!isAngle && (value - shown->from > RG_DRAW_VIEW_JUMP || shown->from - value > RG_DRAW_VIEW_JUMP)) {
+        shown->from = value;
+    }
+    shown->to = value;
+    shown->serial = x1_RgShownSerial;
+    shown->valid = 1;
+}
+
+static void _ViewWrite(StudioCamera *pCamera, int component, float value) {
+    switch (component) {
+    case 0: pCamera->position.vector.x = value; break;
+    case 1: pCamera->position.vector.y = value; break;
+    case 2: pCamera->position.vector.z = value; break;
+    case RG_DRAW_VIEW_ROTATE_X: pCamera->rotation.vector.x = value; break;
+    case RG_DRAW_VIEW_ROTATE_Y: pCamera->rotation.vector.y = value; break;
+    case RG_DRAW_VIEW_ROTATE_Z: pCamera->rotation.vector.z = value; break;
+    }
+}
+
+static void _ViewShownPlace(void) {
+    int screenIndex;
+    int component;
+
+    for (screenIndex = 0; screenIndex < RG_DRAW_STUDIO_COUNT; screenIndex++) {
+        StudioCamera *pCamera = x1_xglStudioSelectGetActiveCamera(screenIndex);
+
+        if (pCamera == 0) {
+            continue;
+        }
+        for (component = 0; component < RG_DRAW_VIEW_COMPONENTS; component++) {
+            RgDrawViewShown *shown = &s_viewShown[screenIndex][component];
+
+            if (!shown->valid || shown->serial != x1_RgShownSerial) {
+                continue;
+            }
+            if (component >= RG_DRAW_VIEW_ROTATE_X) {
+                _ViewWrite(pCamera, component, x1_RgShownBetweenAngle(shown->from, shown->to));
+            } else {
+                _ViewWrite(pCamera, component, x1_RgShownBetween(shown->from, shown->to));
+            }
+            s_viewPlaced[screenIndex] = 1;
+        }
+    }
+}
+
+static void _ViewShownGiveBack(void) {
+    int screenIndex;
+    int component;
+    int placed = 0;
+
+    for (screenIndex = 0; screenIndex < RG_DRAW_STUDIO_COUNT; screenIndex++) {
+        StudioCamera *pCamera;
+
+        if (!s_viewPlaced[screenIndex]) {
+            continue;
+        }
+        s_viewPlaced[screenIndex] = 0;
+        placed = 1;
+        pCamera = x1_xglStudioSelectGetActiveCamera(screenIndex);
+        if (pCamera == 0) {
+            continue;
+        }
+        for (component = 0; component < RG_DRAW_VIEW_COMPONENTS; component++) {
+            const RgDrawViewShown *shown = &s_viewShown[screenIndex][component];
+
+            if (shown->valid && shown->serial == x1_RgShownSerial) {
+                _ViewWrite(pCamera, component, shown->to);
+            }
+        }
+    }
+    if (placed) {
+        x1_xglStudioFlushActiveCamera();
+    }
+}
+
+void x1_RgShownPlace(void) {
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick)) {
+        return;
+    }
+    _ViewShownPlace();
+    /* The matrices of the views follow the cameras that a picture places. */
+    x1_xglStudioFlushActiveCamera();
+    x1_XrgActorShownPlace();
+}
+
+void x1_RgShownGiveBack(void) {
+    _ViewShownGiveBack();
+    x1_XrgActorShownGiveBack();
+}
+
+void x1_RgShownLeave(void) {
+    _ViewShownGiveBack();
+    x1_XrgActorShownGiveBack();
+    x1_XrgActorShownClear();
+    memset(s_viewShown, 0, sizeof(s_viewShown));
+}
+
 /* Resets the camera of the view's screen to its default state, with zero position and rotation. */
 void x1_RgDrawViewInit(RgDrawView *pView) {
     int screenIndex;
@@ -479,6 +615,10 @@ void x1_RgDrawViewInit(RgDrawView *pView) {
             }
             pCamera = x1_xglStudioSelectGetActiveCamera(cameraIndex);
         }
+    }
+    if (screenIndex >= 0 && screenIndex < RG_DRAW_STUDIO_COUNT) {
+        /* The view starts over: the picture does not slide from the one before. */
+        memset(s_viewShown[screenIndex], 0, sizeof(s_viewShown[screenIndex]));
     }
     if (pCamera != 0) {
         pCamera->state = RG_DRAW_CAMERA_STATE;
@@ -512,6 +652,9 @@ void x1_RgDrawViewSetPosition(RgDrawView *pView, const RgVector position) {
     }
     if (pCamera != 0) {
         pCamera->position.vector.x = position[0];
+        _ViewNote(screenIndex, 0, position[0]);
+        _ViewNote(screenIndex, 1, position[1]);
+        _ViewNote(screenIndex, 2, position[2]);
         pCamera->position.vector.y = position[1];
         pCamera->position.vector.z = position[2];
     }
@@ -537,6 +680,7 @@ void x1_RgDrawViewSetRotateX(RgDrawView *pView, float angle) {
     }
     if (pCamera != 0) {
         pCamera->rotation.vector.x = angle;
+        _ViewNote(screenIndex, RG_DRAW_VIEW_ROTATE_X, angle);
     }
 }
 
@@ -560,6 +704,7 @@ void x1_RgDrawViewSetRotateY(RgDrawView *pView, float angle) {
     }
     if (pCamera != 0) {
         pCamera->rotation.vector.y = angle;
+        _ViewNote(screenIndex, RG_DRAW_VIEW_ROTATE_Y, angle);
     }
 }
 
@@ -583,6 +728,7 @@ void x1_RgDrawViewSetRotateZ(RgDrawView *pView, float angle) {
     }
     if (pCamera != 0) {
         pCamera->rotation.vector.z = angle;
+        _ViewNote(screenIndex, RG_DRAW_VIEW_ROTATE_Z, angle);
     }
 }
 

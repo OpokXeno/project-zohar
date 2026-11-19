@@ -129,18 +129,25 @@ static void fnMSP00_PR000(void *self, void *workArea) {
 
 /*
  * Draws the model while the effect is in flight: oriented by its angles, scaled by a
- * fixed vector and placed at its position.
+ * fixed vector and placed at its position. A picture between two logic frames shows the
+ * head and its spin the part of the step that it reaches.
  */
 static void fnMSP00_DM000(void *self, void *workArea) {
     static const Vector4 scale = {0.04f, 0.04f, 0.2f, 1.0f};
     MSP00Work *work = workArea;
     Matrix4 matrix;
+    Vector4 angles;
+    Vector4 place;
+    float reached = x1_MEfShownReached();
 
     (void)self;
-    if (work->frame < MSP00_FLIGHT_FRAMES) {
-        x1_MMathRotateMatrixYXZ(&matrix, 0, &work->angles);
+    if (x1_MEfStepFrame(work->frame) < MSP00_FLIGHT_FRAMES) {
+        angles = work->angles;
+        angles.z = x1_MEfShownBlend(angles.z - 0.5235988f, angles.z, reached);
+        x1_MEfShownPoint(&place, &work->previousPosition, &work->position, reached);
+        x1_MMathRotateMatrixYXZ(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }
@@ -166,6 +173,9 @@ static void fnMSP00_DP000(void *self, void *workArea) {
     MEfGsPacket *pk = &effect->drawPacket;
     ZrImage *textures[2];
     Vector4 verts[4];
+    Vector4 point;
+    unsigned int color[4];
+    float reached = x1_MEfShownReached();
     int i;
     int j;
 
@@ -176,9 +186,16 @@ static void fnMSP00_DP000(void *self, void *workArea) {
     x1_MGsSetAdditive(pk);
     for (i = 0; i < MSP00_TRAIL_SLOTS; i++) {
         if (effect->active[i] != 0) {
+            x1_MEfShownTrailColor(color, coltbl_1_00A51390, i, reached);
             for (j = 0; j < MSP00_TRAIL_POINTS; j++) {
-                x1_MEfMake4Vertex2(verts, &effect->points[i][j], sztbl_2_00A51430[i], effect->twist[i][j]);
-                x1_MGsPutTexturedQuad(pk, textures[(j ^ i) & 1], coltbl_1_00A51390[i], verts);
+                point = effect->points[i][j];
+                if (i == 0) {
+                    x1_MEfShownSlide(&point, &effect->points[0][j], &effect->previousPosition, &effect->position,
+                                     reached);
+                }
+                x1_MEfMake4Vertex2(verts, &point, x1_MEfShownTrailSize(sztbl_2_00A51430, i, reached),
+                                   effect->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, textures[(j ^ i) & 1], color, verts);
             }
         }
     }

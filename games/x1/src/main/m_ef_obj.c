@@ -4,11 +4,15 @@
 #include "main/m_ef_obj.h"
 #include "m_ef_obj.h"
 #include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 
 /* The pool holds 96 objects. */
 #define MEFOBJ_COUNT 0x60
 
 #define MEFOBJ_ACTIVE 1
+/* An object whose post step ended it on a logic frame that is still being drawn: it stays
+ * drawn until the next logic frame begins. */
+#define MEFOBJ_DYING 2
 #define MEFOBJ_SYS_READY 1
 #define MEFOBJ_SYS_ENABLED 2
 
@@ -23,8 +27,20 @@ static MEfObj mefObjBuff[MEFOBJ_COUNT];
  * pass (the update: movement, counters, random trails) and the second callback of the second
  * pass (the post step: the life count, the hit and the end) belong to the logic frame: they run
  * on a drawn frame that holds the start of one. The draws (the model of the first pass, the
- * packets of the second) run on every drawn frame and show the state as it stands.
+ * packets of the second) run on every drawn frame and show the state as it stands, each part of
+ * the logic frame that the picture reaches (x1_MEfShownReached). An object that ends in its post
+ * step is therefore kept, drawn, until the logic frame after: the pictures of the logic frame
+ * that ended it still show its last state.
  */
+
+/* Ends an object for good: no callbacks and not active. */
+static void mefObjEnd(MEfObj *obj) {
+    obj->head.exec1st[0] = 0;
+    obj->head.exec1st[1] = 0;
+    obj->head.exec2nd[0] = 0;
+    obj->head.exec2nd[1] = 0;
+    obj->head.flags = 0;
+}
 
 /* Clears the object pool and marks the system ready. */
 void x1_MEfObjInit(void) {
@@ -64,8 +80,11 @@ void x1_MEfObjExec1st(void) {
         objects = mefObjBuff;
         for (index = 0; index < MEFOBJ_COUNT; index++) {
             MEfObj *obj = &objects[index];
+            if ((obj->head.flags & MEFOBJ_DYING) && x1_StepDrawTick) {
+                mefObjEnd(obj);
+            }
             if (obj->head.flags & MEFOBJ_ACTIVE) {
-                if (obj->head.exec1st[0] != 0 && x1_StepDrawTick) {
+                if (obj->head.exec1st[0] != 0 && x1_StepDrawTick && !(obj->head.flags & MEFOBJ_DYING)) {
                     obj->head.exec1st[0](obj, obj->work);
                 }
                 if (obj->head.exec1st[1] != 0) {
@@ -88,8 +107,15 @@ void x1_MEfObjExec2nd(void) {
                 if (obj->head.exec2nd[0] != 0) {
                     obj->head.exec2nd[0](obj, obj->work);
                 }
-                if (obj->head.exec2nd[1] != 0 && x1_StepDrawTick) {
+                if (obj->head.exec2nd[1] != 0 && x1_StepDrawTick && !(obj->head.flags & MEFOBJ_DYING)) {
+                    MEfObjHead kept = obj->head;
+
                     obj->head.exec2nd[1](obj, obj->work);
+                    if (zstep_active() && (obj->head.flags & MEFOBJ_ACTIVE) == 0) {
+                        /* Ended by this post step: ends when the next logic frame begins. */
+                        obj->head = kept;
+                        obj->head.flags |= MEFOBJ_DYING;
+                    }
                 }
             }
         }
@@ -151,7 +177,7 @@ int x1_MEfObjActiveCount(void) {
     int count = 0;
 
     for (index = 0; index < MEFOBJ_COUNT; index++) {
-        if (mefObjBuff[index].head.flags & MEFOBJ_ACTIVE) {
+        if ((mefObjBuff[index].head.flags & MEFOBJ_ACTIVE) && !(mefObjBuff[index].head.flags & MEFOBJ_DYING)) {
             count++;
         }
     }

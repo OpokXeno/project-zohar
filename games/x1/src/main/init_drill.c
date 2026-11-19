@@ -506,14 +506,62 @@ int x1_CalcPosContainer(MapUnitRecord *unit) {
     return 0;
 }
 
+/* Copies the drill position into its matrix and into the part matrices. */
+static void DrillPartsPlace(MapUnitRecord *drill) {
+    DrillWork *save = &drill->drill;
+    float (*matrix)[4];
+    float (*part)[4];
+
+    matrix = drill->basis;
+    matrix[3][0] = drill->position.x;
+    matrix[3][1] = drill->position.y;
+    matrix[3][2] = drill->position.z;
+    part = DrillPartMatrix(save->partIndexA);
+    if (part != 0) {
+        part[3][2] = matrix[3][2];
+    }
+    part = DrillPartMatrix(save->partIndexB);
+    if (part != 0) {
+        part[3][0] = matrix[3][0];
+        part[3][2] = matrix[3][2];
+    }
+    if (save->partIndexC != -1) {
+        part = DrillPartMatrix(save->partIndexC);
+        if (part != 0) {
+            memmove(part, matrix, sizeof(Matrix4));
+        }
+    }
+    if (save->partIndexD != -1) {
+        part = DrillPartMatrix(save->partIndexD);
+        if (part != 0) {
+            memmove(part, matrix, sizeof(Matrix4));
+        }
+    }
+}
+
+/*
+ * Shows the drill between logic frames: the field step has placed the drill's position for the
+ * piece, and the part matrices that the map draw reads follow it. The next logic frame writes
+ * them again from the logical position.
+ */
+void x1_DrillPartsShow(void) {
+    int i;
+
+    for (i = 0; i < MAP_UNIT_COUNT; i++) {
+        MapUnitRecord *drill = &x1_MapUnit[i];
+
+        if (drill->serial >= 0 && drill->update == x1_MAP_updateUnitDrill && drill->basis != 0) {
+            DrillPartsPlace(drill);
+        }
+    }
+}
+
 /*
  * Per-frame update of the drill: runs the handler of its current phase, draws the
  * timer, copies its position into the part matrices and handles the game's requests.
  */
 void x1_MAP_updateUnitDrill(MapUnitRecord *drill) {
     DrillWork *save = &drill->drill;
-    float (*matrix)[4];
-    float (*part)[4];
     StudioCamera *camera;
     char text[64];
     u32 flags;
@@ -568,32 +616,7 @@ void x1_MAP_updateUnitDrill(MapUnitRecord *drill) {
         }
     }
 
-    /* Copies the drill position into its matrix and into the part matrices. */
-    matrix = drill->basis;
-    matrix[3][0] = drill->position.x;
-    matrix[3][1] = drill->position.y;
-    matrix[3][2] = drill->position.z;
-    part = DrillPartMatrix(save->partIndexA);
-    if (part != 0) {
-        part[3][2] = matrix[3][2];
-    }
-    part = DrillPartMatrix(save->partIndexB);
-    if (part != 0) {
-        part[3][0] = matrix[3][0];
-        part[3][2] = matrix[3][2];
-    }
-    if (save->partIndexC != -1) {
-        part = DrillPartMatrix(save->partIndexC);
-        if (part != 0) {
-            memmove(part, matrix, sizeof(Matrix4));
-        }
-    }
-    if (save->partIndexD != -1) {
-        part = DrillPartMatrix(save->partIndexD);
-        if (part != 0) {
-            memmove(part, matrix, sizeof(Matrix4));
-        }
-    }
+    DrillPartsPlace(drill);
 
     /* Handles the game's requests: clear the containers, reset the run, or end the run. */
     if (save->clearRequest != 0) {

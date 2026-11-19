@@ -43,6 +43,30 @@ extern MEfObjCamParams x1_mefCamParams;
 /* The texture corners of the squares of MEfMake4Vertex and MEfMake4Vertex2. */
 extern const float x1_McEfSTQtbl[4][4];
 
+/*
+ * What the effect objects draw between two logic frames. The objects' updates and post steps run
+ * once per logic frame and their draws run on every picture, so a draw places what moves at the
+ * part of the logic frame that the picture reaches, between the state before the step and the
+ * state after it. At the original rate every one of these gives the logic's own value.
+ */
+/* The part of the logic frame that the picture reaches, 0 to 1 (1 for whole logic frames). */
+float x1_MEfShownReached(void);
+/* The frame count of the step that the stored state holds: the post step counts a frame after
+ * the picture of the logic frame that runs it, so the pictures that follow see one more. */
+int x1_MEfStepFrame(int frame);
+/* `from` to `to` by `reached`, `to` itself at 1. */
+float x1_MEfShownBlend(float from, float to, float reached);
+/* The same for the x, y and z of a point, the w of `to`. */
+void x1_MEfShownPoint(Vector4 *out, const Vector4 *from, const Vector4 *to, float reached);
+/* The point of the newest trail slot, which the step just made, drawn along the step that
+ * `from` to `to` took: the part of the step that the picture has not reached yet is taken back. */
+void x1_MEfShownSlide(Vector4 *out, const Vector4 *point, const Vector4 *from, const Vector4 *to, float reached);
+/* The colour and the half size of trail slot `slot` at a picture: the slots age by one slot
+ * per logic frame, so the table entries blend from those of the slot before. The newest slot
+ * fades in. */
+void x1_MEfShownTrailColor(unsigned int out[4], const unsigned int (*table)[4], int slot, float reached);
+float x1_MEfShownTrailSize(const float *table, int slot, float reached);
+
 /* The hit of the battle effect in progress (main/sef.c). */
 void x1_sefHitEffect(void);
 

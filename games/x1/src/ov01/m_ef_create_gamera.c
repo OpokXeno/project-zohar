@@ -207,7 +207,9 @@ static const unsigned int coltbl_2_00A517F0[3][4] = {
 /*
  * Draws the trail as strips with both sides per offset axis. Each vertex is offset across
  * the trail, transformed by its segment's angle, and clipped against the screen. The two
- * vertices after a point outside the view close no triangle.
+ * vertices after a point outside the view close no triangle. A picture between two logic frames
+ * draws the head of the ribbon the part of its last step that it reaches, from the point before it.
+ * The older points are those of the logic frame.
  */
 static void fnGAMERA_DP000(void *self, void *workArea) {
     GameraWork *state = workArea;
@@ -218,6 +220,8 @@ static void fnGAMERA_DP000(void *self, void *workArea) {
     Vector4 offset[2];
     Vector4 vertex[2];
     MEfGsPacket *packet;
+    Vector4 trail[GAMERA_TRAIL_LENGTH];
+    float reached = x1_MEfShownReached();
     int drawn;
     int line;
     int side;
@@ -226,6 +230,10 @@ static void fnGAMERA_DP000(void *self, void *workArea) {
     float outer;
 
     (void)self;
+    memcpy(trail, state->trail, sizeof(trail));
+    if (state->trail_active[0] != 0 && state->trail_active[1] != 0) {
+        x1_MEfShownPoint(&trail[0], &state->trail[1], &state->trail[0], reached);
+    }
     packet = &state->packet;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
@@ -251,11 +259,11 @@ static void fnGAMERA_DP000(void *self, void *workArea) {
                     (&offset[0].x)[line] = inner;
                     (&offset[1].x)[line] = outer;
                 }
-                x1_MEfCalcAngle(&angles, &state->trail[segment], &state->trail[segment + 1]);
+                x1_MEfCalcAngle(&angles, &trail[segment], &trail[segment + 1]);
                 angles.z = state->path_angle[state->trail_segment[segment]];
                 x1_MMathRotateMatrixYXZ(&matrix, 0, &angles);
                 /* Use the trail point as the translation of the strip matrix. */
-                x1_vec_set_row(matrix, 3, x1_vec_with_w(state->trail[segment], 1.0f));
+                x1_vec_set_row(matrix, 3, x1_vec_with_w(trail[segment], 1.0f));
                 x1_MMathApplyMatrix(&angles, &matrix, &offset[0]);
                 vertex[0] = x1_vec_load(&angles);
                 x1_MMathApplyMatrix(&angles, &matrix, &offset[1]);

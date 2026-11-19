@@ -3,6 +3,7 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_bxx.h"
 #include "ov12/rg_error.h"
@@ -276,6 +277,8 @@ void x1_DisposeRgTitle(RgTitle *pTitle) {
 const char x1_titleUnknownCursorIdFormat[] = "unknown title cursor id %d";
 static float s_fRot_0 = 0.0f;
 static int s_nID_1 = 0;
+/* The angle that the glow of the last logic frame was drawn from. */
+static float s_fRotDrawn = 0.0f;
 
 /*
  * Returns the result (RG_TITLE_RESULT_*) of the chosen menu item once the menu is done,
@@ -370,7 +373,13 @@ void x1_RgTitleDisp(RgTitle *pTitle) {
         return;
     }
     if (pTitle->menu_state == TITLE_STATE_FADE_OUT) {
-        _disp_blight(pTitle->transition_time * 2.0f);
+        float before = pTitle->transition_time + RG_FRAME_TIME;
+
+        /* The countdown runs once per logic frame: a picture between two shows it on its way. */
+        if (before > TITLE_FADE_OUT_TIME) {
+            before = TITLE_FADE_OUT_TIME;
+        }
+        _disp_blight(x1_RgShownBetween(before, pTitle->transition_time) * 2.0f);
     } else {
         _disp_blight(1.0f);
     }
@@ -380,24 +389,32 @@ void x1_RgTitleDisp(RgTitle *pTitle) {
     case 1: _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_AG02], 0, 0); break;
     }
 
-    glow = (int)(sinf(s_fRot_0) * TITLE_GLOW_AMPLITUDE) + TITLE_GLOW_MIDPOINT;
-    /* Advance the rotation angle, wrapped into [-pi, pi]. */
-    rotation = s_fRot_0 + TITLE_ROTATION_STEP;
-    while (rotation > TITLE_PI) {
-        rotation -= TITLE_TWO_PI;
+    if (x1_RgShownTick) {
+        s_fRotDrawn = s_fRot_0;
     }
-    if (rotation < -TITLE_PI) {
-        do {
-            rotation += TITLE_TWO_PI;
-        } while (rotation < -TITLE_PI);
+    glow = (int)(sinf(x1_RgShownBetweenAngle(s_fRotDrawn - TITLE_ROTATION_STEP, s_fRotDrawn)) * TITLE_GLOW_AMPLITUDE) +
+           TITLE_GLOW_MIDPOINT;
+    /* Advance the rotation angle, wrapped into [-pi, pi], once per logic frame. */
+    if (x1_RgShownTick) {
+        rotation = s_fRot_0 + TITLE_ROTATION_STEP;
+        while (rotation > TITLE_PI) {
+            rotation -= TITLE_TWO_PI;
+        }
+        if (rotation < -TITLE_PI) {
+            do {
+                rotation += TITLE_TWO_PI;
+            } while (rotation < -TITLE_PI);
+        }
+        s_fRot_0 = rotation;
     }
-    s_fRot_0 = rotation;
     _disp_add_blight(pTitle->paint, pTitle->pictures[TITLE_PIC_RED_ECPT], 0, 0, glow);
     _disp_add(pTitle->paint, pTitle->pictures[TITLE_PIC_BLUE_E], 0, 0);
 
     /* Blink the highlight while the menu item is decided or fading out. */
     if ((unsigned int)(pTitle->menu_state - TITLE_STATE_DECIDED) < 2) {
-        s_nID_1++;
+        if (x1_RgShownTick) {
+            s_nID_1++;
+        }
         highlight = s_nID_1 & 1;
     }
 

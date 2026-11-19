@@ -11,6 +11,7 @@
 #include "card_fread.h"
 #include "x1_text.h"
 #include "x1_console_float.h"
+#include "ov10/card_show.h"
 
 /* The size the original read returned: the file size rounded up to whole CD sectors. */
 #define CARD_FILE_SECTOR_BYTES 2048

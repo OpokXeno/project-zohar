@@ -4014,10 +4014,24 @@ void x1_MenuShopMain(int shopType) {
     x1_xglCdReadFileCallback(x1_menuShopDataPath, ShopDataBufTop, 1, MenuShopDataLoadCallback);
     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
 
-    while (x1_MenuLoadSync() != 0 || MenuShopDataLoaded == 0) {
+    /* One pass per logic frame while the reads end. The background's fade is drawn at the part
+     * reached on the frames between passes, which change nothing else. */
+    for (;;) {
+        int run = x1_StepPassBegin(&shopPass);
+
+        x1_StepPassDrawable(&shopPass, 1);
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&shopPass);
+            continue;
+        }
+        if (run && !(x1_MenuLoadSync() != 0 || MenuShopDataLoaded == 0)) {
+            break;
+        }
         x1_MenuBgTaskMain();
-        x1_xglSleep();
+        x1_StepPassEnd(&shopPass);
     }
+    x1_StepPassLeave(&shopPass);
+    shopPass = (X1StepPass)X1_STEP_PASS_INIT;
 
     memcpy(&ShopData, ShopDataBufTop + (shopType - 1) * sizeof(MenuShopData), sizeof(MenuShopData));
     if (shopType == SHOP_TYPE_SELL_ONLY)

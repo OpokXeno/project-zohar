@@ -547,6 +547,15 @@ FileObjectSystem *x1_FileObjectDataSystem = 0;
 
 static TyaGaugeArgs gauge;
 
+/* 1 when the last pass of the state machine drew the gauge: a draw run draws it again with
+ * the values the pass left. The pass clears it before the machine runs. */
+static int fileGaugeShown;
+
+static void FileGaugeDraw(void) {
+    fileGaugeShown = 1;
+    x1_tyaDrawGauge(&gauge);
+}
+
 /*
  * The screen's records. The original took the work block from the menu work area and put the
  * buffers at a fixed address of main memory, the start of the field's player block, which
@@ -933,7 +942,7 @@ int x1_FileObjectAllLoad(void) {
             memset(x1_FileSaveData, 0, sizeof(*x1_FileSaveData));
             x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_LOAD, &card_request, &x1_FileWork->request_result);
             *load_state = FILE_LOAD_RESULT;
-            x1_tyaDrawGauge(&gauge);
+            FileGaugeDraw();
             return 1;
         }
     /* Stores the read result: the slot is loaded, or marked corrupt and the load fails. */
@@ -977,7 +986,7 @@ int x1_FileObjectAllLoad(void) {
         }
         break;
     }
-    x1_tyaDrawGauge(&gauge);
+    FileGaugeDraw();
     return 1;
 }
 
@@ -2665,7 +2674,7 @@ void x1_MenuFile(void) {
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_SAVE, &card_request, &x1_FileWork->hdd_result);
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &x1_FileWork->available_blocks);
                 x1_FileWork->menu_substate = 0;
-                x1_tyaDrawGauge(&gauge);
+                FileGaugeDraw();
             }
         } else if (x1_FileWork->use_hdd) {
             hdd_request.save.card = x1_FileWork->selected_slot;
@@ -2707,7 +2716,7 @@ void x1_MenuFile(void) {
                     x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
                     x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 } else {
-                    x1_tyaDrawGauge(&gauge);
+                    FileGaugeDraw();
                 }
             } else if (x1_FileWork->menu_substate == 0) {
                 x1_xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
@@ -2716,7 +2725,7 @@ void x1_MenuFile(void) {
                 x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] = FILE_SLOT_EXISTING;
                 x1_FileObjectJpegDecChange(x1_FileWork->selected_slot);
                 x1_FileWork->menu_substate = 1;
-                x1_tyaDrawGauge(&gauge);
+                FileGaugeDraw();
             } else {
                 for (card_existing_slot = 0; card_existing_slot < FILE_SLOT_COUNT; card_existing_slot++) {
                     if (x1_FileObjectDataSystem->state[card_existing_slot] == FILE_SLOT_NEW) {
@@ -2765,7 +2774,7 @@ void x1_MenuFile(void) {
                 gauge.unfilled_color[3] = FILE_GAUGE_ALPHA;
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_CREATE, &card_request,
                              &x1_FileWork->directory_result);
-                x1_tyaDrawGauge(&gauge);
+                FileGaugeDraw();
                 break;
             }
         }
@@ -2813,7 +2822,7 @@ void x1_MenuFile(void) {
                 break;
             case MC_STATUS_BUSY:
                 gauge.current = x1_FileWork->directory_result;
-                x1_tyaDrawGauge(&gauge);
+                FileGaugeDraw();
                 break;
             case MC_STATUS_READY:
                 if (x1_FileWork->directory_result < 0) {
@@ -2823,7 +2832,7 @@ void x1_MenuFile(void) {
                     x1_FileWork->command = FILE_STATE_SAVE_WRITE;
                 }
                 gauge.current = FILE_CREATE_STEPS;
-                x1_tyaDrawGauge(&gauge);
+                FileGaugeDraw();
                 break;
             }
         }
@@ -3225,32 +3234,22 @@ static void FileSnapShotTake(unsigned char *thumbnail) {
 static int fileTasksStarted;
 
 /*
- * Whether the screen can draw on a frame without a pass (main/step_loop.h): its tasks only
- * draw what the state machine and the last pass left. The states that make a card or disk
- * request or wait for its answer, and a card that is busy, run the machine's polling and
- * stay on the picture of the last pass.
+ * Whether the screen can draw on a frame without a pass (main/step_loop.h): its tasks and the
+ * gauge of the last pass only draw what the state machine left. The states that request or
+ * wait for a card or disk are drawable too: the machine's polling runs in the passes alone and
+ * a draw run shows the slides, the panels and the background at the part reached. The last
+ * state, which no task draws, stays on the picture of the last pass.
  */
 static int FileDrawable(void) {
     if (!fileTasksStarted || x1_FileWork == 0)
         return 0;
-    switch (x1_FileWork->state) {
-    case FILE_STATE_CHECK_DEVICE:
-    case 38:
-    case FILE_STATE_LOAD_SLOTS:
-    case FILE_STATE_SAVE_WRITE:
-    case FILE_STATE_SAVE_CREATE:
-    case FILE_STATE_LOAD_READ:
-    case FILE_STATE_FORMAT:
-    case FILE_STATE_DONE: return 0;
-    default: break;
-    }
-    if (!x1_FileWork->use_hdd && x1_FileWork->card.status[x1_FileWork->card_number] == MC_STATUS_BUSY)
-        return 0;
-    return 1;
+    return x1_FileWork->state != FILE_STATE_DONE;
 }
 
 /* A frame without a pass: the screen drawn as the last pass left it. */
 static void FileDrawRun(void) {
+    if (fileGaugeShown)
+        x1_tyaDrawGauge(&gauge);
     x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     x1_MenuBgTaskMain();
     x1_xglTaskExecute(x1_FileTask);
@@ -3329,10 +3328,24 @@ int x1_MenuFileMain(int menu_mode) {
     x1_MenuWorkEndCheck();
     if (menu_mode == 0)
         x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
-    while (x1_MenuLoadSync() != 0) {
+    /* One pass per logic frame while the reads end. The background's fade is drawn at the part
+     * reached on the frames between passes, which change nothing else. */
+    for (;;) {
+        int run = x1_StepPassBegin(&filePass);
+
+        x1_StepPassDrawable(&filePass, 1);
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&filePass);
+            continue;
+        }
+        if (run && x1_MenuLoadSync() == 0) {
+            break;
+        }
         x1_MenuBgTaskMain();
-        x1_xglSleep();
+        x1_StepPassEnd(&filePass);
     }
+    x1_StepPassLeave(&filePass);
+    filePass = (X1StepPass)X1_STEP_PASS_INIT;
     x1_FileWork->text_index = menu_mode;
     x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
     x1_FileWork->input_flags = FILE_INPUT_SKIP;
@@ -3356,6 +3369,7 @@ int x1_MenuFileMain(int menu_mode) {
         }
         x1_GameSnapShotCheck();
         if (x1_FileWork->state != FILE_STATE_DONE) {
+            fileGaugeShown = 0;
             x1_MenuFile();
         } else {
             break;

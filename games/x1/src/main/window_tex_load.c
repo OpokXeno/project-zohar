@@ -611,11 +611,46 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
     return x1_MenuTairetuModelLexAddr + 0x800;
 }
 
+static int MenuWaitLoads(void) {
+    return x1_MenuLoadSync();
+}
+
+static int MenuWaitCd(void) {
+    return x1_xglCdSync();
+}
+
+/*
+ * Runs the background while wait() says a read is pending, one pass per logic frame. The
+ * background's fade is drawn at the part of the logic frame reached on the frames between
+ * passes (a draw run), where the wait is not asked again and nothing else changes.
+ */
+static void MenuBgWait(int (*wait)(void)) {
+    X1StepPass waitPass = X1_STEP_PASS_INIT;
+
+    for (;;) {
+        int run = x1_StepPassBegin(&waitPass);
+
+        x1_StepPassDrawable(&waitPass, 1);
+        if (!run && !x1_StepDrawRun) {
+            x1_StepPassEnd(&waitPass);
+            continue;
+        }
+        if (run && !wait()) {
+            break;
+        }
+        x1_MenuBgTaskMain();
+        x1_StepPassEnd(&waitPass);
+    }
+    x1_StepPassLeave(&waitPass);
+}
+
 /*
  * The pages of the main menu that draw without their logic (main/step_loop.h): the page and
  * whatever runs with it can be drawn on a frame without a pass. The formation models of the
- * background tasks draw so. A page's own tasks and the menu models are not drawn so yet: while
- * one of them runs, the frames between passes show the picture of the last pass.
+ * background tasks draw so. The menu models draw so when none of them ends or closes a sub
+ * window (x1_MenuTasksDrawable), and a page's own tasks do not: while one of them runs, or
+ * while a page says it cannot draw, the frames between passes show the picture of the last
+ * pass.
  */
 static int MenuPageDrawable(void) {
     /* A menu entered without its task lists (the terminal's own start) has nothing to check. */
@@ -733,10 +768,7 @@ void x1_MainMenu(void) {
     x1_MainMenuWorkEnd = x1_MenuTairetuLoad(x1_MainMenuWorkEnd, 1);
     x1_xglSoundEffectNormalID(1, 0);
     /* Wait for the asynchronous loads to finish, keeping the background running. */
-    while (x1_MenuLoadSync()) {
-        x1_MenuBgTaskMain();
-        x1_xglSleep();
-    }
+    MenuBgWait(MenuWaitLoads);
     MenuTairetuTwinsRegister();
     x1_MenuScenarioNo = x1_MenuScenarioNoGet();
     x1_MenuEquipStealMaskCheck();
@@ -744,10 +776,7 @@ void x1_MainMenu(void) {
      * where the top menu's U.M.N. command leads. It first lets the menu's reads end, which
      * the frames of the top menu give them before a player can choose the command. */
     if (x1_boot_terminal_running()) {
-        while (x1_xglCdSync()) {
-            x1_MenuBgTaskMain();
-            x1_xglSleep();
-        }
+        MenuBgWait(MenuWaitCd);
         x1_ChangeTopLevel(MENU_LEVEL_UMN);
     }
     /* Menu loop: dispatch the current level until it becomes MENU_LEVEL_QUIT. One pass per

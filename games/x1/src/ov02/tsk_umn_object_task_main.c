@@ -399,10 +399,31 @@ void x1_UmnMain2(int menuId) {
     x1_WindowTexLoad(0, 2);
 
     /* Wait for the menu model to become active, updating the UI each frame. */
-    while (!(x1_UmnModelUkn != 0 && x1_UmnModelUkn->active != 0)) {
-        x1_UmnInterface2Main();
-        x1_MenuModelMain();
-        x1_xglSleep();
+    {
+        X1StepPass waitPass = X1_STEP_PASS_INIT;
+
+        for (;;) {
+            int run = x1_StepPassBegin(&waitPass);
+
+            /* The frames between passes draw the interface's fade and the models as the last
+             * pass left them while no model unit ends or closes a sub window. */
+            x1_StepPassDrawable(&waitPass, x1_MenuModelTask != 0 && x1_MenuTasksDrawable());
+            if (!run && !x1_StepDrawRun) {
+                x1_StepPassEnd(&waitPass);
+                continue;
+            }
+            if (run && x1_UmnModelUkn != 0 && x1_UmnModelUkn->active != 0) {
+                break;
+            }
+            x1_UmnInterface2Main();
+            if (x1_StepDrawRun) {
+                x1_xglTaskExecute(x1_MenuModelTask);
+            } else {
+                x1_MenuModelMain();
+            }
+            x1_StepPassEnd(&waitPass);
+        }
+        x1_StepPassLeave(&waitPass);
     }
 
     if (x1_UmnWork.mode == UMN_MODE_MAIL) {

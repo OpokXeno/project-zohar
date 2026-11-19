@@ -9,6 +9,7 @@
 #include "ov10/ccu_038_exec_sub.h"
 #include "ccu_038_exec_sub.h"
 #include "x1_text.h"
+#include "ov10/card_show.h"
 
 static int cnt_2;
 static int cnt_3;

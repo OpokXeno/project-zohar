@@ -16,6 +16,7 @@
 #include "main/xgl_cd.h"
 #include "zohar/zmem.h"
 #include "x1_text.h"
+#include "ov10/card_show.h"
 
 /*
  * Card master file (card.dat): CardFread loads it to CARD_DATA_BUFFER.

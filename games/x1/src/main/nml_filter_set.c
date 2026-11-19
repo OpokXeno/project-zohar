@@ -240,6 +240,14 @@ static u8 filter_fixed(float value) {
 
 /* ---- The Gnosis filter ---- */
 
+/* The part of a logic frame that the picture being drawn falls short of its end: the grid's
+ * phase is shown that much earlier. 0 for a picture at the end of a logic frame. */
+static float sGridLater = 0.0f;
+
+void x1_nmlFilterSetLater(float later) {
+    sGridLater = later;
+}
+
 /*
  * Draws the displaced 4 x 5 grid over the picture: the grid points move on circles whose
  * phase depends on count, and the grid is drawn as three triangle strips textured with an
@@ -272,6 +280,10 @@ static void nmlModelSetFilterGunosys(const LayoutStore *model, int flags, int co
         for (column = 0; column < 5; ++column) {
             struct NmlFilterGridPoint *point = &grid[row][column];
             float phase = (float)((count + row * 4 + column) % 16) * 0.0625f;
+            /* The wave has a period of 16 steps, so a phase before step 0 needs no wrap. */
+            if (sGridLater != 0.0f) {
+                phase = ((float)((count + row * 4 + column) % 16) - sGridLater) * 0.0625f;
+            }
             float angle = (phase + phase) * 3.1415927f;
             float sine = x1_xglSin(angle);
             int displacementX = (int)(model->fields.filterAmplitude * sine);

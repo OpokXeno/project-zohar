@@ -342,6 +342,13 @@ int x1_HexToStr(int value, char *result) {
     return x1_digits;
 }
 
+/* The turn of each item box's lid (sequenceNo) when its last logic frame began, by unit slot, and
+ * whether it is known. The part of the logic frame reached by the picture (set by the field loop
+ * in x1_MapPartsShow) says how far the lid has turned from it. */
+static short sItemBoxLidFrom[MAP_UNIT_COUNT];
+static unsigned char sItemBoxLidKnown[MAP_UNIT_COUNT];
+extern float x1_MapPartsReached;
+
 /*
  * Sets up a field item box: its model and texture from the serial, its
  * placement matrix and update callbacks. A box whose item was already collected
@@ -410,6 +417,7 @@ void x1_InitItemBox(MapUnitRecord *unit) {
     unit->sequenceNo = 0;
     unit->sequenceSub = 0;
     unit->actionSub = 0;
+    sItemBoxLidKnown[unit->slot] = 0;
     if (info->linkUnit >= 0 && info->linkUnit < MAP_UNIT_COUNT) {
         owner = &x1_MapUnit[info->linkUnit];
         owner->flags |= MAP_UNIT_NO_DRAW;
@@ -580,6 +588,8 @@ void x1_MAP_updateUnitItemBox(MapUnitRecord *unit) {
     UwamonoWork *info = &unit->uwamono;
     MapUnitRecord *owner;
 
+    sItemBoxLidFrom[unit->slot] = unit->sequenceNo;
+    sItemBoxLidKnown[unit->slot] = 1;
     unit->flags |= MAP_UNIT_NO_DRAW;
     x1_UwamonoCommonFunc(unit);
     switch (unit->actionSub) {
@@ -620,7 +630,14 @@ void x1_MAP_drawUnitItemBox(MapUnitRecord *unit) {
     }
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&unit->savedPosition.x);
-    x1_xglMatrixStackRotX((float)unit->sequenceNo / 9.0f);
+    if (x1_MapPartsReached < 1.0f && sItemBoxLidKnown[unit->slot] && sItemBoxLidFrom[unit->slot] != unit->sequenceNo) {
+        /* The lid turned a step in the last logic frame: it is drawn at the part reached. */
+        float from = (float)sItemBoxLidFrom[unit->slot];
+
+        x1_xglMatrixStackRotX((from + ((float)unit->sequenceNo - from) * x1_MapPartsReached) / 9.0f);
+    } else {
+        x1_xglMatrixStackRotX((float)unit->sequenceNo / 9.0f);
+    }
     x1_xglMatrixStackSave(*unit->part_matrix);
     x1_nmlModelSetTexture(unit->resourceStatus);
     x1_nmlModelSetPlace(&unit->matrix);

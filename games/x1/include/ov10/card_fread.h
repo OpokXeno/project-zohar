@@ -59,11 +59,13 @@ extern void *x1_CardSmallLex(int index);
 /* The card models are entered with nmlModelEntryCard (main/nml_model_set.c). */
 struct NmlModel;
 extern void x1_nmlModelEntryCard(struct NmlModel *model);
+/* The card game enters its models through the recorder of ov10/card_show.h. */
+extern void x1_cardShowEntryCard(void *model);
 /* Enters a card model. A file that is not loaded gives a null model, which enters nothing: the
  * original entered whatever bytes lay at the fixed address. */
 static inline void x1_CardModelEntry(void *model) {
     if (model)
-        x1_nmlModelEntryCard((struct NmlModel *)model);
+        x1_cardShowEntryCard(model);
 }
 /* nmlModelEntry for a card model, null entering nothing (port/x1_card_models.c: ov10/cgp.h declares
  * nmlModelEntry with an integer parameter). */

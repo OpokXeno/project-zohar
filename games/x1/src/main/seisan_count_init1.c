@@ -6,6 +6,7 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_render.h"
 #include "seisan_count_init1.h"
+#include "main/step_loop.h"
 #include "x1_text.h"
 
 /* SeisanWork->state values, one per settlement results page. */
@@ -70,6 +71,9 @@ static const char *msg01_4_0036DAE8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_NEW_AT
                                          X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_NEW_ETHER_TEXT)};
 
 static SeisanCountData SeisanCN;
+
+/* The settlement is set up and has not finished: its pictures can be drawn again. */
+static int seisanLive;
 
 static inline int SeisanLearnedCount(int partySlot) {
     const SeisanHissatuEntry *results = x1_SeisanResult->entries;
@@ -296,6 +300,14 @@ void x1_TskObjectSet2(TskObject *task, TskObjectWorker worker, void *data) {
 int x1_tskTskMain2(XglTaskPrefix *prefix) {
     TskObject *task = (TskObject *)prefix;
     TskObjectWorker worker = task->worker;
+
+    if (x1_StepDrawRun) {
+        /* A draw run draws the tasks that are set up and changes nothing else: no setup, no removal. */
+        if (x1_SeisanWork->state == SEISAN_STATE_FINISHED || task->state != 2)
+            return 0;
+        worker(task, task->data);
+        return 0;
+    }
 
     if (x1_SeisanWork->state == SEISAN_STATE_FINISHED) {
         x1_xglTaskWaitRemove(&task->base);
@@ -637,9 +649,11 @@ static void tskSeisanStatus(TskObject *task, void *data) {
             SeisanHissatuEntry *characterEntries = x1_SeisanResult->entries;
             character = (SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterEntries[partySlot].characterNo);
         }
-        if (panel->levelFlashTimer)
+        /* The page logic (the flash counter and the page's texts and slide target) belongs to a logic
+         * frame: a draw run draws the panel as the last logic frame left it. */
+        if (!x1_StepDrawRun && panel->levelFlashTimer)
             panel->levelFlashTimer--;
-        switch (x1_SeisanWork->state) {
+        switch (x1_StepDrawRun ? -1 : x1_SeisanWork->state) {
         case SEISAN_STATE_RESULTS:
             if (panel->previousLevel != unit->level) {
                 panel->previousLevel = unit->level;
@@ -959,15 +973,23 @@ static void tskSeisanStatus(TskObject *task, void *data) {
     }
 }
 
+/* The fade's alpha before and after the last logic frame: the picture shows it between them. */
+static int seisanFadeFrom;
+static int seisanFadeTo;
+
 static inline void SeisanDrawFade(SeisanFadeData *fade) {
     x1_endPrintExtFunc(0x02ffffff, END_PRINT_CMD_RIBBON, fade->vertices);
 }
 
-/* Full-screen fade task: state 0 sets up the quad; state 2 draws it, darkening while closing. */
+/* Full-screen fade task: state 0 sets up the quad. State 2 draws it, darkening while closing: the
+ * alpha steps once per logic frame and is drawn between its values before and after the step. */
 void x1_SeisanFadeMain(void) {
     SeisanFadeData *fade = x1_SeisanFade;
     int i;
 
+    /* A draw run draws a fade that is set up. */
+    if (x1_StepDrawRun && fade->state != 2)
+        return;
     switch (fade->state) {
     case 0:
         fade->mode = 0;
@@ -988,9 +1010,17 @@ void x1_SeisanFadeMain(void) {
         fade->vertices[3].y = SEISAN_SCREEN_HEIGHT;
         fade->state = 2;
         fade->terminatorDepth = 0;
+        seisanFadeFrom = 0;
+        seisanFadeTo = 0;
     case 2:
         if (x1_SeisanWork->state == SEISAN_STATE_CLOSING) {
-            int alpha = (16 - x1_SeisanWork->transitionTicks) * 8;
+            int alpha;
+
+            if (!x1_StepDrawRun) {
+                seisanFadeFrom = seisanFadeTo;
+                seisanFadeTo = (16 - x1_SeisanWork->transitionTicks) * 8;
+            }
+            alpha = x1_StepBetween(seisanFadeFrom, seisanFadeTo, x1_StepDrawReached);
             fade->vertices[3].alpha = alpha;
             fade->vertices[2].alpha = alpha;
             fade->vertices[1].alpha = alpha;
@@ -1135,6 +1165,7 @@ void x1_subSeisanMain(void) {
             control = x1_SeisanWork;
             control->requestedState = SEISAN_STATE_FINISHED;
             control->state = SEISAN_STATE_FINISHED;
+            seisanLive = 0;
         } else {
             x1_SeisanWork->transitionTicks--;
         }
@@ -1149,8 +1180,9 @@ int x1_SeisanMain(void) {
     return x1_SeisanWork->state != SEISAN_STATE_FINISHED;
 }
 
-/* Draws one frame. While menu data is loading, only the background task runs. */
-void x1_SeisanDisp(void) {
+/* The part of the settlement that every picture draws, with the steps of the last logic frame drawn
+ * as far as x1_StepDrawReached says. While menu data is loading, only the background task runs. */
+static void SeisanDrawAll(void) {
     SeisanRibbonData ribbon;
 
     ribbon = x1_seisanRibbonTable;
@@ -1164,6 +1196,51 @@ void x1_SeisanDisp(void) {
         x1_xglTaskExecute(x1_SeisanTask);
         x1_SeisanFadeMain();
     }
+}
+
+/*
+ * Draws the picture of a logic frame, in the logic frame that follows x1_SeisanMain. The tasks
+ * make this frame's steps here (the slides, the background and the fade), and the picture shows
+ * them reached of the way (0 to 1) from where they were: 1 draws the logic frame whole, the only
+ * value at the original rate.
+ */
+void x1_SeisanDispReached(float reached) {
+    const float kept = x1_StepDrawReached;
+    X1StepPass none = X1_STEP_PASS_INIT;
+
+    /* The slides of the last logic frame take their own values back before they move again. */
+    x1_StepPassLeave(&none);
+    x1_StepDrawReached = reached;
+    SeisanDrawAll();
+    x1_StepDrawReached = kept;
+}
+
+/* Draws one frame, whole. */
+void x1_SeisanDisp(void) {
+    x1_SeisanDispReached(1.0f);
+}
+
+/* 1 when the settlement can be drawn again between its logic frames (x1_SeisanDrawAgain). */
+int x1_SeisanDrawable(void) {
+    return seisanLive;
+}
+
+/*
+ * Draws the picture of a frame that starts no logic frame: the steps of the last logic frame,
+ * reached of the way (0 to 1). Nothing of the settlement changes: no state, counter, slide, sound
+ * or button handling.
+ */
+void x1_SeisanDrawAgain(float reached) {
+    const int keptRun = x1_StepDrawRun;
+    const float keptReached = x1_StepDrawReached;
+
+    if (!seisanLive)
+        return;
+    x1_StepDrawRun = 1;
+    x1_StepDrawReached = reached;
+    SeisanDrawAll();
+    x1_StepDrawRun = keptRun;
+    x1_StepDrawReached = keptReached;
 }
 
 /*
@@ -1186,6 +1263,7 @@ void x1_SeisanInit(void) {
     int i;
     int entrySlot;
 
+    seisanLive = 1;
     work = x1_MenuWorkEndGet();
     work = __builtin_align_up(work, 128);
     x1_endPrintInit();

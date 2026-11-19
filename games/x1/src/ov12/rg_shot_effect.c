@@ -1,5 +1,6 @@
 #include "common.h"
 #include "shared.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_bxx.h"
@@ -18,6 +19,8 @@ const char x1_shotEffectAssertShotEffNotNil[] = "pShotEff != NIL";
 
 /* RgDispModelSetMode mode that RgShotEffectSetAddAlpha selects. */
 #define RG_DISP_MODEL_MODE_ADD_ALPHA 4
+/* A shot that moves further than this in one logic frame was placed, not stepped. */
+#define RG_SHOT_EFFECT_JUMP 10.0f
 
 /* Sets a shot effect to its defaults: identity matrix, zero points, no models or effects, mid-grey line. */
 static void _InitEffect(RgShotEffect *pEff) {
@@ -40,6 +43,8 @@ static void _InitEffect(RgShotEffect *pEff) {
     pEff->texLineModelColor.b = 0x7F;
     pEff->texLineModelColor.g = 0x7F;
     pEff->texLineModelColor.r = 0x7F;
+    pEff->shownSerial = 0;
+    pEff->shownKnown = 0;
 }
 
 static void _DestructEffect(RgShotEffect *pEff) {
@@ -164,6 +169,23 @@ void x1_RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPo
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 189);
     }
+    if (x1_RgShownTrack && pEff->shownSerial != x1_RgShownSerial) {
+        /* The first points of a logic frame: the ones before it are where the picture starts, unless
+         * the shot was placed further than a step away. */
+        RgVector moved;
+
+        x1_XrgSubVector(moved, endPos, pEff->endPos);
+        if (pEff->shownKnown && pEff->shownSerial + 1 == x1_RgShownSerial &&
+            x1_XrgLengthVector(moved) <= RG_SHOT_EFFECT_JUMP) {
+            x1_vec_store(pEff->startBefore, x1_vec_load(pEff->startPos));
+            x1_vec_store(pEff->endBefore, x1_vec_load(pEff->endPos));
+        } else {
+            x1_vec_store(pEff->startBefore, x1_vec_load(startPos));
+            x1_vec_store(pEff->endBefore, x1_vec_load(endPos));
+        }
+        pEff->shownKnown = 1;
+        pEff->shownSerial = x1_RgShownSerial;
+    }
     x1_vec_store(pEff->startPos, x1_vec_load(startPos));
     x1_vec_store(pEff->endPos, x1_vec_load(endPos));
     x1_vec_store(direction, x1_vec_sub(x1_vec_load(endPos), x1_vec_load(startPos)));
@@ -238,16 +260,36 @@ void x1_RgShotEffectDisp(RgShotEffect *pEff) {
     RgMatrix matrix;
     XrgPaint2DLine3D line;
     RgVector diff;
+    RgVector shownStart;
+    RgVector shownEnd;
     XrgPaint2D *paint2D;
 
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 284);
     }
+    /* The picture shows the end points on their way from where the last logic frame found them. */
+    x1_vec_store(shownStart, x1_vec_load(pEff->startPos));
+    x1_vec_store(shownEnd, x1_vec_load(pEff->endPos));
+    if (x1_RgShownReached < 1.0f && pEff->shownKnown && pEff->shownSerial == x1_RgShownSerial) {
+        int axis;
+
+        for (axis = 0; axis < 3; axis++) {
+            shownStart[axis] = x1_RgShownBetween(pEff->startBefore[axis], pEff->startPos[axis]);
+            shownEnd[axis] = x1_RgShownBetween(pEff->endBefore[axis], pEff->endPos[axis]);
+        }
+    }
     if (pEff->dispModel != 0) {
+        RgMatrix shot;
+
+        x1_XrgCopyMatrix(shot, pEff->matrix);
+        if (x1_RgShownReached < 1.0f) {
+            /* The matrix stands at the end point. */
+            x1_XrgCopyVectorXYZ(&shot[12], shownEnd);
+        }
         x1_XrgUnitMatrix(matrix);
         matrix[10] = matrix[5] = matrix[0] = pEff->scale;
         x1_XrgRotMatrixY(matrix, matrix, pEff->yRotation);
-        x1_XrgMulMatrix(matrix, pEff->matrix, matrix);
+        x1_XrgMulMatrix(matrix, shot, matrix);
         x1_RgDispModelSetLocal(pEff->dispModel, matrix);
         if (pEff->transparent < 1.0f) {
             x1_RgDispModelSetTransparent(pEff->dispModel, pEff->transparent);
@@ -262,8 +304,8 @@ void x1_RgShotEffectDisp(RgShotEffect *pEff) {
         x1_XrgPaint2DAlpha(paint2D, 1);
         x1_XrgPaint2DUseTexture(paint2D, pEff->texLinePic);
         x1_InitXrgPaint2DLine3D(&line, 1, pEff->texLineModelHeight);
-        x1_vec_store(line.x1_start, x1_vec_load(pEff->endPos));
-        x1_XrgSubVector(diff, pEff->startPos, pEff->endPos);
+        x1_vec_store(line.x1_start, x1_vec_load(shownEnd));
+        x1_XrgSubVector(diff, shownStart, shownEnd);
         x1_XrgScaleVectorXYZ(diff, diff, pEff->texLineModelWidth);
         x1_XrgAddVector(line.end, line.x1_start, diff);
         x1_XrgPaint2DColor(paint2D, &pEff->texLineModelColor);

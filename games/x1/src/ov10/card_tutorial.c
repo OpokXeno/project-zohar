@@ -11,6 +11,7 @@
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "x1_card_files.h"
+#include "ov10/card_show.h"
 
 /*
  * The original loaded the tutorial's files back to back from 0x01A00000, each on a 16-byte

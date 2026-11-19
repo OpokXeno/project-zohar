@@ -5,6 +5,7 @@
 #include "shared.h"
 #include "ov12/rg_disp_gameinfo.h"
 #include "ov12/rg_geom_point.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_error.h"
@@ -73,6 +74,10 @@ void x1__InitInfo(RgDispGameInfo *pInfo) {
     x1_XrgPaint2DSetDrawID(pInfo->paint, pInfo->studio);
     pInfo->swayPhase = 0;
     pInfo->pulsePhase = 0;
+    pInfo->swayBefore = 0.0f;
+    pInfo->pulseBefore = 0.0f;
+    pInfo->alphaBefore = pInfo->alpha;
+    x1_XrgClearVector(pInfo->anchor);
 }
 
 void x1__DisposeInfo(RgDispGameInfo *pInfo) {
@@ -179,6 +184,8 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
     float a4;
     float a5;
     float wrapped5;
+    float swayShown;
+    float pulseShown;
     float unit;
     int y;
     int x;
@@ -190,27 +197,36 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
     if (pInfo->subRobot != 0) {
         const float pi = XRG_PI;
 
-        a4 = pInfo->swayPhase + 0.09817477f;
         offsetBlock = &pInfo->offset;
-        while (a4 > pi) {
-            a4 -= XRG_TWO_PI;
+        /* The phases advance once per logic frame: the pictures between two of them draw the
+         * phase on its way from the one before. */
+        if (x1_RgShownTick) {
+            pInfo->swayBefore = pInfo->swayPhase;
+            pInfo->pulseBefore = pInfo->pulsePhase;
+            pInfo->alphaBefore = pInfo->alpha;
+            a4 = pInfo->swayPhase + 0.09817477f;
+            while (a4 > pi) {
+                a4 -= XRG_TWO_PI;
+            }
+            if (a4 < -XRG_PI) {
+                do {
+                    a4 += XRG_TWO_PI;
+                } while (a4 < -XRG_PI);
+            }
+            pInfo->swayPhase = a4;
+            wrapped5 = pInfo->pulsePhase + 0.33379424f;
+            while (wrapped5 > XRG_PI) {
+                wrapped5 -= XRG_TWO_PI;
+            }
+            if (wrapped5 < -XRG_PI) {
+                do {
+                    wrapped5 += XRG_TWO_PI;
+                } while (wrapped5 < -XRG_PI);
+            }
+            pInfo->pulsePhase = wrapped5;
         }
-        if (a4 < -XRG_PI) {
-            do {
-                a4 += XRG_TWO_PI;
-            } while (a4 < -XRG_PI);
-        }
-        pInfo->swayPhase = a4;
-        wrapped5 = pInfo->pulsePhase + 0.33379424f;
-        while (wrapped5 > XRG_PI) {
-            wrapped5 -= XRG_TWO_PI;
-        }
-        if (wrapped5 < -XRG_PI) {
-            do {
-                wrapped5 += XRG_TWO_PI;
-            } while (wrapped5 < -XRG_PI);
-        }
-        pInfo->pulsePhase = wrapped5;
+        swayShown = x1_RgShownBetweenAngle(pInfo->swayBefore, pInfo->swayPhase);
+        pulseShown = x1_RgShownBetweenAngle(pInfo->pulseBefore, pInfo->pulsePhase);
 
         flags = x1_RgRobotGetStatusFlags(pInfo->hostRobot);
         hostRobot = pInfo->hostRobot;
@@ -230,43 +246,61 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
         unit = distance;
         spread = (distance - 0.5f) * XRG_HALF_PI;
         glow = 0.75f + distance * 0.6f;
+        /* The marker follows the sub robot along its step of the last logic frame. */
+        if (x1_RgShownReached < 1.0f) {
+            RgVector oldPos;
+            int axis;
+
+            x1___RgGeomPointGetOldPos(subGeom, oldPos, x1_dispGameInfoSourcePath, 203);
+            for (axis = 0; axis < 3; axis++) {
+                subPos[axis] = x1_RgShownBetween(oldPos[axis], subPos[axis]);
+            }
+        }
 
         /* While the host is confused, the marker jitters around the host and fades in. */
         if (confused != 0) {
-            anchor[0] = hostPos[0] + x1_XrgRand(-50.0f, 50.0f);
-            anchor[1] = hostPos[1] + x1_XrgRand(-10.0f, 10.0f);
-            anchor[2] = hostPos[2] + x1_XrgRand(-50.0f, 50.0f);
-            anchor[3] = alpha;
-            x1_XrgPaint2DOffset3DForce(paint, anchor, RG_DISP_GAME_INFO_CLAMP_RADIUS);
-            pInfo->alpha = alpha;
-            pInfo->state = RG_DISP_GAME_INFO_FADE_IN;
+            if (x1_RgShownTick) {
+                pInfo->anchor[0] = hostPos[0] + x1_XrgRand(-50.0f, 50.0f);
+                pInfo->anchor[1] = hostPos[1] + x1_XrgRand(-10.0f, 10.0f);
+                pInfo->anchor[2] = hostPos[2] + x1_XrgRand(-50.0f, 50.0f);
+                pInfo->anchor[3] = alpha;
+            }
+            x1_XrgPaint2DOffset3DForce(paint, pInfo->anchor, RG_DISP_GAME_INFO_CLAMP_RADIUS);
+            if (x1_RgShownTick) {
+                pInfo->alpha = alpha;
+                pInfo->state = RG_DISP_GAME_INFO_FADE_IN;
+            }
         } else {
             /* Fade the marker in or out, or track the sub robot, by its state. */
             state = pInfo->state;
             switch (state) {
             case RG_DISP_GAME_INFO_FADE_OUT:
-                pInfo->alpha -= RG_DISP_GAME_INFO_FADE_STEP;
-                if (pInfo->alpha < 0.0f) {
-                    pInfo->alpha = 0.0f;
-                    pInfo->state = RG_DISP_GAME_INFO_HIDDEN;
+                if (x1_RgShownTick) {
+                    pInfo->alpha -= RG_DISP_GAME_INFO_FADE_STEP;
+                    if (pInfo->alpha < 0.0f) {
+                        pInfo->alpha = 0.0f;
+                        pInfo->state = RG_DISP_GAME_INFO_HIDDEN;
+                    }
                 }
                 /* fallthrough */
             case RG_DISP_GAME_INFO_HIDDEN:
-                if (flags & 1) {
+                if (x1_RgShownTick && (flags & 1)) {
                     pInfo->state = RG_DISP_GAME_INFO_FADE_IN;
                 }
                 x1_XrgPaint2DOffset2D(paint, offsetBlock->cx, offsetBlock->cy);
                 pInfo->alpha = 0.0f;
                 break;
             case RG_DISP_GAME_INFO_FADE_IN:
-                pInfo->alpha += RG_DISP_GAME_INFO_FADE_STEP;
-                if (pInfo->alpha > alpha) {
-                    pInfo->alpha = alpha;
-                    pInfo->state = RG_DISP_GAME_INFO_TRACKING;
+                if (x1_RgShownTick) {
+                    pInfo->alpha += RG_DISP_GAME_INFO_FADE_STEP;
+                    if (pInfo->alpha > alpha) {
+                        pInfo->alpha = alpha;
+                        pInfo->state = RG_DISP_GAME_INFO_TRACKING;
+                    }
                 }
                 /* fallthrough */
             case RG_DISP_GAME_INFO_TRACKING:
-                if ((flags & 1) == 0) {
+                if (x1_RgShownTick && (flags & 1) == 0) {
                     pInfo->state = RG_DISP_GAME_INFO_FADE_OUT;
                 }
                 x1_XrgPaint2DOffset3DForce(paint, subPos, RG_DISP_GAME_INFO_CLAMP_RADIUS);
@@ -275,7 +309,7 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
             }
         }
         x1_XrgPaint2DOffsetResult(pInfo->paint, offsetBlock);
-        alpha = pInfo->alpha;
+        alpha = x1_RgShownBetween(pInfo->alphaBefore, pInfo->alpha);
         x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture001Name, XRG_PAINT2D_BLEND_ADD);
         x1__paint_xy_color(pInfo, 0, 0, spread, alpha, RG_DISP_GAME_INFO_BRIGHT);
         x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture002Name, XRG_PAINT2D_BLEND_ADD);
@@ -288,7 +322,7 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
             if (confused == 0) {
                 if (offsetBlock->flag != 0) {
                     angle = atan2f(offsetBlock->direction[1], offsetBlock->direction[0]);
-                    a5 = pInfo->pulsePhase;
+                    a5 = pulseShown;
                     while (a5 > XRG_PI) {
                         a5 -= XRG_TWO_PI;
                     }
@@ -308,7 +342,7 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
                 } else {
                     y = 0;
                     x = 0;
-                    angle = pInfo->swayPhase;
+                    angle = swayShown;
                 }
                 x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPolygonPictureName, XRG_PAINT2D_BLEND_ADD);
                 x1__paint_xy_color(pInfo, x, y, angle, 1.0f, RG_DISP_GAME_INFO_BRIGHT);
@@ -317,7 +351,7 @@ void x1__DispInfo(RgDispGameInfo *pInfo) {
 
         /* Show the indicators of the first three weapons once the marker is visible enough. */
         if (0.3f < pInfo->alpha) {
-            sway = (int)(sinf(4.0f * pInfo->swayPhase) * 8.0f);
+            sway = (int)(sinf(4.0f * swayShown) * 8.0f);
             weapon = x1_RgRobotGetWeapon(hostRobot, 0);
             if (weapon != 0 && x1_RgWeaponIsTargetting(weapon) != 0 && 0.0f < x1_RgWeaponGetShotNum(weapon)) {
                 intensity = RG_DISP_GAME_INFO_BRIGHT;

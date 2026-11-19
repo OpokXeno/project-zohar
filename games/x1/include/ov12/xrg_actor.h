@@ -108,6 +108,13 @@ void x1_XrgActorCheckPakaPaka(XrgActor *pActor);
 void x1_XrgActorDettachChild(XrgActor *pParent, XrgActor *pChild);
 void x1_XrgActorDraw(XrgActor *pActor);
 void x1_XrgActorPassTime(XrgActor *pActor, float dt);
+/* The pictures between two logic frames (x1_RgShownReached below 1): the actors go along the step
+ * of the last logic frame. Place poses them for the picture, GiveBack returns the logic's values
+ * before the next logic frame, Forget takes an actor that is going away out of the list. */
+void x1_XrgActorShownPlace(void);
+void x1_XrgActorShownGiveBack(void);
+void x1_XrgActorShownForget(XrgActor *pActor);
+void x1_XrgActorShownClear(void);
 void x1_InitXrgActorEssence(XrgActorEssence *pEss, int actorID);
 int x1_XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName);
 MatrixEffector *x1_XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffID, XrgActor *pWep);

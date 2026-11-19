@@ -49,6 +49,8 @@ typedef struct ObjectShowRecord {
 static unsigned int objSlotSerial[OBJ_TASK_CAPACITY];  /* allocations of each slot */
 static unsigned char objSlotHasWork[OBJ_TASK_CAPACITY]; /* the slot's task has a work slot */
 static ObjectShowRecord objShow[OBJ_TASK_CAPACITY];
+static unsigned int objPlacedSerial[OBJ_TASK_CAPACITY]; /* allocation x1_objShowPlaced named a key for */
+static unsigned int objPlacedKey[OBJ_TASK_CAPACITY];
 static uint64_t objShowFrame; /* the logic frame, plus one, of the kept positions */
 
 /* The slot of a task of the pool, or -1. */
@@ -79,6 +81,28 @@ unsigned int x1_objSerialGet(const void *task) {
         return 0;
     }
     return objSlotSerial[slot];
+}
+
+/* Names what an object is placed at. While the key stays the same the object follows it by
+ * steps, and when the key changes the object was placed on something else: the picture shows it
+ * there at once, not sliding across the logic frame. The key 0 and a fresh slot start a
+ * following. Called after the logic put the object at its new place. */
+void x1_objShowPlaced(const void *task, unsigned int key) {
+    int slot = objSlotOf(task);
+    ObjectShowRecord *record;
+
+    if (slot < 0 || !objSlotHasWork[slot]) {
+        return;
+    }
+    if (objPlacedSerial[slot] == objSlotSerial[slot] && objPlacedKey[slot] == key) {
+        return;
+    }
+    objPlacedSerial[slot] = objSlotSerial[slot];
+    objPlacedKey[slot] = key;
+    record = &objShow[slot];
+    if (record->serial != 0 && record->serial == objSlotSerial[slot]) {
+        record->from = ((ObjectWork *)((ObjectTaskNode *)task)->base.work)->transform.homogeneousVector;
+    }
 }
 
 void x1_objShowBegin(void) {

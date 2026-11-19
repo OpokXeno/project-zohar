@@ -164,17 +164,31 @@ static void fnSMP01_PR010(void *self, void *workArea) {
     work->phase++;
 }
 
-/* Draws the model at its position and angles while the frame limit has not been reached. */
+/*
+ * Draws the model at its position and angles while the frame limit has not been reached. A
+ * picture between two logic frames shows the missile and its spin the part of the step that it
+ * reaches. The step that ended the spiral gave the dive its heading at once and spun nothing.
+ */
 static void fnSMP01_DM000(void *self, void *workArea) {
     static const Vector4 scale = {0.038f, 0.038f, 0.15f, 1.0f};
     Smp01Work *work = workArea;
+    MEfObjRecord *object = self;
     Matrix4 matrix;
+    Vector4 angles;
+    Vector4 place;
+    float reached = x1_MEfShownReached();
+    int stepFrame = x1_MEfStepFrame(work->frame);
+    int diving = object->head.exec1st[0] == fnSMP01_PR010;
 
-    (void)self;
-    if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
-        x1_MMathRotateMatrixYXZ(&matrix, 0, &work->angles);
+    if (stepFrame < SMP01_DRAW_FRAME_LIMIT) {
+        angles = work->angles;
+        if (diving && work->phase >= 1) {
+            angles.z = x1_MEfShownBlend(angles.z - 0.5235988f, angles.z, reached);
+        }
+        x1_MEfShownPoint(&place, &work->previousPosition, &work->position, reached);
+        x1_MMathRotateMatrixYXZ(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }
@@ -201,6 +215,9 @@ static void fnSMP01_DP000(void *self, void *workArea) {
     MEfGsPacket *pk = &drawPacket;
     Vector4 verts[4];
     ZrImage *texture;
+    Vector4 point;
+    unsigned int color[4];
+    float reached = x1_MEfShownReached();
     int i;
     int j;
 
@@ -210,9 +227,16 @@ static void fnSMP01_DP000(void *self, void *workArea) {
     for (i = 0; i < SMP01_SMOKE_TRAILS; i++) {
         if (work->smokeActive[i] != 0) {
             texture = i < 5 ? work->smokeTexture0First : work->smokeTexture0Second;
+            x1_MEfShownTrailColor(color, coltbl_1_00A514B0, i, reached);
             for (j = 0; j < SMP01_SMOKE_POINTS; j++) {
-                x1_MEfMake4Vertex2(verts, &work->smokePoints[i][j], sztbl_2_00A51550[i], work->smokeAngles[i][j]);
-                x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A514B0[i], verts);
+                point = work->smokePoints[i][j];
+                if (i == 0) {
+                    x1_MEfShownSlide(&point, &work->smokePoints[0][j], &work->previousPosition, &work->position,
+                                     reached);
+                }
+                x1_MEfMake4Vertex2(verts, &point, x1_MEfShownTrailSize(sztbl_2_00A51550, i, reached),
+                                   work->smokeAngles[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
         }
     }

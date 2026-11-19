@@ -204,6 +204,8 @@ static void fnDORA_DP000(void *self, void *workArea) {
     Vector4 offset[2];
     Vector4 vertex[2];
     MEfGsPacket *packet;
+    Vector4 trail[DORA_TRAIL_SLOTS];
+    float reached = x1_MEfShownReached();
     float inner;
     float outer;
     int drawn;
@@ -212,6 +214,10 @@ static void fnDORA_DP000(void *self, void *workArea) {
     int slot;
 
     (void)self;
+    memcpy(trail, state->trail, sizeof(trail));
+    if (state->trail_active[0] != 0 && state->trail_active[1] != 0) {
+        x1_MEfShownPoint(&trail[0], &state->trail[1], &state->trail[0], reached);
+    }
     packet = &doraPacket;
     x1_MGsGPInit(packet, 0, 0);
     x1_MGsSetAdditive(packet);
@@ -237,11 +243,11 @@ static void fnDORA_DP000(void *self, void *workArea) {
                     (&offset[0].x)[axis] = inner;
                     (&offset[1].x)[axis] = outer;
                 }
-                x1_MEfCalcAngle(&angle, &state->trail[slot], &state->trail[slot + 1]);
+                x1_MEfCalcAngle(&angle, &trail[slot], &trail[slot + 1]);
                 angle.z = state->path_progress[state->trail_segment[slot]];
                 x1_MMathRotateMatrixYXZ(&matrix, 0, &angle);
                 /* Use the trail point as the translation of the strip matrix. */
-                x1_vec_set_row(matrix, 3, x1_vec_with_w(state->trail[slot], 1.0f));
+                x1_vec_set_row(matrix, 3, x1_vec_with_w(trail[slot], 1.0f));
                 x1_MMathApplyMatrix(&angle, &matrix, &offset[0]);
                 vertex[0] = x1_vec_load(&angle);
                 x1_MMathApplyMatrix(&angle, &matrix, &offset[1]);

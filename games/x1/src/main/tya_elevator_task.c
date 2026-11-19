@@ -6,6 +6,10 @@
 
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 
+/* The height each elevator had when its last logic frame began, by unit slot: the picture goes
+ * from it to the height the logic frame ended at. */
+static float sElevatorFrom[MAP_UNIT_COUNT];
+
 /*
  * Advances one elevator peer's state machine and copies its height into the
  * shared height table, its map entry and the Java height field.
@@ -24,6 +28,7 @@ void x1_tyaElevatorTask(MapUnitRecord *peer) {
     float target_height;
 
     initial_state = (unsigned char)peer->elevator_state;
+    sElevatorFrom[peer->slot] = peer->elevator_height;
     /* State 0 assigns the slot and map entry, 1 picks the direction, 2 moves toward the target. */
     switch (initial_state) {
     case 0:
@@ -78,4 +83,31 @@ void x1_tyaElevatorTask(MapUnitRecord *peer) {
     if (peer->elevator_slot + 1 < GAME_ATTRIBUTE_HEIGHT_COUNT)
         x1_GameLoopState.attribute_heights[peer->elevator_slot + 1] = peer->elevator_height;
     *(float *)peer->elevator_field = peer->elevator_height;
+}
+
+/*
+ * Shows the elevators at the part of the logic frame that the picture has reached. The entry of
+ * the elevator in the map is the matrix of one of its parts, which the map draw reads, and its
+ * height is the part's translation in y. The logic keeps the height of the logic frame's end in
+ * the peer, in the floor height table and in the script's field, and writes the entry again with
+ * it on every logic frame.
+ */
+void x1_ElevatorShow(float reached) {
+    int i;
+
+    for (i = 0; i < MAP_UNIT_COUNT; i++) {
+        MapUnitRecord *peer = &x1_MapUnit[i];
+        float from;
+
+        if (peer->serial < 0 || peer->elevator_task != x1_tyaElevatorTask || (unsigned char)peer->elevator_state == 0 ||
+            peer->elevator_map_entry == 0) {
+            continue;
+        }
+        from = sElevatorFrom[peer->slot];
+        if (reached < 1.0f && from != peer->elevator_height) {
+            peer->elevator_map_entry->height = from + (peer->elevator_height - from) * reached;
+        } else {
+            peer->elevator_map_entry->height = peer->elevator_height;
+        }
+    }
 }

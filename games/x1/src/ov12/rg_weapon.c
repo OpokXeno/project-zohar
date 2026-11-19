@@ -3,6 +3,7 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_geom_ball.h"
 #include "ov12/rg_geom_point.h"
@@ -1323,7 +1324,11 @@ void x1_RgWeaponDisp(RgWeapon *weapon) {
     if (weapon == 0) {
         x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x6CD);
     }
-    weapon->disp(weapon);
+    /* The display updates the lock-on state once per logic frame: the pictures between two of
+     * them draw the actor alone. */
+    if (x1_RgShownTick) {
+        weapon->disp(weapon);
+    }
     if (weapon->x1_actor != 0) {
         x1_XrgActorDraw(weapon->x1_actor);
     }

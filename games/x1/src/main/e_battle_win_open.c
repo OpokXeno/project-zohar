@@ -58,6 +58,52 @@ typedef struct BattleWinOpenParams {
     const char *title;
 } BattleWinOpenParams;
 
+/*
+ * The battle's windows between logic frames. The logic frame's code opens, moves and prints the
+ * windows (the list, the message window, the analysis windows and the paged message), and the
+ * font module keeps what it printed for the frames that start no logic frame. A window that
+ * opens, closes or moves its cursor would then repeat its picture of the logic frame. When the
+ * battle loop switches this on (x1_eBattleWinBetweenSet) and frames are shorter than a logic
+ * frame, the logic frame's prints of these windows are held back (x1_xglFontQueueMute, which the
+ * font module provides) and x1_eBattleWinDrawBetween draws every window the last logic frame
+ * ran, on every frame, as a draw run: the opening and closing at the part of the logic frame
+ * that the picture has reached, the cursor where it stands now. Without the font module's call
+ * nothing of this is active and the windows print as before.
+ */
+extern void x1_xglFontQueueMute(int mute) __attribute__((weak));
+
+enum { BATTLE_WIN_LIST, BATTLE_WIN_MESSAGE, BATTLE_WIN_ANALYSIS, BATTLE_WIN_PAGED, BATTLE_WIN_COUNT };
+
+/* The battle loop draws the windows between logic frames. */
+static int sBetweenOn;
+/* The logic frame, plus one, in which each window's code last ran. */
+static uint64_t sRanFrame[BATTLE_WIN_COUNT];
+
+void x1_eBattleWinBetweenSet(int on) {
+    sBetweenOn = on;
+}
+
+/* Frames can be shorter than a logic frame and the windows are drawn between them. */
+static int winBetween(void) {
+    return sBetweenOn && zstep_active() && x1_xglFontQueueMute != 0;
+}
+
+/* The code of a window runs in this logic frame: its prints are held back for the draw run. */
+static int winLogicBegin(int which) {
+    if (!winBetween()) {
+        return 0;
+    }
+    sRanFrame[which] = x1_xglStepLogicFrame() + 1;
+    x1_xglFontQueueMute(1);
+    return 1;
+}
+
+static void winLogicEnd(int held) {
+    if (held) {
+        x1_xglFontQueueMute(0);
+    }
+}
+
 extern BattleWinConditionLabelTable x1_conditionLabelTable;
 extern MenuListEntry *x1_BW_item;
 
@@ -251,14 +297,18 @@ static void eBattleWinMainWith(BattleWinTask *task, unsigned short input, unsign
     int mode = x1_BW->mode;
 
     if (mode != -1) {
+        int held;
+
         selection = eBattleWinSelect(input, handle);
         task->selection = selection;
         task->buttons = pressed;
+        held = winLogicBegin(BATTLE_WIN_LIST);
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_WindowSPMain(&x1_BW->list);
         x1_BW->list.window.ribbon_initialized = 1;
         x1_WindowDXMain(&x1_BW->window);
         x1_eMessageMain(&x1_BW->message);
+        winLogicEnd(held);
         return;
     }
     task->selection = mode;
@@ -314,7 +364,12 @@ void x1_eBattleWinOpen2(BattleWinOpen2Params *param) {
     message_window->message.draw_parameter = message_window->window.style + 2;
     message_window->message.x = message_window->window.x + message_window->text_offset + 3;
     x1_BW2->window.state = WINDOWDX_STATE_OPEN;
-    x1_WindowDXMain(&x1_BW2->window);
+    {
+        int held = winLogicBegin(BATTLE_WIN_MESSAGE);
+
+        x1_WindowDXMain(&x1_BW2->window);
+        winLogicEnd(held);
+    }
     x1_BW2->window.state = WINDOWDX_STATE_READY;
     x1_BW2->active = 1;
 }
@@ -323,10 +378,7 @@ void x1_eBattleWinOpen2(BattleWinOpen2Params *param) {
  * Advances the message window. Returns 0 when inactive or closed, 1 while it
  * animates, and 2 when it is ready.
  */
-int x1_eBattleWinMain2(void) {
-    if (x1_BW2->active == 0) {
-        return 0;
-    }
+static int eBattleWinMain2Body(void) {
     x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     x1_WindowDXMain(&x1_BW2->window);
     switch (x1_BW2->window.state) {
@@ -338,6 +390,19 @@ int x1_eBattleWinMain2(void) {
     case WINDOWDX_STATE_CLOSING: return 1;
     }
     return 0;
+}
+
+int x1_eBattleWinMain2(void) {
+    int held;
+    int result;
+
+    if (x1_BW2->active == 0) {
+        return 0;
+    }
+    held = winLogicBegin(BATTLE_WIN_MESSAGE);
+    result = eBattleWinMain2Body();
+    winLogicEnd(held);
+    return result;
 }
 
 void x1_eBattleWinClose2(void) {
@@ -585,12 +650,9 @@ void x1_eBattleWinOpen3(void *data) {
  * Advances the analysis windows. Returns 0 when inactive, 1 while they
  * animate, and 2 when they are ready.
  */
-int x1_eBattleWinMain3(void) {
+static int eBattleWinMain3Body(void) {
     int i;
 
-    if (x1_BW3->active == 0) {
-        return 0;
-    }
     x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     x1_WindowDXMain(&x1_BW3->window);
     x1_WindowDXMain(&x1_BW3->window2);
@@ -617,6 +679,19 @@ int x1_eBattleWinMain3(void) {
     case WINDOWDX_STATE_CLOSING: return 1;
     }
     return 0;
+}
+
+int x1_eBattleWinMain3(void) {
+    int held;
+    int result;
+
+    if (x1_BW3->active == 0) {
+        return 0;
+    }
+    held = winLogicBegin(BATTLE_WIN_ANALYSIS);
+    result = eBattleWinMain3Body();
+    winLogicEnd(held);
+    return result;
 }
 
 void x1_eBattleWinClose3(void) {
@@ -651,10 +726,7 @@ void x1_eBattleWinOpen4(BattleWinOpenParam4 *param) {
  * is set to 1 when eMessageNextPage returns 0 (no page left). Returns 0 when inactive, 1 while
  * the window animates, and 2 when it is ready.
  */
-int x1_eBattleWinMain4(void) {
-    if (x1_BW4->active == 0) {
-        return 0;
-    }
+static int eBattleWinMain4Body(void) {
     x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     x1_WindowDXMain(&x1_BW4->window);
     switch (x1_BW4->window.state) {
@@ -676,12 +748,89 @@ int x1_eBattleWinMain4(void) {
     return 0;
 }
 
+int x1_eBattleWinMain4(void) {
+    int held;
+    int result;
+
+    if (x1_BW4->active == 0) {
+        return 0;
+    }
+    held = winLogicBegin(BATTLE_WIN_PAGED);
+    result = eBattleWinMain4Body();
+    winLogicEnd(held);
+    return result;
+}
+
 void x1_eBattleWinClose4(void) {
     x1_BW4->window.state = WINDOWDX_STATE_CLOSE;
 }
 
 int x1_eBattleWinPageCheck4(void) {
     return x1_BW4->page;
+}
+
+/*
+ * Draws the battle's windows that the last logic frame ran, as a draw run: nothing of their
+ * state changes. reached is the part of the logic frame that the picture shows. Called once per
+ * drawn frame, after the frame's cursor moves (x1_eBattleWinFrameSelect) and after the logic
+ * frame's font prints were noted (x1_xglFontTickEnd), so that these draws are not kept for the
+ * frames after.
+ */
+void x1_eBattleWinDrawBetween(float reached) {
+    const uint64_t frame = x1_xglStepLogicFrame() + 1;
+    const int run = x1_StepDrawRun;
+    const float shown = x1_StepDrawReached;
+
+    if (!winBetween()) {
+        return;
+    }
+    x1_StepDrawRun = 1;
+    x1_StepDrawReached = reached;
+    if (sRanFrame[BATTLE_WIN_LIST] == frame && x1_BW->mode != -1) {
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_WindowSPMain(&x1_BW->list);
+        x1_WindowDXMain(&x1_BW->window);
+        x1_eMessageMain(&x1_BW->message);
+    }
+    if (sRanFrame[BATTLE_WIN_MESSAGE] == frame && x1_BW2->active != 0) {
+        x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_WindowDXMain(&x1_BW2->window);
+        if (x1_BW2->window.state == WINDOWDX_STATE_READY) {
+            x1_eMessageMain(&x1_BW2->message);
+        }
+    }
+    if (sRanFrame[BATTLE_WIN_ANALYSIS] == frame && x1_BW3->active != 0) {
+        int i;
+
+        x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_WindowDXMain(&x1_BW3->window);
+        x1_WindowDXMain(&x1_BW3->window2);
+        if (x1_BW3->window.state == WINDOWDX_STATE_READY) {
+            for (i = 0; i < 3; i++) {
+                x1_eMessageMain(&x1_BW3->messages[i]);
+            }
+            x1_eTagFontMain(&x1_BW3->tag_font);
+            x1_eNumberMain(&x1_BW3->number);
+            for (i = 0; i < 4; i++) {
+                x1_eMessageMain(&x1_BW3->messages2[i]);
+            }
+            for (i = 0; i < 5; i++) {
+                x1_eTagFontMain(&x1_BW3->tag_fonts[i]);
+            }
+            for (i = 0; i < 5; i++) {
+                x1_eNumberMain(&x1_BW3->numbers[i]);
+            }
+        }
+    }
+    if (sRanFrame[BATTLE_WIN_PAGED] == frame && x1_BW4->active != 0) {
+        x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_WindowDXMain(&x1_BW4->window);
+        if (x1_BW4->window.state == WINDOWDX_STATE_READY) {
+            x1_eMessageMain(&x1_BW4->message);
+        }
+    }
+    x1_StepDrawRun = run;
+    x1_StepDrawReached = shown;
 }
 
 /*

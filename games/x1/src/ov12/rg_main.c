@@ -4,6 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_pad.h"
+#include "main/step_loop.h"
 #include "main/xgl_render.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_actor_charid.h"
@@ -28,6 +29,7 @@
 #include "ov12/xrg_v_log.h"
 #include "rg_main.h"
 #include "x1_text.h"
+#include "zohar/zstep.h"
 
 /* libgcc float-to-double helper (shared.h cannot declare it: main/matrix_print.c uses another result type). */
 extern double fptodp(float value);
@@ -130,12 +132,48 @@ static int _IsEndOfPause(int controller) {
     return held & PAD_START;
 }
 
-/* Flushes the 2D paint, particle and draw queues, then calls XrgSleep. */
-static void _EndOfFrame(void) {
+/*
+ * The loops of this overlay advance by the pieces of a frame (main/step_loop.h). The logic of a
+ * logic frame runs on the frame that starts one and the picture is drawn on every frame, at the
+ * part of the logic frame that it reaches. The display code reads that part and whether the frame
+ * starts a logic frame from the globals of rg_get_frame_time.h.
+ */
+
+/*
+ * Begins a frame of a loop. On the frame that starts a logic frame the values that the pictures
+ * between logic frames wrote are given back to the logic before it runs.
+ */
+static void _FrameBegin(X1StepFrame *frame) {
+    x1_StepFrameBegin(frame);
+    x1_RgShownTrack = zstep_active();
+    x1_RgShownTick = frame->tick;
+    x1_RgShownReached = frame->reached;
+    if (frame->tick && x1_RgShownTrack) {
+        x1_RgShownGiveBack();
+        x1_RgShownSerial++;
+    }
+}
+
+/*
+ * Flushes the 2D paint, particle and draw queues, places what moves for the picture and runs the
+ * draw job, then ends the frame.
+ */
+static void _EndOfFrame(X1StepFrame *frame) {
     x1_XrgPaint2DFlush(x1_InstanceOfXrgPaint2D());
     x1_XrgParticleDriverDisp(x1_InstanceOfXrgParticleDriver());
+    x1_RgShownPlace();
     x1_RgDrawJob(x1_InstanceOfRgDraw());
-    x1_XrgSleep();
+    x1_StepFrameEnd(frame);
+}
+
+/* Leaves a loop of frames: the logic gets its values back and the display code is whole again. */
+static void _FrameLeave(void) {
+    if (x1_RgShownTrack) {
+        x1_RgShownLeave();
+    }
+    x1_RgShownTrack = 0;
+    x1_RgShownTick = 1;
+    x1_RgShownReached = 1.0f;
 }
 
 const char x1_mainSourcePath[] = "../rg_main.euc.c";
@@ -355,11 +393,24 @@ static int _Title(int mode) {
     result = 0;
     x1_RgFileSysPrepareFile(x1_InstanceOfRgFileSys(), "title.npr", "data\\nisimori\\");
     title = x1_CreateRgTitle(mode);
-    while (!_IsEndOfMode() && result == 0) {
-        x1_RgTitlePassTime(title, x1_RgGetFrameTime());
-        x1_RgTitleDisp(title);
-        result = x1_RgTitleGetResult(title);
-        _EndOfFrame();
+    {
+        X1StepFrame frame = X1_STEP_FRAME_INIT;
+
+        for (;;) {
+            _FrameBegin(&frame);
+            if (frame.tick) {
+                if (_IsEndOfMode() || result != 0) {
+                    break;
+                }
+                x1_RgTitlePassTime(title, x1_RgGetFrameTime());
+            }
+            x1_RgTitleDisp(title);
+            if (frame.tick) {
+                result = x1_RgTitleGetResult(title);
+            }
+            _EndOfFrame(&frame);
+        }
+        _FrameLeave();
     }
     x1_DisposeRgTitle(title);
     x1_RgFileSysDisposePrepares(x1_InstanceOfRgFileSys());
@@ -398,14 +449,25 @@ static int _SelectOneChar(RgBattleInit *init, int player) {
     case 0: x1_RgSelectAGWSSetMode(selector, 0); break;
     case 1: x1_RgSelectAGWSSetMode(selector, 1); break;
     }
-    while (!_IsEndOfMode()) {
-        result = x1_RgSelectAGWSIsEnd(selector);
-        if (result != 0) {
-            break;
+    {
+        X1StepFrame frame = X1_STEP_FRAME_INIT;
+
+        for (;;) {
+            _FrameBegin(&frame);
+            if (frame.tick) {
+                if (_IsEndOfMode()) {
+                    break;
+                }
+                result = x1_RgSelectAGWSIsEnd(selector);
+                if (result != 0) {
+                    break;
+                }
+                x1_RgSelectAGWSPassTime(selector, RG_FRAME_TIME);
+            }
+            x1_RgSelectAGWSDisp(selector);
+            _EndOfFrame(&frame);
         }
-        x1_RgSelectAGWSPassTime(selector, RG_FRAME_TIME);
-        x1_RgSelectAGWSDisp(selector);
-        _EndOfFrame();
+        _FrameLeave();
     }
     x1_XrgSleep();
     if (result == 1) {
@@ -604,14 +666,17 @@ static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info,
     float phaseTimer;
     unsigned int battlePhase;
     int simulateFrame;
-    int drawnOnce;
+    int logicFrames;
+    int hardModeShown;
+    X1StepFrame frame = X1_STEP_FRAME_INIT;
     int pauseController;
     int battleResult;
     int playTime;
     float damage;
     int modeEnded;
 
-    drawnOnce = 0;
+    logicFrames = 0;
+    hardModeShown = 0;
     pauseController = -1;
     if (battle == 0) {
         x1_assert_prog(x1_mainAssertBattleMgrNotNil, x1_mainSourcePath, 755);
@@ -624,160 +689,173 @@ static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info,
     _GameInfoSetDispLife(info, dispLife, -1);
     battleResult = 0;
     mode = x1_RgBattleMgrGetMode(battle);
-    while ((modeEnded = _IsEndOfMode()) == 0 && battlePhase != RG_BATTLE_PHASE_DONE) {
-        frameTime = x1_RgGetFrameTime();
-        phaseTimer -= frameTime;
-        simulateFrame = 1;
-        if (battlePhase < RG_BATTLE_PHASE_DONE) {
-            /* Each case sets the phase for the next frame. */
-            switch (battlePhase) {
-            case RG_BATTLE_PHASE_START:
-                battlePhase = RG_BATTLE_PHASE_ROUND_CALL;
-                _AnnSetRound(announce, info->activePlayer);
-                /* fallthrough */
-            case RG_BATTLE_PHASE_ROUND_CALL:
-                if (phaseTimer < 0.0f) {
-                    phaseTimer = RG_BATTLE_READY_TIME;
-                    battlePhase = RG_BATTLE_PHASE_READY;
-                    x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_READY);
-                }
-                break;
-            case RG_BATTLE_PHASE_READY:
-                if (phaseTimer < 0.0f) {
-                    battlePhase = RG_BATTLE_PHASE_FIGHT;
-                    x1_RgAnnounceDispInitTime(announce, RG_ANNOUNCE_FIGHT, 0.5f);
-                    x1_RgBattleMgrSetPlayerControl(battle, 1);
-                }
-                break;
-            case RG_BATTLE_PHASE_FIGHT:
-                battleResult = x1_RgBattleMgrGetResult(battle);
-                pauseController = _DoAnyOnePausing(mode);
-                if (pauseController >= 0) {
-                    battlePhase = RG_BATTLE_PHASE_PAUSED;
-                }
-                if (battleResult != 0) {
-                    int winner;
-
-                    x1_RgBattleMgrActivateTimer(battle, 0);
-                    phaseTimer = RG_BATTLE_RESULT_TIME;
-                    battlePhase = RG_BATTLE_PHASE_RESULT;
-                    winner = battleResult & RG_BATTLE_RESULT_WINNER_MASK;
-                    switch (winner) {
-                    default: _GameInfoEndOfBattle(info, -1, battle); break;
-                    case RG_BATTLE_RESULT_PLAYER1_WINS:
-                        _GameInfoEndOfBattle(info, 0, battle);
-                        _GameInfoSetDispLife(info, dispLife, 0);
-                        break;
-                    case RG_BATTLE_RESULT_PLAYER2_WINS:
-                        _GameInfoEndOfBattle(info, 1, battle);
-                        _GameInfoSetDispLife(info, dispLife, 1);
-                        break;
-                    }
-                }
-                break;
-            case RG_BATTLE_PHASE_RESULT:
-                _AnnSetResult(announce, battleResult, x1_RgBattleMgrGetMode(battle), phaseTimer);
-                if (!(phaseTimer >= 0.0f)) {
-                    int winner;
-
-                    x1_RgBattleMgrSetPlayerControl(battle, 0);
-                    winner = battleResult & RG_BATTLE_RESULT_WINNER_MASK;
-                    /* After the result banner, the mode picks the next step. */
-                    switch (mode) {
-                    case RG_BATTLE_MODE_PLAYER1_ONLY:
-                        if (winner == mode && _GameInfoIsPlayerGetGame(info, 0) != 0) {
-                            battlePhase = RG_BATTLE_PHASE_STAGE_CLEAR;
-                            playTime = _GameInfoGetCurrentPlayTime(info);
-                            damage = _GameInfoGetCurrentDamage(info);
-                            phaseTimer = RG_BATTLE_STAGE_CLEAR_TIME;
-                            x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_STAGE_CLEAR);
-                            x1_RgAnnounceSetStageClear(announce, playTime, damage);
-                        } else if (winner == RG_BATTLE_RESULT_PLAYER2_WINS && _GameInfoIsPlayerGetGame(info, 1) != 0) {
-                            phaseTimer = RG_BATTLE_GAME_OVER_TIME;
-                            battlePhase = RG_BATTLE_PHASE_GAME_OVER;
-                            x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_GAME_OVER);
-                        } else {
-                            battlePhase = RG_BATTLE_PHASE_DONE;
-                        }
-                        break;
-                    case RG_BATTLE_MODE_BOTH_HUMANS:
-                        if (_GameInfoIsEndOfGame(info) != 0) {
-                            x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_GAME_OVER);
-                            phaseTimer = RG_BATTLE_GAME_OVER_TIME;
-                            battlePhase = RG_BATTLE_PHASE_GAME_OVER;
-                        } else {
-                            battlePhase = RG_BATTLE_PHASE_DONE;
-                        }
-                        break;
-                    case RG_BATTLE_MODE_NO_HUMANS:
-                    case RG_BATTLE_MODE_PLAYER2_ONLY:
-                    default: battlePhase = RG_BATTLE_PHASE_DONE; break;
-                    }
-                }
-                break;
-            case RG_BATTLE_PHASE_GAME_OVER:
-                if (phaseTimer <= 0.0f) {
-                    battlePhase = RG_BATTLE_PHASE_DONE;
-                }
-                x1_XrgPadSetID(0);
-                if (x1_XrgPadIsStart() != 0) {
-                    battlePhase = RG_BATTLE_PHASE_DONE;
-                }
-                x1_XrgPadSetID(1);
-                if (x1_XrgPadIsStart() != 0) {
-                    battlePhase = RG_BATTLE_PHASE_DONE;
-                }
-                break;
-            case RG_BATTLE_PHASE_STAGE_CLEAR:
-                x1_XrgPadSetID(0);
-                if (phaseTimer <= 0.0f || x1_XrgPadIsStart() != 0) {
-                    if (_GameInfoGetStage(info) == 3) {
-                        phaseTimer = RG_BATTLE_GAME_CLEAR_TIME;
-                        battlePhase = RG_BATTLE_PHASE_GAME_CLEAR;
-                        x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_GAME_CLEAR);
-                        x1_RgAnnounceSetGameClear(announce, info->playTime, info->damage, RG_STAGE_COUNT);
-                    } else {
-                        battlePhase = RG_BATTLE_PHASE_DONE;
-                    }
-                }
-                if (difficulty != 0) {
-                    _disp_hardmode();
-                }
-                break;
-            case RG_BATTLE_PHASE_GAME_CLEAR:
-                x1_XrgPadSetID(0);
-                if (x1_XrgPadIsStart() != 0 || phaseTimer <= 0.0f) {
-                    battlePhase = RG_BATTLE_PHASE_DONE;
-                }
-                if (difficulty != 0) {
-                    _disp_hardmode();
-                }
-                break;
-            case RG_BATTLE_PHASE_PAUSED:
-                simulateFrame = 0;
-                if (_IsEndOfPause(pauseController) != 0) {
-                    battlePhase = RG_BATTLE_PHASE_FIGHT;
-                }
+    for (;;) {
+        _FrameBegin(&frame);
+        simulateFrame = 0;
+        if (frame.tick) {
+            if ((modeEnded = _IsEndOfMode()) != 0 || battlePhase == RG_BATTLE_PHASE_DONE) {
                 break;
             }
+            hardModeShown = 0;
+            frameTime = x1_RgGetFrameTime();
+            phaseTimer -= frameTime;
+            simulateFrame = 1;
+            if (battlePhase < RG_BATTLE_PHASE_DONE) {
+                /* Each case sets the phase for the next frame. */
+                switch (battlePhase) {
+                case RG_BATTLE_PHASE_START:
+                    battlePhase = RG_BATTLE_PHASE_ROUND_CALL;
+                    _AnnSetRound(announce, info->activePlayer);
+                    /* fallthrough */
+                case RG_BATTLE_PHASE_ROUND_CALL:
+                    if (phaseTimer < 0.0f) {
+                        phaseTimer = RG_BATTLE_READY_TIME;
+                        battlePhase = RG_BATTLE_PHASE_READY;
+                        x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_READY);
+                    }
+                    break;
+                case RG_BATTLE_PHASE_READY:
+                    if (phaseTimer < 0.0f) {
+                        battlePhase = RG_BATTLE_PHASE_FIGHT;
+                        x1_RgAnnounceDispInitTime(announce, RG_ANNOUNCE_FIGHT, 0.5f);
+                        x1_RgBattleMgrSetPlayerControl(battle, 1);
+                    }
+                    break;
+                case RG_BATTLE_PHASE_FIGHT:
+                    battleResult = x1_RgBattleMgrGetResult(battle);
+                    pauseController = _DoAnyOnePausing(mode);
+                    if (pauseController >= 0) {
+                        battlePhase = RG_BATTLE_PHASE_PAUSED;
+                    }
+                    if (battleResult != 0) {
+                        int winner;
+
+                        x1_RgBattleMgrActivateTimer(battle, 0);
+                        phaseTimer = RG_BATTLE_RESULT_TIME;
+                        battlePhase = RG_BATTLE_PHASE_RESULT;
+                        winner = battleResult & RG_BATTLE_RESULT_WINNER_MASK;
+                        switch (winner) {
+                        default: _GameInfoEndOfBattle(info, -1, battle); break;
+                        case RG_BATTLE_RESULT_PLAYER1_WINS:
+                            _GameInfoEndOfBattle(info, 0, battle);
+                            _GameInfoSetDispLife(info, dispLife, 0);
+                            break;
+                        case RG_BATTLE_RESULT_PLAYER2_WINS:
+                            _GameInfoEndOfBattle(info, 1, battle);
+                            _GameInfoSetDispLife(info, dispLife, 1);
+                            break;
+                        }
+                    }
+                    break;
+                case RG_BATTLE_PHASE_RESULT:
+                    _AnnSetResult(announce, battleResult, x1_RgBattleMgrGetMode(battle), phaseTimer);
+                    if (!(phaseTimer >= 0.0f)) {
+                        int winner;
+
+                        x1_RgBattleMgrSetPlayerControl(battle, 0);
+                        winner = battleResult & RG_BATTLE_RESULT_WINNER_MASK;
+                        /* After the result banner, the mode picks the next step. */
+                        switch (mode) {
+                        case RG_BATTLE_MODE_PLAYER1_ONLY:
+                            if (winner == mode && _GameInfoIsPlayerGetGame(info, 0) != 0) {
+                                battlePhase = RG_BATTLE_PHASE_STAGE_CLEAR;
+                                playTime = _GameInfoGetCurrentPlayTime(info);
+                                damage = _GameInfoGetCurrentDamage(info);
+                                phaseTimer = RG_BATTLE_STAGE_CLEAR_TIME;
+                                x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_STAGE_CLEAR);
+                                x1_RgAnnounceSetStageClear(announce, playTime, damage);
+                            } else if (winner == RG_BATTLE_RESULT_PLAYER2_WINS && _GameInfoIsPlayerGetGame(info, 1) != 0) {
+                                phaseTimer = RG_BATTLE_GAME_OVER_TIME;
+                                battlePhase = RG_BATTLE_PHASE_GAME_OVER;
+                                x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_GAME_OVER);
+                            } else {
+                                battlePhase = RG_BATTLE_PHASE_DONE;
+                            }
+                            break;
+                        case RG_BATTLE_MODE_BOTH_HUMANS:
+                            if (_GameInfoIsEndOfGame(info) != 0) {
+                                x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_GAME_OVER);
+                                phaseTimer = RG_BATTLE_GAME_OVER_TIME;
+                                battlePhase = RG_BATTLE_PHASE_GAME_OVER;
+                            } else {
+                                battlePhase = RG_BATTLE_PHASE_DONE;
+                            }
+                            break;
+                        case RG_BATTLE_MODE_NO_HUMANS:
+                        case RG_BATTLE_MODE_PLAYER2_ONLY:
+                        default: battlePhase = RG_BATTLE_PHASE_DONE; break;
+                        }
+                    }
+                    break;
+                case RG_BATTLE_PHASE_GAME_OVER:
+                    if (phaseTimer <= 0.0f) {
+                        battlePhase = RG_BATTLE_PHASE_DONE;
+                    }
+                    x1_XrgPadSetID(0);
+                    if (x1_XrgPadIsStart() != 0) {
+                        battlePhase = RG_BATTLE_PHASE_DONE;
+                    }
+                    x1_XrgPadSetID(1);
+                    if (x1_XrgPadIsStart() != 0) {
+                        battlePhase = RG_BATTLE_PHASE_DONE;
+                    }
+                    break;
+                case RG_BATTLE_PHASE_STAGE_CLEAR:
+                    x1_XrgPadSetID(0);
+                    if (phaseTimer <= 0.0f || x1_XrgPadIsStart() != 0) {
+                        if (_GameInfoGetStage(info) == 3) {
+                            phaseTimer = RG_BATTLE_GAME_CLEAR_TIME;
+                            battlePhase = RG_BATTLE_PHASE_GAME_CLEAR;
+                            x1_RgAnnounceDispInit(announce, RG_ANNOUNCE_GAME_CLEAR);
+                            x1_RgAnnounceSetGameClear(announce, info->playTime, info->damage, RG_STAGE_COUNT);
+                        } else {
+                            battlePhase = RG_BATTLE_PHASE_DONE;
+                        }
+                    }
+                    if (difficulty != 0) {
+                        _disp_hardmode();
+                        hardModeShown = 1;
+                    }
+                    break;
+                case RG_BATTLE_PHASE_GAME_CLEAR:
+                    x1_XrgPadSetID(0);
+                    if (x1_XrgPadIsStart() != 0 || phaseTimer <= 0.0f) {
+                        battlePhase = RG_BATTLE_PHASE_DONE;
+                    }
+                    if (difficulty != 0) {
+                        _disp_hardmode();
+                        hardModeShown = 1;
+                    }
+                    break;
+                case RG_BATTLE_PHASE_PAUSED:
+                    simulateFrame = 0;
+                    if (_IsEndOfPause(pauseController) != 0) {
+                        battlePhase = RG_BATTLE_PHASE_FIGHT;
+                    }
+                    break;
+                }
+            }
+            /* Simulate unless paused; the battle is drawn from the second logic frame on. */
+            if (simulateFrame != 0) {
+                x1_RgBattleMgrControl(battle);
+                x1_RgBattleMgrPassTime(battle, frameTime);
+                x1_RgAnnouncePassTime(announce, frameTime);
+            }
+            logicFrames++;
+        } else if (hardModeShown != 0) {
+            /* The text that the logic frame drew stays on the frames between. */
+            _disp_hardmode();
         }
-        /* Simulate unless paused; the battle is drawn from the second frame on. */
-        if (simulateFrame != 0) {
-            x1_RgBattleMgrControl(battle);
-            x1_RgBattleMgrPassTime(battle, frameTime);
-            x1_RgAnnouncePassTime(announce, frameTime);
-        }
-        if (drawnOnce != 0) {
+        if (logicFrames >= 2) {
             x1_RgBattleMgrDisp(battle);
-        } else {
-            drawnOnce = 1;
         }
         x1_RgAnnounceDisp(announce);
         if (battlePhase == RG_BATTLE_PHASE_PAUSED) {
             _DispPause();
         }
-        _EndOfFrame();
+        _EndOfFrame(&frame);
     }
+    _FrameLeave();
     x1_XrgSleep();
     x1_XrgSleep();
     x1_XrgSoundSystemStop();
@@ -938,11 +1016,24 @@ static void _Help(void) {
     done = 0;
     x1_RgFileSysPrepareFile(x1_InstanceOfRgFileSys(), x1_mainHelpFileName, "data\\nisimori\\");
     help = x1_CreateRgHelp();
-    while (!done && !_IsEndOfMode()) {
-        x1_RgHelpPassTime(help, x1_RgGetFrameTime());
-        x1_RgHelpDisp(help);
-        done = x1_RgHelpIsEnd(help);
-        _EndOfFrame();
+    {
+        X1StepFrame frame = X1_STEP_FRAME_INIT;
+
+        for (;;) {
+            _FrameBegin(&frame);
+            if (frame.tick) {
+                if (done || _IsEndOfMode()) {
+                    break;
+                }
+                x1_RgHelpPassTime(help, x1_RgGetFrameTime());
+            }
+            x1_RgHelpDisp(help);
+            if (frame.tick) {
+                done = x1_RgHelpIsEnd(help);
+            }
+            _EndOfFrame(&frame);
+        }
+        _FrameLeave();
     }
     x1_DisposeRgHelp(help);
     x1_RgFileSysDisposePrepares(x1_InstanceOfRgFileSys());

@@ -5,7 +5,9 @@
 #include "main/game_loop_state.h"
 #include "main/game_radar.h"
 #include "main/save_block.h"
+#include "main/step_loop.h"
 #include "main/twsys_init.h"
+#include "main/xgl_thread.h"
 #include "main/xgl_2.h"
 #include "x1_boot.h"
 #include "x1_field_screens.h"
@@ -107,6 +109,16 @@ static RadarOrigin radarOrigin;
 static int radarDrawn; /* the last logic frame drew the radar */
 
 static u8 ping;
+
+/* What a logic frame's call drew before, for the frames between logic frames: the fade before
+ * its step, the ring radius drawn by the call before, and the color cycle step the call before
+ * drew. The shown values are those at the part of the logic frame that the picture reached. */
+static int radarRateFrom;
+static int pingFrom;
+static int pingDrawn;
+static int radarShownRate;
+static int radarShownPing;
+static u32 cycleShown;
 
 /*
  * The picture of the radar texture through one palette: the window of the set's first block,
@@ -239,8 +251,13 @@ void x1_GameRadarDraw(RadarOrigin *origin) {
 
     /* The fade and the ring advance once per logic frame. A frame that starts none draws the
      * radar as the last logic frame left it. */
+    const float reached = x1_StepPhase + x1_Step.dt;
+
     radarOrigin = *origin;
     radarDrawn = 1;
+    if (radarAdvance) {
+        radarRateFrom = radarRate;
+    }
     if (!radarAdvance) {
         if (!radarRate)
             return;
@@ -260,7 +277,18 @@ void x1_GameRadarDraw(RadarOrigin *origin) {
         return;
     }
     memset(record, 0, sizeof(*record));
-    record->sprite_rgba = x1_screen_rgba(origin->red, origin->green, origin->blue, origin->alpha * radarRate >> 7);
+    radarShownRate = x1_StepBetween(radarRateFrom, radarRate, reached);
+    if (radarAdvance) {
+        /* The ring is drawn at the radius of this call and moves on after the draw: it ends
+         * the logic frame where the call before left off plus one step. */
+        pingFrom = pingDrawn;
+        pingDrawn = ping;
+    }
+    radarShownPing = (pingFrom <= pingDrawn || reached >= 1.0f) ? x1_StepBetween(pingFrom, pingDrawn, reached)
+                                                                : pingFrom;
+    cycleShown = (u32)x1_StepBetween(0, 0x10, reached) - 0x10;
+    record->sprite_rgba =
+        x1_screen_rgba(origin->red, origin->green, origin->blue, origin->alpha * radarShownRate >> 7);
     record->sprite_depth = origin->depth;
     xOrigin = origin->x * 16;
     yOrigin = origin->y * 16;
@@ -297,8 +325,8 @@ static void DrawRadarPing(RadarDrawRecord *record, int *origin) {
     xOrigin = origin[0] * 16 + 0x7478;
     yOrigin = origin[1] * 16 + 0x7677;
     do {
-        float innerRadius = x1_I2F(ping) * 0.5f;
-        float outerRadius = x1_I2F(ping + RADAR_PING_RING_WIDTH) * 0.5f;
+        float innerRadius = x1_I2F(radarShownPing) * 0.5f;
+        float outerRadius = x1_I2F(radarShownPing + RADAR_PING_RING_WIDTH) * 0.5f;
         float angle = x1_I2F(segment) * TWO_PI / 24.0f;
         float sine;
         float cosine;
@@ -313,7 +341,7 @@ static void DrawRadarPing(RadarDrawRecord *record, int *origin) {
         vertex++;
         record->ping_x[vertex] = xOrigin + x1_F2I(sine * outerRadius);
         record->ping_y[vertex] = yOrigin + x1_F2I(cosine * outerRadius);
-        record->ping_rgba[vertex] = x1_screen_rgba(96, 96, 128, radarRate >> 1);
+        record->ping_rgba[vertex] = x1_screen_rgba(96, 96, 128, radarShownRate >> 1);
         vertex++;
     } while (segment < RADAR_PING_SEGMENTS + 1);
     if (radarAdvance && !(x1_GameLoopState.flags & RADAR_GAME_FLAG_PING_STOPPED))
@@ -328,6 +356,8 @@ static void DrawRadarPing(RadarDrawRecord *record, int *origin) {
  */
 static void DrawRadarInfo(RadarDrawRecord *record, int *origin) {
     static u32 cnt;
+    /* The step the last logic frame drew, which the frames after it show again. */
+    static u32 cycleDrawn;
 
     u32 color[4];
     int point[4];
@@ -342,6 +372,9 @@ static void DrawRadarInfo(RadarDrawRecord *record, int *origin) {
     int absY;
     signed char actorType;
 
+    if (radarAdvance) {
+        cycleDrawn = cnt;
+    }
     xOrigin = origin[0] * 16 + 0x7498;
     yOrigin = origin[1] * 16 + 0x7680;
     /* Other actors inside the range box. */
@@ -362,7 +395,7 @@ static void DrawRadarInfo(RadarDrawRecord *record, int *origin) {
                             actorType = x1_enepc[actorIndex].action;
                             if (actorType == 6 || actorType == 10) {
                                 color[1] = 0;
-                                color[0] = cnt;
+                                color[0] = (cycleDrawn + cycleShown) & 0xFF;
                                 color[2] = 0;
                             } else {
                                 color[0] = 255;
@@ -396,7 +429,10 @@ static void DrawRadarInfo(RadarDrawRecord *record, int *origin) {
     point[2] = origin[2] + 3;
     point[3] = 0;
     DrawActorPoint(record, player->rotation.y, point, color);
-    cnt = (cnt + 0x10) & 0xFF;
+    /* The color cycle steps once per logic frame. */
+    if (radarAdvance) {
+        cnt = (cnt + 0x10) & 0xFF;
+    }
 }
 
 /*
@@ -413,7 +449,7 @@ static void DrawActorPoint(RadarDrawRecord *record, float angle, int *position, 
         return;
     }
     marker = &record->markers[record->marker_count++];
-    marker->rgba = x1_screen_rgba(color[0], color[1], color[2], color[3] * radarRate >> 7);
+    marker->rgba = x1_screen_rgba(color[0], color[1], color[2], color[3] * radarShownRate >> 7);
 
     position[0] -= x1_xglSin(angle) * 48.0f;
     position[1] -= x1_xglCos(angle) * 48.0f;

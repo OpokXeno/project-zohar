@@ -30,6 +30,12 @@ typedef struct RgDispGameInfo {
     float swayPhase;                 /* +0x5c */
     float pulsePhase;                /* +0x60 */
     unsigned char unmodeled_64[0x70 - 0x64];
+    /* The marker's values before the last logic frame, for pictures between two logic frames, and
+     * the jitter anchor that the logic frame chose while the host is confused. */
+    RgVector anchor;
+    float swayBefore;
+    float pulseBefore;
+    float alphaBefore;
 } RgDispGameInfo;
 
 /* Functions and data used by other translation units. */

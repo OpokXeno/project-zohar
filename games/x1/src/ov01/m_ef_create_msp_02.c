@@ -29,6 +29,7 @@
  *   circumPoint         the point the initial velocity is aimed at
  *   target              the missile's place, which homes in on the swinging emitter
  *   turn                the heading of target, turned a bounded step each frame
+ *   previousTurn        turn before the last step, for the pictures between two logic frames
  *   spread, angle       the swing of the emitter, redrawn every seventh frame
  *   cloudTexture        the de_cld01 and de_cld02 cloud pictures
  *   active, points, twist
@@ -47,6 +48,7 @@ typedef struct MSP02Work {
     Vector4 target;
     Vector4 previousTarget;
     Vector4 turn;
+    Vector4 previousTurn;
     float spread;
     float angle;
     MEfGsPacket drawPacket;
@@ -90,6 +92,7 @@ int x1_MEfCreate_MSP02(MEfObjRecord *self) {
     QuadwordCopy(&effect->target, &effect->spawnPoint);
     QuadwordCopy(&effect->previousTarget, &effect->spawnPoint);
     x1_MMathCalcAngle(&effect->turn, 0, &effect->velocity);
+    QuadwordCopy(&effect->previousTurn, &effect->turn);
     effect->spread = 0.2f;
     effect->angle = x1_MMathMakeRandom2PI();
     x1_MGsGPInit(&effect->drawPacket, 0, 0);
@@ -130,6 +133,7 @@ static void fnMSP02_PR000(void *self, void *workArea) {
         /* position.xyz += velocity.xyz, leaving position.w alone. */
         effect->position = x1_vec_add_xyz(effect->position, effect->velocity);
         QuadwordCopy(&effect->previousTarget, &effect->target);
+        QuadwordCopy(&effect->previousTurn, &effect->turn);
 
         /* Every seventh frame the emitter picks a new swing. */
         if (effect->frame % 7 == 0) {
@@ -222,22 +226,29 @@ static void fnMSP02_PR000(void *self, void *workArea) {
     }
 }
 
-/* Draws the model with the trail turn as orientation, scaled, while the effect is young. */
+/* Draws the model with the trail turn as orientation, scaled, while the effect is young. A
+ * picture between two logic frames shows the missile and its turn the part of the step that it
+ * reaches. */
 static void fnMSP02_DM000(void *self, void *workArea) {
     static const Vector4 scale = {0.05f, 0.05f, 0.22f, 1.0f};
     MSP02Work *effect = workArea;
     Vector4 angles;
+    Vector4 place;
     Matrix4 matrix;
+    float reached = x1_MEfShownReached();
 
     (void)self;
-    if (effect->frame < MSP02_FLIGHT_FRAMES) {
+    if (x1_MEfStepFrame(effect->frame) < MSP02_FLIGHT_FRAMES) {
         /* The draw orientation is the trail turn with a half-turn on Y. */
         QuadwordCopy(&angles, &effect->turn);
+        angles.x = x1_MEfShownBlend(effect->previousTurn.x, angles.x, reached);
+        angles.y = x1_MEfShownBlend(effect->previousTurn.y, angles.y, reached);
         angles.y += 3.14159274f;
+        x1_MEfShownPoint(&place, &effect->previousTarget, &effect->target, reached);
 
         x1_MMathRotateMatrixYX(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(effect->target, 1.0f));
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
 
         x1_MEfDrawModel(&matrix, (NmlModel *)effect->request.primary_image_data,
                         (const char *)effect->request.secondary_image_data);
@@ -264,6 +275,9 @@ static void fnMSP02_DP000(void *self, void *workArea) {
     MEfGsPacket *pk = &effect->drawPacket;
     Vector4 verts[4];
     ZrImage *texture;
+    Vector4 point;
+    unsigned int color[4];
+    float reached = x1_MEfShownReached();
     int i;
     int j;
 
@@ -273,9 +287,15 @@ static void fnMSP02_DP000(void *self, void *workArea) {
     for (i = 0; i < MSP02_TRAIL_SLOTS; i++) {
         if (effect->active[i] != 0) {
             texture = effect->cloudTexture[i < 6 ? 0 : 1];
+            x1_MEfShownTrailColor(color, coltbl_1_00A516B0, i, reached);
             for (j = 0; j < MSP02_TRAIL_POINTS; j++) {
-                x1_MEfMake4Vertex2(verts, &effect->points[i][j], sztbl_2_00A51750[i], effect->twist[i][j]);
-                x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A516B0[i], verts);
+                point = effect->points[i][j];
+                if (i == 0) {
+                    x1_MEfShownSlide(&point, &effect->points[0][j], &effect->previousTarget, &effect->target, reached);
+                }
+                x1_MEfMake4Vertex2(verts, &point, x1_MEfShownTrailSize(sztbl_2_00A51750, i, reached),
+                                   effect->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
         }
     }

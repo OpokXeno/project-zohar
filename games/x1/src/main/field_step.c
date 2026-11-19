@@ -204,19 +204,155 @@ static void stepFinish(StepRecord *record, Vector4 *position, Vector4 *rotation,
     record->state = STEP_IDLE;
 }
 
+/*
+ * Values that a script sets and the draw reads: the colour the map is drawn with (Stage.setColor)
+ * and the alpha of the movie (Movie.update). Both are only read when a picture is drawn. A logic
+ * frame that changes one shows it along the frame, from the value the frame found to the value it
+ * left, and the logical value is given back at the start of the next logic frame. A script that
+ * sets one of them once makes a cut, which then takes the length of one logic frame at most.
+ *
+ * The lights, the fog and the camera's own values are not here: the actors' lights are copied
+ * from the studio light and blend towards it on every piece, so a shown light would leak into the
+ * logical state, and the fog of a camera is switched on and off by a zero distance, which a
+ * slide through the values between would show as a flash of thick fog.
+ */
+#define VALUE_COMPONENTS 4 /* the map's red, green and blue, then the movie's alpha */
+#define VALUE_ALPHA 3
+
+typedef struct {
+    unsigned int serial;
+    int state; /* 0 idle, 1 begun, 2 shown */
+    float theta;
+    unsigned int live;
+    float start[VALUE_COMPONENTS];
+    float end[VALUE_COMPONENTS];
+    float shown[VALUE_COMPONENTS];
+} ValueRecord;
+
+static ValueRecord sValues;
+/* The movie's alpha, which the field loop names (x1_FieldStepMovieAlpha): the map code and its
+ * tests run without the movie layer. */
+static char *sMovieAlpha;
+
+void x1_FieldStepMovieAlpha(char *alpha) {
+    sMovieAlpha = alpha;
+}
+
+static float valueGet(int index) {
+    switch (index) {
+    case 0: return x1_GameLoopState.map_color.x;
+    case 1: return x1_GameLoopState.map_color.y;
+    case 2: return x1_GameLoopState.map_color.z;
+    default: return sMovieAlpha != 0 ? (float)(unsigned char)*sMovieAlpha : 0.0f;
+    }
+}
+
+static void valuePut(int index, float value) {
+    switch (index) {
+    case 0: x1_GameLoopState.map_color.x = value; break;
+    case 1: x1_GameLoopState.map_color.y = value; break;
+    case 2: x1_GameLoopState.map_color.z = value; break;
+    default:
+        if (sMovieAlpha != 0) {
+            *sMovieAlpha = (char)(unsigned char)(int)(value + 0.5f);
+        }
+        break;
+    }
+}
+
+static void valueBegin(void) {
+    int i;
+
+    if (sValues.state == 1 && sValues.serial == sStepSerial)
+        return;
+    sValues.state = 0;
+    if (!stepActive())
+        return;
+    sValues.state = 1;
+    sValues.serial = sStepSerial;
+    sValues.theta = x1_Step.dt;
+    for (i = 0; i < VALUE_COMPONENTS; i++)
+        sValues.start[i] = valueGet(i);
+}
+
+static void valueShow(void) {
+    int i;
+
+    if (sValues.state != 1 || sValues.serial != sStepSerial || !stepActive()) {
+        sValues.state = 0;
+        return;
+    }
+    sValues.live = 0;
+    for (i = 0; i < VALUE_COMPONENTS; i++) {
+        float end = valueGet(i);
+
+        if (stepSame(end, sValues.start[i]))
+            continue;
+        sValues.end[i] = end;
+        sValues.shown[i] = sValues.start[i] + (end - sValues.start[i]) * sValues.theta;
+        valuePut(i, sValues.shown[i]);
+        sValues.shown[i] = valueGet(i);
+        sValues.live |= 1u << i;
+    }
+    sValues.state = sValues.live != 0 ? 2 : 0;
+}
+
+static void valuePiece(void) {
+    int i;
+
+    if (sValues.state != 2)
+        return;
+    sValues.theta += x1_Step.dt;
+    if (sValues.theta > 1.0f)
+        sValues.theta = 1.0f;
+    for (i = 0; i < VALUE_COMPONENTS; i++) {
+        if (!(sValues.live & (1u << i)))
+            continue;
+        if (!stepSame(valueGet(i), sValues.shown[i])) {
+            sValues.live &= ~(1u << i);
+            continue;
+        }
+        valuePut(i, sValues.start[i] + (sValues.end[i] - sValues.start[i]) * sValues.theta);
+        sValues.shown[i] = valueGet(i);
+    }
+}
+
+static void valueFinish(void) {
+    int i;
+
+    if (sValues.state == 2) {
+        for (i = 0; i < VALUE_COMPONENTS; i++) {
+            if ((sValues.live & (1u << i)) && stepSame(valueGet(i), sValues.shown[i]))
+                valuePut(i, sValues.end[i]);
+        }
+    }
+    sValues.state = 0;
+}
+
 void x1_ActStepBegin(Actor *x1_actor) {
     stepBegin(&sActorStep[x1_actor->number], x1_actor->inUseId, &x1_actor->position, &x1_actor->rotation, &x1_actor->scale);
 }
 
+/* Begins the record of every actor and every map unit with the transform as the logic frame finds
+ * it, before anything of the frame (scripts, observers, hooks) has written to it. A move longer
+ * than jump in the logic frame counts as a placement and shows at once. */
 void x1_ActStepBeginAll(float jump) {
     int i;
 
+    valueBegin();
     for (i = 0; i < ACTOR_COUNT; i++) {
         if (x1_actor[i].inUseId == 0)
             continue;
         x1_ActStepBegin(&x1_actor[i]);
         if (sActorStep[i].state == STEP_BEGUN && sActorStep[i].serial == sStepSerial)
             sActorStep[i].jump = jump;
+    }
+    for (i = 0; i < MAP_UNIT_COUNT; i++) {
+        if (x1_MapUnit[i].serial < 0)
+            continue;
+        x1_UnitStepBegin(&x1_MapUnit[i]);
+        if (sUnitStep[i].state == STEP_BEGUN && sUnitStep[i].serial == sStepSerial)
+            sUnitStep[i].jump = jump;
     }
 }
 
@@ -234,6 +370,18 @@ void x1_ActStepMotion(Actor *x1_actor) {
     if (!stepBegun(record)) {
         x1_ACT_updateMotion(x1_actor);
         return;
+    }
+    /* A placement far from where the actor stood is not posed along a step either. */
+    if (record->jump > 0.0f) {
+        float dx = x1_actor->position.x - record->start[0];
+        float dy = x1_actor->position.y - record->start[1];
+        float dz = x1_actor->position.z - record->start[2];
+
+        if (dx * dx + dy * dy + dz * dz > record->jump * record->jump) {
+            record->state = STEP_IDLE;
+            x1_ACT_updateMotion(x1_actor);
+            return;
+        }
     }
     position = x1_actor->position;
     rotation = x1_actor->rotation;
@@ -257,6 +405,14 @@ void x1_ActStepShownPosition(Actor *x1_actor, Vector4 *out) {
     *out = x1_actor->position;
     if (!stepBegun(record))
         return;
+    if (record->jump > 0.0f) {
+        float dx = out->x - record->start[0];
+        float dy = out->y - record->start[1];
+        float dz = out->z - record->start[2];
+
+        if (dx * dx + dy * dy + dz * dz > record->jump * record->jump)
+            return;
+    }
     if (!stepSame(out->x, record->start[0]))
         out->x = stepAt(record, 0, out->x, record->theta);
     if (!stepSame(out->y, record->start[1]))
@@ -276,6 +432,7 @@ void x1_UnitStepMark(MapUnitRecord *unit) {
 void x1_FieldStepShow(void) {
     int i;
 
+    valueShow();
     for (i = 0; i < ACTOR_COUNT; i++)
         stepShow(&sActorStep[i], x1_actor[i].inUseId, &x1_actor[i].position, &x1_actor[i].rotation, &x1_actor[i].scale);
     for (i = 0; i < MAP_UNIT_COUNT; i++)
@@ -285,6 +442,7 @@ void x1_FieldStepShow(void) {
 void x1_FieldStepPiece(void) {
     int i;
 
+    valuePiece();
     for (i = 0; i < ACTOR_COUNT; i++)
         stepPiece(&sActorStep[i], &x1_actor[i].position, &x1_actor[i].rotation, &x1_actor[i].scale);
     for (i = 0; i < MAP_UNIT_COUNT; i++)
@@ -294,6 +452,7 @@ void x1_FieldStepPiece(void) {
 void x1_FieldStepTick(void) {
     int i;
 
+    valueFinish();
     for (i = 0; i < ACTOR_COUNT; i++)
         stepFinish(&sActorStep[i], &x1_actor[i].position, &x1_actor[i].rotation, &x1_actor[i].scale);
     for (i = 0; i < MAP_UNIT_COUNT; i++)

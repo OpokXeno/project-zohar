@@ -328,6 +328,10 @@ extern void *x1_dataUnitOrgGet(int chrNo);
 extern void x1_endPrintDirectRibbon(SeisanRibbonData *ribbon);
 
 void x1_SeisanFadeMain(void);
+/* Drawing between logic frames (see x1_SeisanDispReached in seisan_count_init1.c). */
+void x1_SeisanDispReached(float reached);
+int x1_SeisanDrawable(void);
+void x1_SeisanDrawAgain(float reached);
 extern void x1_eSpriteSet(void *sprite, short spriteId);
 extern void x1_eSpriteMain(void *sprite);
 void x1_SeisanCountMain(int mode);

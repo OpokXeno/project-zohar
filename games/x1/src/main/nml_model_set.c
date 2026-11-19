@@ -286,6 +286,9 @@ static int s_nFadeDoit = 0;
 
 static int s_nPause = 0;
 
+static float nmlStepReached(void);
+void x1_nmlFilterSetLater(float later);
+
 static int s_nMenu = 0;
 
 static int s_nFrameLockOff = 0;
@@ -2427,6 +2430,8 @@ static void nml_emit_filter(LayoutStore *layout, int count) {
         return;
     }
     nml_filter_on_picture();
+    /* The grid swings by logic frames: a picture short of the end of one shows an earlier phase. */
+    x1_nmlFilterSetLater(s_nPause == 0 ? 1.0f - nmlStepReached() : 0.0f);
     x1_nmlFilterSetPacket(layout, count);
 }
 
@@ -4489,7 +4494,8 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
                 int partId = block->partId;
                 int index;
                 int divisor;
-                int phase;
+                float phase;
+                float later = s_nPause == 0 ? 1.0f - nmlStepReached() : 0.0f;
 
                 for (index = 0; index < s_nShapeNum; ++index) {
                     if (s_aShapeId[index] == partId) {
@@ -4500,7 +4506,15 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
 
                 if (partId >= 0 && s_nShapeNum < NML_SHAPE_MAX) {
                     divisor = s_aShapeMathPara[(int)block->shapeMathParameter];
-                    phase = s_nCount & (divisor - 1);
+                    phase = (float)(s_nCount & (divisor - 1));
+                    /* The count is one of logic frames: a picture short of the end of one shows the
+                     * phase a part earlier, wrapping at the divisor. */
+                    if (later != 0.0f) {
+                        phase -= later;
+                        if (phase < 0.0f) {
+                            phase += (float)divisor;
+                        }
+                    }
                     switch (block->shapeMode) {
                     case 0: {
                         int halfDivisor = divisor >> 1;
@@ -4508,12 +4522,12 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
 
                         s_aShapeId[s_nShapeNum] = partId;
                         weightEntry = &s_aShapeWeight[s_nShapeNum];
-                        *weightEntry = (float)(phase >= halfDivisor ? divisor - phase : phase) / (float)halfDivisor *
+                        *weightEntry = (phase >= (float)halfDivisor ? (float)divisor - phase : phase) / (float)halfDivisor *
                                        (float)block->shapeWeight;
                         break;
                     }
                     case 1: {
-                        float phaseFraction = (float)phase / (float)divisor;
+                        float phaseFraction = phase / (float)divisor;
 
                         s_aShapeId[s_nShapeNum] = partId;
                         s_aShapeWeight[s_nShapeNum] = phaseFraction * (float)block->shapeWeight;

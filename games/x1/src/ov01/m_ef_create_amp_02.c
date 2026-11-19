@@ -154,14 +154,18 @@ static void fnAMP02_DM000(void *self, void *workArea) {
     static const Vector4 scale = {0.08f, 0.08f, 0.25f, 1.0f};
     Amp02Work *work = workArea;
     Vector4 angles;
+    Vector4 place;
     Matrix4 matrix;
+    float reached = x1_MEfShownReached();
 
     (void)self;
-    if (work->frame < AMP02_DRAW_FRAME) {
+    if (x1_MEfStepFrame(work->frame) < AMP02_DRAW_FRAME) {
         x1_MEfCalcAngle(&angles, &work->position, &work->previous_position);
         x1_MMathRotateMatrixYX(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
+        /* The heading is that of the whole step, the place the part of it that the picture reaches. */
+        x1_MEfShownPoint(&place, &work->previous_position, &work->position, reached);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }
@@ -187,6 +191,9 @@ static void fnAMP02_DP000(void *self, void *workArea) {
     MEfGsPacket *pk = &work->packet;
     Vector4 verts[4];
     ZrImage *texture;
+    Vector4 point;
+    unsigned int color[4];
+    float reached = x1_MEfShownReached();
     int i;
     int j;
 
@@ -196,9 +203,15 @@ static void fnAMP02_DP000(void *self, void *workArea) {
     for (i = 0; i < AMP02_TRAIL_SLOTS; i++) {
         if (work->active[i] != 0) {
             texture = work->cloudTexture[i < 6 ? 0 : 1];
+            x1_MEfShownTrailColor(color, coltbl_1_00A515B0, i, reached);
             for (j = 0; j < AMP02_TRAIL_POINTS; j++) {
-                x1_MEfMake4Vertex2(verts, &work->points[i][j], sztbl_2_00A51650[i], work->twist[i][j]);
-                x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A515B0[i], verts);
+                point = work->points[i][j];
+                if (i == 0) {
+                    x1_MEfShownSlide(&point, &work->points[0][j], &work->previous_position, &work->position, reached);
+                }
+                x1_MEfMake4Vertex2(verts, &point, x1_MEfShownTrailSize(sztbl_2_00A51650, i, reached),
+                                   work->twist[i][j]);
+                x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
         }
     }
