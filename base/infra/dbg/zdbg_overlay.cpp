@@ -107,6 +107,7 @@ struct ZdbgOverlay {
     bool marks = true;          /* the problems' notice and mark may be drawn (zdbg_overlay_set_marks) */
 
     int picture[4] = {0, 0, 0, 0}; /* the game picture's rectangle in the window, width 0 for the whole */
+    int picture_units = ZR_GAME_WIDTH; /* the picture's width in drawing units */
     bool pick_press = false;       /* the left button went down for the pick tool: its release is taken too */
 
     std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
@@ -618,6 +619,10 @@ void zdbg_overlay_set_picture_rect(ZdbgOverlay *o, int x, int y, int width, int 
     o->picture[3] = height;
 }
 
+void zdbg_overlay_set_picture_width(ZdbgOverlay *o, int units) {
+    o->picture_units = units > ZR_GAME_WIDTH ? units : ZR_GAME_WIDTH;
+}
+
 bool zdbg_overlay_takes_input(const ZdbgOverlay *o) {
     if (o->page_open || o->single)
         return true;
@@ -659,7 +664,7 @@ bool mouse_on_picture(const ZdbgOverlay *o, float *x, float *y) {
     }
     if (!(pw > 0 && ph > 0) || mx < px || my < py || mx >= px + pw || my >= py + ph)
         return false;
-    *x = (mx - px) * ZR_GAME_WIDTH / pw;
+    *x = (mx - px) * static_cast<float>(o->picture_units) / pw;
     *y = (my - py) * ZR_GAME_HEIGHT / ph;
     return true;
 }

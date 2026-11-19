@@ -42,6 +42,8 @@ struct DisplayOptions {
     ZcfgOption *frame_rate = nullptr;      /* DISPLAY_FRAME_RATE_ */
     ZcfgOption *scale = nullptr;           /* ZR_SCALE_ FIT, INTEGER, STRETCH */
     ZcfgOption *integer_aspect = nullptr;  /* ZR_ASPECT_ */
+    ZcfgOption *aspect = nullptr;          /* the picture's shape, an index of the list of video.aspect */
+    ZcfgOption *interface_width = nullptr; /* 0 the middle 16:9, 1 the picture's edges */
     ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
     ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
     ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */

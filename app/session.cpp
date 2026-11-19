@@ -478,6 +478,7 @@ void set_picture_rect(Session *s) {
     int x = 0, y = 0, width = 0, height = 0;
     zr_context_picture_rect(s->render, &x, &y, &width, &height);
     zdbg_overlay_set_picture_rect(s->overlay, x, y, width, height);
+    zdbg_overlay_set_picture_width(s->overlay, zr_context_picture_width(s->render));
 }
 
 /* Builds the overlay and gives it to the renderer, with the world drawing's geometry that the

@@ -25,6 +25,12 @@ const int kFrameRateValues[] = {30, 60, 75, 90, 120, 144, 165, 180, 200, 240};
 static_assert(sizeof(kFrameRates) / sizeof(kFrameRates[0]) == DISPLAY_FRAME_RATE_COUNT, "one name per value");
 const char *const kScaleModes[] = {"fit", "integer", "square-pixels", "stretch"};
 const char *const kIntegerAspects[] = {"4:3", "square", "640x448", "whole-pair"};
+/* The shapes of video.aspect and their proportions. 21:9 is the 64:27 of the displays sold under
+ * that name. */
+const char *const kPictureAspects[] = {"4:3", "16:10", "16:9", "21:9", "32:9"};
+const int kPictureAspectX[] = {4, 16, 16, 64, 32};
+const int kPictureAspectY[] = {3, 10, 9, 27, 9};
+const char *const kInterfaceWidths[] = {"16:9", "picture"};
 const char *const kFilters[] = {"nearest", "linear", "sharp"};
 const char *const kLineBlends[] = {"game", "off", "on"};
 const char *const kVertexStages[] = {"precise", "fast", "very_fast", "compare"};
@@ -142,6 +148,18 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "taken as 640 x 448 first, then one whole factor. whole-pair: whole factors in each direction nearest to "
         "640 x 448 proportions, so every pixel is a block of whole size. A window too small for a factor of 1 gets "
         "the fit picture.");
+    restart.description_key = "settings.video.aspect";
+    o->aspect = describe(
+        zcfg_register_enum(r, "video.aspect", 0, kPictureAspects, 5, &restart),
+        "The shape of the game's picture. 4:3: the original picture. 16:10, 16:9, 21:9, 32:9: a wider picture "
+        "with the same lines: the scene shows more to its sides and nothing is stretched. The interface is laid "
+        "out for the wider picture, and movies and still pictures keep their own shape in the middle. A window "
+        "of another shape gets black bars. Applies when the game is started again.");
+    now.description_key = "settings.video.interface_width";
+    o->interface_width = describe(
+        zcfg_register_enum(r, "video.interface_width", 0, kInterfaceWidths, 2, &now),
+        "Where the interface's edge elements lie in a picture wider than 16:9. 16:9: within the middle 16:9 of "
+        "the picture. picture: at the picture's own edges. Applies at the next frame.");
     now.description_key = "settings.video.filter";
     o->filter = describe(zcfg_register_enum(r, "video.filter", ZR_PRESENT_NEAREST, kFilters, 3, &now),
                          "How the picture is resampled to its size in the window. linear: smooth, near the softness "
@@ -287,6 +305,9 @@ void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc) {
     desc->y = desc->positioned ? y : 0;
 }
 
+/* The value of video.aspect that the running session took, -1 before it has. */
+static int sSessionShape = -1;
+
 ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate_millihertz, bool step) {
     ZrPresentOptions p = {};
     p.scale_mode = zcfg_get_int(o.scale);
@@ -294,6 +315,16 @@ ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate
     p.vsync = step ? ZR_VSYNC_OFF : zcfg_get_int(o.vsync);
     p.integer_aspect = zcfg_get_int(o.integer_aspect);
     p.line_blend = zcfg_get_int(o.line_blend);
+    if (o.aspect) {
+        /* The game lays its cameras and its picture out for the shape once, at its start. */
+        if (sSessionShape < 0)
+            sSessionShape = zcfg_get_int(o.aspect);
+        const int shape = sSessionShape;
+        if (shape > 0 && shape < 5)
+            p.picture_width = zr_picture_width_for(kPictureAspectX[shape], kPictureAspectY[shape]);
+    }
+    if (o.interface_width && zcfg_get_int(o.interface_width) == 0)
+        p.interface_width = zr_picture_width_for(16, 9);
     if (!step && zcfg_get_bool(o.frame_limiter))
         display_field_period(field_rate_millihertz, zcfg_get_int(o.field_rate), &p.limit_period_num,
                              &p.limit_period_den);
@@ -546,7 +577,9 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     d->fields_per_frame = fields_per_frame > 0 ? fields_per_frame : 2;
     d->step = step;
     d->log = log;
-    for (ZcfgOption *option : {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend})
+    sSessionShape = -1;
+    for (ZcfgOption *option :
+         {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend, o.aspect, o.interface_width})
         zcfg_on_change(option, apply_present, d);
     zcfg_on_change(o.field_rate, apply_rate, d);
     if (o.frame_rate) {

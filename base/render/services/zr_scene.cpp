@@ -3573,7 +3573,10 @@ static bool view_depth_of(const ZrViewParams &view, ZrSceneViewDepth *out) {
     out->camera = camera;
     /* The visible window: the clip volume's x and y within 1 / guard, through the screen scale
      * and offset, less the drawing origin. */
-    float box[4] = {0.0f, 0.0f, static_cast<float>(ZR_GAME_WIDTH), static_cast<float>(ZR_GAME_HEIGHT)};
+    /* The picture lies centred in the drawing space of 4096 units, so its width follows from
+     * the drawing coordinate of its left edge: ZR_GAME_WIDTH for the original's 1792. */
+    const float picture_width = std::max(static_cast<float>(ZR_GAME_WIDTH), 2.0f * (2048.0f - view.draw_origin[0]));
+    float box[4] = {0.0f, 0.0f, picture_width, static_cast<float>(ZR_GAME_HEIGHT)};
     for (int axis = 0; axis < 2; axis++) {
         const float half = std::fabs(view.screen_scale[axis]) / camera.guard;
         const float centre = view.screen_offset[axis] - view.draw_origin[axis];

@@ -378,10 +378,11 @@ int run_at(void *, const int *values, const char *const *, char *result, size_t 
             zstr_format(result, size, "pick.done.outside", nullptr, 0);
             return Z_ERROR_RANGE;
         }
-        x = (x - static_cast<float>(px) + 0.5f) * ZR_GAME_WIDTH / static_cast<float>(pw);
+        x = (x - static_cast<float>(px) + 0.5f) * static_cast<float>(zr_context_picture_width(g.render)) /
+            static_cast<float>(pw);
         y = (y - static_cast<float>(py) + 0.5f) * ZR_GAME_HEIGHT / static_cast<float>(ph);
     }
-    if (x < 0 || y < 0 || x >= ZR_GAME_WIDTH || y >= ZR_GAME_HEIGHT) {
+    if (x < 0 || y < 0 || x >= (g.render ? zr_context_picture_width(g.render) : ZR_GAME_WIDTH) || y >= ZR_GAME_HEIGHT) {
         zstr_format(result, size, "pick.done.outside", nullptr, 0);
         return Z_ERROR_RANGE;
     }
@@ -539,7 +540,7 @@ bool zdbg_pick_hover_wanted(void) {
 }
 
 void zdbg_pick_hover(float x, float y) {
-    if (x < 0 || y < 0 || x >= ZR_GAME_WIDTH || y >= ZR_GAME_HEIGHT) {
+    if (x < 0 || y < 0 || x >= (g.render ? zr_context_picture_width(g.render) : ZR_GAME_WIDTH) || y >= ZR_GAME_HEIGHT) {
         g.hover_x = g.hover_y = -1;
         g.hover_text.clear();
         g.hover_asked = false;

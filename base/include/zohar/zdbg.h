@@ -66,6 +66,8 @@ int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size);
 /* The rectangle of the window, in pixels, that the game picture takes: the layers of the world
  * drawing (zdbg_world.h) are fitted to it. Without it they are fitted to the whole window. */
 void zdbg_overlay_set_picture_rect(ZdbgOverlay *o, int x, int y, int width, int height);
+/* The picture's width in drawing units, for the pointer's place in the picture: ZR_GAME_WIDTH or more. */
+void zdbg_overlay_set_picture_width(ZdbgOverlay *o, int units);
 /* Hands an event to the overlay. Returns true when the overlay used it and the game must not. */
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event);
 /* Builds this frame's overlay. The list stays valid until the next call. Null when hidden. */

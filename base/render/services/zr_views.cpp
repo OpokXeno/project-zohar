@@ -76,6 +76,8 @@ struct State {
     ZrGpuDevice *gpu = nullptr;
     /* The game target's size, which the views' targets take (set_size). */
     int width = ZR_GAME_WIDTH, height = ZR_GAME_HEIGHT;
+    /* The width of the game target's drawing space (the picture's width). */
+    int space = ZR_GAME_WIDTH;
     std::atomic<int> level{kNone};
     /* Executed frames still to keep with every view off (zr_views_keep_frames). */
     std::atomic<int> lease{0};
@@ -176,10 +178,10 @@ namespace {
 /* A target of the views at the game target's size, with the game's drawing space. */
 ZrGpuTexture *view_target(State &s, ZrGpuTexture *&t, int format, int usage) {
     if (!t) {
-        const bool original = s.width == ZR_GAME_WIDTH && s.height == ZR_GAME_HEIGHT;
+        const bool original = s.width == s.space && s.height == ZR_GAME_HEIGHT;
         t = original ? zr_gpu_texture_create(s.gpu, s.width, s.height, format, usage)
                      : zr_gpu_texture_try_create(s.gpu, s.width, s.height, format, usage);
-        zr_gpu_texture_set_space(t, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+        zr_gpu_texture_set_space(t, s.space, ZR_GAME_HEIGHT);
     }
     return t;
 }
@@ -202,7 +204,7 @@ bool targets_ready(State &s) {
 
 /* The pixel of the views' targets that shows the picture pixel (x, y). */
 size_t pixel_at(const State &s, int x, int y) {
-    const int tx = zr_target_pixel(x, ZR_GAME_WIDTH, s.width), ty = zr_target_pixel(y, ZR_GAME_HEIGHT, s.height);
+    const int tx = zr_target_pixel(x, s.space, s.width), ty = zr_target_pixel(y, ZR_GAME_HEIGHT, s.height);
     return (static_cast<size_t>(ty) * static_cast<size_t>(s.width) + static_cast<size_t>(tx)) * 4;
 }
 
@@ -220,8 +222,8 @@ Kept *begin_keep(State *s) {
     return &k;
 }
 
-void set_size(State *s, int width, int height) {
-    if (!s || (width == s->width && height == s->height))
+void set_size(State *s, int width, int height, int space) {
+    if (!s || (width == s->width && height == s->height && space == s->space))
         return;
     std::lock_guard<std::mutex> lock(s->kept_mutex);
     for (ZrGpuTexture **t : {&s->start, &s->work, &s->out, &s->depth, &s->compose, &s->pick_ids, &s->pick_depth,
@@ -1367,7 +1369,7 @@ int zr_views_pick(ZrContext *c, int x, int y, ZrViewPick *out) {
     zr_views::State *s = zr_frame_views(c);
     if (!s)
         return Z_ERROR_UNSUPPORTED;
-    if (x < 0 || y < 0 || x >= ZR_GAME_WIDTH || y >= ZR_GAME_HEIGHT)
+    if (x < 0 || y < 0 || x >= s->space || y >= ZR_GAME_HEIGHT)
         return Z_ERROR_RANGE;
     /* The executing thread is idle after this, and no frame comes before the caller returns. */
     zr_context_finish(c);

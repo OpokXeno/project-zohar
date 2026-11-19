@@ -312,7 +312,7 @@ static bool run_backend(const std::string &backend) {
     for (int lines : sizes)
         check_size(lines, image);
     /* Sizes that are not of the list: a window of odd proportions with the picture stretched. */
-    ZrPresentOptions present = {ZR_SCALE_STRETCH, ZR_PRESENT_LINEAR, ZR_VSYNC_OFF, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0};
+    ZrPresentOptions present = {ZR_SCALE_STRETCH, ZR_PRESENT_LINEAR, ZR_VSYNC_OFF, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
     zr_context_set_present(ctx, &present);
     zr_context_resize(ctx, 1001, 777);
     zr_context_set_resolution(ctx, ZR_RESOLUTION_WINDOW, ZR_RESOLUTION_WINDOW);

@@ -267,16 +267,21 @@ void x1_xglRenderDrawEnvMove(void) {}
 
 /* Sets the default display settings for the current resolution, with the second circuit
  * copied from the first and the display switched off. */
+/* The width of the selected row of the resolution table. */
+static int sResoTableWidth = 512;
+
 static void xglRenderDispEnvInit(void) {
     int dots_per_pixel;
 
     memset(&x1_DispEnv, 0, sizeof(x1_DispEnv));
-    dots_per_pixel = (RENDER_DISPLAY_DOTS + x1_sRender.reso.frame_width - 1) / x1_sRender.reso.frame_width;
+    /* The dots of a pixel are those of the resolution's own width: a wider picture has more
+     * pixels of the same shape, not wider ones. */
+    dots_per_pixel = (RENDER_DISPLAY_DOTS + sResoTableWidth - 1) / sResoTableWidth;
     x1_DispEnv.display1.field.dx = RENDER_DISPLAY_X;
     x1_DispEnv.display1.field.dy = RENDER_DISPLAY_Y;
     x1_DispEnv.display1.field.magh = dots_per_pixel - 1;
     x1_DispEnv.display1.field.magv = 0;
-    x1_DispEnv.display1.field.dw = x1_sRender.reso.frame_width * dots_per_pixel - 1;
+    x1_DispEnv.display1.field.dw = sResoTableWidth * dots_per_pixel - 1;
     x1_DispEnv.display1.field.dh = x1_sRender.reso.frame_height - 1;
     x1_DispEnv.pmode.en2 = 0;
     x1_DispEnv.dispfb2.value = x1_DispEnv.dispfb1.value;
@@ -409,6 +414,11 @@ void x1_xglRenderSetReso(int resolution) {
     const XglRenderVram *vram = &asVramBase[resolution];
 
     x1_sRender.reso = asDispReso[resolution];
+    sResoTableWidth = x1_sRender.reso.frame_width;
+    /* A picture wider than the original's takes its width: the cameras read it from here. */
+    if (resolution == RENDER_RESO_512) {
+        x1_sRender.reso.frame_width = (u16)x1_frame_picture_width();
+    }
     x1_sRender.depth_base = vram->depth_base;
     memcpy(x1_sRender.unmodeled_0a, vram->unmodeled_0a, sizeof(x1_sRender.unmodeled_0a));
     x1_sRender.width = vram->width;
@@ -543,7 +553,10 @@ void x1_xglRenderGlobalFadeSet(float red, float green, float blue, float alpha) 
 /* The two corners of a sprite over the whole picture, with the given colour and depth. */
 static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
     memset(corners, 0, 2 * sizeof(corners[0]));
-    corners[1].x = x1_sRender.reso.frame_width << 4;
+    /* From the left edge of the picture to its right one, in the coordinates of the original's
+     * picture, which lies in the middle of a wider one. */
+    corners[0].x = -(x1_frame_picture_extend() << 4);
+    corners[1].x = (sResoTableWidth + x1_frame_picture_extend()) << 4;
     corners[1].y = x1_sRender.reso.frame_height << 4;
     corners[0].z = corners[1].z = z;
     corners[0].rgba = corners[1].rgba = rgba;

@@ -87,6 +87,16 @@ static ZrFrame *frame_if_drawing(void) {
     return session != 0 && session->render != 0 ? x1_frame_current() : 0;
 }
 
+int x1_frame_picture_width(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    return session != 0 && session->render != 0 ? zr_context_picture_width(session->render) : ZR_GAME_WIDTH;
+}
+
+int x1_frame_picture_extend(void) {
+    return (x1_frame_picture_width() - ZR_GAME_WIDTH) / 2;
+}
+
 void x1_frame_layer_begin(int layer) {
     zr_frame_layer_begin(frame_if_drawing(), layer);
 }

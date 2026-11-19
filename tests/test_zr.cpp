@@ -293,7 +293,7 @@ int main(int argc, char **argv) {
     {
         int x, y, w, h;
         ZrPresentOptions options = {
-            ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0};
+            ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
         zr_context_set_present(ctx, &options);
         zr_context_picture_rect(ctx, &x, &y, &w, &h);
         ZTEST_CHECK(x == 240 && y == 0 && w == 1440 && h == 1080);

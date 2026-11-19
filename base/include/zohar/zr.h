@@ -91,9 +91,36 @@ typedef struct ZrState {
     uint8_t fog;
     uint8_t fog_color[3];
     uint8_t scissor_enable;
+    /* Where a 2D draw of this state lies across a picture wider than the original's (ZR_ANCHOR_,
+     * see zr_context_set_present). Without effect on the original picture. */
+    uint8_t anchor;
     int16_t scissor[4]; /* x, y, width, height in pixels */
     ZrTextureRef texture;
 } ZrState;
+
+/* Placement of 2D draws across a wider picture. The picture keeps its lines and the shape of its
+ * pixels and grows to the sides: the original's ZR_GAME_WIDTH units lie in its middle and it
+ * runs E units further on each side. Coordinates stay those of the original picture, and the
+ * anchor of the state says where they lie:
+ *   ZR_ANCHOR_CENTRE  as given, in the middle (the default)
+ *   ZR_ANCHOR_LEFT    as far from the left edge as from the original picture's left edge
+ *   ZR_ANCHOR_RIGHT   the same for the right edge
+ *   ZR_ANCHOR_SPAN    each vertex by its side: left of the original's middle as LEFT, right of it
+ *                     as RIGHT, so a bar across the original picture runs across the wide one
+ *   ZR_ANCHOR_FILL    scaled about the middle so the original's width covers the whole picture:
+ *                     for what covers the screen and has no shape to distort (a fade, a fill)
+ *   ZR_ANCHOR_PICTURE the coordinates are those of the wide picture itself, 0 at its left edge:
+ *                     for a caller that works from the picture's own width (a camera's window)
+ * LEFT, RIGHT and SPAN go as far as the interface width of the present options allows. The
+ * scissor of the state is placed by the same rule. */
+enum {
+    ZR_ANCHOR_CENTRE = 0,
+    ZR_ANCHOR_LEFT = 1,
+    ZR_ANCHOR_RIGHT = 2,
+    ZR_ANCHOR_SPAN = 3,
+    ZR_ANCHOR_FILL = 4,
+    ZR_ANCHOR_PICTURE = 5
+};
 
 /* A state with the original's reset values: opaque, no tests, everything written. */
 void zr_state_default(ZrState *state);
@@ -148,7 +175,26 @@ typedef struct ZrPresentOptions {
     /* Frame limiter: presents are spaced by at least this period, num / den nanoseconds, on a
      * schedule that does not drift (zp_pace.h). den 0 for no limit. */
     uint64_t limit_period_num, limit_period_den;
+    /* The picture's width in drawing units: 0 or ZR_GAME_WIDTH for the original picture, more
+     * for a wider one (the same lines, the same pixel shape, more to the sides). Even values. */
+    int picture_width;
+    /* The width that the edge anchors of the 2D draws use, in drawing units: 0 for the
+     * picture's own, less to keep the interface within the middle of a very wide picture. */
+    int interface_width;
 } ZrPresentOptions;
+/* The picture width in drawing units for a display of the proportions x : y, an even value not
+ * below ZR_GAME_WIDTH: ZR_GAME_WIDTH for 4 : 3, 682 for 16 : 9. */
+int zr_picture_width_for(int aspect_x, int aspect_y);
+/* The width of the picture of the frames begun now, and of a frame. */
+int zr_context_picture_width(ZrContext *c);
+int zr_frame_picture_width(const ZrFrame *f);
+/* How far the picture of a frame runs beyond the original's on each side, in drawing units. */
+int zr_frame_picture_extend(const ZrFrame *f);
+/* zr_present_rect for a picture of the given width. */
+void zr_present_rect_wide(int window_width, int window_height, int scale_mode, int integer_aspect, int picture_width,
+                          int out[4]);
+/* zr_resolution_for_lines for a picture of the given width. */
+void zr_resolution_for_picture(int lines, int picture_width, int *width, int *height);
 /* The rectangle of a window of the given size that the picture takes: out gets x, y, width
  * and height. For tests and the input mapping of tools. */
 void zr_present_rect(int window_width, int window_height, int scale_mode, int integer_aspect, int out[4]);

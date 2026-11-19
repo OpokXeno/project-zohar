@@ -163,6 +163,12 @@ struct ZrFrame {
     int aux_target_width = 0, aux_target_height = 0;
     /* The game target's size for this frame (the internal resolution when the frame began). */
     int width = ZR_GAME_WIDTH, height = ZR_GAME_HEIGHT;
+    /* The width of the game target's drawing space for this frame (the picture's width), how far
+     * it runs beyond the original's on each side, and how far the edge anchors go. */
+    int space_width = ZR_GAME_WIDTH, extend = 0, edge = 0;
+    /* The state as the caller gave it: the frame's state has its scissor placed. */
+    ZrState given_state;
+    bool given_valid = false;
     /* What the scene service keeps with the frame (zr_scene.h). */
     void *scene = nullptr;
     void (*scene_destroy)(void *) = nullptr;
@@ -239,6 +245,8 @@ struct ZrContext {
     /* The game target's size now (render side), the choice of zr_context_set_resolution and the
      * size that could not be made (not tried again until the choice changes), under options_mutex. */
     int target_width = ZR_GAME_WIDTH, target_height = ZR_GAME_HEIGHT;
+    /* The width of the targets' drawing space (render side). */
+    int space_width = ZR_GAME_WIDTH;
     int resolution_width = 0, resolution_height = 0;
     int failed_width = 0, failed_height = 0;
     int limited_width = 0, limited_height = 0; /* the last size reduced by the limit, logged once */
@@ -265,7 +273,7 @@ struct ZrContext {
     uint64_t last_present_ns = 0;
 
     std::mutex options_mutex;
-    ZrPresentOptions present = {ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0};
+    ZrPresentOptions present = {ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0, 0, 0};
     bool present_dirty = true;
     std::vector<ZrGpuUiVertex> overlay_vertices;
     std::vector<uint32_t> overlay_indices;
@@ -307,7 +315,7 @@ struct ZrContext {
     void shadow_passes(ZrFrame *frame);
     int aux_get(int width, int height, int space_width, int space_height);
     /* Makes the game target, its depth and the captures of a size, keeping their pictures. */
-    void set_target_size(int width, int height);
+    void set_target_size(int width, int height, int space);
     ZrGpuTexture *capture(int slot);
     void run();
     /* Shows the picture of the shown target with the current overlay. pace: the frame limiter and
@@ -319,7 +327,8 @@ namespace {
 
 void picture_rect(const ZrContext *c, const ZrPresentOptions &options, int *x, int *y, int *w, int *h) {
     int r[4];
-    zr_present_rect(c->window_width, c->window_height, options.scale_mode, options.integer_aspect, r);
+    zr_present_rect_wide(c->window_width, c->window_height, options.scale_mode, options.integer_aspect,
+                         options.picture_width, r);
     *x = r[0];
     *y = r[1];
     *w = r[2];
@@ -352,14 +361,14 @@ void present_desc(const ZrContext *c, const ZrPresentOptions &options, ZrGpuPres
 
 /* Whole-factor pairs: the horizontal factor nearest, by ratio, to 640 x 448 proportions for
  * each vertical factor from the largest down, the first that fits. Returns false when none does. */
-bool whole_pair(int ww, int wh, int *kx_out, int *ky_out) {
+bool whole_pair(int ww, int wh, int picture_width, int *kx_out, int *ky_out) {
     const double target = 640.0 / ZR_GAME_WIDTH;
     for (int ky = wh / ZR_GAME_HEIGHT; ky >= 1; ky--) {
         int best = 0;
         double best_error = 0.0;
         int low = static_cast<int>(std::floor(ky * target));
         for (int kx = std::max(low, 1); kx <= low + 1; kx++) {
-            if (kx * ZR_GAME_WIDTH > ww)
+            if (kx * picture_width > ww)
                 continue;
             double error = std::fabs(std::log(static_cast<double>(kx) / ky / target));
             if (best == 0 || error < best_error) {
@@ -508,7 +517,7 @@ void pass_sizes(const ZrFrame *f, int *tw, int *th, int *sw, int *sh) {
     } else {
         *tw = f->width;
         *th = f->height;
-        *sw = ZR_GAME_WIDTH;
+        *sw = f->space_width;
         *sh = ZR_GAME_HEIGHT;
     }
 }
@@ -739,6 +748,39 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
     emit(f, topology, first, count, false, first, count);
 }
 
+/* Where an x of the original picture, in sixteenths, lies in the frame's wider picture for an
+ * anchor (ZR_ANCHOR_). */
+inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x) {
+    switch (anchor) {
+    case ZR_ANCHOR_LEFT: return x + (f->extend - f->edge) * 16;
+    case ZR_ANCHOR_RIGHT: return x + (f->extend + f->edge) * 16;
+    case ZR_ANCHOR_SPAN:
+        return x + (x < ZR_GAME_WIDTH * 8 ? f->extend - f->edge : f->extend + f->edge) * 16;
+    case ZR_ANCHOR_FILL:
+        return static_cast<int32_t>((static_cast<int64_t>(x) * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
+    case ZR_ANCHOR_PICTURE: return x;
+    default: return x + f->extend * 16;
+    }
+}
+
+/* Whether the frame's 2D draws are placed: a wider picture, and the game target (an auxiliary
+ * target has a drawing space of its own). */
+inline bool places(const ZrFrame *f) {
+    return f->extend != 0 && !f->aux_open;
+}
+
+/* The vertices of a 2D draw where they lie in the frame's picture: the caller's own when
+ * nothing is placed, else a copy in the scratch array. */
+const Zr2dVertex *placed(ZrFrame *f, const Zr2dVertex *vertices, int count, std::vector<Zr2dVertex> &scratch) {
+    if (!places(f) || count <= 0)
+        return vertices;
+    const int anchor = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
+    scratch.assign(vertices, vertices + count);
+    for (Zr2dVertex &v : scratch)
+        v.x = placed_x(f, anchor, v.x);
+    return scratch.data();
+}
+
 /* Appends converted vertices to the frame and returns where they start. */
 uint32_t add_vertices(ZrFrame *f, const Zr2dVertex *vertices, size_t count) {
     const size_t first = f->vertices.size();
@@ -893,22 +935,22 @@ ZrGpuTexture *ZrContext::capture(int slot) {
     if (slot < 0 || slot >= ZR_CAPTURE_SLOTS)
         return nullptr;
     if (!captures[slot]) {
-        const bool original = target_width == ZR_GAME_WIDTH && target_height == ZR_GAME_HEIGHT;
+        const bool original = target_width == space_width && target_height == ZR_GAME_HEIGHT;
         captures[slot] = original
                              ? zr_gpu_texture_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8, kCaptureUsage)
                              : zr_gpu_texture_try_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
                                                          kCaptureUsage | ZR_GPU_USAGE_TARGET);
         if (!captures[slot])
             zlog_write(log_channel(), ZLOG_WARN, "no capture of %d x %d", target_width, target_height);
-        zr_gpu_texture_set_space(captures[slot], ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+        zr_gpu_texture_set_space(captures[slot], space_width, ZR_GAME_HEIGHT);
     }
     return captures[slot];
 }
 
-void ZrContext::set_target_size(int width, int height) {
-    if (width == target_width && height == target_height && targets[0])
+void ZrContext::set_target_size(int width, int height, int space) {
+    if (width == target_width && height == target_height && space == space_width && targets[0])
         return;
-    const bool original = width == ZR_GAME_WIDTH && height == ZR_GAME_HEIGHT;
+    const bool original = width == space && height == ZR_GAME_HEIGHT;
     auto make = [&](int format, int usage) {
         return original ? zr_gpu_texture_create(gpu, width, height, format, usage)
                         : zr_gpu_texture_try_create(gpu, width, height, format, usage);
@@ -945,13 +987,14 @@ void ZrContext::set_target_size(int width, int height) {
             failed_height = height;
         }
         if (!original)
-            set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+            set_target_size(space, ZR_GAME_HEIGHT, space);
         return;
     }
     for (ZrGpuTexture *t : {made[0], made[1], made_depth})
-        zr_gpu_texture_set_space(t, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+        zr_gpu_texture_set_space(t, space, ZR_GAME_HEIGHT);
     for (ZrGpuTexture *t : made_outputs)
-        zr_gpu_texture_set_space(t, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+        zr_gpu_texture_set_space(t, space, ZR_GAME_HEIGHT);
+    space_width = space;
     const bool had = targets[0] != nullptr;
     target_width = width;
     target_height = height;
@@ -970,7 +1013,7 @@ void ZrContext::set_target_size(int width, int height) {
                                            : zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
                                                                        kCaptureUsage | ZR_GPU_USAGE_TARGET);
             if (grown) {
-                zr_gpu_texture_set_space(grown, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+                zr_gpu_texture_set_space(grown, space, ZR_GAME_HEIGHT);
                 scaled_copy(gpu, old, grown);
             }
             zr_gpu_texture_destroy(gpu, old);
@@ -990,12 +1033,12 @@ void ZrContext::set_target_size(int width, int height) {
     /* The outputs start cleared: every frame clears them at its start. */
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
         outputs[k] = made_outputs[k];
-    zr_views::set_size(views, width, height);
+    zr_views::set_size(views, width, height, space);
 }
 
 void ZrContext::execute(ZrFrame *frame) {
     /* The game target of the frame's size. */
-    set_target_size(frame->width, frame->height);
+    set_target_size(frame->width, frame->height, frame->space_width);
     /* Image work recorded before this frame was submitted. */
     std::vector<ZrImage *> to_destroy;
     for (ImageOp &op : frame->image_ops) {
@@ -1425,7 +1468,7 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     ZrGpuInfo info = {};
     zr_gpu_get_info(gpu, &info);
     c->max_side = static_cast<int>(std::min<uint32_t>(info.max_texture_size ? info.max_texture_size : 8192, 8192));
-    c->set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+    c->set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GAME_WIDTH);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] {
@@ -1758,16 +1801,34 @@ int zr_context_take_present_intervals(ZrContext *c, uint32_t *out_us, int max) {
 namespace {
 
 /* The game target's size for a frame begun now. */
-void frame_size(ZrContext *c, int *width, int *height) {
-    *width = ZR_GAME_WIDTH;
-    *height = ZR_GAME_HEIGHT;
+int options_picture_width(const ZrPresentOptions &options) {
+    int w = options.picture_width;
+    if (w <= ZR_GAME_WIDTH)
+        return ZR_GAME_WIDTH;
+    return std::min(w & ~1, 4096);
+}
+
+/* The game target's size for a frame begun now, the width of its drawing space and how far the
+ * edge anchors go from the original picture's sides. */
+void frame_size(ZrContext *c, int *width, int *height, int *space, int *edge) {
     std::lock_guard<std::mutex> lock(c->options_mutex);
+    *space = options_picture_width(c->present);
+    *edge = (*space - ZR_GAME_WIDTH) / 2;
+    if (c->present.interface_width >= ZR_GAME_WIDTH)
+        *edge = std::min(*edge, (c->present.interface_width - ZR_GAME_WIDTH) / 2);
+    *width = *space;
+    *height = ZR_GAME_HEIGHT;
     if (c->resolution_width == ZR_RESOLUTION_ORIGINAL && c->resolution_height == ZR_RESOLUTION_ORIGINAL)
         return;
     int x, y, w, h;
     picture_rect(c, c->present, &x, &y, &w, &h);
     int out[2];
-    const bool reduced = zr_resolution_choose(c->resolution_width, c->resolution_height, w, h, c->max_side, out) != 0;
+    /* A size given by its lines was made for the original picture's proportions: the wider
+     * picture takes the same lines and its own width. */
+    int chosen_width = c->resolution_width;
+    if (chosen_width > 0 && *space != ZR_GAME_WIDTH)
+        zr_resolution_for_picture(c->resolution_height, *space, &chosen_width, &h);
+    const bool reduced = zr_resolution_choose(chosen_width, c->resolution_height, w, h, c->max_side, out) != 0;
     if (out[0] == c->failed_width && out[1] == c->failed_height)
         return;
     if (reduced && (out[0] != c->limited_width || out[1] != c->limited_height)) {
@@ -1786,6 +1847,38 @@ void zr_resolution_for_lines(int lines, int *width, int *height) {
     lines = std::max(lines, 1);
     *width = std::max(1, (lines * ZR_PICTURE_ASPECT_X + ZR_PICTURE_ASPECT_Y / 2) / ZR_PICTURE_ASPECT_Y);
     *height = lines;
+}
+
+void zr_resolution_for_picture(int lines, int picture_width, int *width, int *height) {
+    lines = std::max(lines, 1);
+    picture_width = std::max(picture_width, ZR_GAME_WIDTH);
+    const int64_t den = static_cast<int64_t>(ZR_PICTURE_ASPECT_Y) * ZR_GAME_WIDTH;
+    *width = static_cast<int>(
+        std::max<int64_t>(1, (static_cast<int64_t>(lines) * ZR_PICTURE_ASPECT_X * picture_width + den / 2) / den));
+    *height = lines;
+}
+
+int zr_picture_width_for(int aspect_x, int aspect_y) {
+    if (aspect_x <= 0 || aspect_y <= 0)
+        return ZR_GAME_WIDTH;
+    /* width = ZR_GAME_WIDTH * (x / y) / (4 / 3), to the nearest even value. */
+    const int64_t num = static_cast<int64_t>(ZR_GAME_WIDTH) * aspect_x * ZR_PICTURE_ASPECT_Y;
+    const int64_t den = static_cast<int64_t>(aspect_y) * ZR_PICTURE_ASPECT_X;
+    const int width = static_cast<int>((num + den) / (2 * den)) * 2;
+    return std::clamp(width, ZR_GAME_WIDTH, 4096);
+}
+
+int zr_context_picture_width(ZrContext *c) {
+    std::lock_guard<std::mutex> lock(c->options_mutex);
+    return options_picture_width(c->present);
+}
+
+int zr_frame_picture_width(const ZrFrame *f) {
+    return f ? f->space_width : ZR_GAME_WIDTH;
+}
+
+int zr_frame_picture_extend(const ZrFrame *f) {
+    return f ? f->extend : 0;
 }
 
 int zr_resolution_choose(int width, int height, int rect_width, int rect_height, int max_side, int out[2]) {
@@ -1839,7 +1932,8 @@ void zr_context_resolution(ZrContext *c, int *width, int *height) {
 ZrFrame *zr_frame_begin(ZrContext *c) {
     ZrFrame *f = new ZrFrame();
     f->context = c;
-    frame_size(c, &f->width, &f->height);
+    frame_size(c, &f->width, &f->height, &f->space_width, &f->edge);
+    f->extend = (f->space_width - ZR_GAME_WIDTH) / 2;
     {
         std::lock_guard<std::mutex> lock(c->spare_mutex);
         if (!c->spare.empty()) {
@@ -1855,7 +1949,7 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     f->views_level = zr_views::level(c->views);
     for (int k = 0; k < 2; k++) {
         f->jitter[k] = c->jitter[k];
-        f->jitter_space[k] = c->jitter[k] * static_cast<float>(k == 0 ? ZR_GAME_WIDTH : ZR_GAME_HEIGHT) /
+        f->jitter_space[k] = c->jitter[k] * static_cast<float>(k == 0 ? f->space_width : ZR_GAME_HEIGHT) /
                              static_cast<float>(k == 0 ? f->width : f->height);
     }
     return f;
@@ -1994,7 +2088,17 @@ void zr_frame_line_blend(ZrContext *c, int lines, int weight) {
 }
 
 void zr_present_rect(int window_width, int window_height, int scale_mode, int integer_aspect, int out[4]) {
+    zr_present_rect_wide(window_width, window_height, scale_mode, integer_aspect, ZR_GAME_WIDTH, out);
+}
+
+void zr_present_rect_wide(int window_width, int window_height, int scale_mode, int integer_aspect, int picture_width,
+                          int out[4]) {
     const int ww = std::max(window_width, 1), wh = std::max(window_height, 1);
+    /* The picture's width, and the width of its 640 x 448 reading and of its display proportions:
+     * all grow by the same factor as the picture. */
+    const int gw = picture_width > ZR_GAME_WIDTH ? picture_width : ZR_GAME_WIDTH;
+    const int w640 = static_cast<int>((static_cast<int64_t>(640) * gw + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
+    const int64_t ax = static_cast<int64_t>(ZR_PICTURE_ASPECT_X) * gw, ay = static_cast<int64_t>(ZR_PICTURE_ASPECT_Y) * ZR_GAME_WIDTH;
     if (scale_mode == ZR_SCALE_SQUARE_PIXELS) {
         scale_mode = ZR_SCALE_INTEGER;
         integer_aspect = ZR_ASPECT_SQUARE;
@@ -2007,18 +2111,18 @@ void zr_present_rect(int window_width, int window_height, int scale_mode, int in
         int kx = 0, ky = 0;
         switch (integer_aspect) {
         case ZR_ASPECT_SQUARE:
-            kx = ky = std::min(ww / ZR_GAME_WIDTH, wh / ZR_GAME_HEIGHT);
-            pw = ZR_GAME_WIDTH * kx;
+            kx = ky = std::min(ww / gw, wh / ZR_GAME_HEIGHT);
+            pw = gw * kx;
             ph = ZR_GAME_HEIGHT * ky;
             break;
         case ZR_ASPECT_640_448:
-            kx = ky = std::min(ww / 640, wh / ZR_GAME_HEIGHT);
-            pw = 640 * kx;
+            kx = ky = std::min(ww / w640, wh / ZR_GAME_HEIGHT);
+            pw = w640 * kx;
             ph = ZR_GAME_HEIGHT * ky;
             break;
         case ZR_ASPECT_WHOLE_PAIR:
-            if (whole_pair(ww, wh, &kx, &ky)) {
-                pw = ZR_GAME_WIDTH * kx;
+            if (whole_pair(ww, wh, gw, &kx, &ky)) {
+                pw = gw * kx;
                 ph = ZR_GAME_HEIGHT * ky;
             }
             break;
@@ -2026,7 +2130,7 @@ void zr_present_rect(int window_width, int window_height, int scale_mode, int in
             /* The largest whole vertical factor whose 4:3 picture, rounded to whole pixels, fits. */
             for (ky = wh / ZR_GAME_HEIGHT; ky >= 1; ky--) {
                 ph = ZR_GAME_HEIGHT * ky;
-                pw = (ph * 4 + 1) / 3;
+                pw = static_cast<int>((ph * ax + ay / 2) / ay);
                 if (pw <= ww)
                     break;
             }
@@ -2038,10 +2142,10 @@ void zr_present_rect(int window_width, int window_height, int scale_mode, int in
     }
     if (scale_mode != ZR_SCALE_STRETCH && scale_mode != ZR_SCALE_INTEGER) {
         pw = ww;
-        ph = ww * 3 / 4;
+        ph = static_cast<int>(ww * ay / ax);
         if (ph > wh) {
             ph = wh;
-            pw = wh * 4 / 3;
+            pw = static_cast<int>(wh * ax / ay);
         }
     }
     out[0] = (ww - pw) / 2;
@@ -2075,11 +2179,27 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
 } // namespace
 
 void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
+    const bool was_scene = f->scene_state;
     f->scene_state = false;
     /* The draws of an unchanged state are known already. */
-    if (std::memcmp(&f->state, state, sizeof(*state)) == 0)
+    if (!was_scene && f->given_valid && std::memcmp(&f->given_state, state, sizeof(*state)) == 0)
         return;
-    f->state = *state;
+    f->given_state = *state;
+    f->given_valid = true;
+    ZrState placed_state = *state;
+    if (places(f) && placed_state.scissor_enable) {
+        /* The scissor lies where the draws of its state lie. */
+        const int x0 = placed_x(f, state->anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_LEFT : state->anchor, state->scissor[0] * 16);
+        const int x1 = placed_x(f, state->anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_RIGHT : state->anchor,
+                                (state->scissor[0] + state->scissor[2]) * 16);
+        placed_state.scissor[0] = static_cast<int16_t>(x0 / 16);
+        placed_state.scissor[2] = static_cast<int16_t>((x1 - x0) / 16);
+    }
+    /* The anchor is not a state of the device. */
+    placed_state.anchor = 0;
+    if (std::memcmp(&f->state, &placed_state, sizeof(placed_state)) == 0)
+        return;
+    f->state = placed_state;
     f->variants_topology = -1;
 }
 
@@ -2087,6 +2207,11 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     note_state(f);
     /* The second corner gives color, depth and fog to the whole rectangle. */
     Zr2dVertex a = corners[0], d = corners[1];
+    if (places(f)) {
+        const int anchor = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
+        a.x = placed_x(f, anchor, a.x);
+        d.x = placed_x(f, anchor, d.x);
+    }
     a.rgba = d.rgba;
     a.z = d.z;
     a.fog = d.fog;
@@ -2136,11 +2261,15 @@ void zr_2d_triangles(ZrFrame *f, const Zr2dVertex *vertices, int count) {
     count -= count % 3;
     if (count <= 0)
         return;
+    std::vector<Zr2dVertex> scratch;
+    vertices = placed(f, vertices, count, scratch);
     emit(f, ZR_TOPOLOGY_TRIANGLES, add_vertices(f, vertices, static_cast<size_t>(count)), static_cast<uint32_t>(count));
 }
 
 void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count) {
     note_state(f);
+    std::vector<Zr2dVertex> scratch;
+    vertices = placed(f, vertices, vertex_count, scratch);
     indexed_draw(f, vertices, vertex_count, indices, index_count);
 }
 
@@ -2288,7 +2417,7 @@ void zr_frame_jitter(const ZrFrame *f, float out[2]) {
 }
 
 bool zr_frame_unsnapped(const ZrFrame *f) {
-    return f->width != ZR_GAME_WIDTH || f->height != ZR_GAME_HEIGHT;
+    return f->width != f->space_width || f->height != ZR_GAME_HEIGHT;
 }
 
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
@@ -2317,6 +2446,8 @@ void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count) {
     note_state(f);
     if (count < 3)
         return;
+    std::vector<Zr2dVertex> scratch;
+    vertices = placed(f, vertices, count, scratch);
     uint32_t first = static_cast<uint32_t>(f->vertices.size());
     for (int i = 0; i + 2 < count; i++)
         for (int k = 0; k < 3; k++)
@@ -2361,6 +2492,8 @@ void zr_2d_fan(ZrFrame *f, const Zr2dVertex *vertices, int count) {
     note_state(f);
     if (count < 3)
         return;
+    std::vector<Zr2dVertex> scratch;
+    vertices = placed(f, vertices, count, scratch);
     uint32_t first = static_cast<uint32_t>(f->vertices.size());
     for (int i = 1; i + 1 < count; i++) {
         f->vertices.push_back(convert(vertices[0]));
@@ -2375,6 +2508,8 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count) {
     count -= count % 2;
     if (count <= 0)
         return;
+    std::vector<Zr2dVertex> scratch;
+    vertices = placed(f, vertices, count, scratch);
     uint32_t first = static_cast<uint32_t>(f->vertices.size());
     int tw, th, sw, sh;
     pass_sizes(f, &tw, &th, &sw, &sh);
@@ -2431,15 +2566,16 @@ int zr_target_read(ZrContext *c, int x, int y, int width, int height, void *rgba
     zr_context_finish(c);
     ZrGpuTexture *target = c->targets[c->current_target];
     const int tw = c->target_width, th = c->target_height;
-    if (tw == ZR_GAME_WIDTH && th == ZR_GAME_HEIGHT)
+    const int space = c->space_width;
+    if (tw == space && th == ZR_GAME_HEIGHT)
         return zr_gpu_read(c->gpu, target, x, y, width, height, rgba_out);
     /* The game reads its picture in its own units: one target pixel per picture pixel, the one
      * that samples the picture pixel's own point. */
-    if (width <= 0 || height <= 0 || x < 0 || y < 0 || x + width > ZR_GAME_WIDTH || y + height > ZR_GAME_HEIGHT)
+    if (width <= 0 || height <= 0 || x < 0 || y < 0 || x + width > space || y + height > ZR_GAME_HEIGHT)
         return Z_ERROR_RANGE;
     std::vector<int> columns(static_cast<size_t>(width)), rows(static_cast<size_t>(height));
     for (int i = 0; i < width; i++)
-        columns[static_cast<size_t>(i)] = zr_target_pixel(x + i, ZR_GAME_WIDTH, tw);
+        columns[static_cast<size_t>(i)] = zr_target_pixel(x + i, space, tw);
     for (int j = 0; j < height; j++)
         rows[static_cast<size_t>(j)] = zr_target_pixel(y + j, ZR_GAME_HEIGHT, th);
     const int x0 = columns.front(), x1 = columns.back() + 1, y0 = rows.front(), y1 = rows.back() + 1;
@@ -2547,9 +2683,9 @@ void zr_target_aux_begin(ZrFrame *f, int width, int height) {
      * same pixels as the picture. */
     cmd.aux_target_width = cmd.aux_width;
     cmd.aux_target_height = cmd.aux_height;
-    if (f->width != ZR_GAME_WIDTH || f->height != ZR_GAME_HEIGHT) {
+    if (f->width != f->space_width || f->height != ZR_GAME_HEIGHT) {
         cmd.aux_target_width = static_cast<int>(
-            std::clamp<int64_t>((static_cast<int64_t>(cmd.aux_width) * f->width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH, 1,
+            std::clamp<int64_t>((static_cast<int64_t>(cmd.aux_width) * f->width + f->space_width / 2) / f->space_width, 1,
                                 kAuxMaxScaled));
         cmd.aux_target_height = static_cast<int>(std::clamp<int64_t>(
             (static_cast<int64_t>(cmd.aux_height) * f->height + ZR_GAME_HEIGHT / 2) / ZR_GAME_HEIGHT, 1, kAuxMaxScaled));
@@ -2575,7 +2711,7 @@ void zr_fx_draw_capture(ZrFrame *f, int slot, const ZrState *state, const float 
     if (slot < 0 || slot >= ZR_CAPTURE_SLOTS)
         return;
     /* The whole drawing space of the current target, whatever its pixel size. */
-    const int width = f->aux_open ? f->aux_width : ZR_GAME_WIDTH;
+    const int width = f->aux_open ? f->aux_width : f->space_width;
     const int height = f->aux_open ? f->aux_height : ZR_GAME_HEIGHT;
     const float whole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     const float *uv = uv_rect ? uv_rect : whole;

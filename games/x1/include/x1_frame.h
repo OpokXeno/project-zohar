@@ -48,6 +48,10 @@ uint32_t x1_frame_flips(void);
 /* Marks the draws added from now on as a layer of the picture (ZR_LAYER_, zr_frame_layer_begin)
  * until the matching end. Nothing without a session, as for a program that only runs game code. */
 void x1_frame_layer_begin(int layer);
+/* The picture's width in drawing units: 512 for the original picture, more for a wider one, in
+ * which the original's 512 lie in the middle. And how far it runs beyond them on each side. */
+int x1_frame_picture_width(void);
+int x1_frame_picture_extend(void);
 void x1_frame_layer_end(void);
 
 /* The game's count of camera cuts, which the scene views carry (ZrViewCamera.cut): the places

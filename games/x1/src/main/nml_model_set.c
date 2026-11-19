@@ -750,6 +750,9 @@ static void nml_state_of(ZrState *state, const NmlFlushContext *context, int ble
     } else {
         state->mask_write = ZR_MASK_FROM_ALPHA;
     }
+    /* The context's rectangle and what is drawn with this state come from the camera's window,
+     * which runs over the picture's own width. */
+    state->anchor = ZR_ANCHOR_PICTURE;
     if (x1 >= x0 && y1 >= y0) {
         state->scissor_enable = 1;
         state->scissor[0] = (int16_t)x0;
@@ -941,7 +944,7 @@ static void nml_view_open(int kind, const float *clip) {
         /* The camera apart: its view and projection, its studio and slot, and the game's cuts. */
         nml_view_camera(camera, s_flush.viewport, &view);
     }
-    view.draw_origin[0] = 2048.0f - ZR_GAME_WIDTH / 2;
+    view.draw_origin[0] = 2048.0f - (float)(x1_frame_picture_width() / 2);
     view.draw_origin[1] = 2048.0f - ZR_GAME_HEIGHT / 2;
     view.fog_params[0] = 0.0f;
     view.fog_params[1] = 255.0f;
