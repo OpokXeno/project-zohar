@@ -78,6 +78,35 @@ static void pure_functions() {
         ZTEST_CHECK_EQ(w, widths[i]);
         ZTEST_CHECK_EQ(h, lines[i]);
     }
+    /* Wider pictures: the width in drawing units for a shape, the same lines with more columns,
+     * and a place in the window of the shape's proportions. The original shape gives the
+     * original's values. */
+    ZTEST_CHECK_EQ(zr_picture_width_for(4, 3), ZR_GAME_WIDTH);
+    ZTEST_CHECK_EQ(zr_picture_width_for(16, 9), 682);
+    ZTEST_CHECK_EQ(zr_picture_width_for(16, 10), 614);
+    ZTEST_CHECK_EQ(zr_picture_width_for(64, 27), 910);
+    ZTEST_CHECK_EQ(zr_picture_width_for(32, 9), 1366);
+    ZTEST_CHECK_EQ(zr_picture_width_for(1, 1), ZR_GAME_WIDTH);
+    zr_resolution_for_picture(1080, ZR_GAME_WIDTH, &w, &h);
+    ZTEST_CHECK(w == 1440 && h == 1080);
+    zr_resolution_for_picture(1080, 682, &w, &h);
+    ZTEST_CHECK(w == 1918 && h == 1080);
+    {
+        int rect[4], wide[4];
+        zr_present_rect(1920, 1080, ZR_SCALE_FIT, ZR_ASPECT_4_3, rect);
+        zr_present_rect_wide(1920, 1080, ZR_SCALE_FIT, ZR_ASPECT_4_3, ZR_GAME_WIDTH, wide);
+        ZTEST_CHECK(rect[0] == wide[0] && rect[1] == wide[1] && rect[2] == wide[2] && rect[3] == wide[3]);
+        ZTEST_CHECK(rect[2] == 1440 && rect[3] == 1080);
+        /* A 16:9 picture fills a 16:9 window but for the rounding of its width in units. */
+        zr_present_rect_wide(1920, 1080, ZR_SCALE_FIT, ZR_ASPECT_4_3, 682, wide);
+        ZTEST_CHECK(wide[3] == 1080 && wide[2] >= 1916 && wide[2] <= 1920);
+        /* In a 4:3 window it gets bars above and below. */
+        zr_present_rect_wide(1440, 1080, ZR_SCALE_FIT, ZR_ASPECT_4_3, 682, wide);
+        ZTEST_CHECK(wide[2] == 1440 && wide[3] < 1080 && wide[1] > 0);
+        /* Whole factors of square pixels use the picture's own width. */
+        zr_present_rect_wide(1920, 1080, ZR_SCALE_SQUARE_PIXELS, ZR_ASPECT_SQUARE, 682, wide);
+        ZTEST_CHECK(wide[2] == 682 * 2 && wide[3] == ZR_GAME_HEIGHT * 2);
+    }
     int out[2];
     ZTEST_CHECK_EQ(zr_resolution_choose(0, 0, 1440, 1080, 8192, out), 0);
     ZTEST_CHECK(out[0] == ZR_GAME_WIDTH && out[1] == ZR_GAME_HEIGHT);

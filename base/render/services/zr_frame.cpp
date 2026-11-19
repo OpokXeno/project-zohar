@@ -2205,8 +2205,10 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
         const int x0 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_LEFT : anchor, state->scissor[0] * 16);
         const int x1 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_RIGHT : anchor,
                                 (state->scissor[0] + state->scissor[2]) * 16);
-        placed_state.scissor[0] = static_cast<int16_t>(x0 / 16);
-        placed_state.scissor[2] = static_cast<int16_t>((x1 - x0) / 16);
+        /* Within the picture: a rectangle that an anchor carries beyond a side ends there. */
+        const int left = std::clamp(x0 / 16, 0, f->space_width), right = std::clamp(x1 / 16, left, f->space_width);
+        placed_state.scissor[0] = static_cast<int16_t>(left);
+        placed_state.scissor[2] = static_cast<int16_t>(right - left);
     }
     if (places(f) && f->edge < f->extend) {
         /* The interface is kept within a width less than the picture's. What an edge anchor

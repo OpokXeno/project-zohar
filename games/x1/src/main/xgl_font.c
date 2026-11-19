@@ -953,6 +953,16 @@ static void state_set_clip(void) {
     x0 = x0 < 0 ? 0 : x0 > ZR_GAME_WIDTH ? ZR_GAME_WIDTH : x0;
     y0 = y0 < 0 ? 0 : y0 > ZR_GAME_HEIGHT ? ZR_GAME_HEIGHT : y0;
     x1 = x1 < x0 ? x0 : x1 > ZR_GAME_WIDTH ? ZR_GAME_WIDTH : x1;
+    /* A clip that reaches a side of the original picture is one that lets everything on that
+     * side through: in a wider picture it reaches that side of the wide picture. */
+    if (x1_frame_picture_extend() != 0) {
+        if (x0 <= 0) {
+            x0 = -x1_frame_picture_extend();
+        }
+        if (x1 >= ZR_GAME_WIDTH) {
+            x1 = ZR_GAME_WIDTH + x1_frame_picture_extend();
+        }
+    }
     y1 = y1 < y0 ? y0 : y1 > ZR_GAME_HEIGHT ? ZR_GAME_HEIGHT : y1;
     fontDraw.state.scissor[0] = (short)x0;
     fontDraw.state.scissor[1] = (short)y0;

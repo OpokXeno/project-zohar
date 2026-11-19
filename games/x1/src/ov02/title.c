@@ -273,6 +273,21 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
 
     frame = x1_frame_current();
 
+    /* A picture wider than the background has black at its sides. */
+    if (x1_frame_picture_extend() != 0) {
+        Zr2dVertex sides[2];
+
+        zr_state_default(&state);
+        state.anchor = ZR_ANCHOR_FILL;
+        memset(sides, 0, sizeof(sides));
+        sides[1].x = OV02_SCREEN_WIDTH * 16;
+        sides[1].y = OV02_SCREEN_HEIGHT * 16;
+        sides[0].rgba = sides[1].rgba = 0x80000000u;
+        sides[0].q = sides[1].q = 1.0f;
+        sides[0].fog = sides[1].fog = 255;
+        zr_2d_set_state(frame, &state);
+        zr_2d_sprite(frame, sides);
+    }
     /* The background: a plain transfer of the decoded picture into the picture buffer. */
     if (background != 0)
         x1_picture_draw(background, 0, 0, OV02_SCREEN_WIDTH, OV02_SCREEN_HEIGHT, 0, 0);
