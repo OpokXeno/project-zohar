@@ -633,6 +633,8 @@ void x1_menuBatObjDraw(ObjectTask *task) {
     fy = work->pos.z;
     unit = work->unit;
     col = x1_menuStartGray;
+    /* The command window keeps its distance to the left edge of the picture. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     /* The fly-in point this picture shows. The step of the spline belongs to the frame that holds
      * a logic frame's start: it shows the way from the point that the logic frame before showed
      * to the point the spline stands at, and the frames after it in the logic frame go on along
@@ -708,6 +710,7 @@ void x1_menuBatObjDraw(ObjectTask *task) {
     if (x1_StepDrawTick) {
         x1_calcSpline(&sSp, &work->splinePoints[0], 2);
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 extern int x1_dataItmBoxChk(int id);
@@ -1515,7 +1518,10 @@ void x1_menuKeyGuideObjDraw(ObjectTask *guideTask) {
 
     unit = x1_manWorkGet()->unitTask;
     phase = x1_manWorkGet()->controlPhase;
+    /* The key guide lies in the same place as the command window: at the left edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_menuKeyGuideDisp(guideTask, unit, phase);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 int x1_menuStatIconChk(int charaId, int iconSlot);
@@ -1970,6 +1976,8 @@ void x1_menuCritObjDraw(ObjectTask *task) {
     int digitX;
 
     if ((((MenuCritWork *)task->work)->flags & MENU_CRIT_HIDDEN) == 0 && mapH == MENU_MAP_H_SET) {
+        /* The indicator slides in from beyond the right edge and rests at the ATB window's column. */
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x1_menuStatIconEnvMake(packet);
         x = (int)((MenuCritWork *)task->work)->transform.position.x;
         z = (int)((MenuCritWork *)task->work)->transform.position.z;
@@ -1983,6 +1991,7 @@ void x1_menuCritObjDraw(ObjectTask *task) {
             x1_menuStatSprite(packet, x + 0x12, z + 4, 0x41, 0x10, 0xB1, 0x2A);
             x1_menuStatSprite(packet, x + 0x53, z + 4, 0x18, 0x10, digitX + 0xB1, 0x3B);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 
@@ -2002,6 +2011,8 @@ void x1_menuATBObjDraw(ObjectTask *task) {
     int h;
 
     selX = selY = 0;
+    /* The event timer, the map and the turn order's faces form one group at the right edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_menuEventTimerDisp(task, packet);
     x1_menuMapDisp(task, packet);
     h = mapH;
@@ -2011,6 +2022,7 @@ void x1_menuATBObjDraw(ObjectTask *task) {
             x1_menuTgtLineDisp(task, packet);
         }
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Sets the rest height mapH moves toward: nonzero selects MENU_MAP_H_SET. */
@@ -2440,6 +2452,8 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     y = (int)work->transform.position.z;
     x += ((MenuObjWork *)pAtbObj->work)->transform.position.x;
     y += ((MenuObjWork *)pAtbObj->work)->transform.position.z;
+    /* The faces are placed from the ATB window's origin and keep its anchor. */
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_menuATBEnvMake(packet);
     x1_faceUVGet(unit, &srcX, &srcY);
     raise = -4;
@@ -2471,6 +2485,7 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     } else {
         x1_menuStatSprite2(packet, faceX - 2, faceY - 2, width + 4, 0x1C, 0xC0, 0x20, 0xD9, 0x3D);
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -2759,7 +2774,10 @@ void x1_menuStatObjDraw(ObjectTask *task) {
 
     work = task->work;
     unit = work->unit;
+    /* The party's status windows keep their distance to the left edge as one group. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_menuPlStatPut(task, packet, unit);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if (unit == x1_actUnitGet()) {
         x1_menuStatNamePut(task);
     }

@@ -8,6 +8,7 @@
 #include "seisan_count_init1.h"
 #include "main/step_loop.h"
 #include "x1_text.h"
+#include "x1_frame.h"
 
 /* SeisanWork->state values, one per settlement results page. */
 #define SEISAN_STATE_RESULTS 0x20 /* experience / level-up counters */
@@ -423,7 +424,8 @@ static void tskSeisanButton(TskObject *task, void *data) {
     case 0: {
         button->color = SEISAN_DEPTH_PANEL;
         x1_eSpriteSet(&button->sprite, 0x200);
-        button->sprite.x = -0x70;
+        /* It waits beyond the left edge of the wide picture too. */
+        button->sprite.x = -0x70 - x1_frame_picture_extend();
         button->sprite.y = 0x1a4;
         button->sprite.color = button->color;
         x1_eMessageSet(&button->message, msg00_1_0036DAC8[0]);
@@ -440,7 +442,7 @@ static void tskSeisanButton(TskObject *task, void *data) {
         if (flags & 4)
             button->message.text = msg00_1_0036DAC8[1];
         if (control->state == SEISAN_STATE_CLOSING)
-            targetY = 0x220;
+            targetY = 0x220 + x1_frame_picture_extend();
         x1_MoveSlide(&button->sprite.x, &targetY, SEISAN_SLIDE_SPEED);
         x1_eSpriteMain(&button->sprite);
         button->message.x = button->sprite.x + 0x14;
@@ -477,7 +479,8 @@ static void tskSeisanItem(TskObject *task, void *data) {
         panel->windows[1].height = panel->itemCount * 24 + 6;
         for (i = 0; i < 2; i++) {
             x1_WindowDXSet(&panel->windows[i]);
-            panel->windows[i].x = 832;
+            /* Hidden places lie beyond the wide picture's edges as they do beyond the original's. */
+            panel->windows[i].x = 832 + x1_frame_picture_extend();
             panel->windows[i].width = 288;
             panel->windows[i].style = panel->depth;
             panel->windows[i].state = 1;
@@ -505,9 +508,9 @@ static void tskSeisanItem(TskObject *task, void *data) {
         case 0x30:
         case SEISAN_STATE_SKILLS:
         case SEISAN_STATE_ETHERS:
-        case SEISAN_STATE_ITEMS: targetX = 832; break;
+        case SEISAN_STATE_ITEMS: targetX = 832 + x1_frame_picture_extend(); break;
         case SEISAN_STATE_HINT: panel->active = 1; break;
-        case SEISAN_STATE_CLOSING: targetX = -320; break;
+        case SEISAN_STATE_CLOSING: targetX = -320 - x1_frame_picture_extend(); break;
         }
         if (panel->active) {
             x1_MoveSlide(&panel->windows[0].x, &targetX, SEISAN_SLIDE_SPEED);
@@ -581,7 +584,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         }
         panel->enabled = 1;
         x1_WindowDXSet(&panel->window);
-        panel->window.x = 1024;
+        panel->window.x = 1024 + x1_frame_picture_extend();
         panel->window.ribbon_initialized = 1;
         panel->window.style = panel->depth;
         panel->window.width = 480;
@@ -675,7 +678,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
                     panel->learned[i].text = 0;
                 panel->learnedVisible = 1;
             } else {
-                targetX = -512;
+                targetX = -512 - x1_frame_picture_extend();
             }
             break;
         }
@@ -685,7 +688,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
             panel->profile.chrNo = 0;
             break;
         case SEISAN_STATE_HINT:
-        case SEISAN_STATE_CLOSING: targetX = -512; break;
+        case SEISAN_STATE_CLOSING: targetX = -512 - x1_frame_picture_extend(); break;
         }
         window = &panel->window;
         x1_MoveSlide(&window->x, &targetX, SEISAN_SLIDE_SPEED);
@@ -978,7 +981,10 @@ static int seisanFadeFrom;
 static int seisanFadeTo;
 
 static inline void SeisanDrawFade(SeisanFadeData *fade) {
+    /* The fade covers the whole picture: a plain black quad with no shape to distort. */
+    x1_frame_anchor_set(ZR_ANCHOR_FILL);
     x1_endPrintExtFunc(0x02ffffff, END_PRINT_CMD_RIBBON, fade->vertices);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Full-screen fade task: state 0 sets up the quad. State 2 draws it, darkening while closing: the
@@ -1186,7 +1192,10 @@ static void SeisanDrawAll(void) {
     SeisanRibbonData ribbon;
 
     ribbon = x1_seisanRibbonTable;
+    /* The darkening behind the panels covers the whole picture. */
+    x1_frame_anchor_set(ZR_ANCHOR_FILL);
     x1_endPrintDirectRibbon(&ribbon);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     if (x1_MenuLoadSync()) {
         x1_xglTaskExecute(x1_SeisanBgTask);

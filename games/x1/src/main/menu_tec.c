@@ -15,6 +15,7 @@
 #include "main/xgl_dma.h"
 #include "main/chara_record.h"
 #include "ov01/data_unit_org_get.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
@@ -76,7 +77,10 @@ enum MenuTecState {
 #define MENU_TEC_BIT_SPIRIT_ABSORB 0x61
 
 /* Window slide targets of the right-hand lists and menus. */
-#define MENU_TEC_X_HIDDEN_RIGHT 528
+#define MENU_TEC_X_HIDDEN_RIGHT (528 + x1_frame_picture_extend())
+/* A hidden place at the left, moved out of the wide picture by the extension. */
+#define MENU_TEC_X_HIDDEN_LEFT(x) ((x) - x1_frame_picture_extend())
+#define MENU_TEC_STATUS_HIDDEN_X(i) (((i) & 1) ? 544 + x1_frame_picture_extend() : -272 - x1_frame_picture_extend())
 #define MENU_TEC_X_SHOWN 288
 
 typedef struct MenuTecInfoWork {
@@ -578,7 +582,7 @@ void x1_MenuTecPasMain(void) {
     case MENU_TEC_WIDGET_INIT:
         pas->color = MENU_TEC_DRAW_KEY;
         x1_WindowDXSet(&pas->window);
-        pas->window.x = -288;
+        pas->window.x = MENU_TEC_X_HIDDEN_LEFT(-288);
         pas->window.y = 8;
         pas->window.style = pas->color;
         pas->window.width = 272;
@@ -618,7 +622,7 @@ void x1_MenuTecPasMain(void) {
         tabTarget[0] = 16;
         tabTarget[x1_MenuWork.listCursor + 1] = tabLength[0] + 16;
         break;
-    default: slideTarget = -288; break;
+    default: slideTarget = MENU_TEC_X_HIDDEN_LEFT(-288); break;
     }
 
     x1_MoveSlide(&pas->window.x, &slideTarget, 3.0f);
@@ -720,7 +724,9 @@ void x1_MenuTecInfoMain(void) {
         work->window.close_callback = x1_MenuInfoWindow;
         work->detail.text = 0;
         work->window.state = 1;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = 3;
         work->active = 1;
         work->showCharacterHelp = 0;
@@ -880,7 +886,10 @@ void x1_MenuTecInfoMain(void) {
         }
         work->detail.text = work->message;
         x1_MoveSlide(&work->window.y, &targetY, 3.0f);
+        /* The help bar crosses the picture: its ends go to the picture's edges. */
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -979,7 +988,7 @@ void x1_MenuTecExMain(void) {
             short *dimensions = &work->row[i].ribbon.width;
 
             x1_eRibbonSet(&work->row[i].ribbon, 3);
-            position[0] = -256;
+            position[0] = MENU_TEC_X_HIDDEN_LEFT(-256);
             position[1] = 48;
             work->row[i].ribbon.work = work->drawOrder;
             dimensions[0] = 256;
@@ -1002,7 +1011,7 @@ void x1_MenuTecExMain(void) {
     {
         short target[1];
 
-        target[0] = -256;
+        target[0] = MENU_TEC_X_HIDDEN_LEFT(-256);
         switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_MENU:
         case MENU_TEC_STATE_SET_SLOT:
@@ -1058,7 +1067,7 @@ void x1_MenuTecL1R1Main(void) {
             self->sprite[i].work = self->spriteWork;
             self->sprite[i].y = 140;
         }
-        self->sprite[0].x = -45;
+        self->sprite[0].x = MENU_TEC_X_HIDDEN_LEFT(-45);
         self->sprite[1].x = MENU_TEC_X_HIDDEN_RIGHT;
         slideOffset = self->slideOffset;
         self->slideOffset[1] = 0;
@@ -1079,7 +1088,7 @@ void x1_MenuTecL1R1Main(void) {
     {
         short target[2];
 
-        target[0] = -45;
+        target[0] = MENU_TEC_X_HIDDEN_LEFT(-45);
         target[1] = MENU_TEC_X_HIDDEN_RIGHT;
         if (x1_MenuWork.menu_state[3] == MENU_TEC_STATE_MENU) {
             target[0] = 8;
@@ -1162,7 +1171,7 @@ void x1_MenuTecStatusMain(void) {
             short characterNo = MenuTecParty[i];
 
             x1_WindowDXSet(&work->window[i]);
-            work->window[i].x = (i & 1) * 816 - 272;
+            work->window[i].x = MENU_TEC_STATUS_HIDDEN_X(i);
             work->window[i].style = work->header.color;
             work->window[i].y = i / 2 * 104 + 64;
             work->window[i].width = 240;
@@ -1197,7 +1206,7 @@ void x1_MenuTecStatusMain(void) {
     case MENU_TEC_WIDGET_RUN:
         /* Start from the default grid, then adjust the targets for the menu state. */
         for (i = 0; i < x1_MenuWork.rosterCount; i++) {
-            targetX[i] = (i & 1) * 816 - 272;
+            targetX[i] = MENU_TEC_STATUS_HIDDEN_X(i);
             targetY[i] = i / 2 * 104 + 64;
             targetWidth[i] = 240;
             targetHeight[i] = 82;
@@ -1212,7 +1221,7 @@ void x1_MenuTecStatusMain(void) {
                 if (work->header.compact & 1) {
                     if (i != x1_MenuWork.rosterCursor) {
                         work->window[i].y = 24;
-                        work->window[i].x = (i & 1) * 816 - 272;
+                        work->window[i].x = MENU_TEC_STATUS_HIDDEN_X(i);
                     }
                     work->header.compact &= ~1;
                 }
@@ -1244,8 +1253,8 @@ void x1_MenuTecStatusMain(void) {
                         targetX[i] = 264;
                         targetY[i] = 32;
                     } else {
-                        targetX[i] = (i & 1) * 816 - 272;
-                        work->window[i].x = (i & 1) * 816 - 272;
+                        targetX[i] = MENU_TEC_STATUS_HIDDEN_X(i);
+                        work->window[i].x = MENU_TEC_STATUS_HIDDEN_X(i);
                     }
                 }
             } else {
@@ -1332,7 +1341,7 @@ void x1_MenuTecListMain(void) {
         if (!work->side)
             target[0] = MENU_TEC_X_HIDDEN_RIGHT;
         else
-            target[0] = -224;
+            target[0] = MENU_TEC_X_HIDDEN_LEFT(-224);
         /* A draw run changes no state: the list is drawn as the last pass left it. */
         switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_SET_SLOT:
@@ -1375,7 +1384,7 @@ void x1_MenuTecListMain(void) {
                     work->window.width = 200;
                     work->window.height = 198;
                     work->window.rows = 8;
-                    work->window.x = -224;
+                    work->window.x = MENU_TEC_X_HIDDEN_LEFT(-224);
                     work->window.draw_flags = 3;
                     work->window.title = x1_text(X1_TEXT_MAIN_LIST_TITLE_TEXT);
                     work->window.columns = 1;
@@ -1467,7 +1476,7 @@ void x1_MenuTecListMain2(void) {
             x1_WindowDXSet(&work->row[i].window);
             positionY = i * 68 + 192;
             rowHeight = i * 48 + 54;
-            work->row[i].window.x = -272;
+            work->row[i].window.x = MENU_TEC_X_HIDDEN_LEFT(-272);
             work->row[i].window.y = positionY;
             work->row[i].window.style = work->color;
             work->row[i].window.width = 285;
@@ -1504,7 +1513,7 @@ void x1_MenuTecListMain2(void) {
         {
             MenuTecList2Work *detailWork = work;
 
-            detailWork->detailWindow.x = -272;
+            detailWork->detailWindow.x = MENU_TEC_X_HIDDEN_LEFT(-272);
             detailWork->detailWindow.y = 314;
             detailWork->detailWindow.style = detailWork->color;
             detailWork->detailWindow.width = 285;
@@ -1537,10 +1546,10 @@ void x1_MenuTecListMain2(void) {
         /* fallthrough */
     case MENU_TEC_WIDGET_RUN:
         for (i = 0; i < 2; i++) {
-            targetX[i] = -304;
+            targetX[i] = MENU_TEC_X_HIDDEN_LEFT(-304);
             targetY[i] = i * 68 + 192;
         }
-        targetDetail = -304;
+        targetDetail = MENU_TEC_X_HIDDEN_LEFT(-304);
         switch (x1_StepDrawRun ? -1 : x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_MENU:
             targetX[1] = 0;

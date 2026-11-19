@@ -84,7 +84,10 @@ static void drawbg_plain(void) {
     zr_2d_set_state(frame, &state);
     x1_screen_vertex(&corners[0], DISK_CHANGE_BG_X0, DISK_CHANGE_BG_Y0, 0, color, 0.0f, 0.0f);
     x1_screen_vertex(&corners[1], DISK_CHANGE_BG_X1, DISK_CHANGE_BG_Y1, 0, color, 0.0f, 0.0f);
+    /* The backdrop is a plain colour over the whole wide picture. */
+    x1_frame_anchor_set(ZR_ANCHOR_FILL);
     zr_2d_sprite(frame, corners);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The backdrop is interface, drawn by the game thread under the prompt. */

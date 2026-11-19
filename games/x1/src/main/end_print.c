@@ -449,6 +449,10 @@ static PrintFuncEntry PrintFunc[PRINT_FUNC_MAX + 1];
 
 static PrintFuncEntry *pPrintFuncTop;
 
+/* The anchor that was current when each entry of PrintFunc was queued (x1_frame_anchor), so the
+ * widget draws at its place across a wide picture whatever the anchor is when the queue runs. */
+static unsigned char PrintFuncAnchor[PRINT_FUNC_MAX + 1];
+
 /* The texture of the textured draws since the last endPrintInfoSet: an image of the window
  * texture read through the palette that the draw named, with the place of its first texel in
  * the window. Null when the twin of the set has no such picture: the textured draws are then
@@ -624,9 +628,11 @@ static void PrintFlush(FontDrawCursor *context, void *argument) {
             if (func == NULL)
                 break;
             param = x1_cursor->param;
+            x1_frame_anchor_apply(PrintFuncAnchor[x1_cursor - PrintFunc]);
             x1_cursor++;
             func(context, param);
         } while (1);
+        x1_frame_anchor_apply(x1_frame_anchor());
     }
     x1_endPrintInit();
     x1_xglFontReloadTexture(context, 1);
@@ -640,6 +646,7 @@ void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, void *param), 
     entry = pPrintFuncTop;
     entry->func = func;
     entry->param = param;
+    PrintFuncAnchor[entry - PrintFunc] = (unsigned char)x1_frame_anchor();
     entry++;
     pPrintFuncTop = entry;
     if ((PrintFunc + PRINT_FUNC_MAX) < entry) {
@@ -1503,10 +1510,13 @@ static void DrawBackReset(FontDrawCursor *context, void *param) {
  * keeps the color and the alpha, and so the mask, is cleared. */
 static void ScreenClear(FontDrawCursor *context, void *param) {
     (void)param;
+    /* A plain fill of the whole picture has no shape to distort: it covers the wide picture. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     print_state_set(context->frame, PRINT_TEST_COLOR_ONLY, 0);
     print_rect(context->frame, END_PRINT_SPACE_OFFSET_X, END_PRINT_SPACE_OFFSET_Y,
                END_PRINT_SPACE_OFFSET_X + END_PRINT_SCREEN_WIDTH * 16,
                END_PRINT_SPACE_OFFSET_Y + END_PRINT_SCREEN_HEIGHT * 16, 0, 0);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /* Writes the depth over rect without touching color. */
@@ -1753,6 +1763,9 @@ void x1_endPrintJpeg(PrintJpegInfo *jpeg) {
         return;
     }
     zr_image_update(image, jpeg->x1_image);
+    /* A still picture keeps its shape in the middle of a wide picture whatever anchor is current. */
+    x1_frame_anchor_apply(ZR_ANCHOR_CENTRE);
     x1_picture_draw(image, jpeg->x + jpeg->offsetX, jpeg->y + jpeg->offsetY, jpeg->width, jpeg->height,
                     x1_screen_depth((unsigned int)jpeg->depth), NULL);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }

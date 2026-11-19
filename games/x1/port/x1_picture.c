@@ -209,11 +209,13 @@ int x1_picture_read(int base, int x, int y, int width, int height, void *rgba_ou
     right = clamp(x + width, left + 1, ZR_GAME_WIDTH);
     bottom = clamp(y + height, top + 1, ZR_GAME_HEIGHT);
     if (left == x && top == y && right == x + width && bottom == y + height)
-        return zr_target_read(context, x, y, width, height, rgba_out) == 0 ? 0 : -1;
+        return zr_target_read(context, x + x1_frame_picture_extend(), y, width, height, rgba_out) == 0 ? 0 : -1;
     part = malloc((size_t)(right - left) * (bottom - top) * 4);
     if (!part)
         return -1;
-    if (zr_target_read(context, left, top, right - left, bottom - top, part) != 0) {
+    /* The rectangle is in the original picture's coordinates, which lie in the middle of a wider
+     * picture: what the game reads back for itself is its middle. */
+    if (zr_target_read(context, left + x1_frame_picture_extend(), top, right - left, bottom - top, part) != 0) {
         free(part);
         return -1;
     }

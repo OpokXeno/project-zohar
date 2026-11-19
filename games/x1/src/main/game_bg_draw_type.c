@@ -1,3 +1,4 @@
+#include "x1_frame.h"
 #include "common.h"
 #include "shared.h"
 #include "main/control_entry.h"
@@ -152,7 +153,7 @@ static void nullfunc(void) {}
  * The original asked the hardware to smooth the edges of the lines, which the render
  * services do not offer: the lines are drawn without it.
  */
-void x1_GameBgDrawType1(void) {
+static void GameBgDrawType1Pass(void) {
     ZrFrame *frame;
     ZrState state;
     Zr2dVertex line[2];
@@ -220,6 +221,14 @@ void x1_GameBgDrawType1(void) {
     }
 }
 
+/* The pass covers the screen and has no shape of its own: it is drawn over the whole width of a
+ * picture wider than the original's. */
+void x1_GameBgDrawType1(void) {
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
+    GameBgDrawType1Pass();
+    x1_frame_anchor_apply(x1_frame_anchor());
+}
+
 /* Resets the type 1 particle state and installs its draw and sync hooks. */
 void x1_GameBgDrawType1Entry(void) {
     x1_GameBgDrawType1Param.particle_count = -16;
@@ -270,7 +279,7 @@ static void projected_point(GameBgProjectedPoint *point, const Vector4 *lanes) {
  * six depth segments a ring of quads, textured with the stars in perspective, added to the
  * picture as Cs * As + Cd with the depth test "greater" and no depth write.
  */
-void x1_GameBgDrawType2(void) {
+static void GameBgDrawType2Pass(void) {
     float point_component;
     GameBgBandParameters *param = &x1_GameBgDrawType2Param;
     GameBgBandTexture *texture;
@@ -507,6 +516,14 @@ void x1_GameBgDrawType2(void) {
         }
         return;
     }
+}
+
+/* The pass covers the screen and has no shape of its own: it is drawn over the whole width of a
+ * picture wider than the original's. */
+void x1_GameBgDrawType2(void) {
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
+    GameBgDrawType2Pass();
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /* Sets up the band background parameters and installs its draw hook; both arguments are unused. */

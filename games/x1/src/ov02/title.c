@@ -299,6 +299,7 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
         const TitleParticleShown *shown = &sParticleShown[particleIndex];
         int x;
         int y;
+        int sideShift;
 
         if (shown->jump) {
             x = OV02_GS_VERTEX_X + shown->toX;
@@ -307,9 +308,19 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
             x = OV02_GS_VERTEX_X + x1_StepBetween(shown->fromX, shown->toX, reached);
             y = OV02_GS_VERTEX_Y + x1_StepBetween(shown->fromZ, shown->toZ, reached);
         }
-        title_sprite(frame, x, y, x + shown->speed, y + shown->speed, 0.0f, 0.0f, 1.0f, 1.0f,
+        /*
+         * The snow falls along the two sides of the picture: the particles of even index start
+         * at its left edge and drift left, those of odd index start at its right edge and drift
+         * right. On a wider picture each kind keeps its distance to its own edge of the whole
+         * picture, in the picture's own coordinates, so the density does not change and the
+         * random numbers stay those of the original.
+         */
+        sideShift = (particleIndex & 1) ? x1_frame_picture_extend() * 2 * 16 : 0;
+        x1_frame_anchor_set(ZR_ANCHOR_PICTURE);
+        title_sprite(frame, x + sideShift, y, x + sideShift + shown->speed, y + shown->speed, 0.0f, 0.0f, 1.0f, 1.0f,
                      0x808080u | ((u32)shown->alpha << 24));
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 
     /*
      * Menu entries: the selected entry is drawn highlighted, and HDD install is skipped when
@@ -392,8 +403,11 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
     state.texture.kind = ZR_TEXTURE_CAPTURE;
     state.texture.slot = X1_FRAME_CAPTURE_FLIP;
     zr_2d_set_state(frame, &state);
+    /* The mix covers the whole wide picture. */
+    x1_frame_anchor_set(ZR_ANCHOR_FILL);
     title_sprite(frame, OV02_GS_VERTEX_X, TITLE_SPRITE_ORIGIN_Y, OV02_GS_VERTEX_X + OV02_SCREEN_WIDTH * 16,
                  TITLE_SPRITE_ORIGIN_Y + OV02_SCREEN_HEIGHT * 16, 0.0f, 0.0f, 1.0f, 1.0f, TITLE_COLOR_NEUTRAL);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     zr_frame_layer_end(frame);
 }
 

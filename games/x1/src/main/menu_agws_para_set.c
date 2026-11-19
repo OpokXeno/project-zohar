@@ -13,6 +13,7 @@
 #include "main/data.h"
 #include "main/menu_model.h"
 #include "main/end_print.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 /* MenuWork.agws.state / pendingState values (high nibble = screen, low = step). */
 #define AGWS_STATE_SELECT 0x10       /* pick the AGWS unit */
@@ -429,7 +430,7 @@ static short SlideStep(short current, short target, float rate) {
  * toward the targets for the current AGWS state. A draw run draws them where the last pass left
  * them, the slides at the part of the step reached.
  */
-void x1_AgwsPasMain(void) {
+static void agwsPasDraw(void) {
     AgwsPasWork *pas = x1_AgwsPas;
     int tabLength[17];
     short tabTarget[17] = {0};
@@ -528,11 +529,18 @@ void x1_AgwsPasMain(void) {
     }
 }
 
+/* The tab window waits off the left edge and slides in from it, so it and its tabs are anchored left. */
+void x1_AgwsPasMain(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    agwsPasDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
 /*
  * Builds the help text for the current AGWS state and slides the help
  * panel in or out. A draw run draws the panel with the text of the last pass.
  */
-void x1_AgwsInfoMain(void) {
+static void agwsInfoDraw(void) {
     AgwsInfoWork *info = x1_AgwsInfo;
     AgwsUnitOrg *org;
     short targetY;
@@ -704,6 +712,19 @@ void x1_AgwsInfoMain(void) {
     }
 }
 
+/* The help panel crosses the whole picture and slides in from below, so it spans the wide picture. */
+void x1_AgwsInfoMain(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
+    agwsInfoDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
+/* The anchor of a select window: the mount window waits off the left edge, the command and the two
+ * confirm windows wait off the right edge, and each keeps the edge it slides from. */
+static int agwsSelectAnchor(int window) {
+    return window == 1 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT;
+}
+
 /*
  * Opens the four select windows on the first call, then slides them to the
  * targets for the current AGWS state.
@@ -722,8 +743,10 @@ void x1_AgwsSelectMain(void) {
                 targetX[i] = targetY[i] = 0;
                 x1_MoveSlide(&select->window[i].x, &targetX[i], 3.0f);
                 x1_MoveSlide(&select->window[i].y, &targetY[i], 3.0f);
+                x1_frame_anchor_set(agwsSelectAnchor(i));
                 x1_WindowDXMain(&select->window[i]);
             }
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         return;
     }
@@ -765,9 +788,11 @@ void x1_AgwsSelectMain(void) {
         select->contents[3].heading = msg01_8_0036DA40[1];
         for (i = 0; i < 4; i++) {
             select->window[i].state = WINDOWDX_STATE_OPEN;
+            x1_frame_anchor_set(agwsSelectAnchor(i));
             x1_WindowDXMain(&select->window[i]);
             select->window[i].state = WINDOWDX_STATE_READY;
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         select->visible = 1;
         select->selectNo = -1;
         select->state = 2;
@@ -808,8 +833,10 @@ void x1_AgwsSelectMain(void) {
         for (i = 0; i < 4; i++) {
             x1_MoveSlide(&select->window[i].x, &targetX[i], 3.0f);
             x1_MoveSlide(&select->window[i].y, &targetY[i], 3.0f);
+            x1_frame_anchor_set(agwsSelectAnchor(i));
             x1_WindowDXMain(&select->window[i]);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -997,7 +1024,7 @@ void x1_AgwsListMain(void) {
     case 30:
     case 40:
         if (list->state == 40) {
-            list->window[0].x = 528;
+            list->window[0].x = 528 + x1_frame_picture_extend();
             list->window[0].y = 128;
             x1_MenuAgwsListMake_Pilot();
             list->visible = 2;
@@ -1032,7 +1059,7 @@ void x1_AgwsListMain(void) {
         switch (list->state) {
         case 41: targetX = 288; break;
         case 13: targetX = -244; break;
-        case 43: targetX = 528; break;
+        case 43: targetX = 528 + x1_frame_picture_extend(); break;
         }
         x1_MoveSlide(&list->window[0].x, &targetX, 3.0f);
         if (SlideLogical(&list->window[0].x) == targetX) {
@@ -1061,6 +1088,9 @@ void x1_AgwsListMain(void) {
     }
     /* Pilot tags and cursor; visible 2 is set only for the pilot list. */
     if (list->visible != 0) {
+        /* The weapon, ammo and accessory lists slide in from the left edge. The pilot list sits against the
+         * face panel in the middle and waits out of the picture on the right, so it stays centred. */
+        x1_frame_anchor_set(list->visible == 2 ? ZR_ANCHOR_CENTRE : ZR_ANCHOR_LEFT);
         x1_WindowSPMain(&list->window[0]);
         if (list->visible == 2 && x1_MenuWork.agws.listSelect >= 0) {
             count = x1_MenuSortCheck(0);
@@ -1097,6 +1127,7 @@ void x1_AgwsListMain(void) {
                 }
             }
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 
@@ -1104,7 +1135,7 @@ void x1_AgwsListMain(void) {
  * Opens the status window on the first call, slides it for the current AGWS
  * state, and refreshes the six parameter rows.
  */
-void x1_AgwsStatusMain(void) {
+static void agwsStatusDraw(void) {
     AgwsStatusWork *status = x1_AgwsStatus;
     int i;
 
@@ -1208,11 +1239,18 @@ void x1_AgwsStatusMain(void) {
     }
 }
 
+/* The parameter window waits off the left edge and slides in from it, so it is anchored left. */
+void x1_AgwsStatusMain(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    agwsStatusDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
 /*
  * Lays out the weapon panel rows on the first call, then slides them for the
  * current AGWS state and draws each row's weapon, ammo and mount icons.
  */
-void x1_AgwsWeapon2Main(void) {
+static void agwsWeapon2Draw(void) {
     int i;
     short *bottom;
     int digit;
@@ -1388,6 +1426,20 @@ void x1_AgwsWeapon2Main(void) {
     }
 }
 
+/* The weapon rows wait off the left edge and slide in from it, so they and their cursor are anchored left. */
+void x1_AgwsWeapon2Main(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    agwsWeapon2Draw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
+/* The anchor of a name panel: the panels of the left column wait off the left edge and the panels of the
+ * right column off the right edge, and the selected panel moves across to the right side. A panel takes the
+ * edge of the half of the picture its middle is in. */
+static int agwsNameAnchor(const WindowDX *window) {
+    return window->x + window->width / 2 < ZR_GAME_WIDTH / 2 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT;
+}
+
 /*
  * Drives the name panels of the AGWS units: builds them on the first call,
  * then slides and selects them for the current AGWS state.
@@ -1460,6 +1512,7 @@ void x1_AgwsNameMain(void) {
                 name->window[rowIndex].tag_id = x1_MenuTagTextGet(MENU_TAG_REGISTERED_RESERVE);
             name->window[rowIndex].ribbon_initialized = 1;
             name->window[rowIndex].state = WINDOWDX_STATE_OPEN;
+            x1_frame_anchor_set(agwsNameAnchor(&name->window[rowIndex]));
             x1_WindowDXMain(&name->window[rowIndex]);
             name->window[rowIndex].state = WINDOWDX_STATE_READY;
             x1_eMessageSet(&name->message[rowIndex][0], x1_MenuCharNameGet(character));
@@ -1641,6 +1694,7 @@ void x1_AgwsNameMain(void) {
             } else {
                 name->window[rowIndex].title_font.render.text = x1_MenuTagTextGet(MENU_TAG_REGISTERED_RESERVE);
             }
+            x1_frame_anchor_set(agwsNameAnchor(&name->window[rowIndex]));
             x1_WindowDXMain(&name->window[rowIndex]);
             portraitRibbon = &name->ribbon[rowIndex][0];
             portraitLeft = (unsigned short)name->window[rowIndex].x + 3;
@@ -1742,11 +1796,14 @@ void x1_AgwsNameMain(void) {
             x1_eMessageMain(&name->message[rowIndex][1]);
         }
     }
+    /* The cursor follows the selected panel and so its side. */
+    x1_frame_anchor_set(agwsNameAnchor(&name->window[x1_MenuWork.agws.selectedAgws]));
     name->cursol.x = (unsigned short)name->window[x1_MenuWork.agws.selectedAgws].x + 3;
     cursorY = (unsigned short)name->window[x1_MenuWork.agws.selectedAgws].y + 0x13;
     name->cursol.color = name->color + 3;
     name->cursol.y = cursorY;
     x1_eCursolMain((ECursolMainData *)x1_cursor);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_endPrintExtFunc(name->color, END_PRINT_CMD_SCISSOR_RESET, NULL);
 }
 
@@ -1757,6 +1814,8 @@ void x1_AgwsNameMain(void) {
 void x1_AgwsFaceMain(void) {
     AgwsFaceWork *self = x1_AgwsFace;
     short target;
+    /* The face panel stays centred next to the pilot list, so its waiting place is out of the wide picture. */
+    short hidden = -103 - x1_frame_picture_extend();
 
     /* A draw run draws the face panel where the last pass left it, the slide at the part of the
      * step reached. */
@@ -1778,7 +1837,7 @@ void x1_AgwsFaceMain(void) {
     case 0:
         self->color = 0x00FFFFF0;
         x1_WindowDXSet(&self->window);
-        self->window.x = -103;
+        self->window.x = hidden;
         self->window.style = self->color;
         self->window.y = 128;
         self->window.width = 71;
@@ -1794,7 +1853,7 @@ void x1_AgwsFaceMain(void) {
     default: return;
     }
 
-    target = -103;
+    target = hidden;
     if (x1_MenuWork.agws.state == 0xC2) {
         if (x1_MenuWork.agws.flags & 1) {
             self->visible = 0;
@@ -1805,7 +1864,7 @@ void x1_AgwsFaceMain(void) {
     }
     if (self->visible != 0) {
         x1_MoveSlide(&self->window.x, &target, 3.0f);
-        if (SlideLogical(&self->window.x) == -103) {
+        if (SlideLogical(&self->window.x) == hidden) {
             self->visible = 0;
         }
         x1_WindowDXMain(&self->window);
@@ -1852,7 +1911,9 @@ void x1_AgwsSwitchMain(void) {
                 record->shown = (short)x1_StepBetween(record->from, record->to, x1_StepDrawReached);
                 self->sprite[i].x = record->shown;
             }
+            x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
             x1_eSpriteMain(&self->sprite[i]);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         return;
     }
@@ -1920,7 +1981,9 @@ void x1_AgwsSwitchMain(void) {
                 record->shown = (short)x1_StepBetween(from, to, x1_StepDrawReached);
                 self->sprite[i].x = record->shown;
             }
+            x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
             x1_eSpriteMain(&self->sprite[i]);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
     }
 }

@@ -170,7 +170,10 @@ static void DrawBackPlain(int alpha) {
     state.texture.slot = X1_FRAME_CAPTURE_FLIP;
     state.texture_function = ZR_TFX_MODULATE;
     state.texture_alpha = 1;
+    /* The kept picture covers the whole wide picture, scaled with it. */
+    x1_frame_anchor_set(ZR_ANCHOR_FILL);
     DrawScreenSprite(frame, &state, neutral, 1.0f, 1.0f);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The cross-fade from the kept picture covers the whole picture. */
@@ -196,7 +199,10 @@ static void DrawFadePlain(int alpha) {
     state.fixed_alpha = alpha;
     state.depth_test = ZR_DEPTH_ALWAYS;
     state.depth_write = 1;
+    /* The darkening is a plain colour pass over the whole wide picture. */
+    x1_frame_anchor_set(ZR_ANCHOR_FILL);
     DrawScreenSprite(frame, &state, gray, 0.0f, 0.0f);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The darkening covers the whole picture. */

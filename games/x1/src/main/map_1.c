@@ -731,7 +731,7 @@ const char *x1_MAP_getPath(void) {
 /* The map change fade's count has run out and its last level is still being shown. */
 static int sMapFadeEnded;
 
-static void taskMapChange(XglPacket *packet) {
+static void taskMapChangePass(XglPacket *packet) {
     static int drawn_state; /* the level that the last logic frame drew */
     float level;
 
@@ -783,6 +783,14 @@ static void taskMapChange(XglPacket *packet) {
             x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = 0;
         }
     }
+}
+
+/* The pass covers the screen and has no shape of its own: it is drawn over the whole width of a
+ * picture wider than the original's. */
+static void taskMapChange(XglPacket *packet) {
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
+    taskMapChangePass(packet);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /* Starts the map change fade, unless the fade countdown is still running. */

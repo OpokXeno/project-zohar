@@ -297,7 +297,9 @@ static void shadow_begin_draw(void *user) {
     state.color_mask = ZR_WRITE_A;
     state.mask_write = ZR_MASK_SET;
     memset(corners, 0, sizeof(corners));
-    corners[1].x = ZR_GAME_WIDTH * 16;
+    /* The whole picture, which may be wider than the original's and has it in its middle. */
+    corners[0].x = -(x1_frame_picture_extend() * 16);
+    corners[1].x = (ZR_GAME_WIDTH + x1_frame_picture_extend()) * 16;
     corners[1].y = ZR_GAME_HEIGHT * 16;
     corners[0].z = corners[1].z = SHADOW_MASK_SPRITE_DEPTH;
     corners[0].rgba = corners[1].rgba = 0x80000000u;
@@ -725,7 +727,8 @@ static void DrawDropShadowQueue(const ActDropShadowWorkspace *shadow) {
             shadow_vertex(vertex, point, 0);
             /* The front quads' texture position: the point's own place in the picture,
              * measured from the original's texture origin in sixteenths of a texel. */
-            vertex->s = x1_I2F(point->screen.x - SHADOW_TEXTURE_ORIGIN_X) / (float)(ZR_GAME_WIDTH * 16);
+            vertex->s = x1_I2F(point->screen.x - SHADOW_TEXTURE_ORIGIN_X + x1_frame_picture_extend() * 16) /
+                        (float)(x1_frame_picture_width() * 16);
             vertex->t = x1_I2F(point->screen.y - SHADOW_TEXTURE_ORIGIN_Y) / (float)(ZR_GAME_HEIGHT * 16);
         }
     }

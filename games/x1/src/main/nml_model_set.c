@@ -1180,6 +1180,8 @@ static void nml_emit_screen_clear(void) {
     zr_state_default(&state);
     state.depth_test = ZR_DEPTH_ALWAYS;
     state.depth_write = 1;
+    /* The camera's rectangle is in the coordinates of the picture's own width. */
+    state.anchor = ZR_ANCHOR_PICTURE;
     nml_sprite(&state, (int)SCISSOR_F(camera, 0), (int)SCISSOR_F(camera, 1), (int)SCISSOR_F(camera, 2),
                (int)SCISSOR_F(camera, 3), 0, 0);
 }
@@ -2521,7 +2523,9 @@ static void nml_emit_fade_sprite(XglPacket *packet, const int color[3], int leve
     rgba = ((u32)color[0] & 0xff) | (((u32)color[1] & 0xff) << 8) | (((u32)color[2] & 0xff) << 16) |
            (((u32)level & 0xff) << 24);
     s_flush.frame = frame;
-    nml_sprite(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, rgba, depth);
+    /* Over the whole picture, which has the original's in its middle. */
+    nml_sprite(&state, -x1_frame_picture_extend(), 0, ZR_GAME_WIDTH + x1_frame_picture_extend(), ZR_GAME_HEIGHT, rgba,
+               depth);
     s_flush.frame = saved;
 }
 

@@ -5,6 +5,7 @@
 #include "main/chara_record.h"
 #include "main/end_print.h"
 #include "main/menu_ether.h"
+#include "x1_frame.h"
 #define ETHER_TREE_NODE_Z 65535.0f
 
 /*

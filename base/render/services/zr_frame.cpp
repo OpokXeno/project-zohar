@@ -1889,6 +1889,10 @@ int zr_frame_picture_extend(const ZrFrame *f) {
     return f ? f->extend : 0;
 }
 
+int zr_frame_picture_edge(const ZrFrame *f) {
+    return f ? f->edge : 0;
+}
+
 int zr_resolution_choose(int width, int height, int rect_width, int rect_height, int max_side, int out[2]) {
     int w = ZR_GAME_WIDTH, h = ZR_GAME_HEIGHT;
     if (width == ZR_RESOLUTION_WINDOW) {
@@ -2632,8 +2636,9 @@ void fx_sprite(ZrFrame *f, int32_t x0, int32_t y0, int32_t x1, int32_t y1, float
 }
 
 /* Sets the state a capture is drawn with and returns the state to restore afterwards. */
-ZrState fx_capture_state(ZrFrame *f, int slot, const ZrState *state) {
-    ZrState saved = f->state;
+ZrState fx_capture_state(ZrFrame *f, int slot, const ZrState *state, int anchor = -1) {
+    /* The state as its caller gave it: setting it again places its scissor again. */
+    ZrState saved = f->given_valid ? f->given_state : f->state;
     ZrState s;
     if (state) {
         s = *state;
@@ -2644,6 +2649,8 @@ ZrState fx_capture_state(ZrFrame *f, int slot, const ZrState *state) {
     s.texture.kind = ZR_TEXTURE_CAPTURE;
     s.texture.slot = static_cast<uint8_t>(slot);
     s.texture.image = nullptr;
+    if (anchor >= 0)
+        s.anchor = static_cast<uint8_t>(anchor);
     zr_2d_set_state(f, &s);
     return saved;
 }
@@ -2733,7 +2740,8 @@ void zr_fx_draw_capture(ZrFrame *f, int slot, const ZrState *state, const float 
     const float whole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     const float *uv = uv_rect ? uv_rect : whole;
     const bool scene_state = f->scene_state;
-    ZrState saved = fx_capture_state(f, slot, state);
+    /* The sprite is given in the coordinates of the target's own width. */
+    ZrState saved = fx_capture_state(f, slot, state, ZR_ANCHOR_PICTURE);
     fx_sprite(f, 0, 0, width * 16, height * 16, uv[0], uv[1], uv[2], uv[3], 0, rgba);
     zr_2d_set_state(f, &saved);
     f->scene_state = scene_state;

@@ -212,7 +212,10 @@ static void grCopyRect(ZrFrame *frame, int slot, int source_x, int source_y, int
     rect.v1 = (float)(source_y + height) / ZR_GAME_HEIGHT;
     rect.rgba = 0x80808080u;
     rect.z = 0;
+    /* A copy of the picture onto the picture: over the whole width of a wider one. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     zr_fx_draw_capture_rects(frame, slot, &state, &rect, 1);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /*

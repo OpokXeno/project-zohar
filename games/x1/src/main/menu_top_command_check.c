@@ -13,6 +13,8 @@
 #include "main/xgl_light.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 #include "x1_text.h"
 #include "x1_item_key.h"
 
@@ -187,6 +189,8 @@ void x1_TopStatusWinMain(void) {
     if (x1_StepDrawRun && status->state != MENU_TOP_TASK_RUN) {
         return;
     }
+    /* The party column hugs the left edge and slides in from beyond it. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     switch (status->state) {
     case MENU_TOP_TASK_INIT: {
         status->count = 0;
@@ -243,6 +247,7 @@ void x1_TopStatusWinMain(void) {
         }
         break;
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -256,6 +261,9 @@ void x1_TopInfoMain(void) {
     if (x1_StepDrawRun && info->state != MENU_TOP_TASK_RUN) {
         return;
     }
+    /* The help bar crosses the picture: its frame spans the wide picture (the text and the
+     * decorations of its callback go to the left edge). It slides in from below. */
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     switch (info->state) {
     case MENU_TOP_TASK_INIT:
         x1_WindowDXSet(&info->window);
@@ -294,6 +302,7 @@ void x1_TopInfoMain(void) {
         x1_WindowDXMain(&info->window);
         break;
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -309,6 +318,8 @@ void x1_TopMenuWinMain(void) {
     if (x1_StepDrawRun && menu->state != MENU_TOP_TASK_RUN) {
         return;
     }
+    /* The command column hugs the right edge and slides in from beyond it. */
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     switch (menu->state) {
     case MENU_TOP_TASK_INIT:
         menu->color = MENU_TOP_DRAW_KEY_STATUS;
@@ -352,6 +363,7 @@ void x1_TopMenuWinMain(void) {
         x1_WindowDXMain(&menu->window);
         break;
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -368,6 +380,9 @@ void x1_TopFaceExWinMain(void) {
     if (x1_StepDrawRun && face->state != MENU_TOP_TASK_RUN) {
         return;
     }
+    /* The reserve faces, play time and money hug the right edge with the command column and
+     * slide in from beyond it. */
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     switch (face->state) {
     case MENU_TOP_TASK_INIT:
         face->first = 0;
@@ -444,6 +459,7 @@ void x1_TopFaceExWinMain(void) {
         x1_eNumberMain(&face->number[1]);
         break;
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* 1 once the top menu's windows run: a draw run (main/step_loop.h) can draw them. */
@@ -1579,6 +1595,7 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
     int i;
     int color;
     int shade;
+    int outerAnchor;
 
     switch (window->state) {
     case WINDOWDX_STATE_CLOSED: break;
@@ -1595,6 +1612,7 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->text = 0;
         break;
     case WINDOWDX_STATE_READY:
+        outerAnchor = x1_frame_anchor();
         scan = panel->text;
         panel->lineCount = 1;
         if (scan == 0) {
@@ -1636,6 +1654,9 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->header.vertex[0].color = panel->header.vertex[1].color = panel->header.vertex[2].color =
             panel->header.vertex[3].color = 0xFFFFFF;
         x1_endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->header);
+        /* The band above is what crosses the picture. The end piece, the swoosh, the more mark
+         * and the text are fixed in size and stay together at the left end of the bar. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
 
         panel->box.x = window->x + 3;
         color = window->style;
@@ -1703,6 +1724,7 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg) {
         panel->message.y = window->y + panel->y - panel->page * 48 + 3;
         x1_eMessageMain(&panel->message);
         x1_endPrintExtFunc(panel->clip.color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+        x1_frame_anchor_set(outerAnchor);
         break;
     }
 }

@@ -7,6 +7,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
 #include "x1_field_screens.h"
+#include "x1_frame.h"
 #include "x1_window.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
@@ -76,10 +77,13 @@ static void DrawShade(ZrFrame *frame) {
     state.depth_write = 0;
     /* The shade belongs to the pause screen's interface, whoever draws it. */
     zr_frame_layer_begin(frame, ZR_LAYER_INTERFACE);
+    /* The shade covers the whole picture and has no shape to distort. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     zr_2d_set_state(frame, &state);
     x1_screen_vertex(&corners[0], PAUSE_SHADE_X0, PAUSE_SHADE_Y0, PAUSE_SHADE_DEPTH, rgba, 0.0f, 0.0f);
     x1_screen_vertex(&corners[1], PAUSE_SHADE_X1, PAUSE_SHADE_Y1, PAUSE_SHADE_DEPTH, rgba, 0.0f, 0.0f);
     zr_2d_sprite(frame, corners);
+    x1_frame_anchor_apply(x1_frame_anchor());
     zr_frame_layer_end(frame);
 }
 

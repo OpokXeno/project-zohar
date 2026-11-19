@@ -14,6 +14,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/umn_event_text_symbol_check.h"
 #include "ov02/ov02.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 /* Entries of the top menu: option_ids[] and UmnTopWinWork.option[]. */
@@ -335,6 +336,9 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
         }
         /* Draws the panels, the option entries, the sprites and the messages while the window is visible. */
         if (work->visible != 0) {
+            /* The option column, its lines, the icon row and the help text keep their distance to
+             * the left edge of the picture. The bar behind the help text spans the picture. */
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             work->quad0.vertex[0].y = 0;
             work->quad0.vertex[1].x = 36;
             work->quad0.vertex[1].y = OV02_SCREEN_HEIGHT;
@@ -434,7 +438,9 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->bar.vertices[0].x = 64;
             work->bar.vertices[0].y = work->y + 7;
             work->bar.vertices[0].depth = work->graphics + 1;
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &work->bar);
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
             work->top_message.x = work->x + 108;
             work->top_message.y = work->y + 10;
@@ -442,6 +448,7 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->bottom_message.x = work->x + 108;
             work->bottom_message.y = work->y + 46;
             x1_eMessageMain(&work->bottom_message);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         break;
     }

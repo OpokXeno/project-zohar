@@ -179,10 +179,14 @@ static void menu_bg_wall_draw(void *user) {
     state.clamp_v = 0;
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = menu_bg_image;
+    /* The walls are projected by a camera as wide as the picture, in the coordinates of the
+     * original's picture that lies in the middle of a wide one: no interface anchor applies. */
+    x1_frame_anchor_apply(ZR_ANCHOR_CENTRE);
     zr_2d_set_state(frame, &state);
     for (i = 0; i < MENU_BG_QUAD_COUNT; i++) {
         zr_2d_strip(frame, draw->quads[i], 4);
     }
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /* A projected point as a corner of a wall quad, with its texture position in sixteenths of

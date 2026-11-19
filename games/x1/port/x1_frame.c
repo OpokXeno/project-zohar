@@ -113,6 +113,18 @@ int x1_frame_anchor(void) {
     return current_anchor;
 }
 
+int x1_frame_anchor_shift(int anchor) {
+    ZrFrame *frame = frame_if_drawing();
+    const int extend = zr_frame_picture_extend(frame), edge = zr_frame_picture_edge(frame);
+
+    switch (anchor) {
+    case ZR_ANCHOR_LEFT: return extend - edge;
+    case ZR_ANCHOR_RIGHT: return extend + edge;
+    case ZR_ANCHOR_PICTURE: return 0;
+    default: return extend;
+    }
+}
+
 void x1_frame_anchor_apply(int anchor) {
     zr_frame_set_anchor(frame_if_drawing(), anchor);
 }

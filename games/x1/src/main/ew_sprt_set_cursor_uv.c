@@ -6,6 +6,7 @@
 #include "shared.h"
 #include "main/xgl_font.h"
 #include "x1_window.h"
+#include "x1_frame.h"
 #include "zohar/zr.h"
 
 /*
@@ -691,19 +692,27 @@ static void clip_set(FontDrawCursor *x1_cursor, EwWidget *widget) {
     int left;
     int bottom;
     int right;
+    int extend;
 
     left = widget->x;
     top = widget->y;
     right = left + widget->width - 1;
     bottom = top + widget->height - 1;
+    extend = x1_frame_picture_extend();
+    if (left == 0 && widget->width == EW_SCREEN_WIDTH && top == 0 && widget->height == EW_SCREEN_HEIGHT) {
+        /* The clip of the whole picture covers a wide picture too. */
+        left -= extend;
+        right += extend;
+    }
     if (top < 0) {
         top = 0;
     }
-    if (left < 0) {
-        left = 0;
+    /* The picture runs from -extend to the original width plus extend. */
+    if (left < -extend) {
+        left = -extend;
     }
-    if (right > EW_SCREEN_WIDTH - 1) {
-        right = EW_SCREEN_WIDTH - 1;
+    if (right > EW_SCREEN_WIDTH - 1 + extend) {
+        right = EW_SCREEN_WIDTH - 1 + extend;
     }
     if (bottom > EW_SCREEN_HEIGHT - 1) {
         bottom = EW_SCREEN_HEIGHT - 1;

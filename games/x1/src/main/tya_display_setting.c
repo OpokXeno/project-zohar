@@ -12,6 +12,7 @@
 #include "main/step_loop.h"
 #include "xgl_render.h"
 #include "x1_field_screens.h"
+#include "x1_frame.h"
 #include "x1_picture.h"
 #include "zohar/zmem.h"
 
@@ -117,6 +118,9 @@ static void DrawImage(ZrImage *image) {
 /* Draws the adjust screen: the offsets as numbers and the test picture. Nothing on it moves, so a
  * draw run shows what the last pass showed. */
 static void DrawAdjustScreen(ZrImage *image) {
+    /* The test picture is 512 by 448 like the picture the console's display circuit moved, so it stays in the
+     * middle of a wider picture and the sides are black. */
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_xglFontDebugPrintf(8, 8, x1_displayHalfwordFormat, x1_DispEnv.display1.field.dx, x1_DispEnv.display1.field.dy,
                           savedOffset(X1_SAVE_DISPLAY_X), savedOffset(X1_SAVE_DISPLAY_Y));
     DrawImage(image);

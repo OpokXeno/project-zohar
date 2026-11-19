@@ -19,6 +19,7 @@
 #include "main/menu_ether.h"
 #include "ov01/data_unit_org_get.h"
 #include "ov01/data_eth_name_get.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 #define ETHER_DATA_SIZE 0x800 /* etree.bin: four bytes per ether id 1..80, read into a 0x800-byte block */
 #define ETHER_ALIGN 0x800 /* alignment of the etree data block */
@@ -87,7 +88,10 @@ enum { ETHER_USE_ROW_OK, ETHER_USE_ROW_EP_SHORT, ETHER_USE_ROW_BATTLE_ONLY };
 #define ETHER_STYLE_TARGET 0x00FFF000
 #define ETHER_STYLE_SPRITE 0x00FFFFFF
 #define ETHER_STYLE_NUMBER 0x00FFFFFA
-#define ETHER_OFFSCREEN_RIGHT 528  /* slide target that hides a window at the right */
+/* Slide targets that hide a window outside the wide picture: the original places moved out by the extension. */
+#define ETHER_OFFSCREEN_RIGHT (528 + x1_frame_picture_extend())
+#define ETHER_OFFSCREEN_LEFT(x) ((x) - x1_frame_picture_extend())
+#define ETHER_STATUS_HIDDEN_X(i) (((i) & 1) ? 544 + x1_frame_picture_extend() : -272 - x1_frame_picture_extend())
 #define ETHER_OFFSCREEN_BOTTOM 512 /* slide target that hides the info window */
 #define ETHER_TINT_DIM 64
 #define ETHER_TINT_BRIGHT (-128)         /* 0x80 stored in a signed char */
@@ -553,7 +557,7 @@ void x1_MenuEtherPasMain(void) {
     case ETHER_BLOCK_INIT:
         pas->kind = ETHER_STYLE_WINDOW;
         x1_WindowDXSet(&pas->window);
-        pas->window.x = -288;
+        pas->window.x = ETHER_OFFSCREEN_LEFT(-288);
         pas->window.y = 8;
         pas->window.style = pas->kind;
         pas->window.width = 272;
@@ -604,7 +608,7 @@ void x1_MenuEtherPasMain(void) {
         tabTarget[x1_MenuWork.commandCursor + 1] = 16;
         tabTarget[x1_MenuWork.menuCursor + 4] = tabLength[x1_MenuWork.commandCursor + 1] + 16;
         break;
-    default: slideTarget = -288; break;
+    default: slideTarget = ETHER_OFFSCREEN_LEFT(-288); break;
     }
 
     x1_MoveSlide(&pas->window.x, &slideTarget, 3.0f);
@@ -692,7 +696,9 @@ void x1_MenuEtherInfoMain(void) {
         if (screen->state == ETHER_BLOCK_RUN) {
             targetY = ETHER_OFFSCREEN_BOTTOM;
             x1_MoveSlide(&screen->window.y, &targetY, 3.0f);
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_WindowDXMain(&screen->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         return;
     }
@@ -716,7 +722,9 @@ void x1_MenuEtherInfoMain(void) {
         screen->message.y = 0;
         __builtin_memset(&screen->message.text, 0, sizeof(screen->message.text));
         screen->window.state = WINDOWDX_STATE_OPEN;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         screen->window.state = WINDOWDX_STATE_READY;
         screen->previous = -1;
         screen->active = 1;
@@ -895,7 +903,10 @@ void x1_MenuEtherInfoMain(void) {
     }
     screen->message.text = text;
     x1_MoveSlide(&screen->window.y, &targetY, 3.0f);
+    /* The help bar crosses the picture: its ends go to the picture's edges. */
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     x1_WindowDXMain(window);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 char x1_etherYesNoText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_ETHER_YES_NO_TEXT);
@@ -1040,7 +1051,7 @@ void x1_MenuEtherExMain(void) {
         screen->work = ETHER_STYLE_WINDOW;
         for (i = 0; i < 2; i++) {
             x1_eRibbonSet(&screen->rows[i].ribbon, 3);
-            screen->rows[i].ribbon.x = -256;
+            screen->rows[i].ribbon.x = ETHER_OFFSCREEN_LEFT(-256);
             screen->rows[i].ribbon.work = screen->work;
             screen->rows[i].ribbon.y = 48;
             screen->rows[i].ribbon.width = 256;
@@ -1064,8 +1075,8 @@ void x1_MenuEtherExMain(void) {
     }
 
     messageTarget = ETHER_OFFSCREEN_RIGHT;
-    rowTargets[1] = -256;
-    rowTargets[0] = -256;
+    rowTargets[1] = ETHER_OFFSCREEN_LEFT(-256);
+    rowTargets[0] = ETHER_OFFSCREEN_LEFT(-256);
     switch (x1_MenuWork.state) {
     case ETHER_STATE_EQUIP:
         rowTargets[1] = 0;
@@ -1172,7 +1183,7 @@ void x1_MenuEtherL1R1Main(void) {
             self->sprite[i].work = self->spriteWork;
             self->sprite[i].y = 214;
         }
-        self->sprite[0].x = -45;
+        self->sprite[0].x = ETHER_OFFSCREEN_LEFT(-45);
         self->sprite[1].x = ETHER_OFFSCREEN_RIGHT;
         slideOffset = self->slideOffset;
         self->slideOffset[1] = 0;
@@ -1188,7 +1199,7 @@ void x1_MenuEtherL1R1Main(void) {
         short target[2];
         int menuState = x1_MenuWork.state;
 
-        target[0] = -45;
+        target[0] = ETHER_OFFSCREEN_LEFT(-45);
         target[1] = ETHER_OFFSCREEN_RIGHT;
         if (menuState == ETHER_STATE_COMMAND) {
             target[0] = 8;
@@ -1253,7 +1264,7 @@ void x1_MenuEtherStatusMain(void) {
                 short chrNo = x1_MenuEtherParty[i];
                 int windowX;
                 x1_WindowDXSet(&screen->window[i]);
-                windowX = (i & 1) * 816 - 272;
+                windowX = ETHER_STATUS_HIDDEN_X(i);
                 screen->window[i].x = windowX;
                 screen->window[i].y = (i / 2) * 104 + 64;
                 screen->window[i].style = screen->header.color;
@@ -1294,7 +1305,7 @@ void x1_MenuEtherStatusMain(void) {
         /* fall through */
     case ETHER_BLOCK_RUN:
         for (i = 0; i < x1_MenuWork.partyCount; i++) {
-            targetX[i] = (i & 1) * 816 - 272;
+            targetX[i] = ETHER_STATUS_HIDDEN_X(i);
             targetY[i] = (i / 2) * 104 + 64;
             targetWidth[i] = 240;
             targetHeight[i] = 82;
@@ -1311,7 +1322,7 @@ void x1_MenuEtherStatusMain(void) {
                 if ((unsigned char)(screen->header.collapsed & ETHER_STATUS_FLAG_SLID)) {
                     if (i != x1_MenuWork.partyCursor) {
                         screen->window[i].y = 24;
-                        screen->window[i].x = (i & 1) * 816 - 272;
+                        screen->window[i].x = ETHER_STATUS_HIDDEN_X(i);
                     }
                     screen->header.collapsed &= ~ETHER_STATUS_FLAG_SLID;
                 }
@@ -1374,7 +1385,7 @@ void x1_MenuEtherStatusMain(void) {
                         targetX[i] = 264;
                         targetY[i] = 32;
                     } else {
-                        targetX[i] = (i & 1) * 816 - 272;
+                        targetX[i] = ETHER_STATUS_HIDDEN_X(i);
                         screen->window[i].x = targetX[i];
                     }
                 }
@@ -1456,7 +1467,7 @@ void x1_MenuEtherStatusMain2(void) {
         screen->color = ETHER_STYLE_TARGET;
         for (i = 0; i < x1_MenuWork.partyCount; i++) {
             x1_WindowDXSet(&screen->window[i]);
-            screen->window[i].x = -272;
+            screen->window[i].x = ETHER_OFFSCREEN_LEFT(-272);
             screen->window[i].width = 240;
             screen->window[i].height = 82;
             screen->window[i].style = screen->color;
@@ -1506,7 +1517,7 @@ void x1_MenuEtherStatusMain2(void) {
         short targetY[8];
 
         for (i = 0; i < 8; i++) {
-            targetX[i] = -272;
+            targetX[i] = ETHER_OFFSCREEN_LEFT(-272);
             targetY[i] = i * 104 + 64;
         }
         /* Target list layout for the menu state. A draw run changes none of it. */
@@ -1586,7 +1597,7 @@ void x1_MenuEtherStatusMain2(void) {
                     for (i = 0; i < x1_MenuWork.targetCount; i++) {
                         screen->panel[i].chrNo = x1_MenuEtherParty[x1_MenuWork.targetList[i]];
                         screen->window[i].title_font.render.text = x1_MenuTagTextGet(MENU_TAG_TO);
-                        screen->window[i].x = -272;
+                        screen->window[i].x = ETHER_OFFSCREEN_LEFT(-272);
                         screen->window[i].y = i * 100 + 96;
                     }
                     screen->x1_cursor[0].state = E_MODE_SHOW_START;
@@ -1796,10 +1807,10 @@ void x1_MenuEtherListMain(void) {
 
     if (screen->acquireLayout == 0) {
         targetX[0] = ETHER_OFFSCREEN_RIGHT;
-        targetX[1] = -262;
+        targetX[1] = ETHER_OFFSCREEN_LEFT(-262);
     } else {
-        targetX[1] = -262;
-        targetX[0] = -262;
+        targetX[1] = ETHER_OFFSCREEN_LEFT(-262);
+        targetX[0] = ETHER_OFFSCREEN_LEFT(-262);
     }
     /* A draw run changes none of what the menu state sets up. */
     switch (x1_StepDrawRun ? -1 : x1_MenuWork.state) {
@@ -1852,7 +1863,7 @@ void x1_MenuEtherListMain(void) {
         if ((x1_MenuWork.flags & MENU_FLAG_ENTER) && screen->configured == 0) {
             WindowSPCursor *window = &screen->window[0];
 
-            screen->window[0].x = -262;
+            screen->window[0].x = ETHER_OFFSCREEN_LEFT(-262);
             screen->window[0].y = 92;
             screen->window[0].height = 174;
             screen->window[0].width = 246;
@@ -1883,7 +1894,7 @@ void x1_MenuEtherListMain(void) {
             WindowSPCursor *window = &screen->window[1];
             i = 0;
 
-            screen->window[1].x = -262;
+            screen->window[1].x = ETHER_OFFSCREEN_LEFT(-262);
             screen->window[1].y = 196;
             screen->window[1].width = 246;
             screen->window[1].height = 174;
@@ -1976,7 +1987,7 @@ void x1_MenuEtherListMain2(void) {
         screen->work = ETHER_STYLE_LIST;
         window = &screen->window;
         x1_WindowDXSet(window);
-        screen->window.x = -240;
+        screen->window.x = ETHER_OFFSCREEN_LEFT(-240);
         screen->window.y = 280;
         screen->window.width = 185;
         screen->window.height = 78;
@@ -2008,7 +2019,7 @@ void x1_MenuEtherListMain2(void) {
     }
 
     if (screen->rightPanel == 0) {
-        targetX = -243;
+        targetX = ETHER_OFFSCREEN_LEFT(-243);
         targetY = 288;
     } else {
         targetX = ETHER_OFFSCREEN_RIGHT;
@@ -2020,7 +2031,7 @@ void x1_MenuEtherListMain2(void) {
         if ((unsigned char)(x1_MenuWork.flags & MENU_FLAG_ENTER)) {
             unsigned char *slotEthers;
             screen->x1_cursor.state = E_MODE_SHOW_START;
-            screen->window.x = -240;
+            screen->window.x = ETHER_OFFSCREEN_LEFT(-240);
             screen->window.y = 288;
             screen->window.height = 78;
             screen->window.title_font.render.text = x1_etherResultTitleText;

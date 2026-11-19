@@ -11,6 +11,7 @@
 #include "obj.h"
 #include "x1_picture.h"
 #include "x1_battle_ui.h"
+#include "x1_frame.h"
 #include "x1_boot.h"
 #include "ov01/calc.h"
 #include "ov01/unit_cmd.h"
@@ -5985,7 +5986,10 @@ void x1_objDispEnCur(CursorObject *x1_cursor) {
         }
     }
     x1_grGpInit(&packet);
+    /* The name frame lies under the party's status windows, at the left edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_monsNameDisp(&packet, x1_tgtUnitGet(), 8, 0x5C, isEnemy);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_grPacketSend(&packet);
 }
 

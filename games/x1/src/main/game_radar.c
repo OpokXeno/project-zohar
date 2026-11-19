@@ -221,7 +221,11 @@ static void RadarDrawMarkers(void *user) {
  * effects. */
 static void RadarDraw(void *user) {
     x1_frame_layer_begin(ZR_LAYER_INTERFACE);
+    /* The radar sits at the right edge of the picture: its sprites, ring, scissor and markers
+     * keep their distance to it. */
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     RadarDrawMarkers(user);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_frame_layer_end();
 }
 

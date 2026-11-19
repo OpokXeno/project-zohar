@@ -1177,7 +1177,10 @@ static int fadeOutStep(XglTaskPrefix *task) {
 }
 
 static void fadeDraw(ObjectTask *task) {
+    /* The fade covers the screen: over the whole width of a wider picture. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     x1_fadeObjDraw((FadeObjTask *)task);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 FadeObjTask *x1_fadeIn(int speed, int delay) {
@@ -1401,7 +1404,11 @@ static int encEffStep(XglTaskPrefix *task) {
 static void encEffDraw(ObjectTask *task) {
     /* The encounter grid shatters the whole last picture of the field: a pass over everything. */
     x1_frame_layer_begin(ZR_LAYER_POST);
+    /* The grid of the field's last picture and the copies it makes cover the screen: over the
+     * whole width of a picture wider than the original's. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     x1_encEffObjDraw((FadeObjTask *)task);
+    x1_frame_anchor_apply(x1_frame_anchor());
     x1_frame_layer_end();
 }
 

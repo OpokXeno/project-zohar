@@ -19,6 +19,7 @@
 #include "x1_vec.h"
 #include "x1_field_screens.h"
 #include "x1_nml.h"
+#include "x1_frame.h"
 #include "zohar/zr.h"
 
 /* Resource regions: the memory pool is cut into MENU_MODEL_REGION_COUNT
@@ -77,7 +78,10 @@ typedef struct MenuModelScaleLimits {
  * MenuModelSubWindowMainSub, which compares the byte as unsigned.
  */
 struct MenuModelSubWindowAccess {
-    unsigned char unmodeled_00[1];
+    /* The interface anchor (ZR_ANCHOR_) of the window that holds the sub window, taken from
+     * x1_frame_anchor when the sub window is set: where its camera window lies across a wide
+     * picture. */
+    unsigned char anchor;
     unsigned char closeFlag;
     unsigned char studioId;
     unsigned char mode;
@@ -764,13 +768,28 @@ void x1_MenuModelMenuMotionLoad(void) {
     x1_MenuModelResourceRequest(motionHandle, motionId, 0);
 }
 
+/* How far the draws of an interface anchor lie from where the original's picture puts them, in
+ * drawing units, for a camera window in the coordinates of the wide picture (x1_frame.c): the
+ * extension of the picture for the middle, less the reach of the edge anchors for the left and
+ * more for the right, 0 on a picture of the original's shape. */
+extern int x1_frame_anchor_shift(int anchor);
+
 /* Sets the camera window and mode of the unit's sub window. It changes nothing that the next
  * pass reads, so a draw run applies it again for the picture. */
 static void MenuModelSubWindowApply(MenuModelUnit *unit) {
     MenuModelSubWindowAccess *subWindow = unit->subWindow;
     Actor *x1_actor = unit->x1_actor;
 
-    x1_xglCameraSetWindow(subWindow->camera, subWindow->x, subWindow->y, subWindow->width, subWindow->height);
+    /* The camera window is in the coordinates of the wide picture: the sub window lies inside a
+     * window of its owner's anchor, so it moves as far as that anchor moves the window. A
+     * window without a size stays empty. */
+    int shift = x1_frame_anchor_shift(subWindow->anchor);
+
+    if (subWindow->x == 0 && subWindow->y == 0 && subWindow->width == 0 && subWindow->height == 0) {
+        shift = 0;
+    }
+    x1_xglCameraSetWindow(subWindow->camera, subWindow->x + shift, subWindow->y, subWindow->width + shift,
+                          subWindow->height);
     x1_nmlModelUseSubWindow(subWindow->studioId, subWindow->mode);
     if (subWindow->mode == 1) {
         x1_actor->windowId = subWindow->studioId;
@@ -831,6 +850,7 @@ void x1_MenuModelSubWindowSet(MenuModelUnit *unit, int studioId, int mode) {
     subWindow = &x1_MenuModelSubWindow[studioId - 1];
     unit->subWindow = subWindow;
     subWindow->closeFlag = 0;
+    subWindow->anchor = (unsigned char)x1_frame_anchor();
     subWindow->studioId = studioId;
     subWindow->mode = mode;
     x1_xglStudioChange(studioId);
@@ -1841,7 +1861,10 @@ static void MenuModelZClearDraw(void *user) {
     x1_screen_vertex(&corners[1], 0x8FF8, 0x8DF8, 0, 0, 0.0f, 0.0f);
     corners[0].fog = 0;
     corners[1].fog = 0;
+    /* The clear writes no colour and has no shape: it covers the whole of a wide picture. */
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     zr_2d_sprite(frame, corners);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /* Queues the depth clear as direct data of mode 1, where the original queued its packet. */

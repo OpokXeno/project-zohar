@@ -190,6 +190,9 @@ int zr_context_picture_width(ZrContext *c);
 int zr_frame_picture_width(const ZrFrame *f);
 /* How far the picture of a frame runs beyond the original's on each side, in drawing units. */
 int zr_frame_picture_extend(const ZrFrame *f);
+/* How far the edge anchors of a frame reach from the original picture's sides: the extension,
+ * or less when the interface width limits it. */
+int zr_frame_picture_edge(const ZrFrame *f);
 /* zr_present_rect for a picture of the given width. */
 void zr_present_rect_wide(int window_width, int window_height, int scale_mode, int integer_aspect, int picture_width,
                           int out[4]);

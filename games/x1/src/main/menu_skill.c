@@ -6,7 +6,14 @@
 #include "menu_skill.h"
 #include "main/menu_skill.h"
 #include "main/menu_system.h"
+#include "x1_frame.h"
 #include "x1_text.h"
+
+/* Slide targets that hide a window outside the wide picture: the original places moved out by the extension. */
+#undef SKILL_OFFSCREEN_RIGHT
+#define SKILL_OFFSCREEN_RIGHT (528 + x1_frame_picture_extend())
+#define SKILL_OFFSCREEN_LEFT(x) ((x) - x1_frame_picture_extend())
+#define SKILL_STATUS_HIDDEN_X(i) (((i) & 1) ? 544 + x1_frame_picture_extend() : -272 - x1_frame_picture_extend())
 
 static const char *msg_0_0036DD58[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_MENU_SKILL_TITLE_TEXT),
                                         X1_TEXT_CELL(X1_TEXT_MAIN_SKILL_EXTRACT_COMMAND_TEXT),
@@ -142,7 +149,7 @@ void x1_MenuSkillPasMain(void) {
             return;
         work->color = SKILL_STYLE_WINDOW;
         x1_WindowDXSet(&work->window);
-        work->window.x = -288;
+        work->window.x = SKILL_OFFSCREEN_LEFT(-288);
         work->window.y = 8;
         work->window.style = work->color;
         work->window.width = 272;
@@ -182,7 +189,7 @@ void x1_MenuSkillPasMain(void) {
         target[0] = 16;
         target[2] = length[0] + 16;
         break;
-    default: windowTarget = -288; break;
+    default: windowTarget = SKILL_OFFSCREEN_LEFT(-288); break;
     }
     x1_MoveSlide(&work->window.x, &windowTarget, 3.0f);
     x1_WindowDXMain(&work->window);
@@ -239,7 +246,9 @@ void x1_MenuSkillInfoMain(void) {
         work->info.y = 0;
         work->info.text = 0;
         work->window.state = WINDOWDX_STATE_OPEN;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOWDX_STATE_READY;
         work->selected = -1;
         work->opened = 1;
@@ -316,7 +325,10 @@ void x1_MenuSkillInfoMain(void) {
         work->info.text = work->message;
     }
     x1_MoveSlide(&work->window.y, &target, 3.0f);
+    /* The help bar crosses the picture: its ends go to the picture's edges. */
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     x1_WindowDXMain(&work->window);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Runs the party status panels of the skill menu and moves them for the current menu state. */
@@ -338,7 +350,7 @@ void x1_MenuSkillStatusMain(void) {
             short chrNo = MenuSkillParty[i];
 
             x1_WindowDXSet(&status->window[i]);
-            status->window[i].x = (i & 1) * 816 - 272;
+            status->window[i].x = SKILL_STATUS_HIDDEN_X(i);
             status->window[i].y = (i / 2) * 104 + 64;
             status->window[i].style = status->color;
             status->window[i].width = 240;
@@ -373,7 +385,7 @@ void x1_MenuSkillStatusMain(void) {
         /* fall through */
     case SKILL_BLOCK_RUN:
         for (i = 0; i < x1_MenuWork.partyCount; i++) {
-            targetX[i] = (i & 1) * 816 - 272;
+            targetX[i] = SKILL_STATUS_HIDDEN_X(i);
             targetY[i] = (i / 2) * 104 + 64;
             targetWidth[i] = 240;
             targetHeight[i] = 82;
@@ -389,7 +401,7 @@ void x1_MenuSkillStatusMain(void) {
                     status->moveVert = 1;
                     if ((status->flags & SKILL_STATUS_FLAG_SLID) != 0) {
                         if (i != x1_MenuWork.partyCursor) {
-                            status->window[i].x = (i & 1) * 816 - 272;
+                            status->window[i].x = SKILL_STATUS_HIDDEN_X(i);
                             status->window[i].y = 24;
                         }
                         status->flags &= ~SKILL_STATUS_FLAG_SLID;
@@ -420,7 +432,7 @@ void x1_MenuSkillStatusMain(void) {
                             targetX[i] = 264;
                             targetY[i] = 32;
                         } else {
-                            targetX[i] = (i & 1) * 816 - 272;
+                            targetX[i] = SKILL_STATUS_HIDDEN_X(i);
                             status->window[i].x = targetX[i];
                         }
                     }
@@ -501,7 +513,7 @@ void x1_MenuSkillMenuMain(void) {
                 self->list[i].rows = 0;
                 self->list[i].text = msg00_1_0036DD68[0];
             } else {
-                self->window[i].x = -182;
+                self->window[i].x = SKILL_OFFSCREEN_LEFT(-182);
                 self->window[i].width = 169;
                 self->window[i].height = 102;
                 self->list[i].rows = 1;
@@ -519,7 +531,7 @@ void x1_MenuSkillMenuMain(void) {
         /* fall through */
     case SKILL_BLOCK_RUN:
         target[0] = SKILL_OFFSCREEN_RIGHT;
-        target[1] = -182;
+        target[1] = SKILL_OFFSCREEN_LEFT(-182);
         switch (x1_MenuWork.state) {
         case SKILL_COMMAND:
             target[0] = 272;
@@ -563,7 +575,7 @@ void x1_MenuSkillExMain(void) {
         work->color = SKILL_STYLE_WINDOW;
         for (i = 0; i < 2; i++) {
             x1_eRibbonSet(&work->ribbon[i], 3);
-            work->ribbon[i].x = -272;
+            work->ribbon[i].x = SKILL_OFFSCREEN_LEFT(-272);
             work->ribbon[i].y = 48 + i * 32;
             work->ribbon[i].work = work->color;
             work->ribbon[i].width = 256;
@@ -584,8 +596,8 @@ void x1_MenuSkillExMain(void) {
     default: return;
     }
     /* Ribbon and message slide targets for the current menu state. */
-    ribbonTarget[1] = -272;
-    ribbonTarget[0] = -272;
+    ribbonTarget[1] = SKILL_OFFSCREEN_LEFT(-272);
+    ribbonTarget[0] = SKILL_OFFSCREEN_LEFT(-272);
     messageTarget = SKILL_OFFSCREEN_RIGHT;
     switch (x1_MenuWork.state) {
     case SKILL_EQUIP:
@@ -661,7 +673,7 @@ void x1_MenuSkillL1R1Main(void) {
             self->sprite[side_index].work = self->spriteWork;
             self->sprite[side_index].y = 214;
         }
-        self->sprite[0].x = -45;
+        self->sprite[0].x = SKILL_OFFSCREEN_LEFT(-45);
         self->sprite[1].x = SKILL_OFFSCREEN_RIGHT;
         slide_offset_reference = self->slideOffset;
         self->slideOffset[1] = 0;
@@ -680,7 +692,7 @@ void x1_MenuSkillL1R1Main(void) {
         short target[2];
         int menuState = x1_MenuWork.state;
 
-        target[0] = -45;
+        target[0] = SKILL_OFFSCREEN_LEFT(-45);
         target[1] = SKILL_OFFSCREEN_RIGHT;
         if (menuState == SKILL_COMMAND) {
             target[0] = 8;
@@ -744,7 +756,7 @@ void x1_MenuSkillSetListMain(void) {
             return;
         self->color = SKILL_STYLE_WINDOW;
         x1_WindowDXSet(&self->window);
-        self->window.x = -222;
+        self->window.x = SKILL_OFFSCREEN_LEFT(-222);
         self->window.style = self->color;
         self->window.y = 280;
         self->window.width = 209;
@@ -762,7 +774,7 @@ void x1_MenuSkillSetListMain(void) {
         self->state = SKILL_BLOCK_RUN;
         /* fall through */
     case SKILL_BLOCK_RUN:
-        targetX = -222;
+        targetX = SKILL_OFFSCREEN_LEFT(-222);
         if (x1_MenuWork.state == SKILL_COMMAND || x1_MenuWork.state == SKILL_EQUIP)
             targetX = 16;
         x1_MoveSlide(&self->window.x, &targetX, 3.0f);

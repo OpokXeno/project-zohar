@@ -12,6 +12,7 @@
 #include "x1_script_mem.h"
 #include "x1_text.h"
 #include "x1_debug_text.h"
+#include "x1_frame.h"
 
 /*
  * The font control strings TWSYS_draw emits before a component's own drawing
@@ -682,10 +683,11 @@ void x1_TW_setPos(TComponent *component) {
     screenShiftX = (float)(EW_SCREEN_WIDTH / 2 - halfWidth);
     projected->x += screenShiftX;
     projected->y += screenShiftY;
-    /* Keep the box on screen: x between 8 and rightEdge, y at least 8. */
-    if (8.0f > projected->x)
-        projected->x = 8.0f;
-    rightEdge = (float)(504 - (short)component->pixelWidth);
+    /* Keep the box on screen: x between 8 and rightEdge, y at least 8. A wide picture lets the
+     * box follow its owner out to the edges of the picture. */
+    if (8.0f - (float)x1_frame_picture_extend() > projected->x)
+        projected->x = 8.0f - (float)x1_frame_picture_extend();
+    rightEdge = (float)(504 + x1_frame_picture_extend() - (short)component->pixelWidth);
     if (projected->x > rightEdge)
         projected->x = rightEdge;
     if (8.0f > projected->y) {
@@ -695,8 +697,8 @@ void x1_TW_setPos(TComponent *component) {
         projected->y = 8.0f;
         projected->x -= offsets.z * direction.x * 0.5f;
     }
-    if (projected->x < 8.0f)
-        projected->x = 8.0f;
+    if (projected->x < 8.0f - (float)x1_frame_picture_extend())
+        projected->x = 8.0f - (float)x1_frame_picture_extend();
     if (rightEdge < projected->x)
         projected->x = rightEdge;
     if (projected->y > 224.0f)

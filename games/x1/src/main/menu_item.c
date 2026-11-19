@@ -13,6 +13,7 @@
 #include "main/game_loop_state.h"
 #include "main/step_loop.h"
 #include "main/menu_pages_draw.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 #define MENU_ITEM_SPECIAL_ID 36
@@ -100,7 +101,7 @@ enum MenuItemMode {
 #define MENU_ITEM_LIST_WIDTH_ITEMS 224
 #define MENU_ITEM_LIST_WIDTH_EQUIPMENT 468
 #define MENU_ITEM_LIST_Y 64
-#define MENU_ITEM_LIST_X_HIDDEN 528
+#define MENU_ITEM_LIST_X_HIDDEN (528 + x1_frame_picture_extend())
 #define MENU_ITEM_LIST_X_BESIDE_STATUS 272
 #define MENU_ITEM_LIST_X_FULL 24
 
@@ -138,7 +139,7 @@ enum MenuItemMode {
 #define MENU_ITEM_LINE_ALPHA_STEP 8
 
 /* The sort hint message ("Sort" header) slides in from the right edge. */
-#define MENU_ITEM_EX_X_HIDDEN 544
+#define MENU_ITEM_EX_X_HIDDEN (544 + x1_frame_picture_extend())
 #define MENU_ITEM_EX_X_SHOWN 400
 
 /* Layer base of each widget's draw ordering (+1, +2 for its sub layers). */
@@ -149,7 +150,7 @@ enum MenuItemMode {
 
 /* Common slide-in animation. */
 #define MENU_ITEM_SLIDE_RATE 3.0f
-#define MENU_ITEM_SLIDE_X_HIDDEN (-272)
+#define MENU_ITEM_SLIDE_X_HIDDEN (-272 - x1_frame_picture_extend())
 #define MENU_ITEM_SLIDE_X_SHOWN 16
 
 /* Party and AGWS status windows. */
@@ -806,7 +807,9 @@ void x1_MenuItemInfoMain(void) {
         info->window.state = windowState;
         info->text.y = 0;
         info->text.text = 0;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&info->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         info->window.state = 3;
         info->help = 0;
         memset(info->buffer, 0, sizeof(info->buffer));
@@ -879,7 +882,10 @@ void x1_MenuItemInfoMain(void) {
     }
     x1_MoveSlide(&info->window.y, &targetY, MENU_ITEM_SLIDE_RATE);
     x1_MoveSlide(&info->window.height, &targetHeight, MENU_ITEM_SLIDE_RATE);
+    /* The help bar crosses the picture: its ends go to the picture's edges. */
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     x1_WindowDXMain(&info->window);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -1569,7 +1575,7 @@ void x1_MenuItemSelectMain(void) {
             select->window[0].height = windowHeight;
             select->content.mode = 0;
             select->content.selection = 0;
-            select->window[n].x = -208;
+            select->window[n].x = -208 - x1_frame_picture_extend();
             select->window[n].y = 160;
             select->window[n].state = 1;
             x1_WindowDXMain(&select->window[n]);
@@ -1587,7 +1593,7 @@ void x1_MenuItemSelectMain(void) {
 
     menu = &x1_MenuWork;
     targetY = &slideTarget.y;
-    slideTarget.x = -208;
+    slideTarget.x = -208 - x1_frame_picture_extend();
     *targetY = 160;
     slideTarget.mode = 0;
     if (menu->mode == MENU_ITEM_MODE_SORT) {
@@ -2026,7 +2032,7 @@ void x1_MenuItemSegmentMain(void) {
     /* State machine: init, slide in, browse the segments, slide out. A draw run skips it. */
     switch (x1_StepDrawRun ? -1 : segment->state) {
     case MENU_ITEM_STATE_INIT: {
-        segment->x = -512;
+        segment->x = -512 - x1_frame_picture_extend();
         segment->y = 52;
         segment->work = MENU_ITEM_DRAW_KEY_SEGMENT;
         segment->visible = 0;
@@ -2152,7 +2158,7 @@ void x1_MenuItemSegmentMain(void) {
         break;
     }
     case MENU_SEGMENT_STATE_SLIDE_OUT: {
-        short targetX = -512;
+        short targetX = -512 - x1_frame_picture_extend();
 
         x1_MoveSlide(&segment->x, &targetX, MENU_ITEM_SLIDE_RATE);
         if (menuItemLogical(&segment->x) == targetX) {

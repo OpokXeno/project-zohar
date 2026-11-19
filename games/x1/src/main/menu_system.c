@@ -18,6 +18,7 @@
 #include "main/xgl_sound.h"
 #include "main/xgl_pad.h"
 #include "menu_1.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 /* Rows of the system-options list; also the index into MenuWork.options. */
@@ -215,7 +216,7 @@ static const char *msg03_4_0036DD30[] = {X1_TEXT_CELL(X1_TEXT_MAIN_PROCEED_QUEST
  * panel slides in while MenuWork.state shows a list or option row, and out
  * otherwise.
  */
-void x1_MenuSystemPasMain(void) {
+static void menuSystemPasDraw(void) {
     MenuSystemPasBlock *panel = x1_MenuSystemPas;
     short messageTarget[8];
     short windowTarget[8];
@@ -272,11 +273,18 @@ void x1_MenuSystemPasMain(void) {
     }
 }
 
+/* The panel hugs the left edge and slides in from it, so it and its text and scissor are anchored left. */
+void x1_MenuSystemPasMain(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    menuSystemPasDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
 /*
  * Draws the message bar: it slides up in the list and option states, copying
  * the selected row's message into it, and slides away otherwise.
  */
-void x1_MenuSystemInfoMain(void) {
+static void menuSystemInfoDraw(void) {
     MenuSystemInfoBlock *info = x1_MenuSystemInfo;
     MenuSystemMessageTable messageTable = x1_messageTexts;
     short targetY;
@@ -326,12 +334,19 @@ void x1_MenuSystemInfoMain(void) {
     x1_WindowDXMain(&info->window);
 }
 
+/* The message bar crosses the whole picture and slides in from below, so it spans the wide picture. */
+void x1_MenuSystemInfoMain(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
+    menuSystemInfoDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
 /*
  * Draws the options screen: the title window with the option labels and
  * values, plus the choice and confirm windows that slide in for the current
  * MenuWork.state.
  */
-void x1_MenuSystemMenuMain(void) {
+static void menuSystemMenuDraw(void) {
     MenuSystemMenuBlock *menu = x1_MenuSystemMenu;
     short titleTarget;
     short choiceTarget;
@@ -499,6 +514,14 @@ void x1_MenuSystemMenuMain(void) {
     x1_MoveSlide(&confirmWindow->x, &confirmTarget, 3.0f);
     menu->confirm.x1_cursor = x1_MenuWork.choiceIndex;
     x1_WindowDXMain(confirmWindow);
+}
+
+/* The option, choice and confirm windows wait at x = 528 and slide in from the right edge, and the
+ * three move as one group, so they share the right anchor. */
+void x1_MenuSystemMenuMain(void) {
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
+    menuSystemMenuDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Resets the system options to their defaults and applies them to the sound,

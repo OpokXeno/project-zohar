@@ -955,7 +955,7 @@ static void DefocusMainType11(DefocusLayer *layer, ZrFrame *frame) {
  * picture is kept for source 1 of the next frame and, while a type 9 layer runs, copied into
  * the flip buffer.
  */
-static void DefocusMain(XglPacket *packet) {
+static void DefocusMainPass(XglPacket *packet) {
     DefocusLayer *layer = x1_GameDefocusParam;
     ZrFrame *frame = x1_screen_frame();
     int remaining;
@@ -992,6 +992,14 @@ static void DefocusMain(XglPacket *packet) {
             zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
         }
     }
+}
+
+/* The pass covers the screen and has no shape of its own: it is drawn over the whole width of a
+ * picture wider than the original's. */
+static void DefocusMain(XglPacket *packet) {
+    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
+    DefocusMainPass(packet);
+    x1_frame_anchor_apply(x1_frame_anchor());
 }
 
 /* Points the render callback at DefocusMain while any layer has a type, and
