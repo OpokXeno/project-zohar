@@ -167,7 +167,7 @@
 "settings.video.scale.choice.integer" = "entero"
 "settings.video.scale.choice.square-pixels" = "píxeles cuadrados"
 "settings.video.scale.choice.stretch" = "estirar"
-"settings.video.aspect.label" = "Formato de imagen"
+"settings.video.aspect.label" = "Relación de aspecto"
 "settings.video.aspect" = "La forma de la imagen del juego. 4:3: la imagen original. 16:10, 16:9, 21:9, 32:9: una imagen más ancha con las mismas líneas: la escena muestra más a los lados y nada se estira. La interfaz se recoloca para la imagen ancha, y los vídeos y las imágenes fijas conservan su forma en el centro. Una ventana de otra forma lleva barras negras. Se aplica en el siguiente fotograma: una pantalla que esté abierta conserva el lugar de sus ventanas ocultas hasta que se abre de nuevo."
 "settings.video.aspect.choice.4:3" = "4:3"
 "settings.video.aspect.choice.16:10" = "16:10"

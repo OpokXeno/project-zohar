@@ -154,7 +154,7 @@ const ZstrEntry kStrings[] = {
     {"settings.video.frame_rate.label", "Frame rate"},
     {"settings.video.scale.label", "Scaling"},
     {"settings.video.integer_aspect.label", "Integer scale proportions"},
-    {"settings.video.aspect.label", "Picture shape"},
+    {"settings.video.aspect.label", "Aspect ratio"},
     {"settings.video.interface_width.label", "Interface width"},
     {"settings.video.filter.label", "Filter"},
     {"settings.video.line_blend.label", "Line blend"},
