@@ -297,6 +297,17 @@ void x1_RgDispLifePassTime(RgDispLife *pDisp, float deltaTime) {
 }
 
 /*
+ * The parts of the board pictures in a wider picture: the second robot's gauge box, plate and
+ * label go to the right edge, the rest to the left. The short line that joined the timer to the
+ * second robot's gauge box is left out, as the two no longer lie side by side.
+ */
+static const XrgPaint2DPart s_aBoardParts[] = {
+    {0, 0, 512, 28, ZR_ANCHOR_LEFT},     {0, 28, 395, 41, ZR_ANCHOR_LEFT},   {0, 41, 176, 66, ZR_ANCHOR_LEFT},
+    {0, 66, 160, 448, ZR_ANCHOR_LEFT},   {160, 76, 180, 448, ZR_ANCHOR_LEFT}, {395, 28, 512, 41, ZR_ANCHOR_RIGHT},
+    {176, 41, 512, 66, ZR_ANCHOR_RIGHT}, {180, 66, 512, 448, ZR_ANCHOR_RIGHT},
+};
+
+/*
  * Draws the boards, timer text, robot name plates, gauges and win-count
  * pictures, then flushes the paint object.
  */
@@ -315,18 +326,14 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
     }
     paint = pDisp->paint;
     /* The first player's plate, timer, name, gauge and win count hug the left edge, the second
-     * player's the right edge. */
+     * player's the right edge. The board pictures lie across the screen and are drawn by parts. */
     if (pDisp->secondaryBoardPic != 0) {
-        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
-        x1_XrgPaint2DUseTexture(paint, pDisp->secondaryBoardPic);
-        x1_XrgPaint2DAlpha(paint, 0);
-        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0, 0x10, 0, 0);
+        x1_XrgPaint2DDrawParts(paint, pDisp->secondaryBoardPic, 0, 0x10, 0, s_aBoardParts,
+                               sizeof(s_aBoardParts) / sizeof(s_aBoardParts[0]));
     }
     if (pDisp->primaryBoardPic != 0) {
-        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
-        x1_XrgPaint2DUseTexture(paint, pDisp->primaryBoardPic);
-        x1_XrgPaint2DAlpha(paint, 0);
-        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0, 0, 0, 0);
+        x1_XrgPaint2DDrawParts(paint, pDisp->primaryBoardPic, 0, 0, 0, s_aBoardParts,
+                               sizeof(s_aBoardParts) / sizeof(s_aBoardParts[0]));
     }
 
     /* Timer text: minutes, seconds and centiseconds. */

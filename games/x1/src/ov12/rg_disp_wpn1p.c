@@ -2,6 +2,8 @@
  * OV12 original TU 41: 0x00a245d8..0x00a251a8 (13 functions)
  */
 #include "common.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 #include "shared.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_get_frame_time.h"
@@ -162,6 +164,8 @@ static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint, RgFont *bulletFon
         x1_assert_prog(x1_dispWpn1pAssertDispNotNil, x1_dispWpn1pSourcePath, 186);
     }
     index = pWepDisp->index;
+    /* The left weapon's slot lies at the left edge of the picture, the other two at the right. */
+    x1_frame_anchor_set(index == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
     if (pWepDisp->weapon != 0) {
         x1_RgGaugeDraw(pWepDisp->gauge, paint);
         x1_RgDispWpnDat_CreateRestNumStr(pWepDisp->weapon, restNumber);
@@ -176,7 +180,7 @@ static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint, RgFont *bulletFon
     } else if (weaponFont != 0) {
         x1_RgFontStr(paint, weaponFont, x1_text(X1_TEXT_OV12_DISP_WPN1P_UNARMED_TEXT), textPositions.xy[index][0],
                      textPositions.xy[index][1], 0);
-    }
+    }    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 const char x1_dispWpn1pBoardSaPictureName[] = "board_sa.bmp";
@@ -291,6 +295,24 @@ void x1_RgDispWpn1PPassTime(RgDispWpn1P *pDisp, float deltaTime) {
 }
 
 /*
+ * The parts of the board picture, which lies across the bottom of the original picture: the
+ * left weapon's slot, the two slots of the right side, and the rest with the boost bar. Each is a
+ * rectangle of the picture, and in a wider picture the slots lie at its edges and the rest in the
+ * middle.
+ */
+static const XrgPaint2DPart s_aBoardParts[] = {
+    {0, 352, 170, 405, ZR_ANCHOR_LEFT},     {170, 352, 210, 403, ZR_ANCHOR_LEFT},   {285, 352, 512, 414, ZR_ANCHOR_RIGHT},
+    {350, 414, 512, 448, ZR_ANCHOR_RIGHT},  {210, 352, 285, 448, ZR_ANCHOR_CENTRE}, {0, 405, 170, 448, ZR_ANCHOR_CENTRE},
+    {170, 403, 210, 448, ZR_ANCHOR_CENTRE}, {285, 414, 350, 448, ZR_ANCHOR_CENTRE},
+};
+
+/* Draws a board picture, whole in the original picture and by its parts in a wider one. */
+static void _DispBoard(XrgPaint2D *paint, RgBxxPic *pic) {
+    x1_XrgPaint2DDrawParts(paint, pic, 0, RG_DISP_WPN1P_BOARD_Y, XRG_PAINT2D_BLEND_LINEAR, s_aBoardParts,
+                           sizeof(s_aBoardParts) / sizeof(s_aBoardParts[0]));
+}
+
+/*
  * Draws the HUD for the attached robot: the board pictures, the dash gauge, the speed
  * text and each weapon slot, then flushes the paint.
  */
@@ -305,14 +327,10 @@ void x1_RgDispWpn1PDisp(RgDispWpn1P *pDisp) {
     paint = pDisp->paint;
     if (pDisp->robot != 0) {
         if (pDisp->boardSbPic != 0) {
-            x1_XrgPaint2DUseTexture(paint, pDisp->boardSbPic);
-            x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-            x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0, RG_DISP_WPN1P_BOARD_Y, 0, 0);
+            _DispBoard(paint, pDisp->boardSbPic);
         }
         if (pDisp->boardSaPic != 0) {
-            x1_XrgPaint2DUseTexture(paint, pDisp->boardSaPic);
-            x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-            x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0, RG_DISP_WPN1P_BOARD_Y, 0, 0);
+            _DispBoard(paint, pDisp->boardSaPic);
         }
         if (pDisp->boostPic != 0) {
             x1_XrgPaint2DUseTexture(paint, pDisp->boostPic);

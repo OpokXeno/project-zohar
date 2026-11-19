@@ -158,9 +158,9 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "its hidden windows until it is opened again.");
     now.description_key = "settings.video.interface_width";
     o->interface_width = describe(
-        zcfg_register_enum(r, "video.interface_width", 0, kInterfaceWidths, 2, &now),
-        "Where the interface's edge elements lie in a picture wider than 16:9. 16:9: within the middle 16:9 of "
-        "the picture. picture: at the picture's own edges. Applies at the next frame.");
+        zcfg_register_enum(r, "video.interface_width", 1, kInterfaceWidths, 2, &now),
+        "Where the interface's edge elements lie in a picture wider than 16:9. picture: at the picture's own "
+        "edges. 16:9: within the middle 16:9 of the picture. Applies at the next frame.");
     now.description_key = "settings.video.filter";
     o->filter = describe(zcfg_register_enum(r, "video.filter", ZR_PRESENT_NEAREST, kFilters, 3, &now),
                          "How the picture is resampled to its size in the window. linear: smooth, near the softness "

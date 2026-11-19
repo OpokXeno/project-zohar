@@ -907,6 +907,36 @@ void x1_XrgPaint2DDrawXYWH(XrgPaint2D *paint, int mode, int x, int y, int width,
     x1_XrgPaint2DDrawRect(paint, &rect);
 }
 
+void x1_XrgPaint2DDrawParts(XrgPaint2D *paint, RgBxxPic *pic, int x, int y, unsigned int blend,
+                            const XrgPaint2DPart *parts, unsigned int count) {
+    unsigned int i;
+
+    if (x1_frame_picture_extend() == 0) {
+        x1_XrgPaint2DUseTexture(paint, pic);
+        x1_XrgPaint2DAlpha(paint, blend);
+        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        const XrgPaint2DPart *part = &parts[i];
+        const int x0 = part->x0 > x ? part->x0 : x;
+        const int y0 = part->y0 > y ? part->y0 : y;
+        const int x1 = part->x1 < x + pic->width ? part->x1 : x + pic->width;
+        const int y1 = part->y1 < y + pic->height ? part->y1 : y + pic->height;
+
+        if (x1 <= x0 || y1 <= y0) {
+            continue;
+        }
+        x1_frame_anchor_set(part->anchor);
+        x1_XrgPaint2DUseTexture(paint, pic);
+        x1_XrgPaint2DSetUVOffset(paint, x0 - x, y0 - y);
+        x1_XrgPaint2DSetUVSize(paint, x1 - x0, y1 - y0);
+        x1_XrgPaint2DAlpha(paint, blend);
+        x1_XrgPaint2DDrawXYWH(paint, 0, x0, y0, x1 - x0, y1 - y0);
+    }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+}
+
 /*
  * Clears a line to a zero-length segment of the given width. flags is not
  * read: mode is always cleared (RgShotEffectDisp passes 1).

@@ -211,4 +211,17 @@ void x1_InitXrgPaint2DLine3D(XrgPaint2DLine3D *line, int flags, float width);
 void x1_XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line);
 void x1_XrgPaint2DFlush(XrgPaint2D *paint);
 
+/* A part of a picture that lies across the original screen: a rectangle in the original
+ * picture's coordinates and the anchor (ZR_ANCHOR_) it takes in a wider picture. */
+typedef struct XrgPaint2DPart {
+    short x0, y0, x1, y1;
+    unsigned char anchor;
+} XrgPaint2DPart;
+
+/* Draws a picture at (x, y) with the given blend: whole in the original picture, and in a wider
+ * one by the given parts, each at its anchor. What no part covers is not drawn there. The
+ * anchor is the middle afterwards. */
+void x1_XrgPaint2DDrawParts(XrgPaint2D *paint, RgBxxPic *pic, int x, int y, unsigned int blend,
+                            const XrgPaint2DPart *parts, unsigned int count);
+
 #endif /* INCLUDE_OV12_XRG_PAINT2D_H */
