@@ -23,6 +23,7 @@
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
 #include "main/xgl_sound.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 #define MENU_WORK_END 0xFF
@@ -2134,7 +2135,10 @@ static void charL1R1Draw(CharL1R1Work *self, int i) {
     const short kept = self->sprite[i].x;
 
     self->sprite[i].x = (short)x1_StepBetween(charL1R1From[i], kept, x1_StepDrawReached);
+    /* The L1 hint waits off the left edge and the R1 hint off the right edge. */
+    x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
     x1_eSpriteMain(&self->sprite[i]);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     self->sprite[i].x = kept;
 }
 
@@ -2218,6 +2222,19 @@ void x1_CharL1R1Main(void) {
     }
 }
 
+/* The party windows of the left column wait off the left edge, the windows of the right column and the reserve
+ * windows off the right edge, and the selected window moves across to the right. A window takes the edge of the
+ * half of the picture its middle is in. */
+static int charStatusAnchor(const WindowDX *window) {
+    return window->x + window->width / 2 < ZR_GAME_WIDTH / 2 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT;
+}
+
+/* Runs one status window with the edge it belongs to. */
+static void charStatusWindowMain(WindowDX *window) {
+    x1_frame_anchor_set(charStatusAnchor(window));
+    x1_WindowDXMain(window);
+}
+
 /*
  * Draws the character status windows. BUILD creates the party and reserve
  * windows and the two swap cursors. RUN moves the windows to the layout of the
@@ -2236,7 +2253,7 @@ static int charSlideAt(short *field, short target) {
     return at;
 }
 
-void x1_CharStatusMain(void) {
+static void charStatusDraw(void) {
     CharStatusBlock *block = x1_CharStatus;
     CharStatusWork *status = &block->work;
     short targetX[8];
@@ -2273,7 +2290,7 @@ void x1_CharStatusMain(void) {
                 status->panel[i].chrNo = chrNo;
                 status->panel[i].offsetY = 0;
                 status->window[i].state = 1;
-                x1_WindowDXMain(&status->window[i]);
+                charStatusWindowMain(&status->window[i]);
                 status->window[i].state = 3;
             }
         } else {
@@ -2295,7 +2312,7 @@ void x1_CharStatusMain(void) {
                 status->panel[i].offsetX = 0;
                 status->panel[i].offsetY = 0;
                 status->window[i].state = 1;
-                x1_WindowDXMain(&status->window[i]);
+                charStatusWindowMain(&status->window[i]);
                 status->window[i].state = 3;
             }
             for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
@@ -2316,7 +2333,7 @@ void x1_CharStatusMain(void) {
                 status->panel[3 + i].offsetX = 0;
                 status->panel[3 + i].offsetY = 0;
                 status->window[3 + i].state = 1;
-                x1_WindowDXMain(&status->window[3 + i]);
+                charStatusWindowMain(&status->window[3 + i]);
                 status->window[3 + i].state = 3;
             }
         }
@@ -2506,13 +2523,13 @@ void x1_CharStatusMain(void) {
                 for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
                     status->panel[3 + i].chrNo = MenuCharPartyReser[i];
                     status->window[3 + i].state = 1;
-                    x1_WindowDXMain(&status->window[3 + i]);
+                    charStatusWindowMain(&status->window[3 + i]);
                     status->window[3 + i].state = 3;
                 }
             } else {
                 status->panel[x1_MenuWork.character.partyCursor].chrNo = x1_MenuWork.character.swapInId;
                 status->window[x1_MenuWork.character.partyCursor].state = 1;
-                x1_WindowDXMain(&status->window[x1_MenuWork.character.partyCursor]);
+                charStatusWindowMain(&status->window[x1_MenuWork.character.partyCursor]);
                 status->window[x1_MenuWork.character.partyCursor].state = 3;
             }
             /* fall through */
@@ -2560,7 +2577,7 @@ void x1_CharStatusMain(void) {
                         status->window[i].style = CHAR_STATUS_COLOR_NORMAL;
                     }
                 }
-                x1_WindowDXMain(&status->window[i]);
+                charStatusWindowMain(&status->window[i]);
             }
             if (status->cursorOn != 0) {
                 int open = 0;
@@ -2576,31 +2593,39 @@ void x1_CharStatusMain(void) {
                     status->x1_cursor[0].y = status->window[x1_MenuWork.character.partyCursor].y +
                                           status->window[x1_MenuWork.character.partyCursor].height / 2 - 4;
                     status->x1_cursor[0].work = CHAR_STATUS_CURSOR_WORK;
+                    x1_frame_anchor_set(charStatusAnchor(&status->window[x1_MenuWork.character.partyCursor]));
                     x1_eCursolMain(&status->x1_cursor[0]);
                 }
             }
         } else {
             for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                 x1_MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
-                x1_WindowDXMain(&status->window[i]);
+                charStatusWindowMain(&status->window[i]);
             }
             for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
                 x1_MoveSlide(&status->window[3 + i].x, &targetX[3 + i], 3.0f);
-                x1_WindowDXMain(&status->window[3 + i]);
+                charStatusWindowMain(&status->window[3 + i]);
             }
             status->x1_cursor[0].x = status->window[x1_MenuWork.character.partyCursor].x + 3;
             status->x1_cursor[0].y = status->window[x1_MenuWork.character.partyCursor].y +
                                   status->window[x1_MenuWork.character.partyCursor].height / 2 - 4;
+            x1_frame_anchor_set(charStatusAnchor(&status->window[x1_MenuWork.character.partyCursor]));
             x1_eCursolMain(&status->x1_cursor[0]);
             if (x1_MenuWork.character.partyMode == 1 && x1_MenuWork.character.reserveCount != 0) {
                 status->x1_cursor[1].x = status->window[3 + x1_MenuWork.character.reserveCursor].x + 3;
                 status->x1_cursor[1].y = status->window[3 + x1_MenuWork.character.reserveCursor].y +
                                       status->window[3 + x1_MenuWork.character.reserveCursor].height / 2 - 4;
+                x1_frame_anchor_set(charStatusAnchor(&status->window[3 + x1_MenuWork.character.reserveCursor]));
                 x1_eCursolMain(&status->x1_cursor[1]);
             }
         }
         break;
     }
+}
+
+void x1_CharStatusMain(void) {
+    charStatusDraw();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -5383,17 +5408,31 @@ void x1_MenuCharactor(int partyMode) {
             break;
         }
     }
+    /* Each block takes the edge its windows wait at and slide in from: the tab strip, the equipment windows, the
+     * equipment and parameter lists and the category icons the left edge, the command windows, the point panels and
+     * the character switch the right edge, and the help line spans the picture. The status windows and the hint
+     * sprites choose per window. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_CharPasMain();
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     x1_CharInfoMain();
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_CharPointMain();
     CharMenuMain();
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_CharParameterMain();
     x1_CharListMain();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_CharStatusMain();
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_CharExMain();
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_CharWeaponMain();
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_CharSwitchMain();
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_CharCategoryMain();
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_CharL1R1Main();
     x1_xglFontDebugPrintf(0, 0x40, x1_text(X1_TEXT_MAIN_CHARACTOR_TEXT));
     x1_xglFontDebugHex(0, 0x48, x1_MenuWork.character.state, 2);

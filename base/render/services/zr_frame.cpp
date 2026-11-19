@@ -2208,6 +2208,27 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
         placed_state.scissor[0] = static_cast<int16_t>(x0 / 16);
         placed_state.scissor[2] = static_cast<int16_t>((x1 - x0) / 16);
     }
+    if (places(f) && f->edge < f->extend) {
+        /* The interface is kept within a width less than the picture's. What an edge anchor
+         * places beyond that width (a window that waits off the side of its screen) is not
+         * drawn, as it is not on the original picture. */
+        const int anchor = state_anchor(f);
+        if (anchor == ZR_ANCHOR_LEFT || anchor == ZR_ANCHOR_RIGHT || anchor == ZR_ANCHOR_SPAN) {
+            const int left = f->extend - f->edge, right = f->space_width - left;
+            int x0 = left, x1 = right, y0 = 0, y1 = ZR_GAME_HEIGHT;
+            if (placed_state.scissor_enable) {
+                x0 = std::max<int>(x0, placed_state.scissor[0]);
+                x1 = std::min<int>(x1, placed_state.scissor[0] + placed_state.scissor[2]);
+                y0 = placed_state.scissor[1];
+                y1 = placed_state.scissor[1] + placed_state.scissor[3];
+            }
+            placed_state.scissor_enable = 1;
+            placed_state.scissor[0] = static_cast<int16_t>(x0);
+            placed_state.scissor[1] = static_cast<int16_t>(y0);
+            placed_state.scissor[2] = static_cast<int16_t>(std::max(0, x1 - x0));
+            placed_state.scissor[3] = static_cast<int16_t>(std::max(0, y1 - y0));
+        }
+    }
     /* The anchor is not a state of the device. */
     placed_state.anchor = 0;
     if (std::memcmp(&f->state, &placed_state, sizeof(placed_state)) == 0)

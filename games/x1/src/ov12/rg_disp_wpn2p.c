@@ -2,6 +2,8 @@
  * OV12 original TU 42: 0x00a251a8..0x00a25d30 (17 functions)
  */
 #include "common.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 #include "shared.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_battle_common_data.h"
@@ -213,6 +215,9 @@ static void _DispRobInfo(RobInfo *pInfo, RgBxxPic *weaponPic, RgFont *bulletFont
     }
     if (pInfo->robot != 0) {
         paint = pInfo->paint;
+        /* Each player's rows stay with the half of the picture their view fills: the first player's at
+         * the left edge, the second player's at the right edge. */
+        x1_frame_anchor_set(pInfo->posX < ZR_GAME_WIDTH / 2 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
         for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
             _UpdateWep(&pInfo->wep[i], pInfo->robot);
             _DispWep(&pInfo->wep[i], paint, weaponPic, bulletFont, pInfo->posX);
@@ -237,6 +242,7 @@ static void _DispRobInfo(RobInfo *pInfo, RgBxxPic *weaponPic, RgFont *bulletFont
             x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
             x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, pInfo->posX + 0xA0, 0x190, 0, 0);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         x1_XrgPaint2DFlush(paint);
     }
 }

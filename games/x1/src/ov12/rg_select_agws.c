@@ -21,6 +21,8 @@
 #include "ov12/xrg_v_log.h"
 #include "rg_select_agws.h"
 #include "x1_text.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 
 /* Values of SelDat.mode: which selector is active. */
 #define SEL_MODE_CHAR 0
@@ -2077,19 +2079,29 @@ void x1__Disp(RgSelectAGWS *pSel) {
     ofsX = _ShownOfsX(pSel);
     _SinPassTime();
     x1_RgSelectRobotDisp(pSel->pRobot);
+    /* The character side lies on the left half of the picture and slides out to the left edge, the weapon
+     * side on the right half and slides in from the right edge, so each keeps its anchor and its hidden
+     * place stays off the wide picture. The robot between them is a 3D view and keeps its place. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     _DrawPlayerMode(pSel->paint, pSel->pBxx, _GetPlayerModeSelectData(pSelDat));
     _SetCharSelDisp(pSel->pAgwsSel, &pSelDat->selChar, _GetPlayerModeSelectData(pSelDat));
     _SetWepSelPicList(pSel->pWepSel, pSelDat);
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     _DrawWepListDisp(pSel->pWepListDisp, pSel->paint, ofsX, pSel->ofsY);
     x1_RgPicSetAlpha(x1_RgPicListGetPic(pSel->pAgwsSelTop, 0), 3);
     x1_RgPicSetAlpha(x1_RgPicListGetPic(pSel->pWepSelTop, 0x19), 3);
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_RgPicListDraw(pSel->pAgwsSelTop, pSel->paint);
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_RgPicListDraw(pSel->pWepSelTop, pSel->paint);
     x1_RgPicListSetOffset(pSel->pAgwsSel, ofsX, pSel->ofsY);
     x1_RgPicListSetOffset(pSel->pWepSel, ofsX, pSel->ofsY);
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_RgPicListDraw(pSel->pAgwsSel, pSel->paint);
+    x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x1_RgPicListDraw(pSel->pWepSel, pSel->paint);
     _DispWepSelOverlaps(pSel->paint, pSel->pBxx, pSelDat, ofsX, pSel->ofsY);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_XrgPaint2DFlush(pSel->paint);
 }
 

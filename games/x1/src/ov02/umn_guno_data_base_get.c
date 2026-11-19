@@ -19,6 +19,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tya_uml.h"
 #include "ov02/umn_guno_data_base_get.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 /* Buttons that close the analysis window: the original tested them as bits 18, 19 and 21
  * of the doubleword of the held and pressed halfwords, which are pressed L1, R1 and circle. */
@@ -275,6 +276,17 @@ static int dataBaseTaskSkip(UmnObjectTask *task) {
 }
 
 /*
+ * Where a row of the name list waits out of the picture: the left column off the left edge and the
+ * right column off the right edge of the wide picture. The list lies in the middle as one
+ * composed group, so the places are moved out by the picture's extension.
+ */
+static int dataBaseNameHiddenX(int index, int width) {
+    int extend = x1_frame_picture_extend();
+
+    return (index % 2) != 0 ? width + 544 - width - 16 + extend : -width - 16 - extend;
+}
+
+/*
  * The title window of the database screen with its message. The window and
  * the message slide in or out according to the terminal's current step.
  */
@@ -301,7 +313,9 @@ void x1_tskUmnDataBasePas(UmnObjectTask *task, void *data) {
         work->window.width = 272;
         work->window.state = WINDOWDX_STATE_OPEN;
         work->window.height = 32;
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOWDX_STATE_READY;
         x1_eMessageSet(&work->message, msg00_0_00A106F8);
         work->message.mode = messageMode;
@@ -390,6 +404,8 @@ void x1_tskUmnDataBasePas(UmnObjectTask *task, void *data) {
         default: windowTarget = -272; break;
         }
         if (work->state != 0) {
+            /* The title slides in from the left edge, with its text and clip. */
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             x1_MoveSlide(&work->window.x, &windowTarget, 3.0f);
             x1_WindowDXMain(&work->window);
             work->box.x = work->window.x + 3;
@@ -403,10 +419,22 @@ void x1_tskUmnDataBasePas(UmnObjectTask *task, void *data) {
                 x1_eMessageMain(&work->message);
             }
             x1_endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         break;
     }
     }
+}
+
+/* Prints the text of the help line. The bar spans the picture and its text is laid out from the bar's
+ * left end, so the text keeps that edge: a text that crossed the middle would be torn apart by the
+ * span. */
+static void dataBaseInfoText(WindowDX *window, void *argument) {
+    int outer = x1_frame_anchor();
+
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x1_MenuInfoWindow(window, argument);
+    x1_frame_anchor_set(outer);
 }
 
 /*
@@ -435,14 +463,16 @@ void x1_tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
         work->window.y = 480;
         work->window.width = 544;
         work->window.height = 54;
-        work->window.close_callback = x1_MenuInfoWindow;
+        work->window.close_callback = dataBaseInfoText;
         work->window.close_callback_arg = &work->info;
         work->info.x = 0;
         work->window.style = work->color;
         work->window.state = WINDOWDX_STATE_OPEN;
         work->info.y = 0;
         work->info.text = 0;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOWDX_STATE_READY;
         break;
     case UMN_TASK_RUN:
@@ -458,7 +488,10 @@ void x1_tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
             work->info.text = msg00_1_00A10700[x1_UmnWork.x1_cursor];
         }
         x1_MoveSlide(&work->window.y, &slideTarget, 3.0f);
+        /* The help line crosses the picture and slides in from below. */
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -498,7 +531,7 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
             work->rows[i].window.y = 80 + (i / 2) * 48;
             work->rows[i].window.tag_id = x1_text(X1_TEXT_OV02_DATA_BASE_ROW_TAG_TEXT);
             work->rows[i].window.height = 30;
-            work->rows[i].window.x = (i % 2) * (width + 544) - width - 16;
+            work->rows[i].window.x = dataBaseNameHiddenX(i, width);
             work->rows[i].window.state = WINDOWDX_STATE_OPEN;
             x1_WindowDXMain(&work->rows[i].window);
             work->rows[i].window.state = WINDOWDX_STATE_READY;
@@ -540,8 +573,7 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
             for (i = 0; i < work->count; i++) {
                 if (selected != i) {
                     work->rows[i].window.y = 80 + (i / 2) * 48;
-                    work->rows[i].window.x =
-                        (work->rows[i].window.width + 544) * (i % 2) - work->rows[i].window.width - 16;
+                    work->rows[i].window.x = dataBaseNameHiddenX(i, work->rows[i].window.width);
                 }
             }
             work->step = UMN_DB_NAME_SLIDE_LIST;
@@ -593,7 +625,7 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
             selected = x1_UmnWork.column + 2 * x1_UmnWork.row;
             matched = 0;
             for (i = 0; i < work->count; i++) {
-                xTarget = (work->rows[i].window.width + 544) * (i % 2) - work->rows[i].window.width - 16;
+                xTarget = dataBaseNameHiddenX(i, work->rows[i].window.width);
                 if (work->step == UMN_DB_NAME_SLIDE_DETAIL && selected == i) {
                     xTarget = 272;
                 }
@@ -631,7 +663,7 @@ void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
                     if (selected == i) {
                         work->rows[i].window.x = 272;
                     } else {
-                        work->rows[i].window.x = 528;
+                        work->rows[i].window.x = 528 + x1_frame_picture_extend();
                     }
                     work->rows[i].window.y = 32;
                 }
@@ -831,7 +863,7 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
             }
             work->entries[i].name = 0;
             work->pending = 1;
-            work->window.x = 528;
+            work->window.x = 528 + x1_frame_picture_extend();
             work->window.y = 176;
             work->info.x1_cursor = x1_UmnWork.x1_cursor;
             work->info.commands = &work->entries[0];
@@ -857,10 +889,10 @@ void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
             }
             break;
         case UMN_DB_MENU_SLIDE_OUT:
-            closeTarget = -125;
+            closeTarget = -125 - x1_frame_picture_extend();
             if ((x1_UmnWork.tab_state >> 4) == (UMN_DB_STEP_KEYWORD_OPEN >> 4)) {
                 work->opened = 0;
-                work->window.x = -125;
+                work->window.x = -125 - x1_frame_picture_extend();
             } else {
                 x1_MoveSlide(&work->window.x, &closeTarget, 3.0f);
                 if (dataBaseSlideLogical(&work->window.x) == closeTarget) {
@@ -953,6 +985,8 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
         } else if (!x1_StepDrawRun) {
             work->textShown = 1;
         }
+        /* The help lines slide in from the left edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
             x1_MoveSlide(&work->lines[i].x, &lineTarget[i], 3.0f);
             work->lines[i].message.x = work->lines[i].x;
@@ -974,6 +1008,8 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
             }
         }
         for (i = 0; i < UMN_DB_EXWIN_ARROWS; i++) {
+            /* The first arrow runs off the left edge and the second one off the right edge. */
+            x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
             if (x1_StepDrawRun) {
                 /* The arrow where the last pass's move and drift have reached. */
                 x1_StepShownAgain(&work->sprites[i].x);
@@ -991,6 +1027,7 @@ void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
             }
             x1_eSpriteMain(&work->sprites[i]);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     } break;
     }
 }
@@ -1096,6 +1133,8 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
                 work->visible = 0;
             }
             work->y = 48;
+            /* The counter row slides in from the left edge. */
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             work->ribbon.x = work->x;
             work->ribbon.y = work->y;
             work->ribbon.work = work->color;
@@ -1111,6 +1150,7 @@ void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
             work->number.format = 3;
             work->number.x1_digits = 3;
             x1_eNumberMain(&work->number);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         break;
     }

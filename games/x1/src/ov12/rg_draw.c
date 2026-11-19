@@ -137,6 +137,15 @@ static void _CopyFog(RgFog *pDst, RgFog *pSrc) {
 }
 
 /* Sets the view to identity matrices, no projection or clipping mode, and the full screen rect. */
+/*
+ * The width of the picture the views cover: the original's 512 for the original picture, the whole
+ * width of a wider one. Camera windows are in the coordinates of the picture itself (0 at its left
+ * edge), so a full view runs from 0 to this and two views split it at its middle.
+ */
+static int _ScreenWidth(void) {
+    return x1_frame_picture_width();
+}
+
 static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio) {
     if (pView == 0) {
         x1_assert_prog(x1_drawAssertViewNotNil, x1_drawSourcePath, 169);
@@ -152,7 +161,7 @@ static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio) {
     pView->m_pParentStudio = pParentStudio;
     pView->screenRect.x0 = 0;
     pView->screenRect.y0 = 0;
-    pView->screenRect.x1 = RG_DRAW_SCREEN_WIDTH;
+    pView->screenRect.x1 = _ScreenWidth();
     pView->screenRect.y1 = RG_DRAW_SCREEN_HEIGHT;
 }
 
@@ -266,7 +275,7 @@ static void _ClearStudioList(RgDraw *pDraw) {
     pDraw->m_ActiveStudioMask = 0;
 }
 
-/* Camera window of the single full-screen studio, passed to xglCameraSetWindow. */
+/* Camera window of the single full-screen studio, passed to xglCameraSetWindow (its right edge is the picture's width). */
 static RgRect s_aView_0 = {0, 0, 512, 448};
 
 /*
@@ -286,7 +295,7 @@ static void _FullScreenStudio(RgDraw *pDraw) {
     pDraw->m_pStudios[1] = 0;
     pDraw->m_ActiveStudioMask = RG_DRAW_STUDIO_MASK_LEFT;
     pDraw->m_pStudios[0] = pStudio;
-    x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(0), s_aView_0.x0, s_aView_0.y0, s_aView_0.x1, s_aView_0.y1);
+    x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(0), s_aView_0.x0, s_aView_0.y0, _ScreenWidth(), s_aView_0.y1);
     x1_nmlModelUseSubWindow(0, 2);
     x1_nmlModelUseSubWindow(1, 0);
     x1_nmlModelUseSubWindow(2, 0);
@@ -301,16 +310,16 @@ static int _GetSplitRect(int splitMode, int screenIndex, RgRect *pRect) {
     switch (splitMode) {
     case RG_DRAW_SPLIT_LEFT_RIGHT:
         if (screenIndex == 0) {
-            x1_XrgSetIVector(&pRect->x0, 0, 0, RG_DRAW_SCREEN_WIDTH / 2, RG_DRAW_SCREEN_HEIGHT);
+            x1_XrgSetIVector(&pRect->x0, 0, 0, _ScreenWidth() / 2, RG_DRAW_SCREEN_HEIGHT);
         } else {
-            x1_XrgSetIVector(&pRect->x0, RG_DRAW_SCREEN_WIDTH / 2, 0, RG_DRAW_SCREEN_WIDTH, RG_DRAW_SCREEN_HEIGHT);
+            x1_XrgSetIVector(&pRect->x0, _ScreenWidth() / 2, 0, _ScreenWidth(), RG_DRAW_SCREEN_HEIGHT);
         }
         break;
     case RG_DRAW_SPLIT_TOP_BOTTOM:
         if (screenIndex == 0) {
-            x1_XrgSetIVector(&pRect->x0, 0, 0, RG_DRAW_SCREEN_WIDTH, RG_DRAW_SCREEN_HEIGHT / 2);
+            x1_XrgSetIVector(&pRect->x0, 0, 0, _ScreenWidth(), RG_DRAW_SCREEN_HEIGHT / 2);
         } else {
-            x1_XrgSetIVector(&pRect->x0, 0, RG_DRAW_SCREEN_HEIGHT / 2, RG_DRAW_SCREEN_WIDTH, RG_DRAW_SCREEN_HEIGHT);
+            x1_XrgSetIVector(&pRect->x0, 0, RG_DRAW_SCREEN_HEIGHT / 2, _ScreenWidth(), RG_DRAW_SCREEN_HEIGHT);
         }
         break;
     default: return 0;

@@ -17,6 +17,7 @@
 #include "main/xgl_render.h"
 #include "main/step_loop.h"
 #include "zohar/zstep.h"
+#include "x1_frame.h"
 
 #include <math.h>
 #include <string.h>
@@ -65,6 +66,7 @@ enum { SHOW_MIX_PLACE = 1, SHOW_MIX_LIGHT = 2, SHOW_MIX_TRANSPARENCY = 4 };
 typedef struct ShowDraw {
     void *model;
     int card; /* entered with nmlModelEntryCard */
+    int anchor; /* the anchor current when it was entered (x1_frame_anchor) */
     unsigned int flags;
     int level;
     const char *texture;
@@ -80,6 +82,7 @@ typedef struct ShowPrint {
     int x;
     int y;
     int color;
+    int anchor; /* the anchor current when it was printed (x1_frame_anchor) */
     int offset; /* of its text in ShowPass.text */
 } ShowPrint;
 
@@ -303,10 +306,17 @@ static void showDraw(const ShowDraw *draw, const ShowPass *before, float part) {
             memcpy(place, draw->place, sizeof(place));
         x1_nmlModelSetPlace(&place);
     }
-    if (draw->card)
-        x1_nmlModelEntryCard((NmlModel *)draw->model);
-    else
-        x1_nmlModelEntry((NmlModel *)draw->model);
+    {
+        /* The model is entered with the anchor it had when the game entered it. */
+        int anchor = x1_frame_anchor();
+
+        x1_frame_anchor_set(draw->anchor);
+        if (draw->card)
+            x1_nmlModelEntryCard((NmlModel *)draw->model);
+        else
+            x1_nmlModelEntry((NmlModel *)draw->model);
+        x1_frame_anchor_set(anchor);
+    }
 }
 
 static void showFade(const ShowPass *pass, float part) {
@@ -351,8 +361,12 @@ static void showFlush(ShowPass *pass, float part, int text) {
     if (text) {
         for (i = 0; i < pass->print_count; i++) {
             const ShowPrint *print = &pass->prints[i];
+            int anchor = x1_frame_anchor();
 
+            /* The text is queued with the anchor it had when the game printed it. */
+            x1_frame_anchor_set(print->anchor);
             x1_xglFontPrint(print->x, print->y, print->color, &pass->text[print->offset]);
+            x1_frame_anchor_set(anchor);
         }
     }
     showFade(pass, part);
@@ -484,6 +498,7 @@ static void showEntry(void *model, int card) {
     }
     showPending.model = model;
     showPending.card = card;
+    showPending.anchor = x1_frame_anchor();
     showPending.before = -1;
     showPending.mix = 0;
     if (pass->draw_count < SHOW_DRAWS) {
@@ -533,6 +548,7 @@ void x1_cardShowFontPrint(int x, int y, int color, const char *text) {
             print->x = x;
             print->y = y;
             print->color = color;
+            print->anchor = x1_frame_anchor();
             print->offset = pass->text_used;
             memcpy(&pass->text[pass->text_used], text, (size_t)bytes);
             pass->text_used += bytes;

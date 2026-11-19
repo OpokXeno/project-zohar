@@ -267,12 +267,17 @@ static RgDrawView *s_pCurView_00A511F4;
 static void _DrawBatch(void *user) {
     const XrgParticleBatch *batch = user;
     ZrFrame *frame = x1_frame_current();
+    int anchor = x1_frame_anchor();
     int i;
 
+    /* The sprites lie at projected points, in the picture's own space: whatever anchor is current here
+     * must not move them. */
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     zr_2d_set_state(frame, &batch->state);
     for (i = 0; i < batch->count; i++) {
         zr_2d_strip(frame, &batch->vertex[i * 4], 4);
     }
+    x1_frame_anchor_set(anchor);
 }
 
 /* Queues the sprites of a batch with the state of the request. */

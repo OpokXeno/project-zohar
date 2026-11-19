@@ -2,6 +2,8 @@
  * OV12 original TU 77: 0x00a434b8..0x00a44f08 (35 functions)
  */
 #include "common.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 #include "shared.h"
 #include "ov12/rg_get_frame_time.h"
 #include "ov12/assert_prog.h"
@@ -477,7 +479,10 @@ void x1_RgAnnounceDisp(RgAnnounce *pAnn) {
         color.a = alpha;
         x1_XrgPaint2DColor(paint, &color);
         x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+        /* The dark band of plain colour crosses the whole picture. */
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_XrgPaint2DDrawXYWH(paint, 0, 0, 218, RG_ANNOUNCE_SCREEN_WIDTH, 128);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         if (color.a >= RG_ANNOUNCE_CLEAR_PANEL_ALPHA) {
             _time_disp_title(pAnn, 0, 232);
             _time_disp(pAnn, 0, 263, pAnn->stageClearTime);
@@ -510,7 +515,9 @@ void x1_RgAnnounceDisp(RgAnnounce *pAnn) {
         color.a = alpha;
         x1_XrgPaint2DColor(paint, &color);
         x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_XrgPaint2DDrawXYWH(paint, 0, 0, 200, RG_ANNOUNCE_SCREEN_WIDTH, 150);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         if (color.a >= RG_ANNOUNCE_CLEAR_PANEL_ALPHA) {
             fixedColor = x1_announceClearPanelColor;
             i = 0;
@@ -528,7 +535,9 @@ void x1_RgAnnounceDisp(RgAnnounce *pAnn) {
             }
             x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
             x1_XrgPaint2DColor(paint, &fixedColor.rgba);
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_XrgPaint2DDrawXYWH(paint, 0, 0, 316, RG_ANNOUNCE_SCREEN_WIDTH, 1);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             _time_disp(pAnn, -128, 322, totalTime);
             _damage_disp(pAnn, 128, 322, totalDamage);
         }

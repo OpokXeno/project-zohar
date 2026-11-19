@@ -25,6 +25,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/umn_event_text_symbol_check.h"
 #include "ov02/umn_procurator.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 /* Captions of the mail title bar (Mail, Folder, Read, Reply, History). */
@@ -379,7 +380,9 @@ void x1_tskUmnMailPas(UmnObjectTask *task, void *data) {
             work->window.width = 0x110;
             work->window.height = 32;
             work->window.state = mail_mode;
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->window.state = WINDOWDX_STATE_READY;
 
             for (i = 0; i < UMN_MAIL_CAPTIONS; i++) {
@@ -433,6 +436,8 @@ void x1_tskUmnMailPas(UmnObjectTask *task, void *data) {
             }
 
             if (work->state != 0) {
+                /* The caption bar slides in from the left edge, with its text and clip. */
+                x1_frame_anchor_set(ZR_ANCHOR_LEFT);
                 x1_MoveSlide(&work->window.x, &window_target, 3.0f);
                 x1_WindowDXMain(&work->window);
                 work->box.x = work->window.x + 3;
@@ -449,11 +454,25 @@ void x1_tskUmnMailPas(UmnObjectTask *task, void *data) {
                     }
                 }
                 x1_endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+                x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             }
             break;
         }
         }
     }
+}
+
+/*
+ * Prints the text of the info line. The bar spans the picture, and its text is laid out from the
+ * bar's left end, so the text keeps that edge: a text that crossed the middle would be torn
+ * apart by the span.
+ */
+static void mailInfoLineText(WindowDX *window, void *argument) {
+    int outer = x1_frame_anchor();
+
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x1_MenuInfoWindow(window, argument);
+    x1_frame_anchor_set(outer);
 }
 
 /*
@@ -491,7 +510,7 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
         x1_WindowDXSet(&work->window);
         work->window.x = -16;
         work->window.style = work->color;
-        work->window.close_callback = x1_MenuInfoWindow;
+        work->window.close_callback = mailInfoLineText;
         work->window.state = 0;
         work->window.y = 480;
         work->window.width = 544;
@@ -501,7 +520,9 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
         work->window.state = mail_mode;
         work->info.y = 0;
         work->info.text = 0;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOWDX_STATE_READY;
         break;
     case UMN_TASK_RUN:
@@ -599,7 +620,10 @@ void x1_tskUmnMailInfo(UmnObjectTask *task, void *argument) {
         }
         work->info.text = work->text_buffer;
         x1_MoveSlide(&work->window.y, &slide_target, 3.0f);
+        /* The info bar crosses the picture and slides in from below. */
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -643,7 +667,11 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
             work->records[i].window.width = 440;
             work->records[i].window.height = 54;
             work->records[i].window.state = WINDOWDX_STATE_OPEN;
+            /* The rows are placed off the right edge here and wait off the left edge later, so
+             * the set-up draw takes the right anchor to stay out of the picture. */
+            x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x1_WindowDXMain(&work->records[i].window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->records[i].window.state = WINDOWDX_STATE_READY;
         }
         x1_eCursolSet(&work->x1_cursor, 0);
@@ -920,6 +948,8 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
 
         /* Copies the header of each row's mail, starting at the list cursor. */
         if (work->flag != 0) {
+            /* The rows slide in from the left edge, with their cursors, arrows and clip. */
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             more = 0;
             if (x1_UmnWork.direction != 0) {
                 more = 1;
@@ -1062,6 +1092,7 @@ void x1_tskUmnMailFolder(UmnObjectTask *task, void *data) {
                 x1_endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
             }
             x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         break;
 
@@ -1151,7 +1182,7 @@ void x1_tskUmnMailDisp(UmnObjectTask *task, void *data) {
         work->pos_kind = 0x00f00000;
         work->pos_x = 528;
         x1_WindowDXSet(&work->window);
-        work->window.x = 528;
+        work->window.x = 528 + x1_frame_picture_extend();
         work->window.width = 480;
         work->window.height = 300;
         work->window.state = mail_mode;
@@ -1518,7 +1549,7 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
     }
     switch (task->state) {
     case UMN_TASK_INIT:
-        work->anchor_x = 528;
+        work->anchor_x = 528 + x1_frame_picture_extend();
         work->anchor_y = 48;
         work->anchor_color = 0x00ff0000;
         x1_WindowDXSet(&work->window);
@@ -1564,7 +1595,7 @@ void x1_tskUmnMailHensin(UmnObjectTask *task, void *data) {
             }
             break;
         case UMN_MAIL_HENSIN_SLIDE_OUT:
-            goal[1] = 528;
+            goal[1] = 528 + x1_frame_picture_extend();
             x1_MoveSlide(&work->anchor_x, &goal[1], 3.0f);
             if (mailSlideLogical(&work->anchor_x) == goal[1]) {
                 work->step = UMN_MAIL_HENSIN_IDLE;
@@ -1678,7 +1709,8 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
                 } else {
                     work->entries[UMN_MAIL_MENU_ATTACH].locked = 1;
                 }
-                work->window2.x = -125;
+                /* The menu lies over the centred text window and waits outside the wide picture. */
+                work->window2.x = -125 - x1_frame_picture_extend();
                 work->window2.y = 176;
                 work->select2.commands = work->entries;
                 work->window2_visible = 1;
@@ -1689,7 +1721,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
                 work->state = UMN_MAIL_MENU_SLIDE_IN;
                 break;
             case UMN_MAIL_STEP_REPLY_CONFIRM:
-                work->window1.x = 528;
+                work->window1.x = 528 + x1_frame_picture_extend();
                 work->window1.y = 40;
                 work->window1_visible = 1;
                 work->window1.state = WINDOWDX_STATE_OPEN;
@@ -1716,7 +1748,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
             }
             break;
         case UMN_MAIL_MENU_SLIDE_OUT: {
-            short target = -125;
+            short target = -125 - x1_frame_picture_extend();
             x1_MoveSlide(&work->window2.x, &target, 3.0f);
             if (mailSlideLogical(&work->window2.x) == target) {
                 work->state = UMN_MAIL_MENU_IDLE;
@@ -1741,7 +1773,7 @@ void x1_tskUmnMailMenu(UmnObjectTask *task, void *data) {
             }
             break;
         case UMN_MAIL_CONFIRM_SLIDE_OUT: {
-            short target = 528;
+            short target = 528 + x1_frame_picture_extend();
             x1_MoveSlide(&work->window1.x, &target, 3.0f);
             if (mailSlideLogical(&work->window1.x) == target) {
                 work->state = UMN_MAIL_MENU_IDLE;
@@ -1862,6 +1894,8 @@ void x1_tskUmnMailExWin(UmnObjectTask *task, void *data) {
         default: break;
         }
 
+        /* The hint slots slide in from the right edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         for (i = 0; i < 3; i++) {
             x1_MoveSlide(&work->slots[i].slide_x, &slots[i], 3.0f);
             work->slots[i].message.x = work->slots[i].slide_x;
@@ -1869,6 +1903,8 @@ void x1_tskUmnMailExWin(UmnObjectTask *task, void *data) {
             work->slots[i].message.draw_parameter = work->window_color;
             x1_eMessageMain(&work->slots[i].message);
         }
+        /* The position rows slide in from the left edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         for (i = 0; i < 2; i++) {
             x1_MoveSlide(&work->rows[i].slide_x, &targets[i], 3.0f);
             work->rows[i].ribbon.x = work->rows[i].slide_x;
@@ -1887,6 +1923,7 @@ void x1_tskUmnMailExWin(UmnObjectTask *task, void *data) {
             work->rows[i].number.x1_digits = 2;
             x1_eNumberMain(&work->rows[i].number);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
     }

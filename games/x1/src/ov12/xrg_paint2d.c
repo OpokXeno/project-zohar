@@ -528,6 +528,15 @@ static uint32_t _Rgba(const XrgPaint2DDrawReq *req) {
  */
 static void _PrimState(ZrState *state, const XrgPaint2DDrawReq *req, int depthGreater) {
     zr_state_default(state);
+    /* A request placed from a projected point is already in the picture's own space, so it keeps the
+     * middle anchor. Every other request lies where the element that queued it put it. */
+    if (req->geom != _Line3D) {
+        switch ((unsigned int)req->offset.mode & XRG_PAINT2D_OFFSET_KIND_MASK) {
+        case XRG_PAINT2D_OFFSET_3D:
+        case XRG_PAINT2D_OFFSET_3D_FORCE: break;
+        default: state->anchor = (uint8_t)req->anchor; break;
+        }
+    }
     state->alpha_test = ZR_ATEST_NEVER;
     state->alpha_fail = ZR_AFAIL_COLOR_ONLY;
     state->depth_test = depthGreater ? ZR_DEPTH_GREATER : ZR_DEPTH_ALWAYS;
@@ -883,6 +892,7 @@ void x1_XrgPaint2DDrawRect(XrgPaint2D *paint, XrgPaint2DRect *rect) {
     current = paint->request;
     current->mode = rect->mode;
     current->rect = *rect;
+    current->anchor = x1_frame_anchor();
     _NextReq(paint);
 }
 
@@ -922,6 +932,7 @@ void x1_XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line) {
         x1_assert_prog(x1_paint2dAssertRequestCountBelowMax, x1_paint2dSourcePath, 1005);
     }
     current = paint->request;
+    current->anchor = x1_frame_anchor();
     current->geom = _Line3D;
     current->mode = line->mode;
     x1_XrgCopyVector(current->lineStart, line->x1_start);
@@ -951,9 +962,14 @@ static void _DrawBatchPrims(void *user) {
 /* The batch's drawing function, called by the model library's flush. The robot game's gauges and
  * readouts are interface, drawn at their place in the flush of each view. */
 static void _DrawBatch(void *user) {
+    int anchor = x1_frame_anchor();
+
+    /* Each primitive carries its own anchor: the one that is current here must not add to it. */
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     _DrawBatchPrims(user);
     x1_frame_layer_end();
+    x1_frame_anchor_set(anchor);
 }
 
 /*
@@ -996,8 +1012,10 @@ static void _Paint2DFlush(void *pObject, RgDrawStudio *pStudio) {
     rectX0 = rect.x0;
     rectX1 = rect.x1;
     rectY1 = rect.y1;
-    s_aSizeRatio[0] = (float)(rectX1 - rectX0) * 0.001953125f;
-    s_aCurCenterPos[0] = 2048.0f + (float)(((rectX0 + rectX1) >> 1) - 256);
+    /* The view's share of the picture's width (the original's 512 for the original picture), and the
+     * middle of its window in the space the projection gives, counted from the picture's middle. */
+    s_aSizeRatio[0] = (float)(rectX1 - rectX0) / (float)x1_frame_picture_width();
+    s_aCurCenterPos[0] = 2048.0f + (float)(((rectX0 + rectX1) >> 1) - x1_frame_picture_width() / 2);
     s_aCurCenterPos[1] = 2048.0f + (float)(((rect.y0 + rectY1) >> 1) - 224);
     s_aSizeRatio[1] = (float)(rectY1 - rect.y0) / 448.0f;
 

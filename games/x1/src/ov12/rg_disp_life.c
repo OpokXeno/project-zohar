@@ -2,6 +2,8 @@
  * OV12 original TU 43: 0x00a25d30..0x00a26a00 (12 functions)
  */
 #include "common.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 #include "shared.h"
 #include "ov12/rg_get_frame_time.h"
 #include "ov12/rg_disp_life.h"
@@ -312,12 +314,16 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
         x1_assert_prog(x1_dispLifeAssertDispNotNil, x1_dispLifeSourcePath, 293);
     }
     paint = pDisp->paint;
+    /* The first player's plate, timer, name, gauge and win count hug the left edge, the second
+     * player's the right edge. */
     if (pDisp->secondaryBoardPic != 0) {
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x1_XrgPaint2DUseTexture(paint, pDisp->secondaryBoardPic);
         x1_XrgPaint2DAlpha(paint, 0);
         x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0, 0x10, 0, 0);
     }
     if (pDisp->primaryBoardPic != 0) {
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_XrgPaint2DUseTexture(paint, pDisp->primaryBoardPic);
         x1_XrgPaint2DAlpha(paint, 0);
         x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0, 0, 0, 0);
@@ -339,6 +345,7 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
     x1_timeText[6] = (char)('0' + (centis / 10U) % 10U);
     x1_timeText[7] = (char)('0' + centis % 10U);
     x1_timeText[8] = '\0';
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_RgFontStr(paint, pDisp->timeFont, x1_timeText, 62, 61, 0);
 
     /* Name plates for the robots that are set. */
@@ -358,6 +365,7 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
                     nameX = 406;
                     nameY = 46;
                 }
+                x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
                 _DispAgwsName(pDisp->paint, pDisp->agwsNamePic, nameIndex, nameX, nameY);
             }
         }
@@ -367,6 +375,7 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
     i = 0;
     pBoard = &pDisp->secondaryBoardPic;
     for (; i < RG_DISP_LIFE_PLAYERS; i++) {
+        x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
         x1_RgGaugeDraw(pDisp->gauge[i], paint);
     }
     playerPics = pBoard + 12;
@@ -391,6 +400,7 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
         clampPic = pDisp->lifePic[clampBase + clamped];
         clampBase += RG_DISP_LIFE_WIN_PICS_PER_PLAYER;
 
+        x1_frame_anchor_set(i == 0 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
         x1_XrgPaint2DUseTexture(paint, playerPics[i]);
         x1_XrgPaint2DAlpha(paint, 0);
         x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, s_anPos_1[i][0], s_anPos_1[i][1], 0, 0);
@@ -404,6 +414,7 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
         x1_XrgPaint2DAlpha(paint, 0);
         x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, s_anPos_1[i][0], s_anPos_1[i][1], 0, 0);
     }
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x1_XrgPaint2DFlush(paint);
 }
 

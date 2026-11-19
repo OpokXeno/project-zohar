@@ -35,6 +35,7 @@
 #include "ov01/data_eth_name_get.h"
 #include "ov01/data_unit_org_get.h"
 #include "menu_shop.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 /* Shop state machine (MenuShopWorkData.state / nextState). */
@@ -637,6 +638,28 @@ void x1_MenuShopCore(void);
 void x1_MenuShopAgwsListChange(void);
 void x1_MenuShopModelDisp(MenuModelUnit *unit, void *context);
 
+/* Where the command menus wait off the right edge of the wide picture. They lie in the middle of the
+ * picture and slide in from the right, so their place is moved out by the picture's extension. */
+static int MenuShopMenuHiddenX(void) {
+    return SHOP_PANEL_HIDDEN_X + x1_frame_picture_extend();
+}
+
+/* The anchor of the confirmation popup: the edge it slides in from. */
+static int MenuShopPopupAnchor(const MenuShopSelectWork *work) {
+    return (work->popupFlags & SHOP_POPUP_SLIDES_LEFT) ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT;
+}
+
+/* Prints the text of the description bar. The bar spans the picture and its text is laid out from the
+ * bar's left end, so the text keeps that edge: a text that crossed the middle would be torn apart by
+ * the span. */
+static void MenuShopInfoText(WindowDX *window, void *argument) {
+    int outer = x1_frame_anchor();
+
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x1_MenuInfoWindow(window, argument);
+    x1_frame_anchor_set(outer);
+}
+
 static void MenuShopPas(TskObject *task, void *data);
 static void MenuShopInfo(TskObject *task, void *data);
 static void MenuShopList(TskObject *task, void *data);
@@ -1001,7 +1024,9 @@ static void MenuShopPas(TskObject *task, void *data) {
         work->window.y = work->y;
         work->window.height = 32;
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_WindowDXMain(window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOW_STATE_OPEN;
         text = msg00_0_0036DAF0;
         for (i = 0; i < SHOP_PAS_LABEL_COUNT; i++, text++) {
@@ -1042,6 +1067,8 @@ static void MenuShopPas(TskObject *task, void *data) {
         default: windowX = SHOP_PAS_WINDOW_HIDDEN_X; break;
         }
         window = &work->window;
+        /* The caption bar slides in from the left edge, with its text and clip. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_MoveSlide(&window->x, &windowX, SHOP_SLIDE_RATE);
         x1_WindowDXMain(window);
         work->bounds.x = window->x + 3;
@@ -1057,6 +1084,7 @@ static void MenuShopPas(TskObject *task, void *data) {
                 x1_eMessageMain(&work->messages[i]);
         }
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -1089,11 +1117,13 @@ static void MenuShopInfo(TskObject *task, void *data) {
         work->window.width = 544;
         work->window.height = SHOP_INFO_HEIGHT;
         work->window.style = work->depth;
-        work->window.close_callback = x1_MenuInfoWindow;
+        work->window.close_callback = MenuShopInfoText;
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
         panel = &work->panel;
         work->window.close_callback_arg = panel;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOW_STATE_OPEN;
         panel->x = 0;
         work->panel.y = 0;
@@ -1221,7 +1251,10 @@ static void MenuShopInfo(TskObject *task, void *data) {
     x1_MoveSlide(&work->window.y, &targetY, SHOP_SLIDE_RATE);
     x1_MoveSlide(&work->window.height, &targetH, SHOP_SLIDE_RATE);
     work->panel.text = work->message;
+    /* The description bar crosses the picture and slides in from below. */
+    x1_frame_anchor_set(ZR_ANCHOR_SPAN);
     x1_WindowDXMain(&work->window);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -1258,7 +1291,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
         work->depth = SHOP_DEPTH_SELECT;
         for (i = 0; i < 2; i++) {
             x1_WindowDXSet(&work->menus[i].window);
-            work->menus[i].window.x = SHOP_PANEL_HIDDEN_X;
+            work->menus[i].window.x = MenuShopMenuHiddenX();
             work->menus[i].window.style = work->depth;
             if (i == SHOP_MENU_MAIN)
                 work->menus[0].window.width = 205;
@@ -1289,7 +1322,10 @@ static void MenuShopSelect(TskObject *task, void *data) {
             work->choices[i].panel.x1_cursor = 0;
             work->choices[i].panel.rows = 1;
             work->choices[i].window.state = WINDOW_STATE_OPEN_REQUEST;
+            /* The popup waits off the right edge before it is first placed. */
+            x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x1_WindowDXMain(&work->choices[i].window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->choices[i].window.state = WINDOW_STATE_OPEN;
         }
         work->popupFlags = 0;
@@ -1302,7 +1338,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
         for (i = 0; i < 2; i++) {
             unsigned char popupVisible;
 
-            menuX[i] = SHOP_PANEL_HIDDEN_X;
+            menuX[i] = MenuShopMenuHiddenX();
             popupVisible = work->popupFlags & SHOP_POPUP_SLIDES_LEFT;
             if (popupVisible)
                 choiceX[i] = -176;
@@ -1315,7 +1351,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
         switch (x1_StepDrawRun ? -1 : shop->state) {
         case SHOP_STATE_MODE_SELECT:
             if (shop->stateFlags & SHOP_FLAG_STATE_ENTERED) {
-                work->menus[SHOP_MENU_MAIN].window.x = SHOP_PANEL_HIDDEN_X;
+                work->menus[SHOP_MENU_MAIN].window.x = MenuShopMenuHiddenX();
                 work->menus[SHOP_MENU_MAIN].window.y = 192;
             }
             menuX[SHOP_MENU_MAIN] = 152;
@@ -1323,7 +1359,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
             break;
         case SHOP_STATE_AGWS_MENU:
             if (shop->stateFlags & SHOP_FLAG_STATE_ENTERED) {
-                work->menus[SHOP_MENU_AGWS].window.x = SHOP_PANEL_HIDDEN_X;
+                work->menus[SHOP_MENU_AGWS].window.x = MenuShopMenuHiddenX();
                 work->menus[SHOP_MENU_AGWS].window.y = 192;
             }
             menuX[SHOP_MENU_AGWS] = 160;
@@ -1430,7 +1466,10 @@ static void MenuShopSelect(TskObject *task, void *data) {
             x1_WindowDXMain(&work->menus[i].window);
         }
         x1_MoveSlide(&work->choices[0].window.x, &choiceX[0], SHOP_SLIDE_RATE);
+        /* The popup keeps the edge it slides in from: over the list on the left or over the panels on the right. */
+        x1_frame_anchor_set(MenuShopPopupAnchor(work));
         x1_WindowDXMain(&work->choices[0].window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
     }
@@ -1738,8 +1777,12 @@ static void MenuShopList(TskObject *task, void *data) {
         /* A draw run changes no state: it shows the slide of the pass and draws the list. */
         if (x1_StepDrawRun) {
             MenuShopSlideShown(&work->window.x);
-            if (work->active != 0)
+            if (work->active != 0) {
+                /* The list slides in from the left edge. */
+                x1_frame_anchor_set(ZR_ANCHOR_LEFT);
                 x1_WindowSPMain(&work->window);
+                x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+            }
             break;
         }
         switch (work->state) {
@@ -1810,8 +1853,11 @@ static void MenuShopList(TskObject *task, void *data) {
                 work->state = SHOP_LIST_CLOSING;
             break;
         }
-        if (work->active != 0)
+        if (work->active != 0) {
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             x1_WindowSPMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
+        }
         break;
     }
 }
@@ -1972,6 +2018,8 @@ static void MenuShopEx(TskObject *task, void *data) {
             break;
         }
 
+        /* The header, party and total panels slide in from the right edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         for (i = 0; i < 2; i++) {
             x1_MoveSlide(&work->headers[i].ribbon.x, &ribbonX[i], SHOP_SLIDE_RATE);
             if (x1_StepDrawRun || MenuShopSlideLogical(&work->headers[i].ribbon.x) == ribbonX[i])
@@ -2101,6 +2149,7 @@ static void MenuShopEx(TskObject *task, void *data) {
         work->equipment.label.x = work->equipment.number.x - 8;
         work->equipment.label.y = work->equipment.ribbon.y + 4;
         x1_eTagFontMain(&work->equipment.label);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -2126,7 +2175,9 @@ static void MenuShopSeisan(TskObject *task, void *data) {
         work->window.height = 0x98;
         work->window.tag_id = msg00_6[0];
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOW_STATE_OPEN;
         for (i = 0; i < 4; i++) {
             x1_eTagFontSet(&work->labels[i], msg01_7[i]);
@@ -2179,6 +2230,8 @@ static void MenuShopSeisan(TskObject *task, void *data) {
         if (MenuShopWork->state == SHOP_STATE_QUANTITY || MenuShopWork->state == SHOP_STATE_CONFIRM)
             targetX[0] = SHOP_PANEL_SHOWN_X;
         x1_MoveSlide(&work->window.x, targetX, SHOP_SLIDE_RATE);
+        /* The sale panel slides in from the right edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         work->window.title_font.render.text = msg00_6[MenuShopWork->mode & 1];
         x1_WindowDXMain(&work->window);
         for (i = 0; i < 4; i++) {
@@ -2253,6 +2306,7 @@ static void MenuShopSeisan(TskObject *task, void *data) {
         work->moneyDivider[0].y = (unsigned short)work->window.y + 0x7c;
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, work->quantityDivider);
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, work->moneyDivider);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -2281,7 +2335,9 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         work->window.height = 80;
         work->window.tag_id = x1_text(X1_TEXT_MAIN_MENU_SHOP_PAY_TEXT);
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOW_STATE_OPEN;
         for (i = 0; i < 2; i++) {
             x1_eTagFontSet(&work->tags[i], msg01_8_0036DBA0[i]);
@@ -2365,6 +2421,8 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
 
         if (!work->flag)
             return;
+        /* The restore popup slides in from the left edge and the purchase popup from the right edge. */
+        x1_frame_anchor_set(work->kind == SHOP_PAY_KIND_RESTORE ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
         x1_WindowDXMain(&work->window);
         for (i = 0; i < 2; i++) {
             work->tags[i].x = work->window.x + 75;
@@ -2400,6 +2458,7 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         work->points[1].y = work->window.y + 51;
         work->points[0].y = work->window.y + 51;
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, &work->points[0]);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -2532,6 +2591,8 @@ static void MenuShopEx02(TskObject *task, void *data) {
         if (x1_StepDrawRun)
             MenuShopSlideShown(&work->ribbon.x);
         if (work->active != 0) {
+            /* The target panel slides in from the right edge. */
+            x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x1_eRibbonMain(&work->ribbon);
             work->label.x = work->ribbon.x + 8;
             work->label.y = work->ribbon.y + 0x44;
@@ -2546,6 +2607,7 @@ static void MenuShopEx02(TskObject *task, void *data) {
             work->cursor.y = work->ribbon.y + (MenuShopWork->unitSelection / 2) * 0x30 + 0x10;
             work->cursor.work = work->depth + 4;
             x1_eCursolMain(&work->cursor);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         break;
     }
@@ -2698,8 +2760,11 @@ static void MenuShopIcon(TskObject *task, void *data) {
                 work->sprites[i].color[3] = (signed char)(int)alpha;
             }
         }
+        /* The icon strip lies in the right half along the top, with its fade in from the edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         for (i = 0; i < SHOP_ICON_COUNT; i++)
             x1_eSpriteMain(&work->sprites[i]);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -2897,7 +2962,9 @@ static void MenuShopParameter(TskObject *task, void *data) {
         work->window.width = 0x1e0;
         work->window.height = 0x36;
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOW_STATE_OPEN;
         for (i = 0; i < 9; i++) {
             x1_eTagFontSet(&work->labels[i], 0);
@@ -3024,6 +3091,8 @@ static void MenuShopParameter(TskObject *task, void *data) {
             break;
         }
         x1_MoveSlide(&work->window.x, &targetX, SHOP_SLIDE_RATE);
+        /* The stat panel slides in from the left edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         if (work->twoColumns == 0) {
             work->window.y = 0x139;
             work->window.height = 0x36;
@@ -3052,6 +3121,7 @@ static void MenuShopParameter(TskObject *task, void *data) {
             }
             x1_eNumberMain(&work->numbers[i]);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         return;
     }
 }
@@ -3076,7 +3146,9 @@ static void MenuShopEx2(TskObject *task, void *data) {
         work->window.height = 0x1E;
         work->window.tag_id = x1_text(X1_TEXT_MAIN_MENU_SHOP_BULLET_TITLE_TEXT);
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = WINDOW_STATE_OPEN;
         x1_eMessageSet(&work->message, 0);
         work->message.mode = 0x20;
@@ -3095,10 +3167,13 @@ static void MenuShopEx2(TskObject *task, void *data) {
             }
         }
         x1_MoveSlide(&work->window.x, &x, SHOP_SLIDE_RATE);
+        /* The bullet panel slides in from the left edge. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_WindowDXMain(&work->window);
         work->message.x = work->window.x + 3;
         work->message.y = work->window.y + 3;
         x1_eMessageMain(&work->message);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -3166,7 +3241,10 @@ static void MenuShopLine(TskObject *task, void *data) {
         }
         work->vertices[0].alpha = shownAlpha;
         x1_MoveSlide(&work->vertices[2].y, verticalTarget, 8.0f);
+        /* The underline crosses the picture: its left end goes to the left edge, its notch and right end to the right. */
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, work->vertices);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }

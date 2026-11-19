@@ -155,6 +155,9 @@ struct XrgPaint2DDrawReq {
     int vOffset;
     int uSize;
     int vSize;
+    /* Where the request lies across a picture wider than the original's: the anchor current when
+     * it was queued (ZR_ANCHOR_ of zohar/zr.h). */
+    int anchor;
 };
 
 /* The most requests a paint holds before the next flush. */

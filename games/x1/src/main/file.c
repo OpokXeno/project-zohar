@@ -134,8 +134,10 @@ enum FileSlotState {
 #define FILE_PANEL_TOP 64
 #define FILE_PANEL_PITCH 112
 #define FILE_PANEL_X 16
-#define FILE_PANEL_OFFSCREEN_X (-512)
-#define FILE_PANEL_ENTER_X 528
+/* The slot panels lie in the middle of the picture and slide in from the right and out to the left, so
+ * the places where they wait are moved out by the extension of a wide picture. */
+#define FILE_PANEL_OFFSCREEN_X (-512 - x1_frame_picture_extend())
+#define FILE_PANEL_ENTER_X (528 + x1_frame_picture_extend())
 #define FILE_SCROLL_SPEED 14
 #define FILE_SCROLL_SPEED_FAST 28
 
@@ -217,8 +219,10 @@ enum FileLoadState {
 
 /* Windows and messages slide in from the right edge of the 512-wide screen
  * (x = 544); the device/confirmation lists wait off the left edge. */
-#define FILE_SLIDE_IN_X 544
-#define FILE_SELECT_HIDDEN_X (-258)
+#define FILE_SLIDE_IN_X (544 + x1_frame_picture_extend())
+#define FILE_SELECT_HIDDEN_X (-258 - x1_frame_picture_extend())
+/* Where the explanation text leaves to. */
+#define FILE_EX_HIDDEN_X (-140 - x1_frame_picture_extend())
 
 /* Progress gauge drawn during card and save-data requests. */
 #define FILE_GAUGE_Y 296
@@ -1116,7 +1120,9 @@ static void MenuFilePas(TskObject *task, void *data) {
         work->window.y = work->y;
         work->window.height = 32;
         work->window.state = 1;
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_WindowDXMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         work->window.state = 3;
         for (i = 0; i < FILE_PAS_MESSAGES; ++i) {
             x1_eMessageSet(&work->messages[i], msg00_1_0036D638[i]);
@@ -1175,6 +1181,8 @@ static void MenuFilePas(TskObject *task, void *data) {
             break;
         default: slide_target = -352; break;
         }
+        /* The banner slides in from the left edge, with its text and clip. */
+        x1_frame_anchor_set(ZR_ANCHOR_LEFT);
         x1_MoveSlide(&work->window.x, &slide_target, 3.0f);
         x1_WindowDXMain(&work->window);
         work->rect.x = work->window.x + 3;
@@ -1189,8 +1197,19 @@ static void MenuFilePas(TskObject *task, void *data) {
                 x1_eMessageMain(&work->messages[i]);
         }
         x1_endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
+}
+
+/* Prints the text of the info window. The bar spans the picture and its text is laid out from the bar's
+ * left end, so the text keeps that edge: a text that crossed the middle would be torn apart by the span. */
+static void FileInfoText(WindowDX *window, void *argument) {
+    int outer = x1_frame_anchor();
+
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x1_MenuInfoWindow(window, argument);
+    x1_frame_anchor_set(outer);
 }
 
 /*
@@ -1242,14 +1261,16 @@ static void MenuFileInfo(TskObject *task, void *data) {
         view->window.height = 54;
         view->window.state = 0;
         contents = &view->contents;
-        view->window.close_callback = x1_MenuInfoWindow;
+        view->window.close_callback = FileInfoText;
         view->window.style = view->work;
         view->window.close_callback_arg = contents;
         contents->x = 0;
         view->window.state = 1;
         view->contents.y = 0;
         view->contents.text = 0;
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&view->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         view->window.state = 3;
         view->contents.inputLock = 1;
         memset(view->text, 0, sizeof(view->text));
@@ -1505,7 +1526,10 @@ static void MenuFileInfo(TskObject *task, void *data) {
         x1_MoveSlide(&view->window.y, &target_y, 3.0f);
         x1_MoveSlide(&view->window.height, &target_height, 3.0f);
         view->contents.text = view->text;
+        /* The info window crosses the picture and slides in from below. */
+        x1_frame_anchor_set(ZR_ANCHOR_SPAN);
         x1_WindowDXMain(&view->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     }
 }
@@ -1680,8 +1704,8 @@ static void tskFileEx(TskObject *task, void *data) {
             }
             break;
         default:
-            text->target_x = -140;
-            if (text->message.x == -140)
+            text->target_x = FILE_EX_HIDDEN_X;
+            if (text->message.x == FILE_EX_HIDDEN_X)
                 text->open = 0;
             break;
         }
@@ -1713,7 +1737,7 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
         do {
         case 0:
             x1_WindowDXSet(&panel->body.window);
-            panel->body.window.x = 576;
+            panel->body.window.x = 576 + x1_frame_picture_extend();
             panel->body.window.style = panel->color;
             panel->body.window.width = 336;
             panel->body.window.tag_id = x1_text(X1_TEXT_MAIN_SHION_LEVEL_TEXT);
@@ -2099,10 +2123,11 @@ static void tskFileData(TskObject *task, void *data) {
                 else
                     view->panels[3].slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, -1);
             }
-            view->clip.x = 0;
+            /* The clip covers the whole picture, which a wide picture has beyond the original's 512 on each side. */
+            view->clip.x = -x1_frame_picture_extend();
             view->clip.y = 48;
             view->clip.color = view->work;
-            view->clip.width = 512;
+            view->clip.width = 512 + 2 * x1_frame_picture_extend();
             view->clip.height = 336;
             x1_endPrintExtFunc(view->work, END_PRINT_CMD_SCISSOR_SET, &view->clip);
             x1_endPrintExtFunc(view->work, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &view->clip);

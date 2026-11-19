@@ -19,6 +19,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tsk_umn_plugin_pas.h"
 #include "ov02/umn_event_text_symbol_check.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 /* Plug-in slots (bits of the unlock flags, entries of plugin_folder). */
@@ -137,7 +138,9 @@ void x1_tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
             work->window.width = 272;
             work->window.height = label_font_size;
             work->window.state = initial_state;
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->window.state = WINDOWDX_STATE_READY;
             x1_eMessageSet(&work->message, msg00_0_00A10C40);
             work->message.mode = label_font_size;
@@ -168,6 +171,8 @@ void x1_tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
             }
             /* Moves the window and label, then draws the label inside the caption's scissor area. */
             if (work->initialized != 0) {
+                /* The caption slides in from the left edge, with its text and clip. */
+                x1_frame_anchor_set(ZR_ANCHOR_LEFT);
                 x1_MoveSlide(&work->window.x, &slide_targets[0], 3.0f);
                 x1_WindowDXMain(&work->window);
                 caption_mode = END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET;
@@ -182,10 +187,22 @@ void x1_tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
                     x1_eMessageMain(&work->message);
                 }
                 x1_endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+                x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             }
         } break;
         }
     }
+}
+
+/* Prints the text of the description bar. The bar spans the picture and its text is laid out from the
+ * bar's left end, so the text keeps that edge: a text that crossed the middle would be torn apart by the
+ * span. */
+static void pluginInfoText(WindowDX *window, void *argument) {
+    int outer = x1_frame_anchor();
+
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x1_MenuInfoWindow(window, argument);
+    x1_frame_anchor_set(outer);
 }
 
 /* Object task for the plug-in description bar. It shows the description of the selected plug-in and slides with the tab
@@ -210,14 +227,16 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
             work->window.y = 480;
             work->window.width = 544;
             work->window.height = 54;
-            work->window.close_callback = x1_MenuInfoWindow;
+            work->window.close_callback = pluginInfoText;
             work->window.style = work->color;
             work->window.close_callback_arg = &work->info;
             work->info.x = 0;
             work->info.y = 0;
             work->info.text = 0;
             work->window.state = WINDOWDX_STATE_OPEN;
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->window.state = WINDOWDX_STATE_READY;
             break;
         case UMN_TASK_RUN: {
@@ -239,7 +258,10 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
                 work->info.text = pluginEmptyText;
             }
             x1_MoveSlide(&work->window.y, &slide_target, 3.0f);
+            /* The description bar crosses the picture and slides in from below. */
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         } break;
         }
     }
@@ -307,7 +329,10 @@ void x1_tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
             work->window.items = work->items;
             x1_WindowSPItemChange(&work->window);
             work->window.state = WINDOWSP_STATE_OPEN | (WINDOWSP_OPEN_NO_ANIMATION << 4);
+            /* The list slides in from the right edge. */
+            x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x1_WindowSPMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->phase = UMN_PLUGIN_LIST_SLIDE_IN;
             /* fallthrough */
         case UMN_PLUGIN_LIST_SLIDE_IN: {
@@ -347,7 +372,9 @@ void x1_tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
         work->window.x = work->slide_x;
         work->window.y = work->slide_y;
         work->window.style = work->color;
+        x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
         x1_WindowSPMain(&work->window);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
     x1_xglFontDebugPrintf(0, 16, x1_pluginListPhaseDebugFormat, work->phase);
 }
@@ -389,6 +416,8 @@ void x1_tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque) {
                     slide_target = 0;
                 }
             }
+            /* The counter ribbon slides in from the left edge. */
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             for (i = 0; i < 1; i++) {
                 x1_MoveSlide(&work->item[i].slide_x, &slide_target, 3.0f);
                 work->item[i].ribbon.x = (unsigned short)work->item[i].slide_x;
@@ -407,6 +436,7 @@ void x1_tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque) {
                 work->item[i].number.x1_digits = 2;
                 x1_eNumberMain(&work->item[i].number);
             }
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         } break;
         }
     }

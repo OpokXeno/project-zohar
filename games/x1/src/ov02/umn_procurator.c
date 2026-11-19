@@ -18,6 +18,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/umn_event_text_symbol_check.h"
 #include "ov02/umn_procurator.h"
+#include "x1_frame.h"
 
 /* Model id of the procurator that MenuModelCreate builds into UmnModelUkn. */
 #define UMN_PROCURATOR_MODEL_ID 0x1D
@@ -308,6 +309,9 @@ void x1_tskUmnManzaiWin(UmnObjectTask *task, void *data) {
 
     /* Draws the ribbon, the message box and the debug phase once the window is ready. */
     if (window->ready != 0) {
+        /* The first window's band hangs from the left edge and the second one's from the right
+         * edge, each with its text. */
+        x1_frame_anchor_set(window->task_index == 1 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
         x1_endPrintExtFunc(0, END_PRINT_CMD_RIBBON, window->rows);
         if (window->task_index == 1) {
             window->message.x = window->x + 22;
@@ -316,6 +320,7 @@ void x1_tskUmnManzaiWin(UmnObjectTask *task, void *data) {
         }
         window->message.y = window->y + 4;
         x1_eMessageMain(&window->message);
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
     x1_xglFontDebugPrintf(0x80, (window->task_index << 3) + 32, x1_manzaiWindowPhaseDebugFormat, window->phase);
 }

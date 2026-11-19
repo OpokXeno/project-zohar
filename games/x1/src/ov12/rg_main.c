@@ -29,6 +29,8 @@
 #include "ov12/xrg_v_log.h"
 #include "rg_main.h"
 #include "x1_text.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 #include "zohar/zstep.h"
 
 /* libgcc float-to-double helper (shared.h cannot declare it: main/matrix_print.c uses another result type). */
@@ -648,7 +650,10 @@ static void _disp_hardmode(void) {
     if (weaponFont == 0) {
         return;
     }
+    /* The note sits at the left edge. */
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
     x1_RgFontStr(x1_InstanceOfXrgPaint2D(), weaponFont, x1_text(X1_TEXT_OV12_MAIN_HARD_MODE_TEXT), 8, 0x64, 0);
+    x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 const char x1_mainAssertBattleMgrNotNil[] = "pMgr != NIL";

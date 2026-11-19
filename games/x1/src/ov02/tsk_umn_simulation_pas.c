@@ -20,6 +20,7 @@
 #include "ov02/title_hdd_install.h"
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tsk_umn_simulation_pas.h"
+#include "x1_frame.h"
 #include "x1_text.h"
 
 /* Entries the scenario list can hold; the list array adds the "end" row and the terminator. */
@@ -147,7 +148,9 @@ void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
             work->window.width = 312;
             work->window.height = window_height;
             work->window.state = opening_state;
+            x1_frame_anchor_set(ZR_ANCHOR_LEFT);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->window.state = simulation_state;
             x1_eMessageSet(&work->message, msg00_0_00A10888);
             work->message.mode = E_MODE_SHOW_START;
@@ -179,6 +182,8 @@ void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
             /* Slides the window and message toward their targets, then draws the message inside the window's scissor
              * area. */
             if (work->state != 0) {
+                /* The caption slides in from the left edge, with its text and clip. */
+                x1_frame_anchor_set(ZR_ANCHOR_LEFT);
                 x1_MoveSlide(&work->window.x, &targets.window, 3.0f);
                 x1_WindowDXMain(&work->window);
                 work->box.x = work->window.x + 3;
@@ -193,11 +198,23 @@ void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
                     x1_eMessageMain(&work->message);
                 }
                 x1_endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+                x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             }
             break;
         }
         }
     }
+}
+
+/* Prints the text of the information bar. The bar spans the picture and its text is laid out from the
+ * bar's left end, so the text keeps that edge: a text that crossed the middle would be torn apart by the
+ * span. */
+static void simulationInfoText(WindowDX *window, void *argument) {
+    int outer = x1_frame_anchor();
+
+    x1_frame_anchor_set(ZR_ANCHOR_LEFT);
+    x1_MenuInfoWindow(window, argument);
+    x1_frame_anchor_set(outer);
 }
 
 /* Object task for the information bar. While a list entry is selected it shows that simulation's name and period text,
@@ -230,13 +247,15 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
             work->window.height = 54;
             work->window.style = work->color;
             pos = &work->info;
-            work->window.close_callback = x1_MenuInfoWindow;
+            work->window.close_callback = simulationInfoText;
             work->window.close_callback_arg = pos;
             pos->x = 0;
             work->window.state = WINDOWDX_STATE_OPEN;
             work->info.y = 0;
             work->info.text = 0;
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             work->window.state = simulation_state;
             break;
         }
@@ -273,7 +292,10 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
             }
             work->info.text = work->text_buf;
             x1_MoveSlide(&work->window.y, &slide_target, 3.0f);
+            /* The information bar crosses the picture and slides in from below. */
+            x1_frame_anchor_set(ZR_ANCHOR_SPAN);
             x1_WindowDXMain(&work->window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
             break;
         }
         }
@@ -384,7 +406,10 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
         if (list->opened != 0) {
             list->body.window.x = list->body.slide[0];
             list->body.window.y = list->body.slide[1];
+            /* The list slides in from the right edge. */
+            x1_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x1_WindowSPMain(&list->body.window);
+            x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
     }
 }

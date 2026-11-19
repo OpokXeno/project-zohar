@@ -309,6 +309,9 @@ void x1_UmnInterface2Main(void) {
     intensityA = x1_StepBetween(fromA, x1_UmnInterface2->intensity_a, x1_StepDrawReached);
     intensityB = x1_StepBetween(fromB, x1_UmnInterface2->intensity_b, x1_StepDrawReached);
     if (intensityA != 0 || intensityB != 0) {
+        /* The fade of the picture shown before covers the whole wide picture, which the capture
+         * holds as a whole. */
+        x1_frame_anchor_set(ZR_ANCHOR_FILL);
         if (x1_StepDrawReached >= 1.0f) {
             x1_xglFontPrintExtFunc(UMN_IF2_ORDER, DrawUmnInterface2, x1_UmnInterface2);
         } else {
@@ -317,6 +320,7 @@ void x1_UmnInterface2Main(void) {
             shown.intensity_b = (unsigned char)intensityB;
             x1_xglFontPrintExtFunc(UMN_IF2_ORDER, DrawUmnInterface2, &shown);
         }
+        x1_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 
