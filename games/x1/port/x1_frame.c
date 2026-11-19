@@ -97,6 +97,21 @@ int x1_frame_picture_extend(void) {
     return (x1_frame_picture_width() - ZR_GAME_WIDTH) / 2;
 }
 
+static int current_anchor;
+
+void x1_frame_anchor_set(int anchor) {
+    current_anchor = anchor;
+    zr_frame_set_anchor(frame_if_drawing(), anchor);
+}
+
+int x1_frame_anchor(void) {
+    return current_anchor;
+}
+
+void x1_frame_anchor_apply(int anchor) {
+    zr_frame_set_anchor(frame_if_drawing(), anchor);
+}
+
 void x1_frame_layer_begin(int layer) {
     zr_frame_layer_begin(frame_if_drawing(), layer);
 }

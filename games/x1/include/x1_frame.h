@@ -52,6 +52,15 @@ void x1_frame_layer_begin(int layer);
  * which the original's 512 lie in the middle. And how far it runs beyond them on each side. */
 int x1_frame_picture_width(void);
 int x1_frame_picture_extend(void);
+/* Where the 2D draws that follow lie across a picture wider than the original's (ZR_ANCHOR_ of
+ * zohar/zr.h): the code of an interface element sets its anchor before it draws or prints and
+ * sets ZR_ANCHOR_CENTRE again after. Text and draws that are queued keep the anchor of the moment
+ * they were queued. Without effect on the original picture. */
+void x1_frame_anchor_set(int anchor);
+int x1_frame_anchor(void);
+/* For a queue that draws later: makes an anchor current for the draws of one queued record
+ * without changing what x1_frame_anchor gives. */
+void x1_frame_anchor_apply(int anchor);
 void x1_frame_layer_end(void);
 
 /* The game's count of camera cuts, which the scene views carry (ZrViewCamera.cut): the places

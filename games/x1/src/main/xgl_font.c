@@ -328,6 +328,8 @@ static FontState FS;
 static FontQueueSlot fontQueueSlots[FONT_QUEUE_BUCKETS];
 
 static unsigned char fontPrintQueue[FONT_QUEUE_BYTES + FONT_QUEUE_GUARD];
+/* The anchor that was current when the record at each offset was queued (x1_frame_anchor). */
+static unsigned char fontRecordAnchor[FONT_QUEUE_BYTES + FONT_QUEUE_GUARD];
 
 static FontQueuedCall fontQueuedCalls[FONT_QUEUED_CALLS];
 
@@ -454,6 +456,7 @@ static int set_ot(int ot) {
         }
         return 0;
     }
+    fontRecordAnchor[offset] = (unsigned char)x1_frame_anchor();
     if (slot->first == 0) {
         slot->first = offset;
     } else {
@@ -1930,6 +1933,7 @@ void x1_xglFontFlush(void) {
                 const unsigned short own = offset;
 
                 offset = record[0] + (record[1] << 8);
+                x1_frame_anchor_apply(fontRecordAnchor[own]);
                 xglFontFlushCore(x1_cursor, text);
                 /* The last record that the logic frame's code printed in this bucket. */
                 if (kept_open && own == keptSlots[bucket].last_link) {
@@ -1941,6 +1945,7 @@ void x1_xglFontFlush(void) {
                 zr_frame_keep_end(x1_cursor->frame, bucket);
             }
         }
+        x1_frame_anchor_apply(x1_frame_anchor());
     }
     x1_frame_layer_end();
     buffer_reset();

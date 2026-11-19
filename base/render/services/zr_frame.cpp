@@ -166,6 +166,8 @@ struct ZrFrame {
     /* The width of the game target's drawing space for this frame (the picture's width), how far
      * it runs beyond the original's on each side, and how far the edge anchors go. */
     int space_width = ZR_GAME_WIDTH, extend = 0, edge = 0;
+    /* The anchor of states that name none (zr_frame_set_anchor). */
+    int anchor = ZR_ANCHOR_CENTRE;
     /* The state as the caller gave it: the frame's state has its scissor placed. */
     ZrState given_state;
     bool given_valid = false;
@@ -769,12 +771,18 @@ inline bool places(const ZrFrame *f) {
     return f->extend != 0 && !f->aux_open;
 }
 
+/* The anchor of the draws of the state set last: its own, or the frame's when it names none. */
+inline int state_anchor(const ZrFrame *f) {
+    const int own = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
+    return own != ZR_ANCHOR_CENTRE ? own : f->anchor;
+}
+
 /* The vertices of a 2D draw where they lie in the frame's picture: the caller's own when
  * nothing is placed, else a copy in the scratch array. */
 const Zr2dVertex *placed(ZrFrame *f, const Zr2dVertex *vertices, int count, std::vector<Zr2dVertex> &scratch) {
     if (!places(f) || count <= 0)
         return vertices;
-    const int anchor = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
+    const int anchor = state_anchor(f);
     scratch.assign(vertices, vertices + count);
     for (Zr2dVertex &v : scratch)
         v.x = placed_x(f, anchor, v.x);
@@ -2189,8 +2197,9 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
     ZrState placed_state = *state;
     if (places(f) && placed_state.scissor_enable) {
         /* The scissor lies where the draws of its state lie. */
-        const int x0 = placed_x(f, state->anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_LEFT : state->anchor, state->scissor[0] * 16);
-        const int x1 = placed_x(f, state->anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_RIGHT : state->anchor,
+        const int anchor = state_anchor(f);
+        const int x0 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_LEFT : anchor, state->scissor[0] * 16);
+        const int x1 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_RIGHT : anchor,
                                 (state->scissor[0] + state->scissor[2]) * 16);
         placed_state.scissor[0] = static_cast<int16_t>(x0 / 16);
         placed_state.scissor[2] = static_cast<int16_t>((x1 - x0) / 16);
@@ -2203,12 +2212,20 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
     f->variants_topology = -1;
 }
 
+void zr_frame_set_anchor(ZrFrame *f, int anchor) {
+    if (!f || f->anchor == anchor)
+        return;
+    f->anchor = anchor;
+    /* The scissor of the state set last was placed for the anchor before. */
+    f->given_valid = false;
+}
+
 void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     note_state(f);
     /* The second corner gives color, depth and fog to the whole rectangle. */
     Zr2dVertex a = corners[0], d = corners[1];
     if (places(f)) {
-        const int anchor = f->given_valid ? f->given_state.anchor : ZR_ANCHOR_CENTRE;
+        const int anchor = state_anchor(f);
         a.x = placed_x(f, anchor, a.x);
         d.x = placed_x(f, anchor, d.x);
     }

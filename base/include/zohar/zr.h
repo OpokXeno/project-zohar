@@ -332,6 +332,10 @@ void zr_frame_line_blend(ZrContext *c, int lines, int weight);
 void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba);
 
 void zr_2d_set_state(ZrFrame *f, const ZrState *state);
+/* The anchor of the 2D draws that follow whose state names none (ZR_ANCHOR_CENTRE): a caller
+ * sets it around the draws of an element and sets ZR_ANCHOR_CENTRE again after them. A frame
+ * starts with ZR_ANCHOR_CENTRE. Accepts a null frame. */
+void zr_frame_set_anchor(ZrFrame *f, int anchor);
 /* A rectangle between two corners. It takes color, depth and fog from the second corner. */
 void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]);
 void zr_2d_triangles(ZrFrame *f, const Zr2dVertex *vertices, int count);
