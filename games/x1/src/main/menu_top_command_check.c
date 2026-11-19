@@ -31,6 +31,8 @@
 #define MENU_TOP_COMMAND_COUNT 9
 #define MENU_TOP_CANCEL_CURSOR 9
 #define MENU_TOP_FORMATION_CURSOR 6 /* row that opens the formation screen */
+/* The most a formation model grows in a wider picture: a row of the party column holds it. */
+#define MENU_TOP_FORMATION_WIDE_SCALE 1.4f
 #define MENU_TOP_ENTER_FRAMES 16
 #define MENU_TOP_LEAVE_FRAMES 12
 
@@ -646,6 +648,19 @@ static void menuTaiDraw(MenuTaiTask *task) {
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackScale(&task->model->scale.x);
     x1_xglMatrixStackTrans(&task->model->position.x);
+    if (x1_frame_picture_extend() != 0) {
+        /* In a wider picture the models have more room between the party column and the command
+         * list. Each grows about its own place, as far as the rows of the party column allow. */
+        Vector4 wider;
+        float grown = (float)x1_frame_picture_width() / (float)ZR_GAME_WIDTH;
+
+        if (grown > MENU_TOP_FORMATION_WIDE_SCALE) {
+            grown = MENU_TOP_FORMATION_WIDE_SCALE;
+        }
+        wider.x = wider.y = wider.z = grown;
+        wider.w = 1.0f;
+        x1_xglMatrixStackScale(&wider.x);
+    }
     x1_xglMatrixStackRotZ(task->model->rotation.z);
     x1_xglMatrixStackRotY(task->model->rotation.y);
     x1_xglMatrixStackRotX(task->model->rotation.x);
