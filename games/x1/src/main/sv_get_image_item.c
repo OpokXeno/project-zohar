@@ -2209,7 +2209,9 @@ void x1_SGsSetWorldCamera(SGsPacket *packet, const StudioCamera *camera, const M
         view.screen_scale[lane] = (&scale->x)[lane];
         view.screen_offset[lane] = (&offset->x)[lane];
     }
-    view.draw_origin[0] = (float)(SGS_ORIGIN_X / 16 - x1_frame_picture_extend());
+    /* The origin of the original picture: the points come out in its coordinates, as the
+     * positions of the other primitives are, and both are placed in the middle of a wider one. */
+    view.draw_origin[0] = (float)(SGS_ORIGIN_X / 16);
     view.draw_origin[1] = (float)(SGS_ORIGIN_Y / 16);
     if (svPacketViewUsed && memcmp(&view, &svPacketView, sizeof(view)) != 0) {
         /* The world primitives collected keep the camera they were collected with. */

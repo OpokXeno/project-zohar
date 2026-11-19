@@ -122,6 +122,9 @@ static const u32 sDotPixels[TITLE_DOT_SIZE * TITLE_DOT_SIZE] = {
 };
 #undef DOT
 
+/* The width of the shade at each side of the title background, in pixels of the picture. */
+#define TITLE_SHADE_WIDTH 96
+
 /*
  * Keeps the picture that is on screen. The original copied the displayed buffer into the
  * draw buffer and into the flip buffer, so that the picture stayed visible while the title
@@ -273,23 +276,42 @@ static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int l
 
     frame = x1_frame_current();
 
-    /* A picture wider than the background has black at its sides. */
-    if (x1_frame_picture_extend() != 0) {
-        Zr2dVertex sides[2];
+    /* The background is white with a shade that darkens toward each side, and everything on it
+     * lies between the two shades. In a wider picture each shade is drawn again from its inner end
+     * out to the picture's edge, so the background covers the picture and nothing on it changes
+     * its shape. */
+    if (x1_frame_picture_extend() != 0 && background != 0) {
+        const int extend = x1_frame_picture_extend();
+        int side;
 
-        zr_state_default(&state);
-        state.anchor = ZR_ANCHOR_FILL;
-        memset(sides, 0, sizeof(sides));
-        sides[1].x = OV02_SCREEN_WIDTH * 16;
-        sides[1].y = OV02_SCREEN_HEIGHT * 16;
-        sides[0].rgba = sides[1].rgba = 0x80000000u;
-        sides[0].q = sides[1].q = 1.0f;
-        sides[0].fog = sides[1].fog = 255;
-        zr_2d_set_state(frame, &state);
-        zr_2d_sprite(frame, sides);
+        x1_picture_transfer_state(&state);
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = background;
+        for (side = 0; side < 3; side++) {
+            /* The left shade, the right shade, and the part between them at its own place. */
+            static const short from[3] = {0, OV02_SCREEN_WIDTH - TITLE_SHADE_WIDTH, TITLE_SHADE_WIDTH};
+            static const short to[3] = {TITLE_SHADE_WIDTH, OV02_SCREEN_WIDTH, OV02_SCREEN_WIDTH - TITLE_SHADE_WIDTH};
+            Zr2dVertex corners[2];
+
+            memset(corners, 0, sizeof(corners));
+            corners[0].x = (side == 0 ? -extend : from[side]) * 16;
+            corners[1].x = (side == 1 ? OV02_SCREEN_WIDTH + extend : to[side]) * 16;
+            corners[1].y = OV02_SCREEN_HEIGHT * 16;
+            corners[0].s = (float)from[side] / OV02_SCREEN_WIDTH;
+            corners[1].s = (float)to[side] / OV02_SCREEN_WIDTH;
+            corners[1].t = 1.0f;
+            corners[0].rgba = corners[1].rgba = 0x80808080u;
+            corners[0].q = corners[1].q = 1.0f;
+            corners[0].fog = corners[1].fog = 255;
+            /* The shades are smoothed over their new width, the rest is the transfer it was. */
+            state.filter_linear = side != 2;
+            zr_2d_set_state(frame, &state);
+            zr_2d_sprite(frame, corners);
+        }
     }
-    /* The background: a plain transfer of the decoded picture into the picture buffer. */
-    if (background != 0)
+    /* The background of the original picture: a plain transfer of the decoded picture into the
+     * picture buffer. */
+    if (background != 0 && x1_frame_picture_extend() == 0)
         x1_picture_draw(background, 0, 0, OV02_SCREEN_WIDTH, OV02_SCREEN_HEIGHT, 0, 0);
 
     /*
