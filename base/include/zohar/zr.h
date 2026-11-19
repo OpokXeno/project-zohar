@@ -111,6 +111,10 @@ typedef struct ZrState {
  *                     for what covers the screen and has no shape to distort (a fade, a fill)
  *   ZR_ANCHOR_PICTURE the coordinates are those of the wide picture itself, 0 at its left edge:
  *                     for a caller that works from the picture's own width (a camera's window)
+ *   ZR_ANCHOR_COVER   each vertex by its side to the picture's own edge, whatever the interface
+ *                     width: a rectangle over the original picture covers the wide one, and what
+ *                     it is moved or widened by stays the same count of pixels (a copy of the
+ *                     picture drawn back a little off its place)
  * LEFT, RIGHT and SPAN go as far as the interface width of the present options allows. The
  * scissor of the state is placed by the same rule. */
 enum {
@@ -119,7 +123,8 @@ enum {
     ZR_ANCHOR_RIGHT = 2,
     ZR_ANCHOR_SPAN = 3,
     ZR_ANCHOR_FILL = 4,
-    ZR_ANCHOR_PICTURE = 5
+    ZR_ANCHOR_PICTURE = 5,
+    ZR_ANCHOR_COVER = 6
 };
 
 /* A state with the original's reset values: opaque, no tests, everything written. */

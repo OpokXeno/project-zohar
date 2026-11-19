@@ -146,6 +146,16 @@ static int _ScreenWidth(void) {
     return x1_frame_picture_width();
 }
 
+/*
+ * Moves the full view's middle to the left by a count of pixels of a wide picture, 0 for its own
+ * place: a screen whose interface lies against the left edge keeps its 3D view under it. The
+ * view's window ends that much earlier on the right.
+ */
+void x1_RgDrawFullViewShift(int pixels) {
+    x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(0), 0, 0, _ScreenWidth() - 2 * pixels,
+                          RG_DRAW_SCREEN_HEIGHT);
+}
+
 static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio) {
     if (pView == 0) {
         x1_assert_prog(x1_drawAssertViewNotNil, x1_drawSourcePath, 169);

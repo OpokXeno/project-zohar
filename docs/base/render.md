@@ -158,6 +158,7 @@ A game reads the width of each frame it builds (`zr_frame_picture_width`) and wi
 | `ZR_ANCHOR_SPAN` | Each vertex by its side, so a bar across the original picture runs across the wide one |
 | `ZR_ANCHOR_FILL` | Scaled about the middle to cover the whole width: for a fade or a fill, which has no shape to distort |
 | `ZR_ANCHOR_PICTURE` | Coordinates of the wide picture itself, 0 at its left edge: for a caller that works from the picture's width |
+| `ZR_ANCHOR_COVER` | Each vertex by its side to the picture's own edge: a copy of the picture drawn back a little off its place covers the wide picture and keeps that distance in pixels |
 
 The scissor of a state is placed by the same rule. The edge anchors go as far as the interface width allows (`ZrPresentOptions.interface_width`): with the middle 16:9 on a 32:9 picture the interface stays there, and what an edge anchor places beyond that width is not drawn, as a window that waits off the side of its screen is not seen on the original picture.
 

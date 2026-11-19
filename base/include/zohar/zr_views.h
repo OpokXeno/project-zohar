@@ -82,7 +82,7 @@ enum {
 /* The tint of a class, red in the low byte. */
 uint32_t zr_view_class_color(int view_class);
 /* The tint of an anchor (ZR_ANCHOR_) in ZR_VIEW_LAYOUT, red in the low byte: CENTRE green, LEFT
- * blue, RIGHT red, SPAN yellow, FILL purple, PICTURE grey. */
+ * blue, RIGHT red, SPAN yellow, FILL and COVER purple, PICTURE grey. */
 uint32_t zr_view_anchor_color(int anchor);
 
 /* How the depth view maps depth to grey. The ramp runs from the nearest depth drawn in the picture

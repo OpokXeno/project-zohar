@@ -56,13 +56,14 @@ int class_of(const ZrGpuPipelineDesc &desc, const ZrGpuDrawParams &params) {
 }
 
 /* The tints of ZR_VIEW_LAYOUT, by ZR_ANCHOR_. */
-const uint32_t kAnchorColors[6] = {
+const uint32_t kAnchorColors[7] = {
     pack(60, 220, 90),   /* CENTRE */
     pack(70, 130, 255),  /* LEFT */
     pack(255, 80, 70),   /* RIGHT */
     pack(250, 220, 60),  /* SPAN */
     pack(190, 90, 230),  /* FILL */
     pack(150, 150, 150), /* PICTURE */
+    pack(190, 90, 230),  /* COVER, as FILL */
 };
 
 /* The layout mark of a 2D draw of a kept frame (ZrViewStatus.layout_revealed). */
@@ -457,7 +458,7 @@ struct Replay {
             set_color(p, kClassColors[class_of(r.desc, r.params)]);
             break;
         case ZR_VIEW_LAYOUT:
-            if (r.anchor < 6) {
+            if (r.anchor < 7) {
                 desc.view = ZR_GPU_VIEW_TINT;
                 set_color(p, kAnchorColors[r.anchor]);
             }
@@ -1058,7 +1059,7 @@ ZrGpuTexture *picture(State *s, ZrGpuTexture *game_picture, ZrGpuTexture *game_d
 /* ---- Public calls ---- */
 
 uint32_t zr_view_anchor_color(int anchor) {
-    return anchor >= 0 && anchor < 6 ? kAnchorColors[anchor] : 0;
+    return anchor >= 0 && anchor < 7 ? kAnchorColors[anchor] : 0;
 }
 
 uint32_t zr_view_class_color(int view_class) {
@@ -1168,7 +1169,7 @@ int zr_views_draw_info(ZrContext *c, int index, ZrViewDrawInfo *out) {
             continue;
         *out = ZrViewDrawInfo{};
         out->kind = r.kind;
-        out->anchor = r.anchor < 6 ? r.anchor : -1;
+        out->anchor = r.anchor < 7 ? r.anchor : -1;
         out->layout_revealed = layout_revealed(k, r);
         out->family = r.family;
         out->view_class = class_of(r.desc, r.params);

@@ -779,6 +779,7 @@ inline int32_t placed_x(const ZrFrame *f, int anchor, int32_t x) {
     case ZR_ANCHOR_FILL:
         return static_cast<int32_t>((static_cast<int64_t>(x) * f->space_width + ZR_GAME_WIDTH / 2) / ZR_GAME_WIDTH);
     case ZR_ANCHOR_PICTURE: return x;
+    case ZR_ANCHOR_COVER: return x < ZR_GAME_WIDTH * 8 ? x : x + f->extend * 32;
     default: return x + f->extend * 16;
     }
 }
@@ -2219,9 +2220,16 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
     if (places(f) && placed_state.scissor_enable) {
         /* The scissor lies where the draws of its state lie. */
         const int anchor = state_anchor(f);
-        const int x0 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_LEFT : anchor, state->scissor[0] * 16);
-        const int x1 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_RIGHT : anchor,
-                                (state->scissor[0] + state->scissor[2]) * 16);
+        int x0 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_LEFT : anchor, state->scissor[0] * 16);
+        int x1 = placed_x(f, anchor == ZR_ANCHOR_SPAN ? ZR_ANCHOR_RIGHT : anchor,
+                          (state->scissor[0] + state->scissor[2]) * 16);
+        if (anchor == ZR_ANCHOR_COVER) {
+            /* A rectangle that reaches a side of the original picture reaches that side here. */
+            x0 = state->scissor[0] <= 0 ? 0 : state->scissor[0] * 16 + f->extend * 16;
+            x1 = state->scissor[0] + state->scissor[2] >= ZR_GAME_WIDTH
+                     ? (state->scissor[0] + state->scissor[2]) * 16 + f->extend * 32
+                     : (state->scissor[0] + state->scissor[2]) * 16 + f->extend * 16;
+        }
         /* Within the picture: a rectangle that an anchor carries beyond a side ends there. */
         const int left = std::clamp(x0 / 16, 0, f->space_width), right = std::clamp(x1 / 16, left, f->space_width);
         placed_state.scissor[0] = static_cast<int16_t>(left);

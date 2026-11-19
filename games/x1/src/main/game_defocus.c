@@ -980,7 +980,13 @@ static void DefocusMainPass(XglPacket *packet) {
         case 8:
         case 9:
         case 10:
-        case 11: func_14[type - 1](layer, frame); break;
+        case 11:
+            /* A copy of the picture drawn back over a rectangle that the layer moves or widens
+             * keeps those distances in a wider picture. The other layers have no size of their
+             * own across the screen and are scaled to its width. */
+            x1_frame_anchor_apply(type <= 4 || type == 10 ? ZR_ANCHOR_COVER : ZR_ANCHOR_FILL);
+            func_14[type - 1](layer, frame);
+            break;
         }
         remaining--;
         layer++;
@@ -994,10 +1000,9 @@ static void DefocusMainPass(XglPacket *packet) {
     }
 }
 
-/* The pass covers the screen and has no shape of its own: it is drawn over the whole width of a
- * picture wider than the original's. */
+/* The pass covers the screen: each layer is drawn over the whole width of a picture wider than
+ * the original's. */
 static void DefocusMain(XglPacket *packet) {
-    x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     DefocusMainPass(packet);
     x1_frame_anchor_apply(x1_frame_anchor());
 }

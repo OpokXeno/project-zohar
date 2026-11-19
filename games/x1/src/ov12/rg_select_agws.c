@@ -1859,11 +1859,14 @@ static void _set_camera(RgDrawView *pView) {
     x1_RgDrawViewSetRotateZ(pView, 0.0f);
 }
 
+extern void x1_RgDrawFullViewShift(int pixels);
+
 /*
  * Releases the paint, the picture lists, the selector data and the weapon list
  * display of pSel.
  */
 void x1__Destruct(RgSelectAGWS *pSel) {
+    x1_RgDrawFullViewShift(0);
     if (pSel == 0) {
         x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x6F0);
     }
@@ -2078,6 +2081,8 @@ void x1__Disp(RgSelectAGWS *pSel) {
     pSelDat = pSel->pSelDat;
     ofsX = _ShownOfsX(pSel);
     _SinPassTime();
+    /* The robot stands in the frame of the character side, which lies against the left edge. */
+    x1_RgDrawFullViewShift(x1_frame_anchor_shift(ZR_ANCHOR_CENTRE) - x1_frame_anchor_shift(ZR_ANCHOR_LEFT));
     x1_RgSelectRobotDisp(pSel->pRobot);
     /* The character side lies on the left half of the picture and slides out to the left edge, the weapon
      * side on the right half and slides in from the right edge, so each keeps its anchor and its hidden
