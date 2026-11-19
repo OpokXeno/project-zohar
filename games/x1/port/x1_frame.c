@@ -32,6 +32,9 @@ void x1_frame_session_set(const ZGameRunArgs *args) {
     logic_flips = 0;
 }
 
+
+/* The anchor of the interface draws that follow (x1_frame_anchor_set). */
+static int current_anchor;
 /* The clear comes first in the frame, so everything drawn later lands on top of it. The
  * original sent its clear sprite to the hardware ahead of the frame's packet list. */
 static void begin(void) {
@@ -57,6 +60,8 @@ void x1_frame_flip(void) {
 
     zr_frame_submit(x1_frame_current());
     flips++;
+    /* A frame starts with its draws in the middle of the picture. */
+    current_anchor = ZR_ANCHOR_CENTRE;
     /* The limit of an automated run counts logic frames, so that a run lasts the same game time
      * at every frame rate. */
     if (x1_StepDrawTick)
@@ -74,6 +79,8 @@ void x1_frame_repeat(void) {
     if (session != 0 && session->render != 0)
         zr_frame_submit(zr_frame_begin(session->render));
     flips++;
+    /* A frame starts with its draws in the middle of the picture. */
+    current_anchor = ZR_ANCHOR_CENTRE;
     if (x1_StepDrawTick)
         logic_flips++;
     if (session != 0 && session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
@@ -96,8 +103,6 @@ int x1_frame_picture_width(void) {
 int x1_frame_picture_extend(void) {
     return (x1_frame_picture_width() - ZR_GAME_WIDTH) / 2;
 }
-
-static int current_anchor;
 
 void x1_frame_anchor_set(int anchor) {
     current_anchor = anchor;
