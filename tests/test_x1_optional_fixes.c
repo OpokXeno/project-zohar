@@ -12,6 +12,7 @@
  *
  * Arguments: the main pack, then "raised" for the second run. Exit code 77 when the pack is
  * absent (the checks without game data have run). */
+#include "strings/english.h"
 #include "ov01/data_unit_org_get.h"
 #include "x1_boot.h"
 #include "x1_card_files.h"
@@ -32,7 +33,7 @@ static int failures;
     do {                                                                                                               \
         if (!(condition)) {                                                                                            \
             failures++;                                                                                                \
-            fprintf(stdout, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                                                \
+            fprintf(stdout, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);                                       \
         }                                                                                                              \
     } while (0)
 
@@ -56,6 +57,7 @@ static void check_registry(void) {
     CHECK(x1_option_key(X1_OPTION_COUNT) == 0);
 
     x1_options_register(registry);
+    lang_english_register();
     for (i = 0; i < X1_OPTION_COUNT; i++) {
         const char *key = x1_option_key((X1Option)i);
         ZcfgOption *o = key ? zcfg_find(registry, key) : 0;
@@ -274,10 +276,10 @@ static void check_disc(ZpkPack *pack) {
         if (largest_party > (unsigned int)x1_dataBattleAreaSize(0, 0, raised))
             over_party[raised]++;
     }
-    fprintf(stdout, "enemy motion packs past their area: %d of the original, %d raised (largest 0x%X)\n", over_motion[0],
-           over_motion[1], largest_motion);
-    fprintf(stdout, "enemy models past their area: %d of the original, %d raised (%d models)\n", over_model[0], over_model[1],
-           models);
+    fprintf(stdout, "enemy motion packs past their area: %d of the original, %d raised (largest 0x%X)\n",
+            over_motion[0], over_motion[1], largest_motion);
+    fprintf(stdout, "enemy models past their area: %d of the original, %d raised (%d models)\n", over_model[0],
+            over_model[1], models);
     CHECK(largest_motion > 0 && models > 0 && largest_party > 0);
     CHECK(boss_012 && boss_013 && boss_018);
     CHECK(over_motion[0] > 0 && over_model[0] > 0);

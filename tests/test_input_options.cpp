@@ -2,6 +2,7 @@
  * trip with model profiles, changes that reach the input module at once, the remapping
  * operations, capture with cancel and time-out, conflicts, pad assignment and command line
  * overrides. Devices are synthetic events. */
+#include "strings/english.h"
 #include "display.h"
 #include "input_options.h"
 #include "zohar/zcfg.h"
@@ -86,6 +87,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(o.profiles.size(), 2u);
     ZTEST_CHECK(zcfg_find(r, "input.keyboard.pad") && zcfg_find(r, "input.pad1.gamepad") &&
                 zcfg_find(r, "input.pad2.gamepad"));
+    lang_english_register();
     for (const char *key : {"input.profile.keyboard.bindings", "input.profile.gamepad.bindings",
                             "input.profile.gamepad.dead_zone", "input.profile.gamepad.threshold",
                             "input.profile.gamepad.sensitivity", "input.keyboard.pad", "input.pad1.gamepad"}) {

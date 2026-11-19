@@ -76,34 +76,17 @@ static char *read_file(const char *path) {
     return data;
 }
 
-/* The English texts of the tester keys, from the program's table ({"key", "text"}, one per
- * line), given to the string table as the program gives them. */
+/* The English texts, from the program's English language file, given to the string table as
+ * the program gives them. Returns the number of tester keys among them. */
 static int add_english_texts(const char *table) {
     const char *line = table;
     int count = 0;
 
-    while ((line = strstr(line, "{\"x1.debug.")) != 0) {
-        char key[128], text[1024];
-        const char *p = line + 2;
-        size_t n = 0;
-
-        while (*p && *p != '"' && n + 1 < sizeof(key))
-            key[n++] = *p++;
-        key[n] = 0;
-        p = strstr(p, ", \"");
-        if (!p)
-            break;
-        p += 3;
-        n = 0;
-        while (*p && *p != '"' && n + 1 < sizeof(text)) {
-            if (*p == '\\' && p[1])
-                p++;
-            text[n++] = *p++;
-        }
-        text[n] = 0;
-        zstr_add(key, text);
+    if (zstr_add_text(table, strlen(table), 0, 0) < 0)
+        return 0;
+    while ((line = strstr(line, "\n\"x1.debug.")) != 0) {
         count++;
-        line = p;
+        line++;
     }
     return count;
 }
@@ -122,7 +105,7 @@ static void check_keys(const char *source, const char *table, const char *spanis
         key[n] = 0;
         if (strchr(key, '%') || key[n - 1] == '.')
             continue; /* a format the file fills in: check_built_keys checks what it builds */
-        snprintf(pattern, sizeof(pattern), "{\"%s\", ", key);
+        snprintf(pattern, sizeof(pattern), "\n\"%s\" = ", key);
         if (!strstr(table, pattern)) {
             failures++;
             printf("FAIL: no English text for %s\n", key);
@@ -171,18 +154,18 @@ static int run(const char *line, char *result, size_t size) {
     return gate(result, size);
 }
 
-
 int x1_xglFlagsGet(int bit_offset, int bit_count);
 
 void *x1_dataUnitOrgGet(int unitOrgId);
 
 /* Every key that a part 2 action or panel builds from its id has its texts. */
 static void check_built_keys(const char *table, const char *spanish) {
-    static const char *const actions[] = {"equip_weapon", "equip_accessory", "learn", "set_ability", "agws_own",
-                                          "agws_part", "agws_hp", "flag", "flags_copy", "movie", "travel_back",
-                                          "display", "sound_effect", "sound_voice", "sound_music", "sound_stop"};
-    static const char *const panels[] = {"equipment", "abilities", "agws", "story_flags",
-                                         "events", "collision", "sound_test", "text_check"};
+    static const char *const actions[] = {"equip_weapon", "equip_accessory", "learn",       "set_ability",
+                                          "agws_own",     "agws_part",       "agws_hp",     "flag",
+                                          "flags_copy",   "movie",           "travel_back", "display",
+                                          "sound_effect", "sound_voice",     "sound_music", "sound_stop"};
+    static const char *const panels[] = {"equipment", "abilities", "agws",       "story_flags",
+                                         "events",    "collision", "sound_test", "text_check"};
     char key[96], pattern[160];
     size_t i;
     int k;
@@ -193,7 +176,7 @@ static void check_built_keys(const char *table, const char *spanish) {
             snprintf(key, sizeof(key), "x1.debug.action.%s%s", actions[i / 2], i % 2 ? ".help" : "");
         else
             snprintf(key, sizeof(key), "x1.debug.%s.%s", panels[(i - a * 2) / 2], i % 2 ? "help" : "title");
-        snprintf(pattern, sizeof(pattern), "{\"%s\", ", key);
+        snprintf(pattern, sizeof(pattern), "\n\"%s\" = ", key);
         checks++;
         if (!strstr(table, pattern)) {
             failures++;
@@ -228,7 +211,7 @@ int main(void) {
 
     setvbuf(stdout, 0, _IOLBF, 0);
     zlog_add_console_sink();
-    table = read_file(SOURCE_DIR "/app/ui_strings.cpp");
+    table = read_file(SOURCE_DIR "/app/lang/en.toml");
     spanish = read_file(SOURCE_DIR "/app/lang/es.toml");
     actions = read_file(SOURCE_DIR "/games/x1/port/x1_debug_actions2.c");
     tester = read_file(SOURCE_DIR "/games/x1/port/x1_debug_tester2.c");

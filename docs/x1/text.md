@@ -81,7 +81,7 @@ The English labels are compiled in. A translation cannot override them through t
 
 ## Interface strings
 
-The launcher, the settings page and the debug panels, including the game module's panels, take their text from the base's interface strings. Their keys start with `x1.` for what the game module adds (for example `x1.debug.where.title`), their English text is compiled into the program, and a language file such as `app/lang/es.toml` translates them. See [Interface strings (zstr)](../base/strings.md).
+The launcher, the settings page and the debug panels, including the game module's panels, take their text from the base's interface strings. Their keys start with `x1.` for what the game module adds (for example `x1.debug.where.title`), their English text is in `app/lang/en.toml`, which the build puts into the program, and a language file such as `app/lang/es.toml` translates them. See [Interface strings (zstr)](../base/strings.md).
 
 ## Limits
 

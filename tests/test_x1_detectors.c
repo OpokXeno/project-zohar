@@ -437,7 +437,7 @@ static void test_registration_and_texts(void) {
     static const char *const kDetectorIds[] = {
         "script.guard", "script.no_yield", "missing_native", "save.read", "script.wait", "scene.stall", "scene.load",
         "battle.stall", "limits",          "values",         "fell",      "softlock",    "sound.voices"};
-    char *english = read_file(SOURCE_DIR "/app/ui_strings.cpp");
+    char *english = read_file(SOURCE_DIR "/app/lang/en.toml");
     char *spanish = read_file(SOURCE_DIR "/app/lang/es.toml");
     char key[96], error[128];
     size_t i;

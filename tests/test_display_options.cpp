@@ -1,5 +1,6 @@
 /* The display options of the program: registration with descriptions, the settings file round
  * trip, command line overrides that do not reach the file, and the helpers behind them. */
+#include "strings/english.h"
 #include "display.h"
 #include "zohar/zcfg.h"
 #include "zohar/zlog.h"
@@ -42,6 +43,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zcfg_get_int(o.filter), ZR_PRESENT_NEAREST);
     ZTEST_CHECK_EQ(zcfg_get_int(o.line_blend), ZR_LINE_BLEND_OFF);
     ZTEST_CHECK_EQ(zcfg_get_int(o.window_x), DISPLAY_CENTERED);
+    lang_english_register();
     int described = 0;
     for (int i = 0; i < zcfg_count(r); i++) {
         if (zcfg_description(zcfg_at(r, i)) && zcfg_description_key(zcfg_at(r, i)))

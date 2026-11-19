@@ -31,36 +31,6 @@ namespace {
 
 const float kBuiltInFontSize = 13.0f;
 
-/* The overlay's own words: the menus, the groups and the titles of the tester panels. The
- * contents of developer panels stay English. */
-const ZstrEntry kStrings[] = {
-    {"overlay.menu.panels", "Panels"},
-    {"overlay.menu.settings", "Settings"},
-    {"overlay.menu.settings_open", "Open the settings page"},
-    {"overlay.menu.layout", "Layout"},
-    {"overlay.menu.close_all", "Close every panel"},
-    {"overlay.menu.forget_places", "Put the panels back in their first places"},
-    {"overlay.menu.dev", "dev"},
-    {"overlay.group.test", "Test"},
-    {"overlay.group.problems", "Problems"},
-    {"overlay.group.state", "Game state"},
-    {"overlay.group.sound", "Sound"},
-    {"overlay.group.graphics", "Graphics"},
-    {"overlay.group.scripts", "Scripts"},
-    {"overlay.group.program", "Program"},
-    {"overlay.group.other", "Other"},
-    {"overlay.layout.tester", "Tester"},
-    {"overlay.layout.performance", "Performance"},
-    {"overlay.layout.scripts", "Scripts"},
-    {"overlay.confirm.yes", "Yes"},
-    {"overlay.confirm.no", "No"},
-    {"overlay.watch.title", "Watch values"},
-    {"overlay.watch.help", "Figures that the program and the game keep an eye on, with the limit of the original "
-                           "game where it had one. Yellow is worth a look, red is wrong."},
-    {"overlay.watch.none", "Nothing is watched yet."},
-    {"overlay.watch.highest", "highest {1}"},
-};
-
 /* The launcher's single panel and the settings page. */
 struct Panel {
     std::string name;
@@ -91,7 +61,7 @@ struct ZdbgOverlay {
     std::map<std::string, PanelState> states; /* by panel id, also for panels not registered yet */
     bool single = false;
     Panel single_panel = {};
-    std::string open_words; /* the request of zdbg_overlay_open_panels, applied to later panels too */
+    std::string open_words;    /* the request of zdbg_overlay_open_panels, applied to later panels too */
     size_t panels_matched = 0; /* the registered panels when open_words was last applied */
     Panel page = {};
     bool has_page = false;
@@ -106,9 +76,9 @@ struct ZdbgOverlay {
     bool reset_places = false;  /* the next frame puts the open panels back in their first places */
     bool marks = true;          /* the problems' notice and mark may be drawn (zdbg_overlay_set_marks) */
 
-    int picture[4] = {0, 0, 0, 0}; /* the game picture's rectangle in the window, width 0 for the whole */
+    int picture[4] = {0, 0, 0, 0};     /* the game picture's rectangle in the window, width 0 for the whole */
     int picture_units = ZR_GAME_WIDTH; /* the picture's width in drawing units */
-    bool pick_press = false;       /* the left button went down for the pick tool: its release is taken too */
+    bool pick_press = false;           /* the left button went down for the pick tool: its release is taken too */
 
     std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
     ZdbgState status_state = ZDBG_STATE_PLAIN;
@@ -210,8 +180,8 @@ void draw_memory(void *) {
             ImGui::PushID(i);
             if (scope.limit_bytes) {
                 double fill = static_cast<double>(scope.high_water_bytes) / static_cast<double>(scope.limit_bytes);
-                zdbg_meter(nullptr, static_cast<double>(scope.high_water_bytes),
-                           static_cast<double>(scope.limit_bytes), ZDBG_UNIT_BYTES,
+                zdbg_meter(nullptr, static_cast<double>(scope.high_water_bytes), static_cast<double>(scope.limit_bytes),
+                           ZDBG_UNIT_BYTES,
                            fill >= 1.0   ? ZDBG_STATE_ERROR
                            : fill >= 0.9 ? ZDBG_STATE_WARNING
                                          : ZDBG_STATE_GOOD);
@@ -356,7 +326,8 @@ ZdbgOverlay *g_action_overlay = nullptr; /* the overlay the actions below work o
 int panel_choices(void *, ZdbgChoice *out, int max) {
     const std::vector<zdbg_registry::Panel> &panels = zdbg_registry::panels();
     for (int i = 0; i < max && i < static_cast<int>(panels.size()); i++)
-        out[i] = {i, panels[static_cast<size_t>(i)].id.c_str(), zdbg_registry::text_of(panels[static_cast<size_t>(i)].title_key.c_str())};
+        out[i] = {i, panels[static_cast<size_t>(i)].id.c_str(),
+                  zdbg_registry::text_of(panels[static_cast<size_t>(i)].title_key.c_str())};
     return static_cast<int>(panels.size());
 }
 
@@ -449,12 +420,6 @@ void register_overlay_content(ZdbgOverlay *o) {
 
 } // namespace
 
-void zdbg_register_strings(void) {
-    zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
-    zdbg_problems_register_strings();
-    zdbg_detectors_register_strings();
-}
-
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
     ZdbgOverlay *o = new ZdbgOverlay();
     o->window = window;
@@ -476,7 +441,6 @@ ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
     handler.WriteAllFn = layout_write_all;
     handler.UserData = o;
     ImGui::AddSettingsHandler(&handler);
-    zdbg_register_strings();
     register_overlay_content(o);
     return o;
 }
@@ -802,7 +766,8 @@ void draw_menu_bar(ZdbgOverlay *o) {
             bool any = false;
             for (const zdbg_registry::Panel &p : panels)
                 any = any || std::find(layout.panels.begin(), layout.panels.end(), p.id) != layout.panels.end();
-            if (any && ImGui::MenuItem((std::string(zdbg_registry::text_of(layout.title_key.c_str())) + "##" + layout.id).c_str()))
+            if (any && ImGui::MenuItem(
+                           (std::string(zdbg_registry::text_of(layout.title_key.c_str())) + "##" + layout.id).c_str()))
                 open_layout(o, layout.id);
         }
         ImGui::Separator();

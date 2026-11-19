@@ -1,6 +1,7 @@
 /* The run report without a window: the JSON writer's text and escaping, the stand-in service and
  * the lists of missing parts, the messages kept from the log with the counts of a phase, a game's
  * section, and the problems and debug actions sections of a written report. */
+#include "strings/english.h"
 #include "zdbg_problems_internal.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_problems.h"
@@ -152,7 +153,7 @@ int run_change(void *, const int *, const char *const *, char *result, size_t si
 
 int main(int argc, char **argv) {
     const std::string folder = argc > 1 ? argv[1] : ".";
-    zdbg_problems_register_strings();
+    lang_english_register();
 
     /* ---- The writer ---- */
     {
@@ -314,9 +315,15 @@ int main(int argc, char **argv) {
     std::printf("%s", text.c_str());
     ZTEST_CHECK(valid_json(text));
     for (const char *piece : {
-             "\n  \"exit_reason\": 7,", "\n  \"frames\": 3,", "\n  \"logic_frames\": ", "\n  \"gpu_errors\": 0,",
-             "\n  \"game_value\": 42,", "\n  \"game_object\": {\n    \"kind\": \"test\"\n  },",
-             "\n  \"asserts\": {\"invariant\": ", "\n  \"draw\": {\"views\": ", "\n  \"vertex_stage\": {\"stage\": ",
+             "\n  \"exit_reason\": 7,",
+             "\n  \"frames\": 3,",
+             "\n  \"logic_frames\": ",
+             "\n  \"gpu_errors\": 0,",
+             "\n  \"game_value\": 42,",
+             "\n  \"game_object\": {\n    \"kind\": \"test\"\n  },",
+             "\n  \"asserts\": {\"invariant\": ",
+             "\n  \"draw\": {\"views\": ",
+             "\n  \"vertex_stage\": {\"stage\": ",
              "\n    {\"name\": \"Native_one\", \"calls\": 4},\n    {\"name\": \"Native_two\", \"calls\": 1}\n  ],",
              "{\"name\": \"stand_in_b\", \"calls\": 2, \"battle_calls\": 1, \"natives\": [{\"name\": \"Run.two\", "
              "\"calls\": 2}]}",
@@ -332,7 +339,8 @@ int main(int argc, char **argv) {
              "\"title\": \"A part of the game that is not finished yet was reached\"",
              "\"details\": [{\"text\": \"stand_in_a\", \"count\": 4}, {\"text\": \"stand_in_b\", \"count\": 2}]",
              "\"debug_actions\": {\n    \"session_changes\": 1,\n    \"modified\": 1,\n    \"requests\": 1,",
-             "{\"frame\": ", "\"line\": \"test.change\", \"status\": 0, \"changes_game\": 1, \"result\": \"changed\"}",
+             "{\"frame\": ",
+             "\"line\": \"test.change\", \"status\": 0, \"changes_game\": 1, \"result\": \"changed\"}",
          }) {
         if (text.find(piece) == std::string::npos) {
             std::fprintf(stderr, "missing from the report: %s\n", piece);

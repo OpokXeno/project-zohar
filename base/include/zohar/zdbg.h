@@ -14,9 +14,6 @@ ZOHAR_EXTERN_C_BEGIN
 typedef struct ZdbgOverlay ZdbgOverlay;
 
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu);
-/* Adds the overlay's own interface strings (zstr.h), so that they can be listed without an
- * overlay. zdbg_overlay_create does it too. */
-void zdbg_register_strings(void);
 void zdbg_overlay_destroy(ZdbgOverlay *o);
 /* Adds a panel to the debug content registry (zdbg_content.h): the shorthand for a developer
  * panel of the group "other" whose id is its name. The overlay argument is not used. */
@@ -76,23 +73,23 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o);
 /* ---- Values, units and states, shared by panels, watch values and the console ---- */
 
 typedef enum ZdbgUnit {
-    ZDBG_UNIT_NONE = 0,   /* a plain number */
-    ZDBG_UNIT_MS,         /* milliseconds */
-    ZDBG_UNIT_BYTES,      /* shown in B, KiB, MiB or GiB */
+    ZDBG_UNIT_NONE = 0, /* a plain number */
+    ZDBG_UNIT_MS,       /* milliseconds */
+    ZDBG_UNIT_BYTES,    /* shown in B, KiB, MiB or GiB */
     ZDBG_UNIT_PERCENT,
-    ZDBG_UNIT_FRAMES,     /* logic frames of the game */
+    ZDBG_UNIT_FRAMES, /* logic frames of the game */
     ZDBG_UNIT_SECONDS,
     ZDBG_UNIT_PER_SECOND,
-    ZDBG_UNIT_COUNT       /* a whole number of things */
+    ZDBG_UNIT_COUNT /* a whole number of things */
 } ZdbgUnit;
 
 /* What a value means for a reader. The colour is never the only signal: the text says it too. */
 typedef enum ZdbgState {
-    ZDBG_STATE_PLAIN = 0,    /* no judgement, the panel's text colour */
-    ZDBG_STATE_GOOD = 1,     /* green: normal */
-    ZDBG_STATE_WARNING = 2,  /* yellow: worth a look */
-    ZDBG_STATE_ERROR = 3,    /* red: wrong */
-    ZDBG_STATE_INACTIVE = 4  /* grey: not applicable now */
+    ZDBG_STATE_PLAIN = 0,   /* no judgement, the panel's text colour */
+    ZDBG_STATE_GOOD = 1,    /* green: normal */
+    ZDBG_STATE_WARNING = 2, /* yellow: worth a look */
+    ZDBG_STATE_ERROR = 3,   /* red: wrong */
+    ZDBG_STATE_INACTIVE = 4 /* grey: not applicable now */
 } ZdbgState;
 
 /* One entry of a list to choose from: the value given to the code, the name typed on the

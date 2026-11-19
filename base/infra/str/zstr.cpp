@@ -203,6 +203,25 @@ void zstr_add_table(const ZstrEntry *entries, int count) {
     }
 }
 
+int zstr_add_text(const char *text, size_t size, ZstrProblemFunction problem, void *user) {
+    Parsed parsed;
+    if (!text || !parse(text, size, &parsed, problem, user))
+        return Z_ERROR_FORMAT;
+    Store &s = store();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    int added = 0;
+    for (auto &entry : parsed.strings) {
+        if (s.english.count(entry.first))
+            continue;
+        s.owned.emplace_back(std::move(entry.second.first));
+        s.english[entry.first] = s.owned.back().c_str();
+        added++;
+    }
+    if (added)
+        s.sorted_valid = false;
+    return added;
+}
+
 void zstr_add(const char *key, const char *text) {
     if (!key || !text)
         return;

@@ -1,6 +1,6 @@
 # Interface strings
 
-`zstr` holds the words that the program shows around a game: the launcher, the settings pages, the debug panels, the problem notices and the error dialogs. Each text is looked up by a stable key, such as `launcher.play` or `settings.page.title`. Every key has an English text compiled into the program. A language file replaces texts by key, and a key the chosen language lacks falls back to English. The header is `base/include/zohar/zstr.h`, the implementation `base/infra/str/zstr.cpp`, built on the TOML parser tomlc17.
+`zstr` holds the words that the program shows around a game: the launcher, the settings pages, the debug panels, the problem notices and the error dialogs. Each text is looked up by a stable key, such as `launcher.play` or `settings.page.title`. Every key has an English text, which comes from the English language file `app/lang/en.toml`: the build puts the file into the program, so the program has its texts without a file beside it. A language file replaces texts by key, and a key the chosen language lacks falls back to English. The header is `base/include/zohar/zstr.h`, the implementation `base/infra/str/zstr.cpp`, built on the TOML parser tomlc17.
 
 The game's own text is not here. What characters say, item names and menu labels inside the game live in the game module's text tables and are translated through overrides ([translations](../x1/translations.md)). `zstr` translates only the program around the game, which belongs to the project and is the same for every game module. Keeping the two apart means a translator of the interface does not need the game's data, and a translation of the game does not need a new program.
 
@@ -8,9 +8,11 @@ The game's own text is not here. What characters say, item names and menu labels
 
 ## Keys and English texts
 
-The English texts are registered at start, before anything is shown. `zstr_add_table(entries, count)` adds a table of `ZstrEntry` pairs (key and English text). The table and its strings must stay for the life of the process, which suits the static arrays the program and the debug modules use for their words. A key that already has a text keeps it, so registering a table twice changes nothing.
+The English texts are added at start, before anything is shown. No English sentence of the interface stands in the code: the launcher, the settings and their descriptions, the debug panels of the base and of the game modules, the problems and the detectors all take their words from `app/lang/en.toml`, the same kind of file as a translation. The library `zohar_lang` (`app/strings/`) holds the file's text, made by the build, and `lang_english_register()` gives it to `zstr_add_text(text, size, problem, user)`, which reads a language file held in memory and adds each of its texts as the English text of its key. A key that already has a text keeps it. The program calls it once at its start, and a test that needs the texts links the library and does the same.
 
-`zstr_add(key, text)` adds one English text and copies it. A text added this way may be replaced by a later `zstr_add` of the same key. It is meant for texts that come from elsewhere at run time. The program uses it for the descriptions of settings ([settings](settings.md)), for the names of enum choices and for the labels of the game's controls, so that those also become keys a language file can translate.
+To change an English text, or to add a key, edit `app/lang/en.toml` and build. A key that the code uses and the file lacks is shown as the key itself, and the check `language_en_complete` fails for a key that only the code adds.
+
+`zstr_add_table(entries, count)` adds a table of `ZstrEntry` pairs (key and English text) whose strings stay for the life of the process, and `zstr_add(key, text)` adds one English text and copies it. They are for texts that only exist at run time. The program uses `zstr_add` for the name of each choice of an option that the English file gives no text for, so that a choice always has a key a language file can translate.
 
 `zstr_known(key)` tells whether a key has an English text and `zstr_english(key)` returns that text, or null. `zstr_count` and `zstr_key_at(index)` list the keys with an English text, sorted. That list is what `zohar --strings` prints as a starting file for a new translation: every key with its English text, as a valid language file.
 
@@ -32,7 +34,7 @@ A load that succeeds replaces the chosen language with the new one, including th
 
 ### How the program chooses a language
 
-The program looks for language files named `CODE.toml` in two folders: `lang/` in the user's config folder and `lang/` beside the program. When both hold a file of the same code, the user's file wins, so a user can improve a shipped translation without touching the installation. The project ships a Spanish file, `app/lang/es.toml`, which the build copies beside the program.
+The program looks for language files named `CODE.toml` in two folders: `lang/` in the user's config folder and `lang/` beside the program. When both hold a file of the same code, the user's file wins, so a user can improve a shipped translation without touching the installation. The project ships the English file `app/lang/en.toml` and a Spanish file, `app/lang/es.toml`, which the build copies beside the program. An `en.toml` in either folder replaces the built-in English texts by key, as any language file does, so the English words can be changed without a build.
 
 The setting `ui.language` names a code, `en` for English, or `auto`. With `auto` the program asks the system for the user's preferred languages (`zp_preferred_languages`, see [platform](platform.md)) and takes the first one that has a file, trying each with its region and then without it: `es_MX`, then `es`. A code without a file falls back to English with a warning in the log. The program follows the setting while it runs, so a change on the settings page takes effect at once. This logic lives in `app/ui_strings.cpp`.
 

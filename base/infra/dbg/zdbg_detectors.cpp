@@ -22,62 +22,6 @@
 
 namespace {
 
-const ZstrEntry kStrings[] = {
-    /* The panel. */
-    {"detectors.title", "Detectors"},
-    {"detectors.help", "Automatic checks that watch the program while it runs. When one finds something wrong it "
-                       "adds a problem to the Problems list. Untick a check to switch it off for this session."},
-    {"detectors.on", "On"},
-    {"detectors.watches", "What it watches"},
-    {"detectors.found", "Found"},
-    {"detectors.never", "nothing so far"},
-    {"detectors.once", "once"},
-    {"detectors.times", "{1} times"},
-    {"detectors.not_in_run", "not in this run"},
-    {"detectors.not_in_run.help", "It measures real time, and this run is a deterministic one (frame by frame or a "
-                                  "replay), whose times mean nothing."},
-    {"detectors.off", "switched off"},
-    /* What each detector watches. */
-    {"detector.frame.slow", "Frames that take longer than their time"},
-    {"detector.frame.uneven", "Frames shown at uneven times"},
-    {"detector.gpu.slow_upload", "Sending to the graphics card"},
-    {"detector.gpu.error", "Errors of the graphics card"},
-    {"detector.render.no_room", "Models the graphics card had no room for"},
-    {"detector.render.compare_differs", "The comparison of the two vertex stages"},
-    {"detector.audio.output_dry", "Sound output running dry"},
-    {"detector.memory.growth", "Memory that keeps growing"},
-    {"detector.save.settings", "Saving the settings"},
-    {"detector.hang", "A game that stops responding"},
-    /* The problems they report. */
-    {"problem.frame.slow", "The game ran slower than its normal speed"},
-    {"problem.frame.slow.advice", "Close other programs that keep the processor busy. If it happens at the same "
-                                  "place every time, save a problem report there."},
-    {"problem.frame.uneven", "The pictures came at uneven times"},
-    {"problem.frame.uneven.advice", "Other programs may be keeping the processor busy: close them. If it goes on, "
-                                    "save a problem report."},
-    {"problem.gpu.slow_upload", "Sending pictures to the graphics card has become very slow"},
-    {"problem.gpu.slow_upload.advice", "Close other programs that use the graphics card and restart the game."},
-    {"problem.render.no_room", "Some models were prepared by the processor because the graphics card had no room"},
-    {"problem.render.no_room.advice", "The pictures stay right, but the game may run slower here. Save a problem "
-                                      "report if it happens often."},
-    {"problem.render.compare_differs", "The vertex stage of the graphics card gave other results than the "
-                                       "processor's"},
-    {"problem.render.compare_differs.advice", "This check runs only with the comparison stage, for developers. Save "
-                                              "a problem report."},
-    {"problem.audio.output_dry", "The sound stopped for a moment"},
-    {"problem.audio.output_dry.advice", "The program could not prepare the sound in time. Close other programs that "
-                                        "keep the processor busy. If it goes on, save a problem report."},
-    {"problem.memory.growth", "The program keeps taking more memory"},
-    {"problem.memory.growth.advice", "Save a problem report, then save your game and restart it before the computer "
-                                     "runs short of memory."},
-    {"problem.save.settings", "The settings could not be saved"},
-    {"problem.save.settings.advice", "Check that the settings folder can be written and has free space. Changes made "
-                                     "now are lost when the game ends."},
-    {"problem.hang", "The game stopped responding for a while"},
-    {"problem.hang.advice", "If it does not go on, close the window: the log file says what the game was doing. "
-                            "Save a problem report."},
-};
-
 const ZdbgProblem kFrameSlow = {"frame.slow", ZDBG_WARNING, "problem.frame.slow", "problem.frame.slow.advice", 0};
 const ZdbgProblem kFrameUneven = {"frame.uneven", ZDBG_WARNING, "problem.frame.uneven", "problem.frame.uneven.advice",
                                   0};
@@ -301,10 +245,9 @@ void check_pacing(void *, const ZdbgDetectorContext *c) {
     if (d.late_times.size() > ZDBG_FRAME_LATE_COUNT && c->now_ns >= d.late_next_ns) {
         d.late_next_ns = c->now_ns + ZDBG_FRAME_WINDOW_S * kSecond;
         zdbg_detector_fired("frame.uneven");
-        zdbg_problem(&kFrameUneven,
-                     "%zu frames began late in %d s although their work took less than %.1f ms, game state '%s'",
-                     d.late_times.size(), static_cast<int>(ZDBG_FRAME_WINDOW_S), clock.last_budget_us / 1000.0,
-                     d.state_now);
+        zdbg_problem(
+            &kFrameUneven, "%zu frames began late in %d s although their work took less than %.1f ms, game state '%s'",
+            d.late_times.size(), static_cast<int>(ZDBG_FRAME_WINDOW_S), clock.last_budget_us / 1000.0, d.state_now);
         d.late_times.clear();
     }
 }
@@ -629,7 +572,6 @@ void add(const char *id, unsigned flags, int period, void (*check)(void *, const
 } // namespace
 
 void zdbg_base_detectors_register(const ZdbgDetectorInputs *inputs) {
-    zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
     Detectors &d = det();
     d = Detectors();
     if (inputs)
@@ -704,8 +646,4 @@ void zdbg_base_watchdog_start(bool report_hangs, bool watch_window) {
     config.may_report = hang_may_report;
     zrt_watchdog_start(&config);
     zrt_coop_set_idle(watch_window ? kSecond : 0, watch_window ? look_for_quit : nullptr, nullptr);
-}
-
-void zdbg_detectors_register_strings(void) {
-    zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
 }

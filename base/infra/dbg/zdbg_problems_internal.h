@@ -5,8 +5,6 @@
 
 #include "zohar/zdbg_problems.h"
 
-/* Adds the interface strings of the problems (titles, advice, the panel, the notice). */
-void zdbg_problems_register_strings(void);
 /* Adds the Problems panel and the Log panel to the registry. */
 void zdbg_problems_register_panels(void);
 void zdbg_log_panel_register(void);

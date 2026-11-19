@@ -8,6 +8,7 @@
  * writes the table), so the call's arguments fit it. The debug cursor's formatter gives the C
  * library's result with the setting off and translates the format and the %s arguments with it
  * on. No game data is needed. */
+#include "strings/english.h"
 #include "main/xgl_font.h"
 #include "x1_debug_text.h"
 #include "x1_options.h"
@@ -102,7 +103,8 @@ static void check_table(void) {
             fprintf(stdout, "  pair %zu: %s\n", i, table[i].english);
         /* The original holds Japanese, the English none, and no # or backslash outside the
          * control codes. */
-        for (p = (const unsigned char *)table[i].original; p < (const unsigned char *)table[i].original + table[i].original_length;) {
+        for (p = (const unsigned char *)table[i].original;
+             p < (const unsigned char *)table[i].original + table[i].original_length;) {
             if (*p < 32) {
                 p += x1_xglFontGetSPcodeSize(*p, p) + 1;
             } else if (*p >= 0x80 && p[1] != 0) {
@@ -113,7 +115,8 @@ static void check_table(void) {
             }
         }
         CHECK(japanese);
-        for (p = (const unsigned char *)table[i].english; p < (const unsigned char *)table[i].english + table[i].english_length;) {
+        for (p = (const unsigned char *)table[i].english;
+             p < (const unsigned char *)table[i].english + table[i].english_length;) {
             if (*p < 32) {
                 p += x1_xglFontGetSPcodeSize(*p, p) + 1;
             } else if (*p >= 0x80 && p[1] != 0) {
@@ -165,7 +168,8 @@ static void check_lookup_and_setting(void) {
     }
     CHECK(zcfg_is_default(o) && !zcfg_get_bool(o));
     CHECK(zcfg_apply(o) == ZCFG_APPLY_NOW);
-    CHECK(strstr(zcfg_description(o), "changes nothing else") != 0);
+    lang_english_register();
+    CHECK(zcfg_description(o) != 0 && strstr(zcfg_description(o), "changes nothing else") != 0);
 
     /* Off: every text comes back as it is, and the formatter is the C library's. */
     CHECK(x1_debug_text(yes_original) == yes_original);

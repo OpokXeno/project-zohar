@@ -30,52 +30,6 @@ const uint64_t kNoticeNs = 6000000000ull;
 const uint64_t kMarkNs = 8000000000ull;
 const char *const kReportAction = "base.problem_report";
 
-const ZstrEntry kStrings[] = {
-    {"problems.title", "Problems"},
-    {"problems.help", "What went wrong in this session, newest first: what happened, how many times, when and "
-                      "where in the game, and what you can do. Save a problem report to send it by hand."},
-    {"problems.none", "No problem so far."},
-    {"problems.counts", "Errors: {1}. Warnings: {2}. Notes: {3}."},
-    {"problems.modified", "Debug actions changed this session {1} times: a problem may come from them."},
-    {"problems.show_developer", "Show the program's notes"},
-    {"problems.copy", "Copy as text"},
-    {"problems.copied", "Copied."},
-    {"problems.save_report", "Save a problem report"},
-    {"problems.save_report.help", "Writes a folder with the log, a picture of the window, this list, where you are "
-                                  "in the game, facts about the computer and the settings. Nothing is sent: send "
-                                  "the folder by hand."},
-    {"problems.save_report.waiting", "The report is written at the next frame."},
-    {"problems.severity.note", "Note"},
-    {"problems.severity.warning", "Warning"},
-    {"problems.severity.error", "Error"},
-    {"problems.times", "{1} times"},
-    {"problems.when", "At frame {1} ({2})."},
-    {"problems.when_range", "First at frame {1} ({2}), last at frame {3} ({4})."},
-    {"problems.where", "Where: {1}."},
-    {"problems.details", "Details"},
-    {"problems.more_details", "and {1} other details"},
-    {"problems.notice.hint", "F1, then Problems, for the details."},
-    {"problem.gpu.error", "The graphics card reported an error"},
-    {"problem.gpu.error.advice", "Pictures may be wrong from here on. Save a problem report."},
-    {"problem.save_failed", "The game could not be saved"},
-    {"problem.save_failed.advice", "Check that the data folder can be written and has free room, then save "
-                                   "again. Save a problem report if it fails again."},
-    {"problem.script_stopped", "A script of the game stopped because of an error"},
-    {"problem.script_stopped.advice", "The scene may not go on. Write down what you did just before and save a "
-                                      "problem report."},
-    {"problem.stand_in", "A part of the game that is not finished yet was reached"},
-    {"problem.stand_in.advice", "What happens next may be wrong. Save a problem report."},
-    {"problem.limit", "A limit of the original game was passed"},
-    {"problem.limit.advice", "The original game would have run out of room here. The port goes on."},
-    {"problem.original", "A known defect of the original game happened, which the port bounds"},
-    {"problem.original.advice", "This is not a fault of the port: it gives what the console gave, or keeps the "
-                                "defect from doing harm, as the defect's entry in the register of the original's "
-                                "defects says (the details name the entry). The game goes on."},
-    {"problem.invariant", "The program found an internal error"},
-    {"problem.log", "The program wrote a warning in its log"},
-    {"problem.test", "A test problem, made by a debug action"},
-};
-
 struct Detail {
     std::string text;
     int count = 0;
@@ -402,8 +356,8 @@ size_t zdbg_problems_text(char *out, size_t size) {
     text += ".\n";
     for (const Entry &e : newest_first()) {
         const char *title = zstr_english(e.title_key);
-        text += "\n[" + std::string(severity_name(e.severity)) + "] " + e.id + ": " + (title ? title : e.title_key) +
-                "\n";
+        text +=
+            "\n[" + std::string(severity_name(e.severity)) + "] " + e.id + ": " + (title ? title : e.title_key) + "\n";
         if (e.count == 1)
             text += "  once, at frame " + std::to_string(e.first_frame) + " (" + e.first_clock + ")\n";
         else
@@ -536,8 +490,9 @@ void zdbg_problems_draw_marks(bool indicator, float top) {
     const float size = std::max(ImGui::GetFontSize(), viewport->Size.y / 60.0f);
     if (notice) {
         /* One line at the top centre, like a game's own message, over everything. */
-        ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->Pos.y + top + 12.0f),
-                                ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+        ImGui::SetNextWindowPos(
+            ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->Pos.y + top + 12.0f), ImGuiCond_Always,
+            ImVec2(0.5f, 0.0f));
         ImGui::SetNextWindowBgAlpha(0.88f);
         ImGui::PushStyleColor(ImGuiCol_Border, red);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
@@ -576,7 +531,8 @@ void zdbg_problems_draw_marks(bool indicator, float top) {
             float x = right - text.x - side - 10.0f;
             draw->AddRectFilled(ImVec2(x - 8.0f, y - 6.0f), ImVec2(right + 4.0f, y + side + 6.0f),
                                 ImGui::GetColorU32(ImVec4(0.0f, 0.0f, 0.0f, 0.70f)), 5.0f);
-            draw->AddTriangleFilled(ImVec2(x + side * 0.5f, y), ImVec2(x + side, y + side), ImVec2(x, y + side), colour);
+            draw->AddTriangleFilled(ImVec2(x + side * 0.5f, y), ImVec2(x + side, y + side), ImVec2(x, y + side),
+                                    colour);
             draw->AddText(font, size * 0.8f, ImVec2(x + (side - mark.x) * 0.5f, y + side - mark.y - 1.0f),
                           ImGui::GetColorU32(ImVec4(0, 0, 0, 1)), "!");
             draw->AddText(font, size, ImVec2(x + side + 6.0f, y + (side - text.y) * 0.5f), colour, count);
@@ -629,9 +585,9 @@ void draw_problems(void *) {
     zdbg_problems_mark_seen();
     int counts[3];
     zdbg_problem_counts(counts);
-    ImGui::TextUnformatted(format_key("problems.counts", {std::to_string(counts[2]), std::to_string(counts[1]),
-                                                          std::to_string(counts[0])})
-                               .c_str());
+    ImGui::TextUnformatted(
+        format_key("problems.counts", {std::to_string(counts[2]), std::to_string(counts[1]), std::to_string(counts[0])})
+            .c_str());
     if (int changes = zdbg_session_changes()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.92f, 0.78f, 0.30f, 1.0f));
         ImGui::TextWrapped("%s", format_key("problems.modified", {std::to_string(changes)}).c_str());
@@ -695,8 +651,8 @@ void draw_problems(void *) {
                         ImGui::TextDisabled("%s", d.text.c_str());
                 }
                 if (e.details_dropped)
-                    ImGui::TextDisabled("%s",
-                                        format_key("problems.more_details", {std::to_string(e.details_dropped)}).c_str());
+                    ImGui::TextDisabled(
+                        "%s", format_key("problems.more_details", {std::to_string(e.details_dropped)}).c_str());
                 ImGui::PopTextWrapPos();
                 ImGui::TreePop();
             }
@@ -711,10 +667,6 @@ void draw_problems(void *) {
 }
 
 } // namespace
-
-void zdbg_problems_register_strings(void) {
-    zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
-}
 
 void zdbg_problems_register_panels(void) {
     ZdbgPanelDesc panel = {};

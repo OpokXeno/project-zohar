@@ -79,30 +79,30 @@ const ZiTuning kDefaultTuning = {0, 50, 100};
 
 /* The console pad's controls, in the order a remapping screen lists them. */
 const ZiAction kConsoleActions[] = {
-    {"cross", "Cross", 14},
-    {"circle", "Circle", 13},
-    {"square", "Square", 15},
-    {"triangle", "Triangle", 12},
-    {"up", "Up", 4},
-    {"down", "Down", 6},
-    {"left", "Left", 7},
-    {"right", "Right", 5},
-    {"l1", "L1", 10},
-    {"r1", "R1", 11},
-    {"l2", "L2", 8},
-    {"r2", "R2", 9},
-    {"l3", "L3 (left stick press)", 1},
-    {"r3", "R3 (right stick press)", 2},
-    {"start", "Start", 3},
-    {"select", "Select", 0},
-    {"left_stick_left", "Left stick left", ZI_CONTROL_LEFT_STICK_LEFT},
-    {"left_stick_right", "Left stick right", ZI_CONTROL_LEFT_STICK_RIGHT},
-    {"left_stick_up", "Left stick up", ZI_CONTROL_LEFT_STICK_UP},
-    {"left_stick_down", "Left stick down", ZI_CONTROL_LEFT_STICK_DOWN},
-    {"right_stick_left", "Right stick left", ZI_CONTROL_RIGHT_STICK_LEFT},
-    {"right_stick_right", "Right stick right", ZI_CONTROL_RIGHT_STICK_RIGHT},
-    {"right_stick_up", "Right stick up", ZI_CONTROL_RIGHT_STICK_UP},
-    {"right_stick_down", "Right stick down", ZI_CONTROL_RIGHT_STICK_DOWN},
+    {"cross", 14},
+    {"circle", 13},
+    {"square", 15},
+    {"triangle", 12},
+    {"up", 4},
+    {"down", 6},
+    {"left", 7},
+    {"right", 5},
+    {"l1", 10},
+    {"r1", 11},
+    {"l2", 8},
+    {"r2", 9},
+    {"l3", 1},
+    {"r3", 2},
+    {"start", 3},
+    {"select", 0},
+    {"left_stick_left", ZI_CONTROL_LEFT_STICK_LEFT},
+    {"left_stick_right", ZI_CONTROL_LEFT_STICK_RIGHT},
+    {"left_stick_up", ZI_CONTROL_LEFT_STICK_UP},
+    {"left_stick_down", ZI_CONTROL_LEFT_STICK_DOWN},
+    {"right_stick_left", ZI_CONTROL_RIGHT_STICK_LEFT},
+    {"right_stick_right", ZI_CONTROL_RIGHT_STICK_RIGHT},
+    {"right_stick_up", ZI_CONTROL_RIGHT_STICK_UP},
+    {"right_stick_down", ZI_CONTROL_RIGHT_STICK_DOWN},
 };
 const int kConsoleActionCount = static_cast<int>(sizeof(kConsoleActions) / sizeof(kConsoleActions[0]));
 
@@ -1136,8 +1136,8 @@ int zi_replay_start(const char *path) {
         return Z_ERROR_CORRUPT;
     ZiReplayInfo info = {};
     std::memcpy(info.game_id, &data[8], 8);
-    info.rate_millihertz = static_cast<uint32_t>(data[16] | (data[17] << 8) | (data[18] << 16)) |
-                           (static_cast<uint32_t>(data[19]) << 24);
+    info.rate_millihertz =
+        static_cast<uint32_t>(data[16] | (data[17] << 8) | (data[18] << 16)) | (static_cast<uint32_t>(data[19]) << 24);
     std::memcpy(info.start_state, &data[20], 64);
     info.frames = frames;
     g.replay_info = info;

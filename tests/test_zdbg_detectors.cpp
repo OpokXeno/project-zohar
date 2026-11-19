@@ -4,6 +4,7 @@
  * stages, the sound output running dry, memory that keeps growing, the settings file that cannot
  * be written. Also the silences (the start, a change of the game's state, a changed game speed,
  * a deterministic run) and the switch of each detector with its count. */
+#include "strings/english.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_detectors.h"
 #include "zohar/zdbg_problems.h"
@@ -161,7 +162,7 @@ void upload_second(uint64_t bytes, double mib_s) {
 } // namespace
 
 int main() {
-    zdbg_detectors_register_strings();
+    lang_english_register();
 
     /* ---- Every detector is listed, on, with nothing found ---- */
     fresh();
@@ -262,9 +263,9 @@ int main() {
     upload_second(8 * kMiB, 6000); /* the run of slow seconds is broken */
     upload_second(8 * kMiB, 100);
     upload_second(8 * kMiB, 100);
-    upload_second(128 * 1024, 5);   /* too little sent to tell: neither breaks nor counts */
+    upload_second(128 * 1024, 5); /* too little sent to tell: neither breaks nor counts */
     ZTEST_CHECK_EQ(count_of("gpu.slow_upload"), 0);
-    upload_second(8 * kMiB, 12);    /* the third slow second in a row */
+    upload_second(8 * kMiB, 12); /* the third slow second in a row */
     ZTEST_CHECK_EQ(count_of("gpu.slow_upload"), 1);
     upload_second(8 * kMiB, 12);
     upload_second(8 * kMiB, 12);

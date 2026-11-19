@@ -13,66 +13,8 @@
 
 namespace {
 
-/* The words of the labels below, by their keys (zstr.h). */
-const ZstrEntry kStrings[] = {
-    {"input.profile.keyboard", "Keyboard and mouse"},
-    {"input.profile.gamepad", "Any gamepad"},
-    {"input.profile.model", "{1} ({2})"},
-    {"input.source.key", "Key {1}"},
-    {"input.source.mouse.left", "Mouse left button"},
-    {"input.source.mouse.middle", "Mouse middle button"},
-    {"input.source.mouse.right", "Mouse right button"},
-    {"input.source.mouse.x1", "Mouse side button 1"},
-    {"input.source.mouse.x2", "Mouse side button 2"},
-    {"input.source.mouse_button", "Mouse button {1}"},
-    {"input.source.wheel.up", "Mouse wheel up"},
-    {"input.source.wheel.down", "Mouse wheel down"},
-    {"input.source.wheel.left", "Mouse wheel left"},
-    {"input.source.wheel.right", "Mouse wheel right"},
-    {"input.source.wheel", "Mouse wheel"},
-    {"input.source.pad.south", "Pad south button"},
-    {"input.source.pad.east", "Pad east button"},
-    {"input.source.pad.west", "Pad west button"},
-    {"input.source.pad.north", "Pad north button"},
-    {"input.source.pad.back", "Pad back button"},
-    {"input.source.pad.guide", "Pad guide button"},
-    {"input.source.pad.start", "Pad start button"},
-    {"input.source.pad.leftstick", "Pad left stick press"},
-    {"input.source.pad.rightstick", "Pad right stick press"},
-    {"input.source.pad.leftshoulder", "Pad left shoulder"},
-    {"input.source.pad.rightshoulder", "Pad right shoulder"},
-    {"input.source.pad.dpup", "Pad d-pad up"},
-    {"input.source.pad.dpdown", "Pad d-pad down"},
-    {"input.source.pad.dpleft", "Pad d-pad left"},
-    {"input.source.pad.dpright", "Pad d-pad right"},
-    {"input.source.pad.misc1", "Pad misc button"},
-    {"input.source.pad.rightpaddle1", "Pad right paddle 1"},
-    {"input.source.pad.leftpaddle1", "Pad left paddle 1"},
-    {"input.source.pad.rightpaddle2", "Pad right paddle 2"},
-    {"input.source.pad.leftpaddle2", "Pad left paddle 2"},
-    {"input.source.pad.touchpad", "Pad touchpad press"},
-    {"input.source.pad_button", "Pad button {1}"},
-    {"input.source.axis.leftx.minus", "Pad left stick left"},
-    {"input.source.axis.leftx.plus", "Pad left stick right"},
-    {"input.source.axis.lefty.minus", "Pad left stick up"},
-    {"input.source.axis.lefty.plus", "Pad left stick down"},
-    {"input.source.axis.rightx.minus", "Pad right stick left"},
-    {"input.source.axis.rightx.plus", "Pad right stick right"},
-    {"input.source.axis.righty.minus", "Pad right stick up"},
-    {"input.source.axis.righty.plus", "Pad right stick down"},
-    {"input.source.axis.lefttrigger.minus", "Pad left trigger (negative)"},
-    {"input.source.axis.lefttrigger.plus", "Pad left trigger"},
-    {"input.source.axis.righttrigger.minus", "Pad right trigger (negative)"},
-    {"input.source.axis.righttrigger.plus", "Pad right trigger"},
-    {"input.source.axis", "Pad axis {1}"},
-    {"input.source.threshold", "{1} past {2}%"},
-    {"input.source.dead_zone", "{1}, dead zone {2}%"},
-};
-
-/* A text of the table above, which is added on first use so that the labels work without the
- * program's other strings (the unit test). */
+/* A text of the interface strings (zstr.h) with its values filled in. */
 std::string text(const char *key, std::initializer_list<std::string> args = {}) {
-    input_register_strings();
     std::vector<const char *> pointers;
     for (const std::string &a : args)
         pointers.push_back(a.c_str());
@@ -83,11 +25,6 @@ std::string text(const char *key, std::initializer_list<std::string> args = {}) 
 
 const char *const kKeyboardPads[] = {"pad1", "pad2", "none"};
 const char kProfilePrefix[] = "input.profile.";
-
-ZcfgOption *describe(ZcfgOption *o, const char *text) {
-    zcfg_set_description(o, text);
-    return o;
-}
 
 bool is_keyboard_source(int source) {
     return source == ZI_SOURCE_KEY || source == ZI_SOURCE_MOUSE_BUTTON || source == ZI_SOURCE_MOUSE_WHEEL;
@@ -138,55 +75,27 @@ InputProfileOptions *register_profile(InputOptions *o, const std::string &id) {
     ZcfgMeta now = {nullptr, ZCFG_APPLY_NOW};
     if (id == ZI_PROFILE_KEYBOARD) {
         now.description_key = "settings.input.profile.keyboard.bindings";
-        p->bindings = describe(
-            zcfg_register_string(r, (base + "bindings").c_str(), default_text(true).c_str(), &now),
-            "The keys and mouse buttons of each control of the pad that the keyboard drives, as ACTION=SOURCE "
-            "SOURCE entries joined by \"; \". A source is key:NAME (key:Z, key:Space, key:Up, key:F1, key:Keypad4, "
-            "key:LeftShift or the key's number), mouse:left, mouse:middle, mouse:right, mouse:x1, mouse:x2, "
-            "mouse:wheelup, mouse:wheeldown, mouse:wheelleft or mouse:wheelright. A key on a stick direction pushes "
-            "the stick fully. An action left out has no source. Several sources may drive one action, and one "
-            "source may drive several. The launcher's input screen edits this.");
+        p->bindings = zcfg_register_string(r, (base + "bindings").c_str(), default_text(true).c_str(), &now);
     } else if (id == ZI_PROFILE_GAMEPAD) {
         now.description_key = "settings.input.profile.gamepad.bindings";
-        p->bindings = describe(
-            zcfg_register_string(r, (base + "bindings").c_str(), default_text(false).c_str(), &now),
-            "The buttons and axes of each control for every gamepad whose model has no profile of its own, as "
-            "ACTION=SOURCE SOURCE entries joined by \"; \". A source is pad:BUTTON (south, east, west, north, back, "
-            "guide, start, leftstick, rightstick, leftshoulder, rightshoulder, dpup, dpdown, dpleft, dpright, "
-            "misc1, the paddles and touchpad), or axis:AXIS+ or axis:AXIS- (leftx, lefty, rightx, righty, "
-            "lefttrigger, righttrigger, with + right or down), optionally followed by /threshold=N for a button or "
-            "/dead_zone=N for a stick, in percent. The default places the console's cross on the south button, "
-            "circle east, square west and triangle north, L2 and R2 on the triggers.");
+        p->bindings = zcfg_register_string(r, (base + "bindings").c_str(), default_text(false).c_str(), &now);
         now.description_key = "settings.input.profile.gamepad.dead_zone";
-        p->dead_zone = describe(zcfg_register_int(r, (base + "dead_zone").c_str(), 0, 0, 90, &now),
-                                "Percent of a gamepad axis's travel read as rest when it drives a stick, for a worn "
-                                "stick that does not return to the centre. The rest of the travel is spread over the "
-                                "whole of the console's stick range. The game applies its own dead zone after it.");
+        p->dead_zone = zcfg_register_int(r, (base + "dead_zone").c_str(), 0, 0, 90, &now);
         now.description_key = "settings.input.profile.gamepad.threshold";
-        p->threshold = describe(zcfg_register_int(r, (base + "threshold").c_str(), 50, 1, 100, &now),
-                                "Percent of an axis's travel that presses a button bound to it, such as a trigger "
-                                "on L2.");
+        p->threshold = zcfg_register_int(r, (base + "threshold").c_str(), 50, 1, 100, &now);
         now.description_key = "settings.input.profile.gamepad.sensitivity";
-        p->sensitivity = describe(zcfg_register_int(r, (base + "sensitivity").c_str(), 100, 10, 400, &now),
-                                  "Percent: the factor on a stick's travel past the dead zone. Above 100 the console's "
-                                  "full stick range is reached before the stick is pushed fully.");
+        p->sensitivity = zcfg_register_int(r, (base + "sensitivity").c_str(), 100, 10, 400, &now);
     } else {
         now.description_key = "settings.input.profile.model.name";
-        p->name = describe(zcfg_register_string(r, (base + "name").c_str(), "", &now),
-                           "The name the gamepad of this model gave, for reading this file.");
+        p->name = zcfg_register_string(r, (base + "name").c_str(), "", &now);
         now.description_key = "settings.input.profile.model.bindings";
-        p->bindings = describe(zcfg_register_string(r, (base + "bindings").c_str(), "", &now),
-                               "The bindings of this gamepad model, in the form of input.profile.gamepad.bindings. "
-                               "Empty: those of input.profile.gamepad. none: no binding at all.");
+        p->bindings = zcfg_register_string(r, (base + "bindings").c_str(), "", &now);
         now.description_key = "settings.input.profile.model.dead_zone";
-        p->dead_zone = describe(zcfg_register_int(r, (base + "dead_zone").c_str(), -1, -1, 90, &now),
-                                "As input.profile.gamepad.dead_zone for this model. -1: that value.");
+        p->dead_zone = zcfg_register_int(r, (base + "dead_zone").c_str(), -1, -1, 90, &now);
         now.description_key = "settings.input.profile.model.threshold";
-        p->threshold = describe(zcfg_register_int(r, (base + "threshold").c_str(), -1, -1, 100, &now),
-                                "As input.profile.gamepad.threshold for this model. -1: that value.");
+        p->threshold = zcfg_register_int(r, (base + "threshold").c_str(), -1, -1, 100, &now);
         now.description_key = "settings.input.profile.model.sensitivity";
-        p->sensitivity = describe(zcfg_register_int(r, (base + "sensitivity").c_str(), -1, -1, 400, &now),
-                                  "As input.profile.gamepad.sensitivity for this model. -1: that value.");
+        p->sensitivity = zcfg_register_int(r, (base + "sensitivity").c_str(), -1, -1, 400, &now);
     }
     o->profiles.push_back(std::move(p));
     return o->profiles.back().get();
@@ -206,18 +115,11 @@ void input_register_options(ZcfgRegistry *r, const char *settings_path, InputOpt
     o->registry = r;
     ZcfgMeta now = {nullptr, ZCFG_APPLY_NOW};
     now.description_key = "settings.input.keyboard.pad";
-    o->keyboard_pad = describe(zcfg_register_enum(r, "input.keyboard.pad", 0, kKeyboardPads, 3, &now),
-                               "The console pad that the keyboard and mouse drive: pad1, pad2 or none.");
+    o->keyboard_pad = zcfg_register_enum(r, "input.keyboard.pad", 0, kKeyboardPads, 3, &now);
     now.description_key = "settings.input.pad1.gamepad";
-    o->pad_gamepad[0] = describe(
-        zcfg_register_string(r, "input.pad1.gamepad", "auto", &now),
-        "The gamepad that drives pad 1. auto: the first connected gamepad that pad 2 does not have. none: no "
-        "gamepad. A model id such as pad-045e-028e (input.profile.MODEL): the first gamepad of that model. A gamepad "
-        "keeps its pad while it stays connected, and a pad that loses its gamepad takes the next one.");
+    o->pad_gamepad[0] = zcfg_register_string(r, "input.pad1.gamepad", "auto", &now);
     now.description_key = "settings.input.pad2.gamepad";
-    o->pad_gamepad[1] = describe(zcfg_register_string(r, "input.pad2.gamepad", "auto", &now),
-                                 "The gamepad that drives pad 2, as input.pad1.gamepad: by default the second "
-                                 "gamepad connected. The original's debug cameras read pad 2.");
+    o->pad_gamepad[1] = zcfg_register_string(r, "input.pad2.gamepad", "auto", &now);
     register_profile(o, ZI_PROFILE_KEYBOARD);
     register_profile(o, ZI_PROFILE_GAMEPAD);
     if (settings_path && settings_path[0])
@@ -454,11 +356,6 @@ std::vector<std::string> input_profile_ids(InputRuntime *rt) {
             ids.push_back(model);
     }
     return ids;
-}
-
-void input_register_strings() {
-    static std::once_flag once;
-    std::call_once(once, [] { zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0]))); });
 }
 
 std::string input_profile_label(InputRuntime *rt, const std::string &id) {

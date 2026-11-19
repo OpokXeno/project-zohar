@@ -1,7 +1,8 @@
 /* Interface strings: the words that the launcher and the overlay show, looked up by stable keys.
  *
- * Every key has an English text compiled into the program. A language file replaces texts by
- * key, and a key that the language lacks falls back to its English text. A text may hold the
+ * Every key has an English text, which the program adds at its start: the texts of its English
+ * language file, built into it (zstr_add_text), and those a module adds by itself. A language
+ * file replaces texts by key, and a key that the language lacks falls back to its English text. A text may hold the
  * placeholders {1} to {9}, which zstr_format fills; "{{" and "}}" stand for one brace. A translation must
  * use the same placeholders as the English text or it is refused, so that a language file can
  * never make the program show the wrong value.
@@ -45,6 +46,11 @@ void zstr_add_table(const ZstrEntry *entries, int count);
 /* Adds one English text, copied: the description of an option. A text added this way may be
  * replaced by a later call with the same key. */
 void zstr_add(const char *key, const char *text);
+/* Adds the English texts of a file of the language files' form, held in memory, copied: the
+ * program's own English file. A key that already has a text keeps it. Texts that cannot be used
+ * are reported and left out. Returns the number of texts added, or Z_ERROR_FORMAT on a syntax
+ * error, which adds nothing. problem may be null. */
+int zstr_add_text(const char *text, size_t size, ZstrProblemFunction problem, void *user);
 /* Whether the key has an English text. */
 bool zstr_known(const char *key);
 

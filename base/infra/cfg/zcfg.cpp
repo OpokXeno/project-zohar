@@ -1,3 +1,4 @@
+#include "zohar/zstr.h"
 #include "zohar/zcfg.h"
 
 #include "zohar/zlog.h"
@@ -20,7 +21,6 @@ struct ZcfgOption {
     int type = ZCFG_BOOL;
     ZcfgMeta meta = {nullptr, ZCFG_APPLY_NOW};
     std::string description_key;
-    std::string description;
     /* Numbers are stored as one atomic so getters need no lock. */
     std::atomic<int> int_value{0};
     std::atomic<float> float_value{0.0f};
@@ -295,11 +295,9 @@ int zcfg_apply(const ZcfgOption *o) {
 const char *zcfg_description_key(const ZcfgOption *o) {
     return o->description_key.empty() ? nullptr : o->description_key.c_str();
 }
-void zcfg_set_description(ZcfgOption *o, const char *text) {
-    o->description = text ? text : "";
-}
 const char *zcfg_description(const ZcfgOption *o) {
-    return o->description.empty() ? nullptr : o->description.c_str();
+    const std::string key = o->description_key.empty() ? "settings." + o->key : o->description_key;
+    return zstr_english(key.c_str());
 }
 
 bool zcfg_is_default(const ZcfgOption *o) {
@@ -509,7 +507,8 @@ int zcfg_save(ZcfgRegistry *r, const char *path) {
     bool blank = false; /* a described option was written last and wants a blank line after it */
     for (auto &o : r->options) {
         const bool is_default = saved_is_default(o.get());
-        if (o->description.empty()) {
+        const char *description = zcfg_description(o.get());
+        if (!description) {
             if (is_default)
                 continue;
             if (blank)
@@ -517,7 +516,7 @@ int zcfg_save(ZcfgRegistry *r, const char *path) {
             blank = false;
         } else {
             std::fputc('\n', f);
-            std::string text = o->description;
+            std::string text = description;
             if (o->type == ZCFG_ENUM) {
                 text += " One of:";
                 for (int i = 0; i <= o->int_max; i++)

@@ -10,7 +10,7 @@ endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp problem_report.cpp launcher.cpp display.cpp input_options.cpp
     input_screen.cpp overrides.cpp
     settings_view.cpp ui_strings.cpp)
-target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
+target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party
 # component, the version it is pinned at and the license and notice texts the release carries for

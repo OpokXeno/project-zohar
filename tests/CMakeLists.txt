@@ -10,7 +10,7 @@ add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}"
 
 function(zohar_test name)
     add_executable(${name} ${ARGN})
-    target_link_libraries(${name} PRIVATE zohar_base zohar_warnings)
+    target_link_libraries(${name} PRIVATE zohar_base zohar_lang zohar_warnings)
     target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME ${name} COMMAND ${name} ${CMAKE_CURRENT_BINARY_DIR})
 endfunction()
@@ -41,7 +41,7 @@ add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/a
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
-target_link_libraries(test_settings_view PRIVATE zohar_base zohar_imgui zohar_stb zohar_warnings)
+target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
 zohar_test(test_zp test_zp.cpp)
@@ -92,6 +92,9 @@ if(TARGET zohar)
     # The Spanish interface file has a text for every key of the program with its game modules
     # linked, and no key the program lacks.
     add_test(NAME language_es_complete COMMAND zohar --check-language ${PROJECT_SOURCE_DIR}/app/lang/es.toml)
+    # The English file is where the program's texts come from: the check finds a text that cannot
+    # be used (an empty one, a broken line) and a key that only the program's code adds.
+    add_test(NAME language_en_complete COMMAND zohar --check-language ${PROJECT_SOURCE_DIR}/app/lang/en.toml)
 endif()
 set_tests_properties(test_zp test_zrt test_zrt_speed test_zmem_starts PROPERTIES ENVIRONMENT "${_zohar_lsan}")
 
@@ -985,7 +988,7 @@ if(TARGET zohar_x1_main)
                 target_link_libraries(test_x1_optional_fixes PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
             endif()
         endforeach()
-        target_link_libraries(test_x1_optional_fixes PRIVATE zohar_x1_flags zohar_base zohar_stb)
+        target_link_libraries(test_x1_optional_fixes PRIVATE zohar_x1_flags zohar_lang zohar_base zohar_stb)
         add_test(NAME test_x1_optional_fixes COMMAND test_x1_optional_fixes ${PROJECT_SOURCE_DIR}/out/x1/main.zpk)
         set_tests_properties(test_x1_optional_fixes PROPERTIES SKIP_RETURN_CODE 77)
     endif()
@@ -1008,7 +1011,7 @@ if(TARGET zohar_x1_main)
             target_link_libraries(test_x1_debug_text PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
         endif()
     endforeach()
-    target_link_libraries(test_x1_debug_text PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    target_link_libraries(test_x1_debug_text PRIVATE zohar_x1_flags zohar_lang zohar_base zohar_stb)
     target_include_directories(test_x1_debug_text PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/port)
     add_test(NAME test_x1_debug_text COMMAND test_x1_debug_text)
     add_test(NAME x1_debug_text_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_debug_text_gen.py check)

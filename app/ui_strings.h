@@ -35,8 +35,8 @@ std::string ui_option_text_key(const ZcfgOption *o);
 std::string ui_option_label(const ZcfgOption *o);
 std::string ui_option_description(const ZcfgOption *o); /* empty when there is none */
 std::string ui_option_choice(const ZcfgOption *o, int value);
-/* Adds the English descriptions and choices of every option of the registry, and the labels of
- * the game's controls (input.action.NAME), so that they can be translated and listed. */
+/* Adds the name of each choice of the registry's options as its text, for a choice that the
+ * English file gives no text of its own. */
 void ui_register_option_strings(ZcfgRegistry *r);
 
 /* ---- The interface options ---- */

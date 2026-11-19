@@ -46,19 +46,19 @@ void zdbg_base_detectors_register(const ZdbgDetectorInputs *inputs);
 
 /* The figures behind the detectors' thresholds, for the tests and the panel's tooltips. */
 enum {
-    ZDBG_FRAME_WINDOW_S = 10,      /* frame.slow and frame.uneven count over this many seconds */
-    ZDBG_FRAME_SLOW_COUNT = 5,     /* more than this many slow frames in the window */
-    ZDBG_FRAME_LATE_COUNT = 10,    /* more than this many late frames whose work fitted */
-    ZDBG_QUIET_AFTER_LOAD_S = 3,   /* silence after a change of the game's state or a clock restart */
-    ZDBG_QUIET_AT_START_S = 5,     /* silence after the first turn */
+    ZDBG_FRAME_WINDOW_S = 10,        /* frame.slow and frame.uneven count over this many seconds */
+    ZDBG_FRAME_SLOW_COUNT = 5,       /* more than this many slow frames in the window */
+    ZDBG_FRAME_LATE_COUNT = 10,      /* more than this many late frames whose work fitted */
+    ZDBG_QUIET_AFTER_LOAD_S = 3,     /* silence after a change of the game's state or a clock restart */
+    ZDBG_QUIET_AT_START_S = 5,       /* silence after the first turn */
     ZDBG_UPLOAD_MIN_BYTES = 1 << 18, /* a second with less timed upload than this says nothing */
-    ZDBG_UPLOAD_SLOW_SECONDS = 3,  /* seconds in a row below ZR_GPU_SLOW_UPLOAD_MIB_S */
-    ZDBG_SOUND_LATE_COUNT = 2,     /* more than this many dry gaps of the sound in the window */
-    ZDBG_MEMORY_SAMPLE_S = 10,     /* the resident memory is read this often */
-    ZDBG_MEMORY_WINDOW_S = 60,     /* the lowest reading of each such window is kept */
-    ZDBG_MEMORY_WINDOWS = 6,       /* that many lowest readings, each higher than the one before */
-    ZDBG_MEMORY_GROWTH_MIB = 32,   /* and at least this much higher from the first to the last */
-    ZDBG_RENDER_REPORT_FRAMES = 300 /* render.no_room and render.compare_differs at most this often */
+    ZDBG_UPLOAD_SLOW_SECONDS = 3,    /* seconds in a row below ZR_GPU_SLOW_UPLOAD_MIB_S */
+    ZDBG_SOUND_LATE_COUNT = 2,       /* more than this many dry gaps of the sound in the window */
+    ZDBG_MEMORY_SAMPLE_S = 10,       /* the resident memory is read this often */
+    ZDBG_MEMORY_WINDOW_S = 60,       /* the lowest reading of each such window is kept */
+    ZDBG_MEMORY_WINDOWS = 6,         /* that many lowest readings, each higher than the one before */
+    ZDBG_MEMORY_GROWTH_MIB = 32,     /* and at least this much higher from the first to the last */
+    ZDBG_RENDER_REPORT_FRAMES = 300  /* render.no_room and render.compare_differs at most this often */
 };
 
 /* Starts the hang watchdog (zrt_watchdog.h) as the program uses it: a hang becomes the problem
@@ -67,9 +67,6 @@ enum {
  * round of the game's threads lasts longer than a second. report_hangs is false for a
  * deterministic run. Stop it with zrt_watchdog_stop. */
 void zdbg_base_watchdog_start(bool report_hangs, bool watch_window);
-
-/* Adds the detectors' interface strings (zdbg_register_strings calls it). */
-void zdbg_detectors_register_strings(void);
 
 ZOHAR_EXTERN_C_END
 

@@ -35,11 +35,6 @@ struct DebugWiring {
 
 namespace {
 
-const ZstrEntry kStrings[] = {
-    {"settings.group.debug", "Debugging"},
-    {"settings.debug.tester_tools.label", "Tester tools"},
-};
-
 /* ---- Game speed ----
  *
  * Pause, one frame at a time, slow motion and fast forward, with the program's frame clock only
@@ -59,8 +54,8 @@ struct SpeedChoice {
 };
 
 const SpeedChoice kSpeeds[] = {
-    {25, "quarter", "×¼", "speed.rate.quarter"}, {50, "half", "×½", "speed.rate.half"},
-    {100, "normal", "×1", "speed.rate.normal"},        {200, "double", "×2", "speed.rate.double"},
+    {25, "quarter", "×¼", "speed.rate.quarter"},      {50, "half", "×½", "speed.rate.half"},
+    {100, "normal", "×1", "speed.rate.normal"},       {200, "double", "×2", "speed.rate.double"},
     {400, "quadruple", "×4", "speed.rate.quadruple"},
 };
 const int kSpeedCount = static_cast<int>(sizeof(kSpeeds) / sizeof(kSpeeds[0]));
@@ -391,15 +386,8 @@ void register_program_content(DebugWiring *d, const DebugStart &start) {
 } // namespace
 
 void debug_register_options(ZcfgRegistry *r, DebugOptions *out) {
-    zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
     ZcfgMeta now = {"settings.debug.tester_tools", ZCFG_APPLY_NOW};
     out->tester_tools = zcfg_register_bool(r, "debug.tester_tools", kTesterToolsDefault, &now);
-    zcfg_set_description(out->tester_tools,
-                         "The panels and actions of the debug overlay (F1) that change the game: travel to another "
-                         "place, start a battle, change the party, the items, the money or the story flags. They are "
-                         "for testing and can break a play session. On: the overlay shows them and its console "
-                         "accepts them. Off (default): the overlay shows only the panels that read. Takes effect at "
-                         "once.");
 }
 
 DebugWiring *debug_start(const DebugStart &start) {

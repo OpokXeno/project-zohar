@@ -78,11 +78,10 @@ typedef struct ZiBinding {
     uint8_t dead_zone; /* an axis on a stick direction: percent of its travel read as rest, 0 for the profile's */
 } ZiBinding;
 
-/* A logical control as a game names it: the name is the one the settings file uses, the label
- * the one a remapping screen shows. */
+/* A logical control as a game names it: the name is the one the settings file uses. A
+ * remapping screen shows the interface string "input.action." and the name (zstr.h). */
 typedef struct ZiAction {
     const char *name;
-    const char *label;
     uint8_t control; /* ZI_CONTROL_ */
 } ZiAction;
 

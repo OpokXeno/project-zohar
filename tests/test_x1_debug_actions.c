@@ -12,7 +12,7 @@
  *     member who has not joined, and a member of the line cannot leave
  *   - points with the game's cap, the play time read back without moving the clock
  *   - every interface string the tester files use has its English text and its Spanish one
- * The English texts are read from app/ui_strings.cpp, so the result sentences are checked as
+ * The English texts are read from app/lang/en.toml, so the result sentences are checked as
  * a person reads them. Exit code 77 when the user's pack is absent. */
 #include "main/data.h"
 #include "main/menu_1.h"
@@ -75,34 +75,17 @@ static char *read_file(const char *path) {
     return data;
 }
 
-/* The English texts of the tester keys, from the program's table ({"key", "text"}, one per
- * line), given to the string table as the program gives them. */
+/* The English texts, from the program's English language file, given to the string table as
+ * the program gives them. Returns the number of tester keys among them. */
 static int add_english_texts(const char *table) {
     const char *line = table;
     int count = 0;
 
-    while ((line = strstr(line, "{\"x1.debug.")) != 0) {
-        char key[128], text[1024];
-        const char *p = line + 2;
-        size_t n = 0;
-
-        while (*p && *p != '"' && n + 1 < sizeof(key))
-            key[n++] = *p++;
-        key[n] = 0;
-        p = strstr(p, ", \"");
-        if (!p)
-            break;
-        p += 3;
-        n = 0;
-        while (*p && *p != '"' && n + 1 < sizeof(text)) {
-            if (*p == '\\' && p[1])
-                p++;
-            text[n++] = *p++;
-        }
-        text[n] = 0;
-        zstr_add(key, text);
+    if (zstr_add_text(table, strlen(table), 0, 0) < 0)
+        return 0;
+    while ((line = strstr(line, "\n\"x1.debug.")) != 0) {
         count++;
-        line = p;
+        line++;
     }
     return count;
 }
@@ -119,7 +102,7 @@ static void check_keys(const char *source, const char *table, const char *spanis
         while (*p && *p != '"' && n + 1 < sizeof(key))
             key[n++] = *p++;
         key[n] = 0;
-        snprintf(pattern, sizeof(pattern), "{\"%s\", ", key);
+        snprintf(pattern, sizeof(pattern), "\n\"%s\" = ", key);
         if (!strstr(table, pattern)) {
             failures++;
             printf("FAIL: no English text for %s\n", key);
@@ -179,7 +162,7 @@ int main(void) {
 
     setvbuf(stdout, 0, _IOLBF, 0);
     zlog_add_console_sink();
-    table = read_file(SOURCE_DIR "/app/ui_strings.cpp");
+    table = read_file(SOURCE_DIR "/app/lang/en.toml");
     spanish = read_file(SOURCE_DIR "/app/lang/es.toml");
     actions = read_file(SOURCE_DIR "/games/x1/port/x1_debug_actions.c");
     tester = read_file(SOURCE_DIR "/games/x1/port/x1_debug_tester.c");

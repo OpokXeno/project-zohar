@@ -97,7 +97,7 @@ The visible text of Episode I's game code lives in text tables, not in the code 
 
 ## The interface language check
 
-`language_es_complete` runs `zohar --check-language app/lang/es.toml`. The program registers every interface string it has, the descriptions of every option of every linked game included, then checks the file: syntax, entries that are not text or are empty, placeholders that do not match the English text, keys the program does not have, keys the file lacks, and text that is not UTF-8. The status is 1 when there is any problem, so the Spanish file must translate every string of the program, the game modules' included.
+`language_en_complete` runs `zohar --check-language app/lang/en.toml`, the file the program's English texts are built from: it fails for a text that cannot be used and for a key that only the code adds. `language_es_complete` runs `zohar --check-language app/lang/es.toml`. The program registers every interface string it has, the descriptions of every option of every linked game included, then checks the file: syntax, entries that are not text or are empty, placeholders that do not match the English text, keys the program does not have, keys the file lacks, and text that is not UTF-8. The status is 1 when there is any problem, so the Spanish file must translate every string of the program, the game modules' included.
 
 ## Sanitizers
 

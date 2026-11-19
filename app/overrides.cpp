@@ -10,12 +10,7 @@
 
 ZcfgOption *overrides_register_option(ZcfgRegistry *settings) {
     ZcfgMeta meta = {"settings.files.overrides", ZCFG_APPLY_RESTART};
-    ZcfgOption *option = zcfg_register_string(settings, "files.overrides", "", &meta);
-    if (option)
-        zcfg_set_description(option, "Folders and packs mounted over the game's data, separated by ';'. A file in "
-                                     "one replaces the game file of the same path. The last one named wins. "
-                                     "--override adds more for one run.");
-    return option;
+    return zcfg_register_string(settings, "files.overrides", "", &meta);
 }
 
 namespace {

@@ -80,6 +80,7 @@ include(cmake/FFmpeg.cmake)
 
 add_subdirectory(base)
 add_subdirectory(games)
+add_subdirectory(app/strings)
 add_subdirectory(app)
 add_subdirectory(tools)
 # The release archive needs the program, which a build without the game libraries does not make.

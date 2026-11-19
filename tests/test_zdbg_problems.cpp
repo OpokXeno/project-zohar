@@ -3,6 +3,7 @@
  * the bridges from the log and the assertions, reports from several threads at once, the plain
  * text of the list, the log file of each run and the levels set from text, and the way a problem
  * report hides the home folder and the user name. */
+#include "strings/english.h"
 #include "problem_report.h"
 #include "zdbg_problems_internal.h"
 #include "zohar/zdbg_problems.h"
@@ -58,7 +59,7 @@ std::string read_all(const std::string &path) {
 } // namespace
 
 int main(int argc, char **argv) {
-    zdbg_problems_register_strings();
+    lang_english_register();
 
     /* ---- Counts, details and their limit ---- */
     zdbg_problem(&kWarning, "first %d", 1);

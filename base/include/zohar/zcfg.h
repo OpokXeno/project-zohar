@@ -48,10 +48,10 @@ const char *zcfg_key(const ZcfgOption *o);
 int zcfg_type(const ZcfgOption *o);
 int zcfg_apply(const ZcfgOption *o);
 const char *zcfg_description_key(const ZcfgOption *o);
-/* A description in plain words, written as a comment above the option in a saved file. The
- * text is copied. Null removes it. */
-void zcfg_set_description(ZcfgOption *o, const char *text);
-const char *zcfg_description(const ZcfgOption *o); /* null when there is none */
+/* The option's description in plain words: the English interface string (zstr.h) of its
+ * description key, or of "settings." and its key when it names none. Null when the program has
+ * no such string. A saved file carries it as a comment above the option. */
+const char *zcfg_description(const ZcfgOption *o);
 bool zcfg_is_default(const ZcfgOption *o);
 void zcfg_reset(ZcfgOption *o);
 void zcfg_range(const ZcfgOption *o, double *min, double *max);

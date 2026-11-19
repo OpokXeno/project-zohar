@@ -44,8 +44,6 @@ namespace {
  * --strings and --check-language. */
 void register_all_strings() {
     ui_strings_register();
-    zdbg_register_strings();
-    input_register_strings();
     ZcfgRegistry *r = zcfg_registry_create();
     DisplayOptions display;
     display_register_options(r, &display);

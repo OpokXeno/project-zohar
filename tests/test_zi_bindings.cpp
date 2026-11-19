@@ -354,7 +354,7 @@ int main() {
 
     /* ---- The action table of a game, and its names in the text ---- */
     {
-        static const ZiAction mine[] = {{"jump", "Jump", 14}, {"walk_left", "Walk left", ZI_CONTROL_LEFT_STICK_LEFT}};
+        static const ZiAction mine[] = {{"jump", 14}, {"walk_left", ZI_CONTROL_LEFT_STICK_LEFT}};
         zi_set_actions(mine, 2);
         int count = 0;
         ZTEST_CHECK(zi_actions(&count) == mine && count == 2);

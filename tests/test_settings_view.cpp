@@ -82,7 +82,8 @@ int main(int argc, char **argv) {
     /* Options of the kinds a game registers. */
     ZcfgMeta now = {"settings.game.test.fix.a", ZCFG_APPLY_NEXT_SCENE};
     ZcfgOption *game_bool = zcfg_register_bool(r, "game.test.fix.a", false, &now);
-    zcfg_set_description(game_bool, "A fix of the test game.");
+    (void)game_bool;
+    zstr_add("settings.game.test.fix.a", "A fix of the test game.");
     ZcfgOption *game_float = zcfg_register_float(r, "game.test.limit.b", 1.0f, 0.0f, 4.0f, nullptr);
     ZcfgOption *game_wide = zcfg_register_float(r, "game.test.limit.c", 0.0f, -1e6f, 1e6f, nullptr);
     ZcfgOption *odd = zcfg_register_int(r, "zz.other", 5, 0, 10, nullptr);
