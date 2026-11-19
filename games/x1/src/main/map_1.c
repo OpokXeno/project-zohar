@@ -907,7 +907,9 @@ char *x1_MapGetName(int map_no) {
 void x1_MapDraw(void) {
     SubMapLoadState *resource = x1_GameLoopState.map;
 
-    if (x1_GameLoopState.kind == 2 && (x1_GameLoopState.flags & 0x20) != 0) {
+    /* The flags count the pictures of logic frames since the map was reset, and the logic reads
+     * them: they step when the frame being drawn holds the start of a logic frame. */
+    if (x1_StepDrawTick && x1_GameLoopState.kind == 2 && (x1_GameLoopState.flags & 0x20) != 0) {
         if ((x1_GameLoopState.flags & 0x10) != 0) {
             x1_GameLoopState.flags &= ~0x10;
         } else {

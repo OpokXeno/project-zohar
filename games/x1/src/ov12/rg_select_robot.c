@@ -392,7 +392,20 @@ static void _ActorPosUpdate(RgSelectRobot *pCont) {
     x1_actor->rotation.x = 0.0f;
     x1_actor->rotation.y = pCont->displayYaw;
     x1_actor->rotation.z = 0.0f;
-    x1_ACT_updateMotion(x1_actor);
+    if (x1_RgShownTrack && !(x1_RgShownReached >= 1.0f && x1_RgShownTick)) {
+        /* The logic's pose of the whole logic frame. The pictures pose the actor again and take
+         * the time that goes by. */
+        const ZstepPiece piece = x1_Step;
+        const float since = x1_StepSince;
+
+        x1_Step.dt = 1.0f;
+        x1_StepSince = 0.0f;
+        x1_ACT_updateMotion(x1_actor);
+        x1_Step = piece;
+        x1_StepSince = since;
+    } else {
+        x1_ACT_updateMotion(x1_actor);
+    }
     yawDelta = pCont->displayPosition - pCont->displayYaw;
     while (yawDelta > SELECT_ROBOT_PI) {
         yawDelta -= SELECT_ROBOT_TWO_PI;
@@ -910,10 +923,13 @@ static void _ShownPlaceAct(RgSelectRobot *pCont) {
      * the logic frame too. */
     {
         const float since = x1_StepSince;
+        const int tick = x1_Step.tick;
 
-        x1_StepSince = x1_RgShownTick ? x1_RgShownReached : x1_StepFrameDt;
+        x1_StepSince = x1_StepFrameDt;
+        x1_Step.tick = 0;
         x1_ACT_stepMotionActor(x1_actor, x1_RgShownReached);
         x1_StepSince = since;
+        x1_Step.tick = tick;
     }
 }
 

@@ -761,8 +761,11 @@ void x1__PassTime(XrgActor *pActor, float dt) {
     if (x1_RgShownTrack) {
         x1_Step.dt = 1.0f;
         /* What follows the pose by the time gone by (swinging parts, the look) advances with the
-         * pictures, which pose the actor again for each of them. */
-        x1_StepSince = 0.0f;
+         * pictures, which pose the actor again for each of them. A frame that is a whole logic
+         * frame has no such picture: the update keeps its time. */
+        if (!(x1_RgShownReached >= 1.0f && x1_RgShownTick)) {
+            x1_StepSince = 0.0f;
+        }
     }
     x1_ACT_updateMotion(pXenoAct);
     x1_Step.dt = pieceDt;
@@ -869,10 +872,15 @@ void x1_XrgActorShownPlace(void) {
             /* The time since the pose of the picture before: the part of the logic frame on the
              * picture that starts it, the length of the picture after. */
             const float since = x1_StepSince;
+            const int tick = x1_Step.tick;
 
-            x1_StepSince = x1_RgShownTick ? x1_RgShownReached : x1_StepFrameDt;
+            /* The time since the picture before is the length of this frame. What a logic frame
+             * does once is the update's. */
+            x1_StepSince = x1_StepFrameDt;
+            x1_Step.tick = 0;
             x1_ACT_stepMotionActor(pXenoAct, x1_RgShownReached);
             x1_StepSince = since;
+            x1_Step.tick = tick;
         }
     }
     x1_RgShownReplay = 1;

@@ -1490,15 +1490,19 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
              * offset to the region, which made the text of some pages jitter. The render
              * services have no repeating region, so the glyphs are drawn as they are. The
              * random numbers are still taken, in the same order, to keep the sequence that
-             * other code draws from. The original tested the second operand and then used
+             * other code draws from. A frame that starts no logic frame prints the page
+             * again and takes none, so that the sequence advances once per logic frame
+             * as it did at the original rate. The original tested the second operand and then used
              * the first one for the vertical direction as well.
              */
             static int reported;
 
-            if (text[1] && (text[1] & 0x80))
-                x1_xglSRand();
-            if (text[2] && (text[2] & 0x80))
-                x1_xglSRand();
+            if (x1_StepDrawTick) {
+                if (text[1] && (text[1] & 0x80))
+                    x1_xglSRand();
+                if (text[2] && (text[2] & 0x80))
+                    x1_xglSRand();
+            }
             if ((text[1] || text[2]) && !reported) {
                 reported = 1;
                 zlog_write(font_log(), ZLOG_INFO, "control code 19 asks for a repeating texture region, not drawn");

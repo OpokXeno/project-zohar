@@ -2,6 +2,8 @@
 #include "main/stage_2.h"
 #include "stage_2.h"
 #include "main/nml_model_set.h"
+#include "main/field_step.h"
+#include "main/xgl_render.h"
 
 /*
  * The natives of xeno/Stage. Every native receives the calling script thread, the argument
@@ -242,6 +244,36 @@ void x1_Java_xeno_Stage_renderCommand__I(JThread *thread, VMSlot *arguments, VMS
 }
 
 /*
+ * The clear colour is read only when a picture is drawn (the logic does not read it, only the
+ * debug panel does). A script that sets it on every logic frame fades it: the picture shows the
+ * fade along the logic frame (x1_FieldStepScriptApply). The shadow holds the three channels of
+ * the logical colour. The shown colour is pushed only while the renderer still holds what was
+ * pushed last, so any other setter of the clear colour is left as it is.
+ */
+#define STAGE_BG_MOVE 80.0f /* the longest step of a fade, over the three channels */
+#define STAGE_BG_RED 0
+#define STAGE_BG_GREEN 1
+#define STAGE_BG_BLUE 2
+
+static float sBgShadow[4];
+static u32 sBgSeen;
+
+static void stageBgApply(float *value, int count) {
+    u32 held = x1_xglRenderClearColorGet();
+    u32 red;
+    u32 green;
+    u32 blue;
+
+    if (held != sBgSeen)
+        return;
+    red = (u32)(int)(value[STAGE_BG_RED] + 0.5f) & 0xffu;
+    green = (u32)(int)(value[STAGE_BG_GREEN] + 0.5f) & 0xffu;
+    blue = (u32)(int)(value[STAGE_BG_BLUE] + 0.5f) & 0xffu;
+    x1_xglRenderClearColor((held & 0xff000000u) | (blue << 16) | (green << 8) | red);
+    sBgSeen = x1_xglRenderClearColorGet();
+}
+
+/*
  * Native Stage.setBgColor(float, float, float): packs the 0..1 red, green and
  * blue values into a 0x00BBGGRR colour and sets it as the render clear colour.
  */
@@ -249,8 +281,17 @@ void x1_Java_xeno_Stage_setBgColor__FFF(JThread *thread, VMSlot *arguments, VMSl
     unsigned int red = (unsigned int)zrt_float_to_int(arguments[0].f * STAGE_COLOR_MAX) & 0xffu;
     unsigned int green = (unsigned int)zrt_float_to_int(arguments[1].f * STAGE_COLOR_MAX) & 0xffu;
     unsigned int blue = (unsigned int)zrt_float_to_int(arguments[2].f * STAGE_COLOR_MAX) & 0xffu;
+    u32 held = x1_xglRenderClearColorGet();
 
+    sBgShadow[STAGE_BG_RED] = (float)(held & 0xffu);
+    sBgShadow[STAGE_BG_GREEN] = (float)((held >> 8) & 0xffu);
+    sBgShadow[STAGE_BG_BLUE] = (float)((held >> 16) & 0xffu);
+    x1_FieldStepScriptApply(sBgShadow, 3, 0, STAGE_BG_MOVE, stageBgApply);
     x1_xglRenderClearColor((blue << 16) + (green << 8) + red);
+    sBgShadow[STAGE_BG_RED] = (float)red;
+    sBgShadow[STAGE_BG_GREEN] = (float)green;
+    sBgShadow[STAGE_BG_BLUE] = (float)blue;
+    sBgSeen = x1_xglRenderClearColorGet();
 }
 
 void x1_Java_xeno_Stage_setBgClip__I(JThread *thread, VMSlot *arguments, VMSlot *result) {

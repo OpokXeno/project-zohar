@@ -299,7 +299,17 @@ void x1_battleProc(void) {
              * there. */
             x1_FieldStepShow();
             if (x1_Step.dt < 1.0f) {
+                /* The update above produced the poses of this piece and took its time. They are
+                 * built once more on the shown roots: no time has gone by since, and what a
+                 * logic frame does once (the sway measure, the eye timers) is not done again. */
+                const float since = x1_StepSince;
+                const int tick = x1_Step.tick;
+
+                x1_StepSince = 0.0f;
+                x1_Step.tick = 0;
                 x1_ACT_stepMotion(x1_Step.dt);
+                x1_StepSince = since;
+                x1_Step.tick = tick;
             }
             /* What the logic frame printed shows on the frames up to the next one too. */
             x1_xglFontTickEnd();

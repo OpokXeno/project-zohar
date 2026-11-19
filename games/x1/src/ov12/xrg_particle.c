@@ -337,6 +337,7 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
     Vector4 axisY;
     Vector4 scaledAxis;
     const XrgParticle *first = pPoints;
+    float shownAppearance[4];
     float (*before)[4] = x1_RgShownReached < 1.0f ? _ShownFind(pPoints, (int)count) : 0;
 
     /* The view matrix and the axis vectors, kept for the whole call. */
@@ -399,14 +400,36 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
             center[3] = x1_vec_to_fixed(screen.w, 4);
             /* The half size of the sprite on the screen: the particle's size, halved and
              * divided by the depth, along the view's scaled axes. */
-            half = x1_vec_make(pPoints->appearance.vec[0] * 0.5f, pPoints->appearance.vec[0] * 0.5f, 0.0f, 1.0f);
+            /* The size, the brightness and the two turns change by their rates once per logic
+             * frame: a picture inside the logic frame shows them that much short of its end. */
+            {
+                int k;
+
+                for (k = 0; k < 4; k++) {
+                    shownAppearance[k] = pPoints->appearance.vec[k];
+                    if (before != 0) {
+                        shownAppearance[k] -= pPoints->appearanceRate.vec[k] * RG_FRAME_TIME * (1.0f - x1_RgShownReached);
+                    }
+                }
+                if (before != 0) {
+                    if (shownAppearance[0] < 0.0f) {
+                        shownAppearance[0] = 0.0f;
+                    }
+                    if (shownAppearance[1] < 0.0f) {
+                        shownAppearance[1] = 0.0f;
+                    } else if (shownAppearance[1] > 1.0f) {
+                        shownAppearance[1] = 1.0f;
+                    }
+                }
+            }
+            half = x1_vec_make(shownAppearance[0] * 0.5f, shownAppearance[0] * 0.5f, 0.0f, 1.0f);
             half = x1_vec_scale(half, reciprocal);
             extent = x1_vec_mul(half, scaledAxis);
             if (pPoints->appearance.word[2] != 0) {
-                extent.x *= cosf(pPoints->appearance.vec[2]);
+                extent.x *= cosf(shownAppearance[2]);
             }
             if (pPoints->appearance.word[3] != 0) {
-                extent.y *= cosf(pPoints->appearance.vec[3]);
+                extent.y *= cosf(shownAppearance[3]);
             }
             size[0] = x1_vec_to_fixed(extent.x, 4);
             size[1] = x1_vec_to_fixed(extent.y, 4);
@@ -415,7 +438,7 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
                 continue;
             }
             /* Every channel is the particle's intensity of 128. */
-            intensity = pPoints->appearance.vec[1];
+            intensity = shownAppearance[1];
             channel = (uint32_t)x1_vec_to_fixed(128.0f * intensity, 0) & 0xFFu;
             rgba = channel | channel << 8 | channel << 16 | channel << 24;
             x0 = center[0] - ix;

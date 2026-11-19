@@ -42,6 +42,8 @@ void x1_cardShowEntry(void *model);
 void x1_cardShowEntryCard(void *model);
 void x1_cardShowFontPrint(int x, int y, int color, const char *text);
 void x1_cardShowFade(float red, float green, float blue, float alpha);
+/* The studio's ambient light, which the game sets on every pass: it fades by steps. */
+void x1_cardShowAmbient(void *light, const void *intensity);
 
 #ifndef X1_CARD_SHOW_NATIVE
 #define x1_nmlModelSetPlace x1_cardShowPlace
@@ -56,6 +58,7 @@ void x1_cardShowFade(float red, float green, float blue, float alpha);
 #define x1_card_model_entry x1_cardShowEntry
 #define x1_xglFontPrint x1_cardShowFontPrint
 #define x1_xglRenderGlobalFadeSet x1_cardShowFade
+#define x1_xglLightIntensityAmbient(light, intensity) x1_cardShowAmbient((light), (intensity))
 #endif
 
 #endif /* INCLUDE_OV10_CARD_SHOW_H */

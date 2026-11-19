@@ -39,6 +39,18 @@ void x1_FieldStepPiece(void);
  * frame starts. */
 void x1_FieldStepScript(float *value, int count, int angles, float limit);
 
+/* The same rule for a single integer that a script writes (an alpha). The shown value is rounded to
+ * the nearest integer. limit is the longest step. */
+void x1_FieldStepScriptInt(int *value, float limit);
+void x1_FieldStepScriptShort(short *value, float limit);
+
+/* The same rule for a value that lives where the caller cannot name its address (the renderer's
+ * global lights, the clear colour). shadow holds the logical value: the caller loads it with the
+ * value the draw has now, calls this, then stores the script's value into it and into the draw.
+ * apply is called with the shadow whenever the shown value changes and when the logical value is
+ * given back, and pushes it to the draw. */
+void x1_FieldStepScriptApply(float *shadow, int count, int angles, float limit, void (*apply)(float *value, int count));
+
 /* Names the movie layer's alpha as a value that scripts set and the picture shows along the
  * logic frame. */
 void x1_FieldStepMovieAlpha(char *alpha);

@@ -137,6 +137,96 @@ void x1_Java_xeno_Light_setDirection2__FFF(JThread *thread, VMSlot *arguments, V
     }
 }
 
+/*
+ * The global point lights are kept inside the renderer. A script that sets the colour or the
+ * position of one on every logic frame moves it: the picture shows the move along the logic frame
+ * (x1_FieldStepScriptApply). The shadow holds the logical value, and the shown value is pushed to
+ * the renderer only while the renderer still holds what was pushed last, so a reset of the lights
+ * or another writer is left as it is. The logic does not read these values, only the draw and the
+ * debug panel do. A light that is off is not tracked, so its first write is a cut.
+ */
+#define GLOBAL_LIGHT_COUNT 3
+#define GLOBAL_LIGHT_MOVE_COLOR 0.3f
+#define GLOBAL_LIGHT_MOVE_POSITION 2.0f
+
+typedef struct {
+    float shadow[GLOBAL_LIGHT_COUNT][4]; /* the logical value */
+    float seen[GLOBAL_LIGHT_COUNT][4];   /* what the renderer held after the last push */
+} GlobalLightValues;
+
+static GlobalLightValues sGlobalPosition;
+static GlobalLightValues sGlobalColor;
+
+static int globalLightRead(unsigned int index, Vector4 *position, Vector4 *color) {
+    return x1_nmlModelGetGlobalPointLight(index, position, color);
+}
+
+static int globalLightSame(const float *a, const float *b) {
+    return __builtin_memcmp(a, b, 3 * sizeof(float)) == 0;
+}
+
+static void globalPositionApply(float *value, int count) {
+    unsigned int index = (unsigned int)((value - &sGlobalPosition.shadow[0][0]) / 4);
+    Vector4 position;
+    Vector4 color;
+
+    if (index >= GLOBAL_LIGHT_COUNT || !globalLightRead(index, &position, &color) ||
+        !globalLightSame(&position.x, sGlobalPosition.seen[index]))
+        return;
+    position.x = value[0];
+    position.y = value[1];
+    position.z = value[2];
+    x1_nmlModelSetGlobalPointLightPos(index, &position);
+    globalLightRead(index, &position, &color);
+    __builtin_memcpy(sGlobalPosition.seen[index], &position.x, 3 * sizeof(float));
+}
+
+static void globalColorApply(float *value, int count) {
+    unsigned int index = (unsigned int)((value - &sGlobalColor.shadow[0][0]) / 4);
+    Vector4 position;
+    Vector4 color;
+
+    if (index >= GLOBAL_LIGHT_COUNT || !globalLightRead(index, &position, &color) ||
+        !globalLightSame(&color.x, sGlobalColor.seen[index]))
+        return;
+    color.x = value[0];
+    color.y = value[1];
+    color.z = value[2];
+    x1_nmlModelSetGlobalPointLightCol(index, &color);
+    globalLightRead(index, &position, &color);
+    __builtin_memcpy(sGlobalColor.seen[index], &color.x, 3 * sizeof(float));
+}
+
+/* Loads the shadow with what the renderer holds and names the write to the step service. */
+static void globalLightWillWrite(int index, int colour) {
+    GlobalLightValues *values = colour ? &sGlobalColor : &sGlobalPosition;
+    Vector4 position;
+    Vector4 color;
+    const Vector4 *held = colour ? &color : &position;
+
+    if ((unsigned int)index >= GLOBAL_LIGHT_COUNT || !globalLightRead(index, &position, &color))
+        return;
+    __builtin_memcpy(values->shadow[index], &held->x, 3 * sizeof(float));
+    x1_FieldStepScriptApply(values->shadow[index], 3, 0, colour ? GLOBAL_LIGHT_MOVE_COLOR : GLOBAL_LIGHT_MOVE_POSITION,
+                            colour ? globalColorApply : globalPositionApply);
+}
+
+/* Records the value the script wrote as the logical value and what the renderer holds for it. */
+static void globalLightWritten(int index, int colour, const Vector4 *written) {
+    GlobalLightValues *values = colour ? &sGlobalColor : &sGlobalPosition;
+    Vector4 position;
+    Vector4 color;
+    const Vector4 *held = colour ? &color : &position;
+
+    if ((unsigned int)index >= GLOBAL_LIGHT_COUNT)
+        return;
+    values->shadow[index][0] = written->x;
+    values->shadow[index][1] = written->y;
+    values->shadow[index][2] = written->z;
+    globalLightRead(index, &position, &color);
+    __builtin_memcpy(values->seen[index], &held->x, 3 * sizeof(float));
+}
+
 /* Sets the colour of global point light `arguments[1]` from the three float arguments. */
 void x1_Java_xeno_Light_setGlobalPointLightCol__IFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     _Alignas(16) Vector4 color;
@@ -144,7 +234,9 @@ void x1_Java_xeno_Light_setGlobalPointLightCol__IFFF(JThread *thread, VMSlot *ar
     color.x = arguments[2].f;
     color.y = arguments[3].f;
     color.z = arguments[4].f;
+    globalLightWillWrite(arguments[1].i, 1);
     x1_nmlModelSetGlobalPointLightCol(arguments[1].i, &color);
+    globalLightWritten(arguments[1].i, 1, &color);
 }
 
 /* Sets the position of global point light `arguments[1]` from the three float arguments. */
@@ -154,7 +246,9 @@ void x1_Java_xeno_Light_setGlobalPointLightPos__IFFF(JThread *thread, VMSlot *ar
     position.x = arguments[2].f;
     position.y = arguments[3].f;
     position.z = arguments[4].f;
+    globalLightWillWrite(arguments[1].i, 0);
     x1_nmlModelSetGlobalPointLightPos(arguments[1].i, &position);
+    globalLightWritten(arguments[1].i, 0, &position);
 }
 
 void x1_Java_xeno_Light_setGlobalPointLightReset__(JThread *thread, VMSlot *arguments, VMSlot *result) {

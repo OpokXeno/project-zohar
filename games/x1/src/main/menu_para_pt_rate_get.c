@@ -3366,8 +3366,8 @@ void x1_CharPointMain(void) {
 
 /*
  * The camera's position and rotation before and after the last pass: the picture shows the camera
- * on its way from one to the other (main/step_loop.h). shown is what the camera was given to show,
- * to take it back before the next pass moves it.
+ * on its way from one to the other (main/step_loop.h). shown is the value that the last picture
+ * was built from.
  */
 static struct {
     int valid;
@@ -3567,7 +3567,12 @@ static void charVectorBetween(Vector4 *out, const Vector4 *from, const Vector4 *
     out->z = x1_StepBetweenF(from->z, to->z, x1_StepDrawReached);
 }
 
-/* Gives the camera the position and rotation that the picture has reached. */
+/*
+ * Rebuilds the view of the camera from the position and rotation that the picture has reached and
+ * gives the camera its logical values back at once. The studio thread rebuilds the view only on
+ * logic frames, so the view of every other picture is made here, and the logic and the studio
+ * rebuild never read a shown value.
+ */
 static void charCameraShow(StudioCamera *camera) {
     Vector4 *position = &camera->position.vector;
     Vector4 *rotation = &camera->rotation.vector;
@@ -3576,7 +3581,9 @@ static void charCameraShow(StudioCamera *camera) {
     charVectorBetween(rotation, &charCameraShown.fromRotation, &charCameraShown.toRotation);
     charCameraShown.shownPosition = *position;
     charCameraShown.shownRotation = *rotation;
-    charCameraShown.applied = 1;
+    x1_xglCameraMove(camera);
+    *position = charCameraShown.toPosition;
+    *rotation = charCameraShown.toRotation;
 }
 
 /*
@@ -3593,12 +3600,6 @@ void x1_MenuCharCameraMove(void) {
             charCameraShow(camera);
         }
         return;
-    }
-    if (charCameraShown.applied && charVectorSame(position, &charCameraShown.shownPosition) &&
-        charVectorSame(rotation, &charCameraShown.shownRotation)) {
-        /* The camera takes the values of the pass before back. */
-        *position = charCameraShown.toPosition;
-        *rotation = charCameraShown.toRotation;
     }
     charCameraShown.applied = 0;
     charCameraShown.fromPosition = *position;

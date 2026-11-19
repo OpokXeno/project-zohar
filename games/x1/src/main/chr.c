@@ -2,6 +2,7 @@
 #include "debug_break.h"
 #include "chr.h"
 #include "main/game_loop_state.h"
+#include "main/field_step.h"
 #include "main/init_vm.h"
 #include "main/jni.h"
 #include "main/jthread.h"
@@ -2370,6 +2371,25 @@ void x1_Java_xeno_Chr_setFilter__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1
     }
 }
 
+/*
+ * The draw values of an actor that a script may animate frame by frame and that only the draw
+ * reads: the filter values, the point lights and the alphas. A script that writes one on two logic
+ * frames in a row by a step of at most these limits moves it, and the picture shows the move along
+ * the logic frame (x1_FieldStepScript). The logical value is given back when the next logic frame
+ * starts, before the logic runs. The filter values are the transparency and three filter
+ * parameters, taken together as the length of the change. The other readers of these fields
+ * (the draw hooks of the actor in near_dir.c and act_2.c) run in the draw. The logic writes the
+ * transparency of some actors itself (the player's fade, the enemies, the robot game), which a
+ * record leaves as written.
+ */
+#define CHR_MOVE_FILTER 1.0f
+#define CHR_MOVE_LIGHT_COLOR 0.3f
+#define CHR_MOVE_LIGHT_POSITION 2.0f
+#define CHR_MOVE_ALPHA 64.0f
+
+_Static_assert(offsetof(ActorDrawEnv, filter_param) == offsetof(ActorDrawEnv, transparency) + sizeof(float),
+               "the filter values are four floats in a row");
+
 void x1_Java_xeno_Chr_setFilterParam__aF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
     ChrFilterParamCall *arguments = (ChrFilterParamCall *)x1_slots;
     JavaField *peer_field;
@@ -2392,6 +2412,7 @@ void x1_Java_xeno_Chr_setFilterParam__aF(JThread *thread, VMSlot *x1_slots, VMSl
     if (value == 0 || value_count < 4) {
         return;
     }
+    x1_FieldStepScript(&peer->drawEnv.transparency, 4, 0, CHR_MOVE_FILTER);
     peer->drawEnv.transparency = value->components[0];
     peer->drawEnv.filter_param[0] = value->components[3];
     peer->drawEnv.filter_param[1] = value->components[2];
@@ -2485,6 +2506,7 @@ void x1_Java_xeno_Chr_setPointLightCol__IFFF(JThread *thread, VMSlot *x1_slots, 
         float blue_value;
 
         actor_flags = peer->flags;
+        x1_FieldStepScript(peer->drawEnv.lightColor[arguments->index.integer], 3, 0, CHR_MOVE_LIGHT_COLOR);
         peer->flags = actor_flags | CHR_ACTOR_POINT_LIGHT;
         peer->drawEnv.lightColor[arguments->index.integer][0] = arguments->x.floating;
         peer->drawEnv.lightColor[arguments->index.integer][1] = arguments->y.floating;
@@ -2521,6 +2543,7 @@ void x1_Java_xeno_Chr_setPointLightPos__IFFF(JThread *thread, VMSlot *x1_slots, 
         float blue_value;
 
         actor_flags = peer->flags;
+        x1_FieldStepScript(peer->drawEnv.lightPosition[arguments->index.integer], 3, 0, CHR_MOVE_LIGHT_POSITION);
         peer->flags = actor_flags | CHR_ACTOR_POINT_LIGHT;
         peer->drawEnv.lightPosition[arguments->index.integer][0] = arguments->x.floating;
         peer->drawEnv.lightPosition[arguments->index.integer][1] = arguments->y.floating;
@@ -3009,6 +3032,7 @@ void x1_Java_xeno_Chr_pixelAlpha__I(JThread *thread, VMSlot *x1_slots, VMSlot *x
     if (peer == 0) {
         return;
     }
+    x1_FieldStepScriptInt(&peer->drawEnv.pixelAlpha, CHR_MOVE_ALPHA);
     peer->drawEnv.pixelAlpha = arguments->first.integer;
 }
 
@@ -3030,6 +3054,9 @@ void x1_Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, VMSlot *x1_slots, VMS
     }
     count = peer->drawEnv.partAlphaCount;
     if (count < CHR_PART_ALPHA_MAX) {
+        /* The slot moves only when it held the same part on the logic frame before. */
+        if (peer->drawEnv.partAlpha[count][1] == arguments->first.integer)
+            x1_FieldStepScriptShort(&peer->drawEnv.partAlpha[count][0], CHR_MOVE_ALPHA);
         peer->drawEnv.partAlpha[count][0] = arguments->second.integer;
         peer->drawEnv.partAlpha[count][1] = arguments->first.integer;
         peer->drawEnv.partAlphaCount = count + 1;

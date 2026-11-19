@@ -2952,7 +2952,9 @@ static void PoBonusBGDraw(void) {
     }
     for (i = 0; i < Gwork.poker_deal.bonus_round && i != 5; i++) {
         if (i == Gwork.poker_deal.bonus_round - 1) {
-            SetDrawStatus(6, rate_84);
+            /* The pulse at the part of the logic frame reached, between its value before the
+             * pass's step and after it. */
+            SetDrawStatus(6, x1_StepDrawReached < 1.0f ? x1_StepBetween(rate_84 - add_83, rate_84, x1_StepDrawReached) : rate_84);
         } else {
             SetDrawStatus(6, 0x30);
         }

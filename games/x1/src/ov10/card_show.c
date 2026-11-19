@@ -94,6 +94,10 @@ typedef struct ShowPass {
     float fade[4];
     int fade_before; /* the pass before set a fade too */
     float fade_from[4];
+    void *ambient_light; /* the studio light whose ambient the pass set, 0 for none */
+    float ambient[4];
+    int ambient_before;
+    float ambient_from[4];
     int valid;    /* the pass ended */
     int complete; /* nothing of it was left out of the record */
 } ShowPass;
@@ -231,6 +235,17 @@ static void showMatch(ShowPass *now, ShowPass *before) {
                 draw->mix |= SHOW_MIX_TRANSPARENCY;
         }
     }
+    now->ambient_before = 0;
+    if (now->ambient_light != 0 && before != 0 && before->valid && before->ambient_light == now->ambient_light) {
+        int i3;
+
+        now->ambient_before = 1;
+        for (i3 = 0; i3 < 4; i3++) {
+            now->ambient_from[i3] = before->ambient[i3];
+            if (fabsf(now->ambient[i3] - before->ambient[i3]) > SHOW_LIGHT_STEP * SHOW_MARGIN)
+                now->ambient_before = 0;
+        }
+    }
     now->fade_before = 0;
     if (now->fade_set && before != 0 && before->valid && before->fade_set) {
         int i2;
@@ -308,12 +323,29 @@ static void showFade(const ShowPass *pass, float part) {
     x1_xglRenderGlobalFadeSet(level[0], level[1], level[2], level[3]);
 }
 
+/* The studio's ambient light at the part of the way given. The game sets it again on its next
+ * pass, before anything reads it. */
+static void showAmbient(const ShowPass *pass, float part) {
+    float level[4];
+    int i;
+
+    if (pass->ambient_light == 0)
+        return;
+    for (i = 0; i < 4; i++) {
+        level[i] = pass->ambient[i];
+        if (pass->ambient_before && part < 1.0f)
+            level[i] = x1_StepBetweenF(pass->ambient_from[i], pass->ambient[i], part);
+    }
+    memcpy(pass->ambient_light, level, sizeof(level));
+}
+
 /* Draws what a pass recorded: its models at the part of the way given, its fade, and its text
  * when the frame has no print of its own. */
 static void showFlush(ShowPass *pass, float part, int text) {
     ShowPass *before = &showPasses[showNow ^ 1];
     int i;
 
+    showAmbient(pass, part);
     for (i = 0; i < pass->draw_count; i++)
         showDraw(&pass->draws[i], before, part);
     if (text) {
@@ -342,6 +374,7 @@ void x1_cardShowPassBegin(void) {
     pass->print_count = 0;
     pass->text_used = 0;
     pass->fade_set = 0;
+    pass->ambient_light = 0;
     pass->valid = 0;
     pass->complete = 1;
 }
@@ -506,6 +539,17 @@ void x1_cardShowFontPrint(int x, int y, int color, const char *text) {
         } else {
             pass->complete = 0;
         }
+    }
+}
+
+void x1_cardShowAmbient(void *light, const void *intensity) {
+    /* The light's first quadword is its ambient intensity (x1_xglLightIntensityAmbient). */
+    memcpy(light, intensity, 4 * sizeof(float));
+    if (showRecording) {
+        ShowPass *pass = &showPasses[showNow];
+
+        pass->ambient_light = light;
+        memcpy(pass->ambient, intensity, sizeof(pass->ambient));
     }
 }
 

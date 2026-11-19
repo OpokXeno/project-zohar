@@ -6,6 +6,7 @@
 #include "main/game_init_camera.h"
 #include "main/rsrc.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
 #include "quadword.h"
 #include "x1_item_key.h"
 
@@ -449,13 +450,15 @@ static void x1_ACT_info(void) {
     unsigned int buttons;
     int index;
 
-    if ((pad->half_28 & PAD_SELECT) != 0 && (pad->half_2a & PAD_L2) != 0) {
+    /* The pad keeps its edges for the whole logic frame, so the toggle and the selection act on the
+     * picture that holds the start of a logic frame only. */
+    if (x1_StepDrawTick && (pad->half_28 & PAD_SELECT) != 0 && (pad->half_2a & PAD_L2) != 0) {
         info->visible ^= 1;
     }
     if ((info->visible & 1) == 0) {
         return;
     }
-    buttons = pad->half_2c;
+    buttons = x1_StepDrawTick ? pad->half_2c : 0;
     if ((buttons & PAD_RIGHT) != 0) {
         info->actorIndex += 1;
     }

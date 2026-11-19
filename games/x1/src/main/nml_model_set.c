@@ -1,4 +1,5 @@
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "common.h"
 #include "main/game.h"
 #include "main/game_loop_state.h"
@@ -1183,14 +1184,29 @@ static void nml_emit_screen_clear(void) {
 /* nmlPacketAddTransMicrocodeInit: sent the PLAIN program family and forgot
  * which family was loaded, the pixel test and every cache. It also advanced
  * the turn of the reflection map unless the game was paused. */
+static int nmlLogicFrameFlush(void) {
+    return x1_StepDrawTick && !x1_StepDrawRun;
+}
+
+static float nmlShownReached(void) {
+    if (x1_StepDrawRun || x1_StepDrawReached < 1.0f) {
+        return x1_StepDrawReached;
+    }
+    return nmlStepReached();
+}
+
 static void nml_emit_family_reset(void) {
     s_flush.family = NML_FAMILY_PLAIN;
     s_nPixelTestType = -1;
     s_pModelCache = 0;
     s_flush.reflectionRotationType = 1;
-    s_inReflRotX = x1_xglSin(s_inReflRotY);
-    if ((x1_GameLoopState.flags & 1) == 0) {
-        s_inReflRotY += x1_inReflRotYStep;
+    /* The turn is a count of logic frames: a draw run and a frame without a logic frame leave
+     * it, and the drawn angle goes back by the part of the step not yet reached. */
+    if (nmlLogicFrameFlush()) {
+        s_inReflRotX = x1_xglSin(s_inReflRotY);
+        if ((x1_GameLoopState.flags & 1) == 0) {
+            s_inReflRotY += x1_inReflRotYStep;
+        }
     }
 }
 
@@ -1354,7 +1370,13 @@ static void nml_emit_reflection_rotation(NmlModelBlock *block, LayoutStore *layo
     (void)layout;
     if (type == 2) {
         x1_xglMatrixStackUnit();
-        x1_xglMatrixStackRotY(s_inReflRotY);
+        float angleY = s_inReflRotY;
+        float reached = nmlShownReached();
+
+        if (reached < 1.0f && (x1_GameLoopState.flags & 1) == 0) {
+            angleY -= x1_inReflRotYStep * (1.0f - reached);
+        }
+        x1_xglMatrixStackRotY(angleY);
         x1_xglMatrixStackRotX(s_inReflRotX);
         x1_xglMatrixStackSave(matrix);
     } else {
@@ -2825,8 +2847,12 @@ static void FLUSH_MODELSYSTEM(void) {
      * (x1_freecam.h keeps the free view's own). */
     camera = x1_freecam_game_camera(x1_xglStudioSelectGetActiveCamera(0));
     if (camera != 0) {
-        QuadwordCopy(&s_inMainCameraPos, &camera->position);
-        QuadwordCopy(&s_inMainCameraAng, &camera->rotation);
+        /* The jump test compares with the camera of one logic frame before: a draw run or a
+         * frame without a logic frame keeps the saved one. */
+        if (x1_StepDrawTick && !x1_StepDrawRun) {
+            QuadwordCopy(&s_inMainCameraPos, &camera->position);
+            QuadwordCopy(&s_inMainCameraAng, &camera->rotation);
+        }
         s_nMainCameraWarp = 0;
     }
 }
@@ -3018,7 +3044,7 @@ static void fade_render(XglPacket *packet, FadeControl *control) {
     unsigned int depthAndFog = 0x02ffffff;
     int frame;
 
-    if (!x1_StepDrawTick) {
+    if (!x1_StepDrawTick || x1_StepDrawRun) {
         fade_render_between(packet, control);
         return;
     }
@@ -3139,7 +3165,7 @@ void x1_nmlModelSetFadeOutCancel(int frames) {
 
 /* Counts the fades' cancel frames down, once per logic frame. */
 void x1_nmlModelFadeDoit(void) {
-    if (!x1_StepDrawTick) {
+    if (!x1_StepDrawTick || x1_StepDrawRun) {
         return;
     }
     if (s_inFadeIn.cancelFrames != 0) {
@@ -4465,8 +4491,15 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
                 float wrapX = 0.5f;
                 float wrapY = 1.0f;
                 /* The steps are per logic frame: a drawn frame scrolls by its share of one. */
-                block->translationX += block->translationStepX * x1_StepFrameDt;
-                block->translationY += block->translationStepY * x1_StepFrameDt;
+                float scrollDt = x1_StepFrameDt;
+
+                /* In a loop of passes a pass scrolls the part of the logic frame it shows and a
+                 * draw run its frame's length, so a logic frame scrolls one step in all. */
+                if (!x1_StepDrawRun && x1_StepDrawReached < 1.0f) {
+                    scrollDt = x1_StepDrawReached;
+                }
+                block->translationX += block->translationStepX * scrollDt;
+                block->translationY += block->translationStepY * scrollDt;
 
                 if (block->translationX >= wrapX) {
                     block->translationX -= wrapX;
@@ -6744,7 +6777,7 @@ void x1_nmlModelFlush(void) {
     nml_emit_state_flush();
 
     /* The count is one of logic frames: shapes and filters that swing by it keep their pace. */
-    if (s_nPause == 0 && x1_StepDrawTick) {
+    if (s_nPause == 0 && x1_StepDrawTick && !x1_StepDrawRun) {
         ++s_nCount;
     }
     game_flags = x1_GameLoopState.flags;
@@ -6788,7 +6821,7 @@ void x1_nmlModelFlush(void) {
     /* Advance the back-buffer timers, then capture the buffer when one is requested. The
      * timers count logic frames: a frame drawn between two logic frames draws the kept picture
      * at the blend of the moment it reaches (nmlBackBufferBetween). */
-    if (!x1_StepDrawTick) {
+    if (!x1_StepDrawTick || x1_StepDrawRun) {
         nmlBackBufferBetween();
     } else {
         sBackDrawnMode = -1;

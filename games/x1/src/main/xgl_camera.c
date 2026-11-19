@@ -237,14 +237,16 @@ static void xglCameraTravelReset(CameraTravel *travel) {
     QuadwordCopy(&travel->place_delta, &sShootPlaceA_11);
 }
 
-/* Steps focus with Circle and Square within its limits, and sets the zoom scale while R1 or R2 is held. */
+/* Steps focus with Circle and Square within its limits, and sets the zoom scale while R1 or R2 is held.
+ * The pad keeps its pressed edges for the whole logic frame, so the focus steps on the picture that
+ * holds the start of a logic frame only. */
 static void xglCameraTravelFocus(CameraTravel *travel) {
-    if (x1_PadData[1].pressed_buttons & PAD_CIRCLE) {
+    if (x1_StepDrawTick && (x1_PadData[1].pressed_buttons & PAD_CIRCLE)) {
         if (travel->focus < CAMERA_FOCUS_MAX) {
             travel->focus += 1.0f;
         }
     }
-    if (x1_PadData[1].pressed_buttons & PAD_SQUARE) {
+    if (x1_StepDrawTick && (x1_PadData[1].pressed_buttons & PAD_SQUARE)) {
         if (travel->focus > CAMERA_FOCUS_MIN) {
             travel->focus -= 1.0f;
         }

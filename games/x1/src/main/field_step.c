@@ -340,11 +340,22 @@ static void valueFinish(void) {
  * x1_FieldStepScript is called before the write, so the record holds the value the frame found.
  * The value is only tracked while the pieces run, so the original rate does nothing at all.
  */
-#define SCRIPT_SLOTS 32
+/*
+ * A value is a float array, a single integer (an alpha), or a shadow array that a function pushes
+ * to where the draw reads it (a value kept inside the renderer, which the shadow stands for). The
+ * table holds the records of the studio camera and light, and per actor the filter values, the
+ * three point light colours and the three point light positions, an alpha, and the global point
+ * lights and the clear colour. A record is kept for as long as its address is used.
+ */
+#define SCRIPT_SLOTS (64 + ACTOR_COUNT * 9)
 #define SCRIPT_COMPONENTS 4
 
 typedef struct {
-    float *value; /* the first of count floats that the script writes */
+    const void *key;  /* the address the record is for */
+    float *value;     /* the first of count floats that the script writes, 0 for an integer */
+    int *integer;     /* the integer that the script writes, 0 for floats */
+    short *half;      /* the 16-bit integer that the script writes, 0 for the other kinds */
+    void (*apply)(float *value, int count); /* pushes the shadow value to where the draw reads it */
     int count;
     int angles;           /* the components are angles: they take the short way round */
     float limit;          /* the longest step, as the length of the change of all components */
@@ -362,6 +373,28 @@ typedef struct {
 
 static ScriptRecord sScript[SCRIPT_SLOTS];
 
+static float scriptGet(const ScriptRecord *record, int index) {
+    if (record->integer != 0)
+        return (float)*record->integer;
+    if (record->half != 0)
+        return (float)*record->half;
+    return record->value[index];
+}
+
+static void scriptPut(ScriptRecord *record, int index, float value) {
+    if (record->integer != 0)
+        *record->integer = (int)(value + (value < 0.0f ? -0.5f : 0.5f));
+    else if (record->half != 0)
+        *record->half = (short)(int)(value + (value < 0.0f ? -0.5f : 0.5f));
+    else
+        record->value[index] = value;
+}
+
+static void scriptApply(ScriptRecord *record) {
+    if (record->apply != 0)
+        record->apply(record->value, record->count);
+}
+
 /* The change of a component from the value the frame found to the one it left. */
 static float scriptDifference(const ScriptRecord *record, int index, float end) {
     float difference = end - record->start[index];
@@ -375,24 +408,29 @@ static float scriptDifference(const ScriptRecord *record, int index, float end) 
     return difference;
 }
 
-void x1_FieldStepScript(float *value, int count, int angles, float limit) {
+static void scriptBegin(const void *key, float *value, int *integer, short *half, void (*apply)(float *, int),
+                        int count, int angles, float limit) {
     ScriptRecord *record = 0;
     int i;
 
-    if (value == 0 || count < 1 || count > SCRIPT_COMPONENTS)
+    if (key == 0 || count < 1 || count > SCRIPT_COMPONENTS)
         return;
     for (i = 0; i < SCRIPT_SLOTS; i++) {
-        if (sScript[i].value == value) {
+        if (sScript[i].key == key) {
             record = &sScript[i];
             break;
         }
-        if (record == 0 && sScript[i].value == 0)
+        if (record == 0 && sScript[i].key == 0)
             record = &sScript[i];
     }
     if (record == 0)
         return;
-    if (record->value != value) {
+    if (record->key != key) {
+        record->key = key;
         record->value = value;
+        record->integer = integer;
+        record->half = half;
+        record->apply = apply;
         record->count = count;
         record->written = 0;
         record->state = 0;
@@ -411,7 +449,23 @@ void x1_FieldStepScript(float *value, int count, int angles, float limit) {
     record->serial = sStepSerial;
     record->theta = x1_Step.dt;
     for (i = 0; i < record->count; i++)
-        record->start[i] = value[i];
+        record->start[i] = scriptGet(record, i);
+}
+
+void x1_FieldStepScript(float *value, int count, int angles, float limit) {
+    scriptBegin(value, value, 0, 0, 0, count, angles, limit);
+}
+
+void x1_FieldStepScriptInt(int *value, float limit) {
+    scriptBegin(value, 0, value, 0, 0, 1, 0, limit);
+}
+
+void x1_FieldStepScriptShort(short *value, float limit) {
+    scriptBegin(value, 0, 0, value, 0, 1, 0, limit);
+}
+
+void x1_FieldStepScriptApply(float *shadow, int count, int angles, float limit, void (*apply)(float *, int)) {
+    scriptBegin(shadow, shadow, 0, 0, apply, count, angles, limit);
 }
 
 static void scriptShow(void) {
@@ -429,7 +483,7 @@ static void scriptShow(void) {
             continue;
         }
         for (i = 0; i < record->count; i++) {
-            float difference = scriptDifference(record, i, record->value[i]);
+            float difference = scriptDifference(record, i, scriptGet(record, i));
 
             length += difference * difference;
         }
@@ -439,16 +493,18 @@ static void scriptShow(void) {
         }
         record->live = 0;
         for (i = 0; i < record->count; i++) {
-            float end = record->value[i];
+            float end = scriptGet(record, i);
 
             if (stepSame(end, record->start[i]))
                 continue;
             record->end[i] = end;
-            record->value[i] = record->start[i] + scriptDifference(record, i, end) * record->theta;
-            record->shown[i] = record->value[i];
+            scriptPut(record, i, record->start[i] + scriptDifference(record, i, end) * record->theta);
+            record->shown[i] = scriptGet(record, i);
             record->live |= 1u << i;
         }
         record->state = record->live != 0 ? 2 : 0;
+        if (record->state == 2)
+            scriptApply(record);
     }
 }
 
@@ -467,13 +523,14 @@ static void scriptPiece(void) {
         for (i = 0; i < record->count; i++) {
             if (!(record->live & (1u << i)))
                 continue;
-            if (!stepSame(record->value[i], record->shown[i])) {
+            if (!stepSame(scriptGet(record, i), record->shown[i])) {
                 record->live &= ~(1u << i);
                 continue;
             }
-            record->value[i] = record->start[i] + scriptDifference(record, i, record->end[i]) * record->theta;
-            record->shown[i] = record->value[i];
+            scriptPut(record, i, record->start[i] + scriptDifference(record, i, record->end[i]) * record->theta);
+            record->shown[i] = scriptGet(record, i);
         }
+        scriptApply(record);
     }
 }
 
@@ -486,9 +543,10 @@ static void scriptFinish(void) {
 
         if (record->state == 2) {
             for (i = 0; i < record->count; i++) {
-                if ((record->live & (1u << i)) && stepSame(record->value[i], record->shown[i]))
-                    record->value[i] = record->end[i];
+                if ((record->live & (1u << i)) && stepSame(scriptGet(record, i), record->shown[i]))
+                    scriptPut(record, i, record->end[i]);
             }
+            scriptApply(record);
         }
         record->state = 0;
     }
