@@ -35,16 +35,17 @@ extern void x1_xglRenderGlobalFadeSet(float red, float green, float blue, float 
  * What counts as a step of the game's own motion between two passes, and so is drawn between
  * them. A larger move is a jump and is shown at once.
  *
- * Place: a card slides across the board in 10 logic frames (the board is as wide as the two hand
- * rows are apart), so the most a place moves in one logic frame is a tenth of that.
- * Turn: the fastest turn is the spin of an opening pack, 10 degrees a logic frame, which moves
- * the end of a unit axis by the chord of 10 degrees. The turn of the stage is 9 degrees.
+ * Place: no limit. The banner of a phase crosses the whole screen in a few logic frames and what
+ * turns with the stage goes a long way round its centre, so a long move is the game's own motion
+ * here. A model set somewhere else at once then glides there over one logic frame.
+ * Turn: a drawn card spins fast as it comes up. A turn of up to 60 degrees a logic frame is a
+ * step (the end of a unit axis then moves by the chord of 60 degrees, its own length). A card
+ * turned over at once, half a turn, is a jump.
  * Light: the highlight pulse moves by at most half the sine's amplitude times the chord of its
  * step of 11.25 degrees.
  * Fade: the level of a fade changes by CARD_FADE_STEP of its 128 steps.
  */
-#define SHOW_BOARD_FRAMES 10.0f
-#define SHOW_TURN_STEP 0.17453294f
+#define SHOW_TURN_STEP 1.0f
 #define SHOW_LIGHT_STEP 0.098f
 #define SHOW_FADE_LEVELS 128.0f
 #define SHOW_MARGIN 1.05f
@@ -116,24 +117,27 @@ static float showDistance(const float *a, const float *b) {
     return showLength(d);
 }
 
-/* The most a place moves in one logic frame: a tenth of the distance between the two hand rows. */
-static float showMoveLimit(void) {
-    float board = x1_HandPos2P[0][0] - x1_HandPos1P[0][0];
-
-    if (board < 0.0f)
-        board = -board;
-    return board / SHOW_BOARD_FRAMES * SHOW_MARGIN;
-}
-
 /* Whether the place moved by a step of the game's motion: its position within the slide of a
  * card and each axis within a turn of the fastest spin. */
 static int showPlaceSteps(Matrix4 from, Matrix4 to) {
     int row;
 
-    if (showDistance(from[3], to[3]) > showMoveLimit())
-        return 0;
     for (row = 0; row < 3; row++) {
-        if (showDistance(from[row], to[row]) > SHOW_TURN_STEP * SHOW_MARGIN)
+        /* The turn alone: the axes at unit length, so that a model that grows or shrinks, as the
+         * banner of a phase does, still moves by steps. */
+        float a = showLength(from[row]);
+        float b = showLength(to[row]);
+        float unitFrom[3];
+        float unitTo[3];
+        int i;
+
+        if (a <= 0.0f || b <= 0.0f)
+            return 0;
+        for (i = 0; i < 3; i++) {
+            unitFrom[i] = from[row][i] / a;
+            unitTo[i] = to[row][i] / b;
+        }
+        if (showDistance(unitFrom, unitTo) > SHOW_TURN_STEP * SHOW_MARGIN)
             return 0;
     }
     return 1;
