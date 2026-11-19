@@ -30,6 +30,9 @@ typedef struct RgDispWpn1P {
     RgFont *timeFont;               /* +0x4c */
     RgGauge *gauge;                 /* +0x50: the dash gauge */
     XrgPaint2D *paint;              /* +0x54 */
+    char speedStr[0x40];            /* the speed text of the last logic frame */
+    RgStatus *speedRobot;           /* the robot that text was made for */
+    int speedKnown;
 } RgDispWpn1P;
 
 /* Functions and data used by other translation units. */

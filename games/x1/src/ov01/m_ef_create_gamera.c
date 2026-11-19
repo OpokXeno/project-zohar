@@ -208,8 +208,9 @@ static const unsigned int coltbl_2_00A517F0[3][4] = {
  * Draws the trail as strips with both sides per offset axis. Each vertex is offset across
  * the trail, transformed by its segment's angle, and clipped against the screen. The two
  * vertices after a point outside the view close no triangle. A picture between two logic frames
- * draws the head of the ribbon the part of its last step that it reaches, from the point before it.
- * The older points are those of the logic frame.
+ * draws the head of the ribbon the part of its last step that it reaches, from the point before it,
+ * and the tail end the same part of the way from the point that the step cut off. The points
+ * between are fixed in the world and carry their own roll angle, so they are those of the logic frame.
  */
 static void fnGAMERA_DP000(void *self, void *workArea) {
     GameraWork *state = workArea;
@@ -233,6 +234,12 @@ static void fnGAMERA_DP000(void *self, void *workArea) {
     memcpy(trail, state->trail, sizeof(trail));
     if (state->trail_active[0] != 0 && state->trail_active[1] != 0) {
         x1_MEfShownPoint(&trail[0], &state->trail[1], &state->trail[0], reached);
+    }
+    /* The last drawn point is the one that the step moved into the drawn range from the entry
+     * after it: that entry still holds the point which was the tail end before the step. */
+    if (state->trail_active[GAMERA_DRAWN_SEGMENTS - 1] != 0 && state->trail_active[GAMERA_DRAWN_SEGMENTS] != 0) {
+        x1_MEfShownPoint(&trail[GAMERA_DRAWN_SEGMENTS - 1], &state->trail[GAMERA_DRAWN_SEGMENTS],
+                         &state->trail[GAMERA_DRAWN_SEGMENTS - 1], reached);
     }
     packet = &state->packet;
     x1_MGsGPInit(packet, 0, 0);

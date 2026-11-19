@@ -5,6 +5,7 @@
 #include "main/string_utf_get_hash.h"
 #include "main/toolkit.h"
 #include "main/xgl_light.h"
+#include "main/field_step.h"
 
 /*
  * The natives of xeno/Light. Every native receives the calling script thread, the argument
@@ -52,6 +53,23 @@ static int lightOf(const VMSlot *slot, int *light_id, void **light) {
 }
 
 /*
+ * A script that sets the colour or the direction of the studio light on every logic frame moves
+ * it: the picture shows the move along the logic frame (x1_FieldStepScript), and the logical
+ * value is given back at the start of the next logic frame, before anything reads it. The light
+ * record of an actor is left out, its blend is the actor's own (game_id_light_set.c). A step
+ * longer than these limits is a cut: a colour in intensity units, a direction as the length of
+ * the change of the unit vector.
+ */
+#define LIGHT_MOVE_COLOR 0.3f
+#define LIGHT_MOVE_DIRECTION 0.3f
+
+static void lightWillWrite(void *light, float *value, float limit) {
+    if (light == x1_xglStudioGetLight2()) {
+        x1_FieldStepScript(value, 3, 0, limit);
+    }
+}
+
+/*
  * Sets the intensity of the Light object's light from (x, y, z): the ambient light for
  * id 0, otherwise parallel light id - 1.  Uses the current studio light when the
  * object has no peer light.
@@ -69,8 +87,12 @@ void x1_Java_xeno_Light_setColor__FFF(JThread *thread, VMSlot *arguments, VMSlot
     intensity.z = arguments[3].f;
     intensity.w = 1.0f;
     if (light_id == 0) {
+        lightWillWrite(light, &((StudioLight *)light)->ambient_color.x, LIGHT_MOVE_COLOR);
         x1_xglLightIntensityAmbient(light, &intensity);
     } else {
+        if ((unsigned int)(light_id - 1) < 3U) {
+            lightWillWrite(light, &((StudioLight *)light)->lights[light_id - 1].color.x, LIGHT_MOVE_COLOR);
+        }
         x1_xglLightIntensityParallel(light, light_id - 1, &intensity);
     }
 }
@@ -88,6 +110,9 @@ void x1_Java_xeno_Light_setDirection__FFF(JThread *thread, VMSlot *arguments, VM
     angles.y = (arguments[2].f / 180.0f) * HALF_TURN_RADIANS;
     angles.z = (arguments[3].f / 180.0f) * HALF_TURN_RADIANS;
     angles.w = 1.0f;
+    if ((unsigned int)(light_id - 1) < 3U) {
+        lightWillWrite(light, &((StudioLight *)light)->lights[light_id - 1].direction.x, LIGHT_MOVE_DIRECTION);
+    }
     x1_xglLightAngle(light, light_id - 1, &angles);
 }
 
@@ -107,6 +132,7 @@ void x1_Java_xeno_Light_setDirection2__FFF(JThread *thread, VMSlot *arguments, V
     direction.z = arguments[3].f;
     direction.w = 1.0f;
     if (parallel_index < 3U) {
+        lightWillWrite(light, &((StudioLight *)light)->lights[parallel_index].direction.x, LIGHT_MOVE_DIRECTION);
         x1_xglLightDirection(light, parallel_index, &direction);
     }
 }

@@ -29,9 +29,6 @@
 typedef struct Kosbw02Work {
     MEfCreateParam request;
     int frame;
-    Vector4 start_point;
-    Vector4 target_point;
-    Vector4 midpoint;
     float half_length;
     float angle;
     float angle_step;
@@ -43,10 +40,20 @@ typedef struct Kosbw02Work {
     short active[KOSBW02_TRAIL_SLOTS];
     Vector4 points[KOSBW02_TRAIL_SLOTS][KOSBW02_TRAIL_POINTS];
     float twist[KOSBW02_TRAIL_SLOTS][KOSBW02_TRAIL_POINTS];
-    float random_angle;
 } Kosbw02Work;
 
-_Static_assert(sizeof(Kosbw02Work) <= MEF_OBJ_WORK_BYTES, "the KOSBW02 work fits an effect object");
+/* The work area with the heading before the last step, and the last trail slot that the latest logic
+ * step shifted out. The pictures between two logic frames turn the model from the one heading to the
+ * other and let the dropped slot fade away. */
+typedef struct Kosbw02Shown {
+    Kosbw02Work work;
+    Vector4 previousRotation;
+    short goneActive;
+    Vector4 gonePoints[KOSBW02_TRAIL_POINTS];
+    float goneTwist[KOSBW02_TRAIL_POINTS];
+} Kosbw02Shown;
+
+_Static_assert(sizeof(Kosbw02Shown) <= MEF_OBJ_WORK_BYTES, "the KOSBW02 work fits an effect object");
 
 static void fnKOSBW02_PR000(void *self, void *workArea);
 static void fnKOSBW02_DM000(void *self, void *workArea);
@@ -60,25 +67,30 @@ const char x1_efKosbw02DeCld02Text[16] = "de_cld02";
  * actors, a cleared trail, the smoke textures and the four callbacks. */
 int x1_MEfCreate_KOSBW02(MEfObjRecord *self) {
     Kosbw02Work *state = (Kosbw02Work *)&self->work;
+    Kosbw02Shown *shown = (Kosbw02Shown *)&self->work;
     SvImageParameter parameter;
     Vector4 angle_vector;
     Matrix4 actor_matrix;
+    /* The ends and the midpoint of the arc are only needed while it is set up. */
+    Vector4 start_point;
+    Vector4 target_point;
+    Vector4 midpoint;
 
     state->frame = 0;
     x1_MEfGetActorMatrix(&actor_matrix, state->request.spawn_context2, state->request.command_flag);
-    x1_MMathApplyMatrix(&state->start_point, &actor_matrix, (const Vector4 *)state->request.position);
-    x1_MEfGetActorCoord(&state->target_point, state->request.spawn_context1, state->request.command_type);
-    x1_MMathVectorInterpolation(&state->midpoint, &state->start_point, &state->target_point, 0.5f);
-    state->half_length = x1_MMathCalcDist(&state->start_point, &state->target_point) * 0.5f;
-    x1_MEfCalcAngle(&angle_vector, &state->target_point, &state->start_point);
+    x1_MMathApplyMatrix(&start_point, &actor_matrix, (const Vector4 *)state->request.position);
+    x1_MEfGetActorCoord(&target_point, state->request.spawn_context1, state->request.command_type);
+    x1_MMathVectorInterpolation(&midpoint, &start_point, &target_point, 0.5f);
+    state->half_length = x1_MMathCalcDist(&start_point, &target_point) * 0.5f;
+    x1_MEfCalcAngle(&angle_vector, &target_point, &start_point);
     angle_vector.z = (float)(short)state->request.spawn_parameter * 0.017453292f;
     x1_MMathRotateMatrixYXZ(&state->matrix, 0, &angle_vector);
-    x1_vec_set_row(state->matrix, 3, x1_vec_with_w(state->midpoint, 1.0f));
+    x1_vec_set_row(state->matrix, 3, x1_vec_with_w(midpoint, 1.0f));
     state->angle = 0.0f;
     state->angle_step = 0.12566371f;
-    QuadwordCopy(&state->position, &state->start_point);
-    QuadwordCopy(&state->previous_position, &state->start_point);
-    x1_MEfCalcAngle(&state->rotation, &state->target_point, &state->start_point);
+    QuadwordCopy(&state->position, &start_point);
+    QuadwordCopy(&state->previous_position, &start_point);
+    x1_MEfCalcAngle(&state->rotation, &target_point, &start_point);
     x1_svGetPrmFromName(x1_efKosbw02DeCld01Text, &parameter);
     state->smoke_texture[0] = parameter.image;
     x1_svGetPrmFromName(x1_efKosbw02DeCld02Text, &parameter);
@@ -86,7 +98,10 @@ int x1_MEfCreate_KOSBW02(MEfObjRecord *self) {
     memset(state->active, 0, sizeof(state->active));
     memset(state->points, 0, sizeof(state->points));
     memset(state->twist, 0, sizeof(state->twist));
-    state->random_angle = x1_MMathMakeRandom2PI();
+    /* The original drew a random angle here that nothing reads: the draw is kept. */
+    (void)x1_MMathMakeRandom2PI();
+    QuadwordCopy(&shown->previousRotation, &state->rotation);
+    shown->goneActive = 0;
 
     self->head.exec1st[0] = fnKOSBW02_PR000;
     self->head.exec1st[1] = fnKOSBW02_DM000;
@@ -100,6 +115,7 @@ int x1_MEfCreate_KOSBW02(MEfObjRecord *self) {
  * taken. */
 static void fnKOSBW02_PR000(void *self, void *workArea) {
     Kosbw02Work *work = workArea;
+    Kosbw02Shown *shown = workArea;
     Vector4 work_vector;
     Matrix4 matrix;
     float sine;
@@ -117,9 +133,16 @@ static void fnKOSBW02_PR000(void *self, void *workArea) {
         work_vector.z = work->half_length * cosine;
         x1_MMathApplyMatrix(&work->position, &work->matrix, &work_vector);
         work->angle = work->angle + work->angle_step;
+        QuadwordCopy(&shown->previousRotation, &work->rotation);
         x1_MEfCalcAngle(&work->rotation, &work->position, &work->previous_position);
     }
 
+    /* The slot that the shift drops is kept for the pictures between this logic frame and the next. */
+    shown->goneActive = work->active[KOSBW02_TRAIL_SLOTS - 1];
+    for (point = 0; point < KOSBW02_TRAIL_POINTS; point++) {
+        shown->gonePoints[point] = work->points[KOSBW02_TRAIL_SLOTS - 1][point];
+        shown->goneTwist[point] = work->twist[KOSBW02_TRAIL_SLOTS - 1][point];
+    }
     for (trail = KOSBW02_TRAIL_SLOTS - 2; trail >= 0; trail--) {
         work->active[trail + 1] = work->active[trail];
         for (point = 0; point < KOSBW02_TRAIL_POINTS; point++) {
@@ -147,17 +170,28 @@ static void fnKOSBW02_PR000(void *self, void *workArea) {
     }
 }
 
-/* Draws the model at the head position during the flight. */
+/* Draws the model at the head position during the flight. The heading turns along the arc, so a
+ * picture between two logic frames turns the model from the heading of the step before to that of
+ * the last one. */
 static void fnKOSBW02_DM000(void *self, void *workArea) {
     Kosbw02Work *work = workArea;
+    Kosbw02Shown *shown = workArea;
     Matrix4 matrix;
+    Vector4 rotation;
     Vector4 place;
     float reached = x1_MEfShownReached();
 
     (void)self;
     if (x1_MEfStepFrame(work->frame) < KOSBW02_FLIGHT_FRAMES) {
-        /* The heading is that of the whole step, the place the part of it that the picture reaches. */
-        x1_MMathRotateMatrixYXZ(&matrix, 0, &work->rotation);
+        /* The place is the part of the step that the picture reaches. */
+        rotation = work->rotation;
+        if (reached < 1.0f) {
+            rotation.x = shown->previousRotation.x +
+                         x1_MMathCalcRotNear(shown->previousRotation.x, rotation.x) * reached;
+            rotation.y = shown->previousRotation.y +
+                         x1_MMathCalcRotNear(shown->previousRotation.y, rotation.y) * reached;
+        }
+        x1_MMathRotateMatrixYXZ(&matrix, 0, &rotation);
         x1_MEfShownPoint(&place, &work->previous_position, &work->position, reached);
         x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
@@ -183,9 +217,11 @@ static const unsigned int headColor[4] = {0x28, 0x28, 0x28, 0xFF};
  *
  * Draws the trail, one smoke square per point of each active slot (de_cld01 for the six
  * newest slots, de_cld02 for the others), then the head square while frame is below
- * KOSBW02_HEAD_FRAMES, all additively blended. */
+ * KOSBW02_HEAD_FRAMES, all additively blended. The slot that the last logic step dropped fades out
+ * over the picture of the logic frame. */
 static void fnKOSBW02_DP000(void *self, void *workArea) {
     Kosbw02Work *state = workArea;
+    Kosbw02Shown *shown = workArea;
     MEfGsPacket packet;
     MEfGsPacket *pk = &packet;
     Vector4 verts[4];
@@ -214,6 +250,13 @@ static void fnKOSBW02_DP000(void *self, void *workArea) {
                 x1_MEfMake4Vertex2(verts, &point, x1_MEfShownTrailSize(sztbl_1, i, reached), state->twist[i][j]);
                 x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
+        }
+    }
+    if (reached < 1.0f && shown->goneActive != 0) {
+        x1_MEfShownTailColor(color, coltbl_0_00A518A0, KOSBW02_TRAIL_SLOTS - 1, reached);
+        for (j = 0; j < KOSBW02_TRAIL_POINTS; j++) {
+            x1_MEfMake4Vertex2(verts, &shown->gonePoints[j], sztbl_1[KOSBW02_TRAIL_SLOTS - 1], shown->goneTwist[j]);
+            x1_MGsPutTexturedQuad(pk, state->smoke_texture[1], color, verts);
         }
     }
     if (stepFrame < KOSBW02_HEAD_FRAMES) {

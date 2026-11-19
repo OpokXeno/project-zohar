@@ -278,6 +278,8 @@ void x1_MAP_updateUnitSaveSymbol(MapUnitRecord *unit);
 void x1_MAP_updateUnitShopSymbol(MapUnitRecord *unit);
 void x1_MAP_updateUnitSymbol(MapUnitRecord *unit);
 void x1_MAP_updateUnitKoware(MapUnitRecord *unit);
+void x1_MapPartsShowUnit(MapUnitRecord *unit);
+void x1_UwamonoPartsShow(void);
 void x1_MAP_updateUnitHide(MapUnitRecord *unit);
 void x1_MAP_updateUnitEnemy(Actor *enemy);
 void x1_InitMapParts(MapUnitRecord *unit);
@@ -3562,6 +3564,25 @@ void x1_UwamonoCommonFunc(MapUnitRecord *unit) {
 
     if (work->loopSound > 0) {
         x1_UwamonoBgmFunc(unit);
+    }
+}
+
+/* Writes the map parts of the uwamono units (breakable parts, traps, item boxes and symbols that
+ * stand on a map part) for the transform the picture shows between two logic frames. The
+ * field loop calls it after x1_MapPartsShow, on every piece for which that wrote the parts. The
+ * logic writes each part again from its logical values on its next logic frame. */
+void x1_UwamonoPartsShow(void) {
+    MapUnitRecord *unit = x1_MapUnit;
+    int i;
+
+    for (i = 0; i < MAP_UNIT_COUNT; i++, unit++) {
+        if (unit->serial < 0 || unit->serial >= UWAMONO_SERIAL_RESOURCE_BASE) {
+            continue;
+        }
+        if (unit->update == x1_MAP_updateUnitKoware || unit->update == x1_MAP_updateUnitTrap ||
+            unit->update == x1_MAP_updateUnitItemBox || unit->update == x1_MAP_updateUnitItemSymbol) {
+            x1_MapPartsShowUnit(unit);
+        }
     }
 }
 

@@ -472,6 +472,22 @@ static int s_shownCount;
 static RgMatrix s_shownPool[XRG_SHOWN_MAX][XRG_ACTOR_MAX_JOINT_ELEMENTS];
 static unsigned char s_shownPoolUsed[XRG_SHOWN_MAX];
 
+/*
+ * The actors attached to a root actor are posed with it. One that the list does not hold gets its
+ * joint matrices copied here before the pose of the picture replaces them.
+ */
+#define XRG_SHOWN_KID_MAX 32
+
+typedef struct XrgShownKid {
+    Actor *actor;
+    RgMatrix *matrices; /* the joint matrices that were copied */
+    unsigned int saved;
+} XrgShownKid;
+
+static XrgShownKid s_shownKids[XRG_SHOWN_KID_MAX];
+static int s_shownKidCount;
+static RgMatrix s_shownKidPool[XRG_SHOWN_KID_MAX][XRG_ACTOR_MAX_JOINT_ELEMENTS];
+
 static int _ShownFind(const XrgActor *pActor) {
     int i;
 
@@ -481,6 +497,63 @@ static int _ShownFind(const XrgActor *pActor) {
         }
     }
     return -1;
+}
+
+/* Whether the list holds the actor with its joint matrices copied. */
+static int _ShownHolds(const Actor *pXenoAct) {
+    int i;
+
+    for (i = 0; i < s_shownCount; i++) {
+        if (s_shown[i].actor->pXenoAct == pXenoAct && s_shown[i].saved != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Copies the joint matrices of the actors attached to a root that the list does not hold. */
+static void _ShownSaveKids(const Actor *pRoot) {
+    int c;
+
+    for (c = 0; c < pRoot->childCount; c++) {
+        Actor *pKid = pRoot->children[c];
+        SkeJointData *pJntData;
+        unsigned int count;
+        int k;
+
+        if (pKid == 0 || pKid->inUseId == 0 || pKid->jointMatrices == 0 || pKid->move == 0 || _ShownHolds(pKid)) {
+            continue;
+        }
+        for (k = 0; k < s_shownKidCount && s_shownKids[k].actor != pKid; k++) {
+        }
+        if (k < s_shownKidCount || s_shownKidCount >= XRG_SHOWN_KID_MAX) {
+            continue;
+        }
+        pJntData = pKid->move;
+        count = pJntData->numElement;
+        if (count > XRG_ACTOR_MAX_JOINT_ELEMENTS) {
+            count = XRG_ACTOR_MAX_JOINT_ELEMENTS;
+        }
+        memcpy(s_shownKidPool[k], pKid->jointMatrices, count * sizeof(RgMatrix));
+        s_shownKids[k].actor = pKid;
+        s_shownKids[k].matrices = pKid->jointMatrices;
+        s_shownKids[k].saved = count;
+        s_shownKidCount++;
+    }
+}
+
+/* Gives the attached actors the joint matrices that the logic produced. */
+static void _ShownGiveBackKids(void) {
+    int k;
+
+    for (k = 0; k < s_shownKidCount; k++) {
+        Actor *pKid = s_shownKids[k].actor;
+
+        if (pKid->inUseId != 0 && pKid->jointMatrices == s_shownKids[k].matrices) {
+            memcpy(pKid->jointMatrices, s_shownKidPool[k], s_shownKids[k].saved * sizeof(RgMatrix));
+        }
+    }
+    s_shownKidCount = 0;
 }
 
 static void _ShownRemove(int index) {
@@ -534,6 +607,13 @@ static void _ShownForget(XrgActor *pActor) {
 
     if (index >= 0) {
         _ShownRemove(index);
+    }
+    for (index = 0; index < s_shownKidCount; index++) {
+        if (s_shownKids[index].actor == pActor->pXenoAct) {
+            s_shownKids[index] = s_shownKids[--s_shownKidCount];
+            memcpy(s_shownKidPool[index], s_shownKidPool[s_shownKidCount], sizeof(s_shownKidPool[0]));
+            break;
+        }
     }
 }
 
@@ -639,6 +719,7 @@ void x1__PassTime(XrgActor *pActor, float dt) {
     XrgShown *shown;
     float step;
     float pieceDt;
+    float pieceSince;
     int continued = 0;
     const float frameTime = 1.0f / 30.0f;
 
@@ -676,11 +757,16 @@ void x1__PassTime(XrgActor *pActor, float dt) {
     /* The logic reads the pose of its whole logic frame, whatever part of it the picture shows:
      * the update produces it for a piece of the length one. */
     pieceDt = x1_Step.dt;
+    pieceSince = x1_StepSince;
     if (x1_RgShownTrack) {
         x1_Step.dt = 1.0f;
+        /* What follows the pose by the time gone by (swinging parts, the look) advances with the
+         * pictures, which pose the actor again for each of them. */
+        x1_StepSince = 0.0f;
     }
     x1_ACT_updateMotion(pXenoAct);
     x1_Step.dt = pieceDt;
+    x1_StepSince = pieceSince;
     _PoseAfterMotion(pActor, pXenoAct, pParent);
 }
 
@@ -692,6 +778,7 @@ void x1_XrgActorShownForget(XrgActor *pActor) {
 /* Forgets every actor: the loop that advanced them is left. */
 void x1_XrgActorShownClear(void) {
     s_shownCount = 0;
+    s_shownKidCount = 0;
     memset(s_shownPoolUsed, 0, sizeof(s_shownPoolUsed));
 }
 
@@ -702,6 +789,7 @@ void x1_XrgActorShownClear(void) {
 void x1_XrgActorShownGiveBack(void) {
     int i;
 
+    _ShownGiveBackKids();
     for (i = 0; i < s_shownCount; i++) {
         XrgShown *shown = &s_shown[i];
         Actor *pXenoAct = shown->actor->pXenoAct;
@@ -754,22 +842,7 @@ void x1_XrgActorShownPlace(void) {
         memcpy(s_shownPool[shown->pool], pXenoAct->jointMatrices, count * sizeof(RgMatrix));
         shown->saved = count;
     }
-    for (i = 0; i < s_shownCount; i++) {
-        Actor *pXenoAct = s_shown[i].actor->pXenoAct;
-
-        if (s_shown[i].serial == x1_RgShownSerial && s_shown[i].saved != 0 && pXenoAct->parent == 0) {
-            x1_ACT_stepMotionActor(pXenoAct, x1_RgShownReached);
-        }
-    }
-    x1_RgShownReplay = 1;
-    for (i = 0; i < s_shownCount; i++) {
-        XrgShown *shown = &s_shown[i];
-
-        if (shown->serial == x1_RgShownSerial && shown->saved != 0) {
-            _PoseAfterMotion(shown->actor, shown->actor->pXenoAct, shown->actor->parent);
-        }
-    }
-    x1_RgShownReplay = 0;
+    /* The roots take their places first: the poses are built on the transform of the actor. */
     for (i = 0; i < s_shownCount; i++) {
         XrgShown *shown = &s_shown[i];
 
@@ -782,6 +855,35 @@ void x1_XrgActorShownPlace(void) {
             pXenoAct->rotation.y = x1_RgShownBetweenAngle(shown->rotationFrom, shown->rotationTo);
         }
     }
+    for (i = 0; i < s_shownCount; i++) {
+        Actor *pXenoAct = s_shown[i].actor->pXenoAct;
+
+        if (s_shown[i].serial == x1_RgShownSerial && s_shown[i].saved != 0 && pXenoAct->parent == 0) {
+            _ShownSaveKids(pXenoAct);
+        }
+    }
+    for (i = 0; i < s_shownCount; i++) {
+        Actor *pXenoAct = s_shown[i].actor->pXenoAct;
+
+        if (s_shown[i].serial == x1_RgShownSerial && s_shown[i].saved != 0 && pXenoAct->parent == 0) {
+            /* The time since the pose of the picture before: the part of the logic frame on the
+             * picture that starts it, the length of the picture after. */
+            const float since = x1_StepSince;
+
+            x1_StepSince = x1_RgShownTick ? x1_RgShownReached : x1_StepFrameDt;
+            x1_ACT_stepMotionActor(pXenoAct, x1_RgShownReached);
+            x1_StepSince = since;
+        }
+    }
+    x1_RgShownReplay = 1;
+    for (i = 0; i < s_shownCount; i++) {
+        XrgShown *shown = &s_shown[i];
+
+        if (shown->serial == x1_RgShownSerial && shown->saved != 0) {
+            _PoseAfterMotion(shown->actor, shown->actor->pXenoAct, shown->actor->parent);
+        }
+    }
+    x1_RgShownReplay = 0;
 }
 
 RgFog *x1_s_pUseFog = 0;

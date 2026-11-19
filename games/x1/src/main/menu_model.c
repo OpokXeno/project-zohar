@@ -1427,6 +1427,8 @@ static float menuModelTransparencyFrom[MENU_MODEL_TASK_COUNT];
 /* The extra functions of the characters and formation pages (menu_para_pt_rate_get.c). */
 void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument);
 void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument);
+/* The extra function of the A.G.W.S. page (menu_agws_para_set.c). */
+void x1_MenuAgwsModelMain(MenuModelUnit *unit, void *context);
 
 /*
  * The motion update of a menu model's actor in a pass. A pass's picture shows a part of its
@@ -1464,6 +1466,9 @@ static void MenuModelDrawAgain(MenuModelUnit *unit) {
     if (unit->subWindow != 0) {
         MenuModelSubWindowApply(unit);
     }
+    /* The actor takes the control's pose again: the extra functions above moved the control to
+     * the part reached, and the pass's own copy is the one of its last moment. */
+    x1_MenuModelNavelMove(unit);
     logical = control->transparency;
     control->transparency = x1_StepBetweenF(menuModelTransparencyFrom[unit - menuModelRecords], logical, x1_StepDrawReached);
     {
@@ -1498,11 +1503,12 @@ static int tskMenuModelTaskMain(XglTaskPrefix *task) {
 
     unit = MenuModelRecord(task);
     if (x1_StepDrawRun) {
-        /* The models of the characters and formation pages are placed by their extra
+        /* The models of the characters, formation and A.G.W.S. pages are placed by their extra
          * functions, which in a draw run place them where the picture has reached and change
          * nothing else. The other pages' extra functions are logic alone and stay out. */
         if (unit->taskPhase == MENU_MODEL_PHASE_RUN &&
-            (unit->extFunc1 == x1_MenuCharModelMain || unit->extFunc1 == x1_MenuBattleModelMain)) {
+            (unit->extFunc1 == x1_MenuCharModelMain || unit->extFunc1 == x1_MenuBattleModelMain ||
+             unit->extFunc1 == x1_MenuAgwsModelMain)) {
             unit->extFunc1(unit, unit->extFunc2);
         }
         MenuModelDrawAgain(unit);

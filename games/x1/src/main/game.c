@@ -1333,6 +1333,7 @@ int x1_MapPartsShow(void);
 void x1_MapDoorPartsShow(void);
 void x1_DrillPartsShow(void);
 void x1_ElevatorShow(float reached);
+void x1_UwamonoPartsShow(void);
 extern float x1_MapPartsReached;
 static void GameCfPiece(void);
 
@@ -1342,6 +1343,7 @@ static void FieldMapPartsShow(void) {
         x1_MapDoorPartsShow();
         x1_DrillPartsShow();
         x1_ElevatorShow(x1_MapPartsReached);
+        x1_UwamonoPartsShow();
     }
 }
 /* The length of the piece that the field loop advanced last, 1 after a loop of whole frames. */

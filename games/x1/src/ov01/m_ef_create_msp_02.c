@@ -58,7 +58,16 @@ typedef struct MSP02Work {
     float twist[MSP02_TRAIL_SLOTS][MSP02_TRAIL_POINTS];
 } MSP02Work;
 
-_Static_assert(sizeof(MSP02Work) <= MEF_OBJ_WORK_BYTES, "the MSP02 work fits an effect object");
+/* The work area with the last trail slot that the latest logic step shifted out, which the pictures
+ * between two logic frames let fade away. */
+typedef struct MSP02Shown {
+    MSP02Work work;
+    unsigned short goneActive;
+    Vector4 gonePoints[MSP02_TRAIL_POINTS];
+    float goneTwist[MSP02_TRAIL_POINTS];
+} MSP02Shown;
+
+_Static_assert(sizeof(MSP02Shown) <= MEF_OBJ_WORK_BYTES, "the MSP02 work fits an effect object");
 
 const char x1_efMsp02DeCld01Text[16] = "de_cld01";
 
@@ -76,6 +85,7 @@ static void fnMSP02_PO000(void *self, void *workArea);
  */
 int x1_MEfCreate_MSP02(MEfObjRecord *self) {
     MSP02Work *effect = (MSP02Work *)&self->work;
+    MSP02Shown *shown = (MSP02Shown *)&self->work;
     SvImageParameter parameter;
     Vector4 targetPoint;
     Matrix4 actorMatrix;
@@ -103,6 +113,7 @@ int x1_MEfCreate_MSP02(MEfObjRecord *self) {
     memset(effect->active, 0, sizeof(effect->active));
     memset(effect->points, 0, sizeof(effect->points));
     memset(effect->twist, 0, sizeof(effect->twist));
+    shown->goneActive = 0;
 
     self->head.exec1st[0] = fnMSP02_PR000;
     self->head.exec1st[1] = fnMSP02_DM000;
@@ -118,6 +129,7 @@ int x1_MEfCreate_MSP02(MEfObjRecord *self) {
  */
 static void fnMSP02_PR000(void *self, void *workArea) {
     MSP02Work *effect = workArea;
+    MSP02Shown *shown = workArea;
     Vector4 work;
     Matrix4 matrix;
     Vector4 tip;
@@ -195,6 +207,13 @@ static void fnMSP02_PR000(void *self, void *workArea) {
         x1_MMathApplyMatrix(&effect->target, &matrix, &lead);
     }
 
+    /* The slot that the shift drops is kept for the pictures between this logic frame and the next. */
+    shown->goneActive = effect->active[MSP02_TRAIL_SLOTS - 1];
+    for (point = 0; point < MSP02_TRAIL_POINTS; point++) {
+        shown->gonePoints[point] = effect->points[MSP02_TRAIL_SLOTS - 1][point];
+        shown->goneTwist[point] = effect->twist[MSP02_TRAIL_SLOTS - 1][point];
+    }
+
     /* Shift the trail history down one slot, from the second-to-last slot to slot 0. */
     for (trail = MSP02_TRAIL_SLOTS - 2; trail >= 0; trail--) {
         effect->active[trail + 1] = effect->active[trail];
@@ -268,10 +287,12 @@ static const float sztbl_2_00A51750[10] = {
 /*
  * Draws the trail: one cloud square per point of every active slot, additively blended.
  * The six newest slots use the first cloud picture, the older ones the second. A square
- * with a corner outside the view is not drawn.
+ * with a corner outside the view is not drawn. The slot that the last logic step dropped fades
+ * out over the picture of the logic frame.
  */
 static void fnMSP02_DP000(void *self, void *workArea) {
     MSP02Work *effect = workArea;
+    MSP02Shown *shown = workArea;
     MEfGsPacket *pk = &effect->drawPacket;
     Vector4 verts[4];
     ZrImage *texture;
@@ -297,6 +318,14 @@ static void fnMSP02_DP000(void *self, void *workArea) {
                                    effect->twist[i][j]);
                 x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
+        }
+    }
+    if (reached < 1.0f && shown->goneActive != 0) {
+        x1_MEfShownTailColor(color, coltbl_1_00A516B0, MSP02_TRAIL_SLOTS - 1, reached);
+        for (j = 0; j < MSP02_TRAIL_POINTS; j++) {
+            x1_MEfMake4Vertex2(verts, &shown->gonePoints[j], sztbl_2_00A51750[MSP02_TRAIL_SLOTS - 1],
+                               shown->goneTwist[j]);
+            x1_MGsPutTexturedQuad(pk, effect->cloudTexture[1], color, verts);
         }
     }
     x1_MGsGPTerm(pk);

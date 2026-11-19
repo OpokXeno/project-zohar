@@ -865,6 +865,7 @@ void x1_eBattleWinMain(void *window);
 extern int x1_dataPadFrameMode(void);
 extern void x1_eBattleWinMainFrame(void *window, int input, int wrap_pressed, int pressed, int handle);
 extern int x1_eBattleWinFrameSelect(int input, int wrap_pressed);
+extern int x1_manListCancelFrame(void);
 
 /*
  * The list windows take their buttons once per drawn frame when the frame pads serve the menus
@@ -931,6 +932,10 @@ void x1_menuListFrame(void) {
     selection = x1_eBattleWinFrameSelect(pad->direction_repeated, pad->direction_pressed);
     pressed = pad->direction_pressed & ~PAD_DPAD_MASK;
     menuListSound(menuWinCurrent, selection, pressed);
+    /* A cancel alone closes the list at once, as the state machine's cancel branch does. */
+    if ((pressed & MENU_LIST_CHOICE) == PAD_CROSS && x1_manListCancelFrame()) {
+        pressed &= ~PAD_CROSS;
+    }
     menuListLatched |= pressed;
 }
 

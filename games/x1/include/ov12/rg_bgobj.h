@@ -39,6 +39,13 @@ typedef struct RgBgObj {
     float transparent;      /* 0x34 */
     float hardness;         /* 0x38: -1 for an unbreakable object */
     int notUseGeomLocal;    /* 0x3C */
+    /* The state of the logic frame before, for the pictures between two logic frames. */
+    unsigned int shownSerial; /* the logic frame that last recorded the two matrices */
+    int shownValid;
+    RgMatrix shownFrom;
+    RgMatrix shownTo;
+    float shownTransparentFrom;
+    float shownTransparentTo;
 } RgBgObj;
 
 /* Functions and data used by other translation units. */

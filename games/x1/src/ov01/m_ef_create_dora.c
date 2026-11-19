@@ -193,7 +193,10 @@ static const unsigned int coltbl_2_00A51840[4][4] = {
 /*
  * Draws the trail as strips, two sides per axis. Each vertex is offset across the trail,
  * transformed by its segment's rotation, and clipped against the screen. The two vertices
- * after a point outside the view close no triangle.
+ * after a point outside the view close no triangle. A picture between two logic frames draws
+ * the head of the ribbon the part of its last step that it reaches, from the point before it,
+ * and the tail end the same part of the way from the point that the step cut off. The points
+ * between are fixed in the world and carry their own roll angle, so they are those of the logic frame.
  */
 static void fnDORA_DP000(void *self, void *workArea) {
     DoraWork *state = workArea;
@@ -217,6 +220,11 @@ static void fnDORA_DP000(void *self, void *workArea) {
     memcpy(trail, state->trail, sizeof(trail));
     if (state->trail_active[0] != 0 && state->trail_active[1] != 0) {
         x1_MEfShownPoint(&trail[0], &state->trail[1], &state->trail[0], reached);
+    }
+    /* The entry after the last drawn one still holds the point that was the tail end before the step. */
+    if (state->trail_active[DORA_STRIP_SEGMENTS - 1] != 0 && state->trail_active[DORA_STRIP_SEGMENTS] != 0) {
+        x1_MEfShownPoint(&trail[DORA_STRIP_SEGMENTS - 1], &state->trail[DORA_STRIP_SEGMENTS],
+                         &state->trail[DORA_STRIP_SEGMENTS - 1], reached);
     }
     packet = &doraPacket;
     x1_MGsGPInit(packet, 0, 0);

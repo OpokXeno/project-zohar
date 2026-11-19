@@ -129,3 +129,15 @@ float x1_MEfShownTrailSize(const float *table, int slot, float reached) {
     }
     return table[slot - 1] + (table[slot] - table[slot - 1]) * reached;
 }
+
+/* The colour of a trail slot that the last logic step took out of the trail: the slot's own colour
+ * with its alpha faded out by `reached`, so a picture between two logic frames lets it fade away
+ * instead of vanishing. */
+void x1_MEfShownTailColor(unsigned int out[4], const unsigned int (*table)[4], int slot, float reached) {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        out[i] = table[slot][i];
+    }
+    out[3] = (unsigned int)((float)table[slot][3] * (1.0f - reached));
+}

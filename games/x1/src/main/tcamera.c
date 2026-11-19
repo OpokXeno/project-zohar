@@ -6,6 +6,8 @@
 #include "camera.h"
 #include "main/game_init_camera.h"
 #include "main/game_loop_state.h"
+#include "main/field_step.h"
+#include "main/game_camera.h"
 #include "main/nml_model_set.h"
 #include "main/spl.h"
 #include "main/xgl_2.h"
@@ -184,25 +186,51 @@ void x1_TCAMERA_transMPack2(TCamera *camera, void *source, float frame) {
 
 void x1_TCAMERA_viewMPack(TCamera *camera, void *source, float frame) {}
 
+/*
+ * The values that a script writes directly to a camera are shown along the logic frame when it
+ * moves them on every logic frame (x1_FieldStepScript). A step longer than these limits is a cut:
+ * a distance in world units, an angle in radians. A camera that the game's own camera code or
+ * another owner drives is left to them.
+ */
+#define CAMERA_MOVE_DISTANCE 2.0f
+#define CAMERA_MOVE_TURN 0.5f
+#define CAMERA_MOVE_FOV 0.35f
+
+static int cameraWritten(const TCamera *camera) {
+    const StudioCamera *studioCamera = (const StudioCamera *)camera;
+
+    return studioCamera->state != STUDIO_CAMERA_STATE_GAME && studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL;
+}
+
+static void cameraWillWrite(TCamera *camera, float *value, int count, int angles, float limit) {
+    if (cameraWritten(camera)) {
+        x1_FieldStepScript(value, count, angles, limit);
+    }
+}
+
 void x1_TCAMERA_setTranslate(TCamera *camera, float x, float y, float z) {
     Vector4 *translation = TCAMERA_TRANSLATION(camera);
 
+    cameraWillWrite(camera, &translation->x, 3, 0, CAMERA_MOVE_DISTANCE);
     translation->x = x;
     translation->y = y;
     translation->z = z;
 }
 
 void x1_TCAMERA_setFov(TCamera *camera, float degrees) {
+    cameraWillWrite(camera, &TCAMERA_FOV(camera), 1, 0, CAMERA_MOVE_FOV);
     TCAMERA_FOV(camera) = degrees / 180.0f * 3.1415927f;
 }
 
 void x1_TCAMERA_setRoll(TCamera *camera, float degrees) {
+    cameraWillWrite(camera, &TCAMERA_ROTATION(camera)->x, 3, 1, CAMERA_MOVE_TURN);
     TCAMERA_ROTATION(camera)->z = degrees / 180.0f * 3.1415927f;
 }
 
 void x1_TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees, float rollDegrees) {
     Vector4 *rotation = TCAMERA_ROTATION(camera);
 
+    cameraWillWrite(camera, &rotation->x, 3, 1, CAMERA_MOVE_TURN);
     rotation->x = pitchDegrees / 180.0f * 3.1415927f;
     rotation->y = yawDegrees / 180.0f * 3.1415927f;
     rotation->z = rollDegrees / 180.0f * 3.1415927f;
@@ -221,6 +249,7 @@ void x1_TCAMERA_setView(TCamera *camera, float x, float y, float z) {
 
     translation = TCAMERA_TRANSLATION(camera);
     rotation = TCAMERA_ROTATION(camera);
+    cameraWillWrite(camera, &rotation->x, 3, 1, CAMERA_MOVE_TURN);
     home[0] = x;
     home[1] = y;
     home[2] = z;
@@ -478,14 +507,139 @@ static void TCameraChannels(int cameraIndex, TCamera *camera, int tick) {
     }
 }
 
-/* Sets the fog of the active camera from its definition. */
-static void TCameraFog(const StudioCamera *studioCamera) {
+/*
+ * The fog of a camera definition is applied to the models on every piece and read by nothing
+ * else, so the picture can show it along the logic frame without touching the definition. A
+ * fog that a script writes on two logic frames in a row, switched on before and after (a zero
+ * distance is off), by a step that is a fraction of its values, is shown from the values the
+ * previous logic frame applied to the values of this one. Anything else shows at once.
+ */
+#define FOG_VALUES 8 /* the four parameters, then the four colour components */
+#define FOG_SLIDE_RATIO 0.25f
+#define FOG_SLIDE_COLOR 64.0f
+
+typedef struct {
+    int written;
+    uint64_t written_frame;
+    int written_before; /* the logic frame before the last write was written on too */
+    int applied;        /* last holds what a logic frame applied */
+    uint64_t applied_frame;
+    int decided;
+    uint64_t decided_frame;
+    int slide;
+    float last[FOG_VALUES];
+    float before[FOG_VALUES];
+} FogWork;
+
+static FogWork fogWork[CF_CAMERA_COUNT];
+
+/* A script wrote the fog of one camera definition, or of all of them with a negative index. */
+void x1_TCAMERA_fogWritten(int index) {
+    int first = index < 0 ? 0 : index;
+    int last = index < 0 ? CF_CAMERA_COUNT : index + 1;
+    uint64_t frame = x1_xglStepLogicFrame();
+    int i;
+
+    if (last > CF_CAMERA_COUNT) {
+        last = CF_CAMERA_COUNT;
+    }
+    for (i = first; i < last; i++) {
+        FogWork *work = &fogWork[i];
+
+        if (work->written && work->written_frame == frame) {
+            continue;
+        }
+        work->written_before = work->written && work->written_frame + 1 == frame;
+        work->written = 1;
+        work->written_frame = frame;
+    }
+}
+
+static void fogRead(float values[FOG_VALUES], const CfCameraDefinition *definition) {
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        values[i] = definition->fog_parameters[i];
+    }
+    values[4] = definition->fog_color.x;
+    values[5] = definition->fog_color.y;
+    values[6] = definition->fog_color.z;
+    values[7] = definition->fog_color.w;
+}
+
+/* Decides on the piece that starts a logic frame whether the fog slides along it. */
+static void fogDecide(FogWork *work, const float now[FOG_VALUES], uint64_t frame) {
+    int on = now[0] != 0.0f && now[1] != 0.0f;
+    int i;
+
+    work->decided = 1;
+    work->decided_frame = frame;
+    work->slide = 0;
+    if (on && work->applied && work->applied_frame + 1 == frame && work->written && work->written_frame == frame &&
+        work->written_before && work->last[0] != 0.0f && work->last[1] != 0.0f) {
+        work->slide = 1;
+        for (i = 0; i < FOG_VALUES; i++) {
+            float step = now[i] - work->last[i];
+            float size = now[i] < 0.0f ? -now[i] : now[i];
+            float old = work->last[i] < 0.0f ? -work->last[i] : work->last[i];
+
+            if (step < 0.0f) {
+                step = -step;
+            }
+            if (old > size) {
+                size = old;
+            }
+            if (i < 4 ? step > size * FOG_SLIDE_RATIO : step > FOG_SLIDE_COLOR) {
+                work->slide = 0;
+            }
+        }
+    }
+    for (i = 0; i < FOG_VALUES; i++) {
+        work->before[i] = work->last[i];
+        work->last[i] = now[i];
+    }
+    work->applied = 1;
+    work->applied_frame = frame;
+}
+
+/* Sets the fog of the active camera from its definition, at the part of the logic frame that the
+ * piece reaches. */
+static void TCameraFog(const StudioCamera *studioCamera, int tick) {
     if (studioCamera->active != 0) {
-        float *fog = x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_parameters;
+        int index = x1_GameLoopState.active_camera;
+        CfCameraDefinition *definition = &x1_CfCameraDefine[index];
+        float *fog = definition->fog_parameters;
 
         if (fog[0] != 0.0f && fog[1] != 0.0f) {
+            float reached = x1_StepPhase + x1_Step.dt;
+            FogWork *work = index >= 0 && index < CF_CAMERA_COUNT ? &fogWork[index] : 0;
+
+            if (work != 0 && tick) {
+                float now[FOG_VALUES];
+
+                fogRead(now, definition);
+                fogDecide(work, now, x1_xglStepLogicFrame());
+            }
+            if (work != 0 && work->slide && work->decided_frame == x1_xglStepLogicFrame() && reached < 1.0f) {
+                float shown[FOG_VALUES];
+                float now[FOG_VALUES];
+                Vector4 color;
+                int i;
+
+                fogRead(now, definition);
+                for (i = 0; i < FOG_VALUES; i++) {
+                    shown[i] = work->before[i] + (now[i] - work->before[i]) * reached;
+                }
+                color.x = shown[4];
+                color.y = shown[5];
+                color.z = shown[6];
+                color.w = shown[7];
+                x1_nmlModelSetGlobalFogDist(shown[0], shown[1], shown[2], shown[3]);
+                x1_nmlModelSetGlobalFogCol(&color);
+                return;
+            }
             x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
-            x1_nmlModelSetGlobalFogCol(&x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_color);
+            x1_nmlModelSetGlobalFogCol(&definition->fog_color);
         }
     }
 }
@@ -523,7 +677,7 @@ void x1_TCAMERA_update(void) {
         if (studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL) {
             TCameraChannels(cameraIndex, (TCamera *)studioCamera, 1);
         }
-        TCameraFog(studioCamera);
+        TCameraFog(studioCamera, 1);
     }
 }
 
@@ -542,7 +696,7 @@ void x1_TCAMERA_piece(void) {
         if (studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL) {
             TCameraChannels(cameraIndex, (TCamera *)studioCamera, 0);
         }
-        TCameraFog(studioCamera);
+        TCameraFog(studioCamera, 0);
     }
 }
 

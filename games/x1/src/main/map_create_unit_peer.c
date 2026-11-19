@@ -930,3 +930,29 @@ int x1_MapPartsShow(void) {
     x1_xglMatrixStackPop(1);
     return 1;
 }
+
+/*
+ * Writes the part matrix of one unit of the first parts kind from the transform it has now, which
+ * the picture shows between two logic frames. The unit's own update writes the logical part
+ * again on its next logic frame. A unit that keeps the translation row of its part at its
+ * position (the map objects of the uwamono units, whose basis is the part matrix itself) gets
+ * the row from the shown position too. Nothing is written for a unit that has no part to show.
+ */
+void x1_MapPartsShowUnit(MapUnitRecord *unit) {
+    Matrix4 *matrices;
+    int partCount = 0;
+
+    matrices = mapPartMatrices(&partCount);
+    if (matrices == 0 || unit->serial < 0 || (unit->flags & MAP_PARTS_SUSPENDED) != 0 || unit->resourceModel != 0 ||
+        unit->partIndex < 0 || unit->partIndex >= partCount) {
+        return;
+    }
+    x1_xglMatrixStackPush();
+    partsSequenceMatrix(unit, matrices, partCount);
+    x1_xglMatrixStackPop(1);
+    if (unit->basis == matrices[unit->partIndex]) {
+        unit->basis[3][0] = unit->position.x;
+        unit->basis[3][1] = unit->position.y;
+        unit->basis[3][2] = unit->position.z;
+    }
+}

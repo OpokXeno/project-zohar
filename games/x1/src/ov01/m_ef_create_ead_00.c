@@ -124,8 +124,8 @@ static const unsigned int coltbl_0_00A437B0[3][4] = {
  * EAD00_SEGMENTS pairs of points, additively blended. The color fades along the length and,
  * in the final frames, out entirely. A point outside the view and the two after it close no
  * triangle. A picture between two logic frames turns the ribbons on by the part of the step that
- * it reaches and places the beams along their last step. The fade out keeps the value of the
- * logic frame.
+ * it reaches and places the beams along their last step. The fade out steps down once per logic
+ * frame and is shown between its value before the step and after it.
  */
 static void fnEAD00_DP000(void *self, void *workArea) {
     EAD00ProcessWork *state = workArea;
@@ -198,8 +198,20 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                     alpha[1] = tail < 0 ? 0 : tail;
                 }
                 if (stepFrame >= EAD00_FADE_START) {
-                    alpha[0] = alpha[0] * (70 - stepFrame) / 8;
-                    alpha[1] = alpha[1] * (70 - stepFrame) / 8;
+                    if (back > 0.0f) {
+                        /* The fade steps down by one eighth per logic frame, from full strength where
+                         * it began: a picture shows the part of the step that it reaches. */
+                        float level = (float)(70 - stepFrame) + back;
+
+                        if (level > 8.0f) {
+                            level = 8.0f;
+                        }
+                        alpha[0] = (unsigned int)((float)alpha[0] * level / 8.0f);
+                        alpha[1] = (unsigned int)((float)alpha[1] * level / 8.0f);
+                    } else {
+                        alpha[0] = alpha[0] * (70 - stepFrame) / 8;
+                        alpha[1] = alpha[1] * (70 - stepFrame) / 8;
+                    }
                 }
                 QuadwordCopyT0(&angles, angle);
                 angles.z = ray_angle + (float)segment * 0.5235988f;

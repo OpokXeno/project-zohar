@@ -713,6 +713,7 @@ void x1_MainMenu(void) {
     void *light;
     MenuModelUnit **out;
     int index;
+    int left_inside_frame = 0;
 
     x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
@@ -825,6 +826,7 @@ void x1_MainMenu(void) {
         }
         if (x1_UmnSimulationNo) {
             x1_ChangeTopLevel(MENU_LEVEL_QUIT);
+            left_inside_frame = 1;
             break;
         }
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
@@ -841,6 +843,22 @@ void x1_MainMenu(void) {
         x1_xglFontDebugHex(0, 0x20, x1_MenuWork.sub_selection, 2);
         x1_xglFontDebugHex(0, 0x28, x1_MenuWork.menu_state[3], 2);
         x1_StepPassEnd(&menuPass);
+    }
+    /* A pass that ran ahead for a press took a logic frame that had not begun, and the frame
+     * that ended it was a part of the one before. At the original rate the closing pass sleeps
+     * its own whole logic frame, so the field resumes after the logic frame that the pass
+     * stood for. The frames up to the start of that logic frame go by with the last picture
+     * shown again, and the field then resumes with the same logic frame as at 30. */
+    while (!left_inside_frame && menuPass.owed < 0 && zstep_active()) {
+        ZstepPiece pieces[2];
+        int count = x1_xglStepPieces(pieces);
+
+        if (pieces[count - 1].tick) {
+            menuPass.owed++;
+        }
+        x1_StepDrawTick = pieces[count - 1].tick;
+        x1_xglRenderRepeat = 1;
+        x1_xglSleepFrame();
     }
     x1_StepPassLeave(&menuPass);
     /* Tear down the menu tasks and textures. */

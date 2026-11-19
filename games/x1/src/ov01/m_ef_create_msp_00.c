@@ -21,7 +21,8 @@
  * starts from (spawn_context2, command_flag), the offset from that point (position), the
  * target actor and its point (spawn_context1, command_type), the model and its texture set
  * (primary_image_data, secondary_image_data) and the two textures of the trail (image
- * pairs 0 and 1).
+ * pairs 0 and 1). The packet of the drawing pass is a local of that pass, which empties it first
+ * and draws it last.
  */
 typedef struct MSP00Work {
     MEfCreateParam request;
@@ -32,13 +33,21 @@ typedef struct MSP00Work {
     Vector4 velocity;
     Vector4 previousPosition;
     Vector4 angles;
-    MEfGsPacket drawPacket;
     short active[MSP00_TRAIL_SLOTS];
     Vector4 points[MSP00_TRAIL_SLOTS][MSP00_TRAIL_POINTS];
     float twist[MSP00_TRAIL_SLOTS][MSP00_TRAIL_POINTS];
 } MSP00Work;
 
-_Static_assert(sizeof(MSP00Work) <= MEF_OBJ_WORK_BYTES, "the MSP00 work fits an effect object");
+/* The work area with the last trail slot that the latest logic step shifted out, which the pictures
+ * between two logic frames let fade away. */
+typedef struct MSP00Shown {
+    MSP00Work work;
+    short goneActive;
+    Vector4 gonePoints[MSP00_TRAIL_POINTS];
+    float goneTwist[MSP00_TRAIL_POINTS];
+} MSP00Shown;
+
+_Static_assert(sizeof(MSP00Shown) <= MEF_OBJ_WORK_BYTES, "the MSP00 work fits an effect object");
 
 static void fnMSP00_PR000(void *self, void *workArea);
 static void fnMSP00_DM000(void *self, void *workArea);
@@ -52,6 +61,7 @@ static void fnMSP00_PO000(void *self, void *workArea);
  */
 int x1_MEfCreate_MSP00(MEfObjRecord *self) {
     MSP00Work *effect = (MSP00Work *)&self->work;
+    MSP00Shown *shown = (MSP00Shown *)&self->work;
     Vector4 targetPoint;
     Matrix4 actorMatrix;
 
@@ -64,10 +74,10 @@ int x1_MEfCreate_MSP00(MEfObjRecord *self) {
     QuadwordCopy(&effect->previousPosition, &effect->spawnPoint);
     x1_MMathSubVectorDivS(&effect->velocity, &effect->circumPoint, &effect->spawnPoint, (float)MSP00_FLIGHT_FRAMES);
     x1_MEfCalcAngle(&effect->angles, &effect->circumPoint, &effect->spawnPoint);
-    x1_MGsGPInit(&effect->drawPacket, 0, 0);
     memset(effect->active, 0, sizeof(effect->active));
     memset(effect->points, 0, sizeof(effect->points));
     memset(effect->twist, 0, sizeof(effect->twist));
+    shown->goneActive = 0;
 
     self->head.exec1st[0] = fnMSP00_PR000;
     self->head.exec1st[1] = fnMSP00_DM000;
@@ -83,6 +93,7 @@ int x1_MEfCreate_MSP00(MEfObjRecord *self) {
  */
 static void fnMSP00_PR000(void *self, void *workArea) {
     MSP00Work *effect = workArea;
+    MSP00Shown *shown = workArea;
     Vector4 spray;
     Matrix4 matrix;
     int slot;
@@ -94,6 +105,13 @@ static void fnMSP00_PR000(void *self, void *workArea) {
         /* position.xyz += velocity.xyz, leaving position.w alone. */
         effect->position = x1_vec_add_xyz(effect->position, effect->velocity);
         effect->angles.z += 0.5235988f;
+    }
+
+    /* The slot that the shift drops is kept for the pictures between this logic frame and the next. */
+    shown->goneActive = effect->active[MSP00_TRAIL_SLOTS - 1];
+    for (point = 0; point < MSP00_TRAIL_POINTS; point++) {
+        shown->gonePoints[point] = effect->points[MSP00_TRAIL_SLOTS - 1][point];
+        shown->goneTwist[point] = effect->twist[MSP00_TRAIL_SLOTS - 1][point];
     }
 
     /* Shift the trail history down one slot, copying each slot's points and twist. */
@@ -166,11 +184,14 @@ static const float sztbl_2_00A51430[10] = {
 /*
  * Draws the trail: one textured square per point of every active slot, additively blended.
  * The two textures alternate between neighbouring points and slots. A square with a corner
- * outside the view is not drawn.
+ * outside the view is not drawn. The slot that the last logic step dropped fades out over the
+ * picture of the logic frame.
  */
 static void fnMSP00_DP000(void *self, void *workArea) {
     MSP00Work *effect = workArea;
-    MEfGsPacket *pk = &effect->drawPacket;
+    MSP00Shown *shown = workArea;
+    MEfGsPacket drawPacket = {0};
+    MEfGsPacket *pk = &drawPacket;
     ZrImage *textures[2];
     Vector4 verts[4];
     Vector4 point;
@@ -197,6 +218,14 @@ static void fnMSP00_DP000(void *self, void *workArea) {
                                    effect->twist[i][j]);
                 x1_MGsPutTexturedQuad(pk, textures[(j ^ i) & 1], color, verts);
             }
+        }
+    }
+    if (reached < 1.0f && shown->goneActive != 0) {
+        x1_MEfShownTailColor(color, coltbl_1_00A51390, MSP00_TRAIL_SLOTS - 1, reached);
+        for (j = 0; j < MSP00_TRAIL_POINTS; j++) {
+            x1_MEfMake4Vertex2(verts, &shown->gonePoints[j], sztbl_2_00A51430[MSP00_TRAIL_SLOTS - 1],
+                               shown->goneTwist[j]);
+            x1_MGsPutTexturedQuad(pk, textures[(j ^ (MSP00_TRAIL_SLOTS - 1)) & 1], color, verts);
         }
     }
     x1_MGsGPTerm(pk);

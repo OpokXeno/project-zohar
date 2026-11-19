@@ -7,6 +7,7 @@
 #include "ov12/rg_bgobj.h"
 #include "ov12/rg_debug_flags.h"
 #include "ov12/rg_geom_tray.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/create_rg.h"
 
@@ -54,6 +55,8 @@ static void _InitRgBgObj(RgBgObj *pObj, RgDispModel *dispModel, RgGeom *geomTray
     pObj->transparent = -1.0f;
     pObj->notUseGeomLocal = 0;
     pObj->hardness = -1.0f;
+    pObj->shownSerial = 0;
+    pObj->shownValid = 0;
     if (geomTray != 0) {
         x1_RgGeomSetParent(geomTray, pObj);
     }
@@ -126,6 +129,79 @@ static void x1__PassTime(RgChar *pChar, float deltaTime) {
     pObj->hideState = hideState;
 }
 
+/* A move of the object's matrix further than this in one logic frame was a placement. */
+#define RG_BGOBJ_SHOWN_JUMP 10.0f
+
+/*
+ * Records the matrix and the transparency that the logic frame left, with those of the logic frame
+ * before, and gives the matrix for the part of the logic frame that the picture reaches: the
+ * position on the line between the two, each axis turned between its two directions.
+ */
+static void _ShownLocal(RgBgObj *pObj, RgMatrix local, float *pTransparent) {
+    int i;
+    int axis;
+    float reached = x1_RgShownReached;
+
+    if (pObj->shownSerial != x1_RgShownSerial || !pObj->shownValid) {
+        if (pObj->shownValid && pObj->shownSerial + 1 == x1_RgShownSerial) {
+            __builtin_memcpy(pObj->shownFrom, pObj->shownTo, sizeof(RgMatrix));
+            pObj->shownTransparentFrom = pObj->shownTransparentTo;
+        } else {
+            __builtin_memcpy(pObj->shownFrom, local, sizeof(RgMatrix));
+            pObj->shownTransparentFrom = *pTransparent;
+        }
+        __builtin_memcpy(pObj->shownTo, local, sizeof(RgMatrix));
+        pObj->shownTransparentTo = *pTransparent;
+        pObj->shownSerial = x1_RgShownSerial;
+        pObj->shownValid = 1;
+        {
+            float dx = pObj->shownTo[12] - pObj->shownFrom[12];
+            float dy = pObj->shownTo[13] - pObj->shownFrom[13];
+            float dz = pObj->shownTo[14] - pObj->shownFrom[14];
+
+            if (dx * dx + dy * dy + dz * dz > RG_BGOBJ_SHOWN_JUMP * RG_BGOBJ_SHOWN_JUMP) {
+                __builtin_memcpy(pObj->shownFrom, local, sizeof(RgMatrix));
+            }
+        }
+    }
+    if (reached >= 1.0f || __builtin_memcmp(pObj->shownFrom, pObj->shownTo, sizeof(RgMatrix)) == 0) {
+        return;
+    }
+    for (i = 12; i < 15; i++) {
+        local[i] = pObj->shownFrom[i] + (pObj->shownTo[i] - pObj->shownFrom[i]) * reached;
+    }
+    for (axis = 0; axis < 12; axis += 4) {
+        float a[3];
+        float b[3];
+        float m[3];
+        float lenA;
+        float lenB;
+        float lenM;
+        float len;
+
+        for (i = 0; i < 3; i++) {
+            a[i] = pObj->shownFrom[axis + i];
+            b[i] = pObj->shownTo[axis + i];
+            m[i] = a[i] + (b[i] - a[i]) * reached;
+        }
+        lenA = __builtin_sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+        lenB = __builtin_sqrtf(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+        lenM = __builtin_sqrtf(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+        len = lenA + (lenB - lenA) * reached;
+        if (lenM > 0.0f) {
+            for (i = 0; i < 3; i++) {
+                m[i] = m[i] * (len / lenM);
+            }
+        }
+        for (i = 0; i < 3; i++) {
+            local[axis + i] = m[i];
+        }
+    }
+    if (pObj->shownTransparentFrom >= 0.0f && pObj->shownTransparentTo >= 0.0f) {
+        *pTransparent = x1_RgShownBetween(pObj->shownTransparentFrom, pObj->shownTransparentTo);
+    }
+}
+
 /*
  * Draws the object's display model unless it is hidden. The draw is gated by
  * InstanceOfRgDebugFlags()->flags[1], which _InitRgDebugFlags enables by default
@@ -150,8 +226,11 @@ static void _Draw(RgChar *pChar) {
                 } else {
                     x1_RgGeomTrayGetLocal(pObj->geomTray, local);
                 }
-                x1_RgDispModelSetLocal(dispModel, local);
                 transparent = pObj->transparent;
+                if (x1_RgShownTrack) {
+                    _ShownLocal(pObj, local, &transparent);
+                }
+                x1_RgDispModelSetLocal(dispModel, local);
                 if (transparent >= 0.0f) {
                     x1_RgDispModelSetTransparent(dispModel, transparent);
                 }

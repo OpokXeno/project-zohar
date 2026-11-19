@@ -233,8 +233,9 @@ static void solbPoint(MGsVertex *vertex, const Vector4 *point) {
  * Draw-packet callback: two ribbon passes (the ribbon spread across x, then across y), six
  * fibre passes wound around the trail and two fibre passes at random angles, all additively
  * blended. The entries fade with the age they were made at. A picture between two logic frames
- * draws the head of the ribbon the part of its last step that it reaches and winds the fibres
- * as far on as the entries have aged. The packet lives for one drawing
+ * draws the head of the ribbon the part of its last step that it reaches, the tail end the same part
+ * of the way from the point that the step cut off, and winds the fibres as far on as the entries
+ * have aged. The points between are fixed in the world and keep the age they were made at. The packet lives for one drawing
  * pass only, so it is a local of the pass rather than a member of the work area, which it
  * would not fit beside the trail on the host.
  */
@@ -261,6 +262,11 @@ static void fnSOLB_DP000(void *self, void *workArea) {
     memcpy(trail, state->trail, sizeof(trail));
     if (state->active[0] != 0 && state->active[1] != 0) {
         x1_MEfShownPoint(&trail[0], &state->trail[1], &state->trail[0], reached);
+    }
+    /* The entry after the last drawn one still holds the point that was the tail end before the step. */
+    if (state->active[SOLB_TRAIL_DRAWN - 1] != 0 && state->active[SOLB_TRAIL_DRAWN] != 0) {
+        x1_MEfShownPoint(&trail[SOLB_TRAIL_DRAWN - 1], &state->trail[SOLB_TRAIL_DRAWN],
+                         &state->trail[SOLB_TRAIL_DRAWN - 1], reached);
     }
     memset(&packetStore, 0, sizeof(packetStore));
     memset(vertices, 0, sizeof(vertices));

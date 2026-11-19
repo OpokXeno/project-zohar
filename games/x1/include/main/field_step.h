@@ -32,6 +32,13 @@ void x1_FieldStepTick(void);
 void x1_FieldStepShow(void);
 void x1_FieldStepPiece(void);
 
+/* Called before a script writes count floats at value (a camera's translation, a light's colour):
+ * with the pieces of a frame running, a value that scripts write on two logic frames in a row by
+ * a step of at most limit is shown along the logic frame, any other write is a cut. angles is
+ * nonzero when the components are angles. The logical value is given back when the next logic
+ * frame starts. */
+void x1_FieldStepScript(float *value, int count, int angles, float limit);
+
 /* Names the movie layer's alpha as a value that scripts set and the picture shows along the
  * logic frame. */
 void x1_FieldStepMovieAlpha(char *alpha);

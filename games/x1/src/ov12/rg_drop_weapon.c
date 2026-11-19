@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_drop_weapon.h"
+#include "ov12/rg_get_frame_time.h"
 
 /* Transparency a dropped weapon loses each tick. */
 #define RG_DROP_WEAPON_FADE_STEP 0.15f
@@ -35,6 +36,10 @@ static void x1__PassTime(RgChar *pChar, float deltaTime) {
             return;
         }
         {
+            if (x1_RgShownTrack && pDrop->shownSerial != x1_RgShownSerial) {
+                pDrop->transparencyBefore = pDrop->transparency < 0.0f ? 0.0f : (pDrop->transparency > 1.0f ? 1.0f : pDrop->transparency);
+                pDrop->shownSerial = x1_RgShownSerial;
+            }
             transparency = pDrop->transparency - RG_DROP_WEAPON_FADE_STEP;
             pDrop->transparency = transparency;
             clampedTransparency = 0.0f;
@@ -69,6 +74,13 @@ static void x1__Disp(RgDropWeapon *pDrop) {
     if (pDrop->hidden == 0) {
         x1_actor = pDrop->x1_actor;
         if (x1_actor != 0) {
+            /* A picture between two logic frames shows the fade on its way from the factor before. */
+            if (x1_RgShownTrack && x1_RgShownReached < 1.0f && pDrop->shownSerial == x1_RgShownSerial &&
+                !(pDrop->transparency < 0.0f)) {
+                float after = pDrop->transparency > 1.0f ? 1.0f : pDrop->transparency;
+
+                x1_XrgActorSetTransparent(x1_actor, x1_RgShownBetween(pDrop->transparencyBefore, after));
+            }
             /*
              * The original calls XrgActorDraw with jal and returns through
              * the epilogue, not a sibling jump. The compiler keeps the call
@@ -104,6 +116,8 @@ static void _InitDrop(RgDropWeapon *pDrop, XrgActor *x1_actor) {
     pDrop->hidden = 0;
     pDrop->x1_actor = x1_actor;
     pDrop->transparency = 1.0f;
+    pDrop->shownSerial = 0;
+    pDrop->transparencyBefore = 1.0f;
 }
 
 RgDropWeapon *x1_CreateRgDropWeapon(XrgActor *x1_actor) {

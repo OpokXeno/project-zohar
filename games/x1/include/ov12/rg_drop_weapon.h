@@ -17,7 +17,8 @@ typedef struct RgDropWeapon {
     int hidden;         /* 0x1C: set once the actor is gone; the character frees itself next tick */
     XrgActor *x1_actor;    /* 0x20 */
     float transparency; /* 0x24: fade factor passed to XrgActorSetTransparent */
-    unsigned char unmodeled_28[0x30 - 0x28];
+    unsigned int shownSerial; /* 0x28: the logic frame that last recorded transparencyBefore */
+    float transparencyBefore; /* 0x2C: the factor of the logic frame before, as drawn */
 } RgDropWeapon;
 
 /* Functions and data used by other translation units. */

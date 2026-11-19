@@ -154,11 +154,14 @@ static MCamParameterStorage camParams;
  * picture at the end of that logic frame shows where they got. A picture inside the logic frame
  * shows each move that ran in it at its fraction of that step (MCamShow): the elapsed count
  * less one plus the part of the logic frame reached, so the last step of a move that ended
- * also shows its way. The shake keeps its value for the whole logic frame. What the logic reads
+ * also shows its way. A sine shake moves its offset in a straight line from the value before the
+ * step to the value after it, a square shake (no phase step) flips at the step. What the logic reads
  * (camParams) stays the logic's: the shown values go to the studio camera only.
  */
 enum { CAM_SHOWN_COORD, CAM_SHOWN_TARGET, CAM_SHOWN_BANK, CAM_SHOWN_PERS, CAM_SHOWN_COUNT };
 static uint64_t camMoveFrame[CAM_SHOWN_COUNT]; /* the logic frame each move last ran in, plus one */
+static float camShakePrev;                     /* the shake offset before the last shake step */
+static uint64_t camShakeFrame;                 /* the logic frame the shake last stepped in, plus one */
 static int camOutputValid;                     /* camOutput holds the output of the last MCamExec */
 static struct {
     DoublewordVector4 position;
@@ -276,6 +279,7 @@ int x1_MCamTakeControl(void) {
     sysCam = x1_xglStudioGetCamera2(0);
     camOutputValid = 0;
     memset(camMoveFrame, 0, sizeof(camMoveFrame));
+    camShakeFrame = 0;
     saved = &sysCamBuff;
     memcpy(&sysCamBuff, sysCam, sizeof(sysCamBuff));
     x1_xglCameraInit(sysCam);
@@ -429,6 +433,7 @@ void x1_MCamShake(unsigned int mode, unsigned int amplitude, unsigned int phaseS
 
     /* CAM_DEG_TO_RAD is pi/180 (degrees to radians) and 0.5f halves the result;
      * 1.5707964f is pi/2, divided by phaseStep to give the per-frame phase step. */
+    camShakeFrame = 0;
     shake->mode = mode;
     shake->amplitude = (float)amplitude * CAM_DEG_TO_RAD * 0.5f;
     shake->decayStep = 0.0f;
@@ -627,6 +632,8 @@ static void MCamExec_Control(void) {
         camParams.perspectiveStart = camParams.perspectiveMove.current;
     }
     if (camFlags & (1 << CAM_SHAKE_BIT)) {
+        camShakePrev = camParams.shake.offset;
+        camShakeFrame = frame;
         MCamShakeProc();
     }
 }
@@ -933,6 +940,9 @@ void x1_MCamShow(float reached) {
         float ratio = MCamShownRatio(state->mode, state->elapsed, state->duration, reached);
 
         camParams.perspectiveStart = state->x1_start + (state->end - state->x1_start) * ratio;
+    }
+    if (camShakeFrame == frame && (camFlags & (1 << CAM_SHAKE_BIT)) && camParams.shake.phaseStep != 0.0f) {
+        camParams.shake.offset = camShakePrev + (camParams.shake.offset - camShakePrev) * reached;
     }
     MCamExec_SetParams();
     camParams = logic;

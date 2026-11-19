@@ -18,6 +18,7 @@
 #include "ov12/rg_filesys.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_select_robot.h"
+#include "main/xgl_thread.h"
 #include "ov12/xrg_actor.h"
 #include "ov12/xrg_rand_int.h"
 #include "x1_xrg_models.h"
@@ -697,12 +698,25 @@ static void _JobAct(RgSelectRobot *pCont, float deltaTime) {
                 _ActivateAct(pCont);
             }
         } else {
+            if (x1_RgShownTrack) {
+                /* The logic gets its transparency back from the pictures between logic frames. */
+                if (pCont->fadePlaced) {
+                    x1_actor->drawEnv.transparency = pCont->fadeTo;
+                    pCont->fadePlaced = 0;
+                }
+                pCont->fadeFrom = x1_actor->drawEnv.transparency;
+            }
             timer = x1_actor->drawEnv.transparency + SELECT_ROBOT_FADE_STEP;
             if (1.0f < timer) {
                 x1_actor->drawEnv.flags &= ~1u;
                 timer = 1.0f;
             }
             x1_actor->drawEnv.transparency = timer;
+            if (x1_RgShownTrack) {
+                pCont->fadeActor = x1_actor;
+                pCont->fadeTo = timer;
+                pCont->fadeSerial = x1_RgShownSerial;
+            }
             _ActorPosUpdate(pCont);
         }
         break;
@@ -710,6 +724,7 @@ static void _JobAct(RgSelectRobot *pCont, float deltaTime) {
     case RG_SELECT_ROBOT_STATE_DISPOSING: {
         Actor *x1_actor = pCont->x1_actor;
         if (x1_actor != 0) {
+            pCont->fadePlaced = 0;
             if (pCont->disposeCounter-- <= 0) {
                 x1_ACT_dispose(x1_actor);
                 pCont->x1_actor = 0;
@@ -893,7 +908,26 @@ static void _ShownPlaceAct(RgSelectRobot *pCont) {
     x1_actor->rotation.y = x1_RgShownBetweenAngle(pCont->actorFrom[3], pCont->actorTo[3]);
     /* The pose of the part of the logic frame that the picture shows, on the frame that starts
      * the logic frame too. */
-    x1_ACT_stepMotionActor(x1_actor, x1_RgShownReached);
+    {
+        const float since = x1_StepSince;
+
+        x1_StepSince = x1_RgShownTick ? x1_RgShownReached : x1_StepFrameDt;
+        x1_ACT_stepMotionActor(x1_actor, x1_RgShownReached);
+        x1_StepSince = since;
+    }
+}
+
+/* Shows the fade-in of the actor of a robot or weapon for the part of the logic frame that the
+ * picture reaches. The logic gets its transparency back before its next step. */
+static void _ShownPlaceFade(RgSelectRobot *pCont) {
+    Actor *x1_actor = pCont->x1_actor;
+
+    if ((x1_RgShownReached >= 1.0f && x1_RgShownTick) || x1_actor == 0 || pCont->fadeActor != x1_actor ||
+        pCont->fadeSerial != x1_RgShownSerial || pCont->state != RG_SELECT_ROBOT_STATE_ACTIVE) {
+        return;
+    }
+    x1_actor->drawEnv.transparency = x1_RgShownBetween(pCont->fadeFrom, pCont->fadeTo);
+    pCont->fadePlaced = 1;
 }
 
 void x1_RgSelectRobotDisp(RgSelectRobot *pCont) {
@@ -910,6 +944,14 @@ void x1_RgSelectRobotDisp(RgSelectRobot *pCont) {
         x1_xglFontDebugPrintf(0, 16 + i * 8, x1_selectRobotDebugWeaponFormat, i, weapon);
     }
     _ShownPlaceAct(pCont);
+    if (x1_RgShownTrack) {
+        _ShownPlaceFade(pCont);
+        if (pCont->hasWeapons != 0) {
+            for (i = 0; i < RG_SELECT_ROBOT_WEAPON_NUM; i++) {
+                _ShownPlaceFade(pCont->weapons[i]);
+            }
+        }
+    }
     x1_ACT_draw();
     _DrawAct(pCont);
     /* The loading advances once per logic frame. */

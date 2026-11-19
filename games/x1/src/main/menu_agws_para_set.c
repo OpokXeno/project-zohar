@@ -2029,7 +2029,8 @@ static void AgwsVectorSet(AlignedVector4 *vector, const Vector4 *value) {
     vector->z = value->z;
 }
 
-/* Writes the pose that the picture has reached of the step of the last pass. */
+/* Writes the pose that the picture has reached of the step of the last pass. A turn takes the
+ * short way round the circle: the control wraps its angles at a half turn. */
 static void AgwsModelShow(ActorMenuControl *transform) {
     AlignedVector4 *vector[2];
     int i;
@@ -2037,9 +2038,54 @@ static void AgwsModelShow(ActorMenuControl *transform) {
     vector[0] = &transform->rotation;
     vector[1] = &transform->scale;
     for (i = 0; i < 2; i++) {
-        agwsModelShown.shown[i].x = vector[i]->x = x1_StepBetweenF(agwsModelShown.from[i].x, agwsModelShown.to[i].x, x1_StepDrawReached);
-        agwsModelShown.shown[i].y = vector[i]->y = x1_StepBetweenF(agwsModelShown.from[i].y, agwsModelShown.to[i].y, x1_StepDrawReached);
-        agwsModelShown.shown[i].z = vector[i]->z = x1_StepBetweenF(agwsModelShown.from[i].z, agwsModelShown.to[i].z, x1_StepDrawReached);
+        Vector4 from = agwsModelShown.from[i];
+        const Vector4 *to = &agwsModelShown.to[i];
+
+        if (i == 0) {
+            float *component[3];
+            int j;
+
+            component[0] = &from.x;
+            component[1] = &from.y;
+            component[2] = &from.z;
+            for (j = 0; j < 3; j++) {
+                float end = j == 0 ? to->x : j == 1 ? to->y : to->z;
+
+                if (end - *component[j] > 3.1415927f) {
+                    *component[j] += 6.2831855f;
+                } else if (end - *component[j] < -3.1415927f) {
+                    *component[j] -= 6.2831855f;
+                }
+            }
+        }
+        agwsModelShown.shown[i].x = vector[i]->x = x1_StepBetweenF(from.x, to->x, x1_StepDrawReached);
+        agwsModelShown.shown[i].y = vector[i]->y = x1_StepBetweenF(from.y, to->y, x1_StepDrawReached);
+        agwsModelShown.shown[i].z = vector[i]->z = x1_StepBetweenF(from.z, to->z, x1_StepDrawReached);
+    }
+}
+
+/* Keeps the rotation and scale that a step starts from. */
+static void AgwsModelFrom(const ActorMenuControl *transform) {
+    agwsModelShown.from[0].x = transform->rotation.x;
+    agwsModelShown.from[0].y = transform->rotation.y;
+    agwsModelShown.from[0].z = transform->rotation.z;
+    agwsModelShown.from[1].x = transform->scale.x;
+    agwsModelShown.from[1].y = transform->scale.y;
+    agwsModelShown.from[1].z = transform->scale.z;
+}
+
+/* Keeps the rotation and scale that the step reached and shows the part of it that the picture
+ * has reached, for a pass that shows less than its whole logic frame. */
+static void AgwsModelTo(Actor *x1_actor, ActorMenuControl *transform) {
+    if (x1_StepDrawReached < 1.0f) {
+        agwsModelShown.actor = x1_actor;
+        agwsModelShown.to[0].x = transform->rotation.x;
+        agwsModelShown.to[0].y = transform->rotation.y;
+        agwsModelShown.to[0].z = transform->rotation.z;
+        agwsModelShown.to[1].x = transform->scale.x;
+        agwsModelShown.to[1].y = transform->scale.y;
+        agwsModelShown.to[1].z = transform->scale.z;
+        AgwsModelShow(transform);
     }
 }
 
@@ -2052,10 +2098,18 @@ void x1_MenuAgwsModelMain(MenuModelUnit *self, void *context) {
     ActorMenuControl *transform;
     int weaponIndex;
 
-    /* A draw run does not call this function: the model task draws the actor again with the pose
-     * that the pass left. */
-    if (x1_StepDrawRun)
+    /* A draw run shows the pose of the last pass's step at the part reached, when the control
+     * still holds the pose that the picture gave it or took from it. Nothing else changes. */
+    if (x1_StepDrawRun) {
+        if (x1_actor != 0 && self->active != 0 && agwsModelShown.actor == x1_actor &&
+            ((AgwsVectorIs(&x1_actor->menu.rotation, &agwsModelShown.shown[0]) &&
+              AgwsVectorIs(&x1_actor->menu.scale, &agwsModelShown.shown[1])) ||
+             (AgwsVectorIs(&x1_actor->menu.rotation, &agwsModelShown.to[0]) &&
+              AgwsVectorIs(&x1_actor->menu.scale, &agwsModelShown.to[1])))) {
+            AgwsModelShow(&x1_actor->menu);
+        }
         return;
+    }
     /* The actor takes back the pose the last pass reached. */
     if (x1_actor != 0 && agwsModelShown.actor == x1_actor) {
         if (AgwsVectorIs(&x1_actor->menu.rotation, &agwsModelShown.shown[0]) &&
@@ -2076,7 +2130,9 @@ void x1_MenuAgwsModelMain(MenuModelUnit *self, void *context) {
     }
     transform = &x1_actor->menu;
     if (x1_MenuWork.agws.state == 0x22) {
+        AgwsModelFrom(transform);
         x1_MenuModelControl2(self, 1);
+        AgwsModelTo(x1_actor, transform);
     } else {
         /* The table holds the angles that turn the selected weapon slot to the viewer, the
          * scale goes back to one. */
@@ -2093,28 +2149,14 @@ void x1_MenuAgwsModelMain(MenuModelUnit *self, void *context) {
             target = &angles.position[x1_MenuWork.agws.weaponSlot[x1_MenuWork.agws.selectedIndex]];
             break;
         }
-        agwsModelShown.from[0].x = rotation->x;
-        agwsModelShown.from[0].y = rotation->y;
-        agwsModelShown.from[0].z = rotation->z;
-        agwsModelShown.from[1].x = scale->x;
-        agwsModelShown.from[1].y = scale->y;
-        agwsModelShown.from[1].z = scale->z;
+        AgwsModelFrom(transform);
         rotation->x += (target->x - rotation->x) * 0.2f;
         rotation->y += (target->y - rotation->y) * 0.2f;
         rotation->z += (target->z - rotation->z) * 0.2f;
         scale->x += (unitScale.x - scale->x) * 0.2f;
         scale->y += (unitScale.y - scale->y) * 0.2f;
         scale->z += (unitScale.z - scale->z) * 0.2f;
-        if (x1_StepDrawReached < 1.0f) {
-            agwsModelShown.actor = x1_actor;
-            agwsModelShown.to[0].x = rotation->x;
-            agwsModelShown.to[0].y = rotation->y;
-            agwsModelShown.to[0].z = rotation->z;
-            agwsModelShown.to[1].x = scale->x;
-            agwsModelShown.to[1].y = scale->y;
-            agwsModelShown.to[1].z = scale->z;
-            AgwsModelShow(transform);
-        }
+        AgwsModelTo(x1_actor, transform);
     }
     if (x1_MenuWork.agws.modelBreak != 0 || x1_MenuWork.agws.state == 0x10) {
         self->extFuncFlag = 30;

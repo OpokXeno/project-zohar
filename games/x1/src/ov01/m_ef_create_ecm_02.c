@@ -126,7 +126,9 @@ static void fnECM02_PR000(void *self, void *workArea) {
  * and the colour fades over the last ten entries. The outer vertex of each pair has alpha
  * 32. The two vertices after a point outside the view close no triangle. While the head
  * advances, a picture between two logic frames draws it the part of its last step that the
- * picture reaches, from the entry before it. The older entries are those of the logic frame.
+ * picture reaches, from the entry before it, and the tail end the same part of the way from the
+ * entry that the step cut off. The fade over the older half is by entry, so each entry fades from the
+ * value of the entry before it to its own. The entries between are fixed points of the spiral.
  */
 static void fnECM02_DP000(void *self, void *workArea) {
     ECM02Work *state = workArea;
@@ -160,8 +162,21 @@ static void fnECM02_DP000(void *self, void *workArea) {
             memcpy(colour[1], state->color, sizeof(colour[1]));
             colour[1][3] = 32;
             if (segment >= ECM02_FADE_START) {
-                colour[0][3] = colour[0][3] * (20 - segment) / 10;
-                colour[1][3] = colour[1][3] * (20 - segment) / 10;
+                if (reached < 1.0f && segment < ECM02_TRAIL_DRAWN - 1) {
+                    /* The entry before this one, the one that it was a logic frame ago, faded by one
+                     * tenth less, except where the fade had not begun. */
+                    unsigned int before0 = segment > ECM02_FADE_START ? state->color[3] * (21 - segment) / 10
+                                                                      : state->color[3];
+                    unsigned int before1 = segment > ECM02_FADE_START ? 32 * (21 - segment) / 10 : 32;
+
+                    colour[0][3] = (unsigned int)x1_MEfShownBlend((float)before0,
+                                                                  (float)(colour[0][3] * (20 - segment) / 10), reached);
+                    colour[1][3] = (unsigned int)x1_MEfShownBlend((float)before1,
+                                                                  (float)(colour[1][3] * (20 - segment) / 10), reached);
+                } else {
+                    colour[0][3] = colour[0][3] * (20 - segment) / 10;
+                    colour[1][3] = colour[1][3] * (20 - segment) / 10;
+                }
             }
             if (segment != 0 && segment != ECM02_TRAIL_DRAWN - 1) {
                 width = (float)side * 0.15f;
@@ -173,6 +188,11 @@ static void fnECM02_DP000(void *self, void *workArea) {
             if (segment == 0 && advanced) {
                 radius = x1_MEfShownBlend(state->radius[1], radius, reached);
                 angle = x1_MEfShownBlend(state->angle[1], angle, reached);
+            }
+            if (segment == ECM02_TRAIL_DRAWN - 1 && state->visible[ECM02_TRAIL_DRAWN] != 0) {
+                /* The entry after the last drawn one holds the point that was the tail end before the step. */
+                radius = x1_MEfShownBlend(state->radius[ECM02_TRAIL_DRAWN], radius, reached);
+                angle = x1_MEfShownBlend(state->angle[ECM02_TRAIL_DRAWN], angle, reached);
             }
             makeCoord(&point[0], radius, angle, state);
             makeCoord(&point[1], radius + width, angle, state);

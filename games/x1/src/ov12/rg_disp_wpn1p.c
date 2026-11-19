@@ -4,6 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "ov12/assert_prog.h"
+#include "ov12/rg_get_frame_time.h"
 #include "ov12/rg_battle_common_data.h"
 #include "ov12/rg_disp_wpn1p.h"
 #include "ov12/rg_gauge_disp.h"
@@ -200,6 +201,9 @@ static void _InitDisp(RgDispWpn1P *pDisp) {
     }
     env = x1_InstanceOfRgBattleCommonData();
     pDisp->robot = 0;
+    pDisp->speedStr[0] = 0;
+    pDisp->speedRobot = 0;
+    pDisp->speedKnown = 0;
     pDisp->paint = x1_CreateXrgPaint2D_sub(x1_dispWpn1pSourcePath, 365);
     x1_XrgPaint2DSetDrawPrio(pDisp->paint, RG_DISP_WPN1P_PAINT_PRIO);
 
@@ -294,7 +298,6 @@ void x1_RgDispWpn1PDisp(RgDispWpn1P *pDisp) {
     unsigned int i;
     XrgPaint2D *paint;
     WepDisp *wep;
-    char speedStr[0x40];
 
     if (pDisp == 0) {
         x1_assert_prog(x1_dispWpn1pAssertDispNotNil, x1_dispWpn1pSourcePath, 483);
@@ -317,8 +320,13 @@ void x1_RgDispWpn1PDisp(RgDispWpn1P *pDisp) {
             x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, 0xA0, 0x190, 0, 0);
         }
         x1_RgGaugeDraw(pDisp->gauge, paint);
-        x1_RgDispWpnDat_CreateSpeedStr(pDisp->robot, speedStr);
-        x1_RgFontStr(paint, pDisp->timeFont, speedStr, 0x5C, 0x19F, 1);
+        /* The text draws a random offset: it is made once per logic frame, not once per picture. */
+        if (x1_RgShownTick || !pDisp->speedKnown || pDisp->speedRobot != pDisp->robot) {
+            x1_RgDispWpnDat_CreateSpeedStr(pDisp->robot, pDisp->speedStr);
+            pDisp->speedRobot = pDisp->robot;
+            pDisp->speedKnown = 1;
+        }
+        x1_RgFontStr(paint, pDisp->timeFont, pDisp->speedStr, 0x5C, 0x19F, 1);
         for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
             wep = &pDisp->wep[i];
             _UpdateWepDisp(wep, pDisp->robot);

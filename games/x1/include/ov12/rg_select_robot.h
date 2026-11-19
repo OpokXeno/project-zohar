@@ -66,6 +66,12 @@ struct RgSelectRobot {
     float actorFrom[4]; /* position and turn of the actor in the picture before */
     float actorTo[4];   /* and of the actor in the picture of the last logic frame */
     int actorKnown;
+    /* The fade-in of the actor: its transparency before and after the last logic frame. */
+    struct Actor *fadeActor;
+    unsigned int fadeSerial;
+    float fadeFrom;
+    float fadeTo;
+    int fadePlaced; /* the picture wrote a transparency that the logic has to get back */
 };
 
 typedef struct RgSelectRobot RgSelectRobot;

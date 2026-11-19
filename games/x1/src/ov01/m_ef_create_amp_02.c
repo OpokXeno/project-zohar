@@ -47,7 +47,19 @@ typedef struct Amp02Work {
     float twist[AMP02_TRAIL_SLOTS][AMP02_TRAIL_POINTS];
 } Amp02Work;
 
-_Static_assert(sizeof(Amp02Work) <= MEF_OBJ_WORK_BYTES, "the AMP02 work fits an effect object");
+/* The work area with the heading of the step before the last one, and the last trail slot that the
+ * latest logic step shifted out. The pictures between two logic frames turn the model from the one
+ * heading to the other and let the dropped slot fade away. */
+typedef struct Amp02Shown {
+    Amp02Work work;
+    int hasPrevious;
+    Vector4 previousAngles;
+    unsigned short goneActive;
+    Vector4 gonePoints[AMP02_TRAIL_POINTS];
+    float goneTwist[AMP02_TRAIL_POINTS];
+} Amp02Shown;
+
+_Static_assert(sizeof(Amp02Shown) <= MEF_OBJ_WORK_BYTES, "the AMP02 work fits an effect object");
 
 const char x1_efAmp02DeCld01Text[16] = "de_cld01";
 const char x1_efAmp02DeCld02Text[16] = "de_cld02";
@@ -61,6 +73,7 @@ static void fnAMP02_PO000(void *self, void *workArea);
  * installs the callbacks. */
 int x1_MEfCreate_AMP02(MEfObjRecord *self) {
     Amp02Work *work = (Amp02Work *)&self->work;
+    Amp02Shown *shown = (Amp02Shown *)&self->work;
     SvImageParameter parameter;
     Vector4 actor_coordinate[1];
     Matrix4 actor_matrix;
@@ -89,6 +102,8 @@ int x1_MEfCreate_AMP02(MEfObjRecord *self) {
     memset(work->active, 0, sizeof(work->active));
     memset(work->points, 0, sizeof(work->points));
     memset(work->twist, 0, sizeof(work->twist));
+    shown->hasPrevious = 0;
+    shown->goneActive = 0;
 
     self->head.exec1st[0] = fnAMP02_PR000;
     self->head.exec1st[1] = fnAMP02_DM000;
@@ -104,6 +119,7 @@ int x1_MEfCreate_AMP02(MEfObjRecord *self) {
  */
 static void fnAMP02_PR000(void *self, void *workArea) {
     Amp02Work *work = workArea;
+    Amp02Shown *shown = workArea;
     Vector4 angles;
     Vector4 spray;
     Matrix4 matrix;
@@ -112,12 +128,23 @@ static void fnAMP02_PR000(void *self, void *workArea) {
 
     (void)self;
     if (work->frame < AMP02_FLIGHT_FRAMES) {
+        /* The heading of the step that was the last one until now. The first step has none. */
+        shown->hasPrevious = work->frame > 0;
+        if (shown->hasPrevious) {
+            x1_MEfCalcAngle(&shown->previousAngles, &work->position, &work->previous_position);
+        }
         QuadwordCopyT0(&work->previous_position, &work->position);
         work->position = x1_vec_add_xyz(work->position, work->velocity);
         work->position.y += x1_MMathCalcLengthXZ(&work->velocity) * tanf(work->facing.x);
         work->facing.x += work->pitchStep;
     }
 
+    /* The slot that the shift drops is kept for the pictures between this logic frame and the next. */
+    shown->goneActive = work->active[AMP02_TRAIL_SLOTS - 1];
+    for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
+        shown->gonePoints[point] = work->points[AMP02_TRAIL_SLOTS - 1][point];
+        shown->goneTwist[point] = work->twist[AMP02_TRAIL_SLOTS - 1][point];
+    }
     for (slot = AMP02_TRAIL_SLOTS - 2; slot >= 0; slot--) {
         work->active[slot + 1] = work->active[slot];
         for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
@@ -148,11 +175,14 @@ static void fnAMP02_PR000(void *self, void *workArea) {
 
 /*
  * Draws the model while it is still before the hit frame: a matrix at the position aimed at
- * the previous position, scaled, then the model.
+ * the previous position, scaled, then the model. The flight bends a little more each step, so a
+ * picture between two logic frames turns the model from the heading of the step before to that of
+ * the last one.
  */
 static void fnAMP02_DM000(void *self, void *workArea) {
     static const Vector4 scale = {0.08f, 0.08f, 0.25f, 1.0f};
     Amp02Work *work = workArea;
+    Amp02Shown *shown = workArea;
     Vector4 angles;
     Vector4 place;
     Matrix4 matrix;
@@ -161,9 +191,15 @@ static void fnAMP02_DM000(void *self, void *workArea) {
     (void)self;
     if (x1_MEfStepFrame(work->frame) < AMP02_DRAW_FRAME) {
         x1_MEfCalcAngle(&angles, &work->position, &work->previous_position);
+        if (reached < 1.0f && shown->hasPrevious) {
+            angles.x = shown->previousAngles.x +
+                       x1_MMathCalcRotNear(shown->previousAngles.x, angles.x) * reached;
+            angles.y = shown->previousAngles.y +
+                       x1_MMathCalcRotNear(shown->previousAngles.y, angles.y) * reached;
+        }
         x1_MMathRotateMatrixYX(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        /* The heading is that of the whole step, the place the part of it that the picture reaches. */
+        /* The place is the part of the step that the picture reaches. */
         x1_MEfShownPoint(&place, &work->previous_position, &work->position, reached);
         x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
@@ -184,10 +220,12 @@ static const float sztbl_2_00A51650[10] = {
 /*
  * Draws the trail: one cloud square for each active slot, additively blended. The six
  * newest slots use the first cloud picture, the older ones the second. A square with a
- * corner outside the view is not drawn.
+ * corner outside the view is not drawn. The slot that the last logic step dropped fades out over
+ * the picture of the logic frame.
  */
 static void fnAMP02_DP000(void *self, void *workArea) {
     Amp02Work *work = workArea;
+    Amp02Shown *shown = workArea;
     MEfGsPacket *pk = &work->packet;
     Vector4 verts[4];
     ZrImage *texture;
@@ -213,6 +251,14 @@ static void fnAMP02_DP000(void *self, void *workArea) {
                                    work->twist[i][j]);
                 x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
+        }
+    }
+    if (reached < 1.0f && shown->goneActive != 0) {
+        x1_MEfShownTailColor(color, coltbl_1_00A515B0, AMP02_TRAIL_SLOTS - 1, reached);
+        for (j = 0; j < AMP02_TRAIL_POINTS; j++) {
+            x1_MEfMake4Vertex2(verts, &shown->gonePoints[j], sztbl_2_00A51650[AMP02_TRAIL_SLOTS - 1],
+                               shown->goneTwist[j]);
+            x1_MGsPutTexturedQuad(pk, work->cloudTexture[1], color, verts);
         }
     }
     x1_MGsGPTerm(pk);

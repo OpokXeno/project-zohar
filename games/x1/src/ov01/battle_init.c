@@ -15,6 +15,7 @@
 #include "ov01/calc.h"
 #include "ov01/unit_cmd.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "ov01/snd.h"
 #include "ov01/menu.h"
 #include "ov01/gr_gp_init.h"
@@ -1092,6 +1093,7 @@ extern void x1_menuCloseBat(void);
 extern int x1_menuResultBat(void);
 extern void x1_menuOpenEth(BattleUnit *unit);
 extern void x1_menuCloseEth(void);
+extern int x1_dataPadFrameMode(void);
 extern int x1_menuResultEth(int *ethId);
 extern void x1_menuOpenItm(BattleUnit *unit);
 extern void x1_menuCloseItm(void);
@@ -1169,6 +1171,53 @@ int x1_battleCtrlMan(BattleUnit *unit, ManWork *inp) {
  * key, battle, ether, item, target and position menus. Stores the chosen key in
  * work->field04 and returns the AP the command costs.
  */
+/*
+ * The state machine's work while it stands in a list or a target state, and the logic frame it
+ * last ran there, for the buttons that a drawn frame without a logic frame takes: the cancel
+ * of the ether and item lists (x1_manListCancelFrame) and the group switch of the target
+ * choice (curGrpFrame). The frame code acts only while the state machine still stands in the
+ * state that its last logic frame left it in.
+ */
+static struct {
+    ManWork *work;
+    uint64_t frame; /* the logic frame, plus one, whose x1_manInput stood in the state */
+} manListState, manGrpState;
+
+/* Notes that this logic frame's x1_manInput stands in a state with buttons taken per drawn frame. */
+static void manStateNote(ManWork *work, int grp) {
+    if (grp) {
+        manGrpState.work = work;
+        manGrpState.frame = x1_xglStepLogicFrame() + 1;
+    } else {
+        manListState.work = work;
+        manListState.frame = x1_xglStepLogicFrame() + 1;
+    }
+}
+
+/*
+ * The cancel of the ether or item list on a drawn frame without a logic frame's start: runs the
+ * cancel branch of those states (close the window, go back to opening the battle menu) with the
+ * press's frame. The next logic frame then runs MAN_SELECT_BAT_OPEN and never the list state's
+ * branch, so nothing runs or sounds twice. Returns 1 when it took the cancel.
+ */
+int x1_manListCancelFrame(void) {
+    ManWork *work = manListState.work;
+
+    if (!x1_dataPadFrameMode() || work == 0 || manListState.frame != x1_xglStepLogicFrame() + 1) {
+        return 0;
+    }
+    if (work->tgtSelect == MAN_SELECT_ETH_MENU) {
+        x1_menuCloseEth();
+    } else if (work->tgtSelect == MAN_SELECT_ITM_MENU) {
+        x1_menuCloseItm();
+    } else {
+        return 0;
+    }
+    work->tgtSelect = MAN_SELECT_BAT_OPEN;
+    manListState.work = 0;
+    return 1;
+}
+
 int x1_manInput(BattleUnit *unit, ManWork *work) {
     int pad;
     int cmd;
@@ -1281,6 +1330,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
         }
         break;
     case MAN_SELECT_ETH_MENU:
+        manStateNote(work, 0);
         pad = x1_menuResultEth(&selection);
         work->selection = selection;
         if ((pad & PAD_CIRCLE) && selection != 0) {
@@ -1298,6 +1348,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
         }
         break;
     case MAN_SELECT_ETH_TARGET:
+        manStateNote(work, 1);
         trgFlags = tecFlagView(etherView(work->selection)->tecId)->flags;
         tgt[0] = x1_tgtUnitGet();
         x1_curTgtProcInit(tgt, unit, trgFlags);
@@ -1332,6 +1383,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
         }
         break;
     case MAN_SELECT_ITM_MENU:
+        manStateNote(work, 0);
         pad = x1_menuResultItm(&selection);
         work->selection = selection;
         if ((pad & PAD_CIRCLE) && selection != 0) {
@@ -1364,6 +1416,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
         break;
     case MAN_SELECT_ITM_TARGET:
     case MAN_SELECT_ITM_TARGET_WIDE:
+        manStateNote(work, 1);
         trgFlags = itmTrgView(work->selection)->trgFlags;
         if (work->tgtSelect == MAN_SELECT_ITM_TARGET_WIDE) {
             trgFlags &= 0x7F;
@@ -5398,8 +5451,67 @@ int x1_curSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, int
     return list->curIdx;
 }
 
+/*
+ * What a drawn frame without a logic frame's start needs to switch the target group at the
+ * press: the cursor, the unit and the flags of the last x1_curTgtProcInit of a choice that
+ * switches (flags 0xC0), and the buttons of the switch.
+ */
+static struct {
+    uint64_t frame; /* the logic frame, plus one, whose curTgtProcInit set this */
+    CursorObject *cursor;
+    BattleUnit *self;
+    int flags;
+    int nextMask;
+    int prevMask;
+} curGrpFrameState;
+
+static int curTgtListFill(BattleUnit *target, BattleUnit *self, int flags);
+
+/*
+ * The group switch of the target choice on a drawn frame without a logic frame's start: the
+ * press toggles the group with its sound, the list is filled again for the new group and the
+ * cursor goes to the unit the logic frame would choose (curTgtListFill). The press is taken, so
+ * the next logic frame does not switch again. oldCurGrp and the target stay the logic's, so the
+ * next logic frame's curTgtProcInit sees the switch and chooses the same unit. Only while the
+ * state machine still stands in the target state its last logic frame ran.
+ */
+static void curGrpFrame(void) {
+    CursorSelectList *list = &curMove;
+    CursorCommandState *state;
+    ManWork *work = manGrpState.work;
+    int mask = curGrpFrameState.nextMask | curGrpFrameState.prevMask;
+    int posId;
+
+    if (!x1_dataPadFrameMode() || curGrpFrameState.frame != x1_xglStepLogicFrame() + 1 || work == 0 ||
+        manGrpState.frame != curGrpFrameState.frame) {
+        return;
+    }
+    if (work->tgtSelect != MAN_SELECT_ETH_TARGET && work->tgtSelect != MAN_SELECT_ITM_TARGET) {
+        return;
+    }
+    if (!(x1_dataPadReadFrame(1) & mask)) {
+        return;
+    }
+    x1_StepPadTaken(0, 0, mask);
+    list->groupFlag = list->groupFlag == 0 ? 1 : 0;
+    x1_sndSysSePlay(0xA);
+    list->curIdx = 0;
+    curTgtListFill(x1_tgtUnitGet(), curGrpFrameState.self, curGrpFrameState.flags);
+    curSelFrame.pending = 0;
+    if (list->count <= 0) {
+        return;
+    }
+    state = curGrpFrameState.cursor->state;
+    posId = list->entries[list->curIdx];
+    if (state->targetPosId != posId) {
+        state->targetPosId = posId;
+        x1_curMove2Pos(curGrpFrameState.cursor, list);
+    }
+}
+
 /* The target choice's buttons on a drawn frame that holds no logic frame's start. */
 void x1_curSelFrame(void) {
+    curGrpFrame();
     CursorSelectList *list = curSelFrame.list;
     CursorObject *x1_cursor = curSelFrame.cursor;
     CursorCommandState *state;
@@ -5443,9 +5555,11 @@ void x1_curSelFrame(void) {
  * Returns 1 when it toggled, 0 otherwise.
  */
 int x1_curGrpSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, int prevMask) {
-    if (!(x1_dataPadRead(1) & nextMask) && !(x1_dataPadRead(1) & prevMask)) {
+    /* A press of a drawn frame before this logic frame was taken there (curGrpFrame). */
+    if (!(x1_dataPadReadFrame(1) & nextMask) && !(x1_dataPadReadFrame(1) & prevMask)) {
         return 0;
     }
+    x1_StepPadTaken(0, 0, nextMask | prevMask);
     if (list->groupFlag == 0) {
         list->groupFlag = 1;
     } else {
@@ -5666,23 +5780,18 @@ int x1_curPosProc(BattleUnit *unit, int *posId) {
 extern int x1_calcTgtUnitTbl(BattleUnit *self, int flags, BattleUnit **table);
 
 /*
- * Fills curMove with the targets calcTgtUnitTbl returns for self, on the player
- * side or the enemy side as curMove's group flag selects, and points *target at
- * the matching unit. Returns 1 when a target was found.
+ * Fills curMove's units, entries and count with the targets calcTgtUnitTbl returns for self on
+ * the side groupFlag selects, and picks curIdx: the target's index while the group is the one
+ * of the last fill, the first unit of the group otherwise, or self's index in group 0.
+ * Returns the count.
  */
-int x1_curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
-    ObjectTask *task = pTaskEnCur;
+static int curTgtListFill(BattleUnit *target, BattleUnit *self, int flags) {
     CursorSelectList *list = &curMove;
     BattleUnit *table[8];
     int count;
     int n;
     int i;
-    int ret;
 
-    list->curIdx = 0;
-    if ((flags & 0xC0) == 0xC0) {
-        x1_curGrpSel((CursorObject *)task, list, PAD_UP, PAD_DOWN);
-    }
     count = x1_calcTgtUnitTbl(self, flags, table);
     n = 0;
     for (i = 0; i < count; i++) {
@@ -5695,13 +5804,39 @@ int x1_curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
     for (i = 0; i < list->count; i++) {
         list->entries[i] = x1_calcUPGet(list->units[i])->posId;
         if (oldCurGrp == list->groupFlag) {
-            if (*target == list->units[i]) {
+            if (target == list->units[i]) {
                 list->curIdx = i;
             }
         } else if (list->groupFlag == 0 && self == list->units[i]) {
             list->curIdx = i;
         }
     }
+    return list->count;
+}
+
+/*
+ * Fills curMove with the targets calcTgtUnitTbl returns for self, on the player
+ * side or the enemy side as curMove's group flag selects, and points *target at
+ * the matching unit. Returns 1 when a target was found.
+ */
+int x1_curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
+    ObjectTask *task = pTaskEnCur;
+    CursorSelectList *list = &curMove;
+    int ret;
+
+    list->curIdx = 0;
+    if ((flags & 0xC0) == 0xC0) {
+        x1_curGrpSel((CursorObject *)task, list, PAD_UP, PAD_DOWN);
+        curGrpFrameState.frame = x1_xglStepLogicFrame() + 1;
+        curGrpFrameState.cursor = (CursorObject *)task;
+        curGrpFrameState.self = self;
+        curGrpFrameState.flags = flags;
+        curGrpFrameState.nextMask = PAD_UP;
+        curGrpFrameState.prevMask = PAD_DOWN;
+    } else {
+        curGrpFrameState.frame = 0;
+    }
+    curTgtListFill(*target, self, flags);
     if (list->count == 0) {
         printf(x1_battleInitCurEnProcNoTgtText);
         ret = 0;

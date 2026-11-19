@@ -22,6 +22,17 @@ const char x1_efSmp01DeCld01Text[16] = "de_cld01";
 
 const char x1_efSmp01DeCld02Text[16] = "de_cld02";
 
+/* The work area with the last smoke trail that the latest logic step shifted out, which the pictures
+ * between two logic frames let fade away. */
+typedef struct Smp01Shown {
+    Smp01Work work;
+    short goneActive;
+    Vector4 gonePoints[SMP01_SMOKE_POINTS];
+    float goneAngles[SMP01_SMOKE_POINTS];
+} Smp01Shown;
+
+_Static_assert(sizeof(Smp01Shown) <= MEF_OBJ_WORK_BYTES, "the SMP01 work fits an effect object");
+
 static void fnSMP01_PR000(void *self, void *workArea);
 static void fnSMP01_PR010(void *self, void *workArea);
 static void fnSMP01_DM000(void *self, void *workArea);
@@ -32,6 +43,7 @@ static void fnSMP01_PO000(void *self, void *workArea);
  * the smoke trails. */
 int x1_MEfCreate_SMP01(MEfObjRecord *self) {
     Smp01Work *work = (Smp01Work *)&self->work;
+    Smp01Shown *shown = (Smp01Shown *)&self->work;
     SvImageParameter parameter;
     Vector4 targetPoint;
     Matrix4 actorMatrix;
@@ -55,6 +67,7 @@ int x1_MEfCreate_SMP01(MEfObjRecord *self) {
     memset(work->smokeActive, 0, sizeof(work->smokeActive));
     memset(work->smokePoints, 0, sizeof(work->smokePoints));
     memset(work->smokeAngles, 0, sizeof(work->smokeAngles));
+    shown->goneActive = 0;
 
     self->head.exec1st[0] = fnSMP01_PR000;
     self->head.exec1st[1] = fnSMP01_DM000;
@@ -65,12 +78,19 @@ int x1_MEfCreate_SMP01(MEfObjRecord *self) {
 
 /* Age every smoke trail by one slot and, while the model is still drawn, emit a fresh
  * trail of jittered points along the last movement step. */
-static void updateSmoke(Smp01Work *work) {
+static void updateSmoke(Smp01Shown *shown) {
+    Smp01Work *work = &shown->work;
     Matrix4 matrix;
     Vector4 offset;
     int trail;
     int point;
 
+    /* The trail that the shift drops is kept for the pictures between this logic frame and the next. */
+    shown->goneActive = work->smokeActive[SMP01_SMOKE_TRAILS - 1];
+    for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
+        shown->gonePoints[point] = work->smokePoints[SMP01_SMOKE_TRAILS - 1][point];
+        shown->goneAngles[point] = work->smokeAngles[SMP01_SMOKE_TRAILS - 1][point];
+    }
     for (trail = SMP01_SMOKE_TRAILS - 2; trail >= 0; trail--) {
         work->smokeActive[trail + 1] = work->smokeActive[trail];
         for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
@@ -107,6 +127,7 @@ static void updateSmoke(Smp01Work *work) {
 static void fnSMP01_PR000(void *self, void *workArea) {
     MEfObjRecord *object = self;
     Smp01Work *work = workArea;
+    Smp01Shown *shown = workArea;
     Vector4 offset;
     Matrix4 matrix;
     int phase;
@@ -132,7 +153,7 @@ static void fnSMP01_PR000(void *self, void *workArea) {
     x1_MMathApplyMatrix(&work->position, &matrix, &offset);
 
     if (work->phase >= 4) {
-        updateSmoke(work);
+        updateSmoke(shown);
     }
 
     if (work->phase >= 5) {
@@ -149,6 +170,7 @@ static void fnSMP01_PR000(void *self, void *workArea) {
  */
 static void fnSMP01_PR010(void *self, void *workArea) {
     Smp01Work *work = workArea;
+    Smp01Shown *shown = workArea;
 
     (void)self;
     if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
@@ -160,7 +182,7 @@ static void fnSMP01_PR010(void *self, void *workArea) {
         x1_MMathVectorInterpolation(&work->position, &work->phaseStart, &work->targetPosition, phase + 1.0f);
         work->angles.z += 0.5235988f;
     }
-    updateSmoke(work);
+    updateSmoke(shown);
     work->phase++;
 }
 
@@ -207,10 +229,12 @@ static const float sztbl_2_00A51550[10] = {
 /*
  * Draws the smoke: one textured square for each point of each active trail, additively
  * blended. The five newest trails use the first smoke picture, the older ones the second. A
- * square with a corner outside the view is not drawn.
+ * square with a corner outside the view is not drawn. The trail that the last logic step dropped
+ * fades out over the picture of the logic frame.
  */
 static void fnSMP01_DP000(void *self, void *workArea) {
     Smp01Work *work = workArea;
+    Smp01Shown *shown = workArea;
     MEfGsPacket drawPacket = {0};
     MEfGsPacket *pk = &drawPacket;
     Vector4 verts[4];
@@ -238,6 +262,14 @@ static void fnSMP01_DP000(void *self, void *workArea) {
                                    work->smokeAngles[i][j]);
                 x1_MGsPutTexturedQuad(pk, texture, color, verts);
             }
+        }
+    }
+    if (reached < 1.0f && shown->goneActive != 0) {
+        x1_MEfShownTailColor(color, coltbl_1_00A514B0, SMP01_SMOKE_TRAILS - 1, reached);
+        for (j = 0; j < SMP01_SMOKE_POINTS; j++) {
+            x1_MEfMake4Vertex2(verts, &shown->gonePoints[j], sztbl_2_00A51550[SMP01_SMOKE_TRAILS - 1],
+                               shown->goneAngles[j]);
+            x1_MGsPutTexturedQuad(pk, work->smokeTexture0Second, color, verts);
         }
     }
     x1_MGsGPTerm(pk);

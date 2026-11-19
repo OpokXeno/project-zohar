@@ -109,6 +109,7 @@ extern void x1_TCAMERA_setRoll(TCamera *camera, float roll);
 extern void x1_TCAMERA_setTranslate(TCamera *camera, float x, float y, float z);
 extern void x1_TCAMERA_setFov(TCamera *camera, float fov);
 extern void x1_TCAMERA_setView(TCamera *camera, float x, float y, float z);
+extern void x1_TCAMERA_fogWritten(int index);
 extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 
 /*
@@ -1160,6 +1161,7 @@ void x1_Java_xeno_Camera_setFog__IFFFFIIII(JThread *thread, VMSlot *arguments, V
         QuadwordCopy(&definition->fog_color, source_color);
         definition++;
     }
+    x1_TCAMERA_fogWritten(arguments[1].i);
 }
 
 /* Java native: clears the fog parameters and colour of one CF camera definition, or of all of them. */

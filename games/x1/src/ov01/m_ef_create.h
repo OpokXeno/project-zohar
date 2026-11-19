@@ -66,6 +66,8 @@ void x1_MEfShownSlide(Vector4 *out, const Vector4 *point, const Vector4 *from, c
  * fades in. */
 void x1_MEfShownTrailColor(unsigned int out[4], const unsigned int (*table)[4], int slot, float reached);
 float x1_MEfShownTrailSize(const float *table, int slot, float reached);
+/* The colour of the slot that the last logic step took out of a trail, fading out by `reached`. */
+void x1_MEfShownTailColor(unsigned int out[4], const unsigned int (*table)[4], int slot, float reached);
 
 /* The hit of the battle effect in progress (main/sef.c). */
 void x1_sefHitEffect(void);

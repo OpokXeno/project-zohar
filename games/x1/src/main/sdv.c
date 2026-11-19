@@ -409,6 +409,9 @@ static SdvAlter _sdvAlter[SDV_ALTER_COUNT];
  * part of the way from the one before. */
 static unsigned int sdvAlterFrame;
 static unsigned int sdvAlterSampled[SDV_ALTER_COUNT];
+/* The sample count of each trail before its last logic step. When the count did not change, the
+ * step took the oldest sample out of the drawn trail, which is still in its slot of the ring. */
+static int sdvAlterPrevCount[SDV_ALTER_COUNT];
 
 static int charID_0;
 
@@ -1570,6 +1573,9 @@ void x1_sdvKillAlter(int alter_id) {
 void x1_sdvExecAlter(SdvAlter *alter) {
     int i;
 
+    if (alter >= _sdvAlter && alter < _sdvAlter + SDV_ALTER_COUNT) {
+        sdvAlterPrevCount[alter - _sdvAlter] = alter->x1_cursor;
+    }
     alter->parameters.life--;
     if (alter->parameters.life > 0) {
         if (alter->x1_cursor < SDV_ALTER_SAMPLES) {
@@ -1696,6 +1702,8 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     float textureS;
     Vector4 headSaved[2];
     int headShown = 0;
+    Vector4 tailSaved[2];
+    int tailShown = 0;
 
     count = alter->x1_cursor;
     head = alter->samples - 1;
@@ -1721,6 +1729,26 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             sample->z = prior->z + (sample->z - prior->z) * x1_StepPhase;
         }
         headShown = 1;
+    }
+    /* The tail of the trail: a logic step that kept the sample count dropped the oldest sample,
+     * which stays in the ring just behind the new oldest one. The tail end is drawn that part of
+     * the way along the segment from the dropped sample to the oldest one now. */
+    if (count >= 2 && count < SDV_ALTER_SAMPLES && alter >= _sdvAlter && alter < _sdvAlter + SDV_ALTER_COUNT &&
+        sdvAlterSampled[alter - _sdvAlter] == sdvAlterFrame && sdvAlterPrevCount[alter - _sdvAlter] == count &&
+        (alter->wrapped != 0 || alter->samples > count) && x1_StepPhase > 0.0f && x1_StepPhase < 1.0f) {
+        const int oldest = (head - count + 1) & (SDV_ALTER_SAMPLES - 1);
+        const int dropped = (head - count) & (SDV_ALTER_SAMPLES - 1);
+
+        for (j = 0; j < 2; j++) {
+            Vector4 *sample = &alter->trail[j][oldest];
+            const Vector4 *gone = &alter->trail[j][dropped];
+
+            tailSaved[j] = *sample;
+            sample->x = gone->x + (sample->x - gone->x) * x1_StepPhase;
+            sample->y = gone->y + (sample->y - gone->y) * x1_StepPhase;
+            sample->z = gone->z + (sample->z - gone->z) * x1_StepPhase;
+        }
+        tailShown = 1;
     }
     textureS = alter->phase;
     x1_SGsInitGifPacket(packet);
@@ -1814,6 +1842,11 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         }
     }
     x1_SGsSendPacket(packet);
+    if (tailShown) {
+        for (j = 0; j < 2; j++) {
+            alter->trail[j][(head - count + 1) & (SDV_ALTER_SAMPLES - 1)] = tailSaved[j];
+        }
+    }
     if (headShown) {
         for (j = 0; j < 2; j++) {
             alter->trail[j][head & (SDV_ALTER_SAMPLES - 1)] = headSaved[j];

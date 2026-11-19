@@ -15,6 +15,17 @@
 #define BP00_HIT_FRAME 0x21
 #define BP00_LIFETIME 0x2D
 
+/* The work area with the oldest point that the latest logic step shifted out of each strand, which the
+ * pictures between two logic frames draw the tail end from. */
+typedef struct BP00Shown {
+    BP00Work work;
+    short shifted[BP00_STRANDS];
+    short goneVisible[BP00_STRANDS];
+    Vector4 gone[BP00_STRANDS];
+} BP00Shown;
+
+_Static_assert(sizeof(BP00Shown) <= MEF_OBJ_WORK_BYTES, "the BP00 work fits an effect object");
+
 static void fnBP00_PR000(void *self, void *workArea);
 static void fnBP00_PR010(void *self, void *workArea);
 static void fnBP00_DP000(void *self, void *workArea);
@@ -51,6 +62,7 @@ static float bp00Sin(float angle) {
  */
 int x1_MEfCreate_BP00(MEfObjRecord *self) {
     BP00Work *work = (BP00Work *)&self->work;
+    BP00Shown *shown = (BP00Shown *)&self->work;
     Vector4 direction;
     Matrix4 actorMatrix;
 
@@ -62,6 +74,9 @@ int x1_MEfCreate_BP00(MEfObjRecord *self) {
     x1_MEfGetActorCoord(&work->actorCoordinates, work->request.spawn_context1, MEF_POINT_ACTOR);
     memset(work->visibility, 0, sizeof(work->visibility));
     memset(work->trail, 0, sizeof(work->trail));
+    memset(shown->shifted, 0, sizeof(shown->shifted));
+    memset(shown->goneVisible, 0, sizeof(shown->goneVisible));
+    memset(shown->gone, 0, sizeof(shown->gone));
     work->visibility[0].flag[0] = 1;
     /* The first trail point starts at the current position. */
     QuadwordCopy(work->trail[0].point, &work->position);
@@ -84,6 +99,7 @@ int x1_MEfCreate_BP00(MEfObjRecord *self) {
 static void fnBP00_PR000(void *self, void *workArea) {
     MEfObjRecord *object = self;
     BP00Work *work = workArea;
+    BP00Shown *shown = workArea;
     Vector4 origin;
     Vector4 target;
     Vector4 step;
@@ -91,6 +107,10 @@ static void fnBP00_PR000(void *self, void *workArea) {
     float spread;
     int i;
 
+    /* The oldest point is dropped by the shift: it is kept for the pictures that follow. */
+    shown->shifted[0] = 1;
+    shown->goneVisible[0] = work->visibility[0].flag[BP00_POINTS - 1];
+    shown->gone[0] = work->trail[0].point[BP00_POINTS - 1];
     /* Shift the first strand's history one point back. */
     for (i = 5; i >= 0; i--) {
         work->visibility[0].flag[i + 1] = work->visibility[0].flag[i];
@@ -107,6 +127,9 @@ static void fnBP00_PR000(void *self, void *workArea) {
         for (i = 0; i < BP00_STRANDS; i++) {
             Vector4 *head;
 
+            if (i > 0) {
+                shown->shifted[i] = 0;
+            }
             work->visibility[i].flag[0] = 1;
             head = work->trail[i].point;
             QuadwordCopy(head, &origin);
@@ -130,12 +153,16 @@ static void fnBP00_PR000(void *self, void *workArea) {
  */
 static void fnBP00_PR010(void *self, void *workArea) {
     BP00Work *work = workArea;
+    BP00Shown *shown = workArea;
     int strand;
     int point;
 
     (void)self;
     for (strand = 0; strand < BP00_STRANDS; strand++) {
+        shown->shifted[strand] = strand < work->counter;
         if (strand < work->counter) {
+            shown->goneVisible[strand] = work->visibility[strand].flag[BP00_POINTS - 1];
+            shown->gone[strand] = work->trail[strand].point[BP00_POINTS - 1];
             for (point = 5; point >= 0; point--) {
                 work->visibility[strand].flag[point + 1] = work->visibility[strand].flag[point];
                 work->trail[strand].point[point + 1] = work->trail[strand].point[point];
@@ -158,11 +185,13 @@ static void fnBP00_PR010(void *self, void *workArea) {
  * from blue-white at the head along the trail and the head itself at half strength. A
  * point outside the view cuts the line there. A strand that grew in the last step draws its
  * head the part of that step that the picture reaches, from the point before it. The step
- * that restarted the strands placed their heads and slides nothing. The older points and the
- * cut of the tail change once per logic frame.
+ * that restarted the strands placed their heads and slides nothing. A strand that shifted its
+ * history in the last step draws its oldest point the same part of the way from the point that the
+ * shift dropped. The points between are fixed in the world and those of the logic frame.
  */
 static void fnBP00_DP000(void *self, void *workArea) {
     BP00Work *work = workArea;
+    BP00Shown *shown = workArea;
     MEfGsPacket drawPacket = {0};
     MEfGsPacket *packet = &drawPacket;
     MGsVertex vertices[BP00_POINTS];
@@ -207,6 +236,13 @@ static void fnBP00_DP000(void *self, void *workArea) {
             vertex->t = 0.0f;
             memcpy(vertex->rgba, colour, sizeof(vertex->rgba));
             drawn++;
+        }
+        if (drawn > 1 && reached < 1.0f && shown->shifted[strand] != 0 && shown->goneVisible[strand] != 0 &&
+            work->visibility[strand].flag[BP00_POINTS - 1] != 0) {
+            Vector4 tail;
+
+            x1_MEfShownPoint(&tail, &shown->gone[strand], &work->trail[strand].point[BP00_POINTS - 1], reached);
+            vertices[drawn - 1].point = x1_vec_load(&tail);
         }
         if (drawn > 1) {
             x1_MGsPutLineStrip(packet, vertices, drawn);
