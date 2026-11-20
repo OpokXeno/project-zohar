@@ -3,7 +3,7 @@
 #include "main/xgl_2.h"
 #include "outer_product.h"
 #include "main/outer_product.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 extern void x1_CalcVerticalVector(const Vector4 *first, const Vector4 *second, const Vector4 *third, Vector4 *vertical);
 
@@ -26,8 +26,8 @@ void x1_CalcVerticalVector(const Vector4 *first, const Vector4 *second, const Ve
     Vector4 second_edge;
     Vector4 normal;
 
-    first_edge = x1_vec_sub_xyz(*second, *first);
-    second_edge = x1_vec_sub_xyz(*third, *first);
+    first_edge = zgs_vec_sub_xyz(*second, *first);
+    second_edge = zgs_vec_sub_xyz(*third, *first);
     x1_xglVectorOuter(&normal, &first_edge, &second_edge);
     x1_xglVectorOuter(vertical, &first_edge, &normal);
 }
@@ -40,7 +40,7 @@ float x1_CalcLength(const Vector4 *first, const Vector4 *second, const Vector4 *
 
     x1_CalcVerticalVector(first, second, third, &vertical);
     x1_xglVectorNormal(&vertical, &vertical);
-    delta = x1_vec_sub_xyz(*first, *third);
+    delta = zgs_vec_sub_xyz(*first, *third);
     x1_xglVectorInner(&length, &vertical, &delta);
     return length;
 }
@@ -57,7 +57,7 @@ void x1_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector
     intersection_values[1] = x1_CalcLength(first, second, third);
     x1_CalcVerticalVector(first, second, third, &normal);
     x1_xglVectorNormal(&normal, &normal);
-    *cross_point = x1_vec_sub_xyz(*fourth, *third);
+    *cross_point = zgs_vec_sub_xyz(*fourth, *third);
     x1_xglVectorInner(&intersection_values[0], cross_point, &normal);
     intersection_values[0] = intersection_values[1] / intersection_values[0];
     x1_xglVectorLength(&intersection_values[1], cross_point);
@@ -66,7 +66,7 @@ void x1_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector
     cross_point->y *= intersection_values[0] * intersection_values[1];
     cross_point->z *= intersection_values[0] * intersection_values[1];
     /* cross_point += third, all four lanes. */
-    *cross_point = x1_vec_add(*cross_point, *third);
+    *cross_point = zgs_vec_add(*cross_point, *third);
 }
 
 /*

@@ -6,7 +6,7 @@
 #include "main/act_1.h"
 #include "main/act_2.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_item_key.h"
 
 const char x1_efMEfCheckWorkSizeTheSizeOfHasOverflowedText[64] =
@@ -37,8 +37,8 @@ int x1_MEfCheckWorkSize(const char *name, int size) {
  * difference is from - to.
  */
 Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to) {
-    Vector4 start = x1_vec_load(from);
-    Vector4 end = x1_vec_load(to);
+    Vector4 start = zgs_vec_load(from);
+    Vector4 end = zgs_vec_load(to);
     Vector4 direction;
     float distanceXZ;
 
@@ -48,8 +48,8 @@ Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector
     direction.x = end.x - start.x;
     direction.z = end.z - start.z;
     direction.y = start.y - end.y;
-    distanceXZ = 0.0f + x1_vec_root(direction.x * direction.x + direction.z * direction.z);
-    *destination = x1_vec_origin();
+    distanceXZ = 0.0f + zgs_vec_root(direction.x * direction.x + direction.z * direction.z);
+    *destination = zgs_vec_origin();
     destination->x = x1_srsAtan2(direction.y, distanceXZ);
     destination->y = x1_srsAtan2(direction.x, direction.z);
     return destination;
@@ -64,10 +64,10 @@ Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector
  * MMathCalcLengthXZ without the negation.
  */
 Vector4 *x1_MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix) {
-    Vector4 direction = x1_vec_make(0.0f, 0.0f, -1.0f, 1.0f);
+    Vector4 direction = zgs_vec_make(0.0f, 0.0f, -1.0f, 1.0f);
 
     x1_MMathApplyMatrix(&direction, matrix, &direction);
-    *out = x1_vec_origin();
+    *out = zgs_vec_origin();
     out->x = x1_srsAtan2(direction.y, -x1_MMathCalcLengthXZ(&direction));
     out->y = x1_srsAtan2(direction.x, direction.z);
     return out;
@@ -84,16 +84,16 @@ Matrix4 *x1_MEfGetActorMatrix(Matrix4 *destination, Actor *x1_actor, u32 coordin
 
     /* The identity, which the original built by rotating the constant (0,0,0,1) one lane
        per row. */
-    x1_vec_identity(*destination);
+    zgs_vec_identity(*destination);
 
     if (x1_actor == 0) {
         x1_MOutputDebugStringWarn(x1_efMEfGetActorMatrixActorIsNULLText);
     } else if (coordinate == MEF_POINT_ACTOR) {
         x1_MMathRotateMatrixY(destination, destination, x1_actor->rotation.y);
-        x1_vec_set_row(*destination, 3, x1_vec_with_w(x1_vec_load(&x1_actor->position), 1.0f));
+        zgs_vec_set_row(*destination, 3, zgs_vec_with_w(zgs_vec_load(&x1_actor->position), 1.0f));
     } else if (coordinate == MEF_POINT_ACTOR_RAISED) {
         x1_MMathRotateMatrixY(destination, destination, x1_actor->rotation.y);
-        x1_vec_set_row(*destination, 3, x1_vec_with_w(x1_vec_load(&x1_actor->position), 1.0f));
+        zgs_vec_set_row(*destination, 3, zgs_vec_with_w(zgs_vec_load(&x1_actor->position), 1.0f));
         (*destination)[3][1] = 1.5f;
     } else if (coordinate < MEF_POINT_ACCESSORY_COUNT) {
         joint = x1_ACT_jointGetAccessories((Actor *)x1_actor, coordinate);
@@ -117,7 +117,7 @@ Vector4 *x1_MEfGetActorCoord(Vector4 *destination, Actor *x1_actor, u32 coordina
     Matrix4 matrix;
 
     x1_MEfGetActorMatrix(&matrix, x1_actor, coordinate);
-    x1_vec_store(destination, x1_vec_with_w(x1_vec_row(matrix, 3), 1.0f));
+    zgs_vec_store(destination, zgs_vec_with_w(zgs_vec_row(matrix, 3), 1.0f));
     return destination;
 }
 
@@ -153,12 +153,12 @@ void x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
 
     /* Put source in the translation row, with that row's w lane 1 rather than
        source's own w. */
-    x1_vec_set_row(corner, 3, x1_vec_with_w(x1_vec_load(source), 1.0f));
+    zgs_vec_set_row(corner, 3, zgs_vec_with_w(zgs_vec_load(source), 1.0f));
 
     vertex = dst;
     for (i = 0; i < 4; i++) {
         /* Clear the offset to the origin with w = 1. */
-        offset = x1_vec_origin();
+        offset = zgs_vec_origin();
 
         offset.x = (i & 2) ? -size : size;
         offset.y = (i & 1) ? -size : size;
@@ -187,7 +187,7 @@ void x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float a
 
     QuadwordCopyMatrixT0(corner, cam->basis);
 
-    x1_vec_set_row(corner, 3, x1_vec_with_w(x1_vec_load(source), 1.0f));
+    zgs_vec_set_row(corner, 3, zgs_vec_with_w(zgs_vec_load(source), 1.0f));
 
     /* The corners sit on the diagonal, so the radius that reaches the same
        extent as MEfMake4Vertex's axis-aligned square is size times sqrt(2). */
@@ -197,12 +197,12 @@ void x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float a
     for (i = 0; i < 4; i++) {
         float angle = angleBase + angleTable.angle[i];
 
-        offset = x1_vec_origin();
+        offset = zgs_vec_origin();
 
-        cosine = x1_vec_cos(angle);
+        cosine = zgs_vec_cos(angle);
         offset.x = size * cosine;
 
-        sine = x1_vec_sin(angle);
+        sine = zgs_vec_sin(angle);
         offset.y = size * sine;
 
         x1_MMathApplyMatrix(&offset, &corner, &offset);
@@ -224,18 +224,18 @@ Vector4 *x1_MEfCalcCircumXZ(Vector4 *out, Vector4 *center, float radius) {
     angle = x1_MMathMakeRandom2PI();
 
     /* Clear offset to the origin with its w lane 1: the constant (0,0,0,1). */
-    offset = x1_vec_origin();
+    offset = zgs_vec_origin();
 
     /* The cosine and sine routines of the vector unit's resident program: the processor
        has no scalar cosine or sine instruction. */
-    cosine = x1_vec_cos(angle);
+    cosine = zgs_vec_cos(angle);
     offset.x = radius * cosine;
 
-    sine = x1_vec_sin(angle);
+    sine = zgs_vec_sin(angle);
     offset.z = radius * sine;
 
     /* Translate the point to center. Only xyz is summed, so the w lane is center's. */
-    offset = x1_vec_add_xyz(x1_vec_load(center), offset);
+    offset = zgs_vec_add_xyz(zgs_vec_load(center), offset);
 
     QuadwordCopy(out, &offset);
     return out;
@@ -259,18 +259,18 @@ Vector4 *x1_MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *x1_
 
     /* Put actor at the translation row of the matrix, with that row's w lane 1
        rather than actor's own w. */
-    x1_vec_set_row(matrix, 3, x1_vec_with_w(x1_vec_load(x1_actor), 1.0f));
+    zgs_vec_set_row(matrix, 3, zgs_vec_with_w(zgs_vec_load(x1_actor), 1.0f));
 
     randomAngle = x1_MMathMakeRandom2PI();
     randomLength = spread * x1_MMathMakeRandom();
 
     /* Clear angles to the origin with w = 1. */
-    angles = x1_vec_origin();
+    angles = zgs_vec_origin();
 
-    cosine = x1_vec_cos(randomAngle);
+    cosine = zgs_vec_cos(randomAngle);
     angles.x = randomLength * cosine;
 
-    sine = x1_vec_sin(randomAngle);
+    sine = zgs_vec_sin(randomAngle);
     angles.y = randomLength * sine;
 
     x1_MMathApplyMatrix(out, &matrix, &angles);

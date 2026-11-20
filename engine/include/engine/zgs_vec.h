@@ -20,8 +20,8 @@
  *   "0.0f + x" is kept where the original added the zero lane of its constant register: it
  *   turns -0 into +0 and so is not the same as x.
  */
-#ifndef X1_VEC_H
-#define X1_VEC_H
+#ifndef ZGS_VEC_H
+#define ZGS_VEC_H
 
 /* A multiply followed by an add stays two operations with two roundings, as on the console. */
 #pragma STDC FP_CONTRACT OFF
@@ -29,8 +29,8 @@
 #include <float.h>
 #include <stdint.h>
 
-#include "shared.h"
-#include "x1_console_float.h"
+#include "engine/zgs_types.h"
+#include "engine/zgs_console_float.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,13 +39,13 @@ extern "C" {
 /* ---- Scalars ---- */
 
 /* The bits of a float and back. */
-static inline uint32_t x1_vec_float_bits(float value) {
+static inline uint32_t zgs_vec_float_bits(float value) {
     uint32_t bits;
     __builtin_memcpy(&bits, &value, 4);
     return bits;
 }
 
-static inline float x1_vec_bits_float(uint32_t bits) {
+static inline float zgs_vec_bits_float(uint32_t bits) {
     float value;
     __builtin_memcpy(&value, &bits, 4);
     return value;
@@ -53,25 +53,25 @@ static inline float x1_vec_bits_float(uint32_t bits) {
 
 /* dividend / divisor. A zero divisor gives the largest finite value with the sign of the
  * quotient, as the coprocessor's division did. */
-static inline float x1_vec_quotient(float dividend, float divisor) {
+static inline float zgs_vec_quotient(float dividend, float divisor) {
     if (divisor == 0.0f) {
-        uint32_t sign = (x1_vec_float_bits(dividend) ^ x1_vec_float_bits(divisor)) & 0x80000000u;
+        uint32_t sign = (zgs_vec_float_bits(dividend) ^ zgs_vec_float_bits(divisor)) & 0x80000000u;
         return sign ? -FLT_MAX : FLT_MAX;
     }
     return dividend / divisor;
 }
 
 /* The square root of the magnitude of value. */
-static inline float x1_vec_root(float value) {
-    return __builtin_sqrtf(x1_vec_bits_float(x1_vec_float_bits(value) & 0x7FFFFFFFu));
+static inline float zgs_vec_root(float value) {
+    return __builtin_sqrtf(zgs_vec_bits_float(zgs_vec_float_bits(value) & 0x7FFFFFFFu));
 }
 
 /* dividend / the square root of the magnitude of value. A zero value gives the largest finite
  * value with the sign of the dividend. */
-static inline float x1_vec_quotient_root(float dividend, float value) {
-    float magnitude = x1_vec_bits_float(x1_vec_float_bits(value) & 0x7FFFFFFFu);
+static inline float zgs_vec_quotient_root(float dividend, float value) {
+    float magnitude = zgs_vec_bits_float(zgs_vec_float_bits(value) & 0x7FFFFFFFu);
     if (magnitude == 0.0f)
-        return (x1_vec_float_bits(dividend) & 0x80000000u) ? -FLT_MAX : FLT_MAX;
+        return (zgs_vec_float_bits(dividend) & 0x80000000u) ? -FLT_MAX : FLT_MAX;
     {
         float root = __builtin_sqrtf(magnitude);
         return dividend / root;
@@ -81,31 +81,31 @@ static inline float x1_vec_quotient_root(float dividend, float value) {
 /* The float times 2 to the power of fraction_bits, truncated toward zero to a signed 32-bit
  * integer. A value out of range gives the nearest end of the range and a value that is not a
  * number gives the end of its sign. */
-static inline int32_t x1_vec_to_fixed(float value, int fraction_bits) {
+static inline int32_t zgs_vec_to_fixed(float value, int fraction_bits) {
     float scaled = value * (float)(1 << fraction_bits);
     if (scaled >= 2147483648.0f)
         return INT32_MAX;
     if (scaled <= -2147483648.0f)
         return INT32_MIN;
     if (scaled != scaled)
-        return (x1_vec_float_bits(value) & 0x80000000u) ? INT32_MIN : INT32_MAX;
+        return (zgs_vec_float_bits(value) & 0x80000000u) ? INT32_MIN : INT32_MAX;
     return (int32_t)scaled;
 }
 
 /* The integer as a float divided by 2 to the power of fraction_bits (exact for a power of two). */
-static inline float x1_vec_from_fixed(int32_t value, int fraction_bits) {
+static inline float zgs_vec_from_fixed(int32_t value, int fraction_bits) {
     float converted = (float)value;
     return converted / (float)(1 << fraction_bits);
 }
 
 /* The integer bits of a float lane that holds a fixed point value, and the reverse. */
-static inline int32_t x1_vec_lane_int(float lane) {
+static inline int32_t zgs_vec_lane_int(float lane) {
     int32_t value;
     __builtin_memcpy(&value, &lane, 4);
     return value;
 }
 
-static inline float x1_vec_int_lane(int32_t value) {
+static inline float zgs_vec_int_lane(int32_t value) {
     float lane;
     __builtin_memcpy(&lane, &value, 4);
     return lane;
@@ -113,28 +113,28 @@ static inline float x1_vec_int_lane(int32_t value) {
 
 /* The larger and the smaller of value and bound, with the coprocessor's comparison: value
  * is kept unless it compares below (or, for the minimum, above) the bound. */
-static inline float x1_vec_max(float value, float bound) {
+static inline float zgs_vec_max(float value, float bound) {
     return value < bound ? bound : value;
 }
 
-static inline float x1_vec_min(float value, float bound) {
+static inline float zgs_vec_min(float value, float bound) {
     return bound < value ? bound : value;
 }
 
 /* ---- Vectors ---- */
 
 /* 16 bytes of memory as a vector, and back. The memory may have any alignment and type. */
-static inline Vector4 x1_vec_load(const void *address) {
+static inline Vector4 zgs_vec_load(const void *address) {
     Vector4 value;
     __builtin_memcpy(&value, address, 16);
     return value;
 }
 
-static inline void x1_vec_store(void *address, Vector4 value) {
+static inline void zgs_vec_store(void *address, Vector4 value) {
     __builtin_memcpy(address, &value, 16);
 }
 
-static inline Vector4 x1_vec_make(float x, float y, float z, float w) {
+static inline Vector4 zgs_vec_make(float x, float y, float z, float w) {
     Vector4 value;
     value.x = x;
     value.y = y;
@@ -144,47 +144,47 @@ static inline Vector4 x1_vec_make(float x, float y, float z, float w) {
 }
 
 /* (0, 0, 0, 1), the constant register of the coprocessor and the origin point. */
-static inline Vector4 x1_vec_origin(void) {
-    return x1_vec_make(0.0f, 0.0f, 0.0f, 1.0f);
+static inline Vector4 zgs_vec_origin(void) {
+    return zgs_vec_make(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
 /* a + b, a - b and a * b on all four lanes. */
-static inline Vector4 x1_vec_add(Vector4 a, Vector4 b) {
-    return x1_vec_make(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
+static inline Vector4 zgs_vec_add(Vector4 a, Vector4 b) {
+    return zgs_vec_make(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
 }
 
-static inline Vector4 x1_vec_sub(Vector4 a, Vector4 b) {
-    return x1_vec_make(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
+static inline Vector4 zgs_vec_sub(Vector4 a, Vector4 b) {
+    return zgs_vec_make(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
 }
 
-static inline Vector4 x1_vec_mul(Vector4 a, Vector4 b) {
-    return x1_vec_make(a.x * b.x, a.y * b.y, a.z * b.z, a.w * b.w);
+static inline Vector4 zgs_vec_mul(Vector4 a, Vector4 b) {
+    return zgs_vec_make(a.x * b.x, a.y * b.y, a.z * b.z, a.w * b.w);
 }
 
 /* The same on x, y and z, with w = a.w. */
-static inline Vector4 x1_vec_add_xyz(Vector4 a, Vector4 b) {
-    return x1_vec_make(a.x + b.x, a.y + b.y, a.z + b.z, a.w);
+static inline Vector4 zgs_vec_add_xyz(Vector4 a, Vector4 b) {
+    return zgs_vec_make(a.x + b.x, a.y + b.y, a.z + b.z, a.w);
 }
 
-static inline Vector4 x1_vec_sub_xyz(Vector4 a, Vector4 b) {
-    return x1_vec_make(a.x - b.x, a.y - b.y, a.z - b.z, a.w);
+static inline Vector4 zgs_vec_sub_xyz(Vector4 a, Vector4 b) {
+    return zgs_vec_make(a.x - b.x, a.y - b.y, a.z - b.z, a.w);
 }
 
-static inline Vector4 x1_vec_mul_xyz(Vector4 a, Vector4 b) {
-    return x1_vec_make(a.x * b.x, a.y * b.y, a.z * b.z, a.w);
+static inline Vector4 zgs_vec_mul_xyz(Vector4 a, Vector4 b) {
+    return zgs_vec_make(a.x * b.x, a.y * b.y, a.z * b.z, a.w);
 }
 
 /* v * s on all four lanes, and on x, y and z with w = v.w. */
-static inline Vector4 x1_vec_scale(Vector4 v, float s) {
-    return x1_vec_make(v.x * s, v.y * s, v.z * s, v.w * s);
+static inline Vector4 zgs_vec_scale(Vector4 v, float s) {
+    return zgs_vec_make(v.x * s, v.y * s, v.z * s, v.w * s);
 }
 
-static inline Vector4 x1_vec_scale_xyz(Vector4 v, float s) {
-    return x1_vec_make(v.x * s, v.y * s, v.z * s, v.w);
+static inline Vector4 zgs_vec_scale_xyz(Vector4 v, float s) {
+    return zgs_vec_make(v.x * s, v.y * s, v.z * s, v.w);
 }
 
 /* The dot product of x, y and z, summed as (x + y) + z. */
-static inline float x1_vec_dot_xyz(Vector4 a, Vector4 b) {
+static inline float zgs_vec_dot_xyz(Vector4 a, Vector4 b) {
     float x = a.x * b.x;
     float y = a.y * b.y;
     float z = a.z * b.z;
@@ -192,38 +192,38 @@ static inline float x1_vec_dot_xyz(Vector4 a, Vector4 b) {
 }
 
 /* The length of x, y and z: the root of the dot product of v with itself. */
-static inline float x1_vec_length_xyz(Vector4 v) {
-    return x1_vec_root(x1_vec_dot_xyz(v, v));
+static inline float zgs_vec_length_xyz(Vector4 v) {
+    return zgs_vec_root(zgs_vec_dot_xyz(v, v));
 }
 
 /* x, y and z of v divided by their length, w = v.w. A zero vector stays zero, because the
  * reciprocal of a zero length is the largest finite value. */
-static inline Vector4 x1_vec_normalize_xyz(Vector4 v) {
-    float reciprocal = x1_vec_quotient_root(1.0f, x1_vec_dot_xyz(v, v));
-    return x1_vec_scale_xyz(v, reciprocal);
+static inline Vector4 zgs_vec_normalize_xyz(Vector4 v) {
+    float reciprocal = zgs_vec_quotient_root(1.0f, zgs_vec_dot_xyz(v, v));
+    return zgs_vec_scale_xyz(v, reciprocal);
 }
 
 /* The cross product of x, y and z of a and b, with w = w. */
-static inline Vector4 x1_vec_cross_xyz(Vector4 a, Vector4 b, float w) {
+static inline Vector4 zgs_vec_cross_xyz(Vector4 a, Vector4 b, float w) {
     float x = a.y * b.z - a.z * b.y;
     float y = a.z * b.x - a.x * b.z;
     float z = a.x * b.y - a.y * b.x;
-    return x1_vec_make(x, y, z, w);
+    return zgs_vec_make(x, y, z, w);
 }
 
 /* ---- Matrices ---- */
 
 /* Row i of a matrix. */
-static inline Vector4 x1_vec_row(const Matrix4 m, int i) {
-    return x1_vec_load(m[i]);
+static inline Vector4 zgs_vec_row(const Matrix4 m, int i) {
+    return zgs_vec_load(m[i]);
 }
 
-static inline void x1_vec_set_row(Matrix4 m, int i, Vector4 row) {
-    x1_vec_store(m[i], row);
+static inline void zgs_vec_set_row(Matrix4 m, int i, Vector4 row) {
+    zgs_vec_store(m[i], row);
 }
 
 /* m applied to v on all four lanes: m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3] * v.w. */
-static inline Vector4 x1_vec_apply(const Matrix4 m, Vector4 v) {
+static inline Vector4 zgs_vec_apply(const Matrix4 m, Vector4 v) {
     Vector4 r;
     r.x = m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z + m[3][0] * v.w;
     r.y = m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z + m[3][1] * v.w;
@@ -233,7 +233,7 @@ static inline Vector4 x1_vec_apply(const Matrix4 m, Vector4 v) {
 }
 
 /* m applied to the point (v.x, v.y, v.z, 1) on all four lanes. */
-static inline Vector4 x1_vec_apply_point(const Matrix4 m, Vector4 v) {
+static inline Vector4 zgs_vec_apply_point(const Matrix4 m, Vector4 v) {
     Vector4 r;
     r.x = m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z + m[3][0];
     r.y = m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z + m[3][1];
@@ -243,7 +243,7 @@ static inline Vector4 x1_vec_apply_point(const Matrix4 m, Vector4 v) {
 }
 
 /* Rows 0 to 2 of m applied to (v.x, v.y, v.z) on all four lanes. */
-static inline Vector4 x1_vec_apply3(const Matrix4 m, Vector4 v) {
+static inline Vector4 zgs_vec_apply3(const Matrix4 m, Vector4 v) {
     Vector4 r;
     r.x = m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z;
     r.y = m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z;
@@ -253,53 +253,53 @@ static inline Vector4 x1_vec_apply3(const Matrix4 m, Vector4 v) {
 }
 
 /* x, y and z of a result with lane w taken from another vector. */
-static inline Vector4 x1_vec_with_w(Vector4 v, float w) {
+static inline Vector4 zgs_vec_with_w(Vector4 v, float w) {
     v.w = w;
     return v;
 }
 
 /* destination = the identity. */
-static inline void x1_vec_identity(Matrix4 destination) {
+static inline void zgs_vec_identity(Matrix4 destination) {
     for (int i = 0; i < 4; i++)
         for (int j = 0; j < 4; j++)
             destination[i][j] = i == j ? 1.0f : 0.0f;
 }
 
-static inline void x1_vec_copy_matrix(Matrix4 destination, const Matrix4 source) {
+static inline void zgs_vec_copy_matrix(Matrix4 destination, const Matrix4 source) {
     __builtin_memmove(destination, source, sizeof(Matrix4));
 }
 
 /* destination = a applied to the rows of b: row i is a applied to row i of b. All of a and b
  * are read before destination is written, so destination may be either of them. */
-static inline void x1_vec_mul_matrix(Matrix4 destination, const Matrix4 a, const Matrix4 b) {
+static inline void zgs_vec_mul_matrix(Matrix4 destination, const Matrix4 a, const Matrix4 b) {
     Matrix4 product;
     for (int i = 0; i < 4; i++)
-        x1_vec_set_row(product, i, x1_vec_apply(a, x1_vec_row(b, i)));
-    x1_vec_copy_matrix(destination, product);
+        zgs_vec_set_row(product, i, zgs_vec_apply(a, zgs_vec_row(b, i)));
+    zgs_vec_copy_matrix(destination, product);
 }
 
 /* The square of the distance of x, y and z, summed as (x + z) + y: the order of the nml
  * library's helper. The coprocessor reads every word as a number and clamps each step
- * (x1_console_float.h), so a position the host holds as an infinity or a NaN still gives a
+ * (zgs_console_float.h), so a position the host holds as an infinity or a NaN still gives a
  * distance there, and the alpha sort that orders by it ends. For ordinary positions whose
  * distance fits a float the result is the plain one. */
-static inline float x1_vec_distance_squared_xyz(Vector4 a, Vector4 b) {
-    Vector4 d = x1_vec_sub_xyz(b, a);
+static inline float zgs_vec_distance_squared_xyz(Vector4 a, Vector4 b) {
+    Vector4 d = zgs_vec_sub_xyz(b, a);
     float x = d.x * d.x;
     float y = d.y * d.y;
     float z = d.z * d.z;
     float sum = x + z + y;
 
-    if (!x1_console_is_wide(sum) && !x1_console_is_wide(a.x) && !x1_console_is_wide(a.y) &&
-        !x1_console_is_wide(a.z) && !x1_console_is_wide(b.x) && !x1_console_is_wide(b.y) && !x1_console_is_wide(b.z))
+    if (!zgs_console_is_wide(sum) && !zgs_console_is_wide(a.x) && !zgs_console_is_wide(a.y) &&
+        !zgs_console_is_wide(a.z) && !zgs_console_is_wide(b.x) && !zgs_console_is_wide(b.y) && !zgs_console_is_wide(b.z))
         return sum;
     {
-        double dx = x1_console_wide_sub(x1_console_value(b.x), x1_console_value(a.x));
-        double dy = x1_console_wide_sub(x1_console_value(b.y), x1_console_value(a.y));
-        double dz = x1_console_wide_sub(x1_console_value(b.z), x1_console_value(a.z));
-        double total = x1_console_wide_add(x1_console_wide_mul(dx, dx), x1_console_wide_mul(dz, dz));
+        double dx = zgs_console_wide_sub(zgs_console_value(b.x), zgs_console_value(a.x));
+        double dy = zgs_console_wide_sub(zgs_console_value(b.y), zgs_console_value(a.y));
+        double dz = zgs_console_wide_sub(zgs_console_value(b.z), zgs_console_value(a.z));
+        double total = zgs_console_wide_add(zgs_console_wide_mul(dx, dx), zgs_console_wide_mul(dz, dz));
 
-        return x1_console_narrow(x1_console_wide_add(total, x1_console_wide_mul(dy, dy)));
+        return zgs_console_narrow(zgs_console_wide_add(total, zgs_console_wide_mul(dy, dy)));
     }
 }
 
@@ -307,35 +307,35 @@ static inline float x1_vec_distance_squared_xyz(Vector4 a, Vector4 b) {
  * The matrix helpers of the original that took addresses. destination, matrix and vector may
  * be any memory of the right size, and destination may be the vector.
  *
- *   x1_vec_apply_matrix_xyz    x, y and z of matrix applied to the point (v.xyz, 1), w = v.w
- *   x1_vec_apply_matrix33_xyz  x, y and z of rows 0 to 2 applied to v.xyz, w = v.w
- *   x1_vec_apply_matrix2_xyz   the first then the second matrix applied as a point, w = v.w
+ *   zgs_vec_apply_matrix_xyz    x, y and z of matrix applied to the point (v.xyz, 1), w = v.w
+ *   zgs_vec_apply_matrix33_xyz  x, y and z of rows 0 to 2 applied to v.xyz, w = v.w
+ *   zgs_vec_apply_matrix2_xyz   the first then the second matrix applied as a point, w = v.w
  */
-static inline void x1_vec_apply_matrix_xyz(void *destination, const void *matrix, const void *vector) {
-    Vector4 v = x1_vec_load(vector);
-    x1_vec_store(destination, x1_vec_with_w(x1_vec_apply_point((const float (*)[4])matrix, v), v.w));
+static inline void zgs_vec_apply_matrix_xyz(void *destination, const void *matrix, const void *vector) {
+    Vector4 v = zgs_vec_load(vector);
+    zgs_vec_store(destination, zgs_vec_with_w(zgs_vec_apply_point((const float (*)[4])matrix, v), v.w));
 }
 
-static inline void x1_vec_apply_matrix33_xyz(void *destination, const void *matrix, const void *vector) {
-    Vector4 v = x1_vec_load(vector);
-    x1_vec_store(destination, x1_vec_with_w(x1_vec_apply3((const float (*)[4])matrix, v), v.w));
+static inline void zgs_vec_apply_matrix33_xyz(void *destination, const void *matrix, const void *vector) {
+    Vector4 v = zgs_vec_load(vector);
+    zgs_vec_store(destination, zgs_vec_with_w(zgs_vec_apply3((const float (*)[4])matrix, v), v.w));
 }
 
-static inline void x1_vec_apply_matrix2_xyz(void *destination, const void *first, const void *second,
+static inline void zgs_vec_apply_matrix2_xyz(void *destination, const void *first, const void *second,
                                             const void *vector) {
-    Vector4 v = x1_vec_load(vector);
-    Vector4 p = x1_vec_apply_point((const float (*)[4])first, v);
-    x1_vec_store(destination, x1_vec_with_w(x1_vec_apply_point((const float (*)[4])second, p), v.w));
+    Vector4 v = zgs_vec_load(vector);
+    Vector4 p = zgs_vec_apply_point((const float (*)[4])first, v);
+    zgs_vec_store(destination, zgs_vec_with_w(zgs_vec_apply_point((const float (*)[4])second, p), v.w));
 }
 
 /*
  * The clip judgement of the coprocessor: x, y and z of p against the magnitude of limit.
  * Bit 2i is set when lane i is above |limit| and bit 2i + 1 when it is below -|limit|, for
  * x, y and z in turn. A lane that is not a number sets no bit. The 24-bit flag of the
- * coprocessor kept the last four judgements: x1_vec_clip_push gives the flag after one more.
+ * coprocessor kept the last four judgements: zgs_vec_clip_push gives the flag after one more.
  */
-static inline uint32_t x1_vec_clip_judgement(Vector4 p, float limit) {
-    float magnitude = x1_vec_bits_float(x1_vec_float_bits(limit) & 0x7FFFFFFFu);
+static inline uint32_t zgs_vec_clip_judgement(Vector4 p, float limit) {
+    float magnitude = zgs_vec_bits_float(zgs_vec_float_bits(limit) & 0x7FFFFFFFu);
     float negative = -magnitude;
     float lanes[3] = {p.x, p.y, p.z};
     uint32_t judgement = 0;
@@ -348,7 +348,7 @@ static inline uint32_t x1_vec_clip_judgement(Vector4 p, float limit) {
     return judgement;
 }
 
-static inline uint32_t x1_vec_clip_push(uint32_t flags, uint32_t judgement) {
+static inline uint32_t zgs_vec_clip_push(uint32_t flags, uint32_t judgement) {
     return ((flags << 6) | judgement) & 0x00FFFFFFu;
 }
 
@@ -358,62 +358,62 @@ static inline uint32_t x1_vec_clip_push(uint32_t flags, uint32_t judgement) {
  * center + half_height, + half_height, - half_height, - half_height for corners 0 to 3. The
  * other lanes are those of center. width_lane and height_lane are 0 to 3 for x to w.
  */
-static inline void x1_vec_quad_corners(Vector4 corners[4], Vector4 center, float half_width, float half_height,
+static inline void zgs_vec_quad_corners(Vector4 corners[4], Vector4 center, float half_width, float half_height,
                                        int width_lane, int height_lane) {
     for (int i = 0; i < 4; i++) {
         float lanes[4] = {center.x, center.y, center.z, center.w};
         lanes[width_lane] = (i & 1) ? lanes[width_lane] + half_width : lanes[width_lane] - half_width;
         lanes[height_lane] = (i & 2) ? lanes[height_lane] - half_height : lanes[height_lane] + half_height;
-        corners[i] = x1_vec_make(lanes[0], lanes[1], lanes[2], lanes[3]);
+        corners[i] = zgs_vec_make(lanes[0], lanes[1], lanes[2], lanes[3]);
     }
 }
 
-/* ---- The routines of the coprocessor's resident program (x1_vec.c) ---- */
+/* ---- The routines of the coprocessor's resident program (zgs_vec.c) ---- */
 
 /* The sine and the cosine of an angle in radians, by the program's polynomial. The cosine
  * is the sine of the angle plus a quarter turn. */
-float x1_vec_sin(float angle);
-float x1_vec_cos(float angle);
+float zgs_vec_sin(float angle);
+float zgs_vec_cos(float angle);
 
 /* The matrix routines. Each one changes the matrix m in place. */
-void x1_vec_matrix_identity(Matrix4 m);                     /* m = the identity */
-void x1_vec_matrix_compose(Matrix4 m, const Matrix4 a);     /* m = m applied to the rows of a */
-void x1_vec_matrix_transpose(Matrix4 m);                    /* all four rows and columns */
-void x1_vec_matrix_invert(Matrix4 m);                       /* 3x3 part with a translation */
-void x1_vec_matrix_scale(Matrix4 m, Vector4 scale);         /* row i times lane i of scale */
-void x1_vec_matrix_translate(Matrix4 m, Vector4 position);  /* row 3 = m applied to position */
-void x1_vec_matrix_rotate_axis(Matrix4 m, Vector4 axis, float angle);
-void x1_vec_matrix_rotate_x(Matrix4 m, float angle);
-void x1_vec_matrix_rotate_y(Matrix4 m, float angle);
-void x1_vec_matrix_rotate_z(Matrix4 m, float angle);
+void zgs_vec_matrix_identity(Matrix4 m);                     /* m = the identity */
+void zgs_vec_matrix_compose(Matrix4 m, const Matrix4 a);     /* m = m applied to the rows of a */
+void zgs_vec_matrix_transpose(Matrix4 m);                    /* all four rows and columns */
+void zgs_vec_matrix_invert(Matrix4 m);                       /* 3x3 part with a translation */
+void zgs_vec_matrix_scale(Matrix4 m, Vector4 scale);         /* row i times lane i of scale */
+void zgs_vec_matrix_translate(Matrix4 m, Vector4 position);  /* row 3 = m applied to position */
+void zgs_vec_matrix_rotate_axis(Matrix4 m, Vector4 axis, float angle);
+void zgs_vec_matrix_rotate_x(Matrix4 m, float angle);
+void zgs_vec_matrix_rotate_y(Matrix4 m, float angle);
+void zgs_vec_matrix_rotate_z(Matrix4 m, float angle);
 /* low = (left, bottom, near, 0), high = (right, top, far, 0). */
-void x1_vec_matrix_frustum(Matrix4 m, Vector4 low, Vector4 high);
+void zgs_vec_matrix_frustum(Matrix4 m, Vector4 low, Vector4 high);
 
 /* The screen point of point through m: x and y as integers with 4 fraction bits, z as an
  * integer, w = 1 / (the w of m applied to point) as a float. */
-typedef struct X1VecScreenPoint {
+typedef struct ZgsVecScreenPoint {
     int32_t x;
     int32_t y;
     int32_t z;
     float w;
-} X1VecScreenPoint;
+} ZgsVecScreenPoint;
 
-X1VecScreenPoint x1_vec_matrix_project(const Matrix4 m, Vector4 point, Vector4 scale, Vector4 offset);
+ZgsVecScreenPoint zgs_vec_matrix_project(const Matrix4 m, Vector4 point, Vector4 scale, Vector4 offset);
 
 /*
  * The screen point of v through m with its clip judgement, as the original's helper of the
  * current matrix computed it: p = m applied to the point (v.xyz, 1), the judgement of p
  * against |p.w|, then p times 1 / p.w on all four lanes, and offset + p * scale. out
  * receives x and y as integers with 4 fraction bits, z as an integer and 0. Returns the
- * judgement (6 bits, see x1_vec_clip_judgement).
+ * judgement (6 bits, see zgs_vec_clip_judgement).
  */
-int x1_vec_project_clip(int32_t out[4], const Matrix4 m, Vector4 scale, Vector4 offset, Vector4 v);
+int zgs_vec_project_clip(int32_t out[4], const Matrix4 m, Vector4 scale, Vector4 offset, Vector4 v);
 
 /* The two matrices of a light set: from the ambient colour, the colours of the three
  * parallel lights and their directions. normal[j] lane i = lane j of direction i (lane w 0,
  * normal[3] = (0, 0, 0, 1)), color[i] = colour i for i < 3 and color[3] = the ambient colour,
  * with lane w (0, 0, 0, 1). */
-void x1_vec_light_matrices(Matrix4 normal, Matrix4 color, Vector4 ambient, const Vector4 colors[3],
+void zgs_vec_light_matrices(Matrix4 normal, Matrix4 color, Vector4 ambient, const Vector4 colors[3],
                            const Vector4 directions[3]);
 
 #ifdef __cplusplus

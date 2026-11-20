@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compiles every file of the copied Episode I code as far as its errors allow and
-reports what is left to do, per file and by class.
+"""Compiles every file of a game's code as far as its errors allow and reports what is left
+to do, per file and by class.
 
-  x1_backlog.py [--jobs n] [--file src/main/x.c] [--verbose]
+  backlog.py --game x1 [--jobs n] [--file src/main/x.c] [--verbose]
 
-Writes games/x1/BACKLOG.txt: a summary by class, the per-file table and the list
+Writes games/<game>/BACKLOG.txt: a summary by class, the per-file table and the list
 of external data that is declared but defined nowhere.
 """
 import concurrent.futures
@@ -14,8 +14,8 @@ import re
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "games", "x1")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from port_game import GAME, LABEL, REPO, ROOT  # noqa: E402
 
 # The compiler policy for game code.
 FLAGS = [
@@ -26,7 +26,8 @@ FLAGS = [
     "-Werror=incompatible-pointer-types", "-Werror=implicit-function-declaration", "-Werror=implicit-int",
     "-Werror=return-type",
     "-I", os.path.join(ROOT, "include"), "-I", os.path.join(REPO, "base", "include"),
-    "-include", os.path.join(ROOT, "include", "x1_port.h"),
+    "-I", os.path.join(REPO, "engine", "include"),
+    "-include", os.path.join(ROOT, "include", f"{GAME}_port.h"),
 ]
 
 CLASSES = [
@@ -128,7 +129,7 @@ def main():
     undefined = undefined_external_data()
     kinds = [name for name, _ in CLASSES] + ["other"]
     lines = []
-    lines.append("Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.")
+    lines.append(f"Backlog of the {LABEL} game code, written by tools/port/backlog.py.")
     lines.append("Each file is compiled for the host with the compiler policy for game code.")
     lines.append("")
     lines.append(f"files: {len(results)}, without errors: {len(clean)}")

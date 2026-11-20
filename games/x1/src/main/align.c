@@ -2,7 +2,7 @@
 #include "shared.h"
 #include "align.h"
 #include "main/matrix_print.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The CUR_MATRIX_* helpers are defined in matrix_print.c. Their angle
  * arguments point at float values stored as int bit patterns. */
@@ -29,14 +29,14 @@ static void alignComponentsX(Vector4 *components, const Vector4 *direction) {
     float zz = d.z * d.z;
     float plane = xx + yy;
     float whole = plane + zz;
-    float inverse_plane = 0.0f + x1_vec_quotient_root(1.0f, plane);
-    float factor = 1.0f + x1_vec_quotient_root(1.0f, whole);
+    float inverse_plane = 0.0f + zgs_vec_quotient_root(1.0f, plane);
+    float factor = 1.0f + zgs_vec_quotient_root(1.0f, whole);
     Vector4 result;
 
     result.x = d.x * inverse_plane;
     result.y = (d.y * (0.0f - 1.0f)) * inverse_plane;
     result.z = d.z * factor;
-    result.w = factor * x1_vec_quotient(1.0f, inverse_plane);
+    result.w = factor * zgs_vec_quotient(1.0f, inverse_plane);
     *components = result;
 }
 
@@ -56,8 +56,8 @@ static void alignComponentsYZ(Vector4 *components, const Vector4 *direction, int
     float zz = d.z * d.z;
     float plane = zz + yy;
     float whole = xx + plane;
-    float inverse_plane = 0.0f + x1_vec_quotient_root(1.0f, plane);
-    float factor = 1.0f + x1_vec_quotient_root(1.0f, whole);
+    float inverse_plane = 0.0f + zgs_vec_quotient_root(1.0f, plane);
+    float factor = 1.0f + zgs_vec_quotient_root(1.0f, whole);
     Vector4 result;
 
     if (negated_lane == ALIGN_LANE_X)
@@ -67,7 +67,7 @@ static void alignComponentsYZ(Vector4 *components, const Vector4 *direction, int
     result.x = d.x * factor;
     result.y = d.y * inverse_plane;
     result.z = d.z * inverse_plane;
-    result.w = factor * x1_vec_quotient(1.0f, inverse_plane);
+    result.w = factor * zgs_vec_quotient(1.0f, inverse_plane);
     *components = result;
 }
 

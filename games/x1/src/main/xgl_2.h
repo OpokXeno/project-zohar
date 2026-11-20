@@ -52,7 +52,7 @@ float x1_xglVectorInner4(const Vector4 *left, const Vector4 *right);
 
 /*
  * xglMatrixStack*: the matrix stack x1_xglMatrixStack (main/xgl_2.h), changed by the
- * matrix routines of x1_vec.h.
+ * matrix routines of zgs_vec.h.
  */
 void x1_xglMatrixStackRotV(const float axis[4], float angle);
 void x1_xglMatrixStackPushUnit(void);

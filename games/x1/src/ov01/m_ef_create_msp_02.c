@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #include <math.h>
 
@@ -143,7 +143,7 @@ static void fnMSP02_PR000(void *self, void *workArea) {
     if (effect->frame < MSP02_FLIGHT_FRAMES) {
         QuadwordCopy(&effect->previousPosition, &effect->position);
         /* position.xyz += velocity.xyz, leaving position.w alone. */
-        effect->position = x1_vec_add_xyz(effect->position, effect->velocity);
+        effect->position = zgs_vec_add_xyz(effect->position, effect->velocity);
         QuadwordCopy(&effect->previousTarget, &effect->target);
         QuadwordCopy(&effect->previousTurn, &effect->turn);
 
@@ -160,18 +160,18 @@ static void fnMSP02_PR000(void *self, void *workArea) {
 
         x1_MMathRotateMatrixYX(&matrix, 0, &effect->rotation);
         /* matrix[3] = position with w = 1. */
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(effect->position, 1.0f));
+        zgs_vec_set_row(matrix, 3, zgs_vec_with_w(effect->position, 1.0f));
 
         /* The swing offset in the rotated frame: cosine into x and sine into y, both scaled
          * by the spread. */
-        work = x1_vec_origin();
+        work = zgs_vec_origin();
         {
             float cosine;
             float sine;
 
-            cosine = x1_vec_cos(effect->angle);
+            cosine = zgs_vec_cos(effect->angle);
             work.x = cosine * effect->spread;
-            sine = x1_vec_sin(effect->angle);
+            sine = zgs_vec_sin(effect->angle);
             work.y = sine * effect->spread;
         }
 
@@ -189,8 +189,8 @@ static void fnMSP02_PR000(void *self, void *workArea) {
         effect->turn.y = work.y;
 
         /* lead = (0, 0, 0, 1), work = tip - target (xyz). */
-        lead = x1_vec_origin();
-        work = x1_vec_sub_xyz(tip, effect->target);
+        lead = zgs_vec_origin();
+        work = zgs_vec_sub_xyz(tip, effect->target);
 
         /* How far the target has to travel sideways to reach the new heading: the distance
          * left to cover, times the tangent of the angle still to be turned through on that
@@ -202,8 +202,8 @@ static void fnMSP02_PR000(void *self, void *workArea) {
 
         /* work = target + velocity (xyz), which becomes the translation the lead offset is
          * rotated about. */
-        work = x1_vec_add_xyz(effect->target, effect->velocity);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(work, 1.0f));
+        work = zgs_vec_add_xyz(effect->target, effect->velocity);
+        zgs_vec_set_row(matrix, 3, zgs_vec_with_w(work, 1.0f));
         x1_MMathApplyMatrix(&effect->target, &matrix, &lead);
     }
 
@@ -226,17 +226,17 @@ static void fnMSP02_PR000(void *self, void *workArea) {
     /* Clear the head slot. It is refilled below while the effect is young. */
     effect->active[0] = 0;
     for (point = 0; point < MSP02_TRAIL_POINTS; point++)
-        effect->points[0][point] = x1_vec_origin();
+        effect->points[0][point] = zgs_vec_origin();
 
     if (effect->frame < MSP02_FLIGHT_FRAMES) {
         effect->active[0] = 1;
         for (point = 0; point < MSP02_TRAIL_POINTS; point++) {
             x1_MMathVectorInterpolation(&work, &effect->target, &effect->previousTarget, (float)point * 0.5f);
             x1_MMathRotateMatrixYX(&matrix, 0, &effect->rotation);
-            x1_vec_set_row(matrix, 3, x1_vec_with_w(work, 1.0f));
+            zgs_vec_set_row(matrix, 3, zgs_vec_with_w(work, 1.0f));
 
             /* A small random spray around the interpolated trail point. */
-            work = x1_vec_origin();
+            work = zgs_vec_origin();
             work.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             work.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&effect->points[0][point], &matrix, &work);
@@ -267,7 +267,7 @@ static void fnMSP02_DM000(void *self, void *workArea) {
 
         x1_MMathRotateMatrixYX(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
+        zgs_vec_set_row(matrix, 3, zgs_vec_with_w(place, 1.0f));
 
         x1_MEfDrawModel(&matrix, (NmlModel *)effect->request.primary_image_data,
                         (const char *)effect->request.secondary_image_data);

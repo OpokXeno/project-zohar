@@ -1,7 +1,7 @@
 /*
  * Scans the float data of the user's pack for words that the host and the console read
  * differently: an exponent field of all ones, an infinity or a NaN to the host and a number to
- * the console (x1_console_float.h, rule R1).
+ * the console (zgs_console_float.h, rule R1).
  *
  * Every entry of the main pack except the movies and the scene archives (byte copies of other
  * files) is read, expanded when it is an ARX stream as the file layer does, and every aligned

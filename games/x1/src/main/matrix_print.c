@@ -2,7 +2,7 @@
 #include "shared.h"
 #include "matrix_print.h"
 #include "main/matrix_print.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 static void MATRIX_mul3x4(Matrix4 destination, Matrix4 source, Matrix4 rotation);
 
@@ -132,11 +132,11 @@ Matrix4 x1_CurMatrix;
 /* Row i of matrix with lanes x, y and z multiplied by its lane w, and lane w cleared. Row 3
  * is returned as it is. */
 static Vector4 scaledRow(Matrix4 matrix, int i) {
-    Vector4 row = x1_vec_row(matrix, i);
+    Vector4 row = zgs_vec_row(matrix, i);
 
     if (i == 3)
         return row;
-    return x1_vec_with_w(x1_vec_scale_xyz(row, row.w), 0.0f);
+    return zgs_vec_with_w(zgs_vec_scale_xyz(row, row.w), 0.0f);
 }
 
 /*
@@ -152,12 +152,12 @@ void x1_MATRIX_convert4MulMatrix(Matrix4 destination, Matrix4 matrix, Matrix4 ot
     Matrix4 product;
 
     for (int i = 0; i < 4; i++)
-        x1_vec_set_row(scaled, i, scaledRow(matrix, i));
-    x1_vec_mul_matrix(product, scaled, other);
-    x1_vec_copy_matrix(matrix, scaled);
-    x1_vec_copy_matrix(x1_CurMatrix, scaled);
-    x1_vec_set_row(x1_CurMatrix, 3, x1_vec_row(product, 3));
-    x1_vec_copy_matrix(destination, product);
+        zgs_vec_set_row(scaled, i, scaledRow(matrix, i));
+    zgs_vec_mul_matrix(product, scaled, other);
+    zgs_vec_copy_matrix(matrix, scaled);
+    zgs_vec_copy_matrix(x1_CurMatrix, scaled);
+    zgs_vec_set_row(x1_CurMatrix, 3, zgs_vec_row(product, 3));
+    zgs_vec_copy_matrix(destination, product);
 }
 
 /*
@@ -170,9 +170,9 @@ void x1_MATRIX_convert4MulMatrixRev(Matrix4 destination, Matrix4 matrix, Matrix4
     Matrix4 scaled;
 
     for (int i = 0; i < 4; i++)
-        x1_vec_set_row(scaled, i, scaledRow(matrix, i));
-    x1_vec_mul_matrix(x1_CurMatrix, other, scaled);
-    x1_vec_copy_matrix(destination, x1_CurMatrix);
+        zgs_vec_set_row(scaled, i, scaledRow(matrix, i));
+    zgs_vec_mul_matrix(x1_CurMatrix, other, scaled);
+    zgs_vec_copy_matrix(destination, x1_CurMatrix);
 }
 
 /*
@@ -614,28 +614,28 @@ void x1_QUAT_interpL(float destination[4], const float first[4], const float sec
 
 /* Sets the current matrix to the identity. */
 void x1_CUR_MATRIX_Unit(void) {
-    x1_vec_identity(x1_CurMatrix);
+    zgs_vec_identity(x1_CurMatrix);
 }
 
 /* Sets the current matrix to the identity, with the w entries set to 1. */
 void x1_CUR_MATRIX_Unit4s(void) {
-    x1_vec_identity(x1_CurMatrix);
+    zgs_vec_identity(x1_CurMatrix);
     x1_CurMatrix[0][3] = 1.0f;
     x1_CurMatrix[1][3] = 1.0f;
     x1_CurMatrix[2][3] = 1.0f;
 }
 
 void x1_CUR_MATRIX_Set(Matrix4 matrix) {
-    x1_vec_copy_matrix(x1_CurMatrix, matrix);
+    zgs_vec_copy_matrix(x1_CurMatrix, matrix);
 }
 
 void x1_CUR_MATRIX_Get(Matrix4 matrix) {
-    x1_vec_copy_matrix(matrix, x1_CurMatrix);
+    zgs_vec_copy_matrix(matrix, x1_CurMatrix);
 }
 
 /* Stores the translation of the current matrix into translation, with w set to 1. */
 void x1_CUR_MATRIX_GetT(Vector4 *translation) {
-    *translation = x1_vec_with_w(x1_vec_row(x1_CurMatrix, 3), 1.0f);
+    *translation = zgs_vec_with_w(zgs_vec_row(x1_CurMatrix, 3), 1.0f);
 }
 
 /* Replaces x, y and z of the translation of the current matrix. Lane w is kept. */
@@ -664,11 +664,11 @@ static void setRowXYZ(int i, Vector4 value) {
 
 /* a * c + b * s and a * c - b * s on x, y and z. */
 static Vector4 turnAdd(Vector4 a, float c, Vector4 b, float s) {
-    return x1_vec_add_xyz(x1_vec_scale_xyz(a, c), x1_vec_scale_xyz(b, s));
+    return zgs_vec_add_xyz(zgs_vec_scale_xyz(a, c), zgs_vec_scale_xyz(b, s));
 }
 
 static Vector4 turnSub(Vector4 a, float c, Vector4 b, float s) {
-    return x1_vec_sub_xyz(x1_vec_scale_xyz(a, c), x1_vec_scale_xyz(b, s));
+    return zgs_vec_sub_xyz(zgs_vec_scale_xyz(a, c), zgs_vec_scale_xyz(b, s));
 }
 
 /* Multiplies the current matrix by local, which holds a 4x3 matrix, and stores the product as the current matrix.
@@ -678,18 +678,18 @@ static Vector4 turnSub(Vector4 a, float c, Vector4 b, float s) {
  * the scale of that row. The scales are kept and lane w of the translation becomes 1.
  */
 void x1_CUR_MATRIX_4s3(Matrix4 local) {
-    Vector4 r0 = x1_vec_row(x1_CurMatrix, 0);
-    Vector4 r1 = x1_vec_row(x1_CurMatrix, 1);
-    Vector4 r2 = x1_vec_row(x1_CurMatrix, 2);
-    Vector4 r3 = x1_vec_row(x1_CurMatrix, 3);
-    Vector4 scaled0 = x1_vec_scale_xyz(r0, r0.w);
-    Vector4 scaled1 = x1_vec_scale_xyz(r1, r1.w);
-    Vector4 scaled2 = x1_vec_scale_xyz(r2, r2.w);
-    Vector4 l3 = x1_vec_row(local, 3);
+    Vector4 r0 = zgs_vec_row(x1_CurMatrix, 0);
+    Vector4 r1 = zgs_vec_row(x1_CurMatrix, 1);
+    Vector4 r2 = zgs_vec_row(x1_CurMatrix, 2);
+    Vector4 r3 = zgs_vec_row(x1_CurMatrix, 3);
+    Vector4 scaled0 = zgs_vec_scale_xyz(r0, r0.w);
+    Vector4 scaled1 = zgs_vec_scale_xyz(r1, r1.w);
+    Vector4 scaled2 = zgs_vec_scale_xyz(r2, r2.w);
+    Vector4 l3 = zgs_vec_row(local, 3);
     Vector4 moved;
 
     for (int i = 0; i < 3; i++) {
-        Vector4 l = x1_vec_row(local, i);
+        Vector4 l = zgs_vec_row(local, i);
         Vector4 row;
 
         row.x = r0.x * l.x + r1.x * l.y + r2.x * l.z;
@@ -702,17 +702,17 @@ void x1_CUR_MATRIX_4s3(Matrix4 local) {
     moved.y = scaled0.y * l3.x + scaled1.y * l3.y + scaled2.y * l3.z + r3.y;
     moved.z = scaled0.z * l3.x + scaled1.z * l3.y + scaled2.z * l3.z + r3.z;
     moved.w = 1.0f;
-    x1_vec_set_row(x1_CurMatrix, 3, moved);
+    zgs_vec_set_row(x1_CurMatrix, 3, moved);
 }
 
 /* Translates the current matrix by the displacement (x, y, z): each row of the rotation
  * times its scale times the matching entry of the displacement is added to the translation. */
 void x1_CUR_MATRIX_Txyz4s(const Vector4 *displacement) {
     Vector4 d = *displacement;
-    Vector4 r0 = x1_vec_row(x1_CurMatrix, 0);
-    Vector4 r1 = x1_vec_row(x1_CurMatrix, 1);
-    Vector4 r2 = x1_vec_row(x1_CurMatrix, 2);
-    Vector4 r3 = x1_vec_row(x1_CurMatrix, 3);
+    Vector4 r0 = zgs_vec_row(x1_CurMatrix, 0);
+    Vector4 r1 = zgs_vec_row(x1_CurMatrix, 1);
+    Vector4 r2 = zgs_vec_row(x1_CurMatrix, 2);
+    Vector4 r3 = zgs_vec_row(x1_CurMatrix, 3);
     float step0 = r0.w * d.x;
     float step1 = r1.w * d.y;
     float step2 = r2.w * d.z;
@@ -736,10 +736,10 @@ static float angleAt(const int *angle) {
 /* Rotates the current matrix about the X axis by the angle at angle. Lane w of the
  * translation becomes 1. */
 void x1_CUR_MATRIX_Rx4s(const int *angle) {
-    float cosine = x1_vec_cos(angleAt(angle));
-    float sine = x1_vec_sin(angleAt(angle));
-    Vector4 r1 = x1_vec_row(x1_CurMatrix, 1);
-    Vector4 r2 = x1_vec_row(x1_CurMatrix, 2);
+    float cosine = zgs_vec_cos(angleAt(angle));
+    float sine = zgs_vec_sin(angleAt(angle));
+    Vector4 r1 = zgs_vec_row(x1_CurMatrix, 1);
+    Vector4 r2 = zgs_vec_row(x1_CurMatrix, 2);
 
     x1_CurMatrix[3][3] = 1.0f;
     setRowXYZ(2, turnSub(r2, cosine, r1, sine));
@@ -749,10 +749,10 @@ void x1_CUR_MATRIX_Rx4s(const int *angle) {
 /* Rotates the current matrix about the Y axis by the angle at angle. Lane w of the
  * translation becomes 1. */
 void x1_CUR_MATRIX_Ry4s(const int *angle) {
-    float cosine = x1_vec_cos(angleAt(angle));
-    float sine = x1_vec_sin(angleAt(angle));
-    Vector4 r0 = x1_vec_row(x1_CurMatrix, 0);
-    Vector4 r2 = x1_vec_row(x1_CurMatrix, 2);
+    float cosine = zgs_vec_cos(angleAt(angle));
+    float sine = zgs_vec_sin(angleAt(angle));
+    Vector4 r0 = zgs_vec_row(x1_CurMatrix, 0);
+    Vector4 r2 = zgs_vec_row(x1_CurMatrix, 2);
 
     x1_CurMatrix[3][3] = 1.0f;
     setRowXYZ(2, turnAdd(r2, cosine, r0, sine));
@@ -762,10 +762,10 @@ void x1_CUR_MATRIX_Ry4s(const int *angle) {
 /* Rotates the current matrix about the Z axis by the angle at angle. Lane w of the
  * translation becomes 1. */
 void x1_CUR_MATRIX_Rz4s(const int *angle) {
-    float cosine = x1_vec_cos(angleAt(angle));
-    float sine = x1_vec_sin(angleAt(angle));
-    Vector4 r0 = x1_vec_row(x1_CurMatrix, 0);
-    Vector4 r1 = x1_vec_row(x1_CurMatrix, 1);
+    float cosine = zgs_vec_cos(angleAt(angle));
+    float sine = zgs_vec_sin(angleAt(angle));
+    Vector4 r0 = zgs_vec_row(x1_CurMatrix, 0);
+    Vector4 r1 = zgs_vec_row(x1_CurMatrix, 1);
 
     x1_CurMatrix[3][3] = 1.0f;
     setRowXYZ(1, turnSub(r1, cosine, r0, sine));
@@ -782,15 +782,15 @@ void x1_CUR_MATRIX_Rz4s(const int *angle) {
  * about Y, then about Z.
  */
 void x1_CUR_MATRIX_Rzyx4s(const int *angles) {
-    float cosine_x = x1_vec_cos(angleAt(&angles[2]));
-    float sine_x = 0.0f + x1_vec_sin(angleAt(&angles[2]));
-    float cosine_y = x1_vec_cos(angleAt(&angles[1]));
-    float sine_y = 0.0f + x1_vec_sin(angleAt(&angles[1]));
-    float cosine_z = x1_vec_cos(angleAt(&angles[0]));
-    float sine_z = x1_vec_sin(angleAt(&angles[0]));
-    Vector4 r0 = x1_vec_row(x1_CurMatrix, 0);
-    Vector4 r1 = x1_vec_row(x1_CurMatrix, 1);
-    Vector4 r2 = x1_vec_row(x1_CurMatrix, 2);
+    float cosine_x = zgs_vec_cos(angleAt(&angles[2]));
+    float sine_x = 0.0f + zgs_vec_sin(angleAt(&angles[2]));
+    float cosine_y = zgs_vec_cos(angleAt(&angles[1]));
+    float sine_y = 0.0f + zgs_vec_sin(angleAt(&angles[1]));
+    float cosine_z = zgs_vec_cos(angleAt(&angles[0]));
+    float sine_z = zgs_vec_sin(angleAt(&angles[0]));
+    Vector4 r0 = zgs_vec_row(x1_CurMatrix, 0);
+    Vector4 r1 = zgs_vec_row(x1_CurMatrix, 1);
+    Vector4 r2 = zgs_vec_row(x1_CurMatrix, 2);
     Vector4 z0;
     Vector4 y0;
 

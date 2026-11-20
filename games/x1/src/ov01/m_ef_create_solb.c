@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "m_ef_create_solb.h"
 #include "main/xgl_thread.h"
 
@@ -108,12 +108,12 @@ static void makePath(SolbState *state) {
 
     x1_MEfGetActorMatrix(&actorMatrix, state->request.spawn_context2, state->request.command_flag);
     x1_MMathApplyMatrix(&worldOrigin, &actorMatrix, (const Vector4 *)state->request.position);
-    x1_vec_set_row(actorMatrix, 3, x1_vec_with_w(worldOrigin, 1.0f));
+    zgs_vec_set_row(actorMatrix, 3, zgs_vec_with_w(worldOrigin, 1.0f));
 
     /* The rotation of the point's matrix alone: its translation row becomes the origin. */
     QuadwordCopyMatrix(&matrix, &actorMatrix);
-    direction = x1_vec_origin();
-    x1_vec_set_row(matrix, 3, direction);
+    direction = zgs_vec_origin();
+    zgs_vec_set_row(matrix, 3, direction);
 
     direction.x = 1.0f;
     x1_MMathApplyMatrix(&direction, &matrix, &direction);
@@ -131,7 +131,7 @@ static void makePath(SolbState *state) {
         x1_MMathApplyMatrix(&direction, &headingMatrix, &offset[i]);
         x1_MMathApplyMatrix(&direction, &pitchMatrix, &direction);
         x1_MMathApplyMatrix(&direction, &yawMatrix, &direction);
-        x1_vec_store(&state->control[i], x1_vec_add_xyz(direction, worldOrigin));
+        zgs_vec_store(&state->control[i], zgs_vec_add_xyz(direction, worldOrigin));
         x1_MMathRotateMatrixY(&yawMatrix, &yawMatrix, sweepStep);
     }
 }
@@ -194,7 +194,7 @@ static void fnSOLB_PR000(void *self, void *workArea) {
     state->active[0] = 0;
     state->birth_age[0] = 0;
     head = &state->trail[0];
-    x1_vec_store(head, x1_vec_origin());
+    zgs_vec_store(head, zgs_vec_origin());
 
     if (state->age < SOLB_TRAVEL_FRAMES) {
         state->active[0] = 1;
@@ -219,14 +219,14 @@ static void solbTrailMatrix(Matrix4 *matrix, Vector4 *trail, int i) {
 
     x1_MEfCalcAngle(&aim, point, &trail[i + 1]);
     x1_MMathRotateMatrixYXZ(matrix, 0, &aim);
-    x1_vec_set_row(*matrix, 3, x1_vec_with_w(x1_vec_load(point), 1.0f));
+    zgs_vec_set_row(*matrix, 3, zgs_vec_with_w(zgs_vec_load(point), 1.0f));
 }
 
 /* A point of the trail as a vertex. The render services project it: a ribbon's triangle and a
  * fibre's segment are drawn when their points are inside the view, which is the rule the
  * original kept by marking the points after one outside. */
 static void solbPoint(MGsVertex *vertex, const Vector4 *point) {
-    vertex->point = x1_vec_load(point);
+    vertex->point = zgs_vec_load(point);
 }
 
 /*
@@ -279,7 +279,7 @@ static void fnSOLB_DP000(void *self, void *workArea) {
         float *lane = pass == 0 ? &lead.x : &lead.y;
 
         drawn = 0;
-        lead = x1_vec_origin();
+        lead = zgs_vec_origin();
         for (i = 0; i < SOLB_TRAIL_DRAWN; i++) {
             MGsVertex *vertex = &vertices[drawn * 2];
 
@@ -335,14 +335,14 @@ static void fnSOLB_DP000(void *self, void *workArea) {
                 color[3] = alpha;
             }
             solbTrailMatrix(&matrix, trail, j);
-            aim = x1_vec_origin();
+            aim = zgs_vec_origin();
             if (j != 0 && j < SOLB_TRAIL_DRAWN - 1) {
                 if (pass < SOLB_FIBER_COUNT) {
                     width = ((float)j - back) * 0.2094395f;
                     width = width + (float)pass * 1.0471975f;
-                    aim.x = x1_vec_cos(width);
+                    aim.x = zgs_vec_cos(width);
                     aim.x = aim.x * 0.1f;
-                    aim.y = x1_vec_sin(width);
+                    aim.y = zgs_vec_sin(width);
                     aim.y = aim.y * 0.1f;
                 } else {
                     unsigned short *kept = &state->random_angle[pass - SOLB_FIBER_COUNT][j];
@@ -353,9 +353,9 @@ static void fnSOLB_DP000(void *self, void *workArea) {
                     } else {
                         width = (float)*kept * (6.2831855f / 65536.0f);
                     }
-                    aim.x = x1_vec_cos(width);
+                    aim.x = zgs_vec_cos(width);
                     aim.x = aim.x * 0.25f;
-                    aim.y = x1_vec_sin(width);
+                    aim.y = zgs_vec_sin(width);
                     aim.y = aim.y * 0.25f;
                 }
             }

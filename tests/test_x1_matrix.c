@@ -19,7 +19,7 @@
  *
  * Built by hand with the flags of the game code:
  *   tests/test_x1_matrix.c games/x1/src/main/matrix_print.c games/x1/src/main/xgl_2.c
- *   games/x1/port/x1_vec.c games/x1/port/x1_random.c games/x1/port/x1_compat.c
+ *   engine/support/zgs_vec.c games/x1/port/x1_random.c engine/support/zgs_compat.c
  * and the base libraries. */
 #include <float.h>
 #include <math.h>
@@ -31,7 +31,7 @@
 #include "shared.h"
 #include "main/matrix_print.h"
 #include "main/xgl_studio.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zrt.h"
 
 #undef printf

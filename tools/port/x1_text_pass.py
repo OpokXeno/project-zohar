@@ -217,7 +217,7 @@ def resolve_include(rel, name):
 # The accessor's header and the identifiers: the pass's own files, not game text.
 OWN = {"include/x1_text.h", "include/x1_text_ids.h"}
 # Files the pass never changes: shared declarations and the vector library, which other work owns.
-FROZEN = {"include/shared.h", "include/vu0_macro.h", "include/quadword.h", "include/x1_vecmath.h", "include/x1_vec.h"}
+FROZEN = {"include/shared.h", "include/vu0_macro.h", "include/quadword.h", "include/x1_vecmath.h"}
 
 
 def unit_of(rel):

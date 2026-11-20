@@ -49,7 +49,7 @@ int x1_thinkUnitDmgExec(BattleUnit *unit, TestDmgInfo *info) {
     return 1;
 }
 
-int x1_printf(const char *format, ...) {
+int zgs_printf(const char *format, ...) {
     (void)format;
     return 0;
 }

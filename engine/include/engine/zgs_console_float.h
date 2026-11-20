@@ -43,33 +43,33 @@
  * guard bit is the model used here. The same sums of six products appear in the crossing walk
  * of UnduCheckSubCrossCheck and the camera floor walk of CameraType0, compiled the same way
  * (separate multiplications, then additions and subtractions from left to right), and
- * x1_console_orient computes all of them.
+ * zgs_console_orient computes all of them.
  *
  * What the host cannot hold: the console's largest magnitude does not fit a host float. The
  * float functions below return the host's FLT_MAX with the sign there, and the double
- * functions (x1_console_value and the x1_console_wide_ family) keep the whole console range
+ * functions (zgs_console_value and the zgs_console_wide_ family) keep the whole console range
  * for sites that compute with such numbers, rounding each step to single precision.
  *
  * Every float function gives the plain host result, bit for bit, when its operands are
  * ordinary floats and the result is finite. The host's infinity, which only an overflow on
  * the host makes, is read by R1 as 2^128 like the console would read the same word.
  */
-#ifndef X1_CONSOLE_FLOAT_H
-#define X1_CONSOLE_FLOAT_H
+#ifndef ZGS_CONSOLE_FLOAT_H
+#define ZGS_CONSOLE_FLOAT_H
 
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
 
-#define X1_CONSOLE_SIGN 0x80000000u
-#define X1_CONSOLE_EXPONENT 0x7f800000u
-#define X1_CONSOLE_FRACTION 0x007fffffu
+#define ZGS_CONSOLE_SIGN 0x80000000u
+#define ZGS_CONSOLE_EXPONENT 0x7f800000u
+#define ZGS_CONSOLE_FRACTION 0x007fffffu
 
 /* The largest magnitude of the console's units, the word 0x7fffffff. */
-#define X1_CONSOLE_MAX ((2.0 - 0x1p-23) * 0x1p128)
+#define ZGS_CONSOLE_MAX ((2.0 - 0x1p-23) * 0x1p128)
 
 /* The bits of a float word. */
-static inline uint32_t x1_console_bits(float value) {
+static inline uint32_t zgs_console_bits(float value) {
     uint32_t bits;
     __builtin_memcpy(&bits, &value, 4);
     return bits;
@@ -77,42 +77,42 @@ static inline uint32_t x1_console_bits(float value) {
 
 /* 1 when the word's exponent field is all ones: the host reads an infinity or a NaN, the
  * console a number (R1). */
-static inline int x1_console_is_wide(float value) {
-    return (x1_console_bits(value) & X1_CONSOLE_EXPONENT) == X1_CONSOLE_EXPONENT;
+static inline int zgs_console_is_wide(float value) {
+    return (zgs_console_bits(value) & ZGS_CONSOLE_EXPONENT) == ZGS_CONSOLE_EXPONENT;
 }
 
 /* The number the console reads a word as (R1), exactly. */
-static inline double x1_console_value(float value) {
-    uint32_t bits = x1_console_bits(value);
+static inline double zgs_console_value(float value) {
+    uint32_t bits = zgs_console_bits(value);
     double magnitude;
 
-    if ((bits & X1_CONSOLE_EXPONENT) == X1_CONSOLE_EXPONENT)
-        magnitude = (1.0 + (double)(bits & X1_CONSOLE_FRACTION) * 0x1p-23) * 0x1p128;
-    else if ((bits & X1_CONSOLE_EXPONENT) == 0)
+    if ((bits & ZGS_CONSOLE_EXPONENT) == ZGS_CONSOLE_EXPONENT)
+        magnitude = (1.0 + (double)(bits & ZGS_CONSOLE_FRACTION) * 0x1p-23) * 0x1p128;
+    else if ((bits & ZGS_CONSOLE_EXPONENT) == 0)
         magnitude = 0.0;
     else
         return (double)value;
-    return (bits & X1_CONSOLE_SIGN) ? -magnitude : magnitude;
+    return (bits & ZGS_CONSOLE_SIGN) ? -magnitude : magnitude;
 }
 
 /* A result in the console's range (R2), without rounding. */
-static inline double x1_console_clamp(double value) {
-    if (value > X1_CONSOLE_MAX)
-        return X1_CONSOLE_MAX;
-    if (value < -X1_CONSOLE_MAX)
-        return -X1_CONSOLE_MAX;
+static inline double zgs_console_clamp(double value) {
+    if (value > ZGS_CONSOLE_MAX)
+        return ZGS_CONSOLE_MAX;
+    if (value < -ZGS_CONSOLE_MAX)
+        return -ZGS_CONSOLE_MAX;
     return value;
 }
 
 /* A result as the console's unit gives it: single precision in the current rounding mode,
  * clamped (R2), and zero below the smallest normal magnitude. */
-static inline double x1_console_round(double value) {
+static inline double zgs_console_round(double value) {
     double magnitude = fabs(value);
     int exponent;
     double fraction;
 
-    if (magnitude >= X1_CONSOLE_MAX)
-        return value < 0.0 ? -X1_CONSOLE_MAX : X1_CONSOLE_MAX;
+    if (magnitude >= ZGS_CONSOLE_MAX)
+        return value < 0.0 ? -ZGS_CONSOLE_MAX : ZGS_CONSOLE_MAX;
     if (magnitude < 0x1p-126)
         return value < 0.0 ? -0.0 : 0.0;
     fraction = frexp(value, &exponent);
@@ -120,7 +120,7 @@ static inline double x1_console_round(double value) {
 }
 
 /* A console number as a host float: beyond the host's range it is FLT_MAX with its sign. */
-static inline float x1_console_narrow(double value) {
+static inline float zgs_console_narrow(double value) {
     if (value > FLT_MAX)
         return FLT_MAX;
     if (value < -FLT_MAX)
@@ -131,60 +131,60 @@ static inline float x1_console_narrow(double value) {
 }
 
 /* The operations on console numbers held in doubles. */
-static inline double x1_console_wide_add(double a, double b) {
-    return x1_console_round(a + b);
+static inline double zgs_console_wide_add(double a, double b) {
+    return zgs_console_round(a + b);
 }
 
-static inline double x1_console_wide_sub(double a, double b) {
-    return x1_console_round(a - b);
+static inline double zgs_console_wide_sub(double a, double b) {
+    return zgs_console_round(a - b);
 }
 
-static inline double x1_console_wide_mul(double a, double b) {
-    return x1_console_round(a * b);
+static inline double zgs_console_wide_mul(double a, double b) {
+    return zgs_console_round(a * b);
 }
 
 /* R3: a zero divisor gives the largest magnitude with the exclusive-or of the signs. */
-static inline double x1_console_wide_div(double a, double b) {
+static inline double zgs_console_wide_div(double a, double b) {
     if (b == 0.0)
-        return (signbit(a) != signbit(b)) ? -X1_CONSOLE_MAX : X1_CONSOLE_MAX;
-    return x1_console_round(a / b);
+        return (signbit(a) != signbit(b)) ? -ZGS_CONSOLE_MAX : ZGS_CONSOLE_MAX;
+    return zgs_console_round(a / b);
 }
 
 /* 1 when a host result of ordinary operands can be returned as it is. */
-static inline int x1_console_plain(float a, float b, float result) {
-    return !x1_console_is_wide(a) && !x1_console_is_wide(b) && !x1_console_is_wide(result);
+static inline int zgs_console_plain(float a, float b, float result) {
+    return !zgs_console_is_wide(a) && !zgs_console_is_wide(b) && !zgs_console_is_wide(result);
 }
 
-static inline float x1_console_add(float a, float b) {
+static inline float zgs_console_add(float a, float b) {
     float sum = a + b;
 
-    if (x1_console_plain(a, b, sum))
+    if (zgs_console_plain(a, b, sum))
         return sum;
-    return x1_console_narrow(x1_console_wide_add(x1_console_value(a), x1_console_value(b)));
+    return zgs_console_narrow(zgs_console_wide_add(zgs_console_value(a), zgs_console_value(b)));
 }
 
-static inline float x1_console_sub(float a, float b) {
+static inline float zgs_console_sub(float a, float b) {
     float difference = a - b;
 
-    if (x1_console_plain(a, b, difference))
+    if (zgs_console_plain(a, b, difference))
         return difference;
-    return x1_console_narrow(x1_console_wide_sub(x1_console_value(a), x1_console_value(b)));
+    return zgs_console_narrow(zgs_console_wide_sub(zgs_console_value(a), zgs_console_value(b)));
 }
 
 /* R8: a with the bits below the last mantissa bit of b dropped, when a has the smaller exponent.
  * A denormal reads as zero (R1). */
-static inline float x1_console_align(float a, float b) {
-    uint32_t bits_a = x1_console_bits(a);
-    uint32_t exponent_a = (bits_a & X1_CONSOLE_EXPONENT) >> 23;
-    uint32_t exponent_b = (x1_console_bits(b) & X1_CONSOLE_EXPONENT) >> 23;
+static inline float zgs_console_align(float a, float b) {
+    uint32_t bits_a = zgs_console_bits(a);
+    uint32_t exponent_a = (bits_a & ZGS_CONSOLE_EXPONENT) >> 23;
+    uint32_t exponent_b = (zgs_console_bits(b) & ZGS_CONSOLE_EXPONENT) >> 23;
     uint32_t shift;
 
     if (exponent_a == 0)
-        bits_a &= X1_CONSOLE_SIGN;
+        bits_a &= ZGS_CONSOLE_SIGN;
     else if (exponent_a < exponent_b) {
         shift = exponent_b - exponent_a;
         if (shift > 23)
-            bits_a &= X1_CONSOLE_SIGN;
+            bits_a &= ZGS_CONSOLE_SIGN;
         else
             bits_a &= ~((1u << shift) - 1u);
     }
@@ -193,16 +193,16 @@ static inline float x1_console_align(float a, float b) {
 }
 
 /* a + b by the console's adder (R8, R7). Words that read beyond the host's range (R1) take
- * x1_console_add. */
-static inline float x1_console_add_aligned(float a, float b) {
-    if (x1_console_is_wide(a) || x1_console_is_wide(b))
-        return x1_console_add(a, b);
-    return x1_console_align(a, b) + x1_console_align(b, a);
+ * zgs_console_add. */
+static inline float zgs_console_add_aligned(float a, float b) {
+    if (zgs_console_is_wide(a) || zgs_console_is_wide(b))
+        return zgs_console_add(a, b);
+    return zgs_console_align(a, b) + zgs_console_align(b, a);
 }
 
 /* a - b by the console's adder (R8, R7). */
-static inline float x1_console_sub_aligned(float a, float b) {
-    return x1_console_add_aligned(a, -b);
+static inline float zgs_console_sub_aligned(float a, float b) {
+    return zgs_console_add_aligned(a, -b);
 }
 
 /*
@@ -220,7 +220,7 @@ static inline float x1_console_sub_aligned(float a, float b) {
  * one. A sum beyond 2^-14 of it is then returned as it is, and only sums near zero take the
  * console's adder.
  */
-static inline float x1_console_orient(float px, float pz, float ax, float az, float bx, float bz) {
+static inline float zgs_console_orient(float px, float pz, float ax, float az, float bx, float bz) {
     float terms[6];
     float largest;
     float sum;
@@ -235,7 +235,7 @@ static inline float x1_console_orient(float px, float pz, float ax, float az, fl
     terms[5] = bx * az;
     largest = 0.0f;
     for (i = 0; i < 6; i++) {
-        if (x1_console_is_wide(terms[i]))
+        if (zgs_console_is_wide(terms[i]))
             break;
         if (fabsf(terms[i]) > largest)
             largest = fabsf(terms[i]);
@@ -247,68 +247,68 @@ static inline float x1_console_orient(float px, float pz, float ax, float az, fl
             return (float)exact;
     }
     sum = terms[0];
-    sum = x1_console_add_aligned(sum, terms[1]);
-    sum = x1_console_add_aligned(sum, terms[2]);
-    sum = x1_console_sub_aligned(sum, terms[3]);
-    sum = x1_console_sub_aligned(sum, terms[4]);
-    return x1_console_sub_aligned(sum, terms[5]);
+    sum = zgs_console_add_aligned(sum, terms[1]);
+    sum = zgs_console_add_aligned(sum, terms[2]);
+    sum = zgs_console_sub_aligned(sum, terms[3]);
+    sum = zgs_console_sub_aligned(sum, terms[4]);
+    return zgs_console_sub_aligned(sum, terms[5]);
 }
 
 /* a * b, clamped (R2), so that a product of zero and a clamped quotient stays zero. */
-static inline float x1_console_mul(float a, float b) {
+static inline float zgs_console_mul(float a, float b) {
     float product = a * b;
 
-    if (x1_console_plain(a, b, product))
+    if (zgs_console_plain(a, b, product))
         return product;
-    return x1_console_narrow(x1_console_wide_mul(x1_console_value(a), x1_console_value(b)));
+    return zgs_console_narrow(zgs_console_wide_mul(zgs_console_value(a), zgs_console_value(b)));
 }
 
 /* a / b. A zero divisor gives FLT_MAX with the exclusive-or of the two signs (R3), and a
  * quotient beyond the float range is clamped to it. */
-static inline float x1_console_div(float a, float b) {
+static inline float zgs_console_div(float a, float b) {
     float quotient;
 
-    if (b == 0.0f && !x1_console_is_wide(b))
+    if (b == 0.0f && !zgs_console_is_wide(b))
         return (signbit(a) != signbit(b)) ? -FLT_MAX : FLT_MAX;
     quotient = a / b;
-    if (x1_console_plain(a, b, quotient))
+    if (zgs_console_plain(a, b, quotient))
         return quotient;
-    return x1_console_narrow(x1_console_wide_div(x1_console_value(a), x1_console_value(b)));
+    return zgs_console_narrow(zgs_console_wide_div(zgs_console_value(a), zgs_console_value(b)));
 }
 
 /* R4: the square root of the magnitude. */
-static inline float x1_console_sqrt(float value) {
-    if (x1_console_is_wide(value))
-        return x1_console_narrow(x1_console_round(sqrt(fabs(x1_console_value(value)))));
+static inline float zgs_console_sqrt(float value) {
+    if (zgs_console_is_wide(value))
+        return zgs_console_narrow(zgs_console_round(sqrt(fabs(zgs_console_value(value)))));
     return __builtin_sqrtf(__builtin_fabsf(value));
 }
 
 /* R6: the order of a word as a signed integer key. Denormals and both zeros are 0. */
-static inline int64_t x1_console_order(float value) {
-    uint32_t bits = x1_console_bits(value);
-    int64_t magnitude = (bits & X1_CONSOLE_EXPONENT) == 0 ? 0 : (int64_t)(bits & ~X1_CONSOLE_SIGN);
+static inline int64_t zgs_console_order(float value) {
+    uint32_t bits = zgs_console_bits(value);
+    int64_t magnitude = (bits & ZGS_CONSOLE_EXPONENT) == 0 ? 0 : (int64_t)(bits & ~ZGS_CONSOLE_SIGN);
 
-    return (bits & X1_CONSOLE_SIGN) ? -magnitude : magnitude;
+    return (bits & ZGS_CONSOLE_SIGN) ? -magnitude : magnitude;
 }
 
-static inline int x1_console_lt(float a, float b) {
-    return x1_console_order(a) < x1_console_order(b);
+static inline int zgs_console_lt(float a, float b) {
+    return zgs_console_order(a) < zgs_console_order(b);
 }
 
-static inline int x1_console_le(float a, float b) {
-    return x1_console_order(a) <= x1_console_order(b);
+static inline int zgs_console_le(float a, float b) {
+    return zgs_console_order(a) <= zgs_console_order(b);
 }
 
-static inline int x1_console_eq(float a, float b) {
-    return x1_console_order(a) == x1_console_order(b);
+static inline int zgs_console_eq(float a, float b) {
+    return zgs_console_order(a) == zgs_console_order(b);
 }
 
 /* R5: the conversion of cvt.w.s, truncation toward zero, saturating. */
-static inline int32_t x1_console_to_int(float value) {
-    uint32_t bits = x1_console_bits(value);
+static inline int32_t zgs_console_to_int(float value) {
+    uint32_t bits = zgs_console_bits(value);
 
-    if ((bits & X1_CONSOLE_EXPONENT) == X1_CONSOLE_EXPONENT)
-        return (bits & X1_CONSOLE_SIGN) ? INT32_MIN : INT32_MAX;
+    if ((bits & ZGS_CONSOLE_EXPONENT) == ZGS_CONSOLE_EXPONENT)
+        return (bits & ZGS_CONSOLE_SIGN) ? INT32_MIN : INT32_MAX;
     if (value >= 2147483648.0f)
         return INT32_MAX;
     if (value <= -2147483648.0f)
@@ -316,4 +316,4 @@ static inline int32_t x1_console_to_int(float value) {
     return (int32_t)value;
 }
 
-#endif /* X1_CONSOLE_FLOAT_H */
+#endif /* ZGS_CONSOLE_FLOAT_H */

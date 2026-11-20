@@ -1,5 +1,5 @@
 /* Replacements for what the console's runtime library gave the game code. */
-#include "x1_port.h"
+#include "engine/zgs_compat.h"
 
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
@@ -34,7 +34,7 @@ static void emit(const char *text) {
     }
 }
 
-int x1_printf(const char *format, ...) {
+int zgs_printf(const char *format, ...) {
     char text[2048];
     va_list args;
     va_start(args, format);
@@ -44,7 +44,7 @@ int x1_printf(const char *format, ...) {
     return length;
 }
 
-int x1_puts(const char *text) {
+int zgs_puts(const char *text) {
     emit(text);
     emit("\n");
     return 0;
@@ -55,16 +55,16 @@ int x1_puts(const char *text) {
  * The exact generator has not been checked against the original program yet. */
 static uint64_t rand_state = 1;
 
-int x1_rand(void) {
+int zgs_rand(void) {
     rand_state = rand_state * 6364136223846793005ull + 1;
     return (int)((rand_state >> 32) & 0x7fffffff);
 }
 
-void x1_srand(unsigned int seed) {
+void zgs_srand(unsigned int seed) {
     rand_state = seed;
 }
 
-int x1_strcasecmp(const char *left, const char *right) {
+int zgs_strcasecmp(const char *left, const char *right) {
     for (;; left++, right++) {
         int a = (unsigned char)*left, b = (unsigned char)*right;
         if (a >= 'A' && a <= 'Z')
@@ -78,7 +78,7 @@ int x1_strcasecmp(const char *left, const char *right) {
 
 /* Double arithmetic. The values are made volatile so that the compiler cannot fold the
  * operation across the change of rounding mode. */
-#define X1_DOUBLE_OP(expression)                                                                                       \
+#define ZGS_DOUBLE_OP(expression)                                                                                       \
     do {                                                                                                               \
         uint32_t mode = zrt_float_mode_suspend();                                                                      \
         volatile double result = (expression);                                                                         \
@@ -86,28 +86,28 @@ int x1_strcasecmp(const char *left, const char *right) {
         return result;                                                                                                 \
     } while (0)
 
-double x1_dpadd(double left, double right) {
+double zgs_dpadd(double left, double right) {
     volatile double a = left, b = right;
-    X1_DOUBLE_OP(a + b);
+    ZGS_DOUBLE_OP(a + b);
 }
 
-double x1_dpsub(double left, double right) {
+double zgs_dpsub(double left, double right) {
     volatile double a = left, b = right;
-    X1_DOUBLE_OP(a - b);
+    ZGS_DOUBLE_OP(a - b);
 }
 
-double x1_dpmul(double left, double right) {
+double zgs_dpmul(double left, double right) {
     volatile double a = left, b = right;
-    X1_DOUBLE_OP(a * b);
+    ZGS_DOUBLE_OP(a * b);
 }
 
-double x1_dpdiv(double left, double right) {
+double zgs_dpdiv(double left, double right) {
     volatile double a = left, b = right;
-    X1_DOUBLE_OP(a / b);
+    ZGS_DOUBLE_OP(a / b);
 }
 
 /* Less than zero, zero or greater than zero. A comparison with a not-a-number gives one. */
-int x1_dpcmp(double left, double right) {
+int zgs_dpcmp(double left, double right) {
     if (left < right)
         return -1;
     if (left == right)
@@ -115,23 +115,23 @@ int x1_dpcmp(double left, double right) {
     return 1;
 }
 
-float x1_dptofp(double value) {
+float zgs_dptofp(double value) {
     uint32_t mode = zrt_float_mode_suspend();
     volatile float result = (float)value;
     zrt_float_mode_resume(mode);
     return result;
 }
 
-double x1_fptodp(float value) {
+double zgs_fptodp(float value) {
     return (double)value;
 }
 
-double x1_litodp(int value) {
+double zgs_litodp(int value) {
     return (double)value;
 }
 
 /* Toward zero, saturating at the ends of the integer range. */
-int x1_dptoli(double value) {
+int zgs_dptoli(double value) {
     if (value != value)
         return 0;
     if (value >= 2147483647.0)

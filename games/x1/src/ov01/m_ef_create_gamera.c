@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define GAMERA_TRAIL_LENGTH 28
 #define GAMERA_PATH_POINTS 4
@@ -105,10 +105,10 @@ static void makePath(GameraWork *state) {
     scale = x1_MMathMakeRandom() + GAMERA_RADIUS_SCALE_MIN;
 
     for (i = 0; i < GAMERA_PATH_POINTS; i++) {
-        point = x1_vec_origin();
-        cosine = x1_vec_cos(angle);
+        point = zgs_vec_origin();
+        cosine = zgs_vec_cos(angle);
         point.x = cosine * rtbl_1_00A517E0[i] * scale;
-        sine = x1_vec_sin(angle);
+        sine = zgs_vec_sin(angle);
         point.y = sine * rtbl_1_00A517E0[i] * scale;
         point.z = disttbl_0_00A517D0[i];
         x1_MMathApplyMatrix((Vector4 *)&state->control_points[i], &matrix, &point);
@@ -182,7 +182,7 @@ static void fnGAMERA_PR000(void *self, void *workArea) {
     }
     state->trail_active[0] = 0;
     head = &state->trail[0];
-    x1_vec_store(head, x1_vec_origin());
+    zgs_vec_store(head, zgs_vec_origin());
 
     if (state->frame < GAMERA_TRAVEL_FRAMES) {
         state->trail_active[0] = 1;
@@ -247,8 +247,8 @@ static void fnGAMERA_DP000(void *self, void *workArea) {
 
     /* Two passes, one per offset axis (x then y). Each pass draws both sides of the strip. */
     for (line = 0; line < 2; line++) {
-        offset[0] = x1_vec_origin();
-        offset[1] = x1_vec_origin();
+        offset[0] = zgs_vec_origin();
+        offset[1] = zgs_vec_origin();
         for (side = -1; side < 2; side += 2) {
             drawn = 0;
             inner = (float)side * GAMERA_TRAIL_WIDTH_Y;
@@ -270,11 +270,11 @@ static void fnGAMERA_DP000(void *self, void *workArea) {
                 angles.z = state->path_angle[state->trail_segment[segment]];
                 x1_MMathRotateMatrixYXZ(&matrix, 0, &angles);
                 /* Use the trail point as the translation of the strip matrix. */
-                x1_vec_set_row(matrix, 3, x1_vec_with_w(trail[segment], 1.0f));
+                zgs_vec_set_row(matrix, 3, zgs_vec_with_w(trail[segment], 1.0f));
                 x1_MMathApplyMatrix(&angles, &matrix, &offset[0]);
-                vertex[0] = x1_vec_load(&angles);
+                vertex[0] = zgs_vec_load(&angles);
                 x1_MMathApplyMatrix(&angles, &matrix, &offset[1]);
-                vertex[1] = x1_vec_load(&angles);
+                vertex[1] = zgs_vec_load(&angles);
                 memcpy(vertices[drawn * 2].rgba, colour[0], sizeof(colour[0]));
                 vertices[drawn * 2].point = vertex[0];
                 memcpy(vertices[drawn * 2 + 1].rgba, colour[1], sizeof(colour[1]));

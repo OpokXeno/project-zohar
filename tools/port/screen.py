@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Lists the game files that compile for the host and carry no trace of the console's
-hardware or kit, and adds them to games/x1/PORT_STATUS.txt (with --add).
+hardware or kit, and adds them to games/<game>/PORT_STATUS.txt (with --add).
 
 A file passes when BACKLOG.txt shows no error for it and neither it nor its own header
 names a kit or kernel function, a hardware address, inline assembly or packet building.
-Run x1_backlog.py first.
+Run backlog.py first.
 """
 import collections
 import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "games", "x1")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from port_game import GAME, LABEL, REPO, ROOT  # noqa: E402
 
 CHECKS = [
     ("kit name", re.compile(r"\b(sce|Sce|SCE_)[A-Z_]\w*")),

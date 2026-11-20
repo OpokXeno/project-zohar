@@ -8,11 +8,11 @@
 #include "ov12/rg_geom_tray.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The 16 floats of an RgMatrix applied to a vector, all four lanes (the vector's w lane included). */
 static inline Vector4 rgApplyMatrix(const float *matrix, Vector4 vector) {
-    return x1_vec_apply((const float(*)[4])matrix, vector);
+    return zgs_vec_apply((const float(*)[4])matrix, vector);
 }
 
 /* Defined at the end of this file. */
@@ -113,8 +113,8 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
 
     hit_axes = 0;
     hit_count = 0;
-    x1_vec_store(current_position, x1_vec_load(end_position));
-    x1_vec_store(last_contact, x1_vec_load(current_position));
+    zgs_vec_store(current_position, zgs_vec_load(end_position));
+    zgs_vec_store(last_contact, zgs_vec_load(current_position));
 
     /* Z bounds: the lower bound first, then the upper bound. */
     x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
@@ -134,7 +134,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
 
     if ((hit_axes & RG_GEOM_TRAY_HIT_Z_LOW) == 0 && current_position[2] < radius - height) {
         current_position[2] = radius - height;
-        x1_vec_store(last_contact, x1_vec_load(current_position));
+        zgs_vec_store(last_contact, zgs_vec_load(current_position));
         last_contact[2] -= radius;
         x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, 1.0f);
         hit_count++;
@@ -157,7 +157,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     }
     if ((hit_axes & RG_GEOM_TRAY_HIT_Z_HIGH) == 0 && current_position[2] > height - radius) {
         current_position[2] = height - radius;
-        x1_vec_store(last_contact, x1_vec_load(current_position));
+        zgs_vec_store(last_contact, zgs_vec_load(current_position));
         last_contact[2] += radius;
         x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, -1.0f);
         hit_count++;
@@ -181,7 +181,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     }
     if ((hit_axes & RG_GEOM_TRAY_HIT_X_LOW) == 0 && current_position[0] < radius - width) {
         current_position[0] = radius - width;
-        x1_vec_store(last_contact, x1_vec_load(current_position));
+        zgs_vec_store(last_contact, zgs_vec_load(current_position));
         last_contact[0] -= radius;
         x1_XrgSetVectorXYZ(normals[hit_count], 1.0f, 0.0f, 0.0f);
         hit_count++;
@@ -204,7 +204,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     }
     if ((hit_axes & RG_GEOM_TRAY_HIT_X_HIGH) == 0 && current_position[0] > width - radius) {
         current_position[0] = width - radius;
-        x1_vec_store(last_contact, x1_vec_load(current_position));
+        zgs_vec_store(last_contact, zgs_vec_load(current_position));
         last_contact[0] += radius;
         x1_XrgSetVectorXYZ(normals[hit_count], -1.0f, 0.0f, 0.0f);
         hit_count++;
@@ -214,13 +214,13 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     /* Floor (y). */
     if ((hit_axes & RG_GEOM_TRAY_HIT_FLOOR) == 0 && current_position[1] < radius) {
         current_position[1] = radius;
-        x1_vec_store(last_contact, x1_vec_load(current_position));
+        zgs_vec_store(last_contact, zgs_vec_load(current_position));
         last_contact[1] = 0.0f;
         x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 1.0f, 0.0f);
         hit_count++;
     }
 
-    x1_vec_store(clipped_position, x1_vec_load(current_position));
+    zgs_vec_store(clipped_position, zgs_vec_load(current_position));
     return hit_count;
 }
 
@@ -251,24 +251,24 @@ int x1_RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact
     }
 
     /* Bring both path endpoints into tray-local space. */
-    x1_vec_store(start_position, x1_vec_load(ball->point.oldPosition));
-    x1_vec_store(end_position, x1_vec_load(ball->point.position));
+    zgs_vec_store(start_position, zgs_vec_load(ball->point.oldPosition));
+    zgs_vec_store(end_position, zgs_vec_load(ball->point.position));
 
-    x1_vec_store(start_position, rgApplyMatrix(tray->inverseLocal, x1_vec_load(start_position)));
-    x1_vec_store(end_position, rgApplyMatrix(tray->inverseLocal, x1_vec_load(end_position)));
+    zgs_vec_store(start_position, rgApplyMatrix(tray->inverseLocal, zgs_vec_load(start_position)));
+    zgs_vec_store(end_position, rgApplyMatrix(tray->inverseLocal, zgs_vec_load(end_position)));
 
     /* Clip the path in tray-local space. */
     contact->hit_count = _CalcIntersect(clipped_position, last_contact, start_position, end_position, contact->normals,
                                         tray->width, tray->height, ball->radius);
 
     /* Bring the last contact point, then the clipped position, back to world space. */
-    x1_vec_store(contact->last_contact, rgApplyMatrix(tray->local, x1_vec_load(last_contact)));
-    x1_vec_store(contact->clipped_position, rgApplyMatrix(tray->local, x1_vec_load(clipped_position)));
+    zgs_vec_store(contact->last_contact, rgApplyMatrix(tray->local, zgs_vec_load(last_contact)));
+    zgs_vec_store(contact->clipped_position, rgApplyMatrix(tray->local, zgs_vec_load(clipped_position)));
 
     /* Each contact normal is transformed to world space; its w lane is cleared first. */
     for (i = 0; i < contact->hit_count; i++) {
         contact->normals[i][3] = 0.0f;
-        x1_vec_store(contact->normals[i], rgApplyMatrix(tray->local, x1_vec_load(contact->normals[i])));
+        zgs_vec_store(contact->normals[i], rgApplyMatrix(tray->local, zgs_vec_load(contact->normals[i])));
     }
 
     return contact->hit_count != 0;

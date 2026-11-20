@@ -7,11 +7,11 @@
 #include "ov12/rg_particle_effect.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_error.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The 16 floats of an RgMatrix applied to a vector, all four lanes (the vector's w lane included). */
 static inline Vector4 rgApplyMatrix(const float *matrix, Vector4 vector) {
-    return x1_vec_apply((const float(*)[4])matrix, vector);
+    return zgs_vec_apply((const float(*)[4])matrix, vector);
 }
 
 /* The size of the block CreateRgParticleEffect allocates. */
@@ -150,7 +150,7 @@ static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening) 
             interval = shoot->interval;
             scale = x1_XrgRand(interval * 0.5f, interval);
             x1_XrgScaleVectorXYZ(dir, dir, scale);
-            x1_vec_store(dir, rgApplyMatrix(matrix, x1_vec_load(dir)));
+            zgs_vec_store(dir, rgApplyMatrix(matrix, zgs_vec_load(dir)));
             x1_XrgAddVectorXYZ(dir, dir, inertia);
             x1_XrgClearVector(zero);
             x1_XrgCopyVector(appearance, shoot->appearance);

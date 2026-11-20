@@ -1,7 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "main/xgl_thread.h"
 
 /* Studio camera states handled by xglCameraControl. */
@@ -220,7 +220,7 @@ static void xglCameraTravelInit(StudioCamera *studio) {
  * frame boundaries otherwise.
  */
 static Vector4 xglCameraTravelAdvance(Vector4 position, Vector4 velocity, float dt) {
-    return x1_vec_make(position.x + velocity.x * dt, position.y + velocity.y * dt, position.z + velocity.z * dt,
+    return zgs_vec_make(position.x + velocity.x * dt, position.y + velocity.y * dt, position.z + velocity.z * dt,
                        position.w);
 }
 
@@ -340,7 +340,7 @@ static void xglCameraTravelManual(XglCamera *camera) {
     travel->fov += travel->fov_velocity * dt;
     x1_xglVectorScaleXYZ(&travel->angle_velocity, &travel->angle_velocity, damping);
     x1_xglVectorScaleXYZ(&travel->place_velocity, &travel->place_velocity, damping);
-    travel->angle_velocity = x1_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
+    travel->angle_velocity = zgs_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackRotY(travel->rotation.y);
     x1_xglMatrixStackSave((float (*)[4])axes);
@@ -395,8 +395,8 @@ static void xglCameraTravelChase(XglCamera *camera) {
     travel->fov += travel->fov_velocity * dt;
     x1_xglVectorScaleXYZ(&travel->angle_velocity, &travel->angle_velocity, damping);
     x1_xglVectorScaleXYZ(&travel->place_velocity, &travel->place_velocity, damping);
-    travel->angle_velocity = x1_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
-    travel->place_velocity = x1_vec_add_xyz(travel->place_velocity, travel->place_delta);
+    travel->angle_velocity = zgs_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
+    travel->place_velocity = zgs_vec_add_xyz(travel->place_velocity, travel->place_delta);
     travel->chase_distance += travel->place_velocity.z * dt;
     travel->chase_yaw += travel->angle_velocity.y * dt;
     if (travel->chase_distance < CAMERA_CHASE_DISTANCE_MIN) {
@@ -407,7 +407,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
     }
     /* Move the chase point toward the reference by CAMERA_CHASE_FOLLOW_RATE while it is within 1.0, otherwise snap to
      * it. */
-    offset = x1_vec_sub_xyz(travel->chase_reference, travel->chase_position);
+    offset = zgs_vec_sub_xyz(travel->chase_reference, travel->chase_position);
     x1_xglVectorLength(&offset.w, &offset);
     if (offset.w < 1.0f) {
         x1_xglVectorScaleAddXYZ(zstep_blend(CAMERA_CHASE_FOLLOW_RATE, dt), &travel->chase_position, &offset,
@@ -434,7 +434,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
         travel->position.y = CAMERA_CHASE_HEIGHT_MAX;
     }
     /* Derive yaw and pitch of the direction from position to the chase point. */
-    offset = x1_vec_sub_xyz(travel->chase_position, travel->position);
+    offset = zgs_vec_sub_xyz(travel->chase_position, travel->position);
     x1_xglVectorNormal(&offset, &offset);
     offset.z = -offset.z;
     travel->rotation.y = atan2f(offset.x, offset.z);
@@ -555,21 +555,21 @@ static void xglCameraViewTravel(StudioCamera *studio, Vector4 *offset) {
      */
     tangent = tanf(travel->fov * 0.5f);
     extent.y = extent.x = tangent;
-    extent.w = extent.z = tangent * x1_console_div(screen->clipRange.w, screen->projection.y);
-    ratio.y = ratio.x = x1_console_div(screen->projection.x, screen->projection.y);
+    extent.w = extent.z = tangent * zgs_console_div(screen->clipRange.w, screen->projection.y);
+    ratio.y = ratio.x = zgs_console_div(screen->projection.x, screen->projection.y);
     nearClip = screen->clipRange.x;
-    ratio.w = ratio.z = x1_console_div(screen->clipRange.z, screen->clipRange.w);
+    ratio.w = ratio.z = zgs_console_div(screen->clipRange.z, screen->clipRange.w);
     travel->frustum[3].x = nearClip;
     travel->frustum[3].w = travel->frustum[3].y = screen->clipRange.y;
     travel->frustum[3].z = nearClip;
     /* frustum[3] *= extent, lane by lane. */
-    *frustum = x1_vec_mul(*frustum, extent);
+    *frustum = zgs_vec_mul(*frustum, extent);
     x1_xglVectorScale(&camera->travel.frustum[2], frustum, -1.0f);
     /* frustum[1] = frustum[3] * ratio, lane by lane. */
-    camera->travel.frustum[1] = x1_vec_mul(*frustum, ratio);
+    camera->travel.frustum[1] = zgs_vec_mul(*frustum, ratio);
     x1_xglVectorScale(&camera->travel.frustum[0], &camera->travel.frustum[1], -1.0f);
     x1_xglMatrixStackUnit();
-    shift = x1_vec_sub_xyz(travel->position, *offset);
+    shift = zgs_vec_sub_xyz(travel->position, *offset);
     x1_xglMatrixStackTrans(&shift.x);
     x1_xglMatrixStackRotY(travel->rotation.y);
     x1_xglMatrixStackRotX(travel->rotation.x);

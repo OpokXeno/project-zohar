@@ -256,7 +256,7 @@ template <typename T> void append(std::vector<T> &to, const std::vector<T> &from
 /* The scale of the stand-in for a normal that the host cannot hold, see wide_normals. */
 const int kWideNormalShift = -32;
 
-/* The number the console's units read a float word as (rule R1 of x1_console_float.h): an
+/* The number the console's units read a float word as (rule R1 of zgs_console_float.h): an
  * exponent field of all ones is no infinity and no NaN but (1 + f 2^-23) 2^128 with the sign,
  * and a denormal is zero. */
 double console_value(float value) {

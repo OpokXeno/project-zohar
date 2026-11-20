@@ -7,7 +7,7 @@
 #include "main/check.h"
 #include "main/outer_product.h"
 #include "main/xgl_font.h"
-#include "x1_console_float.h"
+#include "engine/zgs_console_float.h"
 
 /* UnduDataGetHeader selects by identifier unless this bit is set: then the low bits index the map's header table. */
 #define GET_UNDU_HEADER_BY_INDEX 0x8000
@@ -350,11 +350,11 @@ float x1_Get_WallSpace(int unused, const signed char *wall_flags, short count, f
 void x1_Get_One_Step(float length, const Vector4 *source, const Vector4 *destination, Vector4 *output) {
     float x_step = destination->x - source->x;
     float z_step = destination->z - source->z;
-    float inverse_distance = x1_console_div(1.0f, x1_Get_Distance(source, destination));
+    float inverse_distance = zgs_console_div(1.0f, x1_Get_Distance(source, destination));
 
-    output->x = x1_console_mul(x1_console_mul(x_step, inverse_distance), length);
+    output->x = zgs_console_mul(zgs_console_mul(x_step, inverse_distance), length);
     output->y = 0.0f;
-    output->z = x1_console_mul(x1_console_mul(z_step, inverse_distance), length);
+    output->z = zgs_console_mul(zgs_console_mul(z_step, inverse_distance), length);
     output->w = 1.0f;
 }
 
@@ -810,7 +810,7 @@ void x1_GetBSplineLoopDummy(short frame, short count, short period, const Vector
      * 0x7fffffff, which the short keeps as -1. IEEE's infinity converted to 0x80000000 here,
      * kept as 0, which takes the branch below that holds the actor on the point. */
     state->hit_limit =
-        x1_console_to_int(x1_console_div(x1_Get_Distance(&points[index], &points[next % count]), parameters->move_speed));
+        zgs_console_to_int(zgs_console_div(x1_Get_Distance(&points[index], &points[next % count]), parameters->move_speed));
     if (phase >= state->hit_limit - 1) {
         state->spline_parameter = state->spline_parameter - state->spline_parameter % 128 + 128;
     } else {

@@ -28,7 +28,7 @@
 #include "main/xgl_sound.h"
 #include "x1_field_screens.h"
 #include "x1_nml.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zmem.h"
 
 /*
@@ -144,7 +144,7 @@ enum {
  * the depth as an integer, and 1 / w. */
 typedef union UwamonoScreenPoint {
     Vector4 vector;
-    X1VecScreenPoint point;
+    ZgsVecScreenPoint point;
 } UwamonoScreenPoint;
 
 /* A colour of the debug primitives, 0 to 255 per channel and alpha on the original scale. */
@@ -3002,7 +3002,7 @@ void x1_CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, MapUnit
     if (x1_CrossCheckMapUnitCircle(from, to, unit)) {
         delta = *from;
         delta.y = unit->position.y;
-        x1_vec_store(&delta, x1_vec_sub_xyz(x1_vec_load(&unit->position), x1_vec_load(from)));
+        zgs_vec_store(&delta, zgs_vec_sub_xyz(zgs_vec_load(&unit->position), zgs_vec_load(from)));
         x1_xglVectorLength(&distance, &delta);
         x1_xglVectorNormal(&direction, &delta);
         distance -= unit->dimensions.x;
@@ -3068,10 +3068,10 @@ void x1_CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector
     float lenA;
     float lenB;
 
-    delta = x1_vec_sub_xyz(*origin, *candA);
+    delta = zgs_vec_sub_xyz(*origin, *candA);
     x1_xglVectorLength(&lenA, &delta);
 
-    delta = x1_vec_sub_xyz(*origin, *candB);
+    delta = zgs_vec_sub_xyz(*origin, *candB);
     x1_xglVectorLength(&lenB, &delta);
 
     if (lenA < lenB)

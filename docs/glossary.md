@@ -82,7 +82,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Console**: The PlayStation 2, the machine the three games were released for. The pages say "the console" and speak of its graphics chip, sound chip, vector unit and memory card. See [Project Zohar documentation](README.md).
 
-**Console float rules**: In Episode I, the ways in which the console's float units differed from IEEE arithmetic (rounding toward zero, no infinity or NaN, saturation, an adder without guard bits), written down in `games/x1/include/x1_console_float.h`. See [Math](x1/math.md#the-consoles-float-units).
+**Console float rules**: In Episode I, the ways in which the console's float units differed from IEEE arithmetic (rounding toward zero, no infinity or NaN, saturation, an adder without guard bits), written down in `games/x1/include/zgs_console_float.h`. See [Math](x1/math.md#the-consoles-float-units).
 
 **Content hash**: The XXH3-128 hash of an entry's uncompressed data, kept in the pack index and used to verify the entry. See [Packs and the file system](base/files.md#writing-a-pack).
 
@@ -558,7 +558,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Variant (lighting)**: The lighting a model block's vertex program computes: vertex colour, lights, highlights or a reflection. See [The scene renderer (zr_scene)](base/render-scene.md#families-and-variants).
 
-**Vector library**: In Episode I, the vector and matrix arithmetic in plain C (`x1_vec.h`, `x1_vec.c`), giving the same single precision results as the console's vector unit, operation for operation. See [Math](x1/math.md#the-vector-library).
+**Vector library**: In Episode I, the vector and matrix arithmetic in plain C (`zgs_vec.h`, `zgs_vec.c`), giving the same single precision results as the console's vector unit, operation for operation. See [Math](x1/math.md#the-vector-library).
 
 **Vertex offset**: A shift of a frame's scene vertices by a fraction of a target pixel, added after the cut to sixteenths together with their previous positions, so that the motion output leaves it out. It is 0 unless the scene renderer's test sets another. See [Per-pixel outputs and the frame before](base/render-outputs.md#the-offset-of-the-scenes-vertices).
 

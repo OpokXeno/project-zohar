@@ -18,7 +18,7 @@
 #include "ov12/rg_light.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zr.h"
 
 /* Requests are drawn in priority order 0..RG_DRAW_PRIORITY_COUNT - 1. */

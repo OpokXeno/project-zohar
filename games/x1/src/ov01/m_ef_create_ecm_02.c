@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define ECM02_HISTORY 21
 #define ECM02_TRAIL_DRAWN 20
@@ -88,7 +88,7 @@ static void makeCoord(Vector4 *destination, float radius, float angle, ECM02Work
     Vector4 local;
 
     /* Only z (0.0) and w (1.0) of the origin survive: x and y are written below. */
-    local = x1_vec_origin();
+    local = zgs_vec_origin();
 
     local.x = radius * 0.454545468f + 0.5f;
     local.y = -radius;
@@ -197,8 +197,8 @@ static void fnECM02_DP000(void *self, void *workArea) {
             makeCoord(&point[0], radius, angle, state);
             makeCoord(&point[1], radius + width, angle, state);
 
-            vertex[0] = x1_vec_load(&point[0]);
-            vertex[1] = x1_vec_load(&point[1]);
+            vertex[0] = zgs_vec_load(&point[0]);
+            vertex[1] = zgs_vec_load(&point[1]);
             memcpy(vertices[drawn * 2].rgba, colour[0], sizeof(colour[0]));
             vertices[drawn * 2].point = vertex[0];
             memcpy(vertices[drawn * 2 + 1].rgba, colour[1], sizeof(colour[1]));

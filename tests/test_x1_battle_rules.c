@@ -127,7 +127,7 @@ STAND_IN BattleDataStorage x1_batDatBuf;
 STAND_IN unsigned char x1_orgData[33][0x180];
 STAND_IN unsigned char x1_plChaData[16][0xA8];
 
-int x1_printf(const char *format, ...) {
+int zgs_printf(const char *format, ...) {
     va_list ap;
 
     game_prints++;

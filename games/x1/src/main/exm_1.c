@@ -2,7 +2,7 @@
 #include "common.h"
 #include "main/exm_1.h"
 #include "exm_1.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* Motion channel types handled by EXM_CalcExMotion (hair chains). */
 #define EX_CHANNEL_CHAIN_JOINT 2 /* queues one joint's translation/rotation */
@@ -2476,7 +2476,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
         if (index < jointCount) {
             do {
                 Matrix *current = ExMotionMatrices(work) + work->saved_index + index;
-                x1_vec_store(&direction, x1_vec_sub(x1_vec_load(&current[1].elements[12]), x1_vec_load(&current->elements[12])));
+                zgs_vec_store(&direction, zgs_vec_sub(zgs_vec_load(&current[1].elements[12]), zgs_vec_load(&current->elements[12])));
                 OrientExMotionJoint(work, index, &direction);
                 if (flags & 1) {
                     x1_MATRIX_rotX4s(ExMotionMatrices(work)[work->saved_index + index].rows, (float)index * response);

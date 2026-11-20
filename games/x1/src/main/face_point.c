@@ -6,7 +6,7 @@
 #include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 typedef int s32;
 
@@ -556,7 +556,7 @@ static void culling_matrix(CullingVolume *volume) {
     x1_xglMatrixStackSave(volume->inverseTransform);
 
     axis = x1_cullingForwardAxisVector;
-    x1_vec_apply_matrix33_xyz(&volume->normalizedDirection, volume->transform, &axis);
+    zgs_vec_apply_matrix33_xyz(&volume->normalizedDirection, volume->transform, &axis);
     x1_xglVectorNormal(&volume->normalizedDirection, &volume->normalizedDirection);
 
     corners[0] = x1_cullingCornerLowerLeftVector;
@@ -564,10 +564,10 @@ static void culling_matrix(CullingVolume *volume) {
     corners[2] = x1_cullingCornerUpperRightVector;
     corners[3] = x1_cullingCornerUpperLeftVector;
 
-    x1_vec_apply_matrix_xyz(&volume->cullingCorners[0], volume->transform, &corners[0]);
-    x1_vec_apply_matrix_xyz(&volume->cullingCorners[1], volume->transform, &corners[1]);
-    x1_vec_apply_matrix_xyz(&volume->cullingCorners[2], volume->transform, &corners[2]);
-    x1_vec_apply_matrix_xyz(&volume->cullingCorners[3], volume->transform, &corners[3]);
+    zgs_vec_apply_matrix_xyz(&volume->cullingCorners[0], volume->transform, &corners[0]);
+    zgs_vec_apply_matrix_xyz(&volume->cullingCorners[1], volume->transform, &corners[1]);
+    zgs_vec_apply_matrix_xyz(&volume->cullingCorners[2], volume->transform, &corners[2]);
+    zgs_vec_apply_matrix_xyz(&volume->cullingCorners[3], volume->transform, &corners[3]);
 }
 
 /* An empty per-volume debug display hook; the caller still passes the volume. */
@@ -592,15 +592,15 @@ void x1__FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4
     Vector4 n = *normal;
     Vector4 start = *lineStart;
     Vector4 end = *lineEnd;
-    Vector4 offset = x1_vec_scale_xyz(x1_vec_scale_xyz(n, n.w), start.w);
-    Vector4 corner = x1_vec_add_xyz(*planePoint, offset);
-    Vector4 axis = x1_vec_make(0.0f + n.x, 0.0f + n.y, 0.0f + n.z, 0.0f);
-    Vector4 delta = x1_vec_sub_xyz(end, start);
-    float along_end = x1_vec_dot_xyz(axis, end);
-    float along_delta = x1_vec_dot_xyz(axis, delta);
-    float along_corner = x1_vec_dot_xyz(axis, corner);
-    float t = (along_end - along_corner) * x1_vec_quotient(1.0f, along_delta);
-    Vector4 point = x1_vec_sub_xyz(end, x1_vec_scale_xyz(delta, t));
+    Vector4 offset = zgs_vec_scale_xyz(zgs_vec_scale_xyz(n, n.w), start.w);
+    Vector4 corner = zgs_vec_add_xyz(*planePoint, offset);
+    Vector4 axis = zgs_vec_make(0.0f + n.x, 0.0f + n.y, 0.0f + n.z, 0.0f);
+    Vector4 delta = zgs_vec_sub_xyz(end, start);
+    float along_end = zgs_vec_dot_xyz(axis, end);
+    float along_delta = zgs_vec_dot_xyz(axis, delta);
+    float along_corner = zgs_vec_dot_xyz(axis, corner);
+    float t = (along_end - along_corner) * zgs_vec_quotient(1.0f, along_delta);
+    Vector4 point = zgs_vec_sub_xyz(end, zgs_vec_scale_xyz(delta, t));
 
     destination->x = point.x;
     destination->y = point.y;
@@ -624,17 +624,17 @@ float x1__CheckLine(const Vector4 *offsetStart, const Vector4 *offsetEnd, const 
     x1_xglVectorScaleXYZ(&adjustedStart, offsetStart, planePoint->w * 0.5f);
     x1_xglVectorScaleXYZ(&adjustedEnd, offsetEnd, planePoint->w * 0.5f);
 
-    x1_vec_store(&adjustedStart, x1_vec_sub_xyz(x1_vec_load(endpointStart), x1_vec_load(&adjustedStart)));
+    zgs_vec_store(&adjustedStart, zgs_vec_sub_xyz(zgs_vec_load(endpointStart), zgs_vec_load(&adjustedStart)));
 
-    x1_vec_store(&adjustedEnd, x1_vec_sub_xyz(x1_vec_load(endpointEnd), x1_vec_load(&adjustedEnd)));
+    zgs_vec_store(&adjustedEnd, zgs_vec_sub_xyz(zgs_vec_load(endpointEnd), zgs_vec_load(&adjustedEnd)));
 
-    x1_vec_store(&adjustedStart, x1_vec_add_xyz(x1_vec_load(&adjustedStart), x1_vec_load(&normalOffset)));
+    zgs_vec_store(&adjustedStart, zgs_vec_add_xyz(zgs_vec_load(&adjustedStart), zgs_vec_load(&normalOffset)));
 
-    x1_vec_store(&adjustedEnd, x1_vec_add_xyz(x1_vec_load(&adjustedEnd), x1_vec_load(&normalOffset)));
+    zgs_vec_store(&adjustedEnd, zgs_vec_add_xyz(zgs_vec_load(&adjustedEnd), zgs_vec_load(&normalOffset)));
 
-    x1_vec_store(&endpointDelta, x1_vec_sub_xyz(x1_vec_load(&adjustedEnd), x1_vec_load(&adjustedStart)));
+    zgs_vec_store(&endpointDelta, zgs_vec_sub_xyz(zgs_vec_load(&adjustedEnd), zgs_vec_load(&adjustedStart)));
 
-    x1_vec_store(&pointFromStart, x1_vec_sub_xyz(x1_vec_load(planePoint), x1_vec_load(&adjustedStart)));
+    zgs_vec_store(&pointFromStart, zgs_vec_sub_xyz(zgs_vec_load(planePoint), zgs_vec_load(&adjustedStart)));
 
     return endpointDelta.x * pointFromStart.x + endpointDelta.y * pointFromStart.y + endpointDelta.z * pointFromStart.z;
 }
@@ -668,10 +668,10 @@ void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera) {
     Vector4 corners[4];
     Vector4 origin;
 
-    x1_vec_apply_matrix_xyz(&corners[0], cameraTransform, &volume->cullingCorners[0]);
-    x1_vec_apply_matrix_xyz(&corners[1], cameraTransform, &volume->cullingCorners[1]);
-    x1_vec_apply_matrix_xyz(&corners[2], cameraTransform, &volume->cullingCorners[2]);
-    x1_vec_apply_matrix_xyz(&corners[3], cameraTransform, &volume->cullingCorners[3]);
+    zgs_vec_apply_matrix_xyz(&corners[0], cameraTransform, &volume->cullingCorners[0]);
+    zgs_vec_apply_matrix_xyz(&corners[1], cameraTransform, &volume->cullingCorners[1]);
+    zgs_vec_apply_matrix_xyz(&corners[2], cameraTransform, &volume->cullingCorners[2]);
+    zgs_vec_apply_matrix_xyz(&corners[3], cameraTransform, &volume->cullingCorners[3]);
 
     corners[0].z = -corners[0].z;
     corners[1].z = -corners[1].z;
@@ -716,7 +716,7 @@ s32 x1_check_occlusion(CullingVolume *volume, const StudioCamera *camera, const 
     float negativeW;
     s32 result;
 
-    x1_vec_apply_matrix_xyz(&viewPoint, cameraTransform, modelBounds);
+    zgs_vec_apply_matrix_xyz(&viewPoint, cameraTransform, modelBounds);
 
     result = 0;
     negativeZ = -viewPoint.z;
@@ -946,7 +946,7 @@ void x1_xglCullingMapDebug(void) {}
  */
 static s32 _ModelClipSphere(const Matrix4 clip[2], Vector4 center, float radius) {
     for (int set = 1; set >= 0; set--) {
-        Vector4 distance = x1_vec_apply_point(clip[set], center);
+        Vector4 distance = zgs_vec_apply_point(clip[set], center);
 
         if (!(distance.x < radius))
             return 1;
@@ -972,13 +972,13 @@ static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, cons
     Vector4 center;
 
     for (int i = 0; i < 4; i++) {
-        Vector4 row = x1_vec_row(*matrix2, i);
+        Vector4 row = zgs_vec_row(*matrix2, i);
 
         if (i < 3)
             row.w = 0.0f;
-        x1_vec_set_row(combined, i, x1_vec_apply(*matrix1, row));
+        zgs_vec_set_row(combined, i, zgs_vec_apply(*matrix1, row));
     }
-    center = x1_vec_apply_point(combined, *model);
+    center = zgs_vec_apply_point(combined, *model);
     return _ModelClipSphere(clip, center, 0.0f + model->w);
 }
 
@@ -986,7 +986,7 @@ static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, cons
  * _ModelCalcClipMat1: the same test after one transform by `matrix`.
  */
 static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix, const Matrix4 clip[2]) {
-    Vector4 center = x1_vec_apply_point(*matrix, *model);
+    Vector4 center = zgs_vec_apply_point(*matrix, *model);
 
     return _ModelClipSphere(clip, center, 0.0f + model->w);
 }
@@ -1042,7 +1042,7 @@ s32 x1_nmlModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
-        x1_vec_apply_matrix_xyz(&bounds, matrix, model);
+        zgs_vec_apply_matrix_xyz(&bounds, matrix, model);
         clip = _ModelCalcClip(&bounds, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, &bounds);
         return clip;
@@ -1056,7 +1056,7 @@ s32 x1_nmlModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const 
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
-        x1_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
+        zgs_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
         clip = _ModelCalcClip(&bounds, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, &bounds);
         return clip;
@@ -1106,7 +1106,7 @@ s32 x1_nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
             return 0;
         }
         if (x1_g_aSubWindow[i] != 0) {
-            x1_vec_apply_matrix_xyz(&bounds, matrix, model);
+            zgs_vec_apply_matrix_xyz(&bounds, matrix, model);
             clip = _ModelCalcClip(&bounds, camera->clipMatrices);
             clip |= x1_xglCullingCheck(camera, &bounds);
             if (clip == 0) {
@@ -1137,7 +1137,7 @@ s32 x1_nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, 
             if (camera == 0) {
                 return 0;
             }
-            x1_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
+            zgs_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
             clip = _ModelCalcClip(&bounds, camera->clipMatrices);
             tested++;
             clipMask |= clip << i;
@@ -1153,15 +1153,15 @@ s32 x1_nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, 
 }
 
 void x1__ApplyMatrix33(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector) {
-    x1_vec_apply_matrix33_xyz(destination, matrix, vector);
+    zgs_vec_apply_matrix33_xyz(destination, matrix, vector);
 }
 
 void x1__ApplyMatrix(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
-    x1_vec_apply_matrix_xyz(destination, matrix, vector);
+    zgs_vec_apply_matrix_xyz(destination, matrix, vector);
 }
 
 void x1__ApplyMatrix2Mat(Vector4 *destination, const Matrix4 matrix1, const Matrix4 matrix2, const Vector4 *vector) {
-    x1_vec_apply_matrix2_xyz(destination, matrix1, matrix2, vector);
+    zgs_vec_apply_matrix2_xyz(destination, matrix1, matrix2, vector);
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data

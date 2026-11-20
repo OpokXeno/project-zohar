@@ -2,6 +2,7 @@
 #define INCLUDE_SHARED_H
 
 #include "x1_port.h"
+#include "engine/zgs_types.h"
 #include "zohar/zmem.h"
 
 typedef unsigned char u8;
@@ -141,18 +142,6 @@ typedef struct {
 #define SE_BUZZER 5
 
 /*
- * The helper ABI uses a four-float vector record.  Its pinned implementation
- * loads all four storage slots but computes the length from xyz only, so w is
- * storage for this call rather than an input to the distance test.
- */
-typedef struct Vector4 {
-    float x;
-    float y;
-    float z;
-    float w;
-} Vector4;
-
-/*
  * The same vector with the quadword alignment of the SDK's sceVu0FVECTOR
  * (libvu0.h: aligned(16)); whole-vector copies of it are two ld/sd
  * doublewords, while plain Vector4 copies use ldl/ldr. User 2026-11-01.
@@ -176,8 +165,6 @@ typedef union DoublewordVector4 {
     Vector4 vector;
     u64 words[2];
 } DoublewordVector4;
-
-typedef float Matrix4[4][4];
 
 typedef struct XglTaskPrefix XglTaskPrefix;
 

@@ -9,7 +9,7 @@
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_dispmodel.h"
 #include "ov12/xrg_paint2d.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 const char x1_shotEffectAssertEffNotNil[] = "pEff != NIL";
 
@@ -154,7 +154,7 @@ void x1_RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGB
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 177);
     }
-    x1_vec_store(&pEff->texLineModelColor, x1_vec_load(color));
+    zgs_vec_store(&pEff->texLineModelColor, zgs_vec_load(color));
 }
 
 /*
@@ -177,18 +177,18 @@ void x1_RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPo
         x1_XrgSubVector(moved, endPos, pEff->endPos);
         if (pEff->shownKnown && pEff->shownSerial + 1 == x1_RgShownSerial &&
             x1_XrgLengthVector(moved) <= RG_SHOT_EFFECT_JUMP) {
-            x1_vec_store(pEff->startBefore, x1_vec_load(pEff->startPos));
-            x1_vec_store(pEff->endBefore, x1_vec_load(pEff->endPos));
+            zgs_vec_store(pEff->startBefore, zgs_vec_load(pEff->startPos));
+            zgs_vec_store(pEff->endBefore, zgs_vec_load(pEff->endPos));
         } else {
-            x1_vec_store(pEff->startBefore, x1_vec_load(startPos));
-            x1_vec_store(pEff->endBefore, x1_vec_load(endPos));
+            zgs_vec_store(pEff->startBefore, zgs_vec_load(startPos));
+            zgs_vec_store(pEff->endBefore, zgs_vec_load(endPos));
         }
         pEff->shownKnown = 1;
         pEff->shownSerial = x1_RgShownSerial;
     }
-    x1_vec_store(pEff->startPos, x1_vec_load(startPos));
-    x1_vec_store(pEff->endPos, x1_vec_load(endPos));
-    x1_vec_store(direction, x1_vec_sub(x1_vec_load(endPos), x1_vec_load(startPos)));
+    zgs_vec_store(pEff->startPos, zgs_vec_load(startPos));
+    zgs_vec_store(pEff->endPos, zgs_vec_load(endPos));
+    zgs_vec_store(direction, zgs_vec_sub(zgs_vec_load(endPos), zgs_vec_load(startPos)));
     if (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] < 0.005f) {
         x1_XrgSetVectorXYZ(direction, 1.0f, 0.0f, 0.0f);
     }
@@ -268,8 +268,8 @@ void x1_RgShotEffectDisp(RgShotEffect *pEff) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 284);
     }
     /* The picture shows the end points on their way from where the last logic frame found them. */
-    x1_vec_store(shownStart, x1_vec_load(pEff->startPos));
-    x1_vec_store(shownEnd, x1_vec_load(pEff->endPos));
+    zgs_vec_store(shownStart, zgs_vec_load(pEff->startPos));
+    zgs_vec_store(shownEnd, zgs_vec_load(pEff->endPos));
     if (x1_RgShownReached < 1.0f && pEff->shownKnown && pEff->shownSerial == x1_RgShownSerial) {
         int axis;
 
@@ -304,7 +304,7 @@ void x1_RgShotEffectDisp(RgShotEffect *pEff) {
         x1_XrgPaint2DAlpha(paint2D, 1);
         x1_XrgPaint2DUseTexture(paint2D, pEff->texLinePic);
         x1_InitXrgPaint2DLine3D(&line, 1, pEff->texLineModelHeight);
-        x1_vec_store(line.x1_start, x1_vec_load(shownEnd));
+        zgs_vec_store(line.x1_start, zgs_vec_load(shownEnd));
         x1_XrgSubVector(diff, shownStart, shownEnd);
         x1_XrgScaleVectorXYZ(diff, diff, pEff->texLineModelWidth);
         x1_XrgAddVector(line.end, line.x1_start, diff);

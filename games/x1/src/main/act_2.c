@@ -3,7 +3,7 @@
 #include "zohar/zmem.h"
 #include "main/xgl_thread.h"
 #include "common.h"
-#include "x1_console_float.h"
+#include "engine/zgs_console_float.h"
 #include "act_1.h"
 #include "act_2.h"
 #include "anm.h"
@@ -542,7 +542,7 @@ static void ACT_producePose(Actor *x1_actor, unsigned int slotFlags, unsigned in
         /* A blend of zero duration (a battle move to a target closer than one step sets
          * one) divides by zero. The console's result keeps the weight finite, and an IEEE
          * infinity would turn the weight and every joint matrix into NaN. */
-        frame = 1.0f - (animation->blendEndFrame - poseFrame) * x1_console_div(1.0f, animation->blendDuration);
+        frame = 1.0f - (animation->blendEndFrame - poseFrame) * zgs_console_div(1.0f, animation->blendDuration);
         /* A pose of a moment between two logic frames keeps the blend inside its range: a
          * blend of no length is done, and one whose end the moment lies before weighs
          * nothing less than the pose before. */

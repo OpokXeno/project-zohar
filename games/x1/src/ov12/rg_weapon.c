@@ -19,7 +19,7 @@
 #include "ov12/rg_robot.h"
 #include "ov12/rg_shot.h"
 #include "ov12/create_rg.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* Distance in front of the weapon at which a locked-on weapon aims its constraint. */
 #define RG_WEAPON_LOCKON_AIM_DISTANCE 100.0f
@@ -1380,7 +1380,7 @@ void x1__CheckLockOn(RgWeapon *weapon) {
         if (target != 0) {
             x1___RgGeomPointGetPos(target, targetWorld, x1_weaponSourcePath, 1819);
             /* The target in the robot's local space: the inverse matrix applied to (x, y, z, w). */
-            x1_vec_store(targetLocal, x1_vec_apply((const float(*)[4])invLocal, x1_vec_load(targetWorld)));
+            zgs_vec_store(targetLocal, zgs_vec_apply((const float(*)[4])invLocal, zgs_vec_load(targetWorld)));
             angle = atan2f(targetLocal[0], targetLocal[2]) + XRG_PI;
             while (angle > XRG_PI) {
                 angle -= XRG_TWO_PI;

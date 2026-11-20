@@ -9,7 +9,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #include <math.h>
 
@@ -134,7 +134,7 @@ static void fnAMP02_PR000(void *self, void *workArea) {
             x1_MEfCalcAngle(&shown->previousAngles, &work->position, &work->previous_position);
         }
         QuadwordCopyT0(&work->previous_position, &work->position);
-        work->position = x1_vec_add_xyz(work->position, work->velocity);
+        work->position = zgs_vec_add_xyz(work->position, work->velocity);
         work->position.y += x1_MMathCalcLengthXZ(&work->velocity) * tanf(work->facing.x);
         work->facing.x += work->pitchStep;
     }
@@ -155,7 +155,7 @@ static void fnAMP02_PR000(void *self, void *workArea) {
 
     work->active[0] = 0;
     for (point = 0; point < AMP02_TRAIL_POINTS; point++)
-        work->points[0][point] = x1_vec_origin();
+        work->points[0][point] = zgs_vec_origin();
 
     if (work->frame < AMP02_FLIGHT_FRAMES) {
         x1_MEfCalcAngle(&angles, &work->previous_position, &work->position);
@@ -163,8 +163,8 @@ static void fnAMP02_PR000(void *self, void *workArea) {
         for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
             x1_MMathVectorInterpolation(&spray, &work->position, &work->previous_position, (float)point);
             x1_MMathRotateMatrixYX(&matrix, 0, &work->facing);
-            x1_vec_set_row(matrix, 3, x1_vec_with_w(spray, 1.0f));
-            spray = x1_vec_origin();
+            zgs_vec_set_row(matrix, 3, zgs_vec_with_w(spray, 1.0f));
+            spray = zgs_vec_origin();
             spray.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             spray.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&work->points[0][point], &matrix, &spray);
@@ -201,7 +201,7 @@ static void fnAMP02_DM000(void *self, void *workArea) {
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
         /* The place is the part of the step that the picture reaches. */
         x1_MEfShownPoint(&place, &work->previous_position, &work->position, reached);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
+        zgs_vec_set_row(matrix, 3, zgs_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }

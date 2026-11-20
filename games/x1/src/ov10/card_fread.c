@@ -10,7 +10,7 @@
 #include "main/xgl_font.h"
 #include "card_fread.h"
 #include "x1_text.h"
-#include "x1_console_float.h"
+#include "engine/zgs_console_float.h"
 #include "ov10/card_show.h"
 
 /* The size the original read returned: the file size rounded up to whole CD sectors. */
@@ -4621,7 +4621,7 @@ void x1_CGCPJunkDispSub(CardPlaySide *side, int selected) {
     count = x1_CardPlayJunkCnt(side);
     /* One card in the pile divides by 0: the console's largest float times the index 0 puts it
      * on the first position, where IEEE gives infinity and then NaN. */
-    spacing = x1_console_div(win0pos[1][0] - win0pos[0][0], (float)(count - 1));
+    spacing = zgs_console_div(win0pos[1][0] - win0pos[0][0], (float)(count - 1));
     x1_xglMatrixUnit(base);
     position[0] = 0.0f;
     position[1] = 0.0f;

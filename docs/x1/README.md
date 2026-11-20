@@ -76,14 +76,14 @@ The policy also adds `games/x1/include` to the include path and forces the heade
 
 - the host's C library headers (`math.h`, `stdarg.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h`, `string.h`), so that every call of the C library is checked against the host's own declarations
 - `x1_s64` and `x1_u64`, the fixed 64-bit types used where the code had `long`. On the console `long` had 64 bits. On a 64-bit Windows host it has 32, so a plain `long` would mean different things on different hosts
-- `x1_shl32` and `x1_shr32`, 32-bit shifts that use only the low five bits of the count, as the console's processor did. In C a shift by 32 or more is undefined, and some of the game logic depends on a shift by 32 being a shift by 0
+- `zgs_shl32` and `zgs_shr32`, 32-bit shifts that use only the low five bits of the count, as the console's processor did. In C a shift by 32 or more is undefined, and some of the game logic depends on a shift by 32 being a shift by 0
 - `x1_overlay_expect` and the macro `X1_OVERLAY_CALL`, through which the main unit calls into a code overlay. See [start-up, the frame and code overlays](start-up-and-code-overlays.md#calls-into-an-overlay)
-- `printf` and `puts` redirected to `x1_printf` and `x1_puts`, which write whole lines to the log channel `game`
+- `printf` and `puts` redirected to `zgs_printf` and `zgs_puts`, which write whole lines to the log channel `game`
 - `rand` and `srand` redirected to the module's own generator, so that the sequence does not depend on the host's C library. See [math](math.md#random-numbers)
-- `strcasecmp` redirected to `x1_strcasecmp`, which not every host library has under that name
+- `strcasecmp` redirected to `zgs_strcasecmp`, which not every host library has under that name
 - the double precision helpers `dpadd`, `dpsub`, `dpmul`, `dpdiv`, `dpcmp`, `dptofp`, `fptodp`, `litodp` and `dptoli`, which the game logic calls for its double arithmetic. See [math](math.md#double-precision)
 
-The replacements are defined in `port/x1_compat.c`. The files of a code overlay get a second forced header, `include/x1_overlay_sections.h`, which puts their writable data into the overlay's own sections.
+The replacements are defined in `engine/support/zgs_compat.c`. The files of a code overlay get a second forced header, `include/x1_overlay_sections.h`, which puts their writable data into the overlay's own sections.
 
 ### Names
 
@@ -120,7 +120,7 @@ The files in `port/` are the module's own code around the game logic. Most have 
 
 **Files, memory and text.** `x1_files.c` holds the file system the game reads from, `x1_resource.c` the memory scope of the resource table, `x1_card_files.c` the files of the card game ([files and resources](files-and-resources.md)). `x1_script_mem.c` and `x1_script_peers.c` give the script machine its memory and the engine records behind its classes ([the script machine](script-machine.md)). `x1_text.c` reads the text tables ([text](text.md)). `x1_saves.c` holds the save store, and `x1_save_card.c` imports and exports the console's memory card saves ([saves](saves.md)).
 
-**Math.** `x1_vec.c` with `include/x1_vec.h` is the vector and matrix library, `x1_random.c` holds the game's random generators, and `include/x1_console_float.h` writes down the float rules of the console. See [math](math.md).
+**Math.** `engine/support/zgs_vec.c` with `engine/include/engine/zgs_vec.h` is the vector and matrix library, `x1_random.c` holds the game's random generators, and `engine/include/engine/zgs_console_float.h` writes down the float rules of the console. See [math](math.md).
 
 **Drawing.** `x1_nml.c` gives the model library its frame memory and its table of twins. `x1_picture.c`, `x1_window.c` and `x1_font.c` provide decoded pictures, the window texture and the font's glyph sheets. `x1_xrg_models.c`, `x1_bxx_pictures.c` and `x1_card_models.c` serve the shooting game and the card game. `x1_effect.c`, `x1_effect_image.c` and `x1_field_screens.c` serve the effect library and the field's screen effects, and `x1_battle_ui.c` the battle interface. See [rendering](rendering.md) and [effects](effects.md).
 

@@ -16,7 +16,7 @@
 #include "main/window_tex_load.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_field_screens.h"
 #include "x1_nml.h"
 #include "x1_frame.h"
@@ -1250,7 +1250,7 @@ void x1_MenuModelNavelMove(MenuModelUnit *unit) {
     x1_actor->position.z = control->position.z - matrix[3][2];
     x1_actor->position.w = 1.0f;
     /* VF2 retains position.w; VF2/VF3 and arithmetic flags are scratch here. */
-    x1_actor->position = x1_vec_add_xyz(x1_actor->position, control->offset);
+    x1_actor->position = zgs_vec_add_xyz(x1_actor->position, control->offset);
     x1_xglFontDebugPrintf(98, 32, x1_navelRotationXFormat, (double)x1_actor->rotation.x);
     x1_xglFontDebugPrintf(98, 40, x1_navelRotationYFormat, (double)x1_actor->rotation.y);
     x1_xglFontDebugPrintf(98, 48, x1_navelRotationZFormat, (double)x1_actor->rotation.z);

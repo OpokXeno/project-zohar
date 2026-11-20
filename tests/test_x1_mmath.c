@@ -14,7 +14,7 @@
  *
  * Built by hand with the flags of the game code:
  *   tests/test_x1_mmath.c games/x1/src/main/m_math.c games/x1/src/main/xgl_2.c
- *   games/x1/port/x1_vec.c games/x1/port/x1_random.c games/x1/port/x1_compat.c
+ *   engine/support/zgs_vec.c games/x1/port/x1_random.c engine/support/zgs_compat.c
  * and the base libraries. */
 #include <float.h>
 #include <math.h>
@@ -28,7 +28,7 @@
 #include "xgl_2.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zrt.h"
 
 #include "../games/x1/src/main/face_point.c"

@@ -13,7 +13,7 @@
 #include "main/game_loop_state.h"
 #include "main/enemy_1.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
 #include "zohar/zr.h"
@@ -799,7 +799,7 @@ static DropShadowContactRecord *DrawDropShadowSub(Actor *x1_actor, ActDropShadow
         x1_xglMatrixMul(work->second_world.elements, work->model.elements, second->elements);
 
         /* Each vector operation changes XYZ and keeps the W of its first operand. */
-        x1_vec_store(work->temporary.values, x1_vec_sub_xyz(x1_vec_load(second_position), x1_vec_load(first_position)));
+        zgs_vec_store(work->temporary.values, zgs_vec_sub_xyz(zgs_vec_load(second_position), zgs_vec_load(first_position)));
         x1_xglVectorOuter(&work->perpendicular, &work->temporary.vector, &x1_actor->shadow_offset);
         x1_xglVectorLength(&length, &work->perpendicular);
         x1_xglVectorScaleXYZ(&work->outer_offset, &work->perpendicular,
@@ -815,15 +815,15 @@ static DropShadowContactRecord *DrawDropShadowSub(Actor *x1_actor, ActDropShadow
         work->temporary.values[0] = first_position[0];
         work->temporary.values[1] = first_position[1];
         work->temporary.values[2] = first_position[2];
-        x1_vec_store(&points[0], x1_vec_add_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->outer_offset)));
+        zgs_vec_store(&points[0], zgs_vec_add_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->outer_offset)));
         x1_xglVectorMulMat(&points[8], work->flatten.elements, &points[0]);
         points[0].w = 1.0f;
         points[8].w = 1.0f;
-        x1_vec_store(&points[1], x1_vec_sub_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->outer_offset)));
+        zgs_vec_store(&points[1], zgs_vec_sub_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->outer_offset)));
         x1_xglVectorMulMat(&points[9], work->flatten.elements, &points[1]);
         points[1].w = 1.0f;
         points[9].w = 1.0f;
-        x1_vec_store(&points[4], x1_vec_sub_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->axial_offset)));
+        zgs_vec_store(&points[4], zgs_vec_sub_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->axial_offset)));
         x1_xglVectorMulMat(&points[12], work->flatten.elements, &points[4]);
         points[4].w = 1.0f;
         points[12].w = 1.0f;
@@ -831,15 +831,15 @@ static DropShadowContactRecord *DrawDropShadowSub(Actor *x1_actor, ActDropShadow
         work->temporary.values[0] = second_position[0];
         work->temporary.values[1] = second_position[1];
         work->temporary.values[2] = second_position[2];
-        x1_vec_store(&points[2], x1_vec_add_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->outer_offset)));
+        zgs_vec_store(&points[2], zgs_vec_add_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->outer_offset)));
         x1_xglVectorMulMat(&points[10], work->flatten.elements, &points[2]);
         points[2].w = 1.0f;
         points[10].w = 1.0f;
-        x1_vec_store(&points[3], x1_vec_sub_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->outer_offset)));
+        zgs_vec_store(&points[3], zgs_vec_sub_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->outer_offset)));
         x1_xglVectorMulMat(&points[11], work->flatten.elements, &points[3]);
         points[3].w = 1.0f;
         points[11].w = 1.0f;
-        x1_vec_store(&points[5], x1_vec_add_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->axial_offset)));
+        zgs_vec_store(&points[5], zgs_vec_add_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->axial_offset)));
         x1_xglVectorMulMat(&points[13], work->flatten.elements, &points[5]);
         points[5].w = 1.0f;
         points[13].w = 1.0f;
@@ -847,11 +847,11 @@ static DropShadowContactRecord *DrawDropShadowSub(Actor *x1_actor, ActDropShadow
         work->temporary.values[0] = (first_position[0] + second_position[0]) * 0.5f;
         work->temporary.values[1] = (first_position[1] + second_position[1]) * 0.5f;
         work->temporary.values[2] = (first_position[2] + second_position[2]) * 0.5f;
-        x1_vec_store(&points[6], x1_vec_add_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->inner_offset)));
+        zgs_vec_store(&points[6], zgs_vec_add_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->inner_offset)));
         x1_xglVectorMulMat(&points[14], work->flatten.elements, &points[6]);
         points[6].w = 1.0f;
         points[14].w = 1.0f;
-        x1_vec_store(&points[7], x1_vec_sub_xyz(x1_vec_load(work->temporary.values), x1_vec_load(&work->inner_offset)));
+        zgs_vec_store(&points[7], zgs_vec_sub_xyz(zgs_vec_load(work->temporary.values), zgs_vec_load(&work->inner_offset)));
         x1_xglVectorMulMat(&points[15], work->flatten.elements, &points[7]);
         points[7].w = 1.0f;
         points[15].w = 1.0f;

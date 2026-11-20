@@ -6,7 +6,7 @@
  * the same single-precision operations in the same order as the routine it replaces, with
  * explicit operands in place of the registers the routine used.
  */
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The constants of the sine, as the single-precision values the program loaded. The first
  * three are 1 / pi, pi and pi / 2. The last four are the coefficients of the odd powers 3, 5,
@@ -27,13 +27,13 @@ static const float sine_power9 = 0.00000260188f;
  * one, the sign being that of angle + 0. The sine of r is r + c3 r^3 + c5 r^5 + c7 r^7 +
  * c9 r^9, summed in that order. An odd n negates the result.
  */
-float x1_vec_sin(float angle) {
-    int negative = (x1_vec_float_bits(angle + 0.0f) >> 31) != 0;
+float zgs_vec_sin(float angle) {
+    int negative = (zgs_vec_float_bits(angle + 0.0f) >> 31) != 0;
     float rounded_up = 0.5f + angle * sine_reciprocal_pi;
     float rounded_down = -0.5f + angle * sine_reciprocal_pi;
     float reduced_from = angle + 0.0f;
-    int32_t whole = x1_vec_to_fixed(negative ? rounded_down : rounded_up, 0);
-    float r = reduced_from - x1_vec_from_fixed(whole, 0) * sine_pi;
+    int32_t whole = zgs_vec_to_fixed(negative ? rounded_down : rounded_up, 0);
+    float r = reduced_from - zgs_vec_from_fixed(whole, 0) * sine_pi;
     float r2 = r * r;
     float r3 = r * r2;
     float r5 = r3 * r2;
@@ -51,17 +51,17 @@ float x1_vec_sin(float angle) {
     return result;
 }
 
-float x1_vec_cos(float angle) {
-    return x1_vec_sin(angle + sine_half_pi);
+float zgs_vec_cos(float angle) {
+    return zgs_vec_sin(angle + sine_half_pi);
 }
 
-void x1_vec_matrix_identity(Matrix4 m) {
-    x1_vec_identity(m);
+void zgs_vec_matrix_identity(Matrix4 m) {
+    zgs_vec_identity(m);
 }
 
 /* Row i becomes m applied to row i of a. */
-void x1_vec_matrix_compose(Matrix4 m, const Matrix4 a) {
-    x1_vec_mul_matrix(m, m, a);
+void zgs_vec_matrix_compose(Matrix4 m, const Matrix4 a) {
+    zgs_vec_mul_matrix(m, m, a);
 }
 
 /*
@@ -69,7 +69,7 @@ void x1_vec_matrix_compose(Matrix4 m, const Matrix4 a) {
  * The program moved the sixteen values one lane at a time: some through a sum with zero,
  * which turns -0 into +0, some through a product with one and the others unchanged.
  */
-void x1_vec_matrix_transpose(Matrix4 m) {
+void zgs_vec_matrix_transpose(Matrix4 m) {
     Matrix4 t;
 
     t[0][0] = m[0][0];
@@ -88,7 +88,7 @@ void x1_vec_matrix_transpose(Matrix4 m) {
     t[3][1] = 0.0f + m[1][3];
     t[3][2] = m[2][3];
     t[3][3] = m[3][3];
-    x1_vec_copy_matrix(m, t);
+    zgs_vec_copy_matrix(m, t);
 }
 
 /*
@@ -98,18 +98,18 @@ void x1_vec_matrix_transpose(Matrix4 m) {
  * applied to the old one, and lane w of the rows becomes (0, 0, 0, 1). A determinant of zero
  * gives the largest finite value as the reciprocal.
  */
-void x1_vec_matrix_invert(Matrix4 m) {
-    Vector4 r0 = x1_vec_row(m, 0);
-    Vector4 r1 = x1_vec_row(m, 1);
-    Vector4 r2 = x1_vec_row(m, 2);
-    Vector4 t = x1_vec_row(m, 3);
+void zgs_vec_matrix_invert(Matrix4 m) {
+    Vector4 r0 = zgs_vec_row(m, 0);
+    Vector4 r1 = zgs_vec_row(m, 1);
+    Vector4 r2 = zgs_vec_row(m, 2);
+    Vector4 t = zgs_vec_row(m, 3);
     /* The permuted copies of the 3x3 part. */
-    Vector4 a = x1_vec_make(r1.y, r2.y, 0.0f + r0.y, 0.0f);
-    Vector4 b = x1_vec_make(0.0f + r1.z, r2.z, r0.z, 0.0f);
-    Vector4 c = x1_vec_make(r1.x, 0.0f + r2.x, 0.0f + r0.x, 0.0f);
-    Vector4 d = x1_vec_make(0.0f + r2.z, r0.z, r1.z, 0.0f);
-    Vector4 e = x1_vec_make(r2.x, 0.0f + r0.x, 0.0f + r1.x, 0.0f);
-    Vector4 f = x1_vec_make(r2.y, r0.y, 0.0f + r1.y, 0.0f);
+    Vector4 a = zgs_vec_make(r1.y, r2.y, 0.0f + r0.y, 0.0f);
+    Vector4 b = zgs_vec_make(0.0f + r1.z, r2.z, r0.z, 0.0f);
+    Vector4 c = zgs_vec_make(r1.x, 0.0f + r2.x, 0.0f + r0.x, 0.0f);
+    Vector4 d = zgs_vec_make(0.0f + r2.z, r0.z, r1.z, 0.0f);
+    Vector4 e = zgs_vec_make(r2.x, 0.0f + r0.x, 0.0f + r1.x, 0.0f);
+    Vector4 f = zgs_vec_make(r2.y, r0.y, 0.0f + r1.y, 0.0f);
     Vector4 c0;
     Vector4 c1;
     Vector4 c2;
@@ -127,7 +127,7 @@ void x1_vec_matrix_invert(Matrix4 m) {
     c2.y = c.y * f.y - a.y * e.y;
     c2.z = c.z * f.z - a.z * e.z;
     determinant = c0.x * r0.x + c1.x * r0.y + c2.x * r0.z;
-    reciprocal = x1_vec_quotient(1.0f, determinant);
+    reciprocal = zgs_vec_quotient(1.0f, determinant);
     moved.x = c0.x * t.x + c1.x * t.y + c2.x * t.z;
     moved.y = c0.y * t.x + c1.y * t.y + c2.y * t.z;
     moved.z = c0.z * t.x + c1.z * t.y + c2.z * t.z;
@@ -149,15 +149,15 @@ void x1_vec_matrix_invert(Matrix4 m) {
     m[3][3] = 1.0f;
 }
 
-void x1_vec_matrix_scale(Matrix4 m, Vector4 scale) {
-    x1_vec_set_row(m, 0, x1_vec_scale(x1_vec_row(m, 0), scale.x));
-    x1_vec_set_row(m, 1, x1_vec_scale(x1_vec_row(m, 1), scale.y));
-    x1_vec_set_row(m, 2, x1_vec_scale(x1_vec_row(m, 2), scale.z));
-    x1_vec_set_row(m, 3, x1_vec_scale(x1_vec_row(m, 3), scale.w));
+void zgs_vec_matrix_scale(Matrix4 m, Vector4 scale) {
+    zgs_vec_set_row(m, 0, zgs_vec_scale(zgs_vec_row(m, 0), scale.x));
+    zgs_vec_set_row(m, 1, zgs_vec_scale(zgs_vec_row(m, 1), scale.y));
+    zgs_vec_set_row(m, 2, zgs_vec_scale(zgs_vec_row(m, 2), scale.z));
+    zgs_vec_set_row(m, 3, zgs_vec_scale(zgs_vec_row(m, 3), scale.w));
 }
 
-void x1_vec_matrix_translate(Matrix4 m, Vector4 position) {
-    x1_vec_set_row(m, 3, x1_vec_apply(m, position));
+void zgs_vec_matrix_translate(Matrix4 m, Vector4 position) {
+    zgs_vec_set_row(m, 3, zgs_vec_apply(m, position));
 }
 
 /*
@@ -171,15 +171,15 @@ void x1_vec_matrix_translate(Matrix4 m, Vector4 position) {
  *
  * where each k a? a? is (axis * k) times one lane of the axis.
  */
-void x1_vec_matrix_rotate_axis(Matrix4 m, Vector4 axis, float angle) {
-    float sine = x1_vec_sin(angle);
-    Vector4 p = x1_vec_scale(axis, sine);
-    float cosine = x1_vec_cos(angle);
+void zgs_vec_matrix_rotate_axis(Matrix4 m, Vector4 axis, float angle) {
+    float sine = zgs_vec_sin(angle);
+    Vector4 p = zgs_vec_scale(axis, sine);
+    float cosine = zgs_vec_cos(angle);
     float k = 1.0f - cosine;
-    Vector4 axis_k = x1_vec_make(axis.x * k, axis.y * k, axis.z * k, 0.0f);
-    Vector4 column_x = x1_vec_scale(axis_k, axis.x);
-    Vector4 column_y = x1_vec_scale(axis_k, axis.y);
-    Vector4 column_z = x1_vec_scale(axis_k, axis.z);
+    Vector4 axis_k = zgs_vec_make(axis.x * k, axis.y * k, axis.z * k, 0.0f);
+    Vector4 column_x = zgs_vec_scale(axis_k, axis.x);
+    Vector4 column_y = zgs_vec_scale(axis_k, axis.y);
+    Vector4 column_z = zgs_vec_scale(axis_k, axis.z);
     Matrix4 rotation;
 
     rotation[0][0] = column_x.x + cosine;
@@ -198,7 +198,7 @@ void x1_vec_matrix_rotate_axis(Matrix4 m, Vector4 axis, float angle) {
     rotation[3][1] = 0.0f;
     rotation[3][2] = 0.0f;
     rotation[3][3] = 1.0f;
-    x1_vec_matrix_compose(m, rotation);
+    zgs_vec_matrix_compose(m, rotation);
 }
 
 /* The rotations about one axis replace two rows, with c the cosine and s = 0 + the sine:
@@ -208,33 +208,33 @@ void x1_vec_matrix_rotate_axis(Matrix4 m, Vector4 axis, float angle) {
  *   about Z  row 0 = row 0 * c + row 1 * s,  row 1 = row 1 * c - row 0 * s
  */
 static void rotate_rows(Matrix4 m, float angle, int first, int second, int first_subtracts) {
-    float sine = 0.0f + x1_vec_sin(angle);
-    float cosine = x1_vec_cos(angle);
-    Vector4 a = x1_vec_row(m, first);
-    Vector4 b = x1_vec_row(m, second);
+    float sine = 0.0f + zgs_vec_sin(angle);
+    float cosine = zgs_vec_cos(angle);
+    Vector4 a = zgs_vec_row(m, first);
+    Vector4 b = zgs_vec_row(m, second);
     Vector4 new_a;
     Vector4 new_b;
 
     if (first_subtracts) {
-        new_a = x1_vec_sub(x1_vec_scale(a, cosine), x1_vec_scale(b, sine));
-        new_b = x1_vec_add(x1_vec_scale(b, cosine), x1_vec_scale(a, sine));
+        new_a = zgs_vec_sub(zgs_vec_scale(a, cosine), zgs_vec_scale(b, sine));
+        new_b = zgs_vec_add(zgs_vec_scale(b, cosine), zgs_vec_scale(a, sine));
     } else {
-        new_a = x1_vec_add(x1_vec_scale(a, cosine), x1_vec_scale(b, sine));
-        new_b = x1_vec_sub(x1_vec_scale(b, cosine), x1_vec_scale(a, sine));
+        new_a = zgs_vec_add(zgs_vec_scale(a, cosine), zgs_vec_scale(b, sine));
+        new_b = zgs_vec_sub(zgs_vec_scale(b, cosine), zgs_vec_scale(a, sine));
     }
-    x1_vec_set_row(m, first, new_a);
-    x1_vec_set_row(m, second, new_b);
+    zgs_vec_set_row(m, first, new_a);
+    zgs_vec_set_row(m, second, new_b);
 }
 
-void x1_vec_matrix_rotate_x(Matrix4 m, float angle) {
+void zgs_vec_matrix_rotate_x(Matrix4 m, float angle) {
     rotate_rows(m, angle, 1, 2, 0);
 }
 
-void x1_vec_matrix_rotate_y(Matrix4 m, float angle) {
+void zgs_vec_matrix_rotate_y(Matrix4 m, float angle) {
     rotate_rows(m, angle, 0, 2, 1);
 }
 
-void x1_vec_matrix_rotate_z(Matrix4 m, float angle) {
+void zgs_vec_matrix_rotate_z(Matrix4 m, float angle) {
     rotate_rows(m, angle, 0, 1, 0);
 }
 
@@ -249,13 +249,13 @@ void x1_vec_matrix_rotate_z(Matrix4 m, float angle) {
  * Each quotient is a product with a reciprocal 0 + 1 / x, 2n is n + n and the negations are
  * subtractions from zero.
  */
-void x1_vec_matrix_frustum(Matrix4 m, Vector4 low, Vector4 high) {
-    Vector4 width = x1_vec_sub(high, low);
-    Vector4 sum = x1_vec_add(low, high);
+void zgs_vec_matrix_frustum(Matrix4 m, Vector4 low, Vector4 high) {
+    Vector4 width = zgs_vec_sub(high, low);
+    Vector4 sum = zgs_vec_add(low, high);
     float twice_near = (0.0f + low.z) + (0.0f + low.z);
-    float reciprocal_x = 0.0f + x1_vec_quotient(1.0f, width.x);
-    float reciprocal_y = 0.0f + x1_vec_quotient(1.0f, width.y);
-    float reciprocal_z = 0.0f + x1_vec_quotient(1.0f, width.z);
+    float reciprocal_x = 0.0f + zgs_vec_quotient(1.0f, width.x);
+    float reciprocal_y = 0.0f + zgs_vec_quotient(1.0f, width.y);
+    float reciprocal_z = 0.0f + zgs_vec_quotient(1.0f, width.z);
     float twice_far_near = twice_near * high.z;
     Matrix4 projection;
 
@@ -275,42 +275,42 @@ void x1_vec_matrix_frustum(Matrix4 m, Vector4 low, Vector4 high) {
     projection[3][1] = 0.0f;
     projection[3][2] = 0.0f - twice_far_near * reciprocal_z;
     projection[3][3] = 0.0f;
-    x1_vec_matrix_compose(m, projection);
+    zgs_vec_matrix_compose(m, projection);
 }
 
 /* p = m applied to point, then p times 1 / p.w on all four lanes, times the scale plus the
  * offset on x, y and z. A w of zero gives the largest finite value as the reciprocal. */
-X1VecScreenPoint x1_vec_matrix_project(const Matrix4 m, Vector4 point, Vector4 scale, Vector4 offset) {
-    Vector4 p = x1_vec_apply(m, point);
-    float reciprocal = x1_vec_quotient(1.0f, p.w);
-    Vector4 divided = x1_vec_scale(p, reciprocal);
-    Vector4 screen = x1_vec_add(x1_vec_mul(divided, scale), offset);
-    X1VecScreenPoint result;
+ZgsVecScreenPoint zgs_vec_matrix_project(const Matrix4 m, Vector4 point, Vector4 scale, Vector4 offset) {
+    Vector4 p = zgs_vec_apply(m, point);
+    float reciprocal = zgs_vec_quotient(1.0f, p.w);
+    Vector4 divided = zgs_vec_scale(p, reciprocal);
+    Vector4 screen = zgs_vec_add(zgs_vec_mul(divided, scale), offset);
+    ZgsVecScreenPoint result;
 
-    result.x = x1_vec_to_fixed(screen.x, 4);
-    result.y = x1_vec_to_fixed(screen.y, 4);
-    result.z = x1_vec_to_fixed(screen.z, 0);
+    result.x = zgs_vec_to_fixed(screen.x, 4);
+    result.y = zgs_vec_to_fixed(screen.y, 4);
+    result.z = zgs_vec_to_fixed(screen.z, 0);
     result.w = 1.0f * reciprocal;
     return result;
 }
 
-int x1_vec_project_clip(int32_t out[4], const Matrix4 m, Vector4 scale, Vector4 offset, Vector4 v) {
-    Vector4 p = x1_vec_apply_point(m, v);
-    uint32_t judgement = x1_vec_clip_judgement(p, p.w);
-    float reciprocal = x1_vec_quotient(1.0f, p.w);
-    Vector4 divided = x1_vec_scale(p, reciprocal);
-    Vector4 screen = x1_vec_add(offset, x1_vec_mul(divided, scale));
+int zgs_vec_project_clip(int32_t out[4], const Matrix4 m, Vector4 scale, Vector4 offset, Vector4 v) {
+    Vector4 p = zgs_vec_apply_point(m, v);
+    uint32_t judgement = zgs_vec_clip_judgement(p, p.w);
+    float reciprocal = zgs_vec_quotient(1.0f, p.w);
+    Vector4 divided = zgs_vec_scale(p, reciprocal);
+    Vector4 screen = zgs_vec_add(offset, zgs_vec_mul(divided, scale));
 
-    out[0] = x1_vec_to_fixed(screen.x, 4);
-    out[1] = x1_vec_to_fixed(screen.y, 4);
-    out[2] = x1_vec_to_fixed(screen.z, 0);
+    out[0] = zgs_vec_to_fixed(screen.x, 4);
+    out[1] = zgs_vec_to_fixed(screen.y, 4);
+    out[2] = zgs_vec_to_fixed(screen.z, 0);
     out[3] = 0;
     return (int)(judgement & 0x3Fu);
 }
 
 /* The colours pass through a sum with zero, which turns -0 into +0. The directions are
  * transposed, three of the lanes through a sum with zero as well. */
-void x1_vec_light_matrices(Matrix4 normal, Matrix4 color, Vector4 ambient, const Vector4 colors[3],
+void zgs_vec_light_matrices(Matrix4 normal, Matrix4 color, Vector4 ambient, const Vector4 colors[3],
                            const Vector4 directions[3]) {
     for (int i = 0; i < 3; i++) {
         color[i][0] = colors[i].x + 0.0f;

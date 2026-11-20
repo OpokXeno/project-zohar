@@ -3,12 +3,12 @@
 #include "Undulate.h"
 #include "main/game_loop_state.h"
 #include "main/xgl_2.h"
-#include "x1_console_float.h"
+#include "engine/zgs_console_float.h"
 
 #include <float.h>
 
 /* The side of point 0 against the edge from point 1 to point 2, by the console's adder (R8). */
-#define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) x1_console_orient((x0), (z0), (x1), (z1), (x2), (z2))
+#define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) zgs_console_orient((x0), (z0), (x1), (z1), (x2), (z2))
 
 /*
  * UnduColiBlob.tables.type: the kind in the low bits. The original set bit 0x80
@@ -253,7 +253,7 @@ void x1_UnduParamInit(UnduParam *query) {
 
 /*
  * Some collision files carry float words that the host reads as NaN and the console as numbers
- * (x1_console_float.h, rules R1 to R3): every triangle of the camera zone layer of MC_UTK05.id
+ * (zgs_console_float.h, rules R1 to R3): every triangle of the camera zone layer of MC_UTK05.id
  * (list 0x302) has the normal (0xffc00000, 0xffc00000, 0xffc00000), which the console reads as
  * -1.5 * 2^128. Vertical faces have a normal y of 0.
  *
@@ -268,13 +268,13 @@ void x1_UnduParamInit(UnduParam *query) {
 static float unduPlaneHeight(const UnduTriangle *triangle, const UnduVertex *normal, float x, float z) {
     double numerator;
 
-    if (!x1_console_is_wide(normal->x) && !x1_console_is_wide(normal->y) && !x1_console_is_wide(normal->z) &&
-        !x1_console_is_wide(triangle->planeOffset) && normal->y != 0.0f)
+    if (!zgs_console_is_wide(normal->x) && !zgs_console_is_wide(normal->y) && !zgs_console_is_wide(normal->z) &&
+        !zgs_console_is_wide(triangle->planeOffset) && normal->y != 0.0f)
         return (triangle->planeOffset - normal->x * x - normal->z * z) / normal->y;
-    numerator = x1_console_wide_sub(x1_console_value(triangle->planeOffset),
-                                    x1_console_wide_mul(x1_console_value(normal->x), x1_console_value(x)));
-    numerator = x1_console_wide_sub(numerator, x1_console_wide_mul(x1_console_value(normal->z), x1_console_value(z)));
-    return x1_console_narrow(x1_console_wide_div(numerator, x1_console_value(normal->y)));
+    numerator = zgs_console_wide_sub(zgs_console_value(triangle->planeOffset),
+                                    zgs_console_wide_mul(zgs_console_value(normal->x), zgs_console_value(x)));
+    numerator = zgs_console_wide_sub(numerator, zgs_console_wide_mul(zgs_console_value(normal->z), zgs_console_value(z)));
+    return zgs_console_narrow(zgs_console_wide_div(numerator, zgs_console_value(normal->y)));
 }
 
 /*
@@ -282,11 +282,11 @@ static float unduPlaneHeight(const UnduTriangle *triangle, const UnduVertex *nor
  * px * first.z + first.x * second.z + second.x * pz - px * second.z - first.x * pz - second.x * first.z,
  * summed from left to right as the original does. A point on the edge gives a sum of terms
  * that cancel, so the sign of the result depends on the adder, and it is computed with the
- * console's adder (x1_console_float.h, rule R8): an entrance locator that lies on the shared
+ * console's adder (zgs_console_float.h, rule R8): an entrance locator that lies on the shared
  * edge of two triangles then belongs to the same triangle as on the console.
  */
 static float unduEdge(const float *point, const UnduVertex *first, const UnduVertex *second) {
-    return x1_console_orient(point[0], point[2], first->x, first->z, second->x, second->z);
+    return zgs_console_orient(point[0], point[2], first->x, first->z, second->x, second->z);
 }
 
 /*

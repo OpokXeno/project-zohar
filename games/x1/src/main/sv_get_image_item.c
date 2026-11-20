@@ -32,7 +32,7 @@
 #include "x1_effect_image.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_item_key.h"
 #include "zohar/zr_effects.h"
 
@@ -2242,7 +2242,7 @@ void x1_SGsOpenWorldPacket(SGsPacket *packet, int prim, unsigned int effectFlags
 void x1_SGsAddWorldVertex(SGsPacket *packet, const Vector4 *point, float s, float t, unsigned int rgba) {
     ZrEffectVertex vertex;
 
-    x1_vec_store(vertex.position, x1_vec_load(point));
+    zgs_vec_store(vertex.position, zgs_vec_load(point));
     vertex.s = s;
     vertex.t = t;
     vertex.rgba = rgba;
@@ -2339,7 +2339,7 @@ static SvParticleDrawer svDrawer;
 /* The camera of one scheduler slot. */
 static void svDrawerSetCamera(SvParticleDrawer *drawer, const StudioCamera *camera) {
     drawer->camera = camera;
-    x1_vec_copy_matrix(drawer->view, camera->viewMatrix);
+    zgs_vec_copy_matrix(drawer->view, camera->viewMatrix);
     drawer->screenScale = camera->screenScale;
     drawer->screenOffset = camera->screenOffset;
 }
@@ -2348,16 +2348,16 @@ static void svDrawerSetCamera(SvParticleDrawer *drawer, const StudioCamera *came
 static void svDrawerSetFrame(SvParticleDrawer *drawer, const Matrix4 inverseView, const float rotation[4][4]) {
     int row;
 
-    x1_vec_copy_matrix(drawer->inverseView, inverseView);
+    zgs_vec_copy_matrix(drawer->inverseView, inverseView);
     for (row = 0; row < 3; row++) {
-        drawer->rotation[row] = x1_vec_load(rotation[row]);
+        drawer->rotation[row] = zgs_vec_load(rotation[row]);
     }
 }
 
 /* True when the distance of the sphere to one of three planes, the lanes x, y and z of the
  * plane matrix applied to its centre, is not below its radius. */
 static int svOutsidePlanes(const Matrix4 planes, Vector4 center, float radius) {
-    Vector4 distance = x1_vec_apply_point(planes, center);
+    Vector4 distance = zgs_vec_apply_point(planes, center);
     float distances[3] = {distance.x, distance.y, distance.z};
     int plane;
 
@@ -2375,7 +2375,7 @@ static int svOutsidePlanes(const Matrix4 planes, Vector4 center, float radius) {
  * first. Returns 1 when the sphere is not inside one of the planes, 0 when it is inside all.
  */
 static int x1_sefClipViewVolumeA(void *scheduler, const Matrix4 clip[2]) {
-    Vector4 sphere = x1_vec_load(scheduler);
+    Vector4 sphere = zgs_vec_load(scheduler);
     float radius = 0.0f + sphere.w;
 
     if (svOutsidePlanes(clip[1], sphere, radius)) {
@@ -2400,18 +2400,18 @@ static void svPlaceRows(Matrix4 destination, const SvParticleDrawer *drawer, Vec
     int row;
 
     for (row = 0; row < 3; row++) {
-        x1_vec_set_row(placement, row, drawer->rotation[row]);
+        zgs_vec_set_row(placement, row, drawer->rotation[row]);
     }
-    x1_vec_set_row(placement, 3, translation);
-    x1_vec_mul_matrix(destination, placement, source);
+    zgs_vec_set_row(placement, 3, translation);
+    zgs_vec_mul_matrix(destination, placement, source);
 }
 
 /* Scales the four rows by the four lanes of scale. */
 static void svScaleRows(Matrix4 rows, Vector4 scale) {
-    x1_vec_set_row(rows, 0, x1_vec_scale(x1_vec_row(rows, 0), scale.x));
-    x1_vec_set_row(rows, 1, x1_vec_scale(x1_vec_row(rows, 1), scale.y));
-    x1_vec_set_row(rows, 2, x1_vec_scale(x1_vec_row(rows, 2), scale.z));
-    x1_vec_set_row(rows, 3, x1_vec_scale(x1_vec_row(rows, 3), scale.w));
+    zgs_vec_set_row(rows, 0, zgs_vec_scale(zgs_vec_row(rows, 0), scale.x));
+    zgs_vec_set_row(rows, 1, zgs_vec_scale(zgs_vec_row(rows, 1), scale.y));
+    zgs_vec_set_row(rows, 2, zgs_vec_scale(zgs_vec_row(rows, 2), scale.z));
+    zgs_vec_set_row(rows, 3, zgs_vec_scale(zgs_vec_row(rows, 3), scale.w));
 }
 
 static unsigned int svParticleColor(const SefParticle *particle) {
@@ -2525,8 +2525,8 @@ void x1_sefDrawParticle2D(SefParticle *particle, SGsPacket *packet, const SvText
     offsetY *= scaleY;
     halfWidth *= 100.0f;
     angle = particle->rotationSum.z;
-    sine = x1_vec_sin(angle);
-    cosine = x1_vec_cos(angle);
+    sine = zgs_vec_sin(angle);
+    cosine = zgs_vec_cos(angle);
 
     cornerX = offsetX - halfWidth;
     cornerY = offsetY - halfHeight;
@@ -2558,9 +2558,9 @@ void x1_sefDrawParticle2D(SefParticle *particle, SGsPacket *packet, const SvText
 static void svRotMatrixScale(Matrix4 *dst, const SvParticleDrawer *drawer, const SefParticle *particle) {
     Matrix4 rows;
 
-    svPlaceRows(rows, drawer, x1_vec_load(&particle->position), particle->localMatrix);
-    svScaleRows(rows, x1_vec_load(&particle->scale));
-    x1_vec_copy_matrix(*dst, rows);
+    svPlaceRows(rows, drawer, zgs_vec_load(&particle->position), particle->localMatrix);
+    svScaleRows(rows, zgs_vec_load(&particle->scale));
+    zgs_vec_copy_matrix(*dst, rows);
 }
 
 static inline unsigned long long svPackModelAlpha(unsigned char blendMode, int alphaValue) {
@@ -2593,10 +2593,10 @@ void x1_svDrawModel(SefParticle *item, void *place) {
     sourceLight = item->blend == 0 ? &x1__defMatLcMod : &x1__defMatLc;
     QuadwordCopyMatrixT0(&lightMatrix, sourceLight);
     /* The color as floats times 1/128 on x, y and z, and the alpha as a float on w. */
-    lightMatrix[3][0] = x1_vec_from_fixed(item->color[0], 0) * 0.0078125f;
-    lightMatrix[3][1] = x1_vec_from_fixed(item->color[1], 0) * 0.0078125f;
-    lightMatrix[3][2] = x1_vec_from_fixed(item->color[2], 0) * 0.0078125f;
-    lightMatrix[3][3] = x1_vec_from_fixed(item->color[3], 0);
+    lightMatrix[3][0] = zgs_vec_from_fixed(item->color[0], 0) * 0.0078125f;
+    lightMatrix[3][1] = zgs_vec_from_fixed(item->color[1], 0) * 0.0078125f;
+    lightMatrix[3][2] = zgs_vec_from_fixed(item->color[2], 0) * 0.0078125f;
+    lightMatrix[3][3] = zgs_vec_from_fixed(item->color[3], 0);
     x1_nmlModelSetLight(&lightMatrix, &x1__defMatLn);
     x1_nmlModelSetSpecularOff(1);
     if (item->anim.firstFlag & 1) {
@@ -2638,11 +2638,11 @@ void x1_sefDrawParticle2(SefParticle *particle, const Vector4 *position, SGsPack
 
     drawVariant = context->drawVariant;
     if (drawVariant & 1) {
-        x1_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 0, 1);
+        zgs_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 0, 1);
     } else if (drawVariant & 2) {
-        x1_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 0, 2);
+        zgs_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 0, 2);
     } else if (drawVariant & 4) {
-        x1_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 1, 2);
+        zgs_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 1, 2);
     } else {
         return;
     }
@@ -2674,17 +2674,17 @@ void x1_sefDrawParticle(SefParticle *particle, const Vector4 *position, SGsPacke
     /* The rows of the inverse view through the rotation, with the position as translation. */
     svPlaceRows(rows, drawer, *position, drawer->inverseView);
     /* Turn the first two rows by the angle and scale the four rows. */
-    cosine = 0.0f + x1_vec_cos(angle);
-    sine = 0.0f + x1_vec_sin(angle);
+    cosine = 0.0f + zgs_vec_cos(angle);
+    sine = 0.0f + zgs_vec_sin(angle);
     scale = *context->scale;
-    first = x1_vec_add(x1_vec_scale(x1_vec_row(rows, 0), cosine), x1_vec_scale(x1_vec_row(rows, 1), sine));
-    second = x1_vec_sub(x1_vec_scale(x1_vec_row(rows, 1), cosine), x1_vec_scale(x1_vec_row(rows, 0), sine));
-    x1_vec_set_row(rows, 0, x1_vec_scale(first, scale.x));
-    x1_vec_set_row(rows, 1, x1_vec_scale(second, scale.y));
-    x1_vec_set_row(rows, 2, x1_vec_scale(x1_vec_row(rows, 2), scale.z));
-    x1_vec_set_row(rows, 3, x1_vec_scale(x1_vec_row(rows, 3), scale.w));
+    first = zgs_vec_add(zgs_vec_scale(zgs_vec_row(rows, 0), cosine), zgs_vec_scale(zgs_vec_row(rows, 1), sine));
+    second = zgs_vec_sub(zgs_vec_scale(zgs_vec_row(rows, 1), cosine), zgs_vec_scale(zgs_vec_row(rows, 0), sine));
+    zgs_vec_set_row(rows, 0, zgs_vec_scale(first, scale.x));
+    zgs_vec_set_row(rows, 1, zgs_vec_scale(second, scale.y));
+    zgs_vec_set_row(rows, 2, zgs_vec_scale(zgs_vec_row(rows, 2), scale.z));
+    zgs_vec_set_row(rows, 3, zgs_vec_scale(zgs_vec_row(rows, 3), scale.w));
 
-    x1_vec_quad_corners(corners, particle->sizeTrack.vector.floats, particle->anim.halfWidth, particle->anim.halfHeight,
+    zgs_vec_quad_corners(corners, particle->sizeTrack.vector.floats, particle->anim.halfWidth, particle->anim.halfHeight,
                         0, 1);
     image = svParticleImage(particle);
     if (image == 0) {
@@ -2845,7 +2845,7 @@ void x1_sefDrawParticleListCf(SefLineData *effect, SvParticleListCfContext *cont
         default:
             if (item->color[3] != 0 && item->anim.renderType == SV_RENDER_SPRITE) {
                 x1_MMathApplyMatrix(&position, context->draw.place, &item->position);
-                scaledScale = x1_vec_scale_xyz(x1_vec_load(&item->scale), context->draw.scaleMultiplier);
+                scaledScale = zgs_vec_scale_xyz(zgs_vec_load(&item->scale), context->draw.scaleMultiplier);
                 if (context->draw.drawVariant == 0) {
                     x1_sefDrawParticle(item, &position, drawPacket, &context->draw);
                 } else {

@@ -239,11 +239,11 @@ A game argument is a `KEY=VALUE` given to the program with `--game-arg`, passed 
 
 ## Replacements for the runtime library
 
-`port/x1_compat.c` defines what the forced header `x1_port.h` redirects to (see [Episode I](README.md#the-forced-header)).
+`engine/support/zgs_compat.c` defines what the forced header `x1_port.h` redirects to (see [Episode I](README.md#the-forced-header)).
 
-- `x1_printf` and `x1_puts` format into a buffer and write whole lines to the log channel `game` at level info. A piece of a line is held until its line ends.
-- `x1_rand` and `x1_srand`, and the double precision helpers, are described on the [math](math.md) page.
-- `x1_strcasecmp` compares without regard to ASCII case.
+- `zgs_printf` and `zgs_puts` format into a buffer and write whole lines to the log channel `game` at level info. A piece of a line is held until its line ends.
+- `zgs_rand` and `zgs_srand`, and the double precision helpers, are described on the [math](math.md) page.
+- `zgs_strcasecmp` compares without regard to ASCII case.
 
 `port/x1_data.c` defines data that the game logic declares but no file of it defines. It holds `x1_PadData`, the two controller records owned by the pad module.
 

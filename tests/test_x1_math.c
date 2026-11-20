@@ -25,7 +25,7 @@
 #include "main/outer_product.h"
 #include "main/transform_vector.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zrt.h"
 
 typedef struct XglCamera XglCamera;
@@ -372,13 +372,13 @@ static void test_sine_cosine(void) {
     /* Exact cases. */
     CHECK(x1_xglSin(0.0f) == 0.0f);
     CHECK(x1_xglSin(-0.5f) == -x1_xglSin(0.5f));
-    float result = x1_vec_sin(0.75f);
+    float result = zgs_vec_sin(0.75f);
     CHECK(close_to(result, sin(0.75), 2e-7));
     CHECK(result == x1_xglSin(0.75f));
-    result = x1_vec_cos(-0.25f);
+    result = zgs_vec_cos(-0.25f);
     CHECK(close_to(result, cos(0.25), 2e-7));
     /* The cosine is the sine of the angle plus a quarter turn. */
-    CHECK(result == x1_vec_sin(-0.25f + 1.5707963268f));
+    CHECK(result == zgs_vec_sin(-0.25f + 1.5707963268f));
     /* n = 1 is odd: the result is negated, so sin(3) is positive and close to sin(3). */
     CHECK(close_to(x1_xglSin(3.0f), sin(3.0), 3e-7) && close_to(x1_xglSin(6.0f), sin(6.0), 3e-7));
 

@@ -9,8 +9,8 @@
 #include "ov12/rg_geom_point.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_console_float.h"
-#include "x1_vec.h"
+#include "engine/zgs_console_float.h"
+#include "engine/zgs_vec.h"
 
 /* Assert message and source path for the assert_prog calls in this file. */
 const char x1_geomBallAssertBallNotNil[16] = "pBall != NIL";
@@ -86,17 +86,17 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
     float s;
     float t;
 
-    x1_vec_store(oldPosition1, x1_vec_load(ball1->point.oldPosition));
-    x1_vec_store(oldPosition2, x1_vec_load(ball2->point.oldPosition));
-    x1_vec_store(motion1, x1_vec_sub(x1_vec_load(ball1->point.position), x1_vec_load(oldPosition1)));
-    x1_vec_store(motion2, x1_vec_sub(x1_vec_load(ball2->point.position), x1_vec_load(oldPosition2)));
-    x1_vec_store(startOffset, x1_vec_sub(x1_vec_load(oldPosition1), x1_vec_load(oldPosition2)));
+    zgs_vec_store(oldPosition1, zgs_vec_load(ball1->point.oldPosition));
+    zgs_vec_store(oldPosition2, zgs_vec_load(ball2->point.oldPosition));
+    zgs_vec_store(motion1, zgs_vec_sub(zgs_vec_load(ball1->point.position), zgs_vec_load(oldPosition1)));
+    zgs_vec_store(motion2, zgs_vec_sub(zgs_vec_load(ball2->point.position), zgs_vec_load(oldPosition2)));
+    zgs_vec_store(startOffset, zgs_vec_sub(zgs_vec_load(oldPosition1), zgs_vec_load(oldPosition2)));
     /* The outer product of the two motions is computed and stored, and
        nothing reads it back. */
     {
-        Vector4 crossFirst = x1_vec_load(motion1);
+        Vector4 crossFirst = zgs_vec_load(motion1);
 
-        x1_vec_store(motionNormal, x1_vec_cross_xyz(crossFirst, x1_vec_load(motion2), crossFirst.w));
+        zgs_vec_store(motionNormal, zgs_vec_cross_xyz(crossFirst, zgs_vec_load(motion2), crossFirst.w));
     }
 
     speedSq1 = motion1[0] * motion1[0] + motion1[1] * motion1[1] + motion1[2] * motion1[2];
@@ -112,7 +112,7 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         float numerator = offsetDot2 * dot12 - speedSq2 * offsetDot1;
         /* Two equal motions make both terms 0. The console's 0 / 0 is the largest float, so s
          * clamps to 1 below, where IEEE's NaN passed both clamps and made the contact NaN. */
-        s = x1_console_div(numerator, speedSq1 * speedSq2 - dot12 * dot12);
+        s = zgs_console_div(numerator, speedSq1 * speedSq2 - dot12 * dot12);
         t = (s * dot12 + offsetDot2) / speedSq2;
         if (s < 0.0f) {
             s = 0.0f;
@@ -133,16 +133,16 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         motion1[1] *= s;
         motion1[2] *= s;
         motion1[3] *= s;
-        x1_vec_store(oldPosition1, x1_vec_add(x1_vec_load(motion1), x1_vec_load(oldPosition1)));
+        zgs_vec_store(oldPosition1, zgs_vec_add(zgs_vec_load(motion1), zgs_vec_load(oldPosition1)));
         motion2[0] *= t;
         motion2[1] *= t;
         motion2[2] *= t;
         motion2[3] *= t;
-        x1_vec_store(oldPosition2, x1_vec_add(x1_vec_load(motion2), x1_vec_load(oldPosition2)));
-        x1_vec_store(motion1, x1_vec_sub(x1_vec_load(oldPosition1), x1_vec_load(oldPosition2)));
-        x1_vec_store(contact->position1, x1_vec_load(oldPosition1));
-        x1_vec_store(contact->position2, x1_vec_load(oldPosition2));
-        x1_vec_store(contact->penetration, x1_vec_load(motion1));
+        zgs_vec_store(oldPosition2, zgs_vec_add(zgs_vec_load(motion2), zgs_vec_load(oldPosition2)));
+        zgs_vec_store(motion1, zgs_vec_sub(zgs_vec_load(oldPosition1), zgs_vec_load(oldPosition2)));
+        zgs_vec_store(contact->position1, zgs_vec_load(oldPosition1));
+        zgs_vec_store(contact->position2, zgs_vec_load(oldPosition2));
+        zgs_vec_store(contact->penetration, zgs_vec_load(motion1));
         contact->distance = x1_XrgLengthVector(motion1);
     } else if (RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq1) {
         /* Only ball 1 moves: project ball 2's position onto its path. */
@@ -162,12 +162,12 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         closest[1] = motion1[1] * s;
         closest[2] = motion1[2] * s;
         closest[3] = motion1[3] * s;
-        x1_vec_store(closest, x1_vec_add(x1_vec_load(closest), x1_vec_load(oldPosition1)));
-        x1_vec_store(contact->position1, x1_vec_load(closest));
-        x1_vec_store(contact->position2, x1_vec_load(ball2->point.position));
-        x1_vec_store(closest, x1_vec_sub(x1_vec_load(closest), x1_vec_load(ball2->point.position)));
+        zgs_vec_store(closest, zgs_vec_add(zgs_vec_load(closest), zgs_vec_load(oldPosition1)));
+        zgs_vec_store(contact->position1, zgs_vec_load(closest));
+        zgs_vec_store(contact->position2, zgs_vec_load(ball2->point.position));
+        zgs_vec_store(closest, zgs_vec_sub(zgs_vec_load(closest), zgs_vec_load(ball2->point.position)));
         contact->distance = x1_XrgLengthVector(closest);
-        x1_vec_store(contact->penetration, x1_vec_load(closest));
+        zgs_vec_store(contact->penetration, zgs_vec_load(closest));
     } else if (RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq2) {
         /* Only ball 2 moves: project ball 1's position onto its path. */
         RgVector closest;
@@ -186,16 +186,16 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         closest[1] = motion2[1] * s;
         closest[2] = motion2[2] * s;
         closest[3] = motion2[3] * s;
-        x1_vec_store(closest, x1_vec_add(x1_vec_load(closest), x1_vec_load(oldPosition2)));
-        x1_vec_store(contact->position1, x1_vec_load(ball1->point.position));
-        x1_vec_store(contact->position2, x1_vec_load(closest));
-        x1_vec_store(closest, x1_vec_sub(x1_vec_load(closest), x1_vec_load(ball1->point.position)));
+        zgs_vec_store(closest, zgs_vec_add(zgs_vec_load(closest), zgs_vec_load(oldPosition2)));
+        zgs_vec_store(contact->position1, zgs_vec_load(ball1->point.position));
+        zgs_vec_store(contact->position2, zgs_vec_load(closest));
+        zgs_vec_store(closest, zgs_vec_sub(zgs_vec_load(closest), zgs_vec_load(ball1->point.position)));
         contact->distance = x1_XrgLengthVector(closest);
         x1_XrgNegateVector(contact->penetration, closest);
     } else {
-        x1_vec_store(contact->position1, x1_vec_load(ball1->point.position));
-        x1_vec_store(contact->position2, x1_vec_load(ball2->point.position));
-        x1_vec_store(contact->penetration, x1_vec_load(startOffset));
+        zgs_vec_store(contact->position1, zgs_vec_load(ball1->point.position));
+        zgs_vec_store(contact->position2, zgs_vec_load(ball2->point.position));
+        zgs_vec_store(contact->penetration, zgs_vec_load(startOffset));
         contact->distance = x1_XrgLengthVector(startOffset);
     }
 
@@ -224,7 +224,7 @@ int x1_RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallC
 
     /* The position begins at byte 0x20 in the point body of each ball.
        Both operands are loaded before the difference is stored. */
-    x1_vec_store(direction, x1_vec_sub(x1_vec_load(ball1->point.position), x1_vec_load(ball2->point.position)));
+    zgs_vec_store(direction, zgs_vec_sub(zgs_vec_load(ball1->point.position), zgs_vec_load(ball2->point.position)));
     {
         float distance = x1_XrgNormalizeVector(direction, direction);
 
@@ -240,8 +240,8 @@ int x1_RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallC
             do {
                 (*penetration_vector)[3] = direction[3] * penetration;
             } while (0);
-            x1_vec_store(contact->position1, x1_vec_load(ball1->point.position));
-            x1_vec_store(contact->position2, x1_vec_load(ball2->point.position));
+            zgs_vec_store(contact->position1, zgs_vec_load(ball1->point.position));
+            zgs_vec_store(contact->position2, zgs_vec_load(ball2->point.position));
             contact->distance = distance;
             return 1;
         }

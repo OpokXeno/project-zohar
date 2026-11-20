@@ -34,7 +34,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_include_directories(zohar_x1_flags INTERFACE x1/include)
     # Every float operation of the game rounded on its own, as on the console (no fused
     # multiply-add): every game library and the port's code link these flags.
-    target_link_libraries(zohar_x1_flags INTERFACE zohar_base zohar_fp_strict)
+    target_link_libraries(zohar_x1_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict)
 
     file(STRINGS x1/PORT_STATUS.txt _x1_ported REGEX "^src/.*\\.c$")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x1/PORT_STATUS.txt)
@@ -64,7 +64,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port: replacements for the console's runtime library.
-    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vec.c x1/port/x1_text.c x1/port/x1_bxx_pictures.c x1/port/x1_xrg_models.c x1/port/x1_card_files.c x1/port/x1_card_models.c x1/port/x1_module.c x1/port/x1_options.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_step_audit.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c x1/port/x1_boot.c x1/port/x1_script_mem.c x1/port/x1_resource.c x1/port/x1_window.c x1/port/x1_script_peers.c x1/port/x1_effect.c x1/port/x1_nml.c x1/port/x1_effect_image.c x1/port/x1_field_screens.c x1/port/x1_think_map.c x1/port/x1_battle_ui.c x1/port/x1_script_debug.c x1/port/x1_debug_panels.c x1/port/x1_debug_content.c x1/port/x1_debug_actions.c x1/port/x1_debug_tester.c x1/port/x1_debug_actions2.c x1/port/x1_debug_tester2.c x1/port/x1_debug_flag_scripts.c x1/port/x1_run_report.c x1/port/x1_debug_tools.c x1/port/x1_sound_probe.c x1/port/x1_debug_text.c)
+    add_library(zohar_x1_port STATIC x1/port/x1_overlay.c x1/port/x1_text.c x1/port/x1_bxx_pictures.c x1/port/x1_xrg_models.c x1/port/x1_card_files.c x1/port/x1_card_models.c x1/port/x1_module.c x1/port/x1_options.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_step_audit.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c x1/port/x1_boot.c x1/port/x1_script_mem.c x1/port/x1_resource.c x1/port/x1_window.c x1/port/x1_script_peers.c x1/port/x1_effect.c x1/port/x1_nml.c x1/port/x1_effect_image.c x1/port/x1_field_screens.c x1/port/x1_think_map.c x1/port/x1_battle_ui.c x1/port/x1_script_debug.c x1/port/x1_debug_panels.c x1/port/x1_debug_content.c x1/port/x1_debug_actions.c x1/port/x1_debug_tester.c x1/port/x1_debug_actions2.c x1/port/x1_debug_tester2.c x1/port/x1_debug_flag_scripts.c x1/port/x1_run_report.c x1/port/x1_debug_tools.c x1/port/x1_sound_probe.c x1/port/x1_debug_text.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_battle_report.c x1/port/x1_battle_pilot.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_scene_report.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_effect_probe.c)
@@ -102,3 +102,4 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         endif()
     endforeach()
 endif()
+

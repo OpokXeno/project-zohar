@@ -5,7 +5,7 @@
  * before the site followed the console, and still gives the plain result where nothing
  * overflows.
  *
- * The helpers of x1_console_float.h are checked against a table of special inputs and the
+ * The helpers of zgs_console_float.h are checked against a table of special inputs and the
  * rules written in that header.
  *
  * The test needs no game data. */
@@ -17,8 +17,8 @@
 #include "nml_model_set.h"
 #include "ov01/calc.h"
 #include "ov12/rg_geom_ball.h"
-#include "x1_console_float.h"
-#include "x1_vec.h"
+#include "engine/zgs_console_float.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
@@ -105,7 +105,7 @@ static void test_spline_one_frame(void) {
     CHECK(fabsf(out.x - 2.0f) < 1e-5f);
 }
 
-/* ---- The helpers against the rules of x1_console_float.h ---- */
+/* ---- The helpers against the rules of zgs_console_float.h ---- */
 
 static float from_bits(uint32_t bits) {
     float value;
@@ -150,48 +150,48 @@ static void test_helper_rules(void) {
     size_t b;
 
     for (i = 0; i < sizeof(readings) / sizeof(readings[0]); i++) {
-        double value = x1_console_value(from_bits(readings[i].word));
+        double value = zgs_console_value(from_bits(readings[i].word));
         CHECK(value == readings[i].value && signbit(value) == signbit(readings[i].value));
     }
-    CHECK(x1_console_is_wide(from_bits(0x7f800000u)) && x1_console_is_wide(from_bits(0xffc00000u)));
-    CHECK(!x1_console_is_wide(FLT_MAX) && !x1_console_is_wide(0.0f));
+    CHECK(zgs_console_is_wide(from_bits(0x7f800000u)) && zgs_console_is_wide(from_bits(0xffc00000u)));
+    CHECK(!zgs_console_is_wide(FLT_MAX) && !zgs_console_is_wide(0.0f));
     for (i = 0; i < sizeof(conversions) / sizeof(conversions[0]); i++)
-        CHECK(x1_console_to_int(from_bits(conversions[i].word)) == conversions[i].value);
+        CHECK(zgs_console_to_int(from_bits(conversions[i].word)) == conversions[i].value);
 
     /* R2: overflow clamps, also in the console's own range. */
-    CHECK(x1_console_mul(FLT_MAX, 2.0f) == FLT_MAX);
-    CHECK(x1_console_mul(-FLT_MAX, 2.0f) == -FLT_MAX);
-    CHECK(x1_console_add(FLT_MAX, FLT_MAX) == FLT_MAX);
-    CHECK(x1_console_sub(-FLT_MAX, FLT_MAX) == -FLT_MAX);
-    CHECK(x1_console_wide_mul(X1_CONSOLE_MAX, 2.0) == X1_CONSOLE_MAX);
-    CHECK(x1_console_round(0x1p-130) == 0.0);
+    CHECK(zgs_console_mul(FLT_MAX, 2.0f) == FLT_MAX);
+    CHECK(zgs_console_mul(-FLT_MAX, 2.0f) == -FLT_MAX);
+    CHECK(zgs_console_add(FLT_MAX, FLT_MAX) == FLT_MAX);
+    CHECK(zgs_console_sub(-FLT_MAX, FLT_MAX) == -FLT_MAX);
+    CHECK(zgs_console_wide_mul(ZGS_CONSOLE_MAX, 2.0) == ZGS_CONSOLE_MAX);
+    CHECK(zgs_console_round(0x1p-130) == 0.0);
     /* A word the host calls NaN times 0 is 0, not NaN. */
-    CHECK(x1_console_mul(from_bits(0x7fc00000u), 0.0f) == 0.0f);
-    CHECK(x1_console_mul(from_bits(0xffc00000u), 0.5f) == -0x1.8p127f);
-    CHECK(x1_console_mul(from_bits(0xffc00000u), 2.0f) == -FLT_MAX);
-    CHECK(x1_console_sub(from_bits(0x7f800000u), from_bits(0x7f800000u)) == 0.0f);
+    CHECK(zgs_console_mul(from_bits(0x7fc00000u), 0.0f) == 0.0f);
+    CHECK(zgs_console_mul(from_bits(0xffc00000u), 0.5f) == -0x1.8p127f);
+    CHECK(zgs_console_mul(from_bits(0xffc00000u), 2.0f) == -FLT_MAX);
+    CHECK(zgs_console_sub(from_bits(0x7f800000u), from_bits(0x7f800000u)) == 0.0f);
 
     /* R3: division by zero. */
-    CHECK(x1_console_div(1.0f, 0.0f) == FLT_MAX);
-    CHECK(x1_console_div(-1.0f, 0.0f) == -FLT_MAX);
-    CHECK(x1_console_div(1.0f, -0.0f) == -FLT_MAX);
-    CHECK(x1_console_div(0.0f, 0.0f) == FLT_MAX);
-    CHECK(x1_console_div(-0.0f, 0.0f) == -FLT_MAX);
-    CHECK(x1_console_div(-0.0f, -0.0f) == FLT_MAX);
-    CHECK(x1_console_wide_div(-X1_CONSOLE_MAX, -1.5 * 0x1p128) == x1_console_round((2.0 - 0x1p-23) / 1.5));
-    CHECK(x1_console_div(1e10f, -1e-30f) == -FLT_MAX);
+    CHECK(zgs_console_div(1.0f, 0.0f) == FLT_MAX);
+    CHECK(zgs_console_div(-1.0f, 0.0f) == -FLT_MAX);
+    CHECK(zgs_console_div(1.0f, -0.0f) == -FLT_MAX);
+    CHECK(zgs_console_div(0.0f, 0.0f) == FLT_MAX);
+    CHECK(zgs_console_div(-0.0f, 0.0f) == -FLT_MAX);
+    CHECK(zgs_console_div(-0.0f, -0.0f) == FLT_MAX);
+    CHECK(zgs_console_wide_div(-ZGS_CONSOLE_MAX, -1.5 * 0x1p128) == zgs_console_round((2.0 - 0x1p-23) / 1.5));
+    CHECK(zgs_console_div(1e10f, -1e-30f) == -FLT_MAX);
 
     /* R4: the square root of the magnitude. */
-    CHECK(x1_console_sqrt(-4.0f) == 2.0f);
-    CHECK(isfinite(x1_console_sqrt(from_bits(0xffc00000u))));
+    CHECK(zgs_console_sqrt(-4.0f) == 2.0f);
+    CHECK(isfinite(zgs_console_sqrt(from_bits(0xffc00000u))));
 
     /* R6: every word compares, in the order of R1. */
-    CHECK(x1_console_lt(1.0f, from_bits(0x7fc00000u)));
-    CHECK(x1_console_lt(from_bits(0xffc00000u), -FLT_MAX));
-    CHECK(x1_console_lt(FLT_MAX, from_bits(0x7f800000u)));
-    CHECK(x1_console_eq(0.0f, -0.0f) && x1_console_le(-0.0f, 0.0f));
-    CHECK(x1_console_eq(from_bits(0x7fc00000u), from_bits(0x7fc00000u)));
-    CHECK(!x1_console_le(from_bits(0x7fc00000u), 1.0f));
+    CHECK(zgs_console_lt(1.0f, from_bits(0x7fc00000u)));
+    CHECK(zgs_console_lt(from_bits(0xffc00000u), -FLT_MAX));
+    CHECK(zgs_console_lt(FLT_MAX, from_bits(0x7f800000u)));
+    CHECK(zgs_console_eq(0.0f, -0.0f) && zgs_console_le(-0.0f, 0.0f));
+    CHECK(zgs_console_eq(from_bits(0x7fc00000u), from_bits(0x7fc00000u)));
+    CHECK(!zgs_console_le(from_bits(0x7fc00000u), 1.0f));
 
     /* Ordinary operands give the host's bits. */
     for (a = 0; a < sizeof(values) / sizeof(values[0]); a++)
@@ -202,20 +202,20 @@ static void test_helper_rules(void) {
             volatile float difference = x - y;
             volatile float product = x * y;
 
-            CHECK(to_bits(x1_console_add(x, y)) == to_bits(sum));
-            CHECK(to_bits(x1_console_sub(x, y)) == to_bits(difference));
-            CHECK(to_bits(x1_console_mul(x, y)) == to_bits(product) || !isfinite(product));
+            CHECK(to_bits(zgs_console_add(x, y)) == to_bits(sum));
+            CHECK(to_bits(zgs_console_sub(x, y)) == to_bits(difference));
+            CHECK(to_bits(zgs_console_mul(x, y)) == to_bits(product) || !isfinite(product));
             if (y != 0.0f) {
                 volatile float quotient = x / y;
-                CHECK(to_bits(x1_console_div(x, y)) == to_bits(quotient) || !isfinite(quotient));
+                CHECK(to_bits(zgs_console_div(x, y)) == to_bits(quotient) || !isfinite(quotient));
             }
-            CHECK(x1_console_lt(x, y) == (x < y));
-            CHECK(x1_console_le(x, y) == (x <= y));
-            CHECK(x1_console_eq(x, y) == (x == y));
+            CHECK(zgs_console_lt(x, y) == (x < y));
+            CHECK(zgs_console_le(x, y) == (x <= y));
+            CHECK(zgs_console_eq(x, y) == (x == y));
         }
 }
 
-/* ---- main/nml_model_set.c and x1_vec.h: the alpha sort ends for any distance ---- */
+/* ---- main/nml_model_set.c and zgs_vec.h: the alpha sort ends for any distance ---- */
 
 static void sort_timeout(int signal_number) {
     (void)signal_number;
@@ -254,14 +254,14 @@ static void test_alpha_sort(void) {
     x1_nmlModelGroupSetDistances(distances, 0);
 
     /* The distance itself: a NaN or infinite position gives a clamped distance. */
-    CHECK(x1_vec_distance_squared_xyz(camera, point) == 169.0f);
+    CHECK(zgs_vec_distance_squared_xyz(camera, point) == 169.0f);
     lost.x = from_bits(0x7fc00000u);
-    CHECK(x1_vec_distance_squared_xyz(camera, lost) == FLT_MAX);
+    CHECK(zgs_vec_distance_squared_xyz(camera, lost) == FLT_MAX);
     lost.x = from_bits(0x7f800000u);
     lost.y = from_bits(0x7f800000u);
-    CHECK(x1_vec_distance_squared_xyz(lost, lost) == 0.0f);
+    CHECK(zgs_vec_distance_squared_xyz(lost, lost) == 0.0f);
     point.x = 1e30f;
-    CHECK(x1_vec_distance_squared_xyz(camera, point) == FLT_MAX);
+    CHECK(zgs_vec_distance_squared_xyz(camera, point) == FLT_MAX);
 }
 
 /* ---- main/xgl_2.c: the inverse of a matrix of scale 0 ---- */
@@ -339,37 +339,37 @@ static void test_aligned_adder(void) {
     float aligned;
 
     plain = px * az + ax * bz + bx * pz - px * bz - ax * pz - bx * az;
-    aligned = x1_console_add_aligned(px * az, ax * bz);
-    aligned = x1_console_add_aligned(aligned, bx * pz);
-    aligned = x1_console_sub_aligned(aligned, px * bz);
-    aligned = x1_console_sub_aligned(aligned, ax * pz);
-    aligned = x1_console_sub_aligned(aligned, bx * az);
+    aligned = zgs_console_add_aligned(px * az, ax * bz);
+    aligned = zgs_console_add_aligned(aligned, bx * pz);
+    aligned = zgs_console_sub_aligned(aligned, px * bz);
+    aligned = zgs_console_sub_aligned(aligned, ax * pz);
+    aligned = zgs_console_sub_aligned(aligned, bx * az);
     /* IEEE sums toward zero leave a positive rest and the point falls outside the triangle. */
     CHECK(plain == 0x1p-20f);
     CHECK(aligned == 0.0f);
 
     /* The smaller operand loses the bits below the larger one's last mantissa bit. */
-    CHECK(x1_console_align(1.0f + 0x1p-23f, 2.0f) == 1.0f);
-    CHECK(x1_console_align(-(1.0f + 0x1p-23f), 2.0f) == -1.0f);
-    CHECK(x1_console_align(0x1p-30f, 1.0f) == 0.0f);
-    CHECK(x1_console_align(1.0f + 0x1p-23f, 1.5f) == 1.0f + 0x1p-23f);
-    CHECK(x1_console_add_aligned(1.0f, 0x1p-24f) == 1.0f);
-    CHECK(x1_console_add_aligned(1.0f, -0x1p-24f) == 1.0f);
+    CHECK(zgs_console_align(1.0f + 0x1p-23f, 2.0f) == 1.0f);
+    CHECK(zgs_console_align(-(1.0f + 0x1p-23f), 2.0f) == -1.0f);
+    CHECK(zgs_console_align(0x1p-30f, 1.0f) == 0.0f);
+    CHECK(zgs_console_align(1.0f + 0x1p-23f, 1.5f) == 1.0f + 0x1p-23f);
+    CHECK(zgs_console_add_aligned(1.0f, 0x1p-24f) == 1.0f);
+    CHECK(zgs_console_add_aligned(1.0f, -0x1p-24f) == 1.0f);
     /* IEEE toward zero: 1 - 2^-24 is below 1 and truncates to the float under 1. */
     CHECK(1.0f - (volatile float)0x1p-24f == 1.0f - 0x1p-24f);
-    CHECK(x1_console_add_aligned(3.0f, 5.0f) == 8.0f);
+    CHECK(zgs_console_add_aligned(3.0f, 5.0f) == 8.0f);
     {
         volatile float largest = FLT_MAX;
 
-        CHECK(x1_console_add_aligned(largest, largest) == FLT_MAX);
+        CHECK(zgs_console_add_aligned(largest, largest) == FLT_MAX);
     }
 
     /* The shared side test gives the console's zero on the measured edge, and the exact sign
      * away from it. */
-    CHECK(x1_console_orient(px, pz, ax, az, bx, bz) == 0.0f);
-    CHECK(x1_console_orient(1.0f, -6.0f, ax, az, bx, bz) > 0.0f);
-    CHECK(x1_console_orient(1.0f, -8.0f, ax, az, bx, bz) < 0.0f);
-    CHECK(x1_console_orient(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f) == -1.0f);
+    CHECK(zgs_console_orient(px, pz, ax, az, bx, bz) == 0.0f);
+    CHECK(zgs_console_orient(1.0f, -6.0f, ax, az, bx, bz) > 0.0f);
+    CHECK(zgs_console_orient(1.0f, -8.0f, ax, az, bx, bz) < 0.0f);
+    CHECK(zgs_console_orient(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f) == -1.0f);
 }
 
 int main(void) {

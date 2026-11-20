@@ -8,7 +8,7 @@
 #include "main/act_1.h"
 #include "main/xgl_thread.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 /* The message body after the ASCII prefix is encoded in EUC-JP. */
@@ -194,7 +194,7 @@ Vector4 *x1_MCamGetCurrentBaseCoord(Vector4 *baseCoord, int point) {
  * set to 1.0f. For other values the result is the constant (0, 0, 0, 1).
  */
 Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
-    *coord = x1_vec_origin();
+    *coord = zgs_vec_origin();
     switch (point) {
     case 0: QuadwordCopy(coord, &camParams.coord[0]); break;
     case 1: QuadwordCopy(coord, &camParams.coord[1]); break;
@@ -289,15 +289,15 @@ int x1_MCamTakeControl(void) {
     camParams.point[0].mode = MCAM_BASE_FIXED;
     camParams.point[0].fixedCoord = saved->position.vector;
     camParams.point[0].coordOffset.mode = MCAM_OFFSET_NONE;
-    sinY = x1_vec_sin(saved->rotation.vector.y);
-    cosX = x1_vec_cos(saved->rotation.vector.x);
+    sinY = zgs_vec_sin(saved->rotation.vector.y);
+    cosX = zgs_vec_cos(saved->rotation.vector.x);
     direction.x = -sinY * cosX;
-    sinX = x1_vec_sin(saved->rotation.vector.x);
+    sinX = zgs_vec_sin(saved->rotation.vector.x);
     direction.y = sinX;
-    cosY = x1_vec_cos(saved->rotation.vector.y);
-    cosX2 = x1_vec_cos(saved->rotation.vector.x);
+    cosY = zgs_vec_cos(saved->rotation.vector.y);
+    cosX2 = zgs_vec_cos(saved->rotation.vector.x);
     direction.z = -cosY * cosX2;
-    direction = x1_vec_add_xyz(direction, x1_vec_load(&saved->position));
+    direction = zgs_vec_add_xyz(direction, zgs_vec_load(&saved->position));
     camFlags |= CAM_FLAG_ACTIVE;
     camParams.perspectiveStart = CAM_DEFAULT_PERSPECTIVE;
     camParams.point[1].fixedCoord = direction;
@@ -814,7 +814,7 @@ static float MCamMoveProc_Ease(unsigned int mode, float ratio) {
     case MCAM_IP_SINE_IN_OUT: {
         float sine1;
         ratio = ratio * 3.14159265f + 4.712389f;
-        sine1 = x1_vec_sin(ratio);
+        sine1 = zgs_vec_sin(ratio);
         ratio = (sine1 + 1.0f) * 0.5f;
         break;
     }
@@ -822,14 +822,14 @@ static float MCamMoveProc_Ease(unsigned int mode, float ratio) {
     case MCAM_IP_SINE_IN: {
         float sine2;
         ratio = ratio * 1.57079633f + 4.712389f;
-        sine2 = x1_vec_sin(ratio);
+        sine2 = zgs_vec_sin(ratio);
         ratio = sine2 + 1.0f;
         break;
     }
     case MCAM_IP_SINE_OUT: {
         float sine3;
         ratio = ratio * 1.57079633f;
-        sine3 = x1_vec_sin(ratio);
+        sine3 = zgs_vec_sin(ratio);
         ratio = sine3;
         break;
     }
@@ -841,7 +841,7 @@ static float MCamMoveProc_Ease(unsigned int mode, float ratio) {
 
 /* The current coordinate of a move: the path's point plus the target's drift. */
 static __inline__ void MCamAddDrift(MCamCoordMove *move, Vector4 *coord, Vector4 *drift) {
-    move->currentCoord = x1_vec_add_xyz(*coord, *drift);
+    move->currentCoord = zgs_vec_add_xyz(*coord, *drift);
 }
 
 /*
@@ -858,8 +858,8 @@ static void MCamMoveCoordAt(MCamCoordMove *move, float ratio) {
     Vector4 offset;
 
     MCamCalcCoord(&coord, &move->target);
-    difference = x1_vec_sub_xyz(coord, move->endCoord);
-    drift = x1_vec_scale_xyz(difference, ratio);
+    difference = zgs_vec_sub_xyz(coord, move->endCoord);
+    drift = zgs_vec_scale_xyz(difference, ratio);
     switch (move->path) {
     case 0:
         x1_MMathVectorInterpolation(&coord, &move->startCoord, &move->endCoord, ratio);

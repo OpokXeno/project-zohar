@@ -7,7 +7,7 @@
 #include "main/sef_print.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_frame.h"
 #include "main/xgl_thread.h"
 #include "main/game_defocus.h"
@@ -504,8 +504,8 @@ static void sdvAmbientApply(float frame) {
 
     parameter = frame / divisor;
     /* Halve the RGB of both saved colors; the interpolation below moves toward these. */
-    map_rgb = x1_vec_scale_xyz(_sdvMapRgb, half);
-    ambient = x1_vec_scale_xyz(_sdvAmbient, half);
+    map_rgb = zgs_vec_scale_xyz(_sdvMapRgb, half);
+    ambient = zgs_vec_scale_xyz(_sdvAmbient, half);
     x1_MMathVectorInterpolation(&map_rgb, &_sdvMapRgb, &map_rgb, parameter);
     x1_MMathVectorInterpolation(&ambient, &_sdvAmbient, &ambient, parameter);
     x1_sdvSetAmbient(&map_rgb, &ambient);
@@ -768,7 +768,7 @@ static void sdvSetCameraParam(SdvCameraPoint *camera, int selection, const short
         camera->fixedCoord.y = y;
         if (selection == 5) {
             x1_sefGetPosition(&origin, 0, 5);
-            camera->fixedCoord = x1_vec_add_xyz(camera->fixedCoord, origin);
+            camera->fixedCoord = zgs_vec_add_xyz(camera->fixedCoord, origin);
         }
         return;
     }
@@ -957,8 +957,8 @@ static int sdvTransOffset(SdvScreenPoint *screen, const SdvScreenPoint *offset, 
     }
 
     scheduler = x1_sefGetNowScheduler();
-    local_offset = x1_vec_make(x1_vec_from_fixed(offset->x, 0), x1_vec_from_fixed(offset->y, 0),
-                               x1_vec_from_fixed(offset->z, 0), x1_vec_from_fixed(offset->w, 0));
+    local_offset = zgs_vec_make(zgs_vec_from_fixed(offset->x, 0), zgs_vec_from_fixed(offset->y, 0),
+                               zgs_vec_from_fixed(offset->z, 0), zgs_vec_from_fixed(offset->w, 0));
     local_offset.w = 1.0f;
     local_offset.z *= 0.01f;
     x1_sefGetPosition(&position, &local_offset, part);
@@ -967,11 +967,11 @@ static int sdvTransOffset(SdvScreenPoint *screen, const SdvScreenPoint *offset, 
         x1_MMathApplyMatrix(&position, &local_matrix, &position);
     }
     /* A translation to the position: the rows of the unit matrix from the origin vector. */
-    x1_vec_identity(local_matrix);
-    x1_vec_set_row(local_matrix, 3, x1_vec_with_w(position, 1.0f));
+    zgs_vec_identity(local_matrix);
+    zgs_vec_set_row(local_matrix, 3, zgs_vec_with_w(position, 1.0f));
     camera = x1_xglStudioGetActiveCamera();
     x1_MMathMulMatrix(&view_matrix, &camera->viewMatrix, &local_matrix);
-    position = x1_vec_origin();
+    position = zgs_vec_origin();
     if (x1_MMathRotTransPersClip(&projected.vector, camera, &view_matrix, &position) != 0)
         return 0;
     *screen = projected.point;
@@ -1593,7 +1593,7 @@ void x1_sdvExecAlter(SdvAlter *alter) {
             Actor *x1_actor = 0;
             Vector4 *slot = &alter->trail[i][alter->samples];
 
-            *slot = x1_vec_origin();
+            *slot = zgs_vec_origin();
             if (selector == 529)
                 selector = x1_sefGetDmgNull();
             if (selector == 256 || selector == 512) {
@@ -1826,7 +1826,7 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             for (j = 0; j < 2; j++) {
                 SdvAlterVertex *vertex = &vertices[k * 2 + j];
 
-                vertex->point = x1_vec_load(&points[j][k]);
+                vertex->point = zgs_vec_load(&points[j][k]);
                 vertex->s = textureS;
                 vertex->t = (float)j;
                 memcpy(vertex->rgba, color, sizeof(color));

@@ -13,11 +13,11 @@
 #include "ov12/rg_geom_poly.h"
 #include "ov12/rg_geom_tray.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The 16 floats of an RgMatrix applied to a vector, all four lanes (the vector's w lane included). */
 static inline Vector4 rgApplyMatrix(const float *matrix, Vector4 vector) {
-    return x1_vec_apply((const float(*)[4])matrix, vector);
+    return zgs_vec_apply((const float(*)[4])matrix, vector);
 }
 
 /* Defined here: this TU's own .rodata. */
@@ -95,15 +95,15 @@ static int _BallVsBall(RgGeomCollisionPair *pArg) {
          * finite). */
         if (bothStatus != 0) {
             totalWeight = weight1 + weight2;
-            x1_XrgScaleVector(shift, check.penetration, x1_console_div(weight2, totalWeight));
+            x1_XrgScaleVector(shift, check.penetration, zgs_console_div(weight2, totalWeight));
             x1_XrgAddVector(newPosition, check.position1, shift);
             x1_RgGeomPointSetPos(&ball1->point, newPosition);
-            x1_XrgScaleVector(shift, check.penetration, x1_console_div(weight1, totalWeight));
+            x1_XrgScaleVector(shift, check.penetration, zgs_console_div(weight1, totalWeight));
             x1_XrgSubVector(newPosition, check.position2, shift);
             x1_RgGeomPointSetPos(&ball2->point, newPosition);
         }
         /* Contact point: midpoint of the two positions. */
-        x1_vec_store(hit.contact, x1_vec_add(x1_vec_load(check.position1), x1_vec_load(check.position2)));
+        zgs_vec_store(hit.contact, zgs_vec_add(zgs_vec_load(check.position1), zgs_vec_load(check.position2)));
         hit.contact[0] *= 0.5f;
         hit.contact[1] *= 0.5f;
         hit.contact[2] *= 0.5f;
@@ -140,14 +140,14 @@ static int _BallVsPoly(RgGeomCollisionPair *pArg) {
     ball = (RgGeomBall *)pArg->pGeom1;
     poly = (RgGeomPoly *)pArg->pGeom2;
     /* Positions are copied into the polygon's local space; the local copies are not read again. */
-    x1_vec_store(localPosition, x1_vec_load(ball->point.position));
-    x1_vec_store(localOldPosition, x1_vec_load(ball->point.oldPosition));
+    zgs_vec_store(localPosition, zgs_vec_load(ball->point.position));
+    zgs_vec_store(localOldPosition, zgs_vec_load(ball->point.oldPosition));
     localPosition[3] = 1.0f;
     localOldPosition[3] = 1.0f;
-    x1_vec_store(localPosition, rgApplyMatrix(poly->inverseLocal, x1_vec_load(localPosition)));
-    x1_vec_store(localOldPosition, rgApplyMatrix(poly->inverseLocal, x1_vec_load(localOldPosition)));
-    x1_vec_store(ray.m_start, x1_vec_load(ball->point.oldPosition));
-    x1_vec_store(ray.m_vector, x1_vec_sub(x1_vec_load(ball->point.position), x1_vec_load(ball->point.oldPosition)));
+    zgs_vec_store(localPosition, rgApplyMatrix(poly->inverseLocal, zgs_vec_load(localPosition)));
+    zgs_vec_store(localOldPosition, rgApplyMatrix(poly->inverseLocal, zgs_vec_load(localOldPosition)));
+    zgs_vec_store(ray.m_start, zgs_vec_load(ball->point.oldPosition));
+    zgs_vec_store(ray.m_vector, zgs_vec_sub(zgs_vec_load(ball->point.position), zgs_vec_load(ball->point.oldPosition)));
     if (x1_RgGeomPolyCheckRay(&poly->geom, &ray, &rayHit) == 0) {
         return 0;
     }
@@ -156,8 +156,8 @@ static int _BallVsPoly(RgGeomCollisionPair *pArg) {
     hit.contact[2] = ray.m_vector[2] * rayHit.m_fraction;
     hit.contact[3] = ray.m_vector[3] * rayHit.m_fraction;
     contactPtr = hit.contact;
-    x1_vec_store(contactPtr, x1_vec_add(x1_vec_load(contactPtr), x1_vec_load(ray.m_start)));
-    x1_vec_store(hit.normal, x1_vec_load(rayHit.m_plane));
+    zgs_vec_store(contactPtr, zgs_vec_add(zgs_vec_load(contactPtr), zgs_vec_load(ray.m_start)));
+    zgs_vec_store(hit.normal, zgs_vec_load(rayHit.m_plane));
     hit.normal[3] = 1.0f;
     if (pArg->callback1 != 0) {
         hit.otherObject = poly;
@@ -231,7 +231,7 @@ static int _RobotVsPoly(RgGeomCollisionPair *pArg) {
     }
     if ((robot->ball.point.geom.status & RG_GEOM_STATUS_PUSH_OUT) != 0) {
         x1___RgGeomPointGetPos(&robot->ball.point, position, x1_geomCollisionSourcePath, 185);
-        x1_vec_store(offset, x1_vec_load(results.m_correction));
+        zgs_vec_store(offset, zgs_vec_load(results.m_correction));
         x1_XrgAddVector(position, position, offset);
         x1_RgGeomPointSetPos(&robot->ball.point, position);
     }
@@ -279,15 +279,15 @@ static int _BallVsTray(RgGeomCollisionPair *pArg) {
         return 0;
     }
     contactPtr = hit.contact;
-    x1_vec_store(contactPtr, x1_vec_load(check.last_contact));
+    zgs_vec_store(contactPtr, zgs_vec_load(check.last_contact));
     if (check.hit_count >= 2) {
         x1_XrgClearVector(accumulated);
         for (i = 0; i < check.hit_count; i++) {
-            x1_vec_store(accumulated, x1_vec_add(x1_vec_load(accumulated), x1_vec_load(check.normals[i])));
+            zgs_vec_store(accumulated, zgs_vec_add(zgs_vec_load(accumulated), zgs_vec_load(check.normals[i])));
         }
         x1_XrgNormalizeVector(hit.normal, accumulated);
     } else {
-        x1_vec_store(hit.normal, x1_vec_load(check.normals[0]));
+        zgs_vec_store(hit.normal, zgs_vec_load(check.normals[0]));
     }
     if (pArg->callback1 != 0) {
         hit.otherObject = tray;
@@ -389,15 +389,15 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
         return 0;
     }
     contactPtr = hit.contact;
-    x1_vec_store(contactPtr, x1_vec_load(check.last_contact));
+    zgs_vec_store(contactPtr, zgs_vec_load(check.last_contact));
     if (check.hit_count >= 2) {
         x1_XrgClearVector(scratch);
         for (i = 0; i < check.hit_count; i++) {
-            x1_vec_store(scratch, x1_vec_add(x1_vec_load(scratch), x1_vec_load(check.normals[i])));
+            zgs_vec_store(scratch, zgs_vec_add(zgs_vec_load(scratch), zgs_vec_load(check.normals[i])));
         }
         x1_XrgNormalizeVector(hit.normal, scratch);
     } else {
-        x1_vec_store(hit.normal, x1_vec_load(check.normals[0]));
+        zgs_vec_store(hit.normal, zgs_vec_load(check.normals[0]));
     }
     if (pArg->callback1 != 0) {
         hit.otherObject = tray;
@@ -416,7 +416,7 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
         float dot;
 
         point = check.normals[i];
-        x1_vec_store(velocity, x1_vec_load(robot->ball.point.velocity));
+        zgs_vec_store(velocity, zgs_vec_load(robot->ball.point.velocity));
         dot = point[0] * velocity[0] + point[1] * velocity[1] + point[2] * velocity[2];
         if (dot < 0.0f) {
             x1_XrgScaleVector(scratch, point, dot);
@@ -454,9 +454,9 @@ static int _RobVsPillar(RgGeomCollisionPair *pArg) {
         return 0;
     }
     contactPtr = hit.contact;
-    x1_vec_store(contactPtr, x1_vec_load(results[0]));
+    zgs_vec_store(contactPtr, zgs_vec_load(results[0]));
     normalPtr = hit.normal;
-    x1_vec_store(normalPtr, x1_vec_load(results[2]));
+    zgs_vec_store(normalPtr, zgs_vec_load(results[2]));
     if (pArg->callback1 != 0) {
         hit.otherObject = pillar;
         rgGeomColiNotify(pArg->callback1, robot, contactPtr);

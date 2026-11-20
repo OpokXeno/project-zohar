@@ -10,7 +10,7 @@
 #include "m_ef_create.h"
 #include "m_ef_create_bp_00.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define BP00_HIT_FRAME 0x21
 #define BP00_LIFETIME 0x2D
@@ -33,25 +33,25 @@ static void fnBP00_PO000(void *self, void *workArea);
 
 /* destination.xyz = left.xyz + right.xyz, w is kept. */
 static void bp00AddVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
-    *destination = x1_vec_add_xyz(*left, *right);
+    *destination = zgs_vec_add_xyz(*left, *right);
 }
 
 /* destination.xyz = left.xyz - right.xyz, w is left's. */
 static void bp00SubVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
-    *destination = x1_vec_sub_xyz(*left, *right);
+    *destination = zgs_vec_sub_xyz(*left, *right);
 }
 
 static float bp00Cos(float angle) {
     float cosine;
 
-    cosine = x1_vec_cos(angle);
+    cosine = zgs_vec_cos(angle);
     return cosine;
 }
 
 static float bp00Sin(float angle) {
     float sine;
 
-    sine = x1_vec_sin(angle);
+    sine = zgs_vec_sin(angle);
     return sine;
 }
 
@@ -83,7 +83,7 @@ int x1_MEfCreate_BP00(MEfObjRecord *self) {
     x1_MMathCalcVectorMatrix(&direction, &actorMatrix);
     /* vectorOrigin[0].xyz = direction.xyz * -0.65, the first strand's per-frame step back
      * along the actor's facing. */
-    x1_vec_store(&work->vectorOrigin[0], x1_vec_scale_xyz(direction, -0.65f));
+    zgs_vec_store(&work->vectorOrigin[0], zgs_vec_scale_xyz(direction, -0.65f));
 
     self->head.exec1st[0] = fnBP00_PR000;
     self->head.exec2nd[0] = fnBP00_DP000;
@@ -228,9 +228,9 @@ static void fnBP00_DP000(void *self, void *workArea) {
                 Vector4 shown;
 
                 x1_MEfShownPoint(&shown, &work->trail[strand].point[1], &work->trail[strand].point[0], reached);
-                vertex->point = x1_vec_load(&shown);
+                vertex->point = zgs_vec_load(&shown);
             } else {
-                vertex->point = x1_vec_load(&work->trail[strand].point[point]);
+                vertex->point = zgs_vec_load(&work->trail[strand].point[point]);
             }
             vertex->s = 0.0f;
             vertex->t = 0.0f;
@@ -242,7 +242,7 @@ static void fnBP00_DP000(void *self, void *workArea) {
             Vector4 tail;
 
             x1_MEfShownPoint(&tail, &shown->gone[strand], &work->trail[strand].point[BP00_POINTS - 1], reached);
-            vertices[drawn - 1].point = x1_vec_load(&tail);
+            vertices[drawn - 1].point = zgs_vec_load(&tail);
         }
         if (drawn > 1) {
             x1_MGsPutLineStrip(packet, vertices, drawn);

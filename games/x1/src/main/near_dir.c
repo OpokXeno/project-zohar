@@ -13,7 +13,7 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_2.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "main/field_step.h"
 
 /* Actor.flags bits this file handles. */
@@ -372,7 +372,7 @@ void x1_SEQ_moveSPL(Actor *x1_actor) {
         Vector4 delta;
         float length;
 
-        delta = x1_vec_sub_xyz(sample, x1_actor->position);
+        delta = zgs_vec_sub_xyz(sample, x1_actor->position);
 
         /* The original computes the distance and never reads it. */
         x1_xglVectorLength(&length, &delta);

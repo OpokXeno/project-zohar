@@ -35,7 +35,7 @@ call x1_RgFontStr:2 text
 
 # ---- Diagnostics of the original and of the port: debug
 call printf debug
-call x1_printf debug
+call zgs_printf debug
 call zlog_write debug
 call x1_assert_prog debug
 call _VecAssert debug

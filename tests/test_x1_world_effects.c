@@ -1,6 +1,6 @@
 /* The projection of world effects by the render services (zohar/zr_effects.h) against the game's
  * own arithmetic: the sprite particles' projection as the effect code computed it with the vector
- * functions of x1_vec.h (kept here as the reference), and the effect objects' and trails' points
+ * functions of zgs_vec.h (kept here as the reference), and the effect objects' and trails' points
  * through x1_MMathRotTransPersClip. Every vertex must be the same bit for bit, and the rules the
  * same: a quad dropped when a corner is outside its w, a camera-facing quad divided by its first
  * corner's w with q 1, a strip's point outside when its divided x, y or z leaves -1 to 1, the
@@ -13,7 +13,7 @@
 #include <string.h>
 
 #include "shared.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zr_effects.h"
 #include "zohar/zrt.h"
 
@@ -52,17 +52,17 @@ static void make_camera(Matrix4 clip, StudioCamera *camera, float yaw, float pit
     Vector4 low = {-0.0364f * 8.0f * 1.143f, -0.0364f * 8.0f, 0.01f, 0.0f};
     Vector4 high = {0.0364f * 8.0f * 1.143f, 0.0364f * 8.0f, 99000.0f, 0.0f};
 
-    x1_vec_matrix_identity(view);
-    x1_vec_matrix_rotate_y(view, yaw);
-    x1_vec_matrix_rotate_x(view, pitch);
-    x1_vec_set_row(view, 3, position);
-    x1_vec_matrix_invert(view);
-    x1_vec_matrix_identity(frustum);
-    x1_vec_matrix_frustum(frustum, low, high);
-    x1_vec_mul_matrix(clip, frustum, view);
+    zgs_vec_matrix_identity(view);
+    zgs_vec_matrix_rotate_y(view, yaw);
+    zgs_vec_matrix_rotate_x(view, pitch);
+    zgs_vec_set_row(view, 3, position);
+    zgs_vec_matrix_invert(view);
+    zgs_vec_matrix_identity(frustum);
+    zgs_vec_matrix_frustum(frustum, low, high);
+    zgs_vec_mul_matrix(clip, frustum, view);
     memset(camera, 0, sizeof(*camera));
-    camera->screenScale = x1_vec_make(2048.0f, -2048.0f * 0.875f, -8388607.5f, 0.0f);
-    camera->screenOffset = x1_vec_make(2048.0f, 2048.0f, 8388607.5f, 0.0f);
+    camera->screenScale = zgs_vec_make(2048.0f, -2048.0f * 0.875f, -8388607.5f, 0.0f);
+    camera->screenOffset = zgs_vec_make(2048.0f, 2048.0f, 8388607.5f, 0.0f);
 }
 
 static void make_view(ZrViewParams *view, const Matrix4 clip, const StudioCamera *camera, uint32_t id) {
@@ -82,9 +82,9 @@ static void screen_corner(int32_t screen[3], const StudioCamera *camera, Vector4
     float y = camera->screenOffset.y + corner.y * camera->screenScale.y;
     float z = camera->screenOffset.z + corner.z * camera->screenScale.z;
 
-    screen[0] = x1_vec_to_fixed(x, 4);
-    screen[1] = x1_vec_to_fixed(y, 4);
-    screen[2] = x1_vec_to_fixed(z, 0);
+    screen[0] = zgs_vec_to_fixed(x, 4);
+    screen[1] = zgs_vec_to_fixed(y, 4);
+    screen[2] = zgs_vec_to_fixed(z, 0);
 }
 
 static void corner_vertex(Zr2dVertex *vertex, const int32_t screen[3], unsigned int rgba, float s, float t, float q) {
@@ -111,14 +111,14 @@ static int game_sprite(const Matrix4 clip, const StudioCamera *camera, const Mat
     float q[4];
     int i;
 
-    x1_vec_mul_matrix(projection, clip, rows);
+    zgs_vec_mul_matrix(projection, clip, rows);
     for (i = 0; i < 4; i++) {
-        projected[i] = x1_vec_apply_point(projection, corners[i]);
-        flags = x1_vec_clip_push(flags, x1_vec_clip_judgement(projected[i], projected[i].w));
+        projected[i] = zgs_vec_apply_point(projection, corners[i]);
+        flags = zgs_vec_clip_push(flags, zgs_vec_clip_judgement(projected[i], projected[i].w));
     }
     for (i = 0; i < 4; i++) {
-        q[i] = x1_vec_quotient(1.0f, facing ? projected[0].w : projected[i].w);
-        screen_corner(screen[i], camera, x1_vec_scale_xyz(projected[i], q[i]));
+        q[i] = zgs_vec_quotient(1.0f, facing ? projected[0].w : projected[i].w);
+        screen_corner(screen[i], camera, zgs_vec_scale_xyz(projected[i], q[i]));
         corner_vertex(&out[i], screen[i], rgba, (float)(i & 1), (float)(i >> 1), facing ? 1.0f : q[i]);
     }
     return flags == 0;
@@ -157,11 +157,11 @@ static void check_quad(const Matrix4 clip, const StudioCamera *camera, const ZrV
 /* A sprite's rows as the effect code builds them: an orientation through a rotation, placed at a
  * position and scaled. */
 static void random_rows(Matrix4 rows, Vector4 at) {
-    x1_vec_matrix_identity(rows);
-    x1_vec_matrix_rotate_y(rows, random_in(-3.0f, 3.0f));
-    x1_vec_matrix_rotate_z(rows, random_in(-3.0f, 3.0f));
-    x1_vec_matrix_scale(rows, x1_vec_make(random_in(0.1f, 3.0f), random_in(0.1f, 3.0f), random_in(0.1f, 3.0f), 1.0f));
-    x1_vec_set_row(rows, 3, at);
+    zgs_vec_matrix_identity(rows);
+    zgs_vec_matrix_rotate_y(rows, random_in(-3.0f, 3.0f));
+    zgs_vec_matrix_rotate_z(rows, random_in(-3.0f, 3.0f));
+    zgs_vec_matrix_scale(rows, zgs_vec_make(random_in(0.1f, 3.0f), random_in(0.1f, 3.0f), random_in(0.1f, 3.0f), 1.0f));
+    zgs_vec_set_row(rows, 3, at);
 }
 
 static void test_quads(void) {
@@ -170,16 +170,16 @@ static void test_quads(void) {
     ZrViewParams view;
     int n, i;
 
-    make_camera(clip, &camera, 0.4f, -0.2f, x1_vec_make(1.5f, 2.0f, 9.0f, 1.0f));
+    make_camera(clip, &camera, 0.4f, -0.2f, zgs_vec_make(1.5f, 2.0f, 9.0f, 1.0f));
     make_view(&view, clip, &camera, 9);
     for (n = 0; n < 20000; n++) {
         Matrix4 rows;
         Vector4 corners[4];
         /* Points around the camera: most in view, some beside it, behind it or on its plane. */
-        Vector4 at = x1_vec_make(random_in(-30.0f, 30.0f), random_in(-20.0f, 20.0f), random_in(-60.0f, 20.0f), 1.0f);
+        Vector4 at = zgs_vec_make(random_in(-30.0f, 30.0f), random_in(-20.0f, 20.0f), random_in(-60.0f, 20.0f), 1.0f);
 
         random_rows(rows, at);
-        x1_vec_quad_corners(corners, x1_vec_make(random_in(-1.0f, 1.0f), random_in(-1.0f, 1.0f), 0.0f, 1.0f),
+        zgs_vec_quad_corners(corners, zgs_vec_make(random_in(-1.0f, 1.0f), random_in(-1.0f, 1.0f), 0.0f, 1.0f),
                             random_in(0.01f, 4.0f), random_in(0.01f, 4.0f), 0, n & 1 ? 1 : 2);
         check_quad(clip, &camera, &view, rows, corners, n & 2);
     }
@@ -191,9 +191,9 @@ static void test_quads(void) {
         float specials[] = {0.0f, -0.0f, 1e30f, -1e30f, NAN, 1e-40f};
 
         for (i = 0; i < (int)(sizeof(specials) / sizeof(specials[0])); i++) {
-            x1_vec_matrix_identity(rows);
-            x1_vec_set_row(rows, 3, x1_vec_make(specials[i], 1.0f, 9.0f, 1.0f));
-            x1_vec_quad_corners(corners, x1_vec_make(0.0f, 0.0f, 0.0f, 1.0f), 1.0f, specials[i], 0, 1);
+            zgs_vec_matrix_identity(rows);
+            zgs_vec_set_row(rows, 3, zgs_vec_make(specials[i], 1.0f, 9.0f, 1.0f));
+            zgs_vec_quad_corners(corners, zgs_vec_make(0.0f, 0.0f, 0.0f, 1.0f), 1.0f, specials[i], 0, 1);
             check_quad(clip, &camera, &view, rows, corners, 0);
             check_quad(clip, &camera, &view, rows, corners, 1);
         }
@@ -209,7 +209,7 @@ static void test_strips(void) {
     enum { COUNT = 64 };
     int n, i;
 
-    make_camera(clip, &camera, -1.1f, 0.3f, x1_vec_make(-4.0f, 1.0f, 3.0f, 1.0f));
+    make_camera(clip, &camera, -1.1f, 0.3f, zgs_vec_make(-4.0f, 1.0f, 3.0f, 1.0f));
     make_view(&view, clip, &camera, 9);
     for (n = 0; n < 400; n++) {
         ZrEffectVertex points[COUNT];
@@ -219,7 +219,7 @@ static void test_strips(void) {
         int counted;
 
         for (i = 0; i < COUNT; i++) {
-            Vector4 p = x1_vec_make(random_in(-40.0f, 40.0f), random_in(-30.0f, 30.0f), random_in(-80.0f, 30.0f),
+            Vector4 p = zgs_vec_make(random_in(-40.0f, 40.0f), random_in(-30.0f, 30.0f), random_in(-80.0f, 30.0f),
                                     n % 3 == 0 ? random_in(0.5f, 1.5f) : 1.0f);
             if (n == 0 && i < 6) {
                 float specials[] = {0.0f, NAN, 1e30f, -1e30f, -0.0f, 1e-40f};
@@ -276,12 +276,12 @@ static void test_previous(void) {
     int moved = 0;
     int i;
 
-    make_camera(clip, &camera, 0.2f, 0.0f, x1_vec_make(0.0f, 1.0f, 10.0f, 1.0f));
-    make_camera(before_clip, &before, 0.25f, 0.02f, x1_vec_make(0.3f, 1.0f, 10.5f, 1.0f));
+    make_camera(clip, &camera, 0.2f, 0.0f, zgs_vec_make(0.0f, 1.0f, 10.0f, 1.0f));
+    make_camera(before_clip, &before, 0.25f, 0.02f, zgs_vec_make(0.3f, 1.0f, 10.5f, 1.0f));
     make_view(&view, clip, &camera, 3);
     make_view(&previous, before_clip, &before, 3);
-    x1_vec_matrix_identity(rows);
-    x1_vec_set_row(rows, 3, x1_vec_make(0.5f, 1.5f, 2.0f, 1.0f));
+    zgs_vec_matrix_identity(rows);
+    zgs_vec_set_row(rows, 3, zgs_vec_make(0.5f, 1.5f, 2.0f, 1.0f));
     for (i = 0; i < 4; i++) {
         memset(&corners[i], 0, sizeof(corners[i]));
         corners[i].position[0] = (i & 1) ? 0.5f : -0.5f;

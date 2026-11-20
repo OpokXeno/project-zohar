@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define MSP00_TRAIL_SLOTS 10
 #define MSP00_TRAIL_POINTS 3
@@ -103,7 +103,7 @@ static void fnMSP00_PR000(void *self, void *workArea) {
     if (effect->frame < MSP00_FLIGHT_FRAMES) {
         QuadwordCopy(&effect->previousPosition, &effect->position);
         /* position.xyz += velocity.xyz, leaving position.w alone. */
-        effect->position = x1_vec_add_xyz(effect->position, effect->velocity);
+        effect->position = zgs_vec_add_xyz(effect->position, effect->velocity);
         effect->angles.z += 0.5235988f;
     }
 
@@ -125,7 +125,7 @@ static void fnMSP00_PR000(void *self, void *workArea) {
 
     effect->active[0] = 0;
     for (point = 0; point < MSP00_TRAIL_POINTS; point++)
-        effect->points[0][point] = x1_vec_origin();
+        effect->points[0][point] = zgs_vec_origin();
 
     if (effect->frame < MSP00_FLIGHT_FRAMES) {
         effect->active[0] = 1;
@@ -133,10 +133,10 @@ static void fnMSP00_PR000(void *self, void *workArea) {
             x1_MMathVectorInterpolation(&spray, &effect->position, &effect->previousPosition, (float)point / 3.0f);
             x1_MMathRotateMatrixYX(&matrix, 0, &effect->angles);
             /* matrix[3] = the interpolated point with w = 1. */
-            x1_vec_set_row(matrix, 3, x1_vec_with_w(spray, 1.0f));
+            zgs_vec_set_row(matrix, 3, zgs_vec_with_w(spray, 1.0f));
 
             /* A small random spray around the interpolated trail point. */
-            spray = x1_vec_origin();
+            spray = zgs_vec_origin();
             spray.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             spray.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&effect->points[0][point], &matrix, &spray);
@@ -165,7 +165,7 @@ static void fnMSP00_DM000(void *self, void *workArea) {
         x1_MEfShownPoint(&place, &work->previousPosition, &work->position, reached);
         x1_MMathRotateMatrixYXZ(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vec_set_row(matrix, 3, x1_vec_with_w(place, 1.0f));
+        zgs_vec_set_row(matrix, 3, zgs_vec_with_w(place, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }

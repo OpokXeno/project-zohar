@@ -16,7 +16,7 @@
 #include "ov01/m_cam.h"
 #include "nml_model_set.h"
 #include "xgl_render.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zmem.h"
 
 /* The travel members of the studio camera are named in the camera code's own view of the
@@ -644,7 +644,7 @@ static void seffectDebugCf(void) {
     handle_9 = 0;
     /* Dummy actor at unit scale. */
     memset(&dmyActor_12, 0, sizeof(dmyActor_12));
-    x1_vec_store(&dmyActor_12.scale, x1_vec_origin());
+    zgs_vec_store(&dmyActor_12.scale, zgs_vec_origin());
     dmyActor_12.scale.x = 1.0f;
     dmyActor_12.scale.w = 1.0f;
     dmyActor_12.scale.z = 1.0f;

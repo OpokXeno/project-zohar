@@ -4,7 +4,7 @@
 #include "main/xgl_light.h"
 #include "main/xgl_2.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 
@@ -87,7 +87,7 @@ void x1_xglLightCalcMatrix(StudioLight *lightSet) {
         colors[index] = lightSet->lights[index].color;
         directions[index] = lightSet->lights[index].direction;
     }
-    x1_vec_light_matrices(lightSet->normal_matrix, lightSet->color_modifier_matrix, lightSet->ambient_color, colors,
+    zgs_vec_light_matrices(lightSet->normal_matrix, lightSet->color_modifier_matrix, lightSet->ambient_color, colors,
                           directions);
 }
 

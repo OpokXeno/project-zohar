@@ -9,11 +9,11 @@
 #include "ov12/rg_geom_poly.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* Applies a 4x4 matrix stored as 16 floats to a vector, all four lanes (the vector's w is used). */
 static Vector4 rgApply(const RgMatrix matrix, Vector4 vector) {
-    return x1_vec_apply((const float (*)[4])matrix, vector);
+    return zgs_vec_apply((const float (*)[4])matrix, vector);
 }
 
 const char x1_geomPolyAssertDataNotNil[16] = "pData != NIL";
@@ -157,8 +157,8 @@ int x1_RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHi
     pOrgArg->m_start[3] = 1.0f;
     pOrgArg->m_vector[3] = 0.0f;
     /* Transforms the segment start and then its vector by inverseLocal. */
-    x1_vec_store(ray.m_start, rgApply(poly->inverseLocal, x1_vec_load(pOrgArg->m_start)));
-    x1_vec_store(ray.m_vector, rgApply(poly->inverseLocal, x1_vec_load(pOrgArg->m_vector)));
+    zgs_vec_store(ray.m_start, rgApply(poly->inverseLocal, zgs_vec_load(pOrgArg->m_start)));
+    zgs_vec_store(ray.m_vector, rgApply(poly->inverseLocal, zgs_vec_load(pOrgArg->m_vector)));
 
     /* Tests the local segment against the collision data. */
     if (x1_RgColiDataVsRay(poly->coliData, &ray, pResult) == 0) {
@@ -167,6 +167,6 @@ int x1_RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHi
 
     pResult->m_plane[3] = 0.0f;
     /* Moves the hit plane back out with the local matrix. */
-    x1_vec_store(pResult->m_plane, rgApply(poly->local, x1_vec_load(pResult->m_plane)));
+    zgs_vec_store(pResult->m_plane, rgApply(poly->local, zgs_vec_load(pResult->m_plane)));
     return 1;
 }

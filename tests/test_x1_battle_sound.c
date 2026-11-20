@@ -118,7 +118,7 @@ static BattleWork works[2];
 static CalcUnitParam params[2];
 static int reads;
 
-STAND_IN int x1_printf(const char *format, ...) {
+STAND_IN int zgs_printf(const char *format, ...) {
     va_list arguments;
 
     if (getenv("SND_TRACE")) {

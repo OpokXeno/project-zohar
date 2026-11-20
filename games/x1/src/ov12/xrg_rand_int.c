@@ -4,7 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* rand() and libm come from the newlib runtime; this file only calls them. */
 
@@ -216,7 +216,7 @@ void x1_XrgMulMatrix(RgMatrix destination, RgMatrix left, RgMatrix right) {
     xrgLoadMatrix(left_rows, left);
     rows = 4;
     do {
-        x1_vec_store(destination, x1_vec_apply(left_rows, x1_vec_load(right)));
+        zgs_vec_store(destination, zgs_vec_apply(left_rows, zgs_vec_load(right)));
         rows -= 1;
         right += 4;
         destination += 4;
@@ -294,13 +294,13 @@ void x1_XrgApplyVector(RgVector destination, RgMatrix matrix, RgVector vector) {
     Matrix4 rows;
 
     xrgLoadMatrix(rows, matrix);
-    x1_vec_store(destination, x1_vec_apply(rows, x1_vec_load(vector)));
+    zgs_vec_store(destination, zgs_vec_apply(rows, zgs_vec_load(vector)));
 }
 
 /* Unlike XrgApplyVector, row 3 is added as a translation (times 1) and only x, y and z
  * are computed, so the result keeps the source vector's own w component unchanged. */
 void x1_XrgRotVector(RgVector destination, RgMatrix matrix, RgVector vector) {
-    x1_vec_apply_matrix_xyz(destination, matrix, vector);
+    zgs_vec_apply_matrix_xyz(destination, matrix, vector);
 }
 
 /*

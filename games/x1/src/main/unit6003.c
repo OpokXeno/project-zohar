@@ -23,7 +23,7 @@
 #include "x1_frame.h"
 #include "x1_movie.h"
 #include "x1_nml.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define UNIT6003_FRAME_TYPE_ERROR_FORMAT "frame_type error(%d)\n"
 
@@ -319,7 +319,7 @@ static void unit6003_draw(MapUnitRecord *unit) {
         if (scratch->screen_coordinates == 0) {
             Vector4 position;
             Vector4 projected;
-            X1VecScreenPoint screen;
+            ZgsVecScreenPoint screen;
 
             position.x = scratch->world_left + (right != 0 ? scratch->world_width : 0.0f);
             bottom = corner & 2;

@@ -22,8 +22,8 @@
 #include "x1_nml.h"
 #include "x1_item_key.h"
 #include "x1_pick.h"
-#include "x1_vec.h"
-#include "x1_console_float.h"
+#include "engine/zgs_vec.h"
+#include "engine/zgs_console_float.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
 
@@ -830,7 +830,7 @@ static void nml_alpha_sort_presented(void) {
 
             if (group->owner.layout->fields.window == 0) {
                 group->sortDistance =
-                    x1_console_add(_VectorLengthSQ(&camera->position.vector, &group->sortPosition), group->sortOffset);
+                    zgs_console_add(_VectorLengthSQ(&camera->position.vector, &group->sortPosition), group->sortOffset);
             }
         }
         alpha_group_sort(lists[list], counts[list]);
@@ -850,7 +850,7 @@ static void nml_alpha_order(void) {
     while (main < s_nAlphaGroupSorted || out < s_nOutAlphaGroupSorted) {
         if (out >= s_nOutAlphaGroupSorted ||
             (main < s_nAlphaGroupSorted &&
-             x1_console_le(s_aOutAlphaGroup[out].sortDistance, s_aAlphaGroup[main].sortDistance))) {
+             zgs_console_le(s_aOutAlphaGroup[out].sortDistance, s_aAlphaGroup[main].sortDistance))) {
             s_apAlphaOrder[s_nAlphaOrder++] = &s_aAlphaGroup[main++];
         } else {
             s_apAlphaOrder[s_nAlphaOrder++] = &s_aOutAlphaGroup[out++];
@@ -2532,15 +2532,15 @@ static void nml_emit_fade_sprite(XglPacket *packet, const int color[3], int leve
 static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
     float lengthSq;
 
-    lengthSq = x1_vec_distance_squared_xyz(x1_vec_load(first), x1_vec_load(second));
+    lengthSq = zgs_vec_distance_squared_xyz(zgs_vec_load(first), zgs_vec_load(second));
     return lengthSq;
 }
 
 /* The screen point of vector through the camera's view matrix, screen scale and offset
- * (x1_vec_project_clip), and its clip flags. */
+ * (zgs_vec_project_clip), and its clip flags. */
 static int _CurRotTransPersClip(int *destination, const StudioCamera *camera, const Vector4 *vector) {
-    return x1_vec_project_clip(destination, camera->viewMatrix, camera->screenScale, camera->screenOffset,
-                               x1_vec_load(vector));
+    return zgs_vec_project_clip(destination, camera->viewMatrix, camera->screenScale, camera->screenOffset,
+                               zgs_vec_load(vector));
 }
 
 /*
@@ -2549,18 +2549,18 @@ static int _CurRotTransPersClip(int *destination, const StudioCamera *camera, co
  * receive the transformed position.
  */
 static void _CurRotTransPersFog(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector, const Vector4 *fog) {
-    Vector4 fogPara = x1_vec_load(fog);
-    Vector4 transformed = x1_vec_apply_point(matrix, x1_vec_load(vector));
-    float reciprocal = x1_vec_quotient(1.0f, transformed.w);
+    Vector4 fogPara = zgs_vec_load(fog);
+    Vector4 transformed = zgs_vec_apply_point(matrix, zgs_vec_load(vector));
+    float reciprocal = zgs_vec_quotient(1.0f, transformed.w);
     float level = fogPara.z + fogPara.w * reciprocal;
 
-    level = x1_vec_max(level, fogPara.x);
-    level = x1_vec_min(level, fogPara.y);
-    *destination = x1_vec_with_w(transformed, level);
+    level = zgs_vec_max(level, fogPara.x);
+    level = zgs_vec_min(level, fogPara.y);
+    *destination = zgs_vec_with_w(transformed, level);
 }
 
 static void _CurApplyMatrix(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector) {
-    *destination = x1_vec_apply_point(matrix, x1_vec_load(vector));
+    *destination = zgs_vec_apply_point(matrix, zgs_vec_load(vector));
 }
 
 /*
@@ -2571,14 +2571,14 @@ static void _CurApplyMatrix(Vector4 *destination, const Matrix4 matrix, const Ve
  * receives where the joint's origin is now.
  */
 static void _WeightToGlobalVec(Vector4 *destination, Matrix4 matrix, Matrix4 weights) {
-    Vector4 rest = x1_vec_load(weights[3]);
+    Vector4 rest = zgs_vec_load(weights[3]);
     float local[3];
     int row;
 
     for (row = 0; row < 3; row++) {
         local[row] = weights[row][0] * rest.x + weights[row][1] * rest.y + weights[row][2] * rest.z;
     }
-    *destination = x1_vec_apply_point(matrix, x1_vec_make(0.0f - local[0], 0.0f - local[1], 0.0f - local[2], 1.0f));
+    *destination = zgs_vec_apply_point(matrix, zgs_vec_make(0.0f - local[0], 0.0f - local[1], 0.0f - local[2], 1.0f));
 }
 
 /* Resets a LayoutStore to its default state: identity place matrices, default slot values and zeroed point colors. */
@@ -3004,16 +3004,16 @@ static int fade_level(const FadeControl *control, int frame, float later) {
      * NaN for 0 / 0, which converts to the smallest integer. */
     if (later == 0.0f) {
         if (control->direction == 0) {
-            level = x1_vec_to_fixed(
-                x1_console_mul(x1_console_div((float)(frame - 5), (float)control->duration), 128.0f), 0);
+            level = zgs_vec_to_fixed(
+                zgs_console_mul(zgs_console_div((float)(frame - 5), (float)control->duration), 128.0f), 0);
         } else {
-            level = x1_vec_to_fixed(x1_console_mul(x1_console_div((float)frame, (float)control->duration), 128.0f), 0);
+            level = zgs_vec_to_fixed(zgs_console_mul(zgs_console_div((float)frame, (float)control->duration), 128.0f), 0);
         }
     } else if (control->direction == 0) {
-        level = x1_vec_to_fixed(
-            x1_console_mul(x1_console_div((float)(frame - 5) + later, (float)control->duration), 128.0f), 0);
+        level = zgs_vec_to_fixed(
+            zgs_console_mul(zgs_console_div((float)(frame - 5) + later, (float)control->duration), 128.0f), 0);
     } else {
-        level = x1_vec_to_fixed(x1_console_mul(x1_console_div((float)frame + later, (float)control->duration), 128.0f),
+        level = zgs_vec_to_fixed(zgs_console_mul(zgs_console_div((float)frame + later, (float)control->duration), 128.0f),
                                 0);
     }
     if (control->direction == 0) {
@@ -3364,7 +3364,7 @@ static int main_camera_warp(void) {
     if (length >= 1.0f) {
         return 2;
     }
-    x1_vec_store(&angleDelta, x1_vec_sub_xyz(x1_vec_load(&s_inMainCameraAng), x1_vec_load(&camera->rotation)));
+    zgs_vec_store(&angleDelta, zgs_vec_sub_xyz(zgs_vec_load(&s_inMainCameraAng), zgs_vec_load(&camera->rotation)));
     angleY = __builtin_fabsf(angleDelta.y);
     if (x1_nonLinearCameraMinAngleY < angleY && angleY < x1_nonLinearCameraMaxAngleY) {
         return 2;
@@ -3586,8 +3586,8 @@ void x1_nmlModelSetProreal(NmlProRealState *input) {
     x1_xglMatrixScale(scaledTransform, input->fields.matrix_000, &scale.x);
     x1_xglVectorMulMat(&input->fields.transformOrigin, scaledTransform, &transformOrigin);
 
-    x1_vec_store(&input->fields.unmodeled_160,
-                 x1_vec_sub_xyz(x1_vec_load(&input->fields.transformOrigin), x1_vec_load(&scaledTransform[3])));
+    zgs_vec_store(&input->fields.unmodeled_160,
+                 zgs_vec_sub_xyz(zgs_vec_load(&input->fields.transformOrigin), zgs_vec_load(&scaledTransform[3])));
 
     x1_xglMatrixInverse(input->fields.inverseTransform, scaledTransform);
     x1_xglVectorNormal(&input->fields.unmodeled_160, &input->fields.unmodeled_160);
@@ -4272,7 +4272,7 @@ static float alpha_group_sort_distance(const Vector4 *position) {
     if (camera != 0) {
         distance = _VectorLengthSQ(&camera->position.vector, position);
     }
-    return x1_console_add(distance, s_fSortOffset);
+    return zgs_console_add(distance, s_fSortOffset);
 }
 
 static void AlphaGroupSortEntry(const Vector4 *position) {
@@ -4333,7 +4333,7 @@ static void AlphaGroupLastEntry(void) {
  * neighbouring pairs from the first group to the last, swaps the two whole
  * records of a pair when the second is not less than or equal to the first,
  * and repeats the walk until one makes no swap. Groups of equal distance
- * keep their entry order. The comparison is the console's (x1_console_le), which
+ * keep their entry order. The comparison is the console's (zgs_console_le), which
  * orders every bit pattern: with the host's, a NaN distance made a pair that
  * swapped on every walk, and the sort never ended.
  */
@@ -4352,7 +4352,7 @@ static void alpha_group_sort(NmlBlockGroup *groups, int count) {
             float first = group[0].sortDistance;
             float second = group[1].sortDistance;
 
-            if (!x1_console_le(second, first)) {
+            if (!zgs_console_le(second, first)) {
                 NmlBlockGroup saved = group[0];
 
                 group[0] = group[1];
@@ -4660,8 +4660,8 @@ static void nmlModelCalcSample(NmlModel *model, NmlParentBuf *parent) {
             QuadwordCopy(currentPosition, parentPosition);
         }
     } else {
-        x1_vec_store(&x1_s_inLayout.fields.center,
-                     x1_vec_add_xyz(x1_vec_load(&x1_s_inLayout.fields.center), x1_vec_load(&model->entryTranslation)));
+        zgs_vec_store(&x1_s_inLayout.fields.center,
+                     zgs_vec_add_xyz(zgs_vec_load(&x1_s_inLayout.fields.center), zgs_vec_load(&model->entryTranslation)));
     }
 
     _CurApplyMatrix(&x1_s_inLayout.fields.center.v, x1_s_inLayout.fields.place, &x1_s_inLayout.fields.center.v);
@@ -4928,8 +4928,8 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     cameraTranslation.w = one;
     projectionAngles.z = 0.0f;
     projectionAngles.y = 0.0f;
-    x1_vec_store(&cameraTranslation, x1_vec_add_xyz(x1_vec_load(&cameraTranslation),
-                                                    x1_vec_load(&s_inProReal[0].fields.unmodeled_190[0].v)));
+    zgs_vec_store(&cameraTranslation, zgs_vec_add_xyz(zgs_vec_load(&cameraTranslation),
+                                                    zgs_vec_load(&s_inProReal[0].fields.unmodeled_190[0].v)));
 
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&cameraTranslation.x);
@@ -5067,8 +5067,8 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
 
     x1_xglVectorNormal(&surfaceDir, &surfaceDir);
     x1_xglVectorScale(&surfaceDir, &surfaceDir, 3.0f);
-    x1_vec_store(&surfaceDir,
-                 x1_vec_add_xyz(x1_vec_load(&surfaceDir), x1_vec_load(&s_inProReal[0].fields.unmodeled_190[0].v)));
+    zgs_vec_store(&surfaceDir,
+                 zgs_vec_add_xyz(zgs_vec_load(&surfaceDir), zgs_vec_load(&s_inProReal[0].fields.unmodeled_190[0].v)));
 
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&surfaceDir.x);
@@ -5786,8 +5786,8 @@ static void entry_simple(NmlModel *model, int card) {
         x1_s_inLayout.fields.modelIndex = s_nModel;
         s_fSortOffset = s_fSortOffsetEntry;
         x1_s_inLayout.fields.model = model;
-        x1_vec_store(&x1_s_inLayout.fields.center,
-                     x1_vec_add_xyz(x1_vec_load(&x1_s_inLayout.fields.center), x1_vec_load(&model->entryTranslation)));
+        zgs_vec_store(&x1_s_inLayout.fields.center,
+                     zgs_vec_add_xyz(zgs_vec_load(&x1_s_inLayout.fields.center), zgs_vec_load(&model->entryTranslation)));
         _CurApplyMatrix(&x1_s_inLayout.fields.center.v, x1_s_inLayout.fields.place, &x1_s_inLayout.fields.center.v);
         x1_s_inLayout.fields.center.v.w = model->entryTranslation.w;
         x1_s_inLayout.fields.textureTransparency = 1.0f;
@@ -5922,8 +5922,8 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
                 bound->x < model->fields.proreal->bounds_min.x || bound->z < model->fields.proreal->bounds_min.z) {
                 continue;
             }
-            x1_vec_store(&pointA,
-                         x1_vec_sub_xyz(x1_vec_load(&model->fields.proreal->reference_point), x1_vec_load(bound)));
+            zgs_vec_store(&pointA,
+                         zgs_vec_sub_xyz(zgs_vec_load(&model->fields.proreal->reference_point), zgs_vec_load(bound)));
             if (pointA.x * model->fields.proreal->plane_normal_x + pointA.z * model->fields.proreal->plane_normal_z <
                 0.0f) {
                 continue;
@@ -5972,10 +5972,10 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
                     Vector4 *maxCorner = &pointB;
                     float *matrixRow = layout->fields.weightedMatrices[entry->block.matrixIndices[0] - 1].matrix[3];
 
-                    x1_vec_store(&pointA,
-                                 x1_vec_add_xyz(x1_vec_load(&entry->bounds.boxMinOffset), x1_vec_load(matrixRow)));
-                    x1_vec_store(maxCorner,
-                                 x1_vec_add_xyz(x1_vec_load(&entry->bounds.boxMaxOffset), x1_vec_load(matrixRow)));
+                    zgs_vec_store(&pointA,
+                                 zgs_vec_add_xyz(zgs_vec_load(&entry->bounds.boxMinOffset), zgs_vec_load(matrixRow)));
+                    zgs_vec_store(maxCorner,
+                                 zgs_vec_add_xyz(zgs_vec_load(&entry->bounds.boxMaxOffset), zgs_vec_load(matrixRow)));
                     if (model->fields.proreal->bounds_max.x < pointA.x ||
                         pointA.y > model->fields.proreal->bounds_max.y ||
                         pointA.z > model->fields.proreal->bounds_max.z ||
@@ -5985,10 +5985,10 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
                         continue;
                     }
                 } else {
-                    x1_vec_store(worldMin, x1_vec_add_xyz(x1_vec_load(&layout->fields.model->boxMinOffset),
-                                                          x1_vec_load(&layout->fields.place[3])));
-                    x1_vec_store(worldMax, x1_vec_add_xyz(x1_vec_load(&layout->fields.model->boxMaxOffset),
-                                                          x1_vec_load(&layout->fields.place[3])));
+                    zgs_vec_store(worldMin, zgs_vec_add_xyz(zgs_vec_load(&layout->fields.model->boxMinOffset),
+                                                          zgs_vec_load(&layout->fields.place[3])));
+                    zgs_vec_store(worldMax, zgs_vec_add_xyz(zgs_vec_load(&layout->fields.model->boxMaxOffset),
+                                                          zgs_vec_load(&layout->fields.place[3])));
                     if (model->fields.proreal->bounds_max.x < pointC.x ||
                         pointC.y > model->fields.proreal->bounds_max.y ||
                         pointC.z > model->fields.proreal->bounds_max.z ||

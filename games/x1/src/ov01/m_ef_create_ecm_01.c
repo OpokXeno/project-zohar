@@ -9,7 +9,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define ECM01_ACTIVE_FRAMES 60
 #define ECM01_HISTORY_COUNT 31
@@ -181,19 +181,19 @@ static void fnECM01_DP000(void *self, void *workArea) {
                     shownPosition.z -= work->position_delta.z * back;
                     shownRadius -= work->size_step * back;
                 }
-                x1_vec_set_row(matrix, 3, x1_vec_with_w(shownPosition, 1.0f));
+                zgs_vec_set_row(matrix, 3, zgs_vec_with_w(shownPosition, 1.0f));
                 angle = initialAngle + work->angle_step * ((float)(stepFrame - segment) - back);
-                point = x1_vec_origin();
-                angle = x1_vec_sin(angle);
+                point = zgs_vec_origin();
+                angle = zgs_vec_sin(angle);
                 point.y = shownRadius * angle;
                 x1_MMathApplyMatrix(&point, &matrix, &point);
-                x1_vec_set_row(matrix, 3, x1_vec_with_w(point, 1.0f));
-                point = x1_vec_with_w(x1_vec_row(matrix, 3), 1.0f);
-                vertex[0] = x1_vec_load(&point);
-                point = x1_vec_origin();
+                zgs_vec_set_row(matrix, 3, zgs_vec_with_w(point, 1.0f));
+                point = zgs_vec_with_w(zgs_vec_row(matrix, 3), 1.0f);
+                vertex[0] = zgs_vec_load(&point);
+                point = zgs_vec_origin();
                 point.y = width;
                 x1_MMathApplyMatrix(&point, &matrix, &point);
-                vertex[1] = x1_vec_load(&point);
+                vertex[1] = zgs_vec_load(&point);
                 memcpy(vertices[drawn * 2].rgba, colour[0], sizeof(colour[0]));
                 vertices[drawn * 2].point = vertex[0];
                 memcpy(vertices[drawn * 2 + 1].rgba, colour[1], sizeof(colour[1]));
@@ -201,7 +201,7 @@ static void fnECM01_DP000(void *self, void *workArea) {
                 drawn++;
             }
             segment++;
-            currentPosition = x1_vec_add_xyz(currentPosition, work->position_delta);
+            currentPosition = zgs_vec_add_xyz(currentPosition, work->position_delta);
             radius += work->size_step;
         }
         if (drawn > 0) {

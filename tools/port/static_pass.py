@@ -12,17 +12,16 @@ import re
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "games", "x1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x1_backlog  # noqa: E402
+import backlog  # noqa: E402
+from port_game import ROOT  # noqa: E402
 
 ERROR = re.compile(r"(.*?):(\d+):\d+: error: static declaration of '(\w+)' follows non-static declaration")
 NOTE = re.compile(r"(.*?):(\d+):\d+: note: previous declaration is here")
 
 
 def find(rel):
-    command = ["clang"] + x1_backlog.FLAGS + ["-I", os.path.join(ROOT, os.path.dirname(rel)), os.path.join(ROOT, rel)]
+    command = ["clang"] + backlog.FLAGS + ["-I", os.path.join(ROOT, os.path.dirname(rel)), os.path.join(ROOT, rel)]
     lines = subprocess.run(command, capture_output=True, text=True).stderr.splitlines()
     found = []
     for i, line in enumerate(lines):

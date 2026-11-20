@@ -71,7 +71,7 @@ STAND_IN unsigned char x1_thinkBuf[0x4000];
 STAND_IN unsigned char x1_PadData[0x100];
 STAND_IN GameResourceEntry x1_GameResource[GAME_RESOURCE_COUNT];
 
-STAND_IN int x1_printf(const char *format, ...) {
+STAND_IN int zgs_printf(const char *format, ...) {
     (void)format;
     game_prints++;
     return 0;

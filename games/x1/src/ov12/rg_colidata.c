@@ -7,11 +7,11 @@
 #include "ov12/rg_colidata.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The 16 floats of an RgMatrix applied to a vector, all four lanes (the vector's w lane included). */
 static inline Vector4 rgApplyMatrix(const float *matrix, Vector4 vector) {
-    return x1_vec_apply((const float(*)[4])matrix, vector);
+    return zgs_vec_apply((const float(*)[4])matrix, vector);
 }
 
 struct RgColiTriangle {
@@ -156,10 +156,10 @@ static int _CheckIntersectBall(RgColiData *pPoly, RgColiBall *pArg, RgColiBallRe
         pTriangle = &pPoly->m_pTriangles[i];
         pMatrix = pTriangle->m_planeMatrix;
         radius = pArg->m_radius;
-        x1_vec_store(&ball, x1_vec_load(pArg));
+        zgs_vec_store(&ball, zgs_vec_load(pArg));
         ball.w = 1.0f;
         /* Signed distances from the ball centre to the triangle's four planes. */
-        x1_vec_store(&planeDistance, rgApplyMatrix(pTriangle->m_planeMatrix, x1_vec_load(&ball)));
+        zgs_vec_store(&planeDistance, rgApplyMatrix(pTriangle->m_planeMatrix, zgs_vec_load(&ball)));
         if (!(planeDistance.w < -radius || radius < planeDistance.w)) {
             status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
             if (planeDistance.x >= 0.0f && planeDistance.y >= 0.0f && planeDistance.z >= 0.0f) {
@@ -346,22 +346,22 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
         float *pVertex1 = pTriangle->m_vertices[1];
 
         /* Triangle edge vectors; the side tests below use them. */
-        x1_vec_store(&edges[0], x1_vec_sub(x1_vec_load(pVertex1), x1_vec_load(pTriangle->m_vertices[0])));
-        x1_vec_store(&edges[1], x1_vec_sub(x1_vec_load(pTriangle->m_vertices[2]), x1_vec_load(pVertex1)));
-        x1_vec_store(&edges[2], x1_vec_sub(x1_vec_load(pTriangle->m_vertices[0]), x1_vec_load(pTriangle->m_vertices[2])));
+        zgs_vec_store(&edges[0], zgs_vec_sub(zgs_vec_load(pVertex1), zgs_vec_load(pTriangle->m_vertices[0])));
+        zgs_vec_store(&edges[1], zgs_vec_sub(zgs_vec_load(pTriangle->m_vertices[2]), zgs_vec_load(pVertex1)));
+        zgs_vec_store(&edges[2], zgs_vec_sub(zgs_vec_load(pTriangle->m_vertices[0]), zgs_vec_load(pTriangle->m_vertices[2])));
 
-        cross = x1_vec_cross_xyz(edges[0], x1_vec_load(pVector), edges[0].w);
-        x1_vec_store(&offset, x1_vec_sub(x1_vec_load(pSegment->m_start), x1_vec_load(pTriangle->m_vertices[0])));
+        cross = zgs_vec_cross_xyz(edges[0], zgs_vec_load(pVector), edges[0].w);
+        zgs_vec_store(&offset, zgs_vec_sub(zgs_vec_load(pSegment->m_start), zgs_vec_load(pTriangle->m_vertices[0])));
         if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
             status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
         } else {
-            cross = x1_vec_cross_xyz(edges[1], x1_vec_load(pVector), edges[1].w);
-            x1_vec_store(&offset, x1_vec_sub(x1_vec_load(pSegment->m_start), x1_vec_load(pVertex1)));
+            cross = zgs_vec_cross_xyz(edges[1], zgs_vec_load(pVector), edges[1].w);
+            zgs_vec_store(&offset, zgs_vec_sub(zgs_vec_load(pSegment->m_start), zgs_vec_load(pVertex1)));
             if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
                 status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
             } else {
-                cross = x1_vec_cross_xyz(edges[2], x1_vec_load(pVector), edges[2].w);
-                x1_vec_store(&offset, x1_vec_sub(x1_vec_load(pSegment->m_start), x1_vec_load(pTriangle->m_vertices[2])));
+                cross = zgs_vec_cross_xyz(edges[2], zgs_vec_load(pVector), edges[2].w);
+                zgs_vec_store(&offset, zgs_vec_sub(zgs_vec_load(pSegment->m_start), zgs_vec_load(pTriangle->m_vertices[2])));
                 if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
                     status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
                 } else {
@@ -384,7 +384,7 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
             }
         }
         if (status >= 0) {
-            x1_vec_store(pResult, x1_vec_load(pPlane));
+            zgs_vec_store(pResult, zgs_vec_load(pPlane));
             pResult->m_fraction = fraction;
             return 1;
         }

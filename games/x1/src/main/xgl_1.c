@@ -438,7 +438,7 @@ int x1_xglMpeg2Play(XglMovieInfo *info) {
     if (result == -1)
         return 1;
     if (result != 1) {
-        x1_printf("the movie picture could not be decoded\n");
+        zgs_printf("the movie picture could not be decoded\n");
         return -1;
     }
     info->mpeg.frameCount = index;

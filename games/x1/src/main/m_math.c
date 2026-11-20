@@ -4,7 +4,7 @@
 #include "m_math.h"
 #include "main/m_math.h"
 #include "main/sdv.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 #define MMATH_PI 3.1415927f
 #define MMATH_TWO_PI 6.283185f
@@ -74,10 +74,10 @@ float *x1_MMathCalcHermite(float *destination, float parameter, HermiteVector *t
     float weight_second_endpoint = thrice_square - twice_cube;
     float weight_first_tangent = (cube - twice_square) + parameter;
     float weight_second_tangent = cube - square;
-    Vector4 t1 = x1_vec_load(tangent_first);
-    Vector4 t2 = x1_vec_load(tangent_second);
-    Vector4 e1 = x1_vec_load(endpoint_first);
-    Vector4 e2 = x1_vec_load(endpoint_second);
+    Vector4 t1 = zgs_vec_load(tangent_first);
+    Vector4 t2 = zgs_vec_load(tangent_second);
+    Vector4 e1 = zgs_vec_load(endpoint_first);
+    Vector4 e2 = zgs_vec_load(endpoint_second);
     Vector4 result;
 
     result.x = t1.x * weight_first_tangent + t2.x * weight_second_tangent + e1.x * weight_first_endpoint +
@@ -87,7 +87,7 @@ float *x1_MMathCalcHermite(float *destination, float parameter, HermiteVector *t
     result.z = t1.z * weight_first_tangent + t2.z * weight_second_tangent + e1.z * weight_first_endpoint +
                e2.z * weight_second_endpoint;
     result.w = 1.0f;
-    x1_vec_store(destination, result);
+    zgs_vec_store(destination, result);
     return destination;
 }
 
@@ -102,14 +102,14 @@ float *x1_MMathCalcHermite(float *destination, float parameter, HermiteVector *t
 void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end, const HermiteVector *point_prev,
                             const HermiteVector *point_start, const HermiteVector *point_end,
                             const HermiteVector *point_next) {
-    Vector4 prev = x1_vec_load(point_prev);
-    Vector4 start = x1_vec_load(point_start);
-    Vector4 end = x1_vec_load(point_end);
-    Vector4 next = x1_vec_load(point_next);
+    Vector4 prev = zgs_vec_load(point_prev);
+    Vector4 start = zgs_vec_load(point_start);
+    Vector4 end = zgs_vec_load(point_end);
+    Vector4 next = zgs_vec_load(point_next);
     /* 8 as an integer with 4 fraction bits. */
-    float half = x1_vec_from_fixed(8, 4);
-    Vector4 first = x1_vec_scale_xyz(x1_vec_sub_xyz(end, prev), half);
-    Vector4 second = x1_vec_scale_xyz(x1_vec_sub_xyz(next, start), half);
+    float half = zgs_vec_from_fixed(8, 4);
+    Vector4 first = zgs_vec_scale_xyz(zgs_vec_sub_xyz(end, prev), half);
+    Vector4 second = zgs_vec_scale_xyz(zgs_vec_sub_xyz(next, start), half);
 
     tangent_start->x = first.x;
     tangent_start->y = first.y;
@@ -120,72 +120,72 @@ void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent
 }
 
 void *x1_MMathDeg2RadVector(void *destination, const Vector4 *source) {
-    x1_vec_store(destination, x1_vec_scale_xyz(x1_vec_load(source), 0.017453292f));
+    zgs_vec_store(destination, zgs_vec_scale_xyz(zgs_vec_load(source), 0.017453292f));
     return destination;
 }
 
 /* The source holds integers in x, y and z. Lane w is copied bit for bit. */
 void *x1_MMathDeg2RadVectorI(void *destination, const Vector4 *source) {
-    Vector4 value = x1_vec_load(source);
+    Vector4 value = zgs_vec_load(source);
 
-    value.x = x1_vec_from_fixed(x1_vec_lane_int(value.x), 0) * 0.017453292f;
-    value.y = x1_vec_from_fixed(x1_vec_lane_int(value.y), 0) * 0.017453292f;
-    value.z = x1_vec_from_fixed(x1_vec_lane_int(value.z), 0) * 0.017453292f;
-    x1_vec_store(destination, value);
+    value.x = zgs_vec_from_fixed(zgs_vec_lane_int(value.x), 0) * 0.017453292f;
+    value.y = zgs_vec_from_fixed(zgs_vec_lane_int(value.y), 0) * 0.017453292f;
+    value.z = zgs_vec_from_fixed(zgs_vec_lane_int(value.z), 0) * 0.017453292f;
+    zgs_vec_store(destination, value);
     return destination;
 }
 
 void *x1_MMathRad2DegVector(void *destination, const Vector4 *source) {
-    x1_vec_store(destination, x1_vec_scale_xyz(x1_vec_load(source), 57.29578f));
+    zgs_vec_store(destination, zgs_vec_scale_xyz(zgs_vec_load(source), 57.29578f));
     return destination;
 }
 
 /* The destination receives integers in x, y and z. Lane w is copied bit for bit. */
 void *x1_MMathRad2DegVectorI(void *destination, const Vector4 *source) {
-    Vector4 value = x1_vec_load(source);
+    Vector4 value = zgs_vec_load(source);
 
-    value.x = x1_vec_int_lane(x1_vec_to_fixed(value.x * 57.29578f, 0));
-    value.y = x1_vec_int_lane(x1_vec_to_fixed(value.y * 57.29578f, 0));
-    value.z = x1_vec_int_lane(x1_vec_to_fixed(value.z * 57.29578f, 0));
-    x1_vec_store(destination, value);
+    value.x = zgs_vec_int_lane(zgs_vec_to_fixed(value.x * 57.29578f, 0));
+    value.y = zgs_vec_int_lane(zgs_vec_to_fixed(value.y * 57.29578f, 0));
+    value.z = zgs_vec_int_lane(zgs_vec_to_fixed(value.z * 57.29578f, 0));
+    zgs_vec_store(destination, value);
     return destination;
 }
 
 /* x, y and z of source divided by their length, and w = 1. */
 void *x1_MMathNormalizeVector2(void *destination, const Vector4 *source) {
-    x1_vec_store(destination, x1_vec_with_w(x1_vec_normalize_xyz(*source), 1.0f));
+    zgs_vec_store(destination, zgs_vec_with_w(zgs_vec_normalize_xyz(*source), 1.0f));
     return destination;
 }
 
 /* The lengths are moved by a sum with zero, as the original moved the square root out of
  * its quotient register. */
 float x1_MMathCalcLength(const Vector4 *vector) {
-    return 0.0f + x1_vec_length_xyz(*vector);
+    return 0.0f + zgs_vec_length_xyz(*vector);
 }
 
 float x1_MMathCalcLengthXY(const Vector4 *vector) {
     float x = vector->x * vector->x;
     float y = vector->y * vector->y;
 
-    return 0.0f + x1_vec_root(x + y);
+    return 0.0f + zgs_vec_root(x + y);
 }
 
 float x1_MMathCalcLengthXZ(const Vector4 *vector) {
     float x = vector->x * vector->x;
     float z = vector->z * vector->z;
 
-    return 0.0f + x1_vec_root(x + z);
+    return 0.0f + zgs_vec_root(x + z);
 }
 
 float x1_MMathCalcLengthYZ(const Vector4 *vector) {
     float y = vector->y * vector->y;
     float z = vector->z * vector->z;
 
-    return 0.0f + x1_vec_root(y + z);
+    return 0.0f + zgs_vec_root(y + z);
 }
 
 float x1_MMathCalcDist(const Vector4 *first, const Vector4 *second) {
-    return 0.0f + x1_vec_length_xyz(x1_vec_sub_xyz(*second, *first));
+    return 0.0f + zgs_vec_length_xyz(zgs_vec_sub_xyz(*second, *first));
 }
 
 float x1_MMathCalcDistXZ(const Vector4 *first, const Vector4 *second) {
@@ -194,12 +194,12 @@ float x1_MMathCalcDistXZ(const Vector4 *first, const Vector4 *second) {
     float xx = x * x;
     float zz = z * z;
 
-    return 0.0f + x1_vec_root(xx + zz);
+    return 0.0f + zgs_vec_root(xx + zz);
 }
 
 /* Stores the normalized vector from source to target in destination and returns it. */
 Vector4 *x1_MMathCalcDirVector(Vector4 *destination, const Vector4 *source, const Vector4 *target) {
-    *destination = x1_vec_sub_xyz(*target, *source);
+    *destination = zgs_vec_sub_xyz(*target, *source);
     return x1_MMathNormalizeVector2(destination, destination);
 }
 
@@ -222,11 +222,11 @@ Vector4 *x1_MMathCalcAngle(Vector4 *out, Vector4 *source, Vector4 *target) {
         source = (Vector4 *)&x1_McMathUnitVector;
     if (target == NULL)
         target = (Vector4 *)&x1_McMathUnitVector;
-    difference = x1_vec_sub_xyz(*target, *source);
+    difference = zgs_vec_sub_xyz(*target, *source);
     xx = difference.x * difference.x;
     zz = difference.z * difference.z;
-    lengthXZ = 0.0f + x1_vec_root(xx + zz);
-    *out = x1_vec_origin();
+    lengthXZ = 0.0f + zgs_vec_root(xx + zz);
+    *out = zgs_vec_origin();
 
     out->x = x1_srsAtan2(difference.y, lengthXZ);
     out->y = x1_srsAtan2(difference.x, difference.z);
@@ -244,12 +244,12 @@ Vector4 *x1_MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target) {
         source = (Vector4 *)&x1_McMathUnitVector;
     if (target == NULL)
         target = (Vector4 *)&x1_McMathUnitVector;
-    difference = x1_vec_sub_xyz(*source, *target);
+    difference = zgs_vec_sub_xyz(*source, *target);
     xx = difference.x * difference.x;
     zz = difference.z * difference.z;
-    lengthXZ = 0.0f + x1_vec_root(xx + zz);
+    lengthXZ = 0.0f + zgs_vec_root(xx + zz);
     difference.y = target->y - source->y;
-    *out = x1_vec_origin();
+    *out = zgs_vec_origin();
 
     out->x = x1_srsAtan2(difference.y, lengthXZ);
     out->y = x1_srsAtan2(difference.x, difference.z);
@@ -268,10 +268,10 @@ static Vector4 mmathTurnY(Vector4 offset, float cosine, float sine) {
 
 /* Stores base plus offset rotated about the Y axis by angle into destination. */
 Vector4 *x1_MMathAddRotateVectorY(Vector4 *destination, float angle, const Vector4 *base, const Vector4 *offset) {
-    float cosine = x1_vec_cos(angle);
-    float sine = x1_vec_sin(angle);
+    float cosine = zgs_vec_cos(angle);
+    float sine = zgs_vec_sin(angle);
 
-    *destination = x1_vec_add_xyz(*base, mmathTurnY(*offset, cosine, sine));
+    *destination = zgs_vec_add_xyz(*base, mmathTurnY(*offset, cosine, sine));
     return destination;
 }
 
@@ -285,35 +285,35 @@ Vector4 *x1_MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Ve
     float pitch_cosine;
     Vector4 direction;
 
-    direction.z = 0.0f + x1_vec_cos(heading);
-    direction.x = x1_vec_sin(heading);
-    direction.y = 0.0f + x1_vec_sin(second->x);
-    pitch_cosine = x1_vec_cos(second->x);
+    direction.z = 0.0f + zgs_vec_cos(heading);
+    direction.x = zgs_vec_sin(heading);
+    direction.y = 0.0f + zgs_vec_sin(second->x);
+    pitch_cosine = zgs_vec_cos(second->x);
     direction.x = direction.x * pitch_cosine;
     direction.z = direction.z * pitch_cosine;
     direction.w = 0.0f;
-    *destination = x1_vec_add_xyz(*first, x1_vec_scale_xyz(direction, second->w));
+    *destination = zgs_vec_add_xyz(*first, zgs_vec_scale_xyz(direction, second->w));
     return destination;
 }
 
 /* first plus second turned about the Y axis by the angle 0 + first.w, on x, y and z. */
 Vector4 *x1_MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    float cosine = x1_vec_cos(0.0f + first->w);
-    float sine = x1_vec_sin(0.0f + first->w);
+    float cosine = zgs_vec_cos(0.0f + first->w);
+    float sine = zgs_vec_sin(0.0f + first->w);
 
-    *destination = x1_vec_add_xyz(*first, mmathTurnY(*second, cosine, sine));
+    *destination = zgs_vec_add_xyz(*first, mmathTurnY(*second, cosine, sine));
     return destination;
 }
 
 /* Stores (first - second) * scale in destination. */
 Vector4 *x1_MMathSubVectorMulS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
-    *destination = x1_vec_scale_xyz(x1_vec_sub_xyz(*first, *second), scale);
+    *destination = zgs_vec_scale_xyz(zgs_vec_sub_xyz(*first, *second), scale);
     return destination;
 }
 
 /* Stores (first - second) / scale in destination, as a product with the reciprocal. */
 Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
-    *destination = x1_vec_scale_xyz(x1_vec_sub_xyz(*first, *second), x1_vec_quotient(1.0f, scale));
+    *destination = zgs_vec_scale_xyz(zgs_vec_sub_xyz(*first, *second), zgs_vec_quotient(1.0f, scale));
     return destination;
 }
 
@@ -321,9 +321,9 @@ Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const
 Vector4 *x1_MMathDivVector(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     Vector4 quotient;
 
-    quotient.x = 0.0f + x1_vec_quotient(first->x, second->x);
-    quotient.y = 0.0f + x1_vec_quotient(first->y, second->y);
-    quotient.z = 0.0f + x1_vec_quotient(first->z, second->z);
+    quotient.x = 0.0f + zgs_vec_quotient(first->x, second->x);
+    quotient.y = 0.0f + zgs_vec_quotient(first->y, second->y);
+    quotient.z = 0.0f + zgs_vec_quotient(first->z, second->z);
     quotient.w = first->w;
     *destination = quotient;
     return destination;
@@ -331,7 +331,7 @@ Vector4 *x1_MMathDivVector(Vector4 *destination, const Vector4 *first, const Vec
 
 /* Divides the xyz components of source by scale and stores them in destination. */
 Vector4 *x1_MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale) {
-    *destination = x1_vec_scale_xyz(*source, x1_vec_quotient(1.0f, scale));
+    *destination = zgs_vec_scale_xyz(*source, zgs_vec_quotient(1.0f, scale));
     return destination;
 }
 
@@ -339,17 +339,17 @@ Vector4 *x1_MMathDivVectorS(Vector4 *destination, const Vector4 *source, float s
 Vector4 *x1_MMathDivVector4(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     Vector4 quotient;
 
-    quotient.x = 0.0f + x1_vec_quotient(first->x, second->x);
-    quotient.y = 0.0f + x1_vec_quotient(first->y, second->y);
-    quotient.z = 0.0f + x1_vec_quotient(first->z, second->z);
-    quotient.w = 0.0f + x1_vec_quotient(first->w, second->w);
+    quotient.x = 0.0f + zgs_vec_quotient(first->x, second->x);
+    quotient.y = 0.0f + zgs_vec_quotient(first->y, second->y);
+    quotient.z = 0.0f + zgs_vec_quotient(first->z, second->z);
+    quotient.w = 0.0f + zgs_vec_quotient(first->w, second->w);
     *destination = quotient;
     return destination;
 }
 
 /* Divides all four components of source by scale and stores them in destination. */
 Vector4 *x1_MMathDivVectorS4(Vector4 *destination, const Vector4 *source, float scale) {
-    *destination = x1_vec_scale(*source, x1_vec_quotient(1.0f, scale));
+    *destination = zgs_vec_scale(*source, zgs_vec_quotient(1.0f, scale));
     return destination;
 }
 
@@ -401,12 +401,12 @@ short x1_MMathIsVectorEqual4(const Vector4 *first, const Vector4 *second) {
 
 /* Returns the dot product of the xyz components of first and second. */
 float x1_MMathVectorDotProduct(const Vector4 *first, const Vector4 *second) {
-    return x1_vec_dot_xyz(*first, *second);
+    return zgs_vec_dot_xyz(*first, *second);
 }
 
 /* Stores the cross product of the xyz components in destination, with w = 1. */
 Vector4 *x1_MMathVectorCrossProduct(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    *destination = x1_vec_cross_xyz(*first, *second, 1.0f);
+    *destination = zgs_vec_cross_xyz(*first, *second, 1.0f);
     return destination;
 }
 
@@ -415,7 +415,7 @@ Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first,
                                      float parameter) {
     float rest = 1.0f - parameter;
 
-    *destination = x1_vec_add_xyz(x1_vec_scale_xyz(*first, rest), x1_vec_scale_xyz(*second, parameter));
+    *destination = zgs_vec_add_xyz(zgs_vec_scale_xyz(*first, rest), zgs_vec_scale_xyz(*second, parameter));
     return destination;
 }
 
@@ -430,18 +430,18 @@ Vector4 *x1_MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, co
     if (second == NULL)
         second = (Vector4 *)&x1_McMathUnitVector;
     scaled = 0.001953125f * parameter;
-    from_axis = x1_vec_sub_xyz(x1_vec_make(0.0f, 0.0f, 1.0f, first->w), *first);
-    *destination = x1_vec_add_xyz(x1_vec_scale_xyz(from_axis, scaled), *second);
+    from_axis = zgs_vec_sub_xyz(zgs_vec_make(0.0f, 0.0f, 1.0f, first->w), *first);
+    *destination = zgs_vec_add_xyz(zgs_vec_scale_xyz(from_axis, scaled), *second);
     return destination;
 }
 
 /* a * c + b * s and a * c - b * s on all four lanes: the two halves of a rotation. */
 static Vector4 mmathTurnAdd(Vector4 a, float c, Vector4 b, float s) {
-    return x1_vec_add(x1_vec_scale(a, c), x1_vec_scale(b, s));
+    return zgs_vec_add(zgs_vec_scale(a, c), zgs_vec_scale(b, s));
 }
 
 static Vector4 mmathTurnSub(Vector4 a, float c, Vector4 b, float s) {
-    return x1_vec_sub(x1_vec_scale(a, c), x1_vec_scale(b, s));
+    return zgs_vec_sub(zgs_vec_scale(a, c), zgs_vec_scale(b, s));
 }
 
 /*
@@ -461,16 +461,16 @@ Matrix4 *x1_MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle) {
 
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    cosine = x1_vec_cos(angle);
-    sine = x1_vec_sin(angle);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
-    x1_vec_set_row(*out, 0, r0);
-    x1_vec_set_row(*out, 3, r3);
-    x1_vec_set_row(*out, 1, mmathTurnAdd(r1, cosine, r2, sine));
-    x1_vec_set_row(*out, 2, mmathTurnSub(r2, cosine, r1, sine));
+    cosine = zgs_vec_cos(angle);
+    sine = zgs_vec_sin(angle);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
+    zgs_vec_set_row(*out, 0, r0);
+    zgs_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 1, mmathTurnAdd(r1, cosine, r2, sine));
+    zgs_vec_set_row(*out, 2, mmathTurnSub(r2, cosine, r1, sine));
     return out;
 }
 
@@ -481,16 +481,16 @@ Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle) {
 
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    cosine = x1_vec_cos(angle);
-    sine = x1_vec_sin(angle);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
-    x1_vec_set_row(*out, 1, r1);
-    x1_vec_set_row(*out, 3, r3);
-    x1_vec_set_row(*out, 0, mmathTurnSub(r0, cosine, r2, sine));
-    x1_vec_set_row(*out, 2, mmathTurnAdd(r2, cosine, r0, sine));
+    cosine = zgs_vec_cos(angle);
+    sine = zgs_vec_sin(angle);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
+    zgs_vec_set_row(*out, 1, r1);
+    zgs_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 0, mmathTurnSub(r0, cosine, r2, sine));
+    zgs_vec_set_row(*out, 2, mmathTurnAdd(r2, cosine, r0, sine));
     return out;
 }
 
@@ -501,16 +501,16 @@ Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle) {
 
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    cosine = x1_vec_cos(angle);
-    sine = x1_vec_sin(angle);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
-    x1_vec_set_row(*out, 2, r2);
-    x1_vec_set_row(*out, 3, r3);
-    x1_vec_set_row(*out, 0, mmathTurnAdd(r0, cosine, r1, sine));
-    x1_vec_set_row(*out, 1, mmathTurnSub(r1, cosine, r0, sine));
+    cosine = zgs_vec_cos(angle);
+    sine = zgs_vec_sin(angle);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
+    zgs_vec_set_row(*out, 2, r2);
+    zgs_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 0, mmathTurnAdd(r0, cosine, r1, sine));
+    zgs_vec_set_row(*out, 1, mmathTurnSub(r1, cosine, r0, sine));
     return out;
 }
 
@@ -519,12 +519,12 @@ Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle) {
 static void mmathCosSin(const Vector4 *angles, Vector4 *cosines, Vector4 *sines) {
     Vector4 a = *angles;
 
-    cosines->x = 0.0f + x1_vec_cos(0.0f + a.x);
-    cosines->y = 0.0f + x1_vec_cos(0.0f + a.y);
-    cosines->z = 0.0f + x1_vec_cos(0.0f + a.z);
-    sines->x = 0.0f + x1_vec_sin(0.0f + a.x);
-    sines->y = 0.0f + x1_vec_sin(0.0f + a.y);
-    sines->z = 0.0f + x1_vec_sin(0.0f + a.z);
+    cosines->x = 0.0f + zgs_vec_cos(0.0f + a.x);
+    cosines->y = 0.0f + zgs_vec_cos(0.0f + a.y);
+    cosines->z = 0.0f + zgs_vec_cos(0.0f + a.z);
+    sines->x = 0.0f + zgs_vec_sin(0.0f + a.x);
+    sines->y = 0.0f + zgs_vec_sin(0.0f + a.y);
+    sines->z = 0.0f + zgs_vec_sin(0.0f + a.z);
 }
 
 /*
@@ -539,20 +539,20 @@ Matrix4 *x1_MMathRotateMatrixXY(Matrix4 *out, const Matrix4 *matrix, const Vecto
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
     mmathCosSin(angles, &c, &s);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
     /* About X. */
     row1 = mmathTurnAdd(r1, c.x, r2, s.x);
     row2 = mmathTurnSub(r2, c.x, r1, s.x);
     /* About Y. */
     row0 = mmathTurnSub(r0, c.y, row2, s.y);
     row2 = mmathTurnAdd(row2, c.y, r0, s.y);
-    x1_vec_set_row(*out, 0, row0);
-    x1_vec_set_row(*out, 1, row1);
-    x1_vec_set_row(*out, 2, row2);
-    x1_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 0, row0);
+    zgs_vec_set_row(*out, 1, row1);
+    zgs_vec_set_row(*out, 2, row2);
+    zgs_vec_set_row(*out, 3, r3);
     return out;
 }
 
@@ -563,20 +563,20 @@ Matrix4 *x1_MMathRotateMatrixYX(Matrix4 *out, const Matrix4 *matrix, const Vecto
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
     mmathCosSin(angles, &c, &s);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
     /* About Y. */
     row0 = mmathTurnSub(r0, c.y, r2, s.y);
     row2 = mmathTurnAdd(r2, c.y, r0, s.y);
     /* About X. */
     row1 = mmathTurnAdd(r1, c.x, row2, s.x);
     row2 = mmathTurnSub(row2, c.x, r1, s.x);
-    x1_vec_set_row(*out, 0, row0);
-    x1_vec_set_row(*out, 1, row1);
-    x1_vec_set_row(*out, 2, row2);
-    x1_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 0, row0);
+    zgs_vec_set_row(*out, 1, row1);
+    zgs_vec_set_row(*out, 2, row2);
+    zgs_vec_set_row(*out, 3, r3);
     return out;
 }
 
@@ -587,10 +587,10 @@ Matrix4 *x1_MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *a
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
     mmathCosSin(angles, &c, &s);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
     /* About X. */
     row1 = mmathTurnAdd(r1, c.x, r2, s.x);
     row2 = mmathTurnSub(r2, c.x, r1, s.x);
@@ -600,10 +600,10 @@ Matrix4 *x1_MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *a
     /* About Z. */
     row0z = mmathTurnAdd(row0, c.z, row1, s.z);
     row1 = mmathTurnSub(row1, c.z, row0, s.z);
-    x1_vec_set_row(*out, 0, row0z);
-    x1_vec_set_row(*out, 1, row1);
-    x1_vec_set_row(*out, 2, row2);
-    x1_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 0, row0z);
+    zgs_vec_set_row(*out, 1, row1);
+    zgs_vec_set_row(*out, 2, row2);
+    zgs_vec_set_row(*out, 3, r3);
     return out;
 }
 
@@ -614,10 +614,10 @@ Matrix4 *x1_MMathRotateMatrixYXZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *a
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
     mmathCosSin(angles, &c, &s);
-    r0 = x1_vec_row(*matrix, 0);
-    r1 = x1_vec_row(*matrix, 1);
-    r2 = x1_vec_row(*matrix, 2);
-    r3 = x1_vec_row(*matrix, 3);
+    r0 = zgs_vec_row(*matrix, 0);
+    r1 = zgs_vec_row(*matrix, 1);
+    r2 = zgs_vec_row(*matrix, 2);
+    r3 = zgs_vec_row(*matrix, 3);
     /* About Y. */
     row0 = mmathTurnSub(r0, c.y, r2, s.y);
     row2 = mmathTurnAdd(r2, c.y, r0, s.y);
@@ -627,63 +627,63 @@ Matrix4 *x1_MMathRotateMatrixYXZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *a
     /* About Z. */
     row0z = mmathTurnAdd(row0, c.z, row1, s.z);
     row1 = mmathTurnSub(row1, c.z, row0, s.z);
-    x1_vec_set_row(*out, 0, row0z);
-    x1_vec_set_row(*out, 1, row1);
-    x1_vec_set_row(*out, 2, row2);
-    x1_vec_set_row(*out, 3, r3);
+    zgs_vec_set_row(*out, 0, row0z);
+    zgs_vec_set_row(*out, 1, row1);
+    zgs_vec_set_row(*out, 2, row2);
+    zgs_vec_set_row(*out, 3, r3);
     return out;
 }
 
 /* Stores matrix applied to vector in out, all four lanes. */
 Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector) {
-    *out = x1_vec_apply(*matrix, *vector);
+    *out = zgs_vec_apply(*matrix, *vector);
     return out;
 }
 
 /* Stores left multiplied by right in out: row i is left applied to row i of right. */
 Matrix4 *x1_MMathMulMatrix(Matrix4 *out, Matrix4 *left, Matrix4 *right) {
-    x1_vec_mul_matrix(*out, *left, *right);
+    zgs_vec_mul_matrix(*out, *left, *right);
     return out;
 }
 
 /* Multiplies row i of matrix by lane i of scale, storing the result in out. */
 Matrix4 *x1_MMathScaleMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *scale) {
     Vector4 s = *scale;
-    Vector4 r0 = x1_vec_row(*matrix, 0);
-    Vector4 r1 = x1_vec_row(*matrix, 1);
-    Vector4 r2 = x1_vec_row(*matrix, 2);
-    Vector4 r3 = x1_vec_row(*matrix, 3);
+    Vector4 r0 = zgs_vec_row(*matrix, 0);
+    Vector4 r1 = zgs_vec_row(*matrix, 1);
+    Vector4 r2 = zgs_vec_row(*matrix, 2);
+    Vector4 r3 = zgs_vec_row(*matrix, 3);
 
-    x1_vec_set_row(*out, 0, x1_vec_scale(r0, s.x));
-    x1_vec_set_row(*out, 1, x1_vec_scale(r1, s.y));
-    x1_vec_set_row(*out, 2, x1_vec_scale(r2, s.z));
-    x1_vec_set_row(*out, 3, x1_vec_scale(r3, s.w));
+    zgs_vec_set_row(*out, 0, zgs_vec_scale(r0, s.x));
+    zgs_vec_set_row(*out, 1, zgs_vec_scale(r1, s.y));
+    zgs_vec_set_row(*out, 2, zgs_vec_scale(r2, s.z));
+    zgs_vec_set_row(*out, 3, zgs_vec_scale(r3, s.w));
     return out;
 }
 
 /* Multiplies every element of matrix by scale, storing the result in out. */
 Matrix4 *x1_MMathScaleMatrixS(Matrix4 *out, const Matrix4 *matrix, float scale) {
-    Vector4 r0 = x1_vec_row(*matrix, 0);
-    Vector4 r1 = x1_vec_row(*matrix, 1);
-    Vector4 r2 = x1_vec_row(*matrix, 2);
-    Vector4 r3 = x1_vec_row(*matrix, 3);
+    Vector4 r0 = zgs_vec_row(*matrix, 0);
+    Vector4 r1 = zgs_vec_row(*matrix, 1);
+    Vector4 r2 = zgs_vec_row(*matrix, 2);
+    Vector4 r3 = zgs_vec_row(*matrix, 3);
 
-    x1_vec_set_row(*out, 0, x1_vec_scale(r0, scale));
-    x1_vec_set_row(*out, 1, x1_vec_scale(r1, scale));
-    x1_vec_set_row(*out, 2, x1_vec_scale(r2, scale));
-    x1_vec_set_row(*out, 3, x1_vec_scale(r3, scale));
+    zgs_vec_set_row(*out, 0, zgs_vec_scale(r0, scale));
+    zgs_vec_set_row(*out, 1, zgs_vec_scale(r1, scale));
+    zgs_vec_set_row(*out, 2, zgs_vec_scale(r2, scale));
+    zgs_vec_set_row(*out, 3, zgs_vec_scale(r3, scale));
     return out;
 }
 
 /* Stores matrix multiplied by the translation matrix for translation in out: row 3 becomes
  * matrix applied to the point (translation.xyz, 1), the other rows are copied. */
 Matrix4 *x1_MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *translation) {
-    Vector4 moved = x1_vec_apply_point(*matrix, *translation);
+    Vector4 moved = zgs_vec_apply_point(*matrix, *translation);
 
-    x1_vec_set_row(*out, 0, x1_vec_row(*matrix, 0));
-    x1_vec_set_row(*out, 1, x1_vec_row(*matrix, 1));
-    x1_vec_set_row(*out, 2, x1_vec_row(*matrix, 2));
-    x1_vec_set_row(*out, 3, moved);
+    zgs_vec_set_row(*out, 0, zgs_vec_row(*matrix, 0));
+    zgs_vec_set_row(*out, 1, zgs_vec_row(*matrix, 1));
+    zgs_vec_set_row(*out, 2, zgs_vec_row(*matrix, 2));
+    zgs_vec_set_row(*out, 3, moved);
     return out;
 }
 
@@ -691,7 +691,7 @@ Matrix4 *x1_MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *t
 Matrix4 *x1_MMathCalcMatrixVector(Matrix4 *out, const Vector4 *direction) {
     float directionX;
 
-    x1_vec_identity(*out);
+    zgs_vec_identity(*out);
 
     directionX = direction->x;
     if (directionX == 0.0f && direction->z == 0.0f) {
@@ -705,7 +705,7 @@ Matrix4 *x1_MMathCalcMatrixVector(Matrix4 *out, const Vector4 *direction) {
 
 /* Stores (0, 0, 0, 1) minus row 2 of matrix in out: x, y and z negated, w = 1 - w. */
 Vector4 *x1_MMathCalcVectorMatrix(Vector4 *out, const Matrix4 *matrix) {
-    *out = x1_vec_sub(x1_vec_origin(), x1_vec_row(*matrix, 2));
+    *out = zgs_vec_sub(zgs_vec_origin(), zgs_vec_row(*matrix, 2));
     return out;
 }
 
@@ -714,7 +714,7 @@ Vector4 *x1_MMathCalcAngleMatrix(Vector4 *out, const Matrix4 *matrix) {
     Vector4 direction;
 
     x1_MMathCalcVectorMatrix(&direction, matrix);
-    *out = x1_vec_origin();
+    *out = zgs_vec_origin();
     out->x = x1_srsAtan2(direction.y, x1_MMathCalcLengthXZ(&direction));
     out->y = x1_srsAtan2(direction.x, direction.z);
     return out;
@@ -723,11 +723,11 @@ Vector4 *x1_MMathCalcAngleMatrix(Vector4 *out, const Matrix4 *matrix) {
 /* The point through matrix divided by its w, times the screen scale plus the screen offset,
  * on x, y and z. */
 static Vector4 mmathScreen(const StudioCamera *camera, const Matrix4 *matrix, const Vector4 *point) {
-    Vector4 p = x1_vec_apply(*matrix, *point);
-    float reciprocal = x1_vec_quotient(1.0f, p.w);
-    Vector4 divided = x1_vec_scale_xyz(p, reciprocal);
+    Vector4 p = zgs_vec_apply(*matrix, *point);
+    float reciprocal = zgs_vec_quotient(1.0f, p.w);
+    Vector4 divided = zgs_vec_scale_xyz(p, reciprocal);
 
-    return x1_vec_add_xyz(x1_vec_mul_xyz(divided, camera->screenScale), camera->screenOffset);
+    return zgs_vec_add_xyz(zgs_vec_mul_xyz(divided, camera->screenScale), camera->screenOffset);
 }
 
 /* Transforms point by matrix, divides by w and stores the screen coordinates in destination:
@@ -737,10 +737,10 @@ void x1_MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, cons
     Vector4 screen = mmathScreen(camera, matrix, point);
     int32_t fixed[4];
 
-    fixed[0] = x1_vec_to_fixed(screen.x, 4);
-    fixed[1] = x1_vec_to_fixed(screen.y, 4);
-    fixed[2] = x1_vec_to_fixed(screen.z, 0);
-    fixed[3] = x1_vec_to_fixed(0.0f, 0);
+    fixed[0] = zgs_vec_to_fixed(screen.x, 4);
+    fixed[1] = zgs_vec_to_fixed(screen.y, 4);
+    fixed[2] = zgs_vec_to_fixed(screen.z, 0);
+    fixed[3] = zgs_vec_to_fixed(0.0f, 0);
     __builtin_memcpy(destination, fixed, sizeof(fixed));
 }
 
@@ -751,19 +751,19 @@ void x1_MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, cons
  */
 int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
                              const Vector4 *point) {
-    Vector4 p = x1_vec_apply(*matrix, *point);
-    float reciprocal = x1_vec_quotient(1.0f, p.w);
-    Vector4 divided = x1_vec_scale_xyz(p, reciprocal);
-    Vector4 screen = x1_vec_add_xyz(x1_vec_mul_xyz(divided, camera->screenScale), camera->screenOffset);
+    Vector4 p = zgs_vec_apply(*matrix, *point);
+    float reciprocal = zgs_vec_quotient(1.0f, p.w);
+    Vector4 divided = zgs_vec_scale_xyz(p, reciprocal);
+    Vector4 screen = zgs_vec_add_xyz(zgs_vec_mul_xyz(divided, camera->screenScale), camera->screenOffset);
     int32_t fixed[4];
     int result = 0;
 
     if (divided.x > 1.0f || divided.x < -1.0f || divided.y > 1.0f || divided.y < -1.0f || divided.z > 1.0f ||
         divided.z < -1.0f)
         result = 0x8000;
-    fixed[0] = x1_vec_to_fixed(screen.x, 4);
-    fixed[1] = x1_vec_to_fixed(screen.y, 4);
-    fixed[2] = x1_vec_to_fixed(screen.z, 0);
+    fixed[0] = zgs_vec_to_fixed(screen.x, 4);
+    fixed[1] = zgs_vec_to_fixed(screen.y, 4);
+    fixed[2] = zgs_vec_to_fixed(screen.z, 0);
     fixed[3] = result;
     __builtin_memcpy(destination, fixed, sizeof(fixed));
     return result;

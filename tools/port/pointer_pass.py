@@ -19,19 +19,18 @@ import re
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "games", "x1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x1_backlog  # noqa: E402
+import backlog  # noqa: E402
+from port_game import ROOT  # noqa: E402
 
 TO_INT = re.compile(r"(.*?):(\d+):(\d+): error: cast to smaller integer type")
 TO_POINTER = re.compile(r"(.*?):(\d+):(\d+): error: cast to '.*' from smaller integer type")
 ANY_ERROR = re.compile(r"(.*?):(\d+):(\d+): error: ")
-INT_CAST = re.compile(r"\(\s*(?:u32|s32|unsigned int|unsigned|int|uint|u_int|unsigned long|x1_u64)\s*\)")
+INT_CAST = re.compile(r"\(\s*(?:u32|s32|unsigned int|unsigned|int|uint|u_int|unsigned long|x1_u64|x2_u64|x3_u64)\s*\)")
 
 
 def compile_errors(rel):
-    command = ["clang"] + x1_backlog.FLAGS + ["-I", os.path.join(ROOT, os.path.dirname(rel)), os.path.join(ROOT, rel)]
+    command = ["clang"] + backlog.FLAGS + ["-I", os.path.join(ROOT, os.path.dirname(rel)), os.path.join(ROOT, rel)]
     return subprocess.run(command, capture_output=True, text=True).stderr.splitlines()
 
 

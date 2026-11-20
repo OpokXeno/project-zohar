@@ -2,7 +2,7 @@
 #include "shared.h"
 #include "spl.h"
 #include "main/spl.h"
-#include "x1_console_float.h"
+#include "engine/zgs_console_float.h"
 
 /* SplineState.first_key: low nibble is the key kind, high nibble how SPL_init2 weights the samples. */
 #define SPL_KEY_KIND_MASK 0x0f
@@ -95,7 +95,7 @@ static void setWeightTime(SplinePoint *points, int count, float duration) {
     int index = 0;
     int limit = count << 2;
     float weight = 0.0f;
-    float step = x1_console_div(duration, (float)(count - 1));
+    float step = zgs_console_div(duration, (float)(count - 1));
 
     while (index < limit) {
         index += 4;
@@ -360,32 +360,32 @@ void x1_SPL_getValueXYZ(float *destination, void *state, float frame) {
     easing_mode = spline->first_key;
     switch (easing_mode) {
     case 0: {
-        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
-        weight = x1_console_mul(frame, inverse);
-        frame = x1_console_mul(x1_console_mul(weight, weight), samples[end]);
+        float inverse = zgs_console_div(1.0f, (float)(short)spline->last_key);
+        weight = zgs_console_mul(frame, inverse);
+        frame = zgs_console_mul(zgs_console_mul(weight, weight), samples[end]);
         break;
     }
     case 1: {
         float duration = samples[end];
-        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
-        weight = 1.0f - x1_console_mul(frame, inverse);
-        frame = duration - x1_console_mul(x1_console_mul(weight, weight), duration);
+        float inverse = zgs_console_div(1.0f, (float)(short)spline->last_key);
+        weight = 1.0f - zgs_console_mul(frame, inverse);
+        frame = duration - zgs_console_mul(zgs_console_mul(weight, weight), duration);
         break;
     }
     case 2: {
-        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
-        weight = x1_console_mul(frame, inverse);
-        frame = x1_console_mul(weight, samples[end]);
+        float inverse = zgs_console_div(1.0f, (float)(short)spline->last_key);
+        weight = zgs_console_mul(frame, inverse);
+        frame = zgs_console_mul(weight, samples[end]);
         break;
     }
     case 3: {
-        float square = x1_console_mul(frame, frame);
-        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
-        float inverse_square = x1_console_mul(inverse, inverse);
-        float rise = x1_console_mul(x1_console_mul(square, 3.0f), inverse_square);
-        float fall = x1_console_mul(x1_console_mul(2.0f, x1_console_mul(x1_console_mul(square, frame), inverse_square)),
+        float square = zgs_console_mul(frame, frame);
+        float inverse = zgs_console_div(1.0f, (float)(short)spline->last_key);
+        float inverse_square = zgs_console_mul(inverse, inverse);
+        float rise = zgs_console_mul(zgs_console_mul(square, 3.0f), inverse_square);
+        float fall = zgs_console_mul(zgs_console_mul(2.0f, zgs_console_mul(zgs_console_mul(square, frame), inverse_square)),
                                     inverse);
-        frame = x1_console_mul(samples[end], rise - fall);
+        frame = zgs_console_mul(samples[end], rise - fall);
         break;
     }
     }

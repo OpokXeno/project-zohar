@@ -13,8 +13,8 @@
 #include "main/game_defocus.h"
 #include "main/xgl_thread.h"
 #include "quadword.h"
-#include "x1_vec.h"
-#include "x1_console_float.h"
+#include "engine/zgs_vec.h"
+#include "engine/zgs_console_float.h"
 #include "x1_frame.h"
 
 #define MoveHokanStateFlag (x1_GameLoopState.camera_flags)
@@ -80,9 +80,9 @@
 #define CAMERA_DEFAULT_OFFSET_SECOND_FRAMES 60
 
 /* The side of p against the floor edge from q to r, summed by the console's adder (R8 of
- * x1_console_float.h): a look-at point on a shared edge of two floor triangles then takes the
+ * zgs_console_float.h): a look-at point on a shared edge of two floor triangles then takes the
  * same path through the floor as on the console. */
-#define FLOOR_DETERMINANT(px, pz, qx, qz, rx, rz) x1_console_orient((px), (pz), (qx), (qz), (rx), (rz))
+#define FLOOR_DETERMINANT(px, pz, qx, qz, rx, rz) zgs_console_orient((px), (pz), (qx), (qz), (rx), (rz))
 
 /* The view block of the studio camera record, from StudioCamera + 0x90. */
 typedef struct CameraView {
@@ -438,7 +438,7 @@ static void MoveHokan(void *unused, const Vector4 *target, Vector4 *current, flo
         return;
     }
 
-    difference = x1_vec_sub(*current, *target);
+    difference = zgs_vec_sub(*current, *target);
 
     if (hokanTick) {
         distance =
@@ -570,14 +570,14 @@ static void CalcLookAt(struct CameraWork *work) {
     float distance;
     int steps;
 
-    work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
+    work->look_at_delta = zgs_vec_sub(work->look_at, CamLookAtPos);
     CamLookAt.attrMask = 3;
     x1_UnduCheck(&CamLookAtPos.x, &work->look_at_delta, &CamLookAt);
     if (CamLookAt.resultFlags & 3) {
         requestedLookAtHeight = work->look_at.y;
         CamLookAt.attrMask = 2;
         CamLookAtPos.y = requestedLookAtHeight;
-        work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
+        work->look_at_delta = zgs_vec_sub(work->look_at, CamLookAtPos);
         x1_UnduCheck(&CamLookAtPos.x, &work->look_at_delta, &CamLookAt);
     }
     if (CamLookAt.height == GROUND_HEIGHT_NONE) {
@@ -585,7 +585,7 @@ static void CalcLookAt(struct CameraWork *work) {
         CamLookAt.queryCursor = 0;
         CamLookAt.queryFlags = 0;
         x1_UnduCheck(&CamLookAtPos.x, 0, &CamLookAt);
-        work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
+        work->look_at_delta = zgs_vec_sub(work->look_at, CamLookAtPos);
         CamLookAt.attrMask = 3;
         x1_UnduCheck(&CamLookAtPos.x, &work->look_at_delta, &CamLookAt);
         if ((x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) || (CamLookAt.height < CamLookAtPos.y)) {
@@ -596,7 +596,7 @@ static void CalcLookAt(struct CameraWork *work) {
             CamLookAtPos.y = maximumLookAtHeight;
         }
         CamLookAt.attrMask = 2;
-        work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
+        work->look_at_delta = zgs_vec_sub(work->look_at, CamLookAtPos);
         lookAtDeltaX = work->look_at_delta.x;
         lookAtDeltaZ = work->look_at_delta.z;
         distance = 2.0f * (float)sqrt((lookAtDeltaX * lookAtDeltaX) + (lookAtDeltaZ * lookAtDeltaZ));
@@ -624,7 +624,7 @@ static void CalcLookAt(struct CameraWork *work) {
 static void CalcCameraPos(struct CameraWork *work) {
     float height;
 
-    work->probe_delta = x1_vec_sub(work->position, CamPosPos);
+    work->probe_delta = zgs_vec_sub(work->position, CamPosPos);
     x1_UnduCheck(&CamPosPos.x, &work->probe_delta, &CamPos);
     height = CamPos.height;
     if (height != GROUND_HEIGHT_NONE && (CamPos.resultFlags & 3) == 0) {
@@ -638,7 +638,7 @@ static void CalcCameraPos(struct CameraWork *work) {
         CamPos.queryCursor = 0;
         CamPos.queryFlags = 0;
         x1_UnduCheck(&CamPosPos.x, 0, &CamPos);
-        work->position_delta = x1_vec_sub(work->position, CamPosPos);
+        work->position_delta = zgs_vec_sub(work->position, CamPosPos);
         if (-0.001f < work->position_delta.x && work->position_delta.x < 0.001f) {
             work->position_delta.x = work->position_delta.x * 100.0f;
         }
@@ -805,9 +805,9 @@ static void CameraType0(void) {
                  * clamps an overflowing product, where IEEE gives infinity and NaN: an edge
                  * along z with the eye ray nearly along z gives both lines the same clamped
                  * slope, and a camera straight above the look-at point a run of 0. */
-                hit_x = x1_console_div((edge_slope * start_x - start_z) - eye_slope * work->look_at.x + work->look_at.z,
+                hit_x = zgs_console_div((edge_slope * start_x - start_z) - eye_slope * work->look_at.x + work->look_at.z,
                                        edge_slope - eye_slope);
-                hit_z = x1_console_mul(eye_slope, hit_x - work->look_at.x) + work->look_at.z;
+                hit_z = zgs_console_mul(eye_slope, hit_x - work->look_at.x) + work->look_at.z;
                 hit.x = hit_x;
                 hit.z = hit_z;
                 hit.y = edge_start->y +
@@ -818,12 +818,12 @@ static void CameraType0(void) {
                 run_x = work->look_at_delta.x - work->look_at.x;
                 run_z = work->look_at_delta.z - work->look_at.z;
                 reach = ray_length - 0.1f;
-                along = x1_console_div(reach, __builtin_sqrtf(run_x * run_x + run_z * run_z));
-                CamPosPos.x = work->look_at.x + x1_console_mul(run_x, along);
+                along = zgs_console_div(reach, __builtin_sqrtf(run_x * run_x + run_z * run_z));
+                CamPosPos.x = work->look_at.x + zgs_console_mul(run_x, along);
                 hit.x = CamPosPos.x;
-                CamPosPos.y = work->look_at.y + x1_console_mul(work->look_at_delta.y - work->look_at.y, along);
+                CamPosPos.y = work->look_at.y + zgs_console_mul(work->look_at_delta.y - work->look_at.y, along);
                 hit.y = CamPosPos.y;
-                CamPosPos.z = work->look_at.z + x1_console_mul(run_z, along);
+                CamPosPos.z = work->look_at.z + zgs_console_mul(run_z, along);
                 hit.z = CamPosPos.z;
             }
         } else if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
@@ -834,7 +834,7 @@ static void CameraType0(void) {
     }
     MoveHokan(work, &CamPosPos, &work->view->position, HokanNow.position_step,
               &HokanNow.position_remaining);
-    work->look_at_delta = x1_vec_sub_xyz(work->view->look_at, work->view->position);
+    work->look_at_delta = zgs_vec_sub_xyz(work->view->look_at, work->view->position);
     work->view->rotation.y = x1_xglAtan2(work->look_at_delta.x, work->look_at_delta.z) + 3.1415927f;
     work->view->rotation.x = x1_xglAtan2(work->look_at_delta.y,
                                             __builtin_sqrtf(work->look_at_delta.x * work->look_at_delta.x +
@@ -910,7 +910,7 @@ static void CameraType1(void) {
         const Vector4 *view_look_at = &view->look_at;
         const Vector4 *view_position = &view->position;
 
-        x1_vec_store(look_at_delta, x1_vec_sub_xyz(x1_vec_load(view_look_at), x1_vec_load(view_position)));
+        zgs_vec_store(look_at_delta, zgs_vec_sub_xyz(zgs_vec_load(view_look_at), zgs_vec_load(view_position)));
     }
 
     work->view->rotation.y = x1_xglAtan2(work->look_at_delta.x, work->look_at_delta.z) + 3.1415927f;
@@ -998,7 +998,7 @@ static void CameraType4(void) {
         if (mode < CAMERA_PEDESTAL_ROTATION_FIXED) {
             MoveHokan(work, &work->look_at, &work->view->look_at, HokanNow.look_at_step,
                       &HokanNow.look_at_remaining);
-            work->look_at_delta = x1_vec_sub_xyz(work->view->look_at, work->view->position);
+            work->look_at_delta = zgs_vec_sub_xyz(work->view->look_at, work->view->position);
             work->view->rotation.y =
                 x1_xglAtan2(work->look_at_delta.x, work->look_at_delta.z) + x1_cameraYawHalfTurn;
             horizontal = __builtin_sqrtf(work->look_at_delta.x * work->look_at_delta.x +
@@ -1108,7 +1108,7 @@ static void GameCameraMove(struct CameraWork *work) {
             x1_xglMatrixStackRotY(work->target->target_angle);
             x1_xglMatrixStackTrans(work->translation);
             x1_xglMatrixStackSave(work->matrix);
-            x1_vec_store(work->translation, x1_vec_sub_xyz(x1_vec_load(work->matrix[3]), x1_vec_load(CfCameraOfsNow)));
+            zgs_vec_store(work->translation, zgs_vec_sub_xyz(zgs_vec_load(work->matrix[3]), zgs_vec_load(CfCameraOfsNow)));
             x1_xglVectorScaleAddXYZ(zstep_blend(work->definition->parameters.offset.first_value, hokanDt),
                                     (Vector4 *)CfCameraOfsNow, &work->translation_vector, (Vector4 *)CfCameraOfsNow);
         }
@@ -1209,7 +1209,7 @@ void x1_GameCamera(void) {
             x1_GameLoopState.camera_id = GAME_CAMERA_ID_DEFAULT;
         } else {
             if (CamPlayer.header != 0 && !(x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_NO_GROUND_PROBE)) {
-                work->look_at_delta = x1_vec_sub(work->target->position, CamPlyPosOld);
+                work->look_at_delta = zgs_vec_sub(work->target->position, CamPlyPosOld);
                 x1_UnduCheck(&CamPlyPosOld.x, &work->look_at_delta, &CamPlayer);
                 if (CamPlayer.height == GROUND_HEIGHT_NONE) {
                     QuadwordCopy(&CamPlyPosOld, &work->target->position);

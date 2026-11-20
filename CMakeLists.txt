@@ -79,6 +79,7 @@ include(cmake/Dependencies.cmake)
 include(cmake/FFmpeg.cmake)
 
 add_subdirectory(base)
+add_subdirectory(engine)
 add_subdirectory(games)
 add_subdirectory(app/strings)
 add_subdirectory(app)

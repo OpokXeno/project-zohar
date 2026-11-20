@@ -1384,7 +1384,7 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
                                  ((unsigned int)command->value_mid_low << 8) + command->value_low;
             int digit = command->digit_index;
             while (digit >= 0) {
-                xglFontFlushSubHex(x1_shr32(value, digit * 4) & 15);
+                xglFontFlushSubHex(zgs_shr32(value, digit * 4) & 15);
                 digit--;
             }
             text += sizeof(*command);

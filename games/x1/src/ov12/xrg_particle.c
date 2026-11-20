@@ -13,7 +13,7 @@
 #include "ov12/xrg_bxx_pic.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zr.h"
 
 /* The model library queues a function that draws with the frame services where it sends direct data. */
@@ -104,15 +104,15 @@ static inline float *_ScaleFor(float *dst, float *tmp, float *src, float elapsed
 
 /* dst += add on all four lanes. */
 static inline void _AddInto(float *dst, const float *add) {
-    x1_vec_store(dst, x1_vec_add(x1_vec_load(dst), x1_vec_load(add)));
+    zgs_vec_store(dst, zgs_vec_add(zgs_vec_load(dst), zgs_vec_load(add)));
 }
 
 /* The four lanes of v converted to fixed point with fraction_bits into the words of row. */
 static inline void _StoreFixed(XrgParticleRow *row, Vector4 v, int fraction_bits) {
-    row->word[0] = x1_vec_to_fixed(v.x, fraction_bits);
-    row->word[1] = x1_vec_to_fixed(v.y, fraction_bits);
-    row->word[2] = x1_vec_to_fixed(v.z, fraction_bits);
-    row->word[3] = x1_vec_to_fixed(v.w, fraction_bits);
+    row->word[0] = zgs_vec_to_fixed(v.x, fraction_bits);
+    row->word[1] = zgs_vec_to_fixed(v.y, fraction_bits);
+    row->word[2] = zgs_vec_to_fixed(v.z, fraction_bits);
+    row->word[3] = zgs_vec_to_fixed(v.w, fraction_bits);
 }
 
 /* Wraps an angle into [-pi, pi] by steps of 2*pi. */
@@ -347,8 +347,8 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
 
     /* The view matrix and the axis vectors, kept for the whole call. */
     __builtin_memcpy(view, pView->viewMatrix, sizeof(view));
-    axisX = x1_vec_load(pView->axisX);
-    axisY = x1_vec_load(pView->axisY);
+    axisX = zgs_vec_load(pView->axisX);
+    axisY = zgs_vec_load(pView->axisY);
     scaledAxis = axisX;
     scaledAxis.x *= 0.375f;
     scaledAxis.y *= 0.375f;
@@ -390,19 +390,19 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
                     shownPosition[axis] = x1_RgShownBetween(was[axis], shownPosition[axis]);
                 }
             }
-            point = x1_vec_apply_point(view, x1_vec_load(shownPosition));
-            mask = x1_vec_clip_judgement(point, point.w) & 0x3f;
-            reciprocal = x1_vec_quotient(1.0f, point.w);
-            screen = x1_vec_add(axisY, x1_vec_mul(x1_vec_scale(point, reciprocal), axisX));
+            point = zgs_vec_apply_point(view, zgs_vec_load(shownPosition));
+            mask = zgs_vec_clip_judgement(point, point.w) & 0x3f;
+            reciprocal = zgs_vec_quotient(1.0f, point.w);
+            screen = zgs_vec_add(axisY, zgs_vec_mul(zgs_vec_scale(point, reciprocal), axisX));
             screen.w = 0.0f;
             /* A particle outside the view, or at or beyond the depth limit, is skipped. */
             if (mask != 0 || !(screen.z < depthLimit)) {
                 continue;
             }
-            center[0] = x1_vec_to_fixed(screen.x, 4);
-            center[1] = x1_vec_to_fixed(screen.y, 4);
-            center[2] = x1_vec_to_fixed(screen.z, 4);
-            center[3] = x1_vec_to_fixed(screen.w, 4);
+            center[0] = zgs_vec_to_fixed(screen.x, 4);
+            center[1] = zgs_vec_to_fixed(screen.y, 4);
+            center[2] = zgs_vec_to_fixed(screen.z, 4);
+            center[3] = zgs_vec_to_fixed(screen.w, 4);
             /* The half size of the sprite on the screen: the particle's size, halved and
              * divided by the depth, along the view's scaled axes. */
             /* The size, the brightness and the two turns change by their rates once per logic
@@ -427,24 +427,24 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticle
                     }
                 }
             }
-            half = x1_vec_make(shownAppearance[0] * 0.5f, shownAppearance[0] * 0.5f, 0.0f, 1.0f);
-            half = x1_vec_scale(half, reciprocal);
-            extent = x1_vec_mul(half, scaledAxis);
+            half = zgs_vec_make(shownAppearance[0] * 0.5f, shownAppearance[0] * 0.5f, 0.0f, 1.0f);
+            half = zgs_vec_scale(half, reciprocal);
+            extent = zgs_vec_mul(half, scaledAxis);
             if (pPoints->appearance.word[2] != 0) {
                 extent.x *= cosf(shownAppearance[2]);
             }
             if (pPoints->appearance.word[3] != 0) {
                 extent.y *= cosf(shownAppearance[3]);
             }
-            size[0] = x1_vec_to_fixed(extent.x, 4);
-            size[1] = x1_vec_to_fixed(extent.y, 4);
+            size[0] = zgs_vec_to_fixed(extent.x, 4);
+            size[1] = zgs_vec_to_fixed(extent.y, 4);
             ix = size[0];
             if ((unsigned int)(ix - 1) >= XRG_PARTICLE_SPRITE_HALF_MAX) {
                 continue;
             }
             /* Every channel is the particle's intensity of 128. */
             intensity = shownAppearance[1];
-            channel = (uint32_t)x1_vec_to_fixed(128.0f * intensity, 0) & 0xFFu;
+            channel = (uint32_t)zgs_vec_to_fixed(128.0f * intensity, 0) & 0xFFu;
             rgba = channel | channel << 8 | channel << 16 | channel << 24;
             x0 = center[0] - ix;
             x1 = center[0] + ix;

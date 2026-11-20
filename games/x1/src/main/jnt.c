@@ -9,8 +9,8 @@
 #include "main/align.h"
 #include "main/matrix_print.h"
 #include "quadword.h"
-#include "x1_console_float.h"
-#include "x1_vec.h"
+#include "engine/zgs_console_float.h"
+#include "engine/zgs_vec.h"
 #include "main/game_loop_state.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
@@ -889,7 +889,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     float sine_magnitude;
                     Vector4 *upper_translation;
                     Vector4 *lower_translation;
-                    two_link_axis = x1_vec_sub(target, work->chain_slots[0].translation);
+                    two_link_axis = zgs_vec_sub(target, work->chain_slots[0].translation);
                     {
                         float x = two_link_axis.x;
                         float y = two_link_axis.y;
@@ -941,7 +941,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                          * floats with the signs of the zeros and the angle an odd multiple of an
                          * eighth turn, IEEE's are NaN. */
                         pivot_angle =
-                            -x1_xglAtan2(x1_console_div(-z_component, radius), x1_console_div(two_link_axis.y, radius));
+                            -x1_xglAtan2(zgs_console_div(-z_component, radius), zgs_console_div(two_link_axis.y, radius));
                         x1_CUR_MATRIX_Set(basis);
                         x1_CUR_MATRIX_Rx4s((const int *)&pivot_angle);
                         x1_CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
@@ -988,7 +988,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     homogeneous = 1.0f;
                     JntCopyVector(&endpoint, (const Vector4 *)work->interpolation_root.elements[3]);
                     endpoint.w = homogeneous;
-                    two_link_axis = x1_vec_sub(target, endpoint);
+                    two_link_axis = zgs_vec_sub(target, endpoint);
                     {
                         float *output_y = &two_link_axis.y;
                         float *output_z = &two_link_axis.z;
@@ -1030,7 +1030,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     x1_CUR_MATRIX_Txyz4s(translation);
                     x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 2].elements);
                 } else {
-                    chain_axis = x1_vec_sub(target, work->chain_slots[0].translation);
+                    chain_axis = zgs_vec_sub(target, work->chain_slots[0].translation);
                     {
                         float x = chain_axis.x;
                         float y = chain_axis.y;
@@ -1076,7 +1076,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                         __builtin_sqrtf(norm_squared);
                         z_component = chain_axis.z;
                         chain_slot->rotation.z =
-                            -x1_xglAtan2(x1_console_div(-z_component, radius), x1_console_div(chain_axis.y, radius));
+                            -x1_xglAtan2(zgs_console_div(-z_component, radius), zgs_console_div(chain_axis.y, radius));
                     }
                     for (index = 2; index < work->matrix_index - 1; index++) {
                         float *joint_length = &work->chain_slots[index + 1].translation.x;
@@ -1505,7 +1505,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                 float lane_z;
 
                 /* sums_pair[1] minus slot 0's translation, as one vector subtract. */
-                x1_vec_store(&axis_a, x1_vec_sub(x1_vec_load(&sums_pair[1]), x1_vec_load(&jntChainAt(work, 0)->translation)));
+                zgs_vec_store(&axis_a, zgs_vec_sub(zgs_vec_load(&sums_pair[1]), zgs_vec_load(&jntChainAt(work, 0)->translation)));
                 lane_x = axis_a.x;
                 lane_y = axis_a.y;
                 lane_z = axis_a.z;
@@ -1542,7 +1542,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                                work->transform_basis[2][2] * lane_z;
                     len = __builtin_sqrtf(axis_a.y * axis_a.y + axis_a.z * axis_a.z);
                     __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.y + axis_a.z * axis_a.z);
-                    angle = -x1_xglAtan2(x1_console_div(-axis_a.z, len), x1_console_div(axis_a.y, len));
+                    angle = -x1_xglAtan2(zgs_console_div(-axis_a.z, len), zgs_console_div(axis_a.y, len));
                     x1_CUR_MATRIX_Set(work->transform_basis);
                     x1_CUR_MATRIX_Rx4s((const int *)&angle);
                     x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
@@ -1596,7 +1596,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     x1_CUR_MATRIX_Get(work->transform_basis);
                     x1_CUR_MATRIX_GetT(&mid_b);
                     /* sums_pair[1] minus mid_b (the translation just read back), as one vector subtract. */
-                    axis_a = x1_vec_sub(sums_pair[1], mid_b);
+                    axis_a = zgs_vec_sub(sums_pair[1], mid_b);
                     lane_x = axis_a.x;
                     lane_y = axis_a.y;
                     lane_z = axis_a.z;
@@ -1643,7 +1643,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                 float direction_z;
 
                 /* sums_pair[1] minus slot 0's translation, as one vector subtract. */
-                x1_vec_store(cp, x1_vec_sub(x1_vec_load(&sums_pair[1]), x1_vec_load(&jntChainAt(work, 0)->translation)));
+                zgs_vec_store(cp, zgs_vec_sub(zgs_vec_load(&sums_pair[1]), zgs_vec_load(&jntChainAt(work, 0)->translation)));
                 lane_x = axis_c.x;
                 lane_y = axis_c.y;
                 lane_z = axis_c.z;
@@ -1682,7 +1682,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     direction_z = axis_c.y * axis_c.y + axis_c.z * axis_c.z;
                     len = __builtin_sqrtf(direction_z);
                     __builtin_sqrtf(axis_c.x * axis_c.x + axis_c.y * axis_c.y + axis_c.z * axis_c.z);
-                    slot->rotation.z = -x1_xglAtan2(x1_console_div(-axis_c.z, len), x1_console_div(axis_c.y, len));
+                    slot->rotation.z = -x1_xglAtan2(zgs_console_div(-axis_c.z, len), zgs_console_div(axis_c.y, len));
                 }
                 for (index = 2; index < work->matrix_index - 1; index++) {
                     float a_val;
@@ -2106,7 +2106,7 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
                     lane_z = axis_a.y * axis_a.y + axis_a.z * axis_a.z;
                     len = __builtin_sqrtf(lane_z);
                     __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.z + axis_a.z * axis_a.z);
-                    angle = -x1_xglAtan2(x1_console_div(-axis_a.z, len), x1_console_div(axis_a.y, len));
+                    angle = -x1_xglAtan2(zgs_console_div(-axis_a.z, len), zgs_console_div(axis_a.y, len));
                     x1_CUR_MATRIX_Set(work->transform_basis);
                     x1_CUR_MATRIX_Rx4s((const int *)&angle);
                     x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
@@ -2266,15 +2266,15 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
  * row's lane w (negative zero for some headings of the player), the port stores +0.
  */
 static void liner_interpolate(JntMatrix *matrix, const JntMatrix *other_matrix, float blend) {
-    Vector4 translation = x1_vec_row(matrix->elements, 3);
-    Vector4 other_translation = x1_vec_row(other_matrix->elements, 3);
-    Vector4 difference = x1_vec_sub_xyz(translation, other_translation);
-    Vector4 blended = x1_vec_add_xyz(x1_vec_scale_xyz(difference, blend), other_translation);
+    Vector4 translation = zgs_vec_row(matrix->elements, 3);
+    Vector4 other_translation = zgs_vec_row(other_matrix->elements, 3);
+    Vector4 difference = zgs_vec_sub_xyz(translation, other_translation);
+    Vector4 blended = zgs_vec_add_xyz(zgs_vec_scale_xyz(difference, blend), other_translation);
 
     matrix->elements[0][3] = 1.0f;
     matrix->elements[1][3] = 1.0f;
     matrix->elements[2][3] = 1.0f;
-    x1_vec_set_row(matrix->elements, 3, x1_vec_with_w(blended, 0.0f));
+    zgs_vec_set_row(matrix->elements, 3, zgs_vec_with_w(blended, 0.0f));
 }
 
 static inline void jntCopyTranslation(float destination[3], const float translation[3]) {

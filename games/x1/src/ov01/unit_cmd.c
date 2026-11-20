@@ -5,7 +5,7 @@
 #include "shared.h"
 #include "unit_cmd.h"
 #include "ov01/battle_init.h"
-#include "x1_console_float.h"
+#include "engine/zgs_console_float.h"
 #include "x1_run_report.h"
 #include "x1_original_defect.h"
 #include "zohar/zlog.h"
@@ -2590,7 +2590,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
         len = x1_unitCmdLenGet(unit);
         if ((unsigned)(cmdId - 0xD) < 2U) {
             /* A unit on its target has length 0: the console's 1 / 0 is the largest float. */
-            unit->x1_actor->animation.slot.speed = x1_console_mul(x1_console_div(1.0f, len / 10.0f), 0.033333335f);
+            unit->x1_actor->animation.slot.speed = zgs_console_mul(zgs_console_div(1.0f, len / 10.0f), 0.033333335f);
         }
         if (len < f20) {
             f20 = len;
@@ -2806,7 +2806,7 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
             x1_unitMotSet(unit, floatMotion);
             unit->x1_actor->animation.slot.flags &= ~8;
             unit->x1_actor->animation.slot.speed =
-                x1_console_mul(x1_console_div(1.0f, x1_unitCmdLenGet(unit) / 10.0f), 0.033333335f);
+                zgs_console_mul(zgs_console_div(1.0f, x1_unitCmdLenGet(unit) / 10.0f), 0.033333335f);
             x1_unitCmdVASet(unit, cmdId, 0);
             work->movePhase++;
         }
@@ -2967,7 +2967,7 @@ void x1_unitCmdDivSet(BattleUnit *unit, float distance, float step) {
     /* A unit already at its target divides 0 by 0. The console's result is finite and
      * the target stays where the unit is, where an IEEE NaN would spread into the unit's
      * position. */
-    float ratio = x1_console_div(step, distance);
+    float ratio = zgs_console_div(step, distance);
     Actor *motionActor = unit->x1_actor;
 
     target->x = motionActor->position.x + (target->x - motionActor->position.x) * ratio;

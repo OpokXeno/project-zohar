@@ -372,7 +372,7 @@ static int unit_number(BattleUnit *unit) {
     return -1;
 }
 
-STAND_IN int x1_printf(const char *format, ...) {
+STAND_IN int zgs_printf(const char *format, ...) {
     va_list arguments;
 
     if (getenv("THINK_TRACE")) {

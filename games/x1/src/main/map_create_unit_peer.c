@@ -10,7 +10,7 @@
 #include "main/game_loop_state.h"
 #include "main/game.h"
 #include "main/xgl_thread.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_script_mem.h"
 
 #include <string.h>
@@ -801,7 +801,7 @@ static void partsSequence2Matrix(MapUnitRecord *unit, UnitSequenceEntry *sequenc
     x1_xglMatrixStackSave(inverse);
     x1_xglMatrixStackLoad(aligned);
     x1_xglMatrixStackMul(local);
-    x1_vec_store(&delta, x1_vec_sub(x1_vec_load(&sequence_entry->pivot_x), x1_vec_load(unit->matrix[3])));
+    zgs_vec_store(&delta, zgs_vec_sub(zgs_vec_load(&sequence_entry->pivot_x), zgs_vec_load(unit->matrix[3])));
     rot_x = unit->rotation.x;
     rot_y = unit->rotation.y;
     rz = unit->rotation.z;

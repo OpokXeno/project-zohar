@@ -12,7 +12,7 @@
 #include "ov12/rg_heap.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "zohar/zr.h"
 
 /* The model library queues a function that draws with the frame services where it sends direct data. */
@@ -197,8 +197,8 @@ static void _CalcUV(int corners[4][2], const XrgPaint2DDrawReq *req) {
  */
 static void _CurView(Matrix4 matrix, Vector4 *scale, Vector4 *offset) {
     __builtin_memcpy(matrix, s_pCurView_00A51220->viewMatrix, sizeof(Matrix4));
-    *scale = x1_vec_load(s_pCurView_00A51220->axisX);
-    *offset = x1_vec_load(s_pCurView_00A51220->axisY);
+    *scale = zgs_vec_load(s_pCurView_00A51220->axisX);
+    *offset = zgs_vec_load(s_pCurView_00A51220->axisY);
 }
 
 /*
@@ -208,11 +208,11 @@ static void _CurView(Matrix4 matrix, Vector4 *scale, Vector4 *offset) {
  */
 static uint32_t _ProjectPoint(Vector4 *screen, float *reciprocal, const Matrix4 matrix, Vector4 scale, Vector4 offset,
                               const float point[4]) {
-    Vector4 projected = x1_vec_apply_point(matrix, x1_vec_load(point));
-    uint32_t judgement = x1_vec_clip_judgement(projected, projected.w);
-    float quotient = x1_vec_quotient(1.0f, projected.w);
+    Vector4 projected = zgs_vec_apply_point(matrix, zgs_vec_load(point));
+    uint32_t judgement = zgs_vec_clip_judgement(projected, projected.w);
+    float quotient = zgs_vec_quotient(1.0f, projected.w);
 
-    *screen = x1_vec_add(offset, x1_vec_mul(x1_vec_scale(projected, quotient), scale));
+    *screen = zgs_vec_add(offset, zgs_vec_mul(zgs_vec_scale(projected, quotient), scale));
     *reciprocal = quotient;
     return judgement;
 }
@@ -231,13 +231,13 @@ static int _CalcPosOnScreen(ScreenPoint *screen, const float point[4], ScreenPoi
     uint32_t clip;
 
     _CurView(matrix, &scale, &offset);
-    x1_vec_store(scaledAxisX, scale);
+    zgs_vec_store(scaledAxisX, scale);
     scaledAxisX->f.x *= 0.375f;
     scaledAxisX->f.y *= 0.375f;
-    clip = x1_vec_clip_push(0, _ProjectPoint(&projected, reciprocal, matrix, scale, offset, point));
-    screen->i.x = x1_vec_to_fixed(projected.x, 4);
-    screen->i.y = x1_vec_to_fixed(projected.y, 4);
-    screen->i.z = x1_vec_to_fixed(projected.z, 4);
+    clip = zgs_vec_clip_push(0, _ProjectPoint(&projected, reciprocal, matrix, scale, offset, point));
+    screen->i.x = zgs_vec_to_fixed(projected.x, 4);
+    screen->i.y = zgs_vec_to_fixed(projected.y, 4);
+    screen->i.z = zgs_vec_to_fixed(projected.z, 4);
     screen->i.w = 0;
     return (clip & 0x3f) == 0;
 }
@@ -255,7 +255,7 @@ static void _CalcPosOnScreenFloat(ScreenPoint *screen, const float point[4]) {
 
     _CurView(matrix, &scale, &offset);
     _ProjectPoint(&projected, &reciprocal, matrix, scale, offset, point);
-    x1_vec_store(screen, x1_vec_with_w(projected, 0.0f));
+    zgs_vec_store(screen, zgs_vec_with_w(projected, 0.0f));
 }
 
 /*
@@ -316,8 +316,8 @@ static int _CalcOffset(ScreenPoint *out, const XrgPaint2DOffsetSpec *spec) {
                 override->flag = 0;
             }
         }
-        screen.i.x = x1_vec_to_fixed(screen.f.x, 4);
-        screen.i.y = x1_vec_to_fixed(screen.f.y, 4);
+        screen.i.x = zgs_vec_to_fixed(screen.f.x, 4);
+        screen.i.y = zgs_vec_to_fixed(screen.f.y, 4);
         out->i.x = screen.i.x;
         out->i.y = screen.i.y;
         if (override) {
@@ -398,17 +398,17 @@ static int _Geom2D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
     }
     x1 = box[0] + box[2];
     y1 = box[1] + box[3];
-    quad[0] = x1_vec_make(box[0], box[1], 0.0f, 0.0f);
-    quad[1] = x1_vec_make(x1, box[1], 0.0f, 0.0f);
-    quad[2] = x1_vec_make(box[0], y1, 0.0f, 0.0f);
-    quad[3] = x1_vec_make(x1, y1, 0.0f, 0.0f);
+    quad[0] = zgs_vec_make(box[0], box[1], 0.0f, 0.0f);
+    quad[1] = zgs_vec_make(x1, box[1], 0.0f, 0.0f);
+    quad[2] = zgs_vec_make(box[0], y1, 0.0f, 0.0f);
+    quad[3] = zgs_vec_make(x1, y1, 0.0f, 0.0f);
     if (mode & XRG_PAINT2D_MODE_ANGLE) {
         RgMatrix matrix;
 
         x1_XrgUnitMatrix(matrix);
         x1_XrgRotMatrixZ(matrix, matrix, req->rect.angle);
         for (i = 0; i < 4; i++) {
-            quad[i] = x1_vec_apply((const float(*)[4])matrix, quad[i]);
+            quad[i] = zgs_vec_apply((const float(*)[4])matrix, quad[i]);
         }
         status = XRG_PAINT2D_GEOM_QUAD;
     }
@@ -423,8 +423,8 @@ static int _Geom2D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
         }
     }
     for (i = 0; i < 4; i++) {
-        corners[i].x = x1_vec_to_fixed(quad[i].x, 0) + offset.i.x;
-        corners[i].y = x1_vec_to_fixed(quad[i].y, 0) + offset.i.y;
+        corners[i].x = zgs_vec_to_fixed(quad[i].x, 0) + offset.i.x;
+        corners[i].y = zgs_vec_to_fixed(quad[i].y, 0) + offset.i.y;
         corners[i].z = XRG_PAINT2D_RECT_DEPTH;
     }
     return status;
@@ -453,8 +453,8 @@ static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
     for (i = 0; i < 2; i++) {
         visible[i] = _CalcPosOnScreen(&screen[i], point[i], &axis[i], &reciprocal);
         /* The half width, scaled by the reciprocal of the point's w and then by the view's axis. */
-        extent[i] = x1_vec_scale(x1_vec_make(req->lineHalfWidth, req->lineHalfWidth, 0.0f, 0.0f), reciprocal);
-        extent[i] = x1_vec_mul(extent[i], x1_vec_load(&axis[i]));
+        extent[i] = zgs_vec_scale(zgs_vec_make(req->lineHalfWidth, req->lineHalfWidth, 0.0f, 0.0f), reciprocal);
+        extent[i] = zgs_vec_mul(extent[i], zgs_vec_load(&axis[i]));
     }
     /* Both endpoints are visible: offset each corner pair along the normal. */
     if (visible[0] && visible[1]) {
@@ -467,8 +467,8 @@ static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
                 idx[i] = i;
             }
         }
-        delta[0] = x1_vec_from_fixed(screen[0].i.x - screen[1].i.x, 4);
-        delta[1] = x1_vec_from_fixed(screen[0].i.y - screen[1].i.y, 4);
+        delta[0] = zgs_vec_from_fixed(screen[0].i.x - screen[1].i.x, 4);
+        delta[1] = zgs_vec_from_fixed(screen[0].i.y - screen[1].i.y, 4);
         delta[2] = 0.0f;
         delta[3] = 0.0f;
         normal[0] = -delta[1];
@@ -479,8 +479,8 @@ static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
         for (i = 0; i < 2; i++) {
             float len = x1_XrgLengthVector((float *)&extent[i]);
 
-            offset[i].i.x = x1_vec_to_fixed(normal[0] * len, 4);
-            offset[i].i.y = x1_vec_to_fixed(normal[1] * len, 4);
+            offset[i].i.x = zgs_vec_to_fixed(normal[0] * len, 4);
+            offset[i].i.y = zgs_vec_to_fixed(normal[1] * len, 4);
         }
         for (i = 0; i < 4; i++) {
             const ScreenPoint *end = &screen[i / 2];

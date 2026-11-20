@@ -5,7 +5,7 @@
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
 #include "zohar/zr.h"
@@ -180,14 +180,14 @@ static const NmlFilterStealthPart s_inStealthUnitDat = {
     .longitudinalStretch = {1.0f, 0.94999998807907104f, 0.89999997615814209f, 0.60000002384185791f}};
 
 /* The screen point of vector through the camera's view matrix, screen scale and offset
- * (x1_vec_project_clip): x and y with 4 fraction bits, z whole, w 0. Returns the clip flags. */
+ * (zgs_vec_project_clip): x and y with 4 fraction bits, z whole, w 0. Returns the clip flags. */
 static int _CurRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Vector4 *vector) {
     int32_t screen[4];
     int clipFlags;
 
     clipFlags =
-        x1_vec_project_clip(screen, camera->viewMatrix, camera->screenScale, camera->screenOffset, x1_vec_load(vector));
-    x1_vec_store(destination, x1_vec_load(screen));
+        zgs_vec_project_clip(screen, camera->viewMatrix, camera->screenScale, camera->screenOffset, zgs_vec_load(vector));
+    zgs_vec_store(destination, zgs_vec_load(screen));
     return clipFlags;
 }
 
@@ -457,7 +457,7 @@ static void _WeightToGlobalPlaceVec(Vector4 *destination, const float place[4][4
 static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
     float lengthSq;
 
-    lengthSq = x1_vec_distance_squared_xyz(x1_vec_load(first), x1_vec_load(second));
+    lengthSq = zgs_vec_distance_squared_xyz(zgs_vec_load(first), zgs_vec_load(second));
     return lengthSq;
 }
 
@@ -575,19 +575,19 @@ void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *m
         QuadwordCopy(&geometry->endpoints[1], &fallback);
     }
 
-    x1_vec_store(&center, x1_vec_add_xyz(x1_vec_load(firstEndpoint), x1_vec_load(&geometry->endpoints[1])));
+    zgs_vec_store(&center, zgs_vec_add_xyz(zgs_vec_load(firstEndpoint), zgs_vec_load(&geometry->endpoints[1])));
     x1_xglVectorScaleXYZ(&center, &center, 0.5f);
     geometry->sortClass = (float)descriptor->sortClass;
     firstEndpoint->w = _VectorLengthSQ(&camera->position.vector, &center);
     if (descriptor->firstExtension != 0.0f) {
-        x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(&geometry->endpoints[1]), x1_vec_load(firstEndpoint)));
+        zgs_vec_store(&direction, zgs_vec_sub_xyz(zgs_vec_load(&geometry->endpoints[1]), zgs_vec_load(firstEndpoint)));
         x1_xglVectorNormal(&direction, &direction);
         firstEndpoint->x -= direction.x * descriptor->firstExtension;
         firstEndpoint->y -= direction.y * descriptor->firstExtension;
         firstEndpoint->z -= direction.z * descriptor->firstExtension;
     }
     if (descriptor->secondExtension != 0.0f) {
-        x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(&geometry->endpoints[1]), x1_vec_load(firstEndpoint)));
+        zgs_vec_store(&direction, zgs_vec_sub_xyz(zgs_vec_load(&geometry->endpoints[1]), zgs_vec_load(firstEndpoint)));
         x1_xglVectorNormal(&direction, &direction);
         geometry->endpoints[1].x += direction.x * descriptor->secondExtension;
         geometry->endpoints[1].y += direction.y * descriptor->secondExtension;

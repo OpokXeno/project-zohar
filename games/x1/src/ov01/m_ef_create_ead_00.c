@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 #include "ov01/m_ef_create_ead_00.h"
 
 /*
@@ -68,10 +68,10 @@ static void fnEAD00_PR000(void *self, void *workArea) {
 
     (void)self;
     /* Both local points start at the origin with w 1. */
-    first_point = x1_vec_origin();
+    first_point = zgs_vec_origin();
     first_point.x = -0.1f;
     first_point.z = -0.2f;
-    second_point = x1_vec_origin();
+    second_point = zgs_vec_origin();
     second_point.x = -9.0f;
     second_point.z = 28.0f;
 
@@ -218,15 +218,15 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                 x1_MMathRotateMatrixYXZ(&rotation, 0, &angles);
                 /* Store the position as the rotation's translation row, step the position by
                  * the displacement, then copy the translation to point. */
-                x1_vec_set_row(rotation, 3, x1_vec_with_w(position, 1.0f));
-                position = x1_vec_add_xyz(position, x1_vec_load(displacement));
-                point = x1_vec_with_w(x1_vec_row(rotation, 3), 1.0f);
+                zgs_vec_set_row(rotation, 3, zgs_vec_with_w(position, 1.0f));
+                position = zgs_vec_add_xyz(position, zgs_vec_load(displacement));
+                point = zgs_vec_with_w(zgs_vec_row(rotation, 3), 1.0f);
 
-                vertex[0].point = x1_vec_load(&point);
-                point = x1_vec_origin();
+                vertex[0].point = zgs_vec_load(&point);
+                point = zgs_vec_origin();
                 point.x = width;
                 x1_MMathApplyMatrix(&point, &rotation, &point);
-                vertex[1].point = x1_vec_load(&point);
+                vertex[1].point = zgs_vec_load(&point);
                 memcpy(vertex[0].rgba, coltbl_0_00A437B0[0], sizeof(vertex[0].rgba));
                 memcpy(vertex[1].rgba, coltbl_0_00A437B0[1], sizeof(vertex[1].rgba));
                 vertex[0].rgba[3] = alpha[0];

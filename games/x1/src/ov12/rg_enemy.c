@@ -18,7 +18,7 @@
 #include "ov12/rg_weapon.h"
 #include "ov12/rg_weapon_db.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The debug think tool lists 13 rows: 0 is the level, 1-11 the behaviour switches, 12 all of them. */
 #define RG_ENEMY_DBG_ROWS 13
@@ -747,7 +747,7 @@ static void _JobEnemy(RgRobotControl *control) {
             x1_RgRobotAccelarate(pRobot, move);
         }
     }
-    x1_vec_store(pCtrl->lastVelocity, x1_vec_load(velocity));
+    zgs_vec_store(pCtrl->lastVelocity, zgs_vec_load(velocity));
     if (wait > 0) {
         wait--;
     }

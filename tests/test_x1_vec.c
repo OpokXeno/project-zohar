@@ -1,4 +1,4 @@
-/* Checks the plain vector and matrix arithmetic of x1_vec.h and the routines of x1_vec.c
+/* Checks the plain vector and matrix arithmetic of zgs_vec.h and the routines of zgs_vec.c
  * against values computed here with scalar arithmetic, one rounding per operation. A
  * standalone program: it returns non-zero when a check fails. */
 #include <float.h>
@@ -7,13 +7,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "x1_vec.h"
+#include "engine/zgs_vec.h"
 
 /* The game's port header, which the build puts in front of this file, sends printf to the
  * game log. This program prints to the standard output. */
 #undef printf
 
-/* x1_vec.h turns contraction off for the whole file, so the expected values below are
+/* zgs_vec.h turns contraction off for the whole file, so the expected values below are
  * computed with one rounding per operation too. */
 
 static int checks;
@@ -81,98 +81,98 @@ static float transform_lane(const Mat m, int lane, float x, float y, float z, fl
 static void test_vectors(void) {
     float s = 0.37f;
 
-    CHECK(vec_is(x1_vec_add_xyz(A, B), A.x + B.x, A.y + B.y, A.z + B.z, A.w));
-    CHECK(vec_is(x1_vec_sub_xyz(A, B), A.x - B.x, A.y - B.y, A.z - B.z, A.w));
-    CHECK(vec_is(x1_vec_mul_xyz(A, B), A.x * B.x, A.y * B.y, A.z * B.z, A.w));
-    CHECK(vec_is(x1_vec_sub(A, B), A.x - B.x, A.y - B.y, A.z - B.z, A.w - B.w));
-    CHECK(vec_is(x1_vec_add(A, B), A.x + B.x, A.y + B.y, A.z + B.z, A.w + B.w));
-    CHECK(vec_is(x1_vec_mul(A, B), A.x * B.x, A.y * B.y, A.z * B.z, A.w * B.w));
-    CHECK(vec_is(x1_vec_scale_xyz(A, s), A.x * s, A.y * s, A.z * s, A.w));
-    CHECK(vec_is(x1_vec_scale(B, s), B.x * s, B.y * s, B.z * s, B.w * s));
-    CHECK(vec_is(x1_vec_origin(), 0.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(vec_is(zgs_vec_add_xyz(A, B), A.x + B.x, A.y + B.y, A.z + B.z, A.w));
+    CHECK(vec_is(zgs_vec_sub_xyz(A, B), A.x - B.x, A.y - B.y, A.z - B.z, A.w));
+    CHECK(vec_is(zgs_vec_mul_xyz(A, B), A.x * B.x, A.y * B.y, A.z * B.z, A.w));
+    CHECK(vec_is(zgs_vec_sub(A, B), A.x - B.x, A.y - B.y, A.z - B.z, A.w - B.w));
+    CHECK(vec_is(zgs_vec_add(A, B), A.x + B.x, A.y + B.y, A.z + B.z, A.w + B.w));
+    CHECK(vec_is(zgs_vec_mul(A, B), A.x * B.x, A.y * B.y, A.z * B.z, A.w * B.w));
+    CHECK(vec_is(zgs_vec_scale_xyz(A, s), A.x * s, A.y * s, A.z * s, A.w));
+    CHECK(vec_is(zgs_vec_scale(B, s), B.x * s, B.y * s, B.z * s, B.w * s));
+    CHECK(vec_is(zgs_vec_origin(), 0.0f, 0.0f, 0.0f, 1.0f));
 
     /* Through memory of another type, at any alignment. */
     float array[5] = {9, 1, 2, 3, 4};
-    x1_vec_store(&array[1], x1_vec_add_xyz(x1_vec_load(&array[1]), B));
+    zgs_vec_store(&array[1], zgs_vec_add_xyz(zgs_vec_load(&array[1]), B));
     CHECK(array[0] == 9 && array[1] == 1 + B.x && array[2] == 2 + B.y && array[3] == 3 + B.z && array[4] == 4);
 
     /* The dot product as (x + y) + z, the length and the normal. */
     float xx = A.x * B.x, yy = A.y * B.y, zz = A.z * B.z;
     float dot = xx + yy;
     dot = dot + zz;
-    CHECK(bits_of(x1_vec_dot_xyz(A, B)) == bits_of(dot));
+    CHECK(bits_of(zgs_vec_dot_xyz(A, B)) == bits_of(dot));
     float aa = A.x * A.x + A.y * A.y + A.z * A.z;
-    CHECK(bits_of(x1_vec_length_xyz(A)) == bits_of(sqrtf(aa)));
+    CHECK(bits_of(zgs_vec_length_xyz(A)) == bits_of(sqrtf(aa)));
     float reciprocal = 1.0f / sqrtf(aa);
-    CHECK(vec_is(x1_vec_normalize_xyz(A), A.x * reciprocal, A.y * reciprocal, A.z * reciprocal, A.w));
+    CHECK(vec_is(zgs_vec_normalize_xyz(A), A.x * reciprocal, A.y * reciprocal, A.z * reciprocal, A.w));
     /* A zero vector stays zero: the reciprocal of a zero length is the largest finite value. */
-    CHECK(vec_is(x1_vec_normalize_xyz(x1_vec_make(0.0f, 0.0f, 0.0f, 2.0f)), 0.0f, 0.0f, 0.0f, 2.0f));
+    CHECK(vec_is(zgs_vec_normalize_xyz(zgs_vec_make(0.0f, 0.0f, 0.0f, 2.0f)), 0.0f, 0.0f, 0.0f, 2.0f));
 
     /* The cross product, one product minus another per lane. */
-    CHECK(vec_is(x1_vec_cross_xyz(A, B, 1.0f), A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x,
+    CHECK(vec_is(zgs_vec_cross_xyz(A, B, 1.0f), A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x,
                  1.0f));
 
     /* The squared distance of the nml library, summed as (x + z) + y. */
     float dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z;
     float sum = dx * dx + dz * dz;
     sum = sum + dy * dy;
-    CHECK(bits_of(x1_vec_distance_squared_xyz(A, B)) == bits_of(sum));
-    CHECK(x1_vec_distance_squared_xyz(A, A) == 0.0f);
+    CHECK(bits_of(zgs_vec_distance_squared_xyz(A, B)) == bits_of(sum));
+    CHECK(zgs_vec_distance_squared_xyz(A, A) == 0.0f);
 }
 
 static void test_scalar_rules(void) {
     /* A division by zero gives the largest finite value with the sign of the quotient. */
-    CHECK(x1_vec_quotient(1.0f, 0.0f) == FLT_MAX);
-    CHECK(x1_vec_quotient(1.0f, -0.0f) == -FLT_MAX);
-    CHECK(x1_vec_quotient(-2.0f, 0.0f) == -FLT_MAX);
-    CHECK(x1_vec_quotient(0.0f, 0.0f) == FLT_MAX);
-    CHECK(x1_vec_quotient(3.0f, 4.0f) == 0.75f);
+    CHECK(zgs_vec_quotient(1.0f, 0.0f) == FLT_MAX);
+    CHECK(zgs_vec_quotient(1.0f, -0.0f) == -FLT_MAX);
+    CHECK(zgs_vec_quotient(-2.0f, 0.0f) == -FLT_MAX);
+    CHECK(zgs_vec_quotient(0.0f, 0.0f) == FLT_MAX);
+    CHECK(zgs_vec_quotient(3.0f, 4.0f) == 0.75f);
     /* The square root takes the magnitude. */
-    CHECK(x1_vec_root(-4.0f) == 2.0f && x1_vec_root(9.0f) == 3.0f);
-    CHECK(x1_vec_quotient_root(1.0f, -4.0f) == 0.5f);
-    CHECK(x1_vec_quotient_root(-1.0f, 0.0f) == -FLT_MAX && x1_vec_quotient_root(1.0f, -0.0f) == FLT_MAX);
-    CHECK(x1_vec_max(1.0f, 2.0f) == 2.0f && x1_vec_max(3.0f, 2.0f) == 3.0f);
-    CHECK(x1_vec_min(1.0f, 2.0f) == 1.0f && x1_vec_min(3.0f, 2.0f) == 2.0f);
+    CHECK(zgs_vec_root(-4.0f) == 2.0f && zgs_vec_root(9.0f) == 3.0f);
+    CHECK(zgs_vec_quotient_root(1.0f, -4.0f) == 0.5f);
+    CHECK(zgs_vec_quotient_root(-1.0f, 0.0f) == -FLT_MAX && zgs_vec_quotient_root(1.0f, -0.0f) == FLT_MAX);
+    CHECK(zgs_vec_max(1.0f, 2.0f) == 2.0f && zgs_vec_max(3.0f, 2.0f) == 3.0f);
+    CHECK(zgs_vec_min(1.0f, 2.0f) == 1.0f && zgs_vec_min(3.0f, 2.0f) == 2.0f);
 
     /* Fixed point. */
-    CHECK(x1_vec_to_fixed(1.9f, 0) == 1);
-    CHECK(x1_vec_to_fixed(-1.9f, 0) == -1);
-    CHECK(x1_vec_to_fixed(1.96875f, 4) == 31);
-    CHECK(x1_vec_to_fixed(-1.96875f, 4) == -31);
-    CHECK(x1_vec_to_fixed(0.999f, 4) == 15);
-    CHECK(x1_vec_to_fixed(-0.03f, 4) == 0);
-    CHECK(x1_vec_to_fixed(1.0f, 12) == 4096);
-    CHECK(x1_vec_to_fixed(-0.5f, 15) == -16384);
-    CHECK(x1_vec_to_fixed(2147483648.0f, 0) == INT32_MAX);
-    CHECK(x1_vec_to_fixed(-2147483648.0f, 0) == INT32_MIN);
-    CHECK(x1_vec_to_fixed(2147483520.0f, 0) == 2147483520);
-    CHECK(x1_vec_to_fixed(134217728.0f, 4) == INT32_MAX);
-    CHECK(x1_vec_to_fixed(-134217728.0f, 4) == INT32_MIN);
-    CHECK(x1_vec_to_fixed(FLT_MAX, 15) == INT32_MAX);
-    CHECK(x1_vec_to_fixed(-FLT_MAX, 15) == INT32_MIN);
-    CHECK(x1_vec_to_fixed(x1_vec_bits_float(0x7FC00000u), 0) == INT32_MAX);
-    CHECK(x1_vec_to_fixed(x1_vec_bits_float(0xFFC00000u), 4) == INT32_MIN);
-    CHECK(x1_vec_from_fixed(5, 0) == 5.0f);
-    CHECK(x1_vec_from_fixed(-24, 4) == -1.5f);
-    CHECK(x1_vec_from_fixed(4096, 12) == 1.0f);
-    CHECK(x1_vec_from_fixed(-16384, 15) == -0.5f);
-    CHECK(x1_vec_lane_int(x1_vec_int_lane(-123456)) == -123456);
+    CHECK(zgs_vec_to_fixed(1.9f, 0) == 1);
+    CHECK(zgs_vec_to_fixed(-1.9f, 0) == -1);
+    CHECK(zgs_vec_to_fixed(1.96875f, 4) == 31);
+    CHECK(zgs_vec_to_fixed(-1.96875f, 4) == -31);
+    CHECK(zgs_vec_to_fixed(0.999f, 4) == 15);
+    CHECK(zgs_vec_to_fixed(-0.03f, 4) == 0);
+    CHECK(zgs_vec_to_fixed(1.0f, 12) == 4096);
+    CHECK(zgs_vec_to_fixed(-0.5f, 15) == -16384);
+    CHECK(zgs_vec_to_fixed(2147483648.0f, 0) == INT32_MAX);
+    CHECK(zgs_vec_to_fixed(-2147483648.0f, 0) == INT32_MIN);
+    CHECK(zgs_vec_to_fixed(2147483520.0f, 0) == 2147483520);
+    CHECK(zgs_vec_to_fixed(134217728.0f, 4) == INT32_MAX);
+    CHECK(zgs_vec_to_fixed(-134217728.0f, 4) == INT32_MIN);
+    CHECK(zgs_vec_to_fixed(FLT_MAX, 15) == INT32_MAX);
+    CHECK(zgs_vec_to_fixed(-FLT_MAX, 15) == INT32_MIN);
+    CHECK(zgs_vec_to_fixed(zgs_vec_bits_float(0x7FC00000u), 0) == INT32_MAX);
+    CHECK(zgs_vec_to_fixed(zgs_vec_bits_float(0xFFC00000u), 4) == INT32_MIN);
+    CHECK(zgs_vec_from_fixed(5, 0) == 5.0f);
+    CHECK(zgs_vec_from_fixed(-24, 4) == -1.5f);
+    CHECK(zgs_vec_from_fixed(4096, 12) == 1.0f);
+    CHECK(zgs_vec_from_fixed(-16384, 15) == -0.5f);
+    CHECK(zgs_vec_lane_int(zgs_vec_int_lane(-123456)) == -123456);
 }
 
 static void test_matrices(void) {
     Vector4 d = {9, 9, 9, 9};
     Vector4 e;
 
-    x1_vec_apply_matrix_xyz(&d, M, &A);
+    zgs_vec_apply_matrix_xyz(&d, M, &A);
     e.x = transform_lane(M, 0, A.x, A.y, A.z, 1.0f);
     e.y = transform_lane(M, 1, A.x, A.y, A.z, 1.0f);
     e.z = transform_lane(M, 2, A.x, A.y, A.z, 1.0f);
     CHECK(vec_is(d, e.x, e.y, e.z, A.w));
     d = A;
-    x1_vec_apply_matrix_xyz(&d, &M, &d);
+    zgs_vec_apply_matrix_xyz(&d, &M, &d);
     CHECK(vec_is(d, e.x, e.y, e.z, A.w));
-    CHECK(vec_is(x1_vec_apply_point(M, A), e.x, e.y, e.z, transform_lane(M, 3, A.x, A.y, A.z, 1.0f)));
-    CHECK(vec_is(x1_vec_apply(M, A), transform_lane(M, 0, A.x, A.y, A.z, A.w), transform_lane(M, 1, A.x, A.y, A.z, A.w),
+    CHECK(vec_is(zgs_vec_apply_point(M, A), e.x, e.y, e.z, transform_lane(M, 3, A.x, A.y, A.z, 1.0f)));
+    CHECK(vec_is(zgs_vec_apply(M, A), transform_lane(M, 0, A.x, A.y, A.z, A.w), transform_lane(M, 1, A.x, A.y, A.z, A.w),
                  transform_lane(M, 2, A.x, A.y, A.z, A.w), transform_lane(M, 3, A.x, A.y, A.z, A.w)));
 
     /* The 3x3 part only. */
@@ -185,10 +185,10 @@ static void test_matrices(void) {
         e33[lane] = acc + p2;
     }
     d = (Vector4){9, 9, 9, 9};
-    x1_vec_apply_matrix33_xyz(&d, M, &A);
+    zgs_vec_apply_matrix33_xyz(&d, M, &A);
     CHECK(vec_is(d, e33[0], e33[1], e33[2], A.w));
     d = A;
-    x1_vec_apply_matrix33_xyz(&d, M, &d);
+    zgs_vec_apply_matrix33_xyz(&d, M, &d);
     CHECK(vec_is(d, e33[0], e33[1], e33[2], A.w));
 
     /* Two matrices in a row. */
@@ -197,32 +197,32 @@ static void test_matrices(void) {
     e2.y = transform_lane(N, 1, e.x, e.y, e.z, 1.0f);
     e2.z = transform_lane(N, 2, e.x, e.y, e.z, 1.0f);
     d = (Vector4){9, 9, 9, 9};
-    x1_vec_apply_matrix2_xyz(&d, M, N, &A);
+    zgs_vec_apply_matrix2_xyz(&d, M, N, &A);
     CHECK(vec_is(d, e2.x, e2.y, e2.z, A.w));
     d = A;
-    x1_vec_apply_matrix2_xyz(&d, M, N, &d);
+    zgs_vec_apply_matrix2_xyz(&d, M, N, &d);
     CHECK(vec_is(d, e2.x, e2.y, e2.z, A.w));
 
     /* The product: row i is M applied to row i of N, all of both read first. */
     Mat product, aliased;
-    x1_vec_mul_matrix(product, M, N);
+    zgs_vec_mul_matrix(product, M, N);
     for (int row = 0; row < 4; row++)
         for (int lane = 0; lane < 4; lane++)
             CHECK(bits_of(product[row][lane]) ==
                   bits_of(transform_lane(M, lane, N[row][0], N[row][1], N[row][2], N[row][3])));
     memcpy(aliased, N, sizeof(Mat));
-    x1_vec_mul_matrix(aliased, M, aliased);
+    zgs_vec_mul_matrix(aliased, M, aliased);
     CHECK(same_bits(aliased, product, sizeof(Mat)));
 
     Mat unit;
     memset(unit, 0xAA, sizeof(unit));
-    x1_vec_identity(unit);
+    zgs_vec_identity(unit);
     for (int row = 0; row < 4; row++)
         for (int column = 0; column < 4; column++)
             CHECK(bits_of(unit[row][column]) == bits_of(row == column ? 1.0f : 0.0f));
 }
 
-/* The expected screen point of x1_vec_matrix_project, lane by lane. */
+/* The expected screen point of zgs_vec_matrix_project, lane by lane. */
 static void expected_projection(const Mat m, Vector4 scale, Vector4 offset, Vector4 v, IntVec *out, float *w) {
     float p[4];
     for (int lane = 0; lane < 4; lane++)
@@ -274,13 +274,13 @@ static void test_projection(void) {
         IntVec want;
         float want_w;
         expected_projection(P, scale, offset, points[i], &want, &want_w);
-        X1VecScreenPoint got = x1_vec_matrix_project(P, points[i], scale, offset);
+        ZgsVecScreenPoint got = zgs_vec_matrix_project(P, points[i], scale, offset);
         CHECK(got.x == want.x && got.y == want.y && got.z == want.z);
         CHECK(bits_of(got.w) == bits_of(want_w));
     }
 }
 
-/* The screen point and clip flags of x1_vec_project_clip, lane by lane. */
+/* The screen point and clip flags of zgs_vec_project_clip, lane by lane. */
 static int expected_clip_point(const Mat m, Vector4 scale, Vector4 offset, Vector4 v, IntVec *out) {
     float p[4];
     for (int lane = 0; lane < 4; lane++)
@@ -349,7 +349,7 @@ static void test_project_clip(void) {
         IntVec want;
         int32_t out[4] = {-1, -1, -1, -1};
         int want_flags = expected_clip_point(P, scale, offset, points[i], &want);
-        int flags = x1_vec_project_clip(out, P, scale, offset, points[i]);
+        int flags = zgs_vec_project_clip(out, P, scale, offset, points[i]);
         CHECK(flags == want_flags);
         CHECK(same_bits(out, &want, 16));
         seen_flags |= flags;
@@ -359,12 +359,12 @@ static void test_project_clip(void) {
     IntVec want;
     int32_t out[4];
     int want_flags = expected_clip_point(M, scale, offset, A, &want);
-    CHECK(x1_vec_project_clip(out, M, scale, offset, A) == want_flags && same_bits(out, &want, 16));
+    CHECK(zgs_vec_project_clip(out, M, scale, offset, A) == want_flags && same_bits(out, &want, 16));
 
     /* The 24-bit flag keeps the newest judgement in the low 6 bits. */
-    CHECK(x1_vec_clip_push(0xFFFFFFu, 5u) == 0xFFFFC5u);
-    CHECK(x1_vec_clip_judgement(x1_vec_make(1.5f, -2.0f, 0.25f, 0.0f), -1.0f) == (1u | 8u));
-    CHECK(x1_vec_clip_judgement(x1_vec_make(0.5f, -0.5f, 0.25f, 0.0f), 1.0f) == 0);
+    CHECK(zgs_vec_clip_push(0xFFFFFFu, 5u) == 0xFFFFC5u);
+    CHECK(zgs_vec_clip_judgement(zgs_vec_make(1.5f, -2.0f, 0.25f, 0.0f), -1.0f) == (1u | 8u));
+    CHECK(zgs_vec_clip_judgement(zgs_vec_make(0.5f, -0.5f, 0.25f, 0.0f), 1.0f) == 0);
 }
 
 static void test_quad_corners(void) {
@@ -372,13 +372,13 @@ static void test_quad_corners(void) {
     Vector4 p = {10.1f, 20.2f, 30.3f, 40.4f};
     Vector4 c[4];
 
-    x1_vec_quad_corners(c, p, w, h, 0, 1);
+    zgs_vec_quad_corners(c, p, w, h, 0, 1);
     CHECK(vec_is(c[0], p.x - w, p.y + h, p.z, p.w) && vec_is(c[1], p.x + w, p.y + h, p.z, p.w));
     CHECK(vec_is(c[2], p.x - w, p.y - h, p.z, p.w) && vec_is(c[3], p.x + w, p.y - h, p.z, p.w));
-    x1_vec_quad_corners(c, p, w, h, 0, 2);
+    zgs_vec_quad_corners(c, p, w, h, 0, 2);
     CHECK(vec_is(c[0], p.x - w, p.y, p.z + h, p.w) && vec_is(c[1], p.x + w, p.y, p.z + h, p.w));
     CHECK(vec_is(c[2], p.x - w, p.y, p.z - h, p.w) && vec_is(c[3], p.x + w, p.y, p.z - h, p.w));
-    x1_vec_quad_corners(c, p, w, h, 1, 2);
+    zgs_vec_quad_corners(c, p, w, h, 1, 2);
     CHECK(vec_is(c[0], p.x, p.y - w, p.z + h, p.w) && vec_is(c[1], p.x, p.y + w, p.z + h, p.w));
     CHECK(vec_is(c[2], p.x, p.y - w, p.z - h, p.w) && vec_is(c[3], p.x, p.y + w, p.z - h, p.w));
 }
@@ -386,32 +386,32 @@ static void test_quad_corners(void) {
 static void test_sine(void) {
     /* The values of the routine's polynomial, within a few units in the last place of the
      * library's. */
-    float result = x1_vec_sin(0.75f);
+    float result = zgs_vec_sin(0.75f);
     CHECK(result > 0.6816386f && result < 0.6816390f);
-    result = x1_vec_cos(-0.25f);
+    result = zgs_vec_cos(-0.25f);
     CHECK(result > 0.9689122f && result < 0.9689126f);
-    CHECK(result == x1_vec_sin(-0.25f + 1.5707963268f));
-    result = x1_vec_sin(1.5f);
+    CHECK(result == zgs_vec_sin(-0.25f + 1.5707963268f));
+    result = zgs_vec_sin(1.5f);
     CHECK(result > 0.9974948f && result < 0.9974952f);
-    CHECK(x1_vec_sin(0.0f) == 0.0f && x1_vec_sin(-0.5f) == -x1_vec_sin(0.5f));
+    CHECK(zgs_vec_sin(0.0f) == 0.0f && zgs_vec_sin(-0.5f) == -zgs_vec_sin(0.5f));
 }
 
 static void test_matrix_routines(void) {
     Mat m;
 
-    x1_vec_matrix_identity(m);
-    CHECK(vec_is(x1_vec_row(m, 0), 1, 0, 0, 0) && vec_is(x1_vec_row(m, 3), 0, 0, 0, 1));
+    zgs_vec_matrix_identity(m);
+    CHECK(vec_is(zgs_vec_row(m, 0), 1, 0, 0, 0) && vec_is(zgs_vec_row(m, 3), 0, 0, 0, 1));
     /* Row i times lane i. A zero times a negative factor is a negative zero. */
-    x1_vec_matrix_scale(m, B);
-    CHECK(vec_is(x1_vec_row(m, 0), B.x, 0, 0, 0) && vec_is(x1_vec_row(m, 1), 0, B.y, 0, 0));
-    CHECK(vec_is(x1_vec_row(m, 2), -0.0f, -0.0f, B.z, -0.0f) && vec_is(x1_vec_row(m, 3), 0, 0, 0, B.w));
+    zgs_vec_matrix_scale(m, B);
+    CHECK(vec_is(zgs_vec_row(m, 0), B.x, 0, 0, 0) && vec_is(zgs_vec_row(m, 1), 0, B.y, 0, 0));
+    CHECK(vec_is(zgs_vec_row(m, 2), -0.0f, -0.0f, B.z, -0.0f) && vec_is(zgs_vec_row(m, 3), 0, 0, 0, B.w));
 
     /* About Z: row 0 = c row 0 + s row 1, row 1 = c row 1 - s row 0. */
-    float sine = x1_vec_sin(0.5f), cosine = x1_vec_cos(0.5f);
-    x1_vec_matrix_identity(m);
-    x1_vec_matrix_rotate_z(m, 0.5f);
-    CHECK(vec_is(x1_vec_row(m, 0), cosine, sine, 0, 0) && vec_is(x1_vec_row(m, 1), 0.0f - sine, cosine, 0, 0));
-    CHECK(vec_is(x1_vec_row(m, 2), 0, 0, 1, 0));
+    float sine = zgs_vec_sin(0.5f), cosine = zgs_vec_cos(0.5f);
+    zgs_vec_matrix_identity(m);
+    zgs_vec_matrix_rotate_z(m, 0.5f);
+    CHECK(vec_is(zgs_vec_row(m, 0), cosine, sine, 0, 0) && vec_is(zgs_vec_row(m, 1), 0.0f - sine, cosine, 0, 0));
+    CHECK(vec_is(zgs_vec_row(m, 2), 0, 0, 1, 0));
 
     /* The transpose moves some lanes through a sum with zero: a negative zero becomes positive
      * there and stays negative elsewhere. */
@@ -419,15 +419,15 @@ static void test_matrix_routines(void) {
     for (int row = 0; row < 4; row++)
         for (int column = 0; column < 4; column++)
             signs[row][column] = -0.0f;
-    x1_vec_matrix_transpose(signs);
+    zgs_vec_matrix_transpose(signs);
     CHECK(bits_of(signs[0][0]) == 0x80000000u && bits_of(signs[0][1]) == 0 && bits_of(signs[0][2]) == 0);
     CHECK(bits_of(signs[1][3]) == 0x80000000u && bits_of(signs[3][0]) == 0 && bits_of(signs[3][1]) == 0);
 
     /* A translation: row 3 = M applied to the point. */
     memcpy(m, M, sizeof(Mat));
-    x1_vec_matrix_translate(m, A);
+    zgs_vec_matrix_translate(m, A);
     CHECK(same_bits(m, M, 48));
-    CHECK(vec_is(x1_vec_row(m, 3), transform_lane(M, 0, A.x, A.y, A.z, A.w), transform_lane(M, 1, A.x, A.y, A.z, A.w),
+    CHECK(vec_is(zgs_vec_row(m, 3), transform_lane(M, 0, A.x, A.y, A.z, A.w), transform_lane(M, 1, A.x, A.y, A.z, A.w),
                  transform_lane(M, 2, A.x, A.y, A.z, A.w), transform_lane(M, 3, A.x, A.y, A.z, A.w)));
 
     /* The inverse of an affine matrix times the matrix is close to the identity. */
@@ -436,8 +436,8 @@ static void test_matrix_routines(void) {
     inverse[0][3] = inverse[1][3] = inverse[2][3] = 0.0f;
     inverse[3][3] = 1.0f;
     memcpy(check, inverse, sizeof(Mat));
-    x1_vec_matrix_invert(inverse);
-    x1_vec_matrix_compose(check, inverse);
+    zgs_vec_matrix_invert(inverse);
+    zgs_vec_matrix_compose(check, inverse);
     for (int row = 0; row < 4; row++)
         for (int column = 0; column < 4; column++)
             CHECK(fabsf(check[row][column] - (row == column ? 1.0f : 0.0f)) < 2e-5f);
@@ -449,15 +449,15 @@ static void test_lights(void) {
     Vector4 colors[3] = {{0.8f, 0.7f, -0.0f, 9.0f}, {0.5f, 0.4f, 0.3f, 9.0f}, {0.1f, 0.2f, 0.3f, 9.0f}};
     Vector4 directions[3] = {{-0.0f, 0.6f, 0.8f, 9.0f}, {-0.0f, -0.0f, 1.0f, 9.0f}, {-0.0f, 1.0f, -0.0f, 9.0f}};
 
-    x1_vec_light_matrices(normal, color, ambient, colors, directions);
-    CHECK(vec_is(x1_vec_row(color, 0), 0.8f, 0.7f, 0.0f, 0.0f));
-    CHECK(vec_is(x1_vec_row(color, 3), 0.25f, 0.0f, 0.5f, 1.0f));
+    zgs_vec_light_matrices(normal, color, ambient, colors, directions);
+    CHECK(vec_is(zgs_vec_row(color, 0), 0.8f, 0.7f, 0.0f, 0.0f));
+    CHECK(vec_is(zgs_vec_row(color, 3), 0.25f, 0.0f, 0.5f, 1.0f));
     /* normal[j] lane i = lane j of direction i: lane x of direction 0 is moved bit for bit, the
      * others of row 0 through a sum with zero. */
-    CHECK(vec_is(x1_vec_row(normal, 0), -0.0f, 0.0f, 0.0f, 0.0f));
-    CHECK(vec_is(x1_vec_row(normal, 1), 0.6f, -0.0f, 1.0f, 0.0f));
-    CHECK(vec_is(x1_vec_row(normal, 2), 0.8f, 1.0f, -0.0f, 0.0f));
-    CHECK(vec_is(x1_vec_row(normal, 3), 0.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(vec_is(zgs_vec_row(normal, 0), -0.0f, 0.0f, 0.0f, 0.0f));
+    CHECK(vec_is(zgs_vec_row(normal, 1), 0.6f, -0.0f, 1.0f, 0.0f));
+    CHECK(vec_is(zgs_vec_row(normal, 2), 0.8f, 1.0f, -0.0f, 0.0f));
+    CHECK(vec_is(zgs_vec_row(normal, 3), 0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 int main(void) {
