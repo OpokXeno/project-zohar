@@ -223,6 +223,10 @@ static int cmd_twins_x2(const char *main_pack_path, const char *output) {
                 static_cast<unsigned long long>(report.texture_sets),
                 static_cast<unsigned long long>(report.paths_written),
                 static_cast<unsigned long long>(report.sources_missing));
+    std::printf("texture files: %llu with %llu sets and %llu images\n",
+                static_cast<unsigned long long>(report.texture_files),
+                static_cast<unsigned long long>(report.texture_file_sets),
+                static_cast<unsigned long long>(report.texture_file_images));
     return 0;
 }
 

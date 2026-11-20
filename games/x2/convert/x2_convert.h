@@ -87,9 +87,12 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
  *                             file's bytes as the pack stores them). The font files font0.us
  *                             and font1.us get a font twin (engine/zgc_font_twin.h), every
  *                             texture set file (.xtx) a texture set twin with the default
- *                             windows (engine/zgc_texture_twin.h)
+ *                             windows (engine/zgc_texture_twin.h), every set of a texture
+ *                             file of the models (.txy, x2_txy.h) a texture set twin with a
+ *                             window per texture, under the key of the set (txy_set_key)
  *   twin:<game path>          the 16 bytes of the content key of the twin of that file, for
- *                             code that knows a path before it has the file's bytes
+ *                             code that knows a path before it has the file's bytes. A set
+ *                             of a texture file is <game path>#<set index>
  *   .manifest                 what the pack was built from
  */
 
@@ -100,6 +103,7 @@ const zgc::FontFileLayout kFontLayout = {384, 18 * 32, 30 * 32};
 struct RenderPackReport {
     uint64_t twins_written = 0;
     uint64_t texture_sets = 0; /* of them, the twins of texture set files */
+    uint64_t texture_files = 0, texture_file_sets = 0, texture_file_images = 0; /* texture files of models */
     uint64_t paths_written = 0;
     uint64_t sources_missing = 0;
     std::vector<std::string> notes; /* files that got no twin, with the reason */

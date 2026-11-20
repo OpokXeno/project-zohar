@@ -2,6 +2,7 @@
 
 #include "engine/zgc_arx.h"
 #include "engine/zgc_texture_twin.h"
+#include "x2_txy.h"
 #include "zohar/zfs.h"
 
 #include <xxhash.h>
@@ -453,6 +454,59 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         }
         if (result != Z_OK)
             report.error = "cannot write the twin of " + path;
+    }
+    /* The texture files of the models: one twin per set, with a window for every texture the
+     * file's records name in it. */
+    for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".txy"))
+            continue;
+        if (options.cancel && options.cancel->load()) {
+            report.error = "interrupted";
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        std::string path = info.key;
+        source.resize(static_cast<size_t>(info.size));
+        result = zpk_read(main_pack, index, 0, source.data(), source.size());
+        if (result != Z_OK) {
+            report.error = "cannot read " + path;
+            break;
+        }
+        TxyFile file;
+        if (!file.parse(source.data(), source.size())) {
+            report.notes.push_back(path + ": " + file.error());
+            continue;
+        }
+        report.texture_files++;
+        for (uint32_t set_index = 0; set_index < file.sets().size() && result == Z_OK; set_index++) {
+            std::string why, set_path = path + "#" + std::to_string(set_index);
+            TxySetSource set;
+            std::vector<zgc::TextureWindow> windows;
+            if (!set.load(file, source.data(), source.size(), set_index, why)) {
+                report.notes.push_back(set_path + ": " + why);
+                continue;
+            }
+            txy_windows(file, set, set_index, windows);
+            if (!zgc::build_texture_twin(set, windows.data(), nullptr, windows.size(), twin, why)) {
+                report.notes.push_back(set_path + ": " + why);
+                continue;
+            }
+            std::string name = hash_text(set.content_key());
+            if (std::find(written.begin(), written.end(), name) == written.end()) {
+                result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+                written.push_back(name);
+                report.twins_written++;
+                report.texture_file_sets++;
+                report.texture_file_images += windows.size();
+            }
+            if (result == Z_OK) {
+                result = zpk_writer_add(writer, (kTwinPathPrefix + set_path).c_str(), set.content_key(), 16, 0, 0);
+                report.paths_written++;
+            }
+            if (result != Z_OK)
+                report.error = "cannot write the twin of " + set_path;
+        }
     }
     zpk_close(main_pack);
     if (result != Z_OK) {
