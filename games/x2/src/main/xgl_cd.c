@@ -76,10 +76,6 @@
  * holds everything. */
 #define CD_DISK_STATE_UNKNOWN 0
 #define CD_DISK_STATE_IDENTIFIED 1
-#define CD_DISC_FLAG_ARC10 1
-#define CD_DISC_FLAG_ARC20 2
-#define CD_DISC_FLAGS_DUAL_LAYER 0x7f
-#define CD_CHECK_UNSUPPORTED (-1)
 
 /*
  * A queued request. xglCdReadFilePart stores its arguments here and queue_next hands them

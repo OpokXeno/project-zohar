@@ -184,11 +184,9 @@ struct XenoActor {
     float cachedValue;  /* 0x5E0 */
     int selector;       /* 0x5E4: the last XenoActorSetSelector value */
     unsigned char unmodeled_5e8[0x5EC - 0x5E8];
-    /* The actor's resources, rsrc[XAct_Rsrc_*] in the original's asserts. They hold pointers but are int: with a
-     * pointer element type the loads/stores around them (cfeLoadResourceObject's reload of resource->pack after the
-     * stores, oLibLoadObject's lw/sw interleave, the stores in uwamono_objx/yg2path/title/unit_cmd) schedule
-     * differently, since gcc 2.96 gives int and pointer accesses different alias sets. */
-    int rsrc[XAct_Rsrc_Count]; /* 0x5EC */
+    /* The actor's resources, rsrc[XAct_Rsrc_*] in the original's asserts: pointers into the
+     * files the actor was made from. The original kept them in 32-bit integers. */
+    void *rsrc[XAct_Rsrc_Count];
     unsigned char unmodeled_61c[4];
     int link; /* 0x620 */
     unsigned char unmodeled_624[4];

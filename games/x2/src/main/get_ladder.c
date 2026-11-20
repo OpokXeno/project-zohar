@@ -204,33 +204,22 @@ void x2_Fly_to_Ladder(void) {
     x2_XenoActorWrapRotation(actor);
 }
 
-/* The actor seen through its collision.flags halfword (+0x748, XenoActor.collision): hitFlags is read and written as a
- * bit-field of this view, whose position member is 16-aligned like XenoActor's. The bit-field store keeps alias set 0,
- * so it stays behind the loads before it; a plain collision.flags store is scheduled ahead of the moveTo.y load. */
-typedef struct ActorLandingView {
-    int unmodeled_000[4];
-    AlignedVector4 position; /* 0x010 */
-    int unmodeled_020[(0x748 - 0x20) / 4];
-    unsigned short hitFlags : 16; /* 0x748 */
-} ActorLandingView;
-
 void x2_Get_Off_Ladder(void) {
     UwamonoRecord *object = &x2_uwamonoRecords[x2_uwamonoCurrentIndex];
     struct XenoActor *actor = object->body.actor;
-    ActorLandingView *landing = (ActorLandingView *)actor;
     short *exitFrame = &ladderFrame;
 
     ladderFrame = ladderFrame + 1;
     x2_Get_MiddlePoint_Parabora(&object->moveFrom, &object->moveTo, ladderFrame, ladderExitFrames, ladderExitOffset,
                              &actor->position);
     if (ladderFrame >= ladderExitFrames) {
-        unsigned short oldHitFlags = landing->hitFlags;
+        unsigned short oldHitFlags = actor->collision.flags;
 
         actor->position = ladderExitPoint;
         *exitFrame = -1;
         x2_uwamonoLadderState.state = 0;
         actor->position.y = object->moveTo.y;
-        landing->hitFlags = 0x1000 | oldHitFlags;
+        actor->collision.flags = 0x1000 | oldHitFlags;
         x2_XenoActorSetBlendFrames(actor, 4.0f);
         x2_uwamonoSetMotion(x2_uwamonoCurrentIndex, 0, 1.0f);
         x2_XenoActorShiftJoints(actor, -1, 1, 0, 1);

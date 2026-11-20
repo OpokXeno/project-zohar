@@ -455,14 +455,6 @@ typedef union ActorDirectionView {
     Vector4 vector;
 } ActorDirectionView;
 
-/* enepcExMotion stores the loaded resource into XenoActor.rsrc[XAct_Rsrc_5] as a pointer: the store does not order
- * against the int store that follows it, as it would through the shared int array. This one site writes it through a
- * view of the actor. */
-typedef struct ActorResourceView {
-    unsigned char unmodeled_000[0x5EC + XAct_Rsrc_5 * 4];
-    void *resource; /* 0x600: rsrc[XAct_Rsrc_5] */
-} ActorResourceView;
-
 /*
  * Native "motionFace". Returns 0 after sbSlotJumpRequest when VM_PLUGIN_CNT_GET does not
  * report 3 or more. Otherwise looks up vmArgGet's first argument with
@@ -556,7 +548,7 @@ int x2_enepcExMotion(SbThread *call) {
     resourceId = x2_vmArgGet(call, 2);
     x2_GameResLoadID(resourceId, &resource, 0, 0);
     slot = &uwamonoSlotTable[lookupIndex];
-    ((ActorResourceView *)slot->body.actor)->resource = resource;
+    slot->body.actor->rsrc[XAct_Rsrc_5] = resource;
     slot->body.motions->resourceId = resourceId;
     return 1;
 }

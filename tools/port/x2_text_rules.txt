@@ -88,3 +88,4 @@ object x2_text*Tag ident
 object x2_battleResultHeadingStyleText ident
 object x2_battleResultTextSetup ident
 object x2_msgStyleInit ident
+object x2_*Path ident

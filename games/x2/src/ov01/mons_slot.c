@@ -4,17 +4,7 @@
 #include "main/xenoActor.h"
 #include "ov01/unit_cmd.h"
 #include "ov01/mons_slot.h"
-
-/*
- * monsSlotNew zeroes the actor's position through a float array, an alias-0 access that keeps the stores after the
- * slot's pointer store. Making XenoActor.position a union would give main's code alias set 0 too and change
- * uwamonoPlayerUpdate and Get_Off_Ladder, so this one site reaches the position through a view that starts like the
- * actor (struct XenoActor of main/xenoActor.h, +0x10).
- */
-typedef struct MonsActorPositionView {
-    unsigned char unmodeled_00[0x10];
-    Vector4Elements position; /* +0x10 */
-} MonsActorPositionView;
+#include "ov01/data_file_load.h"
 
 #include "shared.h"
 
@@ -77,9 +67,7 @@ struct MonsSlot *x2_monsSlotNew(void) {
     actor = x2_XenoActorAlloc();
     slot->actor = actor;
     stateFlags = actor->drawFlags;
-    /* The float-array view of the position keeps the zeroing stores after the flags load. */
-    ((MonsActorPositionView *)actor)->position.component[0] = ((MonsActorPositionView *)actor)->position.component[1] =
-        ((MonsActorPositionView *)actor)->position.component[2] = 0.0F;
+    actor->position.x = actor->position.y = actor->position.z = 0.0F;
     actor->drawFlags = stateFlags | ACTOR_STATE_HIDDEN;
     return slot;
 }
@@ -96,32 +84,19 @@ void x2_monsSlotRelease(struct MonsSlot *slot) {
 }
 
 /*
- * The stream record (struct DataStreamEntry, ov01/data_file_load.h) as monsSlotCopyParams reads it: the buffers of
- * its first map's pxy and txy files as words, since XenoActor.rsrc is int (the same view as AttachRecord).
- */
-struct StreamBufferWords {
-    unsigned char unmodeled_00[0x10];
-    int model; /* +0x10: the pxy buffer, XenoActor.rsrc[XAct_Rsrc_MDL] */
-    unsigned char unmodeled_14[0x8];
-    int texture; /* +0x1C: the txy buffer, XenoActor.rsrc[XAct_Rsrc_TEX] */
-};
-
-/*
- * monsSlotCopyParams: copies two words of the
- * stream record (+0x10 and +0x1C) into the record's actor at +0x5EC and
- * +0x5F0. Returns 1, or 0 when either argument is null. Caller: ov01StepBindAndShow
+ * monsSlotCopyParams: gives the record's actor the buffers of the model and texture files of
+ * the stream's first map. Returns 1, or 0 when either argument is null. Caller: ov01StepBindAndShow
  * (scene_load.c).
  */
 int x2_monsSlotCopyParams(struct MonsSlot *slot, struct DataStreamEntry *stream) {
-    struct StreamBufferWords *words = (struct StreamBufferWords *)stream;
     struct XenoActor *actor;
 
     if (slot == 0 || stream == 0) {
         return 0;
     }
     actor = slot->actor;
-    actor->rsrc[XAct_Rsrc_MDL] = words->model;
-    actor->rsrc[XAct_Rsrc_TEX] = words->texture;
+    actor->rsrc[XAct_Rsrc_MDL] = stream->maps[0].pxy.buffer;
+    actor->rsrc[XAct_Rsrc_TEX] = stream->maps[0].txy.buffer;
     return 1;
 }
 

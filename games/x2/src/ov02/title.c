@@ -13,12 +13,10 @@
 #include "main/xgl_camera.h"
 #include "main/TiCameraSolver.h"
 #include "main/xenoActor.h"
-#include "gs.h"
 #include "main/xgl_2.h"
 #include "main/xgl_mc_request.h"
 #include "main/game_data.h"
 #include "main/gr_screen.h"
-#include "main/xgl_packet.h"
 #include "main/xgl_thread.h"
 #include "main/nml_model_set.h"
 #include "main/xgl_light.h"
@@ -32,26 +30,36 @@
 #include "main/xgl_studio.h"
 #include "main/get.h"
 #include "main/save_party_init.h"
+#include "x2_frame.h"
+#include "x2_picture.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
 
-/*
- * titleRunScene zeroes the actor's position and rotation through float arrays, an alias-0 access that keeps the
- * zeroing stores ahead of the flags store. Making them unions in struct XenoActor (main/xenoActor.h) would change
- * main's code, so this one site reaches them through a view that starts like the actor.
- */
+/* The title picture: raw pixels of the whole screen, four bytes each. */
+#define TITLE_PICTURE_WIDTH 512
+#define TITLE_PICTURE_HEIGHT 448
+#define TITLE_PICTURE_BYTES (TITLE_PICTURE_WIDTH * TITLE_PICTURE_HEIGHT * 4)
 
-typedef struct TitleActorAxesView {
-    unsigned char unmodeled_000[0x10];
-    AlignedVector4Elements position; /* 0x010 */
-    unsigned char unmodeled_020[0x30];
-    AlignedVector4Elements rotation; /* 0x050 */
-} TitleActorAxesView;
+/* Where the original read the title's three files, one behind the other. The demo scene's
+ * table still counts its records against the address it had there (titleTableReadNotify). */
+#define TITLE_ORIGINAL_FILE_BASE 0x01000000u
 
-/* EE scratchpad RAM. */
-#define SCRATCHPAD_BASE 0x70000000
+/* The window of the menu entries in the object texture: its first block, with a buffer width
+ * of 8 (512 pixels) and 32-bit pixels. One entry is a row of 18 texels, 120 wide. */
+#define TITLE_ENTRY_BASE_BLOCK 0
+#define TITLE_ENTRY_BUFFER_WIDTH 8
+#define TITLE_ENTRY_TEXELS_WIDE 0x780
+#define TITLE_ENTRY_TEXELS_HIGH 0x120
 
-/* Title texture sizes: the object texture is sent in two halves of TITLE_TEXTURE_QWC quadwords. */
-#define TITLE_TEXTURE_QWC 0x7000
-#define TITLE_TEXTURE_HALF_SIZE (TITLE_TEXTURE_QWC * 16)
+/* The drawing origin of the original's vertices, in sixteenths of a pixel, and the corners of
+ * a sprite over the whole picture: from (-0.5, -0.5625) to (511.5, 447.4375). */
+#define TITLE_ORIGIN_X 0x7000
+#define TITLE_ORIGIN_Y 0x7200
+#define TITLE_LEFT 0x6FF8
+#define TITLE_TOP 0x71F7
+#define TITLE_RIGHT 0x8FF8
+#define TITLE_BOTTOM 0x8DF7
+#define TITLE_COLOR_NEUTRAL 0x00808080u
 
 /* The fade level (titleState.fade_level) starts at TITLE_FADE_MAX and drops TITLE_FADE_STEP per frame. */
 #define TITLE_FADE_MAX 128
@@ -62,9 +70,6 @@ typedef struct TitleActorAxesView {
 
 /* Title sound ids: the cursor move and the accept/start press. */
 enum { TITLE_SE_CURSOR_MOVE = 0x1000001, TITLE_SE_ACCEPT = 0x1000002 };
-
-/* Screen height in lines (copyframe's source rectangle). */
-#define TITLE_SCREEN_HEIGHT 448
 
 /* A 16-byte slot of three floats: the title light and camera vectors. */
 typedef struct TitleVec3Slot {
@@ -81,10 +86,12 @@ typedef struct TitleTableState {
     unsigned char list_index;
     unsigned char unmodeled_02;
     unsigned char table_count;
-    union {
-        u32 *words;     /* as read: word 0 the size, then the offsets titleTableReadNotify relocates */
-        void **entries; /* once relocated: the record and resource pointers */
-    } table;
+    /* The table as read: word 0 is its size in bytes, the others are offsets of records and
+     * resources. The original turned them into addresses in place. The port leaves them and
+     * keeps where they count from. */
+    u32 *words;
+    u8 *data;               /* the end of the table rounded up to 64 bytes: entry 0, and the base of the offsets */
+    u32 original_address;   /* where the original had the table */
     TiCameraRecord *record;
     short frame;
     short frame_end;
@@ -114,12 +121,12 @@ extern TitleVec3Slot x2_titleLightVectors[];
 
 /* The title state block at titleState: the fade level halfword sits at +0x10. */
 typedef struct TitleState {
-    u8 *texture;
-    u8 *object_buffer; /* the title object file, read first at 0x01000000: also the texture transfer set */
+    u8 *texture;       /* the title picture as read */
+    u8 *object_buffer; /* the title object file as read: the texture set of the menu entries */
     int selected_group;
     int hdd_stage; /* 0x0C: the HDD mount stage from xglHddMount (-1 none) */
     s16 fade_level;
-    s16 scene_cover; /* alpha of the black cover over the 3D scene (titleSpriteFadePacket) */
+    s16 scene_cover; /* weight of the white cover over the 3D scene, 128 down to 0 */
     s16 field_14;
     unsigned char viewer_timer; /* timer of the hidden viewer mode */
     unsigned char unmodeled_17[0x09];
@@ -132,8 +139,8 @@ static unsigned char titleStateLeadGap[8];
 static TitleState titleState;
 static TitleTableState titleTable;
 
-/* titleFadePacket: u64 words (gs_tag = word 6); the three fade ints sit at byte 0x40 (word 8). */
-extern u64 x2_titleFadePacket[];
+/* The memory of the title's files, for as long as the title runs. */
+static ZmemScope *titleScope;
 
 /* Read-only data of this TU, in address order (before the functions whose switch tables follow it). */
 const char x2_titleMusicPath[16] = "yajima\\M-01.adx";
@@ -147,38 +154,61 @@ int x2_titleGroupMinus2Dummy(void) {
     return 0;
 }
 
+/*
+ * Keeps the picture that is on screen. The original copied the displayed buffer into the draw
+ * buffer and into the work buffer with two transfers inside video memory, so that the picture
+ * stayed visible while the title loaded and could be mixed with the title afterwards. The
+ * render services keep the picture of the frame before in the game target by themselves, so
+ * only the copy for the later mix remains: the capture slot that stands for the work buffer.
+ */
 void x2_copyframe(void) {
-    XglPacket *packet;
-    u64 *scratch;
+    x2_xglRenderCopyDisp2Flip();
+}
 
-    packet = x2_xglPacketGetCurrent();
-    scratch = (u64 *)SCRATCHPAD_BASE;
-    scratch[0] = 0;
-    scratch[1] = 0x51000009;
-    scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
-    scratch[3] = GIF_AD;
-    scratch[4] =
-        (0x80000 | (x2_sRender.vram.display_page << 5)) | ((u64)x2_sRender.vram.draw_page << 37) | ((u64)0x8000 << 36);
-    scratch[5] = GS_BITBLTBUF;
-    scratch[6] = 0;
-    scratch[7] = GS_TRXPOS;
-    scratch[8] = ((u64)TITLE_SCREEN_HEIGHT << 32) | 0x200;
-    scratch[9] = GS_TRXREG;
-    scratch[10] = 2;
-    scratch[11] = GS_TRXDIR;
-    scratch[12] = 0;
-    scratch[13] = GS_TEXFLUSH;
-    scratch[14] =
-        (0x80000 | (x2_sRender.vram.display_page << 5)) | ((u64)x2_sRender.vram.work_buffer_base << 37) | ((u64)0x8000 << 36);
-    scratch[15] = GS_BITBLTBUF;
-    scratch[16] = 2;
-    scratch[17] = GS_TRXDIR;
-    scratch[18] = 0;
-    scratch[19] = GS_TEXFLUSH;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, scratch, 10);
-    sceVif1PkCloseDirectHLCode(packet);
+/* One sprite between two corners given in the original's vertex coordinates, sixteenths of a
+ * pixel from its drawing origin. The texture coordinates are fractions of the texture's size.
+ * Depth 0, as in the original's vertices. */
+static void titleSprite(ZrFrame *frame, int x0, int y0, int x1, int y1, float s0, float t0, float s1, float t1,
+                        u32 rgba) {
+    Zr2dVertex corners[2];
+
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0 - TITLE_ORIGIN_X;
+    corners[0].y = y0 - TITLE_ORIGIN_Y;
+    corners[0].s = s0;
+    corners[0].t = t0;
+    corners[1].x = x1 - TITLE_ORIGIN_X;
+    corners[1].y = y1 - TITLE_ORIGIN_Y;
+    corners[1].s = s1;
+    corners[1].t = t1;
+    corners[0].rgba = corners[1].rgba = rgba;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].fog = corners[1].fog = 255;
+    zr_2d_sprite(frame, corners);
+}
+
+/* The state of a sprite that shows the picture kept by copyframe: the capture as a texture
+ * without alpha, over the whole wide picture. */
+static void titleKeptPictureState(ZrState *state) {
+    zr_state_default(state);
+    state->depth_test = ZR_DEPTH_ALWAYS;
+    state->depth_write = 1;
+    state->mask_write = ZR_MASK_SET;
+    state->texture_function = ZR_TFX_MODULATE;
+    state->texture_alpha = 0;
+    state->filter_linear = 1;
+    state->clamp_u = 1;
+    state->clamp_v = 1;
+    state->texture.kind = ZR_TEXTURE_CAPTURE;
+    state->texture.slot = X2_FRAME_CAPTURE_FLIP;
+}
+
+/* Entry index of the demo scene's table: a record or a resource. Entry 0 is the start of the
+ * data behind the table. */
+static void *titleTableEntry(u32 index) {
+    if (index == 0)
+        return titleTable.data;
+    return titleTable.data + titleTable.words[index];
 }
 
 void x2_titleFrameHookDummy(void) {}
@@ -202,38 +232,41 @@ void x2_titleStartBgm(void) {
  * ready after TITLE_TABLE_MIN_RECORDS records; event 4 resets table_count.
  */
 void x2_titleTableReadNotify(int event, int size, int tag) {
-    u32 *table;
-    u32 *word;
-    u32 base;
-    u32 used_end;
+    u32 *words;
+    u32 entries;
+    u32 pad;
+    u32 index;
     int count;
-    u32 read_end;
 
+    (void)tag;
     switch (event) {
     case 3:
         if (size < TITLE_TABLE_MIN_READ) {
             return;
         }
+        words = titleTable.words;
         if (titleTable.table_count == TITLE_TABLE_UNRELOCATED) {
-            table = titleTable.table.words;
-            base = table[0];
-            used_end = (u32)table + base;
-            base = (u32)table + ((base + 63) & -64);
-            table[0] = base;
-            while ((u32)++table < used_end) {
-                *table += base;
-            }
+            titleTable.data = (u8 *)words + ((words[0] + 63) & ~63u);
             titleTable.table_count = 0;
         }
-        word = titleTable.table.words;
-        read_end = (u32)word + size;
+        /*
+         * Counts the entries whose data has arrived. The original had turned the offsets of
+         * the table into addresses and compared each word with the address of the end of the
+         * read. It did not stop at the end of the table: the words behind it are compared as
+         * they are, against the address the read ended at in the original's memory. The port
+         * stops at the end of what was read.
+         */
+        entries = words[0] >> 2;
+        pad = (u32)(titleTable.data - (u8 *)words);
         count = 0;
-        word++;
-        for (;;) {
-            if (*word > read_end) {
+        for (index = 1; (index + 1) * 4 <= (u32)size; index++) {
+            if (index < entries) {
+                if (pad + words[index] > (u32)size) {
+                    break;
+                }
+            } else if (words[index] > titleTable.original_address + (u32)size) {
                 break;
             }
-            word++;
             count++;
         }
         titleTable.table_count = count;
@@ -270,7 +303,6 @@ void x2_titleRunScene(void) {
     struct XenoActor *actor;
     u8 *cur;
     u8 *entries;
-    void **table;
     u32 head;
     u32 raw;
     u32 key;
@@ -289,7 +321,6 @@ void x2_titleRunScene(void) {
     case TITLE_TABLE_READY: titleTable.table_ready = TITLE_TABLE_BEGIN_LIST; titleTable.list_index = 0;
     case TITLE_TABLE_BEGIN_LIST:
         cur = x2_titleTableLists[titleTable.list_index];
-        table = titleTable.table.entries;
         while (cur == 0 || titleTable.table_count < cur[1]) {
             x2_titleStartBgm();
             titleTable.list_index = 0;
@@ -302,18 +333,18 @@ void x2_titleRunScene(void) {
         x2_XenoActorPoolInitDefault();
         for (n = 0; entries[n] != TITLE_LIST_END; n++) {
         }
-        titleTable.record = table[2 * n + head];
+        titleTable.record = titleTableEntry(2 * n + head);
         titleTable.frame = titleTable.record->frameStart;
         titleTable.frame_end = titleTable.record->frameEnd;
 
         while (1) {
             actor = x2_XenoActorAlloc();
-            ((TitleActorAxesView *)actor)->position.component[0] =
-                ((TitleActorAxesView *)actor)->position.component[1] =
-                    ((TitleActorAxesView *)actor)->position.component[2] = 0.0f;
-            ((TitleActorAxesView *)actor)->rotation.component[0] =
-                ((TitleActorAxesView *)actor)->rotation.component[1] =
-                    ((TitleActorAxesView *)actor)->rotation.component[2] = 0.0f;
+            actor->position.x =
+                actor->position.y =
+                    actor->position.z = 0.0f;
+            actor->rotation.x =
+                actor->rotation.y =
+                    actor->rotation.z = 0.0f;
             actor->drawFlags |= 1;
             key = *cur++;
             raw = key;
@@ -323,27 +354,27 @@ void x2_titleRunScene(void) {
             if (raw == 0xFA) {
                 key = 19;
             }
-            actor->rsrc[XAct_Rsrc_MDL] = (int)table[key];
-            actor->rsrc[XAct_Rsrc_TEX] = (int)table[key + 1];
+            actor->rsrc[XAct_Rsrc_MDL] = titleTableEntry(key);
+            actor->rsrc[XAct_Rsrc_TEX] = titleTableEntry(key + 1);
             if (key == 0) {
                 break;
             }
-            actor->rsrc[XAct_Rsrc_XHR] = (int)table[key + 2];
+            actor->rsrc[XAct_Rsrc_XHR] = titleTableEntry(key + 2);
             for (pos = 0; (entry = entries[pos]) != TITLE_LIST_END; pos++) {
                 if (entry == raw) {
                     key = (head + 2 * pos) & 0xFF;
                     break;
                 }
             }
-            actor->rsrc[XAct_Rsrc_3] = (int)table[key];
-            actor->rsrc[XAct_Rsrc_SlotEntry] = (int)table[key + 1];
+            actor->rsrc[XAct_Rsrc_3] = titleTableEntry(key);
+            actor->rsrc[XAct_Rsrc_SlotEntry] = titleTableEntry(key + 1);
             key = *cur;
-            ((TitleActorAxesView *)actor)->position.component[0] = x2_titleActorPlacements[key].position[0];
-            ((TitleActorAxesView *)actor)->position.component[1] = x2_titleActorPlacements[key].position[1];
-            ((TitleActorAxesView *)actor)->position.component[2] = x2_titleActorPlacements[key].position[2];
-            ((TitleActorAxesView *)actor)->rotation.component[0] = x2_titleActorPlacements[key].rotation[0];
-            ((TitleActorAxesView *)actor)->rotation.component[1] = x2_titleActorPlacements[key].rotation[1];
-            ((TitleActorAxesView *)actor)->rotation.component[2] = x2_titleActorPlacements[key].rotation[2];
+            actor->position.x = x2_titleActorPlacements[key].position[0];
+            actor->position.y = x2_titleActorPlacements[key].position[1];
+            actor->position.z = x2_titleActorPlacements[key].position[2];
+            actor->rotation.x = x2_titleActorPlacements[key].rotation[0];
+            actor->rotation.y = x2_titleActorPlacements[key].rotation[1];
+            actor->rotation.z = x2_titleActorPlacements[key].rotation[2];
             cur++;
             if (titleTable.list_index == 7 && ((key + 250) & 0xFF) < 2) {
                 actor->shadowType = 1;
@@ -441,69 +472,85 @@ void x2_titleRunScene(void) {
     }
 }
 
-extern u64 x2_titleSpriteFadePacket[];
-extern u32 x2_titleTextureSpritePacket[];
-extern u8 x2_titleTextureUploadHeader[];
-extern u32 x2_titleSlotPacket[];
-/* titleFadeOverlayPacket: u64 words (gs_tag = word 6, fade_tag = word 8). */
-extern u64 x2_titleFadeOverlayPacket[];
-
-/* Title per-frame draw callback: the fade overlay, the title sprites and the menu slot sprites. */
+/*
+ * Draws the title over the demo scene. It runs as a draw callback of the font layer, after
+ * the 3D scene, and adds in this order: the cover of the scene, the title picture, the menu
+ * entries and the mix with the picture kept by copyframe.
+ */
 void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
-    XglPacket *packet;
-    u32 *direct_state;
+    ZrFrame *frame = cursor->frame;
+    ZrState state;
+    ZrImage *picture;
+    ZrImage *entries;
+    int entries_width;
+    int entries_height;
     int visible;
-    int group;
     int pos_y;
     int pos_x;
     int width;
     int height;
     int slot;
-    int i;
     int group_index;
-    signed char *slot_ptr;
-    u64 tag_bits;
 
-    tag_bits = 0x64;
-    packet = cursor->packet;
+    (void)argument;
+    if (frame == 0) {
+        return;
+    }
+    /*
+     * The cover of the demo scene: a white sprite over the whole picture, mixed as
+     * (Cs - Cd) * FIX + Cd with FIX the cover value. The depth test always passes.
+     */
     if (titleState.scene_cover > 0) {
-        x2_titleSpriteFadePacket[4] = ((u64)titleState.scene_cover << 32) | tag_bits;
-        sceVif1PkAddDirectDataN(packet, x2_titleSpriteFadePacket, 6);
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_FIXED;
+        state.fixed_alpha = (u8)titleState.scene_cover;
+        state.depth_test = ZR_DEPTH_ALWAYS;
+        state.depth_write = 1;
+        zr_2d_set_state(frame, &state);
+        x2_frame_anchor_set(ZR_ANCHOR_FILL);
+        titleSprite(frame, TITLE_LEFT, TITLE_TOP, TITLE_RIGHT, TITLE_BOTTOM, 0.0f, 0.0f, 0.0f, 0.0f, 0x80FFFFFFu);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
-    if (packet->directCode != 0) {
-        direct_state = packet->directState;
-        if (direct_state != 0) {
-            sceVif1PkCloseDirectHLCode(packet);
-            if (direct_state[0] == 0x51000000) {
-                packet->write_cursor -= 4;
-            }
-        }
+    /*
+     * The title picture. The original sent it to texture memory in two halves and drew each
+     * as a sprite over the upper and the lower 224 lines: the texels with their own alpha,
+     * multiplied by the alpha of the title, mixed as (Cs - Cd) * As + Cd. Each texel lies on
+     * one pixel.
+     */
+    picture = x2_picture_image(titleState.texture, TITLE_PICTURE_WIDTH, TITLE_PICTURE_HEIGHT);
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    if (picture != 0) {
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = picture;
+        zr_2d_set_state(frame, &state);
+        titleSprite(frame, TITLE_LEFT, TITLE_TOP, TITLE_RIGHT, TITLE_BOTTOM, 0.0f, 0.0f, 1.0f, 1.0f,
+                    TITLE_COLOR_NEUTRAL | ((u32)titleState.field_14 << 24));
     }
-    x2_titleTextureSpritePacket[27] = titleState.field_14;
-    sceVif1PkRef(packet, x2_titleTextureUploadHeader, 7, 0, 0, 0);
-    sceVif1PkRef(packet, titleState.texture, TITLE_TEXTURE_QWC, 0, 0x51007000, 0);
-    x2_titleTextureSpritePacket[33] = 0x71F7;
-    x2_titleTextureSpritePacket[41] = 0x7FF7;
-    sceVif1PkCnt(packet, 0);
+    /*
+     * The menu entries, from the object texture: the same mix, with a linear filter. The
+     * entry under the cursor is drawn at its full size, the others smaller.
+     */
+    entries = x2_picture_set_image(titleState.object_buffer, TITLE_ENTRY_BASE_BLOCK, TITLE_ENTRY_BUFFER_WIDTH,
+                                   &entries_width, &entries_height);
     visible = 0;
-    sceVif1PkAddDataN(packet, x2_titleTextureSpritePacket, 0x2C);
-    group_index = 3;
-    sceVif1PkRef(packet, x2_titleTextureUploadHeader, 7, 0, 0, 0);
-    sceVif1PkRef(packet, titleState.texture + TITLE_TEXTURE_HALF_SIZE, TITLE_TEXTURE_QWC, 0, 0x51007000, 0);
-    x2_titleTextureSpritePacket[33] = 0x7FF7;
-    x2_titleTextureSpritePacket[41] = 0x8DF7;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x2_titleTextureSpritePacket, 0x2C);
-    x2_xglPacketTextureTrans((XglTextureTransSet *)titleState.object_buffer);
-    x2_titleSlotPacket[35] = titleState.field_14;
-    slot_ptr = titleState.group_slot;
-    do {
-        if (*slot_ptr != -1) {
+    for (group_index = 0; group_index < 4; group_index++) {
+        if (titleState.group_slot[group_index] != -1) {
             visible++;
         }
-        slot_ptr++;
-        group_index--;
-    } while (group_index >= 0);
+    }
+    if (entries != 0) {
+        state.filter_linear = 1;
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = entries;
+        zr_2d_set_state(frame, &state);
+    }
     for (group_index = 0; group_index < 5; group_index++) {
         pos_x = 0xC4;
         if (visible < 5 && group_index < 4) {
@@ -523,38 +570,66 @@ void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
             break;
         }
         slot = titleState.group_slot[group_index];
-        if (slot != -1) {
-            int slot_offset = slot * 0x120;
-            int x_pos = pos_x * 16 + 0x6FF8;
-            int y_pos = pos_y * 16 + 0x71F7;
+        if (slot != -1 && entries != 0) {
+            int slot_offset = slot * TITLE_ENTRY_TEXELS_HIGH;
+            int x_pos = pos_x * 16 + TITLE_LEFT;
+            int y_pos = pos_y * 16 + TITLE_TOP;
 
-            x2_titleSlotPacket[48] = x_pos + width * 16;
-            x2_titleSlotPacket[45] = slot_offset + 0x120;
-            x2_titleSlotPacket[49] = y_pos + height * 16;
-            x2_titleSlotPacket[37] = slot_offset;
-            x2_titleSlotPacket[40] = x_pos;
-            x2_titleSlotPacket[41] = y_pos;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, x2_titleSlotPacket, 0x34);
+            titleSprite(frame, x_pos, y_pos, x_pos + width * 16, y_pos + height * 16, 0.0f,
+                        (float)slot_offset / (float)(entries_height * 16),
+                        (float)TITLE_ENTRY_TEXELS_WIDE / (float)(entries_width * 16),
+                        (float)(slot_offset + TITLE_ENTRY_TEXELS_HIGH) / (float)(entries_height * 16),
+                        TITLE_COLOR_NEUTRAL | ((u32)titleState.field_14 << 24));
         }
     }
+    /*
+     * The picture kept by copyframe, over the whole frame, mixed as (Cs - Cd) * FIX + Cd with
+     * FIX the fade value: the title appears out of the picture that was shown before it.
+     */
     if (titleState.fade_level > 0) {
-        x2_titleFadeOverlayPacket[8] = ((u64)titleState.fade_level << 32) | tag_bits;
-        x2_titleFadeOverlayPacket[6] = 0x24120000 | (x2_sRender.vram.work_buffer_base << 5) | ((u64)0xC800 << 19);
-        sceVif1PkAddDataN(packet, &x2_titleFadeOverlayPacket, 0x28);
+        x2_frame_layer_begin(ZR_LAYER_POST);
+        titleKeptPictureState(&state);
+        state.blend = ZR_BLEND_FIXED;
+        state.fixed_alpha = (u8)titleState.fade_level;
+        zr_2d_set_state(frame, &state);
+        x2_frame_anchor_set(ZR_ANCHOR_FILL);
+        titleSprite(frame, TITLE_LEFT, TITLE_TOP, TITLE_RIGHT, TITLE_BOTTOM, 0.0f, 0.0f, 1.0f, 1.0f,
+                    TITLE_COLOR_NEUTRAL | 0x80000000u);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+        x2_frame_layer_end();
     }
     return x2_xglFontReloadTexture(cursor, 0);
 }
 
 /* Title fade transition: steps the fade level down until it reaches zero. */
+/* The picture kept by copyframe over the whole frame, its colours multiplied by the three
+ * levels (128 leaves them as they are). No mixing. */
+static void titleDrawKeptPicture(int red, int green, int blue) {
+    ZrFrame *frame = x2_frame_session() != 0 ? x2_frame_current() : 0;
+    ZrState state;
+
+    if (frame == 0) {
+        return;
+    }
+    x2_frame_layer_begin(ZR_LAYER_POST);
+    titleKeptPictureState(&state);
+    zr_2d_set_state(frame, &state);
+    x2_frame_anchor_set(ZR_ANCHOR_FILL);
+    titleSprite(frame, TITLE_LEFT, TITLE_TOP, TITLE_RIGHT, TITLE_BOTTOM, 0.0f, 0.0f, 1.0f, 1.0f,
+                (u32)red | ((u32)green << 8) | ((u32)blue << 16) | 0x80000000u);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
+    x2_frame_layer_end();
+}
+
 void x2_titleFadeTransition(int mode) {
-    XglPacket *packet;
     int full_level;
+    int red;
+    int green;
+    int blue;
 
     titleState.fade_level = TITLE_FADE_MAX;
     full_level = TITLE_FADE_MAX;
     do {
-        packet = x2_xglPacketGetCurrent();
         if (mode == 0) {
             titleState.fade_level -= 16;
         } else {
@@ -563,31 +638,26 @@ void x2_titleFadeTransition(int mode) {
         if (titleState.fade_level < 0) {
             titleState.fade_level = 0;
         }
-        x2_titleFadePacket[6] = 0x24120000 | (x2_sRender.vram.work_buffer_base << 5) | ((u64)0xC800 << 19);
         if (mode == 0) {
-            ((int *)x2_titleFadePacket)[18] = titleState.fade_level;
-            ((int *)x2_titleFadePacket)[17] = titleState.fade_level;
-            ((int *)x2_titleFadePacket)[16] = titleState.fade_level;
+            red = green = blue = titleState.fade_level;
         } else {
             int progress = full_level - titleState.fade_level;
             int scaled = progress * 3;
 
-            ((int *)x2_titleFadePacket)[18] = titleState.fade_level;
-            ((int *)x2_titleFadePacket)[16] = full_level - progress * 2;
-            if (((int *)x2_titleFadePacket)[16] < 0) {
-                ((int *)x2_titleFadePacket)[16] = 0;
+            blue = titleState.fade_level;
+            red = full_level - progress * 2;
+            if (red < 0) {
+                red = 0;
             }
-            ((int *)x2_titleFadePacket)[17] = full_level - scaled / 2;
-            if (((int *)x2_titleFadePacket)[17] < 0) {
-                ((int *)x2_titleFadePacket)[17] = 0;
+            green = full_level - scaled / 2;
+            if (green < 0) {
+                green = 0;
             }
         }
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, &x2_titleFadePacket, 0x24);
+        titleDrawKeptPicture(red, green, blue);
         x2_xglSleep();
         if (titleState.fade_level == 0) {
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, &x2_titleFadePacket, 0x24);
+            titleDrawKeptPicture(red, green, blue);
             x2_xglSleep();
         }
     } while (titleState.fade_level > 0);
@@ -614,8 +684,11 @@ extern const char x2_titleDisc2Path[];
 
 /* The title screen: loads the title assets, then runs the menu until it returns where to go next
  * (TITLE_SELECT_ in main/control_entry.h). */
-unsigned int x2_Title(void) {
+static unsigned int titleRun(void) {
     int save_found[3];
+    int object_size;
+    int picture_size;
+    int scene_size;
     TitleMcStatus mc_status;
     McRequestParam mc_request;
     struct HddExistRequest hdd_request;
@@ -644,32 +717,65 @@ unsigned int x2_Title(void) {
     save_found[2] = x2_xglHddMcExist(&hdd_request);
     x2_xglFontLoad(1, CD_NOTIFY_DUMMY);
 
+    /*
+     * Waits for a disc and takes its title picture. The original asked the drive again and
+     * again, and knew only the two retail discs. The port has the converted discs: with both
+     * of them the title is the first disc's, and while there is none a frame passes between
+     * two checks.
+     */
     for (;;) {
         disc = x2_xglCdDiskCheck();
-        if (disc == 1) {
+        if (disc == CD_DISC_FLAG_ARC10 || disc == CD_DISC_FLAGS_DUAL_LAYER) {
             path = x2_titleDisc1Path;
             break;
         }
-        if (disc == 2) {
+        if (disc == CD_DISC_FLAG_ARC20) {
             path = x2_titleDisc2Path;
             break;
         }
+        x2_xglSleep();
     }
 
-    titleState.object_buffer = (u8 *)0x01000000;
-    size = x2_xglCdGetFileSize(x2_titleObjectPathPointer);
+    /*
+     * The three files of the title. The original read them one behind the other from the
+     * start of the resource memory, each rounded up to 64 bytes. The port takes a block for
+     * each, and the title picture is always given the room of a whole picture.
+     */
+    object_size = x2_xglCdGetFileSize(x2_titleObjectPathPointer);
+    picture_size = x2_xglCdGetFileSize(path);
+    scene_size = x2_xglCdGetFileSize(x2_titleBg2Path);
+    size = picture_size > TITLE_PICTURE_BYTES ? picture_size : TITLE_PICTURE_BYTES;
+    titleState.object_buffer = zmem_alloc(titleScope, (size_t)((object_size + 2047) & ~2047), 64, "title objects");
+    titleState.texture = zmem_alloc(titleScope, (size_t)((size + 2047) & ~2047), 64, "title picture");
+    titleTable.words = zmem_alloc(titleScope, (size_t)((scene_size + 2047) & ~2047), 64, "title scene");
+    if (titleState.object_buffer == 0 || titleState.texture == 0 || titleTable.words == 0 || object_size <= 0 ||
+        picture_size <= 0 || scene_size < TITLE_TABLE_MIN_READ) {
+        return 0;
+    }
+    memset(titleState.texture, 0, TITLE_PICTURE_BYTES);
+    memset(titleTable.words, 0, TITLE_TABLE_MIN_READ);
     x2_xglCdReadFile(x2_titleObjectPathPointer, titleState.object_buffer, 1, CD_NOTIFY_DUMMY);
-    titleState.texture = titleState.object_buffer + ((size + 63) & -64);
-    size = x2_xglCdGetFileSize(path);
     x2_xglCdReadFile(path, titleState.texture, 1, CD_NOTIFY_DUMMY);
     titleTable.table_count = TITLE_TABLE_UNRELOCATED;
-    titleTable.table.words = (u32 *)((u32)titleState.texture + ((size + 63) & -64));
+    titleTable.data = 0;
+    titleTable.original_address = TITLE_ORIGINAL_FILE_BASE + (((u32)object_size + 63) & ~63u) +
+                                  (((u32)picture_size + 63) & ~63u);
 
     do {
         ((TitleMcWord *)&mc_status)->word = x2_xglMcMain();
         x2_xglSleep();
     } while (x2_xglCdServiceIfPending() != 0 || mc_status.status == 255 || mc_status.status == 128 ||
              mc_status.detail == 255 || mc_status.detail == 128);
+
+    /* The two files are in memory: the pictures the title draws from them. */
+    x2_picture_set_load(titleState.object_buffer, x2_titleObjectPathPointer);
+    {
+        ZrImage *picture = x2_picture_image(titleState.texture, TITLE_PICTURE_WIDTH, TITLE_PICTURE_HEIGHT);
+
+        if (picture != 0) {
+            zr_image_update(picture, titleState.texture);
+        }
+    }
 
     if (save_found[0] > 0 || save_found[1] > 0 || save_found[2] > 0) {
         titleState.selected_group = 1;
@@ -703,7 +809,7 @@ unsigned int x2_Title(void) {
     x2_soundSlotStop(0);
     x2_soundSlotStop(1);
     x2_titleStartBgm();
-    x2_xglCdReadFile(x2_titleBg2Path, titleTable.table.words, 1, x2_titleTableReadNotify);
+    x2_xglCdReadFile(x2_titleBg2Path, titleTable.words, 1, x2_titleTableReadNotify);
     x2_xglRenderVSyncInterval = 3;
     x2_copyframe();
     titleState.fade_level = TITLE_FADE_MAX;
@@ -877,38 +983,33 @@ TitleVec3Slot x2_titleLightVectors[8] = {{0.8f, 0.8f, 0.8f},    {0.5f, 0.5f, 0.5
 Vector4 x2_titleLightDirection = {0.0f, 0.0f, 1.0f, 1.0f};
 Vector4 x2_titleFogColor = {178.5f, 186.15001f, 255.0f, 0.0f};
 float x2_titleFogDistances[4] = {0.0f, 3e+01f, 0.3f, 0.39f};
-u64 x2_titleSpriteFadePacket[12] = {0x5023400000008001ULL, 0x00000000000551EEULL, 0x0000000000030000ULL,
-                                 0x0000000000000047ULL, 0x0000000000000000ULL, 0x0000000000000042ULL,
-                                 0x000000FF000000FFULL, 0x00000080000000FFULL, 0x000071F700006FF8ULL,
-                                 0x0000000000000000ULL, 0x00008DF700008FF8ULL, 0x0000000000000000ULL};
-u32 x2_titleTextureSpritePacket[44] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5000000A, 0x00008001, 0x90AB4000, 0x3531E6EE, 0x00000005, 0x00000000,
-    0x00000000, 0x0000003F, 0x00000000, 0x00030000, 0x00000000, 0x00000047, 0x00000000, 0x64023800, 0x00000006,
-    0x00000006, 0x00000000, 0x00000044, 0x00000080, 0x00000042, 0x00000000, 0x00000080, 0x00000080, 0x00000080,
-    0x00000080, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00006FF8, 0x000071F7, 0x00000000, 0x00000000,
-    0x00002000, 0x00000E00, 0x00000000, 0x00000000, 0x00008FF8, 0x00008DF7, 0x00000000, 0x00000000};
-u8 x2_titleTextureUploadHeader[112] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x51, 0x04, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x10, 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38,
-    0x08, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x51,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0xE0, 0x00, 0x00, 0x00, 0x52, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-u32 x2_titleSlotPacket[52] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5000000C, 0x00008001, 0xB0AB4000, 0x31EEEEEE, 0x00000535, 0x00000000,
-    0x00000000, 0x0000003F, 0x00000000, 0x00000005, 0x00000000, 0x00000008, 0x00000000, 0x00000060, 0x00000000,
-    0x00000014, 0x00000000, 0x00030000, 0x00000000, 0x00000047, 0x00000000, 0x64023800, 0x00000006, 0x00000006,
-    0x00000000, 0x00000044, 0x00000080, 0x00000042, 0x00000000, 0x00000080, 0x00000080, 0x00000080, 0x00000080,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00006FF8, 0x000081F7, 0x00000000, 0x00000000, 0x00000780,
-    0x00000480, 0x00000000, 0x00000000, 0x00007778, 0x00007677, 0x00000000, 0x00000000};
-u64 x2_titleFadeOverlayPacket[20] = {
-    0x0000000000000000ULL, 0x5000000900000000ULL, 0x80AB400000008001ULL, 0x0000000053531E6EULL, 0x0000000000030000ULL,
-    0x0000000000000047ULL, 0x0000000000000000ULL, 0x0000000000000006ULL, 0x0000000000000000ULL, 0x0000000000000042ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x000071F700006FF8ULL,
-    0x0000000000000000ULL, 0x00001C0000002000ULL, 0x0000000000000000ULL, 0x00008DF700008FF8ULL, 0x0000000000000000ULL};
-u64 x2_titleFadePacket[18] = {0x0000000000000000ULL, 0x5000000800000000ULL, 0x708B400000008001ULL, 0x000000000535316EULL,
-                           0x0000000000030000ULL, 0x0000000000000047ULL, 0x0000000000000000ULL, 0x0000000000000006ULL,
-                           0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
-                           0x000071F700006FF8ULL, 0x0000000000000000ULL, 0x00001C0000002000ULL, 0x0000000000000000ULL,
-                           0x00008DF700008FF8ULL, 0x0000000000000000ULL};
 const char *x2_titleObjectPathPointer = x2_titleObjectTexturePath;
+
+/*
+ * The title screen. The memory of its files and the pictures made from them last until the
+ * title returns: the original left them in the resource memory, which the next screen took
+ * over from its start.
+ */
+unsigned int x2_Title(void) {
+    unsigned int selection;
+
+    titleScope = zmem_scope_open(ZMEM_SCREEN, "x2 title");
+    selection = titleRun();
+    x2_xglCdReadCancel(0);
+    x2_XenoActorPoolInitDefault();
+    titleTable.table_ready = TITLE_TABLE_IDLE;
+    if (titleState.object_buffer != 0) {
+        x2_picture_set_release(titleState.object_buffer);
+    }
+    if (titleState.texture != 0) {
+        x2_picture_release(titleState.texture);
+    }
+    titleState.object_buffer = 0;
+    titleState.texture = 0;
+    titleTable.words = 0;
+    titleTable.data = 0;
+    titleTable.record = 0;
+    zmem_scope_close(titleScope);
+    titleScope = 0;
+    return selection;
+}

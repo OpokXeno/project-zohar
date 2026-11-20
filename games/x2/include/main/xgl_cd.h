@@ -125,6 +125,12 @@ void x2_xglCdControlThread(void);
 void x2_xglCdLoadOverlay(int overlay);
 int x2_xglCdServiceIfPending(void);
 /* The disc's archive flags, 0 with no disc, or a negative value while it cannot be used. */
+/* What xglCdDiskCheck returns: the story archives a disc holds (one flag for each retail disc),
+ * the value of a disc that holds everything, or a negative code while no usable disc is ready. */
+#define CD_DISC_FLAG_ARC10 1
+#define CD_DISC_FLAG_ARC20 2
+#define CD_DISC_FLAGS_DUAL_LAYER 0x7f
+#define CD_CHECK_UNSUPPORTED (-1)
 int x2_xglCdDiskCheck(void);
 /* The stream-service flag; nonzero while a stream is being serviced. */
 signed char x2_xglCdGetServicePending(void);

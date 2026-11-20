@@ -116,3 +116,4 @@ src/main/xgl_2.c
 src/main/xgl_font.c
 src/main/xgl_jpeg.c
 src/ov02/logo.c
+src/ov02/title.c
