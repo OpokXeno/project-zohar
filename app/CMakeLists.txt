@@ -62,6 +62,11 @@ foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
         target_link_libraries(zohar PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
     endif()
 endforeach()
+foreach(_unit port main ov01 ov02)
+    if(TARGET zohar_x2_${_unit})
+        target_link_libraries(zohar PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
+    endif()
+endforeach()
 # The interface language files go beside the program, in the folder where it looks for them.
 add_custom_command(TARGET zohar POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/lang $<TARGET_FILE_DIR:zohar>/lang

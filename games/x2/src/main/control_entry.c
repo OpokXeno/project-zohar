@@ -7,124 +7,89 @@
 #include "main/movie_player.h"
 #include "main/se_bank_load.h"
 #include "main/sound_driver.h"
-#include "main/xgl_dma_handler.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_menu.h"
 #include "main/xgl_task.h"
 #include "main/xgl_pad.h"
-#include "main/xgl_dma.h"
 #include "main/control_entry.h"
 #include "main/xgl_font.h"
+#include "main/game_data.h"
 #include "ov02/logo.h"
 #include "ov02/boot_display.h"
 #include "ov02/title.h"
-#include "main/xgl_packet.h"
-
 #include "main/xgl_2.h"
-/* First address of the work heap WorkEnd tracks. */
-#define WORK_HEAP_START 0xB00000
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
 
-/* sceCdMmode media: DVD. */
-#define SCECdDVD 2
+/* The work area that WorkEnd tracks. On the console it began at a fixed address and had
+ * 1 MiB, up to the two packet buffers of 2 MiB each. A loader that wrote past its end wrote
+ * into those buffers without harm, so the port's work area has that much room behind it. */
+#define WORK_AREA_SIZE 0x100000
+#define WORK_AREA_OVERRUN_SIZE 0x400000
 
-/* Packet buffer of xglPacketInit: base, size and rate. */
-#define PACKET_BUFFER_BASE 0xC00000
-#define PACKET_BUFFER_SIZE 0x400000
-#define PACKET_RATE 50.0f
+/* The overlay of the play session: the battle program and the script machine. */
+#define OVERLAY_SESSION 1
 
-extern const char x2_iopRebootImagePath[];
-extern char x2_sio2manModuleName[];
-extern char x2_mcmanModuleName[];
-extern char x2_mcservModuleName[];
-extern char x2_padmanModuleName[];
-extern char x2_cdvdstmModuleName[];
-extern char x2_libsdModuleName[];
-extern const char x2_adxiModuleName[];
-extern const char x2_adxiModuleArgs[];
-extern const char x2_korgModuleName[];
-extern const char x2_korgModuleArgs[];
+/* Sound bank slot and start address (in sound memory) of the system sound effects. */
+#define SYSTEM_SE_SLOT 1
+#define SYSTEM_SE_ADDRESS 0x5000
 
-/* SCE SDK entry points that bring up the IOP and its file system. */
-void sceSifInitRpc(unsigned int mode);
-int sceCdInit(int init_mode);
-int sceSifRebootIop(const char *image);
-int sceSifSyncIop(void);
-int sceSifInitIopHeap(void);
-int sceSifLoadFileReset(void);
-int sceCdMmode(int media);
-int sceFsReset(void);
+extern int x2_mainParamArgc;
+extern char **x2_mainParamArgv;
+extern const char x2_soundEffectBankName[];
+
+/* The scope that owns the work area for the whole session. */
+static ZmemScope *sWorkScope;
+/* The end of the console's work area, where its packet buffers began. */
+static u8 *sWorkLimit;
+
+/* Bytes of the work area in use, counted from its start, for the port's debug panels. More
+ * than WORK_AREA_SIZE means that the console would have written into its packet buffers. */
+size_t x2_work_area_used(void) {
+    if (sWorkLimit == 0 || x2_WorkEnd == 0)
+        return 0;
+    return (size_t)(x2_WorkEnd - (sWorkLimit - WORK_AREA_SIZE));
+}
 
 /*
- * Reboots the IOP with IOPRP271, loads the SIF/CD/memory-card/pad/sound IOP
- * modules (XS2 adds cdvdstm, the CRI ADX driver and the KORG VAG driver and
- * drops XS1's ssd/rssd), then initialises every xgl subsystem.
+ * Takes the work area and initialises every module of the system library. The original
+ * first restarted the console's second processor and loaded its program modules (pads,
+ * memory cards, disc streaming and the two sound drivers). The port has none of them.
  */
 void x2_InitializeSystem(void) {
-    sceSifInitRpc(0);
-    sceCdInit(0);
-    while (sceSifRebootIop(x2_iopRebootImagePath) == 0) {
+    if (sWorkScope == 0) {
+        sWorkScope = zmem_scope_open(ZMEM_SESSION, "x2 work area");
+        x2_WorkEnd = zmem_alloc(sWorkScope, WORK_AREA_SIZE + WORK_AREA_OVERRUN_SIZE, 64, "work area");
+        if (x2_WorkEnd == 0) {
+            zlog_write(zlog_channel("x2"), ZLOG_ERROR, "no memory for the work area of %d bytes",
+                       WORK_AREA_SIZE + WORK_AREA_OVERRUN_SIZE);
+        }
+        sWorkLimit = x2_WorkEnd != 0 ? x2_WorkEnd + WORK_AREA_SIZE : 0;
     }
-    while (sceSifSyncIop() == 0) {
-    }
-    sceSifInitRpc(0);
-    sceSifInitIopHeap();
-    sceSifLoadFileReset();
-    sceCdInit(0);
-    sceCdMmode(SCECdDVD);
-    sceFsReset();
-    x2_xglCdSifLoadModule(x2_sio2manModuleName, 0);
-    x2_xglCdSifLoadModule(x2_mcmanModuleName, 0);
-    x2_xglCdSifLoadModule(x2_mcservModuleName, 0);
-    x2_xglCdSifLoadModule(x2_padmanModuleName, 0);
-    x2_xglCdSifLoadModule(x2_cdvdstmModuleName, 0);
-    x2_xglCdSifLoadModule(x2_libsdModuleName, 0);
-    x2_xglCdSifLoadModule(x2_adxiModuleName, x2_adxiModuleArgs);
-    x2_xglCdSifLoadModule(x2_korgModuleName, x2_korgModuleArgs);
-    x2_WorkEnd = (u8 *)WORK_HEAP_START;
     x2_xglCdInitial();
     x2_soundDriverInit();
     x2_xglPadInitial();
     x2_xglMcInitial();
     x2_xglTaskInitial(0, 0, 0);
-    x2_xglDmaInitial();
-    x2_xglIntrInit();
     x2_xglGeometryInit();
-    x2_xglPacketInit(PACKET_BUFFER_BASE, PACKET_BUFFER_SIZE, PACKET_RATE);
     x2_xglRenderInit();
     x2_xglFontInitial();
     x2_xglMovieInit();
     x2_xglMenuInitial();
 }
 
-/* ov02 (the title overlay): an empty function, the logo screen and the title screen. */
-
-extern int x2_mainParamArgc;
-extern char **x2_mainParamArgv;
-extern const char x2_soundEffectBankName[];
-
-/* Title's result: the low 24 bits are the entry address of the chosen screen, the top byte its overlay. */
-#define TITLE_ENTRY_MASK 0xFFFFFF
-#define TITLE_OVERLAY_SHIFT 24
-
-/* Sound-bank slot and start address (in sound memory) of the system sound effects. */
-#define SYSTEM_SE_SLOT 1
-#define SYSTEM_SE_ADDRESS 0x5000
-
 /*
- * Entry point: stores argc and argv in mainParamArgc and mainParamArgv, runs
- * InitializeSystem and the device, render and studio setup, loads the system
- * sound effects, shows the boot logo, then repeatedly runs the ov02 title
- * screen: while it returns 0 or its own entry address it reloads ov02 and
- * calls it again; otherwise the low 24 bits are the chosen screen's entry
- * address and the top byte is the overlay to load before jumping to it.
- * Never returns.
+ * Entry point: stores argc and argv, initialises the system, runs one frame by hand with
+ * the studio set up between its steps, loads the system sound effects, shows the logos and
+ * then runs the title screen again and again. What the title returns says where to go
+ * (TITLE_SELECT_ in main/control_entry.h): nowhere, to the logo slides or into the play
+ * session, each in its overlay. Never returns.
  *
- * The compiler emits the call to __main (running static/global constructors)
- * at entry to any function literally named main, as in XS1.
+ * The original title returned the address of the chosen screen in the low 24 bits of a word
+ * and its overlay in the top byte.
  */
-int main(int argc, char **argv) {
+int x2_main(int argc, char **argv) {
     unsigned int selection;
-    unsigned int (*entry)(void);
 
     x2_mainParamArgc = argc;
     x2_mainParamArgv = argv;
@@ -144,39 +109,19 @@ int main(int argc, char **argv) {
     for (;;) {
         x2_xglCdLoadOverlay(OVERLAY_TITLE);
         selection = x2_Title();
-        if (selection == 0) {
-            continue;
+        switch (selection) {
+        case TITLE_SELECT_LOGO_SLIDES:
+            x2_xglCdLoadOverlay(OVERLAY_TITLE);
+            x2_logoShowSlides();
+            break;
+        case TITLE_SELECT_GAME:
+            x2_xglCdLoadOverlay(OVERLAY_SESSION);
+            x2_Game();
+            break;
+        default: break;
         }
-        entry = (unsigned int (*)(void))(selection & TITLE_ENTRY_MASK);
-        if (entry == x2_Title) {
-            continue;
-        }
-        x2_xglCdLoadOverlay(selection >> TITLE_OVERLAY_SHIFT);
-        entry();
     }
 }
-
-const char x2_iopRebootImagePath[32] = "cdrom0:\\IOP\\IOPRP271.IMG;1";
-
-const char x2_adxiModuleName[16] = "cri_adxi";
-
-const char x2_adxiModuleArgs[16] = "spucore=1";
-
-const char x2_korgModuleName[16] = "korgivag";
-
-const char x2_korgModuleArgs[48] = "vag=256\000key=256\000prg=64\000sbf=128\000seq=64\000ply=16";
-
-char x2_sio2manModuleName[8] = "sio2man";
-
-char x2_mcmanModuleName[8] = "mcman";
-
-char x2_mcservModuleName[8] = "mcserv";
-
-char x2_padmanModuleName[8] = "padman";
-
-char x2_cdvdstmModuleName[8] = "cdvdstm";
-
-char x2_libsdModuleName[8] = "libsd";
 
 const char x2_soundEffectBankName[8] = "SYS_SE";
 

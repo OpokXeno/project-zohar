@@ -11,6 +11,9 @@
 /* Capture slot that stands for the original's flip buffer, the third picture buffer that
  * kept a finished picture for cross-fades. */
 #define X2_FRAME_CAPTURE_FLIP 0
+/* Capture slot for a copy of the picture that an effect reads while it draws over it. */
+#define X2_FRAME_CAPTURE_WORK 1
+
 /* The session the frame code draws for: the one given to x2_frame_session_set, or else the
  * running module's session. */
 const ZGameRunArgs *x2_frame_session(void);

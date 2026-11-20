@@ -50,8 +50,8 @@ int x2_effectPosGetCount(void) {
 
 /* Name of the empty unit: the string "NULL" of choice_menu.c (nullUnitName), read by data_record_get.c as
  * batUnitNullName. */
-extern char nullUnitName[];
-char *x2_batUnitNullName = nullUnitName;
+char x2_nullUnitName[8] = "NULL";
+char *x2_batUnitNullName = x2_nullUnitName;
 
 /* Model file ids by unit key: party members with UNIT_EFFECT_FILE_SWAP (key - UNIT_KEY_PARTY_FIRST, 0 for none),
  * the large units (key - UNIT_KEY_LARGE_FIRST) and the other data ids (key - UNIT_KEY_OTHER_FIRST). */

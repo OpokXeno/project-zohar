@@ -607,15 +607,13 @@ typedef union TitleMcWord {
     TitleMcStatus pair;
 } TitleMcWord;
 
-#define ONE_OVERLAY 0x01000000
-#define TWO_OVERLAY 0x02000000
 extern const char *x2_titleObjectPathPointer;
 extern const char x2_titleBg2Path[];
 extern const char x2_titleDisc1Path[];
 extern const char x2_titleDisc2Path[];
 
-/* The title screen: loads the title assets, then runs the menu until it returns the next overlay number plus entry
- * address (ONE_OVERLAY + Game, TWO_OVERLAY + logoShowSlides, ...). */
+/* The title screen: loads the title assets, then runs the menu until it returns where to go next
+ * (TITLE_SELECT_ in main/control_entry.h). */
 unsigned int x2_Title(void) {
     int save_found[3];
     TitleMcStatus mc_status;
@@ -777,7 +775,7 @@ unsigned int x2_Title(void) {
     }
     switch (titleState.selected_group) {
     case -2: return x2_titleGroupMinus2Dummy();
-    case -1: return TWO_OVERLAY + (int)x2_logoShowSlides;
+    case -1: return TITLE_SELECT_LOGO_SLIDES;
     case 0:
     case 1:
     case 2:
@@ -792,14 +790,14 @@ unsigned int x2_Title(void) {
             }
             x2_gameWork.nextMap = 7001;
             x2_gameWork.loadStage = 0;
-            return ONE_OVERLAY + (int)x2_Game;
+            return TITLE_SELECT_GAME;
         case 1:
             x2_TitleGameInit();
             x2_titleFadeTransition(0);
             result = x2_MenuFileMain(1);
             if (result == 1) {
                 x2_gameWork.loadStage = result;
-                return ONE_OVERLAY + (int)x2_Game;
+                return TITLE_SELECT_GAME;
             }
             return 0;
         case 2:
@@ -817,7 +815,7 @@ unsigned int x2_Title(void) {
         x2_TitleGameInit();
         x2_gameWork.nextMap = 10;
         x2_gameWork.loadStage = 0;
-        return ONE_OVERLAY + (int)x2_Game;
+        return TITLE_SELECT_GAME;
     default: return 0;
     }
 }

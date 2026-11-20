@@ -448,6 +448,54 @@ static void xglRenderGlobalFade(void) {
 }
 
 /*
+ * Scan line interpolation of mode 2: the picture as drawn so far is drawn over itself one
+ * line higher, mixed half and half, which softens the edges between lines. The original
+ * added one sprite to the frame's packet list: the picture being drawn as its texture, 512 by
+ * 448 texels with bilinear filtering, clamped to the picture, from (-0.5, -0.5625) to
+ * (511.5, 447.4375) with the texture one line lower, mixed as (Cs - Cd) * FIX + Cd with FIX
+ * 0x40, the depth test always passing and no depth written. The picture is copied into a
+ * capture slot first, because a target of the render services cannot be read while it is
+ * drawn into.
+ */
+#define RENDER_INTERP_FIX 0x40
+#define RENDER_INTERP_NEUTRAL 0x80808080u
+
+static void xglRenderScanLineInterpolate(void) {
+    ZrFrame *frame = x2_frame_current();
+    ZrState state;
+    ZrFxRect rect;
+
+    if (frame == 0)
+        return;
+    zr_target_capture(frame, X2_FRAME_CAPTURE_WORK);
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = RENDER_INTERP_FIX;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 0;
+    state.mask_write = ZR_MASK_FROM_ALPHA;
+    state.texture_alpha = 1;
+    state.filter_linear = 1;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    /* Corners with four fraction bits. */
+    rect.x0 = -8;
+    rect.y0 = -9;
+    rect.x1 = ZR_GAME_WIDTH * 16 - 8;
+    rect.y1 = RENDER_HEIGHT * 16 - 9;
+    rect.u0 = 0.0f;
+    rect.u1 = 1.0f;
+    rect.v0 = 1.0f / RENDER_HEIGHT;
+    rect.v1 = (RENDER_HEIGHT + 1.0f) / RENDER_HEIGHT;
+    rect.rgba = RENDER_INTERP_NEUTRAL;
+    rect.z = 0;
+    /* The picture drawn over itself, interface included. */
+    zr_frame_layer_begin(frame, ZR_LAYER_POST);
+    zr_fx_draw_capture_rects(frame, X2_FRAME_CAPTURE_WORK, &state, &rect, 1);
+    zr_frame_layer_end(frame);
+}
+
+/*
  * Per-frame render step: the effects, the models, the frame hook of the screen effects, the
  * final packet callbacks, the fonts and the global fade, then the wait on the frame clock,
  * the buffer exchange and the hand-over of the frame. Scene passes are skipped while the
@@ -473,7 +521,7 @@ static void xglRenderMove(void) {
     if (RENDER_SCENE_DISABLED == 0)
         xglRenderGlobalFade();
     if (x2_ScanLineInterpolate == SCANLINE_INTERP_PACKET && RENDER_SCENE_DISABLED == 0)
-        x2_xglPacketInterpolate();
+        xglRenderScanLineInterpolate();
     x2_xglRenderFrameEndFlushEIrq();
     xglRenderSyncMove();
     x2_xglRenderMoveCount++;

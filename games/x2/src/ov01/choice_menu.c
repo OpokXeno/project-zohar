@@ -1154,4 +1154,6 @@ int x2_statBitValues[64] = {
     42, 43, 0,  0,  44, 45, 46, 47, 48, 0,  0,  0,  49, 50, 51, 52, 53, 54, 0,  0,
 };
 
-static const char nullUnitName[8] = "NULL";
+/* The name of the empty unit, defined in effect_pos.c. */
+extern char x2_nullUnitName[8];
+#define nullUnitName x2_nullUnitName

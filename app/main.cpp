@@ -7,6 +7,7 @@
 #include "ui_strings.h"
 
 #include "x1_module.h"
+#include "x2_module.h"
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
 #include "zohar/zi.h"
@@ -19,7 +20,7 @@
 #include <cstring>
 
 const std::vector<const ZGameModule *> &app_games() {
-    static const std::vector<const ZGameModule *> games = {&x1_game_module};
+    static const std::vector<const ZGameModule *> games = {&x1_game_module, &x2_game_module};
     return games;
 }
 
