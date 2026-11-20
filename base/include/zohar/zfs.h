@@ -138,6 +138,10 @@ void zfs_job_release(ZfsJob *job);                  /* waits for the worker to l
 /* Twin lookup by content key. The data stays valid until zfs_twin_release. */
 int zfs_twin_open(ZfsSystem *fs, const uint8_t key[16], const void **data, size_t *size);
 void zfs_twin_release(ZfsSystem *fs, const void *data);
+/* The content key of an asset whose span is all the given bytes: XXH3-128 in its canonical
+ * form, as the converters compute it. For code that holds an asset in memory and looks for
+ * its twin. */
+void zfs_content_key(const void *data, size_t size, uint8_t key[16]);
 
 ZOHAR_EXTERN_C_END
 

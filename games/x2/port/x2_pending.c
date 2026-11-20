@@ -14,6 +14,8 @@
 #include "main/save_screen.h"
 #include "main/sound_driver.h"
 #include "main/xenoActor.h"
+#include "x2_models.h"
+#include "zohar/zlog.h"
 #include "main/xgl_hdd.h"
 #include "main/ysegf.h"
 #include "ov02/title_hdd_install.h"
@@ -123,7 +125,11 @@ X2_PENDING struct XenoActor *x2_XenoActorAlloc(void) {
 }
 X2_PENDING int x2_XenoActorAllocMatrices(struct XenoActor *actor) {
     ZDBG_STAND_IN();
-    (void)actor;
+    /* Until the actors are ported: the twins of the actor's two files are looked for, so
+     * that a run shows in its log whether the render pack has them. */
+    if (x2_model_twin(actor->rsrc[XAct_Rsrc_MDL]) != 0 && x2_texture_set_twin(actor->rsrc[XAct_Rsrc_TEX], 0) != 0)
+        zlog_write(zlog_channel("x2.models"), ZLOG_INFO, "twins found for the model '%.32s'",
+                   (const char *)actor->rsrc[XAct_Rsrc_MDL] + 0x10);
     return 0;
 }
 X2_PENDING void x2_XenoActorSetMode(struct XenoActor *actor, int mode) {

@@ -1,0 +1,183 @@
+/* The twins of the models and texture files the game holds in memory, see x2_models.h. */
+#include "x2_models.h"
+
+#include "x2_files.h"
+#include "x2_frame.h"
+#include "zohar/zfs.h"
+#include "zohar/zlog.h"
+
+#include <string.h>
+
+#define MODEL_SLOTS 256
+#define SET_SLOTS 512
+#define KEY_BYTES 16
+/* The parts of the two headers that say what a file is: a model's first 0x100 bytes, a
+ * texture file's 0x90. An address that holds other bytes than before holds another file. */
+#define MODEL_HEADER_BYTES 0x100
+#define MODEL_SIZE_OFFSET 0x0c
+#define TEXTURE_HEADER_BYTES 0x90
+#define TEXTURE_SIZE_OFFSET 0x08
+#define TEXTURE_SET_SLOTS 32
+
+typedef struct ModelSlot {
+    const void *address;
+    unsigned char header[KEY_BYTES]; /* the content key of the header */
+    ZrModel *model;                  /* null: looked for and not found */
+    ZrContext *context;
+} ModelSlot;
+
+typedef struct SetSlot {
+    const void *address;
+    unsigned int set;
+    unsigned char header[KEY_BYTES];
+    ZrTextureSet *textures;
+    ZrContext *context;
+} SetSlot;
+
+static ModelSlot models[MODEL_SLOTS];
+static SetSlot sets[SET_SLOTS];
+
+static int log_channel(void) {
+    static int channel = -1;
+    if (channel < 0)
+        channel = zlog_channel("x2.models");
+    return channel;
+}
+
+static ZrContext *render_context(void) {
+    const ZGameRunArgs *session = x2_frame_session();
+    return session ? session->render : 0;
+}
+
+static unsigned int get_u32(const unsigned char *p) {
+    return p[0] | (unsigned int)p[1] << 8 | (unsigned int)p[2] << 16 | (unsigned int)p[3] << 24;
+}
+
+static void close_model(ModelSlot *slot) {
+    /* A twin of a context that was destroyed went with it. */
+    if (slot->model && slot->context == render_context())
+        zr_model_close(slot->model);
+    memset(slot, 0, sizeof(*slot));
+}
+
+static void close_set(SetSlot *slot) {
+    if (slot->textures && slot->context == render_context())
+        zr_texture_set_close(slot->textures);
+    memset(slot, 0, sizeof(*slot));
+}
+
+ZrModel *x2_model_twin(const void *model) {
+    const unsigned char *bytes = model;
+    ZrContext *context = render_context();
+    ZfsSystem *files = x2_files_system();
+    unsigned char header[KEY_BYTES], key[KEY_BYTES];
+    ModelSlot *slot = 0, *free_slot = 0;
+    int i;
+
+    if (!bytes || !context || !files || memcmp(bytes, "pxy", 4) != 0)
+        return 0;
+    zfs_content_key(bytes, MODEL_HEADER_BYTES, header);
+    for (i = 0; i < MODEL_SLOTS; i++) {
+        if (models[i].address == model) {
+            slot = &models[i];
+            break;
+        }
+        if (!models[i].address && !free_slot)
+            free_slot = &models[i];
+    }
+    if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context)
+        return slot->model;
+    if (slot)
+        close_model(slot);
+    else
+        slot = free_slot;
+    if (!slot) {
+        zlog_write(log_channel(), ZLOG_ERROR, "no room for the twin of another model");
+        return 0;
+    }
+    zfs_content_key(bytes, get_u32(bytes + MODEL_SIZE_OFFSET), key);
+    slot->address = model;
+    memcpy(slot->header, header, KEY_BYTES);
+    slot->context = context;
+    slot->model = zr_model_open(context, files, key);
+    if (!slot->model)
+        zlog_write(log_channel(), ZLOG_ERROR, "the render pack has no twin of the model '%.32s'",
+                   (const char *)bytes + 0x10);
+    return slot->model;
+}
+
+ZrTextureSet *x2_texture_set_twin(const void *textures, unsigned int set) {
+    const unsigned char *bytes = textures;
+    ZrContext *context = render_context();
+    ZfsSystem *files = x2_files_system();
+    unsigned char header[KEY_BYTES], seed[KEY_BYTES + 4], key[KEY_BYTES];
+    SetSlot *slot = 0, *free_slot = 0;
+    int i;
+
+    if (!bytes || !context || !files || memcmp(bytes, "txy", 4) != 0 || set >= TEXTURE_SET_SLOTS ||
+        set >= get_u32(bytes + 4))
+        return 0;
+    zfs_content_key(bytes, TEXTURE_HEADER_BYTES, header);
+    for (i = 0; i < SET_SLOTS; i++) {
+        if (sets[i].address == textures && sets[i].set == set) {
+            slot = &sets[i];
+            break;
+        }
+        if (!sets[i].address && !free_slot)
+            free_slot = &sets[i];
+    }
+    if (slot && memcmp(slot->header, header, KEY_BYTES) == 0 && slot->context == context)
+        return slot->textures;
+    if (slot)
+        close_set(slot);
+    else
+        slot = free_slot;
+    if (!slot) {
+        zlog_write(log_channel(), ZLOG_ERROR, "no room for the twin of another texture set");
+        return 0;
+    }
+    /* The key of a set: the file's content key, then the set's index as four bytes. */
+    zfs_content_key(bytes, get_u32(bytes + TEXTURE_SIZE_OFFSET), seed);
+    seed[KEY_BYTES] = (unsigned char)set;
+    seed[KEY_BYTES + 1] = (unsigned char)(set >> 8);
+    seed[KEY_BYTES + 2] = (unsigned char)(set >> 16);
+    seed[KEY_BYTES + 3] = (unsigned char)(set >> 24);
+    zfs_content_key(seed, sizeof(seed), key);
+    slot->address = textures;
+    slot->set = set;
+    memcpy(slot->header, header, KEY_BYTES);
+    slot->context = context;
+    slot->textures = zr_texture_set_open(context, files, key);
+    if (!slot->textures)
+        zlog_write(log_channel(), ZLOG_ERROR, "the render pack has no twin of set %u of a texture file", set);
+    return slot->textures;
+}
+
+void x2_models_release_range(const void *start, size_t size) {
+    const unsigned char *low = start;
+    int i;
+
+    if (!start)
+        return;
+    for (i = 0; i < MODEL_SLOTS; i++) {
+        const unsigned char *address = models[i].address;
+        if (address && address >= low && (size_t)(address - low) < size)
+            close_model(&models[i]);
+    }
+    for (i = 0; i < SET_SLOTS; i++) {
+        const unsigned char *address = sets[i].address;
+        if (address && address >= low && (size_t)(address - low) < size)
+            close_set(&sets[i]);
+    }
+}
+
+void x2_models_release_all(void) {
+    int i;
+
+    for (i = 0; i < MODEL_SLOTS; i++)
+        if (models[i].address)
+            close_model(&models[i]);
+    for (i = 0; i < SET_SLOTS; i++)
+        if (sets[i].address)
+            close_set(&sets[i]);
+}

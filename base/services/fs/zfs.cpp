@@ -1,6 +1,8 @@
 /* The virtual file system: a stack of packs and folders, with worker threads for asynchronous reads. */
 #include "zohar/zfs.h"
 
+#include <xxhash.h>
+
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
@@ -384,4 +386,10 @@ void zfs_twin_release(ZfsSystem *fs, const void *data) {
         fs->twins.erase(it);
         fs->twin_by_pointer.erase(by_pointer);
     }
+}
+
+void zfs_content_key(const void *data, size_t size, uint8_t key[16]) {
+    XXH128_canonical_t canonical;
+    XXH128_canonicalFromHash(&canonical, XXH3_128bits(data, size));
+    std::memcpy(key, canonical.digest, 16);
 }
