@@ -1,12 +1,12 @@
-#include "x1_font_twin.h"
+#include "engine/zgc_font_twin.h"
 
-#include "x1_gsmem.h"
+#include "engine/zgc_gsmem.h"
 
 #include <xxhash.h>
 
 #include <cstring>
 
-namespace x1 {
+namespace zgc {
 
 namespace {
 
@@ -71,13 +71,13 @@ void content_key(const void *data, size_t size, uint8_t out[16]) {
     std::memcpy(out, canonical.digest, 16);
 }
 
-bool is_font_file(const uint8_t *data, size_t size, std::string *why) {
+bool is_font_file(const FontFileLayout &layout, const uint8_t *data, size_t size, std::string *why) {
     auto no = [&](const char *text) {
         if (why)
             *why = text;
         return false;
     };
-    if (size != kFontFileSize)
+    if (size != layout.file_size())
         return no("the size is not that of a font file");
     for (size_t block : kFontBlockOffset) {
         const uint8_t *header = data + block - kFontPacketHeaderSize;
@@ -89,9 +89,9 @@ bool is_font_file(const uint8_t *data, size_t size, std::string *why) {
     return true;
 }
 
-bool decode_font_sheets(const uint8_t *data, size_t size, std::vector<uint8_t> sheets[kFontSheetCount],
-                        std::string &error) {
-    if (!is_font_file(data, size, &error))
+bool decode_font_sheets(const FontFileLayout &layout, const uint8_t *data, size_t size,
+                        std::vector<uint8_t> sheets[kFontSheetCount], std::string &error) {
+    if (!is_font_file(layout, data, size, &error))
         return false;
     TextureMemory memory;
     bool inside = true;
@@ -134,13 +134,14 @@ bool decode_font_sheets(const uint8_t *data, size_t size, std::vector<uint8_t> s
     return true;
 }
 
-bool build_font_twin(const uint8_t *data, size_t size, std::vector<uint8_t> &twin, std::string &error) {
+bool build_font_twin(const FontFileLayout &layout, const uint8_t *data, size_t size, std::vector<uint8_t> &twin,
+                     std::string &error) {
     std::vector<uint8_t> sheets[kFontSheetCount];
-    if (!decode_font_sheets(data, size, sheets, error))
+    if (!decode_font_sheets(layout, data, size, sheets, error))
         return false;
     size_t sheet_bytes = static_cast<size_t>(kFontSheetWidth) * kFontSheetHeight;
     size_t width_offset = kFontTwinHeaderSize;
-    size_t sheet_offset = width_offset + kFontWidthEntries * 2;
+    size_t sheet_offset = width_offset + layout.width_entries * 2;
     twin.assign(sheet_offset + sheet_bytes * kFontSheetCount, 0);
     uint8_t *h = twin.data();
     put_u32(h + 0, kFontTwinMagic);
@@ -155,12 +156,12 @@ bool build_font_twin(const uint8_t *data, size_t size, std::vector<uint8_t> &twi
     put_u16(h + 38, kFontCellsPerRow);
     put_u16(h + 40, kFontCellRows);
     put_u16(h + 42, kFontSmallGlyph);
-    put_u16(h + 44, kFontFirstProportionalCell);
-    put_u16(h + 46, kFontFirstSmallCell);
+    put_u16(h + 44, layout.first_proportional_cell);
+    put_u16(h + 46, layout.first_small_cell);
     put_u32(h + 48, static_cast<uint32_t>(width_offset));
-    put_u32(h + 52, kFontWidthEntries);
+    put_u32(h + 52, layout.width_entries);
     put_u32(h + 56, static_cast<uint32_t>(sheet_offset));
-    std::memcpy(h + width_offset, data + kFontWidthTableOffset, kFontWidthEntries * 2);
+    std::memcpy(h + width_offset, data + kFontWidthTableOffset, layout.width_entries * 2);
     for (uint32_t s = 0; s < kFontSheetCount; s++)
         std::memcpy(h + sheet_offset + sheet_bytes * s, sheets[s].data(), sheet_bytes);
     return true;
@@ -204,9 +205,9 @@ bool parse_font_twin(const uint8_t *twin, size_t size, FontTwinView &view, std::
     return true;
 }
 
-std::vector<uint8_t> encode_font_file(const std::vector<uint8_t> sheets[kFontSheetCount],
-                                      const uint8_t widths[kFontWidthEntries * 2]) {
-    std::vector<uint8_t> file(kFontFileSize, 0);
+std::vector<uint8_t> encode_font_file(const FontFileLayout &layout, const std::vector<uint8_t> sheets[kFontSheetCount],
+                                      const uint8_t *widths) {
+    std::vector<uint8_t> file(layout.file_size(), 0);
     std::vector<uint32_t> pixels(static_cast<size_t>(kFontBlockWidth) * kFontBlockHeight);
     for (uint32_t block = 0; block < 2; block++) {
         /* Put the 4-bit texels where the console looked for them, then read the same memory
@@ -228,8 +229,8 @@ std::vector<uint8_t> encode_font_file(const std::vector<uint8_t> sheets[kFontShe
         for (size_t i = 0; i < pixels.size(); i++)
             put_u32(out + i * 4, pixels[i]);
     }
-    std::memcpy(file.data() + kFontWidthTableOffset, widths, kFontWidthEntries * 2);
+    std::memcpy(file.data() + kFontWidthTableOffset, widths, layout.width_entries * 2);
     return file;
 }
 
-} // namespace x1
+} // namespace zgc

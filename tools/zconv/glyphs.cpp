@@ -22,7 +22,7 @@
  * glyphs it draws, so it carries none of the game's own glyphs. "glyphcells" prints cells of
  * a font in the patch's form, as a start for a redrawn glyph.
  *
- * The layout of a font, the cells and the width table are in games/x1/convert/x1_font_twin.h
+ * The layout of a font, the cells and the width table are in engine/include/engine/zgc_font_twin.h
  * and tests/data/x1_translation_sample/README.txt. */
 #include "glyphs.h"
 

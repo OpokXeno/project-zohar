@@ -3,7 +3,7 @@
  * The game reads a font file itself and takes its metrics from the bytes. The pixels of the
  * file are arranged for the console's texture memory, so the drawing uses the font's twin
  * instead: sheets of plain coverage that the converter decoded offline and stored in the
- * render pack (see games/x1/convert/x1_font_twin.h for the layout).
+ * render pack (see engine/include/engine/zgc_font_twin.h for the layout).
  *
  * The twin is found through the font's game path. The render pack holds an entry
  * "twin:<game path>" with the 16 bytes of the content key of that file (XXH3-128 of its

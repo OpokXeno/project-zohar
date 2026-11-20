@@ -1,8 +1,8 @@
-#include "x1_gsmem.h"
+#include "engine/zgc_gsmem.h"
 
 #include <algorithm>
 
-namespace x1 {
+namespace zgc {
 
 namespace {
 
@@ -211,4 +211,4 @@ void alpha_to_full_scale(uint8_t *rgba, size_t count) {
     }
 }
 
-} // namespace x1
+} // namespace zgc

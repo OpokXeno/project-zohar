@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The twin's layout, as games/x1/convert/x1_font_twin.h documents it. */
+/* The twin's layout, as engine/include/engine/zgc_font_twin.h documents it. */
 #define TWIN_MAGIC 0x314E465Au /* "ZFN1" */
 #define TWIN_VERSION 1u
 #define TWIN_HEADER_SIZE 64u
