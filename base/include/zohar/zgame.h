@@ -22,6 +22,11 @@ typedef struct ZGameDiscSpec {
     const char *boot_file;     /* name of the boot program on the disc */
     const char *data_set_id;   /* for example "SLUS-20469" */
     int field_rate_millihertz; /* 59940 for 60 Hz data */
+    /* For a game whose discs are converted one by one: the file name of the pack that holds what
+     * only this disc has, beside the main pack. Its entries carry the disc's number as their tag
+     * (1 for the first disc of the list), and the game selects the disc in play with
+     * zfs_set_disc. Null when the main pack holds everything. */
+    const char *pack;
 } ZGameDiscSpec;
 
 typedef struct ZGameRunArgs {

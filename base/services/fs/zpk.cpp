@@ -647,8 +647,9 @@ int64_t zpk_find(const ZpkPack *pack, const char *key, uint32_t tag) {
         if (get_u32(r + 12) != key_length || std::memcmp(&pack->index[get_u32(r + 8)], key, key_length) != 0)
             continue;
         uint32_t entry_tag = get_u32(r + 36);
-        /* The entry of the selected disc wins over the common one. */
-        if (entry_tag == tag)
+        /* The entry of the selected disc wins over the common one. With every disc selected the
+         * first entry of the key is the one. */
+        if (entry_tag == tag || tag == ZFS_DISC_ALL)
             return static_cast<int64_t>(i);
         if (entry_tag == 0)
             common = static_cast<int64_t>(i);

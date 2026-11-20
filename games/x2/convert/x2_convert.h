@@ -25,7 +25,7 @@
 namespace x2 {
 
 /* Bumped when the converter's output changes for the same disc. */
-const int kConverterVersion = 1;
+const int kConverterVersion = 2;
 
 struct DiscIdentity {
     std::string boot_file; /* the product code as the disc spells it */

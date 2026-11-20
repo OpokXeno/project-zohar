@@ -5,3 +5,5 @@
 # A listed file is compiled into the build. Being listed says that the file builds for the
 # host and has no trace of the console's hardware or kit. It does not say that the file's
 # behavior has been checked: that comes with the tests that exercise it.
+src/main/xgl_cd.c
+src/main/xgl_thread.c

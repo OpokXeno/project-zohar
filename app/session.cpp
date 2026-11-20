@@ -699,6 +699,18 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
+    /* The packs of the game's discs, for a game that keeps one per disc. A disc that was not
+     * converted is not an error here: the game asks for it when the play reaches it. */
+    for (int disc = 0; disc < game->disc_count; disc++) {
+        if (!game->discs[disc].pack)
+            continue;
+        std::string disc_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + game->discs[disc].pack;
+        int result = zfs_mount_pack(files, disc_pack.c_str(), 0, nullptr);
+        if (result == Z_OK)
+            zlog_write(s.log, ZLOG_INFO, "data of %s: %s", game->discs[disc].label, disc_pack.c_str());
+        else
+            zlog_write(s.log, ZLOG_WARN, "no data of %s at %s (%d)", game->discs[disc].label, disc_pack.c_str(), result);
+    }
     /* The render pack holds what the converter decoded for drawing. It sits beside the main pack. */
     std::string render_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + "render.zpk";
     if (zfs_mount_pack(files, render_pack.c_str(), 0, nullptr) != Z_OK)

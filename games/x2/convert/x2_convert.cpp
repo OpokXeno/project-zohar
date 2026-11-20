@@ -168,7 +168,21 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
         report.files_written++;
         report.bytes_in += f.stored_size;
     }
-    std::string manifest = manifest_text(id, group, archive.files().size());
+    /* The directory piece of the group, as the mark of the disc it came from: ".disc0" in the
+     * common pack, ".disc1" and ".disc2" in the packs of the discs. The game looked for the
+     * directory pieces to learn which disc it had, and the port's file layer looks for these. */
+    std::string piece_name = std::string(".disc") + static_cast<char>('0' + group);
+    if (!zpk_writer_has(writer, piece_name.c_str(), tag)) {
+        std::vector<uint8_t> directory;
+        result = archive.read_directory(directory);
+        if (result == Z_OK)
+            result = zpk_writer_add(writer, piece_name.c_str(), directory.data(), directory.size(), tag, 0);
+        if (result != Z_OK) {
+            report.error = "cannot convert " + piece_name;
+            return result;
+        }
+    }
+    std::string manifest = manifest_text(id, group, archive.files().size() + 1);
     if (!zpk_writer_has(writer, ".manifest", 0)) {
         result = zpk_writer_add(writer, ".manifest", manifest.data(), manifest.size(), 0, 0);
         if (result != Z_OK)

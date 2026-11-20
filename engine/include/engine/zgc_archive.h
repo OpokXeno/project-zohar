@@ -41,6 +41,8 @@ class ArchiveGroup {
     uint64_t total_sectors() const { return total_sectors_; }
     /* Reads stored bytes of a file. */
     int read(const ArchiveFile &file, uint64_t offset, void *out, size_t size) const;
+    /* The directory sectors as they are on the disc: the whole first piece. */
+    int read_directory(std::vector<uint8_t> &out) const;
     /* Hash of the directory sectors, part of the disc identification. */
     int directory_hash(uint8_t out[16]) const;
 

@@ -69,7 +69,7 @@ uint32_t zpk_kind(const ZpkPack *pack);
 void zpk_identity(const ZpkPack *pack, uint8_t out[16]);
 uint64_t zpk_entry_count(const ZpkPack *pack);
 int zpk_entry_info(const ZpkPack *pack, uint64_t index, ZpkEntryInfo *out);
-/* Index of the entry with this key whose tag is 0 or equals tag, or -1. */
+/* Index of the entry with this key whose tag is 0 or equals tag (any tag for ZFS_DISC_ALL), or -1. */
 int64_t zpk_find(const ZpkPack *pack, const char *key, uint32_t tag);
 int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, size_t size);
 /* Reads the whole entry and checks its content hash. */
@@ -91,7 +91,10 @@ ZfsSystem *zfs_create(int worker_threads);
 void zfs_destroy(ZfsSystem *fs);
 int zfs_mount_pack(ZfsSystem *fs, const char *pack_path, int priority, ZpkPack **out);
 int zfs_mount_folder(ZfsSystem *fs, const char *folder, int priority, uint32_t flags);
-/* Selects which disc's entries are visible besides the common ones (tag 0). */
+/* Selects which disc's entries are visible besides the common ones (tag 0). ZFS_DISC_ALL makes
+ * the entries of every disc visible, for a game whose discs hold different files and that can
+ * run with all of them present at once. */
+#define ZFS_DISC_ALL 0xFFFFFFFFu
 void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag);
 /* For deterministic runs: an asynchronous read is complete when it is polled the first time
  * (the poll waits for it), so the number of polls a read takes does not depend on the disk. */

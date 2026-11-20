@@ -255,6 +255,11 @@ int ArchiveGroup::read(const ArchiveFile &file, uint64_t offset, void *out, size
     return read_bytes(static_cast<uint64_t>(file.sector) * ZD_SECTOR_SIZE + offset, out, size);
 }
 
+int ArchiveGroup::read_directory(std::vector<uint8_t> &out) const {
+    out.resize(static_cast<size_t>(directory_sectors_) * ZD_SECTOR_SIZE);
+    return read_bytes(0, out.data(), out.size());
+}
+
 int ArchiveGroup::directory_hash(uint8_t out[16]) const {
     std::vector<uint8_t> directory(static_cast<size_t>(directory_sectors_) * ZD_SECTOR_SIZE);
     int result = read_bytes(0, directory.data(), directory.size());

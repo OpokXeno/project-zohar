@@ -148,7 +148,17 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         endif()
     endfunction()
 
+    # Code written for the port.
+    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c)
+    target_include_directories(zohar_x2_port PUBLIC x2/include)
+    target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags)
+
     zohar_x2_unit(main 0)
     zohar_x2_unit(ov01 1)
     zohar_x2_unit(ov02 2)
+    foreach(_unit main ov01 ov02)
+        if(TARGET zohar_x2_${_unit})
+            target_link_libraries(zohar_x2_${_unit} PUBLIC zohar_x2_port)
+        endif()
+    endforeach()
 endif()

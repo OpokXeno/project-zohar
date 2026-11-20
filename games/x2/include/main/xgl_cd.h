@@ -89,20 +89,23 @@ struct CdStreamParam {
 /* A CD sector is 2048 bytes (1 << CD_SECTOR_SHIFT). */
 #define CD_SECTOR_SHIFT 11
 
-/* Probes path and fills a CdFilePosition at record (lsn at +0, size at +4,
- * see sound_driver.c); -1 when the file is missing, 0 otherwise. The callers pass
- * work buffers they reuse for the record. */
-int x2_xglCdGetFileData(const char *path, void *record);
+/* Fills position for path without reading: -1 when the file is missing, 0 otherwise. */
+int x2_xglCdGetFileData(const char *path, CdFilePosition *position);
 void x2_xglCdArcCheck(void);
-/* A callback gets a third argument: the current read tag from xglCdGetFilePos (lw $6 at
- * 0x19BA04), the request's argument from the read service. */
+/* A callback gets the event, its value and the read tag that was current when the read was asked for. */
 typedef void CdCompletionCallback(int event, int value, int tag);
 
-/* xglCdReadFilePart's callback argument may instead select one: the current global callback,
- * the dummy or the default one (xglCdReadFile passes its notify argument through as it). */
+/* The two built-in callbacks, which ignore every event. */
+void x2_xglCdDummyCallback(int event, int value, int tag);
+void x2_xglCdDefaultCallback(int event, int value, int tag);
+/* The name of the lookup that a callback is told about with its first event. */
+const char *x2_xglCdLookupName(void);
+
+/* What a read may name in place of a callback of its own: the current global callback, or one
+ * of the built-in ones. */
 #define CD_NOTIFY_CURRENT ((CdCompletionCallback *)0)
-#define CD_NOTIFY_DUMMY ((CdCompletionCallback *)1)
-#define CD_NOTIFY_DEFAULT ((CdCompletionCallback *)2)
+#define CD_NOTIFY_DUMMY x2_xglCdDummyCallback
+#define CD_NOTIFY_DEFAULT x2_xglCdDefaultCallback
 /* xglCdReadFilePart mode bits: queue or start the read and return at once; leave the data packed
  * where it was read; read even while another read is active (only as the whole mode). */
 #define CD_READ_SYNC 0
@@ -138,8 +141,12 @@ int x2_xglCdStreamSeek(CdStreamParam *stream, int sector);
 void x2_xglCdStreamRewind(CdStreamParam *stream);
 int x2_xglCdStreamStat(CdStreamParam *stream);
 void x2_xglCdStreamParamInit(CdStreamParam *stream);
+void x2_xglCdStreamReadRingCore(CdStreamParam *stream);
+void x2_xglCdReset(void);
+void x2_xglCdPowerOffCB(void);
+CdCompletionCallback *x2_xglCdSetCallback(CdCompletionCallback *new_callback);
 
-/* Directory names of the game's three save-data folders (one per retail disc id); xglMcBasePaths points at them. */
+/* Directory names of the save data folders of the earlier games. xglMcBasePaths points at them. */
 extern char x2_xglMcSaveDirBaslus20469[24];
 extern char x2_xglMcSaveDirBislps29005[24];
 extern char x2_xglMcSaveDirBislps25353[16];
