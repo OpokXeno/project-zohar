@@ -318,6 +318,18 @@ static int cmd_convert(const char *path, const char *output, bool allow_unknown)
             }
             std::printf("verified: %s\n", pack.c_str());
         }
+        /* The twins come from the common pack. */
+        x2::RenderPackReport render;
+        if (x2::build_render_pack(report.common_pack_path, options, render) != Z_OK) {
+            std::fprintf(stderr, "zconv: %s\n", render.error.c_str());
+            return 1;
+        }
+        for (const std::string &note : render.notes)
+            std::fprintf(stderr, "zconv: no twin: %s\n", note.c_str());
+        std::printf("twins: %llu written, %llu paths, %llu files not in the pack\n",
+                    static_cast<unsigned long long>(render.twins_written),
+                    static_cast<unsigned long long>(render.paths_written),
+                    static_cast<unsigned long long>(render.sources_missing));
         return 0;
     }
     x1::ConvertOptions options;

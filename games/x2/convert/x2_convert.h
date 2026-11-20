@@ -15,12 +15,14 @@
 #define ZOHAR_X2_CONVERT_H
 
 #include "engine/zgc_archive.h"
+#include "engine/zgc_font_twin.h"
 #include "zohar/zd.h"
 
 #include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace x2 {
 
@@ -74,6 +76,36 @@ const char *pack_name(int group);
  * is there, and the pack of the disc's story group. Returns Z_ERROR_BUSY when cancelled or
  * stopped: the next call continues where this one stopped. */
 int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &report);
+
+/* ---- The render pack ----
+ *
+ * render.zpk holds the twins: what the converter decodes offline from the files whose pixels
+ * or geometry are arranged for the console's hardware. It is built from the common pack alone,
+ * so a change of a twin format rebuilds it without reading a disc again. Its entries:
+ *
+ *   <32 hexadecimal digits>   a twin, named by its content key in lowercase (XXH3-128 of the
+ *                             file's bytes as the pack stores them). The font files font0.us
+ *                             and font1.us get a font twin (engine/zgc_font_twin.h)
+ *   twin:<game path>          the 16 bytes of the content key of the twin of that file, for
+ *                             code that knows a path before it has the file's bytes
+ *   .manifest                 what the pack was built from
+ */
+
+/* The layout of this game's font files: 384 pairs in the width table, the proportional glyphs
+ * from cell row 18 and the strips of small glyphs in cell rows 30 and 31 of the first sheet. */
+const zgc::FontFileLayout kFontLayout = {384, 18 * 32, 30 * 32};
+
+struct RenderPackReport {
+    uint64_t twins_written = 0;
+    uint64_t paths_written = 0;
+    uint64_t sources_missing = 0;
+    std::vector<std::string> notes; /* files that got no twin, with the reason */
+    std::string pack_path;
+    std::string error;
+};
+
+/* Writes render.zpk into the output folder from the common pack. */
+int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
 
 } // namespace x2
 
