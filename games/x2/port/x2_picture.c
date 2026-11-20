@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "x2_files.h"
 #include "x2_frame.h"
 #include "zohar/zlog.h"
 
@@ -217,4 +218,24 @@ int x2_picture_read(int base, int x, int y, int width, int height, void *rgba_ou
     copy_clamped(part, left, top, right - left, bottom - top, x, y, width, height, rgba_out);
     free(part);
     return 0;
+}
+
+/* ---- Texture sets read to a buffer of the game ---- */
+
+int x2_picture_set_load(const void *buffer, const char *game_path) {
+    return zgs_texture_buffer_load(x2_files_system(), render_context(), buffer, game_path);
+}
+
+ZrImage *x2_picture_set_image(const void *buffer, unsigned int base_block, unsigned int buffer_width, int *width,
+                              int *height) {
+    return zgs_texture_set_image(zgs_texture_buffer_set(buffer), render_context(), base_block, buffer_width,
+                                 ZGS_TEXTURE_FORMAT_32, 0, 0, width, height);
+}
+
+void x2_picture_set_release(const void *buffer) {
+    zgs_texture_buffer_release(render_context(), buffer);
+}
+
+void x2_picture_set_release_range(const void *start, size_t size) {
+    zgs_texture_buffer_release_range(render_context(), start, size);
 }

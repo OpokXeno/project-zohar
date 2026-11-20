@@ -207,6 +207,25 @@ static int cmd_identify(const char *path) {
 }
 
 /* Builds the render pack from a main pack and verifies it. */
+static int cmd_twins_x2(const char *main_pack_path, const char *output) {
+    x2::ConvertOptions options;
+    options.output_dir = output;
+    x2::RenderPackReport report;
+    int result = x2::build_render_pack(main_pack_path, options, report);
+    for (const std::string &note : report.notes)
+        std::fprintf(stderr, "zconv: no twin: %s\n", note.c_str());
+    if (result != Z_OK) {
+        std::fprintf(stderr, "zconv: %s\n", report.error.c_str());
+        return 1;
+    }
+    std::printf("twins: %llu written (%llu texture sets), %llu paths, %llu files not in the pack\n",
+                static_cast<unsigned long long>(report.twins_written),
+                static_cast<unsigned long long>(report.texture_sets),
+                static_cast<unsigned long long>(report.paths_written),
+                static_cast<unsigned long long>(report.sources_missing));
+    return 0;
+}
+
 static int cmd_twins(const char *main_pack_path, const char *output, bool verbose, unsigned threads = 0) {
     x1::ConvertOptions options;
     options.output_dir = output;
@@ -870,7 +889,7 @@ static int usage() {
                  "        an image and a palette), a model path with #set for an embedded set, or 32 digits\n"
                  "  zconv modeltex <pack> <model key> <out-folder> [--opaque]\n"
                  "                               write the image of every material of a model as a picture\n"
-                 "  zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]\n"
+                 "  zconv twins <main.zpk> <folder> [--game x1|x2] [--verbose] [--threads <n>]\n"
                  "                               rebuild the render pack from a main pack\n"
                  "%s%s",
                  zconv_glyphs_usage, zconv_saves_usage);
@@ -916,16 +935,22 @@ int main(int argc, char **argv) {
     if (argc >= 5 && !std::strcmp(argv[1], "modeltex"))
         return cmd_modeltex(argc, argv);
     if (argc >= 4 && !std::strcmp(argv[1], "twins")) {
-        bool verbose = false;
+        bool verbose = false, second_game = false;
         unsigned threads = 0;
         for (int i = 4; i < argc; i++) {
             if (!std::strcmp(argv[i], "--verbose"))
                 verbose = true;
+            else if (!std::strcmp(argv[i], "--game") && i + 1 < argc && !std::strcmp(argv[i + 1], "x1"))
+                i++;
+            else if (!std::strcmp(argv[i], "--game") && i + 1 < argc && !std::strcmp(argv[i + 1], "x2"))
+                second_game = true, i++;
             else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc)
                 threads = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
             else
                 return usage();
         }
+        if (second_game)
+            return cmd_twins_x2(argv[2], argv[3]);
         return cmd_twins(argv[2], argv[3], verbose, threads);
     }
     return usage();

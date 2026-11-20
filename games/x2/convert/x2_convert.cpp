@@ -1,11 +1,13 @@
 #include "x2_convert.h"
 
 #include "engine/zgc_arx.h"
+#include "engine/zgc_texture_twin.h"
 #include "zohar/zfs.h"
 
 #include <xxhash.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -306,6 +308,16 @@ namespace {
 const char *const kFontPaths[] = {"font0.us", "font1.us"};
 const char kTwinPathPrefix[] = "twin:";
 
+bool has_suffix(const char *text, const char *suffix) {
+    size_t length = std::strlen(text), tail = std::strlen(suffix);
+    if (length < tail)
+        return false;
+    for (size_t i = 0; i < tail; i++)
+        if (std::tolower(static_cast<unsigned char>(text[length - tail + i])) != suffix[i])
+            return false;
+    return true;
+}
+
 std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_count, uint64_t entry_count) {
     std::string text;
     text += "format = \"zohar render pack\"\n";
@@ -395,6 +407,52 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         }
         if (result != Z_OK)
             report.error = std::string("cannot write the twin of ") + path;
+    }
+    /* The texture set files: every one gets the default windows, the whole rectangle of each
+     * upload as 32-bit pixels and the indexed readings its palette uploads allow. */
+    uint64_t entry_count = zpk_entry_count(main_pack);
+    for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".xtx"))
+            continue;
+        if (options.cancel && options.cancel->load()) {
+            report.error = "interrupted";
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        std::string path = info.key;
+        source.resize(static_cast<size_t>(info.size));
+        result = zpk_read(main_pack, index, 0, source.data(), source.size());
+        if (result != Z_OK) {
+            report.error = "cannot read " + path;
+            break;
+        }
+        std::string why;
+        zgc::TextureSetSource set;
+        std::vector<zgc::TextureWindow> windows;
+        std::vector<uint32_t> flags;
+        if (!set.load_xtx(source.data(), source.size(), why)) {
+            report.notes.push_back(path + ": " + why);
+            continue;
+        }
+        set.default_windows(windows, flags);
+        if (!zgc::build_texture_twin(set, windows.data(), flags.data(), windows.size(), twin, why)) {
+            report.notes.push_back(path + ": " + why);
+            continue;
+        }
+        std::string name = hash_text(set.content_key());
+        if (std::find(written.begin(), written.end(), name) == written.end()) {
+            result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+            written.push_back(name);
+            report.twins_written++;
+            report.texture_sets++;
+        }
+        if (result == Z_OK) {
+            result = zpk_writer_add(writer, (kTwinPathPrefix + path).c_str(), set.content_key(), 16, 0, 0);
+            report.paths_written++;
+        }
+        if (result != Z_OK)
+            report.error = "cannot write the twin of " + path;
     }
     zpk_close(main_pack);
     if (result != Z_OK) {

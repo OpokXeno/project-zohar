@@ -1,6 +1,6 @@
 # Game modules. Each game has a converter part (used by zconv) and its game code.
 add_library(zohar_x1_convert STATIC x1/convert/x1_convert.cpp
-    x1/convert/x1_xtx.cpp x1/convert/x1_texture_twin.cpp
+    x1/convert/x1_texture_twin.cpp
     x1/convert/x1_lex.cpp x1/convert/x1_model_twin.cpp)
 target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 find_package(Threads REQUIRED)
@@ -149,7 +149,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port.
-    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c x2/port/x2_font.c x2/port/x2_picture.c)
+    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c x2/port/x2_font.c x2/port/x2_picture.c x2/port/x2_text.c)
     target_include_directories(zohar_x2_port PUBLIC x2/include)
     target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags)
 

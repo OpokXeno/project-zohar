@@ -12,7 +12,7 @@
 
 #include "zohar/zr.h"
 
-typedef struct X1TextureSet X1TextureSet; /* x1_boot.h */
+typedef struct ZgsTextureSet X1TextureSet; /* x1_boot.h */
 
 /* The image tied to a decode destination. owner_key names the destination: any address that
  * stays the same for as long as the picture is in use, for example the buffer the original

@@ -228,7 +228,7 @@ unsigned int x1_boot_session_ends(void);
  * the pictures that the drawing code takes from them into the set's twin (see
  * games/x1/convert/x1_texture_twin.h for the layout), which the render pack holds under the
  * content key of the file, with an entry "twin:<game path>" that gives the key. */
-typedef struct X1TextureSet X1TextureSet;
+typedef struct ZgsTextureSet X1TextureSet;
 
 /* The pixel formats of a window of the original texture memory. */
 #define X1_TEXTURE_FORMAT_32 0x00

@@ -1,6 +1,6 @@
-#include "x1_xtx.h"
+#include "engine/zgc_xtx.h"
 
-namespace x1 {
+namespace zgc {
 
 namespace {
 
@@ -75,4 +75,4 @@ bool XtxFile::load_into(TextureMemory &memory) const {
     return all;
 }
 
-} // namespace x1
+} // namespace zgc

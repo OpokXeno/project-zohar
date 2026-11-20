@@ -10,6 +10,7 @@
 #ifndef X2_PICTURE_H
 #define X2_PICTURE_H
 
+#include "engine/zgs_texture_set.h"
 #include "zohar/zr.h"
 
 /* The image tied to a decode destination. owner_key names the destination: any address that
@@ -44,5 +45,25 @@ void x2_picture_area_set(int base, const void *rgba, int width, int height);
  * the game target of the last finished frame. Positions outside the source repeat its
  * nearest edge pixel. Returns 0, or -1 when nothing could be read. */
 int x2_picture_read(int base, int x, int y, int width, int height, void *rgba_out);
+
+/* ---- Texture sets read to a buffer of the game ----
+ *
+ * The original read a texture set file into a buffer and sent its rectangles to texture
+ * memory before drawing (xglPacketTextureTrans). The port keeps the twin of the set with the
+ * buffer the game read the file to (engine/zgs_texture_set.h), so that the drawing code that
+ * knows the buffer finds the pictures. A buffer holds one set at a time. */
+
+/* Opens the twin of the set at game_path for buffer. Returns the number of images, or -1
+ * when the render pack has no twin of it (logged). */
+int x2_picture_set_load(const void *buffer, const char *game_path);
+/* The image of the set of buffer that the original sampled with these values (see
+ * zgs_texture_set_image), with 32-bit pixels. Null when the buffer has no set or the set has
+ * no such image. */
+ZrImage *x2_picture_set_image(const void *buffer, unsigned int base_block, unsigned int buffer_width, int *width,
+                              int *height);
+/* Closes the set of buffer. */
+void x2_picture_set_release(const void *buffer);
+/* Closes the sets of every buffer from start to start + size, memory whose use ends. */
+void x2_picture_set_release_range(const void *start, size_t size);
 
 #endif
