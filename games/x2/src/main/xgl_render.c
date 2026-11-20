@@ -297,7 +297,25 @@ void x2_xglRenderSetReso(int resolution) {
 }
 
 /* Exchanges the buffer identities and takes the late frame into the frame count. */
+/*
+ * Takes a picture width that changed since the last frame (the option of the picture's shape):
+ * the resolution's width, and with it the cameras that drew the whole picture or a window of it.
+ */
+static void xglRenderPictureWidth(void) {
+    const int before = x2_sRender.reso.frame_width;
+    const int now = x2_frame_picture_width();
+
+    if (now == before || now < ZR_GAME_WIDTH) {
+        return;
+    }
+    x2_sRender.reso.frame_width = (short)now;
+    x2_xglStudioPictureWidth(before, now);
+    /* The wider or narrower picture does not follow on from the last one. */
+    x2_frame_camera_cut();
+}
+
 static void xglRenderSwapBase(void) {
+    xglRenderPictureWidth();
     u16 previous_display_base;
 
     previous_display_base = x2_sRender.display_buffer_base;

@@ -187,3 +187,17 @@ void x2_xglStudioUpdate(void) {
         x2_xglStudioMove();
     }
 }
+
+/* The picture's width changed from before to now: every camera of every studio takes it. */
+void x2_xglStudioPictureWidth(int before, int now) {
+    int studio_index;
+    int camera_index;
+
+    for (studio_index = 0; studio_index < 4; studio_index++) {
+        Studio *studio = (Studio *)(asStudioSource + studio_index * 0x3180);
+
+        for (camera_index = 0; camera_index < 8; camera_index++) {
+            x2_xglCameraPictureWidth(&studio->cameras[camera_index], before, now);
+        }
+    }
+}

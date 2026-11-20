@@ -153,5 +153,7 @@ void x2_xglCameraTravelProc(XglCamera *camera);
 /* For the scene renderer's views (zohar/zr_scene.h). */
 void x2_xglCameraViewRecord(const XglCamera *camera, ZrViewCamera *out);
 void x2_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewParams *view);
+/* The picture's width changed: a camera laid out for the old width takes the new one. */
+void x2_xglCameraPictureWidth(XglCamera *camera, int before, int now);
 
 #endif /* INCLUDE_MAIN_XGL_CAMERA_H */

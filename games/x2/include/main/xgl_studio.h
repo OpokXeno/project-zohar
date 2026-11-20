@@ -57,6 +57,8 @@ void x2_xglStudioChange(int studio_index);
 void x2_xglStudioGetCamera(struct XglCamera **camera, int camera_index);
 void x2_xglStudioMove(void);
 struct XglCamera *x2_xglStudioSelectGetActiveCamera(int studio_index);
+/* The picture's width changed from before to now: every camera of every studio takes it. */
+void x2_xglStudioPictureWidth(int before, int now);
 void x2_xglStudioUpdate(void);
 void x2_studioSceneFlagSet(void);
 void x2_studioSceneFlagClear(void);

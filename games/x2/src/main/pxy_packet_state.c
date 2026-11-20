@@ -564,10 +564,6 @@ static ZrFrame *view_open(void) {
     view.draw_origin[0] = 2048.0f - (float)(x2_sRender.reso.frame_width / 2);
     view.draw_origin[1] = 2048.0f - (float)(x2_sRender.reso.frame_height / 2);
     view.fog_params[0] = view.fog_params[1] = 255.0f;
-    view.scissor[0] = (int16_t)camera->screen.window.x;
-    view.scissor[1] = (int16_t)camera->screen.window.y;
-    view.scissor[2] = (int16_t)(camera->screen.window.z - camera->screen.window.x);
-    view.scissor[3] = (int16_t)(camera->screen.window.w - camera->screen.window.y);
     zr_scene_begin_view(frame, &view);
     draw.view_open = 1;
     draw.view_camera = x2_xglStudioSelectedIndex;
@@ -622,6 +618,19 @@ void x2_pxyDrawPartData(void) {
     item.state.alpha_ref = (uint8_t)x2_pxyAlphaRef;
     item.state.alpha_fail = ZR_AFAIL_KEEP;
     item.state.blend = x2_pxyCurrentDrawPass == 1 ? ZR_BLEND_NORMAL : ZR_BLEND_NONE;
+    /* The camera's window, which runs over the picture's own width. */
+    item.state.anchor = ZR_ANCHOR_PICTURE;
+    if (x2_xglStudioSelectedCamera != 0) {
+        const Vector4 *window = &x2_xglStudioSelectedCamera->screen.window;
+
+        if (window->z > window->x && window->w > window->y) {
+            item.state.scissor_enable = 1;
+            item.state.scissor[0] = (int16_t)window->x;
+            item.state.scissor[1] = (int16_t)window->y;
+            item.state.scissor[2] = (int16_t)(window->z - window->x);
+            item.state.scissor[3] = (int16_t)(window->w - window->y);
+        }
+    }
     item.part_matrix = matrix;
     item.bone_matrices = draw.bones;
     item.bone_count = draw.bone_count;
