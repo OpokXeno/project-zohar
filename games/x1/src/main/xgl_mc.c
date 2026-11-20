@@ -6,6 +6,7 @@
 #include "main/xgl_2.h"
 #include "x1_detectors.h"
 #include "x1_saves.h"
+#include "engine/zgs_card.h"
 #include "zohar/zdbg_problems.h"
 #include "zohar/zsv.h"
 
@@ -76,16 +77,7 @@ typedef struct McRequestEntry {
 } McRequestEntry;
 
 /* One entry of a directory listing: the time of the last write, the size and the name of a save folder. */
-typedef struct McDirectoryEntry {
-    unsigned char second;
-    unsigned char minute;
-    unsigned char hour;
-    unsigned char day;
-    unsigned char month;
-    unsigned short year;
-    unsigned int size;
-    char name[32];
-} McDirectoryEntry;
+typedef ZgsCardEntry McDirectoryEntry;
 
 static void execute(McRequestEntry *request);
 static int create_sub2(int result);
@@ -136,388 +128,29 @@ static McDirectoryEntry directoryEntries[MC_DIRECTORY_MAX_ENTRIES];
 /*
  * The card.
  *
- * The functions below stand where the console's memory card library stood. The card they
- * present is the save store: one formatted card with free space in port 0, whose save
- * folders are the valid slots of the store, and an empty port 1.
- *
- * The library was asynchronous: a call started an operation and a later sync call gave its
- * result. That shape is kept. A card function does its work at once and holds the result,
- * and card_sync hands it over when the state machine asks, which is on the next
- * x1_xglMcMain call. Results follow the library's convention: zero or a positive value on
- * success and a negative value on failure. The game tests the sign, and CARD_NOT_FOUND
- * where a missing entry is not an error.
+ * The card the game sees is the save store (engine/zgs_card.h): one formatted card with free
+ * space in port 0, whose save folders are the valid slots of the store, and an empty port 1.
+ * A card function does its work at once and holds the result, and zgs_card_sync hands it
+ * over when the state machine asks, which is on the next x1_xglMcMain call. The game tests
+ * the sign of a result, and ZGS_CARD_NOT_FOUND where a missing entry is not an error.
  */
-#define CARD_NOT_FOUND (-4)
-#define CARD_FAILED (-5)
-#define CARD_TOO_MANY_FILES (-7)
-#define CARD_NO_CARD (-10)
-
-/* The port that holds the card. */
-#define CARD_PORT 0
 
 /* Free space reported, in kilobytes. A save takes 165 and there are 99 slots, so every
  * empty slot shows as free. */
 #define CARD_FREE_KILOBYTES 0x10000
 
-#define CARD_FILE_MAX 4
-
-/* What a path on the card names. */
-#define CARD_PATH_OTHER 0
-#define CARD_PATH_FOLDER 1    /* a save folder */
-#define CARD_PATH_SAVE_DATA 2 /* the save block of a folder */
-#define CARD_PATH_ICON 3      /* one of the two icon files of a folder */
-
-#define CARD_SECONDS_PER_DAY 86400u
-/* Seconds from 1970-01-01 to 2000-01-01, the start of the game's own clock. */
-#define CARD_CLOCK_BASE_SECONDS 946684800u
-
-typedef struct CardFile {
-    unsigned char kind; /* CARD_PATH_, or 0 when the descriptor is free */
-    unsigned char writable;
-    short slot;
-} CardFile;
-
-static CardFile cardFiles[CARD_FILE_MAX];
-static int cardWaiting;
-static int cardResult;
-
-/* Ends a card call: its result is what the next card_sync gives. */
-static void card_finish(int result) {
-    cardResult = result;
-    cardWaiting = 1;
+static void card_read_failed(int slot, int size) {
+    x1_detect_save_read_failed(slot, size);
 }
 
-/* Gives the result of the last card call. Returns 1 with the result, or -1 when no call is waiting. */
-static int card_sync(int *result) {
-    if (!cardWaiting) {
-        return -1;
-    }
-    cardWaiting = 0;
-    *result = cardResult;
-    return 1;
+static void card_write_failed(int slot, int size) {
+    zdbg_report_save_failed("the save of slot %d (%d bytes) cannot be written", slot, size);
 }
 
-static void card_init(void) {
-    memset(cardFiles, 0, sizeof(cardFiles));
-    cardWaiting = 0;
-    cardResult = 0;
-}
-
-/* The store behind a port, or null when the port is empty. */
-static ZsvStore *card_store(int port) {
-    if (port != CARD_PORT) {
-        return 0;
-    }
-    return x1_saves_store();
-}
-
-static int card_slot_valid(ZsvStore *store, int slot, ZsvSlotInfo *info) {
-    ZsvSlotInfo local;
-
-    if (info == 0) {
-        info = &local;
-    }
-    return zsv_slot_info(store, slot, info) == Z_OK && info->state == ZSV_SLOT_VALID;
-}
-
-/* Writes the name of a slot's save folder, without the leading separator, and returns its length. */
-static int card_folder_name(int slot, char *name) {
-    const char *source = base_0_00491770 + 1;
-    int length = 0;
-
-    while (*source != 0) {
-        name[length++] = *source++;
-    }
-    name[length++] = '0' + (slot / 10) % 10;
-    name[length++] = '0' + slot % 10;
-    name[length] = 0;
-    return length;
-}
-
-/* Tells what a full path names and which slot it belongs to. */
-static int card_resolve(ZsvStore *store, const char *path, int *slot) {
-    char folder[32];
-    int length;
-    int number;
-    const char *rest;
-
-    length = (int)strlen(base_0_00491770);
-    if (strncmp(path, base_0_00491770, length) != 0) {
-        return CARD_PATH_OTHER;
-    }
-    rest = path + length;
-    if (rest[0] < '0' || rest[0] > '9' || rest[1] < '0' || rest[1] > '9') {
-        return CARD_PATH_OTHER;
-    }
-    number = (rest[0] - '0') * 10 + (rest[1] - '0');
-    if (number >= zsv_slot_count(store)) {
-        return CARD_PATH_OTHER;
-    }
-    *slot = number;
-    rest += 2;
-    if (rest[0] == 0) {
-        return CARD_PATH_FOLDER;
-    }
-    if (rest[0] != '/') {
-        return CARD_PATH_OTHER;
-    }
-    card_folder_name(number, folder);
-    if (strcmp(rest + 1, folder) == 0) {
-        return CARD_PATH_SAVE_DATA;
-    }
-    if (strcmp(rest, n_1) == 0 || strcmp(rest, n_2) == 0) {
-        return CARD_PATH_ICON;
-    }
-    return CARD_PATH_OTHER;
-}
-
-/* Splits a time of the store, seconds since 1970, into the date and time of a directory entry. */
-static void card_entry_time(McDirectoryEntry *entry, x1_u64 seconds) {
-    x1_u64 days;
-    x1_u64 era;
-    x1_u64 year;
-    unsigned int in_day;
-    unsigned int day_of_era;
-    unsigned int year_of_era;
-    unsigned int day_of_year;
-    unsigned int month_index;
-
-    /* The game's clock starts in 2000 and cannot express an earlier time. */
-    if (seconds < CARD_CLOCK_BASE_SECONDS) {
-        seconds = CARD_CLOCK_BASE_SECONDS;
-    }
-    days = seconds / CARD_SECONDS_PER_DAY;
-    in_day = (unsigned int)(seconds % CARD_SECONDS_PER_DAY);
-    entry->hour = in_day / 3600;
-    entry->minute = in_day / 60 % 60;
-    entry->second = in_day % 60;
-
-    /* Years are counted from March, in eras of 400 years, so that the leap day comes last. */
-    days += 719468;
-    era = days / 146097;
-    day_of_era = (unsigned int)(days - era * 146097);
-    year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
-    day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    month_index = (5 * day_of_year + 2) / 153;
-    year = era * 400 + year_of_era;
-    entry->day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    if (month_index < 10) {
-        entry->month = month_index + 3;
-    } else {
-        entry->month = month_index - 9;
-        year++;
-    }
-    entry->year = (unsigned short)year;
-}
-
-/* Reports the card in a port: its type, its free space in kilobytes and whether it is formatted. */
-static void card_get_info(int port, int *type, int *free_space, int *formatted) {
-    int present = card_store(port) != 0;
-
-    if (type != 0) {
-        *type = present ? MC_TYPE_PS2 : 0;
-    }
-    if (free_space != 0) {
-        *free_space = present ? CARD_FREE_KILOBYTES : 0;
-    }
-    if (formatted != 0) {
-        *formatted = present;
-    }
-    card_finish(present ? 0 : CARD_NO_CARD);
-}
-
-/*
- * Lists the save folders that match pattern, the folder name with '*' for the slot digits:
- * one entry for each valid slot of the store. The result is the number of entries.
- */
-static void card_get_dir(int port, const char *pattern, int max_entries, McDirectoryEntry *entries) {
-    ZsvStore *store = card_store(port);
-    ZsvSlotInfo info;
-    int length;
-    int count;
-    int slot;
-
-    if (store == 0) {
-        card_finish(CARD_NO_CARD);
-        return;
-    }
-    length = (int)strlen(base_0_00491770);
-    count = 0;
-    if (strncmp(pattern, base_0_00491770, length) == 0 && pattern[length] == '*' && pattern[length + 1] == 0) {
-        for (slot = 0; slot < zsv_slot_count(store) && count < max_entries; slot++) {
-            if (!card_slot_valid(store, slot, &info)) {
-                continue;
-            }
-            memset(&entries[count], 0, sizeof(entries[count]));
-            card_folder_name(slot, entries[count].name);
-            card_entry_time(&entries[count], info.write_time);
-            entries[count].size = info.size;
-            count++;
-        }
-    }
-    card_finish(count);
-}
-
-/* Opens a file of the card. The result is its descriptor. */
-static void card_open(int port, const char *path, int mode) {
-    ZsvStore *store = card_store(port);
-    int slot = 0;
-    int kind;
-    int descriptor;
-
-    if (store == 0) {
-        card_finish(CARD_NO_CARD);
-        return;
-    }
-    kind = card_resolve(store, path, &slot);
-    switch (kind) {
-    case CARD_PATH_SAVE_DATA:
-        if (mode == MC_OPEN_READ && !card_slot_valid(store, slot, 0)) {
-            card_finish(CARD_NOT_FOUND);
-            return;
-        }
-        break;
-    case CARD_PATH_ICON:
-        /* The icon files were for the console's own browser. Writes are accepted and dropped, so nothing is there to
-         * read. */
-        if (mode == MC_OPEN_READ) {
-            card_finish(CARD_NOT_FOUND);
-            return;
-        }
-        break;
-    default:
-        /* The store holds save slots only. */
-        card_finish(mode == MC_OPEN_READ ? CARD_NOT_FOUND : CARD_FAILED);
-        return;
-    }
-    for (descriptor = 0; descriptor < CARD_FILE_MAX; descriptor++) {
-        if (cardFiles[descriptor].kind == 0) {
-            cardFiles[descriptor].kind = kind;
-            cardFiles[descriptor].writable = mode != MC_OPEN_READ;
-            cardFiles[descriptor].slot = slot;
-            card_finish(descriptor);
-            return;
-        }
-    }
-    card_finish(CARD_TOO_MANY_FILES);
-}
-
-static CardFile *card_file(int descriptor) {
-    if (descriptor < 0 || descriptor >= CARD_FILE_MAX || cardFiles[descriptor].kind == 0) {
-        return 0;
-    }
-    return &cardFiles[descriptor];
-}
-
-static void card_close(int descriptor) {
-    CardFile *file = card_file(descriptor);
-
-    if (file == 0) {
-        card_finish(CARD_FAILED);
-        return;
-    }
-    file->kind = 0;
-    card_finish(0);
-}
-
-/* Reads the save block of the slot behind the descriptor. The result is the number of bytes read. */
-static void card_read(int descriptor, void *buffer, int size) {
-    CardFile *file = card_file(descriptor);
-    ZsvStore *store = card_store(CARD_PORT);
-    ZsvSlotInfo info;
-    void *block;
-    int read;
-
-    if (file == 0 || store == 0 || file->kind != CARD_PATH_SAVE_DATA || file->writable || size < 0 ||
-        !card_slot_valid(store, file->slot, &info)) {
-        card_finish(CARD_FAILED);
-        return;
-    }
-    if ((unsigned int)size == info.size) {
-        if (zsv_slot_read(store, file->slot, buffer, info.size) != Z_OK) {
-            x1_detect_save_read_failed(file->slot, size);
-            card_finish(CARD_FAILED);
-            return;
-        }
-        card_finish(size);
-        return;
-    }
-    /* The store reads whole blocks. A request of another size gets the part that both hold. */
-    block = malloc(info.size ? info.size : 1);
-    if (block == 0 || zsv_slot_read(store, file->slot, block, info.size) != Z_OK) {
-        if (block != 0)
-            x1_detect_save_read_failed(file->slot, size);
-        free(block);
-        card_finish(CARD_FAILED);
-        return;
-    }
-    read = (unsigned int)size < info.size ? size : (int)info.size;
-    memcpy(buffer, block, read);
-    free(block);
-    card_finish(read);
-}
-
-/* Writes the save block of the slot behind the descriptor. The result is the number of bytes written. */
-static void card_write(int descriptor, const void *buffer, int size) {
-    CardFile *file = card_file(descriptor);
-    ZsvStore *store = card_store(CARD_PORT);
-
-    if (file == 0 || store == 0 || !file->writable || size < 0) {
-        card_finish(CARD_FAILED);
-        return;
-    }
-    if (file->kind == CARD_PATH_SAVE_DATA && zsv_slot_write(store, file->slot, buffer, size) != Z_OK) {
-        zdbg_report_save_failed("the save of slot %d (%d bytes) cannot be written", file->slot, size);
-        card_finish(CARD_FAILED);
-        return;
-    }
-    card_finish(size);
-}
-
-/* Creates a save folder. A folder exists when its slot holds a save. */
-static void card_mkdir(int port, const char *path) {
-    ZsvStore *store = card_store(port);
-    int slot = 0;
-
-    if (store == 0) {
-        card_finish(CARD_NO_CARD);
-    } else if (card_resolve(store, path, &slot) != CARD_PATH_FOLDER) {
-        card_finish(CARD_FAILED);
-    } else {
-        card_finish(card_slot_valid(store, slot, 0) ? CARD_NOT_FOUND : 0);
-    }
-}
-
-/* Deletes a file of the card. Deleting the save block of a folder empties its slot. */
-static void card_delete(int port, const char *path) {
-    ZsvStore *store = card_store(port);
-    int slot = 0;
-
-    if (store == 0) {
-        card_finish(CARD_NO_CARD);
-        return;
-    }
-    switch (card_resolve(store, path, &slot)) {
-    case CARD_PATH_SAVE_DATA:
-        switch (zsv_slot_delete(store, slot)) {
-        case Z_OK: card_finish(0); break;
-        case Z_ERROR_NOT_FOUND: card_finish(CARD_NOT_FOUND); break;
-        default: card_finish(CARD_FAILED); break;
-        }
-        break;
-    case CARD_PATH_ICON: card_finish(0); break;
-    default: card_finish(CARD_NOT_FOUND); break;
-    }
-}
-
-/* The store needs no formatting and keeps its saves when asked to unformat: both succeed and change nothing. */
-static void card_format(int port) {
-    card_finish(card_store(port) != 0 ? 0 : CARD_NO_CARD);
-}
-
-static void card_unformat(int port) {
-    card_finish(card_store(port) != 0 ? 0 : CARD_NO_CARD);
-}
+/* The two icon files of a folder were for the console's own browser. */
+static const ZgsCardSideFile cardSideFiles[2] = {{n_1, MC_ICON_SYS_SIZE}, {n_2, 0}};
+static const ZgsCardFamily cardFamilies[1] = {{base_0_00491770, x1_saves_store, cardSideFiles, 2, 0}};
+static const ZgsCardConfig cardConfig = {cardFamilies, 1, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed};
 
 /*
  * Queues a memory-card request for card in the next free slot and copies its
@@ -777,55 +410,55 @@ static void execute(McRequestEntry *request) {
 
     /* Each case issues one card call and sets the phase its completion uses. */
     switch (command) {
-    case MC_REQUEST_FREE_SPACE: card_get_info(request->card, 0, request->result, 0); return;
+    case MC_REQUEST_FREE_SPACE: zgs_card_get_info(request->card, 0, request->result, 0); return;
     case MC_REQUEST_DIRECTORY:
         if (request->slot == -1) {
             x1_xglMcSetFullPath(-1, MC_PATH_FOLDER);
-            card_get_dir(request->card, mw.fullPath, MC_DIRECTORY_MAX_ENTRIES, directoryEntries);
+            zgs_card_get_dir(request->card, mw.fullPath, MC_DIRECTORY_MAX_ENTRIES, directoryEntries);
             mw.state.phase = MC_PHASE_DIRECTORY;
             return;
         }
         x1_xglMcSetFullPath(request->slot, MC_PATH_SAVE_DATA);
-        card_open(request->card, mw.fullPath, MC_OPEN_READ);
+        zgs_card_open(request->card, mw.fullPath, MC_OPEN_READ);
         mw.state.phase = MC_PHASE_OPEN_CLOSE;
         return;
     case MC_REQUEST_PATH_EXISTS:
         set_full_path(0, 0, request->path);
-        card_open(request->card, mw.fullPath, MC_OPEN_READ);
+        zgs_card_open(request->card, mw.fullPath, MC_OPEN_READ);
         mw.state.phase = MC_PHASE_OPEN_CLOSE;
         return;
     case MC_REQUEST_LOAD_PATH:
     case MC_REQUEST_SAVE_PATH:
         set_full_path(0, 0, request->path);
         if (request->operation == MC_REQUEST_SAVE_PATH) {
-            card_open(request->card, mw.fullPath, MC_OPEN_WRITE_CREATE);
+            zgs_card_open(request->card, mw.fullPath, MC_OPEN_WRITE_CREATE);
             mw.state.phase = MC_PHASE_WRITE;
         } else {
-            card_open(request->card, mw.fullPath, MC_OPEN_READ);
+            zgs_card_open(request->card, mw.fullPath, MC_OPEN_READ);
             mw.state.phase = MC_PHASE_READ;
         }
         mw.state.subphase = 0;
         return;
     case MC_REQUEST_CREATE:
         x1_xglMcSetFullPath(request->slot, MC_PATH_FOLDER);
-        card_mkdir(request->card, mw.fullPath);
+        zgs_card_mkdir(request->card, mw.fullPath);
         mw.state.subphase = 0;
         mw.state.phase = MC_PHASE_CREATE;
         return;
     case MC_REQUEST_SAVE:
         x1_xglMcSetFullPath(request->slot, MC_PATH_SAVE_DATA);
-        card_open(request->card, mw.fullPath, MC_OPEN_WRITE_CREATE);
+        zgs_card_open(request->card, mw.fullPath, MC_OPEN_WRITE_CREATE);
         mw.state.subphase = 0;
         mw.state.phase = MC_PHASE_WRITE;
         return;
     case MC_REQUEST_LOAD:
         x1_xglMcSetFullPath(request->slot, MC_PATH_SAVE_DATA);
-        card_open(request->card, mw.fullPath, MC_OPEN_READ);
+        zgs_card_open(request->card, mw.fullPath, MC_OPEN_READ);
         mw.state.subphase = 0;
         mw.state.phase = MC_PHASE_READ;
         return;
-    case MC_REQUEST_FORMAT: card_format(request->card); return;
-    case MC_REQUEST_UNFORMAT: card_unformat(request->card); return;
+    case MC_REQUEST_FORMAT: zgs_card_format(request->card); return;
+    case MC_REQUEST_UNFORMAT: zgs_card_unformat(request->card); return;
     default: return;
     }
 }
@@ -842,13 +475,13 @@ static void execute(McRequestEntry *request) {
 static int create_sub2(int result) {
     int slot = savedMcRequest.slot;
 
-    if (mw.state.subphase < 2 && (result >= 0 || result == CARD_NOT_FOUND)) {
+    if (mw.state.subphase < 2 && (result >= 0 || result == ZGS_CARD_NOT_FOUND)) {
         if (mw.state.subphase == 0) {
             x1_xglMcSetFullPath(slot, MC_PATH_SAVE_DATA);
-            card_delete(savedMcRequest.card, mw.fullPath);
+            zgs_card_delete(savedMcRequest.card, mw.fullPath);
         } else {
             x1_xglMcSetFullPath(slot, MC_PATH_ICON_SYS);
-            card_open(savedMcRequest.card, mw.fullPath, MC_OPEN_WRITE_CREATE);
+            zgs_card_open(savedMcRequest.card, mw.fullPath, MC_OPEN_WRITE_CREATE);
         }
     } else {
         /* Subphases: 2 writes the system icon file, 3 closes it, 4 opens the icon file, 5 writes it, 6 closes it. */
@@ -859,21 +492,21 @@ static int create_sub2(int result) {
         case 1:
         case 2:
             mw.state.descriptor = result;
-            card_write(mw.state.descriptor, 0, MC_ICON_SYS_SIZE);
+            zgs_card_write(mw.state.descriptor, 0, MC_ICON_SYS_SIZE);
             break;
-        case 3: card_close(mw.state.descriptor); break;
+        case 3: zgs_card_close(mw.state.descriptor); break;
         case 4:
             x1_xglMcSetFullPath(slot, MC_PATH_ICON);
-            card_open(savedMcRequest.card, mw.fullPath, MC_OPEN_WRITE_CREATE);
+            zgs_card_open(savedMcRequest.card, mw.fullPath, MC_OPEN_WRITE_CREATE);
             break;
         case 5:
             mw.state.descriptor = result;
             /* Each save folder animated its icon at a random speed. The speed is not needed, but the draw
              * from the game's random sequence is kept so that the sequence stays the original's. */
             (void)x1_xglFRand();
-            card_write(mw.state.descriptor, 0, 0);
+            zgs_card_write(mw.state.descriptor, 0, 0);
             break;
-        case 6: card_close(mw.state.descriptor); return 1;
+        case 6: zgs_card_close(mw.state.descriptor); return 1;
         default: break;
         }
     }
@@ -913,7 +546,7 @@ int x1_xglMcMain(void) {
     unsigned char card;
     McRequestEntry *request;
 
-    if (card_sync(&result) == -1) {
+    if (zgs_card_sync(&result) == -1) {
         result = 0;
     }
     /* Each phase handles the completion of the call it started. */
@@ -948,7 +581,7 @@ int x1_xglMcMain(void) {
         }
         card = mw.state.next_card & 1;
         mw.state.descriptor = card;
-        card_get_info(card, &mw.state.card_type, 0, &mw.state.formatted);
+        zgs_card_get_info(card, &mw.state.card_type, 0, &mw.state.formatted);
         mw.state.phase = MC_PHASE_POLL_INFO;
         mw.state.next_card ^= 1;
         break;
@@ -957,7 +590,7 @@ int x1_xglMcMain(void) {
         mw.state.phase = MC_PHASE_IDLE;
         if (result < 0)
             break;
-        card_close(result);
+        zgs_card_close(result);
         return MC_STATUS_BUSY_BOTH;
     case MC_PHASE_DIRECTORY:
         /* Clear the slot table, then mark each listed save's slot and record the latest save. */
@@ -1009,18 +642,18 @@ int x1_xglMcMain(void) {
             if (mw.state.subphase == 0) {
                 mw.state.descriptor = result;
                 switch (mw.state.phase) {
-                case MC_PHASE_WRITE: card_write(result, savedMcRequest.buffer, savedMcRequest.size); break;
-                case MC_PHASE_READ: card_read(result, savedMcRequest.buffer, savedMcRequest.size); break;
+                case MC_PHASE_WRITE: zgs_card_write(result, savedMcRequest.buffer, savedMcRequest.size); break;
+                case MC_PHASE_READ: zgs_card_read(result, savedMcRequest.buffer, savedMcRequest.size); break;
                 }
                 mw.state.subphase = 1;
                 return MC_STATUS_BUSY_BOTH;
             }
-            card_close(mw.state.descriptor);
+            zgs_card_close(mw.state.descriptor);
         } else {
             /* The open, or the read or write, failed. */
             *savedMcRequest.result = result;
             if (mw.state.subphase != 0)
-                card_close(mw.state.descriptor);
+                zgs_card_close(mw.state.descriptor);
             mw.state.status.combined = MC_STATUS_BUSY_BOTH;
         }
         mw.state.phase = MC_PHASE_IDLE;
@@ -1046,8 +679,8 @@ int x1_xglMcEasyLoad(const char *path, void *buffer, int size) {
     int descriptor;
     int read_result;
 
-    card_get_info(CARD_PORT, 0, 0, &formatted);
-    card_sync(&result);
+    zgs_card_get_info(ZGS_CARD_PORT, 0, 0, &formatted);
+    zgs_card_sync(&result);
     if (formatted == 0) {
         return -1;
     }
@@ -1055,24 +688,24 @@ int x1_xglMcEasyLoad(const char *path, void *buffer, int size) {
         return result;
     }
 
-    card_open(CARD_PORT, path, MC_OPEN_READ);
-    card_sync(&result);
+    zgs_card_open(ZGS_CARD_PORT, path, MC_OPEN_READ);
+    zgs_card_sync(&result);
     descriptor = result;
     if (descriptor < 0) {
         return descriptor;
     }
 
-    card_read(descriptor, buffer, size);
-    card_sync(&result);
+    zgs_card_read(descriptor, buffer, size);
+    zgs_card_sync(&result);
     read_result = result;
     if (read_result < 0) {
-        card_close(descriptor);
-        card_sync(&result);
+        zgs_card_close(descriptor);
+        zgs_card_sync(&result);
         return read_result;
     }
 
-    card_close(descriptor);
-    card_sync(&result);
+    zgs_card_close(descriptor);
+    zgs_card_sync(&result);
     if (result < 0) {
         return result;
     }
@@ -1086,31 +719,31 @@ int x1_xglMcEasySave(const char *path, const void *buffer, int size) {
     int descriptor;
     int write_result;
 
-    card_get_info(CARD_PORT, 0, 0, &formatted);
-    card_sync(&result);
+    zgs_card_get_info(ZGS_CARD_PORT, 0, 0, &formatted);
+    zgs_card_sync(&result);
     if (result < -1 || formatted == 0) {
         return -1;
     }
 
-    card_open(CARD_PORT, path, MC_OPEN_WRITE_CREATE);
-    card_sync(&result);
+    zgs_card_open(ZGS_CARD_PORT, path, MC_OPEN_WRITE_CREATE);
+    zgs_card_sync(&result);
     descriptor = result;
     if (descriptor < 0) {
         return -1;
     }
 
-    card_write(descriptor, buffer, size);
-    card_sync(&result);
+    zgs_card_write(descriptor, buffer, size);
+    zgs_card_sync(&result);
     write_result = result;
 
-    card_close(descriptor);
-    card_sync(&result);
+    zgs_card_close(descriptor);
+    zgs_card_sync(&result);
     return write_result >= 0 && result >= 0 ? 0 : -1;
 }
 
 /* Resets the card layer and the request queue. */
 void x1_xglMcInitial(void) {
     mc_icon_name_init();
-    card_init();
+    zgs_card_init(&cardConfig);
     x1_xglMcReset();
 }
