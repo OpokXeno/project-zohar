@@ -45,7 +45,6 @@ src/main/runtime_uwamono_door.c
 src/main/save_party_init.c
 src/main/sc_get.c
 src/main/script_load.c
-src/main/se_bank_load.c
 src/main/se_volume.c
 src/main/sef_entry_counts.c
 src/main/sef_light_set.c
@@ -79,7 +78,6 @@ src/ov01/effect_pos.c
 src/ov01/event_stock.c
 src/ov01/gr_matrix.c
 src/ov01/handle_state.c
-src/ov01/handle_table.c
 src/ov01/menu_combo_panel.c
 src/ov01/menu_icon_list.c
 src/ov01/menu_panel.c

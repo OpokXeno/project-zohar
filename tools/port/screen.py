@@ -23,6 +23,7 @@ CHECKS = [
         r"|ReferThreadStatus|SetGsCrt|GsGetIMR|GsPutIMR|ResetEE|EIntr|DIntr|ExitDeleteThread|SifInitRpc|SifCallRpc"
         r"|SifBindRpc|SifLoadModule|AllocSysMemory|FreeSysMemory|QueryMaxFreeMemSize|CpuDisableIntr|CpuEnableIntr"
         r"|CpuSuspendIntr|CpuResumeIntr|RegisterLibraryEntries|DelayThread|iWakeupThread)\b")),
+    ("middleware call", re.compile(r"\b(korgEvag\w*|ADX[TFMB]_\w+|ADXPS2_\w+|mwPly\w+|mwSfd\w+|MWSFD\w+)")),
     ("hardware address", re.compile(r"\b0x(1000|1200|7000|1100|B000|b000|1F80|1f80|BF80|bf80)[0-9A-Fa-f]{4}\b")),
     ("inline assembly", re.compile(r"__asm__")),
     # The kit's register macros are caught by the "kit name" check above.
