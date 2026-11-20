@@ -11,18 +11,10 @@
 
 #define X2_PENDING __attribute__((weak))
 
-/* ---- main/xgl_studio.c: the cameras ---- */
-X2_PENDING void x2_xglStudioInit(void) {
+/* ---- main/xgl_light.c: the lights of the studio ---- */
+X2_PENDING void x2_xglStudioLightReset(void *light) {
     ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglStudioMainCameraInit(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglStudioSetup(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglStudioUpdate(void) {
-    ZDBG_STAND_IN();
+    (void)light;
 }
 
 /* ---- main/nml_model_set.c: the model library's frame ---- */
@@ -87,11 +79,8 @@ X2_PENDING int x2_seBankLoad(int slot, const char *name, int bank_address) {
     return 0;
 }
 
-/* ---- main/xgl_mc.c, main/xgl_2.c ---- */
+/* ---- main/xgl_mc.c ---- */
 X2_PENDING void x2_xglMcInitial(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglGeometryInit(void) {
     ZDBG_STAND_IN();
 }
 

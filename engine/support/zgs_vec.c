@@ -339,3 +339,17 @@ void zgs_vec_light_matrices(Matrix4 normal, Matrix4 color, Vector4 ambient, cons
     normal[3][2] = 0.0f;
     normal[3][3] = 1.0f;
 }
+
+/* The feedback taps have not been checked against the console yet. */
+static uint32_t random_register = 0;
+
+float zgs_vec_random_next(void) {
+    uint32_t feedback = ((random_register >> 4) ^ (random_register >> 22)) & 1u;
+
+    random_register = ((random_register << 1) | feedback) & 0x7fffffu;
+    return zgs_vec_bits_float(0x3f800000u | random_register);
+}
+
+void zgs_vec_random_seed(float seed) {
+    random_register = zgs_vec_float_bits(seed) & 0x7fffffu;
+}

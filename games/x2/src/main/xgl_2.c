@@ -7,7 +7,7 @@
 #include "quadword.h"
 
 #include "vu0_macro.h"
-#include "main/xgl_dma.h"
+#include "zohar/zrt.h"
 #include "main/xgl_studio.h"
 
 static unsigned long long iRandSeed;
@@ -29,28 +29,15 @@ unsigned int x2_xglLRand(void) {
 
 /* Next VU0 random value as a float: vrnext advances R, and the low 32 bits of vf1 are the result. */
 float x2_xglFRand(void) {
-    __asm__ __volatile__("vrnext.x vf1x, R\n\tqmfc2 $2, vf1\n\tmtc1 $2, $f0" : : : "$2", "$f0", "memory");
+    return zgs_vec_random_next();
 }
 
-void x2_xglFSrand(register float seed) {
-    __asm__ __volatile__("mfc1 $2, %0\n"
-                         "qmtc2 $2, vf1\n"
-                         "vrinit R, vf1x\n"
-                         :
-                         : "f"(seed)
-                         : "$2");
+void x2_xglFSrand(float seed) {
+    zgs_vec_random_seed(seed);
 }
 
-int x2_F2I(register f32 value) {
-    register int result;
-
-    __asm__ __volatile__("mtc1 %1,$f0\n\t"
-                         "cvt.w.s $f0,$f0\n\t"
-                         "mfc1 %0,$f0"
-                         : "=r"(result)
-                         : "r"(value)
-                         : "$f0");
-    return result;
+int x2_F2I(f32 value) {
+    return zrt_float_to_int(value);
 }
 
 f32 x2_I2F(register int value) {
@@ -154,6 +141,30 @@ float x2_xglAtan2(float y, float x) {
     return r;
 }
 
+static void xglMemCopyForward(void *destination, const void *source, int count, size_t unit) {
+    unsigned char *to = destination;
+    const unsigned char *from = source;
+
+    do {
+        __builtin_memcpy(to, from, unit);
+        count -= 1;
+        to += unit;
+        from += unit;
+    } while (count != 0);
+}
+
+static void xglMemCopyBackward(void *destination, const void *source, int count, size_t unit) {
+    unsigned char *to = destination;
+    const unsigned char *from = source;
+
+    do {
+        __builtin_memcpy(to, from, unit);
+        count -= 1;
+        to -= unit;
+        from -= unit;
+    } while (count != 0);
+}
+
 void x2_xglMemCopy64(void *destination, const void *source, int count) {
     register void *dst = destination;
     register const void *src = source;
@@ -163,26 +174,19 @@ void x2_xglMemCopy64(void *destination, const void *source, int count) {
 }
 
 void x2_xglMemCopy64b(void *destination, const void *source, int count) {
-    register void *dst = destination;
-    register const void *src = source;
-    register int remaining = count;
+    unsigned char *to = destination;
+    const unsigned char *from = source;
 
-    __asm__ __volatile__("1:\n"
-                         "lq $2, 0(%1)\n"
-                         "sq $2, 0(%0)\n"
-                         "lq $2, -16(%1)\n"
-                         "sq $2, -16(%0)\n"
-                         "lq $2, -32(%1)\n"
-                         "sq $2, -32(%0)\n"
-                         "lq $2, -48(%1)\n"
-                         "sq $2, -48(%0)\n"
-                         "addi %2, %2, -1\n"
-                         "addi %0, %0, -64\n"
-                         "addi %1, %1, -64\n"
-                         "bne $0, %2, 1b\n"
-                         : "+r"(dst), "+r"(src), "+r"(remaining)
-                         :
-                         : "$2", "memory");
+    /* Each block is four quadwords, the one at the address first and then the three below. */
+    do {
+        QuadwordCopy(to, from);
+        QuadwordCopy(to - 16, from - 16);
+        QuadwordCopy(to - 32, from - 32);
+        QuadwordCopy(to - 48, from - 48);
+        count -= 1;
+        to -= 64;
+        from -= 64;
+    } while (count != 0);
 }
 
 void x2_xglMemCopy16(void *destination, const void *source, int count) {
@@ -196,145 +200,39 @@ void x2_xglMemCopy16(void *destination, const void *source, int count) {
 typedef unsigned int XglQuadword __attribute__((mode(TI)));
 
 void x2_xglMemCopy16b(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "lq $2, 0(%1)\n\t"
-                         "sq $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, -16\n\t"
-                         "addi %1, %1, -16\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyBackward(destination, source, count, 16);
 }
 
 void x2_xglMemCopy8(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "ld $2, 0(%1)\n\t"
-                         "sd $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, 8\n\t"
-                         "addi %1, %1, 8\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyForward(destination, source, count, 8);
 }
 
 void x2_xglMemCopy8b(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "ld $2, 0(%1)\n\t"
-                         "sd $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, -8\n\t"
-                         "addi %1, %1, -8\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyBackward(destination, source, count, 8);
 }
 
 void x2_xglMemCopy4(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "lw $2, 0(%1)\n\t"
-                         "sw $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, 4\n\t"
-                         "addi %1, %1, 4\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyForward(destination, source, count, 4);
 }
 
 void x2_xglMemCopy4b(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "lw $2, 0(%1)\n\t"
-                         "sw $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, -4\n\t"
-                         "addi %1, %1, -4\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyBackward(destination, source, count, 4);
 }
 
 void x2_xglMemCopy2(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "lh $2, 0(%1)\n\t"
-                         "sh $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, 2\n\t"
-                         "addi %1, %1, 2\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyForward(destination, source, count, 2);
 }
 
 void x2_xglMemCopy2b(u8 *destination, const u8 *source, int count) {
-    register u8 *dst = destination;
-    register const u8 *src = source;
-    register int n = count;
-    __asm__ __volatile__("1:\n\t"
-                         "lh $2, 0(%1)\n\t"
-                         "sh $2, 0(%0)\n\t"
-                         "addi %2, %2, -1\n\t"
-                         "addi %0, %0, -2\n\t"
-                         "addi %1, %1, -2\n\t"
-                         "bne $0, %2, 1b"
-                         : "+r"(dst), "+r"(src), "+r"(n)
-                         :
-                         : "$2", "memory");
+    xglMemCopyBackward(destination, source, count, 2);
 }
-
-extern char D_20[];
 
 float x2_xglSin(register float angle) {
-    __asm__ __volatile__("mfc1 $3, %1\n\t"
-                         "ctc2.i %0, $vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 $3, $vf4\n\t"
-                         "vcallmsr $vi27\n\t"
-                         "qmfc2.i $3, $vf1\n\t"
-                         "mtc1 $3, $f0"
-                         :
-                         : "r"((u32)&D_20 >> 3), "f"(angle)
-                         : "$3", "memory");
+    return zgs_vec_sin(angle);
 }
 
-extern char D_E8[];
-
 float x2_xglCos(register float angle) {
-    __asm__ __volatile__("mfc1 $3, %1\n\t"
-                         "ctc2.i %0, $vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 $3, $vf4\n\t"
-                         "vcallmsr $vi27\n\t"
-                         "qmfc2.i $3, $vf1\n\t"
-                         "mtc1 $3, $f0"
-                         :
-                         : "r"((u32)&D_E8 >> 3), "f"(angle)
-                         : "$3", "memory");
+    return zgs_vec_cos(angle);
 }
 
 void x2_xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
@@ -479,129 +377,58 @@ float x2_xglVectorInner4(const Vector4 *left, const Vector4 *right) {
 }
 
 void x2_xglVectorOuter(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                         "lqc2 vf2, 0(%2)\n\t"
-                         "vopmula.xyz ACC, vf1, vf2\n\t"
-                         "vopmsub.xyz vf1, vf2, vf1\n\t"
-                         "sqc2 vf1, 0(%0)"
-                         :
-                         : "r"(destination), "r"(first), "r"(second)
-                         : "memory");
+    destination->x = first->y * second->z - first->z * second->y;
+    destination->y = first->z * second->x - first->x * second->z;
+    destination->z = first->x * second->y - first->y * second->x;
+    destination->w = first->w;
 }
 
+/* The outer product of two vectors scaled to unit length. The reciprocal of a zero length is
+ * the largest finite value, so the product of parallel vectors stays a zero vector. */
 void x2_xglVectorOuterNormal(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                         "lqc2 vf2, 0(%2)\n\t"
-                         "vopmula.xyz ACC, vf1, vf2\n\t"
-                         "vopmsub.xyz vf1, vf2, vf1\n\t"
-                         "vmul.xyz vf2xyz, vf1xyz, vf1xyz\n\t"
-                         "vaddz.x vf2x, vf2x, vf2z\n\t"
-                         "vaddy.x vf2x, vf2x, vf2y\n\t"
-                         "vrsqrt Q, vf0w, vf2x\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.xyz vf1xyz, vf1xyz, Q\n\t"
-                         "sqc2 vf1, 0(%0)"
-                         :
-                         : "r"(destination), "r"(first), "r"(second)
-                         : "memory");
+    *destination = zgs_vec_normalize_xyz(zgs_vec_cross_xyz(*first, *second, first->w));
 }
 
+/* The outer product of the two edges of a triangle that meet at second: (first - second) x
+ * (third - second). w is that of first. */
 void x2_xglPlaneOuter(Vector4 *destination, const Vector4 *first, const Vector4 *second, const Vector4 *third) {
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                         "lqc2 vf2, 0(%2)\n\t"
-                         "lqc2 vf3, 0(%3)\n\t"
-                         "vsub.xyz vf1xyz, vf1xyz, vf2xyz\n\t"
-                         "vsub.xyz vf3xyz, vf3xyz, vf2xyz\n\t"
-                         "vopmula.xyz ACC, vf1xyz, vf3xyz\n\t"
-                         "vopmsub.xyz vf1xyz, vf3xyz, vf1xyz\n\t"
-                         "sqc2 vf1, 0(%0)"
-                         :
-                         : "r"(destination), "r"(first), "r"(second), "r"(third)
-                         : "memory");
+    Vector4 a = zgs_vec_sub_xyz(*first, *second);
+    Vector4 b = zgs_vec_sub_xyz(*third, *second);
+
+    *destination = zgs_vec_cross_xyz(a, b, a.w);
 }
 
+/* The unit normal of the triangle a, b, c: the outer product of its edges at b, scaled to
+ * unit length. */
 void x2_xglPlaneNormal(Vector4 *normal, Vector4 *a, Vector4 *b, Vector4 *c) {
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                         "lqc2 vf2, 0(%2)\n"
-                         "lqc2 vf3, 0(%3)\n"
-                         "vsub.xyz vf1, vf1, vf2\n"
-                         "vsub.xyz vf3, vf3, vf2\n"
-                         "vopmula.xyz ACC, vf1, vf3\n"
-                         "vopmsub.xyz vf1, vf3, vf1\n"
-                         "vmul.xyz vf2, vf1, vf1\n"
-                         "vaddz.x vf2x, vf2x, vf2z\n"
-                         "vaddy.x vf2x, vf2x, vf2y\n"
-                         "vrsqrt Q, vf0w, vf2x\n"
-                         "vwaitq\n"
-                         "vmulq.xyz vf1, vf1, Q\n"
-                         "sqc2 vf1, 0(%0)\n"
-                         :
-                         : "r"(normal), "r"(a), "r"(b), "r"(c)
-                         : "memory");
+    Vector4 first = zgs_vec_sub_xyz(*a, *b);
+    Vector4 second = zgs_vec_sub_xyz(*c, *b);
+
+    *normal = zgs_vec_normalize_xyz(zgs_vec_cross_xyz(first, second, first.w));
 }
 
 void x2_xglVectorLength(float *destination, const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 vf3, 0(%1)\n"
-                         "vmul.xyz vf3, vf3, vf3\n"
-                         "vaddy.x vf3, vf3, vf3y\n"
-                         "vaddz.x vf3, vf3, vf3z\n"
-                         "vsqrt Q, vf3x\n"
-                         "vwaitq\n"
-                         "vaddq.x vf4, vf0, Q\n"
-                         "qmfc2 $2, vf4\n"
-                         "sw $2, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(vector)
-                         : "$2", "memory");
+    /* x^2 + y^2 + z^2, summed in that order, and its square root moved by a sum with zero. */
+    *destination = 0.0f + zgs_vec_length_xyz(*vector);
 }
 
 float x2_xglPointLength(Vector4 *from, Vector4 *to) {
-    register Vector4 *f = from;
-    __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                         "lqc2 vf3, 0(%1)\n\t"
-                         "vsub.xyz vf2xyz, vf2xyz, vf3xyz\n\t"
-                         "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
-                         "vaddy.x vf3x, vf3x, vf3y\n\t"
-                         "vaddz.x vf3x, vf3x, vf3z\n\t"
-                         "vsqrt Q, vf3x\n\t"
-                         "vwaitq\n\t"
-                         "vaddq.x vf4x, vf0x, Q\n\t"
-                         "qmfc2 $2, vf4\n\t"
-                         "mtc1 $2, $f0"
-                         : "+r"(f)
-                         : "r"(to)
-                         : "$2", "$f0", "memory");
+    return 0.0f + zgs_vec_length_xyz(zgs_vec_sub_xyz(*from, *to));
 }
 
 float x2_xglPointLengthXZ(Vector4 *from, Vector4 *to) {
-    register Vector4 *f = from;
-    __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                         "lqc2 vf3, 0(%1)\n\t"
-                         "vsub.xyz vf2xyz, vf2xyz, vf3xyz\n\t"
-                         "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
-                         "vaddz.x vf3x, vf3x, vf3z\n\t"
-                         "vsqrt Q, vf3x\n\t"
-                         "vwaitq\n\t"
-                         "vaddq.x vf4x, vf0x, Q\n\t"
-                         "qmfc2 $2, vf4\n\t"
-                         "mtc1 $2, $f0"
-                         : "+r"(f)
-                         : "r"(to)
-                         : "$2", "$f0", "memory");
+    /* As xglPointLength, without the square of y in the sum. */
+    Vector4 difference = zgs_vec_sub_xyz(*from, *to);
+    float x = difference.x * difference.x;
+    float z = difference.z * difference.z;
+
+    return 0.0f + zgs_vec_root(x + z);
 }
 
 void x2_xglVectorNormal(Vector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
-                         "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
-                         "vaddy.x vf3x, vf3x, vf3y\n\t"
-                         "vaddz.x vf3x, vf3x, vf3z\n\t"
-                         "vrsqrt Q, vf0w, vf3x\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.xyz vf2xyz, vf2xyz, Q\n\t"
-                         "sqc2 vf2, 0(%0)"
-                         :
-                         : "r"(destination), "r"(source)
-                         : "memory");
+    /* The reciprocal of a zero length is the largest finite value, so a zero vector stays
+     * a zero vector. */
+    *destination = zgs_vec_normalize_xyz(*source);
 }
 
 /* Clamps each component of source to [minimum, maximum] into destination. */
@@ -633,19 +460,7 @@ void x2_xglPlaneParameter(Vector4 *plane, const Vector4 *a, const Vector4 *b, co
 }
 
 void x2_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n\t"
-                         "lqc2 vf27, 0(%1)\n\t"
-                         "lqc2 vf28, 16(%1)\n\t"
-                         "lqc2 vf29, 32(%1)\n\t"
-                         "lqc2 vf30, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf1x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf1y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf1z\n\t"
-                         "vmaddw.xyzw vf31xyzw, vf30xyzw, vf1w\n\t"
-                         "sqc2 vf31, 0(%0)"
-                         :
-                         : "r"(destination), "r"(matrix), "r"(vector)
-                         : "memory");
+    *destination = zgs_vec_apply(matrix, *vector);
 }
 
 float x2_xglRotTransPers(ScreenVector4 *destination, float matrix[4][4], Vector4 *point, int cameraId) {
@@ -684,7 +499,7 @@ void x2_xglRotTransPersN(ScreenVector4 *destination, Matrix4 matrix, const Vecto
     x2_xglMatrixStackPop(1);
 }
 
-void x2_xglMatrixCopy();
+void x2_xglMatrixCopy(void *destination, const void *source);
 
 void x2_xglMatrixUnit(Matrix4 destination) {
     x2_xglMatrixCopy(destination, x2_xglIdentityMatrix);
@@ -695,37 +510,7 @@ void x2_xglMatrixUnit4s(Matrix4 destination) {
 }
 
 void x2_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right) {
-    __asm__ __volatile__("lqc2 vf2, 0(%2)\n\t"
-                         "lqc2 vf3, 16(%2)\n\t"
-                         "lqc2 vf4, 32(%2)\n\t"
-                         "lqc2 vf5, 48(%2)\n\t"
-                         "lqc2 vf27, 0(%1)\n\t"
-                         "lqc2 vf28, 16(%1)\n\t"
-                         "lqc2 vf29, 32(%1)\n\t"
-                         "lqc2 vf30, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf30xyzw, vf2w\n\t"
-                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf3x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf3y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf3z\n\t"
-                         "vmaddw.xyzw vf3xyzw, vf30xyzw, vf3w\n\t"
-                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf4x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf4y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf4z\n\t"
-                         "vmaddw.xyzw vf4xyzw, vf30xyzw, vf4w\n\t"
-                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf5x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf5y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf5z\n\t"
-                         "vmaddw.xyzw vf30xyzw, vf30xyzw, vf5w\n\t"
-                         "sqc2 vf2, 0(%0)\n\t"
-                         "sqc2 vf3, 16(%0)\n\t"
-                         "sqc2 vf4, 32(%0)\n\t"
-                         "sqc2 vf30, 48(%0)"
-                         :
-                         : "r"(destination), "r"(left), "r"(right)
-                         : "memory");
+    zgs_vec_mul_matrix(destination, left, right);
 }
 
 /* destination = the transpose of source. */
@@ -844,78 +629,39 @@ void x2_xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float 
 }
 
 void x2_xglMatrixRotX(Matrix4 destination, Matrix4 source, float angle) {
-    AlignedVector4 sincos;
-    AlignedVector4 *pSincos;
+    float sine = zgs_vec_sin(angle);
+    float cosine = zgs_vec_cos(angle);
+    Vector4 row1 = zgs_vec_row(source, 1);
+    Vector4 row2 = zgs_vec_row(source, 2);
 
-    pSincos = &sincos;
-    sincos.y = x2_xglSin(angle);
-    sincos.x = x2_xglCos(angle);
-    __asm__ __volatile__("lq $2, 0(%1)\n"
-                         "lqc2 vf28, 16(%1)\n"
-                         "lqc2 vf29, 32(%1)\n"
-                         "lqc2 vf1, 0(%2)\n"
-                         "sq $2, 0(%0)\n"
-                         "lq $2, 48(%1)\n"
-                         "sq $2, 48(%0)\n"
-                         "vmulax.xyzw ACC, vf28, vf1x\n"
-                         "vmaddy.xyzw vf27, vf29, vf1y\n"
-                         "vmulax.xyzw ACC, vf29, vf1x\n"
-                         "vmsuby.xyzw vf30, vf28, vf1y\n"
-                         "sqc2 vf27, 16(%0)\n"
-                         "sqc2 vf30, 32(%0)\n"
-                         :
-                         : "r"(destination), "r"(source), "r"(pSincos)
-                         : "memory", "$2");
+    zgs_vec_set_row(destination, 0, zgs_vec_row(source, 0));
+    zgs_vec_set_row(destination, 3, zgs_vec_row(source, 3));
+    zgs_vec_set_row(destination, 1, zgs_vec_add(zgs_vec_scale(row1, cosine), zgs_vec_scale(row2, sine)));
+    zgs_vec_set_row(destination, 2, zgs_vec_sub(zgs_vec_scale(row2, cosine), zgs_vec_scale(row1, sine)));
 }
 
 void x2_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle) {
-    AlignedVector4 sincos;
-    AlignedVector4 *pSincos;
+    float sine = zgs_vec_sin(angle);
+    float cosine = zgs_vec_cos(angle);
+    Vector4 row0 = zgs_vec_row(source, 0);
+    Vector4 row2 = zgs_vec_row(source, 2);
 
-    pSincos = &sincos;
-    sincos.y = x2_xglSin(angle);
-    sincos.x = x2_xglCos(angle);
-    __asm__ __volatile__("lq $2, 16(%1)\n"
-                         "lqc2 vf27, 0(%1)\n"
-                         "lqc2 vf29, 32(%1)\n"
-                         "lqc2 vf1, 0(%2)\n"
-                         "sq $2, 16(%0)\n"
-                         "lq $2, 48(%1)\n"
-                         "sq $2, 48(%0)\n"
-                         "vmulax.xyzw ACC, vf27, vf1x\n"
-                         "vmsuby.xyzw vf28, vf29, vf1y\n"
-                         "vmulax.xyzw ACC, vf29, vf1x\n"
-                         "vmaddy.xyzw vf30, vf27, vf1y\n"
-                         "sqc2 vf28, 0(%0)\n"
-                         "sqc2 vf30, 32(%0)\n"
-                         :
-                         : "r"(destination), "r"(source), "r"(pSincos)
-                         : "memory", "$2");
+    zgs_vec_set_row(destination, 1, zgs_vec_row(source, 1));
+    zgs_vec_set_row(destination, 3, zgs_vec_row(source, 3));
+    zgs_vec_set_row(destination, 0, zgs_vec_sub(zgs_vec_scale(row0, cosine), zgs_vec_scale(row2, sine)));
+    zgs_vec_set_row(destination, 2, zgs_vec_add(zgs_vec_scale(row2, cosine), zgs_vec_scale(row0, sine)));
 }
 
 void x2_xglMatrixRotZ(Matrix4 destination, Matrix4 source, float angle) {
-    AlignedVector4 sincos;
-    AlignedVector4 *pSincos;
+    float sine = zgs_vec_sin(angle);
+    float cosine = zgs_vec_cos(angle);
+    Vector4 row0 = zgs_vec_row(source, 0);
+    Vector4 row1 = zgs_vec_row(source, 1);
 
-    pSincos = &sincos;
-    sincos.y = x2_xglSin(angle);
-    sincos.x = x2_xglCos(angle);
-    __asm__ __volatile__("lq $2, 32(%1)\n"
-                         "lqc2 vf27, 0(%1)\n"
-                         "lqc2 vf28, 16(%1)\n"
-                         "lqc2 vf1, 0(%2)\n"
-                         "sq $2, 32(%0)\n"
-                         "lq $2, 48(%1)\n"
-                         "sq $2, 48(%0)\n"
-                         "vmulax.xyzw ACC, vf27, vf1x\n"
-                         "vmaddy.xyzw vf29, vf28, vf1y\n"
-                         "vmulax.xyzw ACC, vf28, vf1x\n"
-                         "vmsuby.xyzw vf30, vf27, vf1y\n"
-                         "sqc2 vf29, 0(%0)\n"
-                         "sqc2 vf30, 16(%0)\n"
-                         :
-                         : "r"(destination), "r"(source), "r"(pSincos)
-                         : "memory", "$2");
+    zgs_vec_set_row(destination, 2, zgs_vec_row(source, 2));
+    zgs_vec_set_row(destination, 3, zgs_vec_row(source, 3));
+    zgs_vec_set_row(destination, 0, zgs_vec_add(zgs_vec_scale(row0, cosine), zgs_vec_scale(row1, sine)));
+    zgs_vec_set_row(destination, 1, zgs_vec_sub(zgs_vec_scale(row1, cosine), zgs_vec_scale(row0, sine)));
 }
 
 void x2_xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float right, float bottom, float top,
@@ -941,207 +687,100 @@ void x2_xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float 
     x2_xglMatrixMul(destination->rows, source->rows, projection.rows);
 }
 
-extern char D_108[];
+/*
+ * The matrix stack. The original kept the current matrix in four registers of the vector
+ * coprocessor and the stack in its data memory, a ring of 32 matrices: a push past the last
+ * entry overwrites the first. The routines that change the current matrix are those of the
+ * engine's vector library.
+ */
+XglMatrixStack x2_xglMatrixStack;
 
 void x2_xglMatrixStackUnit(void) {
-    Vu0CallMicro((u32)&D_108 >> 3);
+    zgs_vec_matrix_identity(x2_xglMatrixStack.current);
 }
-
-extern char D_130[];
 
 void x2_xglMatrixStackMul(Matrix4 matrix) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "lqc2 vf4, 0(%1)\n\t"
-                         "lqc2 vf5, 16(%1)\n\t"
-                         "lqc2 vf6, 32(%1)\n\t"
-                         "lqc2 vf7, 48(%1)\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_130 >> 3), "r"(matrix)
-                         : "memory");
+    zgs_vec_matrix_compose(x2_xglMatrixStack.current, matrix);
 }
-
-extern char D_1B8[];
 
 void x2_xglMatrixStackReverse(void) {
-    Vu0CallMicro((u32)&D_1B8 >> 3);
+    zgs_vec_matrix_transpose(x2_xglMatrixStack.current);
 }
-
-extern char D_218[];
 
 void x2_xglMatrixStackInverse(void) {
-    Vu0CallMicro((u32)&D_218 >> 3);
+    zgs_vec_matrix_invert(x2_xglMatrixStack.current);
 }
-
-extern char D_2E8[];
 
 void x2_xglMatrixStackScale(const Vector4 *vector) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "lqc2 vf4, 0(%1)\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_2E8 >> 3), "r"(vector)
-                         : "memory");
+    zgs_vec_matrix_scale(x2_xglMatrixStack.current, *vector);
 }
-
-extern char D_310[];
 
 void x2_xglMatrixStackTrans(const Vector4 *vector) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "lqc2 vf4, 0(%1)\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_310 >> 3), "r"(vector)
-                         : "memory");
+    zgs_vec_matrix_translate(x2_xglMatrixStack.current, *vector);
 }
 
-extern char D_338[];
-
+/* Rotates the current matrix by angle about vector, a unit vector. */
 void x2_xglMatrixStackRotV(const Vector4 *vector, float angle) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "lqc2 vf5, 0(%1)\n\t"
-                         "qmtc2 %2,$vf4\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_338 >> 3), "r"(vector), "r"(angle)
-                         : "memory");
+    zgs_vec_matrix_rotate_axis(x2_xglMatrixStack.current, *vector, angle);
 }
-
-extern char D_3D0[];
 
 void x2_xglMatrixStackRotX(float angle) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 %1,$vf4\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_3D0 >> 3), "r"(angle)
-                         : "memory");
+    zgs_vec_matrix_rotate_x(x2_xglMatrixStack.current, angle);
 }
-
-extern char D_418[];
 
 void x2_xglMatrixStackRotY(float angle) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 %1,$vf4\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_418 >> 3), "r"(angle)
-                         : "memory");
+    zgs_vec_matrix_rotate_y(x2_xglMatrixStack.current, angle);
 }
 
-extern char D_460[];
-
 void x2_xglMatrixStackRotZ(float angle) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "qmtc2 %1,$vf4\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_460 >> 3), "r"(angle)
-                         : "memory");
+    zgs_vec_matrix_rotate_z(x2_xglMatrixStack.current, angle);
 }
 
 void x2_xglMatrixStackFrustum(float left, float right, float bottom, float top, float nearPlane, float farPlane) {
-    float *window;
-
-    __asm__ __volatile__("lui $2, %%hi(D_4A8)\n"
-                         "addiu $2, $2, %%lo(D_4A8)\n"
-                         "srl $3, $2, 3\n"
-                         "lui $2, 0x1100\n"
-                         "ori $2, $2, 0x4800\n"
-                         "sw $2, %0\n"
-                         "ctc2.i $3, $vi27\n"
-                         : "=m"(window)
-                         :
-                         : "$2", "$3");
-    window[0] = left;
-    window[1] = bottom;
-    window[2] = nearPlane;
-    *(u32 *)&window[3] = 0;
-    window[4] = right;
-    window[5] = top;
-    window[6] = farPlane;
-    *(u32 *)&window[7] = 0;
-    __asm__ __volatile__("sync\n\tvcallmsr $vi27");
+    zgs_vec_matrix_frustum(x2_xglMatrixStack.current, zgs_vec_make(left, bottom, nearPlane, 0.0f),
+                          zgs_vec_make(right, top, farPlane, 0.0f));
 }
 
 void x2_xglMatrixStackSave(float matrix[4][4]) {
-    __asm__ __volatile__("ctc2.i %0,$vi0\n\t"
-                         "sqc2 $vf28,0(%0)\n\t"
-                         "sqc2 $vf29,16(%0)\n\t"
-                         "sqc2 $vf30,32(%0)\n\t"
-                         "sqc2 $vf31,48(%0)"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    zgs_vec_copy_matrix(matrix, x2_xglMatrixStack.current);
 }
 
 void x2_xglMatrixStackLoad(float matrix[4][4]) {
-    __asm__ __volatile__("ctc2.i %0,$vi0\n\t"
-                         "lqc2 $vf28,0(%0)\n\t"
-                         "lqc2 $vf29,16(%0)\n\t"
-                         "lqc2 $vf30,32(%0)\n\t"
-                         "lqc2 $vf31,48(%0)"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    zgs_vec_copy_matrix(x2_xglMatrixStack.current, matrix);
 }
-
-extern char D_538[];
 
 void x2_xglMatrixStackPushUnit(void) {
-    Vu0CallMicro((u32)&D_538 >> 3);
+    x2_xglMatrixStackPush();
+    zgs_vec_matrix_identity(x2_xglMatrixStack.current);
 }
-
-extern char D_580[];
 
 void x2_xglMatrixStackPush(void) {
-    Vu0CallMicro((u32)&D_580 >> 3);
+    XglMatrixStack *stack = &x2_xglMatrixStack;
+
+    zgs_vec_copy_matrix(stack->entries[stack->top], stack->current);
+    stack->top = (stack->top + 1) % XGL_MATRIX_STACK_DEPTH;
 }
 
-extern char D_5C8[];
-
+/* Drops value entries and makes the entry that is then on top current. The count is taken
+ * modulo the depth of the ring, as the original's 16-bit stack pointer did. */
 void x2_xglMatrixStackPop(u32 value) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "ctc2 %1,$vi1\n\t"
-                         "vcallmsr $vi27"
-                         :
-                         : "r"((u32)&D_5C8 >> 3), "r"(value)
-                         : "memory");
-}
+    XglMatrixStack *stack = &x2_xglMatrixStack;
 
-extern char D_620[];
+    stack->top = (stack->top - value) % XGL_MATRIX_STACK_DEPTH;
+    zgs_vec_copy_matrix(stack->current, stack->entries[stack->top]);
+}
 
 void x2_xglMatrixStackMulVector(Vector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "vnop\n\t"
-                         "lqc2 vf4, 0(%1)\n\t"
-                         "vcallmsr $vi27\n\t"
-                         "cfc2.i $0,$vi0\n\t"
-                         "sqc2 vf5, 0(%2)"
-                         :
-                         : "r"((u32)&D_620 >> 3), "r"(source), "r"(destination)
-                         : "memory");
+    *destination = zgs_vec_apply(x2_xglMatrixStack.current, *source);
 }
 
-extern char D_648[];
-
+/* The screen point of point through the current matrix with scale and offset: x and y as
+ * integers with 4 fraction bits, z as an integer, and w = 1 / the w of the transformed point
+ * as a float. */
 void x2_xglMatrixStackRTPS(ScreenVector4 *destination, const Vector4 *point, Vector4 *screenScale, Vector4 *screenOffset) {
-    __asm__ __volatile__("ctc2.i %0, $vi27\n"
-                         "lqc2 vf4, 0(%2)\n"
-                         "lqc2 vf5, 0(%3)\n"
-                         "lqc2 vf6, 0(%4)\n"
-                         "vcallmsr $vi27\n"
-                         "cfc2.i $0, $vi0\n"
-                         "sqc2 vf7, 0(%1)\n"
-                         :
-                         : "r"((u32)D_648 >> 3), "r"(destination), "r"(point), "r"(screenScale), "r"(screenOffset)
-                         : "memory");
+    ZgsVecScreenPoint screen = zgs_vec_matrix_project(x2_xglMatrixStack.current, *point, *screenScale, *screenOffset);
+
+    __builtin_memcpy(destination, &screen, sizeof(screen));
 }
 
 
@@ -1193,115 +832,75 @@ void x2_xglMatrix2Quaternion(Matrix *quaternion, Matrix *source) {
 }
 
 void x2_xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                         "vaddw.x vf27x, vf0x, vf0w\n\t"
-                         "vaddw.y vf28y, vf0y, vf0w\n\t"
-                         "vaddw.z vf29z, vf0z, vf0w\n\t"
-                         "vadd.xyzw vf14xyzw, vf31xyzw, vf31xyzw\n\t"
-                         "vsub.w vf27w, vf27w, vf27w\n\t"
-                         "vsub.w vf28w, vf28w, vf28w\n\t"
-                         "vsub.w vf29w, vf29w, vf29w\n\t"
-                         "vmulx.xyzw vf15xyzw, vf31xyzw, vf14x\n\t"
-                         "vmuly.xyzw vf16xyzw, vf31xyzw, vf14y\n\t"
-                         "vmulz.xyzw vf17xyzw, vf31xyzw, vf14z\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vaddy.x vf20x, vf15x, vf16y\n\t"
-                         "vaddz.y vf20y, vf16y, vf17z\n\t"
-                         "vaddx.z vf20z, vf17z, vf15x\n\t"
-                         "vnop\n\t"
-                         "vsubw.z vf27z, vf15z, vf16w\n\t"
-                         "vaddw.y vf27y, vf15y, vf17w\n\t"
-                         "vsuby.x vf27x, vf27x, vf20y\n\t"
-                         "vsubw.x vf28x, vf16x, vf17w\n\t"
-                         "vaddw.z vf28z, vf16z, vf15w\n\t"
-                         "vsubz.y vf28y, vf28y, vf20z\n\t"
-                         "vsubw.y vf29y, vf17y, vf15w\n\t"
-                         "vaddw.x vf29x, vf17x, vf16w\n\t"
-                         "vsubx.z vf29z, vf29z, vf20x\n\t"
-                         "sqc2 vf0, 48(%0)\n\t"
-                         "sqc2 vf27, 0(%0)\n\t"
-                         "sqc2 vf28, 16(%0)\n\t"
-                         "sqc2 vf29, 32(%0)"
-                         :
-                         : "r"(destination), "r"(quaternion)
-                         : "memory");
+    Vector4 q = *quaternion;
+    Vector4 twice = zgs_vec_add(q, q);
+    Vector4 by_x = zgs_vec_scale(q, twice.x);
+    Vector4 by_y = zgs_vec_scale(q, twice.y);
+    Vector4 by_z = zgs_vec_scale(q, twice.z);
+    float xx_yy = by_x.x + by_y.y;
+    float yy_zz = by_y.y + by_z.z;
+    float zz_xx = by_z.z + by_x.x;
+    Matrix4 rotation;
+
+    rotation[0][0] = 1.0f - yy_zz;
+    rotation[0][1] = by_x.y + by_z.w;
+    rotation[0][2] = by_x.z - by_y.w;
+    rotation[0][3] = 0.0f;
+    rotation[1][0] = by_y.x - by_z.w;
+    rotation[1][1] = 1.0f - zz_xx;
+    rotation[1][2] = by_y.z + by_x.w;
+    rotation[1][3] = 0.0f;
+    rotation[2][0] = by_z.x + by_y.w;
+    rotation[2][1] = by_z.y - by_x.w;
+    rotation[2][2] = 1.0f - xx_yy;
+    rotation[2][3] = 0.0f;
+    zgs_vec_set_row(destination, 3, zgs_vec_origin());
+    zgs_vec_set_row(destination, 0, zgs_vec_row(rotation, 0));
+    zgs_vec_set_row(destination, 1, zgs_vec_row(rotation, 1));
+    zgs_vec_set_row(destination, 2, zgs_vec_row(rotation, 2));
 }
 
+/* The sum of the four lanes of v as ((x + y) + z) + w, the last three moved by a sum with
+ * zero first. */
+static float xglSumLanes(Vector4 v) {
+    return v.x + (0.0f + v.y) + (0.0f + v.z) + (0.0f + v.w);
+}
+
+/*
+ * Blends the quaternions first and second by their weights into destination and normalizes
+ * the result. second is negated first when the dot product of the two is not positive, so
+ * the blend takes the shorter arc.
+ */
 void x2_xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                     float weightFirst, float weightSecond) {
-    __asm__ __volatile__("lwc1 $f3, %3\n"
-                         "lwc1 $f2, %4\n"
-                         "mfc1 $6, $f3\n"
-                         "mfc1 $7, $f2\n"
-                         "qmtc2 $6, vf10\n"
-                         "qmtc2 $7, vf11\n"
-                         "lqc2 vf20, 0(%1)\n"
-                         "lqc2 vf21, 0(%2)\n"
-                         "vmul.xyzw vf18, vf20, vf21\n"
-                         ".set noat\n"
-                         "addiu $1, $0, 0\n"
-                         "mtc1 $1, $f0\n"
-                         ".set at\n"
-                         "vsubw.x vf1x, vf0x, vf0w\n"
-                         "vaddy.x vf23x, vf0x, vf18y\n"
-                         "vaddz.x vf24x, vf0x, vf18z\n"
-                         "vaddw.x vf25x, vf0x, vf18w\n"
-                         "vmulaw.x ACCx, vf18x, vf0w\n"
-                         "vmaddaw.x ACCx, vf23x, vf0w\n"
-                         "vmaddaw.x ACCx, vf24x, vf0w\n"
-                         "vmaddw.x vf26x, vf25x, vf0w\n"
-                         "qmfc2 $2, vf26\n"
-                         "mtc1 $2, $f1\n"
-                         "c.lt.s $f0, $f1\n"
-                         "bc1t 1f\n"
-                         "vmulx.xyzw vf21, vf21, vf1x\n"
-                         "1:\n"
-                         "vmulx.xyzw vf20, vf20, vf10x\n"
-                         "vmulx.xyzw vf21, vf21, vf11x\n"
-                         "vadd.xyzw vf22, vf20, vf21\n"
-                         "vmul.xyzw vf19, vf22, vf22\n"
-                         "vaddy.x vf23x, vf0x, vf19y\n"
-                         "vaddz.x vf24x, vf0x, vf19z\n"
-                         "vaddw.x vf25x, vf0x, vf19w\n"
-                         "vmulaw.x ACCx, vf19x, vf0w\n"
-                         "vmaddaw.x ACCx, vf23x, vf0w\n"
-                         "vmaddaw.x ACCx, vf24x, vf0w\n"
-                         "vmaddw.x vf26x, vf25x, vf0w\n"
-                         "vrsqrt Q, vf0w, vf26x\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf22, vf22, Q\n"
-                         "sqc2 vf22, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(first), "r"(second), "m"(weightFirst), "m"(weightSecond)
-                         : "memory", "$2", "$6", "$7", "$f2", "$f3");
+    Vector4 a = *first;
+    Vector4 b = *second;
+    float dot = xglSumLanes(zgs_vec_mul(a, b));
+    Vector4 blend;
+
+    if (!(0.0f < dot))
+        b = zgs_vec_scale(b, 0.0f - 1.0f);
+    /* first * weightFirst + second * weightSecond, then divided by its length. */
+    blend = zgs_vec_add(zgs_vec_scale(a, weightFirst), zgs_vec_scale(b, weightSecond));
+    *destination = zgs_vec_scale(blend, zgs_vec_quotient_root(1.0f, xglSumLanes(zgs_vec_mul(blend, blend))));
 }
 
 void x2_xglRandSeedInit(void) {
     iRandSeed = 0x12345678ULL;
 }
 
-extern char xglVu0ResidentMicroprogram[];
-
+/* Seeds the two random generators. The original also sent the resident program of the vector
+ * coprocessor (sine, cosine and the matrix stack routines) to it here: those routines are
+ * functions of the engine's vector library. */
 void x2_xglGeometryInit(void) {
     x2_xglFSrand(0.1f);
     iRandSeed = 0x12345678ULL;
-    x2_xglDmaDirectSrcChain(0, (u32)&xglVu0ResidentMicroprogram);
 }
 
-void x2_xglMatrixCopy() {
-    __asm__ __volatile__("daddu $3,$5,$0\n\t"
-                         "lq $2,0($3)\n\t"
-                         "sq $2,0($4)\n\t"
-                         "lq $2,16($3)\n\t"
-                         "sq $2,16($4)\n\t"
-                         "lq $2,32($3)\n\t"
-                         "sq $2,32($4)\n\t"
-                         "lq $2,48($3)\n\t"
-                         "sq $2,48($4)"
-                         :
-                         :
-                         : "$2", "$3", "$4", "$5", "memory");
+/* Copies a matrix. The original declared it without parameters and took them from the
+ * argument registers. */
+void x2_xglMatrixCopy(void *destination, const void *source) {
+    QuadwordCopyMatrix(destination, source);
 }
 
 void x2_xglVectorSubXYZ(register Vector4 *destination, register const Vector4 *left, register const Vector4 *right) {

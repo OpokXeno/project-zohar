@@ -2,6 +2,7 @@
 #include "main/xgl_packet.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_render.h"
+#include "main/gr_screen.h"
 #include "main/pad.h"
 #include "shared.h"
 #include "main/xgl_2.h"
@@ -33,7 +34,7 @@ typedef struct CameraPadOverride {
     signed char rightY;
     signed char leftX;
     signed char leftY;
-    int active; /* +0xC (cameraPadOverrideActive) */
+    int active;
 } CameraPadOverride;
 
 static CameraPadOverride cameraPadOverride;
@@ -70,8 +71,9 @@ extern Vector4 x2_sClipRange_0;
 extern Vector4 x2_sPortEffect_1;
 extern Vector4 x2_sShootAngleA_10;
 extern Vector4 x2_sShootPlaceA_11;
-extern short cameraScreenWidth;
-extern short cameraScreenHeight;
+/* The size of the picture: the main frame of the render state. */
+#define cameraScreenWidth (x2_sRender.reso.frame_width)
+#define cameraScreenHeight (x2_sRender.reso.frame_height)
 /* Copies a Vector4 (quadword) through $2 with a 128-bit load and store. Non-static inline: the * out-of-line definition
  * keeps the parameters in registers, as the original does. Byte-identical * to xglVectorCopy in xgl_light.c (proposed
  * xglVectorCopy); named once there. */
@@ -135,8 +137,6 @@ void x2_xglCameraTravelReset(XglCamera *camera) {
 }
 
 /* Zoom step from the pad: focus +-1 within 1..9, scale from two constants. */
-extern int cameraPadOverrideActive;
-extern unsigned short cameraPadOverridePressed;
 
 void x2_xglCameraTravelFocus(XglCamera *camera) {
     CameraTravel *travel = &camera->travel;
@@ -145,9 +145,9 @@ void x2_xglCameraTravelFocus(XglCamera *camera) {
 
     held = x2_PadData[1].held | x2_PadData[camera->padPort].held;
     pressed = x2_PadData[1].pressed | x2_PadData[camera->padPort].pressed;
-    if (cameraPadOverrideActive) {
+    if (cameraPadOverride.active) {
         held = cameraPadOverride.held;
-        pressed = cameraPadOverridePressed;
+        pressed = cameraPadOverride.pressed;
     }
     if ((held & (PAD_R2 | PAD_L1 | PAD_R1)) == 0) {
         if (pressed & PAD_CIRCLE) {
@@ -169,7 +169,7 @@ void x2_xglCameraTravelFocus(XglCamera *camera) {
     }
 }
 
-/* Component-wise product of two vectors (vmul.xyzw on vf20/vf21). */ void
+/* The product of two vectors, lane by lane. */ void
 x2_xglVectorMul(register AlignedVector4 *destination, register const AlignedVector4 *first,
              register const AlignedVector4 *second);
 /* Byte-identical to xglVectorAddXYZ in xgl_light.c (xglVectorAddXYZ); named once there. */ void
@@ -182,7 +182,7 @@ void x2_xglCameraTravelScale(XglCamera *camera) {
     unsigned short held;
 
     held = x2_PadData[1].held | x2_PadData[camera->padPort].held;
-    if (cameraPadOverrideActive) {
+    if (cameraPadOverride.active) {
         held = cameraPadOverride.held;
     }
     if (held & PAD_CROSS) {
@@ -215,7 +215,7 @@ void x2_xglCameraTravelManual(XglCamera *camera) {
     deadZone[1] = x2_PadData[camera->padPort].axisDeadZone[1];
     deadZone[2] = x2_PadData[camera->padPort].axisDeadZone[2];
     deadZone[3] = x2_PadData[camera->padPort].axisDeadZone[3];
-    if (cameraPadOverrideActive) {
+    if (cameraPadOverride.active) {
         held = cameraPadOverride.held;
         rightX = cameraPadOverride.rightX;
         leftX = cameraPadOverride.leftX;
@@ -462,7 +462,7 @@ void x2_xglCameraTravelProc(XglCamera *camera) {
 
     held = x2_PadData[1].held | x2_PadData[camera->padPort].held;
     pressed = x2_PadData[1].pressed | x2_PadData[camera->padPort].pressed;
-    if (cameraPadOverrideActive) {
+    if (cameraPadOverride.active) {
         held = cameraPadOverride.held;
         pressed = cameraPadOverride.pressed;
     }
@@ -713,13 +713,7 @@ void x2_xglMatrixCopy_001B2034(register Matrix4 *destination, register Matrix4 *
 /* Component-wise product of two vectors (vmul.xyzw on vf20/vf21). */
 void x2_xglVectorMul(register AlignedVector4 *destination, register const AlignedVector4 *first,
                   register const AlignedVector4 *second) {
-    __asm__ __volatile__("lqc2 vf20, 0(%1)\n"
-                         "lqc2 vf21, 0(%2)\n"
-                         "vmul.xyzw vf20, vf20, vf21\n"
-                         "sqc2 vf20, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(first), "r"(second)
-                         : "memory");
+    zgs_vec_store(destination, zgs_vec_mul(zgs_vec_load(first), zgs_vec_load(second)));
 }
 
 /* Byte-identical to xglVectorAddXYZ in xgl_light.c (xglVectorAddXYZ); named once there. */

@@ -210,9 +210,30 @@ static void xglRenderSyncMove(void) {
     }
 }
 
-/* Sets the default display settings: the picture is off until xglRenderDispOn. */
+/*
+ * Where the default display settings put a picture of 448 lines on an NTSC screen: the
+ * position, and the count of output dots that a line of pixels is spread over. The camera
+ * reads the dots per pixel from display1 for its aspect correction.
+ */
+#define RENDER_DISPLAY_X 636
+#define RENDER_DISPLAY_Y 50
+#define RENDER_DISPLAY_DOTS 2560
+
+/* Sets the default display settings for the current resolution, with the second circuit
+ * copied from the first. The picture is off until xglRenderDispOn. */
 static void xglRenderDispEnvInit(void) {
+    int width = x2_sRender.reso.frame_width;
+    int dots_per_pixel = (RENDER_DISPLAY_DOTS + width - 1) / width;
+
     memset(&x2_DispEnv, 0, sizeof(x2_DispEnv));
+    x2_DispEnv.display1.field.dx = RENDER_DISPLAY_X;
+    x2_DispEnv.display1.field.dy = RENDER_DISPLAY_Y;
+    x2_DispEnv.display1.field.magh = dots_per_pixel - 1;
+    x2_DispEnv.display1.field.magv = 0;
+    x2_DispEnv.display1.field.dw = width * dots_per_pixel - 1;
+    x2_DispEnv.display1.field.dh = x2_sRender.reso.frame_height - 1;
+    x2_DispEnv.dispfb2.value = x2_DispEnv.dispfb1.value;
+    x2_DispEnv.display2.value = x2_DispEnv.display1.value;
 }
 
 /* The clear at the start of each frame clears the depth only. The picture of the frame

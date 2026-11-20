@@ -2,6 +2,7 @@
 #include "main/xgl_camera.h"
 #include "shared.h"
 #include "main/xgl_studio.h"
+#include "main/xgl_light.h"
 
 /*
  * XglCamera (include/shared.h; config/header-canon.json,

@@ -375,6 +375,13 @@ static inline void zgs_vec_quad_corners(Vector4 corners[4], Vector4 center, floa
 float zgs_vec_sin(float angle);
 float zgs_vec_cos(float angle);
 
+/* The random register of the coprocessor: a 23-bit shift register. A step shifts it left by one
+ * and feeds in the exclusive or of its bits 4 and 22. Read as a float, the 23 bits are the
+ * fraction of a number from 1.0 up to, but not including, 2.0. Seeding takes the fraction bits
+ * of a float. The register is one for the whole program, as it was on the console. */
+float zgs_vec_random_next(void);
+void zgs_vec_random_seed(float seed);
+
 /* The matrix routines. Each one changes the matrix m in place. */
 void zgs_vec_matrix_identity(Matrix4 m);                     /* m = the identity */
 void zgs_vec_matrix_compose(Matrix4 m, const Matrix4 a);     /* m = m applied to the rows of a */

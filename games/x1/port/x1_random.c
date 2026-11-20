@@ -3,6 +3,7 @@
  * ported. Two are integer generators in C. The third used the random number register of the
  * console's vector unit, which is reproduced here from its documented behavior. */
 #include "x1_port.h"
+#include "engine/zgs_vec.h"
 
 void x1_xglRandSeedInit(void);
 unsigned short x1_xglSRand(void);
@@ -31,28 +32,14 @@ unsigned int x1_xglLRand(void) {
     return (unsigned int)(first << 16) + (unsigned int)(next >> 16);
 }
 
-/* The vector unit's random register: a 23-bit shift register. A step shifts it left by one
- * and feeds in the exclusive or of its bits 4 and 22. Read as a float, the 23 bits are the
- * fraction of a number from 1.0 up to, but not including, 2.0. Seeding takes the fraction
- * bits of a float. The exact feedback taps have not been checked against the console yet. */
-static uint32_t vector_random = 0;
+/* The vector unit's random register lives in the engine's vector library (zgs_vec_random_next). */
 
 /* Returns the next value of the vector unit's random generator. */
 float x1_xglFRand(void) {
-    uint32_t feedback = ((vector_random >> 4) ^ (vector_random >> 22)) & 1u;
-    uint32_t bits;
-    float value;
-
-    vector_random = ((vector_random << 1) | feedback) & 0x7fffffu;
-    bits = 0x3f800000u | vector_random;
-    memcpy(&value, &bits, sizeof(value));
-    return value;
+    return zgs_vec_random_next();
 }
 
 /* Seeds the vector unit's random generator with seed. */
 void x1_xglFSrand(float seed) {
-    uint32_t bits;
-
-    memcpy(&bits, &seed, sizeof(bits));
-    vector_random = bits & 0x7fffffu;
+    zgs_vec_random_seed(seed);
 }

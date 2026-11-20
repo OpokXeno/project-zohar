@@ -30,6 +30,20 @@ float x2_xglSin(float angle);
 float x2_xglCos(float angle);
 float x2_xglAtan2(float y, float x);
 void x2_xglEulerFromRotation(Vector4 *euler, Vector4 *rotation);
+/*
+ * The matrix stack of xglMatrixStack*: the current matrix and a ring of 32 saved matrices.
+ * top is the entry the next push writes. A push past the last entry wraps to the first.
+ */
+enum { XGL_MATRIX_STACK_DEPTH = 32 };
+
+typedef struct XglMatrixStack {
+    Matrix4 current;
+    Matrix4 entries[XGL_MATRIX_STACK_DEPTH];
+    unsigned int top;
+} XglMatrixStack;
+
+extern XglMatrixStack x2_xglMatrixStack;
+
 void x2_xglGeometryInit(void);
 
 /* Memory copies. */
