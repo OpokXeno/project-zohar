@@ -8,7 +8,8 @@
 #
 #   zohar-<version>-<system>-<processor>/
 #       zohar, zconv            the program and the converter (.exe on Windows)
-#       x1.project.zpk          the game text tables, made by the build
+#       x1.project.zpk          the game text tables of each game, made by the build
+#       x2.project.zpk
 #       lang/                   interface language files
 #       lib/                    shared libraries (beside the program on Windows)
 #       LICENSE.txt, README.txt
@@ -94,9 +95,12 @@ endif()
 
 # The project data pack of each game, made beside the program by app/CMakeLists.txt.
 get_target_property(_package_program_dir zohar BINARY_DIR)
-if(TARGET zohar_x1_project_pack)
-    install(FILES "${_package_program_dir}/x1.project.zpk" DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
-endif()
+foreach(_game x1 x2)
+    if(TARGET zohar_${_game}_project_pack)
+        install(FILES "${_package_program_dir}/${_game}.project.zpk" DESTINATION .
+                COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+    endif()
+endforeach()
 
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/app/lang/" DESTINATION lang COMPONENT ${ZOHAR_PACKAGE_COMPONENT}
     FILES_MATCHING PATTERN "*.toml")
@@ -127,6 +131,8 @@ add_custom_target(zohar_archive
     COMMENT "Writing the release archive ${ZOHAR_PACKAGE_FILE}"
     USES_TERMINAL VERBATIM)
 add_dependencies(zohar_archive zohar zconv)
-if(TARGET zohar_x1_project_pack)
-    add_dependencies(zohar_archive zohar_x1_project_pack)
-endif()
+foreach(_game x1 x2)
+    if(TARGET zohar_${_game}_project_pack)
+        add_dependencies(zohar_archive zohar_${_game}_project_pack)
+    endif()
+endforeach()

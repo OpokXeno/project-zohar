@@ -16,6 +16,7 @@
 #include "main/se_bank_load.h"
 #include "main/res_get_path.h"
 #include "main/xgl_cd.h"
+#include "x2_text.h"
 
 /* Battle result screen: scene states (battleResultState), its frame timing and the display limits of the figures. */
 enum BattleResultState {
@@ -43,8 +44,6 @@ extern int (*x2_battleResultStats)[4];
 extern unsigned char x2_battleResultScoreDashes[];
 extern unsigned char x2_battleResultSignedDashes[];
 extern const unsigned char x2_battleResultTextSetup[];
-extern const unsigned char x2_battleResultClearTimeLabel[];
-extern const unsigned char x2_battleResultTimeTemplate[];
 extern unsigned char x2_battleResultTitle[];
 extern int x2_battleResultState;
 extern int x2_battleResultStateTimer;
@@ -294,8 +293,8 @@ void x2_battleResultDrawScreen(void) {
     x2_menuDrawShortOutlineFrame(159, 25, 193, 27);
     x2_fontObjSetColor(0x3F80000080808080ULL);
     x2_textDrawShadow(18, 19, x2_battleResultTitle, 0xFE00ULL << 46);
-    x2_textDrawShadow(167, 31, x2_battleResultClearTimeLabel, 0xFE00ULL << 46);
-    x2_textDrawShadow(247, 31, x2_battleResultTimeTemplate, 0xFE00ULL << 46);
+    x2_textDrawShadow(167, 31, x2_text(X2_TEXT_MAIN_BATTLE_RESULT_CLEAR_TIME_LABEL), 0xFE00ULL << 46);
+    x2_textDrawShadow(247, 31, x2_text(X2_TEXT_MAIN_BATTLE_RESULT_TIME_TEMPLATE), 0xFE00ULL << 46);
     clearFrames = x2_battleResultClearFrames;
     if (clearFrames > BATTLE_RESULT_CLEAR_TIME_CAP) {
         clearFrames = BATTLE_RESULT_CLEAR_TIME_CAP;
@@ -604,9 +603,6 @@ void x2_battleResultScene(int mode) {
 
 const unsigned char x2_battleResultHeadingStyleText[16] = "$han1;$prop1;";
 const unsigned char x2_battleResultTextSetup[64] = "$init;$bg2;$shadow+1,+3,000000;$zoom13;$han1;$prop1;$colc0c0c0;";
-const unsigned char x2_battleResultClearTimeLabel[16] = "ClearTime";
-const unsigned char x2_battleResultTimeTemplate[16] = "/      :      :";
-const char x2_explanationLabelText[16] = "EXPLANATION";
 int x2_battleResultState = 0;
 int x2_battleResultStateTimer = 0;
 int x2_battleResultScoreMax = 0;
@@ -617,12 +613,12 @@ int x2_battleResultEntryCount = 0;
 int (*x2_battleResultStats)[4] = 0;
 int x2_battleResultClearFrames = 0;
 signed char x2_battleResultCdServiceResult = 0;
-unsigned char x2_battleResultScoreDashes[8] = "-----";
-unsigned char x2_battleResultSignedDashes[8] = "------";
+unsigned char x2_battleResultScoreDashes[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_BATTLE_RESULT_SCORE_DASHES);
+unsigned char x2_battleResultSignedDashes[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_BATTLE_RESULT_SIGNED_DASHES);
 const char x2_battleResultCountFormat[8] = "%d%s";
-unsigned char x2_battleResultTitle[8] = "RESULT";
-char x2_statusLabelText[8] = "STATUS";
+unsigned char x2_battleResultTitle[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_BATTLE_RESULT_TITLE);
+char x2_statusLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_STATUS_LABEL_TEXT);
 char x2_emptyLabelText[8] = {0};
-char x2_wEtherLabelText[8] = "W ETHER";
-char x2_specialLabelText[8] = "SPECIAL";
-char x2_doubleLabelText[8] = "DOUBLE";
+char x2_wEtherLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_W_ETHER_LABEL_TEXT);
+char x2_specialLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SPECIAL_LABEL_TEXT);
+char x2_doubleLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_DOUBLE_LABEL_TEXT);

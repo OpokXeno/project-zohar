@@ -37,7 +37,7 @@ The test names say what they cover. There are no CTest labels beside `gpu`, so a
 | `test_x1_*` on the converter (`test_x1_archive`, `test_x1_convert`, the twin tests) | Episode I's converter on synthetic input | no |
 | `test_x1_*` on the game code | Episode I's subsystems: files, scripts, field, drawing, effects, sound, movies, menus, saves, battle, minigames, debug tools | mostly yes |
 | `x1_pick`, `x1_world_battle_layers`, `test_zscript_disasm`, `x1_translation_sample_build` | Runs of the program or a tool on the user's data, checked by their output | yes |
-| `check_includes`, `check_defect_register`, `legal_scan_*`, `x1_text_pass_report`, `package_archive` | The repository rules, below | no |
+| `check_includes`, `check_defect_register`, `legal_scan_*`, `text_pass_report`, `package_archive` | The repository rules, below | no |
 
 Tests that need a graphics device carry the label `gpu`, so `ctest -LE gpu` leaves them out. That is what the sanitizer and GCC jobs of the continuous integration do.
 
@@ -93,7 +93,7 @@ A game module keeps a register of the defects and limits of the original game th
 
 ## The text pass report
 
-The visible text of Episode I's game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/x1_text_pass.py report`, registered as `x1_text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
+The visible text of Episode I's game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
 
 ## The interface language check
 

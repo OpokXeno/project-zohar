@@ -203,7 +203,7 @@ What each run of a sweep looks like and how its outcome is decided is described 
 
 | Script | What it does |
 | --- | --- |
-| `x1_text_pass.py` | Moves the visible text of the game code into the text tables (`apply`), lists every string literal with its class (`list`), and reports whether every literal is decided (`report`, run by ctest) |
+| `text_pass.py` | Moves the visible text of the game code into the text tables (`apply`), lists every string literal with its class (`list`), and reports whether every literal is decided (`report`, run by ctest) |
 | `x1_text_rules.txt` | The rules and per-string decisions of the text pass |
 | `x1_debug_text_gen.py` | Writes, checks or reports the table of English labels of the original's developer tools (`write`, `check`, `report`), used by the setting `game.x1.debug.english` |
 | `x1_debug_text_overrides.txt` | English labels that the generator cannot take from the source comments |

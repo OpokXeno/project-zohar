@@ -19,6 +19,7 @@
 #include "main/xenoActor.h"
 #include "main/xgl_vu1_regs.h"
 #include "main/ytachi_test.h"
+#include "x2_text.h"
 
 int x2_talkCheck(void) {
     int previous;
@@ -173,9 +174,6 @@ int x2_talkWait(SbThread *unused_thread, int *out) {
     return 1;
 }
 
-extern const char x2_segAddrOnFoundText[40];
-extern const char x2_segAddrOnDoorText[56];
-extern const char x2_segAddrOnDecodedText[32];
 
 /* Message kinds of seg.addrOn, the native's second argument: the address was found, written on a door, or decoded. */
 enum SegAddrMessage { SEG_ADDR_MSG_FOUND = 1, SEG_ADDR_MSG_ON_DOOR = 2, SEG_ADDR_MSG_DECODED = 3 };
@@ -200,12 +198,12 @@ int x2_segAddrOnMessage(SbThread *ctx) {
     switch (messageKind) {
     case SEG_ADDR_MSG_FOUND:
         x2_seVoiceStartDefault(0x100000a);
-        x2_msgWindowSetScriptText(x2_segAddrOnFoundText);
+        x2_msgWindowSetScriptText(x2_text(X2_TEXT_MAIN_SEG_ADDR_ON_FOUND_TEXT));
         break;
-    case SEG_ADDR_MSG_ON_DOOR: x2_msgWindowSetScriptText(x2_segAddrOnDoorText); break;
+    case SEG_ADDR_MSG_ON_DOOR: x2_msgWindowSetScriptText(x2_text(X2_TEXT_MAIN_SEG_ADDR_ON_DOOR_TEXT)); break;
     case SEG_ADDR_MSG_DECODED:
         x2_seVoiceStartDefault(0x200000c);
-        x2_msgWindowSetScriptText(x2_segAddrOnDecodedText);
+        x2_msgWindowSetScriptText(x2_text(X2_TEXT_MAIN_SEG_ADDR_ON_DECODED_TEXT));
         break;
     }
     x2_msgWindowSetSlot(1, x2_vmArgGet(ctx, 1));
@@ -378,12 +376,6 @@ int x2_slotWinOpen(SbThread *ctx, int *wait_status) {
     }
     return 1;
 }
-
-const char x2_segAddrOnFoundText[40] = "You found Segment Address No. %d!";
-
-const char x2_segAddrOnDoorText[56] = "\"Segment Address No. %d\" is written on the door.";
-
-const char x2_segAddrOnDecodedText[32] = "Segment Address No. %d decoded!";
 
 const char x2_talkNativeNameSlotWinGetResult[24] = "slotWinGetResult";
 

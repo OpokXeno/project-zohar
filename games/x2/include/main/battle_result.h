@@ -10,7 +10,6 @@ extern char x2_wEtherLabelText[];
 extern char x2_specialLabelText[];
 extern char x2_doubleLabelText[];
 extern char x2_emptyLabelText[];
-extern const char x2_explanationLabelText[];
 
 /* Runs the battle result scene. Both callers pass 0 in mode; the body does not read it. */
 void x2_battleResultScene(int mode);

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Moves the visible text of the ported game files into the text tables.
 
-  x1_text_pass.py report        classifies every string literal and prints the summary
-  x1_text_pass.py apply         rewrites the files and writes the text tables and identifiers
-  x1_text_pass.py list [class]  prints every literal with its place, class and reason
+  text_pass.py [--game x1|x2] report        classifies every string literal and prints the summary
+  text_pass.py [--game x1|x2] apply         rewrites the files and writes the text tables and identifiers
+  text_pass.py [--game x1|x2] list [class]  prints every literal with its place, class and reason
 
-The pass reads the files listed in games/x1/PORT_STATUS.txt and the headers they include.
+The pass works on one game (x1 unless --game says another; the examples below are Episode I's,
+and the other games have the same names with their own prefix). It reads the files listed in
+games/x1/PORT_STATUS.txt and the headers they include.
 Every string literal is put in one of three classes by where it goes (the function that
 receives it, the table or object that holds it), with the rules and per-string overrides of
 x1_text_rules.txt beside this script:
@@ -51,14 +53,35 @@ import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "games", "x1")
-RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "x1_text_rules.txt")
-TEXT_DIR = os.path.join(ROOT, "text")
-IDS_HEADER = os.path.join(ROOT, "include", "x1_text_ids.h")
 LANGUAGE = "en"
-UNITS = ("main", "ov01", "ov02", "ov10", "ov11", "ov12", "ssd")
 CLASSES = ("text", "debug", "ident")
-BIND_BEGIN = "/* TEXT: cells of the tables of this file that x1_text_mount fills. */"
+# What differs between the games: the units of the program and the name the tables carry.
+GAMES = {
+    "x1": {"units": ("main", "ov01", "ov02", "ov10", "ov11", "ov12", "ssd"), "title": "Episode I"},
+    "x2": {"units": ("main", "ov01", "ov02"), "title": "Episode II"},
+}
+
+
+def configure(game):
+    """Points the pass at one game. G is the prefix of its names and GU the same in capitals."""
+    global G, GU, TITLE, ROOT, RULES, TEXT_DIR, IDS_HEADER, UNITS, BIND_BEGIN, OWN, FROZEN, ENUM_NAME, MARKERS
+    G, GU = game, game.upper()
+    TITLE = GAMES[game]["title"]
+    ROOT = os.path.join(REPO, "games", game)
+    RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{game}_text_rules.txt")
+    TEXT_DIR = os.path.join(ROOT, "text")
+    IDS_HEADER = os.path.join(ROOT, "include", f"{game}_text_ids.h")
+    UNITS = GAMES[game]["units"]
+    BIND_BEGIN = f"/* TEXT: cells of the tables of this file that {game}_text_mount fills. */"
+    # The accessor's header and the identifiers: the pass's own files, not game text.
+    OWN = {f"include/{game}_text.h", f"include/{game}_text_ids.h"}
+    # Files the pass never changes: shared declarations and the vector library, which other work owns.
+    FROZEN = {"include/shared.h", "include/vu0_macro.h", "include/quadword.h", f"include/{game}_vecmath.h"}
+    ENUM_NAME = re.compile(GU + "_TEXT_(" + "|".join(u.upper() for u in UNITS) + r")_([A-Z0-9_]+)$")
+    MARKERS = (GU + "_TEXT_CELL", GU + "_TEXT_ARRAY")
+
+
+
 sys.path.insert(0, os.path.join(REPO, "tools", "ci"))
 import legal_scan  # noqa: E402
 
@@ -214,10 +237,7 @@ def resolve_include(rel, name):
     return None
 
 
-# The accessor's header and the identifiers: the pass's own files, not game text.
-OWN = {"include/x1_text.h", "include/x1_text_ids.h"}
-# Files the pass never changes: shared declarations and the vector library, which other work owns.
-FROZEN = {"include/shared.h", "include/vu0_macro.h", "include/quadword.h", "include/x1_vecmath.h"}
+configure("x1")
 
 
 def unit_of(rel):
@@ -242,7 +262,7 @@ def write(path, text):
 
 
 def snake(name):
-    name = re.sub(r"^x1_", "", name)
+    name = re.sub(r"^" + G + "_", "", name)
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
     name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
     return re.sub(r"_+", "_", name).strip("_").lower()
@@ -474,7 +494,7 @@ def indirect_callee(toks, close):
             if depth == 0:
                 break
         j -= 1
-    if j > 0 and toks[j - 1].text == "X1_OVERLAY_CALL":
+    if j > 0 and toks[j - 1].text == GU + "_OVERLAY_CALL":
         return toks[close - 1].text
     return None
 
@@ -924,7 +944,7 @@ class Types:
             spec2, wraps = self.typedefs[names[0]]
             return self.apply(self.resolve_spec(spec2, depth + 1), wraps)
         if names[0] in ("float", "double", "_Bool", "bool", "void", "zref") or re.match(
-                r"(u|s|uint|int|f)(8|16|32|64|128)(_t)?$|size_t$|uintptr_t$|intptr_t$|ptrdiff_t$|x1_[su]64$",
+                r"(u|s|uint|int|f)(8|16|32|64|128)(_t)?$|size_t$|uintptr_t$|intptr_t$|ptrdiff_t$|x[0-9]_[su]64$",
                 names[0]):
             return SCALAR
         return None
@@ -1070,7 +1090,7 @@ def walk_initializer(types, ctype, toks, open_at, close):
         if item[0] != "expr":
             return False
         t = toks[item[1]]
-        return t.kind == "string" or t.text == "X1_TEXT_ARRAY" or t.text in STRING_MACROS
+        return t.kind == "string" or t.text == GU + "_TEXT_ARRAY" or t.text in STRING_MACROS
 
     def fill(t, items, i, path, elided):
         if t.kind == "array":
@@ -1146,12 +1166,10 @@ def cell_expression(name, path):
 # The model of the tree: literals, named string objects, their uses, tables
 
 
-ENUM_NAME = re.compile(r"X1_TEXT_(MAIN|OV01|OV02|OV10|OV11|OV12|SSD)_([A-Z0-9_]+)$")
-MARKERS = ("X1_TEXT_CELL", "X1_TEXT_ARRAY")
 
 
 def enum_name(unit, key):
-    return f"X1_TEXT_{unit.upper()}_{key.upper()}"
+    return f"{GU}_TEXT_{unit.upper()}_{key.upper()}"
 
 
 def parse_enum(name):
@@ -1192,7 +1210,7 @@ def strip_bind_block(text):
     at = text.find(BIND_BEGIN)
     if at < 0:
         return text
-    end = text.find("X1_TEXT_CELLS(", at)
+    end = text.find(GU + "_TEXT_CELLS(", at)
     end = text.find("\n", end) + 1
     head = text[:at].rstrip("\n") + "\n"
     return head + text[end:]
@@ -1464,10 +1482,10 @@ class Table:
         return b"".join(decode_literal(p) for p in re.findall(r'"(?:\\.|[^"\\])*"', spelling))
 
     def text(self):
-        out = [f"# Game text of Episode I: unit {self.unit}, language {LANGUAGE}.",
+        out = [f"# Game text of {TITLE}: unit {self.unit}, language {LANGUAGE}.",
                "# Each entry is an identifier, one space and the text as one or more C string literals",
                "# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.",
-               "# The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the",
+               "# The file was made by tools/port/text_pass.py from the recovered source. A file of the",
                "# same path in a pack or folder mounted above the project pack replaces its entries one by one.", ""]
         origin = None
         for key, (spelling, where) in self.entries.items():
@@ -1643,7 +1661,7 @@ class Planner:
         stem = stem_of(rel)
         if lit.macro:
             key = self.key_for(unit, f"{stem}_{snake(lit.macro)}", lit.data, rel, spelling_of(lit))
-            self.edits[rel].add(lit.start, lit.end, f"x1_text({self.enum(unit, key)})")
+            self.edits[rel].add(lit.start, lit.end, f"{G}_text({self.enum(unit, key)})")
             return
         words = slug(lit.data)
         in_table = lit.decl is not None and (lit.function is None or "static" in (lit.head or []))
@@ -1660,7 +1678,7 @@ class Planner:
                 raise PassError(f"{rel}:{lit.line}: text in a static table inside a function")
             self.cell(rel, toks, lit, enum)
             return
-        self.edits[rel].add(lit.start, lit.end, f"x1_text({enum})")
+        self.edits[rel].add(lit.start, lit.end, f"{G}_text({enum})")
 
     def named_object(self, named):
         tree = self.tree
@@ -1677,13 +1695,13 @@ class Planner:
                           for u in named.uses)
         if named.pointer:
             # const char *name = "...": the pointer stays and the table fills it.
-            self.edits[rel].add(lit.start, lit.end, f"X1_TEXT_CELL({enum})")
+            self.edits[rel].add(lit.start, lit.end, f"{GU}_TEXT_CELL({enum})")
             self.writable[rel].add(lit.decl_start)
             self.cells[rel].append((lit.start, named.name, enum, "pointer"))
         elif "const" not in head or whole_array:
             # The array stays with its size, the code writes into it or takes its size.
             # The table's string is copied into it.
-            self.edits[rel].add(lit.start, lit.end, f"X1_TEXT_ARRAY({enum})")
+            self.edits[rel].add(lit.start, lit.end, f"{GU}_TEXT_ARRAY({enum})")
             self.sized(rel, toks, lit)
             self.writable[rel].add(lit.decl_start)
             self.cells[rel].append((lit.start, named.name, enum, "array"))
@@ -1708,7 +1726,7 @@ class Planner:
                         raise PassError(f"{use.rel}:{use.line}: text in a static table inside a function")
                     self.cell(use.rel, utoks, use, enum)
                 else:
-                    self.edits[use.rel].add(use.start, use.end, f"x1_text({enum})")
+                    self.edits[use.rel].add(use.start, use.end, f"{G}_text({enum})")
         self.moved += 1
 
     def sized(self, rel, toks, lit):
@@ -1728,9 +1746,9 @@ class Planner:
         if item.decl_open is None:
             # name = "..." of a pointer outside the named objects, or the marker of a named
             # object of an earlier run (X1_TEXT_ARRAY for an array that keeps its size).
-            kind = "array" if existing and item.name == "X1_TEXT_ARRAY" else "pointer"
+            kind = "array" if existing and item.name == GU + "_TEXT_ARRAY" else "pointer"
             if not existing:
-                self.edits[rel].add(item.start, item.end, f"X1_TEXT_CELL({enum})")
+                self.edits[rel].add(item.start, item.end, f"{GU}_TEXT_CELL({enum})")
             self.writable[rel].add(item.decl_start)
             self.cells[rel].append((item.start, item.decl, enum, kind))
             return
@@ -1752,7 +1770,7 @@ class Planner:
         if ctype.kind not in ("pointer", "array") or (ctype.kind == "array" and not ctype.char_array()):
             raise PassError(f"{rel}:{item.line}: the cell of {item.decl} is not a pointer or a character array")
         if not existing:
-            marker = "X1_TEXT_ARRAY" if kind == "array" else "X1_TEXT_CELL"
+            marker = GU + ("_TEXT_ARRAY" if kind == "array" else "_TEXT_CELL")
             self.edits[rel].add(toks[lf].start, toks[ll].end, f"{marker}({enum})")
         self.writable[rel].add(item.decl_start)
         self.cells[rel].append((toks[lf].start, cell_expression(item.decl, path), enum, kind))
@@ -1808,16 +1826,16 @@ class Planner:
         cells = self.cells.get(rel)
         if cells:
             seen = set()
-            lines = [BIND_BEGIN, "static const X1TextCell x1_text_cells[] = {"]
+            lines = [BIND_BEGIN, f"static const {GU}TextCell {G}_text_cells[] = {{"]
             for _, expression, enum, kind in sorted(cells):
                 if (expression, enum) in seen:
                     continue
                 seen.add((expression, enum))
-                macro = "X1_TEXT_ARRAY_CELL" if kind == "array" else "X1_TEXT_POINTER_CELL"
+                macro = GU + ("_TEXT_ARRAY_CELL" if kind == "array" else "_TEXT_POINTER_CELL")
                 lines.append(f"    {macro}({expression}, {enum}),")
-            lines += ["};", "X1_TEXT_CELLS(x1_text_cells)"]
+            lines += ["};", f"{GU}_TEXT_CELLS({G}_text_cells)"]
             new_text = new_text.rstrip("\n") + "\n\n" + "\n".join(lines) + "\n"
-        if ("x1_text(" in new_text or "X1_TEXT_" in new_text) and '#include "x1_text.h"' not in new_text:
+        if (G + "_text(" in new_text or GU + "_TEXT_" in new_text) and f'#include "{G}_text.h"' not in new_text:
             new_text = add_include(new_text)
         tree.new_text[rel] = new_text
 
@@ -1851,7 +1869,7 @@ def add_include(text):
         if code.strip():
             break
         last = m
-    line = '#include "x1_text.h"\n'
+    line = f'#include "{G}_text.h"\n'
     if last is None:
         return line + text
     return text[:last.end()] + line + text[last.end():]
@@ -1859,19 +1877,19 @@ def add_include(text):
 
 def write_ids(tables):
     """The identifier header: one enumerator per entry, and the key data that x1_text.c reads."""
-    lines = ["/* Identifiers of the game text tables (games/x1/text). Made by tools/port/x1_text_pass.py",
+    lines = [f"/* Identifiers of the game text tables (games/{G}/text). Made by tools/port/text_pass.py",
              " * from the tables: do not edit. An identifier names an entry of the table of its unit. */",
-             "#ifndef X1_TEXT_IDS_H", "#define X1_TEXT_IDS_H", "", "typedef enum X1TextId {"]
+             f"#ifndef {GU}_TEXT_IDS_H", f"#define {GU}_TEXT_IDS_H", "", f"typedef enum {GU}TextId {{"]
     keys = []
     for unit in UNITS:
         for key in sorted(tables[unit].entries):
             lines.append(f"    {enum_name(unit, key)},")
             keys.append((unit, key, tables[unit].data(key)))
-    lines += ["    X1_TEXT_COUNT", "} X1TextId;", "", "#ifdef X1_TEXT_KEYS",
-              "/* For each identifier: its unit (an index into x1_text_units), the FNV-1a hash of",
+    lines += [f"    {GU}_TEXT_COUNT", f"}} {GU}TextId;", "", f"#ifdef {GU}_TEXT_KEYS",
+              f"/* For each identifier: its unit (an index into {G}_text_units), the FNV-1a hash of",
               " * \"<unit>.<key>\" and the conversions of the string when it is a format. */",
-              "static const char *const x1_text_units[] = {" + ", ".join(f'"{u}"' for u in UNITS) + "};",
-              "static const X1TextKey x1_text_keys[X1_TEXT_COUNT] = {"]
+              f"static const char *const {G}_text_units[] = {{" + ", ".join(f'"{u}"' for u in UNITS) + "};",
+              f"static const {GU}TextKey {G}_text_keys[{GU}_TEXT_COUNT] = {{"]
     for unit, key, data in keys:
         spec = conversions(data)
         lines.append(f"    {{{UNITS.index(unit)}, 0x{fnv1a64(f'{unit}.{key}'.encode()):016x}ull, \"{spec}\"}},")
@@ -1983,6 +2001,9 @@ def list_literals(tree, want):
 
 
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--game" and sys.argv[2] in GAMES:
+        configure(sys.argv[2])
+        del sys.argv[1:3]
     if len(sys.argv) < 2 or sys.argv[1] not in ("report", "apply", "list"):
         print(__doc__)
         return 2

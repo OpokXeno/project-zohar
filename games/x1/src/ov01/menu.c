@@ -4091,24 +4091,6 @@ static MenuWinCommand ethBw[13];
 
 static MenuWinCommand itmBw[101];
 
-/* TEXT: cells of the tables of this file that x1_text_mount fills. */
-static const X1TextCell x1_text_cells[] = {
-    X1_TEXT_POINTER_CELL(atr1Name[0], X1_TEXT_OV01_MENU_NEAR_TEXT),
-    X1_TEXT_POINTER_CELL(atr1Name[1], X1_TEXT_OV01_MENU_LINE_TEXT),
-    X1_TEXT_POINTER_CELL(atr1Name[2], X1_TEXT_OV01_MENU_AIR_TEXT),
-    X1_TEXT_POINTER_CELL(atr2Name[0], X1_TEXT_OV01_MENU_HIT_TEXT),
-    X1_TEXT_POINTER_CELL(atr2Name[1], X1_TEXT_OV01_MENU_SLSH_TEXT),
-    X1_TEXT_POINTER_CELL(atr2Name[2], X1_TEXT_OV01_MENU_PRCE_TEXT),
-    X1_TEXT_POINTER_CELL(atr2Name[3], X1_TEXT_OV01_MENU_JP_TEXT),
-    X1_TEXT_POINTER_CELL(atr3Name[0], X1_TEXT_OV01_MENU_ICE_TEXT),
-    X1_TEXT_POINTER_CELL(atr3Name[1], X1_TEXT_OV01_MENU_FIRE_TEXT),
-    X1_TEXT_POINTER_CELL(atr3Name[2], X1_TEXT_OV01_MENU_LTNG_TEXT),
-    X1_TEXT_POINTER_CELL(atr3Name[3], X1_TEXT_OV01_MENU_SPRT_TEXT),
-    X1_TEXT_POINTER_CELL(atr3Name[4], X1_TEXT_OV01_MENU_BEAM_TEXT),
-    X1_TEXT_POINTER_CELL(atr3Name[5], X1_TEXT_OV01_MENU_JP_TEXT),
-};
-X1_TEXT_CELLS(x1_text_cells)
-
 /* The part of the logic frame that the picture being drawn reaches: 1 for a picture at the end of
  * one and in a loop of whole logic frames. */
 static float menuShowReached(void) {
@@ -4214,3 +4196,21 @@ void x1_menuShowEnd(void) {
         ((DmgNumWork *)record->task->work)->dy = record->logic;
     }
 }
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(atr1Name[0], X1_TEXT_OV01_MENU_NEAR_TEXT),
+    X1_TEXT_POINTER_CELL(atr1Name[1], X1_TEXT_OV01_MENU_LINE_TEXT),
+    X1_TEXT_POINTER_CELL(atr1Name[2], X1_TEXT_OV01_MENU_AIR_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[0], X1_TEXT_OV01_MENU_HIT_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[1], X1_TEXT_OV01_MENU_SLSH_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[2], X1_TEXT_OV01_MENU_PRCE_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[3], X1_TEXT_OV01_MENU_JP_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[0], X1_TEXT_OV01_MENU_ICE_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[1], X1_TEXT_OV01_MENU_FIRE_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[2], X1_TEXT_OV01_MENU_LTNG_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[3], X1_TEXT_OV01_MENU_SPRT_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[4], X1_TEXT_OV01_MENU_BEAM_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[5], X1_TEXT_OV01_MENU_JP_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

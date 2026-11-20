@@ -1,0 +1,14 @@
+# Game text of Episode II: unit ov02, language en.
+# Each entry is an identifier, one space and the text as one or more C string literals
+# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
+# The file was made by tools/port/text_pass.py from the recovered source. A file of the
+# same path in a pack or folder mounted above the project pack replaces its entries one by one.
+
+# src/ov02/logo.c
+logo_save_space_header_text "\n\n\031\003Xenosaga Episode II requires 34KB of free space to\nsave data."
+logo_no_card_text "\031\003No memory card (8MB) (for PlayStation\244\2452)\nin MEMORY CARD slot 1 and MEMORY CARD slot 2."
+logo_no_space_slot1_text "\031\003Insufficient space on\nmemory card (8MB) (for PlayStation\244\2452)\nin MEMORY CARD slot 1."
+logo_no_space_slot2_text "\031\003Insufficient space on\nmemory card (8MB) (for PlayStation\244\2452)\nin MEMORY CARD slot 2."
+logo_no_space_both_text "\031\003Insufficient space on\nmemory card (8MB) (for PlayStation\244\2452)\nin " "MEMORY CARD slot 1 and MEMORY CARD slot 2."
+logo_start_game_prompt_text "\n\n\031\003Start game?\n\n\014\200  \031\000\241\373\031\003\014\200\200\200 button: Yes/\014  " "\200\031\000\241\337\031\003\014\200\200\200 button: No"
+logo_insert_card_text "\031\003Please insert a memory card (8MB) (for PlayStation\244\2452)\nwith at least 34KB of free space " "into\nMEMORY CARD slot 1 or MEMORY CARD slot 2.\n\n\014  \200\241\337\014\200\200\200 button: Cancel"

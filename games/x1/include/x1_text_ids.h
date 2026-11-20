@@ -1,4 +1,4 @@
-/* Identifiers of the game text tables (games/x1/text). Made by tools/port/x1_text_pass.py
+/* Identifiers of the game text tables (games/x1/text). Made by tools/port/text_pass.py
  * from the tables: do not edit. An identifier names an entry of the table of its unit. */
 #ifndef X1_TEXT_IDS_H
 #define X1_TEXT_IDS_H

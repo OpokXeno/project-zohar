@@ -1,7 +1,7 @@
 # Game text of Episode I: unit ov02, language en.
 # Each entry is an identifier, one space and the text as one or more C string literals
 # (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
-# The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the
+# The file was made by tools/port/text_pass.py from the recovered source. A file of the
 # same path in a pack or folder mounted above the project pack replaces its entries one by one.
 
 # src/ov02/logo.c

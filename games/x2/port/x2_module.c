@@ -6,6 +6,7 @@
 #include "x2_files.h"
 #include "x2_overlay.h"
 #include "x2_port.h"
+#include "x2_text.h"
 #include "main/control_entry.h"
 
 #include "zohar/zdbg_content.h"
@@ -37,6 +38,8 @@ static int run(const ZGameRunArgs *args) {
 
     session = args;
     x2_files_set_system(args->files);
+    /* The game text, before the overlays keep the initial values of their data. */
+    x2_text_mount(args->files, X2_TEXT_LANGUAGE);
     x2_overlay_init();
     threads = zrt_coop_create(1, entries, 0);
     zrt_coop_set_main_turn(threads, main_turn, 0);

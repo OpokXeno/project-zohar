@@ -7,7 +7,7 @@
 
 The labels of the original's debug menus, event tools, editors, pause pages and test programs
 are Japanese text in EUC-JP, kept in the game code as string literals (the text pass classes
-them debug or ident, tools/port/x1_text_pass.py). The game sources carry beside such a literal
+them debug or ident, tools/port/text_pass.py). The game sources carry beside such a literal
 a comment with its English meaning, in the form
 
     /* JP: <the Japanese>
@@ -39,7 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-import x1_text_pass as tp  # noqa: E402
+import text_pass as tp  # noqa: E402
 
 TABLE = os.path.join(REPO, "games", "x1", "port", "x1_debug_text_table.inc")
 OVERRIDES = os.path.join(HERE, "x1_debug_text_overrides.txt")

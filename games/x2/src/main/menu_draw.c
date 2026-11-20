@@ -17,6 +17,7 @@
 #include "main/xgl_cd_arena.h"
 #include "main/save_party_init.h"
 #include "main/xgl_2.h"
+#include "x2_text.h"
 
 /* The two-choice (yes/no) prompt at main 0x006a57d8. highlight is the track of the moving highlight
  * band: current_pair.x its x, current_pair.y the highlighted row's y (choiceUpdate keeps it as the
@@ -2164,27 +2165,25 @@ void x2_menuDrawFrontMemberIcons(int x, int y, int record) {
 
 extern const char *x2_menuLevelClassTexts[];
 
-const unsigned char x2_menuArrowZoomText[24] = "$zoom6,13;>$zoom13;";
-
 /* Character info line: label, then (mode>0) the group name and (mode>=2) the slot
    name; group>=3 and slot>=4 with mode 2 draws a single "none" segment instead. */
 void x2_menuDrawCharInfo(int x, int y, int group, int slot, int mode) {
     x2_textDrawSegment(x, y, x2_textColorCloseTag, 0);
     if (group >= 3 && slot >= 4 && mode == 2) {
-        x2_textDrawSegment(x + 6, y, "----", 0);
+        x2_textDrawSegment(x + 6, y, x2_text(X2_TEXT_MAIN_MENU_DRAW_T6836ABD1), 0);
         return;
     }
-    x2_textDrawSegment(x, y, x2_menuArrowZoomText, 0);
+    x2_textDrawSegment(x, y, x2_text(X2_TEXT_MAIN_MENU_ARROW_ZOOM_TEXT), 0);
     if (mode <= 0) {
         return;
     }
-    x2_textDrawSegment(x + 6, y, "Level", 0);
+    x2_textDrawSegment(x + 6, y, x2_text(X2_TEXT_MAIN_MENU_DRAW_LEVEL), 0);
     x2_textDrawSegment(x + 0x30, y, x2_menuLevelClassTexts[group], 0);
-    x2_textDrawSegment(x + 0x3A, y, x2_menuArrowZoomText, 0);
+    x2_textDrawSegment(x + 0x3A, y, x2_text(X2_TEXT_MAIN_MENU_ARROW_ZOOM_TEXT), 0);
     if (mode >= 2) {
-        x2_textDrawSegment(x + 0x40, y, "Class", 0);
+        x2_textDrawSegment(x + 0x40, y, x2_text(X2_TEXT_MAIN_MENU_DRAW_CLASS), 0);
         x2_textDrawSegment(x + 0x66, y, x2_menuLevelClassTexts[4 + slot], 0);
-        x2_textDrawSegment(x + 0x76, y, x2_menuArrowZoomText, 0);
+        x2_textDrawSegment(x + 0x76, y, x2_text(X2_TEXT_MAIN_MENU_ARROW_ZOOM_TEXT), 0);
     }
 }
 
@@ -2203,8 +2202,8 @@ void x2_menuDrawItemList(int x, int y, ListCursor *cursor) {
     int rowStyle;
 
     x2_menuDrawListWindow(x, y, page, x2_menuListPageCount(cursor));
-    x2_menuDrawTitledFrame(x + 8, y + 0x20, 0xA1, 0xDF, "  List");
-    x2_menuDrawTitledFrame(x + 0xAB, y + 0x20, 0x2D, 0xDF, "  Num");
+    x2_menuDrawTitledFrame(x + 8, y + 0x20, 0xA1, 0xDF, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+    x2_menuDrawTitledFrame(x + 0xAB, y + 0x20, 0x2D, 0xDF, x2_text(X2_TEXT_MAIN_MENU_DRAW_NUM));
     x2_menuDrawCell(0x12B, x + 0x43, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     for (i = 0; i < 10 && i + firstRow < x2_selectionWindowCount; i++) {
@@ -2239,11 +2238,11 @@ void x2_menuDrawItemListDetail(int x, int y, ListCursor *cursor) {
     x2_textDrawDigits(x + 0x1A2, y + 0x10C, x2_cursorBufferGetIndex(cursor) + 1, 2);
     x2_menuDrawPageCells(x + 0xC, y + 0x101, x2_cursorBufferGetIndex(cursor), x2_menuListPageCount(cursor), 0x14);
     x2_menuDrawBorder(x + 8, y + 0x20, 0xD8, 0xDF, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x25, 0xA1, 0xD5, "  List");
-    x2_menuDrawTitledFrame(x + 0xAF, y + 0x25, 0x2D, 0xD5, "  Num");
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x25, 0xA1, 0xD5, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+    x2_menuDrawTitledFrame(x + 0xAF, y + 0x25, 0x2D, 0xD5, x2_text(X2_TEXT_MAIN_MENU_DRAW_NUM));
     x2_menuDrawBorder(x + 0xE2, y + 0x20, 0xD8, 0xDF, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xE6, y + 0x25, 0xA1, 0xD5, "  List");
-    x2_menuDrawTitledFrame(x + 0x189, y + 0x25, 0x2D, 0xD5, "  Num");
+    x2_menuDrawTitledFrame(x + 0xE6, y + 0x25, 0xA1, 0xD5, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+    x2_menuDrawTitledFrame(x + 0x189, y + 0x25, 0x2D, 0xD5, x2_text(X2_TEXT_MAIN_MENU_DRAW_NUM));
     x2_menuDrawCell(0x12B, x + 0xB4, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     for (i = 0; i < 18 && i + firstRow < cursor->capacity; i++) {
@@ -2299,8 +2298,8 @@ void x2_menuDrawPlainItemList(int x, int y, ListCursor *cursor) {
         x2_textDrawDigits(x + 0xAF, y + 0x10C, page + 1, 2);
         x2_menuDrawPageCells(x + 0xC, y + 0x101, page, pageCount, 8);
     }
-    x2_menuDrawTitledFrame(x + 8, y + 0x20, 0x90, 0xBE, "  List");
-    x2_menuDrawTitledFrame(x + 0x9A, y + 0x20, 0x2D, 0xBE, "  Num");
+    x2_menuDrawTitledFrame(x + 8, y + 0x20, 0x90, 0xBE, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+    x2_menuDrawTitledFrame(x + 0x9A, y + 0x20, 0x2D, 0xBE, x2_text(X2_TEXT_MAIN_MENU_DRAW_NUM));
     x2_menuDrawCell(0x141, x + 0x1E, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     for (i = 0; i < 8 && i + firstRow < x2_selectionPlainCount; i++) {
@@ -2347,8 +2346,8 @@ void x2_menuDrawMemberItemList(int x, int y, ListCursor *cursor, unsigned char *
 
     firstRow = x2_cursorBufferGetAlignedOffset(cursor);
     x2_menuDrawListFrame(x, y, 0xE0, 0xAA);
-    x2_menuDrawTitledFrame(x + 8, y + 0x20, 0xA1, 0x6A, "  List");
-    x2_menuDrawTitledFrame(x + 0xAB, y + 0x20, 0x2D, 0x6A, "  EP");
+    x2_menuDrawTitledFrame(x + 8, y + 0x20, 0xA1, 0x6A, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+    x2_menuDrawTitledFrame(x + 0xAB, y + 0x20, 0x2D, 0x6A, x2_text(X2_TEXT_MAIN_MENU_DRAW_EP));
     x2_menuDrawCell(0x12A, x + 0x41, y + 4, 1);
     x2_menuDrawCell(0x43, x + 0x98, y + 0x97, 0x40);
     if (x2_ptState.splitMode == PARTY_SPLIT_ON) {
@@ -2419,8 +2418,6 @@ void x2_menuDrawStatCompare(int x, int y, int value, int compare) {
 extern SelectionRecord x2_selectionRecordTable[];
 /* Copy of the member's record taken before the preview equip. */
 
-const unsigned char x2_totalExpText[16] = "Total Exp";
-
 /* Stat comparison panel: saves the member's record, equips item in slot (slot >= 0),
    draws the stat labels and each stat against the saved copy, then the level panel
    (Next Lv, Total Exp). Then, for slot >= 0, the slot is re-equipped: below entry_count
@@ -2447,27 +2444,27 @@ void x2_menuDrawCharStats(int x, int y, PartyMember *member, int item, int slot)
     record = x2_calcTotalParaMenu(member->id);
     x2_panelDrawNineSlice(x2_menuPanelFrame, x, y, 0x56, 0x8B);
     if (x2_ptState.splitMode == PARTY_SPLIT_ON) {
-        x2_textDrawGlyphString(x + 8, y + 0xA, "Pow", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 8, y + 0xA, x2_text(X2_TEXT_MAIN_MENU_DRAW_POW), MENU_PARTY_TEXT_COLOR);
     } else {
-        x2_textDrawGlyphString(x + 8, y + 0xA, "Str", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 8, y + 0xA, x2_text(X2_TEXT_MAIN_MENU_DRAW_STR), MENU_PARTY_TEXT_COLOR);
     }
     if (x2_ptState.splitMode == PARTY_SPLIT_ON) {
-        x2_textDrawGlyphString(x + 8, y + 0x1C, "Arm", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 8, y + 0x1C, x2_text(X2_TEXT_MAIN_MENU_DRAW_ARM), MENU_PARTY_TEXT_COLOR);
     } else {
-        x2_textDrawGlyphString(x + 8, y + 0x1C, "Vit", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 8, y + 0x1C, x2_text(X2_TEXT_MAIN_MENU_DRAW_VIT), MENU_PARTY_TEXT_COLOR);
     }
-    x2_textDrawGlyphString(x + 8, y + 0x2E, "Dex", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 8, y + 0x40, "Eva", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 8, y + 0x52, "Agl", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 8, y + 0x64, "Eatk", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 8, y + 0x76, "Edef", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0xA, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0x1C, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0x2E, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0x40, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0x52, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0x64, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x2A, y + 0x76, ":", MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 8, y + 0x2E, x2_text(X2_TEXT_MAIN_MENU_DRAW_DEX), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 8, y + 0x40, x2_text(X2_TEXT_MAIN_MENU_DRAW_EVA), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 8, y + 0x52, x2_text(X2_TEXT_MAIN_MENU_DRAW_AGL), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 8, y + 0x64, x2_text(X2_TEXT_MAIN_MENU_DRAW_EATK), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 8, y + 0x76, x2_text(X2_TEXT_MAIN_MENU_DRAW_EDEF), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0xA, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0x1C, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0x2E, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0x40, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0x52, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0x64, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x2A, y + 0x76, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
     x2_menuDrawStatCompare(x + 0x35, y + 0xA, record->physAttack, charStatsSavedRecord.physAttack);
     x2_menuDrawStatCompare(x + 0x35, y + 0x1C, record->physDefence, charStatsSavedRecord.physDefence);
     x2_menuDrawStatCompare(x + 0x35, y + 0x2E, record->hitRate, charStatsSavedRecord.hitRate);
@@ -2481,10 +2478,10 @@ void x2_menuDrawCharStats(int x, int y, PartyMember *member, int item, int slot)
     } else {
         x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0xA3, y + 0x56, 0x9D, 0x35);
     }
-    x2_textDrawGlyphString(x - 0x9E, y + 0x60, "Next Lv", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x - 0x9E, y + 0x74, x2_totalExpText, MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x - 0x58, y + 0x60, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x - 0x58, y + 0x74, ":", MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x - 0x9E, y + 0x60, x2_text(X2_TEXT_MAIN_MENU_DRAW_NEXT_LV), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x - 0x9E, y + 0x74, x2_text(X2_TEXT_MAIN_TOTAL_EXP_TEXT), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x - 0x58, y + 0x60, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x - 0x58, y + 0x74, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
     if (x2_ptState.splitMode == PARTY_SPLIT_ON) {
         x += 0x11;
     }
@@ -2525,7 +2522,7 @@ void x2_menuDrawEquipPanel(int x, int y, ListCursor *cursor, unsigned char *item
 
     firstRow = x2_cursorBufferGetAlignedOffset(cursor);
     x2_panelDrawNineSliceFlipCorner(x2_menuFlipCornerPanelFrame, x, y, 0x9D, rowCount * 0x14 + 0x37);
-    x2_menuDrawTitledFrame(x + 8, y + 0xF, 0x94, rowCount * 0x14 + 0x19, "  Equip");
+    x2_menuDrawTitledFrame(x + 8, y + 0xF, 0x94, rowCount * 0x14 + 0x19, x2_text(X2_TEXT_MAIN_MENU_DRAW_EQUIP));
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
 
     for (i = 0; i < cursor->capacity; i++) {
@@ -2560,8 +2557,6 @@ static inline int selectionEntryOutsideMask(SelectionRecordId entry, int mask) {
     return 0;
 }
 
-const unsigned char x2_menuCategoryTitleText[16] = "  Category";
-
 /* Selection entry list of one category: four rows from the first visible one (an
    entry outside mask shows text 0x190), the kind mark of each entry (0x133, 0x131 or
    0x132), the cursor, and the selected entry's detail (0x7F with an empty list). */
@@ -2576,9 +2571,9 @@ void x2_menuDrawItemCategory(int x, int y, ListCursor *cursor, unsigned char *it
 
     x2_menuDrawListWindow(x, y, page, x2_menuListPageCount(cursor));
     x2_menuDrawBorder(x + 8, y + 0x1F, 0xD0, 0x2E, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, x2_menuCategoryTitleText);
-    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xA4, 0x77, "  List");
-    x2_menuDrawTitledFrame(x + 0xAD, y + 0x51, 0x2B, 0x77, " Sort");
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, x2_text(X2_TEXT_MAIN_MENU_CATEGORY_TITLE_TEXT));
+    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xA4, 0x77, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+    x2_menuDrawTitledFrame(x + 0xAD, y + 0x51, 0x2B, 0x77, x2_text(X2_TEXT_MAIN_MENU_DRAW_SORT));
     x2_menuDrawCell(0x12C, x + 0x35, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     if (cursor->capacity != 0) {
@@ -2625,12 +2620,6 @@ void x2_menuDrawKindIcon(int x, int y, int index) {
     x2_menuDrawCell(index + 0x47, x, y, 1);
 }
 
-const unsigned char x2_normalAttackTitleText[16] = "  Normal Attack";
-
-const unsigned char x2_menuSingleTitleText[16] = "  Single";
-
-const unsigned char x2_menuCommandTitleText[16] = "  Command";
-
 const unsigned char x2_textZoom12Tag[16] = "$zoom12;";
 
 /* Attack command list of a party member: seven rows, each with the command text and
@@ -2647,11 +2636,11 @@ void x2_menuDrawAttackCommand(int x, int y, ListCursor *cursor, int member) {
 
     x2_panelDrawNineSliceFlipCorner(x2_menuFlipCornerPanelFrame, x, y, 0xFD, 0xC7);
     if (!early) {
-        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_normalAttackTitleText);
+        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_text(X2_TEXT_MAIN_NORMAL_ATTACK_TITLE_TEXT));
     } else {
-        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_menuSingleTitleText);
+        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_text(X2_TEXT_MAIN_MENU_SINGLE_TITLE_TEXT));
     }
-    x2_menuDrawTitledFrame(x + 0xAA, y + 0xF, 0x4B, 0xA9, x2_menuCommandTitleText);
+    x2_menuDrawTitledFrame(x + 0xAA, y + 0xF, 0x4B, 0xA9, x2_text(X2_TEXT_MAIN_MENU_COMMAND_TITLE_TEXT));
     x2_menuDrawCell(0x169, x + 0xB8, y - 0x14, 1);
     x2_menuDrawCell(0x16A, x + 0xD0, y - 0x14, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
@@ -2691,14 +2680,6 @@ void x2_menuDrawAttackCommand(int x, int y, ListCursor *cursor, int member) {
     }
 }
 
-const unsigned char x2_specialAttackTitleText[24] = "  Special Attack";
-
-const unsigned char x2_menuDoubleTitleText[16] = "  Double";
-
-const unsigned char x2_menuChargeTitleText[16] = "  Charge";
-
-const unsigned char x2_menuPartnerTitleText[16] = "  Partner";
-
 /* Special attack list of a party member. From member 11 on: the attack's kind text,
    dimmed unless the bit of the member's copilot (ptGetCopilotId: the id in the roster
    entry paired with the member, 0 for none) is set in the attack's member mask, the one
@@ -2714,14 +2695,14 @@ void x2_menuDrawSpecialAttack(int x, int y, ListCursor *cursor, int member, unsi
 
     x2_panelDrawNineSliceFlipCorner(x2_menuFlipCornerPanelFrame, x, y, 0xFD, 0xC7);
     if (!early) {
-        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_specialAttackTitleText);
+        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_text(X2_TEXT_MAIN_SPECIAL_ATTACK_TITLE_TEXT));
     } else {
-        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_menuDoubleTitleText);
+        x2_menuDrawTitledFrame(x + 8, y + 0xF, 0xA0, 0xA9, x2_text(X2_TEXT_MAIN_MENU_DOUBLE_TITLE_TEXT));
     }
     if (!early) {
-        x2_menuDrawTitledFrame(x + 0xAA, y + 0xF, 0x4B, 0xA9, x2_menuChargeTitleText);
+        x2_menuDrawTitledFrame(x + 0xAA, y + 0xF, 0x4B, 0xA9, x2_text(X2_TEXT_MAIN_MENU_CHARGE_TITLE_TEXT));
     } else {
-        x2_menuDrawTitledFrame(x + 0xAA, y + 0xF, 0x4B, 0xA9, x2_menuPartnerTitleText);
+        x2_menuDrawTitledFrame(x + 0xAA, y + 0xF, 0x4B, 0xA9, x2_text(X2_TEXT_MAIN_MENU_PARTNER_TITLE_TEXT));
     }
     x2_menuDrawCell(0x168, x + 0xB8, y - 0x14, 1);
     x2_menuDrawCell(0x16B, x + 0xD0, y - 0x14, 1);
@@ -2763,13 +2744,7 @@ void x2_menuDrawSpecialAttack(int x, int y, ListCursor *cursor, int member, unsi
 extern struct LookupRecord x2_sharedCommandRecordTable[];
 
 
-const unsigned char x2_menuDetailsTitleText[16] = "  Details";
-
 const unsigned char x2_textLabelColorTag[16] = "$col708040;";
-
-const unsigned char x2_menuAttributeText[16] = "Attribute";
-
-const unsigned char x2_menuConditionText[16] = "Condition";
 
 /* Command detail panel of an attack command (cursor rows below 7 are member's own
    commands, the others shared ones): "Command" (kind icons, or text 0x14B), "Target",
@@ -2788,23 +2763,23 @@ void x2_menuDrawCommandInfo(int x, int y, ListCursor *cursor, int member) {
     }
     x2_panelDrawNineSlice(x2_menuInfoPanelFrame, x, y, 0xE0, 0x11F);
     x2_menuDrawBorder(x + 8, y + 0x1F, 0xD0, 0x2E, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, "  Name");
-    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_menuDetailsTitleText);
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, x2_text(X2_TEXT_MAIN_MENU_DRAW_NAME));
+    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_text(X2_TEXT_MAIN_MENU_DETAILS_TITLE_TEXT));
     x2_menuDrawCell(0x128, x + 0x27, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     x2_textDrawSegment(0, 0, "$prop1;", 0);
     x2_textDrawSegment(0, 0, x2_textLabelColorTag, 0);
-    x2_textDrawSegment(x + 0x10, y + 0x60, "Command", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x74, "Target", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x88, "Zone", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x9C, "Type", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xB0, "Range", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xC4, x2_menuAttributeText, 0);
-    x2_textDrawSegment(x + 0x10, y + 0xD8, x2_menuConditionText, 0);
-    x2_textDrawSegment(x + 0x10, y + 0xEC, "Effect", 0);
+    x2_textDrawSegment(x + 0x10, y + 0x60, x2_text(X2_TEXT_MAIN_MENU_DRAW_COMMAND), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x74, x2_text(X2_TEXT_MAIN_MENU_DRAW_TARGET), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x88, x2_text(X2_TEXT_MAIN_MENU_DRAW_ZONE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x9C, x2_text(X2_TEXT_MAIN_MENU_DRAW_TYPE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xB0, x2_text(X2_TEXT_MAIN_MENU_DRAW_RANGE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xC4, x2_text(X2_TEXT_MAIN_MENU_ATTRIBUTE_TEXT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xD8, x2_text(X2_TEXT_MAIN_MENU_CONDITION_TEXT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xEC, x2_text(X2_TEXT_MAIN_MENU_DRAW_EFFECT), 0);
     x2_textDrawSegment(0, 0, x2_textColorCloseTag, 0);
     for (i = 0; i < 8; i++) {
-        x2_textDrawSegment(x + 0x58, y + i * 0x14 + 0x62, ":", 0);
+        x2_textDrawSegment(x + 0x58, y + i * 0x14 + 0x62, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), 0);
     }
     x2_textDrawSegment(x + 0x18, y + 0x32, record->text, 0);
     if (record->attributes[0] < 4) {
@@ -2835,7 +2810,7 @@ void x2_menuDrawCommandInfo(int x, int y, ListCursor *cursor, int member) {
     for (i = 0; i < 9; i++) {
         if ((record->elementMask >> i) & 1) {
             if (separate) {
-                x2_textDrawSegment(x + attributeX + 0x64, y + 0xC7, "/", 0);
+                x2_textDrawSegment(x + attributeX + 0x64, y + 0xC7, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), 0);
                 attributeX += 7;
             }
             x2_textDrawSegment(x + attributeX + 0x64, y + 0xC7, x2_menuMainTxdEntry(i + 0x130), 0);
@@ -2870,21 +2845,21 @@ void x2_menuDrawPartnerInfo(int x, int y, ListCursor *cursor, int member, unsign
 
     x2_panelDrawNineSlice(x2_menuInfoPanelFrame, x, y, 0xE0, 0x11F);
     x2_menuDrawBorder(x + 8, y + 0x1F, 0xD0, 0x2E, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, "  Name");
-    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_menuDetailsTitleText);
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, x2_text(X2_TEXT_MAIN_MENU_DRAW_NAME));
+    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_text(X2_TEXT_MAIN_MENU_DETAILS_TITLE_TEXT));
     x2_menuDrawCell(0x128, x + 0x27, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     x2_textDrawSegment(0, 0, "$prop1;", 0);
     x2_textDrawSegment(0, 0, x2_textLabelColorTag, 0);
-    x2_textDrawSegment(x + 0x10, y + 0x60, "Partner", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x74, "Target", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x88, "Type", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x9C, x2_menuAttributeText, 0);
-    x2_textDrawSegment(x + 0x10, y + 0xB0, x2_menuConditionText, 0);
-    x2_textDrawSegment(x + 0x10, y + 0xC4, "Effect", 0);
+    x2_textDrawSegment(x + 0x10, y + 0x60, x2_text(X2_TEXT_MAIN_MENU_DRAW_PARTNER), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x74, x2_text(X2_TEXT_MAIN_MENU_DRAW_TARGET), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x88, x2_text(X2_TEXT_MAIN_MENU_DRAW_TYPE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x9C, x2_text(X2_TEXT_MAIN_MENU_ATTRIBUTE_TEXT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xB0, x2_text(X2_TEXT_MAIN_MENU_CONDITION_TEXT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xC4, x2_text(X2_TEXT_MAIN_MENU_DRAW_EFFECT), 0);
     x2_textDrawSegment(0, 0, x2_textColorCloseTag, 0);
     for (i = 0; i < 6; i++) {
-        x2_textDrawSegment(x + 0x58, y + i * 0x14 + 0x62, ":", 0);
+        x2_textDrawSegment(x + 0x58, y + i * 0x14 + 0x62, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), 0);
     }
     /* i is reused for the record index. */
     i = x2_selectionPairRecordAt(member, cursor->cursor, mode);
@@ -2915,7 +2890,8 @@ void x2_menuDrawPartnerInfo(int x, int y, ListCursor *cursor, int member, unsign
             for (i = 0; i < 9; i++) {
                 if ((record->elementMask >> i) & 1) {
                     if (separate) {
-                        x2_textDrawSegment(x + attributeX + 0x64, y + 0x9F, "/", 0);
+                        x2_textDrawSegment(x + attributeX + 0x64, y + 0x9F, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE),
+                                           0);
                         attributeX += 7;
                     }
                     x2_textDrawSegment(x + attributeX + 0x64, y + 0x9F, x2_menuMainTxdEntry(i + 0x130), 0);
@@ -2946,22 +2922,22 @@ void x2_menuDrawCommandDetail(int x, int y, ListCursor *cursor, int member) {
 
     x2_panelDrawNineSlice(x2_menuInfoPanelFrame, x, y, 0xE0, 0x11F);
     x2_menuDrawBorder(x + 8, y + 0x1F, 0xD0, 0x2E, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, "  Name");
-    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_menuDetailsTitleText);
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, x2_text(X2_TEXT_MAIN_MENU_DRAW_NAME));
+    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_text(X2_TEXT_MAIN_MENU_DETAILS_TITLE_TEXT));
     x2_menuDrawCell(0x128, x + 0x27, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     x2_textDrawSegment(0, 0, "$prop1;", 0);
     x2_textDrawSegment(0, 0, x2_textLabelColorTag, 0);
-    x2_textDrawSegment(x + 0x10, y + 0x60, "Command", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x74, "Target", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x88, "Type", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x9C, "Range", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xB0, x2_menuAttributeText, 0);
-    x2_textDrawSegment(x + 0x10, y + 0xC4, "Effect", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xD8, "Copilot", 0);
+    x2_textDrawSegment(x + 0x10, y + 0x60, x2_text(X2_TEXT_MAIN_MENU_DRAW_COMMAND), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x74, x2_text(X2_TEXT_MAIN_MENU_DRAW_TARGET), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x88, x2_text(X2_TEXT_MAIN_MENU_DRAW_TYPE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x9C, x2_text(X2_TEXT_MAIN_MENU_DRAW_RANGE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xB0, x2_text(X2_TEXT_MAIN_MENU_ATTRIBUTE_TEXT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xC4, x2_text(X2_TEXT_MAIN_MENU_DRAW_EFFECT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xD8, x2_text(X2_TEXT_MAIN_MENU_DRAW_COPILOT), 0);
     x2_textDrawSegment(0, 0, x2_textColorCloseTag, 0);
     for (i = 0; i < 7; i++) {
-        x2_textDrawSegment(x + 0x58, y + i * 0x14 + 0x62, ":", 0);
+        x2_textDrawSegment(x + 0x58, y + i * 0x14 + 0x62, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), 0);
     }
     x2_textDrawSegment(x + 0x18, y + 0x32, record->text, 0);
     if (record->attributes[0] != 0) {
@@ -2985,7 +2961,7 @@ void x2_menuDrawCommandDetail(int x, int y, ListCursor *cursor, int member) {
     for (i = 0; i < 9; i++) {
         if ((record->elementMask >> i) & 1) {
             if (separate) {
-                x2_textDrawSegment(x + attributeX + 0x64, y + 0xB3, "/", 0);
+                x2_textDrawSegment(x + attributeX + 0x64, y + 0xB3, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), 0);
                 attributeX += 7;
             }
             x2_textDrawSegment(x + attributeX + 0x64, y + 0xB3, x2_menuMainTxdEntry(i + 0x130), 0);
@@ -2996,7 +2972,7 @@ void x2_menuDrawCommandDetail(int x, int y, ListCursor *cursor, int member) {
     if (record->effect != 0) {
         x2_textDrawSegment(x + 0x64, y + 0xC7, x2_menuMainTxdEntry(record->effect + 0x140), 0);
     }
-    x2_textDrawSegment(x + 0x64, y + 0xDB, "None", 0);
+    x2_textDrawSegment(x + 0x64, y + 0xDB, x2_text(X2_TEXT_MAIN_MENU_DRAW_NONE), 0);
 }
 
 /* Detail panel of a special attack: "Copilot" (icons of the front members whose bit
@@ -3017,23 +2993,24 @@ void x2_menuDrawCopilotInfo(int x, int y, ListCursor *cursor, int member, unsign
 
     x2_panelDrawNineSlice(x2_menuInfoPanelFrame, x, y, 0xE0, 0x11F);
     x2_menuDrawBorder(x + 8, y + 0x1F, 0xD0, 0x2E, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, "  Name");
-    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_menuDetailsTitleText);
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xC8, 0x24, x2_text(X2_TEXT_MAIN_MENU_DRAW_NAME));
+    x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xD0, 0xBE, x2_text(X2_TEXT_MAIN_MENU_DETAILS_TITLE_TEXT));
     x2_menuDrawCell(0x128, x + 0x27, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     x2_textDrawSegment(0, 0, "$prop1;", 0);
     x2_textDrawSegment(0, 0, x2_textLabelColorTag, 0);
-    x2_textDrawSegment(x + 0x10, y + 0x60, "Copilot", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x7C, "Charge", 0);
-    x2_textDrawSegment(x + 0x10, y + 0x90, "Target", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xA4, "Type", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xB8, "Range", 0);
-    x2_textDrawSegment(x + 0x10, y + 0xCC, x2_menuAttributeText, 0);
-    x2_textDrawSegment(x + 0x10, y + 0xE0, "Effect", 0);
+    x2_textDrawSegment(x + 0x10, y + 0x60, x2_text(X2_TEXT_MAIN_MENU_DRAW_COPILOT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x7C, x2_text(X2_TEXT_MAIN_MENU_DRAW_CHARGE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0x90, x2_text(X2_TEXT_MAIN_MENU_DRAW_TARGET), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xA4, x2_text(X2_TEXT_MAIN_MENU_DRAW_TYPE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xB8, x2_text(X2_TEXT_MAIN_MENU_DRAW_RANGE), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xCC, x2_text(X2_TEXT_MAIN_MENU_ATTRIBUTE_TEXT), 0);
+    x2_textDrawSegment(x + 0x10, y + 0xE0, x2_text(X2_TEXT_MAIN_MENU_DRAW_EFFECT), 0);
     x2_textDrawSegment(0, 0, x2_textColorCloseTag, 0);
     /* Rows after the first ("Copilot") sit 8 lower. */
     for (i = 0; i < 7; i++) {
-        x2_textDrawSegment(x + 0x58, y + i * 0x14 + (i <= 0 ? 0x62 : 0x6A), ":", 0);
+        x2_textDrawSegment(x + 0x58, y + i * 0x14 + (i <= 0 ? 0x62 : 0x6A), x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD),
+                           0);
     }
     i = x2_selectionCopilotRecordAt(member, cursor->cursor, mode);
     if (i != -1) {
@@ -3063,7 +3040,7 @@ void x2_menuDrawCopilotInfo(int x, int y, ListCursor *cursor, int member, unsign
         for (i = 0; i < 9; i++) {
             if ((record->elementMask >> i) & 1) {
                 if (separate) {
-                    x2_textDrawSegment(x + attributeX + 0x64, y + 0xCF, "/", 0);
+                    x2_textDrawSegment(x + attributeX + 0x64, y + 0xCF, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), 0);
                     attributeX += 7;
                 }
                 x2_textDrawSegment(x + attributeX + 0x64, y + 0xCF, x2_menuMainTxdEntry(i + 0x130), 0);
@@ -3091,10 +3068,6 @@ void x2_menuDrawCopilotInfo(int x, int y, ListCursor *cursor, int member, unsign
     }
 }
 
-const unsigned char x2_classLevelText[16] = "Class Lv";
-
-const unsigned char x2_learnedSkillsText[16] = "Learned S :";
-
 /* Class panel: class level ("Class Lv", buffer flags[0] + 1) with the class points (C.Pt),
    learned skills (flags[1]) with the skill points (S.Pt). Nothing without a control context. */
 void x2_menuDrawClassInfo(int x, int y) {
@@ -3102,14 +3075,14 @@ void x2_menuDrawClassInfo(int x, int y) {
 
     if (context != 0) {
         x2_panelDrawNineSlice(x2_menuPanelFrame, x, y, 0xE5, 0x32);
-        x2_textDrawGlyphString(x + 0xA, y + 9, x2_classLevelText, MENU_PARTY_TEXT_COLOR);
-        x2_textDrawGlyphString(x + 0x53, y + 9, ":", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 0xA, y + 9, x2_text(X2_TEXT_MAIN_CLASS_LEVEL_TEXT), MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 0x53, y + 9, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
         x2_textDrawDecimal(x + 0x60, y + 9, context->buffer->openGroup + 1, 3, MENU_PARTY_TEXT_COLOR);
-        x2_textDrawGlyphString(x + 0x86, y + 9, "C.Pt :", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 0x86, y + 9, x2_text(X2_TEXT_MAIN_MENU_DRAW_C_PT), MENU_PARTY_TEXT_COLOR);
         x2_textDrawDecimal(x + 0xB1, y + 9, context->limits->classPoints, 5, MENU_PARTY_TEXT_COLOR);
-        x2_textDrawGlyphString(x + 0xA, y + 0x1C, x2_learnedSkillsText, MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 0xA, y + 0x1C, x2_text(X2_TEXT_MAIN_LEARNED_SKILLS_TEXT), MENU_PARTY_TEXT_COLOR);
         x2_textDrawDecimal(x + 0x60, y + 0x1C, context->buffer->takenCount, 3, MENU_PARTY_TEXT_COLOR);
-        x2_textDrawGlyphString(x + 0x86, y + 0x1C, "S.Pt :", MENU_PARTY_TEXT_COLOR);
+        x2_textDrawGlyphString(x + 0x86, y + 0x1C, x2_text(X2_TEXT_MAIN_MENU_DRAW_S_PT), MENU_PARTY_TEXT_COLOR);
         x2_textDrawDecimal(x + 0xB1, y + 0x1C, context->limits->skillPoints, 5, MENU_PARTY_TEXT_COLOR);
     }
 }
@@ -3120,8 +3093,6 @@ void x2_menuDrawClassInfo(int x, int y) {
 #define LICENSE_MARK_FILL 0x3F80000080407080LL
 #define LICENSE_MARK_CMD 0x80 /* request command of one mark */
 #define LICENSE_MARK_BITS 4
-
-const unsigned char x2_skillBoardTitleText[16] = "  License";
 
 /* License board page: three tabs (mode 0, 1, 2), each with its own list of rows. */
 void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *slotCursor, ListCursor *subCursor, int mode,
@@ -3142,25 +3113,25 @@ void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *sl
     switch (mode) {
     case 0:
     default:
-        x2_menuDrawTitledFrame(x + 8, y + 0x51, 0x9F, 0xAE, "  List");
-        x2_menuDrawTitledFrame(x + 0xA9, y + 0x51, 0x44, 0xAE, x2_skillBoardTitleText);
+        x2_menuDrawTitledFrame(x + 8, y + 0x51, 0x9F, 0xAE, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+        x2_menuDrawTitledFrame(x + 0xA9, y + 0x51, 0x44, 0xAE, x2_text(X2_TEXT_MAIN_SKILL_BOARD_TITLE_TEXT));
         cursor = groupCursor;
         break;
     case 1:
-        x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xA9, 0xAE, "  List");
-        x2_menuDrawTitledFrame(x + 0xB3, y + 0x51, 0x3A, 0xAE, "  C.Pt");
+        x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xA9, 0xAE, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+        x2_menuDrawTitledFrame(x + 0xB3, y + 0x51, 0x3A, 0xAE, x2_text(X2_TEXT_MAIN_MENU_DRAW_C_PT_2));
         cursor = slotCursor;
         break;
     case 2:
-        x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xA9, 0x77, "  List");
-        x2_menuDrawTitledFrame(x + 0xB3, y + 0x51, 0x3A, 0x77, "  S.Pt");
+        x2_menuDrawTitledFrame(x + 8, y + 0x51, 0xA9, 0x77, x2_text(X2_TEXT_MAIN_MENU_DRAW_LIST));
+        x2_menuDrawTitledFrame(x + 0xB3, y + 0x51, 0x3A, 0x77, x2_text(X2_TEXT_MAIN_MENU_DRAW_S_PT_2));
         cursor = subCursor;
         break;
     }
     firstRow = x2_cursorBufferGetAlignedOffset(cursor);
     x2_menuDrawListFrame(x, y, 0xF5, 0x11F);
     x2_menuDrawBorder(x + 8, y + 0x1F, 0xE5, 0x2E, 0x3F80000080381A1ALL);
-    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xDD, 0x24, "  Route");
+    x2_menuDrawTitledFrame(x + 0xC, y + 0x24, 0xDD, 0x24, x2_text(X2_TEXT_MAIN_MENU_DRAW_ROUTE));
     x2_menuDrawCell(0x12E, x + 0x4C, y + 4, 1);
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     x2_menuDrawCharInfo(x + 0x18, y + 0x31, groupCursor->cursor, slotCursor->cursor, mode);
@@ -3205,9 +3176,11 @@ void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *sl
         default:
             x2_textDrawSegment(x + 0x18, y + 0x62 + i * LICENSE_ROW_PITCH, x2_menuMainTxdEntry(i + 0x36), rowStyle);
             if (unlocked) {
-                x2_textDrawGlyphString(x + 0xB8, y + 0x66 + i * LICENSE_ROW_PITCH, "PASS", color);
+                x2_textDrawGlyphString(x + 0xB8, y + 0x66 + i * LICENSE_ROW_PITCH, x2_text(X2_TEXT_MAIN_MENU_DRAW_PASS),
+                                       color);
             } else {
-                x2_textDrawGlyphString(x + 0xBA, y + 0x66 + i * LICENSE_ROW_PITCH, "----", color);
+                x2_textDrawGlyphString(x + 0xBA, y + 0x66 + i * LICENSE_ROW_PITCH,
+                                       x2_text(X2_TEXT_MAIN_MENU_DRAW_T6836ABD1), color);
             }
             break;
         case 1:
@@ -3220,7 +3193,8 @@ void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *sl
                 x2_fontObjResetColor();
             }
             if ((board->header[groupCursor->cursor] >> i) & 1) {
-                x2_textDrawGlyphString(x + 0xBF, y + 0x66 + i * LICENSE_ROW_PITCH_COMPACT, "----", color);
+                x2_textDrawGlyphString(x + 0xBF, y + 0x66 + i * LICENSE_ROW_PITCH_COMPACT,
+                                       x2_text(X2_TEXT_MAIN_MENU_DRAW_T6836ABD1), color);
             } else {
                 if (x2_selectionSlotOpenCostTable[groupCursor->cursor * 8 + i] > x2_ptGetMenuMember()->limits->classPoints) {
                     x2_fontObjSetOpacity(0x40);
@@ -3238,7 +3212,8 @@ void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *sl
             if (outside) {
                 rowStyle |= 2;
                 x2_textDrawSegment(x + 0x10, y + 0x62 + i * LICENSE_ROW_PITCH, x2_menuMainTxdEntry(0x190), rowStyle);
-                x2_textDrawGlyphString(x + 0xBF, y + 0x66 + i * LICENSE_ROW_PITCH, "----", color);
+                x2_textDrawGlyphString(x + 0xBF, y + 0x66 + i * LICENSE_ROW_PITCH,
+                                       x2_text(X2_TEXT_MAIN_MENU_DRAW_T6836ABD1), color);
             } else {
                 x2_textDrawSegment(x + 0x10, y + 0x62 + i * LICENSE_ROW_PITCH,
                                 x2_selectionSubTextGet(groupCursor->cursor, slotCursor->cursor, i, 0), rowStyle);
@@ -3323,10 +3298,6 @@ void x2_menuDrawSkillBoard(int x, int y, ListCursor *groupCursor, ListCursor *sl
 extern signed char x2_menuConfigLabelTable[];
 /* per option: value label group, 0 when it shows none */
 
-const unsigned char x2_menuConfigTitleText[16] = "  Configuration";
-
-const unsigned char x2_instructionTitleText[16] = "  Instruction";
-
 /* Option page: eight option rows (items holds their ids), the default row (index 8) and the cursor. */
 void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
     int rowY;
@@ -3337,9 +3308,9 @@ void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
     int hiddenRow; /* cursor index for which this page draws no cursor */
 
     x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y, 0x15E, 0xC4);
-    x2_menuDrawTitledFrame(x - 0x24, y + 5, 0x156, 0xBA, x2_menuConfigTitleText);
+    x2_menuDrawTitledFrame(x - 0x24, y + 5, 0x156, 0xBA, x2_text(X2_TEXT_MAIN_MENU_CONFIG_TITLE_TEXT));
     x2_panelDrawNineSlice(x2_menuPanelFrame, x - 0x28, y + 0xCE, 0x15E, 0x36);
-    x2_menuDrawTitledFrame(x - 0x24, y + 0xD3, 0x156, 0x2C, x2_instructionTitleText);
+    x2_menuDrawTitledFrame(x - 0x24, y + 0xD3, 0x156, 0x2C, x2_text(X2_TEXT_MAIN_INSTRUCTION_TITLE_TEXT));
     configValueState[0] = x2_SaveData.cursor_memory;
     configValueState[1] = x2_SaveData.cursor_memory_alt;
     configValueState[2] = x2_SaveData.soundMode;
@@ -3375,12 +3346,10 @@ void x2_menuDrawConfig(int x, int y, ListCursor *cursor, unsigned char *items) {
     }
 }
 
-const unsigned char x2_controllerTitleText[24] = "  Controller";
-
 /* Controller page: the pad picture with its shaded parts and the four button labels. */
 void x2_menuDrawControllerConfig(void) {
     x2_panelDrawNineSlice(x2_menuPanelFrame, 9, 0x5C, 0x1EE, 0x121);
-    x2_menuDrawTitledFrame(0xD, 0x61, 0x1E6, 0x117, x2_controllerTitleText);
+    x2_menuDrawTitledFrame(0xD, 0x61, 0x1E6, 0x117, x2_text(X2_TEXT_MAIN_CONTROLLER_TITLE_TEXT));
     x2_menuDrawCell(0x2BF, 0, 0xAC, 0);
     x2_menuDrawCell(0x2C0, 0, 0xAC, 1);
     x2_menuDrawCell(0x2C1, 0xFA, 0x10B, 1);
@@ -3422,9 +3391,9 @@ void x2_menuDrawPlayTime(int x, int y) {
     rowY = y + 0xF;
     x2_xglClockUInt2DayTime(&playTime, now - x2_ptState.progress->playTime);
     x2_PartyTimeDispChange(&playTime);
-    x2_menuDrawTitledFrame(x, y, 0x6B, 0x21, "  Time");
-    x2_textDrawGlyphString(x + 0x23, rowY, ":", MENU_PARTY_TEXT_COLOR);
-    x2_textDrawGlyphString(x + 0x3F, rowY, ":", MENU_PARTY_TEXT_COLOR);
+    x2_menuDrawTitledFrame(x, y, 0x6B, 0x21, x2_text(X2_TEXT_MAIN_MENU_DRAW_TIME));
+    x2_textDrawGlyphString(x + 0x23, rowY, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x3F, rowY, x2_text(X2_TEXT_MAIN_MENU_DRAW_T8601ADAD), MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x10, rowY, playTime.hour, 2, MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimalZero(x + 0x2D, rowY, playTime.minute, 2, MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimalZero(x + 0x49, rowY, playTime.second, 2, MENU_PARTY_TEXT_COLOR);
@@ -3501,7 +3470,7 @@ void x2_menuDrawHp(int x, int y, int hp, int maxHp) {
     x2_menuDrawStatIcon(0, x, y, 0x3F80000080572000LL);
     x2_fontObjResetColor();
     x2_menuHpColours(hp, maxHp, &shadowColour, &faceColour);
-    x2_textDrawGlyphString(x + 0x3C, y + 4, "/", MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x3C, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x45, y + 4, maxHp, 4, MENU_PARTY_TEXT_COLOR);
     x2_fontObjSetColor(faceColour);
     x2_textDrawDecimal(x + 0x18, y + 4, hp, 4, shadowColour);
@@ -3512,7 +3481,7 @@ void x2_menuDrawEp(int x, int y, int ep, int maxEp) {
     x2_fontObjSetColor(0x3F800000807D763FLL);
     x2_menuDrawStatIcon(1, x, y, 0x3F80000080572000LL);
     x2_fontObjResetColor();
-    x2_textDrawGlyphString(x + 0x3C, y + 4, "/", MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x3C, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x21, y + 4, ep, 3, MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x45, y + 4, maxEp, 3, MENU_PARTY_TEXT_COLOR);
 }
@@ -3525,7 +3494,7 @@ void x2_menuDrawHpWide(int x, int y, int hp, int maxHp) {
     x2_menuDrawStatIcon(0, x, y, 0x3F80000080572000LL);
     x2_fontObjResetColor();
     x2_menuHpColours(hp, maxHp, &shadowColour, &faceColour);
-    x2_textDrawGlyphString(x + 0x44, y + 4, "/", MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x44, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x4D, y + 4, maxHp, 5, MENU_PARTY_TEXT_COLOR);
     x2_fontObjSetColor(faceColour);
     x2_textDrawDecimal(x + 0x18, y + 4, hp, 5, shadowColour);
@@ -3536,7 +3505,7 @@ void x2_menuDrawEpWide(int x, int y, int ep, int maxEp) {
     x2_fontObjSetColor(0x3F800000807D763FLL);
     x2_menuDrawStatIcon(1, x, y, 0x3F80000080572000LL);
     x2_fontObjResetColor();
-    x2_textDrawGlyphString(x + 0x44, y + 4, "/", MENU_PARTY_TEXT_COLOR);
+    x2_textDrawGlyphString(x + 0x44, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x29, y + 4, ep, 3, MENU_PARTY_TEXT_COLOR);
     x2_textDrawDecimal(x + 0x4D, y + 4, maxEp, 3, MENU_PARTY_TEXT_COLOR);
 }
@@ -3560,7 +3529,7 @@ void x2_menuDrawHpShadow(int x, int y, int hp, int maxHp) {
     x2_menuDrawStatIcon(0, x, y, MENU_LIST_COLOR_IDLE);
     x2_fontObjResetColor();
     x2_menuHpColours(hp, maxHp, &shadowColour, &faceColour);
-    x2_textDrawShadow(x + 0x3C, y + 4, "/", MENU_LIST_COLOR_IDLE);
+    x2_textDrawShadow(x + 0x3C, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_LIST_COLOR_IDLE);
     x2_textDrawDecimalShadow(x + 0x45, y + 4, maxHp, 4, MENU_LIST_COLOR_IDLE);
     x2_fontObjSetColor(faceColour);
     x2_textDrawDecimalShadow(x + 0x18, y + 4, hp, 4, MENU_LIST_COLOR_IDLE);
@@ -3573,7 +3542,7 @@ void x2_menuDrawEpShadow(int x, int y, int ep, int maxEp) {
     x2_fontObjSetColor(0x3F800000807D763FLL);
     x2_menuDrawStatIcon(1, x, y, MENU_LIST_COLOR_IDLE);
     x2_fontObjResetColor();
-    x2_textDrawShadow(x + 0x3C, y + 4, "/", MENU_LIST_COLOR_IDLE);
+    x2_textDrawShadow(x + 0x3C, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_LIST_COLOR_IDLE);
     x2_textDrawDecimalShadow(x + 0x21, y + 4, ep, 3, MENU_LIST_COLOR_IDLE);
     x2_textDrawDecimalShadow(x + 0x45, y + 4, maxEp, 3, MENU_LIST_COLOR_IDLE);
 }
@@ -3588,7 +3557,7 @@ void x2_menuDrawHpWideShadow(int x, int y, int hp, int maxHp) {
     x2_menuDrawStatIcon(0, x, y, MENU_LIST_COLOR_IDLE);
     x2_fontObjResetColor();
     x2_menuHpColours(hp, maxHp, &shadowColour, &faceColour);
-    x2_textDrawShadow(x + 0x44, y + 4, "/", MENU_LIST_COLOR_IDLE);
+    x2_textDrawShadow(x + 0x44, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_LIST_COLOR_IDLE);
     x2_textDrawDecimalShadow(x + 0x4D, y + 4, maxHp, 5, MENU_LIST_COLOR_IDLE);
     x2_fontObjSetColor(faceColour);
     x2_textDrawDecimalShadow(x + 0x18, y + 4, hp, 5, MENU_LIST_COLOR_IDLE);
@@ -3601,7 +3570,7 @@ void x2_menuDrawEpWideShadow(int x, int y, int ep, int maxEp) {
     x2_fontObjSetColor(0x3F800000807D763FLL);
     x2_menuDrawStatIcon(1, x, y, MENU_LIST_COLOR_IDLE);
     x2_fontObjResetColor();
-    x2_textDrawShadow(x + 0x44, y + 4, "/", MENU_LIST_COLOR_IDLE);
+    x2_textDrawShadow(x + 0x44, y + 4, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE), MENU_LIST_COLOR_IDLE);
     x2_textDrawDecimalShadow(x + 0x29, y + 4, ep, 3, MENU_LIST_COLOR_IDLE);
     x2_textDrawDecimalShadow(x + 0x4D, y + 4, maxEp, 3, MENU_LIST_COLOR_IDLE);
 }
@@ -3753,7 +3722,8 @@ void x2_menuDrawPartyPanel(MenuItem *item, PartyMember *member, int x, int y, in
             x2_fontObjSetColor(0x3F800000807D763FLL);
             x2_menuDrawStatIcon(1, x + 0x94, y + 0xD, 0x3F80000080572000LL);
             x2_fontObjResetColor();
-            x2_textDrawGlyphString(x + 0xBF, y + 0x11, "/", MENU_PARTY_TEXT_COLOR);
+            x2_textDrawGlyphString(x + 0xBF, y + 0x11, x2_text(X2_TEXT_MAIN_MENU_DRAW_T860189FE),
+                                   MENU_PARTY_TEXT_COLOR);
             x2_textDrawDecimal(x + 0xAC, y + 0x11, record->ep, 2, MENU_PARTY_TEXT_COLOR);
             x2_textDrawDecimal(x + 0xC9, y + 0x11, record->maxEp, 2, MENU_PARTY_TEXT_COLOR);
         }
@@ -3897,7 +3867,8 @@ void x2_menuDrawEmptyPartySlot(MenuItem *item, int x, int y) {
         if (item->flags & MENU_ITEM_LABEL) {
             x2_menuDrawCell(0x158, cornerX + 8, cornerY - 9, 0x10);
             x2_menuDrawCell(0x159, cornerX + 8, cornerY - 9, 0x11);
-            x2_textDrawStringAlt(cornerX + 0x24, cornerY + 5, "Canaan", MENU_PARTY_TEXT_COLOR);
+            x2_textDrawStringAlt(cornerX + 0x24, cornerY + 5, x2_text(X2_TEXT_MAIN_MENU_DRAW_CANAAN),
+                                 MENU_PARTY_TEXT_COLOR);
         }
     } else if (item->flags & MENU_ITEM_MARK_B) {
         x2_menuDrawCell(0x13F, cornerX + 0x1C, cornerY - 0xC, 1);
@@ -5041,7 +5012,13 @@ int x2_menuFlipCornerPanelFrame[10] = {0x105, 0x106, 0x107, 0xFF, 0x100, 0x101, 
 
 unsigned short x2_menuIconKinds[16] = {327, 196, 194, 335, 329, 198, 333, 339, 341, 337, 325, 323, 331, 0, 0, 0};
 
-const char *x2_menuLevelClassTexts[12] = {"1", "2", "3", "4", "A", "B", "C", "D", "E", "F", "G", "H"};
+const char *x2_menuLevelClassTexts[12] = {
+    X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N1), X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N2),
+    X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N3), X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N4),
+    X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_A),  X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_B),
+    X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_C),  X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_D),
+    X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_E),  X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_F),
+    X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_G),  X2_TEXT_CELL(X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_H)};
 
 signed char x2_menuConfigLabelTable[8] = {1, 4, 2, 1, 6, 0, 0, 5};
 

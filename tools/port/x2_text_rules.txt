@@ -1,0 +1,90 @@
+# Classification of the string literals of the ported game files, read by text_pass.py.
+#
+# Classes: text (visible text of the game, moves to the text tables), debug (diagnostics that go
+# to the log, stay in the code), ident (paths, resource, class and method names, format
+# directives, strings that the code compares or looks up, stay in the code).
+#
+# Rules, first match wins within a kind:
+#   call <function>[:<argument index>] <class>     a literal passed to the function
+#   content <function> /<regex>/ <class>         a literal passed to the function whose bytes match
+#   decl [<file glob>:]<name glob> <class>         a literal or a named string object in the
+#                                                  initializer of that object or table
+#   object [<file glob>:]<name glob> <class>       a named string object itself
+#   unused [<file glob>:]<name glob> <class>       a named string object that no code uses
+#   macro [<file glob>:]<name glob> <class>        a literal in the body of the macro
+#   where <place glob> <class>                     other places: sizeof, _Static_assert,
+#                                                  __attribute__, return, case, paren,
+#                                                  "assign <left side>", "expr <statement>"
+#   string <file> <function|object|macro|*> "<literal>" <class>
+#                                                  one literal, by its file, scope and bytes
+#
+# A file scope object that holds one string (const char name[] = "...") takes the class of
+# an object rule, or else the class of its uses: text when one use is text.
+# Globs may list alternatives with |.
+
+# ---- Calls whose strings are drawn on the screen: text
+content x2_xglFontPrint|x2_xglFontPrintDirectOT|x2_xglFontGetStringWidth /\A[\x00-\x1f]*\Z/ ident
+
+# ---- Diagnostics of the original and of the port: debug
+call printf debug
+call zlog_write debug
+call x2_xglFontDebugPrintf debug
+call zmem_scope_open:1 debug
+call zmem_alloc:3 debug
+
+# ---- Names that the code compares, looks up or opens: ident
+call strcmp ident
+call strncmp ident
+call zlog_channel ident
+call x2_xglCdReadFile ident
+# ---- String builders take any kind of string. Paths, extensions and bare formats are names.
+content sprintf|snprintf|strcpy|strcat|strncpy|__builtin_strcpy /\A(?:[%s.]*|[^ ]*[\\\/][^ ]*|\.[A-Za-z0-9]+|[A-Za-z0-9_]*\.[a-z]{2,4}|Java_|\?|\(\)|x1-snap-)\Z/ ident
+
+# ---- Episode II: the text drawing of the menus
+# Font control bytes and font tags alone ("$prop1;", "$zoom12;") carry no text.
+content x2_textDrawSegment|x2_textDrawShadow|x2_textDrawGlyphString|x2_textDrawStringAlt|x2_menuDrawTitledFrame /\A(?:[\x00-\x1f]|\$[a-z]+[-0-9a-f,]*;)*\Z/ ident
+call x2_textDrawSegment:2 text
+call x2_textDrawShadow:2 text
+call x2_textDrawGlyphString:2 text
+call x2_textDrawStringAlt:2 text
+call x2_menuDrawTitledFrame:4 text
+call x2_msgWindowSetScriptText:0 text
+
+# ---- Episode II: assertions of the original
+call x2_assertFailed debug
+
+# ---- Episode II: names the scripts look up, paths and formats
+call x2_sbNativeOwnerAdd:0 ident
+decl x2_*Native* ident
+decl x2_fadeCommandTable ident
+call x2_font_twin_select:0 ident
+call sprintf:1 ident
+call snprintf:2 ident
+macro DEBUG_BREAK debug
+macro ExitHandler ident
+
+# ---- Episode II: named string objects
+object x2_logoFontModeText ident
+object x2_deviceCheckFontModeText ident
+object x2_logoCreditPath ident
+object src/ov02/logo.c:x2_logo*Text text
+object x2_xac*AssertText debug
+unused x2_MSeObj* debug
+unused x2_xglMcSaveDir* ident
+unused src/main/battle_result.c:x2_*LabelText text
+unused x2_configScriptPrefixName ident
+object x2_textDigits ident
+decl x2_menuLevelClassTexts text
+decl src/main/script_load.c:fileName ident
+where assign hostPath ident
+object x2_fontWidthPrefixText ident
+object x2_xglFontPropTag ident
+object x2_nullUnitName ident
+decl x2_menuTgtStatusTextTemplate ident
+object x2_bgm*Name ident
+object x2_soundEffectBankName ident
+object x2_fontCommandName* ident
+object x2_text*Tag ident
+object x2_battleResultHeadingStyleText ident
+object x2_battleResultTextSetup ident
+object x2_msgStyleInit ident

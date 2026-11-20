@@ -18,6 +18,7 @@
 #include "zohar/zmem.h"
 #include "zohar/zr.h"
 #include "main/xgl_cd.h"
+#include "x2_text.h"
 
 /* Memory-card status and request codes read by mc_check. */
 #define LOGO_MC_STATUS_READY 1
@@ -58,14 +59,6 @@ int x2_device_check_sync(void) {
 int x2_hdd_check(void) {
     return 1;
 }
-
-extern const char x2_logoSaveSpaceHeaderText[];
-extern const char x2_logoNoCardText[];
-extern const char x2_logoNoSpaceSlot1Text[];
-extern const char x2_logoNoSpaceSlot2Text[];
-extern const char x2_logoNoSpaceBothText[];
-extern const char x2_logoStartGamePromptText[];
-extern const char x2_logoInsertCardText[];
 
 /* Two-halfword view of the device_check_sync result: slot0 is the first port's card state. */
 typedef union McSlotState {
@@ -119,12 +112,12 @@ void x2_mc_check(void) {
             screen_state[0].value = x2_device_check_sync();
         }
 
-        capacity_warning = x2_logoSaveSpaceHeaderText;
+        capacity_warning = x2_text(X2_TEXT_OV02_LOGO_SAVE_SPACE_HEADER_TEXT);
         if (screen_state[0].slot.slot0 != LOGO_MC_STATUS_READY &&
             screen_state[0].slot.slot0 != LOGO_MC_STATUS_UNFORMATTED &&
             screen_state[0].slot.slot1 != LOGO_MC_STATUS_READY &&
             screen_state[0].slot.slot1 != LOGO_MC_STATUS_UNFORMATTED) {
-            warning = x2_logoNoCardText;
+            warning = x2_text(X2_TEXT_OV02_LOGO_NO_CARD_TEXT);
         } else {
             warning_mask = 0;
             do {
@@ -149,9 +142,9 @@ void x2_mc_check(void) {
             } while (0);
             switch (warning_mask) {
             case 0: warning = 0; break;
-            case 1: warning = x2_logoNoSpaceSlot1Text; break;
-            case 2: warning = x2_logoNoSpaceSlot2Text; break;
-            case 3: warning = x2_logoNoSpaceBothText; break;
+            case 1: warning = x2_text(X2_TEXT_OV02_LOGO_NO_SPACE_SLOT1_TEXT); break;
+            case 2: warning = x2_text(X2_TEXT_OV02_LOGO_NO_SPACE_SLOT2_TEXT); break;
+            case 3: warning = x2_text(X2_TEXT_OV02_LOGO_NO_SPACE_BOTH_TEXT); break;
             default: break;
             }
         }
@@ -161,7 +154,7 @@ void x2_mc_check(void) {
             if (capacity_warning != 0) {
                 x2_xglFontPrintDirectOT(-1, capacity_warning);
             }
-            x2_xglFontPrintDirectOT(-1, x2_logoStartGamePromptText);
+            x2_xglFontPrintDirectOT(-1, x2_text(X2_TEXT_OV02_LOGO_START_GAME_PROMPT_TEXT));
 
             if (x2_PadData[0].pressed & PAD_CIRCLE) {
                 x2_seVoiceStartDefault(LOGO_SE_DECIDE);
@@ -173,7 +166,7 @@ void x2_mc_check(void) {
                 x2_seVoiceStartDefault(LOGO_SE_CANCEL);
                 do {
                     wait_state[0].value = x2_device_check_sync();
-                    x2_xglFontPrint(LOGO_MESSAGE_X, LOGO_MESSAGE_Y, -1, x2_logoInsertCardText);
+                    x2_xglFontPrint(LOGO_MESSAGE_X, LOGO_MESSAGE_Y, -1, x2_text(X2_TEXT_OV02_LOGO_INSERT_CARD_TEXT));
                     if (x2_PadData[0].pressed & PAD_CROSS) {
                         x2_seVoiceStartDefault(LOGO_SE_DECIDE);
                         break;
@@ -385,33 +378,18 @@ void x2_logoShowSlides(void) {
 /* .rodata of this TU (address order). */
 
 const char x2_deviceCheckFontModeText[8] = "\031\003";
-const char x2_logoSaveSpaceHeaderText[72] = "\n\n\031\003Xenosaga Episode II requires 34KB of free space to\nsave data.";
 /* JP: No memory card (8MB) (for PlayStationぅ2)\nin MEMORY CARD slot 1 and MEMORY CARD slot 2.
  * EN: No memory card (8MB) (for PlayStation 2)\nin MEMORY CARD slot 1 and MEMORY CARD slot 2. */
-const char x2_logoNoCardText[96] =
-    "\031\003No memory card (8MB) (for PlayStation\244\2452)\nin MEMORY CARD slot 1 and MEMORY CARD slot 2.";
 /* JP: Insufficient space on\nmemory card (8MB) (for PlayStationぅ2)\nin MEMORY CARD slot 1.
  * EN: Insufficient space on\nmemory card (8MB) (for PlayStation 2)\nin MEMORY CARD slot 1. */
-const char x2_logoNoSpaceSlot1Text[88] =
-    "\031\003Insufficient space on\nmemory card (8MB) (for PlayStation\244\2452)\nin MEMORY CARD slot 1.";
 /* JP: Insufficient space on\nmemory card (8MB) (for PlayStationぅ2)\nin MEMORY CARD slot 2.
  * EN: Insufficient space on\nmemory card (8MB) (for PlayStation 2)\nin MEMORY CARD slot 2. */
-const char x2_logoNoSpaceSlot2Text[88] =
-    "\031\003Insufficient space on\nmemory card (8MB) (for PlayStation\244\2452)\nin MEMORY CARD slot 2.";
 /* JP: Insufficient space on\nmemory card (8MB) (for PlayStationぅ2)\nin MEMORY CARD slot 1 and MEMORY CARD slot 2.
  * EN: Insufficient space on\nmemory card (8MB) (for PlayStation 2)\nin MEMORY CARD slot 1 and MEMORY CARD slot 2. */
-const char x2_logoNoSpaceBothText[112] = "\031\003Insufficient space on\nmemory card (8MB) (for PlayStation\244\2452)\nin "
-                                      "MEMORY CARD slot 1 and MEMORY CARD slot 2.";
 /* JP: \n\nStart game?\n\n○ button: Yes/× button: No
  * EN: \n\nStart game?\n\n(O) button: Yes / (X) button: No */
-const char x2_logoStartGamePromptText[72] =
-    "\n\n\031\003Start game?\n\n\014\200  \031\000\241\373\031\003\014\200\200\200 button: Yes/\014  "
-    "\200\031\000\241\337\031\003\014\200\200\200 button: No";
 /* JP: Please insert a memory card (8MB) (for PlayStationぅ2)\nwith at least 34KB of free space into\nMEMORY CARD slot 1
  * or MEMORY CARD slot 2.\n\n× button: Cancel EN: Please insert a memory card (8MB) (for PlayStation 2)\nwith at least
  * 34KB of free space into\nMEMORY CARD slot 1 or MEMORY CARD slot 2.\n\n(X) button: Cancel */
-const char x2_logoInsertCardText[168] =
-    "\031\003Please insert a memory card (8MB) (for PlayStation\244\2452)\nwith at least 34KB of free space "
-    "into\nMEMORY CARD slot 1 or MEMORY CARD slot 2.\n\n\014  \200\241\337\014\200\200\200 button: Cancel";
 const char x2_logoFontModeText[8] = "\031";
 const char x2_logoCreditPath[16] = "credit.bin";

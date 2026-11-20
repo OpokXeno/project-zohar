@@ -1,4 +1,4 @@
-# Classification of the string literals of the ported game files, read by x1_text_pass.py.
+# Classification of the string literals of the ported game files, read by text_pass.py.
 #
 # Classes: text (visible text of the game, moves to the text tables), debug (diagnostics that go
 # to the log, stay in the code), ident (paths, resource, class and method names, format

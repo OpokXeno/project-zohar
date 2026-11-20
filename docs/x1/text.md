@@ -61,7 +61,7 @@ The tables reach the program in the project data pack `x1.project.zpk`. The buil
 
 ## How strings moved into the tables
 
-The game's C sources contain no visible text. The tool `tools/port/x1_text_pass.py` sorts every string literal of the game sources into visible text, which goes into the tables under a stable identifier, log text for developers, which stays, and identifiers such as file paths and class names, which also stay. Its rules are in `tools/port/x1_text_rules.txt`, and its `report` command runs as a check that every literal is decided and that no text ends inside a font control code.
+The game's C sources contain no visible text. The tool `tools/port/text_pass.py` sorts every string literal of the game sources into visible text, which goes into the tables under a stable identifier, log text for developers, which stays, and identifiers such as file paths and class names, which also stay. Its rules are in `tools/port/x1_text_rules.txt`, and its `report` command runs as a check that every literal is decided and that no text ends inside a font control code.
 
 A second check, `legal_scan_binary`, confirms that the built programs hold none of the strings of the tables (`tools/ci/legal_scan.py binary --text games/x1/text`).
 
@@ -100,5 +100,5 @@ A test reads the project pack the build writes, overrides a table entry by entry
 | `games/x1/include/x1_text.h`, `games/x1/port/x1_text.c` | The accessor, cells and mounting |
 | `games/x1/include/x1_text_ids.h` | The identifiers, generated with the tables |
 | `games/x1/port/x1_debug_text.c`, `x1_debug_text_table.inc` | The English labels of the developer tools |
-| `tools/port/x1_text_pass.py`, `x1_text_rules.txt` | The pass that keeps visible text out of the sources |
+| `tools/port/text_pass.py`, `x1_text_rules.txt` | The pass that keeps visible text out of the sources |
 | `tools/port/x1_debug_text_gen.py` | The generator of the English label table |
