@@ -149,7 +149,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port.
-    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c)
+    add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c x2/port/x2_font.c)
     target_include_directories(zohar_x2_port PUBLIC x2/include)
     target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags)
 

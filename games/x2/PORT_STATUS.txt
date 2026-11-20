@@ -113,3 +113,4 @@ src/main/xrg_rand_int.c
 src/main/xgl_studio.c
 src/main/xgl_camera.c
 src/main/xgl_2.c
+src/main/xgl_font.c

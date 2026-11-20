@@ -13,13 +13,22 @@ void x2_xglFontInitial(void);
 unsigned char x2_xglFontLoad(int font_index, CdCompletionCallback *notify);
 int x2_xglFontFitWords(const char *text, int *width);
 void x2_xglFontDebugHex(int x, int y, unsigned int value, int digits);
-void x2_xglFontDebugPrefixSet(int debug_prefix);
+void x2_xglFontDebugPrefixSet(const char *debug_prefix);
 void x2_xglFontReloadTexture(FontDrawCursor *cursor, unsigned int request);
 
 int x2_xglFontGetStringWidth(const char *text);
 void x2_xglFontPrint(int x, int y, unsigned int ot, const char *text);
 void x2_xglFontPrintDirectOT(int ot, const char *text);
-void x2_xglFontPrintf(int x, int y, unsigned int ot, void *arg);
+/* One argument of a formatted print. xglFontPrintf takes an array of these: element 0 is the
+ * format in `text`, the rest follow in the order of the conversions. %b, %d, %x and %c read
+ * `integer`, %f reads `real`, %s reads `text`. */
+typedef union FontPrintArgument {
+    unsigned long long integer;
+    double real;
+    const char *text;
+} FontPrintArgument;
+
+void x2_xglFontPrintf(int x, int y, unsigned int ot, const FontPrintArgument *arg);
 void x2_xglFontPrintDirect(const char *text);
 int x2_xglFontGetSPcodeSize(int code, const unsigned char *text);
 unsigned short x2_xglFontGetFlags(void);

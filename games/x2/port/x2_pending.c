@@ -7,6 +7,7 @@
 
 #include "main/xgl_thread.h"
 #include "main/control_entry.h"
+#include "main/xgl_font.h"
 #include "zohar/zdbg_stand_in.h"
 
 #define X2_PENDING __attribute__((weak))
@@ -45,13 +46,7 @@ X2_PENDING void x2_gifStateUpdateDrawHook(void) {
     ZDBG_STAND_IN();
 }
 
-/* ---- main/xgl_font.c, main/xgl_menu.c ---- */
-X2_PENDING void x2_xglFontInitial(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglFontFlush(void) {
-    ZDBG_STAND_IN();
-}
+/* ---- main/xgl_menu.c ---- */
 X2_PENDING void x2_xglMenuInitial(void) {
     ZDBG_STAND_IN();
 }
@@ -94,6 +89,8 @@ X2_PENDING void x2_logoShowSlides(void) {
 /* The title's stand-in lasts one frame, so that the entry point's loop has a frame boundary. */
 X2_PENDING unsigned int x2_Title(void) {
     ZDBG_STAND_IN();
+    /* Until the title is ported: a line of the game's own font, to see that text draws. */
+    x2_xglFontPrint(40, 200, -1, "Episode II: the title screen is not ported yet");
     x2_xglSleep();
     return TITLE_SELECT_NONE;
 }

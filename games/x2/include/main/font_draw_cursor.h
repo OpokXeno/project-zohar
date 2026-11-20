@@ -7,6 +7,8 @@ struct XglPacket;
 
 /* Packet that FONT_OP_EFFECT_PACKET builds in the cursor's work area: an A+D GIF tag and one
  * register write. */
+#include "zohar/zr.h"
+
 struct FontEffectScratchPacket {
     u64 vif_tag;
     u64 vif_count;
@@ -17,6 +19,10 @@ struct FontEffectScratchPacket {
 /* The font renderer's draw cursor, built by xglFontFlush at the scratchpad base. A queued draw
  * callback (xglFontPrintExtFunc) receives it and adds packets through it. */
 typedef struct FontDrawCursor {
+    /* The frame of the render services that the glyphs are drawn into, null when nothing is
+     * drawn. A draw callback draws its own primitives into the same frame. */
+    ZrFrame *frame;
+    /* The original's packet list, always null: kept for the callbacks that take it. */
     struct XglPacket *packet;
     short origin_x;
     unsigned char unmodeled_06[2];
