@@ -61,7 +61,7 @@ int x2_pxyFindEntryIndex(PxyHeader *header, const char *name);
 void x2_pxyFlush(void);
 void *x2_pxyGetEntry(PxyHeader *header, int index);
 int x2_pxyIsModelHidden(void);
-void x2_pxyLatchActorState(int value);
+void x2_pxyLatchActorState(void (*value)(int, int));
 void x2_pxyRequestForcedVisibility(void);
 void x2_pxyResetLightToDefault(void);
 float x2_pxyInterpolateKeys(int count, Vector4Elements *keyframes, float time, float weight);

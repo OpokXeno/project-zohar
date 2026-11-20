@@ -117,3 +117,6 @@ src/main/xgl_font.c
 src/main/xgl_jpeg.c
 src/ov02/logo.c
 src/ov02/title.c
+src/main/nml_model_set.c
+src/main/pxy_packet_state.c
+src/main/xgl_light.c

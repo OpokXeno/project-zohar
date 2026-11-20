@@ -2,6 +2,7 @@
 #define INCLUDE_MAIN_XGL_CAMERA_H
 
 #include "shared.h"
+#include "zohar/zr_scene.h"
 
 /* Functions of src/main/xgl_camera.c that other files call. */
 
@@ -148,5 +149,9 @@ void x2_xglCameraMove(XglCamera *camera);
 void x2_xglCameraSetPadPort(XglCamera *camera, int port);
 void x2_xglCameraSetWindow(XglCamera *camera, int x0, int y0, int x1, int y1);
 void x2_xglCameraTravelProc(XglCamera *camera);
+
+/* For the scene renderer's views (zohar/zr_scene.h). */
+void x2_xglCameraViewRecord(const XglCamera *camera, ZrViewCamera *out);
+void x2_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewParams *view);
 
 #endif /* INCLUDE_MAIN_XGL_CAMERA_H */

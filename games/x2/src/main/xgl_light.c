@@ -1,4 +1,5 @@
 #include "common.h"
+#include <stddef.h>
 #include "main/nml_model_set.h"
 #include "shared.h"
 #include "main/xgl_2.h"
@@ -284,7 +285,7 @@ void x2_xglLightPackEvaluate(XglLightPack *pack, float time) {
             case 3: values[valueIndex] = 0.0f; break;
             case 4: values[valueIndex] = 1.0f; break;
             case 1: {
-                while (((int)cursor & 0xf) != 0) {
+                while (((uintptr_t)cursor & 0xf) != 0) {
                     cursor++;
                 }
             }
@@ -782,9 +783,9 @@ void x2_xglLightPackDebugSpot(XglLightKey *key) {
     register int offset;
     register int zoff8;
     register int zoff12;
-    register unsigned int tb;
+    register uintptr_t tb;
     register int index;
-    register unsigned int tby;
+    register uintptr_t tby;
 
     memset(&apex, 0, (size = 16, size));
     apex.w = 1.0f;
@@ -796,17 +797,17 @@ void x2_xglLightPackDebugSpot(XglLightKey *key) {
     scaled[2] = key->color.z * 128.0f * key->intensity;
     for (i = 0; i < 8; i++) {
         index = i << 4;
-        tb = (unsigned int)baseRing;
+        tb = (uintptr_t)baseRing;
         entry = (Vector4 *)(tb + index);
         entry->x = radius * cosf(2.0f * ((float)i / 8.0f * 3.141592f));
         offset = i * 16 + 4;
-        tby = (unsigned int)baseRing;
+        tby = (uintptr_t)baseRing;
         entry2 = (Vector4 *)(tby + offset);
         entry2->x = radius * sinf(2.0f * ((float)i / 8.0f * 3.141592f));
         zoff8 = i * 16 + 8;
-        *(float *)(zoff8 + (unsigned int)baseRing) = -height;
+        *(float *)(zoff8 + (uintptr_t)baseRing) = -height;
         zoff12 = i * 16 + 12;
-        *(float *)(zoff12 + (unsigned int)baseRing) = 1.0f;
+        *(float *)(zoff12 + (uintptr_t)baseRing) = 1.0f;
     }
     x2_xglMatrixStackUnit();
     x2_xglMatrixStackTrans(&key->position);
@@ -912,8 +913,8 @@ void x2_xglLightPackDebugCone(XglLightKey *key) {
     register float *zptr2;
     register int index;
     register int index2;
-    register unsigned int tb;
-    register unsigned int tb2;
+    register uintptr_t tb;
+    register uintptr_t tb2;
     register int zoff8;
     register int zoff82;
     register int off;
@@ -934,22 +935,22 @@ void x2_xglLightPackDebugCone(XglLightKey *key) {
     register int off8;
     register int off9;
     register int off10;
-    register unsigned int tbd;
-    register unsigned int tbc;
-    register unsigned int tbc2;
-    register unsigned int tbd2;
-    register unsigned int tbd3;
-    register unsigned int tbc3;
-    register unsigned int tbd4;
-    register unsigned int tbc4;
-    register unsigned int tby;
-    register unsigned int tby2;
-    register unsigned int tby3;
-    register unsigned int tby4;
-    register unsigned int tby5;
-    register unsigned int tby6;
-    register unsigned int tby7;
-    register unsigned int tby8;
+    register uintptr_t tbd;
+    register uintptr_t tbc;
+    register uintptr_t tbc2;
+    register uintptr_t tbd2;
+    register uintptr_t tbd3;
+    register uintptr_t tbc3;
+    register uintptr_t tbd4;
+    register uintptr_t tbc4;
+    register uintptr_t tby;
+    register uintptr_t tby2;
+    register uintptr_t tby3;
+    register uintptr_t tby4;
+    register uintptr_t tby5;
+    register uintptr_t tby6;
+    register uintptr_t tby7;
+    register uintptr_t tby8;
 
     point0.words[0] = x2_lightDebugConePointTable[0];
     point0.words[1] = x2_lightDebugConePointTable[1];
@@ -975,22 +976,22 @@ void x2_xglLightPackDebugCone(XglLightKey *key) {
     x2_xglMatrixStackMulVector(&point1.vector, &point1.vector);
     for (i = 0; i < 8; i++) {
         index = i << 4;
-        tb = (unsigned int)baseRing;
+        tb = (uintptr_t)baseRing;
         entry = (Vector4 *)(tb + index);
         entry->x = cosf(2.0f * ((float)i / 8.0f * 3.141592f));
         off = i * 16 + 4;
-        tby = (unsigned int)baseRing;
+        tby = (uintptr_t)baseRing;
         *(float *)(tby + off) = 1.0f;
         zoff8 = i * 16 + 8;
-        tby2 = (unsigned int)baseRing;
+        tby2 = (uintptr_t)baseRing;
         zptr = (float *)(tby2 + zoff8);
         *zptr = sinf(2.0f * ((float)i / 8.0f * 3.141592f));
         off2 = i * 16 + 12;
-        tby3 = (unsigned int)baseRing;
+        tby3 = (uintptr_t)baseRing;
         *(float *)(tby3 + off2) = 1.0f;
         x2_xglMatrixStackMulVector(&ringA[i], &baseRing[i]);
         off3 = i * 16 + 4;
-        tby4 = (unsigned int)baseRing;
+        tby4 = (uintptr_t)baseRing;
         *(float *)(tby4 + off3) = -1.0f;
         x2_xglMatrixStackMulVector(&ringB[i], &baseRing[i]);
     }
@@ -1009,49 +1010,49 @@ void x2_xglLightPackDebugCone(XglLightKey *key) {
     {
         for (i = 0; i < 8; i++) {
             index2 = i << 4;
-            tb2 = (unsigned int)baseRing;
+            tb2 = (uintptr_t)baseRing;
             entry3 = (Vector4 *)(tb2 + index2);
             entry3->x = radius * cosf(2.0f * ((float)i / 8.0f * 3.141592f));
             off4 = i * 16 + 4;
-            tby5 = (unsigned int)baseRing;
+            tby5 = (uintptr_t)baseRing;
             *(float *)(tby5 + off4) = 1.0f;
             zoff82 = i * 16 + 8;
-            tby6 = (unsigned int)baseRing;
+            tby6 = (uintptr_t)baseRing;
             zptr2 = (float *)(tby6 + zoff82);
             *zptr2 = radius * sinf(2.0f * ((float)i / 8.0f * 3.141592f));
             off5 = i * 16 + 12;
-            tby7 = (unsigned int)baseRing;
+            tby7 = (uintptr_t)baseRing;
             *(float *)(tby7 + off5) = 1.0f;
             x2_xglMatrixStackMulVector(&ringA[i], &baseRing[i]);
             off6 = i * 16 + 4;
-            tby8 = (unsigned int)baseRing;
+            tby8 = (uintptr_t)baseRing;
             *(float *)(tby8 + off6) = -1.0f;
             x2_xglMatrixStackMulVector(&ringB[i], &baseRing[i]);
             index3 = i << 4;
-            tbd = (unsigned int)ringD;
+            tbd = (uintptr_t)ringD;
             entry2 = (Vector4 *)(tbd + index3);
             index4 = i << 4;
-            tbc = (unsigned int)ringC;
+            tbc = (uintptr_t)ringC;
             entry4 = (Vector4 *)(tbc + index4);
             entry2->x = entry4->x = cosf(2.0f * ((float)i / 8.0f * 3.141592f)) * 0.707f;
             off7 = i * 16 + 4;
-            tbc2 = (unsigned int)ringC;
+            tbc2 = (uintptr_t)ringC;
             *(float *)(tbc2 + off7) = (0.707f / key->extent.z) * key->extent.y + 1.0f;
             off8 = i * 16 + 4;
-            tbd2 = (unsigned int)ringD;
+            tbd2 = (uintptr_t)ringD;
             *(float *)(tbd2 + off8) = -1.0f - (0.707f / key->extent.z) * key->extent.y;
             off9 = i * 16 + 8;
-            tbd3 = (unsigned int)ringD;
+            tbd3 = (uintptr_t)ringD;
             zD = (float *)(tbd3 + off9);
             off11 = i * 16 + 8;
-            tbc3 = (unsigned int)ringC;
+            tbc3 = (uintptr_t)ringC;
             zC = (float *)(tbc3 + off11);
             *zD = *zC = sinf(2.0f * ((float)i / 8.0f * 3.141592f)) * 0.707f;
             off10 = i * 16 + 12;
-            tbd4 = (unsigned int)ringD;
+            tbd4 = (uintptr_t)ringD;
             zD2 = (float *)(tbd4 + off10);
             off12 = i * 16 + 12;
-            tbc4 = (unsigned int)ringC;
+            tbc4 = (uintptr_t)ringC;
             zC2 = (float *)(tbc4 + off12);
             *zD2 = *zC2 = 1.0f;
             x2_xglMatrixStackMulVector(&ringC[i], &ringC[i]);
@@ -1156,28 +1157,10 @@ void x2_xglVectorSubXYZ_001AF3F0(register AlignedVector4 *dst, register AlignedV
     Vu0SubVectorXYZ(dst, minuend, subtrahend);
 }
 
-void x2_xglLightSetClear(register XglLightSet *lightSet) {
-    __asm__ __volatile__("sq $0, 0(%0)\n"
-                         "sq $0, 16(%0)\n"
-                         "sq $0, 32(%0)\n"
-                         "sq $0, 48(%0)\n"
-                         "sq $0, 64(%0)\n"
-                         "sq $0, 80(%0)\n"
-                         "sq $0, 96(%0)\n"
-                         "sq $0, 112(%0)\n"
-                         "sq $0, 128(%0)\n"
-                         "sq $0, 144(%0)\n"
-                         "sq $0, 160(%0)\n"
-                         "sq $0, 176(%0)\n"
-                         "sq $0, 192(%0)\n"
-                         "sq $0, 208(%0)\n"
-                         "sq $0, 224(%0)\n"
-                         "sq $0, 240(%0)\n"
-                         "sq $0, 256(%0)\n"
-                         "sq $0, 272(%0)\n"
-                         :
-                         : "r"(lightSet)
-                         : "memory");
+/* Clears the directions, the colours, the two ambient colours and the shadow rows. The point
+ * lights keep their values. */
+void x2_xglLightSetClear(XglLightSet *lightSet) {
+    memset(lightSet, 0, offsetof(XglLightSet, pointPositions));
 }
 
 const u64 x2_lightConeEdgeVectorLow[2] = {0x3F80000000000000ULL, 0x3F80000000000000ULL};

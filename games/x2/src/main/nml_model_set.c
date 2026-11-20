@@ -1,5 +1,4 @@
 #include "common.h"
-#include "gs.h"
 #include "shared.h"
 #include "main/nml_model_set.h"
 #include "main/pxy_frame_alpha.h"
@@ -10,7 +9,8 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_light.h"
 #include "main/xgl_studio.h"
-#include "main/xgl_packet.h"
+#include "main/gr_screen.h"
+#include "x2_nml.h"
 #include "main/xgl_render.h"
 #include "main/nml_packet_add.h"
 #include "main/pxy_profile.h"
@@ -77,83 +77,17 @@ typedef union PxyBestRecord {
     u64 doublewords[2]; /* the records are doubleword aligned */
 } PxyBestRecord;
 
-typedef struct PxyState {
-    XglLightSet light;
-    u8 unk180[0x470 - 0x180];
-    u32 cameraVisible[4]; /* +0x470: per camera, nonzero when the model is visible */
-    u32 cameraFog[4];     /* +0x480: per camera fog factor << 4 */
-    u8 unk490[0x4E0 - 0x490];
-    float trackValues[8][4];        /* +0x4e0: result stored at index k + 1 */
-    PxyBestRecord bestRecords[13];  /* +0x560: written by pxyEvaluateTracks, read by pxyCalcFogFactors */
-    void (*drawCallbacks[16])(int); /* +0x630: registered by pxyRegisterDrawCallback, called with the camera index */
-    u8 unk670[0x6A0 - 0x670];
-    struct PxyBatch *overlayBatches[32]; /* +0x6a0: batches of header flags 0x81, pxyOverlayBatchCount of them */
-    struct PxyBatch *shadowBatches[64];  /* +0x720: batches of the shadow casters */
-    struct PxyBatch *unk820[0xA0];       /* +0x820 */
-    u8 unkAA0[0x49C0 - 0xAA0];
-    PxySlot slots[PXY_SLOT_COUNT]; /* +0x49c0 */
-    u8 unk4A00[0x10880 - 0x4A00];
-    int headerList[256]; /* +0x10880: headers of the flags-0x10 search, count at +0x5c0; bound from the object extent up
-                            to pxyDrawEntryTable at 0x97A980 */
-} PxyState;
 
-typedef struct PxyBatch {
-    s16 start; /* +0x00: first entry in pxyDrawEntryTable */
-    s16 count;
-    float depth;
-    u32 flags;
-    PxyPacket *packet; /* +0x0c */
-    s16 unk10;
-    s16 next;                     /* +0x12: index of the next batch, < 0 at the end */
-    struct PxyBatch *translucent; /* +0x14 */
-    u8 unk18[8];
-} PxyBatch;
 
-typedef struct PxyBatchTable {
-    PxyBatch batches[256];
-    int unk2000;
-    int unk2004;
-    int count; /* +0x2008 */
-    int unk200C;
-} PxyBatchTable;
-
-typedef struct PxyDrawEntry {
-    PxyPart *part;
-    PxyPacket *packet;
-} PxyDrawEntry;
-
-/* One 16-byte record of the pxy entry table pxyEntryQueue. */
-typedef struct PxyEntry {
-    void *data;           /* +0x00: the packet data, copied to the attribute buffer when the key is even */
-    unsigned short value; /* +0x04: low half of the second argument */
-    unsigned char group;  /* +0x06: bit index into pxyEntryGroupMask */
-    unsigned char flag;   /* +0x07 */
-    int state;            /* +0x08 */
-    unsigned char row;    /* +0x0C: key / 12 */
-    unsigned char unmodeled_0d[3];
-} PxyEntry;
-
-/* Draw state kept in the EE scratchpad while the batches are drawn. */
-typedef struct PxyDrawWork {
-    PxyDrawEntry *entry;   /* +0x00 */
-    int i;                 /* +0x04 */
-    u32 batchFlags;        /* +0x08 */
-    int count;             /* +0x0c */
-    PxyPacket *packet;     /* +0x10 */
-    PxyPacket *lastPacket; /* +0x14 */
-    int mode;              /* +0x18 */
-    PxyPart *part;         /* +0x1c */
-    u32 partFlags;         /* +0x20 */
-    u32 packetFlags;       /* +0x24 */
-    int unk28;             /* +0x28 */
-    u8 cameraBit;          /* +0x2c */
-    u8 unk2D[3];
-    u32 frameMask;   /* +0x30 */
-    u32 frameBase;   /* +0x34 */
-    PxyBatch *batch; /* +0x38 */
-} PxyDrawWork;
-
-#define pxyDrawWork ((PxyDrawWork *)0x70000000)
+#define pxyDrawWork (&x2_pxyDrawWork)
+/* The picture buffers and the size of the picture, from the render state. */
+#define sRenderDisplayBase x2_sRender.display_buffer_base
+#define sRenderFrameBase x2_sRender.vram.work_buffer_base
+#define sRenderTextureBase x2_sRender.vram.texture_base
+#define sRenderDepthBase x2_sRender.vram.depth_base
+#define sRenderPsm x2_sRender.reso.frame_psm
+#define cameraScreenWidth x2_sRender.reso.frame_width
+#define cameraScreenHeight x2_sRender.reso.frame_height
 #define PXY_BATCH_MAX 0x100
 #define PXY_OPAQUE_ENTRY_END 0x1000      /* end of the opaque draw-entry range */
 #define PXY_TRANSLUCENT_ENTRY_END 0x1A00 /* end of the translucent draw-entry range */
@@ -545,24 +479,152 @@ typedef struct PxyStateRecords {
     PxyBatchTableTail records[1];
 } PxyStateRecords;
 
+/* What the library keeps beside the next-model block and the batch tables. The original had
+ * all of it in one stretch of memory with the block in its middle. */
+typedef struct PxyState {
+    XglLightSet light;              /* the default light */
+    PxyBestRecord bestRecords[13];  /* written by pxyEvaluateTracks, read by pxyCalcFogFactors */
+    void (*drawCallbacks[16])(int); /* registered by pxyRegisterDrawCallback, called with the camera index */
+    struct PxyBatch *overlayBatches[32]; /* batches of header flags 0x81, pxyOverlayBatchCount of them */
+    struct PxyBatch *shadowBatches[64];  /* batches of the shadow casters */
+    struct PxyBatch *unk820[0xA0];
+    PxySlot slots[PXY_SLOT_COUNT];
+    PxyHeader *headerList[256]; /* headers of the flags-0x10 search */
+} PxyState;
+
 static PxyState pxyState;
 
-#define PXY_BATCH_TABLE_TAIL(i) (((PxyStateRecords *)&pxyState)->records[(i) * 513 + 0x29A])
+/* The next model: the block the setters fill and pxySubmitModel copies (PxyPacket). */
+static PxyPacket pxyNext;
+#define nmlRenderStatus (*(int *)&pxyNext.renderStatus)
+#define pxyActiveCameraIndex pxyNext.camera
+#define pxyShadowMode pxyNext.drawMode
+#define pxyHideMask pxyNext.hideMask
+#define pxyCurrentHeader pxyNext.header
+#define pxyPartRanges pxyNext.ranges
+#define pxyHeaderTable58 pxyNext.materialTable
+#define pxyHeaderTable6C (*(void **)&pxyNext.channelTable)
+#define pxyParts pxyNext.parts
+#define pxyDefaultPartMatrices pxyNext.defaultPartMatrices
+#define pxyDefaultJointMatrices pxyNext.defaultJointMatrices
+#define pxyJointMatrices (*(Matrix **)&pxyNext.matrixTable)
+#define pxyHeaderTable64 pxyNext.jointBaseMatrices
+#define pxyPartVisibilityFlags pxyNext.partFlags
+#define pxyTxyBlock pxyNext.textureTable
+#define pxyHeaderTable3C (*(void **)&pxyNext.entries)
+#define pxyParentHeader pxyNext.parentHeader
+#define pxyReflTransparency pxyNext.reflectTransparency
+#define pxyTransparency pxyNext.transparency
+#define pxyCircleShadowScale pxyNext.circleShadowScale
+#define pxyHeaderTable74 pxyNext.trackHeader
+#define pxyHeaderTable78 pxyNext.trackTable
+#define pxyShadowAlpha pxyNext.shadowAlpha
+#define pxyPartMatrices pxyNext.boneMatrices
+#define pxyFocusX pxyNext.focusX
+#define pxyFocusY pxyNext.focusY
+#define pxyGeometryFogFactors (*(void **)&pxyNext.levelTable)
+#define pxyCurrentLight pxyNext.light
+#define nmlStencilAlphaData pxyNext.stencilAlpha[0]
+#define nmlStencilAlphaRegister pxyNext.stencilAlpha[1]
+#define pxyCurrentShadow pxyNext.shadow
+#define pxyRenderLevel (*(int *)&pxyNext.drawFlags)
+#define pxyModelScaleMax pxyNext.modelScaleMax
+#define pxyAnimTime pxyNext.animTime
+#define pxyClipEnabled pxyNext.clipEnabled
+#define pxyShadowPlaneHeight pxyNext.shadowY
+#define pxyShadowMatrix pxyNext.shadowMatrix
+#define pxyVisibleOverride pxyNext.frameWriteMask
+#define pxyMotionGlobalMatrices pxyNext.motionGlobalMatrices
+#define pxyClipPlaneCount pxyNext.planeCount
+#define pxyClipPlaneMaskedCount (*(u16 *)&pxyNext.clipPlaneMaskedCount)
+#define pxyClipPlanes (*(PxyPlaneTable **)&pxyNext.planes)
+#define pxyGlobalMatrices pxyNext.globalMatrices
+#define pxyClipPlaneMaskedX pxyNext.clipPlaneMaskedTime
+#define pxyClipPlaneMask (*(u32 **)&pxyNext.clipPlaneMask)
+#define pxyClipPlaneMaskedY pxyNext.clipPlaneMaskedScale
+#define pxyClipPlaneMaskedZ pxyNext.clipPlaneMaskedPush
+#define pxyShadowHeightLower pxyNext.lowerClipHeight
+#define pxySecondPartMask (*(void **)&pxyNext.secondPartMask)
+#define pxyShadowHeightUpper pxyNext.upperClipHeight
+#define pxyFadeMetric pxyNext.fadeMetric
+#define pxyColorIndexSource pxyNext.shadowReceiverParts
+#define pxyStateFlags (*(int *)&pxyNext.unmodeled_D4)
+#define pxyFadeAlpha pxyNext.fadeAlpha
+#define nmlModelDrawMatrix (*(Matrix *)&pxyNext.localMatrix)
+#define pxyShadowOffsetX pxyNext.localMatrix[3][0]
+#define pxyShadowOffsetY pxyNext.localMatrix[3][1]
+#define pxyShadowOffsetZ pxyNext.localMatrix[3][2]
+#define nmlModelDrawInverseMatrix pxyNext.worldMatrix
+#define pxyModelScale pxyNext.modelScale
+#define pxyColorLimitR pxyNext.cameraFog[0]
+#define pxyColorLimitG pxyNext.cameraFog[1]
+#define pxyColorLimitB pxyNext.cameraFog[2]
+#define pxyColorLimitA pxyNext.cameraFog[3]
+#define pxyFogColor pxyNext.fogColor
+#define pxyFogParams pxyNext.fogParams
+#define pxyModelPosition pxyNext.center
+#define pxyLatchedActorState pxyNext.preDraw
+#define pxyLatchedSecondState pxyNext.postDraw
+#define pxyTrackFocusTable pxyNext.unmodeled_1E0
 
-extern PxyBatchTable pxyBatchTables[2];
+/* The library's own variables. */
+static PxyBatchTable pxyBatchTables[2];
+static PxyEntry pxyEntryQueue[3048];
+static int pxyOverlayBatchCount;
+static int pxyShadowBatchCount;
+static int pxySeparateBatchCount;
+static int pxyExtraBatchCount;
+static int pxySlotWriteIndex;
+static struct PxyBatch *pxyFirstBatch;
+static float nmlModelSortOffset;
+static int pxyBatchedModelCount;
+static int pxyTrackedHeaderCount;
+static int pxyFlags;
+static int pxyDrawCallbackCount;
+static int pxyAlphaCorrectionFlag;
+static void (*pxyDrawCallback)(int);
+static int pxyForcedVisibilityRequested;
+static int pxyShadowCasterMode;
+static int pxyCurrentCamera;
+static int pxyDrawPass;
+static XglCamera *pxyActiveCamera;
+static int pxyEntryGroupMask;
+static int pxyEntryCount;
+static int pxyFrameCopyRequested;
+static int pxyFlushSubmitCount;
+static f32 pxyPacketFillPercent;
+static f32 pxyPacketBufferPercent;
+static int pxyFlushDoneFlag;
+static int pxyOpaqueEntryCursor;
+static int pxyTranslucentEntryCursor;
+static f32 pxyOpaqueEntryUsagePercent;
+static f32 pxyTranslucentEntryUsagePercent;
+static f32 pxyShadowScale;
+static int pxyModelHiddenFlag;
+static struct PxyBatch *pxyLastBatch;
+static int pxyMom2B04LightFlag;
+static DoublewordVector4 pxyBoundSphere;
+static AlignedVector4 pxyGlobalFogColor;
+static AlignedVector4 pxyGlobalFogPara;
+int pxyFreezeAnimation;
+/* The seven rows of light slots: a table of 16-byte rows. */
+static float pxyLightSlots[7][4];
+#define pxyLightSlotTable pxyLightSlots[0][0]
+#define pxyLightSlot1Unit pxyLightSlots[1][0]
+#define pxyLightSlot2Unit pxyLightSlots[2][0]
+#define pxyLightSlot3Unit pxyLightSlots[3][0]
+#define pxyLightSlot4Unit pxyLightSlots[4][0]
+#define pxyLightSlot5Unit pxyLightSlots[5][0]
+#define pxyLightSlot6Unit pxyLightSlots[6][0]
+
+#define PXY_BATCH_TABLE_TAIL(i) pxyBatchTables[i]
+
 /* Declared with 400 entries; the queue is filled up to pxyEntryCount < 3048 (original). */
-extern PxyEntry pxyEntryQueue[400];
 static PxyDrawEntry pxyDrawEntryTable[6656];
 static unsigned char pxyResetWork[48];
 static unsigned char pxyCircleShadowTexture[4128];
 static unsigned int s_aCircleShadowClut[8];
 static int pxyFadeRamp[1024];
-extern int pxyOverlayBatchCount;
-extern int pxyShadowBatchCount;
-extern int pxySeparateBatchCount;
-extern int pxyExtraBatchCount;
-extern struct PxyBatch *pxyFirstBatch;
-extern struct PxyBatch *pxyLastBatch;
 
 /* Empties both batch tables and the batch lists. */
 void x2_pxyResetBatchTables(void) {
@@ -588,7 +650,6 @@ void x2_pxyInitBatchTables(void) {
     x2_pxyResetBatchTables();
 }
 
-extern int pxySlotWriteIndex;
 void x2_pxyResetSlots(void);
 
 void x2_pxyResetSlots(void) {
@@ -605,64 +666,7 @@ void x2_pxyInitSlots(void) {
 }
 
 void x2_xglVectorClear(Vector4 *destination);
-extern int nmlRenderStatus;
-extern int pxyActiveCameraIndex;
-extern int pxyShadowMode;
-extern PxyHideMask *pxyHideMask;
-extern PxyHeader *pxyCurrentHeader;
-extern PxyPartRange *pxyPartRanges;
-extern void *pxyHeaderTable58;
-extern void *pxyHeaderTable6C;
-extern PxyPart *pxyParts;
-extern void *pxyDefaultPartMatrices;
-extern void *pxyDefaultJointMatrices;
-extern Matrix *pxyJointMatrices;
-extern void *pxyHeaderTable64;
-extern u8 *pxyPartVisibilityFlags;
-extern TxyBlock *pxyTxyBlock;
-extern void *pxyHeaderTable3C;
-extern PxyHeader *pxyParentHeader;
-extern float pxyReflTransparency;
-extern float pxyTransparency;
-extern float pxyCircleShadowScale;
-extern void *pxyHeaderTable74;
-extern void *pxyHeaderTable78;
-extern Matrix *pxyPartMatrices;
-extern f32 pxyFocusX;
-extern f32 pxyFocusY;
-extern void *pxyGeometryFogFactors;
-extern XglLightSet *pxyCurrentLight;
-extern PxyShadow *pxyCurrentShadow;
-extern int pxyRenderLevel;
-extern float pxyModelScaleMax;
-extern int pxyClipEnabled;
-extern Matrix *pxyShadowMatrix;
-extern int pxyVisibleOverride;
-extern Matrix *pxyMotionGlobalMatrices;
-extern s16 pxyClipPlaneCount;
-extern PxyPlaneTable *pxyClipPlanes;
-extern Matrix *pxyGlobalMatrices;
-extern u32 *pxyClipPlaneMask;
-extern f32 pxyShadowHeightLower;
-extern void *pxySecondPartMask;
-extern f32 pxyShadowHeightUpper;
-extern u8 *pxyColorIndexSource;
-extern int pxyStateFlags;
-extern float pxyFadeAlpha;
-extern Matrix nmlModelDrawMatrix;
-extern Matrix nmlModelDrawInverseMatrix;
-extern AlignedVector4 pxyModelScale;
-/* Four words of the camera fog (pxyState.cameraFog), reset to 0xFF0 = no fog, not colour limits. */
-extern int pxyColorLimitR;
-extern int pxyColorLimitG;
-extern int pxyColorLimitB;
-extern int pxyColorLimitA;
-extern Vector4 pxyModelPosition;
-extern int pxyLatchedActorState;
-extern int pxyLatchedSecondState;
-extern float nmlModelSortOffset;
-extern int pxyForcedVisibilityRequested;
-extern f32 pxyShadowScale;
+/* Four words of the camera fog (pxyNext.cameraFog), reset to 0xFF0 = no fog, not colour limits. */
 
 void x2_pxyResetGlobals(void) {
     x2_xglMatrixUnit(nmlModelDrawMatrix.rows);
@@ -729,12 +733,6 @@ void x2_pxyResetGlobals(void) {
 }
 
 void x2_pxyResetGlobals(void);
-extern int pxyBatchedModelCount;
-extern int pxyTrackedHeaderCount;
-extern int pxyShadowCasterMode;
-extern int pxyOpaqueEntryCursor;
-extern int pxyTranslucentEntryCursor;
-extern int pxyMom2B04LightFlag;
 
 void x2_pxyResetCounters(void) {
     x2_pxyResetGlobals();
@@ -752,12 +750,6 @@ void x2_pxyInitCounters(void) {
     x2_pxyResetCounters();
 }
 
-extern int pxyFreezeAnimation;
-extern int pxyDrawCallbackCount;
-extern int pxyEntryGroupMask;
-extern int pxyEntryCount;
-extern int pxyFlags;
-extern void (*pxyDrawCallback)(int);
 extern Vector4 x2_pxyGlobalColor;
 
 void x2_pxyClearEntryTable(void) {
@@ -780,15 +772,6 @@ void x2_pxyClearEntryTable(void) {
 
 void x2_pxyClearEntryTable(void);
 extern int x2_pxyCameraEnable[4];
-extern float pxyLightSlotTable;
-extern float pxyLightSlot1Unit;
-extern float pxyLightSlot2Unit;
-extern float pxyLightSlot3Unit;
-extern float pxyLightSlot4Unit;
-extern float pxyLightSlot5Unit;
-extern float pxyLightSlot6Unit;
-extern f32 pxyOpaqueEntryUsagePercent;
-extern f32 pxyTranslucentEntryUsagePercent;
 
 void x2_pxyInitTables(void) {
     x2_pxyCameraEnable[0] = 1;
@@ -1066,7 +1049,6 @@ void x2_nmlModelSetClip(int value) {
     pxyClipEnabled = value;
 }
 
-extern float pxyAnimTime;
 
 void x2_pxySetAnimTime(float value) {
     pxyAnimTime = value;
@@ -1086,13 +1068,13 @@ void x2_pxySetFreezeAnimation(void) {
     pxyFreezeAnimation = 1;
 }
 
-void x2_pxyLatchActorState(s32 value) {
+void x2_pxyLatchActorState(void (*value)(int, int)) {
     if (pxyLatchedActorState == 0) {
         pxyLatchedActorState = value;
     }
 }
 
-void x2_pxyLatchSecondState(s32 value) {
+void x2_pxyLatchSecondState(void (*value)(int, int)) {
     if (pxyLatchedSecondState == 0) {
         pxyLatchedSecondState = value;
     }
@@ -1129,8 +1111,6 @@ void x2_nmlModelSetRenderLevel(int flags) {
     }
 }
 
-extern f32 pxyShadowAlpha;
-extern f32 pxyShadowPlaneHeight;
 
 void x2_pxySetShadowMode(int mode, f32 a, f32 b, f32 c) {
     if (a <= 0.0f) {
@@ -1163,17 +1143,12 @@ void x2_pxySetPartMatrices(Matrix *matrices) {
     pxyPartMatrices = matrices;
 }
 
-extern AlignedVector4 pxyFogColor;
 
 void x2_nmlModelSetFogCol(Vector4 *position) {
     pxyFogColor = *position;
     nmlRenderStatus |= NML_RENDER_FOG;
 }
 
-extern u16 pxyClipPlaneMaskedCount;
-extern float pxyClipPlaneMaskedX;
-extern float pxyClipPlaneMaskedY;
-extern float pxyClipPlaneMaskedZ;
 
 void x2_nmlModelFogPara(AlignedVector4 *out, float fogNear, float fogFar, float fogMin, float fogMax) {
     float shadeMin;
@@ -1199,7 +1174,6 @@ void x2_nmlModelFogPara(AlignedVector4 *out, float fogNear, float fogFar, float 
     out->w = (fogFar * fogNear) * (shadeMin - shadeMax) / (fogFar - fogNear);
 }
 
-extern AlignedVector4 pxyFogParams;
 
 void x2_nmlModelSetFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
     x2_nmlModelFogPara(&pxyFogParams, fogNear, fogFar, fogMin, fogMax);
@@ -1227,14 +1201,12 @@ int x2_nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     return result;
 }
 
-extern AlignedVector4 pxyGlobalFogPara;
 
 void x2_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
     x2_nmlModelFogPara(&pxyGlobalFogPara, fogNear, fogFar, fogMin, fogMax);
     pxyFlags |= 0x20;
 }
 
-extern AlignedVector4 pxyGlobalFogColor;
 
 void x2_nmlModelSetGlobalFogCol(Vector4 *value) {
     pxyGlobalFogColor = *value;
@@ -1351,8 +1323,6 @@ void x2_nmlModelSetHumanModel(void) {
     nmlLayoutStore.fields.render_status |= NML_RENDER_UPLOAD_POINT_LIGHTS;
 }
 
-extern long long nmlStencilAlphaData;
-extern long long nmlStencilAlphaRegister;
 
 /* Stencil passes: stores the GS ALPHA_1 (register 0x42) data word gsAlphaData in nmlStencilAlphaData and the register
  * address in nmlStencilAlphaRegister. */
@@ -1379,19 +1349,16 @@ void x2_pxyAbortModel(void) {
 }
 
 /* Bounding sphere of the model being drawn: centre and radius (w), computed by pxyCalcModelBounds. */
-extern DoublewordVector4 pxyBoundSphere;
 
 void *x2_pxyGetBoundSphere(void) {
     return &pxyBoundSphere.vector;
 }
 
-extern int pxyModelHiddenFlag;
 
 int x2_pxyIsModelHidden(void) {
     return pxyModelHiddenFlag;
 }
 
-extern s32 pxyFlushDoneFlag;
 
 /* Frame start for the pxy module: reset the state, clear pxyFlushDoneFlag (pxyFlush sets it at its end). */
 void x2_pxyBeginFrame(void) {
@@ -1506,14 +1473,6 @@ float x2_pxyInterpolateKeys(int count, Vector4Elements *keyframes, float time, f
 }
 
 /* Shadow projector state read by pxySetupShadowProjector. */
-extern float pxyShadowAlpha;
-extern float pxyFadeMetric;
-extern float pxyShadowOffsetX;
-extern float pxyShadowOffsetY;
-extern float pxyShadowOffsetZ;
-extern u16 sRenderTextureBase;
-extern s16 cameraScreenWidth;
-extern s16 cameraScreenHeight;
 
 /* Aims the shadow projector at the model from the light and builds its matrices and texture registers. */
 void x2_pxySetupShadowProjector(PxyHeader *header) {
@@ -1732,7 +1691,7 @@ void x2_pxySetupShadowProjector(PxyHeader *header) {
         shadow->scaleV = 64.0f / (zoom * 128.0f);
         shadow->unk330 = 0;
         shadow->clutOffset = 0;
-        shadow->psm = GS_PSMCT32;
+        shadow->psm = PXY_SHADOW_FORMAT_32;
         {
             AlignedVector4 depth = {0.0f, 0.0f, 1000.0f, 1.0f};
             Matrix texture;
@@ -1751,28 +1710,20 @@ void x2_pxySetupShadowProjector(PxyHeader *header) {
             x2_xglVectorSubXYZ_001CCA68(&shadow->direction, &shadow->unk2D0, texture.rows[3]);
             x2_xglMatrixInverse(&shadow->textureInverse, &texture);
             x2_xglVectorNormal(&shadow->direction, &shadow->direction);
-            switch (shadow->psm) {
-            case GS_PSMT4:
-                shadow->tex0 = GS_SET_TEX0(shadow->frameBase << 5, 16, GS_PSMT4, 10, 9, 1, 0,
-                                           (shadow->frameBase << 5) + shadow->clutOffset, 0, 0, 0, 1);
-                break;
-            case GS_PSMT8:
-                shadow->tex0 = GS_SET_TEX0(shadow->frameBase << 5, 16, GS_PSMT8, 10, 9, 1, 0,
-                                           (shadow->frameBase << 5) + shadow->clutOffset, 0, 0, 0, 1);
-                break;
-            case GS_PSMCT32:
-                shadow->tex0 = GS_SET_TEX0(shadow->frameBase << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 1);
+            /* The shadow texture is the picture page at frameBase in the format psm. Only the
+             * 32-bit format, which is the one set above, has the whole page as its sheet. */
+            shadow->tex0 = shadow->psm;
+            if (shadow->psm == PXY_SHADOW_FORMAT_32) {
                 texWidth = 0x200;
                 texHeight = 0x200;
-                break;
             }
-            wrapU = shadow->repeatU ? GS_REGION_REPEAT : GS_REGION_CLAMP;
-            wrapV = shadow->repeatV ? GS_REGION_REPEAT : GS_REGION_CLAMP;
+            wrapU = shadow->repeatU ? PXY_WRAP_REGION_REPEAT : PXY_WRAP_REGION_CLAMP;
+            wrapV = shadow->repeatV ? PXY_WRAP_REGION_REPEAT : PXY_WRAP_REGION_CLAMP;
             minU = shadow->repeatU ? shadow->width - 1 : shadow->x;
             maxU = shadow->repeatU ? shadow->x : shadow->x + shadow->width - 1;
             minV = shadow->repeatV ? shadow->height - 1 : shadow->y;
             maxV = shadow->repeatV ? shadow->y : shadow->y + shadow->height - 1;
-            shadow->clamp = GS_SET_CLAMP(wrapU, wrapV, minU, maxU, minV, maxV);
+            shadow->clamp = PXY_WRAP_VALUE(wrapU, wrapV, minU, maxU, minV, maxV);
             shadow->uv.y = (float)shadow->width / (float)texWidth;
             shadow->uv.x = (float)shadow->x / (float)texWidth + shadow->uv.y * 0.5f;
             shadow->uv.w = -(float)shadow->height / (float)texHeight;
@@ -1804,8 +1755,7 @@ typedef struct PxyTrackRecord {
     Vector4Elements keys; /* +0x20: first keyframe row */
 } PxyTrackRecord;
 
-/* Same memory as pxyState.trackValues. */
-extern f32 pxyTrackFocusTable[][4];
+/* Same memory as pxyNext.unmodeled_1E0. */
 
 void x2_pxyTrackStoreFocus(PxyHeader *header, PxyTrackRecord *record, int trackIndex) {
     float *trackSlot;
@@ -1843,7 +1793,7 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
 
     trackedIndex = -1;
     for (i = 0; i < pxyTrackedHeaderCount; i++) {
-        if (pxyState.headerList[i] == (int)header) {
+        if (pxyState.headerList[i] == header) {
             trackedIndex = i;
             break;
         }
@@ -1891,7 +1841,7 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                         }
                     }
                 }
-                pxyState.trackValues[(k + 1) / 4][(k + 1) % 4] = result;
+                pxyNext.unmodeled_1E0[(k + 1) / 4][(k + 1) % 4] = result;
             }
         }
         if ((header->flags & 0x10) != 0) {
@@ -1952,8 +1902,6 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
     }
 }
 
-extern PxyBatch *pxyFirstBatch;
-extern PxyBatch *pxyLastBatch;
 
 void x2_pxyQueueBatch(PxySlot *slot, PxyPacket *packet) {
     PxyBatchTable *table;
@@ -2115,14 +2063,14 @@ void x2_pxyCalcCameraVisibility(void) {
         if (x2_pxyCameraEnable[i] != 0 && camera != 0) {
             if (nmlRenderStatus & NML_RENDER_PART_MATRICES || pxyRenderLevel & 0x8 || header->flags & 0x88 ||
                 forceMask != 0) {
-                pxyState.cameraVisible[i] = 1;
+                pxyNext.cameraMask[i] = 1;
             } else {
                 x2__ModelCalcClipInitMat1(camera->volume[0].planeSet[0], clipMatrix);
                 visible = x2__ModelCalcClipMat1(&pxyBoundSphere.vector);
                 if (visible && (header->flags & 2)) {
                     visible = x2_nmlModelCalcClipCulling(camera, &pxyBoundSphere.vector) == 0;
                 }
-                if ((pxyState.cameraVisible[i] = visible)) {
+                if ((pxyNext.cameraMask[i] = visible)) {
                     anyVisible = 1;
                 } else if ((pxyRenderLevel & 0x80) && pxyGlobalMatrices != 0 && !(pxyFlags & 0x10)) {
                     int j;
@@ -2130,7 +2078,7 @@ void x2_pxyCalcCameraVisibility(void) {
                     x2__ModelCalcClipInitMat1(camera->volume[0].planeSet[0], clipMatrix);
                     for (j = 0; j < header->nJointMatrix; j++) {
                         if (x2__ModelCalcClipMat1(&pxyGlobalMatrices[j].vectors[3])) {
-                            pxyState.cameraVisible[i] = 1;
+                            pxyNext.cameraMask[i] = 1;
                             anyVisible = 1;
                             break;
                         }
@@ -2138,7 +2086,7 @@ void x2_pxyCalcCameraVisibility(void) {
                 }
             }
             if (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE) {
-                pxyState.cameraVisible[i] = 1;
+                pxyNext.cameraMask[i] = 1;
             }
         }
     }
@@ -2171,9 +2119,9 @@ void x2_pxyCalcFogFactors(PxyHeader *header) {
         for (i = 0; i < 4; i++) {
             if (x2_pxyCameraEnable[i] != 0) {
                 if (nmlRenderStatus & NML_RENDER_FOG_WHITE) {
-                    pxyState.cameraFog[i] = 0xA00;
+                    pxyNext.cameraFog[i] = 0xA00;
                 } else {
-                    pxyState.cameraFog[i] = x2_nmlModelGetFogParaStudio(&pxyBoundSphere.vector, i) << 4;
+                    pxyNext.cameraFog[i] = x2_nmlModelGetFogParaStudio(&pxyBoundSphere.vector, i) << 4;
                 }
                 if (pxyGeometryFogFactors != 0) {
                     for (j = 0; j < header->geometryCount; j++) {
@@ -2300,7 +2248,6 @@ void x2_pxyDescrambleHeader(PxyHeader *hdr) {
     }
 }
 
-extern float pxyShadowPlaneHeight;
 void x2_pxyDescrambleHeader(PxyHeader *hdr);
 void x2_pxyEvaluateTracks(PxyHeader *);
 void x2_pxyCalcFogFactors(PxyHeader *header);
@@ -2592,7 +2539,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
         case 2: break;
         }
     }
-    j = (intptr_t)x2_nmlPacketSetAttributeData16N(&nmlRenderStatus, 0x2A);
+    j = (intptr_t)x2_nml_frame_copy(&pxyNext, sizeof(pxyNext));
     i = (intptr_t)((PxyPacket *)j)->ranges;
     ptr = &((PxyPacket *)j)->ranges[1];
     entry = &pxyDrawEntryTable[pxyOpaqueEntryCursor];
@@ -2892,10 +2839,10 @@ int x2_pxySubmitModel(PxyHeader *header) {
                             w->out = w->buffer;
                             w->cursor = w->group->sorted;
                             for (w->j = 0; w->j < w->group->count; w->j++, w->cursor++) {
-                                memcpy(w->out, &w->entries[(*w->cursor)->start], (*w->cursor)->count * 8);
+                                memcpy(w->out, &w->entries[(*w->cursor)->start], (*w->cursor)->count * sizeof(PxyDrawEntry));
                                 w->out += (*w->cursor)->count;
                             }
-                            memcpy(&w->entries[w->group->start], w->buffer, w->group->entryCount * 8);
+                            memcpy(&w->entries[w->group->start], w->buffer, w->group->entryCount * sizeof(PxyDrawEntry));
                         }
                     }
                 }
@@ -2986,7 +2933,7 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
             }
         }
     }
-    i = (intptr_t)x2_nmlPacketSetAttributeData16N(&nmlRenderStatus, 0x2A);
+    i = (intptr_t)x2_nml_frame_copy(&pxyNext, sizeof(pxyNext));
     j = (intptr_t)((PxyPacket *)i)->ranges;
     ptr = &((PxyPacket *)i)->ranges[1];
     entry = &pxyDrawEntryTable[pxyOpaqueEntryCursor];
@@ -3183,14 +3130,8 @@ int x2_pxyPartNotInIndexList(PxyPacket *packet, PxyDrawWork *work) {
     return 0;
 }
 
-typedef struct XglPacket XglPacket;
 
-extern int pxyCurrentCamera;
-extern int pxyDrawPass;
-extern u16 sRenderDepthBase;
-extern s16 sRenderPsm;
 int x2_pxyPartNotInIndexList(PxyPacket *packet, PxyDrawWork *work);
-void sceVif1PkAddUpkData128(XglPacket *packet, XglQuadword);
 
 /* Draws the batches of shadow caster `caster` into its shadow texture at frameBase. */
 void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
@@ -3198,7 +3139,6 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
     PxyPacket *packet;
     PxyShadow *shadow;
     int savedPass;
-    u64 *p;
 
     packet = pxyState.shadowBatches[caster]->packet;
     shadow = packet->shadow;
@@ -3208,20 +3148,15 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrMatrixCache();
     {
-        u64 *start;
 
-        x2_nmlPacketGsInit();
-        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        start = p;
-        GS_PUT(p, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 1));
-        GS_PUT(p, GS_FBA_1, 0);
-        GS_PUT(p, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-        GS_PUT(p, GS_CLAMP_1, shadow->clamp);
-        GS_PUT(p, GS_TEX0_1, shadow->tex0);
-        GS_PUT(p, GS_ALPHA_1, shadow->alphaData);
-        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
+        x2_pxyEmitDepthMask(1, 1);
+        x2_pxyEmitAlphaCorrection(1, 0);
+        x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 2);
+        x2_pxyEmitClamp(shadow->clamp);
+        x2_pxyEmitTextureValue(shadow->tex0);
+        x2_pxyEmitBlendValue(1, shadow->alphaData);
     }
-    x2_nmlPacketAddGsFlushWide();
+    x2_nmlPacketClrMatrixCache();
     for (i = 0; i < pxyOverlayBatchCount; i++) {
         int pass;
         AlignedVector4 v;
@@ -3251,17 +3186,8 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
             pxyDrawWork->batch->packet->planeCount = 2;
             pxyDrawWork->batch->packet->renderStatus |= 0x4000;
         }
-        x2_nmlPacketGsInit();
-        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        q = p;
-        GS_PUT(p, GS_FRAME_1,
-               GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm,
-                            pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-        GS_PUT(p, GS_FRAME_2,
-               GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm,
-                            pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-        x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-        x2_nmlPacketAddGsFlush();
+        x2_pxyEmitTarget(1, frameBase, pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000);
+        x2_pxyEmitTarget(2, frameBase, pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000);
         for (pass = 0; pass < 2; pass++) {
             pxyDrawWork->lastPacket = pxyDrawWork->batch->packet;
             pxyDrawPass = pass;
@@ -3276,17 +3202,10 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
             pxyDrawWork->batch->packet->renderStatus |= 0x20000000;
             x2_pxyUploadPacketState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
             x2_nmlPacketAddTransMicrocode(pxyDrawWork->batch->packet);
-            q = x2_xglPacketGetCurrent();
             x2_xglMatrixStackLoad(shadow->textureInverse.rows);
             x2_xglMatrixStackMul(pxyDrawWork->batch->packet->localMatrix);
             x2_xglMatrixStackSave(m.rows);
-            sceVif1PkCnt(q, 0);
-            sceVif1PkOpenUpkCode(q, 0x39E, 0x6C, 1, 1);
-            sceVif1PkAddUpkData128N(q, &m, 4);
-            sceVif1PkCloseUpkCode(q);
-            sceVif1PkOpenUpkCode(q, 0x3C3, 0x6C, 1, 1);
-            sceVif1PkAddUpkData128(q, *(XglQuadword *)&shadow->uv);
-            sceVif1PkCloseUpkCode(q);
+            x2_pxyEmitShadowProjection(&m, &shadow->uv);
             x2_xglMatrixUnit(m.rows);
             shadow->center.w = 1.0f;
             shadow->lighting.direction.w = 0;
@@ -3304,9 +3223,7 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
             if (pxyFlags & 0x20000) {
                 m.words[1][0] = 1;
             }
-            sceVif1PkOpenUpkCode(q, 0x392, 0x6C, 1, 1);
-            sceVif1PkAddUpkData128N(q, &m, 4);
-            sceVif1PkCloseUpkCode(q);
+            x2_pxyEmitShadowReceiver(&m);
             pxyDrawWork->entry = &pxyDrawEntryTable[pxyDrawWork->batch->start];
             for (pxyDrawWork->i = 0; pxyDrawWork->i < pxyDrawWork->batch->count;
                  pxyDrawWork->i++, pxyDrawWork->entry++) {
@@ -3417,17 +3334,10 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
                             continue;
                         }
                     }
-                    p = (u64 *)x2_xglPacketGetCurrent();
                     x2_xglMatrixMul(local.rows, shadow->textureInverse.rows, pxyDrawWork->packet->localMatrix);
                     x2_xglMatrixMul(local.rows, local.rows,
                                  pxyDrawWork->packet->boneMatrices[pxyDrawWork->part->matrixIndex].rows);
-                    sceVif1PkCnt((XglPacket *)p, 0);
-                    sceVif1PkOpenUpkCode((XglPacket *)p, 0x39E, 0x6C, 1, 1);
-                    sceVif1PkAddUpkData128N((XglPacket *)p, &local, 4);
-                    sceVif1PkCloseUpkCode((XglPacket *)p);
-                    sceVif1PkOpenUpkCode((XglPacket *)p, 0x3C3, 0x6C, 1, 1);
-                    sceVif1PkAddUpkData128((XglPacket *)p, *(XglQuadword *)&shadow->uv);
-                    sceVif1PkCloseUpkCode((XglPacket *)p);
+                    x2_pxyEmitShadowProjection(&local, &shadow->uv);
                     x2_xglMatrixMul(local.rows, pxyDrawWork->packet->localMatrix,
                                  pxyDrawWork->packet->boneMatrices[pxyDrawWork->part->matrixIndex].rows);
                     x2_xglMatrixInverse(&local, &local);
@@ -3448,9 +3358,7 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
                     if (pxyFlags & 0x20000) {
                         local.words[1][0] = 1;
                     }
-                    sceVif1PkOpenUpkCode((XglPacket *)p, 0x392, 0x6C, 1, 1);
-                    sceVif1PkAddUpkData128N((XglPacket *)p, &local, 4);
-                    sceVif1PkCloseUpkCode((XglPacket *)p);
+                    x2_pxyEmitShadowReceiver(&local);
                     pxyDrawWork->packet->renderStatus |= 0x20000000;
                     x2_pxyUploadBoneMatrices();
                     if ((pxyDrawWork->batch->flags & 0x40000000) || pxyDrawWork->lastPacket != pxyDrawWork->packet) {
@@ -3481,19 +3389,12 @@ void x2_pxyBuildFadeRamp(float f);
 
 void x2_pxyDrawCircleShadows(int frameBase) {
     int i;
-    u64 *p;
 
-    x2_nmlPacketGsInit();
     {
-        u64 *start;
 
-        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        start = p;
-        GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-        GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
+        x2_pxyEmitTarget(1, frameBase, 0);
+        x2_pxyEmitTarget(2, frameBase, 0xFF000000);
     }
-    x2_nmlPacketAddGsFlush();
     for (i = 0; i < pxyShadowBatchCount; i++) {
         PxyBatch *batch = pxyState.shadowBatches[i];
 
@@ -3546,28 +3447,14 @@ void x2_pxyDrawShadowPass(u32 frameBase) {
         pxyDrawPass = translucent;
         x2_pxySetDrawPass(pxyDrawPass);
         {
-            u64 *p;
-            u64 *q;
 
-            x2_nmlPacketGsInit();
-            p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            q = p;
-            GS_PUT(p, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 1));
-            GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBuffer, cameraScreenWidth / 64, sRenderPsm, 0));
-            GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBuffer, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-            x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitDepthMask(1, 1);
+            x2_pxyEmitTarget(1, frameBuffer, 0);
+            x2_pxyEmitTarget(2, frameBuffer, 0xFFFFFFFF);
         }
         {
-            u64 *p;
-            u64 *q;
 
-            x2_nmlPacketGsInit();
-            p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            q = p;
-            GS_PUT(p, GS_SCISSOR_1, GS_SET_SCISSOR(0, cameraScreenWidth - 1, 0, 0xFF));
-            x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitScissor(1, 0, cameraScreenWidth - 1, 0, 0xFF);
         }
         x2_pxyFillFrameAlphaMsbStrip(frameBuffer);
         pxyDrawWork->batch->packet->renderStatus |= 0x10000000;
@@ -3603,23 +3490,15 @@ void x2_pxyDrawMode3Pass(u32 frameBase) {
     int batchIndex;
     int started;
     int savedPass;
-    u64 *cursor;
 
     started = 0;
     savedPass = pxyDrawPass;
     pxyDrawWork->frameBase = frameBase;
     pxyDrawWork->unk28 = 0;
     {
-        u64 *start;
 
-        x2_nmlPacketGsInit();
-        cursor = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        start = cursor;
-        GS_PUT(cursor, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-        GS_PUT(cursor, GS_FRAME_2,
-               GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += ((u32)cursor - (u32)start) >> 4;
-        x2_nmlPacketAddGsFlush();
+        x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0);
+        x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFF000000);
     }
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrMatrixCache();
@@ -3639,29 +3518,15 @@ void x2_pxyDrawMode3Pass(u32 frameBase) {
             continue;
         }
         if (!started) {
-            u64 *start;
 
             x2_pxyFillFrameAlpha80(pxyDrawWork->batch->packet->frameWriteMask, pxyDrawWork->frameBase);
-            x2_nmlPacketGsInit();
-            cursor = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            start = cursor;
-            GS_PUT(cursor, GS_FRAME_1,
-                   GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0x00FFFFFF));
-            GS_PUT(cursor, GS_FRAME_2,
-                   GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-            x2_xglDirectQueueCount += ((u32)cursor - (u32)start) >> 4;
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0x00FFFFFF);
+            x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFFFFFFFF);
             started = 1;
         }
         {
-            u64 *writePtr;
 
-            x2_nmlPacketGsInit();
-            writePtr = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            cursor = writePtr;
-            GS_PUT(writePtr, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 1));
-            x2_xglDirectQueueCount += ((u32)writePtr - (u32)cursor) >> 4;
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitDepthMask(1, 1);
         }
         pxyDrawWork->batch->packet->renderStatus |= 0x01000000;
         x2_pxySetDrawPass(0);
@@ -3689,18 +3554,10 @@ void x2_pxyDrawMode3Pass(u32 frameBase) {
         pxyDrawWork->batch->packet->renderStatus &= 0xFEFFFFFF;
     }
     if (started) {
-        u64 *writePtr;
-        u64 *start;
 
-        x2_nmlPacketGsInit();
-        writePtr = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        start = writePtr;
-        GS_PUT(writePtr, GS_FBA_1, 0);
-        GS_PUT(writePtr, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-        GS_PUT(writePtr, GS_FRAME_2,
-               GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += ((u32)writePtr - (u32)start) >> 4;
-        x2_nmlPacketAddGsFlush();
+        x2_pxyEmitAlphaCorrection(1, 0);
+        x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0);
+        x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFF000000);
         x2_pxyModulateFrameByAlpha(pxyDrawWork->frameBase, 1.0f);
     }
     x2_nmlPacketClrModelCache();
@@ -3709,12 +3566,9 @@ void x2_pxyDrawMode3Pass(u32 frameBase) {
     x2_pxySetDrawPass(pxyDrawPass);
 }
 
-extern u16 sRenderDisplayBase;
 
 /* Writes the GS prelude and frame state of batch into the direct queue, then the entries of the batch. */
 void x2_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
-    u64 *p;
-    u64 *q;
 
     pxyDrawWork->cameraBit = 1 << pxyCurrentCamera;
     pxyDrawWork->batch = batch;
@@ -3723,40 +3577,27 @@ void x2_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
     if (!(pxyDrawWork->batch->packet->header->flags & 0x400)) {
         return;
     }
-    x2_nmlPacketGsInit();
-    p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    q = p;
-    GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(sRenderTextureBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(p, GS_TEXFLUSH, 0);
-    GS_PUT(p, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 1));
-    GS_PUT(p, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-    GS_PUT(p, GS_TEX0_1, GS_SET_TEX0(sRenderDisplayBase << 5, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 1));
-    GS_PUT(p, GS_CLAMP_1, 0);
-    GS_PUT(p, GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    GS_PUT(p, GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x3F800000));
-    GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    GS_PUT(p, GS_UV, 0);
-    GS_PUT(p, GS_XYZF2, GS_SET_XYZ(0x800 << 4, (0x800 - (s16)(cameraScreenHeight / 2)) << 4, 0));
-    GS_PUT(p, GS_UV, GS_SET_UV(cameraScreenWidth << 4, cameraScreenHeight << 4));
-    GS_PUT(p, GS_XYZF2, GS_SET_XYZ(0x900 << 4, (0x900 - (s16)(cameraScreenHeight / 2)) << 4, 0));
-    GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(sRenderDisplayBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(p, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-    x2_nmlPacketAddGsFlushWide();
+    x2_pxyEmitTarget(1, sRenderTextureBase, 0);
+    
+    x2_pxyEmitDepthMask(1, 1);
+    x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 1);
+    x2_pxyEmitPictureTexture(sRenderDisplayBase << 5, 1);
+    x2_pxyEmitClamp(0);
+    x2_pxyEmitFilter(1);
+    x2_pxyEmitColor(0x80, 0x80, 0x80, 0x80);
+    x2_pxyEmitSprite(1, 0);
+    x2_pxyEmitUv(0, 0);
+    x2_pxyEmitCorner(0x800 << 4, (0x800 - (s16)(cameraScreenHeight / 2)) << 4);
+    x2_pxyEmitUv(cameraScreenWidth << 4, cameraScreenHeight << 4);
+    x2_pxyEmitCorner(0x900 << 4, (0x900 - (s16)(cameraScreenHeight / 2)) << 4);
+    x2_pxyEmitTarget(1, sRenderDisplayBase, 0);
+    x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 2);
+    x2_nmlPacketClrMatrixCache();
     x2_nmlPacketClrMatrixCache();
     x2_nmlPacketClrModelCache();
 
-    x2_nmlPacketGsInit();
-    q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    p = q;
-    GS_PUT(q, GS_FRAME_1,
-           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
-                        (u32)pxyDrawWork->batch->packet->frameWriteMask));
-    GS_PUT(q, GS_FRAME_2,
-           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
-                        pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, (u32)pxyDrawWork->batch->packet->frameWriteMask);
+    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000);
     x2_pxyUploadPacketState(0x1000, pxyDrawWork->batch->packet);
     x2_nmlPacketAddTransMicrocode(pxyDrawWork->batch->packet);
     pxyDrawWork->entry = &pxyDrawEntryTable[pxyDrawWork->batch->start];
@@ -3774,20 +3615,13 @@ void x2_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
         x2_pxyDrawPartData();
     }
 
-    x2_nmlPacketGsInit();
-    q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    p = q;
-    GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0);
+    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFF000000);
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrTextureCache();
 }
 
 void x2_pxyDrawZwriteParts(PxyBatch *batch, u32 frameBase) {
-    u64 *p;
-    u64 *q;
 
     pxyDrawWork->cameraBit = 1 << pxyCurrentCamera;
     pxyDrawWork->lastPacket = 0;
@@ -3798,13 +3632,8 @@ void x2_pxyDrawZwriteParts(PxyBatch *batch, u32 frameBase) {
     if (pxyDrawWork->batchFlags & 0x08000008) {
         if (pxyDrawPass == 1) {
             x2_nmlPacketClrModelCache();
-            x2_nmlPacketGsInit();
-            p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            q = p;
-            GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, -1));
-            GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, -1));
-            x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitTarget(1, pxyDrawWork->frameBase, -1);
+            x2_pxyEmitTarget(2, pxyDrawWork->frameBase, -1);
             x2_pxyUploadPacketState(8, pxyDrawWork->batch->packet);
             x2_nmlPacketAddTransMicrocode(pxyDrawWork->batch->packet);
             pxyDrawWork->entry = &pxyDrawEntryTable[pxyDrawWork->batch->start];
@@ -3832,21 +3661,14 @@ void x2_pxyDrawZwriteParts(PxyBatch *batch, u32 frameBase) {
                 pxyDrawWork->lastPacket = pxyDrawWork->packet;
             }
 
-            x2_nmlPacketGsInit();
-            q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            p = q;
-            GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-            GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-            x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0);
+            x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFF000000);
             x2_nmlPacketClrModelCache();
         }
     }
 }
 
 void x2_pxyDrawFrameMaskParts(PxyBatch *batch, u32 frameBase) {
-    u64 *cursor;
-    u64 *start;
 
     pxyDrawWork->cameraBit = 1 << pxyCurrentCamera;
     pxyDrawWork->lastPacket = 0;
@@ -3858,13 +3680,8 @@ void x2_pxyDrawFrameMaskParts(PxyBatch *batch, u32 frameBase) {
     }
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrMatrixCache();
-    x2_nmlPacketGsInit();
-    cursor = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    start = cursor;
-    GS_PUT(cursor, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-    GS_PUT(cursor, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-    x2_xglDirectQueueCount += ((u32)cursor - (u32)start) >> 4;
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0xFFFFFFFF);
+    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFFFFFFFF);
     x2_pxySetAlphaRef(64);
     x2_pxyUploadPacketState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
     x2_nmlPacketAddTransMicrocode(pxyDrawWork->batch->packet);
@@ -3895,18 +3712,12 @@ void x2_pxyDrawFrameMaskParts(PxyBatch *batch, u32 frameBase) {
         x2_pxyDrawPartData();
         pxyDrawWork->lastPacket = pxyDrawWork->packet;
     }
-    x2_nmlPacketGsInit();
-    start = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    cursor = start;
-    GS_PUT(start, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(start, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)start - (u32)cursor) >> 4;
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0);
+    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFF000000);
     x2_pxySetAlphaRef(117);
     x2_nmlPacketClrMatrixCache();
 }
 
-extern int pxyAlphaCorrectionFlag;
 
 /* Draws the entries of `batch` in draw mode `mode` into the frame at frameBase; `frameMask`
  * is or-ed into the FRAME write mask of the batch. A part is drawn only in the modes its flags
@@ -3914,8 +3725,6 @@ extern int pxyAlphaCorrectionFlag;
  * are hidden-capable (packet 0x20000 or part 0x10000) in mode 4; mode 3 stops at the first
  * entry unless the batch has flag 0x100000. Parts with flag 0x4000 write their own FRAME masks. */
 void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
-    u64 *p;
-    u64 *q;
 
     pxyDrawWork->cameraBit = 1 << pxyCurrentCamera;
     pxyDrawWork->lastPacket = 0;
@@ -3926,17 +3735,8 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
     pxyDrawWork->unk28 = 0;
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrMatrixCache();
-    x2_nmlPacketGsInit();
-    p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    q = p;
-    GS_PUT(p, GS_FRAME_1,
-           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
-                        pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameWriteMask));
-    GS_PUT(p, GS_FRAME_2,
-           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
-                        pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameWriteMask);
+    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, pxyDrawWork->frameMask | pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000);
     x2_pxyUploadPacketState(pxyDrawWork->batch->packet->renderStatus & 4, pxyDrawWork->batch->packet);
     x2_nmlPacketAddTransMicrocode(pxyDrawWork->batch->packet);
     if (pxyDrawWork->batch->flags & 0x6920000) {
@@ -3984,44 +3784,20 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
             }
             if (pxyDrawWork->partFlags & 0x4000) {
                 if (!(pxyDrawWork->partFlags & 0x1000)) {
-                    x2_nmlPacketGsInit();
-                    q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                    p = q;
-                    GS_PUT(q, GS_FRAME_1,
-                           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-                    GS_PUT(q, GS_FRAME_2,
-                           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-                    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-                    x2_nmlPacketAddGsFlush();
+                    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0xFFFFFFFF);
+                    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFFFFFFFF);
                     pxyDrawWork->unk28 = 1;
                 } else {
-                    x2_nmlPacketGsInit();
-                    q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                    p = q;
-                    GS_PUT(q, GS_FRAME_1,
-                           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-                    GS_PUT(q, GS_FRAME_2,
-                           GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-                    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-                    x2_nmlPacketAddGsFlush();
+                    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0xFF000000);
+                    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFFFFFFFF);
                 }
             } else if ((pxyDrawWork->partFlags & 0x200) && (pxyDrawWork->partFlags & 0x1000)) {
                 continue;
             }
             if (pxyDrawWork->partFlags & 0x40) {
-                x2_nmlPacketGsInit();
-                q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                p = q;
-                GS_PUT(q, GS_FBA_1, 1);
-                x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-                x2_nmlPacketAddGsFlush();
+                x2_pxyEmitAlphaCorrection(1, 1);
             } else {
-                x2_nmlPacketGsInit();
-                q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                p = q;
-                GS_PUT(q, GS_FBA_1, pxyAlphaCorrectionFlag);
-                x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-                x2_nmlPacketAddGsFlush();
+                x2_pxyEmitAlphaCorrection(1, pxyAlphaCorrectionFlag);
             }
             if (!(pxyFlags & 0x40)) {
                 x2_nmlPacketAddTexture();
@@ -4036,17 +3812,8 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
             x2_pxyUploadPartState();
             x2_pxyDrawPartData();
             if (pxyDrawWork->partFlags & 0x4000) {
-                x2_nmlPacketGsInit();
-                q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                p = q;
-                GS_PUT(q, GS_FRAME_1,
-                       GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
-                                    (u32)pxyDrawWork->batch->packet->frameWriteMask));
-                GS_PUT(q, GS_FRAME_2,
-                       GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
-                                    pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-                x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-                x2_nmlPacketAddGsFlush();
+                x2_pxyEmitTarget(1, pxyDrawWork->frameBase, (u32)pxyDrawWork->batch->packet->frameWriteMask);
+                x2_pxyEmitTarget(2, pxyDrawWork->frameBase, pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000);
             }
             if (pxyDrawPass != 0 && (pxyDrawWork->partFlags & 0x100)) {
                 x2_pxyClearDepthByFrameAlpha(pxyDrawWork->batch->packet->frameWriteMask, pxyDrawWork->frameBase);
@@ -4094,13 +3861,8 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
             }
         }
     }
-    x2_nmlPacketGsInit();
-    q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    p = q;
-    GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, pxyDrawWork->frameBase, 0);
+    x2_pxyEmitTarget(2, pxyDrawWork->frameBase, 0xFF000000);
     x2_nmlPacketClrMatrixCache();
 }
 
@@ -4175,16 +3937,9 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
             batch->packet->preDraw(pxyCurrentCamera, pxyDrawPass);
         }
         if (batch->packet->renderStatus & 0x80000) {
-            u64 *p;
-            u64 *start;
 
             x2_pxyClearFrameAlphaMsb(batch->packet->frameWriteMask, frameBase);
-            x2_nmlPacketGsInit();
-            p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-            start = p;
-            GS_PUT(p, GS_FBA_1, 1);
-            x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-            x2_nmlPacketAddGsFlush();
+            x2_pxyEmitAlphaCorrection(1, 1);
         }
         x2_pxyDrawBatch(mode, batch, frameBase, 0);
         if (batch->packet->renderStatus & 0x80000) {
@@ -4196,46 +3951,32 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
             color[2] = 0x80;
             color[3] = 0x80;
             {
-                u64 *p;
-                u64 *start;
 
-                x2_nmlPacketGsInit();
-                p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                start = p;
-                GS_PUT(p, GS_FBA_1, 0);
-                x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                x2_nmlPacketAddGsFlush();
+                x2_pxyEmitAlphaCorrection(1, 0);
             }
             for (y = 0; y < cameraScreenHeight; y += SCREEN_HALF_H) {
                 int pass;
 
                 {
-                    u64 *p;
-                    u64 *start;
 
-                    x2_nmlPacketGsInit();
-                    p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                    start = p;
-                    GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(sRenderTextureBase, cameraScreenWidth / 64, sRenderPsm, 0));
-                    GS_PUT(p, GS_TEXFLUSH, 0);
-                    GS_PUT(p, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 1));
-                    GS_PUT(p, GS_CLAMP_1, 0);
-                    GS_PUT(p, GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0, 0x3F800000));
-                    GS_PUT(p, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-                    GS_PUT(p, GS_TEX0_1, GS_SET_TEX0(frameBase << 5, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 1));
-                    GS_PUT(p, GS_TEX1_1, 0);
-                    GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-                    GS_PUT(p, GS_UV, GS_SET_UV(0, (y << 4)));
-                    GS_PUT(p, GS_XYZF2, GS_SET_XYZ(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4), 0));
-                    GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4)));
-                    GS_PUT(p, GS_XYZF2,
-                           GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4), 0));
-                    GS_PUT(p, GS_RGBAQ, GS_SET_RGBAQ(color[0], color[1], color[2], color[3], 0x3F800000));
-                    GS_PUT(p, GS_TEST_1, GS_SET_TEST(1, 5, 0x80, 0, 0, 0, 1, 1));
-                    GS_PUT(p, GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-                    GS_PUT(p, GS_FBA_1, 1);
-                    x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                    x2_nmlPacketAddGsFlushWide();
+                    x2_pxyEmitTarget(1, sRenderTextureBase, 0);
+                    
+                    x2_pxyEmitDepthMask(1, 1);
+                    x2_pxyEmitClamp(0);
+                    x2_pxyEmitColor(0x80, 0x80, 0x80, 0);
+                    x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 1);
+                    x2_pxyEmitPictureTexture(frameBase << 5, 1);
+                    x2_pxyEmitFilter(0);
+                    x2_pxyEmitSprite(1, 0);
+                    x2_pxyEmitUv(0, (y << 4));
+                    x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
+                    x2_pxyEmitUv((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4));
+                    x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4));
+                    x2_pxyEmitColor(color[0], color[1], color[2], color[3]);
+                    x2_pxyEmitTest(1, 1, 5, 0x80, 0, 0, 0, 1, 1);
+                    x2_pxyEmitFilter(1);
+                    x2_pxyEmitAlphaCorrection(1, 1);
+                    x2_nmlPacketClrMatrixCache();
                 }
                 for (pass = 0; pass < 1; pass++) {
                     int alphas[2] = {40, 48};
@@ -4246,119 +3987,71 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                     alpha = alphas[pass];
                     shift = shifts[pass];
                     {
-                        u64 *p;
-                        u64 *start;
 
-                        x2_nmlPacketGsInit();
-                        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                        start = p;
-                        GS_PUT(p, GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alpha));
-                        GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-                        GS_PUT(p, GS_UV, GS_SET_UV(9, (y << 4) + 9));
-                        GS_PUT(p, GS_XYZF2,
-                               GS_SET_XYZ(((shift - SCREEN_HALF_W + 0x800) << 4), ((0x800 - SCREEN_HALF_H) << 4), 0));
-                        GS_PUT(p, GS_UV,
-                               GS_SET_UV(((cameraScreenWidth - shift) << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9));
-                        GS_PUT(p, GS_XYZF2, GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000, 0));
-                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                        x2_nmlPacketAddGsFlushWide();
+                        x2_pxyEmitBlend(1, 0, 1, 2, 1, alpha);
+                        x2_pxyEmitSprite(1, 1);
+                        x2_pxyEmitUv(9, (y << 4) + 9);
+                        x2_pxyEmitCorner(((shift - SCREEN_HALF_W + 0x800) << 4), ((0x800 - SCREEN_HALF_H) << 4));
+                        x2_pxyEmitUv(((cameraScreenWidth - shift) << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9);
+                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000);
+                        x2_nmlPacketClrMatrixCache();
                     }
                     {
-                        u64 *p;
-                        u64 *start;
 
-                        x2_nmlPacketGsInit();
-                        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                        start = p;
-                        GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-                        GS_PUT(p, GS_UV, GS_SET_UV((shift << 4) + 9, (y << 4) + 9));
-                        GS_PUT(p, GS_XYZF2,
-                               GS_SET_XYZ(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4), 0));
-                        GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9));
-                        GS_PUT(p, GS_XYZF2,
-                               GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W - shift + 0x800) << 4), 0x8000, 0));
-                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                        x2_nmlPacketAddGsFlushWide();
+                        x2_pxyEmitSprite(1, 1);
+                        x2_pxyEmitUv((shift << 4) + 9, (y << 4) + 9);
+                        x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
+                        x2_pxyEmitUv((cameraScreenWidth << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9);
+                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W - shift + 0x800) << 4), 0x8000);
+                        x2_nmlPacketClrMatrixCache();
                     }
                     {
-                        u64 *p;
-                        u64 *start;
 
-                        x2_nmlPacketGsInit();
-                        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                        start = p;
-                        GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-                        GS_PUT(p, GS_UV, GS_SET_UV(8, ((shift + y) << 4) + 9));
-                        GS_PUT(p, GS_XYZF2,
-                               GS_SET_XYZ(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4), 0));
-                        GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y) << 4) + 9));
-                        GS_PUT(
-                            p, GS_XYZF2,
-                            GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), ((0x800 - shift) << 4), 0));
-                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                        x2_nmlPacketAddGsFlushWide();
+                        x2_pxyEmitSprite(1, 1);
+                        x2_pxyEmitUv(8, ((shift + y) << 4) + 9);
+                        x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
+                        x2_pxyEmitUv((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y) << 4) + 9);
+                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), ((0x800 - shift) << 4));
+                        x2_nmlPacketClrMatrixCache();
                     }
                     {
-                        u64 *p;
-                        u64 *start;
 
-                        x2_nmlPacketGsInit();
-                        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                        start = p;
-                        GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-                        GS_PUT(p, GS_UV, GS_SET_UV(8, (y << 4) + 9));
-                        GS_PUT(p, GS_XYZF2,
-                               GS_SET_XYZ(((0x800 - SCREEN_HALF_W) << 4), ((shift - SCREEN_HALF_H + 0x800) << 4), 0));
-                        GS_PUT(p, GS_UV,
-                               GS_SET_UV((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y - shift) << 4) + 9));
-                        GS_PUT(p, GS_XYZF2, GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000, 0));
-                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                        x2_nmlPacketAddGsFlushWide();
+                        x2_pxyEmitSprite(1, 1);
+                        x2_pxyEmitUv(8, (y << 4) + 9);
+                        x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((shift - SCREEN_HALF_H + 0x800) << 4));
+                        x2_pxyEmitUv((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y - shift) << 4) + 9);
+                        x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000);
+                        x2_nmlPacketClrMatrixCache();
                     }
                 }
                 {
-                    u64 *p;
-                    u64 *start;
 
-                    x2_nmlPacketGsInit();
-                    p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                    start = p;
-                    GS_PUT(p, GS_FBA_1, 0);
-                    GS_PUT(p, GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x3F800000));
-                    GS_PUT(p, GS_TEST_1, GS_SET_TEST(1, 5, 0x80, 0, 0, 0, 1, 1));
-                    GS_PUT(p, GS_TEX1_1, 0);
-                    GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-                    GS_PUT(p, GS_UV, GS_SET_UV(0, (y << 4)));
-                    GS_PUT(p, GS_XYZF2, GS_SET_XYZ(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4), 0));
-                    GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4)));
-                    GS_PUT(p, GS_XYZF2,
-                           GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4), 0));
-                    x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                    x2_nmlPacketAddGsFlushWide();
+                    x2_pxyEmitAlphaCorrection(1, 0);
+                    x2_pxyEmitColor(0x80, 0x80, 0x80, 0x80);
+                    x2_pxyEmitTest(1, 1, 5, 0x80, 0, 0, 0, 1, 1);
+                    x2_pxyEmitFilter(0);
+                    x2_pxyEmitSprite(1, 0);
+                    x2_pxyEmitUv(0, (y << 4));
+                    x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((0x800 - SCREEN_HALF_H) << 4));
+                    x2_pxyEmitUv((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4));
+                    x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4));
+                    x2_nmlPacketClrMatrixCache();
                 }
                 {
-                    u64 *p;
-                    u64 *start;
 
-                    x2_nmlPacketGsInit();
-                    p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-                    start = p;
-                    GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-                    GS_PUT(p, GS_TEXFLUSH, 0);
-                    GS_PUT(p, GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x3F800000));
-                    GS_PUT(p, GS_TEX0_1, GS_SET_TEX0(sRenderTextureBase << 5, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 1));
-                    GS_PUT(p, GS_TEST_1, GS_SET_TEST(1, 5, 0x80, 0, 1, 0, 1, 1));
-                    GS_PUT(p, GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-                    GS_PUT(p, GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-                    GS_PUT(p, GS_UV, GS_SET_UV(0, 0));
-                    GS_PUT(p, GS_XYZF2,
-                           GS_SET_XYZ(((0x800 - SCREEN_HALF_W) << 4), ((y - SCREEN_HALF_H + 0x800) << 4), 0));
-                    GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4), (SCREEN_HALF_H << 4)));
-                    GS_PUT(p, GS_XYZF2,
-                           GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), ((y + 0x7FF) << 4), 0));
-                    GS_PUT(p, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-                    x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-                    x2_nmlPacketAddGsFlushWide();
+                    x2_pxyEmitTarget(1, frameBase, 0);
+                    
+                    x2_pxyEmitColor(0x80, 0x80, 0x80, 0x80);
+                    x2_pxyEmitPictureTexture(sRenderTextureBase << 5, 1);
+                    x2_pxyEmitTest(1, 1, 5, 0x80, 0, 1, 0, 1, 1);
+                    x2_pxyEmitFilter(1);
+                    x2_pxyEmitSprite(1, 0);
+                    x2_pxyEmitUv(0, 0);
+                    x2_pxyEmitCorner(((0x800 - SCREEN_HALF_W) << 4), ((y - SCREEN_HALF_H + 0x800) << 4));
+                    x2_pxyEmitUv((cameraScreenWidth << 4), (SCREEN_HALF_H << 4));
+                    x2_pxyEmitCorner(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), ((y + 0x7FF) << 4));
+                    x2_pxyEmitTest(1, 0, 0, 0, 0, 0, 0, 1, 2);
+                    x2_nmlPacketClrMatrixCache();
                 }
             }
             x2_nmlPacketClrTextureCache();
@@ -4372,16 +4065,9 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
         batch = &table->batches[batch->next];
     }
     {
-        u64 *p;
-        u64 *start;
 
-        x2_nmlPacketGsInit();
-        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        start = p;
-        GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-        GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-        x2_nmlPacketAddGsFlush();
+        x2_pxyEmitTarget(1, frameBase, 0);
+        x2_pxyEmitTarget(2, frameBase, 0xFF000000);
     }
     if (mode == 0) {
         x2_pxyPlayEntryGroupFiltered(0, pxyCurrentCamera);
@@ -4495,16 +4181,9 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
         batch = &table->batches[batch->next];
     }
     {
-        u64 *p;
-        u64 *start;
 
-        x2_nmlPacketGsInit();
-        p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-        start = p;
-        GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-        GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
-        x2_nmlPacketAddGsFlush();
+        x2_pxyEmitTarget(1, frameBase, 0);
+        x2_pxyEmitTarget(2, frameBase, 0xFF000000);
     }
     if (mode == 0) {
         if (x2_xglPacketQueuedPercent() > 85.0f || x2_xglPacketBufferUsedPercent() > 85.0f) {
@@ -4517,8 +4196,6 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
 void x2_pxyDrawSeparateBatches(int mode, u32 frameBase) {
     int i;
     PxyBatch *batch = 0;
-    u64 *p;
-    u64 *q;
 
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrMatrixCache();
@@ -4539,13 +4216,8 @@ void x2_pxyDrawSeparateBatches(int mode, u32 frameBase) {
         x2_pxyDrawBatch(mode, batch, frameBase, 0);
     }
 
-    x2_nmlPacketGsInit();
-    p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    q = p;
-    GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)p - (u32)q) >> 4;
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, frameBase, 0);
+    x2_pxyEmitTarget(2, frameBase, 0xFF000000);
     pxyDrawPass = 1;
     x2_pxySetDrawPass(pxyDrawPass);
     for (i = 0; i < pxySeparateBatchCount; i++) {
@@ -4565,17 +4237,10 @@ void x2_pxyDrawSeparateBatches(int mode, u32 frameBase) {
         x2_pxyDrawBatch(mode, batch->translucent, frameBase, 0);
     }
 
-    x2_nmlPacketGsInit();
-    q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    p = q;
-    GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
-    GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
-    x2_nmlPacketAddGsFlush();
+    x2_pxyEmitTarget(1, frameBase, 0);
+    x2_pxyEmitTarget(2, frameBase, 0xFF000000);
 }
 
-extern XglCamera *pxyActiveCamera;
-extern u16 sRenderFrameBase;
 
 void x2_nmlModelFlushSub(void) {
     DoublewordAlignedVector4 rect;
@@ -4679,9 +4344,6 @@ void x2_nmlModelFlushSub(void) {
 void x2_pxyPlayEntryGroup(int key);
 void x2_nmlModelFlushSub(void);
 const char x2_pxyFlushProfileName[24] = "pxyFlush";
-extern int pxyFlushSubmitCount;
-extern f32 pxyPacketFillPercent;
-extern f32 pxyPacketBufferPercent;
 
 void x2_pxyFlush(void) {
     x2_pxyProfileBegin(x2_pxyFlushProfileName);
@@ -4721,6 +4383,8 @@ void x2_pxyInitSlots(void);
 
 /* Reset the pxy state: records, counters and globals, entry table and slots. */
 void x2_nmlModelFlushClear(void) {
+    /* The records of the frame before the last are not read any more. */
+    x2_nml_frame_flip();
     x2_pxyInitSlots();
     x2_pxyResetCounters();
     x2_pxyClearEntryTable();
@@ -4755,38 +4419,18 @@ f32 x2_pxyTranslucentEntryUsagePercentGet(void) {
     return pxyTranslucentEntryUsagePercent;
 }
 
-extern int pxyFrameCopyRequested;
 
 void x2_pxyFrameCopyRequest(void) {
     pxyFrameCopyRequested = 1;
 }
 
-extern u16 sRenderFlipBase;
 
+/* The copy of the finished picture into the work buffer, when a caller asked for it this
+ * frame: the render step calls it after the frame's draws. */
 void x2_pxyAddFrameCopyPacket(XglPacket *packet) {
-    u64 pairs[7][2];
-    int count;
-
+    (void)packet;
     if (pxyFrameCopyRequested != 0) {
-        count = 0;
-        pairs[count][0] = 0x1000000000008000ULL;
-        pairs[count++][1] = 14;
-        pairs[count][0] = 0;
-        pairs[count++][1] = 63;
-        pairs[count][0] = ((sRenderFlipBase << 5) | 0x80000) | ((u64)sRenderPsm << 24) |
-                          ((u64)(sRenderDisplayBase << 5) << 32) | ((u64)sRenderPsm << 56) | 0x0008000000000000ULL;
-        pairs[count++][1] = 80;
-        pairs[count][0] = 0;
-        pairs[count++][1] = 81;
-        pairs[count][0] = (u64)cameraScreenWidth | ((u64)cameraScreenHeight << 32);
-        pairs[count++][1] = 82;
-        pairs[count][0] = 2;
-        pairs[count++][1] = 83;
-        pairs[0][0] += count - 1;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        sceVif1PkAddDirectDataN(packet, pairs, count);
-        sceVif1PkCloseDirectHLCode(packet);
+        x2_xglRenderCopyDisp2Flip();
     }
     pxyFrameCopyRequested = 0;
 }

@@ -11,6 +11,8 @@
 #include "main/game_data.h"
 #include "main/menu_scene.h"
 #include "main/nml_model_set.h"
+#include "main/pxy_frame_alpha.h"
+#include "main/pxy_profile.h"
 #include "main/save_screen.h"
 #include "main/sound_driver.h"
 #include "main/xenoActor.h"
@@ -24,31 +26,6 @@
 
 #define X2_PENDING __attribute__((weak))
 
-/* ---- main/xgl_light.c: the lights of the studio ---- */
-X2_PENDING void x2_xglStudioLightReset(void *light) {
-    ZDBG_STAND_IN();
-    (void)light;
-}
-
-/* ---- main/nml_model_set.c: the model library's frame ---- */
-X2_PENDING void x2_nmlModelConstruct(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_nmlModelFlushClear(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglRenderFrameBeginFlushEIrq(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_xglRenderFrameEndFlushEIrq(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_pxyBeginFrame(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_pxyFlush(void) {
-    ZDBG_STAND_IN();
-}
 
 /* ---- main/sef.c, main/gifState.c: effects and screen effects ---- */
 X2_PENDING void x2_sefDrawEffect(void) {
@@ -147,25 +124,6 @@ X2_PENDING void x2_XenoActorDisp(void) {
     ZDBG_STAND_IN();
 }
 
-/* ---- main/nml_model_set.c: the settings of the model library that a scene makes ---- */
-X2_PENDING void x2_pxySetDefaultLight(XglLightSet *light) {
-    ZDBG_STAND_IN();
-    (void)light;
-}
-X2_PENDING void x2_nmlModelSetGlobalFogCol(Vector4 *value) {
-    ZDBG_STAND_IN();
-    (void)value;
-}
-X2_PENDING void x2_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
-    ZDBG_STAND_IN();
-    (void)fogNear;
-    (void)fogFar;
-    (void)fogMin;
-    (void)fogMax;
-}
-X2_PENDING void x2_pxyRequestOverlayPass(void) {
-    ZDBG_STAND_IN();
-}
 
 /* ---- main/sound_driver.c: the music slots ---- */
 X2_PENDING void x2_soundSlotStartFile(int index, const char *fileKey) {
@@ -229,3 +187,38 @@ X2_PENDING struct x2_SaveData x2_SaveData; /* main/xgl_mc_request.c */
 X2_PENDING int x2_msgBalance;            /* main/msg_window_bind.c */
 X2_PENDING int x2_padDebugSector;        /* main/uwamono_event_check.c */
 X2_PENDING int x2_padDebugCount;
+
+/* ---- main/pxy_frame_alpha.c: fills of the picture's alpha between the passes ---- */
+X2_PENDING void x2_pxyClearFrameAlphaMsb(u32 frameMask, u32 frameBase) {
+    ZDBG_STAND_IN();
+    (void)frameMask;
+    (void)frameBase;
+}
+X2_PENDING void x2_pxyFillFrameAlpha80(u32 frameMask, u32 frameBase) {
+    ZDBG_STAND_IN();
+    (void)frameMask;
+    (void)frameBase;
+}
+X2_PENDING void x2_pxyModulateFrameByAlpha(int unusedFrameBase, float unusedScale) {
+    ZDBG_STAND_IN();
+    (void)unusedFrameBase;
+    (void)unusedScale;
+}
+X2_PENDING void x2_pxyClearDepthByFrameAlpha(u32 frameMask, u32 frameBase) {
+    ZDBG_STAND_IN();
+    (void)frameMask;
+    (void)frameBase;
+}
+
+/* ---- main/pxy_profile.c: the frame profiler ---- */
+X2_PENDING void x2_pxyProfileBegin(const char *name) {
+    (void)name;
+}
+X2_PENDING float x2_pxyProfileEnd(const char *name) {
+    (void)name;
+    return 0.0f;
+}
+X2_PENDING void x2_pxyProfileDrawEntries(void) {
+}
+X2_PENDING void x2_pxyProfileClearEntries(void) {
+}

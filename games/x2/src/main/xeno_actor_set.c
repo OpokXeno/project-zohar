@@ -60,7 +60,7 @@ void x2_XenoActorSetChannelFlag80(struct XenoActor *actor) {
 }
 
 /* Stores the state word that XenoActorDrawMotion reads and clears. */
-void x2_XenoActorSetState(struct XenoActor *actor, int state) {
+void x2_XenoActorSetState(struct XenoActor *actor, void (*state)(int, int)) {
     actor->state = state;
 }
 

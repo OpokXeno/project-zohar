@@ -226,7 +226,7 @@ struct XenoActor {
     union {
         int kind; /* 0x798: 0x10000..0x13FFF for an ES (the mecha the party rides) */
     };
-    int state;         /* 0x79C: written by XenoActorSetState; XenoActorDrawMotion reads it and clears it */
+    void (*state)(int, int); /* a callback for the draw of the model, set by XenoActorSetState: XenoActorDrawMotion hands it on and clears it */
     short itemCursorA; /* 0x7A0: item index, -1 = none (sibling of activeItem); only initialised here */
     short itemCursorB; /* 0x7A2: item index, -1 = none; only initialised here */
     short activeItem;  /* 0x7A4: item index XenoActorRefreshItems compares against its loop counter */

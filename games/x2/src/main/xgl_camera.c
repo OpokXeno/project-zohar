@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/xgl_packet.h"
 #include "main/xgl_camera.h"
+#include "x2_frame.h"
 #include "main/xgl_render.h"
 #include "main/gr_screen.h"
 #include "main/pad.h"
@@ -825,3 +826,39 @@ Vector4 x2_sShootAngleA_10 = {0.0f, 0.0f, 0.0f, 1.0f};
 Vector4 x2_sShootPlaceA_11 = {0.0f, 0.0f, 0.0f, 1.0f};
 
 signed char x2_aaiVertexIndex[6][3] = {{0, 2, 4}, {1, 0, 5}, {0, 1, 2}, {3, 1, 7}, {2, 3, 6}, {4, 6, 5}};
+
+/* The camera as the scene renderer's views take it: view and projection apart. */
+void x2_xglCameraViewRecord(const XglCamera *camera, ZrViewCamera *out) {
+    const XglCameraScreen *screen = &camera->screen;
+    float guard;
+    int i;
+
+    memcpy(out->view, camera->travel.inverseTransform, sizeof(out->view));
+    for (i = 0; i < 3; i++)
+        out->position[i] = camera->travel.transform[3][i];
+    out->position[3] = 1.0f;
+    out->tan_half_fov = tanf(camera->travel.fov * 0.5f);
+    out->aspect = screen->projection.y != 0.0f ? screen->projection.x / screen->projection.y : 0.0f;
+    guard = screen->projection.y != 0.0f ? screen->clipRange.component[3] / screen->projection.y : 0.0f;
+    out->guard = guard;
+    out->near_z = screen->clipRange.component[0];
+    out->far_z = screen->clipRange.component[1];
+    out->flags = 0;
+    if (guard > 0.0f && guard < 1e6f && out->aspect > 0.0f && out->tan_half_fov > 0.0f)
+        out->flags |= ZR_VIEW_CAMERA_VALID;
+}
+
+/* The camera's part of a scene view: its record with the given id and the game's count of
+ * camera cuts, and the scale and offset of its screen. */
+void x2_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewParams *view) {
+    int lane;
+
+    x2_xglCameraViewRecord(camera, &view->camera);
+    view->camera.id = id;
+    view->camera.cut = x2_frame_camera_cuts();
+    view->camera.jump_distance = 1.0f;
+    for (lane = 0; lane < 3; lane++) {
+        view->screen_scale[lane] = (&camera->screen.screenScale.x)[lane];
+        view->screen_offset[lane] = (&camera->screen.screenOffset.x)[lane];
+    }
+}

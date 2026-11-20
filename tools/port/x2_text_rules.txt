@@ -89,3 +89,5 @@ object x2_battleResultHeadingStyleText ident
 object x2_battleResultTextSetup ident
 object x2_msgStyleInit ident
 object x2_*Path ident
+call x2_pxyProfileBegin debug
+call x2_pxyProfileEnd debug
