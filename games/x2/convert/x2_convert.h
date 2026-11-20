@@ -89,7 +89,10 @@ int convert_disc(ZdDisc *disc, const ConvertOptions &options, ConvertReport &rep
  *                             texture set file (.xtx) a texture set twin with the default
  *                             windows (engine/zgc_texture_twin.h), every set of a texture
  *                             file of the models (.txy, x2_txy.h) a texture set twin with a
- *                             window per texture, under the key of the set (txy_set_key)
+ *                             window per texture, under the key of the set (txy_set_key),
+ *                             every model (.pxy, a second model inside one, and the models
+ *                             inside container files) a model twin (x2_model_twin.h) under
+ *                             the content key of the model's bytes
  *   twin:<game path>          the 16 bytes of the content key of the twin of that file, for
  *                             code that knows a path before it has the file's bytes. A set
  *                             of a texture file is <game path>#<set index>
@@ -104,6 +107,8 @@ struct RenderPackReport {
     uint64_t twins_written = 0;
     uint64_t texture_sets = 0; /* of them, the twins of texture set files */
     uint64_t texture_files = 0, texture_file_sets = 0, texture_file_images = 0; /* texture files of models */
+    uint64_t models = 0, model_bytes = 0;                         /* model twins and their size */
+    uint64_t embedded_models = 0, embedded_texture_files = 0;     /* found inside container files */
     uint64_t paths_written = 0;
     uint64_t sources_missing = 0;
     std::vector<std::string> notes; /* files that got no twin, with the reason */

@@ -1,8 +1,10 @@
 /* The scene renderer: readers of the model and texture set twins, and the vertex stage of
  * the model library's program families, see zr_scene.h.
  *
- * The twin layouts read here are the ones the converter documents: a model twin "ZMD1" of
- * version 2 and a texture set twin "ZTX1" of version 1. All values are little-endian.
+ * The twin layouts read here are the ones the converters document (engine/zgc_model_twin.h,
+ * engine/zgc_texture_twin.h): a model twin "ZMD1" of version 2, or of version 3 with its
+ * longer material record, and a texture set twin "ZTX1" of version 1. All values are
+ * little-endian.
  *
  * What the vertex stage computes follows the description of the original's vertex programs:
  * one multiplication by the block's clip matrix, a clip test of x, y and z against w, the
@@ -45,11 +47,13 @@ namespace {
 /* ---- Twin layouts ---- */
 
 const uint32_t kModelMagic = 0x31444D5Au; /* "ZMD1" */
-const uint32_t kModelVersion = 2;
+const uint32_t kModelVersion = 2;         /* Episode I's twins */
+const uint32_t kModelVersionExtended = 3; /* with the longer material record */
 const size_t kModelHeaderSize = 0x108;
 const size_t kModelBlockSize = 0x148;
 const size_t kModelRunSize = 12;
 const size_t kModelMaterialSize = 0x100;
+const size_t kModelMaterialSizeExtended = 0x140;
 const size_t kModelBindingSize = 24;
 const uint32_t kModelSections = 16;
 const uint32_t kNone = 0xFFFFFFFFu;
@@ -128,6 +132,13 @@ struct Material {
     uint32_t flags = 0;
     float color[4] = {}, specular[4] = {};
     float specular_exponent = 0, alpha_scale = 0;
+    /* From the longer record of a twin of version 3, zero otherwise: the material kind that
+     * selects the routine of the vertex program, the material's blend register, its texture
+     * window (u offset, u scale, v offset, v scale) and the materials that hold the frames of
+     * its texture animation. */
+    uint32_t kind = 0, blend = 0;
+    float window[4] = {};
+    uint32_t frame_first = 0, frame_count = 0;
 };
 
 struct Run {
@@ -326,7 +337,9 @@ bool parse_model(ZrModel &m, const char *&error) {
         error = "it is not a model twin";
         return false;
     }
-    if (get_u32(d + 4) != kModelVersion) {
+    const uint32_t version = get_u32(d + 4);
+    const size_t material_size = version == kModelVersionExtended ? kModelMaterialSizeExtended : kModelMaterialSize;
+    if (version != kModelVersion && version != kModelVersionExtended) {
         error = "its version is not the one this renderer reads";
         return false;
     }
@@ -349,7 +362,8 @@ bool parse_model(ZrModel &m, const char *&error) {
     for (uint32_t i = 0; i < kModelSections; i++) {
         uint64_t offset = get_u32(d + 0x88 + i * 8);
         uint64_t count = get_u32(d + 0x88 + i * 8 + 4);
-        if (offset % 4 != 0 || offset > size || count * kSectionElement[i] > size - offset) {
+        uint64_t element = i == kSecMaterials ? material_size : kSectionElement[i];
+        if (offset % 4 != 0 || offset > size || count * element > size - offset) {
             error = "a section reaches outside the twin";
             return false;
         }
@@ -367,7 +381,7 @@ bool parse_model(ZrModel &m, const char *&error) {
 
     m.materials.resize(m.info.material_count);
     for (uint32_t i = 0; i < m.info.material_count; i++) {
-        const uint8_t *p = m.section[kSecMaterials] + i * kModelMaterialSize;
+        const uint8_t *p = m.section[kSecMaterials] + i * material_size;
         Material &mat = m.materials[i];
         read_window(p, mat.texture);
         read_window(p + 0x68, mat.reflection);
@@ -376,6 +390,17 @@ bool parse_model(ZrModel &m, const char *&error) {
         std::memcpy(mat.specular, p + 0xE8, 16);
         mat.specular_exponent = get_f32(p + 0xF8);
         mat.alpha_scale = get_f32(p + 0xFC);
+        if (version == kModelVersionExtended) {
+            mat.kind = get_u32(p + 0x100);
+            mat.blend = get_u32(p + 0x104);
+            std::memcpy(mat.window, p + 0x110, 16);
+            mat.frame_first = get_u32(p + 0x120);
+            mat.frame_count = get_u32(p + 0x124);
+            if (mat.frame_first > m.info.material_count || mat.frame_count > m.info.material_count - mat.frame_first) {
+                error = "a material names frames that the twin does not have";
+                return false;
+            }
+        }
     }
 
     m.runs.resize(m.info.run_count);

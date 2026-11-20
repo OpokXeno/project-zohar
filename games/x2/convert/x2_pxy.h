@@ -32,7 +32,7 @@ struct PxyMaterial {
     uint32_t kind = 0;   /* the shading type that selects the vertex program's routine */
     uint32_t word1 = 0, word2 = 0;
     float u_scale = 0, v_scale = 0;
-    uint32_t register_rows = 0; /* 7, 8 with a second texture, 9 with mipmaps */
+    uint32_t register_rows = 0; /* 7, 8 with a second texture, 9 with mipmaps, 10 with both */
     uint64_t tex0 = 0, tex0_second = 0, clamp = 0, alpha = 0, alpha_second = 0, tex1 = 0, tex1_second = 0;
     uint64_t clamp_second = 0, miptbp1 = 0, miptbp2 = 0;
     uint32_t tex1_upper[2] = {}, tex1_second_upper[2] = {}; /* the numbers in the unused words of the two rows */

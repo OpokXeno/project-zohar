@@ -2,6 +2,7 @@
 
 #include "engine/zgc_arx.h"
 #include "engine/zgc_texture_twin.h"
+#include "x2_model_twin.h"
 #include "x2_txy.h"
 #include "zohar/zfs.h"
 
@@ -506,6 +507,104 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             }
             if (result != Z_OK)
                 report.error = "cannot write the twin of " + set_path;
+        }
+    }
+    /* The models: every model file, the second model a file can hold, and the models inside
+     * the container files (.bin), which the game reaches by address and not by path. A twin is
+     * named by the content key of the model's bytes. */
+    for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0)
+            continue;
+        bool model_file = has_suffix(info.key, ".pxy"), container = has_suffix(info.key, ".bin");
+        if (!model_file && !container)
+            continue;
+        if (options.cancel && options.cancel->load()) {
+            report.error = "interrupted";
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        std::string path = info.key;
+        source.resize(static_cast<size_t>(info.size));
+        result = zpk_read(main_pack, index, 0, source.data(), source.size());
+        if (result != Z_OK) {
+            report.error = "cannot read " + path;
+            break;
+        }
+        /* The places a model can start at: the start of a model file, or any multiple of 16
+         * bytes of a container. A second model follows where its first model says. */
+        uint32_t ordinal = 0;
+        for (size_t offset = 0; offset + 16 <= source.size() && result == Z_OK;) {
+            size_t length = 0;
+            const uint8_t *at = source.data() + offset;
+            if (!is_pxy(at, source.size() - offset, length)) {
+                if (model_file)
+                    break;
+                /* A texture file inside a container gets its twins like a file of its own. */
+                TxyFile textures;
+                if (is_txy(at, source.size() - offset, length) && textures.parse(at, length)) {
+                    for (uint32_t set_index = 0; set_index < textures.sets().size() && result == Z_OK; set_index++) {
+                        std::string why;
+                        TxySetSource set;
+                        std::vector<zgc::TextureWindow> windows;
+                        if (!set.load(textures, at, length, set_index, why))
+                            continue;
+                        txy_windows(textures, set, set_index, windows);
+                        if (!zgc::build_texture_twin(set, windows.data(), nullptr, windows.size(), twin, why))
+                            continue;
+                        std::string name = hash_text(set.content_key());
+                        if (std::find(written.begin(), written.end(), name) != written.end())
+                            continue;
+                        result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+                        written.push_back(name);
+                        report.twins_written++;
+                        report.texture_file_sets++;
+                        report.texture_file_images += windows.size();
+                    }
+                    report.embedded_texture_files++;
+                    offset += (length + 15) & ~static_cast<size_t>(15);
+                    continue;
+                }
+                offset += 16;
+                continue;
+            }
+            PxyFile model;
+            zgc::ModelTwin model_twin;
+            std::string why, model_path = ordinal ? path + "#" + std::to_string(ordinal) : path;
+            if (container)
+                model_path = path + "@" + std::to_string(offset);
+            if (!model.parse(at, source.size() - offset) || !build_model_twin(model, at, model_twin, why) ||
+                !zgc::write_model_twin(model_twin, twin, why)) {
+                report.notes.push_back(model_path + ": " + (why.empty() ? model.error() : why));
+                if (model_file)
+                    break;
+                offset += 16;
+                continue;
+            }
+            std::string name = hash_text(model_twin.content_key);
+            if (std::find(written.begin(), written.end(), name) == written.end()) {
+                result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+                written.push_back(name);
+                report.twins_written++;
+                report.models++;
+                report.model_bytes += twin.size();
+            }
+            if (result == Z_OK && model_file) {
+                result = zpk_writer_add(writer, (kTwinPathPrefix + model_path).c_str(), model_twin.content_key, 16, 0, 0);
+                report.paths_written++;
+            }
+            if (result != Z_OK)
+                report.error = "cannot write the twin of " + model_path;
+            if (container)
+                report.embedded_models++;
+            ordinal++;
+            if (model.second_model_offset) {
+                offset += model.second_model_offset;
+            } else if (model_file) {
+                break;
+            } else {
+                offset += (static_cast<size_t>(model.file_size) + 15) & ~static_cast<size_t>(15);
+            }
         }
     }
     zpk_close(main_pack);

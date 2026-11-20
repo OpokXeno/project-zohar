@@ -1,0 +1,191 @@
+#include "x2_model_twin.h"
+
+#include "engine/zgc_font_twin.h"
+
+#include <cstdio>
+#include <cstring>
+#include <map>
+
+namespace x2 {
+
+using namespace zgc;
+
+void pxy_content_key(const uint8_t *data, size_t length, uint8_t key[16]) {
+    zgc::content_key(data, length, key);
+}
+
+namespace {
+
+void put_name(char out[32], const std::string &text) {
+    std::memset(out, 0, 32);
+    std::memcpy(out, text.data(), text.size() < 31 ? text.size() : 31);
+}
+
+bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &error) {
+    out = ModelTwinMaterial();
+    if ((m.flags & kPxyMaterialTextured) && m.tex0 != 0 &&
+        !model_twin_texture(out.texture, m.tex0, m.tex1, m.clamp, kPxyTextureAreaBlock, error))
+        return false;
+    if ((m.flags & kPxyMaterialSecondTexture) && m.tex0_second != 0 &&
+        !model_twin_texture(out.reflection, m.tex0_second, m.tex1_second, m.clamp_second, kPxyTextureAreaBlock, error))
+        return false;
+    out.flags = m.flags;
+    std::memcpy(out.color, m.color, sizeof(out.color));
+    std::memcpy(out.specular, m.highlight, sizeof(m.highlight));
+    out.specular_exponent = static_cast<float>(m.highlight_count);
+    out.alpha_scale = m.opacity;
+    out.kind = m.kind;
+    out.blend = static_cast<uint32_t>(m.alpha);
+    out.blend_second = static_cast<uint32_t>(m.alpha_second);
+    out.blend_second_fix = m.alpha_second_fix;
+    std::memcpy(out.window, m.window, sizeof(out.window));
+    out.value1 = m.value1;
+    out.word1 = m.word1;
+    out.word2 = m.word2;
+    out.u_scale = m.u_scale;
+    out.v_scale = m.v_scale;
+    return true;
+}
+
+} // namespace
+
+bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin, std::string &error) {
+    twin = ModelTwin();
+    twin.version = kModelTwinVersionExtended;
+    pxy_content_key(data, file.file_size, twin.content_key);
+    twin.part_count = static_cast<uint32_t>(file.geometry.size());
+    twin.joint_count = file.joint_count;
+    std::memcpy(twin.box_max, file.box_max, sizeof(twin.box_max));
+    std::memcpy(twin.box_min, file.box_min, sizeof(twin.box_min));
+    std::memcpy(twin.sphere, file.sphere, sizeof(twin.sphere));
+    put_name(twin.name, file.name);
+    twin.matrices = file.part_default;
+    twin.matrices.insert(twin.matrices.end(), file.part_default.begin(), file.part_default.end());
+    twin.matrices.insert(twin.matrices.end(), file.joint_base.begin(), file.joint_base.end());
+    twin.matrices.insert(twin.matrices.end(), file.joint_default.begin(), file.joint_default.end());
+
+    /* The geometry record of the first part that draws each mesh names the block. */
+    std::vector<int32_t> mesh_geometry(file.meshes.size(), -1);
+    for (const PxyPart &part : file.parts)
+        if (mesh_geometry[part.mesh] < 0)
+            mesh_geometry[part.mesh] = static_cast<int32_t>(part.geometry);
+
+    std::map<std::string, uint32_t> material_index;
+    for (size_t mi = 0; mi < file.meshes.size(); mi++) {
+        const PxyMesh &mesh = file.meshes[mi];
+        const std::string where = "mesh " + std::to_string(mi);
+        ModelTwinBlock block;
+        char number[32];
+        std::snprintf(number, sizeof(number), "mesh%03zu", mi);
+        put_name(block.name, mesh_geometry[mi] >= 0 ? file.geometry[mesh_geometry[mi]].name : std::string(number));
+        if (mesh.material_index < file.table_materials.size())
+            put_name(block.material_name, file.table_materials[mesh.material_index].name);
+        block.first_run = static_cast<uint32_t>(twin.runs.size());
+        block.first_vertex = twin.vertex_count();
+        block.vertex_count = mesh.vertex_count;
+        block.vertex_layout = kModelTwinLayoutFloat | (mesh.skinned ? kModelTwinLayoutSkin : 0);
+        block.arrays = kModelTwinNormals | kModelTwinByteColors | (mesh.has_face_vectors ? kModelTwinFaceNormals : 0) |
+                       (mesh.skinned ? kModelTwinSkin : 0);
+        block.first[0] = static_cast<uint32_t>(twin.normals.size() / 3);
+        block.first[2] = static_cast<uint32_t>(twin.colors_byte.size() / 4);
+        if (mesh.has_face_vectors)
+            block.first[4] = static_cast<uint32_t>(twin.face_normals.size() / 3);
+        if (mesh.skinned) {
+            block.first[5] = static_cast<uint32_t>(twin.joint_indices.size() / 4);
+            block.first[6] = static_cast<uint32_t>(twin.joint_weights.size() / 4);
+        }
+        block.family = mesh.skinned ? kFamilyEnv : kFamilyPlain;
+        block.point_light_family = mesh.skinned ? kFamilyAddEnv : kFamilyAdd;
+        block.variant = kVariantLight;
+        block.part_id = -1;
+        std::memcpy(block.sphere, mesh.sphere, sizeof(block.sphere));
+        for (float &lane : block.multiply_color)
+            lane = 1.0f;
+
+        /* The twin's index of each material of the mesh. */
+        std::vector<uint32_t> materials(mesh.materials.size());
+        for (size_t i = 0; i < mesh.materials.size(); i++) {
+            const PxyMaterial &source = mesh.materials[i];
+            ModelTwinMaterial material;
+            if (!fill_material(source, material, error)) {
+                error = where + ": " + error;
+                return false;
+            }
+            if (!source.frames.empty()) {
+                /* A material with frames is stored with them, one after the other. */
+                material.frame_first = static_cast<uint32_t>(twin.materials.size()) + 1;
+                material.frame_count = static_cast<uint32_t>(source.frames.size());
+                materials[i] = static_cast<uint32_t>(twin.materials.size());
+                twin.materials.push_back(material);
+                for (uint64_t tex0 : source.frames) {
+                    ModelTwinMaterial frame = material;
+                    frame.frame_first = frame.frame_count = 0;
+                    if (!model_twin_texture(frame.texture, tex0, source.tex1, source.clamp, kPxyTextureAreaBlock,
+                                            error)) {
+                        error = where + ": " + error;
+                        return false;
+                    }
+                    twin.materials.push_back(frame);
+                }
+                continue;
+            }
+            std::string key = model_twin_material_key(material, twin.version);
+            auto found = material_index.find(key);
+            if (found == material_index.end()) {
+                found = material_index.emplace(key, static_cast<uint32_t>(twin.materials.size())).first;
+                twin.materials.push_back(material);
+            }
+            materials[i] = found->second;
+        }
+        if (!mesh.materials.empty())
+            block.material_flags = mesh.materials[0].flags;
+
+        uint32_t joint_mode = 0;
+        for (const PxyBatch &batch : mesh.batches) {
+            uint32_t skin = batch.vertex_type >> 1;
+            if (skin > joint_mode)
+                joint_mode = skin;
+            /* One run per strip. */
+            uint32_t start = 0;
+            for (uint32_t v = 1; v <= batch.vertex_count; v++) {
+                if (v < batch.vertex_count && !mesh.restart[batch.first_vertex + v])
+                    continue;
+                twin.runs.push_back({materials[batch.material], block.first_vertex + batch.first_vertex + start,
+                                     v - start});
+                start = v;
+            }
+        }
+        block.joint_mode = joint_mode;
+        block.run_count = static_cast<uint32_t>(twin.runs.size()) - block.first_run;
+
+        for (uint32_t v = 0; v < mesh.vertex_count; v++) {
+            const float *position = &mesh.positions[static_cast<size_t>(v) * 4];
+            const float *normal = &mesh.normals[static_cast<size_t>(v) * 4];
+            twin.positions.insert(twin.positions.end(), position, position + 4);
+            twin.tex_t.push_back(normal[3]);
+            twin.normals.insert(twin.normals.end(), normal, normal + 3);
+            const uint8_t *color = &mesh.colors[static_cast<size_t>(v) * 4];
+            twin.colors_byte.insert(twin.colors_byte.end(), color, color + 4);
+            if (mesh.has_face_vectors) {
+                const float *face = &mesh.face_vectors[static_cast<size_t>(v) * 4];
+                twin.face_normals.insert(twin.face_normals.end(), face, face + 3);
+            }
+            if (mesh.skinned) {
+                const uint8_t *joints = &mesh.joints[static_cast<size_t>(v) * 4];
+                const float *weights = &mesh.weights[static_cast<size_t>(v) * 4];
+                bool rigid = joints[0] == 0xff;
+                for (int l = 0; l < 4; l++) {
+                    uint8_t index = joints[l] == 0xff ? 0xff : static_cast<uint8_t>(joints[l] / 4 + 1);
+                    if (rigid)
+                        index = l == 0 ? 0 : 0xff;
+                    twin.joint_indices.push_back(index);
+                    twin.joint_weights.push_back(rigid ? (l == 0 ? 1.0f : 0.0f) : weights[l]);
+                }
+            }
+        }
+        twin.blocks.push_back(block);
+    }
+    return true;
+}
+
+} // namespace x2

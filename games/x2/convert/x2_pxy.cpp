@@ -125,7 +125,7 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
             /* A material batch. */
             PxyMaterial m;
             uint32_t rows = memory.words[1][0] & 0x7fff, second = 2 + rows;
-            if (rows < 7 || rows > 9 || second + 6 > memory.top)
+            if (rows < 7 || rows > 10 || second + 6 > memory.top)
                 return fail(name + " has a material batch of a form the reader does not know");
             m.kind = head[0];
             m.word1 = head[1];
@@ -145,11 +145,18 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
             m.tex1_second = memory.words[8][0];
             m.tex1_second_upper[0] = memory.words[8][1];
             m.tex1_second_upper[1] = memory.words[8][3];
-            if (rows == 8)
-                m.clamp_second = row_value(memory.words[9]);
-            if (rows == 9) {
-                m.miptbp1 = row_value(memory.words[9]);
-                m.miptbp2 = row_value(memory.words[10]);
+            /* The rows past the seventh carry their register number: the clamp register of the
+             * second texture, and the two registers with the addresses of the mipmap levels. */
+            for (uint32_t row = 9; row < second; row++) {
+                uint32_t number = memory.words[row][2];
+                if (number == 0x09)
+                    m.clamp_second = row_value(memory.words[row]);
+                else if (number == 0x34)
+                    m.miptbp1 = row_value(memory.words[row]);
+                else if (number == 0x36)
+                    m.miptbp2 = row_value(memory.words[row]);
+                else
+                    return fail(name + " has a material batch with a register the reader does not know");
             }
             const uint32_t(*tail)[4] = memory.words + second + 1;
             m.flags = tail[0][0];
