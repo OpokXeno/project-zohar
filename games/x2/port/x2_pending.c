@@ -8,6 +8,7 @@
 #include "main/xgl_thread.h"
 #include "main/control_entry.h"
 #include "main/xgl_font.h"
+#include "main/xgl_mc_request.h"
 #include "zohar/zdbg_stand_in.h"
 
 #define X2_PENDING __attribute__((weak))
@@ -74,18 +75,30 @@ X2_PENDING int x2_seBankLoad(int slot, const char *name, int bank_address) {
     return 0;
 }
 
-/* ---- main/xgl_mc.c ---- */
+/* ---- main/xgl_mc.c, main/xgl_mc_request.c ----
+ * The port keeps saves in slots of its own, so a card is always there with room on it: both
+ * ports report a ready card, plenty of free space and no save yet. */
 X2_PENDING void x2_xglMcInitial(void) {
     ZDBG_STAND_IN();
 }
+X2_PENDING int x2_xglMcMain(void) {
+    ZDBG_STAND_IN();
+    return (1 << 16) | 1;
+}
+X2_PENDING int x2_xglMcRequest(int port, int command, McRequestParam *param, int *result) {
+    ZDBG_STAND_IN();
+    (void)port;
+    (void)param;
+    if (result != 0)
+        *result = command == 1 ? 8000 : 0;
+    return 0;
+}
+X2_PENDING void x2_seVoiceStartDefault(int voice) {
+    ZDBG_STAND_IN();
+    (void)voice;
+}
 
 /* ---- ov02/logo.c, ov02/title.c, main/game_data.c: the screens ---- */
-X2_PENDING void x2_LogoFirst(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_logoShowSlides(void) {
-    ZDBG_STAND_IN();
-}
 /* The title's stand-in lasts one frame, so that the entry point's loop has a frame boundary. */
 X2_PENDING unsigned int x2_Title(void) {
     ZDBG_STAND_IN();

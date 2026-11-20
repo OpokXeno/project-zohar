@@ -13,7 +13,10 @@
 #include "main/xgl_camera.h"
 #include "main/control_entry.h"
 #include "ov02/logo.h"
-#include "main/xgl_packet.h"
+#include "x2_frame.h"
+#include "x2_picture.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
 #include "main/xgl_cd.h"
 
 /* Memory-card status and request codes read by mc_check. */
@@ -33,17 +36,10 @@
 #define LOGO_SE_DECIDE 0x1000002
 #define LOGO_SE_CANCEL 0x1000008
 #define LOGO_CLEAR_COLOR_BLACK 0x80000000
-/* credit.bin is loaded at LOGO_CREDIT_FILE_BASE, its first words are the band table; decoded bands go to
- * LOGO_CREDIT_BAND_BASE, one LOGO_CREDIT_BAND_STRIDE apart. */
-#define LOGO_CREDIT_FILE_BASE 0x01000000
-#define LOGO_CREDIT_BAND_BASE 0x01100000
+/* The memory a decoded picture of credit.bin gets: the original put them a megabyte apart. */
 #define LOGO_CREDIT_BAND_STRIDE 0x100000
 /* Brightness of a fully shown picture: the black cover over it has alpha LOGO_FADE_LEVELS - brightness. */
 #define LOGO_FADE_LEVELS 128
-#define LOGO_CREDIT_HALF_QWC 0x7000
-/* sceVif1PkRef offset argument for each credit half (value of the original build). */
-#define LOGO_CREDIT_HALF_VIF_OFFSET 0x51007000
-#define LOGO_CREDIT_HALF_SIZE (LOGO_CREDIT_HALF_QWC * 16)
 
 /* Defined here: deviceCheckFontModeText, TestEnv_1_00A0F690, namcoLogoPath, msiLogoPath (data order is section order).
  */
@@ -213,147 +209,178 @@ void x2_LogoFirst(void) {
     x2_logoShowSlides();
 }
 
-extern u16 sRenderDisplayBase;
-extern u64 x2_logoCreditHeaderPacket[];
-extern u64 x2_logoCreditHalfPacket[];
-extern u64 x2_logoCreditTrailerPacket[];
-/* Indices 0 to 27 are the blank-row packet; the words after them (up to 41) belong to the launcher table that
- * follows the packet in the data and are not part of it. */
-extern u32 x2_logoCreditBlankRowsPacket[];
+/* One picture of credit.bin, decoded: rows of its own width, four bytes per pixel. */
+typedef struct LogoPicture {
+    u8 *pixels;
+    ZrImage *image;
+    int width;
+    int height;
+} LogoPicture;
 
-/* Draws one picture: its two 0x7000-QWC halves, then, below full brightness, a full-screen black sprite whose
- * alpha is LOGO_FADE_LEVELS - brightness. */
-void x2_logoDrawFadedPicture(u8 *creditBand, int brightness) {
-    XglPacket *packet;
+/*
+ * Draws one picture over the whole frame and then, below full brightness, a black sprite over
+ * the whole picture whose alpha is LOGO_FADE_LEVELS - brightness, mixed with the usual blend.
+ * A null picture draws only the cover.
+ *
+ * The original sent the picture's pixels straight into the picture buffer in two halves and
+ * added the cover as a sprite from (-0.5, -0.5625) to (511.5, 447.4375), with the depth test
+ * always passing.
+ */
+static void logoDrawFadedPicture(const LogoPicture *picture, int brightness) {
+    ZrFrame *frame = x2_frame_session() != 0 ? x2_frame_current() : 0;
 
-    packet = x2_xglPacketGetCurrent();
-    if (creditBand != 0) {
-        x2_logoCreditHeaderPacket[4] = ((u64)sRenderDisplayBase << 37) | ((u64)0x8000 << 36);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, x2_logoCreditHeaderPacket, 0x18);
-        sceVif1PkRef(packet, x2_logoCreditHalfPacket, 2, 0, 0, 0);
-        sceVif1PkRef(packet, creditBand, LOGO_CREDIT_HALF_QWC, 0, LOGO_CREDIT_HALF_VIF_OFFSET, 0);
-        sceVif1PkRef(packet, x2_logoCreditHalfPacket, 2, 0, 0, 0);
-        sceVif1PkRef(packet, creditBand + LOGO_CREDIT_HALF_SIZE, LOGO_CREDIT_HALF_QWC, 0, LOGO_CREDIT_HALF_VIF_OFFSET,
-                     0);
-        sceVif1PkRef(packet, x2_logoCreditTrailerPacket, 3, 0, 0, 0);
-    }
+    if (frame == 0)
+        return;
+    if (picture != 0 && picture->image != 0)
+        x2_picture_draw(picture->image, 0, 0, picture->width, picture->height, 0, 0);
     if (brightness < LOGO_FADE_LEVELS) {
-        x2_logoCreditBlankRowsPacket[19] = LOGO_FADE_LEVELS - brightness;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, x2_logoCreditBlankRowsPacket, 0x1C);
+        ZrState state;
+        Zr2dVertex corners[2];
+
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_NORMAL;
+        state.depth_test = ZR_DEPTH_ALWAYS;
+        state.depth_write = 0;
+        zr_2d_set_state(frame, &state);
+        memset(corners, 0, sizeof(corners));
+        corners[0].x = -(x2_frame_picture_extend() << 4);
+        corners[0].y = 0;
+        corners[1].x = (ZR_GAME_WIDTH + x2_frame_picture_extend()) << 4;
+        corners[1].y = ZR_GAME_HEIGHT << 4;
+        corners[0].rgba = corners[1].rgba = (u32)(LOGO_FADE_LEVELS - brightness) << 24;
+        corners[0].q = corners[1].q = 1.0f;
+        corners[0].fog = corners[1].fog = 255;
+        zr_2d_sprite(frame, corners);
     }
 }
 
 extern const char x2_logoCreditPath[];
 
-/* The decode request (JpegDecodeControl, main/xgl_jpeg.h): only source and destination are set here; the rest is zeroed
- * by memset. */
-/* Loads credit.bin, decodes its pictures (whole 512 by 448 frames) and shows each one with a fade in, a hold and a
- * fade out. */
+/*
+ * Loads credit.bin, decodes its pictures (whole frames of 512 by 448) and shows each one with
+ * a fade in, a hold and a fade out.
+ *
+ * The file starts with a table of 32-bit words, one per picture. The first word is the size of
+ * the table in bytes and stands for offset 0. Every other word is the offset of its picture.
+ * The pictures follow the table, each at its offset rounded up to 64 bytes, counted from the
+ * end of the table rounded up to 64 bytes.
+ *
+ * The original read the file to the start of the resource memory and decoded each picture to a
+ * megabyte of its own behind it. The port takes that memory for the time of the slides.
+ */
 void x2_logoShowSlides(void) {
-    u32 *credit_table;
-    u32 file_size;
+    ZmemScope *scope;
+    u8 *file;
+    u32 table_size;
     int band_count;
-    u32 band_dest;
+    int file_size;
     u32 jpeg_base;
+    LogoPicture *pictures;
     JpegDecodeControl jpeg_request;
     int band_index;
-    void *band;
     int phase;
     int row;
     int brightness;
-    int align_mask;
 
-    credit_table = (u32 *)LOGO_CREDIT_FILE_BASE;
-    band_dest = LOGO_CREDIT_BAND_BASE;
     x2_xglRenderClearDepth();
-    x2_xglCdReadFile(x2_logoCreditPath, (void *)LOGO_CREDIT_FILE_BASE, 0, CD_NOTIFY_DUMMY);
-    file_size = credit_table[0];
-    credit_table[0] = 0;
-    band_count = file_size >> 2;
-    jpeg_base = ((file_size + 0x43) & ~0x3F) + LOGO_CREDIT_FILE_BASE;
-    if (band_count != 0) {
-        align_mask = -64;
-        band_index = band_count;
-        do {
-            band_index -= 1;
-            memset(&jpeg_request, 0, sizeof(jpeg_request));
-            jpeg_request.source = (u8 *)(jpeg_base + ((*credit_table + 0x3F) & align_mask));
-            jpeg_request.destination = (u8 *)band_dest;
-            x2_xglJpegDecode(&jpeg_request);
-            *credit_table = band_dest;
-            band_dest += LOGO_CREDIT_BAND_STRIDE;
-            credit_table++;
-        } while (band_index != 0);
+    file_size = x2_xglCdGetFileSize(x2_logoCreditPath);
+    scope = zmem_scope_open(ZMEM_SCREEN, "x2 logo slides");
+    file = file_size > 0 ? zmem_alloc(scope, (size_t)((file_size + 2047) & ~2047), 64, "credit file") : 0;
+    band_count = 0;
+    pictures = 0;
+    if (file != 0) {
+        x2_xglCdReadFile(x2_logoCreditPath, file, 0, CD_NOTIFY_DUMMY);
+        memcpy(&table_size, file, sizeof(table_size));
+        band_count = (int)(table_size >> 2);
+        jpeg_base = (table_size + 0x43) & ~0x3Fu;
+        if (table_size > (u32)file_size || jpeg_base > (u32)file_size)
+            band_count = 0;
+        if (band_count != 0)
+            pictures = zmem_alloc(scope, sizeof(LogoPicture) * (size_t)band_count, 16, "credit pictures");
+        if (pictures == 0)
+            band_count = 0;
     }
-    band_index = 0;
-    if (band_count != 0) {
+    for (band_index = 0; band_index < band_count; band_index++) {
+        LogoPicture *picture = &pictures[band_index];
+        u32 offset = 0;
+
+        if (band_index != 0)
+            memcpy(&offset, file + band_index * 4, sizeof(offset));
+        memset(picture, 0, sizeof(*picture));
+        offset = jpeg_base + ((offset + 0x3F) & ~0x3Fu);
+        if (offset >= (u32)file_size)
+            continue;
+        picture->pixels = zmem_alloc(scope, LOGO_CREDIT_BAND_STRIDE, 64, "credit picture");
+        if (picture->pixels == 0)
+            continue;
+        memset(&jpeg_request, 0, sizeof(jpeg_request));
+        jpeg_request.source = file + offset;
+        jpeg_request.destination = picture->pixels;
+        x2_xglJpegDecode(&jpeg_request);
+        picture->width = jpeg_request.imageLimits.width;
+        picture->height = jpeg_request.imageLimits.height;
+        /* The picture needs four bytes per pixel of the megabyte the original gave it. */
+        if (picture->width <= 0 || picture->height <= 0 ||
+            (size_t)picture->width * (size_t)((picture->height + 15) & ~15) * 4 > LOGO_CREDIT_BAND_STRIDE) {
+            picture->width = picture->height = 0;
+            continue;
+        }
+        picture->image = x2_picture_image(picture->pixels, picture->width, picture->height);
+        if (picture->image != 0)
+            zr_image_update(picture->image, picture->pixels);
+    }
+    for (band_index = 0; band_index < band_count; band_index++) {
+        const LogoPicture *band = &pictures[band_index];
+
+        phase = 0;
+        row = 0;
         do {
-            band = (void *)((u32 *)LOGO_CREDIT_FILE_BASE)[band_index];
-            phase = 0;
-            row = 0;
-            do {
-                switch (phase) {
-                case 0:
-                    row = 0;
-                    phase = 1;
-                    /* fall through */
-                case 1:
-                    brightness = row;
-                    row += 16;
-                    x2_logoDrawFadedPicture(band, brightness);
-                    if (row < LOGO_FADE_LEVELS) {
-                        break;
-                    }
-                    row = 30;
-                    phase = 2;
-                    /* fall through */
-                case 2:
-                    x2_logoDrawFadedPicture(band, LOGO_FADE_LEVELS);
-                    if (row > 0) {
-                        row -= 1;
-                        break;
-                    }
-                    row = LOGO_FADE_LEVELS;
-                    phase = 3;
-                    /* fall through */
-                case 3:
-                    brightness = row;
-                    row -= 16;
-                    x2_logoDrawFadedPicture(band, brightness);
-                    if (row <= 0) {
-                        phase = 4;
-                    }
+            switch (phase) {
+            case 0:
+                row = 0;
+                phase = 1;
+                /* fall through */
+            case 1:
+                brightness = row;
+                row += 16;
+                logoDrawFadedPicture(band, brightness);
+                if (row < LOGO_FADE_LEVELS) {
                     break;
                 }
-                x2_xglSleep();
-            } while (phase != 4);
-            band_index++;
-        } while (band_index < band_count);
+                row = 30;
+                phase = 2;
+                /* fall through */
+            case 2:
+                logoDrawFadedPicture(band, LOGO_FADE_LEVELS);
+                if (row > 0) {
+                    row -= 1;
+                    break;
+                }
+                row = LOGO_FADE_LEVELS;
+                phase = 3;
+                /* fall through */
+            case 3:
+                brightness = row;
+                row -= 16;
+                logoDrawFadedPicture(band, brightness);
+                if (row <= 0) {
+                    phase = 4;
+                }
+                break;
+            }
+            x2_xglSleep();
+        } while (phase != 4);
     }
-    x2_logoDrawFadedPicture(0, 0);
+    logoDrawFadedPicture(0, 0);
     x2_xglSleep();
-    x2_logoDrawFadedPicture(0, 0);
+    logoDrawFadedPicture(0, 0);
     x2_xglSleep();
+    for (band_index = 0; band_index < band_count; band_index++) {
+        if (pictures[band_index].pixels != 0)
+            x2_picture_release(pictures[band_index].pixels);
+    }
+    zmem_scope_close(scope);
 }
-
-/* .data of this TU (address order). */
-u64 x2_logoCreditPacketLeadWord[1] = {0};
-u64 x2_logoCreditHeaderPacket[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL,
-                                  0x000000000000000eULL, 0x0000000000000000ULL, 0x0000000000000050ULL,
-                                  0x0000000000000000ULL, 0x0000000000000051ULL, 0x000001c000000200ULL,
-                                  0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
-u64 x2_logoCreditHalfPacket[4] = {0x0000000000000000ULL, 0x5100000100000000ULL, 0x0800000000007000ULL,
-                               0x0000000000000000ULL};
-u64 x2_logoCreditTrailerPacket[6] = {0x0000000000000000ULL, 0x5100000200000000ULL, 0x1000000000008001ULL,
-                                  0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000003fULL};
-u32 x2_logoCreditBlankRowsPacket[42] = {
-    0x00000000, 0x00000000, 0x00000000, 0x51000006, 0x00008001, 0x50234000, 0x000551EE, 0x00000000, 0x00030000,
-    0x00000000, 0x00000047, 0x00000000, 0x00000044, 0x00000000, 0x00000042, 0x00000000, 0x00000000, 0x00000000,
-    0x00000000, 0x00000080, 0x00006FF8, 0x000071F7, 0x00000000, 0x00000000, 0x00008FF8, 0x00008DF7, 0x00000000,
-    0x00000000, 0x00000000, 0x631EDA80, 0x01AAAB80, 0x011EECD8, 0x0123C600, 0x0123CF78, 0x01251E30, 0x01AAAD50,
-    0x0123E978, 0x00000000, 0x63A81EF0, 0x63A82600, 0x63A828E4, 0x00000000};
 
 /* .rodata of this TU (address order). */
 
