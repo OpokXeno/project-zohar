@@ -103,3 +103,4 @@ src/ov01/unit_tbl.c
 src/ov01/yamamoto_test.c
 src/ov02/boot_display.c
 src/ov02/title_game_init.c
+src/main/xgl_pad.c
