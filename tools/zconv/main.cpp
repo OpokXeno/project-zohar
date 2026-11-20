@@ -2,6 +2,7 @@
 #include "x1_archive.h"
 #include "x1_convert.h"
 #include "x2_convert.h"
+#include "x2_pxy.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
 #include "x1_model_twin.h"
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -207,6 +209,82 @@ static int cmd_identify(const char *path) {
 }
 
 /* Builds the render pack from a main pack and verifies it. */
+/* Reads every model file of a main pack of Episode II and prints what the reader found. */
+static int cmd_pxycensus(const char *pack_path, const char *only) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(pack_path, &error);
+    if (!pack) {
+        std::fprintf(stderr, "zconv: cannot open the pack '%s' (%d)\n", pack_path, error);
+        return 1;
+    }
+    uint64_t files = 0, failed = 0, meshes = 0, vertices = 0, triangles = 0, mismatched = 0, materials = 0;
+    std::map<uint32_t, uint64_t> kinds, types, flag_bits;
+    std::vector<uint8_t> data;
+    for (uint64_t index = 0; index < zpk_entry_count(pack); index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+            continue;
+        std::string key = info.key;
+        if (key.size() < 4 || key.compare(key.size() - 4, 4, ".pxy") != 0 || (only && key != only))
+            continue;
+        data.resize(static_cast<size_t>(info.size));
+        if (zpk_read(pack, index, 0, data.data(), data.size()) != Z_OK)
+            continue;
+        files++;
+        size_t offset = 0;
+        while (offset < data.size()) {
+            x2::PxyFile model;
+            if (!model.parse(data.data() + offset, data.size() - offset)) {
+                std::printf("%s: %s\n", key.c_str(), model.error().c_str());
+                failed++;
+                break;
+            }
+            uint64_t model_triangles = 0;
+            for (const x2::PxyMesh &mesh : model.meshes) {
+                meshes++;
+                vertices += mesh.vertex_count;
+                model_triangles += mesh.triangle_count;
+                materials += mesh.materials.size();
+                for (const x2::PxyMaterial &m : mesh.materials) {
+                    kinds[m.kind]++;
+                    for (uint32_t bit = 0; bit < 32; bit++)
+                        if (m.flags & (1u << bit))
+                            flag_bits[1u << bit]++;
+                }
+                for (const x2::PxyBatch &b : mesh.batches)
+                    types[b.vertex_type]++;
+            }
+            triangles += model_triangles;
+            if (model_triangles != model.stated_triangles)
+                mismatched++;
+            if (only)
+                std::printf("%s at %zu: '%s' flags %x, %zu meshes, %zu parts, %u joints, %llu triangles (stated %u)\n",
+                            key.c_str(), offset, model.name.c_str(), model.flags, model.meshes.size(),
+                            model.parts.size(), model.joint_count, static_cast<unsigned long long>(model_triangles),
+                            model.stated_triangles);
+            if (!model.second_model_offset)
+                break;
+            offset += model.second_model_offset;
+        }
+    }
+    zpk_close(pack);
+    auto n = [](uint64_t v) { return static_cast<unsigned long long>(v); };
+    std::printf("model files: %llu (%llu not read), %llu meshes, %llu material batches, %llu vertices, %llu "
+                "triangles, %llu models whose triangles differ from the header's count\n",
+                n(files), n(failed), n(meshes), n(materials), n(vertices), n(triangles), n(mismatched));
+    std::printf("material kinds:");
+    for (const auto &k : kinds)
+        std::printf(" %u: %llu,", k.first, n(k.second));
+    std::printf("\nvertex types:");
+    for (const auto &k : types)
+        std::printf(" %u: %llu,", k.first, n(k.second));
+    std::printf("\nmaterial flags:");
+    for (const auto &k : flag_bits)
+        std::printf(" %x: %llu,", k.first, n(k.second));
+    std::printf("\n");
+    return failed ? 1 : 0;
+}
+
 static int cmd_twins_x2(const char *main_pack_path, const char *output) {
     x2::ConvertOptions options;
     options.output_dir = output;
@@ -885,6 +963,7 @@ static int usage() {
                  "  zconv fonttwin <pack> <key> <out-file>  build the twin of a font file\n"
                  "  zconv fontpng <pack> <key> <out.png> [--sheet <n>] [--cell <first> --count <n> --zoom <n>]\n"
                  "                               write the decoded glyph sheets of a font as a picture\n"
+                 "  zconv entry <pack> <key> <out-file>  write one entry of a pack to a file, for the study of a format\n"
                  "  zconv texturetwin <pack> <key> <out-file>  write the twin of a texture set and list its images\n"
                  "  zconv texturepng <pack> <key> <out.png> [--image <n>] [--opaque]\n"
                  "                               write one image of a texture set twin as a picture\n"
@@ -932,6 +1011,22 @@ int main(int argc, char **argv) {
         return cmd_fonttwin(argv[2], argv[3], argv[4]);
     if (argc >= 5 && !std::strcmp(argv[1], "fontpng"))
         return cmd_fontpng(argc, argv);
+    if (argc >= 3 && !std::strcmp(argv[1], "pxycensus"))
+        return cmd_pxycensus(argv[2], argc >= 4 ? argv[3] : nullptr);
+    if (argc >= 5 && !std::strcmp(argv[1], "entry")) {
+        std::vector<uint8_t> data;
+        if (!load_entry(argv[2], argv[3], data))
+            return 1;
+        FILE *out = std::fopen(argv[4], "wb");
+        if (!out || std::fwrite(data.data(), 1, data.size(), out) != data.size()) {
+            std::fprintf(stderr, "zconv: cannot write '%s'\n", argv[4]);
+            if (out)
+                std::fclose(out);
+            return 1;
+        }
+        std::fclose(out);
+        return 0;
+    }
     if (argc >= 5 && !std::strcmp(argv[1], "texturetwin"))
         return cmd_texturetwin(argv[2], argv[3], argv[4]);
     if (argc >= 5 && !std::strcmp(argv[1], "texturepng"))

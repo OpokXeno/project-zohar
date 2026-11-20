@@ -1,0 +1,125 @@
+/* The model file of Episode II ("pxy"), read into plain tables and arrays.
+ *
+ * The file is a header of 0x4b0 bytes with the offsets of its tables: two part ranges (the
+ * opaque and the translucent parts), materials, geometry records (the named pieces with their
+ * joint lists), three matrix tables, the mesh data, mesh entries and parts. A part is the unit
+ * the game draws: one mesh with one layer of the texture file and one geometry record.
+ *
+ * The data of a mesh is a stream of commands for the console's vector interface, in batches
+ * that the vertex program took one at a time. A material batch states a material: its kind,
+ * the texture registers, the colours and the texture window. A vertex batch holds up to 30
+ * vertices of triangle strips: positions with the texture coordinate u in the fourth lane,
+ * normals with v in the fourth (the lowest bit of v's pattern starts a new strip), colours,
+ * and for skinned batches weights and joint references. The reader follows the stream and
+ * gives each mesh its materials and its vertices in arrays. */
+#ifndef ZOHAR_X2_PXY_H
+#define ZOHAR_X2_PXY_H
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace x2 {
+
+/* Bits of the flags of a material batch. */
+const uint32_t kPxyMaterialUnlit = 0x1, kPxyMaterialTextured = 0x4, kPxyMaterialSecondTexture = 0x8,
+               kPxyMaterialFaceVectors = 0x10, kPxyMaterialMipmaps = 0x40, kPxyMaterialMorph = 0x100,
+               kPxyMaterialNoFog = 0x400;
+
+/* A material as a material batch states it. Register values are the console's. */
+struct PxyMaterial {
+    uint32_t kind = 0;   /* the shading type that selects the vertex program's routine */
+    uint32_t word1 = 0, word2 = 0;
+    float u_scale = 0, v_scale = 0;
+    uint32_t register_rows = 0; /* 7, 8 with a second texture, 9 with mipmaps */
+    uint64_t tex0 = 0, tex0_second = 0, clamp = 0, alpha = 0, alpha_second = 0, tex1 = 0, tex1_second = 0;
+    uint64_t clamp_second = 0, miptbp1 = 0, miptbp2 = 0;
+    uint32_t tex1_upper[2] = {}, tex1_second_upper[2] = {}; /* the numbers in the unused words of the two rows */
+    float alpha_second_fix = 0;
+    uint32_t flags = 0; /* kPxyMaterial bits */
+    float value1 = 0, opacity = 0;
+    float highlight[3] = {};
+    uint32_t highlight_count = 0;
+    float color[4] = {};
+    float window[4] = {};         /* u offset, u scale, v offset, v scale */
+    std::vector<uint64_t> frames; /* the TEX0 value of each frame of a texture animation */
+    uint32_t quadwords = 0;       /* size of the batch */
+};
+
+/* A vertex batch: a run of vertices of one material. */
+struct PxyBatch {
+    uint32_t material = 0;     /* index into the mesh's materials */
+    uint32_t first_vertex = 0; /* in the mesh's arrays */
+    uint32_t vertex_count = 0;
+    uint32_t vertex_type = 0;  /* bit 0: a colour per vertex. The rest: 0 rigid, 1 one joint, 2 or 4 weights */
+    uint32_t end_mark = 0;     /* 3 in the last batch of a mesh */
+    bool face_vectors = false;
+};
+
+struct PxyMesh {
+    uint32_t offset = 0, quadwords = 0;
+    uint32_t material_index = 0, number = 0;
+    float sphere[4] = {};
+    std::vector<PxyMaterial> materials;
+    std::vector<PxyBatch> batches;
+    uint32_t vertex_count = 0, triangle_count = 0;
+    /* Per vertex of the mesh, batch after batch. */
+    std::vector<float> positions;   /* x, y, z, u */
+    std::vector<float> normals;     /* x, y, z, v */
+    std::vector<uint8_t> restart;   /* 1 on the first vertex of a strip */
+    std::vector<uint8_t> colors;    /* r, g, b, a: a batch with one colour repeats it */
+    std::vector<float> face_vectors; /* x, y, z, w: zero for batches without them */
+    std::vector<float> weights;     /* four per vertex: 1, 0, 0, 0 for one joint, zero for rigid batches */
+    std::vector<uint8_t> joints;    /* four per vertex: the reference bytes, 0xff unused */
+    bool skinned = false, has_face_vectors = false;
+};
+
+struct PxyGeometry {
+    std::string name;
+    uint32_t flags = 0;
+    std::vector<uint8_t> joints; /* joint numbers (the file's bytes less one) */
+};
+
+struct PxyPart {
+    uint32_t mesh = 0, layer = 0, geometry = 0, flag_index = 0, flags = 0, style_level = 0;
+    float bounds_min[4] = {}, bounds_max[4] = {}, sphere[4] = {};
+};
+
+struct PxyTableMaterial {
+    std::string name;
+    uint32_t flags = 0, type = 0, texture_word = 0, mode = 0;
+    float opacity = 0, window[4] = {};
+};
+
+class PxyFile {
+  public:
+    /* Reads one model from the start of data. False with error() when it is not sound. */
+    bool parse(const uint8_t *data, size_t size);
+    const std::string &error() const { return error_; }
+
+    float version = 0;
+    uint32_t flags = 0, file_size = 0, layer_count = 0, joint_count = 0;
+    uint32_t stated_triangles = 0, second_model_offset = 0;
+    std::string name;
+    float sphere[4] = {}, box_min[4] = {}, box_max[4] = {};
+    uint32_t opaque_first = 0, opaque_count = 0, translucent_first = 0, translucent_count = 0;
+    std::vector<PxyTableMaterial> table_materials;
+    std::vector<PxyGeometry> geometry;
+    std::vector<float> joint_base, joint_default, part_default; /* 16 floats per matrix */
+    std::vector<PxyMesh> meshes;
+    std::vector<PxyPart> parts;
+
+  private:
+    bool fail(const std::string &text);
+    bool read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const std::string &name);
+    std::string error_;
+};
+
+/* True when the bytes start like a model file that says it is size bytes or fewer long.
+ * length receives the size the file states. */
+bool is_pxy(const uint8_t *data, size_t size, size_t &length);
+
+} // namespace x2
+
+#endif
