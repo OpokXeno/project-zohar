@@ -103,3 +103,48 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endforeach()
 endif()
 
+# ---- Episode II game code ------------------------------------------------
+# The same set-up as Episode I: a file joins the build when it is listed in
+# x2/PORT_STATUS.txt, and game code is compiled with Clang only.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    add_library(zohar_x2_flags INTERFACE)
+    target_compile_options(zohar_x2_flags INTERFACE
+        -std=gnu17 -fno-strict-aliasing -fwrapv -fsigned-char -ftrivial-auto-var-init=zero
+        -Wno-everything
+        -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
+        -Werror=int-conversion -Werror=incompatible-pointer-types
+        -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type
+        -Werror=excess-initializers -Werror=many-braces-around-scalar-init)
+    target_compile_options(zohar_x2_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x2/include/x2_port.h\"")
+    target_include_directories(zohar_x2_flags INTERFACE x2/include)
+    target_link_libraries(zohar_x2_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict)
+
+    file(STRINGS x2/PORT_STATUS.txt _x2_ported REGEX "^src/.*\\.c$")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x2/PORT_STATUS.txt)
+
+    # One static library per unit of the original: the main program and the two overlays.
+    function(zohar_x2_unit unit overlay)
+        set(_sources)
+        foreach(_file IN LISTS _x2_ported)
+            if(_file MATCHES "^src/${unit}/")
+                list(APPEND _sources "x2/${_file}")
+            endif()
+        endforeach()
+        if(NOT _sources)
+            return()
+        endif()
+        add_library(zohar_x2_${unit} STATIC ${_sources})
+        target_link_libraries(zohar_x2_${unit} PRIVATE zohar_x2_flags)
+        target_include_directories(zohar_x2_${unit} PRIVATE x2/src/${unit} x2/src/main)
+        if(overlay)
+            # An overlay's writable data lives in its own sections so that a load can reset it.
+            target_compile_definitions(zohar_x2_${unit} PRIVATE X2_OVERLAY=${overlay})
+            target_compile_options(zohar_x2_${unit} PRIVATE
+                "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x2/include/x2_overlay_sections.h\"")
+        endif()
+    endfunction()
+
+    zohar_x2_unit(main 0)
+    zohar_x2_unit(ov01 1)
+    zohar_x2_unit(ov02 2)
+endif()

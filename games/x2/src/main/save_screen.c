@@ -1,0 +1,2580 @@
+#include "common.h"
+#include "main/xgl_render.h"
+#include "main/font_obj.h"
+#include "main/cursor_buffer.h"
+#include "main/menu_scene.h"
+#include "main/txd_table_entry.h"
+#include "main/save_screen.h"
+#include "main/pt_member.h"
+#include "main/game_snap_shot.h"
+#include "main/game_data.h"
+#include "main/menu_draw.h"
+#include "main/xgl_font.h"
+#include "main/se_bank_load.h"
+#include "main/xgl_thread.h"
+#include "main/xgl_cd.h"
+#include "main/xenoActor.h"
+#include "main/bg_layer.h"
+#include "main/sound_driver.h"
+#include "main/nml_model_set.h"
+#include "main/xgl_pad.h"
+#include "main/xgl_jpeg.h"
+#include "main/fade_ctrl.h"
+#include "main/xgl_packet.h"
+#include "main/pxy_packet_state.h"
+#include "main/xgl_cd_arena.h"
+#include "main/save_party_init.h"
+
+/* Text strings of the save and config screens, in address order (read by the draw helpers below). */
+const char x2_saveProgressStyleText[56] = "$init;$bg0;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;";
+const char x2_saveProgressSavingText[16] = "Saving...";
+const char x2_saveSelectTitleText[16] = "  Select";
+const char x2_saveScreenStyleText[64] = "$init;$bg2;$shadow+1,+3,000000;$zoom12;$han1;$prop1;$colc0c0c0;";
+const char x2_saveOptionZoomText[16] = "$zoom12,13;";
+const char x2_saveSlotDetailDimColorText[40] = "$col407080;$bg3;$shadow+1,+1,000000;";
+const char x2_saveSlotDetailColorText[16] = "$colc0c0c0;";
+
+/* xglMcRequest commands (its second argument), numbered as in src/main/xgl_mc_request.c. */
+enum {
+    MC_REQ_FREE_SPACE = 1,
+    MC_REQ_LIST = 3,
+    MC_REQ_LOAD = 4,
+    MC_REQ_SAVE = 5,
+    MC_REQ_CREATE = 6,
+    MC_REQ_FORMAT = 7,
+    MC_REQ_CHECK_OLD = 8,
+};
+
+/* seVoiceStartDefault ids of the save and config menus: cursor step, accept, deny and cancel. */
+enum {
+    SAVE_SE_CURSOR = 0x01000001,
+    SAVE_SE_ACCEPT = 0x01000002,
+    SAVE_SE_DENY = 0x01000003,
+    SAVE_SE_CANCEL = 0x01000008,
+};
+
+/* Values of the config menu step configState (configScreenUpdate; configScreenDraw draws by it). */
+enum {
+    CONFIG_STATE_BROWSE = 0,
+    CONFIG_STATE_CHECK_CARDS = 1,
+    CONFIG_STATE_CARD_NOTICE = 2,
+    CONFIG_STATE_CARD_A_WAIT = 3,
+    CONFIG_STATE_CARD_B_WAIT = 4,
+    CONFIG_STATE_CARD_B_START = 5,
+    CONFIG_STATE_NOTICE_DONE = 8,
+    CONFIG_STATE_RESOLVE = 10,
+    CONFIG_STATE_CARD_ERROR = 13,
+    CONFIG_STATE_OPEN_LIST = 20,
+    CONFIG_STATE_LIST = 21,
+    CONFIG_STATE_ITEM = 22,
+    CONFIG_STATE_CLOSE_LIST = 25,
+};
+
+/* Bits of the notice byte configNoticePending (set by configOldDataCallback, moved to configNoticeShown by
+ * configScreenUpdate). EP1 and EP1RE: an Episode I save (callback code 0) or an Episode I Reloaded save (code 1) was
+ * found; EP_SAVES is both. */
+enum {
+    CONFIG_NOTICE_EP1 = 0x01,
+    CONFIG_NOTICE_EP1RE = 0x02,
+    CONFIG_NOTICE_EP_SAVES = 0x03,
+    CONFIG_NOTICE_FLAG = 0x04,
+    CONFIG_NOTICE_KIND_1 = 0x08,
+    CONFIG_NOTICE_KIND_2 = 0x10,
+    CONFIG_NOTICE_KINDS = 0x18,
+};
+
+extern int x2_saveProgressFrame;
+extern int x2_saveProgressTotal;
+
+void x2_saveProgressDraw(void) {
+    int barValue;
+    int progressLimit;
+
+    if (x2_saveProgressTotal != 0) {
+        x2_menuDrawCell(353, 165, 300, 1);
+        x2_menuDrawCell(355, 331, 300, 1);
+        x2_menuDrawCellSized(354, 181, 300, 150, 17, 1);
+        barValue = x2_saveProgressFrame * 5;
+        barValue += barValue * 16;
+        x2_nmlPacketGsInit();
+        x2_packet_gs_entry64(71, 0x30000ULL);
+        x2_packet_gs_entry64(66, 0x8000000044ULL);
+        barValue <<= 1;
+        x2_packet_gs_entry64(1, 0x3f80000030000000ULL);
+        barValue >>= 9;
+        x2_packet_gs_entry64(0, 70);
+        barValue <<= 4;
+        x2_packet_gs_entry64(5, 0x85107aa0ULL);
+        barValue += 31408;
+        x2_packet_gs_entry64(5, 0x85808560ULL);
+        x2_packet_gs_entry64(1, 0x3f800000c0ffffaaULL);
+        x2_packet_gs_entry64(0, 6);
+        x2_packet_gs_entry64(5, 0x85207ab0ULL);
+        x2_packet_gs_entry64(5, (unsigned long long)barValue | 0x85700000ULL);
+        x2_xglDirectQueueSubmitRef();
+        x2_xglFontPrint(0, 0, 0xfffff0, x2_saveProgressStyleText);
+        x2_xglFontPrint(234, 278, 0xfffff0, x2_saveProgressSavingText);
+        progressLimit = x2_saveProgressTotal - 64;
+        if (x2_saveProgressFrame < x2_saveProgressTotal) {
+            x2_saveProgressFrame++;
+        }
+        if (x2_saveProgressFrame < progressLimit) {
+            x2_saveProgressFrame++;
+        }
+    }
+}
+
+#include "shared.h"
+
+typedef struct SaveSlot {
+    int active; /* offset 0: the decoded thumbnail. saveSlotsDeactivateAll and saveSlotsActivateAll write the
+                 * state field of the records through this offset (see there). */
+    unsigned char unmodeled_04[0x7900 - 0x04];
+    int state;
+    unsigned char member_id;
+    unsigned char level;
+    unsigned char row_value[7];
+    unsigned char unmodeled_790D[0x7910 - 0x790D];
+    int play_time;
+    unsigned char flag;
+    unsigned char unmodeled_7915[0x7918 - 0x7915];
+    void *title_text;
+    void *subtitle_text;
+} SaveSlot;
+
+/* Values of SaveSlot.state: 0 is an unscanned slot, PENDING (1) a slot saveSlotsActivateAll marked and
+ * saveSlotsPendingToEmpty turns EMPTY, LOADED a slot read from the card, EMPTY a free slot a save can
+ * create, BAD an unreadable image (states 4 and 5 are drawn alike). */
+enum {
+    SAVE_SLOT_NONE = 0,
+    SAVE_SLOT_PENDING = 1,
+    SAVE_SLOT_LOADED = 2,
+    SAVE_SLOT_EMPTY = 3,
+    SAVE_SLOT_BAD = 4,
+};
+
+/* The save slots on the card: the table saveSlotTable holds this many records. */
+#define SAVE_SLOT_COUNT 20
+
+/* Small statics of the save screen in .sbss, in layout order (the object's .sbss order is this file order). */
+static unsigned char *saveSlotRows;
+static short mcPortResult[4];
+static unsigned char *saveScanBuffer;
+static unsigned char *cardDataBuffer;
+static SaveThumbnail *saveThumbnailBuffer;
+static int *saveTextTable;
+static SaveSlot *saveSlotTable;
+static signed char configNoticeShown;
+static unsigned char configNoticePending;
+static signed char configState;
+static signed char configCursor;
+static short configCardNoticeTimer;
+static signed char saveTextMaxima[6];
+static unsigned char configOldDataKind;
+static unsigned char configFadeStep;
+static signed short configCardNoticeResults[2];
+
+/* The loop starts at table + 0x97660 and steps back one record per pass, so record->active is the field at
+ * offset 0x7900 (state) of records 19 down to 0. */
+void x2_saveSlotsDeactivateAll(void) {
+    SaveSlot *record;
+    int index;
+
+    record = (SaveSlot *)((unsigned char *)saveSlotTable + 0x97660);
+    for (index = 0; index < 20; index++) {
+        record->active = 0;
+        record--;
+    }
+}
+
+/* The same walk as saveSlotsDeactivateAll: it writes SAVE_SLOT_PENDING to the state field of each record. */
+void x2_saveSlotsActivateAll(void) {
+    SaveSlot *record;
+    int index;
+
+    record = (SaveSlot *)((unsigned char *)saveSlotTable + 0x97660);
+    for (index = 0; index < 20; index++) {
+        record->active = 1;
+        record--;
+    }
+}
+
+void x2_saveSlotsPendingToEmpty(void) {
+    SaveSlot *record;
+    int index;
+
+    record = saveSlotTable;
+    for (index = 0; index < 20; index++) {
+        if (record->state == SAVE_SLOT_PENDING) {
+            record->state = SAVE_SLOT_EMPTY;
+        }
+        record++;
+    }
+}
+
+typedef struct SaveTextEntry {
+    unsigned short id;
+    unsigned char firstIndex;
+    unsigned char secondIndex;
+} SaveTextEntry;
+
+extern SaveTextEntry x2_saveTextIndexTable[];
+
+void x2_saveSlotSetTexts(int slot, int value) {
+    SaveTextEntry *entry;
+
+    if (x2_saveTextIndexTable[0].id != 0) {
+        entry = x2_saveTextIndexTable;
+        do {
+            if (value == entry->id) {
+                SaveSlot *table;
+                if (entry->firstIndex != 0) {
+                    void *first = x2_txdTableEntry(saveTextTable, entry->firstIndex - 1);
+                    table = saveSlotTable;
+                    (table + slot)->title_text = first;
+                } else {
+                    table = saveSlotTable;
+                    (table + slot)->title_text = 0;
+                }
+                if (entry->secondIndex != 0) {
+                    (saveSlotTable + slot)->subtitle_text = x2_txdTableEntry(saveTextTable, entry->secondIndex - 1);
+                } else {
+                    (table + slot)->subtitle_text = 0;
+                }
+                return;
+            }
+            entry++;
+        } while (entry->id != 0);
+    }
+    (saveSlotTable + slot)->subtitle_text = 0;
+    (saveSlotTable + slot)->title_text = 0;
+}
+
+extern unsigned char *x2_saveLabelSeparator;
+static unsigned char saveLabelBuffer[0x40];
+
+/* Label text buffer size: the bytes written to saveLabelBuffer are capped at this count (an EUC-JP lead byte copies its
+ * trail byte too). */
+#define SAVE_LABEL_MAX_BYTES 64
+
+/* Builds the label text for `labelId` in saveLabelBuffer: its first table text, the separator and its second text,
+ * at most SAVE_LABEL_MAX_BYTES bytes. */
+unsigned char *x2_saveLabelBuild(int labelId) {
+    unsigned char *firstText;
+    unsigned char *secondText;
+    unsigned char *out;
+    int written;
+    int i;
+
+    firstText = 0;
+    secondText = 0;
+    for (i = 0; x2_saveTextIndexTable[i].id != 0; i++) {
+        if (labelId == x2_saveTextIndexTable[i].id) {
+            if (x2_saveTextIndexTable[i].firstIndex != 0) {
+                firstText = x2_txdTableEntry(saveTextTable, x2_saveTextIndexTable[i].firstIndex - 1);
+            } else {
+                firstText = 0;
+            }
+            if (x2_saveTextIndexTable[i].secondIndex != 0) {
+                secondText = x2_txdTableEntry(saveTextTable, x2_saveTextIndexTable[i].secondIndex - 1);
+            } else {
+                secondText = 0;
+            }
+        }
+    }
+
+    out = saveLabelBuffer;
+    written = 0;
+    if (firstText != 0) {
+        i = 0;
+        while (firstText[i] != 0 && written < SAVE_LABEL_MAX_BYTES) {
+            *out = firstText[i];
+            if ((signed char)*out < 0) {
+                i++;
+                out++;
+                written++;
+                *out = firstText[i];
+            }
+            i++;
+            written++;
+            out++;
+        }
+        if (secondText != 0) {
+            i = 0;
+            while (x2_saveLabelSeparator[i] != 0 && written < SAVE_LABEL_MAX_BYTES) {
+                *out = x2_saveLabelSeparator[i];
+                if ((signed char)*out < 0) {
+                    i++;
+                    out++;
+                    written++;
+                    *out = x2_saveLabelSeparator[i];
+                }
+                i++;
+                written++;
+                out++;
+            }
+        }
+    }
+    if (secondText != 0) {
+        i = 0;
+        while (secondText[i] != 0 && written < SAVE_LABEL_MAX_BYTES) {
+            *out = secondText[i];
+            if ((signed char)*out < 0) {
+                i++;
+                out++;
+                written++;
+                *out = secondText[i];
+            }
+            i++;
+            written++;
+            out++;
+        }
+    }
+    *out = 0;
+    return saveLabelBuffer;
+}
+
+/* Empties the EUC-JP string at text (its first byte becomes the terminator). Callers clear saveHeaderText before
+   eucStrcat appends to it. */
+void x2_eucStrClear(signed char *text) {
+    *text = 0;
+}
+
+/* Appends the EUC-JP string src to dst and terminates the result. A lead byte (0x80 and up) takes the next byte
+ * with it, so both the scan for the end of dst and the copy step over whole characters. */
+void x2_eucStrcat(unsigned char *dst, unsigned char *src) {
+    unsigned char ch;
+    unsigned char lead;
+
+    if (*dst != 0) {
+        while (*dst != 0) {
+            if ((signed char)*dst < 0) {
+                dst++;
+            }
+            dst++;
+        }
+        ch = *src;
+    } else {
+        ch = *src;
+    }
+    lead = ch;
+    while (lead != 0) {
+        if ((signed char)lead < 0) {
+            *dst = lead;
+            dst++;
+            src++;
+            ch = *src;
+        }
+        *dst = ch;
+        dst++;
+        src++;
+        lead = *src;
+        ch = lead;
+    }
+    *dst = 0;
+}
+
+/* Counts the bytes of the EUC-JP string text before its terminator. A lead byte (sign bit set) takes its trail
+ * byte with it, so each two-byte character counts two. */
+int x2_eucStrLength(unsigned char *text) {
+    int charCount;
+    unsigned char ch;
+
+    charCount = 0;
+    ch = *text;
+    while (ch != 0) {
+        if ((signed char)ch < 0) {
+            text++;
+            charCount++;
+        }
+        text++;
+        charCount++;
+        ch = *text;
+    }
+    return charCount;
+}
+
+/* One item of the save and config menus. saveUiOptionItem is one of these too: the option item draws its text, the
+ * toggle (sub.cursor) and its animation step, which saveOptionItemFadeOut sets in flag. */
+typedef struct SaveItem {
+    unsigned char *text;
+    ListCursor sub; /* +0x04: initialised by cursorBufferInit and set by cursorBufferSetOffset; saveItemGetValue reads
+                       its cursor */
+    signed char flag;
+} SaveItem;
+
+void x2_saveItemInit(SaveItem *item, int value, unsigned char *text) {
+    item->text = text;
+    x2_cursorBufferInit(&item->sub, 2, 2, 0);
+    x2_cursorBufferSetOffset(&item->sub, value);
+    item->flag = 1;
+}
+
+int x2_saveItemGetValue(SaveItem *item) {
+    return item->sub.cursor;
+}
+
+/* Draws one option item at (origin_x, origin_y): its label, then the image for the toggle (0x208 when the
+ * toggle is clear, 0x209 when it is set), and advances the animation step while it is non-zero. */
+void x2_saveOptionItemDraw(SaveItem *item, int origin_x, int origin_y) {
+    int label_x;
+    int value_x;
+    int magnitude;
+    signed char anim_step;
+    unsigned char step;
+    unsigned char *first_image;
+    unsigned char *second_image;
+
+    label_x = origin_x + 4;
+    anim_step = item->flag;
+    magnitude = anim_step;
+    if (anim_step <= -1) {
+        magnitude = -magnitude;
+    }
+    value_x = origin_x + 0x3C;
+    if (anim_step != 0) {
+        x2_fontObjSetOpacity(magnitude * 0x10);
+        x2_panelDrawNineSlice(x2_menuPanelFrame, origin_x, origin_y, 0xB6, 0x68);
+        x2_menuDrawTitledFrame(label_x, origin_y + 5, 0xAE, 0x26, x2_saveSelectTitleText);
+        x2_menuDrawShortOutlineFrame(label_x, origin_y + 0x2D, 0xAE, 0x36);
+        x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+        x2_textDrawSegment(0, 0, x2_saveOptionZoomText, 0);
+        x2_textDrawSegment(origin_x + 0x10, origin_y + 0x13, item->text, 4);
+        first_image = x2_menuMainTxdEntry(0x208);
+        x2_textDrawSegment(value_x, origin_y + 0x32, first_image, (1 - item->sub.cursor) | 4);
+        second_image = x2_menuMainTxdEntry(0x209);
+        x2_textDrawSegment(value_x, origin_y + 0x48, second_image, item->sub.cursor | 4);
+        x2_fontObjResetOpacity();
+        step = item->flag;
+        if (step & 7) {
+            item->flag = (signed char)(step + 1);
+        }
+    }
+}
+
+void x2_saveOptionItemFadeOut(SaveItem *item) {
+    item->flag = -7;
+}
+
+/* Four 2-byte marks, each in an 8-byte slot: a full-width zero in Shift-JIS (82 4F) and in EUC-JP (A3 B0), two ASCII
+ * '#' and the ASCII digits '1' and '2'. */
+extern unsigned char x2_saveChoiceMarkSjisZero[8];
+extern unsigned char x2_saveChoiceMarkEucZero[8];
+extern unsigned char x2_saveChoiceMarkHashText[8];
+extern unsigned char x2_saveChoiceDigitText[8];
+
+/* Finds the first of the four marks in `text` (a 0x07-prefixed byte counts for the last one) and replaces it
+ * with 0x07 and the byte of the last mark chosen by `side & 1`; double-byte characters are stepped over. */
+void x2_saveMessageSetChoice(unsigned char *text, int choice) {
+    int ch;
+    int leadByte;
+    unsigned char *mark;
+
+    leadByte = text[0];
+    mark = text;
+    ch = leadByte;
+    while (ch != 0) {
+        ch = (unsigned char)ch;
+        if ((ch == x2_saveChoiceMarkSjisZero[0] && mark[1] == x2_saveChoiceMarkSjisZero[1]) ||
+            (ch == x2_saveChoiceMarkEucZero[0] && mark[1] == x2_saveChoiceMarkEucZero[1]) ||
+            (ch == x2_saveChoiceMarkHashText[0] && mark[1] == x2_saveChoiceMarkHashText[1]) ||
+            (ch == 7 && (mark[1] == x2_saveChoiceDigitText[0] || mark[1] == x2_saveChoiceDigitText[1]))) {
+            mark[0] = 7;
+            mark[1] = x2_saveChoiceDigitText[choice & 1];
+            return;
+        }
+        if ((signed char)leadByte < 0) {
+            mark += 1;
+        }
+        mark += 1;
+        ch = mark[0];
+        leadByte = ch;
+    }
+}
+
+/* One row of the slot list: seven words, the first is its draw value. Rows are at saveSlotRows, stride 0x1C. */
+typedef struct SaveSlotRow {
+    int value;
+    unsigned char unmodeled_04[0x1C - 0x04];
+} SaveSlotRow;
+
+extern unsigned char x2_saveListScroll;
+/* The save screen's list cursor in its 0x18-byte slot (the word after the ListCursor is not accessed). */
+static struct {
+    ListCursor list;
+    int unmodeled_14;
+} saveCursor;
+
+/* Lays out the 20 slot rows: the cursor row (saveCursor.list.cursor) gets 0xC, the three rows from `band` get 0x1E,
+ * every other row 0x200. */
+void x2_saveSlotRowsLayout(void) {
+    SaveSlotRow *row;
+    unsigned char band;
+    int index;
+
+    row = (SaveSlotRow *)(saveSlotRows + 8);
+    band = x2_saveListScroll;
+    index = 0;
+    do {
+        if (index == saveCursor.list.cursor) {
+            row->value = 0xC;
+        } else if ((index >= (signed char)band) && (index < (signed char)band + 3)) {
+            row->value = 0x1E;
+        } else {
+            row->value = 0x200;
+        }
+        index += 1;
+        row += 1;
+    } while (index < 0x14);
+}
+
+#include "main/gr_screen.h"
+
+typedef struct SaveUiScrollView {
+    short scroll : 8;
+} SaveUiScrollView;
+
+/* Statics of the save screen in .bss, in layout order (inner labels such as saveSlotListTrackTargetX are fields of
+ * these). */
+static struct FontTrack saveSlotListTrack;
+static MsgRange saveMessageRange[1];
+static struct FontTrack saveMessagePanelTrack;
+static int saveCardRequestResult[4];
+static signed char saveHeaderText[32];
+static SaveItem saveUiOptionItem[1];
+extern unsigned char x2_saveIsLoad;
+extern unsigned char x2_savePort;
+extern signed char x2_saveSlotIndex;
+extern unsigned char x2_saveUiMode;
+extern unsigned char x2_saveUiState;
+
+typedef struct SaveUiStateByte {
+    short state : 8;
+} SaveUiStateByte;
+
+extern signed char x2_saveMessageState;
+extern signed char x2_saveModePendingFlag;
+extern unsigned char x2_saveHeaderSeparatorText[];
+
+/* Sets the save-screen mode (0, 2, 3 or 4; other values only reach the tail). Mode 2 keeps the three-row band
+ * (saveListScroll) around the cursor; mode 3 resets the cursor row and the option item. The tail records the mode
+ * in saveUiMode and clears the pending flag saveModePendingFlag, or saveMessageState when no flag was pending. */
+void x2_saveUiSetMode(unsigned char mode) {
+    switch (mode) {
+    case 0:
+        x2_cursorBufferInit(&saveCursor.list, 3, 3, 0);
+        x2_cursorBufferSetOffset(&saveCursor.list, x2_savePort);
+        if (x2_saveModePendingFlag != 0) {
+            x2_saveMessageState = 2;
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x21F), saveCursor.list.cursor);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x21F));
+        } else {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 0x213));
+        }
+        x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0x14);
+        x2_eucStrClear(saveHeaderText);
+        x2_eucStrcat(saveHeaderText, x2_menuMainTxdEntry(x2_saveIsLoad + 0x200));
+        x2_saveUiState = 0;
+        break;
+    case 2:
+        if (x2_saveUiMode < 2) {
+            x2_cursorBufferInit(&saveCursor.list, 20, 20, 0);
+            saveCursor.list.mode_flags &= ~0x100;
+            x2_cursorBufferSetOffset(&saveCursor.list, x2_saveSlotIndex);
+            while ((signed char)x2_saveSlotIndex < (signed char)x2_saveListScroll) {
+                x2_saveListScroll = (signed char)x2_saveListScroll - 1;
+            }
+            while ((signed char)x2_saveListScroll + 2 < (signed char)x2_saveSlotIndex) {
+                x2_saveListScroll++;
+            }
+            x2_fontTrackSetBoth(&saveSlotListTrack, 0x200, -(signed char)x2_saveListScroll * 0x73);
+            saveSlotListTrack.target_pair.x = 0;
+            x2_saveSlotRowsLayout();
+            x2_eucStrcat(saveHeaderText, x2_saveHeaderSeparatorText);
+            x2_eucStrcat(saveHeaderText, x2_menuMainTxdEntry(x2_savePort + 0x202));
+            x2_saveUiState = 0x10;
+            x2_saveSlotsDeactivateAll();
+        } else {
+            int cursorValue = 0xC;
+            SaveUiStateByte nextState;
+            nextState.state = 0x12;
+            saveSlotListTrack.target_pair.x = 0;
+            saveSlotListTrack.target_pair.y = -((SaveUiScrollView *)&x2_saveListScroll)->scroll * 0x73;
+            *(SaveUiStateByte *)&x2_saveUiState = nextState;
+            ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = cursorValue;
+        }
+        x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x220), x2_savePort);
+        if (saveMessageRange[0].text != x2_menuMainTxdEntry(0x21C)) {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x220));
+        }
+        x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0x28);
+        break;
+    case 3:
+        saveSlotListTrack.target_pair.x = 0x200;
+        saveSlotListTrack.target_pair.y = -saveCursor.list.cursor * 0x73;
+        saveSlotListTrack.step_count = 1;
+        ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = -0x1F4;
+        x2_saveItemInit(saveUiOptionItem, 1 - x2_saveIsLoad, x2_menuMainTxdEntry(0x20A));
+        if (saveSlotTable[saveCursor.list.cursor].state == mode) {
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x224), x2_savePort);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x224));
+        } else {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 0x217));
+        }
+        x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0x14);
+        x2_saveUiState = 0;
+        break;
+    case 4:
+        x2_saveUiState = 0;
+        if (x2_saveIsLoad != 0) {
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x22F), x2_savePort);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x22F));
+        } else {
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x227), x2_savePort);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x227));
+        }
+        break;
+    }
+    x2_saveUiMode = mode;
+    if (x2_saveModePendingFlag != 0) {
+        x2_saveModePendingFlag = 0;
+    } else {
+        x2_saveMessageState = 0;
+    }
+}
+
+extern unsigned char x2_saveCardBusy;
+
+/* Starts the save screen for option (saveIsLoad): resets the message range and the option item, lays out the
+ * 20 slot rows (each a draw value stepped by 0x73 from 0x35), and clears the pads and the pending flags. */
+void x2_saveUiInit(int isLoad) {
+    int i;
+    int trackTarget;
+
+    x2_saveIsLoad = isLoad;
+    x2_menuResetState(saveMessageRange);
+    x2_fontTrackSetBoth(&saveMessagePanelTrack, 0, 0x14);
+    x2_saveOptionItemFadeOut(saveUiOptionItem);
+    saveUiOptionItem[0].flag = 0;
+    x2_saveListScroll = x2_saveSlotIndex;
+    if ((signed char)x2_saveSlotIndex >= 0x12) {
+        x2_saveListScroll = 0x11;
+    }
+    trackTarget = 0x35;
+    saveSlotRows = x2_xglCdSectorAlloc(0x230);
+    x2_saveSlotRowsLayout();
+    for (i = 0; i < 20; i++) {
+        unsigned char *track = saveSlotRows + i * 0x1C;
+
+        x2_fontTrackSetBoth((struct FontTrack *)track, ((SaveSlotRow *)(track + 8))->value, trackTarget);
+        trackTarget += 0x73;
+    }
+    x2_fontTrackSetBoth(&saveSlotListTrack, 0x200, 0);
+    x2_eucStrClear(saveHeaderText);
+    x2_saveUiSetMode(0);
+    mcPortResult[0] = mcPortResult[1] = 0;
+    mcPortResult[2] = 0;
+    x2_saveCardBusy = 0;
+    x2_saveProgressFrame = 0;
+    x2_saveProgressTotal = 0;
+    x2_saveModePendingFlag = 0;
+    x2_xglPadSetRepeat(0, 0xF00F, 8, 4);
+}
+
+/* Draws the save screen frame and its three rows; row 0 is highlighted while saveCursor selects it. */
+void x2_savePortSelectDraw(void) {
+    int index;
+    int flags;
+    unsigned short cardResult;
+
+    if (x2_saveUiState >= 0x11) {
+        x2_fontObjSetOpacity(0x20);
+    }
+    if (x2_saveMessageState >= 2) {
+        x2_fontObjSetOpacity(0);
+    }
+    x2_panelDrawNineSlice(x2_menuPanelFrame, 0xA8, 0xA2, 0xAF, 0x5B);
+    x2_menuDrawTitledFrame(0xAC, 0xA7, 0xA7, 0x51, x2_saveSelectTitleText);
+    index = 0;
+    for (; index < 3; index++) {
+        flags = (index == saveCursor.list.cursor);
+        if (index < 2) {
+            cardResult = mcPortResult[index];
+            if (((unsigned int)(cardResult - 1) >= 2) && ((short)cardResult != 0x80)) {
+                flags |= 2;
+            }
+        }
+        x2_textDrawSegment(0xB6, 0xB6 + index * 0x14, x2_menuMainTxdEntry(index + 0x202), flags | 4);
+    }
+    x2_fontObjResetOpacity();
+    x2_xglFontFlush();
+    x2_fontObjResetAndBuild();
+    x2_saveOptionItemDraw(saveUiOptionItem, 0xA5, 0x10A);
+}
+
+#include "gs.h"
+
+typedef struct XglPacket XglPacket;
+
+/* The direct-data block at saveThumbnailDirect: sceVif1PkAddDataN adds its first 28 bytes to the packet. The words at
+ * 0x40 and 0x60 are set on each call before that add. */
+typedef struct DirectDataBlock {
+    u32 data_words[7];
+    unsigned char unmodeled_1C[0x40 - 0x1C];
+    u64 frame_reg_40;
+    unsigned char unmodeled_48[0x60 - 0x48];
+    u32 ref_count;
+    unsigned char unmodeled_64[0x70 - 0x64];
+} DirectDataBlock;
+
+extern DirectDataBlock x2_saveThumbnailDirect;
+
+/* Builds one textured sprite into the current packet with its corners at (x, y) and the 12.4 offsets the GS expects. */
+void x2_saveThumbnailSprite(int spriteX, int spriteY, const void *environment) {
+    XglPacket *packet;
+
+    packet = x2_xglPacketGetCurrent();
+    x2_saveThumbnailDirect.frame_reg_40 = ((u64)0x4D << 32) | 0x58;
+    x2_saveThumbnailDirect.ref_count = 0x790;
+    sceVif1PkCnt(packet, 0);
+    sceVif1PkAddDataN(packet, &x2_saveThumbnailDirect, 28);
+    sceVif1PkRef(packet, environment, 0x790, 0, 0x51000790, 0);
+    x2_nmlPacketGsInit();
+    x2_packet_gs_entry64(GS_TEXFLUSH, 0);
+    x2_packet_gs_entry64(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
+    x2_packet_gs_entry64(GS_TEX0_1, GS_SET_TEX0(0x3800, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
+    x2_packet_gs_entry64(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
+    x2_packet_gs_entry64(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
+    x2_packet_gs_entry64(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 1, 1, 0x80));
+    x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x3F800000));
+    x2_packet_gs_entry64(GS_PRIM, GS_PRIM_TEXTURED_SPRITE);
+    x2_packet_gs_entry64(GS_UV, 0);
+    {
+        int vertexX = spriteX << 4;
+        int vertexY = spriteY << 4;
+
+        vertexX += 0x7000;
+        vertexY += 0x7200;
+
+        x2_packet_gs_entry64(GS_XYZ2, GS_SET_XYZ(vertexX, vertexY, 0));
+    }
+    x2_packet_gs_entry64(GS_UV, GS_SET_UV(0x580, 0x4D0));
+    {
+        int vertexX = (spriteX << 4) + 0x7580;
+        int vertexY = (spriteY << 4) + 0x76D0;
+
+        x2_packet_gs_entry64(GS_XYZ2, GS_SET_XYZ(vertexX, vertexY, 0));
+    }
+    x2_xglDirectQueueSubmitRef();
+}
+
+/* Draws the frame of the slot detail window at (windowX, y): the shadow pieces first, then, when the slot at
+ * index holds data (state 2), its detail, otherwise the empty-slot panel, and finally the lit pieces. */
+void x2_saveSlotWindowDraw(int windowX, int y, int slot) {
+    int frameX = windowX;
+    int innerX = frameX + 16;
+    int innerY = y + 16;
+    int lowerY = y + 61;
+    int footerY;
+
+    x2_menuDrawCell(567, frameX, y, 0);
+    x2_menuDrawCell(568, frameX + 72, y, 0);
+    x2_menuDrawCell(564, frameX, lowerY, 0);
+    x2_menuDrawCell(565, frameX + 72, lowerY, 0);
+    x2_menuDrawCellSized(566, frameX, innerY, 88, 45, 256);
+    x2_menuDrawCellSized(566, innerX, y, 56, 77, 256);
+    /* Byte offsets: the constant slot stride here; pointer indexing (saveSlotTable[slot]) changes the code. */
+    if (((SaveSlot *)((unsigned char *)saveSlotTable + slot * sizeof(SaveSlot)))->state == SAVE_SLOT_LOADED) {
+        x2_xglFontFlush();
+        x2_saveThumbnailSprite(frameX, y, (unsigned char *)saveSlotTable + slot * sizeof(SaveSlot));
+        x2_fontObjResetAndBuild();
+        x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    } else {
+        x2_menuDrawCellSized(592, frameX, y, 88, 77, 1);
+    }
+    footerY = y + 60;
+    x2_menuDrawCell(574, frameX, y, 1);
+    x2_menuDrawCell(576, frameX + 72, y, 1);
+    x2_menuDrawCell(569, frameX, footerY, 1);
+    x2_menuDrawCell(571, frameX + 72, footerY, 1);
+    x2_menuDrawCellSized(575, innerX, y, 56, 16, 1);
+    x2_menuDrawCellSized(570, innerX, footerY, 56, 17, 1);
+    x2_menuDrawCellSized(572, frameX, innerY, 16, 44, 1);
+    x2_menuDrawCellSized(573, frameX + 72, innerY, 16, 44, 1);
+}
+
+extern int x2_saveSlotPanelIdleTable[];
+extern int x2_saveSlotPanelSelectedTable[];
+extern unsigned char x2_saveSlotLevelLabelText[];
+extern unsigned char x2_saveSlotTimeLabelText[];
+extern unsigned char x2_saveSlotTimeColonText[];
+extern unsigned char x2_saveSlotNoDataText[];
+
+/* Draws the detail panel of save slot `slot` at (x, y): a slot with no data (status below 2) shows a note only;
+ * otherwise its member name, its level and play time, and its item rows are drawn. */
+void x2_saveSlotDrawDetail(int x, int y, int slot) {
+    PartyMember *member;
+    XglClock clock;
+    int *panel;
+    void *image;
+    int title_x;
+    int bar_x;
+    int bar_x2;
+    int bar_y;
+    int text_y;
+    int item_x;
+    int row;
+
+    if (slot == saveCursor.list.cursor) {
+        panel = x2_saveSlotPanelSelectedTable;
+    } else {
+        panel = x2_saveSlotPanelIdleTable;
+    }
+    title_x = x + 0xC;
+    x2_panelDrawNineSlice(panel, x, y, 0x1D0, 0x72);
+    x2_menuDrawCell(0x26A, title_x, y - 1, 1);
+    x2_textDrawDigitsWide(x + 0x36, y, slot + 1, 2);
+    x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    if (saveSlotTable[slot].state < SAVE_SLOT_LOADED) {
+        image = x2_menuMainTxdEntry(0x20F);
+        x2_textDrawSegment(x + 0xA0, y + 0x34, image, 4);
+        return;
+    }
+    bar_y = y + 0x15;
+    bar_x = x + 0x6A;
+    bar_x2 = x + 0x72;
+    text_y = y + 0x18;
+    x2_menuDrawShortOutlineFrame(bar_x, bar_y, 0x15E, 0x53);
+    x2_menuDrawCellSized(0x2A0, bar_x, bar_y, 0x15E, 0x16, 0x800);
+    x2_menuDrawCell(0x29A, bar_x, bar_y, 1);
+    x2_menuDrawCellSized(0x29B, bar_x2, bar_y, 0x14E, 0x16, 0x801);
+    x2_menuDrawCell(0x29C, x + 0x1C0, bar_y, 1);
+    x2_menuDrawCell(0x29D, bar_x, bar_y, 0);
+    x2_menuDrawCellSized(0x29E, bar_x2, bar_y, 0x14E, 0x16, 0x800);
+    x2_menuDrawCell(0x29F, x + 0x1C0, bar_y, 0);
+    x2_saveSlotWindowDraw(title_x, text_y, slot);
+    switch (saveSlotTable[slot].state) {
+    case SAVE_SLOT_LOADED:
+        x2_menuDrawCell(0x252, x + 0x76, y + 0x2E, 0);
+        x2_menuDrawCell(0x255, x + 0x76, y + 0x2E, 1);
+        x2_menuDrawCell(0x252, x + 0x76, y + 0x49, 0);
+        x2_menuDrawCell(0x255, x + 0x76, y + 0x49, 1);
+        if (saveSlotTable[slot].title_text != 0) {
+            x2_textDrawSegment(x + 0x78, y + 0x31, saveSlotTable[slot].title_text, 4);
+        }
+        if (saveSlotTable[slot].subtitle_text != 0) {
+            x2_textDrawSegment(x + 0x78, y + 0x4C, saveSlotTable[slot].subtitle_text, 4);
+        }
+        x2_fontObjSetColor(0x3F80000080808080ULL);
+        if (saveSlotTable[slot].member_id != 0) {
+            member = x2_ptMemberRecordFindById(saveSlotTable[slot].member_id);
+            if (member != 0) {
+                x2_textDrawShadow(x + 0x78, text_y, member->status->text, 0xFE00ULL << 46);
+            }
+            x2_textDrawShadow(x + 0xD0, text_y, x2_saveSlotLevelLabelText, 0xFE00ULL << 46);
+            x2_textDrawDecimalShadow(x + 0xF0, text_y, saveSlotTable[slot].level, 2, 0xFE00ULL << 46);
+        }
+        x2_textDrawShadow(x + 0x138, text_y, x2_saveSlotTimeLabelText, 0xFE00ULL << 46);
+        x2_xglClockUInt2DayTime(&clock, saveSlotTable[slot].play_time);
+        x2_PartyTimeDispChange(&clock);
+        x2_textDrawDecimalShadow(x + 0x16E, text_y, clock.hour, 2, 0xFE00ULL << 46);
+        x2_textDrawShadow(x + 0x180, text_y, x2_saveSlotTimeColonText, 0xFE00ULL << 46);
+        x2_textDrawDecimalShadowZero(x + 0x18A, text_y, clock.minute, 2, 0xFE00ULL << 46);
+        x2_textDrawShadow(x + 0x19C, text_y, x2_saveSlotTimeColonText, 0xFE00ULL << 46);
+        x2_textDrawDecimalShadowZero(x + 0x1A6, text_y, clock.second, 2, 0xFE00ULL << 46);
+        x2_fontObjResetColor();
+        row = 0;
+        item_x = x + 0x114;
+        do {
+            if (saveSlotTable[slot].row_value[row] != 0) {
+                x2_menuDrawLitIcon(item_x, y + 0x47, saveSlotTable[slot].row_value[row] - 1);
+            }
+            item_x += 0x18;
+            row++;
+        } while (row < 7);
+        if (saveSlotTable[slot].flag != 0) {
+            x2_textDrawSegment(x + 0x12C, y + 0x2E, x2_saveSlotDetailDimColorText, 0);
+            image = x2_menuMainTxdEntry(0x236);
+            x2_textDrawSegment(x + 0x13E, y + 0x2E, image, 0);
+            x2_textDrawSegment(x + 0x12C, y + 0x2E, x2_saveSlotDetailColorText, 0);
+        }
+        break;
+    case SAVE_SLOT_EMPTY:
+        if (x2_saveIsLoad != 0) {
+            image = x2_menuMainTxdEntry(0x211);
+            x2_textDrawSegment(x + 0x78, y + 0x16, image, 4);
+        } else {
+            image = x2_menuMainTxdEntry(0x210);
+            x2_textDrawSegment(x + 0x78, y + 0x16, image, 4);
+        }
+        x2_fontObjSetColor(0x3F80000080808080ULL);
+        x2_textDrawShadow(x + 0x1A, y + 0x38, x2_saveSlotNoDataText, 0xFE00ULL << 46);
+        x2_fontObjResetColor();
+        break;
+    case SAVE_SLOT_BAD:
+    case 5:
+        image = x2_menuMainTxdEntry(0x238);
+        x2_textDrawSegment(x + 0x78, y + 0x16, image, 4);
+        break;
+    }
+}
+
+/* The eased position track of slot row `index`: rows are FontTracks at saveSlotRows, stride 0x1C. */
+#define SAVE_SLOT_TRACK(index) (((struct FontTrack *)saveSlotRows)[index])
+
+/* Draws the save slot list: two scroll arrows while the list track is near the left edge, then every row that is on
+ * screen, each at the eased position of its track plus the list track. The cursor row keeps at least 0xC of x. A row
+ * whose table entry is neither 1 nor 0xFF clears its slot state. */
+void x2_saveSlotListDraw(void) {
+    int x;
+    int y;
+    int index;
+    short cardResult;
+
+    if (saveSlotListTrack.current_pair.x < 0x101) {
+        if ((signed char)x2_saveListScroll > 0) {
+            x2_menuDrawCell(0x26C, 0x1DD, 0x26, 1);
+        }
+        if ((signed char)x2_saveListScroll < 0x11) {
+            x2_menuDrawCell(0x26B, 0x1DD, 0x188, 1);
+        }
+    }
+    x2_fontTrackEase(&saveSlotListTrack);
+    for (index = 0; index < SAVE_SLOT_COUNT; index++) {
+        x2_fontTrackEase(&SAVE_SLOT_TRACK(index));
+        x = saveSlotListTrack.current_pair.x +
+            ((SAVE_SLOT_TRACK(index).current_pair.x < 0x1F) ? SAVE_SLOT_TRACK(index).current_pair.x : 0x1E);
+        y = saveSlotListTrack.current_pair.y + SAVE_SLOT_TRACK(index).current_pair.y;
+        if (index == saveCursor.list.cursor) {
+            x = (x < 0xC) ? 0xC : x;
+        }
+        if (x >= 0x200 || SAVE_SLOT_TRACK(index).current_pair.x >= 0x1F0) {
+            continue;
+        }
+        if (SAVE_SLOT_TRACK(index).current_pair.x >= 0x1F) {
+            x2_fontObjSetOpacity(~(SAVE_SLOT_TRACK(index).current_pair.x >> 2) & 0x7F);
+        }
+        cardResult = mcPortResult[x2_savePort];
+        if (cardResult != 1 && cardResult != 0xFF) {
+            saveSlotTable[index].state = SAVE_SLOT_NONE;
+        }
+        x2_saveSlotDrawDetail(x, y, index);
+        x2_fontObjResetOpacity();
+    }
+}
+
+void x2_saveUiOptionDraw(void) {
+    x2_saveOptionItemDraw(saveUiOptionItem, 0xA5, 0xCE);
+}
+
+extern unsigned char x2_saveScreenZoomText[];
+extern void (*x2_saveUiDrawTable[])(void);
+
+/* Draws the save screen: the header text and progress panel, the 64 fading background rows, the four option
+ * labels chosen by saveIsLoad, the slot list, an optional page hook from saveUiDrawTable, the text panel sized from the
+ * character count of saveHeaderText, and the lower status line. */
+void x2_saveScreenDraw(void) {
+    int row;
+    u64 alpha;
+    int pixel_x;
+    int text_width;
+    int chars;
+
+    x2_fontObjResetAndBuild();
+    x2_saveProgressDraw();
+    x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
+    x2_fontObjSetColor(0x3F80000080381A1AULL);
+    row = 0;
+    alpha = 0;
+    do {
+        x2_fontObjSetAlpha(alpha++);
+        pixel_x = row << 3;
+        row += 1;
+        x2_menuDrawCellSized(0x29, pixel_x, 0x22, 8, 0x10, 5);
+        x2_menuDrawCellSized(0x26, 0x1D2, 0x200 - pixel_x, 0x10, 8, 5);
+    } while (row < 0x40);
+    x2_menuDrawCell(x2_saveIsLoad ? 0x28B : 0x292, 0x14F, 0xD, 1);
+    x2_menuDrawCell(x2_saveIsLoad ? 0x28E : 0x280, 0x172, 0xD, 1);
+    x2_menuDrawCell(x2_saveIsLoad ? 0x280 : 0x295, 0x195, 0xD, 1);
+    x2_menuDrawCell(x2_saveIsLoad ? 0x283 : 0x284, 0x1B8, 0xD, 1);
+    x2_saveSlotListDraw();
+    x2_xglFontFlush();
+    x2_fontObjResetAndBuild();
+    x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
+    if (x2_saveUiDrawTable[x2_saveUiMode] != 0) {
+        x2_saveUiDrawTable[x2_saveUiMode]();
+        x2_xglFontFlush();
+        x2_fontObjResetAndBuild();
+        x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+        x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
+    }
+    chars = x2_eucStrLength(saveHeaderText) >> 1;
+    text_width = (chars << 4) - chars;
+    x2_panelDrawNineSlice(x2_menuPanelFrame, 4, 8, text_width + 0x22, 0x25);
+    x2_menuDrawShortOutlineFrame(8, 0xD, text_width + 0x1A, 0x1B);
+    x2_textDrawSegment(0, 0, x2_saveOptionZoomText, 0);
+    x2_textDrawSegment(0x14, 0x10, saveHeaderText, 0);
+    x2_fontTrackEase(&saveMessagePanelTrack);
+    if (x2_saveMessageState != 0) {
+        x2_menuDrawKindIcon(0x1A0, 0x17E - saveMessagePanelTrack.current_pair.y, 3);
+        x2_menuDrawKindIcon(0x1B0, 0x17E - saveMessagePanelTrack.current_pair.y, 0);
+        x2_textDrawSegment(0x1C0, 0x17E - saveMessagePanelTrack.current_pair.y, x2_menuMainTxdEntry(0xE3), 0);
+    }
+    x2_fontObjSetColorRgba(0x10, 0x10, 0x10, 0x40);
+    x2_menuDrawCellSized(0x33, 0, 0x198 - saveMessagePanelTrack.current_pair.y, 0x200,
+                      saveMessagePanelTrack.current_pair.y + 0x1D, 0x104);
+    x2_menuDrawBorder(-0x10, 0x198 - saveMessagePanelTrack.current_pair.y, 0x220,
+                   saveMessagePanelTrack.current_pair.y + 0x1D, 0x3F80000040381A1AULL);
+    x2_fontObjResetColor();
+    x2_xglFontFlush();
+    x2_grSetScissor(0, 0x199 - saveMessagePanelTrack.current_pair.y, 0x1FF, 0x1B2);
+    x2_msgRangeDraw(saveMessageRange, 0x18, 0x19C - saveMessagePanelTrack.current_pair.y);
+    x2_xglFontFlush();
+    x2_grResetScissor();
+}
+
+void x2_saveScreenDrawCallback(void) {
+    x2_saveScreenDraw();
+}
+
+#include "main/pad.h"
+#include "main/xgl_dma.h"
+
+extern signed char x2_saveOptionPromptFlag;
+extern ListCursor saveOptionItemCursor[]; /* = saveUiOptionItem.sub, a label of its own at 0x6ABF9C */
+
+int x2_savePortSelectUpdate(void) {
+    signed char optionFlag;
+
+    switch (x2_saveUiState) {
+    case 0:
+        if (x2_saveMessageState != 0) {
+            if (x2_saveMessageState >= 2) {
+                if (x2_padCirclePressedAlone() || x2_padCrossPressedAlone()) {
+                    x2_saveMessageState = 1;
+                    if (saveMessageRange[0].text != x2_menuMainTxdEntry(x2_saveIsLoad + 531)) {
+                        x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 531));
+                    }
+                    x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+                } else if (saveCursor.list.cursor < 2) {
+                    if (mcPortResult[saveCursor.list.cursor] == 1) {
+                        x2_saveMessageState = 1;
+                        if (saveMessageRange[0].text != x2_menuMainTxdEntry(x2_saveIsLoad + 531)) {
+                            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 531));
+                        }
+                    }
+                }
+                break;
+            }
+            x2_saveMessageState = 0;
+            break;
+        }
+        if (x2_PadData[0].directionRepeated & PAD_UP) {
+            x2_cursorBufferMoveBy(&saveCursor.list, -1);
+        }
+        if (x2_PadData[0].directionRepeated & PAD_DOWN) {
+            x2_cursorBufferMoveBy(&saveCursor.list, 1);
+        }
+        if (x2_padCrossPressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+            optionFlag = x2_saveOptionPromptFlag;
+            if (optionFlag != 0) {
+                x2_saveItemInit(saveUiOptionItem, 1, x2_menuMainTxdEntry(525));
+                x2_saveUiState = 30;
+                break;
+            }
+            return 1;
+        }
+        if (!x2_padCirclePressedAlone()) {
+            break;
+        }
+        if (x2_saveMessageState != 0) {
+            break;
+        }
+        if (saveCursor.list.cursor == 2) {
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            optionFlag = x2_saveOptionPromptFlag;
+            if (optionFlag != 0) {
+                x2_saveItemInit(saveUiOptionItem, 1, x2_menuMainTxdEntry(525));
+                x2_saveUiState = 30;
+                break;
+            }
+            return 1;
+        }
+        if (mcPortResult[saveCursor.list.cursor] == 1 || mcPortResult[saveCursor.list.cursor] == 2) {
+            if (mcPortResult[saveCursor.list.cursor] == 2) {
+                if (x2_saveIsLoad != 0) {
+                    x2_saveMessageSetChoice(x2_menuMainTxdEntry(553), saveCursor.list.cursor);
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(553));
+                    x2_saveMessageState = 2;
+                    x2_seVoiceStartDefault(SAVE_SE_DENY);
+                    break;
+                }
+                x2_saveMessageSetChoice(x2_menuMainTxdEntry(546), saveCursor.list.cursor);
+                x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(546));
+                x2_saveUiState = 17;
+                x2_saveItemInit(saveUiOptionItem, 1, x2_menuMainTxdEntry(523));
+            } else {
+                x2_savePort = saveCursor.list.cursor;
+                x2_saveUiSetMode(2);
+            }
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            break;
+        }
+        if (saveCursor.list.cursor < 2) {
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(543), saveCursor.list.cursor);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(543));
+        } else {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(565));
+        }
+        x2_seVoiceStartDefault(SAVE_SE_DENY);
+        x2_saveMessageState = 2;
+        break;
+    case 0x11:
+        if (x2_PadData[0].directionRepeated & PAD_UP) {
+            x2_cursorBufferMoveBy(saveOptionItemCursor, -1);
+        }
+        if (x2_PadData[0].directionRepeated & PAD_DOWN) {
+            x2_cursorBufferMoveBy(saveOptionItemCursor, 1);
+        }
+        if (mcPortResult[saveCursor.list.cursor] != 2) {
+            x2_saveMessageState = 2;
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(543), saveCursor.list.cursor);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(543));
+            x2_saveUiState = 0;
+            x2_saveOptionItemFadeOut(saveUiOptionItem);
+            break;
+        }
+        if (x2_padCrossPressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 531));
+            x2_saveUiState = 0;
+            x2_saveOptionItemFadeOut(saveUiOptionItem);
+            break;
+        }
+        if (!x2_padCirclePressedAlone()) {
+            break;
+        }
+        x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+        if (x2_saveItemGetValue(saveUiOptionItem) == 0) {
+            x2_xglMcRequest(saveCursor.list.cursor, MC_REQ_FORMAT, 0, saveCardRequestResult);
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(539), saveCursor.list.cursor);
+            x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 40);
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(539));
+            x2_saveUiState = 0x12;
+            x2_saveCardBusy = 1;
+        } else {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 531));
+            x2_saveUiState = 0;
+        }
+        x2_saveOptionItemFadeOut(saveUiOptionItem);
+        break;
+    case 0x12:
+        if (mcPortResult[saveCursor.list.cursor] != 0xFF) {
+            x2_saveUiState = 0;
+            if (mcPortResult[saveCursor.list.cursor] == 2) {
+                do {
+                    *(int *)mcPortResult = x2_xglMcMain();
+                } while (mcPortResult[saveCursor.list.cursor] == 2);
+            }
+            if (mcPortResult[saveCursor.list.cursor] == 1) {
+                x2_savePort = saveCursor.list.cursor;
+                x2_saveUiSetMode(2);
+                x2_saveCardBusy = 0;
+            } else {
+                x2_saveMessageSetChoice(x2_menuMainTxdEntry(541), saveCursor.list.cursor);
+                x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(541));
+                x2_saveMessageState = 2;
+                x2_saveCardBusy = 0;
+            }
+        }
+        break;
+    case 0x1E:
+        if (x2_PadData[0].directionRepeated & PAD_UP) {
+            x2_cursorBufferMoveBy(saveOptionItemCursor, -1);
+        }
+        if (x2_PadData[0].directionRepeated & PAD_DOWN) {
+            x2_cursorBufferMoveBy(saveOptionItemCursor, 1);
+        }
+        if (x2_padCrossPressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+            x2_saveUiState = 0;
+            x2_saveOptionItemFadeOut(saveUiOptionItem);
+            break;
+        }
+        if (!x2_padCirclePressedAlone()) {
+            break;
+        }
+        x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+        if (x2_saveItemGetValue(saveUiOptionItem) == 0) {
+            return 1;
+        }
+        x2_saveUiState = 0;
+        x2_saveOptionItemFadeOut(saveUiOptionItem);
+        break;
+    default: break;
+    }
+    return 0;
+}
+
+void x2_saveSlotFromData(int slot, unsigned char *data) {
+    JpegDecodeControl decode;
+    unsigned char *src;
+    int i;
+
+    memset(&decode, 0, sizeof(decode));
+    decode.source = data + 372;
+    /* The decoded thumbnail is written at the start of the slot record. */
+    decode.destination = (unsigned char *)(saveSlotTable + slot);
+    x2_xglJpegDecode(&decode);
+    i = 0;
+    src = data + 20696;
+    saveSlotTable[slot].member_id = data[20694];
+    saveSlotTable[slot].level = data[20695];
+    for (; i < 7; i++) {
+        saveSlotTable[slot].row_value[i] = *src;
+        src += 2;
+    }
+    (saveSlotTable + slot)->play_time = x2_xglClockDayTime2UInt((XglClock *)(data + 104));
+    (saveSlotTable + slot)->flag = data[20710];
+    x2_saveSlotSetTexts(slot, *(int *)(data + 11928));
+}
+
+enum {
+    SAVE_IMAGE_MARKER = 0xC8,
+    SAVE_IMAGE_SIZE = 0x5160,
+};
+
+/* Slot request handler: -2 sets saveUiState to 0x12, -1 returns saveCursor.list.cursor + 1, -3 writes state 0 to record
+ * slot - 1 = -4, four records before the table (an original bug: no real record is cleared). For slots 1..20 the image
+ * in data is checked: a matching checksum and marker load the record (state 2, then saveSlotFromData), anything else
+ * sets state 4. Returns slot + 1, or -1 when nothing ran. */
+int x2_saveSlotScanCallback(int slot, unsigned char *data) {
+    unsigned long long computed_checksum;
+    int result;
+
+    result = -1;
+    switch (slot) {
+    case -1: result = saveCursor.list.cursor + 1; break;
+    case -2: x2_saveUiState = 0x12; break;
+    case -3: (saveSlotTable + (slot - 1))->state = SAVE_SLOT_NONE; break;
+    default:
+        if ((unsigned int)(slot - 1) < SAVE_SLOT_COUNT) {
+            x2_saveChecksum((struct x2_SaveData *)data, &computed_checksum);
+            if (((struct x2_SaveData *)data)->checksum == computed_checksum &&
+                ((struct x2_SaveData *)data)->version == SAVE_IMAGE_MARKER) {
+                (saveSlotTable + (slot - 1))->state = SAVE_SLOT_LOADED;
+                x2_saveSlotFromData(slot - 1, data);
+                memset(data, 0, SAVE_IMAGE_SIZE);
+            } else {
+                (saveSlotTable + (slot - 1))->state = SAVE_SLOT_BAD;
+            }
+            result = slot + 1;
+        }
+        break;
+    }
+    return result;
+}
+
+extern int saveSlotListTrackTargetX[];
+extern int saveSlotListTrackTargetY[];
+extern int x2_saveCardFreeSpace;
+extern int x2_saveMessageTimer;
+
+int x2_saveSlotListUpdate(void) {
+    McRequestParam request;
+    short cardResult;
+    int slotState;
+
+    cardResult = mcPortResult[x2_savePort];
+    if (cardResult != 1 && cardResult != 0xFF) {
+        saveSlotListTrackTargetX[0] = 0x200;
+        x2_saveModePendingFlag = 1;
+        x2_saveUiSetMode(0);
+        if (x2_saveUiState == 0x11) {
+            x2_xglMcReset();
+        }
+        x2_saveCardBusy = 0;
+        x2_saveSlotsDeactivateAll();
+    }
+    if (x2_saveMessageState == 0) {
+        if (x2_PadData[0].directionRepeated & PAD_UP) {
+            x2_cursorBufferMoveBy(&saveCursor.list, -1);
+        } else if (x2_PadData[0].directionRepeated & PAD_DOWN) {
+            x2_cursorBufferMoveBy(&saveCursor.list, 1);
+        } else if (x2_PadData[0].directionRepeated & PAD_L1) {
+            x2_cursorBufferMoveBy(&saveCursor.list, -3);
+            if ((signed char)((signed char)x2_saveListScroll - 3) < 0) {
+                x2_saveListScroll = 0;
+            } else {
+                x2_saveListScroll = (signed char)x2_saveListScroll - 3;
+            }
+        } else if (x2_PadData[0].directionRepeated & PAD_R1) {
+            x2_cursorBufferMoveBy(&saveCursor.list, 3);
+            x2_saveListScroll = (signed char)x2_saveListScroll + 3;
+            if ((signed char)x2_saveListScroll >= 0x11) {
+                x2_saveListScroll = 0x11;
+            }
+        }
+        if (saveCursor.list.cursor != saveCursor.list.previous_cursor) {
+            x2_saveSlotRowsLayout();
+            while (saveCursor.list.cursor < (signed char)x2_saveListScroll) {
+                x2_saveListScroll = (signed char)x2_saveListScroll - 1;
+            }
+            while ((signed char)x2_saveListScroll + 2 < saveCursor.list.cursor) {
+                x2_saveListScroll = (signed char)x2_saveListScroll + 1;
+            }
+            saveSlotListTrackTargetY[0] = -(signed char)x2_saveListScroll * 0x73;
+        }
+    }
+    if (x2_saveMessageTimer != 0) {
+        x2_saveMessageTimer = x2_saveMessageTimer - 1;
+        if (x2_saveMessageTimer == 0) {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 0x215));
+            x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0);
+            x2_saveMessageTimer = 0;
+        }
+    }
+    switch (x2_saveUiState) {
+    case 10:
+        if (x2_padCirclePressedAlone() != 0 || x2_padCrossPressedAlone() != 0) {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(x2_saveIsLoad + 0x215));
+            x2_saveUiState = 0;
+            x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0);
+            x2_saveMessageState = 0;
+        }
+        break;
+    case 0:
+        if (x2_padCrossPressedAlone() != 0) {
+            saveSlotListTrackTargetX[0] = 0x200;
+            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+            x2_saveUiSetMode(0);
+        } else if (x2_padCirclePressedAlone() != 0) {
+            if (x2_saveIsLoad != 0 && saveSlotTable[saveCursor.list.cursor].state != SAVE_SLOT_LOADED) {
+                x2_seVoiceStartDefault(SAVE_SE_DENY);
+            } else {
+                slotState = saveSlotTable[saveCursor.list.cursor].state;
+                if (slotState >= 4) {
+                    x2_seVoiceStartDefault(SAVE_SE_DENY);
+                } else if (x2_saveIsLoad != 0 || slotState != SAVE_SLOT_EMPTY || x2_saveCardFreeSpace >= 0x22) {
+                    x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+                    x2_saveUiSetMode(3);
+                } else {
+                    x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x223), x2_savePort);
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x223));
+                    x2_saveUiState = 0xA;
+                    x2_saveMessageState = 2;
+                    x2_seVoiceStartDefault(SAVE_SE_DENY);
+                    x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0x28);
+                }
+            }
+        }
+        break;
+    case 16:
+        request.file = -1;
+        request.callback = x2_saveSlotScanCallback;
+        request.data = saveScanBuffer;
+        request.size = SAVE_IMAGE_SIZE;
+        x2_xglMcRequest(x2_savePort, MC_REQ_LIST, &request, saveCardRequestResult);
+        x2_saveUiState = 0x11;
+        x2_saveSlotsActivateAll();
+        x2_saveMessageTimer = 0;
+        x2_saveCardBusy = 1;
+        break;
+    case 18:
+        x2_xglMcRequest(x2_savePort, MC_REQ_FREE_SPACE, 0, &x2_saveCardFreeSpace);
+        x2_saveUiState = 0x13;
+        x2_saveCardBusy = 1;
+        x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x220), x2_savePort);
+        if (saveMessageRange[0].text != x2_menuMainTxdEntry(0x220)) {
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x220));
+            x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0x28);
+        }
+        x2_saveMessageTimer = 0;
+        break;
+    case 19:
+        if (mcPortResult[x2_savePort] == 0xFF) {
+            break;
+        }
+        x2_saveUiState = 0x14;
+        break;
+    case 20:
+        x2_saveUiState = 0;
+        x2_saveSlotsPendingToEmpty();
+        x2_saveCardBusy = 0;
+        x2_saveMessageTimer = 0x1E;
+        break;
+    }
+    return 0;
+}
+
+extern unsigned char saveOptionItemFlag[];
+
+int x2_saveSlotTransferUpdate(void) {
+    McRequestParam entry_block; /* MC_REQ_CREATE: the file number and the save image (McCreateData) */
+    XglClock clock;
+    McRequestParam request;
+    signed char scrollRow;
+    signed char slotIndex;
+    SaveItem *item;
+    int cardResult;
+    int cardState;
+    int result;
+    int slot;
+    SaveThumbnail *source;
+    SaveThumbnail *dest;
+
+    result = 0;
+    cardState = mcPortResult[x2_savePort];
+    if (cardState != 1 && cardState != 0xFF) {
+        scrollRow = ((SaveUiScrollView *)&x2_saveListScroll)->scroll;
+        saveSlotListTrack.target_pair.y = -scrollRow * 115;
+        saveSlotListTrack.target_pair.x = 0;
+        ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = 12;
+        saveSlotListTrack.target_pair.x = 512;
+        if (x2_saveCardBusy != 0) {
+            x2_saveCardBusy = 0;
+            x2_saveUiSetMode(4);
+        } else {
+            x2_saveModePendingFlag = 1;
+            x2_saveUiSetMode(0);
+        }
+        if (saveUiOptionItem[0].flag != 0) {
+            x2_saveOptionItemFadeOut(saveUiOptionItem);
+            saveUiOptionItem[0].flag = 0;
+        }
+        x2_saveProgressFrame = 0;
+        x2_saveProgressTotal = 0;
+        x2_saveSlotsDeactivateAll();
+    }
+
+    switch (x2_saveUiState) {
+    case 0:
+        if (x2_PadData[0].directionRepeated & PAD_UP) {
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, -1);
+        }
+        if (x2_PadData[0].directionRepeated & PAD_DOWN) {
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, 1);
+        }
+        if (x2_padCrossPressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+            x2_saveUiSetMode(2);
+            x2_saveOptionItemFadeOut(saveUiOptionItem);
+            saveUiOptionItem[0].flag = 0;
+            break;
+        }
+        if (x2_padCirclePressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            item = saveUiOptionItem;
+            x2_saveOptionItemFadeOut(item);
+            if (x2_saveItemGetValue(item) == 0) {
+                x2_saveSlotIndex = saveCursor.list.cursor;
+                if (x2_saveIsLoad == 0) {
+                    signed char cursorSlot = saveCursor.list.cursor;
+                    entry_block.file = cursorSlot + 1;
+                    entry_block.data = cardDataBuffer;
+                    dest = &x2_SaveData.thumbnail;
+                    source = saveThumbnailBuffer;
+                    *dest = *source;
+                    x2_saveWriteImage();
+                    clock = x2_SaveData.playTime;
+                    x2_PartyTimeDispChange(&clock);
+                    x2_xglMcSetEntryNumbers(entry_block.data, entry_block.file, &clock);
+                    x2_xglMcRequest(x2_savePort, MC_REQ_CREATE, &entry_block, saveCardRequestResult);
+                    x2_saveUiState = 16;
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(549));
+                    x2_saveCardBusy = 1;
+                    x2_saveProgressFrame = 0;
+                    x2_saveProgressTotal = 0;
+                    break;
+                }
+                slotIndex = saveCursor.list.cursor;
+                request.data = &x2_SaveData;
+                request.file = slotIndex + 1;
+                request.size = SAVE_IMAGE_SIZE;
+                slot = x2_savePort;
+                x2_xglMcRequest(slot, MC_REQ_LOAD, &request, saveCardRequestResult);
+                x2_saveUiState = 20;
+                x2_saveCardBusy = 1;
+                x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(557));
+                break;
+            }
+            x2_saveUiSetMode(2);
+            item->flag = 0;
+        }
+        break;
+    case 16:
+        if (mcPortResult[x2_savePort] != 0xFF) {
+            x2_saveUiState = 17;
+        } else {
+            x2_saveProgressTotal = 73 * (saveCardRequestResult[0] + 1);
+            break;
+        }
+        /* fall through */
+    case 17:
+        slot = x2_savePort;
+        cardResult = mcPortResult[slot];
+        if (cardResult == 1) {
+            request.file = x2_saveSlotIndex + 1;
+            request.data = &x2_SaveData;
+            request.size = SAVE_IMAGE_SIZE;
+            x2_xglMcRequest(slot, MC_REQ_SAVE, &request, saveCardRequestResult);
+            x2_saveUiState = 18;
+            break;
+        }
+        scrollRow = x2_saveListScroll;
+        saveSlotListTrack.target_pair.y = -scrollRow * 115;
+        saveSlotListTrack.target_pair.x = 0;
+        ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = 12;
+        x2_saveCardBusy = 0;
+        saveSlotListTrack.target_pair.x = 512;
+        x2_saveUiSetMode(4);
+        if (saveUiOptionItem[0].flag != 0) {
+            x2_saveOptionItemFadeOut(saveUiOptionItem);
+            saveUiOptionItem[0].flag = 0;
+        }
+        x2_saveProgressFrame = 0;
+        x2_saveProgressTotal = 0;
+        x2_saveSlotsDeactivateAll();
+        break;
+    case 18:
+        if (mcPortResult[x2_savePort] != 0xFF) {
+            x2_saveUiState = 100;
+        }
+        break;
+    case 20:
+        if (mcPortResult[x2_savePort] != 0xFF) {
+            saveOptionItemFlag[0] = 0;
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(558));
+            x2_saveCardBusy = 0;
+            result = 2;
+        }
+        break;
+    default:
+        if (x2_saveUiState >= 130) {
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            x2_saveSlotFromData(x2_saveSlotIndex, (unsigned char *)&x2_SaveData);
+            saveSlotTable[x2_saveSlotIndex].state = SAVE_SLOT_LOADED;
+            x2_saveUiSetMode(2);
+            saveOptionItemFlag[0] = 0;
+            x2_saveCardBusy = 0;
+            x2_saveProgressFrame = 0;
+            x2_saveProgressTotal = 0;
+        } else {
+            x2_saveUiState = x2_saveUiState + 1;
+        }
+        break;
+    }
+    return result;
+}
+
+int x2_saveUiPollButtons(void) {
+    x2_saveMessageState = 1;
+    if ((x2_padCirclePressedAlone() != 0) || (x2_padCrossPressedAlone() != 0)) {
+        x2_saveMessageState = 0;
+        x2_saveUiSetMode(0);
+    }
+    return 0;
+}
+
+/* Partial views of the JPEG encoder parameter block (32 bytes, cleared by memset) and of the render state. */
+
+extern unsigned long long x2_saveThumbnailDma[24];
+void SyncDCache(void *start, void *end);
+int sceGsSyncPath(int mode, int timeout);
+
+enum {
+    SAVE_JPEG_FALLBACK_QUALITY = 10,
+};
+
+/* Encodes an 88x77 thumbnail from (0x3800, 8) into output_buffer with luma and Cb quality from quality (the
+ * fallback when it is not positive) and Cr quality 0. The DMA packet saveThumbnailDma takes the BITBLTBUF
+ * word from sRender.draw_buffer_base before the sync and transfer. Returns the encoded size. */
+unsigned int x2_saveThumbnailEncode(int quality, void *output_buffer) {
+    JpegEncodeRequest params;
+    unsigned long long bitbltWord;
+
+    bitbltWord = 0x24020000 | (x2_sRender.draw_buffer_base << 5);
+    x2_saveThumbnailDma[10] = bitbltWord | (0xC800ULL << 19);
+    x2_saveThumbnailDma[8] = 0x801C0;
+    SyncDCache(x2_saveThumbnailDma, x2_saveThumbnailDma + 24);
+    sceGsSyncPath(0, 0);
+    x2_xglDmaDirectNormal(2, (u32)x2_saveThumbnailDma, 12);
+    sceGsSyncPath(0, 0);
+
+    memset(&params, 0, sizeof(params));
+    params.outputBuffer = output_buffer;
+    params.frameBufferBase = 0x3800;
+    params.frameBufferWidth = 8;
+    params.width = 88;
+    params.height = 77;
+    params.originX = 0;
+    params.originY = 0;
+    if (quality <= 0) {
+        params.luminanceQuality = SAVE_JPEG_FALLBACK_QUALITY;
+        params.chrominanceQuality = SAVE_JPEG_FALLBACK_QUALITY;
+    } else {
+        params.luminanceQuality = quality;
+        params.chrominanceQuality = quality;
+    }
+    params.samplingMode = JPEG_SAMPLING_444;
+    x2_xglJpegEncode(&params);
+    return params.outputSize;
+}
+
+extern int (*x2_saveUiUpdateTable[])(void);
+const char x2_cardDataFileName[16] = "carddata.bin";
+const char x2_saveTextTxdPath[24] = "yosikawa\\Location.txd";
+void sceGsSyncV(int arg);
+
+int x2_MenuFileMain(int entryMode) {
+    unsigned char mode;
+    int handlerResult;
+    int (*handler)(void);
+    int jpegQuality;
+    int encodedSize;
+    int i;
+
+    mode = entryMode & 0xFF;
+    handlerResult = 0;
+    if (mode == 0) {
+        XglRenderState *frame = &x2_sRender;
+
+        if (*(int *)((char *)frame + 0x50) != 0) {
+            return 1;
+        }
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglSleep();
+        x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
+        x2_pxySkipOverlayDraw();
+    }
+
+    x2_gameWork.control |= 0x04000000;
+    x2_ClearEnv.value.color_r = 0;
+    x2_ClearEnv.value.color_g = 0;
+    x2_ClearEnv.value.color_b = 0;
+    x2_ClearEnv.value.color_a = 0;
+    x2_xglRenderClearFrame();
+    if (mode != 0) {
+        x2_xglCdArenaOpen((void *)0x01000000, 0x200000);
+    } else {
+        x2_xglCdArenaOpen(0, 0x200000);
+    }
+    x2_xglCdBufferAlloc(0x40800);
+    saveScanBuffer = x2_xglCdSectorAlloc(0x7160);
+    saveSlotTable = x2_xglCdSectorAlloc(0x97680);
+    memset(saveSlotTable, 0, 0x97680);
+    cardDataBuffer = x2_xglCdSectorAlloc(0x42000);
+    saveThumbnailBuffer = x2_xglCdSectorAlloc(0x7900);
+    saveTextTable = x2_xglCdSectorAlloc(0x800);
+    if (mode >= 2) {
+        mode = 1;
+    }
+    if (mode == 0 && x2_gameWork.mapId == 0x1B91) {
+        x2_saveOptionPromptFlag = 1;
+    } else {
+        x2_saveOptionPromptFlag = 0;
+    }
+    x2_saveUiInit(mode);
+    if (mode == 0) {
+        x2_seVoiceStartDefault(0x2000001);
+    }
+    x2_fontObjLoadTexture(0);
+    x2_fontObjLoadTexture(3);
+    x2_bgLayerLoadAll();
+    if (mode == 0) {
+        memset(saveThumbnailBuffer, 0, 0x7900);
+        jpegQuality = 100;
+        do {
+            encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
+            jpegQuality -= 25;
+        } while (encodedSize >= 0x1001);
+    }
+    if (mode == 0) {
+        do {
+            sceGsSyncV(0);
+            x2_grFillFrame();
+            x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
+            x2_xglTickAdvance();
+            x2_xglSleep();
+        } while (x2_xglCdGetServicePending() != 0);
+    }
+
+    x2_xglTickAdvance();
+    x2_xglSleep();
+    x2_xglTickAdvance();
+    x2_xglSleep();
+    x2_xglCdReadFile(x2_cardDataFileName, cardDataBuffer, 1, CD_NOTIFY_CURRENT);
+    x2_xglCdReadFile(x2_saveTextTxdPath, saveTextTable, 1, CD_NOTIFY_CURRENT);
+    x2_xglCdWaitIdle();
+    x2_fontObjLoadTexture(6);
+    x2_bgLayerCameraSetup();
+    x2_pxyTickScaleDoubleOverride(1);
+    while (x2_xglCdServiceIfPending() != 0) {
+        *(int *)mcPortResult = x2_xglMcMain();
+        x2_pxyRequestOverlayPass();
+        x2_XenoActorSetFlagAll(2);
+        x2_bgLayerClearFlags(0);
+        x2_bgLayerClearFlags(1);
+        x2_bgLayerClearFlags(2);
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+    }
+    for (;;) {
+        *(int *)mcPortResult = x2_xglMcMain();
+        if (handlerResult != 0) {
+            break;
+        }
+        handler = x2_saveUiUpdateTable[x2_saveUiMode];
+        if (handler != 0) {
+            handlerResult = handler();
+        }
+        x2_XenoActorSetFlagAll(2);
+        x2_bgLayerClearAllFlags();
+        x2_xglCallbackQueueAdd(x2_saveScreenDrawCallback);
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+    }
+
+    x2_bgLayerResetState();
+    x2_bgLayerRelease();
+    x2_xglCdBufferClear();
+    x2_xglCdArenaClose();
+    if ((x2_gameWork.control & 0x10000000) == 0) {
+        x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
+        for (i = 0; i < 16; i++) {
+            sceGsSyncV(0);
+            x2_grFillFrame();
+            x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
+            x2_xglTickAdvance();
+            x2_xglSleep();
+        }
+        x2_xglTickAdvance();
+        x2_xglSleep();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+        x2_xglSleep();
+        x2_fadeReset();
+        x2_fadeStartIn(0x1E);
+    }
+    x2_gameWork.control &= 0xFBFFFFFF;
+    x2_xglPadSetRepeat(0, PAD_L1 | PAD_R1 | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, 8, 1);
+    x2_pxyTickScaleDoubleOverride(0);
+    if (mode != 0) {
+        if (handlerResult == 1) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void x2_configScreenStateReset(void) {
+    saveTextMaxima[0] =
+        (mcPortResult[0] = 0, configNoticePending = 0, configCardNoticeResults[0] = 0, configNoticeShown = 0);
+    configCardNoticeTimer = 0;
+    do {
+        mcPortResult[1] = 0;
+        configState = CONFIG_STATE_BROWSE;
+    } while (0);
+    do {
+        configCardNoticeResults[1] = 0;
+        configCursor = 0;
+    } while (0);
+    do {
+        saveTextMaxima[5] = 0;
+        saveTextMaxima[4] = 0;
+        saveTextMaxima[3] = 0;
+        saveTextMaxima[2] = 0;
+    } while (0);
+    saveTextMaxima[1] = 0;
+    configOldDataKind = 0;
+    configFadeStep = 0;
+}
+
+const char x2_configScreenTitleText[16] = "  Configuration";
+const char x2_configStyleText[72] = "$init;$bg2;$shadow+1,+3,000000;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;";
+const char x2_configZoomText[24] = "$zoom13;";
+
+/* JP: メインメニュー / ロボメニュー / セーブ（Ｒ２でロード / てくすちゃ / バトルウィン / バトル選択 / アナライズ
+ * EN: Main menu / Robot menu / Save (R2 to load / Texture / Battle win(dow) / Battle select / Analyze */
+const char x2_testUiItemNameText[120] = "\xa5"
+                                     "\xe1"
+                                     "\xa5"
+                                     "\xa4"
+                                     "\xa5"
+                                     "\xf3"
+                                     "\xa5"
+                                     "\xe1"
+                                     "\xa5"
+                                     "\xcb"
+                                     "\xa5"
+                                     "\xe5"
+                                     "\xa1"
+                                     "\xbc"
+                                     "\x00"
+                                     "\x00"
+                                     "\xa5"
+                                     "\xed"
+                                     "\xa5"
+                                     "\xdc"
+                                     "\xa5"
+                                     "\xe1"
+                                     "\xa5"
+                                     "\xcb"
+                                     "\xa5"
+                                     "\xe5"
+                                     "\xa1"
+                                     "\xbc"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\xa5"
+                                     "\xbb"
+                                     "\xa1"
+                                     "\xbc"
+                                     "\xa5"
+                                     "\xd6"
+                                     "\xa1"
+                                     "\xca"
+                                     "\xa3"
+                                     "\xd2"
+                                     "\xa3"
+                                     "\xb2"
+                                     "\xa4"
+                                     "\xc7"
+                                     "\xa5"
+                                     "\xed"
+                                     "\xa1"
+                                     "\xbc"
+                                     "\xa5"
+                                     "\xc9"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\xa4"
+                                     "\xc6"
+                                     "\xa4"
+                                     "\xaf"
+                                     "\xa4"
+                                     "\xb9"
+                                     "\xa4"
+                                     "\xc1"
+                                     "\xa4"
+                                     "\xe3"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\xa5"
+                                     "\xd0"
+                                     "\xa5"
+                                     "\xc8"
+                                     "\xa5"
+                                     "\xeb"
+                                     "\xa5"
+                                     "\xa6"
+                                     "\xa5"
+                                     "\xa3"
+                                     "\xa5"
+                                     "\xf3"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\xa5"
+                                     "\xd0"
+                                     "\xa5"
+                                     "\xc8"
+                                     "\xa5"
+                                     "\xeb"
+                                     "\xc1"
+                                     "\xaa"
+                                     "\xc2"
+                                     "\xf2"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\x00"
+                                     "\xa5"
+                                     "\xa2"
+                                     "\xa5"
+                                     "\xca"
+                                     "\xa5"
+                                     "\xe9"
+                                     "\xa5"
+                                     "\xa4"
+                                     "\xa5"
+                                     "\xba"
+                                     "";
+
+void x2_configScreenDraw(void) {
+    int y;
+
+    x2_fontObjResetAndBuild();
+    x2_fontObjSetOpacity(0x80 - configFadeStep);
+    x2_panelDrawNineSlice(x2_menuPanelFrame, 0x20, 0x62, 0x1C0, 0xC4);
+    x2_menuDrawShortOutlineFrame(0x24, 0x66, 0x1B8, 0xBC);
+    x2_fontObjSetOpacity(configFadeStep);
+    x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x60);
+    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x56, x2_configScreenTitleText);
+    x2_menuDrawScrollFrame(4);
+    x2_fontObjResetOpacity();
+    x2_textDrawSegment(0, 0, x2_configStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_configZoomText, 0);
+    switch (configState) {
+    case CONFIG_STATE_BROWSE:
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0xCE), 0);
+        y = x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xCF), 0) + 0x14;
+        x2_textDrawSegment(0xA8, y, x2_menuMainTxdEntry(0x208), configCursor == 0);
+        x2_textDrawSegment(0x128, y, x2_menuMainTxdEntry(0x209), configCursor == 1);
+        return;
+    case CONFIG_STATE_CARD_NOTICE:
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(configCardNoticeResults[0] == 2 ? 0xDD : 0xDC), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(configCardNoticeResults[1] == 2 ? 0xDF : 0xDE), 0);
+        return;
+    case CONFIG_STATE_CARD_A_WAIT:
+    case CONFIG_STATE_CARD_B_WAIT:
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0xDA), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xDB), 0);
+        return;
+    case CONFIG_STATE_NOTICE_DONE: x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0x22F), 0); return;
+    case 11: x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0xD1), 0); return;
+    case 18:
+        x2_textDrawLines(0x40, 0x75, x2_menuMainTxdEntry(0xC9), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xE0), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xE1), 0);
+        return;
+    case 17:
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0xCB), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xE0), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xE1), 0);
+        return;
+    case 15:
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0xD7), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xD3), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xD4), 0);
+        return;
+    case 16:
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0xD3), 0);
+        x2_textDrawLines(0x40, -1, x2_menuMainTxdEntry(0xD5), 0);
+        return;
+    case CONFIG_STATE_CARD_ERROR:
+        x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x22F), x2_savePort);
+        x2_textDrawLines(0x40, 0x76, x2_menuMainTxdEntry(0x22F), 0);
+        return;
+    case CONFIG_STATE_ITEM:
+        x2_saveOptionItemDraw(saveUiOptionItem, 0xA5, 0x100);
+        /* fall through */
+    case CONFIG_STATE_LIST:
+        x2_textDrawSegment(0, 0, x2_configZoomText, 0);
+        x2_textDrawSegment(0x69, 0xAC, x2_menuMainTxdEntry(0x15A), configCursor == 0);
+        x2_textDrawSegment(0x69, 0xC0, x2_menuMainTxdEntry(0x158), configCursor == 1);
+        x2_textDrawSegment(0x69, 0xD4, x2_menuMainTxdEntry(0x15D), configCursor == 2);
+        x2_textDrawSegment(0x10D, 0xAC, x2_menuMainTxdEntry(x2_SaveData.caption_all != 0 ? 0x16E : 0x16D), configCursor == 0);
+        x2_textDrawSegment(0x10D, 0xC0, x2_menuMainTxdEntry(x2_SaveData.soundMode + 0x165), configCursor == 1);
+        x2_textDrawSegment(0x10D, 0xD4, x2_menuMainTxdEntry(x2_SaveData.dolby_digital + 0x16B), configCursor == 2);
+        x2_msgRangeDrawRevealed(saveMessageRange, 0x18, 0x188);
+        if (configState == CONFIG_STATE_LIST) {
+            x2_menuDrawKindIcon(0x188, 0x156, 3);
+            x2_textDrawSegment(0x198, 0x156, x2_menuMainTxdEntry(0xE2), 0);
+            x2_menuDrawKindIcon(0x188, 0x16A, 0);
+            x2_textDrawSegment(0x198, 0x16A, x2_menuMainTxdEntry(0xE3), 0);
+        }
+        break;
+    default: break;
+    }
+}
+
+void x2_oldDataMaximaRaise(unsigned char *entry) {
+    unsigned char value;
+
+    value = entry[1];
+    if (saveTextMaxima[0] < value) {
+        saveTextMaxima[0] = value;
+    }
+    value = entry[2];
+    if (saveTextMaxima[1] < value) {
+        saveTextMaxima[1] = value;
+    }
+    value = entry[3];
+    if (saveTextMaxima[2] < value) {
+        saveTextMaxima[2] = value;
+    }
+    value = entry[5];
+    if (saveTextMaxima[3] < value) {
+        saveTextMaxima[3] = value;
+    }
+    value = entry[6];
+    if (saveTextMaxima[4] < value) {
+        saveTextMaxima[4] = value;
+    }
+    if (saveTextMaxima[5] < entry[7]) {
+        saveTextMaxima[5] = entry[7];
+    }
+}
+
+int x2_configOldDataCallback(int slot, unsigned char *data) {
+    unsigned char entryResult;
+
+    switch (slot) {
+    case -2:
+        if (configState == 3) {
+            if (mcPortResult[0] == 1 || mcPortResult[0] == 0xFF) {
+                configState = CONFIG_STATE_CARD_B_START;
+                break;
+            }
+        } else {
+            if (mcPortResult[1] == 1 || mcPortResult[1] == 0xFF) {
+                configState = CONFIG_STATE_RESOLVE;
+                break;
+            }
+        }
+        configNoticePending = 0;
+        configState = CONFIG_STATE_CARD_ERROR;
+        break;
+    case -3:
+        configNoticePending = 0;
+        configState = CONFIG_STATE_NOTICE_DONE;
+        break;
+    case 0:
+        if (data[0] == 1) {
+            configNoticePending |= CONFIG_NOTICE_EP1 | CONFIG_NOTICE_FLAG | CONFIG_NOTICE_KINDS;
+            x2_oldDataMaximaRaise(data);
+            configOldDataKind = 2;
+        }
+        break;
+    case 1:
+        entryResult = data[0];
+        if (entryResult == 1) {
+            configNoticePending |= CONFIG_NOTICE_EP1RE | CONFIG_NOTICE_FLAG | CONFIG_NOTICE_KINDS;
+            x2_oldDataMaximaRaise(data);
+            configOldDataKind = entryResult;
+        }
+        break;
+    case 2:
+        if (data[0] == 1) {
+            configNoticePending |= CONFIG_NOTICE_KIND_1;
+        }
+        if (data[0] == 2) {
+            configNoticePending |= CONFIG_NOTICE_KIND_2;
+        }
+        if (data[1] == 0x7F) {
+            configNoticePending |= CONFIG_NOTICE_FLAG;
+        }
+        break;
+    }
+    return 0;
+}
+
+extern short mcPortResultB;
+
+/* One step of the new game configuration screen (configScreenRun): the state byte configState selects the step and
+ * returns 1 only after the cross/circle-with-zero path of the option item. */
+int x2_configScreenUpdate(void) {
+    int result;
+    int cardResult;
+    int nextOption;
+    McRequestParam request;
+
+    result = 0;
+    switch ((signed char)configState) {
+    case CONFIG_STATE_BROWSE:
+        if (x2_padCirclePressedAlone() != 0) {
+            if (configCursor != 0) {
+                x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+                configState = CONFIG_STATE_OPEN_LIST;
+                configCursor = 0;
+                configNoticePending = 0;
+            } else {
+                configState = CONFIG_STATE_CHECK_CARDS;
+                configNoticePending = 0;
+                break;
+            }
+        } else if (x2_PadData[0].directionPressed & (PAD_LEFT | PAD_RIGHT)) {
+            x2_seVoiceStartDefault(SAVE_SE_CURSOR);
+            configCursor ^= 1;
+        }
+        break;
+    case CONFIG_STATE_CHECK_CARDS:
+        if (mcPortResult[0] == 1) {
+            goto startCardCheck;
+        }
+        if (mcPortResult[1] != 1) {
+            configCardNoticeResults[0] = mcPortResult[0];
+            configCardNoticeResults[1] = mcPortResult[1];
+            configState = CONFIG_STATE_CARD_NOTICE;
+            configCardNoticeTimer = 0;
+            x2_seVoiceStartDefault(SAVE_SE_DENY);
+            break;
+        }
+        if (mcPortResult[0] == mcPortResult[1]) {
+        startCardCheck: /* entered from the first test above and from the equal-results test; the original has the card
+                           B start out of line after this block, and every goto-free form (nested if, merged condition,
+                           early break) puts it inline before the block or drops the dead results-equal test */
+        {
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(559), 0);
+            request.file = 0;
+            request.data = saveScanBuffer;
+            request.callback = x2_configOldDataCallback;
+            x2_xglMcRequest(0, MC_REQ_CHECK_OLD, &request, saveCardRequestResult);
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            x2_saveCardBusy = 1;
+            configState = CONFIG_STATE_CARD_A_WAIT;
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(218), 0);
+            x2_saveMessageSetChoice(x2_menuMainTxdEntry(219), 0);
+        }
+        } else {
+            configState = CONFIG_STATE_CARD_B_START;
+            break;
+        }
+        break;
+    case CONFIG_STATE_CARD_A_WAIT:
+        cardResult = mcPortResult[0];
+        if (cardResult != 1 && cardResult != 255) {
+            configState = CONFIG_STATE_CARD_ERROR;
+            configNoticePending = 0;
+        }
+        break;
+    case CONFIG_STATE_CARD_B_WAIT:
+        cardResult = mcPortResultB;
+        if (cardResult != 1 && cardResult != 255) {
+            configState = CONFIG_STATE_CARD_ERROR;
+            configNoticePending = 0;
+        }
+        break;
+    case CONFIG_STATE_CARD_B_START:
+        if (mcPortResult[1] == 255) {
+            do {
+                *(int *)mcPortResult = x2_xglMcMain();
+            } while (mcPortResult[1] == 255);
+        }
+        if ((signed char)configState != CONFIG_STATE_CARD_B_START) {
+            break;
+        }
+        {
+            int value;
+
+            value = mcPortResult[1];
+            if (value == 1) {
+                McRequestParam request;
+
+                x2_saveMessageSetChoice(x2_menuMainTxdEntry(559), 1);
+                request.data = saveScanBuffer;
+                request.callback = x2_configOldDataCallback;
+                request.file = 0;
+                x2_xglMcRequest(1, MC_REQ_CHECK_OLD, &request, saveCardRequestResult);
+                x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+                x2_saveCardBusy = 1;
+                configState = CONFIG_STATE_CARD_B_WAIT;
+                x2_saveMessageSetChoice(x2_menuMainTxdEntry(218), 1);
+                x2_saveMessageSetChoice(x2_menuMainTxdEntry(219), 1);
+            } else {
+                configState = CONFIG_STATE_RESOLVE;
+            }
+        }
+        break;
+    case CONFIG_STATE_NOTICE_DONE:
+        x2_saveCardBusy = 0;
+        if (x2_padCirclePressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            configState = CONFIG_STATE_BROWSE;
+        }
+        break;
+    case CONFIG_STATE_RESOLVE:
+        x2_saveCardBusy = 0;
+        configNoticeShown |= (signed char)configNoticePending & CONFIG_NOTICE_KINDS;
+        configNoticePending = (signed char)configNoticePending & ~CONFIG_NOTICE_KINDS;
+        if ((configNoticeShown & CONFIG_NOTICE_EP_SAVES) != 0 && (configNoticeShown & CONFIG_NOTICE_FLAG) != 0) {
+            configState = CONFIG_STATE_OPEN_LIST;
+            configCursor = 0;
+            break;
+        }
+        if (((signed char)configNoticePending & CONFIG_NOTICE_EP_SAVES) != 0 &&
+            (configNoticeShown & CONFIG_NOTICE_EP_SAVES) != 0 &&
+            (((signed char)configNoticePending & CONFIG_NOTICE_FLAG) == 0 ||
+             (configNoticeShown & CONFIG_NOTICE_FLAG) != 0)) {
+            configState = 17;
+            break;
+        }
+        if (((signed char)configNoticePending & CONFIG_NOTICE_FLAG) != 0 &&
+            (configNoticeShown & CONFIG_NOTICE_FLAG) != 0 &&
+            (((signed char)configNoticePending & CONFIG_NOTICE_EP_SAVES) == 0 ||
+             (configNoticeShown & CONFIG_NOTICE_EP_SAVES) != 0)) {
+            configState = 18;
+            break;
+        }
+        /* fall through */
+    case 19:
+        configNoticePending = (signed char)configNoticePending & ~configNoticeShown;
+        if (mcPortResult[1] == 255) {
+            do {
+                *(int *)mcPortResult = x2_xglMcMain();
+            } while (mcPortResult[1] == 255);
+        }
+        if ((signed char)configState == CONFIG_STATE_RESOLVE || (signed char)configState == 19) {
+            if (((signed char)configNoticePending & CONFIG_NOTICE_EP_SAVES) != 0) {
+                configNoticeShown |= (signed char)configNoticePending & CONFIG_NOTICE_EP_SAVES;
+                configNoticePending = (signed char)configNoticePending & ~CONFIG_NOTICE_EP_SAVES;
+                configState = 15;
+            } else if (((signed char)configNoticePending & CONFIG_NOTICE_FLAG) != 0) {
+                configNoticeShown |= (signed char)configNoticePending & CONFIG_NOTICE_FLAG;
+                configNoticePending = (signed char)configNoticePending & ~CONFIG_NOTICE_FLAG;
+                configState = 16;
+            } else {
+                if (mcPortResult[0] != 1 && mcPortResult[1] != 1) {
+                    configState = CONFIG_STATE_NOTICE_DONE;
+                } else {
+                    configState = 11;
+                }
+            }
+            x2_saveCardBusy = 0;
+        }
+        break;
+    case 15:
+    case 16:
+        if (x2_padCirclePressedAlone() == 0) {
+            break;
+        }
+        x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+        if ((signed char)(configNoticeShown & 7) >= 5) {
+            configCursor = 0;
+            configState = CONFIG_STATE_OPEN_LIST;
+        } else {
+            if (*(signed char *)&configNoticePending == 0) {
+                configState = CONFIG_STATE_BROWSE;
+            } else {
+                configState = 19;
+            }
+        }
+        break;
+    case CONFIG_STATE_CARD_NOTICE:
+    case 11:
+    case CONFIG_STATE_CARD_ERROR:
+    case 17:
+    case 18:
+        if (x2_padCirclePressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            configState = CONFIG_STATE_BROWSE;
+        }
+        break;
+    case CONFIG_STATE_OPEN_LIST: {
+        int nextFade;
+
+        nextFade = configFadeStep + 8;
+        if ((signed char)nextFade < 0) {
+            configFadeStep = -128;
+            x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(382));
+            configState = CONFIG_STATE_LIST;
+            break;
+        }
+        configFadeStep = nextFade;
+    } break;
+    case CONFIG_STATE_CLOSE_LIST:
+        configFadeStep = configFadeStep + 0xF8;
+        if (configFadeStep == 0) {
+            configCursor = 0;
+            configState = CONFIG_STATE_BROWSE;
+        }
+        break;
+    case CONFIG_STATE_LIST:
+        if (x2_padCrossPressedAlone()) {
+            x2_seVoiceStartDefault(SAVE_SE_DENY);
+            configState = CONFIG_STATE_CLOSE_LIST;
+            break;
+        }
+        if (x2_padCirclePressedAlone() != 0) {
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            x2_saveItemInit(saveUiOptionItem, 0, x2_menuMainTxdEntry(214));
+            configState = CONFIG_STATE_ITEM;
+            break;
+        }
+        if (x2_PadData[0].directionPressed & (PAD_UP | PAD_DOWN)) {
+            x2_seVoiceStartDefault(SAVE_SE_CURSOR);
+            if (x2_PadData[0].directionPressed & PAD_UP) {
+                nextOption = (unsigned char)configCursor + 2;
+            } else {
+                nextOption = (unsigned char)configCursor + 1;
+            }
+            configCursor = (signed char)nextOption % 3;
+            switch (configCursor) {
+            case 0: x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(382)); break;
+            case 1: x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(380)); break;
+            case 2:
+                if (x2_SaveData.dolby_digital != 0) {
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(391));
+                } else {
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(385));
+                }
+                break;
+            }
+        } else if (x2_PadData[0].directionPressed & (PAD_LEFT | PAD_RIGHT)) {
+            if (configCursor == 2) {
+                x2_seVoiceStartDefault(SAVE_SE_CURSOR);
+                x2_SaveData.dolby_digital ^= 1;
+                if (x2_SaveData.dolby_digital != 0) {
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(391));
+                } else {
+                    x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(385));
+                }
+            } else if (configCursor == 1) {
+                x2_seVoiceStartDefault(SAVE_SE_CURSOR);
+                if (x2_PadData[0].directionPressed & PAD_LEFT) {
+                    x2_SaveData.soundMode += 2;
+                } else {
+                    x2_SaveData.soundMode += 1;
+                }
+                x2_SaveData.soundMode = x2_SaveData.soundMode % 3;
+                x2_soundStereoSet(x2_SaveData.soundMode != 0);
+            } else {
+                {
+                    int i;
+
+                    i = 0;
+                    do {
+                        if (x2_menuConfigButtonIndexTable[i] == x2_SaveData.caption_all) {
+                            if (x2_PadData[0].directionPressed & PAD_LEFT) {
+                                i--;
+                            } else {
+                                i++;
+                            }
+                            i += 2;
+                            i %= 2;
+                            x2_SaveData.caption_all = x2_menuConfigButtonIndexTable[i];
+                            i = -1;
+                            break;
+                        }
+                        i++;
+                    } while (i < 2);
+                    if (i == 2) {
+                        x2_SaveData.caption_all = 0;
+                    }
+                }
+                x2_seVoiceStartDefault(SAVE_SE_CURSOR);
+            }
+        }
+        break;
+    case CONFIG_STATE_ITEM:
+        if (x2_PadData[0].directionRepeated & PAD_UP) {
+            x2_cursorBufferMoveBy(saveOptionItemCursor, -1);
+        }
+        if (x2_PadData[0].directionRepeated & PAD_DOWN) {
+            x2_cursorBufferMoveBy(saveOptionItemCursor, 1);
+        }
+        if (x2_padCrossPressedAlone() != 0) {
+            SaveItem *item;
+
+            x2_seVoiceStartDefault(SAVE_SE_CANCEL);
+            item = saveUiOptionItem;
+            x2_saveOptionItemFadeOut(item);
+            item->flag = 0;
+            configState = CONFIG_STATE_LIST;
+        } else if (x2_padCirclePressedAlone() != 0) {
+            SaveItem *item;
+
+            x2_seVoiceStartDefault(SAVE_SE_ACCEPT);
+            item = saveUiOptionItem;
+            if (x2_saveItemGetValue(item) == 0) {
+                x2_saveOptionItemFadeOut(item);
+                result = 1;
+            } else {
+                x2_saveOptionItemFadeOut(item);
+                item->flag = 0;
+                configState = CONFIG_STATE_LIST;
+                break;
+            }
+            item->flag = 0;
+        }
+        break;
+    default: break;
+    }
+funcEnd:
+    return result;
+}
+
+/* Six bytes of saveTextMaxima copied to dst; returns the signed byte at configNoticeShown. */
+signed char x2_oldDataMaximaCopy(SaveTextMaximaBytes *dst) {
+    *dst = *(SaveTextMaximaBytes *)saveTextMaxima;
+    return configNoticeShown;
+}
+
+/* mcPortResult: the memory-card result word (configScreenRun stores xglMcMain() there). */
+typedef union SaveMcWord {
+    int result;
+    short half[2];
+} SaveMcWord;
+
+void x2_configScreenRun(void) {
+    int done;
+    int countdown;
+    done = 0;
+    x2_gameWork.control |= 0x04000000;
+    x2_ClearEnv.value.color_r = 0;
+    x2_ClearEnv.value.color_g = 0;
+    x2_ClearEnv.value.color_b = 0;
+    x2_ClearEnv.value.color_a = 0;
+    x2_xglRenderClearFrame();
+    x2_xglCdArenaOpen((void *)0x1000000, 0x200000);
+    saveScanBuffer = x2_xglCdSectorAlloc(0x19000);
+    x2_configScreenStateReset();
+    x2_fontObjLoadTexture(0);
+    x2_fontObjLoadTexture(3);
+    x2_bgLayerLoadAll();
+    x2_xglCdWaitIdle();
+    x2_fontObjLoadTexture(2);
+    x2_bgLayerCameraSetup();
+    x2_pxyTickScaleDoubleOverride(1);
+    while (x2_xglCdServiceIfPending() != 0) {
+        ((SaveMcWord *)mcPortResult)->result = x2_xglMcMain();
+        x2_pxyRequestOverlayPass();
+        x2_XenoActorSetFlagAll(2);
+        x2_bgLayerClearFlags(0);
+        x2_bgLayerClearFlags(1);
+        x2_bgLayerClearFlags(2);
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+    }
+    x2_menuResetState(saveMessageRange);
+    while (1) {
+        ((SaveMcWord *)mcPortResult)->result = x2_xglMcMain();
+        if ((x2_PadData[0].directionPressed & PAD_START) != 0 &&
+            (((unsigned short *)x2_PadData)[20] & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD && x2_saveCardBusy == 0) {
+            x2_gameWork.control |= 0x10000000;
+            done = 1;
+        }
+        if (done != 0) {
+            break;
+        }
+        done = x2_configScreenUpdate();
+        x2_XenoActorSetFlagAll(2);
+        x2_bgLayerClearAllFlags();
+        x2_xglCallbackQueueAdd(x2_configScreenDraw);
+        x2_XenoActorDoit();
+        x2_XenoActorDisp();
+        x2_xglTickAdvance();
+        x2_xglSleep();
+    }
+    x2_bgLayerResetState();
+    x2_bgLayerRelease();
+    x2_xglCdArenaClose();
+    {
+        if ((x2_gameWork.control & 0x10000000) == 0) {
+            x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
+            countdown = 15;
+            do {
+                sceGsSyncV(0);
+                countdown = countdown - 1;
+                x2_grFillFrame();
+                x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
+                x2_xglTickAdvance();
+                x2_xglSleep();
+            } while (countdown >= 0);
+            x2_xglTickAdvance();
+            x2_xglSleep();
+            x2_xglTickAdvance();
+            x2_xglSleep();
+            x2_xglSleep();
+            x2_fadeReset();
+            x2_fadeStartIn(30);
+        }
+    }
+    x2_gameWork.control &= 0xFBFFFFFF;
+    x2_xglPadSetRepeat(0, PAD_L1 | PAD_R1 | PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT, 8, 1);
+    x2_pxyTickScaleDoubleOverride(0);
+}
+
+/* Save-screen flags and indexes (small data, read through $gp), in address order. */
+
+/* Slot panel layouts of the save slot detail: the two panel texture-index tables. */
+/* Save text index table: id, first and second text index of each entry (saveTextIndexTable, 0x3ECC30). */
+SaveTextEntry x2_saveTextIndexTable[54] = {
+    {1010, 1, 18},  {1070, 1, 19},  {1210, 2, 20},  {1250, 2, 21},  {1280, 2, 22},  {1520, 3, 23},  {2010, 4, 24},
+    {2070, 5, 25},  {2110, 6, 26},  {2150, 6, 27},  {2170, 6, 28},  {2210, 79, 29}, {2250, 79, 30}, {2270, 79, 31},
+    {2540, 7, 32},  {3030, 8, 33},  {3080, 8, 34},  {3130, 71, 35}, {3190, 71, 36}, {3410, 9, 37},  {3440, 9, 38},
+    {3470, 9, 39},  {3480, 9, 40},  {3530, 9, 41},  {3540, 9, 42},  {4020, 10, 43}, {4310, 11, 44}, {4350, 11, 45},
+    {4370, 11, 46}, {4610, 12, 47}, {4640, 12, 48}, {4650, 12, 49}, {4720, 12, 50}, {5040, 13, 51}, {5070, 13, 52},
+    {5110, 13, 53}, {5170, 13, 54}, {5510, 14, 55}, {5540, 14, 56}, {5710, 15, 57}, {5730, 15, 58}, {5760, 15, 59},
+    {5920, 16, 60}, {5950, 17, 61}, {7011, 62, 67}, {8070, 63, 68}, {7039, 64, 69}, {8060, 65, 70}, {7057, 66, 0},
+    {1040, 1, 73},  {1910, 72, 74}, {1610, 78, 75}, {5310, 76, 77}, {0, 0, 0}};
+
+int x2_saveSlotPanelIdleTable[10] = {606, 607, 608, 609, 538, 610, 611, 612, 613, 0};
+int x2_saveSlotPanelSelectedTable[12] = {600, 601, 602, 537, 538, 539, 603, 604, 605, 0, 0, 0};
+
+DirectDataBlock x2_saveThumbnailDirect = {{0x0, 0x0, 0x0, 0x51000006, 0x4, 0x10000000, 0xE},
+                                       {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x08, 0x00,
+                                        0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                        0x00, 0x00, 0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+                                       0x0ULL,
+                                       {0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                        0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+                                       0x7000,
+                                       {0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
+void (*x2_saveUiDrawTable[6])(void) = {x2_savePortSelectDraw, 0, 0, x2_saveUiOptionDraw, 0, 0};
+unsigned char x2_saveScreenZoomText[16] = "$zoom12,13;";
+int (*x2_saveUiUpdateTable[6])(void) = {x2_savePortSelectUpdate, 0, x2_saveSlotListUpdate, x2_saveSlotTransferUpdate,
+                                     x2_saveUiPollButtons,    0};
+unsigned long long x2_saveThumbnailDma[24] = {0,
+                                           0x5100000B00000000UL,
+                                           0xA08B400000008001UL,
+                                           0xE53531EEEEUL,
+                                           0x30000UL,
+                                           71,
+                                           96,
+                                           20,
+                                           0,
+                                           76,
+                                           0,
+                                           6,
+                                           0x8000000080UL,
+                                           0x8000000080UL,
+                                           0,
+                                           0,
+                                           0x71F700006FF8UL,
+                                           0xFFFFFFFFUL,
+                                           0x1C0000002000UL,
+                                           0,
+                                           0x76C700007578UL,
+                                           0xFFFFFFFFUL,
+                                           0,
+                                           63};
+
+/* Small data (.sdata) of the save screen, in address order. */
+unsigned char x2_saveIsLoad = 0;
+unsigned char x2_savePort = 0;
+signed char x2_saveSlotIndex = 0;
+unsigned char x2_saveUiMode = 0;
+unsigned char x2_saveUiState = 0;
+unsigned char x2_saveListScroll = 0;
+unsigned char x2_saveCardBusy = 0;
+int x2_saveCardFreeSpace = 0;
+signed char x2_saveMessageState = 0;
+signed char x2_saveOptionPromptFlag = 0;
+signed char x2_saveModePendingFlag = 0;
+int x2_saveProgressFrame = 0;
+int x2_saveProgressTotal = 0;
+unsigned char x2_saveLabelSeparatorText[4] = {0xa1, 0xa6, 0, 0};
+unsigned char *x2_saveLabelSeparator = x2_saveLabelSeparatorText;
+unsigned char x2_saveChoiceMarkSjisZero[8] = {0x82, 0x4f, 0, 0, 0, 0, 0, 0};
+unsigned char x2_saveChoiceMarkEucZero[8] = {0xa3, 0xb0, 0, 0, 0, 0, 0, 0};
+unsigned char x2_saveChoiceMarkHashText[8] = {0x23, 0x23, 0, 0, 0, 0, 0, 0};
+unsigned char x2_saveChoiceDigitText[8] = {0x31, 0x32, 0, 0, 0, 0, 0, 0};
+unsigned char x2_saveHeaderSeparatorText[8] = {0x20, 0x2f, 0x20, 0, 0, 0, 0, 0};
+unsigned char x2_saveSlotLevelLabelText[8] = {0x2f, 0x20, 0x4c, 0x76, 0x20, 0, 0, 0};
+unsigned char x2_saveSlotTimeLabelText[8] = {0x54, 0x69, 0x6d, 0x65, 0x20, 0x20, 0x2f, 0};
+unsigned char x2_saveSlotTimeColonText[8] = {0x3a, 0, 0, 0, 0, 0, 0, 0};
+unsigned char x2_saveSlotNoDataText[8] = {0x4e, 0x4f, 0x20, 0x44, 0x41, 0x54, 0x41, 0};
+int x2_saveMessageTimer = 0;
