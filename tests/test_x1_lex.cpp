@@ -980,7 +980,7 @@ void test_damaged_twins() {
     bytes[0] = 'X';
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     bytes = good;
-    put_u32(bytes, 4, x1::kModelTwinVersion + 1);
+    put_u32(bytes, 4, x1::kModelTwinVersionExtended + 1);
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     ZTEST_CHECK(error.find("version") != std::string::npos);
     /* Every section moved or grown past the end. */
