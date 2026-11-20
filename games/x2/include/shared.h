@@ -13,12 +13,8 @@ typedef signed short s16;
 
 typedef float f32;
 
-typedef struct Vector4 {
-    float x;
-    float y;
-    float z;
-    float w;
-} Vector4;
+/* Vector4 (x, y, z, w) and Matrix4 (four rows of four floats) come from the engine's types. */
+#include "engine/zgs_types.h"
 
 /* Quadword-aligned like sceVu0FVECTOR: whole-vector copies compile to ld/sd. */
 typedef Vector4 AlignedVector4 __attribute__((aligned(16)));
@@ -51,8 +47,6 @@ typedef union DoublewordVector4 {
     u64 words[2];
 } DoublewordVector4;
 
-/* Row-major 4x4 float matrix. */
-typedef float Matrix4[4][4];
 
 /* The EE scratchpad (16 KB), where the GS queue and talk packets are built before they are sent. */
 #define SCRATCHPAD_BASE 0x70000000

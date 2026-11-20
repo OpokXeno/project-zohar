@@ -106,3 +106,7 @@ src/ov02/title_game_init.c
 src/main/xgl_pad.c
 src/main/xgl_render.c
 src/main/control_entry.c
+src/main/xgl_task.c
+src/main/TiWatSim.c
+src/main/record_draw_strip.c
+src/main/xrg_rand_int.c

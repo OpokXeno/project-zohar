@@ -2,15 +2,13 @@
 #include "shared.h"
 #include "main/xgl_task.h"
 
-extern int sceGsResetGraph(int interlace, int omode, int ffmode, int errorjump);
-
 /*
  * manager is a caller-allocated block: an XglTaskScheduler header followed
  * immediately by a capacity-element task pool, each element reserving
  * 0x80 bytes although only the leading XglTaskPrefix of it is modeled
  * (include/shared.h). This links every element into the scheduler's free
- * list and returns the address right after the pool. A nonzero reset_gs
- * resets the GS graph first (sceGsResetGraph, interlaced).
+ * list and returns the address right after the pool. The original reset the
+ * picture hardware first when reset_gs was nonzero, which no caller asks for.
  */
 void *x2_xglTaskInitial(void *manager, int capacity, int reset_gs) {
     XglTaskManager *taskManager = manager;
@@ -24,9 +22,7 @@ void *x2_xglTaskInitial(void *manager, int capacity, int reset_gs) {
     scheduler = &taskManager->scheduler;
     task = taskManager->pool;
     if (capacity != 0) {
-        if (reset_gs != 0) {
-            sceGsResetGraph(1, 0, 0, 0);
-        }
+        (void)reset_gs;
         remaining = capacity - 1;
         scheduler->free_tasks = &task->prefix;
         if (remaining > 0) {

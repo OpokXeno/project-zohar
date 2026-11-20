@@ -87,16 +87,9 @@ X2_PENDING int x2_seBankLoad(int slot, const char *name, int bank_address) {
     return 0;
 }
 
-/* ---- main/xgl_mc.c, main/xgl_task.c, main/xgl_2.c ---- */
+/* ---- main/xgl_mc.c, main/xgl_2.c ---- */
 X2_PENDING void x2_xglMcInitial(void) {
     ZDBG_STAND_IN();
-}
-X2_PENDING void *x2_xglTaskInitial(void *manager, int capacity, int reset_gs) {
-    ZDBG_STAND_IN();
-    (void)manager;
-    (void)capacity;
-    (void)reset_gs;
-    return 0;
 }
 X2_PENDING void x2_xglGeometryInit(void) {
     ZDBG_STAND_IN();
