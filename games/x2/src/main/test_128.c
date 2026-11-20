@@ -37,8 +37,8 @@
 #define TEXT_SCALE_MAX 0x10000
 
 /*
- * RgHeapBlock: the fixed 0x40-byte header RgHeapAlloc places immediately
- * before the block it returns (RgHeapDumpBlock reads it at pPtr - 0x40).
+ * RgHeapBlock: the header RgHeapAlloc places immediately before the block it
+ * returns (0x40 bytes in the original).
  * pre/next link the block into whichever circular list currently owns it
  * (RgHeap's free chain from _SetHeapHead, or its allocated chain from
  * _Link/_InsertNext), evidenced by "pre %p next %p\n". size is the block's
@@ -50,8 +50,7 @@
  * RgHeapFree reads module[0] as the owning heap id before it looks the heap
  * up. magic holds the 15-character
  * s_szMagicString stamp _SetMagicString/_IsCollectMagicString read and write
- * at block+0x30. Every byte from 0x00 to 0x3F is accounted for by these six
- * members (4+4+4+2+2+32+16 == 0x40).
+ * at block+0x30.
  */
 struct RgHeapBlock {
     struct RgHeapBlock *pre;
@@ -61,7 +60,7 @@ struct RgHeapBlock {
     u16 line;
     char module[32];
     char magic[16];
-};
+} __attribute__((aligned(16))); /* the header keeps a multiple of 16 bytes with pointers of any size */
 
 /*
  * The heap head: top and size are printed as "heap = %p top = %p size = %d",
@@ -332,7 +331,7 @@ void *x2_RgHeapAllocById(u32 heapId, u32 size, const char *pSourceFile, int line
         x2__InsertNext(pHeap->allocHead, pFit);
     }
     pPayload = pFit + 1;
-    if (((u32)pPayload & 15) != 0) {
+    if (((uintptr_t)pPayload & 15) != 0) {
         x2__Error(x2_heapAssertAllocAligned, x2_heapNotAlignedBlockComment, pHeap, x2_heapSourcePath, 429);
     }
     return pPayload;
@@ -579,7 +578,7 @@ void x2_heapWindowPaintMap(int window) {
     pBlock = pHeap->allocHead;
     if (pBlock != 0) {
         do {
-            byteOffset = (u32)pBlock - (u32)pHeap->top;
+            byteOffset = (u32)((uintptr_t)pBlock - (uintptr_t)pHeap->top);
             cellIndex = byteOffset / pHeap->mapStride;
             blockCells = pBlock->size / pHeap->mapStride;
             blockRow = cellIndex / pHeap->mapStride;
@@ -690,7 +689,7 @@ void x2_heapWindowCreate(int parentWindow) {
     int window;
 
     /* The window user data of a heap list entry is the heap id itself, stored in the pointer-sized slot. */
-    nId = (u32)testWindowGetUserData(parentWindow);
+    nId = (u32)(uintptr_t)testWindowGetUserData(parentWindow);
     if (nId >= HEAP_MAX) {
         x2_assertFailed(x2_heapWindowIdAssertText, x2_heapSourcePath, 800);
     }

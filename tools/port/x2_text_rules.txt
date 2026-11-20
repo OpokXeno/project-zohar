@@ -91,3 +91,8 @@ object x2_msgStyleInit ident
 object x2_*Path ident
 call x2_pxyProfileBegin debug
 call x2_pxyProfileEnd debug
+object x2_*Assert* debug
+object src/main/test_128.c:x2_heap* debug
+object src/main/test_128.c:x2_* debug
+call x2__Error debug
+where _Static_assert debug

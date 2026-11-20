@@ -22,9 +22,11 @@
  *   - Matrices: the default part matrices twice (one per geometry record), then the joint
  *     base matrices and the default joint matrices.
  *
- * The content key is XXH3-128 over the model's bytes, from its start for the size its header
- * states, which is how the run time finds the twin of a model it holds in memory. A second
- * model inside a file is a model of its own with its own key. */
+ * The content key is how the run time finds the twin of a model it holds in memory. The game
+ * writes into a loaded model (the values of its tracks), so the key covers only what it leaves
+ * alone: XXH3-128 over two keys of 16 bytes each, the one of the header from +0x10 to +0x80
+ * (name, counts and offsets) and the one of the mesh data, from the offset at +0x4c to the
+ * mesh entries at +0x3c. A second model inside a file is a model of its own with its own key. */
 #ifndef ZOHAR_X2_MODEL_TWIN_H
 #define ZOHAR_X2_MODEL_TWIN_H
 

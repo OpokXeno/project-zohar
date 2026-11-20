@@ -2,6 +2,8 @@
 #define INCLUDE_MAIN_XENOACTOR_H
 
 #include "shared.h"
+#include <stddef.h>
+#include "main/TiMRPackage.h"
 #include "main/undulate.h"
 
 /* The XenoActor of src/main/xenoActor.c and its helper records; the functions of that file that other files call are
@@ -188,7 +190,7 @@ struct XenoActor {
      * files the actor was made from. The original kept them in 32-bit integers. */
     void *rsrc[XAct_Rsrc_Count];
     unsigned char unmodeled_61c[4];
-    int link; /* 0x620 */
+    u8 *link; /* a record whose transform curves at +0x50 place the actor, or null */
     unsigned char unmodeled_624[4];
     void *pLocalMat;  /* 0x628: heap-5 buffers (names from the original asserts), one 0x40-byte matrix per hierarchy
                          transform */
@@ -197,22 +199,30 @@ struct XenoActor {
     void *pPartsMat;  /* 0x634 */
     void *pDynamics;  /* 0x638 */
     unsigned char unmodeled_63c[4];
-    /* 0x640..0x740: the original's `motionPack` (assert texts "pAct->motionPack.pHrcData / .pGlobalMat / .pPamData").
+    /*
+     * The actor's motion package (the original's `motionPack`, assert texts "pAct->motionPack.pHrcData /
+     * .pGlobalMat / .pPamData"): the animation library's own record. The actor's code names its parts by names of
+     * its own, which the second arm of the union gives: the same members in the same order.
      */
-    int motionPack[4]; /* 0x640: its address is passed to callees (the 0x60-byte channel of XenoActorSetSelector);
-                          element 1 is stored by XenoActorSetInitCode */
-    XenoMotionState motion[2]; /* 0x650, 0x6A0: the TiMRPackage states A and B */
-    unsigned char unmodeled_6f0[0x700 - 0x6F0];
-    struct TiOffsetEntry *motionKeys[4]; /* 0x700: one per mode slot; XenoActorSetSelector reads slot 2 */
-    XenoHrc *pHrcData;                   /* 0x710: motionPack.pHrcData */
-    void *pPamData;                      /* 0x714: motionPack.pPamData */
-    unsigned char unmodeled_718[4];
-    XenoMatrix *matrices;         /* 0x71C */
-    XenoMatrix *pMotionGlobalMat; /* 0x720: motionPack.pGlobalMat (the asserts of XenoActorDrawMotion) */
-    unsigned char unmodeled_724[0x72C - 0x724];
-    XenoJointRecord *jointRecords; /* 0x72C: one 64-byte record per hierarchy joint (XenoHrc.dynamicsCount of them) */
-    XenoMatrix *channelMatrix;     /* 0x730: set to localMatrix when the channel is updated */
-    unsigned char unmodeled_734[0x740 - 0x734];
+    union {
+        TiMRPackage pack;
+        struct {
+            int motionPack[4]; /* the solver passes and the target node; element 1 is stored by XenoActorSetInitCode */
+            XenoMotionState motion[2]; /* the states A and B */
+            float motionScale[3];
+            unsigned char unmodeled_6fc[4];
+            struct TiOffsetEntry *motionKeys[4]; /* one per mode slot; XenoActorSetSelector reads slot 2 */
+            XenoHrc *pHrcData;                   /* motionPack.pHrcData */
+            void *pPamData;                      /* motionPack.pPamData */
+            void *motionNodeTable;
+            XenoMatrix *matrices;
+            XenoMatrix *pMotionGlobalMat; /* motionPack.pGlobalMat (the asserts of XenoActorDrawMotion) */
+            void *motionBlendMat;
+            void *motionPartsMat;
+            XenoJointRecord *jointRecords; /* one record per hierarchy joint (XenoHrc.dynamicsCount of them) */
+            XenoMatrix *channelMatrix;     /* set to localMatrix when the channel is updated */
+        };
+    };
     /* The actor's collision object, the request block of UnduCheck (UnduParamInit resets it). Its members are the
      * actor's own state: flags are the hit flags (+0x748), bits the ground flags (0x10 while on a slope), probeEnabled
      * is set to 1 when a player model is loaded, heightTolerance is the step height, block the map header
@@ -238,7 +248,7 @@ struct XenoActor {
 #define XENO_DRAW_FOCUS_LOCKED 0x100
 
 void x2_XenoActorInit(struct XenoActor *actor);
-void x2_XenoActorInitHeap(int memory, int size);
+void x2_XenoActorInitHeap(void *memory, int size);
 struct XenoActor *x2_XenoActorPoolGet(int index);
 int x2_XenoActorGetPoolCount(void);
 int x2_XenoActorAllocMatrices(struct XenoActor *actor);
@@ -292,7 +302,7 @@ void x2_XenoActorDisp(void);
 
 /* The package block at 0x640 is typed int motionPack[4] and XenoMotionState motion[2] above; these are its TiMRPackage
  * and TiMRState views (main/TiMRPackage.h), for the calls into TiMRPackage.c. */
-#define XenoActorMotionPack(a) ((TiMRPackage *)(a)->motionPack)
+#define XenoActorMotionPack(a) (&(a)->pack)
 #define XenoActorMotionState(a, i) ((TiMRState *)&(a)->motion[i])
 
 /* XenoActor.kind (+0x798) as the resource loaders cfeLoadResourceObject and oLibLoadObject write it: a pointer-typed
@@ -302,5 +312,12 @@ typedef struct XenoActorKindView {
     unsigned char unmodeled_000[0x798];
     void *kind;
 } XenoActorKindView;
+
+/* The two arms of the motion package's union name the same places. */
+_Static_assert(offsetof(struct XenoActor, motion) == offsetof(struct XenoActor, pack.state_a), "motion states");
+_Static_assert(offsetof(struct XenoActor, motionKeys) == offsetof(struct XenoActor, pack.entryA), "motion entries");
+_Static_assert(offsetof(struct XenoActor, pHrcData) == offsetof(struct XenoActor, pack.hrcData), "hierarchy");
+_Static_assert(offsetof(struct XenoActor, pMotionGlobalMat) == offsetof(struct XenoActor, pack.globalMat), "global matrices");
+_Static_assert(offsetof(struct XenoActor, channelMatrix) == offsetof(struct XenoActor, pack.placeMat), "place matrix");
 
 #endif /* INCLUDE_MAIN_XENOACTOR_H */

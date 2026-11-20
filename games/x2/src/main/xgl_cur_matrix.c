@@ -1,62 +1,57 @@
 #include "common.h"
 #include "shared.h"
-#include "vu0_macro.h"
 #include "main/xgl_cur_matrix.h"
 
-/* Sets the VU0 current matrix (vf27-vf30) from a 4x4 matrix. */
+/*
+ * The current matrix: the matrix the Cur functions of the libraries work with, and the scale
+ * and translation of the view that the projection functions add. The original kept them in
+ * registers of its vector unit between the calls. Every sum is made in the order of the
+ * original's instructions: the terms of x, y and z first, the term of w last.
+ */
+Matrix4 x2_xglCurMatrix = {
+    {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
+Vector4 x2_xglCurViewScale = {1.0f, 1.0f, 1.0f, 1.0f};
+Vector4 x2_xglCurViewTranslation = {0.0f, 0.0f, 0.0f, 0.0f};
+
+/* The current matrix applied to (x, y, z, w): each of the four lanes of the result. */
+void x2_xglCurTransform(float out[4], float x, float y, float z, float w) {
+    float result[4];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        float sum = x2_xglCurMatrix[0][lane] * x;
+
+        sum = sum + x2_xglCurMatrix[1][lane] * y;
+        sum = sum + x2_xglCurMatrix[2][lane] * z;
+        result[lane] = sum + x2_xglCurMatrix[3][lane] * w;
+    }
+    memcpy(out, result, sizeof(result));
+}
+
+/* Sets the current matrix from a 4x4 matrix. */
 void x2_xglCurMatrixSet(Matrix4 matrix) {
-    Vu0SetCurrentMatrix(matrix);
+    memcpy(x2_xglCurMatrix, matrix, sizeof(Matrix4));
 }
 
-/* Current matrix = matrix * current matrix: the four rows of matrix are multiplied by vf27-vf30 and the product is kept
- * in vf27-vf30. */
+/* Current matrix = matrix * current matrix: each row of matrix goes through the current matrix. */
 void x2_xglCurMatrixMul(Matrix4 matrix) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                         "lqc2 vf3, 16(%0)\n\t"
-                         "lqc2 vf4, 32(%0)\n\t"
-                         "lqc2 vf5, 48(%0)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf2x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf2y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n\t"
-                         "vmaddw.xyzw vf2, vf30, vf2w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf3x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf3y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf3z\n\t"
-                         "vmaddw.xyzw vf3, vf30, vf3w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf4x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf4y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf4z\n\t"
-                         "vmaddw.xyzw vf4, vf30, vf4w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf5x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf5y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf5z\n\t"
-                         "vmaddw.xyzw vf5, vf30, vf5w\n\t"
-                         "vmove.xyzw vf27, vf2\n\t"
-                         "vmove.xyzw vf28, vf3\n\t"
-                         "vmove.xyzw vf29, vf4\n\t"
-                         "vmove.xyzw vf30, vf5"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    Matrix4 product;
+    int row;
+
+    for (row = 0; row < 4; row++)
+        x2_xglCurTransform(product[row], matrix[row][0], matrix[row][1], matrix[row][2], matrix[row][3]);
+    memcpy(x2_xglCurMatrix, product, sizeof(Matrix4));
 }
 
-/* Stores the VU0 current matrix (vf27-vf30) into matrix. */
+/* Stores the current matrix into matrix. */
 void x2_xglCurMatrixGet(Matrix4 matrix) {
-    Vu0GetCurrentMatrix(matrix);
+    memcpy(matrix, x2_xglCurMatrix, sizeof(Matrix4));
 }
 
 /* destination = current matrix * vector, all four components. The vector's own w also multiplies row 3, and the
    transformed w is stored. */
 void x2_xglCurApplyVector(Vector4 *destination, const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf2x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf2y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n\t"
-                         "vmaddw.xyzw vf2, vf30, vf2w\n\t"
-                         "sqc2 vf2, 0(%0)"
-                         :
-                         : "r"(destination), "r"(vector)
-                         : "memory");
+    x2_xglCurTransform(&destination->x, vector->x, vector->y, vector->z, vector->w);
 }
 
 /* Empty body: no statements, no role shown. */

@@ -120,3 +120,14 @@ src/ov02/title.c
 src/main/nml_model_set.c
 src/main/pxy_packet_state.c
 src/main/xgl_light.c
+src/main/xenoActor.c
+src/main/xgl_cur_matrix.c
+src/main/nml_packet_add.c
+src/main/cur_matrix_asm.c
+src/main/model_calc_clip.c
+src/main/xgl_vector_ops.c
+src/main/pxy_profile.c
+src/main/TiMRPackage.c
+src/main/TiMotionSolver.c
+src/main/test_128.c
+src/main/xgl_vu1_regs.c

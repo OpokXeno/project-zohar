@@ -45,74 +45,75 @@ void x2_tiMRPackageFillNodes(TiMRPackage *pMRPackage, TiDynamicsOut *nodes) {
     }
 }
 
-#include "vu0_macro.h"
+#include "main/xgl_cur_matrix.h"
 
 /* Converts the source value (range[0]) of a motion state to the float at +8 of the state. */
 void x2_XenoActorConvertSourceRecord(XenoMotionState *record) {
     record->frame = (f32)record->range[0];
 }
 
-/* Copies one vector through VU0 register vf2. */
 void x2_xglVectorCopy_00292E28(Vector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(source) : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(destination) : "memory");
+    *destination = *source;
 }
 
 /* Adds the xyz parts of two vectors; w is taken from the first operand. */
 void x2_xglVectorAddXYZ_00292E38(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(first) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(second) : "memory");
-    __asm__ __volatile__("vadd.xyz vf4, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("vmove.w vf4, vf2" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(destination) : "memory");
+    Vector4 result;
+
+    result.x = first->x + second->x;
+    result.y = first->y + second->y;
+    result.z = first->z + second->z;
+    result.w = first->w;
+    *destination = result;
 }
 
 /* Subtracts the xyz parts of two vectors; w is taken from the minuend. */
 void x2_xglVectorSubXYZ_00292E58(Vector4 *destination, const Vector4 *minuend, const Vector4 *subtrahend) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(minuend) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(subtrahend) : "memory");
-    __asm__ __volatile__("vsub.xyz vf4, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("vmove.w vf4, vf2" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(destination) : "memory");
+    Vector4 result;
+
+    result.x = minuend->x - subtrahend->x;
+    result.y = minuend->y - subtrahend->y;
+    result.z = minuend->z - subtrahend->z;
+    result.w = minuend->w;
+    *destination = result;
 }
 
 /* Component-wise product of two vectors. */
 void x2_xglVectorMul_00292E78(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(first) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(second) : "memory");
-    __asm__ __volatile__("vmul.xyzw vf4, vf2, vf3" : : : "memory");
-    __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(destination) : "memory");
+    Vector4 result;
+
+    result.x = first->x * second->x;
+    result.y = first->y * second->y;
+    result.z = first->z * second->z;
+    result.w = first->w * second->w;
+    *destination = result;
 }
 
+/* The vector's x, y and z scaled to length 1. w stays. */
 void x2_xglVectorNormal_00292E90(Vector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(source) : "memory");
-    __asm__ __volatile__("vmul.xyz vf3, vf2, vf2" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf3, vf3, vf3y" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf3, vf3, vf3z" : : : "memory");
-    __asm__ __volatile__("vrsqrt Q, vf0w, vf3x" : : : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vmulq.xyz vf2, vf2, Q" : : : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(destination) : "memory");
+    Vector4 result = *source;
+    float square = source->x * source->x;
+    float scale;
+
+    square = square + source->y * source->y;
+    square = square + source->z * source->z;
+    scale = 1.0f / sqrtf(square);
+    result.x = result.x * scale;
+    result.y = result.y * scale;
+    result.z = result.z * scale;
+    *destination = result;
 }
 
-/* Copies four vectors (a 4x4 matrix) through vf2..vf5. */
+/* Copies four vectors (a 4x4 matrix). */
 void x2_xglMatrixCopy_00292EB8(Vector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(source) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 16(%0)" : : "r"(source) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 32(%0)" : : "r"(source) : "memory");
-    __asm__ __volatile__("lqc2 vf5, 48(%0)" : : "r"(source) : "memory");
-    __asm__ __volatile__("sqc2 vf2, 0(%0)" : : "r"(destination) : "memory");
-    __asm__ __volatile__("sqc2 vf3, 16(%0)" : : "r"(destination) : "memory");
-    __asm__ __volatile__("sqc2 vf4, 32(%0)" : : "r"(destination) : "memory");
-    __asm__ __volatile__("sqc2 vf5, 48(%0)" : : "r"(destination) : "memory");
+    memmove(destination, source, 4 * sizeof(Vector4));
 }
 
-/* A four-row matrix in data; its rows load into the resident VU0 matrix. */
 extern Matrix4 x2_tiVu0IdentityMatrix;
 
-/* Loads the data matrix tiVu0IdentityMatrix into the VU0 current matrix (vf27..vf30). */
+/* Makes the data matrix tiVu0IdentityMatrix the current matrix. */
 void x2_tiVu0LoadIdentityMatrix(void) {
-    Vu0SetCurrentMatrix(x2_tiVu0IdentityMatrix);
+    x2_xglCurMatrixSet(x2_tiVu0IdentityMatrix);
 }
 
 Matrix4 x2_tiVu0IdentityMatrix = {

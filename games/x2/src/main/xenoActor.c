@@ -45,14 +45,6 @@ typedef struct PxyGeometry {
 #define XenoActorSlotTable(a, slot) ((OffsetTable *)(a)->rsrc[XAct_Rsrc_XAP + (slot)])
 #define XenoActorTexture(a) ((TxyBlock *)(a)->rsrc[XAct_Rsrc_TEX])
 
-/* XenoActorSetModeInSlot reads the slot table through a pointer-typed access: the original's load of it does not wait
- * behind the stores to the actor's int fields before it, which an int rsrc[] element would force. This one site reads
- * the tables (rsrc[XAct_Rsrc_XAP + slot]) through a view of the actor. */
-typedef struct XenoActorSlotView {
-    unsigned char unmodeled_000[0x5EC + XAct_Rsrc_XAP * 4];
-    OffsetTable *tables[4]; /* 0x5FC: slots 0..3 */
-} XenoActorSlotView;
-
 /* Bits of XenoActor.flags. */
 #define XENO_FLAG_FREEZE_A 0x1        /* XenoActorUpdateTree does not advance motion A */
 #define XENO_FLAG_UNWRAP_A 0x2        /* motion A plays once: it does not loop at the end of its range */
@@ -74,37 +66,37 @@ int x2_XenoActorPoolCount = 48;
 extern XenoActor *x2_XenoActorPool;
 
 /* Size in bytes of one pool record. */
-#define XENO_ACTOR_POOL_STRIDE 0x7F0
 
 /* XenoActorPoolGet: pool record at index (records are 0x7F0 bytes apart), or 0 outside XenoActorPoolCount. */
 XenoActor *x2_XenoActorPoolGet(int index) {
     if (index < 0 || index >= x2_XenoActorPoolCount) {
         return 0;
     }
-    return (XenoActor *)((unsigned char *)x2_XenoActorPool + index * XENO_ACTOR_POOL_STRIDE);
+    return (XenoActor *)((unsigned char *)x2_XenoActorPool + index * sizeof(XenoActor));
 }
 
-static u8 xenoActorPoolBuffer[97728];
-/* The actor matrix heap of XenoActorInitHeap (0x38000 bytes from xenoActorHeapBuffer) runs on into
-   xenoActorHeapTailBuffer: the two arrays are one block in the original layout. */
-static u8 xenoActorHeapBuffer[54096];
-static u8 xenoActorHeapTailBuffer[175360];
+/* The built-in pool: the records and, behind them, the table of the active ones. */
+#define XENO_ACTOR_DEFAULT_COUNT 0x30
+static _Alignas(16) u8 xenoActorPoolBuffer[XENO_ACTOR_DEFAULT_COUNT * (sizeof(XenoActor) + sizeof(XenoActor *))];
+/* The memory of the actor matrix heap (XenoActorInitHeap). */
+static _Alignas(16) u8 xenoActorHeapBuffer[0x38000];
 XenoActor *x2_XenoActorPool = (XenoActor *)xenoActorPoolBuffer;
-int *x2_XenoActorActiveTable = (int *)((u8 *)xenoActorPoolBuffer + 97536);
+XenoActor **x2_XenoActorActiveTable =
+    (XenoActor **)(xenoActorPoolBuffer + XENO_ACTOR_DEFAULT_COUNT * sizeof(XenoActor));
 
 /* XenoActorPoolInit: sets the pool base and count, builds the active table after the pool and inits every record. */
 unsigned char *x2_XenoActorPoolInit(void *data, int size) {
     unsigned char *end;
     int i;
     XenoActor *record;
-    int *slot;
+    XenoActor **slot;
 
     x2_XenoActorPoolCount = size;
     end = data;
     x2_XenoActorPool = (XenoActor *)end;
-    end += size * XENO_ACTOR_POOL_STRIDE;
-    x2_XenoActorActiveTable = (int *)end;
-    end += size * 4;
+    end += size * sizeof(XenoActor);
+    x2_XenoActorActiveTable = (XenoActor **)end;
+    end += size * sizeof(XenoActor *);
     record = data;
     for (i = 0; i < x2_XenoActorPoolCount; i++) {
         x2_XenoActorInit(record++);
@@ -116,7 +108,7 @@ unsigned char *x2_XenoActorPoolInit(void *data, int size) {
             *slot++ = 0;
         } while (--i);
     }
-    x2_XenoActorInitHeap((int)xenoActorHeapBuffer, 0x38000);
+    x2_XenoActorInitHeap(xenoActorHeapBuffer, sizeof(xenoActorHeapBuffer));
     x2_XenoActorClearHoldFlag();
     return end;
 }
@@ -133,9 +125,8 @@ unsigned char x2_xenoActorAssertExpr[8] = "pAct";
 
 /* XenoActorInitHeap: initializes RG heap 5, the heap the actor matrices are allocated from, over the given memory
  * block. */
-void x2_XenoActorInitHeap(int memory, int size) {
-    x2_InitRgHeap(x2_InstanceOfRgHeapById(5), (void *)memory,
-               size); /* memory is an int address in the original's prototype */
+void x2_XenoActorInitHeap(void *memory, int size) {
+    x2_InitRgHeap(x2_InstanceOfRgHeapById(5), memory, size);
 }
 
 
@@ -209,7 +200,7 @@ XenoActor *x2_XenoActorAlloc(void) {
             pool[i].attr = 1;
             for (slot = 0; slot < x2_XenoActorPoolCount; slot++) {
                 if (x2_XenoActorActiveTable[slot] == 0) {
-                    x2_XenoActorActiveTable[slot] = (int)&pool[i];
+                    x2_XenoActorActiveTable[slot] = &pool[i];
                     break;
                 }
             }
@@ -558,7 +549,7 @@ void x2_XenoActorSetModeInSlot(XenoActor *actor, u32 slot, int mode) {
         actor->requested_mode = -1;
         actor->slot = slot;
         actor->mode = mode;
-        x2_tiMRPackageSetAnimTableAndEntry(XenoActorMotionPack(actor), ((XenoActorSlotView *)actor)->tables[slot], mode);
+        x2_tiMRPackageSetAnimTableAndEntry(XenoActorMotionPack(actor), XenoActorSlotTable(actor, slot), mode);
         actor->flags &= ~XENO_FLAG_RANGE_SET;
         x2_tiWordClearBits(&actor->motion[0].flags, 8);
         x2_tiWordClearBits(&actor->motion[1].flags, 8);
@@ -637,11 +628,11 @@ int x2_XenoActorIsDone(struct XenoActor *actor) {
 void x2_XenoActorUpdateLinkMatrix(struct XenoActor *actor) {
     float block[9];
     u8 *linkRow;
-    int link;
+    u8 *link;
 
     link = actor->link;
     if (link != 0) {
-        linkRow = (u8 *)(link + 0x50);
+        linkRow = link + 0x50;
         x2_xacEvalTransform(block, &linkRow, actor->frame);
         actor->position.x = block[0];
         actor->position.y = block[1];
@@ -750,7 +741,7 @@ void x2_XenoActorRelease(XenoActor *actor) {
     }
     found = 0;
     for (i = 0; i < x2_XenoActorPoolCount; i++) {
-        if ((XenoActor *)x2_XenoActorActiveTable[i] == actor) {
+        if (x2_XenoActorActiveTable[i] == actor) {
             x2_XenoActorActiveTable[i] = 0;
             found = 1;
             break;
@@ -1005,13 +996,14 @@ void x2_XenoActorUpdateTree(XenoActor *actor) {
                     jointDelta.x = (jointDelta.x - actor->jointRecords[i].translation.vector.x) * 0.6f;
                     jointDelta.y = (jointDelta.y - actor->jointRecords[i].translation.vector.y) * 0.6f;
                     jointDelta.z = (jointDelta.z - actor->jointRecords[i].translation.vector.z) * 0.6f;
-                    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
-                                         "lqc2 vf21, 0(%1)\n\t"
-                                         "vadd.xyzw vf20, vf20, vf21\n\t"
-                                         "sqc2 vf20, 0(%0)"
-                                         :
-                                         : "r"(actor->jointRecords[i].rest + 0), "r"(&jointDelta)
-                                         : "memory");
+                    {
+                        Vector4 *rest = (Vector4 *)actor->jointRecords[i].rest;
+
+                        rest->x += jointDelta.x;
+                        rest->y += jointDelta.y;
+                        rest->z += jointDelta.z;
+                        rest->w += jointDelta.w;
+                    }
                 }
                 QuadwordCopy(&actor->previousPosition, &actor->position);
                 QuadwordCopy(actor->angle, &angles);
@@ -1523,7 +1515,7 @@ void x2_XenoActorDrawMotion(XenoActor *actor) {
 /* XenoActorReleaseAll: releases every record in the active table. */
 void x2_XenoActorReleaseAll(void) {
     int index;
-    int activeRecord;
+    XenoActor *activeRecord;
 
     index = 0;
     if (x2_XenoActorPoolCount > 0) {
@@ -1531,7 +1523,7 @@ void x2_XenoActorReleaseAll(void) {
             activeRecord = x2_XenoActorActiveTable[index];
             index += 1;
             if (activeRecord != 0) {
-                x2_XenoActorRelease((XenoActor *)activeRecord);
+                x2_XenoActorRelease(activeRecord);
             }
         } while (index < x2_XenoActorPoolCount);
     }
@@ -1542,7 +1534,7 @@ void x2_XenoActorDoit(void) {
 
     if (x2_XenoActorHoldFlag == 0) {
         for (i = 0; i < x2_XenoActorPoolCount;) {
-            XenoActor *actor = (XenoActor *)x2_XenoActorActiveTable[i++];
+            XenoActor *actor = x2_XenoActorActiveTable[i++];
             if (actor != 0 && actor->parent == 0 && (actor->drawFlags & XENO_DRAW_NO_TREE_UPDATE) == 0) {
                 x2_XenoActorUpdateTree(actor);
             }
@@ -1562,10 +1554,10 @@ void x2_XenoActorDisp(void) {
     XenoActor *actor;
     x2_pxyAbortModel();
     for (i = 0; i < x2_XenoActorPoolCount; i++) {
-        actor = (XenoActor *)x2_XenoActorActiveTable[i];
+        actor = x2_XenoActorActiveTable[i];
         if (actor != 0 && actor->parent == 0) {
             x2_XenoActorDrawMotion(actor);
-            actor = (XenoActor *)x2_XenoActorActiveTable[i];
+            actor = x2_XenoActorActiveTable[i];
             if (actor->shadowType == 6 || actor->shadowType == 7) {
                 drawShadows = 1;
             }
@@ -1574,7 +1566,7 @@ void x2_XenoActorDisp(void) {
     if (drawShadows) {
         x2_ACT_DrawShadowBegin();
         for (i = 0; i < x2_XenoActorPoolCount; i++) {
-            actor = (XenoActor *)x2_XenoActorActiveTable[i];
+            actor = x2_XenoActorActiveTable[i];
             if (actor != 0) {
                 x2_ACT_DrawShadow(actor);
             }
@@ -1806,10 +1798,10 @@ int x2_XenoActorGetPoolCount(void) {
 
 /* Applies the actor's position through its local matrix to id. id is declared int although the callee takes a Vector4
  * *: the original passes the raw word (the original bytes treat it as an int argument). */
-void x2_XenoActorTransformOffset(struct XenoActor *actor, int id) {
+void x2_XenoActorTransformOffset(struct XenoActor *actor, Vector4 *id) {
     x2_XenoActorPushMatrix(actor);
     x2_xglCurMatrixSet(actor->localMatrix.m);
-    x2_xglCurApplyVector((Vector4 *)id, &actor->vector80);
+    x2_xglCurApplyVector(id, &actor->vector80);
 }
 
 /* Quad index table of the drop-shadow contact circle; act_3.c (DrawDropShadowSub) reads it. Defined here. */

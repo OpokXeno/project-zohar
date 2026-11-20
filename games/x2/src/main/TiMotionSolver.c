@@ -208,7 +208,7 @@ float *x2_tiMotionFindParentScale(TiMRPackage *pMRPack, int index) {
 /* Identity, then offset, rotation Z/Y/X and
  * scale, each applied only when it is not zero (or one for scale); stores the result in `matrix`. Inline: the
  * solver below expands it, and the compiler still emits it, at the end of the file. */
-inline void x2_tiMotionTransformToMatrix(Matrix4 matrix, TiMotionTransform *transform) {
+void x2_tiMotionTransformToMatrix(Matrix4 matrix, TiMotionTransform *transform) {
     x2_tiVu0LoadIdentityMatrix();
     if (transform->offset[0] != 0.0f || transform->offset[1] != 0.0f || transform->offset[2] != 0.0f) {
         x2_xglCurMulTranslate(transform->offset);
@@ -573,7 +573,7 @@ void x2_tiMotionSolveSkipNodesOld(TiMRPackage *pMRPack) {
                 }
                 /* Address by byte offset (nodeIndex << 6): the indexed form changes the code. */
                 matrixOffset = nodeIndex << 6;
-                matrix = (Matrix4 *)(matrixOffset + (unsigned int)pMRPack->localMat);
+                matrix = (Matrix4 *)((u8 *)pMRPack->localMat + matrixOffset);
                 x2_xacEvalTransFace(values, &skips[i], ppCursor, pMRPack->state_b.position);
                 x2_tiVu0LoadIdentityMatrix();
                 node = &skips[i];
@@ -665,7 +665,7 @@ void x2_tiMotionSolveSkipNodes(TiMRPackage *pMRPack) {
                 }
                 /* Address by byte offset (nodeIndex << 6): the indexed form changes the code. */
                 matrixOffset = nodeIndex << 6;
-                matrix = (Matrix4 *)(matrixOffset + (unsigned int)pMRPack->localMat);
+                matrix = (Matrix4 *)((u8 *)pMRPack->localMat + matrixOffset);
                 x2_xacEvalTransFace(values, &skips[i], ppCursor, pMRPack->state_b.position);
                 x2_tiVu0LoadIdentityMatrix();
                 node = &skips[i];

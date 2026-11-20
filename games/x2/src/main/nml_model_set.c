@@ -416,7 +416,6 @@ typedef union LayoutStore LayoutStore;
 
 /* canon: config/header-canon.json chose src/math/main/spark-cont01-00231d50/nmlModelCalcDropShadow.c over 0 other
  * accepted spellings */
-extern LayoutStore nmlLayoutStore;
 
 /* nmlFilterStealthMake allocates 31 sixteen-byte records. Its draw consumer
  * witnesses fourteen XYZ records at +0x30 and fourteen UV records at +0x110.
@@ -906,7 +905,7 @@ void x2_pxySetColorIndexSource(u8 *colorIndex) {
 }
 
 void x2_pxySetFogWhite(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_FOG_WHITE;
+    nmlRenderStatus |= NML_RENDER_FOG_WHITE;
 }
 
 void x2_pxySetDefaultLight(XglLightSet *light) {
@@ -1007,7 +1006,7 @@ void x2_pxySetShadowUploadFlag(void) {
 }
 
 void x2_pxyRequestForcedVisibility(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_FORCE_VISIBLE;
+    nmlRenderStatus |= NML_RENDER_FORCE_VISIBLE;
     pxyForcedVisibilityRequested = 1;
 }
 
@@ -1037,7 +1036,7 @@ void x2_pxySetBlackFog(void) {
 }
 
 void x2_nmlModelSetTexProreal(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_PART_MATRICES;
+    nmlRenderStatus |= NML_RENDER_PART_MATRICES;
 }
 
 void x2_pxySetSourceDrawPass(void) {
@@ -1061,7 +1060,7 @@ void x2_pxySetShadowFirstPass(void) {
 }
 
 void x2_nmlModelSetShadowMapEntry(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_MAP_ENTRY;
+    nmlRenderStatus |= NML_RENDER_MAP_ENTRY;
 }
 
 void x2_pxySetFreezeAnimation(void) {
@@ -1279,7 +1278,7 @@ void x2_nmlModelSetScale(const Vector4 *src) {
 
 void x2_nmlModelSetZwrite(int enabled) {
     if (enabled) {
-        nmlLayoutStore.fields.render_status |= NML_RENDER_ZWRITE;
+        nmlRenderStatus |= NML_RENDER_ZWRITE;
     }
 }
 
@@ -1306,7 +1305,7 @@ void x2_nmlModelSetReflTransparency(float value) {
 
 void x2_nmlModelSetStencil(int enabled) {
     if (enabled) {
-        nmlLayoutStore.fields.render_status |= NML_RENDER_TRANSLUCENT;
+        nmlRenderStatus |= NML_RENDER_TRANSLUCENT;
     }
 }
 
@@ -1320,7 +1319,7 @@ void x2_pxySetLightCopy(XglLightSet *light) {
 }
 
 void x2_nmlModelSetHumanModel(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_UPLOAD_POINT_LIGHTS;
+    nmlRenderStatus |= NML_RENDER_UPLOAD_POINT_LIGHTS;
 }
 
 
@@ -1333,15 +1332,16 @@ void x2_nmlModelSetStencilAlpha(long long gsAlphaData) {
 }
 
 void x2_nmlModelSetDropPass(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_SOFT_OUTLINE;
+    nmlRenderStatus |= NML_RENDER_SOFT_OUTLINE;
 }
 
 void x2_nmlModelSetTexMapCircle(void) {
-    nmlLayoutStore.fields.render_status |= NML_RENDER_TEXMAP_CIRCLE;
+    nmlRenderStatus |= NML_RENDER_TEXMAP_CIRCLE;
 }
 
 void x2_nmlModelSetModel(NmlModel *model) {
-    nmlLayoutStore.fields.model = model;
+    /* The word this setter wrote is the camera that owns the next model. No code calls it. */
+    pxyActiveCameraIndex = (int)(intptr_t)model;
 }
 
 void x2_pxyAbortModel(void) {

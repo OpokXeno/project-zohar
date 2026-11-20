@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/TiMRPackage.h"
+#include "main/TiMtnBlend.h"
 #include "main/xgl_vector_ops.h"
 #include "main/assert_fail.h"
 #include "main/TiMotionSolver.h"

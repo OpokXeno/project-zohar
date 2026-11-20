@@ -76,7 +76,7 @@ ZrModel *x2_model_twin(const void *model) {
 
     if (!bytes || !context || !files || memcmp(bytes, "pxy", 4) != 0)
         return 0;
-    zfs_content_key(bytes, MODEL_HEADER_BYTES, header);
+    zfs_content_key(bytes + 0x10, 0x70, header);
     for (i = 0; i < MODEL_SLOTS; i++) {
         if (models[i].address == model) {
             slot = &models[i];
@@ -95,7 +95,18 @@ ZrModel *x2_model_twin(const void *model) {
         zlog_write(log_channel(), ZLOG_ERROR, "no room for the twin of another model");
         return 0;
     }
-    zfs_content_key(bytes, get_u32(bytes + MODEL_SIZE_OFFSET), key);
+    {
+        /* The key of a model: its header from +0x10 to +0x80 and its mesh data, the parts the
+         * game leaves alone (games/x2/convert/x2_model_twin.h). */
+        unsigned char parts[2 * KEY_BYTES];
+        size_t begin = get_u32(bytes + 0x4c), end = get_u32(bytes + 0x3c);
+
+        memset(parts, 0, sizeof(parts));
+        zfs_content_key(bytes + 0x10, 0x70, parts);
+        if (begin <= end && end <= get_u32(bytes + MODEL_SIZE_OFFSET))
+            zfs_content_key(bytes + begin, end - begin, parts + KEY_BYTES);
+        zfs_content_key(parts, sizeof(parts), key);
+    }
     slot->address = model;
     memcpy(slot->header, header, KEY_BYTES);
     slot->context = context;

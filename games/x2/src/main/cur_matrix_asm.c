@@ -1,185 +1,90 @@
 #include "common.h"
 #include "shared.h"
 #include "main/cur_matrix_asm.h"
-#include "vu0_macro.h"
+#include "main/xgl_cur_matrix.h"
+
+/*
+ * Projection through the current matrix: the point goes through the matrix with a w of 1, is
+ * tested against the clip volume, divided by its w, scaled and moved by the view's scale and
+ * translation. The clip flags are six bits: x above w, x below -w, then the same for y and z.
+ */
 
 void x2__CurSetViewScaleTrans(Vector4 *scale, Vector4 *translation) {
-    Vu0SetViewScaleTranslation(scale, translation);
+    x2_xglCurViewScale = *scale;
+    x2_xglCurViewTranslation = *translation;
 }
 
+/* Scales the first three rows of the current matrix (their x, y and z) by scale.x, .y and .z. */
 void x2__CurMatrixScale(Vector4 *scale) {
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n"
-                         "vmulx.xyz vf27, vf27, vf31x\n"
-                         "vmuly.xyz vf28, vf28, vf31y\n"
-                         "vmulz.xyz vf29, vf29, vf31z\n"
-                         :
-                         : "r"(scale)
-                         : "memory");
+    const float factor[3] = {scale->x, scale->y, scale->z};
+    int row, lane;
+
+    for (row = 0; row < 3; row++)
+        for (lane = 0; lane < 3; lane++)
+            x2_xglCurMatrix[row][lane] = x2_xglCurMatrix[row][lane] * factor[row];
 }
 
+static int clip_flags(const float v[4]) {
+    float limit = fabsf(v[3]);
+    int flags = 0, axis;
+
+    for (axis = 0; axis < 3; axis++) {
+        if (v[axis] > limit)
+            flags |= 1 << (axis * 2);
+        if (v[axis] < -limit)
+            flags |= 2 << (axis * 2);
+    }
+    return flags;
+}
+
+/* The projected point as the picture's coordinates: x and y with four fraction bits, z whole,
+ * and 1 / w. Returns the clip flags. */
 int x2__CurRotTransPersClipScreen(ScreenVector4 *screenOut, const Vector4 *point) {
-    register int clipFlags;
+    float v[4], q;
+    int flags;
 
-    __asm__ __volatile__("ctc2 $0, $vi18\n"
-                         "lqc2 vf31, 0(%2)\n"
-                         "vmulax.xyzw ACC, vf27, vf31x\n"
-                         "vmadday.xyzw ACC, vf28, vf31y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n"
-                         "vnop\n"
-                         "vnop\n"
-                         "vnop\n"
-                         "vclipw.xyz vf31, vf31w\n"
-                         "vdiv Q, vf0w, vf31w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf31, vf31, Q\n"
-                         "vmulq.w vf23, vf0w, Q\n"
-                         "vmulaw.xyzw ACC, vf26, vf0w\n"
-                         "vmadd.xyzw vf31, vf31, vf25\n"
-                         "vftoi4.xy vf23, vf31\n"
-                         "vftoi0.z vf23, vf31\n"
-                         "sqc2 vf23, 0(%1)\n"
-                         "cfc2 $2, $vi18\n"
-                         "nop\n"
-                         "andi $2, $2, 0x3f\n"
-                         "move %0, $2\n"
-                         : "=r"(clipFlags)
-                         : "r"(screenOut), "r"(point)
-                         : "$2", "memory");
-
-    return clipFlags;
+    x2_xglCurTransform(v, point->x, point->y, point->z, 1.0f);
+    flags = clip_flags(v);
+    q = 1.0f / v[3];
+    v[0] = x2_xglCurViewTranslation.x + (v[0] * q) * x2_xglCurViewScale.x;
+    v[1] = x2_xglCurViewTranslation.y + (v[1] * q) * x2_xglCurViewScale.y;
+    v[2] = x2_xglCurViewTranslation.z + (v[2] * q) * x2_xglCurViewScale.z;
+    screenOut->x = (int)(v[0] * 16.0f);
+    screenOut->y = (int)(v[1] * 16.0f);
+    screenOut->z = (int)v[2];
+    screenOut->w = q;
+    return flags;
 }
 
+/*
+ * Whether the box between boxMin and boxMax can be seen: its eight corners go through the
+ * current matrix and are divided by their w, and the box is out when all of them lie on one
+ * side of the limits (0.125 in x and y, 0 in z).
+ */
 int x2__CurBoxVisible(Vector4 *boxMin, Vector4 *boxMax) {
-    register int visible;
+    float low[3] = {0, 0, 0}, high[3] = {0, 0, 0};
+    int corner, axis;
 
-    __asm__ __volatile__(".set noat\n"
-                         "lqc2 vf1, 0(%1)\n"
-                         "lqc2 vf5, 0(%2)\n"
-                         "lui $1, 0x3e00\n"
-                         "mtc1 $1, $f0\n"
-                         "lui $1, 0xbe00\n"
-                         "mtc1 $1, $f1\n"
-                         "lui $1, 0x3e00\n"
-                         "mtc1 $1, $f2\n"
-                         "lui $1, 0xbe00\n"
-                         "mtc1 $1, $f3\n"
-                         "addiu $1, $0, 0\n"
-                         "mtc1 $1, $f5\n"
-                         "vadd.xy vf2, vf0, vf1\n"
-                         "vadd.z vf2, vf0, vf5\n"
-                         "vadd.yz vf3, vf0, vf1\n"
-                         "vadd.x vf3, vf0, vf5\n"
-                         "vadd.y vf4, vf0, vf1\n"
-                         "vadd.xz vf4, vf0, vf5\n"
-                         "vadd.xy vf6, vf0, vf5\n"
-                         "vadd.z vf6, vf0, vf1\n"
-                         "vadd.yz vf7, vf0, vf5\n"
-                         "vadd.x vf7, vf0, vf1\n"
-                         "vadd.y vf8, vf0, vf5\n"
-                         "vadd.xz vf8, vf0, vf1\n"
-                         "vmulax.xyzw ACC, vf27, vf1x\n"
-                         "vmadday.xyzw ACC, vf28, vf1y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf1z\n"
-                         "vmaddw.xyzw vf1, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf1w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf1, vf1, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf2x\n"
-                         "vmadday.xyzw ACC, vf28, vf2y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n"
-                         "vmaddw.xyzw vf2, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf2w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf2, vf2, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf3x\n"
-                         "vmadday.xyzw ACC, vf28, vf3y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf3z\n"
-                         "vmaddw.xyzw vf3, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf3w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf3, vf3, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf4x\n"
-                         "vmadday.xyzw ACC, vf28, vf4y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf4z\n"
-                         "vmaddw.xyzw vf4, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf4w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf4, vf4, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf5x\n"
-                         "vmadday.xyzw ACC, vf28, vf5y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf5z\n"
-                         "vmaddw.xyzw vf5, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf5w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf5, vf5, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf6x\n"
-                         "vmadday.xyzw ACC, vf28, vf6y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf6z\n"
-                         "vmaddw.xyzw vf6, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf6w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf6, vf6, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf7x\n"
-                         "vmadday.xyzw ACC, vf28, vf7y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf7z\n"
-                         "vmaddw.xyzw vf7, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf7w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf7, vf7, Q\n"
-                         "vmulax.xyzw ACC, vf27, vf8x\n"
-                         "vmadday.xyzw ACC, vf28, vf8y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf8z\n"
-                         "vmaddw.xyzw vf8, vf30, vf0w\n"
-                         "vdiv Q, vf0w, vf8w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf8, vf8, Q\n"
-                         "vmini.xyz vf10, vf1, vf2\n"
-                         "vmax.xyz vf11, vf1, vf2\n"
-                         "vmini.xyz vf10, vf10, vf3\n"
-                         "vmax.xyz vf11, vf11, vf3\n"
-                         "vmini.xyz vf10, vf10, vf4\n"
-                         "vmax.xyz vf11, vf11, vf4\n"
-                         "vmini.xyz vf10, vf10, vf5\n"
-                         "vmax.xyz vf11, vf11, vf5\n"
-                         "vmini.xyz vf10, vf10, vf6\n"
-                         "vmax.xyz vf11, vf11, vf6\n"
-                         "vmini.xyz vf10, vf10, vf7\n"
-                         "vmax.xyz vf11, vf11, vf7\n"
-                         "vmini.xyz vf10, vf10, vf8\n"
-                         "vmax.xyz vf11, vf11, vf8\n"
-                         "qmfc2 $2, $vf10\n"
-                         "mtc1 $2, $f4\n"
-                         "c.lt.s $f0, $f4\n"
-                         "bc1t 2f\n"
-                         "vmr32.xyzw vf10, vf10\n"
-                         "qmfc2 $2, $vf10\n"
-                         "mtc1 $2, $f4\n"
-                         "c.lt.s $f2, $f4\n"
-                         "bc1t 2f\n"
-                         "qmfc2 $2, $vf11\n"
-                         "mtc1 $2, $f4\n"
-                         "c.lt.s $f4, $f1\n"
-                         "bc1t 2f\n"
-                         "vmr32.xyzw vf11, vf11\n"
-                         "qmfc2 $2, $vf11\n"
-                         "mtc1 $2, $f4\n"
-                         "c.lt.s $f4, $f3\n"
-                         "bc1t 2f\n"
-                         "vmr32.xyzw vf11, vf11\n"
-                         "qmfc2 $2, $vf11\n"
-                         "mtc1 $2, $f4\n"
-                         "c.lt.s $f4, $f5\n"
-                         "bc1t 2f\n"
-                         "sub $2, $2, $2\n"
-                         "addi $2, $2, 1\n"
-                         "j 3f\n"
-                         "2: sub $2, $2, $2\n"
-                         "3: move %0, $2\n"
-                         ".set at\n"
-                         : "=r"(visible)
-                         : "r"(boxMin), "r"(boxMax)
-                         : "$1", "$2", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "memory");
+    for (corner = 0; corner < 8; corner++) {
+        float v[4], q;
 
-    return visible;
+        x2_xglCurTransform(v, (corner & 1) ? boxMax->x : boxMin->x, (corner & 2) ? boxMax->y : boxMin->y,
+                           (corner & 4) ? boxMax->z : boxMin->z, 1.0f);
+        q = 1.0f / v[3];
+        for (axis = 0; axis < 3; axis++) {
+            float value = v[axis] * q;
+
+            if (corner == 0 || value < low[axis])
+                low[axis] = value;
+            if (corner == 0 || value > high[axis])
+                high[axis] = value;
+        }
+    }
+    if (0.125f < low[0] || 0.125f < low[1])
+        return 0;
+    if (high[0] < -0.125f || high[1] < -0.125f)
+        return 0;
+    if (high[2] < 0.0f)
+        return 0;
+    return 1;
 }

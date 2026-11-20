@@ -11,7 +11,18 @@ namespace x2 {
 using namespace zgc;
 
 void pxy_content_key(const uint8_t *data, size_t length, uint8_t key[16]) {
-    zgc::content_key(data, length, key);
+    /* The header's name, counts and offsets (+0x10 to +0x80) and the mesh data, from its start
+     * (+0x4c) to the mesh entries (+0x3c): the game changes neither. */
+    auto u32_at = [&](size_t at) {
+        return static_cast<uint32_t>(data[at]) | static_cast<uint32_t>(data[at + 1]) << 8 |
+               static_cast<uint32_t>(data[at + 2]) << 16 | static_cast<uint32_t>(data[at + 3]) << 24;
+    };
+    uint8_t parts[32] = {};
+    size_t begin = u32_at(0x4c), end = u32_at(0x3c);
+    zgc::content_key(data + 0x10, 0x70, parts);
+    if (begin <= end && end <= length)
+        zgc::content_key(data + begin, end - begin, parts + 16);
+    zgc::content_key(parts, sizeof(parts), key);
 }
 
 namespace {

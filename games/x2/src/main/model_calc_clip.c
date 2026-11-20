@@ -2,187 +2,97 @@
 
 #include "shared.h"
 #include "main/model_calc_clip.h"
+#include "main/xgl_cur_matrix.h"
 
 /*
- * Transforms in by the current matrix (vf27..vf30) and writes it to out with w
- * replaced by the fog value: fog.z + fog.w * (1 / w), clamped to [fog.x, fog.y].
+ * Transforms in by the current matrix and writes it to out with w replaced by the fog value:
+ * fog.z + fog.w * (1 / w), clamped to [fog.x, fog.y].
  */
 void x2__CurRotTransPersFog(Vector4 *out, const Vector4 *in, const Vector4 *fog) {
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                         "lqc2 vf4, 0(%2)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf31x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf31y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n\t"
-                         "vdiv Q, vf0w, vf31w\n\t"
-                         "vmulz.w vf1, vf0, vf4z\n\t"
-                         "vwaitq\n\t"
-                         "vmula.w ACC, vf1, vf0\n\t"
-                         "vmaddq.w vf31, vf4, Q\n\t"
-                         "vmaxx.w vf31, vf31, vf4x\n\t"
-                         "vminiy.w vf31, vf31, vf4y\n\t"
-                         "sqc2 vf31, 0(%0)"
-                         :
-                         : "r"(out), "r"(in), "r"(fog)
-                         : "$2", "memory");
+    float v[4], q, value;
+
+    x2_xglCurTransform(v, in->x, in->y, in->z, 1.0f);
+    q = 1.0f / v[3];
+    value = fog->z + fog->w * q;
+    if (value < fog->x)
+        value = fog->x;
+    if (value > fog->y)
+        value = fog->y;
+    out->x = v[0];
+    out->y = v[1];
+    out->z = v[2];
+    out->w = value;
 }
 
+/* The point through the current matrix, divided by its w, scaled and moved by the view's scale
+ * and translation, with 1 / w in w. Returns the six clip flags of the point. */
 int x2__CurRotTransPersClipFloat(Vector4 *out, const Vector4 *in) {
-    register int clipFlags;
+    float v[4], limit, q;
+    int flags = 0, axis;
 
-    __asm__ __volatile__("ctc2 $0, $vi18\n\t"
-                         "lqc2 vf31, 0(%2)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf31x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf31y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vclipw.xyz vf31, vf31w\n\t"
-                         "vdiv Q, vf0w, vf31w\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.xyz vf31, vf31, Q\n\t"
-                         "vmulq.w vf31w, vf0w, Q\n\t"
-                         "vmulaw.xyz ACC, vf26, vf0w\n\t"
-                         "vmadd.xyz vf31, vf31, vf25\n\t"
-                         "sqc2 vf31, 0(%1)\n\t"
-                         "cfc2 $2, $vi18\n\t"
-                         "nop\n\t"
-                         "andi $2, $2, 0x3f\n\t"
-                         "move %0, $2"
-                         : "=r"(clipFlags)
-                         : "r"(out), "r"(in)
-                         : "$2", "memory");
-    return clipFlags;
+    x2_xglCurTransform(v, in->x, in->y, in->z, 1.0f);
+    limit = fabsf(v[3]);
+    for (axis = 0; axis < 3; axis++) {
+        if (v[axis] > limit)
+            flags |= 1 << (axis * 2);
+        if (v[axis] < -limit)
+            flags |= 2 << (axis * 2);
+    }
+    q = 1.0f / v[3];
+    out->x = x2_xglCurViewTranslation.x + (v[0] * q) * x2_xglCurViewScale.x;
+    out->y = x2_xglCurViewTranslation.y + (v[1] * q) * x2_xglCurViewScale.y;
+    out->z = x2_xglCurViewTranslation.z + (v[2] * q) * x2_xglCurViewScale.z;
+    out->w = q;
+    return flags;
 }
 
-/* _ModelCalcClipInitMat1: loads the clip matrix pair (eight rows at clip) into vf24..vf31 and the matrix into
- * vf20..vf23. */
+/* The matrices of the sphere test: the two sets of clip planes (eight rows) and the matrix that
+ * takes a model's sphere to the space of the planes. The original loaded them into registers
+ * of its vector unit. */
+static Matrix4 clipPlanes[2];
+static Matrix4 clipModel;
+
 void x2__ModelCalcClipInitMat1(Matrix4 clip, Matrix4 matrix) {
-    __asm__ __volatile__("lqc2 vf24, 0(%0)\n\t"
-                         "lqc2 vf25, 16(%0)\n\t"
-                         "lqc2 vf26, 32(%0)\n\t"
-                         "lqc2 vf27, 48(%0)\n\t"
-                         "lqc2 vf28, 64(%0)\n\t"
-                         "lqc2 vf29, 80(%0)\n\t"
-                         "lqc2 vf30, 96(%0)\n\t"
-                         "lqc2 vf31, 112(%0)\n\t"
-                         "lqc2 vf20, 0(%1)\n\t"
-                         "lqc2 vf21, 16(%1)\n\t"
-                         "lqc2 vf22, 32(%1)\n\t"
-                         "lqc2 vf23, 48(%1)"
-                         :
-                         : "r"(clip), "r"(matrix)
-                         : "memory");
+    memcpy(clipPlanes, clip, sizeof(clipPlanes));
+    memcpy(clipModel, matrix, sizeof(clipModel));
 }
 
+/* rows applied to (x, y, z, 1). */
+static void rows_apply(float out[4], Matrix4 rows, const float p[3]) {
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        float sum = rows[0][lane] * p[0];
+
+        sum = sum + rows[1][lane] * p[1];
+        sum = sum + rows[2][lane] * p[2];
+        out[lane] = sum + rows[3][lane];
+    }
+}
+
+/* The sphere's centre through the model matrix and the first lanes values of the planes of both
+ * sets compared with limit: 1 when every one of them is below it. */
+static int sphere_test(const Vector4 *model, float limit, int lanes) {
+    const float centre[3] = {model->x, model->y, model->z};
+    float p[4], distance[4];
+    int set, lane;
+
+    rows_apply(p, clipModel, centre);
+    for (set = 1; set >= 0; set--) {
+        rows_apply(distance, clipPlanes[set], p);
+        for (lane = 0; lane < lanes; lane++)
+            if (!(distance[lane] < limit))
+                return 0;
+    }
+    return 1;
+}
+
+/* 1 when the sphere (centre in x, y, z, radius in w) reaches inside all six planes. */
 int x2__ModelCalcClipMat1(const Vector4 *model) {
-    register int clipFlags;
-
-    __asm__ __volatile__("lqc2 vf10, 0(%1)\n\t"
-                         "vaddw.x vf2x, vf0x, vf10w\n\t"
-                         "vmulax.xyz ACC, vf20, vf10x\n\t"
-                         "vmadday.xyz ACC, vf21, vf10y\n\t"
-                         "vmaddaz.xyz ACC, vf22, vf10z\n\t"
-                         "vmaddw.xyz vf10, vf23, vf0w\n\t"
-                         "qmfc2 $2, vf2\n\t"
-                         "mtc1 $2, $f1\n\t"
-                         "vmulax.xyzw ACC, vf28, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf29, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf30, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf31, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC, vf24, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf25, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf26, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf27, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "addi $2, $2, 1\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "2:\n\t"
-                         "move %0, $2"
-                         : "=r"(clipFlags)
-                         : "r"(model)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipFlags;
+    return sphere_test(model, 0.0f + model->w, 3);
 }
 
+/* The same against the four side planes, for a sphere that must lie inside them by its radius. */
 int x2__ModelCalcClipMat1Xy(const Vector4 *model) {
-    register int clipFlags;
-
-    __asm__ __volatile__("lqc2 vf10, 0(%1)\n\t"
-                         "vsubw.x vf2x, vf0x, vf10w\n\t"
-                         "vmulax.xyz ACC, vf20, vf10x\n\t"
-                         "vmadday.xyz ACC, vf21, vf10y\n\t"
-                         "vmaddaz.xyz ACC, vf22, vf10z\n\t"
-                         "vmaddw.xyz vf10, vf23, vf0w\n\t"
-                         "qmfc2 $2, vf2\n\t"
-                         "mtc1 $2, $f1\n\t"
-                         "vmulax.xyzw ACC, vf28, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf29, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf30, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf31, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC, vf24, vf10x\n\t"
-                         "vmadday.xyzw ACC, vf25, vf10y\n\t"
-                         "vmaddaz.xyzw ACC, vf26, vf10z\n\t"
-                         "vmaddw.xyzw vf9, vf27, vf0w\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9, vf9\n\t"
-                         "qmfc2 $2, vf9\n\t"
-                         "mtc1 $2, $f0\n\t"
-                         "c.lt.s $f0, $f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "addi $2, $2, 1\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2, $2, $2\n\t"
-                         "2:\n\t"
-                         "move %0, $2"
-                         : "=r"(clipFlags)
-                         : "r"(model)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipFlags;
+    return sphere_test(model, 0.0f - model->w, 2);
 }

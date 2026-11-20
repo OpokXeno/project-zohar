@@ -15,6 +15,11 @@
 #include "main/pxy_profile.h"
 #include "main/save_screen.h"
 #include "main/sound_driver.h"
+#include "main/act_3.h"
+#include "main/face_point.h"
+#include "main/TiDrawJoint.h"
+#include "main/TiWater.h"
+#include "main/undulate.h"
 #include "main/xenoActor.h"
 #include "x2_models.h"
 #include "zohar/zlog.h"
@@ -90,40 +95,6 @@ X2_PENDING void x2_seVoiceStartDefault(int voice) {
 X2_PENDING void x2_Game(void) {
     ZDBG_STAND_IN();
 }
-
-/* ---- main/xenoActor.c: the actors of a scene ----
- * Until the actors are ported the callers fill one actor that nothing draws. */
-X2_PENDING struct XenoActor *x2_XenoActorAlloc(void) {
-    static struct XenoActor actor;
-
-    ZDBG_STAND_IN();
-    memset(&actor, 0, sizeof(actor));
-    return &actor;
-}
-X2_PENDING int x2_XenoActorAllocMatrices(struct XenoActor *actor) {
-    ZDBG_STAND_IN();
-    /* Until the actors are ported: the twins of the actor's two files are looked for, so
-     * that a run shows in its log whether the render pack has them. */
-    if (x2_model_twin(actor->rsrc[XAct_Rsrc_MDL]) != 0 && x2_texture_set_twin(actor->rsrc[XAct_Rsrc_TEX], 0) != 0)
-        zlog_write(zlog_channel("x2.models"), ZLOG_INFO, "twins found for the model '%.32s'",
-                   (const char *)actor->rsrc[XAct_Rsrc_MDL] + 0x10);
-    return 0;
-}
-X2_PENDING void x2_XenoActorSetMode(struct XenoActor *actor, int mode) {
-    ZDBG_STAND_IN();
-    (void)actor;
-    (void)mode;
-}
-X2_PENDING void x2_XenoActorPoolInitDefault(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_XenoActorDoit(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING void x2_XenoActorDisp(void) {
-    ZDBG_STAND_IN();
-}
-
 
 /* ---- main/sound_driver.c: the music slots ---- */
 X2_PENDING void x2_soundSlotStartFile(int index, const char *fileKey) {
@@ -210,15 +181,70 @@ X2_PENDING void x2_pxyClearDepthByFrameAlpha(u32 frameMask, u32 frameBase) {
     (void)frameBase;
 }
 
-/* ---- main/pxy_profile.c: the frame profiler ---- */
-X2_PENDING void x2_pxyProfileBegin(const char *name) {
-    (void)name;
+/* ---- main/act_3.c: the shadows of the actors ---- */
+X2_PENDING void x2_ACT_DrawShadowBegin(void) {
+    ZDBG_STAND_IN();
 }
-X2_PENDING float x2_pxyProfileEnd(const char *name) {
-    (void)name;
-    return 0.0f;
+X2_PENDING void x2_ACT_DrawShadow(struct XenoActor *actor) {
+    ZDBG_STAND_IN();
+    (void)actor;
 }
-X2_PENDING void x2_pxyProfileDrawEntries(void) {
+X2_PENDING void x2_ACT_DrawShadowEnd(void) {
+    ZDBG_STAND_IN();
 }
-X2_PENDING void x2_pxyProfileClearEntries(void) {
+
+/* ---- main/undulate.c: the collision object of an actor ---- */
+X2_PENDING void x2_UnduParamInit(MapCollisionObject *object) {
+    ZDBG_STAND_IN();
+    (void)object;
+}
+
+/* ---- main/TiWater.c ---- */
+X2_PENDING void x2_tiWaterObjectUpdate(struct PxyHeader *header, int stepMode) {
+    ZDBG_STAND_IN();
+    (void)header;
+    (void)stepMode;
+}
+
+/* ---- main/face_point.c: the culling volumes of a map. There are none until it is ported. ---- */
+X2_PENDING int x2_xglCullingExist(void) {
+    ZDBG_STAND_IN();
+    return 0;
+}
+X2_PENDING int x2_nmlModelCalcClipCulling(struct XglCamera *camera, const Vector4 *point) {
+    ZDBG_STAND_IN();
+    (void)camera;
+    (void)point;
+    return 0;
+}
+
+/* ---- main/TiDrawJoint.c: the debug drawing of an actor's joints ---- */
+X2_PENDING void x2_tiDrawJointDrawLists(struct TiDrawJointState *state, float (*pGlobalMat)[4][4],
+                                        float (*current)[4][4]) {
+    ZDBG_STAND_IN();
+    (void)state;
+    (void)pGlobalMat;
+    (void)current;
+}
+X2_PENDING void x2_tiDrawJointScreenPoints(unsigned int count, const Vector4 *source, ScreenVector4 *destination) {
+    ZDBG_STAND_IN();
+    (void)count;
+    (void)source;
+    (void)destination;
+}
+X2_PENDING void x2_tiDrawJointTransformPoints(unsigned int count, Matrix4 matrix, const Vector4 *source,
+                                              Vector4 *destination) {
+    ZDBG_STAND_IN();
+    (void)count;
+    (void)matrix;
+    (void)source;
+    (void)destination;
+}
+X2_PENDING void x2_tiDrawJointPackPoints(unsigned int count, const ScreenVector4 *source, const unsigned int *colour,
+                                         int flag) {
+    ZDBG_STAND_IN();
+    (void)count;
+    (void)source;
+    (void)colour;
+    (void)flag;
 }
