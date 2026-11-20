@@ -1,0 +1,65 @@
+/* Holds the save stores that the game's memory card module reads and writes (x2_saves.h). */
+#include "x2_saves.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define X2_SAVE_SLOTS 100
+#define X1_SAVE_SLOTS 99
+
+typedef struct SaveStore {
+    ZsvStore *given;
+    ZsvStore *own;
+    int tried;
+} SaveStore;
+
+static SaveStore sOwn, sEpisode1;
+
+void x2_saves_set_stores(ZsvStore *own, ZsvStore *episode1) {
+    sOwn.given = own;
+    sEpisode1.given = episode1;
+}
+
+static ZsvStore *store_open(SaveStore *store, const char *sub_folder, const char *game_id, const char *data_set,
+                            int slots) {
+    char folder[1024];
+    size_t length, sub_length = strlen(sub_folder) + 1;
+
+    if (store->given)
+        return store->given;
+    if (store->tried)
+        return store->own;
+    /* One attempt per run: a folder that cannot be used does not start working between two frames. */
+    store->tried = 1;
+    if (zp_path(ZP_PATH_USER_DATA, folder, sizeof(folder)) != Z_OK) {
+        zlog_write(zlog_channel("x2"), ZLOG_ERROR, "saves: the user data folder is not available");
+        return 0;
+    }
+    /* zp_path ends the folder with a separator. */
+    length = strlen(folder);
+    if (length + sub_length > sizeof(folder)) {
+        zlog_write(zlog_channel("x2"), ZLOG_ERROR, "saves: the user data folder name is too long");
+        return 0;
+    }
+    memcpy(folder + length, sub_folder, sub_length);
+    store->own = zsv_store_open(folder, game_id, data_set, slots);
+    if (!store->own)
+        zlog_write(zlog_channel("x2"), ZLOG_ERROR, "saves: cannot open the store in %s", folder);
+    return store->own;
+}
+
+ZsvStore *x2_saves_store(void) {
+    return store_open(&sOwn, "x2/saves", "x2", "SLUS-20892", X2_SAVE_SLOTS);
+}
+
+ZsvStore *x2_saves_episode1_store(void) {
+    /* The same folder and identity as Episode I's own store. */
+    return store_open(&sEpisode1, "x1/saves", "x1", "SLUS-20469", X1_SAVE_SLOTS);
+}
+
+ZsvStore *x2_saves_no_store(void) {
+    return 0;
+}

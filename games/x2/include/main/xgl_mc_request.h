@@ -2,6 +2,7 @@
 #define INCLUDE_MAIN_XGL_MC_REQUEST_H
 
 #include "shared.h"
+#include <stdint.h>
 #include "main/game_data.h"
 #include "main/xgl_cd.h"
 
@@ -159,7 +160,10 @@ struct x2_SaveData {
 extern struct x2_SaveData x2_SaveData;
 
 void x2_xglMcReset(void);
-char *x2_xglMcSetFullPath(int card, int selector);
+/* selector: a small code, or the address of a name (xglMcBuildPath). */
+char *x2_xglMcSetFullPath(int card, intptr_t selector);
+/* Starts the card the module sees (engine/zgs_card.h). */
+void x2_xglMcCardInit(void);
 int x2_xglMcMain(void);
 /* Writes the numbers of a save entry's slot and time (time->hour and time->minute) into its text. */
 void x2_xglMcSetEntryNumbers(unsigned char *object, int value, const XglClock *time);

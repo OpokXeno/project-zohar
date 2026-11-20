@@ -96,3 +96,5 @@ object src/main/test_128.c:x2_heap* debug
 object src/main/test_128.c:x2_* debug
 call x2__Error debug
 where _Static_assert debug
+object x2_xglMc* ident
+call zdbg_report_save_failed debug

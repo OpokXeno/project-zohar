@@ -68,24 +68,7 @@ X2_PENDING int x2_seBankLoad(int slot, const char *name, int bank_address) {
     return 0;
 }
 
-/* ---- main/xgl_mc.c, main/xgl_mc_request.c ----
- * The port keeps saves in slots of its own, so a card is always there with room on it: both
- * ports report a ready card, plenty of free space and no save yet. */
-X2_PENDING void x2_xglMcInitial(void) {
-    ZDBG_STAND_IN();
-}
-X2_PENDING int x2_xglMcMain(void) {
-    ZDBG_STAND_IN();
-    return (1 << 16) | 1;
-}
-X2_PENDING int x2_xglMcRequest(int port, int command, McRequestParam *param, int *result) {
-    ZDBG_STAND_IN();
-    (void)port;
-    (void)param;
-    if (result != 0)
-        *result = command == 1 ? 8000 : 0;
-    return 0;
-}
+/* ---- sound effects ---- */
 X2_PENDING void x2_seVoiceStartDefault(int voice) {
     ZDBG_STAND_IN();
     (void)voice;
@@ -154,7 +137,6 @@ X2_PENDING void x2_yg2PathResetAll(void) {
 
 /* ---- Objects of files that are not ported yet ---- */
 X2_PENDING GameWork x2_gameWork;         /* main/game_data.c */
-X2_PENDING struct x2_SaveData x2_SaveData; /* main/xgl_mc_request.c */
 X2_PENDING int x2_msgBalance;            /* main/msg_window_bind.c */
 X2_PENDING int x2_padDebugSector;        /* main/uwamono_event_check.c */
 X2_PENDING int x2_padDebugCount;

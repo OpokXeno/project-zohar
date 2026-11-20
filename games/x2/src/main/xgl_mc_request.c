@@ -1,6 +1,10 @@
 #include "common.h"
 #include "main/xgl_mc_request.h"
 #include "main/xgl_cd.h"
+#include "engine/zgs_card.h"
+#include "x2_saves.h"
+#include "zohar/zdbg_problems.h"
+#include <stdint.h>
 
 /* xglMcRequest commands (the callers in yajima_test.c use the same values). */
 #define MC_REQ_FREE_SPACE 1
@@ -15,16 +19,15 @@
 /* The request queue holds 16 entries. */
 #define MC_QUEUE_MASK 0xF
 
-/* One queued request (0x20 bytes, xglMcQueue). */
+/* One queued request (xglMcQueue). */
 typedef struct McQueueEntry {
-    short port;                            /* +0x00 */
-    short command;                         /* +0x02 */
-    int *result;                           /* +0x04 */
-    int file;                              /* +0x08 */
-    int data;                              /* +0x0C: the buffer address */
-    int size;                              /* +0x10 */
-    int (*callback)(int code, void *work); /* +0x14 */
-    unsigned char unmodeled_18[8];
+    short port;
+    short command;
+    int *result;
+    int file;
+    void *data; /* the buffer */
+    int size;
+    int (*callback)(int code, void *work);
 } McQueueEntry;
 
 static unsigned char xglCdServiceActive;
@@ -56,7 +59,7 @@ int x2_xglMcRequest(int port, int command, McRequestParam *param, int *result) {
     case MC_REQ_CREATE:
     case MC_REQ_CHECK_OLD:
         entry->file = param->file;
-        entry->data = (int)param->data;
+        entry->data = param->data;
         entry->callback = param->callback;
         entry->size = param->size;
         break;
@@ -68,48 +71,40 @@ int x2_xglMcRequest(int port, int command, McRequestParam *param, int *result) {
 
 #include "shared.h"
 
-/* The icon.sys contents the create request keeps (sizeof(sceMcIconSys) bytes, byte aligned). */
+/* The icon.sys contents the create request keeps (0x3C4 bytes, byte aligned). */
 typedef struct McIconSys {
     unsigned char bytes[0x3C4];
 } McIconSys;
 
-/* Memory-card state block at xglMcState. */
+/* The state of the memory-card service. */
 typedef struct XglMcState {
-    unsigned char state;    /* +0x00: phase of the request state machine */
-    unsigned char substate; /* +0x01: step inside the current state, cleared per request */
-    unsigned char unmodeled_02[1];
-    unsigned char next_card; /* +0x03: bit 0 is the card the next status poll asks about */
+    unsigned char state;     /* phase of the request state machine */
+    unsigned char substate;  /* step inside the current state, cleared per request */
+    unsigned char next_card; /* bit 0 is the card the next status poll asks about */
     union {
-        int combined;   /* +0x04: the status word xglMcGetState returns */
-        short slots[2]; /* +0x04: one MC_STATUS_* halfword per card */
+        int combined;   /* the status word xglMcGetState returns */
+        short slots[2]; /* one MC_STATUS_* halfword per card */
     } card_status;
-    int descriptor; /* +0x08: the open file, or the card of a status poll */
-    int card_type;  /* +0x0C: sceMcGetInfo type */
-    unsigned char unmodeled_10[4];
-    int formatted;    /* +0x14: sceMcGetInfo format flag */
-    int create_index; /* +0x18: progress of the create request */
-    unsigned char unmodeled_1c[1];
-    unsigned char selector;   /* +0x1D: selector for the save search */
-    unsigned char saveNumber; /* +0x1E: save number (the folder suffix) chosen by the search */
-    unsigned char status;     /* +0x1F */
-    char full_path[0x60];     /* +0x20: full path of the current request (xglMcBuildPath) */
-    McQueueEntry request;     /* +0x80: the request being worked on; the card search reuses its
-                               * file number as the search mode (0..2) and data as the work address */
-    McIconSys icon;           /* +0xA0: icon.sys contents kept by the create request */
+    int descriptor;           /* the open file, or the card of a status poll */
+    int card_type;            /* the card's type */
+    int formatted;            /* the card's format flag */
+    int create_index;         /* progress of the create request */
+    unsigned char selector;   /* selector for the save search */
+    unsigned char saveNumber; /* save number (the folder suffix) chosen by the search */
+    unsigned char status;
+    char full_path[0x60]; /* full path of the current request (xglMcBuildPath) */
+    McQueueEntry request; /* the request being worked on; the card search reuses its file number as the
+                           * search mode (0..2) and data as the work buffer */
+    McIconSys icon;       /* icon.sys contents kept by the create request */
 } XglMcState;
 
 static XglMcState xglMcState;
-/* xglMcState.card_status.combined (+0x04) under its own data label. xglMcGetState and the final
- * return of xglMcMain read it through this label; the early return of xglMcMain (no card operation
- * finished, the queue empty) reads the field. Both were checked: the label in the early return
- * changes four bytes, the field in the final return shortens the function. */
-extern int xglMcStatusWord[];
 extern char x2_xglMcWildcardName[];
 extern const char x2_xglMcBasePath[];
 
 /* Returns the status word of the card state (+0x04 of xglMcState). */
 int x2_xglMcGetState(void) {
-    return xglMcStatusWord[0];
+    return xglMcState.card_status.combined;
 }
 
 /* Clears both queue indices and the request phase of the memory-card state. */
@@ -168,7 +163,7 @@ extern const char *x2_xglMcFileNames[9];
 /* Builds the full path in xglMcState.full_path: base, then the save number as two digits ("*" for
  * MC_SAVE_ANY, nothing for MC_SAVE_NONE), then by selector the path so far once more, one of the
  * file names 1..5, nothing, or "/" and the name selector points to. Returns the path. */
-char *x2_xglMcBuildPath(const char *base, int saveNumber, int selector) {
+char *x2_xglMcBuildPath(const char *base, int saveNumber, intptr_t selector) {
     char *dest;
     const char *source;
     const char *prefix_end;
@@ -227,7 +222,7 @@ char *x2_xglMcBuildPath(const char *base, int saveNumber, int selector) {
 
 /* Full path for save number `saveNumber` (or -1 for the wildcard) with the suffix path, built on the base path
  * xglMcBasePath. */
-char *x2_xglMcSetFullPath(int saveNumber, int selector) {
+char *x2_xglMcSetFullPath(int saveNumber, intptr_t selector) {
     return x2_xglMcBuildPath(x2_xglMcBasePath, saveNumber, selector);
 }
 
@@ -239,77 +234,111 @@ char *x2_xglMcSetFullPath(int saveNumber, int selector) {
 #define MC_STATE_EXIST_SCAN 6
 #define MC_STATE_LIST 7
 #define MC_STATE_CHECK_OLD 8
-/* sceMcOpen modes and the directory read size. */
+/* The modes a card file is opened in and the directory read size. */
 #define MC_OPEN_READ 1
 #define MC_OPEN_WRITE_CREATE 0x202
 #define MC_DIRECTORY_MAX_ENTRIES 100
 /* Entries of a list / check-old work buffer's slot table (McListWork.slot). */
 #define MC_SLOT_COUNT 100
-/* sceMcGetDir writes its entry table into the request's work buffer, behind the
- * MC_SLOT_COUNT slot bytes and rounded up to the 64-byte alignment the SDK needs. */
-#define MC_DIRECTORY_TABLE(work) (((work) + MC_SLOT_COUNT + 0x3F) & ~0x3F)
+/* A listing writes its entry table into the request's work buffer, behind the MC_SLOT_COUNT slot
+ * bytes rounded up to 64 bytes (the original rounded the address, of a buffer aligned to 64). */
+#define MC_DIRECTORY_TABLE(work) ((McDirectoryEntry *)((unsigned char *)(work) + ((MC_SLOT_COUNT + 0x3F) & ~0x3F)))
 
-int sceMcGetInfo(int port, int slot, int *type, int *free, int *format);
-int sceMcMkdir(int port, int slot, const char *name);
-int sceMcGetDir(int port, int slot, const char *name, int mode, int max_entries, int table);
-int sceMcOpen(int port, int slot, const char *name, int mode);
+/* One entry of a listing. */
+typedef ZgsCardEntry McDirectoryEntry;
+
 /* Save folders of the check-old search, one per search mode (xglMcState.request.file):
  * /BASLUS-20469Xeno, /BISLPS-29005Xeno, /BISLPS-25353. This game's own folder is
  * xglMcBasePath, /BASLUS-20892Xeno2. */
 extern char *x2_xglMcBasePaths[];
-int sceMcFormat(int port, int slot);
-int sceMcUnformat(int port, int slot);
 
 const char x2_xglMcBasePath[24] = "/BASLUS-20892Xeno2";
 
-/* Starts the queued request: the SDK call for the command and the state xglMcMain then follows. */
+/*
+ * The card the game sees (engine/zgs_card.h): one formatted card in port 0. Its save folders are
+ * the valid slots of the game's own store, each listing the icon files the original wrote
+ * beside the save, and those of Episode I's store, which the check for old saves reads. The
+ * port keeps no saves of the other two releases the original looked for.
+ */
+#define CARD_FREE_KILOBYTES 0x10000
+
+static void card_read_failed(int slot, int size) {
+    zdbg_report_save_failed("the save of slot %d (%d bytes) cannot be read", slot, size);
+}
+
+static void card_write_failed(int slot, int size) {
+    zdbg_report_save_failed("the save of slot %d (%d bytes) cannot be written", slot, size);
+}
+
+extern char x2_xglMcIconSysName[16];
+extern char x2_xglMcSystemIconName[16];
+extern char x2_xglMcCopyIconName[16];
+extern char x2_xglMcDeleteIconName[16];
+extern char x2_xglMcDummyFileName[12];
+
+static const ZgsCardSideFile cardSideFiles[5] = {{x2_xglMcIconSysName, sizeof(McIconSys)},
+                                                 {x2_xglMcSystemIconName, 0},
+                                                 {x2_xglMcCopyIconName, 0},
+                                                 {x2_xglMcDeleteIconName, 0},
+                                                 {x2_xglMcDummyFileName, 0}};
+static const ZgsCardFamily cardFamilies[3] = {{x2_xglMcBasePath, x2_saves_store, cardSideFiles, 5, 0},
+                                              {x2_xglMcSaveDirBaslus20469, x2_saves_episode1_store, 0, 0, 1},
+                                              {x2_xglMcSaveDirBislps29005, x2_saves_no_store, 0, 0, 1}};
+static const ZgsCardConfig cardConfig = {cardFamilies, 3, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed};
+
+/* Starts the card: every file closed, no result waiting. */
+void x2_xglMcCardInit(void) {
+    zgs_card_init(&cardConfig);
+}
+
+/* Starts the queued request: the card call for the command and the state xglMcMain then follows. */
 void x2_xglMcExecute(McQueueEntry *request) {
     xglMcState.substate = 0;
     switch (request->command) {
-    case MC_REQ_FREE_SPACE: sceMcGetInfo(request->port, 0, 0, request->result, 0); return;
+    case MC_REQ_FREE_SPACE: zgs_card_get_info(request->port, 0, request->result, 0); return;
     case MC_REQ_EXIST:
         if (request->file == -1) {
             x2_xglMcSetFullPath(-1, -1);
-            sceMcGetDir(request->port, 0, xglMcState.full_path, 0, MC_DIRECTORY_MAX_ENTRIES,
+            zgs_card_get_dir(request->port, xglMcState.full_path, MC_DIRECTORY_MAX_ENTRIES,
                         MC_DIRECTORY_TABLE(request->data));
             xglMcState.state = MC_STATE_EXIST_SCAN;
             return;
         }
         x2_xglMcSetFullPath(request->file, 0);
-        sceMcOpen(request->port, 0, xglMcState.full_path, MC_OPEN_READ);
+        zgs_card_open(request->port, xglMcState.full_path, MC_OPEN_READ);
         xglMcState.state = MC_STATE_OPEN_CLOSE;
         return;
     case MC_REQ_LIST:
         x2_xglMcSetFullPath(-1, -1);
         xglMcState.state = MC_STATE_LIST;
-        sceMcGetDir(request->port, 0, xglMcState.full_path, 0, MC_DIRECTORY_MAX_ENTRIES,
+        zgs_card_get_dir(request->port, xglMcState.full_path, MC_DIRECTORY_MAX_ENTRIES,
                     MC_DIRECTORY_TABLE(request->data));
         return;
     case MC_REQ_CHECK_OLD:
         x2_xglMcBuildPath(x2_xglMcBasePaths[0], -1, -1);
         request->file = 0;
         xglMcState.state = MC_STATE_CHECK_OLD;
-        sceMcGetDir(request->port, 0, xglMcState.full_path, 0, MC_DIRECTORY_MAX_ENTRIES,
+        zgs_card_get_dir(request->port, xglMcState.full_path, MC_DIRECTORY_MAX_ENTRIES,
                     MC_DIRECTORY_TABLE(request->data));
         return;
     case MC_REQ_CREATE:
         x2_xglMcSetFullPath(request->file, -1);
-        sceMcMkdir(request->port, 0, xglMcState.full_path);
+        zgs_card_mkdir(request->port, xglMcState.full_path);
         xglMcState.create_index = 0;
         xglMcState.state = MC_STATE_CREATE;
         return;
     case MC_REQ_SAVE:
         x2_xglMcSetFullPath(request->file, 0);
-        sceMcOpen(request->port, 0, xglMcState.full_path, MC_OPEN_WRITE_CREATE);
+        zgs_card_open(request->port, xglMcState.full_path, MC_OPEN_WRITE_CREATE);
         xglMcState.state = MC_STATE_WRITE;
         return;
     case MC_REQ_LOAD:
         x2_xglMcSetFullPath(request->file, 0);
-        sceMcOpen(request->port, 0, xglMcState.full_path, MC_OPEN_READ);
+        zgs_card_open(request->port, xglMcState.full_path, MC_OPEN_READ);
         xglMcState.state = MC_STATE_READ;
         return;
-    case MC_REQ_FORMAT: sceMcFormat(request->port, 0); return;
-    case MC_REQ_UNFORMAT: sceMcUnformat(request->port, 0); break;
+    case MC_REQ_FORMAT: zgs_card_format(request->port); return;
+    case MC_REQ_UNFORMAT: zgs_card_unformat(request->port); break;
     }
 }
 
@@ -343,15 +372,9 @@ typedef struct McCreateData {
 #define MC_CREATE_STEPS_PER_FILE 3
 /* The save folder is filled up to this many bytes by the dummy file. */
 #define MC_CREATE_TOTAL_BYTES 0x42400
-/* sceMc result the delete steps accept: the file did not exist. */
+/* The card result the delete steps accept: the file did not exist. */
 #define MC_RESULT_NO_ENTRY (-4)
 
-/* xglMcState.icon (+0xA0, 0x959FD8) under its own data label: the copy goes through the label.
- * Through the field it reuses the xglMcState base register and does not match. */
-extern McIconSys xglMcIconSys;
-int sceMcDelete(int port, int slot, const char *name);
-int sceMcClose(int descriptor);
-int sceMcWrite(int descriptor, const void *buffer, int size);
 
 /* One step of the create request, called with the result of the previous card operation: deletes
  * the old save and dummy file, keeps the icon.sys contents, then opens, writes and closes the
@@ -367,23 +390,23 @@ int x2_xglMcCreateStep(int result) {
 
     file = xglMcState.request.file;
     if (result >= 0 || (xglMcState.substate < MC_CREATE_FILES_START && result == MC_RESULT_NO_ENTRY)) {
-        save = (McCreateData *)xglMcState.request.data;
+        save = xglMcState.request.data;
         switch (xglMcState.substate) {
         case MC_CREATE_DELETE_SAVE:
             x2_xglMcSetFullPath(file, 0);
-            sceMcDelete(xglMcState.request.port, 0, xglMcState.full_path);
+            zgs_card_delete(xglMcState.request.port, xglMcState.full_path);
             break;
         case MC_CREATE_DELETE_DUMMY:
             x2_xglMcSetFullPath(file, 5);
-            sceMcDelete(xglMcState.request.port, 0, xglMcState.full_path);
+            zgs_card_delete(xglMcState.request.port, xglMcState.full_path);
             break;
-        case MC_CREATE_COPY_ICON: xglMcIconSys = save->icon; break;
+        case MC_CREATE_COPY_ICON: xglMcState.icon = save->icon; break;
         case MC_CREATE_FILES_START: break;
         case MC_CREATE_CLOSE_SYSTEM_ICO:
         case MC_CREATE_CLOSE_COPY_ICO:
         case MC_CREATE_CLOSE_DELETE_ICO:
         case MC_CREATE_LAST_CLOSE:
-            sceMcClose(xglMcState.descriptor);
+            zgs_card_close(xglMcState.descriptor);
             /* An offset table that ends after system.ico (offset[3] == 0) has no copy.ico,
                delete.ico or dummy file. */
             if (save->offset[3] == 0 && xglMcState.substate == MC_CREATE_CLOSE_SYSTEM_ICO) {
@@ -398,23 +421,22 @@ int x2_xglMcCreateStep(int result) {
         case MC_CREATE_OPEN_DELETE_ICO:
         case MC_CREATE_OPEN_DUMMY:
             x2_xglMcSetFullPath(file, xglMcState.substate / MC_CREATE_STEPS_PER_FILE + 1);
-            sceMcOpen(xglMcState.request.port, 0, xglMcState.full_path, MC_OPEN_WRITE_CREATE);
+            zgs_card_open(xglMcState.request.port, xglMcState.full_path, MC_OPEN_WRITE_CREATE);
             break;
         case MC_CREATE_WRITE_SYSTEM_ICO:
         case MC_CREATE_WRITE_COPY_ICO:
         case MC_CREATE_WRITE_DELETE_ICO:
             xglMcState.descriptor = result;
             data = (char *)save + ((save->offset[0] + 0x3F) & ~0x3F);
-            /* The entry address is computed as an integer, index first (addu index*4, base). */
-            entry = (int *)(xglMcState.substate / MC_CREATE_STEPS_PER_FILE * 4 + (int)save);
+            entry = &save->offset[xglMcState.substate / MC_CREATE_STEPS_PER_FILE];
             offset = (entry[0] + 0x3F) & ~0x3F;
             size = entry[1] - offset;
             xglMcState.create_index += (size + 0x3FF) & ~0x3FF;
-            sceMcWrite(result, data + offset, size);
+            zgs_card_write(result, data + offset, size);
             break;
         case MC_CREATE_DUMMY_WRITE:
             xglMcState.descriptor = result;
-            sceMcWrite(result, save, MC_CREATE_TOTAL_BYTES - xglMcState.create_index);
+            zgs_card_write(result, save, MC_CREATE_TOTAL_BYTES - xglMcState.create_index);
             break;
         }
         xglMcState.substate++;
@@ -463,15 +485,15 @@ int x2_xglMcFindNearestSlot(unsigned char *table, int index) {
 int x2_xglMcStartDirectoryScan(void) {
     int saveNumber;
 
-    saveNumber = x2_xglMcFindNearestSlot((unsigned char *)xglMcState.request.data, xglMcState.selector);
+    saveNumber = x2_xglMcFindNearestSlot(xglMcState.request.data, xglMcState.selector);
     if (saveNumber < 0) {
         return 1;
     }
     xglMcState.saveNumber = (signed char)saveNumber;
     xglMcState.status = 0;
     /* selector values outside the small codes are name pointers (xglMcBuildPath); this one is "*", every save folder */
-    x2_xglMcSetFullPath(saveNumber, (int)x2_xglMcWildcardName);
-    sceMcGetDir(xglMcState.request.port, 0, xglMcState.full_path, 0, 0x10, MC_DIRECTORY_TABLE(xglMcState.request.data));
+    x2_xglMcSetFullPath(saveNumber, (intptr_t)x2_xglMcWildcardName);
+    zgs_card_get_dir(xglMcState.request.port, xglMcState.full_path, 0x10, MC_DIRECTORY_TABLE(xglMcState.request.data));
     return 0;
 }
 
@@ -482,20 +504,20 @@ int x2_xglMcStartDirectoryScan(void) {
 int x2_xglMcOpenNearestSave(void) {
     int saveNumber;
 
-    saveNumber = x2_xglMcFindNearestSlot((unsigned char *)xglMcState.request.data, xglMcState.selector);
+    saveNumber = x2_xglMcFindNearestSlot(xglMcState.request.data, xglMcState.selector);
     if (saveNumber < 0) {
         /* The search mode is tested unsigned (beqz for mode 0 after the test for 1). */
         switch ((unsigned int)xglMcState.request.file) {
         case 0:
             xglMcState.request.file = 1;
             x2_xglMcBuildPath(x2_xglMcBasePaths[xglMcState.request.file], -1, -1);
-            sceMcGetDir(xglMcState.request.port, 0, xglMcState.full_path, 0, 100,
+            zgs_card_get_dir(xglMcState.request.port, xglMcState.full_path, 100,
                         MC_DIRECTORY_TABLE(xglMcState.request.data));
             return -1;
         case 1:
             xglMcState.request.file = 2;
             x2_xglMcBuildPath(x2_xglMcBasePaths[xglMcState.request.file], -2, 0);
-            sceMcOpen(xglMcState.request.port, 0, xglMcState.full_path, 1);
+            zgs_card_open(xglMcState.request.port, xglMcState.full_path, 1);
             return 0;
         case 2: return 1;
         }
@@ -503,7 +525,7 @@ int x2_xglMcOpenNearestSave(void) {
     xglMcState.saveNumber = saveNumber;
     xglMcState.status = 0;
     x2_xglMcBuildPath(x2_xglMcBasePaths[xglMcState.request.file], saveNumber, 0);
-    sceMcOpen(xglMcState.request.port, 0, xglMcState.full_path, 1);
+    zgs_card_open(xglMcState.request.port, xglMcState.full_path, 1);
     return 0;
 }
 
@@ -516,7 +538,7 @@ int x2_xglMcOpenNearestSave(void) {
 #define MC_STATUS_ERROR 0x80
 #define MC_STATUS_PS1_CARD 0x81
 #define MC_STATUS_POCKETSTATION 0x82
-/* sceMcGetInfo card types. */
+/* Card types. */
 #define MC_TYPE_PS1 1
 #define MC_TYPE_PS2 2
 #define MC_TYPE_POCKETSTATION 3
@@ -535,7 +557,7 @@ int x2_xglMcOpenNearestSave(void) {
 #define MC_CALLBACK_DIRECTORY (-1)
 #define MC_CALLBACK_NO_DATA (-2)
 #define MC_CALLBACK_ERROR (-3)
-/* sceMc results below this one are hard errors for a scan. */
+/* Card results below this one are hard errors for a scan. */
 #define MC_RESULT_SOFT_LIMIT (-9)
 /* Bytes read from a save of the other save folders (check-old). */
 #define MC_OLD_SAVE_BYTES 0x163B0
@@ -563,26 +585,6 @@ typedef struct McListWork {
     unsigned char data[MC_OLD_SAVE_BYTES];
 } McListWork;
 
-/* One sceMcGetDir entry (0x40 bytes). */
-typedef struct McDirectoryEntry {
-    unsigned char unmodeled_00[9];
-    unsigned char second;
-    unsigned char minute;
-    unsigned char hour;
-    unsigned char day;
-    unsigned char month;
-    unsigned short year;
-    int size; /* +0x10 */
-    unsigned char unmodeled_14[0xC];
-    char name[32]; /* +0x20 */
-} McDirectoryEntry;
-
-/* xglMcState.request (+0x80, 0x959FB8) under its own data label: xglMcMain copies the queued
- * request through it. Through the field the copy reuses the xglMcState base register and is two
- * instructions shorter. */
-extern McQueueEntry savedMcRequest;
-int sceMcSync(int mode, int *command, int *result);
-int sceMcRead(int descriptor, void *buffer, int size);
 int x2_xglMcStartDirectoryScan(void);
 int x2_xglMcOpenNearestSave(void);
 int x2_xglMcCreateStep(int result);
@@ -593,7 +595,6 @@ int x2_xglMcCreateStep(int result);
  * MC_STATUS_BUSY_BOTH while a request runs, otherwise the card status word. */
 int x2_xglMcMain(void) {
     XglClock clock;
-    int command;
     int result;
     int sync;
     short *status;
@@ -621,16 +622,11 @@ int x2_xglMcMain(void) {
     McQueueEntry *request;
     unsigned char *clear_slot;
 
-    sync = sceMcSync(1, &command, &result);
-    if (sync == 0) {
-        if (xglMcState.state == MC_STATE_POLL_INFO && xglMcQueueEnd == xglMcQueueTop) {
-            return xglMcState.card_status.combined;
-        }
-        return MC_STATUS_BUSY_BOTH;
-    }
+    /* The original's sync could also say that the operation still ran, and then left: the card
+     * here always has its result ready. */
+    sync = zgs_card_sync(&result);
     if (sync == -1) {
         result = 0;
-        command = 0;
     }
     switch (xglMcState.state) {
     case MC_STATE_POLL_INFO:
@@ -655,14 +651,14 @@ int x2_xglMcMain(void) {
     case MC_STATE_IDLE:
         if (xglMcQueueEnd != xglMcQueueTop) {
             request = &xglMcQueue[xglMcQueueTop];
-            savedMcRequest = *request;
+            xglMcState.request = *request;
             x2_xglMcExecute(request);
             xglMcQueueTop = (xglMcQueueTop + 1) & MC_QUEUE_MASK;
             return MC_STATUS_BUSY_BOTH;
         }
         card = xglMcState.next_card & 1;
         xglMcState.descriptor = card;
-        sceMcGetInfo(card, 0, &xglMcState.card_type, 0, &xglMcState.formatted);
+        zgs_card_get_info(card, &xglMcState.card_type, 0, &xglMcState.formatted);
         xglMcState.state = MC_STATE_POLL_INFO;
         xglMcState.next_card ^= 1;
         break;
@@ -672,12 +668,12 @@ int x2_xglMcMain(void) {
         if (result < 0) {
             break;
         }
-        sceMcClose(result);
+        zgs_card_close(result);
         return MC_STATUS_BUSY_BOTH;
     case MC_STATE_EXIST_SCAN:
     case MC_STATE_LIST:
     case MC_STATE_CHECK_OLD:
-        list = (McListWork *)xglMcState.request.data;
+        list = xglMcState.request.data;
         callback = xglMcState.request.callback;
         while ((stored = result) < 0) {
             if (xglMcState.state == MC_STATE_CHECK_OLD && xglMcState.substate == MC_SCAN_READ &&
@@ -717,7 +713,7 @@ int x2_xglMcMain(void) {
                 clear_slot--;
             } while (index >= 0);
             if (result > 0) {
-                directory = (McDirectoryEntry *)MC_DIRECTORY_TABLE((unsigned int)list);
+                directory = MC_DIRECTORY_TABLE(list);
                 latest = 0;
                 index = 0;
                 latest_slot = 0;
@@ -763,7 +759,7 @@ int x2_xglMcMain(void) {
         case MC_SCAN_REPORT:
             selected = -1;
             if (xglMcState.descriptor >= 0) {
-                sceMcClose(xglMcState.descriptor);
+                zgs_card_close(xglMcState.descriptor);
             }
             list->slot[xglMcState.saveNumber] = 2;
             if (xglMcState.state == MC_STATE_LIST) {
@@ -822,9 +818,9 @@ int x2_xglMcMain(void) {
             xglMcState.descriptor = result;
             if (result >= 0) {
                 if (xglMcState.state == MC_STATE_LIST) {
-                    sceMcRead(stored, list->data, xglMcState.request.size);
+                    zgs_card_read(stored, list->data, xglMcState.request.size);
                 } else {
-                    sceMcRead(stored, list->data, MC_OLD_SAVE_BYTES);
+                    zgs_card_read(stored, list->data, MC_OLD_SAVE_BYTES);
                 }
             } else {
                 list->has_icon = 0;
@@ -834,7 +830,7 @@ int x2_xglMcMain(void) {
         case MC_SCAN_ICON_CHECK:
             list->has_icon = 0;
             if (result >= 0) {
-                directory = (McDirectoryEntry *)MC_DIRECTORY_TABLE((unsigned int)list);
+                directory = MC_DIRECTORY_TABLE(list);
                 for (entry = 0; entry < result; entry++, directory++) {
                     if (strcmp(directory->name, "icon.sys") == 0 && directory->size == sizeof(McIconSys)) {
                         list->has_icon = 1;
@@ -842,7 +838,7 @@ int x2_xglMcMain(void) {
                 }
             }
             x2_xglMcSetFullPath(xglMcState.saveNumber, 0);
-            sceMcOpen(xglMcState.request.port, 0, xglMcState.full_path, MC_OPEN_READ);
+            zgs_card_open(xglMcState.request.port, xglMcState.full_path, MC_OPEN_READ);
             xglMcState.substate = MC_SCAN_READ;
             return MC_STATUS_BUSY_BOTH;
         }
@@ -865,16 +861,16 @@ int x2_xglMcMain(void) {
                 xglMcState.descriptor = result;
                 phase = xglMcState.state;
                 size = xglMcState.request.size;
-                transfer = (void *)xglMcState.request.data;
+                transfer = xglMcState.request.data;
                 switch (phase) {
-                case MC_STATE_WRITE: sceMcWrite(result, transfer, size); break;
-                case MC_STATE_READ: sceMcRead(result, transfer, size); break;
+                case MC_STATE_WRITE: zgs_card_write(result, transfer, size); break;
+                case MC_STATE_READ: zgs_card_read(result, transfer, size); break;
                 }
                 xglMcState.substate = 1;
                 break;
             case 1:
             case 4:
-                sceMcClose(xglMcState.descriptor);
+                zgs_card_close(xglMcState.descriptor);
                 if (xglMcState.state == MC_STATE_WRITE && xglMcState.substate == 1) {
                     xglMcState.substate = 2;
                 } else {
@@ -883,12 +879,12 @@ int x2_xglMcMain(void) {
                 break;
             case 2:
                 x2_xglMcSetFullPath(xglMcState.request.file, 1);
-                sceMcOpen(xglMcState.request.port, 0, xglMcState.full_path, MC_OPEN_WRITE_CREATE);
+                zgs_card_open(xglMcState.request.port, xglMcState.full_path, MC_OPEN_WRITE_CREATE);
                 xglMcState.substate = 3;
                 break;
             case 3:
                 xglMcState.descriptor = result;
-                sceMcWrite(xglMcState.descriptor, &xglMcState.icon, sizeof(McIconSys));
+                zgs_card_write(xglMcState.descriptor, &xglMcState.icon, sizeof(McIconSys));
                 xglMcState.substate = 4;
                 break;
             }
@@ -899,7 +895,7 @@ int x2_xglMcMain(void) {
         xglMcState.state = MC_STATE_IDLE;
         break;
     }
-    return xglMcStatusWord[0];
+    return xglMcState.card_status.combined;
 }
 
 char *x2_xglMcBasePaths[4] = {x2_xglMcSaveDirBaslus20469, x2_xglMcSaveDirBislps29005, x2_xglMcSaveDirBislps25353, 0};

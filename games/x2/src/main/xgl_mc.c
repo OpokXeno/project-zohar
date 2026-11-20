@@ -2,29 +2,20 @@
 #include "main/xgl_mc.h"
 #include "shared.h"
 #include "main/xgl_mc_request.h"
+#include "engine/zgs_card.h"
 
-extern u8 *buffer;
-
-/* sceMcOpen modes (SCE_RDONLY, SCE_WRONLY | SCE_CREAT). */
-#define MC_OPEN_READ 1
-#define MC_OPEN_WRITE_CREATE 0x202
-
-int sceMcOpen(int port, int slot, const char *name, int mode);
-int sceMcClose(int fd);
-int sceMcRead(int fd, void *buffer, int size);
-int sceMcWrite(int fd, const void *buffer, int size);
-int sceMcSync(int mode, int *command, int *result);
-int sceMcGetInfo(int port, int slot, int *type, int *free, int *format);
+/* The modes a card file is opened in. */
+#define MC_OPEN_READ ZGS_CARD_OPEN_READ
+#define MC_OPEN_WRITE_CREATE ZGS_CARD_OPEN_WRITE_CREATE
 
 int x2_xglMcEasyLoad(const char *path, void *buffer, int size) {
     int card_type;
-    int command;
     int result;
     int descriptor;
     int read_result;
 
-    sceMcGetInfo(0, 0, 0, 0, &card_type);
-    sceMcSync(0, &command, &result);
+    zgs_card_get_info(ZGS_CARD_PORT, 0, 0, &card_type);
+    zgs_card_sync(&result);
     if (card_type == 0) {
         return -1;
     }
@@ -32,22 +23,22 @@ int x2_xglMcEasyLoad(const char *path, void *buffer, int size) {
         return result;
     }
 
-    sceMcOpen(0, 0, path, MC_OPEN_READ);
-    sceMcSync(0, &command, &result);
+    zgs_card_open(ZGS_CARD_PORT, path, MC_OPEN_READ);
+    zgs_card_sync(&result);
     descriptor = result;
     if (descriptor < 0) {
         return descriptor;
     }
 
-    sceMcRead(descriptor, buffer, size);
-    sceMcSync(0, &command, &result);
+    zgs_card_read(descriptor, buffer, size);
+    zgs_card_sync(&result);
     read_result = result;
     if (read_result < 0) {
         return read_result;
     }
 
-    sceMcClose(descriptor);
-    sceMcSync(0, &command, &result);
+    zgs_card_close(descriptor);
+    zgs_card_sync(&result);
     if (result < 0) {
         return result;
     }
@@ -56,40 +47,37 @@ int x2_xglMcEasyLoad(const char *path, void *buffer, int size) {
 
 int x2_xglMcEasySave(const char *path, const void *buffer, int size) {
     int card_type;
-    int command;
     int result;
     int descriptor;
 
-    sceMcGetInfo(0, 0, 0, 0, &card_type);
-    sceMcSync(0, &command, &result);
+    zgs_card_get_info(ZGS_CARD_PORT, 0, 0, &card_type);
+    zgs_card_sync(&result);
     if (result < -1 || card_type == 0) {
         return -1;
     }
 
-    sceMcOpen(0, 0, path, MC_OPEN_WRITE_CREATE);
-    sceMcSync(0, &command, &result);
+    zgs_card_open(ZGS_CARD_PORT, path, MC_OPEN_WRITE_CREATE);
+    zgs_card_sync(&result);
     descriptor = result;
     if (descriptor < 0) {
         return -1;
     }
 
-    sceMcWrite(descriptor, buffer, size);
-    sceMcSync(0, &command, &result);
+    zgs_card_write(descriptor, buffer, size);
+    zgs_card_sync(&result);
     if (result < 0) {
         return -1;
     }
 
-    sceMcClose(descriptor);
-    sceMcSync(0, &command, &result);
+    zgs_card_close(descriptor);
+    zgs_card_sync(&result);
     return result >= 0 ? 0 : -1;
 }
 
-void sceMcInit(void);
-
-/* Memory-card init: the SDK init, the request reset (xglMcReset), then the save buffer clear. Called from
+/* Memory-card init: the card (x2_xglMcCardInit), the request reset (xglMcReset), then the save buffer clear. Called from
  * InitializeSystem. */
 void x2_xglMcInitial(void) {
-    sceMcInit();
+    x2_xglMcCardInit();
     x2_xglMcReset();
     memset(&x2_SaveData, 0, sizeof(x2_SaveData));
 }

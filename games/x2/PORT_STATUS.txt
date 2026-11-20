@@ -131,3 +131,5 @@ src/main/TiMRPackage.c
 src/main/TiMotionSolver.c
 src/main/test_128.c
 src/main/xgl_vu1_regs.c
+src/main/xgl_mc.c
+src/main/xgl_mc_request.c
