@@ -1,17 +1,17 @@
 Backlog of the Episode II game code, written by tools/port/backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 282, without errors: 120
+files: 282, without errors: 121
   assembly                       725 errors in   59 files
-  pointer size                   952 errors in   77 files
+  pointer size                   943 errors in   76 files
   static after extern              1 errors in    1 files
   missing header                   0 errors in    0 files
-  undeclared name                 42 errors in   17 files
+  undeclared name                 35 errors in   16 files
   conflicting declaration         24 errors in   18 files
-  incompatible pointer            11 errors in    1 files
+  incompatible pointer            14 errors in    3 files
   other                          102 errors in   67 files
 
-development kit names that errors mention: 2
+development kit names that errors mention: 1
 
 Per file (errors by class: assembly, pointer size, static after extern, missing header, undeclared name, conflicting declaration, incompatible pointer, other):
   src/main/TiCameraSolver.c                                0     0     0     0     0     0     0     0
@@ -123,7 +123,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/record_render.c                                 0     0     0     0     0     0     0     1
   src/main/record_turn_angle.c                             0     0     0     0     0     0     0     0
   src/main/render_sprite.c                                 0     0     0     0     0     0     0     0
-  src/main/res_get_path.c                                  0    45     0     0     0     0     0     6
+  src/main/res_get_path.c                                  0    45     0     0     0     0     1     6
   src/main/runtime.c                                       0     1     0     0     0     0     0     1
   src/main/runtime_camera.c                                0     0     0     0     0     0     0     0
   src/main/runtime_enepc.c                                 0     0     0     0     0     0     0     0
@@ -188,7 +188,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/xgl_1.c                                         0    21     0     0     0     0     0     0
   src/main/xgl_2.c                                        24    18     0     0     0     0     0     0
   src/main/xgl_camera.c                                    2     0     0     0     0     0     0     0
-  src/main/xgl_cd.c                                        0     9     0     0     7     0     0     0
+  src/main/xgl_cd.c                                        0     0     0     0     0     0     0     0
   src/main/xgl_cd_arena.c                                  0     8     0     0     0     0     0     0
   src/main/xgl_cur_matrix.c                               38     0     0     0     0     0     0     0
   src/main/xgl_cur_mul.c                                   0     0     0     0     0     0     0     0
@@ -198,7 +198,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/xgl_flags.c                                     0     0     0     0     0     0     0     0
   src/main/xgl_font.c                                      0    11     0     0     2     1     0     2
   src/main/xgl_font_width.c                                0     0     0     0     0     0     0     0
-  src/main/xgl_hdd.c                                       0     3     0     0     0     0     0     0
+  src/main/xgl_hdd.c                                       0     3     0     0     0     0     2     0
   src/main/xgl_intc.c                                     20     0     0     0     0     0     0     0
   src/main/xgl_jpeg.c                                      4     0     0     0     0     0     0     0
   src/main/xgl_light.c                                     1    45     0     0     0     0     0     0
@@ -297,7 +297,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov02/title_game_init.c                               0     0     0     0     0     0     0     0
   src/ov02/title_hdd_install.c                             0     4     0     0     0     0     0     0
 
-External data declared but defined in no source file: 285
+External data declared but defined in no source file: 283
   D_108  (declared in src/main/xgl_2.c)
   D_110  (declared in src/main/sv_get_image_item.c)
   D_130  (declared in src/main/xgl_2.c)
@@ -566,10 +566,8 @@ External data declared but defined in no source file: 285
   tiWindPointValueTable  (declared in src/main/TiWindBase.c)
   unitExpTableOffset  (declared in src/ov01/data_record_get.c)
   wpnBox  (declared in src/ov01/data_box.c)
-  xenosagaArc30Name  (declared in src/main/xgl_cd.c)
   xglBreakUpMicrocodeProgram  (declared in src/main/pxy_packet_state.c)
   xglBreakUpMicrocodeSize  (declared in src/main/pxy_packet_state.c)
-  xglCdDispatchState  (declared in src/main/xgl_cd.c)
   xglMcIconSys  (declared in src/main/xgl_mc_request.c)
   xglMcStatusWord  (declared in src/main/xgl_mc_request.c)
   xglMode3MicrocodeProgram  (declared in src/main/pxy_packet_state.c)
