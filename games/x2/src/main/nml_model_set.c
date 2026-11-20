@@ -1261,7 +1261,7 @@ void x2_nmlModelSetTexture(TxyBlock *block) {
     u8 *bytes;
     u32 i;
 
-    if ((u32)block & 0xF) {
+    if ((uintptr_t)block & 0xF) {
         return;
     }
     if (block != 0 && block->magic[0] == 't' && block->magic[1] == 'x' && block->magic[2] == 'y') {
@@ -2317,8 +2317,8 @@ int x2_pxySubmitModel(PxyHeader *header) {
     PxySlot *slot;
     Vector4Elements vector;
     void *ptr;
-    int i;
-    int j;
+    intptr_t i;
+    intptr_t j;
     float fadeFullDistance;
     float fadeZeroDistance;
     float fadeFactor;
@@ -2329,10 +2329,10 @@ int x2_pxySubmitModel(PxyHeader *header) {
     PxyBatch *batch;
     PxyBatchTable *translucentTable;
     PxyBatch *translucentBatch;
-    int a;
-    int b;
-    int c;
-    int d;
+    intptr_t a;
+    intptr_t b;
+    intptr_t c;
+    intptr_t d;
     PxySortWork work;
     PxySortWork *w;
 
@@ -2348,7 +2348,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
         x2_pxyResetGlobals();
         return 1;
     }
-    if ((u32)header & 0xF) {
+    if ((uintptr_t)header & 0xF) {
         x2_pxyResetGlobals();
         return 1;
     }
@@ -2537,7 +2537,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
     if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
         x2_pxyCalcPartVisibility(header);
         if (header->geometryCount < 0x100 && pxyHideMask != 0) {
-            i = (int)pxyParts;
+            i = (intptr_t)pxyParts;
             for (j = 0; j < header->partCount; i += sizeof(PxyPart), j++) {
                 if (pxyHideMask->bits[(s16)(((PxyPart *)i)->matrixIndex >> 5)] &
                     (1 << (s16)(((PxyPart *)i)->matrixIndex & 0x1F))) {
@@ -2592,8 +2592,8 @@ int x2_pxySubmitModel(PxyHeader *header) {
         case 2: break;
         }
     }
-    j = (int)x2_nmlPacketSetAttributeData16N(&nmlRenderStatus, 0x2A);
-    i = (int)((PxyPacket *)j)->ranges;
+    j = (intptr_t)x2_nmlPacketSetAttributeData16N(&nmlRenderStatus, 0x2A);
+    i = (intptr_t)((PxyPacket *)j)->ranges;
     ptr = &((PxyPacket *)j)->ranges[1];
     entry = &pxyDrawEntryTable[pxyOpaqueEntryCursor];
     translucentEntry = &pxyDrawEntryTable[pxyTranslucentEntryCursor];
@@ -2663,7 +2663,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
     }
     if (!(((PxyPacket *)j)->renderStatus & 4)) {
         for (a = 0; a < header->layerCount; a++) {
-            c = (int)&((PxyPacket *)j)->parts[((PxyPartRange *)i)->first];
+            c = (intptr_t)&((PxyPacket *)j)->parts[((PxyPartRange *)i)->first];
             d = ((PxyPartRange *)i)->count;
             if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
                 for (b = 0; b < d; b++, c += sizeof(PxyPart)) {
@@ -2688,7 +2688,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
     }
     if (((PxyPacket *)j)->renderStatus & 4) {
         for (d = 0; d < header->layerCount; d++) {
-            b = (int)&((PxyPacket *)j)->parts[((PxyPartRange *)i)->first];
+            b = (intptr_t)&((PxyPacket *)j)->parts[((PxyPartRange *)i)->first];
             a = ((PxyPartRange *)i)->count;
             if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
                 for (c = 0; c < a; c++, b += sizeof(PxyPart)) {
@@ -2717,7 +2717,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
     if (!(((PxyPacket *)j)->unmodeled_D4 & 1)) {
         if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
             for (d = header->layerCount - 1; d >= 0; d--) {
-                b = (int)&((PxyPacket *)j)->parts[((PxyPartRange *)ptr)->first];
+                b = (intptr_t)&((PxyPacket *)j)->parts[((PxyPartRange *)ptr)->first];
                 if (header->flags & 0x200) {
                     for (c = 0; c < ((PxyPartRange *)ptr)->count; c++, b += sizeof(PxyPart)) {
                         if (((PxyPart *)b)->layer == d) {
@@ -2915,8 +2915,8 @@ void x2_pxyQueueBatchBasic(PxySlot *slot, PxyPacket *packet);
 int x2_pxySubmitModelBasic(PxyHeader *header) {
     XglCamera *camera;
     PxySlot *newSlot;
-    int j;
-    int i;
+    intptr_t j;
+    intptr_t i;
     void *ptr;
     PxyDrawEntry *entry;
     PxyDrawEntry *translucentEntry;
@@ -2924,10 +2924,10 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
     PxyBatch *batch;
     PxyBatchTable *translucentTable;
     PxyBatch *translucentBatch;
-    int a;
-    int b;
-    int c;
-    int d;
+    intptr_t a;
+    intptr_t b;
+    intptr_t c;
+    intptr_t d;
 
     camera = x2_xglStudioSelectGetActiveCamera(pxyActiveCameraIndex);
     newSlot = 0;
@@ -2977,7 +2977,7 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
     if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
         x2_pxyCalcPartVisibility(header);
         if (header->geometryCount < 0x100 && pxyHideMask != 0) {
-            i = (int)pxyParts;
+            i = (intptr_t)pxyParts;
             for (j = 0; j < header->partCount; i += sizeof(PxyPart), j++) {
                 if (pxyHideMask->bits[(s16)(((PxyPart *)i)->matrixIndex >> 5)] &
                     (1 << (s16)(((PxyPart *)i)->matrixIndex & 0x1F))) {
@@ -2986,8 +2986,8 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
             }
         }
     }
-    i = (int)x2_nmlPacketSetAttributeData16N(&nmlRenderStatus, 0x2A);
-    j = (int)((PxyPacket *)i)->ranges;
+    i = (intptr_t)x2_nmlPacketSetAttributeData16N(&nmlRenderStatus, 0x2A);
+    j = (intptr_t)((PxyPacket *)i)->ranges;
     ptr = &((PxyPacket *)i)->ranges[1];
     entry = &pxyDrawEntryTable[pxyOpaqueEntryCursor];
     translucentEntry = &pxyDrawEntryTable[pxyTranslucentEntryCursor];
@@ -3024,7 +3024,7 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
     }
     if (!(((PxyPacket *)i)->renderStatus & 4)) {
         for (a = 0; a < header->layerCount; a++) {
-            c = (int)&((PxyPacket *)i)->parts[((PxyPartRange *)j)->first];
+            c = (intptr_t)&((PxyPacket *)i)->parts[((PxyPartRange *)j)->first];
             d = ((PxyPartRange *)j)->count;
             if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
                 for (b = 0; b < d; b++, c += sizeof(PxyPart)) {
@@ -3045,7 +3045,7 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
     }
     if (((PxyPacket *)i)->renderStatus & 4) {
         for (d = 0; d < header->layerCount; d++) {
-            b = (int)&((PxyPacket *)i)->parts[((PxyPartRange *)j)->first];
+            b = (intptr_t)&((PxyPacket *)i)->parts[((PxyPartRange *)j)->first];
             a = ((PxyPartRange *)j)->count;
             if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
                 for (c = 0; c < a; c++, b += sizeof(PxyPart)) {
@@ -3070,7 +3070,7 @@ int x2_pxySubmitModelBasic(PxyHeader *header) {
     if (!(((PxyPacket *)i)->unmodeled_D4 & 1)) {
         if (!(nmlRenderStatus & NML_RENDER_HIDDEN) || (nmlRenderStatus & NML_RENDER_FORCE_VISIBLE)) {
             for (d = header->layerCount - 1; d >= 0; d--) {
-                b = (int)&((PxyPacket *)i)->parts[((PxyPartRange *)ptr)->first];
+                b = (intptr_t)&((PxyPacket *)i)->parts[((PxyPartRange *)ptr)->first];
                 a = ((PxyPartRange *)ptr)->count;
                 for (c = 0; c < a; c++, b += sizeof(PxyPart)) {
                     if (((PxyPart *)b)->layer == d) {
@@ -3219,7 +3219,7 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
         GS_PUT(p, GS_CLAMP_1, shadow->clamp);
         GS_PUT(p, GS_TEX0_1, shadow->tex0);
         GS_PUT(p, GS_ALPHA_1, shadow->alphaData);
-        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
     }
     x2_nmlPacketAddGsFlushWide();
     for (i = 0; i < pxyOverlayBatchCount; i++) {
@@ -3491,7 +3491,7 @@ void x2_pxyDrawCircleShadows(int frameBase) {
         start = p;
         GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
         GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
     }
     x2_nmlPacketAddGsFlush();
     for (i = 0; i < pxyShadowBatchCount; i++) {
@@ -3755,7 +3755,7 @@ void x2_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
     GS_PUT(q, GS_FRAME_2,
            GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
                         pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
     x2_nmlPacketAddGsFlush();
     x2_pxyUploadPacketState(0x1000, pxyDrawWork->batch->packet);
     x2_nmlPacketAddTransMicrocode(pxyDrawWork->batch->packet);
@@ -3779,7 +3779,7 @@ void x2_pxyDrawScreenSampledParts(PxyBatch *batch, u32 frameBase) {
     p = q;
     GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
     GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
     x2_nmlPacketAddGsFlush();
     x2_nmlPacketClrModelCache();
     x2_nmlPacketClrTextureCache();
@@ -3837,7 +3837,7 @@ void x2_pxyDrawZwriteParts(PxyBatch *batch, u32 frameBase) {
             p = q;
             GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
             GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-            x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+            x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
             x2_nmlPacketAddGsFlush();
             x2_nmlPacketClrModelCache();
         }
@@ -3991,7 +3991,7 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
                            GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
                     GS_PUT(q, GS_FRAME_2,
                            GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-                    x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+                    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
                     x2_nmlPacketAddGsFlush();
                     pxyDrawWork->unk28 = 1;
                 } else {
@@ -4002,7 +4002,7 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
                            GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
                     GS_PUT(q, GS_FRAME_2,
                            GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFFFFFFFF));
-                    x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+                    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
                     x2_nmlPacketAddGsFlush();
                 }
             } else if ((pxyDrawWork->partFlags & 0x200) && (pxyDrawWork->partFlags & 0x1000)) {
@@ -4013,14 +4013,14 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
                 q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
                 p = q;
                 GS_PUT(q, GS_FBA_1, 1);
-                x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+                x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
                 x2_nmlPacketAddGsFlush();
             } else {
                 x2_nmlPacketGsInit();
                 q = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
                 p = q;
                 GS_PUT(q, GS_FBA_1, pxyAlphaCorrectionFlag);
-                x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+                x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
                 x2_nmlPacketAddGsFlush();
             }
             if (!(pxyFlags & 0x40)) {
@@ -4045,7 +4045,7 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
                 GS_PUT(q, GS_FRAME_2,
                        GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm,
                                     pxyDrawWork->batch->packet->frameWriteMask | 0xFF000000));
-                x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+                x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
                 x2_nmlPacketAddGsFlush();
             }
             if (pxyDrawPass != 0 && (pxyDrawWork->partFlags & 0x100)) {
@@ -4099,7 +4099,7 @@ void x2_pxyDrawBatch(int mode, PxyBatch *batch, u32 frameBase, int frameMask) {
     p = q;
     GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
     GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(pxyDrawWork->frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
     x2_nmlPacketAddGsFlush();
     x2_nmlPacketClrMatrixCache();
 }
@@ -4183,7 +4183,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
             p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
             start = p;
             GS_PUT(p, GS_FBA_1, 1);
-            x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+            x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
             x2_nmlPacketAddGsFlush();
         }
         x2_pxyDrawBatch(mode, batch, frameBase, 0);
@@ -4203,7 +4203,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                 p = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
                 start = p;
                 GS_PUT(p, GS_FBA_1, 0);
-                x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                 x2_nmlPacketAddGsFlush();
             }
             for (y = 0; y < cameraScreenHeight; y += SCREEN_HALF_H) {
@@ -4234,7 +4234,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                     GS_PUT(p, GS_TEST_1, GS_SET_TEST(1, 5, 0x80, 0, 0, 0, 1, 1));
                     GS_PUT(p, GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
                     GS_PUT(p, GS_FBA_1, 1);
-                    x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                    x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                     x2_nmlPacketAddGsFlushWide();
                 }
                 for (pass = 0; pass < 1; pass++) {
@@ -4260,7 +4260,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                         GS_PUT(p, GS_UV,
                                GS_SET_UV(((cameraScreenWidth - shift) << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9));
                         GS_PUT(p, GS_XYZF2, GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000, 0));
-                        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                         x2_nmlPacketAddGsFlushWide();
                     }
                     {
@@ -4277,7 +4277,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                         GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4) + 9, ((SCREEN_HALF_H + y) << 4) + 9));
                         GS_PUT(p, GS_XYZF2,
                                GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W - shift + 0x800) << 4), 0x8000, 0));
-                        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                         x2_nmlPacketAddGsFlushWide();
                     }
                     {
@@ -4295,7 +4295,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                         GS_PUT(
                             p, GS_XYZF2,
                             GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), ((0x800 - shift) << 4), 0));
-                        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                         x2_nmlPacketAddGsFlushWide();
                     }
                     {
@@ -4312,7 +4312,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                         GS_PUT(p, GS_UV,
                                GS_SET_UV((cameraScreenWidth << 4) + 8, ((SCREEN_HALF_H + y - shift) << 4) + 9));
                         GS_PUT(p, GS_XYZF2, GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x800) << 4), 0x8000, 0));
-                        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                         x2_nmlPacketAddGsFlushWide();
                     }
                 }
@@ -4333,7 +4333,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                     GS_PUT(p, GS_UV, GS_SET_UV((cameraScreenWidth << 4), ((SCREEN_HALF_H + y) << 4)));
                     GS_PUT(p, GS_XYZF2,
                            GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), (0x7FF << 4), 0));
-                    x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                    x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                     x2_nmlPacketAddGsFlushWide();
                 }
                 {
@@ -4357,7 +4357,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
                     GS_PUT(p, GS_XYZF2,
                            GS_SET_XYZ(((cameraScreenWidth - SCREEN_HALF_W + 0x7FF) << 4), ((y + 0x7FF) << 4), 0));
                     GS_PUT(p, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-                    x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+                    x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
                     x2_nmlPacketAddGsFlushWide();
                 }
             }
@@ -4380,7 +4380,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
         start = p;
         GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
         GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
         x2_nmlPacketAddGsFlush();
     }
     if (mode == 0) {
@@ -4503,7 +4503,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
         start = p;
         GS_PUT(p, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
         GS_PUT(p, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-        x2_xglDirectQueueCount += ((u32)p - (u32)start) >> 4;
+        x2_xglDirectQueueCount += (u32)(((uintptr_t)p - (uintptr_t)start) >> 4);
         x2_nmlPacketAddGsFlush();
     }
     if (mode == 0) {
@@ -4570,7 +4570,7 @@ void x2_pxyDrawSeparateBatches(int mode, u32 frameBase) {
     p = q;
     GS_PUT(q, GS_FRAME_1, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0));
     GS_PUT(q, GS_FRAME_2, GS_SET_FRAME(frameBase, cameraScreenWidth / 64, sRenderPsm, 0xFF000000));
-    x2_xglDirectQueueCount += ((u32)q - (u32)p) >> 4;
+    x2_xglDirectQueueCount += (u32)(((uintptr_t)q - (uintptr_t)p) >> 4);
     x2_nmlPacketAddGsFlush();
 }
 
