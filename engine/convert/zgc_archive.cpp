@@ -1,4 +1,4 @@
-#include "x1_archive.h"
+#include "engine/zgc_archive.h"
 
 #include <xxhash.h>
 
@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace x1 {
+namespace zgc {
 
 namespace {
 const uint8_t kRecordDirectory = 0x80;
@@ -45,8 +45,10 @@ bool piece_numbers(const std::string &name, int *group, int *piece, std::string 
 
 } // namespace
 
-int ArchiveGroup::open(ZdDisc *disc, int group) {
+int ArchiveGroup::open(ZdDisc *disc, int group, ArchiveNames names, const char *root_prefix) {
     disc_ = disc;
+    names_ = names;
+    root_ = root_prefix ? root_prefix : "";
     pieces_.clear();
     files_.clear();
     ZdDiscInfo info;
@@ -109,8 +111,50 @@ int ArchiveGroup::open(ZdDisc *disc, int group) {
     return parse_directory(directory);
 }
 
+namespace {
+
+/* Applies a name record of the Changes form to the text at name, which ends with a zero
+ * byte, and returns the new length. The text lives in a buffer of the size of the game's own. */
+bool expand_name(char *name, size_t room, const uint8_t *record, size_t record_size, size_t *length) {
+    if (record_size < 1)
+        return false;
+    uint8_t count = record[0];
+    size_t old = std::strlen(name);
+    if (count == 0) {
+        size_t n = 0;
+        while (1 + n < record_size && record[1 + n] != 0)
+            n++;
+        if (1 + n >= record_size || n + 1 > room)
+            return false;
+        std::memcpy(name, record + 1, n);
+        name[n] = 0;
+        *length = n;
+        return true;
+    }
+    size_t back = static_cast<size_t>(count >> 4) + 1, carried = count & 0xF;
+    if (back > old || 1 + carried > record_size)
+        return false;
+    size_t start = old - back;
+    if (start + carried + 1 > room)
+        return false;
+    /* Bytes written past the old end need a new end. Inside the old name the rest stays. */
+    std::memcpy(name + start, record + 1, carried);
+    if (start + carried > old)
+        name[start + carried] = 0;
+    *length = std::strlen(name);
+    return true;
+}
+
+} // namespace
+
 int ArchiveGroup::parse_directory(const std::vector<uint8_t> &directory) {
-    std::vector<std::string> stack;
+    /* The path being built, as the game builds it: one buffer and the start of the name at
+     * each depth. A name that a record changes is the text left at that start. */
+    char path[256];
+    size_t start[kMaxDepth + 1];
+    size_t depth = 0;
+    path[0] = 0;
+    start[0] = 0;
     size_t pos = 1;
     while (pos < directory.size() && directory[pos] != 0) {
         uint8_t flags = directory[pos];
@@ -119,12 +163,29 @@ int ArchiveGroup::parse_directory(const std::vector<uint8_t> &directory) {
             if (length < 2 || pos + length > directory.size())
                 return Z_ERROR_FORMAT;
             size_t up = directory[pos + 1];
-            if (up > stack.size())
+            if (up > depth)
                 return Z_ERROR_FORMAT;
-            stack.resize(stack.size() - up);
-            stack.emplace_back(reinterpret_cast<const char *>(&directory[pos + 2]), length - 2);
-            if (stack.size() > kMaxDepth)
+            if (up != 0) {
+                depth -= up;
+                path[start[depth + 1] - 1] = 0; /* the separator after the name at this depth */
+            }
+            size_t name_length = 0;
+            if (names_ == ArchiveNames::Whole) {
+                name_length = length - 2;
+                if (start[depth] + name_length + 2 > sizeof(path))
+                    return Z_ERROR_FORMAT;
+                std::memcpy(path + start[depth], &directory[pos + 2], name_length);
+                path[start[depth] + name_length] = 0;
+            } else if (!expand_name(path + start[depth], sizeof(path) - start[depth] - 2, &directory[pos + 2],
+                                    length - 2, &name_length)) {
                 return Z_ERROR_FORMAT;
+            }
+            size_t end = start[depth] + name_length;
+            path[end] = '\\';
+            path[end + 1] = 0;
+            if (++depth > kMaxDepth)
+                return Z_ERROR_FORMAT;
+            start[depth] = end + 1;
             pos += length;
             continue;
         }
@@ -132,13 +193,19 @@ int ArchiveGroup::parse_directory(const std::vector<uint8_t> &directory) {
         size_t tail = packed ? 10 : 7;
         if (length < 1 || pos + length + tail > directory.size())
             return Z_ERROR_FORMAT;
-        ArchiveFile file;
-        file.path = "data\\"; /* the root of the tree, which has no record of its own */
-        for (const std::string &part : stack) {
-            file.path += part;
-            file.path += '\\';
+        size_t name_length = 0;
+        if (names_ == ArchiveNames::Whole) {
+            name_length = length - 1;
+            if (start[depth] + name_length + 1 > sizeof(path))
+                return Z_ERROR_FORMAT;
+            std::memcpy(path + start[depth], &directory[pos + 1], name_length);
+            path[start[depth] + name_length] = 0;
+        } else if (!expand_name(path + start[depth], sizeof(path) - start[depth] - 1, &directory[pos + 1], length - 1,
+                                &name_length)) {
+            return Z_ERROR_FORMAT;
         }
-        file.path.append(reinterpret_cast<const char *>(&directory[pos + 1]), length - 1);
+        ArchiveFile file;
+        file.path = root_ + path;
         const uint8_t *p = &directory[pos + length];
         file.sector =
             static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16);
@@ -199,4 +266,4 @@ int ArchiveGroup::directory_hash(uint8_t out[16]) const {
     return Z_OK;
 }
 
-} // namespace x1
+} // namespace zgc

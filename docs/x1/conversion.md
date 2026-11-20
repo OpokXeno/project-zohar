@@ -14,7 +14,7 @@ Each game module brings its own converter, because the archive formats and the d
 | --- | --- |
 | `x1_convert.h`, `x1_convert.cpp` | Identification, the main pack, verification, the render pack builder, and the readers of battle stage files, card set chains and the shooting game's background containers |
 | `x1_archive.h`, `x1_archive.cpp` | The archive groups of the disc and their directories |
-| `x1_arx.h`, `x1_arx.cpp` | The game's packed file format |
+| `engine/include/engine/zgc_arx.h`, `zgc_arx.cpp` | The packed file format, shared by the games |
 | `x1_gsmem.h`, `x1_gsmem.cpp` | A model of the texture area of the console's graphics memory |
 | `x1_xtx.h`, `x1_xtx.cpp` | The texture set file |
 | `x1_lex.h`, `x1_lex.cpp` | The model file |
@@ -51,7 +51,7 @@ A file that starts inside the directory or ends past the group is refused as cor
 
 ## The packed format
 
-Some files are packed with the game's own format, ARX (`x1_arx.h`). The header is four 32-bit words: the magic `ARX\0`, the expanded size, the size of the packed stream and a word that must be zero. Then come 30 table words of frequent values, then the coded stream from word 34. The stream is read a bit at a time, most significant bit first, a word at a time. A 0 bit means that the next whole word is a literal. A run of 1 bits selects a group of 2, 4, 8 or 16 table entries, so a word from the table costs 3 to 9 bits. The stream codes whole words, so a size that is not a multiple of four is rounded up while decoding and the extra bytes are dropped.
+Some files are packed with the game's own format, ARX (`engine/include/engine/zgc_arx.h`). The header is four 32-bit words: the magic `ARX\0`, the expanded size, the size of the packed stream and a word that must be zero. Then come 30 table words of frequent values, then the coded stream from word 34. The stream is read a bit at a time, most significant bit first, a word at a time. A 0 bit means that the next whole word is a literal. A run of 1 bits selects a group of 2, 4, 8 or 16 table entries, so a word from the table costs 3 to 9 bits. The stream codes whole words, so a size that is not a multiple of four is rounded up while decoding and the extra bytes are dropped.
 
 | Function | Purpose |
 | --- | --- |

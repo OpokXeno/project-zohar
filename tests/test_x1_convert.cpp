@@ -1,6 +1,6 @@
 /* The packed file coder, the resumable pack writer and a whole conversion of a synthetic disc. */
 #include "synthetic_iso.h"
-#include "x1_arx.h"
+#include "engine/zgc_arx.h"
 #include "x1_convert.h"
 #include "zohar/zfs.h"
 #include "ztest.h"
@@ -73,16 +73,16 @@ int main(int argc, char **argv) {
     /* ---- The packed file coder ---- */
     for (size_t words : {1u, 2u, 31u, 1000u, 50000u}) {
         std::vector<uint8_t> plain = wordy(words, static_cast<uint32_t>(words)), expanded;
-        std::vector<uint8_t> packed = x1::arx_pack(plain.data(), plain.size());
-        ZTEST_CHECK(x1::arx_is_packed(packed.data(), packed.size()));
-        ZTEST_CHECK_EQ(x1::arx_expanded_size(packed.data()), plain.size());
-        ZTEST_CHECK(x1::arx_expand(packed.data(), packed.size(), expanded));
+        std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size());
+        ZTEST_CHECK(zgc::arx_is_packed(packed.data(), packed.size()));
+        ZTEST_CHECK_EQ(zgc::arx_expanded_size(packed.data()), plain.size());
+        ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded));
         ZTEST_CHECK(expanded == plain);
         /* A size that is not a multiple of four, as some volumes on the disc have. */
         plain.resize(plain.size() - 2);
-        packed = x1::arx_pack(plain.data(), plain.size());
-        ZTEST_CHECK_EQ(x1::arx_expanded_size(packed.data()), plain.size());
-        ZTEST_CHECK(x1::arx_expand(packed.data(), packed.size(), expanded));
+        packed = zgc::arx_pack(plain.data(), plain.size());
+        ZTEST_CHECK_EQ(zgc::arx_expanded_size(packed.data()), plain.size());
+        ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded));
         ZTEST_CHECK(expanded == plain);
         if (words == 50000)
             ZTEST_CHECK(packed.size() < plain.size() / 2); /* frequent words cost a few bits */
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
         put(34, 0x8F780000u);
         put(35, 0xCAFEF00Du);
         std::vector<uint8_t> expanded;
-        ZTEST_CHECK(x1::arx_expand(packed.data(), packed.size(), expanded));
+        ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded));
         uint32_t words[3] = {};
         if (expanded.size() == 12)
             std::memcpy(words, expanded.data(), 12);
@@ -109,9 +109,9 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(words[2], 0x1000 + 29);
         /* Damage: a stream that ends early, and a file that is not packed. */
         packed.resize(34 * 4 + 4);
-        ZTEST_CHECK(!x1::arx_expand(packed.data(), packed.size(), expanded));
+        ZTEST_CHECK(!zgc::arx_expand(packed.data(), packed.size(), expanded));
         std::vector<uint8_t> plain = wordy(100, 1);
-        ZTEST_CHECK(!x1::arx_is_packed(plain.data(), plain.size()));
+        ZTEST_CHECK(!zgc::arx_is_packed(plain.data(), plain.size()));
     }
 
     /* ---- The resumable pack writer ---- */
@@ -159,8 +159,8 @@ int main(int argc, char **argv) {
     std::vector<uint8_t> font = synthetic_iso::pattern(10000, 1), model = wordy(6000, 5),
                          movie = synthetic_iso::pattern(600000, 7), script = synthetic_iso::pattern(3333, 8),
                          voice = wordy(2500, 6);
-    std::vector<uint8_t> model_packed = x1::arx_pack(model.data(), model.size());
-    std::vector<uint8_t> voice_packed = x1::arx_pack(voice.data(), voice.size());
+    std::vector<uint8_t> model_packed = zgc::arx_pack(model.data(), model.size());
+    std::vector<uint8_t> voice_packed = zgc::arx_pack(voice.data(), voice.size());
     Group g0, g1, g2;
     g0.add("font1.tex", font, -1);
     dir_record(g0.directory, 0, "chr");

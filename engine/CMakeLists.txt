@@ -1,4 +1,10 @@
-# Code that the game modules share. The support library holds what every game's code needs
+# Code that the game modules share. The converter library holds the parts of the disc
+# conversion that do not depend on one game, built with every compiler.
+add_library(zohar_engine_convert STATIC convert/zgc_arx.cpp convert/zgc_archive.cpp)
+target_include_directories(zohar_engine_convert PUBLIC include)
+target_link_libraries(zohar_engine_convert PUBLIC zohar_base PRIVATE zohar_warnings zohar_xxhash)
+
+# The support library holds what every game's code needs
 # from the port and what does not depend on one game: the replacements for the console's
 # runtime library, the rules of the console's float units and the vector library.
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")

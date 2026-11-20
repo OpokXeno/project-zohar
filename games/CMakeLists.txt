@@ -1,10 +1,14 @@
 # Game modules. Each game has a converter part (used by zconv) and its game code.
-add_library(zohar_x1_convert STATIC x1/convert/x1_archive.cpp x1/convert/x1_arx.cpp x1/convert/x1_convert.cpp
+add_library(zohar_x1_convert STATIC x1/convert/x1_convert.cpp
     x1/convert/x1_gsmem.cpp x1/convert/x1_xtx.cpp x1/convert/x1_font_twin.cpp x1/convert/x1_texture_twin.cpp
     x1/convert/x1_lex.cpp x1/convert/x1_model_twin.cpp)
 target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 find_package(Threads REQUIRED)
-target_link_libraries(zohar_x1_convert PUBLIC zohar_base PRIVATE zohar_warnings zohar_xxhash Threads::Threads)
+target_link_libraries(zohar_x1_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash Threads::Threads)
+
+add_library(zohar_x2_convert STATIC x2/convert/x2_convert.cpp)
+target_include_directories(zohar_x2_convert PUBLIC x2/convert)
+target_link_libraries(zohar_x2_convert PUBLIC zohar_base zohar_engine_convert PRIVATE zohar_warnings zohar_xxhash)
 
 # The game's saves on the console's memory cards: import into the save slots and export from
 # them (x1/include/x1_save_card.h). New code, built with every compiler, used by the program and

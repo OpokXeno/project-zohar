@@ -1,7 +1,7 @@
 #include "x1_convert.h"
 
 #include "x1_archive.h"
-#include "x1_arx.h"
+#include "engine/zgc_arx.h"
 #include "x1_font_twin.h"
 #include "x1_lex.h"
 #include "x1_model_twin.h"
@@ -182,7 +182,7 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                 stored.resize(f.stored_size);
                 result = groups[g].read(f, 0, stored.data(), stored.size());
                 if (result == Z_OK &&
-                    (!arx_expand(stored.data(), stored.size(), expanded) || expanded.size() != f.unpacked_size)) {
+                    (!zgc::arx_expand(stored.data(), stored.size(), expanded) || expanded.size() != f.unpacked_size)) {
                     report.error = "packed file does not expand to its directory size: " + f.path;
                     result = Z_ERROR_CORRUPT;
                 }
@@ -1217,8 +1217,8 @@ bool scene_archive_members(const std::vector<uint8_t> &archive, std::vector<std:
         const uint8_t *source = archive.data() + data + begin;
         const size_t stored = end - begin;
         std::vector<uint8_t> member;
-        if (arx_is_packed(source, stored)) {
-            if (!arx_expand(source, stored, member))
+        if (zgc::arx_is_packed(source, stored)) {
+            if (!zgc::arx_expand(source, stored, member))
                 member.clear();
         } else {
             member.assign(source, source + stored);

@@ -1,6 +1,7 @@
 /* zconv: the command-line converter. */
 #include "x1_archive.h"
 #include "x1_convert.h"
+#include "x2_convert.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
 #include "x1_model_twin.h"
@@ -100,14 +101,30 @@ static int cmd_hash(const char *path, const char *file) {
     return result == Z_OK ? 0 : 1;
 }
 
+/* The game a disc belongs to, by the name of its boot program: "x1", "x2" or null. */
+static const char *disc_game(ZdDisc *disc) {
+    ZdDiscInfo info;
+    zd_info(disc, &info);
+    if (!std::strcmp(info.boot_file, "SLUS_204.69"))
+        return "x1";
+    if (!std::strcmp(info.boot_file, "SLUS_208.92") || !std::strcmp(info.boot_file, "SLUS_211.33"))
+        return "x2";
+    return nullptr;
+}
+
 static int cmd_list(const char *path, bool totals_only) {
     ZdDisc *disc = open_disc(path);
     if (!disc)
         return 1;
     int status = 0;
+    const char *game = disc_game(disc);
+    bool second = game && !std::strcmp(game, "x2");
     for (int group = 0; group < 3; group++) {
-        x1::ArchiveGroup archive;
-        int result = archive.open(disc, group);
+        zgc::ArchiveGroup archive;
+        int result = second ? x2::open_group(disc, group, archive)
+                            : archive.open(disc, group, zgc::ArchiveNames::Whole, "data\\");
+        if (second && result == Z_ERROR_NOT_FOUND)
+            continue; /* each disc of the game holds one of the two story groups */
         if (result != Z_OK) {
             std::fprintf(stderr, "zconv: archive group %d0 cannot be read (%d)\n", group, result);
             status = 1;
@@ -115,7 +132,7 @@ static int cmd_list(const char *path, bool totals_only) {
         }
         uint64_t stored = 0, unpacked = 0;
         size_t packed = 0;
-        for (const x1::ArchiveFile &f : archive.files()) {
+        for (const zgc::ArchiveFile &f : archive.files()) {
             stored += f.stored_size;
             unpacked += f.unpacked_size;
             packed += f.packed;
@@ -159,6 +176,26 @@ static int cmd_identify(const char *path) {
     ZdDisc *disc = open_disc(path);
     if (!disc)
         return 1;
+    const char *game = disc_game(disc);
+    if (game && !std::strcmp(game, "x2")) {
+        x2::DiscIdentity id;
+        int result = x2::identify(disc, id);
+        if (result == Z_OK) {
+            std::printf("boot file:        %s\n", id.boot_file.c_str());
+            std::printf("boot hash:        %s\n", x2::hash_text(id.boot_hash).c_str());
+            std::printf("directory 00:     %s (%zu files)\n", x2::hash_text(id.directory_hash[0]).c_str(), id.file_count[0]);
+            std::printf("directory %d0:     %s (%zu files)\n", id.story_group, x2::hash_text(id.directory_hash[1]).c_str(),
+                        id.file_count[1]);
+            if (id.known)
+                std::printf("data set:         %s\n", id.data_set.c_str());
+            else
+                std::printf("data set:         unknown\n%s", id.difference.c_str());
+        } else {
+            std::fprintf(stderr, "zconv: the disc could not be identified\n");
+        }
+        zd_close(disc);
+        return result == Z_OK && id.known ? 0 : 1;
+    }
     x1::DiscIdentity id;
     int result = x1::identify(disc, id);
     if (result == Z_OK)
@@ -248,6 +285,41 @@ static int cmd_convert(const char *path, const char *output, bool allow_unknown)
     ZdDisc *disc = open_disc(path);
     if (!disc)
         return 1;
+    const char *game = disc_game(disc);
+    if (game && !std::strcmp(game, "x2")) {
+        /* One disc of the two: the common pack unless it is there already, and the disc's own pack. */
+        x2::ConvertOptions options;
+        options.output_dir = output;
+        options.progress = [](const x2::ConvertProgress &p) {
+            print_progress({p.stage, p.current, p.files_done, p.files_total, p.bytes_done, p.bytes_total});
+        };
+        options.allow_unknown_disc = allow_unknown;
+        x2::ConvertReport report;
+        int result = x2::convert_disc(disc, options, report);
+        zd_close(disc);
+        if (result != Z_OK) {
+            std::fprintf(stderr, "\nzconv: %s\n", report.error.c_str());
+            return 1;
+        }
+        std::printf("written: %llu files (%llu kept from an earlier run), %llu expanded%s\n",
+                    static_cast<unsigned long long>(report.files_written),
+                    static_cast<unsigned long long>(report.files_resumed),
+                    static_cast<unsigned long long>(report.files_expanded),
+                    report.common_kept ? ", the common pack was there already" : "");
+        x1::ConvertOptions verify;
+        verify.progress = print_progress;
+        for (const std::string &pack : {report.common_pack_path, report.story_pack_path}) {
+            if (pack == report.common_pack_path && report.common_kept)
+                continue;
+            std::string error;
+            if (x1::verify_pack(pack, verify, error) != Z_OK) {
+                std::fprintf(stderr, "\nzconv: verification failed: %s\n", error.c_str());
+                return 1;
+            }
+            std::printf("verified: %s\n", pack.c_str());
+        }
+        return 0;
+    }
     x1::ConvertOptions options;
     options.output_dir = output;
     options.progress = print_progress;

@@ -1,10 +1,10 @@
-#include "x1_arx.h"
+#include "engine/zgc_arx.h"
 
 #include <algorithm>
 #include <cstring>
 #include <map>
 
-namespace x1 {
+namespace zgc {
 
 namespace {
 
@@ -177,4 +177,4 @@ std::vector<uint8_t> arx_pack(const uint8_t *input, size_t size) {
     return out;
 }
 
-} // namespace x1
+} // namespace zgc
