@@ -82,19 +82,18 @@ int main(int argc, char **argv) {
     {
         const double dst[3] = {64, 128, 191}, src[3] = {200, 100, 40};
         for (int as : {96, 200}) {
-            const double a = as / 128.0, fix = 48 / 128.0;
+            /* The console's equation, clamped only at the end, with FIX below and above 1.0 too. */
+            const double an = as / 128.0;
+            const int fixed = as == 96 ? 48 : 200;
+            const double fix = fixed / 128.0;
             for (int blend = 0; blend < ZR_BLEND_COUNT; blend++) {
                 if (blend == ZR_BLEND_DEST_ALPHA)
                     continue; /* checked on its own below */
-                /* The mixing forms have no exact state above 1.0: the device clamps the factor. */
-                double an = (blend == ZR_BLEND_NORMAL || blend == ZR_BLEND_DARKEN || blend == ZR_BLEND_DIFFERENCE)
-                                ? std::min(a, 1.0)
-                                : a;
                 ZrFrame *f = zr_frame_begin(ctx);
                 zr_clear(f, 1, 1, rgba(64, 128, 191, 0));
                 zr_state_default(&state);
                 state.blend = static_cast<uint8_t>(blend);
-                state.fixed_alpha = 48;
+                state.fixed_alpha = static_cast<uint8_t>(fixed);
                 zr_2d_set_state(f, &state);
                 sprite(f, 0, 0, 64, 64, 0, rgba(200, 100, 40, as));
                 zr_frame_submit(f);
@@ -119,9 +118,10 @@ int main(int argc, char **argv) {
                     }
                     expected[i] = clamp255(v);
                 }
-                bool ok = near(32, 32, expected[0], expected[1], expected[2]);
+                /* A pair of draws for a factor above 1.0 rounds between them. */
+                bool ok = near(32, 32, expected[0], expected[1], expected[2], as > 128 ? 3 : 2);
                 if (!ok)
-                    std::fprintf(stderr, "  blend %d with alpha %d\n", blend, as);
+                    std::fprintf(stderr, "  blend %d with alpha %d and FIX %d\n", blend, as, fixed);
                 ZTEST_CHECK(ok);
             }
         }

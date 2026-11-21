@@ -137,6 +137,24 @@ struct LastStats {
 };
 LastStats last_stats;
 
+/* A draw of the pixels whose blend factor C is above 1.0: its blend state, and the word of the
+ * draw program's blend_part that says what the fragment stage writes (draw.wgsl). */
+struct AboveDraw {
+    WGPUBlendOperation op = WGPUBlendOperation_Add;
+    WGPUBlendFactor src = WGPUBlendFactor_One, dst = WGPUBlendFactor_Zero;
+    uint32_t form = 0;
+};
+
+/* How a blend state draws the pixels whose factor is above 1.0: in no draw of its own (the factor
+ * takes no part, or cannot be above 1.0), in one draw, or in two, the first of which leaves a
+ * value in the target's color that the second finishes. exact is false for the forms that no
+ * pair of draws gives. */
+struct AbovePlan {
+    int count = 0;
+    AboveDraw draws[2];
+    bool exact = true;
+};
+
 } // namespace
 
 struct ZrGpuTexture {
@@ -146,6 +164,9 @@ struct ZrGpuTexture {
     int width = 0, height = 0, format = 0, usage = 0;
     int space_width = 0, space_height = 0; /* zr_gpu_texture_set_space */
     WGPUBindGroup bind_groups[kSamplerCount] = {};
+    /* The highest alpha byte the texture can hold: of the writes so far for an image, 255 for a
+     * target, whose draws are not followed. */
+    int alpha_high = 0;
 };
 
 struct ZrGpuShadowMap {
@@ -167,6 +188,13 @@ struct ZrGpuPipeline {
     bool uses_constant = false;
     bool reads_surface = false; /* the vertex stage reads a ZrGpuSurface per vertex */
     bool lit = false;           /* the fragment stage lights each pixel and reads the lighting records */
+    /* The draws of the pixels whose blend factor is above 1.0 (above_plan), made on first use. */
+    AbovePlan above_plan;
+    ZrGpuPipeline *above[2] = {};
+    ~ZrGpuPipeline() {
+        delete above[0];
+        delete above[1];
+    }
 };
 
 struct ZrGpuDevice {
@@ -248,6 +276,7 @@ struct ZrGpuDevice {
 
     Stream vertex_stream, index_stream, surface_stream;
     std::vector<uint32_t> index_scratch; /* indices with their base vertex added */
+    std::vector<uint32_t> run_starts;    /* overlap_runs */
     WGPUBuffer uniform_buffer = nullptr;
     uint64_t uniform_capacity = 0;
     WGPUBindGroup uniform_group = nullptr;
@@ -487,6 +516,108 @@ bool map_blend(const ZrGpuPipelineDesc &desc, WGPUBlendState *out) {
     out->alpha.srcFactor = WGPUBlendFactor_One;
     out->alpha.dstFactor = WGPUBlendFactor_Zero;
     return exact;
+}
+
+/* The word of blend_part (draw.wgsl) for a draw that writes S = clamp(p Cs + q) with p = p1 c + p0
+ * and q = q1 c + q0, c the factor, every coefficient in halves; with alpha_less_one its alpha is
+ * c - 1 instead of the alpha the target keeps. */
+uint32_t form_word(int p1, int p0, int q1, int q0, bool alpha_less_one = false) {
+    auto nibble = [](int v) { return static_cast<uint32_t>(v) & 15u; };
+    return 8u | (alpha_less_one ? 16u : 0u) | nibble(p1) << 8 | nibble(p0) << 12 | nibble(q1) << 16 | nibble(q0) << 20;
+}
+
+/* The console clamps (A - B) * C + D to 0..255 only at the end (COLCLAMP), so with C above 1.0 the
+ * target's coefficient can be negative or above one and the source's term above 255 while the
+ * result is not. A blend state of the card clamps its factors and the source color to 0..1, and
+ * its target factor cannot be negative. With c = 1 + k the forms are, per coefficient of Cs (s)
+ * and of Cd (d):
+ *   d = 0 or 1: the fragment stage computes clamp(|s| Cs), added to or taken from Cd: one draw.
+ *   d = c: Cd + k Cd is a source factor of Cd with the source k, and a factor of one for Cd. With a
+ *     term of Cs beside it the first draw leaves R = clamp(c Cd) or R = max(0, Cd - Cs) and the
+ *     second adds Cs to R or scales R by c.
+ *   d = 1 + c (s = 0): R = clamp(2 Cd), then R (1 + k / 2).
+ *   d = -k, s = c (the normal blend): with Z = min(c Cs, 1) and Y = c Cs - Z, R = max(0, k Cd - Y)
+ *     and then Z - R, which is clamp(c Cs - k Cd) since Y is 0 where c Cs is at most 1 and R
+ *     holds the clamp where it is above.
+ *   d = -c: s = c is c max(0, Cs - Cd); s = 1 is Cs - clamp(c Cd), which is 0 wherever c Cd is
+ *     clamped.
+ * Three forms with a coefficient 1 + c or with both coefficients depending on c and a term of the
+ * same color beside it, (Cd - Cs) C + Cs, (Cd - Cs) C + Cd and (Cs - Cd) C + Cs, have no exact
+ * pair and take the nearest. */
+AbovePlan above_plan(const ZrGpuPipelineDesc &desc) {
+    AbovePlan plan;
+    const int c = desc.blend_c % 4;
+    if (!desc.blend_enable || desc.view != ZR_GPU_VIEW_NONE || !(desc.color_mask & ZR_COLOR_MASK_RGB) ||
+        (c != ZR_SEL_AS && c != ZR_SEL_FIX))
+        return plan;
+    const int a = desc.blend_a % 3, b = desc.blend_b % 3, dd = desc.blend_d % 3;
+    const int s1 = (a == ZR_SEL_CS) - (b == ZR_SEL_CS), s0 = dd == ZR_SEL_CS;
+    const int d1 = (a == ZR_SEL_CD) - (b == ZR_SEL_CD), d0 = dd == ZR_SEL_CD;
+    if (s1 == 0 && d1 == 0)
+        return plan; /* A equals B: the factor takes no part */
+    const WGPUBlendOperation add = WGPUBlendOperation_Add, subtract = WGPUBlendOperation_Subtract,
+                             reverse = WGPUBlendOperation_ReverseSubtract;
+    const WGPUBlendFactor one = WGPUBlendFactor_One, zero = WGPUBlendFactor_Zero, target = WGPUBlendFactor_Dst,
+                          alpha = WGPUBlendFactor_SrcAlpha;
+    auto put = [&plan](WGPUBlendOperation op, WGPUBlendFactor src, WGPUBlendFactor dst, uint32_t form) {
+        AboveDraw &draw = plan.draws[plan.count++];
+        draw.op = op;
+        draw.src = src;
+        draw.dst = dst;
+        draw.form = form;
+    };
+    const uint32_t source = form_word(0, 2, 0, 0);       /* Cs */
+    const uint32_t less_one = form_word(0, 0, 2, -2);    /* k, a source factor of Cd */
+    const uint32_t by_s = form_word(2 * s1, 2 * s0, 0, 0); /* s Cs */
+    if (d1 == 0) {
+        if (d0 == 0)
+            put(add, one, zero, by_s); /* clamp(s Cs), 0 where s is negative */
+        else if (s1 > 0)
+            put(add, one, one, by_s);
+        else
+            put(reverse, one, one, form_word(-2 * s1, -2 * s0, 0, 0));
+    } else if (d1 == 1 && d0 == 0) {
+        if (s1 == 0 && s0 == 0) {
+            put(add, target, one, less_one); /* c Cd */
+        } else if (s1 == 0) {
+            put(add, target, one, less_one); /* R = clamp(c Cd), then R + Cs */
+            put(add, one, one, source);
+        } else if (s0 == 0) {
+            put(reverse, one, one, source); /* R = max(0, Cd - Cs), then c R */
+            put(add, target, one, less_one);
+        } else {
+            plan.exact = false; /* c Cd - k Cs: clamp(c Cd) - k Cs */
+            put(add, target, one, less_one);
+            put(reverse, one, one, form_word(2, -2, 0, 0));
+        }
+    } else if (d1 == 1) {
+        put(add, target, one, form_word(0, 0, 0, 2)); /* R = clamp(2 Cd), then R (1 + k / 2) */
+        if (s1 == 0) {
+            put(add, target, one, form_word(0, 0, 1, -1));
+        } else {
+            plan.exact = false; /* (1 + c) Cd - c Cs: clamp(2 Cd) - c Cs */
+            put(reverse, one, one, form_word(2, 0, 0, 0));
+        }
+    } else if (d0 == 1) {
+        if (s1 == 0) {
+            put(add, one, zero, form_word(0, 0, 0, 0)); /* -k Cd: 0 */
+        } else {
+            put(reverse, one, alpha, form_word(2, 0, 0, -2, true)); /* R = max(0, k Cd - Y) */
+            put(subtract, one, one, form_word(2, 0, 0, 0));        /* Z - R */
+        }
+    } else {
+        if (s1 == 0 && s0 == 0) {
+            put(add, one, zero, form_word(0, 0, 0, 0)); /* -c Cd: 0 */
+        } else if (s1 == 0) {
+            put(add, target, one, less_one); /* R = clamp(c Cd), then Cs - R */
+            put(subtract, one, one, source);
+        } else {
+            plan.exact = s0 == 0; /* c (Cs - Cd), and for (1 + c) Cs - c Cd the same without Cs */
+            put(subtract, one, one, source); /* R = max(0, Cs - Cd), then c R */
+            put(add, target, one, less_one);
+        }
+    }
+    return plan;
 }
 
 uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
@@ -733,9 +864,14 @@ bool scope_passed(ZrGpuDevice *d) {
     return result == 1;
 }
 
-ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
+/* A pipeline of a state, or with above the draw number part (1 or 2) of the pixels whose blend
+ * factor is above 1.0. */
+ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, const AboveDraw *above = nullptr,
+                               int part = 0) {
     ZrGpuPipeline *p = new ZrGpuPipeline();
     p->desc = desc;
+    if (!above)
+        p->above_plan = above_plan(desc);
 
     WGPUVertexAttribute attributes[4] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT,
                                          WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT};
@@ -780,9 +916,21 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     WGPUBlendState blend = {};
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
     target.format = kColorFormat;
-    if (desc.blend_enable) {
+    if (desc.blend_enable && above) {
+        blend.color.operation = above->op;
+        blend.color.srcFactor = above->src;
+        blend.color.dstFactor = above->dst;
+        blend.alpha.operation = WGPUBlendOperation_Add;
+        blend.alpha.srcFactor = WGPUBlendFactor_One;
+        blend.alpha.dstFactor = WGPUBlendFactor_Zero;
+        target.blend = &blend;
+    } else if (desc.blend_enable) {
         if (!map_blend(desc, &blend))
             zlog_write(log_channel(), ZLOG_WARN, "blend (%d - %d) * %d + %d has no exact state, approximated",
+                       desc.blend_a, desc.blend_b, desc.blend_c, desc.blend_d);
+        else if (!p->above_plan.exact)
+            zlog_write(log_channel(), ZLOG_WARN,
+                       "blend (%d - %d) * %d + %d has no exact state for factors above 1.0, approximated",
                        desc.blend_a, desc.blend_b, desc.blend_c, desc.blend_d);
         target.blend = &blend;
         p->uses_constant = desc.blend_c % 4 == ZR_SEL_FIX;
@@ -903,7 +1051,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     pd.multisample.count = 1;
     pd.multisample.mask = 0xFFFFFFFFu;
     pd.fragment = &fragment;
-    const uint64_t key = handle_key(desc);
+    const uint64_t key = handle_key(desc) * 3 + static_cast<uint64_t>(part);
     auto it = d->handles.find(key);
     if (it != d->handles.end()) {
         p->pipeline = it->second;
@@ -2328,6 +2476,7 @@ ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int f
     t->space_height = height;
     t->format = format;
     t->usage = usage;
+    t->alpha_high = (usage & ZR_GPU_USAGE_TARGET) || format != ZR_GPU_FORMAT_RGBA8 ? 255 : 0;
     d->live_textures++;
     d->live_texture_bytes += static_cast<uint64_t>(width) * static_cast<uint64_t>(height) *
                              static_cast<uint64_t>(zr_gpu_format_bytes(format));
@@ -2417,6 +2566,9 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
     WGPUExtent3D size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
     const uint64_t bytes = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4;
     d->stats.texture_write_bytes += bytes;
+    const uint8_t *texels = static_cast<const uint8_t *>(pixels);
+    for (uint64_t i = 3; i < bytes && t->alpha_high < 255; i += 4)
+        t->alpha_high = std::max<int>(t->alpha_high, texels[i]);
     const uint64_t start = bytes >= ZR_GPU_TIMED_UPLOAD_BYTES ? timing_now_ns() : 0;
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
     if (start)
@@ -2593,6 +2745,168 @@ uint32_t zr_gpu_lighting(ZrGpuDevice *d, const ZrGpuLighting *records, uint32_t 
 
 namespace {
 
+/* Adds a draw, or extends the one before it when it continues it with the same state. */
+void push_draw(ZrGpuDevice *d, const Cmd &cmd) {
+    d->stats.draws_recorded++;
+    if (!d->commands.empty()) {
+        Cmd &last = d->commands.back();
+        if (last.type == CmdType::Draw && last.indexed == cmd.indexed && last.first + last.count == cmd.first &&
+            last.vertex_buffer == cmd.vertex_buffer && last.index_buffer == cmd.index_buffer &&
+            last.surface_buffer == cmd.surface_buffer && last.base_vertex == cmd.base_vertex &&
+            last.pipeline == cmd.pipeline && last.texture == cmd.texture && last.sampler == cmd.sampler &&
+            last.uniform == cmd.uniform && last.scissor == cmd.scissor && last.blend_constant == cmd.blend_constant &&
+            (!cmd.scissor || (last.sx == cmd.sx && last.sy == cmd.sy && last.sw == cmd.sw && last.sh == cmd.sh))) {
+            last.count += cmd.count;
+            return;
+        }
+    }
+    d->commands.push_back(cmd);
+}
+
+/* The pipeline of draw k of a state's plan for the factors above 1.0. The first of two draws
+ * leaves a value in the target's red, green and blue for the second to finish: it writes neither
+ * the alpha, the depth, the mask nor the extra outputs. */
+ZrGpuPipeline *above_pipeline(ZrGpuDevice *d, ZrGpuPipeline *p, int k) {
+    if (!p->above[k]) {
+        ZrGpuPipelineDesc desc = p->desc;
+        if (p->above_plan.count == 2 && k == 0) {
+            desc.color_mask = ZR_COLOR_MASK_RGB;
+            desc.depth_write = 0;
+            desc.mask_write = ZR_MASK_WRITE_KEEP;
+            desc.output_write = 0;
+        }
+        p->above[k] = create_pipeline(d, desc, &p->above_plan.draws[k], k + 1);
+    }
+    return p->above[k];
+}
+
+/* The vertex of a draw from the streams at position i of its range, or null outside what the
+ * streams hold. */
+const ZrGpuVertex *stream_vertex(const ZrGpuDevice *d, bool indexed, uint32_t first, uint32_t i) {
+    uint64_t vertex = static_cast<uint64_t>(first) + i;
+    if (indexed) {
+        const uint64_t at = vertex * sizeof(uint32_t);
+        if (at + sizeof(uint32_t) > d->index_stream.shadow.size())
+            return nullptr;
+        uint32_t index;
+        std::memcpy(&index, d->index_stream.shadow.data() + at, sizeof(index));
+        vertex = index;
+    }
+    const uint64_t at = vertex * sizeof(ZrGpuVertex);
+    if (at + sizeof(ZrGpuVertex) > d->vertex_stream.shadow.size())
+        return nullptr;
+    return reinterpret_cast<const ZrGpuVertex *>(d->vertex_stream.shadow.data() + at);
+}
+
+/* The highest alpha, on the console's scale, that a pixel of a draw can have after the texture
+ * function. */
+double draw_alpha_high(const ZrGpuDevice *d, const ZrGpuTexture *texture, const ZrGpuDrawParams *params,
+                       bool indexed, uint32_t first, uint32_t count, WGPUBuffer vertex_buffer) {
+    double vertex = 255;
+    if (vertex_buffer) {
+        if (params->vertex_alpha_known)
+            vertex = params->vertex_alpha_high;
+    } else {
+        int high = 0;
+        for (uint32_t i = 0; i < count; i++) {
+            const ZrGpuVertex *v = stream_vertex(d, indexed, first, i);
+            if (!v) {
+                high = 255;
+                break;
+            }
+            high = std::max<int>(high, v->a);
+        }
+        vertex = high;
+    }
+    if (!texture || !params->tcc)
+        return vertex;
+    const double texel = params->texture_is_target ? 128 : texture->alpha_high;
+    switch (params->tfx) {
+    case ZR_TFX_MODULATE: return std::min(texel * vertex / 128.0, 255.0);
+    case ZR_TFX_HIGHLIGHT: return std::min(texel + vertex, 255.0);
+    default: return texel;
+    }
+}
+
+/* Whether two primitives of a draw cover a pixel in common. Triangles are separated by an axis
+ * across one of their edges (touching counts as apart: the rasteriser gives a pixel on a shared
+ * edge to one of them), lines and points by their boxes grown by a pixel. A triangle without area
+ * covers nothing. */
+bool primitives_overlap(const ZrGpuVertex *const *a, const ZrGpuVertex *const *b, uint32_t corners) {
+    float box_a[4] = {a[0]->x, a[0]->y, a[0]->x, a[0]->y}, box_b[4] = {b[0]->x, b[0]->y, b[0]->x, b[0]->y};
+    for (uint32_t i = 1; i < corners; i++) {
+        box_a[0] = std::min(box_a[0], a[i]->x);
+        box_a[1] = std::min(box_a[1], a[i]->y);
+        box_a[2] = std::max(box_a[2], a[i]->x);
+        box_a[3] = std::max(box_a[3], a[i]->y);
+        box_b[0] = std::min(box_b[0], b[i]->x);
+        box_b[1] = std::min(box_b[1], b[i]->y);
+        box_b[2] = std::max(box_b[2], b[i]->x);
+        box_b[3] = std::max(box_b[3], b[i]->y);
+    }
+    if (corners < 3) {
+        return box_a[0] - 1 <= box_b[2] + 1 && box_b[0] - 1 <= box_a[2] + 1 && box_a[1] - 1 <= box_b[3] + 1 &&
+               box_b[1] - 1 <= box_a[3] + 1;
+    }
+    if (box_a[2] <= box_b[0] || box_b[2] <= box_a[0] || box_a[3] <= box_b[1] || box_b[3] <= box_a[1])
+        return false;
+    auto area = [](const ZrGpuVertex *const *t) {
+        return (t[1]->x - t[0]->x) * (t[2]->y - t[0]->y) - (t[2]->x - t[0]->x) * (t[1]->y - t[0]->y);
+    };
+    if (area(a) == 0 || area(b) == 0)
+        return false;
+    for (const ZrGpuVertex *const *t : {a, b}) {
+        for (int e = 0; e < 3; e++) {
+            const ZrGpuVertex *p0 = t[e], *p1 = t[(e + 1) % 3];
+            const double nx = -(static_cast<double>(p1->y) - p0->y), ny = static_cast<double>(p1->x) - p0->x;
+            double low_a = 1e300, high_a = -1e300, low_b = 1e300, high_b = -1e300;
+            for (int i = 0; i < 3; i++) {
+                const double pa = nx * a[i]->x + ny * a[i]->y, pb = nx * b[i]->x + ny * b[i]->y;
+                low_a = std::min(low_a, pa);
+                high_a = std::max(high_a, pa);
+                low_b = std::min(low_b, pb);
+                high_b = std::max(high_b, pb);
+            }
+            if (high_a <= low_b || high_b <= low_a)
+                return false;
+        }
+    }
+    return true;
+}
+
+/* Cuts the primitives of a draw from the streams into runs in which no two overlap, and gives
+ * the first primitive of each run. A run holds at most kRunLength primitives, which bounds the
+ * comparisons. */
+void overlap_runs(const ZrGpuDevice *d, int topology, bool indexed, uint32_t first, uint32_t count,
+                  std::vector<uint32_t> &starts) {
+    const uint32_t kRunLength = 64;
+    const uint32_t corners = topology == ZR_TOPOLOGY_TRIANGLES ? 3 : topology == ZR_TOPOLOGY_LINES ? 2 : 1;
+    const uint32_t primitives = count / corners;
+    starts.clear();
+    std::vector<const ZrGpuVertex *> run;
+    uint32_t start = 0;
+    bool alone = false; /* the primitive before has no vertices in the streams: a run of its own */
+    for (uint32_t i = 0; i < primitives; i++) {
+        const ZrGpuVertex *corner[3] = {};
+        bool known = true;
+        for (uint32_t k = 0; k < corners; k++) {
+            corner[k] = stream_vertex(d, indexed, first, i * corners + k);
+            known = known && corner[k];
+        }
+        bool apart = known && !alone && i > start && i - start < kRunLength;
+        for (size_t j = 0; apart && j < run.size(); j += corners)
+            apart = !primitives_overlap(&run[j], corner, corners);
+        if (!apart) {
+            starts.push_back(i);
+            start = i;
+            run.clear();
+        }
+        if (known)
+            run.insert(run.end(), corner, corner + corners);
+        alone = !known;
+    }
+}
+
 void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, bool indexed, uint32_t first,
                  uint32_t count, const ZrGpuDrawParams *params, WGPUBuffer vertex_buffer = nullptr,
                  WGPUBuffer index_buffer = nullptr, int32_t base_vertex = 0, WGPUBuffer surface_buffer = nullptr) {
@@ -2652,7 +2966,6 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
             return;
         u.light[0] = params->lighting - 1;
     }
-    d->stats.draws_recorded++;
     Cmd cmd;
     cmd.type = CmdType::Draw;
     cmd.pipeline = p;
@@ -2688,20 +3001,62 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     cmd.index_buffer = index_buffer;
     cmd.base_vertex = base_vertex;
     cmd.surface_buffer = surface_buffer;
-    /* A draw that continues the one before it with the same state extends it. */
-    if (!d->commands.empty()) {
-        Cmd &last = d->commands.back();
-        if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
-            last.vertex_buffer == vertex_buffer && last.index_buffer == index_buffer &&
-            last.surface_buffer == surface_buffer && last.base_vertex == base_vertex && last.pipeline == p &&
-            last.texture == texture && last.sampler == sampler && last.uniform == cmd.uniform &&
-            last.scissor == cmd.scissor && last.blend_constant == cmd.blend_constant &&
-            (!cmd.scissor || (last.sx == cmd.sx && last.sy == cmd.sy && last.sw == cmd.sw && last.sh == cmd.sh))) {
-            last.count += count;
-            return;
-        }
+    const AbovePlan &plan = p->above_plan;
+    if (plan.count == 0) {
+        push_draw(d, cmd);
+        return;
     }
-    d->commands.push_back(cmd);
+    /* The pixels whose blend factor is above 1.0 take the draws of the plan. With FIX that is
+     * every pixel or none. With the source alpha, the pixels up to 1.0 keep the state's own draw
+     * and the others the plan's, each draw leaving out the other's pixels (blend_part of
+     * draw.wgsl), where the alpha can reach above 128 at all. */
+    const bool by_fix = p->desc.blend_c % 4 == ZR_SEL_FIX;
+    if (by_fix ? params->fix <= 128 : draw_alpha_high(d, texture, params, indexed, first, count, vertex_buffer) <= 128.25) {
+        push_draw(d, cmd);
+        return;
+    }
+    const int topology = p->desc.topology % 3;
+    const uint32_t corners = topology == ZR_TOPOLOGY_TRIANGLES ? 3 : topology == ZR_TOPOLOGY_LINES ? 2 : 1;
+    const uint32_t keep_low = by_fix ? 0u : 1u, keep_high = by_fix ? 0u : 2u, factor_fix = by_fix ? 4u : 0u;
+    ZrGpuPipeline *parts[2] = {above_pipeline(d, p, 0), plan.count > 1 ? above_pipeline(d, p, 1) : nullptr};
+    auto draw_range = [&](uint32_t from, uint32_t n) {
+        Cmd part = cmd;
+        part.first = from;
+        part.count = n;
+        if (!by_fix) {
+            DrawUniform low = u;
+            low.light[1] = keep_low;
+            part.uniform = uniform_of(d, low);
+            push_draw(d, part);
+        }
+        for (int k = 0; k < plan.count; k++) {
+            DrawUniform high = u;
+            high.light[1] = keep_high | factor_fix | plan.draws[k].form;
+            part.pipeline = parts[k];
+            part.uniform = uniform_of(d, high);
+            push_draw(d, part);
+        }
+    };
+    /* One draw of the plan gives every pixel its result where the state's own draw does not take
+     * part. Otherwise a pixel must see the draws in the order of its primitives: the primitives
+     * are cut into runs in which none overlaps another, and each run takes every draw before the
+     * next. A draw from buffers of compute work, whose vertices the device does not see, goes
+     * primitive by primitive. */
+    if (by_fix && plan.count == 1) {
+        draw_range(first, count);
+        return;
+    }
+    if (vertex_buffer) {
+        for (uint32_t at = 0; at + corners <= count; at += corners)
+            draw_range(first + at, corners);
+        return;
+    }
+    overlap_runs(d, topology, indexed, first, count, d->run_starts);
+    for (size_t r = 0; r < d->run_starts.size(); r++) {
+        const uint32_t from = d->run_starts[r];
+        const uint32_t to = r + 1 < d->run_starts.size() ? d->run_starts[r + 1] : count / corners;
+        draw_range(first + from * corners, (to - from) * corners);
+    }
 }
 
 } // namespace
@@ -2733,6 +3088,7 @@ void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to) {
     cmd.color = from;
     cmd.depth = to;
     d->commands.push_back(cmd);
+    to->alpha_high = std::max(to->alpha_high, from->alpha_high);
 }
 
 bool zr_gpu_polygon_lines(ZrGpuDevice *d) {
@@ -2831,6 +3187,7 @@ bool zr_gpu_resolve(ZrGpuDevice *d, ZrGpuTexture *dest, ZrGpuTexture *source, in
     Cmd cmd;
     cmd.type = CmdType::Resolve;
     cmd.color = dest;
+    dest->alpha_high = 255;
     cmd.resolve = d->resolve_pipelines[kind];
     cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
     d->commands.push_back(cmd);

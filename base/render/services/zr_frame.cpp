@@ -649,6 +649,15 @@ bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low,
     return p.alpha_test_invert ? all_pass : none_pass;
 }
 
+/* Whether two draws' parameters are the same but for the highest vertex alpha, which a draw
+ * that joins another takes the larger of. */
+bool same_params_but_alpha(const ZrGpuDrawParams &a, const ZrGpuDrawParams &b) {
+    ZrGpuDrawParams c;
+    std::memcpy(&c, &b, sizeof(c));
+    c.vertex_alpha_high = a.vertex_alpha_high;
+    return std::memcmp(&a, &c, sizeof(c)) == 0;
+}
+
 /* Whether the frame's 2D draws are placed: a wider picture, and the game target (an auxiliary
  * target has a drawing space of its own). */
 inline bool places(const ZrFrame *f) {
@@ -718,6 +727,11 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             variant.desc.lighting = 1;
             variant.params.lighting = f->scene_lighting;
         }
+        /* The device does not see the card's vertices: the highest alpha of the range given. */
+        if (card) {
+            variant.params.vertex_alpha_known = 1;
+            variant.params.vertex_alpha_high = static_cast<uint8_t>(std::clamp(card_high, 0, 255));
+        }
         /* A draw that continues the previous one with the same state extends it, unless the
          * debug views keep the frame and the draws come from different items, or only one of the
          * two carries positions of the frame before. */
@@ -733,8 +747,9 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
-                std::memcmp(&last.params, &variant.params, sizeof(variant.params)) == 0) {
+                same_params_but_alpha(last.params, variant.params)) {
                 last.count += count;
+                last.params.vertex_alpha_high = std::max(last.params.vertex_alpha_high, variant.params.vertex_alpha_high);
                 continue;
             }
         }

@@ -248,17 +248,16 @@ fn lit_vertex(in: VertexOutputs) -> VertexOut {
     return VertexOut(in.position, in.uv, color, in.fog);
 }
 
-// The finished color of a pixel with a lighting record: draw_color of lit_vertex, multiplied by the
-// shadow (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at
+// The finished color of a pixel with a lighting record: draw_color of lit_vertex, its color multiplied
+// before the blend's factors by the shadow (LIGHT_SHADOW) looked up at the surface's own normal, or where the vertices have none at
 // the plane of the triangle, which faces the camera: 1 - c d, with c the shadow's cover and d the
 // darkness, or with the key light's share s at that normal 1 - c d s (LIGHT_SHADOW_SHARE).
 fn lit_color(in: VertexOutputs) -> vec4f {
     // The plane of the triangle, outside the branches, where the derivatives are defined.
     let plane = cross(dpdy(in.world), dpdx(in.world));
-    let color = draw_color(lit_vertex(in));
     let record = lighting[draw.light.x];
     if ((record.modes.y & LIGHT_SHADOW) == 0u) {
-        return color;
+        return draw_color(lit_vertex(in));
     }
     var n = lit_normal(in);
     let square = dot(plane, plane);
@@ -270,7 +269,7 @@ fn lit_color(in: VertexOutputs) -> vec4f {
     if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u) {
         share = key_share(draw.light.x, n);
     }
-    return vec4f(color.rgb * (vec3f(1.0) - cover * share), color.a);
+    return shaded_color(lit_vertex(in), vec3f(1.0) - cover * share);
 }
 
 // The color before light of a pixel lit here (the base color output): c times M. A record of the

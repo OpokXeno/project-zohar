@@ -56,6 +56,18 @@ static bool near(int x, int y, int r, int g, int b, int tolerance = 1) {
     return ok;
 }
 
+/* The console's blend of one channel: ((A - B) * C >> 7) + D, clamped to 0..255 at the end
+ * (COLCLAMP), with sel the values of Cs, Cd and 0. */
+static int console_blend(const int sel[3], int a, int b, int d, int factor) {
+    const int product = (sel[a] - sel[b]) * factor;
+    const int shifted = product >= 0 ? product / 128 : -((-product + 127) / 128);
+    return std::min(255, std::max(0, shifted + sel[d]));
+}
+
+static bool near_values(int x, int y, const int expected[3], int tolerance) {
+    return near(x, y, expected[0], expected[1], expected[2], tolerance);
+}
+
 static ZrGpuDrawParams default_params() {
     ZrGpuDrawParams p = {};
     p.tfx = ZR_TFX_MODULATE;
@@ -170,6 +182,176 @@ int main(int argc, char **argv) {
         draw(sub, v, nullptr, &params);
         read();
         ZTEST_CHECK(near(32, 32, 80, 1, 180, 2)); /* 200 - c * 255 / 128 */
+    }
+
+    /* ---- Every blend equation with the source alpha and FIX below, at and above 128, against the
+     * console's arithmetic: the target's share may be negative or above one, the source's term
+     * above 255, and only the result is clamped. Each equation in a cell of 8 by 8 pixels over a
+     * cell of the target's color. ---- */
+    {
+        const int colors[2][2][3] = {{{200, 100, 40}, {64, 128, 191}}, {{250, 30, 140}, {230, 240, 10}}};
+        const int factors[5] = {64, 128, 129, 200, 255};
+        int checked = 0;
+        for (const auto &pair : colors) {
+            for (int factor : factors) {
+                begin(0, 0, 0, 0);
+                struct Cell {
+                    int a, b, c, d, x, y;
+                };
+                std::vector<Cell> cells;
+                for (int a = 0; a < 3; a++)
+                    for (int b = 0; b < 3; b++)
+                        for (int dd = 0; dd < 3; dd++)
+                            for (int c : {ZR_SEL_AS, ZR_SEL_FIX}) {
+                                const int n = static_cast<int>(cells.size());
+                                cells.push_back({a, b, c, dd, (n % 8) * 8, (n / 8) * 8});
+                            }
+                for (const Cell &cell : cells) {
+                    std::vector<ZrGpuVertex> under, over;
+                    quad(under, cell.x, cell.y, cell.x + 8, cell.y + 8, 0, static_cast<uint8_t>(pair[1][0]),
+                         static_cast<uint8_t>(pair[1][1]), static_cast<uint8_t>(pair[1][2]), 128);
+                    draw(base_desc(), under);
+                    ZrGpuPipelineDesc desc = base_desc();
+                    desc.blend_enable = 1;
+                    desc.blend_a = static_cast<uint8_t>(cell.a);
+                    desc.blend_b = static_cast<uint8_t>(cell.b);
+                    desc.blend_c = static_cast<uint8_t>(cell.c);
+                    desc.blend_d = static_cast<uint8_t>(cell.d);
+                    const uint8_t alpha = static_cast<uint8_t>(cell.c == ZR_SEL_AS ? factor : 128);
+                    quad(over, cell.x, cell.y, cell.x + 8, cell.y + 8, 0, static_cast<uint8_t>(pair[0][0]),
+                         static_cast<uint8_t>(pair[0][1]), static_cast<uint8_t>(pair[0][2]), alpha);
+                    ZrGpuDrawParams params = default_params();
+                    params.fix = static_cast<uint8_t>(cell.c == ZR_SEL_FIX ? factor : 128);
+                    draw(desc, over, nullptr, &params);
+                }
+                read();
+                for (const Cell &cell : cells) {
+                    const int src_c = (cell.a == ZR_SEL_CS) - (cell.b == ZR_SEL_CS);
+                    const int dst_c = (cell.a == ZR_SEL_CD) - (cell.b == ZR_SEL_CD);
+                    if (factor <= 128) {
+                        /* A coefficient of 1 + C has no blend state. */
+                        if ((src_c == 1 && cell.d == ZR_SEL_CS) || (dst_c == 1 && cell.d == ZR_SEL_CD))
+                            continue;
+                    } else if ((cell.a == ZR_SEL_CD && cell.b == ZR_SEL_CS && cell.d != ZR_SEL_ZERO) ||
+                               (cell.a == ZR_SEL_CS && cell.b == ZR_SEL_CD && cell.d == ZR_SEL_CS)) {
+                        continue; /* the three forms that no pair of draws gives */
+                    }
+                    int expected[3];
+                    for (int i = 0; i < 3; i++) {
+                        const int sel[3] = {pair[0][i], pair[1][i], 0};
+                        expected[i] = console_blend(sel, cell.a, cell.b, cell.d, factor);
+                    }
+                    /* The card rounds where the console rounds down, and a pair of draws rounds
+                     * between them. */
+                    const bool ok = near_values(cell.x + 4, cell.y + 4, expected, factor > 128 ? 3 : 2);
+                    if (!ok)
+                        std::fprintf(stderr, "  blend (%d - %d) * %d + %d at %d\n", cell.a, cell.b, cell.c, cell.d,
+                                     factor);
+                    ZTEST_CHECK(ok);
+                    checked++;
+                }
+            }
+        }
+        std::printf("%d blend equations with factors below, at and above 1.0 checked\n", checked);
+    }
+
+    /* ---- Overlapping primitives of one draw whose alphas lie on both sides of 128 take the
+     * blend in their order, from the streams and from buffers of compute work ---- */
+    {
+        struct Layer {
+            float x0, y0, x1, y1;
+            int color[3];
+            int alpha;
+        };
+        const Layer layers[3] = {{0, 0, 40, 40, {250, 30, 140}, 200},
+                                 {20, 20, 60, 60, {20, 200, 100}, 64},
+                                 {10, 30, 50, 50, {100, 100, 100}, 255}};
+        const int ground[3] = {230, 240, 10};
+        auto expected_at = [&](int x, int y, int sel_a, int sel_b, int sel_d, int out[3]) {
+            for (int i = 0; i < 3; i++) {
+                int value = ground[i];
+                for (const Layer &layer : layers) {
+                    if (x >= layer.x0 && x < layer.x1 && y >= layer.y0 && y < layer.y1) {
+                        const int sel[3] = {layer.color[i], value, 0};
+                        value = console_blend(sel, sel_a, sel_b, sel_d, layer.alpha);
+                    }
+                }
+                out[i] = value;
+            }
+        };
+        std::vector<ZrGpuVertex> v;
+        for (const Layer &layer : layers)
+            quad(v, layer.x0, layer.y0, layer.x1, layer.y1, 0, static_cast<uint8_t>(layer.color[0]),
+                 static_cast<uint8_t>(layer.color[1]), static_cast<uint8_t>(layer.color[2]),
+                 static_cast<uint8_t>(layer.alpha));
+        const int points[8][2] = {{5, 5}, {30, 25}, {30, 35}, {15, 35}, {45, 45}, {55, 55}, {25, 45}, {35, 10}};
+        /* The normal blend, and the darkening Cd * As. */
+        const int forms[2][3] = {{ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_CD}, {ZR_SEL_CD, ZR_SEL_ZERO, ZR_SEL_ZERO}};
+        ZrGpuBuffer *vertices = zr_gpu_buffer_create_for(dev, v.size() * sizeof(ZrGpuVertex), ZR_GPU_BUFFER_VERTEX);
+        ZrGpuBuffer *indices = zr_gpu_buffer_create_for(dev, v.size() * sizeof(uint32_t), ZR_GPU_BUFFER_INDEX);
+        std::vector<uint32_t> order(v.size());
+        for (size_t i = 0; i < order.size(); i++)
+            order[i] = static_cast<uint32_t>(i);
+        /* A device without compute work (the OpenGL path) has no such buffers. */
+        const bool buffers = vertices && indices;
+        if (buffers) {
+            zr_gpu_buffer_write(dev, vertices, 0, v.data(), v.size() * sizeof(ZrGpuVertex));
+            zr_gpu_buffer_write(dev, indices, 0, order.data(), order.size() * sizeof(uint32_t));
+        }
+        for (const auto &form : forms) {
+            ZrGpuPipelineDesc desc = base_desc();
+            desc.blend_enable = 1;
+            desc.blend_a = static_cast<uint8_t>(form[0]);
+            desc.blend_b = static_cast<uint8_t>(form[1]);
+            desc.blend_c = ZR_SEL_AS;
+            desc.blend_d = static_cast<uint8_t>(form[2]);
+            for (int from_buffers = 0; from_buffers < (buffers ? 2 : 1); from_buffers++) {
+                begin(ground[0] / 255.0f, ground[1] / 255.0f, ground[2] / 255.0f, 1.0f);
+                ZrGpuDrawParams params = default_params();
+                if (from_buffers)
+                    zr_gpu_draw_indexed_from(dev, zr_gpu_pipeline_get(dev, &desc), nullptr, 0, vertices, indices, 0,
+                                             static_cast<uint32_t>(v.size()), 0, &params);
+                else
+                    draw(desc, v, nullptr, &params);
+                read();
+                for (const auto &point : points) {
+                    int expected[3];
+                    expected_at(point[0], point[1], form[0], form[1], form[2], expected);
+                    const bool ok = near_values(point[0], point[1], expected, 4);
+                    if (!ok)
+                        std::fprintf(stderr, "  form (%d - %d) * As + %d, %s\n", form[0], form[1], form[2],
+                                     from_buffers ? "from buffers" : "from the streams");
+                    ZTEST_CHECK(ok);
+                }
+            }
+        }
+        zr_gpu_buffer_destroy(dev, vertices);
+        zr_gpu_buffer_destroy(dev, indices);
+    }
+
+    /* ---- A texture's alpha above 128 in part of a draw: the normal blend per pixel ---- */
+    {
+        ZrGpuTexture *tex =
+            zr_gpu_texture_create(dev, 2, 1, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        const uint8_t texels[8] = {40, 40, 40, 64, 40, 40, 40, 225};
+        zr_gpu_texture_write(dev, tex, 0, 0, 2, 1, texels);
+        begin(43 / 255.0f, 43 / 255.0f, 45 / 255.0f, 1.0f);
+        ZrGpuPipelineDesc desc = base_desc();
+        desc.blend_enable = 1;
+        desc.blend_a = ZR_SEL_CS;
+        desc.blend_b = ZR_SEL_CD;
+        desc.blend_c = ZR_SEL_AS;
+        desc.blend_d = ZR_SEL_CD;
+        std::vector<ZrGpuVertex> v;
+        quad(v, 0, 0, 64, 64, 0, 128, 128, 128, 128);
+        ZrGpuDrawParams params = default_params();
+        draw(desc, v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        /* 43 + (40 - 43) * 64 / 128 and 43 + (40 - 43) * 225 / 128, the second darker than the
+         * smoke's own color. */
+        ZTEST_CHECK(near(16, 32, 41, 41, 42, 1));
+        ZTEST_CHECK(near(48, 32, 37, 37, 36, 1));
+        zr_gpu_texture_destroy(dev, tex);
     }
 
     /* ---- Depth: greater-or-equal, larger is nearer, equal passes ---- */

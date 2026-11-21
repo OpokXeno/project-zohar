@@ -73,9 +73,11 @@ enum {
 
 /* Blend selectors, with the original's meaning: color = (A - B) * C + D. */
 enum { ZR_SEL_CS = 0, ZR_SEL_CD = 1, ZR_SEL_ZERO = 2 }; /* A, B and D */
-/* C. ZR_SEL_ONE is not an original selector: it serves factors above 1.0 (source alpha or
- * FIX above 128), which a normalised target cannot hold. The draw then multiplies the source
- * color by the factor in the fragment stage (ZrGpuDrawParams.premultiply) and blends with one. */
+/* C. ZR_SEL_ONE is not an original selector: it serves the forms that scale the source alone,
+ * Cs * C + Cd and Cd - Cs * C, whose factor the draw applies to the source color in the fragment
+ * stage (ZrGpuDrawParams.premultiply), above 1.0 too, and blends with one. The other forms with
+ * ZR_SEL_AS or ZR_SEL_FIX draw the pixels whose factor is above 1.0 (alpha or FIX above 128) in
+ * draws of their own, as the console's equation gives them (docs/base/render-device.md). */
 enum { ZR_SEL_AS = 0, ZR_SEL_AD = 1, ZR_SEL_FIX = 2, ZR_SEL_ONE = 3 };
 enum { ZR_PREMULTIPLY_NONE = 0, ZR_PREMULTIPLY_ALPHA = 1, ZR_PREMULTIPLY_FIX = 2 };
 enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3 };
@@ -205,6 +207,12 @@ typedef struct ZrGpuDrawParams {
     /* The texture is a target, which stores alpha with 1.0 for the original's 128 (an image
      * stores the original's byte). Its alpha is brought to the original's scale. */
     uint8_t texture_is_target;
+    /* For a draw from buffers of compute work, whose vertices the device does not see: 1 when
+     * vertex_alpha_high holds the highest alpha byte of its vertices (else 255 is taken). The
+     * device finds it itself for the vertices of its streams. It decides whether a blend by the
+     * source alpha can have a factor above 1.0. */
+    uint8_t vertex_alpha_known;
+    uint8_t vertex_alpha_high;
     /* For a pipeline with ZrGpuPipelineDesc.lighting: n names the record n - 1 of those given with
      * zr_gpu_lighting since the last flush or present. */
     uint32_t lighting;

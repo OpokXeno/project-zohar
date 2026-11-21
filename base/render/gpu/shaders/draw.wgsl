@@ -7,7 +7,7 @@ struct Draw {
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
     flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
-    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel
+    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part)
 }
 
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -169,9 +169,43 @@ fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
     }
 }
 
-// The color of a pixel: the texture function, the alpha test and its discards, the fog and the
-// factors above 1.0.
+// A coefficient of blend_part: four bits from bit at, signed, in halves.
+fn part_half(word: u32, at: u32) -> f32 {
+    return f32(bitcast<i32>(word << (28u - at)) >> 28u) * 0.5;
+}
+
+// The part of the blend a draw makes, from draw.light.y. The console's blend (A - B) * C + D takes
+// C above 1.0 and clamps only the result; the device draws the pixels whose C is above 1.0 in
+// draws of their own (above_plan of zr_gpu.cpp).
+//   bits 0 and 1: the pixels drawn: 0 all, 1 those whose C is at most 1.0, 2 those above
+//   bit 2: C is FIX / 128 (in draw.fog_color.a), else the pixel's alpha / 128 in whole levels
+//   bit 3: the color written is S = clamp(p Cs + q) with p = p1 C + p0 and q = q1 C + q0, the
+//          coefficients in halves in bits 8, 12, 16 and 20 (with Cs and S from 0 to 1)
+//   bit 4: the alpha written is C - 1, a factor for the target, instead of the pixel's alpha
+fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
+    let part = draw.light.y;
+    let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
+    if ((part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+        discard;
+    }
+    if ((part & 8u) == 0u) {
+        return vec4f(rgb * shade / 255.0, min(alpha / 128.0, 1.0));
+    }
+    let p = part_half(part, 8u) * factor + part_half(part, 12u);
+    let q = part_half(part, 16u) * factor + part_half(part, 20u);
+    let s = clamp(p * (rgb * shade / 255.0) + vec3f(q), vec3f(0.0), vec3f(1.0));
+    return vec4f(s, select(min(alpha / 128.0, 1.0), factor - 1.0, (part & 16u) != 0u));
+}
+
+// The color of a pixel: the texture function, the alpha test and its discards, the fog, the
+// factors above 1.0 and the part of the blend.
 fn draw_color(in: VertexOut) -> vec4f {
+    return shaded_color(in, vec3f(1.0));
+}
+
+// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
+// a pixel lit here).
+fn shaded_color(in: VertexOut, shade: vec3f) -> vec4f {
     // With point sampling the original takes the texel that contains the coordinate, and its
     // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
     // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
@@ -229,6 +263,9 @@ fn draw_color(in: VertexOut) -> vec4f {
     if (draw.flags.y != 0u) {
         rgb = mix(draw.fog_color.rgb * 255.0, rgb, clamp(in.fog, 0.0, 1.0));
     }
+    if ((draw.light.y & 8u) != 0u) {
+        return blend_part(rgb, alpha, alpha_whole, shade);
+    }
     // Factors above 1.0 are applied here, before the target clamps them.
     let premultiply = draw.flags.w & 3u;
     if (premultiply == 1u) {
@@ -239,7 +276,7 @@ fn draw_color(in: VertexOut) -> vec4f {
     if (whole && premultiply != 0u) {
         rgb = floor(rgb);
     }
-    return vec4f(rgb / 255.0, min(alpha / 128.0, 1.0));
+    return blend_part(rgb, alpha, alpha_whole, shade);
 }
 
 @fragment
