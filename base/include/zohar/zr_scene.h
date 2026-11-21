@@ -57,8 +57,9 @@ enum {
     ZR_ITEM_NO_FOG_VALUE = 1 << 2,   /* vertices carry no fog (255) whatever the fog parameters say */
     ZR_ITEM_NORMALIZE = 1 << 3,      /* the skinned and the highlight programs scale normals back to length 1:
                                         the original's switch for parts and models with a scaled matrix */
-    ZR_ITEM_MIRROR_Y = 1 << 4        /* the mirror of a skinned model: with the face test of a skinned family,
+    ZR_ITEM_MIRROR_Y = 1 << 4,       /* the mirror of a skinned model: with the face test of a skinned family,
                                         the y of every skinned vertex changes its sign */
+    ZR_ITEM_FLAT_COLOR = 1 << 5      /* every vertex takes flat_color as its color: no light, no vertex color */
 };
 /* The arrays a block has, as the twin states them. */
 enum {
@@ -107,6 +108,24 @@ typedef struct ZrModelMaterialInfo {
     uint32_t alpha_test_hint; /* 1 when the texture's alpha takes part */
     float color[4], specular[4];
     float specular_exponent, alpha_scale;
+    /* Of a twin of version 3, 0 otherwise: the material kind the vertex program chose its routine
+     * by, and the material's blend register as the original's rasteriser took it (the four
+     * selectors in the low byte, the fixed value in bits 32 to 39 are not kept). */
+    uint32_t kind, blend;
+    /* Also of version 3: the blend register of the material's second layer (its four selectors)
+     * with the fixed value as the material states it, the material's value beside its flags, and
+     * its window row (four factors the routines of the second layer take). second_textured is 1
+     * when the second register set names a texture. */
+    uint32_t blend_second;
+    float blend_second_fix, value1;
+    float window[4];
+    uint32_t second_textured;
+    /* Of a twin of version 4, 0 otherwise: the scroll of the texture coordinates, by the model's
+     * table of 32 track values. Value k of the four (the first layer's u and v, the second layer's
+     * u and v) is the table's value at scroll_slot[k] (0xFF: none, a value of 0) times
+     * scroll_scale[k]; the original's program then took the v values with the opposite sign. */
+    uint32_t scroll_slot[4];
+    float scroll_scale[4];
 } ZrModelMaterialInfo;
 
 /* Opens the model twin with this content key from the mounted packs. Null with a log line
@@ -220,7 +239,70 @@ typedef struct ZrLightParams {
      * (128 is full intensity) at distance 1. */
     int point_count;
     float point_position[3][4], point_color[3][4];
+    /* The light program (ZR_LIGHT_PROGRAM_). The second one, that of the model programs with six
+     * directional lights and an ambient split in two:
+     *   D = (sum over the six lights of max(0, n . Lk) Ck) + A h + A_lower (1 - h),
+     *   h = (1 + n . split_axis) / 2,
+     * and the vertex color is D c plus the point lights, which count in every family that has
+     * them (point_count). The material color of the twin takes no part in D. */
+    int program;
+    float direction_more[3][4], color_more[3][4]; /* the lights 3 to 5, in the part's own space */
+    float ambient_lower[4];
+    float split_axis[4]; /* in the part's own space, length 1 */
 } ZrLightParams;
+/* The light programs. Both run in either vertex stage, and both are lit per pixel in the lighting
+ * mode ZR_LIGHTING_PIXEL: the second one from the item's own lights (the run's, with
+ * material_lights) brought into the world, so that it needs no light set of the scene. */
+enum { ZR_LIGHT_PROGRAM_THREE = 0, ZR_LIGHT_PROGRAM_SIX_SPLIT = 1 };
+
+/* The routines of the program of six lights and the split ambient, chosen per material
+ * (ZrDrawItem.material_programs). Terms as in ZR_LIGHT_PROGRAM_SIX_SPLIT, per vertex: c the vertex
+ * color, U the lights 3 to 5 with the upper ambient times h, L the lights 0 to 2 with the lower
+ * ambient times 1 - h, P the point lights, and with m the camera direction mirrored about the
+ * normal (as in the highlight programs) H = (q0 C0 + q1 C1) + q2 C2, qk = max(0, m . Lk) squared
+ * k + 1 times (the exponent of the material), over the lights 0 to 2. S is the routine's
+ * specular factor (ZrMaterialProgram.specular). Every lane is clamped to 255 and cut, the alpha
+ * is that of the lit routine.
+ *   LIGHT            (U c + P) + L c
+ *   HIGHLIGHT        ((H (c S)) + P) + min(L c + U c, 255)
+ *   HIGHLIGHT_STRIP  first strip ((L c) + P) + U c. Second strip H (c S), with S times the
+ *                    vertex's factor of alpha_fade (the distance term over the length, 1 without
+ *                    it) when fade_specular is set, and the coordinates ((s + scroll2[0])
+ *                    second_scale[0], (t + scroll2[1]) second_scale[1]) of the second layer's
+ *                    scroll (ZrDrawItem.material_scroll, 0 without)
+ *   ENVIRONMENT      first strip as HIGHLIGHT. Second strip the vertex color c with the alpha of
+ *                    the first, and the coordinates ((e.x + 1) / 2 second_scale[0],
+ *                    (e.y + 1) / 2 second_scale[1]) of e = m through the 3 x 3 part of the item's
+ *                    world matrix (world_matrix, else part_matrix)
+ *   NONE             the runs of the material are not drawn
+ * The coordinates of a second strip are normalised over its image (the image of the material's
+ * second register set when second_textured is set, none otherwise) and written times the vertex's
+ * Q as the first strip's. The second strip goes over the first, run after run, with second_state
+ * (its texture, filter, wrap and function are the renderer's: those of that image, or none), its
+ * triangles those of the first. A material of a block without normals takes LIGHT.
+ *
+ * An item of the variant ZR_VARIANT_VERTEX_COLOR takes two of the routines, with g the multiply
+ * color of the run and P the point lights of its lights:
+ *   ENVIRONMENT      first strip min(c g, 255) without the point lights. Second strip
+ *                    min(c g, 255) + P with the alpha of the first, and the coordinates of the
+ *                    ENVIRONMENT routine above (m from the camera of the item's lights)
+ *   NONE             the runs of the material are not drawn
+ * and the vertex colour program (c g + P) for every other value. */
+enum {
+    ZR_MATERIAL_PROGRAM_LIGHT = 0,
+    ZR_MATERIAL_PROGRAM_HIGHLIGHT = 1,
+    ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP = 2,
+    ZR_MATERIAL_PROGRAM_ENVIRONMENT = 3,
+    ZR_MATERIAL_PROGRAM_NONE = 4
+};
+typedef struct ZrMaterialProgram {
+    uint32_t program; /* ZR_MATERIAL_PROGRAM_ */
+    float specular[3];
+    uint32_t fade_specular;
+    float second_scale[2];
+    uint32_t second_textured;
+    ZrState second_state;
+} ZrMaterialProgram;
 
 /* What the programs with a highlight or a reflection map take besides the lights. An item
  * without one uses a scale of 1, the reflection alpha of the material, a window over the
@@ -311,6 +393,7 @@ typedef struct ZrDrawItem {
     const ZrLightParams *lights; /* null: no directional light and an ambient of 1.0 */
     const ZrFogParams *fog;      /* null: the view's */
     float material_color[4];     /* used with ZR_ITEM_MATERIAL_COLOR */
+    uint32_t flat_color;         /* used with ZR_ITEM_FLAT_COLOR: red in the low byte, on the original scale */
     float multiply_color[4];
     float uv_scroll[2];
     float shape_weight;
@@ -330,6 +413,47 @@ typedef struct ZrDrawItem {
     /* The object the item belongs to, for the scene's own shadows (zr_scene_shadow_begin): an
      * object casts no shadow on itself. 0 for none (the map). */
     uint32_t owner;
+    /* The state of the runs of each material of the twin, by the twin's material index, for a
+     * program that chose blend, tests, depth write and fog per material: a run whose material
+     * is below material_count takes its state from here in place of state (its texture,
+     * filter, wrap and function still come from the material unless ZR_ITEM_STATE_TEXTURE is set,
+     * and the scissor and the fog color as for state). Null: every run takes state. The vertices
+     * carry fog values when state has fog on. Read during zr_scene_draw only. */
+    const ZrState *material_states;
+    /* For an item whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT: the lights of the runs of each
+     * material in place of lights, by the same index, or null (an entry null: lights). The camera
+     * position stays that of lights. */
+    const ZrLightParams *const *material_lights;
+    uint32_t material_count; /* entries of material_states, material_lights, material_multiply, material_programs and material_scroll */
+    /* The multiply color of the runs of each material in place of multiply_color, 4 floats per
+     * material by the twin's material index, or null. */
+    const float *material_multiply;
+    /* For an item whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT and whose variant is ZR_VARIANT_LIGHT,
+     * and for an item of the variant ZR_VARIANT_VERTEX_COLOR: the routine of the runs of each
+     * material (ZrMaterialProgram), by the same index, or null for the item's routine everywhere. */
+    const ZrMaterialProgram *material_programs;
+    /* The scroll of the texture coordinates of the runs of each material, 4 floats per material by
+     * the same index, or null: the first layer's s and t in place of uv_scroll, then the second
+     * layer's (the second strip of HIGHLIGHT_STRIP). */
+    const float *material_scroll;
+    /* The fade of the vertex alpha by the distance from a plane, or null: 7 floats, the plane's a, b,
+     * c and d, the start s, the length l and 1 / l. Before the program, the alpha c of each vertex at p
+     * (after the shape blend and the joints) becomes (c (1 / l)) clamp(((a x + b y) + c z) + d - s,
+     * 0, l): 0 up to the start, the alpha itself from the start plus the length on. */
+    const float *alpha_fade;
+    /* Two planes that drop vertices, or null: 8 floats, a, b, c and d of the first plane, then of
+     * the second. A vertex whose position (after the shape blend and the joints) through the world
+     * matrix (world_matrix, else part_matrix) is w is kept while (((a w.x + b w.y) + c w.z) - 0.01)
+     * + d of the first plane and ((a w.x + b w.y) + c w.z) + d of the second are both below 0; the
+     * triangle that ends at a vertex that is not kept is not drawn (it counts with the face test's). */
+    const float *plane_drop;
+    /* A direction and a centre that drop vertices, or null: 8 floats, x, y and z of the direction, an
+     * unused lane, then x, y and z of the centre and an unused lane, all in the block's own space. A
+     * vertex at p (after the shape blend and the joints) with the normal n (the block's normal, or
+     * the table's by its index for a block without normals) is kept while ((n.x d.x + n.y d.y) + n.z
+     * d.z) and (((c.x - p.x) n.x + (c.y - p.y) n.y) + (c.z - p.z) n.z) are both 0 or more; the
+     * triangle that ends at a vertex that is not kept is not drawn. A vertex without a normal is kept. */
+    const float *facing_drop;
 } ZrDrawItem;
 
 /* The lights of a light set as the caller keeps them in the world, before it brings them into
@@ -517,7 +641,8 @@ int zr_scene_vertex_stage_card(ZrContext *c);
  * set (zr_gpu.h, ZrGpuLighting). It takes over the light of the lit programs (ZR_VARIANT_LIGHT and
  * above, with their point lights and the highlight strip of the two-strip program) of the families
  * ENV, PLAIN, ADD and ADD_ENV, for blocks with normals and items whose light_set names a set of the
- * frame. Every other draw keeps the light of its vertices: the vertex color programs, blocks without
+ * frame or whose lights use ZR_LIGHT_PROGRAM_SIX_SPLIT, which are lit from their own lights (each
+ * run's, with material_lights) brought into the world. Every other draw keeps the light of its vertices: the vertex color programs, blocks without
  * normals or with normals from the table, the projected texture, the silhouette, the drop shadow,
  * flat colors, signed byte colors, a run with wide normals, and the reflection strip, whose
  * coordinates stay those of its vertices. The vertices, their alpha and every test are those of
@@ -573,6 +698,10 @@ int zr_scene_shadows(ZrContext *c);
 void zr_scene_set_shadow_size(ZrContext *c, int size);
 void zr_scene_set_shadow_strength(ZrContext *c, float strength);
 void zr_scene_set_shadow_softness(ZrContext *c, float softness);
+/* The size of the game's world against the shadows' distances, 1 by default (0.0625 to 64): the
+ * cascades reach 24 times it from the camera, and a caster may stand 400 times it toward the light
+ * in front of its cascade. For a game whose characters stand farther from its cameras in its own units. */
+void zr_scene_set_shadow_scale(ZrContext *c, float scale);
 /* Opens the frame's shadow pass for the view of a camera, with the light set light_set of the
  * frame (zr_scene_add_light_set) and the direction the caller's own shadows fall along (from a
  * surface toward the light, or null for the key light's). Returns 1 when shadows are drawn, 0 when

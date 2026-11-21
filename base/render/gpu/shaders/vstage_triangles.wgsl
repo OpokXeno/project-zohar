@@ -3,8 +3,9 @@
 // One invocation per vertex that the vertex pass wrote. The vertex that ends a triangle of its
 // strip writes the triangle's three indices, or three times its own index (a degenerate
 // triangle, which draws nothing) when the triangle is dropped: one of its three vertices is
-// outside the clip volume, or the face test of a pass that draws one side rejects it
-// (stage_face_test and stage_assemble of zr_scene.cpp). The face test takes the stored face
+// outside the clip volume, the face test of a pass that draws one side rejects it, or its last
+// vertex lies beyond the item's planes (bit 1 of its flag word, counted with the face test)
+// (stage_face_test, stage_plane_drop and stage_assemble of zr_scene.cpp). The face test takes the stored face
 // normal of the vertex, or the cross product of the last three positions after the shape blend
 // and the joints (written by the vertex pass), with the sign alternating along the strip, and
 // dots it with the direction to the camera as (x + z) + y. The runs lie one after another, so
@@ -30,7 +31,7 @@ const H_LIGHTS: u32 = 9u;
 const ITEM_WORDS: u32 = 56u;
 const I_FLAGS: u32 = 17u;
 const I_LIGHT: u32 = 28u;
-const LIGHT_WORDS: u32 = 60u;
+const LIGHT_WORDS: u32 = 92u;
 const L_CAMERA: u32 = 28u;
 const B_FACE_NORMALS: u32 = 5u;
 const RUN_WORDS: u32 = 8u;
@@ -93,7 +94,9 @@ fn triangle_pass(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_wor
         decision = 1u;
     } else {
         let mode = P[R + R_MODES] & 3u;
-        if (mode != 0u && face_skip(R, P[H_ITEMS] + item_index * ITEM_WORDS, mode, v, v - P[R + R_FIRST])) {
+        if ((f & 2u) != 0u) {
+            decision = 2u;
+        } else if (mode != 0u && face_skip(R, P[H_ITEMS] + item_index * ITEM_WORDS, mode, v, v - P[R + R_FIRST])) {
             decision = 2u;
         }
     }

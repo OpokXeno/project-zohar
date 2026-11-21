@@ -80,5 +80,7 @@ std::atomic<int> &zr_context_shadows(ZrContext *c);
 std::atomic<int> &zr_context_shadow_size(ZrContext *c);
 std::atomic<float> &zr_context_shadow_strength(ZrContext *c);
 std::atomic<float> &zr_context_shadow_softness(ZrContext *c);
+/* The size of the game's world against the shadows' distances (zr_scene_set_shadow_scale). */
+std::atomic<float> &zr_context_shadow_scale(ZrContext *c);
 
 #endif

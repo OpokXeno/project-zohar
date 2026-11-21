@@ -299,6 +299,7 @@ struct ZrContext {
     std::atomic<int> shadow_size{2048};
     std::atomic<float> shadow_strength{1.0f};
     std::atomic<float> shadow_softness{1.0f};
+    std::atomic<float> shadow_scale{1.0f};
     zr_shadow::Arena shadow_arena;
     ZrGpuShadowMap *shadow_map = nullptr;
     int shadow_map_size = 0;
@@ -416,6 +417,7 @@ void expand_state(const ZrState &s, int topology, std::vector<Variant> &out) {
     base.params.alpha_test = ZR_ATEST_ALWAYS;
     base.params.fix = s.fixed_alpha;
     base.params.premultiply = blend.premultiply;
+    base.params.integer_color = s.integer_color;
     base.params.fog_enable = s.fog;
     base.params.fog_r = s.fog_color[0];
     base.params.fog_g = s.fog_color[1];
@@ -2449,6 +2451,10 @@ std::atomic<float> &zr_context_shadow_strength(ZrContext *c) {
 
 std::atomic<float> &zr_context_shadow_softness(ZrContext *c) {
     return c->shadow_softness;
+}
+
+std::atomic<float> &zr_context_shadow_scale(ZrContext *c) {
+    return c->shadow_scale;
 }
 
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {

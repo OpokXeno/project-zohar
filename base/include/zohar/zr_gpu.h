@@ -198,6 +198,8 @@ typedef struct ZrGpuDrawParams {
     uint8_t fix; /* blend constant, 128 is 1.0 */
     uint8_t fog_r, fog_g, fog_b;
     uint8_t premultiply; /* ZR_PREMULTIPLY_: scale the source color by alpha / 128 or FIX / 128 */
+    /* 1: the texture function and the premultiplication in whole levels rounded down (ZrState.integer_color) */
+    uint8_t integer_color;
     uint8_t scissor_enable;
     int scissor_x, scissor_y, scissor_w, scissor_h;
     /* The texture is a target, which stores alpha with 1.0 for the original's 128 (an image
@@ -247,7 +249,14 @@ enum {
      * material, shadow_key the key light). A surface turned away from the key light keeps its color.
      * Set for the characters and objects lit by a light set. The map, whose light is painted, has
      * the plain rule. */
-    ZR_GPU_LIGHT_SHADOW_SHARE = 1 << 5
+    ZR_GPU_LIGHT_SHADOW_SHARE = 1 << 5,
+    /* The program of six lights and the split ambient (ZR_LIGHT_PROGRAM_SIX_SPLIT of zr_scene.h) in
+     * place of D: with h = (1 + n . split_axis) / 2,
+     *   U = ((v0 K0 + v1 K1) + v2 K2) + A h,  V = ((w0 C0 + w1 C1) + w2 C2) + ambient_lower (1 - h),
+     * vk = max(0, n . direction_more k), Kk = color_more k, and the light program is (U c + P) + V c.
+     * D is U + V for the other programs. M takes no part in the light. The highlight program is the
+     * routine of ZR_MATERIAL_PROGRAM_HIGHLIGHT: ((H (c S)) + P) + min(D c, 255). */
+    ZR_GPU_LIGHT_SIX_SPLIT = 1 << 6
 };
 typedef struct ZrGpuLighting {
     float direction[3][4]; /* unit vectors from a surface toward each directional light */
@@ -270,6 +279,11 @@ typedef struct ZrGpuLighting {
     uint32_t shadow_owner;
     uint32_t shadow_key; /* the key light, 0 to 2 (ZR_GPU_LIGHT_SHADOW_SHARE) */
     uint32_t unused[2];
+    /* ZR_GPU_LIGHT_SIX_SPLIT: the lights 3 to 5, the lower ambient and the split axis, in the world. */
+    float direction_more[3][4];
+    float color_more[3][4];
+    float ambient_lower[4];
+    float split_axis[4];
 } ZrGpuLighting;
 
 typedef struct ZrGpuClear {

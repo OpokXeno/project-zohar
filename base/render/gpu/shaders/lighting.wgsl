@@ -18,6 +18,10 @@ struct Lighting {
     camera: vec4f,
     modes: vec4u,          // program, flags, point count, squarings
     shadow: vec4u,         // the receiver's owner (ZrGpuShadowItem.owner), the key light
+    direction_more: array<vec4f, 3>, // LIGHT_SIX_SPLIT: the lights 3 to 5
+    color_more: array<vec4f, 3>,
+    ambient_lower: vec4f,
+    split_axis: vec4f,
 }
 
 // The shadow map of the key light (ZrGpuShadowReceive of zr_gpu.h).
@@ -48,6 +52,7 @@ const LIGHT_ADD_SKINNED: u32 = 4u;
 const LIGHT_FRONT: u32 = 8u;
 const LIGHT_SHADOW: u32 = 16u;
 const LIGHT_SHADOW_SHARE: u32 = 32u;
+const LIGHT_SIX_SPLIT: u32 = 64u;
 // The weights of the filter's rows and columns of samples, at -1.5, -0.5, 0.5 and 1.5 spacings from
 // the point: a Gaussian of a deviation of one spacing.
 const SHADOW_WEIGHTS = array<f32, 4>(0.368, 1.0, 1.0, 0.368);
@@ -149,7 +154,22 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let w = vec3f(max(dot(n, lighting[i].direction[0].xyz), 0.0), max(dot(n, lighting[i].direction[1].xyz), 0.0),
                   max(dot(n, lighting[i].direction[2].xyz), 0.0));
     let sum = (w.x * lighting[i].color[0].rgb + w.y * lighting[i].color[1].rgb) + w.z * lighting[i].color[2].rgb;
-    let diffuse = sum * lighting[i].material.rgb + lighting[i].ambient.rgb;
+    var diffuse = sum * lighting[i].material.rgb + lighting[i].ambient.rgb;
+    if ((flags & LIGHT_SIX_SPLIT) != 0u) {
+        // The six lights and the split ambient: the lights 3 to 5 with the upper ambient times h, the
+        // lights 0 to 2 with the lower ambient times 1 - h. A pixel without a normal has h = 1/2.
+        let v = vec3f(max(dot(n, lighting[i].direction_more[0].xyz), 0.0),
+                      max(dot(n, lighting[i].direction_more[1].xyz), 0.0),
+                      max(dot(n, lighting[i].direction_more[2].xyz), 0.0));
+        let h = (dot(n, lighting[i].split_axis.xyz) + 1.0) * 0.5;
+        let upper = ((v.x * lighting[i].color_more[0].rgb + v.y * lighting[i].color_more[1].rgb) +
+                     v.z * lighting[i].color_more[2].rgb) + h * lighting[i].ambient.rgb;
+        let lower = sum + (1.0 - h) * lighting[i].ambient_lower.rgb;
+        if (program == LIGHT_PROGRAM_LIGHT) {
+            return (upper * c + points) + lower * c;
+        }
+        diffuse = upper + lower;
+    }
     if (program == LIGHT_PROGRAM_LIGHT) {
         return points + diffuse * c;
     }
@@ -174,6 +194,10 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     let shine = (power.x * lighting[i].color[0].rgb + power.y * lighting[i].color[1].rgb) +
                 power.z * lighting[i].color[2].rgb;
     let s = lighting[i].specular.rgb;
+    if ((flags & LIGHT_SIX_SPLIT) != 0u && program == LIGHT_PROGRAM_HIGHLIGHT) {
+        // The highlight routine of the six-light program: ((H (c S)) + P) + min(L c + U c, 255).
+        return (shine * (c * s) + points) + min(diffuse * c, vec3f(255.0));
+    }
     let front = (flags & LIGHT_FRONT) != 0u;
     let add_rigid = (flags & LIGHT_ADD_RIGID) != 0u;
     if (program == LIGHT_PROGRAM_HIGHLIGHT_STRIP) {

@@ -47,9 +47,9 @@ namespace zr_vstage {
 const uint32_t kViewWords = 8;
 const uint32_t kItemWords = 56;
 const uint32_t kRunWords = 8;
-const uint32_t kItemExtraWords = 48;
-const uint32_t kLightWords = 60;
-const uint32_t kMaterialWords = 20;
+const uint32_t kItemExtraWords = 72;
+const uint32_t kLightWords = 92;
+const uint32_t kMaterialWords = 36;
 const uint32_t kBlockWords = 12;
 const uint32_t kPreviousWords = 28;
 const uint32_t kHeaderWords = 20;
@@ -107,7 +107,6 @@ enum {
     kItemClip = 0,
     kItemView = 16,
     kItemFlags = 17, /* kFlag bits */
-    kItemScroll = 18,
     kItemFog = 20,
     kItemMultiply = 24,
     kItemLight = 28,   /* the item's light record */
@@ -144,7 +143,10 @@ enum {
     kFlagAlpha110 = 1u << 23,        /* the alpha limit of the silhouette, 110 in place of 128 */
     kFlagHardStep = 1u << 24,        /* the step of the projected texture */
     kFlagProjector = 1u << 25,       /* s and t from the projector: the extension's matrix and window */
-    kFlagPixelLight = 1u << 26       /* lit per pixel: the surface's color before light is the vertex color */
+    kFlagPixelLight = 1u << 26,      /* lit per pixel: the surface's color before light is the vertex color */
+    kFlagAlphaFade = 1u << 27,       /* the fade of the alpha by a plane (ZrDrawItem.alpha_fade): kExtFade */
+    kFlagPlaneDrop = 1u << 28,       /* vertices beyond two planes are dropped (ZrDrawItem.plane_drop): kExtPlanes */
+    kFlagFacingDrop = 1u << 29       /* vertices turned away are dropped (ZrDrawItem.facing_drop): kExtFacing */
 };
 /* Words of an item's extension. */
 enum {
@@ -157,7 +159,10 @@ enum {
     kExtReflectionWindow = 8,
     kExtReflectionRotation = 12,
     kExtProjector = 24,
-    kExtProjectionWindow = 40
+    kExtProjectionWindow = 40,
+    kExtFade = 48, /* the 7 values of ZrDrawItem.alpha_fade */
+    kExtPlanes = 56, /* the 8 values of ZrDrawItem.plane_drop */
+    kExtFacing = 64  /* the 8 values of ZrDrawItem.facing_drop */
 };
 /* Words of a light record. */
 enum {
@@ -167,7 +172,14 @@ enum {
     kLightCamera = 28,
     kLightPointPosition = 32,
     kLightPointColor = 44,
-    kLightPointCount = 56
+    kLightPointCount = 56,
+    kLightProgram = 57, /* ZR_LIGHT_PROGRAM_ */
+    /* The program of six lights and the split ambient (ZR_LIGHT_PROGRAM_SIX_SPLIT): the lights 3 to
+     * 5 (3 directions, then 3 colors, of 4 words), the lower ambient and the split axis. */
+    kLightDirectionMore = 60,
+    kLightColorMore = 72,
+    kLightAmbientLower = 84,
+    kLightSplitAxis = 88
 };
 /* Words of a material record: what draw_item derives per run from the material and the item. */
 enum {
@@ -177,7 +189,20 @@ enum {
     kMatSquarings = 11,
     kMatSpecularColor = 12,
     kMatReflectionMap = 15,
-    kMatReflectionColor = 19
+    kMatReflectionColor = 19,
+    /* The light record of the run's material (ZrDrawItem.material_lights), or kNone for the item's. */
+    kMatLight = 20,
+    kMatMultiply = 24, /* the run's multiply color (ZrDrawItem.material_multiply or multiply_color) */
+    /* The routine of the material in the six-light program (ZR_MATERIAL_PROGRAM_, ZrMaterialProgram):
+     * the program, 1 when the strip highlight takes the vertex's fade factor, and the second strip's
+     * scroll and scale. The specular factor is kMatSpecular. The vertex colour program has the
+     * environment routine (3) alone. */
+    kMatSixProgram = 28,
+    kMatFadeSpecular = 29,
+    kMatSecondScroll = 30,
+    kMatSecondScale = 32,
+    /* The scroll of the run's first layer (ZrDrawItem.material_scroll or uv_scroll). */
+    kMatScroll = 34
 };
 /* Words of a block record in the arena: where the block's arrays are (kNone for one it lacks). */
 enum {
@@ -203,7 +228,7 @@ enum {
     kRunMaterial = 5,
     kRunModes = 6, /* bits 0 and 1 the face mode (0 none, 1 stored face normals, 2 from the
                     * positions), bits 2 and 3 the second strip (1 the highlight strip, 2 the
-                    * reflection strip) */
+                    * reflection strip, 3 the second strip of a routine of the six-light program) */
     kRunSecond = 7 /* where the second strip's vertices start among the second vertices, or kNone */
 };
 

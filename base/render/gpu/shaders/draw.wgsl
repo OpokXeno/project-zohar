@@ -5,7 +5,7 @@ struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
+    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
     light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel
 }
@@ -181,29 +181,42 @@ fn draw_color(in: VertexOut) -> vec4f {
     let texel = textureSample(tex, samp, in.uv + bias);
     // Vertex color and texel alpha as 0..255 values.
     let cf = in.color.rgb * 255.0;
-    let af = in.color.a * 255.0;
-    let ct = texel.rgb * 255.0;
+    var af = in.color.a * 255.0;
+    var ct = texel.rgb * 255.0;
     // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
-    let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
-    var rgb = cf;
+    var at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
+    // The original's integer arithmetic: whole levels in, products rounded down.
+    let whole = (draw.flags.w & 4u) != 0u;
+    var cv = cf;
+    if (whole) {
+        cv = floor(cv + 0.5);
+        af = floor(af + 0.5);
+        ct = floor(ct + 0.5);
+        at = floor(at + 0.5);
+    }
+    var rgb = cv;
     var alpha = af;
     if (draw.flags.x != 0u) {
         let tcc = draw.modes.y != 0u;
         switch draw.modes.x {
             case 0u: { // modulate
-                rgb = min(ct * cf / 128.0, vec3f(255.0));
+                rgb = min(ct * cv / 128.0, vec3f(255.0));
                 if (tcc) { alpha = min(at * af / 128.0, 255.0); }
+                if (whole) {
+                    rgb = floor(rgb);
+                    alpha = floor(alpha);
+                }
             }
             case 1u: { // decal
                 rgb = ct;
                 if (tcc) { alpha = at; }
             }
             case 2u: { // highlight
-                rgb = min(ct * cf / 128.0 + vec3f(af), vec3f(255.0));
+                rgb = min(ct * cv / 128.0 + vec3f(af), vec3f(255.0));
                 if (tcc) { alpha = min(at + af, 255.0); }
             }
             default: { // highlight 2
-                rgb = min(ct * cf / 128.0 + vec3f(af), vec3f(255.0));
+                rgb = min(ct * cv / 128.0 + vec3f(af), vec3f(255.0));
                 if (tcc) { alpha = at; }
             }
         }
@@ -217,10 +230,14 @@ fn draw_color(in: VertexOut) -> vec4f {
         rgb = mix(draw.fog_color.rgb * 255.0, rgb, clamp(in.fog, 0.0, 1.0));
     }
     // Factors above 1.0 are applied here, before the target clamps them.
-    if (draw.flags.w == 1u) {
+    let premultiply = draw.flags.w & 3u;
+    if (premultiply == 1u) {
         rgb = min(rgb * (alpha / 128.0), vec3f(255.0));
-    } else if (draw.flags.w == 2u) {
+    } else if (premultiply == 2u) {
         rgb = min(rgb * draw.fog_color.a, vec3f(255.0));
+    }
+    if (whole && premultiply != 0u) {
+        rgb = floor(rgb);
     }
     return vec4f(rgb / 255.0, min(alpha / 128.0, 1.0));
 }

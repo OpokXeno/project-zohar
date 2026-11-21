@@ -13,7 +13,8 @@
 // the depth, s and t from the UV scroll and the window or from the projector, q, the fog byte),
 // and stage_colors with vertex_program for every family: vertex color, light, highlight, two
 // strips and reflection, the point lights with their normal from the vertex or from the normal
-// table, the front face programs and the other programs of the rigid ADD family, the hard step
+// table, the front face programs and the other programs of the rigid ADD family, the program of
+// six lights and the split ambient with the light record of each run's material, the hard step
 // of the projected texture, the flat colors of the drop shadow and of the silhouette, and the
 // silhouette's alpha limit. Each x_ call is one operation of the C++ code, in its order. The x_
 // functions come from one of two sets placed before this text: vstage_integer.wgsl (the
@@ -78,7 +79,6 @@ const ITEM_WORDS: u32 = 56u;
 const I_CLIP: u32 = 0u;
 const I_VIEW: u32 = 16u;
 const I_FLAGS: u32 = 17u;
-const I_SCROLL: u32 = 18u;
 const I_FOG: u32 = 20u;
 const I_MULTIPLY: u32 = 24u;
 const I_LIGHT: u32 = 28u;
@@ -107,13 +107,20 @@ const FLAG_ALPHA110: u32 = 0x800000u;
 const FLAG_HARD_STEP: u32 = 0x1000000u;
 const FLAG_PROJECTOR: u32 = 0x2000000u;
 const FLAG_PIXEL_LIGHT: u32 = 0x4000000u;
+const FLAG_ALPHA_FADE: u32 = 0x8000000u;
+const FLAG_PLANE_DROP: u32 = 0x10000000u;
+const FLAG_FACING_DROP: u32 = 0x20000000u;
 // The color programs.
 const PROGRAM_LIGHT: u32 = 0u;
 const PROGRAM_HIGHLIGHT: u32 = 1u;
 const PROGRAM_TWO_STRIPS: u32 = 2u;
 const PROGRAM_REFLECTION: u32 = 3u;
+// The routines of the six-light program by material (kMatSixProgram 1 to 3).
+const PROGRAM_SIX_HIGHLIGHT: u32 = 4u;
+const PROGRAM_SIX_STRIP: u32 = 5u;
+const PROGRAM_SIX_ENVIRONMENT: u32 = 6u;
 // An item's extension.
-const IX_WORDS: u32 = 48u;
+const IX_WORDS: u32 = 72u;
 const X_BONES: u32 = 0u;
 const X_BONE_COUNT: u32 = 1u;
 const X_SHAPE_SHIFT: u32 = 3u;
@@ -124,8 +131,11 @@ const X_REFLECTION_WINDOW: u32 = 8u;
 const X_REFLECTION_ROTATION: u32 = 12u;
 const X_PROJECTOR: u32 = 24u;
 const X_PROJECTION_WINDOW: u32 = 40u;
+const X_FADE: u32 = 48u; // the plane, the start, the length and 1 / length (ZrDrawItem.alpha_fade)
+const X_PLANES: u32 = 56u; // the two planes of ZrDrawItem.plane_drop
+const X_FACING: u32 = 64u; // the direction and the centre of ZrDrawItem.facing_drop
 // A light record.
-const LIGHT_WORDS: u32 = 60u;
+const LIGHT_WORDS: u32 = 92u;
 const L_DIRECTION: u32 = 0u;
 const L_COLOR: u32 = 12u;
 const L_AMBIENT: u32 = 24u;
@@ -133,8 +143,14 @@ const L_CAMERA: u32 = 28u;
 const L_POINT_POSITION: u32 = 32u;
 const L_POINT_COLOR: u32 = 44u;
 const L_POINT_COUNT: u32 = 56u;
+const L_PROGRAM: u32 = 57u; // 1: six lights and the split ambient
+const L_DIRECTION_MORE: u32 = 60u;
+const L_COLOR_MORE: u32 = 72u;
+const L_AMBIENT_LOWER: u32 = 84u;
+const L_SPLIT_AXIS: u32 = 88u;
+const LIGHT_PROGRAM_SIX_SPLIT: u32 = 1u;
 // A material record.
-const MAT_WORDS: u32 = 20u;
+const MAT_WORDS: u32 = 36u;
 const M_COLOR: u32 = 0u;
 const M_MAP: u32 = 4u; // u scale, u offset, v scale, v offset
 const M_SPECULAR: u32 = 8u;
@@ -142,6 +158,13 @@ const M_SQUARINGS: u32 = 11u;
 const M_SPECULAR_COLOR: u32 = 12u;
 const M_REFLECTION_MAP: u32 = 15u;
 const M_REFLECTION_COLOR: u32 = 19u;
+const M_LIGHT: u32 = 20u; // the run's own light record, or NONE for the item's
+const M_MULTIPLY: u32 = 24u; // the run's multiply color
+const M_SIX_PROGRAM: u32 = 28u; // the routine of the six-light program, 0 for the item's program
+const M_FADE_SPECULAR: u32 = 29u; // 1: the strip highlight takes the vertex's fade factor
+const M_SECOND_SCROLL: u32 = 30u;
+const M_SECOND_SCALE: u32 = 32u;
+const M_SCROLL: u32 = 34u; // the scroll of the run's first layer
 // A block record, in the arena.
 const B_POSITIONS: u32 = 0u;
 const B_TEX_T: u32 = 1u;
@@ -161,7 +184,7 @@ const R_FIRST: u32 = 2u;
 const R_BLOCK: u32 = 3u;
 const R_LOCAL: u32 = 4u;
 const R_MATERIAL: u32 = 5u;
-const R_MODES: u32 = 6u; // bits 2 and 3: 1 the highlight strip, 2 the reflection strip
+const R_MODES: u32 = 6u; // bits 2 and 3: 1 the highlight strip, 2 the reflection strip, 3 a six-light routine's
 const R_SECOND: u32 = 7u;
 
 // An item's record of the frame before.
@@ -440,8 +463,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     let item = P[H_ITEMS] + P[R + R_ITEM] * ITEM_WORDS;
     let view = P[H_VIEWS] + P[item + I_VIEW] * VIEW_WORDS;
     let flags = P[item + I_FLAGS];
-    let L = P[H_LIGHTS] + P[item + I_LIGHT] * LIGHT_WORDS;
     let M = P[H_MATERIALS] + P[R + R_MATERIAL] * MAT_WORDS;
+    let L = P[H_LIGHTS] + select(P[item + I_LIGHT], P[M + M_LIGHT], P[M + M_LIGHT] != NONE) * LIGHT_WORDS;
     var X = NONE;
     if (P[item + I_EXTRA] != NONE) {
         X = P[H_ITEM_EXTRAS] + P[item + I_EXTRA] * IX_WORDS;
@@ -578,8 +601,8 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         vs = x_add(x_mul(px, P[window + 1u]), P[window]);
         vt = x_add(x_mul(py, P[window + 3u]), P[window + 2u]);
     } else {
-        let s = x_add(p.w, P[item + I_SCROLL]);
-        let tt = x_add(t, P[item + I_SCROLL + 1u]);
+        let s = x_add(p.w, P[M + M_SCROLL]);
+        let tt = x_add(t, P[M + M_SCROLL + 1u]);
         vs = x_add(x_mul(s, P[M + M_MAP]), P[M + M_MAP + 1u]);
         vt = x_add(x_mul(tt, P[M + M_MAP + 2u]), P[M + M_MAP + 3u]);
     }
@@ -600,7 +623,10 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     }
 
     // stage_colors and vertex_program.
-    let program = (flags >> 8u) & 3u;
+    var program = (flags >> 8u) & 3u;
+    var fade = ONE;
+    // The color of the second strip of a routine of the six-light program.
+    var six_second = 0u;
     let front = (flags & FLAG_FRONT_PROGRAMS) != 0u;
     let add_rigid = (flags & FLAG_ADD_RIGID) != 0u;
     let alpha_limit = select(F128, F110, (flags & FLAG_ALPHA110) != 0u);
@@ -634,9 +660,21 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
         if (blend == 1u) {
             c = shape_blend(c, i, lanes, shape);
         }
+        // alpha_fade: the alpha by the distance from the plane past the start, held to 0 to the length,
+        // and the fade factor beside it.
+        if ((flags & FLAG_ALPHA_FADE) != 0u) {
+            let FX = X + X_FADE;
+            var d = x_sub(x_add(x_add(x_add(x_mul(P[FX], p.x), x_mul(P[FX + 1u], p.y)), x_mul(P[FX + 2u], p.z)), P[FX + 3u]),
+                          P[FX + 4u]);
+            c.w = x_mul(c.w, P[FX + 6u]);
+            d = positive(d);
+            d = select(P[FX + 5u], d, x_lt(d, P[FX + 5u]));
+            c.w = x_mul(c.w, d);
+            fade = x_mul(P[FX + 6u], d);
+        }
         base = 0u;
         for (var k = 0u; k < 3u; k = k + 1u) {
-            var factor = 128.0 * as_f32(P[item + I_MULTIPLY + k]);
+            var factor = 128.0 * as_f32(P[M + M_MULTIPLY + k]);
             if ((flags & FLAG_LIT) != 0u) {
                 factor = as_f32(c[k]) * as_f32(P[M + M_COLOR + k]);
             }
@@ -683,11 +721,32 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                 c = vec4<u32>(ZERO, ZERO, ZERO, c.w);
             }
         }
-        if ((flags & FLAG_LIT) == 0u) {
+        if ((flags & FLAG_LIT) == 0u && has_normals && P[M + M_SIX_PROGRAM] == 3u) {
+            // The environment routine of the vertex colour program: the first strip c g without the
+            // point lights, the second the same color (held to 255) plus them, and m for its
+            // coordinates.
+            program = PROGRAM_SIX_ENVIRONMENT;
             for (var k = 0u; k < 3u; k = k + 1u) {
-                rgba = rgba | (x_color_byte(x_add(x_mul(c[k], P[item + I_MULTIPLY + k]), points[k]), F255) << (k * 8u));
+                let lane = x_lane_min(x_mul(c[k], P[M + M_MULTIPLY + k]), F255);
+                rgba = rgba | (x_color_byte(lane, F255) << (k * 8u));
+                six_second = six_second | (x_color_byte(x_add(points[k], lane), F255) << (k * 8u));
             }
-            rgba = rgba | (x_color_byte(x_mul(c[3], P[item + I_MULTIPLY + 3u]), F255) << 24u);
+            let alpha_byte = x_color_byte(x_mul(c[3], P[M + M_MULTIPLY + 3u]), F255);
+            rgba = rgba | (alpha_byte << 24u);
+            six_second = six_second | (alpha_byte << 24u);
+            let to_camera = sub3(load3(L + L_CAMERA), p.xyz);
+            let square = dot3(to_camera, to_camera);
+            let r = select(ZERO, x_div(ONE, x_sqrt(square)), x_gt(square, ZERO));
+            let along = dot3(n, to_camera);
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                let a = x_mul(n[k], along);
+                mirrored[k] = x_sub(x_add(x_mul(a, r), x_mul(a, r)), x_mul(to_camera[k], r));
+            }
+        } else if ((flags & FLAG_LIT) == 0u) {
+            for (var k = 0u; k < 3u; k = k + 1u) {
+                rgba = rgba | (x_color_byte(x_add(x_mul(c[k], P[M + M_MULTIPLY + k]), points[k]), F255) << (k * 8u));
+            }
+            rgba = rgba | (x_color_byte(x_mul(c[3], P[M + M_MULTIPLY + 3u]), F255) << 24u);
         } else {
             // D.
             var weight = vec3<u32>(ZERO, ZERO, ZERO);
@@ -698,13 +757,46 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             }
             var diffuse: vec3<u32>;
             let C = L + L_COLOR;
-            for (var k = 0u; k < 3u; k = k + 1u) {
-                let sum = weighted(weight, C, k);
-                diffuse[k] = x_add(x_mul(sum, P[M + M_COLOR + k]), P[L + L_AMBIENT + k]);
+            let six_split = P[L + L_PROGRAM] == LIGHT_PROGRAM_SIX_SPLIT;
+            let six_program = P[M + M_SIX_PROGRAM];
+            if (six_split && has_normals && six_program >= 1u && six_program <= 3u) {
+                program = PROGRAM_SIX_HIGHLIGHT + six_program - 1u;
+            }
+            var split_upper: vec3<u32>;
+            var split_lower: vec3<u32>;
+            if (six_split) {
+                // The program of six lights and the split ambient, in its order of sums: the lights
+                // 3 to 5 with the upper ambient times h, and the lights 0 to 2 with the lower
+                // ambient times 1 - h.
+                var more = vec3<u32>(ZERO, ZERO, ZERO);
+                var h = HALF;
+                if (has_normals) {
+                    for (var k = 0u; k < 3u; k = k + 1u) {
+                        more[k] = positive(dot3(n, load3(L + L_DIRECTION_MORE + k * 4u)));
+                    }
+                    h = x_mul(x_add(dot3(n, load3(L + L_SPLIT_AXIS)), ONE), HALF);
+                }
+                let low = x_add(x_mul(h, 0xbf800000u), ONE);
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    split_upper[k] = x_add(weighted(more, L + L_COLOR_MORE, k), x_mul(h, P[L + L_AMBIENT + k]));
+                    split_lower[k] = x_add(weighted(weight, C, k), x_mul(low, P[L + L_AMBIENT_LOWER + k]));
+                    diffuse[k] = x_add(split_upper[k], split_lower[k]);
+                }
+            } else {
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    let sum = weighted(weight, C, k);
+                    diffuse[k] = x_add(x_mul(sum, P[M + M_COLOR + k]), P[L + L_AMBIENT + k]);
+                }
             }
             let diffuse_alpha = P[M + M_COLOR + 3u];
             var alpha = x_mul(diffuse_alpha, c[3]);
-            if (program == PROGRAM_LIGHT) {
+            if (program == PROGRAM_LIGHT && six_split) {
+                // That program sums the upper half times c, the point lights and the lower half times c.
+                for (var k = 0u; k < 3u; k = k + 1u) {
+                    let value = x_add(x_add(x_mul(split_upper[k], c[k]), points[k]), x_mul(split_lower[k], c[k]));
+                    rgba = rgba | (x_color_byte(value, F255) << (k * 8u));
+                }
+            } else if (program == PROGRAM_LIGHT) {
                 for (var k = 0u; k < 3u; k = k + 1u) {
                     rgba = rgba | (x_color_byte(x_add(points[k], x_mul(diffuse[k], c[k])), F255) << (k * 8u));
                 }
@@ -734,7 +826,25 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                     shine[k] = weighted(power, C, k);
                 }
                 let spec = M + M_SPECULAR;
-                if (front) {
+                if (program >= PROGRAM_SIX_HIGHLIGHT) {
+                    // The routines of the six-light program by material.
+                    for (var k = 0u; k < 3u; k = k + 1u) {
+                        var value: u32;
+                        if (program == PROGRAM_SIX_STRIP) {
+                            value = x_add(x_add(x_mul(split_lower[k], c[k]), points[k]), x_mul(split_upper[k], c[k]));
+                            var specular = P[spec + k];
+                            if (P[M + M_FADE_SPECULAR] != 0u) {
+                                specular = x_mul(specular, fade);
+                            }
+                            six_second = six_second | (x_color_byte(x_mul(shine[k], x_mul(c[k], specular)), F255) << (k * 8u));
+                        } else {
+                            let lit = x_lane_min(x_add(x_mul(split_lower[k], c[k]), x_mul(split_upper[k], c[k])), F255);
+                            value = x_add(x_add(x_mul(shine[k], x_mul(c[k], P[spec + k])), points[k]), lit);
+                            six_second = six_second | (x_color_byte(c[k], F255) << (k * 8u));
+                        }
+                        rgba = rgba | (x_color_byte(value, F255) << (k * 8u));
+                    }
+                } else if (front) {
                     // The rigid ADD front face programs.
                     for (var k = 0u; k < 3u; k = k + 1u) {
                         let lit_color = x_mul(diffuse[k], c[k]);
@@ -799,7 +909,9 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
                     }
                 }
             }
-            rgba = rgba | (x_color_byte(alpha, alpha_limit) << 24u);
+            let alpha_byte = x_color_byte(alpha, alpha_limit);
+            rgba = rgba | (alpha_byte << 24u);
+            six_second = six_second | (alpha_byte << 24u);
         }
     }
 
@@ -900,7 +1012,49 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     }
     let id = vec2<u32>(P[item + I_KEY], P[item + I_KEY + 1u]);
     put_surface(v, motion, world, normal, base, id);
-    F[v] = flag_word;
+    // stage_plane_drop: bit 1 of the flag word drops the triangle that ends at a vertex beyond the
+    // planes.
+    var dropped = 0u;
+    if ((flags & FLAG_PLANE_DROP) != 0u) {
+        var at: vec3<u32>;
+        for (var c = 0u; c < 3u; c = c + 1u) {
+            at[c] = x_add(x_add(x_add(x_mul(p.x, P[WM + c]), x_mul(p.y, P[WM + 3u + c])), x_mul(p.z, P[WM + 6u + c])),
+                          P[WM + 9u + c]);
+        }
+        let PL = X + X_PLANES;
+        let first = x_add(x_add(x_add(x_add(x_mul(P[PL], at.x), x_mul(P[PL + 1u], at.y)), x_mul(P[PL + 2u], at.z)),
+                                0xbc23d70au),
+                          P[PL + 3u]);
+        let second_plane = x_add(x_add(x_add(x_mul(P[PL + 4u], at.x), x_mul(P[PL + 5u], at.y)), x_mul(P[PL + 6u], at.z)),
+                                 P[PL + 7u]);
+        if (!(x_lt(first, ZERO) && x_lt(second_plane, ZERO))) {
+            dropped = 2u;
+        }
+    }
+    // stage_facing_drop: the same bit for a vertex whose normal turns away from the direction or from
+    // the centre.
+    if ((flags & FLAG_FACING_DROP) != 0u) {
+        var facing = raw_normal;
+        var has_facing = has_normals;
+        if (!has_normals && A[B + B_NORMAL_INDICES] != NONE) {
+            let address = A[B + B_NORMAL_INDICES] + j;
+            let index = (A[address >> 2u] >> ((address & 3u) * 8u)) & 0xffu;
+            if (index < NORMAL_TABLE_SIZE) {
+                facing = load3(P[H_NORMAL_TABLE] + index * 3u);
+                has_facing = true;
+            }
+        }
+        if (has_facing) {
+            let FD = X + X_FACING;
+            let toward = x_add(x_add(x_mul(facing.x, P[FD]), x_mul(facing.y, P[FD + 1u])), x_mul(facing.z, P[FD + 2u]));
+            let centre = x_add(x_add(x_mul(x_sub(P[FD + 4u], p.x), facing.x), x_mul(x_sub(P[FD + 5u], p.y), facing.y)),
+                               x_mul(x_sub(P[FD + 6u], p.z), facing.z));
+            if (x_lt(toward, ZERO) || x_lt(centre, ZERO)) {
+                dropped = 2u;
+            }
+        }
+    }
+    F[v] = flag_word | dropped;
 
     // The second strip: the same vertex with the highlight's color, or with the reflection's
     // coordinates and its constant color. The front face programs of the rigid ADD family turn
@@ -908,6 +1062,27 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
     if (second != NONE) {
         if (second_kind == 1u) {
             out[6] = highlight;
+        } else if (second_kind == 3u) {
+            // The second strip of a routine of the six-light program: the coordinates of the second
+            // layer, or those of the mirrored direction through the world matrix.
+            var u: u32;
+            var vv: u32;
+            if (program == PROGRAM_SIX_STRIP) {
+                u = x_mul(x_add(p.w, P[M + M_SECOND_SCROLL]), P[M + M_SECOND_SCALE]);
+                vv = x_mul(x_add(t, P[M + M_SECOND_SCROLL + 1u]), P[M + M_SECOND_SCALE + 1u]);
+            } else {
+                var e: vec2<u32>;
+                for (var k = 0u; k < 2u; k = k + 1u) {
+                    e[k] = x_add(x_add(x_mul(mirrored.x, P[WM + k]), x_mul(mirrored.y, P[WM + 3u + k])),
+                                 x_mul(mirrored.z, P[WM + 6u + k]));
+                }
+                u = x_mul(x_mul(x_add(e.x, ONE), HALF), P[M + M_SECOND_SCALE]);
+                vv = x_mul(x_mul(x_add(e.y, ONE), HALF), P[M + M_SECOND_SCALE + 1u]);
+            }
+            let map = M + M_REFLECTION_MAP;
+            out[4] = x_add(x_mul(u, P[map]), P[map + 1u]);
+            out[5] = x_add(x_mul(vv, P[map + 2u]), P[map + 3u]);
+            out[6] = six_second;
         } else {
             let d = select(in_lights, mirrored, front);
             var e = vec2<u32>(d.x, d.y);

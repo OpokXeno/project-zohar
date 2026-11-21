@@ -94,6 +94,12 @@ typedef struct ZrState {
     /* Where a 2D draw of this state lies across a picture wider than the original's (ZR_ANCHOR_,
      * see zr_context_set_present). Without effect on the original picture. */
     uint8_t anchor;
+    /* 1: the texture function and the factor of the blends that scale the source alone (ZR_BLEND_ADD,
+     * ZR_BLEND_SUBTRACT and their fixed forms) are taken in whole levels and rounded down, as the
+     * original's rasteriser computed them: (texel x vertex color) / 128 and (color x factor) / 128,
+     * each without its fraction. Chains of faint copies of a picture added up (a glow spread by
+     * many shifted copies at a small factor) give the original's sums only with it. */
+    uint8_t integer_color;
     int16_t scissor[4]; /* x, y, width, height in pixels */
     ZrTextureRef texture;
 } ZrState;

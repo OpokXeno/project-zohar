@@ -2643,7 +2643,8 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[0] = texture ? (params->texture_is_target ? 2 : 1) : 0;
     u.flags[1] = params->fog_enable;
     u.flags[2] = params->alpha_test_invert;
-    u.flags[3] = params->premultiply;
+    /* The premultiplication in bits 0 and 1, the integer arithmetic of the texture function in bit 2. */
+    u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u);
     u.fog_color[3] = params->fix / 128.0f;
     if (p->lit) {
         /* A lit draw without a record of this encode is not drawn. */
