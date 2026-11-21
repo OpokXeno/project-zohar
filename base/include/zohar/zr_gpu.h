@@ -695,6 +695,10 @@ void zr_gpu_shadow_pass_begin(ZrGpuDevice *d, ZrGpuShadowMap *map, int layer);
  * a draw without one. */
 void zr_gpu_shadow_draw(ZrGpuDevice *d, ZrGpuBuffer *vertices, ZrGpuBuffer *indices, uint32_t first_index,
                         uint32_t count, int32_t base_vertex, uint32_t draw, ZrGpuTexture *alpha_texture, int sampler);
+/* Keeps, for each of the first layers of the map, the nearest depth of each of its tiles (128 a
+ * side), which the lit draws read to skip the filter where no caster lies in front of a pixel. After
+ * the depth passes of those layers. */
+void zr_gpu_shadow_tiles(ZrGpuDevice *d, ZrGpuShadowMap *map, int layers);
 /* The map and its parameters that the lit draws read from now on, through every flush, until the
  * next call, or null for none. */
 void zr_gpu_shadow_receive(ZrGpuDevice *d, ZrGpuShadowMap *map, const ZrGpuShadowReceive *receive);

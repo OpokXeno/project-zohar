@@ -39,6 +39,15 @@ struct ShadowReceive {
 @group(2) @binding(2) var shadow_map: texture_depth_2d_array;
 @group(2) @binding(3) var shadow_owner: texture_2d_array<u32>;
 @group(2) @binding(4) var shadow_sampler: sampler;
+// What lies around each tile of the map's layers (shadow_tiles.wgsl): the nearest depth, and the
+// owner of the casters.
+@group(2) @binding(5) var shadow_tiles: texture_2d_array<f32>;
+@group(2) @binding(6) var shadow_tile_owners: texture_2d_array<u32>;
+
+// The tiles of a layer along a side, and the owner of casters of several objects, as
+// shadow_tiles.wgsl makes them.
+const SHADOW_TILES: u32 = 256u;
+const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 
 const LIGHT_PROGRAM_LIGHT: u32 = 0u;
 const LIGHT_PROGRAM_HIGHLIGHT: u32 = 1u;
@@ -64,6 +73,29 @@ fn lit_normal(in: VertexOutputs) -> vec3f {
         return vec3f(0.0);
     }
     return in.normal.xyz * inverseSqrt(square);
+}
+
+// Whether no texel that the filter of shadow_cover reads around uv in a layer shadows a point at
+// depth of the object owner: each holds no caster nearer to the light than depth, or one of that
+// object. Read from the tile of uv, which describes the texels of its tile and of the tiles around
+// it, when those texels, with one more on each side, lie there. False when they do not.
+fn shadow_tiles_clear(uv: vec2f, size: f32, spacing: f32, layer: u32, depth: f32, owner: u32) -> bool {
+    let side = u32(size);
+    let tile = (side + SHADOW_TILES - 1u) / SHADOW_TILES;
+    let centre = uv * size - vec2f(0.5);
+    let reach = vec2f(1.5 * spacing);
+    let last = vec2f(size - 1.0);
+    let lo = vec2u(clamp(floor(centre - reach) - vec2f(1.0), vec2f(0.0), last)) / tile;
+    let hi = vec2u(clamp(floor(centre + reach) + vec2f(2.0), vec2f(0.0), last)) / tile;
+    let middle = vec2u(clamp(floor(centre), vec2f(0.0), last)) / tile;
+    if (any(lo + vec2u(1u) < middle) || any(hi > middle + vec2u(1u))) {
+        return false;
+    }
+    if (depth <= textureLoad(shadow_tiles, middle, layer, 0).r) {
+        return true;
+    }
+    let casters = textureLoad(shadow_tile_owners, middle, layer, 0).r;
+    return owner != 0u && (casters == owner || casters == 0u);
 }
 
 // The share of the shadow at the point p of a surface facing n, from 0 (lit) to 1: the
@@ -92,6 +124,10 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
             continue;
         }
         let depth = q.z - texel.z;
+        // No texel of the samples below shadows the point: it is lit.
+        if (shadow_tiles_clear(uv, size, texel.w, k, depth, owner)) {
+            return 0.0;
+        }
         var cover = 0.0;
         var total = 0.0;
         for (var j = 0; j < 4; j = j + 1) {

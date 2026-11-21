@@ -55,6 +55,9 @@ struct Cmd {
     int32_t item = -1;
     uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
     uint8_t layer = ZR_LAYER_SCENE; /* the frame's layer when the draw was recorded */
+    /* A draw, clear or capture made while the game target held a page of an effect
+     * (zr_target_page_begin). */
+    bool page = false;
     /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
     uint8_t anchor = 255;
     /* Capture */
@@ -161,6 +164,7 @@ struct ZrFrame {
     std::fenv_t float_env = {};
     int blend_lines = 0, blend_weight = 255; /* zr_frame_line_blend as it was at submit */
     bool aux_open = false;                   /* draws go to the auxiliary target */
+    bool page_open = false;                  /* the game target holds a page of an effect */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
     /* The game target's size for this frame (the internal resolution when the frame began). */
@@ -739,6 +743,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             static_cast<int64_t>(f->commands.size()) != f->keep_command) {
             Cmd &last = f->commands.back();
             if (last.type == CmdType::Draw && last.indexed == indexed && last.card == card && last.layer == f->layer &&
+                last.page == f->page_open &&
                 (f->views_level != zr_views::kFrame ||
                  (last.scene == f->emit_scene && (!f->emit_scene || last.item == f->scene_item) &&
                   last.tag == f->tag && last.anchor == draw_anchor)) &&
@@ -766,6 +771,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         cmd.card_second = card_second;
         cmd.card_delta = card_delta;
         cmd.layer = f->layer;
+        cmd.page = f->page_open;
         cmd.surface = f->emit_surface;
         cmd.surface_outputs = f->emit_scene && f->surface_outputs;
         if (f->emit_scene) {
@@ -1216,6 +1222,7 @@ void ZrContext::execute(ZrFrame *frame) {
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Clear;
+                r.page = cmd.page;
                 r.clear_color = cmd.clear_color;
                 r.clear_depth = cmd.clear_depth;
                 r.rgba = cmd.rgba;
@@ -1295,6 +1302,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.item = cmd.item;
                 r.tag = cmd.tag;
                 r.layer = cmd.layer;
+                r.page = cmd.page;
                 r.anchor = cmd.anchor;
             }
             break;
@@ -1306,6 +1314,7 @@ void ZrContext::execute(ZrFrame *frame) {
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
                 r.op = zr_views::Op::Capture;
+                r.page = cmd.page;
                 r.capture_slot = static_cast<int8_t>(cmd.slot);
             }
             break;
@@ -1456,6 +1465,7 @@ void ZrContext::shadow_passes(ZrFrame *frame) {
         }
         zr_gpu_pass_end(gpu);
     }
+    zr_gpu_shadow_tiles(gpu, shadow_map, s->cascades);
     zr_gpu_shadow_receive(gpu, shadow_map, &s->receive);
 }
 
@@ -2209,6 +2219,7 @@ void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba) {
     cmd.clear_color = color != 0;
     cmd.clear_depth = depth != 0;
     cmd.rgba = rgba;
+    cmd.page = f->page_open;
     f->commands.push_back(cmd);
 }
 
@@ -2642,7 +2653,18 @@ void zr_target_capture(ZrFrame *f, int slot) {
     Cmd cmd;
     cmd.type = CmdType::Capture;
     cmd.slot = slot;
+    cmd.page = f->page_open;
     f->commands.push_back(cmd);
+}
+
+void zr_target_page_begin(ZrFrame *f) {
+    if (f)
+        f->page_open = true;
+}
+
+void zr_target_page_end(ZrFrame *f) {
+    if (f)
+        f->page_open = false;
 }
 
 int zr_target_pixel(double position, int space_size, int target_size) {
