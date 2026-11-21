@@ -236,11 +236,25 @@ bool is_effect_file(const uint8_t *data, size_t size) {
 }
 
 uint64_t effect_lookup_key(const uint8_t *data, size_t size) {
+    std::vector<Chunk> chunks;
     size_t extent = 0;
-    walk_chunks(data, size, nullptr, extent);
+    walk_chunks(data, size, &chunks, extent);
     uint64_t hash = 0xCBF29CE484222325ull;
-    for (size_t i = 0; i < extent && i < size; i++)
-        hash = (hash ^ data[i]) * 0x100000001B3ull;
+    auto add = [&](size_t from, size_t to) {
+        for (size_t i = from; i < to && i < size; i++)
+            hash = (hash ^ data[i]) * 0x100000001B3ull;
+    };
+    /* The headers in file order, each followed by its data unless the chunk is a model or its
+     * texture block: the model library writes into a loaded model. */
+    size_t at = 0;
+    for (const Chunk &c : chunks) {
+        add(at, c.offset + kChunkHeader);
+        at = c.offset + kChunkHeader;
+        if (c.kind != kChunkModel && c.kind != kChunkTextures)
+            add(at, c.offset + c.byte_size);
+        at = c.offset + c.byte_size;
+    }
+    add(at, extent);
     return hash;
 }
 

@@ -1853,13 +1853,21 @@ void x2_pxyDrawTextureRect(u32 texBase, Vector4 *srcRect, u32 frameBase, Vector4
  * texture is kept as images of black texels with those alphas, one for each ramp in use (models
  * of different strengths in one frame each keep theirs), made again when a ramp is new.
  */
-#define CIRCLE_IMAGES 8
-static struct {
+/* The images of the ramps. The render services write an image's pixels before any draw of the
+ * frame they were given in, so an image that a draw of this frame used is not given another ramp
+ * before the next frame: every draw shows the ramp that was sent just before it, as the original's
+ * did. A new ramp takes an image that no draw of this frame used, the one used longest ago first,
+ * or a new image. */
+#define CIRCLE_IMAGES 64
+typedef struct CircleImage {
     ZrImage *image;
+    ZrContext *context; /* the render services the image belongs to */
     u8 alpha[32];
     int filled;
-} circles[CIRCLE_IMAGES];
-static int circle_next;
+    uint32_t used; /* the frame (x2_frame_drawn) that drew with it last */
+} CircleImage;
+static CircleImage circles[CIRCLE_IMAGES];
+static int circle_count;
 /* The image of the last ramp sent, which the next square is drawn with. */
 static ZrImage *circle_image;
 
@@ -1868,39 +1876,69 @@ static int circle_palette_slot(int index) {
     return (index & ~0x18) | ((index & 0x08) << 1) | ((index & 0x10) >> 1);
 }
 
+/* The image for a new ramp: one that no draw of this frame used, the one used longest ago, or a new
+ * one; when every image is in use in this frame, the one used first in it. */
+static CircleImage *circle_take(uint32_t frame) {
+    CircleImage *oldest = 0;
+    int i;
+
+    for (i = 0; i < circle_count; i++) {
+        CircleImage *c = &circles[i];
+
+        if (c->filled && c->used == frame)
+            continue;
+        if (oldest == 0 || (uint32_t)(frame - c->used) > (uint32_t)(frame - oldest->used))
+            oldest = c;
+    }
+    if (oldest != 0)
+        return oldest;
+    if (circle_count < CIRCLE_IMAGES)
+        return &circles[circle_count++];
+    return &circles[0];
+}
+
 void x2_nmlPacketSendCircleTexture(const void *indices, void *palette) {
     /* The transfer's own two quadwords of header come before the indices. */
     const u8 *levels = (const u8 *)indices + 32;
     const u32 *ramp = palette;
     static u8 rgba[64 * 64 * 4];
+    const ZGameRunArgs *session = x2_frame_session();
+    uint32_t frame = x2_frame_drawn();
+    CircleImage *c;
     u8 alpha[32];
     int i;
 
-    if (x2_frame_session() == 0)
-        return;
     circle_image = 0;
+    if (session == 0 || session->render == 0)
+        return;
     for (i = 0; i < 32; i++)
         alpha[i] = (u8)(ramp[circle_palette_slot(i)] >> 24);
-    for (i = 0; i < CIRCLE_IMAGES; i++) {
-        if (circles[i].filled && memcmp(alpha, circles[i].alpha, sizeof(alpha)) == 0) {
-            circle_image = circles[i].image;
+    for (i = 0; i < circle_count; i++) {
+        c = &circles[i];
+        if (c->filled && c->context == session->render && memcmp(alpha, c->alpha, sizeof(alpha)) == 0) {
+            c->used = frame;
+            circle_image = c->image;
             return;
         }
     }
-    i = circle_next;
-    circle_next = (circle_next + 1) % CIRCLE_IMAGES;
-    if (circles[i].image == 0)
-        circles[i].image = x2_picture_image(&circles[i], 64, 64);
-    if (circles[i].image == 0)
+    c = circle_take(frame);
+    if (c->image == 0 || c->context != session->render) {
+        /* An image of a session that ended went with its render services. */
+        c->image = zr_image_create(session->render, 64, 64);
+        c->context = session->render;
+        c->filled = 0;
+    }
+    if (c->image == 0)
         return;
     for (int k = 0; k < 64 * 64; k++) {
         rgba[k * 4 + 0] = rgba[k * 4 + 1] = rgba[k * 4 + 2] = 0;
         rgba[k * 4 + 3] = alpha[levels[k] & 31];
     }
-    zr_image_update(circles[i].image, rgba);
-    memcpy(circles[i].alpha, alpha, sizeof(alpha));
-    circles[i].filled = 1;
-    circle_image = circles[i].image;
+    zr_image_update(c->image, rgba);
+    memcpy(c->alpha, alpha, sizeof(alpha));
+    c->filled = 1;
+    c->used = frame;
+    circle_image = c->image;
 }
 
 /*

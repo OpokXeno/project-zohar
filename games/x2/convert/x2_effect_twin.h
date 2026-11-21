@@ -75,7 +75,8 @@ bool is_effect_file(const uint8_t *data, size_t size);
 
 /* The key the run time finds the twin of an effect file by when it has the file's bytes and not
  * its path: FNV-1a of 64 bits over the bytes from the start of the file to the end of the last
- * chunk header that the chunk walk reads (x2_effect_file_key). */
+ * chunk header that the chunk walk reads, without the data of the models and their texture
+ * blocks, which the model library writes into (x2_effect_file_key). */
 uint64_t effect_lookup_key(const uint8_t *data, size_t size);
 /* "effect:<16 hexadecimal digits>". */
 std::string effect_lookup_name(uint64_t lookup_key);

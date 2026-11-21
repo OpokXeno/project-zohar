@@ -141,38 +141,38 @@ static unsigned int get32(const unsigned char *p) {
     return get16(p) | get16(p + 2) << 16;
 }
 
+static uint64_t fnv_add(uint64_t hash, const unsigned char *from, const unsigned char *to) {
+    for (; from < to; from++)
+        hash = (hash ^ *from) * 0x100000001B3ull;
+    return hash;
+}
+
 /* The bytes of the file that the chunk walk reads headers from: the file header and kind 2 are
  * stepped over by their 64 bytes, the kinds the image mapper knows by their size, and the walk
- * ends behind the header of the end chunk or of a chunk it cannot step over. */
-static size_t file_extent(const unsigned char *file) {
+ * ends behind the header of the end chunk or of a chunk it cannot step over. The data of the
+ * models (kind 6) and of their texture blocks (kind 9) is left out, because the model library
+ * writes into a loaded model. */
+uint64_t x2_effect_file_key(const void *file) {
+    const unsigned char *bytes = file;
+    uint64_t hash = 0xCBF29CE484222325ull;
     size_t at = 0;
 
     for (;;) {
-        unsigned int size = get32(file + at);
-        unsigned int kind = get16(file + at + 8);
+        unsigned int size = get32(bytes + at);
+        unsigned int kind = get16(bytes + at + 8);
 
         if (kind == 1 || kind == 2) {
+            hash = fnv_add(hash, bytes + at, bytes + at + CHUNK_HEADER_BYTES);
             at += CHUNK_HEADER_BYTES;
             continue;
         }
-        if (kind != 3 && kind != 4 && kind != 5 && kind != 6 && kind != 7 && kind != 9 && kind != 10)
+        if ((kind != 3 && kind != 4 && kind != 5 && kind != 6 && kind != 7 && kind != 9 && kind != 10) ||
+            size < CHUNK_HEADER_BYTES)
             break;
-        if (size < CHUNK_HEADER_BYTES)
-            break;
+        hash = fnv_add(hash, bytes + at, bytes + at + (kind == 6 || kind == 9 ? CHUNK_HEADER_BYTES : size));
         at += size;
     }
-    return at + CHUNK_HEADER_BYTES;
-}
-
-uint64_t x2_effect_file_key(const void *file) {
-    const unsigned char *bytes = file;
-    size_t extent = file_extent(bytes);
-    uint64_t hash = 0xCBF29CE484222325ull;
-    size_t i;
-
-    for (i = 0; i < extent; i++)
-        hash = (hash ^ bytes[i]) * 0x100000001B3ull;
-    return hash;
+    return fnv_add(hash, bytes + at, bytes + at + CHUNK_HEADER_BYTES);
 }
 
 static Images *images_open(const void *file) {
@@ -186,8 +186,7 @@ static Images *images_open(const void *file) {
     int ok;
 
     if (!file || !session || !session->render || !session->files)
-        return 0;
-    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x2_effect_file_key(file));
+        return 0;    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x2_effect_file_key(file));
     entry = zfs_open(session->files, name);
     if (!entry) {
         zlog_write(effect_log(), ZLOG_INFO, "no pictures for the effect file %s", name);
