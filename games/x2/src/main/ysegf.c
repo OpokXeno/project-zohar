@@ -21,6 +21,7 @@
 #include "main/bg_layer.h"
 #include "main/nml_model_set.h"
 #include "main/res_get_path.h"
+#include "x2_text.h"
 
 /* Scene states: the rows of ysegfStateTable (0 = list page, 1 = detail page). */
 enum YsegfScene { YSEGF_SCENE_LIST = 0, YSEGF_SCENE_DETAIL = 1 };
@@ -57,7 +58,7 @@ void x2_ysegfSetTargetFlagOnMode(int mode, int unused_arg1, YsegfTarget *target)
     }
 }
 
-/* One 0x14-byte row of ysegfStateTable (the current scene state is ysegfState): a one-time start hook,
+/* One row of ysegfStateTable (the current scene state is ysegfState): a one-time start hook,
    a draw callback queued with xglCallbackQueueAdd on every run, a finish hook called last, and hook_end
    run when the state is left. */
 typedef struct YsegfSceneState {
@@ -168,7 +169,7 @@ static signed char ysegfSelectedIndex;
 static signed char ysegfScrollTop;
 static int ysegfExitFlag;
 static YsegfSceneState ysegfStateTable[2];
-static unsigned char ysegfEntryPos[72];
+static int ysegfEntryPos[YSEGF_ENTRY_COUNT];
 static struct FontTrack ysegfListTrack;
 static MsgRange ysegfMenu;
 
@@ -217,7 +218,7 @@ void x2_ysegfStartFadeIn(void);
 void x2_ysegfDrawDetail(void);
 void x2_ysegfUpdateDetail(void);
 void x2_ysegfListLeaveNoop(void);
-extern const unsigned char x2_ysegfScrollHelpText[];
+extern unsigned char x2_ysegfScrollHelpText[];
 extern const unsigned char x2_ysegfItemImageName[];
 extern const unsigned char x2_ysegfItemAlphaImageName[];
 extern const unsigned char x2_ysegfDoorImageName[];
@@ -235,14 +236,12 @@ extern void *x2_ysegfItemAlpha;
 /* Scene init: resets the menu and font state, loads the treasure data and the item and door images. */
 void x2_ysegfInit(void) {
     int index;
-    int lastEntryOffset;
     int *slot;
     YsegfSceneState *scene;
 
     x2_menuResetState(&ysegfMenu);
     x2_msgRangeSetText(&ysegfMenu, x2_ysegfScrollHelpText);
-    lastEntryOffset = 0x44;
-    slot = (int *)(ysegfEntryPos + lastEntryOffset);
+    slot = &ysegfEntryPos[YSEGF_ENTRY_LAST];
     for (index = 0; index < YSEGF_ENTRY_COUNT; index++) {
         *slot = YSEGF_ENTRY_START_POS;
         slot--;
@@ -366,13 +365,11 @@ void x2_ysegfDrawFooter(void) {
 
 extern int x2_ysegfTreasureSelectedPanelImage[];
 extern int x2_ysegfTreasureRowPanelImage[];
-extern const unsigned char x2_ysegfDetailTextHeader[];
-extern const unsigned char x2_ysegfLocationTitleText[];
-extern const unsigned char x2_ysegfTreasureTitleText[];
 extern unsigned char x2_ysegfNoDataShadowText[];
 extern unsigned char x2_ysegfAddressTitleText[];
 extern unsigned char x2_ysegfDecoderTitleText[];
-extern void *x2_ysegfNoDataText;
+/* The "no data" text that follows the font directives in their table entry, 0x38 bytes in. */
+#define x2_ysegfNoDataText ((void *)((char *)x2_text(X2_TEXT_MAIN_YSEGF_DETAIL_TEXT_HEADER) + 0x38))
 
 /* Draws one segment card (a row of the list, or the header of the detail page) for the record at index of
  * ysegfTreasureTable. */
@@ -401,7 +398,7 @@ void x2_ysegfDrawTreasureCard(int x, int y, int index, int selected, int alpha) 
     x2_menuDrawCell(0x255, x + 0x69, y + 0x1F, 1);
     x2_menuDrawCell(0x252, x + 0x69, y + 0x3E, 0);
     x2_menuDrawCell(0x255, x + 0x69, y + 0x3E, 1);
-    x2_textDrawSegment(0, 0, x2_ysegfDetailTextHeader, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_YSEGF_DETAIL_TEXT_HEADER), 0);
     /* addressOn: segAddrOnFlags of this entry; decoderFlag: dataBoxChkCategory3 (second icon);
        treasureFound: entry flag (third icon). */
     addressOn = x2_segAddrOnFlags[index];
@@ -450,11 +447,11 @@ void x2_ysegfDrawTreasureCard(int x, int y, int index, int selected, int alpha) 
         x2_fontObjResetColor();
     }
 
-    x2_textDrawTitle(0, x + 0x6C, labelY, x2_ysegfLocationTitleText);
-    x2_textDrawTitle(0, x + 0x6C, y + 0x34, x2_ysegfTreasureTitleText);
+    x2_textDrawTitle(0, x + 0x6C, labelY, x2_text(X2_TEXT_MAIN_YSEGF_LOCATION_TITLE_TEXT));
+    x2_textDrawTitle(0, x + 0x6C, y + 0x34, x2_text(X2_TEXT_MAIN_YSEGF_TREASURE_TITLE_TEXT));
     x2_textDrawTitle(0, x + 0x109, y + 0x16, x2_ysegfAddressTitleText);
     x2_textDrawTitle(0, x + 0x14A, y + 0x16, x2_ysegfDecoderTitleText);
-    x2_textDrawTitle(0, x + 0x187, y + 0x16, x2_ysegfTreasureTitleText);
+    x2_textDrawTitle(0, x + 0x187, y + 0x16, x2_text(X2_TEXT_MAIN_YSEGF_TREASURE_TITLE_TEXT));
 }
 
 /* Draws the treasure list: eighteen detail rows placed from the entry positions,
@@ -473,7 +470,7 @@ void x2_ysegfDrawTreasureList(void) {
     x2_menuDrawCellSized(0x24C, 0x1D3, -0x80, 1, 0x240, 0x81);
     x2_menuDrawCellSized(0x24C, 0x1D2, -0x80, 1, 0x240, 0x81);
     listOrigin = &ysegfListTrack.current_pair;
-    entrySlide = (int *)ysegfEntryPos;
+    entrySlide = ysegfEntryPos;
     for (row = 0; row < YSEGF_ENTRY_COUNT; row++) {
         y = listOrigin->y + row * YSEGF_ROW_HEIGHT + 0x34;
         slideX = entrySlide[row];
@@ -539,8 +536,6 @@ void x2_ysegfDrawItemNameFrame(int x, int y, int width, int height, const unsign
 }
 
 extern int x2_ysegfItemFramePanelImage[];
-extern const unsigned char x2_ysegfExplanationTitleText[];
-extern const unsigned char x2_ysegfItemPageTextHeader[];
 extern const unsigned char x2_ysegfItemImagePathPrefix[];
 extern unsigned char x2_ysegfItemImageZeroPadFormat[];
 extern unsigned char x2_ysegfItemImageNumberFormat[];
@@ -563,7 +558,7 @@ void x2_ysegfDrawItemPage(void) {
     x2_menuDrawCell(0x226, 55, 0x14D, 1);
     x2_menuDrawCell(0x230, 0x1B8, 0x14D, 0);
     x2_menuDrawCellSized(0x22F, 71, 0x14D, 0x171, 16, 0);
-    x2_ysegfDrawItemNameFrame(75, 163, 206, 165, x2_ysegfExplanationTitleText);
+    x2_ysegfDrawItemNameFrame(75, 163, 206, 165, x2_text(X2_TEXT_MAIN_YSEGF_EXPLANATION_TITLE_TEXT));
     x2_menuDrawOutlineFrame(294, 153, 147, 165);
     x2_menuDrawOutlineFrame(69, 153, 216, 184);
     x2_menuDrawCellSized(0x27A, 73, 0xD1, 0xD2, 5, 1);
@@ -578,7 +573,7 @@ void x2_ysegfDrawItemPage(void) {
     x2_menuDrawCell(0x26E, 0x1DA, 0xC3, 1);
     x2_menuDrawCell(0x1C, 0x15E, 0x14A, 0x40);
     x2_textDrawDigitsPair(390, 330, ysegfSelectedIndex + 1, 18, 2);
-    x2_textDrawSegment(0, 0, x2_ysegfItemPageTextHeader, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_YSEGF_ITEM_PAGE_TEXT_HEADER), 0);
     x2_textDrawSegment(80, 190, ysegfTreasureTable[ysegfSelectedIndex].explanation, 4);
 
     if (x2_ysegfItemFadeAlpha != 0 && x2_xglCdServiceIfPending() == 0) {
@@ -664,12 +659,10 @@ void x2_ysegfRunMenu(void) {
 
 /* Resets the eighteen entry positions to 0xC8. */
 void x2_ysegfResetEntryPos(void) {
-    int lastEntryOffset;
     int *slot;
     int index;
 
-    lastEntryOffset = 0x44;
-    slot = (int *)(ysegfEntryPos + lastEntryOffset);
+    slot = &ysegfEntryPos[YSEGF_ENTRY_LAST];
     for (index = 0; index < YSEGF_ENTRY_COUNT; index++) {
         *slot = YSEGF_ENTRY_START_POS;
         slot--;
@@ -703,14 +696,14 @@ void x2_ysegfDrawList(void) {
 /* Update of the list page (scene 0): eases the entry positions toward their targets, UP/DOWN moves
    the selection, cross leaves the menu, circle opens the detail page when the entry flag is set. */
 extern const float x2_ysegfEntryEaseRate;
-extern const unsigned char x2_ysegfPageSwitchHelpText[];
+extern unsigned char x2_ysegfPageSwitchHelpText[];
 
 void x2_ysegfUpdatePage(void) {
     int index;
     int *entry;
     signed char selected;
 
-    entry = (int *)ysegfEntryPos;
+    entry = ysegfEntryPos;
     selected = ysegfSelectedIndex;
     for (index = 0; index <= YSEGF_ENTRY_LAST; index++) {
         if (selected == index) {
@@ -878,23 +871,17 @@ const unsigned char x2_ysegfItemTagFormat[16] = "Item:%s\n";
 const unsigned char x2_ysegfLocateTagFormat[16] = "Locate:%s\n";
 const unsigned char x2_ysegfExplanationTagFormat[16] = "Expl:%s\n";
 const unsigned char x2_ysegfTreasureFilePath[24] = "iwase\\Treasure.txt";
-const unsigned char x2_ysegfScrollHelpText[112] =
-    "Scroll with the directional buttons or the left analog stick.\\nPress &03 for details. Press &04 to go back.";
+/* The two help texts are not const: msgRangeSetText takes a writable text pointer. */
+unsigned char x2_ysegfScrollHelpText[112] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YSEGF_SCROLL_HELP_TEXT);
 const unsigned char x2_ysegfItemImageName[32] = "iwase\\img\\item\\item00.xtx";
 const unsigned char x2_ysegfItemAlphaImageName[32] = "iwase\\img\\item\\item_alpha.xtx";
 const unsigned char x2_ysegfDoorImageName[32] = "iwase\\img\\door\\doorimg.dat";
 const unsigned char x2_ysegfDoorAlphaImageName[32] = "iwase\\img\\door\\door_alpha.xtx";
 const unsigned char x2_ysegfItemAlphaAssertText[16] = "imgItemAlpha";
 const unsigned char x2_ysegfDoorAlphaAssertText[16] = "imgDoorAlpha";
-const unsigned char x2_ysegfDetailTextHeader[72] =
-    "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom12;\000\000\000\000\000\000NO  DATA";
-const unsigned char x2_ysegfLocationTitleText[16] = "Location";
-const unsigned char x2_ysegfTreasureTitleText[16] = "Treasure";
-const unsigned char x2_ysegfExplanationTitleText[16] = "Explanation";
-const unsigned char x2_ysegfItemPageTextHeader[64] = "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom12;$xx0,20;";
 const unsigned char x2_ysegfItemImagePathPrefix[24] = "iwase\\img\\item\\item";
 const unsigned char x2_ysegfBgmName[16] = "201_menu";
-const unsigned char x2_ysegfPageSwitchHelpText[72] = "Use the L1 and R1 buttons to switch pages.\\nPress &04 to go back.";
+unsigned char x2_ysegfPageSwitchHelpText[72] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YSEGF_PAGE_SWITCH_HELP_TEXT);
 
 void *x2_ysegfDoorImage = 0;
 void *x2_ysegfItemImage = 0;
@@ -905,10 +892,9 @@ unsigned char x2_ysegfSizeAssertText[8] = "size";
 unsigned char x2_ysegfTextBufferAssertText[8] = "pBuf";
 unsigned char x2_ysegfItemImageAssertText[8] = "imgItem";
 unsigned char x2_ysegfDoorImageAssertText[8] = "imgDoor";
-void *x2_ysegfNoDataText = (void *)((char *)x2_ysegfDetailTextHeader + 0x38);
-unsigned char x2_ysegfNoDataShadowText[8] = "NO DATA";
-unsigned char x2_ysegfAddressTitleText[8] = "Address";
-unsigned char x2_ysegfDecoderTitleText[8] = "Decoder";
+unsigned char x2_ysegfNoDataShadowText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YSEGF_NO_DATA_SHADOW_TEXT);
+unsigned char x2_ysegfAddressTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YSEGF_ADDRESS_TITLE_TEXT);
+unsigned char x2_ysegfDecoderTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YSEGF_DECODER_TITLE_TEXT);
 unsigned char x2_ysegfItemImageZeroPadFormat[8] = "%s0%d";
 unsigned char x2_ysegfItemImageNumberFormat[8] = "%s%d";
 unsigned char x2_ysegfImageSuffixText[8] = ".xtx";
@@ -921,3 +907,13 @@ struct FontDrawItem x2_ysegfItemNameDraw = {
 signed char x2_segAddrOnFlags[YSEGF_ENTRY_COUNT] = {0};
 
 const float x2_ysegfEntryEaseRate = 0.300000012f;
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_ysegfScrollHelpText, X2_TEXT_MAIN_YSEGF_SCROLL_HELP_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_ysegfPageSwitchHelpText, X2_TEXT_MAIN_YSEGF_PAGE_SWITCH_HELP_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_ysegfNoDataShadowText, X2_TEXT_MAIN_YSEGF_NO_DATA_SHADOW_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_ysegfAddressTitleText, X2_TEXT_MAIN_YSEGF_ADDRESS_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_ysegfDecoderTitleText, X2_TEXT_MAIN_YSEGF_DECODER_TITLE_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

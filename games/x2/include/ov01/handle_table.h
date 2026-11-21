@@ -12,13 +12,18 @@
 #define HANDLE_FIXED_STRIDE 0x50000
 #define HANDLE_BUMP_START 0x37800
 
-/* One handle slot (12 bytes, HANDLE_RECORD_SIZE): its in-use flag, its memory address, and a third word that handleFree
- * clears (not named yet). handle_state.c reads the first word of each record as a state word. */
+/* One handle slot (12 bytes, HANDLE_RECORD_SIZE): its in-use flag, the address of its memory in the sound driver's
+ * memory (an offset there, not a pointer of this program), and its state word: handleStateSet (handle_state.c) sets it
+ * to 1 once the bank is uploaded, handleFree clears it. */
 typedef struct HandleSlot {
     unsigned int inUse;
     unsigned int address;
-    unsigned int unmodeled_08;
+    int state;
 } HandleSlot;
+
+/* The handle table, indexed by handle - HANDLE_BASE (handle_table.c). In the original handle_state.c reached the
+ * state words through the name handleSlotStateTable, 8 bytes into this table. */
+extern HandleSlot x2_handleSlots[HANDLE_SLOT_COUNT];
 
 #define HANDLE_RECORD_SIZE 0xC
 

@@ -25,8 +25,8 @@ struct SbImageHeader {
     int import_count;  /* +0x10: native imports sbLinkImage resolves */
     int code_offset;   /* +0x14 */
     int global_offset; /* +0x18 */
-    struct SbImageHeader
-        *keys;         /* +0x1C: the SBL library image whose keyed table vmKeyedEntryGet (sb_natives.c) reads */
+    int keys;          /* +0x1C: the SBL library image whose keyed table vmKeyedEntryGet (sb_natives.c) reads, as a
+                          reference number (x2_sb_ref.h): the header is the file's own, made of 32-bit words */
     int name_offset;   /* +0x20 */
     int import_offset; /* +0x24: the import words, followed by their name strings */
 };

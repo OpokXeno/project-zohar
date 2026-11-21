@@ -75,21 +75,13 @@ typedef struct CfeEvalRecord {
     unsigned char unmodeled_74[0x80 - 0x74];
 } CfeEvalRecord;
 
-/* The model pack of an object as the group and object commands read it (xenoActor.c: PxyHeader). */
-typedef struct CfePackHeader {
-    unsigned char unmodeled_00[0x60];
-    int geometryCount; /* +0x60 */
-    unsigned char unmodeled_64[4];
-    int matrixOffset; /* +0x68: bytes from the pack to its geometry matrices */
-    unsigned char unmodeled_6c[0xD0 - 0x6C];
-    int subPackOffset; /* +0xD0: bytes from the pack to its part pack, 0 if none */
-} CfePackHeader;
+struct PxyHeader;
 
 /* A map of cfeMaps, the original's maps (cfe.ldMp; 0xC0 bytes, quadword aligned): an object, the part table of
  * its pack with the part matrices and one evaluation record per part, and the group's own values with their tracks. */
 typedef struct CfeMap {
     struct XenoActor *object; /* +0x00 */
-    CfePackHeader *parts;     /* +0x04: the part pack of the object's pack (one record per geometry) */
+    struct PxyHeader *parts;  /* +0x04: the part pack of the object's pack (one record per geometry) */
     Matrix4 *matrices;        /* +0x08: one per part */
     CfeEvalRecord *records;   /* +0x0C: one per part */
     unsigned char unmodeled_10[0x50 - 0x10];
@@ -281,6 +273,11 @@ void x2_cfeLightTableEvaluate(int time);
 void x2_cfeGlobalEvaluate(int sample_param);
 int x2_cfeEntryTableEvaluate(int sample_param);
 void x2_cfeSlotTableEvaluate(int sample_param);
+void x2_cfeRecordBuildMatrix(CfeEvalRecord *record, f32 dest_matrix[4][4]);
+void x2_cfeEntryDrawMovie(CfeMonitor *entry);
+/* PORT: 1 when the monitors of the scene's frame are drawn by the render step of the picture, after
+ * the cameras of the picture have moved (cfePlugIn.c): a picture that shows a part of the logic frame. */
+int x2_cfeStepMonitorsLater(void);
 void x2_cfeSndTableEvaluate(int time);
 void x2_cfeEntryTableUpdate(int noPlay);
 

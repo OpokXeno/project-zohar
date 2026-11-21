@@ -1,57 +1,14 @@
 #ifndef INCLUDE_MAIN_UNDULATE_H
 #define INCLUDE_MAIN_UNDULATE_H
 
+#include <stdint.h>
+
 #include "shared.h"
 
 /*
  * Map collision (src/main/undulate.c, map_scan_node.c): the block, record and scan-tree layouts and the functions
  * the two files share.
  */
-
-/* Height of a probe before any record is hit: the start value of resultHeight and of collisionHeight. */
-#define MAP_HEIGHT_NONE (-1000.0f)
-
-/* Block flags: 0x80 fixed up, 3 valid before fixup, 0x83 loaded. Group type 0x0B00 holds the keep-off entries. */
-#define MAP_BLOCK_FIXED_UP 0x80
-#define MAP_BLOCK_VALID 3
-#define MAP_BLOCK_LOADED 0x83
-#define MAP_GROUP_KEEP_OFF 0x0B00
-
-/* Number of keep-off flags (elvKeepOffFlags). */
-#define MAP_KEEP_OFF_COUNT 32
-
-/* Load-time view of a MapFixupEntry: its three pointer words as plain integers, which UnduInit relocates by the block
- * address. */
-typedef struct MapFixupEntryWords {
-    unsigned char unmodeled_00[2];
-    unsigned short keepId;  /* +0x02 */
-    unsigned int pointer04; /* +0x04 */
-    unsigned int pointer08; /* +0x08 */
-    unsigned int pointer0C; /* +0x0C */
-} MapFixupEntryWords;
-
-/* Group of entries: type word at +0x00, entry count at +0x02, relocation flag at +0x03. */
-typedef struct MapFixupGroup {
-    unsigned short typeWord;  /* +0x00 */
-    unsigned char entryCount; /* +0x02 */
-    unsigned char relocated;  /* +0x03 */
-    unsigned int firstEntry;  /* +0x04, entry array of block-relative offsets */
-} MapFixupGroup;
-
-/* Map block header: flags at +0x00 (0x80 = fixed up, 3 = valid), group count at +0x01, group offsets from +0x04. */
-typedef struct MapFixupBlock {
-    unsigned char flags;      /* +0x00 */
-    unsigned char groupCount; /* +0x01 */
-    unsigned char unmodeled_02[2];
-    unsigned int firstGroup; /* +0x04 */
-} MapFixupBlock;
-
-/* Record-set block header read by mapRegisterBlock: type at +0x00, sub-block count at +0x01. */
-typedef struct MapBlockHeader {
-    unsigned char type;
-    unsigned char subBlockCount;
-    unsigned char unmodeled_02[2];
-} MapBlockHeader;
 
 /* Partial layouts: only the offsets the map files touch are named. */
 typedef struct MapRecordKind {
@@ -66,6 +23,66 @@ typedef struct MapRecord {
     unsigned short vertexIndex[3];
     unsigned short planeIndex;
 } MapRecord;
+
+/* Height of a probe before any record is hit: the start value of resultHeight and of collisionHeight. */
+#define MAP_HEIGHT_NONE (-1000.0f)
+
+/* Block flags: 0x80 fixed up, 3 valid before fixup, 0x83 loaded. Group type 0x0B00 holds the keep-off entries. */
+#define MAP_BLOCK_FIXED_UP 0x80
+#define MAP_BLOCK_VALID 3
+#define MAP_BLOCK_LOADED 0x83
+#define MAP_GROUP_KEEP_OFF 0x0B00
+
+/* Number of keep-off flags (elvKeepOffFlags). */
+#define MAP_KEEP_OFF_COUNT 32
+
+/*
+ * The keep-off flags (defined in map_scan_node.c): for each keep id, 0, or the address of the keep-off group
+ * (a MapFixupEntry from UnduDataGetHeader 0x0B00) with its mode in bit 0. mapLoadBlock sets every flag to 1 first.
+ */
+extern uintptr_t x2_elvKeepOffFlags[MAP_KEEP_OFF_COUNT];
+
+/*
+ * The map block file as loaded. Every table reference in it is a byte offset from the start of the block. The
+ * original replaced these offsets by addresses in place (UnduInit); here the file keeps its offsets and UnduInit
+ * builds a MapFixupEntry for each entry instead.
+ *
+ * One entry of a group in the file: record count, keep id, the offsets of the vertex, plane and kind tables, then
+ * the records.
+ */
+typedef struct MapFixupEntryData {
+    unsigned short recordCount;   /* +0x00 */
+    unsigned short keepId;        /* +0x02 */
+    unsigned int verticesOffset;  /* +0x04 */
+    unsigned int planesOffset;    /* +0x08 */
+    unsigned int kindTableOffset; /* +0x0C */
+    MapRecord records[];          /* +0x10, recordCount entries */
+} MapFixupEntryData;
+
+/* Group of entries: type word at +0x00, entry count at +0x02, a flag at +0x03 that is set when the group's entries
+ * also belong to an earlier group (the original then did not relocate them a second time), entry offsets from +0x04. */
+typedef struct MapFixupGroup {
+    unsigned short typeWord;     /* +0x00 */
+    unsigned char entryCount;    /* +0x02 */
+    unsigned char relocated;     /* +0x03 */
+    unsigned int entryOffsets[]; /* +0x04 */
+} MapFixupGroup;
+
+/* Map block header: flags at +0x00 (0x80 = fixed up, 3 = valid), group count at +0x01, group offsets from +0x04. */
+typedef struct MapFixupBlock {
+    unsigned char flags;      /* +0x00 */
+    unsigned char groupCount; /* +0x01 */
+    unsigned char unmodeled_02[2];
+    unsigned int groupOffsets[]; /* +0x04 */
+} MapFixupBlock;
+
+/* Record-set block header read by mapRegisterBlock: type at +0x00, sub-block count at +0x01. */
+typedef struct MapBlockHeader {
+    unsigned char type;
+    unsigned char subBlockCount;
+    unsigned char unmodeled_02[2];
+} MapBlockHeader;
+
 
 /*
  * Triangle record set; also the probe state that the mapProbe* helpers fill. Size 0x1A0: the set mapRegisterBlock
@@ -105,8 +122,8 @@ typedef struct MapRecordSet {
     Vector4 edgeOffset; /* +0xB0: written by mapEdgeClosestPoint */
     DoublewordVector4
         correction; /* +0xC0: x and z accumulate the push by mapPushOutOfKeepOff, w is the nearest edge distance */
-    unsigned char unmodeled_d0[0x10];
-    Vector4 elv; /* +0xE0: elevator position of the hit record */
+    Vector4 wallElevator; /* +0xD0: elevator position CheckWallAttr reads for a wall record of an elevator */
+    Vector4 elv;          /* +0xE0: elevator position of the hit record */
     unsigned char unmodeled_f0[0x30];
     Vector4 savedProbeStart; /* +0x120 */
     Vector4 savedOrigin;     /* +0x130 */
@@ -126,18 +143,19 @@ typedef struct MapRecordSet {
 } MapRecordSet;
 
 /*
- * One entry of a block group, which is also a collision group: record count at +0x00, keep id at +0x02, vertex array at
- * +0x04 (vertices[0] gives the group's Y range), planes, kinds, records from +0x10. UnduInit relocates the three
- * pointers through MapFixupEntryWords. The tag keeps its fixup-entry name because enemy_1.c and xenoActor.h name it;
- * MapRecordGroup is the same type.
+ * One entry of a block group, which is also a collision group: record count, keep id, vertex array (vertices[0] gives
+ * the group's Y range), planes, kinds and records. In the original this was the entry of the file itself after
+ * UnduInit had relocated it; here UnduInit builds one for each entry of the file (MapFixupEntryData) with the
+ * addresses of its tables in the loaded block. records points at the records inside the file. The tag keeps its
+ * fixup-entry name because enemy_1.c and xenoActor.h name it; MapRecordGroup is the same type.
  */
 typedef struct MapFixupEntry {
-    unsigned short recordCount; /* +0x00 */
-    unsigned short keepId;      /* +0x02 */
-    Vector4 *vertices;          /* +0x04 */
-    Vector4 *planes;            /* +0x08 */
-    MapRecordKind *kindTable;   /* +0x0C */
-    MapRecord records[1];       /* +0x10, recordCount entries */
+    unsigned short recordCount;
+    unsigned short keepId;
+    Vector4 *vertices;
+    Vector4 *planes;
+    MapRecordKind *kindTable;
+    MapRecord *records;
 } MapFixupEntry;
 
 typedef MapFixupEntry MapRecordGroup;
@@ -194,9 +212,10 @@ int x2_mapScanRegisteredNode(MapRecordSet *set);
 MapFixupEntry *x2_UnduDataGetHeader(int groupType, int keepId);
 f32 x2_UnduCheck(Vector4 *position, const Vector4 *delta, MapCollisionObject *object);
 void x2_UnduParamInit(MapCollisionObject *object);
-void x2_mapStoreEdgePlanes(float edgePlanes[4]);
+void x2_mapStoreEdgePlanes(float edgePlanes[4], const Vector4 *vertex0, const Vector4 *vertex1, const Vector4 *vertex2,
+                           const Vector4 *point);
 void x2_mapPushOutOfKeepOff(MapRecordSet *probe, Vector4 *point);
-MapRecordSet *x2_mapSetupCollisionObject(Vector4 *position, const int *delta, MapCollisionObject *object);
+MapRecordSet *x2_mapSetupCollisionObject(Vector4 *position, const Vector4 *delta, MapCollisionObject *object);
 void x2_mapRegisterBlock(MapBlockHeader *block);
 void x2_mapLoadBlock(MapFixupBlock *block);
 void x2_mapBindAndSnapObject(Vector4 *position, MapCollisionObject *object);

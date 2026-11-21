@@ -2,12 +2,12 @@
 #include "shared.h"
 #include "main/sv_get_image_item.h"
 
+/* The draw list of sv_get_image_item.c. The original's symbol svDrawListFlushCode was the flush_code word of this
+ * same object, so it is written as that member. */
 extern DrawList svDrawList;
 
-extern int svDrawListFlushCode;
-
 void x2_drawListSetFlushCode(int value) {
-    svDrawListFlushCode = value;
+    svDrawList.flush_code = value;
 }
 
 /* Base of the slot table. */
@@ -34,8 +34,7 @@ void x2_drawListCommitSlots(int increment) {
 void x2_drawListAppendSlot(Quadword value) {
     Quadword *slot;
 
-    /* the byte offset is formed first, then the data pointer is added */
-    slot = (Quadword *)((svDrawList.end_index * sizeof(Quadword)) + (int)svDrawList.entries);
+    slot = &svDrawList.entries[svDrawList.end_index];
     svDrawList.end_index = svDrawList.end_index + 1;
     *slot = value;
 }
@@ -50,7 +49,7 @@ typedef union DrawSlot {
 void x2_drawListAppendSlotHalves(u64 low, u64 high) {
     DrawSlot *slot;
 
-    /* the slot is written through the DrawSlot union view (the halves are u64 stores); entries is a Quadword * */
+    /* the slot is written as its two doublewords through the DrawSlot union */
     slot = (DrawSlot *)&svDrawList.entries[svDrawList.end_index];
     slot->halves[0] = low;
     slot->halves[1] = high;
@@ -61,8 +60,7 @@ void x2_drawListAppendSlotHalves(u64 low, u64 high) {
 void x2_drawListAppendFourSlots(const Quadword *src) {
     Quadword *dst;
 
-    /* the byte offset is formed first, then the data pointer is added */
-    dst = (Quadword *)((svDrawList.end_index * sizeof(Quadword)) + (int)svDrawList.entries);
+    dst = &svDrawList.entries[svDrawList.end_index];
     svDrawList.end_index = svDrawList.end_index + 4;
     dst[0] = src[0];
     dst[1] = src[1];

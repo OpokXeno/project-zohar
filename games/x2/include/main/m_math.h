@@ -94,5 +94,7 @@ int x2_MMathRotTransPersClip(Vector4 *destination, const struct XglCamera *camer
 int x2_MMathQuatBetweenVectors(Vector4 *destination, const Vector4 *from, const Vector4 *to);
 /* The rotation matrix rows of the quaternion source, stored at destination. */
 Vector4 *x2_MMathQuatToMatrix(Vector4 *destination, const Vector4 *source);
+/* A second copy of MMathQuatToMatrix in the original (main/m_math.c). */
+Vector4 *x2_MMathQuatToMatrix_00272EC8(Vector4 *destination, const Vector4 *source);
 
 #endif /* INCLUDE_MAIN_M_MATH_H */

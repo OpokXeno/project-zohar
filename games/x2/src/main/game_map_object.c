@@ -17,7 +17,6 @@
 #include "main/ytachi_test.h"
 #include "main/uwamono_record.h"
 #include "main/sef.h"
-#include "main/xgl_packet.h"
 #include "ov01/calc.h"
 #include "main/cur_matrix_asm.h"
 #include "main/xgl_2.h"
@@ -29,32 +28,18 @@
 #include "main/res_get_path.h"
 #include "main/game_defocus.h"
 #include "main/uwamono_event_check.h"
+#include "x2_draw.h"
+#include "x2_frame.h"
+#include "x2_picture.h"
+#include "main/xgl_thread.h"
+#include "main/xenoActor.h"
+#include "x2_step_audit.h"
+#include <math.h>
+
+/* A new backdrop picture was decoded into the buffer of the map (see mapBackdropEmitStrip). */
+static void mapBackdropPictureDecoded(void);
 #include "main/uwamono_light_blend.h"
 #include "main/talk_natives.h"
-
-/* Argument block of xglJpegDecode. */
-typedef struct JpegInfo {
-    u8 *source;     /* +0x00 */
-    u8 *output;     /* +0x04 */
-    int dataOffset; /* +0x08 */
-    u8 unmodeled_0C[0x08];
-    short height; /* +0x14: rows, stored to MainActive.height */
-    short width;  /* +0x16 */
-    u8 unmodeled_18[0x08];
-} JpegInfo;
-
-/* The selection markers a map object owns (UwamonoRecord.handles[1] and [2]) as sef.h SefEffectRecord, with the
- * position and scale accessed through the DoublewordVector4 union (alias set 0, which keeps the loads of the record
- * fields behind the stores); only the fields touched here. */
-typedef struct MapEffectView {
-    DoublewordVector4 position; /* +0x00 */
-    u8 unmodeled_10[0x10];
-    DoublewordVector4 scale; /* +0x20 */
-    u8 unmodeled_30[0x14];
-    int flags; /* +0x44: bit 0x10 follows bit 0x2000 of UwamonoRecord.flags */
-    u8 unmodeled_48[0x26];
-    short shown; /* +0x6E: bit 1 of UwamonoRecord.flags, shifted down */
-} MapEffectView;
 
 /* Bits of gameWork.control (CONTROL_PAUSED is GAME_PAUSE_MAP_OBJECTS here: game_camera.h cannot be included,
  * its record types clash). */
@@ -74,15 +59,20 @@ typedef struct MapEffectView {
 #define JPEG_MAGIC_WORD ((int)0xE0FFD8FF)
 #define JPEG_DECODE_BUFFER_SIZE 0x400000
 
-/* The header block of a map model: two matrices, the second is the model's base transform. */
+/* The entry matrices of a map model (PxyHeader.entryMatrixOffset): two matrices, the second is the model's base
+ * transform. */
 typedef struct MapModelHeader {
     union Matrix matrices[2];
 } MapModelHeader;
 
-typedef struct MapModelData {
-    u8 unmodeled_00[0x68];
-    int headerOffset; /* +0x68: byte offset of the MapModelHeader */
-} MapModelData;
+/* MainActive is the block header of a map file set (CdFileSetHeader of res_get_path.h) with the map's own state after
+ * the file addresses, all within the GAME_RES_NAME_HEADER_SIZE (0x40) bytes before the data of the block. */
+_Static_assert(offsetof(MainActive, object) == offsetof(CdFileSetHeader, pxy), "MainActive.object is the .pxy");
+_Static_assert(offsetof(MainActive, jpegData) == offsetof(CdFileSetHeader, txy), "MainActive.jpegData is the .txy");
+_Static_assert(offsetof(MainActive, block) == offsetof(CdFileSetHeader, epf), "MainActive.block is the .id");
+_Static_assert(offsetof(MainActive, imageHead) == offsetof(CdFileSetHeader, xap), "MainActive.imageHead is the .bin");
+_Static_assert(offsetof(MainActive, imageOffset) == offsetof(CdFileSetHeader, xapBytes), "MainActive.imageOffset");
+_Static_assert(sizeof(MainActive) <= 0x40, "MainActive fits the block header");
 
 /* Entry of mapObjectResources holding the model (data, then texture) of an extra-object type: two entries per model,
  * the models start at entry 4. */
@@ -102,6 +92,8 @@ float x2_mapLightType4DefaultValue = 0.15f;
 void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void *value) {
     JpegDecodeControl jpegInfo;
     MainActive *record = buffer;
+    /* The JPEG stream of the map image; the original kept it in the record (+0x20), only this function reads it. */
+    int *jpegStream;
     PxyHeader *object;
     PxyHeader *secondHeader;
     u8 *pair;
@@ -111,7 +103,7 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
     int i2;
     int secondOffset;
 
-    int jpegData;
+    void *jpegData;
 
     object = record->object;
     jpegData = record->jpegData;
@@ -123,7 +115,7 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
         if (x2_mainObject != 0) {
             PxyHeader *m = x2_mainObject;
             for (entryIndex = 0; entryIndex < m->entryCount; entryIndex++) {
-                MAP_BIT_CLEAR(x2_mapMainHideMask.bits, entryIndex);
+                MAP_BIT_CLEAR(x2_mapMaskBlock.words, entryIndex);
             }
             secondOffset = m->subPackOffset;
             secondHeader = (PxyHeader *)((u8 *)m + secondOffset);
@@ -134,7 +126,7 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
                     PxyHeader *headerBase = secondHeader;
                     secondHeader = 0;
                     do {
-                        MAP_BIT_CLEAR(x2_mapSecondHideMask.bits, i2);
+                        MAP_BIT_CLEAR(x2_mapMaskBlock.second.bits, i2);
                         i2++;
                     } while (i2 < headerBase->entryCount);
                 }
@@ -143,12 +135,12 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
     }
 
     if (x2_mapTextureData != 0 && *(int *)x2_mapTextureData == JPEG_MAGIC_WORD) {
-        record->jpegStream = (int *)x2_mapTextureData;
+        jpegStream = x2_mapTextureData;
         record->pending = x2_GameResBufferAlloc(JPEG_DECODE_BUFFER_SIZE);
         record->offsetX = 0;
         record->offsetY = 0;
         memset(&jpegInfo, 0, sizeof(jpegInfo));
-        jpegInfo.source = (u8 *)record->jpegStream;
+        jpegInfo.source = (u8 *)jpegStream;
         jpegInfo.destination = record->pending;
         x2_xglJpegDecode(&jpegInfo);
         pair = jpegInfo.destination;
@@ -163,6 +155,7 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
             pair += 4;
         }
         x2_mapTextureData = 0;
+        mapBackdropPictureDecoded();
     }
 
     x2_mapLoadBlock(record->block);
@@ -170,7 +163,8 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
     x2_uwamonoEntryCountPtr = x2_UnduDataGetHeader(0x300, -1);
     if (x2_uwamonoEntryCountPtr != 0) {
         unsigned short entryCount = x2_uwamonoEntryCountPtr->recordCount;
-        x2_uwamonoEntries = (UwamonoEntry *)((int)x2_uwamonoEntryCountPtr + 16);
+        /* The rows follow the 16-byte entry header in the file; the built entry (UnduInit) points at them. */
+        x2_uwamonoEntries = (UwamonoEntry *)x2_uwamonoEntryCountPtr->records;
         i2 = 0;
         if (entryCount != 0) {
             do {
@@ -196,10 +190,11 @@ void x2_mapResourceLoadCallback(int index, void *buffer, unsigned int size, void
     {
         u8 *imageHead = record->imageHead;
         if (imageHead != 0) {
-            u8 *copyDst = x2_gameWork.resBuffer;
-            u8 *copySrc = imageHead + (((unsigned int)imageHead & 0xFF) >> 8);
+            u8 *copyDst = x2_gameLinks.resBuffer;
+            /* The original added ((address & 0xFF) >> 8) to the address, which is always 0. */
+            u8 *copySrc = imageHead;
             *(MapImageBlock *)copyDst = *(MapImageBlock *)copySrc;
-            x2_gameWork.imageEnd = (struct SbImageHeader *)(x2_gameWork.resBuffer + record->imageOffset);
+            x2_gameLinks.imageEnd = (struct SbImageHeader *)(x2_gameLinks.resBuffer + record->imageOffset);
         }
     }
 
@@ -265,7 +260,7 @@ void x2_mapResourceSwitch(int id, signed char mode) {
         x2_sefResetHandleSlots();
     }
     x2_gameWork.resourceId = id;
-    while (x2_GameResLoadID(id, (void **)&x2_gameWork.active, 0, x2_mapResourceLoadCallback) == -1) {
+    while (x2_GameResLoadID(id, (void **)&x2_gameLinks.active, 0, x2_mapResourceLoadCallback) == -1) {
     }
     if (id != prev_id) {
         x2_GameResBlockFreeByOwner(prev_id);
@@ -395,25 +390,113 @@ void x2_mapObjectUpdateEffectTransform(UwamonoRecord *record) {
     effect->scale.w = 1.0f;
 }
 
-/* The GIF packet of the map image strips; only the words rewritten per strip. */
-typedef struct StripPacket {
-    u8 unmodeled_00[0x30];
-    long long tag; /* +0x30 */
-    u8 unmodeled_38[0x28];
-    int topY; /* +0x60 */
-    u8 unmodeled_64[0x10];
-    int topV; /* +0x74 */
-    int topU; /* +0x78 */
-    u8 unmodeled_7c[4];
-    int bottomY; /* +0x80 */
-    u8 unmodeled_84[0x10];
-    int bottomV; /* +0x94 */
-    int bottomU; /* +0x98 */
-} StripPacket;
-
-extern StripPacket x2_mapBackdropStripPacket[];
-extern u8 x2_mapBackdropImagePacket[];
 extern Vector4 x2_mapBackdropOriginVector;
+
+/* TEST_1 values of the two passes of a backdrop strip (see mapBackdropEmitStrip). */
+#define BACKDROP_TEST_FIRST 0x53001
+#define BACKDROP_TEST_SECOND 0x5000D
+
+/*
+ * The backdrop of a map is a picture decoded once when the map is read (active->pending): lines of 32-bit pixels
+ * (1024 of them in the maps, which the original's band addresses assume), the alpha on the original's scale. The original sent four bands of 112
+ * lines of it to texture memory every frame and drew each band as a sprite. The port keeps the whole picture in one
+ * image of the render services, filled when a new picture is decoded, and draws each band from it.
+ */
+#define BACKDROP_BAND_LINES 112
+#define BACKDROP_GREY 0x80808080u
+
+static struct {
+    const u8 *pixels; /* the picture the image holds */
+    int width;        /* its width in pixels (active->height) */
+    int lines;        /* its height in lines (active->width) */
+    int stale;        /* a new picture was decoded into the buffer */
+    ZrImage *image;
+    int band_line; /* the first line of the band mapBackdropEmitStripImage named */
+} mapBackdrop;
+
+/* The image of the backdrop picture of active, filled from the decoded pixels when they are new. */
+static ZrImage *mapBackdropImage(const MainActive *active) {
+    int width = active->height;
+    int lines = active->width;
+
+    if (active->pending == 0 || width <= 0 || lines <= 0) {
+        return 0;
+    }
+    if (mapBackdrop.image == 0 || mapBackdrop.stale || mapBackdrop.pixels != active->pending ||
+        mapBackdrop.width != width || mapBackdrop.lines != lines) {
+        if (mapBackdrop.pixels != 0 && mapBackdrop.pixels != active->pending) {
+            x2_picture_release(mapBackdrop.pixels);
+        }
+        mapBackdrop.pixels = 0;
+        mapBackdrop.image = x2_picture_image(active->pending, width, lines);
+        if (mapBackdrop.image == 0) {
+            return 0;
+        }
+        zr_image_update(mapBackdrop.image, active->pending);
+        mapBackdrop.pixels = active->pending;
+        mapBackdrop.width = width;
+        mapBackdrop.lines = lines;
+        mapBackdrop.stale = 0;
+    }
+    return mapBackdrop.image;
+}
+
+static void mapBackdropPictureDecoded(void) {
+    mapBackdrop.stale = 1;
+}
+
+/* The band of 112 lines that starts at pixels: the original sent it to the base of the texture area here.
+ * The band is drawn from the whole picture, so only its first line is noted. */
+static void mapBackdropEmitStripImage(const u8 *pixels) {
+    const MainActive *active = x2_gameLinks.active;
+
+    mapBackdrop.band_line = active != 0 && active->pending != 0 && active->height != 0
+                                ? (int)((pixels - active->pending) / (active->height * 4))
+                                : 0;
+}
+
+/*
+ * One band of the backdrop: a sprite of the picture without blending, in its own colours with its own alpha, texels u0
+ * to u1 (sixteenths) across and the band's 112 lines down, over the whole width of the screen (0x6FF8 to 0x8FF8 in the
+ * original's coordinates) and the rows y0 to y1, at depth z, with the tests of the test word: BACKDROP_TEST_FIRST
+ * (alpha test never passing, only the colour written of the failing pixels, depth test greater or equal at z 0: the
+ * picture fills what nothing was drawn over) and BACKDROP_TEST_SECOND (every pixel passes the alpha test, depth test
+ * greater or equal at z 0x20000: colour and depth written). On a wider picture the band runs on to its sides with as
+ * many more texels of the picture, the edge texels repeated past the picture's edges.
+ */
+static void mapBackdropEmitStrip(int test, int u0, int y0, int u1, int y1, int z) {
+    const MainActive *active = x2_gameLinks.active;
+    ZrImage *image;
+    ZrState state;
+    X2DrawVertex corners[2];
+    int extend = x2_frame_picture_extend() << 4;
+
+    if (active == 0 || (image = mapBackdropImage(active)) == 0) {
+        return;
+    }
+    x2_draw_state(&state);
+    x2_draw_test_word(&state, (u32)test);
+    x2_draw_depth_write(&state, 1);
+    x2_draw_filter(&state, 0);
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X2_DRAW_X(0x6FF8) - extend;
+    corners[0].y = X2_DRAW_Y(y0);
+    corners[0].u = u0 - extend;
+    corners[0].v = mapBackdrop.band_line << 4;
+    corners[1].x = X2_DRAW_X(0x8FF8) + extend;
+    corners[1].y = X2_DRAW_Y(y1);
+    corners[1].u = u1 + extend;
+    corners[1].v = (mapBackdrop.band_line + BACKDROP_BAND_LINES) << 4;
+    corners[0].z = corners[1].z = (u32)z & 0xFFFFFF;
+    corners[0].rgba = corners[1].rgba = BACKDROP_GREY;
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, mapBackdrop.width, mapBackdrop.lines);
+}
 
 typedef struct ScanDelta {
     float x;
@@ -423,8 +506,11 @@ typedef struct ScanDelta {
 } ScanDelta;
 
 void x2_mapBackdropDraw(MainActive *active) {
-    u8 *cursor;
+    UwamonoRecord *cursor;
     ScanDelta delta;
+    /* The projected backdrop origin (x is the row, y the column); the original kept it in the record (+0x30), only
+     * this function reads it. */
+    ScreenVector4 view;
     XenoActor *target;
     float bestDistance;
     float nearestDz;
@@ -442,24 +528,21 @@ void x2_mapBackdropDraw(MainActive *active) {
     int rowFixedTop;
     u8 *imageAddress;
     int texAddress;
+    int texAddressNext;
     int state;
-    XglPacket *packet;
     XglCamera *camera;
-    StripPacket *strip;
 
     target = x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor;
-    cursor = (u8 *)&x2_uwamonoRecords[0].position.z;
+    cursor = &x2_uwamonoRecords[0];
     nearestDz = 1.0f;
     bestDistance = 1000000.0f;
-    /* cursor walks the records at their position.z: -0x16 is kind, -8 position.x, +0x579 searchShape (a typed pointer
-     * to the record picks another base register). */
-    for (recordIndex = 0; recordIndex < MAP_RECORD_COUNT; recordIndex++, cursor += sizeof(UwamonoRecord)) {
-        if (*(cursor - 0x16) == MAP_KIND_MOVER) {
-            state = *((signed char *)cursor + 0x579);
+    for (recordIndex = 0; recordIndex < MAP_RECORD_COUNT; recordIndex++, cursor++) {
+        if (cursor->kind == MAP_KIND_MOVER) {
+            state = cursor->searchShape;
             if (state != 0 && state != 10) {
-                dx = *(float *)(cursor - 8) - target->position.x;
+                dx = cursor->position.x - target->position.x;
                 delta.x = dx;
-                dz = *(float *)cursor - target->position.z;
+                dz = cursor->position.z - target->position.z;
                 delta.z = dz;
                 distanceSq = dx * dx + dz * dz;
                 delta.w = distanceSq;
@@ -474,12 +557,12 @@ void x2_mapBackdropDraw(MainActive *active) {
     camera = x2_xglStudioGetCamera2(0);
     x2__CurMatrixSet(&camera->volume[0].viewMatrix);
     x2__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
-    x2__CurRotTransPersClipScreen(&active->view, &x2_mapBackdropOriginVector);
+    x2__CurRotTransPersClipScreen(&view, &x2_mapBackdropOriginVector);
 
-    active->view.x = 0x800 - (active->view.x >> 4);
-    newViewX = 0x800 - (active->view.y >> 4);
-    active->view.y = newViewX;
-    row = (short)active->height / 2 + active->offsetY + active->view.x - 0x100;
+    view.x = 0x800 - (view.x >> 4);
+    newViewX = 0x800 - (view.y >> 4);
+    view.y = newViewX;
+    row = (short)active->height / 2 + active->offsetY + view.x - 0x100;
     if (row < 0) {
         row = 0;
     }
@@ -499,43 +582,177 @@ void x2_mapBackdropDraw(MainActive *active) {
     rowFixedTop = row << 4;
     i = 0;
     x2_pxySetSourceDrawPass();
-    packet = x2_xglPacketGetCurrent();
 
-    strip = x2_mapBackdropStripPacket;
+    /* Four bands of 112 screen rows each (0x700 in 16ths of a pixel), from the top of the screen (0x71F7). */
     texAddress = 0x71F7;
     rowFixedBottom = rowFixedTop + 0x2000;
     for (; i < 4; i++) {
-        sceVif1PkRef(packet, x2_mapBackdropImagePacket, 7, 0, 0, 0);
-        sceVif1PkRef(packet, imageAddress, 0x7000, 0, 0x51007000, 0);
-        strip->tag = 0x53001;
-        strip->topV = texAddress;
-        texAddress += 0x700;
-        strip->topU = 0;
-        strip->topY = rowFixedTop;
+        mapBackdropEmitStripImage(imageAddress);
+        texAddressNext = texAddress + 0x700;
         imageAddress += 0x70000;
-        strip->bottomV = texAddress;
-        strip->bottomU = 0;
-        strip->bottomY = rowFixedBottom;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, strip, 40);
+        mapBackdropEmitStrip(BACKDROP_TEST_FIRST, rowFixedTop, texAddress, rowFixedBottom, texAddressNext, 0);
         if (0.0f < nearestDz) {
-            strip->tag = 0x5000D;
-            strip->topU = 0x20000;
-            strip->bottomU = 0x20000;
-            sceVif1PkAddDataN(packet, strip, 40);
+            mapBackdropEmitStrip(BACKDROP_TEST_SECOND, rowFixedTop, texAddress, rowFixedBottom, texAddressNext,
+                                 0x20000);
+        }
+        texAddress = texAddressNext;
+    }
+}
+
+/* PORT: the records whose models the logic frame's DispMapObject drew, in their order, for the
+ * draw runs between two logic frames (x2_DispMapObjectDraw). */
+typedef struct MapObjectDrawn {
+    unsigned char index;
+    float tilt;
+    Matrix4 matrix;
+} MapObjectDrawn;
+static MapObjectDrawn mapObjectDrawn[MAP_RECORD_COUNT];
+static int mapObjectDrawnCount;
+
+/*
+ * PORT: the forms of the map models between two logic frames. Each logic frame keeps, by record,
+ * the model, the transform and the tilt that its DispMapObject drew it with. A picture at the part
+ * r below 1 of the logic frame (x2_StepShown) shows the model on its way from the form of the logic
+ * frame before to the logic frame's: the place and the size along a line, the turn along the
+ * shorter arc (x2_XenoActorStepMatrixAt) and the tilt the shorter way round. At r 1 the form is the
+ * logic frame's own. A model is shown at once in its form when the logic frame before did not draw
+ * it with the same model (after frames of whole logic frames too), or when its move is far larger
+ * than its move in the logic frame before (twice it and a small step more), as a model that is set
+ * down elsewhere. The logic only reads the record's own transform.
+ */
+#define MAP_STEP_PLACE 8.0f
+#define MAP_STEP_PI 3.14159265f
+
+typedef struct MapObjectForm {
+    unsigned long long logic; /* the logic frame that drew it */
+    short type;
+    unsigned char paired; /* the form before is the one it is shown from */
+    float tilt;
+    float move; /* how far its place went from the form before */
+    Matrix4 matrix;
+} MapObjectForm;
+static MapObjectForm mapObjectForms[MAP_RECORD_COUNT], mapObjectFormsBefore[MAP_RECORD_COUNT];
+static int mapObjectFormsSet;
+static unsigned int mapObjectStepChecks;
+
+static float mapObjectFormDistance(const Matrix4 a, const Matrix4 b) {
+    float dx = a[3][0] - b[3][0], dy = a[3][1] - b[3][1], dz = a[3][2] - b[3][2];
+
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+void x2_mapObjectStepKeep(int index, int type, float tilt, const float matrix[4][4], unsigned long long logic) {
+    MapObjectForm *form = &mapObjectForms[index];
+    MapObjectForm *before = &mapObjectFormsBefore[index];
+
+    if (!mapObjectFormsSet) {
+        int i;
+
+        for (i = 0; i < MAP_RECORD_COUNT; i++) {
+            mapObjectForms[i].logic = ~0ull;
+            mapObjectFormsBefore[i].logic = ~0ull;
+        }
+        mapObjectFormsSet = 1;
+    }
+    *before = *form;
+    form->logic = logic;
+    form->type = (short)type;
+    form->tilt = tilt;
+    memcpy(form->matrix, matrix, sizeof(Matrix4));
+    form->paired = before->logic != ~0ull && before->logic + 1 == logic && before->type == form->type;
+    form->move = 0.0f;
+    if (form->paired) {
+        form->move = mapObjectFormDistance(before->matrix, form->matrix);
+        if (!(form->move <= 2.0f * (before->paired ? before->move : 0.0f) + MAP_STEP_PLACE)) {
+            form->paired = 0;
         }
     }
 }
 
+/* The tilt at r from the tilt before, the shorter way round. */
+static float mapObjectTiltAt(float from, float to, float r) {
+    float turn = to - from;
+
+    while (turn > MAP_STEP_PI) {
+        turn -= (2.0f * MAP_STEP_PI);
+    }
+    while (turn < -MAP_STEP_PI) {
+        turn += (2.0f * MAP_STEP_PI);
+    }
+    return from + turn * r;
+}
+
+void x2_mapObjectStepFormAt(int index, float r, float matrix[4][4], float *tilt) {
+    const MapObjectForm *form = &mapObjectForms[index];
+    const MapObjectForm *before = &mapObjectFormsBefore[index];
+
+    if (r >= 1.0f || !form->paired) {
+        memcpy(matrix, form->matrix, sizeof(Matrix4));
+        *tilt = form->tilt;
+        return;
+    }
+    x2_XenoActorStepMatrixAt(matrix, before->matrix, form->matrix, r);
+    *tilt = mapObjectTiltAt(before->tilt, form->tilt, r);
+}
+
+void x2_mapObjectStepAudit(unsigned long long logic, float reached) {
+    int i;
+
+    if (!mapObjectFormsSet) {
+        return;
+    }
+    for (i = 0; i < MAP_RECORD_COUNT; i++) {
+        const MapObjectForm *form = &mapObjectForms[i];
+        Matrix4 shown;
+        float tilt, turn = 0.0f;
+        int row, column;
+
+        if (form->logic + 1 != logic || !form->paired) {
+            continue;
+        }
+        x2_mapObjectStepFormAt(i, reached, shown, &tilt);
+        for (row = 0; row < 3; row++) {
+            for (column = 0; column < 3; column++) {
+                const float d = fabsf(shown[row][column] - form->matrix[row][column]);
+
+                if (d > turn) {
+                    turn = d;
+                }
+            }
+        }
+        if (fabsf(tilt - form->tilt) > turn) {
+            turn = fabsf(tilt - form->tilt);
+        }
+        if (memcmp(shown, form->matrix, sizeof(Matrix4)) != 0 || tilt != form->tilt) {
+            x2_step_pose_mismatch(X2_STEP_POSE_MAP_OBJECT, i, logic, reached, mapObjectFormDistance(shown, form->matrix),
+                                  turn);
+        }
+        x2_step_pose_count(X2_STEP_POSE_MAP_OBJECT, ++mapObjectStepChecks);
+    }
+}
+
+/* The record, its tilt and its transform as the logic frame drew them. */
+static void mapObjectDrawnNote(int index) {
+    UwamonoRecord *record = &x2_uwamonoRecords[index];
+
+    if (mapObjectDrawnCount < MAP_RECORD_COUNT) {
+        mapObjectDrawn[mapObjectDrawnCount].index = (unsigned char)index;
+        mapObjectDrawn[mapObjectDrawnCount].tilt = record->tilt.x;
+        memcpy(mapObjectDrawn[mapObjectDrawnCount].matrix, record->transform->matrix, sizeof(Matrix4));
+        mapObjectDrawnCount++;
+    }
+    x2_mapObjectStepKeep(index, record->type, record->tilt.x, record->transform->matrix, x2_xglStepLogicFrame());
+}
+
 int x2_DispMapObject(void) {
     Vector4 point;
-    MapEffectView *markers[2]; /* the two selection markers of a record (handles[1] and handles[2]) */
+    SefEffectRecord *markers[2]; /* the two selection markers of a record (handles[1] and handles[2]) */
     float matrix[4][4];
     UwamonoRecord *record;
     XenoActor *actor;
     MapModelHeader *header;
     MapModelHeader *source;
-    MapModelData *data;
+    PxyHeader *data;
     MainActive *active;
     float size;
     int i;
@@ -549,6 +766,9 @@ int x2_DispMapObject(void) {
             x2_gameWork.control &= ~GAME_HIDE_MARKERS;
         }
     }
+    mapObjectDrawnCount = 0;
+    /* PORT: the cameras these draws see, for the draw runs (x2_DispMapObjectDraw). */
+    x2_xglStudioDrawnCamerasKeep();
     x2_xglMatrixUnit(matrix);
     for (i = 0; i < MAP_RECORD_COUNT; i++) {
         record = &x2_uwamonoRecords[i];
@@ -631,7 +851,7 @@ int x2_DispMapObject(void) {
         }
     }
     if (x2_mapTextureData == 0 || x2_mainObject == 0) {
-        active = x2_gameWork.active;
+        active = x2_gameLinks.active;
         if (active != 0 && active->pending != 0) {
             for (k = 0; k < MAP_RECORD_COUNT; k++) {
                 record = &x2_uwamonoRecords[k];
@@ -658,14 +878,14 @@ int x2_DispMapObject(void) {
         case MAP_KIND_MODEL:
             if (record->key != -1) {
                 if (record->flags & MAP_OBJ_SHOWN) {
-                    MAP_BIT_CLEAR(x2_mapSecondHideMask.bits, record->key);
+                    MAP_BIT_CLEAR(x2_mapMaskBlock.second.bits, record->key);
                 } else {
-                    MAP_BIT_SET(x2_mapSecondHideMask.bits, record->key);
+                    MAP_BIT_SET(x2_mapMaskBlock.second.bits, record->key);
                 }
                 if (record->flags & 0x1000) {
-                    MAP_BIT_CLEAR(x2_mapSecondPartMask, record->key);
+                    MAP_BIT_CLEAR(x2_mapMaskBlock.part, record->key);
                 } else {
-                    MAP_BIT_SET(x2_mapSecondPartMask, record->key);
+                    MAP_BIT_SET(x2_mapMaskBlock.part, record->key);
                 }
             }
             if (!(x2_gameWork.control & GAME_PAUSE_MAP_OBJECTS)) {
@@ -749,7 +969,7 @@ int x2_DispMapObject(void) {
             if (record->type != -1) {
                 header = x2_nmlPacketSetAttributeAlloc16N(8);
                 data = x2_mapObjectResources[MAP_MODEL_SLOT(record->type)];
-                source = (MapModelHeader *)((u8 *)data + data->headerOffset);
+                source = (MapModelHeader *)((u8 *)data + data->entryMatrixOffset);
                 if (record->moveTicks != -1) {
                     x2_Get_MiddlePoint(&record->turnFrom, &record->turnTo, record->moveTicks, record->moveDuration,
                                     &record->tilt);
@@ -758,11 +978,17 @@ int x2_DispMapObject(void) {
                     }
                 }
                 if (record->flags & MAP_OBJ_SHOWN) {
+                    Matrix4 shown;
+                    float tilt;
+
+                    mapObjectDrawnNote(j);
+                    /* PORT: the model at the part of the logic frame that the picture shows. */
+                    x2_mapObjectStepFormAt(j, x2_StepShown, shown, &tilt);
                     *header = *source;
                     x2_xglMatrixStackLoad(header->matrices[1].rows);
-                    x2_xglMatrixStackRotX(record->tilt.x);
+                    x2_xglMatrixStackRotX(tilt);
                     x2_xglMatrixStackSave(header->matrices[1].rows);
-                    x2_nmlModelSetDrawMatrix(record->transform->matrix);
+                    x2_nmlModelSetDrawMatrix(shown);
                     x2_pxySetPartMatrices(header->matrices);
                     x2_nmlModelSetTexProreal();
                     x2_nmlModelSetTexture(x2_mapObjectResources[MAP_MODEL_SLOT(record->type) + 1]);
@@ -797,9 +1023,9 @@ int x2_DispMapObject(void) {
             break;
         case MAP_KIND_FLAG:
             if (record->flags & MAP_OBJ_SHOWN) {
-                MAP_BIT_CLEAR(x2_mapMainHideMask.bits, record->key);
+                MAP_BIT_CLEAR(x2_mapMaskBlock.main.bits, record->key);
             } else {
-                MAP_BIT_SET(x2_mapMainHideMask.bits, record->key);
+                MAP_BIT_SET(x2_mapMaskBlock.main.bits, record->key);
             }
             break;
         case MAP_KIND_EFFECT: x2_mapObjectUpdateEffectTransform(record); break;
@@ -866,26 +1092,26 @@ int x2_DispMapObject(void) {
                 markers[0] = record->handles[1];
                 markers[1] = record->handles[2];
                 if (record->flags & 0x80000) {
-                    markers[1]->shown = 0;
-                    markers[0]->shown = 0;
+                    markers[1]->gate = 0;
+                    markers[0]->gate = 0;
                 } else {
                     if (record->state == 1) {
-                        markers[0]->shown = 1;
-                        markers[1]->shown = 0;
-                        markers[0]->position.vector.x = record->position.x + record->focusOffset.x;
-                        markers[0]->position.vector.y =
+                        markers[0]->gate = 1;
+                        markers[1]->gate = 0;
+                        markers[0]->position.x = record->position.x + record->focusOffset.x;
+                        markers[0]->position.y =
                             record->position.y + record->focusOffset.y + record->extent.y * 0.5f;
-                        markers[0]->position.vector.z = record->position.z + record->focusOffset.z;
-                        markers[0]->scale.vector.x = markers[0]->scale.vector.y = markers[0]->scale.vector.z =
+                        markers[0]->position.z = record->position.z + record->focusOffset.z;
+                        markers[0]->scale.x = markers[0]->scale.y = markers[0]->scale.z =
                             x2_uwamonoRecords[x2_uwamonoCurrentIndex].form;
                     } else {
-                        markers[0]->shown = 0;
-                        markers[1]->shown = 1;
-                        markers[1]->position.vector.x = record->position.x + record->focusOffset.x;
-                        markers[1]->position.vector.y =
+                        markers[0]->gate = 0;
+                        markers[1]->gate = 1;
+                        markers[1]->position.x = record->position.x + record->focusOffset.x;
+                        markers[1]->position.y =
                             record->position.y + record->focusOffset.y + record->extent.y * 0.5f;
-                        markers[1]->position.vector.z = record->position.z + record->focusOffset.z;
-                        markers[1]->scale.vector.x = markers[1]->scale.vector.y = markers[1]->scale.vector.z =
+                        markers[1]->position.z = record->position.z + record->focusOffset.z;
+                        markers[1]->scale.x = markers[1]->scale.y = markers[1]->scale.z =
                             x2_uwamonoRecords[x2_uwamonoCurrentIndex].form;
                     }
                     markers[0]->flags |= 4;
@@ -913,11 +1139,97 @@ int x2_DispMapObject(void) {
     return 1;
 }
 
+/*
+ * PORT: the draws of DispMapObject alone, for a draw run between two logic frames
+ * (x2_StepDrawRun): the models that the logic frame drew, with the transforms and tilts that it
+ * left, and the backdrop while the map loads. Nothing moves, no timer runs and no effect starts.
+ * The actors of the records are drawn with the others (x2_XenoActorDisp). The models are drawn
+ * with the cameras that the logic frame's draws saw: the field camera moves after them.
+ */
+void x2_DispMapObjectDraw(void) {
+    UwamonoRecord *record;
+    MapModelHeader *header;
+    MapModelHeader *source;
+    PxyHeader *data;
+    MainActive *active;
+    int j;
+
+    if (x2_mapTextureData == 0 || x2_mainObject == 0) {
+        active = x2_gameLinks.active;
+        if (active != 0 && active->pending != 0) {
+            x2_mapBackdropDraw(active);
+        }
+        return;
+    }
+    x2_xglStudioDrawnCamerasSwap();
+    for (j = 0; j < mapObjectDrawnCount; j++) {
+        record = &x2_uwamonoRecords[mapObjectDrawn[j].index];
+        if (record->type != -1) {
+            Matrix4 shown;
+            float tilt;
+
+            x2_mapObjectStepFormAt(mapObjectDrawn[j].index, x2_StepShown, shown, &tilt);
+            header = x2_nmlPacketSetAttributeAlloc16N(8);
+            data = x2_mapObjectResources[MAP_MODEL_SLOT(record->type)];
+            source = (MapModelHeader *)((u8 *)data + data->entryMatrixOffset);
+            *header = *source;
+            x2_xglMatrixStackLoad(header->matrices[1].rows);
+            x2_xglMatrixStackRotX(tilt);
+            x2_xglMatrixStackSave(header->matrices[1].rows);
+            x2_nmlModelSetDrawMatrix(shown);
+            x2_pxySetPartMatrices(header->matrices);
+            x2_nmlModelSetTexProreal();
+            x2_nmlModelSetTexture(x2_mapObjectResources[MAP_MODEL_SLOT(record->type) + 1]);
+            x2_pxySubmitModel(x2_mapObjectResources[MAP_MODEL_SLOT(record->type)]);
+        }
+    }
+    x2_xglStudioDrawnCamerasSwap();
+}
+
+/* PORT: the masks, the colour and the fog that the logic frame's draw of the map used, for the
+ * draw runs between two logic frames (x2_StepDrawRun): what the logic frame changed after its
+ * draw shows from the next logic frame on. */
+static MapMaskBlock mapDrawnMasks;
+static Vector4 mapDrawnColor;
+static DoublewordAlignedVector4 mapDrawnFogDist;
+static Vector4 mapDrawnFogColor;
+
+static void mapObjectsDrawBody(void);
+
 void x2_mapObjectsDraw(void) {
+    MapMaskBlock masks;
+    Vector4 color;
+    DoublewordAlignedVector4 fogDist;
+    Vector4 fogColor;
+
+    if (!x2_StepDrawRun) {
+        mapDrawnMasks = x2_mapMaskBlock;
+        mapDrawnColor = x2_gameWork.mapColor;
+        mapDrawnFogDist = x2_gameWork.fogDist;
+        mapDrawnFogColor = x2_gameWork.fogColor;
+        mapObjectsDrawBody();
+        return;
+    }
+    masks = x2_mapMaskBlock;
+    color = x2_gameWork.mapColor;
+    fogDist = x2_gameWork.fogDist;
+    fogColor = x2_gameWork.fogColor;
+    x2_mapMaskBlock = mapDrawnMasks;
+    x2_gameWork.mapColor = mapDrawnColor;
+    x2_gameWork.fogDist = mapDrawnFogDist;
+    x2_gameWork.fogColor = mapDrawnFogColor;
+    mapObjectsDrawBody();
+    x2_mapMaskBlock = masks;
+    x2_gameWork.mapColor = color;
+    x2_gameWork.fogDist = fogDist;
+    x2_gameWork.fogColor = fogColor;
+}
+
+static void mapObjectsDrawBody(void) {
     if (x2_mainObject == 0) {
         return;
     }
-    if (x2_gameWork.active != 0 && x2_gameWork.active->pending != 0) {
+    if (x2_gameLinks.active != 0 && x2_gameLinks.active->pending != 0) {
         return;
     }
     if (x2_gameWork.nextMap != -1) {
@@ -927,46 +1239,21 @@ void x2_mapObjectsDraw(void) {
         x2_nmlModelSetFogDist(x2_gameWork.fogDist.x, x2_gameWork.fogDist.y, x2_gameWork.fogDist.z, x2_gameWork.fogDist.w);
         x2_nmlModelSetFogCol(&x2_gameWork.fogColor);
     }
-    x2_pxySetHideMask(&x2_mapMainHideMask);
+    x2_pxySetHideMask(&x2_mapMaskBlock.main);
     if (x2_mapTextureData != 0) {
-        x2_nmlModelSetTexture((TxyBlock *)x2_mapTextureData); /* mapTextureData is an int holding the txy block address */
+        x2_nmlModelSetTexture((TxyBlock *)x2_mapTextureData);
     }
     x2_pxySetColorScale(&x2_gameWork.mapColor);
     x2_pxySubmitModel(x2_mainObject);
     if (x2_mainObject->subPackOffset != 0 && x2_mapObjectTable != 0) {
         x2_nmlModelSetParent(x2_mainObject);
-        x2_pxySetHideMask(&x2_mapSecondHideMask);
-        x2_pxySetSecondPartMask(x2_mapSecondPartMask);
-        x2_nmlModelSetTexture((TxyBlock *)x2_mapTextureData); /* mapTextureData is an int holding the txy block address */
+        x2_pxySetHideMask(&x2_mapMaskBlock.second);
+        x2_pxySetSecondPartMask(x2_mapMaskBlock.part);
+        x2_nmlModelSetTexture((TxyBlock *)x2_mapTextureData);
         x2_pxySetColorScale(&x2_gameWork.mapColor);
         x2_pxySubmitModel(x2_mapObjectTable);
     }
 }
-
-StripPacket x2_mapBackdropStripPacket[1] = {
-    {
-        .unmodeled_00 = {0,   0,  0,  0,  0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 80, 1,  128, 0, 0, 0, 64, 139, 128,
-                         238, 22, 83, 83, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  63, 0,   0, 0, 0, 0,  0,   0},
-        .tag = 329737LL,
-        .unmodeled_38 = {71, 0, 0, 0, 0,   0, 0, 0, 0,   56, 4, 40, 6,   0, 0, 0, 6,   0, 0, 0,
-                         0,  0, 0, 0, 128, 0, 0, 0, 128, 0,  0, 0,  128, 0, 0, 0, 128, 0, 0, 0},
-        .topY = 0,
-        .unmodeled_64 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 111, 0, 0},
-        .topV = 29175,
-        .topU = 0,
-        .unmodeled_7c = {0, 0, 0, 0},
-        .bottomY = 8192,
-        .unmodeled_84 = {0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 143, 0, 0},
-        .bottomV = 36343,
-        .bottomU = 0,
-    },
-};
-
-u8 x2_mapBackdropImagePacket[112] = {0,  0,  0, 0,  0, 0,   0, 0, 0, 0, 0,  0, 6, 0, 0,  81, 4, 0,  0, 0,  0, 0, 0,
-                                  16, 14, 0, 0,  0, 0,   0, 0, 0, 0, 0,  0, 0, 0, 56, 16, 0, 80, 0, 0,  0, 0, 0,
-                                  0,  0,  0, 0,  0, 0,   0, 0, 0, 0, 81, 0, 0, 0, 0,  0,  0, 0,  0, 4,  0, 0, 112,
-                                  0,  0,  0, 82, 0, 0,   0, 0, 0, 0, 0,  0, 0, 0, 0,  0,  0, 0,  0, 83, 0, 0, 0,
-                                  0,  0,  0, 0,  0, 112, 0, 0, 0, 0, 0,  8, 0, 0, 0,  0,  0, 0,  0, 0};
 
 Vector4 x2_mapBackdropOriginVector = {0.0f, 0.0f, 0.0f, 1.0f};
 
@@ -978,9 +1265,5 @@ int x2_uwamonoSquareWaitCount = -1;
 void *x2_mapObjectResources[MAP_RESOURCE_COUNT] = {0};
 
 /* The data that follows the table up to 0x2B7CF0 (.data, address order). The names and types are those of the
- * files that read them; this file reads only mapSecondPartMask. */
-MapBits x2_mapMainHideMask = {{0}};
-
-MapBits x2_mapSecondHideMask = {{0}};
-
-int x2_mapSecondPartMask[10] = {0};
+ * files that read them; this file reads only the second part mask. */
+MapMaskBlock x2_mapMaskBlock = {0};

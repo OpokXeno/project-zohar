@@ -11,6 +11,7 @@ static ZmemScope *scope;
 static ZmemLinear *frames[2];
 static size_t used[2];
 static int current;
+static unsigned int serial;
 
 static ZmemLinear *frame_memory(void) {
     if (!scope) {
@@ -46,6 +47,7 @@ void *x2_nml_frame_copy(const void *data, size_t size) {
 }
 
 void x2_nml_frame_flip(void) {
+    serial++;
     current ^= 1;
     if (frames[current])
         zmem_linear_reset(frames[current], 0);
@@ -54,4 +56,8 @@ void x2_nml_frame_flip(void) {
 
 size_t x2_nml_frame_used(void) {
     return used[current];
+}
+
+unsigned int x2_nml_frame_serial(void) {
+    return serial;
 }

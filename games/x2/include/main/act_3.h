@@ -3,9 +3,11 @@
 
 #include "shared.h"
 
-/* Functions of src/main/act_3.c that other files call. ACT_DrawShadow is not declared here: it takes the actor as
- * act_3.c's own ActShadowActor layout view of XenoActor (see there), so its one caller (xenoActor.c) declares it. */
+/* Functions of src/main/act_3.c that other files call. */
+struct XenoActor;
 void x2_ACT_DrawShadowBegin(void);
 void x2_ACT_DrawShadowEnd(void);
+/* Draws the actor's shadow of the kind its shadowType selects. */
+void x2_ACT_DrawShadow(struct XenoActor *actor);
 
 #endif /* INCLUDE_MAIN_ACT_3_H */

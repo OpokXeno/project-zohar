@@ -36,19 +36,10 @@
 #include "main/game_movie.h"
 #include "main/se_bank_load.h"
 #include "main/vibration.h"
+#include "x2_text.h"
 
 /* A bit of gameWork.control; game_camera.h cannot be included here, its record types clash with this file's. */
 #define CONTROL_SCRIPTED 0x8000 /* include/main/game_data.h */
-
-/* uwamonoCreateRecord stores the motion halfword of an actor record with alias set 0 (a one-member union), which orders
- * it behind the position stores before it. UwamonoRecord.motion is a plain member, so this one site reaches it through
- * a view of the record. */
-typedef struct ObjxRecordView {
-    unsigned char unmodeled_000[0x33C];
-    union {
-        short value;
-    } formSet; /* +0x33C */
-} ObjxRecordView;
 
 /* Native "setNumber": key, [kind], [entry], [fourth], [fifth]: creates the record of key (an omitted
  * kind releases the record instead). A string entry names a table entry, or an effect for MAP_KIND_EFFECT. */
@@ -101,7 +92,7 @@ int x2_uwamonoCreateRecord(int key, int kind, int entry, int fourth, int fifth) 
     EsAccessoryRecord *item;
     TextRecord8 *record8;
     int *res = 0;
-    int *resources;
+    CdFileSetHeader *resources;
     int index;
     int row = -1;
     int set;
@@ -148,17 +139,17 @@ int x2_uwamonoCreateRecord(int key, int kind, int entry, int fourth, int fifth) 
     case MAP_KIND_ACTOR_STATIC:
     case MAP_KIND_PART:
         x2_GameResLoadID(entry, (void **)&res, 0, 0);
-        resources = res;
+        resources = (CdFileSetHeader *)res;
         actor = x2_XenoActorAlloc();
         record->body.actor = actor;
-        actor->rsrc[XAct_Rsrc_MDL] = resources[0];
-        actor->rsrc[XAct_Rsrc_TEX] = resources[1];
-        actor->rsrc[XAct_Rsrc_XHR] = resources[2];
-        actor->rsrc[XAct_Rsrc_XAP] = resources[4];
-        actor->rsrc[XAct_Rsrc_EntryTableC] = resources[3];
+        actor->rsrc[XAct_Rsrc_MDL] = resources->pxy;
+        actor->rsrc[XAct_Rsrc_TEX] = resources->txy;
+        actor->rsrc[XAct_Rsrc_XHR] = resources->xhr;
+        actor->rsrc[XAct_Rsrc_XAP] = resources->xap;
+        actor->rsrc[XAct_Rsrc_EntryTableC] = resources->epf;
         while (x2_GameResLoadID(0x30041, (void **)&res, 0, 0) == -1) {
         }
-        actor->rsrc[XAct_Rsrc_SlotTableB] = (int)res;
+        actor->rsrc[XAct_Rsrc_SlotTableB] = res;
         x2_XenoActorAllocMatrices(actor);
         x2_XenoActorSetBlendFrames(actor, 0.0f);
         x2_XenoActorSetMode(actor, 0);
@@ -166,7 +157,7 @@ int x2_uwamonoCreateRecord(int key, int kind, int entry, int fourth, int fifth) 
         record->positionCoords[1] = actor->position.y;
         record->positionCoords[2] = actor->position.z;
         record->positionCoords[3] = actor->position.w;
-        ((ObjxRecordView *)record)->formSet.value = 1;
+        record->motion = 1;
         actor->kind = entry;
         actor->drawFlags |= 8;
         actor->moved = index;
@@ -444,12 +435,11 @@ extern int x2_padDebugCount;
 extern char x2_runtimeItemEmptyText[];
 extern char x2_itemPickupMessageBuffer[];
 
-/* runtimeItem writes its digits into this buffer, so the original type is a writable string literal; as a named const
- * array it stays in .rodata and `char *digits` keeps one qualifier warning (a plain char array moves to .data). */
+/* runtimeItem writes its digits into this buffer. */
 /* EUC-JP text "00" (two digits written in place) then the rest of the 32-byte buffer, zero-filled. */
 /* JP: を00個手に入れた！
  * EN: (after the item name) x00 obtained! */
-const char x2_itemObtainedCountText[32] = "\xa4\xf2\x30\x30\xb8\xc4\xbc\xea\xa4\xcb\xc6\xfe\xa4\xec\xa4\xbf\xa1\xaa";
+char x2_itemObtainedCountText[32] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ITEM_OBTAINED_COUNT_TEXT);
 
 int x2_runtimeItem(SbThread *thread) {
     int kind;
@@ -668,7 +658,10 @@ int x2_runtimeProgEffect(SbThread *call) {
     } else {
         lookupKey = x2_vmArgGet(call, 2);
         lookupIndex = x2_uwamonoFindIndexByShortKey((short)lookupKey);
-        x2_sefProgressEffect(x2_uwamonoRecords[lookupIndex].handles[0], (float)frames);
+        /* The key is the frame count, so it mostly finds no record. The original then read the handle from the record
+         * before the table: bytes of ladderSlots, which hold zero unless the map has ladders. No record gives the same
+         * zero handle here, which advances every effect. */
+        x2_sefProgressEffect(lookupIndex < 0 ? 0 : x2_uwamonoRecords[lookupIndex].handles[0], (float)frames);
     }
     return 1;
 }
@@ -1177,10 +1170,9 @@ int x2_adxPlay(void) {
     x2_soundSlotSetPause(0, 0);
     return 1;
 }
-extern unsigned char seDefaultVolume[];
 
 /* Native "se" (its name pointer is at 0x3e6f00).  Argument 1 is the voice; argument 2 the
-   volume, read from seDefaultVolume (the byte seVol writes) when absent; argument 3 the pan, 0x40 when
+   volume, read from soundCtrl.voice_level (the byte seVol writes) when absent; argument 3 the pan, 0x40 when
    absent.  A volume above 0 calls seVoiceStart with the same three values sePos uses;
    otherwise seVoiceStop is called with the voice. */
 int x2_runtimeSe(SbThread *call) {
@@ -1190,7 +1182,7 @@ int x2_runtimeSe(SbThread *call) {
 
     voice = x2_vmArgGet(call, 1);
     if (x2_vmArgTagIsZero(call, 2) != 0) {
-        volume = seDefaultVolume[0];
+        volume = x2_soundCtrl.voice_level;
     } else {
         volume = x2_vmArgGet(call, 2);
     }
@@ -1208,7 +1200,7 @@ int x2_runtimeSe(SbThread *call) {
 }
 
 int x2_seVol(SbThread *call) {
-    seDefaultVolume[0] = (unsigned char)x2_vmArgGet(call, 1);
+    x2_soundCtrl.voice_level = (unsigned char)x2_vmArgGet(call, 1);
     return 1;
 }
 
@@ -1367,3 +1359,9 @@ SbNativeMethod x2_runtimeNativeTable[35] = {{x2_runtimeNativeNameSetNumber, x2_r
                                          {x2_runtimeNativeNameVibration, x2_runtimeVibration},
                                          {x2_runtimeNativeNameSetMapColor, x2_setMapColor},
                                          {0, 0}};
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_itemObtainedCountText, X2_TEXT_MAIN_ITEM_OBTAINED_COUNT_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

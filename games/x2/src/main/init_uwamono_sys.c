@@ -10,9 +10,6 @@
 #include "main/init_uwamono_sys.h"
 
 #include "main/outer_product.h"
-/* Number of MapUnit[] slots (map_2.h's MapUnit table). */
-#define MAP_UNIT_COUNT 64
-
 /* MapUnitRecord.flags */
 enum {
     MAP_UNIT_NO_DRAW = 0x4,            /* the model is not drawn */
@@ -39,55 +36,13 @@ enum { UWAMONO_MODE_BOX = 1, UWAMONO_MODE_CIRCLE = 2 };
 /* Actors collide against a unit at 1.5 times their radius. */
 #define UWAMONO_RADIUS_SCALE 1.5f
 
-typedef struct UwamonoMapSlot UwamonoMapSlot;
-
-typedef struct UwamonoBoxBasis {
-    float x;
-    unsigned char unmodeled_04[4];
-    float z;
-} UwamonoBoxBasis;
-
-struct UwamonoMapSlot {
-    unsigned int flags;
-    void (*update)(void *);
-    void (*draw)(void *);
-    unsigned char unmodeled_0c[4];
-    AlignedVector4 position;
-    float rotationX, rotationY, rotationZ;
-    unsigned char unmodeled_2c[0x14];
-    Matrix4 localMatrix;
-    union {
-        struct UwamonoBoxBasis *basis;
-        Matrix4 *matrixView;
-    };
-    unsigned char unmodeled_84[0x1e];
-    unsigned char actionSub;
-    unsigned char linkedUnitIndex;
-    short serial;
-    unsigned char unmodeled_a6[0x0a];
-    AlignedVector4 dimensions;
-    unsigned char unmodeled_c0[0x28];
-    int effectCf[3];
-    unsigned char unmodeled_f4[0xac];
-    struct UwamonoMapCollisionState {
-        short kindIndex;
-        unsigned char unmodeled_02[2];
-        signed char signal;
-        unsigned char unmodeled_05[0x28];
-        signed char crossType;
-        signed char hideOverride;
-        unsigned char unmodeled_2f[0x131];
-    } state;
-};
-
-extern UwamonoMapSlot MapUnit[];
-extern const float mapUnitPosHitHeightScale;
-extern const float mapUnitPosHitBelowMargin;
-/* Box corner test of an actor against a unit: the box test decides, and a 2 result also needs the corner test. */ int
-x2_HitCheckBoxCorner(struct XenoActor *actor, UwamonoRecord *unit);
+/* Box corner test of an actor against a unit: the box test decides, and a 2 result also needs the corner test. */
+int x2_HitCheckBoxCorner(struct XenoActor *actor, UwamonoRecord *unit);
 unsigned int x2_HitCheckMapUnitPosAt(struct XenoActor *query, UwamonoRecord *record);
 int x2_HitCheckCorner(struct XenoActor *query, UwamonoRecord *record);
 void x2_CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out);
+int x2_NyuruCircle(struct XenoActor *actor, UwamonoRecord *other);
+int x2_CrossCheckMapUnitCircle(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out);
 
 /* Appends the move step (x, y) to the record's move table; returns 0 when the table is full. */
 int x2_uwamonoAddMoveStep(int index, float x, float y) {
@@ -148,14 +103,6 @@ int x2_HitCheckNyuru(struct XenoActor *record, UwamonoRecord *other);
 int x2_NyuruMatrix(struct XenoActor *record, UwamonoRecord *other, int skipSnap);
 
 /*
- * A saved pose copy. Its stores go through a union member (alias set 0), so
- * they stay ahead of the hit-list loads in the loop, as in the original.
- */
-typedef union UwamonoPoseSave {
-    AlignedVector4 vector;
-} UwamonoPoseSave;
-
-/*
  * Collects the kind-2 records that the actor hits (index list ended by -1), then
  * pushes the actor out of each of them, restoring its pose between the pushes.
  */
@@ -164,8 +111,8 @@ int x2_HitCheckMapUnitWithNyuru(struct XenoActor *actor) {
     int hitCount;
     int index;
     int slot;
-    UwamonoPoseSave savedPosition;
-    UwamonoPoseSave savedAnchor;
+    AlignedVector4 savedPosition;
+    AlignedVector4 savedAnchor;
 
     for (index = 0; index < 256; index++) {
         hits[index] = -1;
@@ -188,8 +135,8 @@ int x2_HitCheckMapUnitWithNyuru(struct XenoActor *actor) {
     for (slot = 0; hits[slot] != -1; slot++) {
         UwamonoRecord *other;
 
-        savedPosition.vector = actor->position;
-        savedAnchor.vector = actor->velocity;
+        savedPosition = actor->position;
+        savedAnchor = actor->velocity;
         other = &x2_uwamonoRecords[hits[slot]];
         switch (other->searchMode) {
         case UWAMONO_MODE_BOX: x2_NyuruMatrix(actor, other, 1); break;
@@ -198,8 +145,8 @@ int x2_HitCheckMapUnitWithNyuru(struct XenoActor *actor) {
         if (x2_HitCheckMapUnit(actor) == -1) {
             return 1;
         }
-        actor->position = savedPosition.vector;
-        actor->velocity = savedAnchor.vector;
+        actor->position = savedPosition;
+        actor->velocity = savedAnchor;
     }
     actor->position.x -= actor->velocity.x;
     actor->position.z -= actor->velocity.z;
@@ -370,7 +317,7 @@ int x2_HitCheckCorner(struct XenoActor *query, UwamonoRecord *record) {
     DoublewordAlignedVector4 extent;
     float (*transform)[4];
 
-    transform = (*(UwamonoPose **)&record->transform)->matrix;
+    transform = record->transform->matrix;
     position = record->position;
     extent = record->extent;
 
@@ -400,8 +347,6 @@ int x2_HitCheckCorner(struct XenoActor *query, UwamonoRecord *record) {
     }
     return 0;
 }
-
-int x2_NyuruCircle(struct XenoActor *record, UwamonoRecord *other);
 
 int x2_HitCheckNyuru(struct XenoActor *actor, UwamonoRecord *other) {
     DoublewordAlignedVector4 savedPosition;
@@ -504,8 +449,7 @@ int x2_NyuruMatrix(struct XenoActor *actor, UwamonoRecord *other, int skipSnap) 
 
     transform = other->transform->matrix;
     matrixCopy = other->transform->copy;
-    extent.words[0] = ((u64 *)&other->extent)[0];
-    extent.words[1] = ((u64 *)&other->extent)[1];
+    extent.vector = other->extent;
     actor->position.x -= actor->velocity.x;
     actor->position.z -= actor->velocity.z;
     dx = actor->position.x - other->position.x;
@@ -687,23 +631,26 @@ int x2_CrossPointUwamono(const Vector4 *origin, const Vector4 *target, float rad
     return 1;
 }
 
-int x2_CalcNearCrossPointCircle(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out);
-int x2_CalcNearCrossPointBox(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out);
+void x2_CalcNearCrossPointCircle(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out);
+void x2_CalcNearCrossPointBox(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out);
 
-/* Near-crossing calculation for one record, chosen by its mode: 1 = box, 2 = circle; any other mode returns 2. */
+/* Near-crossing calculation for one record, chosen by its mode: 1 = box, 2 = circle; any other mode returns 2. The two
+ * calculations return nothing (the original passed on whatever their last call left in the return register); no
+ * caller reads the result, and they return 0 here. */
 int x2_CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, UwamonoRecord *record, AlignedVector4 *third) {
     if (record->searchMode != UWAMONO_MODE_BOX) {
         if (record->searchMode == UWAMONO_MODE_CIRCLE) {
-            return x2_CalcNearCrossPointCircle(first, second, record, third);
+            x2_CalcNearCrossPointCircle(first, second, record, third);
+            return 0;
         }
         return 2;
     }
-    return x2_CalcNearCrossPointBox(first, second, record, third);
+    x2_CalcNearCrossPointBox(first, second, record, third);
+    return 0;
 }
 
-/* Declared without a prototype: CrossCheckMapUnitAt passes three arguments (a tail jump), the definition takes four. */
-
-int x2_CalcNearCrossPointCircle(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out) {
+/* The crossing point of the segment with a circle record (out.y = -1000 when there is none). */
+void x2_CalcNearCrossPointCircle(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out) {
     AlignedVector4 dir;
     AlignedVector4 normal;
     float length;
@@ -727,7 +674,7 @@ int x2_CalcNearCrossPointCircle(const Vector4 *origin, const Vector4 *target, Uw
     }
 }
 
-int x2_CalcNearCrossPointBox(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out) {
+void x2_CalcNearCrossPointBox(const Vector4 *origin, const Vector4 *target, UwamonoRecord *record, AlignedVector4 *out) {
     Vector4 corner[4];
     AlignedVector4 position;
     AlignedVector4 extent;
@@ -866,7 +813,8 @@ int x2_CrossCheckMapUnitAt(const AlignedVector4 *checkPosition, const AlignedVec
         if (record->searchMode != 2) {
             return 0;
         }
-        return x2_CrossCheckMapUnitCircle(checkPosition, exclude, record);
+        /* The original jumps to it with three arguments; the fourth (out) is not read by it. */
+        return x2_CrossCheckMapUnitCircle(checkPosition, exclude, record, 0);
     }
     return x2_CrossCheckMapUnitBox(checkPosition, exclude, record);
 }
@@ -922,8 +870,7 @@ int x2_CrossCheckMapUnitBox(const Vector4 *origin, const Vector4 *target, Uwamon
     DoublewordVector4 extent;
     float (*matrix)[4];
 
-    extent.words[1] = ((const u64 *)&record->extent)[1];
-    extent.words[0] = ((const u64 *)&record->extent)[0];
+    extent.vector = record->extent;
     extent.vector.z = extent.vector.z + x2_crossCheckBoxMargin;
     extent.vector.x = extent.vector.x + x2_crossCheckBoxMargin;
     position = record->position;
@@ -959,41 +906,12 @@ int x2_CrossCheckMapUnitBox(const Vector4 *origin, const Vector4 *target, Uwamon
     return x2_CheckCrossLine(origin, target, &corner[3], &corner[0]) != 0;
 }
 
-/*
- * The probe block of UnduCheck (CheckUwamonoHeight and AimMapUnitLookCheck pass one):
- * two cleared words, the attribute mask, a flag byte, the range, the ground height and
- * work words. The +0x28 word is set as a float by AimMapUnitLookCheck (zeroed28 is its int view).
- * Same 0x40 bytes as MapCollisionObject (undulate.h), which it views for AimMapUnitLookCheck only: the unions here are
- * scheduling levers (the stores of the mask and of the +0x28 word get alias set 0; with plain MapCollisionObject fields
- * the mask store is scheduled right after its computation and the template copy changes registers), so UnduCheck gets
- * the request through a cast to the type it views.
- */
-typedef struct UwamonoProbeRequest {
-    int clearedA; /* +0x00 */
-    int clearedB; /* +0x04 */
-    union {
-        unsigned short mask;
-        float maskBits;
-    }; /* +0x08 */
-    unsigned char unmodeled_0C[3];
-    unsigned char flag; /* +0x0F */
-    float range;        /* +0x10 */
-    unsigned char unmodeled_14[4];
-    int ground;               /* +0x18 */
-    unsigned int scratchWork; /* +0x1C */
-    unsigned char unmodeled_20[0x08];
-    union {
-        float word;
-        int zeroed28;
-    }; /* +0x28 */
-    unsigned char unmodeled_2C[0x14];
-} UwamonoProbeRequest;
-
-extern UwamonoProbeRequest x2_uwamonoProbeTemplate; /* game_camera.c defines it as a MapCollisionObject */
+/* The probe template of game_camera.c: the collision object AimMapUnitLookCheck starts its request from. */
+extern MapCollisionObject x2_uwamonoProbeTemplate;
 
 int x2_AimMapUnitLookCheck(UwamonoRecord *record) {
     struct XenoActor *object;
-    UwamonoProbeRequest request;
+    MapCollisionObject request;
     DoublewordAlignedVector4 position;
     Vector4 delta;
 
@@ -1007,11 +925,11 @@ int x2_AimMapUnitLookCheck(UwamonoRecord *record) {
     delta.y = record->position.y - object->position.y;
     delta.z = record->position.z - object->position.z;
     delta.w = 1.0f;
-    request.mask = (request.mask & 0xFFF8) | 0x803;
-    request.flag = 0;
-    request.word = 0.0f;
-    x2_UnduCheck(&position, 0, (MapCollisionObject *)&request);
-    if (x2_UnduCheck(&position, &delta, (MapCollisionObject *)&request) == -1000.0f) {
+    request.flags = (request.flags & 0xFFF8) | 0x803;
+    request.probeEnabled = 0;
+    request.radius = 0.0f;
+    x2_UnduCheck(&position, 0, &request);
+    if (x2_UnduCheck(&position, &delta, &request) == -1000.0f) {
         return 0;
     }
     if (__builtin_fabsf(position.x - record->position.x) < 0.01f &&
@@ -1034,6 +952,11 @@ void x2_uwamonoUpdateTransform(UwamonoRecord *record) {
             x2_CheckUwamonoHeight(record);
         }
         transform = record->transform;
+        /* A record that was reset and not placed again has no table row. The original wrote the
+         * three values at the bottom of the memory, where nothing reads them. */
+        if (transform == 0) {
+            return;
+        }
         transform->matrix[3][0] = record->position.x;
         transform->matrix[3][1] = record->position.y;
         transform->matrix[3][2] = record->position.z;
@@ -1069,7 +992,7 @@ void x2_CheckUwamonoHeight(UwamonoRecord *record) {
         record->position.y = newY;
         if (newY < groundY) {
             record->position.y = groundY + 0.001f;
-            if ((*(unsigned long long *)&record->flags & 0x10000010ULL) == 0) {
+            if ((record->flags & 0x10000010) == 0) {
                 record->velocity.y = -velocity / x2_gameWork.bounceDivisor;
             } else {
                 record->velocity.y = 0.0f;
@@ -1082,7 +1005,7 @@ void x2_CheckUwamonoHeight(UwamonoRecord *record) {
             hitIndex = x2_HitCheckUwamono(record);
             if (hitIndex != -1) {
                 record->position.y = x2_uwamonoRecords[hitIndex].position.y + x2_uwamonoRecords[hitIndex].extent.y + 0.001f;
-                if ((*(unsigned long long *)&record->flags & 0x10000010ULL) == 0) {
+                if ((record->flags & 0x10000010) == 0) {
                     record->velocity.y = -record->velocity.y / x2_gameWork.bounceDivisor;
                 } else {
                     record->velocity.y = 0.0f;

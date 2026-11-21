@@ -1,6 +1,7 @@
 #ifndef INCLUDE_MAIN_GAME_DATA_H
 #define INCLUDE_MAIN_GAME_DATA_H
 
+#include <stdint.h>
 #include "shared.h"
 #include "main/pxy_packet_state.h"
 #include "main/cur_matrix_asm.h"
@@ -31,7 +32,8 @@ typedef struct CameraSlot {
 /* A camera range block (0x70 bytes): the anchor, the range mode and the staged vectors. The camera
  * records (cameraCfSlots) keep one each; the current camera is the one at gameWork+0x180. */
 typedef struct CameraRange {
-    int anchorIndex;      /* +0x00: -1 when no anchor */
+    int anchorIndex;      /* +0x00: -1 when no anchor; below 4096 an index of uwamonoRecords, else the reference number
+                             of the anchor actor (x2_sb_ref.h; the original kept the actor's address) */
     short anchorSubIndex; /* +0x04: -1 when no anchor */
     unsigned char unmodeled_0006[0x2];
     unsigned char lockX;     /* +0x08 */
@@ -112,22 +114,22 @@ typedef struct MapBits {
     unsigned int bits[8];
 } MapBits;
 
-/* The resource record gameWork.active points at, handed to mapResourceLoadCallback. */
+/* The resource record gameWork.active points at, handed to mapResourceLoadCallback: the block header of a map file
+ * set. Its first members are the file addresses of CdFileSetHeader (res_get_path.h) in the same order, the map's
+ * state follows; it all lies within the block header (GAME_RES_NAME_HEADER_SIZE bytes). The original also kept the
+ * JPEG stream (+0x20) and the projected backdrop origin (+0x30) here; they are locals of their only reader now. */
 typedef struct MainActive {
-    PxyHeader *object; /* +0x00 */
-    int jpegData;      /* +0x04 */
-    unsigned char unmodeled_08[0x04];
-    struct MapFixupBlock *block; /* +0x0C: the collision block mapLoadBlock registers */
-    unsigned char *imageHead;    /* +0x10 */
-    int imageOffset;             /* +0x14 */
-    unsigned char unmodeled_18[0x08];
-    int *jpegStream;        /* +0x20 */
-    unsigned char *pending; /* +0x24: decoded texture */
-    short offsetY;          /* +0x28 */
-    short offsetX;          /* +0x2A */
-    unsigned short height;  /* +0x2C */
-    unsigned short width;   /* +0x2E */
-    ScreenVector4 view;     /* +0x30: the backdrop origin projected by mapBackdropDraw (x is the row, y the column) */
+    PxyHeader *object;           /* CdFileSetHeader.pxy */
+    void *jpegData;              /* CdFileSetHeader.txy: a texture block, or a JPEG stream of the map image */
+    char *xhr;                   /* CdFileSetHeader.xhr */
+    struct MapFixupBlock *block; /* CdFileSetHeader.epf (the .id file): the collision block mapLoadBlock registers */
+    unsigned char *imageHead;    /* CdFileSetHeader.xap (the .bin script image) */
+    int imageOffset;             /* CdFileSetHeader.xapBytes */
+    unsigned char *pending;      /* decoded texture */
+    short offsetY;
+    short offsetX;
+    unsigned short height;
+    unsigned short width;
 } MainActive;
 
 struct SbImageHeader;
@@ -138,7 +140,7 @@ struct SbImageHeader;
  * one of them with alias set 0 (after the stores before it) reads it through a local one-member union
  * view. */
 typedef struct GameWork {
-    unsigned char *workEnd; /* +0x00: WorkEnd, saved when the field loop starts */
+    int unused_0000;        /* +0x00: the original kept WorkEnd here (x2_gameLinks.workEnd) */
     unsigned char unmodeled_0004[0x2];
     unsigned short loadStage; /* +0x06: 1 once the save is read, 2 once the party models are loaded */
     int control;              /* +0x08: CONTROL_* bits */
@@ -154,12 +156,11 @@ typedef struct GameWork {
     unsigned char unmodeled_0024[0x1];
     unsigned char elevatorMask; /* +0x25: the copy of elvActiveMask (elevator.c) saved with the scene */
     unsigned char unmodeled_0026[0x2];
-    MainActive *active;             /* +0x28: the resource record being loaded */
-    unsigned char *resBuffer;       /* +0x2C: GameResBufferAlloc result, the loaded image */
+    int unused_0028[2];             /* +0x28: the original kept two addresses here (x2_gameLinks.active, resBuffer) */
     GameWorkSlope slopes[8];        /* +0x30: the elevator slope table */
     int mapLoaded;                  /* +0xB0 */
     int keepOffMask;                /* +0xB4: bit n set when elvKeepOffFlags[n] is */
-    struct SbImageHeader *imageEnd; /* +0xB8: the SBL library image behind the loaded script image */
+    int unused_00B8;                /* +0xB8: the original kept an address here (x2_gameLinks.imageEnd) */
     unsigned char unmodeled_00BC[0x4];
     union {
         Vector4 mapColor;
@@ -193,7 +194,7 @@ typedef struct GameWork {
     int vibrationFramesLeft;      /* +0x338: steps left in the fade */
     int vibrationFramesTotal;     /* +0x33C: steps the fade was started with */
     unsigned char unmodeled_0340[0x4];
-    void *releaseHandle;              /* +0x344: effect handle deleted when a battle ends (game_data.c) */
+    int unused_0344;                  /* +0x344: the original kept an address here (x2_gameLinks.releaseHandle) */
     DoublewordAlignedVector4 fogDist; /* +0x348: setFog near, far, min, max */
     unsigned char unmodeled_0358[0x8];
     Vector4 fogColor;         /* +0x360: setFog color */
@@ -233,12 +234,27 @@ typedef struct GameWork {
 
 extern GameWork x2_gameWork;
 
+/* The addresses that the original kept inside gameWork. gameWork is copied whole into the save image, whose bytes
+ * are the same on every machine, so what points into memory lives here; a load sets these again as the original's
+ * code did after it read a save. */
+typedef struct GameLinks {
+    unsigned char *workEnd;         /* WorkEnd, saved when the field loop starts */
+    MainActive *active;             /* the resource record being loaded */
+    unsigned char *resBuffer;       /* GameResBufferAlloc result, the loaded image */
+    struct SbImageHeader *imageEnd; /* the SBL library image behind the loaded script image */
+    void *releaseHandle;            /* effect handle deleted when a battle ends (game_data.c) */
+} GameLinks;
+
+extern GameLinks x2_gameLinks;
+
 void x2_Game_Data_Push(void);
 void x2_Game_Data_Pop(void);
 void x2_uwamonoLoadCurrent(void);
 void x2_uwamonoStoreCurrent(void);
 /* The field loop; title.c returns its address as the next overlay entry. */
 void x2_Game(void);
+/* PORT: the field's draws of its logic frame so far, again (x2_xglSleepFinish). */
+void x2_GameFieldDrawAgain(void);
 
 /* A 16-byte row of the pose table at uwamonoEntries: a pose with its angle and its key. */
 typedef struct UwamonoEntry {
@@ -254,7 +270,7 @@ extern UwamonoEntry *x2_uwamonoEntries;
 /* The loaded map: the object block, its texture data, the model pack (read for its entry matrices) and the map group
  * (UnduDataGetHeader 0x300) whose recordCount is the row count of uwamonoEntries. */
 extern PxyHeader *x2_mainObject;
-extern int x2_mapTextureData;
+extern void *x2_mapTextureData;
 extern PxyHeader *x2_mapObjectTable;
 extern struct MapFixupEntry *x2_uwamonoEntryCountPtr;
 

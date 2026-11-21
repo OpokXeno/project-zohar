@@ -20,18 +20,18 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_jpeg.h"
 #include "main/fade_ctrl.h"
-#include "main/xgl_packet.h"
-#include "main/pxy_packet_state.h"
 #include "main/xgl_cd_arena.h"
 #include "main/save_party_init.h"
+#include "main/res_get_path.h"
+#include "x2_text.h"
+#include "x2_draw.h"
+#include "x2_frame.h"
+#include "x2_picture.h"
+#include "main/render_sprite.h"
 
 /* Text strings of the save and config screens, in address order (read by the draw helpers below). */
 const char x2_saveProgressStyleText[56] = "$init;$bg0;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;";
-const char x2_saveProgressSavingText[16] = "Saving...";
-const char x2_saveSelectTitleText[16] = "  Select";
-const char x2_saveScreenStyleText[64] = "$init;$bg2;$shadow+1,+3,000000;$zoom12;$han1;$prop1;$colc0c0c0;";
 const char x2_saveOptionZoomText[16] = "$zoom12,13;";
-const char x2_saveSlotDetailDimColorText[40] = "$col407080;$bg3;$shadow+1,+1,000000;";
 const char x2_saveSlotDetailColorText[16] = "$colc0c0c0;";
 
 /* xglMcRequest commands (its second argument), numbered as in src/main/xgl_mc_request.c. */
@@ -86,6 +86,34 @@ enum {
 extern int x2_saveProgressFrame;
 extern int x2_saveProgressTotal;
 
+/* The progress bar: depth test always passing, no alpha test, depth not written; a sprite without texture of colour
+ * (0, 0, 0, 0x30) mixed normally ((Cs - Cd) * As + Cd) from (0x7AA0, 0x8510) to (0x8560, 0x8580) (the shade behind
+ * the bar), then one without blending of colour (0xAA, 0xFF, 0xFF, 0xC0) from (0x7AB0, 0x8520) to (barRight,
+ * 0x8570) (the bar); depth 0, coordinates in sixteenths of a pixel with the drawing origin. */
+static void save_progress_emit_bar(int barRight) {
+    ZrState state;
+    X2DrawVertex corners[2];
+
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x2_draw_depth_write(&state, 0);
+    x2_draw_blend(&state, 0, 1, 0, 1, 0);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X2_DRAW_X(0x7AA0);
+    corners[0].y = X2_DRAW_Y(0x8510);
+    corners[1].x = X2_DRAW_X(0x8560);
+    corners[1].y = X2_DRAW_Y(0x8580);
+    corners[0].rgba = corners[1].rgba = 0x30000000u;
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, 0, 0);
+    x2_draw_blend(&state, 0, 0, 0, 0, 0);
+    corners[0].x = X2_DRAW_X(0x7AB0);
+    corners[0].y = X2_DRAW_Y(0x8520);
+    corners[1].x = X2_DRAW_X(barRight);
+    corners[1].y = X2_DRAW_Y(0x8570);
+    corners[0].rgba = corners[1].rgba = 0xC0FFFFAAu;
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, 0, 0);
+}
+
 void x2_saveProgressDraw(void) {
     int barValue;
     int progressLimit;
@@ -96,24 +124,13 @@ void x2_saveProgressDraw(void) {
         x2_menuDrawCellSized(354, 181, 300, 150, 17, 1);
         barValue = x2_saveProgressFrame * 5;
         barValue += barValue * 16;
-        x2_nmlPacketGsInit();
-        x2_packet_gs_entry64(71, 0x30000ULL);
-        x2_packet_gs_entry64(66, 0x8000000044ULL);
         barValue <<= 1;
-        x2_packet_gs_entry64(1, 0x3f80000030000000ULL);
         barValue >>= 9;
-        x2_packet_gs_entry64(0, 70);
         barValue <<= 4;
-        x2_packet_gs_entry64(5, 0x85107aa0ULL);
         barValue += 31408;
-        x2_packet_gs_entry64(5, 0x85808560ULL);
-        x2_packet_gs_entry64(1, 0x3f800000c0ffffaaULL);
-        x2_packet_gs_entry64(0, 6);
-        x2_packet_gs_entry64(5, 0x85207ab0ULL);
-        x2_packet_gs_entry64(5, (unsigned long long)barValue | 0x85700000ULL);
-        x2_xglDirectQueueSubmitRef();
+        save_progress_emit_bar(barValue);
         x2_xglFontPrint(0, 0, 0xfffff0, x2_saveProgressStyleText);
-        x2_xglFontPrint(234, 278, 0xfffff0, x2_saveProgressSavingText);
+        x2_xglFontPrint(234, 278, 0xfffff0, x2_text(X2_TEXT_MAIN_SAVE_PROGRESS_SAVING_TEXT));
         progressLimit = x2_saveProgressTotal - 64;
         if (x2_saveProgressFrame < x2_saveProgressTotal) {
             x2_saveProgressFrame++;
@@ -126,10 +143,11 @@ void x2_saveProgressDraw(void) {
 
 #include "shared.h"
 
+/* One record of saveSlotTable: the decoded thumbnail (88 x 77 RGBA pixels, rows rounded up to the decoder's
+ * units), the slot state and the details shown in the slot list. */
+#define SAVE_SLOT_THUMBNAIL_BYTES 0x7900
 typedef struct SaveSlot {
-    int active; /* offset 0: the decoded thumbnail. saveSlotsDeactivateAll and saveSlotsActivateAll write the
-                 * state field of the records through this offset (see there). */
-    unsigned char unmodeled_04[0x7900 - 0x04];
+    unsigned char thumbnail[SAVE_SLOT_THUMBNAIL_BYTES];
     int state;
     unsigned char member_id;
     unsigned char level;
@@ -155,9 +173,12 @@ enum {
 
 /* The save slots on the card: the table saveSlotTable holds this many records. */
 #define SAVE_SLOT_COUNT 20
+/* The bytes allocated for saveSlotTable: the original allocated 0x280 bytes beyond the 20 records. */
+#define SAVE_SLOT_TABLE_BYTES (SAVE_SLOT_COUNT * sizeof(SaveSlot) + 0x280)
 
 /* Small statics of the save screen in .sbss, in layout order (the object's .sbss order is this file order). */
-static unsigned char *saveSlotRows;
+/* The eased position tracks of the 20 slot rows (SAVE_SLOT_TRACK). */
+static struct FontTrack *saveSlotRows;
 static short mcPortResult[4];
 static unsigned char *saveScanBuffer;
 static unsigned char *cardDataBuffer;
@@ -174,27 +195,33 @@ static unsigned char configOldDataKind;
 static unsigned char configFadeStep;
 static signed short configCardNoticeResults[2];
 
-/* The loop starts at table + 0x97660 and steps back one record per pass, so record->active is the field at
- * offset 0x7900 (state) of records 19 down to 0. */
+/* Stores the status word of xglMcMain in mcPortResult: port 0's status halfword (the low one) in mcPortResult[0], port
+ * 1's in mcPortResult[1]. */
+static void save_mc_status_store(int status) {
+    mcPortResult[0] = (short)status;
+    mcPortResult[1] = (short)((unsigned int)status >> 16);
+}
+
+/* Writes SAVE_SLOT_NONE to the state of records 19 down to 0. */
 void x2_saveSlotsDeactivateAll(void) {
     SaveSlot *record;
     int index;
 
-    record = (SaveSlot *)((unsigned char *)saveSlotTable + 0x97660);
+    record = &saveSlotTable[SAVE_SLOT_COUNT - 1];
     for (index = 0; index < 20; index++) {
-        record->active = 0;
+        record->state = SAVE_SLOT_NONE;
         record--;
     }
 }
 
-/* The same walk as saveSlotsDeactivateAll: it writes SAVE_SLOT_PENDING to the state field of each record. */
+/* The same walk as saveSlotsDeactivateAll: it writes SAVE_SLOT_PENDING to the state of each record. */
 void x2_saveSlotsActivateAll(void) {
     SaveSlot *record;
     int index;
 
-    record = (SaveSlot *)((unsigned char *)saveSlotTable + 0x97660);
+    record = &saveSlotTable[SAVE_SLOT_COUNT - 1];
     for (index = 0; index < 20; index++) {
-        record->active = 1;
+        record->state = SAVE_SLOT_PENDING;
         record--;
     }
 }
@@ -435,9 +462,9 @@ void x2_saveOptionItemDraw(SaveItem *item, int origin_x, int origin_y) {
     if (anim_step != 0) {
         x2_fontObjSetOpacity(magnitude * 0x10);
         x2_panelDrawNineSlice(x2_menuPanelFrame, origin_x, origin_y, 0xB6, 0x68);
-        x2_menuDrawTitledFrame(label_x, origin_y + 5, 0xAE, 0x26, x2_saveSelectTitleText);
+        x2_menuDrawTitledFrame(label_x, origin_y + 5, 0xAE, 0x26, x2_text(X2_TEXT_MAIN_SAVE_SELECT_TITLE_TEXT));
         x2_menuDrawShortOutlineFrame(label_x, origin_y + 0x2D, 0xAE, 0x36);
-        x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+        x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
         x2_textDrawSegment(0, 0, x2_saveOptionZoomText, 0);
         x2_textDrawSegment(origin_x + 0x10, origin_y + 0x13, item->text, 4);
         first_image = x2_menuMainTxdEntry(0x208);
@@ -492,11 +519,8 @@ void x2_saveMessageSetChoice(unsigned char *text, int choice) {
     }
 }
 
-/* One row of the slot list: seven words, the first is its draw value. Rows are at saveSlotRows, stride 0x1C. */
-typedef struct SaveSlotRow {
-    int value;
-    unsigned char unmodeled_04[0x1C - 0x04];
-} SaveSlotRow;
+/* The eased position track of slot row `index`. Its target x is the row's draw value. */
+#define SAVE_SLOT_TRACK(index) (saveSlotRows[index])
 
 extern unsigned char x2_saveListScroll;
 /* The save screen's list cursor in its 0x18-byte slot (the word after the ListCursor is not accessed). */
@@ -508,20 +532,20 @@ static struct {
 /* Lays out the 20 slot rows: the cursor row (saveCursor.list.cursor) gets 0xC, the three rows from `band` get 0x1E,
  * every other row 0x200. */
 void x2_saveSlotRowsLayout(void) {
-    SaveSlotRow *row;
+    struct FontTrack *row;
     unsigned char band;
     int index;
 
-    row = (SaveSlotRow *)(saveSlotRows + 8);
+    row = &SAVE_SLOT_TRACK(0);
     band = x2_saveListScroll;
     index = 0;
     do {
         if (index == saveCursor.list.cursor) {
-            row->value = 0xC;
+            row->target_pair.x = 0xC;
         } else if ((index >= (signed char)band) && (index < (signed char)band + 3)) {
-            row->value = 0x1E;
+            row->target_pair.x = 0x1E;
         } else {
-            row->value = 0x200;
+            row->target_pair.x = 0x200;
         }
         index += 1;
         row += 1;
@@ -530,12 +554,7 @@ void x2_saveSlotRowsLayout(void) {
 
 #include "main/gr_screen.h"
 
-typedef struct SaveUiScrollView {
-    short scroll : 8;
-} SaveUiScrollView;
-
-/* Statics of the save screen in .bss, in layout order (inner labels such as saveSlotListTrackTargetX are fields of
- * these). */
+/* Statics of the save screen in .bss, in layout order (the original also named some fields of these, such as saveSlotListTrack.target_pair). */
 static struct FontTrack saveSlotListTrack;
 static MsgRange saveMessageRange[1];
 static struct FontTrack saveMessagePanelTrack;
@@ -547,10 +566,6 @@ extern unsigned char x2_savePort;
 extern signed char x2_saveSlotIndex;
 extern unsigned char x2_saveUiMode;
 extern unsigned char x2_saveUiState;
-
-typedef struct SaveUiStateByte {
-    short state : 8;
-} SaveUiStateByte;
 
 extern signed char x2_saveMessageState;
 extern signed char x2_saveModePendingFlag;
@@ -596,12 +611,11 @@ void x2_saveUiSetMode(unsigned char mode) {
             x2_saveSlotsDeactivateAll();
         } else {
             int cursorValue = 0xC;
-            SaveUiStateByte nextState;
-            nextState.state = 0x12;
+
             saveSlotListTrack.target_pair.x = 0;
-            saveSlotListTrack.target_pair.y = -((SaveUiScrollView *)&x2_saveListScroll)->scroll * 0x73;
-            *(SaveUiStateByte *)&x2_saveUiState = nextState;
-            ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = cursorValue;
+            saveSlotListTrack.target_pair.y = -(signed char)x2_saveListScroll * 0x73;
+            x2_saveUiState = 0x12;
+            SAVE_SLOT_TRACK(saveCursor.list.cursor).target_pair.x = cursorValue;
         }
         x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x220), x2_savePort);
         if (saveMessageRange[0].text != x2_menuMainTxdEntry(0x21C)) {
@@ -613,7 +627,7 @@ void x2_saveUiSetMode(unsigned char mode) {
         saveSlotListTrack.target_pair.x = 0x200;
         saveSlotListTrack.target_pair.y = -saveCursor.list.cursor * 0x73;
         saveSlotListTrack.step_count = 1;
-        ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = -0x1F4;
+        SAVE_SLOT_TRACK(saveCursor.list.cursor).target_pair.x = -0x1F4;
         x2_saveItemInit(saveUiOptionItem, 1 - x2_saveIsLoad, x2_menuMainTxdEntry(0x20A));
         if (saveSlotTable[saveCursor.list.cursor].state == mode) {
             x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x224), x2_savePort);
@@ -661,12 +675,12 @@ void x2_saveUiInit(int isLoad) {
         x2_saveListScroll = 0x11;
     }
     trackTarget = 0x35;
-    saveSlotRows = x2_xglCdSectorAlloc(0x230);
+    saveSlotRows = x2_xglCdSectorAlloc(SAVE_SLOT_COUNT * sizeof(struct FontTrack));
     x2_saveSlotRowsLayout();
     for (i = 0; i < 20; i++) {
-        unsigned char *track = saveSlotRows + i * 0x1C;
+        struct FontTrack *track = &SAVE_SLOT_TRACK(i);
 
-        x2_fontTrackSetBoth((struct FontTrack *)track, ((SaveSlotRow *)(track + 8))->value, trackTarget);
+        x2_fontTrackSetBoth(track, track->target_pair.x, trackTarget);
         trackTarget += 0x73;
     }
     x2_fontTrackSetBoth(&saveSlotListTrack, 0x200, 0);
@@ -694,7 +708,7 @@ void x2_savePortSelectDraw(void) {
         x2_fontObjSetOpacity(0);
     }
     x2_panelDrawNineSlice(x2_menuPanelFrame, 0xA8, 0xA2, 0xAF, 0x5B);
-    x2_menuDrawTitledFrame(0xAC, 0xA7, 0xA7, 0x51, x2_saveSelectTitleText);
+    x2_menuDrawTitledFrame(0xAC, 0xA7, 0xA7, 0x51, x2_text(X2_TEXT_MAIN_SAVE_SELECT_TITLE_TEXT));
     index = 0;
     for (; index < 3; index++) {
         flags = (index == saveCursor.list.cursor);
@@ -712,60 +726,65 @@ void x2_savePortSelectDraw(void) {
     x2_saveOptionItemDraw(saveUiOptionItem, 0xA5, 0x10A);
 }
 
-#include "gs.h"
+/* The decoded thumbnail: 88 x 77 pixels of 32 bits. */
+#define SAVE_SPRITE_THUMBNAIL_WIDTH 88
+#define SAVE_SPRITE_THUMBNAIL_HEIGHT 77
 
-typedef struct XglPacket XglPacket;
+/*
+ * The thumbnail decoded at pixels (88 x 77 pixels of 32 bits) as one sprite from (x0, y0) to (x1, y1) (sixteenths of a
+ * pixel with the drawing origin), texels (0, 0) to (88, 77), bilinearly filtered and clamped, depth test always
+ * passing, mixed with the picture by the picture's own alpha ((Cs - Cd) * Ad + Cd). The original first sent the pixels
+ * to texture memory; here they go to an image of the render services named by the buffer (x2_picture_image), filled at
+ * each draw since the buffer's picture changes with the slot. The mix by the destination's alpha is drawn as
+ * x2_renderBlendBackByDestAlpha describes.
+ */
+static void save_thumbnail_emit_sprite(const void *pixels, int x0, int y0, int x1, int y1) {
+    ZrFrame *frame = x2_frame_current();
+    ZrImage *image;
+    ZrState state;
+    X2DrawVertex corners[2];
 
-/* The direct-data block at saveThumbnailDirect: sceVif1PkAddDataN adds its first 28 bytes to the packet. The words at
- * 0x40 and 0x60 are set on each call before that add. */
-typedef struct DirectDataBlock {
-    u32 data_words[7];
-    unsigned char unmodeled_1C[0x40 - 0x1C];
-    u64 frame_reg_40;
-    unsigned char unmodeled_48[0x60 - 0x48];
-    u32 ref_count;
-    unsigned char unmodeled_64[0x70 - 0x64];
-} DirectDataBlock;
+    if (frame == 0 || pixels == 0) {
+        return;
+    }
+    image = x2_picture_image(pixels, SAVE_SPRITE_THUMBNAIL_WIDTH, SAVE_SPRITE_THUMBNAIL_HEIGHT);
+    if (image == 0) {
+        return;
+    }
+    zr_image_update(image, pixels);
+    zr_target_capture(frame, X2_FRAME_CAPTURE_WORK);
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x2_draw_depth_write(&state, 0);
+    x2_draw_blend(&state, 0, 0, 0, 0, 0);
+    x2_draw_filter(&state, 1);
+    state.color_mask = ZR_WRITE_RGB;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X2_DRAW_X(x0);
+    corners[0].y = X2_DRAW_Y(y0);
+    corners[1].x = X2_DRAW_X(x1);
+    corners[1].y = X2_DRAW_Y(y1);
+    corners[1].u = SAVE_SPRITE_THUMBNAIL_WIDTH << 4;
+    corners[1].v = SAVE_SPRITE_THUMBNAIL_HEIGHT << 4;
+    corners[0].rgba = corners[1].rgba = 0x80808080u;
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, SAVE_SPRITE_THUMBNAIL_WIDTH, SAVE_SPRITE_THUMBNAIL_HEIGHT);
+    x2_renderBlendBackByDestAlpha(X2_DRAW_X(x0), X2_DRAW_Y(y0), X2_DRAW_X(x1), X2_DRAW_Y(y1));
+}
 
-extern DirectDataBlock x2_saveThumbnailDirect;
-
-/* Builds one textured sprite into the current packet with its corners at (x, y) and the 12.4 offsets the GS expects. */
+/* Draws the thumbnail pixels as one textured sprite with its upper left corner at (spriteX, spriteY). */
 void x2_saveThumbnailSprite(int spriteX, int spriteY, const void *environment) {
-    XglPacket *packet;
+    int vertexX = spriteX << 4;
+    int vertexY = spriteY << 4;
 
-    packet = x2_xglPacketGetCurrent();
-    x2_saveThumbnailDirect.frame_reg_40 = ((u64)0x4D << 32) | 0x58;
-    x2_saveThumbnailDirect.ref_count = 0x790;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_saveThumbnailDirect, 28);
-    sceVif1PkRef(packet, environment, 0x790, 0, 0x51000790, 0);
-    x2_nmlPacketGsInit();
-    x2_packet_gs_entry64(GS_TEXFLUSH, 0);
-    x2_packet_gs_entry64(GS_TEST_1, GS_TEST_ZTE_ALWAYS);
-    x2_packet_gs_entry64(GS_TEX0_1, GS_SET_TEX0(0x3800, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-    x2_packet_gs_entry64(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_packet_gs_entry64(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    x2_packet_gs_entry64(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 1, 1, 0x80));
-    x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, 0x3F800000));
-    x2_packet_gs_entry64(GS_PRIM, GS_PRIM_TEXTURED_SPRITE);
-    x2_packet_gs_entry64(GS_UV, 0);
-    {
-        int vertexX = spriteX << 4;
-        int vertexY = spriteY << 4;
-
-        vertexX += 0x7000;
-        vertexY += 0x7200;
-
-        x2_packet_gs_entry64(GS_XYZ2, GS_SET_XYZ(vertexX, vertexY, 0));
-    }
-    x2_packet_gs_entry64(GS_UV, GS_SET_UV(0x580, 0x4D0));
-    {
-        int vertexX = (spriteX << 4) + 0x7580;
-        int vertexY = (spriteY << 4) + 0x76D0;
-
-        x2_packet_gs_entry64(GS_XYZ2, GS_SET_XYZ(vertexX, vertexY, 0));
-    }
-    x2_xglDirectQueueSubmitRef();
+    vertexX += 0x7000;
+    vertexY += 0x7200;
+    save_thumbnail_emit_sprite(environment, vertexX, vertexY, (spriteX << 4) + 0x7580, (spriteY << 4) + 0x76D0);
 }
 
 /* Draws the frame of the slot detail window at (windowX, y): the shadow pieces first, then, when the slot at
@@ -783,12 +802,11 @@ void x2_saveSlotWindowDraw(int windowX, int y, int slot) {
     x2_menuDrawCell(565, frameX + 72, lowerY, 0);
     x2_menuDrawCellSized(566, frameX, innerY, 88, 45, 256);
     x2_menuDrawCellSized(566, innerX, y, 56, 77, 256);
-    /* Byte offsets: the constant slot stride here; pointer indexing (saveSlotTable[slot]) changes the code. */
-    if (((SaveSlot *)((unsigned char *)saveSlotTable + slot * sizeof(SaveSlot)))->state == SAVE_SLOT_LOADED) {
+    if (saveSlotTable[slot].state == SAVE_SLOT_LOADED) {
         x2_xglFontFlush();
-        x2_saveThumbnailSprite(frameX, y, (unsigned char *)saveSlotTable + slot * sizeof(SaveSlot));
+        x2_saveThumbnailSprite(frameX, y, saveSlotTable[slot].thumbnail);
         x2_fontObjResetAndBuild();
-        x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+        x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
     } else {
         x2_menuDrawCellSized(592, frameX, y, 88, 77, 1);
     }
@@ -834,7 +852,7 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
     x2_panelDrawNineSlice(panel, x, y, 0x1D0, 0x72);
     x2_menuDrawCell(0x26A, title_x, y - 1, 1);
     x2_textDrawDigitsWide(x + 0x36, y, slot + 1, 2);
-    x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
     if (saveSlotTable[slot].state < SAVE_SLOT_LOADED) {
         image = x2_menuMainTxdEntry(0x20F);
         x2_textDrawSegment(x + 0xA0, y + 0x34, image, 4);
@@ -893,7 +911,7 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
             row++;
         } while (row < 7);
         if (saveSlotTable[slot].flag != 0) {
-            x2_textDrawSegment(x + 0x12C, y + 0x2E, x2_saveSlotDetailDimColorText, 0);
+            x2_textDrawSegment(x + 0x12C, y + 0x2E, x2_text(X2_TEXT_MAIN_SAVE_SLOT_DETAIL_DIM_COLOR_TEXT), 0);
             image = x2_menuMainTxdEntry(0x236);
             x2_textDrawSegment(x + 0x13E, y + 0x2E, image, 0);
             x2_textDrawSegment(x + 0x12C, y + 0x2E, x2_saveSlotDetailColorText, 0);
@@ -919,8 +937,6 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
     }
 }
 
-/* The eased position track of slot row `index`: rows are FontTracks at saveSlotRows, stride 0x1C. */
-#define SAVE_SLOT_TRACK(index) (((struct FontTrack *)saveSlotRows)[index])
 
 /* Draws the save slot list: two scroll arrows while the list track is near the left edge, then every row that is on
  * screen, each at the eased position of its track plus the list track. The cursor row keeps at least 0xC of x. A row
@@ -982,7 +998,7 @@ void x2_saveScreenDraw(void) {
 
     x2_fontObjResetAndBuild();
     x2_saveProgressDraw();
-    x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
     x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
     x2_fontObjSetColor(0x3F80000080381A1AULL);
     row = 0;
@@ -1001,13 +1017,13 @@ void x2_saveScreenDraw(void) {
     x2_saveSlotListDraw();
     x2_xglFontFlush();
     x2_fontObjResetAndBuild();
-    x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
     x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
     if (x2_saveUiDrawTable[x2_saveUiMode] != 0) {
         x2_saveUiDrawTable[x2_saveUiMode]();
         x2_xglFontFlush();
         x2_fontObjResetAndBuild();
-        x2_textDrawSegment(0, 0, x2_saveScreenStyleText, 0);
+        x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
         x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
     }
     chars = x2_eucStrLength(saveHeaderText) >> 1;
@@ -1040,10 +1056,8 @@ void x2_saveScreenDrawCallback(void) {
 }
 
 #include "main/pad.h"
-#include "main/xgl_dma.h"
 
 extern signed char x2_saveOptionPromptFlag;
-extern ListCursor saveOptionItemCursor[]; /* = saveUiOptionItem.sub, a label of its own at 0x6ABF9C */
 
 int x2_savePortSelectUpdate(void) {
     signed char optionFlag;
@@ -1134,10 +1148,10 @@ int x2_savePortSelectUpdate(void) {
         break;
     case 0x11:
         if (x2_PadData[0].directionRepeated & PAD_UP) {
-            x2_cursorBufferMoveBy(saveOptionItemCursor, -1);
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, -1);
         }
         if (x2_PadData[0].directionRepeated & PAD_DOWN) {
-            x2_cursorBufferMoveBy(saveOptionItemCursor, 1);
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, 1);
         }
         if (mcPortResult[saveCursor.list.cursor] != 2) {
             x2_saveMessageState = 2;
@@ -1176,7 +1190,7 @@ int x2_savePortSelectUpdate(void) {
             x2_saveUiState = 0;
             if (mcPortResult[saveCursor.list.cursor] == 2) {
                 do {
-                    *(int *)mcPortResult = x2_xglMcMain();
+                    save_mc_status_store(x2_xglMcMain());
                 } while (mcPortResult[saveCursor.list.cursor] == 2);
             }
             if (mcPortResult[saveCursor.list.cursor] == 1) {
@@ -1193,10 +1207,10 @@ int x2_savePortSelectUpdate(void) {
         break;
     case 0x1E:
         if (x2_PadData[0].directionRepeated & PAD_UP) {
-            x2_cursorBufferMoveBy(saveOptionItemCursor, -1);
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, -1);
         }
         if (x2_PadData[0].directionRepeated & PAD_DOWN) {
-            x2_cursorBufferMoveBy(saveOptionItemCursor, 1);
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, 1);
         }
         if (x2_padCrossPressedAlone()) {
             x2_seVoiceStartDefault(SAVE_SE_CANCEL);
@@ -1226,8 +1240,7 @@ void x2_saveSlotFromData(int slot, unsigned char *data) {
 
     memset(&decode, 0, sizeof(decode));
     decode.source = data + 372;
-    /* The decoded thumbnail is written at the start of the slot record. */
-    decode.destination = (unsigned char *)(saveSlotTable + slot);
+    decode.destination = saveSlotTable[slot].thumbnail;
     x2_xglJpegDecode(&decode);
     i = 0;
     src = data + 20696;
@@ -1278,8 +1291,6 @@ int x2_saveSlotScanCallback(int slot, unsigned char *data) {
     return result;
 }
 
-extern int saveSlotListTrackTargetX[];
-extern int saveSlotListTrackTargetY[];
 extern int x2_saveCardFreeSpace;
 extern int x2_saveMessageTimer;
 
@@ -1290,7 +1301,7 @@ int x2_saveSlotListUpdate(void) {
 
     cardResult = mcPortResult[x2_savePort];
     if (cardResult != 1 && cardResult != 0xFF) {
-        saveSlotListTrackTargetX[0] = 0x200;
+        saveSlotListTrack.target_pair.x = 0x200;
         x2_saveModePendingFlag = 1;
         x2_saveUiSetMode(0);
         if (x2_saveUiState == 0x11) {
@@ -1326,7 +1337,7 @@ int x2_saveSlotListUpdate(void) {
             while ((signed char)x2_saveListScroll + 2 < saveCursor.list.cursor) {
                 x2_saveListScroll = (signed char)x2_saveListScroll + 1;
             }
-            saveSlotListTrackTargetY[0] = -(signed char)x2_saveListScroll * 0x73;
+            saveSlotListTrack.target_pair.y = -(signed char)x2_saveListScroll * 0x73;
         }
     }
     if (x2_saveMessageTimer != 0) {
@@ -1348,7 +1359,7 @@ int x2_saveSlotListUpdate(void) {
         break;
     case 0:
         if (x2_padCrossPressedAlone() != 0) {
-            saveSlotListTrackTargetX[0] = 0x200;
+            saveSlotListTrack.target_pair.x = 0x200;
             x2_seVoiceStartDefault(SAVE_SE_CANCEL);
             x2_saveUiSetMode(0);
         } else if (x2_padCirclePressedAlone() != 0) {
@@ -1410,8 +1421,6 @@ int x2_saveSlotListUpdate(void) {
     return 0;
 }
 
-extern unsigned char saveOptionItemFlag[];
-
 int x2_saveSlotTransferUpdate(void) {
     McRequestParam entry_block; /* MC_REQ_CREATE: the file number and the save image (McCreateData) */
     XglClock clock;
@@ -1429,10 +1438,10 @@ int x2_saveSlotTransferUpdate(void) {
     result = 0;
     cardState = mcPortResult[x2_savePort];
     if (cardState != 1 && cardState != 0xFF) {
-        scrollRow = ((SaveUiScrollView *)&x2_saveListScroll)->scroll;
+        scrollRow = (signed char)x2_saveListScroll;
         saveSlotListTrack.target_pair.y = -scrollRow * 115;
         saveSlotListTrack.target_pair.x = 0;
-        ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = 12;
+        SAVE_SLOT_TRACK(saveCursor.list.cursor).target_pair.x = 12;
         saveSlotListTrack.target_pair.x = 512;
         if (x2_saveCardBusy != 0) {
             x2_saveCardBusy = 0;
@@ -1527,7 +1536,7 @@ int x2_saveSlotTransferUpdate(void) {
         scrollRow = x2_saveListScroll;
         saveSlotListTrack.target_pair.y = -scrollRow * 115;
         saveSlotListTrack.target_pair.x = 0;
-        ((SaveSlotRow *)(saveSlotRows + 8))[saveCursor.list.cursor].value = 12;
+        SAVE_SLOT_TRACK(saveCursor.list.cursor).target_pair.x = 12;
         x2_saveCardBusy = 0;
         saveSlotListTrack.target_pair.x = 512;
         x2_saveUiSetMode(4);
@@ -1546,7 +1555,7 @@ int x2_saveSlotTransferUpdate(void) {
         break;
     case 20:
         if (mcPortResult[x2_savePort] != 0xFF) {
-            saveOptionItemFlag[0] = 0;
+            saveUiOptionItem[0].flag = 0;
             x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(558));
             x2_saveCardBusy = 0;
             result = 2;
@@ -1558,7 +1567,7 @@ int x2_saveSlotTransferUpdate(void) {
             x2_saveSlotFromData(x2_saveSlotIndex, (unsigned char *)&x2_SaveData);
             saveSlotTable[x2_saveSlotIndex].state = SAVE_SLOT_LOADED;
             x2_saveUiSetMode(2);
-            saveOptionItemFlag[0] = 0;
+            saveUiOptionItem[0].flag = 0;
             x2_saveCardBusy = 0;
             x2_saveProgressFrame = 0;
             x2_saveProgressTotal = 0;
@@ -1579,39 +1588,99 @@ int x2_saveUiPollButtons(void) {
     return 0;
 }
 
-/* Partial views of the JPEG encoder parameter block (32 bytes, cleared by memset) and of the render state. */
-
-extern unsigned long long x2_saveThumbnailDma[24];
-void SyncDCache(void *start, void *end);
-int sceGsSyncPath(int mode, int timeout);
-
 enum {
     SAVE_JPEG_FALLBACK_QUALITY = 10,
 };
 
-/* Encodes an 88x77 thumbnail from (0x3800, 8) into output_buffer with luma and Cb quality from quality (the
- * fallback when it is not positive) and Cr quality 0. The DMA packet saveThumbnailDma takes the BITBLTBUF
- * word from sRender.draw_buffer_base before the sync and transfer. Returns the encoded size. */
+/* The picture area the thumbnail is drawn into and read from: base 0x3800, width 8 (512 pixels). */
+#define SAVE_THUMBNAIL_AREA_BASE 0x3800
+#define SAVE_THUMBNAIL_AREA_WIDTH 8
+#define SAVE_THUMBNAIL_WIDTH 88
+#define SAVE_THUMBNAIL_HEIGHT 77
+
+/* The frame read back for the reduced copy, and the reduced copy, which stays registered as the area the encoder
+ * reads. */
+#define SAVE_FRAME_WIDTH 512
+#define SAVE_FRAME_HEIGHT 448
+static unsigned char saveThumbnailFrame[SAVE_FRAME_WIDTH * SAVE_FRAME_HEIGHT * 4];
+static unsigned char saveThumbnailCopy[SAVE_THUMBNAIL_WIDTH * SAVE_THUMBNAIL_HEIGHT * 4];
+
+/* The texel of the frame at (x, y), clamped to its edges. */
+static const unsigned char *save_frame_texel(int x, int y) {
+    if (x < 0) {
+        x = 0;
+    } else if (x >= SAVE_FRAME_WIDTH) {
+        x = SAVE_FRAME_WIDTH - 1;
+    }
+    if (y < 0) {
+        y = 0;
+    } else if (y >= SAVE_FRAME_HEIGHT) {
+        y = SAVE_FRAME_HEIGHT - 1;
+    }
+    return saveThumbnailFrame + ((size_t)y * SAVE_FRAME_WIDTH + x) * 4;
+}
+
+/*
+ * Makes the reduced copy of the screen the thumbnail is encoded from, and registers it as the area of picture memory at
+ * SAVE_THUMBNAIL_AREA_BASE that the encoder reads (x2_picture_area_set).
+ *
+ * The original drew the draw buffer (drawBufferBase) as one sprite with bilinear filtering from (-0.5, -0.5625) to
+ * (87.5, 76.4375) with texels (0, 0) to (512, 448), so the width x height rectangle at the origin of that area held
+ * the 512 x 448 frame reduced. The reduction is computed here from the last finished frame with the same filter: each
+ * pixel is the bilinear mix of the four texels around the place the sprite's texture fell at its centre. An unreadable
+ * frame gives a black thumbnail.
+ */
+static void save_thumbnail_emit_copy(unsigned int drawBufferBase, int width, int height) {
+    int x;
+    int y;
+    int channel;
+
+    memset(saveThumbnailCopy, 0, sizeof(saveThumbnailCopy));
+    if (width == SAVE_THUMBNAIL_WIDTH && height == SAVE_THUMBNAIL_HEIGHT &&
+        x2_picture_read((int)drawBufferBase << 5, 0, 0, SAVE_FRAME_WIDTH, SAVE_FRAME_HEIGHT, saveThumbnailFrame) == 0) {
+        for (y = 0; y < SAVE_THUMBNAIL_HEIGHT; y++) {
+            /* The texel position at the pixel's sample point, less half a texel to the texel centres. */
+            float v = (y + 0.5625f) * SAVE_FRAME_HEIGHT / (float)SAVE_THUMBNAIL_HEIGHT - 0.5f;
+            int v0 = (int)(v + 1.0f) - 1;
+            float fv = v - (float)v0;
+
+            for (x = 0; x < SAVE_THUMBNAIL_WIDTH; x++) {
+                float u = (x + 0.5f) * SAVE_FRAME_WIDTH / (float)SAVE_THUMBNAIL_WIDTH - 0.5f;
+                int u0 = (int)(u + 1.0f) - 1;
+                float fu = u - (float)u0;
+                const unsigned char *a = save_frame_texel(u0, v0);
+                const unsigned char *b = save_frame_texel(u0 + 1, v0);
+                const unsigned char *c = save_frame_texel(u0, v0 + 1);
+                const unsigned char *d = save_frame_texel(u0 + 1, v0 + 1);
+
+                for (channel = 0; channel < 4; channel++) {
+                    float top = a[channel] + (b[channel] - a[channel]) * fu;
+                    float bottom = c[channel] + (d[channel] - c[channel]) * fu;
+
+                    saveThumbnailCopy[(y * SAVE_THUMBNAIL_WIDTH + x) * 4 + channel] =
+                        (unsigned char)(top + (bottom - top) * fv + 0.5f);
+                }
+            }
+        }
+    }
+    x2_picture_area_set(SAVE_THUMBNAIL_AREA_BASE, saveThumbnailCopy, SAVE_THUMBNAIL_WIDTH, SAVE_THUMBNAIL_HEIGHT);
+}
+
+/* Encodes an 88x77 thumbnail of the frame into output_buffer with luma and chroma quality from quality (the
+ * fallback when it is not positive) and 4:4:4 sampling. Returns the encoded size. */
 unsigned int x2_saveThumbnailEncode(int quality, void *output_buffer) {
     JpegEncodeRequest params;
-    unsigned long long bitbltWord;
 
-    bitbltWord = 0x24020000 | (x2_sRender.draw_buffer_base << 5);
-    x2_saveThumbnailDma[10] = bitbltWord | (0xC800ULL << 19);
-    x2_saveThumbnailDma[8] = 0x801C0;
-    SyncDCache(x2_saveThumbnailDma, x2_saveThumbnailDma + 24);
-    sceGsSyncPath(0, 0);
-    x2_xglDmaDirectNormal(2, (u32)x2_saveThumbnailDma, 12);
-    sceGsSyncPath(0, 0);
+    save_thumbnail_emit_copy(x2_sRender.draw_buffer_base, SAVE_THUMBNAIL_WIDTH, SAVE_THUMBNAIL_HEIGHT);
 
     memset(&params, 0, sizeof(params));
     params.outputBuffer = output_buffer;
-    params.frameBufferBase = 0x3800;
-    params.frameBufferWidth = 8;
-    params.width = 88;
-    params.height = 77;
-    params.originX = 0;
-    params.originY = 0;
+    params.bufferBase = SAVE_THUMBNAIL_AREA_BASE;
+    params.bufferWidth = SAVE_THUMBNAIL_AREA_WIDTH;
+    params.width = SAVE_THUMBNAIL_WIDTH;
+    params.height = SAVE_THUMBNAIL_HEIGHT;
+    params.x = 0;
+    params.y = 0;
     if (quality <= 0) {
         params.luminanceQuality = SAVE_JPEG_FALLBACK_QUALITY;
         params.chrominanceQuality = SAVE_JPEG_FALLBACK_QUALITY;
@@ -1627,7 +1696,6 @@ unsigned int x2_saveThumbnailEncode(int quality, void *output_buffer) {
 extern int (*x2_saveUiUpdateTable[])(void);
 const char x2_cardDataFileName[16] = "carddata.bin";
 const char x2_saveTextTxdPath[24] = "yosikawa\\Location.txd";
-void sceGsSyncV(int arg);
 
 int x2_MenuFileMain(int entryMode) {
     unsigned char mode;
@@ -1642,12 +1710,14 @@ int x2_MenuFileMain(int entryMode) {
     if (mode == 0) {
         XglRenderState *frame = &x2_sRender;
 
-        if (*(int *)((char *)frame + 0x50) != 0) {
+        if (frame->fade_update_callback != 0) {
             return 1;
         }
         x2_XenoActorDoit();
         x2_XenoActorDisp();
-        x2_xglSleep();
+        /* PORT: the picture that the screen takes shows the field's whole logic frame (x2_xglSleepFinish). */
+        x2_pxyFrameSettingsKeep();
+        x2_xglSleepFinish(x2_GameFieldDrawAgain);
         x2_grCopyFrame(frame->vram.work_buffer_base, frame->draw_buffer_base);
         x2_pxySkipOverlayDraw();
     }
@@ -1659,16 +1729,16 @@ int x2_MenuFileMain(int entryMode) {
     x2_ClearEnv.value.color_a = 0;
     x2_xglRenderClearFrame();
     if (mode != 0) {
-        x2_xglCdArenaOpen((void *)0x01000000, 0x200000);
+        x2_xglCdArenaOpen(x2_GameResourceArea(), 0x200000);
     } else {
         x2_xglCdArenaOpen(0, 0x200000);
     }
     x2_xglCdBufferAlloc(0x40800);
     saveScanBuffer = x2_xglCdSectorAlloc(0x7160);
-    saveSlotTable = x2_xglCdSectorAlloc(0x97680);
-    memset(saveSlotTable, 0, 0x97680);
+    saveSlotTable = x2_xglCdSectorAlloc(SAVE_SLOT_TABLE_BYTES);
+    memset(saveSlotTable, 0, SAVE_SLOT_TABLE_BYTES);
     cardDataBuffer = x2_xglCdSectorAlloc(0x42000);
-    saveThumbnailBuffer = x2_xglCdSectorAlloc(0x7900);
+    saveThumbnailBuffer = x2_xglCdSectorAlloc(SAVE_SLOT_THUMBNAIL_BYTES);
     saveTextTable = x2_xglCdSectorAlloc(0x800);
     if (mode >= 2) {
         mode = 1;
@@ -1686,7 +1756,7 @@ int x2_MenuFileMain(int entryMode) {
     x2_fontObjLoadTexture(3);
     x2_bgLayerLoadAll();
     if (mode == 0) {
-        memset(saveThumbnailBuffer, 0, 0x7900);
+        memset(saveThumbnailBuffer, 0, SAVE_SLOT_THUMBNAIL_BYTES);
         jpegQuality = 100;
         do {
             encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
@@ -1695,7 +1765,7 @@ int x2_MenuFileMain(int entryMode) {
     }
     if (mode == 0) {
         do {
-            sceGsSyncV(0);
+            /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
             x2_grFillFrame();
             x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
             x2_xglTickAdvance();
@@ -1714,7 +1784,7 @@ int x2_MenuFileMain(int entryMode) {
     x2_bgLayerCameraSetup();
     x2_pxyTickScaleDoubleOverride(1);
     while (x2_xglCdServiceIfPending() != 0) {
-        *(int *)mcPortResult = x2_xglMcMain();
+        save_mc_status_store(x2_xglMcMain());
         x2_pxyRequestOverlayPass();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearFlags(0);
@@ -1726,7 +1796,7 @@ int x2_MenuFileMain(int entryMode) {
         x2_xglSleep();
     }
     for (;;) {
-        *(int *)mcPortResult = x2_xglMcMain();
+        save_mc_status_store(x2_xglMcMain());
         if (handlerResult != 0) {
             break;
         }
@@ -1750,7 +1820,7 @@ int x2_MenuFileMain(int entryMode) {
     if ((x2_gameWork.control & 0x10000000) == 0) {
         x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
         for (i = 0; i < 16; i++) {
-            sceGsSyncV(0);
+            /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
             x2_grFillFrame();
             x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
             x2_xglTickAdvance();
@@ -1798,8 +1868,6 @@ void x2_configScreenStateReset(void) {
     configFadeStep = 0;
 }
 
-const char x2_configScreenTitleText[16] = "  Configuration";
-const char x2_configStyleText[72] = "$init;$bg2;$shadow+1,+3,000000;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;";
 const char x2_configZoomText[24] = "$zoom13;";
 
 /* JP: メインメニュー / ロボメニュー / セーブ（Ｒ２でロード / てくすちゃ / バトルウィン / バトル選択 / アナライズ
@@ -1929,10 +1997,10 @@ void x2_configScreenDraw(void) {
     x2_menuDrawShortOutlineFrame(0x24, 0x66, 0x1B8, 0xBC);
     x2_fontObjSetOpacity(configFadeStep);
     x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x60);
-    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x56, x2_configScreenTitleText);
+    x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x56, x2_text(X2_TEXT_MAIN_CONFIG_SCREEN_TITLE_TEXT));
     x2_menuDrawScrollFrame(4);
     x2_fontObjResetOpacity();
-    x2_textDrawSegment(0, 0, x2_configStyleText, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_CONFIG_STYLE_TEXT), 0);
     x2_textDrawSegment(0, 0, x2_configZoomText, 0);
     switch (configState) {
     case CONFIG_STATE_BROWSE:
@@ -2079,8 +2147,6 @@ int x2_configOldDataCallback(int slot, unsigned char *data) {
     return 0;
 }
 
-extern short mcPortResultB;
-
 /* One step of the new game configuration screen (configScreenRun): the state byte configState selects the step and
  * returns 1 only after the cross/circle-with-zero path of the option item. */
 int x2_configScreenUpdate(void) {
@@ -2149,7 +2215,7 @@ int x2_configScreenUpdate(void) {
         }
         break;
     case CONFIG_STATE_CARD_B_WAIT:
-        cardResult = mcPortResultB;
+        cardResult = mcPortResult[1];
         if (cardResult != 1 && cardResult != 255) {
             configState = CONFIG_STATE_CARD_ERROR;
             configNoticePending = 0;
@@ -2158,7 +2224,7 @@ int x2_configScreenUpdate(void) {
     case CONFIG_STATE_CARD_B_START:
         if (mcPortResult[1] == 255) {
             do {
-                *(int *)mcPortResult = x2_xglMcMain();
+                save_mc_status_store(x2_xglMcMain());
             } while (mcPortResult[1] == 255);
         }
         if ((signed char)configState != CONFIG_STATE_CARD_B_START) {
@@ -2221,7 +2287,7 @@ int x2_configScreenUpdate(void) {
         configNoticePending = (signed char)configNoticePending & ~configNoticeShown;
         if (mcPortResult[1] == 255) {
             do {
-                *(int *)mcPortResult = x2_xglMcMain();
+                save_mc_status_store(x2_xglMcMain());
             } while (mcPortResult[1] == 255);
         }
         if ((signed char)configState == CONFIG_STATE_RESOLVE || (signed char)configState == 19) {
@@ -2368,10 +2434,10 @@ int x2_configScreenUpdate(void) {
         break;
     case CONFIG_STATE_ITEM:
         if (x2_PadData[0].directionRepeated & PAD_UP) {
-            x2_cursorBufferMoveBy(saveOptionItemCursor, -1);
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, -1);
         }
         if (x2_PadData[0].directionRepeated & PAD_DOWN) {
-            x2_cursorBufferMoveBy(saveOptionItemCursor, 1);
+            x2_cursorBufferMoveBy(&saveUiOptionItem[0].sub, 1);
         }
         if (x2_padCrossPressedAlone() != 0) {
             SaveItem *item;
@@ -2410,12 +2476,6 @@ signed char x2_oldDataMaximaCopy(SaveTextMaximaBytes *dst) {
     return configNoticeShown;
 }
 
-/* mcPortResult: the memory-card result word (configScreenRun stores xglMcMain() there). */
-typedef union SaveMcWord {
-    int result;
-    short half[2];
-} SaveMcWord;
-
 void x2_configScreenRun(void) {
     int done;
     int countdown;
@@ -2426,7 +2486,7 @@ void x2_configScreenRun(void) {
     x2_ClearEnv.value.color_b = 0;
     x2_ClearEnv.value.color_a = 0;
     x2_xglRenderClearFrame();
-    x2_xglCdArenaOpen((void *)0x1000000, 0x200000);
+    x2_xglCdArenaOpen(x2_GameResourceArea(), 0x200000);
     saveScanBuffer = x2_xglCdSectorAlloc(0x19000);
     x2_configScreenStateReset();
     x2_fontObjLoadTexture(0);
@@ -2437,7 +2497,7 @@ void x2_configScreenRun(void) {
     x2_bgLayerCameraSetup();
     x2_pxyTickScaleDoubleOverride(1);
     while (x2_xglCdServiceIfPending() != 0) {
-        ((SaveMcWord *)mcPortResult)->result = x2_xglMcMain();
+        save_mc_status_store(x2_xglMcMain());
         x2_pxyRequestOverlayPass();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearFlags(0);
@@ -2450,9 +2510,9 @@ void x2_configScreenRun(void) {
     }
     x2_menuResetState(saveMessageRange);
     while (1) {
-        ((SaveMcWord *)mcPortResult)->result = x2_xglMcMain();
+        save_mc_status_store(x2_xglMcMain());
         if ((x2_PadData[0].directionPressed & PAD_START) != 0 &&
-            (((unsigned short *)x2_PadData)[20] & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD && x2_saveCardBusy == 0) {
+            (x2_PadData[0].held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD && x2_saveCardBusy == 0) {
             x2_gameWork.control |= 0x10000000;
             done = 1;
         }
@@ -2476,7 +2536,7 @@ void x2_configScreenRun(void) {
             x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
             countdown = 15;
             do {
-                sceGsSyncV(0);
+                /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
                 countdown = countdown - 1;
                 x2_grFillFrame();
                 x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
@@ -2514,44 +2574,10 @@ SaveTextEntry x2_saveTextIndexTable[54] = {
 int x2_saveSlotPanelIdleTable[10] = {606, 607, 608, 609, 538, 610, 611, 612, 613, 0};
 int x2_saveSlotPanelSelectedTable[12] = {600, 601, 602, 537, 538, 539, 603, 604, 605, 0, 0, 0};
 
-DirectDataBlock x2_saveThumbnailDirect = {{0x0, 0x0, 0x0, 0x51000006, 0x4, 0x10000000, 0xE},
-                                       {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x08, 0x00,
-                                        0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                        0x00, 0x00, 0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-                                       0x0ULL,
-                                       {0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                        0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-                                       0x7000,
-                                       {0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
 void (*x2_saveUiDrawTable[6])(void) = {x2_savePortSelectDraw, 0, 0, x2_saveUiOptionDraw, 0, 0};
 unsigned char x2_saveScreenZoomText[16] = "$zoom12,13;";
 int (*x2_saveUiUpdateTable[6])(void) = {x2_savePortSelectUpdate, 0, x2_saveSlotListUpdate, x2_saveSlotTransferUpdate,
                                      x2_saveUiPollButtons,    0};
-unsigned long long x2_saveThumbnailDma[24] = {0,
-                                           0x5100000B00000000UL,
-                                           0xA08B400000008001UL,
-                                           0xE53531EEEEUL,
-                                           0x30000UL,
-                                           71,
-                                           96,
-                                           20,
-                                           0,
-                                           76,
-                                           0,
-                                           6,
-                                           0x8000000080UL,
-                                           0x8000000080UL,
-                                           0,
-                                           0,
-                                           0x71F700006FF8UL,
-                                           0xFFFFFFFFUL,
-                                           0x1C0000002000UL,
-                                           0,
-                                           0x76C700007578UL,
-                                           0xFFFFFFFFUL,
-                                           0,
-                                           63};
-
 /* Small data (.sdata) of the save screen, in address order. */
 unsigned char x2_saveIsLoad = 0;
 unsigned char x2_savePort = 0;

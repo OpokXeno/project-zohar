@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x2_sound.h"
 #include "main/xenoActor.h"
 #include "main/xgl_timer0.h"
 #include "main/xgl_cd.h"
@@ -13,6 +14,8 @@
 #include "main/undulate.h"
 #include "main/sef.h"
 #include "main/xgl_2.h"
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
 
 /* Returns 0. Same 8-byte body as uwamonoUnusedReturnZero in main/uwamono_light_blend.c.
  * No caller found in the binary. */
@@ -662,30 +665,31 @@ CdFileGroup x2_xglCdFileGroups[15] = {{0x10000, 58, x2_xglCdPcModelNames},
                                    {0x80000, 60, x2_xglCdCfEnemyNames},
                                    {0xFFFFFFFF, 0, 0}};
 
-/* The words of xglCdXapGroups are groups: a name, its file ids, then -1; a lone -1 closes the table. */
-int x2_xglCdXapGroups[138] = {(int)"man",
+/* The words of xglCdXapGroups are groups: a name, its file ids, then -1; a lone -1 closes the table. A word holds
+ * either the address of a group name or a file id, so the table is of intptr_t. */
+intptr_t x2_xglCdXapGroups[138] = {(intptr_t)"man",
                            69656,
                            73774,
                            73779,
                            -1,
-                           (int)"woman",
+                           (intptr_t)"woman",
                            73776,
                            -1,
-                           (int)"boy",
+                           (intptr_t)"boy",
                            69692,
                            73767,
                            73770,
                            73749,
                            73750,
                            -1,
-                           (int)"girl",
+                           (intptr_t)"girl",
                            69662,
                            73775,
                            -1,
-                           (int)"oldm",
+                           (intptr_t)"oldm",
                            73751,
                            -1,
-                           (int)"soldm",
+                           (intptr_t)"soldm",
                            69641,
                            69642,
                            69643,
@@ -712,48 +716,48 @@ int x2_xglCdXapGroups[138] = {(int)"man",
                            73799,
                            73800,
                            -1,
-                           (int)"soldf",
+                           (intptr_t)"soldf",
                            69644,
                            73737,
                            73757,
                            73758,
                            73813,
                            -1,
-                           (int)"kidm",
+                           (intptr_t)"kidm",
                            73777,
                            77855,
                            -1,
-                           (int)"kidf",
+                           (intptr_t)"kidf",
                            73771,
                            77856,
                            -1,
-                           (int)"albelt",
+                           (intptr_t)"albelt",
                            69657,
                            -1,
-                           (int)"momo00",
+                           (intptr_t)"momo00",
                            69654,
                            69677,
                            69680,
                            73754,
                            -1,
-                           (int)"kebin",
+                           (intptr_t)"kebin",
                            69659,
                            69660,
                            73797,
                            73798,
                            -1,
-                           (int)"urtvf",
+                           (intptr_t)"urtvf",
                            69661,
                            -1,
-                           (int)"proudm",
+                           (intptr_t)"proudm",
                            73744,
                            73745,
                            73746,
                            -1,
-                           (int)"faithm",
+                           (intptr_t)"faithm",
                            73781,
                            -1,
-                           (int)"kenkyum",
+                           (intptr_t)"kenkyum",
                            73729,
                            73730,
                            73733,
@@ -768,7 +772,7 @@ int x2_xglCdXapGroups[138] = {(int)"man",
                            73808,
                            73815,
                            -1,
-                           (int)"kenkyuf",
+                           (intptr_t)"kenkyuf",
                            73731,
                            73732,
                            73734,
@@ -782,22 +786,22 @@ int x2_xglCdXapGroups[138] = {(int)"man",
                            73809,
                            77885,
                            -1,
-                           (int)"erobo",
+                           (intptr_t)"erobo",
                            77882,
                            77894,
                            77895,
                            -1,
-                           (int)"cook1",
+                           (intptr_t)"cook1",
                            77886,
                            -1,
-                           (int)"cook2",
+                           (intptr_t)"cook2",
                            77887,
                            -1,
-                           (int)"cat",
+                           (intptr_t)"cat",
                            77888,
                            77889,
                            -1,
-                           (int)"oldf",
+                           (intptr_t)"oldf",
                            77893,
                            -1,
                            -1};
@@ -997,7 +1001,7 @@ void *x2_GameResBlockAssign(int index, int owner, unsigned int size) {
         }
         entry[1].size = entry->size - size;
         entry->size = size;
-        entry[1].buffer = entry->buffer + size;
+        entry[1].buffer = (u8 *)entry->buffer + size;
         entry[1].owner = 0;
     }
     entry->owner = owner;
@@ -1151,7 +1155,10 @@ int x2_GameResBlockFreeByOwner(int owner) {
 }
 
 /* Allocates a block of size bytes (rounded up to GAME_RES_BLOCK_ALIGN) for owner; owner 0
- * makes a GAME_RES_OWNER tag from the block's address. Returns the block index, 0 when none fits. */
+ * makes a GAME_RES_OWNER tag from the block's address. Returns the block index, 0 when none fits.
+ * The original took bits 8-23 of the absolute address; its resource area started at a 16 MiB
+ * boundary, so those bits are the same bits of the offset from the start of the managed range
+ * (entry 0's buffer), which is what the tag is made of here. */
 int x2_GameResBlockAlloc(int owner, int size) {
     int index;
 
@@ -1161,7 +1168,8 @@ int x2_GameResBlockAlloc(int owner, int size) {
         return 0;
     }
     if (owner == 0) {
-        owner = GAME_RES_OWNER + (((unsigned int)x2_gameResBlockTable[index].buffer >> 8) & 0xFFFF);
+        owner = GAME_RES_OWNER +
+                (int)((((u8 *)x2_gameResBlockTable[index].buffer - (u8 *)x2_gameResBlockTable[0].buffer) >> 8) & 0xFFFF);
     }
     x2_GameResBlockAssign(index, owner, size);
     return index;
@@ -1247,24 +1255,25 @@ int x2_xglCdReadFileTagged(const char *name, void *buffer, int unused_arg2, Game
     return status;
 }
 
-/* Slot index to buffer (xglCdSlotGetBuffer): an index below 0x80 returns that entry's buffer; others pass through. */
-unsigned int x2_xglCdSlotGetBuffer(unsigned int index) {
-    unsigned int result;
+/* Slot index to buffer (xglCdSlotGetBuffer): an index below 0x80 returns that entry's buffer; others pass through.
+ * A slot word holds either a block index or the address of a buffer, so it is a uintptr_t. */
+char *x2_xglCdSlotGetBuffer(uintptr_t index) {
+    uintptr_t result;
 
     result = index;
     if (result != 0) {
         if (result < 0x80U) {
-            result = (unsigned int)x2_gameResBlockTable[result].buffer;
+            return x2_gameResBlockTable[result].buffer;
         }
     }
-    return result;
+    return (char *)result;
 }
 
 static u8 gameResQueuedLoad;
 
 /* Starts a read into a slot (proposed xglCdReadFileSlot). tag 0 reads without a slot;
  * otherwise the slot (index 0 when slot >= 0x80) takes tag and xglCdSlotValue before xglCdReadFile. */
-void x2_xglCdReadFileSlot(const char *name, void *buffer, GameResCallback tag, u32 slot) {
+void x2_xglCdReadFileSlot(const char *name, void *buffer, GameResCallback tag, uintptr_t slot) {
     GameResBlock *entry;
     u32 index;
     int in_table;
@@ -1282,7 +1291,7 @@ void x2_xglCdReadFileSlot(const char *name, void *buffer, GameResCallback tag, u
     index = 0;
     entry = &x2_gameResBlockTable[0];
     if (in_table != 0) {
-        index = slot;
+        index = (u32)slot;
         entry = &x2_gameResBlockTable[index];
     }
     value = xglCdSlotValue;
@@ -1299,21 +1308,21 @@ void x2_xglCdReadFileSlot(const char *name, void *buffer, GameResCallback tag, u
 /* Writes the extension ".xap" with its NUL at extension, the end of path, then probes path
  * (xglCdGetFileData): -1 when the .xap file is missing, 0 otherwise. */
 int x2_xglCdCheckXapFile(const char *path, char *extension) {
-    unsigned int record[0xC];
+    CdFilePosition record;
 
     extension[0] = '.';
     extension[1] = 'x';
     extension[2] = 'a';
     extension[3] = 'p';
     extension[4] = 0;
-    return x2_xglCdGetFileData(path, record);
+    return x2_xglCdGetFileData(path, &record);
 }
 
 /* Returns the name of the group that lists file_id, or 0 when no group does. */
 char *x2_xglCdFindXapName(int file_id) {
-    int *word;
-    int groupName;
-    int listedId;
+    intptr_t *word;
+    intptr_t groupName;
+    intptr_t listedId;
 
     word = x2_xglCdXapGroups;
     while (*word != -1) {
@@ -1376,13 +1385,11 @@ enum ResEvent { RES_EVENT_SAVE = 0x100, RES_EVENT_DISK = 0x200 };
 #define RES_MAP_KEY_JUMP 0x100
 /* cf file preload state: set while the file is being read. */
 #define RES_CF_LOADING 0xFF
-/* SB bytecode (OV01 VM) opcodes the jump scan reads, and the scratchpad address (0x70000000) the scan uses
- * as its private simulation stack, not the VM stack. */
+/* SB bytecode (OV01 VM) opcodes the jump scan reads. */
 #define SB_OP_END 0x1C
 #define SB_OP_JUMP 0x0E
 #define SB_OP_SWITCH 0x25
 #define SB_OP_CALL_NATIVE 0x15
-#define RES_SCAN_STACK_BASE 0x70000000
 
 /* Appends the string src at dst and leaves dst on the copied NUL, so the next append continues
  * the string. Its do/while(0) block boundary keeps the dst-- ahead of the next call's argument
@@ -1394,24 +1401,20 @@ enum ResEvent { RES_EVENT_SAVE = 0x100, RES_EVENT_DISK = 0x200 };
         (dst)--;                                                                                                       \
     } while (0)
 
-/* Header of a file-set block (xglCdLoadFileSet): the data address of each file of the set,
- * 0 for a file that is missing. It takes the first 0x14 of GAME_RES_NAME_HEADER_SIZE bytes.
- * A map set (xglCdLoadBinFileSet) uses epf for its .id file, xap for the .bin script image and
- * xapBytes for that image's size. */
-typedef struct CdFileSetHeader {
-    char *pxy;
-    char *txy;
-    char *xhr;
-    char *epf;
-    char *xap;
-    int xapBytes;
-} CdFileSetHeader;
+/* CdFileSetHeader, the header of a file-set block, is in res_get_path.h. */
+_Static_assert(sizeof(CdFileSetHeader) <= GAME_RES_NAME_HEADER_SIZE, "a file-set header fits the block header");
 
 /* Returns the name of the group that lists file_id, or 0 when no group does. */ char *x2_xglCdFindXapName(int file_id);
 /* Default .xap name "man.xap" for ids whose own and fallback names are all missing
  * (res_get_path.c's own .sdata, still asm-owned data). */
 
 extern char x2_defaultXapName[8];
+
+/* Moves a block address on by bytes. The loaders run with no buffer (slot 0) to learn the size of what they would load,
+ * so the address may be null, on which a pointer sum is not defined. */
+static inline char *resBufferAdvance(char *buffer, unsigned int bytes) {
+    return (char *)((uintptr_t)buffer + bytes);
+}
 
 /* Loads the file set of file_id into slot's block: a CdFileSetHeader, then the .xap file and
  * the name's .epf, .xhr, .txy and .pxy files, each rounded up to GAME_RES_BLOCK_ALIGN and the
@@ -1420,7 +1423,7 @@ extern char x2_defaultXapName[8];
  * replaced by "00", and as the last resort (not for type 7) the default name "man.xap" is
  * appended to the group directory.
  * Returns the bytes the set takes. */
-int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback tag) {
+int x2_xglCdLoadFileSet(unsigned int file_id, uintptr_t slot, GameResCallback tag) {
     char name[256];
     char path[256];
     char *extension;
@@ -1434,14 +1437,14 @@ int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback
     char *start;
     int size;
 
-    start = buffer = (char *)x2_xglCdSlotGetBuffer(slot);
+    start = buffer = x2_xglCdSlotGetBuffer(slot);
     extension = x2_xglCdBuildFileName(name, file_id);
     extension[0] = '.';
     /* end is reused: it first clears the header, then walks the .xap path (the original's
      * register use: one pseudo for both). */
     end = buffer;
     header = (CdFileSetHeader *)buffer;
-    buffer += GAME_RES_NAME_HEADER_SIZE;
+    buffer = resBufferAdvance(buffer, GAME_RES_NAME_HEADER_SIZE);
     if (slot != 0) {
         ((CdFileSetHeader *)end)->txy = 0;
         ((CdFileSetHeader *)end)->xhr = 0;
@@ -1490,7 +1493,7 @@ int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback
             header->xap = buffer;
             x2_xglCdReadFileSlot(path, buffer, 0, 0);
         }
-        buffer += (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+        buffer = resBufferAdvance(buffer, (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
     }
     extension[1] = 'e';
     extension[2] = 'p';
@@ -1502,7 +1505,7 @@ int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback
             header->epf = buffer;
             x2_xglCdReadFileSlot(name, buffer, 0, 0);
         }
-        buffer += (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+        buffer = resBufferAdvance(buffer, (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
     }
     extension[1] = 'x';
     extension[2] = 'h';
@@ -1514,7 +1517,7 @@ int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback
             header->xhr = buffer;
             x2_xglCdReadFileSlot(name, buffer, 0, 0);
         }
-        buffer += (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+        buffer = resBufferAdvance(buffer, (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
     }
     /* ".txy": the NUL written for ".xhr" stays */
     extension[1] = 't';
@@ -1526,7 +1529,7 @@ int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback
             header->txy = buffer;
             x2_xglCdReadFileSlot(name, buffer, 0, 0);
         }
-        buffer += (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+        buffer = resBufferAdvance(buffer, (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
     }
     /* ".pxy": read with the caller's tag and slot, no size check */
     extension[1] = 'p';
@@ -1535,14 +1538,14 @@ int x2_xglCdLoadFileSet(unsigned int file_id, unsigned int slot, GameResCallback
         header->pxy = buffer;
         x2_xglCdReadFileSlot(name, buffer, tag, slot);
     }
-    buffer += (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1);
+    buffer = resBufferAdvance(buffer, (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1));
     return buffer - start;
 }
 
 
 /* Loads the .bin, language-specific .sbl, .id, .txy and .pxy files of file_id into slot's
  * block (with slot 0 it only measures them) and returns the bytes the set takes. */
-int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallback tag) {
+int x2_xglCdLoadBinFileSet(unsigned int file_id, uintptr_t slot, GameResCallback tag) {
     char name[256];
     char *start;
     char *buffer;
@@ -1559,11 +1562,11 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallb
     int sblSize;
     unsigned int binBytes;
 
-    start = buffer = (char *)x2_xglCdSlotGetBuffer(slot);
+    start = buffer = x2_xglCdSlotGetBuffer(slot);
     extension = x2_xglCdBuildFileName(name, file_id);
     header = (CdFileSetHeader *)buffer;
     info = (CdFileSetHeader *)buffer;
-    buffer += GAME_RES_NAME_HEADER_SIZE;
+    buffer = resBufferAdvance(buffer, GAME_RES_NAME_HEADER_SIZE);
     extension[0] = '.';
     if (slot != 0) {
         memset(header, 0, GAME_RES_NAME_HEADER_SIZE);
@@ -1575,17 +1578,17 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallb
     extension[3] = 'n';
     size = x2_xglCdGetFileSize(name);
     if (size > 0) {
-        if (slot != 0 && x2_gameWork.resBuffer != 0) {
+        if (slot != 0 && x2_gameLinks.resBuffer != 0) {
             if (gameResQueuedLoad != 0) {
                 binData = buffer;
             } else {
-                binData = (char *)x2_gameWork.resBuffer;
+                binData = (char *)x2_gameLinks.resBuffer;
             }
             header->xap = binData;
             x2_xglCdReadFileSlot(name, binData, 0, 0);
         }
         binBytes = (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
-        buffer += binBytes;
+        buffer = resBufferAdvance(buffer, binBytes);
         sblBuffer = 0;
         if (slot != 0) {
             if (info->xap != 0) {
@@ -1622,13 +1625,13 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallb
                 if (gameResQueuedLoad == 0) {
                     char *sblTop;
 
-                    sblTop = (char *)((u32)x2_gameWork.resBuffer + info->xapBytes);
-                    x2_gameWork.imageEnd = (struct SbImageHeader *)sblTop;
+                    sblTop = (char *)x2_gameLinks.resBuffer + info->xapBytes;
+                    x2_gameLinks.imageEnd = (struct SbImageHeader *)sblTop;
                     sblBuffer = sblTop;
                 }
                 x2_xglCdReadFileSlot(sblPath, sblBuffer, 0, 0);
             }
-            buffer += (sblSize + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+            buffer = resBufferAdvance(buffer, (sblSize + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
         }
     }
 
@@ -1641,7 +1644,7 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallb
             info->epf = buffer;
             x2_xglCdReadFileSlot(name, buffer, 0, 0);
         }
-        buffer += (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+        buffer = resBufferAdvance(buffer, (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
     }
 
     extension[1] = 't';
@@ -1653,7 +1656,7 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallb
             info->txy = buffer;
             x2_xglCdReadFileSlot(name, buffer, 0, 0);
         }
-        buffer += (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1);
+        buffer = resBufferAdvance(buffer, (size + (GAME_RES_BLOCK_ALIGN - 1)) & ~(GAME_RES_BLOCK_ALIGN - 1));
     }
 
     extension[1] = 'p';
@@ -1663,21 +1666,21 @@ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallb
             info->pxy = buffer;
             x2_xglCdReadFileSlot(name, buffer, tag, slot);
         }
-        buffer += (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1);
+        buffer = resBufferAdvance(buffer, (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1));
     }
     return buffer - start;
 }
 
 /* Reads file_id as ".xap" (or ".fap" when no ".xap" exists) into slot's buffer; returns the
  * bytes it takes rounded up to CD_SECTOR_SIZE, 0 when the file is missing. */
-int x2_xglCdLoadXapFile(unsigned int file_id, unsigned int slot, GameResCallback tag) {
+int x2_xglCdLoadXapFile(unsigned int file_id, uintptr_t slot, GameResCallback tag) {
     char name[256];
     char *extension;
     char *buffer;
     char *start;
     int size;
 
-    buffer = (char *)x2_xglCdSlotGetBuffer(slot);
+    buffer = x2_xglCdSlotGetBuffer(slot);
     start = buffer;
     extension = x2_xglCdBuildFileName(name, file_id);
     extension[0] = '.';
@@ -1694,20 +1697,20 @@ int x2_xglCdLoadXapFile(unsigned int file_id, unsigned int slot, GameResCallback
         if (slot != 0) {
             x2_xglCdReadFileSlot(name, buffer, tag, slot);
         }
-        buffer += (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1);
+        buffer = resBufferAdvance(buffer, (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1));
     }
     return buffer - start;
 }
 
 /* Same for ".ene" files, with no fallback extension. */
-int x2_xglCdLoadEneFile(unsigned int file_id, unsigned int slot, GameResCallback tag) {
+int x2_xglCdLoadEneFile(unsigned int file_id, uintptr_t slot, GameResCallback tag) {
     char name[256];
     char *extension;
     char *buffer;
     char *start;
     int size;
 
-    buffer = (char *)x2_xglCdSlotGetBuffer(slot);
+    buffer = x2_xglCdSlotGetBuffer(slot);
     start = buffer;
     extension = x2_xglCdBuildFileName(name, file_id);
     extension[0] = '.';
@@ -1720,18 +1723,18 @@ int x2_xglCdLoadEneFile(unsigned int file_id, unsigned int slot, GameResCallback
         if (slot != 0) {
             x2_xglCdReadFileSlot(name, buffer, tag, slot);
         }
-        buffer += (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1);
+        buffer = resBufferAdvance(buffer, (size + (CD_SECTOR_SIZE - 1)) & ~(CD_SECTOR_SIZE - 1));
     }
     return buffer - start;
 }
 
 /* target is the index of a block of gameResBlockTable or, from GAME_RES_BLOCK_COUNT up, the address to load to (0 only
  * measures the set). */
-int x2_xglCdLoadByKind(int id, unsigned int target, int *size, GameResCallback tag);
+int x2_xglCdLoadByKind(int id, uintptr_t target, int *size, GameResCallback tag);
 /* Loads the .bin, language-specific .sbl, .id, .txy and .pxy files of file_id into slot's * block (with slot 0 it only
- * measures them) and returns the bytes the set takes. */ int x2_xglCdLoadBinFileSet(unsigned int file_id, unsigned int slot, GameResCallback tag);
+ * measures them) and returns the bytes the set takes. */ int x2_xglCdLoadBinFileSet(unsigned int file_id, uintptr_t slot, GameResCallback tag);
 
-int x2_xglCdLoadByKind(int resourceId, unsigned int target, int *outSize, GameResCallback tag) {
+int x2_xglCdLoadByKind(int resourceId, uintptr_t target, int *outSize, GameResCallback tag) {
     unsigned int fileId;
     unsigned int type;
     int bytes;
@@ -1926,14 +1929,8 @@ void x2_resResetDescriptorTables(void) {
     }
 }
 
-/* Another view of the 16-byte voice record of resRecordTable (see ResRecord and SeVoiceEntry); tag is word 0,
- * whose top byte (bits 24..30) is the bank slot that resReleaseRecordsOfType compares. */
-typedef struct {
-    u32 kindWord;
-    u8 unmodeled_04[0xC];
-} ResKindRecord;
-
-/* One 16-byte entry of resRecordTable (0x6A12E0): a voice's start words and its key/flags word. */
+/* One 16-byte entry of resRecordTable: a voice's start words and its key/flags word; the top byte of the flags
+ * word (bits 24..30) is the bank slot that resReleaseRecordsOfType compares. */
 /* In a record whose flags have SE_RECORD_HAS_PARAMS, volume and pan are what seVoiceStart and
  * seVoiceSetPanVolume take (seVoiceRecordsUpdatePan passes best >> 8 and best & 0x7F); without it the first
  * three words are the emitter position (seVoiceRecordAddAt). */
@@ -1966,15 +1963,6 @@ void x2_resClearRecordTable(void) {
         resRecordTable[i].flags = 0;
     }
 }
-
-/* 16-byte voice entries of resRecordTable (0x6A12E0); the flags word is tested and its top bit selects the start path.
- */
-typedef struct SeVoiceEntry {
-    int startA;
-    int startB;
-    u8 unmodeled_08[4];
-    unsigned int flags;
-} SeVoiceEntry;
 
 extern int x2_seBankAddressTable[];
 
@@ -2074,27 +2062,27 @@ int x2_seNameCopyIfChanged(char *dst, char *src) {
 
 #include "main/game_camera.h"
 
+/* Stops and clears the voice records whose flags word names bank slot kind in its top byte. Both directions walk
+ * the records from the first one; the second counts i down but still steps the record forward, as the original does,
+ * and compares the whole top byte (bit 31 included). */
 void x2_resReleaseRecordsOfType(int kind, int forward) {
     int i;
-    u8 *base;
-    ResKindRecord *record;
+    ResRecord *record;
 
     if (forward == 0) {
-        base = (u8 *)resRecordTable;
-        record = (ResKindRecord *)(base + 12);
+        record = resRecordTable;
         for (i = 0; i < SE_RECORD_COUNT; i++, record++) {
-            if (((record->kindWord >> 24) & 0x7f) == kind) {
-                x2_seVoiceStop(record->kindWord);
-                record->kindWord = 0;
+            if (((record->flags >> 24) & 0x7f) == kind) {
+                x2_seVoiceStop(record->flags);
+                record->flags = 0;
             }
         }
     } else {
-        base = (u8 *)resRecordTable;
-        record = (ResKindRecord *)(base + 12);
+        record = resRecordTable;
         for (i = SE_RECORD_COUNT - 1; i >= 0; i--, record++) {
-            if ((record->kindWord >> 24) == kind) {
-                x2_seVoiceStop(record->kindWord);
-                record->kindWord = 0;
+            if ((record->flags >> 24) == kind) {
+                x2_seVoiceStop(record->flags);
+                record->flags = 0;
             }
         }
     }
@@ -2108,10 +2096,8 @@ int x2_seBankSetName(int kind, char *text) {
     char *cursor;
     char *name;
     char *source;
-    u32 textAddress;
     int bankSize;
 
-    textAddress = (u32)text + (((u32)text & 0xFF) >> 8);
     name = text;
     if (name != 0) {
         switch (kind) {
@@ -2141,7 +2127,7 @@ int x2_seBankSetName(int kind, char *text) {
         default:
             cursor = seBankNameCursor;
             seBankNames[kind] = cursor;
-            source = (char *)textAddress;
+            source = text;
             while ((*cursor++ = *source++) != 0) {
             }
             seBankNameCursor = cursor;
@@ -2151,7 +2137,8 @@ int x2_seBankSetName(int kind, char *text) {
         switch (kind) {
         case 3:
             mapSeBankNameBuffer[0] = 0;
-            x2_resReleaseRecordsOfType(kind, (int)textAddress);
+            /* The original passes the text address here, which is 0 on this path (no name). */
+            x2_resReleaseRecordsOfType(kind, 0);
             /* fall through */
         case 4:
             mapSeSecondBankNameBuffer[0] = 0;
@@ -2168,11 +2155,10 @@ int x2_seBankSetName(int kind, char *text) {
     return x2_seBankLoad(kind, name, x2_seBankAddressTable[kind]);
 }
 
-void korgEvagPauseSeq(int, int);
 
 void x2_soundRestart(void) {
     x2_soundSlotsRestart();
-    korgEvagPauseSeq(1, 1);
+    x2_snd_sequence_pause(1, 1);
     x2_soundDriverReset();
 }
 
@@ -2242,10 +2228,6 @@ void x2_seVoiceRecordSet(u32 voice, u32 volume, u32 pan) {
 static void *gameResWorkStart;
 static void *gameResWorkEnd;
 
-typedef union {
-    u32 w;
-} ResTagWord;
-
 void x2_seVoiceRecordAddAt(int voice, f32 *src) {
     int i;
     int freeSlot = -1;
@@ -2264,10 +2246,10 @@ void x2_seVoiceRecordAddAt(int voice, f32 *src) {
     {
         f32 *slotPos = resRecordTable[freeSlot].u.position;
 
-        ((ResTagWord *)&resRecordTable[freeSlot].flags)->w = voice;
+        resRecordTable[freeSlot].flags = voice;
         slotPos[0] = src[0];
-        ((f32 *)&resRecordTable[freeSlot].u.params.pan)[0] = src[1];
-        ((f32 *)&resRecordTable[freeSlot].u.params.pan)[1] = src[2];
+        slotPos[1] = src[1];
+        slotPos[2] = src[2];
     }
     if (!running) {
         x2_seVoiceStart(voice, 0, 64);
@@ -2403,7 +2385,7 @@ void x2_GameResourceWorkReload(void) {
                 blockStart = entry->buffer;
                 if ((blockStart < gameResWorkStart || blockStart > gameResWorkEnd) && blockStart >= gameResArenaStart &&
                     blockStart <= gameResArenaEnd) {
-                    x2_xglCdLoadByKind(entry->owner | RES_ID_QUEUED_LOAD, (unsigned int)blockStart, 0, 0);
+                    x2_xglCdLoadByKind(entry->owner | RES_ID_QUEUED_LOAD, (uintptr_t)blockStart, 0, 0);
                 }
             }
             i++;
@@ -2437,7 +2419,7 @@ void x2_GameResArenaRelease(void) {
             if (entry->owner != 0) {
                 blockStart = entry->buffer;
                 if (blockStart >= lower && blockStart <= upper) {
-                    x2_xglCdLoadByKind(entry->owner, (unsigned int)blockStart, 0, 0);
+                    x2_xglCdLoadByKind(entry->owner, (uintptr_t)blockStart, 0, 0);
                 }
             }
             i++;
@@ -2467,7 +2449,8 @@ void x2_GameResourceReset(void) {
     if (i == 1) {
         x2_gameResBlockTable[1].buffer = x2_gameResBlockTable[0].buffer;
     }
-    x2_gameResBlockTable[i].size = x2_gameResBlockTable[0].size - (x2_gameResBlockTable[i].buffer - x2_gameResBlockTable[0].buffer);
+    x2_gameResBlockTable[i].size =
+        x2_gameResBlockTable[0].size - ((u8 *)x2_gameResBlockTable[i].buffer - (u8 *)x2_gameResBlockTable[0].buffer);
     x2_gameResBlockTable[i].owner = 0;
     for (i++; i < 128; i++) {
         x2_gameResBlockTable[i].buffer = 0;
@@ -2478,6 +2461,21 @@ void x2_GameResourceReset(void) {
     gameResArenaEnd = 0;
     gameResWorkStart = 0;
     gameResWorkEnd = 0;
+}
+
+/* The resource area buffer, obtained once on first use (see GameResourceArea in res_get_path.h). */
+static void *gameResArea;
+
+void *x2_GameResourceArea(void) {
+    if (gameResArea == 0) {
+        gameResArea = zmem_alloc(zmem_scope_open(ZMEM_PROCESS, "x2 resource area"), GAME_RES_AREA_SIZE, 4096,
+                                 "resource area");
+        if (gameResArea == 0) {
+            zlog_write(zlog_channel("x2"), ZLOG_ERROR, "no memory for the resource area of %d bytes",
+                       GAME_RES_AREA_SIZE);
+        }
+    }
+    return gameResArea;
 }
 
 /* Stores the managed range in the header entry, then resets the path state (proposed GameResourceInit). */
@@ -2575,10 +2573,9 @@ static char *resNameCursor;
  * Appends one word to resEntryTable; word 0 holds the next free index. Keys 0x40000, 0x90000 and 0xF00000
  * store key plus the offset of resNameCursor in resNamePool, then copy the NUL-terminated name at name
  * (when name is not null) to the cursor. Key 0xF10000 stores the integer name plus key, and other keys store key.
- * The original passes the number of a RES_KIND_EVENT entry in this pointer parameter (the callers then
- * warn); typing it u32 changes the generated code.
+ * name holds the address of a name or, for a RES_KIND_EVENT entry, the event number, so it is a uintptr_t.
  */
-void x2_resEntryAdd(u32 key, u8 *name) {
+void x2_resEntryAdd(u32 key, uintptr_t name) {
     switch (key) {
     case RES_KIND_EFFECT:
     case RES_KIND_SOUND:
@@ -2589,7 +2586,9 @@ void x2_resEntryAdd(u32 key, u8 *name) {
         resEntryTable[index] = key + (resNameCursor - resNamePool);
         resEntryTable[0] = index + 1;
         if (name != 0) {
-            while ((*resNameCursor++ = *name++) != 0) {
+            u8 *source = (u8 *)name;
+
+            while ((*resNameCursor++ = *source++) != 0) {
             }
         }
     } break;
@@ -2597,7 +2596,7 @@ void x2_resEntryAdd(u32 key, u8 *name) {
         int index;
 
         index = resEntryTable[0];
-        resEntryTable[index] = (int)name + key;
+        resEntryTable[index] = (u32)name + key;
         resEntryTable[0] = index + 1;
     } break;
     default: {
@@ -2690,8 +2689,7 @@ u8 *x2_resCmdRuntimeBgm(u8 *script) {
     x2_resEntryAdd(RES_KIND_SOUND, 0);
     *resNameCursor++ = 's';
     ch = *script;
-    /* ch + ((ch & 0xFF00) >> 8) is ch; only combine folds the zero offset, so the byte copy survives cprop. */
-    c = (int)ch + (((u32)ch & 0xFF00) >> 8);
+    c = ch;
     while ((u8)c != ' ' && (u8)c != '\t' && (u8)c != '\n' && (u8)c != '\r') {
         if (c == ',') {
             *resNameCursor++ = '\0';
@@ -2701,8 +2699,7 @@ u8 *x2_resCmdRuntimeBgm(u8 *script) {
         script++;
         *resNameCursor++ = ch;
         c = *script;
-        /* the same zero-offset copy keeps the byte that the next pass stores alive */
-        ch = (u8)(c + (((u32)c & 0xFF) >> 8));
+        ch = (u8)c;
     }
     *resNameCursor++ = '\0';
     return script;
@@ -2794,7 +2791,7 @@ u8 *x2_resCmdEnefoot(u8 *script) {
         resNameCursor[0] = 'e';
         resNameCursor[1] = groupIndex;
         groupIndex++;
-        *(int *)groupWord = groupId;
+        memcpy(groupWord, &groupId, sizeof(groupWord));
         resNameCursor[2] = groupWord[0];
         resNameCursor[3] = groupWord[1];
         resNameCursor[4] = groupWord[2];
@@ -3027,8 +3024,7 @@ void x2_resPreloadStep(int flag) {
         }
     }
     {
-        u32 address = (u32)&resCfCurrent.preloadState;
-        u8 *preloadIndex = (u8 *)(address + ((address & 0xFF) >> 8));
+        u8 *preloadIndex = &resCfCurrent.preloadState;
         if (x2_GameResLoadID(resEntryTable[*preloadIndex] + RES_ID_QUEUED_LOAD, &block, 0, 0) > 0) {
             x2_gameResBlockTable[x2_GameResBlockFindByBuffer(block)].owner |= RES_OWNER_PRELOADED;
         }
@@ -3115,6 +3111,10 @@ typedef struct JumpRecord {
 
 static JumpRecord resJumpRecords[32];
 
+/* The words of the SB image header (the scene script image in mapSceneScriptBuffer) that the jump scan reads, at
+ * their offsets in the file: name count +0x0C, code offset +0x14, name table offset +0x20. SbImageHeader
+ * (ov01/sb_vm.h) names the same words but has a pointer member at +0x1C, so its host layout does not match the
+ * file; this struct has only 32-bit words and keeps the file's offsets. */
 typedef struct JumpTableHeader {
     u8 unmodeled_00[0x0C];
     int nameCount;
@@ -3129,10 +3129,17 @@ typedef struct JumpNameEntry {
     int value;
 } JumpNameEntry;
 
-extern JumpTableHeader x2_mapSceneScriptBuffer;
+/* The scene script image; it starts with a JumpTableHeader. */
+extern unsigned char x2_mapSceneScriptBuffer[];
+
+/* The private value stack of the jump scan in resParseJumpTarget (not the VM stack). The original kept it at the
+ * start of the 16 KiB scratchpad; this is a buffer of that size. */
+static int resScanStack[0x1000];
+
+/* resReadHalfPairWord's second argument only supplies the half the reader replaces, so the scan passes zero. */
+static const ResHalfWordBits resHalfPairNone = {0, 0};
 
 void x2_resParseJumpTarget(void) {
-    extern u32 x2_resReadHalfPairWord();
     JumpTableHeader *header;
     JumpNameEntry *entry;
     u8 *names;
@@ -3147,7 +3154,7 @@ void x2_resParseJumpTarget(void) {
     int value;
     u16 op;
 
-    header = &x2_mapSceneScriptBuffer;
+    header = (JumpTableHeader *)x2_mapSceneScriptBuffer;
     start = (u16 *)((u8 *)header + header->cursorOffset);
     cursor = start;
     names = (u8 *)header + header->nameTableOffset;
@@ -3168,7 +3175,7 @@ void x2_resParseJumpTarget(void) {
     recordCount = 0;
     op = cursor[0];
     while (op != SB_OP_END) {
-        value = x2_resReadHalfPairWord(cursor + 1);
+        value = x2_resReadHalfPairWord(cursor + 1, resHalfPairNone);
         if (op == SB_OP_JUMP) {
             cursor = start + value;
             for (;;) {
@@ -3176,7 +3183,7 @@ void x2_resParseJumpTarget(void) {
                 if (op == SB_OP_END) {
                     return;
                 }
-                value = x2_resReadHalfPairWord(cursor + 1);
+                value = x2_resReadHalfPairWord(cursor + 1, resHalfPairNone);
                 if (op == SB_OP_SWITCH) {
                     break;
                 }
@@ -3195,21 +3202,21 @@ void x2_resParseJumpTarget(void) {
     }
     table = cursor;
     for (index = 0; index < recordCount; index++) {
-        stack = (int *)RES_SCAN_STACK_BASE;
-        resJumpRecords[index].kind = x2_resReadHalfPairWord(table) - 1;
+        stack = resScanStack;
+        resJumpRecords[index].kind = x2_resReadHalfPairWord(table, resHalfPairNone) - 1;
         resJumpRecords[index].triangleCount = 0;
         resJumpRecords[index].cfId = 0;
         resJumpRecords[index].positionRadius[0].f = resJumpRecords[index].positionRadius[1].f =
             resJumpRecords[index].positionRadius[2].f = -1000.0f;
         resJumpRecords[index].positionRadius[3].w = 0;
-        cursor = start + x2_resReadHalfPairWord(table + 2);
+        cursor = start + x2_resReadHalfPairWord(table + 2, resHalfPairNone);
         table += 4;
         for (;;) {
             op = cursor[0];
             if (op == SB_OP_END) {
                 break;
             }
-            value = x2_resReadHalfPairWord(cursor + 1);
+            value = x2_resReadHalfPairWord(cursor + 1, resHalfPairNone);
             if (op == SB_OP_CALL_NATIVE && value == matchKey) {
                 resJumpRecords[index].cfId = (u16)stack[-*stack];
                 break;
@@ -3218,7 +3225,7 @@ void x2_resParseJumpTarget(void) {
                 break;
             }
             switch (op) {
-            case SB_OP_CALL_NATIVE: stack = (int *)RES_SCAN_STACK_BASE; break;
+            case SB_OP_CALL_NATIVE: stack = resScanStack; break;
             case 0x03:
             case 0x04:
             case 0x05:
@@ -3372,6 +3379,10 @@ void x2_resJumpPointsUpdate(void) {
     if (x2_xglCdSyncDone() == 0) {
         return;
     }
+    if (resJumpRecords[0].kind == RES_JUMP_END) {
+        /* Nothing to test; the current object may have no actor (a battle), whose position cannot be addressed. */
+        return;
+    }
     position = &x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor->position;
     for (i = 0; resJumpRecords[i].kind != RES_JUMP_END; i++) {
         if (x2_xglPointLength(position, &resJumpRecords[i].position) < resJumpRecords[i].positionRadius[3].f) {
@@ -3422,7 +3433,7 @@ void x2_resResetNameTables(void) {
                     found = 1;
                     break;
                 }
-            } while ((int)entry < (int)end && entry->buffer != 0);
+            } while (entry < end && entry->buffer != 0);
         }
     } while (found != 0);
     resCfCurrent.id = -1;
@@ -3437,9 +3448,14 @@ void x2_resResetScriptState(void) {
 }
 
 /* Adds the record's address to its pointer words (toAbsolute != 0) or subtracts it, for kinds 0x10000, 0x20000 and
- * 0x70000 (proposed resRelocateRecord). */
-void x2_resRelocateRecord(int toAbsolute, int kindWord, int *record) {
-    int delta;
+ * 0x70000 (proposed resRelocateRecord). The record is the CdFileSetHeader at the start of a file-set block: between
+ * the two calls of resApplyCfFile its pointers hold offsets from the block start while the block is copied. */
+static char *resRelocatePointer(char *pointer, uintptr_t delta) {
+    return (char *)((uintptr_t)pointer + delta);
+}
+
+void x2_resRelocateRecord(int toAbsolute, int kindWord, CdFileSetHeader *record) {
+    uintptr_t delta;
     u32 kind;
 
     kind = kindWord & CD_FILE_TYPE_MASK;
@@ -3449,24 +3465,24 @@ void x2_resRelocateRecord(int toAbsolute, int kindWord, int *record) {
     case RES_KIND_MOBJ: break;
     default: return;
     }
-    delta = (int)record;
+    delta = (uintptr_t)record;
     if (toAbsolute == 0) {
         delta = -delta;
     }
-    if (record[0] != 0) {
-        record[0] += delta;
+    if (record->pxy != 0) {
+        record->pxy = resRelocatePointer(record->pxy, delta);
     }
-    if (record[1] != 0) {
-        record[1] += delta;
+    if (record->txy != 0) {
+        record->txy = resRelocatePointer(record->txy, delta);
     }
-    if (record[2] != 0) {
-        record[2] += delta;
+    if (record->xhr != 0) {
+        record->xhr = resRelocatePointer(record->xhr, delta);
     }
-    if (record[3] != 0) {
-        record[3] += delta;
+    if (record->epf != 0) {
+        record->epf = resRelocatePointer(record->epf, delta);
     }
-    if (record[4] != 0) {
-        record[4] += delta;
+    if (record->xap != 0) {
+        record->xap = resRelocatePointer(record->xap, delta);
     }
 }
 
@@ -3489,7 +3505,7 @@ void x2_resApplyCfFile(int id) {
     unsigned int kind;
     char *name;
     int code;
-    int *oldRecord;
+    CdFileSetHeader *oldRecord;
     GameResBlock *slot;
 
     while (resCfCurrent.id != id || resCfCurrent.preloadState != 0) {
@@ -3498,7 +3514,7 @@ void x2_resApplyCfFile(int id) {
     }
     x2_resResetDescriptorTables();
     x2_mainObject = 0;
-    x2_gameWork.active = 0;
+    x2_gameLinks.active = 0;
     x2_mapLoadBlock(0);
     resJumpRecords[0].kind = RES_JUMP_END;
     seBgmVolume = -1;
@@ -3561,7 +3577,11 @@ void x2_resApplyCfFile(int id) {
     entries = resEntryTable;
     for (i = 1; i < resEntryTable[0]; i++) {
         entry = entries[i];
-        name = resNamePool + (entry & 0xFFFF);
+        /* Only a name entry holds an offset in the name pool; an event entry holds a code in the same bits. */
+        name = (entry & CD_FILE_TYPE_MASK) == RES_KIND_SOUND || (entry & CD_FILE_TYPE_MASK) == RES_KIND_EFFECT ||
+                       (entry & CD_FILE_TYPE_MASK) == GAME_RES_OWNER
+                   ? resNamePool + (entry & 0xFFFF)
+                   : 0;
         switch (entry & CD_FILE_TYPE_MASK) {
         case RES_KIND_SOUND:
             switch (name[0]) {
@@ -3597,7 +3617,7 @@ void x2_resApplyCfFile(int id) {
                 word[1] = name[3];
                 word[2] = name[4];
                 word[3] = name[5];
-                resEnemyFootGroups[name[1]] = *(int *)word;
+                memcpy(&resEnemyFootGroups[(int)name[1]], word, sizeof(word));
                 break;
             }
             /* BGM name list: skip names already played, then start the next (seBgmNameSet) */
@@ -3617,7 +3637,7 @@ void x2_resApplyCfFile(int id) {
         case RES_KIND_EFFECT: x2_sefLoadEffectCfName(0, name); break;
         case GAME_RES_OWNER: x2_GameResLoadName(name, 0, 0, 0); break;
         case RES_KIND_EVENT:
-            code = ((unsigned char *)&entries[i])[0];
+            code = entry & 0xFF;
             switch (entry & 0xFF00) {
             case RES_EVENT_SAVE: x2_Intermission(code); break;
             case RES_EVENT_DISK: x2_GameDiskChange(code); break;
@@ -3820,7 +3840,7 @@ void x2_resPlayerSlotLoadID(int slot, int value, void **out) {
                 size = x2_xglCdLoadByKind(value, 0, 0, 0);
                 if (size != 0) {
                     loaded = x2_GameResBlockAssign(index, resourceId, size);
-                    x2_xglCdLoadByKind(value, (unsigned int)loaded, 0, 0);
+                    x2_xglCdLoadByKind(value, (uintptr_t)loaded, 0, 0);
                     if (out != 0) {
                         *out = loaded;
                     }

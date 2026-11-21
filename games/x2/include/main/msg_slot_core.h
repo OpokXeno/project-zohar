@@ -172,7 +172,7 @@ typedef struct MsgSlot {
     } u;                          /* +0x28 */
 } MsgSlot;
 
-typedef char MsgSlotSizeCheck[sizeof(MsgSlot) == 0x98 ? 1 : -1]; /* MsgWindow steps its slots by 0x98 bytes */
+/* MsgWindow steps its slots by sizeof(MsgSlot): 0x98 bytes in the original, more with the host's pointers. */
 
 #define MSG_SLOT_COUNT 5
 #define MSG_SLOT_ACTIVE 0x1
@@ -205,7 +205,7 @@ void x2_msgSlotStartOpening(MsgSlot *object);
 void x2_msgSlotResetCounters(MsgSlot *record);
 void x2_msgSlotSetGeometryIfItem(MsgSlot *record, int x, int y, int extent_x, int extent_y);
 void x2_msgSlotItemTick(MsgSlot *slot);
-int x2_msgSlotDraw(MsgSlot *slot);
+void x2_msgSlotDraw(MsgSlot *slot);
 void x2_timecodeClearAdvance(MsgSlot *object);
 /* Clears the whole slot and sets its state. */
 void x2_msgSlotInit(MsgSlot *slot, int state);

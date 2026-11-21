@@ -18,6 +18,11 @@ extern unsigned char x2_xglFontMeasureBuffer[];
 #define CD_SECTOR_SIZE 0x800
 #define CD_SECTOR_MASK (CD_SECTOR_SIZE - 1)
 
+/* address rounded up to the next CD sector boundary. */
+static u8 *xglCdSectorRoundUp(uintptr_t address) {
+    return (u8 *)((address + CD_SECTOR_MASK) & ~(uintptr_t)CD_SECTOR_MASK);
+}
+
 /* xglCdReadDoneCallback event and the packed tag kinds of xglCdReadFileAsync. */
 enum CdEvent { CD_EVENT_DONE = 4 };
 
@@ -38,7 +43,7 @@ void *x2_xglCdSectorAlloc(int size) {
     u8 *allocAddress;
 
     allocAddress = x2_xglCdArenaUsed;
-    x2_xglCdArenaUsed = (u8 *)(((u32)allocAddress + size + CD_SECTOR_MASK) & ~CD_SECTOR_MASK);
+    x2_xglCdArenaUsed = xglCdSectorRoundUp((uintptr_t)allocAddress + size);
     return allocAddress;
 }
 
@@ -56,13 +61,13 @@ void x2_xglCdArenaOpen(void *buffer, long long size) {
         x2_xglCdArenaBytes = size;
         x2_xglCdArenaStart = buffer;
         x2_xglCdArenaOwned = 0;
-        x2_xglCdArenaUsed = (u8 *)(((u32)buffer + CD_SECTOR_MASK) & ~CD_SECTOR_MASK);
+        x2_xglCdArenaUsed = xglCdSectorRoundUp((uintptr_t)buffer);
     } else {
         if (size == 0) {
             size = 0x288000; /* default arena size, meaning not shown; kept as a literal */
         }
         reserved = x2_GameResourceWorkAlloc(size);
-        x2_xglCdArenaUsed = (u8 *)(((u32)reserved + CD_SECTOR_MASK) & ~CD_SECTOR_MASK);
+        x2_xglCdArenaUsed = xglCdSectorRoundUp((uintptr_t)reserved);
         x2_xglCdArenaOwned = 1;
         x2_xglCdArenaBytes = size;
         x2_xglCdArenaStart = reserved;
@@ -88,7 +93,6 @@ void x2_xglCdArenaClose(void) {
 }
 
 /* xglCdArenaGetStart: returns xglCdArenaStart, the arena start address (0 while no arena is open). */
-/* xglCdArenaGetStart: returns the arena start address (the global xglCdArenaStart), not its size. */
 u8 *x2_xglCdArenaGetStart(void) {
     return x2_xglCdArenaStart;
 }
@@ -111,7 +115,7 @@ void x2_xglCdBufferAlloc(long long size) {
 void *x2_xglCdBufferReserve(long long size) {
     u8 *cursor = x2_xglCdBufferCursor;
 
-    x2_xglCdBufferCursor = (u8 *)(((u32)cursor + (int)size + CD_SECTOR_MASK) & ~CD_SECTOR_MASK);
+    x2_xglCdBufferCursor = xglCdSectorRoundUp((uintptr_t)cursor + (int)size);
     return cursor;
 }
 
@@ -214,8 +218,7 @@ int x2_xglCdReadFileAsync(const char *name, void *buffer, unsigned char kind, un
 }
 
 /* Pad predicates on PadData: 1 when the bit 0x20 (CIRCLE) of directionPressed is set, or 0x40 (CROSS) for the
-   second, and no bit of mask 0xF00F is set in directionHeld. The two tests are separate ifs: as one && the
-   compiler merges the adjacent halfword loads of the 8-aligned PadRecord into one doubleword test. */
+   second, and no bit of mask 0xF00F is set in directionHeld. */
 
 x2_s64 x2_padCirclePressedAlone(void) {
     PadRecord *pad;

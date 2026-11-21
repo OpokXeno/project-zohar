@@ -4,6 +4,7 @@
 #include "main/font_draw_cursor.h"
 
 #include "main/xgl_camera.h"
+#include "zohar/zr.h"
 
 typedef void (*XglRenderPacketCallback)(XglPacket *packet);
 
@@ -72,6 +73,12 @@ void x2_grCopyFrame(unsigned short dstBase, unsigned short srcBase);
 void x2_grFillFrame(void);
 void x2_grResetScissor(void);
 void x2_grSetScissor(int x0, int y0, int x1, int y1);
+/* The scissor of the original, one register for every 2D draw: grSetScissor, grResetScissor and the font callbacks
+ * (ScissorSet, ScissorReset, the talk box callbacks) record it here, with the columns x0..x1 and the rows y0..y1
+ * inclusive; a rectangle that covers the 512 x 448 frame is no scissor. A 2D draw that the original made under it
+ * applies it to its state with x2_grScissorApply (columns over the whole frame reach the sides of a wider picture). */
+void x2_grScissorRecord(int x0, int x1, int y0, int y1);
+void x2_grScissorApply(ZrState *state);
 /* xglFontPrintExtFunc callbacks: queue a SCISSOR_1 write through the font draw cursor. ScissorSet takes a
  * ScissorRect as its argument; ScissorReset ignores it and restores the full frame. */
 void x2_ScissorSet(FontDrawCursor *cursor, void *argument);

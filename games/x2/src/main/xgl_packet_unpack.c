@@ -1,319 +1,58 @@
 #include "common.h"
+#include "shared.h"
 #include "main/xgl_2.h"
 #include "main/xgl_matrix_axes.h"
-
-/* Fills the four rows of matrix from row0..row3 (matrix[r][i] = row r [i]). */
-void x2_xglMatrixFromRows(float matrix[4][4], const float *row0, const float *row1, const float *row2, const float *row3) {
-    unsigned int i;
-
-    for (i = 0; i < 4; i++) {
-        float *dst = &matrix[0][i];
-        const float *src = &row0[i];
-        *dst = *src;
-    }
-    for (i = 0; i < 4; i++) {
-        float *dst = &matrix[1][i];
-        const float *src = &row1[i];
-        *dst = *src;
-    }
-    for (i = 0; i < 4; i++) {
-        float *dst = &matrix[2][i];
-        const float *src = &row2[i];
-        *dst = *src;
-    }
-    for (i = 0; i < 4; i++) {
-        float *dst = &matrix[3][i];
-        const float *src = &row3[i];
-        *dst = *src;
-    }
-}
-
-#include "shared.h"
-#include "main/xgl_packet.h"
 #include "main/xgl_packet_unpack.h"
 #include "main/TiWatSim.h"
-
-/* VIF command words: UNPACK (V4-32), MSCNT (0x17) that starts the VU1 micro-program, and FLUSH. */
-#define VIF_CODE_UNPACK_V4_32 0x6C
-#define VIF_CODE_MSCNT 0x17000000
-#define VIF_CODE_FLUSH 0x11000000
-/* Scratchpad addresses: the GIF tag, and the quadword rows that follow it. */
-#define SCRATCH_GIF_TAG SCRATCHPAD_BASE
-#define SCRATCH_QUAD_ROWS (SCRATCHPAD_BASE + 0x10)
-/* GIF tag EOP bit (bit 15 of the tag's low halfword), kept when the tag's loop count is set. */
-#define GIF_TAG_EOP 0x8000
-/* VU1 addresses of the water sends (the vuAddress argument of xglPacketBeginUnpack). */
-#define TIWATER_VU_SCREEN_SCALE 0x3C0
-#define TIWATER_VU_SCREEN_OFFSET 0x3C1
-#define TIWATER_VU_TRANSFORMED 0x3C2
-#define TIWATER_VU_MATRIX 0x3C6
-#define TIWATER_VU_ORIENTED 0x3CA
-#define TIWATER_VU_FIXED 0x3CE
-#define TIWATER_VU_POSITION 0x3D2
-#define TIWATER_VU_DIRECTION 0x3D6
-
-/* Caches the packet every send in this TU writes to (xglPacketCaptureCurrent stores it). */
-extern XglPacket *x2_xglCurrentPacket;
-
-/* Caches the current packet for the sends below. */
-void x2_xglPacketCaptureCurrent(void) {
-    x2_xglCurrentPacket = x2_xglPacketGetCurrent();
-}
-
-/* Opens a VIF UNPACK (V4-32, code 0x6C) of the next data to VU1 address vuAddress. */
-void x2_xglPacketBeginUnpack(int vuAddress) {
-    sceVif1PkCnt(x2_xglCurrentPacket, 0);
-    sceVif1PkOpenUpkCode(x2_xglCurrentPacket, vuAddress & 0xFFFF, VIF_CODE_UNPACK_V4_32, 1, 1);
-}
-
-/* Ends the unpack opened by xglPacketBeginUnpack. */
-void x2_xglPacketEndUnpack(void) {
-    sceVif1PkCloseUpkCode(x2_xglCurrentPacket);
-}
-
-/* Count and entries of the water microcode packet loaded by xglWaterMicrocodeLoad. */
-extern int xglWaterPacketQuadwords;
-extern u8 xglWaterPacketEntries[];
-
-/* Adds a reference to the water microcode packet xglWaterPacketEntries (xglWaterPacketQuadwords quadwords). */
-void x2_xglWaterMicrocodeLoad(void) {
-    sceVif1PkRef(x2_xglCurrentPacket, &xglWaterPacketEntries, xglWaterPacketQuadwords, 0, 0, 0);
-}
-
-/* Resets the count and emits one VIF FLUSH (0x11000000). */
-void x2_xglPacketFlush(void) {
-    sceVif1PkCnt(x2_xglCurrentPacket, 0);
-    sceVif1PkAddCode(x2_xglCurrentPacket, VIF_CODE_FLUSH);
-}
-
-/* Sends the view matrix of the camera (the camera tiWaterDrawItem passes) multiplied by the
- * object matrix at VU address 0x3C2; tiWaterSendMatrix sends the object matrix alone at 0x3C6. */
-void x2_tiWaterSendTransformed(XglCamera *camera, Matrix4 matrix) {
-    Matrix4 savedMatrix;
-
-    x2_xglMatrixStackLoad(camera->volume[0].viewMatrix);
-    x2_xglMatrixStackMul(matrix);
-    x2_xglMatrixStackSave(savedMatrix);
-    x2_xglPacketBeginUnpack(TIWATER_VU_TRANSFORMED);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, savedMatrix, 4);
-    x2_xglPacketEndUnpack();
-}
-
-/* Sends the four quads of data at VU address 0x3C6. */
-void x2_tiWaterSendMatrix(Matrix4 data) {
-    x2_xglPacketBeginUnpack(TIWATER_VU_MATRIX);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, data, 4);
-    x2_xglPacketEndUnpack();
-}
-
 #include "quadword.h"
+#include "main/gr_screen.h"
+#include "main/test_129.h"
+#include "x2_frame.h"
+#include "zohar/zr.h"
+
+#include <math.h>
+#include <string.h>
+
+extern Vector4 x2_tiWatSimSourcePos;
+extern Vector4 x2_tiWatSimSourcePosTransformed;
+
+/*
+ * The draw of a water surface.
+ *
+ * The original drew a water surface with a program of its own on the second vector unit: this
+ * file sent the program its values (matrices, the screen's scale and offset, the camera, two
+ * pairs of factors) and then the surface as strips of grid points, each with the gradient of
+ * the water's height at the point. Here the values of a draw are gathered in one record and
+ * each strip is drawn with them as that program drew it (tiWaterEmitStrip).
+ */
+
+/* The most columns a strip covers, and so the most points of one (two per column step). */
+#define TIWATER_STRIP_POINTS_MAX 64
+
+/* What the surface's program got for a draw. The addresses are those of the program's memory. */
+typedef struct TiWaterDraw {
+    Matrix4 viewObject;   /* 0x3C2: the camera's view matrix times the surface's matrix */
+    Matrix4 object;       /* 0x3C6: the surface's matrix */
+    Matrix4 oriented;     /* 0x3CA: the matrix of the three axes times the surface's matrix without its place */
+    Matrix4 fixed;        /* 0x3CE: tiWaterFixedMatrix */
+    Vector4 screenScale;  /* 0x3C0: the camera's screen scale, w 1/512 */
+    Vector4 screenOffset; /* 0x3C1: the camera's screen offset, w 7/16 */
+    Vector4 cameraPlace;  /* 0x3D2: the camera's position */
+    Vector4 direction;    /* 0x3D6: the unit vector from the camera to the surface's place */
+    float brightness[2];  /* 0x3DA: the reflection's brightness pair of the item */
+    float bend[2];        /* 0x3DE: the bend pair, (0.7, 0.05) */
+} TiWaterDraw;
+
+static TiWaterDraw tiWaterDraw;
 
 /* The three axis rows that tiWaterSendOrientedMatrix passes to xglMatrixFromAxes. */
-extern Vector4 x2_tiWaterAxes[3];
-
-/* Builds the matrix from the axes, copies data into a local matrix with its row 3 xyz cleared, and sends the stack
- * product at VU address 0x3CA. */
-void x2_tiWaterSendOrientedMatrix(Matrix4 data) {
-    Matrix4 local;
-    Matrix4 stack;
-
-    x2_xglMatrixFromAxes(stack, &x2_tiWaterAxes[0], &x2_tiWaterAxes[1], &x2_tiWaterAxes[2]);
-    QuadwordCopyMatrix(local, data);
-    local[3][0] = local[3][1] = local[3][2] = 0.0f;
-    x2_xglMatrixStackLoad(stack);
-    x2_xglMatrixStackMul(local);
-    x2_xglMatrixStackSave(stack);
-    x2_xglPacketBeginUnpack(TIWATER_VU_ORIENTED);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, stack, 4);
-    x2_xglPacketEndUnpack();
-}
-
-/* The four rows of the fixed matrix sent by tiWaterSendFixedMatrix. */
-extern Matrix4 x2_tiWaterFixedMatrix;
-
-/* Sends the matrix built from tiWaterFixedMatrix at VU address 0x3CE. */
-void x2_tiWaterSendFixedMatrix(void) {
-    Matrix4 matrix;
-
-    x2_xglMatrixFromRows(matrix, x2_tiWaterFixedMatrix[0], x2_tiWaterFixedMatrix[1], x2_tiWaterFixedMatrix[2],
-                      x2_tiWaterFixedMatrix[3]);
-    x2_xglPacketBeginUnpack(TIWATER_VU_FIXED);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, matrix, 4);
-    x2_xglPacketEndUnpack();
-}
-
-/* Sets the constants 1/512 and 7/16 in the block, then sends row80 at 0x3C0 and row70 at 0x3C1. */
-void x2_tiWaterSendParamRows(XglCamera *camera) {
-    camera->screen.screenScale.w = 0.001953125f;
-    camera->screen.screenOffset.w = 0.4375f;
-    x2_xglPacketBeginUnpack(TIWATER_VU_SCREEN_SCALE);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, &camera->screen.screenScale, 1);
-    x2_xglPacketEndUnpack();
-    x2_xglPacketBeginUnpack(TIWATER_VU_SCREEN_OFFSET);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, &camera->screen.screenOffset, 1);
-    x2_xglPacketEndUnpack();
-}
-
-void x2_tiWaterSendDirection(XglCamera *camera, Matrix4 transform) {
-    Vector4 dir;
-
-    x2_xglPacketBeginUnpack(TIWATER_VU_POSITION);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, &camera->travel.position, 1);
-    x2_xglPacketEndUnpack();
-    dir.x = transform[3][0] - camera->travel.position.x;
-    dir.y = transform[3][1] - camera->travel.position.y;
-    dir.z = transform[3][2] - camera->travel.position.z;
-    dir.w = 1.0f;
-    x2_xglVectorNormal(&dir, &dir);
-    x2_xglPacketBeginUnpack(TIWATER_VU_DIRECTION);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, &dir, 1);
-    x2_xglPacketEndUnpack();
-}
-
-/* Sends the reflection brightness pair (x, y) at VU address 0x3DA. */
-void x2_tiWaterSendBrightnessPair(f32 x, f32 y) {
-    f32 xy[2];
-
-    xy[0] = x;
-    xy[1] = y;
-    x2_xglPacketBeginUnpack(0x3DA);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, xy, 1);
-    x2_xglPacketEndUnpack();
-}
-
-/* Sends the bend factor pair (x, y) at VU address 0x3DE. */
-void x2_tiWaterSendBendPair(f32 x, f32 y) {
-    f32 xy[2];
-
-    xy[0] = x;
-    xy[1] = y;
-    x2_xglPacketBeginUnpack(0x3DE);
-    sceVif1PkAddUpkData128N(x2_xglCurrentPacket, xy, 1);
-    x2_xglPacketEndUnpack();
-}
-
-/* Sends one water frame: packet cache, reference table, transformed matrix, matrices, parameter rows, then the pair
- * (0.7, 0.05). */
-void x2_tiWaterSendFrame(XglCamera *camera, Matrix4 data) {
-    x2_xglPacketCaptureCurrent();
-    x2_xglWaterMicrocodeLoad();
-    x2_tiWaterSendTransformed(camera, data);
-    x2_tiWaterSendMatrix(data);
-    x2_tiWaterSendOrientedMatrix(data);
-    x2_tiWaterSendFixedMatrix();
-    x2_tiWaterSendParamRows(camera);
-    x2_tiWaterSendBendPair(0.7f, 0.05f);
-}
-
-typedef struct WaterStripGrid {
-    u8 unmodeled_00[0x08];
-    int rowStride;
-    int rowCount;
-    u8 unmodeled_10[0x30];
-    Vector4 origin;
-    float cell;
-    u8 unmodeled_54[0x28];
-    u32 gradientOffset;
-    u8 unmodeled_80[0x04];
-    u32 gradientBase;
-    u8 unmodeled_88[0x48];
-    Matrix4 transform;
-} WaterStripGrid;
-
-/* Writes the strip of columns first..last between grid rows row and row + 1 into the scratchpad and sends it. */
-void x2_tiWaterSendStrip(int first, unsigned int last, int row, WaterStripGrid *grid) {
-    u32 *gifTag = (u32 *)SCRATCH_GIF_TAG;
-    DoublewordVector4 *quad = (DoublewordVector4 *)SCRATCH_QUAD_ROWS;
-    unsigned int quadCount;
-    DoublewordVector4 *vertexCopy;
-    Vector4 *gridGradients;
-    unsigned int rowStart;
-    unsigned int gridColumn;
-    float cellX;
-    float cellZ;
-    XglPacket *packet;
-
-    quadCount = 2 * (last - first) + 2;
-    gridGradients = (Vector4 *)(grid->gradientBase + grid->gradientOffset);
-    *gifTag = (*gifTag & GIF_TAG_EOP) | (2 * (last - first) + 2);
-    cellX = (float)first * grid->cell + grid->origin.x;
-    cellZ = (float)row * -grid->cell + grid->origin.z;
-    rowStart = row * grid->rowStride;
-    packet = x2_xglCurrentPacket;
-    vertexCopy = quad + quadCount;
-    for (gridColumn = first; gridColumn <= last; gridColumn++) {
-        quad->vector.x = cellX;
-        quad->vector.y = 0.0f;
-        quad->vector.z = cellZ;
-        quad->vector.w = 1.0f;
-        quad++;
-        vertexCopy->vector.x = gridGradients[rowStart + gridColumn].x;
-        vertexCopy->vector.y = gridGradients[rowStart + gridColumn].y;
-        vertexCopy->vector.z = gridGradients[rowStart + gridColumn].z;
-        vertexCopy++;
-        quad->vector.x = cellX;
-        quad->vector.y = 0.0f;
-        quad->vector.z = cellZ - grid->cell;
-        quad->vector.w = 1.0f;
-        quad++;
-        vertexCopy->vector.x = gridGradients[rowStart + grid->rowStride + gridColumn].x;
-        vertexCopy->vector.y = gridGradients[rowStart + grid->rowStride + gridColumn].y;
-        vertexCopy->vector.z = gridGradients[rowStart + grid->rowStride + gridColumn].z;
-        vertexCopy++;
-        cellX += grid->cell;
-    }
-    sceVif1PkOpenUpkCode(packet, 0x8000, VIF_CODE_UNPACK_V4_32, 1, 1);
-    sceVif1PkAddUpkData128N(packet, gifTag, 2 * quadCount + 1);
-    sceVif1PkCloseUpkCode(packet);
-}
-
-/* Strip count and column step of the grid (the strip width in columns). */
-extern int x2_tiWaterStripColumns;
-/* Same objects as tiWatSimSourcePos and tiWatSimSourcePosTransformed (TiWatSim.h): the original addresses the pair off
- * one symbol (the transformed one at +0x10), and two separate symbols change the relocations (.text DIFF). */
-extern Vector4 x2_tiWatSimSourcePos[2];
-
-/* Sends the grid: copies the block into the GIF tag, sends the transformed origin, then one strip per row pair and
- * column group. */
-void x2_tiWaterSendGrid(WaterStripGrid *grid, const void *block) {
-    unsigned int strips;
-    unsigned int row;
-    unsigned int strip;
-    int first;
-    int column;
-    XglPacket *packet;
-
-    strips = (grid->rowStride - 1) / x2_tiWaterStripColumns;
-    packet = x2_xglCurrentPacket;
-    if (grid->rowStride >= 2 && grid->rowCount >= 2) {
-        __builtin_memcpy((void *)SCRATCH_GIF_TAG, block, 16);
-        x2_xglVectorMulMat(&x2_tiWatSimSourcePos[1], grid->transform, &x2_tiWatSimSourcePos[0]);
-        for (row = 0; row < grid->rowCount - 1; row++) {
-            sceVif1PkCnt(packet, 0);
-            first = 0;
-            column = 0;
-            for (strip = 0; strip < strips; strip++) {
-                column += x2_tiWaterStripColumns;
-                x2_tiWaterSendStrip(first, column, row, grid);
-                first = column;
-                sceVif1PkAddCode(packet, VIF_CODE_MSCNT);
-            }
-            column = column + (grid->rowStride - x2_tiWaterStripColumns * strips) - 1;
-            if (first < column) {
-                x2_tiWaterSendStrip(first, column, row, grid);
-                sceVif1PkAddCode(packet, VIF_CODE_MSCNT);
-                x2_xglPacketFlush();
-            }
-        }
-    }
-}
-
 Vector4 x2_tiWaterAxes[3] = {
     {.x = -0.5f, .y = -0.1f, .z = 0.0f, .w = 1.0f},
     {.x = 0.5f, .y = 0.1f, .z = 0.5f, .w = 1.0f},
     {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 1.0f},
 };
 
+/* The four rows of the fixed matrix. */
 Matrix4 x2_tiWaterFixedMatrix = {
     {0.0f, 0.0f, 0.0f, 1.0f},
     {0.0f, 0.0f, 0.0f, 1.0f},
@@ -321,6 +60,247 @@ Matrix4 x2_tiWaterFixedMatrix = {
     {128.0f, 128.0f, 128.0f, 1.0f},
 };
 
+/* Column step of the grid: the strip width in columns. */
 int x2_tiWaterStripColumns = 29;
 
-XglPacket *x2_xglCurrentPacket = 0;
+/* The capture of the picture that the surface pass samples (TiWater.c takes it where the original halved the picture
+ * into its work page). */
+#define TIWATER_CAPTURE_SLOT X2_FRAME_CAPTURE_WORK
+/* The surface pass's blend: (Cs - Cd) * FIX + Cd with FIX 0x4F (the original's ALPHA_1 of the pass). */
+#define TIWATER_SURFACE_FIX 0x4F
+/* The original picture's width over which the pass's texture position runs from 0 to 1 (its halved copy filled a
+ * 512 x 512 page from the middle on). */
+#define TIWATER_PICTURE_UNITS 512.0f
+
+/* One point of a strip on the screen: the 2D vertex and whether it lies outside the clip volume. */
+static int tiWaterProject(const TiWaterDraw *draw, const float position[4], float screen[3]) {
+    float point[4];
+    float q;
+    float w;
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        point[lane] = position[0] * draw->viewObject[0][lane] + position[1] * draw->viewObject[1][lane];
+        point[lane] = point[lane] + position[2] * draw->viewObject[2][lane];
+        point[lane] = point[lane] + position[3] * draw->viewObject[3][lane];
+    }
+    w = fabsf(point[3]);
+    q = 1.0f / point[3];
+    /* The point relative to the screen's centre: through the scale, without the offset. */
+    screen[0] = point[0] * q * draw->screenScale.x;
+    screen[1] = point[1] * q * draw->screenScale.y;
+    screen[2] = point[2] * q * draw->screenScale.z;
+    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+}
+
+/*
+ * Draws one strip of the surface, for the pass whose header is given.
+ *
+ * The original sent the program the header (the primitive tag of the pass: a triangle strip of count points with the
+ * texture and blend that TiWater.c set before), count positions (x, 0, z, 1 in the surface's own space, two per column:
+ * the point of the row and the point of the next row) and count gradients of the water's height at the same points.
+ * The program took each point through viewObject and the screen's scale and offset (the waves never move a point);
+ * a point outside the clip volume drew no triangle with it (the triangles it closes are left out).
+ *
+ * The surface pass (tiWaterSurfaceGridHeader) shows the picture behind the water bent by the waves: each point's
+ * texture position is its own place on the screen, measured from the centre over 512 units, plus 0.05 times x and z of
+ * the gradient, on the halved copy of the picture the original drew into its work page; its colour is 128 (the last row
+ * of tiWaterFixedMatrix), so the texel is drawn as it is, blended (Cs - Cd) * 0x4F / 128 + Cd over the picture, with
+ * the depth test "greater or equal" and depth written. Here the picture is the capture TiWater.c took at the same place,
+ * at its full size: the texture position is the point's place in the picture moved by 0.05 * 512 pixels times the
+ * gradient, which is where the halved copy took its texel from.
+ *
+ * The second pass (tiWaterDepthGridHeader) added a reflection over it: the picture of the model library's reflection
+ * pass (draw mode 1), which the original drew halved into the corner of its work page, bent by 0.7 times the gradient
+ * the other way, added with FIX 0x40 in a brightness of x + y * (1 - |d|)^4 of the item's pair, d the cosine between the
+ * view direction (per point, or one for the sheet) and the gradient. The port's model library draws no reflection
+ * picture yet (its reflection pass and the copies of nmlModelFlushSub have no target), so this pass is not drawn.
+ */
+static void tiWaterEmitStrip(const TiWaterDraw *draw, const void *header, const float (*positions)[4],
+                             const float (*gradients)[4], int count) {
+    ZrFrame *frame = x2_frame_current();
+    float width = (float)x2_frame_picture_width();
+    float originX = 2048.0f - (float)(x2_sRender.reso.frame_width / 2);
+    float originY = 2048.0f - (float)(x2_sRender.reso.frame_height / 2);
+    float bend = draw->bend[1] * TIWATER_PICTURE_UNITS;
+    Zr2dVertex vertices[TIWATER_STRIP_POINTS_MAX];
+    Zr2dVertex triangles[3 * TIWATER_STRIP_POINTS_MAX];
+    unsigned char outside[TIWATER_STRIP_POINTS_MAX];
+    ZrState state;
+    int used = 0;
+    int i;
+
+    if (frame == 0 || header != x2_tiWaterSurfaceGridHeader || count > TIWATER_STRIP_POINTS_MAX) {
+        return;
+    }    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = TIWATER_SURFACE_FIX;
+    state.depth_test = ZR_DEPTH_GEQUAL;
+    state.depth_write = 1;
+    state.texture.kind = ZR_TEXTURE_CAPTURE;
+    state.texture.slot = TIWATER_CAPTURE_SLOT;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 0;
+    state.filter_linear = 1;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.anchor = ZR_ANCHOR_PICTURE;
+    for (i = 0; i < count; i++) {
+        float screen[3];
+        float x;
+        float y;
+        float z;
+
+        outside[i] = (unsigned char)tiWaterProject(draw, positions[i], screen);
+        x = (screen[0] + draw->screenOffset.x - originX) * 16.0f;
+        y = (screen[1] + draw->screenOffset.y - originY) * 16.0f;
+        z = screen[2] + draw->screenOffset.z;
+        vertices[i].x = (int32_t)x;
+        vertices[i].y = (int32_t)y;
+        vertices[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : (uint32_t)z;
+        vertices[i].rgba = 0x01808080u;
+        /* The point's place in the picture, moved by the gradient. */
+        vertices[i].s = (screen[0] + draw->screenOffset.x - originX + bend * gradients[i][0]) / width;
+        vertices[i].t = (screen[1] + draw->screenOffset.y - originY + bend * gradients[i][2]) / (float)ZR_GAME_HEIGHT;
+        vertices[i].q = 1.0f;
+        vertices[i].fog = 255;
+        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2]) {
+            triangles[used++] = vertices[i - 2];
+            triangles[used++] = vertices[i - 1];
+            triangles[used++] = vertices[i];
+        }
+    }
+    if (used > 0) {
+        zr_2d_set_state(frame, &state);
+        zr_2d_triangles(frame, triangles, used);
+    }
+}
+
+/* Fills the four rows of matrix from row0..row3 (matrix[r][i] = row r [i]). */
+void x2_xglMatrixFromRows(float matrix[4][4], const float *row0, const float *row1, const float *row2,
+                          const float *row3) {
+    unsigned int i;
+
+    for (i = 0; i < 4; i++) {
+        matrix[0][i] = row0[i];
+        matrix[1][i] = row1[i];
+        matrix[2][i] = row2[i];
+        matrix[3][i] = row3[i];
+    }
+}
+
+/* Takes the values of one water draw for the camera: the view matrix times data, the matrices, the screen's scale and
+ * offset with their constants 1/512 and 7/16, and the bend pair (0.7, 0.05). */
+void x2_tiWaterSendFrame(XglCamera *camera, Matrix4 data) {
+    Matrix4 local;
+    Matrix4 stack;
+
+    x2_xglMatrixStackLoad(camera->volume[0].viewMatrix);
+    x2_xglMatrixStackMul(data);
+    x2_xglMatrixStackSave(tiWaterDraw.viewObject);
+
+    QuadwordCopyMatrix(tiWaterDraw.object, data);
+
+    x2_xglMatrixFromAxes(stack, &x2_tiWaterAxes[0], &x2_tiWaterAxes[1], &x2_tiWaterAxes[2]);
+    QuadwordCopyMatrix(local, data);
+    local[3][0] = local[3][1] = local[3][2] = 0.0f;
+    x2_xglMatrixStackLoad(stack);
+    x2_xglMatrixStackMul(local);
+    x2_xglMatrixStackSave(tiWaterDraw.oriented);
+
+    x2_xglMatrixFromRows(tiWaterDraw.fixed, x2_tiWaterFixedMatrix[0], x2_tiWaterFixedMatrix[1],
+                         x2_tiWaterFixedMatrix[2], x2_tiWaterFixedMatrix[3]);
+
+    camera->screen.screenScale.w = 0.001953125f;
+    camera->screen.screenOffset.w = 0.4375f;
+    tiWaterDraw.screenScale = camera->screen.screenScale;
+    tiWaterDraw.screenOffset = camera->screen.screenOffset;
+
+    tiWaterDraw.bend[0] = 0.7f;
+    tiWaterDraw.bend[1] = 0.05f;
+}
+
+/* Takes the camera's position and the direction from it to the translation row (row 3) of transform. */
+void x2_tiWaterSendDirection(XglCamera *camera, Matrix4 transform) {
+    Vector4 dir;
+
+    tiWaterDraw.cameraPlace = camera->travel.position;
+    dir.x = transform[3][0] - camera->travel.position.x;
+    dir.y = transform[3][1] - camera->travel.position.y;
+    dir.z = transform[3][2] - camera->travel.position.z;
+    dir.w = 1.0f;
+    x2_xglVectorNormal(&dir, &dir);
+    tiWaterDraw.direction = dir;
+}
+
+/* Takes the reflection brightness pair (x, y). */
+void x2_tiWaterSendBrightnessPair(f32 x, f32 y) {
+    tiWaterDraw.brightness[0] = x;
+    tiWaterDraw.brightness[1] = y;
+}
+
+/* Hands on the strip of columns first..last between grid rows row and row + 1. */
+static void tiWaterSendStrip(int first, unsigned int last, int row, const TiWatSimItem *item, const void *header) {
+    float positions[TIWATER_STRIP_POINTS_MAX][4];
+    float gradients[TIWATER_STRIP_POINTS_MAX][4];
+    const Vector4 *gridGradients = (const Vector4 *)(TI_WAT_BLOCK(item) + item->normals_offset);
+    unsigned int rowStart = (unsigned int)row * (unsigned int)item->cols;
+    unsigned int gridColumn;
+    int count = 0;
+    float cellX = (float)first * item->cell_spacing + item->grid_origin_x;
+    float cellZ = (float)row * -item->cell_spacing + item->grid_origin_z;
+
+    for (gridColumn = (unsigned int)first; gridColumn <= last && count + 2 <= TIWATER_STRIP_POINTS_MAX; gridColumn++) {
+        const Vector4 *near_gradient = &gridGradients[rowStart + gridColumn];
+        const Vector4 *far_gradient = &gridGradients[rowStart + (unsigned int)item->cols + gridColumn];
+
+        positions[count][0] = cellX;
+        positions[count][1] = 0.0f;
+        positions[count][2] = cellZ;
+        positions[count][3] = 1.0f;
+        gradients[count][0] = near_gradient->x;
+        gradients[count][1] = near_gradient->y;
+        gradients[count][2] = near_gradient->z;
+        gradients[count][3] = 0.0f;
+        count++;
+        positions[count][0] = cellX;
+        positions[count][1] = 0.0f;
+        positions[count][2] = cellZ - item->cell_spacing;
+        positions[count][3] = 1.0f;
+        gradients[count][0] = far_gradient->x;
+        gradients[count][1] = far_gradient->y;
+        gradients[count][2] = far_gradient->z;
+        gradients[count][3] = 0.0f;
+        count++;
+        cellX += item->cell_spacing;
+    }
+    tiWaterEmitStrip(&tiWaterDraw, header, positions, gradients, count);
+}
+
+/* Hands on the item's grid for the pass of header: the source of the drops is taken into the item's own space
+ * (tiWatSimSourcePosTransformed), then one strip goes out per row pair and column group. */
+void x2_tiWaterSendGrid(TiWatSimItem *item, void *header) {
+    unsigned int strips;
+    unsigned int row;
+    unsigned int strip;
+    int first;
+    int column;
+
+    strips = (unsigned int)(item->cols - 1) / (unsigned int)x2_tiWaterStripColumns;
+    if (item->cols >= 2 && item->rows >= 2) {
+        x2_xglVectorMulMat(&x2_tiWatSimSourcePosTransformed, item->matrix.rows, &x2_tiWatSimSourcePos);
+        for (row = 0; row < (unsigned int)item->rows - 1; row++) {
+            first = 0;
+            column = 0;
+            for (strip = 0; strip < strips; strip++) {
+                column += x2_tiWaterStripColumns;
+                tiWaterSendStrip(first, (unsigned int)column, (int)row, item, header);
+                first = column;
+            }
+            column = column + (item->cols - x2_tiWaterStripColumns * (int)strips) - 1;
+            if (first < column) {
+                tiWaterSendStrip(first, (unsigned int)column, (int)row, item, header);
+            }
+        }
+    }
+}

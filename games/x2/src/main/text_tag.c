@@ -1,15 +1,12 @@
 #include "common.h"
-#include "gs.h"
-#include "main/gr_screen.h"
-#include "main/xgl_packet_scratch.h"
 #include "main/talk_script.h"
 #include "main/msg_window_layout.h"
 #include "main/msg_slot_core.h"
 #include "main/text_tag.h"
 #include "main/xgl_cd.h"
-#include "main/xgl_packet.h"
-#include "main/gs_make_frame.h"
 #include "main/res_get_path.h"
+#include "main/xgl_packet.h"
+#include "x2_draw.h"
 
 
 #define TEXT_TAG_CLEAR_COUNT 6 /* entries cleared by textTagTableClear */
@@ -81,6 +78,7 @@ void x2_msgWindowUnloadBotanXtx(void) {
     x2_msgBotanHandle = 0;
 }
 
+static void textTagEmitBotanTexture(void *texture);
 void x2_grSetupFrameState(MsgSlot *slot);
 void x2_textTagDrawGlyph(int, int, int);
 void x2_grFlushQuadBatch(void);
@@ -103,7 +101,7 @@ void x2_textTagDrawActive(const char *text, int yOffset, MsgSlot *slot) {
     if (index == TEXT_TAG_COUNT) {
         return;
     }
-    x2_xglPacketTextureTrans(x2_msgBotanHandle);
+    textTagEmitBotanTexture(x2_msgBotanHandle);
     x2_grSetupFrameState(slot);
     for (index = 0; index < TEXT_TAG_COUNT; index++) {
         tag = &x2_textTagTable[index];
@@ -129,62 +127,102 @@ int x2_textTagIsActive(struct TextTag *tag, const char *pos) {
     return tag->position < pos;
 }
 
-/* GS state shared by both frame setups: blend and test registers, frame buffer, botan.xtx texture, sprite PRIM and
- * white RGBAQ. */
-#define GRSETUP_COMMON_STATE()                                                                                         \
-    {                                                                                                                  \
-        x2_xglPacketScratchAddQuad(GS_COLCLAMP, 1);                                                                       \
-        x2_xglPacketScratchAddQuad(GS_CLAMP_1, 0);                                                                        \
-        x2_xglPacketScratchAddQuad(GS_ZBUF_1, FRAME_ZBUF_VALUE);                                                          \
-        x2_xglPacketScratchAddQuad(GS_TEX1_1, 0);                                                                         \
-        x2_xglPacketScratchAddQuad(GS_TEST_1, 0);                                                                         \
-        x2_xglPacketScratchAddQuad(GS_TEXA, 0);                                                                           \
-        x2_xglPacketScratchAddQuad(GS_ALPHA_1, x2_gsMakeAlpha(0));                                                           \
-        x2_xglPacketScratchAddQuad(GS_FRAME_1,                                                                            \
-                                GS_SET_FRAME(x2_sRender.display_buffer_base, FRAME_FRAME_BUFFER_WIDTH, GS_PSMCT32, 0));   \
-        x2_xglPacketScratchAddQuad(                                                                                       \
-            GS_TEX0_1, GS_SET_TEX0(x2_sRender.vram.texture_base << 5, BOTAN_TEXTURE_WIDTH, GS_PSMT8, 6, 6, 1, 0,          \
-                                   (x2_sRender.vram.texture_base << 5) + BOTAN_TEXTURE_CLUT_OFFSET, 0, 0, 0, 1));         \
-        x2_xglPacketScratchAddQuad(GS_PRIM, FRAME_SPRITE_PRIM);                                                           \
-        x2_xglPacketScratchAddQuad(GS_RGBAQ, RGBAQ_GRAY);                                                                 \
-    }
+/*
+ * The draws of the tag glyphs. The original built one batch of drawing registers in the scratchpad for the glyphs of a
+ * call and queued it at the end; here each glyph is drawn as it comes (x2_draw.h) with the state the calls before it
+ * set.
+ */
 
-/* Frame state for a window described by info: GS registers set from info and sRender. */
+/* The botan.xtx picture: 8-bit, read 1024 texels across (BOTAN_TEXTURE_WIDTH), at the base of the texture area, its
+ * palette BOTAN_TEXTURE_CLUT_OFFSET blocks after it. */
+#define BOTAN_TEXTURE_FORMAT 0x13
+#define GLYPH_DEPTH 1 /* the depth of the glyph sprites (not written, not tested) */
+
+extern unsigned int x2_draw_texture_base_blocks(void);
+
+static struct {
+    ZrState state;        /* scissor, blend, tests and the botan texture */
+    unsigned int color;   /* the colour of the glyphs that follow */
+    int textured;         /* the texture was found among the uploaded sets */
+    int width, height;    /* its size in texels */
+} textTag;
+
+/* Uploads the botan.xtx set held by texture, which the glyph sprites below sample. */
+static void textTagEmitBotanTexture(void *texture) {
+    if (texture != 0) {
+        x2_xglPacketTextureTrans((XglTextureTransSet *)texture);
+    }
+}
+
+/*
+ * The state of the glyphs that follow: draws limited to x 0..scissor_right and y scissor_top..scissor_bottom, no
+ * tests, no depth write, nearest sampling, texels repeated, normal blending ((Cs - Cd) * As + Cd), the botan.xtx
+ * picture modulated by the vertex colour with its own alpha, the colour grey 0x80 with alpha 0x80.
+ */
+static void textTagEmitFrameState(int scissor_right, int scissor_top, int scissor_bottom) {
+    unsigned int base = x2_draw_texture_base_blocks();
+
+    x2_draw_state(&textTag.state);
+    x2_draw_test(&textTag.state, 0, 0, 0, 0, 0, 0, 0, 0);
+    x2_draw_depth_write(&textTag.state, 0);
+    x2_draw_blend(&textTag.state, 0, 1, 0, 1, 0);
+    x2_draw_filter(&textTag.state, 0);
+    x2_draw_scissor(&textTag.state, 0, scissor_right, scissor_top, scissor_bottom);
+    textTag.textured = x2_draw_texture(&textTag.state, base, BOTAN_TEXTURE_WIDTH, BOTAN_TEXTURE_FORMAT,
+                                       base + BOTAN_TEXTURE_CLUT_OFFSET, 1, 0, &textTag.width, &textTag.height);
+    textTag.color = RGBAQ_GRAY;
+}
+
+/* The colour of the glyphs that follow: rgbaq with red in the low byte and alpha in the high byte. */
+static void textTagEmitColor(int rgbaq) {
+    textTag.color = (unsigned int)rgbaq;
+}
+
+/*
+ * One glyph: a sprite of the botan.xtx picture, texels (u0, v0) to (u1, v1) over the screen pixels (x0, y0) to
+ * (x1, y1), in the current colour. Nothing is drawn when the picture was not found.
+ */
+static void textTagEmitGlyph(int u0, int v0, int x0, int y0, int u1, int v1, int x1, int y1) {
+    X2DrawVertex corners[2];
+
+    if (!textTag.textured) {
+        return;
+    }
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0 << 4;
+    corners[0].y = y0 << 4;
+    corners[0].u = u0 << 4;
+    corners[0].v = v0 << 4;
+    corners[1].x = x1 << 4;
+    corners[1].y = y1 << 4;
+    corners[1].u = u1 << 4;
+    corners[1].v = v1 << 4;
+    corners[0].z = corners[1].z = GLYPH_DEPTH;
+    corners[0].rgba = corners[1].rgba = textTag.color;
+    x2_draw_primitives(&textTag.state, X2_DRAW_SPRITES, corners, 2, textTag.width, textTag.height);
+}
+
+/* The end of a batch: the original sent it here and set the scissor back to the whole screen. Each glyph is already
+ * drawn, and every batch sets its own state. */
+static void textTagEmitFlush(void) {}
+
+/* Frame state for a window described by info: the scissor follows the rows of the slot. */
 void x2_grSetupFrameState(MsgSlot *slot) {
     int top = slot->y;
     int bottom = slot->y + slot->extent_y;
 
-    x2_xglPacketScratchBegin();
-    x2_xglPacketScratchAddQuad(GIF_AD, TALK_GIF_TAG_AD_EOP);
-    x2_xglPacketScratchAddQuad(GS_TEXFLUSH, 0);
-    x2_xglPacketScratchAddQuad(GS_PABE, 0);
-    x2_xglPacketScratchAddQuad(GS_SCISSOR_1, GS_SET_SCISSOR(0, FRAME_SCISSOR_WINDOW_RIGHT, top + FRAME_SCISSOR_TOP_INSET,
-                                                         bottom - FRAME_SCISSOR_BOTTOM_INSET));
-    GRSETUP_COMMON_STATE();
+    textTagEmitFrameState(FRAME_SCISSOR_WINDOW_RIGHT, top + FRAME_SCISSOR_TOP_INSET, bottom - FRAME_SCISSOR_BOTTOM_INSET);
 }
 
-/* Frame state with the scissor covering the full 512 pixels, from sRender. */
+/* Frame state with the scissor covering the full screen. */
 void x2_grSetupFullFrameState(void) {
-    x2_xglPacketScratchBegin();
-    x2_xglPacketScratchAddQuad(GIF_AD, TALK_GIF_TAG_AD_EOP);
-    x2_xglPacketScratchAddQuad(GS_TEXFLUSH, 0);
-    x2_xglPacketScratchAddQuad(GS_PABE, 0);
-    x2_xglPacketScratchAddQuad(GS_SCISSOR_1, GS_SET_SCISSOR(0, TALK_SCREEN_RIGHT, 0, TALK_SCREEN_BOTTOM));
-    GRSETUP_COMMON_STATE();
+    textTagEmitFrameState(TALK_SCREEN_RIGHT, 0, TALK_SCREEN_BOTTOM);
 }
 
-/* Writes the RGBAQ register (GS_RGBAQ) with a packed colour for the next vertices. */
+/* Sets the colour (RGBAQ) of the next glyphs. */
 void x2_grSetRgbaq(int value) {
-    x2_xglPacketScratchAddQuad(GS_RGBAQ, value);
+    textTagEmitColor(value);
 }
-
-/* Draws the glyph of kind 1..5 (glyph rectangles in textTagGlyphRects) at x and y + 10. */
-/* Screen to GS primitive coordinates: 12.4 fixed point around the 2048 centre. */
-#define GLYPH_GS_ORIGIN_X 1792.0f      /* GS primitive origin 2048 minus half the 512 pixel screen width */
-#define GLYPH_GS_ORIGIN_Y 1824.0f      /* 2048 minus half the 448 pixel screen height */
-#define GLYPH_GS_Z ((u64)0x8000 << 17) /* XYZ z field (bit 32) set to 1 */
-#define GLYPH_GS_X(x) ((int)(((float)(x) + GLYPH_GS_ORIGIN_X) * 16.0f))
-#define GLYPH_GS_Y(y) ((int)(((float)(y) + GLYPH_GS_ORIGIN_Y) * 16.0f))
 
 /* Texture rectangle of a glyph in textTagGlyphRects: top, left, right and bottom in texels. */
 #define GLYPH_TOP 0
@@ -193,6 +231,7 @@ void x2_grSetRgbaq(int value) {
 #define GLYPH_BOTTOM 3
 extern long long x2_textTagGlyphRects[][4];
 
+/* Draws the glyph of kind 1..5 (glyph rectangles in textTagGlyphRects) at x and y + 10. */
 void x2_textTagDrawGlyph(int x, int y, int kind) {
     long long *rect = x2_textTagGlyphRects[kind];
 
@@ -209,22 +248,15 @@ void x2_textTagDrawGlyph(int x, int y, int kind) {
             screen.top = y + GLYPH_Y_OFFSET;
             screen.right = screen.left + (rect[GLYPH_RIGHT] - rect[GLYPH_LEFT]);
             screen.bottom = screen.top + (rect[GLYPH_BOTTOM] - rect[GLYPH_TOP]);
-            x2_xglPacketScratchAddQuad(GS_UV, (rect[GLYPH_LEFT] << 4) | (rect[GLYPH_TOP] << 20));
-            x2_xglPacketScratchAddQuad(GS_XYZ3,
-                                    GLYPH_GS_X(screen.left) | ((long long)GLYPH_GS_Y(screen.top) << 16) | GLYPH_GS_Z);
-            x2_xglPacketScratchAddQuad(GS_UV, (rect[GLYPH_RIGHT] << 4) | (rect[GLYPH_BOTTOM] << 20));
-            x2_xglPacketScratchAddQuad(GS_XYZF2, GLYPH_GS_X(screen.right) | ((long long)GLYPH_GS_Y(screen.bottom) << 16) |
-                                                  GLYPH_GS_Z);
+            textTagEmitGlyph((int)rect[GLYPH_LEFT], (int)rect[GLYPH_TOP], (int)screen.left, (int)screen.top,
+                             (int)rect[GLYPH_RIGHT], (int)rect[GLYPH_BOTTOM], (int)screen.right, (int)screen.bottom);
         }
     }
 }
 
-/* Ends the packet: sets the scissor, patches the tag count and sends the batch. */
+/* Ends the glyph batch. */
 void x2_grFlushQuadBatch(void) {
-    x2_xglPacketScratchAddQuad(GS_TEXFLUSH, 0);
-    x2_xglPacketScratchAddQuad(GS_SCISSOR_1, GS_SET_SCISSOR(0, TALK_SCREEN_RIGHT, 0, TALK_SCREEN_BOTTOM));
-    x2_xglPacketScratchPatchTag();
-    x2_xglPacketScratchAddDirect();
+    textTagEmitFlush();
 }
 
 struct TextTag *x2_textTagFindFree(void);
@@ -306,7 +338,7 @@ void x2_grSetupFullFrameState(void);
  * msgWindowDraw in the list branch: bright when the list has items (u.list.item_count), dim otherwise.
  */
 void x2_msgWindowDrawListIcons(MsgSlot *window) {
-    x2_xglPacketTextureTrans(x2_msgBotanHandle);
+    textTagEmitBotanTexture(x2_msgBotanHandle);
     x2_grSetupFullFrameState();
     if (window->u.list.item_count != 0) {
         x2_grSetRgbaq(RGBAQ_GRAY);

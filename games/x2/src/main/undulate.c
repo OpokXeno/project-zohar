@@ -1,5 +1,9 @@
+#include <stdint.h>
+#include <stdlib.h>
+
 #include "common.h"
 #include "shared.h"
+#include "engine/zgs_vec.h"
 #include "main/undulate.h"
 #include "main/game_data.h"
 #include "main/game_camera.h"
@@ -9,9 +13,6 @@
 
 /* Result of UnduCheckSubHeightCheck: no hit, a hit nearer the origin height than the best so far, or the first hit. */
 enum MapHitStatus { MAP_HIT_NONE = 0, MAP_HIT_NEARER = 1, MAP_HIT_FIRST = 2 };
-
-/* EE scratchpad state of an unloaded probe. */
-#define MAP_SCRATCHPAD_PROBE 0x70000000
 
 /* elvActiveMask bits that clamp the probe z to elevator 0 (low and high side), and its half span. */
 #define MAP_ELV_CLAMP_Z_LOW 0x80
@@ -27,15 +28,31 @@ enum MapHitStatus { MAP_HIT_NONE = 0, MAP_HIT_NEARER = 1, MAP_HIT_FIRST = 2 };
 #define MAP_KEEP_OFF_MODE_EDGE 0
 #define MAP_KEEP_OFF_MODE_RADIUS 1
 
+/* The bits of a keep-off flag that hold its mode; the rest is the address of the group. */
+#define MAP_KEEP_OFF_MODE_MASK 3
+
+/* Clip flags of mapPointOutsideTriangle: an edge value above zero (bits 0, 2 and 4 of a clip judgement). */
+#define MAP_CLIP_OUTSIDE 0x15
+
 /*
- * Heading of the XZ vector (x, z) in radians: atan2(x, z) from a VU0 polynomial
- * over the smaller/larger ratio, moved into the quadrant by the signs. Quirk kept
+ * Clip flags of mapEdgeClosestPoint after its two judgements of (edge.x * t, t, edge.z * t): bit 8, t above 1 in the
+ * first judgement (against 1), and bit 3, t below 0 in the second (against 0).
+ */
+#define MAP_CLIP_EDGE_CLAMPED 0x108
+
+/*
+ * Heading of the XZ vector (x, z) in radians: atan2(x, z) from a polynomial in the
+ * smaller/larger ratio, moved into the quadrant by the signs. Quirk kept
  * from the original: a zero x returns pi for either sign of z (and 0 when z is zero too).
  */
 f32 x2_mapHeadingXZ(const Vector4 *direction) {
     f32 deltaX;
     f32 deltaZ;
+    f32 numerator;
+    f32 denominator;
     f32 ratio;
+    f32 square;
+    f32 term;
     f32 angle;
     unsigned char octant;
     const float *coeffs;
@@ -64,49 +81,25 @@ f32 x2_mapHeadingXZ(const Vector4 *direction) {
         octant |= MAP_OCTANT_X_NEG;
     }
     if (deltaX < deltaZ) {
-        __asm__ __volatile__("mfc1 $2, %0\n\t"
-                             "mfc1 $3, %1\n\t"
-                             "qmtc2 $2, $vf1\n\t"
-                             "qmtc2 $3, $vf2\n\t"
-                             :
-                             : "f"(deltaX), "f"(deltaZ)
-                             : "$2", "$3");
+        numerator = deltaX;
+        denominator = deltaZ;
     } else {
-        __asm__ __volatile__("mfc1 $2, %0\n\t"
-                             "mfc1 $3, %1\n\t"
-                             "qmtc2 $2, $vf1\n\t"
-                             "qmtc2 $3, $vf2\n\t"
-                             :
-                             : "f"(deltaZ), "f"(deltaX)
-                             : "$2", "$3");
+        numerator = deltaZ;
+        denominator = deltaX;
         octant |= MAP_OCTANT_SWAPPED;
     }
+    /* ratio * (c0 + r2 * (c1 + r2 * (... + r2 * c7))) with r2 = ratio * ratio, from the innermost term out. */
     coeffs = x2_mapHeadingCoefficients;
-    __asm__ __volatile__("vdiv Q, $vf1x, $vf2x\n\t"
-                         "lqc2 $vf8, 0(%1)\n\t"
-                         "lqc2 $vf9, 16(%1)\n\t"
-                         "vwaitq\n\t"
-                         "vaddq.x $vf1x, $vf0x, Q\n\t"
-                         "vmul.x $vf2x, $vf1x, $vf1x\n\t"
-                         "vmulw.x $vf4x, $vf2x, $vf9w\n\t"
-                         "vaddz.x $vf5x, $vf4x, $vf9z\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf2x\n\t"
-                         "vaddy.x $vf5x, $vf4x, $vf9y\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf2x\n\t"
-                         "vadd.x $vf5x, $vf4x, $vf9x\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf2x\n\t"
-                         "vaddw.x $vf5x, $vf4x, $vf8w\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf2x\n\t"
-                         "vaddz.x $vf5x, $vf4x, $vf8z\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf2x\n\t"
-                         "vaddy.x $vf5x, $vf4x, $vf8y\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf2x\n\t"
-                         "vadd.x $vf5x, $vf4x, $vf8x\n\t"
-                         "vmul.x $vf4x, $vf5x, $vf1x\n\t"
-                         "qmfc2 $3, $vf4\n\t"
-                         "mtc1 $3, %0\n\t"
-                         : "=f"(angle)
-                         : "r"(coeffs));
+    ratio = 0.0f + zgs_vec_quotient(numerator, denominator);
+    square = ratio * ratio;
+    term = square * coeffs[7];
+    term = (term + coeffs[6]) * square;
+    term = (term + coeffs[5]) * square;
+    term = (term + coeffs[4]) * square;
+    term = (term + coeffs[3]) * square;
+    term = (term + coeffs[2]) * square;
+    term = (term + coeffs[1]) * square;
+    angle = (term + coeffs[0]) * ratio;
     angle = (octant & MAP_OCTANT_SWAPPED) ? 1.5707964f - angle : angle;
     if (octant & MAP_OCTANT_Z_NEG) {
         angle = 3.1415927f - angle;
@@ -117,91 +110,195 @@ f32 x2_mapHeadingXZ(const Vector4 *direction) {
     return angle;
 }
 
-void x2_mapTriangleEdgePlanes(void) {
-    __asm__ __volatile__("vmula.xz ACC, vf19, vf20\n"
-                         "vmadda.xz ACC, vf16, vf21\n"
-                         "vmadd.xz vf4, vf17, vf23\n"
-                         "vmula.xz ACC, vf19, vf21\n"
-                         "vmadda.xz ACC, vf17, vf22\n"
-                         "vmadd.xz vf5, vf18, vf23\n"
-                         "vmula.xz ACC, vf19, vf22\n"
-                         "vmadda.xz ACC, vf18, vf20\n"
-                         "vmadd.xz vf6, vf16, vf23\n"
-                         "vsubz.x vf1, vf4, vf4z\n"
-                         "vsubz.x vf2, vf5, vf5z\n"
-                         "vsubz.x vf3, vf6, vf6z\n"
-                         "vaddx.y vf1, vf0, vf2x\n"
-                         "vaddx.z vf1, vf0, vf3x\n"
-                         :
-                         :
-                         : "memory");
+/*
+ * The side of point p against the line from a to b, seen from above:
+ * (p.x * a.z + a.x * b.z + b.x * p.z) - (p.z * a.x + a.z * b.x + b.z * p.x), each sum of three products added from
+ * left to right. Zero on the line; for a triangle wound as the map's records are, at most zero inside.
+ */
+static float mapEdgeSide(const Vector4 *p, const Vector4 *a, const Vector4 *b) {
+    float positive = p->x * a->z + a->x * b->z + b->x * p->z;
+    float negative = p->z * a->x + a->z * b->x + b->z * p->x;
+
+    return positive - negative;
 }
 
 /*
- * Stores the three edge-plane values of the current VU0 triangle (vf1 from
- * mapTriangleEdgePlanes) into edgePlanes. Hand-written asm in the original: edgePlanes
- * stays in $a0 across the call, which only touches VU0 registers.
+ * The three edge values of the triangle vertex0, vertex1, vertex2 for point: edgePlanes[0] for the edge from vertex0
+ * to vertex1, [1] from vertex1 to vertex2, [2] from vertex2 to vertex0. Values 1 and 2 are added to zero, as the
+ * original moved them into place with a sum with its zero register. edgePlanes[3] receives point->x, which the
+ * original's result register held in that lane.
  */
-void x2_mapStoreEdgePlanes(float edgePlanes[4]) {
-    __asm__ __volatile__("jal mapTriangleEdgePlanes\n\t"
-                         "sqc2 vf1, 0(%0)"
-                         :
-                         : "r"(edgePlanes)
-                         : "$31", "memory");
+void x2_mapTriangleEdgePlanes(float edgePlanes[4], const Vector4 *vertex0, const Vector4 *vertex1,
+                              const Vector4 *vertex2, const Vector4 *point) {
+    float edge0 = mapEdgeSide(point, vertex0, vertex1);
+    float edge1 = mapEdgeSide(point, vertex1, vertex2);
+    float edge2 = mapEdgeSide(point, vertex2, vertex0);
+
+    edgePlanes[0] = edge0;
+    edgePlanes[1] = 0.0f + edge1;
+    edgePlanes[2] = 0.0f + edge2;
+    edgePlanes[3] = point->x;
 }
 
-/* Clip flags of the point against the triangle planes; nonzero when the point is outside. */
-int x2_mapPointOutsideTriangle(const Vector4 *point) {
-    int clipFlags;
-    int outside;
-
-    __asm__ __volatile__("lqc2 $vf19, 0(%0)\n\t"
-                         "vmr32.xyzw $vf1, $vf19\n\t"
-                         "vmr32.xyzw $vf23, $vf1\n\t"
-                         :
-                         : "r"(point)
-                         : "memory");
-    x2_mapTriangleEdgePlanes();
-    __asm__ __volatile__("vsub.xyzw $vf2, $vf0, $vf0\n\t"
-                         "vclipw.xyz $vf1, $vf2w\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "cfc2 %1, $vi18\n\t"
-                         "nop\n\t"
-                         "andi %0, %1, 0x15\n\t"
-                         : "=r"(outside), "=r"(clipFlags)
-                         :
-                         : "memory");
-    return outside;
+/* Stores the three edge values of the triangle for point (mapTriangleEdgePlanes) into edgePlanes. */
+void x2_mapStoreEdgePlanes(float edgePlanes[4], const Vector4 *vertex0, const Vector4 *vertex1, const Vector4 *vertex2,
+                           const Vector4 *point) {
+    x2_mapTriangleEdgePlanes(edgePlanes, vertex0, vertex1, vertex2, point);
 }
 
-/* Distance from the point origin to the plane through point with normal normal. */
+/*
+ * Clip flags of the point against the triangle: the edge values judged against zero, keeping bits 0, 2 and 4 (an
+ * edge value above zero). Nonzero when the point is outside.
+ */
+int x2_mapPointOutsideTriangle(const Vector4 *point, const Vector4 *vertex0, const Vector4 *vertex1,
+                               const Vector4 *vertex2) {
+    float edgePlanes[4];
+
+    x2_mapTriangleEdgePlanes(edgePlanes, vertex0, vertex1, vertex2, point);
+    return (int)(zgs_vec_clip_judgement(zgs_vec_make(edgePlanes[0], edgePlanes[1], edgePlanes[2], 0.0f), 0.0f) &
+                 MAP_CLIP_OUTSIDE);
+}
+
+/*
+ * Height of the plane through point with the plane vector normal at the x and z of origin:
+ * ((point.x - origin.x) * normal.x + (point.z - origin.z) * normal.z) + point.y.
+ */
 f32 x2_mapPlaneDistance(const Vector4 *origin, const Vector4 *point, const Vector4 *normal) {
-    f32 result;
+    f32 deltaX = point->x - origin->x;
+    f32 deltaZ = point->z - origin->z;
+    f32 sum = deltaX * normal->x + deltaZ * normal->z;
 
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(origin) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 0(%0)" : : "r"(point) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 0(%0)" : : "r"(normal) : "memory");
-    __asm__ __volatile__("vsub.xz vf1, vf3, vf2" : : : "memory");
-    __asm__ __volatile__("vmul.xz vf5, vf1, vf4" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf1, vf5, vf5z" : : : "memory");
-    __asm__ __volatile__("vaddy.x vf5, vf1, vf3y" : : : "memory");
-    __asm__ __volatile__("qmfc2.ni %0, vf5" : "=r"(result) : : "memory");
-    return result;
+    return sum + point->y;
 }
 
-static void *mapCurrentBlock;
+/* The block of the map, as UnduInit installed it. */
+static MapFixupBlock *mapCurrentBlock;
 extern unsigned char x2_elvActiveMask;
 extern unsigned char x2_elvNoOutMask;
-extern int x2_elvKeepOffFlags[];
 
+/*
+ * The entries of the groups of a block. The original replaced the offsets of the loaded block by addresses in place
+ * (UnduInit), and the groups and the keep-off flags held the addresses of the entries inside the file. An address
+ * does not fit the 32-bit words of the file here, so the file keeps its offsets and the MapFixupEntry records that
+ * the rest of the game holds live in an index: one record per distinct entry of the file (an entry may belong to
+ * several groups) and, group after group, the record of each entry of the group in file order.
+ *
+ * The index is built from the file alone, which nothing else changes, so it can be built again whenever it is
+ * missing. Indexes of a few blocks are kept so that the records a block handed out stay valid while another block is
+ * current, as the addresses inside a loaded file did. A block whose file is loaded again (its flags without
+ * MAP_BLOCK_FIXED_UP) gets a new index.
+ */
+typedef struct MapBlockIndex {
+    const MapFixupBlock *block;
+    MapFixupEntry **groupEntries;
+    MapFixupEntry *entries;
+} MapBlockIndex;
+
+#define MAP_BLOCK_INDEX_COUNT 4
+
+static MapBlockIndex mapBlockIndices[MAP_BLOCK_INDEX_COUNT];
+static int mapBlockIndexNext;
+
+static const MapFixupGroup *mapBlockGroup(const MapFixupBlock *block, int groupIndex) {
+    return (const MapFixupGroup *)((const unsigned char *)block + block->groupOffsets[groupIndex]);
+}
+
+/* The address of a block offset. The original added the block address to every offset, zero included. */
+static void *mapBlockAt(const MapFixupBlock *block, unsigned int offset) {
+    return (unsigned char *)block + offset;
+}
+
+static void mapBlockIndexRelease(MapBlockIndex *index) {
+    free(index->groupEntries);
+    free(index->entries);
+    index->block = 0;
+    index->groupEntries = 0;
+    index->entries = 0;
+}
+
+/* Builds the index of a block whose flags are MAP_BLOCK_VALID or MAP_BLOCK_LOADED; 0 when out of memory. */
+static MapBlockIndex *mapBlockIndexBuild(const MapFixupBlock *block) {
+    MapBlockIndex *index = 0;
+    const MapFixupGroup *group;
+    const MapFixupEntryData *data;
+    MapFixupEntry *entry;
+    size_t slotCount = 0;
+    size_t slot = 0;
+    size_t entryCount = 0;
+    size_t search;
+    int groupIndex;
+    int entryIndex;
+
+    for (search = 0; search < MAP_BLOCK_INDEX_COUNT; search++) {
+        if (mapBlockIndices[search].block == block) {
+            index = &mapBlockIndices[search];
+            break;
+        }
+    }
+    if (index == 0) {
+        index = &mapBlockIndices[mapBlockIndexNext];
+        mapBlockIndexNext = (mapBlockIndexNext + 1) % MAP_BLOCK_INDEX_COUNT;
+    }
+    mapBlockIndexRelease(index);
+
+    for (groupIndex = 0; groupIndex < block->groupCount; groupIndex++) {
+        slotCount += mapBlockGroup(block, groupIndex)->entryCount;
+    }
+    index->groupEntries = calloc(slotCount != 0 ? slotCount : 1, sizeof(*index->groupEntries));
+    index->entries = calloc(slotCount != 0 ? slotCount : 1, sizeof(*index->entries));
+    if (index->groupEntries == 0 || index->entries == 0) {
+        mapBlockIndexRelease(index);
+        return 0;
+    }
+    for (groupIndex = 0; groupIndex < block->groupCount; groupIndex++) {
+        group = mapBlockGroup(block, groupIndex);
+        for (entryIndex = 0; entryIndex < group->entryCount; entryIndex++) {
+            data = mapBlockAt(block, group->entryOffsets[entryIndex]);
+            entry = 0;
+            for (search = 0; search < entryCount; search++) {
+                if (index->entries[search].records == data->records) {
+                    entry = &index->entries[search];
+                    break;
+                }
+            }
+            if (entry == 0) {
+                entry = &index->entries[entryCount++];
+                entry->recordCount = data->recordCount;
+                entry->keepId = data->keepId;
+                entry->vertices = mapBlockAt(block, data->verticesOffset);
+                entry->planes = mapBlockAt(block, data->planesOffset);
+                entry->kindTable = mapBlockAt(block, data->kindTableOffset);
+                entry->records = (MapRecord *)data->records;
+            }
+            index->groupEntries[slot++] = entry;
+        }
+    }
+    index->block = block;
+    return index;
+}
+
+/* The index of a block that UnduInit has fixed up: the one kept, or a new one. */
+static MapBlockIndex *mapBlockIndexFind(const MapFixupBlock *block) {
+    int search;
+
+    for (search = 0; search < MAP_BLOCK_INDEX_COUNT; search++) {
+        if (mapBlockIndices[search].block == block) {
+            return &mapBlockIndices[search];
+        }
+    }
+    return mapBlockIndexBuild(block);
+}
+
+/*
+ * Installs the map block and, the first time a loaded block is seen, fixes it up: builds the entries of its groups
+ * and stores each entry of a keep-off group in its keep-off flag when that flag is not 0. Marks the block with
+ * MAP_BLOCK_FIXED_UP, as the original did.
+ */
 void x2_UnduInit(MapFixupBlock *block) {
-    unsigned int *entryWords;
-    volatile MapFixupEntry *entry;
-    volatile MapFixupGroup **groupTable;
+    MapBlockIndex *index;
+    MapFixupEntry **entrySlot;
+    MapFixupEntry *entry;
+    const MapFixupGroup *group;
     int groupIndex;
     int entryIndex;
 
@@ -221,26 +318,20 @@ void x2_UnduInit(MapFixupBlock *block) {
         mapCurrentBlock = 0;
         break;
     case MAP_BLOCK_VALID:
-        groupTable = (volatile MapFixupGroup **)&block->firstGroup;
+        index = mapBlockIndexBuild(block);
+        if (index == 0) {
+            mapCurrentBlock = 0;
+            break;
+        }
+        entrySlot = index->groupEntries;
         for (groupIndex = 0; groupIndex < block->groupCount; groupIndex++) {
-            ((unsigned int *)groupTable)[groupIndex] += (unsigned int)block;
-            entryWords = (unsigned int *)&groupTable[groupIndex]->firstEntry;
-            for (entryIndex = 0; entryIndex < groupTable[groupIndex]->entryCount; entryIndex++) {
-                unsigned int *groupSlot = (unsigned int *)&groupTable[groupIndex];
-
-                entry = (MapFixupEntry *)(entryWords[entryIndex] + (unsigned int)block);
-                entryWords[entryIndex] = (unsigned int)entry;
-                if ((groupTable[groupIndex]->typeWord & 0xFF00) == MAP_GROUP_KEEP_OFF) {
+            group = mapBlockGroup(block, groupIndex);
+            for (entryIndex = 0; entryIndex < group->entryCount; entryIndex++) {
+                entry = *entrySlot++;
+                if ((group->typeWord & 0xFF00) == MAP_GROUP_KEEP_OFF) {
                     if (x2_elvKeepOffFlags[entry->keepId] != 0) {
-                        x2_elvKeepOffFlags[entry->keepId] = (int)entry | 1;
+                        x2_elvKeepOffFlags[entry->keepId] = (uintptr_t)entry | 1;
                     }
-                }
-                if (((MapFixupGroup *)*groupSlot)->relocated == 0) {
-                    volatile MapFixupEntryWords *target = (MapFixupEntryWords *)entryWords[entryIndex];
-
-                    target->pointer04 += (unsigned int)block;
-                    target->pointer08 += (unsigned int)block;
-                    target->pointer0C += (unsigned int)block;
                 }
             }
         }
@@ -253,9 +344,9 @@ void x2_UnduInit(MapFixupBlock *block) {
  * groups in its keep-off flag. */
 void x2_mapLoadBlock(MapFixupBlock *block) {
     MapFixupBlock *current;
-    MapFixupGroup **groupSlot;
-    MapFixupGroup *group;
+    MapBlockIndex *index;
     MapFixupEntry **entrySlot;
+    const MapFixupGroup *group;
     int groupIndex;
     int entryIndex;
     int flagIndex;
@@ -274,25 +365,33 @@ void x2_mapLoadBlock(MapFixupBlock *block) {
     if (current->flags != MAP_BLOCK_LOADED) {
         return;
     }
-    groupSlot = (MapFixupGroup **)&current->firstGroup;
+    index = mapBlockIndexFind(current);
+    if (index == 0) {
+        return;
+    }
+    entrySlot = index->groupEntries;
     for (groupIndex = 0; groupIndex < current->groupCount; groupIndex++) {
-        entrySlot = (MapFixupEntry **)&groupSlot[groupIndex]->firstEntry;
-        for (entryIndex = 0; entryIndex < groupSlot[groupIndex]->entryCount; entryIndex++) {
-            if ((groupSlot[groupIndex]->typeWord & 0xFF00) == MAP_GROUP_KEEP_OFF) {
-                x2_elvKeepOffFlags[entrySlot[entryIndex]->keepId] = (int)entrySlot[entryIndex] | 1;
+        group = mapBlockGroup(current, groupIndex);
+        for (entryIndex = 0; entryIndex < group->entryCount; entryIndex++) {
+            if ((group->typeWord & 0xFF00) == MAP_GROUP_KEEP_OFF) {
+                x2_elvKeepOffFlags[entrySlot[entryIndex]->keepId] = (uintptr_t)entrySlot[entryIndex] | 1;
             }
         }
+        entrySlot += group->entryCount;
     }
 }
 
-/* Entry of the current block's group whose type word is groupType; keepId < 0 selects the group's first entry,
- * otherwise the entry whose keep id is keepId. */
+/*
+ * Entry of the current block's group whose type word is groupType; keepId < 0 selects the group's first entry,
+ * otherwise the entry whose keep id is keepId. The original read the first entry slot of a group even when the group
+ * had no entries (it then returned the word after the group); such a group gives 0 here.
+ */
 MapFixupEntry *x2_UnduDataGetHeader(int groupType, int keepId) {
     MapFixupBlock *block = mapCurrentBlock;
-    MapFixupGroup **groupSlot;
-    MapFixupGroup *group;
+    MapBlockIndex *index;
+    const MapFixupGroup *group;
     MapFixupEntry **entrySlot;
-    MapFixupEntry *entry;
+    MapFixupEntry **groupEntries;
     int groupIndex;
     int entryIndex;
 
@@ -305,33 +404,41 @@ MapFixupEntry *x2_UnduDataGetHeader(int groupType, int keepId) {
     if (block->flags != MAP_BLOCK_LOADED) {
         return 0;
     }
-    groupSlot = (MapFixupGroup **)&block->firstGroup;
+    index = mapBlockIndexFind(block);
+    if (index == 0) {
+        return 0;
+    }
+    entrySlot = index->groupEntries;
     for (groupIndex = 0; groupIndex < block->groupCount; groupIndex++) {
-        group = *groupSlot++;
+        group = mapBlockGroup(block, groupIndex);
+        groupEntries = entrySlot;
+        entrySlot += group->entryCount;
         if (group->typeWord != groupType) {
             continue;
         }
-        entrySlot = (MapFixupEntry **)&group->firstEntry;
         if (keepId < 0) {
-            return *entrySlot;
+            return group->entryCount != 0 ? groupEntries[0] : 0;
         }
-        for (entryIndex = 0; entryIndex < group->entryCount; entryIndex++, entrySlot++) {
-            /* Both arms are the same lookup in the original: the relocated byte is read and the arms merge late. */
-            if (group->relocated != 0) {
-                if ((*entrySlot)->keepId == keepId) {
-                    return *entrySlot;
-                }
-            } else {
-                if ((*entrySlot)->keepId == keepId) {
-                    return *entrySlot;
-                }
+        for (entryIndex = 0; entryIndex < group->entryCount; entryIndex++) {
+            if (groupEntries[entryIndex]->keepId == keepId) {
+                return groupEntries[entryIndex];
             }
         }
     }
     return 0;
 }
 
-/* Resets a probe request to the default cross-check, height limit, scratchpad and unit masks. */
+/*
+ * The work areas the original kept at the start of the scratchpad: the record set of a probe whose request names
+ * none (UnduParamInit, mapSetupCollisionObject), and the probe request and record set that mapProbeScratchMove
+ * runs. In the original that request lay over the start of the default record set; each one is only used for the
+ * length of one probe.
+ */
+static MapRecordSet mapDefaultRecordSet;
+static MapCollisionObject mapScratchMoveProbe;
+static MapRecordSet mapScratchMoveRecordSet;
+
+/* Resets a probe request to the default cross-check, height limit, the default record set and unit masks. */
 void x2_UnduParamInit(MapCollisionObject *request) {
     request->record = 0;
     request->previousRecord = 0;
@@ -344,7 +451,7 @@ void x2_UnduParamInit(MapCollisionObject *request) {
     request->heightTolerance = 1.0f;
     request->distance = MAP_HEIGHT_NONE;
     request->block = 0;
-    request->recordSet = (MapRecordSet *)MAP_SCRATCHPAD_PROBE;
+    request->recordSet = &mapDefaultRecordSet;
     request->kind = 0;
     request->radius = 0.5f;
     request->keyMask = 0;
@@ -352,55 +459,36 @@ void x2_UnduParamInit(MapCollisionObject *request) {
 }
 
 /*
- * Closest point of the edge edgeStart-edgeEnd to point: writes the offset from
- * that closest point to point into offset (the asm computes point - closest) and
- * returns its length. The parameter t is clamped to
- * [0, 1] with VU0 clip flags; when it was clamped (clip bits 0x108) the length
- * is recomputed from the unclamped edge offset. Hand-written VU0 asm.
+ * Closest point of the edge edgeStart-edgeEnd to point, on x and z: with d = edgeEnd - edgeStart and
+ * t = dot(point - edgeStart, d) / dot(d, d), writes (point - edgeStart) - d * t into offset (x and z, y = 0) and
+ * returns its length. t itself is not clamped: when it is below 0 or above 1 (both judged with the clip flags of
+ * (d.x * t, t, d.z * t)) the offset and the length are those of point - edgeStart instead, for either end. Lane w of
+ * offset is left as it was: the original stored a register lane it had not written there.
  */
 float x2_mapEdgeClosestPoint(Vector4 *offset, const Vector4 *point, const Vector4 *edgeStart, const Vector4 *edgeEnd) {
+    float pointX = point->x - edgeStart->x;
+    float pointZ = point->z - edgeStart->z;
+    float edgeX = edgeEnd->x - edgeStart->x;
+    float edgeZ = edgeEnd->z - edgeStart->z;
+    float along = pointX * edgeX + pointZ * edgeZ;
+    float lengthSquared = edgeX * edgeX + edgeZ * edgeZ;
+    float t = zgs_vec_quotient(along, lengthSquared);
+    Vector4 scaled = zgs_vec_make(edgeX * t, 1.0f * t, edgeZ * t, 0.0f);
+    uint32_t clipFlags =
+        zgs_vec_clip_push(zgs_vec_clip_judgement(scaled, 1.0f), zgs_vec_clip_judgement(scaled, 0.0f));
+    float offsetX = pointX - scaled.x;
+    float offsetZ = pointZ - scaled.z;
     float distance;
 
-    __asm__ __volatile__("lqc2 $vf7, 0(%1)\n\t"
-                         "lqc2 $vf8, 0(%2)\n\t"
-                         "lqc2 $vf9, 0(%3)\n\t"
-                         "vsub.xz $vf1, $vf7, $vf8\n\t"
-                         "vsub.xz $vf2, $vf9, $vf8\n\t"
-                         "vmul.xz $vf3, $vf1, $vf2\n\t"
-                         "vmul.xz $vf4, $vf2, $vf2\n\t"
-                         "vaddz.x $vf5, $vf3, $vf3z\n\t"
-                         "vaddz.x $vf6, $vf4, $vf4z\n\t"
-                         "vdiv Q, vf5x, vf6x\n\t"
-                         "vaddw.y $vf2, $vf0, $vf0w\n\t"
-                         "vsub.w $vf3, $vf0, $vf0w\n\t"
-                         "vmove.y $vf6, $vf0\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.xyz vf5, vf2, Q\n\t"
-                         "vclipw.xyz vf5, vf0w\n\t"
-                         "vclipw.xyz vf5, vf3w\n\t"
-                         "vsub.xz $vf6, $vf1, $vf5\n\t"
-                         "sqc2 $vf6, 0(%4)\n\t"
-                         "vmul.xz $vf3, $vf6, $vf6\n\t"
-                         "vaddz.x $vf4, $vf3, $vf3z\n\t"
-                         "vsqrt Q, vf4x\n\t"
-                         "vwaitq\n\t"
-                         "cfc2 $8, $vi22\n\t"
-                         "cfc2 $2, $vi18\n\t"
-                         "nop\n\t"
-                         "andi $3, $2, 0x108\n\t"
-                         "beq $0, $3, 1f\n\t"
-                         "vmul.xz $vf3, $vf1, $vf1\n\t"
-                         "vaddz.x $vf4, $vf3, $vf3z\n\t"
-                         "vsqrt Q, vf4x\n\t"
-                         "sqc2 $vf1, 0(%4)\n\t"
-                         "vwaitq\n\t"
-                         "cfc2 $8, $vi22\n"
-                         "1:\n\t"
-                         "nop\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(distance)
-                         : "r"(point), "r"(edgeStart), "r"(edgeEnd), "r"(offset)
-                         : "$2", "$3", "$8", "memory");
+    offset->x = offsetX;
+    offset->y = 0.0f;
+    offset->z = offsetZ;
+    distance = zgs_vec_root(offsetX * offsetX + offsetZ * offsetZ);
+    if (clipFlags & MAP_CLIP_EDGE_CLAMPED) {
+        distance = zgs_vec_root(pointX * pointX + pointZ * pointZ);
+        offset->x = pointX;
+        offset->z = pointZ;
+    }
     return distance;
 }
 
@@ -421,7 +509,7 @@ void x2_mapPushOutOfKeepOff(MapRecordSet *probe, Vector4 *point) {
     MapRecord *candidate;
     MapRecord *edgeRecord;
     int insideTriangle;
-    int keepOffWord;
+    uintptr_t keepOffWord;
     int keepOffIndex;
     int recordIndex;
     int edgeRecordIndex;
@@ -448,8 +536,8 @@ void x2_mapPushOutOfKeepOff(MapRecordSet *probe, Vector4 *point) {
     }
     for (keepOffIndex = 0; keepOffIndex < MAP_KEEP_OFF_COUNT; keepOffIndex++) {
         keepOffWord = x2_elvKeepOffFlags[keepOffIndex];
-        group = (MapRecordGroup *)(keepOffWord & ~3);
-        keepOffWord &= 3;
+        group = (MapRecordGroup *)(keepOffWord & ~(uintptr_t)MAP_KEEP_OFF_MODE_MASK);
+        keepOffWord &= MAP_KEEP_OFF_MODE_MASK;
         if (group == 0) {
             continue;
         }
@@ -461,19 +549,7 @@ void x2_mapPushOutOfKeepOff(MapRecordSet *probe, Vector4 *point) {
                 triangleVertex[0] = vertices + candidate->vertexIndex[0];
                 triangleVertex[1] = vertices + candidate->vertexIndex[1];
                 triangleVertex[2] = vertices + candidate->vertexIndex[2];
-                __asm__ __volatile__("lqc2 $vf16, 0(%0)\n\t"
-                                     "lqc2 $vf17, 0(%1)\n\t"
-                                     "lqc2 $vf18, 0(%2)\n\t"
-                                     "vmr32.xyzw $vf1, $vf16\n\t"
-                                     "vmr32.xyzw $vf2, $vf17\n\t"
-                                     "vmr32.xyzw $vf3, $vf18\n\t"
-                                     "vmr32.xyzw $vf20, $vf1\n\t"
-                                     "vmr32.xyzw $vf21, $vf2\n\t"
-                                     "vmr32.xyzw $vf22, $vf3\n\t"
-                                     :
-                                     : "r"(triangleVertex[0]), "r"(triangleVertex[1]), "r"(triangleVertex[2])
-                                     : "memory");
-                if (!x2_mapPointOutsideTriangle(point)) {
+                if (!x2_mapPointOutsideTriangle(point, triangleVertex[0], triangleVertex[1], triangleVertex[2])) {
                     insideTriangle = 1;
                     break;
                 }
@@ -524,16 +600,8 @@ f32 x2_UnduCheckSub(const MapRecordSet *set, const MapRecord *record) {
     const Vector4 *vertex0 = vertices + record->vertexIndex[0];
     const Vector4 *vertex1 = vertices + record->vertexIndex[1];
     const Vector4 *vertex2 = vertices + record->vertexIndex[2];
-    __asm__ __volatile__("lqc2 vf16, 0(%0)" : : "r"(vertex0) : "memory");
-    __asm__ __volatile__("lqc2 vf17, 0(%0)" : : "r"(vertex1) : "memory");
-    __asm__ __volatile__("lqc2 vf18, 0(%0)" : : "r"(vertex2) : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf1, vf16" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf2, vf17" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf3, vf18" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf20, vf1" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf21, vf2" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf22, vf3" : : : "memory");
-    if (x2_mapPointOutsideTriangle(origin) == 0) {
+
+    if (x2_mapPointOutsideTriangle(origin, vertex0, vertex1, vertex2) == 0) {
         return x2_mapPlaneDistance(origin, vertex0, set->planes + record->planeIndex);
     }
     return MAP_HEIGHT_NONE;
@@ -602,82 +670,57 @@ void x2_UnduCheckSubCheckAll(MapRecordSet *owner) {
     }
 }
 
-/* Element info block: flags at +0x08, kind bits at +0x0F, a limit word at +0x20. */
-typedef struct ElvInfo {
-    unsigned char unmodeled_00[8];
-    unsigned short flags; /* +0x08 */
-    unsigned char unmodeled_0A[5];
-    unsigned char kindBits; /* +0x0F */
-    unsigned char unmodeled_10[16];
-    unsigned int limit; /* +0x20 */
-} ElvInfo;
-
-/* Key table entry: the key word is the first of its two words. */
-typedef struct ElvKeyEntry {
-    unsigned int key;
-    unsigned int unmodeled_04;
-} ElvKeyEntry;
-
-/* Element state: info pointer, key table, radius, last key, key mask and value, and a position vector at +0xD0. */
-typedef struct ElvElement {
-    ElvInfo *info; /* +0x00 */
-    unsigned char unmodeled_04[16];
-    ElvKeyEntry *keyTable; /* +0x14 */
-    unsigned char unmodeled_18[28];
-    float radius; /* +0x34 */
-    unsigned char unmodeled_38[32];
-    unsigned int lastKey; /* +0x58 */
-    unsigned char unmodeled_5C[4];
-    unsigned int keyMask; /* +0x60 */
-    unsigned char unmodeled_64[4];
-    unsigned int keyValue; /* +0x68 */
-    unsigned char unmodeled_6C[100];
-    Vector4 position; /* +0xD0 */
-} ElvElement;
-
-/* Tests an element against the probe key: the key table or the key slot gives the key, a masked compare returns 1 at
- * once, and otherwise the info block and position band decide. */
-int x2_CheckWallAttr(ElvElement *element, unsigned short *keySlot) {
+/*
+ * Tests the wall record against the probe key of the record set: the kind table or the key slot gives the key, which
+ * is kept in hitKind; a masked compare returns 1 at once, and otherwise the request's flags and kind and the elevator
+ * band decide. The elevator test compares the record set's origin height with the elevator position, which it keeps
+ * in wallElevator.
+ */
+int x2_CheckWallAttr(MapRecordSet *set, const unsigned short *keySlot) {
     unsigned int recordKey;
     unsigned int keyKindBits;
 
-    if (element->keyTable != 0) {
-        recordKey = element->keyTable[*keySlot].key;
+    if (set->kindTable != 0) {
+        recordKey = (unsigned int)set->kindTable[*keySlot].kindCode;
     } else {
         recordKey = *keySlot;
     }
-    element->lastKey = recordKey;
-    if (((recordKey & element->keyMask) ^ element->keyValue) == 0) {
+    set->hitKind = (int)recordKey;
+    if (((recordKey & set->keyMask) ^ set->keyValue) == 0) {
         return 1;
     }
-    if (!(element->info->flags & 0x800) && (recordKey & 0xFFFFFF0F) == 3) {
-        /* the unsigned short cast is kept: without it the code changes */
-        keyKindBits = (unsigned short)element->lastKey & 0xF0;
+    if (!(set->object->flags & 0x800) && (recordKey & 0xFFFFFF0F) == 3) {
+        keyKindBits = (unsigned short)set->hitKind & 0xF0;
 
-        if (keyKindBits == 0 || keyKindBits == (element->info->kindBits << 4)) {
+        if (keyKindBits == 0 || keyKindBits == ((unsigned int)set->object->probeEnabled << 4)) {
             return 1;
         }
     }
-    if (element->info->limit == 512) {
-        if (element->lastKey == 0) {
-            if ((x2_elvNoOutMask >> (element->lastKey & 7)) & 1) {
+    if ((unsigned int)set->object->kind == 512) {
+        if (set->hitKind == 0) {
+            if ((x2_elvNoOutMask >> (set->hitKind & 7)) & 1) {
                 return 1;
             }
         }
-    } else if ((element->lastKey & 0xFFFFFF00) == 512) {
-        if (((x2_elvActiveMask >> (element->lastKey & 7)) & 1) == 0) {
+    } else if (((unsigned int)set->hitKind & 0xFFFFFF00) == 512) {
+        if (((x2_elvActiveMask >> (set->hitKind & 7)) & 1) == 0) {
             return 1;
         }
-        x2_elvGetPosition(element->lastKey & 7, &element->position, 0);
-        if (element->radius < element->position.y - 0.5f || element->position.y + 0.5f < element->radius) {
+        x2_elvGetPosition(set->hitKind & 7, &set->wallElevator, 0);
+        if (set->origin.y < set->wallElevator.y - 0.5f || set->wallElevator.y + 0.5f < set->origin.y) {
             return 1;
         }
     }
     return 0;
 }
 
-/* Walks the triangle record from point from toward point to; returns an exit edge code or the next record. */
-int x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector4 *to) {
+/*
+ * Walks the triangle record from point from toward point to. Returns 4 when to lies inside the triangle, the edge
+ * number (1 to 3) of an open edge the segment leaves by, the edge number plus 256 when the neighbour across that edge
+ * fails CheckWallAttr, 0 when no edge is crossed, and otherwise the address of the neighbour record: a result of 512
+ * or more is a record.
+ */
+intptr_t x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector4 *to) {
     int i;
     f32 zero;
     int nextVertex;
@@ -699,19 +742,7 @@ int x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector
     set->triangleVertex[0] = vertex0;
     set->triangleVertex[1] = vertex1;
     set->triangleVertex[2] = vertex2;
-    __asm__ __volatile__("lqc2 vf16, 0(%0)" : : "r"(vertex0) : "memory");
-    __asm__ __volatile__("lqc2 vf17, 0(%0)" : : "r"(vertex1) : "memory");
-    __asm__ __volatile__("lqc2 vf18, 0(%0)" : : "r"(vertex2) : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf1, vf16" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf2, vf17" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf3, vf18" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf20, vf1" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf21, vf2" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf22, vf3" : : : "memory");
-    __asm__ __volatile__("lqc2 vf19, 0(%0)" : : "r"(to) : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf1, vf19" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf23, vf1" : : : "memory");
-    x2_mapStoreEdgePlanes(set->planeA);
+    x2_mapStoreEdgePlanes(set->planeA, vertex0, vertex1, vertex2, to);
     if (set->planeA[0] <= 0.0f) {
         if (set->planeA[1] <= 0.0f) {
             if (set->planeA[2] <= 0.0f) {
@@ -719,16 +750,7 @@ int x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector
             }
         }
     }
-    __asm__ __volatile__("lqc2 vf19, 0(%0)" : : "r"(from) : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf1, vf19" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf23, vf1" : : : "memory");
-    x2_mapStoreEdgePlanes(set->planeB);
-    __asm__ __volatile__("lqc2 vf25, 0(%0)" : : "r"(from) : "memory");
-    __asm__ __volatile__("lqc2 vf26, 0(%0)" : : "r"(to) : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf1, vf25" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf2, vf26" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf28, vf1" : : : "memory");
-    __asm__ __volatile__("vmr32.xyzw vf29, vf2" : : : "memory");
+    x2_mapStoreEdgePlanes(set->planeB, vertex0, vertex1, vertex2, from);
     zero = 0.0f;
     for (i = 0; i < 3; i++) {
         if (!(set->planeB[i] <= zero && zero <= set->planeA[i] && (set->planeB[i] != zero || set->planeA[i] != zero))) {
@@ -743,28 +765,9 @@ int x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector
             }
             edgeStart = set->triangleVertex[i];
             edgeEnd = set->triangleVertex[nextVertex];
-            __asm__ __volatile__("lqc2 vf3, 0(%2)\n\t"
-                                 "lqc2 vf24, 0(%3)\n\t"
-                                 "vmr32.xyzw vf1, vf3\n\t"
-                                 "vmr32.xyzw vf2, vf24\n\t"
-                                 "vmr32.xyzw vf4, vf1\n\t"
-                                 "vmr32.xyzw vf27, vf2\n\t"
-                                 "vmula.xz ACC, vf3, vf28\n\t"
-                                 "vmadda.xz ACC, vf25, vf29\n\t"
-                                 "vmadd.xz vf2, vf26, vf4\n\t"
-                                 "vmula.xz ACC, vf24, vf28\n\t"
-                                 "vmadda.xz ACC, vf25, vf29\n\t"
-                                 "vmadd.xz vf4, vf26, vf27\n\t"
-                                 "vsubz.x vf1, vf2, vf2z\n\t"
-                                 "vsubz.x vf3, vf4, vf4z\n\t"
-                                 "qmfc2 $3, vf1\n\t"
-                                 "qmfc2 $5, vf3\n\t"
-                                 "mtc1 $3, %0\n\t"
-                                 "mtc1 $5, %1\n\t"
-                                 "nop\n\t"
-                                 : "=f"(sideStart), "=f"(sideEnd)
-                                 : "r"(edgeStart), "r"(edgeEnd)
-                                 : "memory");
+            /* The sides of the two ends of the edge against the segment from from to to. */
+            sideStart = mapEdgeSide(edgeStart, from, to);
+            sideEnd = mapEdgeSide(edgeEnd, from, to);
             if ((sideStart <= zero && zero <= sideEnd) || (zero <= sideStart && sideEnd <= zero)) {
                 neighbour = record->neighbour[i];
                 if (neighbour == -1) {
@@ -777,10 +780,10 @@ int x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector
                     return i + 1;
                 } else {
                     neighbourRecord = set->records + neighbour;
-                    if (x2_CheckWallAttr((ElvElement *)set, (unsigned short *)neighbourRecord) != 0) {
+                    if (x2_CheckWallAttr(set, &neighbourRecord->kind) != 0) {
                         return i + 257;
                     }
-                    return (int)neighbourRecord;
+                    return (intptr_t)neighbourRecord;
                 }
             }
         }
@@ -791,12 +794,8 @@ int x2_mapStepRecord(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector
 /* -0.0f: the slope marker for an edge parallel to the x axis. */
 extern float x2_mapHorizontalSlope[];
 
-#define FLOAT_BITS(x) (*(int *)&(x))
-
-typedef union MapRecordUnit {
-    MapRecord fields;
-    float word[4];
-} MapRecordUnit;
+/* The slopes are told apart by their bits: 0.0f for a vertical line, -0.0f for a horizontal one. */
+#define FLOAT_BITS(x) zgs_vec_float_bits(x)
 
 void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, MapRecord *record) {
     Vector4 edgeVector;
@@ -831,7 +830,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
     float crossStartX;
     float crossStartZ;
     int exitCode;
-    int stepResult;
+    intptr_t stepResult;
     int nextIndex;
 
     endPtr = &set->origin;
@@ -854,7 +853,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                                 set, current,
                                 x2_mapPlaneDistance(endPtr, set->triangleVertex[0], set->planes + current->planeIndex));
                         }
-                        exitCode = stepResult;
+                        exitCode = (int)stepResult;
                         break;
                     }
                     current = (MapRecord *)stepResult;
@@ -878,7 +877,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                 break;
             }
             set->mask = exitCode;
-            /* the u8 truncation of exitCode is kept: a typed form changes the code */
+            /* An edge code plus 256 (a wall neighbour) becomes the edge code. */
             exitCode = (unsigned char)exitCode;
             switch (object->flags & 7) {
             case 2: {
@@ -1017,9 +1016,8 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                 hitZ = startPtr->z + offsetZ * reachFraction;
                 set->origin.z = hitZ;
                 set->origin.x = hitX;
-                /* the MapRecordUnit view is kept: the plain current->planeIndex form changes the code */
-                set->origin.y = set->collisionHeight = x2_mapPlaneDistance(
-                    endPtr, set->triangleVertex[0], set->planes + ((MapRecordUnit *)current)->fields.planeIndex);
+                set->origin.y = set->collisionHeight =
+                    x2_mapPlaneDistance(endPtr, set->triangleVertex[0], set->planes + current->planeIndex);
                 set->collisionRecord = current;
                 exitCode = 4;
             } break;
@@ -1047,7 +1045,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
 
 int x2_mapWalkSegment(MapRecordSet *set, MapRecord *record, Vector4 *from, Vector4 *to) {
     int exitCode;
-    int stepResult;
+    intptr_t stepResult;
 
     exitCode = 0;
     set->triangleVertex[2] = 0;
@@ -1059,7 +1057,7 @@ int x2_mapWalkSegment(MapRecordSet *set, MapRecord *record, Vector4 *from, Vecto
         stepResult = x2_mapStepRecord(set, record, from, to);
         record = (MapRecord *)stepResult;
         if (stepResult < 512) {
-            exitCode = stepResult;
+            exitCode = (int)stepResult;
             break;
         }
         set->recordCursor = record;
@@ -1104,26 +1102,28 @@ f32 x2_UnduCheckResultCheck(MapRecordSet *set, MapCollisionObject *object, Vecto
     return set->collisionHeight;
 }
 
-/* Binds the object to its record set (or the scratchpad one) and stores the probe bounds; returns the set, or 0 when no
- * block is available. */
-MapRecordSet *x2_mapSetupCollisionObject(Vector4 *position, const int *delta, MapCollisionObject *object) {
-    /* The probe start is read through the union view: a plain Vector4 read changes the scheduling of this function. */
-    DoublewordVector4 *start = (DoublewordVector4 *)position;
+/*
+ * Binds the object to its record set (or the default one) and stores the probe bounds; returns the set, or 0 when no
+ * block is available. A delta with a lane whose bits are 0x7FFFFFFF means no motion. The original read the flags of
+ * the current block before testing it for 0 (mapBindAndSnapObject can call this without a block); without a block that
+ * read could only lead to UnduInit(0), which changes nothing, so it is skipped.
+ */
+MapRecordSet *x2_mapSetupCollisionObject(Vector4 *position, const Vector4 *delta, MapCollisionObject *object) {
     unsigned short recordCount;
     MapRecordSet *set;
     MapRecordGroup *block;
 
     set = object->recordSet;
-    if ((*(unsigned char *)mapCurrentBlock & 0x80) == 0) {
+    if (mapCurrentBlock != 0 && (mapCurrentBlock->flags & MAP_BLOCK_FIXED_UP) == 0) {
         x2_UnduInit(mapCurrentBlock);
     }
     block = object->block;
     if (set == 0) {
-        set = (MapRecordSet *)0x70000000;
+        set = &mapDefaultRecordSet;
     }
     if (block == 0) {
         if (mapCurrentBlock != 0) {
-            if ((*(unsigned char *)mapCurrentBlock & 0x7f) == 3) {
+            if ((mapCurrentBlock->flags & 0x7f) == MAP_BLOCK_VALID) {
                 block = x2_UnduDataGetHeader(256, -1);
                 if (block == 0) {
                     return 0;
@@ -1146,19 +1146,17 @@ MapRecordSet *x2_mapSetupCollisionObject(Vector4 *position, const int *delta, Ma
     set->object = object;
     set->collisionRecord = 0;
     object->bits = 0;
-    set->probeStart.x = start->vector.x;
-    set->probeStart.y = start->vector.y;
-    set->probeStart.z = start->vector.z;
+    set->probeStart.x = position->x;
+    set->probeStart.y = position->y;
+    set->probeStart.z = position->z;
     set->mask = 0;
     set->unmodeled_53 = 0;
-    /* The loop note keeps the delta store ahead of the object copies in the scheduler. */
-    do {
-        set->motion = (Vector4 *)delta;
-        set->keyMask = object->keyMask;
-        set->radius = object->radius;
-        set->keyValue = object->keyValue;
-    } while (0);
-    if (delta != 0 && (delta[0] == 0x7fffffff || delta[1] == 0x7fffffff || delta[2] == 0x7fffffff)) {
+    set->motion = (Vector4 *)delta;
+    set->keyMask = object->keyMask;
+    set->radius = object->radius;
+    set->keyValue = object->keyValue;
+    if (delta != 0 && (zgs_vec_float_bits(delta->x) == 0x7fffffff || zgs_vec_float_bits(delta->y) == 0x7fffffff ||
+                       zgs_vec_float_bits(delta->z) == 0x7fffffff)) {
         set->motion = 0;
     }
     return set;
@@ -1203,13 +1201,6 @@ void x2_mapBindAndSnapObject(Vector4 *position, MapCollisionObject *object) {
     }
 }
 
-typedef unsigned int Quadword __attribute__((mode(TI)));
-
-typedef union MapCollisionObjectUnit {
-    MapCollisionObject fields;
-    float word[2];
-} MapCollisionObjectUnit;
-
 int x2_mapPushOutByRadius(MapRecordSet *set, MapCollisionObject *object) {
     MapRecord *record;
     float angleStep;
@@ -1232,8 +1223,8 @@ int x2_mapPushOutByRadius(MapRecordSet *set, MapCollisionObject *object) {
     if (!record) {
         return 0;
     }
-    *(Quadword *)&set->savedProbeStart = *(Quadword *)&set->probeStart;
-    *(Quadword *)&set->savedOrigin = *(Quadword *)&set->origin;
+    set->savedProbeStart = set->probeStart;
+    set->savedOrigin = set->origin;
     set->probeStart.x = set->origin.x;
     set->probeStart.y = set->origin.y;
     set->probeStart.z = set->origin.z;
@@ -1265,26 +1256,13 @@ int x2_mapPushOutByRadius(MapRecordSet *set, MapCollisionObject *object) {
         set->origin.x = set->probeStart.x + x2_xglCos(sampleAngle) * set->radius;
         set->origin.y = set->probeStart.y;
         set->origin.z = set->probeStart.z + x2_xglSin(sampleAngle) * set->radius;
-        /* the MapRecordUnit view is kept: the plain record->vertexIndex form changes the code */
-        vertexIndex0 = ((MapRecordUnit *)record)->fields.vertexIndex[0];
-        vertexIndex1 = ((MapRecordUnit *)record)->fields.vertexIndex[1];
-        vertexIndex2 = ((MapRecordUnit *)record)->fields.vertexIndex[2];
+        vertexIndex0 = record->vertexIndex[0];
+        vertexIndex1 = record->vertexIndex[1];
+        vertexIndex2 = record->vertexIndex[2];
         vertex2 = set->vertices + vertexIndex2;
         vertex1 = set->vertices + vertexIndex1;
         vertex0 = set->vertices + vertexIndex0;
-        __asm__ __volatile__("lqc2 vf16, 0(%0)\n"
-                             "lqc2 vf17, 0(%1)\n"
-                             "lqc2 vf18, 0(%2)\n"
-                             "vmr32.xyzw vf1, vf16\n"
-                             "vmr32.xyzw vf2, vf17\n"
-                             "vmr32.xyzw vf3, vf18\n"
-                             "vmr32.xyzw vf20, vf1\n"
-                             "vmr32.xyzw vf21, vf2\n"
-                             "vmr32.xyzw vf22, vf3\n"
-                             :
-                             : "r"(vertex0), "r"(vertex1), "r"(vertex2)
-                             : "memory");
-        if (x2_mapPointOutsideTriangle(&set->origin) == 0) {
+        if (x2_mapPointOutsideTriangle(&set->origin, vertex0, vertex1, vertex2) == 0) {
             continue;
         }
         exitCode = x2_mapWalkSegment(set, record, &set->probeStart, &set->origin) & 0xff;
@@ -1325,8 +1303,7 @@ int x2_mapPushOutByRadius(MapRecordSet *set, MapCollisionObject *object) {
         set->origin.x = set->savedOrigin.x - set->deltaX;
         set->origin.y = set->savedOrigin.y;
         set->origin.z = set->savedOrigin.z - set->deltaZ;
-        /* the MapCollisionObjectUnit view is kept: the plain object->record form changes the code */
-        objectRecord = ((MapCollisionObjectUnit *)object)->fields.record;
+        objectRecord = object->record;
         set->probeStart = set->savedProbeStart;
         if (objectRecord != 0) {
             record = objectRecord;
@@ -1375,7 +1352,7 @@ start: {
         }
         goto failed;
     }
-    set = x2_mapSetupCollisionObject(position, (const int *)delta, object);
+    set = x2_mapSetupCollisionObject(position, delta, object);
     if (set == 0) {
         goto failed;
     }
@@ -1391,7 +1368,7 @@ start: {
             object->missCount = 0;
         }
     }
-    if (object->record == 0 || (*(int *)&object->flags & 0x5000) != 0 || (x2_gameWork.control & CONTROL_MAP_LOADED) != 0 ||
+    if (object->record == 0 || (object->flags & 0x5000) != 0 || (x2_gameWork.control & CONTROL_MAP_LOADED) != 0 ||
         (object->kind & ~0xff) == 0x200) {
         set->origin.x = set->probeStart.x;
         set->origin.y = set->probeStart.y;
@@ -1452,12 +1429,12 @@ start: {
 }
 }
 
-/* Runs the move probe on the scratchpad probe state at 0x70000000. */
+/* Runs a probe without motion at position with the scratch probe request and record set. */
 void x2_mapProbeScratchMove(Vector4 *position) {
-    MapCollisionObject *probe = (MapCollisionObject *)MAP_SCRATCHPAD_PROBE;
+    MapCollisionObject *probe = &mapScratchMoveProbe;
 
     x2_UnduParamInit(probe);
-    probe->recordSet = (MapRecordSet *)(MAP_SCRATCHPAD_PROBE + 0x40);
+    probe->recordSet = &mapScratchMoveRecordSet;
     x2_UnduCheck(position, 0, probe);
 }
 

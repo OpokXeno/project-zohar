@@ -1,6 +1,8 @@
 #include "common.h"
+#include "x2_frame.h"
 #include "shared.h"
 #include "main/nml_model_set.h"
+#include "main/xgl_thread.h"
 #include "main/pxy_frame_alpha.h"
 #include "main/pxy_packet_state.h"
 #include "main/TiWater.h"
@@ -607,7 +609,8 @@ static AlignedVector4 pxyGlobalFogColor;
 static AlignedVector4 pxyGlobalFogPara;
 int pxyFreezeAnimation;
 /* The seven rows of light slots: a table of 16-byte rows. */
-static float pxyLightSlots[7][4];
+/* 24 vectors, as the original's table (0x180 bytes); the first seven are named below. */
+static float pxyLightSlots[24][4];
 #define pxyLightSlotTable pxyLightSlots[0][0]
 #define pxyLightSlot1Unit pxyLightSlots[1][0]
 #define pxyLightSlot2Unit pxyLightSlots[2][0]
@@ -772,13 +775,59 @@ void x2_pxyClearEntryTable(void) {
 void x2_pxyClearEntryTable(void);
 extern int x2_pxyCameraEnable[4];
 
+/*
+ * PORT: the settings of a frame of the library that the logic of a logic frame gives (the colour
+ * scale, the frame's options, the animation freeze, the shadow casters' mode and the draw
+ * callbacks), which every frame begins without. A loop that advances by pieces keeps them when its
+ * logic frame's code is done, and a draw run between two logic frames (x2_StepDrawRun) takes them
+ * again before it draws.
+ */
+typedef struct PxyFrameSettings {
+    Vector4 globalColor;
+    int flags;
+    int freezeAnimation;
+    int shadowCasterMode;
+    void (*drawCallback)(int);
+    void (*drawCallbacks[16])(int);
+    int drawCallbackCount;
+} PxyFrameSettings;
+static PxyFrameSettings pxyKeptSettings;
+
+void x2_pxyFrameSettingsKeep(void) {
+    int i;
+
+    pxyKeptSettings.globalColor = x2_pxyGlobalColor;
+    pxyKeptSettings.flags = pxyFlags;
+    pxyKeptSettings.freezeAnimation = pxyFreezeAnimation;
+    pxyKeptSettings.shadowCasterMode = pxyShadowCasterMode;
+    pxyKeptSettings.drawCallback = pxyDrawCallback;
+    for (i = 0; i < 16; i++) {
+        pxyKeptSettings.drawCallbacks[i] = pxyState.drawCallbacks[i];
+    }
+    pxyKeptSettings.drawCallbackCount = pxyDrawCallbackCount;
+}
+
+void x2_pxyFrameSettingsAgain(void) {
+    int i;
+
+    x2_pxyGlobalColor = pxyKeptSettings.globalColor;
+    pxyFlags = pxyKeptSettings.flags;
+    pxyFreezeAnimation = pxyKeptSettings.freezeAnimation;
+    pxyShadowCasterMode = pxyKeptSettings.shadowCasterMode;
+    pxyDrawCallback = pxyKeptSettings.drawCallback;
+    for (i = 0; i < 16; i++) {
+        pxyState.drawCallbacks[i] = pxyKeptSettings.drawCallbacks[i];
+    }
+    pxyDrawCallbackCount = pxyKeptSettings.drawCallbackCount;
+}
+
 void x2_pxyInitTables(void) {
     x2_pxyCameraEnable[0] = 1;
     x2_pxyCameraEnable[1] = 0;
     x2_pxyCameraEnable[2] = 0;
     x2_pxyCameraEnable[3] = 0;
     x2_xglLightSetDefault(&pxyState.light);
-    memset(&pxyLightSlotTable, 0, 0x180);
+    memset(pxyLightSlots, 0, sizeof(pxyLightSlots));
     pxyLightSlotTable = 1.0f;
     pxyLightSlot1Unit = 1.0f;
     pxyLightSlot2Unit = 1.0f;
@@ -1210,6 +1259,22 @@ void x2_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, floa
 void x2_nmlModelSetGlobalFogCol(Vector4 *value) {
     pxyGlobalFogColor = *value;
     pxyFlags |= 0x20;
+}
+
+/* PORT: the global fog as the models take it, and the frame's default light, for a picture that
+ * shows other values and gives back the logic frame's after it (the event scene, cfePlugIn.c). */
+void x2_nmlModelGlobalFogGet(Vector4 *color, Vector4 *para) {
+    *color = pxyGlobalFogColor;
+    *para = pxyGlobalFogPara;
+}
+
+void x2_nmlModelGlobalFogPut(const Vector4 *color, const Vector4 *para) {
+    pxyGlobalFogColor = *color;
+    pxyGlobalFogPara = *para;
+}
+
+const XglLightSet *x2_pxyDefaultLight(void) {
+    return &pxyState.light;
 }
 
 void x2_nmlModelSetSortOffset(float value) {
@@ -1816,7 +1881,9 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                     x2_pxyTrackStoreFocus(header, trackPart, k);
                     continue;
                 }
-                if (pxyFreezeAnimation == 0) {
+                /* PORT: a draw run between two logic frames (x2_StepDrawRun) evaluates the
+                 * tracks at the time the logic frame reached. */
+                if (pxyFreezeAnimation == 0 && !x2_StepDrawRun) {
                     trackPart->time = trackPart->time + 256;
                 }
                 if ((nmlRenderStatus & NML_RENDER_ANIM_TIME) == 0) {
@@ -1865,7 +1932,7 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                 if (entry->frozen != 0) {
                     continue;
                 }
-                if (pxyFreezeAnimation == 0) {
+                if (pxyFreezeAnimation == 0 && !x2_StepDrawRun) {
                     entry->time = entry->time + 256;
                 }
                 if (entry->time > (entry->loopEnd << 8)) {
@@ -1898,7 +1965,7 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
         }
     }
     if (header->waterOffset != 0) {
-        x2_tiWaterObjectUpdate(header, pxyFreezeAnimation);
+        x2_tiWaterObjectUpdate(header, pxyFreezeAnimation || x2_StepDrawRun);
     }
 }
 
@@ -3050,7 +3117,11 @@ void x2_pxyPlayEntryGroup(int group) {
         for (i = 0; i < pxyEntryCount; i++) {
             entry = &pxyEntryQueue[i];
             if (entry->group == group) {
-                x2_xglPacketAddRefOffset(entry->data, entry->value, entry->state);
+                if (entry->draw != 0) {
+                    entry->draw(entry->data);
+                } else {
+                    x2_xglPacketAddRefOffset(entry->data, entry->value, entry->state);
+                }
             }
         }
     }
@@ -3067,7 +3138,9 @@ void x2_pxyPlayEntryGroupFiltered(int group, int filter) {
             entry = &pxyEntryQueue[i];
             if (entry->group == group) {
                 if (entry->flag == filter) {
-                    if ((signed char)entry->row == 1) {
+                    if (entry->draw != 0) {
+                        entry->draw(entry->data);
+                    } else if ((signed char)entry->row == 1) {
                         x2_xglDirectQueueAppendFlushWide(entry->data, entry->value);
                     } else {
                         x2_xglPacketAddRefOffset(entry->data, entry->value, entry->state);
@@ -3076,6 +3149,41 @@ void x2_pxyPlayEntryGroupFiltered(int group, int filter) {
             }
         }
     }
+}
+
+/* PORT, for the debug detectors: the entries in use of the queues, 0 the entry queue, 1 the draw
+ * entry table (its opaque part from the start and its translucent part from entry 0x1000 on);
+ * -1 for another queue. */
+int x2_nmlModelQueueUsage(int queue, int *limit) {
+    switch (queue) {
+    case 0:
+        *limit = (int)(sizeof(pxyEntryQueue) / sizeof(pxyEntryQueue[0]));
+        return pxyEntryCount;
+    case 1:
+        *limit = (int)(sizeof(pxyDrawEntryTable) / sizeof(pxyDrawEntryTable[0]));
+        return pxyOpaqueEntryCursor + (pxyTranslucentEntryCursor - 0x1000);
+    default: return -1;
+    }
+}
+
+/* PORT: queues a draw function in the entry queue under key, as a packet is queued: it is called
+ * with user when its group is played, so its draws fall where the packet's would have. */
+void x2_nmlModelDirectDraw(int key, void (*draw)(void *user), void *user) {
+    PxyEntry *entry;
+
+    if (pxyFlushDoneFlag != 0 || pxyEntryCount >= 3048) {
+        return;
+    }
+    entry = &pxyEntryQueue[pxyEntryCount];
+    entry->data = user;
+    entry->draw = draw;
+    entry->value = 0;
+    entry->flag = 0;
+    entry->state = 0;
+    entry->group = (key % 12) >> 1;
+    entry->row = key / 12;
+    pxyEntryGroupMask |= 1 << entry->group;
+    pxyEntryCount += 1;
 }
 
 void x2_nmlModelDirectSend(int key, void *data, int qwc) {
@@ -3098,6 +3206,7 @@ void x2_nmlModelDirectSendFull(int key, void *data, int qwc, int flag, int state
     }
     if (pxyEntryCount < 3048) {
         entry = &pxyEntryQueue[pxyEntryCount];
+        entry->draw = 0;
         entry->value = qwc;
         entry->flag = flag;
         if ((key & 1) == 0) {
@@ -3407,7 +3516,8 @@ void x2_pxyDrawCircleShadows(int frameBase) {
         }
         {
             x2_pxyBuildFadeRamp(batch->packet->shadowAlpha * batch->packet->circleShadowScale);
-            x2_nmlPacketSendCircleTexture(pxyCircleShadowTexture, s_aCircleShadowClut);
+            /* The original sent the palette's transfer header with it, which lay before the ramp. */
+            x2_nmlPacketSendCircleTexture(pxyCircleShadowTexture, pxyFadeRamp);
             x2_nmlPacketMakeCircleTexture(batch->packet);
         }
     }
@@ -4110,7 +4220,8 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
         }
         batch = &table->batches[batch->next];
     }
-    if ((pxyFlags & 0x100000) && mode == 0) {
+    /* With the render services' own shadows the models cast from their geometry instead. */
+    if ((pxyFlags & 0x100000) && mode == 0 && !x2_frame_dynamic_shadows()) {
         if (x2_xglPacketQueuedPercent() > 85.0f || x2_xglPacketBufferUsedPercent() > 85.0f) {
             return;
         }
@@ -4136,7 +4247,7 @@ void x2_pxyDrawBatches(int mode, u32 frameBase) {
             x2_pxyDrawBatch(mode, batch->translucent, frameBase, 0);
         }
     }
-    if (!(pxyFlags & 0x100000) && mode == 0) {
+    if (!(pxyFlags & 0x100000) && mode == 0 && !x2_frame_dynamic_shadows()) {
         if (x2_xglPacketQueuedPercent() > 85.0f || x2_xglPacketBufferUsedPercent() > 85.0f) {
             return;
         }
@@ -4331,14 +4442,73 @@ void x2_nmlModelFlushSub(void) {
         } else {
             x2_xglStudioSetScissor();
             x2_xglPacketInitVuState();
+            x2_pxyWorkPassOpen();
             x2_nmlPacketAddScreenClear(sRenderFrameBase, 7);
             if (!(pxyFlags & 0x200)) {
                 x2_pxyDrawBatches(2, sRenderFrameBase);
             }
+            x2_pxyWorkPassClose();
             x2_xglSetFullScreenScissor();
         }
         x2_pxyResetGsState();
     }
+}
+
+/*
+ * The shadow pass of the render services' own shadows (video.shadows = dynamic), before the cameras:
+ * the opaque batches of the main camera drawn as in its draw mode 0, of which the parts of the
+ * casters go into the pass (x2_pxyShadowCastersBegin, pxy_packet_state.c). The light is that of the
+ * first model lit by lights.
+ */
+static void pxy_draw_shadow_casters(void) {
+    const XglLightSet *light = 0;
+    PxyBatchTable *table;
+    PxyBatch *batch;
+    int i;
+
+    for (i = 0; i < pxyOverlayBatchCount && light == 0; i++) {
+        if (!(pxyState.overlayBatches[i]->packet->header->flags & 1))
+            light = pxyState.overlayBatches[i]->packet->light;
+    }
+    table = &pxyBatchTables[0];
+    batch = pxyFirstBatch;
+    while (light == 0 && pxyFirstBatch != 0) {
+        if (!(batch->packet->header->flags & 1))
+            light = batch->packet->light;
+        if (batch->next < 0)
+            break;
+        batch = &table->batches[batch->next];
+    }
+    pxyCurrentCamera = 0;
+    pxyActiveCamera = x2_xglStudioSelectGetActiveCamera(0);
+    if (pxyActiveCamera == 0 || x2_pxyCameraEnable[0] == 0)
+        return;
+    x2_xglStudioSelect(0);
+    if (!x2_pxyShadowCastersBegin(light, (pxyFlags & 0x10) != 0))
+        return;
+    x2_nmlPacketClrTextureCache();
+    x2_nmlPacketClrModelCache();
+    x2_nmlPacketClrMatrixCache();
+    pxyDrawPass = 0;
+    x2_pxySetDrawPass(pxyDrawPass);
+    for (i = 0; i < pxyOverlayBatchCount; i++) {
+        batch = pxyState.overlayBatches[i];
+        if ((x2_pxyCameraEnable[0] == 1 || batch->packet->camera == 0) && batch->packet->cameraMask[0] != 0)
+            x2_pxyDrawBatch(0, batch, sRenderDisplayBase, 0);
+    }
+    batch = pxyFirstBatch;
+    while (pxyFirstBatch != 0) {
+        if ((x2_pxyCameraEnable[0] == 1 || batch->packet->camera == 0) && batch->packet->cameraMask[0] != 0 &&
+            !(batch->packet->renderStatus & 0x10))
+            x2_pxyDrawBatch(0, batch, sRenderDisplayBase, 0);
+        if (batch->next < 0)
+            break;
+        batch = &table->batches[batch->next];
+    }
+    x2_pxyShadowCastersEnd();
+    x2_nmlPacketClrTextureCache();
+    x2_nmlPacketClrModelCache();
+    x2_nmlPacketClrMatrixCache();
 }
 
 void x2_pxyPlayEntryGroup(int key);
@@ -4358,6 +4528,9 @@ void x2_pxyFlush(void) {
     x2_pxyResetGsState();
     x2_pxyPlayEntryGroup(3);
     if ((pxyBatchedModelCount != 0) || (pxyEntryCount != 0) || (pxyDrawCallbackCount != 0)) {
+        if (x2_frame_dynamic_shadows()) {
+            pxy_draw_shadow_casters();
+        }
         for (pxyCurrentCamera = 0; pxyCurrentCamera < 4; pxyCurrentCamera += 1) {
             x2_nmlModelFlushSub();
         }
@@ -4373,6 +4546,7 @@ void x2_pxyFlush(void) {
     pxyPacketFillPercent = x2_xglPacketQueuedPercent();
     pxyPacketBufferPercent = x2_xglPacketBufferUsedPercent();
     pxyFlushDoneFlag = 1;
+    x2_pxyShadowCastersClear();
     pxyOpaqueEntryUsagePercent = ((f32)pxyOpaqueEntryCursor / 4096.0f) * 100.0f;
     pxyTranslucentEntryUsagePercent = ((f32)(pxyTranslucentEntryCursor - 0x1000) / 2560.0f) * 100.0f;
     x2_pxySetFlushDone();

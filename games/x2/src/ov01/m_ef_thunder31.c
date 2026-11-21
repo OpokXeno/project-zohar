@@ -16,58 +16,47 @@
 
 #include "main/m_se_obj.h"
 #include "main/sm_initilize.h"
+#include "ov01/m_ef_draw.h"
 
-/* GS register addresses and values of the effect packets. */
-#define MEF_GS_TEXTURED_STRIP_TAG 0x302A400000008000
-#define MEF_GS_TEXTURED_STRIP_REGS 0x512
-#define MEF_GS_TEX0_1 0x06
-#define MEF_GS_CLAMP_1 0x08
-#define MEF_GS_TEX1_1 0x14
 /* Samples of the 31-sample path; the tick count at which its effect ends. */
 #define MEF_PATH_SAMPLES 31
 #define MEF_PATH_LIFETIME_TICKS 0x22
 
 /*
- * The path block at object+0x20: a 16-bit tick count at +0x54. The tick
- * callback at object+0x14 advances it and ends the effect at its threshold.
- * The effect keeps its actor points, the path end, its matrix and its 31
- * samples here.
+ * The block of the 31-sample path effect (MSeObj.entry on): the request MSeFire copied in (its link and target are
+ * the first and second actor, linkPart and targetPart their coordinates), then the packet and a 16-bit tick count
+ * that the tick callback advances, ending the effect at its threshold, the actor points, the path end, the matrix
+ * and the 31 samples.
  */
 typedef struct MEfThunder31Block {
-    unsigned char unmodeled_00[0x0C];
-    struct XenoActor *firstActor; /* +0x0C */
-    unsigned int firstCoordinate; /* +0x10 */
-    unsigned char unmodeled_14[0x1C];
-    struct XenoActor *secondActor; /* +0x30 */
-    unsigned int secondCoordinate; /* +0x34 */
-    unsigned char unmodeled_38[0x08];
-    MGsPacket gsPacket;   /* +0x40: the GS packet of MGsGPInit */
-    unsigned short ticks; /* +0x54 */
-    unsigned char unmodeled_56[0x0A];
-    Vector4 firstPoint;         /* +0x60 */
-    Vector4 secondPoint;        /* +0x70 */
-    Vector4 pathEnd;            /* +0x80: the last path point */
-    Matrix4 matrix;             /* +0x90 */
-    AlignedVector4 samples[31]; /* +0xD0 */
+    MSeFireEntry entry;
+    MGsPacket gsPacket; /* the GS packet of MGsGPInit */
+    unsigned short ticks;
+    Vector4 firstPoint;
+    Vector4 secondPoint;
+    Vector4 pathEnd; /* the last path point */
+    Matrix4 matrix;
+    AlignedVector4 samples[MEF_PATH_SAMPLES];
 } MEfThunder31Block;
 
+/* The effect object: the head of MSeObj (main/m_se_obj.h) with its mode callbacks, then the block. */
 typedef struct MEfThunder31Effect {
-    unsigned char unmodeled_00[0x04];
-    int paramName;
-    unsigned char unmodeled_08[0x04];
-    void (*drawCallback)(struct MEfThunder31Effect *);   /* +0x0C */
-    void (*updateCallback)(struct MEfThunder31Effect *); /* +0x10 */
-    void (*tickCallback)(struct MEfThunder31Effect *);   /* +0x14 */
-    unsigned char unmodeled_18[0x08];
-    MEfThunder31Block block;
+    unsigned short flags; /* MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    int paramName;                                       /* MSeObj.imageMapper */
+    void (*modeProc0)(struct MEfThunder31Effect *);      /* MSeObj.modeProc[0], not set by this effect */
+    void (*drawCallback)(struct MEfThunder31Effect *);   /* MSeObj.modeProc[1] */
+    void (*updateCallback)(struct MEfThunder31Effect *); /* MSeObj.modeProc[2] */
+    void (*tickCallback)(struct MEfThunder31Effect *);   /* MSeObj.modeProc[3] */
+    unsigned char unmodeled_18[8];
+    MEfThunder31Block block; /* MSeObj.entry */
 } MEfThunder31Effect;
 
-/* The ST coordinates of the four corners of a textured quad. Declared without const (the definition in m_gs.c is
- * const): a const declaration lets the compiler fold the reads and changes the code. */
-extern Quadword x2_McEfSTQtbl[4];
+_Static_assert(offsetof(MEfThunder31Effect, paramName) == offsetof(MSeObj, imageMapper), "MSeObj.imageMapper");
+_Static_assert(offsetof(MEfThunder31Effect, modeProc0) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(MEfThunder31Effect, block) == offsetof(MSeObj, entry), "the block starts at MSeObj.entry");
+_Static_assert(sizeof(MEfThunder31Effect) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
 
-extern unsigned char mefThunderModelName[];
-extern unsigned char mefThunderTexName[];
 
 void x2_MEfMakeRotatedPath(MEfThunder31Block *effect);
 void x2_MEfFillThunderSamples31(MEfThunder31Block *block);
@@ -85,9 +74,9 @@ int x2_MEfCreateThunder31(MEfThunder31Effect *object) {
 
     block = &object->block;
     block->ticks = 0;
-    x2_MEfGetActorCoord(&block->firstPoint, block->firstActor, block->firstCoordinate);
-    x2_MEfGetActorCoord(&block->secondPoint, block->secondActor, block->secondCoordinate);
-    x2_MSeGetActorMatrix(&block->matrix, block->firstActor, block->firstCoordinate);
+    x2_MEfGetActorCoord(&block->firstPoint, block->entry.link, block->entry.linkPart);
+    x2_MEfGetActorCoord(&block->secondPoint, block->entry.target, block->entry.targetPart);
+    x2_MSeGetActorMatrix(&block->matrix, block->entry.link, block->entry.linkPart);
     memset(block->samples, 0, sizeof(block->samples));
     x2_MEfMakeRotatedPath(block);
     x2_MEfFillThunderSamples31(block);
@@ -129,12 +118,7 @@ void x2_MEfMakeRotatedPath(MEfThunder31Block *block) {
     x2_MMathCalcAngle(&angles, first, &block->secondPoint);
     matrix = &rotation;
     x2_MMathRotateMatrixYX(matrix, 0, &angles);
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%3)\n"
-                         : "=m"(*matrix), "=m"((*matrix)[3])
-                         : "r"(first), "r"(matrix), "m"(*first), "m"(first->w)
-                         : "memory");
+    Vu0MMathSetTranslation(*matrix, first);
     value = x2_MMathCalcDist(first, &block->secondPoint);
     Vu0SetOrigin(&offset);
     offset.z = value * 1.4f;
@@ -142,11 +126,7 @@ void x2_MEfMakeRotatedPath(MEfThunder31Block *block) {
     x2_MMathApplyMatrix(point, matrix, &offset);
     x2_MEfHermitePathInit(curve, 4);
     start = &curve->points[0];
-    __asm__ __volatile__("lq $8, 0(%3)\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*start), "=m"(start->w)
-                         : "r"(start), "r"(first)
-                         : "$8", "memory");
+    QuadwordCopy(start, first);
     Vu0SetOrigin(&offset);
     value = x2_MMathMakeRandom2PI();
     spread = x2_MMathMakeRandom() * 1.5f + 0.4f;
@@ -154,12 +134,7 @@ void x2_MEfMakeRotatedPath(MEfThunder31Block *block) {
     offset.x = cosine.x * spread;
     Vu0Sin(sine.x, value);
     offset.y = sine.x * spread;
-    __asm__ __volatile__("lqc2 vf1, 0(%3)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%4)\n"
-                         : "=m"(*matrix), "=m"((*matrix)[3]), "=m"((*matrix)[3][3])
-                         : "r"(point), "r"(matrix), "m"(tip)
-                         : "memory");
+    Vu0MMathSetTranslation(*matrix, point);
     x2_MMathApplyMatrix(&curve->points[3], matrix, &offset);
     value = x2_MMathCalcDist(&curve->points[0], &curve->points[3]);
     Vu0SetOrigin(&offset);
@@ -171,21 +146,12 @@ void x2_MEfMakeRotatedPath(MEfThunder31Block *block) {
     x2_MMathCalcAngle(&endAngles, mid, &curve->points[3]);
     x2_MMathVectorInterpolation(&angles, &angles, &endAngles, 0.5f);
     x2_MMathRotateMatrixYX(matrix, 0, &angles);
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%3)\n"
-                         : "=m"(*matrix), "=m"((*matrix)[3])
-                         : "r"(mid), "r"(matrix), "m"(*mid), "m"(mid->w)
-                         : "memory");
+    Vu0MMathSetTranslation(*matrix, mid);
     Vu0SetOrigin(&offset);
     offset.z = third;
     x2_MMathApplyMatrix(&curve->points[2], matrix, &offset);
     dest = &block->pathEnd;
-    __asm__ __volatile__("lq $8, 0(%3)\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*dest), "=m"(dest->w)
-                         : "r"(dest), "r"(&curve->points[3])
-                         : "$8", "memory");
+    QuadwordCopy(dest, &curve->points[3]);
 }
 
 void x2_MEfFillThunderSamples31(MEfThunder31Block *block) {
@@ -200,12 +166,7 @@ void x2_MEfFillThunderSamples31(MEfThunder31Block *block) {
 
     curve = &x2_mefPathCurve.curve;
     QuadwordCopyMatrixT0(&matrix, &block->matrix);
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%1)\n"
-                         :
-                         : "r"(&x2_MMathUnitVector), "r"(&matrix)
-                         : "memory");
+    Vu0MMathSetTranslation(matrix, &x2_MMathUnitVector);
     index = 0;
     perSegment = 10;
     for (; index < MEF_PATH_SAMPLES; index++) {
@@ -218,71 +179,59 @@ void x2_MEfFillThunderSamples31(MEfThunder31Block *block) {
         x2_MMathCalcHermiteKeyPrm(curve, segment);
         x2_MMathCalcHermiteKey(&sample, curve, segment, (float)step * 0.1f);
         store = block->samples + index;
-        __asm__ __volatile__("lq $8, 0(%5)\n"
-                             "sq $8, 0(%4)\n"
-                             : "=m"(block->samples[index].w), "=m"(block->samples[index].w),
-                               "=m"(block->samples[index].w), "=m"(block->samples[index].w)
-                             : "r"(store), "r"(&sample)
-                             : "$8");
+        QuadwordCopy(store, &sample);
     }
 }
 
+/* The drawing of the 31-sample path effect's squares (m_ef_draw.h). */
+static MEfDraw mefThunder31Draw;
+
+/* The original's TEX1_1 (linear filtering), CLAMP_1 (clamp in S and T) and ALPHA_1 ((Cs - 0) * As + Cd with a FIX
+ * of 0x80 that it does not select) of the squares. */
+#define MEF_THUNDER31_TEX1 0x60
+#define MEF_THUNDER31_CLAMP 5
+#define MEF_THUNDER31_ALPHA 0x8000000048ULL
+
+/* The texture positions of the corners in strip order (the original's McEfSTQtbl: S and T, Q 1.0). */
+static const float mefThunder31Corners[4][2] = {{0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}};
+/* The colour of the squares: grey at half alpha. */
+static const unsigned int mefThunder31Colour[4] = {0x80, 0x80, 0x80, 0x40};
+
 /*
- * Appends one textured quad around a point to the packet: a randomly turned
- * square of the given size, an A+D tag that selects the texture, then a strip
- * tag with the four corners (ST, a fixed half-alpha grey, XYZ). Returns 0 when
- * the quad is culled.
+ * The state of the squares: alpha test (a pixel of alpha 0 is not drawn), depth test greater or equal, linear
+ * filtering, the texture clamped at its edges, no depth write, additive blending by the source alpha, the
+ * original's TEST_1 0x5000D, TEX1_1, CLAMP_1, ZBUF_1 0x131000000 and ALPHA_1.
+ */
+static void MEfThunder31EmitSetup(void) {
+    mefDrawSetup(&mefThunder31Draw, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE,
+                 MEF_THUNDER31_ALPHA);
+    mefDrawSetTextureMode(&mefThunder31Draw, MEF_THUNDER31_TEX1, MEF_THUNDER31_CLAMP);
+}
+
+/*
+ * One textured square: the four corners verts[i] MEfMake4Vertex2 projected, in strip order, in grey at half alpha,
+ * drawn as a blended, textured strip (the original's PRIM 0x54) with the picture tex0 names ("sh_hikari.bmp" of the
+ * effect's resources, svGetPrmFromName). Until the effect pictures can be found by their place the square is drawn
+ * in its colour alone (mefDrawTexturedSquare).
+ */
+static void MEfThunder31EmitQuad(u64 tex0, const Vector4 verts[4]) {
+    mefDrawTexturedSquare(&mefThunder31Draw, tex0, verts, mefThunder31Corners, mefThunder31Colour);
+}
+
+/*
+ * Adds one textured quad around a point to the packet: a randomly turned square of the given size, drawn with the
+ * texture and a fixed half-alpha grey. Returns 0 when the quad is culled.
  */
 int x2_MEfAppendThunderQuad31(MGsPacket *packet, u64 *texture, Vector4 *point, float size) {
-    /* RGBAQ of the quad: grey at half alpha. */
-    static const Quadword quadColor = 0x00000040000000800000008000000080;
     Vector4 verts[4];
-    Quadword color;
-    MEfGsQword *setup;
-    MEfGsQword *texSetting;
-    MEfGsQword *strip;
-    u64 texValue;
     int culled;
-    int setupCount;
-    int stripCount;
 
+    (void)packet;
     culled = x2_MEfMake4Vertex2(verts, point, size, x2_MMathMakeRandom2PI());
-    color = quadColor;
     if (culled != 0) {
         return 0;
     }
-    setup = packet->current;
-    setup[0].gif.tag = MEF_GS_SETUP_TAG;
-    setup[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    texSetting = setup + 1;
-    texValue = *texture;
-    texSetting->ad.address = MEF_GS_TEX0_1;
-    texSetting->ad.data = texValue;
-    setupCount = packet->regCount + 1;
-    packet->current->nloop |= 1;
-    packet->current = packet->current + setupCount;
-    packet->count += setupCount;
-    strip = packet->current;
-    strip[0].gif.tag = MEF_GS_TEXTURED_STRIP_TAG;
-    strip[0].gif.registers = MEF_GS_TEXTURED_STRIP_REGS;
-    packet->regCount = 3;
-    strip[1].whole = x2_McEfSTQtbl[0];
-    strip[2].whole = color;
-    strip[3].whole = *(Quadword *)&verts[0];
-    strip[4].whole = x2_McEfSTQtbl[1];
-    strip[5].whole = color;
-    strip[6].whole = *(Quadword *)&verts[1];
-    strip[7].whole = x2_McEfSTQtbl[2];
-    strip[8].whole = color;
-    strip[9].whole = *(Quadword *)&verts[2];
-    strip[10].whole = x2_McEfSTQtbl[3];
-    strip[11].whole = color;
-    strip[12].whole = *(Quadword *)&verts[3];
-    stripCount = packet->regCount * 4 + 1;
-    packet->current->nloop |= 4;
-    packet->current = packet->current + stripCount;
-    packet->count += stripCount;
+    MEfThunder31EmitQuad(*texture, verts);
     return 1;
 }
 
@@ -308,12 +257,7 @@ void x2_MEfDrawThunderSparks31(MEfThunder31Effect *object) {
             x2_MEfMakeRandomVector(&angles);
             x2_MMathRotateMatrixXYZ(&rotation, 0, &angles);
             x2_MMathScaleMatrixRotS(&rotation, &rotation, x2_MMathMakeRandom() * 0.4f + 0.4f);
-            __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                                 "vmove.w vf1, vf0\n"
-                                 "sqc2 vf1, 48(%1)\n"
-                                 :
-                                 : "r"((AlignedVector4 *)((short)block->ticks * 16 + (int)block + 0xD0)), "r"(rotation)
-                                 : "memory");
+            Vu0MMathSetTranslation(rotation, &block->samples[(short)block->ticks]);
             x2_nmlModelSetTexture(param.companionData);
             x2_nmlModelSetDrawMatrix(rotation);
             x2_nmlModelSetStencilAlpha(x2_mefSparkStencilAlpha31);
@@ -324,7 +268,7 @@ void x2_MEfDrawThunderSparks31(MEfThunder31Effect *object) {
 }
 
 /*
- * Update callback of the 31-sample path effect: opens the packet with the GS
+ * Update callback of the 31-sample path effect: starts the drawing with the
  * state for additive textured sprites (TEST, TEX1, CLAMP, ZBUF, ALPHA), then
  * for each of the four trail segments still within the samples draws two
  * sprites at the sample, jittered by the segment's spread and sized by its
@@ -335,15 +279,6 @@ void x2_MEfDrawThunderQuads31(MEfThunder31Effect *object) {
     SvTexParam param;
     MEfThunder31Block *block;
     MGsPacket *packet;
-    MEfGsQword *setup;
-    /* The GIF reads these register writes from the packet over DMA. */
-    volatile MEfGsQword *testSetting;
-    volatile MEfGsQword *filterSetting;
-    volatile MEfGsQword *clampSetting;
-    volatile MEfGsQword *zbufferSetting;
-    volatile MEfGsQword *alphaSetting;
-    int registerCount;
-    int count;
     int segment;
     int sample;
     int quad;
@@ -352,42 +287,14 @@ void x2_MEfDrawThunderQuads31(MEfThunder31Effect *object) {
     block = &object->block;
     packet = &block->gsPacket;
     x2_MGsGPInit(packet, 0, 0);
-    setup = packet->current;
-    setup[0].gif.tag = MEF_GS_SETUP_TAG;
-    setup[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    testSetting = setup + 1;
-    filterSetting = setup + 2;
-    clampSetting = setup + 3;
-    zbufferSetting = setup + 4;
-    alphaSetting = setup + 5;
-    testSetting->ad.address = MEF_GS_TEST_1;
-    testSetting->ad.data = MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL;
-    filterSetting->ad.address = MEF_GS_TEX1_1;
-    filterSetting->ad.data = 0x60;
-    clampSetting->ad.address = MEF_GS_CLAMP_1;
-    clampSetting->ad.data = 5;
-    zbufferSetting->ad.address = MEF_GS_ZBUF_1;
-    zbufferSetting->ad.data = MEF_GS_ZBUF_1_NO_DEPTH_WRITE;
-    alphaSetting->ad.address = MEF_GS_ALPHA_1;
-    alphaSetting->ad.data = MEF_GS_ALPHA_1_ADDITIVE_FIX;
-    registerCount = 5;
-    count = packet->regCount * registerCount + 1;
-    packet->current->nloop |= registerCount;
-    packet->current = packet->current + count;
-    packet->count += count;
+    MEfThunder31EmitSetup();
     x2_svGetPrmFromName("sh_hikari.bmp", object->paramName, &param);
     for (segment = 0; segment < 4; segment++) {
         sample = (short)block->ticks - segment;
         if ((unsigned int)sample < MEF_PATH_SAMPLES) {
-            /* samples[index] as int address arithmetic: the operand order of its addu is part of the matched code. */
-            source = (AlignedVector4 *)(sample * 16 + (int)block + 0xD0);
+            source = &block->samples[sample];
             for (quad = 0; quad < 2; quad++) {
-                __asm__ __volatile__("lq $8, 0(%3)\n"
-                                     "sq $8, 0(%2)"
-                                     : "=m"(point), "=m"(point.w)
-                                     : "r"(&point), "r"(source)
-                                     : "$8", "memory");
+                QuadwordCopy(&point, source);
                 point.x += x2_MMathMakeRandomSigned() * x2_mefSampleJitter31[segment];
                 point.y += x2_MMathMakeRandomSigned() * x2_mefSampleJitter31[segment];
                 point.z += x2_MMathMakeRandomSigned() * x2_mefSampleJitter31[segment];

@@ -16,43 +16,7 @@
 #include "main/init_uwamono_sys.h"
 #include "main/enemy_system_init.h"
 #include "main/sef.h"
-
-/*
- * Lever views: a field read or written through one of these has alias set 0, which the original
- * scheduling of the functions below shows. They are kept where making the shared field a union
- * would change other files.
- */
-typedef union UwamonoVectorView {
-    Vector4 vector;
-} UwamonoVectorView;
-
-typedef union UwamonoWordView {
-    int word;
-    float value;
-} UwamonoWordView;
-
-typedef union UwamonoFlagsView {
-    int flags;
-    long long flags64;
-} UwamonoFlagsView;
-
-/*
- * uwamonoMoveAlongHeading reads and writes the position of its record with alias set 0, which fixes the
- * order of its loads and stores. Making UwamonoRecord.position a union would reorder the stores of
- * HitCheckMapUnitWithNyuru, so the function keeps this view of the record.
- */
-typedef union UwamonoPosition {
-    AlignedVector4 vector;
-    u64 words[2];
-} UwamonoPosition;
-
-typedef struct UwamonoMoveRecord {
-    unsigned char unmodeled_000[0x10];
-    UwamonoPosition position; /* +0x010 */
-    unsigned char unmodeled_020[0x330 - 0x20];
-    UwamonoBody body; /* +0x330 */
-    unsigned char unmodeled_338[0x870 - 0x338];
-} UwamonoMoveRecord;
+#include "main/se_bank_load.h"
 
 /*
  * Starts a motion on the actor of one slot. A motion below 16 indexes the
@@ -164,7 +128,7 @@ void x2_Enemy_Damage_Explosion(int slotIndex) {
  * the slot leaves the stun: its state flag 1 and actor flag 0x01000000 are
  * cleared, the effect record is released, and the slot returns to action 2.
  */
-int x2_Enemy_Stiff(int slotIndex) {
+void x2_Enemy_Stiff(int slotIndex) {
     UwamonoBody *slot;
     UwamonoState *state;
     struct XenoActor *actor;
@@ -331,7 +295,7 @@ void x2_Enemy_Chase(int slotIndex) {
              state->alert != 99)) {
             x2_uwamonoClampToStopRange(slotIndex);
             state->trailStep = 0;
-            x2_vectorCopyPoint(state->trailPoints, &actor->position, ((UwamonoVectorView *)&actor->direction)->vector.y);
+            x2_vectorCopyPoint(state->trailPoints, &actor->position, actor->direction.y);
             state->trailCount = 1;
             x2_Enemy_ActionReady(slotIndex, 2);
             x2_Homing_Search(slotIndex);
@@ -365,18 +329,10 @@ void x2_Enemy_Chase(int slotIndex) {
     }
 }
 
-/* A view of the pick block of UwamonoState, which starts at +0x02. */
-typedef struct UwamonoPickBlock {
-    unsigned char unmodeled_00[0x60];
-    signed char pickRow[2][8]; /* +0x62 in the state */
-    s16 pickIndex[2];          /* +0x72 in the state */
-} UwamonoPickBlock;
-
 void x2_Enemy_Route(int slotIndex) {
     UwamonoBody *slot;
     UwamonoState *state;
     struct XenoActor *actor;
-    UwamonoPickBlock *pickView;
     s16 pickKind;
     int pickCount;
     s16 pickRowIndex;
@@ -403,24 +359,23 @@ void x2_Enemy_Route(int slotIndex) {
                 case UWAMONO_MODE_PAUSE: pickCount = state->threatCycle; break;
                 }
                 offset = pickKind * 2 + 112;
-                pickView = (UwamonoPickBlock *)((u8 *)state + 2);
-                pickView->pickIndex[pickKind] = (s16)((pickView->pickIndex[pickKind] + 1) % pickCount);
-                if (pickView->pickIndex[pickKind] == 0) {
+                state->pickIndex[pickKind] = (s16)((state->pickIndex[pickKind] + 1) % pickCount);
+                if (state->pickIndex[pickKind] == 0) {
                     if (pickCount >= 8) {
                         pickCount = 8;
                     }
                     for (pickRowIndex = 0; pickRowIndex < pickCount; pickRowIndex++) {
-                        pickView->pickRow[pickKind][pickRowIndex] = 0;
+                        state->pickRow[pickKind][pickRowIndex] = 0;
                     }
-                    pickView->pickRow[pickKind][x2_Get_Rnd(1, pickCount - 1)] = 1;
+                    state->pickRow[pickKind][x2_Get_Rnd(1, pickCount - 1)] = 1;
                 }
-                if (pickView->pickRow[pickKind][pickView->pickIndex[pickKind]] == 1) {
+                if (state->pickRow[pickKind][state->pickIndex[pickKind]] == 1) {
                     switch (pickKind) {
                     case UWAMONO_MODE_INIT: x2_Enemy_ActionReady(slotIndex, 1); break;
                     case UWAMONO_MODE_PAUSE: x2_Enemy_ActionReady(slotIndex, 2); break;
                     }
-                    pickView->pickRow[0][pickView->pickIndex[pickKind]] =
-                        pickView->pickRow[1][pickView->pickIndex[pickKind]] = 0;
+                    state->pickRow[0][state->pickIndex[pickKind]] =
+                        state->pickRow[1][state->pickIndex[pickKind]] = 0;
                     return;
                 }
             }
@@ -663,7 +618,7 @@ void x2_Enemy_Threat(int slotIndex) {
     } else {
         state->timer = 0;
     }
-    (*(u16 *)&state->routeIndex) = 0;
+    state->routeIndex = 0;
 }
 
 /*
@@ -704,27 +659,15 @@ extern const float x2_enemyChaseContactHeightScale;
 extern const float x2_enemyEncounterMargin;
 extern const float x2_enemyEncounterHeightScale;
 extern char x2_enemyMotionSpeedDebugFormat[];
-/* * Sets up the state of one slot. The record key decides whether the slot's motion * table keeps flag 1, two random
- * byte sets are drawn from the pick counts, the * probe is reset and moved to the record's probe radius, and the slot
- * enters * action 12. */ void x2_Enemy_Init(int slotIndex);
+void x2_Enemy_Init(int slotIndex);
 void x2_Enemy_Pause(int slotIndex);
-/* * Ticks the timer of one slot. When the timer reaches its limit the action is * set to 3. Kind 8 also clears the
- * step; any other kind clears the pending * count, and an actionFlags bit 0x10 advances the step by 2 first. */ void x2_Enemy_Threat(int slotIndex);
+void x2_Enemy_Threat(int slotIndex);
 void x2_Enemy_Route(int slotIndex);
-/* * Advances the action timer of one slot and turns its actor toward the current * record. When the timer reaches its
- * limit the slot enters action 5. The actor's * moving angle is then set from its position toward
- * uwamonoRecords[uwamonoCurrentIndex]. */ void x2_Enemy_Found(int slotIndex);
-/* * Moves one slot toward its focus record along the ring of move points. While the * slot has a focus, the current
- * move point is taken from the ring head and the * sweep and move tests choose the next point; without a focus the slot
- * follows * the nearest route point and turns to face the focus record. */ void x2_Enemy_Chase(int slotIndex);
-/* * Counts down the stun time of one slot. When the count is no longer positive * the slot leaves the stun: its state
- * flag 1 and actor flag 0x01000000 are * cleared, the effect record is released, and the slot returns to action 2. */ int x2_Enemy_Stiff(int slotIndex);
-/* * Ticks the timer of one slot. At its limit the script cursor advances and the * action of actionTable for the
- * pending count and the cursor is entered: -1 sets * action 3 and runs the expiry tail, any other value sets action 8.
- */ void x2_Enemy_Unique(int slotIndex);
-/* * Steps one slot along its route. On timer tick 1 the slot takes the route point * before, at or after its current
- * index, whichever of the three is farthest from the * player; it reaches that point when the timer is 1. Otherwise it
- * keeps * moving toward its target and steps back when the move is complete. */ void x2_Enemy_Escape(int slotIndex);
+void x2_Enemy_Found(int slotIndex);
+void x2_Enemy_Chase(int slotIndex);
+void x2_Enemy_Stiff(int slotIndex);
+void x2_Enemy_Unique(int slotIndex);
+void x2_Enemy_Escape(int slotIndex);
 void x2_Enemy_Route_Chase(int slotIndex);
 
 void x2_ACT_updateEnemy(int index) {
@@ -755,7 +698,7 @@ void x2_ACT_updateEnemy(int index) {
     if (state->targetPriority == 3) {
         x2_Actor_LookAt(index);
     }
-    if (((UwamonoFlagsView *)&record->flags)->flags64 & 0xC00000) {
+    if (record->flags & 0xC00000) {
         actor->collision.block = x2_UnduDataGetHeader(0x100, -1);
         if (record->flags & 0x800000) {
             actor->motion[0].speed = 0.0f;
@@ -843,16 +786,16 @@ extern const char x2_uwamonoFallingDebugText[];
 const char x2_uwamonoFallingDebugText[16] = "\244\252\244\301\244\306\244\353\241\251";
 
 int x2_uwamonoMoveAlongHeading(int index, Vector4 *target, float speed) {
-    UwamonoMoveRecord *record = (UwamonoMoveRecord *)&x2_uwamonoRecords[index];
+    UwamonoRecord *record = &x2_uwamonoRecords[index];
     DoublewordAlignedVector4 *position;
     struct {
         float x, y, z;
     } delta;
     Vector4 origin;
-    DoublewordAlignedVector4 saved = record->position.vector;
+    DoublewordAlignedVector4 saved = record->position;
     UwamonoState *state = record->body.motions;
     struct XenoActor *actor = record->body.actor;
-    UwamonoPosition swept;
+    AlignedVector4 swept;
     Vector4 step;
     float heading;
     float distance;
@@ -864,7 +807,7 @@ int x2_uwamonoMoveAlongHeading(int index, Vector4 *target, float speed) {
     origin.y = zero;
     origin.x = zero;
     origin.w = 1.0f;
-    position = &record->position.vector;
+    position = &record->position;
     heading = x2_Get_Angle(position, target);
     delta.x = sinf(heading) * speed;
     delta.y = zero;
@@ -875,38 +818,38 @@ int x2_uwamonoMoveAlongHeading(int index, Vector4 *target, float speed) {
     step.w = 1.0f;
     distance = x2_Get_Distance(&origin, &step);
     position->x += step.x;
-    record->position.vector.w = 1.0f;
-    record->position.vector.y += step.y;
-    record->position.vector.z += step.z;
-    if (x2_Check_Undu(index, &actor->position, position, state->id, state->groundId, &swept.vector, 0x303) == 0) {
-        ((UwamonoWordView *)&actor->direction.y)->value = heading;
+    record->position.w = 1.0f;
+    record->position.y += step.y;
+    record->position.z += step.z;
+    if (x2_Check_Undu(index, &actor->position, position, state->id, state->groundId, &swept, 0x303) == 0) {
+        actor->direction.y = heading;
         record->position = swept;
-        actor->position = record->position.vector;
-        actor->position.y = record->position.vector.y =
+        actor->position = record->position;
+        actor->position.y = record->position.y =
             x2_unduGetSlotHeight(index, position, state->id, state->groundId, 0);
         return 0;
     }
     hit = x2_HitCheckMapUnitPosSize(position, actor->radius);
     if (hit != -1) {
-        ((UwamonoWordView *)&actor->direction.y)->value = heading;
-        record->position.vector = saved;
-        actor->position = record->position.vector;
+        actor->direction.y = heading;
+        record->position = saved;
+        actor->position = record->position;
         return 0;
     }
     if (x2_uwamonoFindOverlapRecord(index, position, 1.0f) != hit) {
-        ((UwamonoWordView *)&actor->direction.y)->value = heading;
+        actor->direction.y = heading;
         if (state->action != 10) {
-            record->position.vector = saved;
-            actor->position = record->position.vector;
+            record->position = saved;
+            actor->position = record->position;
         }
         return 0;
     }
-    ((UwamonoWordView *)&actor->direction.y)->value = heading;
+    actor->direction.y = heading;
     record->position = swept;
-    actor->position = record->position.vector;
+    actor->position = record->position;
     ground = x2_unduGetSlotHeight(index, position, state->id, state->groundId, 0);
     if (ground != -1000.0f) {
-        record->position.vector.y = ground;
+        record->position.y = ground;
         actor->position.y = ground;
     } else {
         x2_xglFontDebugPrintf(8, 128, x2_uwamonoFallingDebugText);
@@ -1040,8 +983,8 @@ void x2_Enemy_ActionReady(int slot_index, signed char action) {
         state->timerLimit = 14;
         x2_uwamonoSetMotion(slot_index, 3, 1.0f);
         if (state->flags & 1) {
-            if (x2_gameWork.releaseHandle == 0) {
-                x2_gameWork.releaseHandle = x2_sefCreateEffectCf(0x10000021, 0, 0);
+            if (x2_gameLinks.releaseHandle == 0) {
+                x2_gameLinks.releaseHandle = x2_sefCreateEffectCf(0x10000021, 0, 0);
             }
         }
         if (state->seIds[0] != -1) {

@@ -2,6 +2,7 @@
 #include "main/TiWindBase.h"
 #include "main/assert_fail.h"
 #include "main/TiDynamicsColl.h"
+#include "main/ti_dynamics_node.h"
 
 /* Moves the body toward the rest length of its link to the world matrix `other` (its translation row). */
 void x2_tiDynamicsSolveLink(TiSolverState *node, Matrix4 other, const float *restLength) {
@@ -56,14 +57,6 @@ typedef struct DirWind {
     unsigned char unmodeled_58[0x8];
 } DirWind;
 
-/* tiWindDirValueTable is the DirWind table 0x40 bytes in; the speed setter reaches its fields through it. */
-typedef struct DirWindValue {
-    unsigned char unmodeled_00[4];
-    float phaseStep;
-    float speed;
-    unsigned char unmodeled_0C[0x54];
-} DirWindValue;
-
 /*
  * Point wind table entry, 0x40 bytes.
  * flags as DirWind. 0x10: position (w = 1 at 0x1C). 0x24: scalar wave, phase * 0.1.
@@ -82,17 +75,8 @@ typedef struct PointWind {
     float radius;
 } PointWind;
 
-/* tiWindPointValueTable is the PointWind table 0x30 bytes in; the range setter reaches speedRange[1] and [2] through
- * it. */
-typedef struct PointWindValues {
-    float speedRange[3];
-    unsigned char unmodeled_0C[0x34];
-} PointWindValues;
-
 static DirWind tiWindDirTable[DIR_WIND_MAX];
-extern DirWindValue tiWindDirValueTable[DIR_WIND_MAX];
 static PointWind tiWindPointTable[POINT_WIND_MAX];
-extern PointWindValues tiWindPointValueTable[POINT_WIND_MAX];
 extern const char x2_tiWindDirIndexAssertText[];
 extern const char x2_tiWindBaseSourceFile[];
 extern const char x2_tiWindPointIndexAssertText[];
@@ -190,12 +174,12 @@ void x2_tiWindDirSetPosition(u32 index, const float *position) {
 
 /* Sets the speed of directional wind `index`. A new speed resets the phase step to +1. */
 void x2_tiWindDirSetSpeed(u32 index, float speed) {
-    DirWindValue *entry;
+    DirWind *entry;
 
     if (index >= DIR_WIND_MAX) {
         x2_assertFailed(x2_tiWindDirIndexAssertText, x2_tiWindBaseSourceFile, 73);
     }
-    entry = &tiWindDirValueTable[index];
+    entry = &tiWindDirTable[index];
     if (entry->speed != speed) {
         entry->speed = speed;
         entry->phaseStep = 1.0f;
@@ -264,12 +248,12 @@ void x2_tiWindPointSetSpeed(u32 index, float speed) {
 
 /* Sets the lower and upper phase bounds of point wind `index`. */
 void x2_tiWindPointSetRange(u32 index, float lowerBound, float upperBound) {
-    PointWindValues *entry;
+    PointWind *entry;
 
     if (index >= POINT_WIND_MAX) {
         x2_assertFailed(x2_tiWindPointIndexAssertText, x2_tiWindBaseSourceFile, 152);
     }
-    entry = &tiWindPointValueTable[index];
+    entry = &tiWindPointTable[index];
     entry->speedRange[1] = lowerBound;
     entry->speedRange[2] = upperBound;
 }
@@ -370,6 +354,9 @@ void x2_tiWindPointApply(PointWind *entry, TiHrcDynamics *step, TiSolverState *s
 /* Applies every enabled wind to the solver state; the parameters are the dynamics node and the solver state. */
 void x2_tiWindApplyAll(TiHrcDynamics *first_input, TiSolverState *second_input) {
     u32 index;
+    /* PORT: a step of a part of a logic frame (x2_tiDynamicsStep) takes that part of the push. */
+    const float step = x2_tiDynamicsStep;
+    const Vector4 before = second_input->position.vector;
 
     for (index = 0; index < DIR_WIND_MAX; index++) {
         if (tiWindDirTable[index].flags & WIND_FLAG_ENABLED) {
@@ -380,6 +367,11 @@ void x2_tiWindApplyAll(TiHrcDynamics *first_input, TiSolverState *second_input) 
         if (tiWindPointTable[index].flags & WIND_FLAG_ENABLED) {
             x2_tiWindPointApply(&tiWindPointTable[index], first_input, second_input);
         }
+    }
+    if (step != 1.0f) {
+        second_input->position.vector.x = before.x + (second_input->position.vector.x - before.x) * step;
+        second_input->position.vector.y = before.y + (second_input->position.vector.y - before.y) * step;
+        second_input->position.vector.z = before.z + (second_input->position.vector.z - before.z) * step;
     }
 }
 

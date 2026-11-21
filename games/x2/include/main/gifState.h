@@ -80,7 +80,8 @@ struct XglPacket;
 typedef void (*GifEffectDraw)(struct XglPacket *packet);
 
 /* The mode hook, the word at +0x4C of sRender (0x645820, xgl_render data; gifStateEffectHook is the one at
- * +0x60): gifStateSetMode sets it, gifStateClearModeHook clears it. */
+ * +0x60): gifStateSetMode sets it, gifStateClearModeHook clears it. It is the member gif_mode_callback of
+ * x2_sRender (gr_screen.h); gifState.c uses that member. */
 extern GifEffectDraw gifStateModeHook;
 
 void x2_gifStateClearDepthAndFlip(void);
@@ -108,5 +109,12 @@ void x2_gifStateReset(void);
 void x2_gifStateFlush(void);
 void x2_gifStateUpdateDrawHook(void);
 void x2_gifStateClearScreenAndMessages(void);
+
+struct ZrState;
+/* The state that the register writes last sent with x2_gifStateFlush set, for the draw that follows them: blend,
+ * tests, depth write, the page drawn into (made the target) and the texture (a page of the picture through its
+ * capture, or a texture set uploaded), placed over the whole picture. Returns 0 when nothing was sent or the target
+ * cannot be drawn into. */
+int x2_gifStateQueuedState(struct ZrState *state);
 
 #endif /* INCLUDE_MAIN_GIFSTATE_H */

@@ -5,6 +5,7 @@
 #include "main/msg_window_update.h"
 #include "main/msg_window_size.h"
 #include "main/msg_slot_core.h"
+#include "main/talk_scan.h"
 
 /* Runs the current record by its state; text and window slots call a handler with value. */
 int x2_msgWindowAdvanceCurrent(MsgWindow *window, int value) {
@@ -14,7 +15,7 @@ int x2_msgWindowAdvanceCurrent(MsgWindow *window, int value) {
     MsgSlot *slot;
 
     current = window->current_index;
-    result = current * 4; /* computed before the current >= 0 test, as in the original */
+    result = current * 4; /* the original returns this byte offset when there is no current slot */
     if (current >= 0) {
         slot = &window->slots[current];
         state = slot->slot_type;
@@ -58,17 +59,19 @@ int x2_msgWindowPollMoreText(MsgWindow *window) {
     return pending;
 }
 
-/* Stores value in the current slot (its frame_color) and returns the record base. */
+/* Stores value in the current slot (its frame_color) and returns the slot address minus the offset of the slots in
+ * the window (the window itself for slot 0). Without a current slot the original returns the number current * 4; the
+ * host returns null there. No caller reads the result. */
 void *x2_msgWindowSetFrameColor(MsgWindow *window, int value) {
     int current;
     void *result;
 
     current = window->current_index;
-    result = (void *)(current * 4); /* computed before the current >= 0 test, as in the original */
+    result = 0;
     if (current >= 0) {
         MsgSlot *slot = &window->slots[current];
         slot->frame_color = value;
-        result = (char *)slot - 8; /* the record base, 8 bytes before the slot, as the original returns */
+        result = (char *)slot - offsetof(MsgWindow, slots);
     }
     return result;
 }

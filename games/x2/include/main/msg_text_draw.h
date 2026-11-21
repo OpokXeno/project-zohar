@@ -7,18 +7,14 @@
 
 #include "main/xgl_font.h"
 
-/*
- * SDK string functions the sell/talk text builders call; no TU of the recovered code defines them.
- * (The libgcc soft-float helpers are emitted by the compiler from plain arithmetic and are not declared.)
- */
-char *strcat(char *dst,
-             const char *src); /* appends src to dst (strcat); callers use the result only in formatAcquiredText */
-char *strncat(char *dst, const char *src, int count); /* appends at most count characters of src (strncat) */
+/* The sell/talk text builders use the C library's strcat and strncat. */
+#include <string.h>
 
 int x2_talkBoxContentX(MsgSlot *box);
 int x2_talkBoxContentY(MsgSlot *box);
 void x2_drawAcquiredText(MsgSlot *block);
-void x2_drawShadowedText(int x, int y, int z, unsigned int *text);
+/* text is a NUL-terminated string; talk_text_box.c passes it in a word buffer. */
+void x2_drawShadowedText(int x, int y, int z, const void *text);
 int x2_sellCountFilledSlots(int *words);
 void x2_flushFontBatch(void);
 int x2_textSlotFirstRowY(const MsgSlot *slot);

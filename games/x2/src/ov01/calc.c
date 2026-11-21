@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/xgl_mc_request.h"
 #include "main/pt_member.h"
 #include "shared.h"
 #include "ov01/calc.h"
@@ -8,6 +9,9 @@
 #include "ov01/data_box.h"
 #include "ov01/unit_tbl.h"
 #include "ov01/effect_pos.h"
+#include "x2_battle_report.h"
+#include "x2_battle_tools.h"
+#include "x2_detectors.h"
 
 #include "main/m_math_geom.h"
 /*
@@ -34,11 +38,6 @@
 #define ACT_STEP_COUNT 4
 #define ACT_STEP_HOLD 3
 
-/* One 0x1F0-byte unit record, copied as doublewords. */
-struct Ov01Snapshot {
-    unsigned long long words[62];
-};
-
 /*
  * Uninitialized storage of this file, in address order (only this file names these labels).
  * boostGaugeParty[0] is the party gauge and boostGaugeParty[1] the rest gauge (boostGaugeSelect picks one).
@@ -54,13 +53,16 @@ static int tgtIdx;
 static int tgtNum;
 static struct EventSlot actStepCounter;
 static struct BattleResult battleResult;
-static struct Ov01Snapshot partySnapshots[3];
+static BattleUnit partySnapshots[3];
 static BattleUnit *partySnapshotPtrs[4];
 static unsigned char actEntryFlags[24];
 static unsigned char etherDisableFlags[8];
 
-extern StatBlock x2_battleSlotTable[];
-extern unsigned char x2_startStockCount;
+/* The battle blocks: the table that the save image holds (main/xgl_mc_request.h SaveBattleSlots), as blocks. */
+extern SaveBattleSlots x2_battleSlotTable;
+_Static_assert(sizeof(StatBlock) * 16 == sizeof(SaveBattleSlots), "sixteen battle blocks are the saved table");
+#define BATTLE_SLOT_BLOCKS ((StatBlock *)x2_battleSlotTable.words)
+extern int x2_startStockCount; /* main/m_se_obj.c */
 /*
  * tgtFindFirst's candidate table: tgtNum entries of tgtTbl are filled in target-search
  * order, tgtIdx walks them out one at a time. The gap between tgtTbl and tgtIdx
@@ -283,7 +285,6 @@ void x2_calcCopyParaMake(StatBlock *entry, StatBlock *out) {
     BattleUnit slotOwner;
     SlotRecord *slotRecord;
     int specialSlotKey;
-    signed char *effectCodes;
     int statusKey;
     int markIndex;
 
@@ -309,14 +310,10 @@ void x2_calcCopyParaMake(StatBlock *entry, StatBlock *out) {
                 x2_slotFlagSet(&entryOwner, statusKey);
             }
         }
-        effectCodes = (signed char *)out + 4;
-        for (markIndex = 0; markIndex < 4;) {
-            int effectOffset = 0x30 + markIndex;
-
-            markIndex++;
-            statusKey = ((signed char *)slotOwner.stats)[effectOffset + 4];
+        for (markIndex = 0; markIndex < 4; markIndex++) {
+            statusKey = slotOwner.stats->effectCode[markIndex];
             if (x2_skillRecordGet(statusKey)->slotFlags & 0x8000) {
-                effectCodes[effectOffset] = statusKey;
+                out->effectCode[markIndex] = statusKey;
             }
         }
     }
@@ -326,7 +323,7 @@ StatBlock *x2_battleSlotGet(int index) {
     if (index >= BATTLE_SLOT_KEY_LIMIT) {
         return 0;
     }
-    return &x2_battleSlotTable[index - 1];
+    return &BATTLE_SLOT_BLOCKS[index - 1];
 }
 
 /* Commits the battleEntryPoolA entry found for each key from 1 to 15 through calcPara2OrgSub. */
@@ -352,9 +349,6 @@ void x2_calcPara2OrgSub(BattleUnit *owner) {
     slot->ep = block->ep;
 }
 
-/* The resident image's gp value; the battle flag copy is the word 0x5174 bytes under it (0x0069DC7C). */
-extern int mainGpBase[];
-
 /* The first 0x5C bytes of a StatBlock, copied whole from the unit's record. */
 typedef struct StatBlockHead StatBlockHead;
 
@@ -369,13 +363,12 @@ void x2_dataPlUnitInit(void) {
     int slotIndex;
 
     memset(x2_slotRecordTable, 0, 0x400);
-    mainGpBase[-5213] = 0;
+    x2_startStockCount = 0;
     for (slotIndex = 1; slotIndex < BATTLE_SLOT_KEY_LIMIT; slotIndex++) {
         StatBlock *slot = x2_battleSlotGet(slotIndex);
         SlotRecord *record = x2_slotRecordByIndex(slotIndex);
         GrowthRecord *growthRow;
         ShortPair *pairRow;
-        unsigned short *secondWord;
         int valueIndex;
 
         x2_battleEntryLoad(slot, slotIndex);
@@ -386,9 +379,8 @@ void x2_dataPlUnitInit(void) {
         }
         pairRow = x2_slotPairRowGet(slotIndex);
         for (valueIndex = 0; valueIndex < 3; valueIndex++) {
-            slot->pairFirst[valueIndex] = *(unsigned short *)((char *)pairRow + (valueIndex << 2));
-            secondWord = &pairRow->second;
-            slot->pairSecond[valueIndex] = *(unsigned short *)((char *)secondWord + (valueIndex << 2));
+            slot->pairFirst[valueIndex] = pairRow[valueIndex].first;
+            slot->pairSecond[valueIndex] = pairRow[valueIndex].second;
         }
         switch (slotIndex) {
         case 11: x2_battleSlotLinkedSlotSet(11, 0, 2); break;
@@ -812,15 +804,19 @@ extern struct CalcTables x2_calcTables;
 int x2_calcHp(BattleUnit *unit, int delta) {
     StatBlock *stats;
     int hp;
+    int before;
 
     stats = unit->stats;
     hp = stats->hp;
+    before = hp;
     hp += delta;
     if (hp < 0) {
         hp = 0;
     } else if (stats->maxHp < hp) {
         hp = stats->maxHp;
     }
+    /* PORT: the battle tools: the switches that hold or take hit points, and the battle report. */
+    hp = x2_battle_tools_hp(unit, before, hp);
     stats->hp = hp;
     return hp != 0;
 }
@@ -976,19 +972,17 @@ unsigned char x2_calcActionPower(BattleUnit *unusedAttacker, int index) {
     return record->power;
 }
 
-/* Signed byte of the status block at +0x28 for rows 1 and 2 and the status bit's index, minus 20 when calcStatGet(row
+/* The resistance of rows 1 and 2 to the status bit (StatBlock.statResist), minus 20 when calcStatGet(row
  * 1, 0x200) is set, plus 10 when calcStatGet(row 3, 0x20) is set. */
 int x2_calcStatResist(BattleUnit *owner, int row, int statBit) {
     int resist;
     int statIdx;
-    int offset;
 
     if (row != 1 && row != 2) {
         return 0;
     }
     statIdx = x2_calcStatBit2Idx(statBit);
-    offset = row * 16 + statIdx;
-    resist = *(signed char *)(offset + (int)owner->stats + 40);
+    resist = owner->stats->statResist[row - 1][statIdx];
     if (x2_calcStatGet(owner, 1, 512) != 0) {
         resist -= 20;
     }
@@ -1684,7 +1678,7 @@ int x2_calcHitRowGate(struct AttackCommand *command, struct HitRecord *hit) {
         x2_unitEntryKindAdd(hit->target, gateCode);
     }
     rowsActive = 1;
-    for (i = 0; stats->breakZones[i] != 0 && i < 4; i++) {
+    for (i = 0; i < 4 && stats->breakZones[i] != 0; i++) {
         if ((stats->breakZones[i] & stats->hitZoneKind[i]) == 0) {
             stats->hitZoneMark[i] = 0;
             rowsActive = 0;
@@ -1860,6 +1854,8 @@ int x2_calcComboUpdate(struct AttackCommand *command, BattleUnit **targetSlot) {
 int x2_calcHpDmg(BattleUnit *attacker, BattleUnit *target, int hitMode, int damage) {
     int result;
 
+    /* PORT: the battle report: the hit begins, the hit points that change until its end are the attacker's. */
+    x2_battle_report_hit_begin(attacker != 0 ? attacker->stats->key : -1, target->stats->key, hitMode & 0xff, damage);
     switch (hitMode & 0xff) {
     case 1: result = x2_calcHp(target, -damage); break;
     case 3: result = x2_calcEp(target, -damage); break;
@@ -1879,6 +1875,7 @@ int x2_calcHpDmg(BattleUnit *attacker, BattleUnit *target, int hitMode, int dama
     case 6:
     default: result = 1; break;
     }
+    x2_battle_report_hit_end();
     return result;
 }
 
@@ -1994,7 +1991,7 @@ int x2_calcStatGet(BattleUnit *owner, int row, int mask) {
         return 0;
     }
     stats = owner->stats;
-    value = (&stats->activeMask[-1])[row] & mask;
+    value = stats->activeMask[row - 1] & mask;
     if (row >= 3 && row <= 4) {
         value |= stats->altMask[row] & mask;
     }
@@ -2526,13 +2523,18 @@ SlotRecord *x2_slotRecordGet(BattleUnit *owner) {
     if (slot >= BATTLE_SLOT_KEY_LIMIT) {
         return 0;
     }
-    return (SlotRecord *)(x2_slotRecordTable - 0x40 + (slot << 6));
+    return x2_slotRecordByIndex(slot);
 }
 
 /* Record for the slot index given, or 0 when the index is 16 or more. */
 SlotRecord *x2_slotRecordByIndex(int index) {
     if (index >= BATTLE_SLOT_KEY_LIMIT) {
         return 0;
+    }
+    if (index == 0) {
+        /* Record 0 lay right before slotRecordTable in the original, in the last 0x40 bytes of the battle block
+         * table (its sixteenth block, which no slot uses). */
+        return (SlotRecord *)((unsigned char *)&x2_battleSlotTable + sizeof(x2_battleSlotTable) - 0x40);
     }
     return (SlotRecord *)((index << 6) + (x2_slotRecordTable - 0x40));
 }
@@ -2693,7 +2695,7 @@ int x2_slotMarkClear(BattleUnit *owner, int bit) {
 
 /* Clears the battle result block. */
 void x2_monsGainInit(void) {
-    memset(&battleResult, 0, 0x50);
+    memset(&battleResult, 0, sizeof(battleResult));
 }
 
 /* Returns the battle result block. */
@@ -2717,7 +2719,7 @@ void x2_monsGainSet(BattleUnit *unit) {
 
     category = 0;
     id = 0;
-    source = unit->stats->source;
+    source = STAT_SOURCE(unit->stats);
     result = x2_monsGainPtrGet();
     keyRecord = x2_enemyRewardRecordGet(unit->stats->key);
     result->exp += keyRecord->exp;
@@ -2752,27 +2754,27 @@ void x2_monsGainSet(BattleUnit *unit) {
 }
 
 /*
- * Party snapshots: clears partySnapshots (0x5D0 bytes) and partySnapshotPtrs, copies each
- * party unit (unitTblGet side 0) into a 0x1F0-byte slot of partySnapshots and
- * stores that slot's address in partySnapshotPtrs.
+ * Party snapshots: clears partySnapshots and the first three entries of partySnapshotPtrs, copies each
+ * party unit (unitTblGet side 0) into a slot of partySnapshots and stores that slot's address in
+ * partySnapshotPtrs. Also saves the party's stock count in startStockCount.
  */
 
 void x2_partySnapshotBuild(void) {
     BattleUnit **units;
     int count;
-    struct Ov01Snapshot *snapshots;
+    BattleUnit *snapshots;
     int i;
 
     x2_calcPara2Org();
-    mainGpBase[-5213] = boostGaugeParty[0].stock;
-    snapshots = (struct Ov01Snapshot *)partySnapshots;
-    memset(snapshots, 0, sizeof(struct Ov01Snapshot) * 3);
-    memset(partySnapshotPtrs, 0, 12);
+    x2_startStockCount = boostGaugeParty[0].stock;
+    snapshots = partySnapshots;
+    memset(snapshots, 0, sizeof(partySnapshots));
+    memset(partySnapshotPtrs, 0, 3 * sizeof(partySnapshotPtrs[0]));
     count = x2_unitTblGet(0, &units);
     for (i = 0; i < count; i++) {
         if (units[i] != 0) {
-            snapshots[i] = *(struct Ov01Snapshot *)units[i];
-            ((struct Ov01Snapshot **)partySnapshotPtrs)[i] = &snapshots[i];
+            snapshots[i] = *units[i];
+            partySnapshotPtrs[i] = &snapshots[i];
         }
     }
 }
@@ -2841,6 +2843,8 @@ int x2_calcResult(struct BattleResultRow *rows) {
     for (i = 0; i < result->count; i++) {
         x2_dataBoxInc(result->categories[i], result->ids[i]);
     }
+    /* PORT: the battle report: what the battle paid. */
+    x2_battle_report_result(result->exp, result->skillPointsTotal, result->classPointsTotal, result->count);
     for (i = 0; i < count; i++) {
         if (snapshots[i] == 0) {
             continue;
@@ -2848,7 +2852,7 @@ int x2_calcResult(struct BattleResultRow *rows) {
         if (snapshots[i]->stats->key >= BATTLE_SLOT_KEY_LIMIT) {
             continue;
         }
-        memset(rows, 0, 28);
+        memset(rows, 0, sizeof(*rows));
         partyList = snapshots;
         key = partyList[i]->stats->key;
         rows->key = key;
@@ -3011,6 +3015,7 @@ int x2_calcLvUp(int key, int gain, struct BattleResultRow *row) {
     }
     while (slot->expCounter <= 0 && stat->expLevel < 99) {
         stat->expLevel++;
+        x2_battle_report_level(key, stat->expLevel);
         slot->expCounter += table[stat->expLevel].exp;
         x2_unitGrowthStep(key);
     }
@@ -3116,6 +3121,10 @@ void x2_unitGrowthStep(int key) {
 void x2_calcTurnStart(BattleUnit *obj) {
     Ov01Command command;
 
+    /* Detector hook: a unit's turn began (units with a key below 16 are the party's). */
+    x2_detect_battle_turn(1, obj->stats->key < 16);
+    /* PORT: the battle report: a unit's turn began. */
+    x2_battle_report_turn(obj->stats->key, obj->stats->key >= 16);
     obj->flags &= ~0x4000;
     if (obj->stats->breakState == 2) {
         command.command = 28;
@@ -3125,6 +3134,8 @@ void x2_calcTurnStart(BattleUnit *obj) {
 
 /* Clears the dirty mark and the 0x208 flag bits, then recomputes the unit value. */
 void x2_calcTurnEnd(BattleUnit *obj) {
+    /* Detector hook: a unit's turn ended. */
+    x2_detect_battle_turn(0, obj->stats->key < 16);
     obj->stats->dirty = 0;
     obj->flags &= ~0x208;
     x2_unitValueReset(obj);
@@ -3344,7 +3355,6 @@ int x2_battleEffectResolve(BattleUnit *command, int index, BattleUnit *entity) {
         do {
             int magnitude;
             short *idList;
-            int byteOffset;
 
             magnitude = index;
             if (index < 0) {
@@ -3354,8 +3364,7 @@ int x2_battleEffectResolve(BattleUnit *command, int index, BattleUnit *entity) {
                 magnitude = negated;
             }
             idList = x2_effectIdListGet(magnitude);
-            byteOffset = listPos * 2;
-            id = *(short *)((char *)idList + byteOffset);
+            id = idList[listPos];
             if (id != 0) {
                 recordFlags = x2_tecRecordGet(id)->strikeZones[0];
                 if (((recordFlags & 8) == 0 || entity->stats->breakState == 2) &&

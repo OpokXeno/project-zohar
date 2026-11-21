@@ -15,6 +15,7 @@
 #include "main/xgl_flags.h"
 #include "main/res_get_path.h"
 #include "main/sef.h"
+#include "ov01/effect_pos.h"
 
 /*
  * The name strings of the data tables (model, motion, voice and map names, battle paths): the tables
@@ -566,6 +567,11 @@ const char x2_choBedName[] = "cho_bed";
 #define DATA_CD_SECTOR_SIZE 2048
 
 void x2_dataFileBufAlloc(void);
+int x2_dataUnitFileIdLoad(struct DataSlot *slot, int key, int index);
+int x2_dataMotSetLoad(struct DataSlot *slot, int id, int index);
+int x2_dataModelLoad(struct DataSlot *slot, int id, int index);
+int x2_dataModelMotLoad(struct DataSlot *slot, int model_id, int index);
+int x2_dataVoiceSetLoad(struct DataSlot *slot, int index);
 
 static struct DataSlot dataSlotPool[DATA_SLOT_COUNT];
 static struct DataStreamEntry dataStreamPool[DATA_STREAM_COUNT];
@@ -587,15 +593,15 @@ void x2_dataFileInit(void) {
     x2_dataEntryBlockReset();
 }
 
-extern int dataStatBuffer;
+/* The buffer of the stat texture file and the face motion file: the buffer members of their file records. */
+#define dataStatBuffer (dataStatRecord.buffer)
+#define dataFaceHandle (dataFaceRecord.buffer)
 
-int x2_dataStatBufGet(void) {
-    return dataStatBuffer;
+struct XglTextureTransSet *x2_dataStatBufGet(void) {
+    return (struct XglTextureTransSet *)dataStatBuffer;
 }
 
-extern int dataFaceHandle;
-
-int x2_dataFaceHandleGet(void) {
+void *x2_dataFaceHandleGet(void) {
     return dataFaceHandle;
 }
 
@@ -647,14 +653,14 @@ void x2_dataThinkScriptLoad(int index) {
 
     sprintf(dataPathBuf, "%s%03d.sb", x2_dataThinkPath, index);
     buffer = x2_ov01HeapAlloc(DATA_THINK_BUF_SIZE);
-    x2_gameWork.resBuffer = buffer;
+    x2_gameLinks.resBuffer = buffer;
     x2_dataFileLoad(dataPathBuf, x2_ov01ScriptKeyGet());
     dataThinkRecord.buffer = buffer;
     dataThinkRecord.size = DATA_THINK_BUF_SIZE;
     size = (x2_xglCdGetFileSize(dataPathBuf) + (DATA_CD_SECTOR_SIZE - 1)) / DATA_CD_SECTOR_SIZE * DATA_CD_SECTOR_SIZE;
     sprintf(dataPathBuf, "%s%03d.sbl", x2_dataThinkJpPath, index);
     x2_dataFileLoad(dataPathBuf, (char *)x2_ov01ScriptKeyGet() + size);
-    x2_gameWork.imageEnd = (struct SbImageHeader *)((char *)x2_ov01ScriptKeyGet() + size);
+    x2_gameLinks.imageEnd = (struct SbImageHeader *)((char *)x2_ov01ScriptKeyGet() + size);
 }
 
 extern const char *x2_dataStatPath;
@@ -666,9 +672,9 @@ void x2_dataStatFileLoad(void) {
 extern const char *x2_dataFacePath;
 
 void x2_dataFaceFileLoad(void) {
-    int face_handle;
+    char *face_handle;
 
-    face_handle = x2_ov01LookupNonHeap(0x30041);
+    face_handle = (char *)(uintptr_t)x2_ov01LookupNonHeap(0x30041);
     if (face_handle != 0) {
         dataFaceHandle = face_handle;
         return;
@@ -956,7 +962,7 @@ struct DataSlot *x2_dataUnitFileLoad(int id) {
     while (index < 3) {
         model_id = 0;
         if (id < DATA_BATTLE_ID_COUNT) {
-            model_id = *(short *)((char *)x2_battleSlotGet(id) + index * 2 + 116);
+            model_id = x2_battleSlotGet(id)->pairFirst[index];
         }
         if (model_id != 0) {
             index++;
@@ -975,43 +981,29 @@ struct DataSlot *x2_dataUnitFileLoad(int id) {
     return slot;
 }
 
-/* Table offsets are plain ints here (the original computed base + offset for every record), so the slot is added to
- * them as a byte pointer: the typed slot is the parameter, `table` its byte view (typed spellings fold the constants).
- */
+/* Loads the model files of a unit into model index of its slot; a resident set of the files (four buffer
+ * addresses) is used without loading. */
 int x2_dataUnitFileIdLoad(struct DataSlot *slot, int key, int index) {
-    char *table;
     int file_id;
-    int stride_offset;
-    int pxy_offset;
-    int txy_offset;
-    int xhr_offset;
-    int epf_offset;
+    struct DataModelFiles *files;
     struct DataFileRecord *record;
-    char *base;
     char **cached_files;
     int total;
     void *heap_block;
 
-    table = (char *)slot;
-
     file_id = x2_unitFileIdGet(key);
-    stride_offset = index * 0x30;
-    pxy_offset = stride_offset + 0x10;
-    record = (struct DataFileRecord *)(table + pxy_offset);
+    files = &slot->models[index];
+    record = &files->pxy;
     if (file_id == record->loaded_index) {
         return 0;
     }
-    cached_files = (char **)x2_ov01LookupNonHeap(file_id);
+    cached_files = (char **)(uintptr_t)x2_ov01LookupNonHeap(file_id);
     if (cached_files != 0) {
-        base = table + 4;
-        txy_offset = stride_offset + 0x1C;
-        xhr_offset = stride_offset + 0x28;
-        epf_offset = stride_offset + 0x34;
         record->loaded_index = file_id;
-        *(char **)(base + pxy_offset) = cached_files[0];
-        *(char **)(base + txy_offset) = cached_files[1];
-        *(char **)(base + xhr_offset) = cached_files[2];
-        *(char **)(base + epf_offset) = cached_files[3];
+        files->pxy.buffer = cached_files[0];
+        files->txy.buffer = cached_files[1];
+        files->xhr.buffer = cached_files[2];
+        files->epf.buffer = cached_files[3];
         return 0;
     }
     x2_xglCdBuildFileName(dataEntryPathBuf, file_id);
@@ -1027,24 +1019,18 @@ int x2_dataUnitFileIdLoad(struct DataSlot *slot, int key, int index) {
 
 const char *x2_dataMotNameGet(int table_index);
 
-/* The table is a DataSlot, but the record offset is an int added to its address (see dataUnitFileIdLoad). */
 int x2_dataMotSetLoad(struct DataSlot *slot, int id, int index) {
-    char *table;
     struct DataFileRecord *record;
     const char *name;
     int name_index;
-    int offset;
     int total_size;
     void *heap_block;
-
-    table = (char *)slot;
 
     if (id >= DATA_ID_COUNT) {
         return 0;
     }
     name_index = x2_dataMotNameIndexGet(id);
-    offset = index * 0x18 + 0xD0;
-    record = (struct DataFileRecord *)(table + offset);
+    record = &slot->motions[index].file;
     if (name_index == record->loaded_index) {
         return 0;
     }
@@ -1091,38 +1077,25 @@ void x2_dataSlotVoiceReset(int id) {
 extern const char *x2_dataModelDirPath;
 const char *x2_dataModelNameGet(int table_index);
 
-/* Byte offsets into the slot: see dataUnitFileIdLoad. */
+/* Loads the files of an extra model into model index of the slot, like dataUnitFileIdLoad. */
 int x2_dataModelLoad(struct DataSlot *slot, int id, int index) {
-    char *table;
-    int stride_offset;
-    int pxy_offset;
+    struct DataModelFiles *files;
     struct DataFileRecord *record;
-    char *base;
     char **cached_files;
-    int txy_offset;
-    int xhr_offset;
-    int epf_offset;
     const char *name;
 
-    table = (char *)slot;
-
-    stride_offset = index * 0x30;
-    pxy_offset = stride_offset + 0x10;
-    record = (struct DataFileRecord *)(table + pxy_offset);
+    files = &slot->models[index];
+    record = &files->pxy;
     if (id == record->loaded_index) {
         return 0;
     }
-    cached_files = (char **)x2_ov01LookupNonHeap(x2_dataModelKeyGet(id));
+    cached_files = (char **)(uintptr_t)x2_ov01LookupNonHeap(x2_dataModelKeyGet(id));
     if (cached_files != 0) {
-        base = table + 4;
-        txy_offset = stride_offset + 0x1C;
-        xhr_offset = stride_offset + 0x28;
-        epf_offset = stride_offset + 0x34;
         record->loaded_index = id;
-        *(char **)(base + pxy_offset) = cached_files[0];
-        *(char **)(base + txy_offset) = cached_files[1];
-        *(char **)(base + xhr_offset) = cached_files[2];
-        *(char **)(base + epf_offset) = cached_files[3];
+        files->pxy.buffer = cached_files[0];
+        files->txy.buffer = cached_files[1];
+        files->xhr.buffer = cached_files[2];
+        files->epf.buffer = cached_files[3];
         return 0;
     }
     name = x2_dataModelNameGet(id);
@@ -1137,16 +1110,11 @@ int x2_dataModelLoad(struct DataSlot *slot, int id, int index) {
 }
 
 int x2_dataModelMotLoad(struct DataSlot *slot, int model_id, int index) {
-    char *table;
     struct DataFileRecord *record;
     const char *name;
     int name_index;
-    int offset;
 
-    table = (char *)slot;
-
-    offset = index * 0x18 + 0xD0;
-    record = (struct DataFileRecord *)(table + offset);
+    record = &slot->motions[index].file;
     name_index = model_id + 143;
     if (name_index == record->loaded_index) {
         return 0;
@@ -1192,10 +1160,7 @@ struct DataStreamEntry *x2_dataStreamFind(int key) {
     return 0;
 }
 
-struct DataStreamEntry *x2_dataStreamAcquire(key)
-int key;
-
-{
+struct DataStreamEntry *x2_dataStreamAcquire(int key) {
     struct DataStreamEntry *entry;
     int i;
 
@@ -1219,8 +1184,8 @@ int x2_dataStreamRelease(int key) {
     if (x2_dataStreamFind(key) != 0) {
         return 0;
     }
-    /* The original passes a zero base address to the clear of 0x24 bytes. */
-    memset(0, 0, 0x24);
+    /* The original cleared 0x24 bytes at address 0 of its memory here, which no stream record is: there is
+     * nothing to clear. */
     return 1;
 }
 
@@ -1231,8 +1196,8 @@ struct DataStreamEntry *x2_dataStreamOpen(int mapNumber, int small_buffer) {
     struct DataStreamEntry *buffer;
     int buffer_size;
 
-    /* The original passes no key here: the register still holds the map number (mapNumber). */
-    buffer = x2_dataStreamAcquire();
+    /* The original passed no key here: the argument register still held the map number, so that is the key. */
+    buffer = x2_dataStreamAcquire(mapNumber);
     if (buffer == 0) {
         return buffer;
     }
@@ -1271,21 +1236,25 @@ struct DataEntry *x2_dataEntryBlockGet(void) {
     return &dataEntryBlock;
 }
 
-extern void *dataFileBufBase;
+/* The heap block of the entry block (dataEntryBlockReset keeps it and makes it the read cursor). */
+#define dataFileBufBase (dataEntryBlock.head.base.buffer)
 
 void x2_dataFileBufAlloc(void) {
     dataFileBufBase = x2_ov01HeapAlloc(DATA_FILE_BUF_SIZE);
 }
 
+/* Clears the entry block but keeps its heap block, which becomes its read cursor again. Returns 0 (the original
+ * returned no value). */
 int x2_dataEntryBlockReset(void) {
-    int *block;
-    int preserved;
+    struct DataEntry *block;
+    char *preserved;
 
-    block = (int *)&dataEntryBlock;
-    preserved = block[1];
+    block = &dataEntryBlock;
+    preserved = block->head.base.buffer;
     memset(block, 0, sizeof(dataEntryBlock));
-    block[1] = preserved;
-    block[0] = preserved;
+    block->head.base.buffer = preserved;
+    block->head.next_buffer = preserved;
+    return 0;
 }
 
 struct DataEntry *x2_dataModelEntryLoad(int table_index) {
@@ -1359,8 +1328,17 @@ const char *x2_dataMotNameGet(int table_index) {
 
 extern const char *x2_dataVoiceNameTbl[];
 
+/* Units without voice files have no name in the table. The original appended whatever its memory held at address 0 to
+ * the path, which names no file; the empty name names none either (as in the getters of the model, motion and map
+ * names). */
 const char *x2_dataVoiceNameGet(int index) {
-    return x2_dataVoiceNameTbl[index];
+    const char *text;
+
+    text = x2_dataVoiceNameTbl[index];
+    if (text != 0) {
+        return text;
+    }
+    return "";
 }
 
 extern const char *x2_dataMapNameTbl[];
@@ -1492,7 +1470,7 @@ char *x2_dataBattleRandomPathGet(int kind, int mode) {
 }
 
 static inline BattleUnit *unitSlotAt(BattleUnit **table, int byteOffset) {
-    return *(BattleUnit **)(byteOffset + (int)table);
+    return *(BattleUnit **)((char *)table + byteOffset);
 }
 
 int x2_battleCodeMatches(int kind, int code) {

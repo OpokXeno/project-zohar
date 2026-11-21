@@ -1,0 +1,599 @@
+/* The step layer of Episode II: how the frame of each round is cut into pieces of logic frames
+ * (main/xgl_thread.h) at the original rate, at whole multiples of it, at a rate that is no
+ * multiple, in a loop of whole logic frames, at another field count and with measured frames,
+ * the frames that finish a logic frame that a loop of whole frames takes over in the middle of,
+ * and what a draw run between two logic frames (x2_StepDrawRun) takes again and gives back: the
+ * model library's frame settings, the random generator and the values of the screen records, and
+ * the cameras of the pictures between two logic frames, the forms of the actors between two
+ * logic frames, the moment of a motion and the step of a dynamics node that the pose of a
+ * picture between two logic frames is produced with, the forms of the map models between two
+ * logic frames, the values of the effects between two logic frames and the tracks of the event
+ * scenes between two ticks.
+ * The game's code is linked in as it is in the program; no game data is read. */
+#include "main/nml_model_set.h"
+#include "main/xgl_2.h"
+#include "main/xgl_camera.h"
+#include "main/xgl_render.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_thread.h"
+#include "main/xenoActor.h"
+#include "main/ti_dynamics_node.h"
+#include "main/game_map_object.h"
+#include "main/sef.h"
+#include "main/cfe_track.h"
+#include "zohar/zstep.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#undef printf
+
+static int failures;
+
+static void check(int condition, const char *what) {
+    if (!condition) {
+        printf("FAIL: %s\n", what);
+        failures++;
+    }
+}
+
+/* One round of a loop that advances by pieces: the program's turn decides the frame, the loop
+ * takes its pieces. Returns their count and adds their lengths to time. */
+static int round_pieces(ZstepPiece pieces[2], double *time) {
+    int count, i;
+
+    x2_xglStepRound();
+    count = x2_xglStepPieces(pieces);
+    for (i = 0; i < count; i++)
+        *time += pieces[i].dt;
+    return count;
+}
+
+/* The original rate: every frame is one whole logic frame with dt exactly 1, also in a loop that
+ * advances by pieces. */
+static void test_equal_rates(void) {
+    ZstepPiece pieces[2];
+    double time = 0;
+    int i;
+
+    zstep_set_rates(29970, 29970);
+    x2_xglStepLoopWhole(0);
+    for (i = 0; i < 100; i++) {
+        check(round_pieces(pieces, &time) == 1, "equal rates: one piece");
+        check(pieces[0].dt == 1.0f && pieces[0].tick, "equal rates: a whole logic frame with its tick");
+        check(x2_xglStepRoundTick() && x2_StepDrawTick, "equal rates: every round holds a tick");
+        check(x2_StepFrameDt == 1.0f, "equal rates: the frame lasts one logic frame");
+    }
+    check(zstep_ticks() == 100, "equal rates: one logic frame per frame");
+}
+
+/* Four times the rate: a tick every fourth frame, a quarter of a logic frame each. The frame
+ * handed to the render step is the one decided in the round before. */
+static void test_four_times(void) {
+    ZstepPiece pieces[2];
+    ZstepSpan before = {0, 0, 0};
+    double time = 0;
+    int i, ticks = 0;
+
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    for (i = 0; i < 400; i++) {
+        check(round_pieces(pieces, &time) == 1, "120: one piece a frame");
+        check(fabsf(pieces[0].dt - 0.25f) < 1e-6f, "120: a quarter of a logic frame");
+        check(pieces[0].tick == (i % 4 == 0), "120: a tick every fourth frame, the first on the boundary");
+        check(x2_xglStepRoundTick() == pieces[0].tick, "120: the round's tick is the frame's");
+        if (i > 0)
+            check(x2_xglStepHandedSpan().ticks == before.ticks && x2_xglStepHandedSpan().num == before.num,
+                  "120: the render step hands over the frame of the round before");
+        before = zstep_frame_span();
+        ticks += pieces[0].tick;
+    }
+    check(ticks == 100 && fabs(time - 100.0) < 1e-3, "120: 400 frames are 100 logic frames");
+}
+
+/* 144 frames a second: no multiple of the logic rate, so some frames are split at the boundary.
+ * The time on every tick is a whole number of logic frames. */
+static void test_no_multiple(void) {
+    ZstepPiece pieces[2];
+    double time = 0;
+    int i, n, ticks = 0, split = 0;
+
+    zstep_set_rates(30000, 144000);
+    x2_xglStepLoopWhole(0);
+    for (i = 0; i < 144 * 10; i++) {
+        double at = time;
+
+        n = round_pieces(pieces, &time);
+        split += n == 2;
+        check(x2_StepDrawTick == pieces[n - 1].tick, "144: the drawn frame holds a tick when its last piece starts one");
+        if (pieces[n - 1].tick) {
+            double boundary = n == 2 ? at + pieces[0].dt : at;
+
+            check(fabs(boundary - floor(boundary + 0.5)) < 1e-3, "144: a tick lies on a logic frame boundary");
+            ticks++;
+        }
+        check(fabsf(x2_StepFrameDt - (float)(time - at)) < 1e-5f, "144: the frame lasts the sum of its pieces");
+    }
+    check(split > 0, "144: frames split at a boundary");
+    check(ticks == 300 && fabs(time - 300.0) < 1e-2, "144: ten seconds are 300 logic frames");
+}
+
+/* A loop that does not know the service ends whole logic frames at any rate; a loop of pieces
+ * that follows it starts on a boundary. A loop whose frames last another number of fields than
+ * the logic rate's (a movie, a phase of the title) also runs whole frames. */
+static void test_whole_loops(void) {
+    ZstepPiece pieces[2];
+    double time = 0;
+    int i;
+
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(1);
+    for (i = 0; i < 10; i++) {
+        check(round_pieces(pieces, &time) == 1 && pieces[0].dt == 1.0f && pieces[0].tick,
+              "whole loop: a whole logic frame at 120");
+        check(zstep_frame_span().num == zstep_frame_span().den, "whole loop: the frame clock waits a whole frame");
+    }
+    x2_xglStepLoopWhole(0);
+    round_pieces(pieces, &time);
+    check(pieces[0].tick && fabsf(pieces[0].dt - 0.25f) < 1e-6f, "pieces after a whole loop start on a boundary");
+    x2_xglRenderVSyncInterval = 1;
+    round_pieces(pieces, &time);
+    check(pieces[0].dt == 1.0f && pieces[0].tick, "a frame of one field is a whole frame");
+    x2_xglRenderVSyncInterval = 2;
+}
+
+/* A rate that nothing fixes, and a late frame of a fixed rate: the frame lasts what the one before
+ * it took. */
+static void test_measured(void) {
+    ZstepPiece pieces[2];
+    double time = 0, at;
+    int n;
+
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    round_pieces(pieces, &time);
+    x2_xglStepElapsed(600000);
+    at = time;
+    n = round_pieces(pieces, &time);
+    check(fabs(time - at - 0.6) < 1e-4, "a late frame takes the time it lasted");
+    check(n == 1 || pieces[1].tick, "a late frame splits at the boundary it passes");
+    at = time;
+    round_pieces(pieces, &time);
+    check(fabs(time - at - 0.25) < 1e-4, "the frame after it takes its share again");
+
+    zstep_set_rates(30000, 120000);
+    zstep_set_measured(1);
+    x2_xglStepElapsed(100000);
+    at = time;
+    round_pieces(pieces, &time);
+    check(fabs(time - at - 0.1) < 1e-4, "measured rate: the frame lasts what was measured");
+    zstep_set_measured(0);
+}
+
+/* The rest of a logic frame that a loop of whole frames takes over in the middle of (x2_xglSleepFinish):
+ * after the frame that ran the logic frame, the frames show the parts on to the whole logic frame, and
+ * at a rate whose frames do not end on the boundary the frame before the one that holds it shows all
+ * of the logic frame. */
+static void finish_from_tick(void) {
+    ZstepPiece pieces[2];
+    double time = 0;
+
+    do {
+        round_pieces(pieces, &time);
+    } while (!pieces[0].tick);
+    x2_StepReached = pieces[0].dt;
+}
+
+static void test_finish(void) {
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    finish_from_tick();
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == 0 && fabsf(x2_StepReached - 0.5f) < 1e-6f && x2_StepShown == x2_StepReached,
+          "finish at 120: the second picture at a half");
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == 0 && fabsf(x2_StepReached - 0.75f) < 1e-6f, "finish at 120: the third picture");
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == 1 && x2_StepReached == 1.0f, "finish at 120: the last picture is the whole logic frame");
+
+    zstep_set_rates(30000, 144000);
+    x2_xglStepLoopWhole(0);
+    finish_from_tick();
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == 0, "finish at 144: a picture on the way");
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == 0, "finish at 144: another picture on the way");
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == 1 && x2_StepReached == 1.0f,
+          "finish at 144: the frame before the next boundary shows the whole logic frame");
+    x2_xglStepRound();
+    check(x2_xglStepFinishPiece() == -1, "finish at 144: the frame that holds the boundary starts the next logic frame");
+    x2_StepReached = 1.0f;
+    x2_StepShown = 1.0f;
+    zstep_set_rates(30000, 30000);
+}
+
+/* The model library's frame settings that the logic frame gave come back in a draw run, after a
+ * frame that began without them. */
+extern Vector4 x2_pxyGlobalColor;
+extern int pxyFreezeAnimation;
+void x2_pxyClearEntryTable(void);
+
+static void test_draw_run_frame_settings(void) {
+    Vector4 color = {0.5f, 0.25f, 0.75f, 1.0f};
+
+    x2_pxyClearEntryTable();
+    x2_pxySetColorScale(&color);
+    x2_pxySetFreezeAnimation();
+    x2_pxyFrameSettingsKeep();
+    x2_pxyClearEntryTable();
+    check(x2_pxyGlobalColor.x == 1.0f && pxyFreezeAnimation == 0, "a frame begins without the logic frame's settings");
+    x2_pxyFrameSettingsAgain();
+    check(x2_pxyGlobalColor.x == 0.5f && x2_pxyGlobalColor.y == 0.25f && x2_pxyGlobalColor.z == 0.75f,
+          "a draw run takes the logic frame's colour scale again");
+    check(pxyFreezeAnimation == 1, "a draw run takes the logic frame's animation freeze again");
+    x2_pxyClearEntryTable();
+}
+
+/* The random generator gives the same numbers again from a state that was read. */
+static void test_draw_run_random(void) {
+    unsigned long long state = x2_xglRandStateGet();
+    unsigned short first = x2_xglSRand(), second = x2_xglSRand();
+
+    x2_xglRandStateSet(state);
+    check(x2_xglSRand() == first && x2_xglSRand() == second, "the generator repeats its numbers from a kept state");
+}
+
+/* The screen records draw in a draw run from the values the logic frame's draw kept, and leave the
+ * values that the logic frame left. */
+extern int x2_recordAngle;
+extern int x2_recordTunnelRadius;
+void x2_recordRenderAll(XglPacket *packet);
+
+static void test_draw_run_records(void) {
+    zstep_set_rates(30000, 120000);
+    x2_StepDrawRun = 0;
+    x2_recordAngle = 10;
+    x2_recordTunnelRadius = 300;
+    x2_recordRenderAll(0);
+    x2_recordAngle = 50;
+    x2_recordTunnelRadius = 320;
+    x2_StepDrawRun = 1;
+    x2_recordRenderAll(0);
+    x2_StepDrawRun = 0;
+    check(x2_recordAngle == 50 && x2_recordTunnelRadius == 320, "a draw run of the records leaves the logic frame's values");
+    zstep_set_rates(30000, 30000);
+}
+
+/* The cameras of the pictures between two logic frames: a camera that moves in two logic frames
+ * in a row is shown on its way at the part reached, the logic frame's camera comes back after the
+ * picture, the picture at the end of the logic frame is the logic frame's own, and a camera that
+ * jumps from standing still is shown at once. */
+static void set_camera(XglCamera *camera, float x, float turn) {
+    camera->travel.position.x = x;
+    camera->travel.position.y = 0.0f;
+    camera->travel.position.z = 0.0f;
+    camera->travel.rotation.y = turn;
+    x2_xglCameraMove(camera);
+}
+
+static void test_cameras_between(void) {
+    XglCamera *camera;
+    Matrix4 view;
+
+    x2_xglStudioSetup();
+    camera = x2_xglStudioSelectGetActiveCamera(0);
+    check(camera != 0, "cameras: studio 0 has an active camera");
+    if (camera == 0)
+        return;
+    set_camera(camera, 0.0f, 0.0f);
+    x2_xglStudioStepKeep(100);
+    set_camera(camera, 1.0f, 0.1f);
+    x2_xglStudioStepKeep(101);
+    set_camera(camera, 2.0f, 0.2f);
+    x2_xglStudioStepKeep(102);
+    memcpy(view, camera->travel.transform, sizeof(view));
+    x2_xglStudioStepShow(0.25f);
+    check(fabsf(camera->travel.position.x - 1.25f) < 1e-5f && fabsf(camera->travel.rotation.y - 0.125f) < 1e-6f,
+          "cameras: the picture shows the camera at the part reached");
+    check(memcmp(view, camera->travel.transform, sizeof(view)) != 0, "cameras: the view is made for the picture");
+    x2_xglStudioStepRestore();
+    check(camera->travel.position.x == 2.0f && camera->travel.rotation.y == 0.2f &&
+              memcmp(view, camera->travel.transform, sizeof(view)) == 0,
+          "cameras: the logic frame's camera comes back after the picture");
+    x2_xglStudioStepShow(1.0f);
+    check(camera->travel.position.x == 2.0f, "cameras: the picture at the end of the logic frame is the logic frame's");
+    x2_xglStudioStepRestore();
+    /* A turn across the half circle goes the shorter way. */
+    set_camera(camera, 2.0f, 3.1f);
+    x2_xglStudioStepKeep(103);
+    set_camera(camera, 2.0f, -3.1f);
+    x2_xglStudioStepKeep(104);
+    x2_xglStudioStepShow(0.5f);
+    check(fabsf(camera->travel.rotation.y - 3.1416f) < 1e-3f, "cameras: a turn goes the shorter way round");
+    x2_xglStudioStepRestore();
+    /* Standing still, then a jump: a cut. */
+    x2_xglStudioStepKeep(105);
+    set_camera(camera, 500.0f, -3.1f);
+    x2_xglStudioStepKeep(106);
+    x2_xglStudioStepShow(0.5f);
+    check(camera->travel.position.x == 500.0f, "cameras: a jump from standing still is shown at once");
+    x2_xglStudioStepRestore();
+    /* A logic frame missing between two keeps (a loop of whole frames ran): no move is shown. */
+    set_camera(camera, 501.0f, -3.1f);
+    x2_xglStudioStepKeep(110);
+    x2_xglStudioStepShow(0.5f);
+    check(camera->travel.position.x == 501.0f, "cameras: no move is shown across logic frames that were not kept");
+    x2_xglStudioStepRestore();
+}
+
+/* A matrix turned about the vertical axis, scaled and placed. */
+static void turned(float m[4][4], float angle, float scale, float x, float y, float z) {
+    memset(m, 0, sizeof(float) * 16);
+    m[0][0] = cosf(angle) * scale;
+    m[0][2] = -sinf(angle) * scale;
+    m[1][1] = scale;
+    m[2][0] = sinf(angle) * scale;
+    m[2][2] = cosf(angle) * scale;
+    m[3][0] = x;
+    m[3][1] = y;
+    m[3][2] = z;
+    m[3][3] = 1.0f;
+}
+
+static float apart(float a[4][4], float b[4][4]) {
+    float most = 0.0f;
+    int i, j;
+
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 4; j++)
+            if (fabsf(a[i][j] - b[i][j]) > most)
+                most = fabsf(a[i][j] - b[i][j]);
+    return most;
+}
+
+/* The forms of the actors between two logic frames: the end of the way is the logic frame's matrix
+ * itself, the middle is the turn halfway along the shorter arc with the size and the place
+ * halfway, a mirrored matrix goes along a line, and the draws outside the field show the logic
+ * frame's state. */
+static void test_actor_forms(void) {
+    float from[4][4], to[4][4], out[4][4], want[4][4];
+
+    turned(from, 0.1f, 1.0f, 0.0f, 0.0f, 0.0f);
+    turned(to, 1.6f, 2.0f, 4.0f, 2.0f, -8.0f);
+    x2_XenoActorStepMatrixAt(out, from, to, 1.0f);
+    check(memcmp(out, to, sizeof(out)) == 0, "actor forms: at the end of the logic frame its own matrix");
+    x2_XenoActorStepMatrixAt(out, from, to, 0.0f);
+    check(apart(out, from) < 1.0e-5f, "actor forms: at the start the matrix before");
+    x2_XenoActorStepMatrixAt(out, from, to, 0.5f);
+    turned(want, 0.85f, 1.5f, 2.0f, 1.0f, -4.0f);
+    check(apart(out, want) < 1.0e-4f, "actor forms: halfway turn, size and place");
+    /* The shorter arc: from just below a whole turn to just above none. */
+    turned(from, 6.2f, 1.0f, 0.0f, 0.0f, 0.0f);
+    turned(to, 0.1f, 1.0f, 0.0f, 0.0f, 0.0f);
+    x2_XenoActorStepMatrixAt(out, from, to, 0.5f);
+    turned(want, 6.2f + (0.1f + 6.2831855f - 6.2f) * 0.5f, 1.0f, 0.0f, 0.0f, 0.0f);
+    check(apart(out, want) < 1.0e-4f, "actor forms: the turn goes the shorter way round");
+    /* A mirrored matrix has no turn: each value along a line. */
+    turned(from, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+    from[0][0] = -1.0f;
+    turned(to, 0.0f, 1.0f, 2.0f, 0.0f, 0.0f);
+    x2_XenoActorStepMatrixAt(out, from, to, 0.5f);
+    check(fabsf(out[0][0]) < 1.0e-6f && fabsf(out[3][0] - 1.0f) < 1.0e-6f, "actor forms: a mirrored matrix along a line");
+    /* Outside a frame of the field the draws show the logic frame's state. */
+    x2_xglStepLoopWhole(1);
+    check(x2_StepShown == 1.0f, "actor forms: the part shown outside the field is the whole logic frame");
+}
+
+/* The poses of the pictures between two logic frames: the moment of a motion clock on its way, on
+ * to the limit of a clock that started over and at the logic frame's own position, and the step of
+ * a dynamics node by a part of a logic frame. */
+static void test_actor_poses(void) {
+    TiHrcDynamics node;
+    TiSolverState whole, half, twice;
+
+    check(x2_XenoActorPoseMoment(1, 10.0f, 11.0f, 1.0f, 0.0f, 40.0f, 1.0f) == 11.0f,
+          "actor poses: at the end of the logic frame its own position");
+    check(x2_XenoActorPoseMoment(1, 10.0f, 11.0f, 1.0f, 0.0f, 40.0f, 0.25f) == 10.25f,
+          "actor poses: a quarter of the way from the position before");
+    check(x2_XenoActorPoseMoment(0, 10.0f, 3.0f, 1.0f, 0.0f, 40.0f, 0.25f) == 3.0f,
+          "actor poses: a motion that begins shows the logic frame's position");
+    check(x2_XenoActorPoseMoment(2, 29.5f, 0.0f, 1.0f, 0.0f, 30.0f, 0.25f) == 29.75f,
+          "actor poses: a clock that started over goes on toward its end");
+    check(x2_XenoActorPoseMoment(2, 29.5f, 0.0f, 1.0f, 0.0f, 30.0f, 0.75f) == 30.0f,
+          "actor poses: a clock that started over holds at the limit it passed");
+    check(x2_XenoActorPoseMoment(2, 29.5f, 0.0f, 1.0f, 0.0f, 30.0f, 1.0f) == 0.0f,
+          "actor poses: a clock that started over is at its new position at the end");
+
+    memset(&node, 0, sizeof(node));
+    node.gravity = 0.01f;
+    node.damping = 0.81f;
+    memset(&whole, 0, sizeof(whole));
+    whole.position.vector.x = 1.0f;
+    whole.position.vector.y = 2.0f;
+    whole.velocity.vector.x = 0.04f;
+    whole.velocity.vector.y = 0.02f;
+    half = whole;
+    x2_tiDynamicsStep = 1.0f;
+    x2_tiDynamicsNodeIntegrate(&node, &whole);
+    check(whole.position.vector.x == 1.0f + 0.04f && whole.position.vector.y == 2.0f + (0.02f - 0.01f),
+          "actor poses: a whole step of a dynamics node is the original's");
+    check(whole.velocity.vector.x == 0.04f * 0.81f, "actor poses: a whole step damps the velocity by its factor");
+    twice = half;
+    x2_tiDynamicsStep = 0.5f;
+    x2_tiDynamicsNodeIntegrate(&node, &half);
+    check(fabsf(half.position.vector.x - (1.0f + 0.04f * 0.5f)) < 1.0e-6f &&
+              fabsf(half.position.vector.y - (2.0f + (0.02f - 0.005f) * 0.5f)) < 1.0e-6f,
+          "actor poses: half a step moves half the way, with half the gravity");
+    check(fabsf(half.velocity.vector.x - 0.04f * 0.9f) < 1.0e-6f, "actor poses: half a step damps by the root of the factor");
+    x2_tiDynamicsNodeIntegrate(&node, &half);
+    x2_tiDynamicsStep = 1.0f;
+    x2_tiDynamicsNodeIntegrate(&node, &twice);
+    check(fabsf(half.velocity.vector.x - twice.velocity.vector.x) < 1.0e-6f,
+          "actor poses: two half steps damp the velocity as one whole step");
+}
+
+/* The forms of the map models between two logic frames: the logic frame's own form at 1, the place
+ * and the tilt halfway, the tilt the shorter way round, and the cuts: a model shown at once after a
+ * logic frame that did not draw it, with another model, or after a move far larger than the one
+ * before. */
+static void test_map_object_forms(void) {
+    float from[4][4], to[4][4], out[4][4], want[4][4], tilt;
+
+    turned(from, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
+    turned(to, 0.1f, 1.0f, 1.0f, 0.0f, 0.0f);
+    x2_mapObjectStepKeep(3, 8, 6.2f, from, 100);
+    x2_mapObjectStepKeep(3, 8, 0.1f, to, 101);
+    x2_mapObjectStepFormAt(3, 1.0f, out, &tilt);
+    check(memcmp(out, to, sizeof(out)) == 0 && tilt == 0.1f, "map forms: at the end of the logic frame its own form");
+    x2_mapObjectStepFormAt(3, 0.5f, out, &tilt);
+    turned(want, 0.05f, 1.0f, 0.5f, 0.0f, 0.0f);
+    check(apart(out, want) < 1.0e-4f, "map forms: halfway turn and place");
+    check(fabsf(tilt - (6.2f + (0.1f + 6.2831855f - 6.2f) * 0.5f)) < 1.0e-4f, "map forms: the tilt goes the shorter way round");
+    /* A move far larger than the move before is a cut. */
+    turned(from, 0.1f, 1.0f, 30.0f, 0.0f, 0.0f);
+    x2_mapObjectStepKeep(3, 8, 0.1f, from, 102);
+    x2_mapObjectStepFormAt(3, 0.5f, out, &tilt);
+    check(memcmp(out, from, sizeof(out)) == 0, "map forms: a model set down elsewhere is shown at once");
+    /* A move like the one before goes along its way. */
+    turned(to, 0.1f, 1.0f, 31.0f, 0.0f, 0.0f);
+    x2_mapObjectStepKeep(3, 8, 0.1f, to, 103);
+    x2_mapObjectStepFormAt(3, 0.5f, out, &tilt);
+    check(fabsf(out[3][0] - 30.5f) < 1.0e-5f, "map forms: a model that moves on after a cut is shown along its way");
+    /* Logic frames that did not draw it, or another model. */
+    x2_mapObjectStepKeep(3, 8, 0.1f, from, 105);
+    x2_mapObjectStepFormAt(3, 0.5f, out, &tilt);
+    check(memcmp(out, from, sizeof(out)) == 0, "map forms: no way across a logic frame that did not draw it");
+    x2_mapObjectStepKeep(3, 9, 0.1f, to, 106);
+    x2_mapObjectStepFormAt(3, 0.5f, out, &tilt);
+    check(memcmp(out, to, sizeof(out)) == 0, "map forms: another model is shown at once");
+}
+
+
+/* The effects' values between two logic frames (main/sef.h): the values of the logic frame before as the start,
+ * the value at r of the way for a picture, the logic frame's values given back after it, a record taken anew and a
+ * value written after the keep shown as they are, and the pose check's comparison. */
+static void test_effect_values(void) {
+    SefShowKept kept;
+    float x = 1.0f, y = 2.0f, z = 3.0f;
+    float *values[3] = {&x, &y, &z};
+    float place;
+
+    memset(&kept, 0, sizeof(kept));
+    x2_sefShowForget(&kept);
+    x2_sefShowKeep(&kept, values, 3, 200);
+    check(!kept.paired, "effects: the first keep has no start");
+    x2_sefShowPut(&kept, values, 3, 0.5f);
+    check(x == 1.0f && kept.put == 0, "effects: a value without a start is shown as it is");
+    x = 3.0f;
+    z = 7.0f;
+    x2_sefShowKeep(&kept, values, 3, 201);
+    check(kept.paired, "effects: a keep in the next logic frame pairs");
+    x2_sefShowPut(&kept, values, 3, 0.5f);
+    check(x == 2.0f && y == 2.0f && z == 5.0f, "effects: halfway between the logic frames");
+    check(x2_sefShowDiffers(&kept, 3, 0.5f, &place) && fabsf(place - sqrtf(5.0f)) < 1e-6f,
+          "effects: the pose check sees a value on its way");
+    x2_sefShowTake(&kept, values, 3);
+    check(x == 3.0f && y == 2.0f && z == 7.0f, "effects: the logic frame's values after the picture");
+    check(!x2_sefShowDiffers(&kept, 3, 1.0f, &place), "effects: at 1 the shown values are the logic frame's");
+    x2_sefShowPut(&kept, values, 3, 1.0f);
+    check(x == 3.0f && kept.put == 0, "effects: the picture at 1 changes nothing");
+    x2_sefShowPut(&kept, values, 3, 0.25f);
+    check(x == 1.5f, "effects: a quarter of the way");
+    x = 9.0f;
+    x2_sefShowTake(&kept, values, 3);
+    check(x == 9.0f && z == 7.0f, "effects: a value written after the put is not given back");
+    x2_sefShowPut(&kept, values, 3, 0.25f);
+    check(x == 9.0f && z == 4.0f, "effects: a value written after the keep is shown as written");
+    x2_sefShowTake(&kept, values, 3);
+    x2_sefShowForget(&kept);
+    x2_sefShowKeep(&kept, values, 3, 202);
+    check(!kept.paired, "effects: a record taken anew has no start");
+    x2_sefShowKeep(&kept, values, 3, 204);
+    check(!kept.paired, "effects: a logic frame without a keep breaks the pairing");
+}
+
+/* The event scene's tracks between two ticks: the same keys and curves as at a tick, the tick's own
+ * value at a whole time, and a camera track that jumps is a cut. */
+static void test_event_tracks(void) {
+    CfeTrackNode nodes[4];
+    const int times[4] = {0, 10, 20, 21};
+    const float values[4] = {1.0f, 3.0f, 2.0f, 8.0f};
+    int linear;
+    int i;
+    int t;
+
+    for (linear = 0; linear < 2; linear++) {
+        memset(nodes, 0, sizeof(nodes));
+        for (i = 0; i < 4; i++) {
+            nodes[i].flags = linear ? CFE_TRACK_LINEAR : 0;
+            nodes[i].startTime = times[i];
+            nodes[i].value = (int)(values[i] * 256.0f);
+            nodes[i].prev = i > 0 ? &nodes[i - 1] : 0;
+            nodes[i].next = i < 3 ? &nodes[i + 1] : 0;
+        }
+        x2_cfeTrackUpdateDirections(nodes);
+        for (t = -3; t < 26; t++) {
+            float a = x2_cfeTrackSample(nodes, t);
+            float b = x2_cfeTrackSampleAt(nodes, (float)t);
+
+            check(memcmp(&a, &b, sizeof(a)) == 0, "event tracks: at a whole time the tick's value");
+        }
+        for (t = 0; t < 20; t++) {
+            float before = x2_cfeTrackSample(nodes, t);
+            float after = x2_cfeTrackSample(nodes, t + 1);
+            float half = x2_cfeTrackSampleAt(nodes, (float)t + 0.5f);
+            float low = before < after ? before : after;
+            float high = before < after ? after : before;
+
+            check(half >= low - 0.05f && half <= high + 0.05f, "event tracks: between two ticks on the way");
+        }
+        if (linear) {
+            check(fabsf(x2_cfeTrackSampleAt(nodes, 2.5f) - 1.5f) < 1e-5f, "event tracks: a linear key goes along a line");
+        }
+        check(x2_cfeTrackSampleAt(nodes, -0.5f) == 1.0f && x2_cfeTrackSampleAt(nodes, 21.5f) == 8.0f,
+              "event tracks: the first key before the start, the last after the end");
+    }
+    {
+        const float still[7] = {1.0f, 2.0f, 3.0f, 0.1f, 0.2f, 0.3f, 0.7f};
+        float moved[7];
+        float further[7];
+
+        memcpy(moved, still, sizeof(moved));
+        memcpy(further, still, sizeof(further));
+        moved[0] += 1.0f;
+        further[0] += 2.0f;
+        check(!x2_xglStudioStepCuts(still, moved, further), "event camera: a steady move is no cut");
+        further[0] = still[0] + 40.0f;
+        check(x2_xglStudioStepCuts(still, moved, further), "event camera: a jump far larger than the move before cuts");
+        further[0] = moved[0];
+        further[4] = still[4] + 1.0f;
+        check(x2_xglStudioStepCuts(still, moved, further), "event camera: a turn far larger than the turn before cuts");
+    }
+}
+
+int main(void) {
+    x2_xglRenderVSyncInterval = 2;
+    test_equal_rates();
+    test_four_times();
+    test_no_multiple();
+    test_whole_loops();
+    test_measured();
+    test_finish();
+    test_draw_run_frame_settings();
+    test_draw_run_random();
+    test_draw_run_records();
+    test_cameras_between();
+    test_actor_forms();
+    test_actor_poses();
+    test_map_object_forms();
+    test_effect_values();
+    test_event_tracks();
+    if (failures) {
+        printf("%d failures\n", failures);
+        return 1;
+    }
+    printf("ok\n");
+    return 0;
+}

@@ -10,11 +10,9 @@ void x2_talkStashPrefix(MsgSlot *box) {
     MsgSlotText *body;
     signed char *text;
 
-    /* The original clears both stash bytes with one halfword store (a single sh of $zero). Plain
-       talkPrefixStash[0] = 0; talkPrefixStash[1] = 0; compiles to two sb and changes the stash addressing
-       (26 differing rows). */
-    *(short *)x2_talkPrefixStash = 0;
-    body = &box->u.text; /* body address kept in a register, as in the original */
+    x2_talkPrefixStash[0] = 0;
+    x2_talkPrefixStash[1] = 0;
+    body = &box->u.text;
     text = (signed char *)body->reveal;
     x2_talkPrefixStash[0] = text[0];
     text[0] = 0;

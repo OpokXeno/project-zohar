@@ -3,7 +3,7 @@
 #include "main/sef_light_set.h"
 #include "main/xgl_light.h"
 
-extern AlignedXglLightSet sefAppliedLightSet;
+AlignedXglLightSet sefAppliedLightSet;
 static AlignedXglLightSet sefActiveLightSet;
 static AlignedXglLightSet sefDefaultLightSet;
 

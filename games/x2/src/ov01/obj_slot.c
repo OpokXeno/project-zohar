@@ -10,21 +10,26 @@
 #include "ov01/obj.h"
 #include "ov01/gr_gp_init.h"
 #include "ov01/data_unit_org_get.h"
+#include "ov01/unit_cmd.h"
+
+/* A lookup item holds a whole command record (see struct DataLookupItem). */
+_Static_assert(sizeof(struct DataLookupItem) == sizeof(Ov01Command), "a lookup item holds one Ov01Command");
 
 #define OBJ_SLOT_COUNT 64 /* slots in objSlotTable */
-#define GS_ZBUF_1 0x4E    /* GS register ZBUF_1 (include/gs.h) */
 
 struct ObjSlot;
 
-/* One 0xB0-byte slot of the 64-slot table objSlotTable.
+/* One slot of the 64-slot table objSlotTable: OBJ_SLOT_BYTES bytes (obj_slot.h), aligned for the vectors of the
+ * records that callers keep in it.
  * flags bit 0x1: in use (the claim in objSlotAlloc sets it, ov01SlotClear clears the word);
  * bit 0x2 skips the update pass (objSlotRunUpdate), bit 0x4 skips the draw pass (objSlotRunDraw). */
 struct ObjSlot {
-    int flags;
-    void (*update)(struct ObjSlot *); /* +0x04: first callback, run by the update pass */
-    void (*draw)(struct ObjSlot *);   /* +0x08: second callback, run by the draw pass */
-    unsigned char unmodeled_0c[0xA4];
+    _Alignas(16) int flags;
+    void (*update)(struct ObjSlot *); /* first callback, run by the update pass */
+    void (*draw)(struct ObjSlot *);   /* second callback, run by the draw pass */
+    unsigned char unmodeled_rest[OBJ_SLOT_BYTES - 3 * sizeof(void *)];
 };
+_Static_assert(sizeof(struct ObjSlot) == OBJ_SLOT_BYTES, "an object slot is OBJ_SLOT_BYTES bytes");
 
 /* Releases the data object (dataObjRelease): its only caller is objCurRemove (battle_init.c), which clears dataObject
  * after the call. Byte-identical to objSlotRelease (same body, same callee); the caller tells them apart. */
@@ -82,9 +87,11 @@ void *x2_objSlotAlloc(void) {
 }
 
 /* Byte-identical to dataObjRelease; objSlotRelease is the slot's release, used by the menu panel steps. It is int
- * because menuComboPanelExtraStep returns the v0 this tail-call stub leaves untouched. */
+ * because menuComboPanelExtraStep returns its value. The original returned whatever ov01SlotRelease left in the
+ * return register; here it returns 0. */
 int x2_objSlotRelease(void *slot) {
     x2_ov01SlotRelease(slot);
+    return 0;
 }
 
 /* ov01ClearTables: clears the other ov01 tables, then the object table. monsSlotClearAll is defined in
@@ -113,17 +120,11 @@ void x2_ov01UpdateAll(void) {
     x2_objSlotRunUpdate();
 }
 
-/* ov01DrawAll: a GS packet with the ZBUF_1 register (GS_ZBUF_1) set, the second callbacks
- * of the five tables, then the object table's draw pass (objSlotRunDraw). It is the scene's draw hook
- * (sRender.battle_draw_callback, set by ov01SceneInit) and does not use the hook's packet. */
+/* ov01DrawAll: the second callbacks of the five tables, then the object table's draw pass (objSlotRunDraw). It is the
+ * scene's draw hook (sRender.battle_draw_callback, set by ov01SceneInit) and does not use the hook's packet. The
+ * original first masked the depth writes of the draws that follow; in the port every packet of gr_gp_init.c starts
+ * with a state that does not write depth (grGpInit). */
 void x2_ov01DrawAll(struct XglPacket *hookPacket) {
-    GrPacket packet;
-    unsigned long long zbufWord;
-
-    x2_grGpInit(&packet);
-    zbufWord = 0x9880;
-    x2_grGsRegSet(&packet, GS_ZBUF_1, zbufWord << 0x11);
-    x2_grPacketSend(&packet);
     x2_monsSlotRunDraw();
     x2_unitSideRunDraw();
     x2_dataObjDrawAll();
@@ -139,7 +140,7 @@ struct SaveStack *x2_ov01StackNew(void) {
     if (stack != 0) {
         stack->count = 0;
         stack->top = 0;
-        stack->unmodeled_08 = 0;
+        stack->draw = 0;
     }
     return stack;
 }
@@ -154,11 +155,11 @@ void x2_ov01StepSetNext(struct SaveStack *stack, SaveStackStep nextStep) {
  * The depth stops at SAVE_STACK_LEVELS - 1; a push that reaches the limit leaves the top alone. */
 void x2_ov01StackPush(struct SaveStack *stack, SaveStackStep value) {
     int index;
-    int *savedTop;
+    intptr_t *savedTop;
 
     index = stack->count;
     stack->count = index + 1;
-    savedTop = &stack->cells[index * SAVE_STACK_LEVEL_CELLS - 1];
+    savedTop = &stack->cells[index * SAVE_STACK_LEVEL_CELLS];
     *savedTop = stack->top;
     if (index + 1 >= SAVE_STACK_LEVELS) {
         stack->count = SAVE_STACK_LEVELS - 1;
@@ -170,7 +171,7 @@ void x2_ov01StackPush(struct SaveStack *stack, SaveStackStep value) {
 /* ov01StackPop: restores the top kept by the last push. */
 void x2_ov01StackPop(struct SaveStack *stack) {
     int index;
-    int *savedTop;
+    intptr_t *savedTop;
 
     index = stack->count - 1;
     stack->count = index;
@@ -178,25 +179,26 @@ void x2_ov01StackPop(struct SaveStack *stack) {
         stack->count = 0;
         return;
     }
-    savedTop = &stack->cells[index * SAVE_STACK_LEVEL_CELLS - 1];
+    savedTop = &stack->cells[index * SAVE_STACK_LEVEL_CELLS];
     stack->top = *savedTop;
 }
 
-/* ov01StackSetSlot: writes value to slot of the current level; returns the cell's byte offset. */
+/* ov01StackSetSlot: writes value to slot of the current level; returns the cell's byte offset from the first slot
+ * cell. */
 int x2_ov01StackSetSlot(struct SaveStack *stack, int slot, int value) {
     int cellIndex;
-    int *cell;
+    intptr_t *cell;
 
     cellIndex = stack->count * SAVE_STACK_LEVEL_CELLS + slot;
-    cell = &stack->cells[cellIndex];
+    cell = &stack->cells[cellIndex + 1];
     *cell = value;
-    return cellIndex * 4;
+    return cellIndex * (int)sizeof(stack->cells[0]);
 }
 
 /* ov01StackGetSlot: reads slot of the current level. */
 int x2_ov01StackGetSlot(struct SaveStack *stack, int slot) {
-    int *cell = &stack->cells[stack->count * SAVE_STACK_LEVEL_CELLS + slot];
-    return *cell;
+    intptr_t *cell = &stack->cells[stack->count * SAVE_STACK_LEVEL_CELLS + slot + 1];
+    return (int)*cell;
 }
 
 /* fifoInit: an empty ring over `capacity` slots (X1 fifoInit in obj.c builds the same ring). */
@@ -272,7 +274,7 @@ void *x2_objCmdPtrGet(struct DataLookup *lookup) {
     return &lookup->items[lookup->cursor];
 }
 
-/* dataLookupAppend: stores the 0x18-byte record at the next index and returns its item.
+/* dataLookupAppend: stores the record (one item) at the next index and returns its item.
  * Past DATA_LOOKUP_CAPACITY items it returns 0 but keeps counting lastIndex. */
 struct DataLookupItem *x2_dataLookupAppend(struct DataLookup *lookup, void *record) {
     struct DataLookupItem *source = record;

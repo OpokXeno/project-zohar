@@ -17,11 +17,6 @@ static int _nRead;
 #define SRS_SECTOR_SIZE 2048       /* CD file lengths are rounded up to this */
 /* File kinds returned by srsGetEffectFileKind: none, a .esp file or a .esd file. */
 enum SrsEffectFileKind { SRS_EFFECT_FILE_NONE = 0, SRS_EFFECT_FILE_ESP = 1, SRS_EFFECT_FILE_ESD = 2 };
-/* sceOpen flags and sceLseek origins used by the host loader. */
-#define SRS_OPEN_RDONLY 1
-#define SRS_OPEN_MODE_READ_ALL 0444 /* file mode bits passed to sceOpen (292) */
-#define SRS_SEEK_SET 0
-#define SRS_SEEK_END 2
 /* xglCdReadFile completion callback: the read finished. */
 #define SRS_CD_READ_COMPLETE 4
 /* xglCdReadFile result that asks for the read to be retried in mode 1. */
@@ -47,10 +42,6 @@ enum SrsEffectFileKind { SRS_EFFECT_FILE_NONE = 0, SRS_EFFECT_FILE_ESP = 1, SRS_
 /* effectType written by srsAnalyzeEftNo for .esd effects (also its initial value). */
 #define SRS_EFFECT_TYPE_ESD 9
 
-extern int sceOpen(const char *path, int flags, ...);
-extern int sceLseek(int descriptor, int offset, int whence);
-extern int sceRead(int descriptor, void *buffer, int bytes);
-extern int sceClose(int descriptor);
 char x2_srsViewPath[SRS_PATH_LENGTH] = "";
 extern signed char _srsEffect2IndexTbl[SRS_EFFECT2_INDEX_ROWS];
 
@@ -219,9 +210,8 @@ int x2_srsMakeFileName(char *buffer, const char *fileName) {
  * the entry of a mode-0x49 record (SefEntryHeader in sef.c). */
 int x2_scKeyRecordMode = 0;
 int x2_scKeyRecordGroupCount = 0;
-/* Read and written as a halfword (sef.c declares it unsigned short). An unsigned short definition
- * leaves the two bytes after it to the alignment pad, and data_carve refuses that .sdata span. */
-int x2_sefGroupKey = 0;
+/* Read and written as a halfword by sef.c and sc_get.c. */
+unsigned short x2_sefGroupKey = 0;
 struct SefEntryHeader *x2_scKeyRecordEntry = 0;
 
 /* Returns the file length, rounded up to a 2 KB sector, for the CD, host and
@@ -243,12 +233,8 @@ int x2_srsGetFileLen(const char *fileName) {
                 fileLen = 0;
             }
         } else if (x2_srsLoadMode == SRS_LOAD_MODE_HOST) {
-            descriptor = sceOpen(path, SRS_OPEN_RDONLY, SRS_OPEN_MODE_READ_ALL);
-            if (descriptor >= 0) {
-                fileLen = sceLseek(descriptor, 0, SRS_SEEK_END);
-                sceLseek(descriptor, 0, SRS_SEEK_SET);
-                sceClose(descriptor);
-            }
+            /* A file of the development host: there is none. */
+            fileLen = 0;
         } else if (x2_srsLoadMode == SRS_LOAD_MODE_DEB) {
             fileLen = x2_xglDebFileSize(path);
         }
@@ -303,16 +289,8 @@ int x2_fileLoad(void *buffer, const char *name, int readMode) {
             _nRead--;
         }
     } else if (x2_srsLoadMode == SRS_LOAD_MODE_HOST) {
-        int descriptor = sceOpen(path, SRS_OPEN_RDONLY);
-
-        if (descriptor < 0) {
-            return -1;
-        }
-        size = sceLseek(descriptor, 0, SRS_SEEK_END);
-        sceLseek(descriptor, 0, SRS_SEEK_SET);
-        size = sceRead(descriptor, buffer, size);
-        sceClose(descriptor);
-        x2_sresDataMapping();
+        /* A file of the development host: there is none. */
+        return -1;
     } else if (x2_srsLoadMode == SRS_LOAD_MODE_DEB) {
         size = x2_xglDebFileSize(path);
         if (size <= 0) {
@@ -410,9 +388,7 @@ void x2_srsCdReadCallback(int readStatus, int value, int tag) {
     case -1:
         remaining = _nRead - 1;
         if (remaining >= 0) {
-            goto store; /* store shared with the retry case (bgezl delay-slot store); if/else is if-converted to movn,
-                           and a fall-through into the retry case recomputes _nRead - 1 and renumbers registers (both
-                           tried) */
+            goto store; /* the same store as the retry case */
         }
         _nRead = 0;
         break;
@@ -596,8 +572,7 @@ void x2_sresFreeMemoryRes(void) {
  * records (mappers 1..8, kind from key bits 28..29) and the effect records
  * (mappers 9..56). */
 void x2_sresDataMapping(void) {
-    /* svAddImageMapper reads only chunk[0]. Declared as void *chunk[1] (compiled 2026-11-18) the frame is
-     * 64 bytes and the saves sit 16 bytes lower; the original reserves 0x20 bytes for it (an 80-byte frame). */
+    /* svAddImageMapper reads only chunk[0]. */
     void *chunk[8];
     int i;
 

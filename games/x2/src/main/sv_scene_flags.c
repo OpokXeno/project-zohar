@@ -1,3 +1,5 @@
+#include <math.h>
+
 #include "common.h"
 #include "shared.h"
 #include "main/sef.h"
@@ -12,22 +14,19 @@ void x2_vu0DirectionToAngles(Vector4 *angles, Vector4 *direction, int unusedArg2
     float yaw;
 
     negatedY = -direction->y;
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(direction) : "memory");
-    __asm__ __volatile__("vmul.xz vf1, vf1, vf1" : : : "memory");
-    __asm__ __volatile__("vaddz.x vf1, vf1, vf1z" : : : "memory");
-    __asm__ __volatile__("vsqrt Q, vf1x" : : : "memory");
-    __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(angles) : "memory");
-    __asm__ __volatile__("vwaitq" : : : "memory");
-    __asm__ __volatile__("vaddq.x vf1, vf0, Q" : : : "memory");
-    __asm__ __volatile__("qmfc2.ni $8, vf1\n\tmtc1 $8, %0" : "=f"(horizontalLength) : : "$8", "memory");
+    /* The length of the direction in the xz plane: sqrt(x * x + z * z). */
+    horizontalLength = sqrtf(direction->x * direction->x + direction->z * direction->z);
+    /* The angles start as (0, 0, 0, 1), stored before the angles are computed as the original does. */
+    angles->x = 0.0f;
+    angles->y = 0.0f;
+    angles->z = 0.0f;
+    angles->w = 1.0f;
     pitch = x2_srsAtan2(negatedY, horizontalLength);
     angles->x = pitch;
     yaw = x2_srsAtan2(direction->x, direction->z);
     angles->y = yaw;
 }
 
-/* Scene flag word: a plain global, not part of the save image. sv_get_image_item.c tests bit 1 (mask 0x2). */
-extern u32 x2_svSceneFlags;
 
 u32 x2_svSceneFlagsTest(u32 mask) {
     return x2_svSceneFlags & mask;
@@ -57,11 +56,11 @@ typedef struct LightSet {
 } LightSet;
 
 /* "sDir", "sCol", "sSha", "sPntP", "sPntC" */
-extern const char x2_lightLogDirectionLabel[];
-extern const char x2_lightLogColorLabel[];
-extern const char x2_lightLogShadowLabel[];
-extern const char x2_lightLogPointPositionLabel[];
-extern const char x2_lightLogPointColorLabel[];
+extern const char x2_lightLogDirectionLabel[8];
+extern const char x2_lightLogColorLabel[8];
+extern const char x2_lightLogShadowLabel[8];
+extern const char x2_lightLogPointPositionLabel[8];
+extern const char x2_lightLogPointColorLabel[8];
 
 /* Logs every vector of the light set with its label and index (LOG does nothing in this build). */
 void x2_lightSetLogDump(LightSet *lights) {

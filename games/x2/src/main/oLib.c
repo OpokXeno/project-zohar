@@ -8,8 +8,6 @@
 
 /* Source file name passed with the allocation and free calls. */
 static const char oLibSourceFile[16] = "../oLib.euc.c";
-/* Fixed EE RAM address of the object library heap. */
-#define OLIB_HEAP_BASE ((void *)0x01000000)
 extern void *x2_oLibHandle;
 
 /* Object library setup: the handle for the oLib file goes into oLibHandle. */
@@ -17,8 +15,10 @@ void x2_oLibInit(void) {
     struct RgHeap *setup_heap;
     void *handle;
 
+    /* The heap covers the resource area (the original placed it at the start of that memory with a size of
+     * 0x01200000 bytes, past the end of the area; the one allocation below takes 0x800010 bytes). */
     setup_heap = x2_InstanceOfRgHeapById(4);
-    x2_InitRgHeap(setup_heap, OLIB_HEAP_BASE, 0x01200000);
+    x2_InitRgHeap(setup_heap, x2_GameResourceArea(), GAME_RES_AREA_SIZE);
     handle = x2_RgHeapAllocById(4, 0x800010, oLibSourceFile, 118);
     x2_oLibHandle = handle;
     x2_GameResourceInit(handle, 0x800000);
@@ -34,7 +34,7 @@ void x2_oLibExit(void) {
  * resource table (model, texture, hierarchy, motion table, lookLink) as uwamonoLoadPlayer does. */
 void x2_oLibLoadObject(struct XenoActor **object, int Id) {
     void *SrcData;
-    int *values;
+    CdFileSetHeader *values;
     struct XenoActor *actor;
 
     SrcData = 0;
@@ -43,14 +43,14 @@ void x2_oLibLoadObject(struct XenoActor **object, int Id) {
     }
     values = SrcData;
     actor = x2_XenoActorAlloc();
-    ((XenoActorKindView *)actor)->kind = (void *)Id;
-    actor->rsrc[XAct_Rsrc_MDL] = values[0];
+    actor->kind = Id;
+    actor->rsrc[XAct_Rsrc_MDL] = values->pxy;
     actor->shadowType = 1;
     *object = actor;
-    actor->rsrc[XAct_Rsrc_TEX] = values[1];
-    actor->rsrc[XAct_Rsrc_XHR] = values[2];
-    actor->rsrc[XAct_Rsrc_XAP] = values[4];
-    actor->rsrc[XAct_Rsrc_EntryTableC] = values[3];
+    actor->rsrc[XAct_Rsrc_TEX] = values->txy;
+    actor->rsrc[XAct_Rsrc_XHR] = values->xhr;
+    actor->rsrc[XAct_Rsrc_XAP] = values->xap;
+    actor->rsrc[XAct_Rsrc_EntryTableC] = values->epf;
     x2_XenoActorAllocMatrices(actor);
     x2_XenoActorSetBlendFrames(*object, 0.0f);
     x2_XenoActorSetModeInSlot(*object, 0, 0);
@@ -96,8 +96,7 @@ int x2_gsRoundCoord(int coordinate) {
 }
 
 /* Converts a coordinate to 12.4 fixed point with half-unit rounding by sign: (value << 4) + 8 above zero, else
-   -(|value| << 4) - 8, so 0 gives -8; the same conversion as gsRoundCoord. The absolute value is taken
-   at entry as the original does: written as (value << 4) - 8 in the branch, fd.sh gives 6 insns for the 11. */
+   -(|value| << 4) - 8, so 0 gives -8; the same conversion as gsRoundCoord. */
 int x2_xglRoundCoord(int value) {
     int magnitude = (value >= 0) ? value : -value;
 
@@ -108,8 +107,8 @@ int x2_xglRoundCoord(int value) {
 }
 
 
-/* Distance between two points, truncated to an integer: the float sum of squares goes through the
- * soft-float double conversions (fptodp, the double sqrt, dptoli). */
+/* Distance between two points, truncated to an integer: the float sum of squares is converted to double for the
+ * square root and the result truncated. */
 int x2_xglPointDistanceInt(Vector4 *from, Vector4 *to) {
     float dx = to->x - from->x;
     float dy = to->y - from->y;
@@ -129,8 +128,7 @@ float x2_xglCosDeg(int degrees) {
         x2_xglCosDegTableInit();
         x2_xglCosDegTableReady = 1;
     }
-    /* |degrees| taken in place: with a separate local gcc moves the abs after the init call
-     * (bgez/negu there instead of bltzl/negu at entry). */
+    /* |degrees| taken in place. */
     degrees = (degrees >= 0) ? degrees : -degrees;
     return xglCosDegTable[(degrees % 360) / 10];
 }

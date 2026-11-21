@@ -71,7 +71,8 @@ typedef struct {
 
 /* Functions and data used by other translation units. */
 
-#define EE_SCRATCHPAD_BASE ((XglMenuDrawContext *)0x70000000)
+/* The draw position of xglMenuDraw. The original kept it at the start of the scratchpad memory. */
+static XglMenuDrawContext xglMenuDrawContext;
 #define MENU_LIST_INDENT 8
 #define MENU_TABLE_COUNT 16
 
@@ -256,7 +257,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
         }
         if ((x2_PadData[0].directionPressed & PAD_CIRCLE) != 0) {
             if (node->rows[node->selected_item].next.result < XGL_MENU_RESULT_LIMIT) {
-                entry->result_value = node->rows[node->selected_item].next.result;
+                entry->result_value = (int)node->rows[node->selected_item].next.result;
                 if ((entry->select_flags & XGL_MENU_SELECT_WRITE_BACK) != 0) {
                     if (entry->result_out != 0) {
                         *entry->result_out = entry->result_value;
@@ -327,7 +328,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
 
 void x2_xglMenuDraw(void) {
     XglMenuEntry *entry = x2_menutbl;
-    XglMenuDrawContext *context = EE_SCRATCHPAD_BASE;
+    XglMenuDrawContext *context = &xglMenuDrawContext;
     int i;
 
     for (i = MENU_TABLE_COUNT - 1; i >= 0; i--, entry++) {

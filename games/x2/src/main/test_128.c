@@ -4,6 +4,7 @@
 #include "main/pad.h"
 #include "main/test_128.h"
 #include "main/vu0_matrix.h"
+#include "x2_detectors.h"
 
 /* Heap count of the heap windows (the assert text names it HEAP_MAX). */
 #define HEAP_MAX 6
@@ -93,6 +94,8 @@ extern const char x2_heapAssertHeapNilFormat[];
  * prints it.
  */
 void x2__Error(const char *pExpression, const void *unused, struct RgHeap *pHeap, const char *pSourceFile, int line) {
+    /* Detector hook: the heap library stopped on an assertion. */
+    x2_detect_heap_assert(pExpression, pSourceFile, line);
     printf(x2_heapAssertHeaderFormat);
     printf(x2_heapAssertExpressionFormat, pExpression, pSourceFile, line);
     if (pHeap != 0) {
@@ -201,9 +204,10 @@ void x2__MergeBlocks(struct RgHeapBlock *pHead) {
     } while (pBlock != pHead);
 }
 
-/* InstanceOfRgHeapById: the heap heapId (0x20 bytes apart); its 0x800-byte arena is set up by the first call, tracked
+/* InstanceOfRgHeapById: the heap heapId (the original kept them 0x20 bytes apart; the record is larger with 8-byte
+ * pointers, so they are an array of the record); its 0x800-byte arena is set up by the first call, tracked
  * by a halfword flag per id. */
-static unsigned char heapInstances[HEAP_MAX][0x20];
+static struct RgHeap heapInstances[HEAP_MAX];
 static unsigned char heapArenas[HEAP_MAX][HEAP_ARENA_SIZE];
 /* Not heap data: sefAppliedLightSet is the applied effect light set used by sef_light_set.c and sv_get_image_item.c;
    the original layout places it among this file's heap arrays. */
@@ -213,9 +217,9 @@ extern short x2_heapInitFlags[8];
 struct RgHeap *x2_InstanceOfRgHeapById(u32 heapId) {
     if (x2_heapInitFlags[heapId] == 0) {
         x2_heapInitFlags[heapId] = 1;
-        x2_InitRgHeap((struct RgHeap *)heapInstances[heapId], heapArenas[heapId], HEAP_ARENA_SIZE);
+        x2_InitRgHeap(&heapInstances[heapId], heapArenas[heapId], HEAP_ARENA_SIZE);
     }
-    return (struct RgHeap *)heapInstances[heapId];
+    return &heapInstances[heapId];
 }
 
 void x2_ClearRgHeap(struct RgHeap *pHeap) {
@@ -444,6 +448,34 @@ extern const char x2_heapDumpFreeMapFormat[];
 extern const char x2_heapDumpFreeBlockFormat[];
 extern const char x2_heapDumpAllocMapFormat[];
 extern const char x2_heapDumpAllocBlockFormat[];
+
+/* The allocated blocks of a heap in use: sums their sizes along the allocated chain, which is circular. */
+int x2_RgHeapUsage(unsigned int heapId, int *size, int *blocks) {
+    const struct RgHeap *pHeap;
+    const struct RgHeapBlock *pBlock;
+    int used = 0;
+    int count = 0;
+
+    if (heapId >= HEAP_MAX || x2_heapInitFlags[heapId] == 0) {
+        return -1;
+    }
+    pHeap = &heapInstances[heapId];
+    *size = pHeap->size;
+    pBlock = pHeap->allocHead;
+    while (pBlock != 0) {
+        used += (int)pBlock->size;
+        count += 1;
+        pBlock = pBlock->next;
+        if (pBlock == pHeap->allocHead) {
+            break;
+        }
+        if (count > 100000) {
+            return -1;
+        }
+    }
+    *blocks = count;
+    return used;
+}
 
 void x2_RgHeapDump_sub(struct RgHeap *pHeap, const char *pComment, const char *pSourceFile, int line) {
     struct RgHeapBlock *pBlock;

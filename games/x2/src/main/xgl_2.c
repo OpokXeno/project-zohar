@@ -12,6 +12,16 @@
 
 static unsigned long long iRandSeed;
 
+/* PORT: the state of the generator, for a draw that runs again between two logic frames with the
+ * numbers that its logic frame took (x2_StepDrawRun). */
+unsigned long long x2_xglRandStateGet(void) {
+    return iRandSeed;
+}
+
+void x2_xglRandStateSet(unsigned long long state) {
+    iRandSeed = state;
+}
+
 unsigned short x2_xglSRand(void) {
     iRandSeed = iRandSeed * 1103515245ULL + 12345ULL;
     return (iRandSeed >> 16) & 0x7fff;

@@ -22,8 +22,7 @@
 void x2_timecodeInit(MsgSlot *slot);
 void x2_timecodeSetGeometry(MsgSlot *slot, int first_value, int second_value, int third_value, int fourth_value);
 void x2_timecodeStartOpening(MsgSlot *slot);
-int x2_timecodeUpdate(
-    MsgSlot *slot); /* int only to keep the last call from becoming a tail jump; the result is never set */
+void x2_timecodeUpdate(MsgSlot *slot);
 void x2_timecodeAdvance(MsgSlot *slot);
 void x2_timecodeUpdateSelection(MsgSlot *slot);
 int x2_timecodeStepRollAngle(MsgSlot *slot);
@@ -33,7 +32,7 @@ void x2_timecodeStepCounter(MsgSlot *slot);
 int x2_timecodeCursorX(MsgSlot *slot);
 void x2_timecodeCursorEnds(MsgSlot *slot, int *low,
                         int *high);  /* pixel range of the cursor between the previous and selected digit */
-int x2_timecodeSlotDraw(MsgSlot *slot); /* flag-driven draw dispatch; the result is never used */
+void x2_timecodeSlotDraw(MsgSlot *slot); /* flag-driven draw dispatch */
 void x2_timecodeBeginClose(MsgSlot *slot);
 void x2_timecodeSetEditable(MsgSlot *slot, int value);
 void x2_timecodeSetMode(MsgSlot *slot, int mode);

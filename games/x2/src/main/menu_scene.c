@@ -16,7 +16,6 @@
 #include "main/txd_table_entry.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_camera.h"
-#include "gs.h"
 #include "main/pad.h"
 #include "main/save_party_init.h"
 #include "main/xenoActor.h"
@@ -38,10 +37,11 @@
 #include "main/tya_display_setting.h"
 #include "main/game_over_095.h"
 #include "ov01/calc.h"
-#include "main/xgl_packet.h"
-
-/* Script strings of the text draw commands (0x0068A3F0, .rodata, 80 bytes with zero fill). */
-const char x2_menuTextInitMarkup[80] = "$init;$bg2;$shadow+1,+3,000000;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;";
+#include "main/xgl_flags.h"
+#include "x2_draw.h"
+#include "x2_picture.h"
+#include "main/uwamono_record.h"
+#include "x2_text.h"
 
 /* Uninitialized static data of this TU (.bss 0x0069A4860..0x0069A4900 area): matrix and vector scratch objects used by
  * menuModelDraw and the menu scene; mainCommandCursors holds the two cursors of the main command cards. */
@@ -57,15 +57,13 @@ typedef void (*ControlCallback)(struct ControlSlot *slot);
 typedef int (*ControlStep)(struct ControlSlot *slot);
 
 typedef struct ControlSlot {
-    ControlCallback callback; /* 0x00: called by menuSlotDraw */
-    /* The step is typed as the draw callback on purpose: a distinct function pointer type changes the alias sets and
-       reorders the stores of menuSceneInit. The step functions return int, so their table assignments warn. */
-    ControlCallback step; /* 0x04: the slot's state-machine step, run every frame by menuSceneRunLoop */
-    ListCursor *link;     /* 0x08: the cursor (or table of cursors) the slot reads */
-    unsigned short value; /* 0x0C: written when flag is set */
-    u8 state;             /* 0x0E */
-    u8 flag;              /* 0x0F */
-    u8 flags;             /* 0x10: bit 1 set here */
+    ControlCallback callback; /* called by menuSlotDraw */
+    ControlStep step;         /* the slot's state-machine step, run every frame by menuSceneRunLoop */
+    ListCursor *link;     /* the cursor (or table of cursors) the slot reads */
+    unsigned short value; /* written when flag is set */
+    u8 state;
+    u8 flag;
+    u8 flags;             /* bit 1 set here */
     u8 unmodeled_11[3];
 } ControlSlot;
 
@@ -136,11 +134,12 @@ static unsigned char menuTutorialSavedFlags1;
 static int menuTutorialSavedSkillPoints;
 static int menuTutorialSavedClassPoints;
 static unsigned char menuTutorialSavedCursors[3];
-extern unsigned char menuTutorialSavedThirdCursor;
 static unsigned char menuTutorialSavedLicenseState;
 static signed char menuUmnImageCount;
 static signed char menuUmnImageIndex;
 static void *menuUmnImageSourceBuffer;
+/* Frame counter of the %t and %g commands of the menu tutorial script. */
+static u8 menuTutorialTimer;
 
 /* Control buffer tables: entries below CONTROL_ENTRY_SECTOR_COUNT take CD sector buffers, the rest buffer
    reserves (menuSkillModelBuffersAlloc). */
@@ -164,8 +163,6 @@ static void *menuUmnImageSourceBuffer;
 #define MENU_SE_BACK 0x01000007
 #define MENU_SE_CANCEL 0x01000008
 
-extern u8 *menuCallbackHook[];
-
 void x2_menuSceneReset(void) {
     x2_xglCdPendingReadsClear();
     x2_ptReset();
@@ -181,7 +178,8 @@ void x2_menuSceneReset(void) {
     x2_fontObjInitGlobals();
     x2_menuSkillModelReset();
     x2_bgLayerInit();
-    menuCallbackHook[0] = (u8 *)x2_xglCallbackQueueRun; /* the slot holds the address of the callback runner */
+    /* Final packet slot 9 of the render state (menuCallbackHook in the original) runs the callback queue. */
+    x2_sRender.menu_callback = (XglRenderPacketCallback)x2_xglCallbackQueueRun;
     x2_cursorBufferTablesInit();
 }
 
@@ -218,19 +216,10 @@ void x2_cursorBufferSetOrInit(ListCursor *buffer, int capacity, int unit_size, i
  * menuSavedSlotState. */
 void x2_cursorBuffersRewind(void) {
     ListCursor *entries;
-    signed char *flag;
-    u8 *hook;
-    int hookWord;
 
-    hook = menuCallbackHook[0];
-    hookWord = *(int *)hook;
-    if (x2_menuEquipRowCount != 0) {
-        *(int *)hook = hookWord;
-        flag = &menuSavedSlotState;
-    }
     windowListCursor[0].previous_cursor = 0;
     windowListCursor[0].cursor = 0;
-    *flag = 0;
+    menuSavedSlotState = 0;
     recordItemCursor[0].previous_cursor = 0;
     recordItemCursor[0].cursor = 0;
     learnedEtherCursor[0].previous_cursor = 0;
@@ -324,15 +313,34 @@ void x2_menuUmnImageLoad(int count) {
 }
 
 
+/* A U.M.N. picture of 448 x 32 pixels of 32 bits, as decoded into its buffer. */
+#define MENU_UMN_IMAGE_WIDTH 448
+#define MENU_UMN_IMAGE_HEIGHT 32
+
+/* The picture just decoded into buffer goes to the image of the render services that the buffer names
+ * (x2_picture_image), which menu_umn_emit_image_sprite draws. */
+static void menu_umn_image_decoded(const void *buffer) {
+    ZrImage *image;
+
+    if (buffer == 0) {
+        return;
+    }
+    image = x2_picture_image(buffer, MENU_UMN_IMAGE_WIDTH, MENU_UMN_IMAGE_HEIGHT);
+    if (image != 0) {
+        zr_image_update(image, buffer);
+    }
+}
+
 /* Sets up JPEG decode of sequence slot index, then advances the sequence counter menuUmnImageIndex and reads the next
    file while it is below menuUmnImageCount. */
 void x2_menuUmnImageDecode(u8 sequenceIndex) {
     JpegDecodeControl request;
 
     memset(&request, 0, sizeof(request));
-    request.source = (u8 *)menuUmnImageSourceBuffer; /* the buffers still hold addresses as ints */
+    request.source = (u8 *)menuUmnImageSourceBuffer;
     request.destination = (u8 *)menuUmnImageBuffers[sequenceIndex];
     x2_xglJpegDecode(&request);
+    menu_umn_image_decoded(menuUmnImageBuffers[sequenceIndex]);
     menuUmnImageIndex += 1;
     if ((u8)menuUmnImageIndex < (u8)menuUmnImageCount) {
         x2_xglCdReadFileAsync(x2_menuUmnImageFileNames[(u8)menuUmnImageIndex], menuUmnImageSourceBuffer, 4,
@@ -340,58 +348,57 @@ void x2_menuUmnImageDecode(u8 sequenceIndex) {
     }
 }
 
-/* The VIF1 packet template at menuUmnImagePacketTemplate: its +0x40 tag and +0x60 size are written before each use. */
-typedef struct VifPacketTemplate {
-    u8 unmodeled_00[0x40];
-    u64 tag; /* 0x40 */
-    u8 unmodeled_48[0x18];
-    u32 size; /* 0x60 */
-    u8 unmodeled_64[0xC];
-} VifPacketTemplate;
+/* One U.M.N. picture: the width x height picture decoded at texture (its image, menu_umn_image_decoded) as a sprite
+ * over (x, y) to (x + width, y + height) in pixels, one texel a pixel, bilinearly filtered and clamped to the
+ * picture, in the colour (shade, shade, shade) and mixed with the picture by the fixed amount alpha
+ * ((Cs - Cd) * FIX + Cd), depth test always passing. The original first sent the picture to texture memory. */
+static void menu_umn_emit_image_sprite(const void *texture, int width, int height, int x, int y, int shade,
+                                       int alpha) {
+    ZrImage *image = x2_picture_image(texture, width, height);
+    ZrState state;
+    X2DrawVertex corners[2];
 
-extern VifPacketTemplate x2_menuUmnImagePacketTemplate;
+    if (image == 0) {
+        return;
+    }
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x2_draw_blend(&state, 0, 1, 2, 1, alpha);
+    x2_draw_filter(&state, 1);
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x << 4;
+    corners[0].y = y << 4;
+    corners[1].x = (x + width) << 4;
+    corners[1].y = (y + height) << 4;
+    corners[1].u = width << 4;
+    corners[1].v = height << 4;
+    corners[0].rgba = corners[1].rgba = 0x80000000u | ((u32)(shade & 0xFF) * 0x010101u);
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, width, height);
+}
 
-/* Queues one textured sprite (GS A+D packets) for the VIF1 packet at the current position. */
+/* Draws the U.M.N. picture of sequenceIndex at (x, y) once it is decoded; scale (0..128) sets its shade and alpha. */
 void x2_menuUmnImageDraw(int x, int y, int sequenceIndex, int scale) {
-    XglPacket *packet;
     void *texture;
     int shade;
     int alpha;
 
     texture = menuUmnImageBuffers[sequenceIndex];
-    packet = x2_xglPacketGetCurrent();
     shade = ((scale * 96) >> 7) + 32;
     alpha = ((scale << 5) >> 7) + 96;
     if (texture != 0) {
         if ((unsigned char)menuUmnImageIndex >= sequenceIndex + 1) {
-            x2_menuUmnImagePacketTemplate.tag = 0x20000001C0ULL;
-            x2_menuUmnImagePacketTemplate.size = 0xE00;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, &x2_menuUmnImagePacketTemplate, 28);
-            sceVif1PkRef(packet, texture, 0xE00, 0, 0x51000E00, 0);
-            x2_nmlPacketGsInit();
-            x2_packet_gs_entry64(GS_TEXFLUSH, 0);
-            x2_packet_gs_entry64(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
-            x2_packet_gs_entry64(GS_TEX0_1, GS_SET_TEX0(0x3800, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0));
-            x2_packet_gs_entry64(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-            x2_packet_gs_entry64(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-            x2_packet_gs_entry64(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, alpha));
-            x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(shade, shade, shade, 0x80, 0x3F800000));
-            x2_packet_gs_entry64(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-            x2_packet_gs_entry64(GS_UV, 0);
-            x2_packet_gs_entry64(GS_XYZ2, GS_SET_XYZ(x * 16 + 0x7000, y * 16 + 0x7200, 0));
-            x2_packet_gs_entry64(GS_UV, GS_SET_UV(0x1C00, 0x200));
-            y += 0x20;
-            x2_packet_gs_entry64(GS_XYZ2, GS_SET_XYZ((x + 0x8C0) << 4, y * 16 + 0x7200, 0));
-            x2_xglDirectQueueSubmitRef();
+            menu_umn_emit_image_sprite(texture, 448, 32, x, y, shade, alpha);
         }
     }
 }
 
 extern unsigned char x2_mapListTitleText[];
-extern int itemListOddRowScale[];
-extern int itemListEvenRowTarget[];
-extern int itemListOddRowTarget[];
 
 /* Draws the U.M.N. destination list (title "  Map") with one row per destination. Row i's track lane (i & 1) takes the
  * highlight target, 128 on the selected item and 0 otherwise, and the packet scale is that lane's current value. */
@@ -408,7 +415,7 @@ void x2_menuMapListDraw(ListCursor *list) {
 
     panelTop = 0x94 - list->capacity * 7;
     panelHeight = list->capacity * MENU_ITEM_ROW_HEIGHT + 0x1B;
-    x2_textDrawSegment(0, 0, x2_menuTextInitMarkup, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_MENU_TEXT_INIT_MARKUP), 0);
     x2_panelDrawNineSlice(x2_menuPanelFrame, 0x1A, panelTop, 0x1CC, panelHeight);
     x2_fontTrackEase(&itemListRowTracks[0]);
     x2_fontTrackEase(&itemListRowTracks[1]);
@@ -418,15 +425,17 @@ void x2_menuMapListDraw(ListCursor *list) {
     if (list->capacity != 0) {
         rowY = panelTop;
         do {
+            /* Each track of itemListRowTracks serves two rows: the even row on its x lane, the odd row on its y
+             * lane. */
             if (i & 1) {
-                target = &itemListOddRowTarget[7 * (i >> 1)];
+                target = &itemListRowTracks[i >> 1].target_pair.y;
             } else {
-                target = &itemListEvenRowTarget[7 * (i >> 1)];
+                target = &itemListRowTracks[i >> 1].target_pair.x;
             }
             selected = (i == list->cursor);
             *target = selected << 7;
             if (i & 1) {
-                target = &itemListOddRowScale[7 * (i >> 1)];
+                target = &itemListRowTracks[i >> 1].current_pair.y;
             } else {
                 target = &itemListRowTracks[i >> 1].current_pair.x;
             }
@@ -729,11 +738,6 @@ void x2_menuMessageTextUpdate(void) {
     }
 }
 
-/* The cursor byte and base y of mainMenuBlock read through their own symbols: the original addresses them
- * separately, and as mainMenuBlock.cursorByte / .position.current_pair.y the loads share the block's base
- * register and change .text. */
-extern unsigned char mainMenuBlockCursor[];
-extern unsigned char commandSlotState[];
 
 /* Rebuilds the cursor buffers for the layout selected by menuCurrentSlot and sets their capacities from the context. */
 void x2_menuRebuildCursorBuffers(void) {
@@ -743,7 +747,7 @@ void x2_menuRebuildCursorBuffers(void) {
     int mode;
     int capacity;
 
-    x2_ptState.menuSlot = mainMenuBlockCursor[0];
+    x2_ptState.menuSlot = mainMenuBlock.cursorByte;
     switch (x2_menuCurrentSlot) {
     case 4:
         if (x2_menuCopilotModeFlag != 0) {
@@ -753,16 +757,16 @@ void x2_menuRebuildCursorBuffers(void) {
                     x2_menuPartnerMask |= 2;
                 }
             }
-            if (commandSlotState[0] == 5) {
+            if (menuSlots[4].state == 5) {
                 context = x2_ptGetMenuMember();
                 capacity = x2_selectionCopilotRecordCount(context->id, x2_menuPartnerMask);
                 x2_cursorBufferSetCapacity(commandPageCursor, capacity);
                 return;
             }
-            x2_cursorBufferSetCapacity(commandPageCursor, x2_selectionMemberCapacityTableByKind[x2_ptGetMenuMember()->id - 4]);
+            x2_cursorBufferSetCapacity(commandPageCursor, x2_selectionMemberCapacityTable[x2_ptGetMenuMember()->id - 3]);
             return;
         }
-        if (commandSlotState[0] == 5) {
+        if (menuSlots[4].state == 5) {
             context = x2_ptGetMenuMember();
             capacity = x2_selectionPairRecordCount(context->id, x2_menuPartnerMask);
             x2_cursorBufferSetCapacity(commandPageCursor, capacity);
@@ -947,7 +951,6 @@ void x2_menuFocusRootSlot(void);
  * menuSavedSlotState. */
 /* Rebuilds the cursor buffers for the layout selected by menuCurrentSlot and sets their capacities from the context. */
 void x2_menuRebuildCursorBuffers(void);
-extern int mapChoiceCount[]; /* an incomplete array keeps it out of the small data area, as the original loads it */
 
 typedef union MenuLatch {
     int word;
@@ -966,16 +969,11 @@ int x2_menuTutorialIndex = 0;
 char *x2_menuTutorialLine = 0;
 u8 x2_menuTutorialStage = 0;
 u8 x2_menuTutorialPanelFlag = 0;
-unsigned char x2_mapListTitleText[] = "  Map";
+unsigned char x2_mapListTitleText[6] = X2_TEXT_ARRAY(X2_TEXT_MAIN_MAP_LIST_TITLE_TEXT);
 u8 x2_mapUnlockProgressTable[7] = {0x0c, 0x3b, 0x49, 0x53, 0x5c, 0x6d, 0x6d};
 float x2_selectionRingOpacity = 0.0f;
 
 extern MenuLatch x2_menuCursorLatch;
-/* xglCdBufferRewind returns int but is called as a void function: the int result changes the register allocation of
- * menuSceneSetState. */
-typedef void VoidFunction(void);
-
-/* The TU's view of xglCdBufferRewind: its result is never used. */
 
 /* Scene-change handler (menuState is the menu state id): clears the current slot, refreshes the cursors, then switches
    on menuState to set the menu mode and the cursor buffers. */
@@ -1158,7 +1156,7 @@ void x2_menuSceneSetState(int menuState) {
         x2_menuSceneFlags &= ~1;
         x2_menuFocusSlot(menuState, 0);
         x2_cursorBufferInit(menuTabCursor, 0, 0, 0);
-        ((VoidFunction *)x2_xglCdBufferRewind)();
+        x2_xglCdBufferRewind();
         x2_fontObjLoadTexture(8);
         x2_fontObjLoadTexture(9);
         break;
@@ -1166,8 +1164,8 @@ void x2_menuSceneSetState(int menuState) {
         x2_menuSceneFlags &= ~1;
         x2_menuFocusSlot(menuState, 0);
         x2_cursorBufferInit(menuTabCursor, 0, 0, 0);
-        ((VoidFunction *)x2_xglCdBufferRewind)();
-        x2_menuUmnImageLoad(mapChoiceCount[0]);
+        x2_xglCdBufferRewind();
+        x2_menuUmnImageLoad(mapChoiceCursor[0].capacity);
         break;
     case 7:
     case 0:
@@ -1475,7 +1473,6 @@ void x2_menuSceneInit(void) {
 extern const float x2_menuModelRowHeight;
 extern const float x2_menuModelRowStep;
 extern const float x2_menuModelBaseY;
-extern int mainMenuBlockBaseY[];
 
 void x2_menuModelDraw(int index, float tx, float ty, float tz, float rotX, float rotY, float scale, int hasTransform) {
     void *txyBlock;
@@ -1487,7 +1484,7 @@ void x2_menuModelDraw(int index, float tx, float ty, float tz, float rotX, float
         menuModelDrawVector.x = -2.75f;
         menuModelDrawVector.z = 9.5f;
         menuModelDrawVector.w = 1.0f;
-        menuModelDrawVector.y = x2_menuModelBaseY - (float)mainMenuBlockBaseY[0] * x2_menuModelRowHeight * x2_menuModelRowStep;
+        menuModelDrawVector.y = x2_menuModelBaseY - (float)mainMenuBlock.position.current_pair.y * x2_menuModelRowHeight * x2_menuModelRowStep;
         x2_xglMatrixStackTrans(&menuModelDrawVector);
         x2_xglMatrixStackRotX(rotX);
         x2_xglMatrixStackRotY(rotY);
@@ -1737,7 +1734,6 @@ void x2_menuSceneDrawOverlays(void) {
     x2_xglFontFlush();
 }
 
-extern int *mainSlotLink[];
 extern u8 x2_menuMainCardLabelMarkup[];
 extern char x2_menuMainCardLabelBuffer[];
 extern signed char x2_menuMainCardLabelRangeTable[];
@@ -1770,7 +1766,7 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
     if (x2_menuTutorialActive != 0 && (slot->flags & 4) == 0) {
         return;
     }
-    originY = mainMenuBlockBaseY[0];
+    originY = mainMenuBlock.position.current_pair.y;
     x2_fontObjResetAndBuild();
     x2_menuDrawScrollFrame(x2_menuTutorialPanelFlag * 3 + 4);
     if (x2_menuCurrentSlot != 0 && x2_menuCurrentSlot != 9) {
@@ -1779,11 +1775,11 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
             if ((x2_menuSceneFlags & 2) == 0) {
                 labelCount = 12;
                 if (x2_menuCurrentSlot != 7) {
-                    labelCount = *mainSlotLink[0] * 2 + (x2_menuCopilotModeFlag != 0);
+                    labelCount = menuSlots[0].link->cursor * 2 + (x2_menuCopilotModeFlag != 0);
                 }
                 labelIds = x2_menuMainCardLabelIdTable + x2_menuMainCardLabelRangeTable[labelCount * 2];
                 labelCount = x2_menuMainCardLabelRangeTable[labelCount * 2 + 1];
-                x2_textDrawSegment(0, 0, x2_menuTextInitMarkup, 0);
+                x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_MENU_TEXT_INIT_MARKUP), 0);
                 i = 0;
                 if (labelCount > 0) {
                     labelBuffer = x2_menuMainCardLabelBuffer + 2;
@@ -1982,7 +1978,7 @@ void x2_menuDrawCommandPage(ControlSlot *slot) {
             x2_menuDrawSpecialAttack(13, 183, commandPageCursor, x2_ptGetMenuMember()->id, x2_menuPartnerMask);
             x2_menuDrawCopilotInfo(275, 95, commandPageCursor, x2_ptGetMenuMember()->id, x2_menuPartnerMask);
             if (x2_menuSavedCursor != noSavedCursor) {
-                x2_ptState.menuSlot = mainMenuBlockCursor[0];
+                x2_ptState.menuSlot = mainMenuBlock.cursorByte;
             }
         } else {
             x2_menuDrawSpecialAttack(13, 183, commandPageCursor, x2_ptGetMenuMember()->id, x2_menuPartnerMask);
@@ -1998,7 +1994,7 @@ void x2_menuDrawCommandPage(ControlSlot *slot) {
             x2_menuDrawAttackCommand(13, 183, commandPageCursor, x2_ptGetMenuMember()->id);
             x2_menuDrawCommandDetail(275, 95, commandPageCursor, x2_ptGetMenuMember()->id);
             if (x2_menuSavedCursor != noSavedCursor) {
-                x2_ptState.menuSlot = mainMenuBlockCursor[0];
+                x2_ptState.menuSlot = mainMenuBlock.cursorByte;
             }
         } else {
             x2_menuDrawAttackCommand(13, 183, commandPageCursor, x2_ptGetMenuMember()->id);
@@ -2008,7 +2004,6 @@ void x2_menuDrawCommandPage(ControlSlot *slot) {
     }
 }
 
-extern u8 x2_selectionRecordDispatchValues[];
 
 void x2_menuDrawEquipPage(ControlSlot *slot) {
     int listEntry = 0;
@@ -2075,7 +2070,7 @@ void x2_menuDrawEquipPage(ControlSlot *slot) {
             cursor = equipItemCursor;
             if (cursor->capacity != 0 && ((cursor->mode_flags | (equipSlotCursor)->mode_flags) & 1) != 0 &&
                 x2_selectionFindIndex(x2_ptGetMenuMember(), equipItemList[cursor->cursor]) == -1) {
-                listEntry = x2_selectionRecordDispatchValues[equipItemList[cursor->cursor] * 6];
+                listEntry = x2_selectionRecordTable[equipItemList[cursor->cursor]].dispatch_value;
             } else {
                 highlight = -1;
             }
@@ -2297,9 +2292,9 @@ void x2_menuSceneDraw(void) {
         if (x2_menuTutorialStage != 0) {
             x2_fontTrackEase(menuBandTrack);
             x2_menuDrawAnimatedBand(menuBandTrack[0].current_pair.x,
-                                 menuBandTrack[0].current_pair.y + mainMenuBlockBaseY[0]);
+                                 menuBandTrack[0].current_pair.y + mainMenuBlock.position.current_pair.y);
             if (x2_menuTutorialStage >= 2) {
-                x2_textDrawSegment(0, 0, x2_menuTextInitMarkup, 0);
+                x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_MENU_TEXT_INIT_MARKUP), 0);
                 x2_textDrawSegment(48, 382, x2_menuTutorialTxdEntry(x2_menuTutorialIndex + 1), 0);
                 x2_textDrawSegment(48, 402, x2_menuTutorialTxdEntry(x2_menuTutorialIndex + 2), 0);
             }
@@ -2384,7 +2379,6 @@ char *x2_menuFormatNumber5(int value) {
 
 void x2_menuLinkSetCurrent(ListCursor *link);
 void x2_menuPromptSet(u32 mode);
-extern unsigned char licenseSlotState[];
 
 /* Selects one of the five menu layouts by mode and appends the matching message strings. */
 void x2_menuPromptSet(u32 mode) {
@@ -2466,9 +2460,10 @@ void x2_menuTutorialSaveState(void) {
     x2_cursorBufferSetOffset(mainCommandCursors, 2);
     x2_menuPendingSelection = 0;
     if (x2_menuCurrentSlot == 3) {
-        menuTutorialSavedCursors[0] = ((u8 *)skillBoardCursorTable)[0x00];
-        menuTutorialSavedCursors[1] = ((u8 *)skillBoardCursorTable)[0x14];
-        menuTutorialSavedCursors[2] = ((u8 *)skillBoardCursorTable)[0x28];
+        /* The low byte of each cursor of the three skill board cursors. */
+        menuTutorialSavedCursors[0] = (u8)skillBoardCursorTable[0].cursor;
+        menuTutorialSavedCursors[1] = (u8)skillBoardCursorTable[1].cursor;
+        menuTutorialSavedCursors[2] = (u8)skillBoardCursorTable[2].cursor;
         menuTutorialSavedLicenseState = menuSlots[3].state;
     } else {
         menuTutorialSavedLicenseState = 0;
@@ -2556,7 +2551,7 @@ void x2_menuTutorialRestoreState(void) {
         {
             ListCursor *tail = skillBoardCursorTable;
 
-            tail[2].cursor = menuTutorialSavedThirdCursor;
+            tail[2].cursor = menuTutorialSavedCursors[2];
         }
         menuSlots[3].state = 7;
         if ((unsigned char)(menuTutorialSavedLicenseState - 4) < 3) {
@@ -2617,13 +2612,10 @@ void x2_menuTutorialPageReset(void) {
     x2_cursorBufferSetOffset(skillBoardCursorTable, 0);
     x2_cursorBufferSetOffset(&skillBoardCursorTable[1], 0);
     x2_cursorBufferSetOffset(&skillBoardCursorTable[2], 0);
-    licenseSlotState[0] = 4;
+    menuSlots[3].state = 4;
     x2_menuLinkSetCurrent(skillBoardCursorTable);
 }
 
-extern u8 menuTutorialTimer;
-extern ListCursor licenseSecondCursor[];
-extern ListCursor licenseThirdCursor[];
 
 /* One step of the menu tutorial script at menuTutorialIndex: a "%" code runs a command (%e ends the tutorial, %r
  * restarts it, %k/%p/%P/%w/%s wait for a press or a revealed line, %c, %f, %l, %a, %g, %m, %t, %j act on the cursor,
@@ -2743,7 +2735,7 @@ void x2_menuTutorialStep(void) {
             case '0':
                 x2_seVoiceStartDefault(MENU_SE_CURSOR);
                 x2_menuLinkSetCurrent(skillBoardCursorTable);
-                licenseSlotState[0] = 4;
+                menuSlots[3].state = 4;
                 break;
             case '1':
                 if (skillBoardCursorTable[0].cursor == 3) {
@@ -2751,14 +2743,14 @@ void x2_menuTutorialStep(void) {
                 } else {
                     x2_cursorBufferSetCapacity(&skillBoardCursorTable[1], 8);
                 }
-                x2_menuLinkSetCurrent(licenseSecondCursor);
-                licenseSlotState[0] = 5;
+                x2_menuLinkSetCurrent(&skillBoardCursorTable[1]);
+                menuSlots[3].state = 5;
                 x2_seVoiceStartDefault(MENU_SE_CURSOR);
                 break;
             case '2':
                 x2_seVoiceStartDefault(MENU_SE_CURSOR);
-                x2_menuLinkSetCurrent(licenseThirdCursor);
-                licenseSlotState[0] = 6;
+                x2_menuLinkSetCurrent(&skillBoardCursorTable[2]);
+                menuSlots[3].state = 6;
                 break;
             }
             index = x2_menuTutorialIndex + 1;
@@ -2860,7 +2852,7 @@ void x2_menuTutorialStep(void) {
             break;
         case 'g':
             if (text[2] == '0') {
-                switch (licenseSlotState[0]) {
+                switch (menuSlots[3].state) {
                 case 5:
                     ctx = x2_ptGetMenuMember();
                     x2_selectionSlotOpen(ctx, skillBoardCursorTable[0].cursor, skillBoardCursorTable[1].cursor);
@@ -2879,7 +2871,7 @@ void x2_menuTutorialStep(void) {
             } else {
                 menuTutorialTimer += 1;
                 if (menuTutorialTimer == 1) {
-                    switch (licenseSlotState[0]) {
+                    switch (menuSlots[3].state) {
                     case 5: x2_menuPromptSet(1); break;
                     case 6: x2_menuPromptSet(2); break;
                     }
@@ -2890,7 +2882,7 @@ void x2_menuTutorialStep(void) {
                 } else if (menuTutorialTimer == 41) {
                     x2_menuPromptSet(0);
                     x2_menuTutorialStage = 0;
-                    switch (licenseSlotState[0]) {
+                    switch (menuSlots[3].state) {
                     case 5:
                         ctx = x2_ptGetMenuMember();
                         x2_selectionSlotOpen(ctx, skillBoardCursorTable[0].cursor, skillBoardCursorTable[1].cursor);
@@ -2964,7 +2956,7 @@ int x2_menuMainCommandStep(ControlSlot *slot) {
     }
     if (x2_menuKeyCheckPending) {
         if (x2_xglCdServiceIfPending() == 0) {
-            if (mapChoiceCount[0] != 0) {
+            if (mapChoiceCursor[0].capacity != 0) {
                 x2_menuSceneSetState(10);
             }
             x2_menuKeyCheckPending = 0;
@@ -3002,7 +2994,7 @@ int x2_menuMainCommandStep(ControlSlot *slot) {
     } else if (x2_padCirclePressedAlone() != 0 && x2_xglCdServiceIfPending() == 0) {
         switch (mainCommandKindTable[mainCommandCursors[1].cursor]) {
         case 0:
-            if (mapChoiceCount[0]) {
+            if (mapChoiceCursor[0].capacity) {
                 if (x2_ptState.progress->mapId != -1) {
                     x2_seVoiceStartDefault(MENU_SE_CONFIRM);
                     x2_choiceInit(x2_menuMainTxdEntry(0x1BE), 1);
@@ -3276,7 +3268,7 @@ int x2_menuEtherPlaceStep(ControlSlot *slot) {
             x2_ptState.menuSlot = itemMenuBlock.cursor;
             ctx = x2_ptGetMenuMember();
             id20 = ctx->id;
-            x2_ptState.menuSlot = mainMenuBlockCursor[0];
+            x2_ptState.menuSlot = mainMenuBlock.cursorByte;
             rec16 = x2_calcTotalParaMenu(ctx->id);
             rec2 = x2_calcTotalParaMenu(ctx->id);
             menu = &itemMenuBlock;
@@ -3380,7 +3372,7 @@ int x2_menuSkillChargeStep(ControlSlot *slot) {
             } else {
                 x2_cursorBufferSetCapacity(&skillBoardCursorTable[1], 8);
             }
-            x2_menuLinkSetCurrent(licenseSecondCursor);
+            x2_menuLinkSetCurrent(&skillBoardCursorTable[1]);
             slot->state = 5;
             x2_seVoiceStartDefault(MENU_SE_CURSOR);
         }
@@ -3393,7 +3385,7 @@ int x2_menuSkillChargeStep(ControlSlot *slot) {
             x2_menuChoiceOpenFlag = 0;
         } else if ((x2_PadData[0].directionState & 0x200000005000ULL) == 0x200000000000ULL) {
             x2_seVoiceStartDefault(MENU_SE_CURSOR);
-            x2_menuLinkSetCurrent(licenseThirdCursor);
+            x2_menuLinkSetCurrent(&skillBoardCursorTable[2]);
             slot->state = 6;
         } else if ((x2_PadData[0].directionState & 0x800000005000ULL) == 0x800000000000ULL) {
             x2_seVoiceStartDefault(MENU_SE_CURSOR);
@@ -3453,7 +3445,7 @@ int x2_menuSkillChargeStep(ControlSlot *slot) {
             x2_menuChoiceOpenFlag = 0;
         } else if ((x2_PadData[0].directionState & 0x800000005000ULL) == 0x800000000000ULL) {
             x2_seVoiceStartDefault(MENU_SE_CURSOR);
-            x2_menuLinkSetCurrent(licenseSecondCursor);
+            x2_menuLinkSetCurrent(&skillBoardCursorTable[1]);
             slot->state = 5;
         } else if (x2_padCirclePressedAlone() != 0) {
             if (x2_selectionEntryBitOutsideMask(skillBoardCursorTable[0].cursor, skillBoardCursorTable[1].cursor,
@@ -3634,7 +3626,7 @@ int x2_menuEquipAssignStep(ControlSlot *slot) {
         }
         {
             PadRecord *held = x2_PadData;
-            if ((*(unsigned long long *)&held->directionHeld & 0x80F00FLL) == 0x800000LL) {
+            if ((held->directionState & 0x80F00FLL) == 0x800000LL) {
                 if (menuTabCursor[0].cursor == 0) {
                     if (x2_ptGetMenuMember()->buffer->entry_count != 0) {
                         x2_menuSceneFlags &= ~1;
@@ -3650,10 +3642,10 @@ int x2_menuEquipAssignStep(ControlSlot *slot) {
         }
         {
             PadRecord *pad4 = x2_PadData;
-            if ((*(unsigned long long *)&pad4->directionHeld & 0x800000005000ULL) == 0x800000000000ULL) {
+            if ((pad4->directionState & 0x800000005000ULL) == 0x800000000000ULL) {
                 x2_cursorBufferMoveUnits(equipItemCursor, -1);
             }
-            if ((*(unsigned long long *)&pad4->directionHeld & 0x200000005000ULL) == 0x200000000000ULL) {
+            if ((pad4->directionState & 0x200000005000ULL) == 0x200000000000ULL) {
                 x2_cursorBufferMoveUnits(equipItemCursor, 1);
             }
         }
@@ -3870,7 +3862,7 @@ int x2_menuPartyFormationStep(ControlSlot *slot) {
             x2_seVoiceStartDefault(MENU_SE_CONFIRM);
             break;
         }
-        if ((*(unsigned long long *)&pad->directionHeld & 0x80F00FLL) == 0x800000LL) {
+        if ((pad->directionState & 0x80F00FLL) == 0x800000LL) {
             if (x2_menuCopilotModeFlag != 0) {
                 x2_seVoiceStartDefault(MENU_SE_CANCEL);
                 x2_ptResetSplitReserve();
@@ -4059,7 +4051,7 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
     case CONTROL_STATE_RUNNING:
         if (x2_padCrossPressedAlone()) {
             x2_seVoiceStartDefault(MENU_SE_BACK);
-            ((VoidFunction *)x2_xglCdBufferRewind)();
+            x2_xglCdBufferRewind();
             x2_menuSkillModelTailLoad();
             x2_menuFocusRootSlot();
             return 0;
@@ -4132,11 +4124,11 @@ int x2_menuConfigSlotStep(ControlSlot *slot) {
         case 5: {
             void *displaySetting;
             x2_seVoiceStartDefault(MENU_SE_CONFIRM);
-            ((VoidFunction *)x2_xglCdBufferRewind)();
+            x2_xglCdBufferRewind();
             displaySetting = x2_xglCdBufferReserve(0x00100000);
             x2_xglSleep();
             x2_tyaDisplaySetting((u8 *)displaySetting);
-            ((VoidFunction *)x2_xglCdBufferRewind)();
+            x2_xglCdBufferRewind();
             x2_fontObjLoadTexture(8);
             x2_fontObjLoadTexture(9);
             break;
@@ -4228,7 +4220,7 @@ int x2_menuMapChoiceStep(ControlSlot *slot) {
     case CONTROL_STATE_RUNNING:
         if (x2_padCrossPressedAlone() != 0) {
             x2_seVoiceStartDefault(MENU_SE_BACK);
-            ((VoidFunction *)x2_xglCdBufferRewind)();
+            x2_xglCdBufferRewind();
             x2_menuSkillModelTailLoad();
             x2_menuFocusRootSlot();
         } else if (x2_padCirclePressedAlone() != 0 && slot->flag == 0) {
@@ -4276,18 +4268,11 @@ int x2_menuPartyChoiceStep(ControlSlot *slot) {
     if (x2_padCirclePressedAlone() != 0) {
         unsigned int cursor;
         unsigned int value;
-        float stored;
 
         cursor = mainCommandCursors[0].cursor;
-        value = *(const unsigned int *)mainMenuBlockCursor;
-        if (cursor != 0) {
-            *(unsigned int *)&x2_menuPendingSelection = x2_menuPendingSelection;
-        }
+        value = (unsigned int)mainMenuBlock.cursor;
         x2_menuPendingSelection = value;
-        stored = *(float *)&x2_menuPendingSelection;
-        *(float *)&x2_menuPendingSelection = stored;
-        /* menuSceneSetState takes one argument: the call keeps the original two-word form. */
-        ((void (*)(int, int))x2_menuSceneSetState)(cursor + 1, value);
+        x2_menuSceneSetState(cursor + 1);
         return 0;
     }
     if (x2_PadData[0].directionPressed & PAD_START) {
@@ -4296,7 +4281,6 @@ int x2_menuPartyChoiceStep(ControlSlot *slot) {
     return 0;
 }
 
-void sceGsSyncV(int);
 void x2_menuSceneCameraSetup(void);
 void x2_menuSelectionRingDraw(int mode);
 
@@ -4304,7 +4288,7 @@ void x2_menuSelectionRingDraw(int mode);
  * clear colour, then plays every control entry once (menuSkillModelLoadOnce 0..10). */
 void x2_menuSceneEnter(void) {
     do {
-        sceGsSyncV(0);
+        /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
         x2_grFillFrame();
         x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
         x2_xglTickAdvance();
@@ -4390,7 +4374,9 @@ int x2_menuSceneRunLoop(void) {
     }
     x2_XenoActorDoit();
     x2_XenoActorDisp();
-    x2_xglSleep();
+    /* PORT: the picture that the menu takes shows the field's whole logic frame. */
+    x2_pxyFrameSettingsKeep();
+    x2_xglSleepFinish(x2_GameFieldDrawAgain);
     {
         XglRenderState *frame = &x2_sRender;
 
@@ -4430,7 +4416,7 @@ int x2_menuSceneRunLoop(void) {
             switch (sceneResult) {
             case 2:
                 x2_seVoiceStartDefault(MENU_SE_CONFIRM);
-                ((VoidFunction *)x2_xglCdBufferRewind)();
+                x2_xglCdBufferRewind();
                 x2_fontObjLoadTexture(4);
                 x2_fontObjLoadTexture(5);
                 x2_yg2PathRun();
@@ -4441,7 +4427,7 @@ int x2_menuSceneRunLoop(void) {
                 break;
             case 3:
                 x2_seVoiceStartDefault(MENU_SE_CONFIRM);
-                ((VoidFunction *)x2_xglCdBufferRewind)();
+                x2_xglCdBufferRewind();
                 x2_fontObjLoadTexture(6);
                 x2_ysegfRunMenu();
                 x2_menuSkillModelTailLoad();
@@ -4572,11 +4558,10 @@ int x2_menuSceneRunLoop(void) {
             }
 
             for (i = 0; i < 11; i++) {
-                ControlCallback step = menuSlots[i].step;
+                ControlStep step = menuSlots[i].step;
                 if (step != 0 && (x2_menuSceneFlags & 6) == 0 && x2_menuTutorialActive == 0) {
                     slot = &menuSlots[i];
-                    /* the slot field is declared as the void callback; the steps return int */
-                    stepResult = ((ControlStep)step)(slot);
+                    stepResult = step(slot);
                     if (stepResult != 0) {
                         sceneResult = stepResult;
                     }
@@ -4617,7 +4602,7 @@ finish:
                address into its own register. */
             XglRenderState *frame = &x2_sRender;
 
-            sceGsSyncV(0);
+            /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
             x2_grFillFrame();
             x2_grCopyFrame(frame->display_buffer_base, frame->vram.work_buffer_base);
             x2_xglTickAdvance();
@@ -4667,7 +4652,7 @@ int x2_menuSceneRunSplit(void) {
 
 /* Strings read by the menu draw and message code (.sdata 0x0069D548..0x0069D580); defined after the functions so their
  * code keeps the extern form. */
-u8 x2_extraTitleText[8] = "  Extra";
+u8 x2_extraTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_EXTRA_TITLE_TEXT);
 u8 x2_menuNewlineText[8] = "\n";
 u8 x2_fiveDigitNumberFormat[8] = "%5d";
 int x2_partyFormationSourceIndex = 0;
@@ -4731,17 +4716,16 @@ const char *x2_menuUmnImageFileNames[10] = {"yosikawa\134umn1.jpg",
                                          0,
                                          0};
 
-/* VIF1 packet template (menu_scene.c writes its +0x40 tag and +0x60 size); bytes of the unmodeled parts. */
-VifPacketTemplate x2_menuUmnImagePacketTemplate = {
-    {0, 0, 0, 0, 0, 0,  0, 0, 0,  0, 0, 0, 6, 0, 0, 81, 4, 0, 0, 0, 0, 0, 0, 16, 14, 0, 0, 0, 0, 0, 0, 0,
-     0, 0, 0, 0, 0, 56, 8, 0, 80, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0,  81, 0, 0, 0, 0, 0, 0, 0},
-    0x0ULL,
-    {82, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 83, 0, 0, 0, 0, 0, 0, 0},
-    0x7000,
-    {0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 unsigned char x2_menuMainCardLabelMarkup[24] = {18, 16, 16, 12, 128, 128, 128, 14, 1, 1, 0, 0,
                                              0,  13, 3,  15, 72,  0,   128, 0,  0, 0, 0, 0};
 
 /* The first two bytes are a markup header; the label text is copied in from +2. */
 char x2_menuMainCardLabelBuffer[24] = {0x19, 0x03};
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_mapListTitleText, X2_TEXT_MAIN_MAP_LIST_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_extraTitleText, X2_TEXT_MAIN_EXTRA_TITLE_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

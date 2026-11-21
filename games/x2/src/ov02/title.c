@@ -144,7 +144,6 @@ static ZmemScope *titleScope;
 
 /* Read-only data of this TU, in address order (before the functions whose switch tables follow it). */
 const char x2_titleMusicPath[16] = "yajima\\M-01.adx";
-const char x2_titleMusicKeyFormat[16] = "%08x.%08x";
 const char x2_titleObjectTexturePath[24] = "yajima\\titleobj.xtx";
 const char x2_titleDisc1Path[24] = "yajima\\title.bin";
 const char x2_titleDisc2Path[24] = "yajima\\title2.bin";
@@ -214,17 +213,11 @@ static void *titleTableEntry(u32 index) {
 void x2_titleFrameHookDummy(void) {}
 
 extern const char x2_titleMusicPath[];
-extern const char x2_titleMusicKeyFormat[];
 
 /* Starts the title music: opens titleMusicPath and starts it in sound slot 0. */
 void x2_titleStartBgm(void) {
-    char key[64];
-    CdFilePosition position;
-
-    x2_xglCdGetFileData(x2_titleMusicPath, &position);
-    sprintf(key, x2_titleMusicKeyFormat, position.lbn, (unsigned int)position.stored_bytes >> CD_SECTOR_SHIFT);
     x2_soundSlotSetVolume(0, -1, 0);
-    x2_soundSlotStartFile(0, key);
+    x2_soundSlotStartFile(0, x2_titleMusicPath);
 }
 
 /*

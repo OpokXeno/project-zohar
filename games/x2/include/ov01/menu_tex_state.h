@@ -5,11 +5,11 @@
 
 /* Functions of src/ov01/menu_tex_state.c that other files call. */
 
-/* Texture flush for the menu (waits on dataStatBufGet, then one GS_TEXFLUSH write). */
+/* Uploads the menu's texture set (dataStatBufGet) before the menu draws. */
 void x2_menuTexFlush(void);
 /* The cell index (0 to 12) of a unit key in the menu cell texture tables. */
 int x2_menuTexCellIndex(int key);
-/* Emits one 16-byte texture state record into the packet. */
+/* Gives the packet the state of one 16-byte texture state record (texture, blend, tests). */
 void x2_grPacketTexState(GrPacket *packet, void *record);
 void x2_menuTexStateByKey(GrPacket *packet, int key);
 /* The same record chosen by key from the alternate table. */

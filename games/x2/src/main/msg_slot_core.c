@@ -7,18 +7,15 @@
 #include "main/msg_slot_center.h"
 #include "main/text_tag.h"
 #include "main/xgl_font.h"
+#include "main/talk_script.h"
 
 extern const char x2_textHanTagFormat[];
 
 #define MSG_SLOT_MIN_WIDTH 0x5E        /* msgSlotSetGeometry raises extent_x to this */
 #define MSG_SLOT_OPEN_FRAMES 12        /* frames of the opening and closing animation */
 #define MSG_SLOT_FADE_FRAMES 13        /* the item fade counter stops here (pending is then set back to 12) */
-#define MSG_SLOT_SIZE 0x98             /* bytes cleared by msgSlotInit */
 #define MSG_SLOT_INIT_COLOR 0x98808080 /* gray 0x80 with alpha 0x98 */
 #define ITEM_TEXT_MARGIN 0x40          /* width added around the acquired-item text */
-/* Same value as SCRATCHPAD_BASE in main/talk_script.h; not included because it declares talkDrawFramesWithFade as void
- * while msgSlotDraw returns its result. */
-#define SCRATCHPAD_BASE 0x70000000 /* scratchpad RAM, where textLineWidth builds its line */
 
 /* Timecode slot (type 3): stores the two 64-bit frame counts that timecodeSetFramePairFromHms (timecode_hms.c) computes
  * and sets flag 0x80. */
@@ -159,16 +156,8 @@ void x2_msgSlotItemTick(MsgSlot *slot) {
     }
 }
 
-/* main/talk_script.h declares it void, which does not compile here: "void value not ignored" at the use of the result
- * in msgSlotDraw, which returns this call's v0 unchanged. So int is kept. The definition cannot be int instead:
- * talk_script.c then differs in @sizes .text and .rodata (checked 2026-11-20). */
-int x2_talkDrawFramesWithFade(MsgSlot *record);
-
-/* Draws the type 4 slot. Returns int in the original, but falls off the end when the state is not 4 (no return value on
- * that path); a return 0 would change the bytes. */
-int x2_msgSlotDraw(MsgSlot *record) {
-    int result;
-
+/* Draws the type 4 slot: the fade frames for each phase bit, the acquired-item text while open. */
+void x2_msgSlotDraw(MsgSlot *record) {
     if (record->slot_type == MSG_SLOT_TYPE_ITEM) {
         if (record->flags & MSG_SLOT_OPENING) {
             x2_talkDrawFramesWithFade(record);
@@ -180,11 +169,9 @@ int x2_msgSlotDraw(MsgSlot *record) {
             x2_talkDrawFramesWithFade(record);
             x2_drawAcquiredText(record);
         }
-        result = record->flags & MSG_SLOT_FADE;
-        if (result != 0) {
-            result = x2_talkDrawFramesWithFade(record);
+        if (record->flags & MSG_SLOT_FADE) {
+            x2_talkDrawFramesWithFade(record);
         }
-        return result;
     }
 }
 
@@ -238,11 +225,7 @@ void x2_textFormatWrapped(MsgSlot *object, const char *text) {
     limit = object->u.text.width_limit;
     width = x2_textRemainingWidth(cursor - 1, limit);
     for (; *text != 0;) {
-    refit: /* a glyph tag 1..5 was expanded: re-measure from the new position.
-              The goto is kept: compiled alternatives with an "expanded" flag all differ from the original
-              (flag + break + continue of the outer for: 201 rows; flag + break inside do { } while (expanded)
-              around the measure and copy loop: 229 rows). Re-measuring in place (fitted = xglFontFitWords(); done = -1;
-              continue) duplicates the call in all five arms. The goto resumes at the measure without the *text test. */
+    refit: /* a glyph tag 1..5 was expanded: re-measure from the new position, without the *text test */
         fitted = x2_xglFontFitWords(text, &width);
         for (done = 0; done < fitted; done++) {
             if (x2_textIsDecimalEscape(text)) {
@@ -366,6 +349,10 @@ void x2_textFormatInsertGlyphTag(char **cursor, const char **glyph_text, int mod
 
 int x2_textLineWidth(const char *end);
 
+/* Where textLineWidth builds the measured line: the scratchpad in the original. It holds the two tags and one line of
+ * the formatted text, which is at most the whole output buffer. */
+static char textLineScratch[sizeof(textOutputBuffer) + 0x40];
+
 int x2_textRemainingWidth(const char *end, int value) {
     return value - x2_textLineWidth(end);
 }
@@ -373,9 +360,9 @@ int x2_textRemainingWidth(const char *end, int value) {
 const char *x2_textLineStart(const char *text);
 extern const unsigned char x2_textPropTag[];
 
-/* Width of the line that ends at end: "$prop1;" and the line text are built in the scratchpad buffer, then measured. */
+/* Width of the line that ends at end: "$prop1;" and the line text are built in textLineScratch, then measured. */
 int x2_textLineWidth(const char *end) {
-    char *scratch = (char *)SCRATCHPAD_BASE;
+    char *scratch = textLineScratch;
     const char *start;
 
     start = x2_textLineStart(end);
@@ -434,7 +421,7 @@ int x2_textWordLength(const char *text) {
 
 /* Clears the record, marks it in use (flags 1), sets its state and the init word MSG_SLOT_INIT_COLOR. */
 void x2_msgSlotInit(MsgSlot *record, int state) {
-    memset(record, 0, MSG_SLOT_SIZE);
+    memset(record, 0, sizeof(MsgSlot));
     record->flags = 1;
     record->slot_type = state;
     record->frame_color = MSG_SLOT_INIT_COLOR;
@@ -505,10 +492,6 @@ void x2_numberToDigitsLsbFirst(char *dst, long long value, int length) {
     magnitude = (int)value < 0 ? -(int)value : (int)value;
     negative = 0;
     if (value < 0) {
-        value =
-            -value; /* dead store: keeps jump from if-converting until after combine, so the sign copy is not merged.
-                      Alternatives without it all differ: "negative = value < 0;" (23 rows), "negative = 0; if (value <
-                      0) negative = 1;" (23 rows), and negating before taking the magnitude (40 rows). */
         negative = 1;
     }
     while (magnitude != 0 || count < length) {

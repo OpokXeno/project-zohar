@@ -13,7 +13,6 @@
 #include "main/srs_file.h"
 
 /* Bytes per uwamonoSlotTable entry and per uwamonoRecords record. */
-#define UWAMONO_RECORD_SIZE 0x870
 
 /* Record motion kind (+0x5C0): 1 moves between two points, anything else rotates. */
 enum { UWAMONO_MOTION_MOVE = 1 };
@@ -412,21 +411,21 @@ int x2_uwamonoSetCollisionSize(SbThread *thread) {
         again = 0;
         recordIndex = x2_uwamonoFindIndexByShortKey(shortKey);
         {
-            UwamonoScaleRecord *scaleRecord = &uwamonoScaleRecords[recordIndex];
+            /* The form's size of the record. */
+        float *scaleRecord = &x2_uwamonoRecords[recordIndex].extent.x;
             float scaleValue;
 
             if (x2_vmArgTagIsZero(thread, 2) != 0) {
-                scaleValue = scaleRecord->scale;
+                scaleValue = *scaleRecord;
             } else {
                 float factor = (float)x2_vmArgGet(thread, 2);
 
                 scaleValue = factor / 100.0f * 0.5f;
             }
-            scaleRecord->scale = scaleValue;
+            *scaleRecord = scaleValue;
         }
         {
-            int extentYOffset = 0x584 + recordIndex * UWAMONO_RECORD_SIZE;
-            float *extentY = (float *)((unsigned char *)x2_uwamonoRecords + extentYOffset);
+            float *extentY = &x2_uwamonoRecords[recordIndex].extent.y;
             float value;
 
             if (x2_vmArgTagIsZero(thread, 3) != 0) {
@@ -437,8 +436,7 @@ int x2_uwamonoSetCollisionSize(SbThread *thread) {
             *extentY = value;
         }
         {
-            int extentZOffset = recordIndex * UWAMONO_RECORD_SIZE + 0x588;
-            float *extentZ = (float *)((unsigned char *)x2_uwamonoRecords + extentZOffset);
+            float *extentZ = &x2_uwamonoRecords[recordIndex].extent.z;
             float value;
 
             if (x2_vmArgTagIsZero(thread, 4) != 0) {
@@ -451,8 +449,7 @@ int x2_uwamonoSetCollisionSize(SbThread *thread) {
             *extentZ = value;
         }
         {
-            int extentWOffset = recordIndex * UWAMONO_RECORD_SIZE + 0x58C;
-            WordUnion *word = (WordUnion *)((unsigned char *)x2_uwamonoRecords + extentWOffset);
+            WordUnion *word = (WordUnion *)&x2_uwamonoRecords[recordIndex].extent.w;
             UwamonoRecord *record = &x2_uwamonoRecords[recordIndex];
             struct XenoActor *actorBody;
 
@@ -481,21 +478,21 @@ int x2_setCollisionScale(SbThread *thread) {
     records = x2_uwamonoRecords;
     recordIndex = x2_uwamonoFindIndexByShortKey(x2_vmArgGet(thread, 1));
     {
-        UwamonoScaleRecord *scaleRecord = &uwamonoScaleRecords[recordIndex];
+        /* The form's size of the record. */
+        float *scaleRecord = &x2_uwamonoRecords[recordIndex].extent.x;
         float value;
 
         if (x2_vmArgTagIsZero(thread, 2) != 0) {
-            value = scaleRecord->scale;
+            value = *scaleRecord;
         } else {
             float factor = (float)x2_vmArgGet(thread, 2);
 
-            value = scaleRecord->scale * factor / 100.0f;
+            value = *scaleRecord * factor / 100.0f;
         }
-        scaleRecord->scale = value;
+        *scaleRecord = value;
     }
     {
-        unsigned int extentYOffset = recordIndex * UWAMONO_RECORD_SIZE + 0x584;
-        float *extentY = (float *)((unsigned char *)x2_uwamonoRecords + extentYOffset);
+        float *extentY = &x2_uwamonoRecords[recordIndex].extent.y;
         float value;
 
         if (x2_vmArgTagIsZero(thread, 3) != 0) {
@@ -506,8 +503,7 @@ int x2_setCollisionScale(SbThread *thread) {
         *extentY = value;
     }
     {
-        unsigned int extentZOffset = recordIndex * UWAMONO_RECORD_SIZE + 0x588;
-        float *extentZ = (float *)((unsigned char *)x2_uwamonoRecords + extentZOffset);
+        float *extentZ = &x2_uwamonoRecords[recordIndex].extent.z;
         float value;
 
         if (x2_vmArgTagIsZero(thread, 4) != 0) {

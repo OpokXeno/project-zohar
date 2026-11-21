@@ -2,51 +2,26 @@
 #include "shared.h"
 #include "main/bg_layer.h"
 #include "main/gr_screen.h"
-#include "main/xgl_packet.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_cd.h"
-#include "gs.h"
 #include "main/fade_ctrl.h"
 #include "main/xgl_cd_arena.h"
+#include "main/xenoActor.h"
 
-/* GIF tag fields of the scissor packet: NREG 1, end of packet. */
-#define GIF_NREG_1 0x10000000
-#define GIF_TAG_EOP 0x8000
-
-/* Adds a GIF tag, the A+D register list and the GS scissor (0..width-1, 0..height-1) to the cursor's packet. */
-void x2_ScissorReset(FontDrawCursor *cursor, void *argument) {
-    unsigned long long *words;
-
-    words = cursor->work.qwords;
-    words[0] = ((unsigned long long)GIF_NREG_1 << 32) | (GIF_TAG_EOP | 1);
-    words[1] = GIF_AD;
-    words[2] = ((unsigned long long)(x2_sRender.reso.frame_width - 1) << 16) |
-               ((unsigned long long)(x2_sRender.reso.frame_height - 1) << 48);
-    words[3] = GS_SCISSOR_1;
-    sceVif1PkAddDirectDataN(cursor->packet, words, 2);
+/* The scissor of the font draws that follow set back to the whole frame: the columns 0..width - 1 and the rows
+ * 0..height - 1 (the frame size of sRender), at its place among the font draws (x2_grScissorRecord). */
+static void bgEmitScissorReset(FontDrawCursor *cursor, int width, int height) {
+    (void)cursor;
+    x2_grScissorRecord(0, width - 1, 0, height - 1);
 }
 
-static unsigned char bgLayerState0[8];
+/* The xglFontPrintExtFunc callback that resets the scissor of the font drawing to the whole frame. */
+void x2_ScissorReset(FontDrawCursor *cursor, void *argument) {
+    (void)argument;
+    bgEmitScissorReset(cursor, x2_sRender.reso.frame_width, x2_sRender.reso.frame_height);
+}
 
-/*
- * One background layer object: an XenoActor record (xenoActor.c), with only
- * the fields used here. The position and rotation are written through their
- * union view; the original reloads the layer slot after each of those stores.
- */
-typedef struct BgLayer {
-    unsigned char unmodeled_000[0x10];
-    DoublewordVector4 position; /* 0x010 */
-    unsigned char unmodeled_020[0x30];
-    DoublewordVector4 rotation; /* 0x050 */
-    unsigned char unmodeled_060[0xBC - 0x60];
-    unsigned int flags; /* 0x0BC */
-    unsigned char unmodeled_0c0[0x5EC - 0xC0];
-    void *pxy_data;                     /* 0x5EC: the layer's pxy data */
-    void *txy_data;                     /* 0x5F0: the layer's txy data */
-    struct BgLayerHierarchy *hierarchy; /* 0x5F4 */
-    unsigned char unmodeled_5f8[4];
-    unsigned char *slotTable; /* 0x5FC */
-} BgLayer;
+unsigned char bgLayerState0[8];
 
 /* Layer state: BG_LAYER_DONE (include/main/bg_layer.h) marks a finished layer; BG_LAYER_READY_STATE means its start
  * and both files are in. */
@@ -58,7 +33,7 @@ typedef struct BgLayer {
 #define BG_LAYER_WINDOW_WIDTH 512
 #define BG_LAYER_WINDOW_HEIGHT 448
 
-static BgLayer *bgLayerObjects[4];
+static struct XenoActor *bgLayerObjects[4];
 static void *bgLayerPxyData[4];
 static void *bgLayerTxyData[8];
 
@@ -89,7 +64,8 @@ void x2_bgLayerInit(void) {
     x2_bgLayerCamera = 0;
 }
 
-/* File names of the background layers: [0] the pxy data and [1] the txy data of BG_BACK, read by xglCdSectorAlloc. */
+/* Buffer sizes of the background layer files, in bytes, given to xglCdSectorAlloc: [0] the pxy data and [1] the txy
+ * data of BG_BACK, then BG_MIDDLE and BG_FRONT. */
 extern int x2_bgLayerFilePaths[];
 extern char x2_bgBackPxyPath[];
 extern char x2_bgBackTxyPath[];
@@ -180,14 +156,6 @@ void x2_bgLayerLoadAll(void) {
     x2_bgLayerLoad(BG_FRONT);
 }
 
-/* Typed over BgLayer, the file's own view of the record (alias-0 position stores); main/xenoActor.h declares
-   XenoActorAlloc/XenoActorRelease over struct XenoActor *, so this file does not include it. */
-extern BgLayer *x2_XenoActorAlloc(void);
-extern void x2_XenoActorAllocMatrices(BgLayer *actor);
-extern void x2_XenoActorSetBlendFrames(BgLayer *actor, float value);
-extern void x2_XenoActorSetBlendLocal(BgLayer *actor);
-extern void x2_XenoActorSetMode(BgLayer *actor, int mode);
-
 const char x2_bgMiddleHierarchyPath[32] = "yosikawa\\model\\midle.xhr";
 const char x2_bgFrontHierarchyPath[32] = "yosikawa\\model\\front.xhr";
 const char x2_bgMenuAnimationPath[32] = "yosikawa\\model\\menubg.xap";
@@ -210,21 +178,21 @@ void x2_bgLayerAdvance(int index) {
 
     if (bgLayerState0[BG_BACK] != BG_LAYER_DONE && bgLayerState0[BG_BACK] >= BG_LAYER_READY_STATE) {
         if (bgLayerObjects[BG_BACK] == 0) {
-            BgLayer *layer = x2_XenoActorAlloc();
+            struct XenoActor *layer = x2_XenoActorAlloc();
             void *pxy_data;
             void *txy_data;
 
             bgLayerObjects[BG_BACK] = layer;
             pxy_data = bgLayerPxyData[BG_BACK];
             txy_data = bgLayerTxyData[BG_BACK];
-            layer->position.vector.x = 0.0f;
-            layer->txy_data = txy_data;
-            layer->pxy_data = pxy_data;
-            bgLayerObjects[BG_BACK]->position.vector.y = 0.0f;
-            bgLayerObjects[BG_BACK]->position.vector.z = 0.0f;
-            bgLayerObjects[BG_BACK]->rotation.vector.x = 0.0f;
-            bgLayerObjects[BG_BACK]->rotation.vector.y = 0.0f;
-            bgLayerObjects[BG_BACK]->rotation.vector.z = 0.0f;
+            layer->position.x = 0.0f;
+            layer->rsrc[XAct_Rsrc_TEX] = txy_data;
+            layer->rsrc[XAct_Rsrc_MDL] = pxy_data;
+            bgLayerObjects[BG_BACK]->position.y = 0.0f;
+            bgLayerObjects[BG_BACK]->position.z = 0.0f;
+            bgLayerObjects[BG_BACK]->rotation.x = 0.0f;
+            bgLayerObjects[BG_BACK]->rotation.y = 0.0f;
+            bgLayerObjects[BG_BACK]->rotation.z = 0.0f;
         }
         bgLayerState0[BG_BACK] = BG_LAYER_DONE;
     }
@@ -232,59 +200,54 @@ void x2_bgLayerAdvance(int index) {
     if (bgLayerState0[BG_MENUBG] == BG_LAYER_DONE) {
         if (bgLayerState0[BG_MIDDLE] != BG_LAYER_DONE && bgLayerState0[BG_MIDDLE] >= BG_LAYER_READY_STATE) {
             if (bgLayerObjects[BG_MIDDLE] == 0) {
-                BgLayer *layer = x2_XenoActorAlloc();
+                struct XenoActor *layer = x2_XenoActorAlloc();
                 void *pxy_data;
                 void *txy_data;
 
                 pxy_data = bgLayerPxyData[BG_MIDDLE];
                 txy_data = bgLayerTxyData[BG_MIDDLE];
-                layer->hierarchy = &bgLayerMiddleHierarchy;
-                layer->pxy_data = pxy_data;
-                layer->txy_data = txy_data;
-                layer->slotTable = bgLayerReadBuffer;
+                layer->rsrc[XAct_Rsrc_XHR] = &bgLayerMiddleHierarchy;
+                layer->rsrc[XAct_Rsrc_MDL] = pxy_data;
+                layer->rsrc[XAct_Rsrc_TEX] = txy_data;
+                layer->rsrc[XAct_Rsrc_XAP] = bgLayerReadBuffer;
                 bgLayerObjects[BG_MIDDLE] = layer;
                 x2_XenoActorAllocMatrices(layer);
                 x2_XenoActorSetBlendFrames(bgLayerObjects[BG_MIDDLE], 0.0f);
-                /* A do-while(0) block, likely an original macro: its loop notes order the reloads. */
-                do {
-                    x2_XenoActorSetBlendLocal(bgLayerObjects[BG_MIDDLE]);
-                    x2_XenoActorSetMode(bgLayerObjects[BG_MIDDLE], 1);
-                    bgLayerObjects[BG_MIDDLE]->position.vector.x = 0.0f;
-                    bgLayerObjects[BG_MIDDLE]->position.vector.y = 0.0f;
-                    bgLayerObjects[BG_MIDDLE]->position.vector.z = 0.0f;
-                    bgLayerObjects[BG_MIDDLE]->rotation.vector.x = 0.0f;
-                    bgLayerObjects[BG_MIDDLE]->rotation.vector.y = 0.0f;
-                    bgLayerObjects[BG_MIDDLE]->rotation.vector.z = 0.0f;
-                } while (0);
+                x2_XenoActorSetBlendLocal(bgLayerObjects[BG_MIDDLE]);
+                x2_XenoActorSetMode(bgLayerObjects[BG_MIDDLE], 1);
+                bgLayerObjects[BG_MIDDLE]->position.x = 0.0f;
+                bgLayerObjects[BG_MIDDLE]->position.y = 0.0f;
+                bgLayerObjects[BG_MIDDLE]->position.z = 0.0f;
+                bgLayerObjects[BG_MIDDLE]->rotation.x = 0.0f;
+                bgLayerObjects[BG_MIDDLE]->rotation.y = 0.0f;
+                bgLayerObjects[BG_MIDDLE]->rotation.z = 0.0f;
             }
             bgLayerState0[BG_MIDDLE] = BG_LAYER_DONE;
         }
         if (bgLayerState0[BG_MENUBG] == BG_LAYER_DONE) {
             if (bgLayerState0[BG_FRONT] != BG_LAYER_DONE && bgLayerState0[BG_FRONT] >= BG_LAYER_READY_STATE) {
                 if (bgLayerObjects[BG_FRONT] == 0) {
-                    BgLayer *layer = x2_XenoActorAlloc();
+                    struct XenoActor *layer = x2_XenoActorAlloc();
                     void *pxy_data;
                     void *txy_data;
 
                     pxy_data = bgLayerPxyData[BG_FRONT];
                     txy_data = bgLayerTxyData[BG_FRONT];
-                    layer->hierarchy = &bgLayerFrontHierarchy;
-                    layer->pxy_data = pxy_data;
-                    layer->txy_data = txy_data;
-                    layer->slotTable = bgLayerReadBuffer;
+                    layer->rsrc[XAct_Rsrc_XHR] = &bgLayerFrontHierarchy;
+                    layer->rsrc[XAct_Rsrc_MDL] = pxy_data;
+                    layer->rsrc[XAct_Rsrc_TEX] = txy_data;
+                    layer->rsrc[XAct_Rsrc_XAP] = bgLayerReadBuffer;
                     bgLayerObjects[BG_FRONT] = layer;
                     x2_XenoActorAllocMatrices(layer);
                     x2_XenoActorSetBlendFrames(bgLayerObjects[BG_FRONT], 0.0f);
-                    do {
-                        x2_XenoActorSetBlendLocal(bgLayerObjects[BG_FRONT]);
-                        x2_XenoActorSetMode(bgLayerObjects[BG_FRONT], 0);
-                        bgLayerObjects[BG_FRONT]->position.vector.x = 0.0f;
-                        bgLayerObjects[BG_FRONT]->position.vector.y = 0.0f;
-                        bgLayerObjects[BG_FRONT]->position.vector.z = 0.0f;
-                        bgLayerObjects[BG_FRONT]->rotation.vector.x = 0.0f;
-                        bgLayerObjects[BG_FRONT]->rotation.vector.y = 0.0f;
-                        bgLayerObjects[BG_FRONT]->rotation.vector.z = 0.0f;
-                    } while (0);
+                    x2_XenoActorSetBlendLocal(bgLayerObjects[BG_FRONT]);
+                    x2_XenoActorSetMode(bgLayerObjects[BG_FRONT], 0);
+                    bgLayerObjects[BG_FRONT]->position.x = 0.0f;
+                    bgLayerObjects[BG_FRONT]->position.y = 0.0f;
+                    bgLayerObjects[BG_FRONT]->position.z = 0.0f;
+                    bgLayerObjects[BG_FRONT]->rotation.x = 0.0f;
+                    bgLayerObjects[BG_FRONT]->rotation.y = 0.0f;
+                    bgLayerObjects[BG_FRONT]->rotation.z = 0.0f;
                 }
                 bgLayerState0[BG_FRONT] = BG_LAYER_DONE;
             }
@@ -299,19 +262,14 @@ void x2_bgLayerResetState(void) {
     bgLayerState0[BG_BACK] = 0;
     bgLayerPxyData[BG_BACK] = 0;
     bgLayerTxyData[BG_BACK] = 0;
-    do {
-        bgLayerPxyData[BG_MIDDLE] = 0;
-        bgLayerTxyData[BG_MIDDLE] = 0;
-    } while (0);
-    do {
-        bgLayerState0[BG_FRONT] = 0;
-    } while (0);
+    bgLayerPxyData[BG_MIDDLE] = 0;
+    bgLayerTxyData[BG_MIDDLE] = 0;
+    bgLayerState0[BG_FRONT] = 0;
     bgLayerState0[BG_MIDDLE] = 0;
     x2_bgLayerCamera = 0;
 }
 
 float x2_bgLayerCameraFov = 0.6981317400932312f;
-extern void x2_XenoActorSetFlagAll(int flag);
 
 /* Sets up the background camera on first use, then resets the actor flags and the fade-in. */
 void x2_bgLayerCameraSetup(void) {
@@ -334,15 +292,11 @@ void x2_bgLayerCameraSetup(void) {
     x2_fadeStartIn(BG_LAYER_FADE_IN_FRAMES);
 }
 
-extern void x2_XenoActorRelease(BgLayer *actor);
-extern int x2_XenoActorGetPoolCount(void);
-extern BgLayer *x2_XenoActorPoolGet(int index);
-
 /* Releases the layer objects and clears the BG_LAYER_FLAG flag of every pool record. */
 void x2_bgLayerRelease(void) {
     int i;
     int pool_count;
-    BgLayer *actor;
+    struct XenoActor *actor;
 
     for (i = 0; i < BG_OBJECT_COUNT; i++) {
         if (bgLayerObjects[i] != 0) {
@@ -354,19 +308,19 @@ void x2_bgLayerRelease(void) {
     for (i = 0; i < pool_count; i++) {
         actor = x2_XenoActorPoolGet(i);
         if (actor != 0) {
-            actor->flags &= ~BG_LAYER_FLAG;
+            actor->drawFlags &= ~BG_LAYER_FLAG;
         }
     }
 }
 
 /* Clears bits 0x400 and 0x2 of the flags of background layer `index`, when the camera gate is set. */
 void x2_bgLayerClearFlags(int index) {
-    BgLayer *layer;
+    struct XenoActor *layer;
 
     if (x2_bgLayerCamera != 0) {
         layer = bgLayerObjects[index];
         if (layer != 0) {
-            layer->flags &= ~0x402;
+            layer->drawFlags &= ~0x402;
         }
     }
 }

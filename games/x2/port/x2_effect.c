@@ -1,0 +1,366 @@
+/* Effect pictures and the effect program's view on the render services, see x2_effect.h. */
+#include "x2_effect.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "x2_draw.h"
+#include "x2_frame.h"
+#include "zohar/zfs.h"
+#include "zohar/zlog.h"
+#include "zohar/zr_scene.h"
+
+/* The image mappers of the effect system (sv_get_image_item.c has 57). */
+#define EFFECT_MAPPERS 64
+/* The chunk header of an effect file and the twin layout, as Episode I's converter writes them
+ * (x1_texture_twin.h). */
+#define CHUNK_HEADER_BYTES 0x40
+#define TWIN_MAGIC 0x3158545Au /* "ZTX1" */
+#define TWIN_VERSION 1u
+#define TWIN_HEADER_BYTES 32
+#define TWIN_RECORD_BYTES 48
+
+typedef struct Picture {
+    unsigned int image_block;
+    unsigned int palette_block;
+    unsigned short width, height;
+} Picture;
+
+/* The pictures of one effect file. */
+typedef struct Images {
+    ZrContext *context;
+    ZrTextureSet *set;
+    int count;
+    Picture pictures[];
+} Images;
+
+typedef struct Mapper {
+    const void *file;
+    unsigned int area_block;
+    Images *images;
+    int tried;
+} Mapper;
+
+static struct {
+    float clip[16];
+    float scale[4], offset[4];
+    float origin[2];
+    int anchor;
+    unsigned int clamp;
+    Mapper mappers[EFFECT_MAPPERS];
+    int uploaded;
+} effect = {.scale = {1.0f, 1.0f, 1.0f, 0.0f},
+            .origin = {X2_DRAW_ORIGIN_X, X2_DRAW_ORIGIN_Y},
+            .clamp = 5,
+            .uploaded = -1};
+
+static int effect_log(void) {
+    return zlog_channel("x2.effect");
+}
+
+/* ---- The view ---- */
+
+void x2_effect_view_set_clip(const float clip[16]) {
+    memcpy(effect.clip, clip, sizeof(effect.clip));
+}
+
+void x2_effect_view_set_screen(const float scale[4], const float offset[4], float origin_x, float origin_y,
+                               int anchor) {
+    memcpy(effect.scale, scale, sizeof(effect.scale));
+    memcpy(effect.offset, offset, sizeof(effect.offset));
+    effect.origin[0] = origin_x;
+    effect.origin[1] = origin_y;
+    effect.anchor = anchor;
+}
+
+const float *x2_effect_view_clip(void) {
+    return effect.clip;
+}
+
+const float *x2_effect_view_scale(void) {
+    return effect.scale;
+}
+
+const float *x2_effect_view_offset(void) {
+    return effect.offset;
+}
+
+void x2_effect_view_set_clamp(unsigned int clamp) {
+    effect.clamp = clamp;
+}
+
+unsigned int x2_effect_view_clamp(void) {
+    return effect.clamp;
+}
+
+/* The original's conversion to fixed point with four fraction bits: times 16, toward zero,
+ * saturated. */
+static int32_t fixed4(float value) {
+    float scaled = value * 16.0f;
+
+    if (!(scaled == scaled))
+        return 0;
+    if (scaled >= 2147483520.0f)
+        return INT32_MAX;
+    if (scaled <= -2147483648.0f)
+        return INT32_MIN;
+    return (int32_t)scaled;
+}
+
+void x2_effect_vertex(Zr2dVertex *out, const float point[3], float s, float t, float q, uint32_t rgba) {
+    int64_t x = fixed4(point[0] * effect.scale[0] + effect.offset[0]);
+    int64_t y = fixed4(point[1] * effect.scale[1] + effect.offset[1]);
+    int32_t z = fixed4(point[2] * effect.scale[2] + effect.offset[2]);
+
+    x -= (int64_t)(effect.origin[0] * 16.0f);
+    y -= (int64_t)(effect.origin[1] * 16.0f);
+    out->x = (int32_t)(x < INT32_MIN ? INT32_MIN : x > INT32_MAX ? INT32_MAX : x);
+    out->y = (int32_t)(y < INT32_MIN ? INT32_MIN : y > INT32_MAX ? INT32_MAX : y);
+    out->z = z < 0 ? 0u : z > 0xFFFFFF ? 0xFFFFFFu : (uint32_t)z;
+    out->rgba = rgba;
+    out->s = s;
+    out->t = t;
+    out->q = q;
+    out->fog = 255;
+}
+
+uint32_t x2_effect_rgba(const int color[4]) {
+    return ((uint32_t)color[0] & 0xFF) | ((uint32_t)color[1] & 0xFF) << 8 | ((uint32_t)color[2] & 0xFF) << 16 |
+           ((uint32_t)color[3] & 0xFF) << 24;
+}
+
+/* ---- Pictures ---- */
+
+static unsigned int get16(const unsigned char *p) {
+    return (unsigned int)p[0] | (unsigned int)p[1] << 8;
+}
+
+static unsigned int get32(const unsigned char *p) {
+    return get16(p) | get16(p + 2) << 16;
+}
+
+/* The bytes of the file that the chunk walk reads headers from: the file header and kind 2 are
+ * stepped over by their 64 bytes, the kinds the image mapper knows by their size, and the walk
+ * ends behind the header of the end chunk or of a chunk it cannot step over. */
+static size_t file_extent(const unsigned char *file) {
+    size_t at = 0;
+
+    for (;;) {
+        unsigned int size = get32(file + at);
+        unsigned int kind = get16(file + at + 8);
+
+        if (kind == 1 || kind == 2) {
+            at += CHUNK_HEADER_BYTES;
+            continue;
+        }
+        if (kind != 3 && kind != 4 && kind != 5 && kind != 6 && kind != 7 && kind != 9 && kind != 10)
+            break;
+        if (size < CHUNK_HEADER_BYTES)
+            break;
+        at += size;
+    }
+    return at + CHUNK_HEADER_BYTES;
+}
+
+uint64_t x2_effect_file_key(const void *file) {
+    const unsigned char *bytes = file;
+    size_t extent = file_extent(bytes);
+    uint64_t hash = 0xCBF29CE484222325ull;
+    size_t i;
+
+    for (i = 0; i < extent; i++)
+        hash = (hash ^ bytes[i]) * 0x100000001B3ull;
+    return hash;
+}
+
+static Images *images_open(const void *file) {
+    const ZGameRunArgs *session = x2_frame_session();
+    Images *images = 0;
+    char name[48];
+    uint8_t key[16];
+    ZfsFile *entry;
+    const void *twin = 0;
+    size_t twin_size = 0;
+    int ok;
+
+    if (!file || !session || !session->render || !session->files)
+        return 0;
+    snprintf(name, sizeof(name), "twin:effect:%016llx", (unsigned long long)x2_effect_file_key(file));
+    entry = zfs_open(session->files, name);
+    if (!entry) {
+        zlog_write(effect_log(), ZLOG_INFO, "no pictures for the effect file %s", name);
+        return 0;
+    }
+    ok = zfs_size(entry) == sizeof(key) && zfs_read(entry, 0, key, sizeof(key)) == 0;
+    zfs_close(entry);
+    if (!ok || zfs_twin_open(session->files, key, &twin, &twin_size) != 0)
+        return 0;
+    {
+        const unsigned char *bytes = twin;
+        unsigned int count = 0;
+
+        ok = twin_size >= TWIN_HEADER_BYTES && get32(bytes) == TWIN_MAGIC && get32(bytes + 4) == TWIN_VERSION;
+        if (ok) {
+            count = get32(bytes + 28);
+            ok = count <= (twin_size - TWIN_HEADER_BYTES) / TWIN_RECORD_BYTES;
+        }
+        if (ok)
+            images = calloc(1, sizeof(*images) + (size_t)count * sizeof(Picture));
+        if (images) {
+            unsigned int i;
+
+            images->count = (int)count;
+            for (i = 0; i < count; i++) {
+                const unsigned char *record = bytes + TWIN_HEADER_BYTES + (size_t)i * TWIN_RECORD_BYTES;
+
+                images->pictures[i].width = (unsigned short)get16(record);
+                images->pictures[i].height = (unsigned short)get16(record + 2);
+                images->pictures[i].image_block = get32(record + 32);
+                images->pictures[i].palette_block = get32(record + 44);
+            }
+        }
+    }
+    zfs_twin_release(session->files, twin);
+    if (!images)
+        return 0;
+    images->context = session->render;
+    images->set = zr_texture_set_open(session->render, session->files, key);
+    if (!images->set || zr_texture_set_image_count(images->set) != (uint32_t)images->count) {
+        if (images->set)
+            zr_texture_set_close(images->set);
+        free(images);
+        return 0;
+    }
+    return images;
+}
+
+static void images_close(Images *images) {
+    const ZGameRunArgs *session = x2_frame_session();
+
+    if (!images)
+        return;
+    /* A set of a session that ended went with the session's render services. */
+    if (session && session->render == images->context)
+        zr_texture_set_close(images->set);
+    free(images);
+}
+
+void x2_effect_mapper_set(int mapper, const void *file, unsigned int area_block) {
+    Mapper *m;
+
+    if (mapper < 0 || mapper >= EFFECT_MAPPERS)
+        return;
+    m = &effect.mappers[mapper];
+    if (m->file == file && m->area_block == area_block)
+        return;
+    images_close(m->images);
+    m->images = 0;
+    m->tried = 0;
+    m->file = file;
+    m->area_block = area_block;
+}
+
+void x2_effect_mapper_uploaded(int mapper) {
+    if (mapper > 0 && mapper < EFFECT_MAPPERS)
+        effect.uploaded = mapper;
+}
+
+static ZrImage *mapper_find(Mapper *m, unsigned int base_block, unsigned int palette_block, int *width,
+                            int *height) {
+    unsigned int image_block = base_block - m->area_block;
+    unsigned int clut_block = palette_block - m->area_block;
+    int i;
+
+    if (!m->file)
+        return 0;
+    if (!m->tried) {
+        m->tried = 1;
+        m->images = images_open(m->file);
+    }
+    if (!m->images)
+        return 0;
+    for (i = 0; i < m->images->count; i++) {
+        const Picture *picture = &m->images->pictures[i];
+
+        if (picture->image_block == image_block && picture->palette_block == clut_block) {
+            *width = picture->width;
+            *height = picture->height;
+            return zr_texture_set_image(m->images->set, (uint32_t)i);
+        }
+    }
+    return 0;
+}
+
+int x2_effect_texture(ZrState *state, uint64_t tex0, float st_scale[2]) {
+    unsigned int base_block = (unsigned int)(tex0 & 0x3FFF);
+    unsigned int palette_block = (unsigned int)((tex0 >> 37) & 0x3FFF);
+    int log_width = (int)((tex0 >> 26) & 0xF), log_height = (int)((tex0 >> 30) & 0xF);
+    int width = 0, height = 0;
+    ZrImage *image = 0;
+
+    if (effect.uploaded > 0)
+        image = mapper_find(&effect.mappers[effect.uploaded], base_block, palette_block, &width, &height);
+    if (!image)
+        image = mapper_find(&effect.mappers[0], base_block, palette_block, &width, &height);
+    state->texture_alpha = (uint8_t)((tex0 >> 34) & 1);
+    state->texture_function = (uint8_t)((tex0 >> 35) & 3);
+    if (!image || width <= 0 || height <= 0) {
+        state->texture.kind = ZR_TEXTURE_NONE;
+        state->texture.image = 0;
+        return 0;
+    }
+    state->texture.kind = ZR_TEXTURE_IMAGE;
+    state->texture.image = image;
+    /* The word's sizes are powers of two; s and t of 1 reach their end. */
+    st_scale[0] = (float)(1 << log_width) / (float)width;
+    st_scale[1] = (float)(1 << log_height) / (float)height;
+    return 1;
+}
+
+/* ---- The draw ---- */
+
+int x2_effect_state(ZrState *state, uint64_t tex0, uint64_t test, uint64_t alpha, unsigned int clamp,
+                    float st_scale[2]) {
+    x2_draw_state(state);
+    x2_draw_test_word(state, (uint32_t)test);
+    x2_draw_blend(state, (int)(alpha & 3), (int)((alpha >> 2) & 3), (int)((alpha >> 4) & 3), (int)((alpha >> 6) & 3),
+                  (int)((alpha >> 32) & 0xFF));
+    x2_draw_depth_write(state, 0);
+    x2_draw_filter(state, 1);
+    state->clamp_u = (clamp & 3) == 1;
+    state->clamp_v = ((clamp >> 2) & 3) == 1;
+    state->anchor = (uint8_t)effect.anchor;
+    st_scale[0] = st_scale[1] = 1.0f;
+    if (tex0 == 0)
+        return 1;
+    return x2_effect_texture(state, tex0, st_scale);
+}
+
+void x2_effect_draw(const ZrState *state, int kind, const Zr2dVertex *vertices, int count) {
+    ZrFrame *frame = x2_frame_current();
+    int i;
+
+    if (!frame || count <= 0)
+        return;
+    x2_frame_layer_begin(ZR_LAYER_EFFECTS);
+    zr_2d_set_state(frame, state);
+    switch (kind) {
+    case X2_EFFECT_STRIP:
+        if (count >= 3)
+            zr_2d_strip(frame, vertices, count);
+        break;
+    case X2_EFFECT_FAN:
+        if (count >= 3)
+            zr_2d_fan(frame, vertices, count);
+        break;
+    case X2_EFFECT_LINE_STRIP:
+        for (i = 0; i + 1 < count; i++)
+            zr_2d_lines(frame, &vertices[i], 2);
+        break;
+    case X2_EFFECT_TRIANGLES: zr_2d_triangles(frame, vertices, count - count % 3); break;
+    default: break;
+    }
+    x2_frame_layer_end();
+}

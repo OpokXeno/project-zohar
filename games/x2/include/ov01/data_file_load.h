@@ -3,8 +3,19 @@
 
 /* Functions of src/ov01/data_file_load.c that other files call. */
 
-/* The bat.dat buffer (main 0x0061D040) dataBatDatLoad reads the file to; data_record_get.c reads its unit tables. */
-extern int batDat;
+/* The size of the bat.dat buffer: the original kept it at 0x0061D040, below the next object at 0x0063ED80. */
+#define BAT_DAT_BUF_SIZE 0x21D40
+
+/* The bat.dat buffer dataBatDatLoad reads the file to (defined in data_record_get.c, which reads its tables). Its
+ * header holds, from +0x10, 17 words: the offset of each table from the start of the file. */
+typedef union BatDat {
+    struct {
+        int unmodeled_00[4];
+        int tableOffset[17]; /* +0x10 */
+    } header;
+    unsigned char bytes[BAT_DAT_BUF_SIZE];
+} BatDat;
+extern BatDat batDat;
 
 struct DataFileRecord {
     int loaded_index;
@@ -83,7 +94,8 @@ void x2_dataBattleSeUpload(void);
 char *x2_dataBattleActionPathGet(int kind, int mode);
 void x2_dataFaceFileLoad(void);
 void x2_dataSlotVoiceUpload(struct DataSlot *slot);
-int x2_dataStatBufGet(void);
+/* The texture transfer set of the stat file (an XglTextureTransSet of main/xgl_packet.h). */
+struct XglTextureTransSet *x2_dataStatBufGet(void);
 void x2_dataStatFileLoad(void);
 /* Streams and effect slots: dataStreamOpen returns the stream record, unitEffectFilesSetup takes an effect key. */
 struct DataStreamEntry *x2_dataStreamOpen(int count, int small_buffer);
@@ -102,7 +114,8 @@ struct DataEntry *x2_dataMotEntryLoad(int table_index, int index, int suffix_ind
 void x2_dataFileInit(void);
 void x2_dataCdArenaOpen(void);
 int x2_dataEntryBlockReset(void);
-int x2_dataFaceHandleGet(void);
+/* The face file's buffer (the actors' rsrc[XAct_Rsrc_SlotTableB]). */
+void *x2_dataFaceHandleGet(void);
 void x2_dataThinkScriptLoad(int index);
 /* The path of the battle sound file of an action code, in dataPathBuf; null when the code has none. */
 struct BattleUnit;

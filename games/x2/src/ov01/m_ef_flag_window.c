@@ -11,6 +11,7 @@
 #include "vu0_macro.h"
 
 #include "main/m_se_obj.h"
+#include "ov01/m_ef_draw.h"
 
 /* The flag window: one status word and one position per history tick, sixteen strips around it. */
 #define FLAG_WINDOW_POINTS 25
@@ -25,73 +26,45 @@
 #define FLAG_WINDOW_END_TICK 0x1D
 #define FLAG_WINDOW_LIFETIME_TICKS 0x37
 
-/* Writes a GIF tag for regCount registers and returns its first data qword. */
-static inline MEfGsQword *OpenTag(MGsPacket *packet, int pre, int prim, int regCount, u64 registers) {
-    MEfGsQword *qword = packet->current;
-
-    qword->gif.tag = 0x8000 | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)regCount << 60);
-    qword->gif.registers = registers;
-    packet->regCount = regCount;
-    return qword + 1;
-}
-
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
-}
-
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
-
-    if (nloop > 0) {
-        size = packet->regCount * nloop + 1;
-        packet->current->nloop |= nloop;
-        packet->current += size;
-        packet->count += size;
-    }
-}
-
 /*
- * The flag-window block at object+0x20. The creator reads the actor pair at +0x0C..+0x34 and the start and target
- * points at +0x60 and +0x70 and builds the path from them; the draw and advance callbacks read the status words,
- * positions and angles. statusWords[0] holds the status word of the current tick and [1..24] its history.
+ * The flag-window block (MSeObj.entry on): the request MSeFire copied in (its link and target are the first and
+ * second actor, linkPart and targetPart their coordinates), from which the creator takes the start and target points
+ * and builds the path; then the state the draw and advance callbacks read: the status words, positions and angles.
+ * statusWords[0] holds the status word of the current tick and [1..24] its history.
  */
 typedef struct FlagWindowBlock FlagWindowBlock;
 
 struct FlagWindowBlock {
-    unsigned char unmodeled_00[0x0C];
-    struct XenoActor *firstActor; /* +0x0C */
-    unsigned int firstCoordinate; /* +0x10 */
-    unsigned char unmodeled_14[0x30 - 0x14];
-    struct XenoActor *secondActor; /* +0x30 */
-    unsigned int secondCoordinate; /* +0x34 */
-    unsigned char unmodeled_38[0x40 - 0x38];
-    MGsPacket packet; /* +0x40 */
-    s16 ticks;        /* +0x54 */
-    unsigned char unmodeled_56[0x60 - 0x56];
-    AlignedVector4 startPoint;           /* +0x60: the start point of the tube */
-    AlignedVector4 targetPoint;          /* +0x70: the target point of the tube */
-    Matrix4 actorMatrix;                 /* +0x80: the first actor's matrix */
-    u16 statusWords[FLAG_WINDOW_POINTS]; /* +0xC0 */
-    unsigned char unmodeled_F2[0x100 - 0xF2];
-    AlignedVector4 positions[FLAG_WINDOW_POINTS]; /* +0x100 */
-    AlignedVector4 angles[FLAG_WINDOW_POINTS];    /* +0x290 */
+    MSeFireEntry entry;
+    MGsPacket packet;
+    s16 ticks;
+    AlignedVector4 startPoint;  /* the start point of the tube */
+    AlignedVector4 targetPoint; /* the target point of the tube */
+    Matrix4 actorMatrix;        /* the first actor's matrix */
+    u16 statusWords[FLAG_WINDOW_POINTS];
+    AlignedVector4 positions[FLAG_WINDOW_POINTS];
+    AlignedVector4 angles[FLAG_WINDOW_POINTS];
 };
 
+/* The effect object: the head of MSeObj (main/m_se_obj.h) with its mode callbacks, then the block. */
 typedef struct FlagWindowHost FlagWindowHost;
 
 struct FlagWindowHost {
-    unsigned char unmodeled_00[0x4];
-    int resourceType;                   /* +0x04 */
-    void (*step)(FlagWindowHost *host); /* +0x08 */
-    unsigned char unmodeled_0C[0x4];
-    void (*draw)(FlagWindowHost *host);    /* +0x10 */
-    void (*advance)(FlagWindowHost *host); /* +0x14 */
-    unsigned char unmodeled_18[0x8];
-    FlagWindowBlock block; /* +0x20 */
+    unsigned short flags; /* MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    int resourceType;                      /* MSeObj.imageMapper */
+    void (*step)(FlagWindowHost *host);    /* MSeObj.modeProc[0] */
+    void (*modeProc1)(FlagWindowHost *host); /* MSeObj.modeProc[1], not set by this effect */
+    void (*draw)(FlagWindowHost *host);    /* MSeObj.modeProc[2] */
+    void (*advance)(FlagWindowHost *host); /* MSeObj.modeProc[3] */
+    unsigned char unmodeled_18[8];
+    FlagWindowBlock block; /* MSeObj.entry */
 };
+
+_Static_assert(offsetof(FlagWindowHost, resourceType) == offsetof(MSeObj, imageMapper), "MSeObj.imageMapper");
+_Static_assert(offsetof(FlagWindowHost, step) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(FlagWindowHost, block) == offsetof(MSeObj, entry), "the block starts at MSeObj.entry");
+_Static_assert(sizeof(FlagWindowHost) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
 
 void x2_MEfSetFlagWindowPhaseFlags(FlagWindowHost *object);
 void x2_MEfDrawFlagWindow(FlagWindowHost *object);
@@ -104,9 +77,9 @@ int x2_MEfCreateFlagWindow(FlagWindowHost *object) {
 
     block = &object->block;
     block->ticks = 0;
-    x2_MEfGetActorCoord(&block->startPoint, block->firstActor, block->firstCoordinate);
-    x2_MEfGetActorCoord(&block->targetPoint, block->secondActor, block->secondCoordinate);
-    x2_MSeGetActorMatrix(&block->actorMatrix, block->firstActor, block->firstCoordinate);
+    x2_MEfGetActorCoord(&block->startPoint, block->entry.link, block->entry.linkPart);
+    x2_MEfGetActorCoord(&block->targetPoint, block->entry.target, block->entry.targetPart);
+    x2_MSeGetActorMatrix(&block->actorMatrix, block->entry.link, block->entry.linkPart);
     memset(block->statusWords, 0, sizeof(block->statusWords));
     memset(block->positions, 0, sizeof(block->positions));
     memset(block->angles, 0, sizeof(block->angles));
@@ -135,18 +108,10 @@ void x2_MEfMakeFlagWindowPath(FlagWindowBlock *block) {
     key1 = &curve->points[0];
     segmentLength = x2_MMathCalcDist(&block->startPoint, &block->targetPoint) * 0.5f;
     x2_MEfHermitePathInit(curve, 4);
-    __asm__ __volatile__("lq $8, 0(%3)\n"
-                         "sq $8, 0(%2)\n"
-                         : "=m"(*key1), "=m"(*key1)
-                         : "r"(key1), "r"(&block->startPoint)
-                         : "$8");
+    QuadwordCopy(key1, &block->startPoint);
     key3 = &curve->points[2];
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)\n"
-                         : "=m"(*key3)
-                         : "r"(key3), "r"(&block->targetPoint)
-                         : "$8");
-    __asm__ __volatile__("sqc2 vf0, 0(%0)\n" : : "r"(&direction) : "memory");
+    QuadwordCopy(key3, &block->targetPoint);
+    Vu0SetOrigin(&direction);
     direction.z = segmentLength;
     key2 = &curve->points[1];
     x2_MMathApplyMatrix(key2, &block->actorMatrix, &direction);
@@ -157,13 +122,8 @@ void x2_MEfMakeFlagWindowPath(FlagWindowBlock *block) {
     Vu0SefScaleVectorXYZNI(&direction, &direction, turnScale);
     Vu0SefAddVectorXYZ(&direction, &nextAngle, &direction);
     x2_MMathRotateMatrixYX(&frame, 0, &direction);
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%1)\n"
-                         :
-                         : "r"(key3), "r"(&frame[0]), "m"(*key3)
-                         : "memory");
-    __asm__ __volatile__("sqc2 vf0, 0(%0)\n" : : "r"(&direction) : "memory");
+    Vu0MMathSetTranslation(frame, key3);
+    Vu0SetOrigin(&direction);
     direction.z = segmentLength;
     x2_MMathApplyMatrix(&curve->points[3], &frame, &direction);
 }
@@ -191,12 +151,7 @@ void x2_MEfFillFlagWindowSamples(FlagWindowBlock *block) {
         x2_MMathCalcHermiteKeyPrm(curve, segment);
         parameter = step * 0.125f;
         x2_MMathCalcHermiteKey(&sample, curve, segment, parameter);
-        __asm__ __volatile__("lq $8, 0(%4)\n"
-                             "sq $8, 0(%5)\n"
-                             : "=m"(block->positions[index].w), "=m"(block->positions[index].w),
-                               "=m"(block->positions[index].w), "=m"(block->positions[index].w)
-                             : "r"(&sample), "r"(&block->positions[index])
-                             : "$8");
+        QuadwordCopy(&block->positions[index], &sample);
         index++;
     } while (index < FLAG_WINDOW_POINTS);
     for (index = 0; index < 24; index++) {
@@ -225,17 +180,38 @@ void x2_MEfSetFlagWindowPhaseFlags(FlagWindowHost *object) {
     }
 }
 
-/* Copies a point into a matrix row and sets its w to 1 (lqc2, vmove, sqc2; as m_ef_sway.c). */
-#define Vu0MMathCopyPointDst(destination, source)                                                                      \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"                                                                           \
-                         "vmove.w vf1, vf0\n"                                                                          \
-                         "sqc2 vf1, %0\n"                                                                              \
-                         : "=m"(*(Vector4 *)(destination))                                                             \
-                         : "r"(source)                                                                                 \
-                         : "memory")
+/* The drawing of the flag window (m_ef_draw.h). */
+static MEfDraw mefFlagWindowDraw;
 
 /*
- * Draw callback: writes the GS state, then sixteen line strips around the
+ * The state of the flag window: no alpha test, depth test greater or equal, no depth write, additive blending by the
+ * source alpha ((Cs - 0) * As + Cd), the original's TEST_1 0x5000C, ZBUF_1 0x131000000 and ALPHA_1 0x48.
+ */
+static void FlagWindowEmitSetup(void) {
+    mefDrawSetup(&mefFlagWindowDraw, MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
+}
+
+/* Opens one strip: a Gouraud-shaded, blended line strip (the original's PRIM 0x4A). */
+static void FlagWindowEmitStripOpen(void) {
+    mefDrawOpen(&mefFlagWindowDraw, X2_DRAW_LINE_STRIP, 1);
+}
+
+/*
+ * Adds a point to the strip: vertex, the point MMathRotTransPersClip projected, in colour. A point with the ADC mark
+ * 0x8000 in its last word closes no segment.
+ */
+static void FlagWindowEmitStripPoint(const MEfGsColor *colour, const MEfGsVertex *vertex) {
+    mefDrawAdd(&mefFlagWindowDraw, vertex, colour->rgba);
+}
+
+/* Draws the strip of pointCount points; a strip without point draws nothing. */
+static void FlagWindowEmitStripClose(int pointCount) {
+    (void)pointCount;
+    mefDrawClose(&mefFlagWindowDraw);
+}
+
+/*
+ * Draw callback: sets the drawing state, then draws sixteen line strips around the
  * window. Each strip takes the 25 history points whose status word is set,
  * rotated by the strip angle and pushed out by a cosine of their age.
  */
@@ -246,13 +222,9 @@ void x2_MEfDrawFlagWindow(FlagWindowHost *object) {
     Vector4 worldPoint;
     MEfGsVertex vertex;
     AlignedVector4 localOffset;
-    /* The strip colour: dark red, opaque. */
-    static const Quadword stripColor = 0x000000FF000000000000000000000040;
-    MEfGsVertex rgbaq;
+    MEfGsColor rgbaq;
     Vector4 cosine;
     AlignedVector4 *pointAngle;
-    MEfGsQword *header;
-    MEfGsQword *qword;
     struct XglCamera *camera;
     Matrix4 *cameraMatrix;
     int statusWord;
@@ -271,24 +243,17 @@ void x2_MEfDrawFlagWindow(FlagWindowHost *object) {
     camera = x2_MEfCamParams.camera;
     cameraMatrix = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
+    FlagWindowEmitSetup();
 
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    qword = header + 1;
-    SetRegister(qword, MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(packet, 3);
-
-    __asm__ __volatile__("sqc2 $vf0, 0(%2)\n"
-                         : "=m"(localOffset), "=m"(localOffset.w)
-                         : "r"(&localOffset), "r"(&localOffset));
-    rgbaq.whole = stripColor;
+    Vu0SetOrigin(&localOffset);
+    /* The strip colour: dark red, opaque. */
+    rgbaq.rgba[0] = 0x40;
+    rgbaq.rgba[1] = 0x00;
+    rgbaq.rgba[2] = 0x00;
+    rgbaq.rgba[3] = 0xFF;
 
     for (stripIndex = 0; stripIndex < FLAG_WINDOW_STRIPS; stripIndex++) {
-        qword = OpenTag(&block->packet, 1, 0x4A, 2, 0x51);
+        FlagWindowEmitStripOpen();
         phase = (float)block->ticks * -0.10471976f;
         stripAngle = (float)stripIndex * 0.39269906f + phase;
         pointCount = 0;
@@ -307,7 +272,7 @@ void x2_MEfDrawFlagWindow(FlagWindowHost *object) {
             pointAngle = &block->angles[historyIndex];
             pointAngle->z = stripAngle;
             x2_MMathRotateMatrixYXZ(&pointFrame, 0, pointAngle);
-            Vu0MMathCopyPointDst(pointFrame[3], &block->positions[historyIndex]);
+            Vu0MMathSetTranslation(pointFrame, &block->positions[historyIndex]);
             x2_MMathApplyMatrix(&worldPoint, &pointFrame, &localOffset);
             clipResult = x2_MMathRotTransPersClip(&vertex.vector, camera, cameraMatrix, &worldPoint);
             pointCount++;
@@ -317,11 +282,9 @@ void x2_MEfDrawFlagWindow(FlagWindowHost *object) {
                 hiddenRun--;
                 vertex.words[3] = 0x8000;
             }
-            qword[0].whole = rgbaq.whole;
-            qword[1].whole = vertex.whole;
-            qword += 2;
+            FlagWindowEmitStripPoint(&rgbaq, &vertex);
         }
-        CloseTag(&block->packet, pointCount);
+        FlagWindowEmitStripClose(pointCount);
     }
     x2_MGsGPTerm(&block->packet);
 }

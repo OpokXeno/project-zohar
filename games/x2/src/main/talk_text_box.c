@@ -9,7 +9,7 @@
 int x2_talkGetBoxLayoutX(MsgSlot *box) {
     MsgSlotTimecode *body;
 
-    body = &box->u.timecode; /* the original keeps the body address (slot + 0x28) in a register */
+    body = &box->u.timecode;
     return x2_talkBoxContentX(box) + body->cursor_x;
 }
 
@@ -34,7 +34,7 @@ void x2_talkDrawTextBox(MsgSlot *box) {
         buffer[TALK_NAME_BUFFER_WORDS]; /* word buffer because drawShadowedText takes unsigned int *; filled bytewise */
     int row_y;
 
-    body = &box->u.text; /* the original keeps the body address (slot + 0x28) in a register */
+    body = &box->u.text;
     if (body->start != 0) {
         if (body->speaker_name != 0) {
             x2_talkCopySpeakerName((unsigned char *)buffer, box);

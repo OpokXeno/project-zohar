@@ -1,19 +1,16 @@
 #include "common.h"
+#include "x2_host.h"
 #include "shared.h"
 #include "main/srs.h"
 #include "main/sv_get_image_item.h"
 #include "main/xgl_cd.h"
 #include "main/srs_file.h"
 
-extern u8 *buffer;
-
-extern int _nRead;
-
 #define SRS_PATH_LENGTH 256 /* resolved file path and view path */
 
 #define SRS_USB_PREFIX_LENGTH 5 /* "usb0:" */
 
-/* sceOpen flags and sceLseek origins used by the host loader. */
+/* x2_host_open flags and x2_host_lseek origins used by the host loader. */
 #define SRS_OPEN_RDONLY 1
 
 #define SRS_SEEK_SET 0
@@ -32,10 +29,6 @@ extern int _nRead;
 #define SRS_MAPPER_HEIGHT_CF_IMAGE 3500
 #define SRS_MAPPER_HEIGHT_EFFECT 3600
 
-extern int sceOpen(const char *path, int flags, ...);
-extern int sceLseek(int descriptor, int offset, int whence);
-extern int sceRead(int descriptor, void *buffer, int bytes);
-extern int sceClose(int descriptor);
 extern int srsUsbLoadFile(const char *path, void *buffer);
 extern char x2_srsViewPath[SRS_PATH_LENGTH];
 

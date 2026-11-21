@@ -11,11 +11,13 @@ typedef struct SefScriptRecord {
 
 /* Functions of src/main/sc_get.c that other files call. */
 
-/* scGetKeyRecord(int key, int *offset_out, int index) and scGetKeyRecordFirst(int key, int *offset_out) return the
- * SefScriptRecord * of a key and store its offset; they are not declared here because sef.c calls them in the word form
- * (see there). */
+/* scGetKeyRecord and scGetKeyRecordFirst return the SefScriptRecord of a key (0 when there is none) and store its
+ * offset in halfwords. */
+SefScriptRecord *x2_scGetKeyRecord(int key, int *offset_out, int index);
+SefScriptRecord *x2_scGetKeyRecordFirst(int key, int *offset_out);
 void x2_sefAdvanceGroupKey(void);
-int x2_scGetImmAdrImmIdx2(int base, unsigned short *table, int index);
+/* The address base + table[index] * 2 (in bytes), or 0 for an absent entry. */
+void *x2_scGetImmAdrImmIdx2(const void *base, unsigned short *table, int index);
 short x2_scGetImmNumIdx(short *table, int index);
 int x2_scOfsToAdr(int offset);
 

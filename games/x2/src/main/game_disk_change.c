@@ -7,23 +7,23 @@
 #include "main/xgl_font.h"
 #include "main/se_bank_load.h"
 #include "main/pad.h"
-#include "gs.h"
 #include "main/game_data.h"
 #include "main/game_over.h"
 #include "main/xgl_jpeg.h"
 #include "main/game_disk_change.h"
 #include "main/fade_ctrl.h"
 #include "main/xgl_flags.h"
-#include "main/xgl_packet.h"
 #include "main/res_get_path.h"
+#include "x2_text.h"
 
-/* Fixed EE RAM framebuffer that GameDiskChange decodes into for a request of 0x10 and up. */
-#define IMAGE_FRAME_BUFFER ((u8 *)0x01000000)
-/* EE RAM buffers of the synopsis screen: the panel archive, the compressed
- * background image and the decoded background. */
-#define SYNOPSIS_ARCHIVE ((u32 *)0x01E00000) /* lui 0x1E0 */
-#define SYNOPSIS_IMAGE_BUFFER ((u8 *)0x01D00000)
-#define SYNOPSIS_FRAME_BUFFER ((u8 *)0x01C00000)
+/* The image buffers lie at fixed places in the resource area (in the original at 0x01000000, 0x01E00000,
+ * 0x01D00000 and 0x01C00000): the framebuffer GameDiskChange decodes into for a request of 0x10 and up, and the
+ * buffers of the synopsis screen: the panel archive, the compressed background image and the decoded background.
+ * They overwrite whatever resources the area held, as in the original. */
+#define IMAGE_FRAME_BUFFER ((u8 *)x2_GameResourceArea())
+#define SYNOPSIS_ARCHIVE ((u32 *)((u8 *)x2_GameResourceArea() + 0xE00000))
+#define SYNOPSIS_IMAGE_BUFFER ((u8 *)x2_GameResourceArea() + 0xD00000)
+#define SYNOPSIS_FRAME_BUFFER ((u8 *)x2_GameResourceArea() + 0xC00000)
 /* The 8-bit story progress flag (GameSynopsis asks for disc 2 from 0x4C on). */
 #define STORY_PROGRESS_FLAG 0x191
 /* Intermission and GameDiskChange load their image file this far past
@@ -40,8 +40,8 @@
 
 typedef struct GameSynopsisPanelSet {
     void *framebuffer;
-    GameSynopsisPanel outgoing; /* +0x04: archive image 0, shown first, fades out */
-    GameSynopsisPanel incoming; /* +0x14: archive image 1, fades in */
+    GameSynopsisPanel outgoing; /* archive image 0, shown first, fades out */
+    GameSynopsisPanel incoming; /* archive image 1, fades in */
 } GameSynopsisPanelSet;
 extern const char x2_gameDiskChangeLogFormat[];
 extern const char x2_gameDiskChangeImagePath[];
@@ -63,6 +63,12 @@ extern const char x2_gameSynopsisArchivePath[];
 extern char x2_gameSynopsisImagePath[];
 
 static GameSynopsisPanelSet GameSynopsisPanels;
+
+/* Draws the picture kept by GameCopyFrame back over the whole picture, as the original's xglRenderDrawFlipPk on the
+ * current packet did: with nothing drawn since the depth clear, the frame shows the kept picture under the synopsis. */
+static void gameSynopsisEmitFlip(void) {
+    x2_xglRenderDrawFlipPk(0);
+}
 const char x2_gameDiskChangeLogFormat[24] = "GameDiskChange:%d\n";
 const char x2_gameDiskChangeImagePath[24] = "yajima\\diskchg.jpg";
 const char x2_gameSynopsisArchivePath[24] = "yajima\\synopsis.bin";
@@ -102,17 +108,14 @@ int x2_GameDiskChange(int request) {
     int checked;
 
     disc = request & 0xF;
-    /* The original shifts before it rejects the disc number (sllv ahead of
-     * the printf call); the mask of a rejected disc is never used. */
-    disc_mask = 1 << (disc - 1);
+    /* The mask of a rejected disc is never used. */
+    disc_mask = (int)(1u << ((disc - 1) & 31)); /* the shift count is taken modulo 32, as the original's shift does */
     printf(x2_gameDiskChangeLogFormat, disc);
     if (disc < 1 || disc > 2) {
         return -1;
     }
 
-    /* A block left with break once the requested disc is in the drive. The
-     * original's control flow needs the do-while: written as an if block
-     * around the prompt, GCC lays the prompt out in a different order. */
+    /* A block left with break once the requested disc is in the drive. */
     do {
         fade = x2_xglRenderGlobalFadeGet();
         x2_xglRenderGlobalFadeSetPacked(0);
@@ -179,9 +182,8 @@ int x2_GameDiskChange(int request) {
  * unpacks the synopsis panel archive and decodes the background image of
  * the current chapter, then draws the first frames. */
 void x2_GameSynopsis(void) {
-    u32 data;
-    u32 *end;
-    u32 *entry;
+    u32 *archive;
+    u8 *data;
 
     if (x2_gameWork.nextMap == MAP_ID_DEBUG_START) {
         return;
@@ -196,20 +198,17 @@ void x2_GameSynopsis(void) {
     x2_xglCdReadFile(x2_gameSynopsisArchivePath, SYNOPSIS_ARCHIVE, 0, CD_NOTIFY_DUMMY);
 
     /* The same archive layout as Intermission's: a header size, then
-     * offsets relative to the 64-byte aligned end of the header (data
-     * holds the header size first, then the data address). */
-    entry = SYNOPSIS_ARCHIVE;
-    data = *entry;
-    end = (u32 *)((u8 *)entry + data);
-    data = (u32)entry + ((data + 63) & ~63);
-    *entry = data;
-    while (++entry < end) {
-        *entry += data;
-    }
+     * offsets relative to the 64-byte aligned end of the header. The
+     * original rewrote the words in place into addresses (word 0 into the
+     * data address itself); the 32-bit words cannot hold host addresses,
+     * so the two images are located from the offsets instead: image 0 at
+     * the data address, image 1 at the data address plus word 1. */
+    archive = SYNOPSIS_ARCHIVE;
+    data = (u8 *)archive + ((archive[0] + 63) & ~63);
 
     /* Each panel image follows a 0x50-byte header. */
-    GameSynopsisPanels.outgoing.image = (u8 *)SYNOPSIS_ARCHIVE[0] + 0x50;
-    GameSynopsisPanels.incoming.image = (u8 *)SYNOPSIS_ARCHIVE[1] + 0x50;
+    GameSynopsisPanels.outgoing.image = data + 0x50;
+    GameSynopsisPanels.incoming.image = data + archive[1] + 0x50;
     GameSynopsisPanels.outgoing.width = 0x200;
     GameSynopsisPanels.outgoing.height = 0x40;
     GameSynopsisPanels.outgoing.qwc = 0x2000;
@@ -252,7 +251,7 @@ void x2_GameSynopsis(void) {
         x2_xglCdReadFile(x2_gameSynopsisImagePath, SYNOPSIS_IMAGE_BUFFER, 0, CD_NOTIFY_DUMMY);
         x2_xglJpegDecode(&jpeg);
     }
-    x2_xglRenderDrawFlipPk(x2_xglPacketGetCurrent());
+    gameSynopsisEmitFlip();
     x2_fadeReset();
     x2_fadeClear();
     x2_xglSleep();
@@ -310,14 +309,23 @@ int x2_GameSynopsisCrossfadeWait(void) {
     }
 }
 
-u8 x2_gameDiskInsertText[48] = "Please insert DISC 2 of\nXenosaga Episode II.";
+u8 x2_gameDiskInsertText[48] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_INSERT_TEXT);
 
-u8 x2_gameDiskIncorrectText[64] = "Incorrect disc.\n\nPlease insert DISC 2 of\nXenosaga Episode II.";
+u8 x2_gameDiskIncorrectText[64] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_INCORRECT_TEXT);
 
-u8 x2_gameDiskMissingText[80] = "There is no disc inserted.\n\nPlease insert DISC 2 of\nXenosaga Episode II.";
+u8 x2_gameDiskMissingText[80] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_MISSING_TEXT);
 
-u8 x2_gameDiskCheckingText[24] = "Checking disc...";
+u8 x2_gameDiskCheckingText[24] = X2_TEXT_ARRAY(X2_TEXT_MAIN_GAME_DISK_CHECKING_TEXT);
 
 char *x2_gameDiskStatusTexts[4] = {x2_gameDiskCheckingText, x2_gameDiskInsertText, x2_gameDiskIncorrectText, x2_gameDiskMissingText};
 
 char x2_gameSynopsisImagePath[24] = "yajima\\synopsis\\00.jpg";
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_gameDiskInsertText, X2_TEXT_MAIN_GAME_DISK_INSERT_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_gameDiskIncorrectText, X2_TEXT_MAIN_GAME_DISK_INCORRECT_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_gameDiskMissingText, X2_TEXT_MAIN_GAME_DISK_MISSING_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_gameDiskCheckingText, X2_TEXT_MAIN_GAME_DISK_CHECKING_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

@@ -71,5 +71,25 @@ void x2_xglStudioDisableCameraUpdate(void);
 void x2_xglStudioEnableCameraUpdate(void);
 void x2_xglStudioMainCameraMove(void);
 void x2_xglStudioSetup(void);
+/* PORT: keeps the active camera of each studio as the draws of the map objects see it, and
+ * exchanges the kept cameras with the active ones (a second call gives them back), for the draw
+ * runs between two logic frames. */
+void x2_xglStudioDrawnCamerasKeep(void);
+void x2_xglStudioDrawnCamerasSwap(void);
+/* PORT: the cameras of the pictures between two logic frames (xgl_studio.c). x2_xglCameraMove
+ * tells the studio the pose that a camera's view was made from. At the end of each logic frame of
+ * a loop that advances by pieces the active cameras' poses are kept (logic: the number of the
+ * logic frame). The picture of a frame shows each camera at the part r of its move in the logic
+ * frame, and the render step gives the logic frame's cameras back after it. The audit compares,
+ * at the start of the next logic frame, the camera shown at the part reached then with the logic
+ * frame's camera (X2_STEP_POSE). */
+void x2_xglStudioCameraMoved(const struct XglCamera *camera);
+void x2_xglStudioStepKeep(unsigned long long logic);
+void x2_xglStudioStepShow(float r);
+/* 1 when a camera's move from `from` to `to` (place x, y, z, turn x, y, z, field of view) is a cut
+ * after its move from `before` to `from`, by the rule of x2_xglStudioStepKeep. */
+int x2_xglStudioStepCuts(const float before[7], const float from[7], const float to[7]);
+void x2_xglStudioStepRestore(void);
+void x2_xglStudioStepAudit(unsigned long long logic, float reached);
 
 #endif /* INCLUDE_MAIN_XGL_STUDIO_H */

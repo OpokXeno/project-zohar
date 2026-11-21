@@ -16,11 +16,15 @@
 #include "main/xgl_vector_ops.h"
 #include "main/xgl_studio.h"
 #include "main/game_data.h"
-#include "main/xgl_packet.h"
 #include "main/gr_screen.h"
+#include "main/gs_queue.h"
+#include "x2_draw.h"
+#include "x2_frame.h"
 
-/* Sets up the frame context of the next draw: the display frame and the texture page in the setup packet, * then the
- * clamp, the texture, the alpha blend and the test state, and sends the queued registers. */
+/* The mode hook of gifState.h is slot 10 of the final packet callbacks of x2_sRender (+0x4C in the original). */
+#undef gifStateModeHook
+#define gifStateModeHook (x2_sRender.gif_mode_callback)
+
 void x2_gifStateSetupContext(XglPacket *packet, signed char alphaFix);
 extern int x2_gifStateOriginX;
 extern int x2_gifStateOriginY;
@@ -36,86 +40,325 @@ typedef union GifStateQword {
     u32 word[4];
 } GifStateQword;
 
-/* The setup packet: 15 quadwords (60 words) sent as one transfer; its qwords 6 and 7 get the frame and the
- * texture of the page each call. */
-extern GifStateQword x2_gifStateSetupPacket[15];
+/*
+ * The vertex list the effects build before they hand it to the draw: as many words as the original's 16 KB staging
+ * area holds after its leading tag quadword. Two vertex layouts are used, both in the drawing units of the original:
+ * - GIF_COLOR_VERTEX_WORDS (12 words): r, g, b, a (0x80 is full intensity); u, v in 1/16 texel and two unused words;
+ *   x, y in 1/16 pixel measured from the drawing origin (gifStateOriginX, gifStateOriginY) less 8 and 9 (the pixel
+ *   centre bias), z, and one unused word.
+ * - GIF_UV_VERTEX_WORDS (8 words): the u, v and x, y, z words of the same layout, without the colour.
+ */
+#define GIF_STATE_VERTEX_WORDS ((0x4000 - 0x10) / sizeof(u32))
+#define GIF_COLOR_VERTEX_WORDS 12
+#define GIF_UV_VERTEX_WORDS 8
+static u32 gifStateVertexWords[GIF_STATE_VERTEX_WORDS];
 
-#define GIF_SETUP_PACKET_WORDS 60
+/*
+ * Drawing of the effects. The original sent each step below to the graphics chip; here each draws at once into the
+ * frame being built. The pages are those of x2_sRender (the page the frame is drawn into, the other picture buffer,
+ * the work page and the scratch page at the start of texture memory, each 512 pixels wide); gs_queue.c's x2_gsPage
+ * functions stand for them with captures of the picture, and a page read as a texture is sampled as a 512 x 448
+ * picture. Positions in the vertex lists are the original's (sixteenths of a pixel with the drawing origin added and
+ * the pixel centre bias taken away); the corners the sprites are given are plain pixels of the page. Every draw
+ * covers the whole of a wider picture (ZR_ANCHOR_FILL), as the captures do.
+ */
 
-/* Sets up the frame context of the next draw: the display frame and the texture page in the setup packet,
- * then the clamp, the texture, the alpha blend and the test state, and sends the queued registers. */
+/* Vertices of one list at most: as many as the staging area holds in the smaller layout. */
+#define GIF_DRAW_VERTEX_MAX ((int)(GIF_STATE_VERTEX_WORDS / GIF_UV_VERTEX_WORDS))
+static Zr2dVertex gifDrawVertices[GIF_DRAW_VERTEX_MAX];
+
+/* The state of the draws that follow, as the last state step set it. */
+static struct {
+    int target;       /* X2_GS_PAGE_ */
+    int texture;      /* X2_GS_PAGE_, -1 for none */
+    int textureAlpha; /* the texel alpha takes part */
+    int linear;
+    int blend;        /* ZR_BLEND_ */
+    int fixedAlpha;
+    int alphaTest;    /* ZR_ATEST_ */
+    int alphaRef;
+    int depthTest;    /* ZR_DEPTH_ */
+    int depthWrite;
+    int colorMask;    /* ZR_WRITE_ */
+    int maskWrite;    /* ZR_MASK_ */
+} gifDraw;
+
+/* Whether the glow blur has a picture to spread in this frame (gif_blur_emit_add_page). */
+static int gifBlurActive;
+
+static int gif_page(unsigned int base) {
+    return x2_gsPageOfBase(base);
+}
+
+/* The state of gifDraw with its target made current. Returns 0 when it cannot be drawn. */
+static int gif_draw_state(ZrState *state) {
+    int slot = -1;
+
+    if (!x2_gsPageTarget(gifDraw.target)) {
+        return 0;
+    }
+    if (gifDraw.texture >= 0) {
+        slot = x2_gsPageTexture(gifDraw.texture);
+        if (slot < 0) {
+            return 0;
+        }
+    }
+    x2_gsPageState(state, slot, gifDraw.textureAlpha, gifDraw.linear);
+    state->blend = (uint8_t)gifDraw.blend;
+    state->fixed_alpha = (uint8_t)gifDraw.fixedAlpha;
+    state->alpha_test = (uint8_t)gifDraw.alphaTest;
+    state->alpha_ref = (uint8_t)gifDraw.alphaRef;
+    state->alpha_fail = ZR_AFAIL_KEEP;
+    state->depth_test = (uint8_t)gifDraw.depthTest;
+    state->depth_write = (uint8_t)gifDraw.depthWrite;
+    state->color_mask = (uint8_t)gifDraw.colorMask;
+    state->mask_write = (uint8_t)gifDraw.maskWrite;
+    return 1;
+}
+
+/* The values of a step: target and texture page, no tests, no blend, nothing masked. */
+static void gif_draw_values(int target, int texture, int textureAlpha, int linear) {
+    gifDraw.target = target;
+    gifDraw.texture = texture;
+    gifDraw.textureAlpha = textureAlpha;
+    gifDraw.linear = linear;
+    gifDraw.blend = ZR_BLEND_NONE;
+    gifDraw.fixedAlpha = 0x80;
+    gifDraw.alphaTest = ZR_ATEST_ALWAYS;
+    gifDraw.alphaRef = 0;
+    gifDraw.depthTest = ZR_DEPTH_ALWAYS;
+    gifDraw.depthWrite = 0;
+    gifDraw.colorMask = ZR_WRITE_ALL;
+    gifDraw.maskWrite = ZR_MASK_KEEP;
+}
+
+/* The blend of the effects by their alpha type: 1 adds (Cs - 0) * A + Cd, 2 subtracts (0 - Cs) * A + Cd, any other
+ * value blends (Cs - Cd) * A + Cd; A is the source alpha or the fixed alpha. */
+static int gif_blend_of_type(int alphaType, int sourceAlpha) {
+    switch (alphaType) {
+    case 1: return sourceAlpha ? ZR_BLEND_ADD : ZR_BLEND_FIXED_ADD;
+    case 2: return sourceAlpha ? ZR_BLEND_SUBTRACT : ZR_BLEND_FIXED_SUBTRACT;
+    default: return sourceAlpha ? ZR_BLEND_NORMAL : ZR_BLEND_FIXED;
+    }
+}
+
+/* One sprite in the state of gifDraw: corners in pixels of the page, texels in pixels of the texture page. The corners
+ * are placed as the original placed them, half a pixel up and to the left (less 8 and 9 sixteenths): the pixels sample
+ * the texture at the middle of their texels, so a copy at the same size takes each texel as it is and a reduced or
+ * enlarged copy stays centred on its source. */
+static void gif_draw_sprite(int x0, int y0, int x1, int y1, int u0, int v0, int u1, int v1, u32 z, u32 rgba) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+
+    if (frame == 0 || !gif_draw_state(&state)) {
+        return;
+    }
+    zr_2d_set_state(frame, &state);
+    x2_gsPageVertex(&corners[0], (x0 << 4) - 8, (y0 << 4) - 9, z, rgba, u0 << 4, v0 << 4);
+    x2_gsPageVertex(&corners[1], (x1 << 4) - 8, (y1 << 4) - 9, z, rgba, u1 << 4, v1 << 4);
+    zr_2d_sprite(frame, corners);
+}
+
+/* The vertices of a list in one of the two layouts as vertices of the render services. */
+static int gif_draw_convert(const u32 *vertices, int count, int colored) {
+    int i;
+
+    if (count > GIF_DRAW_VERTEX_MAX) {
+        count = GIF_DRAW_VERTEX_MAX;
+    }
+    for (i = 0; i < count; i++) {
+        if (colored) {
+            const u32 *word = vertices + i * GIF_COLOR_VERTEX_WORDS;
+            u32 rgba = (word[0] & 0xFF) | ((word[1] & 0xFF) << 8) | ((word[2] & 0xFF) << 16) | ((word[3] & 0xFF) << 24);
+
+            x2_gsPageVertex(&gifDrawVertices[i], X2_DRAW_X(word[8]), X2_DRAW_Y(word[9]), word[10], rgba, (int)word[4],
+                            (int)word[5]);
+        } else {
+            const u32 *word = vertices + i * GIF_UV_VERTEX_WORDS;
+
+            /* The colour last set: 0x80808080 of the setup copy. */
+            x2_gsPageVertex(&gifDrawVertices[i], X2_DRAW_X(word[4]), X2_DRAW_Y(word[5]), word[6], 0x80808080u,
+                            (int)word[0], (int)word[1]);
+        }
+    }
+    return count;
+}
+
+/* Draws a list as a strip (kind 0), a fan (1) or separate triangles (2) in the state of gifDraw. */
+static void gif_draw_list(const u32 *vertices, int count, int colored, int kind) {
+    ZrFrame *frame = x2_frame_current();
+    ZrState state;
+
+    if (frame == 0 || count < 3 || !gif_draw_state(&state)) {
+        return;
+    }
+    count = gif_draw_convert(vertices, count, colored);
+    zr_2d_set_state(frame, &state);
+    switch (kind) {
+    case 0: zr_2d_strip(frame, gifDrawVertices, count); break;
+    case 1: zr_2d_fan(frame, gifDrawVertices, count); break;
+    default: zr_2d_triangles(frame, gifDrawVertices, count - count % 3); break;
+    }
+}
+
+/* Copies the source page whole into the work page (the original's opaque sprite of the whole page). */
+static void gif_state_emit_setup_copy(unsigned int sourcePage, unsigned int workPage) {
+    x2_gsPageCopy(gif_page(sourcePage), gif_page(workPage));
+}
+
+/* The state of the effect that follows: drawn into the frame's page with the work page as its texture (colour only,
+ * the vertex alpha), bilinear sampling, the depth test "greater or equal" without depth write, the mask set on the
+ * pixels drawn (the original's forced top alpha bit), and the blend of alphaType with the source alpha when
+ * sourceAlpha is set (the ring effect) and the fixed alpha fixedAlpha otherwise. */
+static void gif_state_emit_effect_context(unsigned int displayPage, unsigned int workPage, int alphaType,
+                                          int sourceAlpha, u8 fixedAlpha) {
+    gif_draw_values(gif_page(displayPage), gif_page(workPage), 0, 1);
+    gifDraw.blend = gif_blend_of_type(alphaType, sourceAlpha);
+    gifDraw.fixedAlpha = fixedAlpha;
+    gifDraw.depthTest = ZR_DEPTH_GEQUAL;
+    gifDraw.maskWrite = ZR_MASK_SET;
+}
+
+/* A textured, Gouraud shaded triangle strip of count vertices with their own colours, in the effect's state. */
+static void gif_state_emit_color_uv_strip(const u32 *vertices, int count) {
+    gif_draw_list(vertices, count, 1, 0);
+}
+
+/* A textured triangle fan of count vertices in the colour 0x80808080, in the effect's state. */
+static void gif_state_emit_uv_fan(const u32 *vertices, int count) {
+    gif_draw_list(vertices, count, 0, 1);
+}
+
+/* A textured triangle strip of count vertices in the colour 0x80808080, in the effect's state. */
+static void gif_state_emit_uv_strip(const u32 *vertices, int count) {
+    gif_draw_list(vertices, count, 0, 0);
+}
+
+/* The corner of width x height pixels of the work page copied into the scratch page, colour only, without blending
+ * or tests, in the colour 0x7F7F7F7F. */
+static void gif_state_emit_copy_work_to_texture(unsigned int texturePage, unsigned int workPage, int width,
+                                                int height) {
+    gif_draw_values(gif_page(texturePage), gif_page(workPage), 1, 1);
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, width, height, 0, 0, width, height, 0, 0x7F7F7F7Fu);
+}
+
+/* One copy of the reduced picture in the scratch page (width x height texels) added into the work page over
+ * 256 x 224 pixels at (offsetX, offsetY): (Cs - 0) * alpha + Cd with the fixed alpha, colour only, bilinear, without
+ * tests. Nothing while the blur has no picture to spread. */
+static void gif_state_emit_blur_quad(unsigned int workPage, unsigned int texturePage, unsigned int width,
+                                     unsigned int height, int offsetX, int offsetY, int alpha) {
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(workPage), gif_page(texturePage), 1, 1);
+    gifDraw.blend = ZR_BLEND_FIXED_ADD;
+    gifDraw.fixedAlpha = alpha;
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(offsetX, offsetY, offsetX + 256, offsetY + 224, 0, 0, (int)width, (int)height, 0, 0x7F7F7F7Fu);
+}
+
+/*
+ * The first step of the glow blur: the source page (the work page, into which the model library drew the glowing
+ * parts after clearing it) added over the frame's page, (Cs - 0) * alpha + Cd, colour only, bilinear, without tests.
+ * The model library of this port does not draw into the work page yet: while nothing has drawn into it in this frame
+ * it holds an older picture and not the glowing parts, and the blur, which only spreads what the work page holds,
+ * draws nothing.
+ */
+static void gif_blur_emit_add_page(unsigned int framePage, unsigned int sourcePage, int alpha) {
+    gifBlurActive = x2_gsPageDrawnThisFrame(gif_page(sourcePage));
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(framePage), gif_page(sourcePage), 1, 1);
+    gifDraw.blend = ZR_BLEND_FIXED_ADD;
+    gifDraw.fixedAlpha = alpha;
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0x7F7F7F7Fu);
+}
+
+/* The work page reduced into width x height pixels of the scratch page, colour only, without blending. */
+static void gif_blur_emit_shrink_work(unsigned int texturePage, unsigned int workPage, int width, int height) {
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(texturePage), gif_page(workPage), 1, 1);
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, width, height, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0x7F7F7F7Fu);
+}
+
+/* The corner of width x height pixels of the work page cleared to black, colour only. */
+static void gif_blur_emit_clear_work(unsigned int workPage, unsigned int texturePage, int alpha, int width,
+                                     int height) {
+    (void)texturePage;
+    (void)alpha;
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(workPage), -1, 0, 1);
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, width, height, 0, 0, 0, 0, 0, 0);
+}
+
+/* The corner of width x height pixels of the scratch page cleared to black, colour only. */
+static void gif_blur_emit_clear_texture(unsigned int texturePage, int width, int height) {
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(texturePage), -1, 0, 1);
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, width, height, 0, 0, 0, 0, 0, 0);
+}
+
+/* The 256 x 224 corner of the work page reduced into width x height pixels of the scratch page, colour only, without
+ * blending. (The blend the original set after it for the sprites that follow is set by each of them.) */
+static void gif_blur_emit_shrink_level(unsigned int texturePage, unsigned int workPage, int width, int height,
+                                       int nextAlpha) {
+    (void)nextAlpha;
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(texturePage), gif_page(workPage), 1, 1);
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, width, height, 0, 0, 256, 224, 0, 0x7F7F7F7Fu);
+}
+
+/* The last step of the glow blur: the 256 x 224 corner of the work page enlarged over the frame's page and added,
+ * (Cs - 0) * 0x7F + Cd, colour only, bilinear, without tests. */
+static void gif_blur_emit_add_to_display(unsigned int displayPage, unsigned int workPage) {
+    if (!gifBlurActive) {
+        return;
+    }
+    gif_draw_values(gif_page(displayPage), gif_page(workPage), 1, 1);
+    gifDraw.blend = ZR_BLEND_FIXED_ADD;
+    gifDraw.fixedAlpha = 0x7F;
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0, 256, 224, 0, 0x7F7F7F7Fu);
+    x2_gsPageDone();
+}
+
+/* Sets up the frame context of the next draw: the source page selected by gifStatus.fbp is copied into the work
+ * page, then the blend, clamp, texture and test state of the effect is set with the work page as its texture. */
 void x2_gifStateSetupContext(XglPacket *packet, signed char alphaFix) {
-    unsigned int page;
+    unsigned int sourcePage;
 
-    x2_gifStateSetupPacket[6].pair[0] = GS_SET_FRAME(x2_sRender.vram.work_buffer_base, 8, GS_PSMCT32, 0);
     switch (x2_gifStatus.fbp) {
-    case 0:
-        x2_gifStateSetupPacket[7].pair[0] =
-            GS_SET_TEX0(x2_sRender.display_buffer_base << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0);
-        break;
     case 1:
-        x2_gifStateSetupPacket[7].pair[0] =
-            GS_SET_TEX0(x2_sRender.draw_buffer_base << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0);
+        sourcePage = x2_sRender.draw_buffer_base;
         break;
+    case 0:
     default:
-        x2_gifStateSetupPacket[7].pair[0] =
-            GS_SET_TEX0(x2_sRender.display_buffer_base << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0);
+        sourcePage = x2_sRender.display_buffer_base;
         break;
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_gifStateFlush();
-    sceVif1PkAddDataN(packet, x2_gifStateSetupPacket, GIF_SETUP_PACKET_WORDS);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_FBA_1, 1);
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0));
-    if (x2_gifStatus.state == 1) {
-        switch (x2_gifStatus.effectAlphaType) {
-        case 1: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 0, 1, 0)); break;
-        case 2: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 0, 1, 0)); break;
-        case 0:
-        default: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 0, 1, 0)); break;
-        }
-    } else {
-        switch (x2_gifStatus.effectAlphaType) {
-        case 1: x2_gifStateAddReg(GS_ALPHA_1, ((((long long)alphaFix) << 56) >> 24) | GS_SET_ALPHA(0, 2, 2, 1, 0)); break;
-        case 2: x2_gifStateAddReg(GS_ALPHA_1, ((((long long)alphaFix) << 56) >> 24) | GS_SET_ALPHA(2, 0, 2, 1, 0)); break;
-        case 0: x2_gifStateAddReg(GS_ALPHA_1, ((((long long)alphaFix) << 56) >> 24) | GS_SET_ALPHA(0, 1, 2, 1, 0)); break;
-        default: x2_gifStateAddReg(GS_ALPHA_1, ((((long long)alphaFix) << 56) >> 24) | GS_SET_ALPHA(0, 1, 2, 1, 0)); break;
-        }
-    }
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(2, 2, 0, GIF_STATE_WIDTH - 1, 0, GIF_STATE_HEIGHT - 1));
-    x2_gifStateAddReg(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    x2_gifStateAddReg(GS_TEX0_1,
-                   GS_SET_TEX0(x2_sRender.vram.work_buffer_base << 5, 8, GS_PSMCT32, 9, 9, 0, 0, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 1));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_state_emit_setup_copy(sourcePage, x2_sRender.vram.work_buffer_base);
+    gif_state_emit_effect_context(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base,
+                                  x2_gifStatus.effectAlphaType, x2_gifStatus.state == 1, (u8)alphaFix);
 }
 
 extern int x2_gifStateRingCount;
-/* The GIF tag template of the ring (the vertex count is or-ed in); no symbol name yet. */
-extern u32 x2_gifRingGifTag[4];
 
-/* One ring point: three quadwords, RGBAQ, UV and XYZ2, in the order the ring tag lists them. */
-typedef struct GifRingVertex {
-    u32 rgbaq[4];
-    u32 uv[4];
-    u32 xyz[4];
-} GifRingVertex;
-
-typedef struct GifRingPacket {
-    u32 tag[4];
-    GifRingVertex vertex[(0x4000 - 0x10) / sizeof(GifRingVertex)];
-} GifRingPacket;
-
-#define GIF_RING_PACKET ((GifRingPacket *)0x70000000)
-/* Scratchpad RAM staging area of the ring packet. */
-#define GIF_SCRATCHPAD 0x70000000
 #define GIF_X(x) ((x2_gifStateOriginX + (x)) * 16 - 8)
 #define GIF_Y(y) ((x2_gifStateOriginY + (y)) * 16 - 9)
 
@@ -132,7 +375,7 @@ void x2_gifStateDrawRing(XglPacket *packet) {
     float sine;
     u32 *cursor;
     u32 *ring;
-    u32 *gifTag;
+    u32 *first;
     unsigned int i;
     int count;
     int innerCount;
@@ -168,7 +411,7 @@ void x2_gifStateDrawRing(XglPacket *packet) {
 
     /* The outer ring: per step one point at the radius sub1 and one at sub1 + sub2 pulled in by the blur. */
     count = 0;
-    cursor = (void *)(GIF_SCRATCHPAD + 0x10);
+    cursor = gifStateVertexWords;
     angle = 0.0f;
     for (i = 0; i < 2 * x2_gifStateRingCount; i += 2) {
         cosine = cosf(angle);
@@ -194,7 +437,7 @@ void x2_gifStateDrawRing(XglPacket *packet) {
         cursor[9] = GIF_Y(y);
         cursor[10] = x2_gifStatus.depth;
         cursor[11] = 0;
-        cursor += 12;
+        cursor += GIF_COLOR_VERTEX_WORDS;
 
         cursor[0] = 0x80;
         cursor[1] = 0x80;
@@ -215,76 +458,35 @@ void x2_gifStateDrawRing(XglPacket *packet) {
         cursor[9] = GIF_Y(y2);
         cursor[10] = x2_gifStatus.depth;
         cursor[11] = 0;
-        cursor += 12;
+        cursor += GIF_COLOR_VERTEX_WORDS;
         count += 2;
     }
     count += 2;
     i = 0;
     innerCount = 0;
-    gifTag = (void *)GIF_SCRATCHPAD;
-    gifTag[0] = x2_gifRingGifTag[0] | count;
-    gifTag[1] = x2_gifRingGifTag[1];
-    gifTag[2] = x2_gifRingGifTag[2];
-    gifTag[3] = x2_gifRingGifTag[3];
     /* Close the strip: the first two points again. */
-    gifTag += 4;
-    cursor[0] = gifTag[0];
-    cursor[1] = gifTag[1];
-    cursor[2] = gifTag[2];
-    cursor[3] = gifTag[3];
-    cursor[4] = gifTag[4];
-    cursor[5] = gifTag[5];
-    cursor[6] = gifTag[6];
-    cursor[7] = gifTag[7];
-    cursor[8] = gifTag[8];
-    cursor[9] = gifTag[9];
-    cursor[10] = gifTag[10];
-    cursor[11] = gifTag[11];
-    cursor += 12;
-    gifTag += 12;
-    cursor[0] = gifTag[0];
-    cursor[1] = gifTag[1];
-    cursor[2] = gifTag[2];
-    cursor[3] = gifTag[3];
-    cursor[4] = gifTag[4];
-    cursor[5] = gifTag[5];
-    cursor[6] = gifTag[6];
-    cursor[7] = gifTag[7];
-    cursor[8] = gifTag[8];
-    cursor[9] = gifTag[9];
-    cursor[10] = gifTag[10];
-    cursor[11] = gifTag[11];
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, (void *)GIF_SCRATCHPAD, count * 3 + 1);
-    sceVif1PkCloseDirectHLCode(packet);
+    first = gifStateVertexWords;
+    memcpy(cursor, first, GIF_COLOR_VERTEX_WORDS * sizeof(u32));
+    cursor += GIF_COLOR_VERTEX_WORDS;
+    first += GIF_COLOR_VERTEX_WORDS;
+    memcpy(cursor, first, GIF_COLOR_VERTEX_WORDS * sizeof(u32));
+    gif_state_emit_color_uv_strip(gifStateVertexWords, count);
 
-    ring = (void *)(GIF_SCRATCHPAD + 0x10);
+    ring = gifStateVertexWords;
     /* Move each outer point onto its inner neighbour. */
     for (; i < 2 * x2_gifStateRingCount + 2; i += 2) {
-        ring[0] = ring[12];
-        ring[1] = ring[13];
-        ring[2] = ring[14];
-        ring[3] = ring[15];
-        ring[4] = ring[16];
-        ring[5] = ring[17];
-        ring[6] = ring[18];
-        ring[7] = ring[19];
-        ring[8] = ring[20];
-        ring[9] = ring[21];
-        ring[10] = ring[22];
-        ring[11] = ring[23];
-        ring += 24;
+        memcpy(ring, ring + GIF_COLOR_VERTEX_WORDS, GIF_COLOR_VERTEX_WORDS * sizeof(u32));
+        ring += 2 * GIF_COLOR_VERTEX_WORDS;
     }
 
     /* The inner ring: the outer points again at the radius sub1 + sub3, from the ratio-scaled start angle. */
     angle = step * x2_gifStatus.ratio;
-    ring = (void *)(GIF_SCRATCHPAD + 0x10);
+    ring = gifStateVertexWords;
     for (i = 0; i < 2 * x2_gifStateRingCount; i += 2) {
         int innerX;
         int innerY;
 
-        ring += 12;
+        ring += GIF_COLOR_VERTEX_WORDS;
         cosine = cosf(angle);
         sine = sinf(angle);
         cosine *= sub1 + sub3;
@@ -302,70 +504,23 @@ void x2_gifStateDrawRing(XglPacket *packet) {
         ring[8] = GIF_X(innerX);
         ring[9] = GIF_Y(innerY);
         ring[10] = x2_gifStatus.depth;
-        ring += 12;
+        ring += GIF_COLOR_VERTEX_WORDS;
         innerCount += 2;
     }
     innerCount += 2;
-    gifTag = (void *)GIF_SCRATCHPAD;
-    gifTag[0] = x2_gifRingGifTag[0] | innerCount;
-    gifTag[1] = x2_gifRingGifTag[1];
-    gifTag[2] = x2_gifRingGifTag[2];
-    gifTag[3] = x2_gifRingGifTag[3];
-    gifTag += 4;
-    ring[0] = gifTag[0];
-    ring[1] = gifTag[1];
-    ring[2] = gifTag[2];
-    ring[3] = gifTag[3];
-    ring[4] = gifTag[4];
-    ring[5] = gifTag[5];
-    ring[6] = gifTag[6];
-    ring[7] = gifTag[7];
-    ring[8] = gifTag[8];
-    ring[9] = gifTag[9];
-    ring[10] = gifTag[10];
-    ring[11] = gifTag[11];
-    ring += 12;
-    gifTag += 12;
-    ring[0] = gifTag[0];
-    ring[1] = gifTag[1];
-    ring[2] = gifTag[2];
-    ring[3] = gifTag[3];
-    ring[4] = gifTag[4];
-    ring[5] = gifTag[5];
-    ring[6] = gifTag[6];
-    ring[7] = gifTag[7];
-    ring[8] = gifTag[8];
-    ring[9] = gifTag[9];
-    ring[10] = gifTag[10];
-    ring[11] = gifTag[11];
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, (void *)GIF_SCRATCHPAD, innerCount * 3 + 1);
-    sceVif1PkCloseDirectHLCode(packet);
+    first = gifStateVertexWords;
+    memcpy(ring, first, GIF_COLOR_VERTEX_WORDS * sizeof(u32));
+    ring += GIF_COLOR_VERTEX_WORDS;
+    first += GIF_COLOR_VERTEX_WORDS;
+    memcpy(ring, first, GIF_COLOR_VERTEX_WORDS * sizeof(u32));
+    gif_state_emit_color_uv_strip(gifStateVertexWords, innerCount);
 }
 
 /* The smallest texture scale of the blur, 0.9 of the ratio. */
 extern f32 x2_gifBlurMinScale;
 /* The texture scale of each edge point of the blur fan. */
 static f32 gifBlurScales[512];
-/* The GIF tag template of the blur fan (the vertex count is or-ed in). */
-extern u32 x2_gifBlurFanTag[4];
 
-/* The packet the redraws build on the scratchpad: the GIF tag, then vertices of UV and XYZ2 (as many as
- * fit its 16 KB). */
-typedef struct GifVertex {
-    u32 uv[4];
-    u32 xyz[4];
-} GifVertex;
-
-#define GIF_PACKET_VERTICES ((0x4000 - 0x10) / sizeof(GifVertex))
-
-typedef struct GifPacket {
-    u32 tag[4];
-    GifVertex vertex[GIF_PACKET_VERTICES];
-} GifPacket;
-
-#define GIF_PACKET ((GifPacket *)0x70000000)
 /* The edge points are this far apart at least. */
 #define GIF_BLUR_MIN_STEP 4
 
@@ -375,7 +530,7 @@ typedef struct GifPacket {
  * step only while the game is not paused. Nothing is drawn while the ratio is 0. */
 void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     u32 *cursor;
-    u32 *tag = 0;
+    u32 *first;
     int k;
     int count;
     int step;
@@ -399,7 +554,7 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     if (step < GIF_BLUR_MIN_STEP) {
         step = GIF_BLUR_MIN_STEP;
     }
-    cursor = GIF_PACKET->vertex[0].uv;
+    cursor = &gifStateVertexWords[0];
     cursor[0] = x2_gifStatus.centerX << 4;
     cursor[1] = x2_gifStatus.centerY << 4;
     cursor[2] = 0;
@@ -408,7 +563,7 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     cursor[5] = ((x2_gifStateOriginY + x2_gifStatus.centerY) << 4) - 9;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor = GIF_PACKET->vertex[1].uv;
+    cursor = &gifStateVertexWords[GIF_UV_VERTEX_WORDS];
     do {
         scale = gifBlurScales[k++];
         cursor[0] = (x2_gifStatus.centerX + (pos - x2_gifStatus.centerX) * scale) * 16.0f;
@@ -421,7 +576,7 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
         cursor[5] = ((x2_gifStateOriginY + 0) << 4) - 9;
         cursor[6] = x2_gifStatus.depth;
         cursor[7] = 0;
-        cursor += 8;
+        cursor += GIF_UV_VERTEX_WORDS;
     } while (pos < GIF_STATE_WIDTH);
     for (pos = 0; pos < GIF_STATE_HEIGHT; pos += step) {
         scale = gifBlurScales[k++];
@@ -434,7 +589,7 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
         cursor[5] = ((x2_gifStateOriginY + pos) << 4) - 9;
         cursor[6] = x2_gifStatus.depth;
         cursor[7] = 0;
-        cursor += 8;
+        cursor += GIF_UV_VERTEX_WORDS;
     }
     for (pos = GIF_STATE_WIDTH - 1; pos >= 0; pos -= step) {
         scale = gifBlurScales[k++];
@@ -447,7 +602,7 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
         cursor[5] = ((x2_gifStateOriginY + (GIF_STATE_HEIGHT - 1)) << 4) - 9;
         cursor[6] = x2_gifStatus.depth;
         cursor[7] = 0;
-        cursor += 8;
+        cursor += GIF_UV_VERTEX_WORDS;
     }
     for (pos = GIF_STATE_HEIGHT - 1; pos >= 0; pos -= step) {
         scale = gifBlurScales[k++];
@@ -460,29 +615,13 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
         cursor[5] = ((x2_gifStateOriginY + pos) << 4) - 9;
         cursor[6] = x2_gifStatus.depth;
         cursor[7] = 0;
-        cursor += 8;
+        cursor += GIF_UV_VERTEX_WORDS;
     }
     count++;
-    tag = GIF_PACKET->tag;
-    tag[0] = x2_gifBlurFanTag[0] | count;
-    tag[1] = x2_gifBlurFanTag[1];
-    tag[2] = x2_gifBlurFanTag[2];
-    tag[3] = x2_gifBlurFanTag[3];
-    /* The fan closes on its first edge point: past the tag come vertex 0 (the centre) and vertex 1, whose
-     * eight words (tag words 8-15 from here) go once more to the end. */
-    tag += 4;
-    cursor[0] = tag[8];
-    cursor[1] = tag[9];
-    cursor[2] = tag[10];
-    cursor[3] = tag[11];
-    cursor[4] = tag[12];
-    cursor[5] = tag[13];
-    cursor[6] = tag[14];
-    cursor[7] = tag[15];
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, GIF_PACKET, count * 2 + 1);
-    sceVif1PkCloseDirectHLCode(packet);
+    /* The fan closes on its first edge point: vertex 1 goes once more to the end. */
+    first = &gifStateVertexWords[GIF_UV_VERTEX_WORDS];
+    memcpy(cursor, first, GIF_UV_VERTEX_WORDS * sizeof(u32));
+    gif_state_emit_uv_fan(gifStateVertexWords, count);
     if (!(x2_gameWork.control & CONTROL_PAUSED)) {
         x2_gifStatus.ratio -= x2_gifStatus.ratioStep;
         if (x2_gifStatus.ratio < 0.0f) {
@@ -490,9 +629,6 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
         }
     }
 }
-
-/* The GIF tag template of the camera quad (the vertex count is or-ed in). */
-extern u32 x2_gifCameraQuadTag[4];
 
 /* Draws the shown page again as a 512x448 sprite, offset on the screen by the blur direction turned into
  * the active camera's view and scaled by the blur amount, with the effect alpha faded by the ratio; then
@@ -504,7 +640,6 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     int corners[4][2];
     XglCamera *camera = x2_xglStudioSelectGetActiveCamera(0);
     u32 *cursor;
-    u32 *gifTag = 0;
     int x;
     int y;
 
@@ -530,7 +665,7 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     corners[3][0] = x;
     corners[3][1] = y;
     x2_gifStateSetupContext(packet, x2_gifStatus.ratio * x2_gifStatus.effectAlpha);
-    cursor = GIF_PACKET->vertex[0].uv;
+    cursor = &gifStateVertexWords[0 * GIF_UV_VERTEX_WORDS];
     cursor[0] = 0;
     cursor[1] = 0;
     cursor[2] = 0;
@@ -539,7 +674,7 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     cursor[5] = ((x2_gifStateOriginY + corners[0][1]) << 4) - 9;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor = GIF_PACKET->vertex[1].uv;
+    cursor = &gifStateVertexWords[1 * GIF_UV_VERTEX_WORDS];
     cursor[0] = (GIF_STATE_WIDTH - 1) << 4;
     cursor[1] = 0;
     cursor[2] = 0;
@@ -548,7 +683,7 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     cursor[5] = ((x2_gifStateOriginY + corners[1][1]) << 4) - 9;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor = GIF_PACKET->vertex[2].uv;
+    cursor = &gifStateVertexWords[2 * GIF_UV_VERTEX_WORDS];
     cursor[0] = 0;
     cursor[1] = (GIF_STATE_HEIGHT - 1) << 4;
     cursor[2] = 0;
@@ -557,7 +692,7 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     cursor[5] = ((x2_gifStateOriginY + corners[2][1] + (GIF_STATE_HEIGHT - 1)) << 4) - 9;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor = GIF_PACKET->vertex[3].uv;
+    cursor = &gifStateVertexWords[3 * GIF_UV_VERTEX_WORDS];
     cursor[0] = (GIF_STATE_WIDTH - 1) << 4;
     cursor[1] = (GIF_STATE_HEIGHT - 1) << 4;
     cursor[2] = 0;
@@ -566,30 +701,19 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     cursor[5] = ((x2_gifStateOriginY + corners[3][1] + (GIF_STATE_HEIGHT - 1)) << 4) - 9;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    gifTag = GIF_PACKET->tag;
-    gifTag[0] = x2_gifCameraQuadTag[0] | 4;
-    gifTag[1] = x2_gifCameraQuadTag[1];
-    gifTag[2] = x2_gifCameraQuadTag[2];
-    gifTag[3] = x2_gifCameraQuadTag[3];
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, GIF_PACKET, 9);
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_state_emit_uv_strip(gifStateVertexWords, 4);
     x2_gifStatus.ratio -= x2_gifStatus.ratioStep;
 }
 
 /* Spacing of the jitter grid in pixels. */
 extern int x2_gifStateGridStep;
-/* GIF tag templates of the first strip and of each redrawn row (the vertex count is or-ed in). */
-extern u32 x2_gifGridFirstRowTag[4];
-extern u32 x2_gifGridRowTag[4];
 
 /* Draws the shown page as a grid of vertices whose texture coordinates are shifted by a random amount scaled by
  * the ratio (never on the left column or the top row): the first pass builds a strip of the first two rows,
- * every later row copies the lower vertex of the strip above and adds a new one, each strip sent as its own
- * packet. The ratio is then lowered by its step and clamped at 0. The cursor walks the scratchpad packet
- * eight words (one vertex) at a time; the second vertex of the first pass tests the left column through a
- * flag, which the original keeps as a separate compare. */
+ * every later row copies the lower vertex of the strip above and adds a new one, each strip drawn on its own.
+ * The ratio is then lowered by its step and clamped at 0. The cursor walks the vertex list eight words (one
+ * vertex) at a time; the second vertex of the first pass tests the left column through a flag, which the
+ * original keeps as a separate compare. */
 void x2_gifStateDrawJitterGrid(XglPacket *packet) {
     u32 *cursor;
     int x;
@@ -597,14 +721,12 @@ void x2_gifStateDrawJitterGrid(XglPacket *packet) {
     int count = 0;
     int jitter;
     int leftColumn;
-    u32 *tag = 0;
-    u32 *rowTag = 0;
 
     if (x2_gifStatus.ratio != 0.0f) {
         y = 0;
         x = y;
         count = x;
-        cursor = GIF_PACKET->vertex[0].uv;
+        cursor = gifStateVertexWords;
         x2_gifStateSetupContext(packet, x2_gifStatus.effectAlpha * x2_gifStatus.ratio);
         if (x2_gifStatus.blur == 0) {
             x2_gifStatus.blur = 1;
@@ -624,7 +746,7 @@ void x2_gifStateDrawJitterGrid(XglPacket *packet) {
             cursor[6] = x2_gifStatus.depth;
             cursor[7] = 0;
             count++;
-            cursor += 8;
+            cursor += GIF_UV_VERTEX_WORDS;
             y += x2_gifStateGridStep;
             leftColumn = x == 0;
             if (leftColumn) {
@@ -641,35 +763,20 @@ void x2_gifStateDrawJitterGrid(XglPacket *packet) {
             cursor[6] = x2_gifStatus.depth;
             cursor[7] = 0;
             count++;
-            cursor += 8;
+            cursor += GIF_UV_VERTEX_WORDS;
             y -= x2_gifStateGridStep;
             x += x2_gifStateGridStep;
         } while (x < GIF_STATE_WIDTH);
-        tag = GIF_PACKET->tag;
-        tag[0] = x2_gifGridFirstRowTag[0] | count;
-        tag[1] = x2_gifGridFirstRowTag[1];
-        tag[2] = x2_gifGridFirstRowTag[2];
-        tag[3] = x2_gifGridFirstRowTag[3];
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        sceVif1PkAddDirectDataN(packet, GIF_PACKET, count * 2 + 1);
-        sceVif1PkCloseDirectHLCode(packet);
+        gif_state_emit_uv_strip(gifStateVertexWords, count);
 
         for (y += x2_gifStateGridStep; y < GIF_STATE_HEIGHT; y += x2_gifStateGridStep) {
             x = 0;
             count = 0;
-            cursor = GIF_PACKET->vertex[0].uv;
+            cursor = gifStateVertexWords;
             do {
-                cursor[0] = cursor[8];
-                cursor[1] = cursor[9];
-                cursor[2] = cursor[10];
-                cursor[3] = cursor[11];
-                cursor[4] = cursor[12];
-                cursor[5] = cursor[13];
-                cursor[6] = cursor[14];
-                cursor[7] = cursor[15];
+                memcpy(cursor, cursor + GIF_UV_VERTEX_WORDS, GIF_UV_VERTEX_WORDS * sizeof(u32));
                 count++;
-                cursor += 8;
+                cursor += GIF_UV_VERTEX_WORDS;
                 y += x2_gifStateGridStep;
                 if (x == 0) {
                     jitter = 0;
@@ -690,19 +797,11 @@ void x2_gifStateDrawJitterGrid(XglPacket *packet) {
                 cursor[6] = x2_gifStatus.depth;
                 cursor[7] = 0;
                 count++;
-                cursor += 8;
+                cursor += GIF_UV_VERTEX_WORDS;
                 x += x2_gifStateGridStep;
                 y -= x2_gifStateGridStep;
             } while (x < GIF_STATE_WIDTH);
-            rowTag = GIF_PACKET->tag;
-            rowTag[0] = x2_gifGridRowTag[0] | count;
-            rowTag[1] = x2_gifGridRowTag[1];
-            rowTag[2] = x2_gifGridRowTag[2];
-            rowTag[3] = x2_gifGridRowTag[3];
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            sceVif1PkAddDirectDataN(packet, GIF_PACKET, count * 2 + 1);
-            sceVif1PkCloseDirectHLCode(packet);
+            gif_state_emit_uv_strip(gifStateVertexWords, count);
         }
         x2_gifStatus.ratio -= x2_gifStatus.ratioStep;
         if (x2_gifStatus.ratio < 0.0f) {
@@ -711,22 +810,18 @@ void x2_gifStateDrawJitterGrid(XglPacket *packet) {
     }
 }
 
-/* The GIF tag template of the fade quad (the vertex count is or-ed in). */
-extern u32 x2_gifFadeQuadTag[4];
-
 /* Draws the shown page again as a 512x448 sprite whose corners move by the sub-window offsets scaled by
  * the ratio, with the effect alpha faded by the ratio; then lowers the ratio by its step. Nothing is
  * drawn once the ratio is down to 0. */
 void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     u32 *cursor;
-    u32 *gifTag = 0;
     int count;
 
     if (x2_gifStatus.ratio <= 0.0f) {
         return;
     }
     x2_gifStateSetupContext(packet, x2_gifStatus.ratio * x2_gifStatus.effectAlpha);
-    cursor = GIF_PACKET->vertex[0].uv;
+    cursor = gifStateVertexWords;
     count = 0;
     cursor[0] = 0;
     cursor[1] = 0;
@@ -736,7 +831,7 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[5] = (x2_gifStateOriginY + x2_gifStatus.subWindow[1] * x2_gifStatus.ratio) * 16.0f - 9.0f;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor += 8;
+    cursor += GIF_UV_VERTEX_WORDS;
     count++;
     cursor[0] = (GIF_STATE_WIDTH - 1) << 4;
     cursor[1] = 0;
@@ -746,7 +841,7 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[5] = (x2_gifStateOriginY + x2_gifStatus.subWindow[1] * x2_gifStatus.ratio) * 16.0f - 9.0f;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor += 8;
+    cursor += GIF_UV_VERTEX_WORDS;
     count++;
     cursor[0] = 0;
     cursor[1] = (GIF_STATE_HEIGHT - 1) << 4;
@@ -756,7 +851,7 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[5] = (x2_gifStateOriginY + (GIF_STATE_HEIGHT - 1) + x2_gifStatus.subWindow[3] * x2_gifStatus.ratio) * 16.0f - 9.0f;
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
-    cursor += 8;
+    cursor += GIF_UV_VERTEX_WORDS;
     count++;
     cursor[0] = (GIF_STATE_WIDTH - 1) << 4;
     cursor[1] = (GIF_STATE_HEIGHT - 1) << 4;
@@ -767,15 +862,7 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
     count++;
-    gifTag = GIF_PACKET->tag;
-    gifTag[0] = x2_gifFadeQuadTag[0] | count;
-    gifTag[1] = x2_gifFadeQuadTag[1];
-    gifTag[2] = x2_gifFadeQuadTag[2];
-    gifTag[3] = x2_gifFadeQuadTag[3];
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, gifTag, count * 2 + 1);
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_state_emit_uv_strip(gifStateVertexWords, count);
     x2_gifStatus.ratio -= x2_gifStatus.ratioStep;
 }
 
@@ -785,119 +872,39 @@ extern int x2_gifStateBlurDivisor;
 /* blur divisor of the xglFontCmdAlpha (3) */
 extern int x2_gifStateBlurOffset;
 
-/* blur offset in pixels */
-/* IEEE-754 1.0f as the raw Q word of RGBAQ. */
-#define GIF_STATE_ONE_BITS 0x3F800000
-/* XYZ2 of a sprite corner at (x, y) pixels from the GS origin. */
-#define GIF_STATE_XY(x, y) GS_SET_XYZ(((x2_gifStateOriginX + (x)) << 4) - 8, ((x2_gifStateOriginY + (y)) << 4) - 9, 0)
-/* FRAME_1 of a 512-pixel-wide page with the alpha channel masked. */
-#define GIF_STATE_FRAME(base) GS_SET_FRAME(base, 8, GS_PSMCT32, 0xFF000000)
-/* TEX0_1 of a 512x512 PSMCT32 page used as a texture. */
-#define GIF_STATE_TEX0(base) GS_SET_TEX0((base) << 5, 8, GS_PSMCT32, 9, 9, 1, 0, 0, 0, 0, 0, 0)
-
 /* Size in pixels of the area gifStateCopyDisplayToWork copies. */
 extern int x2_gifCopyWidth;
 extern int x2_gifCopyHeight;
 
-/* Copies the gifCopyWidth x gifCopyHeight pixels at the origin of the shown page into the work page. */
+/* Copies the gifCopyWidth x gifCopyHeight pixels at the origin of the work page into the texture page. */
 void x2_gifStateCopyDisplayToWork(XglPacket *packet) {
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(x2_gifCopyWidth << 4, x2_gifCopyHeight << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(x2_gifCopyWidth, x2_gifCopyHeight));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_state_emit_copy_work_to_texture(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base,
+                                        x2_gifCopyWidth, x2_gifCopyHeight);
 }
 
-void x2_gifStateFlushEmptyPacket(XglPacket *packet) {
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-}
+/* The original opened and closed an empty transfer in the frame packet here: nothing is drawn. */
+void x2_gifStateFlushEmptyPacket(XglPacket *packet) {}
 
-/* Draws a sprite of width x height texels at (offsetX, offsetY), textured from the second page and added with the
- * fixed alpha into the work page (FRAME_1 is work_buffer_base). */
+/* Draws a sprite of width x height texels at (offsetX, offsetY), textured from the texture page and added with the
+ * fixed alpha into the work page. */
 void x2_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY, int alpha) {
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, alpha));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.vram.work_buffer_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(offsetX, offsetY));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(width << 4, height << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(offsetX + 256, offsetY + 224));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_state_emit_blur_quad(x2_sRender.vram.work_buffer_base, x2_sRender.vram.texture_base, width, height, offsetX,
+                             offsetY, alpha);
 }
 
+/* The glow blur of the frame: the work page is added to the shown page, shrunk to half into the texture page and
+ * added back eight times around its place at the blur offset; the result is shrunk again to a quarter and to a
+ * sixth with eight and four offset copies, and finally added to the shown page. */
 void x2_gifStateDrawBlurFrame(XglPacket *packet) {
     int alpha = 0x28 / x2_gifStateBlurDivisor;
     float alphaScale = alpha;
     int halfWidth = 256 / 2;
     int halfHeight = 224 / 2;
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 1));
-    x2_gifStateAddReg(GS_FBA_1, 1);
-    x2_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 0, 1));
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x7F));
-    x2_gifStateAddReg(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.display_buffer_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(GIF_STATE_WIDTH << 4, GIF_STATE_HEIGHT << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(GIF_STATE_WIDTH, GIF_STATE_HEIGHT));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(GIF_STATE_WIDTH << 4, GIF_STATE_HEIGHT << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(256, 224));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x28 / x2_gifStateBlurDivisor));
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(276, 244));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_blur_emit_add_page(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base, 0x7F);
+    gif_blur_emit_shrink_work(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, 256, 224);
+    gif_blur_emit_clear_work(x2_sRender.vram.work_buffer_base, x2_sRender.vram.texture_base,
+                             0x28 / x2_gifStateBlurDivisor, 276, 244);
 
     x2_gifStateDrawQuad(packet, 256, 224, x2_gifStateBlurOffset, 0, alpha);
     x2_gifStateDrawQuad(packet, 256, 224, -x2_gifStateBlurOffset, 0, alpha);
@@ -908,33 +915,9 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
     x2_gifStateDrawQuad(packet, 256, 224, x2_gifStateBlurOffset, -x2_gifStateBlurOffset, alpha);
     x2_gifStateDrawQuad(packet, 256, 224, -x2_gifStateBlurOffset, -x2_gifStateBlurOffset, alpha);
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(256, 224));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(256 << 4, 224 << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(halfWidth, halfHeight));
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x30 / x2_gifStateBlurDivisor));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_blur_emit_clear_texture(x2_sRender.vram.texture_base, 256, 224);
+    gif_blur_emit_shrink_level(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, halfWidth, halfHeight,
+                               0x30 / x2_gifStateBlurDivisor);
 
     x2_gifStateDrawQuad(packet, 128, 112, x2_gifStateBlurOffset * 2, 0, (int)(alphaScale * 1.5f));
     x2_gifStateDrawQuad(packet, 128, 112, -x2_gifStateBlurOffset * 2, 0, (int)(alphaScale * 1.5f));
@@ -945,54 +928,16 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
     x2_gifStateDrawQuad(packet, 128, 112, x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
     x2_gifStateDrawQuad(packet, 128, 112, -x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(halfWidth, halfHeight));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(256 << 4, 224 << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(85, 74));
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x30 / x2_gifStateBlurDivisor));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_blur_emit_clear_texture(x2_sRender.vram.texture_base, halfWidth, halfHeight);
+    gif_blur_emit_shrink_level(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, 85, 74,
+                               0x30 / x2_gifStateBlurDivisor);
 
     x2_gifStateDrawQuad(packet, 85, 74, x2_gifStateBlurOffset * 2, x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
     x2_gifStateDrawQuad(packet, 85, 74, -x2_gifStateBlurOffset * 2, x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
     x2_gifStateDrawQuad(packet, 85, 74, x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
     x2_gifStateDrawQuad(packet, 85, 74, -x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x7F));
-    x2_gifStateAddReg(GS_FRAME_1, GIF_STATE_FRAME(x2_sRender.display_buffer_base));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x7F, 0x7F, 0x7F, 0x7F, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(256 << 4, 224 << 4));
-    x2_gifStateAddReg(GS_XYZF2, GIF_STATE_XY(GIF_STATE_WIDTH, GIF_STATE_HEIGHT));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_blur_emit_add_to_display(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
 }
 
 /* A screen position of the break effect, in pixels. */
@@ -1328,15 +1273,95 @@ void x2_gifBreakShardUpdate(GifBreakShard *shard, f32 ratio) {
 
 static GifBreakPoint gifBreakPoints[3];
 static GifBreakShard gifBreakShards[GIF_BREAK_SHARDS];
-extern char x2_gifBreakFaceBlueTable[8];
-extern u32 x2_gifBreakGifTagTemplate[12];
+extern signed char x2_gifBreakFaceBlueTable[8];
+
+/* The frame's page copied whole into the work page, the picture the shards show. */
+static void gif_break_emit_copy_display_to_work(unsigned int workPage, unsigned int displayPage) {
+    x2_gsPageCopy(gif_page(displayPage), gif_page(workPage));
+    x2_gsPageDone();
+}
+
+/* The frame's page filled with dark blue (0x28, 0x30, 0x78, alpha 0) and its depth set to 0, the farthest, without
+ * tests or blending. */
+static void gif_break_emit_fill_display(unsigned int displayPage) {
+    gif_draw_values(gif_page(displayPage), -1, 0, 0);
+    gifDraw.depthWrite = 1;
+    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0, 0, 0, 0, 0x00783028u);
+}
+
+/* The state of the shard triangles: drawn into the frame's page with the work page as their texture (colour and
+ * alpha), nearest sampling, the depth test "greater or equal" with depth written, the mask set on the pixels drawn,
+ * and the blend of alphaType with the fixed alpha effectAlpha. */
+static void gif_break_emit_shard_context(unsigned int displayPage, unsigned int workPage, int alphaType,
+                                         int effectAlpha) {
+    gif_draw_values(gif_page(displayPage), gif_page(workPage), 1, 0);
+    gifDraw.blend = gif_blend_of_type(alphaType, 0);
+    gifDraw.fixedAlpha = effectAlpha;
+    gifDraw.depthTest = ZR_DEPTH_GEQUAL;
+    gifDraw.depthWrite = 1;
+    gifDraw.maskWrite = ZR_MASK_SET;
+}
+
+/* The triangles of one shard (count vertices with their own colours), textured and Gouraud shaded, in the shard
+ * state. */
+static void gif_state_emit_color_uv_triangles(const u32 *vertices, int count) {
+    gif_draw_list(vertices, count, 1, 2);
+}
+
+/* The corner of 351 x 153 pixels of the scratch page cleared to black, without tests. */
+static void gif_break_emit_clear_texture(unsigned int texturePage) {
+    gif_draw_values(gif_page(texturePage), -1, 0, 0);
+    gif_draw_sprite(0, 0, 351, 153, 0, 0, 0, 0, 0xFFFFFFu, 0);
+}
+
+/* The frame's page reduced into 175 x 153 pixels of the scratch page, bilinear, without blending, where the frame's
+ * alpha is 1 or less (the background the fill left; the shards carry the alpha of their picture). */
+static void gif_break_emit_shrink_display(unsigned int texturePage, unsigned int displayPage) {
+    gif_draw_values(gif_page(texturePage), gif_page(displayPage), 1, 1);
+    gifDraw.alphaTest = ZR_ATEST_LEQUAL;
+    gifDraw.alphaRef = 1;
+    gif_draw_sprite(0, 0, 175, 153, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0xFFFFFFu, 0x80808080u);
+}
+
+/* The state of one glow pass: the reduced frame added into the scratch page, (Cs - 0) * 0x10 + Cd, where the frame's
+ * alpha is 0. */
+static void gif_break_emit_glow_state(void) {
+    gifDraw.alphaTest = ZR_ATEST_LEQUAL;
+    gifDraw.alphaRef = 0;
+    gifDraw.blend = ZR_BLEND_FIXED_ADD;
+    gifDraw.fixedAlpha = 0x10;
+}
+
+/* One glow sprite: the whole frame's page from (x0, y0) to (x1, y1) of the scratch page, in the glow state. */
+static void gif_break_emit_glow_sprite(int x0, int y0, int x1, int y1) {
+    gif_draw_sprite(x0, y0, x1, y1, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0xFFFFFFu, 0x80808080u);
+}
+
+/* The glow enlarged from the scratch page (texels 1, 1 to 174, 152) over the frame's page and added,
+ * (Cs - 0) * 0x80 + Cd, without tests. */
+static void gif_break_emit_add_glow(unsigned int displayPage, unsigned int texturePage) {
+    gif_draw_values(gif_page(displayPage), gif_page(texturePage), 1, 1);
+    gifDraw.blend = ZR_BLEND_FIXED_ADD;
+    gifDraw.fixedAlpha = 0x80;
+    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 1, 1, 174, 152, 0xFFFFFFu, 0x80808080u);
+}
+
+/* The other picture buffer (the frame before; texels 4, 0 to 508, 448) mixed over the frame's page half and half,
+ * (Cs - Cd) * 0x40 + Cd, in the colour (0x80, 0x80, 0x80, alpha), without tests. */
+static void gif_break_emit_blend_draw_page(unsigned int displayPage, unsigned int drawPage, u32 alpha) {
+    gif_draw_values(gif_page(displayPage), gif_page(drawPage), 1, 1);
+    gifDraw.blend = ZR_BLEND_FIXED;
+    gifDraw.fixedAlpha = 0x40;
+    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 4, 0, 508, GIF_STATE_HEIGHT, 0xFFFFFFu,
+                    0x00808080u | ((alpha & 0xFF) << 24));
+    x2_gsPageDone();
+}
 
 void x2_gifStateDrawBreakShards(XglPacket *packet) {
     int i;
     int j;
     int vertexCount;
     u32 *cursor;
-    u32 *gifTag = (void *)GIF_SCRATCHPAD;
     u32 finalAlpha;
     int faceIndex;
 
@@ -1361,69 +1386,16 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
             x2_gifStateBuildBreakShards(gifBreakShards, gifBreakPoints);
         } else {
             x2_xglRenderClearFrame();
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
-            x2_gifStateReset();
-            x2_gifStateAddReg(GS_TEXFLUSH, 0);
-            x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 1));
-            x2_gifStateAddReg(GS_TEST_1, 0);
-            x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-            x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.vram.work_buffer_base, 8, GS_PSMCT32, 0));
-            x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.display_buffer_base));
-            x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, GIF_STATE_ONE_BITS));
-            x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-            x2_gifStateAddReg(GS_UV, 0);
-            x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(0), GIF_Y(0), 0xFFFFFF));
-            x2_gifStateAddReg(GS_UV, GS_SET_UV(0x2000, 0x1C00));
-            x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(GIF_STATE_WIDTH), GIF_Y(GIF_STATE_HEIGHT), 0xFFFFFF));
-            x2_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
+            gif_break_emit_copy_display_to_work(x2_sRender.vram.work_buffer_base, x2_sRender.display_buffer_base);
         }
     }
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 0));
-    x2_gifStateAddReg(GS_TEST_1, 0);
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x28, 0x30, 0x78, 0, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(0), GIF_Y(0), 0));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(GIF_STATE_WIDTH), GIF_Y(GIF_STATE_HEIGHT), 0));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_FBA_1, 1);
-    x2_gifStateAddReg(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.work_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, GIF_STATE_ONE_BITS));
-    {
-        u32 address = (u32)&x2_gifStatus;
-        /* the offset is always 0; it keeps a second register copy of the address as the original */
-        GifStatusBlock *status = (GifStatusBlock *)(address + ((address & 0xFF) >> 8));
-        switch (status->effectAlphaType) {
-        case 0: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, status->effectAlpha)); break;
-        case 1: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, status->effectAlpha)); break;
-        case 2: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(2, 0, 2, 1, x2_gifStatus.effectAlpha)); break;
-        default: x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, x2_gifStatus.effectAlpha)); break;
-        }
-    }
-    x2_gifStateAddReg(GS_TEX1_1, 0);
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_break_emit_fill_display(x2_sRender.display_buffer_base);
+    gif_break_emit_shard_context(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base,
+                                 x2_gifStatus.effectAlphaType, x2_gifStatus.effectAlpha);
 
     for (i = 0; i < GIF_BREAK_SHARDS; i++) {
-        cursor = (void *)(GIF_SCRATCHPAD + 0x10);
+        cursor = gifStateVertexWords;
         vertexCount = 0;
         x2_gifBreakShardUpdate(&gifBreakShards[i], x2_gifStatus.ratio);
         if (gifBreakShards[i].projected[0][0].f < 0.0f && gifBreakShards[i].projected[1][0].f < 0.0f &&
@@ -1446,127 +1418,48 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
             cursor[7] = 0;
             cursor[8] = (x2_gifStateOriginX + gifBreakShards[i].projected[j][0].f) * 16.0f - 8.0f;
             cursor[9] = (x2_gifStateOriginY + gifBreakShards[i].projected[j][1].f) * 16.0f - 9.0f;
-            cursor[10] = (u32)gifBreakShards[i].projected[j][2].f + 0xFF0000;
+            /* The depth goes through a signed conversion, as in the original: a negative z wraps. */
+            cursor[10] = (u32)(int)gifBreakShards[i].projected[j][2].f + 0xFF0000;
             cursor[11] = 0;
-            cursor += 12;
+            cursor += GIF_COLOR_VERTEX_WORDS;
             vertexCount++;
         }
-        gifTag = (void *)GIF_SCRATCHPAD;
-        gifTag[0] = x2_gifBreakGifTagTemplate[0] | vertexCount;
-        gifTag[1] = x2_gifBreakGifTagTemplate[1];
-        gifTag[2] = x2_gifBreakGifTagTemplate[2];
-        gifTag[3] = x2_gifBreakGifTagTemplate[3];
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        sceVif1PkAddDirectDataN(packet, (void *)GIF_SCRATCHPAD, vertexCount * 3 + 1);
-        sceVif1PkCloseDirectHLCode(packet);
+        gif_state_emit_color_uv_triangles(gifStateVertexWords, vertexCount);
     }
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 1));
-    x2_gifStateAddReg(GS_TEST_1, 0);
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.vram.texture_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0, 0, 0, 0, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 0, 0, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(0), GIF_Y(0), 0xFFFFFF));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(351), GIF_Y(153), 0xFFFFFF));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
-
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_FBA_1, 0);
-    x2_gifStateAddReg(GS_TEST_1, GS_SET_TEST(1, 3, 1, 0, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, 0, 511, 0, 447));
-    x2_gifStateAddReg(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.vram.texture_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.display_buffer_base));
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 0, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, 0);
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(0), GIF_Y(0), 0xFFFFFF));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0x2000, 0x1C00));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(175), GIF_Y(153), 0xFFFFFF));
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_break_emit_clear_texture(x2_sRender.vram.texture_base);
+    gif_break_emit_shrink_display(x2_sRender.vram.texture_base, x2_sRender.display_buffer_base);
 
     for (i = 1; i < 9; i++) {
         int offset[4][2] = {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        x2_gifStateReset();
-        x2_gifStateAddReg(GS_TEST_1, GS_SET_TEST(1, 3, 0, 0, 0, 0, 0, 0));
-        x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x10));
+        gif_break_emit_glow_state();
         for (j = 0; j < 4; j++) {
-            x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-            x2_gifStateAddReg(GS_UV, 0);
-            x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(offset[j][0] * i), GIF_Y(offset[j][1] * i), 0xFFFFFF));
-            x2_gifStateAddReg(GS_UV, GS_SET_UV(0x2000, 0x1C00));
-            x2_gifStateAddReg(GS_XYZF2,
-                           GS_SET_XYZ(GIF_X(offset[j][0] * i + 175), GIF_Y(offset[j][1] * i + 153), 0xFFFFFF));
+            gif_break_emit_glow_sprite(offset[j][0] * i, offset[j][1] * i, offset[j][0] * i + 175,
+                                       offset[j][1] * i + 153);
         }
-        x2_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
     }
 
     finalAlpha = 0x40;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_TEST_1, 0);
-    x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(1, 1, 0, 0, 0, 0));
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 2, 2, 1, 0x80));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.vram.texture_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x80, GIF_STATE_ONE_BITS));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0x10, 0x10));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(0), GIF_Y(0), 0xFFFFFF));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0xAE0, 0x980));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(GIF_STATE_WIDTH), GIF_Y(GIF_STATE_HEIGHT), 0xFFFFFF));
-    x2_gifStateAddReg(GS_TEXFLUSH, 1);
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_break_emit_add_glow(x2_sRender.display_buffer_base, x2_sRender.vram.texture_base);
 
     /* in the second half of the effect the final blend fades in with the ratio */
     if (!(x2_gifStatus.ratio > 0.5)) {
         finalAlpha = x2_gifStatus.ratio * 64.0f * 2.0f;
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    x2_gifStateReset();
-    x2_gifStateAddReg(GS_TEXFLUSH, 0);
-    x2_gifStateAddReg(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 2, 1, 0x40));
-    x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0));
-    x2_gifStateAddReg(GS_TEX0_1, GIF_STATE_TEX0(x2_sRender.draw_buffer_base));
-    x2_gifStateAddReg(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, 0, GIF_STATE_ONE_BITS) | ((u64)finalAlpha << 24));
-    x2_gifStateAddReg(GS_PRIM, GS_SET_PRIM(6, 0, 1, 0, 1, 0, 1, 0, 0));
-    x2_gifStateAddReg(GS_UV, 0x40);
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(0), GIF_Y(0), 0xFFFFFF));
-    x2_gifStateAddReg(GS_UV, GS_SET_UV(0x1FC0, 0x1C00));
-    x2_gifStateAddReg(GS_XYZF2, GS_SET_XYZ(GIF_X(GIF_STATE_WIDTH), GIF_Y(GIF_STATE_HEIGHT), 0xFFFFFF));
-    x2_gifStateFlush();
-    sceVif1PkCloseDirectHLCode(packet);
+    gif_break_emit_blend_draw_page(x2_sRender.display_buffer_base, x2_sRender.draw_buffer_base, finalAlpha);
 
     if (0.5f < x2_gifStatus.ratio || x2_gifStatus.subWindow[0] != 0) {
         x2_gifStatus.ratio -= x2_gifStatus.ratioStep;
     }
 }
 
-int sceGsSyncPath(int, int);
+/* The original waited here until the graphics chip had finished all drawing queued so far. The draws of the frame
+ * keep their order, so the copy that follows sees them without waiting. */
+static void gif_state_wait_drawing_done(void) {}
 
 void x2_gifStateClearDepthAndFlip(void) {
-    sceGsSyncPath(0, 0);
+    gif_state_wait_drawing_done();
     x2_xglRenderClearDepth();
     x2_xglRenderCopyDisp2Flip();
 }
@@ -1622,20 +1515,87 @@ void x2_gifStateAddRawQword(u32 word0, u32 word1, u32 word2, u32 word3) {
     gifStatePacket[gifStateNumPacket].word[3] = word3;
 }
 
-/* Sends the queued pairs as one direct VIF transfer of count+1 quadwords (tag + pairs). */
+/*
+ * The register state the queue left: the original sent the queue to the graphics chip as one transfer (the tag, then
+ * one register write per quadword). The writes the queue's users make (TiWater.c) only set state for the draws that
+ * follow them, so they are kept here as values of a state (x2_gifStateQueuedState) for those draws to take.
+ */
+static struct {
+    int valid;
+    u64 alpha;
+    u64 test;
+    u64 tex0;
+    u64 tex1;
+    u64 frame;
+    u64 zbuf;
+    int fba;
+} gifQueued;
+
+static void gif_state_emit_register_queue(const GifStateQword *queue, int count) {
+    int i;
+
+    for (i = 1; i < count; i++) {
+        u64 data = queue[i].pair[0];
+
+        switch ((int)queue[i].pair[1]) {
+        case GS_ALPHA_1: gifQueued.alpha = data; break;
+        case GS_TEST_1: gifQueued.test = data; break;
+        case GS_TEX0_1: gifQueued.tex0 = data; break;
+        case GS_TEX1_1: gifQueued.tex1 = data; break;
+        case GS_FRAME_1: gifQueued.frame = data; break;
+        case GS_ZBUF_1: gifQueued.zbuf = data; break;
+        case GS_FBA_1: gifQueued.fba = (int)(data & 1); break;
+        default: break;
+        }
+    }
+    gifQueued.valid = 1;
+}
+
+int x2_gifStateQueuedState(ZrState *state) {
+    u64 a = gifQueued.alpha;
+    unsigned int frameMask;
+    int slot = -1;
+    int page;
+
+    if (!gifQueued.valid) {
+        return 0;
+    }
+    /* The target: the page at the frame register's base. */
+    page = x2_gsPageOfBase((unsigned int)(gifQueued.frame & 0x1FF));
+    if (page < 0 || !x2_gsPageTarget(page)) {
+        return 0;
+    }
+    /* The texture: a page of the picture read through its capture, else a texture set uploaded. */
+    page = x2_gsPageOfBase((unsigned int)((gifQueued.tex0 & 0x3FFF) >> 5));
+    if (page >= 0) {
+        slot = x2_gsPageTexture(page);
+    }
+    x2_gsPageState(state, slot, (int)((gifQueued.tex0 >> 34) & 1), (int)((gifQueued.tex1 >> 5) & 1));
+    if (page < 0) {
+        x2_draw_texture_word(state, gifQueued.tex0, 0, 0);
+        x2_draw_filter(state, (int)((gifQueued.tex1 >> 5) & 1));
+    }
+    x2_draw_blend(state, (int)(a & 3), (int)((a >> 2) & 3), (int)((a >> 4) & 3), (int)((a >> 6) & 3),
+                  (int)((a >> 32) & 0xFF));
+    x2_draw_test_word(state, (u32)gifQueued.test);
+    x2_draw_depth_write(state, !((gifQueued.zbuf >> 32) & 1));
+    frameMask = (unsigned int)(gifQueued.frame >> 32);
+    state->color_mask = (uint8_t)(((frameMask & 0x00FFFFFFu) != 0x00FFFFFFu ? ZR_WRITE_RGB : 0) |
+                                  ((frameMask & 0xFF000000u) != 0xFF000000u ? ZR_WRITE_A : 0));
+    state->mask_write = gifQueued.fba ? ZR_MASK_SET : ZR_MASK_KEEP;
+    return 1;
+}
+
+/* Sends the queued pairs (tag + pairs) and empties the queue; an empty queue sends nothing. */
 void x2_gifStateFlush(void) {
-    XglPacket *packet;
     int count;
     int tag;
-    unsigned int byteCount;
 
-    packet = x2_xglPacketGetCurrent();
     count = gifStateNumPacket;
     tag = count | GIF_TAG_EOP;
-    byteCount = (count * 0x10) + 0x10;
     if (count != 0) {
         gifStatePacket[0].word[0] = tag;
-        sceVif1PkAddDirectDataN(packet, gifStatePacket, byteCount >> 4);
+        gif_state_emit_register_queue(gifStatePacket, count + 1);
         gifStateNumPacket = 0;
     }
 }
@@ -1794,7 +1754,8 @@ void x2_gifStateSuppressDrawHook(void) {
     x2_gifStateDrawHookSuppressed = 1;
 }
 
-extern void (*gifStateDrawHook)(XglPacket *packet);
+/* The draw hook is slot 1 of the final packet callbacks of x2_sRender (+0x28 in the original). */
+#define gifStateDrawHook (x2_sRender.final_packet_callback[1])
 
 void x2_gifStateUpdateDrawHook(void) {
     if (x2_pxyGlowPendingGet() != 0 && x2_gifStateDrawHookSuppressed == 0) {
@@ -1805,35 +1766,20 @@ void x2_gifStateUpdateDrawHook(void) {
     gifStateDrawHook = 0;
 }
 
-/* .data of this file, in address order. */
+/* .data of this file, in address order. The original's packet setup data and tag templates between these
+ * objects are described at the emit functions that replace them. */
 int x2_gifStateOriginX = 0x700;
 int x2_gifStateOriginY = 0x720;
 u32 x2_gifStateReservedWords[2] = {0, 0};
-GifStateQword x2_gifStateSetupPacket[15] = {
-    {{0x0000000000000000ULL, 0x5100000E00000000ULL}}, {{0xD08B400000008001ULL, 0x000EE53531EEEEEEULL}},
-    {{0x0000000131000000ULL, 0x000000000000004EULL}}, {{0x0000000000071001ULL, 0x0000000000000047ULL}},
-    {{0x0000000000000000ULL, 0x0000000000000014ULL}}, {{0x0000000000000001ULL, 0x000000000000004AULL}},
-    {{0x0000000000000000ULL, 0x000000000000004CULL}}, {{0x0000000000000000ULL, 0x0000000000000006ULL}},
-    {{0x0000008000000080ULL, 0x0000000000000080ULL}}, {{0x0000000000000000ULL, 0x0000000000000000ULL}},
-    {{0x000071F700006FF8ULL, 0x00000000FFFFFFFFULL}}, {{0x00001C0000002000ULL, 0x0000000000000000ULL}},
-    {{0x00008DF700008FF8ULL, 0x00000000FFFFFFFFULL}}, {{0x0000000000000000ULL, 0x000000000000003FULL}},
-    {{0x0000000000000000ULL, 0x000000000000004AULL}}};
-u32 x2_gifRingGifTag[4] = {0x00008000, 0x30AE4000, 0x00000531, 0x00000000};
 int x2_gifStateRingCount = 0x5A;
 f32 x2_gifBlurMinScale = 0.8f;
-u32 x2_gifBlurFanTag[4] = {0x00008000, 0x20AEC000, 0x00000053, 0x00000000};
-u32 x2_gifCameraQuadTag[4] = {0x00008000, 0x20AE4000, 0x00000053, 0x00000000};
 int x2_gifStateGridStep = 0xA;
-u32 x2_gifGridFirstRowTag[4] = {0x00008000, 0x20AE4000, 0x00000053, 0x00000000};
-u32 x2_gifGridRowTag[4] = {0x00008000, 0x20AE4000, 0x00000053, 0x00000000};
-u32 x2_gifFadeQuadTag[4] = {0x00008000, 0x20AE4000, 0x00000053, 0x00000000};
 int x2_gifStateBlurDivisor = 3;
 int x2_gifCopyWidth = 0xCC;
 int x2_gifCopyHeight = 0xB3;
 int x2_gifStateBlurOffset = 1;
 int x2_gifStateReservedPad[2] = {0, 0};
-char x2_gifBreakFaceBlueTable[] = {-128, -16, -96, -96, -64, -64, -32, -32};
-u32 x2_gifBreakGifTagTemplate[12] = {0x00008000, 0x30ADC000, 0x00000531};
+signed char x2_gifBreakFaceBlueTable[8] = {-128, -16, -96, -96, -64, -64, -32, -32};
 GifEffectDraw x2_gifStateEffectDraws[16] = {x2_gifStateDrawRadialBlur, x2_gifStateDrawRing,     x2_gifStateDrawCameraQuad,
                                          x2_gifStateDrawJitterGrid, x2_gifStateDrawFadeQuad, x2_gifStateDrawBreakShards,
                                          x2_gifStateDrawNone};

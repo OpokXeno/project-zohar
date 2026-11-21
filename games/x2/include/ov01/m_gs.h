@@ -68,16 +68,17 @@ typedef union MEfGsQword {
     } ad;
 } MEfGsQword;
 
-/* The GS direct-transfer packet MGsGPInit prepares and MGsGPTerm flushes.
- * By default it targets the scratchpad with a fixed capacity; a caller that
- * supplies its own buffer address also supplies that buffer's capacity.
+/* The packet of an effect's drawing pass, which MGsGPInit prepares and MGsGPTerm ends. The original wrote the
+ * records of the graphics chip into it and MGsGPTerm sent them; in the port the effects draw as they put their
+ * primitives and the packet only keeps these fields. By default it points at a static buffer of m_gs.c (the
+ * scratchpad in the original) with a fixed capacity; a caller that supplies its own buffer address also supplies
+ * that buffer's capacity.
  *
- *   data      the transfer base address: MGsGPInit's default/custom value,
- *             and the address MGsGPTerm passes to sceVif1PkAddDirectDataN.
+ *   data      the work area: MGsGPInit's default/custom value.
  *   capacity  the buffer's byte capacity, set by MGsGPInit; no function in
  *             m_gs.c reads it back.
  *   current   the open GIF tag; reset to data by MGsGPInit and MGsGPTerm.
- *   count     quadwords written, passed to sceVif1PkAddDirectDataN and reset
+ *   count     quadwords written, handed on by MGsGPTerm and reset
  *             to zero after each flush.
  *   regCount  registers per loop of the open tag (m_ef_path.c writes it); MGsGPInit
  *             and MGsGPTerm reset it to zero.
@@ -114,7 +115,7 @@ typedef struct MGsPacket {
 #define MEF_GS_TRIANGLE_TAG 0x4045C00000008000
 #define MEF_GS_TRIANGLE_REGS 0x5551
 
-/* Direct-transfer packet helpers (src/ov01/m_gs.c). */
+/* The packet of an effect's drawing pass (src/ov01/m_gs.c). */
 void x2_MGsGPInit(MGsPacket *packet, void *address, int size);
 void x2_MGsGPTerm(MGsPacket *packet);
 

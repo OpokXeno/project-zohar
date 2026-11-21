@@ -1,12 +1,12 @@
 #include "common.h"
 #include "shared.h"
 #include "main/sound_driver.h"
-#include "main/xgl_cd.h"
 #include "main/control_entry.h"
+#include "x2_sound.h"
 
-/* Sound driver layer of main/sound_driver.c (KORG IOP driver, bound by soundDriverInit).
- * soundCtrl is the control block (main/sound_driver.h). korgEvagSetUnitVolume(unit, level) sets a unit's level;
- * unit 0 is the master. */
+/* Sound driver layer of main/sound_driver.c: the sound driver and the stream player of the port
+ * (x2_sound.h), started by soundDriverInit. soundCtrl is the control block (main/sound_driver.h).
+ * x2_snd_set_unit_volume(unit, level) sets a unit's level; unit 0 is the master. */
 
 /* soundSetDefaults: master volume, default master, voice and slot levels. */
 #define SOUND_DEFAULT_MASTER_VOLUME 0x6E
@@ -14,56 +14,49 @@
 #define SOUND_DEFAULT_VOICE_LEVEL 0x64
 #define SOUND_DEFAULT_SLOT_LEVEL 0x64
 
-int korgEvagSetUnitVolume(int unit, int level);
-
 /* Mutes units 1 to 3, or restores them to full level. */
 void x2_soundSetMuted(int muted) {
     if (muted != 0) {
-        korgEvagSetUnitVolume(1, 0);
-        korgEvagSetUnitVolume(2, 0);
-        korgEvagSetUnitVolume(3, 0);
+        x2_snd_set_unit_volume(1, 0);
+        x2_snd_set_unit_volume(2, 0);
+        x2_snd_set_unit_volume(3, 0);
         return;
     }
-    korgEvagSetUnitVolume(1, SOUND_LEVEL_MAX);
-    korgEvagSetUnitVolume(2, SOUND_LEVEL_MAX);
-    korgEvagSetUnitVolume(3, SOUND_LEVEL_MAX);
+    x2_snd_set_unit_volume(1, SOUND_LEVEL_MAX);
+    x2_snd_set_unit_volume(2, SOUND_LEVEL_MAX);
+    x2_snd_set_unit_volume(3, SOUND_LEVEL_MAX);
 }
 
-int korgEvagAllUnitsSoundOff(void);
-
+/* Silences every unit of the driver. The original returned the driver's reply, which no caller
+ * reads; this returns 0. */
 int x2_soundDriverReset(void) {
-    return korgEvagAllUnitsSoundOff();
+    x2_snd_all_sound_off();
+    return 0;
 }
 
-void ADXT_SetLpFlg(int id, int value);
-void ADXT_StartFname(int id, const char *key);
-
-/* Sets the loop flag of the driver voice of slot index (0 or 1), then starts the file named by
- * fileKey on it. The ADX loader passes a key built from the file's start sector and size. */
-void x2_soundSlotStartFile(int index, const char *fileKey) {
+/* Sets the loop flag of the stream player of slot index (0 or 1), then starts the ADX file at the
+ * game path `path` on it. The original passed a key built from the file's start sector and size
+ * instead of the path. */
+void x2_soundSlotStartFile(int index, const char *path) {
     SoundSlot *slot;
 
     if (index < 2) {
         slot = &x2_soundCtrl.slots[index];
-        ADXT_SetLpFlg(slot->driver_id, 1);
-        ADXT_StartFname(slot->driver_id, fileKey);
+        x2_snd_stream_set_loop(slot->stream, 1);
+        x2_snd_stream_start_file(slot->stream, path);
     }
 }
 
-/* ADX loader: builds "<adxPathPrefix><name with / as \>.adx", looks it up on the disc,
- * formats the key "lsn.sectors" over the path and gives it to slot index with soundSlotStartFile. */
+/* ADX loader: builds "<adxPathPrefix><name with / as \>.adx" and gives the path to slot index with
+ * soundSlotStartFile. The original looked the file up and passed its disc position as a key. */
 #define ADX_PATH_MAX 256
 
-/* The disc folder of the ADX files, and the "%08x.%08x" key format (start
- * sector, then sectors). */
+/* The folder of the ADX files. */
 extern const char *x2_adxPathPrefix;
-extern const char x2_adxSlotKeyFormat[];
 const char *x2_adxPathPrefix = "sound\\adx\\";
-const char x2_adxSlotKeyFormat[16] = "%08x.%08x";
 
 void x2_adxSetSlotFile(int index, const char *name) {
     char path[ADX_PATH_MAX];
-    CdFilePosition position;
     const char *source;
     char *destination;
     char character;
@@ -86,25 +79,21 @@ void x2_adxSetSlotFile(int index, const char *name) {
     destination[2] = 'd';
     destination[3] = 'x';
     destination[4] = 0;
-    x2_xglCdGetFileData(path, &position);
-    sprintf(path, x2_adxSlotKeyFormat, position.lbn, (unsigned int)position.stored_bytes >> CD_SECTOR_SHIFT);
     x2_soundSlotStartFile(index, path);
 }
 
-void ADXT_Pause(int id, int value);
-
-/* Pauses slot index's voice at value (ADXT_Pause) and keeps the value in ramp.pause_value. */
+/* Pauses slot index's stream player at value and keeps the value in ramp.pause_value. */
 void x2_soundSlotSetPause(int index, int value) {
     SoundSlot *slot;
 
     if (index < 2) {
         slot = &x2_soundCtrl.slots[index];
-        ADXT_Pause(slot->driver_id, value);
+        x2_snd_stream_pause(slot->stream, value);
         slot->ramp.pause_value = (unsigned char)value;
     }
 }
 
-/* Pauses slot index's voice at value, unless the slot already holds a pause value (ramp.pause_value). */
+/* Pauses slot index's stream player at value, unless the slot already holds a pause value (ramp.pause_value). */
 void x2_soundSlotSetPauseIfNotHeld(int index, int value) {
     SoundSlot *slot;
 
@@ -113,20 +102,18 @@ void x2_soundSlotSetPauseIfNotHeld(int index, int value) {
         if (slot->ramp.pause_value != 0) {
             return;
         }
-        ADXT_Pause(slot->driver_id, value);
+        x2_snd_stream_pause(slot->stream, value);
     }
 }
 
-void ADXT_Stop(int id);
-
-/* Stops the driver voice of slot index and pauses it at 0. */
+/* Stops the stream player of slot index and pauses it at 0. */
 void x2_soundSlotStop(int index) {
     SoundSlot *slot;
 
     if (index < 2) {
         slot = &x2_soundCtrl.slots[index];
-        ADXT_Stop(slot->driver_id);
-        ADXT_Pause(slot->driver_id, 0);
+        x2_snd_stream_stop(slot->stream);
+        x2_snd_stream_pause(slot->stream, 0);
     }
 }
 
@@ -145,16 +132,14 @@ int x2_soundSlotsRestart(void) {
     return more;
 }
 
-int ADXT_SetOutVol(int id, int value);
-
-/* Applies the slot's current ramp level, through the volume curve, to its driver voice. */
+/* Applies the slot's current ramp level, through the volume curve (an attenuation in tenths of a
+ * decibel), to its stream player. Returns 0. */
 int x2_soundSlotApply(SoundSlot *slot) {
-    int driver_id;
     int value;
 
-    driver_id = slot->driver_id;
     value = x2_seVolumeCurve(slot->ramp.current);
-    return ADXT_SetOutVol(driver_id, value);
+    x2_snd_stream_set_volume(slot->stream, value);
+    return 0;
 }
 
 /* Volume of slot index. A negative level takes the default level from the control block; slot 0
@@ -180,52 +165,43 @@ int x2_soundSlotSetVolume(int index, int level, int extra) {
     return status;
 }
 
-int ADXT_GetStat(int id);
-
-/* Returns the driver status of slot index's voice, or -1 for an invalid index. */
+/* Returns the state of slot index's stream player, or -1 for an invalid index. */
 int x2_soundSlotStatus(int index) {
     if (index >= 2) {
         return -1;
     }
-    return ADXT_GetStat(x2_soundCtrl.slots[index].driver_id);
+    return x2_snd_stream_status(x2_soundCtrl.slots[index].stream);
 }
 
-int ADXT_GetLpCnt(int id);
-
-/* Returns ADXT_GetLpCnt of slot index's voice, or -1 for an invalid index. */
+/* Returns how often slot index's stream has looped, or -1 for an invalid index. */
 int x2_soundSlotLoopCountGet(int index) {
     if (index >= 2) {
         return -1;
     }
-    return ADXT_GetLpCnt(x2_soundCtrl.slots[index].driver_id);
+    return x2_snd_stream_loop_count(x2_soundCtrl.slots[index].stream);
 }
 
 /* The same as soundSlotStartFile. */
-void x2_soundSlotStartKey(int index, const char *fileKey) {
-    x2_soundSlotStartFile(index, fileKey);
+void x2_soundSlotStartKey(int index, const char *path) {
+    x2_soundSlotStartFile(index, path);
 }
 
-void korgEvagSetGlobalOutputMode(void);
-void ADXT_SetOutputMono(int flag);
-
+/* Stereo (flag set) or mono output. The original's driver call took no argument of its own and
+ * found the flag where this function had received it. */
 void x2_soundStereoSet(int flag) {
-    korgEvagSetGlobalOutputMode();
-    ADXT_SetOutputMono(flag == 0);
+    x2_snd_set_stereo(flag);
+    x2_snd_stream_set_mono(flag == 0);
 }
-
-void korgEvagMidiProcBatchFlush(void);
 
 /* Flushes the MIDI batch queue while the control block's initialized byte is 0. Nothing sets that byte. */
 void x2_soundInitIfNeeded(void) {
     if (x2_soundCtrl.initialized == 0) {
-        korgEvagMidiProcBatchFlush();
+        x2_snd_midi_flush();
     }
 }
 
-void ADXM_ExecMain(void);
-
 /* Steps the master volume ramp (unit 0) and the ramps of both slots, applying the levels that
- * changed. */
+ * changed, then services the stream players' reads. */
 void x2_soundApplySettings(void) {
     SoundSlot *slot;
     int status;
@@ -233,7 +209,7 @@ void x2_soundApplySettings(void) {
 
     status = x2_seVolumeRampStep(&x2_soundCtrl.master_ramp);
     if (status >= 0) {
-        korgEvagSetUnitVolume(0, status);
+        x2_snd_set_unit_volume(0, status);
     }
     x2_soundInitIfNeeded();
     slot = x2_soundCtrl.slots;
@@ -243,7 +219,7 @@ void x2_soundApplySettings(void) {
         }
         slot++;
     }
-    ADXM_ExecMain();
+    x2_snd_update();
 }
 
 /* Writes the default volume and levels and sets units 1 to 3 to full level. */
@@ -252,39 +228,24 @@ void x2_soundSetDefaults(void) {
     x2_soundCtrl.master_level = SOUND_DEFAULT_MASTER_LEVEL;
     x2_soundCtrl.voice_level = SOUND_DEFAULT_VOICE_LEVEL;
     x2_soundCtrl.slot_level = SOUND_DEFAULT_SLOT_LEVEL;
-    korgEvagSetUnitVolume(1, SOUND_LEVEL_MAX);
-    korgEvagSetUnitVolume(2, SOUND_LEVEL_MAX);
-    korgEvagSetUnitVolume(3, SOUND_LEVEL_MAX);
+    x2_snd_set_unit_volume(1, SOUND_LEVEL_MAX);
+    x2_snd_set_unit_volume(2, SOUND_LEVEL_MAX);
+    x2_snd_set_unit_volume(3, SOUND_LEVEL_MAX);
 }
 
-void ADXM_ExecVint(int value);
-
-int x2_soundVSyncCallback(void) {
-    ADXM_ExecVint(0);
-    ExitHandler();
-    return 0;
-}
-
-void ADXT_Destroy(int id);
-int ADXT_Create(int mode, unsigned char *buffer, int buffer_size);
-void ADXT_SetSvrFreq(int id, int value);
-int ADXT_SetReloadSct(int id, int frames);
-
-/* Reopens slot index: destroys the old voice when there is one, creates a new one from the create
- * parameters, sets its server frequency, applies its level and sets its reload threshold (50 sectors for
- * slot 0, 70 for slot 1). */
+/* Reopens slot index: gives back the old stream player when there is one, takes a new one and
+ * applies the slot's level. The original's stream library also took the slot's work buffer, a
+ * service rate (30) and a reload threshold (50 sectors for slot 0, 70 for slot 1); the stream
+ * player here reads its file by itself and needs none of them. Returns 0. */
 int x2_soundSlotReopen(int index) {
-    if (x2_soundCtrl.records[index + 1].driver_id != 0) {
-        ADXT_Destroy(x2_soundCtrl.records[index + 1].driver_id);
+    SoundSlot *slot = &x2_soundCtrl.slots[index];
+
+    if (slot->stream != 0) {
+        x2_snd_stream_destroy(slot->stream);
     }
-    x2_soundCtrl.records[index + 1].driver_id =
-        ADXT_Create(2, x2_soundCtrl.records[index + 1].create.buffer, x2_soundCtrl.records[index + 1].create.buffer_size);
-    ADXT_SetSvrFreq(x2_soundCtrl.records[index + 1].driver_id, 0x1E);
+    slot->stream = x2_snd_stream_create();
     x2_soundSlotSetVolume(index, -1, 0);
-    if (index == 0) {
-        return ADXT_SetReloadSct(x2_soundCtrl.slots[0].driver_id, 50);
-    }
-    return ADXT_SetReloadSct(x2_soundCtrl.slots[1].driver_id, 70);
+    return 0;
 }
 
 /* Reopens both slots. */
@@ -298,44 +259,31 @@ void x2_soundSlotsReopen(void) {
     }
 }
 
-void ADXPS2_Setup(int value);
-int ADXM_Setup(int value);
-int sceGsSyncVCallback(int (*callback)(void));
-int ADXT_Init(void);
-int korgEvagBind(void);
-int korgEvagInitSpu2(int value);
-int korgEvagInit(int, int);
-int korgEvagAllocVagParam(int, int);
-int korgEvagSetChannelPriority(int unit, int channel, int level);
-
-/* The work buffers of the two voices, and the part of each the driver uses. */
+/* The work buffers of the two slots, and the part of each the original's stream library used. They
+ * are still cut from WorkEnd so that the game's memory after them lies where it did. */
 #define SOUND_SLOT0_BUFFER_BYTES 0x30200
 #define SOUND_SLOT0_BUFFER_USED 0x301E4
 #define SOUND_SLOT1_BUFFER_BYTES 0x3DA00
 #define SOUND_SLOT1_BUFFER_USED 0x3D9E4
 #define SOUND_CHANNELS 16
 
-/* Driver setup called from InitializeSystem: binds the KORG IOP driver ("[EE] Failed to bind KORG
- * IOP Sound Driver."), carves the work buffers from WorkEnd, sets the defaults and reopens the slots. */
+/* Driver setup called from InitializeSystem: starts the sound system (x2_snd_init: the voice bank,
+ * the output and the driver's tick), gives units 1 and 4 the highest priority on every channel,
+ * carves the work buffers from WorkEnd, sets the defaults and reopens the slots. The original also
+ * installed a vertical blank handler that serviced its stream library; the stream player here runs
+ * on the bank's output and on soundApplySettings, so nothing needs that handler. */
 void x2_soundDriverInit(void) {
     unsigned char *work;
     int size;
     int channel;
 
-    ADXPS2_Setup(0);
-    ADXM_Setup(0);
-    sceGsSyncVCallback(x2_soundVSyncCallback);
-    ADXT_Init();
-    if (korgEvagBind() != 0) {
+    if (x2_snd_init() != 0) {
         printf("[EE] Failed to bind KORG IOP Sound Driver.\n");
         return;
     }
-    korgEvagInitSpu2(0xA1);
-    korgEvagInit(0, 0);
-    korgEvagAllocVagParam(0x100, 0);
     for (channel = 0; channel < SOUND_CHANNELS; channel++) {
-        korgEvagSetChannelPriority(1, channel, SOUND_LEVEL_MAX);
-        korgEvagSetChannelPriority(4, channel, SOUND_LEVEL_MAX);
+        x2_snd_set_channel_priority(1, channel, SOUND_LEVEL_MAX);
+        x2_snd_set_channel_priority(4, channel, SOUND_LEVEL_MAX);
     }
     x2_soundSetDefaults();
     /* Carve the two voices' work buffers from WorkEnd; size carries the part of each the driver uses. */
@@ -344,11 +292,11 @@ void x2_soundDriverInit(void) {
     x2_soundCtrl.slots[0].create.buffer = work;
     work += SOUND_SLOT0_BUFFER_BYTES;
     x2_soundCtrl.slots[1].create.buffer = work;
-    x2_soundCtrl.slots[1].driver_id = 0;
+    x2_soundCtrl.slots[1].stream = 0;
     size = SOUND_SLOT1_BUFFER_USED;
     work += SOUND_SLOT1_BUFFER_BYTES;
     x2_soundCtrl.initialized = 0;
-    x2_soundCtrl.slots[0].driver_id = 0;
+    x2_soundCtrl.slots[0].stream = 0;
     x2_soundCtrl.slots[1].create.buffer_size = size;
     x2_soundSlotsReopen();
     x2_WorkEnd = work;
@@ -358,10 +306,3 @@ void x2_soundDriverInit(void) {
  * until the driver setup. */
 SoundControl x2_soundCtrl = {0};
 
-/* Interrupt-slot map of the xgl interrupt layer (xgl_dma_handler.h): eleven free slots and slot 11 taken. */
-volatile int x2_xglIntcSlotMap[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0};
-
-/* Interrupt-timer state of the driver (xgl_dma_handler.h): timer active flag, start count and accumulated ticks. */
-int x2_intrTimerActive = 0;
-int x2_intrTimerStart = 0;
-int x2_intrTimerAccum = 0;

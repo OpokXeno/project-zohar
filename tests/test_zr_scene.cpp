@@ -1553,9 +1553,59 @@ void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
         read();
         return pixels;
     };
+    ZrLightParams six = {};
+    six.program = ZR_LIGHT_PROGRAM_SIX_SPLIT;
+    six.direction[0][2] = six.direction_more[0][2] = six.split_axis[2] = 1;
+    for (int k = 0; k < 3; k++) {
+        six.color[0][k] = 0.3f;
+        six.color_more[0][k] = 0.6f;
+        six.ambient[k] = 0.2f;
+    }
+    auto picture_six = [&](int mode, uint32_t block) {
+        ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, mode), mode);
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, fmodel, fset, block);
+        it.key = 0x9100 + block;
+        it.lights = &six;
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+        return pixels;
+    };
     auto grey = [](const std::vector<uint8_t> &p, int x, int y) {
         return static_cast<int>(p[(static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4]);
     };
+    /* The six lights with one routine for every material of the block, and planes that drop
+     * vertices (or null). */
+    auto picture_programs = [&](int mode, uint32_t block, const ZrMaterialProgram &program, const float *planes) {
+        ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, mode), mode);
+        ZrModelInfo info;
+        zr_model_info(fmodel, &info);
+        std::vector<ZrMaterialProgram> programs(info.material_count, program);
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        ZrDrawItem it;
+        zr_draw_item_default(&it, fmodel, fset, block);
+        it.key = 0x9200 + block;
+        it.lights = &six;
+        it.material_programs = programs.data();
+        it.material_count = info.material_count;
+        it.plane_drop = planes;
+        zr_scene_draw(f, &it, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
+        return pixels;
+    };
+    const int background = [&]() {
+        ZrFrame *f = begin_frame();
+        zr_frame_submit(f);
+        read();
+        return static_cast<int>(pixels[(150 * ZR_GAME_WIDTH + 150) * 4]);
+    }();
     for (int stage : {ZR_VERTEX_STAGE_PRECISE, ZR_VERTEX_STAGE_FAST, ZR_VERTEX_STAGE_VERY_FAST}) {
         if (zr_scene_set_vertex_stage(ctx, stage, 0) != stage)
             continue;
@@ -1594,6 +1644,129 @@ void pixel_lighting(ZrModel *fmodel, ZrTextureSet *fset) {
         /* At the edges, beside the vertices, the two agree. */
         ZTEST_CHECK(std::abs(grey(curve_pixel, 102, 290) - grey(curve_vertex, 102, 290)) <= 2);
         ZTEST_CHECK(std::abs(grey(curve_pixel, 397, 290) - grey(curve_vertex, 397, 290)) <= 2);
+
+        /* The six lights and the split ambient, from the item's own lights without a light set: light
+         * 0 of 0.3 and light 3 of 0.6 along z, an upper ambient of 0.2 and a lower one of 0 split
+         * along z. The flat quad (n . z = 0.8, h = 0.9) is lit 0.3 0.8 + 0.6 0.8 + 0.2 0.9 = 0.9: its
+         * grey of 100 becomes 90 in both modes. The curved quad is never darker per pixel, brighter in
+         * its middle, and agrees beside its vertices. */
+        const std::vector<uint8_t> six_flat_vertex = picture_six(ZR_LIGHTING_VERTEX, kFlatLit);
+        const std::vector<uint8_t> six_flat_pixel = picture_six(ZR_LIGHTING_PIXEL, kFlatLit);
+        int six_most = 0;
+        for (int y = 102; y < 198; y++)
+            for (int x = 102; x < 298; x++)
+                for (int k = 0; k < 3; k++) {
+                    const size_t at = (static_cast<size_t>(y) * ZR_GAME_WIDTH + x) * 4 + k;
+                    six_most = std::max(six_most, std::abs(six_flat_vertex[at] - six_flat_pixel[at]));
+                }
+        if (six_most > 1 || std::abs(grey(six_flat_pixel, 102, 102) - 90) > 1)
+            std::fprintf(stderr, "  stage %d: six lights, the flat quad differs by %d levels, grey %d per pixel\n",
+                         stage, six_most, grey(six_flat_pixel, 102, 102));
+        ZTEST_CHECK(six_most <= 1);
+        ZTEST_CHECK(std::abs(grey(six_flat_pixel, 102, 102) - 90) <= 1);
+        const std::vector<uint8_t> six_curve_vertex = picture_six(ZR_LIGHTING_VERTEX, kCurveLit);
+        const std::vector<uint8_t> six_curve_pixel = picture_six(ZR_LIGHTING_PIXEL, kCurveLit);
+        bool six_never_darker = true;
+        for (int x = 102; x < 398; x++)
+            six_never_darker = six_never_darker && grey(six_curve_pixel, x, 290) + 1 >= grey(six_curve_vertex, x, 290);
+        ZTEST_CHECK(six_never_darker);
+        ZTEST_CHECK(grey(six_curve_pixel, 250, 290) > grey(six_curve_vertex, 250, 290));
+        ZTEST_CHECK(std::abs(grey(six_curve_pixel, 102, 290) - grey(six_curve_vertex, 102, 290)) <= 2);
+        ZTEST_CHECK(std::abs(grey(six_curve_pixel, 397, 290) - grey(six_curve_vertex, 397, 290)) <= 2);
+
+        /* The routines of the six-light program by material on the flat quad, in both modes. Without
+         * a specular factor the highlight routine and the first strip of the strip routines are the
+         * lit routine. The highlight routine and the highlight strip add H (c S); the environment
+         * strip adds the vertex color (128) times the fixed value of its blend, 64 for one half: 64
+         * more. NONE draws nothing, and two planes the quad lies beyond drop every triangle. */
+        for (int mode : {ZR_LIGHTING_VERTEX, ZR_LIGHTING_PIXEL}) {
+            const int lit = grey(picture_six(mode, kFlatLit), 150, 150);
+            for (uint32_t program : {static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_HIGHLIGHT),
+                                     static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP),
+                                     static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_ENVIRONMENT),
+                                     static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_NONE)}) {
+                for (int shine = 0; shine < 2; shine++) {
+                    ZrMaterialProgram mp = {};
+                    mp.program = program;
+                    mp.second_scale[0] = mp.second_scale[1] = 1.0f;
+                    for (int k = 0; k < 3; k++)
+                        mp.specular[k] = shine ? 4.0f : 0.0f;
+                    ZrDrawItem plain;
+                    zr_draw_item_default(&plain, fmodel, fset, kFlatLit);
+                    mp.second_state = plain.state;
+                    mp.second_state.depth_write = 0;
+                    mp.second_state.blend = ZR_BLEND_FIXED_ADD;
+                    mp.second_state.fixed_alpha = program == ZR_MATERIAL_PROGRAM_ENVIRONMENT ? 64 : 128;
+                    six.camera[0] = 150;
+                    six.camera[1] = 150;
+                    six.camera[2] = 400;
+                    const int g = grey(picture_programs(mode, kFlatLit, mp, nullptr), 150, 150);
+                    six.camera[0] = six.camera[1] = six.camera[2] = 0;
+                    const int expected = program == ZR_MATERIAL_PROGRAM_NONE          ? background
+                                         : program == ZR_MATERIAL_PROGRAM_ENVIRONMENT ? lit + 64
+                                                                                      : lit;
+                    const bool ok = shine && program != ZR_MATERIAL_PROGRAM_NONE ? g > expected + 2
+                                                                                 : std::abs(g - expected) <= 1;
+                    if (!ok)
+                        std::fprintf(stderr, "  stage %d, mode %d: routine %u (shine %d) gives %d, lit %d\n", stage,
+                                     mode, program, shine, g, lit);
+                    ZTEST_CHECK(ok);
+                }
+            }
+            /* The vertex colour program's routines on the same quad: the environment routine draws the
+             * vertex color c g of the plain routine and a second strip of the same color times its
+             * fixed value of 64, half as much again; NONE draws nothing; any other routine is the plain
+             * one. */
+            int plain_grey = -1;
+            for (uint32_t program : {static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_LIGHT),
+                                     static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_ENVIRONMENT),
+                                     static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_HIGHLIGHT_STRIP),
+                                     static_cast<uint32_t>(ZR_MATERIAL_PROGRAM_NONE)}) {
+                ZTEST_CHECK_EQ(zr_scene_set_lighting(ctx, mode), mode);
+                ZrModelInfo info;
+                zr_model_info(fmodel, &info);
+                ZrMaterialProgram mp = {};
+                mp.program = program;
+                mp.second_scale[0] = mp.second_scale[1] = 1.0f;
+                ZrDrawItem it;
+                zr_draw_item_default(&it, fmodel, fset, kFlatLit);
+                mp.second_state = it.state;
+                mp.second_state.depth_write = 0;
+                mp.second_state.blend = ZR_BLEND_FIXED_ADD;
+                mp.second_state.fixed_alpha = 64;
+                std::vector<ZrMaterialProgram> programs(info.material_count, mp);
+                ZrLightParams camera = {};
+                camera.camera[0] = 150;
+                camera.camera[1] = 150;
+                camera.camera[2] = 400;
+                ZrFrame *f = begin_frame();
+                zr_scene_begin_view(f, &view);
+                it.key = 0x9300;
+                it.variant = ZR_VARIANT_VERTEX_COLOR;
+                it.lights = &camera;
+                it.material_programs = programs.data();
+                it.material_count = info.material_count;
+                zr_scene_draw(f, &it, 1);
+                zr_scene_end_view(f);
+                zr_frame_submit(f);
+                read();
+                const int g = grey(pixels, 150, 150);
+                if (plain_grey < 0)
+                    plain_grey = g;
+                const int expected = program == ZR_MATERIAL_PROGRAM_NONE          ? background
+                                     : program == ZR_MATERIAL_PROGRAM_ENVIRONMENT ? plain_grey + plain_grey * 64 / 128
+                                                                                  : plain_grey;
+                if (std::abs(g - expected) > 1)
+                    std::fprintf(stderr, "  stage %d, mode %d: vertex colour routine %u gives %d\n", stage, mode,
+                                 program, g);
+                ZTEST_CHECK(std::abs(g - expected) <= 1);
+            }
+            ZrMaterialProgram light = {};
+            const float beyond[8] = {0, 0, -1, -1000, 0, 0, 1, 0};
+            const float below[8] = {0, 0, 0, -1, 0, 0, 0, -1};
+            ZTEST_CHECK_EQ(grey(picture_programs(mode, kFlatLit, light, beyond), 150, 150), background);
+            ZTEST_CHECK(std::abs(grey(picture_programs(mode, kFlatLit, light, below), 150, 150) - lit) <= 1);
+        }
     }
     /* The other programs, with a camera in front of the blocks for their highlights and a point
      * light before the corner of the point light block. */
@@ -2242,6 +2415,27 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(166, 150, 64, 0, 0, 5));
         ZTEST_CHECK(near(230, 150, 128, 0, 0, 5));
         /* Scrolled by 0.75 the ramp starts at texel 48 and wraps after 64 pixels. */
+        ZTEST_CHECK(near(134, 300, 224, 0, 0, 5));
+        ZTEST_CHECK(near(230, 300, 64, 0, 0, 5));
+        ZTEST_CHECK(near(294, 300, 128, 0, 0, 5));
+
+        /* The scroll of each material takes the place of the item's. */
+        ZrModelInfo model_info;
+        zr_model_info(model, &model_info);
+        std::vector<float> scroll(model_info.material_count * 4ull, 0.0f);
+        for (uint32_t i = 0; i < model_info.material_count; i++)
+            scroll[i * 4ull] = 0.75f;
+        f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        zr_draw_item_default(&item, model, set, kBlockScroll);
+        item.part_matrix = lower;
+        item.uv_scroll[0] = 0.25f;
+        item.material_scroll = scroll.data();
+        item.material_count = model_info.material_count;
+        zr_scene_draw(f, &item, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        read();
         ZTEST_CHECK(near(134, 300, 224, 0, 0, 5));
         ZTEST_CHECK(near(230, 300, 64, 0, 0, 5));
         ZTEST_CHECK(near(294, 300, 128, 0, 0, 5));
@@ -3380,6 +3574,7 @@ int main(int argc, char **argv) {
             bool mirror, normalize;
             bool table;     /* normal indices */
             int projection; /* 0 none, 1 the shade, 2 the hard step */
+            int six = 0;    /* the six-light program: 1 the item's lights, 2 the lights of the material */
         };
         const Program programs[] = {
             {"plainspec", ZR_FAMILY_PLAIN, ZR_VARIANT_SPECULAR, 0, 1, false, true, 0, ZR_SIDES_FRONT, false, true, false, 0},
@@ -3425,6 +3620,9 @@ int main(int argc, char **argv) {
             {"silhouette4", ZR_FAMILY_TEX_ENV, ZR_VARIANT_LIGHT, 4, 1, false, false, 0, ZR_SIDES_BOTH, false,
              false, false, 0},
             {"drop", ZR_FAMILY_DROP, ZR_VARIANT_LIGHT, 1, 1, false, false, 0, ZR_SIDES_BOTH, false, false, false, 0},
+            {"sixenv", ZR_FAMILY_ENV, ZR_VARIANT_LIGHT, 2, 1, false, false, 0, ZR_SIDES_BOTH, false, false, false, 0, 1},
+            {"sixplain", ZR_FAMILY_PLAIN, ZR_VARIANT_LIGHT, 0, 1, false, false, 1, ZR_SIDES_FRONT, false, false, false, 0,
+             2},
         };
         const int kPrograms = static_cast<int>(sizeof(programs) / sizeof(programs[0]));
         const uint32_t kStrip = 60;
@@ -3543,6 +3741,25 @@ int main(int argc, char **argv) {
         highlight.reflection_window[3] = 1;
         for (int k = 0; k < 12; k++)
             highlight.reflection_rotation[k] = random(-1, 1);
+        /* The six lights and the split ambient, for the item and for a material. */
+        ZrLightParams six = lights, six_material = lights;
+        for (ZrLightParams *l : {&six, &six_material}) {
+            l->program = ZR_LIGHT_PROGRAM_SIX_SPLIT;
+            for (int k = 0; k < 3; k++) {
+                for (int j = 0; j < 3; j++) {
+                    l->direction_more[k][j] = random(-1, 1);
+                    l->color_more[k][j] = random(0.1f, 0.8f);
+                }
+                l->ambient_lower[k] = random(0.0f, 0.4f);
+                l->split_axis[k] = random(-0.6f, 0.6f);
+            }
+        }
+        six_material.point_count = 3;
+        const ZrLightParams *material_lights[3] = {nullptr, &six_material, nullptr};
+        /* The fade of the alpha by a plane across the picture, and multiply colors per material. */
+        const float fade[7] = {0.8f, 0.6f, 0.0f, -150.0f, 0.0f, 200.0f, 1.0f / 200.0f};
+        const float material_multiply[3 * 4] = {0.5f, 1.0f, 0.25f, 0.75f, 1.0f, 0.0f, 1.0f, 1.0f,
+                                                0.0f, 0.0f, 0.0f, 0.5f};
         ZrViewParams fogged = pixel_view();
         fogged.fog_params[0] = 30;
         fogged.fog_params[1] = 220;
@@ -3550,6 +3767,21 @@ int main(int argc, char **argv) {
         fogged.fog_params[3] = -200;
         fogged.fog_color[3] = 140.5f;
 
+        ZrMaterialProgram color_programs[3] = {};
+        float material_scroll[12];
+        for (int m = 0; m < 3; m++) {
+            ZrDrawItem plain;
+            zr_draw_item_default(&plain, model, map_set, 0);
+            color_programs[m].program = ZR_MATERIAL_PROGRAM_ENVIRONMENT;
+            color_programs[m].second_scale[0] = random(0.5f, 2.0f);
+            color_programs[m].second_scale[1] = random(0.5f, 2.0f);
+            color_programs[m].second_state = plain.state;
+            color_programs[m].second_state.depth_write = 0;
+            color_programs[m].second_state.blend = ZR_BLEND_FIXED_ADD;
+            color_programs[m].second_state.fixed_alpha = 64;
+            for (int k = 0; k < 4; k++)
+                material_scroll[m * 4 + k] = random(-2.0f, 2.0f);
+        }
         std::vector<ZrDrawItem> items(static_cast<size_t>(kPrograms));
         for (int b = 0; b < kPrograms; b++) {
             ZrDrawItem &it = items[static_cast<size_t>(b)];
@@ -3572,6 +3804,24 @@ int main(int argc, char **argv) {
             }
             if (pr.projection)
                 it.projection = pr.projection == 2 ? &step : &shade;
+            if (pr.six) {
+                it.lights = &six;
+                if (pr.six == 2) {
+                    it.material_lights = material_lights;
+                    it.material_count = 3;
+                    it.alpha_fade = fade;
+                }
+            }
+            if (pr.family == ZR_FAMILY_ENV && pr.variant == ZR_VARIANT_VERTEX_COLOR) {
+                it.material_multiply = material_multiply;
+                it.material_count = 3;
+                it.alpha_fade = fade;
+                /* The environment routine of the vertex colour program on every material. */
+                it.material_programs = color_programs;
+            }
+            /* A scroll of each material for both layers. */
+            if (it.material_count == 3)
+                it.material_scroll = material_scroll;
         }
         auto draw_all = [&](int stage, std::vector<uint8_t> &picture, ZrSceneStats &stats) {
             zr_scene_set_vertex_stage(ctx, stage, 0);
@@ -3614,12 +3864,13 @@ int main(int argc, char **argv) {
                     drawn, card ? "runs the stage" : "cannot run the stage", stats_fast.vertices_card,
                     stats_fast.vertices_in, differing(precise, very_fast));
         ZTEST_CHECK(drawn > 20000);
-        ZTEST_CHECK_EQ(stats_precise.highlight_strips, 5u);
+        /* The second strips of the two-strip, six-light and vertex colour environment items. */
+        ZTEST_CHECK_EQ(stats_precise.highlight_strips, 6u);
         ZTEST_CHECK_EQ(differing(precise, fast), 0u);
         ZTEST_CHECK_EQ(differing(precise, compared), 0u);
         if (card) {
             ZTEST_CHECK_EQ(stats_fast.vertices_card, stats_fast.vertices_in);
-            ZTEST_CHECK_EQ(stats_fast.highlight_strips, 5u);
+            ZTEST_CHECK_EQ(stats_fast.highlight_strips, 6u);
             ZTEST_CHECK_EQ(stats_fast.reflection_strips, 4u);
             /* The card's counts make the counters of the frame whole. */
             ZTEST_CHECK_EQ(last_fast.triangles_out, last_precise.triangles_out);

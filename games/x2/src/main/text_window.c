@@ -15,7 +15,7 @@ static char xglFontScratchString[8];
 /* Scale of the markup width, 16 is 1.0; set by the $zoom and $init codes. */
 extern int x2_xglFontZoom;
 
-extern TextWindow textWindow;
+TextWindow textWindow;
 
 /* Width of a markup string. A '$' code ("$init", "$zoom,N;") sets the zoom and the text up to its ';' is skipped;
  * other characters are measured one at a time through the scratch string. */

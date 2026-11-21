@@ -427,21 +427,11 @@ enum UwamonoMode {
 
 extern UwamonoRecord x2_uwamonoRecords[];
 
-/* The labels uwamonoSlotTable (uwamonoRecords + 0x330) and uwamonoStateSlots (+ 0x334) name the actor and the motions
- * of the first record; the code that reaches them through these symbols (a different relocation than uwamonoRecords)
- * indexes them with the 0x870-byte record stride. */
-typedef struct UwamonoSlot {
-    UwamonoBody body; /* +0x00 */
-    unsigned char unmodeled_08[sizeof(UwamonoRecord) - 8];
-} UwamonoSlot;
-
-typedef struct UwamonoStateSlot {
-    UwamonoState *motions; /* +0x00 */
-    unsigned char unmodeled_04[sizeof(UwamonoRecord) - 4];
-} UwamonoStateSlot;
-
-extern UwamonoSlot uwamonoSlotTable[];
-extern UwamonoStateSlot uwamonoStateSlots[];
+/* The labels uwamonoSlotTable (uwamonoRecords + 0x330) and uwamonoStateSlots (+ 0x334) of the original name the actor
+ * and the motions of the first record, indexed with the record stride: they are not objects of their own. An entry of
+ * uwamonoSlotTable is the record itself, reached for its body. */
+typedef UwamonoRecord UwamonoSlot;
+#define uwamonoSlotTable x2_uwamonoRecords
 
 /* One 16-byte row of the key table uwamonoKeyRowTable (enemyorder.dat; uwamonoCreateRecord searches it by its fourth
  * argument). */
@@ -465,7 +455,7 @@ typedef struct UwamonoEventRow {
 extern UwamonoKeyRow *x2_uwamonoKeyRowTable;
 extern UwamonoEventRow *x2_uwamonoEventTable;
 extern struct EnepcParamSet *x2_enepcParamSets;
-/* The look-at points are enepcLookAtPointTable (float[9][4]); game_camera.c and runtime_enepc.c each declare their own
+/* The look-at points are enepcLookAtPointTable (float[10][4]); game_camera.c and runtime_enepc.c each declare their own
  * view of it (Vector4 rows, float rows: the float view gives the addressing of enepcLookAt), so it has no declaration
  * here. enepcLookAtReachTable holds the reach of each point (0 = unused). */
 extern float x2_enepcLookAtReachTable[12];

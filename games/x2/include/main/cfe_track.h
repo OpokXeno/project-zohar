@@ -9,5 +9,7 @@ void x2_cfeTrackUpdateDirections(CfeTrackNode *track);
 void x2_cfeChainUnwrapAngles(CfeTrackNode *node);
 float x2_cfeTrackSample(CfeTrackNode *track, int time);
 float x2_cfeTrackSampleStep(CfeTrackNode *track, int time);
+/* PORT: the track's value at a time between two ticks, as x2_cfeTrackSample gives it at a tick. */
+float x2_cfeTrackSampleAt(CfeTrackNode *track, float time);
 
 #endif /* INCLUDE_MAIN_CFE_TRACK_H */

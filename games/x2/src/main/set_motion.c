@@ -80,9 +80,9 @@ int x2_Check_EnemyFound(void) {
             return 1;
         }
     }
-    if (x2_gameWork.releaseHandle != 0) {
-        x2_sefDeleteEffectCf(x2_gameWork.releaseHandle);
-        x2_gameWork.releaseHandle = 0;
+    if (x2_gameLinks.releaseHandle != 0) {
+        x2_sefDeleteEffectCf(x2_gameLinks.releaseHandle);
+        x2_gameLinks.releaseHandle = 0;
     }
     return 0;
 }
@@ -167,7 +167,6 @@ void x2_Check_Encount(int index, signed char takeValue, int reactionValue) {
     float angle;
     GameWork *work; /* lever: the pointer keeps the register allocation of the encounterTarget stores */
     int inSector;
-    int slotOffset;
 
     if (index == -1) {
         x2_gameWork.encounterRecord = index;
@@ -177,8 +176,7 @@ void x2_Check_Encount(int index, signed char takeValue, int reactionValue) {
         x2_gameWork.encounterReaction = 0;
         return;
     }
-    slotOffset = index * sizeof(UwamonoRecord) + 0x330;
-    slot = (UwamonoBody *)((char *)x2_uwamonoRecords + slotOffset);
+    slot = &x2_uwamonoRecords[index].body;
     state = slot->motions;
     actor = slot->actor;
     if (x2_uwamonoLadderState.state != 0) {
@@ -273,9 +271,9 @@ void x2_Check_Encount(int index, signed char takeValue, int reactionValue) {
         x2_sefDeleteEffectCf(state->effect);
         state->effect = 0;
     }
-    if (x2_gameWork.releaseHandle != 0) {
-        x2_sefDeleteEffectCf(x2_gameWork.releaseHandle);
-        x2_gameWork.releaseHandle = 0;
+    if (x2_gameLinks.releaseHandle != 0) {
+        x2_sefDeleteEffectCf(x2_gameLinks.releaseHandle);
+        x2_gameLinks.releaseHandle = 0;
     }
 }
 

@@ -21,9 +21,9 @@ void x2_sefAdvanceGroupKey(void) {
     x2_sefExecScheduler(0);
 }
 
-int x2_scGetImmAdrImmIdx2(int base, unsigned short *table, int index) {
+void *x2_scGetImmAdrImmIdx2(const void *base, unsigned short *table, int index) {
     int offset;
-    int address;
+    void *address;
 
     offset = table[index];
     if (offset == SCRIPT_ADDRESS_NONE || offset == -1) {
@@ -31,7 +31,7 @@ int x2_scGetImmAdrImmIdx2(int base, unsigned short *table, int index) {
     }
     address = 0;
     if (offset != 0) {
-        address = base + offset * 2;
+        address = (unsigned char *)base + offset * 2;
     }
     return address;
 }

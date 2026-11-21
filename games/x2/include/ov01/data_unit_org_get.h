@@ -22,7 +22,8 @@ int x2_dataCdSync(void);
 void x2_dataCdSyncClear(void);
 unsigned long long x2_dataFileLoad(const char *name, void *buffer);
 unsigned long long x2_dataFileLoadNB(const char *name, void *buffer);
-unsigned int x2_ov01LookupNonHeap(int key);
+/* The resource of a key, or 0 when it lies in the overlay heap (or is not found). */
+void *x2_ov01LookupNonHeap(int key);
 int x2_ov01HeapProbeLargeAlloc(void);
 
 #endif /* INCLUDE_OV01_DATA_UNIT_ORG_GET_H */

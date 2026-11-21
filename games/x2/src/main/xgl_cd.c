@@ -14,6 +14,8 @@
 #include "shared.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_timer0.h"
+#include "x2_picture.h"
+#include "x2_detectors.h"
 #include "main/control_entry.h"
 #include "x2_files.h"
 #include "x2_overlay.h"
@@ -556,6 +558,13 @@ int x2_xglCdGetFileData(const char *path, CdFilePosition *position) {
     return 0;
 }
 
+/* Opens path for a reader of its own (a movie): the caller closes the file. Null when it does not exist. */
+ZfsFile *x2_xglCdOpenStream(const char *path) {
+    int size;
+
+    return xglCdOpenFile(path, x2_xglCdDummyCallback, &size);
+}
+
 /* Returns the size of path in bytes, or -1 when it cannot be found. For a file that was
  * packed on the disc this was the expanded size, which is the size the pack stores. */
 int x2_xglCdGetFileSize(const char *path) {
@@ -625,10 +634,22 @@ int x2_xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionC
     if (CD_READ_CONTROL->dispatch_state != CD_STATE_IDLE && mode != CD_READ_WHILE_BUSY)
         return CD_READ_BUSY;
     file = xglCdOpenFile(name, notify, &size_bytes);
-    if (file == 0)
+    if (file == 0) {
+        /* Detector hook: a read of a file that is not there. */
+        x2_detect_file_missing(name);
         return -1;
+    }
     start = (x2_s64)(offset >> CD_SECTOR_SHIFT) << CD_SECTOR_SHIFT;
     read_bytes = round_to_sector(length > 0 ? length : size_bytes);
+    if (start == 0) {
+        /* The buffer gets a new file: the pictures of a texture set it held go, and those of a texture set read
+         * now come with it (x2_picture.h). */
+        size_t name_length = strlen(LookupName);
+
+        x2_picture_set_release_range(buffer, (size_t)read_bytes);
+        if (name_length > 4 && strcmp(LookupName + name_length - 4, ".xtx") == 0)
+            x2_picture_set_load(buffer, LookupName[0] == '\\' ? LookupName + 1 : LookupName);
+    }
     /* The original read the sectors that followed on the disc when a read went past the end
      * of the file. Here the file ends the data and the rest of the read is cleared. */
     valid_bytes = read_bytes;

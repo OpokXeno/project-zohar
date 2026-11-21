@@ -105,7 +105,7 @@ extern PartyState x2_ptState;
 extern PartyProgress x2_ptProgressRecord;
 extern PartyTakenBits x2_ptMemberTakenTable[10];
 
-/* ptStatusBlock (0x24 bytes) as ptResetStatusBlock resets it and ptRefresh fills
+/* ptStatusBlock (0x24 bytes in the original) as ptResetStatusBlock resets it and ptRefresh fills
  * it: the ids of the three members on screen and of the leader; memberMask, a
  * copy of ptProgressRecord.memberMask (one bit per member who joined the party);
  * presentMask, one bit per member of the group on screen (front slots 0-6,
@@ -117,7 +117,9 @@ typedef struct PartyStatusBlock {
     unsigned char leaderId;
     unsigned short memberMask;
     unsigned short presentMask;
-    int clothIds[7];
+    /* Seven cloth ids. Unit keys 8 to 10 have none: effect_pos.c's unitFileIdGet indexes with the key and the original
+     * read the padding and the first words of menuMainTxdBuffer behind the block there. These three stay zero. */
+    int clothIds[10];
 } PartyStatusBlock;
 
 PartyStatusBlock *x2_ptGetStatusBlock(void);

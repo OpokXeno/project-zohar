@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x2_sb_ref.h"
 #include "shared.h"
 #include "main/sdv.h"
 #include "main/srs.h"
@@ -17,12 +18,14 @@
 #include "quadword.h"
 #include "main/game_defocus.h"
 #include "ov01/m_gs.h"
-#include "main/xgl_packet.h"
 #include "main/pxy_packet_state.h"
 #include "main/xgl_studio.h"
 #include "main/sc_get.h"
+#include "x2_effect.h"
 
 #include "main/vu0_rotate.h"
+#include "main/xgl_thread.h"
+#include "x2_step_audit.h"
 extern int x2__sdvAmbFrame;
 extern int x2__sdvAmbState;
 void x2_sdvSetAmbStateSub(int state, int effect_no, int force);
@@ -97,23 +100,15 @@ void x2_sdvExecAmbient(void) {
         float divisor = 20.0f;
 
         parameter = (float)x2__sdvAmbFrame / divisor;
-        /* These constrained operations implement the eight evidenced COP2 instructions. */
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                             "mfc1 $8, %0\n\t"
-                             "qmtc2 $8, vf2\n\t"
-                             "vmulx.xyz vf1, vf1, vf2x\n\t"
-                             "sqc2 vf1, 0(%2)"
-                             :
-                             : "f"(half), "r"(&x2__sdvMapRgb[0]), "r"(&map_rgb)
-                             : "$8", "memory");
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                             "mfc1 $8, %0\n\t"
-                             "qmtc2 $8, vf2\n\t"
-                             "vmulx.xyz vf1, vf1, vf2x\n\t"
-                             "sqc2 vf1, 0(%2)"
-                             :
-                             : "f"(half), "r"(&x2__sdvAmbient[0]), "r"(&ambient)
-                             : "$8", "memory");
+        /* The halves of the map colour and the ambient colour (x, y and z halved, w copied). */
+        map_rgb.x = x2__sdvMapRgb[0] * half;
+        map_rgb.y = x2__sdvMapRgb[1] * half;
+        map_rgb.z = x2__sdvMapRgb[2] * half;
+        map_rgb.w = x2__sdvMapRgb[3];
+        ambient.x = x2__sdvAmbient[0] * half;
+        ambient.y = x2__sdvAmbient[1] * half;
+        ambient.z = x2__sdvAmbient[2] * half;
+        ambient.w = x2__sdvAmbient[3];
         x2_MMathVectorInterpolation(&map_rgb, (const Vector4 *)x2__sdvMapRgb, &map_rgb, parameter);
         x2_MMathVectorInterpolation(&ambient, (const Vector4 *)x2__sdvAmbient, &ambient, parameter);
         x2_sdvSetAmbient(&map_rgb, &ambient);
@@ -652,11 +647,11 @@ static SdvSpecialWork sdvSpecialTable[32];
 
 /* Picks a camera of table by weighted chance (weights in percent) and loads its four tracks; table holds five
    entries, all five are read, but only the first four can be picked. */
-int x2_sdvSelectCamera(SdvCameraSchedule *schedule, int base, unsigned short *table) {
+int x2_sdvSelectCamera(SdvCameraSchedule *schedule, const void *base, unsigned short *table) {
     int weights[5];
-    int cameras[5];
+    void *cameras[5];
     int roll;
-    int camera;
+    void *camera;
     int total;
     int i;
 
@@ -685,7 +680,8 @@ int x2_sdvSelectCamera(SdvCameraSchedule *schedule, int base, unsigned short *ta
     }
     schedule->camera = camera;
     schedule->animation = 0;
-    return camera;
+    /* The original returned the camera's address; its caller only tests it against 0. */
+    return camera != 0;
 }
 
 /* A camera point request: sefGetPosition resolves offset (relative to object) into point. */
@@ -694,9 +690,8 @@ typedef struct SdvCameraParam {
     /* SdvVectorView: with a plain Vector4 member gcc hoists the three placement loads of sdvSetCameraParam above
        the offset stores; the original keeps load, store, load, store. */
     SdvVectorView offset; /* +0x10 */
-    int object;           /* +0x20 */
+    void *object;         /* +0x20: the actor the point is relative to */
     int part;             /* +0x24 */
-    unsigned char unmodeled_28[0x30 - 0x28];
 } SdvCameraParam;
 
 /* Returns its second argument. kind is int: declared short, a sll/sra pair extends it before the call. */
@@ -729,22 +724,17 @@ void x2_sdvSetCameraParam(SdvCameraParam *camera, int kind, short *placement, in
     camera->offset.vector.z = placement[2];
     camera->offset.vector.w = 1.0f;
     if (mode == 1) {
-        /* orbit = (0, 0, distance, 1) turned by yaw and pitch through the current matrix (vf26-vf29) */
-        __asm__ __volatile__("sqc2 vf0, 0(%1)" : "=m"(orbit) : "r"(&orbit));
+        /* orbit = (0, 0, distance, 1) turned by yaw and pitch through the vu0 current matrix */
+        orbit.x = 0.0f;
+        orbit.y = 0.0f;
+        orbit.z = 0.0f;
+        orbit.w = 1.0f;
         orbit.z = camera->offset.vector.z * 0.01f;
         radians = 0.017453292f;
         x2_vu0SetCurrentRotationY(camera->offset.vector.y * radians);
         x2_vu0RotateCurrentX(camera->offset.vector.x * radians);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&orbit) : "memory");
-        __asm__ __volatile__("vmulax.xyzw ACC, vf26, vf1x\n"
-                             "vmadday.xyzw ACC, vf27, vf1y\n"
-                             "vmaddaz.xyzw ACC, vf28, vf1z\n"
-                             "vmaddw.xyzw vf20, vf29, vf1w\n"
-                             :
-                             :
-                             : "memory");
         offset = &camera->offset.vector;
-        __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(offset) : "memory");
+        *offset = zgs_vec_apply(x2_vu0CurrentMatrix, orbit);
     } else {
         offset = &camera->offset.vector;
         Vu0SefScaleVectorXYZNI(offset, offset, 0.01f);
@@ -991,7 +981,7 @@ int x2_sdvProgressPrm(int kind, SdvScheduleChannel *channel, int keySize, int fr
                 camera->slot[0].progress = 0.0f;
                 camera->slot[0].fraction = 0.0f;
                 if ((key->mode & SDV_CAMERA_MODE_ANCHOR) && param.object != 0) {
-                    camera->range.anchorIndex = param.object;
+                    camera->range.anchorIndex = x2_sb_ref(param.object);
                     camera->range.anchorSubIndex = param.part;
                     camera->range.lookAt.x = param.point.x;
                     camera->range.lookAt.y = param.point.y;
@@ -1099,7 +1089,7 @@ int x2_sdvProgressPrm(int kind, SdvScheduleChannel *channel, int keySize, int fr
                         x2_sdvApplyCameraSlots(8, blendMode, easeMode, remaining);
                     }
                 }
-                after = (SdvCameraKey *)(keyBytes + (int)next);
+                after = (SdvCameraKey *)((unsigned char *)next + keyBytes);
                 if (after->frame == SDV_KEY_END) {
                     /* the key after next is the end marker: step onto it now */
                     channel->keyIndex++;
@@ -1145,42 +1135,37 @@ int x2_sdvScheduleCamera(SdvCameraSchedule *schedule, int frame) {
 /* (0, 0, 0, 1): the point sdvTransOffset projects and the offset sdvExecSpecial asks sefGetPoint for. */
 const AlignedVector4 x2_sdvOriginPoint = {0.0f, 0.0f, 0.0f, 1.0f};
 
-/* Vector4Elements for the scale vectors, which the VU0 code also stores as a whole quadword. sdvDrawSpecial indexes it
-   as component[] and passes vector to the helpers; as a plain Vector4 gcc schedules the scale stores after the part
-   loads before the two sdvTransOffset calls (fndiff 674/684 in place), and sdvTransOffset reloads the screen position
-   after its extent stores. */
+/* The quadword helpers of the vector code. */
+/* *destination = *source, sixteen bytes. */
+static inline void SdvCopyQuadword(void *destination, const void *source) {
+    memcpy(destination, source, 16);
+}
 
-/*
- * Forms of the quadword.h / vu0_macro.h macros that also name the memory they read as an "m" operand, as
- * sef.c's sefAddVectorXYZ does ("m"(*second)). The instructions are the plain macros'; the operand gives the
- * source pointer the weight the original register allocation shows (allocator weight device; each function says
- * what it changes). Users: sdvTransOffset, sdvCreateAlter, sdvSlerpVector and sdvExecAlter.
- */
-/* *destination = *source through the 128-bit $8 (QuadwordCopyT0). */
-#define SdvCopyQuadword(destination, source)                                                                           \
-    __asm__ __volatile__("lq $8, 0(%1)\nsq $8, 0(%0)\n"                                                                \
-                         :                                                                                             \
-                         : "r"(destination), "r"(source), "m"(*(source))                                               \
-                         : "$8", "memory")
-/* destination = (float) source, all four lanes (Vu0SefIntToFloatVector). */
-#define SdvIntToFloatVector(destination, source)                                                                       \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\nvitof0.xyzw vf1, vf1\nsqc2 vf1, 0(%0)\n"                                    \
-                         :                                                                                             \
-                         : "r"(destination), "r"(source), "m"(*(source))                                               \
-                         : "memory")
-/* destination.xyz = first.xyz * second.xyz, w keeps first's (Vu0SefMulVectorXYZ). */
-#define SdvMulVectorXYZ(destination, first, second)                                                                    \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\nlqc2 vf2, 0(%2)\nvmul.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%0)\n"                 \
-                         :                                                                                             \
-                         : "r"(destination), "r"(first), "r"(second), "m"(*(second))                                   \
-                         : "memory")
-/* The translation row (row 3, +48) of a matrix as a point with w = 1 from vf0 (Vu0MMathSetTranslation of vu0_macro.h
-   stores one back). */
-#define SdvGetTranslation(destination, matrix)                                                                         \
-    __asm__ __volatile__("lqc2 vf1, 48(%1)\nvmove.w vf1, vf0\nsqc2 vf1, 0(%0)\n"                                       \
-                         :                                                                                             \
-                         : "r"(destination), "r"(matrix), "m"((*(matrix))[3][0])                                       \
-                         : "memory")
+/* destination = (float) source, all four lanes. */
+static inline void SdvIntToFloatVector(Vector4 *destination, const int *source) {
+    destination->x = (float)source[0];
+    destination->y = (float)source[1];
+    destination->z = (float)source[2];
+    destination->w = (float)source[3];
+}
+
+/* destination.xyz = first.xyz * second.xyz, w keeps first's. */
+static inline void SdvMulVectorXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+    Vector4 result = *first;
+
+    result.x = first->x * second->x;
+    result.y = first->y * second->y;
+    result.z = first->z * second->z;
+    *destination = result;
+}
+
+/* The translation row (row 3) of a matrix as a point with w = 1. */
+static inline void SdvGetTranslation(Vector4 *destination, Matrix4 *matrix) {
+    destination->x = (*matrix)[3][0];
+    destination->y = (*matrix)[3][1];
+    destination->z = (*matrix)[3][2];
+    destination->w = 1.0f;
+}
 
 /* Part kinds with this bit take their position from the matrix the caller passes (when it passes one) instead of from
    sefGetPosition. */
@@ -1190,8 +1175,6 @@ const AlignedVector4 x2_sdvOriginPoint = {0.0f, 0.0f, 0.0f, 1.0f};
  * Projects offset (hundredths, relative to the part, or to matrix when the part has bit 0x40) to the screen:
  * screen gets the fixed-point position minus the screen origin and the depth in z, scale (a point on input)
  * its projected extent from the position. Part 8 is already a screen position. Returns 0 when clipped.
- * Memory operands: SdvCopyQuadword and SdvIntToFloatVector put offset in $16 ahead of &local, SdvGetTranslation
- * puts matrix in $19 ahead of request (the plain macros: fndiff 36/187 in place).
  */
 int x2_sdvTransOffset(int *screen, int *offset, int part, int depth, Vector4Elements *scale, int argument,
                    Matrix4 *matrix) {
@@ -1388,7 +1371,7 @@ static inline int sdvSpecialFlags(short modes) {
 /* Runs one special: every row its sequence reaches takes a free special record (the row names the record's
    table), then the key of each slot's record is interpolated and its frame counted. A key followed by a frame
    above SDV_KEY_END frees the record once its frame is passed; a following SDV_KEY_END holds the key. */
-void x2_sdvExecSpecial(SdvSpecial *special, int base) {
+void x2_sdvExecSpecial(SdvSpecial *special, const void *base) {
     AlignedVector4 point;
     SdvSpecialWork *record;
     SdvSpecialTable *table;
@@ -1579,8 +1562,11 @@ void x2_sdvDrawSpecial(SdvSpecial *special) {
             offset[0] = key->x;
             offset[1] = key->y;
             offset[2] = key->z;
-            /* sizeVector = (0, 0, 0, 1): VU0 vf0 stored through the pointer */
-            __asm__ __volatile__("sqc2 vf0, 0(%1)" : "=m"(*sizeVector) : "r"(sizeVector));
+            /* sizeVector = (0, 0, 0, 1) */
+            sizeVector->vector.x = 0.0f;
+            sizeVector->vector.y = 0.0f;
+            sizeVector->vector.z = 0.0f;
+            sizeVector->vector.w = 1.0f;
             scale.component[0] = key->width * 0.01;
             scale.component[1] = key->height * 0.01;
             if (x2_sdvTransOffset(screen, offset, table->part, key->depth, sizeVector, argument, matrix) == 0) {
@@ -1809,9 +1795,8 @@ void x2_sdvDrawSpecial(SdvSpecial *special) {
  * copies it into the record at +0xAD0 and sdvExecAlter/sdvDrawAlter read it there.
  */
 typedef struct SdvAlterRequest {
-    /* +0x00 GS TEX0 of the two images, low word first. Kept as words: the record is 4-aligned (sdvCreateAlter's
-       copy tests both pointers' alignment at run time); sdvScheduleAlter stores them through SdvAlterTex0View */
-    unsigned int tex0[2][2];
+    /* +0x00 GS TEX0 of the two images */
+    unsigned long long tex0[2];
     SdvSefRequest *sefRequest; /* +0x10 the seven words sdvExecAlter copies into the sef request buffer */
     unsigned char rgba[4];     /* +0x14 */
     unsigned char unmodeled_18[4];
@@ -1839,11 +1824,6 @@ typedef struct SdvAlterRequest {
     short timeStep;        /* +0x54 */
     unsigned char unmodeled_56[2];
 } SdvAlterRequest;
-
-/* The two TEX0 words of a request as the 64-bit values the GS takes (the record itself is 4-aligned). */
-typedef struct SdvAlterTex0View {
-    unsigned long long tex0[2];
-} SdvAlterTex0View;
 
 /* One alter event row of a sequence (the keys of an SdvSequence read as a record). */
 typedef struct SdvAlterEvent {
@@ -1942,12 +1922,10 @@ void x2_sdvScheduleAlter(SdvSequence *sequence, SdvSefRequest *sefRequest, int l
                 palette = x2_svGetImageListItem(layer, paletteIndex);
                 if (image != 0 && palette != 0) {
                     psm = image->bitsPerPixel == 8 ? GS_PSMT8 : GS_PSMT4;
-                    ((SdvAlterTex0View *)&request)->tex0[request.imageCount] =
+                    request.tex0[request.imageCount] =
                         GS_SET_TEX0(image->basePointer, image->bufferWidthPixels >> 6, psm, image->textureWidthExponent,
                                     image->textureHeightExponent, 1, 0, palette->basePointer, 0, 0, 0, 1);
                     request.imageCount++;
-                    /* Stored again here although the layer is set above: without this store the image loop is scheduled
-                       differently (fd.sh, sdvScheduleAlter). */
                     request.layer = layer;
                 }
             }
@@ -1999,6 +1977,154 @@ typedef struct SdvAlter {
 
 static SdvAlter sdvAlterTable[49];
 
+/*
+ * PORT: the trails between two logic frames (see sefShowBegin in sef.c). A trail takes a sample per logic frame. A
+ * picture at the part r below 1 draws the newest sample r of the way from the sample before it, and, when the step
+ * kept the count of samples, the oldest drawn one r of the way from the sample that the step dropped, which stays
+ * in the ring behind it. A trail that follows a part moves with the place of its matrix. The samples are given back
+ * after the draw.
+ */
+typedef struct SdvAlterShow {
+    unsigned long long logic; /* the logic frame kept last, SEF_SHOW_NONE for none */
+    unsigned short index;     /* the alter's index and sample count as kept */
+    short frame;
+    unsigned char head; /* the picture may move the newest sample */
+    unsigned char tail; /* and the oldest drawn one */
+    unsigned char put;  /* 1: the head is the picture's now, 2: the tail */
+    SefShowKept place;  /* a trail that follows a part: the place of its matrix */
+    Vector4 headSaved[2];
+    Vector4 headShown[2];
+    Vector4 tailSaved[2];
+    Vector4 tailShown[2];
+} SdvAlterShow;
+
+static SdvAlterShow sdvAlterShow[49];
+/* The scroll that the picture of the logic frame drew each trail with (sdvDrawAlter). */
+static float sdvAlterDrawnProgress[49];
+
+static void sdvAlterShowPlaceValues(SdvAlter *alter, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &alter->matrix[3][component];
+    }
+}
+
+static void sdvAlterShowKeep(int i, unsigned long long logic) {
+    SdvAlter *alter = &sdvAlterTable[i];
+    SdvAlterShow *show = &sdvAlterShow[i];
+    float *values[SEF_SHOW_VALUES_MAX];
+    int paired;
+
+    if (alter->active == 0) {
+        show->logic = SEF_SHOW_NONE;
+        x2_sefShowForget(&show->place);
+        return;
+    }
+    paired = show->logic != SEF_SHOW_NONE && show->logic + 1 == logic;
+    show->head = 0;
+    show->tail = 0;
+    if (alter->request.follow != 0) {
+        sdvAlterShowPlaceValues(alter, values);
+        x2_sefShowKeep(&show->place, values, 3, logic);
+    } else if (paired && alter->index == ((show->index + 1) & (SDV_ALTER_POINT_COUNT - 1)) && alter->frame >= 2) {
+        show->head = 1;
+        show->tail = alter->frame == show->frame && alter->frame < SDV_ALTER_POINT_COUNT &&
+                     (alter->wrapped != 0 || alter->index > alter->frame);
+    }
+    show->logic = logic;
+    show->index = alter->index;
+    show->frame = alter->frame;
+}
+
+static void sdvAlterShowSample(Vector4 *sample, const Vector4 *from, float r) {
+    sample->x = from->x + (sample->x - from->x) * r;
+    sample->y = from->y + (sample->y - from->y) * r;
+    sample->z = from->z + (sample->z - from->z) * r;
+}
+
+static int sdvAlterShowSame(const Vector4 *a, const Vector4 *b) {
+    return memcmp(a, b, sizeof(float) * 3) == 0;
+}
+
+static void sdvAlterShowPut(int i, unsigned long long logic, float r) {
+    SdvAlter *alter = &sdvAlterTable[i];
+    SdvAlterShow *show = &sdvAlterShow[i];
+    float *values[SEF_SHOW_VALUES_MAX];
+    int newest = (alter->index - 1) & (SDV_ALTER_POINT_COUNT - 1);
+    int j;
+
+    show->put = 0;
+    if (alter->active == 0 || show->logic != logic) {
+        return;
+    }
+    if (alter->request.follow != 0) {
+        sdvAlterShowPlaceValues(alter, values);
+        x2_sefShowPut(&show->place, values, 3, r);
+        return;
+    }
+    if (show->head && alter->index == show->index && alter->frame == show->frame) {
+        for (j = 0; j < 2; j++) {
+            Vector4 *sample = &alter->points[j][newest].vector;
+
+            show->headSaved[j] = *sample;
+            sdvAlterShowSample(sample, &alter->points[j][(newest - 1) & (SDV_ALTER_POINT_COUNT - 1)].vector, r);
+            show->headShown[j] = *sample;
+        }
+        show->put |= 1;
+    }
+    if (show->tail && alter->index == show->index && alter->frame == show->frame) {
+        const int oldest = (newest - alter->frame + 1) & (SDV_ALTER_POINT_COUNT - 1);
+        const int dropped = (newest - alter->frame) & (SDV_ALTER_POINT_COUNT - 1);
+
+        for (j = 0; j < 2; j++) {
+            Vector4 *sample = &alter->points[j][oldest].vector;
+
+            show->tailSaved[j] = *sample;
+            sdvAlterShowSample(sample, &alter->points[j][dropped].vector, r);
+            show->tailShown[j] = *sample;
+        }
+        show->put |= 2;
+    }
+}
+
+static void sdvAlterShowTake(int i) {
+    SdvAlter *alter = &sdvAlterTable[i];
+    SdvAlterShow *show = &sdvAlterShow[i];
+    float *values[SEF_SHOW_VALUES_MAX];
+    int newest = (alter->index - 1) & (SDV_ALTER_POINT_COUNT - 1);
+    int j;
+
+    if (show->place.put != 0) {
+        sdvAlterShowPlaceValues(alter, values);
+        x2_sefShowTake(&show->place, values, 3);
+    }
+    /* The tail first: with two samples drawn the oldest one is the sample before the newest. */
+    if (show->put & 2) {
+        const int oldest = (newest - alter->frame + 1) & (SDV_ALTER_POINT_COUNT - 1);
+
+        for (j = 0; j < 2; j++) {
+            if (sdvAlterShowSame(&alter->points[j][oldest].vector, &show->tailShown[j])) {
+                alter->points[j][oldest].vector = show->tailSaved[j];
+            }
+        }
+    }
+    if (show->put & 1) {
+        for (j = 0; j < 2; j++) {
+            if (sdvAlterShowSame(&alter->points[j][newest].vector, &show->headShown[j])) {
+                alter->points[j][newest].vector = show->headSaved[j];
+            }
+        }
+    }
+    show->put = 0;
+}
+
+static void sdvAlterShowForget(int i) {
+    sdvAlterShow[i].logic = SEF_SHOW_NONE;
+    sdvAlterShow[i].put = 0;
+    x2_sefShowForget(&sdvAlterShow[i].place);
+}
+
 /* Zeroes one alter record (sdvInitAlter). */
 void x2_sdvInitAlter(SdvAlter *alter) {
     x2_sefMemZero(alter, sizeof(*alter));
@@ -2019,9 +2145,6 @@ extern int x2_sdvAlterSerial;
  * Takes the first free alter record, stamps a serial and copies the request in; returns index | serial << 16,
  * -1 when every record is taken. A trailing record (follow) also gets its start position, a slightly
  * noisy world matrix, its heading quaternions and the angle and radius of each ring point.
- * Memory operands: SdvMulVectorXYZ puts &sdvAlterMirrorXY in $17 ahead of alter, SdvCopyQuadword puts
- * &sdvAlterStartDelta ahead of &noise (the plain macros: fndiff 181/220 in place). The ring loop stores z through
- * SdvVectorView.
  */
 int x2_sdvCreateAlter(SdvAlterRequest *request) {
     AlignedVector4 position;
@@ -2036,6 +2159,8 @@ int x2_sdvCreateAlter(SdvAlterRequest *request) {
     for (i = 0; i < SDV_ALTER_COUNT; i++) {
         if (sdvAlterTable[i].active == 0) {
             alter = &sdvAlterTable[i];
+            /* PORT: a trail taken anew shows its samples at once. */
+            sdvAlterShowForget(i);
             x2_sdvAlterSerial++;
             x2_sdvAlterSerial &= 0xFF;
             alter->request = *request;
@@ -2100,8 +2225,6 @@ void x2_sdvKillAlter(int id) {
 
 /*
  * Destroys every active alter record that belongs to owner; a negative owner destroys nothing.
- * With "active != 0 && owner == owner" gcc reads owner through the active pointer (bnel slots;
- * fndiff 23/34 in place); the owner test on a separate record pointer keeps the original's beq/bne (34/34).
  */
 void x2_sdvDestroyOwnerAlters(int owner) {
     int i;
@@ -2126,15 +2249,16 @@ extern AlignedVector4 x2_sdvAxisPositiveX; /* (1, 0, 0, 1) */
 extern AlignedVector4 x2_sdvAxisNegativeX; /* (-1, 0, 0, 1) */
 extern int x2_sdvSlerpNudgeCount;          /* counts the opposite-vector nudges; bit 0 picks the direction */
 
-/* destination.xyz = first.xyz + second.xyz, w keeps first's (Vu0SefAddVectorXYZ); the outputs are the four
-   components of the destination, as sef.c's SefSubVectorXYZ4 (allocator weight device of sdvSlerpVector, through
-   sdvBlendVectors). */
-#define SdvAddVectorXYZ4(destination, first, second)                                                                   \
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\nlqc2 vf2, 0(%5)\nvadd.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%6)\n"                 \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(first), "r"(second), "r"(destination)                                                   \
-                         : "memory")
+/* destination.xyz = first.xyz + second.xyz, w keeps first's. */
+static inline void SdvAddVectorXYZ4(AlignedVector4 *destination, const AlignedVector4 *first,
+                                    const AlignedVector4 *second) {
+    AlignedVector4 result = *first;
+
+    result.x = first->x + second->x;
+    result.y = first->y + second->y;
+    result.z = first->z + second->z;
+    *destination = result;
+}
 
 /* out = normalize(first * firstWeight + second * secondWeight) on xyz. */
 static inline void sdvBlendVectors(AlignedVector4 *out, AlignedVector4 *first, float firstWeight,
@@ -2150,9 +2274,7 @@ static inline void sdvBlendVectors(AlignedVector4 *out, AlignedVector4 *first, f
 
 /* Spherical interpolation from current (t = 0) towards target (t = 1), normalized into out. Nearly parallel
  * vectors give current; nearly opposite ones first nudge a component of target by 0.002 (z for the x axes,
- * else x).
- * Memory operands: SdvAddVectorXYZ4 and SdvCopyQuadword put out, target and current in $17..$19 ahead of the
- * axis (the plain macros: fndiff 126/153 in place). */
+ * else x). */
 void x2_sdvSlerpVector(AlignedVector4 *out, AlignedVector4 *target, AlignedVector4 *current, float t) {
     AlignedVector4Elements nudged;
     AlignedVector4 *source = target;
@@ -2210,8 +2332,6 @@ void x2_sdvSlerpVector(AlignedVector4 *out, AlignedVector4 *target, AlignedVecto
 /*
  * Advances one alter record by a frame: the lifetime and frame counters, the sef request, then either the
  * trailing ring (follow) or the next point of each part; a spent record is destroyed.
- * Memory operand: SdvCopyQuadword puts &alter->position in $17 ahead of the sef request (QuadwordCopyT0:
- * fndiff 311/344 in place).
  */
 void x2_sdvExecAlter(SdvAlter *alter) {
     AlignedVector4 delta;
@@ -2264,7 +2384,7 @@ void x2_sdvExecAlter(SdvAlter *alter) {
         buffer->params[3] = sefRequest->params[3];
         buffer->params[4] = sefRequest->params[4];
         buffer->params[5] = sefRequest->params[5];
-        x2_sefLoadRequestBuffer((int)sefRequest->target.actor, sefRequest->params[0], sefRequest->params[1],
+        x2_sefLoadRequestBuffer(sefRequest->target.actor, sefRequest->params[0], sefRequest->params[1],
                              sefRequest->params[2], sefRequest->params[3], sefRequest->params[4], sefRequest->params[5],
                              0);
         if (follow) {
@@ -2347,13 +2467,13 @@ void x2_sdvExecAlter(SdvAlter *alter) {
     }
 }
 
-void x2_sdvPacketFlushMscnt(void) {
-    XglPacket *packet;
+/* The original added to the frame packet the VIF codes FLUSH and MSCNT here: the alter program went on with the strip
+ * sent next. The strips are drawn as they are sent (sdv_emit_alter_strip), so nothing is needed. */
+static void sdv_emit_vu_flush_continue(void) {
+}
 
-    packet = x2_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
-    sceVif1PkAddCode(packet, 0x17000000);
+void x2_sdvPacketFlushMscnt(void) {
+    sdv_emit_vu_flush_continue();
 }
 
 /* A 128-bit quadword (one lq/sq), as the VIF1 packet writers take it. */
@@ -2374,20 +2494,20 @@ typedef union SdvStripHeader {
     } layout;
 } SdvStripHeader;
 
-/* Keeps the physical address of an EE pointer: DMA references take physical addresses. */
-#define SDV_PHYSICAL_ADDRESS_MASK 0x0FFFFFFF
+static void sdvAlterDrawStrip(const SdvStripHeader *header, int count, int strip);
+
+/* Draws one alter strip as the alter program did with the qwc quadwords sent from header: primitiveCount vertices after
+ * the header and its primitive tag, two quadwords each for a line strip (strip set: colour, position), three for a
+ * ribbon (texture position, colour, position). See sdvAlterDrawStrip. */
+static void sdv_emit_alter_strip(const SdvStripHeader *header, int qwc, int primitiveCount, int strip) {
+    (void)qwc;
+    sdvAlterDrawStrip(header, primitiveCount, strip);
+}
 
 /*
- * Clears and fills a strip header, then references its qwc quadwords (physical address) in the current packet.
- * Masking the address inside the sceVif1PkRef call loads the mask after the calls instead of before them
- * (fndiff 44 insns, 5/48 in place; this form 48/48).
+ * Clears and fills a strip header, then sends its qwc quadwords.
  */
 void x2_sdvSetStripHeader(SdvStripHeader *header, int unused, int qwc, int primitiveCount, int strip) {
-    XglPacket *packet;
-    void *physical;
-
-    physical = (void *)((unsigned int)header & SDV_PHYSICAL_ADDRESS_MASK);
-    packet = x2_xglPacketGetCurrent();
     x2_sdvPacketFlushMscnt();
     header->quad[0] = 0;
     header->quad[1] = 0;
@@ -2395,7 +2515,7 @@ void x2_sdvSetStripHeader(SdvStripHeader *header, int unused, int qwc, int primi
     header->layout.primitiveCount = primitiveCount;
     header->layout.strip = strip;
     header->layout.loopCount |= primitiveCount;
-    sceVif1PkRef(packet, physical, qwc, 0, 0, 0);
+    sdv_emit_alter_strip(header, qwc, primitiveCount, strip);
 }
 
 /* The TEX0 pair of the same packet. Its value is a different 64-bit type than the others (long is 64 bits in
@@ -2438,11 +2558,180 @@ typedef union SdvAlterQuad {
 #define SDV_ALTER_MODE_SINGLE 8
 #define SDV_ALTER_FOLLOW_LINE 2
 #define SDV_ALTER_STEPS 4              /* each segment is drawn as four steps (five points) */
-#define SDV_ALTER_SEGMENT_QUADWORDS 45 /* packet quadwords reserved and counted per segment */
-#define SDV_UNCACHED 0x20000000        /* added to a packet address to write it through the uncached mirror */
+#define SDV_ALTER_SEGMENT_QUADWORDS 45 /* packet quadwords counted per segment */
+/* Quadwords of one segment: the three of its header and at most 2 sides x 5 steps x 3 quadwords. */
+#define SDV_ALTER_SEGMENT_BUFFER (3 + 2 * (SDV_ALTER_STEPS + 1) * 3)
 
 extern SdvAlterEnvironment x2_sdvAlterEnvironment;
-extern unsigned char D_1B70[];
+
+/* The environment the alter program sent before the strips of an alter: the texture word, the test word, the clamp and
+ * the blend word. */
+static SdvAlterEnvironment sdvAlterProgramEnvironment;
+
+/* Sets the draw state of the alters: environment as the original sent it to the alter program, which kicked it to the
+ * graphics chip before the strips (TEX0_1 environment->tex0.data, TEST_1 0x5000D: alpha test GREATER than 0, depth
+ * test GEQUAL; TEX1_1 0x60: bilinear; CLAMP_1 environment->clamp.data: 5, u and v clamped, for the repeating mode, 4,
+ * u repeated and v clamped, otherwise; ZBUF_1 0x131000000: depth writes masked; ALPHA_1 environment->alpha.data). It
+ * also stays the fixed state the particle program sends later (its clamp). */
+static void sdv_emit_alter_environment(const SdvAlterEnvironment *environment) {
+    sdvAlterProgramEnvironment = *environment;
+    x2_effect_view_set_clamp((unsigned int)environment->clamp.data);
+}
+
+/* The thirds the alter program cut a ribbon into, as its constants held them. */
+#define SDV_ALTER_THIRD 0.333332986f
+#define SDV_ALTER_TWO_THIRDS 0.666665971f
+/* The most vertices of one strip: a ribbon segment has two sides of SDV_ALTER_STEPS + 1 points. */
+#define SDV_ALTER_STRIP_VERTICES (2 * (SDV_ALTER_STEPS + 1))
+
+/* A vertex of an alter strip as the program read it: texture position (s, t and q), colour and position. */
+typedef struct SdvAlterVertex {
+    float st[4];
+    int rgba[4];
+    float xyz[4];
+} SdvAlterVertex;
+
+/* A vertex through the clip matrix of the effects (w 1) and divided by its w: the vertex of the 2D interface, with its
+ * texture position kept with 1 / w, and whether it lies outside the clip volume. */
+static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const float stScale[2]) {
+    const float (*clip)[4] = (const float (*)[4])x2_effect_view_clip();
+    float point[4];
+    float divided[3];
+    float q;
+    float w;
+    float s = vertex->st[0];
+    float t = vertex->st[1];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        point[lane] = vertex->xyz[0] * clip[0][lane] + vertex->xyz[1] * clip[1][lane];
+        point[lane] = point[lane] + vertex->xyz[2] * clip[2][lane];
+        point[lane] = point[lane] + clip[3][lane];
+    }
+    q = 1.0f / point[3];
+    divided[0] = point[0] * q;
+    divided[1] = point[1] * q;
+    divided[2] = point[2] * q;
+    if (vertex->st[2] != 0.0f) {
+        s /= vertex->st[2];
+        t /= vertex->st[2];
+    }
+    x2_effect_vertex(out, divided, s * stScale[0], t * stScale[1], vertex->st[2] * q, x2_effect_rgba(vertex->rgba));
+    w = fabsf(point[3]);
+    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+}
+
+/* Draws a triangle strip of count vertices as the program kicked it: a vertex that closes a triangle with a vertex
+ * outside the clip volume draws nothing (its triangle is left out, the strip goes on). */
+static void sdvAlterDrawBand(const ZrState *state, const SdvAlterVertex *band, int count, const float stScale[2]) {
+    Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
+    Zr2dVertex triangles[3 * SDV_ALTER_STRIP_VERTICES];
+    unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+    int used = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        outside[i] = (unsigned char)sdvAlterProject(&projected[i], &band[i], stScale);
+        if (i >= 2 && !outside[i] && !outside[i - 1] && !outside[i - 2]) {
+            triangles[used++] = projected[i - 2];
+            triangles[used++] = projected[i - 1];
+            triangles[used++] = projected[i];
+        }
+    }
+    if (used > 0) {
+        x2_effect_draw(state, X2_EFFECT_TRIANGLES, triangles, used);
+    }
+}
+
+/* Draws one alter strip as the alter program did, with the environment sent last and the effects' clip matrix and
+ * screen:
+ * - a line strip (strip set): every vertex through the clip matrix and divided; a segment with a vertex outside the
+ *   clip volume is left out;
+ * - a ribbon: its vertices come in pairs, one on each edge. The program cut it into three bands along its length, the
+ *   inner edges at one third and two thirds of the way from the first edge to the second, with the second texture
+ *   coordinate at 1/3 and 2/3 there, and drew the three bands one after the other as strips, so that a wide, curved
+ *   ribbon does not show the texture bending of long thin triangles. The tag of the strip says whether it is textured. */
+static void sdvAlterDrawStrip(const SdvStripHeader *header, int count, int strip) {
+    const SdvAlterEnvironment *environment = &sdvAlterProgramEnvironment;
+    const SdvAlterQuad *in = (const SdvAlterQuad *)(header + 1);
+    u64 tag[2];
+    int textured;
+    ZrState state;
+    float stScale[2];
+    int i;
+
+    memcpy(tag, &header->quad[2], sizeof(tag));
+    textured = ((tag[0] >> 47) & SDV_PRIM_TEXTURED) != 0;
+    if (count > SDV_ALTER_STRIP_VERTICES) {
+        count = SDV_ALTER_STRIP_VERTICES;
+    }
+    if (!x2_effect_state(&state, textured ? environment->tex0.data : 0, environment->test.data,
+                         environment->alpha.data, (unsigned int)environment->clamp.data, stScale)) {
+        return;
+    }
+    if (strip) {
+        Zr2dVertex projected[SDV_ALTER_STRIP_VERTICES];
+        unsigned char outside[SDV_ALTER_STRIP_VERTICES];
+
+        for (i = 0; i < count; i++) {
+            SdvAlterVertex vertex;
+
+            memset(&vertex, 0, sizeof(vertex));
+            vertex.st[2] = 1.0f;
+            memcpy(vertex.rgba, in[i * 2].rgba, sizeof(vertex.rgba));
+            memcpy(vertex.xyz, in[i * 2 + 1].f, sizeof(vertex.xyz));
+            outside[i] = (unsigned char)sdvAlterProject(&projected[i], &vertex, stScale);
+            if (i >= 1 && !outside[i] && !outside[i - 1]) {
+                x2_effect_draw(&state, X2_EFFECT_LINE_STRIP, &projected[i - 1], 2);
+            }
+        }
+    } else {
+        SdvAlterVertex bands[3][SDV_ALTER_STRIP_VERTICES];
+
+        for (i = 0; i + 1 < count; i += 2) {
+            SdvAlterVertex a;
+            SdvAlterVertex b;
+            float third[4];
+            float twoThirds[4];
+            int lane;
+
+            memcpy(a.st, in[i * 3].f, sizeof(a.st));
+            memcpy(a.rgba, in[i * 3 + 1].rgba, sizeof(a.rgba));
+            memcpy(a.xyz, in[i * 3 + 2].f, sizeof(a.xyz));
+            memcpy(b.st, in[i * 3 + 3].f, sizeof(b.st));
+            memcpy(b.rgba, in[i * 3 + 4].rgba, sizeof(b.rgba));
+            memcpy(b.xyz, in[i * 3 + 5].f, sizeof(b.xyz));
+            for (lane = 0; lane < 3; lane++) {
+                float edge = b.xyz[lane] - a.xyz[lane];
+
+                third[lane] = a.xyz[lane] + edge * SDV_ALTER_THIRD;
+                twoThirds[lane] = a.xyz[lane] + edge * SDV_ALTER_TWO_THIRDS;
+            }
+            third[3] = twoThirds[3] = 1.0f;
+            /* The first band: the first edge, then the third with the first edge's s and t 1/3 in the second
+             * edge's colour. */
+            bands[0][i] = a;
+            bands[0][i + 1] = b;
+            memcpy(bands[0][i + 1].st, a.st, sizeof(a.st));
+            bands[0][i + 1].st[1] = SDV_ALTER_THIRD;
+            memcpy(bands[0][i + 1].xyz, third, sizeof(third));
+            /* The middle band: the third in the first edge's colour, the two thirds with the second edge's s. */
+            bands[1][i] = bands[0][i + 1];
+            memcpy(bands[1][i].rgba, a.rgba, sizeof(a.rgba));
+            bands[1][i + 1] = b;
+            bands[1][i + 1].st[1] = SDV_ALTER_TWO_THIRDS;
+            memcpy(bands[1][i + 1].xyz, twoThirds, sizeof(twoThirds));
+            /* The last band: the two thirds in the first edge's colour, then the second edge. */
+            bands[2][i] = bands[1][i + 1];
+            memcpy(bands[2][i].rgba, a.rgba, sizeof(a.rgba));
+            bands[2][i + 1] = b;
+        }
+        count &= ~1;
+        for (i = 0; i < 3; i++) {
+            sdvAlterDrawBand(&state, bands[i], count, stScale);
+        }
+    }
+}
 /* GS ALPHA_1 values per alter blend mode (sdvDrawAlter indexes it; sefBuildModelPacket reads [0] and [1]):
  * normal (Cs - Cd) * As + Cd, additive Cs * As + Cd, subtractive (0 - Cs) * As + Cd with FIX 0x80, and Cd alone. */
 const u64 x2_sefAlphaBlendValues[4] = {
@@ -2452,14 +2741,9 @@ const u64 x2_sefAlphaBlendValues[4] = {
     GS_SET_ALPHA(2, 2, 2, 1, 0),
 };
 
-/* Copies one float vector as a quadword through t0: the inline form of svCopyVector (sv_get_image_item.c),
-   whose four outputs let gcc walk both edges with one pointer in sdvDrawAlter. */
+/* Copies one float vector (four floats). */
 static inline void sdvCopyVector(float *destination, float *source) {
-    __asm__ __volatile__("lq $8, 0(%5)\n"
-                         "sq $8, 0(%4)\n"
-                         : "=m"(destination[0]), "=m"(destination[1]), "=m"(destination[2]), "=m"(destination[3])
-                         : "r"(destination), "r"(source)
-                         : "$8");
+    memcpy(destination, source, sizeof(float) * 4);
 }
 
 /* Whether the request draws a single line along the followed part instead of a ribbon. */
@@ -2473,7 +2757,7 @@ static inline int sdvFollowIsFlat(int follow) {
 }
 
 /*
- * Draws one alter into the packet from xglPacketGetCurrent: each pair of neighbouring points becomes one strip
+ * Draws one alter: each pair of neighbouring points becomes one strip
  * of four Hermite steps (five samples), a ribbon between the two point rings (or, when the record trails a part,
  * between the turned anchors moved up and down by the height) or a single line; texture coordinate and alpha run
  * along it.
@@ -2496,7 +2780,6 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
     int follow;
     int line;
     int current;
-    XglPacket *packet;
     SdvAlterQuad *vertex;
     Vector4 *turned;
     Vector4 *points;
@@ -2515,6 +2798,7 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
     int side;
     int step;
     int count;
+    SdvAlterQuad segment[SDV_ALTER_SEGMENT_BUFFER];
 
     alphaStep = 0.0f;
     request = &alter->request;
@@ -2522,7 +2806,6 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
     count = alter->frame;
     newest = alter->index - 1;
     progress = alter->progress;
-    packet = x2_xglPacketGetCurrent();
     /* one scratch holds the follow value and then the mode, as the original reuses it */
     kind = request->follow;
     flat = sdvFollowIsFlat(kind);
@@ -2541,12 +2824,31 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
     if (count < 2) {
         return;
     }
-    buffer = x2_nmlPacketSetAttributeAlloc16N(count * SDV_ALTER_SEGMENT_QUADWORDS);
-    header = (SdvStripHeader *)((unsigned int)buffer + SDV_UNCACHED);
+    /* The original reserved count * SDV_ALTER_SEGMENT_QUADWORDS quadwords of frame packet memory here and returned
+     * when there was none; each segment is now built in segment and sent at once. */
+    buffer = segment;
+    header = (SdvStripHeader *)buffer;
+    /* PORT: the scroll and the images advance on the picture that holds the start of a logic frame
+     * (x2_StepDrawTick), as on every picture at the original rate, and the other pictures of the logic frame draw
+     * the scroll of its picture; a picture at the part r below 1 of the logic frame draws it r of the way from
+     * the scroll of the logic frame before. */
     if (request->mode == SDV_ALTER_MODE_SCROLL) {
-        alter->progress -= alter->request.length / ((float)alter->request.maxSamples * 2.0f);
-        if (alter->progress < -20.0f) {
-            alter->progress += 20.0f;
+        const int shown = alter >= sdvAlterTable && alter < sdvAlterTable + 49;
+        const float scroll = alter->request.length / ((float)alter->request.maxSamples * 2.0f);
+
+        if (x2_StepDrawTick || !shown) {
+            if (shown) {
+                sdvAlterDrawnProgress[alter - sdvAlterTable] = progress;
+            }
+            alter->progress -= scroll;
+            if (alter->progress < -20.0f) {
+                alter->progress += 20.0f;
+            }
+        } else {
+            progress = sdvAlterDrawnProgress[alter - sdvAlterTable];
+        }
+        if (x2_StepShown < 1.0f) {
+            progress += scroll * (1.0f - x2_StepShown);
         }
     }
     if (buffer == 0) {
@@ -2556,7 +2858,6 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
     color.rgba[1] = alter->request.rgba[1];
     color.rgba[2] = alter->request.rgba[2];
     alpha = alter->request.rgba[3];
-    /* True after the return above, but the original tests it again (without the test the branch layout differs). */
     if (count >= 2) {
         progressStep = alpha / (float)(count - 1);
         alphaStep = progressStep * 0.25f;
@@ -2564,12 +2865,14 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
         progressStep *= 0.25f;
     }
     if (request->imageCount != 0) {
-        request->imageTime += 1.0f;
-        if (request->imageTime >= request->imageFrames) {
-            request->imageTime = 0.0f;
-            request->image++;
-            if (request->image >= request->imageCount) {
-                request->image = 0;
+        if (x2_StepDrawTick) {
+            request->imageTime += 1.0f;
+            if (request->imageTime >= request->imageFrames) {
+                request->imageTime = 0.0f;
+                request->image++;
+                if (request->image >= request->imageCount) {
+                    request->image = 0;
+                }
             }
         }
         giftag.words[1] = GS_ST | (GS_RGBAQ << 4) | (GS_XYZ2 << 8);
@@ -2582,21 +2885,12 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
         giftag.words[1] = GS_RGBAQ | (GS_XYZ2 << 4);
         giftag.words[0] = SDV_GIF_TAG(SDV_PRIM_LINE_STRIP, 2);
     }
-    /* A plain cast of the 4-aligned tex0 array: through SdvAlterTex0View the entry is addressed from the request, not
-       from the alter as in the original (fd.sh: 592 instead of 594 instructions). */
-    x2_sdvAlterEnvironment.tex0.data =
-        request->imageCount != 0 ? ((unsigned long long *)alter->request.tex0)[request->image] : 0;
+    x2_sdvAlterEnvironment.tex0.data = request->imageCount != 0 ? alter->request.tex0[request->image] : 0;
     x2_sdvAlterEnvironment.clamp.data = request->mode == SDV_ALTER_MODE_REPEAT ? 5 : 4;
     x2_sdvAlterEnvironment.alpha.data = x2_sefAlphaBlendValues[request->blend];
     vertexCount = 0;
     vertex = (SdvAlterQuad *)(header + 1);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenUpkCode(packet, 0, 0x6C, 4, 4);
-    sceVif1PkAddUpkData128N(packet, &x2_sdvAlterEnvironment, 7);
-    sceVif1PkCloseUpkCode(packet);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, 0x11000000);
-    sceVif1PkAddCode(packet, ((unsigned int)D_1B70 >> 3) | 0x14000000);
+    sdv_emit_alter_environment(&x2_sdvAlterEnvironment);
     if (follow != 0) {
         for (i = 0; i < count; i++) {
             x2_MMathQuatToMatrix((Vector4 *)heading, &alter->quats[i]);
@@ -2707,8 +3001,9 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
         } else {
             x2_sdvSetStripHeader(header, 0, vertexCount + 3, vertexCount / 3, 0);
         }
-        header = (SdvStripHeader *)vertex;
-        vertex += 3;
+        /* The next segment is built in the same buffer: this one has been sent. */
+        header = (SdvStripHeader *)buffer;
+        vertex = (SdvAlterQuad *)(header + 1);
         vertexCount = 0;
     }
     if (total > 0) {
@@ -2725,7 +3020,7 @@ void x2_sdvInitAlters(void) {
     do {
         x2_sdvInitAlter(alter);
         alter++;
-    } while ((int)alter < (int)(sdvAlterTable + 49)); /* the original compares the addresses signed (slt) */
+    } while (alter < sdvAlterTable + 49);
 }
 
 /* Zeroes all 49 alter records through sdvDestroyAlter (sdvDestroyAlters). */
@@ -2736,7 +3031,7 @@ void x2_sdvDestroyAlters(void) {
     do {
         x2_sdvDestroyAlter(alter);
         alter++;
-    } while ((int)alter < (int)(sdvAlterTable + 49)); /* the original compares the addresses signed (slt) */
+    } while (alter < sdvAlterTable + 49);
 }
 
 /* Runs every active alter record (sdvExecAlters). */
@@ -2929,6 +3224,9 @@ s16 x2_sefPoolFull = 0;
  * compare (mtc1, lwc1, c.eq.s), the original tests the word (lw, beqz). The cursor is stored through poolCursor:
  * with `pool->cursor = ...` gcc folds the 0x500A0 offset into the store instead of keeping its address in a
  * register as the original does. */
+/* PORT: the records of what the pictures between two logic frames show (x2_sdvShowKeep). */
+static void sdvShowForgetEntry(int index);
+
 int x2_sefPoolAlloc(void) {
     SefPool *pool;
     SefPoolEntry *ring;
@@ -2950,6 +3248,8 @@ int x2_sefPoolAlloc(void) {
         entry = &ring[index++];
         if (entry->record.life == 0) {
             *poolCursor = index & (SEF_POOL_RING_SIZE - 1);
+            /* PORT: a particle taken anew is shown at once in its place. */
+            sdvShowForgetEntry(index);
             return index;
         }
     }
@@ -2992,33 +3292,171 @@ void x2_sefUnpackBlockInit(SefUnpackBlock *block) {
 #define VIF_CODE_MSCAL 0x14000000
 #define VIF_CODE_MSCNT 0x17000000
 
-void x2_sefPacketFlush(void) {
-    XglPacket *packet;
+/* The original added the VIF code FLUSH to the frame packet here: the next state waited for the particle program. The
+ * particles are drawn in order as their blocks are sent, so nothing is needed. */
+static void sef_emit_vu_flush(void) {
+}
 
-    packet = x2_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, VIF_CODE_FLUSH);
+/* The original added the VIF code MSCNT to the frame packet here: the particle program went on with the block sent
+ * next. The blocks are drawn as they are sent (sef_emit_particle_block). */
+static void sef_emit_vu_continue(void) {
+}
+
+/* What the particle program held: the corners of the unit quad, the model-view matrix, the first three rows of the
+ * camera matrix and the texture, blend and test words, as sef_emit_vu_camera and sef_emit_vu_model sent them, and which
+ * of its two forms runs. */
+static struct {
+    float corners[4][4];
+    float modelView[4][4];
+    float camera[4][4];
+    u64 tex0;
+    u64 alpha;
+    u64 test;
+    int alternate;
+} sefParticleProgram;
+
+/* One particle as a block holds it: the rows of its matrix (rows 0 to 2 its axes, row 3 its position) and its colour
+ * (four integers, 0x80 = 1.0). */
+typedef struct SefParticleWords {
+    float rows[4][4];
+    int colour[4];
+} SefParticleWords;
+
+/* out = v.x * m[0] + v.y * m[1] + v.z * m[2] + v.w * m[3], summed in that order as the program did. */
+static void sefParticleApply(float out[4], const float v[4], const float m[4][4]) {
+    float r[4];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        r[lane] = v[0] * m[0][lane] + v[1] * m[1][lane];
+        r[lane] = r[lane] + v[2] * m[2][lane];
+        r[lane] = r[lane] + v[3] * m[3][lane];
+    }
+    memcpy(out, r, sizeof(r));
+}
+
+/* Whether a point in clip space lies outside: x, y or z beyond the magnitude of its w. */
+static int sefParticleOutside(const float point[4]) {
+    float w = fabsf(point[3]);
+
+    return point[0] > w || point[0] < -w || point[1] > w || point[1] < -w || point[2] > w || point[2] < -w;
+}
+
+extern const Matrix4 x2_svUnitQuadCornerMatrix;
+
+/* Draws one block of particles as the particle program did: entryCount particles of five quadwords after the block's
+ * two header quadwords. Each particle is a textured strip of the four corners of the unit quad (x and y of -1 and 1)
+ * with the texture corners of the unit quad, in its colour, with the texture, blend and test words of the program and
+ * the clamp of the fixed state it sent first:
+ * - the camera-facing form: the particle's position through the model-view matrix is its centre, its axes are turned
+ *   by the camera matrix and moved to the centre, and the four corners are divided by the first corner's w;
+ * - the alternate form (spinning particles, which lie in their own plane): the axes go through the model-view matrix
+ *   too, and every corner is divided by its own w with its texture position kept with 1 / w. After a particle it
+ *   draws, this form takes the next particle's centre from the texture position of the drawn particle's second corner
+ *   instead of the next position (the original's program read the wrong register there); after one it leaves out, from
+ *   the position.
+ * A particle with a corner outside the clip volume is left out. */
+static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsigned int entryCount) {
+    const SefParticleWords *particles = (const SefParticleWords *)((const unsigned char *)block + 2 * 16);
+    const float (*unit)[4] = (const float (*)[4])x2_svUnitQuadCornerMatrix;
+    float center[4];
+    int drawnBefore = 0;
+    float secondTexture[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    ZrState state;
+    float stScale[2];
+    unsigned int i;
+
+    if (!x2_effect_state(&state, sefParticleProgram.tex0, sefParticleProgram.test, sefParticleProgram.alpha,
+                         x2_effect_view_clamp(), stScale)) {
+        return;
+    }
+    for (i = 0; i < entryCount && (int)(2 + i * 5 + 5) <= count; i++) {
+        const SefParticleWords *particle = &particles[i];
+        float rows[3][4];
+        float clip[4][4];
+        Zr2dVertex vertices[4];
+        int corner;
+        int row;
+        int outside = 0;
+
+        if (sefParticleProgram.alternate && drawnBefore) {
+            sefParticleApply(center, secondTexture, sefParticleProgram.modelView);
+        } else {
+            sefParticleApply(center, particle->rows[3], sefParticleProgram.modelView);
+        }
+        for (row = 0; row < 3; row++) {
+            if (sefParticleProgram.alternate) {
+                sefParticleApply(rows[row], particle->rows[row], sefParticleProgram.modelView);
+            } else {
+                const float (*camera)[4] = (const float (*)[4])sefParticleProgram.camera;
+                float axes[4][4];
+
+                memcpy(axes[0], camera[0], sizeof(axes[0]));
+                memcpy(axes[1], camera[1], sizeof(axes[1]));
+                memcpy(axes[2], camera[2], sizeof(axes[2]));
+                memcpy(axes[3], center, sizeof(axes[3]));
+                sefParticleApply(rows[row], particle->rows[row], axes);
+            }
+        }
+        for (corner = 0; corner < 4; corner++) {
+            const float *at = sefParticleProgram.corners[corner];
+            int lane;
+
+            for (lane = 0; lane < 4; lane++) {
+                clip[corner][lane] = at[0] * rows[0][lane] + at[1] * rows[1][lane];
+                clip[corner][lane] = clip[corner][lane] + at[2] * rows[2][lane];
+                clip[corner][lane] = clip[corner][lane] + center[lane];
+            }
+            outside |= sefParticleOutside(clip[corner]);
+        }
+        drawnBefore = !outside;
+        if (outside) {
+            continue;
+        }
+        for (corner = 0; corner < 4; corner++) {
+            float q = 1.0f / clip[sefParticleProgram.alternate ? corner : 0][3];
+            float divided[3];
+            float s = unit[corner][0];
+            float t = unit[corner][1];
+            float perspective = sefParticleProgram.alternate ? q : 1.0f;
+
+            divided[0] = clip[corner][0] * q;
+            divided[1] = clip[corner][1] * q;
+            divided[2] = clip[corner][2] * q;
+            if (unit[corner][2] != 0.0f) {
+                s /= unit[corner][2];
+                t /= unit[corner][2];
+            }
+            x2_effect_vertex(&vertices[corner], divided, s * stScale[0], t * stScale[1], unit[corner][2] * perspective,
+                             x2_effect_rgba(particle->colour));
+        }
+        if (sefParticleProgram.alternate) {
+            /* The second corner's texture position times its 1 / w, w 0. */
+            float q = 1.0f / clip[1][3];
+
+            secondTexture[0] = unit[1][0] * q;
+            secondTexture[1] = unit[1][1] * q;
+            secondTexture[2] = unit[1][2] * q;
+            secondTexture[3] = unit[1][3];
+        }
+        x2_effect_draw(&state, X2_EFFECT_STRIP, vertices, 4);
+    }
+}
+
+void x2_sefPacketFlush(void) {
+    sef_emit_vu_flush();
 }
 
 void x2_sefPacketMscnt(void) {
-    XglPacket *packet;
-
-    packet = x2_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, VIF_CODE_MSCNT);
+    sef_emit_vu_continue();
 }
 
 /* blockSize (always 0x28 at every caller) is read nowhere here. */
 void x2_sefPacketUnpackRef(SefUnpackBlock *block, int blockSize, int count, unsigned int entryCount) {
-    const void *environment;
-    XglPacket *currentPacket;
-
-    environment = (const void *)((unsigned int)block & SDV_PHYSICAL_ADDRESS_MASK);
-    currentPacket = x2_xglPacketGetCurrent();
     x2_sefPacketMscnt();
     block->data.entryCount = entryCount;
     block->unpackCode = VIF_UNPACK_V4_32_USN | ((unsigned int)(count - 1) << 16);
-    sceVif1PkRef(currentPacket, environment, count, 0, 0, 0);
+    sef_emit_particle_block(block, count, entryCount);
 }
 
 /* Opens a VIF UNPACK of the following data: VU address, UNPACK command, cycle and write lengths
@@ -3049,33 +3487,35 @@ typedef struct SefVuPacket {
 } SefVuPacket;
 
 static SefVuPacket sefVuPacket;
-extern unsigned char D_1F70[];
-extern unsigned char D_1FD0[];
+
+/* Sends the camera part of sefVuPacket to the particle program: the corners of the unit quad and the two matrices (the
+ * original's first 0x11 quadwords of it, with the strip tag). */
+static void sef_emit_vu_camera(const SefVuPacket *vuPacket) {
+    memcpy(sefParticleProgram.corners, vuPacket->corners.corner, sizeof(sefParticleProgram.corners));
+    memcpy(sefParticleProgram.modelView, vuPacket->modelViewMatrix, sizeof(sefParticleProgram.modelView));
+    memcpy(sefParticleProgram.camera, vuPacket->cameraMatrix, sizeof(sefParticleProgram.camera));
+}
+
+/* Starts the particle program in one of its two forms (alternate: the spinning particles) and sends the model part of
+ * sefVuPacket: for kind 1 both matrices and the texture, blend and test words, for kind 2 the three words alone (the
+ * matrices of the emitter before stay, as in the original). */
+static void sef_emit_vu_model(const SefVuPacket *vuPacket, int kind, int alternate) {
+    sefParticleProgram.alternate = alternate != 0;
+    if (kind == 1) {
+        memcpy(sefParticleProgram.modelView, vuPacket->modelViewMatrix, sizeof(sefParticleProgram.modelView));
+        memcpy(sefParticleProgram.camera, vuPacket->cameraMatrix, sizeof(sefParticleProgram.camera));
+    }
+    sefParticleProgram.tex0 = vuPacket->tex0;
+    sefParticleProgram.alpha = vuPacket->alpha;
+    sefParticleProgram.test = vuPacket->test;
+}
 
 void x2_sefBuildVuPacket(int kind, int alternate) {
-    XglPacket *packet;
-
-    packet = x2_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
     if (kind == 0) {
-        sceVif1PkOpenUpkCode(packet, 0x14, 0x6C, 4, 4);
-        sceVif1PkAddUpkData128N(packet, &sefVuPacket, 0x11);
+        sef_emit_vu_camera(&sefVuPacket);
     } else {
-        if (alternate != 0) {
-            sceVif1PkAddCode(packet, ((u32)D_1FD0 >> 3) | VIF_CODE_MSCAL);
-        } else {
-            sceVif1PkAddCode(packet, ((u32)D_1F70 >> 3) | VIF_CODE_MSCAL);
-        }
-        if (kind == 1) {
-            sceVif1PkOpenUpkCode(packet, 0x18, 0x6C, 4, 4);
-            sceVif1PkAddUpkData128N(packet, &sefVuPacket.modelViewMatrix, 0xD);
-        } else {
-            sceVif1PkOpenUpkCode(packet, 0x22, 0x6C, 4, 4);
-            sceVif1PkAddUpkData128N(packet, &sefVuPacket.tex0, 3);
-        }
+        sef_emit_vu_model(&sefVuPacket, kind, alternate);
     }
-    sceVif1PkCloseUpkCode(packet);
-    sceVif1PkAddCode(packet, VIF_CODE_FLUSH);
 }
 
 /* The height of the floor under the effects, set by sefRunEmitters. A one-member record (alias set device): the
@@ -3093,14 +3533,12 @@ static Matrix4 *sefViewMatrixPtr;
 static int sefLastDrawnKind;
 static SefFloor sefFloorHeight;
 extern Matrix4 x2_sefCameraMatrix[1];
-/* The unit quad (rodata). Declared without const: as a const object its loads cannot conflict with the packet stores,
- * and gcc then schedules the epilogue's ld $31 after the fourteen stores instead of before them (fd 53/70). */
-extern SefQuadCorners x2_sefQuadCorners;
+/* The unit quad (rodata). */
+extern const SefQuadCorners x2_sefQuadCorners;
 
 /* Takes the active camera's view matrix (sefViewMatrixPtr) into the VU packet and sefViewCameraMatrix (view x
    sefCameraMatrix),
- * and fills the packet's quad corners, GIF tags and depth test. The corners are copied as doublewords through the
- * union: as one struct assignment the tag stores go out before the epilogue's ld $31 (fd 55/70). */
+ * and fills the packet's quad corners, GIF tags and depth test. */
 void x2_sefBuildCameraPacket(void) {
     XglCamera *camera;
 
@@ -3160,7 +3598,7 @@ void x2_sefBuildModelPacket(u64 tex0, Matrix4 *matrix, int blendKind, int emitte
 int x2_sefActiveCount = 0;
 f32 x2_sefKind3StartRadii[2] = {0.2f, 0.1f};
 
-/* The unit quad, read by sefBuildCameraPacket above through a non-const declaration. */
+/* The unit quad, read by sefBuildCameraPacket above. */
 const SefQuadCorners x2_sefQuadCorners = {
     {{-1.0f, 1.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 0.0f, 1.0f}, {-1.0f, -1.0f, 0.0f, 1.0f}, {1.0f, -1.0f, 0.0f, 1.0f}}};
 
@@ -3206,7 +3644,10 @@ typedef struct ResourceBody {
     /* +0x58: saved with the slot and written back by sefPopEffect; no reader here. A pointer typed like owner:
      * as an int or a void *, sefCollectPersistentSlots's field copies come out in another order. */
     struct SefGroupObject *savedWord;
-    u8 unmodeled_5c[0x6c - 0x5c];
+    /* A cell record of the effect list (SefEffectRecord) is the head of this slot: typeListIndex, visible and key
+     * sit where its entryId, gate and ownerKey sit. The record holds values[3] and requestTail as words of a
+     * pointer's size here, so the gap is that much longer than the original's 0x10 bytes. */
+    u8 unmodeled_5c[0x6c - 0x5c + 4 * (sizeof(void *) - 4)];
     s16 typeListIndex; /* +0x6C: image type list of the effect (sefSearchMapperIndex), passed to svGetImageListItem */
     s16 visible;       /* +0x6E: set to 1 when the slot is set up; zero skips drawing */
     u8 unmodeled_70[0x74 - 0x70];
@@ -3231,20 +3672,174 @@ typedef struct ResourceBody {
 #define RESOURCE_FLAG_SUSPENDED 0x400000   /* the slot is not updated at all */
 #define RESOURCE_FLAG_PERSISTENT 0x4000000 /* an empty slot is kept */
 
-/* One 0x1A0-byte resource slot of sefResourceTable; only the fields the code touches are named. */
+/* One resource slot of sefResourceTable, 0x1A0 bytes in the original; only the fields the code touches are named. With
+ * 8-byte pointers it is larger, and it is kept a multiple of 16 so that every slot has its vectors 16-byte aligned. */
 typedef struct ResourceSlot {
-    Vector4 position; /* +0x00: w set to 1.0f per draw by sefDrawResources */
+    _Alignas(16) Vector4 position; /* +0x00: w set to 1.0f per draw by sefDrawResources */
     Vector4 rotation; /* +0x10 */
     Vector4 scale;    /* +0x20 */
-    Vector4 tint;     /* +0x30: colour multiplier of the drawn particles (lqc2 vf15 in sefDrawEmitter);
+    Vector4 tint;     /* +0x30: colour multiplier of the drawn particles (sefDrawEmitter);
                        * 1, 1, 1 draws them untinted; the slot is created with it set to ones */
     ResourceBody body;
 } ResourceSlot;
 
-/* The slot table: SEF_RESOURCE_SLOT_COUNT slots of 0x1A0 bytes. */
+_Static_assert(offsetof(ResourceSlot, body.resetFlag) == offsetof(SefEffectRecord, cellSlot), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.flags) == offsetof(SefEffectRecord, flags), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.activePairs) == offsetof(SefEffectRecord, inUse), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.owner) == offsetof(SefEffectRecord, owner), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.savedWord) == offsetof(SefEffectRecord, object), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.typeListIndex) == offsetof(SefEffectRecord, entryId), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.visible) == offsetof(SefEffectRecord, gate), "slot head");
+_Static_assert(offsetof(ResourceSlot, body.key) == offsetof(SefEffectRecord, ownerKey), "slot head");
+
+/* The slot table: SEF_RESOURCE_SLOT_COUNT slots. */
 #define SEF_RESOURCE_SLOT_COUNT 192
 
 extern ResourceSlot x2_sefResourceTable[SEF_RESOURCE_SLOT_COUNT];
+
+/* PORT: the particles and the slots between two logic frames (see sefShowBegin in sef.c): a particle's place and
+ * size, a slot's place, scale and the place of its matrix. */
+static SefShowKept sdvShowEntries[SEF_POOL_RING_SIZE + 1];
+static SefShowKept sdvShowSlots[SEF_RESOURCE_SLOT_COUNT];
+
+static void sdvShowEntryValues(SefPoolEntry *entry, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &entry->matrix[3][component];
+    }
+    for (component = 0; component < 4; component++) {
+        values[3 + component] = &(&entry->drift.scale.x)[component];
+    }
+}
+
+#define SDV_SHOW_ENTRY_VALUES 7
+
+static void sdvShowSlotValues(ResourceSlot *slot, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &(&slot->position.x)[component];
+        values[3 + component] = &(&slot->scale.x)[component];
+        values[6 + component] = &slot->body.matrix[3][component];
+    }
+}
+
+#define SDV_SHOW_SLOT_VALUES 9
+
+/* A particle or a slot taken anew. */
+static void sdvShowForgetEntry(int index) {
+    if (index > 0 && index <= SEF_POOL_RING_SIZE) {
+        x2_sefShowForget(&sdvShowEntries[index]);
+    }
+}
+
+static void sdvShowForgetSlot(int index) {
+    if (index >= 0 && index < SEF_RESOURCE_SLOT_COUNT) {
+        x2_sefShowForget(&sdvShowSlots[index]);
+    }
+}
+
+void x2_sdvShowKeep(unsigned long long logic) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int i;
+
+    for (i = 1; i <= SEF_POOL_RING_SIZE; i++) {
+        if (sefEntryPool.entries[i].record.life == 0) {
+            x2_sefShowForget(&sdvShowEntries[i]);
+            continue;
+        }
+        sdvShowEntryValues(&sefEntryPool.entries[i], values);
+        x2_sefShowKeep(&sdvShowEntries[i], values, SDV_SHOW_ENTRY_VALUES, logic);
+    }
+    for (i = 0; i < SEF_RESOURCE_SLOT_COUNT; i++) {
+        if (x2_sefResourceTable[i].body.activePairs == 0) {
+            x2_sefShowForget(&sdvShowSlots[i]);
+            continue;
+        }
+        sdvShowSlotValues(&x2_sefResourceTable[i], values);
+        x2_sefShowKeep(&sdvShowSlots[i], values, SDV_SHOW_SLOT_VALUES, logic);
+    }
+    for (i = 0; i < 49; i++) {
+        sdvAlterShowKeep(i, logic);
+    }
+}
+
+void x2_sdvShowPut(float r) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int i;
+
+    for (i = 1; i <= SEF_POOL_RING_SIZE; i++) {
+        if (sdvShowEntries[i].paired) {
+            sdvShowEntryValues(&sefEntryPool.entries[i], values);
+            x2_sefShowPut(&sdvShowEntries[i], values, SDV_SHOW_ENTRY_VALUES, r);
+        }
+    }
+    for (i = 0; i < SEF_RESOURCE_SLOT_COUNT; i++) {
+        if (sdvShowSlots[i].paired) {
+            sdvShowSlotValues(&x2_sefResourceTable[i], values);
+            x2_sefShowPut(&sdvShowSlots[i], values, SDV_SHOW_SLOT_VALUES, r);
+        }
+    }
+    for (i = 0; i < 49; i++) {
+        if (sdvAlterShow[i].logic != SEF_SHOW_NONE) {
+            sdvAlterShowPut(i, sdvAlterShow[i].logic, r);
+        }
+    }
+}
+
+void x2_sdvShowTake(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int i;
+
+    for (i = 1; i <= SEF_POOL_RING_SIZE; i++) {
+        if (sdvShowEntries[i].put != 0) {
+            sdvShowEntryValues(&sefEntryPool.entries[i], values);
+            x2_sefShowTake(&sdvShowEntries[i], values, SDV_SHOW_ENTRY_VALUES);
+        }
+    }
+    for (i = 0; i < SEF_RESOURCE_SLOT_COUNT; i++) {
+        if (sdvShowSlots[i].put != 0) {
+            sdvShowSlotValues(&x2_sefResourceTable[i], values);
+            x2_sefShowTake(&sdvShowSlots[i], values, SDV_SHOW_SLOT_VALUES);
+        }
+    }
+    for (i = 0; i < 49; i++) {
+        sdvAlterShowTake(i);
+    }
+}
+
+static unsigned int sdvShowChecks;
+
+void x2_sdvShowAudit(unsigned long long logic, float reached) {
+    float place;
+    int i;
+
+    for (i = 1; i <= SEF_POOL_RING_SIZE; i++) {
+        if (sdvShowEntries[i].paired && sdvShowEntries[i].logic + 1 == logic) {
+            if (x2_sefShowDiffers(&sdvShowEntries[i], SDV_SHOW_ENTRY_VALUES, reached, &place)) {
+                x2_step_pose_mismatch(X2_STEP_POSE_EFFECT, 0x10000 + i, logic, reached, place, 0.0f);
+            }
+            x2_step_pose_count(X2_STEP_POSE_EFFECT, ++sdvShowChecks);
+        }
+    }
+    for (i = 0; i < SEF_RESOURCE_SLOT_COUNT; i++) {
+        if (sdvShowSlots[i].paired && sdvShowSlots[i].logic + 1 == logic) {
+            if (x2_sefShowDiffers(&sdvShowSlots[i], SDV_SHOW_SLOT_VALUES, reached, &place)) {
+                x2_step_pose_mismatch(X2_STEP_POSE_EFFECT, 0x20000 + i, logic, reached, place, 0.0f);
+            }
+            x2_step_pose_count(X2_STEP_POSE_EFFECT, ++sdvShowChecks);
+        }
+    }
+    for (i = 0; i < 49; i++) {
+        if (sdvAlterShow[i].place.paired && sdvAlterShow[i].place.logic + 1 == logic) {
+            if (x2_sefShowDiffers(&sdvAlterShow[i].place, 3, reached, &place)) {
+                x2_step_pose_mismatch(X2_STEP_POSE_EFFECT, 0x30000 + i, logic, reached, place, 0.0f);
+            }
+            x2_step_pose_count(X2_STEP_POSE_EFFECT, ++sdvShowChecks);
+        }
+    }
+}
 
 /* Clears the active count (sefActiveCount) and the whole slot table. */
 void x2_sefResetResourceTable(void) {
@@ -3313,27 +3908,21 @@ void x2_sefFreeSlotCells(ResourceSlot *slot) {
     }
 }
 
-/* Stores (1, 1, 1, 1) through vector: vf0.w broadcast into all four lanes of vf1. */
-static inline void sefSetOnes(AlignedVector4 *vector) {
-    __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                         "sqc2 vf1, 0(%0)\n"
-                         :
-                         : "r"(vector)
-                         : "memory");
+/* Stores (1, 1, 1, 1) through vector. */
+static inline void sefSetOnes(Vector4 *vector) {
+    vector->x = 1.0f;
+    vector->y = 1.0f;
+    vector->z = 1.0f;
+    vector->w = 1.0f;
 }
 
-/* Loads MMathUnitMatrix into destination: rows 0..2 through vf3..vf1, row 3 stored from vf0 (0, 0, 0, 1). */
+/* Loads rows 0..2 of MMathUnitMatrix into destination and (0, 0, 0, 1) as row 3. */
 static inline void sefLoadUnitMatrix(Matrix4 *destination) {
-    __asm__ __volatile__("lqc2 vf1, 32(%1)\n"
-                         "lqc2 vf2, 16(%1)\n"
-                         "lqc2 vf3, 0(%1)\n"
-                         "sqc2 vf0, 48(%0)\n"
-                         "sqc2 vf1, 32(%0)\n"
-                         "sqc2 vf2, 16(%0)\n"
-                         "sqc2 vf3, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(&x2_MMathUnitMatrix)
-                         : "memory");
+    memcpy((*destination)[0], x2_MMathUnitMatrix[0], sizeof(Vector4) * 3);
+    (*destination)[3][0] = 0.0f;
+    (*destination)[3][1] = 0.0f;
+    (*destination)[3][2] = 0.0f;
+    (*destination)[3][3] = 1.0f;
 }
 
 /* Particles in each emitter ring, per effect kind. */
@@ -3385,6 +3974,8 @@ ResourceSlot *x2_sefCreateResourceSlot(int effectId, SefImagePair *pairs, int ki
             typeListIndex = x2_sefSearchMapperIndex(0x100C8384);
             memset(rings, 0, size);
             memset(slot, 0, sizeof(ResourceSlot));
+            /* PORT: a slot taken anew is shown at once in its place. */
+            sdvShowForgetSlot(index);
             slot->body.activePairs = pairs;
             slot->body.key = effectId;
             slot->body.particleCount = x2_sefRingSizes[kind];
@@ -3396,7 +3987,7 @@ ResourceSlot *x2_sefCreateResourceSlot(int effectId, SefImagePair *pairs, int ki
             slot->body.clearedOnCreate = 0;
             slot->body.liveCount = 0;
             slot->body.visible = 1;
-            sefSetOnes((AlignedVector4 *)&slot->tint);
+            sefSetOnes(&slot->tint);
             Vu0SetOrigin(&slot->rotation);
             if (position != 0) {
                 QuadwordCopyT0(&slot->position, position);
@@ -3406,19 +3997,15 @@ ResourceSlot *x2_sefCreateResourceSlot(int effectId, SefImagePair *pairs, int ki
             if (scale != 0) {
                 QuadwordCopyT0(&slot->scale, scale);
             } else {
-                sefSetOnes((AlignedVector4 *)&slot->scale);
+                sefSetOnes(&slot->scale);
             }
             if (enlarged) {
                 Vu0SefScaleVectorXYZNI(&slot->scale, &slot->scale, 5.0f);
             }
             emitterIndex = 0;
             if (emitterCount > 0) {
-                /* The id is stored in the key above; from here on effectId holds the address of the current
-                 * emitter. With a separate `SefEmitter *` cursor (emitter = slot->body.emitters, emitter++) gcc
-                 * swaps the slot and cursor registers ($17/$18, fd 193/252 in place). */
-                effectId = (int)slot->body.emitters;
+                emitter = slot->body.emitters;
                 do {
-                    emitter = (SefEmitter *)effectId;
                     emitter->frame = -1;
                     emitter->cursor = 0;
                     emitter->spawned = 0;
@@ -3438,7 +4025,7 @@ ResourceSlot *x2_sefCreateResourceSlot(int effectId, SefImagePair *pairs, int ki
                                                         clut->basePointer, 0, 0, 0, 1);
                         }
                     }
-                    effectId += sizeof(SefEmitter);
+                    emitter++;
                     emitterIndex++;
                 } while (emitterIndex < emitterCount);
             }
@@ -3629,30 +4216,13 @@ void x2_sefGetRandomScaledDirection(AlignedVector4 *vector, f32 scale) {
 }
 
 /* Writes a rotation about Z by angle into the first three rows of rows: (c, s, 0, 0), (-s, c, 0, 0), (0, 0, 1, 0).
- * VU0 macro mode: the cosine (0xE8) and sine (0x20) micro subroutines take the angle in vf4 and leave the result
- * in the x lane of vf1. Each result lands in the x member of a stack vector, as in the original; the two asm blocks
- * have no "memory" clobber, so the matrix stores reuse the FPR copies. An inline function: sefSpawnKinds0To2 and
- * sefSpawnKinds3To4 hold a copy of these instructions each, the other spawners call sefRotationZRows. */
+ * The cosine and sine are those of the vector unit's micro subroutines (zgs_vec_cos, zgs_vec_sin). */
 static inline void sefWriteRotationZ(SefRotationRow *rows, f32 angle) {
     Vector4 cosine;
     Vector4 sine;
 
-    __asm__ __volatile__("mfc1 $8, %1\n\t"
-                         "qmtc2.ni $8, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "qmfc2.i $8, vf1\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(cosine.x)
-                         : "f"(angle)
-                         : "$8");
-    __asm__ __volatile__("mfc1 $8, %1\n\t"
-                         "qmtc2.ni $8, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "qmfc2.i $8, vf1\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(sine.x)
-                         : "f"(angle)
-                         : "$8");
+    cosine.x = zgs_vec_cos(angle);
+    sine.x = zgs_vec_sin(angle);
     rows[0].element[0] = cosine.x;
     rows[0].element[1] = sine.x;
     rows[0].halves[1] = 0;
@@ -3693,20 +4263,11 @@ void x2_sefRandomRotateMatrix(SefRotationRow *rows) {
 
 /*
  * The vector operations of the particle spawners and updates of effect kinds 0 to 19 and of sefSetSlotTransform and
- * sefCullResourceSlots as inline functions: the instructions of QuadwordCopyT0, Vu0SetOrigin, Vu0SefScaleVectorXYZNI,
- * Vu0SefSubVectorXYZ and Vu0SefAddVectorXYZ with the four floats the store writes declared as "=m" outputs, the form of
- * sef.c's SefCopyVector4, SefSetOrigin4 and SefSubVectorXYZ4 and of sv_get_image_item.c's svCopyVector (TU-local
- * there too).
- * The four outputs make each address or scale operand weigh four times in the register allocator, which the original's
- * choice of callee-saved registers needs; being functions, both Vu0SetOrigin sites of sefSpawnKinds3To4 are one
- * source line.
+ * sefCullResourceSlots: a copy, the origin, a scale of x, y and z, and a difference and sum of x, y and z (w keeps the
+ * first operand's).
  */
 static inline void sefCopyVector(AlignedVector4 *destination, AlignedVector4 *source) {
-    __asm__ __volatile__("lq $8, 0(%5)\n"
-                         "sq $8, 0(%4)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(source)
-                         : "$8", "memory");
+    memcpy(destination, source, sizeof(*destination));
 }
 
 static inline void sefSetOrigin(AlignedVector4 *vector) {
@@ -3714,34 +4275,30 @@ static inline void sefSetOrigin(AlignedVector4 *vector) {
 }
 
 static inline void sefScaleVector(AlignedVector4 *destination, AlignedVector4 *vector, f32 scale) {
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"
-                         "mfc1 $8, %6\n"
-                         "qmtc2.ni $8, vf2\n"
-                         "vmulx.xyz vf1, vf1, vf2x\n"
-                         "sqc2 vf1, 0(%4)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(vector), "f"(scale)
-                         : "$8", "memory");
+    AlignedVector4 result = *vector;
+
+    result.x = vector->x * scale;
+    result.y = vector->y * scale;
+    result.z = vector->z * scale;
+    *destination = result;
 }
 
 static inline void sefSubVector(AlignedVector4 *destination, AlignedVector4 *minuend, AlignedVector4 *subtrahend) {
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"
-                         "lqc2 vf2, 0(%6)\n"
-                         "vsub.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%4)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(minuend), "r"(subtrahend)
-                         : "memory");
+    AlignedVector4 result = *minuend;
+
+    result.x = minuend->x - subtrahend->x;
+    result.y = minuend->y - subtrahend->y;
+    result.z = minuend->z - subtrahend->z;
+    *destination = result;
 }
 
 static inline void sefAddVector(AlignedVector4 *destination, AlignedVector4 *first, AlignedVector4 *second) {
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"
-                         "lqc2 vf2, 0(%6)\n"
-                         "vadd.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%4)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(first), "r"(second)
-                         : "memory");
+    AlignedVector4 result = *first;
+
+    result.x = first->x + second->x;
+    result.y = first->y + second->y;
+    result.z = first->z + second->z;
+    *destination = result;
 }
 
 /* The burst emitter parameters of effect kinds 0 to 2 (12 bytes, sefKinds0To2Params indexed by kind). */
@@ -3952,12 +4509,9 @@ typedef struct SefEmitterParams {
     unsigned char unmodeled_1e[0x20 - 0x1E];
 } SefEmitterParams;
 
-/* The parameter rows of kinds 5 to 7 (sefEmitterParamsKinds5To7, 0x5E6F80), addressed from the row of kind 0: the
-   original
- * indexes [kind][line] from 0x5E6D00, five rows (0x80 bytes each) before the table, which lies inside srsRecordTable
- * (+0x630). The same access as (sefEmitterParamsKinds5To7 - 5)[kind] or [kind - 5] costs two instructions (fd
-   137/135). */
-extern SefEmitterParams sefEmitterParamsKindBase[][4];
+/* The parameter rows of kinds 5 to 7, four per kind. The original indexed them from where the row of kind 0 would
+ * lie. */
+extern SefEmitterParams x2_sefEmitterParamsKinds5To7[12];
 
 /* Emitters of effect kinds 0 to 7 (parameter rows of four per kind): once per frame, spawns up to count particles into
    free
@@ -3979,7 +4533,7 @@ void x2_sefSpawnKinds5To7(ResourceSlot *slot, int index) {
     emitter = &slot->body.emitters[index];
     fire = 0;
     frame = emitter->elapsed;
-    params = &sefEmitterParamsKindBase[slot->body.kind][index];
+    params = &x2_sefEmitterParamsKinds5To7[(slot->body.kind - 5) * 4 + index];
     lastFrame = params->lastFrame;
     if (params->interval == 0 || frame % params->interval == 0) {
         fire = 1;
@@ -4026,20 +4580,16 @@ void x2_sefSpawnKinds5To7(ResourceSlot *slot, int index) {
     }
 }
 
-/* velocity = target - position (xyz). The "m" operand is an input the instructions never read (they go through
-   the register operands); it is there only so that ee-gcc gives the position pointer the registers the original
-   uses ($17/$18; without it the parameter row takes them). The three spawners that use it keep the position in a
-   local; the plain Vu0SefSubVectorXYZ forms, a const or reordered local, the local also used for the position
-   stores, and several other lifetimes compiled to the swapped allocation in sefSpawnKinds8To10, 22Up and
-   14To16. */
-#define SefVelocityTowards(velocity, target, position)                                                                 \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"                                                                           \
-                         "lqc2 vf2, 0(%2)\n"                                                                           \
-                         "vsub.xyz vf1, vf1, vf2\n"                                                                    \
-                         "sqc2 vf1, 0(%0)\n"                                                                           \
-                         :                                                                                             \
-                         : "r"(velocity), "r"(target), "r"(position), "m"(*(position))                                 \
-                         : "memory")
+/* velocity = target - position (xyz); velocity.w takes target's w. */
+static inline void SefVelocityTowards(AlignedVector4 *velocity, const AlignedVector4 *target,
+                                      const AlignedVector4 *position) {
+    AlignedVector4 result = *target;
+
+    result.x = target->x - position->x;
+    result.y = target->y - position->y;
+    result.z = target->z - position->z;
+    *velocity = result;
+}
 
 extern SefEmitterParams x2_sefEmitterParamsKinds8To10[];
 
@@ -4656,20 +5206,17 @@ void x2_sefSpawnKind21(ResourceSlot *slot, int index) {
     }
 }
 
-/* destination.xyz = from + (to - from) * t through vf1..vf3 (the w of to is replaced by 1 first). */
-#define SefLerpVectorXYZ(destination, from, to, t)                                                                     \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"                                                                           \
-                         "lqc2 vf2, 0(%2)\n"                                                                           \
-                         "mfc1 $8, %3\n"                                                                               \
-                         "vmove.w vf2, vf0\n"                                                                          \
-                         "qmtc2.ni $8, vf3\n"                                                                          \
-                         "vsub.xyz vf2, vf2, vf1\n"                                                                    \
-                         "vmulx.xyz vf2, vf2, vf3x\n"                                                                  \
-                         "vadd.xyz vf2, vf2, vf1\n"                                                                    \
-                         "sqc2 vf2, 0(%0)\n"                                                                           \
-                         :                                                                                             \
-                         : "r"(destination), "r"(from), "r"(to), "f"(t)                                                \
-                         : "$8", "memory")
+/* destination.xyz = (to - from) * t + from, destination.w = 1. */
+static inline void SefLerpVectorXYZ(AlignedVector4 *destination, const AlignedVector4 *from, const AlignedVector4 *to,
+                                    float t) {
+    AlignedVector4 result;
+
+    result.x = (to->x - from->x) * t + from->x;
+    result.y = (to->y - from->y) * t + from->y;
+    result.z = (to->z - from->z) * t + from->z;
+    result.w = 1.0f;
+    *destination = result;
+}
 
 /* Group update of effect kinds 0 to 2 (sefUpdateHandlers): ages the live particles and moves each by a step that turns
  * from velocity towards target after frame 20 and lengthens with age; the particles grow (fastest up to frame 10),
@@ -5418,7 +5965,8 @@ void x2_sefRunEmitters(ResourceSlot *target) {
         x2_sefActiveCount += slot->body.liveCount;
         if (slot->body.liveCount == 0 && !(slot->body.flags & (RESOURCE_FLAG_PERSISTENT | RESOURCE_FLAG_PAUSED))) {
             if (((slot->body.key >> 28) & 3) == 1) {
-                x2_uwamonoReleaseOwnedRecords((SefOwner *)slot);
+                /* The slot is passed as the effect record it heads (see sdv.h). */
+                x2_uwamonoReleaseOwnedRecords((SefEffectRecord *)slot);
             }
             x2_sefReleaseCellSlot(slot);
         }
@@ -5472,66 +6020,51 @@ void x2_sefSetupEmitterPacket(u64 tex0, ResourceSlot *slot, short kind, int emit
     }
 }
 
-/* sefDrawEmitter builds each particle in vf1..vf5: matrix rows 0 to 3, then the colour. */
+/* One particle as sefDrawEmitter sends it: rows 0 to 3 of its matrix and its colour. */
+typedef struct SefParticleQuads {
+    Matrix4 rows;
+    int colour[4];
+} SefParticleQuads;
 
-/* vf15 = the slot's tint, kept for SefTintColour. */
-#define SefLoadTint(tint) __asm__ __volatile__("lqc2 vf15, 0(%0)\n" : : "r"(tint) : "memory")
+/* Builds the five quadwords of one particle: the rows of matrix, rows 0 to 2 scaled by scale.xyz * scale.w *
+ * growth.xyz (row 0 by the x factor, row 1 by y, row 2 by z, all four lanes), and the colour words, multiplied by tint
+ * (through float and truncated back) when tint is not null; a nonzero axisOffset moves row 3 along the scaled row 0:
+ * row 3 = row 0 * axisOffset + row 1 * 0 + row 2 * 0 + row 3 * 1, summed in that order. */
+static void sefBuildParticle(SefParticleQuads *out, Matrix4 *matrix, SefPoolEntry *entry, const AlignedVector4 *tint) {
+    float factor[3];
+    int row;
+    int lane;
 
-/* vf1..vf4 = the four rows of matrix. */
-#define SefLoadMatrixRows(matrix)                                                                                      \
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"                                                                           \
-                         "lqc2 vf2, 16(%0)\n"                                                                          \
-                         "lqc2 vf3, 32(%0)\n"                                                                          \
-                         "lqc2 vf4, 48(%0)\n"                                                                          \
-                         :                                                                                             \
-                         : "r"(matrix)                                                                                 \
-                         : "memory")
+    memcpy(out->rows, *matrix, sizeof(Matrix4));
+    factor[0] = entry->drift.scale.x * entry->drift.scale.w * entry->drift.growth.x;
+    factor[1] = entry->drift.scale.y * entry->drift.scale.w * entry->drift.growth.y;
+    factor[2] = entry->drift.scale.z * entry->drift.scale.w * entry->drift.growth.z;
+    for (row = 0; row < 3; row++) {
+        for (lane = 0; lane < 4; lane++) {
+            out->rows[row][lane] *= factor[row];
+        }
+    }
+    out->colour[0] = entry->drift.red;
+    out->colour[1] = entry->drift.green;
+    out->colour[2] = entry->drift.blue;
+    out->colour[3] = entry->drift.alpha;
+    if (tint != 0) {
+        out->colour[0] = (int)((float)out->colour[0] * tint->x);
+        out->colour[1] = (int)((float)out->colour[1] * tint->y);
+        out->colour[2] = (int)((float)out->colour[2] * tint->z);
+        out->colour[3] = (int)((float)out->colour[3] * tint->w);
+    }
+    if (entry->drift.axisOffset != 0.0f) {
+        for (lane = 0; lane < 4; lane++) {
+            out->rows[3][lane] = out->rows[0][lane] * entry->drift.axisOffset + out->rows[1][lane] * 0.0f +
+                                 out->rows[2][lane] * 0.0f + out->rows[3][lane] * 1.0f;
+        }
+    }
+}
 
-/* vf5 = the particle's colour words; rows 0 to 2 scaled by scale.xyz * scale.w * growth.xyz (vf7). */
-#define SefScaleParticleRows(particle)                                                                                 \
-    __asm__ __volatile__("lqc2 vf6, 80(%0)\n"                                                                          \
-                         "lqc2 vf5, 64(%0)\n"                                                                          \
-                         "lqc2 vf8, 144(%0)\n"                                                                         \
-                         "vmulw.xyz vf7, vf6, vf6w\n"                                                                  \
-                         "vmul.xyz vf7, vf7, vf8\n"                                                                    \
-                         "vmulx.xyzw vf1, vf1, vf7x\n"                                                                 \
-                         "vmuly.xyzw vf2, vf2, vf7y\n"                                                                 \
-                         "vmulz.xyzw vf3, vf3, vf7z\n"                                                                 \
-                         :                                                                                             \
-                         : "r"(particle)                                                                               \
-                         : "memory")
-
-/* vf5 = vf5 * vf15 (the integer colour through float and back). */
-#define SefTintColour()                                                                                                \
-    __asm__ __volatile__("vitof0.xyzw vf5, vf5\n"                                                                      \
-                         "vmul.xyzw vf5, vf5, vf15\n"                                                                  \
-                         "vftoi0.xyzw vf5, vf5\n"                                                                      \
-                         :                                                                                             \
-                         :                                                                                             \
-                         : "memory")
-
-/* Row 3 (the position) += row 0 * offset. */
-#define SefOffsetAlongRow0(offset)                                                                                     \
-    __asm__ __volatile__("mfc1 $8, %0\n"                                                                               \
-                         "qmtc2.ni $8, vf8\n"                                                                          \
-                         "vmulax.xyzw ACC, vf1, vf8x\n"                                                                \
-                         "vmadday.xyzw ACC, vf2, vf0y\n"                                                               \
-                         "vmaddaz.xyzw ACC, vf3, vf0z\n"                                                               \
-                         "vmaddw.xyzw vf4, vf4, vf0w\n"                                                                \
-                         :                                                                                             \
-                         : "f"(offset)                                                                                 \
-                         : "$8", "memory")
-
-/* Stores vf1..vf5 to the five quadwords at destination. */
-#define SefStoreParticle(destination)                                                                                  \
-    __asm__ __volatile__("sqc2 vf1, 0(%0)\n"                                                                           \
-                         "sqc2 vf2, 16(%0)\n"                                                                          \
-                         "sqc2 vf3, 32(%0)\n"                                                                          \
-                         "sqc2 vf4, 48(%0)\n"                                                                          \
-                         "sqc2 vf5, 64(%0)\n"                                                                          \
-                         :                                                                                             \
-                         : "r"(destination)                                                                            \
-                         : "memory")
+/* Quadwords of one block: two header quadwords and up to 24 particles of five (0x7A); a block is sent once it
+ * reaches 0x79. */
+#define SEF_PARTICLE_BLOCK_QWORDS 0x7A
 
 /* Draws the live particles of emitter emitterIndex of slot: per particle five quadwords (its matrix with rows 0 to 2
  * scaled by its size, then its colour, tinted by slot->tint), 24 particles per full block (two header quadwords
@@ -5543,15 +6076,15 @@ void x2_sefDrawEmitter(ResourceSlot *slot, int emitterIndex) {
     int drawn;
     SefEmitter *emitter;
     SefPoolEntry *entry;
-    u8 *reserved;
+    XglQuadword block[SEF_PARTICLE_BLOCK_QWORDS];
     XglQuadword *packet;
+    SefParticleQuads particle;
     int qwc;
     int batch;
     int i;
     int alternate;
     int spinning;
     int tinted;
-    int overhead;
     unsigned short id;
 
     qwc = 2;
@@ -5585,19 +6118,14 @@ void x2_sefDrawEmitter(ResourceSlot *slot, int emitterIndex) {
     } else {
         x2_sefBuildVuPacket(1, alternate);
     }
-    /* Two header quadwords per block of 24 particles, plus 8. */
-    overhead = emitter->liveCount / 24 * 2 + 8;
-    reserved = x2_nmlPacketSetAttributeAlloc16N(emitter->liveCount * 5 + overhead);
-    packet = (XglQuadword *)(reserved + SDV_UNCACHED);
-    if (reserved == 0) {
-        return;
-    }
+    /* The original reserved liveCount * 5 quadwords plus two per block of 24 and 8 of frame packet memory here and
+     * returned when there was none; each block is now built in block and sent when it is full. */
+    packet = block;
     x2_sefUnpackBlockInit((SefUnpackBlock *)packet);
     if (slot->tint.x == 1.0f && slot->tint.y == 1.0f && slot->tint.z == 1.0f) {
         tinted = 0;
     } else {
         tinted = 1;
-        SefLoadTint(&slot->tint);
     }
     for (i = 0; i < slot->body.particleCount; i++) {
         id = emitter->particles[i];
@@ -5611,26 +6139,18 @@ void x2_sefDrawEmitter(ResourceSlot *slot, int emitterIndex) {
         if (spinning) {
             angles.x = angles.z = (entry->drift.age + entry->drift.age) * 0.017453292f;
             angles.y = entry->drift.age * 1.5f * 0.017453292f;
-            /* Also leaves the turned rows in vf1..vf4 (its last sqc2 store them, m_math.c). */
             x2_MMathRotateMatrixYXZ(&matrix, &entry->matrix, &angles);
+            sefBuildParticle(&particle, &matrix, entry, tinted ? (const AlignedVector4 *)&slot->tint : 0);
         } else {
-            SefLoadMatrixRows(&entry->matrix);
+            sefBuildParticle(&particle, &entry->matrix, entry, tinted ? (const AlignedVector4 *)&slot->tint : 0);
         }
-        SefScaleParticleRows(entry);
-        if (tinted) {
-            SefTintColour();
-        }
-        if (entry->drift.axisOffset != 0.0f) {
-            SefOffsetAlongRow0(entry->drift.axisOffset);
-        }
-        SefStoreParticle(&packet[qwc]);
+        memcpy(&packet[qwc], &particle, sizeof(particle));
         qwc += 5;
         batch++;
         drawn++;
         if ((unsigned int)qwc >= 0x79) {
             x2_sefPacketUnpackRef((SefUnpackBlock *)packet, 0x28, qwc, batch);
             batch = 0;
-            packet += qwc;
             qwc = 2;
             x2_sefUnpackBlockInit((SefUnpackBlock *)packet);
         }
@@ -5672,25 +6192,25 @@ void x2_sefSetSlotTransform(ResourceSlot *slot, Vector4 *position, Vector4 *rota
 extern SvDrawSlot x2_svVisibleSlots[];
 extern int x2_svVisibleEntryCount;
 
-/* The slot culling's scratchpad points: sefTransformClipPoint's output and input. */
+/* The slot culling's work points (the original kept them on the scratchpad): sefTransformClipPoint's output and
+ * input. */
 typedef struct SefClipScratch {
     Vector4 clipPoint;  /* +0x00: the point in clip space */
     Vector4 worldPoint; /* +0x10: the slot origin in world space */
 } SefClipScratch;
 
-/* The scratchpad as sefCullResourceSlots sees it: a union (alias set device), so its accesses may alias the
- * visible list stores. */
+/* The work points as sefCullResourceSlots sees them. */
 typedef union SefScratchpad {
     SefClipScratch clip;
 } SefScratchpad;
 
-#define SEF_SCRATCHPAD ((SefScratchpad *)SCRATCHPAD_BASE)
 
 /* Appends every active slot with live particles whose bounding sphere (radius 6, times scale.x when that is
  * above 1) is not clipped by the view volume to the visible list, with its clip-space depth. */
 void x2_sefCullResourceSlots(void) {
     ResourceSlot *slot;
     SvDrawSlot *visibleSlot;
+    SefScratchpad scratchBuffer;
     SefScratchpad *scratch;
     int count;
     int index;
@@ -5699,7 +6219,7 @@ void x2_sefCullResourceSlots(void) {
     count = x2_svVisibleEntryCount;
     visibleSlot = &x2_svVisibleSlots[count];
     slot = x2_sefResourceTable;
-    scratch = SEF_SCRATCHPAD;
+    scratch = &scratchBuffer;
     for (index = 0; index < SEF_RESOURCE_SLOT_COUNT; index++, slot++) {
         if (slot->body.activePairs != 0 && slot->body.liveCount > 0) {
             radius = 6.0f;
@@ -5892,3 +6412,11 @@ SdvCameraKeyLog x2_sdvCameraKeyLog = {0};
 /* The small-cell heap handed to smInitilizeSmall (0x20000 bytes), and the resource slot table behind it. */
 unsigned char x2_sefSmallHeap[0x20000] = {0};
 ResourceSlot x2_sefResourceTable[SEF_RESOURCE_SLOT_COUNT] = {0};
+
+/* Whether the address lies in the slot table or at its end (the test sefFreeSchedulerCf makes on a record). */
+int x2_sefInResourceTable(const void *record) {
+    const unsigned char *bytes = record;
+    const unsigned char *table = (const unsigned char *)x2_sefResourceTable;
+
+    return bytes >= table && bytes <= table + sizeof(x2_sefResourceTable);
+}

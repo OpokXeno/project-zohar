@@ -256,6 +256,7 @@ typedef struct PxyEntry {
     int state;            /* +0x08 */
     unsigned char row;    /* +0x0C: key / 12 */
     unsigned char unmodeled_0d[3];
+    void (*draw)(void *user); /* PORT: an entry that draws at once when its group is played, with data as its argument */
 } PxyEntry;
 
 /* The draw state while the batches are drawn: the entry, part and packet being drawn, which
@@ -342,9 +343,20 @@ void x2_xglStudioSetScissor(void);
 void x2_xglSetFullScreenScissor(void);
 void x2_pxyDrawPartData(void);
 void x2_nmlPacketAddScreenClear(u32 frameBase, u32 flags);
+/* PORT: the pass that draws the glowing parts into the work page lies between these two. */
+void x2_pxyWorkPassOpen(void);
+/* Draws the parts of the open scene view, so that a draw over the picture comes after them. */
+void x2_pxyViewClose(void);
+void x2_pxyWorkPassClose(void);
 void x2_pxyDrawTextureRect(u32 texBase, Vector4 *srcRect, u32 frameBase, Vector4 *dstRect);
 void x2_pxyFillFrameAlphaMsbStrip(u16 unused0);
 void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet);
+/* The render services' own shadows (pxy_packet_state.c): the models of an actor's pack cast in this
+ * frame; the shadow pass of the casters around the draw of their batches; the marks cleared. */
+void x2_pxyMarkShadowCaster(const void *modelPack);
+int x2_pxyShadowCastersBegin(const struct XglLightSet *light, int fieldRise);
+void x2_pxyShadowCastersEnd(void);
+void x2_pxyShadowCastersClear(void);
 void x2_nmlPacketMakeCircleTexture(PxyPacket *model);
 void x2_nmlPacketSendCircleTexture(const void *indices, void *palette);
 void x2_pxyUploadScreenSampleParams(void);

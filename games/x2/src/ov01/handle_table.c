@@ -1,22 +1,21 @@
 #include "common.h"
+#include "x2_sound.h"
 
 #include "ov01/handle_table.h"
 
-void korgEvagFreeBank(int index);
-/* The handle table (handle_state.c reads the state word of each record through handleSlotStateTable) and its bump
- * cursor. */
-static HandleSlot handleSlots[HANDLE_SLOT_COUNT];
+/* The handle table (handle_state.c reads and sets the state word of each record) and its bump cursor. */
+HandleSlot x2_handleSlots[HANDLE_SLOT_COUNT];
 static unsigned int handleBumpCursor;
 
-/* Clears the handle table, runs korgEvagFreeBank for slot 0 and for each of the six handles, and resets the bump
+/* Clears the handle table, runs x2_snd_bank_free for slot 0 and for each of the six handles, and resets the bump
  * cursor. */
 void x2_handleTableInit(void) {
     int i;
 
-    memset(handleSlots, 0, sizeof(handleSlots));
-    korgEvagFreeBank(0);
+    memset(x2_handleSlots, 0, sizeof(x2_handleSlots));
+    x2_snd_bank_free(0);
     for (i = 0; i < HANDLE_SLOT_COUNT; i++) {
-        korgEvagFreeBank(i + HANDLE_BASE);
+        x2_snd_bank_free(i + HANDLE_BASE);
     }
     handleBumpCursor = HANDLE_BUMP_START;
 }
@@ -41,7 +40,7 @@ int x2_handleAlloc(int fromBump, unsigned int size) {
     }
     i = first;
     if (i < end) {
-        slot = &handleSlots[i];
+        slot = &x2_handleSlots[i];
         for (; i < end; i++, slot++) {
             if (slot->inUse == 0) {
                 slot->inUse = 1;
@@ -64,28 +63,28 @@ int x2_handleAlloc(int fromBump, unsigned int size) {
     return -1;
 }
 
-/* Returns the memory address of an in-use handle, 0 when the handle is free. */
+/* Returns the sound memory address of an in-use handle, 0 when the handle is free. */
 int x2_handleAddressGet(int handle) {
     int index;
 
     index = handle - HANDLE_BASE;
-    if (handleSlots[index].inUse == 0) {
+    if (x2_handleSlots[index].inUse == 0) {
         return 0;
     }
-    return handleSlots[index].address;
+    return x2_handleSlots[index].address;
 }
 
-/* Frees an in-use handle: clears its three words and calls korgEvagFreeBank. Returns 1, or 0 when it was free. */
+/* Frees an in-use handle: clears its three words and calls x2_snd_bank_free. Returns 1, or 0 when it was free. */
 int x2_handleFree(int handle) {
     int index;
 
     index = handle - HANDLE_BASE;
-    if (handleSlots[index].inUse == 0) {
+    if (x2_handleSlots[index].inUse == 0) {
         return 0;
     }
-    handleSlots[index].inUse = 0;
-    handleSlots[index].address = 0;
-    handleSlots[index].unmodeled_08 = 0;
-    korgEvagFreeBank(handle);
+    x2_handleSlots[index].inUse = 0;
+    x2_handleSlots[index].address = 0;
+    x2_handleSlots[index].state = 0;
+    x2_snd_bank_free(handle);
     return 1;
 }

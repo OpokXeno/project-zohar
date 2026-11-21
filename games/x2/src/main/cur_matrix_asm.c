@@ -1,4 +1,5 @@
 #include "common.h"
+#include "engine/zgs_vec.h"
 #include "shared.h"
 #include "main/cur_matrix_asm.h"
 #include "main/xgl_cur_matrix.h"
@@ -45,13 +46,16 @@ int x2__CurRotTransPersClipScreen(ScreenVector4 *screenOut, const Vector4 *point
 
     x2_xglCurTransform(v, point->x, point->y, point->z, 1.0f);
     flags = clip_flags(v);
-    q = 1.0f / v[3];
+    /* A point on the camera's plane divides by zero, and a point near it leaves the range of an
+     * integer: the original's vector unit gave the largest finite value and the nearest end of
+     * the range there. */
+    q = zgs_vec_quotient(1.0f, v[3]);
     v[0] = x2_xglCurViewTranslation.x + (v[0] * q) * x2_xglCurViewScale.x;
     v[1] = x2_xglCurViewTranslation.y + (v[1] * q) * x2_xglCurViewScale.y;
     v[2] = x2_xglCurViewTranslation.z + (v[2] * q) * x2_xglCurViewScale.z;
-    screenOut->x = (int)(v[0] * 16.0f);
-    screenOut->y = (int)(v[1] * 16.0f);
-    screenOut->z = (int)v[2];
+    screenOut->x = zgs_vec_to_fixed(v[0], 4);
+    screenOut->y = zgs_vec_to_fixed(v[1], 4);
+    screenOut->z = zgs_vec_to_fixed(v[2], 0);
     screenOut->w = q;
     return flags;
 }

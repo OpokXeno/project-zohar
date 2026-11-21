@@ -45,7 +45,6 @@ void x2_TM_Script_Spline_Add(int index, float x, float y, float z) {
 
 void x2_uwamonoReleaseChildren(int index) {
     UwamonoState *state;
-    unsigned int workBase;
     int children[4];
     int i;
 
@@ -56,37 +55,23 @@ void x2_uwamonoReleaseChildren(int index) {
     for (i = 0; i < 4; i++) {
         children[i] = state->together[i];
     }
-    /* The flag byte is gameWork.rowFlags[control bit 11][flagIndex], reached by a byte offset from &gameWork:
-     * the indexed form changes the code. */
+    /* The flag set is gameWork.rowFlags[1] while control bit 11 is set, rowFlags[0] while it is clear. */
     if (children[0] == -1 && children[1] == -1 && children[2] == -1 && children[3] == -1) {
         UwamonoState *childState;
-        GameWork *selfWork;
-        int offset;
 
         childState = x2_uwamonoRecords[index].body.motions;
-        selfWork = &x2_gameWork;
-        offset = childState->row + 0x1920;
-        if (!(selfWork->control & 0x800)) {
-            offset = childState->row + 0x1720;
-        }
-        ((unsigned char *)selfWork)[offset] = 1;
+        x2_gameWork.rowFlags[(x2_gameWork.control & 0x800) ? 1 : 0][childState->row] = 1;
         x2_uwamonoReleaseRecord(index);
         return;
     }
-    workBase = (unsigned int)&x2_gameWork;
     for (i = 0; i < 4; i++) {
         int child = children[i];
 
         if (child != -1) {
             UwamonoState *childState;
-            int offset;
 
             childState = x2_uwamonoRecords[child].body.motions;
-            offset = childState->row + 0x1920;
-            if (!(((GameWork *)workBase)->control & 0x800)) {
-                offset = childState->row + 0x1720;
-            }
-            *(unsigned char *)(offset + workBase) = 1;
+            x2_gameWork.rowFlags[(x2_gameWork.control & 0x800) ? 1 : 0][childState->row] = 1;
             x2_uwamonoReleaseRecord(child);
         }
     }

@@ -1,5 +1,8 @@
 #include "common.h"
 #include "shared.h"
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 #include "main/sef.h"
 #include "main/sv_get_image_item.h"
 #include "main/vu0_vector.h"
@@ -27,127 +30,27 @@
 #include "main/vu0_matrix.h"
 #include "main/vu0_rotate.h"
 #include "main/xgl_2.h"
+#include "main/gr_screen.h"
 #include "ov01/unit_tbl.h"
+#include "main/xgl_thread.h"
+#include "x2_step_audit.h"
+#include <string.h>
 #define SEF_EFFECT_LINE_COUNT 32
 
-/*
- * One of a scheduler's 32 effect-table records (sefInitEffectData): the
- * first 0x20 bytes are line-data handles, filled with 0xff by memset (a
- * negative handle is a free slot; svDrawSchedulerEffect draws the others);
- * owner, effect_no and category are set from sefInitEffectData's
- * parameters, flags and frame are reset to 0.
- */
-typedef struct EffectData {
-    signed char lineHandles[SEF_EFFECT_LINE_COUNT];
-    int owner;
-    short category;
-    short effect_no;
-    short flags;
-    short active;
-    short frame;
-} EffectData;
-
-/* 128 records of the evidenced 0x820-byte line-data stride. */
-extern unsigned char _lineData[0x41000];
-
-/* Particle allocator (_ptAlloc): 1024 particle records of
- * SEF_PT_ALLOC_RECORD_SIZE bytes, then a 1024-entry ring of free handles. */
-#define SEF_PT_ALLOC_COUNT 0x400
 /* Particles per line-data record. */
 #define SEF_LINE_PARTICLE_COUNT 0x100
 #define SEF_QUARTER_PI 0.7853982f
 #define SEF_IMAGE_PACKET_SCALE 0.005f
-#define SEF_LINE_DATA_RECORD_SIZE 0x820
-#define SEF_LINE_DATA_COUNT 0x80
-#define SEF_LOCAL_DATA_POINT_HANDLES 0x6A0
-#define SEF_LINE_DATA_STRIDE 0x8B0
-/* _ptAlloc's per-record byte size, the same 640 sefCalcLocalMatrix already
- * multiplies _nowParentLocal by. */
-#define SEF_PT_ALLOC_RECORD_SIZE 640
-
-typedef struct SefLineDataEntry {
-    unsigned char unmodeled_000[2];
-    unsigned short inUse;
-    unsigned char unmodeled_004[SEF_LINE_DATA_RECORD_SIZE - 4];
-} SefLineDataEntry;
-
-typedef struct SefLineDataTable {
-    unsigned char unmodeled_000[0x810];
-    SefLineDataEntry entries[SEF_LINE_DATA_COUNT];
-} SefLineDataTable;
-
-typedef struct SefLocalData {
-    Matrix4 matrix; /* +0x000 */
-    unsigned char unmodeled_040[0x80 - 0x40];
-    Vector4 direction; /* +0x080 */
-    unsigned char unmodeled_090[0xa0 - 0x90];
-    Vector4 noise;    /* +0x0a0: noise offset scaled by the position keys' header */
-    Vector4 position; /* +0x0b0 */
-    Vector4 drift;    /* +0x0c0: added to the attached points' positions */
-    unsigned char unmodeled_0d0[0xd8 - 0xd0];
-    float scaleTime; /* +0x0d8: the header value of the size keys */
-    unsigned char unmodeled_0dc[0xe0 - 0xdc];
-    Vector4 positionValue; /* +0x0e0: constant value of the position keys */
-    unsigned char unmodeled_0f0[0xf8 - 0xf0];
-    short directionMode; /* +0x0f8 */
-    unsigned char unmodeled_0fa[0x100 - 0xfa];
-    Vector4 velocityValue; /* +0x100: constant value of keys[2] */
-    unsigned char unmodeled_110[0x118 - 0x110];
-    int constantKeys; /* +0x118: one bit per constant local key table */
-    unsigned char unmodeled_11c[0x140 - 0x11c];
-    Vector4 rotationValue; /* +0x140: constant value of keys[1] */
-    unsigned char unmodeled_150[0x160 - 0x150];
-    Vector4 scaleValue; /* +0x160: constant value of keys[3] */
-    unsigned char unmodeled_170[0x180 - 0x170];
-    struct SefTrackKey16 *keys[7]; /* +0x180 */
-    struct SefTrackKey16 *images;  /* +0x19c: image list, its header vector precedes it */
-    DoublewordVector4 imageOffset; /* +0x1a0 */
-    unsigned char unmodeled_1b0[0x1cc - 0x1b0];
-    unsigned short imageFlags; /* +0x1cc: flags of the first image packet */
-    short imageKind;           /* +0x1ce */
-    unsigned char unmodeled_1d0[0x670 - 0x1d0];
-    struct SefTrackKey16 *scaleKeys;             /* +0x670 */
-    struct SefTrackKey16 *angleKeys;             /* +0x674: its header shorts sit before the first key */
-    struct SefTrackKey16 *colorKeys;             /* +0x678 */
-    struct SefTrackKey *alphaKeys;               /* +0x67c */
-    void *spinKeys;                              /* +0x680 */
-    void *partKeys;                              /* +0x684 */
-    struct SefTrackKey *sizeKeys;                /* +0x688 */
-    short pointLife;                             /* +0x68c: point life in frames */
-    short speedVariation;                        /* +0x68e: speed variation of the points */
-    float gravity;                               /* +0x690 */
-    float height;                                /* +0x694 */
-    float startFrame;                            /* +0x698 */
-    int frame;                                   /* +0x69c */
-    short pointHandles[SEF_LINE_PARTICLE_COUNT]; /* +0x6a0 */
-    short emitFrame;                             /* +0x8a0: frame of the last emission */
-    short cursor;                                /* +0x8a2 */
-    short in_use;                                /* +0x8a4 */
-    short pointCount;                            /* +0x8a6: live point count, returned by sefExecLineLocalData */
-    short collision;                             /* +0x8a8 */
-    short count;                                 /* +0x8aa */
-    unsigned char link;                          /* +0x8ac */
-    unsigned char mode;                          /* +0x8ad */
-    unsigned char unmodeled_8ae[SEF_LINE_DATA_STRIDE - 0x8ae];
-} SefLocalData;
-
-typedef struct SefPtAllocatorState {
-    unsigned char records[SEF_PT_ALLOC_COUNT * SEF_PT_ALLOC_RECORD_SIZE];
-    short freeSlots[SEF_PT_ALLOC_COUNT];
-    unsigned int head;
-    unsigned int tail;
-    unsigned char unmodeled_a0808[8];
-} SefPtAllocatorState;
+#define SEF_IMAGE_PACKET_COUNT 30
+#define SEF_ALT_PACKET_COUNT 8
+/* Entries of sefEntryCounts: 57 effect entries and their sum. */
+#define SEF_ENTRY_COUNTS_COUNT 58
+/* Records of the built-in line-data pool and of the built-in point pool. */
+#define SEF_LINE_DATA_POOL_COUNT 192
+#define SEF_PT_POOL_COUNT 1100
 
 void x2_sefFreeLineData(int line_index);
-void x2_sefFreeEffectData(EffectData *effect, unsigned int index);
-/* Frees particle handle `index` of the record when it is in range and * returns -1; out of range, returns the handle's
- * byte offset in the record. */
-int x2_sefFreeLocalData(SefLocalData *data, unsigned int index);
-/* The original local pointer stores the KSEG0 alias of the named table
- * sefAtanTbl inside _imageMapper at +0x22440 (main symbol map: size 0x1004). */
-extern float *x2_atanTbl_0;
-void x2_sefDestroyLocalData(SefLocalData *data);
+void x2_sefFreeEffectData(SefEffectEntry *effect, unsigned int index);
 
 /* One 8-byte key of a keyframe track: frame and next are the key index
  * the cursor steps to; value is the sample the cursor takes from it. */
@@ -166,60 +69,262 @@ typedef struct SefKeyCursor {
     float frame;          /* +0x04 */
 } SefKeyCursor;
 
+/* One 8-byte record of a keyed track: the key is compared with the integer
+ * time, 0x400 ends the track, link is the index of the next key (-1 when the
+ * track stops there), value is the sample the key holds. */
+typedef struct SefTrackKey {
+    short key;
+    unsigned short link;
+    float value;
+} SefTrackKey;
+
+/* A track cursor: the key index it is on, the running time and the
+ * interpolated samples the track readers store. */
+typedef struct SefTrackCursor {
+    short index;
+    short sampled_s16;
+    float time;
+    float sampled;
+} SefTrackCursor;
+
+typedef struct SefTrackKey16 {
+    float value[3]; /* +0x00 */
+    short key;
+    signed char link;
+    unsigned char unmodeled_00f[1];
+} SefTrackKey16;
+
+/* A vector track's cursor: the track cursor, a word the track does not use (the records that hold a cursor keep a
+ * value of their own there), then the sampled vector the track writes at +0x10. */
+typedef struct SefVectorTrackCursor {
+    SefTrackCursor track; /* +0x00 */
+    unsigned char unmodeled_00c[0x10 - 0x0c];
+    Vector4 value; /* +0x10 */
+} SefVectorTrackCursor;
+
+/* A colour track's cursor: the track cursor, then the four integer colour
+ * lanes sefSampleColorTrack writes at +0x10. */
+typedef struct SefColorTrackCursor {
+    SefTrackCursor track; /* +0x00 */
+    unsigned char unmodeled_00c[0x10 - 0x0c];
+    int color[4]; /* +0x10 */
+} SefColorTrackCursor;
+
+/* One image packet of a line (sefAnalyzeAnim fills it): the scaled size, the image and palette data, the texture of
+ * the pair, the key time, the flags and the resource kind. sefStepCurveTrack walks the packets as the segments of the
+ * line's curve (time is the segment's end), and a point's motion state is the packet its cursor is on (resourceKind 4
+ * keeps the rotation fixed). */
+typedef struct SefImagePacket {
+    float scaledWidth;           /* +0x00 */
+    float scaledHeight;          /* +0x04 */
+    const void *image;           /* +0x08 */
+    const void *palette;         /* +0x0c */
+    unsigned long long tex0;     /* +0x10: the texture word of the pair; see sefSetImageTexture */
+    float time;                  /* +0x18 */
+    unsigned short flags;        /* +0x1c */
+    unsigned short resourceKind; /* +0x1e */
+} SefImagePacket;
+
+/* One 12-byte key of a curve: key is its time (0x400 ends the curve), link
+ * the index the cursor jumps to (negative values mean the cursor steps to the
+ * next key, or holds). */
+typedef struct SefCurveKey {
+    short key;        /* +0x00 */
+    signed char link; /* +0x02 */
+    unsigned char unmodeled_003[9];
+} SefCurveKey;
+
+/* One 12-byte entry of an object's animation list (SefAnalyzeRecord): time is the
+ * key, 1024 ends the list; the flags byte is read from the list head only. */
+typedef struct SefAnalyzeRecord {
+    short time; /* +0x00 */
+    unsigned char unmodeled_002[1];
+    unsigned char flags; /* +0x03 */
+    short imageId;       /* +0x04 */
+    short altImageId;    /* +0x06 */
+    short imageId2;      /* +0x08 */
+    short altImageId2;   /* +0x0a */
+} SefAnalyzeRecord;
+
+/* One 16-byte key record of a line: read as a vector, or as three floats and two shorts. A key pointer points one
+ * record past its header record (the header is read at index -1). */
+typedef union SefKeyRecord {
+    Vector4 vector;
+    struct {
+        float x;
+        float y;
+        float z;
+        short kind;
+        short mode;
+    } header;
+} SefKeyRecord;
+
+/*
+ * One line-data record (0x8B0 bytes in the original; the offsets in the comments are the original's). The key tables
+ * point into the loaded effect data; the cursors of the line's own tracks sit in the record.
+ */
+typedef struct SefLocalData {
+    Matrix4 matrix;       /* +0x000 */
+    Vector4 emitPosition; /* +0x040: where the next point starts; sefGetStartPos adds it */
+    unsigned char unmodeled_050[0x10];
+    Vector4 emitVelocity; /* +0x060: sefGetTargetPos adds it */
+    unsigned char unmodeled_070[0x10];
+    Vector4 direction; /* +0x080: the constant direction; a point copies it when the line's flags have bit 0x2 */
+    unsigned char unmodeled_090[0x10];
+    Vector4 noise;    /* +0x0a0: noise offset scaled by the position keys' header */
+    Vector4 position; /* +0x0b0 */
+    union {
+        Vector4 drift;      /* +0x0c0: added to the attached points' positions */
+        Vector4 velocity;   /* +0x0c0: the motion of a line placed on a point */
+        Vector4 emitOffset; /* +0x0c0 */
+    };
+    union {
+        SefVectorTrackCursor positionCursor; /* +0x0d0: the cursor of keys[0] */
+        struct {
+            unsigned char unmodeled_0d0[8];
+            float scaleTime; /* +0x0d8: the header value of the size keys; also the spin range of the points */
+            unsigned char unmodeled_0dc[4];
+            Vector4 positionValue; /* +0x0e0: constant value of the position keys */
+        };
+    };
+    union {
+        SefVectorTrackCursor velocityCursor; /* +0x0f0: the cursor of keys[2] */
+        struct {
+            unsigned char unmodeled_0f0[8];
+            short directionMode; /* +0x0f8 */
+            unsigned char unmodeled_0fa[6];
+            Vector4 velocityValue; /* +0x100: constant value of keys[2] */
+        };
+    };
+    unsigned char unmodeled_110[0x118 - 0x110];
+    int constantKeys; /* +0x118: one bit per constant local key table; the line's flags for its points */
+    unsigned char unmodeled_11c[0x130 - 0x11c];
+    union {
+        SefVectorTrackCursor rotationCursor; /* +0x130: the cursor of keys[1] */
+        struct {
+            unsigned char unmodeled_130[0x10];
+            Vector4 rotationValue; /* +0x140: constant value of keys[1]; the size of the start shape */
+        };
+    };
+    union {
+        SefVectorTrackCursor scaleCursor; /* +0x150: the cursor of keys[3] */
+        struct {
+            unsigned char unmodeled_150[0x10];
+            Vector4 scaleValue; /* +0x160: constant value of keys[3]; the size of the target shape */
+        };
+    };
+    union {
+        SefKeyCursor emitCountCursor; /* +0x170: the cursor of keys[5] */
+        struct {
+            unsigned char unmodeled_170[2];
+            short pointsPerEmit; /* +0x172 */
+        };
+    };
+    union {
+        SefKeyCursor emitIntervalCursor; /* +0x178: the cursor of keys[6] */
+        struct {
+            unsigned char unmodeled_178[2];
+            short emitInterval; /* +0x17a */
+        };
+    };
+    SefTrackKey16 *keys[7]; /* +0x180: position, rotation, velocity, scale, direction, emit count, emit interval */
+    union {
+        SefTrackKey16 *images;        /* +0x19c: image list, its header vector precedes it */
+        SefCurveKey *curveKeys;       /* the same list as the keys of the line's curve */
+        SefAnalyzeRecord *animRecords; /* the same list as sefAnalyzeAnim reads it */
+    };
+    DoublewordVector4 imageOffset;                    /* +0x1a0 */
+    SefImagePacket packets[SEF_IMAGE_PACKET_COUNT];  /* +0x1b0: packets[0].flags and resourceKind are the line's image
+                                                        flags and image kind */
+    SefImagePacket altPackets[SEF_ALT_PACKET_COUNT]; /* +0x570 */
+    SefTrackKey16 *scaleKeys;                         /* +0x670 */
+    SefTrackKey16 *angleKeys;                         /* +0x674: its header shorts sit before the first key */
+    SefTrackKey16 *colorKeys;                         /* +0x678 */
+    SefTrackKey *alphaKeys;                           /* +0x67c */
+    SefTrackKey *spinKeys;                            /* +0x680 */
+    SefTrackKey16 *partKeys;                          /* +0x684 */
+    SefTrackKey *sizeKeys;                            /* +0x688 */
+    short pointLife;                                  /* +0x68c: point life in frames */
+    short speedVariation;                             /* +0x68e: speed variation of the points */
+    float gravity;                                    /* +0x690 */
+    float height;                                     /* +0x694 */
+    float startFrame;                                 /* +0x698 */
+    float frame;                                      /* +0x69c */
+    short pointHandles[SEF_LINE_PARTICLE_COUNT];      /* +0x6a0 */
+    short emitFrame;                                  /* +0x8a0: frame of the last emission */
+    short cursor;                                     /* +0x8a2 */
+    short in_use;                                     /* +0x8a4 */
+    short pointCount;                                 /* +0x8a6: live point count, returned by sefExecLineLocalData */
+    short collision;                                  /* +0x8a8 */
+    short count;                                      /* +0x8aa */
+    unsigned char link;                               /* +0x8ac */
+    unsigned char mode;                               /* +0x8ad */
+    unsigned char unmodeled_8ae[2];
+} SefLocalData;
+
+/* The image flags and the image kind of a line: the flags and the resource kind of its first image packet. */
+#define SEF_LINE_IMAGE_FLAGS(line) ((line)->packets[0].flags)
+#define SEF_LINE_IMAGE_KIND(line) ((short)(line)->packets[0].resourceKind)
+
+/* Frees particle handle `index` of the record when it is in range and returns -1; out of range, returns the byte
+ * offset the handle would have in the record. */
+int x2_sefFreeLocalData(SefLocalData *data, unsigned int index);
+void x2_sefDestroyLocalData(SefLocalData *data);
+
 /* File-level prototypes of functions defined later in this file or in another TU. */
 void x2_sefFlagSet(int mask);
 void x2_sefSetupEffect(void);
 void x2_sefDeleteEffectWait(int key);
 
-/* A scratchpad parameter word, read as a float or as an int flag. */
-typedef union SefScratchWord {
-    float f;
-    int i;
-} SefScratchWord;
+/* The atan table srsAtan2 reads: atan(i / 1024) for i = 0..1024, rounded to six decimals. The original keeps it as
+ * data; it is built on first use from that rule, which gives the original's 1025 values. */
+#define SEF_ATAN_COUNT 1025
+static float sefAtanTbl[SEF_ATAN_COUNT];
+static int sefAtanTblReady;
+float *x2_atanTbl_0 = sefAtanTbl;
 
-/* The 2D draw flag: the grand total word of effect entry 57 (sefSumEntryCounts), read by sefDrawEffect2D before its
- * camera call. */
-extern int sefEntry57Total[];
+static void sefBuildAtanTable(void) {
+    int index;
 
+    for (index = 0; index < SEF_ATAN_COUNT; index++) {
+        double angle = atan((double)((float)index / 1024.0f));
+
+        sefAtanTbl[index] = (float)(floor(angle * 1000000.0 + 0.5) / 1000000.0);
+    }
+    sefAtanTblReady = 1;
+}
+
+/* The 2D draw flag: the grand total word of the sum entry (entry 57) of sefEntryCounts (sefSumEntryCounts), read by
+ * sefDrawEffect2D before its camera call. */
 int x2_sefGetEntry57Total(void) {
-    return sefEntry57Total[0];
+    return sefEntryCounts[57].total;
 }
 
-/* The 3D draw flag: the screen sprite count word of effect entry 57; sefDrawEffect3D draws only while it is non-zero.
- */
-extern int sefEntry57ScreenSprites[];
-
+/* The 3D draw flag: the screen sprite count word of the sum entry (entry 57); sefDrawEffect3D draws only while it is
+ * non-zero. */
 int x2_sefGetEntry57ScreenSprites(void) {
-    return sefEntry57ScreenSprites[0];
+    return sefEntryCounts[57].screenSprites;
 }
 
+/* Sums the counts of the 57 entries: each entry's total, and the four sums into entry 57. */
 void x2_sefSumEntryCounts(void) {
-    unsigned int *counts;
-    unsigned int *base;
-    unsigned int *worldSprites;
-    unsigned int *screenSprites;
-    unsigned int *modelPoints;
-    unsigned int *total;
+    SefEntryCounts *sum;
+    SefEntryCounts *counts;
     int entry;
 
-    counts = (unsigned int *)sefEntryCounts;
-    counts[285] = 0;
-    counts[286] = 0;
-    counts[287] = 0;
-    counts[288] = 0;
-    base = counts;
-    counts = counts + 285;
-    total = base + 3;
-    screenSprites = base + 1;
-    modelPoints = base + 2;
-    worldSprites = base;
+    sum = &sefEntryCounts[57];
+    sum->worldSprites = 0;
+    sum->screenSprites = 0;
+    sum->modelPoints = 0;
+    sum->total = 0;
     entry = 0;
     do {
-        total[entry * 5] = worldSprites[entry * 5] + screenSprites[entry * 5] + modelPoints[entry * 5];
-        base[285] += worldSprites[entry * 5];
-        base[286] += screenSprites[entry * 5];
-        base[287] += modelPoints[entry * 5];
-        base[288] += total[entry * 5];
+        counts = &sefEntryCounts[entry];
+        counts->total = counts->worldSprites + counts->screenSprites + counts->modelPoints;
+        sum->worldSprites += counts->worldSprites;
+        sum->screenSprites += counts->screenSprites;
+        sum->modelPoints += counts->modelPoints;
+        sum->total += counts->total;
         entry++;
     } while (entry < 57);
 }
@@ -230,6 +335,9 @@ float x2_srsAtan2(float x, float y) {
     float result = 0.0f;
     float angle;
 
+    if (!sefAtanTblReady) {
+        sefBuildAtanTable();
+    }
     if (y == 0.0f) {
         if (x != 0.0f) {
             if (x_is_positive) {
@@ -281,44 +389,191 @@ float x2_srsAtan2(float x, float y) {
 }
 
 /* vector takes the fraction of vector + addend, all four lanes:
- * sum - (float) (int) sum. */
-void x2_sefAddVectorFraction(Vector4 *vector, void *addend) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "lqc2 vf2, 0(%1)\n"
-                         "vadd.xyzw vf1, vf1, vf2\n"
-                         "vftoi0.xyzw vf3, vf1\n"
-                         "vitof0.xyzw vf3, vf3\n"
-                         "vsub.xyzw vf3, vf1, vf3\n"
-                         "sqc2 vf3, 0(%0)\n"
-                         :
-                         : "r"(vector), "r"(addend)
-                         : "memory");
+ * sum - (float) (int) sum, the conversions truncating toward zero. */
+void x2_sefAddVectorFraction(Vector4 *vector, const Vector4 *addend) {
+    float lanes[4];
+    float sums[4];
+    int lane;
+
+    sums[0] = vector->x + addend->x;
+    sums[1] = vector->y + addend->y;
+    sums[2] = vector->z + addend->z;
+    sums[3] = vector->w + addend->w;
+    for (lane = 0; lane < 4; lane++) {
+        lanes[lane] = sums[lane] - (float)zgs_vec_to_fixed(sums[lane], 0);
+    }
+    vector->x = lanes[0];
+    vector->y = lanes[1];
+    vector->z = lanes[2];
+    vector->w = lanes[3];
 }
 
-/* One 0x2C0-byte entry of the table at sefPtAllocatorState. head and tail are the free-slot ring indices of
- * sefPtFreeSlots and are used only through entry 0 (the ring control block); the getters return the entry's data,
- * which starts after a 16-byte prefix. */
-typedef struct SefSlot {
+/* A word the original reads either as a float or as an int. */
+typedef union SefWord {
+    float f;
+    int i;
+} SefWord;
+
+/* A point's integer colour, copied whole from its colour cursor. */
+typedef union SefPointColor {
+    int lane[4];
+} SefPointColor;
+
+/* The segment cursor of a point's curve track: the key index and the image packets it points at in each table of the
+ * line. segment_a is also the point's motion state. */
+typedef struct SefCurveCursor {
+    int index; /* +0x00 */
+    unsigned char unmodeled_004[4];
+    SefImagePacket *segment_a; /* +0x08 */
+    SefImagePacket *segment_b; /* +0x0c */
+} SefCurveCursor;
+
+/*
+ * One point (particle) of a line, a record of the point pool. 0x2C0 bytes in the original; the offsets in the
+ * comments are the original's. The cursors of the point's tracks sit in the record, each followed by the value the
+ * track samples; the words a track does not use hold other values of the point.
+ */
+typedef struct SefPoint {
+    Matrix4 matrix; /* +0x000: the point's transform; its rows are the axes the part placement uses */
+    union {
+        Matrix4 local_matrix; /* +0x040: MMathRotateMatrixYXZ fills all four rows */
+        struct {
+            Vector4 local_rows[3]; /* +0x040 */
+            Vector4 velocity;      /* +0x070: row 3 of local_matrix */
+        };
+    };
+    Vector4 rotated_rows[3];  /* +0x080 */
+    Vector4 origin;           /* +0x0b0: the start position at creation */
+    Matrix4 cached_matrix;    /* +0x0c0 */
+    Matrix4 part_matrix;      /* +0x100 */
+    Vector4 position;         /* +0x140 */
+    Vector4 targetPosition;   /* +0x150 */
+    Vector4 scale;            /* +0x160 */
+    Vector4 pointVelocity;    /* +0x170 */
+    Vector4 lastDisplacement; /* +0x180 */
+    Vector4 offset;           /* +0x190: position relative to the line point */
+    union {
+        Vector4 sizeScale; /* +0x1a0 */
+        Vector4 baseScale;
+    };
+    Vector4 colorScale;   /* +0x1b0 */
+    Vector4 colorBase;    /* +0x1c0 */
+    SefPointColor color;  /* +0x1d0 */
+    SefCurveCursor curve; /* +0x1e0 */
+    Vector4 drift;        /* +0x1f0 */
+    union {
+        SefVectorTrackCursor scaleCursor; /* +0x200 */
+        struct {
+            unsigned char unmodeled_200[8];
+            float spin; /* +0x208: the random spin added to the spin speed */
+        };
+        struct {
+            SefTrackCursor scaleTrack;
+            float speed; /* +0x20c */
+            union {
+                Vector4 scaleValue; /* +0x210 */
+                Vector4 scaleKeyValue;
+            };
+        };
+    };
+    union {
+        SefVectorTrackCursor angleCursor; /* +0x220 */
+        struct {
+            unsigned char unmodeled_220[8];
+            float angle_base; /* +0x228 */
+            unsigned char unmodeled_22c[4];
+            Vector4 angles; /* +0x230 */
+        };
+    };
+    union {
+        SefVectorTrackCursor directionCursor; /* +0x240 */
+        struct {
+            short directionIndex; /* +0x240 */
+            short unmodeled_242;
+            float directionTime; /* +0x244 */
+            float age;           /* +0x248: also the time of the point's curve track */
+            union {
+                float life;  /* +0x24c */
+                SefWord frame;
+            };
+            Vector4 direction; /* +0x250: the direction vector */
+        };
+    };
+    union {
+        SefColorTrackCursor colorCursor; /* +0x260 */
+        struct {
+            short colorIndex; /* +0x260 */
+            short unmodeled_262;
+            float colorTime; /* +0x264 */
+            short keyFrame;  /* +0x268 */
+            union {
+                short kind; /* +0x26a: the linked point's handle */
+                short link;
+            };
+            float time; /* +0x26c */
+            union {
+                SefPointColor colorValue; /* +0x270 */
+                int colorLanes[4];
+            };
+        };
+    };
+    union {
+        SefVectorTrackCursor partCursor; /* +0x280 */
+        struct {
+            unsigned char unmodeled_280[8];
+            int flags;              /* +0x288 */
+            SefWord textureIndex;   /* +0x28c */
+            Vector4 point;          /* +0x290 */
+        };
+    };
+    SefTrackCursor spinTrack; /* +0x2a0 */
+    union {
+        SefTrackCursor sizeTrack; /* +0x2ac */
+        struct {
+            unsigned char unmodeled_2ac[8];
+            float spinSpeed; /* +0x2b4 */
+        };
+    };
+    union {
+        SefTrackCursor alphaTrack; /* +0x2b8 */
+        struct {
+            unsigned char unmodeled_2b8[2];
+            short textureFrame; /* +0x2ba */
+        };
+    };
+} SefPoint;
+
+/* The transform functions take the point as their state. */
+typedef SefPoint SefTransformState;
+
+/* The point pool: the free-slot ring indices of sefPtFreeSlots, then the points. */
+typedef struct SefPtPool {
     int head;
     int tail;
     unsigned char unmodeled_08[0x10 - 0x08];
-    unsigned char data[0x2C0 - 0x10];
-} SefSlot;
+    SefPoint points[SEF_PT_POOL_COUNT];
+} SefPtPool;
 
-static unsigned char _ptAlloc[0xBD110];
-SefSlot *x2_sefPtAllocatorState = (SefSlot *)_ptAlloc;
+static SefPtPool _ptAlloc;
+SefPtPool *x2_sefPtAllocatorState = &_ptAlloc;
 extern int x2_sefPtAllocCount;
 static short sefPtFreeSlots[1104];
-/* The request buffer: 0x340 bytes (SefRequestBuffer view); +0x100 (0x8046F0) and sefRequestParentMatrixPointer (+0x300)
- * are labels inside it. */
-static unsigned char sefRequestBuffer[0x340];
+/* The request buffer (sef.h SefRequestBuffer): the request of the running record, its matrices and the kind tables. */
+static SefRequestBuffer sefRequestBuffer;
+
+/* PORT: the records of what the pictures between two logic frames show (see sefShowBegin). */
+static void sefShowForgetPoint(int handle);
+static void sefShowForgetRecord(int index);
 
 void x2_sevInitPtAllocator(void) {
     short *slot;
     int i;
 
-    x2_sefMemZero(x2_sefPtAllocatorState, 0xBD110);
-    x2_sefMemZero(sefRequestBuffer, 832);
+    x2_sefMemZero(x2_sefPtAllocatorState, sizeof(SefPtPool));
+    x2_sefMemZero(&sefRequestBuffer, sizeof(sefRequestBuffer));
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        sefShowForgetPoint(i);
+    }
     slot = sefPtFreeSlots;
     i = 1099;
     slot += i;
@@ -330,7 +585,7 @@ void x2_sevInitPtAllocator(void) {
 
 /* Takes the next free slot index from the sefPtFreeSlots ring (head side); returns -1 when the ring is empty. */
 int x2_sevAllocPtAllocator(void) {
-    SefSlot *ring = x2_sefPtAllocatorState;
+    SefPtPool *ring = x2_sefPtAllocatorState;
     int head = ring->head;
     int next = head + 1;
     int handle;
@@ -343,11 +598,13 @@ int x2_sevAllocPtAllocator(void) {
     }
     handle = sefPtFreeSlots[head];
     ring->head = next;
+    /* PORT: a point taken anew is shown at once in its place. */
+    sefShowForgetPoint(handle);
     return handle;
 }
 
 void x2_sevFreePtAllocator(int handle) {
-    SefSlot *ring = x2_sefPtAllocatorState;
+    SefPtPool *ring = x2_sefPtAllocatorState;
     int tail = ring->tail;
     int next;
 
@@ -368,44 +625,7 @@ void x2_sevFreePtAllocator(int handle) {
     }
 }
 
-/* One 8-byte record of a keyed track: the key is compared with the integer
- * time, 0x400 ends the track, link is the index of the next key (-1 when the
- * track stops there), value is the sample the key holds. */
-typedef struct SefTrackKey {
-    short key;
-    unsigned short link;
-    float value;
-} SefTrackKey;
-
-/* A scheduled-effect slot as sefInitEffectData re-initializes it: the first 0x20
- * bytes are line handles, the next 0x20 are one tag byte per handle (written
- * by sefAllocEffectData), the rest of the fields are only the ones the reset
- * writes. */
-typedef struct SefEffectSlot {
-    unsigned char lineHandles[0x20];
-    unsigned char lineTags[0x40 - 0x20];
-    int id;
-    unsigned int flags;
-    short kind;
-    unsigned char lineCount;
-} SefEffectSlot;
-
-/* A track cursor: the key index it is on, the running time and the
- * interpolated samples the track readers store. */
-typedef struct SefTrackCursor {
-    short index;
-    short sampled_s16;
-    float time;
-    float sampled;
-} SefTrackCursor;
-
-typedef struct SefTrackKey16 {
-    float value[3]; /* +0x00 */
-    short key;
-    signed char link;
-    unsigned char unmodeled_00f[1];
-} SefTrackKey16;
-
+extern f32 x2_sefTrackTimeStep;
 extern f32 x2_sefTrackTimeStep;
 
 /* Advances a track cursor by one time step, and returns the key it now sits on. */
@@ -459,28 +679,18 @@ SefTrackKey16 *x2_sefAdvanceVectorTrackCursor(SefTrackKey16 *keys, SefTrackCurso
     return key;
 }
 
-void x2_sefLerpPositionXyz(void *unused, Vector4 *position, const Vector4 *target) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "lqc2 vf2, 0(%1)\n"
-                         "mfc1 $8, $f6\n"
-                         "vmove.w vf2w, vf0w\n"
-                         "qmtc2 $8, vf3\n"
-                         "vsub.xyz vf2, vf2, vf1\n"
-                         "vmulx.xyz vf2, vf2, vf3x\n"
-                         "vadd.xyz vf2, vf2, vf1\n"
-                         "sqc2 vf2, 0(%0)\n"
-                         :
-                         : "r"(position), "r"(target)
-                         : "$8", "$f6", "memory");
-}
+/* position.xyz moves toward target by fraction: (target - position) * fraction + position; w becomes 1. The original
+ * reads the fraction from $f6, a register that carries no argument: the caller leaves it there. The port takes it as
+ * a parameter. */
+void x2_sefLerpPositionXyz(void *unused, Vector4 *position, const Vector4 *target, float fraction) {
+    Vector4 result;
 
-/* A vector track's cursor: the track cursor, then the sampled vector the
- * track writes at +0x10. */
-typedef struct SefVectorTrackCursor {
-    SefTrackCursor track; /* +0x00 */
-    unsigned char unmodeled_00c[0x10 - 0x0c];
-    Vector4 value; /* +0x10 */
-} SefVectorTrackCursor;
+    result.x = (target->x - position->x) * fraction + position->x;
+    result.y = (target->y - position->y) * fraction + position->y;
+    result.z = (target->z - position->z) * fraction + position->z;
+    result.w = 1.0f;
+    *position = result;
+}
 
 /* Samples a vector track at the cursor's time into cursor->value. Returns 0 when
  * the cursor sits on the last key, 1 otherwise. */
@@ -500,34 +710,21 @@ int x2_sefLerpVector(SefTrackKey16 *keys, SefVectorTrackCursor *cursor) {
     start = key->key;
     span = (key + 1)->key - start;
     if (span != 0) {
+        Vector4 result;
+
         fraction = (cursor->track.time - (float)start) / (float)span;
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "lqc2 vf2, 16(%0)\n"
-                             "mfc1 $9, %2\n"
-                             "vmove.w vf2, vf0\n"
-                             "qmtc2 $9, vf3\n"
-                             "vsub.xyz vf2, vf2, vf1\n"
-                             "vmulx.xyz vf2, vf2, vf3x\n"
-                             "vadd.xyz vf2, vf2, vf1\n"
-                             "sqc2 vf2, 0(%1)\n"
-                             :
-                             : "r"(key), "r"(value), "f"(fraction)
-                             : "$9", "memory");
+        result.x = (key[1].value[0] - key[0].value[0]) * fraction + key[0].value[0];
+        result.y = (key[1].value[1] - key[0].value[1]) * fraction + key[0].value[1];
+        result.z = (key[1].value[2] - key[0].value[2]) * fraction + key[0].value[2];
+        result.w = 1.0f;
+        *value = result;
     }
     return 1;
 }
 
-/* A colour track's cursor: the track cursor, then the four integer colour
- * lanes sefSampleColorTrack writes at +0x10. */
-typedef struct SefColorTrackCursor {
-    SefTrackCursor track; /* +0x00 */
-    unsigned char unmodeled_00c[0x10 - 0x0c];
-    int color[4]; /* +0x10 */
-} SefColorTrackCursor;
-
 /* Samples a colour track at the cursor's time: the two keys the cursor spans
  * are interpolated per lane, scaled by the track's colour, clamped to 255 and
- * stored as integers in the cursor's colour lanes. */
+ * stored as integers in the cursor's colour lanes (the fourth lane is 0). */
 void x2_sefSampleColorTrack(SefTrackKey16 *keys, SefColorTrackCursor *cursor, const Vector4 *scale) {
     SefTrackKey16 *key;
     int *lanes;
@@ -542,25 +739,21 @@ void x2_sefSampleColorTrack(SefTrackKey16 *keys, SefColorTrackCursor *cursor, co
         start = key->key;
         end = (key + 1)->key;
         if (start != end) {
+            float lerp[3];
+            float scaled[3];
+            int lane;
+
             fraction = (cursor->track.time - (float)start) / (float)(end - start);
-            __asm__ __volatile__("lqc2 $vf1, 0(%0)\n\t"
-                                 "lqc2 $vf2, 16(%0)\n\t"
-                                 "lqc2 $vf5, 0(%2)\n\t"
-                                 "mfc1 $9, %3\n\t"
-                                 "mfc1 $8, %4\n\t"
-                                 "vsub.w $vf2, $vf2, $vf2\n\t"
-                                 "qmtc2 $9, $vf3\n\t"
-                                 "qmtc2 $8, $vf4\n\t"
-                                 "vsub.xyz $vf2, $vf2, $vf1\n\t"
-                                 "vmulx.xyz $vf2, $vf2, $vf3x\n\t"
-                                 "vadd.xyz $vf2, $vf2, $vf1\n\t"
-                                 "vmul.xyzw $vf1, $vf5, $vf2\n\t"
-                                 "vminix.xyz $vf2, $vf1, $vf4x\n\t"
-                                 "vftoi0.xyzw $vf2, $vf2\n\t"
-                                 "sqc2 $vf2, 0(%1)"
-                                 :
-                                 : "r"(key), "r"(lanes), "r"(scale), "f"(fraction), "f"(255.0f)
-                                 : "$8", "$9", "memory");
+            for (lane = 0; lane < 3; lane++) {
+                lerp[lane] = (key[1].value[lane] - key[0].value[lane]) * fraction + key[0].value[lane];
+            }
+            scaled[0] = scale->x * lerp[0];
+            scaled[1] = scale->y * lerp[1];
+            scaled[2] = scale->z * lerp[2];
+            for (lane = 0; lane < 3; lane++) {
+                lanes[lane] = zgs_vec_to_fixed(zgs_vec_min(scaled[lane], 255.0f), 0);
+            }
+            lanes[3] = 0;
         }
     }
 }
@@ -633,102 +826,26 @@ void x2_sefGetVecMatrix(void *state, Vector4 *minuend, Vector4 *subtrahend, cons
 }
 
 /* result = the normalized (first - second) when flags has 0x400, else the
- * normalized (second - first); xyz only. The normalizing subroutine works on
- * vf20 in place. */
+ * normalized (second - first); xyz only, w becomes 1 (vu0NormalizeInPlace). */
 void x2_sefNormalizeDifference(Vector4 *result, const Vector4 *first, const Vector4 *second, int flags) {
-    __asm__ __volatile__("lqc2 vf20, 0(%0)\n"
-                         "lqc2 vf1, 0(%1)\n"
-                         :
-                         : "r"(first), "r"(second)
-                         : "memory");
+    Vector4 difference = *first;
+
     if ((flags & 0x400) != 0) {
-        __asm__ __volatile__("vsub.xyz vf20, vf20, vf1" : : : "memory");
+        difference.x = first->x - second->x;
+        difference.y = first->y - second->y;
+        difference.z = first->z - second->z;
     } else {
-        __asm__ __volatile__("vsub.xyz vf20, vf1, vf20" : : : "memory");
+        difference.x = second->x - first->x;
+        difference.y = second->y - first->y;
+        difference.z = second->z - first->z;
     }
-    x2_vu0NormalizeVf20();
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(result) : "memory");
+    x2_vu0NormalizeInPlace(&difference);
+    *result = difference;
 }
 
-typedef union SefWord {
-    float f;
-    int i;
-} SefWord;
-
-typedef struct SefTransformState {
-    Matrix4 matrix; /* +0x000 */
-    union {
-        Matrix4 local_matrix; /* +0x040: MMathRotateMatrixYXZ fills all four rows */
-        struct {
-            Vector4 local_rows[3]; /* +0x040 */
-            Vector4 velocity;      /* +0x070: row 3 of local_matrix */
-        };
-    };
-    Vector4 rotated_rows[3];  /* +0x080 */
-    Vector4 origin;           /* +0x0b0: the start position at creation */
-    Matrix4 cached_matrix;    /* +0x0c0 */
-    Matrix4 part_matrix;      /* +0x100 */
-    Vector4 position;         /* +0x140 */
-    Vector4 targetPosition;   /* +0x150 */
-    Vector4 scale;            /* +0x160 */
-    Vector4 pointVelocity;    /* +0x170 */
-    Vector4 lastDisplacement; /* +0x180 */
-    unsigned char unmodeled_190[0x1a0 - 0x190];
-    Vector4 sizeScale;  /* +0x1a0 */
-    Vector4 colorScale; /* +0x1b0 */
-    Vector4 colorBase;  /* +0x1c0 */
-    unsigned char unmodeled_1d0[0x1e8 - 0x1d0];
-    struct SefMotionState *motion; /* +0x1e8 */
-    unsigned char unmodeled_1ec[0x208 - 0x1ec];
-    float spin;            /* +0x208 */
-    float speed;           /* +0x20c */
-    Vector4 scaleKeyValue; /* +0x210 */
-    unsigned char unmodeled_220[0x228 - 0x220];
-    float angle_base; /* +0x228 */
-    unsigned char unmodeled_22c[0x230 - 0x22c];
-    Vector4 angles; /* +0x230 */
-    unsigned char unmodeled_240[0x24c - 0x240];
-    SefWord frame;     /* +0x24c */
-    Vector4 direction; /* +0x250: the direction vector */
-    unsigned char unmodeled_260[0x268 - 0x260];
-    short keyFrame; /* +0x268 */
-    short kind;     /* +0x26a */
-    float time;     /* +0x26c */
-    int color[4];   /* +0x270 */
-    unsigned char unmodeled_280[0x288 - 0x280];
-    int flags;            /* +0x288 */
-    SefWord textureIndex; /* +0x28c */
-    Vector4 point;        /* +0x290 */
-    unsigned char unmodeled_2a0[0x2b4 - 0x2a0];
-    float spinSpeed; /* +0x2b4 */
-    unsigned char unmodeled_2b8[0x2ba - 0x2b8];
-    short textureFrame; /* +0x2ba */
-} SefTransformState;
-
-extern Matrix4 *sefRequestParentMatrixPointer[];
-const Vector4 x2_sefDefaultOffset = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f};
 extern SefTransformState *x2_sefLinkedPoint;
-void x2_sefGetKindMatrix(Matrix4 *dest, int unused, int matrixIndex, int kind);
-
-/* The request block sefRequestBuffer as the transform reads it: kind1Key is its first word; the kind matrices sit at
- * +0x80 (kind 64), +0xc0 (kind 256), +0x100 (kind 128) and +0x240 (kind 161). */
-typedef struct SefRequestMatrices {
-    int kind1Key; /* +0x000 */
-    unsigned char unmodeled_004[0x80 - 0x04];
-    Matrix4 kind64Matrix;  /* +0x080 */
-    Matrix4 kind256Matrix; /* +0x0c0 */
-    Matrix4 kind128Matrix; /* +0x100 */
-    unsigned char unmodeled_140[0x240 - 0x140];
-    Matrix4 kind161Matrix; /* +0x240 */
-} SefRequestMatrices;
-
-/* The motion curve the slot transform follows: a non-zero hasCurve selects the
- * Hermite key path. */
-typedef struct SefMotionCurve {
-    unsigned char unmodeled_00[0x16];
-    short hasCurve;        /* +0x16 */
-    MMathHermiteKey *keys; /* +0x18 */
-} SefMotionCurve;
+const Vector4 x2_sefDefaultOffset = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f};
+void x2_sefGetKindMatrix(Matrix4 *dest, const void *unused, int matrixIndex, int kind);
 
 typedef struct SefPointMotion {
     int fixedGravity;            /* +0x00 */
@@ -737,8 +854,8 @@ typedef struct SefPointMotion {
     float floor;                 /* +0x0c */
     float floorBase;             /* +0x10 */
     short sameDirection;         /* +0x14 */
-    unsigned short keyParameter; /* +0x16 */
-    struct SefTrackKey16 *keys;  /* +0x18 */
+    unsigned short keyParameter; /* +0x16: the header word of the direction keys; non-zero selects the Hermite path */
+    struct SefTrackKey16 *keys;  /* +0x18: the direction keys, read as Hermite keys by the curve path */
     unsigned char unmodeled_1C[0xA0 - 0x1C];
 } SefPointMotion;
 
@@ -746,614 +863,24 @@ SefPointMotion x2_sefPointMotion = {0};
 const Vector4 x2_sefDirectionAxes[2] = {{.x = 0.0f, .y = 0.0f, .z = 1.0f, .w = 1.0f},
                                      {.x = 0.0f, .y = 0.0f, .z = -1.0f, .w = 1.0f}};
 
-/* Clears a vector to the origin (0, 0, 0, 1). */
-static inline void sefClearVector(Vector4 *vector) {
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(vector) : "memory");
-}
-
-/* Vector stores whose outputs are the four components of the destination. */
-#define SefSubVectorXYZ4(destination, minuend, subtrahend)                                                             \
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\n"                                                                           \
-                         "lqc2 vf2, 0(%5)\n"                                                                           \
-                         "vsub.xyz vf1, vf1, vf2\n"                                                                    \
-                         "sqc2 vf1, 0(%6)\n"                                                                           \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(minuend), "r"(subtrahend), "r"(destination)                                             \
-                         : "memory")
-#define SefSetOrigin4(destination)                                                                                     \
-    __asm__ __volatile__("sqc2 vf0, 0(%4)\n"                                                                           \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination)                                                                            \
-                         : "memory")
-#define SefStoreVf20(destination)                                                                                      \
-    __asm__ __volatile__("sqc2 $vf20, 0(%4)"                                                                           \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination)                                                                            \
-                         : "memory")
-#define SefCopyVector4(destination, source)                                                                            \
-    __asm__ __volatile__("lq $8, 0(%5)\n"                                                                              \
-                         "sq $8, 0(%4)\n"                                                                              \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8", "memory")
-
-/* Computes this frame's displacement of a slot into displacement and
- * state->lastDisplacement. With a motion curve the Hermite keys give the point and
- * the step, and the result is relative to position (returns 0); otherwise
- * the position, blended toward the unit z axis, is moved through the matrix the
- * mode selects and scaled by the step (returns 1). */
-int x2_sefGetSpeed(Vector4 *displacement, SefTransformState *state, int mode, float blend) {
-    Matrix4 *matrix = 0;
-    int refreshed = 0;
-    unsigned char *scratchpad = (unsigned char *)0x70000000;
-    SefMotionCurve *curve = (SefMotionCurve *)&x2_sefPointMotion;
-    SefRequestMatrices *request = (SefRequestMatrices *)sefRequestBuffer;
-    Vector4 *position = &state->direction;
-    float step;
-
-    step = (state->spinSpeed + state->spin) * ((SefScratchWord *)(scratchpad + 0xE4))->f;
-    if (curve->hasCurve != 0) {
-        Vector4 *point;
-        float length;
-
-        if (!(state->flags & 2)) {
-            state->flags |= 2;
-            x2_vu0SetRotationFromDirection(state->cached_matrix, &state->targetPosition, &state->origin);
-        }
-        length = x2_vu0CopyMatrixWithTranslationDist((Vector4 *)0x70000000, state->cached_matrix, &state->origin,
-                                                  &state->targetPosition);
-        x2_MMathEvalHermiteKeys((Vector4 *)0x70000040, curve->keys, state->time);
-        __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"
-                             "lqc2 $vf27, 16(%0)\n\t"
-                             "lqc2 $vf28, 32(%0)\n\t"
-                             "lqc2 $vf29, 48(%0)"
-                             :
-                             : "r"(scratchpad)
-                             : "memory");
-        x2_vu0RotateCurrentYXZ(&state->velocity);
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, $vf1\n\t"
-                             "vmulx.xyzw $vf28, $vf28, $vf1x"
-                             :
-                             : "f"(length)
-                             : "$8", "memory");
-        __asm__ __volatile__("lqc2 $vf1, 0(%0)\n\t"
-                             "vmulax.xyzw ACC, $vf26, $vf1x\n\t"
-                             "vmadday.xyzw ACC, $vf27, $vf1y\n\t"
-                             "vmaddaz.xyzw ACC, $vf28, $vf1z\n\t"
-                             "vmaddw.xyzw $vf20, $vf29, $vf1w"
-                             :
-                             : "r"((Vector4 *)0x70000040));
-        point = (Vector4 *)0x70000040;
-        __asm__ __volatile__("sqc2 $vf20, 0(%0)" : : "r"(point) : "memory");
-        SefSubVectorXYZ4(displacement, point, &state->position);
-        SefCopyVector4(&state->lastDisplacement, displacement);
-        QuadwordCopyT0(&state->position, point);
-        return 0;
-    }
-    if (step == 0.0f) {
-        SefSetOrigin4(displacement);
-        return 1;
-    }
-    if (blend != 0.0f && mode != 0) {
-        __asm__ __volatile__("mfc1 $8, %2\n\t"
-                             "vmr32.xyzw $vf13, $vf0\n\t"
-                             "lqc2 $vf11, 0(%1)\n\t"
-                             "lqc2 $vf12, 0(%1)\n\t"
-                             "qmtc2.ni $8, $vf4\n\t"
-                             "vsub.xyz $vf11, $vf13, $vf11\n\t"
-                             "vmulax.xyz ACC, $vf11, $vf4x\n\t"
-                             "vmaddw.xyz $vf11, $vf12, $vf0w\n\t"
-                             "sqc2 $vf11, 0(%0)"
-                             :
-                             : "r"((Vector4 *)0x70000090), "r"(position), "f"(blend)
-                             : "$8", "memory");
-    } else {
-        QuadwordCopyT0((Vector4 *)0x70000090, position);
-    }
-    if (blend != 0.0f || !(state->flags & 2)) {
-        state->flags |= 2;
-        refreshed = 1;
-        if (mode >= 0x20) {
-            int flags = ((SefScratchWord *)0x70000138)->i;
-
-            if (flags != 0) {
-                x2_sefNormalizeDifference((Vector4 *)0x70000090, &state->targetPosition, &state->position, flags);
-            } else {
-                matrix = &state->cached_matrix;
-                if (x2_vu0SetRotationFromDirection(*matrix, &state->targetPosition, &state->position) == 0) {
-                    matrix = 0;
-                    sefClearVector((Vector4 *)0x70000090);
-                }
-            }
-        } else if (mode == 0x10) {
-            SefTransformState *linkedPoint = x2_sefLinkedPoint;
-
-            if (linkedPoint != 0) {
-                int flags = ((SefScratchWord *)0x70000138)->i;
-
-                if (flags != 0) {
-                    x2_sefNormalizeDifference((Vector4 *)0x70000090, &linkedPoint->lastDisplacement, &x2_sefDefaultOffset,
-                                           flags);
-                } else {
-                    matrix = &state->cached_matrix;
-                    if ((short)x2_sefGetDirMatrix(matrix, &linkedPoint->lastDisplacement, x2_sefDirectionAxes) != 0) {
-                        matrix = 0;
-                        sefClearVector((Vector4 *)0x70000090);
-                    }
-                }
-            }
-        } else if (mode == 0xC) {
-            if (request->kind1Key != 0) {
-                matrix = &request->kind64Matrix;
-            }
-        }
-    } else {
-        if (((SefScratchWord *)0x70000138)->i != 0) {
-            x2_MMathNormalizeVector2((Vector4 *)0x70000090, &state->lastDisplacement);
-        } else if (mode >= 9) {
-            matrix = &state->cached_matrix;
-        }
-    }
-    __asm__ __volatile__("lqc2 $vf20, 0(%0)" : : "r"((Vector4 *)0x70000090) : "memory");
-    if (matrix != 0) {
-        __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"
-                             "lqc2 $vf27, 16(%0)\n\t"
-                             "lqc2 $vf28, 32(%0)\n\t"
-                             "lqc2 $vf29, 48(%0)\n\t"
-                             "vmulax.xyzw ACC, $vf26, $vf20x\n\t"
-                             "vmadday.xyzw ACC, $vf27, $vf20y\n\t"
-                             "vmaddaz.xyzw ACC, $vf28, $vf20z\n\t"
-                             "vmaddw.xyzw $vf20, $vf29, $vf0w"
-                             :
-                             : "r"(matrix)
-                             : "memory");
-    }
-    if (step < 0.0f && !refreshed) {
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, $vf1\n\t"
-                             "vmulx.xyz $vf20, $vf20, $vf1x"
-                             :
-                             : "f"(-step)
-                             : "$8", "memory");
-    } else {
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, $vf1\n\t"
-                             "vmulx.xyz $vf20, $vf20, $vf1x"
-                             :
-                             : "f"(step)
-                             : "$8", "memory");
-    }
-    SefStoreVf20(&state->lastDisplacement);
-    SefStoreVf20(displacement);
-    return 1;
-}
-
-/* Advances a slot's motion by one frame: the step from sefGetSpeed is added
- * to position (the position), gravity is taken off pointVelocity.y (the
- * velocity) once per whole time unit, and on reaching the floor the velocity
- * is scaled by the bounce factor and made to point up. */
-void x2_sefMoveParticle(SefTransformState *state, int mode, int life, float blend) {
-    Vector4 *displacement;
-
-    state->time += ((SefScratchWord *)0x700000E4)->f;
-    if (!(state->flags & 1)) {
-        displacement = (Vector4 *)0x70000050;
-        if (x2_sefGetSpeed(displacement, state, mode, blend) == 0) {
-            return;
-        }
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "lqc2 vf2, 0(%1)\n"
-                             "vadd.xyz vf1, vf1, vf2\n"
-                             "sqc2 vf1, 0(%0)\n"
-                             :
-                             : "r"(&state->position), "r"(displacement), "m"(*displacement), "m"(displacement->w)
-                             : "memory");
-    } else {
-        Vu0SetOrigin((Vector4 *)0x70000050);
-    }
-    if (((SefScratchWord *)0x700000F4)->i != 0) {
-        state->position.y -= ((SefScratchWord *)0x700000E8)->f;
-    } else {
-        int frame = (int)state->time;
-
-        if (frame != state->keyFrame) {
-            state->pointVelocity.y -= ((SefScratchWord *)0x700000E8)->f;
-        }
-        state->keyFrame = frame;
-    }
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                         "lqc2 vf2, 0(%2)\n"
-                         "vadd.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%1)\n"
-                         : "+m"(state->position)
-                         : "r"(&state->position), "r"(&state->pointVelocity), "m"(state->pointVelocity)
-                         : "memory");
-    if (((SefScratchWord *)0x700000EC)->f != 0.0f && state->position.y <= ((SefScratchWord *)0x700000F0)->f) {
-        if (!(state->flags & 1)) {
-            Vu0SefAddVectorXYZ(&state->pointVelocity, (Vector4 *)0x70000050, &state->pointVelocity);
-        }
-        state->flags |= 1;
-        state->position.y = ((SefScratchWord *)0x700000F0)->f;
-        Vu0SefScaleVectorXYZNI(&state->pointVelocity, &state->pointVelocity, ((SefScratchWord *)0x700000EC)->f);
-        if (state->pointVelocity.y < 0.0f) {
-            state->pointVelocity.y = -state->pointVelocity.y;
-        }
-    }
-}
-
-/* Copies rows 0..2 of src into dest and sets row 3 of dest to the unit w row. */
-#define sefCopyRowsUnitW(dest, src)                                                                                    \
-    do {                                                                                                               \
-        Matrix4 *d_ = (dest);                                                                                          \
-        Matrix4 *s_ = (src);                                                                                           \
-        __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"                                                                   \
-                             "lqc2 $vf27, 16(%0)\n\t"                                                                  \
-                             "lqc2 $vf28, 32(%0)"                                                                      \
-                             :                                                                                         \
-                             : "r"(s_), "m"((*s_)[0][0])                                                               \
-                             : "memory");                                                                              \
-        __asm__ __volatile__("sqc2 $vf26, 0(%0)\n\t"                                                                   \
-                             "sqc2 $vf27, 16(%0)\n\t"                                                                  \
-                             "sqc2 $vf28, 32(%0)"                                                                      \
-                             :                                                                                         \
-                             : "r"(d_)                                                                                 \
-                             : "memory");                                                                              \
-        __asm__ __volatile__("sqc2 $vf0, 48(%0)" : : "r"(d_) : "memory");                                              \
-    } while (0)
-
-/* Copies rows 0..2 of src into dest; row 3 of dest is left alone. */
-static inline void sefCopyRows3(Matrix4 *dest, const Vector4 *src) {
-    __asm__ __volatile__("lqc2 $vf26, 0(%1)\n\t"
-                         "lqc2 $vf27, 16(%1)\n\t"
-                         "lqc2 $vf28, 32(%1)\n\t"
-                         "sqc2 $vf26, 0(%0)\n\t"
-                         "sqc2 $vf27, 16(%0)\n\t"
-                         "sqc2 $vf28, 32(%0)"
-                         :
-                         : "r"(dest), "r"(src)
-                         : "memory");
-}
-
-/* Loads the rotated rows (state->rotated_rows) into vf26-vf28. */
-static inline void sefLoadRotatedRows(SefTransformState *state) {
-    __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"
-                         "lqc2 $vf27, 16(%0)\n\t"
-                         "lqc2 $vf28, 32(%0)"
-                         :
-                         : "r"(state->rotated_rows)
-                         : "memory");
-}
-
-/* Stores vf26-vf28 and the unit w row (vf0) as state->matrix. */
-static inline void sefStoreTransform(SefTransformState *state) {
-    __asm__ __volatile__("sqc2 $vf26, 0(%0)\n\t"
-                         "sqc2 $vf27, 16(%0)\n\t"
-                         "sqc2 $vf28, 32(%0)\n\t"
-                         "sqc2 $vf0, 48(%0)"
-                         :
-                         : "r"(state->matrix)
-                         : "memory");
-}
-
-/* Multiplies the current matrix by the rotated rows into the part matrix, then stores the result as state->matrix. */
-static inline void sefMultiplyTransform(SefTransformState *state) {
-    sefLoadRotatedRows(state);
-    __asm__ __volatile__("vmove.xyzw $vf29, $vf0" : : : "memory");
-    x2_vu0CurMatrixMulRight((Vector4 *)&state->part_matrix);
-    sefStoreTransform(state);
-}
-
-void x2_sefCalcLocalMatrix(SefTransformState *state, int kind, int mode, int flags) {
-    int special;
-
-    special = (mode == 0x4000 || mode == 0x2000);
-    if (special || (flags & 2) || (state->flags & 4) == 0) {
-        SefRequestMatrices *request = (SefRequestMatrices *)sefRequestBuffer;
-
-        state->flags |= 4;
-        sefCopyRows3(&state->part_matrix, x2_vu0IdentityMatrix);
-        if (mode == 0x2000) {
-            Vector4 *scratch = (Vector4 *)0x70000050;
-
-            __asm__ __volatile__("lq $8, 0(%2)\nsq $8, 0(%1)\n"
-                                 : "=m"(*scratch)
-                                 : "r"(scratch), "r"(&state->pointVelocity), "m"(state->pointVelocity)
-                                 : "$8", "memory");
-            if (!(state->flags & 1)) {
-                __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                                     "lqc2 vf2, 0(%0)\n"
-                                     "vadd.xyz vf1, vf1, vf2\n"
-                                     "sqc2 vf1, 0(%1)\n"
-                                     :
-                                     : "r"(&state->lastDisplacement), "r"(scratch)
-                                     : "memory");
-            }
-            x2_sefGetDirMatrix(&state->part_matrix, scratch, x2_sefDirectionAxes);
-        } else if (mode == 0x3000) {
-            state->flags |= 0x8000;
-            x2_sefGetKindMatrix(&state->part_matrix, request->kind1Key, kind & 31, 1);
-            __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"((state->part_matrix)[3]) : "memory");
-        } else if (kind == 0x10) {
-            if (x2_sefLinkedPoint != 0) {
-                if (flags & 1) {
-                    QuadwordCopyMatrixT0(&state->part_matrix, &state->cached_matrix);
-                } else {
-                    x2_sefGetDirMatrix(&state->part_matrix, &x2_sefLinkedPoint->lastDisplacement, x2_sefDirectionAxes);
-                }
-            }
-        } else if (kind == 0x40 && mode == kind) {
-            sefCopyRowsUnitW(&state->part_matrix, &request->kind64Matrix);
-        } else if (kind == 256 && mode == kind) {
-            sefCopyRowsUnitW(&state->part_matrix, &request->kind256Matrix);
-        } else if (kind == 128 && mode == kind) {
-            sefCopyRowsUnitW(&state->part_matrix, &request->kind128Matrix);
-        } else if (kind == 161 && mode == kind) {
-            sefCopyRowsUnitW(&state->part_matrix, &request->kind161Matrix);
-        } else if (kind > 31) {
-            Vector4 *aux = &state->position;
-
-            if (special == 0) {
-                aux = (Vector4 *)0x700000A0;
-            }
-            if (mode == 0x10) {
-                SefTransformState *linkedPoint = x2_sefLinkedPoint;
-                if (linkedPoint != 0) {
-                    aux = &linkedPoint->position;
-                }
-            }
-            if (kind == 0x21) {
-                x2_vu0SetRotationFromDirection(state->part_matrix, &state->targetPosition, aux);
-            } else {
-                x2_vu0SetRotationFromDirection(state->part_matrix, (Vector4 *)0x700000B0, aux);
-            }
-        } else {
-            sefLoadRotatedRows(state);
-            sefStoreTransform(state);
-            return;
-        }
-    } else if (kind <= 12) {
-        sefLoadRotatedRows(state);
-        sefStoreTransform(state);
-        return;
-    }
-
-    sefMultiplyTransform(state);
-}
-
-/* Sets the transform's current rotation and stores it into the state. Mode 0
- * rotates about Z by the base angle plus the angles' z and stores the whole
- * current matrix into state->matrix. Otherwise the flag word's 0x8 bit selects
- * the source: the local rows (multiplied by the global matrix when it is set),
- * or the global matrix's four rows; the rotation about the angles follows, or
- * the set-rotation routine when no global matrix is set. The three rows
- * result is stored into state->rotated_rows. */
-void x2_sefSetTransformRotation(SefTransformState *state, int mode) {
-    Vector4 *angles = &state->angles;
-
-    if (mode != 0) {
-        if ((state->flags & 0x8) != 0) {
-            __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"
-                                 "lqc2 $vf27, 16(%0)\n\t"
-                                 "lqc2 $vf28, 32(%0)\n\t"
-                                 "vmove.xyzw $vf29, $vf0"
-                                 :
-                                 : "r"(state->local_rows)
-                                 : "memory");
-            if (sefRequestParentMatrixPointer[0] != 0) {
-                x2_vu0CurMatrixMul(*sefRequestParentMatrixPointer[0]);
-            }
-            x2_vu0RotateCurrentYXZ(angles);
-        } else if (sefRequestParentMatrixPointer[0] != 0) {
-            __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"
-                                 "lqc2 $vf27, 16(%0)\n\t"
-                                 "lqc2 $vf28, 32(%0)\n\t"
-                                 "lqc2 $vf29, 48(%0)"
-                                 :
-                                 : "r"(sefRequestParentMatrixPointer[0])
-                                 : "memory");
-            x2_vu0RotateCurrentYXZ(angles);
-        } else {
-            x2_vu0SetCurrentRotationYXZ(angles);
-        }
-        __asm__ __volatile__("sqc2 $vf26, 0(%0)\n\t"
-                             "sqc2 $vf27, 16(%0)\n\t"
-                             "sqc2 $vf28, 32(%0)"
-                             :
-                             : "r"(state->rotated_rows)
-                             : "memory");
-    } else {
-        x2_vu0SetCurrentRotationZ(state->angle_base + angles->z);
-        __asm__ __volatile__("sqc2 $vf26, 0(%0)\n\t"
-                             "sqc2 $vf27, 16(%0)\n\t"
-                             "sqc2 $vf28, 32(%0)\n\t"
-                             "sqc2 $vf29, 48(%0)"
-                             :
-                             : "r"(state->matrix)
-                             : "memory");
-    }
-}
-
-/* One 12-byte key of a curve: key is its time (0x400 ends the curve), link
- * the index the cursor jumps to (negative values mean the cursor steps to the
- * next key, or holds). */
-typedef struct SefCurveKey {
-    short key;        /* +0x00 */
-    signed char link; /* +0x02 */
-    unsigned char unmodeled_003[9];
-} SefCurveKey;
-
-/* One 32-byte curve segment; value is the sample the segment holds at its key. */
-typedef struct SefCurveSegment {
-    unsigned char unmodeled_000[24];
-    float value; /* +0x18 */
-    unsigned char unmodeled_01c[4];
-} SefCurveSegment;
-
-/* The segment cursor of a curve track: the key index and the segment entries
- * it points at in each table. */
-typedef struct SefCurveCursor {
-    int index; /* +0x00 */
-    unsigned char unmodeled_004[4];
-    SefCurveSegment *segment_a; /* +0x08 */
-    SefCurveSegment *segment_b; /* +0x0c */
-} SefCurveCursor;
-
-/* The curve track: its cursor at +0x1e0 and its playback time at +0x248. */
-typedef struct SefCurveTrack {
-    unsigned char unmodeled_000[0x1e0];
-    SefCurveCursor cursor; /* +0x1e0 */
-    unsigned char unmodeled_1f0[0x248 - 0x1f0];
-    union {
-        float value; /* +0x248: the playback time */
-        int bits;
-    } time;
-} SefCurveTrack;
-
-/* The curve state: the key table at +0x19c and the two 30-entry segment tables
- * (the second starts at +0x570). */
-typedef struct SefCurveState {
-    unsigned char unmodeled_000[0x19c];
-    SefCurveKey *keys; /* +0x19c */
-    unsigned char unmodeled_1a0[0x1b0 - 0x1a0];
-    SefCurveSegment segments_a[30]; /* +0x1b0 */
-    SefCurveSegment segments_b[30]; /* +0x570 */
-} SefCurveState;
-
-extern int sefRequestFlags[];
-
-/* Steps a curve track by one tick: with advance < 0 the cursor is reset to the first segments and the time to 0.
- * Otherwise, when the scan flag 8 is set, the cursor moves to the first key with a negative link from the current one;
- * else, once the whole time reaches the current segment's value, the key's link decides: a link >= 0 jumps there
- * (rebasing the time, result 0x1000), -1 steps to the next key (result 1), -2 holds, any other link holds unless the
- * curve ends (result 0). The time then advances by delta. Returns the result. */
-int x2_sefStepCurveTrack(SefCurveState *state, SefCurveTrack *track, int advance, float delta) {
-    SefCurveCursor *cursor = &track->cursor;
-    float time = track->time.value;
-    int frame = (int)time;
-    unsigned int curveFlags = sefRequestFlags[0];
-    SefCurveKey *keys = state->keys;
-    int key = cursor->index;
-    SefCurveKey *current = keys + key;
-    int result = 0;
-    SefCurveSegment *segmentsA = state->segments_a;
-    SefCurveSegment *segmentsB = state->segments_b;
-    unsigned short scanKeyTime;
-    short currentKeyTime;
-    int link;
-    int next_key;
-
-    if (advance < 0) {
-        cursor->segment_a = segmentsA;
-        cursor->segment_b = segmentsB;
-        cursor->index = 0;
-        track->time.value = 0.0f;
-        return 0;
-    }
-    currentKeyTime = current->key;
-    scanKeyTime = current->key;
-    if (currentKeyTime == SEF_TRACK_END_KEY) {
-        return 0;
-    }
-    if ((curveFlags & 8) != 0) {
-        for (;; key++, current = keys + key, scanKeyTime = current->key) {
-            int scan_link = current->link;
-
-            if ((short)scanKeyTime == SEF_TRACK_END_KEY) {
-                return 0;
-            }
-            if (scan_link >= 0) {
-                if (current[1].key == SEF_TRACK_END_KEY) {
-                    continue;
-                }
-                return 0;
-            }
-            next_key = key + 1;
-            break;
-        }
-        result = 1;
-        cursor->index = next_key;
-        cursor->segment_a = &segmentsA[next_key];
-        cursor->segment_b = &segmentsB[next_key];
-    } else if (cursor->segment_a->value <= (float)frame) {
-        link = current->link;
-        if (link >= 0) {
-            cursor->index = link;
-            result = 0x1000;
-            track->time.value = segmentsA[link].value - segmentsA[0].value;
-            key = cursor->index;
-        } else if (link == -1) {
-            if (current[1].key != SEF_TRACK_END_KEY) {
-                cursor->index = key + 1;
-                result = 1;
-                key = cursor->index;
-            }
-        } else if (link != -2) {
-            if (current[1].key == SEF_TRACK_END_KEY) {
-                return 0;
-            }
-        }
-        cursor->segment_a = &segmentsA[key];
-        cursor->segment_b = &segmentsB[key];
-    }
-    track->time.value = track->time.value + delta;
-    return result;
-}
-
-/* Segment-sphere test: segment is end - start, offset is start - anchor, and
- * the discriminant of the quadratic in the segment parameter decides whether
- * the segment reaches the sphere of the given radius. */
-int x2_sefSegmentHitsSphere(void *anchor, void *start, void *end, f32 radius) {
-    Vector4 offset;
-    Vector4 segment;
-    Vector4 *segment_ptr;
-    f32 segment_sq;
-    f32 segment_dot_offset;
-
-    segment_ptr = &segment;
-    Vu0SefSubVectorXYZ(segment_ptr, end, start);
-    Vu0SefSubVectorXYZ(&offset, start, anchor);
-    segment_sq = x2_MMathVectorDotProduct(segment_ptr, segment_ptr);
-    segment_dot_offset = x2_MMathVectorDotProduct(segment_ptr, &offset);
-    if (((segment_dot_offset * segment_dot_offset) -
-         (segment_sq * 4.0f * (x2_MMathVectorDotProduct(&offset, &offset) - (radius * radius)))) >= 0.0f) {
-        return 1;
-    }
-    return 0;
-}
-
-typedef unsigned int Quadword __attribute__((mode(TI)));
-
-/* The seven key tables of a line at +0x670 (the scale, angle, colour, alpha, effect-rate, part and size tracks). */
-typedef struct SefLineKeySet {
-    SefTrackKey16 *scaleKeys; /* +0x00 */
-    SefTrackKey16 *angleKeys; /* +0x04: its header shorts sit before the first key */
-    SefTrackKey16 *colorKeys; /* +0x08 */
-    SefTrackKey16 *alphaKeys; /* +0x0c */
-    SefTrackKey16 *spinKeys;  /* +0x10 */
-    SefTrackKey16 *partKeys;  /* +0x14 */
-    SefTrackKey16 *sizeKeys;  /* +0x18 */
-} SefLineKeySet;
-
-/* The scratchpad block the line step fills once per line (0x70000060..0x7000013f): the point work vectors, the
- * line's key tables, the time step and the motion parameters sefMoveParticle reads, and the line's switches. */
+/* The work block the line step fills once per line (the original keeps it in the scratchpad, 0x70000000..0x7000013f):
+ * the work matrix and vectors, the line's key tables, the time step and the motion parameters sefMoveParticle reads,
+ * and the line's switches. */
 typedef struct SefLineScratch {
-    unsigned char unmodeled_000[0x60];
-    Vector4 position;  /* +0x060: the point's base position */
-    Vector4 target;    /* +0x070: the part-transformed target */
-    Vector4 placement; /* +0x080 */
-    unsigned char unmodeled_090[0xa0 - 0x90];
-    Vector4 placementPoint;         /* +0x0a0 */
-    Vector4 anglePoint;             /* +0x0b0 */
-    SefTrackKey16 *scaleKeys;       /* +0x0c0 */
-    SefTrackKey16 *angleKeys;       /* +0x0c4 */
-    SefTrackKey16 *sizeKeys;        /* +0x0c8 */
-    SefTrackKey16 *alphaKeys;       /* +0x0cc */
-    SefTrackKey16 *colorKeys;       /* +0x0d0 */
+    Matrix4 matrix;            /* +0x000: the curve matrix of sefGetSpeed; the default matrix of sefCalcRotTransSMatrix */
+    Vector4 curvePoint;        /* +0x040: the Hermite point of sefGetSpeed */
+    Vector4 displacement;      /* +0x050: the step of sefMoveParticle; the direction work of sefCalcLocalMatrix */
+    Vector4 position;          /* +0x060: the point's base position */
+    Vector4 target;            /* +0x070: the part-transformed target */
+    Vector4 placement;         /* +0x080 */
+    Vector4 direction;         /* +0x090: the direction work of sefGetSpeed */
+    Vector4 placementPoint;    /* +0x0a0 */
+    Vector4 anglePoint;        /* +0x0b0 */
+    SefTrackKey16 *scaleKeys;  /* +0x0c0 */
+    SefTrackKey16 *angleKeys;  /* +0x0c4 */
+    SefTrackKey *sizeKeys;     /* +0x0c8 */
+    SefTrackKey *alphaKeys;    /* +0x0cc */
+    SefTrackKey16 *colorKeys;  /* +0x0d0 */
     SefTrackKey16 *directionKeys;   /* +0x0d4 */
     DoublewordVector4 *imageOffset; /* +0x0d8 */
     Vector4 *drift;                 /* +0x0dc */
@@ -1385,70 +912,408 @@ typedef struct SefLineScratch {
     int moving;                     /* +0x13c */
 } SefLineScratch;
 
-/* vsub.xyz of two vectors into destination; both of its words are outputs. */
-#define SefSubVectorXYZ(destination, minuend, subtrahend)                                                              \
-    __asm__ __volatile__("lqc2 vf1, 0(%4)\n"                                                                           \
-                         "lqc2 vf2, 0(%5)\n"                                                                           \
-                         "vsub.xyz vf1, vf1, vf2\n"                                                                    \
-                         "sqc2 vf1, 0(%6)\n"                                                                           \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(minuend), "r"(subtrahend), "r"(destination)                                             \
-                         : "memory")
-#define SEF_LINE_SCRATCH ((SefLineScratch *)0x70000000)
+static SefLineScratch sefScratch;
 
-typedef union SefKeyBits {
-    int bits;
-} SefKeyBits;
+/* The origin vector (0, 0, 0, 1). */
+static inline Vector4 sefOrigin(void) {
+    return zgs_vec_origin();
+}
 
-/* A point's integer colour, copied whole from its colour cursor. */
-typedef union SefPointColor {
-    int lane[4];
-    Quadword quad;
-} SefPointColor;
+/* destination.xyz = minuend.xyz - subtrahend.xyz, destination.w = minuend.w. */
+static inline void sefSubXYZ(Vector4 *destination, const Vector4 *minuend, const Vector4 *subtrahend) {
+    *destination = zgs_vec_sub_xyz(*minuend, *subtrahend);
+}
 
-/* One point of a line (the data of a sefPtAllocatorState entry) as the line step reads it. */
-typedef struct SefPointState {
-    unsigned char unmodeled_000[0x140];
-    Vector4 position; /* +0x140 */
-    unsigned char unmodeled_150[0x160 - 0x150];
-    Vector4 scale; /* +0x160 */
-    unsigned char unmodeled_170[0x190 - 0x170];
-    Vector4 offset;     /* +0x190: position relative to the line point */
-    Vector4 baseScale;  /* +0x1a0 */
-    Vector4 colorScale; /* +0x1b0 */
-    unsigned char unmodeled_1c0[0x1d0 - 0x1c0];
-    SefPointColor color; /* +0x1d0 */
-    unsigned char unmodeled_1e0[0x1f0 - 0x1e0];
-    Vector4 drift;             /* +0x1f0 */
-    SefTrackCursor scaleTrack; /* +0x200 */
-    float speed;               /* +0x20c */
-    Vector4 scaleValue;        /* +0x210 */
-    SefTrackCursor angleTrack; /* +0x220 */
-    unsigned char unmodeled_22c[0x240 - 0x22c];
-    short directionIndex; /* +0x240 */
-    short unmodeled_242;
-    float directionTime; /* +0x244 */
-    float age;           /* +0x248 */
-    float life;          /* +0x24c */
-    Vector4 direction;   /* +0x250 */
-    short colorIndex;    /* +0x260 */
-    short unmodeled_262;
-    float colorTime;          /* +0x264 */
-    short frame;              /* +0x268 */
-    short link;               /* +0x26a */
-    float time;               /* +0x26c */
-    SefPointColor colorValue; /* +0x270 */
-    SefTrackCursor partTrack; /* +0x280 */
-    unsigned char unmodeled_28c[0x2a0 - 0x28c];
-    SefTrackCursor spinTrack;  /* +0x2a0 */
-    SefTrackCursor sizeTrack;  /* +0x2ac */
-    SefTrackCursor alphaTrack; /* +0x2b8 */
-} SefPointState;
+/* destination.xyz = first.xyz + second.xyz, destination.w = first.w. */
+static inline void sefAddXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+    *destination = zgs_vec_add_xyz(*first, *second);
+}
+
+/* Computes this frame's displacement of a slot into displacement and
+ * state->lastDisplacement. With a motion curve the Hermite keys give the point and
+ * the step, and the result is relative to position (returns 0); otherwise
+ * the position, blended toward the unit z axis, is moved through the matrix the
+ * mode selects and scaled by the step (returns 1). */
+int x2_sefGetSpeed(Vector4 *displacement, SefTransformState *state, int mode, float blend) {
+    Matrix4 *matrix = 0;
+    int refreshed = 0;
+    SefLineScratch *scratch = &sefScratch;
+    SefRequestBuffer *request = &sefRequestBuffer;
+    Vector4 *position = &state->direction;
+    Vector4 work;
+    float step;
+
+    step = (state->spinSpeed + state->spin) * scratch->step;
+    if ((short)x2_sefPointMotion.keyParameter != 0) {
+        Vector4 point;
+        float length;
+        int lane;
+
+        if (!(state->flags & 2)) {
+            state->flags |= 2;
+            x2_vu0SetRotationFromDirection(state->cached_matrix, &state->targetPosition, &state->origin);
+        }
+        length = x2_vu0CopyMatrixWithTranslationDist((Vector4 *)scratch->matrix, state->cached_matrix, &state->origin,
+                                                  &state->targetPosition);
+        x2_MMathEvalHermiteKeys(&scratch->curvePoint, (MMathHermiteKey *)x2_sefPointMotion.keys, state->time);
+        /* The curve matrix becomes the current matrix, turned by the velocity angles; its row 2 is scaled by the
+         * length, then the Hermite point goes through it. */
+        memcpy(x2_vu0CurrentMatrix, scratch->matrix, sizeof(Matrix4));
+        x2_vu0RotateCurrentYXZ(&state->velocity);
+        for (lane = 0; lane < 4; lane++) {
+            x2_vu0CurrentMatrix[2][lane] = x2_vu0CurrentMatrix[2][lane] * length;
+        }
+        point = zgs_vec_apply(x2_vu0CurrentMatrix, scratch->curvePoint);
+        scratch->curvePoint = point;
+        sefSubXYZ(displacement, &scratch->curvePoint, &state->position);
+        state->lastDisplacement = *displacement;
+        QuadwordCopyT0(&state->position, &scratch->curvePoint);
+        return 0;
+    }
+    if (step == 0.0f) {
+        *displacement = sefOrigin();
+        return 1;
+    }
+    if (blend != 0.0f && mode != 0) {
+        /* The position blended toward (0, 0, 1): (unit - position) * blend + position, w kept. */
+        Vector4 blended = *position;
+
+        blended.x = (0.0f - position->x) * blend + position->x * 1.0f;
+        blended.y = (0.0f - position->y) * blend + position->y * 1.0f;
+        blended.z = (1.0f - position->z) * blend + position->z * 1.0f;
+        scratch->direction = blended;
+    } else {
+        QuadwordCopyT0(&scratch->direction, position);
+    }
+    if (blend != 0.0f || !(state->flags & 2)) {
+        state->flags |= 2;
+        refreshed = 1;
+        if (mode >= 0x20) {
+            int flags = scratch->billboard;
+
+            if (flags != 0) {
+                x2_sefNormalizeDifference(&scratch->direction, &state->targetPosition, &state->position, flags);
+            } else {
+                matrix = &state->cached_matrix;
+                if (x2_vu0SetRotationFromDirection(*matrix, &state->targetPosition, &state->position) == 0) {
+                    matrix = 0;
+                    scratch->direction = sefOrigin();
+                }
+            }
+        } else if (mode == 0x10) {
+            SefTransformState *linkedPoint = x2_sefLinkedPoint;
+
+            if (linkedPoint != 0) {
+                int flags = scratch->billboard;
+
+                if (flags != 0) {
+                    x2_sefNormalizeDifference(&scratch->direction, &linkedPoint->lastDisplacement, &x2_sefDefaultOffset,
+                                           flags);
+                } else {
+                    matrix = &state->cached_matrix;
+                    if ((short)x2_sefGetDirMatrix(matrix, &linkedPoint->lastDisplacement, x2_sefDirectionAxes) != 0) {
+                        matrix = 0;
+                        scratch->direction = sefOrigin();
+                    }
+                }
+            }
+        } else if (mode == 0xC) {
+            if (request->kind1Key != 0) {
+                matrix = &request->kind64Matrix;
+            }
+        }
+    } else {
+        if (scratch->billboard != 0) {
+            x2_MMathNormalizeVector2(&scratch->direction, &state->lastDisplacement);
+        } else if (mode >= 9) {
+            matrix = &state->cached_matrix;
+        }
+    }
+    work = scratch->direction;
+    if (matrix != 0) {
+        /* rows 0..2 times x, y, z, and row 3 times 1 */
+        work = zgs_vec_apply(*matrix, zgs_vec_make(work.x, work.y, work.z, 1.0f));
+    }
+    if (step < 0.0f && !refreshed) {
+        work = zgs_vec_scale_xyz(work, -step);
+    } else {
+        work = zgs_vec_scale_xyz(work, step);
+    }
+    state->lastDisplacement = work;
+    *displacement = work;
+    return 1;
+}
+
+/* Advances a slot's motion by one frame: the step from sefGetSpeed is added
+ * to position (the position), gravity is taken off pointVelocity.y (the
+ * velocity) once per whole time unit, and on reaching the floor the velocity
+ * is scaled by the bounce factor and made to point up. */
+void x2_sefMoveParticle(SefTransformState *state, int mode, int life, float blend) {
+    SefLineScratch *scratch = &sefScratch;
+    Vector4 *displacement;
+
+    state->time += scratch->step;
+    if (!(state->flags & 1)) {
+        displacement = &scratch->displacement;
+        if (x2_sefGetSpeed(displacement, state, mode, blend) == 0) {
+            return;
+        }
+        sefAddXYZ(&state->position, &state->position, displacement);
+    } else {
+        Vu0SetOrigin(&scratch->displacement);
+    }
+    if (scratch->fixedGravity != 0) {
+        state->position.y -= scratch->gravity;
+    } else {
+        int frame = (int)state->time;
+
+        if (frame != state->keyFrame) {
+            state->pointVelocity.y -= scratch->gravity;
+        }
+        state->keyFrame = frame;
+    }
+    sefAddXYZ(&state->position, &state->position, &state->pointVelocity);
+    if (scratch->bounce != 0.0f && state->position.y <= scratch->floor) {
+        if (!(state->flags & 1)) {
+            Vu0SefAddVectorXYZ(&state->pointVelocity, &scratch->displacement, &state->pointVelocity);
+        }
+        state->flags |= 1;
+        state->position.y = scratch->floor;
+        Vu0SefScaleVectorXYZNI(&state->pointVelocity, &state->pointVelocity, scratch->bounce);
+        if (state->pointVelocity.y < 0.0f) {
+            state->pointVelocity.y = -state->pointVelocity.y;
+        }
+    }
+}
+
+/* Copies rows 0..2 of src into dest and sets row 3 of dest to the unit w row. */
+static inline void sefCopyRowsUnitW(Matrix4 *dest, const Matrix4 *src) {
+    memmove(*dest, *src, sizeof(Vector4) * 3);
+    zgs_vec_set_row(*dest, 3, sefOrigin());
+}
+
+/* Copies rows 0..2 of src into dest; row 3 of dest is left alone. */
+static inline void sefCopyRows3(Matrix4 *dest, const Vector4 *src) {
+    memmove(*dest, src, sizeof(Vector4) * 3);
+}
+
+/* Stores the rotated rows (state->rotated_rows) and the unit w row as state->matrix. */
+static inline void sefStoreTransform(SefTransformState *state) {
+    memmove(state->matrix, state->rotated_rows, sizeof(Vector4) * 3);
+    zgs_vec_set_row(state->matrix, 3, sefOrigin());
+}
+
+/* The rotated rows with the unit w row as the current matrix, multiplied by the part matrix (vu0CurMatrixMulRight);
+ * rows 0..2 of the product and the unit w row become state->matrix. */
+static inline void sefMultiplyTransform(SefTransformState *state) {
+    memcpy(x2_vu0CurrentMatrix, state->rotated_rows, sizeof(Vector4) * 3);
+    zgs_vec_set_row(x2_vu0CurrentMatrix, 3, sefOrigin());
+    x2_vu0CurMatrixMulRight((Vector4 *)&state->part_matrix);
+    memcpy(state->matrix, x2_vu0CurrentMatrix, sizeof(Vector4) * 3);
+    zgs_vec_set_row(state->matrix, 3, sefOrigin());
+}
+
+void x2_sefCalcLocalMatrix(SefTransformState *state, int kind, int mode, int flags) {
+    int special;
+
+    special = (mode == 0x4000 || mode == 0x2000);
+    if (special || (flags & 2) || (state->flags & 4) == 0) {
+        SefRequestBuffer *request = &sefRequestBuffer;
+
+        state->flags |= 4;
+        sefCopyRows3(&state->part_matrix, x2_vu0IdentityMatrix);
+        if (mode == 0x2000) {
+            Vector4 *scratch = &sefScratch.displacement;
+
+            QuadwordCopyT0(scratch, &state->pointVelocity);
+            if (!(state->flags & 1)) {
+                sefAddXYZ(scratch, scratch, &state->lastDisplacement);
+            }
+            x2_sefGetDirMatrix(&state->part_matrix, scratch, x2_sefDirectionAxes);
+        } else if (mode == 0x3000) {
+            state->flags |= 0x8000;
+            x2_sefGetKindMatrix(&state->part_matrix, request->kind1Key, kind & 31, 1);
+            zgs_vec_set_row(state->part_matrix, 3, sefOrigin());
+        } else if (kind == 0x10) {
+            if (x2_sefLinkedPoint != 0) {
+                if (flags & 1) {
+                    QuadwordCopyMatrixT0(&state->part_matrix, &state->cached_matrix);
+                } else {
+                    x2_sefGetDirMatrix(&state->part_matrix, &x2_sefLinkedPoint->lastDisplacement, x2_sefDirectionAxes);
+                }
+            }
+        } else if (kind == 0x40 && mode == kind) {
+            sefCopyRowsUnitW(&state->part_matrix, &request->kind64Matrix);
+        } else if (kind == 256 && mode == kind) {
+            sefCopyRowsUnitW(&state->part_matrix, &request->kind256Matrix);
+        } else if (kind == 128 && mode == kind) {
+            sefCopyRowsUnitW(&state->part_matrix, &request->kind128Matrix);
+        } else if (kind == 161 && mode == kind) {
+            sefCopyRowsUnitW(&state->part_matrix, &request->kind128AltMatrix);
+        } else if (kind > 31) {
+            Vector4 *aux = &state->position;
+
+            if (special == 0) {
+                aux = &sefScratch.placementPoint;
+            }
+            if (mode == 0x10) {
+                SefTransformState *linkedPoint = x2_sefLinkedPoint;
+                if (linkedPoint != 0) {
+                    aux = &linkedPoint->position;
+                }
+            }
+            if (kind == 0x21) {
+                x2_vu0SetRotationFromDirection(state->part_matrix, &state->targetPosition, aux);
+            } else {
+                x2_vu0SetRotationFromDirection(state->part_matrix, &sefScratch.anglePoint, aux);
+            }
+        } else {
+            sefStoreTransform(state);
+            return;
+        }
+    } else if (kind <= 12) {
+        sefStoreTransform(state);
+        return;
+    }
+
+    sefMultiplyTransform(state);
+}
+
+/* Sets the transform's current rotation and stores it into the state. Mode 0
+ * rotates about Z by the base angle plus the angles' z and stores the whole
+ * current matrix into state->matrix. Otherwise the flag word's 0x8 bit selects
+ * the source: the local rows (multiplied by the parent matrix when it is set),
+ * or the parent matrix's four rows; the rotation about the angles follows, or
+ * the set-rotation routine when no parent matrix is set. The three rows
+ * result is stored into state->rotated_rows. */
+void x2_sefSetTransformRotation(SefTransformState *state, int mode) {
+    Vector4 *angles = &state->angles;
+    SefLocalData *parentLine = sefRequestBuffer.parentLine;
+
+    if (mode != 0) {
+        if ((state->flags & 0x8) != 0) {
+            memcpy(x2_vu0CurrentMatrix, state->local_rows, sizeof(Vector4) * 3);
+            zgs_vec_set_row(x2_vu0CurrentMatrix, 3, sefOrigin());
+            if (parentLine != 0) {
+                x2_vu0CurMatrixMul(parentLine->matrix);
+            }
+            x2_vu0RotateCurrentYXZ(angles);
+        } else if (parentLine != 0) {
+            memcpy(x2_vu0CurrentMatrix, parentLine->matrix, sizeof(Matrix4));
+            x2_vu0RotateCurrentYXZ(angles);
+        } else {
+            x2_vu0SetCurrentRotationYXZ(angles);
+        }
+        memcpy(state->rotated_rows, x2_vu0CurrentMatrix, sizeof(Vector4) * 3);
+    } else {
+        x2_vu0SetCurrentRotationZ(state->angle_base + angles->z);
+        memcpy(state->matrix, x2_vu0CurrentMatrix, sizeof(Matrix4));
+    }
+}
+
+/* Steps a curve track by one tick: with advance < 0 the cursor is reset to the first segments and the time to 0.
+ * Otherwise, when the scan flag 8 is set, the cursor moves to the first key with a negative link from the current one;
+ * else, once the whole time reaches the current segment's value, the key's link decides: a link >= 0 jumps there
+ * (rebasing the time, result 0x1000), -1 steps to the next key (result 1), -2 holds, any other link holds unless the
+ * curve ends (result 0). The time then advances by delta. Returns the result. */
+int x2_sefStepCurveTrack(SefLocalData *state, SefPoint *track, int advance, float delta) {
+    SefCurveCursor *cursor = &track->curve;
+    float time = track->age;
+    int frame = (int)time;
+    unsigned int curveFlags = sefRequestBuffer.flags;
+    SefCurveKey *keys = state->curveKeys;
+    int key = cursor->index;
+    SefCurveKey *current = keys + key;
+    int result = 0;
+    SefImagePacket *segmentsA = state->packets;
+    SefImagePacket *segmentsB = state->altPackets;
+    unsigned short scanKeyTime;
+    short currentKeyTime;
+    int link;
+    int next_key;
+
+    if (advance < 0) {
+        cursor->segment_a = segmentsA;
+        cursor->segment_b = segmentsB;
+        cursor->index = 0;
+        track->age = 0.0f;
+        return 0;
+    }
+    currentKeyTime = current->key;
+    scanKeyTime = current->key;
+    if (currentKeyTime == SEF_TRACK_END_KEY) {
+        return 0;
+    }
+    if ((curveFlags & 8) != 0) {
+        for (;; key++, current = keys + key, scanKeyTime = current->key) {
+            int scan_link = current->link;
+
+            if ((short)scanKeyTime == SEF_TRACK_END_KEY) {
+                return 0;
+            }
+            if (scan_link >= 0) {
+                if (current[1].key == SEF_TRACK_END_KEY) {
+                    continue;
+                }
+                return 0;
+            }
+            next_key = key + 1;
+            break;
+        }
+        result = 1;
+        cursor->index = next_key;
+        cursor->segment_a = &segmentsA[next_key];
+        cursor->segment_b = &segmentsB[next_key];
+    } else if (cursor->segment_a->time <= (float)frame) {
+        link = current->link;
+        if (link >= 0) {
+            cursor->index = link;
+            result = 0x1000;
+            track->age = segmentsA[link].time - segmentsA[0].time;
+            key = cursor->index;
+        } else if (link == -1) {
+            if (current[1].key != SEF_TRACK_END_KEY) {
+                cursor->index = key + 1;
+                result = 1;
+                key = cursor->index;
+            }
+        } else if (link != -2) {
+            if (current[1].key == SEF_TRACK_END_KEY) {
+                return 0;
+            }
+        }
+        cursor->segment_a = &segmentsA[key];
+        cursor->segment_b = &segmentsB[key];
+    }
+    track->age = track->age + delta;
+    return result;
+}
+
+/* Segment-sphere test: segment is end - start, offset is start - anchor, and
+ * the discriminant of the quadratic in the segment parameter decides whether
+ * the segment reaches the sphere of the given radius. */
+int x2_sefSegmentHitsSphere(void *anchor, void *start, void *end, f32 radius) {
+    Vector4 offset;
+    Vector4 segment;
+    Vector4 *segment_ptr;
+    f32 segment_sq;
+    f32 segment_dot_offset;
+
+    segment_ptr = &segment;
+    Vu0SefSubVectorXYZ(segment_ptr, end, start);
+    Vu0SefSubVectorXYZ(&offset, start, anchor);
+    segment_sq = x2_MMathVectorDotProduct(segment_ptr, segment_ptr);
+    segment_dot_offset = x2_MMathVectorDotProduct(segment_ptr, &offset);
+    if (((segment_dot_offset * segment_dot_offset) -
+         (segment_sq * 4.0f * (x2_MMathVectorDotProduct(&offset, &offset) - (radius * radius)))) >= 0.0f) {
+        return 1;
+    }
+    return 0;
+}
 
 int x2_sefLineFlag4000Count = 0;
 int x2_sefVectorMode = 0;
-int x2_sefCameraOwnerRecord = 0;
+SefEffectRecord *x2_sefCameraOwnerRecord = 0;
 int x2_sefEffectRecordCount = 64;
 int x2_sefLineDataCount = 192;
 int x2_sefPtAllocCount = 1100;
@@ -1464,40 +1329,32 @@ float x2_sefTimeScale = 1.0f;
 float x2_sefPointTimeScale = 1.0f;
 f32 x2_sefTrackTimeStep = 1.0f;
 float x2_sefStepScale = 1.0f;
-float *x2_atanTbl_0 = (float *)0x20470d80;
 int x2_sefEffectRecordHead = 0;
 extern int x2_sefParentLine;
 extern int x2_sefLinkedPointHandle;
 
 float x2_sefIdleStartFrame = -0.100000001f;
 extern SefEffectRecord *x2_sefCurrentRecord;
-struct SefPartPlacement;
 void x2_sefTransformPartPoint(SefTransformState *part, Vector4 *out, int mode, const Vector4 *in);
-float x2_sefPlacePart(struct SefPartPlacement *instance, Vector4 *out, int mode);
+float x2_sefPlacePart(SefPoint *placement, Vector4 *out, int mode);
 void x2_sefAccumulateEntryInfluence(Vector4 *position, int *offset, float radius);
 
 /* Returns the point of handle, or 0 for a free (negative) handle. */
-static inline SefPointState *sefPointState(int handle) {
+static inline SefPoint *sefPointState(int handle) {
     if (handle < 0) {
         return 0;
     }
-    return (SefPointState *)x2_sefPtAllocatorState[handle].data;
+    return &x2_sefPtAllocatorState->points[handle];
 }
 
-/* Steps the 256 points of the line one frame: fills the line's scratchpad block, then for every live point advances
+/* Steps the 256 points of the line one frame: fills the line's work block, then for every live point advances
  * its life, samples its tracks, moves it and frees it once its life runs out. Adds the stepped points to the entry's
  * counters and returns their number. */
-typedef union SefModeWord {
-    short value;
-    unsigned short bits;
-} SefModeWord;
-
 int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
     SefLineScratch *scratch;
-    SefLineKeySet *keys;
     SefTrackKey16 *angleKeys;
-    SefPointState *point;
-    SefPointState *linked;
+    SefPoint *point;
+    SefPoint *linked;
     float spin;
     int pointFlags;
     int count;
@@ -1505,54 +1362,55 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
     int link;
     int handle;
     DoublewordVector4 *imageOffset;
-    unsigned char *requestBytes;
     int useLower;
     int countWeight;
     int directionBits;
 
-    scratch = SEF_LINE_SCRATCH;
-    keys = (SefLineKeySet *)&data->scaleKeys;
+    scratch = &sefScratch;
     count = 0;
     imageOffset = &data->imageOffset;
-    scratch->scaleKeys = keys->scaleKeys;
+    scratch->scaleKeys = data->scaleKeys;
     scratch->entryId = x2_sefCurrentRecord->entryId;
-    angleKeys = keys->angleKeys;
+    angleKeys = data->angleKeys;
     scratch->drift = &data->drift;
     scratch->angleKeys = angleKeys;
     scratch->timeScale = x2_sefPointTimeScale;
     scratch->imageOffset = imageOffset;
-    scratch->sizeKeys = keys->sizeKeys;
-    scratch->alphaKeys = keys->alphaKeys;
-    scratch->colorKeys = keys->colorKeys;
+    scratch->sizeKeys = data->sizeKeys;
+    scratch->alphaKeys = data->alphaKeys;
+    scratch->colorKeys = data->colorKeys;
     scratch->directionKeys = data->keys[4];
     scratch->angleKind = angleKeys != 0 ? ((short *)angleKeys)[-2] : 0;
     scratch->placementKind = scratch->angleKeys != 0 ? ((short *)scratch->angleKeys)[-9] : 0;
     scratch->angleParameter = scratch->angleKeys != 0 ? ((short *)scratch->angleKeys)[-1] : 0;
-    directionBits = ((SefModeWord *)&data->directionMode)->bits;
+    directionBits = (unsigned short)data->directionMode;
     scratch->attachedKind = (unsigned short)((short *)data->keys[0])[-2] - 16U < 2;
     scratch->sameKind = directionBits == scratch->angleKind;
     scratch->directionMode = directionBits;
     scratch->attached = data->in_use & 1;
-    scratch->partPlaced = (data->in_use & 0x1000) && keys->partKeys != 0;
-    scratch->rotate = data->imageKind != 4 || scratch->angleParameter != 0;
-    scratch->offsetImage = (((x2_s64 *)imageOffset)[1] | ((x2_s64 *)imageOffset)[0]) != 0;
-    scratch->constAngle = ((SefKeyBits *)&data->constantKeys)->bits & 1;
-    scratch->constDirection = ((SefKeyBits *)&data->constantKeys)->bits & 2;
-    scratch->constScale = ((SefKeyBits *)&data->constantKeys)->bits & 0x10;
-    scratch->constColor = ((SefKeyBits *)&data->constantKeys)->bits & 8;
-    scratch->constSize = ((SefKeyBits *)&data->constantKeys)->bits & 0x20;
+    scratch->partPlaced = (data->in_use & 0x1000) && data->partKeys != 0;
+    scratch->rotate = SEF_LINE_IMAGE_KIND(data) != 4 || scratch->angleParameter != 0;
+    scratch->offsetImage = (imageOffset->words[1] | imageOffset->words[0]) != 0;
+    scratch->constAngle = data->constantKeys & 1;
+    scratch->constDirection = data->constantKeys & 2;
+    scratch->constScale = data->constantKeys & 0x10;
+    scratch->constColor = data->constantKeys & 8;
+    scratch->constSize = data->constantKeys & 0x20;
     scratch->gravity = x2_sefPointMotion.gravity;
     scratch->fixedGravity = x2_sefPointMotion.fixedGravity;
     scratch->bounce = x2_sefPointMotion.bounce;
     scratch->floor = x2_sefPointMotion.floor;
     scratch->moving = data->in_use & 8;
-    scratch->placed = data->imageFlags & 0x10;
+    scratch->placed = SEF_LINE_IMAGE_FLAGS(data) & 0x10;
     scratch->partMode = -1;
-    if (keys->partKeys != 0) {
-        scratch->partMode = ((signed char *)keys->partKeys)[15];
+    if (data->partKeys != 0) {
+        scratch->partMode = ((signed char *)data->partKeys)[15];
     }
     scratch->billboard = data->in_use & 0xC00;
-    if (scratch->placementKind >= 32) {
+    /* Placement kinds from 0x2000 up are the special modes of sefCalcLocalMatrix and take no point. The original still
+     * asked for one: kind 0x3000 reached the slot arm of kind 4 with slot 0x1FFF, which read and flagged memory far
+     * behind the table of the kind (only when the request had one) and produced a vector nothing reads. */
+    if (scratch->placementKind >= 32 && scratch->placementKind < 0x2000) {
         x2_sefGetPoint(&scratch->placementPoint, 0, scratch->placementKind);
     }
     if (scratch->angleKind >= 32) {
@@ -1563,10 +1421,7 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
         if (handle < 0) {
             continue;
         }
-        point = (SefPointState *)x2_sefPtAllocatorState[handle].data;
-        if (point == 0) {
-            continue;
-        }
+        point = &x2_sefPtAllocatorState->points[handle];
         x2_sefTrackTimeStep = scratch->step = scratch->timeScale * point->speed;
         if (point->life < 2048.0f) {
             point->life -= scratch->step;
@@ -1575,62 +1430,61 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
             spin = 0.0f;
             pointFlags = scratch->sameKind;
             if (scratch->partPlaced) {
-                x2_sefTransformPartPoint((SefTransformState *)point, &scratch->position, scratch->partMode, 0);
+                x2_sefTransformPartPoint(point, &scratch->position, scratch->partMode, 0);
             } else {
                 QuadwordCopyT0(&scratch->position, &point->position);
             }
             if (!scratch->constColor) {
-                x2_sefSampleColorTrack(scratch->colorKeys, (SefColorTrackCursor *)&point->colorIndex, &point->colorScale);
+                x2_sefSampleColorTrack(scratch->colorKeys, &point->colorCursor, &point->colorScale);
             }
             if (scratch->alphaKeys != 0) {
-                x2_sefSampleTrackTruncated((SefTrackKey *)scratch->alphaKeys, &point->alphaTrack);
+                x2_sefSampleTrackTruncated(scratch->alphaKeys, &point->alphaTrack);
             }
             if (!scratch->constSize) {
-                x2_sefSampleTrack((SefTrackKey *)scratch->sizeKeys, &point->sizeTrack);
+                x2_sefSampleTrack(scratch->sizeKeys, &point->sizeTrack);
             }
-            if (keys->partKeys != 0) {
-                x2_sefLerpVector(keys->partKeys, (SefVectorTrackCursor *)&point->partTrack);
+            if (data->partKeys != 0) {
+                x2_sefLerpVector(data->partKeys, &point->partCursor);
             }
-            if (!scratch->constAngle && x2_sefLerpVector(scratch->angleKeys, (SefVectorTrackCursor *)&point->angleTrack)) {
-                x2_sefSetTransformRotation((SefTransformState *)point, scratch->rotate);
+            if (!scratch->constAngle && x2_sefLerpVector(scratch->angleKeys, &point->angleCursor)) {
+                x2_sefSetTransformRotation(point, scratch->rotate);
             }
-            if (!scratch->constDirection &&
-                x2_sefLerpVector(scratch->directionKeys, (SefVectorTrackCursor *)&point->directionIndex)) {
+            if (!scratch->constDirection && x2_sefLerpVector(scratch->directionKeys, &point->directionCursor)) {
                 x2_MMathNormalizeVector2(&point->direction, &point->direction);
             }
             link = point->link;
             x2_sefLinkedPointHandle = link;
             if (x2_sefParentLine >= 0 && link >= 0) {
-                linked = (SefPointState *)x2_sefPtAllocatorState[link].data;
+                linked = &x2_sefPtAllocatorState->points[link];
             } else {
                 linked = 0;
             }
-            x2_sefLinkedPoint = (SefTransformState *)linked;
+            x2_sefLinkedPoint = linked;
             if (linked != 0 && linked->life == 0.0f) {
                 x2_sefLinkedPointHandle = -1;
                 point->link = -1;
                 x2_sefLinkedPoint = 0;
             }
-            if (!scratch->constScale && x2_sefLerpVector(scratch->scaleKeys, (SefVectorTrackCursor *)&point->scaleTrack)) {
+            if (!scratch->constScale && x2_sefLerpVector(scratch->scaleKeys, &point->scaleCursor)) {
                 Vu0SefMulVectorXYZ(&point->scale, &point->scaleValue, &point->baseScale);
             }
-            point->color.quad = point->colorValue.quad;
+            point->color = point->colorValue;
             point->color.lane[3] = point->alphaTrack.sampled_s16;
             if (scratch->offsetImage) {
-                x2_sefAddVectorFraction(&point->drift, scratch->imageOffset);
+                x2_sefAddVectorFraction(&point->drift, &scratch->imageOffset->vector);
             }
             if (scratch->placed) {
                 x2_sefAccumulateEntryInfluence(&scratch->placement, point->color.lane,
-                                            point->scaleValue.x * x2_sefPlacePart((struct SefPartPlacement *)point,
-                                                                               &scratch->placement, scratch->partMode));
+                                            point->scaleValue.x *
+                                                x2_sefPlacePart(point, &scratch->placement, scratch->partMode));
             }
             if (scratch->moving) {
-                x2_sefStepCurveTrack((SefCurveState *)data, (SefCurveTrack *)point, 0, scratch->step);
+                x2_sefStepCurveTrack(data, point, 0, scratch->step);
             } else {
                 point->age += scratch->step;
             }
-            if (keys->spinKeys != 0) {
-                x2_sefSampleTrack((SefTrackKey *)keys->spinKeys, &point->spinTrack);
+            if (data->spinKeys != 0) {
+                x2_sefSampleTrack(data->spinKeys, &point->spinTrack);
                 spin = point->spinTrack.sampled;
                 if (spin != 0.0f) {
                     pointFlags |= 2;
@@ -1638,30 +1492,29 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
             }
             if (scratch->attached) {
                 if (scratch->attachedKind && x2_sefLinkedPoint != 0) {
-                    if (((SefTransformState *)point)->flags & 0x10) {
-                        Vu0SefAddVectorXYZ(&point->position, &point->position,
-                                           &((SefPointState *)x2_sefLinkedPoint)->offset);
+                    if (point->flags & 0x10) {
+                        Vu0SefAddVectorXYZ(&point->position, &point->position, &x2_sefLinkedPoint->offset);
                     } else {
-                        ((SefTransformState *)point)->flags |= 0x10;
+                        point->flags |= 0x10;
                     }
-                } else if (((SefTransformState *)point)->flags & 0x10) {
+                } else if (point->flags & 0x10) {
                     Vu0SefAddVectorXYZ(&point->position, &point->position, scratch->drift);
                 } else {
-                    ((SefTransformState *)point)->flags |= 0x10;
+                    point->flags |= 0x10;
                 }
             }
-            x2_sefMoveParticle((SefTransformState *)point, scratch->directionMode, (int)point->life, spin);
+            x2_sefMoveParticle(point, scratch->directionMode, (int)point->life, spin);
             if (scratch->rotate) {
                 if (scratch->attached) {
-                    ((SefTransformState *)point)->flags &= ~4;
+                    point->flags &= ~4;
                 }
-                x2_sefCalcLocalMatrix((SefTransformState *)point, scratch->angleKind, scratch->placementKind, pointFlags);
+                x2_sefCalcLocalMatrix(point, scratch->angleKind, scratch->placementKind, pointFlags);
             }
             if (scratch->partPlaced) {
-                x2_sefTransformPartPoint((SefTransformState *)point, &scratch->target, scratch->partMode, 0);
-                SefSubVectorXYZ(&point->offset, &scratch->target, &scratch->position);
+                x2_sefTransformPartPoint(point, &scratch->target, scratch->partMode, 0);
+                sefSubXYZ(&point->offset, &scratch->target, &scratch->position);
             } else {
-                SefSubVectorXYZ(&point->offset, &point->position, &scratch->position);
+                sefSubXYZ(&point->offset, &point->position, &scratch->position);
             }
             count++;
         } else {
@@ -1669,10 +1522,10 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
             x2_sefFreeLocalData(data, i);
         }
     }
-    if (data->imageKind == 4) {
+    if (SEF_LINE_IMAGE_KIND(data) == 4) {
         useLower = ((short *)data->keys[0])[-2] == 8 || scratch->directionMode == 8;
         countWeight = scratch->angleParameter != 0 ? 17 : 14;
-        if (data->imageFlags & 0x4000) {
+        if (SEF_LINE_IMAGE_FLAGS(data) & 0x4000) {
             countWeight *= 2;
         }
         countWeight *= count;
@@ -1684,11 +1537,10 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
     } else {
         sefEntryCounts[scratch->entryId].modelPoints += count;
     }
-    requestBytes = sefRequestBuffer;
-    if ((*(x2_s64 *)(requestBytes + 0x308) & 0x880) == 0x80) {
+    if ((sefRequestBuffer.flags & 0x880) == 0x80) {
         return 1;
     }
-    if ((*(int *)(requestBytes + 0x308) & 0x800) && count <= 0) {
+    if ((sefRequestBuffer.flags & 0x800) && count <= 0) {
         data->startFrame = x2_sefIdleStartFrame;
     }
     return count;
@@ -1698,10 +1550,10 @@ int x2_sefExecLineLocalData(SefLocalData *data, int frame) {
  * returns -1; out of range, returns the handle's byte offset in the record. */
 int x2_sefFreeLocalData(SefLocalData *data, unsigned int index) {
     int in_range = index < SEF_LINE_PARTICLE_COUNT;
-    int offset = (int)(index * sizeof(short)) + SEF_LOCAL_DATA_POINT_HANDLES;
+    int offset = (int)(index * sizeof(short) + offsetof(SefLocalData, pointHandles));
 
     if (in_range != 0) {
-        short *handle = (short *)((unsigned char *)data + offset);
+        short *handle = &data->pointHandles[index];
 
         x2_sevFreePtAllocator(*handle);
         offset = -1;
@@ -1756,23 +1608,21 @@ typedef struct SefLineScript {
     short noAttach;           /* +0x0e */
 } SefLineScript;
 
-static int sefCurrentLoadTag;
+/* The script record the offsets of the running record's tables start from (SefEffectRecord.loadTag). */
+static void *sefCurrentLoadTag;
 float x2_sefStartFrameEpsilon = 9.99999975e-06f;
 /* The z rotations for the two axis-aligned directions sefDiagonalPositiveDirection and sefDiagonalNegativeDirection. */
 extern int x2_sefVectorMode;
 Vector4 x2_sefDiagonalPositiveDirection = {.x = 1.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f};
 Vector4 x2_sefDiagonalNegativeDirection = {.x = 1.0f, .y = -1.0f, .z = 0.0f, .w = 0.0f};
-struct SefAnimObject;
-int x2_sefAnalyzeAnim(struct SefAnimObject *object);
+int x2_sefAnalyzeAnim(SefLocalData *object);
 
 /* Copies the xyz of a constant key and sets w to 1. */
-static inline void sefCopyKeyVector(Vector4 *destination, SefTrackKey16 *key) {
-    __asm__ __volatile__("lqc2 vf2, 0(%1)\n"
-                         "vmove.w vf2, vf0\n"
-                         "sqc2 vf2, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(key)
-                         : "memory");
+static inline void sefCopyKeyVector(Vector4 *destination, const SefTrackKey16 *key) {
+    destination->x = key->value[0];
+    destination->y = key->value[1];
+    destination->z = key->value[2];
+    destination->w = 1.0f;
 }
 
 /* Nonzero test of all four lanes, as two doublewords. */
@@ -1780,11 +1630,17 @@ static inline int sefIsVectorNonZero(DoublewordVector4 *vector) {
     return (vector->words[1] | vector->words[0]) != 0;
 }
 
+/* Copies the unit matrix: rows 0..2 from MMathUnitMatrix, row 3 the origin (0, 0, 0, 1). */
+static inline void sefCopyUnitMatrix(Matrix4 *dst) {
+    memmove(*dst, x2_MMathUnitMatrix, sizeof(Vector4) * 3);
+    zgs_vec_set_row(*dst, 3, sefOrigin());
+}
+
 void x2_sefInitLineData(SefLocalData *line, int startTime, int frame, SefLineScript *script, int link, int count,
                      int flags) {
     SefTrackKey16 *keys;
     unsigned short *lineTable;
-    SefTrackKey16 **keyTable;
+    unsigned short *keyTable;
     Vector4 *origin;
     Vector4 direction;
     float gravity;
@@ -1795,13 +1651,13 @@ void x2_sefInitLineData(SefLocalData *line, int startTime, int frame, SefLineScr
     unsigned short imageFlags;
     int positionMode;
 
-    keyTable = (SefTrackKey16 **)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, script->tables, 0);
+    keyTable = (unsigned short *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, script->tables, 0);
     lineTable = (unsigned short *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, script->tables, 1);
     gravity = script->gravity;
     height = script->height;
     collision = script->collision;
     noAttach = script->noAttach;
-    x2_sefMemZero(line, SEF_LINE_DATA_STRIDE);
+    x2_sefMemZero(line, sizeof(SefLocalData));
     x2_sefMemFillWords(line->pointHandles, -1, sizeof(line->pointHandles));
     line->cursor = 0;
     line->link = link;
@@ -1823,15 +1679,15 @@ void x2_sefInitLineData(SefLocalData *line, int startTime, int frame, SefLineScr
     if (noAttach != 0) {
         line->in_use |= 0x100;
     }
-    line->keys[0] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 0);
-    line->keys[1] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 1);
-    line->keys[2] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 2);
-    line->keys[3] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 3);
-    line->keys[4] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 4);
-    line->keys[5] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 5);
-    line->keys[6] = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)keyTable, 6);
+    line->keys[0] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 0);
+    line->keys[1] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 1);
+    line->keys[2] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 2);
+    line->keys[3] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 3);
+    line->keys[4] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 4);
+    line->keys[5] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 5);
+    line->keys[6] = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, keyTable, 6);
     x2_sefNoiseNextVector(&line->noise);
-    Vu0SefMulVectorXYZ(&line->noise, &line->noise, (Vector4 *)&line->keys[0][-1]);
+    Vu0SefMulVectorXYZ(&line->noise, &line->noise, &line->keys[0][-1]);
     if (line->keys[1] != 0 && line->keys[1][1].key == SEF_TRACK_END_KEY) {
         sefCopyKeyVector(&line->rotationValue, line->keys[1]);
     }
@@ -1849,24 +1705,15 @@ void x2_sefInitLineData(SefLocalData *line, int startTime, int frame, SefLineScr
     }
     line->pointLife = lineTable[0];
     line->speedVariation = lineTable[2];
-    line->scaleKeys = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 4);
-    line->angleKeys = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 5);
-    line->colorKeys = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 6);
-    line->alphaKeys = (SefTrackKey *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 7);
-    line->partKeys = (void *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 8);
-    line->spinKeys = (void *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 9);
-    line->sizeKeys = (SefTrackKey *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 11);
-    line->images = (SefTrackKey16 *)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 10);
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(&line->matrix), "r"(x2_MMathUnitMatrix)
-                         : "memory");
+    line->scaleKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 4);
+    line->angleKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 5);
+    line->colorKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 6);
+    line->alphaKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 7);
+    line->partKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 8);
+    line->spinKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 9);
+    line->sizeKeys = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 11);
+    line->images = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, lineTable, 10);
+    sefCopyUnitMatrix(&line->matrix);
     if (line->angleKeys != 0) {
         origin = (Vector4 *)&line->angleKeys[-2];
         hasDirection = (*(int *)&origin->z | *(u64 *)origin) != 0;
@@ -1925,10 +1772,10 @@ void x2_sefInitLineData(SefLocalData *line, int startTime, int frame, SefLineScr
             line->in_use |= 0x200;
         }
     }
-    if (x2_sefAnalyzeAnim((struct SefAnimObject *)line) >= 2) {
+    if (x2_sefAnalyzeAnim(line) >= 2) {
         line->in_use |= 8;
     }
-    imageFlags = line->imageFlags;
+    imageFlags = SEF_LINE_IMAGE_FLAGS(line);
     if (imageFlags & 0x20) {
         line->in_use |= 0x4000;
     }
@@ -1942,8 +1789,10 @@ void x2_sefInitLineData(SefLocalData *line, int startTime, int frame, SefLineScr
     }
 }
 
-static unsigned char sefLineDataPool[0x68400];
-SefLocalData *x2_sefLineDataRecords = (SefLocalData *)sefLineDataPool;
+/* The built-in line-data pool: SEF_LINE_DATA_POOL_COUNT records (sefStartWithMemory can move the records into a block
+ * of the caller). */
+static SefLocalData sefLineDataPool[SEF_LINE_DATA_POOL_COUNT];
+SefLocalData *x2_sefLineDataRecords = sefLineDataPool;
 extern int x2_sefLineDataCount;
 
 int x2_sefAllocLineData(void) {
@@ -1978,50 +1827,26 @@ void x2_sefFreeLineData(int line_index) {
     }
 }
 
-#include "gs.h"
-#define SEF_IMAGE_PACKET_COUNT 30
-#define SEF_ALT_PACKET_COUNT 8
-/* GS pixel formats of an indexed texture: 8-bit (PSMT8) and 4-bit (PSMT4). */
-#define SEF_GS_PSMT8 0x13
-#define SEF_GS_PSMT4 0x14
+/* Pixel formats of an indexed texture: 8-bit and 4-bit indices. */
+#define SEF_TEXTURE_FORMAT_INDEX8 0x13
+#define SEF_TEXTURE_FORMAT_INDEX4 0x14
 
-/* One 12-byte entry of an object's animation list (SefAnalyzeRecord): time is the
- * key, 1024 ends the list; the flags byte is read from the list head only. */
-typedef struct SefAnalyzeRecord {
-    short time; /* +0x00 */
-    unsigned char unmodeled_002[1];
-    unsigned char flags; /* +0x03 */
-    short imageId;       /* +0x04 */
-    short altImageId;    /* +0x06 */
-    short imageId2;      /* +0x08 */
-    short altImageId2;   /* +0x0a */
-} SefAnalyzeRecord;
+/* Records the texture of an image packet: the texture word the effect program reads from each record (packet->tex0),
+ * as the original built it. It names the image by its base block (image->basePointer) and its palette by its block
+ * (palette->basePointer), both at the places the image mapper gave the chunks, with the buffer width in units of 64
+ * pixels (image->bufferWidthPixels >> 6), the pixel format (format: 8-bit or 4-bit indices), the width and height
+ * exponents, the texture's alpha used, the texture modulated by the colour, a palette of 32-bit colours in its first
+ * storage mode at entry 0 and loaded with the draw. x2_effect_texture finds the picture of the pair by the two blocks
+ * in the file's twin. */
+static void sefSetImageTexture(SefImagePacket *packet, const SvTypeListEntry *image, const SvTypeListEntry *palette,
+                               int format) {
+    packet->tex0 = ((u64)image->basePointer & 0x3FFF) | ((u64)((image->bufferWidthPixels >> 6) & 0x3F) << 14) |
+                   ((u64)(format & 0x3F) << 20) | ((u64)(image->textureWidthExponent & 0xF) << 26) |
+                   ((u64)(image->textureHeightExponent & 0xF) << 30) | (1ULL << 34) /* the texture's alpha */
+                   | ((u64)palette->basePointer & 0x3FFF) << 37 | (1ULL << 61);    /* load the palette */
+}
 
-/* One 32-byte image packet: the first table has time, flags and resourceKind,
- * the second table only the image pair and the size. */
-typedef struct SefImagePacket {
-    float scaledWidth;           /* +0x00 */
-    float scaledHeight;          /* +0x04 */
-    const void *image;           /* +0x08 */
-    const void *palette;         /* +0x0c */
-    unsigned long long tex0;     /* +0x10 */
-    float time;                  /* +0x18 */
-    unsigned short flags;        /* +0x1c */
-    unsigned short resourceKind; /* +0x1e */
-} SefImagePacket;
-
-/* The object: its animation list at +0x19c, the 30-packet table at +0x1b0 and
- * the 8-packet alternate table after it at +0x570. */
-typedef struct SefAnimObject {
-    unsigned char unmodeled_000[0x19c];
-    SefAnalyzeRecord *records; /* +0x19c */
-    unsigned char unmodeled_1a0[0x1b0 - 0x1a0];
-    SefImagePacket packets[SEF_IMAGE_PACKET_COUNT];  /* +0x1b0 */
-    SefImagePacket altPackets[SEF_ALT_PACKET_COUNT]; /* +0x570 */
-} SefAnimObject;
-
-
-int x2_sefAnalyzeAnim(SefAnimObject *object) {
+int x2_sefAnalyzeAnim(SefLocalData *object) {
     int packetCount;
     SefAnalyzeRecord *records;
     SefImagePacket *packet;
@@ -2029,7 +1854,7 @@ int x2_sefAnalyzeAnim(SefAnimObject *object) {
     short *altPaletteId;
     int psm;
 
-    records = object->records;
+    records = object->animRecords;
     packetCount = 0;
     if (records->time != SEF_LIST_END) {
         altPacket = object->altPackets;
@@ -2045,7 +1870,7 @@ int x2_sefAnalyzeAnim(SefAnimObject *object) {
             mapperIndex = x2_sefCurrentRecord->entryId;
             if ((flags & 0x10) != 0) {
                 if (records[packetCount].imageId == 0 || records[packetCount].altImageId == 0) {
-                    x2_sefMemClear(packet, 0x20);
+                    x2_sefMemClear(packet, sizeof(*packet));
                     packet->resourceKind = 4;
                     flags |= 0x2000;
                     packet->flags = flags;
@@ -2068,12 +1893,10 @@ int x2_sefAnalyzeAnim(SefAnimObject *object) {
                     packet->scaledWidth = (float)image->width * animScale;
                     packet->scaledHeight = (float)image->height * animScale;
                     packet->resourceKind = image->resourceKind;
-                    psm = image->bitsPerPixel == 8 ? SEF_GS_PSMT8 : SEF_GS_PSMT4;
+                    psm = image->bitsPerPixel == 8 ? SEF_TEXTURE_FORMAT_INDEX8 : SEF_TEXTURE_FORMAT_INDEX4;
                     packet->image = image->data;
                     packet->palette = palette->data;
-                    packet->tex0 =
-                        GS_SET_TEX0(image->basePointer, image->bufferWidthPixels >> 6, psm, image->textureWidthExponent,
-                                    image->textureHeightExponent, 1, 0, palette->basePointer, 0, 0, 0, 1);
+                    sefSetImageTexture(packet, image, palette, psm);
                     if (records[packetCount].imageId2 != 0 &&
                         *(altPaletteId = &records[packetCount].altImageId2) != 0) {
                         image = x2_svGetImageListItem(mapperIndex, records[packetCount].imageId2);
@@ -2081,23 +1904,21 @@ int x2_sefAnalyzeAnim(SefAnimObject *object) {
                         if (image != 0 && palette != 0) {
                             if (packetCount < SEF_ALT_PACKET_COUNT) {
                                 packet->flags |= 0x4000;
-                                packet[SEF_IMAGE_PACKET_COUNT].image = image->data;
-                                packet[SEF_IMAGE_PACKET_COUNT].scaledWidth = (float)image->width * animScale;
-                                packet[SEF_IMAGE_PACKET_COUNT].scaledHeight = (float)image->height * animScale;
-                                packet[SEF_IMAGE_PACKET_COUNT].resourceKind = image->resourceKind;
-                                packet[SEF_IMAGE_PACKET_COUNT].palette = palette->data;
-                                psm = image->bitsPerPixel == 8 ? SEF_GS_PSMT8 : SEF_GS_PSMT4;
-                                packet[SEF_IMAGE_PACKET_COUNT].tex0 = GS_SET_TEX0(
-                                    image->basePointer, image->bufferWidthPixels >> 6, psm, image->textureWidthExponent,
-                                    image->textureHeightExponent, 1, 0, palette->basePointer, 0, 0, 0, 1);
+                                altPacket->image = image->data;
+                                altPacket->scaledWidth = (float)image->width * animScale;
+                                altPacket->scaledHeight = (float)image->height * animScale;
+                                altPacket->resourceKind = image->resourceKind;
+                                altPacket->palette = palette->data;
+                                psm = image->bitsPerPixel == 8 ? SEF_TEXTURE_FORMAT_INDEX8 : SEF_TEXTURE_FORMAT_INDEX4;
+                                sefSetImageTexture(altPacket, image, palette, psm);
                             }
                         } else {
-                            memset(altPacket, 0, 0x20);
+                            memset(altPacket, 0, sizeof(*altPacket));
                         }
                     }
                 }
             } else {
-                memset(packet, 0, 0x20);
+                memset(packet, 0, sizeof(*packet));
             }
             altPacket++;
             packet++;
@@ -2107,102 +1928,38 @@ int x2_sefAnalyzeAnim(SefAnimObject *object) {
     return packetCount;
 }
 
-/* One 16-byte key record of a line: read as a vector, or as three floats and two shorts. A key pointer points one
- * record past its header record (the header is read at index -1). */
-typedef union SefKeyRecord {
-    Vector4 vector;
-    struct {
-        float x;
-        float y;
-        float z;
-        short kind;
-        short mode;
-    } header;
-} SefKeyRecord;
-
-/* The transform state of an effect: the 4x4 matrix the Z path writes, the
- * 3x4 rows the rotation paths read and write, the base angle and the angles
- * vector the rotation uses, and the flag word whose 0x8 bit selects the
- * stored-rows path. */
-/* A particle word that is written as a float or an int. */
-
-/* The motion record a particle follows; state 4 keeps the rotation fixed. */
-typedef struct SefMotionState {
-    unsigned char unmodeled_00[0x1e];
-    short state;
-} SefMotionState;
-
 static Vector4 sefLinkedPositionVector;
 f32 x2_sefFrameJitterScale = 0.00999999978f;
 f32 x2_sefParticleDegToRad = 0.0174532924f;
-struct SefLaneObject;
-void x2_sefGetStartPos(Vector4 *pos, struct SefLaneObject *object);
-void x2_sefGetTargetPos(Vector4 *pos, struct SefLaneObject *object);
+void x2_sefGetStartPos(Vector4 *pos, SefLocalData *object);
+void x2_sefGetTargetPos(Vector4 *pos, SefLocalData *object);
 
 /* Copies a key vector with w = 1. */
-#define SefCopyKeyPoint(destination, source)                                                                           \
-    __asm__ __volatile__("lqc2 vf2, 0(%1)\n"                                                                           \
-                         "vmove.w vf2, vf0\n"                                                                          \
-                         "sqc2 vf2, 0(%0)\n"                                                                           \
-                         :                                                                                             \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "memory")
+static inline void sefCopyKeyPoint(Vector4 *destination, const SefKeyRecord *source) {
+    destination->x = source->vector.x;
+    destination->y = source->vector.y;
+    destination->z = source->vector.z;
+    destination->w = 1.0f;
+}
+
 /* Sets all four lanes to 1. */
-#define SefSetOnes(destination)                                                                                        \
-    __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"                                                                 \
-                         "sqc2 vf1, 0(%0)\n"                                                                           \
-                         :                                                                                             \
-                         : "r"(destination)                                                                            \
-                         : "memory")
+static inline void sefSetOnes(Vector4 *destination) {
+    *destination = zgs_vec_make(1.0f, 1.0f, 1.0f, 1.0f);
+}
 
 /* Non-zero when any of x, y, z of the vector is set (the w word is not read). */
 static inline int sefVectorIsSet(Vector4 *vector) {
     return (((int *)vector)[2] | *(long long *)vector) != 0;
 }
 
-/* The line data as sefCreateParticle reads it to spawn a particle: its key tables are union records. */
-typedef struct SefLineSpawnData {
-    unsigned char *position_keys; /* +0x000 */
-    short *spread_rotation_keys;  /* +0x004 */
-    unsigned char *size_keys;     /* +0x008 */
-    unsigned char *signal_keys;   /* +0x00c */
-    unsigned char unmodeled_010[0x14 - 0x10];
-    unsigned char *rotation_keys; /* +0x014 */
-    unsigned char unmodeled_018[0x20 - 0x18];
-    unsigned short initial_frame; /* +0x020 */
-    short frame_count;            /* +0x022 */
-    unsigned char unmodeled_024[0x80 - 0x24];
-    Vector4 tint; /* +0x080: copied to the particle when flags bit 0x2 is set */
-    unsigned char unmodeled_090[0xd8 - 0x90];
-    float spinRange; /* +0x0d8: scales the particle's random spin */
-    unsigned char unmodeled_0dc[0x118 - 0xdc];
-    int flags; /* +0x118 */
-    unsigned char unmodeled_11c[0x190 - 0x11c];
-    union SefKeyRecord *velocityKey; /* +0x190 */
-    unsigned char unmodeled_194[0x1e0 - 0x194];
-    short *color_keys;         /* +0x1e0 */
-    short *uniform_scale_keys; /* +0x1e4 */
-    unsigned char unmodeled_1e8[0x670 - 0x1e8];
-    union SefKeyRecord *keys[6]; /* +0x670: scale, rotation, color, texture, -, point */
-    union SefKeyRecord *spinKey; /* +0x688 */
-    short pointLife;             /* +0x68c */
-    short speedVariation;        /* +0x68e */
-    unsigned char unmodeled_690[SEF_LOCAL_DATA_POINT_HANDLES - 0x690];
-    short pointHandles[SEF_LINE_PARTICLE_COUNT]; /* +0x6a0 */
-    unsigned char unmodeled_8a0[0x8a2 - 0x8a0];
-    short cursor; /* +0x8a2 */
-    short in_use; /* +0x8a4 */
-    unsigned char unmodeled_8a6[SEF_LINE_DATA_STRIDE - 0x8a6];
-} SefLineSpawnData;
-
 /* Creates one particle of the line: claims a particle handle, clears the particle, sets its start and target
  * positions and runs the first animation step, then applies the line's random rotation, spin, velocity, tint,
  * point, angle, texture, size and color keys. Returns the particle index, or -1 when none is free. */
-int x2_sefCreateParticle(SefLineSpawnData *data, int kind) {
+int x2_sefCreateParticle(SefLocalData *data, int kind) {
     Vector4 rotation;
     Vector4 sizeNoise;
     Vector4 colorNoise;
-    SefKeyRecord **keys;
+    SefKeyRecord *keys[6];
     SefTransformState *particle;
     SefKeyRecord *key;
     Vector4 *scaleTarget;
@@ -2214,103 +1971,100 @@ int x2_sefCreateParticle(SefLineSpawnData *data, int kind) {
     short rotationKeyMode;
     f32 colorValue;
 
-    keys = data->keys;
-    index = x2_sefAllocLocalData((SefLocalData *)data);
+    /* The six key tables of the points: scale, rotation, color, texture, spin and point, read as key records. */
+    keys[0] = (SefKeyRecord *)data->scaleKeys;
+    keys[1] = (SefKeyRecord *)data->angleKeys;
+    keys[2] = (SefKeyRecord *)data->colorKeys;
+    keys[3] = (SefKeyRecord *)data->alphaKeys;
+    keys[4] = (SefKeyRecord *)data->spinKeys;
+    keys[5] = (SefKeyRecord *)data->partKeys;
+    index = x2_sefAllocLocalData(data);
     result = -1;
     if (index >= 0) {
-        particle = (SefTransformState *)x2_sefPtAllocatorState[data->pointHandles[index]].data;
+        particle = &x2_sefPtAllocatorState->points[data->pointHandles[index]];
         if (particle != 0) {
-            x2_sefMemZero(particle, 0x2C0);
+            x2_sefMemZero(particle, sizeof(SefPoint));
             particle->kind = kind;
-            x2_sefGetStartPos(&particle->position, (struct SefLaneObject *)data);
+            x2_sefGetStartPos(&particle->position, data);
             rotationKeyMode = 0;
-            x2_sefGetTargetPos(&particle->targetPosition, (struct SefLaneObject *)data);
+            x2_sefGetTargetPos(&particle->targetPosition, data);
             QuadwordCopyT0(&particle->colorBase, &sefLinkedPositionVector);
             origin = &particle->origin;
-            __asm__ __volatile__("lq $8, 0(%2)\nsq $8, 0(%1)\n"
-                                 : "=m"(*origin)
-                                 : "r"(origin), "r"(&particle->position)
-                                 : "$8", "memory");
+            *origin = particle->position;
             particle->speed = 1.0f;
             particle->frame.f = data->pointLife;
             if (data->speedVariation != 0) {
                 particle->speed += x2_sefNoiseNext() * (data->speedVariation * x2_sefFrameJitterScale);
             }
-            x2_sefStepCurveTrack((SefCurveState *)data, (SefCurveTrack *)particle, -1, 1.0f);
+            x2_sefStepCurveTrack(data, particle, -1, 1.0f);
             if (keys[1] != 0) {
                 rotationKeyMode = keys[1][-1].header.mode;
             }
             updateMatrix = 0;
-            if (particle->motion->state != 4 || rotationKeyMode != 0) {
+            /* The motion state is the image packet the curve cursor is on: resource kind 4 keeps the rotation. */
+            if ((short)particle->curve.segment_a->resourceKind != 4 || rotationKeyMode != 0) {
                 updateMatrix = 1;
             }
-            if (data->keys[1] != 0) {
+            if (keys[1] != 0) {
                 x2_sefNoiseNextVector(&rotation);
-                Vu0SefMulVectorXYZ(&rotation, &rotation, &data->keys[1][-1].vector);
+                Vu0SefMulVectorXYZ(&rotation, &rotation, &keys[1][-1].vector);
                 particle->angle_base = rotation.z;
                 if (updateMatrix != 0 && sefVectorIsSet(&rotation)) {
                     x2_MMathRotateMatrixYXZ(&particle->local_matrix, 0, &rotation);
                     particle->flags |= 8;
                 }
             }
-            if (data->spinKey != 0) {
-                particle->spinSpeed = data->spinKey->vector.y;
-                if (data->spinRange != 0.0f) {
-                    particle->spin = x2_sefRandf() * data->spinRange;
+            if (data->sizeKeys != 0) {
+                particle->spinSpeed = data->sizeKeys->value;
+                if (data->scaleTime != 0.0f) {
+                    particle->spin = x2_sefRandf() * data->scaleTime;
                 }
             }
             particle->part_matrix[3][3] = 1.0f;
             particle->cached_matrix[3][3] = 1.0f;
-            if (data->velocityKey != 0) {
-                if (data->velocityKey[-1].header.mode != 0) {
+            if (data->keys[4] != 0) {
+                SefKeyRecord *velocityKey = (SefKeyRecord *)data->keys[4];
+
+                if (velocityKey[-1].header.mode != 0) {
+                    /* The header vector of the velocity keys times the random vector, times the degree factor; the
+                     * header's fourth word is kept as it is. */
+                    Vector4 velocity;
+
                     x2_sefNoiseNextVector(&particle->velocity);
-                    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(&data->velocityKey[-1]));
-                    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                                         "vmul.xyz vf20, vf20, vf1"
-                                         :
-                                         : "r"(&particle->velocity));
-                    __asm__ __volatile__("mfc1 $8, %0\n"
-                                         "qmtc2.ni $8, vf1\n"
-                                         "vmulx.xyz vf20, vf20, vf1x"
-                                         :
-                                         : "f"(x2_sefParticleDegToRad)
-                                         : "$8");
-                    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(&particle->velocity));
+                    velocity = velocityKey[-1].vector;
+                    velocity.x = velocity.x * particle->velocity.x;
+                    velocity.y = velocity.y * particle->velocity.y;
+                    velocity.z = velocity.z * particle->velocity.z;
+                    velocity.x = velocity.x * x2_sefParticleDegToRad;
+                    velocity.y = velocity.y * x2_sefParticleDegToRad;
+                    velocity.z = velocity.z * x2_sefParticleDegToRad;
+                    particle->velocity = velocity;
                 }
-                if (data->flags & 2) {
-                    QuadwordCopyT0(&particle->direction, &data->tint);
+                if (data->constantKeys & 2) {
+                    QuadwordCopyT0(&particle->direction, &data->direction);
                 }
             } else {
                 particle->direction.w = 1.0f;
             }
             if (keys[5] != 0 && keys[5][1].header.kind == SEF_TRACK_END_KEY) {
-                SefCopyKeyPoint(&particle->point, keys[5]);
+                sefCopyKeyPoint(&particle->point, keys[5]);
             }
-            if (keys[1] != 0 && (data->flags & 1)) {
-                SefCopyKeyPoint(&particle->angles, keys[1]);
+            if (keys[1] != 0 && (data->constantKeys & 1)) {
+                sefCopyKeyPoint(&particle->angles, keys[1]);
                 x2_sefSetTransformRotation(particle, updateMatrix);
                 if (updateMatrix != 0) {
-                    __asm__ __volatile__("lqc2 vf26, 0(%1)\n"
-                                         "lqc2 vf27, 16(%1)\n"
-                                         "lqc2 vf28, 32(%1)\n"
-                                         "sqc2 vf26, 0(%0)\n"
-                                         "sqc2 vf27, 16(%0)\n"
-                                         "sqc2 vf28, 32(%0)\n"
-                                         "sqc2 vf0, 48(%0)"
-                                         :
-                                         : "r"(particle->matrix), "r"(particle->rotated_rows)
-                                         : "memory");
+                    sefStoreTransform(particle);
                 }
             }
             if (keys[3] != 0) {
-                particle->textureIndex.i = data->keys[3][-1].header.kind;
-                if (data->flags & 0x40) {
+                particle->textureIndex.i = keys[3][-1].header.kind;
+                if (data->constantKeys & 0x40) {
                     particle->textureFrame = keys[3]->vector.y;
                 }
             }
             particle->scale.w = 1.0f;
             scaleTarget = &particle->sizeScale;
-            SefSetOnes(scaleTarget);
+            sefSetOnes(scaleTarget);
             key = keys[0];
             if (key != 0) {
                 if (key[-1].header.y < 0.0f) {
@@ -2325,26 +2079,20 @@ int x2_sefCreateParticle(SefLineSpawnData *data, int kind) {
                     Vu0SefSubVectorXYZ(scaleTarget, scaleTarget, noise);
                 }
                 Vu0SefScaleVectorXYZNI(scaleTarget, scaleTarget, key[-1].vector.w);
-                if (data->flags & 0x10) {
-                    union SefKeyRecord *source = keys[0];
+                if (data->constantKeys & 0x10) {
+                    SefKeyRecord *source = keys[0];
                     Vector4 *scale;
 
-                    SefCopyKeyPoint(&particle->scaleKeyValue, source);
+                    sefCopyKeyPoint(&particle->scaleKeyValue, source);
                     scale = &particle->scale;
-                    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                                         "lqc2 vf2, 0(%3)\n"
-                                         "vmul.xyz vf1, vf1, vf2\n"
-                                         "sqc2 vf1, 0(%1)\n"
-                                         : "=m"(*scale)
-                                         : "r"(scale), "r"(&particle->scaleKeyValue), "r"(scaleTarget)
-                                         : "memory");
+                    Vu0SefMulVectorXYZ(scale, &particle->scaleKeyValue, scaleTarget);
                 }
             } else {
                 particle->scaleKeyValue.w = 1.0f;
             }
             scaleTarget = &particle->colorScale;
-            SefSetOnes(scaleTarget);
-            key = data->keys[2];
+            sefSetOnes(scaleTarget);
+            key = keys[2];
             if (key == 0) {
                 return index;
             }
@@ -2361,42 +2109,27 @@ int x2_sefCreateParticle(SefLineSpawnData *data, int kind) {
                 Vu0SefMulVectorXYZ(noise, noise, &key[-1].vector);
                 Vu0SefSubVectorXYZ(scaleTarget, scaleTarget, noise);
             }
-            if (data->flags & 8) {
-                __asm__ __volatile__("mfc1 $8, %3\n"
-                                     "lqc2 vf2, 0(%1)\n"
-                                     "lqc2 vf1, 0(%2)\n"
-                                     "qmtc2.ni $8, vf3\n"
-                                     "vmove.w vf2, vf0\n"
-                                     "vmul.xyzw vf1, vf1, vf2\n"
-                                     "vminix.xyz vf2, vf1, vf3x\n"
-                                     "vftoi0.xyzw vf2, vf2\n"
-                                     "sqc2 vf2, 0(%0)"
-                                     :
-                                     : "r"(particle->color), "r"(keys[2]), "r"(scaleTarget), "f"(255.0f),
-                                       "m"(particle->color[0])
-                                     : "$8", "memory");
+            if (data->constantKeys & 8) {
+                /* colour = the colour scale times (key.xyz, 1), x, y and z clamped to 255, as integers */
+                float lanes[4];
+                int lane;
+
+                lanes[0] = scaleTarget->x * keys[2]->vector.x;
+                lanes[1] = scaleTarget->y * keys[2]->vector.y;
+                lanes[2] = scaleTarget->z * keys[2]->vector.z;
+                lanes[3] = 1.0f;
+                for (lane = 0; lane < 3; lane++) {
+                    lanes[lane] = zgs_vec_min(lanes[lane], 255.0f);
+                }
+                for (lane = 0; lane < 4; lane++) {
+                    particle->colorLanes[lane] = zgs_vec_to_fixed(lanes[lane], 0);
+                }
             }
         }
         result = index;
     }
     return result;
 }
-
-typedef struct SefWordView {
-    int value;
-} SefWordView;
-
-/* A float global written as a one-member object. */
-typedef struct SefFloatView {
-    float value;
-} SefFloatView;
-
-typedef struct SefLineKeys {
-    struct SefTrackKey16 *position;
-    struct SefTrackKey16 *unused;
-    struct SefTrackKey16 *velocity;
-    struct SefTrackKey16 *more[4];
-} SefLineKeys;
 
 extern short x2_sefLinkedPartIndex;
 /* The camera pair the effect update keeps: the active camera's transform of this frame and of the previous one, the
@@ -2416,67 +2149,8 @@ unsigned short x2_sefLinkedIdTable61[32] = {68, 69, 70, 71, 72, 73, 74, 75, 76, 
 unsigned short x2_sefLinkedIdTable62[24] = {70, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82,
                                          83, 84, 85, 86, 0,  0,  0,  0,  0,  0,  0,  0};
 
-/* result = first + second in x, y and z (w keeps first's). */
-static inline void sefAddVectorXYZ(Vector4 *result, Vector4 *first, Vector4 *second) {
-    __asm__ __volatile__("lqc2 vf1, 0(%3)\nlqc2 vf2, 0(%4)\nvadd.xyz vf1, vf1, vf2\nsqc2 vf1, 0(%2)\n"
-                         : "=m"(*result), "=m"(result->w)
-                         : "r"(result), "r"(first), "r"(second), "m"(*second)
-                         : "memory");
-}
-
-/* *destination = *source through the 128-bit $8. */
-static inline void sefCopyVector(Vector4 *destination, Vector4 *source) {
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "+m"(*destination), "=m"(destination->w)
-                         : "r"(destination), "r"(source)
-                         : "$8");
-}
-
-/* The line data as sefExecLineGlobalData reads it to emit points. */
-typedef struct SefLineEmitData {
-    unsigned char *position_keys; /* +0x000 */
-    short *spread_rotation_keys;  /* +0x004 */
-    unsigned char *size_keys;     /* +0x008 */
-    unsigned char *signal_keys;   /* +0x00c */
-    unsigned char unmodeled_010[0x14 - 0x10];
-    unsigned char *rotation_keys; /* +0x014 */
-    unsigned char unmodeled_018[0x20 - 0x18];
-    unsigned short initial_frame; /* +0x020 */
-    short frame_count;            /* +0x022 */
-    unsigned char unmodeled_024[0x40 - 0x24];
-    Vector4 emitPosition; /* +0x040: where the next particle starts */
-    unsigned char unmodeled_050[0x60 - 0x50];
-    Vector4 emitVelocity; /* +0x060 */
-    unsigned char unmodeled_070[0xa0 - 0x70];
-    Vector4 noise; /* +0x0a0 */
-    unsigned char unmodeled_0b0[0xc0 - 0xb0];
-    Vector4 emitOffset; /* +0x0c0 */
-    unsigned char unmodeled_0d0[0xe0 - 0xd0];
-    Vector4 positionValue; /* +0x0e0 */
-    unsigned char unmodeled_0f0[0x100 - 0xf0];
-    Vector4 velocityValue; /* +0x100 */
-    unsigned char unmodeled_110[0x172 - 0x110];
-    short pointsPerEmit; /* +0x172 */
-    unsigned char unmodeled_174[0x17a - 0x174];
-    short emitInterval; /* +0x17a */
-    unsigned char unmodeled_17c[0x180 - 0x17c];
-    SefLineKeys keys; /* +0x180 */
-    unsigned char unmodeled_19c[0x1e0 - 0x19c];
-    short *color_keys;         /* +0x1e0 */
-    short *uniform_scale_keys; /* +0x1e4 */
-    unsigned char unmodeled_1e8[0x684 - 0x1e8];
-    struct SefTrackKey16 *partKeys; /* +0x684 */
-    unsigned char unmodeled_688[SEF_LOCAL_DATA_POINT_HANDLES - 0x688];
-    short pointHandles[SEF_LINE_PARTICLE_COUNT]; /* +0x6a0 */
-    short emitFrame;                             /* +0x8a0: frame of the last emission */
-    short cursor;                                /* +0x8a2 */
-    short in_use;                                /* +0x8a4 */
-    unsigned char unmodeled_8a6[SEF_LINE_DATA_STRIDE - 0x8a6];
-} SefLineEmitData;
-
-int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
-    SefLineKeys *keys;
-    short *handles;
+int x2_sefExecLineGlobalData(SefLocalData *data, int frame) {
+    SefTrackKey16 **keys;
     int tableIndex;
     unsigned short *idTable;
     SefTrackKey16 *positionKey;
@@ -2494,10 +2168,10 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
     unsigned short tableSource;
     int result;
 
-    keys = &data->keys;
-    positionKind = keys->position[-1].key;
+    keys = data->keys;
+    positionKind = keys[0][-1].key;
     fromPoint = (unsigned int)(positionKind - 16) < 2;
-    fromTarget = (unsigned int)((unsigned short)keys->velocity[-1].key - 16) < 2;
+    fromTarget = (unsigned int)((unsigned short)keys[2][-1].key - 16) < 2;
     emitInterval = data->emitInterval;
     result = 1;
     if (positionKind & 0x40) {
@@ -2505,25 +2179,22 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
     }
     x2_sefLinkedPoint = 0;
     x2_sefLinkedPartIndex = -1;
-    __asm__ __volatile__("sqc2 vf0, 0(%1)" : "=m"(data->emitOffset) : "r"(&data->emitOffset));
+    data->emitOffset = sefOrigin();
     if (!fromPoint) {
-        x2_sefGetPosition(&sefLinkedPositionVector, 0, keys->position[-1].key);
-        x2_sefGetPosition(&data->emitPosition, &data->positionValue, keys->position[-1].key);
-        sefAddVectorXYZ(&data->emitPosition, &data->emitPosition, &data->noise);
+        x2_sefGetPosition(&sefLinkedPositionVector, 0, keys[0][-1].key);
+        x2_sefGetPosition(&data->emitPosition, &data->positionValue, keys[0][-1].key);
+        sefAddXYZ(&data->emitPosition, &data->emitPosition, &data->noise);
     }
     if (!fromTarget) {
-        x2_sefGetPosition(&data->emitVelocity, &data->velocityValue, keys->velocity[-1].key);
+        x2_sefGetPosition(&data->emitVelocity, &data->velocityValue, keys[2][-1].key);
     }
-    positionKey = keys->position;
+    positionKey = keys[0];
     if (positionKey[-1].key == 1) {
-        __asm__ __volatile__("lq $8, 0(%2)\nsq $8, 0(%1)\n"
-                             : "=m"(data->emitOffset)
-                             : "r"(&data->emitOffset), "r"(&x2_sefCameraState.motion)
-                             : "$8");
+        data->emitOffset = x2_sefCameraState.motion;
     } else if (positionKey[-1].key == 2 || positionKey[-1].key == 7) {
-        __asm__ __volatile__("sqc2 vf0, 0(%1)" : "=m"(data->emitOffset) : "r"(&data->emitOffset));
+        data->emitOffset = sefOrigin();
     }
-    if (emitInterval <= 0 || (sefRequestFlags[0] & 0x80)) {
+    if (emitInterval <= 0 || (sefRequestBuffer.flags & 0x80)) {
         return result;
     }
     framesSinceEmit = frame - data->emitFrame;
@@ -2533,8 +2204,8 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
     if (framesSinceEmit >= emitInterval) {
         data->emitFrame = frame;
         pointsPerEmit = data->pointsPerEmit;
-        if (((SefWordView *)&x2_sefParentLine)->value >= 0) {
-            SefLineEmitData *line = (SefLineEmitData *)&x2_sefLineDataRecords[((SefWordView *)&x2_sefParentLine)->value];
+        if (x2_sefParentLine >= 0) {
+            SefLocalData *line = &x2_sefLineDataRecords[x2_sefParentLine];
 
             if (line == 0) {
                 return result;
@@ -2543,36 +2214,34 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
                 pointHandle = line->pointHandles[pointIndex];
                 if (pointHandle >= 0) {
                     x2_sefLinkedPointHandle = pointHandle;
-                    x2_sefLinkedPoint = ((SefWordView *)&x2_sefParentLine)->value >= 0
-                                         ? (SefTransformState *)x2_sefPtAllocatorState[pointHandle].data
-                                         : 0;
-                    if (keys->position[-1].key == 0x11) {
+                    x2_sefLinkedPoint = x2_sefParentLine >= 0 ? &x2_sefPtAllocatorState->points[pointHandle] : 0;
+                    if (keys[0][-1].key == 0x11) {
                         x2_sefLinkedPartIndex = -1;
                         if (line->partKeys != 0) {
                             x2_sefLinkedPartIndex = (signed char)line->partKeys->unmodeled_00f[0];
                         }
                     }
                     if (fromPoint) {
-                        pointKind = keys->position[-1].key;
+                        pointKind = keys[0][-1].key;
                         if ((unsigned int)(pointKind - 16) < 2) {
                             if (x2_sefLinkedPoint != 0) {
-                                sefCopyVector(&sefLinkedPositionVector, &x2_sefLinkedPoint->colorBase);
+                                sefLinkedPositionVector = x2_sefLinkedPoint->colorBase;
                             } else {
-                                x2_sefGetPosition(&sefLinkedPositionVector, 0, line->keys.position[-1].key);
+                                x2_sefGetPosition(&sefLinkedPositionVector, 0, line->keys[0][-1].key);
                             }
                         } else {
                             x2_sefGetPosition(&sefLinkedPositionVector, 0, (short)pointKind);
                         }
-                        x2_sefGetPosition(&data->emitPosition, &data->positionValue, keys->position[-1].key);
-                        sefAddVectorXYZ(&data->emitPosition, &data->emitPosition, &data->noise);
+                        x2_sefGetPosition(&data->emitPosition, &data->positionValue, keys[0][-1].key);
+                        sefAddXYZ(&data->emitPosition, &data->emitPosition, &data->noise);
                     }
                     if (fromTarget) {
-                        x2_sefGetPosition(&data->emitVelocity, &data->velocityValue, keys->velocity[-1].key);
+                        x2_sefGetPosition(&data->emitVelocity, &data->velocityValue, keys[2][-1].key);
                     }
                     if (pointsPerEmit > 0) {
                         remaining = pointsPerEmit;
                         do {
-                            x2_sefCreateParticle((SefLineSpawnData *)data, pointHandle);
+                            x2_sefCreateParticle(data, pointHandle);
                         } while (--remaining != 0);
                     }
                 }
@@ -2586,11 +2255,11 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
                     if (x2_sefGetLinkedFlag(linkedId - 0x41)) {
                         x2_sefGetPosition(&sefLinkedPositionVector, 0, linkedId);
                         x2_sefGetPosition(&data->emitPosition, &data->positionValue, linkedId);
-                        sefAddVectorXYZ(&data->emitPosition, &data->emitPosition, &data->noise);
+                        sefAddXYZ(&data->emitPosition, &data->emitPosition, &data->noise);
                         if (pointsPerEmit > 0) {
                             pointIndex = pointsPerEmit;
                             do {
-                                x2_sefCreateParticle((SefLineSpawnData *)data, -1);
+                                x2_sefCreateParticle(data, -1);
                             } while (--pointIndex != 0);
                         }
                     }
@@ -2598,7 +2267,7 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
             } else if (pointsPerEmit > 0) {
                 pointIndex = pointsPerEmit;
                 do {
-                    x2_sefCreateParticle((SefLineSpawnData *)data, -1);
+                    x2_sefCreateParticle(data, -1);
                 } while (--pointIndex != 0);
             }
         }
@@ -2606,89 +2275,14 @@ int x2_sefExecLineGlobalData(SefLineEmitData *data, int frame) {
     return result;
 }
 
-#define SefCopyVector(destination, source)                                                                             \
-    __asm__ __volatile__("lq $8, 0(%4)X\n"                                                                             \
-                         "sq $8, 0(%2)\n"                                                                              \
-                         : "=m"(*(destination)), "=m"((destination)->w)                                                \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8", "memory")
-
 extern int x2_sefLineFlag4000Count;
 float x2_sefPointMotionScale = 0.00999999978f;
-
-/* The request block fields the line step reads and writes. */
-typedef struct SefLineRequest {
-    unsigned char unmodeled_000[0x300];
-    SefLocalData *owner; /* +0x300: the line the request follows, or 0 */
-    unsigned char unmodeled_304[0x308 - 0x304];
-    int flags; /* +0x308 */
-} SefLineRequest;
-
-static inline SefLineRequest *sefLineRequest(void) {
-    return (SefLineRequest *)sefRequestBuffer;
-}
-
-/* The line data as sefExecLineData steps it: the frame word at +0x69C is a float there. */
-typedef struct SefLineStepData {
-    Matrix4 matrix; /* +0x000 */
-    unsigned char unmodeled_040[0x80 - 0x40];
-    Vector4 direction; /* +0x080 */
-    unsigned char unmodeled_090[0xa0 - 0x90];
-    Vector4 noise;    /* +0x0a0: noise offset scaled by the position keys' header */
-    Vector4 position; /* +0x0b0 */
-    Vector4 velocity; /* +0x0c0 */
-    unsigned char unmodeled_0d0[0xd8 - 0xd0];
-    float scaleTime; /* +0x0d8: the header value of the size keys */
-    unsigned char unmodeled_0dc[0xe0 - 0xdc];
-    Vector4 positionValue; /* +0x0e0: constant value of the position keys */
-    unsigned char unmodeled_0f0[0xf8 - 0xf0];
-    short directionMode; /* +0x0f8 */
-    unsigned char unmodeled_0fa[0x100 - 0xfa];
-    Vector4 velocityValue; /* +0x100: constant value of keys[2] */
-    unsigned char unmodeled_110[0x118 - 0x110];
-    int constantKeys; /* +0x118: one bit per constant local key table */
-    unsigned char unmodeled_11c[0x140 - 0x11c];
-    Vector4 rotationValue; /* +0x140: constant value of keys[1] */
-    unsigned char unmodeled_150[0x160 - 0x150];
-    Vector4 scaleValue; /* +0x160: constant value of keys[3] */
-    unsigned char unmodeled_170[0x180 - 0x170];
-    struct SefTrackKey16 *keys[7]; /* +0x180 */
-    struct SefTrackKey16 *images;  /* +0x19c: image list, its header vector precedes it */
-    DoublewordVector4 imageOffset; /* +0x1a0 */
-    unsigned char unmodeled_1b0[0x1cc - 0x1b0];
-    unsigned short imageFlags; /* +0x1cc: flags of the first image packet */
-    short imageKind;           /* +0x1ce */
-    unsigned char unmodeled_1d0[0x670 - 0x1d0];
-    struct SefTrackKey16 *scaleKeys;             /* +0x670 */
-    struct SefTrackKey16 *angleKeys;             /* +0x674: its header shorts sit before the first key */
-    struct SefTrackKey16 *colorKeys;             /* +0x678 */
-    struct SefTrackKey *alphaKeys;               /* +0x67c */
-    void *spinKeys;                              /* +0x680 */
-    void *partKeys;                              /* +0x684 */
-    struct SefTrackKey *sizeKeys;                /* +0x688 */
-    short pointLife;                             /* +0x68c: point life in frames */
-    short speedVariation;                        /* +0x68e: speed variation of the points */
-    float gravity;                               /* +0x690 */
-    float height;                                /* +0x694 */
-    float startFrame;                            /* +0x698 */
-    float frame;                                 /* +0x69c */
-    short pointHandles[SEF_LINE_PARTICLE_COUNT]; /* +0x6a0 */
-    short emitFrame;                             /* +0x8a0: frame of the last emission */
-    short cursor;                                /* +0x8a2 */
-    short in_use;                                /* +0x8a4 */
-    short pointCount;                            /* +0x8a6: live point count, returned by sefExecLineLocalData */
-    short collision;                             /* +0x8a8 */
-    short count;                                 /* +0x8aa */
-    unsigned char link;                          /* +0x8ac */
-    unsigned char mode;                          /* +0x8ad */
-    unsigned char unmodeled_8ae[SEF_LINE_DATA_STRIDE - 0x8ae];
-} SefLineStepData;
 
 /* Steps the line one frame: counts its start delay down (returns 0 while a waiting line has nothing to do), fills
  * the motion block sefPointMotion for its points, samples its six key tracks, spawns or resets through
  * sefExecLineGlobalData, keeps the velocity of a line placed on a point, applies the item transform to the floor, steps
  * the points with sefExecLineLocalData and advances the frame clock, wrapping it at 1016. Returns 1. */
-int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
+int x2_sefExecLineData(SefLocalData *data, int slotFrame) {
     int started;
     int frame;
     int positionKind;
@@ -2698,7 +2292,6 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
     short *angleKey;
     int frameMillis;
     int loopOffset;
-    unsigned short parameter;
     AlignedVector4 savedPosition;
 
     started = 0;
@@ -2706,7 +2299,7 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
     frame = (int)data->frame;
     x2_sefVectorMode = 0;
     x2_sefTrackTimeStep = x2_sefPointTimeScale;
-    if (!(mode & 2) || (sefLineRequest()->flags & 0x800)) {
+    if (!(mode & 2) || (sefRequestBuffer.flags & 0x800)) {
         float previousStart = data->startFrame;
         float nextStart = previousStart - x2_sefPointTimeScale;
 
@@ -2730,16 +2323,16 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
     x2_sefPointMotion.keys = data->keys[4];
     x2_sefPointMotion.floor = data->height + x2_sefPointMotion.floorBase;
     x2_sefPointMotion.keyParameter = x2_sefPointMotion.keys != 0 ? ((unsigned short *)x2_sefPointMotion.keys)[-1] : 0;
-    sefLineRequest()->owner = (data->in_use & 0x40) ? (SefLocalData *)data : 0;
+    sefRequestBuffer.parentLine = (data->in_use & 0x40) ? data : 0;
     if (data->in_use & 0x4000) {
         x2_sefLineFlag4000Count++;
     }
-    x2_sefLerpVector(data->keys[0], (SefVectorTrackCursor *)((unsigned char *)data + 0xD0));
-    x2_sefLerpVector(data->keys[2], (SefVectorTrackCursor *)((unsigned char *)data + 0xF0));
-    x2_sefLerpVector(data->keys[1], (SefVectorTrackCursor *)((unsigned char *)data + 0x130));
-    x2_sefLerpVector(data->keys[3], (SefVectorTrackCursor *)((unsigned char *)data + 0x150));
-    x2_sefProgressInt((SefKeyframe *)data->keys[5], (SefKeyCursor *)((unsigned char *)data + 0x170));
-    x2_sefProgressInt((SefKeyframe *)data->keys[6], (SefKeyCursor *)((unsigned char *)data + 0x178));
+    x2_sefLerpVector(data->keys[0], &data->positionCursor);
+    x2_sefLerpVector(data->keys[2], &data->velocityCursor);
+    x2_sefLerpVector(data->keys[1], &data->rotationCursor);
+    x2_sefLerpVector(data->keys[3], &data->scaleCursor);
+    x2_sefProgressInt((SefKeyframe *)data->keys[5], &data->emitCountCursor);
+    x2_sefProgressInt((SefKeyframe *)data->keys[6], &data->emitIntervalCursor);
     angleKey = (short *)data->angleKeys;
     x2_sefPointMotion.sameDirection = 0;
     value = angleKey[-2];
@@ -2747,15 +2340,11 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
         x2_sefPointMotion.sameDirection = 1;
     }
     if (data->startFrame >= 0.0f || started) {
-        x2_sefExecLineGlobalData((SefLineEmitData *)data, frame);
+        x2_sefExecLineGlobalData(data, frame);
     } else {
         velocityMode = ((short **)data->keys)[0][-2];
         if (velocityMode == 1) {
-            __asm__ __volatile__("lq $8, 0(%2)\n"
-                                 "sq $8, 0(%1)\n"
-                                 : "=m"(data->velocity)
-                                 : "r"(&data->velocity), "r"(&x2_sefCameraState.motion)
-                                 : "$8", "memory");
+            data->velocity = x2_sefCameraState.motion;
         } else if (velocityMode == 2 || velocityMode == 7) {
             Vu0SetOrigin(&data->velocity);
         }
@@ -2769,14 +2358,14 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
     x2_sefGlobalTransform.scaled = 0;
     if (data->in_use & 0x2000) {
         x2_svInitItemDrawKind(&x2_sefGlobalTransform, (struct SvDrawItem *)data, x2_sefCurrentRecord->owner,
-                           (int)x2_sefCurrentRecord->object, (int)x2_sefCurrentRecord->ownerHigh);
+                           x2_sefCurrentRecord->object, x2_sefCurrentRecord->ownerHigh);
         value = x2_sefGlobalTransform.scaled;
         if (value != 0) {
             x2_sefPointMotion.floor +=
                 x2_sefGlobalTransform.position.y - x2_sefGlobalTransform.position.y / x2_sefGlobalTransform.scale;
         }
     }
-    data->pointCount = x2_sefExecLineLocalData((SefLocalData *)data, frame);
+    data->pointCount = x2_sefExecLineLocalData(data, frame);
     data->frame += x2_sefPointTimeScale;
     frameMillis = (int)(data->frame * 1000.0f);
     if (frameMillis % 10 == 9) {
@@ -2785,8 +2374,8 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
     data->frame = frameMillis * 0.001;
     if ((int)data->frame >= 1016) {
         if (data->mode & 2) {
-            /* +0x17A: the second word of the keyframe cursor sampled from keys[6] above. */
-            data->frame = (int)data->frame - ((short *)data)[0x17A / 2] * 2;
+            /* the value of the keyframe cursor sampled from keys[6] above */
+            data->frame = (int)data->frame - data->emitInterval * 2;
             loopOffset = frame - data->emitFrame;
             if (data->frame <= 0.0f) {
                 data->frame = 1.0f;
@@ -2799,31 +2388,31 @@ int x2_sefExecLineData(SefLineStepData *data, int slotFrame) {
     return 1;
 }
 
-/* Re-initializes a slot: the line handles go to 0xff (free), the id and kind
- * are set from the arguments, bit 31 of flags is cleared and lineCount is zeroed. */
-void x2_sefInitEffectData(SefEffectSlot *slot, int id, int kind) {
+/* Re-initializes a slot: the line handles go to 0xff (free), the id (the slot's state: a script table address or a
+ * small number) and kind are set from the arguments, bit 31 of flags is cleared and lineCount is zeroed. */
+void x2_sefInitEffectData(SefEffectEntry *slot, intptr_t id, int kind) {
     int flags;
 
-    memset(slot, -1, 0x20);
-    slot->id = id;
+    memset(slot->lineIndex, -1, sizeof(slot->lineIndex));
+    slot->state = id;
     flags = slot->flags & 0x7FFFFFFF;
-    slot->kind = (short)kind;
+    slot->key = (short)kind;
     slot->flags = flags;
     slot->lineCount = 0;
 }
 
-void x2_sefDestroyEffectData(EffectData *effect) {
+void x2_sefDestroyEffectData(SefEffectEntry *effect) {
     int lineIndex;
 
-    if (*(int *)((unsigned char *)effect + 0x40) != 0) {
+    if (effect->state != 0) {
         for (lineIndex = 0; lineIndex < 32; lineIndex++) {
             x2_sefFreeEffectData(effect, lineIndex);
         }
     }
-    *(int *)((unsigned char *)effect + 0x40) = 0;
+    effect->state = 0;
 }
 
-SefLocalData *x2_sefAllocEffectData(SefEffectSlot *slot, int tag) {
+SefLocalData *x2_sefAllocEffectData(SefEffectEntry *slot, int tag) {
     int lineSlot;
     int lineHandle;
 
@@ -2831,22 +2420,22 @@ SefLocalData *x2_sefAllocEffectData(SefEffectSlot *slot, int tag) {
     if ((unsigned int)lineSlot >= 32) {
         return 0;
     }
-    if ((signed char)slot->lineHandles[lineSlot] >= 0) {
+    if ((signed char)slot->lineIndex[lineSlot] >= 0) {
         return 0;
     }
     lineHandle = x2_sefAllocLineData();
     if (lineHandle < 0) {
         return 0;
     }
-    slot->lineHandles[lineSlot] = lineHandle;
-    slot->lineTags[lineSlot] = tag;
+    slot->lineIndex[lineSlot] = lineHandle;
+    slot->sortKey[lineSlot] = tag;
     slot->lineCount++;
     return &x2_sefLineDataRecords[lineHandle];
 }
 
-void x2_sefFreeEffectData(EffectData *effect, unsigned int index) {
+void x2_sefFreeEffectData(SefEffectEntry *effect, unsigned int index) {
     if (index < SEF_EFFECT_LINE_COUNT) {
-        signed char *handle = &effect->lineHandles[index];
+        signed char *handle = &effect->lineIndex[index];
 
         if (*handle >= 0) {
             x2_sefFreeLineData(*handle);
@@ -2855,14 +2444,15 @@ void x2_sefFreeEffectData(EffectData *effect, unsigned int index) {
     }
 }
 
-void x2_sefOrEntryFlags(int key, int flags);
-void x2_sefClearEntryFlags(int key, int flags);
+void x2_sefOrEntryFlags(const void *key, int flags);
+void x2_sefClearEntryFlags(const void *key, int flags);
 
+/* Hands flagBits to the entries of the request words p0, p1 and p2 that wordMask selects (p0 alone for no mask). */
 void x2_sefApplySlotFlags(int wordMask, int flagBits, int setBits) {
-    void (*applyBits)(int, int);
-    int *requestWords;
+    void (*applyBits)(const void *, int);
+    void **requestWords;
 
-    requestWords = (int *)sefRequestBuffer;
+    requestWords = sefRequestBuffer.argument;
     applyBits = setBits ? x2_sefOrEntryFlags : x2_sefClearEntryFlags;
     if (wordMask == 0) {
         applyBits(requestWords[0], flagBits);
@@ -2896,7 +2486,7 @@ typedef struct SefSlotEntry {
 extern s16 x2__hitSignal;
 
 /* Hands a pending request flag of the slot to its target entries: clears it in the slot and sets it in the entries. */
-static inline void sefPassSlotFlag(SefEffectSlot *slot, int target, int flag) {
+static inline void sefPassSlotFlag(SefEffectEntry *slot, int target, int flag) {
     if (slot->flags & flag) {
         slot->flags &= ~flag;
         x2_sefApplySlotFlags(target, flag, 1);
@@ -2914,7 +2504,7 @@ static inline SefLocalData *sefLineRecord(int handle) {
 /* Steps the slot to frame: passes its pending flags on, starts the lines of the script entries whose time has come,
  * then updates every line and frees the finished ones (with the lines linked to a line in mode 1). Returns 1 while
  * the slot is waiting or alive, 0 once it is destroyed or empty. */
-int x2_sefExecEffectData(SefEffectSlot *slot, int frame, short *hit) {
+int x2_sefExecEffectData(SefEffectEntry *slot, int frame, short *hit) {
     SefSlotEntry *scriptEntry;
     SefLocalData *line;
     SefLocalData *linked;
@@ -2943,24 +2533,15 @@ int x2_sefExecEffectData(SefEffectSlot *slot, int frame, short *hit) {
     SefLocalData *linkSource;
     SefSlotEntry *slotEntries;
 
-    /* The gotos below stay (pass 3, eleven structured forms compiled against the original object):
-       - break for update/wait (or a static inline helper that returns) makes the loop a normal one with an exit: gcc
-         rotates it, putting the loop head at the bottom, and the wait store moves in front of the loop;
-       - an inline helper writing aliveLines through a pointer makes it an addressable local, so its stack slot is
-         allocated before the localFrame spill (slots 0/4 swap), and a returned value lands in a2 and grows the frame;
-       - dropping `goto first`/`again` for a plain for (;;) with continue is the closest form: the code is identical
-         except that slot and startTime swap s4/s5. The original's goto again leaves the loop notes and re-enters
-         through the preheader, which shifts slot's allocation priority; keeping a label only for again, with
-         the loop entered by falling in, changes the delay-slot reload (size differs). */
     slot->flags &= 0x7FFFFFFF;
-    if (slot->id == 0) {
+    if (slot->state == 0) {
         return 0;
     }
-    if (frame < slot->kind) {
+    if (frame < slot->key) {
         goto pending;
     }
-    keepSlot = sefRequestBuffer[0x24];
-    linkedRequest = ((SefLineRequest *)sefRequestBuffer)->flags & 0x2000000;
+    keepSlot = sefRequestBuffer.waitHit;
+    linkedRequest = sefRequestBuffer.flags & 0x2000000;
     targetIndex = (slot->flags >> 20) & 7;
     sefPassSlotFlag(slot, targetIndex, 0x100);
     sefPassSlotFlag(slot, targetIndex, 0x200);
@@ -2989,18 +2570,18 @@ int x2_sefExecEffectData(SefEffectSlot *slot, int frame, short *hit) {
     }
     if (slot->flags & 0x8000) {
         slot->flags &= ~0x8000;
-        requestWords = (void **)sefRequestBuffer;
-        x2_sefOrEntryFlags((int)requestWords[2], 8);
+        requestWords = sefRequestBuffer.argument;
+        x2_sefOrEntryFlags(requestWords[2], 8);
         if (linkedRequest != 0) {
             x2_sefCurrentRecord->flags |= 0x40;
             slot->flags &= ~0x8000;
-            x2_sefOrEntryFlags((int)requestWords[0], 8);
-            x2_sefOrEntryFlags((int)requestWords[1], 8);
+            x2_sefOrEntryFlags(requestWords[0], 8);
+            x2_sefOrEntryFlags(requestWords[1], 8);
         }
     }
     if (slot->flags & 0x1) {
         slot->flags &= ~0x1;
-        x2_sefOrEntryFlags((int)((void **)sefRequestBuffer)[0], 1);
+        x2_sefOrEntryFlags(sefRequestBuffer.argument[0], 1);
         x2__hitSignal = 1;
     }
     if (slot->flags & 0x8) {
@@ -3010,16 +2591,16 @@ int x2_sefExecEffectData(SefEffectSlot *slot, int frame, short *hit) {
         }
     }
     if (slot->flags & 0x4) {
-        void **request = (void **)sefRequestBuffer;
+        void **request = sefRequestBuffer.argument;
 
         slot->flags &= ~0x4;
-        x2_sefOrEntryFlags((int)request[2], 4);
+        x2_sefOrEntryFlags(request[2], 4);
     }
-    if (frame < slot->kind) {
+    if (frame < slot->key) {
         goto pending;
     }
-    localFrame = frame - slot->kind;
-    if ((unsigned int)slot->id < 3) {
+    localFrame = frame - slot->key;
+    if ((uintptr_t)slot->state < 3) {
         goto destroy;
     }
     aliveLines = 0;
@@ -3028,7 +2609,7 @@ again:
     linkSource = 0;
 first:
     for (;;) {
-        slotEntries = (SefSlotEntry *)slot->id;
+        slotEntries = (SefSlotEntry *)slot->state;
         scriptEntry = &slotEntries[(signed char)slot->lineCount];
         startTime = scriptEntry->startTime;
         lineFrame = scriptEntry->frame;
@@ -3061,7 +2642,9 @@ first:
         x2_sefInitLineData(line, startTime, lineFrame, script, linkIndex, entryCount, lineFlags);
         if (inherit != 0) {
             linked = 0;
-            linkHandle = (signed char)slot->lineHandles[linkIndex];
+            /* A negative link index reached the byte before the entry's line indices, the last byte of the entry
+             * before it (its speed), where the original's records lay in the same order. */
+            linkHandle = linkIndex >= 0 ? (signed char)slot->lineIndex[linkIndex] : ((signed char *)slot)[linkIndex];
             if (linkHandle >= 0) {
                 linked = &x2_sefLineDataRecords[linkHandle];
             }
@@ -3076,7 +2659,7 @@ first:
         if (linkIndex < 0) {
             goto again;
         }
-        linkSource = sefLineRecord((signed char)slot->lineHandles[linkIndex]);
+        linkSource = sefLineRecord((signed char)slot->lineIndex[linkIndex]);
         if (linkSource != 0) {
             linkSource->in_use |= 0x1000;
         }
@@ -3086,59 +2669,56 @@ wait:
 update:
     slot->flags |= 0x80000000;
     for (lineSlot = 0; lineSlot < 32; lineSlot++) {
-        lineHandle = (signed char)slot->lineHandles[lineSlot];
+        lineHandle = (signed char)slot->lineIndex[lineSlot];
         if (lineHandle < 0) {
             continue;
         }
         line = &x2_sefLineDataRecords[lineHandle];
         linkIndex = (signed char)line->link;
         if (linkIndex >= 0) {
-            linkIndex = (signed char)slot->lineHandles[linkIndex];
+            linkIndex = (signed char)slot->lineIndex[linkIndex];
         }
         x2_sefParentLine = linkIndex;
-        if (x2_sefExecLineData((SefLineStepData *)line, localFrame) != 0) {
+        if (x2_sefExecLineData(line, localFrame) != 0) {
             aliveLines++;
             continue;
         }
-        x2_sefFreeEffectData((EffectData *)slot, lineSlot);
+        x2_sefFreeEffectData(slot, lineSlot);
         if (line->mode & 1) {
             for (otherSlot = 0; otherSlot < 32; otherSlot++) {
                 if (otherSlot == lineSlot) {
                     continue;
                 }
-                otherHandle = (signed char)slot->lineHandles[otherSlot];
+                otherHandle = (signed char)slot->lineIndex[otherSlot];
                 if (otherHandle < 0) {
                     continue;
                 }
                 otherLine = &x2_sefLineDataRecords[otherHandle];
                 if ((signed char)otherLine->link == lineSlot) {
-                    x2_sefFreeEffectData((EffectData *)slot, otherSlot);
+                    x2_sefFreeEffectData(slot, otherSlot);
                 }
             }
         }
     }
     if (aliveLines == 0) {
     destroy:
-        x2_sefDestroyEffectData((EffectData *)slot);
+        x2_sefDestroyEffectData(slot);
         slot->flags |= 0x80000000;
         return 0;
     pending:
         return 1;
     }
-    return slot->id != 0;
+    return slot->state != 0;
 }
 
-static unsigned char sefLineDataPool[0x68400];
-
-/* Clears the static 0x68400-byte block sefLineDataPool (192 records of the 0x8B0 line-data stride); both start chains
-   run it right after sefInitScheduler. */
+/* Clears the built-in line-data pool sefLineDataPool (192 records); both start chains run it right after
+   sefInitScheduler. */
 void x2_sefClearLineDataRecords(void) {
-    x2_sefMemClear(sefLineDataPool, 0x68400);
+    x2_sefMemClear(sefLineDataPool, sizeof(sefLineDataPool));
 }
 
-extern SefEffectRecord
-    *x2_sefEffectRecords; /* scaffold .sdata item 0x69DB50; defining it changes sefCreateScheduler2 (blocked-b01.md) */
-extern int x2_sefCameraOwnerRecord;
+extern SefEffectRecord *x2_sefEffectRecords;
+extern SefEffectRecord *x2_sefCameraOwnerRecord;
 
 void x2_sefInitScheduler(void) {
     int recordIndex;
@@ -3149,16 +2729,10 @@ void x2_sefInitScheduler(void) {
     for (recordIndex = 0; recordIndex < x2_sefEffectRecordCount; recordIndex++) {
         x2_sefEffectRecords[recordIndex].linkValue = -1;
         for (slotIndex = 0; slotIndex < 32; slotIndex++) {
-            x2_sefInitEffectData((SefEffectSlot *)&x2_sefEffectRecords[recordIndex].entries[slotIndex], 0, 0);
+            x2_sefInitEffectData(&x2_sefEffectRecords[recordIndex].entries[slotIndex], 0, 0);
         }
     }
 }
-
-/* The owner whose 0x74 word is non-zero while it has entries in the table. */
-struct SefOwner {
-    unsigned char unmodeled_000[0x74];
-    int tracked;
-};
 
 int x2_uwamonoOwnsRecord(void *owner) {
     UwamonoRecord *record;
@@ -3177,12 +2751,13 @@ int x2_uwamonoOwnsRecord(void *owner) {
     return 0;
 }
 
-/* Detaches every kind-6 entry registered under owner and releases it by index. */
-void x2_uwamonoReleaseOwnedRecords(SefOwner *owner) {
+/* Detaches every kind-6 entry registered under the effect record owner (one whose key word is set) and releases it
+ * by index. */
+void x2_uwamonoReleaseOwnedRecords(SefEffectRecord *owner) {
     UwamonoRecord *record;
     int index;
 
-    if (owner != 0 && owner->tracked != 0) {
+    if (owner != 0 && owner->ownerKey != 0) {
         record = x2_uwamonoRecords;
         for (index = 0; index < 0x100; index++) {
             if (record->kind == 6 && record->handles[0] == owner) {
@@ -3196,7 +2771,9 @@ void x2_uwamonoReleaseOwnedRecords(SefOwner *owner) {
 
 extern int x2_sefEffectRecordHead;
 
-int x2_sefAllocScheduler(int owner) {
+/* Claims a free record for the load table owner (the table becomes the record's in-use word); returns its index or
+ * -1. */
+int x2_sefAllocScheduler(struct SefEffectLoadEntry *owner) {
     int recordCount;
     int lastIndex;
     int index;
@@ -3216,13 +2793,14 @@ int x2_sefAllocScheduler(int owner) {
                 record->coord_a = 0;
                 x2_sefEffectRecordHead = (index + 1) % total;
             }
+            sefShowForgetRecord(index);
             return index;
         }
     }
     return -1;
 }
 
-int x2_sefAllocUnownedScheduler(int owner) {
+int x2_sefAllocUnownedScheduler(struct SefEffectLoadEntry *owner) {
     int recordCount;
     int lastIndex;
     int index;
@@ -3233,8 +2811,7 @@ int x2_sefAllocUnownedScheduler(int owner) {
     for (index = x2_sefEffectRecordHead; index != lastIndex; index++) {
         index = index % x2_sefEffectRecordCount;
         if (x2_sefEffectRecords[index].inUse == 0 && !x2_uwamonoOwnsRecord(&x2_sefEffectRecords[index])) {
-            /* The record's byte offset from the table address. */
-            record = (SefEffectRecord *)(index * sizeof(SefEffectRecord) + (int)x2_sefEffectRecords);
+            record = &x2_sefEffectRecords[index];
             record->linkValue = -1;
             record->inUse = owner;
             {
@@ -3243,13 +2820,15 @@ int x2_sefAllocUnownedScheduler(int owner) {
                 record->coord_a = 0;
                 x2_sefEffectRecordHead = (index + 1) % total;
             }
+            sefShowForgetRecord(index);
             return index;
         }
     }
     return -1;
 }
 
-extern unsigned char x2_sefResourceTable[];
+/* Whether an address is in sefResourceTable or at its end (the slot type, and so the size of the table, is sdv.c's). */
+int x2_sefInResourceTable(const void *record);
 
 /* A cell record (cellSlot set) is the head of a ResourceSlot of sefResourceTable, and the sdv.c cell functions
  * take it as one. */
@@ -3273,7 +2852,7 @@ void x2_sefFreeSchedulerCf(SefEffectRecord *record) {
         return;
     }
     if ((record < x2_sefEffectRecords) || (x2_sefEffectRecords + x2_sefEffectRecordCount < record)) {
-        if (((unsigned char *)record < x2_sefResourceTable) || (x2_sefResourceTable + 0x13800 < (unsigned char *)record)) {
+        if (!x2_sefInResourceTable(record)) {
             x2_sefReleaseCellSlot(sefCellOf(record));
         }
         return;
@@ -3283,7 +2862,7 @@ void x2_sefFreeSchedulerCf(SefEffectRecord *record) {
     }
     x2_sdvFreeSpecialSlots(&record->special);
     for (effectIndex = 0; effectIndex < 0x20; effectIndex++) {
-        x2_sefDestroyEffectData((EffectData *)&record->entries[effectIndex]);
+        x2_sefDestroyEffectData(&record->entries[effectIndex]);
     }
     x2_sdvDestroyOwnerAlters(record - x2_sefEffectRecords);
     record->inUse = 0;
@@ -3311,7 +2890,7 @@ void x2_sefFreeScheduler(int index) {
     }
     x2_sdvFreeSpecialSlots(&x2_sefEffectRecords[index].special);
     for (effectIndex = 0x1f; effectIndex >= 0; effectIndex--) {
-        x2_sefDestroyEffectData((void *)&x2_sefEffectRecords[index].entries[31 - effectIndex]);
+        x2_sefDestroyEffectData(&x2_sefEffectRecords[index].entries[31 - effectIndex]);
     }
     x2_sdvDestroyOwnerAlters(index);
     x2_sefEffectRecords[index].inUse = 0;
@@ -3344,10 +2923,9 @@ int x2_sefInitEffectTbl(SefEffectLoadEntry *table, int slotIndex, unsigned short
     SefEffectEntry *nextSlot;
     SefEffectLoadEntry *nextEntry;
     int entryCount;
-    int slotId;
+    intptr_t slotId;
     int loadedCount;
     int defaultId;
-    int *clearState;
 
     entries = x2_sefEffectRecords[slotIndex].entries;
     entryCount = 0;
@@ -3359,11 +2937,11 @@ int x2_sefInitEffectTbl(SefEffectLoadEntry *table, int slotIndex, unsigned short
         nextSlot = entries;
         nextEntry = table;
         do {
-            slotId = x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)entry, 1);
+            slotId = (intptr_t)x2_scGetImmAdrImmIdx2(sefCurrentLoadTag, (unsigned short *)entry, 1);
             if (slotId == 0) {
                 slotId = defaultId;
             }
-            x2_sefInitEffectData((SefEffectSlot *)slot, slotId, entry->key);
+            x2_sefInitEffectData(slot, slotId, entry->key);
             __builtin_memcpy(&slot->flags, entry->flags, 4);
             slot->speedPercent = entry->signal;
             if (entry->link >= 0) {
@@ -3384,7 +2962,6 @@ int x2_sefInitEffectTbl(SefEffectLoadEntry *table, int slotIndex, unsigned short
     }
     loadedCount = entryCount;
     if (loadedCount < 32) {
-        clearState = &entries[loadedCount].state;
         for (; entryCount < 32; entryCount++) {
             entries[entryCount].state = 0;
         }
@@ -3392,85 +2969,57 @@ int x2_sefInitEffectTbl(SefEffectLoadEntry *table, int slotIndex, unsigned short
     return loadedCount;
 }
 
-/* The 8-byte kind and scale pair of the request (request +0x1c): the record's ownerKey and coord_b are copied here
- * whole. */
-typedef struct SefRequestPair {
-    int kind;    /* +0x00 */
-    float scale; /* +0x04 */
-} SefRequestPair;
-
-/* The 8-byte spawn block of the request (+0x24): the record's spawn flags and loadFlags are copied whole. */
-typedef struct SefRequestSpawn {
-    unsigned short spawnEnabled; /* +0x00: zeroed after the copy */
-    unsigned short spawnBits;    /* +0x02: zeroed after the copy */
-    unsigned char unmodeled_04[2];
-    unsigned short loadFlags; /* +0x06 */
-} SefRequestSpawn;
-
-/* The 16-byte kind and spawn block of the request (+0x1c): record +0x74..+0x83 is copied whole. */
-typedef struct SefRequestKindSpawn {
-    SefRequestPair kindScale;
-    SefRequestSpawn spawn;
-} SefRequestKindSpawn;
-
-/* The 56-byte request sefSpawnRecordChildren copies out of a record and passes to sefCreateEffect2. */
-typedef struct SefRecordRequest {
-    int owner; /* +0x00: the record owner */
-    unsigned char unmodeled_04[0x08 - 0x04];
-    int object;                /* +0x08: the record object, or the owner when that is null */
-    int values[3];             /* +0x0c: the record values */
-    int tail;                  /* +0x18: the record requestTail */
-    SefRequestKindSpawn block; /* +0x1c: kindScale and spawn, copied whole */
-    unsigned char unmodeled_2c[0x38 - 0x2c];
-} SefRecordRequest;
-
-/* The record `index` of sefEffectRecords, addressed as the original does (byte offset plus table base). */
-#define SEF_RECORD_AT(index) ((SefEffectRecord *)((index) * sizeof(SefEffectRecord) + (int)x2_sefEffectRecords))
-
 extern unsigned short x2_sefGroupKey;
 
 /* Binds one script handle: its kind byte, then its script address. */
-static inline void sefBindHandle(SdvSequence *handle, int address, int kind) {
+static inline void sefBindHandle(SdvSequence *handle, void *address, int kind) {
     handle->stride = kind;
-    handle->keys = (short *)address;
+    handle->keys = address;
 }
 
 /* Sets the vector to the unit (1, 1, 1, 1). */
 static inline void sefSetUnitVector(Vector4 *vector) {
-    __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                         "sqc2 vf1, 0(%1)\n"
-                         : "+m"(*vector)
-                         : "r"(vector), "m"(*vector)
-                         : "memory");
+    *vector = zgs_vec_make(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
-/* A record seen through a union with its raw words. The original's flag accesses go through such a view, so they
- * carry alias set 0. */
-typedef union SefEffectRecordWords {
-    SefEffectRecord record;
-    int words[sizeof(SefEffectRecord) / sizeof(int)];
-} SefEffectRecordWords;
+/* Copies the effect key, the time scale and the spawn block of a request into a record (the original copies the 16
+ * bytes from the key on as one block). */
+static inline void sefCopyRequestBlockToRecord(SefEffectRecord *record, const SefRecordRequest *request) {
+    record->ownerKey = request->kind;
+    record->coord_b = request->scale;
+    record->spawnEnabled = request->spawnEnabled;
+    record->unmodeled_07d = request->unmodeled_25;
+    record->spawnBits = request->spawnBits;
+    memcpy(record->unmodeled_080, request->unmodeled_28, sizeof(record->unmodeled_080));
+    record->loadFlags = request->loadFlags;
+}
 
-/* The record `index` of the table at `records`. */
-static inline SefEffectRecord *sefRecordOf(SefEffectRecord *records, int index) {
-    return (SefEffectRecord *)(index * sizeof(SefEffectRecord) + (int)records);
+/* The same block from a record into a request. */
+static inline void sefCopyRecordBlockToRequest(SefRecordRequest *request, const SefEffectRecord *record) {
+    request->kind = record->ownerKey;
+    request->scale = record->coord_b;
+    request->spawnEnabled = record->spawnEnabled;
+    request->unmodeled_25 = record->unmodeled_07d;
+    request->spawnBits = record->spawnBits;
+    memcpy(request->unmodeled_28, record->unmodeled_080, sizeof(request->unmodeled_28));
+    request->loadFlags = record->loadFlags;
 }
 
 /* Creates the effect record of the script `script` for the request: the record `index` when it is not negative,
  * otherwise a fresh (unowned for owner kind 1) one. Copies the request into it, resets its blocks, binds the six
  * script handles, loads its 32 effect slots and looks up its sub kind and entry id. Returns the record index or -1. */
-int x2_sefCreateScheduler2(unsigned short *table, SefRecordRequest *request, const Vector4 *offset, int loadTag,
+int x2_sefCreateScheduler2(unsigned short *table, SefRecordRequest *request, const Vector4 *offset, void *loadTag,
                         int delayFrames, int reuseIndex, int flag) {
     SefEffectRecord *record;
     int charNo;
     int effectType;
-    unsigned char *savedLoadTag;
-    int windHandle;
-    int cameraValue;
-    int specialHandle;
-    int alterHandle;
-    int effectSeqHandle;
-    int shadowSeqHandle;
+    void *savedLoadTag;
+    void *windHandle;
+    unsigned short *cameraValue;
+    void *specialHandle;
+    void *alterHandle;
+    void *effectSeqHandle;
+    void *shadowSeqHandle;
     int index;
     int selected;
     const Vector4 *source;
@@ -3489,33 +3038,32 @@ int x2_sefCreateScheduler2(unsigned short *table, SefRecordRequest *request, con
         SefEffectRecord *reused;
 
         index = reuseIndex;
-        reused = SEF_RECORD_AT(index);
+        reused = &x2_sefEffectRecords[index];
         reused->linkValue = -1;
-        reused->inUse = (int)table;
+        reused->inUse = (SefEffectLoadEntry *)table;
         reused->coord_a = 0.0f;
-    } else if (((request->block.kindScale.kind >> 28) & 3) == 1) {
-        index = x2_sefAllocUnownedScheduler((int)table);
+    } else if (((request->kind >> 28) & 3) == 1) {
+        index = x2_sefAllocUnownedScheduler((SefEffectLoadEntry *)table);
     } else {
-        index = x2_sefAllocScheduler((int)table);
+        index = x2_sefAllocScheduler((SefEffectLoadEntry *)table);
     }
     if (index < 0) {
         return -1;
     }
-    savedLoadTag = *(unsigned char **)&sefCurrentLoadTag;
+    savedLoadTag = sefCurrentLoadTag;
     sefCurrentLoadTag = loadTag;
-    *(SefRequestKindSpawn *)&SEF_RECORD_AT(index)->ownerKey = request->block;
-    target = SEF_RECORD_AT(index);
-    requestMode = ((unsigned char *)request)[0x2C];
+    sefCopyRequestBlockToRecord(&x2_sefEffectRecords[index], request);
+    target = &x2_sefEffectRecords[index];
+    requestMode = request->mode;
     target->owner = request->owner;
-    *(int *)&target->object = request->object;
+    target->object = request->object;
     target->values[0] = request->values[0];
     target->values[1] = request->values[1];
     target->values[2] = request->values[2];
     target->requestTail = request->tail;
-    target->ownerHigh = (void *)*(int *)request->unmodeled_04;
+    target->ownerHigh = request->ownerHigh;
     target->requestMode = requestMode;
-    record = x2_sefEffectRecords;
-    record = sefRecordOf(record, index);
+    record = &x2_sefEffectRecords[index];
     if (record->coord_b == 0.0f) {
         record->coord_b = 1.0f;
     }
@@ -3523,10 +3071,10 @@ int x2_sefCreateScheduler2(unsigned short *table, SefRecordRequest *request, con
     if (source == 0) {
         source = &x2_sefDefaultOffset;
     }
-    QuadwordCopyT0(record, source);
+    QuadwordCopyT0(&record->position, source);
     QuadwordZero(&record->rotation);
     record->remaining = delayFrames;
-    ((SefEffectRecordWords *)record)->record.flags = flag ? SEF_RECORD_SLOTS_LOADED : 0;
+    record->flags = flag ? SEF_RECORD_SLOTS_LOADED : 0;
     record->fieldA5C = 0.0f;
     record->value = x2_sefGroupKey;
     record->loadTag = loadTag;
@@ -3534,39 +3082,40 @@ int x2_sefCreateScheduler2(unsigned short *table, SefRecordRequest *request, con
     record->slotIndex = index;
     sefSetUnitVector(&record->vertexScale);
     memset(&record->camera, 0, sizeof(record->camera));
-    memset(&SEF_RECORD_AT(index)->special, 0, 0x10);
-    memset(&SEF_RECORD_AT(index)->alter, 0, 8);
-    memset(&SEF_RECORD_AT(index)->effectSeq, 0, 8);
-    memset(&SEF_RECORD_AT(index)->shadowSeq, 0, 8);
-    memset(&SEF_RECORD_AT(index)->wind, 0, 8);
-    sefBindHandle(&SEF_RECORD_AT(index)->effectSeq, effectSeqHandle, 7);
-    sefBindHandle(&SEF_RECORD_AT(index)->shadowSeq, shadowSeqHandle, 7);
-    sefBindHandle(&SEF_RECORD_AT(index)->alter, alterHandle, 28);
-    sefBindHandle(&SEF_RECORD_AT(index)->special.sequence, specialHandle, 2);
-    sefBindHandle(&SEF_RECORD_AT(index)->wind, windHandle, 11);
-    selected = x2_sdvSelectCamera(&x2_sefEffectRecords[index].camera, loadTag, (unsigned short *)cameraValue);
+    memset(&x2_sefEffectRecords[index].special, 0, sizeof(x2_sefEffectRecords[index].special));
+    memset(&x2_sefEffectRecords[index].alter, 0, sizeof(x2_sefEffectRecords[index].alter));
+    memset(&x2_sefEffectRecords[index].effectSeq, 0, sizeof(x2_sefEffectRecords[index].effectSeq));
+    memset(&x2_sefEffectRecords[index].shadowSeq, 0, sizeof(x2_sefEffectRecords[index].shadowSeq));
+    memset(&x2_sefEffectRecords[index].wind, 0, sizeof(x2_sefEffectRecords[index].wind));
+    sefBindHandle(&x2_sefEffectRecords[index].effectSeq, effectSeqHandle, 7);
+    sefBindHandle(&x2_sefEffectRecords[index].shadowSeq, shadowSeqHandle, 7);
+    sefBindHandle(&x2_sefEffectRecords[index].alter, alterHandle, 28);
+    sefBindHandle(&x2_sefEffectRecords[index].special.sequence, specialHandle, 2);
+    sefBindHandle(&x2_sefEffectRecords[index].wind, windHandle, 11);
+    selected = x2_sdvSelectCamera(&x2_sefEffectRecords[index].camera, loadTag, cameraValue);
     if (loadTag != 0 && cameraValue != 0 && selected == 0) {
-        ((SefEffectRecordWords *)SEF_RECORD_AT(index))->record.flags |= SEF_RECORD_PENDING;
+        x2_sefEffectRecords[index].flags |= SEF_RECORD_PENDING;
     }
-    created = SEF_RECORD_AT(index);
+    created = &x2_sefEffectRecords[index];
     sefSetUnitVector(&created->scale);
     created->gate = 1;
     created->cullRadius = 8.0f;
-    if (x2_sefInitEffectTbl((SefEffectLoadEntry *)table, index, request->block.spawn.loadFlags) == 0) {
-        ((SefEffectRecordWords *)SEF_RECORD_AT(index))->record.flags &= ~SEF_RECORD_SLOTS_LOADED;
+    if (x2_sefInitEffectTbl((SefEffectLoadEntry *)table, index, request->loadFlags) == 0) {
+        x2_sefEffectRecords[index].flags &= ~SEF_RECORD_SLOTS_LOADED;
     }
-    *(unsigned char **)&sefCurrentLoadTag = savedLoadTag;
-    x2_srsAnalyzeEftNo(request->block.kindScale.kind, &charNo, &effectType);
-    SEF_RECORD_AT(index)->effectType = effectType;
-    SEF_RECORD_AT(index)->entryId = x2_sefSearchMapperIndex(request->block.kindScale.kind);
+    sefCurrentLoadTag = savedLoadTag;
+    x2_srsAnalyzeEftNo(request->kind, &charNo, &effectType);
+    x2_sefEffectRecords[index].effectType = effectType;
+    x2_sefEffectRecords[index].entryId = x2_sefSearchMapperIndex(request->kind);
     return index;
 }
 
-int x2_sefCreateScheduler(int first, int second, const Vector4 *offset, int fourth, int fifth) {
-    return x2_sefCreateScheduler2((unsigned short *)first, (SefRecordRequest *)second, offset, fourth, 0, fifth, 1);
+int x2_sefCreateScheduler(unsigned short *table, SefRecordRequest *request, const Vector4 *offset, void *loadTag,
+                       int reuseIndex) {
+    return x2_sefCreateScheduler2(table, request, offset, loadTag, 0, reuseIndex, 1);
 }
 
-SefEffectRecord *x2_sefCreateEffect2(void *object);
+SefEffectRecord *x2_sefCreateEffect2(SefRecordRequest *request);
 
 void x2_sefSpawnRecordChildren(SefEffectRecord *record) {
     SefRecordRequest spawnRequest;
@@ -3581,26 +3130,17 @@ void x2_sefSpawnRecordChildren(SefEffectRecord *record) {
     spawnBits = record->spawnBits & 0xFFF;
     spawnKind = record->spawnBits >> 12;
     memset(&spawnRequest, 0, sizeof(spawnRequest));
-    do {
-        u64 ownerPair = *(u64 *)&record->owner;
-        u64 objectPair = *(u64 *)&record->object;
-        u64 valuesPair = *(u64 *)&record->values[1];
-        int tail;
-        do {
-            tail = record->requestTail;
-        } while (0);
-        *(u64 *)&spawnRequest.object = objectPair;
-        *(u64 *)&spawnRequest.owner = ownerPair;
-        *(u64 *)&spawnRequest.values[1] = valuesPair;
-        do {
-            spawnRequest.tail = tail;
-        } while (0);
-    } while (0);
-    do {
-        spawnRequest.block = *(SefRequestKindSpawn *)&record->ownerKey;
-    } while (0);
-    spawnRequest.block.spawn.spawnEnabled = 0;
-    spawnRequest.block.spawn.spawnBits = 0;
+    spawnRequest.object = record->object;
+    spawnRequest.values[0] = record->values[0];
+    spawnRequest.owner = record->owner;
+    spawnRequest.ownerHigh = record->ownerHigh;
+    spawnRequest.values[1] = record->values[1];
+    spawnRequest.values[2] = record->values[2];
+    spawnRequest.tail = record->requestTail;
+    sefCopyRecordBlockToRequest(&spawnRequest, record);
+    spawnRequest.spawnEnabled = 0;
+    spawnRequest.unmodeled_25 = 0;
+    spawnRequest.spawnBits = 0;
     if (spawnRequest.object == 0) {
         spawnRequest.object = spawnRequest.owner;
     }
@@ -3608,32 +3148,24 @@ void x2_sefSpawnRecordChildren(SefEffectRecord *record) {
         bit = 1;
         for (i = 0; i < 8; i++) {
             if (spawnBits & bit) {
-                spawnRequest.block.kindScale.kind = 0x136000 | (8 - i);
+                spawnRequest.kind = 0x136000 | (8 - i);
                 x2_sefCreateEffect2(&spawnRequest);
             }
             bit <<= 1;
         }
     }
     if (spawnKind < 3) {
-        spawnRequest.block.kindScale.kind = 0x136009 + spawnKind;
+        spawnRequest.kind = 0x136009 + spawnKind;
         x2_sefCreateEffect2(&spawnRequest);
     }
 }
 
-void x2_sefCopyRecordMatrix(Matrix4 *dst, Matrix4 *src) {
+/* Copies the local matrix of the actor src into dst (the unit matrix without an actor). */
+void x2_sefCopyRecordMatrix(Matrix4 *dst, XenoActor *src) {
     if (src != 0) {
-        QuadwordCopyMatrixT0(dst, src + 4);
+        QuadwordCopyMatrixT0(dst, &src->localMatrix);
     } else {
-        __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                             "lqc2 $vf2, 16(%1)\n"
-                             "lqc2 $vf3, 0(%1)\n"
-                             "sqc2 $vf0, 48(%0)\n"
-                             "sqc2 $vf1, 32(%0)\n"
-                             "sqc2 $vf2, 16(%0)\n"
-                             "sqc2 $vf3, 0(%0)\n"
-                             :
-                             : "r"(dst), "r"(x2_MMathUnitMatrix)
-                             : "memory");
+        sefCopyUnitMatrix(dst);
     }
 }
 
@@ -3641,111 +3173,93 @@ float x2_sefGetMatrixScale(const Vector4 *vector) {
     return x2_MMathCalcLength(vector);
 }
 
+/*
+ * One effect entry of sefEntryTable (0x1670 bytes in the original; offsets in the comments are the original's): the
+ * matrices and slot vectors of an actor, the offsets the entry influence gathers, and the actor. The kind functions
+ * read an entry as the kind table of a request word (matrices, vectors and vectorFlags).
+ */
 typedef struct SefEntry {
-    unsigned char unmodeled_000[0x1000];
-    Vector4 slotVectors[64];               /* +0x1000: copied out by sefCopyRecordSlotVector */
-    Vector4 slotOffsets[16];               /* +0x1400: position minus slot vector, one per reset index */
-    DoublewordVector4 weightedOffsets[16]; /* +0x1500: offset components times the weight, one per reset index */
-    signed char slotCounts[16];            /* +0x1600: counted per reset index */
-    Vector4 resetVectors[2];               /* +0x1610, +0x1620: VU0 origin written by sefRebuildEntryTable */
-    int id;                                /* +0x1630 */
-    int flags;                             /* +0x1634: cleared by sefResetEntryFlags */
+    union {
+        Matrix4 matrices[64]; /* +0x0000: the kind tables' matrix table */
+        struct {
+            Matrix4 worldMatrices[32]; /* +0x0000: sefActorMulLocalMatrix output, apply set */
+            Matrix4 localMatrices[32]; /* +0x0800: sefActorMulLocalMatrix output, apply clear */
+        };
+    };
+    union {
+        struct {
+            Vector4 slotVectors[64];               /* +0x1000: copied out by sefCopyRecordSlotVector */
+            Vector4 slotOffsets[16];               /* +0x1400: position minus slot vector, one per reset index */
+            DoublewordVector4 weightedOffsets[16]; /* +0x1500: offset components times the weight, per reset index */
+        };
+        struct {
+            unsigned char unmodeled_1000[0x200];
+            Vector4 vectors[64]; /* +0x1200: the kind tables' vector table (slotVectors[32..63], then the offsets) */
+        };
+    };
+    signed char slotCounts[16];  /* +0x1600: counted per reset index */
+    Vector4 resetVectors[2];     /* +0x1610, +0x1620: the origin written by sefRebuildEntryTable */
+    struct XenoActor *id;        /* +0x1630: the actor of the entry */
+    int flags;                   /* +0x1634: cleared by sefResetEntryFlags */
     float scale;
-    signed char slotFlags[0x20]; /* +0x163C: one flag byte per slot, bit 0 = slot set */
-    short mode;                  /* +0x165C: value 2 skips the entry; cleared as one halfword by sefRebuildEntryTable */
-    short resetHalf;             /* +0x165E: cleared by sefResetEntryFlags */
-    short resetTail;             /* +0x1660: cleared by sefRebuildEntryTable */
-    short slotFlag;              /* +0x1662: set to 1 while the slots are in use */
-    unsigned char unmodeled_1664[0x0C];
+    union {
+        struct {
+            signed char slotFlags[0x20]; /* +0x163C: one flag byte per slot, bit 0 = slot set */
+            short mode;      /* +0x165C: value 2 skips the entry; cleared as one halfword by sefRebuildEntryTable */
+            short resetHalf; /* +0x165E: cleared by sefResetEntryFlags */
+            short resetTail; /* +0x1660: cleared by sefRebuildEntryTable */
+            short slotFlag;  /* +0x1662: set to 1 while the slots are in use */
+            unsigned char unmodeled_1664[0x0C];
+        };
+        signed char vectorFlags[0x34]; /* +0x163C: the kind tables' flag bytes, from slotFlags on */
+    };
 } SefEntry;
 
-typedef struct SefRequestBuffer {
-    int argument[7]; /* +0x00: the request words p0..p6 */
-    int kind;        /* +0x1C */
-    unsigned char unmodeled_020[0x0C];
-    short mode; /* +0x2C */
-    unsigned char unmodeled_02E[0x80 - 0x2E];
-    Matrix4 matrix[8]; /* +0x80 */
-    unsigned char unmodeled_280[0x30C - 0x280];
-    int flagWord; /* +0x30C */
-    unsigned char unmodeled_310[0x314 - 0x310];
-    float fieldA5C; /* +0x314: the record's fieldA5C, copied by sefExecScheduler */
-    struct SefEntry
-        *found[7]; /* +0x318: found[0] is the lookup of p0 (zero when p7 is set), found[1..6] those of p1..p6 */
-} SefRequestBuffer;
+/* The source of the request matrix when p7 is set: the map record p0 (sefSetRecordOwnerMarked) with its kind byte,
+ * its table row pointer and its saved matrix. */
+typedef UwamonoRecord SefSpawnSource;
 
-/* The record sefLoadRequestBuffer reads its source from: a flag byte, a matrix pointer and an inline matrix. */
-typedef struct SefSpawnSource {
-    unsigned char unmodeled_000[0x02];
-    unsigned char flags; /* +0x02 */
-    unsigned char unmodeled_003[0x264 - 0x03];
-    Matrix4 *matrixPointer; /* +0x264 */
-    unsigned char unmodeled_268[0x270 - 0x268];
-    Matrix4 matrix; /* +0x270 */
-} SefSpawnSource;
-
-struct SefEntry *x2_sefFindEntryById(int id);
-int x2_sefGetKindSlotVector(Vector4 *destination, int unused, int slot, int kind);
+struct SefEntry *x2_sefFindEntryById(const void *id);
+int x2_sefGetKindSlotVector(Vector4 *destination, const void *unused, int slot, int kind);
 float x2_sefHiddenOriginHeight = -20000.0f;
 float x2_sefEntryScaleFactor = 0.100000001f;
 extern Vector4 x2_sefEntryScaleOffsetVector;
 
-/* The unit matrix copy of sefCopyRecordMatrix's null branch, written inline: rows 0..2 from MMathUnitMatrix, row 3 from
- * vf0. */
-static inline void sefCopyUnitMatrix(Matrix4 *dst) {
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(dst), "r"(x2_MMathUnitMatrix)
-                         : "memory");
-}
-
-/* The request buffer, reached through its global at each use (the original rebuilds the address of sefRequestBuffer per
- * statement after each call, so no request pointer is held across the calls). */
-static inline SefRequestBuffer *sefRequestView(void) {
-    return (SefRequestBuffer *)sefRequestBuffer;
-}
-
-void x2_sefLoadRequestBuffer(int p0, int p1, int p2, int p3, int p4, int p5, int p6, int p7) {
+void x2_sefLoadRequestBuffer(void *p0, void *p1, void *p2, void *p3, void *p4, void *p5, void *p6, int p7) {
     SefSpawnSource *source;
     Matrix4 *slots;
     Vector4 localB;
     Vector4 localA;
+    SefRequestBuffer *request = &sefRequestBuffer;
 
-    sefRequestView()->argument[0] = p0;
-    sefRequestView()->argument[1] = p1;
-    sefRequestView()->argument[2] = p2;
-    sefRequestView()->argument[3] = p3;
-    sefRequestView()->argument[4] = p4;
-    sefRequestView()->argument[5] = p5;
-    sefRequestView()->argument[6] = p6;
-    sefRequestView()->found[0] = p7 == 0 ? x2_sefFindEntryById(p0) : 0;
-    sefRequestView()->found[1] = x2_sefFindEntryById(p1);
-    sefRequestView()->found[2] = x2_sefFindEntryById(p2);
-    sefRequestView()->found[3] = x2_sefFindEntryById(p3);
-    sefRequestView()->found[4] = x2_sefFindEntryById(p4);
-    sefRequestView()->found[5] = x2_sefFindEntryById(p5);
-    sefRequestView()->found[6] = x2_sefFindEntryById(p6);
+    request->argument[0] = p0;
+    request->argument[1] = p1;
+    request->argument[2] = p2;
+    request->argument[3] = p3;
+    request->argument[4] = p4;
+    request->argument[5] = p5;
+    request->argument[6] = p6;
+    request->found[0] = p7 == 0 ? x2_sefFindEntryById(p0) : 0;
+    request->found[1] = x2_sefFindEntryById(p1);
+    request->found[2] = x2_sefFindEntryById(p2);
+    request->found[3] = x2_sefFindEntryById(p3);
+    request->found[4] = x2_sefFindEntryById(p4);
+    request->found[5] = x2_sefFindEntryById(p5);
+    request->found[6] = x2_sefFindEntryById(p6);
 
     if (p0 != 0) {
         if (p7 != 0) {
             source = (SefSpawnSource *)p0;
-            if (source->flags == 0) {
-                sefCopyUnitMatrix(sefRequestView()->matrix);
-                sefRequestView()->matrix[0][3][1] = x2_sefHiddenOriginHeight;
-            } else if (source->matrixPointer != 0) {
-                QuadwordCopyMatrixT0(sefRequestView()->matrix, source->matrixPointer);
+            if (source->kind == 0) {
+                sefCopyUnitMatrix(request->matrix);
+                request->matrix[0][3][1] = x2_sefHiddenOriginHeight;
+            } else if (source->transform != 0) {
+                QuadwordCopyMatrixT0(request->matrix, source->transform);
             } else {
-                QuadwordCopyMatrixT0(sefRequestView()->matrix, &source->matrix);
+                QuadwordCopyMatrixT0(request->matrix, &source->savedMatrix);
             }
         } else {
-            SefRequestBuffer *request = sefRequestView();
-            x2_sefCopyRecordMatrix(request->matrix, (Matrix4 *)p0);
+            x2_sefCopyRecordMatrix(request->matrix, (XenoActor *)p0);
             if (request->flagWord != 0 && request->found[0] != 0) {
                 if ((request->found[0]->slotFlags[0] & 1) != 0 && request->matrix[0][0][0] == 1.0f &&
                     request->matrix[0][1][1] == 1.0f && request->matrix[0][2][2] == 1.0f &&
@@ -3756,18 +3270,17 @@ void x2_sefLoadRequestBuffer(int p0, int p1, int p2, int p3, int p4, int p5, int
             }
         }
     } else {
-        sefCopyUnitMatrix(sefRequestView()->matrix);
+        sefCopyUnitMatrix(request->matrix);
     }
 
-    slots = (Matrix4 *)((unsigned char *)sefRequestBuffer + 0x100);
-    x2_sefCopyRecordMatrix(slots, (Matrix4 *)p2);
-    x2_sefCopyRecordMatrix(slots - 1, (Matrix4 *)p1);
-    x2_sefCopyRecordMatrix(slots + 1, (Matrix4 *)p3);
-    x2_sefCopyRecordMatrix(slots + 2, (Matrix4 *)p4);
-    x2_sefCopyRecordMatrix(slots + 3, (Matrix4 *)p5);
-    x2_sefCopyRecordMatrix(slots + 4, (Matrix4 *)p6);
+    slots = &request->matrix[2];
+    x2_sefCopyRecordMatrix(slots, (XenoActor *)p2);
+    x2_sefCopyRecordMatrix(slots - 1, (XenoActor *)p1);
+    x2_sefCopyRecordMatrix(slots + 1, (XenoActor *)p3);
+    x2_sefCopyRecordMatrix(slots + 2, (XenoActor *)p4);
+    x2_sefCopyRecordMatrix(slots + 3, (XenoActor *)p5);
+    x2_sefCopyRecordMatrix(slots + 4, (XenoActor *)p6);
 
-    slots = (Matrix4 *)((unsigned char *)sefRequestBuffer + 0x100);
     if (p0 != 0) {
         x2_sefGetKindSlotVector(&localA, p0, 1, 1);
         x2_sefGetKindSlotVector(&localB, p2, 1, 0);
@@ -3828,16 +3341,7 @@ void x2_sefMatchEffectEntries(SefEffectRecord *records) {
 
 #include "main/sef_light_set.h"
 #include "main/srs_file.h"
-
-typedef struct SefRecordOwnerScale {
-    unsigned char unmodeled_000[0x14];
-    float scale; /* +0x14 */
-} SefRecordOwnerScale;
-
-/* The current-record globals written as one-member objects: sefExecScheduler stores them through these views. */
-typedef struct SefRecordView {
-    SefEffectRecord *record;
-} SefRecordView;
+#include "x2_battle_report.h"
 
 typedef struct SefEntryTable {
     SefEntry entries[24];
@@ -3859,16 +3363,9 @@ void x2_sefUpdateEffectSlots(void);
 void x2_sefRefreshEntryRows(void);
 void x2_sefGetGroupCenter(float *center, int owner, unsigned short key);
 
-/* destination.xyz = minuend.xyz - subtrahend.xyz and destination.w = minuend.w; the destination vector is the
- * statement's memory operand. */
+/* destination.xyz = minuend.xyz - subtrahend.xyz and destination.w = minuend.w. */
 static inline void sefStoreVectorDifferenceXYZ(Vector4 *destination, const float *minuend, const float *subtrahend) {
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "lqc2 vf2, 0(%3)\n"
-                         "vsub.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%1)\n"
-                         : "+m"(*destination)
-                         : "r"(destination), "r"(minuend), "r"(subtrahend)
-                         : "memory");
+    *destination = zgs_vec_sub_xyz(zgs_vec_load(minuend), zgs_vec_load(subtrahend));
 }
 
 /* One effect frame for every record (or only for `only` when it is given): updates the camera pair, then steps each
@@ -3887,8 +3384,7 @@ int x2_sefExecScheduler(SefEffectRecord *only) {
     int time;
     SefRequestBuffer *request;
     int ownerKey;
-    int loadTag;
-    int object;
+    void *loadTag;
     int k;
 
     x2_sefLineFlag4000Count = 0;
@@ -3935,10 +3431,9 @@ int x2_sefExecScheduler(SefEffectRecord *only) {
             ownerKey = record->ownerKey;
             loadTag = record->loadTag;
             x2_sefPointTimeScale = record->coord_b * x2_sefTimeScale;
-            /* The three global stores keep their one-member view casts: plain stores change the code. */
-            ((SefWordView *)&x2_sefActiveOwnerKey)->value = ownerKey;
-            ((SefWordView *)&sefCurrentLoadTag)->value = loadTag;
-            ((SefRecordView *)&x2_sefCurrentRecord)->record = record;
+            x2_sefActiveOwnerKey = ownerKey;
+            sefCurrentLoadTag = loadTag;
+            x2_sefCurrentRecord = record;
             record->coord_a += x2_sefPointTimeScale;
             if ((int)record->coord_a >= 0x3FF) {
                 record->coord_a = 1020.0f;
@@ -3949,24 +3444,30 @@ int x2_sefExecScheduler(SefEffectRecord *only) {
             }
             record->coord_a = time * 0.001;
             frame = time / 1000;
-            *(SefRequestKindSpawn *)&((SefRequestBuffer *)sefRequestBuffer)->kind =
-                *(SefRequestKindSpawn *)&record->ownerKey;
-            object = (int)record->object;
-            request = (SefRequestBuffer *)sefRequestBuffer;
-            ((SefLineRequest *)request)->flags = record->flags;
+            request = &sefRequestBuffer;
+            /* the key, the time scale and the spawn block of the record */
+            request->kind = record->ownerKey;
+            request->scale = record->coord_b;
+            request->spawnEnabled = record->spawnEnabled;
+            request->unmodeled_025 = record->unmodeled_07d;
+            request->spawnBits = record->spawnBits;
+            memcpy(request->unmodeled_028, record->unmodeled_080, sizeof(request->unmodeled_028));
+            request->loadFlags = record->loadFlags;
+            request->flags = record->flags;
             request->kind = record->ownerKey;
             request->flagWord = running;
             request->mode = (signed char)record->requestMode;
             request->fieldA5C = record->fieldA5C;
-            x2_sefLoadRequestBuffer((int)*(SefRecordOwnerScale **)&record->owner, (int)record->ownerHigh, object,
-                                 record->values[0], record->values[1], record->values[2], record->requestTail,
+            x2_sefLoadRequestBuffer(record->owner, record->ownerHigh, record->object, record->values[0],
+                                 record->values[1], record->values[2], record->requestTail,
                                  record->flags & SEF_RECORD_SKIP_REGISTER);
             x2_sefPointMotion.floorBase = 0.0f;
             if (((x2_sefActiveOwnerKey >> 28) & 3) == 1 && record->owner != 0) {
-                x2_sefPointMotion.floorBase = ((SefRecordOwnerScale *)record->owner)->scale;
+                /* the height of the owner (an actor or a map record: both keep their position at the start) */
+                x2_sefPointMotion.floorBase = ((XenoActor *)record->owner)->position.y;
             }
             x2_sefGetGroupCenter((float *)&x2_sefEntryTable.origin, x2_sefActiveOwnerKey, record->value);
-            ((Vector4 *)record)->w = 1.0f;
+            record->position.w = 1.0f;
             if (x2_sefCalcRotTransSMatrix(&record->rotation, &record->position, &record->scale, 0)) {
                 record->flags |= 0x1000000;
             } else {
@@ -3974,18 +3475,18 @@ int x2_sefExecScheduler(SefEffectRecord *only) {
             }
             if (!running && (record->flags & SEF_RECORD_PENDING) && frame >= 3) {
                 record->flags &= ~SEF_RECORD_PENDING;
-                x2_sefOrEntryFlags((int)*(SefEntry **)sefRequestBuffer, 0x1000);
+                x2_sefOrEntryFlags(sefRequestBuffer.argument[0], 0x1000);
             }
             for (k = 0; k < 32; k++) {
-                if (x2_sefExecEffectData((SefEffectSlot *)&x2_sefEffectRecords[i].entries[k], frame, &hit) != 0) {
+                if (x2_sefExecEffectData(&x2_sefEffectRecords[i].entries[k], frame, &hit) != 0) {
                     alive++;
                 }
             }
             if (!(x2_sefEffectRecords[i].flags & 0x40) &&
-                (!(x2_sefEffectRecords[i].flags & 0x200) || x2_sefCameraOwnerRecord == (int)&x2_sefEffectRecords[i])) {
+                (!(x2_sefEffectRecords[i].flags & 0x200) || x2_sefCameraOwnerRecord == &x2_sefEffectRecords[i])) {
                 if (x2_sdvScheduleCamera(&x2_sefEffectRecords[i].camera, frame) != 0) {
                     if (!(x2_sefEffectRecords[i].flags & 0x200)) {
-                        x2_sefCameraOwnerRecord = (int)&x2_sefEffectRecords[i];
+                        x2_sefCameraOwnerRecord = &x2_sefEffectRecords[i];
                         x2_sefEffectRecords[i].flags |= 0x200;
                     }
                 }
@@ -4007,14 +3508,14 @@ int x2_sefExecScheduler(SefEffectRecord *only) {
                 }
                 if (x2_sefEffectRecords[i].linkValue >= 0 || (x2_sefEffectRecords[i].flags & 0x20)) {
                     for (k = 0; k < 32; k++) {
-                        x2_sefDestroyEffectData((EffectData *)&x2_sefEffectRecords[i].entries[k]);
+                        x2_sefDestroyEffectData(&x2_sefEffectRecords[i].entries[k]);
                     }
                     x2_sefEffectRecords[i].coord_a = x2_sefEffectRecords[i].linkValue;
-                    x2_sefInitEffectTbl((SefEffectLoadEntry *)x2_sefEffectRecords[i].inUse, i, x2_sefEffectRecords[i].loadFlags);
+                    x2_sefInitEffectTbl(x2_sefEffectRecords[i].inUse, i, x2_sefEffectRecords[i].loadFlags);
                     i--;
                 } else {
                     if (running) {
-                        x2_uwamonoReleaseOwnedRecords((SefOwner *)record);
+                        x2_uwamonoReleaseOwnedRecords(record);
                     }
                     x2_sefFreeScheduler(i);
                 }
@@ -4042,7 +3543,7 @@ int x2_sefIsDeadSchduler(int index) {
 static int sefHandleTable[34];
 
 void x2_sefClearHandleTable(void) {
-    memset(sefHandleTable, 0, 0x80);
+    memset(sefHandleTable, 0, 32 * sizeof(sefHandleTable[0]));
 }
 
 void x2_sefAddHandle(int handle) {
@@ -4086,7 +3587,7 @@ void x2_sefRemoveHandle(int handle) {
 SefEntryTable x2_sefEntryTable = {0};
 /* Registers an actor handle in the first free entry: clears the entry's mode and tail, stores the flag and
  * takes the entry scale from half the actor's local height, clamped to [0.25, 4.0]. */
-void x2_sefRegisterEntry(int handle, int mode) {
+void x2_sefRegisterEntry(void *handle, int mode) {
     int index;
     Vector4 output;
 
@@ -4105,7 +3606,7 @@ void x2_sefRegisterEntry(int handle, int mode) {
     x2_sefEntryTable.entryCount = index + 1;
     x2_sefEntryTable.entries[index].id = handle;
     x2_sefEntryTable.entries[index].mode = mode;
-    if (x2_sefActorMulLocalVector((XenoActor *)handle, 0, &output, 0) != 0) {
+    if (x2_sefActorMulLocalVector(handle, 0, &output, 0) != 0) {
         x2_sefEntryTable.entries[index].scale = output.y * 0.5f;
     }
     if (4.0f < x2_sefEntryTable.entries[index].scale) {
@@ -4123,7 +3624,7 @@ void x2_sefRegisterListEntries(void) {
     BattleUnit *entry;
     int count;
     int index;
-    int handle;
+    XenoActor *handle;
 
     if (x2__sefBattleMode != 0) {
         count = x2_unitTblGet(UNIT_SIDE_ALL, &entries);
@@ -4133,7 +3634,7 @@ void x2_sefRegisterListEntries(void) {
                 entry = entries[index];
                 index++;
                 if (entry != 0) {
-                    handle = (int)entry->unit;
+                    handle = entry->unit;
                     if (handle != 0) {
                         x2_sefRegisterEntry(handle, 1);
                     }
@@ -4143,12 +3644,12 @@ void x2_sefRegisterListEntries(void) {
     }
 }
 
-/* sqc2 of the VU0 origin (0, 0, 0, 1) into one vector; the store is the asm's memory output. */
-static inline void sefSetOrigin(AlignedVector4 *vector) {
-    __asm__ __volatile__("sqc2 vf0, 0(%1)\n" : "=m"(*vector) : "r"(vector) : "memory");
+/* Stores the origin (0, 0, 0, 1) into one vector. */
+static inline void sefSetOrigin(Vector4 *vector) {
+    *vector = sefOrigin();
 }
 
-/* Resets the 24 entries of sefEntryTable (their last two slot vectors take the VU0 origin), clears the table's count,
+/* Resets the 24 entries of sefEntryTable (their two reset vectors take the origin), clears the table's count,
  * then hands the owner, object, high owner word and values of every live effect record to sefRegisterEntry and
  * registers the list. */
 void x2_sefRebuildEntryTable(void) {
@@ -4173,10 +3674,10 @@ void x2_sefRebuildEntryTable(void) {
                 x2_sefRegisterEntry(record->owner, 1);
             }
             if (record->object != 0) {
-                x2_sefRegisterEntry((int)record->object, 0);
+                x2_sefRegisterEntry(record->object, 0);
             }
             if (record->ownerHigh != 0) {
-                x2_sefRegisterEntry((int)record->ownerHigh, 1);
+                x2_sefRegisterEntry(record->ownerHigh, 1);
             }
             if (record->values[0] != 0) {
                 x2_sefRegisterEntry(record->values[0], 2);
@@ -4195,7 +3696,7 @@ void x2_sefRebuildEntryTable(void) {
     x2_sefRegisterListEntries();
 }
 
-void x2_sefOrEntryFlags(int key, int flags) {
+void x2_sefOrEntryFlags(const void *key, int flags) {
     SefEntry *entry;
     int i;
 
@@ -4210,9 +3711,6 @@ void x2_sefOrEntryFlags(int key, int flags) {
         x2_sefEntryTable.entries[0].flags |= flags;
         return;
     }
-    /* Goto loop kept: gcc 2.96 leaves a goto-built loop without loop notes (no strength reduction); a do/while or
-       for loop here (from 0 or from 1 after the entries[0] test) is strength-reduced / reloads differently and the
-       object differs (re-tried in pass 3: the loop bound is reloaded from sefEntryTable every iteration). */
 next:
     i++;
 check:
@@ -4226,7 +3724,7 @@ check:
     entry->flags |= flags;
 }
 
-void x2_sefClearEntryFlags(int key, int flags) {
+void x2_sefClearEntryFlags(const void *key, int flags) {
     SefEntry *entry;
     int i;
 
@@ -4239,7 +3737,7 @@ void x2_sefClearEntryFlags(int key, int flags) {
         return;
     }
     if (entry->id != key) {
-        goto loop; /* enters the loop mid-body: no loop notes, as in the original (see sefOrEntryFlags) */
+        goto loop; /* enters the loop mid-body */
         do {
             entry = 0;
         loop:
@@ -4265,7 +3763,7 @@ int x2_sefGetEntryFlags(struct XenoActor *actor) {
         if (table->entryCount > 0) {
             do {
                 entry = &table->entries[i];
-                if (entry->id == (int)actor) {
+                if (entry->id == actor) {
                     return entry->flags;
                 }
                 i++;
@@ -4356,32 +3854,9 @@ static inline int sefVectorXyzIsZero(const Vector4 *vector) {
     return (*(int *)&vector->z | *(u64 *)vector) == 0;
 }
 
-/* The effect entry as sefUpdateEntryTransforms fills it: the slot vectors are float[4] lanes there. */
-typedef struct SefEntryLanes {
-    Matrix4 worldMatrices[32]; /* +0x000: sefActorMulLocalMatrix output, apply set */
-    Matrix4 localMatrices[32]; /* +0x800: sefActorMulLocalMatrix output, apply clear */
-    float slotVectors[64][4];  /* +0x1000: copied out by sefCopyRecordSlotVector; float[4] lanes like sceVu0FVECTOR */
-    Vector4 slotOffsets[16];   /* +0x1400: position minus slot vector, one per reset index */
-    DoublewordVector4 weightedOffsets[16]; /* +0x1500: offset components times the weight, one per reset index */
-    signed char slotCounts[16];            /* +0x1600: counted per reset index */
-    unsigned char unmodeled_1610[0x20];
-    int id;    /* +0x1630 */
-    int flags; /* +0x1634: cleared by sefResetEntryFlags */
-    float scale;
-    signed char slotFlags[0x20]; /* +0x163C: one flag byte per slot, bit 0 = slot set */
-    short mode;                  /* +0x165C: value 2 skips the entry; cleared as one halfword by sefRebuildEntryTable */
-    short resetHalf;             /* +0x165E: cleared by sefResetEntryFlags */
-    short resetTail;             /* +0x1660: cleared by sefRebuildEntryTable */
-    short slotFlag;              /* +0x1662: set to 1 while the slots are in use */
-    unsigned char unmodeled_1664[0x0C];
-} SefEntryLanes;
-
-/* Copies one quadword through t0; the two outputs tell the compiler the whole destination vector is written. */
+/* Copies one vector. */
 static inline void sefCopyEntryVector(Vector4 *destination, const Vector4 *source) {
-    __asm__ __volatile__("lq $8, 0(%3)\nsq $8, 0(%2)\n"
-                         : "=m"(*destination), "=m"(destination->w)
-                         : "r"(destination), "r"(source)
-                         : "$8", "memory");
+    *destination = *source;
 }
 
 /* Refreshes every entry of sefEntryTable from its actor: 32 matrices and 32 vectors through the actor's
@@ -4389,35 +3864,35 @@ static inline void sefCopyEntryVector(Vector4 *destination, const Vector4 *sourc
 void x2_sefUpdateEntryTransforms(void) {
     int j;
     int i;
-    SefEntryLanes *entry;
+    SefEntry *entry;
     TiMRPackage *channel;
     const Vector4 *fallbackTable;
     Vector4 unit; /* never read: only w is set, as the original keeps it in the frame */
 
     unit.w = 1.0f;
     for (i = 0; i < x2_sefEntryTable.entryCount; i++) {
-        entry = (SefEntryLanes *)(x2_sefEntryTable.entries + i);
+        entry = &x2_sefEntryTable.entries[i];
         if (entry->id != 0) {
-            channel = XenoActorMotionPack((XenoActor *)entry->id);
-            memset(entry->slotFlags, 0, 32);
+            channel = XenoActorMotionPack(entry->id);
+            memset(entry->slotFlags, 0, sizeof(entry->slotFlags));
             if (channel->nodeTable != 0 && channel->nodeTable->count != 0) {
                 for (j = 0; j < 32; j++) {
-                    x2_sefActorMulLocalMatrix((XenoActor *)entry->id, j, entry->worldMatrices[j], 1);
-                    x2_sefActorMulLocalMatrix((XenoActor *)entry->id, j, entry->localMatrices[j], 0);
-                    if (x2_sefActorMulLocalVector((XenoActor *)entry->id, j, entry->slotVectors[j], 1)) {
+                    x2_sefActorMulLocalMatrix(entry->id, j, entry->worldMatrices[j], 1);
+                    x2_sefActorMulLocalMatrix(entry->id, j, entry->localMatrices[j], 0);
+                    if (x2_sefActorMulLocalVector(entry->id, j, &entry->slotVectors[j], 1)) {
                         entry->slotFlags[j] = 1;
-                        if (sefVectorXyzIsZero((Vector4 *)entry->slotVectors[j]) != 0) {
-                            entry->slotVectors[j][1] = -10000.0f;
+                        if (sefVectorXyzIsZero(&entry->slotVectors[j]) != 0) {
+                            entry->slotVectors[j].y = -10000.0f;
                         }
                     }
-                    x2_sefActorMulLocalVector((XenoActor *)entry->id, j, entry->slotVectors[32 + j], 0);
+                    x2_sefActorMulLocalVector(entry->id, j, &entry->slotVectors[32 + j], 0);
                 }
             } else {
                 if (x2_sefFallbackVectorFlag != 0) {
                     fallbackTable = (i & 1) ? x2_sefFallbackVectorsOdd : x2_sefFallbackVectorsEven;
                     for (j = 0; j < 16; j++) {
                         sefCopyEntryVector((Vector4 *)entry->worldMatrices[j][3], &fallbackTable[j]);
-                        sefCopyEntryVector((Vector4 *)entry->slotVectors[j], &fallbackTable[j]);
+                        sefCopyEntryVector(&entry->slotVectors[j], &fallbackTable[j]);
                     }
                 }
             }
@@ -4425,7 +3900,7 @@ void x2_sefUpdateEntryTransforms(void) {
     }
 }
 
-SefEntry *x2_sefFindEntryById(int id) {
+SefEntry *x2_sefFindEntryById(const void *id) {
     SefEntryTable *table;
     SefEntry *entry;
     int i;
@@ -4445,9 +3920,9 @@ SefEntry *x2_sefFindEntryById(int id) {
 /* Kind of the request that scales the entry (sefGetEntryScale answers 4.0 for mode 3, else 1.0). */
 #define SEF_REQUEST_KIND_SCALE 0x140008
 
-float x2_sefGetEntryScale(int id) {
+float x2_sefGetEntryScale(const void *id) {
     SefEntry *entry = x2_sefFindEntryById(id);
-    SefRequestBuffer *request = (SefRequestBuffer *)sefRequestBuffer;
+    SefRequestBuffer *request = &sefRequestBuffer;
 
     if (request->kind == SEF_REQUEST_KIND_SCALE) {
         return request->mode == 3 ? 4.0f : 1.0f;
@@ -4482,9 +3957,9 @@ void x2_sefInitWorkTables(void) {
     x2_sefInitScheduler();
     x2_sefClearLineDataRecords();
     memset(&sefSlotTable, 0, sizeof(sefSlotTable));
-    memset(sefRequestBuffer, 0, 0x340);
-    memset(x2_sefGroupTable, 0, 0x100);
-    memset(sefEntryCounts, 0, 0x488);
+    memset(&sefRequestBuffer, 0, sizeof(sefRequestBuffer));
+    memset(x2_sefGroupTable, 0, sizeof(x2_sefGroupTable));
+    memset(sefEntryCounts, 0, SEF_ENTRY_COUNTS_COUNT * sizeof(SefEntryCounts));
     x2_sdvInitAmbient();
     x2_sefResetResourceTable();
     x2_sefClearHandleTable();
@@ -4495,6 +3970,9 @@ void x2_sefInitWorkTables(void) {
  * gate of the draw passes below) and the time scale sefTimeScale = 1.0f. */
 extern s16 x2_sefInitialized;
 extern int x2_sefGateOwnerZeroFlag;
+
+void x2_sefResetBuffers(void);
+void x2_svInitImageMapper(void);
 
 void x2_sefStartSystem(void) {
     x2_sefResetBuffers();
@@ -4526,6 +4004,10 @@ void x2_sefInitEffect(void) {
     x2_sefNoiseInit();
 }
 
+#define SEF_START_POOL_BYTES ((sizeof(SefPtPool) + 0x1F) & ~(size_t)0x1F)
+#define SEF_START_LINE_BYTES (SEF_LINE_DATA_POOL_COUNT * sizeof(SefLocalData))
+#define SEF_START_RECORD_BYTES (64 * sizeof(SefEffectRecord))
+
 int x2_sefStartWithMemory(unsigned char *block) {
     unsigned char *pool;
 
@@ -4536,15 +4018,17 @@ int x2_sefStartWithMemory(unsigned char *block) {
     x2_smInitilize(x2_sefDefaultMemoryBlock, 0x152800);
     x2_sresInitMemoryRes();
     x2_sefStartSystem();
-    x2_sefPtAllocatorState = (SefSlot *)block;
-    x2_sefMemClear(block, 0xBD120);
-    pool = block + 0xBD120;
+    /* The block holds the point pool (its size rounded up to 32 bytes), the 192 line records and the 64 effect records;
+     * the size returned is 0x80 bytes more than the three, as in the original. */
+    x2_sefPtAllocatorState = (SefPtPool *)block;
+    x2_sefMemClear(block, SEF_START_POOL_BYTES);
+    pool = block + SEF_START_POOL_BYTES;
     x2_sefLineDataRecords = (SefLocalData *)pool;
-    x2_sefMemClear(pool, 0x68400);
-    pool = block + 0x125520;
+    x2_sefMemClear(pool, SEF_START_LINE_BYTES);
+    pool = block + SEF_START_POOL_BYTES + SEF_START_LINE_BYTES;
     x2_sefEffectRecords = (SefEffectRecord *)pool;
-    x2_sefMemClear(pool, 0x29C00);
-    return 0x14F1A0;
+    x2_sefMemClear(pool, SEF_START_RECORD_BYTES);
+    return SEF_START_POOL_BYTES + SEF_START_LINE_BYTES + SEF_START_RECORD_BYTES + 0x80;
 }
 
 /* Second start variant: sets the mode flag _sefBattleMode = 1, then the reset of sefDestroyEffect and the subsystem
@@ -4639,12 +4123,10 @@ void x2_sefSetupEffect(void) {
 }
 
 /* Reset: sefSetLoadQue(0, 0), then sefKillEffect(-1) frees every record. The memsets clear sefSlotTable,
- * sefRequestBuffer, sefEntryTable (0x21AA0 bytes) and sefEntryCounts; then the VU0 copy of MMathUnitMatrix into
- * sefCameraState.previous runs: rows 0..2 move through vf3, vf2, vf1 and row 3 is stored from vf0. The second pass
- * repeats the copy into sefCameraState.current, and sefCameraState.valid is cleared. */
+ * sefRequestBuffer, sefEntryTable and sefEntryCounts; then the unit matrix (rows 0..2 of MMathUnitMatrix, row 3 the
+ * origin) is copied into sefCameraState.previous and sefCameraState.current, and sefCameraState.valid is cleared. */
 void x2_sefDestroyEffect(void) {
     Matrix4 *matrixDst;
-    const Matrix4 *matrixSrc;
 
     x2_sefSetLoadQue(0, 0);
     x2_sefKillEffect(-1);
@@ -4652,42 +4134,22 @@ void x2_sefDestroyEffect(void) {
     x2_sdvClearSpecialWork();
     x2_sresFreeReloaderMemory();
     memset(&sefSlotTable, 0, sizeof(sefSlotTable));
-    memset(sefRequestBuffer, 0, 0x340);
-    memset(&x2_sefEntryTable, 0, 0x21AA0);
-    memset(sefEntryCounts, 0, 0x488);
+    memset(&sefRequestBuffer, 0, sizeof(sefRequestBuffer));
+    memset(&x2_sefEntryTable, 0, sizeof(x2_sefEntryTable));
+    memset(sefEntryCounts, 0, SEF_ENTRY_COUNTS_COUNT * sizeof(SefEntryCounts));
     x2_sdvDestroyAlters();
     x2_sdvResetSpecialWork();
     x2_tiWindResetSlots();
     matrixDst = &x2_sefCameraState.previous;
-    matrixSrc = &x2_MMathUnitMatrix;
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(matrixDst), "r"(matrixSrc)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(&x2_sefCameraState.current), "r"(matrixSrc)
-                         : "memory");
+    sefCopyUnitMatrix(matrixDst);
+    sefCopyUnitMatrix(&x2_sefCameraState.current);
     x2_sefCameraState.valid = 0;
 }
 
 /* The same reset as sefDestroyEffect, with sefResetAll where sresFreeReloaderMemory and tiWindResetSlots would run: the
- * VU0 copy of MMathUnitMatrix into sefCameraState.previous and .current is the same two passes. */
+ * copy of MMathUnitMatrix into sefCameraState.previous and .current is the same. */
 void x2_sefDestroyEffectCf(void) {
     Matrix4 *matrixDst;
-    const Matrix4 *matrixSrc;
 
     x2_sefSetLoadQue(0, 0);
     x2_sefKillEffect(-1);
@@ -4695,33 +4157,14 @@ void x2_sefDestroyEffectCf(void) {
     x2_sefResetAll();
     x2_sdvClearSpecialWork();
     memset(&sefSlotTable, 0, sizeof(sefSlotTable));
-    memset(sefRequestBuffer, 0, 0x340);
-    memset(&x2_sefEntryTable, 0, 0x21AA0);
-    memset(sefEntryCounts, 0, 0x488);
+    memset(&sefRequestBuffer, 0, sizeof(sefRequestBuffer));
+    memset(&x2_sefEntryTable, 0, sizeof(x2_sefEntryTable));
+    memset(sefEntryCounts, 0, SEF_ENTRY_COUNTS_COUNT * sizeof(SefEntryCounts));
     x2_sdvDestroyAlters();
     x2_sdvResetSpecialWork();
     matrixDst = &x2_sefCameraState.previous;
-    matrixSrc = &x2_MMathUnitMatrix;
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(matrixDst), "r"(matrixSrc)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(&x2_sefCameraState.current), "r"(matrixSrc)
-                         : "memory");
+    sefCopyUnitMatrix(matrixDst);
+    sefCopyUnitMatrix(&x2_sefCameraState.current);
     x2_sefCameraState.valid = 0;
 }
 
@@ -4750,7 +4193,7 @@ extern s16 x2__seSignal;
 /* One step of the effect update. sefExecEffect calls it when sefFlagTest(1) returns 0, and sefExecEffectSteps calls
  * it per step for id 0. Clears sefEntryCounts first and _hitFlag, _hitSignal and _seSignal last. */
 void x2_sefExecStep(void) {
-    memset(sefEntryCounts, 0, 0x488);
+    memset(sefEntryCounts, 0, SEF_ENTRY_COUNTS_COUNT * sizeof(SefEntryCounts));
     x2_sefAdvanceGroupKey();
     x2_sdvExecAlters();
     x2_sefRunEmitters(0);
@@ -4760,29 +4203,32 @@ void x2_sefExecStep(void) {
     x2__seSignal = 0;
 }
 
-/* The render callback slots of sRender: sefDrawEffect2D at +0x30 and sefDrawEffect3DCallback at +0x40, installed by
- * sefSetRenderHooks. */
+/* The render callback slots of sRender that the effect draw passes take: final packet slot 3 (sefDrawEffect2D) and slot
+ * 7 (sefDrawEffect3DCallback), installed by sefSetRenderHooks. The slots are called with the frame packet, which the
+ * draw passes do not read. */
+#define SEF_RENDER_SLOT_2D 3
+#define SEF_RENDER_SLOT_3D 7
 
-typedef struct SefRenderHooks {
-    unsigned char unmodeled_00[0x30];
-    void (*draw2D)(void); /* +0x30 */
-    unsigned char unmodeled_34[0x0C];
-    void (*draw3D)(void); /* +0x40 */
-} SefRenderHooks;
-
-extern SefRenderHooks x2_sRender;
 void x2_sefDrawEffect2D(void);
 void x2_sefDrawEffect3DCallback(void);
+
+static void sefDrawEffect2DSlot(XglPacket *packet) {
+    x2_sefDrawEffect2D();
+}
+
+static void sefDrawEffect3DSlot(XglPacket *packet) {
+    x2_sefDrawEffect3DCallback();
+}
 
 /* Both arms of the test install the same 2D hook; the original keeps the counter and gate reads that decide between
  * them. */
 void x2_sefSetRenderHooks(void) {
     if (x2_sefLineFlag4000Count != 0 || x2__sefBattleMode != 0) {
-        x2_sRender.draw2D = x2_sefDrawEffect2D;
+        x2_sRender.final_packet_callback[SEF_RENDER_SLOT_2D] = sefDrawEffect2DSlot;
     } else {
-        x2_sRender.draw2D = x2_sefDrawEffect2D;
+        x2_sRender.final_packet_callback[SEF_RENDER_SLOT_2D] = sefDrawEffect2DSlot;
     }
-    x2_sRender.draw3D = x2_sefDrawEffect3DCallback;
+    x2_sRender.final_packet_callback[SEF_RENDER_SLOT_3D] = sefDrawEffect3DSlot;
 }
 
 void x2_sefExecEffect(void) {
@@ -4799,7 +4245,8 @@ void x2_sefExecEffect(void) {
             x2_sefSetFogOverride(0, 0);
         }
     }
-    if (x2_sefFlagTest(1) == 0) {
+    /* PORT: a draw run (x2_StepDrawRun) sets the fog and the hooks of the draw and runs no step. */
+    if (x2_sefFlagTest(1) == 0 && !x2_StepDrawRun) {
         x2_sefExecStep();
     }
     x2_sefSetRenderHooks();
@@ -4828,7 +4275,7 @@ void x2_sefExecEffectSteps(SefEffectRecord *effectRecord, float frames, float st
             x2_sefRunEmitters(0);
         }
     } else {
-        memset(sefEntryCounts, 0, 0x488);
+        memset(sefEntryCounts, 0, SEF_ENTRY_COUNTS_COUNT * sizeof(SefEntryCounts));
         if (effectRecord->cellSlot == 0) {
             elapsed = 0.0f;
             while (elapsed < frames) {
@@ -4859,6 +4306,272 @@ void x2_sefFinishDrawPass(int value) {
     x2_xglPacketInitVuStateArg(value);
 }
 
+/*
+ * PORT: what the pictures between two logic frames show of the effects.
+ *
+ * The effects keep the original's logic: their scripts, emissions, tracks, ages and deletions run once per logic
+ * frame (sefExecStep), and their draw passes run in the render step of every picture. A picture at the part r below
+ * 1 of a logic frame (x2_StepShown) shows the places and the sizes on their way from the values of the logic frame
+ * before to the logic frame's: the place, the scale and the part offset of every point of the lines with the place
+ * of its matrix, the place and the scale of the effect records, and in sdv.c the place and the size of the particles
+ * of the resource slots, the place, scale and matrix place of the slots and the ends of the trails. Colours, alpha,
+ * turns and images keep the logic frame's values.
+ *
+ * The first draw pass of each logic frame keeps the values as the logic frame left them, and the values that the
+ * same record kept in the logic frame before become its start (x2_sefShowKeep). A picture puts the shown values in
+ * before its draw passes and gives the logic frame's back after them, so the game's code only ever sees the logic
+ * frame's values, and the picture at 1 is the original's. A record that a logic frame takes anew (a point, a
+ * particle, an effect record, a slot) has no start and shows its place at once, and so does a value that something
+ * wrote after the keep.
+ */
+#define SEF_SHOW_RECORD_COUNT 128
+
+static SefShowKept sefShowPoints[SEF_PT_POOL_COUNT];
+static SefShowKept sefShowRecords[SEF_SHOW_RECORD_COUNT];
+/* The table the records were kept from: records moved to another block are other records. */
+static SefEffectRecord *sefShowRecordTable;
+static unsigned long long sefShowLogic = SEF_SHOW_NONE;
+static int sefShowDepth;
+static int sefShowPutDone;
+
+/* Bitwise equality: a value counts as untouched only when it holds the very value written. */
+static int sefShowSame(float a, float b) {
+    u32 bitsA;
+    u32 bitsB;
+
+    memcpy(&bitsA, &a, sizeof(bitsA));
+    memcpy(&bitsB, &b, sizeof(bitsB));
+    return bitsA == bitsB;
+}
+
+void x2_sefShowKeep(SefShowKept *kept, float *const *values, int count, unsigned long long logic) {
+    int i;
+
+    kept->paired = kept->logic != SEF_SHOW_NONE && kept->logic + 1 == logic;
+    for (i = 0; i < count; i++) {
+        kept->start[i] = kept->end[i];
+        kept->end[i] = *values[i];
+    }
+    kept->logic = logic;
+    kept->put = 0;
+}
+
+void x2_sefShowPut(SefShowKept *kept, float *const *values, int count, float r) {
+    int i;
+
+    kept->put = 0;
+    if (!kept->paired || !(r < 1.0f)) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        if (!sefShowSame(*values[i], kept->end[i]) || sefShowSame(kept->start[i], kept->end[i])) {
+            continue;
+        }
+        kept->shown[i] = kept->start[i] + (kept->end[i] - kept->start[i]) * r;
+        *values[i] = kept->shown[i];
+        kept->put |= (unsigned short)(1u << i);
+    }
+}
+
+void x2_sefShowTake(SefShowKept *kept, float *const *values, int count) {
+    int i;
+
+    for (i = 0; i < count && kept->put != 0; i++) {
+        if ((kept->put & (1u << i)) && sefShowSame(*values[i], kept->shown[i])) {
+            *values[i] = kept->end[i];
+        }
+    }
+    kept->put = 0;
+}
+
+void x2_sefShowForget(SefShowKept *kept) {
+    kept->logic = SEF_SHOW_NONE;
+    kept->paired = 0;
+    kept->put = 0;
+}
+
+int x2_sefShowDiffers(const SefShowKept *kept, int count, float r, float *place) {
+    float distance = 0.0f;
+    int differs = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        float value = kept->end[i];
+
+        if (kept->paired && r < 1.0f && !sefShowSame(kept->start[i], kept->end[i])) {
+            value = kept->start[i] + (kept->end[i] - kept->start[i]) * r;
+        }
+        if (!sefShowSame(value, kept->end[i])) {
+            differs = 1;
+            if (i < 3) {
+                distance += (value - kept->end[i]) * (value - kept->end[i]);
+            }
+        }
+    }
+    *place = sqrtf(distance);
+    return differs;
+}
+
+/* The values of a point that move: its place, its scale, the offset of its part and the place of its matrix. */
+static void sefShowPointValues(SefPoint *point, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &(&point->position.x)[component];
+        values[3 + component] = &(&point->scale.x)[component];
+        values[6 + component] = &(&point->point.x)[component];
+        values[9 + component] = &point->matrix[3][component];
+    }
+}
+
+#define SEF_SHOW_POINT_VALUES 12
+
+/* The values of an effect record that move: its place and its scale. */
+static void sefShowRecordValues(SefEffectRecord *record, float *values[SEF_SHOW_VALUES_MAX]) {
+    int component;
+
+    for (component = 0; component < 3; component++) {
+        values[component] = &(&record->position.x)[component];
+        values[3 + component] = &(&record->scale.x)[component];
+    }
+}
+
+#define SEF_SHOW_RECORD_VALUES 6
+
+static int sefShowRecordCount(void) {
+    return x2_sefEffectRecordCount < SEF_SHOW_RECORD_COUNT ? x2_sefEffectRecordCount : SEF_SHOW_RECORD_COUNT;
+}
+
+/* A point that the allocator hands out anew. */
+static void sefShowForgetPoint(int handle) {
+    if (handle >= 0 && handle < SEF_PT_POOL_COUNT) {
+        x2_sefShowForget(&sefShowPoints[handle]);
+    }
+}
+
+/* An effect record that is taken anew. */
+static void sefShowForgetRecord(int index) {
+    if (index >= 0 && index < SEF_SHOW_RECORD_COUNT) {
+        x2_sefShowForget(&sefShowRecords[index]);
+    }
+}
+
+/* Keeps the values of the logic frame that the picture belongs to, once per logic frame. */
+static void sefShowKeepAll(unsigned long long logic) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int count = sefShowRecordCount();
+    int i;
+
+    if (sefShowRecordTable != x2_sefEffectRecords) {
+        sefShowRecordTable = x2_sefEffectRecords;
+        for (i = 0; i < SEF_SHOW_RECORD_COUNT; i++) {
+            x2_sefShowForget(&sefShowRecords[i]);
+        }
+    }
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        sefShowPointValues(&x2_sefPtAllocatorState->points[i], values);
+        x2_sefShowKeep(&sefShowPoints[i], values, SEF_SHOW_POINT_VALUES, logic);
+    }
+    for (i = 0; i < count; i++) {
+        if (x2_sefEffectRecords[i].inUse == 0) {
+            x2_sefShowForget(&sefShowRecords[i]);
+            continue;
+        }
+        sefShowRecordValues(&x2_sefEffectRecords[i], values);
+        x2_sefShowKeep(&sefShowRecords[i], values, SEF_SHOW_RECORD_VALUES, logic);
+    }
+    x2_sdvShowKeep(logic);
+}
+
+/* Before a draw pass of the effects: the values of the picture. Draw passes may nest; the outer one does it. */
+static void sefShowBegin(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    unsigned long long logic;
+    int count;
+    float r;
+    int i;
+
+    if (sefShowDepth++ != 0 || !zstep_active()) {
+        return;
+    }
+    logic = x2_xglStepPictureLogicFrame();
+    if (logic != sefShowLogic) {
+        sefShowLogic = logic;
+        sefShowKeepAll(logic);
+    }
+    r = x2_StepShown;
+    if (!(r < 1.0f)) {
+        return;
+    }
+    sefShowPutDone = 1;
+    count = sefShowRecordCount();
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        if (sefShowPoints[i].paired && sefShowPoints[i].logic == logic) {
+            sefShowPointValues(&x2_sefPtAllocatorState->points[i], values);
+            x2_sefShowPut(&sefShowPoints[i], values, SEF_SHOW_POINT_VALUES, r);
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (sefShowRecords[i].paired && sefShowRecords[i].logic == logic) {
+            sefShowRecordValues(&x2_sefEffectRecords[i], values);
+            x2_sefShowPut(&sefShowRecords[i], values, SEF_SHOW_RECORD_VALUES, r);
+        }
+    }
+    x2_sdvShowPut(r);
+}
+
+/* After a draw pass of the effects: the logic frame's values back. */
+static void sefShowEnd(void) {
+    float *values[SEF_SHOW_VALUES_MAX];
+    int count;
+    int i;
+
+    if (--sefShowDepth != 0 || !sefShowPutDone) {
+        return;
+    }
+    sefShowPutDone = 0;
+    count = sefShowRecordCount();
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        if (sefShowPoints[i].put != 0) {
+            sefShowPointValues(&x2_sefPtAllocatorState->points[i], values);
+            x2_sefShowTake(&sefShowPoints[i], values, SEF_SHOW_POINT_VALUES);
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (sefShowRecords[i].put != 0) {
+            sefShowRecordValues(&x2_sefEffectRecords[i], values);
+            x2_sefShowTake(&sefShowRecords[i], values, SEF_SHOW_RECORD_VALUES);
+        }
+    }
+    x2_sdvShowTake();
+}
+
+static unsigned int sefStepChecks;
+
+void x2_sefStepAudit(unsigned long long logic, float reached) {
+    int count = sefShowRecordCount();
+    float place;
+    int i;
+
+    for (i = 0; i < SEF_PT_POOL_COUNT; i++) {
+        if (sefShowPoints[i].paired && sefShowPoints[i].logic + 1 == logic) {
+            if (x2_sefShowDiffers(&sefShowPoints[i], SEF_SHOW_POINT_VALUES, reached, &place)) {
+                x2_step_pose_mismatch(X2_STEP_POSE_EFFECT, i, logic, reached, place, 0.0f);
+            }
+            x2_step_pose_count(X2_STEP_POSE_EFFECT, ++sefStepChecks);
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (sefShowRecords[i].paired && sefShowRecords[i].logic + 1 == logic) {
+            if (x2_sefShowDiffers(&sefShowRecords[i], SEF_SHOW_RECORD_VALUES, reached, &place)) {
+                x2_step_pose_mismatch(X2_STEP_POSE_EFFECT, SEF_PT_POOL_COUNT + i, logic, reached, place, 0.0f);
+            }
+            x2_step_pose_count(X2_STEP_POSE_EFFECT, ++sefStepChecks);
+        }
+    }
+    x2_sdvShowAudit(logic, reached);
+}
+
 Matrix4 x2_sefCameraMatrix[1] = {0};
 
 /* Draw pass installed at sRender +0x30. Guarded by the initialized flag sefInitialized and by the pending bit
@@ -4867,6 +4580,8 @@ Matrix4 x2_sefCameraMatrix[1] = {0};
 void x2_sefDrawEffect2D(void) {
     if (x2_sefInitialized != 0) {
         if (!(x2_gameWork.control & SEF_DRAW_FLAG_PENDING)) {
+            /* PORT: the values of the picture for the draw (sefShowBegin). */
+            sefShowBegin();
             if (x2_sefGetEntry57Total() != 0 || x2_sefGetActiveCount() != 0) {
                 x2_sefCalcInvView(x2_sefCameraMatrix);
                 x2_svDrawScene2D();
@@ -4875,6 +4590,7 @@ void x2_sefDrawEffect2D(void) {
                 x2_MSeObjProc(2);
                 x2_MSeObjProc(3);
             }
+            sefShowEnd();
         }
     }
 }
@@ -4887,12 +4603,15 @@ void x2_sefDrawEffect2DAndFinish(int value) {
 void x2_sefDrawEffect(void) {
     if (x2_sefInitialized != 0) {
         if (!(x2_gameWork.control & SEF_DRAW_FLAG_PENDING)) {
+            /* PORT: the values of the picture for the draw (sefShowBegin). */
+            sefShowBegin();
             x2_sefCalcInvView(x2_sefCameraMatrix);
             x2_svDrawEffectRecords3D();
             if (x2__sefBattleMode != 0) {
                 x2_MSeObjProc(0);
                 x2_MSeObjProc(1);
             }
+            sefShowEnd();
             return;
         }
     } else if (!(x2_gameWork.control & SEF_DRAW_FLAG_PENDING)) {
@@ -4907,7 +4626,10 @@ void x2_sefDrawEffect3D(void) {
     if (x2_sefInitialized != 0) {
         if ((x2_gameWork.control & SEF_DRAW_FLAG_PENDING) == 0) {
             if (x2_sefGetEntry57ScreenSprites() != 0) {
+                /* PORT: the values of the picture for the draw (sefShowBegin). */
+                sefShowBegin();
                 x2_svDrawScene3D();
+                sefShowEnd();
             }
         }
     }
@@ -4923,7 +4645,7 @@ void x2_sefDrawEffect3DCallback(void) {
 }
 
 /* Empty hook: nothing is done here. */
-void x2_sefLogRequestNoOp(unsigned char *request) {}
+void x2_sefLogRequestNoOp(SefRequestBuffer *request) {}
 
 const unsigned char x2_sefDeleteWaitEffectLabel[16] = "delete wait eft";
 
@@ -4952,42 +4674,83 @@ void x2_sefDeleteEffectWait(int key) {
 
 extern int x2_scKeyRecordMode;
 
-typedef struct SefRequestBytes {
-    unsigned char bytes[0x38];
-} SefRequestBytes;
+/* Copies a request into the request buffer (the original copies its 0x38 bytes as one block). */
+static void sefCopyRequestToBuffer(SefRequestBuffer *buffer, const SefRecordRequest *request) {
+    buffer->argument[0] = request->owner;
+    buffer->argument[1] = request->ownerHigh;
+    buffer->argument[2] = request->object;
+    buffer->argument[3] = request->values[0];
+    buffer->argument[4] = request->values[1];
+    buffer->argument[5] = request->values[2];
+    buffer->argument[6] = request->tail;
+    buffer->kind = request->kind;
+    buffer->scale = request->scale;
+    buffer->spawnEnabled = request->spawnEnabled;
+    buffer->unmodeled_025 = request->unmodeled_25;
+    buffer->spawnBits = request->spawnBits;
+    memcpy(buffer->unmodeled_028, request->unmodeled_28, sizeof(buffer->unmodeled_028));
+    buffer->loadFlags = request->loadFlags;
+    buffer->mode = (short)(request->mode | (request->unmodeled_2d[0] << 8));
+    memcpy(buffer->unmodeled_02e, &request->unmodeled_2d[1], sizeof(request->unmodeled_2d) - 1);
+}
+
+/* The request at the start of the request buffer, as sefCreateScheduler takes it. */
+static void sefRequestOfBuffer(SefRecordRequest *request, const SefRequestBuffer *buffer) {
+    request->owner = buffer->argument[0];
+    request->ownerHigh = buffer->argument[1];
+    request->object = buffer->argument[2];
+    request->values[0] = buffer->argument[3];
+    request->values[1] = buffer->argument[4];
+    request->values[2] = buffer->argument[5];
+    request->tail = buffer->argument[6];
+    request->kind = buffer->kind;
+    request->scale = buffer->scale;
+    request->spawnEnabled = buffer->spawnEnabled;
+    request->unmodeled_25 = buffer->unmodeled_025;
+    request->spawnBits = buffer->spawnBits;
+    memcpy(request->unmodeled_28, buffer->unmodeled_028, sizeof(request->unmodeled_28));
+    request->loadFlags = buffer->loadFlags;
+    request->mode = (unsigned char)buffer->mode;
+    request->unmodeled_2d[0] = (unsigned char)((unsigned short)buffer->mode >> 8);
+    memcpy(&request->unmodeled_2d[1], buffer->unmodeled_02e, sizeof(request->unmodeled_2d) - 1);
+}
+
+/* The address of the halfword offset words past a script record: a script table. */
+static inline unsigned short *sefScriptTable(SefScriptRecord *record, int offset) {
+    return (unsigned short *)((unsigned char *)record + offset * 2);
+}
 
 void x2_sefRegisterGroupCenter(int owner, unsigned short key);
-/* sc_get.c defines it as SefScriptRecord *scGetKeyRecord(int key, int *offset_out, int index). This file keeps the word
- * form: the record address and the offset address are ints, because sefCreateScheduler (int table address),
- * sefCreateScheduler2 (int loadTag, kept as an int field of the record) and scGetImmAdrImmIdx2 (int base) take the
- * record as a word; the typed prototype needs a cast at every use. */
-extern int x2_scGetKeyRecord(int kind, int out, int flag);
 extern int x2_scKeyRecordGroupCount;
 
 void x2_sefStartEffect(void *request, const Vector4 *position) {
     SefEffectRecord *record;
+    SefRecordRequest bufferRequest;
     int innerOut;
     int resultOut;
-    int result;
+    SefScriptRecord *result;
     int index;
     int createdIndex;
-    int innerResult;
+    SefScriptRecord *innerResult;
     int kind;
     int ownerCount;
 
-    if (((SefRequestBuffer *)request)->kind > 0) {
-        x2_sefLogRequestNoOp(sefRequestBuffer);
-        *(SefRequestBytes *)sefRequestBuffer = *(SefRequestBytes *)request;
-        kind = ((SefRequestBuffer *)sefRequestBuffer)->kind;
-        result = x2_scGetKeyRecord(kind, (int)&resultOut, 1);
+    if (((SefRecordRequest *)request)->kind > 0) {
+        x2_sefLogRequestNoOp(&sefRequestBuffer);
+        sefCopyRequestToBuffer(&sefRequestBuffer, request);
+        kind = sefRequestBuffer.kind;
+        /* PORT: the battle report: an effect starts. */
+        x2_battle_report_effect(kind);
+        result = x2_scGetKeyRecord(kind, &resultOut, 1);
         if (result != 0) {
             if (x2_scKeyRecordMode == SEF_START_MODE_GROUP) {
                 ownerCount = x2_sefCountOwnerGroupRecords(kind, x2_sefGroupKey);
                 if (ownerCount == 0) {
-                    innerResult = x2_scGetKeyRecord(((SefRequestBuffer *)sefRequestBuffer)->kind, (int)&innerOut, 0);
+                    innerResult = x2_scGetKeyRecord(sefRequestBuffer.kind, &innerOut, 0);
                     if (innerResult) {
-                        createdIndex = x2_sefCreateScheduler(innerResult + innerOut * 2, (int)sefRequestBuffer, position,
-                                                          innerResult, -1);
+                        sefRequestOfBuffer(&bufferRequest, &sefRequestBuffer);
+                        createdIndex = x2_sefCreateScheduler(sefScriptTable(innerResult, innerOut), &bufferRequest,
+                                                          position, innerResult, -1);
                         if (createdIndex >= 0) {
                             if (x2_sefCountMarkedEntries(&x2_sefEffectRecords[createdIndex]) == 0) {
                                 x2_sefEffectRecords[createdIndex].flags =
@@ -5001,13 +4764,14 @@ void x2_sefStartEffect(void *request, const Vector4 *position) {
                     x2_sefClearOwnerGroupFlags(kind, x2_sefGroupKey, SEF_RECORD_SLOTS_LOADED);
                 }
                 if (resultOut) {
-                    x2_sefCreateScheduler2((unsigned short *)(result + resultOut * 2),
-                                        (SefRecordRequest *)sefRequestBuffer, position, result,
+                    sefRequestOfBuffer(&bufferRequest, &sefRequestBuffer);
+                    x2_sefCreateScheduler2(sefScriptTable(result, resultOut), &bufferRequest, position, result,
                                         x2_scKeyRecordGroupCount * ownerCount, -1, 1);
                 }
                 x2_sefRegisterGroupCenter(kind, x2_sefGroupKey);
             } else {
-                index = x2_sefCreateScheduler(result + resultOut * 2, (int)sefRequestBuffer, position, result, -1);
+                sefRequestOfBuffer(&bufferRequest, &sefRequestBuffer);
+                index = x2_sefCreateScheduler(sefScriptTable(result, resultOut), &bufferRequest, position, result, -1);
                 if (index >= 0) {
                     record = &x2_sefEffectRecords[index];
                     if (x2_scKeyRecordMode == SEF_START_MODE_FLAG) {
@@ -5031,24 +4795,25 @@ void x2_sefStartEffectAtPosition(void *object, const Vector4 *position) {
 
 /* Variant of sefStartEffect that copies the request the same way and returns
  * a pointer to the record it set up in sefEffectRecords, or NULL. */
-SefEffectRecord *x2_sefCreateEffect2(void *object) {
+SefEffectRecord *x2_sefCreateEffect2(SefRecordRequest *request) {
     SefEffectRecord *record = 0;
     int index = -1;
-    unsigned int result;
+    SefScriptRecord *result;
     int resultOut;
-    SefRequestBuffer *request = (SefRequestBuffer *)object;
+    SefRecordRequest bufferRequest;
 
     if (request->kind > 0) {
-        *(SefRequestBytes *)sefRequestBuffer = *(SefRequestBytes *)request;
-        x2_sefLogRequestNoOp(sefRequestBuffer);
+        sefCopyRequestToBuffer(&sefRequestBuffer, request);
+        x2_sefLogRequestNoOp(&sefRequestBuffer);
     }
     if (request->kind <= 0) {
         return 0;
     }
-    if ((result = x2_scGetKeyRecordFirst(((SefRequestBuffer *)sefRequestBuffer)->kind, (int)&resultOut)) == 0) {
+    if ((result = x2_scGetKeyRecordFirst(sefRequestBuffer.kind, &resultOut)) == 0) {
         return 0;
     }
-    if (0 <= (index = x2_sefCreateScheduler(result + resultOut * 2, (int)sefRequestBuffer, 0, result, -1))) {
+    sefRequestOfBuffer(&bufferRequest, &sefRequestBuffer);
+    if (0 <= (index = x2_sefCreateScheduler(sefScriptTable(result, resultOut), &bufferRequest, 0, result, -1))) {
         record = x2_sefEffectRecords + index;
         record->flags = record->flags | 0x140;
         record->flags = record->flags & 0xEFFFFFFF;
@@ -5132,14 +4897,6 @@ void x2_sefLoadEffectCfName(void *first, signed char *text) {
     x2_sefStartEffectKey(first, effectKey, 1);
 }
 
-/* The 56-byte request sefCreateEffectCf2 passes to sefCreateScheduler. */
-typedef struct SefSpawnRequest {
-    unsigned char unmodeled_00[0x1C];
-    int effectId; /* 0x1C: the canonical effect id */
-    float scale;  /* 0x20: 1.0 */
-    unsigned char unmodeled_24[0x38 - 0x24];
-} SefSpawnRequest;
-
 /* The entry read through scKeyRecordEntry: a halfword index into the table of the status word. */
 typedef struct SefEntryHeader {
     unsigned char unmodeled_00[0x2];
@@ -5147,30 +4904,18 @@ typedef struct SefEntryHeader {
 } SefEntryHeader;
 
 extern SefEntryHeader *x2_scKeyRecordEntry;
-/* sc_get.c defines it as SefScriptRecord *scGetKeyRecordFirst(int key, int *offset_out); this file uses the word forms
- * (see scGetKeyRecord). */
-int x2_scGetKeyRecordFirst(int first, int second);
-
-/* Copies one quadword block with lq/sq through $8; the source block is an in-out memory operand of the asm. */
-static inline void sefCopyBlock(Vector4 *destination, Vector4 *source) {
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)\n"
-                         : "+m"(*source)
-                         : "r"(destination), "r"(source)
-                         : "$8", "memory");
-}
 
 /* Spawns the effect record for an effect id. Inside an entry (scKeyRecordEntry set) it hands the remapped key to
- * sefCreateKindResourceSlot; otherwise it creates a record, copies the two optional quadword blocks into it and marks
+ * sefCreateKindResourceSlot; otherwise it creates a record, copies the two optional vector blocks into it and marks
    it. */
 SefEffectRecord *x2_sefCreateEffectCf2(int effectId, const Vector4 *position, Vector4 *rotation, Vector4 *scale,
                                     int slotIndex) {
     SefEffectRecord *record = 0;
-    SefSpawnRequest request;
+    SefRecordRequest request;
     SefEntryHeader *entry;
     char stem[256];
     int slot;
-    int lookupBase;
+    SefScriptRecord *lookupBase;
     int canonicalId;
     int recordIndex;
     int key;
@@ -5179,7 +4924,7 @@ SefEffectRecord *x2_sefCreateEffectCf2(int effectId, const Vector4 *position, Ve
         return 0;
     }
     canonicalId = x2_sefCanonicalEffectId(effectId);
-    lookupBase = x2_scGetKeyRecordFirst(canonicalId, (int)&slot);
+    lookupBase = x2_scGetKeyRecordFirst(canonicalId, &slot);
     if (lookupBase == 0) {
         x2_srsFormatEffectStem(effectId, stem, 1);
         return 0;
@@ -5195,23 +4940,24 @@ SefEffectRecord *x2_sefCreateEffectCf2(int effectId, const Vector4 *position, Ve
             } else if (key == 0x100C838C) {
                 key = 0x100C8392;
             }
-            return sefRecordOfCell(
-                x2_sefCreateKindResourceSlot(key, (SefImageSource *)(lookupBase + entry->entryIndex * 2),
-                                          (key & 0x3FF) - 901, position, rotation, scale, slotIndex));
+            return sefRecordOfCell(x2_sefCreateKindResourceSlot(
+                key, (SefImageSource *)sefScriptTable(lookupBase, entry->entryIndex), (key & 0x3FF) - 901, position,
+                rotation, scale, slotIndex));
         }
         return 0;
     }
+    /* the request: the canonical effect id with time scale 1 */
     memset(&request, 0, sizeof(request));
-    request.effectId = canonicalId;
+    request.kind = canonicalId;
     request.scale = 1.0f;
-    recordIndex = x2_sefCreateScheduler(lookupBase + slot * 2, (int)&request, position, lookupBase, slotIndex);
+    recordIndex = x2_sefCreateScheduler(sefScriptTable(lookupBase, slot), &request, position, lookupBase, slotIndex);
     if (recordIndex >= 0) {
         record = &x2_sefEffectRecords[recordIndex];
         if (rotation != 0) {
-            sefCopyBlock(&record->rotation, rotation);
+            record->rotation = *rotation;
         }
         if (scale != 0) {
-            sefCopyBlock(&record->scale, scale);
+            record->scale = *scale;
         }
         if (x2_scKeyRecordMode == 61) {
             record->flags |= 0x800000;
@@ -5226,13 +4972,13 @@ SefEffectRecord *x2_sefCreateEffectCf2(int effectId, const Vector4 *position, Ve
 
 void x2_sefSetRecordOwner(SefEffectRecord *record, void *owner) {
     if (record != 0) {
-        record->owner = (int)owner;
+        record->owner = owner;
     }
 }
 
 void x2_sefSetRecordOwnerMarked(SefEffectRecord *record, void *owner) {
     if (record != 0) {
-        record->owner = (int)owner;
+        record->owner = owner;
         record->flags |= 0x400;
     }
 }
@@ -5240,9 +4986,9 @@ void x2_sefSetRecordOwnerMarked(SefEffectRecord *record, void *owner) {
 void x2_sefSetRecordValues(SefEffectRecord *record, struct XenoActor *first, struct XenoActor *second,
                         struct XenoActor *third) {
     if (record != 0) {
-        record->values[0] = (int)first;
-        record->values[1] = (int)second;
-        record->values[2] = (int)third;
+        record->values[0] = first;
+        record->values[1] = second;
+        record->values[2] = third;
     }
 }
 
@@ -5266,19 +5012,12 @@ SefEffectRecord *x2_sefSpawnEffectRecordByCode(signed char *text, const Vector4 
     return x2_sefCreateEffectCf2(effectId, position, rotation, scale, -1);
 }
 
-/* The request sefSpawnOwnedEffect reads: the owner id and the effect id. */
-typedef struct SefOwnedRequest {
-    int owner; /* 0x0: copied to the record's owner */
-    unsigned char unmodeled_04[0x1C - 0x04];
-    int effectId; /* 0x1C: passed to sefCreateEffectCf2 */
-} SefOwnedRequest;
-
-/* Spawns the record for the owner's effect id and stores the owner in it. */
-SefEffectRecord *x2_sefSpawnOwnedEffect(SefOwnedRequest *request, const Vector4 *position, Vector4 *rotation,
+/* Spawns the record for the effect id of the request (its key) and stores the request's owner in it. */
+SefEffectRecord *x2_sefSpawnOwnedEffect(SefRecordRequest *request, const Vector4 *position, Vector4 *rotation,
                                      Vector4 *scale) {
     SefEffectRecord *record;
 
-    record = x2_sefCreateEffectCf2(request->effectId, position, rotation, scale, -1);
+    record = x2_sefCreateEffectCf2(request->kind, position, rotation, scale, -1);
     if (record != 0) {
         record->owner = request->owner;
     }
@@ -5324,7 +5063,7 @@ void x2_sefReleaseUnitRecords(void *owner, int releaseAll) {
         return;
     }
     for (i = 0; i < x2_sefEffectRecordCount; i++) {
-        if (x2_sefEffectRecords[i].inUse == 0 || x2_sefEffectRecords[i].owner != (int)owner) {
+        if (x2_sefEffectRecords[i].inUse == 0 || x2_sefEffectRecords[i].owner != owner) {
             continue;
         }
         key = x2_sefEffectRecords[i].ownerKey;
@@ -5347,13 +5086,12 @@ void x2_sefReleaseUnitRecords(void *owner, int releaseAll) {
 }
 
 /* Releases every in-use record whose owner is ownerId. */
-void x2_sefReleaseRecordsOfOwner(int ownerId) {
+void x2_sefReleaseRecordsOfOwner(void *ownerId) {
     int i;
 
     if (ownerId != 0) {
         for (i = 0; i < x2_sefEffectRecordCount; i++) {
-            /* The record's byte offset from the table address. */
-            SefEffectRecord *record = (SefEffectRecord *)(i * sizeof(SefEffectRecord) + (int)x2_sefEffectRecords);
+            SefEffectRecord *record = &x2_sefEffectRecords[i];
 
             if (record->inUse != 0 && record->owner == ownerId) {
                 x2_sefDeleteEffectCf(record);
@@ -5367,8 +5105,7 @@ void x2_sefReleaseImageRecords(void) {
     int i;
 
     for (i = 0; i < x2_sefEffectRecordCount; i++) {
-        /* The record's byte offset from the table address. */
-        SefEffectRecord *record = (SefEffectRecord *)(i * sizeof(SefEffectRecord) + (int)x2_sefEffectRecords);
+        SefEffectRecord *record = &x2_sefEffectRecords[i];
 
         if (record->inUse != 0 && x2_srsIsEffectImageKey(record->ownerKey) != 0) {
             x2_sefDeleteEffectCf(&x2_sefEffectRecords[i]);
@@ -5376,19 +5113,13 @@ void x2_sefReleaseImageRecords(void) {
     }
 }
 
-/* SefEffectRecord.inUse holds the owner word; its owner records it as a load-entry table. */
-typedef union {
-    int owner;
-    SefEffectLoadEntry *table;
-} SefRecordOwner;
-
 /* Destroys the 32 effect entries of record and reloads its slots, or resets a cell record; then sets or clears the
  * SEF_RECORD_SKIP_STEP flag. */
 void x2_sefDestroyRecordEffects(SefEffectRecord *record, int setFlag) {
     SefEffectEntry *entry;
     int slotIndex;
     int ownerKey;
-    int loadTag;
+    void *loadTag;
     int entryIndex;
     SefEffectLoadEntry *table;
 
@@ -5406,15 +5137,15 @@ void x2_sefDestroyRecordEffects(SefEffectRecord *record, int setFlag) {
     if (slotIndex >= 0) {
         entry = record->entries;
         for (entryIndex = 31; entryIndex >= 0; entryIndex--) {
-            x2_sefDestroyEffectData((EffectData *)entry);
+            x2_sefDestroyEffectData(entry);
             entry++;
         }
         ownerKey = record->ownerKey;
-        ((SefFloatView *)&x2_sefPointTimeScale)->value = record->coord_b;
-        table = ((SefRecordOwner *)&record->inUse)->table;
+        x2_sefPointTimeScale = record->coord_b;
+        table = record->inUse;
         loadTag = record->loadTag;
         record->coord_a = 0;
-        ((SefWordView *)&x2_sefActiveOwnerKey)->value = ownerKey;
+        x2_sefActiveOwnerKey = ownerKey;
         sefCurrentLoadTag = loadTag;
         x2_sefCurrentRecord = record;
         x2_sefInitEffectTbl(table, slotIndex, record->loadFlags);
@@ -5456,16 +5187,16 @@ void x2_sefHitEffect(void) {
 }
 
 SefLinkedContext *x2_sefGetBattleData(void) {
-    return (SefLinkedContext *)sefRequestBuffer;
+    return &sefRequestBuffer;
 }
 
 unsigned char *x2_sevGetPtAllocator(int slotIndex) {
-    return x2_sefPtAllocatorState[slotIndex].data;
+    return (unsigned char *)&x2_sefPtAllocatorState->points[slotIndex];
 }
 
-/* Returns the data of slot slotIndex. sevGetPtAllocator has the same body and is left unnamed. */
+/* Returns the point of slot slotIndex. sevGetPtAllocator has the same body and is left unnamed. */
 unsigned char *x2_sevGetPtAllocator2(int slotIndex) {
-    return x2_sefPtAllocatorState[slotIndex].data;
+    return (unsigned char *)&x2_sefPtAllocatorState->points[slotIndex];
 }
 
 /* Returns line-data record entryIndex, or null for a negative index. */
@@ -5489,7 +5220,7 @@ SefEffectRecord *x2_sefGetNowScheduler(void) {
 /* The first index is only checked for a valid value; the slot is selected by the second. */
 unsigned char *x2_sefGetParentLine(int checkedIndex, int slotIndex) {
     if (checkedIndex >= 0 && slotIndex >= 0) {
-        return x2_sefPtAllocatorState[slotIndex].data;
+        return (unsigned char *)&x2_sefPtAllocatorState->points[slotIndex];
     }
     return 0;
 }
@@ -5507,11 +5238,6 @@ void x2_sefSetSlotDirectionBetweenDefault(void *state, Vector4 *minuend, Vector4
     } while (0);
 }
 
-typedef union SefQuadBlock {
-    Quadword quad;
-    unsigned int words[4];
-} SefQuadBlock;
-
 /* Stores value into each of the size / 4 words starting at dest. */
 void x2_sefMemFillWords(void *dest, int value, int size) {
     int *word;
@@ -5528,18 +5254,19 @@ void x2_sefMemFillWords(void *dest, int value, int size) {
     }
 }
 
+/* Clears size bytes at dest in 16-byte blocks, then the remaining whole words (a trailing 1..3 bytes stay). */
 void x2_sefMemZero(void *dest, int size) {
-    SefQuadBlock *blocks = dest;
+    unsigned char *blocks = dest;
     int block_count = size >> 4;
     int word_count = (size & 0xf) >> 2;
-    SefQuadBlock *tailBlock = blocks + block_count;
+    unsigned char *tailBlock = blocks + block_count * 16;
     int i;
 
     for (i = 0; i < block_count; i++) {
-        blocks[i].quad = 0;
+        memset(blocks + i * 16, 0, 16);
     }
     for (i = 0; i < word_count; i++) {
-        tailBlock->words[i] = 0;
+        memset(tailBlock + i * 4, 0, 4);
     }
 }
 
@@ -5564,8 +5291,7 @@ extern int x2_sefNoiseReady;
 /* 1024 uniform noise samples in [-0.5, 0.5) with a read index. sefNoiseNextVector reads three samples at a time and
  * can read the three floats after the 1024th, which sefNoiseInit also fills (1027 samples in all). */
 typedef struct SefNoiseTable {
-    f32 samples[1024];
-    unsigned char unmodeled_1000[12];
+    f32 samples[1027]; /* the 1024 samples, then the three that sefNoiseInit also fills */
     int nextIndex;
 } SefNoiseTable;
 
@@ -5581,7 +5307,7 @@ void x2_sefNoiseInit(void) {
         x2_sefNoiseReady = 1;
         x2_MMathRandomSeed(0);
         sefNoiseTable.nextIndex = 0;
-        cursor = (f32 *)&sefNoiseTable;
+        cursor = sefNoiseTable.samples;
         for (i = 0; i < 1027; i++) {
             sample = x2_MMathMakeRandom() - 0.5f;
             *cursor = sample;
@@ -5635,25 +5361,23 @@ unsigned int x2_sefRandVectorIncrements[4] = {12347, 12347, 12347, 0};
  * one paddw), keeps the high 15 bits of each lane and converts them to floats in out. */
 void x2_sefRandVector(Vector4 *out) {
     unsigned int *laneSeeds;
-    Quadword mask; /* the 128-bit literal of the original: 0x7FFF in x, y and z, but only 1 in w */
+    /* the mask of the original: 0x7FFF in x, y and z, but only 1 in w */
+    static const unsigned int mask[4] = {0x7FFF, 0x7FFF, 0x7FFF, 1};
+    float lanes[4];
+    int lane;
 
     laneSeeds = x2_sefRandVectorSeeds;
-    mask = 0x100007FFF00007FFF00007FFFULL;
     laneSeeds[0] *= 0xF82D;
     laneSeeds[1] *= 0xF82D;
     laneSeeds[2] *= 0xF82D;
-    __asm__ __volatile__("lq $8, 0(%1)\n"
-                         "lq $9, 0(%2)\n"
-                         "paddw $8, $8, $9\n"
-                         "sq $8, 0(%1)\n"
-                         "psrlw $8, $8, 16\n"
-                         "pand $8, $8, %3\n"
-                         "qmtc2 $8, vf1\n"
-                         "vitof0.xyzw vf1, vf1\n"
-                         "sqc2 vf1, 0(%0)\n"
-                         :
-                         : "r"(out), "r"(laneSeeds), "r"(x2_sefRandVectorIncrements), "r"(mask)
-                         : "$8", "$9", "memory");
+    for (lane = 0; lane < 4; lane++) {
+        laneSeeds[lane] += x2_sefRandVectorIncrements[lane];
+        lanes[lane] = (float)(int)((laneSeeds[lane] >> 16) & mask[lane]);
+    }
+    out->x = lanes[0];
+    out->y = lanes[1];
+    out->z = lanes[2];
+    out->w = lanes[3];
 }
 
 /* Copies the next three noise samples into pos as x, y, z, sets w to 1 and advances the read index by three. */
@@ -5671,7 +5395,7 @@ void x2_sefMergeMatrixPos(Matrix4 *dest, Matrix4 *matrix, const Vector4 *positio
     QuadwordMergeMatrixPosition(dest, matrix, position);
 }
 
-/* Builds the effect matrix in out (the scratchpad when out is null): the identity rows of MMathUnitMatrix are copied
+/* Builds the effect matrix in out (the work block's matrix when out is null): the identity rows of MMathUnitMatrix are copied
  * first, then a nonzero translation becomes row 3, a nonzero rotation is applied, and a scale that is not all ones.
  * Returns how many of the three steps ran. */
 int x2_sefCalcRotTransSMatrix(const Vector4 *rotation, const Vector4 *translation, const Vector4 *scale, Matrix4 *out) {
@@ -5683,20 +5407,11 @@ int x2_sefCalcRotTransSMatrix(const Vector4 *rotation, const Vector4 *translatio
 
     dest = out;
     if (dest == 0) {
-        dest = (Matrix4 *)0x70000000;
+        dest = &sefScratch.matrix;
     }
     stepsRun = 0;
     unitMatrix = &x2_MMathUnitMatrix;
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(dest), "r"(unitMatrix)
-                         : "memory");
+    sefCopyUnitMatrix(dest);
     hasTranslation = (*(int *)&translation->z | *(u64 *)translation) != 0;
     if (hasTranslation) {
         QuadwordCopyT0((*dest)[3], translation);
@@ -5723,17 +5438,14 @@ void x2_sefCalcInvView(Matrix4 *dest) {
     x2_sefMergeMatrixPos(dest, &camera->travel.transform, &x2_sefDefaultOffset);
 }
 
-/* VU0 product of a Vector4 and a column-major matrix: destination = matrix * vector. */
+/* destination = rows 0..2 of matrix times x, y, z of vector, plus (0, 0, 0, 1) times its w (row 3 of the matrix is
+ * not read). */
 void x2_sefApplyMatrixVector(Vector4 *destination, Matrix4 *matrix, Vector4 *vector) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(vector) : "memory");
-    __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf3, 16(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("lqc2 vf4, 32(%0)" : : "r"(matrix) : "memory");
-    __asm__ __volatile__("vmulax.xyzw ACC, vf2, vf1x" : : : "memory");
-    __asm__ __volatile__("vmadday.xyzw ACC, vf3, vf1y" : : : "memory");
-    __asm__ __volatile__("vmaddaz.xyzw ACC, vf4, vf1z" : : : "memory");
-    __asm__ __volatile__("vmaddw.xyzw vf1, vf0, vf1w" : : : "memory");
-    __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(destination) : "memory");
+    Matrix4 rows;
+
+    memcpy(rows, *matrix, sizeof(Vector4) * 3);
+    zgs_vec_set_row(rows, 3, sefOrigin());
+    *destination = zgs_vec_apply(rows, *vector);
 }
 
 /* Record id that holds an effect id in srsRecordTable. A type 9 effect is looked up by its id in the 48 slot
@@ -5772,18 +5484,14 @@ int x2_sefSearchMapperIndex(int key) {
     return 0;
 }
 
-/* Copies one 16-byte vector through t0 with the R5900 quadword load and store. */
+/* Copies one 16-byte vector. */
 static inline void sefCopyQuadword(Vector4 *dest, const void *src) {
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)\n"
-                         : "+m"(*dest)
-                         : "r"(dest), "r"(src)
-                         : "$8", "memory");
+    memmove(dest, src, sizeof(Vector4));
 }
 
 /* Copies the vector of slot `slot` of the record found by key into *destination when that slot's flag byte is set,
  * and returns bit 0 of the flag byte (0 without a record). */
-int x2_sefCopyRecordSlotVector(Vector4 *destination, int key, int slot) {
+int x2_sefCopyRecordSlotVector(Vector4 *destination, const void *key, int slot) {
     SefEntry *entry = x2_sefFindEntryById(key);
 
     if (entry == 0) {
@@ -5795,48 +5503,29 @@ int x2_sefCopyRecordSlotVector(Vector4 *destination, int key, int slot) {
     return entry->slotFlags[slot] & 1;
 }
 
-/* One effect object record, 0x1670 bytes. Its per-index flag bytes start at +0x163C; bit 0 is the in-use bit that
- * the kind and slot helpers return. */
-typedef struct SefObject {
-    unsigned char unmodeled_000[0x163C];
-    unsigned char flags;
-} SefObject;
-
-/* Returns bit 0 of flag byte linkIndex of the linked object table (objectOffset), or 0 without a link. */
+/* Returns bit 0 of flag byte linkIndex of the entry of request word p0 (kind1Table), or 0 without one. */
 int x2_sefGetLinkedFlag(int linkIndex) {
     SefLinkedContext *context = x2_sefGetBattleData();
-    int offset = context->objectOffset;
+    SefEntry *entry = context->kind1Table;
 
-    if (offset == 0) {
+    if (entry == 0) {
         return 0;
     }
-    return ((SefObject *)(linkIndex + offset))->flags & 1;
+    return entry->vectorFlags[linkIndex] & 1;
 }
 
-/* A kind's table: 64 matrices (64 bytes each), 32 slot vectors at +0x1000, then 64 vectors at +0x1200 and, from
- * +0x163C, one flag byte per index. */
-typedef struct SefKindTable {
-    Matrix4 matrices[64];    /* +0x0000 */
-    Vector4 slotVectors[32]; /* +0x1000: copied out by sefGetKindSlotVector */
-    Vector4 vectors[64];     /* +0x1200 */
-    unsigned char unmodeled_1600[0x163C - 0x1600];
-    signed char vectorFlags[64]; /* +0x163C */
-} SefKindTable;
+/* A kind's table is the effect entry of a request word. */
+typedef SefEntry SefKindTable;
 
-/* One 16-byte vector copy through t0. There is no memory clobber or output operand, so the table pointer loaded before
- * the copy stays valid after it, as in the original; the two "m" inputs only name the destination quadword. */
+/* One vector copy. */
 static inline void sefCopySlotVector(Vector4 *dest, Vector4 *src) {
-    __asm__ __volatile__("lq $8, 0(%1)\n"
-                         "sq $8, 0(%0)\n"
-                         :
-                         : "r"(dest), "r"(src), "m"(*dest), "m"(*dest)
-                         : "$8");
+    *dest = *src;
 }
 
 /* Copies slot vector `slot` of the kind's record into *destination, first marking a clear slot flag with 0x80; kind 1
  * then overrides y with the context's kind1VectorY when that is nonzero. Returns bit 0 of the slot flag (0 without a
  * record or for an unlisted kind). The second argument is never read. */
-int x2_sefGetKindSlotVector(Vector4 *destination, int unused, int slot, int kind) {
+int x2_sefGetKindSlotVector(Vector4 *destination, const void *unused, int slot, int kind) {
     SefLinkedContext *context = x2_sefGetBattleData();
 
     if (kind == 1) {
@@ -5904,12 +5593,12 @@ int x2_sefGetKindSlotVector(Vector4 *destination, int unused, int slot, int kind
 
 /* Copies the vector at index of the table selected by kind into *out and returns bit 0 of the table's flag byte for
  * that index. The second argument is passed by the caller and never read. */
-int x2_sefGetKindVector(Vector4 *out, int unused, int index, int kind) {
+int x2_sefGetKindVector(Vector4 *out, const void *unused, int index, int kind) {
     SefLinkedContext *context = x2_sefGetBattleData();
     SefKindTable *kindTable;
 
     if (kind == 1) {
-        kindTable = (SefKindTable *)context->objectOffset;
+        kindTable = context->kind1Table;
         if (kindTable != 0) {
             sefCopyQuadword(out, &kindTable->vectors[index]);
             return kindTable->vectorFlags[index] & 1;
@@ -5954,20 +5643,20 @@ int x2_sefGetKindVector(Vector4 *out, int unused, int index, int kind) {
     return 0;
 }
 
-/* One matrix copy through t0-t3 for the arms of sefGetKindMatrix; the helper keeps the copies as one shared block. */
+/* One matrix copy for the arms of sefGetKindMatrix. */
 static inline void sefCopyKindMatrix(Matrix4 *dest, Matrix4 *src) {
     QuadwordCopyMatrixT0(dest, src);
 }
 
 /* Copies matrix matrixIndex of the kind's table into dest. Kinds 0, 1 and 5 write nothing when their table is empty;
  * the other kinds, and any unlisted kind, copy the unit matrix. */
-void x2_sefGetKindMatrix(Matrix4 *dest, int unused, int matrixIndex, int kind) {
+void x2_sefGetKindMatrix(Matrix4 *dest, const void *unused, int matrixIndex, int kind) {
     SefLinkedContext *context = x2_sefGetBattleData();
     Matrix4 *matrixTable;
     const Matrix4 *unitMatrix;
 
     if (kind == 1) {
-        matrixTable = (Matrix4 *)context->objectOffset;
+        matrixTable = context->kind1Table != 0 ? context->kind1Table->matrices : 0;
         if (matrixTable == 0) {
             return;
         }
@@ -6020,16 +5709,7 @@ void x2_sefGetKindMatrix(Matrix4 *dest, int unused, int matrixIndex, int kind) {
     }
 
     unitMatrix = &x2_MMathUnitMatrix;
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(dest), "r"(unitMatrix)
-                         : "memory");
+    sefCopyUnitMatrix(dest);
 }
 
 /* Matrices of a kind table: the second half starts this many matrices after the first. */
@@ -6037,13 +5717,13 @@ void x2_sefGetKindMatrix(Matrix4 *dest, int unused, int matrixIndex, int kind) {
 
 /* The same copy as sefGetKindMatrix, read from the second half of each kind's table (32 matrices further on). */
 
-void x2_sefGetKindMatrixSecondHalf(Matrix4 *dest, int unused, int matrixIndex, int kind) {
+void x2_sefGetKindMatrixSecondHalf(Matrix4 *dest, const void *unused, int matrixIndex, int kind) {
     SefLinkedContext *context = x2_sefGetBattleData();
     Matrix4 *matrixTable;
     const Matrix4 *unitMatrix;
 
     if (kind == 1) {
-        matrixTable = (Matrix4 *)context->objectOffset;
+        matrixTable = context->kind1Table != 0 ? context->kind1Table->matrices : 0;
         if (matrixTable == 0) {
             return;
         }
@@ -6096,60 +5776,43 @@ void x2_sefGetKindMatrixSecondHalf(Matrix4 *dest, int unused, int matrixIndex, i
     }
 
     unitMatrix = &x2_MMathUnitMatrix;
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(dest), "r"(unitMatrix)
-                         : "memory");
+    sefCopyUnitMatrix(dest);
 }
 
+/* Scales the rows of the current matrix by the lanes of scale: row 0 by x, row 1 by y, row 2 by z, row 3 by w. */
+static void sefScaleCurrentRows(const Vector4 *scale) {
+    const float lanes[4] = {scale->x, scale->y, scale->z, scale->w};
+    int row;
+    int lane;
+
+    for (row = 0; row < 4; row++) {
+        for (lane = 0; lane < 4; lane++) {
+            x2_vu0CurrentMatrix[row][lane] = x2_vu0CurrentMatrix[row][lane] * lanes[row];
+        }
+    }
+}
+
+/* The point of a part: the part's matrix (rows 0..2) and position (row 3) become the current matrix; with a mode the
+ * rows are scaled by the part's scale and, for a mode >= 0, the part's point goes through them (row 3 takes the
+ * result); mode 0 transforms the point first and scales after. An offset then goes through the current matrix into
+ * row 3, which is the result. */
 void x2_sefTransformPartPoint(SefTransformState *part, Vector4 *out, int mode, const Vector4 *offset) {
-    __asm__ __volatile__("lqc2 vf26, 0(%0)\n"
-                         "lqc2 vf27, 16(%0)\n"
-                         "lqc2 vf28, 32(%0)\n"
-                         "lqc2 vf29, 0(%1)\n"
-                         :
-                         : "r"(part), "r"(&part->position)
-                         : "memory");
+    memcpy(x2_vu0CurrentMatrix, part->matrix, sizeof(Vector4) * 3);
+    zgs_vec_set_row(x2_vu0CurrentMatrix, 3, part->position);
     if (mode != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             : "r"(&part->scale), "m"(part->scale));
+        sefScaleCurrentRows(&part->scale);
         if (mode >= 0) {
             Vector4 *point = &part->point;
             x2_vu0TransformPoint(point);
         }
     } else {
         x2_vu0TransformPoint(&part->point);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "vmulx.xyzw vf26, vf26, vf1x\n"
-                             "vmuly.xyzw vf27, vf27, vf1y\n"
-                             "vmulz.xyzw vf28, vf28, vf1z\n"
-                             "vmulw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             : "r"(&part->scale)
-                             : "memory");
+        sefScaleCurrentRows(&part->scale);
     }
     if (offset != 0) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "vmulax.xyzw ACC, vf26, vf1x\n"
-                             "vmadday.xyzw ACC, vf27, vf1y\n"
-                             "vmaddaz.xyzw ACC, vf28, vf1z\n"
-                             "vmaddw.xyzw vf29, vf29, vf1w\n"
-                             :
-                             : "r"(offset)
-                             : "memory");
+        zgs_vec_set_row(x2_vu0CurrentMatrix, 3, zgs_vec_apply(x2_vu0CurrentMatrix, *offset));
     }
-    __asm__ __volatile__("sqc2 vf29, 0(%0)\n" : : "r"(out) : "memory");
+    *out = zgs_vec_row(x2_vu0CurrentMatrix, 3);
 }
 
 static Matrix4 sefScratchMatrix;
@@ -6179,7 +5842,7 @@ Matrix4 *x2_sefGetPoint(Vector4 *dest, const Vector4 *source, int kind) {
     } else {
         hasSource = 0;
     }
-    __asm__ __volatile__("sqc2 vf0, 0(%1)" : "=m"(*dest) : "r"(dest) : "memory");
+    *dest = sefOrigin();
     if (kind == 1) {
         if (source == 0) {
             source = &x2_sefDefaultOffset;
@@ -6326,13 +5989,7 @@ Matrix4 *x2_sefGetPoint(Vector4 *dest, const Vector4 *source, int kind) {
             sefCopyQuadword(dest, (*matrixBlock)[3]);
         }
     } else if (hasSource) {
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                             "lqc2 vf2, 0(%2)\n"
-                             "vadd.xyz vf1, vf1, vf2\n"
-                             "sqc2 vf1, 0(%1)\n"
-                             : "+m"(*dest)
-                             : "r"(dest), "r"(source)
-                             : "memory");
+        sefAddXYZ(dest, dest, source);
     }
     return matrixBlock;
 }
@@ -6531,12 +6188,7 @@ void x2_sefApplyPartTransform(Vector4 *destination, Vector4 *source, int partKin
             return;
         }
     }
-    /* The two read operands of *source are the register-rank lever (style debt): one read, two operand refs. */
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)\n"
-                         : "+m"(*destination)
-                         : "r"(destination), "r"(source), "m"(*source), "m"(*source)
-                         : "$8", "memory");
+    *destination = *source;
 }
 
 f32 x2_sefOffsetRotateXDegToRad = 0.0174532924f;
@@ -6547,7 +6199,7 @@ f32 x2_sefOffsetRotateZDegToRad = 0.0174532924f;
 void x2_sefGetOfsRange(Vector4 *pos, Vector4 *offsets, int kind) {
     Vector4 circlePoint;
 
-    __asm__ __volatile__("sqc2 vf0, 0(%1)" : "+m"(*pos) : "r"(pos) : "memory");
+    *pos = sefOrigin();
     if (kind == SEF_SHAPE_SPHERE_RANDOM) {
         if (offsets->x != 0.0f) {
             x2_sefGetSpherePos((DoublewordVector4 *)pos, x2_sefRandf() * offsets->x);
@@ -6563,97 +6215,49 @@ void x2_sefGetOfsRange(Vector4 *pos, Vector4 *offsets, int kind) {
     } else if (kind == SEF_SHAPE_CUBE_BOTTOM) {
         x2_sefGetCubePosBtm(pos, offsets);
     } else if (kind == SEF_SHAPE_CIRCLE_TURNED) {
+        /* The identity rows with the origin row are the current matrix, turned about x by the y offset and about z by
+         * the z offset (degrees); the circle point goes through it. */
         x2_sefGetCirclePos(&circlePoint, offsets->x);
-        __asm__ __volatile__("lqc2 $vf26, 0(%0)\n\t"
-                             "lqc2 $vf27, 16(%0)\n\t"
-                             "lqc2 $vf28, 32(%0)\n\t"
-                             "vmove.xyzw $vf29, $vf0"
-                             :
-                             : "r"(x2_vu0IdentityMatrix)
-                             : "memory");
+        memcpy(x2_vu0CurrentMatrix, x2_vu0IdentityMatrix, sizeof(Vector4) * 3);
+        zgs_vec_set_row(x2_vu0CurrentMatrix, 3, sefOrigin());
         if (offsets->y != 0.0f) {
             x2_vu0RotateCurrentX(offsets->y * x2_sefOffsetRotateXDegToRad);
         }
         if (offsets->z != 0.0f) {
             x2_vu0RotateCurrentZ(offsets->z * x2_sefOffsetRotateZDegToRad);
         }
-        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n\t"
-                             "vmulax.xyzw ACC, $vf26, $vf1x\n\t"
-                             "vmadday.xyzw ACC, $vf27, $vf1y\n\t"
-                             "vmaddaz.xyzw ACC, $vf28, $vf1z\n\t"
-                             "vmaddw.xyzw $vf20, $vf29, $vf1w\n\t"
-                             "sqc2 $vf20, 0(%2)"
-                             : "+m"(*pos)
-                             : "r"(&circlePoint), "r"(pos)
-                             : "memory");
+        *pos = zgs_vec_apply(x2_vu0CurrentMatrix, circlePoint);
     } else if (kind == 6) {
         x2_sefGetCirclePos(pos, x2_sefRandf() * offsets->x);
         pos->y = x2_sefRandf() * offsets->y;
     }
 }
 
-/* One 0x20-byte lane vector: the Vector4 and its unmodeled tail. */
-typedef struct SefLaneVector {
-    Vector4 vector;
-    unsigned char unmodeled_010[0x10];
-} SefLaneVector;
-
-/* Shape and part pointers of a lane; each points one record past the short it reads (negative index). */
-typedef struct SefShapeSlot {
-    short index;
-    unsigned char unmodeled_02[0xE];
-} SefShapeSlot;
-
-typedef struct SefPartSlot {
-    short value;
-    unsigned char unmodeled_02[0x2];
-} SefPartSlot;
-
-typedef struct SefLaneLinks {
-    SefPartSlot *part;
-    SefShapeSlot *shape;
-} SefLaneLinks;
-
-typedef struct SefLaneObject {
-    unsigned char unmodeled_000[0x40];
-    SefLaneVector offsets[2];
-    unsigned char unmodeled_080[0x140 - 0x80];
-    SefLaneVector anchors[2];
-    SefLaneLinks links[2];
-} SefLaneObject;
-
-void x2_sefGetStartPos(Vector4 *pos, SefLaneObject *object) {
+/* The start point of a new point of the line: a point of the start shape (the shape kind is the first halfword of the
+ * header record of keys[1], its size rotationValue), moved by the part transform of keys[0]'s kind for the cube and
+ * circle shapes, plus the emit position (whose w it takes). */
+void x2_sefGetStartPos(Vector4 *pos, SefLocalData *object) {
     short index;
 
-    index = object->links[0].shape[-1].index;
-    x2_sefGetOfsRange(pos, &object->anchors[0].vector, index);
+    index = *(const short *)&object->keys[1][-1];
+    x2_sefGetOfsRange(pos, &object->rotationValue, index);
     if (x2_sefVectorMode == 0 && index >= SEF_SHAPE_CUBE_CENTER && index < SEF_SHAPE_CIRCLE_RANDOM) {
-        x2_sefApplyPartTransform(pos, pos, object->links[0].part[-1].value);
+        x2_sefApplyPartTransform(pos, pos, object->keys[0][-1].key);
     }
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "lqc2 vf2, 0(%3)\n"
-                         "vadd.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%1)\n"
-                         : "=m"(*pos)
-                         : "r"(pos), "r"(&object->offsets[0].vector), "r"(pos)
-                         : "memory");
+    sefAddXYZ(pos, &object->emitPosition, pos);
 }
 
-void x2_sefGetTargetPos(Vector4 *pos, SefLaneObject *object) {
+/* The same for the target point: the shape of keys[3] with size scaleValue, the part kind of keys[2] and the emit
+ * velocity. */
+void x2_sefGetTargetPos(Vector4 *pos, SefLocalData *object) {
     short index;
 
-    index = object->links[1].shape[-1].index;
-    x2_sefGetOfsRange(pos, &object->anchors[1].vector, index);
+    index = *(const short *)&object->keys[3][-1];
+    x2_sefGetOfsRange(pos, &object->scaleValue, index);
     if (x2_sefVectorMode == 0 && index >= SEF_SHAPE_CUBE_CENTER && index < SEF_SHAPE_CIRCLE_RANDOM) {
-        x2_sefApplyPartTransform(pos, pos, object->links[1].part[-1].value);
+        x2_sefApplyPartTransform(pos, pos, object->keys[2][-1].key);
     }
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "lqc2 vf2, 0(%3)\n"
-                         "vadd.xyz vf1, vf1, vf2\n"
-                         "sqc2 vf1, 0(%1)\n"
-                         : "=m"(*pos)
-                         : "r"(pos), "r"(&object->offsets[1].vector), "r"(pos)
-                         : "memory");
+    sefAddXYZ(pos, &object->emitVelocity, pos);
 }
 
 /* Stores the origin vector at sefEntryTable.origin, then clears the two reset fields of every entry. */
@@ -6669,39 +6273,21 @@ void x2_sefResetEntryFlags(void) {
     }
 }
 
-/* A part's placement: the 4x4 matrix at +0x000 (its three columns are the transform's axes), the translation at +0x140,
- * the scale at +0x160 and the point vu0TransformPoint takes at +0x290. */
-typedef struct SefPartPlacement {
-    Matrix4 matrix; /* +0x000 */
-    unsigned char unmodeled_040[0x140 - 0x40];
-    Vector4 translation; /* +0x140 */
-    unsigned char unmodeled_150[0x160 - 0x150];
-    Vector4 scale; /* +0x160 */
-    unsigned char unmodeled_170[0x290 - 0x170];
-    Vector4 point; /* +0x290 */
-} SefPartPlacement;
-
-/* Places the part: the translation merged into the matrix (less the global position, and with the global matrix
+/* Places the part (the point's matrix, position and point): the translation merged into the matrix (less the global position, and with the global matrix
  * applied, when the global flag is set). A negative mode copies the merged translation row to out, otherwise out
  * receives the merged matrix applied to the point. Returns the global scale on the flagged path, else 1.0f. */
-float x2_sefPlacePart(SefPartPlacement *placement, Vector4 *out, int mode) {
+float x2_sefPlacePart(SefPoint *placement, Vector4 *out, int mode) {
     Matrix4 combined;
     float scale = 1.0f;
-    AlignedVector4 localTranslation;
+    Vector4 localTranslation;
 
     if (x2_sefGlobalTransform.scaled) {
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                             "lqc2 vf2, 0(%2)\n"
-                             "vsub.xyz vf1, vf1, vf2\n"
-                             "sqc2 vf1, 0(%3)\n"
-                             : "=m"(localTranslation)
-                             : "r"(&placement->translation), "r"(&x2_sefGlobalTransform.position), "r"(&localTranslation),
-                               "m"(placement->translation), "m"(x2_sefGlobalTransform.position));
+        sefSubXYZ(&localTranslation, &placement->position, &x2_sefGlobalTransform.position);
         x2_sefMergeMatrixPos(&combined, &placement->matrix, &localTranslation);
         x2_MMathMulMatrix(&combined, &x2_sefGlobalTransform.matrix, &combined);
         scale = x2_sefGlobalTransform.scale;
     } else {
-        x2_sefMergeMatrixPos(&combined, &placement->matrix, &placement->translation);
+        x2_sefMergeMatrixPos(&combined, &placement->matrix, &placement->position);
     }
     if (mode >= 0) {
         Vector4 *point = &placement->point;
@@ -6713,39 +6299,25 @@ float x2_sefPlacePart(SefPartPlacement *placement, Vector4 *out, int mode) {
     return scale;
 }
 
-/* The quadword copies of sefRefreshEntryRows: lq/sq through $8 with no "memory" clobber, so the entry's slot count
- * stays a plain load across them. The row-reset copy also names its destination a second time as an input. */
-#define QuadwordCopyT0Twice(destination, source)                                                                       \
-    __asm__ __volatile__("lq $8, 0(%1)\n"                                                                              \
-                         "sq $8, 0(%0)\n"                                                                              \
-                         :                                                                                             \
-                         : "r"(destination), "r"(source), "r"(destination)                                             \
-                         : "$8")
-#define QuadwordCopyT0Plain(destination, source)                                                                       \
-    __asm__ __volatile__("lq $8, 0(%1)\n"                                                                              \
-                         "sq $8, 0(%0)\n"                                                                              \
-                         :                                                                                             \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8")
-
-/* The object an entry's id holds the address of: its flags word at +0xBC (bit 0x8 marks the entry's slots as in use)
- * and the 16-byte rows at +0x190 that sefRefreshEntryRows fills. */
-typedef struct SefEntryObject {
-    unsigned char unmodeled_000[0xBC];
-    int flags;
-    unsigned char unmodeled_0C0[0x190 - 0xC0];
-    unsigned char rows[16][16];
-} SefEntryObject;
+/* Copies one 16-byte row. */
+static inline void sefCopyRow(void *destination, const void *source) {
+    memmove(destination, source, 16);
+}
 
 /*
- * Refreshes the 16-byte rows of every live entry's object (entries of mode 2 are skipped) from the block
- * sefLightSetActiveGet returns. With no slots, a set slot flag is cleared, bit 0x8 of the object flags is dropped while
- * sefGateOwnerZeroFlag is clear and rows 3..5 and 10..12 are reloaded. With slots, the flag is set, the same six rows
- * are reloaded and rows 3..5 and 10..12 of the remaining slots receive the slot offsets and weighted offsets, active
- * slots first.
+ * Refreshes the light rows of every live entry's actor (entries of mode 2 are skipped) from the light set block
+ * sefLightSetActiveGet returns; the actor's light set (XenoLight) is read as 16-byte rows. With no slots, a set slot
+ * flag is cleared, bit 0x8 of the actor's draw flags is dropped while sefGateOwnerZeroFlag is clear and rows 3..5 and
+ * 10..12 are reloaded. With slots, the flag is set, the same six rows are reloaded and rows 3..5 and 10..12 of the
+ * remaining slots receive the slot offsets and weighted offsets, active slots first.
  */
-/* SefEntryObject.flags bit: the entry's slots are in use (set while the rows hold the slot copies). */
+/* XenoActor.drawFlags bit: the entry's slots are in use (set while the rows hold the slot copies). */
 #define SEF_ENTRY_SLOTS_IN_USE 0x8
+
+/* The light set of an actor as 16-byte rows. */
+static inline unsigned char (*sefActorLightRows(XenoActor *actor))[16] {
+    return (unsigned char (*)[16])&actor->light;
+}
 
 void x2_sefRefreshEntryRows(void) {
     SefEntry *entry;
@@ -6761,26 +6333,25 @@ void x2_sefRefreshEntryRows(void) {
         for (i = 0; i < x2_sefEntryTable.entryCount; i++) {
             entry = &x2_sefEntryTable.entries[i];
             if (entry->id != 0 && entry->mode != 2) {
-                rows = ((SefEntryObject *)entry->id)->rows;
+                rows = sefActorLightRows(entry->id);
                 source = x2_sefLightSetActiveGet();
                 resetCount = entry->resetHalf;
                 if (resetCount == 0) {
                     if (entry->slotFlag != 0) {
                         entry->slotFlag = 0;
                         if (x2_sefGateOwnerZeroFlag == 0) {
-                            ((SefEntryObject *)entry->id)->flags &= ~SEF_ENTRY_SLOTS_IN_USE;
+                            entry->id->drawFlags &= ~SEF_ENTRY_SLOTS_IN_USE;
                         }
                         row = rows;
                         for (k = 0; k < 3; k++) {
-                            /* the int offset form stays: source + k changes the code */
-                            unsigned char (*sourceRow)[16] = (unsigned char (*)[16])(k * 16 + (int)source);
-                            QuadwordCopyT0Twice(row[10], sourceRow[10]);
-                            QuadwordCopyT0Plain(row[3], sourceRow[3]);
+                            unsigned char (*sourceRow)[16] = source + k;
+                            sefCopyRow(row[10], sourceRow[10]);
+                            sefCopyRow(row[3], sourceRow[3]);
                             row++;
                         }
                     }
                 } else {
-                    ((SefEntryObject *)entry->id)->flags |= SEF_ENTRY_SLOTS_IN_USE;
+                    entry->id->drawFlags |= SEF_ENTRY_SLOTS_IN_USE;
                     entry->slotFlag = 1;
                     slot = 3;
                     k = 0;
@@ -6788,23 +6359,23 @@ void x2_sefRefreshEntryRows(void) {
                     while (k < 3) {
                         unsigned char (*sourceRow)[16] = source + k;
                         resetCount = k;
-                        QuadwordCopyT0Plain(row[10], sourceRow[10]);
-                        QuadwordCopyT0Plain(row[3], sourceRow[3]);
+                        sefCopyRow(row[10], sourceRow[10]);
+                        sefCopyRow(row[3], sourceRow[3]);
                         row++;
                         k++;
                     }
                     for (k = 0; k < (short)(unsigned short)entry->resetHalf && slot < 6; k++) {
                         if (entry->slotCounts[k] != 0) {
-                            QuadwordCopyT0Plain(rows[slot], &entry->slotOffsets[k]);
-                            QuadwordCopyT0Plain(rows[slot + 7], &entry->weightedOffsets[k]);
+                            sefCopyRow(rows[slot], &entry->slotOffsets[k]);
+                            sefCopyRow(rows[slot + 7], &entry->weightedOffsets[k]);
                             slot++;
                         }
                     }
                     if (slot < 6) {
                         for (k = 0; k < (short)(unsigned short)entry->resetHalf && slot < 6; k++) {
                             if (entry->slotCounts[k] == 0) {
-                                QuadwordCopyT0Plain(rows[slot], &entry->slotOffsets[k]);
-                                QuadwordCopyT0Plain(rows[slot + 7], &entry->weightedOffsets[k]);
+                                sefCopyRow(rows[slot], &entry->slotOffsets[k]);
+                                sefCopyRow(rows[slot + 7], &entry->weightedOffsets[k]);
                                 slot++;
                             }
                         }
@@ -6814,9 +6385,6 @@ void x2_sefRefreshEntryRows(void) {
         }
     }
 }
-
-/* Offset of the rows block inside a SefEntryObject (the entry id is the object's address). */
-#define SEF_ENTRY_ROWS_OFFSET 0x190
 
 void x2_sefAccumulateEntryInfluence(Vector4 *position, int *laneOffsets, float radius) {
     SefLinkedContext *context;
@@ -6828,7 +6396,6 @@ void x2_sefAccumulateEntryInfluence(Vector4 *position, int *laneOffsets, float r
     float weight;
     Vector4 *row;
     short resetIndex;
-    int rowsBase;
     int index;
     int k;
 
@@ -6842,27 +6409,18 @@ void x2_sefAccumulateEntryInfluence(Vector4 *position, int *laneOffsets, float r
         if (x2_sefCopyRecordSlotVector(&slotVector, entry->id, 3) == 0) {
             continue;
         }
-        /* The second "m"(*position) operand is not read by the asm text: it keeps the
-           position parameter in the register its global allocation key earns (style debt). */
-        __asm__ __volatile__("lqc2 vf1, %0\n"
-                             "lqc2 vf2, 0(%1)\n"
-                             "vsub.xyz vf1, vf1, vf2\n"
-                             "sqc2 vf1, 0(%2)\n"
-                             :
-                             : "m"(*position), "r"(&slotVector), "r"(&difference), "m"(*position)
-                             : "memory");
+        sefSubXYZ(&difference, position, &slotVector);
         dot = x2_MMathVectorDotProduct(&difference, &difference);
         if (dot < radiusSquared) {
-            rowsBase = entry->id + SEF_ENTRY_ROWS_OFFSET;
             weight = ((radiusSquared - dot) / radiusSquared) * 0.0078125f; /* 1/128 */
             if (entry->resetHalf == 0) {
-                row = (Vector4 *)rowsBase;
+                row = (Vector4 *)sefActorLightRows(entry->id);
                 for (k = 2; k >= 0; k--) {
-                    __asm__ __volatile__("sqc2 vf0,0(%0)\n" : : "r"(&row[10]) : "memory");
-                    __asm__ __volatile__("sqc2 vf0,0(%0)\n" : : "r"(&row[3]) : "memory");
+                    row[10] = sefOrigin();
+                    row[3] = sefOrigin();
                     row++;
                 }
-                memset(entry->slotCounts, 0, 16);
+                memset(entry->slotCounts, 0, sizeof(entry->slotCounts));
             }
             if (context->kind1Key == entry->id || context->kind0Key == entry->id || context->kind5Key == entry->id) {
                 entry->slotCounts[entry->resetHalf]++;
@@ -6911,19 +6469,10 @@ void x2_sefGetGroupCenter(float *center, int owner, unsigned short key) {
     }
 }
 
-/*
- * Copies a group centre into its timer entry. Both registration paths share one copy block in the original, which
- * gcc only produces when the two copies come from the same asm statement.
- */
+/* Copies a group centre into its timer entry. */
 static inline void sefGroupStoreCenter(SefGroupEntry *entry, Vector4 *centre) {
     QuadwordCopyT0(entry->center, centre);
 }
-
-/* The object a live effect record belongs to; only its position (+0x10, an xyz vector) is read here. */
-typedef struct SefGroupObject {
-    unsigned char unmodeled_00[0x10];
-    Vector4 position; /* +0x10 */
-} SefGroupObject;
 
 #define SEF_GROUP_MEMBER_MAX 24
 #define SEF_GROUP_TIMER_FRAMES 600
@@ -6939,8 +6488,8 @@ void x2_sefRegisterGroupCenter(int owner, unsigned short key) {
     int seenIndex;
     SefEffectRecord *records;
     SefEffectRecord *record;
-    SefGroupObject *object;
-    SefGroupObject *seen[SEF_GROUP_MEMBER_MAX];
+    XenoActor *object;
+    void *seen[SEF_GROUP_MEMBER_MAX];
     AlignedVector4 sum;
     Vector4 *center;
     SefGroupEntry *entry;
@@ -6969,13 +6518,8 @@ void x2_sefRegisterGroupCenter(int owner, unsigned short key) {
         if (seenIndex != seenCount) {
             continue;
         }
-        /* center.xyz += object position; no memory clobber, so the record count load stays hoisted */
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                             "lqc2 vf2, 0(%2)\n"
-                             "vadd.xyz vf1, vf1, vf2\n"
-                             "sqc2 vf1, 0(%0)\n"
-                             :
-                             : "r"(center), "r"(center), "r"(&object->position));
+        /* center.xyz += the object's position */
+        sefAddXYZ(center, center, &object->position);
         seen[seenCount] = object;
         seenCount++;
         if (seenCount >= SEF_GROUP_MEMBER_MAX) {
@@ -7026,7 +6570,7 @@ static SefSpawnSlot sefEffectSlots[SEF_SPAWN_SLOT_COUNT];
 
 /* Clears the whole effect slot table sefEffectSlots: 32 records of 0x40 bytes. */
 void x2_sefResetEffectSlots(void) {
-    x2_sefMemZero(sefEffectSlots, SEF_SPAWN_SLOT_COUNT * SEF_SPAWN_SLOT_SIZE);
+    x2_sefMemZero(sefEffectSlots, sizeof(sefEffectSlots));
 }
 
 extern const char x2_sefSclLogLabel[];
@@ -7044,15 +6588,12 @@ void x2_sefSpawnEffect(int effectId, Vector4 *position, Vector4 *direction, Vect
     int volume;
     int spawnCount;
     int smallScale;
-    /* Block-scope prototype (a lever: the same declaration is in sef.h, but without this one the code changes): the
-     * calls below are compiled as calls to a not yet defined function. */
-    extern int x2_sefStartEffectKeyDefault(void *buffer, int effectKey);
 
     if (effectId <= 0) {
         return;
     }
     if (effectId == SEF_SPAWN_SPECIAL_ID) {
-        if (x2_scGetKeyRecordFirst(effectId, (int)&lookupOut) == 0) {
+        if (x2_scGetKeyRecordFirst(effectId, &lookupOut) == 0) {
             x2_sefStartEffectKeyDefault(0, SEF_SPAWN_SPECIAL_ID);
         }
         x2_sefCreateEffectCf2(SEF_SPAWN_SPECIAL_ID, position, 0, direction, -1);
@@ -7086,22 +6627,13 @@ void x2_sefSpawnEffect(int effectId, Vector4 *position, Vector4 *direction, Vect
         if (direction != 0) {
             QuadwordCopyT0(&slot->direction, direction);
         } else {
-            __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                                 "sqc2 vf1, 0(%0)\n"
-                                 :
-                                 : "r"(&slot->direction)
-                                 : "memory");
+            sefSetOnes(&slot->direction);
         }
         slot->direction.w = 1.0f;
         slot->largeVolume = 0;
 
         if (scale != 0) {
-            /* the "m" operand on the source scale is the original's extra use of it (callee-saved rank) */
-            __asm__ __volatile__("lq $8, 0(%1)\n"
-                                 "sq $8, 0(%0)\n"
-                                 :
-                                 : "r"(&slot->scale), "r"(scale), "m"(*scale)
-                                 : "$8", "memory");
+            slot->scale = *scale;
             volume = (int)(slot->scale.x + 0.9f) * (int)(slot->scale.y + 0.9f) * (int)(slot->scale.z + 0.9f);
             spawnCount = volume;
             if (count > 0) {
@@ -7124,11 +6656,7 @@ void x2_sefSpawnEffect(int effectId, Vector4 *position, Vector4 *direction, Vect
             slot->count = spawnCount;
             smallScale = volume < SEF_SPAWN_LARGE_VOLUME;
         } else {
-            __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                                 "sqc2 vf1, 0(%0)\n"
-                                 :
-                                 : "r"(&slot->scale)
-                                 : "memory");
+            sefSetOnes(&slot->scale);
             slot->count = 3;
             smallScale = 1;
         }
@@ -7181,11 +6709,7 @@ void x2_sefSpawnEffect(int effectId, Vector4 *position, Vector4 *direction, Vect
         if (direction != 0) {
             QuadwordCopyT0(&slot->direction, direction);
         } else {
-            __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n"
-                                 "sqc2 vf1, 0(%0)\n"
-                                 :
-                                 : "r"(&slot->direction)
-                                 : "memory");
+            sefSetOnes(&slot->direction);
         }
         slot->lifetime = 1;
         slot->largeVolume = 0;
@@ -7210,14 +6734,8 @@ void x2_sefUpdateEffectSlots(void) {
             for (spawnIndex = 0; spawnIndex < slot->count; spawnIndex++) {
                 x2_sefNoiseNextVector(&offset);
                 offset.y += 0.5f;
-                /* offset.xyz *= scale.xyz; the "+m" operand on the scale gives that pointer its callee-saved rank */
-                __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
-                                     "lqc2 vf2, 0(%2)\n"
-                                     "vmul.xyz vf1, vf1, vf2\n"
-                                     "sqc2 vf1, 0(%1)\n"
-                                     : "+m"(slot->scale)
-                                     : "r"(&offset), "r"(&slot->scale)
-                                     : "memory");
+                /* offset.xyz *= scale.xyz */
+                Vu0SefMulVectorXYZ(&offset, &offset, &slot->scale);
                 x2_MMathApplyMatrix(&offset, &rotation, &offset);
                 Vu0SefAddVectorXYZ(&offset, &offset, &slot->position);
                 x2_sefCreateEffectCf2(slot->effectId, &offset, 0, &slot->direction, -1);
@@ -7340,10 +6858,10 @@ void x2_xglCdWaitUntilIdle(void) {
     }
 }
 
-/* A word set when either override vector was supplied; sefGetFogOverrideBlock hands out its address. */
-static unsigned char sefOverrideFlag[16];
-static AlignedVector4 sefOverrideVectorA;
-static AlignedVector4 sefOverrideVectorB;
+/* The fog override block (sef.h SefFogOverride): the flag word set when either override vector was supplied, the fog
+ * distances (vector A) and the fog colour (vector B); sefGetFogOverrideBlock hands out its address. The original has
+ * three objects at consecutive addresses (sefOverrideFlag, sefOverrideVectorA, sefOverrideVectorB). */
+static SefFogOverride sefFogOverride;
 
 /*
  * Copies the two override vectors; a null source resets that vector to the
@@ -7351,20 +6869,20 @@ static AlignedVector4 sefOverrideVectorB;
  */
 void x2_sefSetFogOverride(Vector4 *vectorA, Vector4 *vectorB) {
     if (vectorA != 0) {
-        QuadwordCopyT0(&sefOverrideVectorA, vectorA);
+        QuadwordCopyT0(sefFogOverride.dist, vectorA);
     } else {
-        Vu0SetOrigin(&sefOverrideVectorA);
+        Vu0SetOrigin(sefFogOverride.dist);
     }
     if (vectorB != 0) {
-        QuadwordCopyT0(&sefOverrideVectorB, vectorB);
+        QuadwordCopyT0(&sefFogOverride.fogColor, vectorB);
     } else {
-        Vu0SetOrigin(&sefOverrideVectorB);
+        Vu0SetOrigin(&sefFogOverride.fogColor);
     }
-    *(int *)sefOverrideFlag = vectorA != 0 || vectorB != 0;
+    sefFogOverride.enabled = vectorA != 0 || vectorB != 0;
 }
 
 SefFogOverride *x2_sefGetFogOverrideBlock(void) {
-    return (SefFogOverride *)sefOverrideFlag;
+    return &sefFogOverride;
 }
 
 /* sefFlagWord is one flag word; sefExecEffect tests bit 1 of it through sefFlagTest. */
@@ -7435,7 +6953,7 @@ int x2_sefOwnerPairInUse(void *owner, int ownerKey) {
     records = x2_sefGetScheduler();
     for (recordIndex = 0; recordIndex < x2_sefEffectRecordCount; recordIndex += 1) {
         if (records[recordIndex].inUse != 0 && records[recordIndex].ownerKey == ownerKey &&
-            records[recordIndex].owner == (int)owner) {
+            records[recordIndex].owner == owner) {
             return 1;
         }
     }
@@ -7617,7 +7135,7 @@ void x2_sefApplyRecordMode(void *owner, int ownerKey, int mode) {
         cursor = table;
         count = x2_sefEffectRecordCount;
         do {
-            if (cursor->inUse != 0 && cursor->ownerKey == ownerKey && cursor->owner == (int)owner) {
+            if (cursor->inUse != 0 && cursor->ownerKey == ownerKey && cursor->owner == owner) {
                 if (mode == SEF_RECORD_MODE_RELEASE) {
                     x2_sefFreeScheduler(slot);
                     count = x2_sefEffectRecordCount;
@@ -7694,38 +7212,20 @@ void x2_sefClearOwnerFlags(int effectKey, int mask) {
     x2_sefClearSlotFlags(effectKey, mask);
 }
 
-typedef struct GateChunk112 {
-    unsigned long long dwords[14];
-} GateChunk112;
+/* The light set of a unit actor as sefSetGateBlocks writes it: the first 0x70 bytes (the three directions and what
+ * follows them) and the 0x80 bytes from the colours on, copied from the front and the tail of a light set block. */
+#define SEF_GATE_FRONT_BYTES offsetof(XenoLight, colors)
+#define SEF_GATE_TAIL_BYTES (offsetof(XenoLight, fourthDirection) - offsetof(XenoLight, colors))
 
-typedef struct GateChunk128 {
-    unsigned long long dwords[16];
-} GateChunk128;
-
-typedef struct GateSource {
-    GateChunk112 front;
-    GateChunk128 tail;
-} GateSource;
-
-/* The light fields of a unit actor (BattleUnit.unit, a XenoActor) as sefSetGateBlocks writes them: flags is drawFlags
- * (+0xBC), chunk400 and chunk512 are the two halves of its XenoLight (+0x190). */
-typedef struct GateBlock {
-    unsigned char unmodeled_000[188];
-    int flags;
-    unsigned char unmodeled_0c0[400 - 192];
-    GateChunk112 chunk400;
-    GateChunk128 chunk512;
-} GateBlock;
-
-/* Bit of GateBlock.flags: set when sefSetGateBlocks gives the block its free source (owner zero). */
+/* Bit of XenoActor.drawFlags: set when sefSetGateBlocks gives the actor its free light source (owner zero). */
 #define SEF_GATE_BLOCK_CLOSED 0x8
 
 void x2_sefSetGateBlocks(int owner, int reset) {
-    GateSource *ownedSource;
-    GateSource *freeSource;
+    const unsigned char *ownedSource;
+    const unsigned char *freeSource;
     BattleUnit **table;
     BattleUnit *entry;
-    GateBlock *block;
+    XenoActor *block;
     int count;
     int i;
     int k;
@@ -7736,23 +7236,23 @@ void x2_sefSetGateBlocks(int owner, int reset) {
     for (i = 0; i < count; i += 1) {
         entry = table[i];
         if (entry != 0) {
-            block = (GateBlock *)entry->unit;
+            block = entry->unit;
             if (owner != 0) {
-                block->chunk400 = ownedSource->front;
-                block->chunk512 = ownedSource->tail;
-                block->flags &= ~SEF_GATE_BLOCK_CLOSED;
+                memcpy(&block->light, ownedSource, SEF_GATE_FRONT_BYTES);
+                memcpy(block->light.colors, ownedSource + SEF_GATE_FRONT_BYTES, SEF_GATE_TAIL_BYTES);
+                block->drawFlags &= ~SEF_GATE_BLOCK_CLOSED;
             } else {
-                block->chunk400 = freeSource->front;
-                block->chunk512 = freeSource->tail;
+                memcpy(&block->light, freeSource, SEF_GATE_FRONT_BYTES);
+                memcpy(block->light.colors, freeSource + SEF_GATE_FRONT_BYTES, SEF_GATE_TAIL_BYTES);
                 if (reset != 0) {
                     for (k = 0; k < 3; k += 1) {
-                        memset(&block->chunk400.dwords[k * 2], 0, 16);
+                        memset(block->light.directions[k], 0, sizeof(block->light.directions[k]));
                     }
                     for (k = 0; k < 3; k += 1) {
-                        memset(&block->chunk512.dwords[k * 2], 0, 16);
+                        memset(block->light.colors[k], 0, sizeof(block->light.colors[k]));
                     }
                 }
-                block->flags |= SEF_GATE_BLOCK_CLOSED;
+                block->drawFlags |= SEF_GATE_BLOCK_CLOSED;
             }
         }
     }
@@ -7857,8 +7357,9 @@ int x2_sefFlagWord = 0;
 int x2_sefCurrentOwner = 0;
 unsigned int x2_sefRandSeed = 2599403U;
 int x2_sefNoiseReady = 0;
-extern unsigned char _scheduler[];
-SefEffectRecord *x2_sefEffectRecords = (SefEffectRecord *)_scheduler;
+/* The built-in table of the 64 effect records (sefStartWithMemory can move the records into a block of the caller). */
+static SefEffectRecord _scheduler[64];
+SefEffectRecord *x2_sefEffectRecords = _scheduler;
 short x2_sefLinkedPartIndex = 0;
 const char x2_sefSclLogLabel[8] = "scl";
 const char x2_sefSizeLogLabel[8] = "size";
@@ -7874,8 +7375,8 @@ int x2_sefGetCurrentOwner(void) {
     return x2_sefCurrentOwner;
 }
 
-/* One slot of the SEF_HANDLE_SLOT_COUNT-slot handle table sefHandleSlots: the value a handle was
- * registered with, and the handle. This file never reads the last four bytes. */
+/* One slot of the SEF_HANDLE_SLOT_COUNT-slot handle table sefHandleSlots: the value (a buffer) a handle was
+ * registered with, and the handle (an effect key). This file never reads the last four bytes. */
 typedef struct SefHandleSlot {
     void *value;
     int handle;
@@ -7936,19 +7437,17 @@ void x2_sefRegisterHandle(int handle, void *value) {
 /* Clears every slot whose handle srsIsEffectImageKey accepts. */
 void x2_sefPruneHandleSlots(void) {
     SefHandleSlot *slot;
-    int *handle_ptr;
     int handle;
     int i;
 
     slot = x2_sefHandleSlots;
-    handle_ptr = &slot->handle;
     for (i = 0; i < SEF_HANDLE_SLOT_COUNT; i++) {
-        handle = handle_ptr[0];
+        handle = slot->handle;
         if (handle != 0 && x2_srsIsEffectImageKey(handle) != 0) {
-            handle_ptr[-1] = 0;
-            handle_ptr[0] = 0;
+            slot->value = 0;
+            slot->handle = 0;
         }
-        handle_ptr += 3;
+        slot++;
     }
 }
 
@@ -7968,13 +7467,6 @@ void x2_sefDispatchHandleSlots(void) {
     }
 }
 
-/* The owner of a record seen as the group object pointer it is: sef.h still declares the field int, and the
- * saved list keeps it next to object with the same type. The integrator retypes SefEffectRecord.owner. */
-typedef struct SefEffectRecordOwnerView {
-    unsigned char unmodeled_000[0x50];
-    struct SefGroupObject *owner; /* +0x50 */
-} SefEffectRecordOwnerView;
-
 static SefSavedEffect sefEffectRecordList[64];
 extern int x2_sefEffectListSavedFlag;
 
@@ -7984,13 +7476,9 @@ extern int x2_sefEffectListSavedFlag;
 /* Number of entries of sefEffectRecordList (the saved effect records). */
 #define SEF_EFFECT_LIST_COUNT 64
 
-/* Copies one quadword through t0; the two outputs tell the compiler the whole destination vector is written. */
+/* Copies one vector. */
 static inline void sefCopyListVector(Vector4 *destination, const void *source) {
-    __asm__ __volatile__("lq $8, 0(%5)\n"
-                         "sq $8, 0(%4)\n"
-                         : "=m"(destination->x), "=m"(destination->y), "=m"(destination->z), "=m"(destination->w)
-                         : "r"(destination), "r"(source)
-                         : "$8", "memory");
+    memmove(destination, source, sizeof(Vector4));
 }
 
 /* Clears the sefEffectRecordList list, sets sefEffectListSavedFlag to 1 and calls sefResetHandleSlots.
@@ -8011,11 +7499,11 @@ void x2_sefPushEffect(void) {
         if (record->inUse != 0 && count < x2_sefEffectRecordCount && record->ownerKey != SEF_SAVE_EXCLUDED_KEY &&
             (record->flags & 0x04000000)) {
             x2_sefRegisterHandle(record->ownerKey, 0);
-            sefCopyListVector(&sefEffectRecordList[count].position, record);
+            sefCopyListVector(&sefEffectRecordList[count].position, &record->position);
             sefCopyListVector(&sefEffectRecordList[count].rotation, &record->rotation);
             sefCopyListVector(&sefEffectRecordList[count].scale, &record->scale);
             sefEffectRecordList[count].flags = record->flags;
-            sefEffectRecordList[count].owner = ((SefEffectRecordOwnerView *)record)->owner;
+            sefEffectRecordList[count].owner = record->owner;
             sefEffectRecordList[count].key = record->ownerKey;
             sefEffectRecordList[count].object = record->object;
             sefEffectRecordList[count].gate = record->gate;
@@ -8044,7 +7532,7 @@ void x2_sefPopEffect(void) {
             if (record == 0) {
                 continue;
             }
-            ((SefEffectRecordOwnerView *)record)->owner = sefEffectRecordList[i].owner;
+            record->owner = sefEffectRecordList[i].owner;
             record->flags = sefEffectRecordList[i].flags;
             record->object = sefEffectRecordList[i].object;
             record->gate = sefEffectRecordList[i].gate;
@@ -8066,9 +7554,7 @@ void *x2_sefGetEffectRecordsAfterScan(void) {
     return records;
 }
 
-/* .bss of sef.c (pass 2): static storage, address order (see notes2-b01). */
-static unsigned char _ptAlloc[0xBD110];
-static SefEntryCounts sefEntryCounts[58];
+/* The counts of the 57 effect entries and their sum (entry 57). */
+SefEntryCounts sefEntryCounts[SEF_ENTRY_COUNTS_COUNT];
 
-/* .data of sef.c (pass 2): zero-filled original objects, address order. */
 SefCameraState x2_sefCameraState = {0};

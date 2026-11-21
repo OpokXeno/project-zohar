@@ -19,7 +19,7 @@
 #define NULL ((void *)0)
 
 extern unsigned char x2_mapSceneScriptBuffer[];    /* the scene file buffer */
-extern const char x2_defaultSceneName[];           /* "sc0000.sb": the digits are rewritten */
+extern char x2_defaultSceneName[];                 /* "sc0000.sb": the digits are rewritten */
 extern const char x2_mapScenePathFormat[];         /* "cf\\%s" */
 extern const char x2_mapSceneLanguagePathFormat[]; /* "cf\\xx\\%sl" */
 extern int x2_uwamonoEventIds[];
@@ -322,14 +322,17 @@ UwamonoKeyRow *x2_uwamonoKeyRowTable = 0;
 UwamonoEventRow *x2_uwamonoEventTable = 0;
 unsigned char x2_uwamonoTriggerTypeFlag[12] = {0};
 
-const char x2_defaultSceneName[16] = "sc0000.sb";
+/* Written: mapSceneScriptLoad puts the digits of the scene id in it. */
+char x2_defaultSceneName[16] = "sc0000.sb";
 const char x2_mapSceneLanguagePathFormat[16] = "cf\\xx\\%sl";
 
 /* 32 UwamonoState blocks of 0x40C0 bytes (enemy_1.c and set_motion.c read them). */
 UwamonoState x2_uwamonoStates[32] = {0};
 
-/* Nine Vector4 entries; runtime_enepc.c and game_camera.c read them (as float[][4] and Vector4[]). */
-float x2_enepcLookAtPointTable[9][4] = {0};
+/* Ten Vector4 entries (one per radius of the reach table); runtime_enepc.c and game_camera.c read them (as float[][4]
+ * and Vector4[]). The original had room for nine: its tenth entry overlapped the first floats of the reach table, which
+ * game_camera.c read when it looped over ten points. */
+float x2_enepcLookAtPointTable[10][4] = {0};
 
 /* Ten radii of enepcLookAtReachTable are cleared here; the 12th float is padding in this layout. */
 float x2_enepcLookAtReachTable[12] = {0};
@@ -343,10 +346,9 @@ LadderSlot x2_ladderSlots[LADDER_SLOT_COUNT] = {0};
 
 /* .data of this file read by init_uwamono_sys.c and others (0x33FDC0-0x3E6DC0). */
 /*
- * .data, in address order. The record table of the uwamono system: 256 UwamonoRecord entries of 0x870 bytes
- * at 0x33FDC0. Every other label below 0x3C6DC0 is a field offset of record 0 (uwamonoMoveRecords,
- * uwamonoRotateRecords, uwamonoScaleRecords, progEffectTable, ...); the extern declarations above keep
- * the code's stride and resolve through the linker.
+ * The record table of the uwamono system: 256 records. The original's other labels inside it (uwamonoSlotTable,
+ * uwamonoStateSlots, uwamonoMoveRecords, uwamonoRotateRecords, uwamonoScaleRecords, progEffectTable, ...) are fields
+ * of record 0 reached with the record stride, not objects of their own: the code names the record fields.
  */
 UwamonoRecord x2_uwamonoRecords[256] = {0};
 

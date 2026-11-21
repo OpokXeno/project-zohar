@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/gr_screen.h"
 #include "x2_font.h"
 #include "x2_frame.h"
 #include "zohar/zlog.h"
@@ -438,6 +439,18 @@ static int state_apply(FontDrawCursor *cursor, int sheet) {
 
     if (image == 0 || cursor->frame == 0)
         return 0;
+    {
+        /* The rectangle the text is limited to (gr_screen.c): the callbacks of a print set it between glyphs. */
+        ZrState limited = fontDraw.state;
+
+        x2_grScissorApply(&limited);
+        if (limited.scissor_enable != fontDraw.state.scissor_enable ||
+            memcmp(limited.scissor, fontDraw.state.scissor, sizeof(limited.scissor)) != 0) {
+            fontDraw.state.scissor_enable = limited.scissor_enable;
+            memcpy(fontDraw.state.scissor, limited.scissor, sizeof(limited.scissor));
+            fontDraw.changed = 1;
+        }
+    }
     if (fontDraw.changed || fontDraw.sheet != sheet || fontDraw.state.texture.image != image) {
         /* The original wrote the frame's alpha as computed, and the top bit of that alpha is
          * the mask of the render services. With the alpha test on, only inked pixels are
@@ -2596,8 +2609,25 @@ unsigned short x2_xglFontGetFlags(void) {
     return FONT_STATE_FLAGS;
 }
 
+/* True when the program's debug option asks for the debug text (x2_xglFontDebugPrintEnable). */
+static int debugPrintAllowed;
+
+/* The retail build masks the debug print bit here, which silences the debug print of the game.
+ * While the program's debug option allows the debug text, the bit is kept and set, as in the
+ * developers' builds. */
 void x2_xglFontSetFlags(int flags) {
-    FONT_STATE_FLAGS = flags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
+    if (debugPrintAllowed)
+        FONT_STATE_FLAGS = (flags & 0xFFFF) | FONT_STATE_DEBUG_PRINT;
+    else
+        FONT_STATE_FLAGS = flags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
+}
+
+void x2_xglFontDebugPrintEnable(int enable) {
+    debugPrintAllowed = enable != 0;
+    if (debugPrintAllowed)
+        fontStateFromWindow.flags |= FONT_STATE_DEBUG_PRINT;
+    else
+        fontStateFromWindow.flags &= ~FONT_STATE_DEBUG_PRINT;
 }
 
 unsigned char x2_xglFontLoad(int font_index, CdCompletionCallback *notify) {
@@ -2631,7 +2661,7 @@ void x2_xglFontInitial(void) {
     fontStateFromWindow.texture_buffer = fontTextureBuffer;
     x2_xglFontLoad(1, CD_NOTIFY_CURRENT);
     x2_buffer_reset();
-    fontStateFromWindow.flags = FONT_STATE_ENABLED | FONT_STATE_CLIP;
+    fontStateFromWindow.flags = FONT_STATE_ENABLED | FONT_STATE_CLIP | (debugPrintAllowed ? FONT_STATE_DEBUG_PRINT : 0);
     fontStateFromWindow.line_height = 24;
     fontStateFromWindow.default_width = 4;
     fontStateFromWindow.debug_mode = 0;

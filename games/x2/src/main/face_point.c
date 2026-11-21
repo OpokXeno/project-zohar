@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "main/face_point.h"
 #include "main/xgl_2.h"
+#include "engine/zgs_vec.h"
 
 
 typedef int s32;
@@ -33,77 +34,32 @@ typedef struct CullingMapEntry {
     /* The unchanged loop tests these pointer fields only for nullness. */
     const float *entryCount;
     const s32 *source;
-    u8 unmodeled_00C[4];
 } CullingMapEntry;
 
-/*
- * Declared as an incomplete array, not a scalar: cc1 -G8 would otherwise
- * classify a plain scalar extern as small data and emit a single
- * gp-relative load, but the original site is two absolute hi/lo
- * instructions; an incomplete-extent declaration keeps the target's
- * unknown size ineligible for that optimization.
- */
-static s32 cullingExistFlag[4];
+/* Number of culling volumes in use (cullingVolumes). */
+static s32 cullingExistFlag;
 static int s_nIgnoreCulling = 0;
 extern const CullingMapEntry x2_s_aCullingMap[14];
 
-/* _ApplyMatrix33: _ApplyMatrix33, verbatim X1 twin (high). */
-void x2__ApplyMatrix33(register Vector4 *destination, register Matrix4 *matrix, register const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 $vf31,0(%2)\n\t"
-                         "lqc2 $vf27,0(%1)\n\t"
-                         "lqc2 $vf28,16(%1)\n\t"
-                         "lqc2 $vf29,32(%1)\n\t"
-                         "lqc2 $vf30,48(%1)\n\t"
-                         "vmulax.xyz ACCxyz,$vf27xyz,$vf31x\n\t"
-                         "vmadday.xyz ACCxyz,$vf28xyz,$vf31y\n\t"
-                         "vmaddz.xyz $vf31xyz,$vf29xyz,$vf31z\n\t"
-                         "sqc2 $vf31,0(%0)"
-                         :
-                         : "r"(destination), "r"(matrix), "r"(vector)
-                         : "memory");
+/*
+ * The matrix helpers of the culling code. Each computes row0 * v.x + row1 * v.y + row2 * v.z (+ row3) on x, y and z,
+ * summed in that order, and keeps v.w; destination may be vector. The original loaded the matrix into the vector
+ * registers that otherwise hold the current matrix and left it there; nothing here changes x2_xglCurMatrix.
+ */
+
+/* destination.xyz = rows 0 to 2 of matrix applied to vector.xyz, destination.w = vector.w. */
+void x2__ApplyMatrix33(Vector4 *destination, Matrix4 *matrix, const Vector4 *vector) {
+    zgs_vec_apply_matrix33_xyz(destination, *matrix, vector);
 }
 
-/* _ApplyMatrix: _ApplyMatrix, verbatim X1 twin (high). */
-void x2__ApplyMatrix(register Vector4 *destination, register Matrix4 *matrix, register const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 $vf31,0(%2)\n\t"
-                         "lqc2 $vf27,0(%1)\n\t"
-                         "lqc2 $vf28,16(%1)\n\t"
-                         "lqc2 $vf29,32(%1)\n\t"
-                         "lqc2 $vf30,48(%1)\n\t"
-                         "vmulax.xyz ACCxyz,$vf27xyz,$vf31x\n\t"
-                         "vmadday.xyz ACCxyz,$vf28xyz,$vf31y\n\t"
-                         "vmaddaz.xyz ACCxyz,$vf29xyz,$vf31z\n\t"
-                         "vmaddw.xyz $vf31xyz,$vf30xyz,$vf0w\n\t"
-                         "sqc2 $vf31,0(%0)"
-                         :
-                         : "r"(destination), "r"(matrix), "r"(vector)
-                         : "memory");
+/* destination.xyz = matrix applied to the point (vector.xyz, 1), destination.w = vector.w. */
+void x2__ApplyMatrix(Vector4 *destination, Matrix4 *matrix, const Vector4 *vector) {
+    zgs_vec_apply_matrix_xyz(destination, *matrix, vector);
 }
 
-/* _ApplyMatrix2Mat: _ApplyMatrix2Mat, verbatim X1 twin (high). */
-void x2__ApplyMatrix2Mat(register Vector4 *destination, register Matrix4 *matrix1, register Matrix4 *matrix2,
-                      register const Vector4 *vector) {
-    __asm__ __volatile__("lqc2 $vf31,0(%3)\n\t"
-                         "lqc2 $vf27,0(%1)\n\t"
-                         "lqc2 $vf28,16(%1)\n\t"
-                         "lqc2 $vf29,32(%1)\n\t"
-                         "lqc2 $vf30,48(%1)\n\t"
-                         "vmulax.xyz ACCxyz,$vf27xyz,$vf31x\n\t"
-                         "vmadday.xyz ACCxyz,$vf28xyz,$vf31y\n\t"
-                         "vmaddaz.xyz ACCxyz,$vf29xyz,$vf31z\n\t"
-                         "vmaddw.xyz $vf31xyz,$vf30xyz,$vf0w\n\t"
-                         "lqc2 $vf27,0(%2)\n\t"
-                         "lqc2 $vf28,16(%2)\n\t"
-                         "lqc2 $vf29,32(%2)\n\t"
-                         "lqc2 $vf30,48(%2)\n\t"
-                         "vmulax.xyz ACCxyz,$vf27xyz,$vf31x\n\t"
-                         "vmadday.xyz ACCxyz,$vf28xyz,$vf31y\n\t"
-                         "vmaddaz.xyz ACCxyz,$vf29xyz,$vf31z\n\t"
-                         "vmaddw.xyz $vf31xyz,$vf30xyz,$vf0w\n\t"
-                         "sqc2 $vf31,0(%0)"
-                         :
-                         : "r"(destination), "r"(matrix1), "r"(matrix2), "r"(vector)
-                         : "memory");
+/* matrix1 then matrix2 applied to the point (vector.xyz, 1), destination.w = vector.w. */
+void x2__ApplyMatrix2Mat(Vector4 *destination, Matrix4 *matrix1, Matrix4 *matrix2, const Vector4 *vector) {
+    zgs_vec_apply_matrix2_xyz(destination, *matrix1, *matrix2, vector);
 }
 
 extern const AlignedVector4 x2_cullingForwardAxisVector;
@@ -145,39 +101,35 @@ void x2_culling_matrix(CullingVolume *volume) {
 /* An empty per-volume debug display hook; the caller still passes the volume. */
 void x2_culling_cell_disp(CullingVolume *volume) {}
 
-/* _FacePoint: _FacePoint, verbatim X1 twin (high). */
+/*
+ * Line-plane intersection. lineStart and lineEnd are the two points of the directed line; normal.xyz is the plane
+ * normal and normal.w scales lineStart.w to move planePoint along the normal before use. With
+ * C = planePoint + (normal.xyz * normal.w) * lineStart.w, d = lineEnd - lineStart and
+ * t = (dot(normal, lineEnd) - dot(normal, C)) * (1 / dot(normal, d)), the point is lineEnd - d * t. Each dot product
+ * takes the lanes of the normal added to zero, as the original moved them with a sum with its zero register.
+ *
+ * Only x, y and z of destination are written. The original stored a whole register whose lane w it had not written,
+ * so destination->w received what earlier code had left there; here destination->w is left as it was.
+ */
 void x2__FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4 *lineEnd, const Vector4 *normal,
                 const Vector4 *planePoint) {
-    __asm__ __volatile__("lqc2 $vf22,0(%3)\n\t"
-                         "lqc2 $vf20,0(%1)\n\t"
-                         "lqc2 $vf21,0(%2)\n\t"
-                         "lqc2 $vf23,0(%4)\n\t"
-                         "vmulw.xyz vf14xyz,vf22xyz,vf22w\n\t"
-                         "vmulw.xyz vf14xyz,vf14xyz,vf20w\n\t"
-                         "vadd.xyz vf23xyz,vf23xyz,vf14xyz\n\t"
-                         "vaddx.x vf10x,vf0x,vf22x\n\t"
-                         "vaddy.x vf11x,vf0x,vf22y\n\t"
-                         "vaddz.x vf12x,vf0x,vf22z\n\t"
-                         "vsub.xyz vf19xyz,vf21xyz,vf20xyz\n\t"
-                         "vmulax.x ACCx,vf10x,vf21x\n\t"
-                         "vmadday.x ACCx,vf11x,vf21y\n\t"
-                         "vmaddz.x vf17x,vf12x,vf21z\n\t"
-                         "vmulax.x ACCx,vf10x,vf19x\n\t"
-                         "vmadday.x ACCx,vf11x,vf19y\n\t"
-                         "vmaddz.x vf18x,vf12x,vf19z\n\t"
-                         "vmulax.x ACCx,vf10x,vf23x\n\t"
-                         "vmadday.x ACCx,vf11x,vf23y\n\t"
-                         "vmaddz.x vf16x,vf12x,vf23z\n\t"
-                         "vdiv Q,vf0w,vf18x\n\t"
-                         "vsub.x vf16x,vf17x,vf16x\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.x vf16x,vf16x,Q\n\t"
-                         "vmulx.xyz vf15xyz,vf19xyz,vf16x\n\t"
-                         "vsub.xyz vf15xyz,vf21xyz,vf15xyz\n\t"
-                         "sqc2 vf15,0(%0)"
-                         :
-                         : "r"(destination), "r"(lineStart), "r"(lineEnd), "r"(normal), "r"(planePoint)
-                         : "memory");
+    Vector4 n = zgs_vec_load(normal);
+    Vector4 start = zgs_vec_load(lineStart);
+    Vector4 end = zgs_vec_load(lineEnd);
+    Vector4 offset = zgs_vec_scale_xyz(zgs_vec_scale_xyz(n, n.w), start.w);
+    Vector4 corner = zgs_vec_add_xyz(zgs_vec_load(planePoint), offset);
+    Vector4 axis = zgs_vec_make(0.0f + n.x, 0.0f + n.y, 0.0f + n.z, 0.0f);
+    Vector4 delta = zgs_vec_sub_xyz(end, start);
+    float alongEnd = zgs_vec_dot_xyz(axis, end);
+    float alongDelta = zgs_vec_dot_xyz(axis, delta);
+    float alongCorner = zgs_vec_dot_xyz(axis, corner);
+    float reciprocal = zgs_vec_quotient(1.0f, alongDelta);
+    float t = (alongEnd - alongCorner) * reciprocal;
+    Vector4 point = zgs_vec_sub_xyz(end, zgs_vec_scale_xyz(delta, t));
+
+    destination->x = point.x;
+    destination->y = point.y;
+    destination->z = point.z;
 }
 
 void x2_xglVectorSubXYZ_001B7468(Vector4 *destination, const Vector4 *left, const Vector4 *right);
@@ -316,7 +268,7 @@ s32 x2_xglCullingCheck(XglCamera *camera, const Vector4 *point) {
 
     if (s_nIgnoreCulling == 0) {
         index = 0;
-        while (index < cullingExistFlag[0]) {
+        while (index < cullingExistFlag) {
             x2_setup_occlusion(&cullingVolumes[index], camera);
             result = x2_check_occlusion(&cullingVolumes[index], camera, point);
             if (result != 0) {
@@ -329,12 +281,12 @@ s32 x2_xglCullingCheck(XglCamera *camera, const Vector4 *point) {
 }
 
 s32 x2_xglCullingExist(void) {
-    return cullingExistFlag[0];
+    return cullingExistFlag;
 }
 
 /* xglCullingMapLastCheck: no name proposed; no X1 twin with the same map-last-entry call. */
 /* Source table of the culling map selected by xglCullingMapSet (0 when none). */
-extern const s32 *cullingMapSource;
+static const s32 *cullingMapSource;
 
 void x2_xglCullingMapLastCheck(void) {
     int i;
@@ -362,7 +314,7 @@ static CullingMapNameBuffer cullingMapName;
 
 /* xglCullingMapInit: xglCullingMapInit (high); clears the culling state. */
 void x2_xglCullingMapInit(void) {
-    cullingExistFlag[0] = 0;
+    cullingExistFlag = 0;
     cullingMapName.first = 0;
     cullingMapSource = 0;
     s_nIgnoreCulling = 0;
@@ -386,7 +338,8 @@ s32 x2_check_culling_map(const char *name) {
     return result;
 }
 
-extern const PxyHeader *cullingMapSetSource;
+/* The model whose name selected the culling map (xglCullingMapSet); stored only. */
+static const PxyHeader *cullingMapSetSource;
 
 void x2_xglCullingMapSet(const PxyHeader *source) {
     s32 boxIndex = 0;
@@ -394,12 +347,12 @@ void x2_xglCullingMapSet(const PxyHeader *source) {
     const float *box;
     CullingVolume *volume;
 
-    cullingExistFlag[0] = 0;
+    cullingExistFlag = 0;
     cullingMapSource = 0;
     if (strlen(source->name) < 32) {
-        strcpy((char *)&cullingMapName, source->name);
+        strcpy(cullingMapName.name, source->name);
     }
-    index = x2_check_culling_map((const char *)&cullingMapName);
+    index = x2_check_culling_map(cullingMapName.name);
     if (index < 0) {
         return;
     }
@@ -411,8 +364,8 @@ void x2_xglCullingMapSet(const PxyHeader *source) {
     {
         for (;;) {
             box = x2_s_aCullingMap[index].entryCount + (boxIndex++) * 9;
-            volume = &cullingVolumes[cullingExistFlag[0]];
-            if (cullingExistFlag[0] >= 10) {
+            volume = &cullingVolumes[cullingExistFlag];
+            if (cullingExistFlag >= 10) {
                 return;
             }
             if (box[6] < 0.0f) {
@@ -430,7 +383,7 @@ void x2_xglCullingMapSet(const PxyHeader *source) {
             volume->scale.z = box[8];
             volume->scale.w = 1.0f;
             x2_culling_matrix(volume);
-            cullingExistFlag[0]++;
+            cullingExistFlag++;
         }
     }
 }
@@ -438,14 +391,13 @@ void x2_xglCullingMapSet(const PxyHeader *source) {
 /* xglCullingMapCreate: xglCullingMapCreate, X1 twin (high). */
 extern const float x2_s_aCullingBase[12];
 
-/* Appends the base volume (s_aCullingBase) to the map while there is room; the
- * body sits in a do { } while (0), which the -O0 nop after the prologue shows. */
+/* Appends the base volume (s_aCullingBase) to the map while there is room. */
 void x2_xglCullingMapCreate(void) {
     do {
         const float *record = x2_s_aCullingBase;
-        CullingVolume *volume = &cullingVolumes[cullingExistFlag[0]];
+        CullingVolume *volume = &cullingVolumes[cullingExistFlag];
 
-        if (cullingExistFlag[0] >= 10) {
+        if (cullingExistFlag >= 10) {
             break;
         }
         volume->position.x = record[0];
@@ -460,7 +412,7 @@ void x2_xglCullingMapCreate(void) {
         volume->scale.z = record[8];
         volume->scale.w = 1.0f;
         x2_culling_matrix(volume);
-        cullingExistFlag[0]++;
+        cullingExistFlag++;
     } while (0);
 }
 
@@ -470,7 +422,7 @@ void x2_xglCullingMapDisp(void) {
 
     /* The index is stored as zero twice; both stores are in the original. */
     i = 0;
-    while (i < cullingExistFlag[0]) {
+    while (i < cullingExistFlag) {
         x2_culling_cell_disp(&cullingVolumes[i]);
         i++;
     }
@@ -499,19 +451,17 @@ int x2_nmlModelCalcClipCulling(XglCamera *camera, const Vector4 *point) {
     return result;
 }
 
-void x2_xglVectorZero_001B7408(register Vector4 *destination) {
+void x2_xglVectorZero_001B7408(Vector4 *destination) {
     QuadwordZero(destination);
 }
 
 #include "vu0_macro.h"
 
-void x2_xglVectorAddXYZ_001B7430(register Vector4 *destination, register const Vector4 *left,
-                              register const Vector4 *right) {
+void x2_xglVectorAddXYZ_001B7430(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
     Vu0AddVectorXYZ(destination, left, right);
 }
 
-void x2_xglVectorSubXYZ_001B7468(register Vector4 *destination, register const Vector4 *minuend,
-                              register const Vector4 *subtrahend) {
+void x2_xglVectorSubXYZ_001B7468(Vector4 *destination, const Vector4 *minuend, const Vector4 *subtrahend) {
     Vu0SubVectorXYZ(destination, minuend, subtrahend);
 }
 

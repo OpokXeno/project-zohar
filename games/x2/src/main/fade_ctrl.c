@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/xgl_render.h"
 #include "main/fade_ctrl.h"
+#include "main/gr_screen.h"
 #include "ov01/sb_vm.h"
 #include "ov01/sb_natives.h"
 
@@ -24,10 +25,12 @@ typedef struct FadeState {
 } FadeState;
 
 extern FadeState x2_fadeState;
-/* Hook table; fadeUpdate is stored in slot 0. As int[] with (int) fadeUpdate stores, fd.sh shows
- * fadeSetColor 13/15 and fadeStart* 46/53, 46/53, 31/38, 34/41 equal-in-place (store scheduling);
- * fadeReset, fadeClear and fadeUpdate are identical with either type. */
-extern void (*fadeUpdateHook[])(void);
+/* The fade's place among the callbacks of the frame's last pass (x2_sRender.fade_update_callback): fadeUpdate
+ * while a fade runs. */
+static void fadeUpdateCallback(XglPacket *packet) {
+    (void)packet;
+    x2_fadeUpdate();
+}
 void x2_fadeApplyColor(float red, float green, float blue, float alpha);
 
 /* Resets the fade: black, fully opaque, no fade in progress. */
@@ -40,7 +43,7 @@ void x2_fadeReset(void) {
     x2_fadeState.current = x2_fadeState.color;
     x2_xglRenderGlobalFadeInit();
     x2_fadeApplyColor(x2_fadeState.color.x, x2_fadeState.color.y, x2_fadeState.color.z, x2_fadeState.color.w);
-    fadeUpdateHook[0] = 0;
+    x2_sRender.fade_update_callback = 0;
 }
 
 void x2_fadeDeltaVector(Vector4 *dst, const Vector4 *minuend, const Vector4 *subtrahend, int divisor);
@@ -64,7 +67,7 @@ void x2_fadeUpdate(void) {
                 x2_fadeState.active = 0;
                 x2_fadeState.current = x2_fadeState.target;
                 x2_fadeApplyColor(x2_fadeState.current.x, x2_fadeState.current.y, x2_fadeState.current.z, x2_fadeState.current.w);
-                fadeUpdateHook[0] = 0;
+                x2_sRender.fade_update_callback = 0;
             }
         }
     }
@@ -81,7 +84,7 @@ void x2_fadeSetColor(float red, float green, float blue) {
     x2_fadeState.color.y = green;
     x2_fadeState.color.z = blue;
     x2_fadeState.color.w = 255.0f;
-    fadeUpdateHook[0] = x2_fadeUpdate;
+    x2_sRender.fade_update_callback = fadeUpdateCallback;
 }
 
 /* Fades in over frames: from the opaque fade colour to the transparent one. */
@@ -97,7 +100,7 @@ void x2_fadeStartIn(int frames) {
     x2_fadeDeltaVector(&x2_fadeState.delta, &x2_fadeState.target, &x2_fadeState.start, frames);
     x2_fadeState.totalFrames = frames;
     x2_fadeState.elapsed = 0;
-    fadeUpdateHook[0] = x2_fadeUpdate;
+    x2_sRender.fade_update_callback = fadeUpdateCallback;
 }
 
 /* Fades out over frames: from the transparent fade colour to the opaque one. */
@@ -113,7 +116,7 @@ void x2_fadeStartOut(int frames) {
     x2_fadeDeltaVector(&x2_fadeState.delta, &x2_fadeState.target, &x2_fadeState.start, frames);
     x2_fadeState.totalFrames = frames;
     x2_fadeState.elapsed = 0;
-    fadeUpdateHook[0] = x2_fadeUpdate;
+    x2_sRender.fade_update_callback = fadeUpdateCallback;
 }
 
 /* Fades over frames from the current colour to red/green/blue, keeping the current alpha. */
@@ -127,7 +130,7 @@ void x2_fadeStartColor(int frames, float red, float green, float blue) {
     x2_fadeDeltaVector(&x2_fadeState.delta, &x2_fadeState.target, &x2_fadeState.start, frames);
     x2_fadeState.totalFrames = frames;
     x2_fadeState.elapsed = 0;
-    fadeUpdateHook[0] = x2_fadeUpdate;
+    x2_sRender.fade_update_callback = fadeUpdateCallback;
 }
 
 /* Fades over frames from red/green/blue at the current alpha to red/green/blue/alpha. */
@@ -144,13 +147,13 @@ void x2_fadeStartColorAlpha(int frames, float red, float green, float blue, floa
     x2_fadeDeltaVector(&x2_fadeState.delta, &x2_fadeState.target, &x2_fadeState.start, frames);
     x2_fadeState.totalFrames = frames;
     x2_fadeState.elapsed = 0;
-    fadeUpdateHook[0] = x2_fadeUpdate;
+    x2_sRender.fade_update_callback = fadeUpdateCallback;
 }
 
 /* Ends any fade: a zero-frame start, the update hook cleared, transparent black. */
 void x2_fadeClear(void) {
     x2_fadeStartIn(0);
-    fadeUpdateHook[0] = 0;
+    x2_sRender.fade_update_callback = 0;
     x2_xglRenderGlobalFadeSet(0.0f, 0.0f, 0.0f, 0.0f);
 }
 

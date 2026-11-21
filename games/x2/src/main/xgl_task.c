@@ -19,9 +19,11 @@ void *x2_xglTaskInitial(void *manager, int capacity, int reset_gs) {
     int remaining;
 
     afterPool = 0;
-    scheduler = &taskManager->scheduler;
-    task = taskManager->pool;
+    /* The only caller passes no manager and no tasks (the original computed the two addresses from the null manager
+     * all the same), so they are taken once there are tasks to link. */
     if (capacity != 0) {
+        scheduler = &taskManager->scheduler;
+        task = taskManager->pool;
         (void)reset_gs;
         remaining = capacity - 1;
         scheduler->free_tasks = &task->prefix;

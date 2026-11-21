@@ -8,6 +8,7 @@
 #include "ov01/menu_panel.h"
 #include "ov01/menu_tex_state.h"
 #include "main/xgl_cd_arena.h"
+#include "x2_text.h"
 
 extern unsigned char x2_textMarkerFound;
 
@@ -34,8 +35,6 @@ static unsigned char *textMarkerPtrs[16];
 #define BOX_OPEN_STEPS 4       /* opening box: tick 0..4 scales the size */
 #define CHOICE_VALUE_UNIT 0x10 /* ChoiceMenu.flags: values carry a unit mark */
 #define CHOICE_ITEM_DIMMED 2   /* ChoiceMenu.itemFlags bit 1: dims the item (textDrawSegment flag 2 halves its alpha) */
-#define TEXT_ENTRY_POOL_SIZE 4 /* textEntryPool holds four entries */
-#define CHOICE_MENU_SLOTS 2    /* choiceMenuSlots holds two menus */
 #define TEXT_PAGE_WAIT_TICKS 20     /* a page without markers stays up this many ticks */
 #define TEXT_LINE_HEIGHT_DEFAULT 24 /* the line advance at the start of every line */
 #define TEXT_LINE_HEIGHT_ICON 27    /* control codes 6..8 raise the line to at least this */
@@ -124,33 +123,10 @@ int x2_textMarkerCount(unsigned char *text) {
 #include "main/xgl_font.h"
 #include "main/xgl_tick.h"
 
-/* One of the two choice menus. */
-typedef struct ChoiceMenu {
-    int x;
-    int y;
-    int width;
-    int height;
-    unsigned char **items;
-    short *values;            /* +0x14 number printed after each item, NULL for none */
-    unsigned char *itemFlags; /* +0x18 bit 1 dims the item */
-    unsigned int flags;       /* +0x1C bit 4: values carry a unit mark */
-    int unmodeled_20[2];
-    int rowOffset; /* +0x28 scroll offset of the first row */
-    int unmodeled_2c[5];
-    unsigned int selected;
-    int unmodeled_44;
-    unsigned int count;
-    unsigned int columns;
-    int unmodeled_50;
-    unsigned char tick;
-    unsigned char state;
-    unsigned char unmodeled_56[2];
-    char *title;
-} ChoiceMenu;
+/* A choice menu as the draw reads it (main/choice_menu.h). */
+typedef ChoiceMenuRecord ChoiceMenu;
 
 extern TextWindow textWindow;
-extern TextEntry textEntryPool[TEXT_ENTRY_POOL_SIZE];
-extern ChoiceMenu choiceMenuSlots[CHOICE_MENU_SLOTS];
 
 /* Advances one text entry: state 2 ticks in, state 1 pages through its text, state 3 ticks out. */
 void x2_textEntryUpdate(TextEntry *entry) {
@@ -354,8 +330,7 @@ void x2_textAddNextLineSize(unsigned char *text) {
 
 extern int x2_xglFontZoom;
 
-/* Draws a text: one segment per line or per &NN control code. The control
- * code value is kept in next across the two draw calls. */
+/* Draws a text: one segment per line or per &NN control code. */
 void x2_textDrawString(int x, int y, unsigned char *text) {
     unsigned char *cursor;
     unsigned char *nextOrCode;
@@ -390,14 +365,13 @@ void x2_textDrawString(int x, int y, unsigned char *text) {
             x2_textLineHeight = TEXT_LINE_HEIGHT_DEFAULT;
         } else if (curChar == '&' && cursor[1] != 0 && cursor[2] != 0) {
             controlCode = (cursor[1] - '0') * 10 + (cursor[2] - '0');
-            nextOrCode = (unsigned char *)controlCode;
             if (controlCode >= 1 && controlCode <= 29) {
                 *cursor = 0;
                 x2_textDrawSegment(cursorX, y, lineStart, 4);
                 cursorX += x2_xglFontGetMarkupWidth(lineStart);
                 *cursor = curChar;
                 lineStart = cursor + 3;
-                cursorX += x2_textDrawControlCode(cursorX, y, (int)nextOrCode);
+                cursorX += x2_textDrawControlCode(cursorX, y, controlCode);
                 nextOrCode = lineStart;
             } else {
                 nextOrCode = cursor + 1;
@@ -411,8 +385,6 @@ void x2_textDrawString(int x, int y, unsigned char *text) {
     x2_textDrawSegment(cursorX, y, lineStart, 4);
 }
 
-const char x2_textBoxInitText[48] = "$init;$bg2;$shadow+1,+3,000000;$han1;$prop1;";
-const char x2_choiceMenuInitText[64] = "$init;$bg2;$shadow+1,+3,000000;$han1;$prop1;$xx3,0;$colc0c0c0;";
 const char x2_choiceValueZoomText[16] = "$zoom8,16;";
 const char x2_choiceItemZoomText[16] = "$zoom16;";
 const char x2_analyzeLabelColorText[16] = "$colc0c0c0;";
@@ -471,7 +443,7 @@ void x2_textDrawAll(void) {
         x2_menuDrawCellSized(0x2BE, textWindow.track.current_pair.x, textWindow.track.current_pair.y, textWindow.width,
                           0x20, 0x10104);
         if (textWindow.text) {
-            x2_textDrawSegment(0, 0, x2_textBoxInitText, 0);
+            x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_TEXT_BOX_INIT_TEXT), 0);
             x2_textDrawString(textWindow.track.current_pair.x + 12, textWindow.track.current_pair.y + 6, textWindow.text);
         }
         x2_fontObjResetColor();
@@ -504,7 +476,7 @@ void x2_textDrawAll(void) {
             if (entry->count) {
                 x2_textMarkerScan(entry->pages[entry->page], entry->count);
             }
-            x2_textDrawSegment(0, 0, x2_textBoxInitText, 0);
+            x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_TEXT_BOX_INIT_TEXT), 0);
             x2_textEncodeNewlines(entry->pages[entry->page]);
             x2_textDrawString(entry->x + 8, entry->y + (entry->word_1c.title == 0 ? 8 : 19), entry->pages[entry->page]);
             if (entry->count) {
@@ -516,44 +488,44 @@ void x2_textDrawAll(void) {
     }
 
     for (slot = 0; slot < CHOICE_MENU_SLOTS; slot++) {
-        if (choiceMenuSlots[slot].state == TEXT_STATE_FREE) {
+        if (choiceMenuSlots[slot].kind == TEXT_STATE_FREE) {
             continue;
         }
         menu = &choiceMenuSlots[slot];
-        if (menu->state == TEXT_STATE_OPEN) {
+        if (menu->kind == TEXT_STATE_OPEN) {
             x = menu->x;
             y = menu->y;
             width = menu->width;
             height = menu->height;
         } else {
-            width = menu->width * menu->tick / BOX_OPEN_STEPS;
-            height = menu->height * menu->tick / BOX_OPEN_STEPS;
+            width = menu->width * menu->phase / BOX_OPEN_STEPS;
+            height = menu->height * menu->phase / BOX_OPEN_STEPS;
             x = menu->x + ((menu->width - width) >> 1);
             y = menu->y + ((menu->height - height) >> 1);
-            x2_fontObjSetOpacity(menu->tick << 5);
+            x2_fontObjSetOpacity(menu->phase << 5);
         }
         top = y + 5;
         x2_fontObjResetState();
-        x2_menuDrawTitledWindow(x, y, width, height, menu->title);
+        x2_menuDrawTitledWindow(x, y, width, height, (char *)menu->style_value);
         x2_fontObjResetOpacity();
-        if (menu->title) {
+        if (menu->style_value) {
             top = y + 16;
         }
         x2_grSetScissor(x + 5, top, x + width + 26, y + height + 25);
         if (menu->items) {
-            x2_textDrawSegment(0, 0, x2_choiceMenuInitText, 0);
+            x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_CHOICE_MENU_INIT_TEXT), 0);
             i = 0;
             x = menu->x + 24;
-            y = menu->y + menu->rowOffset + (menu->title == 0 ? 6 : 17);
-            columnWidth = menu->width / menu->columns;
-            if (menu->count != 0) {
+            y = menu->y + menu->track.current_pair.y + (menu->style_value == 0 ? 6 : 17);
+            columnWidth = menu->width / (unsigned int)menu->cursor.unit_size;
+            if (menu->cursor.capacity != 0) {
                 bottom = top + height + 25;
                 do {
                     if (top < y + 20 && y < bottom) {
                         /* bit 0: the cursor row; bit 1: a highlighted item */
-                        style = i == menu->selected;
+                        style = (unsigned int)i == (unsigned int)menu->cursor.cursor;
                         if (menu->itemFlags) {
-                            style = (menu->itemFlags[i] & CHOICE_ITEM_DIMMED) | (i == menu->selected);
+                            style = (menu->itemFlags[i] & CHOICE_ITEM_DIMMED) | ((unsigned int)i == (unsigned int)menu->cursor.cursor);
                         }
                         if (menu->items[i]) {
                             x2_textDrawSegment(x, y, menu->items[i], style);
@@ -571,14 +543,14 @@ void x2_textDrawAll(void) {
                             }
                         }
                     }
-                    if (i % menu->columns == menu->columns - 1) {
+                    if (i % (unsigned int)menu->cursor.unit_size == (unsigned int)menu->cursor.unit_size - 1) {
                         x = menu->x + 24;
                         y += CHOICE_ROW_HEIGHT;
                     } else {
                         x += columnWidth;
                     }
                     i++;
-                } while (i < menu->count);
+                } while ((unsigned int)i < menu->cursor.capacity);
             }
         }
         x2_xglFontFlush();
@@ -607,7 +579,7 @@ void x2_textDrawAll(void) {
     x2_grSetScissor(x + 5, y + 5, x + width + 26, y + height + 25);
     x = panel->x;
     y = panel->y;
-    x2_textDrawSegment(0, 0, x2_textBoxInitText, 0);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_TEXT_BOX_INIT_TEXT), 0);
     x2_textDrawSegment(0, 0, x2_analyzeLabelColorText, 0);
     x2_textDrawSegment(x + 16, y + 16, x2_analyzeHpLabelText, 0);
     x2_textDrawSegment(x + 16, y + 40, x2_analyzeWeakAttackLabelText, 0);
@@ -746,7 +718,7 @@ void x2_textUpdate(void) {
         }
     }
     for (i = 0; i < CHOICE_MENU_SLOTS; i++) {
-        if (choiceMenuSlots[i].state != TEXT_STATE_FREE) {
+        if (choiceMenuSlots[i].kind != TEXT_STATE_FREE) {
             x2_choiceMenuUpdate(i);
         }
     }
@@ -755,8 +727,8 @@ void x2_textUpdate(void) {
     x2_xglTickIncrement();
 }
 
-char x2_itemLabelText[8] = "ITEM";
-char x2_etherLabelText[8] = "ETHER";
+char x2_itemLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ITEM_LABEL_TEXT);
+char x2_etherLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ETHER_LABEL_TEXT);
 int x2_xglFontZoom = TEXT_FONT_ZOOM;
 unsigned char x2_textMarkerFound = 0;
 /* Two page-marker bytes and a zero, then textLineHeight (the byte at +3, not 8-aligned). */
@@ -769,17 +741,35 @@ char x2_fontPropOffText[8] = "$prop0;";
 char x2_fontPropOnText[8] = "$prop1;";
 /* JP: ％
  * EN: % (the full-width percent sign) */
-char x2_choiceValueUnitText[8] = "\241\363";
-char x2_analyzeTitleText[8] = "ANALYZE";
-char x2_analyzeHpLabelText[8] = "HP";
-char x2_analyzeWeakAttackLabelText[8] = "W.ATK.";
-char x2_analyzeWeakAttributeLabelText[8] = "W.ATR.";
-char x2_analyzeExpLabelText[8] = "EXP";
-char x2_analyzeSkillPointLabelText[8] = "S.Pt";
-char x2_analyzeClassPointLabelText[8] = "C.Pt";
-char x2_analyzeRareItemLabelText[8] = "RARE";
+char x2_choiceValueUnitText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_CHOICE_VALUE_UNIT_TEXT);
+char x2_analyzeTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_TITLE_TEXT);
+char x2_analyzeHpLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_HP_LABEL_TEXT);
+char x2_analyzeWeakAttackLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_WEAK_ATTACK_LABEL_TEXT);
+char x2_analyzeWeakAttributeLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_WEAK_ATTRIBUTE_LABEL_TEXT);
+char x2_analyzeExpLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_EXP_LABEL_TEXT);
+char x2_analyzeSkillPointLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_SKILL_POINT_LABEL_TEXT);
+char x2_analyzeClassPointLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_CLASS_POINT_LABEL_TEXT);
+char x2_analyzeRareItemLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_RARE_ITEM_LABEL_TEXT);
 char x2_analyzeHpFormat[8] = "%6d";
-char x2_analyzeUnknownText[8] = "\077\077\077\077";
+char x2_analyzeUnknownText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_UNKNOWN_TEXT);
 char x2_analyzeSeparatorText[8] = "/";
 char x2_analyzeNumberFormat[8] = "%d";
-char x2_analyzeNoneText[8] = "----";
+char x2_analyzeNoneText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ANALYZE_NONE_TEXT);
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_itemLabelText, X2_TEXT_MAIN_ITEM_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_etherLabelText, X2_TEXT_MAIN_ETHER_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_choiceValueUnitText, X2_TEXT_MAIN_CHOICE_VALUE_UNIT_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeTitleText, X2_TEXT_MAIN_ANALYZE_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeHpLabelText, X2_TEXT_MAIN_ANALYZE_HP_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeWeakAttackLabelText, X2_TEXT_MAIN_ANALYZE_WEAK_ATTACK_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeWeakAttributeLabelText, X2_TEXT_MAIN_ANALYZE_WEAK_ATTRIBUTE_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeExpLabelText, X2_TEXT_MAIN_ANALYZE_EXP_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeSkillPointLabelText, X2_TEXT_MAIN_ANALYZE_SKILL_POINT_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeClassPointLabelText, X2_TEXT_MAIN_ANALYZE_CLASS_POINT_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeRareItemLabelText, X2_TEXT_MAIN_ANALYZE_RARE_ITEM_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeUnknownText, X2_TEXT_MAIN_ANALYZE_UNKNOWN_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_analyzeNoneText, X2_TEXT_MAIN_ANALYZE_NONE_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

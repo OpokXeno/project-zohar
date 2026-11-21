@@ -51,11 +51,9 @@ static int ov01PartyIndex = 0;
 static int ov01EnemyIndex = 0;
 static TgtSlot *ov01EnemyList = 0;
 static TgtSlot *ov01PartyList = 0;
-/* Load thread stack (ov01LoadBlockStart, ov01LoadRequest), load-done flag and owner of the pending load. */
-static unsigned char loadThreadStack[0x1000];
+/* Load-done flag and owner of the pending load (ov01LoadBlockStart, ov01LoadRequest). */
 static int ov01LoadDone;
 static struct DataSlot *ov01LoadOwner;
-void ExitDeleteThread(void);
 void x2_ov01LoadBlockStart(void);
 void x2_ov01StepLoadPartyMember(struct SaveStack *context);
 void x2_ov01StepNextEnemy(struct SaveStack *context);
@@ -73,86 +71,47 @@ void x2_ov01StepAwaitEnemyLoad(struct SaveStack *context);
 void x2_ov01StepAwaitLoads(struct SaveStack *context);
 
 /*
- * The EE kernel's ThreadParam: ov01LoadBlockStart and ov01LoadRequest fill one on the stack for CreateThread
- * (syscall 0x20, main 0x00120320) and start the thread with StartThread (syscall 0x22). The entry ends with
- * ExitDeleteThread (syscall 0x24).
+ * The loads. The original ran each one on a thread of the console's kernel (priority 8, a 0x1000-byte stack of its
+ * own) that ended itself when the load was done, while the step chain polled ov01LoadDone. The game runs on one
+ * thread here: the load entry runs to its end inside the call that starts it, and the wait steps find the load done.
  */
-typedef struct ThreadParam {
-    int status;
-    void (*entry)(void); /* +0x04 */
-    void *stack;         /* +0x08 */
-    int stackSize;       /* +0x0C */
-    void *gpReg;         /* +0x10 */
-    int initPriority;    /* +0x14 */
-    int currentPriority; /* +0x18 */
-    unsigned int attr;   /* +0x1C */
-    unsigned int option; /* +0x20 */
-    int waitType;        /* +0x24 */
-    int waitId;          /* +0x28 */
-    int wakeupCount;     /* +0x2C */
-} ThreadParam;
-
-/* Stack size and priority of the load threads; their stack is loadThreadStack, their gp the main gp value mainGpBase.
- */
-#define OV01_LOAD_THREAD_STACK_SIZE 0x1000
-#define OV01_LOAD_THREAD_PRIORITY 8
-
-extern unsigned char mainGpBase[];
-int CreateThread(ThreadParam *param);
-int StartThread(int thread, void *arg);
 void x2_ov01LoadComplete(void);
 void x2_ov01LoadCompleteForOwner(void);
 extern int x2_ov01SceneDone;
 void x2_ov01StepSceneScript(struct SaveStack *context);
 void x2_ov01StepLoadBattleFiles(struct SaveStack *context);
 
-/* Load thread entry: uploads the battle sound effects to the sound driver (dataBattleSeUpload), marks the load done
- * (ov01LoadDone) and ends the thread. */
+/* Load entry: uploads the battle sound effects to the sound driver (dataBattleSeUpload) and marks the load done
+ * (ov01LoadDone). */
 void x2_ov01LoadComplete(void) {
     x2_dataBattleSeUpload();
     ov01LoadDone = 1;
-    ExitDeleteThread();
 }
 
-/* Starts a load thread running ov01LoadComplete. */
+/* Starts the load of ov01LoadComplete. */
 void x2_ov01LoadBlockStart(void) {
-    ThreadParam param;
-
     ov01LoadDone = 0;
-    param.entry = x2_ov01LoadComplete;
-    param.stack = loadThreadStack;
-    param.gpReg = mainGpBase;
-    param.stackSize = OV01_LOAD_THREAD_STACK_SIZE;
-    param.initPriority = OV01_LOAD_THREAD_PRIORITY;
-    StartThread(CreateThread(&param), 0);
+    x2_ov01LoadComplete();
 }
 
-/* Load thread entry of ov01LoadRequest: passes the owner (ov01LoadOwner) to dataSlotVoiceUpload, which uploads its
- * voice bank, marks the load done and ends the thread. */
+/* Load entry of ov01LoadRequest: passes the owner (ov01LoadOwner) to dataSlotVoiceUpload, which uploads its
+ * voice bank, and marks the load done. */
 void x2_ov01LoadCompleteForOwner(void) {
     x2_dataSlotVoiceUpload(ov01LoadOwner);
     ov01LoadDone = 1;
-    ExitDeleteThread();
 }
 
 /* Load request for an owner object: when handleStateGet reports the data present
  * the load is marked done at once; otherwise the owner is kept in ov01LoadOwner and
- * a load thread runs ov01LoadCompleteForOwner. */
+ * the load ov01LoadCompleteForOwner runs. */
 void x2_ov01LoadRequest(struct DataSlot *owner) {
-    ThreadParam param;
-
     if (x2_handleStateGet(owner->handle) != 0) {
         ov01LoadDone = 1;
         return;
     }
     ov01LoadOwner = owner;
     ov01LoadDone = 0;
-    param.entry = x2_ov01LoadCompleteForOwner;
-    param.stack = loadThreadStack;
-    param.gpReg = mainGpBase;
-    param.stackSize = OV01_LOAD_THREAD_STACK_SIZE;
-    param.initPriority = OV01_LOAD_THREAD_PRIORITY;
-    StartThread(CreateThread(&param), 0);
+    x2_ov01LoadCompleteForOwner();
 }
 
 /* Load-done flag (ov01LoadDone), polled by the wait steps. */

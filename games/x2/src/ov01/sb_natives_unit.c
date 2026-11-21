@@ -33,6 +33,8 @@
 #include "ov01/menu.h"
 #include "ov01/deco_flags.h"
 #include "ov01/snd_play.h"
+#include "x2_sb_ref.h"
+#include "ov01/cmd_exec.h"
 
 /* Passes the low halfword of vmArgGet(call, 1) to dataVPadSet; without an argument it requests the
  * SB_JUMP_ARGUMENTS jump and returns 0. */
@@ -443,8 +445,8 @@ int x2_unitCreate(SbThread *call) {
     x2_unitSetAngleDegrees(unit, x2_vmArgGet(call, 3));
     unit->stats->spawnArgC = x2_vmArgGet(call, 4);
     unit->stats->spawnArgD = x2_vmArgGet(call, 5);
-    /* The script keeps the unit as its address. */
-    return (int)unit;
+    /* The script keeps the unit as its reference number (x2_sb_ref.h). */
+    return x2_sb_ref(unit);
 }
 
 int x2_unitLoad(SbThread *call) {
@@ -482,8 +484,8 @@ int x2_unitBind(SbThread *call) {
     if (slot == 0) {
         return 0;
     }
-    /* Script argument 2 is the unit's address. */
-    unit = (BattleUnit *)x2_vmArgGet(call, 2);
+    /* Script argument 2 is the unit's reference number. */
+    unit = (BattleUnit *)x2_sb_deref(x2_vmArgGet(call, 2));
     x2_unitBindActors(unit, slot);
     x2_unitFadeIn(unit);
     x2_statEffOn(unit);
@@ -504,8 +506,8 @@ int x2_unitBind2(SbThread *call) {
     if (slot == 0) {
         return 0;
     }
-    /* Script argument 2 is the unit's address. */
-    unit = (BattleUnit *)x2_vmArgGet(call, 2);
+    /* Script argument 2 is the unit's reference number. */
+    unit = (BattleUnit *)x2_sb_deref(x2_vmArgGet(call, 2));
     x2_unitBindActors(unit, slot);
     x2_unitUnbind(unit);
     x2_statEffOn(unit);

@@ -59,6 +59,10 @@ typedef struct GsDispEnv {
     u64 extbuf;                 /* +0x38 */
     GsExtdataRegister extdata;  /* +0x40 */
     u64 extwrite;               /* +0x48 */
+    /* +0x50: the display1 value xglRenderDispEnvInit sets, kept as the base that the display offset of the screen
+     * position setting (tyaDisplaySetting) is added to. In the original this was the first doubleword just past
+     * the block (dispEnvTailWork[0]). */
+    GsDisplayRegister display1Base;
 } GsDispEnv;
 
 extern GsDispEnv x2_DispEnv;
@@ -67,6 +71,8 @@ extern GsDispEnv x2_DispEnv;
  * loop count and the scan line interpolation mode. */
 extern signed char x2_pxyTickScaleDouble;
 extern signed char x2_xglRenderVSyncInterval;
+/* 1: the frame being ended drew nothing new, and the picture before is shown again. */
+extern int x2_xglRenderRepeat;
 extern int x2_LoopCount;
 extern int x2_ScanLineInterpolate;
 /* Glyph digit strokes of the pxy debug draw (.data after the hooks). */

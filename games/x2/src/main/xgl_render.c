@@ -9,6 +9,7 @@
  * the original started the transfer.
  */
 #include "common.h"
+#include "main/gs_queue.h"
 #include "shared.h"
 #include "main/movie_player.h"
 #include "main/sound_driver.h"
@@ -22,7 +23,9 @@
 #include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
 #include "main/sef.h"
+#include "main/xgl_thread.h"
 #include "x2_frame.h"
+#include "x2_step_audit.h"
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 
@@ -62,6 +65,10 @@ int x2_xglRenderMoveCount = 0;
 int x2_LoopCount = 0;
 int x2_ScanLineInterpolate = 0;
 int x2_xglCullingMapEmptyName = 0;
+/* A frame in which the game drew nothing new: the render step draws nothing and the picture
+ * before is shown again. Set by a loop that advances by pieces, for a frame without a logic
+ * frame. */
+int x2_xglRenderRepeat = 0;
 
 static const XglRenderReso asDispReso[RENDER_COUNT_RESO] = {
     {RENDER_FORMAT_DEPTH_24, RENDER_FORMAT_COLOR_32, 640, RENDER_HEIGHT},
@@ -85,6 +92,11 @@ static const XglRenderVram asVramBase[RENDER_COUNT_RESO] = {
 GsDispEnv x2_DispEnv = {0};
 GsClearPacket x2_ClearEnv = {0};
 XglRenderState x2_sRender = {0};
+
+/* The base of the texture area in blocks, for the 2D draws that name a texture by its place (x2_draw.h). */
+unsigned int x2_draw_texture_base_blocks(void) {
+    return (unsigned int)x2_sRender.vram.texture_base << 5;
+}
 
 /* Hooks that several files set. The original's final packet pass ran over seventeen slots:
  * the twelve of the render state and then these five, which followed the state in its data,
@@ -196,11 +208,31 @@ void x2_xglRenderDrawFlipPk(XglPacket *packet) {
 static void xglRenderSyncMove(void) {
     int late = 0;
     int fields = x2_xglRenderVSyncInterval > 0 ? x2_xglRenderVSyncInterval : 1;
+    ZstepSpan span = x2_xglStepHandedSpan();
 
     xglRenderFrameDelta = 0;
     xglRenderSkippedFrameCount = 0;
     if (x2_pxyTickScaleDouble == 1)
         return;
+    x2_step_test_delay();
+    /* A frame shorter than a logic frame lasts its share of the logic frame's fields, or what it
+     * took when nothing fixes the rate. A logic frame is counted when one began in it. */
+    if (span.num != span.den) {
+        if (zstep_measured()) {
+            x2_xglStepElapsed(zrt_clock_mark_span(fields, span.ticks != 0));
+        } else {
+            /* A frame that took longer than its share (a slow moment, or a display that shows
+             * fewer pictures than the rate asks for) tells the next one how long it was, and the
+             * next one advances the game by that: the game keeps pace with the clock and with
+             * the sound. The wait is the rate's own period. */
+            unsigned int num = zstep_logic_millihertz(), den = zstep_picture_millihertz();
+            unsigned int planned = (unsigned int)(1000000ull * num / den);
+            unsigned int actual = zrt_clock_wait_span(fields, num, den, span.ticks != 0, &late);
+
+            x2_xglStepElapsed(actual > planned + planned / 16 ? actual : 0);
+        }
+        return;
+    }
     zrt_clock_wait_frame(fields, &late);
     if (late > 0) {
         xglRenderFrameDelta = 1;
@@ -234,6 +266,8 @@ static void xglRenderDispEnvInit(void) {
     x2_DispEnv.display1.field.dh = x2_sRender.reso.frame_height - 1;
     x2_DispEnv.dispfb2.value = x2_DispEnv.dispfb1.value;
     x2_DispEnv.display2.value = x2_DispEnv.display1.value;
+    /* The place the screen position setting counts from (tya_display_setting.c). */
+    x2_DispEnv.display1Base.value = x2_DispEnv.display1.value;
 }
 
 /* The clear at the start of each frame clears the depth only. The picture of the frame
@@ -272,6 +306,12 @@ static void xglRenderClearEnvMove(void) {
 
     rgba = (x2_ClearEnv.value.color_r & 0xff) | ((x2_ClearEnv.value.color_g & 0xff) << 8) |
            ((x2_ClearEnv.value.color_b & 0xff) << 16) | ((x2_ClearEnv.value.color_a & 0xff) << 24);
+    /* PORT: the developer's check X2_STEP_FREEZE starts every frame from a picture cleared to
+     * magenta, so that a draw run that leaves out something the logic frame drew shows it. */
+    if (x2_step_freeze()) {
+        x2_frame_set_clear(1, 1, 0x80FF00FFu);
+        return;
+    }
     if (x2_xglRenderClearSkip != 0) {
         x2_frame_set_clear(0, 0, rgba);
         return;
@@ -380,11 +420,72 @@ void x2_xglRenderInit(void) {
  * Runs the callbacks of the final packet pass in their order. The original handed each one
  * the frame's packet list. The callbacks draw into the frame being built (x2_frame_current)
  * and get no packet.
+ *
+ * PORT: a frame without a logic frame (a draw run, x2_StepDrawRun) runs the hooks of the logic
+ * frame before it again, as they were installed then: most of them change state when they run (a
+ * fade's step, the animation of the windows, records and queues that they empty, hooks that remove
+ * themselves), so their 2D draws of the logic frame are kept and drawn again in their place. The
+ * passes that only draw what the state holds, and draw what cannot be kept (scene draws, captures),
+ * run again.
  */
+#define RENDER_HOOK_MSG (RENDER_STATE_CALLBACKS + 2)
+#define RENDER_HOOK_GIF_EFFECT (RENDER_STATE_CALLBACKS + 3)
+#define RENDER_HOOK_PAUSE (RENDER_STATE_CALLBACKS + 4)
+
+/* The hooks that ran in the last logic frame. */
+static XglRenderPacketCallback renderTickSlots[RENDER_STATE_CALLBACKS];
+static void (*renderTickEntryGroup)(int);
+static void (*renderTickMsg)(void);
+static XglRenderPacketCallback renderTickGifEffect;
+static XglRenderPacketCallback renderTickPause;
+
+void x2_DefocusMain(XglPacket *packet);
+void x2_gifStateDrawBlurFrame(XglPacket *packet);
+void x2_recordRenderAll(XglPacket *packet);
+
+/* The effects' 2D and 3D passes (slots 3 and 7), the glow of the frame (gifStateDrawBlurFrame)
+ * and the defocus layers draw from the state alone. The screen records (recordRenderAll) draw
+ * from the values that the logic frame's draw kept. */
+static int renderHookDrawsAgain(int index, XglRenderPacketCallback hook) {
+    return index == 3 || index == 7 || hook == x2_gifStateDrawBlurFrame || hook == x2_DefocusMain ||
+           hook == x2_recordRenderAll;
+}
+
+static void renderHookKept(int index) {
+    x2_frame_keep_end(X2_KEEP_RENDER_HOOKS + index);
+}
+
+static void xglRenderFinalPacketAgain(void) {
+    int i;
+
+    for (i = 0; i < RENDER_STATE_CALLBACKS; i++) {
+        if (renderTickSlots[i] == 0)
+            continue;
+        if (renderHookDrawsAgain(i, renderTickSlots[i]))
+            renderTickSlots[i](0);
+        else
+            x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + i);
+    }
+    /* The entry group of the model library plays what this frame's draws entered. */
+    if (renderTickEntryGroup != 0)
+        renderTickEntryGroup(0);
+    /* The copy of the picture that the frame copy hook makes belongs to the logic frame. */
+    if (renderTickMsg != 0)
+        x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_MSG);
+    if (renderTickGifEffect != 0)
+        x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_GIF_EFFECT);
+    if (renderTickPause != 0)
+        x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_PAUSE);
+}
+
 static void xglRenderFinalPacket(void) {
     XglRenderPacketCallback slots[RENDER_STATE_CALLBACKS];
     int i;
 
+    if (x2_StepDrawRun) {
+        xglRenderFinalPacketAgain();
+        return;
+    }
     for (i = 0; i < 8; i++)
         slots[i] = x2_sRender.final_packet_callback[i];
     slots[8] = x2_sRender.battle_draw_callback;
@@ -392,21 +493,38 @@ static void xglRenderFinalPacket(void) {
     slots[10] = x2_sRender.gif_mode_callback;
     slots[11] = x2_sRender.fade_update_callback;
     for (i = 0; i < RENDER_STATE_CALLBACKS; i++) {
-        if (slots[i] != 0)
+        renderTickSlots[i] = slots[i];
+        if (slots[i] != 0) {
+            x2_frame_keep_begin();
             slots[i](0);
+            renderHookKept(i);
+        }
     }
     /* The five hooks that followed the render state. The first took the entry group and the
      * third nothing: here each gets what the original's loop gave it, a packet that is null. */
+    renderTickEntryGroup = x2_pxyEntryGroupHooks[0];
+    renderTickMsg = x2_msgFrameHooks[0];
+    renderTickGifEffect = x2_gifStateEffectHook[0];
+    renderTickPause = x2_pauseDrawHook[0];
     if (x2_pxyEntryGroupHooks[0] != 0)
         x2_pxyEntryGroupHooks[0](0);
     if (x2_pxyFrameCopyHooks[0] != 0)
         x2_pxyFrameCopyHooks[0](0);
-    if (x2_msgFrameHooks[0] != 0)
+    if (x2_msgFrameHooks[0] != 0) {
+        x2_frame_keep_begin();
         x2_msgFrameHooks[0]();
-    if (x2_gifStateEffectHook[0] != 0)
+        renderHookKept(RENDER_HOOK_MSG);
+    }
+    if (x2_gifStateEffectHook[0] != 0) {
+        x2_frame_keep_begin();
         x2_gifStateEffectHook[0](0);
-    if (x2_pauseDrawHook[0] != 0)
+        renderHookKept(RENDER_HOOK_GIF_EFFECT);
+    }
+    if (x2_pauseDrawHook[0] != 0) {
+        x2_frame_keep_begin();
         x2_pauseDrawHook[0](0);
+        renderHookKept(RENDER_HOOK_PAUSE);
+    }
 }
 
 void x2_xglRenderGlobalFadeInit(void) {
@@ -546,6 +664,21 @@ static void xglRenderScanLineInterpolate(void) {
  * which starts with the clear.
  */
 static void xglRenderMove(void) {
+    /* A frame in which the game drew nothing new (x2_xglRenderRepeat): nothing is drawn and the
+     * picture before is shown again. What the steps below count per logic frame waits for a
+     * frame that holds one. */
+    if (x2_xglRenderRepeat) {
+        x2_xglRenderRepeat = 0;
+        xglRenderSyncMove();
+        if (x2_StepDrawTick) {
+            x2_xglRenderMoveCount++;
+            x2_LoopCount++;
+        }
+        xglRenderSwapBase();
+        xglRenderClearEnvMove();
+        x2_frame_repeat();
+        return;
+    }
     x2_xglRenderFrameBeginFlushEIrq();
     if (RENDER_SCENE_DISABLED == 0)
         x2_sefDrawEffect();
@@ -556,15 +689,27 @@ static void xglRenderMove(void) {
     x2_gifStateUpdateDrawHook();
     if (RENDER_SCENE_DISABLED == 0)
         xglRenderFinalPacket();
-    x2_xglFontFlush();
+    /* PORT: the text of a logic frame is kept and drawn again in the draw runs after it. */
+    if (x2_StepDrawRun) {
+        x2_frame_keep_replay(X2_KEEP_FONT);
+        x2_xglFontFlush();
+    } else {
+        x2_frame_keep_begin();
+        x2_xglFontFlush();
+        x2_frame_keep_end(X2_KEEP_FONT);
+    }
     if (RENDER_SCENE_DISABLED == 0)
         xglRenderGlobalFade();
     if (x2_ScanLineInterpolate == SCANLINE_INTERP_PACKET && RENDER_SCENE_DISABLED == 0)
         xglRenderScanLineInterpolate();
+    /* The finished picture is the other picture buffer of the next frame, for the effects that read it. */
+    x2_gsPageKeepLast();
     x2_xglRenderFrameEndFlushEIrq();
     xglRenderSyncMove();
-    x2_xglRenderMoveCount++;
-    x2_LoopCount++;
+    if (x2_StepDrawTick) {
+        x2_xglRenderMoveCount++;
+        x2_LoopCount++;
+    }
     xglRenderSwapBase();
     xglRenderClearEnvMove();
     x2_frame_flip();
@@ -576,9 +721,12 @@ void x2_xglRenderAndMovieInit(void) {
     x2_moviePlayerLibraryInit();
 }
 
-/* One frame step of the main loop: the render step, the sound settings and the pad read. */
+/* One frame step of the main loop: the render step, the sound settings and the pad read. The
+ * pads that the game's logic reads change once per logic frame: they are read when the frame
+ * that comes holds the start of one. */
 void x2_xglRenderFrame(void) {
     xglRenderMove();
     x2_soundApplySettings();
-    x2_xglPadRead();
+    if (x2_xglStepRoundTick())
+        x2_xglPadRead();
 }

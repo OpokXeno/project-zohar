@@ -5,6 +5,7 @@
 #include "quadword.h"
 #include "ov01/m_gs.h"
 #include "vu0_macro.h"
+#include "ov01/m_ef_draw.h"
 
 /* The file name says debug, but the Hermite curve functions below are the production
  * curve code of the path families (Thunder25/31, spiral, Tepodon, actor path and
@@ -71,29 +72,73 @@ void x2_MMathCalcHermiteKey(Vector4 *destination, MEfPathCurve *path, int index,
                      &path->points[index + 1], parameter);
 }
 
-/* GS packet helpers on an MGsPacket. */
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
+/* A packed RGBAQ quadword (R, G, B, A in words 0 to 3; Q 0). */
+#define MEF_RGBAQ(r, g, b, a) (((Quadword)(a) << 96) | ((Quadword)(b) << 64) | ((Quadword)(g) << 32) | (Quadword)(r))
+
+/* Drawing of the debug shapes and the path-end marker (m_ef_draw.h). */
+static MEfDraw mefPathDraw;
+
+/* The alpha that the triangles' edge smoothing gave a covered pixel: the original's 1.0. */
+#define MEF_PATH_COVERAGE_ALPHA 0x80
+
+/*
+ * The state of a shape from the original's register values: test (depth test greater or equal, no alpha test),
+ * zbuf (MEF_GS_ZBUF_1_NO_DEPTH_WRITE masks the depth write, MEF_GS_ZBUF_1_DEPTH_WRITE keeps it) and alpha
+ * ((Cs - 0) * As + Cd, additive by the source alpha; the FIX of MEF_GS_ALPHA_1_ADDITIVE_FIX is not selected).
+ */
+static void mefPathEmitSetup(u64 test, u64 zbuf, u64 alpha) {
+    mefDrawSetup(&mefPathDraw, test, zbuf, alpha);
 }
 
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
-
-    if (nloop > 0) {
-        size = packet->regCount * nloop + 1;
-        packet->current->nloop |= nloop;
-        packet->current += size;
-        packet->count += size;
-    }
+/* The four words of a packed quadword (a colour, or a point MMathRotTransPersClip wrote). */
+static void mefPathWords(unsigned int words[4], const void *quadword) {
+    memcpy(words, quadword, sizeof(unsigned int) * 4);
 }
 
 /*
- * Appends the three axes of a frame: the camera view, multiplied by matrix
+ * One line from from to to in the colour colour, the points MMathRotTransPersClip projected. The original's lines
+ * (PRIM 0x9, one tag for all lines of a call; index is the line's place in it) are Gouraud-shaded without alpha
+ * blending: the line replaces the picture.
+ */
+static void mefPathEmitLine(int index, Quadword colour, const Vector4 *from, const Vector4 *to) {
+    X2DrawVertex line[2];
+    unsigned int rgba[4];
+    unsigned int words[4];
+
+    (void)index;
+    mefPathWords(rgba, &colour);
+    mefPathWords(words, from);
+    mefDrawVertex(&mefPathDraw, &line[0], (const int *)words, rgba);
+    mefPathWords(words, to);
+    mefDrawVertex(&mefPathDraw, &line[1], (const int *)words, rgba);
+    mefDrawList(&mefPathDraw, X2_DRAW_LINES, line, 2, 0, 0, 0);
+}
+
+/*
+ * One triangle through a, b and c in the colour colour, the points MMathRotTransPersClip projected. The original
+ * drew it with edge smoothing (PRIM 0x8B), which blends by the pixel's coverage in place of the source alpha: with
+ * the additive blend of the setup the covered triangle adds its colour at full strength, as drawn here.
+ */
+static void mefPathEmitTriangle(Quadword colour, const Vector4 *a, const Vector4 *b, const Vector4 *c) {
+    X2DrawVertex triangle[3];
+    unsigned int rgba[4];
+    unsigned int words[4];
+
+    mefPathWords(rgba, &colour);
+    rgba[3] = MEF_PATH_COVERAGE_ALPHA;
+    mefPathWords(words, a);
+    mefDrawVertex(&mefPathDraw, &triangle[0], (const int *)words, rgba);
+    mefPathWords(words, b);
+    mefDrawVertex(&mefPathDraw, &triangle[1], (const int *)words, rgba);
+    mefPathWords(words, c);
+    mefDrawVertex(&mefPathDraw, &triangle[2], (const int *)words, rgba);
+    mefDrawList(&mefPathDraw, X2_DRAW_TRIANGLES, triangle, 3, 1, 0, 0);
+}
+
+/*
+ * Draws the three axes of a frame: the camera view, multiplied by matrix
  * when one is given. Each axis is a line from -0.4 to 1.2 along it, in the
- * axis colour of mefAxisColors, written when it survives clipping.
+ * axis colour of mefAxisColors, drawn when it survives clipping.
  */
 void x2_MEfDrawFrameAxes(MGsPacket *packet, Matrix4 *matrix) {
     Matrix4 view;
@@ -101,15 +146,13 @@ void x2_MEfDrawFrameAxes(MGsPacket *packet, Matrix4 *matrix) {
     AlignedVector4Elements end;
     MEfScreenPoint fromScreen;
     MEfScreenPoint toScreen;
-    MEfGsQword *header;
-    MEfGsQword *out;
     const Quadword *axisColors;
     struct XglCamera *camera;
     int axis;
     int lineCount;
     int clipFlags;
-    int headerRegs;
 
+    (void)packet;
     camera = x2_MEfCamParams.camera;
     lineCount = 0;
     if (matrix == 0) {
@@ -117,44 +160,26 @@ void x2_MEfDrawFrameAxes(MGsPacket *packet, Matrix4 *matrix) {
     } else {
         x2_MMathMulMatrix(&view, &x2_MEfCamParams.viewMatrix, matrix);
     }
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    SetRegister(&header[1], MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    headerRegs = 3;
-    CloseTag(packet, headerRegs);
-    header = packet->current;
-    out = header + 1;
-    header[0].gif.registers = MEF_GS_LINE_REGS;
-    header[0].gif.tag = MEF_GS_LINE_TAG;
-    packet->regCount = headerRegs;
+    mefPathEmitSetup(MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
     axisColors = x2_mefAxisColors;
     for (axis = 0; axis < 3; axis++, axisColors++) {
-        __asm__ __volatile__("sqc2 $vf0, 0(%2)\n" : "=m"(start), "=m"(start.vector.w) : "r"(&start), "r"(&start));
-        __asm__ __volatile__("sqc2 $vf0, 0(%2)\n" : "=m"(end), "=m"(end.vector.w) : "r"(&end), "r"(&end));
+        /* Both ends start as (0, 0, 0, 1), the original's store of the constant register vf0. */
+        start.vector = (AlignedVector4){0.0f, 0.0f, 0.0f, 1.0f};
+        end.vector = (AlignedVector4){0.0f, 0.0f, 0.0f, 1.0f};
         start.component[axis] = MEF_AXIS_LINE_START;
         end.component[axis] = MEF_AXIS_LINE_END;
         clipFlags = x2_MMathRotTransPersClip(&fromScreen.vector, camera, &view, &start.vector);
         clipFlags |= x2_MMathRotTransPersClip(&toScreen.vector, camera, &view, &end.vector);
         if (clipFlags == 0) {
+            mefPathEmitLine(lineCount, *axisColors, &fromScreen.vector, &toScreen.vector);
             lineCount++;
-            out[0].whole = *axisColors;
-            out[1].whole = fromScreen.whole;
-            out[2].whole = toScreen.whole;
-            out += 3;
         }
-    }
-    if (lineCount != 0) {
-        CloseTag(packet, lineCount);
     }
 }
 
 /*
- * Appends a small cross at the point (the unit vector when none is given):
- * an A+D header for test, depth and alpha, then one line of a fixed colour for each axis
+ * Draws a small cross at the point (the unit vector when none is given):
+ * the setup for test, depth and alpha, then one green line for each axis
  * from -0.25 to +0.25 that survives clipping.
  */
 void x2_MEfDrawPointCross(MGsPacket *packet, const Vector4 *point) {
@@ -162,83 +187,51 @@ void x2_MEfDrawPointCross(MGsPacket *packet, const Vector4 *point) {
     AlignedVector4Elements end;
     MEfScreenPoint fromScreen;
     MEfScreenPoint toScreen;
-    MEfGsQword *header;
-    MEfGsQword *out;
     Matrix4 *view;
     struct XglCamera *camera;
     int axis;
     int lineCount;
     int clipFlags;
-    int headerRegs;
 
+    (void)packet;
     camera = x2_MEfCamParams.camera;
     view = &x2_MEfCamParams.viewMatrix;
     lineCount = 0;
     if (point == 0) {
         point = &x2_MMathUnitVector;
     }
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    SetRegister(&header[1], MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    headerRegs = 3;
-    CloseTag(packet, headerRegs);
-    header = packet->current;
-    out = header + 1;
-    header[0].gif.registers = MEF_GS_LINE_REGS;
-    header[0].gif.tag = MEF_GS_LINE_TAG;
-    packet->regCount = headerRegs;
+    mefPathEmitSetup(MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
     for (axis = 0; axis < 3; axis++) {
-        __asm__ __volatile__("lq $8, 0(%2)\n"
-                             "sq $8, 0(%1)\n"
-                             : "=m"(start)
-                             : "r"(&start), "r"(point), "m"(*point)
-                             : "$8");
-        __asm__ __volatile__("lq $8, 0(%4)\n"
-                             "sq $8, 0(%3)\n"
-                             : "=m"(end), "=m"(end.vector.z), "=m"(end.vector.w)
-                             : "r"(&end), "r"(point), "m"(*point)
-                             : "$8");
+        start.vector = *point;
+        end.vector = *point;
         start.component[axis] -= MEF_CROSS_HALF_SIZE;
         end.component[axis] += MEF_CROSS_HALF_SIZE;
         clipFlags = x2_MMathRotTransPersClip(&fromScreen.vector, camera, view, &start.vector);
         clipFlags |= x2_MMathRotTransPersClip(&toScreen.vector, camera, view, &end.vector);
         if (clipFlags == 0) {
+            mefPathEmitLine(lineCount, MEF_RGBAQ(0x00, 0xFF, 0x00, 0xFF), &fromScreen.vector, &toScreen.vector);
             lineCount++;
-            out[0].whole = 0x000000FF00000000000000FF00000000;
-            out[1].whole = fromScreen.whole;
-            out[2].whole = toScreen.whole;
-            out += 3;
         }
-    }
-    if (lineCount != 0) {
-        CloseTag(packet, lineCount);
     }
 }
 
 /*
- * Appends a marker of four triangles around point, turning once a second:
+ * Draws a marker of four triangles around point, turning once a second:
  * the corners of mefMarkerCorners are scaled and rotated in the camera-facing frame,
- * and each quarter turn that survives clipping is written as one triangle.
+ * and each quarter turn that survives clipping is drawn as one triangle.
  */
 void x2_MEfDrawPathEndMarker(MGsPacket *packet, const Vector4 *point, float scale) {
     Matrix4 frame;
     AlignedVector4 corner;
     MEfScreenPoint vertices[3];
-    MEfGsQword *header;
-    MEfGsQword *out;
     int quarterTurn;
     int vertex;
     int clipCount;
     float angle;
-    u64 gifTag;
-    u64 gifRegisters;
     Quadword triangleColor;
     MEfCameraParams *camera;
 
+    (void)packet;
     camera = &x2_MEfCamParams;
     angle = (x2_ov01TickCountGet() % MEF_MARKER_TICKS_PER_TURN) * 0.104719758f;
     if (point == 0) {
@@ -247,21 +240,13 @@ void x2_MEfDrawPathEndMarker(MGsPacket *packet, const Vector4 *point, float scal
     x2_MMathRotateMatrixZ(&frame, &camera->rotationMatrix, angle);
     x2_MMathScaleMatrixRotS(&frame, &frame, scale);
     Vu0MMathSetTranslation(frame, point);
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    SetRegister(&header[1], MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE_FIX);
-    CloseTag(packet, 3);
-    gifTag = MEF_GS_TRIANGLE_TAG;
-    gifRegisters = MEF_GS_TRIANGLE_REGS;
-    triangleColor = 0x000000FF000000C00000006000000000;
+    mefPathEmitSetup(MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE_FIX);
+    triangleColor = MEF_RGBAQ(0x00, 0x60, 0xC0, 0xFF);
     for (quarterTurn = 0; quarterTurn < 4; quarterTurn++) {
         clipCount = 0;
         for (vertex = 0; vertex < 3; vertex++) {
-            __asm__ __volatile__("sqc2 $vf0, 0(%2)\n" : "=m"(corner), "=m"(corner.w) : "r"(&corner), "r"(&corner));
+            /* (0, 0, 0, 1), the original's store of the constant register vf0, then the corner's x and y. */
+            corner = (AlignedVector4){0.0f, 0.0f, 0.0f, 1.0f};
             corner.x = x2_mefMarkerCorners[vertex].x;
             corner.y = x2_mefMarkerCorners[vertex].y;
             x2_MMathApplyMatrix(&corner, &frame, &corner);
@@ -270,24 +255,16 @@ void x2_MEfDrawPathEndMarker(MGsPacket *packet, const Vector4 *point, float scal
             }
         }
         if (clipCount == 0) {
-            out = packet->current;
-            out[0].gif.tag = gifTag;
-            out[0].gif.registers = gifRegisters;
-            packet->regCount = 4;
-            out[1].whole = triangleColor;
-            out[2].whole = vertices[0].whole;
-            out[3].whole = vertices[1].whole;
-            out[4].whole = vertices[2].whole;
-            CloseTag(packet, 1);
+            mefPathEmitTriangle(triangleColor, &vertices[0].vector, &vertices[1].vector, &vertices[2].vector);
         }
         x2_MMathRotateMatrixZ(&frame, &frame, 1.57079637f);
     }
 }
 
-/* Colours of the axis lines (the loop in this file reads the first three quadwords) and the marker corners. */
+/* Colours of the axis lines (the loop in this file reads the first three) and of the marker: packed RGBAQ values. */
 const Quadword x2_mefAxisColors[5] = {
-    0x000000ff00000000000000ff000000ff, 0x000000ff000000ff00000000000000ff, 0x000000ff000000ff000000ff00000000,
-    0x000000ff00000000000000ff00000000, 0x000000ff000000c00000006000000000,
+    MEF_RGBAQ(0xff, 0xff, 0x00, 0xff), MEF_RGBAQ(0xff, 0x00, 0xff, 0xff), MEF_RGBAQ(0x00, 0xff, 0xff, 0xff),
+    MEF_RGBAQ(0x00, 0xff, 0x00, 0xff), MEF_RGBAQ(0x00, 0x60, 0xc0, 0xff),
 };
 
 const MEfCorner x2_mefMarkerCorners[3] = {

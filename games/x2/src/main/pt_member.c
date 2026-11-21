@@ -1066,13 +1066,13 @@ void x2_padApplySaveSettings(void) {
     x2_tyaSetDisplayOffset(x2_SaveData.displayOffsetX, x2_SaveData.displayOffsetY);
 }
 
-static int menuMainTxdBuffer[16384 / sizeof(int)];
+int menuMainTxdBuffer[16384 / sizeof(int)];
 
 void *x2_menuMainTxdEntry(int index) {
     return x2_txdTableEntry(menuMainTxdBuffer, index);
 }
 
-static int menuTutorialTxdBuffer[8192 / sizeof(int)];
+int menuTutorialTxdBuffer[8192 / sizeof(int)];
 
 void *x2_menuTutorialTxdEntry(int index) {
     return x2_txdTableEntry(menuTutorialTxdBuffer, index);

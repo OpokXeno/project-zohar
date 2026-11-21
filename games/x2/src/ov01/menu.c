@@ -58,12 +58,12 @@ int x2_menuPanelRowFree(int y) {
     return 0;
 }
 
-/* A menu object from objSlotAlloc: +0x04 a state word, +0x08 the draw callback
- * (the draw slot of the other objects, see arrowCreate). */
+/* A menu object from objSlotAlloc with only a draw callback: the original clears the update slot (+0x04) with a
+ * word store. */
 struct MenuTexFlushTask {
-    char unmodeled_000[4];
-    int state;          /* +0x04 */
-    void (*draw)(void); /* +0x08 */
+    u32 slotFlags;        /* +0x00 */
+    void (*update)(void); /* +0x04: none */
+    void (*draw)(void);   /* +0x08 */
 };
 
 void x2_menuStatPreObjDraw(void);
@@ -78,7 +78,7 @@ void x2_menuStatPreObjCreate(void) {
     if (task != 0) {
         menuTexFlushTask = task;
         task->draw = x2_menuStatPreObjDraw;
-        task->state = 0;
+        task->update = 0;
     }
 }
 
@@ -220,10 +220,9 @@ void x2_menuStatObjDraw(MenuObject *record) {
 #define MENU_STAT_PULSE_PHASE_MASK 0xFF
 #define MENU_STAT_PULSE_HALF 0x80
 #define MENU_STAT_PULSE_ALPHA_MIN 10
-/* ALPHA_1 blends of the two pulse passes, the fixed xglFontCmdAlpha (FIX) in the high word: (Cs - 0) * FIX + Cs, then
- * (Cs - 0) * FIX + Cd. */
-#define MENU_STAT_PULSE_BLEND_ADD_SRC GS_SET_ALPHA(0, 2, 2, 0, 0)
-#define MENU_STAT_PULSE_BLEND_ADD_DST GS_SET_ALPHA(0, 2, 2, 1, 0)
+/* The full value of a colour channel of a sprite (128 is 1.0) and the largest a channel can hold. */
+#define MENU_STAT_PULSE_COLOUR_ONE 0x80
+#define MENU_STAT_PULSE_COLOUR_MAX 0xFF
 /* Full widths of the HP and EP bars and of the current gauge: the fills are scaled from shown / max to them. */
 #define MENU_STAT_BAR_WIDTH 0x58
 #define MENU_STAT_CURRENT_BAR_WIDTH 0x4A
@@ -236,7 +235,9 @@ void x2_menuStatObjDraw(MenuObject *record) {
  */
 void x2_menuPlStatPut(MenuObject *record, GrPacket *packet) {
     BattleUnit *unit;
-    unsigned long long alpha;
+    MenuRGBA brightened;
+    int alpha;
+    int channel;
     int phase;
     int x;
     int y;
@@ -251,15 +252,26 @@ void x2_menuPlStatPut(MenuObject *record, GrPacket *packet) {
         if (phase >= MENU_STAT_PULSE_HALF) {
             phase = MENU_STAT_PULSE_PHASE_MASK - phase;
         }
-        /* GS ALPHA_1 with a fixed xglFontCmdAlpha (high word) that rises and falls with the frame counter, as in
-         * menuPulseAlphaSet (menu_wep_sp_panel.c) but from MENU_STAT_PULSE_ALPHA_MIN: a 0x91 x 0xA sprite at y + 0x38,
-         * then the frame around the record */
-        alpha = (unsigned long long)(phase + MENU_STAT_PULSE_ALPHA_MIN) << 32;
-        x2_grGsRegSet(packet, GS_ALPHA_1, alpha | MENU_STAT_PULSE_BLEND_ADD_SRC);
+        /* Blends with a constant that rises and falls with the frame counter, as in menuPulseAlphaSet
+         * (menu_wep_sp_panel.c) but from MENU_STAT_PULSE_ALPHA_MIN: a 0x91 x 0xA sprite at y + 0x38, then the frame
+         * around the record. The original drew the sprite with the blend (Cs - 0) * FIX + Cs, the texel brightened by
+         * FIX / 128 and written over the picture. The render services have no such blend: the sprite is drawn opaque
+         * with its colour scaled by 1 + FIX / 128, which scales the texel the same way (the colour stops at 0xFF). */
+        alpha = phase + MENU_STAT_PULSE_ALPHA_MIN;
+        channel = MENU_STAT_PULSE_COLOUR_ONE + alpha;
+        if (channel > MENU_STAT_PULSE_COLOUR_MAX) {
+            channel = MENU_STAT_PULSE_COLOUR_MAX;
+        }
+        brightened.r = channel;
+        brightened.g = channel;
+        brightened.b = channel;
+        brightened.a = MENU_STAT_PULSE_COLOUR_ONE;
+        x2_grSetBlend(packet, 0, 0, 0, 0, 0);
         x2_grOpenSpr(packet);
-        x2_menuStatSprite(packet, x, y + 0x38, 0x91, 0xA, 0, 0x41);
+        x2_menuStatSpriteRGB(packet, x, y + 0x38, 0x91, 0xA, 0, 0x41, &brightened);
         x2_grCloseSpr();
-        x2_grGsRegSet(packet, GS_ALPHA_1, alpha | MENU_STAT_PULSE_BLEND_ADD_DST);
+        /* (Cs - 0) * FIX + Cd: the frame added to the picture. */
+        x2_grSetBlend(packet, 0, 2, 2, 1, alpha);
         x2_grOpenSpr(packet);
         x2_menuStatSprite2(packet, x - 4, y - 4, 0x9E, 0x3B, 0xC8, 0x78, 0xFF, 0xBA);
         x2_grCloseSpr();
@@ -710,6 +722,9 @@ static int menuIconsZeroInline[2] = {0, 4};
 static int menuIconsAltZero[4] = {128, 0, 4, 0};
 static int menuIconsAltAltZero[4] = {128, 128, 0, 4};
 static int menuIconsOne[2] = {1, 4};
+/* The list of row 29: in the original that row points at the start of menuIconRowTable, whose first two words (2, 4)
+ * read as this list. */
+static int menuIconsTwo[2] = {2, 4};
 
 /* One row of a command icon table (the same type as ov01/menu.c): its icon list, ended by 4, and its kind;
  * a zero kind ends a table. */
@@ -719,8 +734,9 @@ typedef struct MenuIconRow {
 } MenuIconRow;
 
 /* The rows of the command icon tables (menuIconTablesKeyed and menuIconTablesOther of ov01/menu.c) in one array;
- * the first entry has no reader. */
-MenuIconRow x2_menuIconRowTable[32] = {{(int *)2, 4},
+ * the first entry has no reader as a row (the original's words 2 and 4 there are the icon list of row 29, now
+ * menuIconsTwo). */
+MenuIconRow x2_menuIconRowTable[32] = {{0, 4},
                                     {menuIconsOneOne, 3},
                                     {menuIconsOneTwo, 4},
                                     {menuIconsTwoOne, 6},
@@ -749,7 +765,7 @@ MenuIconRow x2_menuIconRowTable[32] = {{(int *)2, 4},
                                     {menuIconsThree, 20},
                                     {0, 0},
                                     {menuIconsOne, 1},
-                                    {(int *)x2_menuIconRowTable, 2},
+                                    {menuIconsTwo, 2},
                                     {menuIconsThree, 22},
                                     {0, 0}};
 
@@ -926,8 +942,6 @@ MenuIconRow *x2_menuIconTablesOther[4] = {&x2_menuIconRowTable[28], 0, 0, 0};
 /* The boost gauge bar is MENU_VALUE_BAR_WIDTH pixels wide; a displayed gauge of MENU_VALUE_GAUGE_FULL fills it. */
 #define MENU_VALUE_BAR_WIDTH 0x74
 #define MENU_VALUE_GAUGE_FULL 50
-/* GS_ALPHA_1, the GS register number of the ALPHA_1 state (include/gs.h names it the same way). */
-#define GS_ALPHA_1 0x42
 
 /* Slides each displayed gauge toward its boost gauge while counter is zero: within half a unit it snaps to the target,
  * otherwise it closes an eighth of the distance. */
@@ -1013,7 +1027,7 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     x2_menuGaugeTexState(&packet);
     x = panel->slide.position.x;
     y = panel->slide.position.y;
-    /* the flash fades the ALPHA_1 FIX byte (bits 32..39) in a triangle: 8 steps per frame */
+    /* the flash fades the constant of the additive blend in a triangle: 8 steps per frame */
     flashAlpha = (x2_ov01SceneFrameCount() * 8) & 0xFF;
     if (flashAlpha >= 0x80) {
         flashAlpha = 0xFF - flashAlpha;
@@ -1023,7 +1037,8 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     x2_boost = x2_boostGaugeSelect(0);
     shownValue = panel->gauge[0];
     fillWidth0 = shownValue * MENU_VALUE_BAR_WIDTH / MENU_VALUE_GAUGE_FULL;
-    x2_grGsRegSet(&packet, GS_ALPHA_1, 0x44);
+    /* (Cs - Cd) * As + Cd: the usual blend by the texel's alpha. */
+    x2_grSetBlend(&packet, 0, 1, 0, 1, 0);
     x2_grOpenSpr(&packet);
     x2_menuStatSprite(&packet, x, y - 0x18, MENU_VALUE_BAR_WIDTH, 9, 0x48, 0xB0);
     x2_menuStatSprite(&packet, x, y - 0x21, 0x2E, 8, 0x48, 0x9D);
@@ -1031,7 +1046,8 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     {
         shownValue = fillWidth0;
         if (x2_boost->stock >= x2_boost->maxStock && shownValue == MENU_VALUE_BAR_WIDTH) {
-            x2_grGsRegSet(&packet, GS_ALPHA_1, ((u64)flashAlpha << 32) | 0x68);
+            /* (Cs - 0) * FIX + Cd: the full bar added to the picture with the flash. */
+            x2_grSetBlend(&packet, 0, 2, 2, 1, flashAlpha);
         }
     }
     x2_grOpenSpr(&packet);
@@ -1041,7 +1057,7 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     x2_boost = x2_boostGaugeSelect(1);
     shownValue = panel->gauge[1];
     fillWidth1 = shownValue * MENU_VALUE_BAR_WIDTH / MENU_VALUE_GAUGE_FULL;
-    x2_grGsRegSet(&packet, GS_ALPHA_1, 0x44);
+    x2_grSetBlend(&packet, 0, 1, 0, 1, 0);
     x2_grOpenSpr(&packet);
     x2_menuStatSprite2(&packet, x, y + 0x10, MENU_VALUE_BAR_WIDTH, 0xA, 0x48, 0xB9, 0xBB, 0xB0);
     x2_menuStatSprite(&packet, x, y + 0x19, 0x2E, 8, 0x78, 0x9D);
@@ -1050,7 +1066,7 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
         shownValue = fillWidth1;
         if (x2_boost->stock >= x2_boost->maxStock) {
             if (shownValue == MENU_VALUE_BAR_WIDTH) {
-                x2_grGsRegSet(&packet, GS_ALPHA_1, ((u64)flashAlpha << 32) | 0x68);
+                x2_grSetBlend(&packet, 0, 2, 2, 1, flashAlpha);
             }
         }
     }
@@ -1058,7 +1074,8 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     x2_grOpenSpr(&packet);
     x2_menuStatSprite2(&packet, x, y + 0x13, fillWidth1, 8, 0x48, 0xB0, fillWidth1 + 0x48, 0xA7);
     x2_grCloseSpr();
-    x2_grGsRegSet(&packet, GS_ALPHA_1, 0);
+    /* (Cs - Cs) * As + Cs: opaque (the numbers take their own texture state). */
+    x2_grSetBlend(&packet, 0, 0, 0, 0, 0);
     x2_boost = x2_boostGaugeSelect(0);
     x2_menuNumDraw(&packet, numberX, y - 0x24, x2_boost->stock, 1, 0);
     x2_boost = x2_boostGaugeSelect(1);
@@ -1194,6 +1211,12 @@ struct PopNumObject {
 void x2_objDmgNum(struct PopNumObject *object);
 void x2_objDmgNumDraw(struct PopNumObject *object);
 
+/* The objects of this file live in object slots (objSlotAlloc). */
+_Static_assert(sizeof(MenuObject) <= OBJ_SLOT_BYTES, "a MenuObject fits in an object slot");
+_Static_assert(sizeof(struct MenuValuePanel) <= OBJ_SLOT_BYTES, "a MenuValuePanel fits in an object slot");
+_Static_assert(sizeof(struct ArrowObject) <= OBJ_SLOT_BYTES, "an ArrowObject fits in an object slot");
+_Static_assert(sizeof(struct PopNumObject) <= OBJ_SLOT_BYTES, "a PopNumObject fits in an object slot");
+
 void x2_objDmgNumCreate(BattleUnit *owner, int amount, int kind, int scale) {
     struct PopNumObject *object;
     int cellValue;
@@ -1254,22 +1277,11 @@ void x2_objDmgNum(struct PopNumObject *object) {
     }
 }
 
-/* The draw view of the PopNumObject objDmgNumCreate makes, as dmgNumPut reads it: kind is an unsigned byte index
- * and the cells are signed bytes there. It stays a separate view because merging the byte read into PopNumObject
- * (a union on kind, signed cells) changes the code of the update and create bodies. */
-struct PopNumDrawObject {
-    unsigned char unmodeled_00[0x98];
-    int amount;
-    unsigned char kind;
-    unsigned char unmodeled_9d[0x03];
-    signed char cells[2][4];
-};
-
-void x2_dmgNumPut(GrPacket *packet, int x, int y, struct PopNumDrawObject *object);
+void x2_dmgNumPut(GrPacket *packet, int x, int y, struct PopNumObject *object);
 
 /* Draw callback of the object made by objDmgNumCreate (its +0x08 slot): grBBCalc
  * projects the object's origin (+0x10) to the screen, and when it is on screen
- * dmgNumPut draws the entry there. The object is passed as an int here. */
+ * dmgNumPut draws the entry there. */
 void x2_objDmgNumDraw(struct PopNumObject *object) {
     GrPacket packet;
     int screenX;
@@ -1280,7 +1292,7 @@ void x2_objDmgNumDraw(struct PopNumObject *object) {
         x2_grGpInit(&packet);
         x2_menuNumStyle1TexState(&packet);
         x2_grOpenSpr(&packet);
-        x2_dmgNumPut(&packet, screenX, screenY, (struct PopNumDrawObject *)object);
+        x2_dmgNumPut(&packet, screenX, screenY, object);
         x2_grCloseSpr();
         x2_grPacketSend(&packet);
     }
@@ -1293,7 +1305,8 @@ extern int x2_menuPopNumColorIndex[];
  * Leading places are skipped (at least one digit is drawn). Each digit's glyph
  * advance comes from the style table, its height from the object's cell row,
  * and the colour from kind through menuPopNumColorIndex. */
-void x2_dmgNumPut(GrPacket *packet, int x, int y, struct PopNumDrawObject *object) {
+/* dmgNumPut reads kind as its low byte (an unsigned index) and the cells as signed bytes, as the original does. */
+void x2_dmgNumPut(GrPacket *packet, int x, int y, struct PopNumObject *object) {
     MenuDigitStyle *style;
     MenuColor *colour;
     int colourIndex;
@@ -1311,7 +1324,7 @@ void x2_dmgNumPut(GrPacket *packet, int x, int y, struct PopNumDrawObject *objec
 
     rowHeight = MENU_POP_ROW_HEIGHT;
     divisor = 100000;
-    colourIndex = x2_menuPopNumColorIndex[object->kind];
+    colourIndex = x2_menuPopNumColorIndex[(unsigned char)object->kind];
     remaining = object->amount;
     digits = 0;
     place = 1;
@@ -1334,9 +1347,9 @@ void x2_dmgNumPut(GrPacket *packet, int x, int y, struct PopNumDrawObject *objec
         if (digits >= place) {
             glyphWidth = style->width[digit];
             if (place >= 5) {
-                cellHeight = object->cells[1][(place - 1) % 4];
+                cellHeight = (signed char)object->cells[1][(place - 1) % 4];
             } else {
-                cellHeight = object->cells[0][place - 1];
+                cellHeight = (signed char)object->cells[0][place - 1];
             }
             if (cellHeight > 0) {
                 srcLeft = style->srcX[digit];

@@ -3,9 +3,9 @@
 
 /* Functions of src/ov01/entry_first_init.c that other files call. */
 
-/* Address of the running screen fade (a task record claimed from ov01TaskTable), 0 when none. Kept as int: a
- * pointer-typed global changes the store order of fadeIn/fadeOut. */
-extern int x2_screenFadeTask;
+/* The running screen fade (a task record claimed from ov01TaskTable), 0 when none. */
+struct ScreenFade;
+extern struct ScreenFade *x2_screenFadeTask;
 
 /* Start a fade: alphaStep is added to (fadeIn) or subtracted from (fadeOut) the alpha each frame once frameDelay frames
  * have passed. */

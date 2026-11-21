@@ -51,10 +51,11 @@ extern u16 x2_selectionFlagTable[44];
 /* Per group (4) and slot (8, the last group has 4): the class points a slot costs to open and gives back. */
 extern unsigned short x2_selectionSlotOpenCostTable[28];
 extern unsigned short x2_selectionSlotRewardTable[28];
-/* The command page cursor capacity, indexed by member id - 4. */
-extern unsigned char x2_selectionMemberCapacityTableByKind[16];
+/* The command page cursor capacity, indexed by member id - 3 (entry 0 is padding of the original's table before it). */
+extern unsigned char x2_selectionMemberCapacityTable[17];
+extern SelectionRecord x2_selectionRecordTable[128];
 
-extern struct LookupRecord x2_attackRecordTable[88];
+extern struct LookupRecord x2_attackRecordTable[99];
 
 void x2_menuSceneResetStub(void);
 void x2_commandRecordTextsBind(void);

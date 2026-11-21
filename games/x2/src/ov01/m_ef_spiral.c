@@ -13,6 +13,9 @@
 
 #include "main/m_se_obj.h"
 #include "main/sm_initilize.h"
+#include "ov01/m_ef_draw.h"
+
+#include <stddef.h>
 
 /* Spiral effect constants. The GS register values and names (MEF_GS_*) are in ov01/m_gs.h. */
 #define MEF_COUNTER_KEYS 25                 /* keys of the path, one flag word each */
@@ -28,42 +31,42 @@
 #define MEF_COUNTER_KEY_HEAD 0x10U          /* key of step 0: its strip has no width */
 #define MEF_COUNTER_KEY_TAIL 0x20           /* key of step 9: its strip has no width */
 
-/* The block at +0x20 of the object these functions update. Only the fields
- * they access are modelled. key_flags[0] holds the flags of the newest
- * key (MEF_COUNTER_KEY_*); the functions shift the window by one entry per call. */
+/* The block of the object these functions update, from MSeObj.entry on. It starts with the fire request MSeFire
+ * copied in: the link actor and part give coord_a and matrix, the target actor and part give coord_b. key_flags[0]
+ * holds the flags of the newest key (MEF_COUNTER_KEY_*); the functions shift the window by one entry per call. */
 typedef struct MEfSpiralBlock {
-    unsigned char unmodeled_00[0x0C];
-    struct XenoActor *startActor; /* +0x0C: actor and coordinate of coord_a and matrix */
-    u32 startCoordinate;          /* +0x10 */
-    unsigned char unmodeled_14[0x30 - 0x14];
-    struct XenoActor *endActor; /* +0x30: actor and coordinate of coord_b */
-    u32 endCoordinate;          /* +0x34 */
-    unsigned char unmodeled_38[0x40 - 0x38];
+    MSeFireEntry entry;
     MGsPacket gs;
     unsigned short step;
-    unsigned char unmodeled_56[0x0A];
-    Vector4 coord_a;
+    _Alignas(16) Vector4 coord_a;
     Vector4 coord_b;
     Matrix4 matrix;
     short key_flags[MEF_COUNTER_KEYS];
-    unsigned char unmodeled_f2[0x0E];
-    Vector4 keys[MEF_COUNTER_KEYS];
+    _Alignas(16) Vector4 keys[MEF_COUNTER_KEYS];
     Vector4 angles[MEF_COUNTER_KEYS];
 } MEfSpiralBlock;
 
-/* The object of MEfCreateSpiral: its three callbacks at +0x08 (step), +0x10 (draw) and +0x14 (advance). */
+/* The MSe object (MSeObj, main/m_se_obj.h) as MEfCreateSpiral uses it: its callbacks are modeProc[0] (step),
+ * modeProc[2] (draw) and modeProc[3] (advance), and its block takes the place of MSeObj.entry and the bytes after
+ * it. The checks below keep the two layouts together. */
 typedef struct MEfSpiralObject {
-    unsigned char unmodeled_00[0x08];
+    unsigned short flags;
+    unsigned char unmodeled_02[2];
+    unsigned int imageMapper;
     void (*stepFunc)(struct MEfSpiralObject *);
-    unsigned char unmodeled_0C[0x04];
+    MSeObjCallback modeProc1;
     void (*drawFunc)(struct MEfSpiralObject *);
     void (*advanceFunc)(struct MEfSpiralObject *);
-    unsigned char unmodeled_18[0x08];
+    unsigned char unmodeled_18[8];
     MEfSpiralBlock block;
 } MEfSpiralObject;
 
-double fptodp(float value);
-int dpcmp(double first, double second);
+_Static_assert(offsetof(MEfSpiralObject, stepFunc) == offsetof(MSeObj, modeProc[0]), "spiral step is modeProc[0]");
+_Static_assert(offsetof(MEfSpiralObject, drawFunc) == offsetof(MSeObj, modeProc[2]), "spiral draw is modeProc[2]");
+_Static_assert(offsetof(MEfSpiralObject, advanceFunc) == offsetof(MSeObj, modeProc[3]), "spiral advance is modeProc[3]");
+_Static_assert(offsetof(MEfSpiralObject, block) == offsetof(MSeObj, entry), "the spiral block starts at the entry");
+_Static_assert(sizeof(MEfSpiralObject) <= sizeof(MSeObj), "the spiral object fits an MSe object");
+
 void x2_MEfBuildSpiralCurve(MEfSpiralBlock *block);
 void x2_MEfFillSpiralKeys(MEfSpiralBlock *block);
 void x2_MEfSetSpiralPhaseFlags(MEfSpiralObject *object);
@@ -77,9 +80,9 @@ int x2_MEfCreateSpiral(MEfSpiralObject *object) {
 
     block = &object->block;
     block->step = 0;
-    x2_MEfGetActorCoord(&block->coord_a, block->startActor, block->startCoordinate);
-    x2_MEfGetActorCoord(&block->coord_b, block->endActor, block->endCoordinate);
-    x2_MSeGetActorMatrix(&block->matrix, block->startActor, block->startCoordinate);
+    x2_MEfGetActorCoord(&block->coord_a, block->entry.link, block->entry.linkPart);
+    x2_MEfGetActorCoord(&block->coord_b, block->entry.target, block->entry.targetPart);
+    x2_MSeGetActorMatrix(&block->matrix, block->entry.link, block->entry.linkPart);
     memset(block->key_flags, 0, sizeof(block->key_flags));
     memset(block->keys, 0, sizeof(block->keys));
     memset(block->angles, 0, sizeof(block->angles));
@@ -102,16 +105,8 @@ void x2_MEfBuildSpiralCurve(MEfSpiralBlock *block) {
 
     curve = &x2_mefPathCurve.curve;
     x2_MEfHermitePathInit(curve, 4);
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)"
-                         : "=m"(curve->points[0])
-                         : "r"(&curve->points[0]), "r"(&block->coord_a)
-                         : "$8");
-    __asm__ __volatile__("lq $8, 0(%3)\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(curve->points[3]), "=m"(curve->points[3].w)
-                         : "r"(&curve->points[3]), "r"(&block->coord_b)
-                         : "$8");
+    QuadwordCopy(&curve->points[0], &block->coord_a);
+    QuadwordCopy(&curve->points[3], &block->coord_b);
     Vu0SetOrigin(&handle);
     handle.z = x2_MMathCalcDist(&block->coord_a, &block->coord_b) * 0.333333f;
     x2_MMathApplyMatrix(&curve->points[1], &block->matrix, &handle);
@@ -119,12 +114,7 @@ void x2_MEfBuildSpiralCurve(MEfSpiralBlock *block) {
     x2_MMathCalcAngle(&angleB, &curve->points[1], &curve->points[3]);
     x2_MMathVectorInterpolation(&angleA, &angleA, &angleB, 0.5f);
     x2_MMathRotateMatrixYX(&rotation, 0, &angleA);
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%1)\n"
-                         : "=m"(rotation[3])
-                         : "r"(&rotation), "r"(&curve->points[1]), "m"(curve->points[1])
-                         : "memory");
+    Vu0MMathSetTranslation(&rotation, &curve->points[1]);
     Vu0SetOrigin(&handle);
     handle.z = x2_MMathCalcDist(&curve->points[1], &curve->points[3]) * 0.5f;
     x2_MMathApplyMatrix(&curve->points[2], &rotation, &handle);
@@ -136,19 +126,13 @@ void x2_MEfFillSpiralKeys(MEfSpiralBlock *block) {
     MEfPathCurve *curve;
     Matrix4 matrix;
     AlignedVector4 sample;
-    Vector4 *keySlot;
     int keyIndex;
     int segment;
     int fraction;
 
     curve = &x2_mefPathCurve.curve;
     QuadwordCopyMatrixT0(matrix, block->matrix);
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%1)\n"
-                         :
-                         : "r"(&x2_MMathUnitVector), "r"(matrix)
-                         : "memory");
+    Vu0MMathSetTranslation(matrix, &x2_MMathUnitVector);
     for (keyIndex = 0; keyIndex < MEF_COUNTER_KEYS; keyIndex++) {
         segment = keyIndex / MEF_COUNTER_SEGMENT_KEYS;
         fraction = keyIndex % MEF_COUNTER_SEGMENT_KEYS;
@@ -158,13 +142,7 @@ void x2_MEfFillSpiralKeys(MEfSpiralBlock *block) {
         }
         x2_MMathCalcHermiteKeyPrm(curve, segment);
         x2_MMathCalcHermiteKey(&sample, curve, segment, (float)fraction * 0.125f);
-        keySlot = block->keys + keyIndex;
-        __asm__ __volatile__("lq $8, 0(%5)\n"
-                             "sq $8, 0(%4)\n"
-                             : "=m"(block->keys[keyIndex].w), "=m"(block->keys[keyIndex].w),
-                               "=m"(block->keys[keyIndex].w), "=m"(block->keys[keyIndex].w)
-                             : "r"(keySlot), "r"(&sample)
-                             : "$8");
+        QuadwordCopy(&block->keys[keyIndex], &sample);
     }
     for (keyIndex = 0; keyIndex < MEF_COUNTER_KEYS - 1; keyIndex++) {
         x2_MMathCalcAngle(&block->angles[keyIndex], &block->keys[keyIndex], &block->keys[keyIndex + 1]);
@@ -193,45 +171,35 @@ void x2_MEfSetSpiralPhaseFlags(MEfSpiralObject *object) {
     }
 }
 
-/* Copies a point into a matrix row and sets its w to 1 (lqc2, vmove, sqc2; as m_ef_sway.c). */
-#define Vu0MMathCopyPointDst(destination, source)                                                                      \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"                                                                           \
-                         "vmove.w vf1, vf0\n"                                                                          \
-                         "sqc2 vf1, %0\n"                                                                              \
-                         : "=m"(*(Vector4 *)(destination))                                                             \
-                         : "r"(source)                                                                                 \
-                         : "memory")
+/* The drawing of the spiral (m_ef_draw.h). */
+static MEfDraw mefSpiralDraw;
 
-/* Writes a GIF tag for regCount registers and returns its first data qword. */
-static inline MEfGsQword *OpenTag(MGsPacket *packet, int pre, int prim, int regCount, u64 registers) {
-    MEfGsQword *qword = packet->current;
-
-    qword->gif.tag = MEF_GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)regCount << 60);
-    qword->gif.registers = registers;
-    packet->regCount = regCount;
-    return qword + 1;
+/* The state of the strips: depth test greater or equal, no alpha test, no depth write, additive blending by the
+ * source alpha ((Cs - 0) * As + Cd), the original's TEST_1, ZBUF_1 and ALPHA_1 values. The first strip opens here:
+ * the draw has no open of its own, its keys follow the state or the end of the strip before. */
+static void spiralEmitState(void) {
+    mefDrawSetup(&mefSpiralDraw, MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
+    mefDrawOpen(&mefSpiralDraw, X2_DRAW_TRIANGLE_STRIP, 1);
 }
 
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
+/* One key of a strip (a Gouraud-shaded, blended triangle strip, the original's MEF_GS_STRIP_PRIM): the upper vertex
+ * in the outer edge's colour and the lower one in the inner edge's, the points MMathRotTransPersClip projected. A
+ * vertex with MEF_GS_XYZ_ADC in word 3 (the two after a clipped one) closes no triangle. */
+static void spiralEmitStripKey(const MEfGsColor *outer, const MEfGsVertex *upper, const MEfGsColor *inner,
+                               const MEfGsVertex *lower) {
+    mefDrawAdd(&mefSpiralDraw, upper, outer->rgba);
+    mefDrawAdd(&mefSpiralDraw, lower, inner->rgba);
 }
 
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
-
-    if (nloop > 0) {
-        size = packet->regCount * nloop + 1;
-        packet->current->nloop |= nloop;
-        packet->current += size;
-        packet->count += size;
-    }
+/* The end of a strip of keyCount keys: draws it and opens the next one (a strip without key draws nothing). */
+static void spiralEmitStripEnd(int keyCount) {
+    (void)keyCount;
+    mefDrawClose(&mefSpiralDraw);
+    mefDrawOpen(&mefSpiralDraw, X2_DRAW_TRIANGLE_STRIP, 1);
 }
 
 /*
- * Draw callback: writes the GS state, then eight triangle strips around the
+ * Draw callback: emits the GS state, then eight triangle strips around the
  * path. Each strip takes the 25 keys whose key flags are set and gives every
  * key two vertices, pushed apart along the rotated z axis.
  */
@@ -244,8 +212,6 @@ void x2_MEfDrawSpiralStrips(MEfSpiralObject *object) {
     MEfGsVertex lower;
     AlignedVector4 offset;
     Vector4 *rotation;
-    MEfGsQword *header;
-    MEfGsQword *strip;
     struct XglCamera *camera;
     Matrix4 *view;
     int keyCount;
@@ -255,10 +221,10 @@ void x2_MEfDrawSpiralStrips(MEfSpiralObject *object) {
     float angle;
     float width;
     /* RGBAQ of the outer and inner edge of each strip. */
-    static const Quadword outerColor = 0x000000C0000000800000004000000000;
-    static const Quadword innerColor = 0x00000030000000800000000000000000;
-    Quadword outer;
-    Quadword inner;
+    static const MEfGsColor outerColor = {{0x00, 0x40, 0x80, 0xC0}};
+    static const MEfGsColor innerColor = {{0x00, 0x00, 0x80, 0x30}};
+    MEfGsColor outer;
+    MEfGsColor inner;
 
     block = &object->block;
     packet = &object->block.gs;
@@ -266,20 +232,12 @@ void x2_MEfDrawSpiralStrips(MEfSpiralObject *object) {
     view = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
 
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    SetRegister(&header[1], MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(packet, 3);
+    spiralEmitState();
 
-    __asm__ __volatile__("sqc2 $vf0, 0(%2)\n" : "=m"(offset), "=m"(offset.w) : "r"(&offset), "r"(&offset));
+    Vu0SetOrigin(&offset);
     offset.x = 0.4f;
 
     for (stripIndex = 0; stripIndex < MEF_COUNTER_STRIPS; stripIndex++) {
-        strip = OpenTag(&block->gs, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
         outer = outerColor;
         inner = innerColor;
         angle = (float)stripIndex * MEF_COUNTER_STRIP_ANGLE + (float)(short)block->step * MEF_COUNTER_STEP_SPIN;
@@ -292,7 +250,7 @@ void x2_MEfDrawSpiralStrips(MEfSpiralObject *object) {
             rotation = &block->angles[keyIndex];
             rotation->z = angle;
             x2_MMathRotateMatrixYXZ(&matrix, 0, rotation);
-            Vu0MMathCopyPointDst(matrix[3], &block->keys[keyIndex]);
+            Vu0MMathCopyPoint(matrix[3], &block->keys[keyIndex]);
             if (((unsigned short)block->key_flags[keyIndex] & (MEF_COUNTER_KEY_HEAD | MEF_COUNTER_KEY_TAIL)) != 0 ||
                 keyIndex == 0 || keyIndex == MEF_COUNTER_KEYS - 1) {
                 width = 0.0f;
@@ -315,14 +273,10 @@ void x2_MEfDrawSpiralStrips(MEfSpiralObject *object) {
                 clipRemaining--;
                 lower.words[3] = MEF_GS_XYZ_ADC;
             }
-            strip[0].whole = outer;
             keyCount++;
-            strip[1].whole = upper.whole;
-            strip[2].whole = inner;
-            strip[3].whole = lower.whole;
-            strip += 4;
+            spiralEmitStripKey(&outer, &upper, &inner, &lower);
         }
-        CloseTag(&block->gs, keyCount);
+        spiralEmitStripEnd(keyCount);
     }
     x2_MGsGPTerm(&block->gs);
 }

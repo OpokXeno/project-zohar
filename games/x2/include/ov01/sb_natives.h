@@ -12,7 +12,7 @@ int x2_vmArgGetHigh(struct SbThread *thread, int argIndex);
 int x2_vmArgTagIsZero(struct SbThread *thread, int argIndex);
 char *x2_vmKeyedEntryGet(struct SbThread *thread, int key);
 void *x2_vmEntryGet(struct SbThread *thread, int index);
-int x2_vmSubEntryGet(struct SbThread *thread, int index, int subIndex);
+int *x2_vmSubEntryGet(struct SbThread *thread, int index, int subIndex);
 void x2_sbFatalReport(struct SbThread *thread, int pc);
 
 /* The natives of the "bat" owner table (batMethods in sb_natives_unit.c). */

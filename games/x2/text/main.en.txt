@@ -92,3 +92,76 @@ menu_level_class_texts_h "H"
 seg_addr_on_found_text "You found Segment Address No. %d!"
 seg_addr_on_door_text "\"Segment Address No. %d\" is written on the door."
 seg_addr_on_decoded_text "Segment Address No. %d decoded!"
+
+# src/main/game_disk_change.c
+game_disk_insert_text "Please insert DISC 2 of\nXenosaga Episode II."
+game_disk_incorrect_text "Incorrect disc.\n\nPlease insert DISC 2 of\nXenosaga Episode II."
+game_disk_missing_text "There is no disc inserted.\n\nPlease insert DISC 2 of\nXenosaga Episode II."
+game_disk_checking_text "Checking disc..."
+
+# src/main/game_over.c
+game_end_save_question "\x0b" "\x0e" "\x01" "\x01" "\x00" "\x00" "\x00" "\x0d" "\x03" "\x19" "\x03" "Save Xenosaga Episode II clear data?\n\n\x0c" "\x80" "  \xa1" "\xfb" "\x0c" "\x80" "\x80" "\x80" " button: Yes\n\n\x0c" "  \x80" "\xa1" "\xdf" "\x0c" "\x80" "\x80" "\x80" " button: No"
+game_end_question "\x0b" "\x0e" "\x01" "\x01" "\x00" "\x00" "\x00" "\x0d" "\x03" "\x19" "\x03" "Ending without saving.\n\nIs this okay?\n\n\x0c" "\x80" "  \xa1" "\xfb" "\x0c" "\x80" "\x80" "\x80" " button: Yes\n\n\x0c" "  \x80" "\xa1" "\xdf" "\x0c" "\x80" "\x80" "\x80" " button: No"
+intermission_save_question "\x0b" "\x0e" "\x01" "\x01" "\x00" "\x00" "\x00" "\x0d" "\x03" "\x19" "\x03" "Save game data?\n\n\x0c" "\x80" "  \xa1" "\xfb" "\x0c" "\x80" "\x80" "\x80" " button: Yes\n\n\x0c" "  \x80" "\xa1" "\xdf" "\x0c" "\x80" "\x80" "\x80" " button: No"
+intermission_no_save_question "\x0b" "\x0e" "\x01" "\x01" "\x00" "\x00" "\x00" "\x0d" "\x03" "\x19" "\x03" "Continuing without saving.\n\nIs this okay?\n\n\x0c" "\x80" "  \xa1" "\xfb" "\x0c" "\x80" "\x80" "\x80" " button: Yes\n\n\x0c" "  \x80" "\xa1" "\xdf" "\x0c" "\x80" "\x80" "\x80" " button: No"
+
+# src/main/game_pause_disp.c
+pause_title_text "\013\r\003\031\003Pause\031" "\x00"
+pause_skip_hint_text "\013\r\003\014 \200 \242\244\013\r\003\014\200\200\200\031\003 button: Skip and proceed"
+pause_cancel_hint_text "\013\r\003\031\003START button: Cancel Pause\031" "\x00"
+
+# src/main/ysegf.c
+ysegf_scroll_help_text "Scroll with the directional buttons or the left analog stick.\\nPress &03 for details. Press &04 to go back."
+ysegf_detail_text_header "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom12;\000\000\000\000\000\000NO  DATA"
+ysegf_location_title_text "Location"
+ysegf_treasure_title_text "Treasure"
+ysegf_explanation_title_text "Explanation"
+ysegf_item_page_text_header "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom12;$xx0,20;"
+ysegf_page_switch_help_text "Use the L1 and R1 buttons to switch pages.\\nPress &04 to go back."
+ysegf_no_data_shadow_text "NO DATA"
+ysegf_address_title_text "Address"
+ysegf_decoder_title_text "Decoder"
+
+# src/main/msg_text_draw.c
+sell_acquired_text "Acquired "
+sell_remaining_debt_text "Remaining Debt: "
+sell_no_items_text "No items to sell.\x00" "\x00" "\x00" "\x00" "\x00" "\x00" "\x00" "$han1;0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n"
+sell_action_sell ":Sell"
+sell_action_close ":Close"
+acquired_count_lead " \xa1" "\xdf" " "
+
+# src/main/text_marker.c
+text_box_init_text "$init;$bg2;$shadow+1,+3,000000;$han1;$prop1;"
+choice_menu_init_text "$init;$bg2;$shadow+1,+3,000000;$han1;$prop1;$xx3,0;$colc0c0c0;"
+item_label_text "ITEM"
+ether_label_text "ETHER"
+choice_value_unit_text "\241\363"
+analyze_title_text "ANALYZE"
+analyze_hp_label_text "HP"
+analyze_weak_attack_label_text "W.ATK."
+analyze_weak_attribute_label_text "W.ATR."
+analyze_exp_label_text "EXP"
+analyze_skill_point_label_text "S.Pt"
+analyze_class_point_label_text "C.Pt"
+analyze_rare_item_label_text "RARE"
+analyze_unknown_text "\077\077\077\077"
+analyze_none_text "----"
+
+# src/main/game_movie.c
+movie_seek_error_text "\013\025\002\001\020\r\003\031\001A seek error has occured.\n\n\n\014\200  \241\373\014\200\200\200button: " "Replay\n\n\014 \200 \242\244\014\200\200\200button: Skip"
+
+# src/main/save_screen.c
+save_progress_saving_text "Saving..."
+save_select_title_text "  Select"
+save_screen_style_text "$init;$bg2;$shadow+1,+3,000000;$zoom12;$han1;$prop1;$colc0c0c0;"
+save_slot_detail_dim_color_text "$col407080;$bg3;$shadow+1,+1,000000;"
+config_screen_title_text "  Configuration"
+config_style_text "$init;$bg2;$shadow+1,+3,000000;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;"
+
+# src/main/runtime.c
+item_obtained_count_text "\xa4\xf2\x30\x30\xb8\xc4\xbc\xea\xa4\xcb\xc6\xfe\xa4\xec\xa4\xbf\xa1\xaa"
+
+# src/main/menu_scene.c
+menu_text_init_markup "$init;$bg2;$shadow+1,+3,000000;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;"
+map_list_title_text "  Map"
+extra_title_text "  Extra"

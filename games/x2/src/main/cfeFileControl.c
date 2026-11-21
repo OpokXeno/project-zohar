@@ -1,20 +1,20 @@
 #include "common.h"
+#include "x2_host.h"
 #include "main/cfeFileControl.h"
 #include "main/xgl_debug_file.h"
 #include "main/assert_fail.h"
 
 
 
-int sceClose(int fd);
 /* pFileTemp: the text buffer the log lines are appended to. */
 extern char *x2_cfeFileTemp;
 
 /* The assert texts "pFileTemp" and "size < MAX_OF_FILESIZE", and the source file name. */
 #define MAX_OF_FILESIZE 0x60000
 
-/* Closes a descriptor: a thin wrapper over sceClose. */
+/* Closes a descriptor: a thin wrapper over x2_host_close. */
 void x2_cfeFileClose(int fd) {
-    sceClose(fd);
+    x2_host_close(fd);
 }
 
 /* Returns the pFileTemp buffer (cfeFileTemp). */
@@ -64,16 +64,19 @@ void x2_cfeFileLogWriteIndent(int count) {
     }
 }
 
-/* Log line: formats into the scratchpad at 0x70000000, appends the indent, then the text to pFileTemp.
+/* The line cfeFileLogf formats before it appends it (the original used the 16 KiB scratchpad). */
+static char cfeFileLogLine[0x4000];
+
+/* Log line: formats into cfeFileLogLine, appends the indent, then the text to pFileTemp.
    Does nothing when pFileTemp is null. */
 void x2_cfeFileLogf(const char *format, ...) {
     va_list args;
 
     va_start(args, format);
     if (x2_cfeFileTemp != 0) {
-        vsprintf((char *)0x70000000, format, args);
+        vsprintf(cfeFileLogLine, format, args);
         x2_cfeFileLogWriteIndent(x2_cfeFileLogIndent);
-        strcat(x2_cfeFileTemp, (const char *)0x70000000);
+        strcat(x2_cfeFileTemp, cfeFileLogLine);
     }
     va_end(args);
 }

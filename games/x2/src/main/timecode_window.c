@@ -36,10 +36,9 @@ void x2_timecodeStartOpening(MsgSlot *slot) {
 }
 
 /*
- * Per-frame update, main 0x00285160. Does nothing unless the object is active and gameWork.control has CONTROL_PAUSED
- * clear. The int return type (never set) keeps the final timecodeStepCounter call from becoming a tail jump.
+ * Per-frame update. Does nothing unless the object is active and gameWork.control has CONTROL_PAUSED clear.
  */
-int x2_timecodeUpdate(MsgSlot *slot) {
+void x2_timecodeUpdate(MsgSlot *slot) {
     if (slot->slot_type == MSG_SLOT_TYPE_TIMECODE && !(x2_gameWork.control & CONTROL_PAUSED)) {
         if (slot->flags & MSG_SLOT_OPENING) {
             slot->open_counter += 1;
@@ -218,9 +217,8 @@ void x2_timecodeCursorEnds(MsgSlot *slot, int *low, int *high) {
 /*
  * Flag-driven dispatch while active: flags 0x4, 0x2 and 0x8 each run talkDrawFramesWithBox (mode 0) or
  * talkDrawFrameRects; flag 0x8 also draws the contents.
- * The result is never used; int keeps the final call from becoming a tail jump.
  */
-int x2_timecodeSlotDraw(MsgSlot *slot) {
+void x2_timecodeSlotDraw(MsgSlot *slot) {
     if (slot->slot_type == MSG_SLOT_TYPE_TIMECODE) {
         if (slot->flags & MSG_SLOT_OPENING) {
             if (slot->u.timecode.mode == TIMECODE_MODE_NUMBER) {
@@ -310,7 +308,6 @@ void x2_timecodeFitBoxWidth(MsgSlot *slot) {
 
 /* Stores the results of msgSlotCenterX and msgSlotCenterY. */
 void x2_timecodeCenterSlot(MsgSlot *slot) {
-    /* Inlining the arithmetic of the two helpers would drop the calls and change the rows. */
     slot->x = x2_msgSlotCenterX(slot);
     slot->y = x2_msgSlotCenterY(slot);
 }

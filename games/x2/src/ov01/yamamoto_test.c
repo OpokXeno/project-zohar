@@ -29,7 +29,8 @@ void x2_YamamotoTest(void) {
     x2_ClearEnv.value.color_a = 128;
     x2_ClearEnv.value.color_b = 0;
     x2_ClearEnv.value.color_r = 0;
-    x2_GameResourceInit((void *)0x1000000, 0x1000000);
+    /* The original gave the upper half of the memory; here it is the game's resource area. */
+    x2_GameResourceInit(x2_GameResourceArea(), GAME_RES_AREA_SIZE);
     x2_ov01InitAll();
     x2_ov01StudioCameraSetup();
     x2_menuSceneReset();

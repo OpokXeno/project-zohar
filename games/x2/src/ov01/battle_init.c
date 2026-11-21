@@ -681,7 +681,11 @@ void x2_curCmdSet(struct DataObject *target, void *key) {
 void x2_curMove2Pos(struct DataObject *target, struct DataState *cursor) {
     DataObjectPose *pose;
     BattleUnit *unitEntry;
-    int matchKey[8];
+    /* The key is copied whole into a lookup item (the item is wider than in the original: the rest is zero). */
+    union {
+        struct DataLookupItem item;
+        int words[8];
+    } matchKey = {0};
     int entryValue;
     int *effectPos;
 
@@ -704,9 +708,9 @@ void x2_curMove2Pos(struct DataObject *target, struct DataState *cursor) {
         pose->block.position.y = pose->block.goal.y;
         pose->block.position.z = pose->block.goal.z;
     }
-    matchKey[0] = 1;
-    matchKey[2] = entryValue;
-    x2_curCmdSet(target, matchKey);
+    matchKey.words[0] = 1;
+    matchKey.words[2] = entryValue;
+    x2_curCmdSet(target, &matchKey);
 }
 
 /* Cursor move: next or prev pad bits step the index, wrapping at count, with
@@ -830,12 +834,12 @@ struct DataMatchKey {
     union {
         void *pointer;
     } payload;
-    unsigned char unmodeled_0C[20];
+    unsigned char unmodeled_10[32]; /* the key is copied whole into a lookup item, so it is as large as one */
 };
 
 int x2_curEnProc(BattleUnit **out) {
     struct DataObject *target = x2_dataObject;
-    struct DataMatchKey key;
+    struct DataMatchKey key = {0};
     int changed;
     BattleUnit *selected;
     int matched;
@@ -888,7 +892,10 @@ int x2_curPosProcInit(struct BattleUnit *obj) {
  * the frame reserves 0x20 bytes for it. The unit manInput passes is not used. */
 int x2_curPosProc(BattleUnit *unit, int *out) {
     struct DataObject *target = x2_dataObject;
-    int matchKey[8];
+    union {
+        struct DataLookupItem item;
+        int words[8];
+    } matchKey = {0}; /* copied whole into a lookup item, which is wider than in the original */
     int changed;
 
     x2_curMove.entryMode = 1;
@@ -896,9 +903,9 @@ int x2_curPosProc(BattleUnit *unit, int *out) {
     changed = x2_curMove.prev_index != x2_curMove.index;
     *out = x2_curMove.entry[x2_curMove.index];
     if (!(target->flags & DATA_FLAG_MATCHED)) {
-        matchKey[0] = 1;
-        matchKey[2] = *out;
-        x2_curCmdSet(target, matchKey);
+        matchKey.words[0] = 1;
+        matchKey.words[2] = *out;
+        x2_curCmdSet(target, &matchKey);
     }
     return changed;
 }
@@ -968,7 +975,7 @@ int x2_curTgtProcInit(BattleUnit **selected, BattleUnit *target, int flags) {
 int x2_curTgtProc(BattleUnit **out, int mode) {
     struct DataObject *target = x2_dataObject;
     struct DataState *state = &x2_curMove;
-    struct DataMatchKey key;
+    struct DataMatchKey key = {0};
     int changed;
     BattleUnit *selectedValue;
     int flagged;

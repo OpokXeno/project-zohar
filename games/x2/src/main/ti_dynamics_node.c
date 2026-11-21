@@ -6,6 +6,39 @@
 #include "main/TiWindBase.h"
 #include "shared.h"
 #include "main/xgl_2.h"
+#include "zohar/zstep.h"
+
+#include <string.h>
+
+float x2_tiDynamicsStep = 1.0f;
+
+/* PORT: tiDynamicsNodeIntegrate for a step of a part of a logic frame (x2_tiDynamicsStep): gravity
+ * and the move along the velocity in proportion, the velocity damped by the power of the part. */
+static void tiDynamicsNodeIntegratePart(TiHrcDynamics *node, TiSolverState *state, float step) {
+    float length, inv;
+
+    state->velocity.vector.y -= node->gravity * step;
+    memcpy(state->previous_position, &state->position.vector, 12);
+    length = state->velocity.vector.x * state->velocity.vector.x + state->velocity.vector.y * state->velocity.vector.y +
+             state->velocity.vector.z * state->velocity.vector.z;
+    length = __builtin_sqrtf(length);
+    if (length >= 0.2f) {
+        inv = 1.0f / length;
+        state->velocity.vector.x = state->velocity.vector.x * inv * 0.2f;
+        state->velocity.vector.y = state->velocity.vector.y * inv * 0.2f;
+        state->velocity.vector.z = state->velocity.vector.z * inv * 0.2f;
+    }
+    state->position.vector.x += state->velocity.vector.x * step;
+    state->position.vector.y += state->velocity.vector.y * step;
+    state->position.vector.z += state->velocity.vector.z * step;
+    {
+        const float damping = zstep_decay(node->damping, step);
+
+        state->velocity.vector.x *= damping;
+        state->velocity.vector.y *= damping;
+        state->velocity.vector.z *= damping;
+    }
+}
 
 /* TiSolverNode flag bits tested by tiDynamicsNodeSolvePalette: a set bit zeroes that axis of the local position. */
 #define TI_NODE_FLAG_ZERO_Y 0x4
@@ -150,6 +183,10 @@ void x2_tiDynamicsNodeIntegrate(TiHrcDynamics *node, TiSolverState *state) {
     float root;
     float delta;
 
+    if (x2_tiDynamicsStep != 1.0f) {
+        tiDynamicsNodeIntegratePart(node, state, x2_tiDynamicsStep);
+        return;
+    }
     delta = state->velocity.vector.y - node->gravity;
     state->velocity.vector.y = delta;
     previous[0].value = state->position.vector.x;
@@ -192,6 +229,15 @@ void x2_tiDynamicsNodePullToTarget(float (*matrix)[4], TiHrcDynamics *node, TiSo
 
     if (node->pullScale != 0.0f) {
         x2_xglVectorMulMat(&transformed, matrix, &node->translationDefault);
+        if (x2_tiDynamicsStep != 1.0f) {
+            /* PORT: the pull of a part of a logic frame (x2_tiDynamicsStep). */
+            const float pull = node->pullScale * x2_tiDynamicsStep;
+
+            state->velocity.vector.x += (transformed.x - state->position.vector.x) * pull;
+            state->velocity.vector.y += (transformed.y - state->position.vector.y) * pull;
+            state->velocity.vector.z += (transformed.z - state->position.vector.z) * pull;
+            return;
+        }
         state->velocity.vector.x += (transformed.x - state->position.vector.x) * node->pullScale;
         state->velocity.vector.y += (transformed.y - state->position.vector.y) * node->pullScale;
         state->velocity.vector.z += (transformed.z - state->position.vector.z) * node->pullScale;

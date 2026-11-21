@@ -59,16 +59,21 @@ extern const char x2_glowChaosTextureAssertText[];
 /* "pChaos->rsrc[XAct_Rsrc_TEX]" */
 extern const char x2_glowCitizenTexturePath[];
 
+/* The test heap the scene files are loaded into. The original loaded them from the fixed address 0x1000000, the
+ * upper 16 MiB of the console's memory. */
+#define GLOW_HEAP_SIZE 0x1000000
+static unsigned char glowHeap[GLOW_HEAP_SIZE] __attribute__((aligned(16)));
+
 /* Loads the landscape and the chaos models, then runs the scene until SELECT and START are pressed. */
 void x2_glowRunScene(void) {
     struct XenoActor *pLandscape;
     int cdState;
-    int bufAddr;
-    int loadAddr;
+    unsigned char *bufAddr;
+    unsigned char *loadAddr;
     struct XglCamera *camera;
     struct XenoActor *pChaos;
 
-    loadAddr = 0x1000000;
+    loadAddr = glowHeap;
     x2_tiWaterInitStudio();
     x2_XenoActorPoolInitDefault();
     pLandscape = x2_XenoActorAlloc();
@@ -104,12 +109,12 @@ void x2_glowRunScene(void) {
     x2_XenoActorSetBlendFrames(pChaos, 8.0f);
     x2_XenoActorSetMode(pChaos, 0);
     bufAddr = loadAddr;
-    x2_xglCdReadFile(x2_glowCitizenTexturePath, (void *)bufAddr, 1, CD_NOTIFY_DUMMY);
+    x2_xglCdReadFile(x2_glowCitizenTexturePath, bufAddr, 1, CD_NOTIFY_DUMMY);
 
     while ((x2_PadData[0].heldAndPressed & (PAD_SELECT | (PAD_START << 16))) != (PAD_SELECT | (PAD_START << 16))) {
         x2_xglRenderClearFrame();
         if (x2_PadData[0].pressed & PAD_L2) {
-            x2_xglCdReadFile(x2_glowCitizenTexturePath, (void *)bufAddr, 1, CD_NOTIFY_DUMMY);
+            x2_xglCdReadFile(x2_glowCitizenTexturePath, bufAddr, 1, CD_NOTIFY_DUMMY);
             cdState = 0;
         }
         if (cdState >= 0) {

@@ -9,6 +9,7 @@
 #include "ov01/data_file_load.h"
 #include "ov01/calc.h"
 #include "ov01/cmd_exec.h"
+#include "x2_battle_tools.h"
 #include "ov01/choice_menu.h"
 #include "ov01/data_record_get.h"
 #include "ov01/think_dispatch.h"
@@ -26,42 +27,8 @@
 #include "ov01/unit_side_table.h"
 #include "main/elevator.h"
 
-struct ObjectTask {
-    XglTaskPrefix task; /* the scheduler header xglTaskEntryNext maintains. */
-    void *work;         /* textEntryRemove passes this slot to objWorkFree. */
-};
-
-
-/*
- * Partial view of the unit record beyond the published ObjectTask prefix
- * (task+work, ending at +0x14, include/shared.h): unitSetInterpTime and
- * unitMotGet both follow a pointer immediately after that prefix, and
- * unitWpnMotSet reads a 4-entry pointer array starting eight bytes further.
- * Both point at actors (struct XenoActor): unitWpnMotSet forwards the entry it reads to
- * ACT_animGetData/ACT_setMotion. No other byte of this wider record is
- * claimed, and the relationship between this pointer and ObjectTask.work is
- * not evidenced here.
- */
-typedef struct UnitRecord UnitRecord;
-
-struct UnitRecord {
-    ObjectTask task;                          /* +0x00..+0x13: the ObjectTask
-                                               * prefix, opaque here */
-    struct XenoActor *motionActor;            /* +0x14 */
-    unsigned char unmodeled_018[0x1c - 0x18]; /* +0x18..+0x1b */
-    struct XenoActor *wpnActor[4];            /* +0x1c */
-    struct XenoActor *subActor;               /* +0x2c: unitRemoveActor disposes it
-                                               * first when it is set */
-};
-
-/* The same eight unit pointers have full-record and scheduler-prefix views. */
-typedef union UnitTableStorage {
-    UnitRecord *records[8];
-    ObjectTask *tasks[8];
-} UnitTableStorage;
-
 /* The unit table (players from slot 0, enemies from slot 3) and the live counts; unit_tbl.c reads them too. */
-UnitTableStorage x2_unitTbl;
+BattleUnit *x2_unitTbl[8];
 int x2_unitPlNum;
 int x2_unitEnNum;
 
@@ -111,24 +78,6 @@ BattleUnit *x2_unitEnCreate(int id) {
  */
 extern void x2_unitDrawNone(BattleUnit *object);
 
-/*
- * unitCreateSide copies the runtime vectors into the actor's fog blocks (XenoActor.color and colorBlock) as two
- * doublewords through unions, an alias-0 access that keeps the stores in the original order. Making the shared fields
- * unions would change main's code (setFog and the map object code write them as floats), so this one site reaches
- * them through a view that starts like the actor.
- */
-typedef struct UnitActorFogView {
-    unsigned char unmodeled_000[0x490];
-    union {
-        DoublewordVector4 runtimeVecA; /* 0x490 */
-        float fogDist[4];
-    };
-    union {
-        DoublewordVector4 runtimeVecB; /* 0x4A0 */
-        float fogColor[3];
-    };
-} UnitActorFogView;
-
 BattleUnit *x2_unitCreateSide(int kind, int side) {
     BattleUnit *unit;
     struct XenoActor *actor;
@@ -173,8 +122,9 @@ BattleUnit *x2_unitCreateSide(int kind, int side) {
     x2_XenoActorSetChannelFlag80(actor);
     actor->light = *x2_lightBlockGet();
     x2_runtimeFogPtrGet(&vecA, &vecB);
-    ((UnitActorFogView *)root)->runtimeVecA = *vecA;
-    ((UnitActorFogView *)root)->runtimeVecB = *vecB;
+    /* The runtime fog distances and colour become the actor's fog blocks. */
+    root->fogDist = vecA->vector;
+    root->fogColor = vecB->vector;
     for (i = 0; i < 3; i++) {
         if (unit->stats->pairFirst[i] != 0) {
             actor = x2_XenoActorAlloc();
@@ -186,14 +136,14 @@ BattleUnit *x2_unitCreateSide(int kind, int side) {
                 actor->drawFlags = 0x10005;
             }
             actor->light = *x2_lightBlockGet();
-            do {
-                ((UnitActorFogView *)actor)->runtimeVecA = *vecA;
-                ((UnitActorFogView *)actor)->runtimeVecB = *vecB;
-            } while (0);
+            actor->fogDist = vecA->vector;
+            actor->fogColor = vecB->vector;
         } else {
             unit->children[i] = 0;
         }
     }
+    /* PORT: the battle report: a unit entered the battle. */
+    x2_battle_tools_unit(unit, side);
     return unit;
 }
 
@@ -225,26 +175,12 @@ void x2_unitRemove(BattleUnit *unit) {
 }
 
 /*
- * The data slot (struct DataSlot, dataUnitFileLoad) as unitBindActors reads it: from +0x14 the buffer words of its
- * file records, 12 bytes apart (XenoActor.rsrc is int, so the buffers are read as words, like AttachRecord).
- * Entries 0 to 3 give the unit actor's resources and look link, entry 16 its rsrc[XAct_Rsrc_XAP], and entries
- * 4 + 4i to 7 + 4i give child i's; entry 18 + 2i gives child i's rsrc[XAct_Rsrc_XAP]. The word at +0xC is the
- * slot's handle.
- */
-struct SlotFileWords {
-    unsigned char unmodeled_00[0xC];
-    unsigned short handle; /* +0xC */
-    unsigned char unmodeled_0E[0x14 - 0xE];
-    struct AttachEntry entries[24]; /* +0x14 */
-};
-
-/*
  * Sets up the unit's actor from the spawn record, then its child actors that are present.
- * Each child is attached at a slot or to a joint by its child kind, then the unit's state
- * takes the slot's handle halfword.
+ * The resources are the buffers of the data slot's files: model 0 (pxy, txy, xhr, epf) and motion file 0 for the
+ * unit's actor, model 1 + i and motion file 1 + i for child i. Each child is attached at a slot or to a joint by
+ * its child kind, then the unit's state takes the slot's handle halfword.
  */
 int x2_unitBindActors(BattleUnit *unit, struct DataSlot *slot) {
-    struct SlotFileWords *spawn = (struct SlotFileWords *)slot;
     struct XenoActor *actor;
     struct XenoActor *child;
     int clear_mask;
@@ -254,11 +190,11 @@ int x2_unitBindActors(BattleUnit *unit, struct DataSlot *slot) {
         return 0;
     }
     actor = unit->unit;
-    actor->rsrc[0] = spawn->entries[0].value;
-    actor->rsrc[1] = spawn->entries[1].value;
-    actor->rsrc[2] = spawn->entries[2].value;
-    actor->rsrc[XAct_Rsrc_EntryTableC] = spawn->entries[3].value;
-    actor->rsrc[XAct_Rsrc_XAP] = spawn->entries[16].value;
+    actor->rsrc[0] = slot->models[0].pxy.buffer;
+    actor->rsrc[1] = slot->models[0].txy.buffer;
+    actor->rsrc[2] = slot->models[0].xhr.buffer;
+    actor->rsrc[XAct_Rsrc_EntryTableC] = slot->models[0].epf.buffer;
+    actor->rsrc[XAct_Rsrc_XAP] = slot->motions[0].file.buffer;
     actor->rsrc[XAct_Rsrc_SlotTableB] = x2_dataFaceHandleGet();
     x2_XenoActorAllocMatrices(actor);
     x2_XenoActorSetSolverPasses(actor, 20);
@@ -268,11 +204,11 @@ int x2_unitBindActors(BattleUnit *unit, struct DataSlot *slot) {
         child = unit->children[i];
         clear_mask = ~0x4000;
         if (child != 0) {
-            child->rsrc[0] = spawn->entries[4 + 4 * i].value;
-            child->rsrc[1] = spawn->entries[5 + 4 * i].value;
-            child->rsrc[2] = spawn->entries[6 + 4 * i].value;
-            child->rsrc[XAct_Rsrc_EntryTableC] = spawn->entries[7 + 4 * i].value;
-            child->rsrc[XAct_Rsrc_XAP] = spawn->entries[18 + 2 * i].value;
+            child->rsrc[0] = slot->models[1 + i].pxy.buffer;
+            child->rsrc[1] = slot->models[1 + i].txy.buffer;
+            child->rsrc[2] = slot->models[1 + i].xhr.buffer;
+            child->rsrc[XAct_Rsrc_EntryTableC] = slot->models[1 + i].epf.buffer;
+            child->rsrc[XAct_Rsrc_XAP] = slot->motions[1 + i].file.buffer;
             x2_XenoActorAllocMatrices(child);
             if (child->rsrc[XAct_Rsrc_XAP] != 0) {
                 x2_XenoActorSetBlendFrames(child, 0.0f);
@@ -287,39 +223,39 @@ int x2_unitBindActors(BattleUnit *unit, struct DataSlot *slot) {
     }
     x2_unitEffectStart(unit, unit->stats->sequenceIndex, 8);
     x2_statEffOff(unit);
-    unit->stats->handle = spawn->handle;
+    /* The original reads the low halfword of the slot's handle word. */
+    unit->stats->handle = (unsigned short)slot->handle;
     return 1;
 }
 
 /*
- * Attaches a new child actor to the unit's actor from the attach record's entries. The
- * record's entry index + 4 is written to every actor of the unit and to the new one.
+ * Attaches a new child actor to the unit's actor from the model entry's files: the four model files give the new
+ * actor's resources, and motion file `index` (the callers pass 0 and 1) is written as rsrc[XAct_Rsrc_5] to every
+ * actor of the unit and to the new one.
  */
 int x2_unitAttachChild(BattleUnit *unit, struct DataEntry *entry, int index) {
-    /* The file buffers are read as words (XenoActor.rsrc is int), through the AttachRecord view. */
-    struct AttachRecord *attach = (struct AttachRecord *)entry;
     struct XenoActor *child;
     int i;
 
-    if (unit == 0 || attach == 0) {
+    if (unit == 0 || entry == 0) {
         return 0;
     }
     child = unit->unit;
-    child->rsrc[XAct_Rsrc_5] = attach->entries[index + 4].value;
+    child->rsrc[XAct_Rsrc_5] = entry->motions[index].buffer;
     for (i = 0; i < 3; i++) {
         child = unit->children[i];
         if (child != 0) {
-            child->rsrc[XAct_Rsrc_5] = attach->entries[index + 4].value;
+            child->rsrc[XAct_Rsrc_5] = entry->motions[index].buffer;
         }
     }
-    if (attach->entries[0].value != 0) {
+    if (entry->model.pxy.buffer != 0) {
         child = unit->children[2] = x2_XenoActorAlloc();
-        child->rsrc[0] = attach->entries[0].value;
-        child->rsrc[1] = attach->entries[1].value;
-        child->rsrc[2] = attach->entries[2].value;
-        child->rsrc[XAct_Rsrc_EntryTableC] = attach->entries[3].value;
+        child->rsrc[0] = entry->model.pxy.buffer;
+        child->rsrc[1] = entry->model.txy.buffer;
+        child->rsrc[2] = entry->model.xhr.buffer;
+        child->rsrc[XAct_Rsrc_EntryTableC] = entry->model.epf.buffer;
         child->rsrc[XAct_Rsrc_XAP] = 0;
-        child->rsrc[XAct_Rsrc_5] = attach->entries[index + 4].value;
+        child->rsrc[XAct_Rsrc_5] = entry->motions[index].buffer;
         x2_XenoActorAllocMatrices(child);
         x2_XenoActorAttachChildToJoint(unit->unit, child, (short)(unit->stats->pairSecond[2] & 0xBFFF));
     }
@@ -675,6 +611,9 @@ void x2_unitMoveKey(BattleUnit *object, int *keyHigh, int *keyLow) {
         *keyLow = 11;
     }
 }
+
+/* The queue copies whole items: an item must hold a whole command record. */
+_Static_assert(sizeof(Ov01Command) <= sizeof(struct DataLookupItem), "a queue item holds an Ov01Command");
 
 /* Appends the command record to the object's command queue. */
 void x2_unitCmdSet(BattleUnit *object, Ov01Command *command) {
@@ -1479,9 +1418,10 @@ int x2_unitCmdPhase0EWait(BattleUnit *object, Ov01Command *step) {
         }
         return 0;
     default:
-        /* No return here: the original returns the constant 1 that the case-1 compare left in v0. */
+        /* The original has no return here and returns the constant 1 that the case-1 compare left in v0. */
         break;
     }
+    return 1;
 }
 
 /* Command 0x12 on the first call, then advances the step without waiting; later calls wait for unitIsDone. */
@@ -1603,7 +1543,7 @@ int x2_unitCmdMoveRamp(BattleUnit *object, Ov01Command *step) {
         if (x2_unitCurrentPhase(object) != 0x20) {
             facing = 1;
         }
-        x2_unitFaceTarget(object, facing, object->stats->source);
+        x2_unitFaceTarget(object, facing, STAT_SOURCE(object->stats));
         zero = 0.0f;
         pose->velocity.x = (pose->goal.x - snapshot->vector.x) * 0.125f;
         pose->velocity.z = (pose->goal.z - snapshot->vector.z) * 0.125f;
@@ -1708,47 +1648,6 @@ typedef struct Ov01Limit {
     unsigned char unmodeled_A4[0x4];
     f32 extentD; /* +0xA8 */
 } Ov01Limit;
-
-/*
- * objPosePublish and objPoseFetch move the actor's position as two 8-aligned words, an alias-0 access. Making
- * XenoActor.position a union (or giving it a u64 view) would give every access of main's code alias set 0 and change
- * the code of uwamonoPlayerUpdate and Get_Off_Ladder, and a union around BattleUnit.unit does the same to the
- * other units, so these two functions reach the position through a view that starts like the actor
- * (struct XenoActor of main/xenoActor.h, +0x10).
- */
-typedef struct UnitActorSnapshotView {
-    unsigned char unmodeled_00[0x10];
-    DoublewordVector4 snapshot; /* +0x10: XenoActor.position */
-} UnitActorSnapshotView;
-
-/* The same view of the unit pose (SlideBlock.position, +0x00 of the block). */
-typedef struct UnitPoseSnapshotView {
-    DoublewordVector4 snapshot;
-} UnitPoseSnapshotView;
-
-typedef struct Ov01Lookup Ov01Lookup;
-
-typedef struct Ov01Sequence Ov01Sequence;
-
-/* A table row addressed by a key, its word at +0x08. */
-typedef union Ov01LookupWord {
-    unsigned short value;
-    int index;
-    float scale;
-} Ov01LookupWord;
-
-struct Ov01Lookup {
-    unsigned char unmodeled_00[0x8];
-    Ov01LookupWord entryWord; /* +0x08: read as a row value, an index or a float */
-    unsigned char unmodeled_0C[0x10 - 0x0C];
-    float goalZ; /* +0x10: the z goal when the mode is neither 0 nor 1 */
-};
-
-struct Ov01Sequence {
-    unsigned char unmodeled_00[0x4];
-    int step;   /* +0x04 */
-    int loadId; /* +0x08: the snapshot id a load passes on */
-};
 
 /* Prototypes of this TU's functions and of the callees. */
 float x2_unitCmdLenGet(BattleUnit *object);
@@ -1894,7 +1793,7 @@ int x2_unitDeadSpecChk(BattleUnit *object) {
  * reads the entry's floats. With cmdId set and mode 0 the z goal is limited
  * against the partner's slide limit. */
 void x2_unitCmdDstSet(BattleUnit *object, int cmdId, int mode) {
-    Ov01Lookup *lookup;
+    Ov01Command *lookup;
     BattleUnit *partner;
     float *goal;
     int partnerKey;
@@ -1922,16 +1821,16 @@ void x2_unitCmdDstSet(BattleUnit *object, int cmdId, int mode) {
             x2_slideLimitGoalXZ(&object->pose, diff);
         }
     } else if (mode == 1) {
-        posIndex = lookup->entryWord.index;
+        posIndex = lookup->code;
         posRow = x2_effectPosGet(posIndex);
         goal[0] = (float)posRow[0] / 100.0f;
         goal[1] = 0.0f;
         posRow = x2_effectPosGet(posIndex);
         goal[2] = (float)posRow[2] / 100.0f;
     } else {
-        goal[0] = lookup->entryWord.scale;
+        goal[0] = lookup->point[0];
         goal[1] = 0.0f;
-        goal[2] = lookup->goalZ;
+        goal[2] = lookup->point[2];
     }
     goal[3] = 1.0f;
 }
@@ -2035,38 +1934,29 @@ float x2_unitDefArea(BattleUnit *object) {
 /* Publishes the pose snapshot and angle to the source and to the motion. */
 void x2_objPosePublish(BattleUnit *object) {
     struct XenoActor *source;
-    long long snapshotLow;
     float angle;
 
-    do {
-        snapshotLow = ((UnitPoseSnapshotView *)&object->pose)->snapshot.words[0];
-    } while (0);
     source = object->unit;
-    ((UnitActorSnapshotView *)source)->snapshot.words[0] = snapshotLow;
-    do {
-        ((UnitActorSnapshotView *)source)->snapshot.words[1] =
-            ((UnitPoseSnapshotView *)&object->pose)->snapshot.words[1];
-    } while (0);
+    source->position = object->pose.position;
     angle = object->pose.angle;
     source->rotation.y = angle;
     object->stats->facing = angle;
 }
 
-/* Loads the pose snapshot from the source and returns its low word. */
+/* Loads the pose snapshot from the source and returns its low doubleword (the bits of x and y). */
 long long x2_objPoseFetch(BattleUnit *object) {
     struct XenoActor *source;
     long long snapshotLow;
 
     source = object->unit;
     x2_XenoActorApplyRootOffset(source, 1, 0, 1);
-    snapshotLow = ((UnitActorSnapshotView *)source)->snapshot.words[0];
-    ((UnitPoseSnapshotView *)&object->pose)->snapshot.words[0] = snapshotLow;
-    ((UnitPoseSnapshotView *)&object->pose)->snapshot.words[1] = ((UnitActorSnapshotView *)source)->snapshot.words[1];
+    object->pose.position = source->position;
+    memcpy(&snapshotLow, &source->position, sizeof(snapshotLow));
     return snapshotLow;
 }
 
 int x2_unitCmdRun(BattleUnit *object, int cmdId, int flip) {
-    Ov01Sequence *sequence;
+    Ov01Command *sequence;
     SlideBlock *pose;
     struct {
         int group;
@@ -2076,14 +1966,14 @@ int x2_unitCmdRun(BattleUnit *object, int cmdId, int flip) {
     sequence = x2_objCmdPtrGet(&object->commandQueue);
     pose = &object->pose;
     x2_runEffGet(&effect.group, &effect.record);
-    switch (sequence->step) {
+    switch (sequence->state) {
     case 0:
         x2_unitSetPhase(object, 4);
         x2_objPoseHeadingUpdate(object, 0);
         pose->angleRate = pose->angleRate / 10.0f;
         x2_slideAngleStep(pose);
         x2_objPosePublish(object);
-        sequence->step += 1;
+        sequence->state += 1;
         /* fall through */
     case 1:
         if (x2_unitIsDone(object) != 0) {
@@ -2095,7 +1985,7 @@ int x2_unitCmdRun(BattleUnit *object, int cmdId, int flip) {
             }
             x2_unitEffectStart(object, effect.group, effect.record);
             x2_seObjectVoiceStartDefault(object, 1);
-            sequence->step++;
+            sequence->state++;
         } else {
             x2_slideAngleStep(pose);
             x2_objPosePublish(object);
@@ -2120,13 +2010,13 @@ int x2_unitCmdRun(BattleUnit *object, int cmdId, int flip) {
  * it. */
 int x2_unitCmdJump(BattleUnit *object, int phase, int unusedFlag) {
     SlideBlock *pose;
-    Ov01Sequence *sequence;
+    Ov01Command *sequence;
     float zScale;
     int posTarget;
 
     pose = &object->pose;
     sequence = x2_objCmdPtrGet(&object->commandQueue);
-    switch (sequence->step) {
+    switch (sequence->state) {
     case 0:
         if (phase == 3) {
             phase = 4;
@@ -2147,7 +2037,7 @@ int x2_unitCmdJump(BattleUnit *object, int phase, int unusedFlag) {
         x2_unitSetVectorZ(object, zScale);
         pose->angleRate = zScale;
         x2_unitSetPhase(object, phase);
-        sequence->step++;
+        sequence->state++;
         break;
     case 1:
         if (!x2_unitIsDone(object)) {
@@ -2160,7 +2050,7 @@ int x2_unitCmdJump(BattleUnit *object, int phase, int unusedFlag) {
         }
         x2_seObjectVoiceStartDefault(object, 2);
         x2_unitSetPhase(object, phase);
-        sequence->step++;
+        sequence->state++;
         break;
     case 2:
         if (!x2_unitIsDone(object)) {
@@ -2176,7 +2066,7 @@ int x2_unitCmdJump(BattleUnit *object, int phase, int unusedFlag) {
             return 1;
         }
         x2_unitSetPhase(object, (phase == 4) ? 11 : 6);
-        sequence->step++;
+        sequence->state++;
         break;
     case 3:
         if (!x2_unitIsDone(object)) {
@@ -2197,15 +2087,15 @@ int x2_unitCmdJump(BattleUnit *object, int phase, int unusedFlag) {
 
 int x2_unitCmdHover(BattleUnit *object, int cmdId, int flip) {
     SlideBlock *pose;
-    Ov01Sequence *sequence;
+    Ov01Command *sequence;
 
     pose = &object->pose;
     sequence = x2_objCmdPtrGet(&object->commandQueue);
-    switch (sequence->step) {
+    switch (sequence->state) {
     case 0:
         x2_seObjectVoiceStartDefault(object, 1);
         x2_unitFadeOut(object);
-        sequence->step++;
+        sequence->state++;
         break;
     case 1:
         if (object->fade != 0) {
@@ -2220,10 +2110,10 @@ int x2_unitCmdHover(BattleUnit *object, int cmdId, int flip) {
             pose->position.z = pose->goal.z;
             x2_objPosePublish(object);
         } else {
-            x2_unitLoadSnapshot(object, sequence->loadId);
+            x2_unitLoadSnapshot(object, sequence->code);
         }
         x2_unitRefreshPhase(object);
-        sequence->step++;
+        sequence->state++;
         break;
     case 2:
         if (cmdId == 5) {
@@ -2231,7 +2121,7 @@ int x2_unitCmdHover(BattleUnit *object, int cmdId, int flip) {
             return 1;
         }
         x2_unitFadeIn(object);
-        sequence->step++;
+        sequence->state++;
         break;
     case 3:
         if (object->fade == 0) {
@@ -2246,11 +2136,11 @@ int x2_unitCmdHover(BattleUnit *object, int cmdId, int flip) {
 /* Looks the object's key up; with action 1 it copies the entry's value into
  * the motion and runs unitRefreshPhase. */
 void x2_unitCmdMoveNext(BattleUnit *object, int action) {
-    Ov01Lookup *lookup;
+    Ov01Command *lookup;
 
     lookup = x2_objCmdPtrGet(&object->commandQueue);
     if (action == 1) {
-        object->stats->posIndex = lookup->entryWord.value;
+        object->stats->posIndex = (unsigned short)lookup->code;
         x2_unitRefreshPhase(object);
     }
 }

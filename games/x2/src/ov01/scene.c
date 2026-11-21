@@ -36,9 +36,9 @@
 #include "ov01/m_gs.h"
 #include "ov01/handle_table.h"
 #include "ov01/scene_load.h"
-
-/* ov01 0x00AA8EA0, in a part of the overlay that has no C file yet. */
-/* main xgl_2 (no header prototype: nml_model_set passes its own light block type). */
+#include "main/game_snap_shot.h"
+#include "main/xgl_thread.h"
+#include "x2_battle_tools.h"
 
 /* Cleared when the scene loop starts; no code of the overlay reads it. */
 static int sceneLoopState;
@@ -79,6 +79,8 @@ void x2_ov01SceneInit(void) {
 
 /* Scene entry: culling ignore on, scene init, then the battle step chain. */
 void x2_ov01SceneEnter(void) {
+    /* PORT: the battle tools: the party and level arguments, the battle section of the run report. */
+    x2_battle_tools_begin();
     x2_xglCullingIgnore();
     x2_ov01SceneInit();
     x2_ov01StepChainStart();
@@ -107,6 +109,8 @@ void x2_ov01SceneLoop(void) {
             x2_pxyRequestOverlayPass();
         }
         if (!x2_pauseProc()) {
+            /* PORT: the battle tools' frame: the switches and the effect probe. */
+            x2_battle_tools_frame();
             x2_sbRunAll();
             x2_ov01UpdateAll();
             x2_cameraApplyView();
@@ -151,6 +155,8 @@ int x2_pauseProc(void) {
 
 /* Scene end: release the scene, reset the tables, clear the draw hook (sRender.battle_draw_callback). */
 void x2_ov01SceneEnd(void) {
+    /* PORT: the battle's status is final: the end of the report's battle section. */
+    x2_battle_tools_end();
     x2_ov01SceneRelease();
     x2_ov01ResetAll();
     x2_sRender.battle_draw_callback = 0;

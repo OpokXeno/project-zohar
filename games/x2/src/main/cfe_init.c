@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x2_host.h"
 #include "shared.h"
 #include "main/TiGlobalColl.h"
 #include "main/cfePlugIn.h"
@@ -42,12 +43,12 @@ void x2_cfeActorTableInit(void) {
     }
 }
 
-/* Studio setup: clears the 0x70-byte block at cfeCamera, starts xglStudio and the main camera,
+/* Studio setup: clears the block at cfeCamera, starts xglStudio and the main camera,
    then keeps the camera xglStudioGetCamera2 creates there (its state set to 2). */
 void x2_cfeStudioInit(void) {
     XglCamera *camera;
 
-    memset(&x2_cfeCamera, 0, 0x70);
+    memset(&x2_cfeCamera, 0, sizeof(x2_cfeCamera));
     x2_xglStudioInit();
     x2_xglStudioChange(0);
     x2_xglStudioMainCameraInit();
@@ -58,15 +59,13 @@ void x2_cfeStudioInit(void) {
 }
 
 void x2_cfeCommandTableInit(void) {
-    int *entry;
     int i;
 
     x2_cfeCommandCount = 0;
-    memset(x2_cfeEffects, 0, 0x2000);
-    entry = &x2_cfeEffects[63].owner;
-    for (i = 0; i < 64; i++) {
-        *entry = -1;
-        entry -= 0x20;
+    memset(x2_cfeEffects, 0, 64 * sizeof(CfeEffect));
+    /* The owners are set from the last command down to the first. */
+    for (i = 63; i >= 0; i--) {
+        x2_cfeEffects[i].owner = -1;
     }
 }
 
@@ -133,7 +132,7 @@ void x2_cfeLightRowsInit(void) {
 }
 
 void x2_cfeGroupTableInit(void) {
-    memset(x2_cfeMaps, 0, 0x300);
+    memset(x2_cfeMaps, 0, 4 * sizeof(CfeMap));
     x2_cfeGroupCount = 0;
 }
 
@@ -200,10 +199,8 @@ void x2_cfeEvalSlotsInit(void) {
     CfeScreenEffect *slot;
     int i;
 
-    do {
-        memset(x2_cfeScreenEffects, 0, 0x48);
-        slot = x2_cfeScreenEffects;
-    } while (0);
+    memset(x2_cfeScreenEffects, 0, sizeof(x2_cfeScreenEffects));
+    slot = x2_cfeScreenEffects;
     for (i = 0; i < 3; i++) {
         slot->effectKind = 0;
         slot->sample_int = 0x80;
@@ -212,16 +209,13 @@ void x2_cfeEvalSlotsInit(void) {
     }
 }
 
-/* Empties the sound record table: count cfeSndRecordCount = 0 and the first 0x50-byte sound record of cfeSndRecords
-   (cfePlugIn appends records of that size and bumps the count). */
+/* Empties the sound record table: count cfeSndRecordCount = 0 and the first sound record of cfeSndRecords
+   (cfePlugIn appends records and bumps the count), whose value starts at 0x7F. */
 void x2_cfeSndRecordsReset(void) {
-    int *field;
-
     x2_cfeSndRecordCount = 0;
     memset(x2_cfeSndRecords, 0, sizeof(CfeSndRecord));
-    field = &x2_cfeSndRecords[0].duration;
-    field[-1] = 0x7F;
-    field[0] = 0;
+    x2_cfeSndRecords[0].value = 0x7F;
+    x2_cfeSndRecords[0].duration = 0;
 }
 
 /* Module init: calls two helpers, then each table initializer of this file in order. */
@@ -241,34 +235,30 @@ void x2_cfeInit(void) {
     x2_cfeSndRecordsReset();
 }
 
-int sceLseek(int, int, int);
-int sceOpen(const char *, int, ...);
 
 /* Opens `path` for writing, creating it (O_WRONLY | O_CREAT = 0x202, mode 0666 = 0x1B6). */
 int x2_cfeFileOpenWrite(const char *path) {
     int fd;
 
-    fd = sceOpen(path, 0x202, 0x1B6);
+    fd = x2_host_open(path, 0x202, 0x1B6);
     if (fd >= 0) {
-        sceLseek(fd, 0, 0);
+        x2_host_lseek(fd, 0, 0);
     }
     return fd;
 }
 
 void x2_cfeFileOpenRead(const char *path) {
-    sceOpen(path, 1);
+    x2_host_open(path, 1);
 }
 
-int sceWrite(int, const void *, int);
-int sceRead(int, void *, int);
 
 /* Thin wrappers over the SDK file calls. */
 int x2_cfeFileWrite(int fd, const void *buf, int size) {
-    return sceWrite(fd, buf, size);
+    return x2_host_write(fd, buf, size);
 }
 
 int x2_cfeFileRead(int fd, void *buf, int size) {
-    return sceRead(fd, buf, size);
+    return x2_host_read(fd, buf, size);
 }
 
 /* The initial actor vector (0, 0, 1, 1) that cfeActorTableInit copies into every entry. */
@@ -284,5 +274,5 @@ const CfeEntryCorners x2_cfeUnitQuad = {
     },
 };
 
-/* The tab string "\t" (9, 0) that cfeFileControl.c writes as the log indent (cfeFileLogIndentStr). */
-const int x2_cfeFileLogIndentTab[2] = {9, 0};
+/* The tab string "\t" that cfeFileControl.c writes as the log indent (cfeFileLogIndentStr). */
+const char x2_cfeFileLogIndentTab[8] = "\t";

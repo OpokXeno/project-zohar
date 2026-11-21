@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/text_marker.h"
 #include "main/sef.h"
+#include "x2_battle_report.h"
 #include "main/xenoActor.h"
 #include "ov01/mons_slot_run.h"
 #include "ov01/obj_slot.h"
@@ -30,13 +31,18 @@
 #include "ov01/handle_state.h"
 #include "ov01/snd_play.h"
 
-extern char x2_cmdList[]; /* cmdList: 0x20-byte entries, unit then command body */
+/* Command list entries; the fifo ring runs over them. */
+#define CMD_LIST_COUNT 0x20
+
+/* One cmdList entry (0x20 bytes in the original): the unit, then the command body. */
+typedef struct CmdListEntry {
+    BattleUnit *unit;
+    CmdListBody body;
+} CmdListEntry;
+
+extern CmdListEntry x2_cmdList[CMD_LIST_COUNT];
 /* The command fifo ring (struct FifoRing, ov01/obj_slot.h). */
 extern struct FifoRing x2_cmdFifo; /* the fifo over the cmdList entries */
-
-/* Command list entries (0x20 bytes each); the fifo ring runs over them. */
-#define CMD_LIST_COUNT 0x20
-#define CMD_LIST_ENTRY_SIZE 0x20
 
 /* Records of eventQueueTable (eventQueueReserve stops at this count). */
 #define EVENT_QUEUE_COUNT 0x40
@@ -54,7 +60,7 @@ extern int x2_eventStepStarted;
 /* cmdSystemInit: clears the command list and fifo, the event table and its counters. The four counters are
  * cleared in one chained assignment: as four statements gcc loads their addresses in the other order. */
 void x2_cmdSystemInit(void) {
-    memset(x2_cmdList, 0, CMD_LIST_COUNT * CMD_LIST_ENTRY_SIZE);
+    memset(x2_cmdList, 0, sizeof(x2_cmdList));
     x2_fifoInit(&x2_cmdFifo, CMD_LIST_COUNT);
     memset(x2_eventQueueTable, 0, sizeof(x2_eventQueueTable));
     x2_eventStepStarted = x2_eventRetryCount = x2_eventQueueCursor = x2_eventQueueCount = 0;
@@ -66,16 +72,6 @@ void x2_cmdListPtrGet(void **fifo_out, void **list_out) {
     *list_out = x2_cmdList;
 }
 
-/* BattleUnit.flags bit of a held (paused) unit. */
-
-/* One 0x20-byte cmdList entry: the unit, then the command body at +0x08. The
- * unit is kept as a word, as XS1's CmdListEntry (battle_init.c) keeps it. */
-typedef struct CmdListEntry {
-    int unit; /* +0x00 */
-    unsigned char unmodeled_04[0x04];
-    CmdListBody body; /* +0x08 */
-} CmdListEntry;
-
 /* cmdListSet: queues one unit's command record at the fifo's write position. */
 void x2_cmdListSet(BattleUnit *unit, CmdListBody *command) {
     void *fifo;
@@ -83,11 +79,8 @@ void x2_cmdListSet(BattleUnit *unit, CmdListBody *command) {
     CmdListEntry *entry;
 
     x2_cmdListPtrGet(&fifo, &list);
-    /* XS1 cmdListSet's form: the byte offset plus the list address as integers.
-     * With pointer arithmetic (list + index) the unit store is scheduled after
-     * the body copy. */
-    entry = (CmdListEntry *)((char *)(x2_fifoEdGet(fifo) * sizeof(CmdListEntry)) + (int)list);
-    entry->unit = (int)unit;
+    entry = (CmdListEntry *)list + x2_fifoEdGet(fifo);
+    entry->unit = unit;
     entry->body = *command;
     x2_fifoPush(fifo);
 }
@@ -109,9 +102,8 @@ int x2_battleExecNorm(void) {
     if (x2_fifoNumGet(fifo) == 0) {
         return 0;
     }
-    /* cmdListSet's integer form; indexing the list gives list + offset instead of offset + list. */
-    entry = (CmdListEntry *)((char *)(x2_fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
-    unit = (BattleUnit *)entry->unit;
+    entry = (CmdListEntry *)list + x2_fifoStGet(fifo);
+    unit = entry->unit;
     body = &entry->body;
     if (!(unit->flags & UNIT_FLAG_DOWN)) {
         x2_cmdExecute(unit, body);
@@ -120,21 +112,10 @@ int x2_battleExecNorm(void) {
     return 1;
 }
 
-/* cmdExecute: runs one command body, a switch on its kind, queueing events on the way. */
-/* The 0x20-byte command record cmdExecute builds on its frame: queued as a CmdListBody (eventQueueAddUnitCommand) and
- * run as the unit's Ov01Command. UNIT_CMD_TURN_AIM carries its aim point at +0x8 and, at +0x14
- * (Ov01Command.poseIndex, read by unitCmdTurn), whether the unit turns to that point. */
-typedef union UnitCommandRecord {
-    CmdListBody body;
-    Ov01Command full;
-    struct {
-        int command;
-        int state;
-        float point[3];
-        int toPoint;
-        int pad[2];
-    } aim;
-} UnitCommandRecord;
+/* cmdExecute: runs one command body, a switch on its kind, queueing events on the way. Its command record
+ * (UnitCommandRecord, cmd_exec.h) is queued as a CmdListBody (eventQueueAddUnitCommand) and run as the unit's
+ * Ov01Command. UNIT_CMD_TURN_AIM carries its aim point in Ov01Command.point and, in the attackKind word that becomes
+ * Ov01Command.poseIndex (read by unitCmdTurn), whether the unit turns to that point. */
 
 /* The key row entry a unit takes over as its technique when calcStatusHitRoll turns a command on it. */
 #define KEY_ROW_SWAP_CODE 2
@@ -192,6 +173,8 @@ int x2_cmdExecute(BattleUnit *unit, CmdListBody *body) {
     int i;
     int swapped;
 
+    /* PORT: the battle report: who acts with what. */
+    x2_battle_report_command(unit->stats->key, body->command, body->code, body->pairIndex);
     switch (body->command) {
     case CMD_KIND_TECHNIQUE:
     case CMD_KIND_LOOKUP:
@@ -209,7 +192,7 @@ int x2_cmdExecute(BattleUnit *unit, CmdListBody *body) {
             swap = target;
             target = unit;
             unit = swap;
-            body->arg.target = (int)target;
+            body->arg.target = (intptr_t)target;
             swapped = 1;
             keyRow = x2_tableKeyRowGet(unit->stats->key);
             body->code = keyRow->entries[KEY_ROW_SWAP_CODE];
@@ -222,7 +205,7 @@ int x2_cmdExecute(BattleUnit *unit, CmdListBody *body) {
         } else {
             swapped = 0;
         }
-        unit->commandTarget = (int)target;
+        unit->commandTarget = (intptr_t)target;
         unit->commandCode = body->code;
         if (body->command != CMD_KIND_ITEM) {
             flagged = x2_tecRecordGet(body->code)->flags & TEC_FLAG_SCRIPT_FLAGGED;
@@ -249,12 +232,12 @@ int x2_cmdExecute(BattleUnit *unit, CmdListBody *body) {
             if (body->command == CMD_KIND_TECHNIQUE && flagged != 0 &&
                 x2_tecRecordGet(body->code)->techClass != TEC_GATE_PAIR) {
                 if (!(x2_tecRecordGet(body->code)->flags & TEC_TARGET_ALL)) {
-                    command.aim.command = UNIT_CMD_TURN_AIM;
-                    command.aim.toPoint = 0;
+                    command.full.command = UNIT_CMD_TURN_AIM;
+                    command.body.attackKind = 0;
                     x2_eventQueueAddUnitCommand(unit, &command.body);
                 } else if (unit->stats->key < UNIT_KEY_OTHER_FIRST && x2_tecRecordGet(body->code)->code == 0) {
                     /* Aims at the middle of the targets the technique applies to. */
-                    point = command.aim.point;
+                    point = command.full.point;
                     found = 0;
                     point[0] = point[1] = point[2] = 0.0f;
                     count = x2_unitTblGet(x2_calcTrg2PE(unit, x2_tecRecordGet(body->code)->flags), &units);
@@ -271,8 +254,8 @@ int x2_cmdExecute(BattleUnit *unit, CmdListBody *body) {
                     }
                     point[0] /= (float)found;
                     point[2] /= (float)found;
-                    command.aim.command = UNIT_CMD_TURN_AIM;
-                    command.aim.toPoint = 1;
+                    command.full.command = UNIT_CMD_TURN_AIM;
+                    command.body.attackKind = 1;
                     x2_eventQueueAddUnitCommand(unit, &command.body);
                 }
                 if ((unsigned int)(body->code - TEC_CODE_WAIT_FIRST) < TEC_CODE_WAIT_COUNT) {
@@ -451,18 +434,18 @@ void x2_cmdAttackQueueAndSpend(BattleUnit *unit, CmdListBody *command) {
     struct AttackCommand owner;
     TecRecord *tec;
     int x2_boost;
-    int target;
+    BattleUnit *target;
 
-    target = unit->commandTarget;
+    target = (BattleUnit *)unit->commandTarget;
     owner.attacker = unit;
     owner.actionIdx = command->code;
     owner.id = command->pairIndex;
     if (command->command == CMD_KIND_ITEM) {
         owner.kind = command->command;
-        x2_cmdItemAttackQueue(&owner, (BattleUnit *)target);
+        x2_cmdItemAttackQueue(&owner, target);
     } else {
         owner.kind = command->command;
-        x2_cmdTechniqueAttackQueue(&owner, (BattleUnit *)target);
+        x2_cmdTechniqueAttackQueue(&owner, target);
     }
     tec = x2_tecRecordGet(owner.actionIdx);
     if (command->command == CMD_KIND_TECHNIQUE) {
@@ -585,7 +568,7 @@ int x2_unitJobTypeAtk(struct AttackCommand *command, struct BattleUnit *target, 
             case 6: hit.reaction = UNIT_CMD_DEACTIVATE; break;
             default: return 0;
             }
-            target->stats->source = command->attacker;
+            target->stats->source = STAT_SOURCE_OF(command->attacker);
             target->stats->sourceAction = command->actionIdx;
         } else {
             memset(&hit, 0, sizeof(hit));
@@ -788,13 +771,15 @@ EventQueueEntry *x2_eventQueueFindAttackHit(int ordinal) {
     return 0;
 }
 
-/* eventQueueAddUnitCommand: appends a kind-1 record holding a pointer and an 0x18-byte payload. */
+/* eventQueueAddUnitCommand: appends a kind-1 record holding the unit and the command body. The body's attackKind
+ * word is also the Ov01Command.poseIndex the unit reads (the same word in the original). */
 void x2_eventQueueAddUnitCommand(BattleUnit *object, CmdListBody *args) {
     EventQueueEntry *entry = x2_eventQueueReserve();
 
     entry->kind = 1;
     entry->data.kind1.object = object;
-    entry->data.kind1.args = *args;
+    entry->data.kind1.args.body = *args;
+    entry->data.kind1.args.full.poseIndex = args->attackKind;
     x2_eventQueueCount++;
 }
 
@@ -882,9 +867,9 @@ int x2_eventUnitCommand(EventQueueEntry *entry) {
     TecRecord *tec;
     int kind;
 
-    command = &entry->data.kind1.args;
+    command = &entry->data.kind1.args.body;
     unit = entry->data.kind1.object;
-    x2_unitCmdSet(unit, (Ov01Command *)command);
+    x2_unitCmdSet(unit, &entry->data.kind1.args.full);
     if (command->command > CMD_KIND_NONE &&
         (command->command <= CMD_KIND_ITEM || command->command == CMD_KIND_SNAPSHOT)) {
         x2_manWorkGet()->object = unit;
@@ -921,11 +906,11 @@ int x2_eventUnitCommand(EventQueueEntry *entry) {
 /*
  * eventWaitUnitQueue (proposed eventWaitUnitQueue): the kind-2 handler of the event table
  * eventQueueHandlers. The handler's result is unitQueueIsEmpty's result, which the drain
- * reads (nonzero: the queue is empty and the event is done). The return type stays
- * void: the value the drain reads is the one left by the call.
+ * reads (nonzero: the queue is empty and the event is done). The original had no return
+ * statement and left that result in the return register; here it is returned.
  */
-void x2_eventWaitUnitQueue(EventQueueEntry *entry) {
-    x2_unitQueueIsEmpty(entry->data.args.unit);
+int x2_eventWaitUnitQueue(EventQueueEntry *entry) {
+    return x2_unitQueueIsEmpty(entry->data.args.unit);
 }
 
 /* The script message of a hit (unitScriptPairEventSend, words[1]): the hit's flags byte, and this bit for a hit of kind
@@ -2453,7 +2438,7 @@ int x2_battleExecDead(void) {
         }
         event.unit = table.units[i];
         if (table.units[i]->stats->source != 0) {
-            event.words[0] = x2_unitNoGet(table.units[i]->stats->source);
+            event.words[0] = x2_unitNoGet(STAT_SOURCE(table.units[i]->stats));
         } else {
             event.words[0] = 0;
         }
@@ -2967,7 +2952,7 @@ DoublewordAlignedVector4 x2_pairEventPos[3] = {
 int (*x2_eventQueueHandlers[EVENT_HANDLER_SLOTS])() = {
     x2_eventNoneRun,
     x2_eventUnitCommand,
-    (int (*)())x2_eventWaitUnitQueue,
+    x2_eventWaitUnitQueue,
     x2_eventAttackRun,
     x2_eventAttackActionSkip,
     x2_eventAttackHitSkip,
@@ -2990,7 +2975,7 @@ int (*x2_eventQueueHandlers[EVENT_HANDLER_SLOTS])() = {
 DoublewordAlignedVector4 x2_pairSavedPos[3] = {0};
 float x2_pairSavedAngle[3] = {0};
 
-char x2_cmdList[1024];
+CmdListEntry x2_cmdList[CMD_LIST_COUNT];
 struct FifoRing x2_cmdFifo;
 EventQueueEntry x2_eventQueueTable[EVENT_QUEUE_COUNT];
 int x2_eventQueueCount;

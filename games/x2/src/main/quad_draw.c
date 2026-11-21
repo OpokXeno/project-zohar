@@ -7,12 +7,6 @@
 #include "vu0_macro.h"
 #include "main/oLib.h"
 
-/* The queue context read through a float-aliased view (the original scheduling of ringWavePoint depends on that). */
-typedef union EffectParams {
-    GsQueueContext context;
-    f32 words[24];
-} EffectParams;
-
 /* Transforms the four corners around corner 0 plus the screen offset and queues the quad count times. */
 void x2_quadDrawTransformed(XglPacket *packet, Vector4 *corners, GsQueueContext *transform, const Vector4 *rotation) {
     Vector4 quad[4];
@@ -147,7 +141,7 @@ void x2_quadRotateCorner(Vector4 *destination, Vector4 *source, const Vector4 *r
     x2_xglMatrixMul(rotXYZ, rotZ, rotXY);
     x2_xglVectorMulMat(&rotated, rotXYZ, &position);
     Vu0SubVectorXYZ(&result, &rotated, &offset);
-    *(AlignedVector4 *)destination = result;
+    *destination = result;
     destination->z = (f32)value;
 }
 
@@ -256,15 +250,17 @@ void x2_quadRotateAroundCenter(Vector4 *vectors, f32 angle, f32 centerX, f32 cen
     center.x = centerX;
     center.y = centerY;
     center.z = 0.0f;
+    /* The original left w unset; it is added into the w of each vector below. */
+    center.w = 0.0f;
     x2_xglMatrixUnit(rotation);
     x2_xglMatrixRotZ(rotation, rotation, angle * 0.0174532793f);
     for (i = 0; i < 4; i++) {
         Vu0SubVector(&offset, vectors, &center);
         x2_xglVectorMulMat(&rotated, rotation, &offset);
-        __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(&rotated) : "memory");
-        __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(&center) : "memory");
-        __asm__ __volatile__("vadd.xyzw vf20, vf20, vf21" : : : "memory");
-        __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(vectors) : "memory");
+        vectors->x = rotated.x + center.x;
+        vectors->y = rotated.y + center.y;
+        vectors->z = rotated.z + center.z;
+        vectors->w = rotated.w + center.w;
         vectors++;
     }
 }
@@ -598,7 +594,6 @@ extern f32 x2_ringWaveDegToRad; /* degrees to radians */
    the phase growing from 0 at the inner edge to 180 * phaseScale at the outer edge. Writes the waved point to
    wave and the flat point to flat, and returns the lift. */
 f32 x2_ringWavePoint(Vector4 *wave, Vector4 *flat, int x, int y, GsQueueContext *ring) {
-    EffectParams *params = (EffectParams *)ring;
     f32 offset;
     int centerX;
     int centerY;
@@ -615,14 +610,13 @@ f32 x2_ringWavePoint(Vector4 *wave, Vector4 *flat, int x, int y, GsQueueContext 
     int squareY;
     int distanceSq;
 
-    /* The outer radius is read as a plain int word; the other words go through the float-aliased view. */
-    innerRadius = params->context.u.ringWave.innerRadius;
+    innerRadius = ring->u.ringWave.innerRadius;
     outerRadius = ring->u.ringWave.outerRadius;
-    centerX = params->context.u.ringWave.centerX;
-    centerY = params->context.u.ringWave.centerY;
-    z = params->context.u.queue.z;
-    phaseScale = params->context.u.ringWave.phaseScale;
-    amplitude = params->context.u.ringWave.amplitude;
+    centerX = ring->u.ringWave.centerX;
+    centerY = ring->u.ringWave.centerY;
+    z = ring->u.queue.z;
+    phaseScale = ring->u.ringWave.phaseScale;
+    amplitude = ring->u.ringWave.amplitude;
     innerSq = innerRadius * innerRadius;
     outerSq = outerRadius * outerRadius;
     if (innerRadius == outerRadius) {

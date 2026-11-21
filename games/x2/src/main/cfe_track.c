@@ -236,6 +236,32 @@ float x2_cfeTrackSample(CfeTrackNode *track, int time) {
     return CFE_FIXED_TO_FLOAT(node->value);
 }
 
+/* PORT: the track's value at a time between two ticks, for the pictures between two logic frames
+ * (cfePlugIn.c): the same keys and curves as cfeTrackSample, at a time that is no whole number. At a
+ * whole time it is cfeTrackSample's value. */
+float x2_cfeTrackSampleAt(CfeTrackNode *track, float time) {
+    CfeTrackNode *node = track;
+    CfeTrackNode *next;
+
+    if (track == 0) {
+        return 0.0f;
+    }
+    if (time < (float)track->startTime) {
+        return CFE_FIXED_TO_FLOAT(track->value);
+    }
+    while (node->next != 0) {
+        next = node->next;
+        if (time >= (float)node->startTime && time < (float)next->startTime) {
+            if (node->flags & CFE_TRACK_LINEAR) {
+                return x2_cfeTrackLerp(node, next, time);
+            }
+            return x2_cfeTrackBezier(node, next, time);
+        }
+        node = next;
+    }
+    return CFE_FIXED_TO_FLOAT(node->value);
+}
+
 /* The value of the key in effect at `time` (the last key that starts at or before it, the first key before
  * the start): as a whole number for integer tracks, else from 8.8 fixed point. */
 float x2_cfeTrackSampleStep(CfeTrackNode *track, int time) {

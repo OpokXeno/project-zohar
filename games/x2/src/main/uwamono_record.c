@@ -36,19 +36,10 @@
 /* effect spawned for the selection marker, stored at record +0x640. */
 #define UWAMONO_EFFECT_SELECTION_MARKER 0x100C801E
 
-/* The two poses of uwamonoSetPairMode, read through this union view (alias set 0). */
-typedef union UwamonoPoses {
-    Vector4 point[2];
-    unsigned int bits[8];
-} UwamonoPoses;
-
-/* One-site view of a record whose closed/open rotation pair (+0x5F0) is a UwamonoPoses member: reading the first
- * component through it keeps the address as record + row offset (the order the original emitted) and lets the load
- * schedule ahead of the stores before it. */
-typedef struct UwamonoRotationView {
-    unsigned char unmodeled_000[0x5F0];
-    UwamonoPoses rest;
-} UwamonoRotationView;
+/* The rotation of the door state `row` of a record: 0 closed, 1 open. */
+static Vector4 *uwamonoPairRotation(UwamonoRecord *record, int row) {
+    return row == 0 ? &record->closedRotation : &record->openRotation;
+}
 
 /* Counts the records from the first one up to the first free record (kind 0), at most 256. */
 int x2_uwamonoCountLeadingInUse(void) {
@@ -103,10 +94,10 @@ void x2_uwamonoReleaseRecord(int index) {
                 break;
             case MAP_KIND_MODEL:
                 if (record->key != -1) {
-                    x2_mapSecondHideMask.bits[record->key >> 5] |= 1 << (record->key & 0x1F);
+                    x2_mapMaskBlock.second.bits[record->key >> 5] |= 1 << (record->key & 0x1F);
                 }
                 break;
-            case 3: x2_mapMainHideMask.bits[record->key >> 5] |= 1 << (record->key & 0x1F); break;
+            case 3: x2_mapMaskBlock.main.bits[record->key >> 5] |= 1 << (record->key & 0x1F); break;
             case 6: break;
             }
             if (record->handles[0] != 0) {
@@ -144,24 +135,18 @@ int x2_uwamonoFindRecord(int kind, int key) {
     return index;
 }
 
-/* One 0x40C0-byte record of uwamonoStates; the leading id is -1 when the record is free. */
-typedef struct SlotIdRecord {
-    int id;
-    unsigned char unmodeled_04[0x40C0 - 4];
-} SlotIdRecord;
-
-/* Counts the leading records of uwamonoStates whose id is not -1, at most 32. */
+/* Counts the leading blocks of uwamonoStates whose owner is not -1 (in use), at most 32. */
 int x2_uwamonoStateCountLeading(void) {
     int count = 0;
-    SlotIdRecord *record;
+    UwamonoState *record;
 
-    if (((SlotIdRecord *)x2_uwamonoStates)->id != -1) {
-        record = (SlotIdRecord *)x2_uwamonoStates;
+    if (x2_uwamonoStates[0].owner != -1) {
+        record = x2_uwamonoStates;
         for (;;) {
             count += 1;
             record += 1;
-            if (count < 0x20) {
-                if (record->id != -1) {
+            if (count < UWAMONO_STATE_COUNT) {
+                if (record->owner != -1) {
                     continue;
                 }
             }
@@ -385,24 +370,8 @@ void x2_uwamonoUpdateInReach(struct XenoActor *actor, int index) {
     }
 }
 
-/* The four words at +0x634 of a record (cellMask and the three effect handles), addressed as one block. */
-typedef struct UwamonoHandleBlock {
-    int cellMask; /* record +0x634 */
-    void *handle_638;
-    void *handle_63c;
-    SefEffectRecord *selected; /* record +0x640: the marker shown on the selected record */
-} UwamonoHandleBlock;
-
-/*
- * Field `member` of record `index`, reached as the original does: the record offset and the field offset are summed
- * as one integer and the table address is added last, so every use computes an address of its own (the copies of the
- * record pointer in uwamonoMoveSelection come from that). `uwamonoRecords[index].member` adds the table first.
- */
-#define UWAMONO_FIELD(index, member)                                                                                   \
-    (*({                                                                                                               \
-        int byteOffset = (index) * sizeof(UwamonoRecord) + (int)&((UwamonoRecord *)0)->member;                         \
-        (__typeof__(((UwamonoRecord *)0)->member) *)((char *)x2_uwamonoRecords + byteOffset);                             \
-    }))
+/* Field `member` of record `index`. */
+#define UWAMONO_FIELD(index, member) (x2_uwamonoRecords[index].member)
 
 /*
  * Moves the selection by `step` records over the records in reach: forward for a positive step, backward for a
@@ -447,17 +416,17 @@ void x2_uwamonoMoveSelection(int step) {
                 probe++;
                 if (x2_uwamonoRecords[index].kind != MAP_KIND_FREE && x2_uwamonoRecords[index].kind != 4 &&
                     x2_uwamonoRecords[index].state != UWAMONO_STATE_OUT_OF_REACH) {
-                    UwamonoHandleBlock *handles;
+                    UwamonoRecord *previous;
 
                     x2_uwamonoRecords[current].state = UWAMONO_STATE_IN_REACH;
-                    handles = (UwamonoHandleBlock *)&UWAMONO_FIELD(current, cellMask);
-                    x2_sefDeleteEffectCf(handles->selected);
+                    previous = &x2_uwamonoRecords[current];
+                    x2_sefDeleteEffectCf(previous->handles[2]);
                     position.x = UWAMONO_FIELD(current, position.x) + UWAMONO_FIELD(current, focusOffset.x);
                     position.y = UWAMONO_FIELD(current, position.y) + UWAMONO_FIELD(current, focusOffset.y) +
                                  UWAMONO_FIELD(current, extent.y) * 0.5f;
                     position.z = UWAMONO_FIELD(current, position.z) + UWAMONO_FIELD(current, focusOffset.z);
                     marker = x2_sefCreateEffectCf(UWAMONO_EFFECT_SELECTION_MARKER, &position, 0);
-                    handles->selected = marker;
+                    previous->handles[2] = marker;
                     current = index;
                     marker->scale.x = marker->scale.y = marker->scale.z = x2_uwamonoRecords[x2_uwamonoCurrentIndex].form;
                     x2_uwamonoRecords[current].state = UWAMONO_STATE_SELECTED;
@@ -474,17 +443,17 @@ void x2_uwamonoMoveSelection(int step) {
                 probe++;
                 if (x2_uwamonoRecords[index].kind != MAP_KIND_FREE && x2_uwamonoRecords[index].kind != 4 &&
                     x2_uwamonoRecords[index].state != UWAMONO_STATE_OUT_OF_REACH) {
-                    UwamonoHandleBlock *handles;
+                    UwamonoRecord *previous;
 
                     x2_uwamonoRecords[current].state = UWAMONO_STATE_IN_REACH;
-                    handles = (UwamonoHandleBlock *)&UWAMONO_FIELD(current, cellMask);
-                    x2_sefDeleteEffectCf(handles->selected);
+                    previous = &x2_uwamonoRecords[current];
+                    x2_sefDeleteEffectCf(previous->handles[2]);
                     position.x = UWAMONO_FIELD(current, position.x) + UWAMONO_FIELD(current, focusOffset.x);
                     position.y = UWAMONO_FIELD(current, position.y) + UWAMONO_FIELD(current, focusOffset.y) +
                                  UWAMONO_FIELD(current, extent.y) * 0.5f;
                     position.z = UWAMONO_FIELD(current, position.z) + UWAMONO_FIELD(current, focusOffset.z);
                     marker = x2_sefCreateEffectCf(UWAMONO_EFFECT_SELECTION_MARKER, &position, 0);
-                    handles->selected = marker;
+                    previous->handles[2] = marker;
                     current = index;
                     marker->scale.x = marker->scale.y = marker->scale.z = x2_uwamonoRecords[x2_uwamonoCurrentIndex].form;
                     x2_uwamonoRecords[current].state = UWAMONO_STATE_SELECTED;
@@ -495,11 +464,6 @@ void x2_uwamonoMoveSelection(int step) {
     }
     x2_seVoiceStartDefault(0x02000004);
 }
-
-int fptodp(float value);
-int dpcmp(int a, int b);
-int dpsub(int a, int b);
-float dptofp(int value);
 
 typedef struct UwamonoBox {
     Vector4 min;
@@ -617,7 +581,7 @@ float x2_uwamonoGetEntryPose(int key, float *out) {
     if (x2_uwamonoEntryCountPtr != 0) {
         index = x2_uwamonoFindEntry(key);
         if (out != 0) {
-            entry = (UwamonoEntry *)(index * 16 + (int)x2_uwamonoEntries);
+            entry = &x2_uwamonoEntries[index];
             out[0] = entry->x;
             out[1] = entry->y;
             z = entry->z;
@@ -633,11 +597,6 @@ void x2_uwamonoSetPairMode(int index, int mode) {
     UwamonoRecord *pair[2];
     int recordIds[2];
     int ownRow;
-    int ownZOff;
-    int partnerZOff;
-    int ownRowOff;
-    int partnerRowOff;
-    int partnerPoseOff;
     int partnerRow;
     int side;
 
@@ -660,12 +619,7 @@ void x2_uwamonoSetPairMode(int index, int mode) {
                     ownRow = 1;
                     partnerRow = 0;
                 }
-                partnerRowOff = partnerRow * 16;
-                ownRowOff = ownRow * 16;
-                partnerPoseOff = partnerRowOff + (((unsigned int)partnerRowOff & 0xFF) >> 8);
                 side = 0;
-                ownZOff = ownRowOff + 0x5f8;
-                partnerZOff = partnerPoseOff + 0x5f8;
                 for (; side < 2 && (side != 1 || pair[0]->partnerLink != -1); side++) {
                     pair[side]->moveTicks = 0;
                     pair[side]->moveDuration = pair[side]->timer;
@@ -678,20 +632,15 @@ void x2_uwamonoSetPairMode(int index, int mode) {
                     } else {
                         pair[side]->turnStep = 0;
                         pair[side]->turnCount = pair[side]->timer;
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[0].x =
-                            ((UwamonoRotationView *)pair[side])->rest.point[ownRow].x;
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[0].y =
-                            *(float *)(ownRowOff + (int)pair[side] + 0x5f4);
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[0].z = *(float *)((char *)pair[side] + ownZOff);
-                        (void)ownRowOff;
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[0].w = 1.0f;
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[1].x =
-                            *(float *)(partnerPoseOff + (int)pair[side] + 0x5f0);
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[1].y =
-                            *(float *)(partnerPoseOff + (int)pair[side] + 0x5f4);
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[1].z =
-                            *(float *)((char *)pair[side] + partnerZOff);
-                        ((UwamonoPoses *)&pair[side]->turnFrom)->point[1].w = 1.0f;
+                        /* The turn runs from the rotation of the current state to that of the new one. */
+                        pair[side]->turnFrom.x = uwamonoPairRotation(pair[side], ownRow)->x;
+                        pair[side]->turnFrom.y = uwamonoPairRotation(pair[side], ownRow)->y;
+                        pair[side]->turnFrom.z = uwamonoPairRotation(pair[side], ownRow)->z;
+                        pair[side]->turnFrom.w = 1.0f;
+                        pair[side]->turnTo.x = uwamonoPairRotation(pair[side], partnerRow)->x;
+                        pair[side]->turnTo.y = uwamonoPairRotation(pair[side], partnerRow)->y;
+                        pair[side]->turnTo.z = uwamonoPairRotation(pair[side], partnerRow)->z;
+                        pair[side]->turnTo.w = 1.0f;
                     }
                     pair[side]->openState = mode;
                 }
@@ -752,26 +701,10 @@ void x2_uwamonoStartPairMove(int index, int mode, int duration) {
     if (record->itemLink == -1) {
         return;
     }
-    {
-        int offset = record->itemLink * sizeof(UwamonoRecord) + 0x10;
-        DoublewordVector4 *destination = (DoublewordVector4 *)((unsigned char *)x2_uwamonoRecords + offset);
-        destination->words[0] = ((DoublewordVector4 *)&record->position)->words[0];
-        destination->words[1] = ((DoublewordVector4 *)&record->position)->words[1];
-    }
-    {
-        int offset = record->itemLink * sizeof(UwamonoRecord) + 0x14;
-        float *y = (float *)((unsigned char *)x2_uwamonoRecords + offset);
-        *y += 0.5f;
-    }
-    {
-        int xOffset = 80;
-        int yOffset = 84;
-        int zOffset = 88;
-        (*(float *)((unsigned char *)x2_uwamonoRecords + record->itemLink * sizeof(UwamonoRecord) + xOffset)) =
-            (*(float *)((unsigned char *)x2_uwamonoRecords + record->itemLink * sizeof(UwamonoRecord) + yOffset)) =
-                (*(float *)((unsigned char *)x2_uwamonoRecords + record->itemLink * sizeof(UwamonoRecord) + zOffset)) =
-                    0.0f;
-    }
+    x2_uwamonoRecords[record->itemLink].position = record->position;
+    x2_uwamonoRecords[record->itemLink].position.y += 0.5f;
+    x2_uwamonoRecords[record->itemLink].scale.x = x2_uwamonoRecords[record->itemLink].scale.y =
+        x2_uwamonoRecords[record->itemLink].scale.z = 0.0f;
     x2_uwamonoRecords[record->itemLink].scale.w = 1.0f;
     ones.vector.x = ones.vector.y = ones.vector.z = 1.0f;
     ones.vector.w = 1.0f;
@@ -934,9 +867,8 @@ void x2_uwamonoStartItemFlight(int index) {
     x2_seVoiceStartDefault(0x02000002);
 }
 
-/* The object is a 12-byte array (ytachi_test.c), but only its first byte is read: declared as a one-byte scalar the
- * access is $gp-relative, as in the original (a sized or unsized array declaration here changes the code). */
-extern unsigned char x2_uwamonoTriggerTypeFlag;
+/* A 12-byte array (ytachi_test.c); only its first byte is used. */
+extern unsigned char x2_uwamonoTriggerTypeFlag[12];
 extern char x2_itemMessageEmptyText[];
 extern char x2_itemPickupMessageBuffer[];
 
@@ -952,7 +884,6 @@ void x2_uwamonoUpdateItemPickups(void) {
     int id;
     int repeat;
     short moveFrameCopy;
-    int currentOffset;
 
     if ((x2_gameWork.control & CONTROL_PAUSED) != 0) {
         return;
@@ -971,7 +902,7 @@ void x2_uwamonoUpdateItemPickups(void) {
         }
         if (record->moveTicks == -1 &&
             x2_Get_Distance3D(&record->position,
-                           (Vector4 *)(x2_uwamonoCurrentIndex * sizeof(UwamonoRecord) + (int)&records->position)) <=
+                           &records[x2_uwamonoCurrentIndex].position) <=
                 records[x2_uwamonoCurrentIndex].extent.x) {
             x2_uwamonoStartItemFlight(index);
         }
@@ -980,10 +911,9 @@ void x2_uwamonoUpdateItemPickups(void) {
         }
 
         moveFrameCopy = record->moveTicks;
-        currentOffset = x2_uwamonoCurrentIndex * sizeof(UwamonoRecord);
-        pose.vector.y = *(float *)(currentOffset + ((currentOffset & 0xFF) >> 8) + (int)records + 20) + 1.0f;
-        pose.vector.x = *(float *)(currentOffset + ((currentOffset & 0xFE) >> 8) + (int)records + 16);
-        pose.vector.z = *(float *)(currentOffset + ((currentOffset & 0xFC) >> 8) + (int)records + 24);
+        pose.vector.y = records[x2_uwamonoCurrentIndex].position.y + 1.0f;
+        pose.vector.x = records[x2_uwamonoCurrentIndex].position.x;
+        pose.vector.z = records[x2_uwamonoCurrentIndex].position.z;
         pose.vector.w = 1.0f;
         x2_Get_MiddlePoint(&record->moveFrom, &pose.vector, record->moveTicks, record->moveDuration, &record->position);
 
@@ -996,7 +926,7 @@ void x2_uwamonoUpdateItemPickups(void) {
         }
 
         if (record->moveTicks == 1) {
-            entry = (UwamonoEventRow *)(record->eventRow * 8 + (int)x2_uwamonoEventTable);
+            entry = &x2_uwamonoEventTable[record->eventRow];
             count = entry->count;
             id = entry->id;
             switch (entry->type) {
@@ -1049,7 +979,7 @@ void x2_uwamonoUpdateItemPickups(void) {
             repeat = x2_itemPickupMessageBuffer[0];
             strcpy(x2_itemPickupMessageBuffer, message);
             x2_msgChoiceShowPair(text, count);
-            x2_uwamonoSendEvent(8, *(short *)record, -1);
+            x2_uwamonoSendEvent(8, record->id, -1);
         }
 
         if (record->moveTicks >= record->moveDuration) {
@@ -1073,21 +1003,8 @@ void x2_uwamonoTriggerRecord(int index) {
     Vector4 spawnOut;
     UwamonoRecord *other;
     struct XenoActor *actor;
-    UwamonoRecord *partnerBase;
-    UwamonoRecord *secondBase;
-    int partnerOff;
-    int secondOff;
+    UwamonoRecord *partner;
     int farPartner;
-    int partnerPosOff;
-    long long *partnerPos;
-    int partnerYOff;
-    float *partnerY;
-    int partnerScaleOff;
-    float *partnerScale;
-    int secondPosOff;
-    long long *secondPos;
-    int secondYOff;
-    float *secondY;
 
     scale.vector = record->extent;
     scale.vector.z = scale.vector.z + scale.vector.z;
@@ -1113,7 +1030,7 @@ void x2_uwamonoTriggerRecord(int index) {
         x2_Vibration_Set_Strong(255, 32, 30);
     }
     if ((unsigned int)record->type < 4) {
-        x2_uwamonoTriggerTypeFlag = ((unsigned char *)&record->type)[0] & 1;
+        x2_uwamonoTriggerTypeFlag[0] = (unsigned char)(record->type & 1);
         switch (record->type) {
         case 0: x2_uwamonoAddPoint(&record->position, 300, 3.0f); break;
         case 1: x2_uwamonoAddPoint(&record->position, 300, 3.0f); break;
@@ -1124,46 +1041,27 @@ void x2_uwamonoTriggerRecord(int index) {
 
     if (record->itemLink != -1) {
         farPartner = x2_uwamonoRecords[record->itemLink].type >= 12;
-        partnerPosOff = record->itemLink * sizeof(UwamonoRecord) + 16;
-        partnerPos = (long long *)((char *)x2_uwamonoRecords + partnerPosOff);
-        partnerPos[0] = ((DoublewordVector4 *)&record->position)->words[0];
-        partnerPos[1] = ((DoublewordVector4 *)&record->position)->words[1];
-        partnerYOff = record->itemLink * sizeof(UwamonoRecord) + 20;
-        partnerY = (float *)((char *)x2_uwamonoRecords + partnerYOff);
-        *partnerY += (farPartner == 1) ? 0.5f : 0.0f;
+        partner = &x2_uwamonoRecords[record->itemLink];
+        partner->position = record->position;
+        partner->position.y += (farPartner == 1) ? 0.5f : 0.0f;
         unit.vector.x = unit.vector.y = unit.vector.z = unit.vector.w = 1.0f;
-        partnerBase = x2_uwamonoRecords;
-        partnerOff = record->itemLink * sizeof(UwamonoRecord);
-        *(float *)(partnerOff + ((partnerOff & 0xFE) >> 8) + (int)partnerBase + 80) =
-            *(float *)(partnerOff + ((partnerOff & 0xFC) >> 8) + (int)partnerBase + 84) =
-                *(float *)(partnerOff + (int)partnerBase + 88) = 0.0f;
+        partner->scale.x = partner->scale.y = partner->scale.z = 0.0f;
         x2_uwamonoRecords[record->itemLink].scale.w = 1.0f;
         x2_uwamonoStartScale(record->itemLink, &unit, (farPartner == 1) ? 20 : 0);
-        partnerScaleOff = record->itemLink * sizeof(UwamonoRecord) + 52;
-        partnerScale = (float *)((char *)x2_uwamonoRecords + partnerScaleOff);
-        *partnerScale = (farPartner == 1) ? x2_uwamonoFarPartnerScale : 0.0f;
+        /* The fall speed of the item that jumps out. */
+        x2_uwamonoRecords[record->itemLink].velocity.y = (farPartner == 1) ? x2_uwamonoFarPartnerScale : 0.0f;
         x2_uwamonoRecords[record->itemLink].flags |= 2;
         x2_uwamonoRecords[record->itemLink].flags &= ~0x02000000;
     }
 
     if (record->enemyLink != -1) {
         other = &x2_uwamonoRecords[record->enemyLink];
-        secondPosOff = record->enemyLink * sizeof(UwamonoRecord) + 16;
-        secondPos = (long long *)((char *)x2_uwamonoRecords + secondPosOff);
-        secondPos[0] = ((DoublewordVector4 *)&record->position)->words[0];
-        secondPos[1] = ((DoublewordVector4 *)&record->position)->words[1];
+        other->position = record->position;
         actor = other->body.actor;
-        ((DoublewordVector4 *)&actor->position)->words[0] = secondPos[0];
-        ((DoublewordVector4 *)&actor->position)->words[1] = secondPos[1];
+        actor->position = other->position;
         unit.vector.x = unit.vector.y = unit.vector.z = unit.vector.w = 1.0f;
-        secondYOff = record->enemyLink * sizeof(UwamonoRecord) + 20;
-        secondY = (float *)((char *)x2_uwamonoRecords + secondYOff);
-        *secondY += 0.0f;
-        secondBase = x2_uwamonoRecords;
-        secondOff = record->enemyLink * sizeof(UwamonoRecord);
-        *(float *)(secondOff + ((secondOff & 0xFE) >> 8) + (int)secondBase + 80) =
-            *(float *)(secondOff + ((secondOff & 0xFC) >> 8) + (int)secondBase + 84) =
-                *(float *)(secondOff + (int)secondBase + 88) = 0.0f;
+        other->position.y += 0.0f;
+        other->scale.x = other->scale.y = other->scale.z = 0.0f;
         x2_uwamonoRecords[record->enemyLink].scale.w = 1.0f;
         x2_uwamonoStartScale(record->enemyLink, &unit, 20);
         x2_uwamonoRecords[record->enemyLink].velocity.y = x2_uwamonoTriggerLinkScale;
@@ -1207,15 +1105,6 @@ void x2_uwamonoAddPoint(Vector4 *position, int key, float value) {
     }
 }
 
-/* The point scan reads the first state of a record's motion block (+0x334) through this view: the stun time at +0x60 as
- * a signed short (UwamonoState declares it unsigned for the enemy code) and the action at +0x0C as a signed byte. */
-typedef struct UwamonoMotionScan {
-    unsigned char unmodeled_00[0x0C];
-    signed char action;
-    unsigned char unmodeled_0d[0x60 - 0x0D];
-    short hold;
-} UwamonoMotionScan;
-
 void x2_uwamonoUpdatePoints(void) {
     int pointIndex;
     int recordIndex;
@@ -1228,14 +1117,14 @@ void x2_uwamonoUpdatePoints(void) {
             continue;
         }
         for (recordIndex = 0; recordIndex < UWAMONO_RECORD_COUNT; recordIndex++) {
-            UwamonoMotionScan *motion;
+            UwamonoState *motion;
             record = &x2_uwamonoRecords[recordIndex];
-            motion = (UwamonoMotionScan *)record->body.motions;
+            motion = record->body.motions;
 
             if (record->kind != MAP_KIND_ACTOR) {
                 continue;
             }
-            if (motion->hold != 0) {
+            if (motion->stunTime != 0) {
                 continue;
             }
             if (point->value < x2_Get_Distance3D(&point->position, &record->position)) {

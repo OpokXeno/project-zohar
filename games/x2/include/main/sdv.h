@@ -32,7 +32,7 @@ typedef struct SdvScheduleChannel {
 
 /* A camera schedule (sefEffectRecords + 0xA1C): the selected camera and four key tracks. */
 typedef struct SdvCameraSchedule {
-    int camera; /* +0x00 the selected camera's script address, 0 when none */
+    void *camera; /* +0x00 the selected camera's script address, 0 when none */
     unsigned char unmodeled_04[3];
     unsigned char animation;        /* +0x07 cleared on selection (X1's SdvCameraChoice.animation); no reader yet */
     SdvScheduleChannel channels[4]; /* +0x08 */
@@ -47,7 +47,7 @@ typedef struct SdvSefRequest {
     union {
         struct XenoActor *actor;
     } target;
-    int params[6]; /* +0x04 */
+    void *params[6]; /* +0x04: the other request words (pointers, as the record's owner block holds them) */
 } SdvSefRequest;
 
 /* One 12-byte entry of an effect's image list. */
@@ -93,7 +93,7 @@ void x2_tiWindResetSlots(void);
 void x2_tiWindReleaseSlots(int key, int subkey);
 void x2_tiWindUpdateKeyframes(SdvSequence *sequence, int key, unsigned short subkey);
 
-int x2_sdvSelectCamera(SdvCameraSchedule *schedule, int base, unsigned short *table);
+int x2_sdvSelectCamera(SdvCameraSchedule *schedule, const void *base, unsigned short *table);
 int x2_sdvScheduleCamera(SdvCameraSchedule *schedule, int frame);
 void x2_sdvExecEffectSeq(SdvSequence *sequence, int effectId);
 void x2_sdvExecShadowSeq(SdvSequence *sequence);
@@ -101,7 +101,7 @@ void x2_sdvExecShadowSeq(SdvSequence *sequence);
 void x2_sdvResetSpecialWork(void);
 void x2_sdvClearSpecialWork(void);
 void x2_sdvFreeSpecialSlots(SdvSpecial *special);
-void x2_sdvExecSpecial(SdvSpecial *special, int base);
+void x2_sdvExecSpecial(SdvSpecial *special, const void *base);
 void x2_sdvDrawSpecial(SdvSpecial *special);
 
 void x2_sefResetResourceTable(void);

@@ -8,9 +8,10 @@
 #include "main/m_se_obj.h"
 #include "quadword.h"
 #include "ov01/m_gs.h"
+#include "ov01/m_ef_draw.h"
 
-/* Two RGBAQ/XYZ2 pairs per loop: a register list of its own (the value equals the header's MEF_GS_STRIP_REGS). */
-#define MEF_GS_RGBAQ_XYZ2_PAIR_REGS 0x5151
+#include <stddef.h>
+
 /* Samples per wave: the rows of the sine, blend, trail and history tables. */
 #define MEF_WAVE_SAMPLE_COUNT 26
 /* Tick count at which MEfAdvanceHistoryTrail ends the wave (it adds 2 per frame). */
@@ -21,112 +22,62 @@
 /* Bits 4 and 5 of a history entry: when either is set the wave uses the first colour. */
 #define MEF_WAVE_HISTORY_FLAG_MASK 0x30
 
-/* Writes a GIF tag for regCount registers and returns its first data qword. */
-static inline MEfGsQword *OpenTag(MGsPacket *packet, int pre, int prim, int regCount, u64 registers) {
-    MEfGsQword *qword = packet->current;
-
-    qword->gif.tag = MEF_GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)regCount << 60);
-    qword->gif.registers = registers;
-    packet->regCount = regCount;
-    return qword + 1;
-}
-
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
-}
-
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
-
-    if (nloop > 0) {
-        size = packet->regCount * nloop + 1;
-        packet->current->nloop |= nloop;
-        packet->current += size;
-        packet->count += size;
-    }
-}
-
-extern const MEfGsQword x2_mefWaveColors[5]; /* colour quadwords */
+extern const MEfGsColor x2_mefWaveColors[5]; /* RGBAQ colours of the strips and lines */
 extern const AlignedVector4
     x2_mefWaveTopOffsets[MEF_WAVE_RING_COUNT]; /* per-ring offset added to the top vertex (point0) */
 extern const AlignedVector4
     x2_mefWaveBottomOffsets[MEF_WAVE_RING_COUNT]; /* per-ring offset added to the bottom vertex (point1) */
 
-#define QuadwordCopyT0Dst(destination, source)                                                                         \
-    __asm__ __volatile__("lq $8, 0(%3)\n"                                                                              \
-                         "sq $8, 0(%2)\n"                                                                              \
-                         : "=m"(*(destination)), "=m"((destination)->w)                                                \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8", "memory")
-
-#define QuadwordCopyT0Dst3(destination, source)                                                                        \
-    __asm__ __volatile__("lq $8, 0(%4)\n"                                                                              \
-                         "sq $8, 0(%3)\n"                                                                              \
-                         : "=m"(*(destination)), "=m"((destination)->w), "=m"((destination)->w)                        \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8", "memory")
-
-/* Copies a point into a matrix row and sets its w to 1 (lqc2, vmove, sqc2; as m_ef_sway.c). */
-#define Vu0MMathCopyPointDst(destination, source)                                                                      \
-    __asm__ __volatile__("lqc2 vf1, 0(%1)\n"                                                                           \
-                         "vmove.w vf1, vf0\n"                                                                          \
-                         "sqc2 vf1, %0\n"                                                                              \
-                         : "=m"(*(Vector4 *)(destination))                                                             \
-                         : "r"(source)                                                                                 \
-                         : "memory")
-
 /*
- * The wave block at object+0x20. The word at +0x54 is the frame counter; the
- * tick callback writes the first two entries of the history (+0x270: flags and
- * mode). The same bytes are the tick count (+0x54) and the 26-entry history
- * (+0x270) that MEfAdvanceHistoryTrail, the advance callback of this object, shifts.
+ * The wave block, from MSeObj.entry on. It starts with the fire request MSeFire copied in: the owner actor and part
+ * give the start vector (moved by the request's offset), the target actor and part the end vector. The tick
+ * callback writes the first two entries of the history (flags and mode); MEfAdvanceHistoryTrail, the advance
+ * callback, shifts the 26-entry history and counts the ticks in the frame counter.
  */
 typedef struct WaveBlock {
-    unsigned char unmodeled_00[0x04];
-    struct XenoActor *actor; /* +0x04: first argument of the start coordinate lookup */
-    u32 coordinate;          /* +0x08: second argument of the start coordinate lookup */
-    unsigned char unmodeled_0c[0x20 - 0x0c];
-    Vector4 startOffset;        /* +0x20: added to the start vector */
-    struct XenoActor *endActor; /* +0x30 */
-    u32 endCoordinate;          /* +0x34 */
-    unsigned char unmodeled_38[0x40 - 0x38];
-    MGsPacket gsState; /* +0x40: passed to MGsGPInit */
+    MSeFireEntry entry;
+    MGsPacket gsState; /* passed to MGsGPInit */
     union {
-        short frameCounter; /* +0x54: the frame counter of the wave */
-        u16 ticks;          /* +0x54: tick count of MEfAdvanceHistoryTrail */
+        short frameCounter; /* the frame counter of the wave */
+        u16 ticks;          /* tick count of MEfAdvanceHistoryTrail */
     };
-    unsigned char unmodeled_56[0x60 - 0x56];
-    Vector4 startVector; /* +0x60: first endpoint of the blend */
-    Vector4 endVector;   /* +0x70: second endpoint of the blend */
-    float sampleScale;   /* +0x80: multiplies the sine samples */
-    unsigned char unmodeled_84[0x90 - 0x84];
-    Matrix4 matrix;                                /* +0x90: rotation matrix */
-    Vector4 blendedSamples[MEF_WAVE_SAMPLE_COUNT]; /* +0xd0: one blended vector per sample */
+    _Alignas(16) Vector4 startVector; /* first endpoint of the blend */
+    Vector4 endVector;                /* second endpoint of the blend */
+    float sampleScale;                /* multiplies the sine samples */
+    _Alignas(16) Matrix4 matrix;      /* rotation matrix */
+    Vector4 blendedSamples[MEF_WAVE_SAMPLE_COUNT]; /* one blended vector per sample */
     union {
         struct {
-            unsigned short flags; /* +0x270 */
-            short mode;           /* +0x272 */
+            unsigned short flags;
+            short mode;
         };
-        u16 history[MEF_WAVE_SAMPLE_COUNT]; /* +0x270: shifted by MEfAdvanceHistoryTrail */
+        u16 history[MEF_WAVE_SAMPLE_COUNT]; /* shifted by MEfAdvanceHistoryTrail */
     };
-    unsigned char unmodeled_2a4[0x2b0 - 0x2a4];
-    Vector4 sineSamples[MEF_WAVE_SAMPLE_COUNT]; /* +0x2b0: one vector per sample */
-    Vector4 trailPoints[MEF_WAVE_SAMPLE_COUNT]; /* +0x450 */
-    Vector4 trailAngles[MEF_WAVE_SAMPLE_COUNT]; /* +0x5f0: direction angles of the trail */
+    _Alignas(16) Vector4 sineSamples[MEF_WAVE_SAMPLE_COUNT]; /* one vector per sample */
+    Vector4 trailPoints[MEF_WAVE_SAMPLE_COUNT];
+    Vector4 trailAngles[MEF_WAVE_SAMPLE_COUNT]; /* direction angles of the trail */
 } WaveBlock;
 
+/* The MSe object (MSeObj, main/m_se_obj.h) as MEfCreateWaveEffect uses it: its callbacks are modeProc[0] (setMode),
+ * modeProc[2] (draw) and modeProc[3] (advance), and its block takes the place of MSeObj.entry and the bytes after
+ * it. The checks below keep the two layouts together. */
 typedef struct WaveHost {
-    unsigned char unmodeled_00[0x08];
-    void (*setMode)(struct WaveHost *); /* +0x08 */
-    unsigned char unmodeled_0c[0x10 - 0x0c];
-    void (*draw)(struct WaveHost *);    /* +0x10 */
-    void (*advance)(struct WaveHost *); /* +0x14 */
-    unsigned char unmodeled_18[0x20 - 0x18];
-    WaveBlock block; /* +0x20 */
+    unsigned short flags;
+    unsigned char unmodeled_02[2];
+    unsigned int imageMapper;
+    void (*setMode)(struct WaveHost *);
+    MSeObjCallback modeProc1;
+    void (*draw)(struct WaveHost *);
+    void (*advance)(struct WaveHost *);
+    unsigned char unmodeled_18[8];
+    WaveBlock block;
 } WaveHost;
+
+_Static_assert(offsetof(WaveHost, setMode) == offsetof(MSeObj, modeProc[0]), "wave setMode is modeProc[0]");
+_Static_assert(offsetof(WaveHost, draw) == offsetof(MSeObj, modeProc[2]), "wave draw is modeProc[2]");
+_Static_assert(offsetof(WaveHost, advance) == offsetof(MSeObj, modeProc[3]), "wave advance is modeProc[3]");
+_Static_assert(offsetof(WaveHost, block) == offsetof(MSeObj, entry), "the wave block starts at the entry");
+_Static_assert(sizeof(WaveHost) <= sizeof(MSeObj), "the wave object fits an MSe object");
 
 void x2_MEfBlendSineSamples(WaveBlock *block);
 void x2_MEfBuildSineSamples(WaveBlock *block);
@@ -143,9 +94,9 @@ int x2_MEfCreateWaveEffect(WaveHost *host) {
     block = &host->block;
     startPoint = &block->startVector;
     block->frameCounter = 0;
-    x2_MEfGetActorCoord(&block->startVector, block->actor, block->coordinate);
-    Vu0SefAddVectorXYZ(startPoint, startPoint, &block->startOffset);
-    x2_MEfGetActorCoord(&block->endVector, block->endActor, block->endCoordinate);
+    x2_MEfGetActorCoord(&block->startVector, block->entry.owner, block->entry.ownerPart);
+    Vu0SefAddVectorXYZ(startPoint, startPoint, &block->entry.offset);
+    x2_MEfGetActorCoord(&block->endVector, block->entry.target, block->entry.targetPart);
     memset(block->blendedSamples, 0, sizeof(block->blendedSamples));
     memset(&block->flags, 0, sizeof(block->history));
     memset(block->sineSamples, 0, sizeof(block->sineSamples));
@@ -172,7 +123,6 @@ void x2_MEfBlendSineSamples(WaveBlock *block) {
     Vector4 *blended;
     Vector4 *start;
     Vector4 *end;
-    float stored;
     float raised;
 
     sample = 0;
@@ -180,18 +130,9 @@ void x2_MEfBlendSineSamples(WaveBlock *block) {
     end = &block->endVector;
     for (; sample < MEF_WAVE_SAMPLE_COUNT; sample++) {
         angle = (float)sample / 25.0f * 3.1415927f + 4.712389f;
-        __asm__ __volatile__("mfc1 $8, %1\n\t"
-                             "qmtc2 $8, vf4\n\t"
-                             "vcallms 0x20\n\t"
-                             "qmfc2.i $8, vf1\n\t"
-                             "mtc1 $8, %0"
-                             : "=f"(sine)
-                             : "f"(angle)
-                             : "$8");
+        Vu0Sin(sine, angle);
         raised = sine + 1.0f;
         blended = &block->blendedSamples[sample];
-        /* stored is a dummy memory output: it makes the asm store sine to memory. */
-        __asm__("swc1 %1, %0" : "=m"(stored) : "f"(sine));
         x2_MMathVectorInterpolation(blended, start, end, raised * 0.5f);
     }
 }
@@ -209,16 +150,9 @@ void x2_MEfBuildSineSamples(WaveBlock *block) {
     sampleX = sampleVector;
     for (; sample < MEF_WAVE_SAMPLE_COUNT; sample++) {
         angle = (float)sample / 25.0f * 3.1415927f;
-        __asm__ __volatile__("mfc1 $8, %1\n\t"
-                             "qmtc2 $8, vf4\n\t"
-                             "vcallms 0x20\n\t"
-                             "qmfc2.i $8, vf1\n\t"
-                             "mtc1 $8, %0"
-                             : "=f"(sine)
-                             : "f"(angle)
-                             : "$8");
+        Vu0Sin(sine, angle);
         scaledSine = sine * block->sampleScale;
-        __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(sampleVector), "m"(sine) : "memory");
+        Vu0SetOrigin(sampleVector);
         sampleX->x = scaledSine + 0.1f;
         sampleVector++;
         sampleX++;
@@ -246,6 +180,45 @@ void x2_MEfSetWaveMode(WaveHost *host) {
     }
 }
 
+/* The drawing of the wave (m_ef_draw.h). The draw has no open of its own: a strip begins with its first sample,
+ * after the state or the end of the strip before, and its kind is that of its samples. */
+static MEfDraw mefWaveDraw;
+
+/* The state of the wave: depth test greater or equal, no alpha test, no depth write, additive blending by the source
+ * alpha ((Cs - 0) * As + Cd), the original's TEST_1, ZBUF_1 and ALPHA_1 values. */
+static void waveEmitState(void) {
+    mefDrawSetup(&mefWaveDraw, MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
+}
+
+/* One sample of a ring strip (a Gouraud-shaded, blended triangle strip, the original's MEF_GS_STRIP_PRIM): the top
+ * vertex in topColor and the bottom one in bottomColor, the points MMathRotTransPersClip projected. A vertex with
+ * MEF_GS_XYZ_ADC in word 3 (the two after a clipped one) closes no triangle. */
+static void waveEmitRingSample(const MEfGsColor *topColor, const MEfGsVertex *top, const MEfGsColor *bottomColor,
+                               const MEfGsVertex *bottom) {
+    if (mefWaveDraw.count == 0) {
+        mefDrawOpen(&mefWaveDraw, X2_DRAW_TRIANGLE_STRIP, 1);
+    }
+    mefDrawAdd(&mefWaveDraw, top, topColor->rgba);
+    mefDrawAdd(&mefWaveDraw, bottom, bottomColor->rgba);
+}
+
+/* One sample of a centre line (a Gouraud-shaded, blended line strip, the original's PRIM 0x4A): the vertex in color.
+ * A vertex with MEF_GS_XYZ_ADC in word 3 (the one after a clipped one) closes no segment. */
+static void waveEmitLineSample(const MEfGsColor *color, const MEfGsVertex *vertex) {
+    if (mefWaveDraw.count == 0) {
+        mefDrawOpen(&mefWaveDraw, X2_DRAW_LINE_STRIP, 1);
+    }
+    mefDrawAdd(&mefWaveDraw, vertex, color->rgba);
+}
+
+/* The end of a strip or line of sampleCount samples: draws it (one without sample draws nothing). */
+static void waveEmitStripEnd(int sampleCount) {
+    (void)sampleCount;
+    if (mefWaveDraw.count != 0) {
+        mefDrawClose(&mefWaveDraw);
+    }
+}
+
 void x2_MEfDrawWaveEffect(WaveHost *host) {
     WaveBlock *block;
     MGsPacket *packet;
@@ -254,8 +227,6 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
     Vector4 point1;
     MEfGsVertex top;
     MEfGsVertex bottom;
-    MEfGsQword *header;
-    MEfGsQword *qword;
     struct XglCamera *camera;
     Matrix4 *view;
     int skip = 0; /* initialised here and again before each strip */
@@ -266,7 +237,8 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
     int pass;
     int ring;
     float angle;
-    Quadword color;
+    const MEfGsColor *topColor;
+    const MEfGsColor *bottomColor;
 
     block = &host->block;
     packet = &host->block.gsState;
@@ -274,22 +246,14 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
     view = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
 
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    qword = header + 1;
-    SetRegister(qword, MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(&block->gsState, 3);
+    waveEmitState();
 
     for (pass = 0; pass < MEF_WAVE_PASS_COUNT; pass++) {
         angle = (float)pass * 0.46542114f + -0.52359879f;
         x2_MMathRotateMatrixZ(&matrix, &block->matrix, angle);
 
         for (sample = 0; sample < MEF_WAVE_SAMPLE_COUNT; sample++) {
-            Vu0MMathCopyPointDst(matrix[3], &block->blendedSamples[sample]);
+            Vu0MMathCopyPoint(matrix[3], &block->blendedSamples[sample]);
             x2_MMathApplyMatrix(&block->trailPoints[sample], &matrix, &block->sineSamples[sample]);
         }
         for (sample = 0; sample < MEF_WAVE_SAMPLE_COUNT - 1; sample++) {
@@ -298,7 +262,6 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
         QuadwordCopyT0(&block->trailAngles[25], &block->trailAngles[24]);
 
         for (ring = 0; ring < MEF_WAVE_RING_COUNT; ring++) {
-            qword = OpenTag(&block->gsState, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_RGBAQ_XYZ2_PAIR_REGS);
             loopCount = 0;
             skip = 0;
             for (sample = 0; sample < MEF_WAVE_SAMPLE_COUNT; sample++) {
@@ -307,11 +270,11 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
                 }
                 historyFlags = block->history[sample] & MEF_WAVE_HISTORY_FLAG_MASK;
                 if (historyFlags != 0) {
-                    QuadwordCopyT0Dst(&point0, &block->trailPoints[sample]);
-                    QuadwordCopyT0Dst(&point1, &block->trailPoints[sample]);
+                    QuadwordCopy(&point0, &block->trailPoints[sample]);
+                    QuadwordCopy(&point1, &block->trailPoints[sample]);
                 } else {
                     x2_MMathRotateMatrixYXZ(&matrix, 0, &block->trailAngles[sample]);
-                    Vu0MMathCopyPointDst(matrix[3], &block->trailPoints[sample]);
+                    Vu0MMathCopyPoint(matrix[3], &block->trailPoints[sample]);
                     x2_MMathApplyMatrix(&point0, &matrix, &x2_mefWaveTopOffsets[ring]);
                     x2_MMathApplyMatrix(&point1, &matrix, &x2_mefWaveBottomOffsets[ring]);
                 }
@@ -332,22 +295,19 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
                 }
 
                 if (historyFlags != 0) {
-                    qword[0].whole = x2_mefWaveColors[0].whole;
+                    topColor = &x2_mefWaveColors[0];
                 } else {
-                    qword[0].whole = x2_mefWaveColors[1].whole;
+                    topColor = &x2_mefWaveColors[1];
                 }
-                qword[1].whole = top.whole;
                 if (historyFlags != 0) {
-                    color = x2_mefWaveColors[0].whole;
+                    bottomColor = &x2_mefWaveColors[0];
                 } else {
-                    color = x2_mefWaveColors[2].whole;
+                    bottomColor = &x2_mefWaveColors[2];
                 }
-                qword[2].whole = color;
-                qword[3].whole = bottom.whole;
+                waveEmitRingSample(topColor, &top, bottomColor, &bottom);
                 loopCount++;
-                qword += 4;
             }
-            CloseTag(&block->gsState, loopCount);
+            waveEmitStripEnd(loopCount);
         }
         if (pass % 2 == 1) {
             x2_MGsGPTerm(&block->gsState);
@@ -358,11 +318,10 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
         angle = (float)pass * 0.46542114f + -0.52359879f;
         x2_MMathRotateMatrixZ(&matrix, &block->matrix, angle);
         for (sample = 0; sample < MEF_WAVE_SAMPLE_COUNT; sample++) {
-            Vu0MMathCopyPointDst(matrix[3], &block->blendedSamples[sample]);
+            Vu0MMathCopyPoint(matrix[3], &block->blendedSamples[sample]);
             x2_MMathApplyMatrix(&block->trailPoints[sample], &matrix, &block->sineSamples[sample]);
         }
 
-        qword = OpenTag(&block->gsState, 1, 0x4A, 2, MEF_GS_RGBAQ_XYZ2_REGS);
         loopCount = 0;
         skip = 0;
         for (sample = 0; sample < MEF_WAVE_SAMPLE_COUNT; sample++) {
@@ -370,7 +329,7 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
                 continue;
             }
             historyFlags = block->history[sample] & MEF_WAVE_HISTORY_FLAG_MASK;
-            QuadwordCopyT0Dst3(&point0, &block->trailPoints[sample]);
+            QuadwordCopy(&point0, &block->trailPoints[sample]);
             clipped = x2_MMathRotTransPersClip(&top.vector, camera, view, &point0);
             loopCount++;
             if (clipped != 0) {
@@ -380,14 +339,13 @@ void x2_MEfDrawWaveEffect(WaveHost *host) {
                 top.words[3] = MEF_GS_XYZ_ADC;
             }
             if (historyFlags != 0) {
-                qword[0].whole = x2_mefWaveColors[3].whole;
+                topColor = &x2_mefWaveColors[3];
             } else {
-                qword[0].whole = x2_mefWaveColors[4].whole;
+                topColor = &x2_mefWaveColors[4];
             }
-            qword[1].whole = top.whole;
-            qword += 2;
+            waveEmitLineSample(topColor, &top);
         }
-        CloseTag(&block->gsState, loopCount);
+        waveEmitStripEnd(loopCount);
     }
     x2_MGsGPTerm(&block->gsState);
 }
@@ -415,10 +373,10 @@ void x2_MEfAdvanceHistoryTrail(WaveHost *host) {
     }
 }
 
-/* Wave tables: the five colour quadwords, then the per-ring offsets of the top and bottom vertices. */
-const MEfGsQword x2_mefWaveColors[5] = {
-    0x000000ff000000000000000000000000, 0x000000ff000000180000004200000050, 0x000000ff000000000000000000000004,
-    0x000000ff000000000000000000000000, 0x000000ff000000280000007000000080,
+/* Wave tables: the five RGBAQ colours (R, G, B, A), then the per-ring offsets of the top and bottom vertices. */
+const MEfGsColor x2_mefWaveColors[5] = {
+    {{0x00, 0x00, 0x00, 0xff}}, {{0x50, 0x42, 0x18, 0xff}}, {{0x04, 0x00, 0x00, 0xff}},
+    {{0x00, 0x00, 0x00, 0xff}}, {{0x80, 0x70, 0x28, 0xff}},
 };
 
 const AlignedVector4 x2_mefWaveTopOffsets[MEF_WAVE_RING_COUNT] = {

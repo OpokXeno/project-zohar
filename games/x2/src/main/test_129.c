@@ -23,10 +23,12 @@ float x2_tiWaterTwoPi = 6.28318548f;
 
 extern const char x2_testLoadFileDataAssertText[];
 extern const char x2_testLoadFileSourceName[];
-extern int x2_testMenuFontPrefix;
 void testCfEventToolRun(void);
+/* m_math.c: the font mode tag text the menu sets as the debug font prefix. */
+extern const int x2_fontModeTagText[];
 
-int x2_testMenuFontPrefix = 0x0068C728;
+/* The original holds the address of fontModeTagText here. */
+const char *x2_testMenuFontPrefix = (const char *)x2_fontModeTagText;
 int x2_testMenuUnusedWord0 = 0;
 int x2_testMenuUnusedWord1 = 0;
 
@@ -107,24 +109,23 @@ void x2_testMenuRun(void) {
 }
 
 /*
- * Reads the debug file name into the next 16-byte aligned block of the test heap
- * cursor (*bufferCursor) and returns its address, or 0 for an empty file.
+ * Reads the debug file name at the test heap cursor (*bufferCursor), moves the cursor past it to the next 16-byte
+ * boundary and returns its address, or 0 for an empty file.
  * The NULL check is the assert on pData at ../test.euc.c line 95.
  */
-int x2_testLoadFile(int *bufferCursor, const char *name) {
-    int buffer;
+void *x2_testLoadFile(unsigned char **bufferCursor, const char *name) {
+    unsigned char *buffer;
     int size;
 
     buffer = 0;
     size = x2_xglDebFileSize(name);
     if (size > 0) {
         buffer = *bufferCursor;
-        *bufferCursor = (buffer + size + 0xF) & ~0xF;
+        *bufferCursor = (unsigned char *)(((uintptr_t)buffer + size + 0xF) & ~(uintptr_t)0xF);
         if (buffer == 0) {
             x2_assertFailed(x2_testLoadFileDataAssertText, x2_testLoadFileSourceName, 95);
         }
-        /* The test heap keeps its cursor as an address word. */
-        x2_xglDebFileRead(name, (void *)buffer);
+        x2_xglDebFileRead(name, buffer);
     }
     return buffer;
 }
@@ -160,19 +161,19 @@ void x2_sjisToEuc(unsigned char *first, unsigned char *second) {
 }
 
 /* Bump pointer of the test heap. */
-static int testHeapCursor;
+static unsigned char *testHeapCursor;
 
 /* Sets the test heap cursor. */
-void x2_testHeapSetCursor(int newCursor) {
+void x2_testHeapSetCursor(unsigned char *newCursor) {
     testHeapCursor = newCursor;
 }
 
 /* Bump allocation: returns the next 16-byte aligned address and moves the cursor past size bytes. */
-int x2_testHeapAlloc(int size) {
-    int buffer;
-    int cursorAfter;
+void *x2_testHeapAlloc(int size) {
+    unsigned char *buffer;
+    unsigned char *cursorAfter;
 
-    buffer = (testHeapCursor + 0xF) & ~0xF;
+    buffer = (unsigned char *)(((uintptr_t)testHeapCursor + 0xF) & ~(uintptr_t)0xF);
     cursorAfter = buffer + size;
     testHeapCursor = cursorAfter;
     return buffer;
@@ -231,12 +232,19 @@ float *x2_tiWaterDebugValues[14] = {
     0,
 };
 
-unsigned int x2_tiWaterStateTemplate[60] = {
-    0,        0,     0,           0x5100000Eu, 32769, 0xD08B4000u, 0x31EEEEEEu, 0xEE535u, 0x31000000u, 1,    78,  0,
-    0x71001u, 0,     71,          0,           0,     0,           20,          0,        1,           0,    74,  0,
-    0,        0,     76,          0,           0,     0,           6,           0,        128,         128,  128, 0,
-    0,        0,     0,           0,           32760, 29175,       0xFFFFFFFFu, 0,        8192,        7168, 0,   0,
-    36856,    32759, 0xFFFFFFFFu, 0,           0,     0,           63,          0,        0,           0,    74,  0};
+/* The water state template (tiWaterSendStateTemplate): 15 quadwords of a VIF DIRECT packet as doublewords, the
+ * VIF codes, the GIF tag and the A+D register pairs. The original's data holds it as 60 32-bit words; each
+ * doubleword here is two of them, the first in the low half. */
+u64 x2_tiWaterStateTemplate[TI_WATER_STATE_TEMPLATE_DOUBLEWORDS] = {
+    0x0000000000000000ull, 0x5100000E00000000ull, 0xD08B400000008001ull, 0x000EE53531EEEEEEull,
+    0x0000000131000000ull, 0x000000000000004Eull, 0x0000000000071001ull, 0x0000000000000047ull,
+    0x0000000000000000ull, 0x0000000000000014ull, 0x0000000000000001ull, 0x000000000000004Aull,
+    0x0000000000000000ull, 0x000000000000004Cull, 0x0000000000000000ull, 0x0000000000000006ull,
+    0x0000008000000080ull, 0x0000000000000080ull, 0x0000000000000000ull, 0x0000000000000000ull,
+    0x000071F700007FF8ull, 0x00000000FFFFFFFFull, 0x00001C0000002000ull, 0x0000000000000000ull,
+    0x00007FF700008FF8ull, 0x00000000FFFFFFFFull, 0x0000000000000000ull, 0x000000000000003Full,
+    0x0000000000000000ull, 0x000000000000004Aull
+};
 unsigned int x2_tiWaterPerVertexDirection[2] = {0};
 unsigned int x2_tiWaterSurfaceGridHeader[4] = {32768, 0x300E4000u, 1298, 0};
 unsigned int x2_tiWaterDepthGridHeader[4] = {32768, 0x302E4000u, 1298, 0};

@@ -7,6 +7,7 @@
 #include "ov01/m_gs.h"
 #include "main/m_se_obj.h"
 #include "main/sm_initilize.h"
+#include "ov01/m_ef_draw.h"
 
 /* Samples of one history effect: one history entry, one path sample and one direction each. */
 #define MEF_HISTORY_SAMPLES 19
@@ -30,71 +31,51 @@
 /*
  * Fire type 13: a ribbon spiral that follows the actor history.
  *
- * Partial view of the pooled effect object that the callbacks of this TU
- * receive. Its three per-frame callbacks sit in the prefix (+0x08, +0x10 and
- * +0x14, stored by the creator MEfCreateActorHistory). The work record starts at +0x20.
- * The step count at +0x74 and the 19-entry history at +0xE0 of the object are
- * touched in this TU; history entry 0 is the status word.
+ * The work record is the block of the effect object (MSeObj.entry on): the request MSeFire copied in (its link is
+ * the first actor and linkPart its coordinate, offset the translation applied by MMathTranslateMatrix, target the
+ * end actor and targetPart its coordinate), then the history state. History entry 0 is the status word.
  */
-
-/* A quadword of the history ribbon's vertices: the header's MEfGsQword has no xyz or vector member. */
-typedef union HistoryQword {
-    Quadword whole;
-    unsigned short nloop; /* low halfword of a GIF tag: NLOOP and EOP */
-    struct {
-        u64 tag;
-        u64 registers;
-    } gif;
-    struct {
-        u64 data;
-        unsigned char address;
-    } ad;
-    struct {
-        int x, y, z, adc;
-    } xyz;
-    Vector4 vector;
-} HistoryQword;
-
 typedef struct MEfHistoryWork MEfHistoryWork;
 
 struct MEfHistoryWork {
-    unsigned char unmodeled_00[0x0C];
-    struct XenoActor *actor; /* +0x0C: first actor of MSeGetActorMatrix */
-    u32 coordinate;          /* +0x10: its coordinate argument */
-    unsigned char unmodeled_14[0x20 - 0x14];
-    Vector4 translation;        /* +0x20: translation applied by MMathTranslateMatrix */
-    struct XenoActor *endActor; /* +0x30: actor of MEfGetActorCoord */
-    u32 endCoordinate;          /* +0x34: its coordinate argument */
-    unsigned char unmodeled_38[0x40 - 0x38];
-    MGsPacket gsPacket;       /* +0x40: GS packet cleared by MGsGPInit */
-    unsigned short stepCount; /* +0x54 of the work (+0x74 of the object): frames since creation */
-    unsigned char unmodeled_56[0x60 - 0x56];
-    Vector4 actorPosition;              /* +0x60: row 3 of the actor matrix (w = 1), copied by the creator */
-    Vector4 actorCoord;                 /* +0x70: MEfGetActorCoord output */
-    Matrix4 actorMatrix;                /* +0x80: MSeGetActorMatrix output */
-    short history[MEF_HISTORY_SAMPLES]; /* +0xC0 of the work (+0xE0 of the object): entry 0 is the status word */
-    unsigned char unmodeled_E6[0xF0 - 0xE6];
-    Vector4 pathSamples[MEF_HISTORY_SAMPLES];    /* +0xF0: the path samples (MEfBuildPathSamples) */
-    Vector4 pathDirections[MEF_HISTORY_SAMPLES]; /* +0x220: the 18 directions, then a copy of the last */
+    MSeFireEntry entry;
+    MGsPacket gsPacket;       /* GS packet cleared by MGsGPInit */
+    unsigned short stepCount; /* frames since creation */
+    Vector4 actorPosition;    /* row 3 of the actor matrix (w = 1), copied by the creator */
+    Vector4 actorCoord;       /* MEfGetActorCoord output */
+    Matrix4 actorMatrix;      /* MSeGetActorMatrix output */
+    short history[MEF_HISTORY_SAMPLES];          /* entry 0 is the status word */
+    Vector4 pathSamples[MEF_HISTORY_SAMPLES];    /* the path samples (MEfBuildPathSamples) */
+    Vector4 pathDirections[MEF_HISTORY_SAMPLES]; /* the 18 directions, then a copy of the last */
 };
 
+/* The effect object: the head of MSeObj (main/m_se_obj.h) with its mode callbacks, then the work record. */
 typedef struct MEfHistoryObject MEfHistoryObject;
 
 struct MEfHistoryObject {
-    unsigned char unmodeled_00[0x08];
-    void (*statusCallback)(MEfHistoryObject *object); /* +0x08: MEfUpdatePathStatus */
-    unsigned char unmodeled_0C[0x10 - 0x0C];
-    void (*frameCallback)(MEfHistoryObject *object);   /* +0x10: MEfDrawHistoryRings, the draw callback */
-    void (*advanceCallback)(MEfHistoryObject *object); /* +0x14: MEfAdvanceHistoryStep */
-    unsigned char unmodeled_18[0x20 - 0x18];
-    MEfHistoryWork work; /* +0x20 */
+    unsigned short flags; /* MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    unsigned int imageMapper;                          /* MSeObj.imageMapper */
+    void (*statusCallback)(MEfHistoryObject *object);  /* MSeObj.modeProc[0]: MEfUpdatePathStatus */
+    void (*modeProc1)(MEfHistoryObject *object);       /* MSeObj.modeProc[1], not set by this effect */
+    void (*frameCallback)(MEfHistoryObject *object);   /* MSeObj.modeProc[2]: MEfDrawHistoryRings, the draw */
+    void (*advanceCallback)(MEfHistoryObject *object); /* MSeObj.modeProc[3]: MEfAdvanceHistoryStep */
+    unsigned char unmodeled_18[8];
+    MEfHistoryWork work; /* MSeObj.entry */
 };
+
+_Static_assert(offsetof(MEfHistoryObject, statusCallback) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(MEfHistoryObject, work) == offsetof(MSeObj, entry), "the work starts at MSeObj.entry");
+_Static_assert(sizeof(MEfHistoryObject) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
 
 void x2_MEfAdvanceHistoryStep(MEfHistoryObject *object);
 void x2_MEfDrawHistoryRings(MEfHistoryObject *object);
 void x2_MEfUpdatePathStatus(MEfHistoryObject *object);
 void x2_MEfBuildHistoryCurve(MEfHistoryWork *work);
 void x2_MEfBuildPathSamples(MEfHistoryWork *work);
+
+/* The two ring vertex colours, defined at the end of this file. */
+extern const MEfGsColor x2_mefRingColors[2];
 
 /*
  * Effect creator: clears the work record, builds the actor matrix and its row 3
@@ -106,15 +87,10 @@ int x2_MEfCreateActorHistory(MEfHistoryObject *object) {
 
     work = &object->work;
     work->stepCount = 0;
-    x2_MSeGetActorMatrix(&work->actorMatrix, work->actor, work->coordinate);
-    x2_MMathTranslateMatrix(&work->actorMatrix, &work->actorMatrix, &work->translation);
-    __asm__ __volatile__("lqc2 vf1, 48(%1)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 0(%0)\n"
-                         :
-                         : "r"(&work->actorPosition), "r"(&work->actorMatrix)
-                         : "memory");
-    x2_MEfGetActorCoord(&work->actorCoord, work->endActor, work->endCoordinate);
+    x2_MSeGetActorMatrix(&work->actorMatrix, work->entry.link, work->entry.linkPart);
+    x2_MMathTranslateMatrix(&work->actorMatrix, &work->actorMatrix, &work->entry.offset);
+    Vu0MMathCopyPoint(&work->actorPosition, work->actorMatrix[3]);
+    x2_MEfGetActorCoord(&work->actorCoord, work->entry.target, work->entry.targetPart);
     memset(work->history, 0, sizeof(work->history));
     memset(work->pathSamples, 0, sizeof(work->pathSamples));
     memset(work->pathDirections, 0, sizeof(work->pathDirections));
@@ -147,16 +123,8 @@ void x2_MEfBuildHistoryCurve(MEfHistoryWork *work) {
     curve = &x2_mefPathCurve.curve;
     startPosition = &curve->points[0];
     x2_MEfHermitePathInit(curve, 4);
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)\n"
-                         : "=m"(*startPosition)
-                         : "r"(startPosition), "r"(&work->actorPosition)
-                         : "$8");
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)\n"
-                         : "=m"(curve->points[3])
-                         : "r"(&curve->points[3]), "r"(&work->actorCoord), "m"(curve->points[3])
-                         : "$8");
+    QuadwordCopy(startPosition, &work->actorPosition);
+    QuadwordCopy(&curve->points[3], &work->actorCoord);
     Vu0SetOrigin(&translation);
     midPosition = &curve->points[1];
     length = x2_MMathCalcDist(&work->actorPosition, &work->actorCoord);
@@ -167,12 +135,7 @@ void x2_MEfBuildHistoryCurve(MEfHistoryWork *work) {
     x2_MMathCalcAngle(&targetAngles, midPosition, endPosition);
     x2_MMathVectorInterpolation(&angles, &angles, &targetAngles, 0.5f);
     x2_MMathRotateMatrixYX(&rotation, 0, &angles);
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%1)\n"
-                         :
-                         : "r"(midPosition), "r"(rotation), "m"(*midPosition)
-                         : "memory");
+    Vu0MMathSetTranslation(rotation, midPosition);
     Vu0SetOrigin(&translation);
     length = x2_MMathCalcDist(midPosition, endPosition);
     translation.z = length * 0.5f;
@@ -207,11 +170,7 @@ void x2_MEfBuildPathSamples(MEfHistoryWork *work) {
         x2_MMathCalcHermiteKeyPrm(curve, segment);
         x2_MMathCalcHermiteKey(&sample, curve, segment, (1.0f / 6.0f) * step);
         store = samples + index;
-        __asm__ __volatile__("lq $8, 0(%5)\n"
-                             "sq $8, 0(%4)\n"
-                             : "=m"(store->w), "=m"(store->w), "=m"(store->w), "=m"(store->w)
-                             : "r"(store), "r"(&sample), "r"(store)
-                             : "$8");
+        QuadwordCopy(store, &sample);
     }
     for (index = 0; index < MEF_HISTORY_SAMPLES - 1; index++) {
         x2_MMathCalcAngle(&work->pathDirections[index], &work->pathSamples[index], &work->pathSamples[index + 1]);
@@ -245,50 +204,54 @@ void x2_MEfUpdatePathStatus(MEfHistoryObject *object) {
     }
 }
 
-/* Writes the GIF tag that opens the packet's next primitive and returns the first data quadword after it. */
-static inline MEfGsQword *OpenTag(MGsPacket *packet, int pre, int prim, int regCount, u64 registers) {
-    MEfGsQword *qword = packet->current;
+/* The drawing of the history rings (m_ef_draw.h). */
+static MEfDraw mefHistoryDraw;
 
-    qword->gif.tag = MEF_GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)regCount << 60);
-    qword->gif.registers = registers;
-    packet->regCount = regCount;
-    return qword + 1;
+/*
+ * The state of the rings: no alpha test, depth test greater or equal, no depth write, additive blending by the
+ * source alpha ((Cs - 0) * As + Cd), the original's TEST_1 0x5000C, ZBUF_1 0x131000000 and ALPHA_1 0x48.
+ */
+static void MEfHistoryEmitSetup(void) {
+    mefDrawSetup(&mefHistoryDraw, MEF_GS_TEST_1_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
 }
 
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
-}
-
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
-
-    size = packet->regCount * nloop + 1;
-    packet->current->nloop |= nloop;
-    packet->current += size;
-    packet->count += size;
+/* Opens the strip of one ring: a Gouraud-shaded, blended triangle strip without texture (the original's PRIM 0x4C). */
+static void MEfHistoryEmitStripOpen(void) {
+    mefDrawOpen(&mefHistoryDraw, X2_DRAW_TRIANGLE_STRIP, 1);
 }
 
 /*
- * Draw callback of the history effect. After the GS setup tag and its TEST, ZBUF and
- * ALPHA registers, it writes MEF_HISTORY_RINGS strips. Each strip runs over the path samples
+ * Adds the two vertices of a sample to the ring's strip: first in colour0 (mefRingColors[0]) and second in colour1
+ * (mefRingColors[1]), the points MMathRotTransPersClip projected. A vertex with MEF_GS_XYZ_ADC in its last word
+ * closes no triangle.
+ */
+static void MEfHistoryEmitStripPair(const MEfGsColor *colour0, const MEfGsVertex *first, const MEfGsColor *colour1,
+                                    const MEfGsVertex *second) {
+    mefDrawAdd(&mefHistoryDraw, first, colour0->rgba);
+    mefDrawAdd(&mefHistoryDraw, second, colour1->rgba);
+}
+
+/* Draws the ring's strip of pairCount pairs. The draw does not call it for a ring without pair: the next open
+ * starts a new strip, as the original's next tag overwrote the open one. */
+static void MEfHistoryEmitStripClose(int pairCount) {
+    (void)pairCount;
+    mefDrawClose(&mefHistoryDraw);
+}
+
+/*
+ * Draw callback of the history effect. After the GS state (TEST, ZBUF and ALPHA) it
+ * draws MEF_HISTORY_RINGS strips. Each strip runs over the path samples
  * whose history entry is set, two vertices per sample, and the ring angle grows per sample.
  * Clipped vertices get the ADC flag. MGsGPTerm ends the packet.
  */
 void x2_MEfDrawHistoryRings(MEfHistoryObject *object) {
-    /* The two ring vertex colours, defined (const) at the end of this file. */
-    extern MEfGsQword x2_mefRingColors[2];
     Matrix4 sampleMatrix;
     Vector4 transformed;
-    HistoryQword firstVertex;
-    HistoryQword secondVertex;
+    MEfGsVertex firstVertex;
+    MEfGsVertex secondVertex;
     Vector4 edgeOffset;
     MEfHistoryWork *work;
     MGsPacket *setupPacket;
-    MEfGsQword *setupHeader;
-    MEfGsQword *stripCursor;
     struct XglCamera *camera;
     Matrix4 *view;
     float angle;
@@ -307,23 +270,16 @@ void x2_MEfDrawHistoryRings(MEfHistoryObject *object) {
     view = &x2_MEfCamParams.viewMatrix;
     setupPacket = &object->work.gsPacket;
     x2_MGsGPInit(setupPacket, 0, 0);
-    setupHeader = setupPacket->current;
-    setupHeader[0].gif.tag = MEF_GS_SETUP_TAG;
-    setupHeader[0].gif.registers = MEF_GS_SETUP_REGS;
-    setupPacket->regCount = 1;
     work = &object->work;
-    SetRegister(&setupHeader[1], MEF_GS_TEST_1, MEF_GS_TEST_1_ZGEQUAL);
-    SetRegister(&setupHeader[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&setupHeader[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(setupPacket, 3);
+    MEfHistoryEmitSetup();
     origin = &edgeOffset;
-    __asm__ __volatile__("sqc2 $vf0,0(%2)\n\t" : "=m"(*origin), "=m"(origin->w) : "r"(origin) : "memory");
+    Vu0SetOrigin(origin);
     edgeOffset.x = 0.1f;
     for (ring = 0; ring < MEF_HISTORY_RINGS; ring++) {
         quadCount = 0;
         adcCountdown = 0;
         stripPacket = &work->gsPacket;
-        stripCursor = OpenTag(&work->gsPacket, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+        MEfHistoryEmitStripOpen();
         angle = ring * MEF_HISTORY_RING_ANGLE_STEP + (short)work->stepCount * MEF_HISTORY_SWEEP_STEP;
         for (sampleIndex = 0; sampleIndex < MEF_HISTORY_SAMPLES;) {
             if (work->history[sampleIndex] != 0) {
@@ -331,12 +287,7 @@ void x2_MEfDrawHistoryRings(MEfHistoryObject *object) {
                 position = &work->pathSamples[sampleIndex];
                 direction->z = angle;
                 x2_MMathRotateMatrixYXZ(&sampleMatrix, 0, direction);
-                __asm__ __volatile__("lqc2 $vf1,0(%0)\n\t"
-                                     "vmove.w $vf1w,$vf0w\n\t"
-                                     "sqc2 $vf1,48(%1)\n\t"
-                                     :
-                                     : "r"(position), "r"(&sampleMatrix)
-                                     : "memory");
+                Vu0MMathSetTranslation(sampleMatrix, position);
                 if ((work->history[sampleIndex] & 0x30) != 0 || sampleIndex == 0 ||
                     sampleIndex == MEF_HISTORY_SAMPLES - 1) {
                     width = 0.0f;
@@ -350,7 +301,7 @@ void x2_MEfDrawHistoryRings(MEfHistoryObject *object) {
                     adcCountdown = 2;
                 } else if (adcCountdown != 0) {
                     adcCountdown--;
-                    firstVertex.xyz.adc = MEF_GS_XYZ_ADC;
+                    firstVertex.words[3] = MEF_GS_XYZ_ADC;
                 }
                 edgeOffset.z = -width;
                 x2_MMathApplyMatrix(edgePoint, &sampleMatrix, origin);
@@ -358,20 +309,16 @@ void x2_MEfDrawHistoryRings(MEfHistoryObject *object) {
                     adcCountdown = 2;
                 } else if (adcCountdown != 0) {
                     adcCountdown--;
-                    secondVertex.xyz.adc = MEF_GS_XYZ_ADC;
+                    secondVertex.words[3] = MEF_GS_XYZ_ADC;
                 }
                 quadCount++;
-                stripCursor[0].whole = x2_mefRingColors[0].whole;
-                stripCursor[1].whole = firstVertex.whole;
-                stripCursor[2].whole = x2_mefRingColors[1].whole;
-                stripCursor[3].whole = secondVertex.whole;
-                stripCursor += 4;
+                MEfHistoryEmitStripPair(&x2_mefRingColors[0], &firstVertex, &x2_mefRingColors[1], &secondVertex);
             }
             sampleIndex++;
             angle += -MEF_HISTORY_SAMPLE_ANGLE;
         }
         if (quadCount > 0) {
-            CloseTag(stripPacket, quadCount);
+            MEfHistoryEmitStripClose(quadCount);
         }
     }
     x2_MGsGPTerm(stripPacket);
@@ -403,8 +350,8 @@ void x2_MEfAdvanceHistoryStep(MEfHistoryObject *object) {
     }
 }
 
-/* RGBAQ colours of the outer and inner ring vertices. */
-const MEfGsQword x2_mefRingColors[2] = {
-    {0x00000060000000200000005800000080},
-    {0x00000020000000000000001000000030},
+/* RGBAQ colours of the outer and inner ring vertices: R, G, B, A. */
+const MEfGsColor x2_mefRingColors[2] = {
+    {.rgba = {0x80, 0x58, 0x20, 0x60}},
+    {.rgba = {0x30, 0x10, 0x00, 0x20}},
 };

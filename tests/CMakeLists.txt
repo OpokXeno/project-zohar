@@ -70,6 +70,8 @@ zohar_test(test_zv test_zv.cpp)
 set_tests_properties(test_zv PROPERTIES SKIP_RETURN_CODE 77)
 zohar_test(test_zv_pss test_zv_pss.cpp)
 set_tests_properties(test_zv_pss PROPERTIES SKIP_RETURN_CODE 77)
+# The reader of the sound of the Sofdec movies, on a stream made in the test.
+zohar_test(test_zv_sfd test_zv_sfd.cpp)
 zohar_test(test_za test_za.cpp)
 zohar_test(test_za_dev test_za_dev.cpp)
 set_tests_properties(test_za_dev PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "SDL_AUDIODRIVER=dummy;SDL_VIDEODRIVER=dummy")
@@ -1240,3 +1242,23 @@ set_tests_properties(test_zscript_disasm PROPERTIES SKIP_REGULAR_EXPRESSION "ski
 # The first game's saves on memory cards: import, export and the save screen's block check, on synthetic data.
 zohar_test(test_x1_save_card test_x1_save_card.c)
 target_link_libraries(test_x1_save_card PRIVATE zohar_x1_saves)
+
+if(TARGET zohar_x2_port)
+    # The sound system of Episode II on a voice bank of the test, rendered offline.
+    zohar_test(test_x2_sound test_x2_sound.c)
+    target_link_libraries(test_x2_sound PRIVATE zohar_x2_port)
+  zohar_test(test_x2_boot test_x2_boot.c)
+  target_link_libraries(test_x2_boot PRIVATE zohar_x2_port)
+    # The script debugger and the detectors, on the game's own script machine. The whole game goes in, as it
+    # goes into the program.
+    foreach(_test test_x2_script_debug test_x2_detectors test_x2_probes test_x2_step)
+        zohar_test(${_test} ${_test}.c)
+        foreach(_unit port main ov01 ov02)
+            target_link_libraries(${_test} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x2_${_unit}>")
+        endforeach()
+        target_link_libraries(${_test} PRIVATE zohar_x1_saves zohar_x1_convert zohar_x2_flags zohar_stb zohar_xxhash)
+        target_link_options(${_test} PRIVATE -Wl,--allow-multiple-definition)
+    endforeach()
+    target_compile_definitions(test_x2_detectors PRIVATE SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    target_include_directories(test_x2_script_debug PRIVATE ${PROJECT_SOURCE_DIR}/games/x2/src/main)
+endif()

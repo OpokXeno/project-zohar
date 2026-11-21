@@ -4,22 +4,18 @@
 #include "ov01/entry_first_init.h"
 #include "ov01/gr_gp_init.h"
 #include "ov01/ov01_task.h"
-#include "gs.h"
+#include "x2_draw.h"
 
-/* GS ALPHA value that leaves the picture unchanged (the quad computes Cd x FIX, 0x80 is 1.0). */
+/* Fade alpha that leaves the picture unchanged (the sprite computes Cd x alpha, 0x80 is 1.0). */
 #define SCREEN_FADE_NEUTRAL 0x80
 
-/* GIF tag of the fade quad: NLOOP 2, EOP set, NREG 1 (A+D). */
-#define GIF_TAG_TWO_AD_EOP 0x1000000000008002ULL
-
 /*
- * Screen fade task (the object fadeIn and fadeOut allocate).
- * The words used by the step and draw functions: step at 0x04 and draw at 0x08 (the
- * callbacks), alpha at 0x0C (GS alpha, 0x80 leaves the picture unchanged), alphaStep at 0x10, frameDelay
- * at 0x14 and finished at 0x18. Nothing else is evidenced.
+ * Screen fade task: the task record (ov01_task.c) that fadeIn and fadeOut claim, read as a fade. It starts with
+ * the record's flags and its two callbacks; alpha (the factor of the picture, 0x80 leaves it unchanged), alphaStep,
+ * frameDelay and finished take the record's payload.
  */
 struct ScreenFade {
-    unsigned char unmodeled_00[4];
+    int flags; /* the task record's claim and skip flags */
     void (*step)(struct ScreenFade *fade);
     void (*draw)(struct ScreenFade *fade);
     int alpha;
@@ -50,7 +46,7 @@ void x2_fadeIn(int alphaStep, int frameDelay) {
     fade->alpha = 0;
     fade->finished = 0;
     fade->draw = x2_fadeObjDraw;
-    x2_screenFadeTask = (int)fade;
+    x2_screenFadeTask = fade;
 }
 
 /* Starts a screen fade whose alpha falls from 0x80 to 0. Same layout as the rising fade. */
@@ -67,7 +63,7 @@ void x2_fadeOut(int alphaStep, int frameDelay) {
     fade->finished = 0;
     fade->step = x2_fadeOutObj;
     fade->draw = x2_fadeObjDraw;
-    x2_screenFadeTask = (int)fade;
+    x2_screenFadeTask = fade;
 }
 
 /* Nonzero when no screen fade is running. */
@@ -105,46 +101,27 @@ void x2_fadeOutObj(struct ScreenFade *fade) {
     }
 }
 
-/* Draws the fade as a full-screen sprite blended at the clamped alpha; a finished fade is removed and clears the
- * running-fade global. */
+/* Depth of the fade sprite, near the front. */
+#define SCREEN_FADE_DEPTH 0x00FFFFFC
+
+/* Draws the fade as a full-screen sprite that multiplies the picture by the clamped alpha (Cd * alpha / 0x80, the
+ * blend (Cd - 0) * FIX + 0), with the depth test greater or equal; a finished fade is removed and clears the
+ * running-fade global. The sprite covers the whole width of a wider picture too. */
 void x2_fadeObjDraw(struct ScreenFade *fade) {
     GrPacket packet;
-    int *count;
-    unsigned int fadeDepth;
+    ZrState state;
     int alpha;
 
-    fadeDepth = 0x00fffffc;
     alpha = fade->alpha;
     if (alpha < 0) {
         alpha = 0;
     }
     x2_grGpInit(&packet);
-    grGifOpenRegister(&packet, GIF_AD);
-    count = &packet.count;
-    GR_PACKET_QUAD(&packet, (*count)++)->tag.control.bits = GIF_TAG_TWO_AD_EOP;
-
-    grGifOpenRegister(&packet, GS_ALPHA_1);
-    count = &packet.count;
-    GR_PACKET_QUAD(&packet, (*count)++)->tag.control.bits = ((unsigned long long)alpha << 32) | 0xa9;
-
-    grGifOpenRegister(&packet, GS_TEST_1);
-    count = &packet.count;
-    GR_PACKET_QUAD(&packet, (*count)++)->tag.control.bits = 0x50000;
-
-    grGifOpenRegister(&packet, GS_XYZ2);
-    count = &packet.count;
-    GR_PACKET_QUAD(&packet, (*count)++)->tag.control.bits = 0x1023400000008002ULL;
-
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.x = 0x7000;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.y = 0x7200;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.z = fadeDepth;
-    GR_PACKET_QUAD(&packet, (*count)++)->xyz.flags = 0;
-
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.x = 0x9000;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.y = 0x8e00;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.z = fadeDepth;
-    GR_PACKET_QUAD(&packet, (*count)++)->xyz.flags = 0;
-
+    state = packet.state;
+    x2_draw_blend(&state, 1, 2, 2, 2, alpha);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
+    state.anchor = ZR_ANCHOR_FILL;
+    x2_draw_fill(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, SCREEN_FADE_DEPTH, 0x80808080u);
     x2_grPacketSend(&packet);
     if (fade->finished == 1) {
         x2_ov01TaskRelease(fade);
@@ -152,4 +129,4 @@ void x2_fadeObjDraw(struct ScreenFade *fade) {
     }
 }
 
-int x2_screenFadeTask;
+struct ScreenFade *x2_screenFadeTask;

@@ -3,10 +3,21 @@
 #include "main/sef.h"
 #include "main/m_se_obj.h"
 #include "ov01/m_gs.h"
-#include "main/xgl_packet.h"
 #include "main/m_math.h"
-/* Default packet capacity used when no custom buffer is supplied. */
+/*
+ * The packet of an effect object's drawing pass. The original prepared a work area for the records of the graphics
+ * chip (by default the processor's scratchpad, or a buffer of the caller with its size), the effect wrote its states
+ * and primitives into it, and MGsGPTerm sent the area as one transfer. In the port each effect file draws its
+ * primitives into the frame being built as it puts them (x2_draw.h), so the packet carries nothing to send: MGsGPInit
+ * and MGsGPTerm keep its fields as the effect files read them and MGsGPTerm only empties it.
+ */
+
+/* Default packet capacity used when no custom buffer is supplied, in quadwords. */
 #define MGS_PACKET_DEFAULT_CAPACITY 0x400
+
+/* The default work area that a packet points at when the caller gives none, so that data and current always name
+ * memory. The original's was the processor's scratchpad. */
+static MEfGsQword mgsDefaultBuffer[MGS_PACKET_DEFAULT_CAPACITY];
 
 /* ov01 .bss of this file: the tick counter and the reset flag word (ov01SceneResetFlag is written and never read). */
 static int ov01TickCount;
@@ -57,7 +68,7 @@ int x2_ov01TickCountGet(void) {
 }
 
 void x2_MGsGPInit(MGsPacket *packet, void *address, int size) {
-    void *base = (address != 0) ? address : (void *)SCRATCHPAD_BASE;
+    void *base = (address != 0) ? address : (void *)mgsDefaultBuffer;
 
     packet->data = base;
     packet->capacity = (address != 0) ? size : MGS_PACKET_DEFAULT_CAPACITY;
@@ -66,21 +77,9 @@ void x2_MGsGPInit(MGsPacket *packet, void *address, int size) {
     packet->regCount = 0;
 }
 
-/* Flushes the packet that MGsGPInit prepares: sends the queued direct data to VIF1 and resets the packet. */
+/* Ends the drawing pass of the packet that MGsGPInit prepared. The effect drew its primitives as it put them, so the
+ * packet is only emptied for the next pass. */
 void x2_MGsGPTerm(MGsPacket *packet) {
-    void *vifPacket;
-
-    if (packet->count == 0) {
-        packet->current = packet->data;
-        packet->regCount = 0;
-        return;
-    }
-    vifPacket = x2_xglPacketGetCurrent();
-    sceVif1PkCnt(vifPacket, 0);
-    sceVif1PkAddCode(vifPacket, 0x11000000);
-    sceVif1PkOpenDirectHLCode(vifPacket, 0);
-    sceVif1PkAddDirectDataN(vifPacket, packet->data, packet->count);
-    sceVif1PkCloseDirectHLCode(vifPacket);
     packet->current = packet->data;
     packet->count = 0;
     packet->regCount = 0;
@@ -88,7 +87,7 @@ void x2_MGsGPTerm(MGsPacket *packet) {
 
 
 void x2_MSeFireEntryClear(MSeFireEntry *entry) {
-    memset(entry, 0, 0x40);
+    memset(entry, 0, sizeof(*entry));
 }
 
 extern int x2_MSeFireSpawnCount[];
@@ -134,9 +133,15 @@ int x2_MSeFireSpawnCount[16] = {
 const char x2_MSeFireBufferFullText[24] = "MSeFire: ObjBuffer full";
 const char x2_MSeFireCreateFailText[56] = "MSeFire: Failed to create an effect (ID:%d)";
 
+/* A quadword from its four words, the highest first. */
+#define MGS_QUADWORD(w3, w2, w1, w0)                                                                                    \
+    (((Quadword)(w3) << 96) | ((Quadword)(w2) << 64) | ((Quadword)(w1) << 32) | (Quadword)(w0))
+
+/* The ST and Q words of the four corners of a textured quad: S (word 0) and T (word 1) are 0.0 or 1.0, Q (word 2)
+ * is 1.0. */
 const Quadword x2_McEfSTQtbl[4] = {
-    0x000000003f8000000000000000000000,
-    0x000000003f8000003f80000000000000,
-    0x000000003f800000000000003f800000,
-    0x000000003f8000003f8000003f800000,
+    MGS_QUADWORD(0x00000000, 0x3f800000, 0x00000000, 0x00000000),
+    MGS_QUADWORD(0x00000000, 0x3f800000, 0x3f800000, 0x00000000),
+    MGS_QUADWORD(0x00000000, 0x3f800000, 0x00000000, 0x3f800000),
+    MGS_QUADWORD(0x00000000, 0x3f800000, 0x3f800000, 0x3f800000),
 };

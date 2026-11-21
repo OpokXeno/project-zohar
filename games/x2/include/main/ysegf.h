@@ -12,5 +12,6 @@ void x2_segSetAddrOn(u32 index, int value);
 void *x2_ysegfAllocFileBuffer(const char *name);
 void x2_ysegfReadFile(void **buffer, const char *name, int allocate, int mode);
 void x2_ysegfRunMenu(void);
+void x2_ysegfResetSelection(void);
 
 #endif /* INCLUDE_MAIN_YSEGF_H */

@@ -2,8 +2,28 @@
 #define INCLUDE_OV01_GR_GP_INIT_H
 
 #include "shared.h"
+#include "zohar/zr.h"
 
-/* Functions of src/ov01/gr_gp_init.c that other files call. */
+/*
+ * The primitive helpers of the battle (src/ov01/gr_gp_init.c).
+ *
+ * The original wrote register records for the graphics chip into a work area and sent them
+ * with grPacketSend. In the port the helpers draw into the frame being built at once, with
+ * the 2D interface of the render services. A packet holds that frame, the drawing state of
+ * the primitives that follow and the count of vertices put. The register writes the original
+ * put into a packet to choose a texture, a blend or the tests become a state given to
+ * grSetState (x2_draw.h builds one from the original's values); grSetBlend changes only the
+ * blend of the packet's state.
+ *
+ * Positions without a matrix are screen pixels. The vertex records below are those the
+ * callers fill.
+ */
+typedef struct GrPacket {
+    ZrFrame *frame;
+    ZrState state;
+    int stateSent; /* the frame's 2D state is this packet's state */
+    int count;     /* vertices put since grGpInit */
+} GrPacket;
 
 /* One RGBA colour of a sprite. */
 typedef struct MenuRGBA {
@@ -13,116 +33,117 @@ typedef struct MenuRGBA {
     unsigned char a;
 } MenuRGBA;
 
-/* The sprite colour: menuStatSpriteRGB copies a caller's MenuRGBA into it
- * byte-wise (lwl/lwr, swl/swr), while menuStatSprite/menuStatSprite2 copy the
- * whole word from an aligned local (lw/sw), so the field is word-aligned. */
+/* The sprite colour: menuStatSpriteRGB copies a caller's MenuRGBA into it, menuStatSprite and
+ * menuStatSprite2 the whole word of their colour. */
 typedef union MenuColor {
     unsigned int word;
     MenuRGBA rgba;
 } MenuColor;
 
-/* grPutSpr's sprite: two corners, one RGBA color and per-corner U/V. */
+/* grPutSpr's sprite: two corners, one RGBA colour and the texels of the two corners. */
 typedef struct GrSpr {
-    Vector4 vertex[2]; /* +0x00 */
-    MenuColor col;     /* +0x20 */
-    short u[2];        /* +0x24 */
-    short v[2];        /* +0x28 */
+    Vector4 vertex[2];
+    MenuColor col;
+    short u[2];
+    short v[2];
 } GrSpr;
 
-/* grGpInit's argument: the VIF1 DIRECT packet grPacketSend transmits, a data buffer and its length. grGpInit
- * points data at the scratchpad (0x70000000). A local packet must be the whole record, because grGpInit writes
- * both words. */
-typedef struct GrPacket {
-    void *data; /* +0x0 */
-    int count;  /* +0x4 */
-} GrPacket;
+/* grPutF2's line: two end points and one shared RGBA colour. */
+typedef struct GrF2Vertices {
+    Vector4 points[2];
+    unsigned char color[4]; /* R, G, B, A, 128 is full */
+} GrF2Vertices;
 
-/* GIF packet words are written as doubleword descriptors by the openers and
- * as 32-bit lanes by the vertex writers. Both are the same packet storage. */
-typedef union GrGifWord {
-    unsigned long long bits;
-    unsigned int lanes[2];
-} GrGifWord;
+/* grPutF4's quad: four corners and one shared RGBA colour. */
+typedef struct GrF4Vertices {
+    Vector4 points[4];
+    unsigned char color[4];
+} GrF4Vertices;
 
-typedef struct GrGifOpenTag {
-    GrGifWord control;
-    GrGifWord register_id;
-} GrGifOpenTag;
+/* grPutFT4's and grPutFT4STQ's quad: four corners, one shared RGBA colour and the texture
+ * position of each corner, in texels for grPutFT4 and normalised for grPutFT4STQ. */
+typedef struct GrFT4STQVertices {
+    Vector4 points[4];
+    unsigned char color[4];
+    float s[4];
+    float t[4];
+} GrFT4STQVertices;
 
 /*
- * grRotTransPers's output vertex: the screen-space X/Y grPutXxx (siblings,
- * not decoded here) feed to the GS in 12.4 fixed point (the *16.0f below),
- * the projected depth as a plain integer, and the out-of-frustum bit
- * (0x8000) grRotTransPers itself copies from *clipFlags.
+ * grRotTransPers's output vertex (src/ov01/gr_matrix.c): screen X and Y in sixteenths of a
+ * pixel with the original's drawing origin added, the projected depth as a plain integer, and
+ * the out-of-view bit when the point was clipped.
  */
 typedef union GrScreenVertex {
     struct {
-        int x;     /* +0x00 */
-        int y;     /* +0x04 */
-        int z;     /* +0x08 */
-        int flags; /* +0x0c */
+        int x;
+        int y;
+        int z;
+        int flags;
     };
-    unsigned long long words[2]; /* the union view is what orders grRotTransPers's stores as the original does */
+    unsigned long long words[2];
 } GrScreenVertex;
 
-/* One GIF packed-mode quadword: an A+D register write, or as the vertex
- * writers fill it ST/Q, RGBAQ or XYZ2 (the vertex grRotTransPers writes). */
-typedef struct GrGifSTQ {
-    float s; /* +0x00 */
-    float t; /* +0x04 */
-    float q; /* +0x08 */
-} GrGifSTQ;
+/*
+ * The picture buffers, by the role the original's three frame buffers had while a frame was
+ * built. grFBAdrGet gives a buffer's identity, grDBIdxGet the indices of the shown and the
+ * drawn buffer and grBBIdxGet the index of the third one.
+ *
+ *   GR_BUFFER_SHOWN  the last finished picture, on screen while the frame is built
+ *   GR_BUFFER_DRAWN  the picture the frame draws into (the game target)
+ *   GR_BUFFER_BACK   the third buffer, which keeps a picture for later frames: the capture
+ *                    slot X2_FRAME_CAPTURE_FLIP
+ *
+ * A texture state names a buffer with grBufferTexture.
+ */
+enum { GR_BUFFER_SHOWN = 0, GR_BUFFER_DRAWN = 1, GR_BUFFER_BACK = 2, GR_BUFFER_COUNT = 3 };
 
-typedef struct GrGifRGBA {
-    int r; /* +0x00 */
-    int g; /* +0x04 */
-    int b; /* +0x08 */
-    int a; /* +0x0c */
-} GrGifRGBA;
+/* A rectangle copy between two buffers (grVramCopy): buffer indices, then the corner in the
+ * source, the corner in the destination and the size, in pixels. */
+typedef struct GrVramCopyParams {
+    unsigned short source;
+    unsigned short destination;
+    unsigned short source_x;
+    unsigned short source_y;
+    unsigned short destination_x;
+    unsigned short destination_y;
+    unsigned short width;
+    unsigned short height;
+} GrVramCopyParams;
 
-/* The UV quadword grPutFT4 writes: UV coordinates in 12.4 fixed point,
- * converted from float S/T as unsigned (the c.le.s against 2^31 and the or of
- * 0x80000000). */
-typedef struct GrGifUV {
-    unsigned int u; /* +0x00 */
-    unsigned int v; /* +0x04 */
-} GrGifUV;
-
-typedef union GrGifQuad {
-    GrGifOpenTag tag;
-    GrGifSTQ stq;
-    GrGifUV uv;
-    GrGifRGBA rgba;
-    GrScreenVertex xyz;
-} GrGifQuad;
-
-/* The packet's quadword at index, from a fresh read of packet->data. */
-#define GR_PACKET_QUAD(packet, index) ((GrGifQuad *)(packet)->data + (index))
-
-static inline void grGifOpenRegister(GrPacket *packet, unsigned long long register_id) {
-    GrGifOpenTag *tags = packet->data;
-    tags[packet->count].register_id.bits = register_id;
-}
-
-static inline void grGifAppendRegister(GrPacket *packet, unsigned long long register_id, unsigned long long control) {
-    GrGifOpenTag *tags;
-    int *count;
-    int tag_index;
-
-    grGifOpenRegister(packet, register_id);
-    count = &packet->count;
-    tags = packet->data;
-    tag_index = *count;
-    tags[tag_index].control.bits = control;
-    *count = tag_index + 1;
-}
-
+/* Starts a packet on the frame being built. Its state is that of the battle's 2D pass: opaque,
+ * no tests, no texture and no depth write (ov01DrawAll masked the depth writes before the
+ * pass). */
 void x2_grGpInit(GrPacket *packet);
-void x2_grPacketSend(GrPacket *packet);
-void x2_grPutSpr(GrPacket *packet, GrSpr *prim, int flag);
+/* The state of the primitives put from now on. Untextured primitives ignore its texture; a
+ * textured primitive is not drawn while the state has none (a texture that no uploaded set
+ * holds). */
+void x2_grSetState(GrPacket *packet, const ZrState *state);
+/* Changes the blend of the packet's state, from the original's four selectors and constant
+ * (x2_draw_blend). */
+void x2_grSetBlend(GrPacket *packet, int a, int b, int c, int d, int fix);
+/* Makes state sample a buffer (GR_BUFFER_). Returns 0, or -1 for an unknown buffer. */
+int x2_grBufferTexture(ZrState *state, int buffer);
+int x2_grFBAdrGet(int index);
+int x2_grBBIdxGet(void);
+int x2_grDBIdxGet(int *drawing_index, int *current_index);
+void x2_grVramCopyFBtoFB(int source, int destination);
+void x2_grVramCopy(GrVramCopyParams *params);
+void x2_grOpenF2(GrPacket *packet);
+void x2_grCloseF2(void);
+void x2_grOpenF4(GrPacket *packet);
+void x2_grCloseF4(void);
+void x2_grOpenFT4(GrPacket *packet);
+void x2_grCloseFT4(void);
+void x2_grOpenFT4STQ(GrPacket *packet);
+void x2_grCloseFT4STQ(void);
 void x2_grOpenSpr(GrPacket *packet);
-void x2_grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long long value);
 void x2_grCloseSpr(void);
-void x2_GS_REG_SET(GrPacket *packet, long long register_id, long long control);
+void x2_grPutF2(GrPacket *packet, GrF2Vertices *line, Matrix4 matrix);
+void x2_grPutF4(GrPacket *packet, GrF4Vertices *quad, Matrix4 matrix);
+void x2_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, Matrix4 matrix);
+void x2_grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, Matrix4 matrix);
+void x2_grPutSpr(GrPacket *packet, GrSpr *prim, int flag);
+void x2_grPacketSend(GrPacket *packet);
 
 #endif /* INCLUDE_OV01_GR_GP_INIT_H */

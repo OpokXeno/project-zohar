@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/xgl_packet.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_studio.h"
 #include "x2_frame.h"
 #include "main/xgl_render.h"
 #include "main/gr_screen.h"
@@ -639,12 +640,15 @@ void x2_xglCameraMove(XglCamera *camera) {
     x2_xglCameraViewScreen(camera, &offset);
     x2_xglCameraViewTravel(camera, &offset);
     x2_xglCameraViewVolume(camera, &offset);
+    /* PORT: the pose of the view, for the pictures between two logic frames. */
+    x2_xglStudioCameraMoved(camera);
 }
 
 void x2_xglCameraMoveOffset(XglCamera *camera, Vector4 *offset) {
     x2_xglCameraViewScreen(camera, offset);
     x2_xglCameraViewTravel(camera, offset);
     x2_xglCameraViewVolume(camera, offset);
+    x2_xglStudioCameraMoved(camera);
 }
 
 /* Sets camera->screen.window (x0, y0, x1, y1), sorting each pair and clamping to the screen size. */
@@ -686,6 +690,10 @@ void x2_xglCameraSetWindow(XglCamera *camera, int x0, int y0, int x1, int y1) {
         }
         if (y1 >= cameraScreenHeight) {
             y1 = cameraScreenHeight;
+        }
+        /* A window over the whole original picture covers the whole wider picture. */
+        if (x0 == 0 && x1 == ZR_GAME_WIDTH && cameraScreenWidth > ZR_GAME_WIDTH) {
+            x1 = cameraScreenWidth;
         }
         screen->window.x = x0;
         screen->window.y = y0;

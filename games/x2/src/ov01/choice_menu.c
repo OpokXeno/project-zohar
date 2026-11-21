@@ -985,7 +985,7 @@ int x2_convKey2unit(BattleUnit *unit, CmdListBody *command, BattleUnit *target) 
             code = x2_tableKeyEntryGet(unit, x2_tgtSelectState.selection, target);
             command->command = CMD_KIND_TECHNIQUE;
             command->code = code;
-            command->arg.target = (int)target;
+            command->arg.target = (intptr_t)target;
         }
     } else {
         switch (selection) {
@@ -993,35 +993,35 @@ int x2_convKey2unit(BattleUnit *unit, CmdListBody *command, BattleUnit *target) 
         case SELECT_LOOKUP:
             command->command = CMD_KIND_LOOKUP;
             lookup = x2_etherRecordGet(x2_tgtSelectState.selectionIndex);
-            command->arg.target = (int)target;
+            command->arg.target = (intptr_t)target;
             command->code = lookup->tecIndex;
             command->pairIndex = x2_tgtSelectState.selectionIndex;
             break;
         case SELECT_HIT_ACTION:
             command->command = CMD_KIND_ITEM;
             hitAction = x2_usableItemRecordGet(x2_tgtSelectState.selectionIndex);
-            command->arg.target = (int)target;
+            command->arg.target = (intptr_t)target;
             command->code = hitAction->entry;
             command->pairIndex = x2_tgtSelectState.selectionIndex;
             break;
         case SELECT_LEVEL:
             command->command = CMD_KIND_TECHNIQUE;
             level = x2_attackLevelRecordGet(x2_tgtSelectState.selectionIndex);
-            command->arg.target = (int)target;
+            command->arg.target = (intptr_t)target;
             command->code = level->tecIndex;
             command->pairIndex = x2_tgtSelectState.selectionIndex;
             break;
         case SELECT_PAIR:
             command->command = CMD_KIND_TECHNIQUE;
             pair = x2_pairLinkGet(x2_tgtSelectState.selectionIndex);
-            command->arg.target = (int)target;
+            command->arg.target = (intptr_t)target;
             command->code = pair->tecIndex;
             command->pairIndex = x2_tgtSelectState.selectionIndex;
             break;
         case SELECT_TGT_ID:
             command->command = CMD_KIND_TECHNIQUE;
             tgtId = x2_attackTargetRecordGet(x2_tgtSelectState.selectionIndex);
-            command->arg.target = (int)target;
+            command->arg.target = (intptr_t)target;
             command->code = tgtId->actionIndex;
             command->pairIndex = x2_tgtSelectState.selectionIndex;
             break;

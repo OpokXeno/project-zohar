@@ -1,29 +1,60 @@
 #include "common.h"
 #include "main/xgl_camera.h"
-#include "main/xgl_packet.h"
 #include "main/gr_screen.h"
+#include "main/xgl_render.h"
 #include "shared.h"
 #include "main/game_over.h"
 #include "main/tya_display_setting.h"
 #include "main/game_data.h"
+#include "x2_frame.h"
+#include "x2_picture.h"
 
-void x2_DrawImage_001EE618(XglQuadword *framebuffer);
-extern u64 x2_TestEnv_0_002BD4C0[12];
-extern GameOverDmaPacket4 x2_TransEnv_1_002BD520;
-extern GameOverDmaPacket6 x2_FlushEnv_2_002BD540;
+/* Size of one of the two halves of the 512x448 PSMCT32 picture that DrawImage_001EE618 sends. */
+#define TYA_IMAGE_HALF_BYTES 0x70000
 
-void x2_DrawImage_001EE618(XglQuadword *framebuffer) {
-    XglPacket *packet;
+void x2_DrawImage_001EE618(u8 *framebuffer);
 
-    packet = x2_xglPacketGetCurrent();
-    x2_TestEnv_0_002BD4C0[4] = ((u64)x2_sRender.display_buffer_base << 0x25) | ((u64)0x8000 << 0x24);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x2_TestEnv_0_002BD4C0, 0x18);
-    sceVif1PkRef(packet, x2_TransEnv_1_002BD520.words, 2, 0, 0, 0);
-    sceVif1PkRef(packet, framebuffer, 0x7000, 0, 0x51007000, 0);
-    sceVif1PkRef(packet, x2_TransEnv_1_002BD520.words, 2, 0, 0, 0);
-    sceVif1PkRef(packet, framebuffer + 0x7000, 0x7000, 0, 0x51007000, 0);
-    sceVif1PkRef(packet, x2_FlushEnv_2_002BD540.words, 3, 0, 0, 0);
+/* The image the test picture is shown with, and what it was filled from: the buffer and a check value of its pixels.
+ * The screen draws the same buffer on every frame, and the image is filled again only when the buffer is another one
+ * or its pixels changed. */
+static const char tyaPictureKey = 0;
+static const u8 *tyaPictureSource;
+static unsigned long long tyaPictureCheck;
+
+/*
+ * Puts the 512x448 test picture into the frame as the original's image transfer into the buffer shown on screen
+ * (displayBufferBase) replaced it: the pixels as they are, no blending, no tests, no depth written. The two halves
+ * (the top and bottom 224 rows) follow each other in memory and go into one image. The test picture has the size of
+ * the picture the console's display circuit moved, so it stays in the middle of a wider picture.
+ */
+static void tya_emit_frame_image(int displayBufferBase, const u8 *firstHalf, const u8 *secondHalf, int width,
+                                 int height) {
+    const u32 *word = (const u32 *)firstHalf;
+    unsigned long long check = 0xCBF29CE484222325ull;
+    ZrImage *image;
+    int count;
+
+    (void)displayBufferBase;
+    (void)secondHalf;
+    image = x2_picture_image(&tyaPictureKey, width, height);
+    if (image == 0) {
+        return;
+    }
+    for (count = 0; count < width * height; count++) {
+        check = (check ^ word[count]) * 0x100000001B3ull;
+    }
+    if (firstHalf != tyaPictureSource || check != tyaPictureCheck) {
+        zr_image_update(image, firstHalf);
+        tyaPictureSource = firstHalf;
+        tyaPictureCheck = check;
+    }
+    x2_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x2_picture_draw(image, 0, 0, width, height, 0, 0);
+    x2_frame_layer_end();
+}
+
+void x2_DrawImage_001EE618(u8 *framebuffer) {
+    tya_emit_frame_image(x2_sRender.display_buffer_base, framebuffer, framebuffer + TYA_IMAGE_HALF_BYTES, 512, 448);
 }
 
 #include "main/xgl_thread.h"
@@ -51,26 +82,6 @@ void x2_DrawImage_001EE618(XglQuadword *framebuffer) {
  * each frame. The offset it applies is SaveData +0x32 (horizontal) and +0x34
  * (vertical), the same fields as X1.
  */
-/* DispEnv (xgl_render.h) seen past its 0x50 bytes: +0x50 holds the base dx/dy the offset is measured from
- * (dispEnvTailWork[0] in xgl_render.c; see tyaSetDisplayOffset). The access has to go through DispEnv's own symbol. */
-typedef struct TyaDisplayEnv {
-    u8 unmodeled_00[0x18];
-    GsDisplayRegister display1; /* +0x18 */
-    u8 unmodeled_20[0x30];
-    GsDisplayRegister base; /* +0x50 */
-} TyaDisplayEnv;
-
-extern TyaDisplayEnv x2_DispEnv;
-
-/*
- * A display offset halfword seen as signed or unsigned. The soft-reset path restores
- * the horizontal offset through it: the union access (alias set 0) is what keeps that
- * store after the DispEnv update in the original schedule.
- */
-typedef union TyaOffsetHalfword {
-    short value;
-    unsigned short bits;
-} TyaOffsetHalfword;
 
 void x2_tyaDisplaySetting(u8 *framebuffer_or_mode) {
     short saved_x;
@@ -82,15 +93,15 @@ void x2_tyaDisplaySetting(u8 *framebuffer_or_mode) {
     saved_y = x2_SaveData.displayOffsetY;
 
     if (framebuffer_or_mode == TYA_DISPLAY_APPLY) {
-        x2_DispEnv.display1.field.dx = x2_DispEnv.base.field.dx + saved_x * 5;
-        x2_DispEnv.display1.field.dy = x2_DispEnv.base.field.dy + saved_y;
+        x2_DispEnv.display1.field.dx = x2_DispEnv.display1Base.field.dx + saved_x * 5;
+        x2_DispEnv.display1.field.dy = x2_DispEnv.display1Base.field.dy + saved_y;
         return;
     }
     if (framebuffer_or_mode == TYA_DISPLAY_RESET) {
         x2_SaveData.displayOffsetX = 0;
         x2_SaveData.displayOffsetY = 0;
-        x2_DispEnv.display1.field.dx = x2_DispEnv.base.field.dx;
-        x2_DispEnv.display1.field.dy = x2_DispEnv.base.field.dy;
+        x2_DispEnv.display1.field.dx = x2_DispEnv.display1Base.field.dx;
+        x2_DispEnv.display1.field.dy = x2_DispEnv.display1Base.field.dy;
         return;
     }
     {
@@ -109,9 +120,9 @@ void x2_tyaDisplaySetting(u8 *framebuffer_or_mode) {
     while (1) {
         if ((x2_PadData[0].heldAndPressed & PAD_SOFT_RESET) == PAD_SOFT_RESET) {
             x2_SaveData.displayOffsetY = saved_y;
-            x2_DispEnv.display1.field.dx = x2_DispEnv.base.field.dx + saved_x * 5;
-            x2_DispEnv.display1.field.dy = x2_DispEnv.base.field.dy + saved_y;
-            ((TyaOffsetHalfword *)&x2_SaveData.displayOffsetX)->value = saved_x;
+            x2_DispEnv.display1.field.dx = x2_DispEnv.display1Base.field.dx + saved_x * 5;
+            x2_DispEnv.display1.field.dy = x2_DispEnv.display1Base.field.dy + saved_y;
+            x2_SaveData.displayOffsetX = saved_x;
             x2_gameWork.control |= CONTROL_SOFT_RESET;
             break;
         }
@@ -160,8 +171,8 @@ void x2_tyaDisplaySetting(u8 *framebuffer_or_mode) {
 
         x2_SaveData.displayOffsetX = horizontal;
         x2_SaveData.displayOffsetY = vertical;
-        x2_DispEnv.display1.field.dx = x2_DispEnv.base.field.dx + horizontal * 5;
-        x2_DispEnv.display1.field.dy = x2_DispEnv.base.field.dy + vertical;
+        x2_DispEnv.display1.field.dx = x2_DispEnv.display1Base.field.dx + horizontal * 5;
+        x2_DispEnv.display1.field.dy = x2_DispEnv.display1Base.field.dy + vertical;
 
         if (x2_PadData[0].pressed & PAD_CIRCLE) {
             x2_seVoiceStartDefault(SE_DISPLAY_DECIDE);
@@ -173,7 +184,7 @@ void x2_tyaDisplaySetting(u8 *framebuffer_or_mode) {
         }
         x2_xglFontDebugPrintf(8, 8, "%04x %04x\n%04x %04x", x2_DispEnv.display1.field.dx, x2_DispEnv.display1.field.dy,
                            x2_SaveData.displayOffsetX, x2_SaveData.displayOffsetY);
-        x2_DrawImage_001EE618((XglQuadword *)framebuffer_or_mode);
+        x2_DrawImage_001EE618(framebuffer_or_mode);
         x2_xglSleep();
     }
     x2_xglSleep();
@@ -184,17 +195,7 @@ void x2_tyaDisplaySetting(u8 *framebuffer_or_mode) {
  * the base dy + vertical (the mode-0 arithmetic of X1 tyaDisplaySetting).
  */
 void x2_tyaSetDisplayOffset(int horizontal, int vertical) {
-    x2_DispEnv.display1.field.dx = x2_DispEnv.base.field.dx + horizontal * 5;
-    x2_DispEnv.display1.field.dy = x2_DispEnv.base.field.dy + vertical;
+    x2_DispEnv.display1.field.dx = x2_DispEnv.display1Base.field.dx + horizontal * 5;
+    x2_DispEnv.display1.field.dy = x2_DispEnv.display1Base.field.dy + vertical;
 }
 
-/* The DMA environment of the overlay's three framebuffer packets, in address order (DrawImage_001EE618 reads them). */
-u64 x2_TestEnv_0_002BD4C0[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL,
-                              0x000000000000000eULL, 0x0000000000000000ULL, 0x0000000000000050ULL,
-                              0x0000000000000000ULL, 0x0000000000000051ULL, 0x000001c000000200ULL,
-                              0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
-GameOverDmaPacket4 x2_TransEnv_1_002BD520 = {
-    .words = {0x0000000000000000ULL, 0x5100000100000000ULL, 0x0800000000007000ULL, 0x0000000000000000ULL}};
-GameOverDmaPacket6 x2_FlushEnv_2_002BD540 = {.words = {0x0000000000000000ULL, 0x5100000200000000ULL, 0x1000000000008001ULL,
-                                                    0x000000000000000eULL, 0x0000000000000000ULL,
-                                                    0x000000000000003fULL}};

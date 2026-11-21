@@ -65,20 +65,21 @@ void *x2_ov01HeapBaseGet(unsigned int size) {
 }
 
 /* Key lookup through GameResFindID: a result inside the heap range gives 0, any other result is returned. */
-u32 x2_ov01LookupNonHeap(int key) {
+void *x2_ov01LookupNonHeap(int key) {
     int size[4];
-    u32 address;
+    unsigned char *address;
 
-    address = (u32)x2_GameResFindID(key, size);
+    address = x2_GameResFindID(key, size);
     if (address >= x2_ov01HeapStart.first && address <= x2_ov01HeapStart.end) {
         return 0;
     }
     return address;
 }
 
-/* Payload pointer to block header: the header sits 0x40 bytes before its payload. */
+/* Payload pointer to block header: the header sits 0x40 bytes before its payload. A null payload (freed by the load
+ * code when a unit has nothing loaded) gives an address outside the heap, which heapFree tests for. */
 Ov01HeapBlock *x2_ov01HeapBlockOf(void *payload) {
-    return (Ov01HeapBlock *)((unsigned char *)payload - OV01_HEAP_HEADER_SIZE);
+    return (Ov01HeapBlock *)((uintptr_t)payload - OV01_HEAP_HEADER_SIZE);
 }
 
 /* Heap init, called by the overlay init dataFileInit: base from ov01HeapBaseGet, 0xA00000 bytes, one free block. */
@@ -88,8 +89,8 @@ void x2_ov01HeapInit(void) {
 
     size = OV01_HEAP_BYTES;
     block = x2_ov01HeapBaseGet(size);
-    x2_ov01HeapStart.end = (unsigned int)block + size;
-    x2_ov01HeapStart.first = (unsigned int)block;
+    x2_ov01HeapStart.end = (unsigned char *)block + size;
+    x2_ov01HeapStart.first = (unsigned char *)block;
     if (block != 0) {
         block->size = size;
         block->flags = 0;
@@ -112,7 +113,7 @@ void *x2_ov01HeapNextBlock(Ov01HeapBlock *block) {
         roundedSize = payloadSize + 63;
     }
     nextBlock = (unsigned char *)block + ((roundedSize >> 6) << 6) + OV01_HEAP_HEADER_SIZE;
-    if ((unsigned int)nextBlock >= x2_ov01HeapStart.end) {
+    if (nextBlock >= x2_ov01HeapStart.end) {
         return 0;
     }
     return nextBlock;
@@ -161,11 +162,11 @@ void *x2_ov01HeapAlloc(int size) {
 void x2_ov01HeapFree(void *payload) {
     Ov01HeapBlock *block;
     Ov01HeapBlock *next;
-    unsigned int heapStart;
+    unsigned char *heapStart;
 
     block = x2_ov01HeapBlockOf(payload);
     heapStart = x2_ov01HeapStart.first;
-    if ((unsigned int)block < heapStart || (unsigned int)block >= x2_ov01HeapStart.end) {
+    if ((unsigned char *)block < heapStart || (unsigned char *)block >= x2_ov01HeapStart.end) {
         return;
     }
     block->flags = 0;

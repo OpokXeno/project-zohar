@@ -1,8 +1,8 @@
 #include "common.h"
 
-/* Swaps the two height-buffer pointers the arguments address (the water sim swaps its buffers this way). */
-void x2_tiWatSimSwapWords(float **first, float **second) {
-    float *firstValue;
+/* Swaps the two words the arguments address: the places of an item's two height buffers (TiWatSim.h). */
+void x2_tiWatSimSwapWords(int *first, int *second) {
+    int firstValue;
 
     firstValue = *first;
     *first = *second;
@@ -28,30 +28,30 @@ void x2_tiWatSimAdvance(float step, TiWatSimItem *item) {
     float dy;
     float length_squared;
     float inverse;
-    float *mask = (float *)(item->block + item->mask_offset);
+    float *mask = (float *)(TI_WAT_BLOCK(item) + item->mask_offset);
     DoublewordVector4 *normals;
 
     /* courant is the wave speed scaled to the grid step; the centre cell keeps 2 - 4 * courant^2 of its height. */
     courant = item->wave_speed * 0.111f;
     courant_squared = courant * courant;
     self_weight = 2.0f - courant_squared * 4.0f;
-    normals = (DoublewordVector4 *)(item->block + item->normals_offset);
+    normals = (DoublewordVector4 *)(TI_WAT_BLOCK(item) + item->normals_offset);
     for (y = 1; y < item->rows - 1; y++) {
         row = y * item->cols;
         for (x = 1; x < item->cols - 1; x++) {
-            next_height = courant_squared * (item->height_buffer_a[row - item->cols + x] +
-                                             item->height_buffer_a[row + item->cols + x] +
-                                             item->height_buffer_a[row + x - 1] + item->height_buffer_a[row + x + 1]) +
-                          self_weight * item->height_buffer_a[row + x] - item->height_buffer_b[row + x];
-            item->height_buffer_b[row + x] = next_height;
+            next_height = courant_squared * (TI_WAT_HEIGHT_A(item)[row - item->cols + x] +
+                                             TI_WAT_HEIGHT_A(item)[row + item->cols + x] +
+                                             TI_WAT_HEIGHT_A(item)[row + x - 1] + TI_WAT_HEIGHT_A(item)[row + x + 1]) +
+                          self_weight * TI_WAT_HEIGHT_A(item)[row + x] - TI_WAT_HEIGHT_B(item)[row + x];
+            TI_WAT_HEIGHT_B(item)[row + x] = next_height;
             if (mask[row + x] != 0.0f) {
-                item->height_buffer_b[row + x] = next_height * mask[row + x];
+                TI_WAT_HEIGHT_B(item)[row + x] = next_height * mask[row + x];
             } else {
-                item->height_buffer_b[row + x] = 0.0f;
+                TI_WAT_HEIGHT_B(item)[row + x] = 0.0f;
             }
-            nx = item->height_buffer_b[row + x - 1] - item->height_buffer_b[row + x + 1];
+            nx = TI_WAT_HEIGHT_B(item)[row + x - 1] - TI_WAT_HEIGHT_B(item)[row + x + 1];
             normals[row + x].vector.x = nx;
-            nz = item->height_buffer_b[row - item->cols + x] - item->height_buffer_b[row + item->cols + x];
+            nz = TI_WAT_HEIGHT_B(item)[row - item->cols + x] - TI_WAT_HEIGHT_B(item)[row + item->cols + x];
             normals[row + x].vector.z = nz;
             dy = item->cell_spacing * 2.25f;
             length_squared = nx * nx + dy * dy + nz * nz;
@@ -62,7 +62,7 @@ void x2_tiWatSimAdvance(float step, TiWatSimItem *item) {
             normals[row + x].vector.y = dy;
         }
     }
-    x2_tiWatSimSwapWords(&item->height_buffer_a, &item->height_buffer_b);
+    x2_tiWatSimSwapWords(&item->height_from_item_a, &item->height_from_item_b);
 }
 
 /* Runs one water simulation step (tiWatSimAdvance). */

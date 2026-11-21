@@ -15,16 +15,26 @@ typedef struct CmdListBody {
     int command; /* +0x00 */
     unsigned char unmodeled_04[0x4];
     int code; /* +0x08: the key-row entry, technique or argument thinkDispatch passes */
-    /* +0x0C: the target unit of the think commands as a word, like CmdListEntry.unit (think command 14 stores 1
-     * here). One int member, not a union of a pointer and an int: a store through a union conflicts with every
-     * load, and cmdExecute's original loads unit->stats before its arg.target store reaches memory. */
+    /* +0x0C: the target unit of the think commands, or a number (think command 14 stores 1 here, its wait flag),
+     * so an integer as wide as a pointer. One member, not a union of a pointer and an int: a store through a union
+     * conflicts with every load, and cmdExecute's original loads unit->stats before its arg.target store reaches
+     * memory. */
     struct {
-        int target;
+        intptr_t target;
     } arg;
     int pairIndex;  /* +0x10: the pair record unitPairPartnerFind reads; the battle lookup of
                      * think command 3 */
     int attackKind; /* +0x14: copied into AttackCommand.kind by cmdFindFirstTarget */
 } CmdListBody;
+
+/* A unit command on its way to a unit's command queue (cmdExecute's local record and the payload of a kind-1 event):
+ * a CmdListBody, read by the unit as an Ov01Command. In the original the two were the same 0x18 bytes, and the word
+ * of CmdListBody.attackKind was Ov01Command.poseIndex. Here the pointers move poseIndex behind the body, so the
+ * record holds both forms and eventQueueAddUnitCommand copies attackKind into poseIndex. */
+typedef union UnitCommandRecord {
+    CmdListBody body;
+    Ov01Command full;
+} UnitCommandRecord;
 
 /* Command kinds (CmdListBody.command): each is the unitCommandTable handler (unit_cmd.c) the unit runs once cmdExecute
  * has queued the command. */
@@ -71,7 +81,7 @@ typedef struct EventQueueEntry {
         struct AttackCommand attack; /* eventQueueAddAttackAction: the attack (unitJobTypeAtk) */
         struct {
             BattleUnit *object;
-            CmdListBody args;
+            UnitCommandRecord args;
         } kind1;                /* eventQueueAddUnitCommand */
         struct HitRecord kind5; /* eventQueueAddAttackHit: the hit record of one target */
     } data;

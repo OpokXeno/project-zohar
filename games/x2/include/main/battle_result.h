@@ -10,6 +10,8 @@ extern char x2_wEtherLabelText[];
 extern char x2_specialLabelText[];
 extern char x2_doubleLabelText[];
 extern char x2_emptyLabelText[];
+/* "EXPLANATION", the last style text of the choice menus (choice_menu.c textStyleTable). */
+extern char x2_explanationLabelText[];
 
 /* Runs the battle result scene. Both callers pass 0 in mode; the body does not read it. */
 void x2_battleResultScene(int mode);

@@ -46,7 +46,7 @@ void x2_interpUpdate(MsgSlot *slot) {
             slot->flags &= ~INTERP_FLAG_EASE;
         }
     }
-    /* Open and no longer scanning (the compiler merges both tests into one doubleword read). */
+    /* Open and no longer scanning. */
     if ((slot->flags & MSG_SLOT_OPEN) && !(slot->flags & INTERP_FLAG_SCAN)) {
         x2_talkAdvanceCounter(slot);
     }
@@ -91,9 +91,7 @@ int x2_interpAdvanceCursor(MsgSlot *slot) {
 }
 
 /* Type 1 (text) slot handler: refreshes the slot per pending flag, then draws its text box and tags. */
-/* Declared int to match msg_window_run.c's call site; the original has no return value path (a void definition
- * changes the bytes). */
-int x2_interpDrawTextSlot(MsgSlot *slot) {
+void x2_interpDrawTextSlot(MsgSlot *slot) {
     if (slot->slot_type == MSG_SLOT_TYPE_TEXT) {
         if (slot->flags & MSG_SLOT_OPENING) {
             x2_talkDrawFramesBasic(slot);
@@ -114,9 +112,7 @@ int x2_interpDrawTextSlot(MsgSlot *slot) {
 void x2_interpRewind(MsgSlot *slot) {
     if (slot->slot_type == MSG_SLOT_TYPE_TEXT) {
         x2_textSetOutputCursor(slot->u.text.start);
-        /* The original clears the two bits with two separate masks (li -5, li -9): the first AND on the flags read
-         * as int and the second on the (u32) mask keep the compiler from folding them into one. */
-        slot->flags = (((int)slot->flags & ~MSG_SLOT_OPENING) & ~((u32)MSG_SLOT_OPEN)) | MSG_SLOT_CLOSING;
+        slot->flags = (slot->flags & ~MSG_SLOT_OPENING & ~MSG_SLOT_OPEN) | MSG_SLOT_CLOSING;
     }
 }
 
@@ -148,6 +144,8 @@ int x2_interpScrollBy(MsgSlot *slot, int advance) {
         interp->scroll_to = base;
         return interp->angle_step = x2_easeAngleStep(interp->scroll_from, base);
     }
+    /* The original returns no defined value for another slot type; its only caller passes text slots. */
+    return 0;
 }
 
 int x2_interpStepCosine(MsgSlot *slot) {

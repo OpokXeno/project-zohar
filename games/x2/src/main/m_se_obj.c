@@ -1,111 +1,79 @@
 #include "common.h"
+#include "main/xgl_mc_request.h"
 #include "main/m_se_obj.h"
 #include "main/xgl_camera.h"
 #include "main/m_math.h"
 #include "quadword.h"
 #include "main/xgl_studio.h"
 #include "main/sv_get_image_item.h"
+#include "engine/zgs_vec.h"
 
 /* Builds in destination the rotation that turns the unit vector from onto
  * the unit vector to: the half-angle quaternion (cross(from, to) / s, s / 2)
- * with s = sqrt(2 * (1 + dot(from, to))), expanded to a 4x4 matrix. When s is
- * below 0.01 (opposite vectors) it uses the half turn about y instead and
- * returns 0; otherwise returns 1. A hand-written VU0 macro-mode block; the
- * 0.01 threshold is the assembler's li.s literal. The original keeps an
- * untouched 16-byte frame: without the unused scratch quadword gcc drops the
- * addiu $sp pair (fd.sh: 57 insns for 59). */
+ * with s = sqrt(2 * (1 + dot(from, to))), expanded to a 4x4 matrix as
+ * MMathQuatToMatrix does it. When |s| is below 0.01 (opposite vectors) it
+ * uses the half turn about y, the quaternion (0, 1, 0, 0), instead and
+ * returns 0; otherwise returns 1. The square of s is summed as
+ * ((fx tx + 1) + fx tx) + ((fy ty + 1) + fy ty) + (fz tz + fz tz). */
 int x2_MMathMatrixBetweenVectors(Matrix4 *destination, const Vector4 *from, const Vector4 *to) {
     int rotated;
-    Vector4 scratch;
+    float productX = from->x * to->x;
+    float productY = from->y * to->y;
+    float productZ = from->z * to->z;
+    float sumX = (productX + 1.0f) + productX;
+    float sumY = (productY + 1.0f) + productY;
+    float sumZ = productZ + productZ;
+    float squared;
+    float length;
+    float reciprocal;
+    Vector4 cross;
+    Vector4 quaternion = zgs_vec_make(0.0f, 1.0f, 0.0f, 0.0f);
 
-    __asm__ __volatile__(".set noreorder\n"
-                         "lqc2 vf2, 0(%2)\n"
-                         "lqc2 vf3, 0(%3)\n"
-                         "vaddw.xyz vf7, vf0, vf0w\n"
-                         "vsub.xyzw vf1, vf0, vf0\n"
-                         "li.s $f9, 0.01\n"
-                         "vmula.xyz ACC, vf2, vf3\n"
-                         "vmaddaw.xy ACC, vf7, vf0w\n"
-                         "vmadd.xyz vf4, vf2, vf3\n"
-                         "viaddi vi1, vi0, 8\n"
-                         "vaddw.y vf1, vf0, vf0w\n"
-                         "addi %0, $0, 1\n"
-                         "vmulax.z ACC, vf7, vf4x\n"
-                         "vmadday.z ACC, vf7, vf4y\n"
-                         "vmadd.z vf4, vf7, vf4\n"
-                         "vopmula.xyz ACC, vf2, vf3\n"
-                         "vmfir.w vf6, vi1\n"
-                         "vsqrt Q, vf4z\n"
-                         "vopmsub.xyz vf5, vf3, vf2\n"
-                         "vitof4.w vf6, vf6\n"
-                         "vwaitq\n"
-                         "vaddq.x vf4, vf0, Q\n"
-                         "vrsqrt Q, vf0w, vf4z\n"
-                         "qmfc2.ni $8, vf4\n"
-                         "mtc1 $8, $f8\n"
-                         "abs.s $f8, $f8\n"
-                         "c.lt.s $f8, $f9\n"
-                         "vwaitq\n"
-                         "vaddq.y vf4, vf0, Q\n"
-                         "bc1tl 1f\n"
-                         "neg %0, $0\n"
-                         "vmulx.w vf1, vf6, vf4x\n"
-                         "vmuly.xyz vf1, vf5, vf4y\n"
-                         "1:\n"
-                         "vadd.xyzw vf2, vf1, vf1\n"
-                         "vaddw.xyzw vf9, vf0, vf0w\n"
-                         "vsub.xyzw vf8, vf0, vf0\n"
-                         "vmulz.xyzw vf5, vf2, vf1z\n"
-                         "vmuly.xyzw vf4, vf2, vf1y\n"
-                         "vmulx.xyzw vf3, vf2, vf1x\n"
-                         "vsub.xyzw vf7, vf0, vf0\n"
-                         "vsub.xyzw vf6, vf0, vf0\n"
-                         "vaddz.y vf10, vf4, vf5z\n"
-                         "vaddx.z vf11, vf5, vf3x\n"
-                         "vaddy.x vf12, vf3, vf4y\n"
-                         "vaddw.x vf8, vf5, vf4w\n"
-                         "vsubw.x vf7, vf4, vf5w\n"
-                         "vsuby.x vf6, vf9, vf10y\n"
-                         "vsubw.y vf8, vf5, vf3w\n"
-                         "vsubz.y vf7, vf9, vf11z\n"
-                         "vaddw.y vf6, vf3, vf5w\n"
-                         "vsubx.z vf8, vf9, vf12x\n"
-                         "vaddw.z vf7, vf4, vf3w\n"
-                         "vsubw.z vf6, vf3, vf4w\n"
-                         "sqc2 vf0, 0x30(%1)\n"
-                         "sqc2 vf8, 0x20(%1)\n"
-                         "sqc2 vf7, 0x10(%1)\n"
-                         "sqc2 vf6, 0(%1)\n"
-                         ".set reorder\n"
-                         : "=r"(rotated)
-                         : "r"(destination), "r"(from), "r"(to)
-                         : "$8", "$f8", "$f9", "memory");
+    squared = 1.0f * sumX;
+    squared = squared + 1.0f * sumY;
+    squared = squared + 1.0f * sumZ;
+    rotated = 1;
+    cross.x = from->y * to->z - to->y * from->z;
+    cross.y = from->z * to->x - to->z * from->x;
+    cross.z = from->x * to->y - to->x * from->y;
+    length = 0.0f + zgs_vec_root(squared);
+    reciprocal = 0.0f + zgs_vec_quotient_root(1.0f, squared);
+    if (__builtin_fabsf(length) < 0.01f) {
+        rotated = 0;
+    } else {
+        quaternion.w = 0.5f * length;
+        quaternion.x = cross.x * reciprocal;
+        quaternion.y = cross.y * reciprocal;
+        quaternion.z = cross.z * reciprocal;
+    }
+    x2_MMathQuatToMatrix((Vector4 *)destination, &quaternion);
     return rotated;
 }
 
-extern unsigned short x2_MSeObjReady; /* unsigned: MSeObjProc tests it with lhu, andi 1, andi 0xffff (as short, fd.sh
-                                     MSeObjProc 14/172 in place) */
+extern unsigned short x2_MSeObjReady; /* MSeObjProc tests its bit 0 */
 
 #define MSE_OBJ_SLOTS 127
 #define MSE_OBJ_BUSY 0x1
 #define MSE_OBJ_FREE_REQUESTED 0x100
 
-/* The pool lives at a fixed address: MSE_OBJ_SLOTS slots of 0x800 bytes. */
-#define MSE_OBJ_POOL_ADDRESS 0x01FB0000
+/* The pool: MSE_OBJ_SLOTS slots. The original placed it at a fixed address of its memory. */
+/* The slots are 0x800 bytes: the effects lay 16-byte aligned blocks (vectors, matrices) in them, so the pool is aligned
+ * to 16 as well. */
+static _Alignas(16) MSeObj MSeObjPoolStorage[MSE_OBJ_SLOTS];
 
 extern int x2_MSeObjCount;
 extern MSeObj *x2_MSeObjPool;
 extern MSeHook x2_MSeMode1Hook;
 extern MSeHook x2_MSeMode2Hook;
 
-/* Initialises the MSe object pool: MSE_OBJ_SLOTS slots of 0x800 bytes at MSE_OBJ_POOL_ADDRESS. */
+/* Initialises the MSe object pool: MSE_OBJ_SLOTS slots of MSeObjPoolStorage, cleared. */
 void x2_MSeObjInit(void) {
-    x2_MSeObjPool = (MSeObj *)MSE_OBJ_POOL_ADDRESS;
+    x2_MSeObjPool = MSeObjPoolStorage;
     x2_MSeObjReady = 0;
     x2_MSeObjCount = 0;
     x2_MSeMode1Hook = 0;
     x2_MSeMode2Hook = 0;
-    memset((void *)MSE_OBJ_POOL_ADDRESS, 0, MSE_OBJ_SLOTS * sizeof(MSeObj));
+    memset(MSeObjPoolStorage, 0, sizeof(MSeObjPoolStorage));
     x2_MSeObjReady = 1;
 }
 
@@ -216,12 +184,8 @@ MSeObj *x2_MSeObjAlloc(void) {
     if (x2_MSeObjCount < MSE_OBJ_SLOTS) {
         while (slot-- != 0) {
             if (!(object->flags & MSE_OBJ_BUSY)) {
-                /* Volatile keeps the two header stores in source order (fd.sh: plain stores
-                 * issue the flags sh before the mapper sw, 26/28 in place; this view 28/28). */
-                volatile MSeObj *header = object;
-
-                header->imageMapper = 0;
-                header->flags = MSE_OBJ_BUSY;
+                object->imageMapper = 0;
+                object->flags = MSE_OBJ_BUSY;
                 x2_MSeObjCount++;
                 object->modeProc[0] = 0;
                 object->modeProc[1] = 0;
@@ -266,7 +230,8 @@ const char x2_tracePrintFormat[8] = "%s";
  * (zero until the first save or load), and the two large zero areas. */
 /* The camera snapshot of MSeObjProc mode 0 (include/main/m_se_obj.h). */
 MEfCameraParams x2_MEfCamParams = {0};
-int x2_battleSlotTable[0x420] = {0};
+/* The battle blocks of the sixteen unit slots (ov01/unit_cmd.h StatBlock), copied whole into the save image. */
+SaveBattleSlots x2_battleSlotTable = {{0}};
 int x2_slotRecordTable[0x100] = {0};
 
 short x2_dataBoxQuantityTable1[0x100] = {0};

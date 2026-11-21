@@ -18,5 +18,7 @@ void *x2_nml_frame_copy(const void *data, size_t size);
 void x2_nml_frame_flip(void);
 /* Bytes handed out for the current frame. */
 size_t x2_nml_frame_used(void);
+/* Counts the frames ended: memory handed out under one count stays valid while it is current. */
+unsigned int x2_nml_frame_serial(void);
 
 #endif

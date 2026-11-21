@@ -29,8 +29,8 @@ typedef struct ChoiceState {
     unsigned char state;        /* 0x38 */
     unsigned char unmodeled_39[0x3C - 0x39];
     unsigned char *buffer;  /* 0x3C */
-    void *firstOptionText;  /* 0x40: the word choiceFirstOptionText names */
-    void *secondOptionText; /* 0x44: the word choiceSecondOptionText names */
+    void *firstOptionText;  /* the text of the first option */
+    void *secondOptionText; /* the text of the second option */
 } ChoiceState;
 
 /* The countdown object at main 0x006a5820. countdownInit sets count, countdownTick counts it down
@@ -2740,8 +2740,6 @@ void x2_menuDrawSpecialAttack(int x, int y, ListCursor *cursor, int member, unsi
         x2_menuDrawCursor();
     }
 }
-/* Defined in save_party_init.c as 175 raw bytes (see the comment there); its records are LookupRecords. */
-extern struct LookupRecord x2_sharedCommandRecordTable[];
 
 
 const unsigned char x2_textLabelColorTag[16] = "$col708040;";
@@ -2757,7 +2755,8 @@ void x2_menuDrawCommandInfo(int x, int y, ListCursor *cursor, int member) {
     char countText[16];
 
     if (cursor->cursor >= 7) {
-        record = &x2_sharedCommandRecordTable[cursor->cursor];
+        /* The shared command records are the last eleven of x2_attackRecordTable. */
+        record = &x2_attackRecordTable[88 + cursor->cursor];
     } else {
         record = &x2_attackRecordTable[(member - 1) * 7 + cursor->cursor];
     }
@@ -4217,7 +4216,7 @@ void x2_menuHide(MenuBlock *object, s32 mode) {
     x2_fontTrackAdvance(&object->tracks[2]);
 }
 
-extern unsigned char menuSkipDisabledDepth;
+static unsigned char menuSkipDisabledDepth;
 
 /* Wraps the cursor into 0..item_count-1 and, while it lands on a disabled item (MENU_ITEM_DISABLED), keeps
  * stepping in the direction it last moved. menuSkipDisabledDepth is incremented before each recursive step and
@@ -4851,18 +4850,16 @@ void x2_choiceInit(unsigned char *text, int initialOption) {
     choiceState.secondOptionText = x2_menuMainTxdEntry(0x46);
 }
 
-extern void *choiceFirstOptionText[];
 
 /* Sets the text of the first option of the choice prompt (choiceState +0x40); choiceDraw draws it at x 0xB4. */
 void x2_choiceSetFirstOptionText(void *text) {
-    choiceFirstOptionText[0] = text;
+    choiceState.firstOptionText = text;
 }
 
-extern void *choiceSecondOptionText[];
 
 /* Sets the text of the second option of the choice prompt (choiceState +0x44); choiceDraw draws it at x 0x12C. */
 void x2_choiceSetSecondOptionText(void *text) {
-    choiceSecondOptionText[0] = text;
+    choiceState.secondOptionText = text;
 }
 
 /* Sets the highlight track's y to an absolute row (no animation): target and current y are the
@@ -5191,3 +5188,20 @@ int x2_panelKindSizeTable[2][4][2] = {{{177, 98}, {246, 67}, {194, 98}, {111, 49
 
 /* .sdata of this file: style reset record used by msgRangeDraw and msgRangeDrawRevealed. */
 unsigned char x2_msgStyleReset[8] = {0x0f, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00};
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[0], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N1),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[1], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N2),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[2], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N3),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[3], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_N4),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[4], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_A),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[5], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_B),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[6], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_C),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[7], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_D),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[8], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_E),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[9], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_F),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[10], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_G),
+    X2_TEXT_POINTER_CELL(x2_menuLevelClassTexts[11], X2_TEXT_MAIN_MENU_LEVEL_CLASS_TEXTS_H),
+};
+X2_TEXT_CELLS(x2_text_cells)

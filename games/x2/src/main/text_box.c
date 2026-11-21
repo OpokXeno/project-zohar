@@ -36,14 +36,6 @@ typedef struct TextBoxStack {
     int pendingScroll;
 } TextBoxStack;
 
-/* The wrappers textBoxSetTopPoint, textBoxSetTopSize, textBoxSetTopText and textBoxActivateTop return the callee's v0
- * and call it without a tail jump, so the four callees are declared here with a pointer result; the void prototypes
- * of font_obj.c do not compile there ("void value not ignored"), and font_obj.h leaves them out for that reason. */
-void *x2_fontObjSetText(FontTextBlock *block, unsigned char *text);
-void *x2_fontObjSetPosition(struct FontObject *obj, int x, int y);
-void *x2_fontObjSetSize(struct FontObject *obj, int x, int y);
-void *x2_fontObjSubStartOpen(FontTextBlock *block);
-
 /*
  * Initialises a TextBoxStack header: visible_lines 3, pending scroll and top -1, and the block and track of each of its
  * four slots.
@@ -63,16 +55,6 @@ void x2_textBoxStackInit(TextBoxStack *stack) {
     }
 }
 
-/*
- * One 0xD8-byte entry of cursorBufferFlags, addressed through its own symbol (the
- * original code does not reach it as cursorBufferPool + 0x1C). Its first word is
- * the flags word that cursorBufferSetFlags and cursorBufferClearFlags update.
- */
-typedef struct CursorBufferFlags {
-    unsigned int flags;
-    unsigned char unmodeled_04[0xD8 - 4];
-} CursorBufferFlags;
-
 typedef struct TextBox {
     int selected_line;
     int lineCount;
@@ -89,8 +71,9 @@ typedef union CursorBufferSlot {
     struct FontCursorEntry entry;
 } CursorBufferSlot;
 
+/* The four cursor buffers. The original also names the word at +0x1C of each entry (cursorBufferFlags, the pool
+ * address + 0x1C): it is CursorTextRecord.state, which cursorBufferSetFlags and cursorBufferClearFlags update. */
 static CursorBufferSlot cursorBufferPool[CURSOR_BUFFER_POOL_SIZE];
-extern CursorBufferFlags cursorBufferFlags[];
 static TextBox textBoxPool[TEXT_BOX_COUNT];
 
 /*
@@ -116,29 +99,21 @@ void x2_textBoxPush(TextBoxStack *stack, char *text) {
  * Sets the top entry's track to the point (x, y) through fontObjSetPosition, a plain wrapper of fontTrackSetBoth
  * (main/font_obj.c), while the stack is not empty. textBoxShowPending passes (30, 200).
  */
-void *x2_textBoxSetTopPoint(TextBoxStack *stack, int x, int y) {
-    void *result;
-
-    result = stack;
+void x2_textBoxSetTopPoint(TextBoxStack *stack, int x, int y) {
     if (stack != 0) {
         if (stack->top >= 0) {
-            result = x2_fontObjSetPosition(&stack->entries[stack->top].sub_object, x, y);
+            x2_fontObjSetPosition(&stack->entries[stack->top].sub_object, x, y);
         }
     }
-    return result;
 }
 
 /* Passes the size (width, height) to fontObjSetSize for the top entry's track while the stack is not empty. */
-void *x2_textBoxSetTopSize(TextBoxStack *stack, int width, int height) {
-    void *result;
-
-    result = stack;
+void x2_textBoxSetTopSize(TextBoxStack *stack, int width, int height) {
     if (stack != 0) {
         if (stack->top >= 0) {
-            result = x2_fontObjSetSize(&stack->entries[stack->top].sub_object, width, height);
+            x2_fontObjSetSize(&stack->entries[stack->top].sub_object, width, height);
         }
     }
-    return result;
 }
 
 #include "shared.h"
@@ -147,32 +122,24 @@ void *x2_textBoxSetTopSize(TextBoxStack *stack, int width, int height) {
  * Sets the text of the top entry through fontObjSetText (main/font_obj.c), which stores its second argument at
  * entry +0x40 and clears the entry's text state, while the stack is not empty. No caller in this TU.
  */
-void *x2_textBoxSetTopText(TextBoxStack *stack, unsigned char *text) {
-    void *result;
-
-    result = stack;
+void x2_textBoxSetTopText(TextBoxStack *stack, unsigned char *text) {
     if (stack != 0) {
         if (stack->top >= 0) {
-            result = x2_fontObjSetText(&stack->entries[stack->top], text);
+            x2_fontObjSetText(&stack->entries[stack->top], text);
         }
     }
-    return result;
 }
 
 /*
  * Activates the top entry: fontObjSubStartOpen calls fontObjStartOpen on its sub-object, which sets the active bit
  * that cursorBufferActivate also sets, while the stack is not empty.
  */
-void *x2_textBoxActivateTop(TextBoxStack *stack) {
-    void *result;
-
-    result = stack;
+void x2_textBoxActivateTop(TextBoxStack *stack) {
     if (stack != 0) {
         if (stack->top >= 0) {
-            result = x2_fontObjSubStartOpen(&stack->entries[stack->top]);
+            x2_fontObjSubStartOpen(&stack->entries[stack->top]);
         }
     }
-    return result;
 }
 
 /* Pops the top entry: the top index drops by one while the stack is not empty. */
@@ -329,20 +296,17 @@ void x2_textBoxReset(TextBox *box) {
     x2_textBoxSetPendingScroll(&box->stack, 0);
 }
 
-/*
- * Passes each block of textBoxPool to textBoxReset in turn. The end address
- * is compared as a signed word, as the original code does.
- */
+/* Passes each block of textBoxPool to textBoxReset in turn. */
 void x2_textBoxResetAll(void) {
     TextBox *box;
-    int boxEnd;
+    TextBox *boxEnd;
 
     box = textBoxPool;
-    boxEnd = (int)(textBoxPool + TEXT_BOX_COUNT);
+    boxEnd = textBoxPool + TEXT_BOX_COUNT;
     do {
         x2_textBoxReset(box);
         box++;
-    } while ((int)box < boxEnd);
+    } while (box < boxEnd);
 }
 
 /* Resets the TextBox at index. */
@@ -457,7 +421,7 @@ int x2_textBoxShowPending(void) {
     if (x2_textBoxPending >= 0) {
         x2_textBoxStackInit(&textBoxPool[x2_textBoxPending].stack);
         x2_textBoxPush(&textBoxPool[x2_textBoxPending].stack, textBoxPool[x2_textBoxPending].text);
-        ((void (*)(TextBoxStack *, int, int))x2_textBoxSetTopPoint)(&textBoxPool[x2_textBoxPending].stack, 30, 200);
+        x2_textBoxSetTopPoint(&textBoxPool[x2_textBoxPending].stack, 30, 200);
         {
             char *text = textBoxPool[x2_textBoxPending].text;
             lineCount = x2_textBoxCountLines(text);
@@ -465,8 +429,7 @@ int x2_textBoxShowPending(void) {
         textBoxPool[x2_textBoxPending].lineCount = lineCount;
         width = x2_textBoxMaxLineWidth(textBoxPool[x2_textBoxPending].text, lineCount);
         index = x2_textBoxPending;
-        ((void (*)(TextBoxStack *, int, int))x2_textBoxSetTopSize)(&textBoxPool[index].stack, width,
-                                                                x2_textBoxLinesHeight(textBoxPool[index].lineCount));
+        x2_textBoxSetTopSize(&textBoxPool[index].stack, width, x2_textBoxLinesHeight(textBoxPool[index].lineCount));
         x2_textBoxActivateTop(&textBoxPool[x2_textBoxPending].stack);
         x2_textBoxSetPendingScroll(&textBoxPool[x2_textBoxPending].stack, 0);
         {
@@ -482,9 +445,9 @@ int x2_textBoxShowPending(void) {
 
 /*
  * Starts closing the window of text box index when it is valid and its stack is not empty, passing the box's stack to
- * textBoxCloseTop. Returns no value of its own.
+ * textBoxCloseTop.
  */
-int x2_textBoxCloseWindow(int index) {
+void x2_textBoxCloseWindow(int index) {
     if ((unsigned int)index < TEXT_BOX_COUNT) {
         if (textBoxPool[index].stack.top >= 0) {
             x2_textBoxCloseTop(&textBoxPool[index].stack);
@@ -562,7 +525,7 @@ int x2_textBoxConfirmSelection(int index) {
     }
     if ((x2_PadData[0].pressed & 0x20) != 0) {
         if ((textBoxPool[index].stack.entries[0].cursor.status_flags & CURSOR_FLAG_ACTIVE) != 0) {
-            ((void (*)(int))x2_textBoxCloseWindow)(index);
+            x2_textBoxCloseWindow(index);
             if (x2_cursorBufferCount > 0) {
                 x2_cursorBufferStartClose(&cursorBufferPool[x2_cursorBufferIndex].record);
             }
@@ -573,12 +536,12 @@ int x2_textBoxConfirmSelection(int index) {
     return -1;
 }
 
-extern TextBox textBoxPoolAlias[];
-
+/* 1 when the stack of text box index is not empty (its top index is not below 0). The original reads the word through
+ * textBoxPoolAlias, textBoxPool + 0x364: the stack top of each box. */
 u32 x2_textBoxHasSelection(int index) {
     u32 inverted;
 
-    inverted = ~textBoxPoolAlias[index].selected_line;
+    inverted = ~textBoxPool[index].stack.top;
     return inverted >> 0x1F;
 }
 
@@ -613,14 +576,14 @@ int x2_cursorBufferHasCurrent(void) {
 /* Sets the given bits in the current cursor buffer's state while the count is positive. */
 void x2_cursorBufferSetFlags(unsigned int bits) {
     if (x2_cursorBufferCount > 0) {
-        cursorBufferFlags[x2_cursorBufferIndex].flags |= bits;
+        cursorBufferPool[x2_cursorBufferIndex].record.state |= bits;
     }
 }
 
 /* Clears the given bits in the current cursor buffer's state while the count is positive. */
 void x2_cursorBufferClearFlags(unsigned int mask) {
     if (x2_cursorBufferCount > 0) {
-        cursorBufferFlags[x2_cursorBufferIndex].flags &= ~mask;
+        cursorBufferPool[x2_cursorBufferIndex].record.state &= ~mask;
     }
 }
 

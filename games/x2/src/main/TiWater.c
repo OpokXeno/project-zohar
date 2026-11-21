@@ -23,8 +23,9 @@
 #include "main/xgl_cur_mul.h"
 #include "main/xgl_cur_matrix.h"
 #include "main/TiWatSim.h"
-#include "main/xgl_packet.h"
 #include "main/xgl_packet_unpack.h"
+#include "x2_frame.h"
+#include "zohar/zr.h"
 
 /* debug panel mode, toggled by select in the scene loop */
 static int tiWaterDebugIndex;
@@ -132,9 +133,9 @@ int x2_tiWaterRegisterSub(TiWaterSub *sub) {
     item = sub->items;
     for (i = 0; i < sub->active; i += 1, item++) {
         if ((item->flags & TI_WATER_ITEM_SET_UP) == 0) {
-            item->height_buffer_a = (float *)((char *)sub + item->height_offset_a);
-            item->height_buffer_b = (float *)((char *)sub + item->height_offset_b);
-            item->block = (u8 *)sub;
+            item->height_from_item_a = (int)((char *)sub + item->height_offset_a - (char *)item);
+            item->height_from_item_b = (int)((char *)sub + item->height_offset_b - (char *)item);
+            item->block_from_item = (int)((char *)sub - (char *)item);
             x2_xglCurSetTranslate(&item->translate);
             x2_xglCurMulRotateY(item->rotateY);
             x2_xglCurMulScaleXYZ(&item->scale.x);
@@ -147,45 +148,58 @@ int x2_tiWaterRegisterSub(TiWaterSub *sub) {
     return 1;
 }
 
-/* The water state template sent by tiWaterSendStateTemplate, and its length for sceVif1PkAddDataN. */
-extern u64 x2_tiWaterStateTemplate[];
-
-#define TI_WATER_STATE_TEMPLATE_COUNT 0x3C
-/* The two words tiWaterSendStateTemplate patches: the data of the FRAME_1 and TEX0_1 A+D pairs. */
+/* The two doublewords tiWaterSendStateTemplate patches: the data of the FRAME_1 and TEX0_1 A+D pairs (bytes 0x60 and
+ * 0x70 of the template). */
 #define TI_WATER_TEMPLATE_FRAME_1 (0x60 / 8)
 #define TI_WATER_TEMPLATE_TEX0_1 (0x70 / 8)
+
+/* The original added a VIF1 CNT tag and opened a DIRECTHL code here, the GIF register queue of gifState (filled by the
+ * x2_gifStateAddReg calls that follow and sent by x2_gifStateFlush) went in as its data, and the code was closed after
+ * it. Those registers are the state of the pass that follows (clamp, frame, blend, texture, filter, test and depth
+ * writes), which the strips of the pass set when they are drawn (tiWaterEmitStrip of xgl_packet_unpack.c), so nothing
+ * is sent. */
+static void ti_water_emit_direct_begin(void) {}
+static void ti_water_emit_direct_end(void) {}
+
+/* The original drew the display picture halved into the right half of its work page here (the state template: a
+ * 256 x 224 sprite textured with the 512 x 448 picture, without depth), which the surface pass then sampled. The port
+ * takes a capture of the picture as it is at this point of the frame instead, and the surface pass samples it at its
+ * full size (the same texels, without the halving). */
+static void ti_water_emit_state_template(const u64 *data, int doublewordCount) {
+    ZrFrame *frame = x2_frame_current();
+
+    (void)data;
+    (void)doublewordCount;
+    if (frame != 0) {
+        zr_target_capture(frame, X2_FRAME_CAPTURE_WORK);
+    }
+}
+
+/* The original started the water program here at vu1Address for the grid sent next: the surface pass, or the
+ * reflection pass with one view direction per point or per sheet. The strips are drawn as they are sent, and the pass
+ * is known by the header of each strip, so nothing is needed. */
+static void ti_water_emit_microprogram(unsigned int vu1Address) {
+    (void)vu1Address;
+}
 
 /* Sends the water state template: FRAME_1 at the frame buffer and TEX0_1 on the display buffer
  * (512 x 512, with alpha) are patched in, then the template goes out as direct data. */
 void x2_tiWaterSendStateTemplate(void) {
-    XglPacket *packet = x2_xglPacketGetCurrent();
-
     x2_tiWaterStateTemplate[TI_WATER_TEMPLATE_FRAME_1] = GS_SET_FRAME(x2_sRender.vram.work_buffer_base, 8, 0, 0);
     x2_tiWaterStateTemplate[TI_WATER_TEMPLATE_TEX0_1] =
         GS_SET_TEX0(x2_sRender.display_buffer_base << 5, 8, 0, 9, 9, 1, 0, 0, 0, 0, 0, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDataN(packet, x2_tiWaterStateTemplate, TI_WATER_STATE_TEMPLATE_COUNT);
-    sceVif1PkCloseDirectHLCode(packet);
+    ti_water_emit_state_template(x2_tiWaterStateTemplate, TI_WATER_STATE_TEMPLATE_DOUBLEWORDS);
 }
 
 /* The definition (xgl_packet_unpack.c) takes the item as its own view of the grid fields (WaterStripGrid, block as a
  * u32): typing it TiWatSimItem (block as a pointer) reschedules tiWaterSendStrip, so the prototype stays here. */
 void x2_tiWaterSendGrid(TiWatSimItem *item, void *program);
-/* VU1 microprogram entry points of the water drawing (VU1 micro memory addresses, linked as absolute symbols
- * like sv_get_image_item.c's D_50 / D_80) and the grid tables sent with them. */
-extern unsigned char D_688[];
-/* the surface pass */
-extern unsigned char D_7F0[];
-/* the grazing-angle pass while tiWaterPerVertexDirection is set */
-extern unsigned char D_9F0[];
-/* set: per-vertex view direction; clear: one direction per sheet */
-extern int x2_tiWaterPerVertexDirection;
-extern unsigned char x2_tiWaterSurfaceGridHeader[];
-extern unsigned char x2_tiWaterDepthGridHeader[];
-
-/* VIF MSCAL: start the VU1 microprogram at the given address (in 8-byte units). */
-#define TI_WATER_VIF_MSCAL(address) (0x14000000 | ((unsigned int)(address) >> 3))
+/* VU1 microprogram entry points of the water drawing: VU1 micro memory addresses (absolute symbols D_688, D_7F0 and
+ * D_9F0 in the original): the surface pass, the grazing-angle pass with a per-vertex view direction
+ * (tiWaterPerVertexDirection set) and the one with one direction per sheet. */
+#define TI_WATER_VU1_SURFACE 0x688
+#define TI_WATER_VU1_GRAZING_PER_VERTEX 0x7F0
+#define TI_WATER_VU1_GRAZING_PER_SHEET 0x9F0
 /* Item flags: the two draw passes. */
 #define TI_WATER_ITEM_DRAW_SURFACE 0x4
 #define TI_WATER_ITEM_DRAW_GRAZING 0x2
@@ -194,15 +208,13 @@ extern unsigned char x2_tiWaterDepthGridHeader[];
  * (clamp, frame on the display page, blend, the frame page as texture, Z test) and the VU1 program with
  * the item's grid. */
 void x2_tiWaterDrawItem(TiWatSimItem *item) {
-    XglPacket *packet = x2_xglPacketGetCurrent();
     XglCamera *camera = x2_xglStudioSelectGetActiveCamera(0);
 
     x2_tiWaterSendFrame(camera, item->transform.rows);
     x2_tiWaterSendBrightnessPair(item->drawPair[0], item->drawPair[1]);
     x2_tiWaterSendDirection(camera, item->transform.rows);
     if (item->flags & TI_WATER_ITEM_DRAW_SURFACE) {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
+        ti_water_emit_direct_begin();
         x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, 256, 510, 0, 222));
         x2_gifStateAddReg(GS_FBA_1, 1);
         x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, 0, 0));
@@ -213,14 +225,12 @@ void x2_tiWaterDrawItem(TiWatSimItem *item) {
         x2_gifStateAddReg(GS_TEXFLUSH, 0);
         x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 0));
         x2_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddCode(packet, TI_WATER_VIF_MSCAL(D_688));
+        ti_water_emit_direct_end();
+        ti_water_emit_microprogram(TI_WATER_VU1_SURFACE);
         x2_tiWaterSendGrid(item, x2_tiWaterSurfaceGridHeader);
     }
     if (item->flags & TI_WATER_ITEM_DRAW_GRAZING) {
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
+        ti_water_emit_direct_begin();
         x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, 0, 254, 0, 222));
         x2_gifStateAddReg(GS_FBA_1, 1);
         x2_gifStateAddReg(GS_FRAME_1, GS_SET_FRAME(x2_sRender.display_buffer_base, 8, 0, 0));
@@ -231,12 +241,11 @@ void x2_tiWaterDrawItem(TiWatSimItem *item) {
         x2_gifStateAddReg(GS_TEXFLUSH, 0);
         x2_gifStateAddReg(GS_ZBUF_1, GS_SET_ZBUF(0, 0x31, 0));
         x2_gifStateFlush();
-        sceVif1PkCloseDirectHLCode(packet);
-        sceVif1PkCnt(packet, 0);
-        if (x2_tiWaterPerVertexDirection != 0) {
-            sceVif1PkAddCode(packet, TI_WATER_VIF_MSCAL(D_7F0));
+        ti_water_emit_direct_end();
+        if (x2_tiWaterPerVertexDirection[0] != 0) {
+            ti_water_emit_microprogram(TI_WATER_VU1_GRAZING_PER_VERTEX);
         } else {
-            sceVif1PkAddCode(packet, TI_WATER_VIF_MSCAL(D_9F0));
+            ti_water_emit_microprogram(TI_WATER_VU1_GRAZING_PER_SHEET);
         }
         x2_tiWaterSendGrid(item, x2_tiWaterDepthGridHeader);
     }
@@ -245,7 +254,6 @@ void x2_tiWaterDrawItem(TiWatSimItem *item) {
 /* Draw callback: in pass 0, draws every registered table (CLAMP_1 and the state template first when
  * it has items, then each item) and empties the list; the packet state is reset afterwards. */
 void x2_tiWaterDrawAll(int pass) {
-    XglPacket *packet = x2_xglPacketGetCurrent();
     unsigned int i;
     unsigned int j;
     TiWatSimItem *item;
@@ -257,11 +265,10 @@ void x2_tiWaterDrawAll(int pass) {
         item = x2_tiWaterSubList[i]->items;
         x2_gifStateReset();
         if (x2_tiWaterSubList[i]->active != 0) {
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkOpenDirectHLCode(packet, 0);
+            ti_water_emit_direct_begin();
             x2_gifStateAddReg(GS_CLAMP_1, GS_SET_CLAMP(0, 0, 0xFF, 0xFF, 0, 0));
             x2_gifStateFlush();
-            sceVif1PkCloseDirectHLCode(packet);
+            ti_water_emit_direct_end();
             x2_tiWaterSendStateTemplate();
         }
         for (j = 0; j < x2_tiWaterSubList[i]->active; j++) {
@@ -360,8 +367,10 @@ extern const char x2_tiWaterKosmosMotionAssert[];
 extern const char x2_tiWaterKosmosMotionExt2Assert[];
 extern const DoublewordAlignedVector4 x2_tiWaterMulColor;
 
-/* The test heap the scene files are loaded into. */
-#define TI_WATER_HEAP 0x1000000
+/* The test heap the scene files are loaded into. The original loaded them from the fixed address 0x1000000, the
+ * upper 16 MiB of the console's memory. */
+#define TI_WATER_HEAP_SIZE 0x1000000
+static unsigned char tiWaterHeap[TI_WATER_HEAP_SIZE] __attribute__((aligned(16)));
 /* XenoActor drawFlags bit set on the source actor. */
 #define TI_WATER_SOURCE_DRAW_FLAG 0x800000
 /* Select held and start pressed end the scene. */
@@ -374,12 +383,12 @@ extern const DoublewordAlignedVector4 x2_tiWaterMulColor;
  * mode) until select is held with start pressed. */
 void x2_tiWaterSceneLoop(void) {
     DoublewordAlignedVector4 color;
-    int heap;
+    unsigned char *heap;
     XglCamera *camera;
     struct XenoActor *landscape;
     struct XenoActor *kosmos;
 
-    heap = TI_WATER_HEAP;
+    heap = tiWaterHeap;
     x2_tiWaterInitStudio();
     x2_XenoActorPoolInitDefault();
     landscape = x2_XenoActorAlloc();

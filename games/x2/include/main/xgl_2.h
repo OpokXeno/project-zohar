@@ -21,6 +21,10 @@ typedef union Matrix {
 
 /* Random numbers and number conversions. */
 unsigned short x2_xglSRand(void);
+/* PORT: reads and sets the state of the generator of x2_xglSRand, for a draw that runs again
+ * between two logic frames with the numbers that its logic frame took. */
+unsigned long long x2_xglRandStateGet(void);
+void x2_xglRandStateSet(unsigned long long state);
 float x2_xglFRand(void);
 int x2_F2I(float value);
 float x2_I2F(int value);

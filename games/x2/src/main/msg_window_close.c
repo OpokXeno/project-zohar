@@ -89,12 +89,20 @@ void x2_msgWindowStartClosingSlot(MsgWindow *window, int index) {
     }
 }
 
+extern MsgSlot x2_msgPanel;
+
 /* Runs all five slots unless the current one is done or paused. */
 void x2_msgWindowCloseAll(MsgWindow *window) {
     int index;
     int flags;
 
-    flags = window->slots[window->current_index].flags;
+    if (window->current_index < 0) {
+        /* With no current slot the original read the slot before slots[0], the panel object (msg_state.c),
+         * which lay right in front of the window. */
+        flags = x2_msgPanel.flags;
+    } else {
+        flags = window->slots[window->current_index].flags;
+    }
     if (flags & MSG_SLOT_SLIDING) {
         return;
     }

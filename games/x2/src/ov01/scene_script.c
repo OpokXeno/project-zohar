@@ -14,10 +14,10 @@ void x2_ov01SceneInitDummy(void) {}
 
 /* The scene's SB script image (gameWork.resBuffer). */
 struct SbImageHeader *x2_ov01ScriptKeyGet(void) {
-    return (struct SbImageHeader *)x2_gameWork.resBuffer;
+    return (struct SbImageHeader *)x2_gameLinks.resBuffer;
 }
 
 /* The scene's SBL library image (gameWork.imageEnd). */
 struct SbImageHeader *x2_ov01ScriptImageGet(void) {
-    return x2_gameWork.imageEnd;
+    return x2_gameLinks.imageEnd;
 }

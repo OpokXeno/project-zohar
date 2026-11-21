@@ -21,6 +21,7 @@
 #include "main/xgl_studio.h"
 #include "main/res_get_path.h"
 #include "main/save_party_init.h"
+#include "ov01/sb_vm.h"
 
 /* Debug menu layout: the menu starts at (CONFIG_MENU_X, CONFIG_MENU_Y), rows are CONFIG_ROW_HEIGHT lines apart,
  * and one value column is CONFIG_GLYPH_WIDTH pixels wide. */
@@ -151,7 +152,8 @@ int x2_valUD(int *value, int min, int max, int step);
 
 /* Row cursor of a debug menu: counts the handlers, moves the cursor, clears the marker column when the
  * cursor row changes, draws the marker and runs the handler of the current row. The original has no return
- * statement: the caller's menuDone takes whatever the row handler left in the return register. */
+ * statement: the caller's menuDone takes what the row handler left in the return register, the handler's result,
+ * which is returned here. */
 int x2_configMenuUpdate(int (**rowHandlers)(void), int baseX, int baseY, int *markerColumn, int *cursorRow) {
     int handlerCount;
     int oldRow;
@@ -167,7 +169,7 @@ int x2_configMenuUpdate(int (**rowHandlers)(void), int baseX, int baseY, int *ma
     }
     x2_xglFontDebugPrintf(baseX + *markerColumn * CONFIG_GLYPH_WIDTH,
                        baseY + *cursorRow * CONFIG_ROW_HEIGHT + CONFIG_ROW_HEIGHT, ">");
-    rowHandlers[*cursorRow]();
+    return rowHandlers[*cursorRow]();
 }
 
 void x2_configMainPageDraw(int x, int y);
@@ -400,14 +402,11 @@ void x2_unitLearnMaskSet(int unit, int mask) {
 }
 
 extern int (*x2_configScriptRows[])(void);
-extern char x2_configScriptPrefixName[];
+extern const char x2_configScriptPrefixName[];
 extern const char *x2_configScriptPrefix;
-static unsigned char configScriptImage[0xC000];
+/* The script image the script page reads from the disc (an SbImageHeader followed by the code). */
+static _Alignas(16) unsigned char configScriptImage[0xC000];
 static char configScriptPath[256];
-/* Local on purpose: the original callers pass one argument, while sbLinkImage (sb_vm.h) takes a second, unread
- * library word that sbLibraryLink passes; the full prototype would make these callers load $5 as well. */
-int x2_sbLinkImage(void *image);
-void x2_sbStartImage(void *image);
 
 /* Script page: the first two rows of text, then the script file path is built, read into the script image, linked and
  * started. */
@@ -423,11 +422,12 @@ int x2_configScriptPage(void) {
     sprintf(configScriptPath, "%s%04d", x2_configScriptPrefix, configScriptNumber);
     strcat(configScriptPath, ".sb");
     x2_xglCdReadFile(configScriptPath, configScriptImage, 0, CD_NOTIFY_CURRENT);
-    if (x2_sbLinkImage(configScriptImage) == 0) {
+    /* sbLinkImage does not read its library argument; the original call left it unset. */
+    if (x2_sbLinkImage((struct SbImageHeader *)configScriptImage, 0) == 0) {
         while (1) {
         }
     }
-    x2_sbStartImage(configScriptImage);
+    x2_sbStartImage((struct SbImageHeader *)configScriptImage);
     return 1;
 }
 
@@ -453,16 +453,17 @@ int x2_configMonsSet(void) {
     return 0;
 }
 
-void x2_configPlayer1(void) {
-    x2_configPlayer(0);
+/* The PLAYERn rows: each one returns configPlayer's result (the original tail-calls it). */
+int x2_configPlayer1(void) {
+    return x2_configPlayer(0);
 }
 
-void x2_configPlayer2(void) {
-    x2_configPlayer(1);
+int x2_configPlayer2(void) {
+    return x2_configPlayer(1);
 }
 
-void x2_configPlayer3(void) {
-    x2_configPlayer(2);
+int x2_configPlayer3(void) {
+    return x2_configPlayer(2);
 }
 
 /* PLAYERn row: cycles the character of party slot `slot` (0..0xF). */
@@ -477,16 +478,17 @@ int x2_configPlayer(int slot) {
     return 0;
 }
 
-void x2_configPlPos1(void) {
-    x2_configPlPos(0);
+/* The PLAYERn POS rows: each one returns configPlPos's result (the original tail-calls it). */
+int x2_configPlPos1(void) {
+    return x2_configPlPos(0);
 }
 
-void x2_configPlPos2(void) {
-    x2_configPlPos(1);
+int x2_configPlPos2(void) {
+    return x2_configPlPos(1);
 }
 
-void x2_configPlPos3(void) {
-    x2_configPlPos(2);
+int x2_configPlPos3(void) {
+    return x2_configPlPos(2);
 }
 
 /* PLAYERn POS row: cycles the position of party slot `slot` (0..0x1F). */
@@ -785,12 +787,12 @@ const char *x2_configScriptPrefix = x2_configScriptPrefixName;
 ConfigRowHandler x2_configMainRows[21] = {x2_configStart,
                                        x2_configThink,
                                        x2_configMonsSet,
-                                       (ConfigRowHandler)x2_configPlayer1,
-                                       (ConfigRowHandler)x2_configPlayer2,
-                                       (ConfigRowHandler)x2_configPlayer3,
-                                       (ConfigRowHandler)x2_configPlPos1,
-                                       (ConfigRowHandler)x2_configPlPos2,
-                                       (ConfigRowHandler)x2_configPlPos3,
+                                       x2_configPlayer1,
+                                       x2_configPlayer2,
+                                       x2_configPlayer3,
+                                       x2_configPlPos1,
+                                       x2_configPlPos2,
+                                       x2_configPlPos3,
                                        x2_configPlMuteki,
                                        x2_configEnMuteki,
                                        x2_configPlIchigeki,

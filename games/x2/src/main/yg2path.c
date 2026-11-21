@@ -25,6 +25,7 @@
 #include "main/render_sprite.h"
 #include "main/nml_model_set.h"
 #include "main/res_get_path.h"
+#include "main/gr_screen.h"
 
 #include "main/xgl_2.h"
 /* Page shown by yg2PathDraw; yg2PathMode selects it and yg2PathRun dispatches the pad input on it. */
@@ -73,14 +74,6 @@ typedef struct YgCitizenRecord {
 } YgCitizenRecord;
 
 
-/* Partial view of sRender: a callback pointer at +0x48 and the word that
-   follows it at +0x4C; the prefix before +0x48 is not modeled here. */
-typedef struct YgPathRenderState {
-    u8 unmodeled_00[0x48];
-    void (*callback)(void);
-    int callback_context;
-} YgPathRenderState;
-
 /* citizenFlags: one byte per citizen (0x32 of them) and questFlags: one byte
    per path (0x24 of them); the low nibble of a path byte is its status
    (YG2PATH_STATUS_*, 0 leaves the path without a message). yg2PathModelHandles.actor is the loaded model. */
@@ -97,7 +90,6 @@ typedef struct YgPathModelState {
 extern YgPathModelState x2_yg2PathModelHandles;
 extern void *x2_yg2PathPortraitBuffer;
 extern void *x2_yg2PathCitizenAlphaBuffer;
-extern YgPathRenderState x2_sRender;
 
 /* Returns the citizen flag at index (0x32 entries), 0 when out of range. */
 int x2_yg2PathGetCitizenFlag(u32 index) {
@@ -310,31 +302,6 @@ void x2_yg2PathLoadCitizens(void) {
 
 extern float x2_yg2PathModelStartX[];
 
-/* Partial view of the XenoActor record the path scene creates, for the accesses below that the original makes through
-   a union view (alias set 0: it reloads the handle after each store; struct XenoActor's plain vectors would not). */
-typedef struct YgPathActor {
-    unsigned char unmodeled_00[0x10];
-    DoublewordVector4 position; /* 0x010 */
-    unsigned char unmodeled_20[0x50 - 0x20];
-    DoublewordVector4 rotation; /* 0x050 */
-    unsigned char unmodeled_60[0xBC - 0x60];
-    int drawFlags; /* 0x0BC */
-    unsigned char unmodeled_c0[0x4C0 - 0xC0];
-    unsigned int visibilityFlags; /* 0x4C0: first word of the visibility block */
-} YgPathActor;
-
-/* Partial view of the xgl camera (main/xgl_camera.h XglCamera: its travel record at +0x90) with the travel
- * vectors this file writes. The DoublewordVector4 unions are alias set 0, which keeps the original store order
- * (through the XglCamera fields the fov store moves ahead of the position stores). */
-typedef struct YgPathCamera {
-    unsigned char unmodeled_00[0x94];
-    float fov; /* 0x094 */
-    unsigned char unmodeled_98[0xA0 - 0x98];
-    DoublewordVector4 rotation; /* 0x0A0 */
-    unsigned char unmodeled_b0[0xD0 - 0xB0];
-    DoublewordVector4 position; /* 0x0D0 */
-} YgPathCamera;
-
 extern const char x2_yg2PathCitizenPxyName[];
 extern const char x2_yg2PathCitizenTxyName[];
 extern const char x2_yg2PathCitizenXhrName[];
@@ -348,23 +315,15 @@ extern char x2_yg2PathPxyAssertText[];
 extern char x2_yg2PathTxyAssertText[];
 extern char x2_yg2PathXhrAssertText[];
 extern char x2_yg2PathXapAssertText[];
-extern YgPathCamera *x2_yg2PathCamera;
+extern XglCamera *x2_yg2PathCamera;
 extern unsigned char x2_yg2PathImageFade;
 
 extern int x2_yg2PathScroll;
 
-/* One-byte state cell view. The two byte stores in yg2PathLoadScene go through it, which gives them an alias set of
- * their own (a plain unsigned char store is alias set 0 and schedules after the camera stores instead). */
-typedef struct Yg2PathFlag {
-    unsigned char value;
-} Yg2PathFlag;
-
 void x2_yg2PathLoadScene(void) {
-    int modelFiles[4];
+    void *modelFiles[4];
     struct XenoActor *actor;
-    YgPathCamera *camera;
-    Yg2PathFlag *pageMode;
-    Yg2PathFlag *menuChoice;
+    XglCamera *camera;
 
     yg2PathDetailOpen = 0;
     modelFiles[0] = 0;
@@ -378,10 +337,10 @@ void x2_yg2PathLoadScene(void) {
     x2_yg2PathLoadQuestMessages();
     x2_yg2PathLoadCitizens();
     x2_yg2PathModelHandles.actor = 0;
-    x2_ysegfReadFile((void **)&modelFiles[0], x2_yg2PathCitizenPxyName, 1, 1);
-    x2_ysegfReadFile((void **)&modelFiles[1], x2_yg2PathCitizenTxyName, 1, 1);
-    x2_ysegfReadFile((void **)&modelFiles[2], x2_yg2PathCitizenXhrName, 1, 1);
-    x2_ysegfReadFile((void **)&modelFiles[3], x2_yg2PathCitizenMotionName, 1, 1);
+    x2_ysegfReadFile(&modelFiles[0], x2_yg2PathCitizenPxyName, 1, 1);
+    x2_ysegfReadFile(&modelFiles[1], x2_yg2PathCitizenTxyName, 1, 1);
+    x2_ysegfReadFile(&modelFiles[2], x2_yg2PathCitizenXhrName, 1, 1);
+    x2_ysegfReadFile(&modelFiles[3], x2_yg2PathCitizenMotionName, 1, 1);
     x2_yg2PathWaitForLoad();
     if (modelFiles[0] == 0) {
         x2_assertFailed(x2_yg2PathPxyAssertText, x2_yg2PathSourceName, 842);
@@ -406,29 +365,27 @@ void x2_yg2PathLoadScene(void) {
     x2_XenoActorSetBlendFrames(x2_yg2PathModelHandles.actor, 0.0f);
     x2_XenoActorSetBlendLocal(x2_yg2PathModelHandles.actor);
     x2_XenoActorSetMode(x2_yg2PathModelHandles.actor, 0);
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->position.vector.x = x2_yg2PathModelStartX[0];
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->position.vector.y = 29.4f;
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->position.vector.z = 10.0f;
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->rotation.vector.x = 0.0f;
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->rotation.vector.y = 0.0f;
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->rotation.vector.z = 0.0f;
+    x2_yg2PathModelHandles.actor->position.x = x2_yg2PathModelStartX[0];
+    x2_yg2PathModelHandles.actor->position.y = 29.4f;
+    x2_yg2PathModelHandles.actor->position.z = 10.0f;
+    x2_yg2PathModelHandles.actor->rotation.x = 0.0f;
+    x2_yg2PathModelHandles.actor->rotation.y = 0.0f;
+    x2_yg2PathModelHandles.actor->rotation.z = 0.0f;
     x2_yg2PathModelHandles.unused_04 = 0;
     x2_yg2PathModelHandles.randomDelay = x2_xglSRand() % 200U + 100;
-    ((YgPathActor *)x2_yg2PathModelHandles.actor)->visibilityFlags |= 4;
+    x2_yg2PathModelHandles.actor->visibility[0] |= 4;
     x2_xglCameraSetWindow(x2_xglStudioSelectGetActiveCamera(0), 0, 0, 512, 448);
-    camera = (YgPathCamera *)x2_xglStudioSelectGetActiveCamera(1);
+    camera = x2_xglStudioSelectGetActiveCamera(1);
     x2_yg2PathCamera = camera;
-    camera->position.vector.y = 30.0f;
-    camera->position.vector.z = 14.0f;
-    camera->position.vector.x = 0.0f;
-    camera->rotation.vector.x = 0.0f;
-    camera->rotation.vector.y = 0.0f;
-    camera->rotation.vector.z = 0.0f;
-    camera->fov = 0.69813174f;
-    pageMode = (Yg2PathFlag *)&yg2PathMode;
-    menuChoice = (Yg2PathFlag *)&yg2PathMenuChoice;
-    *pageMode = (Yg2PathFlag){YG2PATH_PAGE_MENU};
-    *menuChoice = (Yg2PathFlag){0};
+    camera->travel.position.y = 30.0f;
+    camera->travel.position.z = 14.0f;
+    camera->travel.position.x = 0.0f;
+    camera->travel.rotation.x = 0.0f;
+    camera->travel.rotation.y = 0.0f;
+    camera->travel.rotation.z = 0.0f;
+    camera->travel.fov = 0.69813174f;
+    yg2PathMode = YG2PATH_PAGE_MENU;
+    yg2PathMenuChoice = 0;
     x2_msgRangeSetText(&yg2PathMessageRange, x2_yg2PathAchievementHelpText);
     x2_yg2PathPortraitBuffer = x2_ysegfAllocFileBuffer(x2_yg2PathCitizenImageName);
     if (x2_yg2PathPortraitBuffer == 0) {
@@ -451,8 +408,9 @@ void x2_yg2PathUnload(void) {
     x2_yg2PathCitizenAlphaBuffer = 0;
     x2_xglCdBufferRewind();
     x2_pxySetCameraEnable(1, 0);
-    x2_sRender.callback = x2_xglCallbackQueueRun;
-    x2_sRender.callback_context = 0;
+    /* The original's slot holds the address of the callback runner, which takes no argument. */
+    x2_sRender.menu_callback = (XglRenderPacketCallback)x2_xglCallbackQueueRun;
+    x2_sRender.gif_mode_callback = 0;
 }
 
 extern int x2_yg2PathFrameDepth;
@@ -637,8 +595,8 @@ typedef struct YgCitizenFileName {
     unsigned char fourth;
 } YgCitizenFileName;
 
-/* Portrait file path buffer: the 20/21-byte directory prefix is copied in as 64-bit words, then sprintf appends the
-   number to the prefix it reads from the same buffer. */
+/* Portrait file path buffer: the 20/21-byte directory prefix is copied in as 64-bit words, then sprintf writes the
+   prefix followed by the number. */
 typedef union YgCitizenFileRequest {
     YgCitizenFileName prefix;
     char path[0x40];
@@ -667,6 +625,7 @@ extern char x2_yg2PathClientTitleText[];
    questFlags byte (low nibble: availability, bit 0x10: flag). */
 void x2_yg2PathDrawMessagePage(int scroll) {
     YgCitizenFileRequest fileRequest;
+    char filePrefix[sizeof(fileRequest.path)];
     unsigned int fadeNext;
     int questState;
 
@@ -780,7 +739,10 @@ void x2_yg2PathDrawMessagePage(int scroll) {
             fileRequest.prefix.third = x2_yg2PathPortraitPathPrefixPadded[0].third;
             fileRequest.prefix.fourth = x2_yg2PathPortraitPathPrefixPadded[0].fourth;
         }
-        sprintf(fileRequest.path, x2_yg2PathPortraitFormat, fileRequest.path,
+        /* The original passes the buffer as both the destination and the %s argument; the host's sprintf does not
+         * allow the two to overlap, so the prefix is copied out first (same result). */
+        strcpy(filePrefix, fileRequest.path);
+        sprintf(fileRequest.path, x2_yg2PathPortraitFormat, filePrefix,
                 x2_yg2PathPortraitIndexTable[yg2PathCurrentPath] + 1);
         x2_ysegfReadFile(&x2_yg2PathPortraitBuffer, fileRequest.path, 0, 1);
         x2_yg2PathImageFade = 0x10;
@@ -792,6 +754,7 @@ void x2_yg2PathDrawMessagePage(int scroll) {
    template blocks: the 21-byte one carries the fourth byte, the 20-byte one does not. */
 void x2_yg2PathDrawCitizenProfile(int scroll) {
     YgCitizenFileRequest fileRequest;
+    char filePrefix[sizeof(fileRequest.path)];
     unsigned int fadeNext;
 
     x2_fontObjSetOpacity(scroll);
@@ -866,7 +829,9 @@ void x2_yg2PathDrawCitizenProfile(int scroll) {
                 fileRequest.prefix.third = x2_yg2PathPortraitPathPrefixPadded[0].third;
                 fileRequest.prefix.fourth = x2_yg2PathPortraitPathPrefixPadded[0].fourth;
             }
-            sprintf(fileRequest.path, x2_yg2PathPortraitFormat, fileRequest.path, yg2PathCurrentCitizen + 1);
+            /* As in yg2PathDrawMessagePage: the prefix is copied out of the buffer before the sprintf. */
+            strcpy(filePrefix, fileRequest.path);
+            sprintf(fileRequest.path, x2_yg2PathPortraitFormat, filePrefix, yg2PathCurrentCitizen + 1);
             x2_ysegfReadFile(&x2_yg2PathPortraitBuffer, fileRequest.path, 0, 1);
             x2_yg2PathImageFade = 0x10;
         }
@@ -1202,19 +1167,13 @@ void x2_yg2PathHandleCitizenInput(void) {
 
 extern float x2_yg2PathPi;
 
-/* Partial view of the loaded yg2path model: the facing angle at +0x54 (rotation y of XenoActor). */
-typedef struct YgPathModelView {
-    u8 unmodeled_00[0x54];
-    float facingAngle;
-} YgPathModelView;
-
 /* Sets the camera window to the rectangle (x, y, width, height). On the path detail page with quest state 3
    the model faces pi, otherwise it faces 0. */
 void x2_yg2PathUpdateCamera(int x, int y, int width, int height) {
     if (yg2PathDetailOpen != 0 && (x2_questFlags[yg2PathCurrentPath] & YG2PATH_STATUS_MASK) == YG2PATH_STATUS_FAILED) {
-        ((YgPathModelView *)x2_yg2PathModelHandles.actor)->facingAngle = x2_yg2PathPi;
+        x2_yg2PathModelHandles.actor->rotation.y = x2_yg2PathPi;
     } else {
-        ((YgPathModelView *)x2_yg2PathModelHandles.actor)->facingAngle = 0.0f;
+        x2_yg2PathModelHandles.actor->rotation.y = 0.0f;
     }
     x2_xglCameraSetWindow(x2_xglStudioSelectGetActiveCamera(1), x, y, x + width, y + height);
     x2_pxySetCameraEnable(0, 1);
@@ -1304,9 +1263,9 @@ void x2_yg2PathRun(void) {
 
     x2_soundRestart();
     x2_seBgmPlay(1, x2_yg2PathBgmName, 0x19000);
-    x2_sRender.callback = 0;
+    x2_sRender.menu_callback = 0;
     x2_yg2PathLoadScene();
-    x2_sRender.callback = x2_yg2PathDrawFrame;
+    x2_sRender.menu_callback = (XglRenderPacketCallback)x2_yg2PathDrawFrame;
     exitRequest = 0;
     while (1) {
         if ((x2_PadData[0].pressed & PAD_START) != 0) {
@@ -1328,7 +1287,7 @@ void x2_yg2PathRun(void) {
         }
         x2_XenoActorSetFlagAll(2);
         if (x2_yg2PathModelHandles.actor != 0) {
-            ((YgPathActor *)x2_yg2PathModelHandles.actor)->drawFlags &= ~0x2;
+            x2_yg2PathModelHandles.actor->drawFlags &= ~0x2;
         }
         x2_yg2PathEaseCursor();
         x2_pxySetCameraEnable(1, 0);
@@ -1392,7 +1351,7 @@ void x2_yg2PathRun(void) {
 
 int x2_yg2PathScroll = 0;
 
-YgPathCamera *x2_yg2PathCamera = 0;
+XglCamera *x2_yg2PathCamera = 0;
 
 void *x2_yg2PathPortraitBuffer = 0;
 

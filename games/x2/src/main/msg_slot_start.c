@@ -79,7 +79,6 @@ void x2_msgChoiceCloseByState(MsgSlot *slot) {
     case MSG_SLOT_TYPE_TIMECODE: x2_timecodeBeginClose(slot); break;
     case MSG_SLOT_TYPE_ITEM:
         x2_msgSlotStartClosing(slot);
-        slot = 0; /* dead store: keeps the call from becoming a tail call, as in the original */
         break;
     }
 }
@@ -92,7 +91,6 @@ void x2_msgSlotPlaceByState(MsgSlot *slot, int x, int y) {
     case MSG_SLOT_TYPE_TIMECODE: x2_timecodeSetGeometry(slot, x, y, slot->extent_x, slot->extent_y); break;
     case MSG_SLOT_TYPE_ITEM:
         x2_msgSlotSetGeometryIfItem(slot, x, y, slot->extent_x, slot->extent_y);
-        slot = 0; /* dead store: keeps the call from becoming a tail call, as in the original */
         break;
     }
 }
@@ -118,7 +116,6 @@ int x2_msgSlotStatus(MsgSlot *slot) {
         if (mode == 0) {
             return MSG_STATUS_TIMECODE_IDLE;
         }
-        /* nested ifs instead of one && condition: the original bytes branch twice */
         if (mode >= 0) {
             if (mode < MSG_TIMECODE_SUB_RUNNING_END) {
                 return MSG_STATUS_TIMECODE_RUNNING;

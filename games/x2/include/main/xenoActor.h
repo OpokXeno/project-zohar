@@ -21,8 +21,13 @@ typedef struct XenoMatrix {
 typedef struct XenoJointRecord {
     float row0[4];
     DoublewordVector4 translation; /* 0x10 */
-    float rest[8];
+    float rest[4];                 /* 0x20: the velocity of the solver's record */
+    TiHrcDynamics *node;           /* the solver's members that follow, so that both views step alike */
+    float gust;
+    unsigned char unmodeled_38[0x8];
 } XenoJointRecord;
+/* The actor's record and the animation library's are two views of one array. */
+_Static_assert(sizeof(XenoJointRecord) == sizeof(struct TiSolverState), "the two views of a dynamics node");
 
 /* One motion state of the actor's TiMRPackage channel block (TiMRPackage.c's TiMRState, 0x50 bytes). */
 typedef struct XenoMotionState {
@@ -230,7 +235,7 @@ struct XenoActor {
      * and radius the form's size (set together with `radius`). */
     MapCollisionObject collision; /* 0x740 */
     DoublewordVector4 previous;   /* 0x780: the position before this frame */
-    unsigned char unmodeled_790[4];
+    int locaterIndex; /* 0x790: the locater record Check_Locater found last frame, -1 when none */
     int moved; /* 0x794: the index of the actor's uwamonoRecords entry */
     /* A one-member union: the original reads this field with alias set 0, after the vector copies before it. */
     union {
@@ -299,19 +304,31 @@ void x2_XenoActorApplyRootOffset(struct XenoActor *actor, int moveX, int moveY, 
 int x2_xenoActorSlotRangeValid(struct XenoActor *actor, int slot, unsigned int idx);
 void x2_XenoActorDoit(void);
 void x2_XenoActorDisp(void);
+/* PORT: begins the draws of a draw run between two logic frames (x2_StepDrawRun): the actors are
+ * drawn from the copies that the logic frame's draws kept, in their order, each in its form at the
+ * part of the logic frame reached (x2_StepReached). */
+void x2_XenoActorDrawAgainBegin(void);
+/* PORT: the pose check of the actors (X2_STEP_POSE): at the start of logic frame logic, the form of
+ * each actor shown at the part reached must be the form the logic frame before drew, and the pose
+ * that the animation library produces again there must be the logic frame's pose to the bit. */
+void x2_XenoActorStepAudit(unsigned long long logic, float reached);
+/* PORT: the position of a motion clock that a picture at r (0 to 1) of a logic frame shows. way 0:
+ * the logic frame's position frame at every r (a motion that begins); 1: along the way from from,
+ * the position the logic frame before posed; 2: from from by advance times r, held at lower and
+ * upper (a clock that started over shows its way on to the limit it passed). At r 1 it is frame. */
+float x2_XenoActorPoseMoment(int way, float from, float frame, float advance, float lower, float upper, float r);
+/* PORT: the place and turn that the next draw of the actors shows for an actor that takes its own
+ * step on the pieces of a logic frame (the player): its matrix is made from them in place of the
+ * matrix along its logic step. */
+void x2_XenoActorStepPlace(struct XenoActor *actor, const Vector4 *position, const Vector4 *rotation);
+/* PORT: a matrix of an actor's form on its way from from to to at r (0 to 1): the place and the
+ * lengths of the rows along a line, the turn along the shorter arc. At r 1 it is to. */
+void x2_XenoActorStepMatrixAt(float out[4][4], const float from[4][4], const float to[4][4], float r);
 
 /* The package block at 0x640 is typed int motionPack[4] and XenoMotionState motion[2] above; these are its TiMRPackage
  * and TiMRState views (main/TiMRPackage.h), for the calls into TiMRPackage.c. */
 #define XenoActorMotionPack(a) (&(a)->pack)
 #define XenoActorMotionState(a, i) ((TiMRState *)&(a)->motion[i])
-
-/* XenoActor.kind (+0x798) as the resource loaders cfeLoadResourceObject and oLibLoadObject write it: a pointer-typed
- * store through a view that only has this member, so the loads after it move above it as in the original. Through
- * actor->kind, a one-member union read with alias set 0, the stores of the resource words are scheduled before it. */
-typedef struct XenoActorKindView {
-    unsigned char unmodeled_000[0x798];
-    void *kind;
-} XenoActorKindView;
 
 /* The two arms of the motion package's union name the same places. */
 _Static_assert(offsetof(struct XenoActor, motion) == offsetof(struct XenoActor, pack.state_a), "motion states");

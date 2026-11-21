@@ -37,7 +37,8 @@ typedef Vector4Doublewords MapBoxCorner;
 static DoublewordVector4 mapBoundsMin;
 static DoublewordVector4 mapBoundsMax;
 static unsigned char mapRecordStates[MAP_SCAN_MAX_RECORDS - 1];
-static MapScanNode mapScanPool[MAP_SCAN_POOL_CELLS];
+/* The tree code aligns its cursor to 16-byte addresses, so the pool starts on one as in the original. */
+static MapScanNode mapScanPool[MAP_SCAN_POOL_CELLS] __attribute__((aligned(16)));
 extern int x2_mapScanIndexCount;
 
 /* Builds the scan subtree for the records of one box: records whose flag is at this depth and overlap the box are
@@ -124,9 +125,10 @@ MapScanNode *x2_mapBuildScanNode(MapRecordSet *set, MapScanNode *node, MapBoxCor
             x2_mapScanIndexCount = indexTotal + node->recordCount;
         }
     }
-    /* unsigned int alignment arithmetic: an unsigned long form changes the code. */
-    if ((unsigned int)cursor & MAP_SCAN_ALIGN_MASK) {
-        cursor = (unsigned short *)(((unsigned int)cursor + MAP_SCAN_ALIGN) & ~MAP_SCAN_ALIGN_MASK);
+    /* The next node starts at the next 16-byte address (an aligned cursor moves 16 bytes on, as in the original
+     * only when it is not aligned). */
+    if ((uintptr_t)cursor & MAP_SCAN_ALIGN_MASK) {
+        cursor = (unsigned short *)(((uintptr_t)cursor + MAP_SCAN_ALIGN) & ~(uintptr_t)MAP_SCAN_ALIGN_MASK);
     }
     if (depth < MAP_SCAN_MAX_DEPTH) {
         if (0 != frontCount) {
@@ -186,7 +188,17 @@ void x2_mapScanNode(MapRecordSet *set, MapScanNode *node) {
 extern MapScanNode *x2_mapScanPoolCursor;
 extern MapRegisteredNode x2_mapRegisteredSlots[MAP_SCAN_SLOT_COUNT];
 
-/* Bounds the records of one set with VU0 min/max over their vertices, builds the scan tree on that box and registers it
+/* Per-component minimum and maximum of x, y and z (w is left as it is). */
+static void mapBoundsInclude(DoublewordVector4 *min, DoublewordVector4 *max, const Vector4 *vertex) {
+    min->vector.x = vertex->x < min->vector.x ? vertex->x : min->vector.x;
+    min->vector.y = vertex->y < min->vector.y ? vertex->y : min->vector.y;
+    min->vector.z = vertex->z < min->vector.z ? vertex->z : min->vector.z;
+    max->vector.x = vertex->x > max->vector.x ? vertex->x : max->vector.x;
+    max->vector.y = vertex->y > max->vector.y ? vertex->y : max->vector.y;
+    max->vector.z = vertex->z > max->vector.z ? vertex->z : max->vector.z;
+}
+
+/* Bounds the records of one set with min/max over their vertices, builds the scan tree on that box and registers it
  * in a free slot. */
 MapScanNode *x2_mapRegisterNode(MapRecordSet *set) {
     MapScanNode *root;
@@ -202,35 +214,15 @@ MapScanNode *x2_mapRegisterNode(MapRecordSet *set) {
     mapBoundsMin.vector.x = 1000000.0f;
     mapBoundsMax.vector.x = -1000000.0f;
     root = x2_mapScanPoolCursor;
-    __asm__ __volatile__("lqc2 vf4, 0(%0)\n\t"
-                         "lqc2 vf5, 0(%1)\n\t"
-                         :
-                         : "r"(&mapBoundsMin), "r"(&mapBoundsMax)
-                         : "memory");
     if (set->recordCount > 0) {
         recordsLeft = set->recordCount;
         do {
-            __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                                 "lqc2 vf2, 0(%1)\n\t"
-                                 "lqc2 vf3, 0(%2)\n\t"
-                                 "vmini.xyz vf4, vf4, vf1\n\t"
-                                 "vmax.xyz vf5, vf5, vf1\n\t"
-                                 "vmini.xyz vf4, vf4, vf2\n\t"
-                                 "vmax.xyz vf5, vf5, vf2\n\t"
-                                 "vmini.xyz vf4, vf4, vf3\n\t"
-                                 "vmax.xyz vf5, vf5, vf3\n\t"
-                                 :
-                                 : "r"(set->vertices + record->vertexIndex[0]),
-                                   "r"(set->vertices + record->vertexIndex[1]),
-                                   "r"(set->vertices + record->vertexIndex[2]));
+            mapBoundsInclude(&mapBoundsMin, &mapBoundsMax, set->vertices + record->vertexIndex[0]);
+            mapBoundsInclude(&mapBoundsMin, &mapBoundsMax, set->vertices + record->vertexIndex[1]);
+            mapBoundsInclude(&mapBoundsMin, &mapBoundsMax, set->vertices + record->vertexIndex[2]);
             record++;
         } while (--recordsLeft != 0);
     }
-    __asm__ __volatile__("sqc2 vf4, 0(%0)\n\t"
-                         "sqc2 vf5, 0(%1)\n\t"
-                         :
-                         : "r"(&mapBoundsMin), "r"(&mapBoundsMax)
-                         : "memory");
     memset(mapRecordStates, 0, set->recordCount);
     x2_mapScanPoolCursor =
         x2_mapBuildScanNode(set, x2_mapScanPoolCursor, *(MapBoxCorner *)&mapBoundsMin, *(MapBoxCorner *)&mapBoundsMax, 0);
@@ -261,27 +253,17 @@ int x2_mapScanRegisteredNode(MapRecordSet *set) {
     return 0;
 }
 
-typedef struct MapBlockSub {
-    unsigned char unmodeled_00[2];
-    unsigned char entryCount;
-    unsigned char flags;
-} MapBlockSub;
-
-/* Entry header of one registered record set; its record array follows it. */
-typedef struct MapBlockEntry {
-    unsigned short recordCount;
-    unsigned char unmodeled_02[2];
-    unsigned int vertexOffset;
-    unsigned char unmodeled_08[8];
-} MapBlockEntry;
-
-/* Clears the registry, starts the scan pool and registers every entry of the block's sub-blocks. */
+/* Clears the registry, starts the scan pool and registers every entry of the block's groups. The block is the map
+ * block file as loaded (MapFixupBlock, read here through its MapBlockHeader view: type is the flags byte, 3 before
+ * UnduInit, and subBlockCount the group count); its group and entry references are byte offsets from the block.
+ * Groups whose entries also belong to an earlier group (relocated set) are skipped. Each set's records stay in the
+ * file, as the registry's key. */
 void x2_mapRegisterBlock(MapBlockHeader *block) {
     MapRecordSet set;
-    MapBlockSub *sub;
-    MapBlockEntry *entry;
+    const MapFixupGroup *sub;
+    MapFixupEntryData *entry;
     MapRegisteredNode *slot;
-    unsigned int *entryOffset;
+    const unsigned int *groupOffsets;
     int subBlockIndex;
     int entryIndex;
     int clearIndex;
@@ -296,19 +278,18 @@ void x2_mapRegisterBlock(MapBlockHeader *block) {
     if (block == 0 || block->type != MAP_BLOCK_TYPE_RECORD_SETS || block->subBlockCount == 0) {
         return;
     }
+    groupOffsets = ((const MapFixupBlock *)block)->groupOffsets;
     subBlockIndex = 0;
     do {
-        /* Block offsets as unsigned int: a (unsigned char *) byte-pointer form changes the code. */
-        sub = (MapBlockSub *)(((unsigned int *)(block + 1))[subBlockIndex] + (unsigned int)block);
-        if (sub->flags == 0) {
+        sub = (const MapFixupGroup *)((unsigned char *)block + groupOffsets[subBlockIndex]);
+        if (sub->relocated == 0) {
             entryIndex = 0;
             if (sub->entryCount != 0) {
-                entryOffset = (unsigned int *)(sub + 1);
                 do {
-                    entry = (MapBlockEntry *)(entryOffset[entryIndex] + (unsigned int)block);
+                    entry = (MapFixupEntryData *)((unsigned char *)block + sub->entryOffsets[entryIndex]);
                     set.recordCount = entry->recordCount;
-                    set.vertices = (Vector4 *)(entry->vertexOffset + (unsigned int)block);
-                    set.records = (MapRecord *)(entry + 1);
+                    set.vertices = (Vector4 *)((unsigned char *)block + entry->verticesOffset);
+                    set.records = entry->records;
                     x2_mapRegisterNode(&set);
                     entryIndex++;
                 } while (entryIndex < sub->entryCount);
@@ -320,12 +301,11 @@ void x2_mapRegisterBlock(MapBlockHeader *block) {
 
 /* Registry slots, keep-off flags and the scan pool and small globals of this TU (.data and .sdata). */
 MapRegisteredNode x2_mapRegisteredSlots[MAP_SCAN_SLOT_COUNT] = {0};
-int x2_elvKeepOffFlags[32] = {0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U,
-                           0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U,
-                           0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U,
-                           0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U,
-                           0x00000000U, 0x00000000U, 0x00000000U, 0x00000000U};
+/* For each keep id, 0 or the address of its keep-off group with the mode in bit 0 (undulate.h). */
+uintptr_t x2_elvKeepOffFlags[MAP_KEEP_OFF_COUNT] = {0};
 int x2_mapScanIndexCount = 0;
 MapScanNode *x2_mapScanPoolCursor = mapScanPool;
 unsigned char x2_elvActiveMask = 0;
+/* The original's .sdata gives this name 7 bytes (up to the next symbol); elevator.c and undulate.c use only the
+ * first byte. */
 unsigned char x2_elvNoOutMask[7] = {0};

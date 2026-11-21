@@ -196,7 +196,7 @@ void x2_Sound_FootStep(int index) {
                         }
                     }
                 }
-            /* Case 1 jumps into the tail of case 2: duplicating the three statements into case 1 changes the code. */
+            /* Case 1 ends in this tail of case 2 too. */
             setMoved:
                 stepped = 1;
                 if (tableIndex != -1) {
@@ -497,20 +497,20 @@ void x2_Check_Locater(int index) {
         }
     }
     if (candidate == UWAMONO_RECORD_COUNT || candidate == -1 || linkedIndex == -1) {
-        *(int *)actor->unmodeled_790 = -1;
+        actor->locaterIndex = -1;
         return;
     }
     x2_locaterHitFlag = 0;
     records = x2_uwamonoRecords;
     switch (records[candidate].searchShape) {
     case 1:
-        if (*(int *)actor->unmodeled_790 != candidate) {
+        if (actor->locaterIndex != candidate) {
             x2_uwamonoSearchArcHit(index, candidate, linkedIndex);
         }
         break;
     case 2: x2_uwamonoSearchFacingHit(index, candidate, linkedIndex); break;
     case 3:
-        if (*(int *)actor->unmodeled_790 != candidate) {
+        if (actor->locaterIndex != candidate) {
             x2_uwamonoSearchTouchHitShape3(index, candidate, linkedIndex);
         }
         break;
@@ -518,12 +518,12 @@ void x2_Check_Locater(int index) {
     case 5: x2_EventCheck_Square_Button_Center(index, candidate, linkedIndex); break;
     case 6: x2_uwamonoSearchPlainHit(index, candidate, linkedIndex); break;
     case 7:
-        if (*(int *)actor->unmodeled_790 != candidate) {
+        if (actor->locaterIndex != candidate) {
             x2_uwamonoSearchTouchHitShape7(index, candidate, linkedIndex);
         }
         break;
     case 11:
-        if (*(int *)actor->unmodeled_790 != candidate) {
+        if (actor->locaterIndex != candidate) {
             x2_uwamonoSearchTouchHitShape11(index, candidate, linkedIndex);
         }
         break;
@@ -531,7 +531,7 @@ void x2_Check_Locater(int index) {
     case 9: x2_uwamonoSearchPlainHitShape9(index, candidate, linkedIndex); break;
     case 10: break;
     }
-    *(int *)actor->unmodeled_790 = candidate;
+    actor->locaterIndex = candidate;
     /* JP: ロケータ = %3d,%3d
      * EN: Locator = %3d,%3d */
     x2_xglFontDebugPrintf(8, 128, "\xa5\xed\xa5\xb1\xa1\xbc\xa5\xbf = %3d,%3d", candidate, linkedIndex);
@@ -575,24 +575,20 @@ FloatWord x2_footStepEffectLevelTable[20] = {{0x00000020u}, {0x01000000u}, {0x00
                                           {0x3F000000u}, {0xC47A0000u}, {0xC08CCCCDu}, {0xC15CCCCDu}, {0xC0266666u},
                                           {0xBF000000u}, {0x3E99999Au}, {0x3727C5ACu}, {0xC0B66666u}, {0xC47A0000u}};
 
-/* Script id of each event kind (uwamonoSendEvent); -1 sends nothing. Kind 8 (uwamono_record.c) is read one entry past
- * these eight in the original. */
-int x2_uwamonoEventIds[8] = {0};
+/* Script id of each event kind (uwamonoSendEvent); -1 sends nothing. The map scene load sets kinds 0..7 to -1.
+ * Kind 8 (the item pickup, uwamono_record.c) has no entry of its own in the original: it reads the word after the
+ * eight, the low word of eneTerritoryID[0] (get.c), which is 0 and which get.c never reads (it skips territory 0).
+ * The ninth entry here is that word: 0 unless the "message" native (runtime.c) writes index 8. */
+int x2_uwamonoEventIds[9] = {0};
 
-/* Two endpoints of the sector at angle +/- half its width, both one unit out from source. */
-typedef struct UwamonoSector {
-    unsigned char unmodeled_0000[0xA0];
-    float angle; /* +0xA0 */
-    unsigned char unmodeled_00A4[0xC];
-    float width; /* +0xB0 */
-} UwamonoSector;
-
-void x2_uwamonoGetSectorEnds(Vector4 *source, UwamonoSector *sector) {
+/* Two endpoints of the sector at angle +/- half its width, both one unit out from source. A sector record keeps its
+ * angle in turnFrom.x and its width in turnTo.x. */
+void x2_uwamonoGetSectorEnds(Vector4 *source, UwamonoRecord *sector) {
     Vector4 leftEnd;
     Vector4 rightEnd;
 
-    x2_Get_Point_By_AngleLength(source, &leftEnd, sector->angle - sector->width * 0.5f, 1.0f);
-    x2_Get_Point_By_AngleLength(source, &rightEnd, sector->angle + sector->width * 0.5f, 1.0f);
+    x2_Get_Point_By_AngleLength(source, &leftEnd, sector->turnFrom.x - sector->turnTo.x * 0.5f, 1.0f);
+    x2_Get_Point_By_AngleLength(source, &rightEnd, sector->turnFrom.x + sector->turnTo.x * 0.5f, 1.0f);
     x2_uwamonoDrawLine(source, &leftEnd, 2);
     x2_uwamonoDrawLine(source, &rightEnd, 3);
 }
@@ -642,7 +638,7 @@ int x2_Check_InsideID(int moverIndex, int sectorIndex, int otherIndex) {
         previousPosition = &moverActor->previous.vector;
         x2_uwamonoDrawLine(&segmentStart, &segmentEnd, 3);
         x2_Get_MiddlePoint(&segmentStart, &segmentEnd, 1, 2, &sectorEnd.vector);
-        x2_uwamonoGetSectorEnds(&sectorEnd.vector, (UwamonoSector *)sector);
+        x2_uwamonoGetSectorEnds(&sectorEnd.vector, sector);
         if (x2_Check_CrossingOver(&sector->position, &other->position, previousPosition, &moverPosition)) {
             return 1;
         }
@@ -664,7 +660,7 @@ int x2_Check_InsideID(int moverIndex, int sectorIndex, int otherIndex) {
         x2_Get_Point_By_AngleLength(&moverPosition, &moverAhead, moverActor->rotation.y, mover->form);
         x2_uwamonoDrawLine(&segmentStart, &segmentEnd, 3);
         x2_Get_MiddlePoint(&segmentStart, &segmentEnd, 1, 2, &sectorEnd.vector);
-        x2_uwamonoGetSectorEnds(&sectorEnd.vector, (UwamonoSector *)sector);
+        x2_uwamonoGetSectorEnds(&sectorEnd.vector, sector);
         return x2_Check_CrossingOver(&sector->position, &other->position, &moverAhead, &moverPosition);
     case 2:
     case 3:
@@ -678,11 +674,10 @@ int x2_Check_InsideID(int moverIndex, int sectorIndex, int otherIndex) {
         segmentEnd.x = distance;
         segmentEnd.y = flatHeight;
         x2_DispPillar(&segmentStart, distance, flatHeight, 1);
-        sectorEnd.words[0] = *(u64 *)&segmentStart;
-        sectorEnd.words[1] = *(u64 *)&segmentStart.z;
+        sectorEnd.vector = segmentStart;
         moverDistance = x2_Get_Distance(&sector->position, &moverPosition);
         x2_xglFontDebugPrintf(8, 0x6C, x2_insideDistanceDebugFormat, (double)distance, moverDistance);
-        x2_uwamonoGetSectorEnds(&sectorEnd.vector, (UwamonoSector *)sector);
+        x2_uwamonoGetSectorEnds(&sectorEnd.vector, sector);
         if (distance < x2_Get_Distance(&sector->position, &moverPosition)) {
             return 0;
         }
@@ -691,8 +686,7 @@ int x2_Check_InsideID(int moverIndex, int sectorIndex, int otherIndex) {
     case 7:
     case 8:
         distance = x2_Get_Distance(&sector->position, &other->position);
-        sectorEnd.words[0] = *(u64 *)&segmentStart;
-        sectorEnd.words[1] = *(u64 *)&segmentStart.z;
+        sectorEnd.vector = segmentStart;
         segmentEnd.x = segmentStart.x + distance;
         segmentEnd.z = segmentStart.z + distance;
         segmentStart.x -= distance;
@@ -702,14 +696,13 @@ int x2_Check_InsideID(int moverIndex, int sectorIndex, int otherIndex) {
         rangeMax.z = sector->position.z + distance;
         rangeMin.x = sector->position.x - distance;
         rangeMax.x = sector->position.x + distance;
-        x2_uwamonoGetSectorEnds(&sectorEnd.vector, (UwamonoSector *)sector);
+        x2_uwamonoGetSectorEnds(&sectorEnd.vector, sector);
         break;
     case 10: {
         float sideSpan;
         distance = x2_Get_Distance(&sector->position, &other->position);
         sideSpan = 0.3f;
-        sectorEnd.words[0] = *(u64 *)&segmentStart;
-        sectorEnd.words[1] = *(u64 *)&segmentStart.z;
+        sectorEnd.vector = segmentStart;
         segmentEnd.x = segmentStart.x + sideSpan;
         segmentEnd.z = segmentStart.z;
         segmentStart.x -= sideSpan;
@@ -719,7 +712,7 @@ int x2_Check_InsideID(int moverIndex, int sectorIndex, int otherIndex) {
         rangeMax.x = sector->position.x + sideSpan;
         rangeMin.z = sector->position.z - distance;
         rangeMax.z = sector->position.z;
-        x2_uwamonoGetSectorEnds(&sectorEnd.vector, (UwamonoSector *)sector);
+        x2_uwamonoGetSectorEnds(&sectorEnd.vector, sector);
         break;
     }
     default: return 0;

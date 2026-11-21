@@ -20,6 +20,8 @@
 #include "main/xgl_2.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
+#include "x2_boot.h"
+#include "x2_sound_probe.h"
 
 /* The work area that WorkEnd tracks. On the console it began at a fixed address and had
  * 1 MiB, up to the two packet buffers of 2 MiB each. A loader that wrote past its end wrote
@@ -104,7 +106,14 @@ int x2_main(int argc, char **argv) {
     x2_xglRenderDispOn();
     x2_seBankLoad(SYSTEM_SE_SLOT, x2_soundEffectBankName, SYSTEM_SE_ADDRESS);
     x2_xglCdLoadOverlay(OVERLAY_TITLE);
-    x2_LogoFirst();
+    /* PORT: the game argument sound= plays one sound in place of the logos and the title (it holds the frame loop). */
+    x2_sound_probe_run();
+    /* PORT: the game argument scene= starts the play session in a chosen place instead of the logos and the title. */
+    if (!x2_boot_run_start_scene()) {
+        x2_LogoFirst();
+    }
+    /* PORT: the game argument test= runs one of the developers' test programs before the first title screen. */
+    x2_boot_run_test();
 
     for (;;) {
         x2_xglCdLoadOverlay(OVERLAY_TITLE);
@@ -116,7 +125,8 @@ int x2_main(int argc, char **argv) {
             break;
         case TITLE_SELECT_GAME:
             x2_xglCdLoadOverlay(OVERLAY_SESSION);
-            x2_Game();
+            /* PORT: runs Game and counts the session for the run report. */
+            x2_boot_run_game();
             break;
         default: break;
         }

@@ -6,8 +6,6 @@
 
 #include "ov01/m_gs.h"
 
-#include "gs.h"
-
 #include "shared.h"
 #include "main/m_math.h"
 #include "ov01/m_ef.h"
@@ -16,6 +14,7 @@
 #include "vu0_macro.h"
 
 #include "main/m_se_obj.h"
+#include "ov01/m_ef_draw.h"
 
 typedef int s32;
 
@@ -44,46 +43,46 @@ const char x2_mefStencilModelNameB[32] = "missile.pxy\0\0\0\0\0\x30\0\0\0\x50\0\
 
 const Vector4 x2_mefStencilDrift = {0.0f, 0.0f, 0.8f, 1.0f};
 
-/* The sub-record of an effect object at +0x20: the stencil trail state (translation,
- * base and block matrices, roll rates, edge points and transparency). Only the fields
- * this file reads or writes are modelled. */
+/* The block of the effect object (MSeObj, main/m_se_obj.h) from its entry on: the request MSeFire copied in (its
+ * owner is the actor, ownerPart the coordinate, offset the translation), then the stencil trail state (packet, base
+ * and block matrices, roll rates, edge points and transparency). Only the fields this file reads or writes are
+ * modelled. */
 
 typedef struct MEfMissileTrailSub {
-    unsigned char unmodeled_00[4];
-    struct XenoActor *actor; /* 0x04 */
-    u32 coordinate;          /* 0x08 */
-    unsigned char unmodeled_0c[0x20 - 0x0c];
-    Vector4 translation; /* 0x20: read by MMathTranslateMatrix in MEfCreateMissileTrail */
-    unsigned char unmodeled_30[0x40 - 0x30];
+    MSeFireEntry entry;   /* 0x00: owner, ownerPart and offset are read by MEfCreateMissileTrail */
     MGsPacket packet;     /* 0x40 */
     unsigned short ticks; /* 0x54 */
-    unsigned char unmodeled_56[0x60 - 0x56];
     Matrix4 baseMatrix;                 /* 0x60: the actor matrix the blocks are built from */
     Matrix4 matrices[MEF_TRAIL_BLOCKS]; /* 0xA0: one per block, the stencil copy source */
     f32 rollRates[MEF_TRAIL_BLOCKS];    /* 0x1E0: roll rate per frame of each block */
-    unsigned char unmodeled_1f4[0x200 - 0x1F4];
     Vector4 leftEdge[MEF_TRAIL_BLOCKS * MEF_TRAIL_POINTS];  /* 0x200: 7 trail points per block */
     Vector4 rightEdge[MEF_TRAIL_BLOCKS * MEF_TRAIL_POINTS]; /* 0x430 */
     f32 transparency_b;                                     /* 0x660 */
 } MEfMissileTrailSub;
 
+/* The effect object as this file reads it: the head of MSeObj with the four mode callbacks typed for this object,
+ * then the block. */
 typedef struct MEfMissileTrailObject {
-    unsigned char unmodeled_00[4];
-    s32 slot;                                               /* 0x04: passed to svGetPrmFromName */
-    void (*stepFunc)(struct MEfMissileTrailObject *);       /* 0x08 */
+    unsigned short flags; /* 0x00: MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    s32 slot;                                               /* 0x04: MSeObj.imageMapper, passed to svGetPrmFromName */
+    void (*stepFunc)(struct MEfMissileTrailObject *);       /* 0x08: MSeObj.modeProc[0] */
     void (*drawFunc)(struct MEfMissileTrailObject *);       /* 0x0C */
     void (*drawStripsFunc)(struct MEfMissileTrailObject *); /* 0x10 */
     void (*advanceFunc)(struct MEfMissileTrailObject *);    /* 0x14 */
-    unsigned char unmodeled_18[0x20 - 0x18];
-    MEfMissileTrailSub sub; /* 0x20 */
+    unsigned char unmodeled_18[8];
+    MEfMissileTrailSub sub; /* 0x20: MSeObj.entry */
 } MEfMissileTrailObject;
+
+_Static_assert(offsetof(MEfMissileTrailObject, slot) == offsetof(MSeObj, imageMapper), "slot is MSeObj.imageMapper");
+_Static_assert(offsetof(MEfMissileTrailObject, stepFunc) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(MEfMissileTrailObject, sub) == offsetof(MSeObj, entry), "the block starts at MSeObj.entry");
+_Static_assert(sizeof(MEfMissileTrailObject) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
 
 extern s64 x2_mefStencilAlphaB;
 extern const char x2_mefStencilModelNameB[];
 extern const Vector4 x2_mefStencilEdgeOffsets[];
 
-double fptodp(float value);
-int dpcmp(double a, double b);
 void x2_MEfUpdateMissileTrail(MEfMissileTrailObject *obj);
 void x2_MEfDrawTrailMissiles(MEfMissileTrailObject *obj);
 void x2_MEfDrawTrailStrips(MEfMissileTrailObject *obj);
@@ -101,8 +100,8 @@ int x2_MEfCreateMissileTrail(MEfMissileTrailObject *obj) {
 
     sub = &obj->sub;
     sub->ticks = 0;
-    x2_MSeGetActorMatrix(&actorMatrix, sub->actor, sub->coordinate);
-    x2_MMathTranslateMatrix(&actorMatrix, &actorMatrix, &sub->translation);
+    x2_MSeGetActorMatrix(&actorMatrix, sub->entry.owner, sub->entry.ownerPart);
+    x2_MMathTranslateMatrix(&actorMatrix, &actorMatrix, &sub->entry.offset);
     QuadwordCopyMatrixT0(sub->baseMatrix, &actorMatrix);
     block = 0;
     for (; block < MEF_TRAIL_BLOCKS; block++) {
@@ -115,19 +114,10 @@ int x2_MEfCreateMissileTrail(MEfMissileTrailObject *obj) {
         blockRollRate = &sub->rollRates[block];
         *blockRollRate = x2_MMathMakeRandomSigned() * 0.20943951606750488f;
         firstPoint = block * MEF_TRAIL_POINTS;
+        /* Every edge point starts at the block's translation (row 3 of the block matrix) with w = 1. */
         for (point = 0; point < MEF_TRAIL_POINTS; point++) {
-            __asm__ __volatile__("lqc2 vf1, 48(%0)\n"
-                                 "vmove.w vf1w, vf0w\n"
-                                 "sqc2 vf1, 0(%1)\n"
-                                 :
-                                 : "r"(&scratch), "r"(&sub->leftEdge[firstPoint + point])
-                                 : "memory");
-            __asm__ __volatile__("lqc2 vf1, 48(%0)\n"
-                                 "vmove.w vf1w, vf0w\n"
-                                 "sqc2 vf1, 0(%1)\n"
-                                 :
-                                 : "r"(&scratch), "r"(&sub->rightEdge[firstPoint + point])
-                                 : "memory");
+            sub->leftEdge[firstPoint + point] = (Vector4){scratch[3][0], scratch[3][1], scratch[3][2], 1.0f};
+            sub->rightEdge[firstPoint + point] = (Vector4){scratch[3][0], scratch[3][1], scratch[3][2], 1.0f};
         }
     }
     sub->transparency_b = 1.0f;
@@ -143,14 +133,10 @@ int x2_MEfCreateMissileTrail(MEfMissileTrailObject *obj) {
  * Step (while ov01EffectPauseGet() is 0): each trail moves one point along, its
  * newest left and right edge points come from the block matrix, and the
  * transparency fades by 20% per step once the effect is older than
- * MEF_STENCIL_B_FADE_TICK. The trail points are walked by byte address from the block start (sub+0x200 left
- * edges, sub+0x430 right edges): a Vector4-indexed walk changes the loop's address strength reduction.
+ * MEF_STENCIL_B_FADE_TICK.
  */
 void x2_MEfUpdateMissileTrail(MEfMissileTrailObject *obj) {
     MEfMissileTrailSub *sub;
-    unsigned char *point;
-    unsigned char *blockEdges;
-    unsigned char *blockStart;
     int firstPoint;
     int block;
     int shift;
@@ -158,20 +144,15 @@ void x2_MEfUpdateMissileTrail(MEfMissileTrailObject *obj) {
     sub = &obj->sub;
     if (x2_ov01EffectPauseGet() == 0) {
         block = 0;
-        blockEdges = (unsigned char *)sub;
         firstPoint = 0;
         for (; block < MEF_TRAIL_BLOCKS; block++) {
-            blockStart = (unsigned char *)(firstPoint * 16);
-            blockStart += (int)sub;
-            point = blockStart + 96; /* the block's last point, 6 * 16 bytes in */
+            /* From the block's last point down, each point takes the one before it. */
             for (shift = MEF_TRAIL_POINTS - 1; shift > 0; shift--) {
-                QuadwordCopyT0(point + 512, point + 496);
-                QuadwordCopyT0(point + 1072, point + 1056);
-                point -= 16;
+                sub->leftEdge[firstPoint + shift] = sub->leftEdge[firstPoint + shift - 1];
+                sub->rightEdge[firstPoint + shift] = sub->rightEdge[firstPoint + shift - 1];
             }
-            x2_MMathApplyMatrix((Vector4 *)(blockEdges + 512), &sub->matrices[block], &x2_mefStencilEdgeOffsets[0]);
-            x2_MMathApplyMatrix((Vector4 *)(blockEdges + 1072), &sub->matrices[block], &x2_mefStencilEdgeOffsets[1]);
-            blockEdges += 112; /* MEF_TRAIL_POINTS points of 16 bytes */
+            x2_MMathApplyMatrix(&sub->leftEdge[firstPoint], &sub->matrices[block], &x2_mefStencilEdgeOffsets[0]);
+            x2_MMathApplyMatrix(&sub->rightEdge[firstPoint], &sub->matrices[block], &x2_mefStencilEdgeOffsets[1]);
             firstPoint += MEF_TRAIL_POINTS;
         }
         if ((short)sub->ticks >= MEF_STENCIL_B_FADE_TICK) {
@@ -205,35 +186,51 @@ void x2_MEfDrawTrailMissiles(MEfMissileTrailObject *obj) {
     } while (remaining >= 0);
 }
 
-/* Writes a GIF tag for regCount registers; *data receives its first data qword. */
-static inline void OpenTag(MGsPacket *packet, MEfGsQword **data, int pre, int prim, int regCount, u64 registers) {
-    MEfGsQword *qword = packet->current;
+/*
+ * Drawing of the trails (m_ef_draw.h). The original wrote a packet of the graphics chip: the state, then one tag per
+ * strip with a fixed count of steps. Each strip here is drawn once its last step is added.
+ */
+static MEfDraw mefMissileTrailDraw;
+/* The steps the open strip still awaits (the NLOOP of its tag). */
+static int mefMissileTrailStepsLeft;
 
-    *data = qword + 1;
-    qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)regCount << 60);
-    qword->gif.registers = registers;
-    packet->regCount = regCount;
+/*
+ * The state of the strips from the original's register values: test (alpha test greater than 0, depth test greater
+ * or equal), zbuf (the depth write masked) and alpha ((Cs - 0) * As + Cd, additive by the source alpha).
+ */
+static void mefTrailEmitSetup(u64 test, u64 zbuf, u64 alpha) {
+    mefDrawSetup(&mefMissileTrailDraw, test, zbuf, alpha);
+    mefMissileTrailStepsLeft = 0;
 }
 
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
+/*
+ * Opens one strip of loops steps with the primitive prim (MEF_GS_STRIP_PRIM 0x4C: triangle strip, Gouraud shading,
+ * alpha blending). regCount and registers (RGBAQ, XYZ2, XYZ2) say that each step is one colour and two vertices.
+ */
+static void mefTrailEmitStripTag(int prim, int regCount, u64 registers, int loops) {
+    (void)regCount;
+    (void)registers;
+    mefDrawOpen(&mefMissileTrailDraw, (prim & 7) == X2_DRAW_LINE_STRIP ? X2_DRAW_LINE_STRIP : X2_DRAW_TRIANGLE_STRIP,
+                (prim & 0x40) != 0);
+    mefMissileTrailStepsLeft = loops;
 }
 
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
-
-    size = packet->regCount * nloop + 1;
-    packet->current->nloop |= nloop;
-    packet->current += size;
-    packet->count += size;
+/*
+ * Adds one step to the strip: top and bottom, the points MMathRotTransPersClip projected, both in the colour rgba
+ * (one colour register for the two vertices); a vertex with MEF_GS_XYZ_ADC in word 3 closes no triangle. The last
+ * step of the strip draws it.
+ */
+static void mefTrailEmitStripStep(const unsigned int rgba[4], const MEfGsVertex *top, const MEfGsVertex *bottom) {
+    mefDrawAdd(&mefMissileTrailDraw, top, rgba);
+    mefDrawAdd(&mefMissileTrailDraw, bottom, rgba);
+    if (--mefMissileTrailStepsLeft == 0) {
+        mefDrawClose(&mefMissileTrailDraw);
+    }
 }
 
 /*
  * Draws the five trails as strips: each step projects the two edge points
- * MEfUpdateMissileTrail keeps at sub+0x200 and sub+0x430 (7 per trail), and scales the
+ * MEfUpdateMissileTrail keeps (7 per trail), and scales the
  * colour alpha to 65% of its value per step. A clipped point suppresses the
  * drawing kick of the next two steps (the sibling of MEfDrawSwayStrands in m_ef_sway.c).
  */
@@ -246,8 +243,6 @@ void x2_MEfDrawTrailStrips(MEfMissileTrailObject *obj) {
     Matrix4 strandMatrix;
     MEfMissileTrailSub *sub;
     MGsPacket *packet;
-    MEfGsQword *setup;
-    MEfGsQword *write;
     struct XglCamera *camera;
     Matrix4 *viewMatrix;
     int strand;
@@ -259,33 +254,19 @@ void x2_MEfDrawTrailStrips(MEfMissileTrailObject *obj) {
     camera = x2_MEfCamParams.camera;
     viewMatrix = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
-    setup = packet->current;
-    setup[0].gif.tag = MEF_GS_SETUP_TAG;
-    setup[0].gif.registers = GIF_AD;
-    packet->regCount = 1;
-    SetRegister(&setup[1], GS_TEST_1, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL);
-    SetRegister(&setup[2], GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&setup[3], GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(packet, 3);
+    mefTrailEmitSetup(MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
     for (strand = 0; strand < MEF_TRAIL_BLOCKS; strand++) {
         /* RGBAQ words 0x30, 0x50, 0x60 and 0xA0 (alpha is the last). */
-        stripColor.whole = 0x000000A0000000600000005000000030;
+        stripColor.rgba[0] = 0x30;
+        stripColor.rgba[1] = 0x50;
+        stripColor.rgba[2] = 0x60;
+        stripColor.rgba[3] = 0xA0;
         clipSkip = 0;
         QuadwordCopyMatrixT0(strandMatrix, sub->matrices[strand]);
-        OpenTag(&sub->packet, &write, 1, MEF_GS_STRIP_PRIM, 3, MEF_GS_STRIP3_REGS);
+        mefTrailEmitStripTag(MEF_GS_STRIP_PRIM, 3, MEF_GS_STRIP3_REGS, MEF_TRAIL_POINTS);
         for (step = 0; step < MEF_TRAIL_POINTS; step++) {
-            __asm__ __volatile__("lq $8, 0(%3)\n"
-                                 "sq $8, 0(%2)\n"
-                                 : "=m"(leftPoint.w), "=m"(leftPoint.w)
-                                 : "r"(&leftPoint), "r"(&sub->leftEdge[strand * MEF_TRAIL_POINTS + step]),
-                                   "r"(&leftPoint)
-                                 : "$8");
-            __asm__ __volatile__("lq $8, 0(%3)\n"
-                                 "sq $8, 0(%2)\n"
-                                 : "=m"(rightPoint.w), "=m"(rightPoint.w)
-                                 : "r"(&rightPoint), "r"(&sub->rightEdge[strand * MEF_TRAIL_POINTS + step]),
-                                   "r"(&rightPoint)
-                                 : "$8");
+            leftPoint = sub->leftEdge[strand * MEF_TRAIL_POINTS + step];
+            rightPoint = sub->rightEdge[strand * MEF_TRAIL_POINTS + step];
             if (x2_MMathRotTransPersClip(&topVertex.vector, camera, viewMatrix, &leftPoint) != 0) {
                 clipSkip = 2;
             } else if (clipSkip != 0) {
@@ -298,15 +279,11 @@ void x2_MEfDrawTrailStrips(MEfMissileTrailObject *obj) {
                 clipSkip--;
                 bottomVertex.words[3] = MEF_GS_XYZ_ADC;
             }
-            write[0].whole = stripColor.whole;
-            write[1].whole = topVertex.whole;
-            write[2].whole = bottomVertex.whole;
-            write += 3;
+            mefTrailEmitStripStep(stripColor.rgba, &topVertex, &bottomVertex);
             stripColor.rgba[3] = stripColor.rgba[3] * MEF_TRAIL_ALPHA_PERCENT / 100;
         }
-        CloseTag(&sub->packet, MEF_TRAIL_POINTS);
     }
-    x2_MGsGPTerm(&sub->packet);
+    x2_MGsGPTerm(packet);
 }
 
 /*
@@ -325,7 +302,8 @@ void x2_MEfAdvanceMissileTrail(MEfMissileTrailObject *object) {
         return;
     }
     for (index = 0; index < MEF_TRAIL_BLOCKS; index++) {
-        if (dpcmp(fptodp(sub->matrices[index][3][1]), MEF_STENCIL_B_DRIFT_HEIGHT) > 0) {
+        /* The original compares in double precision (its soft-float helpers fptodp and dpcmp). */
+        if ((double)sub->matrices[index][3][1] > MEF_STENCIL_B_DRIFT_HEIGHT) {
             x2_MMathTranslateMatrix(&sub->matrices[index], &sub->matrices[index], &x2_mefStencilDrift);
             x2_MMathRotateMatrixZ(&sub->matrices[index], &sub->matrices[index], sub->rollRates[index]);
         }

@@ -21,14 +21,16 @@
 extern int x2_msgSlotIndex;   /* current slot index into msgSlotFlags; -1 when none */
 extern int x2_msgChoiceTimer; /* choice timer: set to 0x5A, ticked, cleared at zero */
 static MsgSlot msgChoice;
-static MsgSlot msgPanel;
+MsgSlot x2_msgPanel; /* lies right before the window in the original (see x2_msgWindowCloseAll) */
 /* Global (msg_window_bind.c's purchase window uses it), allocated in this file's .bss after the statics. */
 MsgWindow x2_msgWindow;
-int x2_msgSlotFlags[5]; /* five per-slot flag words */
+/* Slot index -1 (no slot open) reached the word before the flag words in the original, the last word of the
+ * message window object, which msgWindowReset clears with the flags; it has a word of its own here. */
+static int msgSlotFlagWords[6]; /* [0]: slot -1; [1..5]: the five per-slot flag words */
 
 /* Reset the slot flags, the window, the choice and the slot index. */
 void x2_msgStateReset(void) {
-    memset(x2_msgSlotFlags, 0, 0x14);
+    memset(msgSlotFlagWords, 0, sizeof(msgSlotFlagWords));
     x2_msgWindowReset(&x2_msgWindow);
     x2_msgWindowCloseAll(&x2_msgWindow);
     x2_msgWindowSetStartValue(1);
@@ -40,12 +42,12 @@ void x2_msgStateReset(void) {
 
 /* Same reset as msgStateReset, and the panel object is initialised too. */
 void x2_msgResetAll(void) {
-    memset(x2_msgSlotFlags, 0, 0x14);
+    memset(msgSlotFlagWords, 0, sizeof(msgSlotFlagWords));
     x2_msgWindowReset(&x2_msgWindow);
     x2_msgWindowCloseAll(&x2_msgWindow);
     x2_msgWindowSetStartValue(1);
     x2_msgEntryClear(&msgChoice);
-    x2_msgEntryClear(&msgPanel);
+    x2_msgEntryClear(&x2_msgPanel);
     x2_msgSlotIndex = -1;
     x2_msgChoiceTimer = 0;
     x2_talkStateReset();
@@ -69,18 +71,18 @@ void x2_msgSlotClearAll(void) {
     int count;
 
     for (count = 4; count >= 0; count--) {
-        x2_msgSlotFlags[count] = 0;
+        msgSlotFlagWords[count + 1] = 0;
     }
 }
 
 /* Store a flag word for one slot. */
 void x2_msgSlotSet(int index, int value) {
-    x2_msgSlotFlags[index] = value;
+    msgSlotFlagWords[index + 1] = value;
 }
 
 /* Return the bits of slot `index` that are set in `mask`. */
 int x2_msgSlotTest(int index, int mask) {
-    return x2_msgSlotFlags[index] & mask;
+    return msgSlotFlagWords[index + 1] & mask;
 }
 
 /* Nonzero while the window reports busy (MSG_WINDOW_BUSY). */
@@ -151,7 +153,7 @@ void x2_msgQueueClose(void) {
     }
     x2_msgWindowRequestFlush(&x2_msgWindow);
     x2_msgQueueEntry(&msgChoice);
-    x2_msgQueueEntry(&msgPanel);
+    x2_msgQueueEntry(&x2_msgPanel);
 }
 
 /* Begin a message: reset the window and the choice, open slot 0. */
@@ -291,13 +293,13 @@ int x2_msgChoicePoll(void) {
 
 /* Open the panel, then show its default entry. */
 void x2_msgPanelOpen(void) {
-    x2_timecodeStartAtHms(&msgPanel, 0, 0, 0);
+    x2_timecodeStartAtHms(&x2_msgPanel, 0, 0, 0);
     x2_msgPanelShowDefault();
 }
 
 /* Set the panel's timecode: hours, minutes, seconds and frames. */
 void x2_msgPanelSetTimecode(int hours, int minutes, int seconds, int frames) {
-    x2_timecodeSetHmsf(&msgPanel, hours, minutes, seconds, frames);
+    x2_timecodeSetHmsf(&x2_msgPanel, hours, minutes, seconds, frames);
 }
 
 /* Show the default panel entry: x 0x151, y 8. */
@@ -307,12 +309,12 @@ void x2_msgPanelShowDefault(void) {
 
 /* Places the panel at x and y. */
 void x2_msgPanelShow(int x, int y) {
-    x2_msgSlotPlaceByState(&msgPanel, x, y);
+    x2_msgSlotPlaceByState(&x2_msgPanel, x, y);
 }
 
 /* Clear the panel. */
 void x2_msgPanelClear(void) {
-    x2_msgChoiceCloseByState(&msgPanel);
+    x2_msgChoiceCloseByState(&x2_msgPanel);
 }
 
 int x2_msgSlotIndex = 0;

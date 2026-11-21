@@ -25,9 +25,8 @@
 
 /* Message window update (msgWindowUpdate, called from main/msg_window_run.c). Flag bits of MsgSlot.flags:
  * 0x2 closing, 0x4 opening (12 frames, then 0x48 = open | box), 0x8 pulse (msgWindowPulseStep), 0x20 slide,
- * 0x100 sweep of the cursor. The opening/closing frame counter is MsgSlot.open_counter.
- * The result is never used; int keeps the final call from becoming a tail jump. */
-int x2_msgWindowUpdate(MsgSlot *window) {
+ * 0x100 sweep of the cursor. The opening/closing frame counter is MsgSlot.open_counter. */
+void x2_msgWindowUpdate(MsgSlot *window) {
     if (window->slot_type == MSG_SLOT_TYPE_WINDOW) {
         if (window->u.list.list_active != 0) {
             x2_msgWindowCountItems(window);
@@ -98,20 +97,14 @@ void x2_msgWindowDraw(MsgSlot *window) {
             x2_talkDrawFramesWithCursor(window);
         }
         if (window->flags & MSG_SLOT_OPEN) {
-            /* do/while(0) is codegen-forcing. Compiled alternatives, all rejected (rows differ from the original):
-               hoisted talkDrawFramesWithCursor before the if, explicit return after the first arm (Draw 6 rows);
-               arms swapped with explicit return (12 rows); plain if/else (Update 29, size shifts later functions);
-               hoisted call + if/else (Update 32). Only the break layout of this form reproduces the bytes. */
-            do {
-                if (window->u.list.list_active == 0) {
-                    x2_talkDrawFramesWithCursor(window);
-                    x2_msgWindowDrawLineList(window);
-                    break;
-                }
+            if (window->u.list.list_active == 0) {
+                x2_talkDrawFramesWithCursor(window);
+                x2_msgWindowDrawLineList(window);
+            } else {
                 x2_talkDrawFramesWithCursor(window);
                 x2_drawSellPanel(window);
                 x2_msgWindowDrawListIcons(window);
-            } while (0);
+            }
         }
     }
 }
@@ -148,9 +141,9 @@ int x2_msgWindowScrollBy(MsgSlot *window, int delta) {
         list->slide_angle = 0;
         return list->slide_step = x2_easeAngleStep(list->slide_from, list->slide_to);
     }
+    /* The original returns no defined value for another slot type; its callers pass list window slots. */
+    return 0;
 }
-
-/* Degrees-to-radians factor used by the slide (a separate copy from msgRadiansPerDegree). */
 
 /* Slide step: advances slide_angle by slide_step; slide_pos moves from slide_from to slide_to on a cosine. */
 int x2_msgWindowSlideStep(MsgSlot *window) {
@@ -300,8 +293,7 @@ int x2_msgWindowGetVisibleRows(MsgSlot *window) {
 }
 
 /* Moves the cursor by delta: the text-line path when list_active is 0, the skip-empty path otherwise. */
-/* The result is never used; int keeps the final call from becoming a tail jump. */
-int x2_msgWindowMoveCursor(MsgSlot *window, int delta) {
+void x2_msgWindowMoveCursor(MsgSlot *window, int delta) {
     MsgSlotList *list = &window->u.list;
 
     if (window->slot_type == MSG_SLOT_TYPE_WINDOW) {

@@ -5,17 +5,16 @@
 #include "main/font_obj.h"
 #include "main/gr_screen.h"
 #include "main/cursor_buffer.h"
-#include "gs.h"
 #include "main/xgl_camera.h"
-#include "main/pxy_packet_state.h"
+#include "engine/zgs_texture_set.h"
+#include "x2_draw.h"
+#include "x2_frame.h"
+#include "zohar/zlog.h"
 
 #define FONT_SLOT_COUNT 6
 #define FONT_TEXTURE_COUNT 11
 #define FONT_DEFAULT_COLOR 0x3F80000080808080LL
 #define FONT_DEFAULT_OPACITY 0x80
-/* 12.4 vertex bias of the X and Y screen coordinates in fontObjDraw. */
-#define FONT_VERTEX_BIAS_X 0x7000
-#define FONT_VERTEX_BIAS_Y 0x7200
 
 /* Sets the current pair of a track to (x, y), its scaled copy to (x << 4, y << 4) and the step counter to 1. */
 void x2_fontTrackSetPoint(struct FontTrack *track, int x, int y) {
@@ -53,7 +52,7 @@ void x2_fontTrackAdvance(struct FontTrack *track) {
 }
 
 #include "shared.h"
-#include "main/xgl_packet.h"
+#include "main/xgl_font.h"
 
 /* 1 when the current pair of a track equals its target pair. */
 int x2_fontTrackAtTarget(struct FontTrack *track) {
@@ -141,11 +140,50 @@ void x2_fontObjMarkSlotLoaded(unsigned char slot) {
     fontObjSlotState[slot] = 2;
 }
 
-/* Brackets one TEXFLUSH (GS register 0x3F) write with the GS begin and end helpers. */
+/*
+ * The drawing of the font objects. The original uploaded each font texture file (a texture set, read whole into the
+ * slot's run-list buffer) into one of two regions of texture memory, the base font at the base of the texture area
+ * (block 0x3800 at the usual resolution) and the texture of the bound slot 0x400 blocks above it, and then drew glyphs
+ * that named a place in those regions. The port ties the pictures of a set to the buffer the file was read to (the CD
+ * read does it, x2_picture.h); an upload here only notes which buffer each region holds, and a glyph takes its picture
+ * from that buffer's set.
+ */
+
+/* The two regions of texture memory, in blocks, as the original named them. */
+#define FONT_REGION_BASE_BLOCK 0x3800
+#define FONT_REGION_BOUND_BLOCK 0x3C00
+#define FONT_FORMAT_INDEX_8 0x13
+#define FONT_FORMAT_INDEX_4 0x14
+/* The most pieces a repeated glyph is cut into along one axis. */
+#define FONT_REPEAT_PIECES 32
+/* Places of missing pictures reported once each. */
+#define FONT_MISSING_REPORTS 16
+
+/* The buffer whose set each region holds: [0] the base font, [1] the bound slot. */
+static const void *fontObjRegionSet[2];
+
+/* The original's texture flush: the uploads before it were finished before the next textured draw. The pictures of a
+ * set are ready once it is read, so there is nothing to wait for. */
+static void fontObjEmitTexFlush(void) {}
+
+/*
+ * One image run of the font texture file in runList: the original sent it to texture memory at block destBase with
+ * the buffer width destWidth (in 64 pixels), a width x height rectangle of 32-bit pixels, qwordCount quadwords from
+ * data. The region the run lies in now holds the set of runList.
+ */
+static void fontObjEmitTextureRun(const void *runList, unsigned int destBase, unsigned int destWidth,
+                                  unsigned int width, unsigned int height, const void *data, int qwordCount) {
+    (void)destWidth;
+    (void)width;
+    (void)height;
+    (void)data;
+    (void)qwordCount;
+    fontObjRegionSet[destBase >= FONT_REGION_BOUND_BLOCK ? 1 : 0] = runList;
+}
+
+/* Sends the texture flush. */
 void x2_fontObjTexFlush(void) {
-    x2_nmlPacketGsInit();
-    x2_packet_gs_entry64(GS_TEXFLUSH, 0);
-    x2_xglDirectQueueSubmitRef();
+    fontObjEmitTexFlush();
 }
 
 struct FontRunList {
@@ -162,11 +200,7 @@ struct FontRunEntry {
     int data_offset;
 };
 
-extern u64 x2_fontObjVifPacketData[];
-extern u64 x2_fontObjBaseVifPacketData[];
-
 int x2_fontObjBuildVifPacket(int texture_index) {
-    XglPacket *packet;
     struct FontRunList *run_list;
     struct FontRunEntry *entry;
     int entry_index;
@@ -175,10 +209,7 @@ int x2_fontObjBuildVifPacket(int texture_index) {
     int count;
     int low;
     int high;
-    u64 tag_high;
-    u64 tag_low;
 
-    packet = x2_xglPacketGetCurrent();
     if (x2_fontObjLoadTexture(texture_index) == 0) {
         return 0;
     }
@@ -196,17 +227,12 @@ int x2_fontObjBuildVifPacket(int texture_index) {
             if (entry->packet_info == low) {
                 high = (low + 0x3F) >> 6;
             }
-            tag_high = ((u64)(((u32)0xF0000 + entry->word8) >> 6) << 32) | ((u64)high << 48);
-            tag_low = (u64)low | ((u64)entry->word4 << 32);
-            x2_fontObjVifPacketData[10] = tag_low;
-            x2_fontObjVifPacketData[6] = tag_high;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, x2_fontObjVifPacketData, 0x1C);
             entry_index++;
             data = (u8 *)run_list + entry->data_offset;
             count = entry->count;
+            fontObjEmitTextureRun(run_list, ((u32)0xF0000 + entry->word8) >> 6, (unsigned int)high, (unsigned int)low,
+                                  entry->word4, data, count);
             entry++;
-            sceVif1PkRef(packet, data, count, 0, 0, 0);
         } while (entry_index < run_list->entry_count);
     }
     fontObjBoundSlot[0] = texture_index;
@@ -215,7 +241,6 @@ int x2_fontObjBuildVifPacket(int texture_index) {
 }
 
 int x2_fontObjBuildBaseVifPacket(void) {
-    XglPacket *packet;
     struct FontRunList *run_list;
     struct FontRunEntry *entry;
     int entry_index;
@@ -224,10 +249,7 @@ int x2_fontObjBuildBaseVifPacket(void) {
     int count;
     int low;
     int high;
-    u64 tag_high;
-    u64 tag_low;
 
-    packet = x2_xglPacketGetCurrent();
     if (x2_fontObjLoadTexture(0) == 0) {
         return 0;
     }
@@ -245,17 +267,12 @@ int x2_fontObjBuildBaseVifPacket(void) {
             if (entry->packet_info == low) {
                 high = (low + 0x3F) >> 6;
             }
-            tag_high = ((u64)(((u32)0xE0000 + entry->word8) >> 6) << 32) | ((u64)high << 48);
-            tag_low = (u64)low | ((u64)entry->word4 << 32);
-            x2_fontObjBaseVifPacketData[10] = tag_low;
-            x2_fontObjBaseVifPacketData[6] = tag_high;
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, x2_fontObjBaseVifPacketData, 0x1C);
             entry_index++;
             data = (u8 *)run_list + entry->data_offset;
             count = entry->count;
+            fontObjEmitTextureRun(run_list, ((u32)0xE0000 + entry->word8) >> 6, (unsigned int)high, (unsigned int)low,
+                                  entry->word4, data, count);
             entry++;
-            sceVif1PkRef(packet, data, count, 0, 0, 0);
         } while (entry_index < run_list->entry_count);
     }
     x2_fontObjTexFlush();
@@ -306,7 +323,7 @@ void **x2_fontObjClearRunLists(void) {
 }
 
 /* One 16-byte cell of fontObjCellTable: a glyph rectangle in the 16ths-of-a-pixel units
- * the GS queue takes. kind is nonzero for a glyph bound to a run list. */
+ * the drawing takes. kind is nonzero for a glyph bound to a run list. */
 struct FontCell {
     unsigned char kind;
     unsigned char unmodeled_01;
@@ -319,8 +336,294 @@ struct FontCell {
 };
 
 extern struct FontCell x2_fontObjCellTable[];
-extern u16 sRenderDepthBase[];
 int x2_fontObjBuildVifPacket(int texture_index);
+
+/* Blend modes of a glyph; the fixed blend factor of the original is 0x80 (1.0) in each. */
+enum FontBlend {
+    FONT_BLEND_ALPHA,    /* (source - destination) * source alpha + destination */
+    FONT_BLEND_ADD,      /* source * source alpha + destination */
+    FONT_BLEND_SUBTRACT, /* destination - source * source alpha */
+};
+
+/* One glyph of fontObjDraw: the state and the two vertices the original sent. */
+struct FontGlyphDraw {
+    int depthGreaterEqual; /* depth test: 1 passes when greater or equal (flag 0x20000), 0 always passes */
+    int depthWrite;        /* 0 with flag 0x20000: the depth buffer (24-bit) is not written */
+    unsigned int textureBase;        /* video memory block of the texture: 0x3800 for cell kind 0, else 0x3C00 */
+    int texture4Bit;                 /* 1: 4-bit indexed texels (flag 0x40), 0: 8-bit indexed texels */
+    unsigned int textureBufferWidth; /* in 64 pixels */
+    int textureSizeLog2;             /* the texture is 2^n x 2^n texels */
+    unsigned int clutBase; /* video memory block of the 32-bit colour table, loaded with the texture; the texel colour
+                              (with its alpha) is multiplied by the vertex colour */
+    int clampRepeat; /* 1: region repeat, the texel coordinates are masked with clampU0/clampV0 and offset by
+                        clampU1/clampV1; 0: region clamp to [clampU0, clampU1] x [clampV0, clampV1] */
+    int clampU0;
+    int clampU1;
+    int clampV0;
+    int clampV1;
+    int bilinear; /* 1: bilinear filtering for magnification and minification, 0: nearest (flag 0x10) */
+    enum FontBlend blend;
+    u32 rgba; /* vertex colour, 0x80 = 1.0 in each channel */
+    int line; /* 1: a textured line from vertex 0 to vertex 1 (flag 0x80), 0: a textured sprite with the vertices as
+                 opposite corners */
+    int u0; /* texel coordinates in 1/16 texel, the texel centre included */
+    int v0;
+    int u1;
+    int v1;
+    int x0; /* screen coordinates in pixels; the original added its screen offset of (0x700, 0x720) pixels */
+    int y0;
+    int x1;
+    int y1;
+    int depth; /* fontObjDepth */
+};
+
+/* The picture a glyph samples: the window of the set its region holds at the glyph's texture and palette places.
+ * Null, reported once, when the set has no such window. */
+static ZrImage *fontObjGlyphImage(const struct FontGlyphDraw *glyph, int *width, int *height) {
+    static unsigned int reported[FONT_MISSING_REPORTS][2];
+    static int reportedCount;
+    const ZGameRunArgs *session = x2_frame_session();
+    int bound = glyph->textureBase >= FONT_REGION_BOUND_BLOCK;
+    unsigned int region = bound ? FONT_REGION_BOUND_BLOCK : FONT_REGION_BASE_BLOCK;
+    unsigned int format = glyph->texture4Bit ? FONT_FORMAT_INDEX_4 : FONT_FORMAT_INDEX_8;
+    ZgsTextureSet *set = zgs_texture_buffer_set(fontObjRegionSet[bound]);
+    ZrImage *image;
+    int i;
+
+    if (session == 0 || set == 0) {
+        return 0;
+    }
+    image = zgs_texture_set_image(set, session->render, glyph->textureBase - region, glyph->textureBufferWidth,
+                                  format, 1, glyph->clutBase - region, width, height);
+    if (image != 0) {
+        return image;
+    }
+    for (i = 0; i < reportedCount; i++) {
+        if (reported[i][0] == glyph->clutBase && reported[i][1] == format) {
+            return 0;
+        }
+    }
+    if (reportedCount < FONT_MISSING_REPORTS) {
+        reported[reportedCount][0] = glyph->clutBase;
+        reported[reportedCount][1] = format;
+        reportedCount++;
+        zlog_write(zlog_channel("x2.draw"), ZLOG_WARN,
+                   "the font texture %s has no picture at block %u, width %u, format 0x%x, palette block %u",
+                   zgs_texture_buffer_path(fontObjRegionSet[bound]) ? zgs_texture_buffer_path(fontObjRegionSet[bound])
+                                                                    : "?",
+                   glyph->textureBase - region, glyph->textureBufferWidth, format, glyph->clutBase - region);
+    }
+    return 0;
+}
+
+/* One piece of a repeated glyph along one axis: screen from p0 to p1 and texels from t0 to t1, in sixteenths. */
+struct FontRepeatPiece {
+    int p0, p1, t0, t1;
+};
+
+/*
+ * Cuts one axis of a repeated glyph where its texel coordinate crosses a tile of mask + 1 texels, and places each piece
+ * in the tile as the original's region repeat did: texel (t & mask) | fix. Screen p0..p1 maps linearly to texels
+ * t0..t1 (sixteenths). Returns the number of pieces.
+ */
+static int fontObjRepeatPieces(struct FontRepeatPiece *pieces, int p0, int p1, int t0, int t1, int mask, int fix) {
+    int tile = (mask + 1) * 16;
+    int step = t1 >= t0 ? 1 : -1;
+    int count = 0;
+    int t = t0;
+
+    if (tile <= 0 || t1 == t0) {
+        return 0;
+    }
+    while (t != t1 && count < FONT_REPEAT_PIECES) {
+        int inTile = ((t % tile) + tile) % tile;
+        int end;
+
+        if (step > 0) {
+            end = t - inTile + tile;
+            if (end > t1) {
+                end = t1;
+            }
+        } else {
+            end = inTile == 0 ? t - tile : t - inTile;
+            if (end < t1) {
+                end = t1;
+            }
+        }
+        pieces[count].p0 = p0 + (int)((long long)(t - t0) * (p1 - p0) / (t1 - t0));
+        pieces[count].p1 = p0 + (int)((long long)(end - t0) * (p1 - p0) / (t1 - t0));
+        /* The texel of the piece's start in the tile, its fraction kept. */
+        {
+            int first = step > 0 ? t : end;
+            int texel = (((first >> 4) & mask) | fix) * 16 + (first & 15);
+
+            if (step > 0) {
+                pieces[count].t0 = texel;
+                pieces[count].t1 = texel + (end - t);
+            } else {
+                pieces[count].t1 = texel;
+                pieces[count].t0 = texel + (t - end);
+            }
+        }
+        count++;
+        t = end;
+    }
+    return count;
+}
+
+/* How far the end pieces of a clamped glyph sit inside their texels, in sixteenths of a texel. */
+#define FONT_CLAMP_INSET 4
+
+/* One piece of a clamped glyph along one axis: screen from p0 to p1 and texels from t0 to t1, in sixteenths. */
+struct FontClampPiece {
+    int p0, p1, t0, t1;
+};
+
+/*
+ * Cuts one axis of a sprite so that no pixel samples beyond the texels the original sampled. The original took the texel
+ * at the middle of each pixel from t0 on, one step of (t1 - t0) / (p1 - p0) per pixel, so with its region clamp a
+ * bilinear sample never reached outside the cell. The renderer samples at the middle of each pixel and, in a picture
+ * with more pixels than the original's, between them: the texels start half a step earlier, and the first and the last
+ * half pixel hold the first and the last texel (a piece of no slope each). Returns the number of pieces.
+ */
+static int fontObjClampPieces(struct FontClampPiece *pieces, int p0, int p1, int t0, int t1) {
+    const int length = p1 - p0;
+    const int span = length < 0 ? -length : length;
+    const int half = length < 0 ? -8 : 8;
+    int first;
+    int last;
+
+    /* A sprite of one texel a pixel is placed on the pixels by the renderer itself: it is drawn whole. */
+    if (span < 32 || span == (t1 >= t0 ? t1 - t0 : t0 - t1)) {
+        pieces[0].p0 = p0;
+        pieces[0].p1 = p1;
+        pieces[0].t0 = t0;
+        pieces[0].t1 = t1;
+        return 1;
+    }
+    first = t0;
+    last = t1 - (int)((long long)(t1 - t0) * 16 / length);
+    /* The two ends sit a little inside their texels: at the middle of the last texel the bilinear sample of the
+     * renderer still reaches into the texel past the cell's edge. */
+    if (t1 >= t0) {
+        first += FONT_CLAMP_INSET;
+        last -= FONT_CLAMP_INSET;
+    } else {
+        first -= FONT_CLAMP_INSET;
+        last += FONT_CLAMP_INSET;
+    }
+    pieces[0].p0 = p0;
+    pieces[0].p1 = p0 + half;
+    pieces[0].t0 = pieces[0].t1 = first;
+    pieces[1].p0 = p0 + half;
+    pieces[1].p1 = p1 - half;
+    pieces[1].t0 = first;
+    pieces[1].t1 = last;
+    pieces[2].p0 = p1 - half;
+    pieces[2].p1 = p1;
+    pieces[2].t0 = pieces[2].t1 = last;
+    return 3;
+}
+
+/* A sprite of a glyph under region clamp, drawn in the pieces fontObjClampPieces cuts. */
+static void fontObjEmitClamped(const ZrState *state, const struct FontGlyphDraw *glyph, int width, int height) {
+    struct FontClampPiece across[3], down[3];
+    X2DrawVertex corners[2];
+    int columns = fontObjClampPieces(across, glyph->x0 << 4, glyph->x1 << 4, glyph->u0, glyph->u1);
+    int rows = fontObjClampPieces(down, glyph->y0 << 4, glyph->y1 << 4, glyph->v0, glyph->v1);
+    int row, column;
+
+    memset(corners, 0, sizeof(corners));
+    corners[0].z = corners[1].z = (u32)glyph->depth & 0xFFFFFF;
+    corners[0].rgba = corners[1].rgba = glyph->rgba;
+    for (row = 0; row < rows; row++) {
+        for (column = 0; column < columns; column++) {
+            corners[0].x = across[column].p0;
+            corners[1].x = across[column].p1;
+            corners[0].u = across[column].t0;
+            corners[1].u = across[column].t1;
+            corners[0].y = down[row].p0;
+            corners[1].y = down[row].p1;
+            corners[0].v = down[row].t0;
+            corners[1].v = down[row].t1;
+            x2_draw_primitives(state, X2_DRAW_SPRITES, corners, 2, width, height);
+        }
+    }
+}
+
+/*
+ * One glyph of a font object: the picture of its cell, 4-bit or 8-bit through the cell's palette, modulated by the
+ * vertex colour with its own alpha; depth test greater or equal or always passing, depth written or not; bilinear or
+ * nearest sampling; blended normally ((Cs - Cd) * As + Cd), added (Cs * As + Cd) or subtracted (Cd - Cs * As); under
+ * the scissor of the moment (x2_grScissorApply). A line from vertex 0 to vertex 1, or a sprite between them as opposite
+ * corners. With region repeat the texels wrap inside the cell's tile and the sprite is cut where they wrap; with region
+ * clamp the texels lie inside the cell already.
+ */
+static void fontObjEmitGlyph(const struct FontGlyphDraw *glyph) {
+    ZrState state;
+    ZrImage *image;
+    int width = 0, height = 0;
+    X2DrawVertex corners[2];
+
+    image = fontObjGlyphImage(glyph, &width, &height);
+    if (image == 0) {
+        return;
+    }
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, glyph->depthGreaterEqual ? 2 : 1);
+    x2_draw_depth_write(&state, glyph->depthWrite);
+    switch (glyph->blend) {
+    case FONT_BLEND_ADD: x2_draw_blend(&state, 0, 2, 0, 1, 0x80); break;
+    case FONT_BLEND_SUBTRACT: x2_draw_blend(&state, 2, 0, 0, 1, 0x80); break;
+    default: x2_draw_blend(&state, 0, 1, 0, 1, 0x80); break;
+    }
+    x2_draw_filter(&state, glyph->bilinear);
+    x2_grScissorApply(&state);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+
+    memset(corners, 0, sizeof(corners));
+    corners[0].z = corners[1].z = (u32)glyph->depth & 0xFFFFFF;
+    corners[0].rgba = corners[1].rgba = glyph->rgba;
+    if (glyph->line || !glyph->clampRepeat) {
+        corners[0].x = glyph->x0 << 4;
+        corners[0].y = glyph->y0 << 4;
+        corners[0].u = glyph->u0;
+        corners[0].v = glyph->v0;
+        corners[1].x = glyph->x1 << 4;
+        corners[1].y = glyph->y1 << 4;
+        corners[1].u = glyph->u1;
+        corners[1].v = glyph->v1;
+        if (glyph->line) {
+            x2_draw_primitives(&state, X2_DRAW_LINES, corners, 2, width, height);
+        } else {
+            fontObjEmitClamped(&state, glyph, width, height);
+        }
+    } else {
+        struct FontRepeatPiece across[FONT_REPEAT_PIECES], down[FONT_REPEAT_PIECES];
+        int columns = fontObjRepeatPieces(across, glyph->x0 << 4, glyph->x1 << 4, glyph->u0, glyph->u1,
+                                          glyph->clampU0, glyph->clampU1);
+        int rows = fontObjRepeatPieces(down, glyph->y0 << 4, glyph->y1 << 4, glyph->v0, glyph->v1, glyph->clampV0,
+                                       glyph->clampV1);
+        int row, column;
+
+        for (row = 0; row < rows; row++) {
+            for (column = 0; column < columns; column++) {
+                corners[0].x = across[column].p0;
+                corners[1].x = across[column].p1;
+                corners[0].u = across[column].t0;
+                corners[1].u = across[column].t1;
+                corners[0].y = down[row].p0;
+                corners[1].y = down[row].p1;
+                corners[0].v = down[row].t0;
+                corners[1].v = down[row].t1;
+                x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, width, height);
+            }
+        }
+    }
+}
 
 void x2_fontObjDraw(struct FontDrawItem *item) {
     struct FontCell *cell;
@@ -336,7 +639,8 @@ void x2_fontObjDraw(struct FontDrawItem *item) {
     int iy0;
     int iy1;
     int swap;
-    unsigned long long alpha;
+    u32 alpha;
+    struct FontGlyphDraw glyph;
 
     if (item == 0) {
         return;
@@ -397,108 +701,96 @@ void x2_fontObjDraw(struct FontDrawItem *item) {
         iy1 = swap;
     }
 
-    x2_nmlPacketGsInit();
-    if (item->flags & 0x20000) {
-        depth_stripe = 0x8080;
-        x2_packet_gs_entry64(GS_TEST_1, 0x50000);
-        x2_packet_gs_entry64(GS_ZBUF_1, sRenderDepthBase[0] | ((unsigned long long)depth_stripe << 17));
-    } else {
-        x2_packet_gs_entry64(GS_TEST_1, 0x30000);
-        x2_packet_gs_entry64(GS_ZBUF_1, sRenderDepthBase[0] | 0x1000000);
-    }
+    glyph.depthGreaterEqual = (item->flags & 0x20000) != 0;
+    glyph.depthWrite = (item->flags & 0x20000) == 0;
 
     if (cell->kind == 0) {
-        if (item->flags & 0x40) {
-            x2_packet_gs_entry64(GS_TEX0_1, ((unsigned long long)cell->clut_block << 37) | 0x2000000665423800ULL);
-        } else {
-            x2_packet_gs_entry64(GS_TEX0_1, ((unsigned long long)cell->clut_block << 37) | 0x2000000665323800ULL);
-        }
+        glyph.textureBase = 0x3800;
+        glyph.texture4Bit = (item->flags & 0x40) != 0;
+        glyph.textureBufferWidth = 8;
+        glyph.textureSizeLog2 = 9;
     } else if (item->flags & 0x40) {
-        x2_packet_gs_entry64(GS_TEX0_1, ((unsigned long long)cell->clut_block << 37) | 0x2000000665423C00ULL);
+        glyph.textureBase = 0x3C00;
+        glyph.texture4Bit = 1;
+        glyph.textureBufferWidth = 8;
+        glyph.textureSizeLog2 = 9;
     } else if (item->flags & 0x10000) {
-        x2_packet_gs_entry64(GS_TEX0_1, ((unsigned long long)cell->clut_block << 37) | 0x2000000621343C00ULL);
+        glyph.textureBase = 0x3C00;
+        glyph.texture4Bit = 0;
+        glyph.textureBufferWidth = 16;
+        glyph.textureSizeLog2 = 8;
     } else {
-        x2_packet_gs_entry64(GS_TEX0_1, ((unsigned long long)cell->clut_block << 37) | 0x2000000665323C00ULL);
+        glyph.textureBase = 0x3C00;
+        glyph.texture4Bit = 0;
+        glyph.textureBufferWidth = 8;
+        glyph.textureSizeLog2 = 9;
     }
+    glyph.clutBase = cell->clut_block;
 
     if (item->flags & 0x8000) {
+        /* Repeat the cell over the drawn rectangle: texel coordinates masked by the size - 1 and offset by the
+         * cell origin. */
+        glyph.clampRepeat = 1;
+        glyph.clampU0 = cell->w - 1;
+        glyph.clampV0 = cell->h - 1;
         if (item->flags & FONT_DRAW_OFFSET) {
-            unsigned long long low;
-            unsigned long long high;
-
-            low = ((unsigned long long)(cell->w - 1) << 4) | ((unsigned long long)(cell->x + item->offset_x) << 34);
-            high = ((unsigned long long)(cell->x + item->offset_x) << 14) | 0xF;
-            x2_packet_gs_entry64(8, (low | high) | ((unsigned long long)(cell->h - 1) << 24));
+            /* The original offsets v by the cell's x too. */
+            glyph.clampU1 = cell->x + item->offset_x;
+            glyph.clampV1 = cell->x + item->offset_x;
         } else {
-            unsigned long long low;
-            unsigned long long high;
-
-            low = ((unsigned long long)(cell->w - 1) << 4) | ((unsigned long long)cell->y << 34);
-            high = ((unsigned long long)cell->x << 14) | 0xF;
-            x2_packet_gs_entry64(8, (low | high) | ((unsigned long long)(cell->h - 1) << 24));
+            glyph.clampU1 = cell->x;
+            glyph.clampV1 = cell->y;
         }
     } else if (item->flags & FONT_DRAW_OFFSET) {
-        unsigned long long low;
-        unsigned long long high;
-
-        low = ((unsigned long long)(cell->x + item->offset_x) << 4) |
-              ((unsigned long long)(cell->y + cell->h + item->offset_y) << 34);
-        high = ((unsigned long long)(cell->x + cell->w + item->offset_x) << 14) | 0xA;
-        x2_packet_gs_entry64(8, (low | high) | ((unsigned long long)(cell->y + item->offset_y) << 24));
+        /* Clamp the texel coordinates to the cell. */
+        glyph.clampRepeat = 0;
+        glyph.clampU0 = cell->x + item->offset_x;
+        glyph.clampU1 = cell->x + cell->w + item->offset_x;
+        glyph.clampV0 = cell->y + item->offset_y;
+        glyph.clampV1 = cell->y + cell->h + item->offset_y;
     } else {
-        unsigned long long low;
-        unsigned long long high;
-
-        low = ((unsigned long long)cell->x << 4) | ((unsigned long long)(cell->y + cell->h) << 34);
-        high = ((unsigned long long)(cell->x + cell->w) << 14) | 0xA;
-        x2_packet_gs_entry64(8, (low | high) | ((unsigned long long)cell->y << 24));
+        glyph.clampRepeat = 0;
+        glyph.clampU0 = cell->x;
+        glyph.clampU1 = cell->x + cell->w;
+        glyph.clampV0 = cell->y;
+        glyph.clampV1 = cell->y + cell->h;
     }
 
-    if (item->flags & 0x10) {
-        x2_packet_gs_entry64(GS_TEX1_1, 0);
-    } else {
-        x2_packet_gs_entry64(GS_TEX1_1, 0x60);
-    }
+    glyph.bilinear = (item->flags & 0x10) == 0;
     if (item->flags & 1) {
-        x2_packet_gs_entry64(GS_ALPHA_1, ((unsigned long long)0x80 << 32) | 0x48);
+        glyph.blend = FONT_BLEND_ADD;
     } else if (item->flags & 2) {
-        x2_packet_gs_entry64(GS_ALPHA_1, ((unsigned long long)0x80 << 32) | 0x42);
+        glyph.blend = FONT_BLEND_SUBTRACT;
     } else {
-        x2_packet_gs_entry64(GS_ALPHA_1, ((unsigned long long)0x80 << 32) | 0x44);
+        glyph.blend = FONT_BLEND_ALPHA;
     }
 
     if (item->flags & FONT_DRAW_COLOR_ALPHA) {
-        alpha = (((unsigned long long)((unsigned char *)&fontObjColor)[3] *
-                  (unsigned long long)(unsigned char)fontObjOpacity) >>
-                 7) &
-                0xFF;
-        x2_packet_gs_entry64(GS_RGBAQ, (fontObjColor & 0xFFFFFF) | (alpha << 24));
+        alpha = ((((fontObjColor >> 24) & 0xFF) * (unsigned int)(unsigned char)fontObjOpacity) >> 7) & 0xFF;
+        glyph.rgba = (u32)(fontObjColor & 0xFFFFFF) | (alpha << 24);
     } else {
-        x2_packet_gs_entry64(GS_RGBAQ, ((unsigned long long)(unsigned char)fontObjOpacity << 24) | 0x3F80000000808080ULL);
+        glyph.rgba = ((u32)(unsigned char)fontObjOpacity << 24) | 0x808080;
     }
 
+    glyph.u0 = x0;
+    glyph.v0 = y0;
+    glyph.u1 = x1;
+    glyph.v1 = y1;
+    glyph.depth = fontObjDepth;
     if (item->flags & 0x80) {
-        x2_packet_gs_entry64(GS_PRIM, 0x151);
-        x2_packet_gs_entry64(3, (unsigned long long)x0 | ((unsigned long long)y0 << 16));
-        x2_packet_gs_entry64(5, ((unsigned long long)((item->x << 4) + FONT_VERTEX_BIAS_X)) |
-                                 ((unsigned long long)(((item->y + draw_h) << 4) + FONT_VERTEX_BIAS_Y) << 16) |
-                                 ((unsigned long long)fontObjDepth << 32));
-        x2_packet_gs_entry64(3, (unsigned long long)x1 | ((unsigned long long)y1 << 16));
-        x2_packet_gs_entry64(5, ((unsigned long long)((item->x << 4) + FONT_VERTEX_BIAS_X)) |
-                                 ((unsigned long long)((item->y << 4) + FONT_VERTEX_BIAS_Y) << 16) |
-                                 ((unsigned long long)fontObjDepth << 32));
+        glyph.line = 1;
+        glyph.x0 = item->x;
+        glyph.y0 = item->y + draw_h;
+        glyph.x1 = item->x;
+        glyph.y1 = item->y;
     } else {
-        x2_packet_gs_entry64(GS_PRIM, 0x156);
-        x2_packet_gs_entry64(3, (unsigned long long)x0 | ((unsigned long long)y0 << 16));
-        x2_packet_gs_entry64(5, ((unsigned long long)((ix0 << 4) + FONT_VERTEX_BIAS_X)) |
-                                 ((unsigned long long)((iy0 << 4) + FONT_VERTEX_BIAS_Y) << 16) |
-                                 ((unsigned long long)fontObjDepth << 32));
-        x2_packet_gs_entry64(3, (unsigned long long)x1 | ((unsigned long long)y1 << 16));
-        x2_packet_gs_entry64(5, ((unsigned long long)((ix1 << 4) + FONT_VERTEX_BIAS_X)) |
-                                 ((unsigned long long)((iy1 << 4) + FONT_VERTEX_BIAS_Y) << 16) |
-                                 ((unsigned long long)fontObjDepth << 32));
+        glyph.line = 0;
+        glyph.x0 = ix0;
+        glyph.y0 = iy0;
+        glyph.x1 = ix1;
+        glyph.y1 = iy1;
     }
-    x2_xglDirectQueueSubmitRef();
+    fontObjEmitGlyph(&glyph);
 }
 
 /* Cell-table fields of 16-byte entry index: the width (+6) and the height (+8). */
@@ -665,42 +957,40 @@ void x2_fontObjSettleClose(struct FontObject *object) {
     }
 }
 
-/* Queues one textured box quad: a packet header, the alpha-selected colour word, then the four
- * corner words with the draw bits in the high half, and defers the queue. */
+/* The original placed the boxes this many pixels above the glyphs (its screen offset 0x71C against 0x720). */
+#define FONT_BOX_RAISE 4
+
+/*
+ * One box without texture from (x0, y0) to (x1, y1) (4 pixels higher on screen, FONT_BOX_RAISE) at depth `depth`,
+ * depth test greater or equal, in the colour `rgb` (0xBBGGRR), under the scissor of the moment. With `blended` set,
+ * mixed with the picture by the fixed amount `alpha` ((Cs - Cd) * FIX + Cd, 0x80 = 1.0), the vertex alpha 0x80 and the
+ * depth not written; without it, the vertex alpha `alpha`, no blending and the depth written.
+ */
+static void fontObjEmitBox(int x0, int y0, int x1, int y1, unsigned int depth, u32 rgb, unsigned int alpha,
+                           int blended) {
+    ZrState state;
+
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
+    if (blended) {
+        x2_draw_blend(&state, 0, 1, 2, 1, (int)(alpha & 0xFF));
+        x2_draw_depth_write(&state, 0);
+    } else {
+        x2_draw_blend(&state, 0, 0, 0, 0, 0);
+        x2_draw_depth_write(&state, 1);
+    }
+    x2_grScissorApply(&state);
+    x2_draw_fill(&state, x0, y0 - FONT_BOX_RAISE, x1, y1 - FONT_BOX_RAISE, depth & 0xFFFFFF,
+                 (rgb & 0xFFFFFF) | ((blended ? 0x80u : (alpha & 0xFF)) << 24));
+}
+
+/* Draws one box: rgba_bits is 0xAABBGGRR, z_bits the depth. An alpha below 0x80 draws it translucent. */
 void x2_fontObjDrawQuad(int x0, int y0, int x1, int y1, int rgba_bits, int z_bits) {
     unsigned int rgba = (unsigned int)rgba_bits;
     unsigned int alpha = rgba >> 24;
-    u64 zWord = (u64)z_bits << 32;
-    x2_nmlPacketGsInit();
-    x2_packet_gs_entry64(GS_TEST_1, 0x50000);
-    if (alpha < 0x80) {
-        x2_packet_gs_entry64(GS_ZBUF_1, sRenderDepthBase[0] | (0x8080ULL << 17));
-        {
-            u64 colour = (u8)rgba | (0xFE00ULL << 46);
-            u64 colourHi = (u64)(u8)(rgba >> 16) << 16;
+    u32 rgb = (u32)(u8)rgba | ((u32)(u8)(rgba >> 8) << 8) | ((u32)(u8)(rgba >> 16) << 16);
 
-            colourHi |= 0x8000ULL << 16;
-            colour |= colourHi;
-            colour |= (u64)(u8)(rgba >> 8) << 8;
-            x2_packet_gs_entry64(GS_RGBAQ, colour);
-        }
-        x2_packet_gs_entry64(GS_ALPHA_1, ((u64)alpha << 32) | 0x64);
-        x2_packet_gs_entry64(GS_PRIM, 0x46);
-    } else {
-        x2_packet_gs_entry64(GS_ZBUF_1, sRenderDepthBase[0] | 0x1000000);
-        {
-            u64 colour = (u8)rgba;
-
-            colour |= 0xFE00ULL << 46;
-            colour |= ((u64)(u8)(rgba >> 16) << 16) | ((u64)(u8)(rgba >> 8) << 8);
-            colour |= (u64)(u8)alpha << 24;
-            x2_packet_gs_entry64(GS_RGBAQ, colour);
-        }
-        x2_packet_gs_entry64(GS_PRIM, 6);
-    }
-    x2_packet_gs_entry64(GS_XYZF2, (u64)((x0 << 4) + FONT_VERTEX_BIAS_X) | ((u64)((y0 << 4) + 0x71C0) << 16) | zWord);
-    x2_packet_gs_entry64(GS_XYZF2, (u64)((x1 << 4) + FONT_VERTEX_BIAS_X) | ((u64)((y1 << 4) + 0x71C0) << 16) | zWord);
-    x2_xglDirectQueueDefer(0, 4);
+    fontObjEmitBox(x0, y0, x1, y1, (unsigned int)z_bits, rgb, alpha, alpha < 0x80);
 }
 
 /* Writes the four corners of the box quad to corners[0..3]: the first and second tracks of the
@@ -724,7 +1014,7 @@ void x2_fontObjGetQuadCorners(struct FontObject *object, int *corners) {
     corners[3] = corners[1] + second->current_pair.y;
 }
 
-/* 0x40000000 is the bit pattern of 2.0f; the callee takes it in a general register. */
+/* The box is black at alpha 0x40 (rgba 0x40000000), drawn at the depth draw_bits. */
 void x2_fontObjDrawQuadFromTracks(struct FontObject *object) {
     int corners[4];
 
@@ -837,47 +1127,23 @@ void x2_fontObjSetTextPosition(FontTextBlock *block, int origin_x, int origin_y,
     }
 }
 
-/* Three words: an offset point; the first two are displaced and restored around the call. */
-struct FontPoint {
-    int x;
-    int y;
-    int z;
-};
-
-/* A byte the layout replaced with a terminator (8 bytes: pointer, then the saved byte). */
+/* A byte the layout replaced with a terminator: its place and the byte. */
 struct FontLayoutRecord {
     u8 *pos;
     u8 saved;
 };
 
-extern struct FontLayoutRecord fontLayoutRestoreTable[];
+/* The bytes the layout of one line cut out, restored after the print (65 records in the original). */
+static struct FontLayoutRecord fontLayoutRestoreTable[65];
 
-/* The head of a text block as the layout reads it. */
-struct FontLayout {
-    int origin_x;
-    int origin_y;
-    unsigned int color;
-    u8 *prefix;
-    u8 *text;
-    unsigned int flags;
-    unsigned int limit;
-    int pending;
-    int newlines;
-    unsigned char reset;
-    unsigned char width;
-};
-
-/* Kept local (this file does not include main/xgl_font.h): with the header's int parameter and const char
- * text, fontObjLayoutString's call loads *pos once (a move into a0 in the entry delay slot, DIFF); the
- * original loads it again for the call, as with a long parameter. The definition cannot take long: in xgl_font.c a
- * long code adds a dsll/dsra pair (.text DIFF), and unsigned char/short/int parameters leave this caller's move. */
-void x2_xglFontPrint(int x, int y, unsigned int color, u8 *text);
-int x2_xglFontGetSPcodeSize(x2_s64 code, u8 *text);
-
-/* Lays out one line of the block's text: prints it through xglFontPrint with each control code
- * temporarily cut out, then restores the bytes. */
-void x2_fontObjLayoutString(struct FontPoint *point) {
-    struct FontLayout *layout = (struct FontLayout *)point;
+/*
+ * Lays out one line of the text of a cursor record: prints it through xglFontPrint with each control code
+ * temporarily cut out, then restores the bytes. The layout reads the record as: cursor and previous_cursor the print
+ * origin, capacity the print colour, unit_size a prefix text printed first, text the text, status_flags the flags
+ * (0x10000 at the end of the text, 0x20000 after a wait code), count the glyph limit of the line, state the lines
+ * still to scroll, aux_value the line count, mode the value state restarts from and step the glyphs per line.
+ */
+void x2_fontObjLayoutString(struct FontBlockCursor *layout) {
     u8 *pos;
     unsigned int glyphCount;
     int recordIndex;
@@ -891,8 +1157,8 @@ void x2_fontObjLayoutString(struct FontPoint *point) {
     if (layout == 0) {
         return;
     }
-    if (layout->prefix != 0) {
-        x2_xglFontPrint(layout->origin_x, layout->origin_y, layout->color, layout->prefix);
+    if (layout->unit_size != 0) {
+        x2_xglFontPrint(layout->cursor, layout->previous_cursor, (unsigned int)layout->capacity, (const char *)layout->unit_size);
     }
     if (layout->text == 0) {
         return;
@@ -903,12 +1169,10 @@ void x2_fontObjLayoutString(struct FontPoint *point) {
     ch = *pos;
     waitCode = 0;
     if (ch == 0) {
-        layout->flags |= 0x10000;
+        layout->status_flags |= 0x10000;
     } else {
-        /* Mechanism: entering the loop past its waitCode reset (and the shared exit tail) leaves it unoptimized by
-           gcc 2.96's loop pass; structured loops hoist constants into s4-s7 and change the frame. Dropping the
-           top reset (reload sets waitCode too) or the initial one also changes the size. The "\\0" case jumps
-           to reload, past the pos++ at the loop bottom; the exits are structured breaks. */
+        /* The loop is entered past its waitCode reset; a backslash before the terminator jumps to reload, past the pos++ at the loop
+           bottom. */
         goto scan;
         do {
             waitCode = 0;
@@ -956,25 +1220,25 @@ void x2_fontObjLayoutString(struct FontPoint *point) {
                     pos++;
                 }
                 glyphCount++;
-                wrapLimit = layout->limit + layout->width;
+                wrapLimit = (unsigned int)layout->count + layout->step;
                 if (glyphCount >= wrapLimit) {
-                    if (layout->pending != 0) {
+                    if (layout->state != 0) {
                         pos++;
                         break;
                     }
-                    if (layout->flags & 0x20000) {
+                    if (layout->status_flags & 0x20000) {
                         pos++;
                         break;
                     }
                     if (waitCode == 1) {
                         pos++;
-                        layout->flags |= 0x20000;
+                        layout->status_flags |= 0x20000;
                         break;
                     }
-                    layout->limit = wrapLimit;
-                    layout->pending = layout->reset;
+                    layout->count = (int)wrapLimit;
+                    layout->state = layout->mode;
                     if (*pos == 10) {
-                        layout->newlines++;
+                        layout->aux_value++;
                     }
                     pos++;
                     break;
@@ -986,7 +1250,7 @@ void x2_fontObjLayoutString(struct FontPoint *point) {
             nextChar = *pos;
             ch = nextChar;
             if (nextChar == 0) {
-                layout->flags |= 0x10000;
+                layout->status_flags |= 0x10000;
                 break;
             }
         } while (1);
@@ -994,35 +1258,36 @@ void x2_fontObjLayoutString(struct FontPoint *point) {
     fontLayoutRestoreTable[recordIndex].pos = pos;
     fontLayoutRestoreTable[recordIndex].saved = *pos;
     *pos = 0;
-    x2_xglFontPrint(layout->origin_x, layout->origin_y, layout->color, layout->text);
+    x2_xglFontPrint(layout->cursor, layout->previous_cursor, (unsigned int)layout->capacity, (const char *)layout->text);
     while (recordIndex >= 0) {
         *fontLayoutRestoreTable[recordIndex].pos = fontLayoutRestoreTable[recordIndex].saved;
         recordIndex--;
     }
-    if (layout->pending != 0) {
-        layout->pending--;
+    if (layout->state != 0) {
+        layout->state--;
     }
 }
 
-/* Shifts point by (dx, dy), sets z, lays the text out, then restores the point. */
-void x2_fontObjLayoutAtOffset(int dx, int dy, int z, struct FontPoint *point) {
+/* Shifts the print origin of the record by (dx, dy), sets its colour word to z, lays the text out, then restores the
+ * origin and the colour word. */
+void x2_fontObjLayoutAtOffset(int dx, int dy, int z, struct FontBlockCursor *point) {
     int saved_z;
     int x;
     int y;
 
     if (point != 0) {
-        x = point->x + dx;
-        saved_z = point->z;
-        y = point->y + dy;
-        point->x = x;
-        point->y = y;
-        point->z = z;
+        x = point->cursor + dx;
+        saved_z = point->capacity;
+        y = point->previous_cursor + dy;
+        point->cursor = x;
+        point->previous_cursor = y;
+        point->capacity = z;
         x2_fontObjLayoutString(point);
-        x = point->x - dx;
-        point->z = saved_z;
-        y = point->y - dy;
-        point->y = y;
-        point->x = x;
+        x = point->cursor - dx;
+        point->capacity = saved_z;
+        y = point->previous_cursor - dy;
+        point->previous_cursor = y;
+        point->cursor = x;
     }
 }
 
@@ -1069,7 +1334,7 @@ void x2_fontObjTextBlockNop(void) {}
 
 /* Draws one text block: advances the sub-object and its track, draws its box when active, then prints
  * its line through the ext handle (sub-object draw_bits) with the scissor packets around it. */
-int x2_fontObjDrawText(FontTextBlock *block) {
+void x2_fontObjDrawText(FontTextBlock *block) {
     int offsetX;
     int offsetY;
 
@@ -1085,7 +1350,7 @@ int x2_fontObjDrawText(FontTextBlock *block) {
             block->corners[3] -= 4;
             x2_xglFontPrintExtFunc(block->sub_object.draw_bits, x2_ScissorSet, block->corners);
             x2_fontObjLayoutAtOffset(offsetX, offsetY, block->sub_object.draw_bits + 1,
-                                  (struct FontPoint *)&block->cursor);
+                                  &block->cursor);
             x2_xglFontPrintExtFunc(block->sub_object.draw_bits, x2_ScissorReset, 0);
         }
     }
@@ -1209,7 +1474,7 @@ void x2_cursorBufferUpdateEntry(struct FontCursorEntry *entry) {
         entry->corners[1] -= 4;
         entry->corners[3] -= 4;
         x2_xglFontPrintExtFunc(entry->sub_object.draw_bits, x2_ScissorSet, entry->corners);
-        x2_fontObjLayoutAtOffset(offsetX, offsetY, entry->sub_object.draw_bits + 1, (struct FontPoint *)&entry->record);
+        x2_fontObjLayoutAtOffset(offsetX, offsetY, entry->sub_object.draw_bits + 1, &entry->record);
         x2_xglFontPrintExtFunc(entry->sub_object.draw_bits, x2_ScissorReset, 0);
     }
     if ((entry->sub_object.flags & FONT_OBJ_ACTIVE) == 0) {
@@ -1226,16 +1491,6 @@ char x2_fontObjTexturePathTable[264] =
     "xtx\000\000\000\000\000yosikawa\\g2_02.xtx";
 
 signed char x2_fontObjTextureSlot[24] = {0, -1, 2, 1, 3, 4, 3, 5, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-u64 x2_fontObjVifPacketData[14] = {
-    0x0000000000000000ULL, 0x5100000600000000ULL, 0x5000000000008001ULL, 0x00000000000eeeeeULL, 0x0000000000000000ULL,
-    0x000000000000003fULL, 0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL,
-    0x0000000000000000ULL, 0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
-
-u64 x2_fontObjBaseVifPacketData[14] = {
-    0x0000000000000000ULL, 0x5100000600000000ULL, 0x5000000000008001ULL, 0x00000000000eeeeeULL, 0x0000000000000000ULL,
-    0x000000000000003fULL, 0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL,
-    0x0000000000000000ULL, 0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
 
 struct FontCell x2_fontObjCellTable[758] = {
     {0, 0, 0, 443, 24, 24, {0, 0}, 0x00003b3cu},    {0, 0, 24, 443, 8, 24, {0, 0}, 0x00003b3cu},

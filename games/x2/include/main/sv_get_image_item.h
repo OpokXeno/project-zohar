@@ -14,7 +14,7 @@ typedef struct DrawStateRegister {
 /* One 128-bit quadword (sq/lq width). */
 typedef unsigned int Quadword __attribute__((mode(TI)));
 
-/* The draw list at svDrawList (static in sv_get_image_item.c, reached by draw_list.c through the linker symbol):
+/* The draw list svDrawList (defined in sv_get_image_item.c, reached by draw_list.c too):
  * entries is the base of the 16-byte slots, flush_code is the word at +0x4 (40 (0x28) at setup; the same code
  * svDrawListFlush appends as its closing record, and drawListSetFlushCode writes it through its own symbol
  * svDrawListFlushCode), end_index is the number of slots queued so far and begin_index the first slot of the
@@ -139,10 +139,11 @@ void x2_sefTransformClipPoint(Vector4 *out, const Vector4 *in);
 int x2_sefClipViewVolumeA(const Vector4 *model, float limit);
 
 /* Returns kind (short in the original, sign-extended before the call). */
-int x2_sefInitPartTransform(SefPartTransform *part, int kind, int scaleKey40, int scaleKey80, int scaleKey100);
+int x2_sefInitPartTransform(SefPartTransform *part, int kind, const void *scaleKey40, const void *scaleKey80,
+                         const void *scaleKey100);
 struct SvDrawItem;
-void x2_svInitItemDrawKind(SefPartTransform *part, struct SvDrawItem *item, int scaleKey40, int scaleKey80,
-                        int scaleKey100);
+void x2_svInitItemDrawKind(SefPartTransform *part, struct SvDrawItem *item, const void *scaleKey40,
+                        const void *scaleKey80, const void *scaleKey100);
 
 int x2_svImageListAlloc(SvTypeList *typeList);
 

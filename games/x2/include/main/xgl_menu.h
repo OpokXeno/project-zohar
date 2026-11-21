@@ -1,6 +1,8 @@
 #ifndef INCLUDE_MAIN_XGL_MENU_H
 #define INCLUDE_MAIN_XGL_MENU_H
 
+#include <stdint.h>
+
 /* Menu descriptions and the functions of src/main/xgl_menu.c that other files call. */
 
 typedef struct XglMenuNode XglMenuNode;
@@ -8,10 +10,13 @@ typedef struct XglMenuNode XglMenuNode;
 /*
  * The row's link word is either the child menu node pointer or, for a row that
  * ends the menu, a plain result value; xgl_menu.c reads it through both views.
+ * result is pointer-sized so that a node pointer read through it keeps all its
+ * bits: values below XGL_MENU_RESULT_LIMIT (xgl_menu.c) are results, -1 marks
+ * a row that cannot be chosen, anything else is a node pointer.
  */
 typedef union XglMenuRowLink {
     XglMenuNode *node;
-    int result;
+    intptr_t result;
 } XglMenuRowLink;
 
 typedef struct XglMenuRow {

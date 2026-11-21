@@ -66,4 +66,18 @@ void x2_picture_set_release(const void *buffer);
 /* Closes the sets of every buffer from start to start + size, memory whose use ends. */
 void x2_picture_set_release_range(const void *start, size_t size);
 
+/* ---- The texture sets uploaded ----
+ *
+ * A draw of the original named its texture by a place in texture memory: what it found there was
+ * what the last upload had put there. The port keeps the order of the uploads (xglPacketTextureTrans
+ * of a buffer that holds a set) and looks a place up in the sets, the last one uploaded first. */
+
+/* Notes the set of buffer as the last one uploaded. */
+void x2_picture_set_uploaded(const void *buffer);
+/* The image at a place of texture memory, by the values the original sampled it with (see
+ * zgs_texture_set_image; base_block and palette_block count from the base of the texture area).
+ * Null when no uploaded set has such an image. */
+ZrImage *x2_picture_uploaded_image(unsigned int base_block, unsigned int buffer_width, unsigned int pixel_format,
+                                   int match_palette, unsigned int palette_block, int *width, int *height);
+
 #endif

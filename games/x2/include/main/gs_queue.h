@@ -3,6 +3,7 @@
 
 #include "main/xgl_camera.h"
 #include "shared.h"
+#include "zohar/zr.h"
 
 /* Functions of src/main/gs_queue.c that other files call. */
 
@@ -247,5 +248,34 @@ void x2_gsQueueAddVertex(XglPacket *unused, Vector4 *pos, GsQueueContext *batch)
 void x2_gsQueueAddTexturedKickVertex(XglPacket *packet, Vector4 *pos, Vector4 *uv, GsQueueContext *context);
 void x2_gsQueueAddTexturedVertex(XglPacket *unused, Vector4 *pos, Vector4 *uv, GsQueueContext *context);
 void x2_gsQueueAddTriangle(XglPacket *packet, DoublewordVector4 *pos, Vector4 *uv, GsQueueContext *context);
+
+/*
+ * The picture's pages for the screen effects (see gs_queue.c): the page the frame is drawn into, the other picture
+ * buffer (the frame before), the work page and the scratch page at the start of texture memory.
+ */
+enum { X2_GS_PAGE_FRAME = 0, X2_GS_PAGE_OTHER = 1, X2_GS_PAGE_WORK = 2, X2_GS_PAGE_TEXTURE = 3 };
+/* The page of a base of picture memory (x2_sRender's display, draw, work or texture base), or -1. */
+int x2_gsPageOfBase(unsigned int base);
+/* Makes a page the target of the 2D draws that follow. Returns 0 for a page that cannot be drawn into (the other
+ * picture buffer) or without a frame. */
+int x2_gsPageTarget(int page);
+/* The capture slot that shows a page as a texture now (ZR_TEXTURE_CAPTURE), or -1. */
+int x2_gsPageTexture(int page);
+/* Copies a page whole into another, which is left as the target when it is not the frame's own capture. */
+void x2_gsPageCopy(int fromPage, int toPage);
+/* Whether a page has been the target of draws or a copy in the frame being built. */
+int x2_gsPageDrawnThisFrame(int page);
+/* Makes the frame the target again. */
+void x2_gsPageDone(void);
+/* The end of a pass of effects: the frame is the target again and the picture is kept as page 1 of the next frame
+ * while an effect reads that page. */
+void x2_gsPageKeepLast(void);
+/* A vertex at x, y (sixteenths of a pixel, the drawing origin taken away) with a texture place u, v in sixteenths
+ * of a texel of a page. */
+void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba, int u, int v);
+/* A state for the effects: placed over the whole picture (ZR_ANCHOR_FILL), depth not written, colours in the
+ * original's whole levels (ZrState.integer_color), and with slot >= 0 the capture slot as a texture modulated by the
+ * vertex colour, clamped at its edges. */
+void x2_gsPageState(ZrState *state, int slot, int textureAlpha, int linear);
 
 #endif /* INCLUDE_MAIN_GS_QUEUE_H */

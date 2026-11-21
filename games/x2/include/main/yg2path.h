@@ -10,6 +10,7 @@ extern int x2_renderOriginX;
 extern int x2_renderOriginY;
 
 void x2_yg2PathClearProgress(void);
+void x2_yg2PathInit(void);
 void x2_yg2PathRun(void);
 int x2_yg2PathGetCitizenFlag(u32 index);
 /* Finds the line starting with pattern, then copies its quoted text to out; returns the position after the text. */

@@ -613,6 +613,7 @@ int x2_battleResultEntryCount = 0;
 int (*x2_battleResultStats)[4] = 0;
 int x2_battleResultClearFrames = 0;
 signed char x2_battleResultCdServiceResult = 0;
+char x2_explanationLabelText[16] = X2_TEXT_ARRAY(X2_TEXT_MAIN_EXPLANATION_LABEL_TEXT);
 unsigned char x2_battleResultScoreDashes[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_BATTLE_RESULT_SCORE_DASHES);
 unsigned char x2_battleResultSignedDashes[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_BATTLE_RESULT_SIGNED_DASHES);
 const char x2_battleResultCountFormat[8] = "%d%s";
@@ -622,3 +623,16 @@ char x2_emptyLabelText[8] = {0};
 char x2_wEtherLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_W_ETHER_LABEL_TEXT);
 char x2_specialLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SPECIAL_LABEL_TEXT);
 char x2_doubleLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_DOUBLE_LABEL_TEXT);
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_explanationLabelText, X2_TEXT_MAIN_EXPLANATION_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_battleResultScoreDashes, X2_TEXT_MAIN_BATTLE_RESULT_SCORE_DASHES),
+    X2_TEXT_ARRAY_CELL(x2_battleResultSignedDashes, X2_TEXT_MAIN_BATTLE_RESULT_SIGNED_DASHES),
+    X2_TEXT_ARRAY_CELL(x2_battleResultTitle, X2_TEXT_MAIN_BATTLE_RESULT_TITLE),
+    X2_TEXT_ARRAY_CELL(x2_statusLabelText, X2_TEXT_MAIN_STATUS_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_wEtherLabelText, X2_TEXT_MAIN_W_ETHER_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_specialLabelText, X2_TEXT_MAIN_SPECIAL_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_doubleLabelText, X2_TEXT_MAIN_DOUBLE_LABEL_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

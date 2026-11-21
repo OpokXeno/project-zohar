@@ -5,7 +5,7 @@
 
 /* Setters of a slot type 1 (text) slot, from src/main/interp_text.c; they do nothing for another slot type. */
 
-/* interpSetTextArg is declared by msg_window_slot.c alone, its only caller, which returns its v0. */
+void x2_interpSetTextArg(MsgSlot *slot, int index, int value);
 void x2_interpSetSpeakerName(MsgSlot *slot, const char *name);
 void x2_interpSetOpening(MsgSlot *slot);
 

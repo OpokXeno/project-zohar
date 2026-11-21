@@ -1,16 +1,13 @@
 #include "common.h"
-#include "gs.h"
 #include "shared.h"
 #include "main/gr_screen.h"
 #include "main/talk_script.h"
-#include "main/gs_make_tex0.h"
-#include "main/gs_make_frame.h"
 #include "main/talk_window_frame.h"
 #include "main/talk_draw_fade.h"
 #include "main/xgl_cd.h"
 #include "main/msg_slot_core.h"
-#include "main/xgl_packet.h"
 #include "main/res_get_path.h"
+#include "x2_draw.h"
 
 /* (value * 30) - 30; the unit is not read yet (caller interpScrollBy, interp_update.c). */
 int x2_interpLineScrollY(int value) {
@@ -220,14 +217,12 @@ void x2_talkDrawListFooterWindow(MsgSlot *slot) {
 #define TALK_CURSOR_BOB_FRAME 8
 #define TALK_CURSOR_BOB 4
 
-/* Screen to GS primitive coordinates: 12.4 fixed point around the 2048 centre. */
-#define TALK_GS_X(x) ((int)(((float)(x) + 1792.0f) * 16.0f))
-#define TALK_GS_Y(y) ((int)(((float)(y) + 1824.0f) * 16.0f))
-#define TALK_COLOR_NEUTRAL 0x80808080 /* RGBAQ that leaves the texture colors unchanged */
-#define TALK_COLOR_BLACK 0x80000000   /* black with alpha 0 */
-#define TALK_PRIM_TEXTURED GS_SET_PRIM(GS_PRIM_SPRITE, 1, 1, 0, 1, 0, 1, 0, 0)    /* textured sprite, alpha blend, UV */
-#define TALK_PRIM_MASK_SPRITE GS_SET_PRIM(GS_PRIM_SPRITE, 1, 0, 0, 1, 0, 1, 0, 0) /* untextured sprite, alpha blend */
-#define TALK_PRIM_MASK_STRIP GS_SET_PRIM(4, 1, 0, 0, 1, 0, 1, 0, 0) /* untextured triangle strip, alpha blend */
+/* Screen positions given to the emit functions below are pixels; the original turned them into drawing coordinates
+ * as ((x + 1792) * 16, (y + 1824) * 16) (12.4 fixed point around the centre 2048 of the drawing space). UVs are in
+ * 16ths of a texel. Texture and palette offsets are in 64-word blocks above the font texture base of sRender
+ * (vram.texture_base * 32 words). */
+#define TALK_COLOR_NEUTRAL 0x80808080 /* colour that leaves the texture colours unchanged */
+#define TALK_COLOR_BLACK 0x80000000   /* black with alpha 0x80 */
 #define TALK_ABS(value) ((value) < 0 ? -(value) : (value))
 
 /* One piece of the frame: textured corners and edges (kind 0..13), the
@@ -258,18 +253,6 @@ enum {
     TALK_RECT_COUNT = 19,
 };
 
-/* The font texture base, in words, plus a piece offset. */
-#define TALK_TEXTURE_WORDS(offset) ((x2_sRender.vram.texture_base << 5) + (offset))
-/* Scissor of the whole 512x448 screen. */
-#define TALK_SCISSOR_FULL GS_SET_SCISSOR(0, TALK_SCREEN_RIGHT, 0, TALK_SCREEN_BOTTOM)
-
-/* Page cursor texture coordinates (GS UV, 12.4 fixed point) of its two drawn corners, in the first and the second
- * (5-bit wide texture) sprite; v 0x0A50/0x0B50 and u 0x0140/0x0280/0x0000 as in the original packet. */
-#define TALK_CURSOR_UV_FIRST_A GS_SET_UV(0x0140, 0x0A50)
-#define TALK_CURSOR_UV_FIRST_B GS_SET_UV(0x0280, 0x0B50)
-#define TALK_CURSOR_UV_SECOND_A GS_SET_UV(0x0000, 0x0A50)
-#define TALK_CURSOR_UV_SECOND_B GS_SET_UV(0x0140, 0x0B50)
-
 /* Screen rectangle of a piece (a mirrored piece has right < left). */
 typedef struct TalkRect {
     x2_s64 top;
@@ -281,8 +264,213 @@ typedef struct TalkRect {
 extern TalkPiece x2_talkWindowPieces[];
 
 /*
- * Draws a talk window as one direct GS packet: the frame pieces of talkWindowPieces
- * around the rectangles below, then the page cursor when the window shows one.
+ * The draws of a talk window's frame. In the original, x2_talkWindowDrawFrame built one list of drawing registers
+ * from the parts below, in the order they are called, and sent it at the end. Here each part is drawn as it comes
+ * (x2_draw.h), with the state the parts before it set.
+ */
+
+/* The frame's pieces are 8-bit pictures of 32 texels across with a palette of their own. */
+#define TALK_PIECE_FORMAT 0x13
+#define TALK_PIECE_BUFFER_WIDTH 8
+
+extern unsigned int x2_draw_texture_base_blocks(void);
+
+static struct {
+    ZrState state;      /* blend, scissor: what the pieces are drawn with */
+    unsigned int color; /* the colour of the pieces that follow */
+} talkFrame;
+
+/* Sets the texture of a piece into state; 0 when no uploaded set holds it. */
+static int talkFramePieceTexture(ZrState *state, int texture_offset, int clut_offset, int *width, int *height) {
+    unsigned int base = x2_draw_texture_base_blocks();
+
+    return x2_draw_texture(state, base + (unsigned int)texture_offset, TALK_PIECE_BUFFER_WIDTH, TALK_PIECE_FORMAT,
+                           base + (unsigned int)clut_offset, 1, 0, width, height);
+}
+
+/*
+ * The start of a frame: no depth write, no tests, nearest sampling, normal blending ((Cs - Cd) * As + Cd), draws
+ * limited to the opening rectangle of the window (scissor_left..scissor_right, scissor_top..scissor_bottom).
+ * color is the frame colour after talkColorFadeAlpha, used by the pieces below.
+ */
+static void talkFrameEmitSetup(int scissor_left, int scissor_top, int scissor_right, int scissor_bottom,
+                               unsigned int color) {
+    x2_draw_state(&talkFrame.state);
+    x2_draw_depth_write(&talkFrame.state, 0);
+    x2_draw_blend(&talkFrame.state, 0, 1, 0, 1, 0);
+    x2_draw_scissor(&talkFrame.state, scissor_left, scissor_right, scissor_top, scissor_bottom);
+    talkFrame.color = color;
+}
+
+/* The original told the hardware here that the texture changes, at the start of every entry of talkWindowPieces. */
+static void talkFrameEmitTexFlush(void) {
+}
+
+/*
+ * One textured corner or edge piece: the 8-bit picture at texture_offset with its palette at clut_offset, texel
+ * (u, v) at (left, top), one texel a pixel, to (right, bottom) (a mirrored piece has right < left). With repeat the
+ * texels wrap by the masks u_limit and v_limit, else they stay within u..u_limit and v..v_limit.
+ */
+static void talkFrameEmitPiece(int texture_offset, int clut_offset, int repeat, int u_limit, int v_limit, int u, int v,
+                               int left, int top, int right, int bottom, int width, int height, int z) {
+    ZrState state = talkFrame.state;
+    int texture_width, texture_height;
+
+    (void)width;
+    (void)height;
+    if (!talkFramePieceTexture(&state, texture_offset, clut_offset, &texture_width, &texture_height)) {
+        return;
+    }
+    x2_draw_sprite_region(&state, left, top, right, bottom, u, v, repeat, u_limit, v_limit, (unsigned int)z,
+                          talkFrame.color, texture_width, texture_height);
+}
+
+/*
+ * One middle strip: the strip picture at texture_offset (repeated by the masks u_limit and v_limit from its origin)
+ * over (s_left, s_top)..(s_right, s_bottom), added to the picture (Cs * As + Cd) in the frame colour, at full
+ * strength between fade_top and fade_bottom and fading to nothing towards s_top and s_bottom, within the window's
+ * opening rectangle.
+ *
+ * The original built it in the work page: it cleared the strip's rectangle there, drew the strip picture into it,
+ * darkened it above fade_top and below fade_bottom with a black gradient, and then added the rectangle of the work
+ * page to the picture. Here the same result is drawn directly: the picture in three bands whose colour runs from
+ * black at the strip's edge to the frame colour at the fade line.
+ */
+static void talkFrameEmitStrip(int texture_offset, int clut_offset, int u_limit, int v_limit, int s_left, int s_top,
+                               int s_right, int s_bottom, int width, int height, int fade_top, int fade_bottom, int z,
+                               int scissor_left, int scissor_top, int scissor_right, int scissor_bottom,
+                               unsigned int color) {
+    ZrState state = talkFrame.state;
+    int texture_width, texture_height;
+    int tile_u = u_limit + 1, tile_v = v_limit + 1;
+    int band_y[4];
+    unsigned int band_color[4];
+    const int dir = s_right < s_left ? -1 : 1;
+    const int across = (s_right - s_left) * dir;
+    int column, y, band;
+
+    (void)width;
+    (void)height;
+    if (!talkFramePieceTexture(&state, texture_offset, clut_offset, &texture_width, &texture_height)) {
+        return;
+    }
+    x2_draw_blend(&state, 0, 2, 0, 1, 0);
+    x2_draw_scissor(&state, scissor_left, scissor_right, scissor_top, scissor_bottom);
+    if (tile_u <= 0 || tile_v <= 0) {
+        return;
+    }
+    band_y[0] = s_top;
+    band_y[1] = fade_top < s_top ? s_top : fade_top;
+    band_y[2] = fade_bottom > s_bottom ? s_bottom : fade_bottom;
+    band_y[3] = s_bottom;
+    band_color[0] = color & 0xFF000000u;
+    band_color[1] = color;
+    band_color[2] = color;
+    band_color[3] = color & 0xFF000000u;
+    /* Columns of one tile across; down each column the three bands, cut at the tile's rows. A strip whose right
+     * edge lies left of its left edge runs leftwards from the left edge with its texels mirrored. */
+    for (column = 0; column < across; column += tile_u) {
+        int x = s_left + dir * column;
+        int x_end = s_left + dir * (column + tile_u > across ? across : column + tile_u);
+
+        for (band = 0; band < 3; band++) {
+            for (y = band_y[band]; y < band_y[band + 1];) {
+                int v0 = (y - s_top) & v_limit;
+                int y_end = y + (tile_v - v0);
+                X2DrawVertex strip[4];
+                int i;
+
+                if (y_end > band_y[band + 1]) {
+                    y_end = band_y[band + 1];
+                }
+                memset(strip, 0, sizeof(strip));
+                for (i = 0; i < 4; i++) {
+                    int at_y = i < 2 ? y : y_end;
+                    int span = band_y[band + 1] - band_y[band];
+                    unsigned int from = band_color[band], to = band_color[band + 1];
+                    int k = span > 0 ? ((at_y - band_y[band]) * 256) / span : 0;
+                    unsigned int rgba = from & 0xFF000000u;
+                    int shift;
+
+                    for (shift = 0; shift < 24; shift += 8) {
+                        int a = (int)((from >> shift) & 0xFF), b = (int)((to >> shift) & 0xFF);
+
+                        rgba |= (unsigned int)((a + ((b - a) * k) / 256) & 0xFF) << shift;
+                    }
+                    strip[i].x = ((i & 1) ? x_end : x) << 4;
+                    strip[i].y = at_y << 4;
+                    strip[i].z = (unsigned int)z;
+                    strip[i].rgba = rgba;
+                    strip[i].u = ((i & 1) ? (x_end - x) * dir : 0) << 4;
+                    strip[i].v = (v0 + (at_y - y)) << 4;
+                }
+                x2_draw_primitives(&state, X2_DRAW_TRIANGLE_STRIP, strip, 4, texture_width, texture_height);
+                y = y_end;
+            }
+        }
+    }
+}
+
+/* The colour of the pieces that follow, with normal blending. */
+static void talkFrameEmitColor(unsigned int color) {
+    talkFrame.color = color;
+    x2_draw_blend(&talkFrame.state, 0, 1, 0, 1, 0);
+}
+
+/* The blend of the pieces that follow: added (Cs * As + Cd) when additive is set, else normal. */
+static void talkFrameEmitBlend(int additive) {
+    if (additive) {
+        x2_draw_blend(&talkFrame.state, 0, 2, 0, 1, 0);
+    } else {
+        x2_draw_blend(&talkFrame.state, 0, 1, 0, 1, 0);
+    }
+}
+
+/*
+ * The page cursor, two sprites of the picture at texture_offset in its own colours, limited to the rows
+ * clip_top..clip_bottom: texels (20, 165)..(40, 181) at (x, first_y) and texels (0, 165)..(20, 181) at
+ * (x, second_y), each width x height pixels.
+ */
+static void talkFrameEmitPageCursor(int texture_offset, int clut_offset, int clip_top, int clip_bottom, int x,
+                                    int first_y, int second_y, int width, int height, int z) {
+    ZrState state = talkFrame.state;
+    int texture_width, texture_height;
+    X2DrawVertex corners[4];
+
+    if (!talkFramePieceTexture(&state, texture_offset, clut_offset, &texture_width, &texture_height)) {
+        return;
+    }
+    x2_draw_scissor(&state, 0, TALK_SCREEN_RIGHT, clip_top, clip_bottom);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x << 4;
+    corners[0].y = first_y << 4;
+    corners[0].u = 0x140;
+    /* The texture is 64 by 32 texels and its rows repeat: the original's rows 165 and 181 are rows 5 and 21. */
+    corners[0].v = 0x050;
+    corners[1].x = (x + width) << 4;
+    corners[1].y = (first_y + height) << 4;
+    corners[1].u = 0x280;
+    corners[1].v = 0x150;
+    corners[2].x = x << 4;
+    corners[2].y = second_y << 4;
+    corners[2].u = 0;
+    corners[2].v = 0x050;
+    corners[3].x = (x + width) << 4;
+    corners[3].y = (second_y + height) << 4;
+    corners[3].u = 0x140;
+    corners[3].v = 0x150;
+    corners[0].z = corners[1].z = corners[2].z = corners[3].z = (unsigned int)z;
+    corners[0].rgba = corners[1].rgba = corners[2].rgba = corners[3].rgba = TALK_COLOR_NEUTRAL;
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 4, texture_width, texture_height);
+}
+
+/* The end of a frame: the original sent its list here. */
+static void talkFrameEmitEnd(void) {
+}
+
+/*
+ * Draws a talk window: the frame pieces of talkWindowPieces around the rectangles below, then the page cursor when
+ * the window shows one.
  */
 void x2_talkWindowDrawFrame(MsgSlot *window, int mode, float scale) {
     int left = window->x;
@@ -293,11 +481,9 @@ void x2_talkWindowDrawFrame(MsgSlot *window, int mode, float scale) {
     unsigned int color = window->frame_color;
     TalkPiece *piece = x2_talkWindowPieces;
     int middleFits = 1;
-    GsPair *pairs;
-    XglPacket *packet;
-    int pairCount;
     int cursor_x;
     int cursor_y;
+    int first_cursor_y;
     int scissor_left;
     int scissor_top;
     int scissor_bottom;
@@ -333,57 +519,24 @@ void x2_talkWindowDrawFrame(MsgSlot *window, int mode, float scale) {
         middleFits = 0;
         rect[TALK_PIECE_STRIP_LEFT_INNER].right = rect[TALK_PIECE_STRIP_RIGHT_INNER].right = (left + right) >> 1;
     }
+    cursor_x = 0;
+    cursor_y = 0;
+    /* Too narrow for the middle piece: the pieces beside it meet halfway. */
+    if (rect[TALK_PIECE_MIDDLE].left >= rect[TALK_PIECE_MIDDLE].right) {
+        middleFits = 0;
+        rect[TALK_PIECE_STRIP_LEFT_INNER].right = rect[TALK_PIECE_STRIP_RIGHT_INNER].right = (left + right) >> 1;
+    }
     if (window->slot_type == 1 && (window->flags & MSG_SLOT_OPEN) && !(window->flags & INTERP_FLAG_SCAN) &&
         x2_talkActive == 0) {
         x2_talkWindowCursorPos(&cursor_x, &cursor_y, window);
     }
-    packet = x2_xglPacketGetCurrent();
-    pairs = (GsPair *)SCRATCHPAD_BASE;
-    pairCount = 0;
-    pairs[pairCount].ad.reg = GIF_AD;
-    pairs[pairCount].ad.data = TALK_GIF_TAG_AD_EOP;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_PABE;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_COLCLAMP;
-    pairs[pairCount].ad.data = 1;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ZBUF_1;
-    pairs[pairCount].ad.data = GS_SET_ZBUF(0, GS_PSMZ24, 1);
-    pairCount++;
     x2_talkWindowFrameRect(&scissor_left, &scissor_top, &scissor_bottom, &scissor_right, window, mode, scale);
     color = x2_talkColorFadeAlpha(color, scale);
-    pairs[pairCount].ad.reg = GS_TEX1_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_SCISSOR_1;
-    pairs[pairCount].ad.data = GS_SET_SCISSOR(scissor_left, scissor_right, scissor_top, scissor_bottom);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEST_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXA;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ALPHA_1;
-    pairs[pairCount].ad.data = GS_SET_ALPHA(0, 1, 0, 1, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_FRAME_1;
-    pairs[pairCount].ad.data = GS_SET_FRAME(x2_sRender.display_buffer_base, 8, GS_PSMCT32, 0);
-    pairCount++;
-    pairs[pairCount].ad.data = TALK_PRIM_TEXTURED;
-    pairs[pairCount].ad.reg = GS_PRIM;
-    pairCount++;
+    talkFrameEmitSetup(scissor_left, scissor_top, scissor_right, scissor_bottom, color);
 
     if (piece->kind != TALK_PIECE_END) {
         do {
-            pairs[pairCount].ad.reg = GS_TEXFLUSH;
-            pairs[pairCount].ad.data = 0;
-            pairCount++;
+            talkFrameEmitTexFlush();
             if (piece->kind < TALK_PIECE_STRIP_FIRST) {
                 int u = piece->u;
                 int v = piece->v;
@@ -404,34 +557,8 @@ void x2_talkWindowDrawFrame(MsgSlot *window, int mode, float scale) {
                 dy = r_bottom - r_top;
                 width = TALK_ABS(dx);
                 height = TALK_ABS(dy);
-
-                pairs[pairCount].ad.reg = GS_TEX0_1;
-                pairs[pairCount].ad.data = GS_SET_TEX0(TALK_TEXTURE_WORDS(piece->texture_offset), 8, GS_PSMT8, 5, 9, 1,
-                                                       0, TALK_TEXTURE_WORDS(piece->clut_offset), 0, 0, 0, 1);
-                pairCount++;
-                if (piece->repeat != 0) {
-                    pairs[pairCount].ad.reg = GS_CLAMP_1;
-                    pairs[pairCount].ad.data =
-                        GS_SET_CLAMP(GS_REGION_REPEAT, GS_REGION_REPEAT, piece->u_limit, 0, piece->v_limit, 0);
-                    pairCount++;
-                } else {
-                    pairs[pairCount].ad.reg = GS_CLAMP_1;
-                    pairs[pairCount].ad.data =
-                        GS_SET_CLAMP(GS_REGION_CLAMP, GS_REGION_CLAMP, u, piece->u_limit, v, piece->v_limit);
-                    pairCount++;
-                }
-                pairs[pairCount].ad.data = GS_SET_UV(u * 16, v * 16);
-                pairs[pairCount].ad.reg = GS_UV;
-                pairCount++;
-                pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(r_left), TALK_GS_Y(r_top), z);
-                pairs[pairCount].ad.reg = GS_XYZF2;
-                pairCount++;
-                pairs[pairCount].ad.reg = GS_UV;
-                pairs[pairCount].ad.data = GS_SET_UV((u + width) * 16, (v + height) * 16);
-                pairCount++;
-                pairs[pairCount].ad.reg = GS_XYZF2;
-                pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(r_right), TALK_GS_Y(r_bottom), z);
-                pairCount++;
+                talkFrameEmitPiece(piece->texture_offset, piece->clut_offset, piece->repeat, piece->u_limit,
+                                   piece->v_limit, u, v, r_left, r_top, r_right, r_bottom, width, height, z);
             } else if ((unsigned int)(piece->kind - TALK_PIECE_STRIP_FIRST) < 5) {
                 if (piece->kind != TALK_PIECE_MIDDLE || middleFits == 1) {
                     int s_left;
@@ -457,236 +584,38 @@ void x2_talkWindowDrawFrame(MsgSlot *window, int mode, float scale) {
                     eighth = (bottom - top) >> 3;
                     fade_top -= eighth;
                     fade_bottom = middle + eighth;
-                    pairs[pairCount].ad.data = TALK_SCISSOR_FULL;
-                    pairs[pairCount].ad.reg = GS_SCISSOR_1;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_ALPHA_1;
-                    pairs[pairCount].ad.data = x2_gsMakeAlpha(0);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_FRAME_1;
-                    pairs[pairCount].ad.data = x2_gsMakeFrame(2, 0);
-                    pairCount++;
-                    /* A black alpha mask into the work frame: opaque at the edges, clear in the middle. */
-                    pairs[pairCount].ad.data = TALK_PRIM_MASK_SPRITE;
-                    pairs[pairCount].ad.reg = GS_PRIM;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairs[pairCount].ad.data = TALK_COLOR_BLACK;
-                    pairCount++;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(s_top), 1);
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairCount++;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(s_bottom), 1);
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairCount++;
-                    pairs[pairCount].ad.data = 0;
-                    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_TEX0_1;
-                    pairs[pairCount].ad.data = GS_SET_TEX0(TALK_TEXTURE_WORDS(piece->texture_offset), 8, GS_PSMT8, 5, 9,
-                                                           1, 0, TALK_TEXTURE_WORDS(piece->clut_offset), 0, 0, 0, 1);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_CLAMP_1;
-                    pairs[pairCount].ad.data =
-                        GS_SET_CLAMP(GS_REGION_REPEAT, GS_REGION_REPEAT, piece->u_limit, 0, piece->v_limit, 0);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_PRIM;
-                    pairs[pairCount].ad.data = TALK_PRIM_TEXTURED;
-                    pairCount++;
-                    pairs[pairCount].ad.data = TALK_COLOR_NEUTRAL;
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_UV;
-                    pairs[pairCount].ad.data = 0;
-                    pairCount++;
                     width = s_right - s_left;
                     height = s_bottom - s_top;
                     width = TALK_ABS(width);
                     height = TALK_ABS(height);
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(s_top), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_UV;
-                    pairs[pairCount].ad.data = GS_SET_UV(width * 16, height * 16);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(s_bottom), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-                    pairs[pairCount].ad.data = 0;
-                    pairCount++;
-                    pairs[pairCount].ad.data = TALK_PRIM_MASK_STRIP;
-                    pairs[pairCount].ad.reg = GS_PRIM;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairs[pairCount].ad.data = TALK_COLOR_BLACK;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(s_top), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(s_top), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairs[pairCount].ad.data = 0;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(fade_top), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(fade_top), z);
-                    pairCount++;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(fade_bottom), z);
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairCount++;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(fade_bottom), z);
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairCount++;
-                    pairs[pairCount].ad.data = TALK_COLOR_BLACK;
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairCount++;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(s_bottom), z);
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(s_bottom), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-                    pairs[pairCount].ad.data = 0;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_SCISSOR_1;
-                    pairs[pairCount].ad.data = GS_SET_SCISSOR(scissor_left, scissor_right, scissor_top, scissor_bottom);
-                    pairCount++;
-                    /* Then the work frame, masked, through the scissor of the window. */
-                    pairs[pairCount].ad.reg = GS_FRAME_1;
-                    pairs[pairCount].ad.data = x2_gsMakeFrame(0, 0);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_TEX0_1;
-                    pairs[pairCount].ad.data = x2_gsMakeTex0(2, 0);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_ALPHA_1;
-                    pairs[pairCount].ad.data = x2_gsMakeAlpha(1);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_CLAMP_1;
-                    pairs[pairCount].ad.data = 0;
-                    pairCount++;
-                    pairs[pairCount].ad.data = TALK_PRIM_TEXTURED;
-                    pairs[pairCount].ad.reg = GS_PRIM;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairs[pairCount].ad.data = color;
-                    pairCount++;
-                    pairs[pairCount].ad.data = GS_SET_UV(s_left * 16, s_top * 16);
-                    pairs[pairCount].ad.reg = GS_UV;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZ3;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_left), TALK_GS_Y(s_top), z);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_UV;
-                    pairs[pairCount].ad.data = GS_SET_UV(s_right * 16, s_bottom * 16);
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_XYZF2;
-                    pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(s_right), TALK_GS_Y(s_bottom), z);
-                    pairCount++;
+                    talkFrameEmitStrip(piece->texture_offset, piece->clut_offset, piece->u_limit, piece->v_limit,
+                                       s_left, s_top, s_right, s_bottom, width, height, fade_top, fade_bottom, z,
+                                       scissor_left, scissor_top, scissor_right, scissor_bottom, color);
                 }
             } else {
                 switch (piece->kind) {
-                case TALK_PIECE_COLOR:
-                    pairs[pairCount].ad.reg = GS_RGBAQ;
-                    pairs[pairCount].ad.data = color;
-                    pairCount++;
-                    pairs[pairCount].ad.reg = GS_ALPHA_1;
-                    pairs[pairCount++].ad.data = x2_gsMakeAlpha(0);
-                    break;
-                case TALK_PIECE_BLEND_ZERO:
-                    pairs[pairCount].ad.reg = GS_ALPHA_1;
-                    pairs[pairCount++].ad.data = x2_gsMakeAlpha(0);
-                    break;
+                case TALK_PIECE_COLOR: talkFrameEmitColor(color); break;
+                case TALK_PIECE_BLEND_ZERO: talkFrameEmitBlend(0); break;
                 case TALK_PIECE_BLEND_ONE_A:
                 case TALK_PIECE_BLEND_ONE_B:
-                case TALK_PIECE_BLEND_ONE_C:
-                    pairs[pairCount].ad.reg = GS_ALPHA_1;
-                    pairs[pairCount++].ad.data = x2_gsMakeAlpha(1);
-                    break;
+                case TALK_PIECE_BLEND_ONE_C: talkFrameEmitBlend(1); break;
                 }
             }
             piece++;
         } while (piece->kind != TALK_PIECE_END);
     }
-    /* Same merged flag test as above. */
+    /* Same flag test as above. */
     if (window->slot_type == 1 && (window->flags & MSG_SLOT_OPEN) && !(window->flags & INTERP_FLAG_SCAN) &&
         x2_talkActive == 0) {
-        pairs[pairCount].ad.reg = GS_TEXFLUSH;
-        pairs[pairCount].ad.data = 0;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_SCISSOR_1;
-        pairs[pairCount].ad.data = GS_SET_SCISSOR(0, TALK_SCREEN_RIGHT, window->y + TALK_CORNER + 1,
-                                                  window->y + window->extent_y - TALK_CORNER);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_RGBAQ;
-        pairs[pairCount].ad.data = TALK_COLOR_NEUTRAL;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_TEX0_1;
-        pairs[pairCount].ad.data = GS_SET_TEX0(TALK_TEXTURE_WORDS(TALK_CURSOR_TEXTURE), 8, GS_PSMT8, 6, 5, 1, 0,
-                                               TALK_TEXTURE_WORDS(TALK_CURSOR_CLUT), 0, 0, 0, 1);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_PRIM;
-        pairs[pairCount].ad.data = TALK_PRIM_TEXTURED;
-        pairCount++;
-        pairs[pairCount].ad.data = TALK_CURSOR_UV_FIRST_A;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(cursor_x), TALK_GS_Y(cursor_y), z);
-        pairCount++;
-        pairs[pairCount].ad.data = TALK_CURSOR_UV_FIRST_B;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data =
-            GS_SET_XYZ(TALK_GS_X(cursor_x + TALK_CURSOR_WIDTH), TALK_GS_Y(cursor_y + TALK_CURSOR_HEIGHT), z);
-        pairCount++;
+        first_cursor_y = cursor_y;
         if (window->u.text.frame_counter >= TALK_CURSOR_BOB_FRAME) {
             cursor_y -= TALK_CURSOR_BOB;
         }
-        pairs[pairCount].ad.reg = GS_TEXFLUSH;
-        pairs[pairCount].ad.data = 0;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_TEX0_1;
-        pairs[pairCount].ad.data = GS_SET_TEX0(TALK_TEXTURE_WORDS(TALK_CURSOR_TEXTURE), 8, GS_PSMT8, 5, 5, 1, 0,
-                                               TALK_TEXTURE_WORDS(TALK_CURSOR_CLUT), 0, 0, 0, 1);
-        pairCount++;
-        pairs[pairCount].ad.data = TALK_PRIM_TEXTURED;
-        pairs[pairCount].ad.reg = GS_PRIM;
-        pairCount++;
-        pairs[pairCount].ad.data = TALK_CURSOR_UV_SECOND_A;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = GS_SET_XYZ(TALK_GS_X(cursor_x), TALK_GS_Y(cursor_y), z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = TALK_CURSOR_UV_SECOND_B;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data =
-            GS_SET_XYZ(TALK_GS_X(cursor_x + TALK_CURSOR_WIDTH), TALK_GS_Y(cursor_y + TALK_CURSOR_HEIGHT), z);
-        pairCount++;
+        talkFrameEmitPageCursor(TALK_CURSOR_TEXTURE, TALK_CURSOR_CLUT, window->y + TALK_CORNER + 1,
+                                window->y + window->extent_y - TALK_CORNER, cursor_x, first_cursor_y, cursor_y,
+                                TALK_CURSOR_WIDTH, TALK_CURSOR_HEIGHT, z);
     }
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_SCISSOR_1;
-    pairs[pairCount].ad.data = TALK_SCISSOR_FULL;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_CLAMP_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[0].ad.data += pairCount - 1;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, pairs, pairCount);
-    sceVif1PkCloseDirectHLCode(packet);
+    talkFrameEmitEnd();
 }
 
 /* Scalar and array data of the original .data and .sdata sections, in address order. */

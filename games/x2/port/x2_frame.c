@@ -2,10 +2,14 @@
 #include "x2_frame.h"
 
 #include "zohar/zrt.h"
+#include "zohar/zr_scene.h"
+#include "main/xgl_thread.h"
 
 static const ZGameRunArgs *session_override;
 static ZrFrame *current;
 static uint32_t flips;
+static uint32_t drawn;
+static uint32_t drawn_logic;
 static uint32_t logic_flips;
 static uint32_t camera_cuts;
 
@@ -58,9 +62,15 @@ void x2_frame_flip(void) {
 
     zr_frame_submit(x2_frame_current());
     flips++;
+    drawn++;
+    if (x2_StepDrawTick)
+        drawn_logic++;
     /* A frame starts with its draws in the middle of the picture. */
     current_anchor = ZR_ANCHOR_CENTRE;
-    logic_flips++;
+    /* The limit of an automated run counts logic frames, so that a run lasts the same game time
+     * at every frame rate. */
+    if (x2_StepDrawTick)
+        logic_flips++;
     begin();
     if (session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
         zrt_coop_request_exit(Z_EXIT_QUIT);
@@ -76,7 +86,8 @@ void x2_frame_repeat(void) {
     flips++;
     /* A frame starts with its draws in the middle of the picture. */
     current_anchor = ZR_ANCHOR_CENTRE;
-    logic_flips++;
+    if (x2_StepDrawTick)
+        logic_flips++;
     if (session != 0 && session->frame_limit > 0 && logic_flips >= (uint32_t)session->frame_limit)
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
@@ -141,4 +152,33 @@ uint32_t x2_frame_camera_cuts(void) {
 
 uint32_t x2_frame_flips(void) {
     return flips;
+}
+
+int x2_frame_dynamic_shadows(void) {
+    const ZGameRunArgs *session = x2_frame_session();
+
+    return session != 0 && session->render != 0 && zr_scene_shadows(session->render) == ZR_SHADOWS_DYNAMIC;
+}
+
+void x2_frame_keep_begin(void) {
+    if (zstep_active())
+        zr_frame_keep_begin(frame_if_drawing());
+}
+
+void x2_frame_keep_end(int slot) {
+    if (zstep_active())
+        zr_frame_keep_end(frame_if_drawing(), slot);
+}
+
+void x2_frame_keep_replay(int slot) {
+    if (zstep_active())
+        zr_frame_keep_replay(frame_if_drawing(), slot);
+}
+
+uint32_t x2_frame_drawn(void) {
+    return drawn;
+}
+
+uint32_t x2_frame_drawn_logic(void) {
+    return x2_StepDrawRun ? drawn_logic - 1 : drawn_logic;
 }

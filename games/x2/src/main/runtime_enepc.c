@@ -732,7 +732,7 @@ int x2_enepcSetBattle(SbThread *call) {
     if (lookupIndex == -1) {
         return 1;
     }
-    uwamonoStateSlots[lookupIndex].motions->cfEventBits = x2_vmArgGet(call, 2);
+    x2_uwamonoRecords[lookupIndex].body.motions->cfEventBits = x2_vmArgGet(call, 2);
     return 1;
 }
 
@@ -788,7 +788,7 @@ int x2_enepcDefaultMotion(SbThread *call) {
     }
     slot = x2_vmArgGet(call, 2);
     motion = x2_vmArgGet(call, 3);
-    uwamonoStateSlots[lookupIndex].motions->walk[slot] = motion;
+    x2_uwamonoRecords[lookupIndex].body.motions->walk[slot] = motion;
     return 1;
 }
 

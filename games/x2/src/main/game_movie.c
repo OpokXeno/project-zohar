@@ -1,5 +1,4 @@
 #include "common.h"
-#include "gs.h"
 #include "shared.h"
 #include "main/pad.h"
 #include "main/xgl_mc_request.h"
@@ -11,7 +10,7 @@
 #include "main/game_data.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_render.h"
-#include "main/xgl_packet.h"
+#include "main/gr_screen.h"
 #include "main/xgl_thread.h"
 #include "main/game_movie.h"
 #include "main/fade_ctrl.h"
@@ -19,6 +18,7 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_cd_arena.h"
 #include "main/res_get_path.h"
+#include "x2_text.h"
 
 char *x2_caption_nextline(char *cursor);
 char *x2_caption_getparam(char *cursor, int *time, char *out);
@@ -109,10 +109,7 @@ char *x2_caption_getparam(char *cursor, int *time, char *out) {
             ch = *cursor++;
             while (ch != '\\' && ch != '\r' && ch != '\n') {
                 if (ch == '[') {
-                    /* The TU builds with -fno-builtin: the original copies the three
-                     * ruby tags inline (ldl/ldr, sdl/sdr), which only the explicit
-                     * builtin produces. */
-                    __builtin_strcpy(out, "$rubyb;");
+                    strcpy(out, "$rubyb;");
                     while (*out != 0) {
                         out++;
                     }
@@ -121,7 +118,7 @@ char *x2_caption_getparam(char *cursor, int *time, char *out) {
                         *out++ = ch;
                         ch = *cursor++;
                     }
-                    __builtin_strcpy(out, "$rubys;");
+                    strcpy(out, "$rubys;");
                     while (*out != 0) {
                         out++;
                     }
@@ -130,7 +127,7 @@ char *x2_caption_getparam(char *cursor, int *time, char *out) {
                         *out++ = ch;
                         ch = *cursor++;
                     }
-                    __builtin_strcpy(out, "$rubye;");
+                    strcpy(out, "$rubye;");
                     while (*out != 0) {
                         out++;
                     }
@@ -203,99 +200,35 @@ int x2_caption_convert(char *text) {
     return dst - text;
 }
 
-typedef struct XglPacket XglPacket;
+/* Byte 0 of the model library's digit stroke table is the render module's scene-disable flag (xgl_render.c):
+ * GameMpeg2Play sets it while the player runs. In the original the same byte is +0x84 of sRender's block. */
+#define MOVIE_RENDER_SCENE_DISABLED (x2_pxyDigitStrokeTable[0])
 
-/* The two frame-buffer base pages read by the copy packets below and the movie flag of the caption player. */
-typedef struct MovieRenderState {
-    unsigned char unmodeled_00[0x10];
-    /* +0x10, +0x12: DrawImageRenderState (ov02/title.c) calls these width/height; both are frame-buffer
-     * pages in BITBLTBUF. */
-    unsigned short buffer_base[2];
-    unsigned char unmodeled_14[0x84 - 0x14];
-    unsigned char movie_active; /* +0x84: set while GameMpeg2Play runs the player */
-} MovieRenderState;
+/*
+ * The original copied one 512x448 page of its picture memory to another here (a local-to-local transfer), between
+ * the page shown and the page drawn, so that both held the same picture: the last movie picture under the pause and
+ * seek error screens, and the picture before the movie at its start.
+ *
+ * The render services have one game target, which is both pages: the picture drawn is the one shown, and a frame that
+ * clears only the depth (GameMpeg2Play sets that clear) starts from the picture of the frame before. Both pages so
+ * already hold the same picture and nothing is drawn.
+ */
+static void movie_emit_page_copy(int sourcePage, int destinationPage, int width, int height) {
+    (void)sourcePage;
+    (void)destinationPage;
+    (void)width;
+    (void)height;
+}
 
-/* GS registers of a local-to-local transfer (BITBLTBUF, TRXPOS, TRXREG, TRXDIR from gs.h), written through the A+D GIF
- * tag. */
-
-/* VIF DIRECTHL code word with its quadword count (the low 16 bits). */
-#define VIF_DIRECTHL(qwc) (0x51000000 | (qwc))
-
-/* VIF DIRECT header, A+D GIF tag and the five registers of a local-to-local GS copy. */
-typedef struct MovieCopyPacket {
-    u64 header_padding;
-    u64 vif_direct;
-    u64 gif_tag;
-    u64 gif_registers;
-    GsAdPair bitbltbuf;
-    GsAdPair trxpos;
-    GsAdPair trxreg;
-    GsAdPair trxdir;
-    GsAdPair texflush;
-} MovieCopyPacket;
-
-/* EE scratchpad RAM. */
-#define SCRATCHPAD_BASE 0x70000000
-#define MOVIE_COPY_PACKET ((MovieCopyPacket *)SCRATCHPAD_BASE)
-#define MOVIE_COPY_QWORDS 7
-
-extern MovieRenderState x2_sRender;
-
-/* GameMovieFrameCopy1To0 and GameMovieFrameCopy0To1 queue the same 512x448 GS local-to-local copy between the two
- * frame-buffer pages at sRender +0x10 / +0x12 (BITBLTBUF: SBP in bits 0-13, DBP in bits 32-45). GameMovieFrameCopy1To0
- * copies page buffer_base[1] to buffer_base[0], GameMovieFrameCopy0To1 copies buffer_base[0] to buffer_base[1]. */
+/* GameMovieFrameCopy1To0 and GameMovieFrameCopy0To1 queue the same 512x448 copy between the page shown on screen
+ * (sRender.vram.display_page) and the page drawn into (sRender.vram.draw_page). GameMovieFrameCopy1To0 copies the
+ * drawn page to the shown one, GameMovieFrameCopy0To1 the shown page to the drawn one. */
 void x2_GameMovieFrameCopy1To0(void) {
-    XglPacket *packet;
-    MovieCopyPacket *copy;
-
-    packet = x2_xglPacketGetCurrent();
-    copy = MOVIE_COPY_PACKET;
-    copy->header_padding = 0;
-    copy->vif_direct = VIF_DIRECTHL(6);
-    copy->gif_tag = 0x1000000000008005ULL;
-    copy->gif_registers = 0xE;
-    copy->bitbltbuf.data =
-        ((u64)(x2_sRender.buffer_base[1] << 5) | 0x80000) | ((u64)x2_sRender.buffer_base[0] << 37) | ((u64)0x8000 << 36);
-    copy->bitbltbuf.reg = GS_BITBLTBUF;
-    copy->trxpos.data = 0;
-    copy->trxpos.reg = GS_TRXPOS;
-    copy->trxreg.data = ((u64)448 << 32) | 512;
-    copy->trxreg.reg = GS_TRXREG;
-    copy->trxdir.data = 2;
-    copy->trxdir.reg = GS_TRXDIR;
-    copy->texflush.data = 0;
-    copy->texflush.reg = GS_TEXFLUSH;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, MOVIE_COPY_PACKET, MOVIE_COPY_QWORDS);
-    sceVif1PkCloseDirectHLCode(packet);
+    movie_emit_page_copy(x2_sRender.vram.draw_page, x2_sRender.vram.display_page, 512, 448);
 }
 
 void x2_GameMovieFrameCopy0To1(void) {
-    XglPacket *packet;
-    MovieCopyPacket *copy;
-
-    packet = x2_xglPacketGetCurrent();
-    copy = MOVIE_COPY_PACKET;
-    copy->header_padding = 0;
-    copy->vif_direct = VIF_DIRECTHL(6);
-    copy->gif_tag = 0x1000000000008005ULL;
-    copy->gif_registers = 0xE;
-    copy->bitbltbuf.data =
-        ((u64)(x2_sRender.buffer_base[0] << 5) | 0x80000) | ((u64)x2_sRender.buffer_base[1] << 37) | ((u64)0x8000 << 36);
-    copy->bitbltbuf.reg = GS_BITBLTBUF;
-    copy->trxpos.data = 0;
-    copy->trxpos.reg = GS_TRXPOS;
-    copy->trxreg.data = ((u64)448 << 32) | 512;
-    copy->trxreg.reg = GS_TRXREG;
-    copy->trxdir.data = 2;
-    copy->trxdir.reg = GS_TRXDIR;
-    copy->texflush.data = 0;
-    copy->texflush.reg = GS_TEXFLUSH;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, MOVIE_COPY_PACKET, MOVIE_COPY_QWORDS);
-    sceVif1PkCloseDirectHLCode(packet);
+    movie_emit_page_copy(x2_sRender.vram.display_page, x2_sRender.vram.draw_page, 512, 448);
 }
 
 #define MOVIE_SE_PAUSE 0x2000011
@@ -303,8 +236,7 @@ void x2_GameMovieFrameCopy0To1(void) {
 extern char *x2_movieFileSuffixPointer;            /* ".sfd" */
 extern char *x2_movieDirectoryPathPointer;         /* "movie/" */
 extern const char x2_movieCaptionPositionFormat[]; /* "$ay%d;$xx0,22;" */
-extern const char x2_movieSeekErrorText[];         /* the "seek error" message with its replay/skip hints */
-
+                                                   /* the "seek error" message with its replay/skip hints */
 
 /* Plays the movie name (file name.sfd) with its caption script movie/<language>/name.txt: the script is read
  * with xglCdReadFile into the render buffer, laid out by caption_convert and printed with xglFontPrintDirect
@@ -386,9 +318,9 @@ void x2_GameMpeg2Play(const char *name) {
         if (size != 0) {
             text = buffer;
         }
-        x2_movieRenderBufferAlloc(&player, (int)(buffer + ((size + 63) & ~63)), x2_SaveData.dolby_digital);
+        x2_movieRenderBufferAlloc(&player, (unsigned char *)buffer + ((size + 63) & ~63), x2_SaveData.dolby_digital);
         if (x2_moviePlayerStartFile(&player, path) >= 0) {
-            x2_sRender.movie_active = 1;
+            MOVIE_RENDER_SCENE_DISABLED = 1;
             x2_xglRenderVSyncInterval = x2_StudioEntrySkip = 1;
             x2_gameWork.inputDelay = 32;
             for (;;) {
@@ -423,7 +355,7 @@ void x2_GameMpeg2Play(const char *name) {
                 if (status < 0) {
                     x2_GameMovieFrameCopy1To0();
                     for (pass = 0; pass < 2; pass++) {
-                        x2_xglFontPrint(96, 200, 0xFFFFFF, x2_movieSeekErrorText);
+                        x2_xglFontPrint(96, 200, 0xFFFFFF, x2_text(X2_TEXT_MAIN_MOVIE_SEEK_ERROR_TEXT));
                         x2_GamePauseDispBG();
                         x2_xglSleep();
                     }
@@ -495,7 +427,7 @@ void x2_GameMpeg2Play(const char *name) {
             }
             x2_StudioEntrySkip = 0;
             x2_xglRenderVSyncInterval = 2;
-            x2_sRender.movie_active = 0;
+            MOVIE_RENDER_SCENE_DISABLED = 0;
         }
         x2_moviePlayerDestroy(&player);
     } while (replay);
@@ -520,8 +452,3 @@ void x2_GameMpeg2Play(const char *name) {
 
 const char x2_movieCaptionControl[48] = "$bg3;$prop1;$han1;$xx0,24;$xx1,8;$xx2,0;";
 const char x2_movieCaptionPositionFormat[16] = "$ay%d;$xx0,22;";
-/* JP: A seek error has occured.\n\n\n○button: Replay\n\n△button: Skip
- * EN: A seek error has occured.\n\n\n(O) button: Replay\n\n(Triangle) button: Skip */
-const char x2_movieSeekErrorText[88] =
-    "\013\025\002\001\020\r\003\031\001A seek error has occured.\n\n\n\014\200  \241\373\014\200\200\200button: "
-    "Replay\n\n\014 \200 \242\244\014\200\200\200button: Skip";

@@ -5,12 +5,9 @@
 #include "ov01/unit_tbl.h"
 #include "ov01/calc.h"
 
-/*
- * The u64 read at object +8 (the word before flags): its high word is BattleUnit.flags, so flag bit 0x1 is bit 32
- * and bit 0x4 is bit 34 of the u64. BattleUnit (unit_cmd.h) has no 8-byte view of that pair, hence the one cast.
- */
-#define UNIT_CALLBACK_FLAG1_ONLY 0x100000000ULL
-#define UNIT_CALLBACK_FLAG1_FLAG4_MASK 0x500000000ULL
+/* The original tested BattleUnit.flags through a doubleword read at object +8: flag bit 0x1 set and bit 0x4 clear. */
+#define UNIT_CALLBACK_FLAG1_ONLY 0x1
+#define UNIT_CALLBACK_FLAG1_FLAG4_MASK 0x5
 
 /* Slot layout of unitTbl: players use slots 0 to UNIT_PL_SLOTS - 1, enemies the next UNIT_EN_SLOTS of UNIT_TBL_SLOTS.
  */
@@ -198,7 +195,7 @@ int x2_busyUnitChk(int side) {
 
             cursor++;
             if (record != 0 &&
-                (*(u64 *)&record->unmodeled_00[8] & UNIT_CALLBACK_FLAG1_FLAG4_MASK) == UNIT_CALLBACK_FLAG1_ONLY) {
+                (record->flags & UNIT_CALLBACK_FLAG1_FLAG4_MASK) == UNIT_CALLBACK_FLAG1_ONLY) {
                 flag1ClearCount++;
             }
             remaining--;

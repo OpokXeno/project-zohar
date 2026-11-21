@@ -907,6 +907,7 @@ char x2_xglMcDummyFileName[12] = "/dummy.bin";
 const char *x2_xglMcFileNames[9] = {
     0, x2_xglMcIconSysName, x2_xglMcSystemIconName, x2_xglMcCopyIconName, x2_xglMcDeleteIconName, x2_xglMcDummyFileName, 0, 0, 0};
 /* The save image (0x5160 bytes, the size saveChecksum sums), declared in xgl_mc_request.h. */
+_Static_assert(sizeof(struct x2_SaveData) == SAVE_DATA_SIZE, "the save image is the card file");
 struct x2_SaveData x2_SaveData = {0};
 
 char x2_xglMcWildcardName[8] = "*";

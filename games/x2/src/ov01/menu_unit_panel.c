@@ -70,8 +70,8 @@ void x2_menuUnitPanelStep(UnitPanel *panel) {
  * with a source row that depends on the kind, and a strip from x = 0 to the bar's end.
  */
 void x2_menuUnitPanelDraw(UnitPanel *panel) {
-    /* 16-byte frame slot (two GrPacket words wide, as the int[4] it was); packet[0] is the packet. */
-    GrPacket packet[2];
+    /* The packet, used through its address. */
+    GrPacket packet[1];
     BattleUnit *owner;
     int originX;
     int originY;

@@ -11,6 +11,9 @@
 #include "main/m_se_obj.h"
 
 #include "vu0_macro.h"
+#include "ov01/m_ef_draw.h"
+
+#include <stddef.h>
 
 /* The path curve samples: ring[0..28] hold them, ring[29..57] the directions between them. */
 #define MEF_PATH_SAMPLES 29
@@ -21,45 +24,47 @@
 #define MEF_TRAIL_LIFETIME_TICKS 0x26
 
 /*
- * The trail block at object+0x20: the actor pair and their coordinates at
- * +0x0C..+0x34, the GS packet at +0x40, a 16-bit tick count at +0x54, two
- * 16-byte samples at +0x60 and +0x70, and a ring of samples from +0x80 indexed
- * by the tick count.
+ * The trail block, from MSeObj.entry on. It starts with the fire request MSeFire copied in: the owner actor and part
+ * (the first actor) and the target actor and part (the second actor). Then the GS packet, a 16-bit tick count, two
+ * samples and a ring of samples indexed by the tick count.
  */
 typedef struct TrailBlock {
-    unsigned char unmodeled_00[0x04];
-    struct XenoActor *firstActor; /* +0x04 */
-    unsigned int firstCoordinate; /* +0x08 */
-    unsigned char unmodeled_0C[0x30 - 0x0C];
-    struct XenoActor *secondActor; /* +0x30 */
-    unsigned int secondCoordinate; /* +0x34 */
-    unsigned char unmodeled_38[0x08];
-    MGsPacket packet;     /* +0x40 */
-    unsigned short ticks; /* +0x54 */
-    unsigned char unmodeled_56[0x60 - 0x56];
-    AlignedVector4 sample;               /* +0x60 */
-    AlignedVector4 prevSample;           /* +0x70 */
-    AlignedVector4 ring[58];             /* +0x80 */
-    short smokeActive[MEF_SMOKE_TRAILS]; /* +0x420: one flag per smoke trail */
-    unsigned char unmodeled_432[0x440 - 0x432];
-    AlignedVector4 smokePoints[MEF_SMOKE_TRAILS][MEF_SMOKE_POINTS]; /* +0x440: trail 0 is the newest */
-    float smokeAngles[MEF_SMOKE_TRAILS][MEF_SMOKE_POINTS];          /* +0x710 */
+    MSeFireEntry entry;
+    MGsPacket packet;
+    unsigned short ticks;
+    AlignedVector4 sample;
+    AlignedVector4 prevSample;
+    AlignedVector4 ring[58];
+    short smokeActive[MEF_SMOKE_TRAILS]; /* one flag per smoke trail */
+    AlignedVector4 smokePoints[MEF_SMOKE_TRAILS][MEF_SMOKE_POINTS]; /* trail 0 is the newest */
+    float smokeAngles[MEF_SMOKE_TRAILS][MEF_SMOKE_POINTS];
 } TrailBlock;
 
+/* The MSe object (MSeObj, main/m_se_obj.h) as MEfCreateTepodon uses it: resourceType is MSeObj.imageMapper, the
+ * callbacks are modeProc[0] (step), modeProc[1] (drawModel), modeProc[2] (draw) and modeProc[3] (advance), and the
+ * block takes the place of MSeObj.entry and the bytes after it. The checks below keep the two layouts together. */
 typedef struct TrailHost {
-    unsigned char unmodeled_00[0x4];
-    int resourceType;
+    unsigned short flags;
+    unsigned char unmodeled_02[2];
+    unsigned int resourceType;
     void (*step)(struct TrailHost *);
-    void (*drawModel)(struct TrailHost *); /* +0x0C */
+    void (*drawModel)(struct TrailHost *);
     void (*draw)(struct TrailHost *);
     void (*advance)(struct TrailHost *);
-    unsigned char unmodeled_18[0x8];
+    unsigned char unmodeled_18[8];
     TrailBlock block;
 } TrailHost;
 
-/* The ST coordinates of the four corners of a textured quad. Declared without const (the definition in m_gs.c is
- * const): a const declaration lets the compiler fold the reads and changes the code. */
-extern Quadword x2_McEfSTQtbl[4];
+_Static_assert(offsetof(TrailHost, resourceType) == offsetof(MSeObj, imageMapper), "resourceType is imageMapper");
+_Static_assert(offsetof(TrailHost, step) == offsetof(MSeObj, modeProc[0]), "trail step is modeProc[0]");
+_Static_assert(offsetof(TrailHost, drawModel) == offsetof(MSeObj, modeProc[1]), "trail drawModel is modeProc[1]");
+_Static_assert(offsetof(TrailHost, draw) == offsetof(MSeObj, modeProc[2]), "trail draw is modeProc[2]");
+_Static_assert(offsetof(TrailHost, advance) == offsetof(MSeObj, modeProc[3]), "trail advance is modeProc[3]");
+_Static_assert(offsetof(TrailHost, block) == offsetof(MSeObj, entry), "the trail block starts at the entry");
+_Static_assert(sizeof(TrailHost) <= sizeof(MSeObj), "the trail object fits an MSe object");
+
+/* The ST and Q words of the four corners of a textured quad (m_gs.c). */
+extern const Quadword x2_McEfSTQtbl[4];
 
 /* The scale of the trail model: a quarter across, half along. */
 static const Vector4 mefTrailModelScale = {0.25f, 0.25f, 0.5f, 1.0f};
@@ -93,16 +98,16 @@ int x2_MEfCreateTepodon(TrailHost *object) {
     block = &object->block;
     startControl = &curve->startControl;
     block->ticks = 0;
-    x2_MEfGetActorCoord(startControl, block->firstActor, block->firstCoordinate);
+    x2_MEfGetActorCoord(startControl, block->entry.owner, block->entry.ownerPart);
     endControl = &curve->endControl;
-    x2_MEfGetActorCoord(endControl, block->secondActor, block->secondCoordinate);
+    x2_MEfGetActorCoord(endControl, block->entry.target, block->entry.targetPart);
     pushAngle = x2_MMathMakeRandomPI();
     pushDistance = x2_MMathMakeRandomSigned() * 2.0f;
     Vu0Cos(cosine.x, pushAngle);
     endControl->x += cosine.x * pushDistance;
     Vu0Sin(sine.x, pushAngle);
     curve->endAxes[1] += sine.x * pushDistance;
-    x2_MSeGetActorMatrix(&curve->actorMatrix, block->firstActor, block->firstCoordinate);
+    x2_MSeGetActorMatrix(&curve->actorMatrix, block->entry.owner, block->entry.ownerPart);
     memset(block->ring, 0, MEF_PATH_SAMPLES * sizeof(AlignedVector4));
     memset(&block->ring[MEF_PATH_SAMPLES], 0, MEF_PATH_SAMPLES * sizeof(AlignedVector4));
     memset(block->smokeActive, 0, sizeof(block->smokeActive));
@@ -111,17 +116,9 @@ int x2_MEfCreateTepodon(TrailHost *object) {
     x2_MEfBuildTepodonArcKeys(block);
     x2_MEfFillTepodonSamples(block);
     sampleDest = &block->sample;
-    __asm__ __volatile__("lq $8, %3\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*sampleDest), "=m"(sampleDest->w)
-                         : "r"(sampleDest), "m"(*startControl), "m"(startControl->w)
-                         : "$8", "memory");
+    QuadwordCopy(sampleDest, startControl);
     prevSampleDest = &block->prevSample;
-    __asm__ __volatile__("lq $8, %3\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*prevSampleDest), "=m"(prevSampleDest->w)
-                         : "r"(prevSampleDest), "m"(*startControl), "m"(startControl->w)
-                         : "$8", "memory");
+    QuadwordCopy(prevSampleDest, startControl);
     x2_MGsGPInit(&block->packet, 0, 0);
     object->step = x2_updateSmoke;
     object->drawModel = x2_MEfDrawTepodonModel;
@@ -146,18 +143,10 @@ void x2_MEfBuildTepodonArcKeys(TrailBlock *work) {
     x2_MEfHermitePathInit(&curve->head, 5);
     startControl = &curve->startControl;
     firstKey = &curve->head.points[0];
-    __asm__ __volatile__("lq $8, %3\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*firstKey), "=m"(firstKey->w)
-                         : "r"(firstKey), "m"(*startControl), "m"(startControl->w)
-                         : "$8", "memory");
+    QuadwordCopy(firstKey, startControl);
     lastKey = &curve->head.points[4];
     endControl = &curve->endControl;
-    __asm__ __volatile__("lq $8, %3\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*lastKey), "=m"(lastKey->w)
-                         : "r"(lastKey), "m"(*endControl), "m"(endControl->w)
-                         : "$8", "memory");
+    QuadwordCopy(lastKey, endControl);
     x2_MMathVectorInterpolation(&curve->head.points[1], startControl, endControl, 0.03f);
     curve->head.points[1].y += 1.6f;
     x2_MMathVectorInterpolation(&curve->head.points[2], startControl, endControl, 0.15f);
@@ -175,7 +164,6 @@ void x2_MEfFillTepodonSamples(TrailBlock *block) {
     MEfSmokePathCurve *curve;
     Matrix4 frame;
     AlignedVector4 sample;
-    AlignedVector4 *sampleSlot;
     AlignedVector4 *sampleSource;
     AlignedVector4 *finalSlot;
     AlignedVector4 *angleSlot;
@@ -200,30 +188,16 @@ void x2_MEfFillTepodonSamples(TrailBlock *block) {
         }
         x2_MMathCalcHermiteKeyPrm(&curve->head, segment);
         x2_MMathCalcHermiteKey(&sample, &curve->head, segment, (float)step * (1.0f / 7.0f));
-        sampleSlot = block->ring + index;
-        __asm__ __volatile__("lq $8, 0(%5)\n"
-                             "sq $8, 0(%4)\n"
-                             : "=m"(block->ring[index].w), "=m"(block->ring[index].w), "=m"(block->ring[index].w),
-                               "=m"(block->ring[index].w)
-                             : "r"(sampleSlot), "r"(&sample)
-                             : "$8");
+        QuadwordCopy(&block->ring[index], &sample);
     }
     for (index = 0; index < 28; index++) {
         direction = &sample;
         x2_MMathCalcAngle(direction, &block->ring[index], &block->ring[index + 1]);
         angleSlot = &block->ring[MEF_PATH_SAMPLES + index];
-        __asm__ __volatile__("lq $8, 0(%3)\n"
-                             "sq $8, 0(%2)"
-                             : "=m"(*angleSlot), "=m"(angleSlot->w)
-                             : "r"(angleSlot), "r"(direction), "m"(*direction), "m"(direction->w)
-                             : "$8", "memory");
+        QuadwordCopy(angleSlot, direction);
     }
     finalSlot = &block->ring[MEF_PATH_SAMPLES + 28];
-    __asm__ __volatile__("lq $8, %3\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(*finalSlot), "=m"(finalSlot->w)
-                         : "r"(finalSlot), "m"(*sampleSource), "m"(sampleSource->w)
-                         : "$8", "memory");
+    QuadwordCopy(finalSlot, sampleSource);
 }
 
 /*
@@ -258,12 +232,8 @@ void x2_updateSmoke(TrailHost *object) {
             x2_MMathVectorInterpolation(&offset, &block->sample, &block->prevSample,
                                      (float)point / (float)MEF_SMOKE_POINTS);
             x2_MMathRotateMatrixYXZ(&frame, 0, &block->ring[MEF_PATH_SAMPLES + tick]);
-            __asm__ __volatile__("lqc2 vf1, 0(%3)\n"
-                                 "vmove.w vf1, vf0\n"
-                                 "sqc2 vf1, 48(%4)\n"
-                                 : "=m"(frame), "=m"(frame[3]), "=m"(frame[3][3])
-                                 : "r"(&offset), "r"(frame), "m"(offset));
-            __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&offset) : "memory");
+            Vu0MMathSetTranslation(frame, &offset);
+            Vu0SetOrigin(&offset);
             offset.x = x2_MMathMakeRandom() * 0.06f - 0.03f;
             offset.y = x2_MMathMakeRandom() * 0.06f - 0.03f;
             x2_MMathApplyMatrix(&block->smokePoints[0][point], &frame, &offset);
@@ -284,30 +254,43 @@ void x2_MEfDrawTepodonModel(TrailHost *object) {
         x2_svGetPrmFromName("tepodon.pxy", object->resourceType, &texParam);
         x2_MMathRotateMatrixYXZ(&drawMatrix, 0, &block->ring[MEF_PATH_SAMPLES + ticks]);
         x2_MMathScaleMatrix(&drawMatrix, &drawMatrix, &mefTrailModelScale);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                             "vmove.w vf1w, vf0w\n\t"
-                             "sqc2 vf1, 48(%1)"
-                             :
-                             : "r"(&block->ring[ticks]), "r"(drawMatrix)
-                             : "memory");
+        Vu0MMathSetTranslation(drawMatrix, &block->ring[ticks]);
         x2_nmlModelSetTexture(texParam.companionData);
         x2_nmlModelSetDrawMatrix(drawMatrix);
         x2_pxySubmitModel(texParam.primaryData);
     }
 }
 
-/* GIF tag of the textured strip: NREG 3 (ST, RGBAQ, XYZ2), PRIM 0x54. */
-#define MEF_GS_TEXTURED_STRIP_TAG 0x302A400000008000
-#define MEF_GS_TEXTURED_STRIP_REGS 0x512
-/* GS A+D register addresses written by the smoke setup (GS_TEST_1 and friends in include/gs.h). */
-#define MEF_GS_TEX1_1 0x14
-#define MEF_GS_CLAMP_1 0x08
-#define MEF_GS_TEX0_1 0x06
+/* The drawing of the smoke (m_ef_draw.h). */
+static MEfDraw mefSmokeDraw;
+
+/* The original's TEX1_1 (linear filtering when magnified and minified) and CLAMP_1 (S and T clamped) of the smoke. */
+#define MEF_SMOKE_TEX1 0x60
+#define MEF_SMOKE_CLAMP 5
+
+/* The state of the smoke: alpha test (a pixel of alpha 0 is not drawn), depth test greater or equal, linear
+ * filtering, the texture clamped at its edges, no depth write, additive blending by the source alpha
+ * ((Cs - 0) * As + Cd), the original's TEST_1, TEX1_1, CLAMP_1, ZBUF_1 and ALPHA_1 values. */
+static void smokeEmitState(void) {
+    mefDrawSetup(&mefSmokeDraw, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE,
+                 MEF_GS_ALPHA_1_ADDITIVE);
+    mefDrawSetTextureMode(&mefSmokeDraw, MEF_SMOKE_TEX1, MEF_SMOKE_CLAMP);
+}
+
+/* One square of smoke: the four corners MEfMake4Vertex2 projected, in strip order, with the texture positions of
+ * stq (S and T of 0.0 or 1.0), in the colour color, drawn as a blended, textured strip (the original's PRIM 0x54)
+ * with the picture tex0 names ("kemuri01_.bmp" of the effect's resources, svGetPrmFromName). Until the effect
+ * pictures can be found by their place the square is drawn in its colour alone (mefDrawTexturedSquare). */
+static void smokeEmitQuad(u64 tex0, const MEfGsColor *color, const Quadword stq[4], const Vector4 corners[4]) {
+    float st[4][2];
+
+    mefDrawStTable(st, stq);
+    mefDrawTexturedSquare(&mefSmokeDraw, tex0, corners, (const float (*)[2])st, color->rgba);
+}
 
 /*
- * Builds the GS packet for the smoke: a setup block with the GS state, then one
- * textured strip of four corners for each visible point of each active trail
- * (X1 fnSMP01_DP000).
+ * Draws the smoke: the GS state, then one textured strip of four corners for each visible point of each active
+ * trail (X1 fnSMP01_DP000).
  */
 void x2_MEfDrawRotatedQuads(TrailHost *object) {
     /* RGBAQ of each smoke trail, newest first: grey that loses a little alpha at both ends (X1 coltbl). */
@@ -320,104 +303,23 @@ void x2_MEfDrawRotatedQuads(TrailHost *object) {
     static const float sztbl[MEF_SMOKE_TRAILS] = {0.1f, 0.13f, 0.16f, 0.18f, 0.2f, 0.22f, 0.24f, 0.26f, 0.22f};
     TrailBlock *block;
     int trail;
-    x2_s64 stripRegisters;
-    int setupPairs;
-    Vector4 corners[4];
+    AlignedVector4 corners[4];
     SvTexParam texParam;
-    MGsPacket *packet;
-    MGsPacket *stripPacket;
-    MEfGsQword *setup;
-    /* The GIF reads these register writes from the packet over DMA. */
-    volatile MEfGsQword *adSlot;
-    volatile MEfGsQword *tex1Slot;
-    volatile MEfGsQword *clampSlot;
-    volatile MEfGsQword *zbufSlot;
-    volatile MEfGsQword *alphaSlot;
-    Quadword rgbaq;
+    const MEfGsColor *rgbaq;
     int point;
-    int setupQuadwords;
-    int stripRegCount;
-    int tex0Register;
 
     x2_svGetPrmFromName("kemuri01_.bmp", 0, &texParam);
-    packet = &object->block.packet;
     x2_MGsGPInit(&object->block.packet, 0, 0);
-    setup = packet->current;
-    setup[0].gif.tag = MEF_GS_SETUP_TAG;
-    setup[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    /* The GS state: test, texture filter, clamp, depth and additive alpha. */
-    adSlot = setup + 1;
-    tex1Slot = setup + 2;
-    clampSlot = setup + 3;
-    zbufSlot = setup + 4;
-    alphaSlot = setup + 5;
-    adSlot->ad.address = MEF_GS_TEST_1;
-    adSlot->ad.data = MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL;
-    tex1Slot->ad.address = MEF_GS_TEX1_1;
-    tex1Slot->ad.data = 0x60;
-    clampSlot->ad.address = MEF_GS_CLAMP_1;
-    clampSlot->ad.data = 5;
-    zbufSlot->ad.address = MEF_GS_ZBUF_1;
-    zbufSlot->ad.data = MEF_GS_ZBUF_1_NO_DEPTH_WRITE;
-    alphaSlot->ad.address = MEF_GS_ALPHA_1;
-    alphaSlot->ad.data = 0x48;
-    setupPairs = 5;
-    setupQuadwords = packet->regCount * setupPairs + 1;
-    packet->current->nloop |= setupPairs;
-    packet->current += setupQuadwords;
-    packet->count += setupQuadwords;
+    smokeEmitState();
     /* Emit the textured strip of each active smoke trail. */
     block = &object->block;
     for (trail = 0; trail < MEF_SMOKE_TRAILS; trail++) {
         if (block->smokeActive[trail] != 0) {
-            rgbaq = coltbl[trail].whole;
+            rgbaq = &coltbl[trail];
             for (point = 0; point < MEF_SMOKE_POINTS; point++) {
                 if (x2_MEfMake4Vertex2(corners, &block->smokePoints[trail][point], sztbl[trail],
                                     block->smokeAngles[trail][point]) == 0) {
-                    MEfGsQword *tag;
-                    MEfGsQword *strip;
-                    u64 tex0Value;
-                    int tagQuadwords;
-                    int stripQuadwords;
-
-                    stripPacket = &block->packet;
-                    tex0Register = MEF_GS_TEX0_1;
-                    stripRegisters = MEF_GS_TEXTURED_STRIP_REGS;
-                    stripRegCount = 3;
-                    tag = stripPacket->current;
-                    tag[0].gif.tag = MEF_GS_SETUP_TAG;
-                    tag[0].gif.registers = MEF_GS_SETUP_REGS;
-                    stripPacket->regCount = 1;
-                    adSlot = tag + 1;
-                    tex0Value = texParam.tex0;
-                    adSlot->ad.address = tex0Register;
-                    adSlot->ad.data = tex0Value;
-                    tagQuadwords = stripPacket->regCount + 1;
-                    stripPacket->current->nloop |= 1;
-                    stripPacket->current += tagQuadwords;
-                    stripPacket->count += tagQuadwords;
-                    /* Strip tag, then four ST, colour and vertex quadwords. */
-                    strip = stripPacket->current;
-                    strip[0].gif.tag = MEF_GS_TEXTURED_STRIP_TAG;
-                    strip[0].gif.registers = stripRegisters;
-                    stripPacket->regCount = stripRegCount;
-                    (++strip)->whole = x2_McEfSTQtbl[0];
-                    (++strip)->whole = rgbaq;
-                    (++strip)->whole = *(Quadword *)&corners[0];
-                    (++strip)->whole = x2_McEfSTQtbl[1];
-                    (++strip)->whole = rgbaq;
-                    (++strip)->whole = *(Quadword *)&corners[1];
-                    (++strip)->whole = x2_McEfSTQtbl[2];
-                    (++strip)->whole = rgbaq;
-                    (++strip)->whole = *(Quadword *)&corners[2];
-                    (++strip)->whole = x2_McEfSTQtbl[3];
-                    (++strip)->whole = rgbaq;
-                    (++strip)->whole = *(Quadword *)&corners[3];
-                    stripQuadwords = stripPacket->regCount * 4 + 1;
-                    stripPacket->current->nloop |= 4;
-                    stripPacket->current += stripQuadwords;
-                    stripPacket->count += stripQuadwords;
+                    smokeEmitQuad(texParam.tex0, rgbaq, x2_McEfSTQtbl, corners);
                 }
             }
         }
@@ -436,13 +338,8 @@ void x2_MEfAdvanceTepodon(TrailHost *host) {
     ticks = block->ticks + 1;
     block->ticks = ticks;
     if ((short)ticks < MEF_PATH_SAMPLES) {
-        __asm__ __volatile__("lq $8, 0(%4)\n"
-                             "sq $8, 0(%3)\n"
-                             : "=m"(block->prevSample), "=m"(block->prevSample), "=m"(block->prevSample)
-                             : "r"(&block->prevSample), "r"(&block->sample)
-                             : "$8");
-        /* ring[ticks] as address arithmetic: the addu operand order is part of the matched code. */
-        QuadwordCopyT0(&block->sample, (AlignedVector4 *)((short)ticks * 16 + (int)block) + 8);
+        QuadwordCopy(&block->prevSample, &block->sample);
+        QuadwordCopy(&block->sample, &block->ring[(short)ticks]);
     }
     if ((short)ticks >= MEF_TRAIL_LIFETIME_TICKS) {
         x2_MSeObjRequestFree(host);

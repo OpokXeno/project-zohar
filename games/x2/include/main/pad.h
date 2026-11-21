@@ -32,8 +32,6 @@ typedef struct PadRecord {
             unsigned short repeated; /* +0x2C */
             unsigned short released; /* +0x2E */
         };
-        /* The union gives every access to these halfwords alias set 0 (gcc 2.96); yajima_test.c keeps its
-           own union-free view because of that. */
         unsigned long long heldAndPressed; /* +0x28: the button halfwords read as one doubleword (held and pressed
                                               are its low two halfwords) */
     };

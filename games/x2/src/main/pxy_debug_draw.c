@@ -1,9 +1,14 @@
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
 #include "common.h"
 #include "shared.h"
-#include "gs.h"
 #include "main/xgl_render.h"
+#include "main/gr_screen.h"
 #include "main/pxy_debug_draw.h"
 #include "main/pxy_packet_state.h"
+#include "x2_draw.h"
 
 extern u8 *x2_pxyGlyphDigits[];
 extern u8 *x2_pxyGlyphUpper[];
@@ -13,7 +18,48 @@ extern u8 x2_pxyGlyphPeriod[];
 extern u8 x2_pxyGlyphSlash[];
 extern u8 x2_pxyGlyphParenOpen[];
 extern u8 x2_pxyGlyphParenClose[];
-extern u16 sRenderDepthBase;
+/* The depth buffer page, a member of the render state sRender (+0x08) that the original also named as a global. */
+#define sRenderDepthBase (x2_sRender.vram.depth_base)
+
+/* The longest stroke list of a glyph, in points. */
+#define PXY_DEBUG_GLYPH_POINTS 32
+#define PXY_DEBUG_STROKE_END 0xFF
+#define PXY_DEBUG_STROKE_BREAK 0xFE
+
+/*
+ * One character of the debug text: line strips through the stroke points of the glyph, each point (glyph[0] * scale +
+ * x, glyph[1] * scale + y) in whole pixels, at depth z, in color (red in the low byte), without blending, with the depth
+ * test greater or equal and depth written. A 0xFE pair starts a new strip, a 0xFF byte ends the glyph. glyph points at
+ * the first stroke byte pair. depthBase is the depth buffer the original named.
+ */
+static void pxy_debug_emit_glyph(const u8 *glyph, int x, int y, float scale, u32 color, u32 z, u32 depthBase) {
+    X2DrawVertex strip[PXY_DEBUG_GLYPH_POINTS];
+    ZrState state;
+    int count = 0;
+
+    (void)depthBase;
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
+    x2_draw_depth_write(&state, 1);
+    memset(strip, 0, sizeof(strip));
+    for (;; glyph += 2) {
+        if (glyph[0] == PXY_DEBUG_STROKE_END || glyph[0] == PXY_DEBUG_STROKE_BREAK) {
+            x2_draw_primitives(&state, X2_DRAW_LINE_STRIP, strip, count, 0, 0);
+            count = 0;
+            if (glyph[0] == PXY_DEBUG_STROKE_END) {
+                break;
+            }
+            continue;
+        }
+        if (count < PXY_DEBUG_GLYPH_POINTS) {
+            strip[count].x = ((int)(glyph[0] * scale) + x) << 4;
+            strip[count].y = ((int)(glyph[1] * scale) + y) << 4;
+            strip[count].z = z & 0xFFFFFF;
+            strip[count].rgba = color;
+            count++;
+        }
+    }
+}
 
 u8 x2_pxyDebugDrawChar(u8 ch, int x, int y, float scale, u32 color, u32 z, int flush) {
     u8 advance = 0;
@@ -43,63 +89,15 @@ u8 x2_pxyDebugDrawChar(u8 ch, int x, int y, float scale, u32 color, u32 z, int f
         return advance;
     }
     advance = *glyph++;
-
+    x2_nmlPacketGsInit();
+    pxy_debug_emit_glyph(glyph, x, y, scale, color, z, sRenderDepthBase);
     if (flush != 0) {
-        u64 *cursor;
-        u64 *packetStart;
-
-        x2_nmlPacketGsInit();
-        cursor = &x2_xglDirectQueueBuffer[x2_xglDirectQueueCount].data;
-        packetStart = cursor;
-        cursor[0] = 0x50000;
-        cursor[1] = 0x47;
-        cursor += 2;
-        GS_PUT(cursor, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 0));
-        GS_PUT(cursor, GS_RGBAQ,
-               GS_SET_RGBAQ(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF, color >> 24, 0x3F800000));
-        GS_PUT(cursor, GS_PRIM, 2);
-        while (*glyph != 0xFF) {
-            if (*glyph == 0xFE) {
-                GS_PUT(cursor, GS_PRIM, 2);
-            } else {
-                GS_PUT(cursor, GS_XYZF2,
-                       GS_SET_XYZ(((int)((float)glyph[0] * scale) + x + 0x700) << 4,
-                                  ((int)((float)glyph[1] * scale) + y + 0x720) << 4, z));
-            }
-            glyph += 2;
-        }
-        x2_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> 4;
         x2_xglDirectQueueSubmitRef();
     } else {
-        u64 *cursor;
-        u64 *packetStart;
-
-        x2_nmlPacketGsInit();
-        cursor = &x2_xglDirectQueueBuffer[x2_xglDirectQueueCount].data;
-        packetStart = cursor;
-        cursor[0] = 0x50000;
-        cursor[1] = 0x47;
-        cursor += 2;
-        GS_PUT(cursor, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 0));
-        GS_PUT(cursor, GS_RGBAQ,
-               GS_SET_RGBAQ(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF, color >> 24, 0x3F800000));
-        GS_PUT(cursor, GS_PRIM, 2);
-        while (*glyph != 0xFF) {
-            if (*glyph == 0xFE) {
-                GS_PUT(cursor, GS_PRIM, 2);
-            } else {
-                GS_PUT(cursor, GS_XYZF2,
-                       GS_SET_XYZ(((int)((float)glyph[0] * scale) + x + 0x700) << 4,
-                                  ((int)((float)glyph[1] * scale) + y + 0x720) << 4, z));
-            }
-            glyph += 2;
-        }
-        x2_xglDirectQueueCount += ((u32)cursor - (u32)packetStart) >> 4;
         x2_xglDirectQueueDefer(0, 10);
     }
     return advance;
 }
-
 
 int x2_pxyDebugDrawString(const char *str, int x, int y, float scale, u32 color, u32 depth, int flush) {
     int i;
@@ -145,8 +143,9 @@ void x2_pxyDebugPrintf(int x, int y, const char *format, ...) {
     char buffer[512];
     va_list args;
 
-    args = (va_list)__builtin_next_arg(format) - (8 - 3) * 8;
+    va_start(args, format);
     vsprintf(buffer, format, args);
+    va_end(args);
     x2_pxyDebugDrawString(buffer, x, y, x2_pxyTextScale, x2_pxyTextColor, x2_pxyTextDepth, 1);
 }
 

@@ -3,6 +3,7 @@
 #include "main/sound_driver.h"
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
+#include "x2_sound.h"
 
 extern const char adxPathPrefixString[];
 extern unsigned char seSongNumber[];
@@ -10,17 +11,11 @@ extern unsigned char seSongNumber[];
 #define SE_PATH_MAX 256
 #define SE_BANK_SLOT_COUNT 24
 
-/* The loaders here pass CdFilePosition.unmodeled_27 on to the driver together with the lbn
- * (lbu 0x27($sp) at 0x1A3334, 0x1A3354, 0x1A3394 and 0x1A35A4); its meaning is not established. */
-void korgEvagFreeBank(int slot);
-int korgEvagLoadVsfCdSector(int slot, unsigned int lbn, int record_byte_27);
-void korgEvagLoadPrjCdSector(int slot, unsigned int lbn, int record_byte_27);
-int korgEvagLoadVsfCdSector2(int slot, unsigned int lbn, int record_byte_27, int bank_address);
-
-/* Loads the bank `name` of `directory` into `slot`: clears the slot, gives the driver the position
- * of <directory><name>.vsf (korgEvagLoadVsfCdSector2 with `bank_address` when it is set, else korgEvagLoadVsfCdSector)
- * and then of the .prj file. Returns the size of the .vsf file, 0 for a slot out of range or no name, or the negative
- * result of the failing step. */
+/* Loads the bank `name` of `directory` into `slot`: clears the slot, looks up <directory><name>.vsf
+ * and gives the driver that file with `bank_address` (0 lets the driver choose the place), then the
+ * .prj file. The original gave the driver the first disc sector of each file; here the driver
+ * reads the file by its path. Returns the size of the .vsf file, 0 for a slot out of range or no
+ * name, or the negative result of the failing step. */
 int x2_seBankLoadFile(int slot, const char *name, const char *directory, int bank_address) {
     CdFilePosition record;
     char path[SE_PATH_MAX];
@@ -32,7 +27,7 @@ int x2_seBankLoadFile(int slot, const char *name, const char *directory, int ban
     if (slot >= SE_BANK_SLOT_COUNT) {
         return 0;
     }
-    korgEvagFreeBank(slot);
+    x2_snd_bank_free(slot);
     if (name == 0) {
         return 0;
     }
@@ -59,11 +54,9 @@ int x2_seBankLoadFile(int slot, const char *name, const char *directory, int ban
         return result;
     }
     size = record.size_bytes;
-    if (bank_address != 0) {
-        result = korgEvagLoadVsfCdSector2(slot, record.lbn, record.unmodeled_27, bank_address);
-    } else {
-        result = korgEvagLoadVsfCdSector(slot, record.lbn, record.unmodeled_27);
-    }
+    /* The original had one load for a given address and one that let the driver choose; the
+     * driver here takes 0 for the second. */
+    result = x2_snd_bank_load_vsf_file(slot, path, (unsigned int)bank_address);
     if (result < 0) {
         return result;
     }
@@ -71,7 +64,7 @@ int x2_seBankLoadFile(int slot, const char *name, const char *directory, int ban
     destination[2] = 'r';
     destination[3] = 'j';
     x2_xglCdGetFileData(path, &record);
-    korgEvagLoadPrjCdSector(slot, record.lbn, record.unmodeled_27);
+    x2_snd_bank_load_prj_file(slot, path);
     return size;
 }
 
@@ -89,33 +82,27 @@ int x2_seBankLoadDefault(int slot, const char *name) {
     return x2_seBankLoad(slot, name, 0);
 }
 
-int korgEvagLoadVsfFromEe(int slot, void *vsf);
-int korgEvagLoadPrjFromEe(int slot, void *prj);
-int korgEvagLoadVsfFromEe2(int slot, void *vsf, int bank_address);
-
-/* The memory form of seBankLoadFile: `vsf` and `prj` are the two bank files already in memory. */
+/* The memory form of seBankLoadFile: `vsf` and `prj` are the two bank files already in memory.
+ * The driver reads their sizes from their headers. */
 int x2_seBankLoadMemory(int slot, void *vsf, void *prj, int bank_address) {
     int result;
 
     if (slot >= SE_BANK_SLOT_COUNT) {
         return 0;
     }
-    korgEvagFreeBank(slot);
+    x2_snd_bank_free(slot);
     if (vsf == 0) {
         return 0;
     }
     if (prj == 0) {
         return 0;
     }
-    if (bank_address != 0) {
-        result = korgEvagLoadVsfFromEe2(slot, vsf, bank_address);
-    } else {
-        result = korgEvagLoadVsfFromEe(slot, vsf);
-    }
+    /* 0 lets the driver choose the place, as the original's second load function did. */
+    result = x2_snd_bank_load_vsf(slot, vsf, 0, (unsigned int)bank_address);
     if (result < 0) {
         return result;
     }
-    return korgEvagLoadPrjFromEe(slot, prj);
+    return x2_snd_bank_load_prj(slot, prj, 0);
 }
 
 /* A negative volume or level: the default one. */
@@ -126,9 +113,6 @@ int x2_seBankLoadMemory(int slot, void *vsf, void *prj, int bank_address) {
 #define SE_BGM_ID_MAX 0xFFFF
 
 const char *x2_seMidiDirectory = "sound\\smf\\";
-/* Takes the song id in its first argument (move $17,$4 at 0x139AF8). */
-void korgEvagFreeSeq(int id);
-int korgEvagLoadSmfCdSector(int packed, unsigned int lbn, int record_byte_27);
 
 /* Loads the song `name` (three digits) from seMidiDirectory: its bank into slot 0, then, for a
  * `packed` id up to SE_BGM_ID_MAX, the .mid file, and records the song number (SE_SONG_NONE when
@@ -143,7 +127,7 @@ int x2_seBgmLoad(int packed, const char *name, int bank_address) {
 
     bank_only = packed > SE_BGM_ID_MAX;
     if (!bank_only) {
-        korgEvagFreeSeq(packed);
+        x2_snd_sequence_free(packed);
     }
     result = x2_seBankLoadFile(0, name, x2_seMidiDirectory, bank_address);
     if (name == 0) {
@@ -174,7 +158,7 @@ int x2_seBgmLoad(int packed, const char *name, int bank_address) {
     destination[3] = 'd';
     destination[4] = 0;
     x2_xglCdGetFileData(path, &record);
-    result = korgEvagLoadSmfCdSector(packed, record.lbn, record.unmodeled_27);
+    result = x2_snd_sequence_load_file(packed, path);
     x2_soundCtrl.song = SE_SONG_NONE;
     if ((name[0] & 0xF0) == '0' && (name[1] & 0xF0) == '0' && (name[2] & 0xF0) == '0') {
         x2_soundCtrl.song = (name[0] & 0xF) * 100 + (name[1] & 0xF) * 10 + (name[2] & 0xF);
@@ -187,15 +171,14 @@ void x2_seBgmLoadDefault(int packed, const char *name) {
     x2_seBgmLoad(packed, name, 0);
 }
 
-void korgEvagLoadSmfFromEe(int, int);
-
-/* The memory form of seBgmLoad: selects song `first`, loads its bank from the files `vsf` and `prj`
- * already in memory into slot 0 and, when `second` is set, passes it on with the song. */
-void x2_seBgmLoadMemory(int first, int second, void *vsf, void *prj, int bank_address) {
-    korgEvagFreeSeq(first);
+/* The memory form of seBgmLoad: frees sequence `first`, loads the bank from the files `vsf` and
+ * `prj` already in memory into slot 0 and, when `smf` is set, loads that MIDI file as sequence
+ * `first`. No code of the game calls it. */
+void x2_seBgmLoadMemory(int first, const void *smf, void *vsf, void *prj, int bank_address) {
+    x2_snd_sequence_free(first);
     x2_seBankLoadMemory(0, vsf, prj, bank_address);
-    if (second != 0) {
-        korgEvagLoadSmfFromEe(first, second);
+    if (smf != 0) {
+        x2_snd_sequence_load(first, smf, 0);
     }
 }
 
@@ -204,9 +187,7 @@ typedef struct SeSongLevel {
     unsigned char level;
 } SeSongLevel;
 
-void korgEvagSetFxVolume(int, int);
-
-/* Sets the effect depth (korgEvagSetFxVolume(1, level)) to the level the table gives for the current
+/* Sets the depth of effect unit 1 to the level the table gives for the current
  * song; songs that are not listed keep the level they have. */
 void x2_seBgmSetSongLevel(void) {
     SeSongLevel table[] = {
@@ -219,13 +200,11 @@ void x2_seBgmSetSongLevel(void) {
 
     for (entry = table; entry->song != 0; entry++) {
         if (x2_soundCtrl.song == entry->song) {
-            korgEvagSetFxVolume(1, entry->level);
+            x2_snd_set_effect_volume(1, entry->level);
             break;
         }
     }
 }
-
-void korgEvagStopSeq(int, int);
 
 /* `packed`: the high 16 bits select the mode, the low 16 bits are the id.
  * `name` is the song name for seBgmLoad; a non-null name also starts playback. SE_BGM_START sets the
@@ -251,8 +230,8 @@ void x2_seBgmPlay(int packed, const char *name, int bank_address) {
     switch (mode) {
     case SE_BGM_START_KEEP_VOLUME:
     case SE_BGM_START:
-        korgEvagStopSeq(0, id);
-        korgEvagSetFxVolume(1, 0);
+        x2_snd_sequence_stop(0, id);
+        x2_snd_set_effect_volume(1, 0);
         mode_ref = &mode;
         x2_seBgmLoad(next_id, name, bank_address);
         if (name != 0) {
@@ -314,54 +293,42 @@ void x2_seBgmPlay(int packed, const char *name, int bank_address) {
 #define SE_SONG_WITH_CHANNEL_SETUP 6
 #define SE_SETUP_CHANNEL SE_MSG_CHANNEL(1)
 
-void korgEvagMidiProc(int, int message, int);
-int korgEvagPlaySeq(int, int, int, int);
-/* Returns the reply word of its driver call (lw $2,0x10($sp) at 0x139D7C); not used here. */
-int korgEvagInitChannel(int, int channel);
-
 /* Starts song `id` (loaded as `next_id` by seBgmLoad): resets the 16 channels, gives song
  * SE_SONG_WITH_CHANNEL_SETUP its own setup of MIDI channel 1, then starts playback and returns the driver's reply. */
 int x2_seBgmStart(int id, int next_id) {
     int i;
 
     for (i = 0; i < SE_CHANNEL_COUNT; i++) {
-        korgEvagInitChannel(0, i);
+        x2_snd_channel_reset(0, i);
     }
     if (x2_soundCtrl.song == SE_SONG_WITH_CHANNEL_SETUP) {
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_PITCH_BEND | SE_MSG_DATA2(0x3F), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_MODULATION, 0), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_DATA_ENTRY, 0), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_VOLUME, 0x41), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_PAN, 0x5A), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_REVERB, 0x7F), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_BANK, 0), 0);
-        korgEvagMidiProc(0, SE_SETUP_CHANNEL | SE_MSG_PROGRAM_CHANGE | SE_MSG_DATA1(6), 0);
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_PITCH_BEND | SE_MSG_DATA2(0x3F));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_MODULATION, 0));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_DATA_ENTRY, 0));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_VOLUME, 0x41));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_PAN, 0x5A));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_REVERB, 0x7F));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_CONTROL(SE_CONTROLLER_BANK, 0));
+        x2_snd_midi(0, SE_SETUP_CHANNEL | SE_MSG_PROGRAM_CHANGE | SE_MSG_DATA1(6));
     }
-    return korgEvagPlaySeq(0, next_id, id, 1);
+    return x2_snd_sequence_play(0, next_id, id, 1);
 }
-
-void korgEvagSetFxType(int, int);
-void korgEvagStopAllSeq(void);
 
 void x2_seBgmStop(void) {
-    korgEvagStopAllSeq();
-    korgEvagSetFxType(1, 0);
-    korgEvagSetFxVolume(1, 0);
+    x2_snd_sequence_stop_all();
+    x2_snd_set_effect_type(1, 0);
+    x2_snd_set_effect_volume(1, 0);
 }
 
-void korgEvagPauseSeq(int, int);
-
 void x2_seSetMuted(int player_id, int flag) {
-    korgEvagPauseSeq(player_id, flag);
+    x2_snd_sequence_pause(player_id, flag);
     x2_soundSetMuted(flag);
     if (flag != 0) {
-        korgEvagSetFxVolume(1, 0);
+        x2_snd_set_effect_volume(1, 0);
         return;
     }
     x2_seBgmSetSongLevel();
 }
-
-int korgEvagSetUnitVolume(int unit, int level);
 
 /* Starts the master volume ramp toward level (negative: the default level), scaled by the master
  * volume and clamped to SOUND_LEVEL_MAX; applies the level at once when the ramp returns one. */
@@ -374,7 +341,7 @@ void x2_seVolumeSet(int level, int step) {
     level = level * x2_soundCtrl.master_volume / SOUND_LEVEL_MAX;
     status = x2_seVolumeRampSet(&x2_soundCtrl.master_ramp, level <= SOUND_LEVEL_MAX ? level : SOUND_LEVEL_MAX, step);
     if (status >= 0) {
-        korgEvagSetUnitVolume(0, status);
+        x2_snd_set_unit_volume(0, status);
     }
 }
 
@@ -383,7 +350,7 @@ void x2_seVoiceStartDefault(int voice) {
     x2_seVoiceStart(voice, SE_VOLUME_DEFAULT, SE_PAN_CENTRE);
 }
 
-/* The KORG unit a voice slot plays on: slots 3 and 4 have their own units (SE_GROUP_OF_SLOT_3 and
+/* The driver unit a voice slot plays on: slots 3 and 4 have their own units (SE_GROUP_OF_SLOT_3 and
  * SE_GROUP_OF_SLOT_4), every other slot shares unit SE_GROUP_VOICE. */
 #define SE_VOICE_SLOT_3 3
 #define SE_VOICE_SLOT_4 4
@@ -404,9 +371,8 @@ int x2_seVoiceSlotUnit(int slot) {
     return group;
 }
 
-/* Queues one packed message for a unit. It returns 0, or -1 when the queue is busy or
- * full (move $2,$16 at 0x13A9BC and 0x13A9C4); the callers here do not use the result. */
-int korgEvagMidiProcBatchAdd(int group, int message, int value);
+/* x2_snd_midi_queue queues one packed message for a unit. It returns 0, or -1 when the queue is
+ * full; the callers here do not use the result, as in the original. */
 
 /* Starts `voice` (bits 24..30: slot, bits 0..3: channel, bits 0..6: note) on the
  * slot's unit: bank select (the slot), pan, expression, program 0, note on. A negative
@@ -435,13 +401,13 @@ void x2_seVoiceStart(int voice, int volume, int pan) {
     if (volume > SOUND_LEVEL_MAX) {
         volume = SOUND_LEVEL_MAX;
     }
-    korgEvagMidiProcBatchAdd(group, channel | SE_MSG_CONTROL(SE_CONTROLLER_BANK, slot), 0);
-    korgEvagMidiProcBatchAdd(group,
-                             channel | SE_MSG_DATA2(pan) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_PAN), 0);
-    korgEvagMidiProcBatchAdd(
-        group, channel | SE_MSG_DATA2(volume) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION), 0);
-    korgEvagMidiProcBatchAdd(group, channel | SE_MSG_PROGRAM_CHANGE, 0);
-    korgEvagMidiProcBatchAdd(group, channel | SE_MSG_DATA1(note) | SE_MSG_NOTE_ON | SE_MSG_DATA2(SOUND_LEVEL_MAX), 0);
+    x2_snd_midi_queue(group, channel | SE_MSG_CONTROL(SE_CONTROLLER_BANK, slot));
+    x2_snd_midi_queue(group,
+                      channel | SE_MSG_DATA2(pan) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_PAN));
+    x2_snd_midi_queue(
+        group, channel | SE_MSG_DATA2(volume) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION));
+    x2_snd_midi_queue(group, channel | SE_MSG_PROGRAM_CHANGE);
+    x2_snd_midi_queue(group, channel | SE_MSG_DATA1(note) | SE_MSG_NOTE_ON | SE_MSG_DATA2(SOUND_LEVEL_MAX));
 }
 
 /* Sets pan and volume of a playing `voice` (a negative volume: the default voice level, scaled by
@@ -457,10 +423,10 @@ void x2_seVoiceSetPanVolume(int voice, int volume, int pan) {
     if (volume > SOUND_LEVEL_MAX) {
         volume = SOUND_LEVEL_MAX;
     }
-    korgEvagMidiProcBatchAdd(group,
-                             channel | SE_MSG_DATA2(pan) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_PAN), 0);
-    korgEvagMidiProcBatchAdd(
-        group, channel | SE_MSG_DATA2(volume) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION), 0);
+    x2_snd_midi_queue(group,
+                      channel | SE_MSG_DATA2(pan) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_PAN));
+    x2_snd_midi_queue(
+        group, channel | SE_MSG_DATA2(volume) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION));
 }
 
 /* For `voice` (bits 24..30: slot, bits 0..3: channel, bits 0..6: note), sends an expression
@@ -471,12 +437,12 @@ void x2_seVoiceStop(int voice) {
 
     /* shifted in a second step: the one-step form takes other registers */
     channel = SE_MSG_CHANNEL(channel);
-    korgEvagMidiProcBatchAdd(group, channel | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION), 0);
+    x2_snd_midi_queue(group, channel | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION));
     /* voice is reused for the note; where this statement stands sets the first call's argument order */
     voice = SE_VOICE_NOTE(voice);
-    korgEvagMidiProcBatchAdd(group, channel | SE_MSG_PROGRAM_CHANGE, 0);
+    x2_snd_midi_queue(group, channel | SE_MSG_PROGRAM_CHANGE);
     channel |= SE_MSG_DATA1(voice);
-    korgEvagMidiProcBatchAdd(group, channel | SE_MSG_NOTE_OFF, 0);
+    x2_snd_midi_queue(group, channel | SE_MSG_NOTE_OFF);
 }
 
 /* seBendDisabled: nonzero turns the random pitch bend of seTonePlay off.
@@ -518,16 +484,14 @@ void x2_seTonePlay(int packed) {
     if (volume > SOUND_LEVEL_MAX) {
         volume = SOUND_LEVEL_MAX;
     }
-    korgEvagMidiProcBatchAdd(SE_GROUP_TONE, channel | SE_MSG_DATA2(bend) | SE_MSG_PITCH_BEND, 0);
-    korgEvagMidiProcBatchAdd(SE_GROUP_TONE, channel | SE_MSG_DATA2(packed) | SE_MSG_CONTROL_CHANGE, 0);
-    korgEvagMidiProcBatchAdd(SE_GROUP_TONE,
-                             channel | SE_MSG_DATA2(pan) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_PAN), 0);
-    korgEvagMidiProcBatchAdd(
-        SE_GROUP_TONE, channel | SE_MSG_DATA2(volume) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION),
-        0);
-    korgEvagMidiProcBatchAdd(SE_GROUP_TONE, channel | SE_MSG_PROGRAM_CHANGE, 0);
-    korgEvagMidiProcBatchAdd(SE_GROUP_TONE,
-                             channel | SE_MSG_DATA1(note) | SE_MSG_NOTE_ON | SE_MSG_DATA2(SOUND_LEVEL_MAX), 0);
+    x2_snd_midi_queue(SE_GROUP_TONE, channel | SE_MSG_DATA2(bend) | SE_MSG_PITCH_BEND);
+    x2_snd_midi_queue(SE_GROUP_TONE, channel | SE_MSG_DATA2(packed) | SE_MSG_CONTROL_CHANGE);
+    x2_snd_midi_queue(SE_GROUP_TONE,
+                      channel | SE_MSG_DATA2(pan) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_PAN));
+    x2_snd_midi_queue(SE_GROUP_TONE,
+                      channel | SE_MSG_DATA2(volume) | SE_MSG_CONTROL_CHANGE | SE_MSG_DATA1(SE_CONTROLLER_EXPRESSION));
+    x2_snd_midi_queue(SE_GROUP_TONE, channel | SE_MSG_PROGRAM_CHANGE);
+    x2_snd_midi_queue(SE_GROUP_TONE, channel | SE_MSG_DATA1(note) | SE_MSG_NOTE_ON | SE_MSG_DATA2(SOUND_LEVEL_MAX));
 }
 
 static unsigned short HddActive;

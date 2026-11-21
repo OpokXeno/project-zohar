@@ -4,6 +4,7 @@
 #include "ov01/screen_flash.h"
 #include "ov01/screen_fill.h"
 #include "ov01/gr_gp_init.h"
+#include "x2_draw.h"
 
 /* The running grey screen fill, 0 when none. */
 ScreenTask *x2_screenFillTask;
@@ -30,42 +31,23 @@ void x2_screenFillEnd(void) {
     }
 }
 
-/* GIF tag of the fill: EOP set, two register descriptors (NREG 2), two loops (NLOOP 2). */
-#define GR_GIF_FILL_TAG 0x2003400000008002ULL
-/* Register list of the fill's quads, low nibble first: RGBAQ (1), then XYZ2 (5). */
-#define GR_GIF_REGS_RGBAQ_XYZ2 0x51
-/* Alpha of the fill colour: 0x80, half of the 0..0xFF range. */
+/* Alpha of the fill colour: 0x80, 1.0 on the original's scale. */
 #define GR_FILL_ALPHA 0x80
+/* Depth of the fill, near the front. */
+#define GR_FILL_DEPTH 0x00FFFFFD
 
-/* Draws a fill of the given RGB colour over the screen at alpha GR_FILL_ALPHA (grey in screenFillGray). */
+/* Draws a fill of the given RGB colour over the whole screen at alpha GR_FILL_ALPHA (grey in screenFillGray). The
+ * original drew one sprite without blending from corner to corner of the 512 x 448 picture; here it covers the whole
+ * width of a wider picture too. */
 void x2_grPacketScreenFill(int r, int g, int b) {
     GrPacket packet;
-    int *countPtr;
+    ZrState state;
 
     x2_grGpInit(&packet);
-    grGifOpenRegister(&packet, GR_GIF_REGS_RGBAQ_XYZ2);
-    countPtr = &packet.count;
-    GR_PACKET_QUAD(&packet, (*countPtr)++)->tag.control.bits = GR_GIF_FILL_TAG;
-
-    GR_PACKET_QUAD(&packet, packet.count)->rgba.r = r;
-    GR_PACKET_QUAD(&packet, packet.count)->rgba.g = g;
-    GR_PACKET_QUAD(&packet, packet.count)->rgba.b = b;
-    GR_PACKET_QUAD(&packet, (*countPtr)++)->rgba.a = GR_FILL_ALPHA;
-
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.x = 0x7000;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.y = 0x7200;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.z = 0x00fffffd;
-    GR_PACKET_QUAD(&packet, (*countPtr)++)->xyz.flags = 0;
-
-    GR_PACKET_QUAD(&packet, packet.count)->rgba.r = r;
-    GR_PACKET_QUAD(&packet, packet.count)->rgba.g = g;
-    GR_PACKET_QUAD(&packet, packet.count)->rgba.b = b;
-    GR_PACKET_QUAD(&packet, (*countPtr)++)->rgba.a = GR_FILL_ALPHA;
-
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.x = 0x9000;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.y = 0x8e00;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.z = 0x00fffffd;
-    GR_PACKET_QUAD(&packet, (*countPtr)++)->xyz.flags = 0;
-
+    state = packet.state;
+    state.anchor = ZR_ANCHOR_FILL;
+    x2_draw_fill(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, GR_FILL_DEPTH,
+                 (uint32_t)(r & 0xFF) | (uint32_t)(g & 0xFF) << 8 | (uint32_t)(b & 0xFF) << 16 |
+                     (uint32_t)GR_FILL_ALPHA << 24);
     x2_grPacketSend(&packet);
 }

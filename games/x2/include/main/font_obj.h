@@ -81,9 +81,12 @@ struct FontCursorEntry {
     struct FontObject sub_object;
 };
 
-/* Functions of src/main/font_obj.c that other files call. fontObjSetPosition, fontObjSetSize, fontObjSetText and
- * fontObjSubStartOpen are declared by text_box.c alone: its wrappers return their v0, which a void prototype refuses.
- */
+/* Functions of src/main/font_obj.c that other files call. */
+
+void x2_fontObjSetPosition(struct FontObject *obj, int x, int y);
+void x2_fontObjSetSize(struct FontObject *obj, int x, int y);
+void x2_fontObjSetText(FontTextBlock *block, unsigned char *text);
+void x2_fontObjSubStartOpen(FontTextBlock *block);
 
 void x2_fontTrackSetPoint(struct FontTrack *track, int x, int y);
 void x2_fontTrackSetBoth(struct FontTrack *track, int x, int y);
@@ -117,7 +120,7 @@ void x2_fontObjSetDrawBits(struct FontObject *obj, int draw_bits);
 struct FontTrack *x2_fontObjGetOriginTrack(struct FontObject *object);
 struct FontTrack *x2_fontObjGetSizeTrack(struct FontObject *object);
 void x2_fontObjInitBlock(FontTextBlock *block);
-int x2_fontObjDrawText(FontTextBlock *block);
+void x2_fontObjDrawText(FontTextBlock *block);
 void x2_fontObjSubStartClose(FontTextBlock *block);
 void x2_fontObjSubAdvanceTracks(FontTextBlock *block);
 void x2_cursorBufferInitEntry(struct FontCursorEntry *entry);

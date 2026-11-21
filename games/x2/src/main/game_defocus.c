@@ -3,25 +3,18 @@
 #include "main/xgl_2.h"
 #include "main/xgl_task.h"
 #include "main/game_defocus.h"
-#include "main/xgl_packet.h"
 #include "main/xgl_render.h"
 #include "main/gr_screen.h"
+#include "main/gs_queue.h"
+#include "x2_draw.h"
+#include "x2_frame.h"
 
 typedef struct XglPacket XglPacket;
 
-/* EE scratchpad RAM. */
-#define SCRATCHPAD_BASE 0x70000000
-
 #define NULL ((void *)0)
-#define DEFOCUS_SCRATCH ((DefocusSolidPacket *)SCRATCHPAD_BASE)
-/* VIF DIRECTHL code word with its quadword count (the low 16 bits). */
-#define VIF_DIRECTHL(qwc) (0x51000000 | (qwc))
-/* Low word of the packets' GIF tag: NLOOP 1 with EOP. */
-#define DEFOCUS_PACKET_GIF_TAG 0x8001
-#define DEFOCUS_SOLID_GS_MODE 0x30234000
-#define DEFOCUS_SOLID_GS_REGISTERS 0x551
-/* GS XY offsets (12.4 fixed point) of the 512x448 screen: the left / top edge
- * biased half a pixel, and the right / bottom edge one width / height later. */
+/* XY coordinates are 12.4 fixed point in the original's drawing space, whose 512x448 screen starts at
+ * (0x700, 0x720): the left / top edge biased by half a pixel, and the right / bottom edge one width / height
+ * later. */
 #define DEFOCUS_SCREEN_X_BIAS 28664
 #define DEFOCUS_SCREEN_Y_BIAS 29175
 #define DEFOCUS_SCREEN_WIDTH_FIXED 8192
@@ -33,21 +26,10 @@ typedef struct XglPacket XglPacket;
 /* DEFOCUS_COLOR_NEUTRAL's RGB with alpha 0x40 (half). */
 #define DEFOCUS_COLOR_HALF_ALPHA 0x40808080
 #define DEFOCUS_LAYER_PARAMETERS 16
-#define DEFOCUS_HEAD_WORDS 16
-#define DEFOCUS_SOLID_WORDS 20
-#define DEFOCUS_TYPE05_PACKET ((DefocusTexturedPacket *)SCRATCHPAD_BASE)
-#define DEFOCUS_WAVE_HEADER ((DefocusWaveHeader *)SCRATCHPAD_BASE)
-#define DEFOCUS_WAVE_TABLE ((DefocusWaveTable *)SCRATCHPAD_BASE)
-#define DEFOCUS_WAVE_SPRITE ((DefocusWaveSprite *)(SCRATCHPAD_BASE + 0x80))
-#define DEFOCUS_RADIAL_VERTICES ((DefocusRadialVertex *)SCRATCHPAD_BASE)
-#define DEFOCUS_STAR_HEADER ((DefocusStarHeader *)(SCRATCHPAD_BASE + 0x318))
-#define DEFOCUS_STAR_STRIP ((DefocusStarVertex *)(SCRATCHPAD_BASE + 0x338))
-#define DEFOCUS_STAR_WORD(index) (((int *)(SCRATCHPAD_BASE + 0x318))[index])
-/* The scratchpad as raw words, for the packets whose layout is not modelled. */
-#define DEFOCUS_SCRATCH_WORD(index) (((int *)SCRATCHPAD_BASE)[index])
-#define DEFOCUS_RING_TABLE ((DefocusRingTable *)SCRATCHPAD_BASE)
+/* The vertex flag that keeps a strip vertex from drawing (the ADC bit of XYZ2). */
+#define DEFOCUS_VERTEX_NO_KICK 0x8000
 
-/* Partial view of one GameDefocusParam entry: 16 entries, stride 0x44.
+/* Partial view of one GameDefocusParam entry: 16 entries.
  * The first three bytes are used by the recovered state handlers and the
  * following sixteen words hold the settings copied by GameDefocusSet. */
 typedef struct {
@@ -58,189 +40,25 @@ typedef struct {
     int parameters[DEFOCUS_LAYER_PARAMETERS];
 } DefocusLayer;
 
-/* The word layout shared by the scratchpad packets below: a VIF DIRECTHL word, then the GIF tag
- * (gif_tag and gs_mode are the two words of its first doubleword: NLOOP/EOP, then PRE/PRIM/NREG;
- * gs_registers is the low word of REGS) and the packed GS register quadwords. Each XYZ2 vertex is
- * x, y, z and a word holding the ADC (no drawing kick) bit. */
-typedef struct {
-    u32 header[3];
-    u32 vif_direct;
-    u32 gif_tag;
-    u32 gs_mode;
-    u32 gs_registers;
-    u32 header_padding;
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-    u32 left;
-    u32 top;
-    u32 z;
-    u32 adc;
-    u32 right;
-    u32 bottom;
-    u32 second_z;
-    u32 second_adc;
-} DefocusSolidPacket;
-
-/* Partial model of the fixed packet template; unknown words stay explicit. */
-typedef struct DefocusSolidPacketHeader {
-    u8 unmodeled_00[0x0c];
-    u32 packet_tag_0c;
-    u32 vu_memory_address_10;
-    u32 packet_header_14;
-    u32 packet_header_18;
-    u32 unmodeled_1c;
-    u32 packet_header_20;
-    u32 unmodeled_24;
-    u32 packet_header_28;
-    u32 unmodeled_2c;
-    u32 packet_header_30;
-    u32 unmodeled_34;
-    u32 packet_header_38;
-    u32 unmodeled_3c;
-} DefocusSolidPacketHeader;
-
-typedef struct {
-    u8 unmodeled_00[0x50];
-    u64 texture;
-    u8 unmodeled_58[8];
-} DefocusTexturedHeader;
-
-typedef struct {
-    u32 header[3];
-    u32 vif_direct;
-    u32 gif_tag;
-    u32 gs_mode;
-    u32 gs_registers;
-    u32 header_padding;
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-    u32 first_u;
-    u32 first_v;
-    u32 unmodeled_38[2];
-    int left;
-    int top;
-    u32 z;
-    u32 adc;
-    u32 second_u;
-    u32 second_v;
-    u32 unmodeled_58[2];
-    int right;
-    int bottom;
-    u32 second_z;
-    u32 second_adc;
-} DefocusTexturedPacket;
-
-typedef struct {
-    u64 unmodeled_00[12];
-    u64 framebuffer;
-    u64 frame_register;
-    u64 texture;
-    u64 unmodeled_78[15];
-} DefocusCopyPacket;
-
-typedef struct {
-    u64 unmodeled_00[6];
-    u64 source_frame;
-    u64 frame_register;
-    u64 color[2];
-    u64 top_left;
-    int first_z;
-    u32 first_adc;
-    u64 bottom_right;
-    int second_z;
-    u32 second_adc;
-    u64 unmodeled_70[2];
-    u64 destination_frame;
-    u64 destination_register;
-} DefocusTintPacket;
-
-typedef struct {
-    u32 unmodeled_00[20];
-    u64 texture;
-    u64 unmodeled_58;
-    u64 texture_dimensions;
-    u64 unmodeled_68;
-} DefocusType05Header;
-
-typedef struct {
-    u8 unmodeled_00[0x20];
-    u64 texture;
-    u8 unmodeled_28[0x48];
-} DefocusCopyTemplate;
-
-typedef struct {
-    u32 header[3];
-    u32 vif_direct;
-    u32 gif_tag;
-    u32 gs_mode;
-    u32 gs_registers;
-    u32 header_padding;
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-    u32 sprite_tag_low;
-    u32 sprite_tag_high;
-    u32 sprite_registers;
-    u32 sprite_padding;
-} DefocusWaveHeader;
-
+/* The displacement of the wave grid of type 11, per column and per row. */
 typedef struct {
     int x[17];
     int y[17];
 } DefocusWaveTable;
 
 typedef struct {
-    u32 first_u;
-    u32 first_v;
-    u32 unmodeled_08[2];
-    int left;
-    int top;
-    u32 z;
-    u32 adc;
-    u32 second_u;
-    u32 second_v;
-    u32 unmodeled_28[2];
-    int right;
-    int bottom;
-    u32 second_z;
-    u32 second_adc;
-} DefocusWaveSprite;
-
-typedef struct {
-    int u;
-    int v;
-    u32 unmodeled_08[2];
-    int x;
-    int y;
-    u32 z;
-    u32 adc;
-} DefocusRadialVertex;
-
-typedef struct {
-    u32 header[3];
-    u32 vif_direct;
-    u32 gif_tag;
-    u32 gs_mode;
-    u32 gs_registers;
-    u32 header_padding;
-} DefocusStarHeader;
-
-typedef struct {
     int x;
     int y;
 } DefocusRingPoint;
 
+/* The three circles of a star of type 08 (12.4 offsets from its centre). */
 typedef struct {
     DefocusRingPoint inner[33];
     DefocusRingPoint middle[33];
     DefocusRingPoint outer[33];
 } DefocusRingTable;
 
+/* One vertex of a star ring strip of type 08. */
 typedef struct {
     int red;
     int green;
@@ -253,7 +71,6 @@ typedef struct {
 } DefocusStarVertex;
 
 extern DefocusLayer x2_GameDefocusParam[DEFOCUS_LAYER_COUNT];
-extern void (*DefocusMainTypeTable[11])(DefocusLayer *layer, XglPacket *packet);
 void x2_DefocusMain(XglPacket *packet);
 static void DefocusMainType09Final(DefocusLayer *layer);
 void x2_DefocusMainType01(DefocusLayer *layer, XglPacket *packet);
@@ -266,80 +83,504 @@ void x2_DefocusMainType03(DefocusLayer *layer, XglPacket *packet);
 void x2_DefocusMainType05(DefocusLayer *layer, XglPacket *packet);
 void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet);
 void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet);
-extern DefocusSolidPacketHeader x2_Head_6_002BC5C0;
-extern DefocusCopyPacket x2_TestPrim_1;
-extern DefocusTintPacket x2_TestPrim_2;
-extern u64 x2_TestPrim_3[6];
-extern DefocusTexturedHeader x2_Head_0;
-extern DefocusTexturedHeader x2_Head_4_002BC4F0;
-extern DefocusType05Header x2_Head_5;
-extern DefocusCopyTemplate x2_Copy_10;
-extern DefocusTexturedHeader x2_Head_11;
-extern u64 Head_13[10];
-extern u64 Tail_15[8];
-extern DefocusTexturedHeader x2_Head_12;
-extern DefocusTexturedHeader x2_Head_7;
-extern DefocusSolidPacketHeader x2_Head_8;
 extern u8 x2_rate_9[48];
 
-static u64 GetTex0(int type, int tex_cc) {
-    switch (type) {
-    case 0:
-        return ((u64)0x24020000 | (u64)(x2_sRender.display_buffer_base << 5) | ((u64)0x9000 << 18) |
-                ((u64)(u32)tex_cc << 34));
-    case 1:
-        return ((u64)0x24020000 | (u64)(x2_sRender.draw_buffer_base << 5) | ((u64)0x9000 << 18) |
-                ((u64)(u32)tex_cc << 34));
-    case 2:
-        return ((u64)0x24020000 | (u64)(x2_sRender.vram.work_buffer_base << 5) | ((u64)0x9000 << 18) |
-                ((u64)(u32)tex_cc << 34));
-    default: return 0;
+/*
+ * The drawing of the screen effects. The original added its draws to the frame packet (the final packet pass of the
+ * renderer, callback slot 6). Common to all: positions are in sixteenths of a pixel of the drawing space described at
+ * DEFOCUS_SCREEN_X_BIAS, z is the 24-bit depth (larger is nearer), texture coordinates are in sixteenths of a texel,
+ * and a page is one of the picture's pages of 512 x 448: the page the frame is drawn into (the render state's display
+ * page), the other picture buffer (the frame before) and the work page. A page read as a texture is a capture
+ * (gs_queue.c's x2_gsPage functions), modulated by the vertex colour (0x80 is 1); tcc 1 takes the texel alpha, 0 the
+ * vertex alpha. Every draw leaves depth unwritten, as the original masked depth writes for the whole pass, and covers
+ * the whole of a wider picture (ZR_ANCHOR_FILL), as the captures do.
+ */
+
+/* The vertices of the radial strip of type 07: 32 sectors of eight pairs and the centre. */
+#define DEFOCUS_RADIAL_VERTICES (32 * 17)
+/* Triangles gathered before they are drawn. */
+#define DEFOCUS_BATCH_VERTICES 384
+/* Rectangles of the mosaic drawn at once. */
+#define DEFOCUS_MOSAIC_RECTS 1024
+
+/* The state of the draws that follow, as the last state emit set it. */
+static struct {
+    int page;          /* the texture page (X2_GS_PAGE_), -1 for none */
+    int textureAlpha;  /* tcc */
+    int linear;        /* bilinear sampling */
+    int blend;         /* ZR_BLEND_ */
+    int fixedAlpha;
+    int alphaTest;     /* ZR_ATEST_ */
+    int alphaFail;     /* ZR_AFAIL_ */
+    int mosaic;        /* type 05: texel positions masked */
+    int uMask, vMask;
+    u32 color;         /* the colour of the vertices of a strip or a wave grid */
+    int expected;      /* vertices of the radial strip still to come */
+    Zr2dVertex window[3];
+    int entered;
+    Zr2dVertex out[DEFOCUS_BATCH_VERTICES];
+    int outCount;
+} defocusDraw;
+
+/* Whether a type 09 layer asked this frame for the picture to be written back into the work page. */
+static int defocusFlipWriteBack;
+
+static u32 defocus_rgba(int red, int green, int blue, int alpha) {
+    return (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24);
+}
+
+/* A state from the original's values: the texture page of the state (read now: page 0 is captured as it is at this
+ * point), the blend, the tests with the depth test "greater", depth not written. Returns 0 when the draw cannot be
+ * made. The frame's page is made the target. */
+static int defocus_state(ZrState *state, int textured) {
+    int slot = -1;
+
+    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME)) {
+        return 0;
+    }
+    if (textured) {
+        if (defocusDraw.page < 0) {
+            return 0;
+        }
+        slot = x2_gsPageTexture(defocusDraw.page);
+        if (slot < 0) {
+            return 0;
+        }
+    }
+    x2_gsPageState(state, slot, defocusDraw.textureAlpha, defocusDraw.linear);
+    state->blend = (uint8_t)defocusDraw.blend;
+    state->fixed_alpha = (uint8_t)defocusDraw.fixedAlpha;
+    state->alpha_test = (uint8_t)defocusDraw.alphaTest;
+    state->alpha_ref = 0;
+    state->alpha_fail = (uint8_t)defocusDraw.alphaFail;
+    state->depth_test = ZR_DEPTH_GREATER;
+    state->depth_write = 0;
+    return 1;
+}
+
+static void defocus_state_values(int page, int tcc, int linear, int blend, int fixedAlpha, int alphaTest,
+                                 int alphaFail) {
+    defocusDraw.page = page;
+    defocusDraw.textureAlpha = tcc;
+    defocusDraw.linear = linear;
+    defocusDraw.blend = blend;
+    defocusDraw.fixedAlpha = fixedAlpha;
+    defocusDraw.alphaTest = alphaTest;
+    defocusDraw.alphaFail = alphaFail;
+    defocusDraw.mosaic = 0;
+}
+
+/* A vertex of the drawing space (sixteenths, origin added) with a texture place in sixteenths of a texel. */
+static void defocus_vertex(Zr2dVertex *vertex, int x, int y, u32 z, u32 rgba, int u, int v) {
+    x2_gsPageVertex(vertex, X2_DRAW_X(x), X2_DRAW_Y(y), z, rgba, u, v);
+}
+
+/* Draws the triangles gathered. */
+static void defocus_flush(int textured) {
+    ZrFrame *frame = x2_frame_current();
+    ZrState state;
+
+    if (frame != NULL && defocusDraw.outCount > 0 && defocus_state(&state, textured)) {
+        zr_2d_set_state(frame, &state);
+        zr_2d_triangles(frame, defocusDraw.out, defocusDraw.outCount);
+    }
+    defocusDraw.outCount = 0;
+}
+
+/* One vertex of a triangle strip; a vertex with the no-kick flag only enters the strip. */
+static void defocus_strip_vertex(const Zr2dVertex *vertex, u32 adc, int textured) {
+    if (!(adc & DEFOCUS_VERTEX_NO_KICK) && defocusDraw.entered >= 2) {
+        if (defocusDraw.outCount + 3 > DEFOCUS_BATCH_VERTICES) {
+            defocus_flush(textured);
+        }
+        defocusDraw.out[defocusDraw.outCount++] = defocusDraw.window[1];
+        defocusDraw.out[defocusDraw.outCount++] = defocusDraw.window[2];
+        defocusDraw.out[defocusDraw.outCount++] = *vertex;
+    }
+    defocusDraw.window[1] = defocusDraw.window[2];
+    defocusDraw.window[2] = *vertex;
+    defocusDraw.entered++;
+}
+
+/* The pass begins: the depth buffer's writes were masked for all layers, which every state here does itself. */
+static void defocus_emit_frame_begin(void) {
+    defocusFlipWriteBack = 0;
+}
+
+/* The pass ends: the frame is the target again and the picture is kept for the layers of the next frame that read
+ * the frame before; while a type 09 layer runs, the picture is also written back into the work page, as the
+ * original's display wrote the picture it showed. */
+static void defocus_emit_frame_end(void) {
+    x2_gsPageKeepLast();
+    if (defocusFlipWriteBack) {
+        x2_gsPageCopy(X2_GS_PAGE_FRAME, X2_GS_PAGE_WORK);
+        x2_gsPageDone();
     }
 }
 
+/* The texture page GetTex0 selected: 0 the frame's page, 1 the other picture buffer, 2 the work buffer; -1 for an
+ * unknown type (the original then sent a texture of 0, which this port does not draw). */
+static int DefocusTexturePage(int type) {
+    switch (type) {
+    case 0: return x2_sRender.display_buffer_base;
+    case 1: return x2_sRender.draw_buffer_base;
+    case 2: return x2_sRender.vram.work_buffer_base;
+    default: return -1;
+    }
+}
+
+/* State of types 01, 07 and 11: bilinear sampling, no alpha test, the depth test "greater", the blend
+ * (Cs - Cd) * As + Cd, the texture page with tcc. */
+static void defocus_emit_blend_texture_state(int texturePage, int tcc) {
+    defocus_state_values(texturePage < 0 ? -1 : x2_gsPageOfBase((unsigned int)texturePage), tcc, 1, ZR_BLEND_NORMAL,
+                         0x80, ZR_ATEST_ALWAYS, ZR_AFAIL_KEEP);
+}
+
+/* State of types 03 and 10: as defocus_emit_blend_texture_state with the alpha test "greater than 0" (failing texels
+ * are not drawn); type 03 blends half and half, (Cs - Cd) * 0x40 + Cd, type 10 (halfBlend 0) by the alpha. */
+static void defocus_emit_alpha_test_texture_state(int texturePage, int tcc, int halfBlend) {
+    defocus_state_values(texturePage < 0 ? -1 : x2_gsPageOfBase((unsigned int)texturePage), tcc, 1,
+                         halfBlend ? ZR_BLEND_FIXED : ZR_BLEND_NORMAL, halfBlend ? 0x40 : 0x80, ZR_ATEST_GREATER,
+                         ZR_AFAIL_KEEP);
+}
+
+/* State of type 05 (mosaic): nearest sampling, the alpha test that never passes and writes the colour only (no
+ * depth), the depth test "greater", the blend (Cs - Cd) * As + Cd, the texture page with the vertex alpha, and the
+ * texel positions masked by uMask and vMask (the original's region repeat with fixed parts 0). */
+static void defocus_emit_mosaic_state(int texturePage, int uMask, int vMask) {
+    defocus_state_values(texturePage < 0 ? -1 : x2_gsPageOfBase((unsigned int)texturePage), 0, 0, ZR_BLEND_NORMAL, 0x80,
+                         ZR_ATEST_NEVER, ZR_AFAIL_COLOR_ONLY);
+    defocusDraw.mosaic = 1;
+    defocusDraw.uMask = uMask & 0x3FF;
+    defocusDraw.vMask = vMask & 0x3FF;
+}
+
+/* The runs of one axis of the mosaic: pixels that show one texel, or a span whose pixels show the texels one after
+ * another (the parts the mask leaves whole). */
+typedef struct DefocusMosaicRun {
+    int start;
+    int length;
+    int source;
+    int linear;
+} DefocusMosaicRun;
+
+static int defocus_mosaic_runs(int first, int count, int mask, DefocusMosaicRun *runs) {
+    int used = 0;
+    int position;
+
+    for (position = first; position < first + count; position++) {
+        int source = position & mask;
+        DefocusMosaicRun *last = used > 0 ? &runs[used - 1] : NULL;
+
+        if (last != NULL && !last->linear && last->source == source) {
+            last->length++;
+        } else if (last != NULL && last->length == 1 && source == last->source + 1) {
+            last->linear = 1;
+            last->length++;
+        } else if (last != NULL && last->linear && source == last->source + last->length) {
+            last->length++;
+        } else {
+            runs[used].start = position;
+            runs[used].length = 1;
+            runs[used].source = source;
+            runs[used].linear = 0;
+            used++;
+        }
+    }
+    return used;
+}
+
+/*
+ * The mosaic sprite: the picture over the rectangle from (u0, v0) to (u1, v1) (pixels and texels alike) drawn back
+ * with each texel position masked, so that blocks of pixels repeat the texel at their corner. The original's region
+ * repeat did the masking; here the pixels that share a texel are found per row and per column and each block is
+ * drawn as a rectangle of that one texel (a part the mask leaves whole as one rectangle).
+ */
+static void defocus_mosaic_sprite(u32 rgba, int u0, int v0, int u1, int v1, u32 z) {
+    static DefocusMosaicRun columns[DEFOCUS_SCREEN_WIDTH_FIXED / 16 + 1];
+    static DefocusMosaicRun rows[DEFOCUS_SCREEN_HEIGHT_FIXED / 16 + 1];
+    static ZrFxRect rects[DEFOCUS_MOSAIC_RECTS];
+    ZrFrame *frame = x2_frame_current();
+    ZrState state;
+    int x = u0 >> 4;
+    int y = v0 >> 4;
+    int width = (u1 >> 4) - x;
+    int height = (v1 >> 4) - y;
+    int columnCount;
+    int rowCount;
+    int column;
+    int row;
+    int count = 0;
+
+    if (frame == NULL) {
+        return;
+    }
+    if (x < 0) {
+        width += x;
+        x = 0;
+    }
+    if (y < 0) {
+        height += y;
+        y = 0;
+    }
+    if (x + width > DEFOCUS_SCREEN_WIDTH_FIXED / 16) {
+        width = DEFOCUS_SCREEN_WIDTH_FIXED / 16 - x;
+    }
+    if (y + height > DEFOCUS_SCREEN_HEIGHT_FIXED / 16) {
+        height = DEFOCUS_SCREEN_HEIGHT_FIXED / 16 - y;
+    }
+    if (width <= 0 || height <= 0 || !defocus_state(&state, 1)) {
+        return;
+    }
+    columnCount = defocus_mosaic_runs(x, width, defocusDraw.uMask, columns);
+    rowCount = defocus_mosaic_runs(y, height, defocusDraw.vMask, rows);
+    for (row = 0; row < rowCount; row++) {
+        for (column = 0; column < columnCount; column++) {
+            const DefocusMosaicRun *across = &columns[column];
+            const DefocusMosaicRun *down = &rows[row];
+            ZrFxRect *rect = &rects[count++];
+
+            /* The pixel centre bias of the original's positions: half a pixel left and up. */
+            rect->x0 = (across->start << 4) - 8;
+            rect->x1 = ((across->start + across->length) << 4) - 8;
+            rect->y0 = (down->start << 4) - 9;
+            rect->y1 = ((down->start + down->length) << 4) - 9;
+            if (across->linear) {
+                rect->u0 = (float)across->source / (float)(DEFOCUS_SCREEN_WIDTH_FIXED / 16);
+                rect->u1 = (float)(across->source + across->length) / (float)(DEFOCUS_SCREEN_WIDTH_FIXED / 16);
+            } else {
+                rect->u0 = rect->u1 = ((float)across->source + 0.5f) / (float)(DEFOCUS_SCREEN_WIDTH_FIXED / 16);
+            }
+            if (down->linear) {
+                rect->v0 = (float)down->source / (float)(DEFOCUS_SCREEN_HEIGHT_FIXED / 16);
+                rect->v1 = (float)(down->source + down->length) / (float)(DEFOCUS_SCREEN_HEIGHT_FIXED / 16);
+            } else {
+                rect->v0 = rect->v1 = ((float)down->source + 0.5f) / (float)(DEFOCUS_SCREEN_HEIGHT_FIXED / 16);
+            }
+            rect->rgba = rgba;
+            rect->z = z & 0xFFFFFFu;
+            if (count == DEFOCUS_MOSAIC_RECTS) {
+                zr_fx_draw_capture_rects(frame, state.texture.slot, &state, rects, count);
+                count = 0;
+            }
+        }
+    }
+    if (count > 0) {
+        zr_fx_draw_capture_rects(frame, state.texture.slot, &state, rects, count);
+    }
+}
+
+/* One textured sprite in the state set last, with the colour (red, green, blue, alpha), from (x0, y0) at the texel
+ * (u0, v0) to (x1, y1) at (u1, v1); a sprite takes the depth of its second corner. A page read as a texture is taken
+ * as it is now, so each sprite over the frame's own page reads what the sprite before it left. */
+static void defocus_emit_textured_sprite(int red, int green, int blue, int alpha, int u0, int v0, int x0, int y0,
+                                         u32 z0, int u1, int v1, int x1, int y1, u32 z1) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+    u32 rgba = defocus_rgba(red, green, blue, alpha);
+
+    (void)z0;
+    if (frame == NULL) {
+        return;
+    }
+    if (defocusDraw.mosaic) {
+        defocus_mosaic_sprite(rgba, u0, v0, u1, v1, z1);
+        return;
+    }
+    if (!defocus_state(&state, 1)) {
+        return;
+    }
+    zr_2d_set_state(frame, &state);
+    defocus_vertex(&corners[0], x0, y0, z1, rgba, u0, v0);
+    defocus_vertex(&corners[1], x1, y1, z1, rgba, u1, v1);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Type 02, the copy of the frame into the work page: the frame's colours with alpha 0x80 (the original copied with
+ * the top alpha bit forced on, which the type 03 layers' alpha test reads), over the whole screen at the depth
+ * 0xFFFFFF with the depth test "greater" and no blend. The work page stays the target for the depth mask. */
+static void defocus_emit_type02_copy(int displayPage, int workPage) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+    int slot;
+
+    if (frame == NULL) {
+        return;
+    }
+    slot = x2_gsPageTexture(x2_gsPageOfBase((unsigned int)displayPage));
+    if (slot < 0 || !x2_gsPageTarget(x2_gsPageOfBase((unsigned int)workPage))) {
+        return;
+    }
+    x2_gsPageState(&state, slot, 0, 0);
+    state.depth_test = ZR_DEPTH_GREATER;
+    zr_2d_set_state(frame, &state);
+    defocus_vertex(&corners[0], 0x6FF8, 0x71F7, 0xFFFFFFu, 0x80808080u, 0, 0);
+    defocus_vertex(&corners[1], 0x8FF8, 0x8DF7, 0xFFFFFFu, 0x80808080u, DEFOCUS_SCREEN_WIDTH_FIXED,
+                   DEFOCUS_SCREEN_HEIGHT_FIXED);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Type 02 with a depth: a black sprite of alpha 0 over the copy in the work page with the depth test "greater" at
+ * that depth, so that the pixels behind it are left out by the type 03 layers; then the frame is the target again. */
+static void defocus_emit_type02_depth_mask(int workPage, int displayPage, u32 depth) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+
+    (void)displayPage;
+    if (frame != NULL && x2_gsPageTarget(x2_gsPageOfBase((unsigned int)workPage))) {
+        x2_gsPageState(&state, -1, 0, 0);
+        state.depth_test = ZR_DEPTH_GREATER;
+        zr_2d_set_state(frame, &state);
+        defocus_vertex(&corners[0], 0x6FF8, 0x71F7, depth, 0, 0, 0);
+        defocus_vertex(&corners[1], 0x8FF8, 0x8DF7, depth, 0, 0, 0);
+        zr_2d_sprite(frame, corners);
+    }
+    x2_gsPageTarget(X2_GS_PAGE_FRAME);
+}
+
+/* Type 02 without a depth: the frame is the target again. */
+static void defocus_emit_type02_frame_restore(int displayPage) {
+    x2_gsPageTarget(x2_gsPageOfBase((unsigned int)displayPage));
+}
+
+/* State of type 06: no texture, the alpha test that never passes and writes the colour only, the depth test
+ * "greater", the blend (Cs - Cd) * As without the destination added. */
+static void defocus_emit_type06_state(void) {
+    defocus_state_values(-1, 0, 0, ZR_BLEND_DIFFERENCE, 0x80, ZR_ATEST_NEVER, ZR_AFAIL_COLOR_ONLY);
+}
+
+/* One untextured sprite with the colour (red, green, blue, alpha) from (x0, y0) to (x1, y1) at depth z. */
+static void defocus_emit_solid_sprite(int red, int green, int blue, int alpha, u32 x0, u32 y0, u32 x1, u32 y1,
+                                      u32 z) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+    u32 rgba = defocus_rgba(red, green, blue, alpha);
+
+    if (frame == NULL || !defocus_state(&state, 0)) {
+        return;
+    }
+    zr_2d_set_state(frame, &state);
+    defocus_vertex(&corners[0], (int)x0, (int)y0, z, rgba, 0, 0);
+    defocus_vertex(&corners[1], (int)x1, (int)y1, z, rgba, 0, 0);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Start of the radial strip of type 07: a textured triangle strip of DEFOCUS_RADIAL_VERTICES vertices in the colour
+ * (red, green, blue, alpha), in the state set before. */
+static void defocus_emit_radial_begin(int red, int green, int blue, int alpha) {
+    defocusDraw.color = defocus_rgba(red, green, blue, alpha);
+    defocusDraw.entered = 0;
+    defocusDraw.outCount = 0;
+    defocusDraw.expected = DEFOCUS_RADIAL_VERTICES;
+}
+
+/* One vertex of the radial strip at (x, y) with the texel (u, v); with the no-kick flag it only enters the strip.
+ * The strip is drawn when its last vertex has come. */
+static void defocus_emit_uv_vertex(int u, int v, int x, int y, int z, u32 adc) {
+    Zr2dVertex vertex;
+
+    defocus_vertex(&vertex, x, y, (u32)z, defocusDraw.color, u, v);
+    defocus_strip_vertex(&vertex, adc, 1);
+    if (defocusDraw.expected > 0 && --defocusDraw.expected == 0) {
+        defocus_flush(1);
+    }
+}
+
+/* State of type 08: no texture, the alpha test that never passes and writes the colour only, the depth test
+ * "greater", the blend (Cs - Cd) * As + Cd. */
+static void defocus_emit_type08_state(void) {
+    defocus_state_values(-1, 0, 0, ZR_BLEND_NORMAL, 0x80, ZR_ATEST_NEVER, ZR_AFAIL_COLOR_ONLY);
+}
+
+/* One spark of type 08: a Gouraud shaded triangle fan, white with alpha 64 at the centre and alpha 0 at the points
+ * 0 to 4, all at depth z. */
+static void defocus_emit_spark_fan(int centerX, int centerY, const int pointsX[5], const int pointsY[5], int z) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex fan[6];
+    ZrState state;
+    int i;
+
+    if (frame == NULL || !defocus_state(&state, 0)) {
+        return;
+    }
+    defocus_vertex(&fan[0], centerX, centerY, (u32)z, defocus_rgba(255, 255, 255, 64), 0, 0);
+    for (i = 0; i < 5; i++) {
+        defocus_vertex(&fan[i + 1], pointsX[i], pointsY[i], (u32)z, defocus_rgba(255, 255, 255, 0), 0, 0);
+    }
+    zr_2d_set_state(frame, &state);
+    zr_2d_fan(frame, fan, 6);
+}
+
+/* One star of type 08: a Gouraud shaded triangle strip of the given vertices, each with its own colour; a vertex with
+ * the no-kick flag only enters the strip. */
+static void defocus_emit_star_strip(const DefocusStarVertex *vertices, int count) {
+    Zr2dVertex vertex;
+    int i;
+
+    defocusDraw.entered = 0;
+    defocusDraw.outCount = 0;
+    for (i = 0; i < count; i++) {
+        defocus_vertex(&vertex, vertices[i].x, vertices[i].y, (u32)vertices[i].z,
+                       defocus_rgba(vertices[i].red, vertices[i].green, vertices[i].blue, vertices[i].alpha), 0, 0);
+        defocus_strip_vertex(&vertex, (u32)vertices[i].adc, 0);
+    }
+    defocus_flush(0);
+}
+
+/* Type 10, the first frame: the frame copied into the work page. */
+static void defocus_emit_type10_copy(int displayPage, int workPage) {
+    x2_gsPageCopy(x2_gsPageOfBase((unsigned int)displayPage), x2_gsPageOfBase((unsigned int)workPage));
+    x2_gsPageDone();
+}
+
+/* Start of the wave grid of type 11: textured sprites in the colour (red, green, blue, alpha), in the state set
+ * before. */
+static void defocus_emit_wave_begin(int red, int green, int blue, int alpha) {
+    defocusDraw.color = defocus_rgba(red, green, blue, alpha);
+}
+
+/* One sprite of the wave grid from (x0, y0) at the texel (u0, v0) to (x1, y1) at (u1, v1), at depth z. */
+static void defocus_emit_wave_sprite(int u0, int v0, int x0, int y0, int u1, int v1, int x1, int y1, int z) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+
+    if (frame == NULL || !defocus_state(&state, 1)) {
+        return;
+    }
+    zr_2d_set_state(frame, &state);
+    defocus_vertex(&corners[0], x0, y0, (u32)z, defocusDraw.color, u0, v0);
+    defocus_vertex(&corners[1], x1, y1, (u32)z, defocusDraw.color, u1, v1);
+    zr_2d_sprite(frame, corners);
+}
+
 void x2_DefocusMainType01(DefocusLayer *layer, XglPacket *packet) {
-    DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 *color;
+    int left;
+    int top;
     int right;
     int bottom;
     u32 depth;
     u32 repeat = 0;
 
-    x2_Head_0.texture = GetTex0(layer->parameters[0], 0);
-    draw->vif_direct = VIF_DIRECTHL(6);
-    draw->gif_tag = DEFOCUS_PACKET_GIF_TAG;
-    draw->gs_mode = 0x50ab4000;
-    draw->gs_registers = 0x53531;
-    draw->header[0] = 0;
-    draw->header[1] = 0;
-    draw->header[2] = 0;
-    draw->header_padding = 0;
+    defocus_emit_blend_texture_state(DefocusTexturePage(layer->parameters[0]), 0);
     color = (u8 *)&layer->parameters[3];
-    draw->red = color[0];
-    draw->green = color[1];
-    draw->blue = color[2];
-    draw->alpha = color[3];
-    draw->second_u = DEFOCUS_SCREEN_WIDTH_FIXED;
-    draw->first_u = 0;
-    draw->left = (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS;
+    left = (layer->parameters[4] << 4) + DEFOCUS_SCREEN_X_BIAS;
     right = layer->parameters[4] + layer->parameters[6];
-    draw->second_v = DEFOCUS_SCREEN_HEIGHT_FIXED;
-    draw->first_v = 0;
-    draw->right = (right << 4) + DEFOCUS_SCREEN_X_END;
-    draw->top = (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS;
+    right = (right << 4) + DEFOCUS_SCREEN_X_END;
+    top = (layer->parameters[5] << 4) + DEFOCUS_SCREEN_Y_BIAS;
     bottom = layer->parameters[5] + layer->parameters[7];
-    draw->bottom = (bottom << 4) + DEFOCUS_SCREEN_Y_END;
+    bottom = (bottom << 4) + DEFOCUS_SCREEN_Y_END;
     depth = layer->parameters[2];
-    draw->second_z = depth;
-    draw->z = depth;
-    draw->second_adc = 0;
-    draw->adc = 0;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_0, 24);
     if (layer->parameters[1] != 0) {
         do {
             repeat++;
-            sceVif1PkAddDataN(packet, draw, 28);
+            defocus_emit_textured_sprite(color[0], color[1], color[2], color[3], 0, 0, left, top, depth,
+                                         DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED, right, bottom, depth);
         } while (repeat < (u32)layer->parameters[1]);
     }
 }
@@ -347,70 +588,37 @@ void x2_DefocusMainType01(DefocusLayer *layer, XglPacket *packet) {
 void x2_DefocusMainType02(DefocusLayer *layer, XglPacket *packet) {
     int depth;
 
-    x2_TestPrim_1.framebuffer = (u64)x2_sRender.vram.work_buffer_base | 0x80000;
-    x2_TestPrim_1.texture = (u64)0x24020000 | (x2_sRender.display_buffer_base << 5) | ((u64)0xc800 << 19);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_TestPrim_1, 60);
+    defocus_emit_type02_copy(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
     depth = layer->parameters[1];
     if (depth != 0) {
-        x2_TestPrim_2.first_z = depth;
-        x2_TestPrim_2.source_frame = (u64)x2_sRender.vram.work_buffer_base | 0x80000;
-        x2_TestPrim_2.second_z = layer->parameters[1];
-        x2_TestPrim_2.destination_frame = (u64)x2_sRender.display_buffer_base | 0x80000;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, &x2_TestPrim_2, 36);
+        defocus_emit_type02_depth_mask(x2_sRender.vram.work_buffer_base, x2_sRender.display_buffer_base, depth);
         return;
     }
-    x2_TestPrim_3[4] = (u64)x2_sRender.display_buffer_base | 0x80000;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x2_TestPrim_3, 12);
+    defocus_emit_type02_frame_restore(x2_sRender.display_buffer_base);
 }
 
 void x2_DefocusMainType03(DefocusLayer *layer, XglPacket *packet) {
-    DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 *color;
+    int left;
+    int top;
     int right;
     int bottom;
-    int bottom_origin;
-    int bottom_extent;
     u32 repeat = 0;
 
-    x2_Head_4_002BC4F0.texture = GetTex0(2, 1);
-    draw->vif_direct = VIF_DIRECTHL(6);
-    draw->gif_tag = DEFOCUS_PACKET_GIF_TAG;
-    draw->gs_mode = 0x50ab4000;
-    draw->gs_registers = 0x53531;
-    draw->header[0] = 0;
-    draw->header[1] = 0;
-    draw->header[2] = 0;
-    draw->header_padding = 0;
+    defocus_emit_alpha_test_texture_state(DefocusTexturePage(2), 1, 1);
     color = (u8 *)&layer->parameters[1];
-    draw->red = color[0];
-    draw->green = color[1];
-    draw->blue = color[2];
-    draw->alpha = color[3];
-    draw->second_u = DEFOCUS_SCREEN_WIDTH_FIXED;
-    draw->first_u = 0;
-    draw->left = (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS;
+    left = (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS;
     right = layer->parameters[2] + layer->parameters[4];
-    draw->second_v = DEFOCUS_SCREEN_HEIGHT_FIXED;
-    draw->first_v = 0;
-    draw->right = (right << 4) + DEFOCUS_SCREEN_X_END;
-    draw->top = (layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS;
-    bottom_origin = layer->parameters[3];
-    bottom_extent = layer->parameters[5];
-    draw->second_z = 0xffffffff;
-    draw->z = 0xffffffff;
-    bottom = bottom_origin + bottom_extent;
-    draw->bottom = (bottom << 4) + DEFOCUS_SCREEN_Y_END;
-    draw->second_adc = 0;
-    draw->adc = 0;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_4_002BC4F0, 24);
+    right = (right << 4) + DEFOCUS_SCREEN_X_END;
+    top = (layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS;
+    bottom = layer->parameters[3] + layer->parameters[5];
+    bottom = (bottom << 4) + DEFOCUS_SCREEN_Y_END;
     if (layer->parameters[0] != 0) {
         do {
             repeat++;
-            sceVif1PkAddDataN(packet, draw, 28);
+            defocus_emit_textured_sprite(color[0], color[1], color[2], color[3], 0, 0, left, top, 0xffffffff,
+                                         DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED, right, bottom,
+                                         0xffffffff);
         } while (repeat < (u32)layer->parameters[0]);
     }
 }
@@ -422,87 +630,32 @@ void x2_DefocusMainType05(DefocusLayer *layer, XglPacket *packet) {
     int right;
     int bottom;
     u32 depth;
-    u64 texture;
-    u64 width_dimensions;
-    u64 height_dimensions;
-    u64 texture_dimensions;
 
-    texture = GetTex0(0, 0);
-    x2_Head_5.texture = texture;
-    width_dimensions = (((long long)layer->parameters[6] ^ 0x3ffULL) << 4) | 15;
-    height_dimensions = ((long long)layer->parameters[7] ^ 0x3ffULL) << 24;
-    texture_dimensions = width_dimensions | height_dimensions;
-    x2_Head_5.texture_dimensions = texture_dimensions;
-    DEFOCUS_TYPE05_PACKET->vif_direct = VIF_DIRECTHL(6);
-    DEFOCUS_TYPE05_PACKET->gif_tag = DEFOCUS_PACKET_GIF_TAG;
-    DEFOCUS_TYPE05_PACKET->header[0] = 0;
-    DEFOCUS_TYPE05_PACKET->header[1] = 0;
-    DEFOCUS_TYPE05_PACKET->header[2] = 0;
-    DEFOCUS_TYPE05_PACKET->gs_mode = 0x50ab4000;
-    DEFOCUS_TYPE05_PACKET->gs_registers = 0x53531;
-    DEFOCUS_TYPE05_PACKET->header_padding = 0;
+    defocus_emit_mosaic_state(DefocusTexturePage(0), layer->parameters[6] ^ 0x3ff, layer->parameters[7] ^ 0x3ff);
     color = (const u8 *)&layer->parameters[1];
-    DEFOCUS_TYPE05_PACKET->red = color[0];
-    DEFOCUS_TYPE05_PACKET->green = color[1];
-    DEFOCUS_TYPE05_PACKET->blue = color[2];
-    DEFOCUS_TYPE05_PACKET->alpha = color[3];
     x = layer->parameters[2] << 4;
-    DEFOCUS_TYPE05_PACKET->first_u = x;
-    DEFOCUS_TYPE05_PACKET->left = x + DEFOCUS_SCREEN_X_BIAS;
     y = layer->parameters[3] << 4;
-    DEFOCUS_TYPE05_PACKET->first_v = y;
-    DEFOCUS_TYPE05_PACKET->top = y + DEFOCUS_SCREEN_Y_BIAS;
     right = (layer->parameters[2] + layer->parameters[4]) << 4;
-    DEFOCUS_TYPE05_PACKET->second_u = right;
-    DEFOCUS_TYPE05_PACKET->right = right + DEFOCUS_SCREEN_X_BIAS;
     bottom = (layer->parameters[3] + layer->parameters[5]) << 4;
-    DEFOCUS_TYPE05_PACKET->second_v = bottom;
-    DEFOCUS_TYPE05_PACKET->bottom = bottom + DEFOCUS_SCREEN_Y_BIAS;
     depth = layer->parameters[0];
-    DEFOCUS_TYPE05_PACKET->second_adc = 0;
-    DEFOCUS_TYPE05_PACKET->second_z = depth;
-    DEFOCUS_TYPE05_PACKET->z = depth;
-    DEFOCUS_TYPE05_PACKET->adc = 0;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_5, 28);
-    sceVif1PkAddDataN(packet, DEFOCUS_TYPE05_PACKET, 28);
+    defocus_emit_textured_sprite(color[0], color[1], color[2], color[3], x, y, x + DEFOCUS_SCREEN_X_BIAS,
+                                 y + DEFOCUS_SCREEN_Y_BIAS, depth, right, bottom, right + DEFOCUS_SCREEN_X_BIAS,
+                                 bottom + DEFOCUS_SCREEN_Y_BIAS, depth);
 }
 
 void x2_DefocusMainType06(DefocusLayer *layer, XglPacket *packet) {
-    DefocusSolidPacket *draw;
     unsigned char *color;
     u32 left;
     u32 top;
     u32 depth;
 
-    draw = DEFOCUS_SCRATCH;
     color = (unsigned char *)&layer->parameters[1];
-    draw->vif_direct = VIF_DIRECTHL(4);
-    draw->gif_tag = DEFOCUS_PACKET_GIF_TAG;
-    draw->gs_mode = DEFOCUS_SOLID_GS_MODE;
-    draw->gs_registers = DEFOCUS_SOLID_GS_REGISTERS;
-    draw->header[0] = 0;
-    draw->header[1] = 0;
-    draw->header[2] = 0;
-    draw->header_padding = 0;
-    draw->red = color[0];
-    draw->green = color[1];
-    draw->blue = color[2];
-    draw->alpha = color[3];
     left = ((u32)layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS;
-    draw->left = left;
-    draw->right = left + ((u32)layer->parameters[4] << 4);
     top = ((u32)layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS;
-    draw->top = top;
-    draw->bottom = top + ((u32)layer->parameters[5] << 4);
     depth = layer->parameters[0];
-    draw->z = depth;
-    draw->second_z = depth;
-    draw->adc = 0;
-    draw->second_adc = 0;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_6_002BC5C0, DEFOCUS_HEAD_WORDS);
-    sceVif1PkAddDataN(packet, DEFOCUS_SCRATCH, DEFOCUS_SOLID_WORDS);
+    defocus_emit_type06_state();
+    defocus_emit_solid_sprite(color[0], color[1], color[2], color[3], left, top,
+                              left + ((u32)layer->parameters[4] << 4), top + ((u32)layer->parameters[5] << 4), depth);
 }
 
 void x2_DefocusMainType07(DefocusLayer *layer, XglPacket *packet) {
@@ -524,30 +677,11 @@ void x2_DefocusMainType07(DefocusLayer *layer, XglPacket *packet) {
     int offset_x;
     int offset_y;
     u32 flags;
-    u32 skip_flag = 0x8000;
-    DefocusWaveHeader *header = DEFOCUS_WAVE_HEADER;
+    u32 skip_flag = DEFOCUS_VERTEX_NO_KICK;
 
-    x2_Head_7.texture = GetTex0(2, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_7, 24);
-    header->vif_direct = 0x51000443;
-    header->gs_mode = 0x10aa4000;
-    header->gif_tag = 1;
-    header->gs_registers = 1;
-    header->header[0] = 0;
-    header->header[1] = 0;
-    header->header[2] = 0;
-    header->header_padding = 0;
+    defocus_emit_blend_texture_state(DefocusTexturePage(2), 0);
     color = (const u8 *)&layer->parameters[1];
-    header->red = color[0];
-    header->green = color[1];
-    header->blue = color[2];
-    header->alpha = color[3];
-    header->sprite_tag_low = 0x8220;
-    header->sprite_tag_high = 0x20000000;
-    header->sprite_registers = 0x53;
-    header->sprite_padding = 0;
-    sceVif1PkAddDataN(packet, DEFOCUS_WAVE_HEADER, 16);
+    defocus_emit_radial_begin(color[0], color[1], color[2], color[3]);
     for (ring = 0; ring < 32; ring++) {
         angle = x2_I2F(ring) * 0.03125f * 2.0f * 3.1415927f;
         next_angle = x2_I2F(ring + 1) * 0.03125f * 2.0f * 3.1415927f;
@@ -570,36 +704,30 @@ void x2_DefocusMainType07(DefocusLayer *layer, XglPacket *packet) {
             offset_v = x2_F2I(sin_angle * uv_radius_y);
             offset_x = x2_F2I(cos_angle * screen_radius_x);
             offset_y = x2_F2I(sin_angle * screen_radius_y);
-            DEFOCUS_SCRATCH_WORD(0) = (layer->parameters[2] + offset_u) << 4;
-            DEFOCUS_SCRATCH_WORD(1) = (layer->parameters[3] + offset_v) << 4;
-            DEFOCUS_SCRATCH_WORD(4) = ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
-            DEFOCUS_SCRATCH_WORD(5) = ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
-            DEFOCUS_SCRATCH_WORD(6) = layer->parameters[0];
-            DEFOCUS_SCRATCH_WORD(7) = flags;
+            defocus_emit_uv_vertex((layer->parameters[2] + offset_u) << 4, (layer->parameters[3] + offset_v) << 4,
+                                   ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS,
+                                   ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS, layer->parameters[0],
+                                   flags);
             offset_u = x2_F2I(cos_next * uv_radius_x);
             offset_v = x2_F2I(sin_next * uv_radius_y);
             offset_x = x2_F2I(cos_next * screen_radius_x);
             offset_y = x2_F2I(sin_next * screen_radius_y);
-            DEFOCUS_SCRATCH_WORD(8) = (layer->parameters[2] + offset_u) << 4;
-            DEFOCUS_SCRATCH_WORD(9) = (layer->parameters[3] + offset_v) << 4;
-            DEFOCUS_SCRATCH_WORD(12) = ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
-            DEFOCUS_SCRATCH_WORD(13) = ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
-            DEFOCUS_SCRATCH_WORD(14) = layer->parameters[0];
-            DEFOCUS_SCRATCH_WORD(15) = flags;
-            sceVif1PkAddDataN(packet, DEFOCUS_RADIAL_VERTICES, 16);
+            defocus_emit_uv_vertex((layer->parameters[2] + offset_u) << 4, (layer->parameters[3] + offset_v) << 4,
+                                   ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS,
+                                   ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS, layer->parameters[0],
+                                   flags);
         }
-        DEFOCUS_SCRATCH_WORD(0) = layer->parameters[2] << 4;
-        DEFOCUS_SCRATCH_WORD(1) = layer->parameters[3] << 4;
-        DEFOCUS_SCRATCH_WORD(4) = (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS;
-        DEFOCUS_SCRATCH_WORD(5) = (layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS;
-        DEFOCUS_SCRATCH_WORD(6) = layer->parameters[0];
-        DEFOCUS_SCRATCH_WORD(7) = 0;
-        sceVif1PkAddDataN(packet, DEFOCUS_RADIAL_VERTICES, 8);
+        defocus_emit_uv_vertex(layer->parameters[2] << 4, layer->parameters[3] << 4,
+                               (layer->parameters[2] << 4) + DEFOCUS_SCREEN_X_BIAS,
+                               (layer->parameters[3] << 4) + DEFOCUS_SCREEN_Y_BIAS, layer->parameters[0], 0);
     }
 }
 
 void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
-    DefocusStarHeader *header = DEFOCUS_STAR_HEADER;
+    DefocusRingTable rings;
+    DefocusStarVertex stripVertices[32 * 6];
+    int fanX[5];
+    int fanY[5];
     float base_angle;
     float spread;
     float angle;
@@ -635,16 +763,7 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     int middle_rate;
     int middle_next_rate;
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_8, 16);
-    header->vif_direct = VIF_DIRECTHL(9);
-    header->gif_tag = DEFOCUS_PACKET_GIF_TAG;
-    header->gs_mode = 0x8026c000;
-    header->gs_registers = 0x55555151;
-    header->header[0] = 0;
-    header->header[1] = 0;
-    header->header[2] = 0;
-    header->header_padding = 0;
+    defocus_emit_type08_state();
     base_angle = x2_I2F(layer->parameters[3]) / 180.0f * 3.1415927f;
     spread = x2_I2F(layer->parameters[4]) / 180.0f * 3.1415927f;
     spark_depth = layer->parameters[0];
@@ -660,62 +779,32 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             along_y = x2_F2I(x2_xglSin(angle) * 4.0f * 16.0f);
             across_x = x2_F2I(x2_xglSin(angle) * 128.0f * 16.0f);
             across_y = x2_F2I(-x2_xglCos(angle) * 128.0f * 16.0f);
-            DEFOCUS_STAR_WORD(8) = 255;
-            DEFOCUS_STAR_WORD(9) = 255;
-            DEFOCUS_STAR_WORD(10) = 255;
-            DEFOCUS_STAR_WORD(11) = 64;
-            DEFOCUS_STAR_WORD(12) = spark_x;
-            DEFOCUS_STAR_WORD(13) = spark_y;
-            DEFOCUS_STAR_WORD(14) = spark_depth;
-            DEFOCUS_STAR_WORD(15) = 0;
-            DEFOCUS_STAR_WORD(16) = 255;
-            DEFOCUS_STAR_WORD(17) = 255;
-            DEFOCUS_STAR_WORD(18) = 255;
-            DEFOCUS_STAR_WORD(19) = 0;
-            DEFOCUS_STAR_WORD(20) = spark_x + along_x;
-            DEFOCUS_STAR_WORD(21) = spark_y + along_y;
-            DEFOCUS_STAR_WORD(36) = spark_x + along_x;
-            DEFOCUS_STAR_WORD(37) = spark_y + along_y;
-            DEFOCUS_STAR_WORD(22) = spark_depth;
-            DEFOCUS_STAR_WORD(38) = spark_depth;
-            DEFOCUS_STAR_WORD(23) = 0;
-            DEFOCUS_STAR_WORD(39) = 0;
-            DEFOCUS_STAR_WORD(24) = spark_x + across_x;
-            DEFOCUS_STAR_WORD(25) = spark_y + across_y;
-            DEFOCUS_STAR_WORD(26) = spark_depth;
-            DEFOCUS_STAR_WORD(27) = 0;
-            DEFOCUS_STAR_WORD(28) = spark_x - along_x;
-            DEFOCUS_STAR_WORD(29) = spark_y - along_y;
-            DEFOCUS_STAR_WORD(30) = spark_depth;
-            DEFOCUS_STAR_WORD(31) = 0;
-            DEFOCUS_STAR_WORD(32) = spark_x - across_x;
-            DEFOCUS_STAR_WORD(33) = spark_y - across_y;
-            DEFOCUS_STAR_WORD(34) = spark_depth;
-            DEFOCUS_STAR_WORD(35) = 0;
-            sceVif1PkAddDataN(packet, DEFOCUS_STAR_HEADER, 40);
+            fanX[0] = spark_x + along_x;
+            fanY[0] = spark_y + along_y;
+            fanX[1] = spark_x + across_x;
+            fanY[1] = spark_y + across_y;
+            fanX[2] = spark_x - along_x;
+            fanY[2] = spark_y - along_y;
+            fanX[3] = spark_x - across_x;
+            fanY[3] = spark_y - across_y;
+            fanX[4] = spark_x + along_x;
+            fanY[4] = spark_y + along_y;
+            defocus_emit_spark_fan(spark_x, spark_y, fanX, fanY, spark_depth);
         } while (index < (u32)layer->parameters[2]);
     }
     for (ring = 0; ring <= 32; ring++) {
         sine = x2_xglSin(x2_I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
         cosine = x2_xglCos(x2_I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
-        DEFOCUS_RING_TABLE->inner[ring].x = x2_F2I(cosine * 8.0f * 16.0f);
-        DEFOCUS_RING_TABLE->inner[ring].y = x2_F2I(sine * 8.0f * 16.0f);
-        DEFOCUS_RING_TABLE->middle[ring].x = x2_F2I(cosine * 28.0f * 16.0f);
-        DEFOCUS_RING_TABLE->middle[ring].y = x2_F2I(sine * 28.0f * 16.0f);
-        DEFOCUS_RING_TABLE->outer[ring].x = x2_F2I(cosine * 48.0f * 16.0f);
-        DEFOCUS_RING_TABLE->outer[ring].y = x2_F2I(sine * 48.0f * 16.0f);
+        rings.inner[ring].x = x2_F2I(cosine * 8.0f * 16.0f);
+        rings.inner[ring].y = x2_F2I(sine * 8.0f * 16.0f);
+        rings.middle[ring].x = x2_F2I(cosine * 28.0f * 16.0f);
+        rings.middle[ring].y = x2_F2I(sine * 28.0f * 16.0f);
+        rings.outer[ring].x = x2_F2I(cosine * 48.0f * 16.0f);
+        rings.outer[ring].y = x2_F2I(sine * 48.0f * 16.0f);
     }
-    DEFOCUS_STAR_WORD(3) = 0x51000181;
-    DEFOCUS_STAR_WORD(4) = 0x80c0;
-    DEFOCUS_STAR_WORD(5) = 0x20264000;
-    DEFOCUS_STAR_WORD(6) = 0x51;
-    DEFOCUS_STAR_WORD(0) = 0;
-    DEFOCUS_STAR_WORD(1) = 0;
-    DEFOCUS_STAR_WORD(2) = 0;
-    DEFOCUS_STAR_WORD(7) = 0;
     for (row = 0; row < (u32)layer->parameters[5]; row++) {
         slot = (u32 *)&layer->parameters[8 + row];
-        strip = DEFOCUS_STAR_STRIP;
+        strip = stripVertices;
         if ((*slot >> 24) == 0) {
             spawn_x = x2_xglSRand();
             spawn_y = x2_xglSRand();
@@ -740,10 +829,10 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             strip[0].green = inner_brightness;
             strip[0].blue = inner_brightness;
             strip[0].alpha = 0;
-            strip[0].x = x + DEFOCUS_RING_TABLE->inner[segment].x;
-            strip[0].y = y + DEFOCUS_RING_TABLE->inner[segment].y;
+            strip[0].x = x + rings.inner[segment].x;
+            strip[0].y = y + rings.inner[segment].y;
             strip[0].z = depth;
-            strip[0].adc = 0x8000;
+            strip[0].adc = DEFOCUS_VERTEX_NO_KICK;
             inner_next_brightness = 0;
             if (!(x2_rate_9[phase + segment + 1] & 1)) {
                 inner_next_brightness = 255;
@@ -752,10 +841,10 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             strip[1].red = inner_next_brightness;
             strip[1].green = inner_next_brightness;
             strip[1].blue = inner_next_brightness;
-            strip[1].x = x + DEFOCUS_RING_TABLE->inner[segment + 1].x;
-            strip[1].y = y + DEFOCUS_RING_TABLE->inner[segment + 1].y;
+            strip[1].x = x + rings.inner[segment + 1].x;
+            strip[1].y = y + rings.inner[segment + 1].y;
             strip[1].z = depth;
-            strip[1].adc = 0x8000;
+            strip[1].adc = DEFOCUS_VERTEX_NO_KICK;
             middle_rate = x2_rate_9[phase + segment];
             middle_brightness = 0;
             if (!(middle_rate & 1)) {
@@ -765,8 +854,8 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             strip[2].red = middle_brightness;
             strip[2].green = middle_brightness;
             strip[2].blue = middle_brightness;
-            strip[2].x = x + DEFOCUS_RING_TABLE->middle[segment].x;
-            strip[2].y = y + DEFOCUS_RING_TABLE->middle[segment].y;
+            strip[2].x = x + rings.middle[segment].x;
+            strip[2].y = y + rings.middle[segment].y;
             strip[2].z = depth;
             strip[2].adc = 0;
             middle_next_rate = x2_rate_9[phase + segment + 1];
@@ -778,8 +867,8 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             strip[3].green = middle_next_brightness;
             strip[3].blue = middle_next_brightness;
             strip[3].alpha = middle_next_rate;
-            strip[3].x = x + DEFOCUS_RING_TABLE->middle[segment + 1].x;
-            strip[3].y = y + DEFOCUS_RING_TABLE->middle[segment + 1].y;
+            strip[3].x = x + rings.middle[segment + 1].x;
+            strip[3].y = y + rings.middle[segment + 1].y;
             strip[3].z = depth;
             strip[3].adc = 0;
             outer_brightness = 0;
@@ -790,8 +879,8 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             strip[4].green = outer_brightness;
             strip[4].blue = outer_brightness;
             strip[4].alpha = 0;
-            strip[4].x = x + DEFOCUS_RING_TABLE->outer[segment].x;
-            strip[4].y = y + DEFOCUS_RING_TABLE->outer[segment].y;
+            strip[4].x = x + rings.outer[segment].x;
+            strip[4].y = y + rings.outer[segment].y;
             strip[4].z = depth;
             strip[4].adc = 0;
             outer_next_brightness = 0;
@@ -802,13 +891,13 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
             strip[5].green = outer_next_brightness;
             strip[5].blue = outer_next_brightness;
             strip[5].alpha = 0;
-            strip[5].x = x + DEFOCUS_RING_TABLE->outer[segment + 1].x;
-            strip[5].y = y + DEFOCUS_RING_TABLE->outer[segment + 1].y;
+            strip[5].x = x + rings.outer[segment + 1].x;
+            strip[5].y = y + rings.outer[segment + 1].y;
             strip[5].z = depth;
             strip[5].adc = 0;
             strip += 6;
         }
-        sceVif1PkAddDataN(packet, DEFOCUS_STAR_HEADER, 1544);
+        defocus_emit_star_strip(stripVertices, 32 * 6);
     }
 }
 
@@ -838,6 +927,8 @@ void x2_DefocusMainType09(DefocusLayer *layer, XglPacket *packet) {
     x2_DispEnv.extdata.field.ww = 511;
     x2_DispEnv.extdata.field.wh = 223;
     x2_DispEnv.extwrite |= 1;
+    /* The display writes the picture it shows back into the work page: done when the pass ends. */
+    defocusFlipWriteBack = 1;
 }
 
 static void DefocusMainType09Final(DefocusLayer *layer) {
@@ -849,7 +940,6 @@ static void DefocusMainType09Final(DefocusLayer *layer) {
 }
 
 void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
-    DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 red;
     u8 green;
     u8 blue;
@@ -863,10 +953,7 @@ void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
 
     switch (layer->state) {
     case 0:
-        x2_Copy_10.texture = 0x80000 | (u64)(x2_sRender.display_buffer_base << 5) |
-                          ((u64)x2_sRender.vram.work_buffer_base << 37) | (0x8000ULL << 36);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, &x2_Copy_10, 28);
+        defocus_emit_type10_copy(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
         layer->parameters[5] = DEFOCUS_COLOR_NEUTRAL;
         layer->state = 1;
         layer->parameters[6] = 0;
@@ -892,48 +979,27 @@ void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
             return;
         }
         *((u8 *)&layer->parameters[5]) = red;
-        draw->red = red;
         ((u8 *)&layer->parameters[5])[1] = green;
-        draw->green = green;
         ((u8 *)&layer->parameters[5])[2] = blue;
-        draw->blue = blue;
         ((u8 *)&layer->parameters[5])[3] = alpha;
-        draw->alpha = alpha;
-        x2_Head_11.texture = GetTex0(2, 0);
-        draw->gif_tag = DEFOCUS_PACKET_GIF_TAG;
-        draw->vif_direct = VIF_DIRECTHL(6);
-        draw->gs_mode = 0x50ab4000;
-        draw->gs_registers = 0x53531;
-        draw->header[0] = 0;
-        draw->header[1] = 0;
-        draw->header[2] = 0;
-        draw->header_padding = 0;
         layer->parameters[6] += layer->parameters[1];
         layer->parameters[7] += layer->parameters[2];
         layer->parameters[8] += layer->parameters[3];
         layer->parameters[9] += layer->parameters[4];
-        draw->second_u = DEFOCUS_SCREEN_WIDTH_FIXED;
-        draw->first_u = 0;
-        draw->left = (layer->parameters[6] << 4) + DEFOCUS_SCREEN_X_BIAS;
         right = layer->parameters[6] + layer->parameters[8];
-        draw->second_v = DEFOCUS_SCREEN_HEIGHT_FIXED;
-        draw->first_v = 0;
-        draw->right = (right << 4) + DEFOCUS_SCREEN_X_END;
-        draw->top = (layer->parameters[7] << 4) + DEFOCUS_SCREEN_Y_BIAS;
-        draw->bottom = ((layer->parameters[7] + layer->parameters[9]) << 4) + DEFOCUS_SCREEN_Y_END;
         depth = 0xffffffff;
-        draw->second_z = depth;
-        draw->z = depth;
-        draw->second_adc = 0;
-        draw->adc = 0;
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, &x2_Head_11, 24);
-        sceVif1PkAddDataN(packet, draw, 28);
+        defocus_emit_alpha_test_texture_state(DefocusTexturePage(2), 0, 0);
+        defocus_emit_textured_sprite(red, green, blue, alpha, 0, 0, (layer->parameters[6] << 4) + DEFOCUS_SCREEN_X_BIAS,
+                                     (layer->parameters[7] << 4) + DEFOCUS_SCREEN_Y_BIAS, depth,
+                                     DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
+                                     (right << 4) + DEFOCUS_SCREEN_X_END,
+                                     ((layer->parameters[7] + layer->parameters[9]) << 4) + DEFOCUS_SCREEN_Y_END, depth);
         break;
     }
 }
 
 void x2_DefocusMainType11(DefocusLayer *layer, XglPacket *packet) {
+    DefocusWaveTable wave;
     const u8 *color;
     float phase_x;
     float phase_y;
@@ -948,74 +1014,45 @@ void x2_DefocusMainType11(DefocusLayer *layer, XglPacket *packet) {
     int next_y;
     int sprite_y;
     int sprite_next_y;
-    DefocusWaveHeader *header = DEFOCUS_WAVE_HEADER;
 
-    x2_Head_12.texture = GetTex0(2, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_Head_12, 24);
-    header->vif_direct = 0x51000383;
-    header->gs_mode = 0x10ab4000;
-    header->header[0] = 0;
-    header->header[1] = 0;
-    header->header[2] = 0;
-    header->gif_tag = 1;
-    header->header_padding = 0;
-    header->gs_registers = 1;
+    defocus_emit_blend_texture_state(DefocusTexturePage(2), 0);
     color = (const u8 *)&layer->parameters[1];
-    header->red = color[0];
-    header->green = color[1];
-    header->blue = color[2];
-    header->alpha = color[3];
-    header->sprite_tag_low = 0x80e0;
-    header->sprite_tag_high = 0x40000000;
-    header->sprite_registers = 0x5353;
-    header->sprite_padding = 0;
-    sceVif1PkAddDataN(packet, DEFOCUS_WAVE_HEADER, 16);
+    defocus_emit_wave_begin(color[0], color[1], color[2], color[3]);
     layer->parameters[8] += layer->parameters[4];
     layer->parameters[9] += layer->parameters[7];
     phase_x = x2_I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
     phase_y = x2_I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
     for (index = 0; index <= 16; index++) {
-        DEFOCUS_WAVE_TABLE->x[index] = x2_F2I(x2_xglSin(phase_x) * x2_I2F(layer->parameters[2]));
+        wave.x[index] = x2_F2I(x2_xglSin(phase_x) * x2_I2F(layer->parameters[2]));
         phase_x += x2_I2F(layer->parameters[3]) * (1.0f / 4096.0f);
-        DEFOCUS_WAVE_TABLE->y[index] = x2_F2I(x2_xglSin(phase_y) * x2_I2F(layer->parameters[5]));
+        wave.y[index] = x2_F2I(x2_xglSin(phase_y) * x2_I2F(layer->parameters[5]));
         phase_y += x2_I2F(layer->parameters[6]) * (1.0f / 4096.0f);
     }
-    DEFOCUS_SCRATCH_WORD(16) = 0;
-    DEFOCUS_SCRATCH_WORD(0) = 0;
-    DEFOCUS_SCRATCH_WORD(31) = 0;
-    DEFOCUS_SCRATCH_WORD(17) = 0;
-    for (row = 0, wave_y = DEFOCUS_WAVE_TABLE->y, y = 0; row < 14; row++, y = row * 512) {
+    /* The edges of the grid do not move: the first and last column (x[0], x[16]) and the first and last row
+     * (y[0], y[14]) get no displacement. */
+    wave.x[16] = 0;
+    wave.x[0] = 0;
+    wave.y[14] = 0;
+    wave.y[0] = 0;
+    for (row = 0, wave_y = wave.y, y = 0; row < 14; row++, y = row * 512) {
         column = 0;
         sprite_y = y + DEFOCUS_SCREEN_Y_BIAS;
         next_y = y + 512;
         sprite_next_y = y + 29687;
-        wave_x = DEFOCUS_WAVE_TABLE->x;
+        wave_x = wave.x;
         for (; column < 16; column++) {
             x = column * 512;
             next_x = x + 512;
-            DEFOCUS_SCRATCH_WORD(32) = x + wave_x[0];
-            DEFOCUS_SCRATCH_WORD(33) = y + wave_y[0];
-            DEFOCUS_SCRATCH_WORD(36) = x + DEFOCUS_SCREEN_X_BIAS;
-            DEFOCUS_SCRATCH_WORD(37) = sprite_y;
-            DEFOCUS_SCRATCH_WORD(38) = layer->parameters[0];
-            DEFOCUS_SCRATCH_WORD(39) = 0;
-            DEFOCUS_SCRATCH_WORD(40) = next_x + wave_x[1];
-            DEFOCUS_SCRATCH_WORD(41) = next_y + wave_y[1];
-            DEFOCUS_SCRATCH_WORD(44) = x + 29176;
-            DEFOCUS_SCRATCH_WORD(45) = sprite_next_y;
-            DEFOCUS_SCRATCH_WORD(46) = layer->parameters[0];
-            DEFOCUS_SCRATCH_WORD(47) = 0;
-            sceVif1PkAddDataN(packet, DEFOCUS_WAVE_SPRITE, 16);
+            defocus_emit_wave_sprite(x + wave_x[0], y + wave_y[0], x + DEFOCUS_SCREEN_X_BIAS, sprite_y,
+                                     next_x + wave_x[1], next_y + wave_y[1], x + 29176, sprite_next_y,
+                                     layer->parameters[0]);
             wave_x++;
         }
         wave_y++;
     }
 }
 
-extern unsigned char x2_defocusMainHeader[];
 extern void (*x2_defocusTypeHandlers[])(DefocusLayer *layer, XglPacket *packet);
-extern unsigned char x2_defocusMainFooter[];
 
 void x2_DefocusMain(XglPacket *packet) {
     DefocusLayer *layer;
@@ -1023,8 +1060,7 @@ void x2_DefocusMain(XglPacket *packet) {
     int type;
 
     layer = x2_GameDefocusParam;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x2_defocusMainHeader, 0x14);
+    defocus_emit_frame_begin();
     for (index = 0; index < DEFOCUS_LAYER_COUNT; index++) {
         type = layer->type;
         if (type != 0) {
@@ -1037,8 +1073,7 @@ void x2_DefocusMain(XglPacket *packet) {
         layer++;
     }
 
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, x2_defocusMainFooter, 0x10);
+    defocus_emit_frame_end();
 }
 
 void x2_GameDefocusCheck(void) {
@@ -1109,8 +1144,7 @@ void x2_GameDefocusQuickSet(int group_index, int preset, int depth, int intensit
     DefocusLayer *layers;
     int first_index;
 
-    /* The original forms the group pointer before the range check (moving it after changes the code);
-     * it is only dereferenced once group_index passed the check. */
+    /* The group pointer is formed before the range check; it is only dereferenced once group_index passed it. */
     layers = &x2_GameDefocusParam[group_index * 4];
     if (group_index >= 4) {
         /* JP: GameDefocusQuickSet()の引数が異常です(%d)。\n
@@ -1221,125 +1255,8 @@ void x2_GameDefocusQuickSet(int group_index, int preset, int depth, int intensit
     x2_GameDefocusCheck();
 }
 
-DefocusTexturedHeader x2_Head_0 = {.unmodeled_00 = {0,  0, 0, 0,  0,   0,   0, 0, 0, 0, 0, 0, 5,  0, 0, 81, 1,  128, 0, 0,
-                                                 0,  0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0,  0,  0,   0, 0,
-                                                 20, 0, 0, 0,  0,   0,   0, 0, 0, 0, 7, 0, 0,  0, 0, 0,  71, 0,   0, 0,
-                                                 0,  0, 0, 0,  68,  0,   0, 0, 0, 0, 0, 0, 66, 0, 0, 0,  0,  0,   0, 0},
-                                .texture = 0ULL,
-                                .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
-
-DefocusCopyPacket x2_TestPrim_1 = {
-    .unmodeled_00 = {0ULL, 5836665177201704960ULL, 15027174950396002305ULL, 4192666307718894ULL, 5117050880ULL, 78ULL,
-                     462849ULL, 71ULL, 0ULL, 20ULL, 1ULL, 74ULL},
-    .framebuffer = 0ULL,
-    .frame_register = 76ULL,
-    .texture = 0ULL,
-    .unmodeled_78 = {6ULL, 549755814016ULL, 128ULL, 0ULL, 0ULL, 125305670889464ULL, 4294967295ULL, 30786325585920ULL,
-                     0ULL, 156091996475384ULL, 4294967295ULL, 0ULL, 63ULL, 0ULL, 74ULL}};
-
-DefocusTintPacket x2_TestPrim_2 = {
-    .unmodeled_00 = {0ULL, 5836665151431901184ULL, 8071365325922271233ULL, 249909742ULL, 458752ULL, 71ULL},
-    .source_frame = 0ULL,
-    .frame_register = 76ULL,
-    .color = {0ULL, 0ULL},
-    .top_left = 125305670889464ULL,
-    .first_z = 49152,
-    .first_adc = 0U,
-    .bottom_right = 156091996475384ULL,
-    .second_z = 49152,
-    .second_adc = 0U,
-    .unmodeled_70 = {0ULL, 63ULL},
-    .destination_frame = 0ULL,
-    .destination_register = 76ULL};
-
-u64 x2_TestPrim_3[6] = {0x0000000000000000ULL, 0x5100000200000000ULL, 0x1000000000008001ULL,
-                     0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000004cULL};
-
-DefocusTexturedHeader x2_Head_4_002BC4F0 = {
-    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,   0, 5, 0,  0,  81, 1, 128, 0,  0, 0, 0,  0, 64, 238, 238, 0,
-                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,   0, 0, 20, 0,  0,  0, 0,   0,  0, 0, 13, 0, 7,  0,   0,   0,
-                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 100, 0, 0, 0,  64, 0,  0, 0,   66, 0, 0, 0,  0, 0,  0,   0},
-    .texture = 0ULL,
-    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
-
-DefocusType05Header x2_Head_5 = {.unmodeled_00 = {0U,  0U, 0U,  1358954502U, 32769U, 1342177280U, 978670U,
-                                               0U,  0U, 0U,  20U,         0U,     462849U,     0U,
-                                               71U, 0U, 68U, 0U,          66U,    0U},
-                              .texture = 0ULL,
-                              .unmodeled_58 = 6ULL,
-                              .texture_dimensions = 0ULL,
-                              .unmodeled_68 = 8ULL};
-
-DefocusSolidPacketHeader x2_Head_6_002BC5C0 = {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-                                            .packet_tag_0c = 1358954499U,
-                                            .vu_memory_address_10 = 32769U,
-                                            .packet_header_14 = 536870912U,
-                                            .packet_header_18 = 238U,
-                                            .unmodeled_1c = 0U,
-                                            .packet_header_20 = 462849U,
-                                            .unmodeled_24 = 0U,
-                                            .packet_header_28 = 71U,
-                                            .unmodeled_2c = 0U,
-                                            .packet_header_30 = 132U,
-                                            .unmodeled_34 = 0U,
-                                            .packet_header_38 = 66U,
-                                            .unmodeled_3c = 0U};
-
-DefocusTexturedHeader x2_Head_7 = {.unmodeled_00 = {0,  0, 0, 0,  0,   0,   0, 0, 0, 0, 0, 0, 5,  0, 0, 81, 1,  128, 0, 0,
-                                                 0,  0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0,  0,  0,   0, 0,
-                                                 20, 0, 0, 0,  0,   0,   0, 0, 0, 0, 7, 0, 0,  0, 0, 0,  71, 0,   0, 0,
-                                                 0,  0, 0, 0,  68,  0,   0, 0, 0, 0, 0, 0, 66, 0, 0, 0,  0,  0,   0, 0},
-                                .texture = 0ULL,
-                                .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
-
-DefocusSolidPacketHeader x2_Head_8 = {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
-                                   .packet_tag_0c = 1358954499U,
-                                   .vu_memory_address_10 = 32769U,
-                                   .packet_header_14 = 536870912U,
-                                   .packet_header_18 = 238U,
-                                   .unmodeled_1c = 0U,
-                                   .packet_header_20 = 462849U,
-                                   .unmodeled_24 = 0U,
-                                   .packet_header_28 = 71U,
-                                   .unmodeled_2c = 0U,
-                                   .packet_header_30 = 68U,
-                                   .unmodeled_34 = 0U,
-                                   .packet_header_38 = 66U,
-                                   .unmodeled_3c = 0U};
-
 unsigned char x2_rate_9[48] = {17, 9,  1,  0,  0,  0,  0,  8,  16, 24, 32, 48, 48, 48, 32, 24, 16, 8, 0, 0, 0, 0, 1, 9,
                             17, 25, 33, 49, 49, 49, 33, 25, 17, 9,  1,  0,  0,  0,  0,  0,  0,  0, 0, 0, 0, 0, 0, 0};
-
-DefocusCopyTemplate x2_Copy_10 = {.unmodeled_00 = {0, 0,   0, 0, 0, 0, 0, 0,  0,   0,   0,  0, 6, 0, 0, 81,
-                                                1, 128, 0, 0, 0, 0, 0, 80, 238, 238, 14, 0, 0, 0, 0, 0},
-                               .texture = 0ULL,
-                               .unmodeled_28 = {80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   0, 0,  0, 0,  0, 81, 0,
-                                                0,  0, 0, 0, 0, 0, 0, 2, 0, 0, 192, 1, 0,  0, 82, 0, 0,  0,
-                                                0,  0, 0, 0, 2, 0, 0, 0, 0, 0, 0,   0, 83, 0, 0,  0, 0,  0,
-                                                0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 63,  0, 0,  0, 0,  0, 0,  0}};
-
-DefocusTexturedHeader x2_Head_11 = {
-    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,  0, 5, 0,  0, 81, 1, 128, 0,  0, 0, 0,  0, 64, 238, 238, 0,
-                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,  0, 0, 20, 0, 0,  0, 0,   0,  0, 0, 13, 0, 7,  0,   0,   0,
-                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 68, 0, 0, 0,  0, 0,  0, 0,   66, 0, 0, 0,  0, 0,  0,   0},
-    .texture = 0ULL,
-    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
-
-DefocusTexturedHeader x2_Head_12 = {
-    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,  0, 5, 0,  0, 81, 1, 128, 0,  0, 0, 0, 0, 64, 238, 238, 0,
-                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,  0, 0, 20, 0, 0,  0, 0,   0,  0, 0, 0, 0, 7,  0,   0,   0,
-                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 68, 0, 0, 0,  0, 0,  0, 0,   66, 0, 0, 0, 0, 0,  0,   0},
-    .texture = 0ULL,
-    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
-
-unsigned char x2_defocusMainHeader[80] = {0,  0, 0, 0,  0,   0,   0,   0, 0,   0, 0, 0,  4, 0, 0, 81, 1,  128, 0, 0,
-                                       0,  0, 0, 48, 238, 14,  0,   0, 0,   0, 0, 0,  0, 0, 0, 0,  0,  0,   0, 0,
-                                       63, 0, 0, 0,  0,   0,   0,   0, 0,   0, 0, 49, 1, 0, 0, 0,  78, 0,   0, 0,
-                                       0,  0, 0, 0,  5,   192, 127, 0, 252, 6, 0, 0,  8, 0, 0, 0,  0,  0,   0, 0};
-
-unsigned char x2_defocusMainFooter[64] = {0, 0,  0,   0, 0, 0, 0, 0,  0, 0, 0, 0, 3,  0, 0, 81, 1, 128, 0,  0, 0, 0,
-                                       0, 32, 238, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0,  0, 0, 0,  0, 0,   63, 0, 0, 0,
-                                       0, 0,  0,   0, 0, 0, 0, 49, 0, 0, 0, 0, 78, 0, 0, 0,  0, 0,   0,  0};
 
 void (*x2_defocusTypeHandlers[12])(DefocusLayer *layer, XglPacket *packet) = {
     x2_DefocusMainType01, x2_DefocusMainType02, x2_DefocusMainType03, x2_DefocusMainType01, x2_DefocusMainType05, x2_DefocusMainType06,

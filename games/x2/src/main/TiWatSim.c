@@ -63,7 +63,7 @@ void x2_tiWatSimPadDrop(TiWatSimItem *item) {
         }
     }
     cell_index = tiWatSimCursorRow * item->cols + tiWatSimCursorCol;
-    item->height_buffer_a[cell_index] = item->height_buffer_a[cell_index] - item->drop_amount;
+    TI_WAT_HEIGHT_A(item)[cell_index] = TI_WAT_HEIGHT_A(item)[cell_index] - item->drop_amount;
 }
 
 /* Normal of each interior cell from the height differences of buffer B, scaled by the cell spacing. */
@@ -79,14 +79,14 @@ void x2_tiWatSimComputeNormals(TiWatSimItem *item) {
     float length_squared;
     float inverse;
 
-    normals = (DoublewordVector4 *)(item->block + item->normals_offset);
+    normals = (DoublewordVector4 *)(TI_WAT_BLOCK(item) + item->normals_offset);
     for (y = 1; y < item->rows - 1; y++) {
         row = y * item->cols;
         for (x = 1; x < item->cols - 1; x++) {
             index = row + x;
-            dx = item->height_buffer_b[index - 1] - item->height_buffer_b[index + 1];
+            dx = TI_WAT_HEIGHT_B(item)[index - 1] - TI_WAT_HEIGHT_B(item)[index + 1];
             normals[index].vector.x = dx;
-            dz = item->height_buffer_b[row - item->cols + x] - item->height_buffer_b[row + item->cols + x];
+            dz = TI_WAT_HEIGHT_B(item)[row - item->cols + x] - TI_WAT_HEIGHT_B(item)[row + item->cols + x];
             normals[index].vector.z = dz;
             dy = item->cell_spacing + item->cell_spacing;
             length_squared = dx * dx + dy * dy + dz * dz;
@@ -116,7 +116,7 @@ void x2_tiWatSimStepRain(TiWatSimItem *item) {
         col = x2_xglSRand() % item->cols;
         row = x2_xglSRand() % item->rows;
         if (col != 0 && row != 0 && col != item->cols - 1 && row != item->rows - 1) {
-            item->height_buffer_a[row * item->cols + col] -= item->drop_amount * 4.0f;
+            TI_WAT_HEIGHT_A(item)[row * item->cols + col] -= item->drop_amount * 4.0f;
         }
         x2_tiWatSimRainCountdown = x2_xglSRand() % TIWATSIM_RAIN_WAIT_SPREAD + TIWATSIM_RAIN_MIN_WAIT;
     }
@@ -141,7 +141,7 @@ void x2_tiWatSimDisturbAt(TiWatSimItem *item, Vector4 *pPos) {
     int index;
 
     half = item->drop_amount * 0.5f;
-    mask = (float *)(item->block + item->mask_offset);
+    mask = (float *)(TI_WAT_BLOCK(item) + item->mask_offset);
     if (item == NULL) {
         x2_assertFailed(x2_tiWatSimWaterAssertText, x2_tiWatSimSourceFile, 218);
     }
@@ -156,20 +156,20 @@ void x2_tiWatSimDisturbAt(TiWatSimItem *item, Vector4 *pPos) {
     if (col > 0 && col < item->cols - 1 && row > 0 && row < item->rows - 1) {
         index = row * item->cols + col;
         if (mask[index] != 0.0f) {
-            item->height_buffer_a[index] = item->height_buffer_a[index] - item->drop_amount;
+            TI_WAT_HEIGHT_A(item)[index] = TI_WAT_HEIGHT_A(item)[index] - item->drop_amount;
             if (col - 1 >= 0) {
-                item->height_buffer_a[index - 1] = item->height_buffer_a[index - 1] - half;
+                TI_WAT_HEIGHT_A(item)[index - 1] = TI_WAT_HEIGHT_A(item)[index - 1] - half;
             }
             if (row - 1 >= 0) {
-                item->height_buffer_a[(row - 1) * item->cols + col] =
-                    item->height_buffer_a[(row - 1) * item->cols + col] - half;
+                TI_WAT_HEIGHT_A(item)[(row - 1) * item->cols + col] =
+                    TI_WAT_HEIGHT_A(item)[(row - 1) * item->cols + col] - half;
             }
             if (col + 1 < item->cols) {
-                item->height_buffer_a[index + 1] = item->height_buffer_a[index + 1] - half;
+                TI_WAT_HEIGHT_A(item)[index + 1] = TI_WAT_HEIGHT_A(item)[index + 1] - half;
             }
             if (row + 1 < item->rows) {
-                item->height_buffer_a[(row + 1) * item->cols + col] =
-                    item->height_buffer_a[(row + 1) * item->cols + col] - half;
+                TI_WAT_HEIGHT_A(item)[(row + 1) * item->cols + col] =
+                    TI_WAT_HEIGHT_A(item)[(row + 1) * item->cols + col] - half;
             }
         }
     }
@@ -192,11 +192,11 @@ void x2_tiWatSimRandomizeItem(TiWatSimItem *item, int range) {
     float *mask;
     u32 i;
 
-    mask = (float *)(item->block + item->mask_offset);
+    mask = (float *)(TI_WAT_BLOCK(item) + item->mask_offset);
     for (i = 0; i < item->cell_count; i++) {
         if (mask[i] != 0.0f) {
-            item->height_buffer_a[i] = (float)(x2_xglSRand() % range) * 0.01f - (float)range * 0.005f;
-            item->height_buffer_b[i] = 0.0f;
+            TI_WAT_HEIGHT_A(item)[i] = (float)(x2_xglSRand() % range) * 0.01f - (float)range * 0.005f;
+            TI_WAT_HEIGHT_B(item)[i] = 0.0f;
         }
     }
 }

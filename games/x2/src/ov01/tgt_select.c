@@ -30,7 +30,7 @@
 
 void x2_tgtSelectActivate(void);
 void x2_tgtSelectBegin(void);
-int x2_tgtSelectCursor(int inputHandled);
+void x2_tgtSelectCursor(int inputHandled);
 void x2_tgtSelectExecute(void);
 void x2_tgtSelectConfirm(BattleUnit *object);
 int x2_battleEndChk(void);
@@ -205,9 +205,8 @@ int x2_battleCtrlMan(BattleUnit *object);
 #define TGT_SIDE_TOGGLE_PAD 0x5
 
 /* Stage 4: an automatic candidate confirms once battleCtrlThink agrees; otherwise, unless the input was already
- * handled, L1/L2 flip the side toggle and battleCtrlMan decides. Declared int although it returns no value:
- * the original does not tail-call tgtSelectConfirm, which gcc only does for a void function here. */
-int x2_tgtSelectCursor(int inputHandled) {
+ * handled, L1/L2 flip the side toggle and battleCtrlMan decides. */
+void x2_tgtSelectCursor(int inputHandled) {
     BattleState *state = &x2_tgtSelectState;
 
     if (state->current->flags & TGT_OBJECT_AUTO) {

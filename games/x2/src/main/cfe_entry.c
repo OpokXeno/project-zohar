@@ -1,8 +1,9 @@
 #include "common.h"
 #include "main/cfe_entry.h"
+#include "main/cfeEvaluate.h"
 
 extern int x2_cfeEntryCount;
-extern unsigned char x2_cfeActors[];
+extern CfeActor x2_cfeActors[];
 
 /* Number of entries in cfeActors; each entry is 0x1B0 bytes. */
 int x2_cfeGetEntryCount(void) {
@@ -13,7 +14,7 @@ int x2_cfeGetEntryCount(void) {
 void *x2_cfeGetEntry(int index) {
     void *entry = 0;
 
-    if (x2_cfeEntryCount == 0 || (entry = x2_cfeActors + index * 0x1B0, !(index < x2_cfeEntryCount))) {
+    if (x2_cfeEntryCount == 0 || (entry = &x2_cfeActors[index], !(index < x2_cfeEntryCount))) {
         entry = 0;
     }
     return entry;

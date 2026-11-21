@@ -13,6 +13,15 @@
 #define X2_FRAME_CAPTURE_FLIP 0
 /* Capture slot for a copy of the picture that an effect reads while it draws over it. */
 #define X2_FRAME_CAPTURE_WORK 1
+/* Capture slot for the picture as the screen effects left it in the frame before: the original's
+ * other picture buffer, which still held that frame while the next one was drawn. */
+#define X2_FRAME_CAPTURE_LAST 2
+/* Capture slot for the scratch page of the effects (the start of texture memory, which the
+ * original's glow and break effects drew reduced copies of the picture into). */
+#define X2_FRAME_CAPTURE_TEXTURE 3
+/* Capture slot that holds the picture of the last logic frame until the next one reads it as
+ * the frame before (gs_queue.c). */
+#define X2_FRAME_CAPTURE_LAST_NEXT 4
 
 /* The session the frame code draws for: the one given to x2_frame_session_set, or else the
  * running module's session. */
@@ -35,6 +44,16 @@ void x2_frame_flip(void);
 void x2_frame_repeat(void);
 /* Frames handed over so far. */
 uint32_t x2_frame_flips(void);
+/* Whether the frames are drawn with the render services' own shadows (video.shadows = dynamic,
+ * zr_scene_shadows): the game's own shadows are then left out and its models cast from their geometry. */
+int x2_frame_dynamic_shadows(void);
+/* Frames handed over that the game drew: the flips without the repeats of the picture before.
+ * What keeps a picture for the frames that follow it counts these. */
+uint32_t x2_frame_drawn(void);
+/* The drawn frames that held the start of a logic frame, as the frame being built sees them: a
+ * draw run between two logic frames (x2_StepDrawRun) sees the count of the logic frame that it
+ * draws again. The same as x2_frame_drawn while every frame is a whole logic frame. */
+uint32_t x2_frame_drawn_logic(void);
 
 /* Marks the draws added from now on as a layer of the picture (ZR_LAYER_, zr_frame_layer_begin)
  * until the matching end. Nothing without a session, as for a program that only runs game code. */
@@ -58,6 +77,15 @@ void x2_frame_anchor_apply(int anchor);
  * original picture. */
 int x2_frame_anchor_shift(int anchor);
 void x2_frame_layer_end(void);
+
+/* Keeping the 2D draws of code that runs once per logic frame for the frames between two logic
+ * frames (zr_frame_keep_begin and the functions after it): the render step keeps what its hooks
+ * and the text of a logic frame draw and draws it again in a draw run (x2_StepDrawRun). Nothing
+ * happens while every frame is a whole logic frame (zstep_active is 0). */
+enum { X2_KEEP_FONT = 0, X2_KEEP_RENDER_HOOKS = 1, X2_KEEP_RENDER_HOOK_COUNT = 17 };
+void x2_frame_keep_begin(void);
+void x2_frame_keep_end(int slot);
+void x2_frame_keep_replay(int slot);
 
 /* The game's count of camera cuts, which the scene views carry (ZrViewCamera.cut): the places
  * where what the cameras show does not follow on from the frame before call x2_frame_camera_cut. */

@@ -34,9 +34,23 @@ void x2_nmlModelSetStencil(int enabled);
 void x2_nmlModelDirectSend(int key, void *data, int qwc);
 void x2_nmlModelDirectSendFlagged(int key, void *data, int qwc, int flag);
 void x2_nmlModelDirectSendFull(int key, void *data, int qwc, int flag, int state);
+/* The port's: queues a draw function where x2_nmlModelDirectSend would queue a packet of the same key (its group
+ * (key % 12) >> 1, played for camera 0 as an unflagged packet is). The flush calls draw(user) at the place it sent the
+ * packet, so the draw lands in the frame between the model draws as the packet did. user must stay valid until then:
+ * memory of x2_nml_frame_alloc. */
+void x2_nmlModelDirectDraw(int key, void (*draw)(void *user), void *user);
+/* PORT, for the debug detectors: entries in use of a queue of the library and its limit. */
+int x2_nmlModelQueueUsage(int queue, int *limit);
 void x2_pxySetDefaultLight(XglLightSet *light);
 void x2_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax);
 void x2_nmlModelSetGlobalFogCol(Vector4 *value);
+/* PORT: the global fog as the models take it (the colour and the parameters that
+ * x2_nmlModelSetGlobalFogDist makes), read and written as they are, and the frame's default light. */
+void x2_nmlModelGlobalFogGet(Vector4 *color, Vector4 *para);
+void x2_nmlModelGlobalFogPut(const Vector4 *color, const Vector4 *para);
+const XglLightSet *x2_pxyDefaultLight(void);
+/* The colour scale of the frame (x2_pxySetColorScale), which the flush gives the models. */
+extern Vector4 x2_pxyGlobalColor;
 void x2_xglDirectionFromAngles(Vector4 *direction, const Vector4 *rotation);
 void x2_pxySetMode4Flag(void);
 void x2_pxyRequestOverlayPass(void);
@@ -57,6 +71,10 @@ void x2_nmlModelSetZwrite(int enabled);
 void x2_pxyAbortModel(void);
 void x2_pxyAddClipPlanePair(PxyRowBits *plane, PxyRowBits *angle);
 void x2_pxyBeginFrame(void);
+/* PORT: keeps the frame settings that the logic of a logic frame gave the library, and gives them
+ * again in a draw run between two logic frames (x2_StepDrawRun), before it draws. */
+void x2_pxyFrameSettingsKeep(void);
+void x2_pxyFrameSettingsAgain(void);
 int x2_pxyFindEntryIndex(PxyHeader *header, const char *name);
 void x2_pxyFlush(void);
 void *x2_pxyGetEntry(PxyHeader *header, int index);

@@ -1,4 +1,6 @@
 #include "common.h"
+#include "x2_sound.h"
+#include "main/gr_screen.h"
 #include "main/get_ladder.h"
 #include "main/enemy_1.h"
 #include "main/set_motion.h"
@@ -24,6 +26,9 @@
 #include "ov01/scene.h"
 #include "main/vibration.h"
 #include "main/xgl_thread.h"
+#include "main/xgl_studio.h"
+#include "x2_step_audit.h"
+#include "main/cfePlugIn.h"
 #include "main/control_entry.h"
 #include "main/xgl_font.h"
 #include "main/font_obj.h"
@@ -52,10 +57,10 @@
 #include "main/sound_driver.h"
 #include "main/xgl_cd.h"
 #include "main/res_get_path.h"
+#include "x2_boot.h"
 
 extern unsigned char x2_mapSceneScriptBuffer[];
 extern unsigned char x2_elvActiveMask;
-extern int x2_elvKeepOffFlags[32];
 
 /* Game_Data_Pop restores the two fog blocks of an actor with stores of alias set 0, which keep the loads of the saved
  * record fields behind them. struct XenoActor declares them as plain members, so this one site reaches them through a
@@ -106,8 +111,8 @@ void x2_Game_Data_Push(void) {
 
     x2_GameCameraStateSave();
     savedBits = x2_gameWork.savedMapBits;
-    savedBits[0] = x2_mapMainHideMask;
-    savedBits[1] = x2_mapSecondHideMask;
+    savedBits[0] = x2_mapMaskBlock.main;
+    savedBits[1] = x2_mapMaskBlock.second;
     for (set = 0; set < 16; set++) {
         for (column = 0; column < 4; column++) {
             for (row = 0; row < 3; row++) {
@@ -174,21 +179,13 @@ void x2_uwamonoLoadCurrent(void) {
     x2_gameWork.formScale = x2_uwamonoRecords[x2_uwamonoCurrentIndex].scale.x;
     x2_gameWork.formSize = x2_uwamonoRecords[x2_uwamonoCurrentIndex].extent.x;
 }
-/* The resource block an actor's resource id loads (cfePlugIn.c's CfeResourceBlock). */
-typedef struct FieldResourceBlock {
-    int pack;
-    int effect;
-    int hierarchy;
-    int lookLink;
-    int slotTable;
-} FieldResourceBlock;
 
 /* Puts back what Game_Data_Push saved after a battle: the map flags, the light sets, the elevator masks and the
  * player rates; then gives every record that had an actor a new one, reloaded from its resources and restored
  * from the record's saved state, and places the save-point models again. */
 void x2_Game_Data_Pop(void) {
     void *data;
-    FieldResourceBlock *resource;
+    CdFileSetHeader *resource;
     UwamonoState *motions;
     UwamonoRecord *record;
     XenoActor *actor;
@@ -202,11 +199,11 @@ void x2_Game_Data_Pop(void) {
     int flag;
 
     data = 0;
-    x2_WorkEnd = x2_gameWork.workEnd;
+    x2_WorkEnd = x2_gameLinks.workEnd;
     x2_mapObjectResourcesLoad();
     x2_mapResourceSwitch(x2_gameWork.resourceId, 0);
-    x2_mapMainHideMask = x2_gameWork.savedMapBits[0];
-    x2_mapSecondHideMask = x2_gameWork.savedMapBits[1];
+    x2_mapMaskBlock.main = x2_gameWork.savedMapBits[0];
+    x2_mapMaskBlock.second = x2_gameWork.savedMapBits[1];
     for (set = 0; set < 16; set++) {
         for (j = 0; j < 4; j++) {
             for (k = 0; k < 3; k++) {
@@ -241,15 +238,15 @@ void x2_Game_Data_Pop(void) {
             record->body.actor = actor;
             do {
             } while (x2_GameResLoadID(0x30041, &data, 0, 0) == -1);
-            actor->rsrc[XAct_Rsrc_MDL] = resource->pack;
-            actor->rsrc[XAct_Rsrc_TEX] = resource->effect;
-            actor->rsrc[XAct_Rsrc_XHR] = resource->hierarchy;
-            actor->rsrc[XAct_Rsrc_XAP] = resource->slotTable;
-            actor->rsrc[XAct_Rsrc_EntryTableC] = resource->lookLink;
-            actor->rsrc[XAct_Rsrc_SlotTableB] = (int)data;
+            actor->rsrc[XAct_Rsrc_MDL] = resource->pxy;
+            actor->rsrc[XAct_Rsrc_TEX] = resource->txy;
+            actor->rsrc[XAct_Rsrc_XHR] = resource->xhr;
+            actor->rsrc[XAct_Rsrc_XAP] = resource->xap;
+            actor->rsrc[XAct_Rsrc_EntryTableC] = resource->epf;
+            actor->rsrc[XAct_Rsrc_SlotTableB] = data;
             if (motions && motions->resourceId != -1) {
                 x2_GameResLoadID(motions->resourceId, &data, 0, 0);
-                actor->rsrc[XAct_Rsrc_5] = (int)data;
+                actor->rsrc[XAct_Rsrc_5] = data;
             }
             x2_XenoActorAllocMatrices(actor);
             x2_XenoActorSetBlendFrames(actor, 0.0f);
@@ -362,15 +359,116 @@ void x2_uwamonoStoreCurrent(void) {
 
 #define NULL ((void *)0)
 
-extern int fadeUpdateHook[];
 Vector4Elements x2_restartPositionVector = {0};
 
 /* Game calls soundSlotsRestart as a void function: with its int result the code around the call changes. */
 typedef void VoidFunction(void);
 
 /* Callees of Game (declared where their owners do not declare them for this TU). */
-void korgEvagSetFxVolume(int a, int b);
-void sceGsSyncPath(int a, int b);
+
+/* PORT: the part at which the draws of the frame show what moves between two logic frames. While
+ * an encounter plays out the field ends its frames as whole logic frames and the battle takes its
+ * first picture from the field's last: the draws show the logic frame's state, as the cameras do. */
+static void GameFieldStepShown(void) {
+    x2_StepShown = x2_gameWork.encounterReaction == -1 ? x2_StepReached : 1.0f;
+}
+
+/* PORT: takes the pieces of the frame that begins (x2_xglStepPieces). Returns 1 when the frame
+ * holds the start of a logic frame: the field's code then runs that logic frame whole. */
+static int GameFieldFrameBegin(void) {
+    ZstepPiece pieces[2];
+    int count = x2_xglStepPieces(pieces);
+
+    if (!pieces[count - 1].tick) {
+        x2_Step = pieces[count - 1];
+        x2_StepPhase += pieces[0].dt;
+        /* The developer's check X2_STEP_FREEZE: no time goes by on a frame without a logic frame. */
+        if (x2_step_freeze()) {
+            x2_Step.dt = 0.0f;
+            x2_StepFrameDt = 0.0f;
+        }
+        x2_StepReached += x2_Step.dt;
+        GameFieldStepShown();
+        return 0;
+    }
+    x2_Step.dt = 1.0f;
+    x2_Step.tick = 1;
+    x2_StepPhase = 0.0f;
+    /* The pose check: the part reached at the boundary of the logic frame before is all of it. */
+    if (!x2_step_freeze() && x2_step_pose()) {
+        x2_xglStudioStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+        x2_XenoActorStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+        x2_uwamonoPlayerStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+        x2_mapObjectStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+        x2_sefStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+        x2_cfeStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+    }
+    /* The picture of this frame shows the part of the logic frame that its piece reaches; with the
+     * developer's check X2_STEP_FREEZE the piece takes the whole logic frame. */
+    x2_StepReached = x2_step_freeze() ? 1.0f : pieces[count - 1].dt;
+    GameFieldStepShown();
+    return 1;
+}
+
+/*
+ * PORT: a frame that holds no start of a logic frame draws the field again as the logic frame
+ * before it left it, with no time gone by (x2_StepDrawRun): the settings of the model library's
+ * frame that the logic frame gave, the event scene's frame, the map objects and the map, the
+ * effects, the actors, and in the render step what the logic frame's hooks and text drew. The
+ * conditions are those of the loop below.
+ */
+/*
+ * PORT: what the field's logic frame has drawn when a loop of whole frames takes over in the middle of it
+ * (the menu, x2_xglSleepFinish), drawn again for the pictures of the rest of the logic frame: the frame's
+ * model library settings, the event scene's frame, the map objects and the map, the effects' hooks and
+ * the actors. The cameras and the player stay as the logic frame left them, as on the frame that ran it.
+ */
+void x2_GameFieldDrawAgain(void) {
+    x2_pxyFrameSettingsAgain();
+    x2_XenoActorDrawAgainBegin();
+    if (!(x2_gameWork.control & 1)) {
+        x2_cfeDrawAgain();
+    }
+    if (!(x2_gameWork.control & 0x200)) {
+        x2_DispMapObjectDraw();
+        x2_mapObjectsDraw();
+        if (!(x2_gameWork.control & 1)) {
+            x2_sefExecEffect();
+        }
+    }
+    x2_XenoActorDisp();
+}
+
+static void GameFieldDrawRun(void) {
+    x2_StepDrawRun = 1;
+    /* The cameras at the part of the logic frame that this picture shows. */
+    x2_xglStudioStepShow(x2_StepReached);
+    x2_pxyFrameSettingsAgain();
+    x2_XenoActorDrawAgainBegin();
+    /* The scripts run an event scene's frame, which draws. */
+    if (!(x2_gameWork.control & 1)) {
+        x2_cfeDrawAgain();
+    }
+    if (!(x2_gameWork.control & 0x200)) {
+        x2_DispMapObjectDraw();
+        x2_mapObjectsDraw();
+    }
+    if (!(x2_gameWork.control & 1)) {
+        if (!(x2_gameWork.control & 0x200)) {
+            x2_sefExecEffect();
+        }
+    } else {
+        x2_sefSetRenderHooks();
+    }
+    if (!(x2_gameWork.control & 0x200) && x2_gameWork.encounterReaction == -1) {
+        /* The player's own step for the part of the logic frame that this picture shows. */
+        x2_uwamonoPlayerStepShow(x2_StepShown);
+        x2_XenoActorDisp();
+    }
+    x2_xglSleepFrame();
+    x2_StepDrawRun = 0;
+}
+
 
 void x2_Game(void) {
     int i;
@@ -400,7 +498,7 @@ void x2_Game(void) {
     x2_restartPositionVector.component[2] = zero;
     x2_restartPositionVector.component[1] = zero;
     x2_restartPositionVector.component[0] = zero;
-    x2_GameResourceInit((void *)0x1000000, 0x1000000);
+    x2_GameResourceInit(x2_GameResourceArea(), GAME_RES_AREA_SIZE);
     x2_seBankLoad(2, "CFS_SE", 0x7D000);
     x2_sefInitEffect();
     x2_sefInitEffectCf();
@@ -423,13 +521,13 @@ void x2_Game(void) {
         x2_gameWork.loadStage = 1;
     }
     x2_gameWork.resourceId = -1;
-    x2_gameWork.workEnd = x2_WorkEnd;
+    x2_gameLinks.workEnd = x2_WorkEnd;
     x2_uwamonoCurrentIndex = -1;
     x2_gameWork.mapLoaded = 0;
     x2_mapObjectResourcesLoad();
     x2_tiGlobalCollClearHandle();
     x2_msgResetAll();
-    x2_gameWork.resBuffer = x2_GameResBufferAlloc(0x12000);
+    x2_gameLinks.resBuffer = x2_GameResBufferAlloc(0x12000);
     x2_resPlayerSlotsInit();
     x2_resResetDescriptorTables();
     if (x2_gameWork.loadStage == 0) {
@@ -443,6 +541,8 @@ void x2_Game(void) {
         return;
     }
     x2_fadeReset();
+    /* PORT: the game argument scene= replaces the first place and its entry key. */
+    x2_boot_apply_start_scene();
 
     for (;;) {
         x2_xglRenderClearDepth();
@@ -509,6 +609,13 @@ void x2_Game(void) {
             x2_fadeClear();
         }
         while (1) {
+            /* PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The field
+             * runs its logic frame on the piece that starts one; a frame that holds no start of a
+             * logic frame runs the field's draw code again (GameFieldDrawRun). */
+            if (!GameFieldFrameBegin()) {
+                GameFieldDrawRun();
+                continue;
+            }
             if ((x2_PadData[0].heldAndPressed & 0x0800010F) == 0x0800010F) {
                 x2_gameWork.control |= 0x10000000;
                 break;
@@ -668,7 +775,7 @@ void x2_Game(void) {
             }
             x2_msgQueueClose();
             x2_resJumpPointsUpdate();
-            if (fadeUpdateHook[0] != 0 || x2_gameWork.encounterReaction != -1 || (x2_gameWork.control & 0x230) ||
+            if (x2_sRender.fade_update_callback != 0 || x2_gameWork.encounterReaction != -1 || (x2_gameWork.control & 0x230) ||
                 x2_gameWork.nextMap != -1 || x2_uwamonoLadderState.state == 2 || x2_uwamonoLadderState.state == 3 ||
                 x2_uwamonoLadderState.state == 7 || x2_gameWork.inputDelay != 0 || x2_xglRenderGlobalFadeGet() < 0) {
                 if (x2_gameWork.inputDelay != 0) {
@@ -699,13 +806,23 @@ void x2_Game(void) {
                         x2_XenoActorDoit();
                         x2_pxyProfileEnd("XenoActorDoit");
                     }
+                    /* PORT: the player's own step for the part of the logic frame that the picture
+                     * shows. */
+                    if (!(x2_gameWork.control & 1)) {
+                        x2_uwamonoPlayerStepShow(x2_StepShown);
+                    }
                     x2_pxyProfileBegin("XenoActorDisp");
                     x2_XenoActorDisp();
                     x2_pxyProfileEnd("XenoActorDisp");
                 }
             }
             if (x2_gameWork.encounterReaction == -1) {
-                x2_xglSleep();
+                /* PORT: what the logic frame set in the model library, for the draw runs after it. */
+                x2_pxyFrameSettingsKeep();
+                /* PORT: the cameras that the logic frame left, and those of the picture. */
+                x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+                x2_xglStudioStepShow(x2_StepReached);
+                x2_xglSleepFrame();
                 if (x2_gameWork.encounterReaction == -1) {
                     continue;
                 }
@@ -715,14 +832,13 @@ void x2_Game(void) {
             x2_xglSleep();
             x2_resResetScriptState();
             x2_soundRestart();
-            korgEvagSetFxVolume(1, 0);
+            x2_snd_set_effect_volume(1, 0);
             x2_Game_Data_Push();
             x2_Vibration_Stop();
             x2_gifStateClearScreenAndMessages();
             x2_XenoActorPoolInitDefault();
             x2_fadeClear();
             x2_xglFontFlush();
-            sceGsSyncPath(0, 0);
             x2_xglRenderCopyDisp2Draw();
             x2_ov01SceneEnter();
             x2_ov01SceneLoop();
@@ -773,7 +889,7 @@ void x2_Game(void) {
             case 5: x2_uwamonoSendEvent(7, -1, -1); break;
             }
             x2_gameWork.entryKey = -1;
-            x2_gameWork.releaseHandle = NULL;
+            x2_gameLinks.releaseHandle = NULL;
             x2_Enemy_After_Battle(-1);
             if (x2_gameWork.panelMode == 0) {
                 x2_msgPanelOpen();
@@ -782,9 +898,9 @@ void x2_Game(void) {
             if (actor != NULL) {
                 actor->drawFlags |= 4;
             }
-            if (x2_gameWork.releaseHandle != NULL) {
-                x2_sefDeleteEffectCf(x2_gameWork.releaseHandle);
-                x2_gameWork.releaseHandle = NULL;
+            if (x2_gameLinks.releaseHandle != NULL) {
+                x2_sefDeleteEffectCf(x2_gameLinks.releaseHandle);
+                x2_gameLinks.releaseHandle = NULL;
             }
         }
         x2_gameWork.loadStage = 0;
@@ -883,10 +999,11 @@ const char x2_mapKowaremonoDataName[32] = "matumoto\\kowaremono.dat";
 
 /* .sdata cells 0x0069B960..0x0069B974, in address order: other TUs use them; this TU reads none of them. */
 PxyHeader *x2_mainObject = 0;
-int x2_mapTextureData = 0;
+void *x2_mapTextureData = 0;
 PxyHeader *x2_mapObjectTable = 0;
 struct MapFixupEntry *x2_uwamonoEntryCountPtr = 0;
 UwamonoEntry *x2_uwamonoEntries = 0;
 /* The game work block (0x1B30 bytes): the scene, player, camera and module state the field loop and the
  * other modules share. */
 GameWork x2_gameWork = {0};
+GameLinks x2_gameLinks = {0};

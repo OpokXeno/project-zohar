@@ -15,11 +15,9 @@
 #define MENU_TARGET_ROW_STRIDE 30   /* height of one target list row, also the cursor step */
 #define MENU_PULSE_PHASE_HALF 0x80  /* the pulse folds back at half of its 0..0xFF phase */
 #define MENU_PULSE_ALPHA_MIN 0x2A   /* lowest fixed alpha of the pulse */
-#define MENU_PULSE_ALPHA_BLEND 0x68 /* low word of the ALPHA_1 value set by menuPulseAlphaSet */
 #define MENU_STATUS_TEXT_COLOUR 0x00FFFFFC
 #define MENU_HP_DISPLAY_MAX 99999             /* above this the HP is drawn as five sprites, not digits */
-#define MENU_TGT_STATUS_ALPHA 0x4000000068ULL /* ALPHA_1 value of the target status panel */
-#define MENU_GS_ALPHA_1 0x42 /* GS register ALPHA_1 (include/gs.h has it, this file does not include it) */
+#define MENU_TGT_STATUS_ALPHA 0x40 /* constant of the additive blend of the target status panel's frame */
 
 /* dataTid2WepSp: searches the 0xC-byte wepSpTbl entries for the technique id in $4. */
 typedef struct WepSpEntry {
@@ -105,9 +103,9 @@ void x2_menuWepSpPanelStep(MenuState *panel) {
 }
 
 /*
- * menuPulseAlphaSet: sets GS ALPHA_1 (MENU_GS_ALPHA_1)
- * with a fixed alpha that rises and falls with the scene frame counter
- * ov01SceneFrameCount: a triangle wave from 0x2A to 0xA9.
+ * menuPulseAlphaSet: makes the packet's blend additive, (Cs - 0) * FIX + Cd, with a constant
+ * that rises and falls with the scene frame counter ov01SceneFrameCount: a triangle wave from
+ * 0x2A to 0xA9.
  */
 void x2_menuPulseAlphaSet(GrPacket *packet) {
     int phase;
@@ -116,9 +114,7 @@ void x2_menuPulseAlphaSet(GrPacket *packet) {
     if (phase >= MENU_PULSE_PHASE_HALF) {
         phase = 0xFF - phase;
     }
-    /* the fixed alpha sits in the high word of the ALPHA_1 value. */
-    x2_grGsRegSet(packet, MENU_GS_ALPHA_1,
-               ((unsigned long long)(phase + MENU_PULSE_ALPHA_MIN) << 32) | MENU_PULSE_ALPHA_BLEND);
+    x2_grSetBlend(packet, 0, 2, 2, 1, phase + MENU_PULSE_ALPHA_MIN);
 }
 
 /*
@@ -355,8 +351,8 @@ extern union MenuStatusText x2_menuTgtStatusTextBuffer;
  * menuUnitStatusIconsDraw.
  */
 void x2_menuTgtStatusDraw(MenuState *panel) {
-    /* 16-byte frame slot (two GrPacket words wide, as the int[4] it was); packet[0] is the packet. */
-    GrPacket packet[2];
+    /* The packet, used through its address. */
+    GrPacket packet[1];
     BattleUnit *unit;
     int x;
     int y;
@@ -386,7 +382,8 @@ void x2_menuTgtStatusDraw(MenuState *panel) {
     x2_xglFontPrint(x, y, MENU_STATUS_TEXT_COLOUR, x2_menuTgtStatusTextBuffer.text);
     x2_grGpInit(packet);
     x2_menuHighlightTexState(packet);
-    x2_grGsRegSet(packet, MENU_GS_ALPHA_1, MENU_TGT_STATUS_ALPHA);
+    /* (Cs - 0) * FIX + Cd: the frame added to the picture. */
+    x2_grSetBlend(packet, 0, 2, 2, 1, MENU_TGT_STATUS_ALPHA);
     x2_grOpenSpr(packet);
     x2_menuStatSprite2(packet, x - 2, y - 2, 160, 54, 200, 120, 255, 174);
     x2_grCloseSpr();
@@ -479,8 +476,8 @@ void x2_menuTgtStatusHide(void) {
  * at +0x80). Called by menuWepSpPanelDraw for units with keys 11 to 15.
  */
 void x2_menuRollPercentDraw(BattleUnit *unit) {
-    /* 16-byte frame slot (two GrPacket words wide, as the int[4] it was); packet[0] is the packet. */
-    GrPacket packet[2];
+    /* The packet, used through its address. */
+    GrPacket packet[1];
 
     x2_menuTexFlush();
     x2_grGpInit(packet);

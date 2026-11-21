@@ -7,13 +7,13 @@
  * passes the state word it stored on event 1) and the GameResBlock.value word. */
 typedef void (*GameResCallback)(int index, void *buffer, unsigned int size, void *value);
 
-/* One 0x14-byte entry of the block table gameResBlockTable, indexed by slot. The table
+/* One entry of the block table gameResBlockTable (0x14 bytes in the original), indexed by slot. The table
  * describes memory blocks in address order; CD reads and other allocations (e.g. the pool
  * cfeNodePoolInit takes through GameResBufferAlloc) share it:
  *   buffer: block start; 0 ends the table (every search stops there).
  *   size:   block bytes (GameResBlockAssign splits, GameResBlockFree merges by adding sizes).
- *   owner:  0 when free; a resource id, or GAME_RES_OWNER plus bits 8-23 of the buffer
- *           address for a block allocated without an owner (GameResBlockAlloc with owner 0,
+ *   owner:  0 when free; a resource id, or GAME_RES_OWNER plus bits 8-23 of the buffer's
+ *           offset in the managed range for a block allocated without an owner (GameResBlockAlloc with owner 0,
  *           named loads and anonymous allocations alike). Entry 0's owner is the first
  *           index the best-fit search GameResBlockFindBestFit starts at.
  *   tag:    completion callback of a read into the block, 0 when idle.
@@ -30,6 +30,26 @@ typedef struct GameResBlock {
 #define GAME_RES_BLOCK_COUNT 0x80
 
 extern GameResBlock x2_gameResBlockTable[];
+
+/* The resource area: the memory the original had from 0x01000000 to the end of its RAM, 16 MiB that Game() hands to
+ * GameResourceInit. GameResourceArea returns its start; the buffer is obtained on the first call and kept. Code that
+ * used fixed addresses inside it (the image buffers of the disc-change and synopsis screens) takes offsets from it. */
+#define GAME_RES_AREA_SIZE 0x1000000
+void *x2_GameResourceArea(void);
+
+/* Header of a file-set block (xglCdLoadFileSet), at the start of the block GameResLoadID returns: the data address
+ * of each file of the set, 0 for a file that is missing. It lies within the GAME_RES_NAME_HEADER_SIZE (0x40) bytes
+ * before the data. For a model set: pxy the model pack, txy the texture, xhr the hierarchy, epf the look links and
+ * xap the slot table (the .xap file). A map set (xglCdLoadBinFileSet) uses epf for its .id file, xap for the .bin
+ * script image and xapBytes for that image's size. */
+typedef struct CdFileSetHeader {
+    char *pxy;
+    char *txy;
+    char *xhr;
+    char *epf;
+    char *xap;
+    int xapBytes;
+} CdFileSetHeader;
 
 /* Starts the resource manager over the memory range [base, base + size): entry 0 of gameResBlockTable records the
  * range, then the slot selection, the descriptor tables and the sound record table are reset. */

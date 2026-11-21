@@ -11,6 +11,8 @@
 #include "ov01/sb_vm.h"
 #include "ov01/sb_natives.h"
 #include "ov01/handle_state.h"
+#include "x2_sb_ref.h"
+#include "ov01/cmd_exec.h"
 
 /*
  * A native receives the running thread. Its operand stack holds 4-byte words: sp words are in use,
@@ -87,7 +89,7 @@ int x2_vmArgTagIsZero(SbThread *thread, int argIndex) {
 char *x2_vmKeyedEntryGet(SbThread *thread, int key) {
     /* The keyed table is the SBL library image: entry counts its entries, code_offset locates the index array of
      * offsets and global_offset the data they point into (both offsets from the image start). */
-    struct SbImageHeader *table = thread->image->keys;
+    struct SbImageHeader *table = x2_sb_deref(thread->image->keys);
     int index;
 
     if ((key & VM_KEY_TAG_MASK) != VM_KEY_TAG_ENTRY) {
@@ -108,14 +110,13 @@ void *x2_vmEntryGet(SbThread *thread, int index) {
 
 /*
  * Entry `index` holds word offsets from the entry array; returns the entry
- * that word `subIndex` of it points to. The address stays an int: an int * return type (with or without the cast)
- * changes the size of .text.
+ * that word `subIndex` of it points to.
  */
-int x2_vmSubEntryGet(SbThread *thread, int index, int subIndex) {
+int *x2_vmSubEntryGet(SbThread *thread, int index, int subIndex) {
     int *base = (int *)((char *)thread->image + thread->image->global_offset);
     int *entry = base + index;
 
-    return (int)(base + entry[subIndex]);
+    return base + entry[subIndex];
 }
 
 /* Empty in this build: sbFatal passes the thread and its pc, as for a debug report. */
@@ -130,7 +131,7 @@ void x2_wordCopyUnaligned(void *destination, void *source) {
 }
 
 /* Entry chosen by posDataSet; posDataGet returns it. */
-static int posDataEntry;
+static int *posDataEntry;
 
 int x2_posDataSet(SbThread *thread) {
     int entryIndex;
@@ -171,7 +172,7 @@ int x2_monsTblSet(SbThread *thread) {
         return 0;
     }
     for (count = 0; count < MONS_TBL_CANDIDATES_MAX; count++) {
-        monsTblEntry = (int *)x2_vmSubEntryGet(thread, x2_vmArgGet(thread, 1), count);
+        monsTblEntry = x2_vmSubEntryGet(thread, x2_vmArgGet(thread, 1), count);
         if (monsTblEntry[0] == 0) {
             break;
         }
@@ -184,10 +185,10 @@ int x2_monsTblSet(SbThread *thread) {
     if (choice >= count) {
         choice = 0;
     }
-    entry = (int *)x2_vmSubEntryGet(thread, x2_vmArgGet(thread, 1), choice);
+    entry = x2_vmSubEntryGet(thread, x2_vmArgGet(thread, 1), choice);
     monsTblEntry = entry;
     x2_monsTblMapNoSet(entry[1]);
-    monsTblEntry = (int *)x2_vmSubEntryGet(thread, monsTblEntry[0], 0);
+    monsTblEntry = x2_vmSubEntryGet(thread, monsTblEntry[0], 0);
     return 1;
 }
 
@@ -303,13 +304,13 @@ int x2_atkTblGet(SbThread *thread) {
     return x2_atkTblFieldGet(argOne, table, argThree);
 }
 
-/* Returns the actor address of unit argument 1 as the script value. */
+/* Returns the actor of unit argument 1 as a script value: its reference number (x2_sb_ref.h). */
 int x2_actorGet(SbThread *thread) {
     if (x2_VM_PLUGIN_CNT_GET(thread) <= 0) {
         x2_sbSlotJumpRequest(thread, SB_JUMP_ARGUMENTS);
         return 0;
     }
-    return (int)x2_unitPtrGet(x2_vmArgGet(thread, 1))->unit;
+    return x2_sb_ref(x2_unitPtrGet(x2_vmArgGet(thread, 1))->unit);
 }
 
 int x2_unitParaGet(SbThread *thread) {

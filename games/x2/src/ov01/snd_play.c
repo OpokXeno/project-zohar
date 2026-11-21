@@ -8,7 +8,6 @@
 #include "main/se_bank_load.h"
 #include "ov01/data_record_get.h"
 
-extern unsigned char seDefaultVolume[];
 
 #include "shared.h"
 
@@ -24,7 +23,7 @@ void x2_seObjectVoiceStart(BattleUnit *object, int code, int volume) {
 
     voice = (object->stats->handle << SE_VOICE_TAG_SHIFT) + code;
     if (volume < 0) {
-        volume = seDefaultVolume[0];
+        volume = x2_soundCtrl.voice_level;
     }
     x2_seVoiceStart(voice, volume, SE_PAN_CENTER);
 }

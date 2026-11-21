@@ -103,7 +103,7 @@ void x2_thinkDispatch(BattleUnit *unit, int command, int arg, BattleUnit *target
             code = x2_tableKeyRowGet(unit->stats->key)->entries[0];
         }
         body.code = code;
-        body.arg.target = (int)target;
+        body.arg.target = (intptr_t)target;
         x2_cmdListSet(unit, &body);
         break;
     case CMD_KIND_LOOKUP:
@@ -111,7 +111,7 @@ void x2_thinkDispatch(BattleUnit *unit, int command, int arg, BattleUnit *target
         if (x2_calcEthEnableChk(unit, arg) != 0) {
             body.command = command;
             body.code = code;
-            body.arg.target = (int)target;
+            body.arg.target = (intptr_t)target;
             body.pairIndex = arg;
         } else {
             body.command = CMD_KIND_NONE;

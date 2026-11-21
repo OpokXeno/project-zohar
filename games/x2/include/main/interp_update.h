@@ -12,7 +12,7 @@
 
 void x2_interpUpdate(MsgSlot *slot);
 int x2_interpAdvanceCursor(MsgSlot *slot);
-int x2_interpDrawTextSlot(MsgSlot *slot);
+void x2_interpDrawTextSlot(MsgSlot *slot);
 void x2_interpRewind(MsgSlot *slot);
 void x2_interpSetPending(MsgSlot *slot, int value);
 int x2_interpScrollBy(MsgSlot *slot, int advance);

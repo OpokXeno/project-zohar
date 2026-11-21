@@ -3,26 +3,12 @@
 #include "main/xgl_matrix_axes.h"
 #include "main/xgl_2.h"
 
-/* VU0 data-memory quadword address of the VU1 floating-point register window, and its quadword count. */
-#define VU1_FLOAT_WINDOW 0x400
-#define VU1_FLOAT_REGISTER_QUADS 32
-
 /*
- * Reads the 32 quadwords of the VU1 floating-point registers through the VU1
- * register window of VU0 data memory (quadword address 0x400) with
- * post-incremented VI loads. Every value lands in one scratch quadword and is
- * discarded.
+ * The original read the 32 floating-point registers of its second vector unit one after the
+ * other through a window of the first unit's data memory, and kept none of the values. The
+ * function has no effect.
  */
-void x2_xglVu1ReadFloatRegisters(void) {
-    AlignedVector4 scratch;
-    int i;
-
-    __asm__ __volatile__("ctc2 %0,$vi1" : : "r"(VU1_FLOAT_WINDOW) : "memory");
-    for (i = VU1_FLOAT_REGISTER_QUADS - 1; i >= 0; i--) {
-        __asm__ __volatile__("vlqi.xyzw $vf2xyzw,($vi1++)" : : : "memory");
-        __asm__ __volatile__("sqc2 $vf2,0(%0)" : : "r"(&scratch) : "memory");
-    }
-}
+void x2_xglVu1ReadFloatRegisters(void) {}
 
 #include "quadword.h"
 

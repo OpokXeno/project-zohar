@@ -10,13 +10,11 @@
 
 /* Choice menus and text entries. The counts, row sizes and states below are the values this TU writes and
  * compares; the two record pools are the choice menu slots and the text entry pool. */
-#define CHOICE_MENU_SLOTS 2     /* choiceMenuSlots holds two menus, index 0 and 1 */
 #define CHOICE_ROW_HEIGHT 24    /* one row of a choice menu list, in pixels */
 #define CHOICE_STYLE_RESERVE 11 /* room a style line takes from the menu height */
 #define CHOICE_STEPS 4          /* opening and closing steps of a choice menu */
 #define CHOICE_FLAG_ACTIVE 1    /* ChoiceMenuRecord.flags bit 0, set by choiceMenuSetActive */
 #define CHOICE_FLAG_NO_RESULT 2 /* ChoiceMenuRecord.flags bit 1: choiceMenuGetResult returns 0 while it is set */
-#define TEXT_ENTRY_POOL_SIZE 4  /* textEntryPool holds four entries */
 #define TEXT_ENTRY_STEPS 4      /* opening steps of a text entry; a removed entry counts down from here */
 
 enum ChoiceMenuKind { CHOICE_KIND_FREE = 0, CHOICE_KIND_OPEN = 1, CHOICE_KIND_OPENING = 2, CHOICE_KIND_CLOSING = 3 };
@@ -25,29 +23,8 @@ enum ChoiceMenuKind { CHOICE_KIND_FREE = 0, CHOICE_KIND_OPEN = 1, CHOICE_KIND_OP
  * closing (a removed entry is state 3 too, counting its tick down). */
 enum TextState { TEXT_STATE_FREE = 0, TEXT_STATE_OPEN = 1, TEXT_STATE_OPENING = 2, TEXT_STATE_CLOSING = 3 };
 
-/* A choice menu record on choiceMenuSlots (92-byte stride): the layout words at +0x0 to +0xC, the item, value and
- * item flag lists at +0x10 to +0x18, the flags word at +0x1C, the track at +0x24, the cursor at +0x40 and the
- * style index and style word at +0x56 and +0x58. */
-typedef struct ChoiceMenuRecord {
-    int x;
-    int y;
-    int width;
-    int height;
-    unsigned char **items;
-    short *values;
-    unsigned char *itemFlags;
-    unsigned int flags;
-    unsigned int unmodeled_20;
-    struct FontTrack track;
-    ListCursor cursor;
-    unsigned char phase;
-    unsigned char kind;
-    unsigned char style_index;
-    unsigned char unmodeled_57;
-    unsigned int style_value;
-} ChoiceMenuRecord;
 
-static ChoiceMenuRecord choiceMenuSlots[CHOICE_MENU_SLOTS];
+ChoiceMenuRecord choiceMenuSlots[CHOICE_MENU_SLOTS];
 
 /* Clears both choice menu slots: the layout words, the lists, the flags and the unmodeled words, the track, and the
  * cursor (capacity 0, unit size 1, mode 0); phase and kind are cleared last. */
@@ -72,10 +49,10 @@ void x2_choiceMenuResetAll(void) {
     }
 }
 
-extern int x2_textStyleTable;
+extern const char *const x2_textStyleTable[];
 
 /* Opens choice menu slot index: the layout words x, y, width and height, the flags word (bit 0 set, bit 1 clear),
- * style_index with its style word (&textStyleTable)[style_index] (0 for style 0), and the item, value and item flag
+ * style_index with its style text textStyleTable[style_index] (0 for style 0), and the item, value and item flag
  * lists. The cursor is initialised with unit_size, capacity = the item count and offset 0; the slot starts in kind 2
  * (opening). Returns 1 when the slot was opened, 0 when index is not 0 or 1 or the slot is already open. */
 int x2_choiceMenuOpen(unsigned int index, int x, int y, int width, int height, int style_index, unsigned char unit_size,
@@ -96,7 +73,7 @@ int x2_choiceMenuOpen(unsigned int index, int x, int y, int width, int height, i
         choiceMenuSlots[index].itemFlags = itemFlags;
         choiceMenuSlots[index].flags = (flags & ~CHOICE_FLAG_NO_RESULT) | CHOICE_FLAG_ACTIVE;
         if (style_index) {
-            choiceMenuSlots[index].style_value = (&x2_textStyleTable)[style_index];
+            choiceMenuSlots[index].style_value = x2_textStyleTable[style_index];
         } else {
             choiceMenuSlots[index].style_value = 0;
         }
@@ -120,7 +97,7 @@ int x2_choiceMenuOpen(unsigned int index, int x, int y, int width, int height, i
     return 0;
 }
 
-/* The request block choiceMenuOpenFromRequest reads: the caller's open parameters at fixed offsets. */
+/* The request block choiceMenuOpenFromRequest reads: the caller's open parameters. */
 typedef struct ChoiceMenuRequest {
     int x;
     int y;
@@ -158,7 +135,7 @@ int x2_choiceMenuOpenFromRequest(unsigned int index, ChoiceMenuRequest *request)
     choiceMenuSlots[index].values = request->values;
     choiceMenuSlots[index].itemFlags = request->itemFlags;
     if (request->style_index != 0) {
-        choiceMenuSlots[index].style_value = (&x2_textStyleTable)[request->style_index];
+        choiceMenuSlots[index].style_value = x2_textStyleTable[request->style_index];
     } else {
         choiceMenuSlots[index].style_value = 0;
     }
@@ -325,7 +302,7 @@ int x2_textEncodeNewlines(unsigned char *text) {
 
     cursor = text;
     ch = *cursor;
-    chTopByte = ch << 24;
+    chTopByte = (int)((unsigned int)ch << 24);
     if (ch != 0) {
         do {
             if (chTopByte < 0) {
@@ -337,13 +314,13 @@ int x2_textEncodeNewlines(unsigned char *text) {
             }
             cursor += 1;
             ch = *cursor;
-            chTopByte = ch << 24;
+            chTopByte = (int)((unsigned int)ch << 24);
         } while (ch != 0);
     }
     return chTopByte;
 }
 
-static TextEntry textEntryPool[TEXT_ENTRY_POOL_SIZE];
+TextEntry textEntryPool[TEXT_ENTRY_POOL_SIZE];
 
 /* Clears all four entries of the text entry pool. */
 void x2_textEntryPoolReset(void) {
@@ -363,7 +340,7 @@ void x2_textEntryPoolReset(void) {
 }
 
 /* Allocates a text entry: the first free entry (state 0), else the first removed one (state 3). It stores x, y,
- * width, height, pages, style_index and the style word (&textStyleTable)[style_index] (0 for
+ * width, height, pages, style_index and the style text textStyleTable[style_index] (0 for
  * style 0), starts the entry in state 2 and returns it; returns 0 when no entry is free or removed. */
 TextEntry *x2_textEntryAlloc(int x, int y, int width, int height, signed char style_index, unsigned char **pages) {
     TextEntry *entry = 0;
@@ -391,7 +368,7 @@ TextEntry *x2_textEntryAlloc(int x, int y, int width, int height, signed char st
         entry->pages = pages;
         entry->style_index = style_index;
         if (style_index != 0) {
-            entry->word_1c.style_value = (&x2_textStyleTable)[style_index];
+            entry->word_1c.style_value = x2_textStyleTable[style_index];
         } else {
             entry->word_1c.style_value = 0;
         }
@@ -433,12 +410,15 @@ u8 x2_textEntryConfirmPoll(TextEntry *entry) {
     return entry->atLastPage;
 }
 
-int x2_textStyleTable = 0x00000000;
-int x2_textStyleTable_1 = (int)x2_etherLabelText;
-int x2_textStyleTable_2 = (int)x2_itemLabelText;
-int x2_textStyleTable_3 = (int)x2_doubleLabelText;
-int x2_textStyleTable_4 = (int)x2_specialLabelText;
-int x2_textStyleTable_5 = (int)x2_wEtherLabelText;
-int x2_textStyleTable_6 = (int)x2_emptyLabelText;
-int x2_textStyleTable_7 = (int)x2_statusLabelText;
-int x2_textStyleTable_8 = (int)x2_explanationLabelText;
+/* The style texts of the choice menus and text entries, by style index; style 0 has none. */
+const char *const x2_textStyleTable[9] = {
+    0,
+    x2_etherLabelText,
+    x2_itemLabelText,
+    x2_doubleLabelText,
+    x2_specialLabelText,
+    x2_wEtherLabelText,
+    x2_emptyLabelText,
+    x2_statusLabelText,
+    x2_explanationLabelText,
+};

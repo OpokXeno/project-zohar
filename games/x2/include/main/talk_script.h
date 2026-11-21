@@ -8,14 +8,6 @@
 
 /* Functions of src/main/talk_script.c that other files call. */
 
-/* A GsAdPair of a packet built in the scratchpad (record_render.c builds them too), read through a union: an access
- * through a union gets alias set 0 in gcc 2.96, which changes the scheduling of the pair stores (a plain GsAdPair
- * changes talk_script, talk_draw_fade and record_render). */
-typedef union GsPair {
-    GsAdPair ad;
-    x2_s64 qword[2];
-} GsPair;
-
 /* talkWindowDrawFrame draws the page cursor of an active text slot while it is open and no longer
  * revealing text (bit 0x10, INTERP_FLAG_SCAN of msg_slot_core.h, clear). */
 

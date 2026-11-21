@@ -2,8 +2,8 @@
 #include "ov01/data_file_load.h"
 #include "ov01/menu_tex_state.h"
 #include "ov01/unit_cmd.h"
-#include "gs.h"
 #include "main/xgl_packet.h"
+#include "x2_draw.h"
 
 typedef int s32;
 
@@ -28,24 +28,24 @@ int x2_menuTexCellIndex(int key) {
 }
 
 /*
- * Texture flush for the menu: waits on the value of dataStatBufGet, then sends
- * one GS write to register GS_TEXFLUSH with 1.
+ * Texture flush for the menu: uploads the texture set of dataStatBufGet (xglPacketTextureTrans), so that the menu's
+ * texture states find its pictures. The original then flushed the texture cache of the graphics chip, which the port
+ * has no counterpart of.
  */
 void x2_menuTexFlush(void) {
-    GrPacket packet;
-    s32 result;
-
-    result = x2_dataStatBufGet();
-    x2_xglPacketTextureTrans((XglTextureTransSet *)result); /* dataStatBufGet holds the set address as an int */
-    x2_grGpInit(&packet);
-    x2_grGsRegSet(&packet, GS_TEXFLUSH, 1);
-    x2_grPacketSend(&packet);
+    x2_xglPacketTextureTrans(x2_dataStatBufGet());
 }
 
-/* GIF tag of the record: NLOOP 5, EOP set, NREG 1 (the five A+D pairs that follow). */
-#define GIF_TAG_FIVE_AD_EOP 0x1000000000008005ULL
+/* The fixed part of the texture word of every record: a buffer 16 units of 64 texels wide, 8-bit indexed texels, a
+ * 1024 x 256 texture whose alpha takes part, modulated by the vertex colour, the palette loaded with it. The record
+ * gives the texture base (bits 0 to 15) and the palette base (from bit 37). */
+#define MENU_TEX0_FIXED 0x2000000629340000ULL
+/* The tests of every record: alpha test on, a texel passes when its alpha is greater than 0; the depth test always
+ * passes. */
+#define MENU_TEX_TEST 0x3000DU
 
-/* One 16-byte texture state record: TEX0 bits 0..15 at +0, TEX0 bits 37..52 at +2, ALPHA_1 at +8. */
+/* One 16-byte texture state record: the texture base in blocks at +0, the palette base in blocks at +2 and the blend
+ * word at +8 (the original's four blend selectors in its low byte, the constant from bit 32). */
 typedef struct TexStateRecord {
     unsigned short tex0Low;
     unsigned short tex0Clut;
@@ -54,18 +54,26 @@ typedef struct TexStateRecord {
 } TexStateRecord;
 
 /*
- * Emits one 16-byte texture state record into the packet: GS TEX0 from the
- * halfwords at +0 and +2, ALPHA from the word at +8, then TEST, CLAMP and TEX1.
+ * Gives the packet the state of one 16-byte texture state record: the texture of the stat set at the record's texture
+ * and palette bases, the blend of the record's word at +8 (the original's four selectors in its low byte, the constant
+ * from bit 32), the alpha test of MENU_TEX_TEST, repeating texels, nearest sampling and no depth write. A texture that
+ * no uploaded set holds leaves the state without one, and the sprites that follow are not drawn.
  */
 void x2_grPacketTexState(GrPacket *packet, void *record) {
     TexStateRecord *texState = record;
+    ZrState state;
+    u64 alpha = texState->alpha;
 
-    x2_GS_REG_SET(packet, GIF_AD, GIF_TAG_FIVE_AD_EOP);
-    x2_GS_REG_SET(packet, GS_TEX0_1, texState->tex0Low | ((u64)texState->tex0Clut << 37) | 0x2000000629340000ULL);
-    x2_GS_REG_SET(packet, GS_ALPHA_1, texState->alpha);
-    x2_GS_REG_SET(packet, GS_TEST_1, 0x3000dULL);
-    x2_GS_REG_SET(packet, GS_CLAMP_1, 0);
-    x2_GS_REG_SET(packet, GS_TEX1_1, 0);
+    x2_draw_state(&state);
+    x2_draw_depth_write(&state, 0);
+    x2_draw_texture_word(&state, texState->tex0Low | ((u64)texState->tex0Clut << 37) | MENU_TEX0_FIXED, 0, 0);
+    x2_draw_blend(&state, (int)(alpha & 3), (int)((alpha >> 2) & 3), (int)((alpha >> 4) & 3), (int)((alpha >> 6) & 3),
+                  (int)((alpha >> 32) & 0xFF));
+    x2_draw_test_word(&state, MENU_TEX_TEST);
+    x2_draw_filter(&state, 0);
+    state.clamp_u = 0;
+    state.clamp_v = 0;
+    x2_grSetState(packet, &state);
 }
 
 extern TexStateRecord x2_menuTexStateTable[];

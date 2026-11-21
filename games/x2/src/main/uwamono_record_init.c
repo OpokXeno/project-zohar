@@ -30,15 +30,8 @@ typedef struct UwamonoNameRow {
     unsigned char unmodeled_22[0x30 - 0x22];
 } UwamonoNameRow;
 
-/*
- * Field `member` of record `index`, reached as the original does: the record offset and the field offset are summed
- * as one integer and the table address is added last, so every use computes an address of its own.
- */
-#define UWAMONO_FIELD(index, member)                                                                                   \
-    (*({                                                                                                               \
-        int byteOffset = (index) * sizeof(UwamonoRecord) + (int)&((UwamonoRecord *)0)->member;                         \
-        (__typeof__(((UwamonoRecord *)0)->member) *)((char *)x2_uwamonoRecords + byteOffset);                             \
-    }))
+/* Field `member` of record `index`. */
+#define UWAMONO_FIELD(index, member) (x2_uwamonoRecords[index].member)
 
 enum {
     UWAMONO_NO_KEY = -1,          /* record->key of an object without a map entry */

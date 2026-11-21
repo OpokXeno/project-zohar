@@ -11,6 +11,8 @@
 /* Each category keeps DATA_BOX_SLOTS quantities of at most DATA_BOX_QUANTITY_MAX. */
 #define DATA_BOX_SLOTS 255
 #define DATA_BOX_QUANTITY_MAX 99
+/* The tables hold 256 quantities, ids 1 to 256 (the lists stop at 254 or 255). */
+#define DATA_BOX_TABLE_SIZE 0x100
 
 /* X1 box table names. This overlay's code reaches the tables through dataBoxPtrGet and uses none of these. */
 extern u16 accBox[DATA_BOX_SLOTS];
@@ -18,10 +20,10 @@ extern u16 bltBox[DATA_BOX_SLOTS];
 extern u16 evtBox[DATA_BOX_SLOTS];
 extern u16 itmBox[DATA_BOX_SLOTS];
 extern u16 wpnBox[DATA_BOX_SLOTS];
-extern u16 x2_dataBoxQuantityTable1[DATA_BOX_SLOTS];
-extern u16 x2_dataBoxQuantityTable2[DATA_BOX_SLOTS];
-extern u16 x2_dataBoxQuantityTable3[DATA_BOX_SLOTS];
-extern u16 x2_dataBoxQuantityTable4[DATA_BOX_SLOTS];
+extern u16 x2_dataBoxQuantityTable1[DATA_BOX_TABLE_SIZE];
+extern u16 x2_dataBoxQuantityTable2[DATA_BOX_TABLE_SIZE];
+extern u16 x2_dataBoxQuantityTable3[DATA_BOX_TABLE_SIZE];
+extern u16 x2_dataBoxQuantityTable4[DATA_BOX_TABLE_SIZE];
 
 /* Zeroes the four quantity tables. ov01InitAll (ov01 choice_menu.c) calls it among its setup calls. */
 void x2_dataBoxClearAll(void) {
@@ -43,7 +45,19 @@ u16 *x2_dataBoxPtrGet(int category) {
     return 0;
 }
 
+extern int x2_slotRecordTable[0x100];
+
+/* Id 0 (the lists scan from it) reached the halfword before the table, which in the original's memory was the
+ * last quantity of the table before it; for category 1 that is the upper half of the last word of slotRecordTable. */
 int x2_dataBoxChk(int category, int id) {
+    if (id == 0) {
+        switch (category) {
+        case 1: return (unsigned short)((unsigned int)x2_slotRecordTable[0xFF] >> 16);
+        case 2: return x2_dataBoxQuantityTable1[0xFF];
+        case 3: return x2_dataBoxQuantityTable2[0xFF];
+        case 4: return x2_dataBoxQuantityTable3[0xFF];
+        }
+    }
     return x2_dataBoxPtrGet(category)[id - 1];
 }
 

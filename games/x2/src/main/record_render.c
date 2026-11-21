@@ -2,14 +2,14 @@
 #include "shared.h"
 #include "main/xgl_packet_scratch.h"
 #include "vu0_macro.h"
-#include "gs.h"
 #include "main/record_render.h"
 #include "main/gr_screen.h"
-#include "main/gs_make_tex0.h"
-#include "main/gs_make_frame.h"
-#include "main/xgl_packet.h"
-#include "main/talk_script.h"
+#include "main/oLib.h"
 #include "main/xgl_2.h"
+#include "main/gs_queue.h"
+#include "x2_frame.h"
+#include "main/xgl_thread.h"
+#include <string.h>
 
 /* Inclusive range test: lower <= value <= upper. */
 int x2_xglIsInRange(int value, int lower, int upper) {
@@ -20,15 +20,17 @@ typedef struct RecordBank {
     GsQueueContext records[10];
 } RecordBank;
 
-/* Declared as bytes, as recordClearBank below reads it. recordUpdateRenderHook indexes it as bytes and recordSetSlot
- * steps to the bank as bytes: through ((RecordBank *) recordBanks)[bankIndex] gcc adds the base before the slot
- * offset (fd.sh recordSetSlot: 12/32 in place, 32/32 with the byte step to the bank). */
-static unsigned char recordBanks[3720];
+/* The three banks of ten draw records. */
+#define RECORD_BANK_COUNT 3
+#define RECORD_BANK_SLOTS 10
+static RecordBank recordBanks[RECORD_BANK_COUNT];
 
 void x2_recordRenderAll(XglPacket *packet);
 
-/* Installs recordRenderAll as the render callback while any record is used, else removes it. The scan
- * covers 30 banks although recordBanks holds 3 (0xE88 bytes), as the original does. */
+/* Installs recordRenderAll as the render callback while any record is used, else removes it. The original scanned 30
+ * banks although recordBanks holds 3, reading the type bytes of the memory after the banks (the actor pool); a
+ * nonzero byte there only kept the callback installed, and recordRenderAll returns at once while no record is used,
+ * so the scan here stops at the three banks. */
 void x2_recordUpdateRenderHook(void) {
     int active;
     int slot;
@@ -36,8 +38,8 @@ void x2_recordUpdateRenderHook(void) {
 
     active = 0;
     for (slot = 0; slot < 10; slot++) {
-        for (bank = 0; bank < 30; bank++) {
-            if (recordBanks[bank * sizeof(RecordBank) + slot * sizeof(GsQueueContext)] != 0) {
+        for (bank = 0; bank < RECORD_BANK_COUNT; bank++) {
+            if (recordBanks[bank].records[slot].type != 0) {
                 active = 1;
             }
         }
@@ -53,31 +55,23 @@ void x2_recordClear(GsQueueContext *record);
 /* The red, green and blue bits of a packed colour (alpha cleared). */
 #define RECORD_RGB_MASK 0xFFFFFF
 
-/* Flag that suspends the per-frame record updates; 1 while suspended. A struct, not an int: as a scalar,
- * sched2 lifts recordSetPreset case 16's flag load above its params[0] reload (fd.sh 909/913); as a struct member
- * the load stays behind the record stores (913/913). */
-typedef struct RecordUpdateFlag {
-    int paused;
-} RecordUpdateFlag;
-extern RecordUpdateFlag x2_recordUpdatePaused;
+/* recordUpdatePaused (oLib.c) suspends the per-frame record updates; 1 while suspended. */
 
 /*
  * Fills bank bankIndex (nothing happens unless it is below 3) with one of the record presets 0..24 (the second
  * argument, through jtbl_0068D630; any other value leaves the bank cleared): clears the bank's ten records, writes
  * the preset's records, then updates the render callback (recordUpdateRenderHook). Words no record arm names stay
  * params[] (all of types 7 and 16-19).
- * Cases 14 and 15 declare their locals in the case block: at function scope they become global pseudos and $16
- * and $17 trade places from the prologue on (fd.sh 244/913).
  */
 void x2_recordSetPreset(int bankIndex, int preset, int depth, int *params) {
     int slot;
     GsQueueContext *records;
     GsQueueContext *record;
 
-    records = ((RecordBank *)recordBanks)[bankIndex].records;
-    if (bankIndex >= 3) {
+    if (bankIndex >= RECORD_BANK_COUNT) {
         return;
     }
+    records = recordBanks[bankIndex].records;
     record = records;
     for (slot = 0; slot < 10; slot++) {
         x2_recordClear(record);
@@ -567,7 +561,7 @@ void x2_recordSetPreset(int bankIndex, int preset, int depth, int *params) {
     case 16: {
         int phaseSpeed;
 
-        phaseSpeed = (x2_recordUpdatePaused.paused == 0) ? 184 : 180;
+        phaseSpeed = (x2_recordUpdatePaused == 0) ? 184 : 180;
         records[0].type = 10;
         records[0].u.queue.frame = 0;
         records[0].u.queue.tex0 = 0;
@@ -717,22 +711,22 @@ void x2_recordSetPreset(int bankIndex, int preset, int depth, int *params) {
 void x2_recordSetSlot(int bankIndex, int slotIndex, int type, int *params) {
     int i;
 
-    ((GsQueueContext *)(recordBanks + bankIndex * sizeof(RecordBank)))[slotIndex].type = type;
+    recordBanks[bankIndex].records[slotIndex].type = type;
     for (i = 0; i < 10; i++) {
-        ((RecordBank *)recordBanks)[bankIndex].records[slotIndex].u.params[i] = params[i];
+        recordBanks[bankIndex].records[slotIndex].u.params[i] = params[i];
     }
     x2_recordUpdateRenderHook();
 }
 
 /* Clears the ten records of bank bankIndex. */
 void x2_recordClearBank(int bankIndex) {
-    unsigned char *record;
+    GsQueueContext *record;
     int slot;
 
-    record = recordBanks + bankIndex * sizeof(RecordBank);
-    for (slot = 0; slot < 10; slot++) {
-        x2_recordClear((GsQueueContext *)record);
-        record += sizeof(GsQueueContext);
+    record = recordBanks[bankIndex].records;
+    for (slot = 0; slot < RECORD_BANK_SLOTS; slot++) {
+        x2_recordClear(record);
+        record++;
     }
 }
 
@@ -748,35 +742,136 @@ void x2_recordClearBanks(void) {
 }
 
 int x2_recordAnyUsed(void);
-/* GIF data sent before (9 quadwords) and after (3 quadwords) the records are drawn. */
-extern u64 x2_recordPreDrawGifData[];
-extern u64 x2_recordPostDrawGifData[];
-/* Draw handlers of record types 1..21. The handlers of types 1, 3, 5, 6 and 7 build their own packet on the
- * scratchpad (xglPacketGetCurrent) and leave the packet argument unused. */
+/* Draw handlers of record types 1..21. The handlers of types 1, 3, 5, 6 and 7 built their own packet in the original
+ * and leave the packet argument unused. */
 extern void (*x2_recordDrawHandlers[])(GsQueueContext *record, XglPacket *packet);
 
-/* Calls the draw handler of every record of type 1..21 in the three banks between two fixed GIF blocks, then
+/*
+ * The state the original set before the records: depth not written, textures clamped to the 512 x 448 picture,
+ * bilinear sampling, the whole screen as the scissor. Each draw of the records sets those values in its own state
+ * (gs_queue.c's batches and recordEmitBegin), so nothing is drawn here.
+ */
+static void recordEmitPreDraw(XglPacket *packet) {
+    (void)packet;
+}
+
+/* After the records: the frame is the target again (a record may have drawn into the work page), and the picture
+ * is kept for the records of the next frame that read the other picture buffer. */
+static void recordEmitPostDraw(XglPacket *packet) {
+    (void)packet;
+    x2_gsPageKeepLast();
+}
+
+/* Calls the draw handler of every record of type 1..21 in the three banks between two fixed register blocks, then
  * clears the banks and removes itself as the render callback. */
+/*
+ * PORT: a draw run between two logic frames (x2_StepDrawRun) draws the records again as the logic
+ * frame drew them. The draw of the logic frame keeps the records and the values that the draws of
+ * the records move (the angles and phases of the patterns, the seeds, the random generator); the
+ * draw run draws from the kept values and then puts back the values that the logic frame left.
+ */
+extern signed char x2_recordGridCells[2500];
+extern int x2_recordAngle;
+extern int x2_recordTunnelRadius;
+extern float x2_recordWarpAngle;
+extern float x2_recordWarpVelocity;
+extern float x2_quadWobblePhase;
+extern int x2_randomSeed;
+extern float x2_quadOrbitPhaseA;
+extern float x2_quadOrbitPhaseB;
+extern int x2_ringWaveAngle;
+
+typedef struct RecordDrawValues {
+    RecordBank banks[RECORD_BANK_COUNT];
+    int paused;
+    int angle;
+    int tunnelRadius;
+    float warpAngle;
+    float warpVelocity;
+    float wobblePhase;
+    int randomSeed;
+    float orbitPhaseA;
+    float orbitPhaseB;
+    int ringWaveAngle;
+    signed char gridCells[sizeof(x2_recordGridCells)];
+    unsigned long long rand;
+    XglRenderPacketCallback hook;
+} RecordDrawValues;
+
+static RecordDrawValues recordTickValues;
+static int recordTickValuesKept;
+
+static void recordValuesSave(RecordDrawValues *values) {
+    memcpy(values->banks, recordBanks, sizeof(recordBanks));
+    values->paused = x2_recordUpdatePaused;
+    values->angle = x2_recordAngle;
+    values->tunnelRadius = x2_recordTunnelRadius;
+    values->warpAngle = x2_recordWarpAngle;
+    values->warpVelocity = x2_recordWarpVelocity;
+    values->wobblePhase = x2_quadWobblePhase;
+    values->randomSeed = x2_randomSeed;
+    values->orbitPhaseA = x2_quadOrbitPhaseA;
+    values->orbitPhaseB = x2_quadOrbitPhaseB;
+    values->ringWaveAngle = x2_ringWaveAngle;
+    memcpy(values->gridCells, x2_recordGridCells, sizeof(x2_recordGridCells));
+    values->rand = x2_xglRandStateGet();
+    values->hook = x2_sRender.final_packet_callback[6];
+}
+
+static void recordValuesLoad(const RecordDrawValues *values) {
+    memcpy(recordBanks, values->banks, sizeof(recordBanks));
+    x2_recordUpdatePaused = values->paused;
+    x2_recordAngle = values->angle;
+    x2_recordTunnelRadius = values->tunnelRadius;
+    x2_recordWarpAngle = values->warpAngle;
+    x2_recordWarpVelocity = values->warpVelocity;
+    x2_quadWobblePhase = values->wobblePhase;
+    x2_randomSeed = values->randomSeed;
+    x2_quadOrbitPhaseA = values->orbitPhaseA;
+    x2_quadOrbitPhaseB = values->orbitPhaseB;
+    x2_ringWaveAngle = values->ringWaveAngle;
+    memcpy(x2_recordGridCells, values->gridCells, sizeof(x2_recordGridCells));
+    x2_xglRandStateSet(values->rand);
+    x2_sRender.final_packet_callback[6] = values->hook;
+}
+
+static void recordRenderAllDraw(XglPacket *packet);
+
 void x2_recordRenderAll(XglPacket *packet) {
+    static RecordDrawValues after;
+
+    if (x2_StepDrawRun) {
+        if (recordTickValuesKept) {
+            recordValuesSave(&after);
+            recordValuesLoad(&recordTickValues);
+            recordRenderAllDraw(packet);
+            recordValuesLoad(&after);
+        }
+        return;
+    }
+    recordTickValuesKept = zstep_active();
+    if (recordTickValuesKept) {
+        recordValuesSave(&recordTickValues);
+    }
+    recordRenderAllDraw(packet);
+}
+
+static void recordRenderAllDraw(XglPacket *packet) {
     RecordBank *bank;
     GsQueueContext *record;
     int bankIndex;
     int slot;
     int type;
 
-    bank = (RecordBank *)recordBanks;
+    bank = recordBanks;
     if (x2_recordAnyUsed() == 0) {
         return;
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, x2_recordPreDrawGifData, 9);
-    sceVif1PkCloseDirectHLCode(packet);
-    for (bankIndex = 0; bankIndex < 3; bankIndex++) {
+    recordEmitPreDraw(packet);
+    for (bankIndex = 0; bankIndex < RECORD_BANK_COUNT; bankIndex++) {
         record = bank->records;
         for (slot = 0; slot < 10; slot++) {
             type = record->type;
-            /* if (type < 22 && type != 0) gives beq with the slot filled from the call instead of beql */
             switch (type) {
             case 1 ... 21: x2_recordDrawHandlers[type - 1](record, packet); break;
             }
@@ -784,31 +879,23 @@ void x2_recordRenderAll(XglPacket *packet) {
         }
         bank++;
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, x2_recordPostDrawGifData, 3);
-    sceVif1PkCloseDirectHLCode(packet);
+    recordEmitPostDraw(packet);
     x2_recordClearBanks();
-    x2_recordUpdatePaused.paused = 0;
+    x2_recordUpdatePaused = 0;
     x2_sRender.final_packet_callback[6] = 0;
 }
 
 /* True if any of the 30 records (3 banks of 10) has a nonzero first byte. */
 int x2_recordAnyUsed(void) {
-    unsigned char *bank;
-    unsigned char *record;
     int bankIndex;
     int slot;
 
-    bank = recordBanks;
-    for (bankIndex = 0; bankIndex < 3; bankIndex++) {
-        for (slot = 0, record = bank; slot < 10; slot++) {
-            if (*record != 0) {
+    for (bankIndex = 0; bankIndex < RECORD_BANK_COUNT; bankIndex++) {
+        for (slot = 0; slot < RECORD_BANK_SLOTS; slot++) {
+            if (recordBanks[bankIndex].records[slot].type != 0) {
                 return 1;
             }
-            record += sizeof(GsQueueContext);
         }
-        bank += sizeof(RecordBank);
     }
     return 0;
 }
@@ -821,12 +908,150 @@ void x2_recordClear(GsQueueContext *record) {
 
 /* Sets recordUpdatePaused, the flag that suspends the per-frame record updates. */
 void x2_recordPauseUpdates(void) {
-    x2_recordUpdatePaused.paused = 1;
+    x2_recordUpdatePaused = 1;
 }
 
-/* GS PRIM primitive types of the triangle strip and the triangle fan (gs.h names the sprite). */
-#define GS_PRIM_TRISTRIP 4
-#define GS_PRIM_TRIFAN 5
+/*
+ * The draws of the record types 1, 3, 5, 6 and 7, which the original built as one packet of their own each: a
+ * textured primitive (sprites, a triangle strip or a triangle fan) over the page the frame is drawn into, with one
+ * of the picture's pages as its texture (gs_queue.c), Gouraud shaded and blended (Cs - Cd) * As + Cd.
+ */
+
+/* The primitives of recordEmitBegin. */
+enum RecordPrim { RECORD_PRIM_SPRITE, RECORD_PRIM_TRISTRIP, RECORD_PRIM_TRIFAN };
+/* The texture pages of recordEmitBegin: the other picture buffer (sRender.draw_buffer_base, the frame before) and
+ * the work page (sRender.vram.work_buffer_base), as gs_queue.c numbers them. */
+enum RecordTexturePage { RECORD_TEXTURE_DRAW_PAGE = X2_GS_PAGE_OTHER, RECORD_TEXTURE_WORK_PAGE = X2_GS_PAGE_WORK };
+
+/* The vertices of one record draw at most: the tunnel's fan has 1 + 9 per ring, fewer than 12 rings. */
+#define RECORD_EMIT_VERTEX_MAX 192
+
+static struct {
+    int valid;               /* the draw has a target and a texture */
+    int prim;                /* RecordPrim */
+    ZrState state;
+    unsigned int color;      /* the colour of the vertices that follow */
+    Zr2dVertex window[3];    /* the first vertex of the primitive and the last two */
+    int entered;             /* vertices entered */
+    Zr2dVertex out[RECORD_EMIT_VERTEX_MAX];
+    int outCount;
+} recordEmit;
+
+/* Draws what the draw has gathered. */
+static void recordEmitFlush(void) {
+    ZrFrame *frame = x2_frame_current();
+    int i;
+
+    if (frame != 0 && recordEmit.valid && recordEmit.outCount > 0) {
+        zr_2d_set_state(frame, &recordEmit.state);
+        if (recordEmit.prim == RECORD_PRIM_SPRITE) {
+            for (i = 0; i + 1 < recordEmit.outCount; i += 2) {
+                zr_2d_sprite(frame, &recordEmit.out[i]);
+            }
+        } else {
+            zr_2d_triangles(frame, recordEmit.out, recordEmit.outCount);
+        }
+    }
+    recordEmit.outCount = 0;
+}
+
+static void recordEmitOut(const Zr2dVertex *vertices, int count) {
+    int i;
+
+    if (recordEmit.outCount + count > RECORD_EMIT_VERTEX_MAX) {
+        recordEmitFlush();
+    }
+    for (i = 0; i < count; i++) {
+        recordEmit.out[recordEmit.outCount++] = vertices[i];
+    }
+}
+
+/*
+ * Starts a draw: the frame's page as the target, the texture page read through its capture (gs_queue.c), nearest
+ * sampling (the original's TEX1_1 0), the depth test "greater or equal" without depth write, and the blend
+ * (Cs - Cd) * As + Cd with the vertex alpha (the page's own alpha does not take part).
+ */
+static void recordEmitBegin(int texturePage, int prim) {
+    int slot;
+
+    recordEmit.prim = prim;
+    recordEmit.entered = 0;
+    recordEmit.outCount = 0;
+    recordEmit.color = 0x80808080u;
+    recordEmit.valid = 0;
+    if (!x2_gsPageTarget(X2_GS_PAGE_FRAME)) {
+        return;
+    }
+    slot = x2_gsPageTexture(texturePage);
+    if (slot < 0) {
+        return;
+    }
+    x2_gsPageState(&recordEmit.state, slot, 0, 0);
+    recordEmit.state.blend = ZR_BLEND_NORMAL;
+    recordEmit.state.depth_test = ZR_DEPTH_GEQUAL;
+    recordEmit.valid = 1;
+}
+
+/* The colour of the vertices that follow (red in the low byte, alpha in the high byte, 0x80 is 1). */
+static void recordEmitColor(unsigned int color) {
+    recordEmit.color = color;
+}
+
+/*
+ * One vertex: the texel (u, v) of the page and the screen pixel (x, y), both kept to sixteenths as the original's
+ * registers held them; z is the 24-bit depth (the byte above it was the fog, which the draw does not use). A vertex
+ * with kick completes a primitive with the ones before it (a sprite with the last one, a strip triangle with the
+ * last two, a fan triangle with the first one and the last one); one without only enters.
+ */
+static void recordEmitVertex(float u, float v, float x, float y, int z, int kick) {
+    Zr2dVertex vertex;
+    Zr2dVertex primitive[3];
+
+    x2_gsPageVertex(&vertex, (int)((x + 1792.0f) * 16.0f) - (1792 << 4), (int)((y + 1824.0f) * 16.0f) - (1824 << 4),
+                    (uint32_t)z, recordEmit.color, (int)(u * 16.0f), (int)(v * 16.0f));
+    if (kick) {
+        switch (recordEmit.prim) {
+        case RECORD_PRIM_SPRITE:
+            if (recordEmit.entered >= 1) {
+                primitive[0] = recordEmit.window[2];
+                primitive[1] = vertex;
+                /* A sprite has the colour and depth of its second vertex. */
+                primitive[0].rgba = vertex.rgba;
+                primitive[0].z = vertex.z;
+                recordEmitOut(primitive, 2);
+            }
+            break;
+        case RECORD_PRIM_TRISTRIP:
+            if (recordEmit.entered >= 2) {
+                primitive[0] = recordEmit.window[1];
+                primitive[1] = recordEmit.window[2];
+                primitive[2] = vertex;
+                recordEmitOut(primitive, 3);
+            }
+            break;
+        default:
+            if (recordEmit.entered >= 2) {
+                primitive[0] = recordEmit.window[0];
+                primitive[1] = recordEmit.window[2];
+                primitive[2] = vertex;
+                recordEmitOut(primitive, 3);
+            }
+            break;
+        }
+    }
+    if (recordEmit.entered == 0) {
+        recordEmit.window[0] = vertex;
+    }
+    recordEmit.window[1] = recordEmit.window[2];
+    recordEmit.window[2] = vertex;
+    /* A sprite starts again after its second corner. */
+    recordEmit.entered = recordEmit.prim == RECORD_PRIM_SPRITE && kick && recordEmit.entered >= 1 ? 0 : recordEmit.entered + 1;
+}
+
+/* Ends the draw: what it gathered is drawn. */
+static void recordEmitEnd(void) {
+    recordEmitFlush();
+}
 
 void x2_recordStepAngle(int stage);
 int x2_recordStageSize(int mode, int fallback);
@@ -842,9 +1067,6 @@ void x2_screenBlurDraw(GsQueueContext *record, XglPacket *unused) {
     int z;
     unsigned int color;
     int size;
-    XglPacket *packet;
-    GsPair *pairs;
-    int pairCount;
 
     stage = record->u.fade.stage;
     alpha = record->u.fade.alpha;
@@ -852,77 +1074,18 @@ void x2_screenBlurDraw(GsQueueContext *record, XglPacket *unused) {
     x2_recordStepAngle(stage);
     color = x2_recordStageColor(stage, alpha);
     size = x2_recordStageSize(stage, alpha);
-    packet = x2_xglPacketGetCurrent();
-    pairs = (GsPair *)SCRATCHPAD_BASE;
-    pairCount = 0;
-    /* GIF tag (one A+D register, EOP); the loop count is added once the packet is complete. */
-    pairs[pairCount].ad.reg = GIF_AD;
-    pairs[pairCount].ad.data = ((u64)0x10000000 << 32) | 0x8000;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEST_1;
-    pairs[pairCount].ad.data = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX1_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXA;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ALPHA_1;
-    pairs[pairCount].ad.data = x2_gsMakeAlpha(0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX0_1;
-    pairs[pairCount].ad.data = x2_gsMakeTex0(1, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_FRAME_1;
-    pairs[pairCount].ad.data = x2_gsMakeFrame(0, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_PRIM;
-    pairs[pairCount].ad.data = GS_SET_PRIM(GS_PRIM_SPRITE, 1, 1, 0, 1, 0, 1, 0, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_RGBAQ;
-    pairs[pairCount].ad.data = color;
-    pairCount++;
-    /* Corners in 12.4 fixed point: (0x7000, 0x7200) is the screen's top left around the GS origin 2048,
-       (0x9000, 0x8E00) its bottom right. */
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(size << 4, size << 4);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ(0x7000, 0x7200, z);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV((0x200 - size) << 4, (0x1C0 - size) << 4);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ(0x9000, 0x8E00, z);
-    pairCount++;
+    recordEmitBegin(RECORD_TEXTURE_DRAW_PAGE, RECORD_PRIM_SPRITE);
+    recordEmitColor(color);
+    /* The sprite covers the screen, (0, 0) to (512, 448). */
+    recordEmitVertex(size, size, 0.0f, 0.0f, z, 1);
+    recordEmitVertex(0x200 - size, 0x1C0 - size, 512.0f, 448.0f, z, 1);
     if (stage == 2) {
         color = x2_recordPulseColor();
-        pairs[pairCount].ad.reg = GS_RGBAQ;
-        pairs[pairCount].ad.data = color;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(size << 4, size << 4);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = GS_SET_XYZ(0x7000, 0x7200, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV((0x200 - size) << 4, (0x1C0 - size) << 4);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = GS_SET_XYZ(0x9000, 0x8E00, z);
-        pairCount++;
+        recordEmitColor(color);
+        recordEmitVertex(size, size, 0.0f, 0.0f, z, 1);
+        recordEmitVertex(0x200 - size, 0x1C0 - size, 512.0f, 448.0f, z, 1);
     }
-    pairs[0].ad.data += pairCount - 1;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, pairs, pairCount);
-    sceVif1PkCloseDirectHLCode(packet);
+    recordEmitEnd();
 }
 
 /* Mode selector: mode 0 and 2 return fallback, mode 1 returns 5, anything else returns 0. */
@@ -963,15 +1126,14 @@ int x2_recordPulseColor(void) {
 
 /* At stage 2, while updates are not suspended, steps the angle recordAngle by 92 and wraps it into 0..360. */
 void x2_recordStepAngle(int stage) {
-    if (x2_recordUpdatePaused.paused == 0 && stage == 2) {
+    if (x2_recordUpdatePaused == 0 && stage == 2) {
         x2_recordAngle += 0x5C;
         x2_recordAngle = x2_xglWrapIntRange(x2_recordAngle, 0, 0x168);
     }
 }
 
 /* Draw handler of record type 2 (recordDrawHandlers[1]): draws the record's texture (its tex0 word) over the whole
-   512x448
-   screen through a type 20 sprite record. */
+   512x448 screen through a type 20 sprite record. */
 void x2_screenTextureDraw(GsQueueContext *record, XglPacket *packet) {
     GsQueueContext sprite;
 
@@ -1011,9 +1173,6 @@ int x2_recordTunnelRadius = 380;
    coordinates from the point clamped to radius 224, at the record's depth. */
 void x2_tunnelFanDraw(GsQueueContext *record, XglPacket *unused) {
     int z;
-    XglPacket *packet;
-    GsPair *pairs;
-    int pairCount;
     int radius;
     int side;
     float point[2];
@@ -1021,77 +1180,21 @@ void x2_tunnelFanDraw(GsQueueContext *record, XglPacket *unused) {
 
     z = record->u.tunnel.depth;
     x2_recordAdvanceRingRadius(record->u.tunnel.step);
-    packet = x2_xglPacketGetCurrent();
-    pairs = (GsPair *)SCRATCHPAD_BASE;
-    pairCount = 0;
-    /* GIF tag (one A+D register, EOP); the loop count is added once the packet is complete. */
-    pairs[pairCount].ad.reg = GIF_AD;
-    pairs[pairCount].ad.data = ((u64)0x10000000 << 32) | 0x8000;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEST_1;
-    pairs[pairCount].ad.data = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX1_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXA;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ALPHA_1;
-    pairs[pairCount].ad.data = x2_gsMakeAlpha(0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX0_1;
-    pairs[pairCount].ad.data = x2_gsMakeTex0(1, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_FRAME_1;
-    pairs[pairCount].ad.data = x2_gsMakeFrame(0, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_PRIM;
-    pairs[pairCount].ad.data = GS_SET_PRIM(GS_PRIM_TRIFAN, 1, 1, 0, 1, 0, 1, 0, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_RGBAQ;
-    pairs[pairCount].ad.data = GS_SET_RGBAQ(0x80, 0x80, 0x80, 0, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(256 << 4, 224 << 4);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ(0x8000, 0x8000, z);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_RGBAQ;
-    pairs[pairCount].ad.data = GS_SET_RGBAQ(0x80, 0x80, 0x80, 0x23, 0);
-    pairCount++;
-    /* point is in screen pixels: + (2048 - 256, 2048 - 224) puts it around the GS origin, in 12.4 fixed point.
-       The first vertex of a ring goes to the XYZ3 register, without a drawing kick; recordTunnelDegToRad converts
-       degrees to radians. */
+    recordEmitBegin(RECORD_TEXTURE_DRAW_PAGE, RECORD_PRIM_TRIFAN);
+    recordEmitColor(0x00808080);
+    /* The centre of the fan: the screen centre (256, 224). */
+    recordEmitVertex(256.0f, 224.0f, 256.0f, 224.0f, z, 1);
+    recordEmitColor(0x23808080);
+    /* The first vertex of a ring does not draw; recordTunnelDegToRad converts degrees to radians. */
     for (radius = x2_recordTunnelRadius; radius < RECORD_TUNNEL_END_RADIUS; radius += RECORD_TUNNEL_RING_SPACING) {
         x2_recordRingPoint(point, clampedPoint, 0.0f, radius);
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(clampedPoint[0] * 16.0f, clampedPoint[1] * 16.0f);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZ3;
-        pairs[pairCount].ad.data =
-            GS_SET_XYZ((int)((point[0] + 1792.0f) * 16.0f), (int)((point[1] + 1824.0f) * 16.0f), z);
-        pairCount++;
+        recordEmitVertex(clampedPoint[0], clampedPoint[1], point[0], point[1], z, 0);
         for (side = 1; side <= 8; side++) {
             x2_recordRingPoint(point, clampedPoint, side * 45 * x2_recordTunnelDegToRad, radius);
-            pairs[pairCount].ad.reg = GS_UV;
-            pairs[pairCount].ad.data = GS_SET_UV(clampedPoint[0] * 16.0f, clampedPoint[1] * 16.0f);
-            pairCount++;
-            pairs[pairCount].ad.reg = GS_XYZF2;
-            pairs[pairCount].ad.data =
-                GS_SET_XYZ((int)((point[0] + 1792.0f) * 16.0f), (int)((point[1] + 1824.0f) * 16.0f), z);
-            pairCount++;
+            recordEmitVertex(clampedPoint[0], clampedPoint[1], point[0], point[1], z, 1);
         }
     }
-    pairs[0].ad.data += pairCount - 1;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, pairs, pairCount);
-    sceVif1PkCloseDirectHLCode(packet);
+    recordEmitEnd();
 }
 
 /* point: the screen position at angle (radians) and radius around the screen centre (256, 224); clampedPoint: the
@@ -1114,7 +1217,7 @@ void x2_recordRingPoint(float *point, float *clampedPoint, float angle, float ra
 /* While updates are not suspended, advances recordTunnelRadius by step and steps it back below
  * RECORD_TUNNEL_WRAP_RADIUS one ring spacing at a time. */
 void x2_recordAdvanceRingRadius(int step) {
-    if (x2_recordUpdatePaused.paused == 0) {
+    if (x2_recordUpdatePaused == 0) {
         x2_recordTunnelRadius += step;
         while (x2_recordTunnelRadius >= RECORD_TUNNEL_WRAP_RADIUS) {
             x2_recordTunnelRadius -= RECORD_TUNNEL_RING_SPACING;
@@ -1128,16 +1231,13 @@ void x2_recordAdvanceRingRadius(int step) {
 
 int x2_recordGridWidth = 15;
 int x2_recordGridHeight = 15;
-/* signed char: randomCellsDraw reads the flags with lb (fd.sh with unsigned char: lbu $2,0($4) at its first flag
- * read, 221/225). */
+/* The cell flags, RECORD_GRID_SIDE x RECORD_GRID_SIDE, 1 for a set cell. */
 extern signed char x2_recordGridCells[];
 
 /*
  * Draw handler of record type 4 (recordDrawHandlers[3]): sets random free cells of the grid until cellCount (clamped to
  * 0..width * height) are set, or clears random set ones down to it, then draws each set cell as one sprite of
- * 512 / width x 448 / height pixels at the record's depth, count times. Reading count before depth gives the
- * original's depth reload register (fd.sh: depth first 216/225, count first 225/225); each random loop declares
- * its own cell, randomColumn and randomRow (at function scope fd.sh gives 33/225).
+ * 512 / width x 448 / height pixels at the record's depth, count times.
  */
 void x2_randomCellsDraw(GsQueueContext *record, XglPacket *packet) {
     Vector4 position;
@@ -1236,9 +1336,6 @@ int x2_recordGridCellCount(void) {
 void x2_recordStepWarp(void);
 void x2_recordWarpCorner(Vector4 *result, int x, int y);
 
-/* XYZ of a point in screen pixels: + (2048 - 256, 2048 - 224) puts it around the GS origin, in 12.4 fixed point. */
-#define RECORD_XYZ(x, y, z) GS_SET_XYZ((int)(((x) + 1792.0f) * 16.0f), (int)(((y) + 1824.0f) * 16.0f), z)
-
 /*
  * Draw handler of record type 5 (recordDrawHandlers[4]): draws the screen texture as a triangle fan around the screen
  * centre (256, 224). The four edge midpoints move out by an eighth of the record's spread, each corner
@@ -1246,205 +1343,58 @@ void x2_recordWarpCorner(Vector4 *result, int x, int y);
  * around twice and closes at its first point. Z and fog take the record's z word.
  */
 void x2_screenSpreadFanDraw(GsQueueContext *record, XglPacket *unused) {
-    GsPair *pairs;
-    XglPacket *packet;
     int spread;
     int z;
     int eighth;
-    int pairCount;
     int lap;
 
     spread = record->u.fan.spread;
     z = record->u.fan.z;
-    packet = x2_xglPacketGetCurrent();
     eighth = spread >> 3;
-    pairs = (GsPair *)SCRATCHPAD_BASE;
-    pairCount = 0;
-    pairs[pairCount].ad.reg = GIF_AD;
-    pairs[pairCount].ad.data = ((u64)0x10000000 << 32) | 0x8000;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEST_1;
-    pairs[pairCount].ad.data = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX1_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXA;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ALPHA_1;
-    pairs[pairCount].ad.data = x2_gsMakeAlpha(0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX0_1;
-    pairs[pairCount].ad.data = x2_gsMakeTex0(2, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_FRAME_1;
-    pairs[pairCount].ad.data = x2_gsMakeFrame(0, 0);
-    pairCount++;
-    pairs[pairCount].ad.data = GS_SET_PRIM(GS_PRIM_TRIFAN, 1, 1, 0, 1, 0, 1, 0, 0);
-    pairs[pairCount].ad.reg = GS_PRIM;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_RGBAQ;
-    pairs[pairCount].ad.data = 0x40808080;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(256 * 16, 224 * 16);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = RECORD_XYZ(256, 224, z);
-    pairCount++;
+    recordEmitBegin(RECORD_TEXTURE_WORK_PAGE, RECORD_PRIM_TRIFAN);
+    recordEmitColor(0x40808080);
+    recordEmitVertex(256, 224, 256, 224, z, 1);
     for (lap = 0; lap < 2; lap++) {
-        /* Declared in the loop: at function scope gcc leaves the 512 + half chain in the loop (fd.sh 16/331). */
         int half = spread >> 1;
 
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(512 * 16, 224 * 16);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(512 + eighth, 224, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(512 * 16, 448 * 16);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(512 + spread, 448 + half, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(256 * 16, 448 * 16);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(256, 448 + eighth, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(0, 448 * 16);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(-half, 448 + spread, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(0, 224 * 16);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(-eighth, 224, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(0, 0);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(-spread, -half, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(256 * 16, 0);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(256, -eighth, z);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(512 * 16, 0);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = RECORD_XYZ(512 + half, -spread, z);
-        pairCount++;
+        recordEmitVertex(512, 224, 512 + eighth, 224, z, 1);
+        recordEmitVertex(512, 448, 512 + spread, 448 + half, z, 1);
+        recordEmitVertex(256, 448, 256, 448 + eighth, z, 1);
+        recordEmitVertex(0, 448, -half, 448 + spread, z, 1);
+        recordEmitVertex(0, 224, -eighth, 224, z, 1);
+        recordEmitVertex(0, 0, -spread, -half, z, 1);
+        recordEmitVertex(256, 0, 256, -eighth, z, 1);
+        recordEmitVertex(512, 0, 512 + half, -spread, z, 1);
     }
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(512 * 16, 224 * 16);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = RECORD_XYZ(512 + eighth, 224, z);
-    pairCount++;
-    pairs[0].ad.data += pairCount - 1;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, pairs, pairCount);
-    sceVif1PkCloseDirectHLCode(packet);
+    recordEmitVertex(512, 224, 512 + eighth, 224, z, 1);
+    recordEmitEnd();
 }
 
 /*
  * Draw handler of record type 6 (recordDrawHandlers[5]): draws the 512 x 448 screen texture as one triangle fan of its
    four
- * corners, each corner moved by recordWarpCorner. XYZF2 takes the record's z as the whole upper word (Z and fog).
+ * corners, each corner moved by recordWarpCorner, at the record's z.
  */
 void x2_screenWarpDraw(GsQueueContext *record, XglPacket *unused) {
     Vector4 point;
-    GsPair *pairs;
-    XglPacket *packet;
     int alpha;
     int z;
-    int pairCount;
 
     alpha = record->u.warp.alpha;
     z = record->u.warp.z;
     x2_recordStepWarp();
-    packet = x2_xglPacketGetCurrent();
-    pairs = (GsPair *)SCRATCHPAD_BASE;
-    pairCount = 0;
-    pairs[pairCount].ad.reg = GIF_AD;
-    pairs[pairCount].ad.data = ((u64)0x10000000 << 32) | 0x8000;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEST_1;
-    pairs[pairCount].ad.data = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX1_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXA;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ALPHA_1;
-    pairs[pairCount].ad.data = x2_gsMakeAlpha(0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX0_1;
-    pairs[pairCount].ad.data = x2_gsMakeTex0(1, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_FRAME_1;
-    pairs[pairCount].ad.data = x2_gsMakeFrame(0, 0);
-    pairCount++;
-    pairs[pairCount].ad.data = GS_SET_PRIM(GS_PRIM_TRIFAN, 1, 1, 0, 1, 0, 1, 0, 0);
-    pairs[pairCount].ad.reg = GS_PRIM;
-    pairCount++;
+    recordEmitBegin(RECORD_TEXTURE_DRAW_PAGE, RECORD_PRIM_TRIFAN);
     /* Grey 0x808080 with the record's alpha. */
-    pairs[pairCount].ad.reg = GS_RGBAQ;
-    pairs[pairCount].ad.data = (unsigned int)(alpha << 24 | 0x808080);
-    pairCount++;
+    recordEmitColor((unsigned int)(alpha << 24 | 0x808080));
     x2_recordWarpCorner(&point, 0, 0);
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(0, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ((int)((point.x + 1792.0f) * 16.0f), (int)((point.y + 1824.0f) * 16.0f), z);
-    pairCount++;
+    recordEmitVertex(0, 0, point.x, point.y, z, 1);
     x2_recordWarpCorner(&point, 512, 0);
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(512 * 16, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ((int)((point.x + 1792.0f) * 16.0f), (int)((point.y + 1824.0f) * 16.0f), z);
-    pairCount++;
+    recordEmitVertex(512, 0, point.x, point.y, z, 1);
     x2_recordWarpCorner(&point, 512, 448);
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(512 * 16, 448 * 16);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ((int)((point.x + 1792.0f) * 16.0f), (int)((point.y + 1824.0f) * 16.0f), z);
-    pairCount++;
+    recordEmitVertex(512, 448, point.x, point.y, z, 1);
     x2_recordWarpCorner(&point, 0, 448);
-    pairs[pairCount].ad.reg = GS_UV;
-    pairs[pairCount].ad.data = GS_SET_UV(0, 448 * 16);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_XYZF2;
-    pairs[pairCount].ad.data = GS_SET_XYZ((int)((point.x + 1792.0f) * 16.0f), (int)((point.y + 1824.0f) * 16.0f), z);
-    pairCount++;
-    pairs[0].ad.data += pairCount - 1;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, pairs, pairCount);
-    sceVif1PkCloseDirectHLCode(packet);
+    recordEmitVertex(0, 448, point.x, point.y, z, 1);
+    recordEmitEnd();
 }
 
 float x2_recordWarpAngle = -1.37f;
@@ -1455,7 +1405,7 @@ void x2_recordStepWarp(void) {
     float velocity;
     float next;
 
-    if (x2_recordUpdatePaused.paused != 0) {
+    if (x2_recordUpdatePaused != 0) {
         return;
     }
 
@@ -1518,77 +1468,25 @@ float x2_recordRingDegToRad = 0.0174532887f;
 void x2_ringStripDraw(GsQueueContext *unusedRecord, XglPacket *unused) {
     Vector4 screenPoints;
     Vector4 texturePoints;
-    GsPair *pairs;
-    XglPacket *packet;
     unsigned int innerColor;
     unsigned int outerColor;
-    int pairCount;
     int step;
     int degrees;
 
     x2_recordStepRing();
     innerColor = x2_recordRingInnerColor();
     outerColor = x2_recordRingOuterColor();
-    packet = x2_xglPacketGetCurrent();
-    pairs = (GsPair *)SCRATCHPAD_BASE;
-    pairCount = 0;
-    pairs[pairCount].ad.reg = GIF_AD;
-    pairs[pairCount].ad.data = ((u64)0x10000000 << 32) | 0x8000;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXFLUSH;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEST_1;
-    pairs[pairCount].ad.data = GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX1_1;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEXA;
-    pairs[pairCount].ad.data = 0;
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_ALPHA_1;
-    pairs[pairCount].ad.data = x2_gsMakeAlpha(0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_TEX0_1;
-    pairs[pairCount].ad.data = x2_gsMakeTex0(1, 0);
-    pairCount++;
-    pairs[pairCount].ad.reg = GS_FRAME_1;
-    pairs[pairCount].ad.data = x2_gsMakeFrame(0, 0);
-    pairCount++;
-    pairs[pairCount].ad.data = GS_SET_PRIM(GS_PRIM_TRISTRIP, 1, 1, 0, 1, 0, 1, 0, 0);
-    pairs[pairCount].ad.reg = GS_PRIM;
-    pairCount++;
+    recordEmitBegin(RECORD_TEXTURE_DRAW_PAGE, RECORD_PRIM_TRISTRIP);
     degrees = 0;
     for (step = 0; step < RING_STEPS; step++) {
         x2_recordRingStep((float)degrees * x2_recordRingDegToRad, &screenPoints, &texturePoints);
-        pairs[pairCount].ad.reg = GS_RGBAQ;
-        pairs[pairCount].ad.data = innerColor;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(texturePoints.x * 16.0f, texturePoints.y * 16.0f);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = GS_SET_XYZ((int)((screenPoints.x + 1792.0f) * 16.0f),
-                                              (int)((screenPoints.y + 1824.0f) * 16.0f), 0x7FFFFFFF);
-        pairCount++;
-        pairs[pairCount].ad.data = outerColor;
-        pairs[pairCount].ad.reg = GS_RGBAQ;
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_UV;
-        pairs[pairCount].ad.data = GS_SET_UV(texturePoints.z * 16.0f, texturePoints.w * 16.0f);
-        pairCount++;
-        pairs[pairCount].ad.reg = GS_XYZF2;
-        pairs[pairCount].ad.data = GS_SET_XYZ((int)((screenPoints.z + 1792.0f) * 16.0f),
-                                              (int)((screenPoints.w + 1824.0f) * 16.0f), 0x7FFFFFFF);
-        pairCount++;
+        recordEmitColor(innerColor);
+        recordEmitVertex(texturePoints.x, texturePoints.y, screenPoints.x, screenPoints.y, 0x7FFFFFFF, 1);
+        recordEmitColor(outerColor);
+        recordEmitVertex(texturePoints.z, texturePoints.w, screenPoints.z, screenPoints.w, 0x7FFFFFFF, 1);
         degrees += RING_STEP_DEGREES;
     }
-    pairs[0].ad.data += pairCount - 1;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, pairs, pairCount);
-    sceVif1PkCloseDirectHLCode(packet);
+    recordEmitEnd();
 }
 
 void x2_recordStepRing(void) {}
@@ -1612,7 +1510,6 @@ void x2_recordRingStep(float angle, Vector4 *screenPoints, Vector4 *texturePoint
     float screenCos;
     float radius;
 
-    /* Set before the first sinf: the shared 150.0f then stays in one callee-saved register. */
     radius = 150.0f;
     textureSin = sinf(angle);
     textureCos = cosf(angle);
@@ -1620,9 +1517,6 @@ void x2_recordRingStep(float angle, Vector4 *screenPoints, Vector4 *texturePoint
     texturePoints->y = textureSin * radius + 224.0f;
     texturePoints->z = textureCos * 300.0f + 256.0f;
     texturePoints->w = textureSin * 300.0f + 224.0f;
-    /* The original adds 0.0f to the angle before the second pair of calls (mtc1 $0 / add.s); without this line the
-       function compiles 8 bytes shorter. */
-    angle += 0.0f;
     screenSin = sinf(angle);
     screenCos = cosf(angle);
     screenPoints->x = screenCos * radius + 256.0f;
@@ -1631,11 +1525,7 @@ void x2_recordRingStep(float angle, Vector4 *screenPoints, Vector4 *texturePoint
     screenPoints->w = screenSin * 350.0f + 224.0f;
 }
 
-/* Recovered data of this TU, in address order (the original .data and .bss of main/record_render.c). */
-u64 x2_recordPreDrawGifData[18] = {0x1000000000008008, 14, 0, 63, 0x131000000, 78, 1, 70,
-                                0x6FC007FC00A,      8,  0, 74, 97,          20, 0, 73,
-                                0x1BF000001FF0000,  64};
-
+/* Data of this file. */
 void (*x2_recordDrawHandlers[22])(GsQueueContext *record, XglPacket *packet) = {x2_screenBlurDraw,        x2_screenTextureDraw,
                                                                              x2_tunnelFanDraw,         x2_randomCellsDraw,
                                                                              x2_screenSpreadFanDraw,   x2_screenWarpDraw,
@@ -1647,5 +1537,4 @@ void (*x2_recordDrawHandlers[22])(GsQueueContext *record, XglPacket *packet) = {
                                                                              x2_pointGridDraw,         x2_quadOrbitGridDraw,
                                                                              x2_ringWaveGridDraw,      x2_spriteBatchDraw,
                                                                              x2_recordDrawNone,        0};
-u64 x2_recordPostDrawGifData[6] = {0x1000000000008002, 14, 0, 63, 0x131000000, 78};
 signed char x2_recordGridCells[2500] = {0};

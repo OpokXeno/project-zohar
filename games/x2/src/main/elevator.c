@@ -32,7 +32,6 @@ extern char x2_elvModuleName[];
 extern SbNativeMethod x2_elvNativeTable[];
 extern unsigned char x2_elvActiveMask;
 extern unsigned char x2_elvNoOutMask;
-extern int x2_elvKeepOffFlags[];
 extern const char x2_elvAssertFormat[];
 /* the assert format: expression, file, line */
 extern const char x2_elvNoRangeAssertText[];
@@ -43,8 +42,7 @@ extern const char x2_elvKeepOffNoRangeAssertText[];
 
 /* "(no > 0) && (no < UNDUFLAGKEEPOFF_MAX)" */
 #define UNDUFLAGKEEPOFF_MAX 32
-/* The original assert: prints the expression, file and line, then traps.
- * A bare if, not do { } while (0): its loop notes change the schedule. */
+/* The original assert: prints the expression, file and line, then traps. */
 #define ELV_ASSERT(condition, expression, line)                                                                        \
     if (!(condition)) {                                                                                                \
         printf(x2_elvAssertFormat, expression, x2_elvSourceFile, line);                                                      \
@@ -74,7 +72,7 @@ void x2_elvSetStatusFlag(int elevator_index) {
 }
 
 /* Per-frame motion of one elevator: interpolates the record position toward
- * its target by elapsed/duration (VU0 lerp), and calls elvSetStatusFlag at the
+ * its target by elapsed/duration, and calls elvSetStatusFlag at the
  * end. Called by DispMapObject with the object that holds the elevator index. */
 /* The part of an elevator holder this function reads and writes back. */
 /* The elevator records, 636 bytes: seven 80-byte records, then the first 76 bytes of
@@ -84,7 +82,6 @@ static struct ElevatorRecord elvRecords[8];
 
 void x2_elvUpdateMotion(UwamonoRecord *holder) {
     struct ElevatorRecord *record;
-    int progress_bits;
     float value;
 
     if (x2_gameWork.control & 1) {
@@ -119,17 +116,10 @@ void x2_elvUpdateMotion(UwamonoRecord *holder) {
         } else {
             record->progress = 1.0f;
         }
-        __asm__ __volatile__("mfc1 %0, %1\n\t"
-                             "lqc2 $vf2, 0(%3)\n\t"
-                             "lqc2 $vf1, 0(%2)\n\t"
-                             "qmtc2 %0, $vf3\n\t"
-                             "vsub.xyz $vf2xyz, $vf2xyz, $vf1xyz\n\t"
-                             "vmulx.xyz $vf2xyz, $vf2xyz, $vf3x\n\t"
-                             "vadd.xyz $vf3xyz, $vf2xyz, $vf1xyz\n\t"
-                             "sqc2 $vf3, 0(%4)"
-                             : "=&r"(progress_bits)
-                             : "f"(record->progress), "r"(record->start), "r"(record->target), "r"(record->position)
-                             : "memory");
+        /* position = (target - start) * progress + start, per axis. */
+        record->position[0] = (record->target[0] - record->start[0]) * record->progress + record->start[0];
+        record->position[1] = (record->target[1] - record->start[1]) * record->progress + record->start[1];
+        record->position[2] = (record->target[2] - record->start[2]) * record->progress + record->start[2];
     }
     if (record->duration <= record->elapsed) {
         if (record->duration != 0.0f) {
@@ -296,7 +286,7 @@ int x2_elvSetKeepOff(SbThread *thread) {
     if (keep == 0) {
         x2_elvKeepOffFlags[no] = 0;
     } else {
-        x2_elvKeepOffFlags[no] = (int)x2_UnduDataGetHeader(0xB00, no) | (keep & 1);
+        x2_elvKeepOffFlags[no] = (uintptr_t)x2_UnduDataGetHeader(0xB00, no) | (keep & 1);
     }
     return 1;
 }
@@ -307,9 +297,9 @@ int x2_preren(SbThread *thread) {
 
     offsetY = x2_vmArgGet(thread, 1);
     offsetX = x2_vmArgGet(thread, 2);
-    if (x2_gameWork.active != 0) {
-        x2_gameWork.active->offsetY = (short)offsetY;
-        x2_gameWork.active->offsetX = (short)offsetX;
+    if (x2_gameLinks.active != 0) {
+        x2_gameLinks.active->offsetY = (short)offsetY;
+        x2_gameLinks.active->offsetX = (short)offsetX;
     }
     return 1;
 }

@@ -46,14 +46,8 @@ void x2_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector
     cross_point->x *= intersection_scale[0] * intersection_scale[1];
     cross_point->y *= intersection_scale[0] * intersection_scale[1];
     cross_point->z *= intersection_scale[0] * intersection_scale[1];
-    /* VU0 add: the third point's position is added to the scaled offset in place. */
-    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
-                         "lqc2 vf21, 0(%1)\n\t"
-                         "vadd.xyzw vf20, vf20, vf21\n\t"
-                         "sqc2 vf20, 0(%0)"
-                         :
-                         : "r"(cross_point), "r"(third)
-                         : "memory");
+    /* The third point is added to the scaled offset in place, all four lanes. */
+    Vu0AddVector(cross_point, cross_point, third);
 }
 
 /* Side of the XZ directed line first->second that point lies on: 1 left (cross > 0), 2 right (cross < 0), 0 on the

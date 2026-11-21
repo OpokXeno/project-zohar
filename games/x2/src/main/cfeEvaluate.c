@@ -6,7 +6,6 @@
 #include "main/se_bank_load.h"
 #include "main/cfe_entry.h"
 #include "main/xgl_cur_mul.h"
-#include "gs.h"
 #include "main/pxy_packet_state.h"
 #include "main/cfeEvaluate.h"
 #include "main/cfe_track.h"
@@ -22,11 +21,14 @@
 #include "main/TiGlobalColl.h"
 #include "main/TiMRPackage.h"
 #include "main/ti_dynamics_node.h"
-#include "main/nml_packet_add.h"
 
+#include "main/nml_packet_add.h"
 #include "main/cur_matrix_asm.h"
+#include "x2_draw.h"
+#include "x2_frame.h"
+#include "x2_movie.h"
 /* 1 when the list exists and has items. */
-int x2_cfePackHasGeometries(CfePackHeader *list) {
+int x2_cfePackHasGeometries(PxyHeader *list) {
     if (list != 0 && list->geometryCount != 0) {
         return 1;
     }
@@ -51,8 +53,7 @@ void x2_cfeRecordSample(int time, struct XenoActor *owner, CfeFlagRecord *record
 
 /* Samples one record per geometry of the actor's pack (records[i] into visibility bit i). */
 void x2_cfeRecordListSample(int time, struct XenoActor *owner, CfeFlagRecord *records) {
-    /* XenoActor keeps the pack as an int. */
-    CfePackHeader *list = (CfePackHeader *)owner->rsrc[XAct_Rsrc_MDL];
+    PxyHeader *list = owner->rsrc[XAct_Rsrc_MDL];
     int i;
 
     if (x2_cfePackHasGeometries(list)) {
@@ -61,16 +62,6 @@ void x2_cfeRecordListSample(int time, struct XenoActor *owner, CfeFlagRecord *re
         }
     }
 }
-
-/* XenoActor's vector at +0x90 as the node's scale tracks write it. The original reaches it through a
- * union here: after a store to a component the node's actor pointer is loaded again (alias set 0).
- * uwamonoPlayerUpdate needs the plain member of XenoActor, so the union is this file's view. */
-typedef struct CfeActorScale {
-    unsigned char unmodeled_000[0x90];
-    union {
-        AlignedVector4 scale;
-    };
-} CfeActorScale;
 
 /* XenoActor drawFlags: hidden, translucent and drawn with the alpha. */
 #define CFE_ACTOR_HIDDEN 0x4
@@ -107,13 +98,13 @@ void x2_cfeActorEvaluate(CfeActor *entry, int time) {
         entry->actor->rotation.z = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_ROTATION + 2], time);
     }
     if (entry->track[CFE_ACTOR_TRACK_SCALE + 0] != 0) {
-        ((CfeActorScale *)entry->actor)->scale.x = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 0], time);
+        entry->actor->scale.x = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 0], time);
     }
     if (entry->track[CFE_ACTOR_TRACK_SCALE + 1] != 0) {
-        ((CfeActorScale *)entry->actor)->scale.y = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 1], time);
+        entry->actor->scale.y = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 1], time);
     }
     if (entry->track[CFE_ACTOR_TRACK_SCALE + 2] != 0) {
-        ((CfeActorScale *)entry->actor)->scale.z = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 2], time);
+        entry->actor->scale.z = x2_cfeTrackSample(entry->track[CFE_ACTOR_TRACK_SCALE + 2], time);
     }
     offset.x = entry->lookTarget.x - entry->actor->position.x;
     offset.y = entry->lookTarget.y - entry->actor->position.y;
@@ -460,8 +451,7 @@ void x2_cfeCameraEvaluate(int time, int paused) {
     x2_xglStudioMove();
 }
 
-/* SefEffectRecord.scale (+0x20) is the effect's scale: sef.c builds the effect matrix with it. The original writes
- * it through a union (alias set 0), hence DoublewordVector4; plain stores to the member change the code. */
+/* SefEffectRecord.scale is the effect's scale: sef.c builds the effect matrix with it. */
 
 /* Effect record flag: the record is drawn without the view-volume test (sv_get_image_item.c's culling
  * skips records with it). */
@@ -486,9 +476,9 @@ void x2_cfeCommandSpawn(CfeEffect *command) {
                                    &command->position, &command->rotation);
     }
     if (effect != 0) {
-        ((DoublewordVector4 *)&effect->scale)->vector.x = command->scale[0];
-        ((DoublewordVector4 *)&effect->scale)->vector.y = command->scale[1];
-        ((DoublewordVector4 *)&effect->scale)->vector.z = command->scale[2];
+        effect->scale.x = command->scale[0];
+        effect->scale.y = command->scale[1];
+        effect->scale.z = command->scale[2];
         x2_sefExecEffectSteps(effect, command->frames, command->frames / 15 + 1);
         effect->flags |= CFE_EFFECT_NO_CULL;
     }
@@ -763,46 +753,45 @@ void x2_cfeSndRecordEvaluate(CfeSndRecord *record, int time) {
     }
 }
 
-/* Evaluates record 0 at `time`. The argument's address is taken: the original
-   keeps a frame for the call and does not tail-call cfeSndRecordEvaluate. */
+/* Evaluates record 0 at `time`. */
 void x2_cfeSndTableEvaluate(int time) {
-    int *time_ref;
-    time_ref = &time;
-    x2_cfeSndRecordEvaluate(x2_cfeSndRecords, *time_ref);
+    x2_cfeSndRecordEvaluate(x2_cfeSndRecords, time);
 }
 
 extern unsigned short sRenderDepthBase;
 
-/* RGBAQ q of 1.0 and the screen origin of the 12.4 vertex coordinates. */
-#define CFE_GS_Q_ONE 0x3F800000
-#define CFE_GS_ORIGIN_X 0x7000
-#define CFE_GS_ORIGIN_Y 0x71C0
+/* The original placed the line at x + 0x700 and y + 0x71C of the drawing space, whose picture starts at 0x700 and
+ * 0x720: the line lies four rows above the y it is given. */
+#define CFE_LINE_SHIFT_Y (0x71C - X2_DRAW_ORIGIN_Y)
 
-/* GS primitive: line. */
-#define CFE_GS_PRIM_LINE 1
+/* Draws one line in screen pixels, Gouraud-shaded from color0 to color1 (red in the low byte), untextured and
+ * unblended, at `depth` with the depth test "greater or equal" and the depth written, as the original's deferred
+ * line of the direct queue. The depth buffer (depthBase) is the frame's own. */
+static void cfe_emit_line(int x0, int y0, int x1, int y1, unsigned int color0, unsigned int color1, unsigned int depth,
+                          unsigned short depthBase) {
+    ZrState state;
+    X2DrawVertex ends[2];
 
-/* An RGBA colour word (red in the low byte) as an RGBAQ value with q = 1. */
-#define CFE_GS_RGBAQ(color)                                                                                            \
-    GS_SET_RGBAQ((color) & 0xFF, ((color) >> 8) & 0xFF, ((color) >> 16) & 0xFF, ((color) >> 24) & 0xFF, CFE_GS_Q_ONE)
+    (void)depthBase;
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
+    x2_draw_depth_write(&state, 1);
+    memset(ends, 0, sizeof(ends));
+    ends[0].x = x0 << 4;
+    ends[0].y = (y0 + CFE_LINE_SHIFT_Y) << 4;
+    ends[0].z = depth;
+    ends[0].rgba = color0;
+    ends[1].x = x1 << 4;
+    ends[1].y = (y1 + CFE_LINE_SHIFT_Y) << 4;
+    ends[1].z = depth;
+    ends[1].rgba = color1;
+    x2_draw_primitives(&state, X2_DRAW_LINES, ends, 2, 0, 0);
+}
 
 /* Queues a Gouraud-shaded line from (x0, y0) in colour0 to (x1, y1) in colour1 at `depth` (pixels,
  * depth test GEQUAL), submitted deferred. */
 void x2_cfeDrawLine(int x0, int y0, int x1, int y1, unsigned int color0, unsigned int color1, unsigned int depth) {
-    u64 *cursor;
-    u64 *start;
-
-    x2_nmlPacketGsInit();
-    cursor = (u64 *)&x2_xglDirectQueueBuffer[x2_xglDirectQueueCount];
-    start = cursor;
-    GS_PUT(cursor, GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    GS_PUT(cursor, GS_ZBUF_1, GS_SET_ZBUF(sRenderDepthBase, 1, 0));
-    GS_PUT(cursor, GS_PRIM, GS_SET_PRIM(CFE_GS_PRIM_LINE, 1, 0, 0, 0, 0, 0, 0, 0));
-    GS_PUT(cursor, GS_RGBAQ, CFE_GS_RGBAQ(color0));
-    GS_PUT(cursor, GS_XYZF2, GS_SET_XYZ((x0 << 4) + CFE_GS_ORIGIN_X, (y0 << 4) + CFE_GS_ORIGIN_Y, depth));
-    GS_PUT(cursor, GS_RGBAQ, CFE_GS_RGBAQ(color1));
-    GS_PUT(cursor, GS_XYZF2, GS_SET_XYZ((x1 << 4) + CFE_GS_ORIGIN_X, (y1 << 4) + CFE_GS_ORIGIN_Y, depth));
-    x2_xglDirectQueueCount += ((u32)cursor - (u32)start) >> 4;
-    x2_xglDirectQueueDefer(0, 10);
+    cfe_emit_line(x0, y0, x1, y1, color0, color1, depth, sRenderDepthBase);
 }
 
 /* A 0..1 float channel scaled to the 0..128 GS range. */
@@ -1014,41 +1003,95 @@ void x2_cfeDrawDirectionGrid(int x, int y, Vector4 *direction, float *color0, fl
 
 static const AlignedVector4 cfeDirectionGridForward = {0.0f, 0.0f, 1.0f, 1.0f};
 
-/* One scratchpad quadword: written as a vector, read back as raw GS words. */
-typedef union CfeMovieWord {
-    Vector4 vector;
-    int word[4];
-    ScreenVector4 projected; /* what _CurRotTransPersClipScreen stores */
-} CfeMovieWord;
-
-/* The scratchpad work area of the movie quad: the screen points (x, y, z words and q), the corners in the world
- * and the texture coordinates (s, t, q). */
+/* The work area of the movie quad: the projected screen points, the corners in the world and the texture
+ * coordinates (s, t, q). The original kept it on the scratchpad. */
 typedef struct CfeMovieScratch {
-    CfeMovieWord screen[4]; /* +0x00 */
-    CfeMovieWord world[4];  /* +0x40 */
-    unsigned char unmodeled_80[0x20];
-    CfeMovieWord stq[4]; /* +0xA0 */
+    ScreenVector4 screen[4];
+    AlignedVector4 world[4];
+    AlignedVector4 stq[4];
 } CfeMovieScratch;
-
-#define CFE_MOVIE_SCRATCH ((CfeMovieScratch *)0x70000000)
-
-/* The image upload: VIF DIRECT (the quadword count is or-ed in), GIF tag EOP in word 0 and FLG IMAGE in word 1. */
-#define CFE_VIF_DIRECT 0x51000000
-#define CFE_GIF_TAG_EOP 0x8000
-#define CFE_GIF_TAG_IMAGE 0x08000000
 
 /* The texture coordinates stay this far inside the frame edges. */
 #define CFE_MOVIE_TOP 0.01f
 #define CFE_MOVIE_BOTTOM_INSET 0.005f
 
+/* The monitor whose movie the next quad shows: the movie module keeps its picture in an image. */
+static const XglMovieWork *cfeMovieShown;
+
+/* The original uploaded the decoded frame here into the texture area (textureBase), where the quad below sampled it.
+ * The movie module has already put the same picture into the image of the monitor's movie (x2_movie_image), which the
+ * quad samples: what is left is to name the movie for the quad. */
+static void cfe_emit_movie_upload(const XglMovieWork *movie, const void *frame, int width, int height,
+                                  int textureBase) {
+    (void)frame;
+    (void)width;
+    (void)height;
+    (void)textureBase;
+    cfeMovieShown = movie;
+}
+
+/* Draws the movie picture as a textured strip of the four projected corners in the order 0, 1, 2, 3, with
+ * perspective-correct texture coordinates (stq: s and t times q, and q): Gouraud colour (0x80, 0x80, 0x80, alpha),
+ * texture modulated with its alpha, bilinear and repeating, blended as (Cs - Cd) * As + Cd, depth test "greater or
+ * equal" with the depth written. The original's texture was the picture at the top left of a texture of the next
+ * powers of two (width x height of it), and stq counts in that texture; the image has the picture's own size, so the
+ * coordinates are scaled to it. */
+static void cfe_emit_movie_quad(const ScreenVector4 screen[4], const AlignedVector4 stq[4], int alpha, int width,
+                                int height, int textureBase) {
+    ZrFrame *frame = x2_frame_current();
+    ZrState state;
+    Zr2dVertex corners[4];
+    ZrImage *image;
+    int image_width;
+    int image_height;
+    float scale_s;
+    float scale_t;
+    int i;
+
+    (void)textureBase;
+    image = x2_movie_image(cfeMovieShown, &image_width, &image_height);
+    cfeMovieShown = 0;
+    if (frame == 0 || image == 0 || width <= 0 || height <= 0) {
+        return;
+    }
+    scale_s = (float)x2_xglRoundUpPow2(width) / (float)width;
+    scale_t = (float)x2_xglRoundUpPow2(height) / (float)height;
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 2);
+    x2_draw_depth_write(&state, 1);
+    x2_draw_blend(&state, 0, 1, 0, 1, 0);
+    x2_draw_filter(&state, 1);
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.clamp_u = 0;
+    state.clamp_v = 0;
+    memset(corners, 0, sizeof(corners));
+    for (i = 0; i < 4; i++) {
+        float q = stq[i].z;
+
+        corners[i].x = X2_DRAW_X(screen[i].x);
+        corners[i].y = X2_DRAW_Y(screen[i].y);
+        corners[i].z = (uint32_t)screen[i].z & 0xFFFFFFu;
+        corners[i].rgba = 0x808080u | ((uint32_t)(alpha & 0xFF) << 24);
+        corners[i].q = q;
+        corners[i].s = q != 0.0f ? stq[i].x / q * scale_s : 0.0f;
+        corners[i].t = q != 0.0f ? stq[i].y / q * scale_t : 0.0f;
+        corners[i].fog = 255;
+    }
+    zr_2d_set_state(frame, &state);
+    zr_2d_strip(frame, corners, 4);
+}
+
 /* Draws the movie frame of the entry on its quad: the corners are moved by the entry's translation, rotation
  * and scale and projected (nothing is drawn if a corner is clipped), the frame is uploaded into the texture page
  * and drawn as a textured strip whose alpha is the z of the entry's scale. */
 void x2_cfeEntryDrawMovie(CfeMonitor *entry) {
-    u32 upload[8];
     XglCamera *camera = x2_xglStudioSelectGetActiveCamera(0);
     void *frame;
-    CfeMovieScratch *scratch = CFE_MOVIE_SCRATCH;
+    CfeMovieScratch work;
+    CfeMovieScratch *scratch = &work;
 
     if (entry->movie.bufferIndex) {
         frame = entry->movie.imageAddress[0];
@@ -1060,94 +1103,43 @@ void x2_cfeEntryDrawMovie(CfeMonitor *entry) {
     x2_xglCurMulRotateY(entry->evaluated[1].vector.y);
     x2_xglCurMulRotateX(entry->evaluated[1].vector.x);
     x2_xglCurMulScaleXYZ(&entry->evaluated[2].vector.x);
-    x2_xglCurApplyVector(&scratch->world[0].vector, &entry->corners[0]);
-    x2_xglCurApplyVector(&scratch->world[1].vector, &entry->corners[1]);
-    x2_xglCurApplyVector(&scratch->world[2].vector, &entry->corners[2]);
-    x2_xglCurApplyVector(&scratch->world[3].vector, &entry->corners[3]);
-    scratch->stq[0].vector.x = 0.0f;
-    scratch->stq[0].vector.y = CFE_MOVIE_TOP;
-    scratch->stq[0].vector.z = 1.0f;
-    scratch->stq[1].vector.x = (float)entry->movie.width / x2_xglRoundUpPow2(entry->movie.width);
-    scratch->stq[1].vector.y = CFE_MOVIE_TOP;
-    scratch->stq[1].vector.z = 1.0f;
-    scratch->stq[2].vector.x = 0.0f;
-    scratch->stq[2].vector.y =
-        (float)entry->movie.height / x2_xglRoundUpPow2(entry->movie.height) - CFE_MOVIE_BOTTOM_INSET;
-    scratch->stq[2].vector.z = 1.0f;
-    scratch->stq[3].vector.x = (float)entry->movie.width / x2_xglRoundUpPow2(entry->movie.width);
-    scratch->stq[3].vector.y =
-        (float)entry->movie.height / x2_xglRoundUpPow2(entry->movie.height) - CFE_MOVIE_BOTTOM_INSET;
-    scratch->stq[3].vector.z = 1.0f;
+    x2_xglCurApplyVector(&scratch->world[0], &entry->corners[0]);
+    x2_xglCurApplyVector(&scratch->world[1], &entry->corners[1]);
+    x2_xglCurApplyVector(&scratch->world[2], &entry->corners[2]);
+    x2_xglCurApplyVector(&scratch->world[3], &entry->corners[3]);
+    scratch->stq[0].x = 0.0f;
+    scratch->stq[0].y = CFE_MOVIE_TOP;
+    scratch->stq[0].z = 1.0f;
+    scratch->stq[1].x = (float)entry->movie.width / x2_xglRoundUpPow2(entry->movie.width);
+    scratch->stq[1].y = CFE_MOVIE_TOP;
+    scratch->stq[1].z = 1.0f;
+    scratch->stq[2].x = 0.0f;
+    scratch->stq[2].y = (float)entry->movie.height / x2_xglRoundUpPow2(entry->movie.height) - CFE_MOVIE_BOTTOM_INSET;
+    scratch->stq[2].z = 1.0f;
+    scratch->stq[3].x = (float)entry->movie.width / x2_xglRoundUpPow2(entry->movie.width);
+    scratch->stq[3].y = (float)entry->movie.height / x2_xglRoundUpPow2(entry->movie.height) - CFE_MOVIE_BOTTOM_INSET;
+    scratch->stq[3].z = 1.0f;
     x2__CurMatrixSet(&camera->volume[0].viewMatrix);
     x2__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
-    if (x2__CurRotTransPersClipScreen(&scratch->screen[0].projected, &scratch->world[0].vector) != 0) {
+    if (x2__CurRotTransPersClipScreen(&scratch->screen[0], &scratch->world[0]) != 0) {
         return;
     }
-    if (x2__CurRotTransPersClipScreen(&scratch->screen[1].projected, &scratch->world[1].vector) != 0) {
+    if (x2__CurRotTransPersClipScreen(&scratch->screen[1], &scratch->world[1]) != 0) {
         return;
     }
-    if (x2__CurRotTransPersClipScreen(&scratch->screen[2].projected, &scratch->world[2].vector) != 0) {
+    if (x2__CurRotTransPersClipScreen(&scratch->screen[2], &scratch->world[2]) != 0) {
         return;
     }
-    if (x2__CurRotTransPersClipScreen(&scratch->screen[3].projected, &scratch->world[3].vector) != 0) {
+    if (x2__CurRotTransPersClipScreen(&scratch->screen[3], &scratch->world[3]) != 0) {
         return;
     }
-    x2_xglVectorScaleXYZ(&scratch->stq[0].vector, &scratch->stq[0].vector, scratch->screen[0].vector.w);
-    x2_xglVectorScaleXYZ(&scratch->stq[1].vector, &scratch->stq[1].vector, scratch->screen[1].vector.w);
-    x2_xglVectorScaleXYZ(&scratch->stq[2].vector, &scratch->stq[2].vector, scratch->screen[2].vector.w);
-    x2_xglVectorScaleXYZ(&scratch->stq[3].vector, &scratch->stq[3].vector, scratch->screen[3].vector.w);
-    upload[0] = 0;
-    upload[1] = 0;
-    upload[2] = 0;
-    upload[3] = CFE_VIF_DIRECT | 1;
-    upload[4] = CFE_GIF_TAG_EOP + entry->movie.width * entry->movie.height / 4;
-    upload[5] = CFE_GIF_TAG_IMAGE;
-    upload[6] = 0;
-    upload[7] = 0;
-    x2_nmlPacketGsInit();
-    x2_packet_gs_entry64(GS_TEXFLUSH, 0);
-    x2_packet_gs_entry64(GS_BITBLTBUF, GS_SET_BITBLTBUF(0, x2_xglPsmBufferWidthEven(entry->movie.width, 0), 0,
-                                                     x2_sRender.vram.texture_base << 5,
-                                                     x2_xglPsmBufferWidthEven(entry->movie.width, 0), 0));
-    x2_packet_gs_entry64(GS_TRXPOS, 0);
-    x2_packet_gs_entry64(GS_TRXREG, GS_SET_TRXREG(entry->movie.width, entry->movie.height));
-    x2_packet_gs_entry64(GS_TRXDIR, 0);
-    x2_xglDirectQueueDefer(0, 4);
-    x2_nmlModelDirectSendFlagged(4, upload, 2, 0);
-    x2_nmlModelDirectSendFull(5, frame, entry->movie.width * entry->movie.height / 4, 0,
-                           CFE_VIF_DIRECT | entry->movie.width * entry->movie.height / 4);
-    x2_nmlPacketGsInit();
-    x2_packet_gs_entry64(GS_TEXFLUSH, 0);
-    x2_packet_gs_entry64(GS_TEST_1, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 2));
-    x2_packet_gs_entry64(GS_CLAMP_1, 0);
-    x2_packet_gs_entry64(GS_ALPHA_1, GS_SET_ALPHA(0, 1, 0, 1, 0));
-    x2_packet_gs_entry64(GS_TEX1_1, GS_SET_TEX1(0, 0, 1, 1, 0, 0, 0));
-    x2_packet_gs_entry64(GS_TEX0_1,
-                      GS_SET_TEX0(x2_sRender.vram.texture_base << 5, x2_xglPsmBufferWidthEven(entry->movie.width, 0), 0,
-                                  x2_xglRoundUpLog2(entry->movie.width), x2_xglRoundUpLog2(entry->movie.height), 1, 0, 0, 0,
-                                  0, 0, 1));
-    x2_packet_gs_entry64(GS_PRIM, GS_SET_PRIM(4, 1, 1, 0, 1, 0, 0, 0, 0));
-    x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, (int)(entry->evaluated[2].vector.z * 128.0f),
-                                             scratch->stq[0].word[2]));
-    x2_packet_gs_entry64(GS_ST, scratch->stq[0].word[0] | (u64)scratch->stq[0].word[1] << 32);
-    x2_packet_gs_entry64(GS_XYZF2,
-                      GS_SET_XYZ(scratch->screen[0].word[0], scratch->screen[0].word[1], scratch->screen[0].word[2]));
-    x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, (int)(entry->evaluated[2].vector.z * 128.0f),
-                                             scratch->stq[1].word[2]));
-    x2_packet_gs_entry64(GS_ST, scratch->stq[1].word[0] | (u64)scratch->stq[1].word[1] << 32);
-    x2_packet_gs_entry64(GS_XYZF2,
-                      GS_SET_XYZ(scratch->screen[1].word[0], scratch->screen[1].word[1], scratch->screen[1].word[2]));
-    x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, (int)(entry->evaluated[2].vector.z * 128.0f),
-                                             scratch->stq[2].word[2]));
-    x2_packet_gs_entry64(GS_ST, scratch->stq[2].word[0] | (u64)scratch->stq[2].word[1] << 32);
-    x2_packet_gs_entry64(GS_XYZF2,
-                      GS_SET_XYZ(scratch->screen[2].word[0], scratch->screen[2].word[1], scratch->screen[2].word[2]));
-    x2_packet_gs_entry64(GS_RGBAQ, GS_SET_RGBAQ(0x80, 0x80, 0x80, (int)(entry->evaluated[2].vector.z * 128.0f),
-                                             scratch->stq[3].word[2]));
-    x2_packet_gs_entry64(GS_ST, scratch->stq[3].word[0] | (u64)scratch->stq[3].word[1] << 32);
-    x2_packet_gs_entry64(GS_XYZF2,
-                      GS_SET_XYZ(scratch->screen[3].word[0], scratch->screen[3].word[1], scratch->screen[3].word[2]));
-    x2_xglDirectQueueDefer(0, 4);
+    x2_xglVectorScaleXYZ(&scratch->stq[0], &scratch->stq[0], scratch->screen[0].w);
+    x2_xglVectorScaleXYZ(&scratch->stq[1], &scratch->stq[1], scratch->screen[1].w);
+    x2_xglVectorScaleXYZ(&scratch->stq[2], &scratch->stq[2], scratch->screen[2].w);
+    x2_xglVectorScaleXYZ(&scratch->stq[3], &scratch->stq[3], scratch->screen[3].w);
+    cfe_emit_movie_upload(&entry->movie, frame, entry->movie.width, entry->movie.height, x2_sRender.vram.texture_base);
+    cfe_emit_movie_quad(scratch->screen, scratch->stq, (int)(entry->evaluated[2].vector.z * 128.0f), entry->movie.width,
+                        entry->movie.height, x2_sRender.vram.texture_base);
 }
 
 /* Below this size an entry's scale counts as zero and the entry is skipped. */
@@ -1171,7 +1163,10 @@ void x2_cfeEntryTableUpdate(int noPlay) {
             if (noPlay == 0) {
                 x2_xglMoviePlay(&x2_cfeMonitors[i].movie);
             }
-            x2_cfeEntryDrawMovie(&x2_cfeMonitors[i]);
+            /* PORT: a picture that shows a part of the logic frame draws the monitors in its render step. */
+            if (!x2_cfeStepMonitorsLater()) {
+                x2_cfeEntryDrawMovie(&x2_cfeMonitors[i]);
+            }
         }
     }
 }

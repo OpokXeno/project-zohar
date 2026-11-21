@@ -9,6 +9,8 @@
 #include "ov01/sb_vm.h"
 #include "ov01/sb_natives.h"
 #include "ov01/sb_push_const.h"
+#include "x2_sb_ref.h"
+#include "x2_script_hooks.h"
 
 static SbThread sbThreadTable[SB_THREAD_COUNT];
 
@@ -57,7 +59,7 @@ void x2_sbResetNativeCounts(void) {
 }
 
 extern int (*x2_sbOpHandlers[])(SbThread *, int);
-void x2_sbRun(SbThread *thread);
+int x2_sbRun(SbThread *thread);
 u16 x2_sbCodeU16(SbThread *thread, int index);
 int x2_sbCodeS32(SbThread *thread, int index);
 void x2_sbLocalSet(SbThread *thread, int index, int value);
@@ -66,9 +68,15 @@ int x2_sbStackPop(SbThread *thread);
 void x2_sbRunAll(void) {
     int index;
 
-    for (index = 0; index < SB_THREAD_COUNT; index++) {
+    /* Debugger hook: where the pass starts (0, or the thread a stop inside the last pass left); -1 while the
+     * machine is held, which runs no thread. */
+    for (index = x2_script_hook_pass(); index >= 0 && index < SB_THREAD_COUNT; index++) {
         if (sbThreadTable[index].image != 0 && !(sbThreadTable[index].status & SB_THREAD_SUSPENDED)) {
-            x2_sbRun(&sbThreadTable[index]);
+            /* The debugger stopped the thread before an instruction: the pass ends here and goes on from this
+             * thread when the machine is resumed. */
+            if (x2_sbRun(&sbThreadTable[index]) != 0) {
+                break;
+            }
         }
     }
 }
@@ -76,7 +84,8 @@ void x2_sbRunAll(void) {
 int x2_sbSlotJump(SbThread *thread);
 int x2_sbStep(SbThread *thread);
 
-void x2_sbRun(SbThread *thread) {
+/* Runs the thread until it yields or waits. Returns 1 when the debugger stopped it before an instruction. */
+int x2_sbRun(SbThread *thread) {
     unsigned int available;
 
     available = (unsigned int)(thread->image->global_offset - thread->image->code_offset) >> 1;
@@ -85,7 +94,12 @@ void x2_sbRun(SbThread *thread) {
             x2_sbFatal(thread);
         }
         x2_sbSlotJump(thread);
+        /* Debugger hook: before the instruction at pc; nonzero holds the machine with it not yet run. */
+        if (x2_script_hook_step(thread) != 0) {
+            return 1;
+        }
     } while (x2_sbStep(thread) == 0);
+    return 0;
 }
 
 int x2_sbIsSbImage(struct SbImageHeader *header);
@@ -158,6 +172,8 @@ int x2_sbSlotRemove(SbThread *thread, int key) {
 /* Requests a jump to slot key at the current position (sbSlotJump runs it); natives
  * request SB_JUMP_ARGUMENTS when they get too few arguments. */
 void x2_sbSlotJumpRequest(SbThread *thread, int key) {
+    /* Detector hook: a request that the machine's guards raise (a division by zero, too few arguments). */
+    x2_script_hook_jump_request(thread, key);
     thread->jumpKey = key;
     thread->jumpPosition = thread->pc;
 }
@@ -208,6 +224,8 @@ void x2_sbSlotJumpUnhandledKey(SbThread *thread) {
 /* Fatal VM error (a pc past the code in sbRun, or a stack overflow or underflow): reports the thread, then
  * stops for good. */
 void x2_sbFatal(SbThread *thread) {
+    /* Debugger hook: the machine is about to stop for good; the hook reports where. */
+    x2_script_hook_fatal(thread);
     x2_sbFatalReport(thread, thread->pc);
     for (;;) {
     }
@@ -263,7 +281,7 @@ int x2_sbLibraryLink(struct SbImageHeader *image, struct SbImageHeader *library)
         for (;;) {
         }
     }
-    image->keys = library;
+    image->keys = x2_sb_ref(library);
     return 1;
 }
 
@@ -316,6 +334,8 @@ int x2_sbLinkImage(struct SbImageHeader *image, struct SbImageHeader *library) {
 
         operand = x2_sbFindNative(names + (word >> SB_IMPORT_OWNER_SHIFT), names + (word & SB_IMPORT_METHOD_MASK));
         if (operand < 0) {
+            /* Detector hook: an import that no native table has. */
+            x2_script_hook_native_missing(names + (word >> SB_IMPORT_OWNER_SHIFT), names + (word & SB_IMPORT_METHOD_MASK));
             /* if/else, not an early return: that form fills the delay slot of the return 0 branch with the -1 */
             if (x2_sbFlagsGet() & SB_FLAG_ALLOW_MISSING_NATIVES) {
                 operand = SB_NATIVE_MISSING;
@@ -346,6 +366,19 @@ int x2_sbLinkImage(struct SbImageHeader *image, struct SbImageHeader *library) {
     return 1;
 }
 
+
+/* The owner and the method name of a native id (the debugger's call record); 0 when the id names none. */
+int x2_sbNativeName(int id, const char **owner, const char **method) {
+    int owner_index = (int)((unsigned int)id >> 16);
+    int method_index = id & 0xFFFF;
+
+    if (owner_index >= sbNativeOwnerCount || method_index >= sbNativeOwners[owner_index].count) {
+        return 0;
+    }
+    *owner = sbNativeOwners[owner_index].name;
+    *method = sbNativeOwners[owner_index].methods[method_index].name;
+    return 1;
+}
 
 /* Native id of a method: owner index in the high half, method index in the low
  * half; -1 when the owner or the method is not registered. */
@@ -405,6 +438,8 @@ int x2_sbThreadStart(struct SbImageHeader *key, int entry) {
             memset(thread->slots, 0, sizeof(sbSlotTables[0]));
             x2_sbQueueReset(thread);
             thread->status = 0;
+            /* Debugger hook: a thread record was filled. */
+            x2_script_hook_thread_start(thread, index);
             return 1;
         }
         thread++;
@@ -431,6 +466,8 @@ int x2_sbThreadRelease(struct SbImageHeader *key, int value) {
     if (thread == 0) {
         return 0;
     }
+    /* Debugger hook: the thread record is about to be freed. */
+    x2_script_hook_thread_end(thread);
     thread->image = 0;
     return 1;
 }
@@ -1094,7 +1131,11 @@ int x2_sbOpCallNative(SbThread *thread, int opcode) {
     opcode16 = opcode;
     id = x2_sbCodeS32(thread, thread->pc + 1);
     status = 0;
+    /* Debugger hook: the call record takes the native's name and arguments before the call. */
+    x2_script_hook_native_begin(thread, id);
     result = sbNativeOwners[id >> 16].methods[id & 0xFFFF].func(thread, &status);
+    /* Debugger hook: the call record takes the status and the result. */
+    x2_script_hook_native_end(thread, status, result);
     if (status == 1) {
         return 1;
     }

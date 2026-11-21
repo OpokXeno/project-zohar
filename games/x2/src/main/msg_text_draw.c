@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/gr_screen.h"
 #include "main/xgl_packet_scratch.h"
 #include "main/talk_script.h"
 #include "main/gs_make_tex0.h"
@@ -7,9 +8,8 @@
 #include "main/msg_slot_core.h"
 #include "main/msg_slot_center.h"
 #include "main/xgl_font.h"
-#include "gs.h"
 #include "main/xgl_font_width.h"
-#include "main/xgl_packet.h"
+#include "x2_text.h"
 
 /* Text layout constants shared by the sell, list and talk-box drawers. */
 #define DEBT_CAPTION_WIDTH 0xA5 /* width of the "remaining debt" caption; the digits start after it */
@@ -64,8 +64,11 @@
 #define FADE_OUT_END 20
 #define FADE_STEP 0.125f /* blend fraction per phase step */
 
-/* The scratchpad area where the box drawers build their formatted text. */
-#define SCRATCH_TEXT ((char *)SCRATCHPAD_BASE)
+/* Where the box drawers build their formatted text: the start of the scratchpad in the original, shared by every
+ * drawer of this file (drawEntryCells copies its single characters to the same place). */
+#define MSG_TEXT_SCRATCH_SIZE 0x400
+static char msgTextScratch[MSG_TEXT_SCRATCH_SIZE];
+#define SCRATCH_TEXT msgTextScratch
 
 int x2_listSlotFirstRowY(const MsgSlot *slot);
 int x2_pixelsToRows(int value);
@@ -86,7 +89,6 @@ int x2_debtBoxCenterX(MsgSlot *box, int value) {
 extern unsigned char x2_fmtThreeStrings[];
 extern const unsigned char x2_fontStylePrefix[];
 extern unsigned char x2_fontPropTag[];
-extern const unsigned char x2_sellRemainingDebtText[];
 extern unsigned char x2_sellMoneyFormat[];
 
 /* Prints the "remaining debt" caption, then the amount one text unit at a time, 15 px apart. */
@@ -99,7 +101,8 @@ void x2_drawRemainingDebt(int x, int y, int color, int amount) {
 
     memset(amount_text, 0, sizeof(amount_text));
     if (x2_sellLabelTextOff == 0) {
-        sprintf(SCRATCH_TEXT, x2_fmtThreeStrings, x2_fontStylePrefix, x2_fontPropTag, x2_sellRemainingDebtText);
+        sprintf(SCRATCH_TEXT, x2_fmtThreeStrings, x2_fontStylePrefix, x2_fontPropTag,
+                x2_text(X2_TEXT_MAIN_SELL_REMAINING_DEBT_TEXT));
     }
     x2_xglFontPrint(x, y, color, SCRATCH_TEXT);
     digit_x = x + DEBT_CAPTION_WIDTH;
@@ -124,7 +127,7 @@ extern const unsigned char x2_fontShadowTagA[];
 extern const unsigned char x2_fontShadowTagB[];
 
 /* Draws the string text with a colour tag, a zoom tag and two shadow tags. */
-void x2_drawShadowedText(int x, int y, int z, unsigned int *text) {
+void x2_drawShadowedText(int x, int y, int z, const void *text) {
     int text_y;
     char *color_tag;
     char *zoom_tag;
@@ -132,8 +135,8 @@ void x2_drawShadowedText(int x, int y, int z, unsigned int *text) {
     text_y = y + 10;
     color_tag = x2_fontColorTag(FONT_COLOR_HEADING);
     zoom_tag = x2_fontZoomTag(FONT_ZOOM_DEFAULT);
-    sprintf(SCRATCH_TEXT, x2_fmtSevenStrings, x2_fontStylePrefix, color_tag, zoom_tag, x2_fontPropTag, x2_fontShadowTagA, text,
-            x2_fontShadowTagB);
+    sprintf(SCRATCH_TEXT, x2_fmtSevenStrings, x2_fontStylePrefix, color_tag, zoom_tag, x2_fontPropTag, x2_fontShadowTagA,
+            (const char *)text, x2_fontShadowTagB);
     x2_xglFontPrint(x, text_y, z, SCRATCH_TEXT);
 }
 
@@ -144,14 +147,14 @@ extern unsigned char x2_fmtDecimal[];
  */
 void x2_fontPrintIntRow(int x, int y, int color, char *fmt, int *values) {
     char text[FONT_INT_ROW_COUNT][15];
-    unsigned long long args[FONT_INT_ROW_COUNT + 1];
+    FontPrintArgument args[FONT_INT_ROW_COUNT + 1];
     int i;
 
     memset(args, 0, sizeof(args));
-    args[0] = (unsigned int)fmt;
+    args[0].text = fmt;
     for (i = 0; i < FONT_INT_ROW_COUNT; i++) {
         sprintf(text[i], x2_fmtDecimal, values[i]);
-        args[i + 1] = (unsigned int)text[i];
+        args[i + 1].text = text[i];
     }
     x2_xglFontPrintf(x, y + FONT_INT_ROW_Y_OFFSET, color, args);
     x2_xglFontPrint(0, 0, 0, x2_fontXOffsetFmt);
@@ -353,6 +356,7 @@ int x2_pixelsToRows(int value) {
 }
 
 int x2_sellItemFirstRowY(const MsgSlot *slot);
+int x2_sellCursorFilledRank(int value, int *slots);
 
 /* Draws the shop rows (name, price, count) of the sell list, highlighting the row under the cursor. */
 void x2_drawSellItemList(MsgSlot *list) {
@@ -511,8 +515,6 @@ const char *x2_textFindRunEnd(const char *text) {
     return end;
 }
 
-extern const unsigned char x2_sellNoItemsText[];
-
 /* Draws the empty-list notice "No items to sell." at the position in pos (only when flag is zero). */
 void x2_sellDrawEmptyNotice(MsgSlot *pos) {
     u8 *color_tag;
@@ -520,7 +522,7 @@ void x2_sellDrawEmptyNotice(MsgSlot *pos) {
     color_tag = x2_fontColorTag(LIST_COLOR_SELECTED);
     sprintf(SCRATCH_TEXT, x2_fmtThreeStrings, x2_fontStylePrefix, x2_fontPropTag, color_tag);
     if (x2_sellLabelTextOff == 0) {
-        strcat(SCRATCH_TEXT, (const char *)x2_sellNoItemsText);
+        strcat(SCRATCH_TEXT, (const char *)x2_text(X2_TEXT_MAIN_SELL_NO_ITEMS_TEXT));
     }
     x2_xglFontPrint(pos->x + SELL_EMPTY_NOTICE_X, pos->y + SELL_EMPTY_NOTICE_Y, pos->z, SCRATCH_TEXT);
 }
@@ -665,7 +667,6 @@ void x2_timecodeDrawDigitRow(MsgSlot *box, int x, int y) {
 
 const unsigned char x2_fontXOffsetTag[16] = "$xx0,20;";
 const unsigned char x2_fmtFourStrings[16] = "%s%s%s%s";
-const unsigned char x2_sellAcquiredText[16] = "Acquired ";
 const unsigned char x2_fontGreyTag[16] = "$col808080;";
 const unsigned char x2_fontHanCountFmt[16] = "$han1;%d";
 
@@ -688,7 +689,8 @@ void x2_talkBoxDrawDigit(int x, int y, int color, int digit, int variant) {
     x2_talkBoxPrintDigitPlain(x, y, color, &text_buf[0]);
 }
 
-extern const char *x2_entryAccentGlyph;
+/* The text that follows the "no items" text in its table entry, 0x18 bytes in. */
+#define x2_entryAccentGlyph ((const char *)x2_text(X2_TEXT_MAIN_SELL_NO_ITEMS_TEXT) + 0x18)
 
 #define SLOT_SWING_STEP 20  /* px between two slots (TIMECODE_PHASE_PIXELS) */
 #define SLOT_SWING_WRAP 200 /* 10 slots; the swing wraps by this */
@@ -737,18 +739,9 @@ const unsigned char x2_fontStylePrefix[40] = "\x0b"
                                           "\x0d"
                                           "\x02"
                                           "$xx0,30;$rubyz23,21;$rubyy-2;";
-const unsigned char x2_sellRemainingDebtText[24] = "Remaining Debt: ";
 const unsigned char x2_fmtSevenStrings[16] = "%s%s%s%s%s%s%s";
 const unsigned char x2_fontShadowTagA[24] = "$shadow+2,+1,000000;";
 const unsigned char x2_fontShadowTagB[24] = "$shadow+1,+1,000000;";
-const unsigned char x2_sellNoItemsText[72] = "No items to sell.\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "\x00"
-                                          "$han1;0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n";
 const unsigned char x2_fmtSixDigits[16] = "%d%d%d%d%d%d";
 
 int x2_formatEntryHms(char *buffer, MsgSlot *entry);
@@ -818,7 +811,7 @@ int x2_formatEntryHms(char *buffer, MsgSlot *entry) {
     seconds -= tens_s * 10;
     ones_s = seconds;
     digit[5] = ones_s;
-    sprintf(buffer, x2_fmtSixDigits, tens_h, (char)ones_h, tens_m, (char)ones_m, tens_s, (char)ones_s);
+    return sprintf(buffer, x2_fmtSixDigits, tens_h, (char)ones_h, tens_m, (char)ones_m, tens_s, (char)ones_s);
 }
 
 /* Formats the entry's frame count (30 per second) as the six digits mm:ss:ff, ff being hundredths. */
@@ -843,7 +836,7 @@ int x2_formatEntryMsf(char *buffer, MsgSlot *entry) {
     frames -= digit[4] * 10;
     digit[5] = (int)frames - x2_entryFrameDigitCorrection[digit[4]];
     digit[5] = x2_xglClampInt(digit[5], 0, 9);
-    sprintf(buffer, x2_fmtSixDigits, digit[0], digit[1], digit[2], digit[3], digit[4], digit[5]);
+    return sprintf(buffer, x2_fmtSixDigits, digit[0], digit[1], digit[2], digit[3], digit[4], digit[5]);
 }
 
 extern unsigned char x2_fontHanTag[];
@@ -851,7 +844,7 @@ extern unsigned char x2_entrySeparatorMark[];
 
 #define ENTRY_CELL_SHORT 0x13
 #define ENTRY_CELL_LONG 0x1D
-#define ENTRY_CHAR_BUFFER ((unsigned char *)SCRATCHPAD_BASE)
+#define ENTRY_CHAR_BUFFER ((unsigned char *)msgTextScratch)
 
 /* Draws the six single-character cells of an entry: two separator marks, then each char of buffer at alternating
  * 0x13/0x1D steps. */
@@ -938,12 +931,19 @@ int x2_talkBoxContentY(MsgSlot *box) {
 #define FONT_SCISSOR_MAX_Y 0x1C0
 #define FONT_SCISSOR_WIDTH 0x200
 
+/*
+ * The scissor of the font draws that follow, set at its place among them: the columns 0..FONT_SCISSOR_WIDTH (the
+ * whole width) and the rows top..bottom (x2_grScissorRecord).
+ */
+static void msgTextEmitFontScissor(FontDrawCursor *cursor, int top, int bottom) {
+    (void)cursor;
+    x2_grScissorRecord(0, FONT_SCISSOR_WIDTH, top, bottom);
+}
+
+/* Font draw callback: clips the following glyphs to the rows of the talk box, clamped to the screen; the argument 1
+ * means the full screen. */
 void x2_talkBoxScissorCallback(FontDrawCursor *cursor, void *argument) {
     MsgSlot *box = argument;
-    /* A+D packet: SCISSOR_1 covers the full width and the rows of the box, clamped to the screen. */
-    u64 *gif = cursor->work.qwords;
-    x2_u64 low;
-    x2_u64 high;
     int top;
     int bottom;
 
@@ -958,21 +958,12 @@ void x2_talkBoxScissorCallback(FontDrawCursor *cursor, void *argument) {
         if (bottom > FONT_SCISSOR_MAX_Y)
             bottom = FONT_SCISSOR_MAX_Y;
     }
-    low = ((x2_u64)top << 32) | (FONT_SCISSOR_WIDTH << 16);
-    high = (x2_u64)bottom << 48;
-    gif[0] = GIF_TAG_ONE_AD_EOP;
-    gif[1] = GIF_AD;
-    gif[2] = high | low;
-    gif[3] = GS_SCISSOR_1;
-    sceVif1PkAddDirectDataN(cursor->packet, gif, 2);
+    msgTextEmitFontScissor(cursor, top, bottom);
 }
 
 /* Same as talkBoxScissorCallback with the box body inset (SCISSOR_SELL_TOP, SCISSOR_SELL_BOTTOM). */
 void x2_sellBoxScissorCallback(FontDrawCursor *cursor, void *argument) {
     MsgSlot *box = argument;
-    u64 *gif = cursor->work.qwords;
-    x2_u64 low;
-    x2_u64 high;
     int top;
     int bottom;
 
@@ -987,13 +978,7 @@ void x2_sellBoxScissorCallback(FontDrawCursor *cursor, void *argument) {
         if (bottom > FONT_SCISSOR_MAX_Y)
             bottom = FONT_SCISSOR_MAX_Y;
     }
-    low = ((x2_u64)top << 32) | (FONT_SCISSOR_WIDTH << 16);
-    high = (x2_u64)bottom << 48;
-    gif[0] = GIF_TAG_ONE_AD_EOP;
-    gif[1] = GIF_AD;
-    gif[2] = high | low;
-    gif[3] = GS_SCISSOR_1;
-    sceVif1PkAddDirectDataN(cursor->packet, gif, 2);
+    msgTextEmitFontScissor(cursor, top, bottom);
 }
 
 /* Returns the decimal digit of value at 1-based position pos from the right (pos 1 = ones). */
@@ -1007,7 +992,7 @@ int x2_decimalDigitAt(x2_s64 value, int pos) {
     return value / divisor % 10;
 }
 
-int x2_formatAcquiredText(char *buffer, char *name_text, u32 count);
+char *x2_formatAcquiredText(char *buffer, char *name_text, u32 count);
 void x2_fontPrintFront(int x, int y, char *text);
 
 /* Draws the acquired-item message for block: a background packet, the text, then the background off. */
@@ -1021,24 +1006,19 @@ void x2_drawAcquiredText(MsgSlot *block) {
     x2_xglFontPrintExtFunc(0, x2_talkBoxScissorCallback, (void *)1);
 }
 
-extern const unsigned char x2_sellAcquiredText[];
 extern const unsigned char x2_fontGreyTag[];
 extern const unsigned char x2_fontHanCountFmt[];
 extern unsigned char x2_acquiredCountLead[];
 extern unsigned char x2_acquiredTextEnd[];
-typedef struct StylePrefixCopy {
-    char text[0x23];
-} StylePrefixCopy;
-/* Builds the acquired-item message in buffer: style prefix, name, an optional count suffix when count >= 2. */
-int x2_formatAcquiredText(char *buffer, char *name_text, u32 count) {
+/* Builds the acquired-item message in buffer: style prefix, name, an optional count suffix when count >= 2. Returns
+ * buffer. */
+char *x2_formatAcquiredText(char *buffer, char *name_text, u32 count) {
     char count_text[0x10];
     u8 *color_tag;
 
-    /* Inlined strcpy(buffer, "...") of the 0x23-byte style-prefix literal; becomes a strcpy once the string is C-owned.
-     */
-    *(StylePrefixCopy *)buffer = *(StylePrefixCopy *)x2_fontStylePrefix;
+    strcpy(buffer, (const char *)x2_fontStylePrefix);
     strcat(buffer, (const char *)x2_fontPropTag);
-    strcat(buffer, (const char *)x2_sellAcquiredText);
+    strcat(buffer, (const char *)x2_text(X2_TEXT_MAIN_SELL_ACQUIRED_TEXT));
     color_tag = x2_fontColorTag(LIST_COLOR_SELECTED);
     strcat(buffer, (const char *)color_tag);
     strcat(buffer, name_text);
@@ -1048,7 +1028,7 @@ int x2_formatAcquiredText(char *buffer, char *name_text, u32 count) {
         strcat(buffer, (const char *)x2_acquiredCountLead);
         strcat(buffer, count_text);
     }
-    return (int)strcat(buffer, (const char *)x2_acquiredTextEnd);
+    return strcat(buffer, (const char *)x2_acquiredTextEnd);
 }
 
 /* Pixel width of the acquired-item message for (name_text, count). */
@@ -1173,15 +1153,13 @@ unsigned char x2_fontXOffsetFmt[8] = "$xx1,4;";
 
 unsigned char x2_fmtString[8] = "%s";
 
-unsigned char x2_sellActionSell[8] = ":Sell";
+unsigned char x2_sellActionSell[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SELL_ACTION_SELL);
 
-unsigned char x2_sellActionClose[8] = ":Close";
+unsigned char x2_sellActionClose[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SELL_ACTION_CLOSE);
 
 unsigned char x2_sellCurrencySuffix[8] = "G";
 
 unsigned char x2_fmtXAdvance[8] = "$ax%d;";
-
-const char *x2_entryAccentGlyph = (const char *)x2_sellNoItemsText + 0x18;
 
 unsigned char x2_fontHanTag[8] = "$han1;";
 
@@ -1189,8 +1167,14 @@ unsigned char x2_entrySeparatorMark[8] = ":";
 
 /* JP:  ×
  * EN:  x  (the count prefix) */
-unsigned char x2_acquiredCountLead[8] = " \xa1"
-                                     "\xdf"
-                                     " ";
+unsigned char x2_acquiredCountLead[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_ACQUIRED_COUNT_LEAD);
 
 unsigned char x2_acquiredTextEnd[8] = ".";
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_sellActionSell, X2_TEXT_MAIN_SELL_ACTION_SELL),
+    X2_TEXT_ARRAY_CELL(x2_sellActionClose, X2_TEXT_MAIN_SELL_ACTION_CLOSE),
+    X2_TEXT_ARRAY_CELL(x2_acquiredCountLead, X2_TEXT_MAIN_ACQUIRED_COUNT_LEAD),
+};
+X2_TEXT_CELLS(x2_text_cells)

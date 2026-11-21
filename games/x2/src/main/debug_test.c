@@ -24,6 +24,13 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_cd_arena.h"
 #include "main/res_get_path.h"
+#include "x2_draw.h"
+#include "x2_picture.h"
+
+#include <string.h>
+
+/* The base of the texture area in blocks (main/xgl_render.c). */
+extern unsigned int x2_draw_texture_base_blocks(void);
 
 /* Debug test menu (YosikawaTest): item count, arena size, clear colour and list layout. */
 #define TEST_MENU_ITEM_COUNT 7
@@ -48,40 +55,6 @@
 #define CHOICE_TEST_VALUE_MASK 0x7F
 enum ChoiceTestState { CHOICE_TEST_STATE_MAIN = 0, CHOICE_TEST_STATE_SUB = 1, CHOICE_TEST_STATE_DONE = -1 };
 
-/*
- * The 0xD0-byte packet template at debugCounterPacket, sent whole by
- * sceVif1PkAddDataN (52 words). The debug counter writer fills the members
- * below; the rest of the template is never written by this TU.
- */
-typedef struct DebugCounterPacket {
-    unsigned char unmodeled_00[0x60];
-    u64 tag;
-    unsigned char unmodeled_68[0x28];
-    u32 ctl_90;
-    u32 ctl_94;
-    unsigned char unmodeled_98[0x8];
-    u32 reg_a0;
-    u32 reg_a4;
-    unsigned char unmodeled_a8[0x8];
-    u32 reg_b0;
-    u32 reg_b4;
-    unsigned char unmodeled_b8[0x8];
-    u32 reg_c0;
-    u32 reg_c4;
-    unsigned char unmodeled_c8[0x8];
-} DebugCounterPacket;
-
-/* The two 64-bit tags written per entry into the shared upload buffer. */
-typedef struct TexUploadBuffer {
-    unsigned char unmodeled_00[0x20];
-    u64 tag_20;
-    unsigned char unmodeled_28[0x18];
-    u64 tag_40;
-    unsigned char unmodeled_48[0x18];
-} TexUploadBuffer;
-
-extern TexUploadBuffer x2_texUploadTagBuffer;
-extern DebugCounterPacket x2_debugCounterPacket;
 extern int x2_debugCounterValue;
 
 static unsigned char *choiceTestItems[CHOICE_TEST_ITEM_COUNT + 1];
@@ -134,7 +107,7 @@ void x2_YosikawaTest(void) {
     entryNames[1] = x2_testTextEntryTestName;
     entryNames[2] = x2_testTextEntryThanksName;
     entryNames[3] = 0;
-    x2_GameResourceInit((void *)0x01000000, 0x01000000);
+    x2_GameResourceInit(x2_GameResourceArea(), GAME_RES_AREA_SIZE);
     x2_ov01InitAll();
     x2_xglRenderClearFrame();
     x2_XenoActorPoolInitDefault();
@@ -231,13 +204,34 @@ void x2_YosikawaTest(void) {
     x2_xglCdArenaClose();
 }
 
-extern void FlushCache(int mode);
+/* The place in blocks the test's texture set is uploaded to: the entries' places count from 0xF0000 words, 0x400
+ * blocks past the base of the texture area where xglPacketTextureTrans puts a set. */
+#define TEX_UPLOAD_BASE_BLOCK (0xF0000 >> 6)
+
+/* The texture set the test uploads: its twin is tied to the buffer the file was read to (x2_picture.h), and the
+ * draws below look their pictures up in it, TEX_UPLOAD_BASE_BLOCK counting as the set's base. */
+static void tex_upload_emit_set(const XglTextureTransSet *list) {
+    x2_picture_set_uploaded(list);
+}
+
+/* The original sent each entry of the set into texture memory here: an image transfer of width x height 32-bit pixels
+ * (qwordCount quadwords at data) to block destBlock, destWidth units of 64 pixels wide. The entry's picture is part of
+ * the set's twin, which tex_upload_emit_set made the last set uploaded. */
+static void tex_upload_emit_image(unsigned int destBlock, int destWidth, unsigned int width, unsigned int height,
+                                  const void *data, unsigned int qwordCount) {
+    (void)destBlock;
+    (void)destWidth;
+    (void)width;
+    (void)height;
+    (void)data;
+    (void)qwordCount;
+}
 
 void x2_xglTexUploadList(XglTextureTransSet *list) {
-    XglPacket *packet = x2_xglPacketGetCurrent();
     XglTextureTransEntry *entry;
     int i = 0;
 
+    tex_upload_emit_set(list);
     entry = (XglTextureTransEntry *)((u8 *)list + list->entryOffset);
     if (list->count > 0) {
         do {
@@ -251,11 +245,8 @@ void x2_xglTexUploadList(XglTextureTransSet *list) {
                 blocks = header >> 16;
             }
             i += 1;
-            x2_texUploadTagBuffer.tag_40 = ((u64)entry->height << 32) | low;
-            x2_texUploadTagBuffer.tag_20 = ((u64)((u32)(entry->vramOffset + 0xF0000) >> 6) << 32) | ((u64)blocks << 48);
-            FlushCache(0);
-            sceVif1PkRef(packet, &x2_texUploadTagBuffer, 6, 0, 0, 0);
-            sceVif1PkRef(packet, (u8 *)list + entry->dataOffset, entry->dataSize, 0, 0, 0);
+            tex_upload_emit_image((u32)(entry->vramOffset + 0xF0000) >> 6, blocks, low, entry->height,
+                                  (u8 *)list + entry->dataOffset, entry->dataSize);
             entry++;
         } while (i < list->count);
     }
@@ -264,22 +255,57 @@ void x2_xglTexUploadList(XglTextureTransSet *list) {
 /* Format of the debug counter text ("%8d"). */
 extern char x2_debugCounterFormat[];
 
+/* The counter's sprite: the 8-bit texture at block 0x3C00 (buffer width 1024 = 16 units of 64, 256 x 256 texels) over
+ * the whole picture (corners in the original's drawing space, sixteenths of a pixel with the origin added). */
+#define DEBUG_COUNTER_TEXTURE_BLOCK 0x3C00
+#define DEBUG_COUNTER_TEXTURE_WIDTH 16
+#define DEBUG_COUNTER_TEXTURE_FORMAT 0x13
+#define DEBUG_COUNTER_SPRITE_X0 0x6FF8
+#define DEBUG_COUNTER_SPRITE_Y0 0x71F7
+#define DEBUG_COUNTER_SPRITE_X1 0x8FF8
+#define DEBUG_COUNTER_SPRITE_Y1 0x8DF7
+#define DEBUG_COUNTER_TEXELS 0x2000
+
+/*
+ * Shows the 8-bit texture of the test's set over the whole picture, read through the colour table at clutBlock that
+ * the counter selects: one sprite, texels (0, 0) to (256, 256), colour (0x80, 0x80, 0x80, 0x80), bilinear and clamped,
+ * mixed as (Cs - Cd) * FIX + Cd with FIX 0x80 (the texture replaces the picture), the depth test always passing. A
+ * colour table that the set's twin does not hold draws nothing.
+ */
+static void debug_counter_emit_clut_sprite(unsigned int clutBlock) {
+    unsigned int area = x2_draw_texture_base_blocks();
+    ZrState state;
+    X2DrawVertex corners[2];
+    int width;
+    int height;
+
+    x2_draw_state(&state);
+    x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
+    x2_draw_blend(&state, 0, 1, 2, 1, 0x80);
+    x2_draw_filter(&state, 1);
+    /* The set lies at TEX_UPLOAD_BASE_BLOCK: its places count from there. */
+    if (!x2_draw_texture(&state, DEBUG_COUNTER_TEXTURE_BLOCK - TEX_UPLOAD_BASE_BLOCK + area, DEBUG_COUNTER_TEXTURE_WIDTH,
+                         DEBUG_COUNTER_TEXTURE_FORMAT, clutBlock - TEX_UPLOAD_BASE_BLOCK + area, 1, 0, &width,
+                         &height)) {
+        return;
+    }
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = X2_DRAW_X(DEBUG_COUNTER_SPRITE_X0);
+    corners[0].y = X2_DRAW_Y(DEBUG_COUNTER_SPRITE_Y0);
+    corners[1].x = X2_DRAW_X(DEBUG_COUNTER_SPRITE_X1);
+    corners[1].y = X2_DRAW_Y(DEBUG_COUNTER_SPRITE_Y1);
+    corners[1].u = DEBUG_COUNTER_TEXELS;
+    corners[1].v = DEBUG_COUNTER_TEXELS;
+    corners[1].rgba = 0x80808080u;
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, width, height);
+}
+
 void x2_debugCounterStepAndDraw(void) {
-    XglPacket *packet = x2_xglPacketGetCurrent();
     int counter;
     unsigned int stepFlags;
 
     stepFlags = x2_PadData[0].repeated;
     counter = x2_debugCounterValue;
-    x2_debugCounterPacket.tag = ((u64)(counter + 0x3C00) << 37) | 0x2000000621343C00ULL;
-    x2_debugCounterPacket.ctl_90 = 0;
-    x2_debugCounterPacket.ctl_94 = 0;
-    x2_debugCounterPacket.reg_b0 = 0x2000;
-    x2_debugCounterPacket.reg_b4 = 0x2000;
-    x2_debugCounterPacket.reg_a0 = 0x6FF8;
-    x2_debugCounterPacket.reg_a4 = 0x71F7;
-    x2_debugCounterPacket.reg_c0 = 0x8FF8;
-    x2_debugCounterPacket.reg_c4 = 0x8DF7;
     if (stepFlags & DEBUG_COUNTER_UP) {
         x2_debugCounterValue += 1;
     }
@@ -287,8 +313,7 @@ void x2_debugCounterStepAndDraw(void) {
         x2_debugCounterValue -= 1;
     }
     x2_debugCounterValue &= DEBUG_COUNTER_MASK;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &x2_debugCounterPacket, 52);
+    debug_counter_emit_clut_sprite(counter + 0x3C00);
     x2_xglFontDebugPrintf(16, 16, x2_debugCounterFormat, x2_debugCounterValue);
 }
 
@@ -389,38 +414,6 @@ char x2_testTextEntryTestName[24] = "\245\306\241\374\245\271\241\374\245\310\24
  * EN: (polite ending; the three names read "The battle window is being tested.")\n● */
 char x2_testTextEntryThanksName[16] = "\244\264\244\266\244\244\244\336\244\271\012\241\374";
 char x2_testTexturePath[32] = "yosikawa\\battle01.xtx";
-TexUploadBuffer x2_texUploadTagBuffer = {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                       0x11, 0x05, 0x00, 0x00, 0x51, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                       0x00, 0x10, 0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-                                      0x00083C0000000000ULL,
-                                      {0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                       0x00, 0x00, 0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-                                      0x0000000000000000ULL,
-                                      {0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                       0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
-DebugCounterPacket x2_debugCounterPacket = {
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x50,
-     0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0xAB, 0xB0, 0xEE, 0xEE, 0xEE, 0x31, 0x35, 0x05, 0x00, 0x00,
-     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-     0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x0000000000000000ULL,
-    {0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x00, 0x00, 0x80, 0x00,
-     0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
-     0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00},
-    0x0U,
-    0x0U,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x6FF8U,
-    0x81F7U,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x780U,
-    0x480U,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
-    0x7778U,
-    0x7677U,
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
 unsigned char x2_fontInitTagText[16] = "$init;$bg0;";
 /* JP: 選択肢
  * EN: Choices */
@@ -432,5 +425,3 @@ unsigned char x2_choiceItemText[8] = "\xc1"
                                   "\xe8";
 int x2_debugCounterValue = 0x80;
 char x2_debugCounterFormat[16] = "%8d\000\000\000\000\000PxyHeap";
-
-static unsigned char fontLayoutRestoreTable[520];

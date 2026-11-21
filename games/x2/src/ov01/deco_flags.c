@@ -15,8 +15,7 @@
 /*
  * Sets flag bit 0x4 in the first word of every entry: the three of menuStatRecords and the five of
  * pStockObj (null array entries are skipped) and the five single pointers (not checked for null).
- * Declared int with no value returned: battleAfter (tgt_select.c) only matches against a value-returning
- * callee, and this body has no result to return.
+ * Declared int as in the original, where no value was returned: returns 0.
  */
 int x2_decoFlagsSetAll(void) {
     MenuObject *record;
@@ -39,6 +38,7 @@ int x2_decoFlagsSetAll(void) {
     x2_menuValuePanelObj->slotFlags |= DECO_FLAG_BIT;
     x2_actStepIconObj->slotFlags |= DECO_FLAG_BIT;
     x2_menuTgtStatusPanel->slotFlags |= DECO_FLAG_BIT;
+    return 0;
 }
 
 /* Clears flag bit 0x4 in every group that decoFlagsSetAll sets. */

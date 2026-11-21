@@ -239,3 +239,45 @@ void x2_picture_set_release(const void *buffer) {
 void x2_picture_set_release_range(const void *start, size_t size) {
     zgs_texture_buffer_release_range(render_context(), start, size);
 }
+
+/* ---- The texture sets uploaded ---- */
+
+#define UPLOAD_SLOTS 16
+
+/* The buffers of the sets uploaded, the last one first. */
+static const void *uploads[UPLOAD_SLOTS];
+
+void x2_picture_set_uploaded(const void *buffer) {
+    int i, at = UPLOAD_SLOTS - 1;
+
+    if (!buffer)
+        return;
+    for (i = 0; i < UPLOAD_SLOTS; i++) {
+        if (uploads[i] == buffer || !uploads[i]) {
+            at = i;
+            break;
+        }
+    }
+    for (i = at; i > 0; i--)
+        uploads[i] = uploads[i - 1];
+    uploads[0] = buffer;
+}
+
+ZrImage *x2_picture_uploaded_image(unsigned int base_block, unsigned int buffer_width, unsigned int pixel_format,
+                                   int match_palette, unsigned int palette_block, int *width, int *height) {
+    ZrContext *context = render_context();
+    int i;
+
+    for (i = 0; i < UPLOAD_SLOTS && uploads[i]; i++) {
+        ZgsTextureSet *set = zgs_texture_buffer_set(uploads[i]);
+        ZrImage *image;
+
+        if (!set)
+            continue;
+        image = zgs_texture_set_image(set, context, base_block, buffer_width, pixel_format, match_palette,
+                                      palette_block, width, height);
+        if (image)
+            return image;
+    }
+    return 0;
+}

@@ -119,8 +119,14 @@ static int padRead(int port, int slot, unsigned char *packet) {
     return 1;
 }
 
+/* PORT: 1 while x2_xglPadReadNow reads: the motors keep what the logic frame's read gave them. */
+static int padReadingNow;
+
 /* With the alignment set at setup, byte 0 switches the small motor and byte 1 is the large motor's strength. */
 static int padSetActDirect(int port, int slot, unsigned char *actuator) {
+    if (padReadingNow) {
+        return 1;
+    }
     zi_pad_rumble(port, actuator[0] ? 255 : 0, actuator[1]);
     return 1;
 }
@@ -555,6 +561,20 @@ void x2_xglPadRead(void) {
             }
         }
     }
+}
+
+/* PORT: the pad of a port as it is now, for code that reads the pad on frames between two logic
+ * frames: the read of x2_xglPadRead into a copy, and the game's records stay as the logic frame's
+ * read left them. The presses and repeats of the copy are against the logic frame's read. */
+void x2_xglPadReadNow(int port, PadRecord *out) {
+    PadRecord kept[PAD_PORT_COUNT];
+
+    memcpy(kept, x2_PadData, sizeof(kept));
+    padReadingNow = 1;
+    x2_xglPadRead();
+    padReadingNow = 0;
+    *out = x2_PadData[port];
+    memcpy(x2_PadData, kept, sizeof(kept));
 }
 
 unsigned char x2_PadActAlign[6] = {0x00, 0x01, 0xff, 0xff, 0xff, 0xff};

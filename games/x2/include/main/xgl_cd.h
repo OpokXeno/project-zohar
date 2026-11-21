@@ -92,6 +92,9 @@ struct CdStreamParam {
 /* Fills position for path without reading: -1 when the file is missing, 0 otherwise. */
 int x2_xglCdGetFileData(const char *path, CdFilePosition *position);
 void x2_xglCdArcCheck(void);
+/* Opens path for a reader of its own (a movie): the caller closes the file. Null when it does not exist. */
+struct ZfsFile;
+struct ZfsFile *x2_xglCdOpenStream(const char *path);
 /* A callback gets the event, its value and the read tag that was current when the read was asked for. */
 typedef void CdCompletionCallback(int event, int value, int tag);
 

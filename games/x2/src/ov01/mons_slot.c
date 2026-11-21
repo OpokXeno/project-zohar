@@ -62,7 +62,7 @@ struct MonsSlot *x2_monsSlotNew(void) {
         return 0;
     }
     slot->callback = x2_monsSlotEmptyUpdate;
-    slot->initWord08 = 0;
+    slot->draw = 0;
     slot->initWord0C = 0;
     actor = x2_XenoActorAlloc();
     slot->actor = actor;

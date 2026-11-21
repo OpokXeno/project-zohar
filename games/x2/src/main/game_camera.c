@@ -1,4 +1,10 @@
 #include "common.h"
+
+#include <float.h>
+#include "engine/zgs_vec.h"
+#include "x2_sb_ref.h"
+#include "x2_debug_actions.h"
+#include "x2_freecam.h"
 #include "main/talk_natives.h"
 #include "main/get_ladder.h"
 #include "main/game_pause_disp.h"
@@ -21,10 +27,14 @@
 #include "main/elevator.h"
 #include "main/uwamono_event_check.h"
 #include "main/res_get_path.h"
+#include "main/xgl_pad.h"
+#include "main/xgl_thread.h"
+#include "x2_step_audit.h"
+#include "zohar/zstep.h"
 
 /* Studio camera state of the game camera (xglStudioGetCamera2(0)->state). */
 #define CAMERA_STATE_GAME 4
-/* Frames the camera update waits at start (scratchpad phase). */
+/* Frames the camera update waits at start (cameraPad.phase). */
 #define CAMERA_INITIAL_WAIT 40
 /* Bits of gameWork.camera.flags. */
 #define CAMERA_FLAG_DISABLED 0x8      /* the camera is not updated */
@@ -77,30 +87,6 @@
 #define UWAMONO_ATTACH_TABLE_WORDS 32
 #define UWAMONO_ATTACH_PARTS 2
 
-/* gameWork.control and gameWork.camera.flags as union members (alias set 0). Lever: the camera flags mask in
-   cameraAdvanceTracks and the control reads and the |= 0x400 of the ladder block keep their order only through
-   this view; every other access uses the plain members. */
-typedef struct {
-    unsigned char unmodeled_000[8];
-    union {
-        int control;
-    };
-    unsigned char unmodeled_00C[0xC4];
-    union {
-        unsigned short flags;
-    };
-} GameWorkAlias0;
-
-/* One camera record of cameraCfSlots (208 bytes): its flag is cleared and its index set to -1 by GameCameraReset. */
-struct CameraRecord {
-    unsigned char cameraType; /* +0x00: the camera type, copied to gameWork.camera.cameraType */
-    unsigned char flag01;     /* +0x01: cleared by GameCameraReset */
-    signed char surfaceGroup; /* +0x02: the surface group, -1 after GameCameraReset */
-    unsigned char unmodeled_03[0xD];
-    struct CameraSlot slot;   /* +0x10: the slot settings of this record */
-    struct CameraRange range; /* +0x20: the range cleared by cameraRangeSetDefaults */
-    unsigned char unmodeled_90[0x40];
-};
 
 /* File names of the map object resources (matumoto\\*.pxy models, *.txy textures, spline.dat, enemyorder.dat,
    treasurebox.dat, kowaremono.dat): the first argument of each GameResLoadName call in mapObjectResourcesLoad. */
@@ -121,24 +107,21 @@ void x2_mapObjectResourcesLoad(void) {
 
 #include "shared.h"
 
-/* 32 camera records (0x1A00 bytes), copied whole. */
+/* The 32 camera records, copied whole. */
 typedef struct CameraSlotBlock {
-    union {
-        DoublewordAlignedVector4 quadwords[0x1A00 / 16];
-        struct CameraRecord record[0x1A00 / 0xD0];
-    };
+    struct CameraRecord record[CAMERA_RECORD_COUNT];
 } CameraSlotBlock;
 
-/* 0x280 bytes of the camera slot table, copied with a runtime alignment test. */
+/* The camera slot table: 32 entries of 20 bytes, copied whole. */
 typedef struct CameraSlotTable {
-    int unmodeled_000[0x280 / 4];
+    struct CameraKeyEntry entry[CAMERA_KEY_ENTRY_COUNT];
 } CameraSlotTable;
 
 extern CameraSlotBlock x2_cameraCfSlots;
-/* Three words each, cleared by GameCameraReset; their meaning is not established yet. */
+/* A vector whose first three words GameCameraReset clears. */
 typedef union CameraWords3 {
     int word[3];
-    Vector4 v;
+    AlignedVector4 v;
     int w[4];
 } CameraWords3;
 
@@ -153,15 +136,75 @@ extern CameraSlotTable x2_cameraSlotTable;
 static CameraSlotTable cameraSlotTableSave;
 static unsigned char cameraTrackIndexSave;
 
+/*
+ * The work block the camera functions share. The original kept it in the console's scratchpad memory at its start,
+ * where several functions saw the same bytes under names of their own; those names are the members of the unions
+ * below. The offsets in the comments are those of the original.
+ */
+typedef struct CameraPad {
+    struct CameraRecord *record; /* +0x00: the active camera record */
+    struct CameraSlot *slot;     /* +0x04: the slot settings in use */
+    XglCamera *camera;           /* +0x08 */
+    /* +0x0C: the actor the camera follows, which cameraUpdateFollow hands to cameraApplyAnchorOffset as its anchor
+     * index (a value of 4096 and up is the actor itself). */
+    union {
+        struct XenoActor *anchor;
+        int anchorIndex;
+    };
+    CameraTravel *travel; /* +0x10: &camera->travel */
+    short phase;          /* +0x14 */
+    union {
+        unsigned char moved;        /* +0x18: cameraClampAngles: the look-at point moved by more than 0.1 */
+        unsigned char anchorLocked; /* the same byte as cameraUpdateFrame copies it to gameWork.camera.anchorLocked */
+    };
+    union {
+        unsigned char seen;          /* +0x19 */
+        unsigned char anchorMatched; /* the record anchors the current anchor index */
+    };
+    float step; /* +0x1C: the frame step, camera->unknown_5f4 (0 while paused) */
+    union {
+        Vector4 lookAt; /* +0x30: the look-at point */
+        struct {
+            float lookAtXYZ[3];
+            float scale; /* +0x3C: cameraUpdateFrame and cameraApplyView set it to 1.0; it is lookAt.w */
+        };
+    };
+    Matrix4 orbitMatrix; /* +0x50: the matrix stack's result in GetCameraPos; its row 3 is the point */
+    union {
+        Vector4 angles;        /* +0x90: x pitch, y yaw, w distance (cameraAnglesBetween) */
+        Vector4 shift;         /* GetCameraPos: the orbit distance on z */
+        Vector4 delta;         /* cameraSearchOrbitPitch */
+        Vector4 probePosition; /* cameraPullInAlongSight */
+    };
+    union {
+        Vector4 probe;      /* +0xA0: cameraSearchOrbitPitch */
+        Vector4 probeDelta; /* cameraPullInAlongSight */
+    };
+    union {
+        Vector4 orbit; /* +0xB0: cameraSearchOrbitPitch: pitch, yaw, -, distance */
+        Vector4 sight; /* cameraPullInAlongSight: from the look-at point to the goal */
+    };
+    union {
+        Vector4 position;    /* +0xC0: the camera position; cameraAdvanceTracks keeps the shake offset here */
+        Vector4 goal;        /* cameraPullInAlongSight: the wanted camera position */
+        Vector4 anchorDelta; /* cameraUpdateFrame: the anchor move of this frame */
+    };
+    Vector4 origin;      /* +0xD0: GetCameraPos */
+    Vector4 slideFrom;   /* +0x150: cameraProbeSlide: the probe start (position plus delta) */
+    Vector4 slideSample; /* +0x160: cameraProbeSlide: the moving sample passed to UnduCheck */
+} CameraPad;
+
+static CameraPad cameraPad;
+/* The record set of the camera's ground probes (cameraPlayerProbe, CamLookAt, cameraPositionProbe): the work area
+ * UnduCheck fills, at +0x170 of the scratchpad in the original. */
+static MapRecordSet cameraProbeRecordSet;
+
 /* Saves the camera slot records, the slot table and the track index to their save blocks. */
 void x2_GameCameraStateSave(void) {
     cameraCfSlotsSave = x2_cameraCfSlots;
     cameraSlotTableSave = x2_cameraSlotTable;
     cameraTrackIndexSave = x2_gameWork.camera.trackIndex;
 }
-
-/* A 128-bit GPR value: stored with sq. */
-typedef unsigned int XglQuadword __attribute__((mode(TI)));
 
 /* Restores the camera slot records, the slot table and the track index from their save blocks. */
 void x2_GameCameraStateRestore(void) {
@@ -223,7 +266,7 @@ void x2_cameraInit(void) {
     float startZ;
 
     x2_cameraStudioReset();
-    memset(&x2_gameWork.camera.flags, 0, 432);
+    memset(&x2_gameWork.camera, 0, sizeof(x2_gameWork.camera));
     x2_gameWork.camera.flags = 0x80;
     x2_cameraRangeSetDefaults(&x2_gameWork.camera.range);
     perspective = CAMERA_DEFAULT_PERSPECTIVE;
@@ -249,15 +292,6 @@ void x2_cameraInit(void) {
     } while (0);
 }
 
-/* One 20-byte entry of cameraSlotTable: two index bytes set to -1 and a word cleared by GameCameraReset. */
-struct CameraSlotEntry {
-    signed char indexA; /* +0x00 */
-    signed char indexB; /* +0x01 */
-    unsigned char unmodeled_02[0xA];
-    int word0C; /* +0x0C */
-    unsigned char unmodeled_10[0x4];
-};
-
 void x2_GameCameraReset(void) {
     struct CameraRecord *record;
     int i;
@@ -265,21 +299,22 @@ void x2_GameCameraReset(void) {
     x2_cameraInit();
     record = x2_cameraCfSlots.record;
     for (i = 31; i >= 0; i--) {
-        memset(record, 0, 208);
+        memset(record, 0, sizeof(*record));
         record->flag01 = 0;
         record->surfaceGroup = -1;
         x2_cameraRangeSetDefaults(&record->range);
         record++;
     }
     {
-        struct CameraSlotEntry *entry = (struct CameraSlotEntry *)&x2_cameraSlotTable;
+        struct CameraKeyEntry *entry = x2_cameraSlotTable.entry;
         signed char none = -1;
         int j;
 
+        /* The key and sub-key become -1 and the slot's duration 0. */
         for (j = 31; j >= 0; j--) {
-            entry->indexA = none;
-            entry->indexB = none;
-            entry->word0C = 0;
+            entry->key = none;
+            entry->sub = none;
+            entry->slot.duration = 0.0f;
             entry++;
         }
     }
@@ -312,14 +347,14 @@ void x2_GameCameraChangeID(int surfaceGroup, int arg1, int arg2) {
     }
     x2_gameWork.camera.surfaceGroup = surfaceGroup;
     x2_UnduParamInit(&CamLookAt);
-    CamLookAt.recordSet = (MapRecordSet *)0x70000170;
+    CamLookAt.recordSet = &cameraProbeRecordSet;
     CamLookAt.block = probeBlock;
     CamLookAt.previousRecord = 0;
     CamLookAt.record = 0;
     CamLookAt.heightTolerance = 1000.0f;
     CamLookAt.flags = 0x802;
     x2_UnduParamInit(&cameraPositionProbe);
-    cameraPositionProbe.recordSet = (MapRecordSet *)0x70000170;
+    cameraPositionProbe.recordSet = &cameraProbeRecordSet;
     x2_gameWork.camera.flags |= CAMERA_FLAG_MODE_CHANGED;
     cameraPositionProbe.flags = 0x802;
     cameraPositionProbe.block = probeBlock;
@@ -351,7 +386,7 @@ void x2_cameraSetIndex(int index) {
 
 /* Stores the blend and ease modes when they are >= 0, zeroes the slot's progress, then the frames as a float and the
  * fraction (0, or 1.0 when the frames are 0). */
-int x2_cameraSlotSetup(struct CameraSlot *slot, int blend_mode, int ease_mode, int frames) {
+void x2_cameraSlotSetup(struct CameraSlot *slot, int blend_mode, int ease_mode, int frames) {
     if (blend_mode >= 0) {
         slot->blendMode = blend_mode;
     }
@@ -368,7 +403,7 @@ int x2_cameraSlotSetup(struct CameraSlot *slot, int blend_mode, int ease_mode, i
 }
 
 /* Stores the blend and ease modes when they are >= 0, zeroes the slot's progress, then the frames as a float and the
- * fraction (0, or 1.0 when the frames are 0). */ int x2_cameraSlotSetup(struct CameraSlot *slot, int blend_mode, int ease_mode, int frames);
+ * fraction (0, or 1.0 when the frames are 0). */ void x2_cameraSlotSetup(struct CameraSlot *slot, int blend_mode, int ease_mode, int frames);
 
 #define CAMERA_SLOT_MASK(slot) (1 << (slot))
 
@@ -423,29 +458,13 @@ void x2_cameraApplySlots(int slot_mask, int blend_mode, int ease_mode, int frame
     }
 }
 
-/* index below 4096 selects uwamonoRecords[index].actor; a larger value is the anchor pointer itself. */
-struct XenoActor *x2_cameraAnchorGet(Vector4 *out, int index, int subIndex);
-
-/* cameraUpdateFrame reads the actor pointer of the record body with alias set 0, which fixes the order of its stores.
- */
-typedef union CameraAnchorHead {
-    struct XenoActor *actor;
-    void *body;
-} CameraAnchorHead;
-
-struct XenoActor *x2_cameraAnchorGet(Vector4 *out, int index, int subIndex) {
-    struct XenoActor *anchor;
-
-    if (index < 4096) {
-        if (index < 0) {
-            out->x = 0.0f;
-            out->y = 0.0f;
-            out->z = 0.0f;
-            return 0;
-        }
-        anchor = x2_uwamonoRecords[index].body.actor;
-    } else {
-        anchor = (struct XenoActor *)index;
+/* The place of an anchor actor, or of its part subIndex; the origin for no actor. Returns the actor. */
+static struct XenoActor *cameraActorPosition(Vector4 *out, struct XenoActor *anchor, int subIndex) {
+    if (anchor == 0) {
+        out->x = 0.0f;
+        out->y = 0.0f;
+        out->z = 0.0f;
+        return 0;
     }
     out->x = anchor->position.x;
     out->y = anchor->position.y;
@@ -456,13 +475,32 @@ struct XenoActor *x2_cameraAnchorGet(Vector4 *out, int index, int subIndex) {
     return anchor;
 }
 
+/* index below 4096 selects uwamonoRecords[index].actor; a larger value is the reference number of the anchor actor
+ * (x2_sb_ref.h), where the original took the actor's address. */
+struct XenoActor *x2_cameraAnchorGet(Vector4 *out, int index, int subIndex) {
+    struct XenoActor *anchor = 0;
+
+    if (index >= 4096) {
+        anchor = x2_sb_deref(index);
+    } else if (index >= 0) {
+        anchor = x2_uwamonoRecords[index].body.actor;
+    }
+    return cameraActorPosition(out, anchor, subIndex);
+}
+
 /* Moves position by offset. With a valid anchor and a unit offset.w, the offset is turned by the anchor's
    yaw and pitch first; otherwise it is added as it is. Returns the anchor. */
-struct XenoActor *x2_cameraApplyAnchorOffset(Vector4 *position, int anchorIndex, int anchorSubIndex, Vector4 *offset) {
-    Matrix4 matrix;
-    struct XenoActor *node;
+static struct XenoActor *cameraApplyActorOffset(Vector4 *position, struct XenoActor *node, Vector4 *offset);
 
-    node = x2_cameraAnchorGet(position, anchorIndex, anchorSubIndex);
+struct XenoActor *x2_cameraApplyAnchorOffset(Vector4 *position, int anchorIndex, int anchorSubIndex,
+                                             Vector4 *offset) {
+    return cameraApplyActorOffset(position, x2_cameraAnchorGet(position, anchorIndex, anchorSubIndex), offset);
+}
+
+/* The offset of x2_cameraApplyAnchorOffset for an anchor whose place is already in position. */
+static struct XenoActor *cameraApplyActorOffset(Vector4 *position, struct XenoActor *node, Vector4 *offset) {
+    Matrix4 matrix;
+
     if (node != 0 && offset != 0 && offset->w == 1.0f) {
         x2_xglMatrixStackUnit();
         x2_xglMatrixStackRotY(node->rotation.y);
@@ -489,12 +527,11 @@ void x2_cameraApplyAllSlots(int unusedArg) {
 }
 
 /* A key or sub-key of -1 matches nothing: both become -1 before the scan of 32 entries. */
-/* A key or sub-key of -1 matches nothing: both become -1 before the scan of 32 entries. */
 struct CameraKeyEntry *x2_cameraSlotFind(int key, int subKey) {
     struct CameraKeyEntry *entry;
     int index;
 
-    entry = (struct CameraKeyEntry *)&x2_cameraSlotTable;
+    entry = x2_cameraSlotTable.entry;
     if (key == -1 ? subKey != -1 : subKey == -1) {
         key = -1;
         subKey = -1;
@@ -510,28 +547,16 @@ struct CameraKeyEntry *x2_cameraSlotFind(int key, int subKey) {
     return 0;
 }
 
-/* The scratchpad vectors GetCameraPos works in: the matrix stack saves its result to +0x50 and the point is read from
- * its row 3 (+0x80). */
-typedef struct CameraOrbitScratch {
-    unsigned char unmodeled_00[0x50];
-    Matrix4 matrix; /* +0x50: the matrix stack's saved result; its row 3 is the point */
-    Vector4 shift;  /* +0x90: the orbit distance on z */
-    unsigned char unmodeled_a0[0x30];
-    Vector4 origin; /* +0xD0 */
-} CameraOrbitScratch;
-
 void x2_GetCameraPos(Vector4 *position, Vector4 *offset, Vector4 *angles) {
-    CameraOrbitScratch *scratch;
+    CameraPad *scratch;
     float one;
     float angleZ;
 
     one = 1.0f;
-    scratch = (CameraOrbitScratch *)0x70000000;
-    *(int *)&scratch->shift.x = 0;
-    *(int *)&scratch->shift.y = 0;
-    do {
-        angleZ = angles->w;
-    } while (0);
+    scratch = &cameraPad;
+    scratch->shift.x = 0.0f;
+    scratch->shift.y = 0.0f;
+    angleZ = angles->w;
     scratch->shift.w = one;
     scratch->shift.z = angleZ;
     scratch->origin.x = offset->x;
@@ -543,10 +568,23 @@ void x2_GetCameraPos(Vector4 *position, Vector4 *offset, Vector4 *angles) {
     x2_xglMatrixStackRotY(angles->y);
     x2_xglMatrixStackRotX(angles->x);
     x2_xglMatrixStackTrans(&scratch->shift);
-    x2_xglMatrixStackSave(scratch->matrix);
-    position->x = scratch->matrix[3][0];
-    position->y = scratch->matrix[3][1];
-    position->z = scratch->matrix[3][2];
+    x2_xglMatrixStackSave(scratch->orbitMatrix);
+    position->x = scratch->orbitMatrix[3][0];
+    position->y = scratch->orbitMatrix[3][1];
+    position->z = scratch->orbitMatrix[3][2];
+}
+
+/* A result beyond the range of a float: the original's processor kept the largest magnitude with
+ * its sign and went on, where the host gives an infinity that turns the next products into
+ * values that are no number. The host's largest finite value stands in for it. */
+static float cameraFinite(float value) {
+    if (value > FLT_MAX) {
+        return FLT_MAX;
+    }
+    if (value < -FLT_MAX) {
+        return -FLT_MAX;
+    }
+    return value;
 }
 
 /* Writes the angles from `to` to `from`: x the pitch, y the yaw (plus pi), w the length of the difference. */
@@ -556,10 +594,10 @@ void x2_cameraAnglesBetween(Vector4 *angles, const Vector4 *from, const Vector4 
     float dz = from->z - to->z;
 
     angles->y = x2_xglAtan2(dx, dz) + CAMERA_PI;
-    dx = dx * dx;
-    dz = dz * dz;
-    angles->x = x2_xglAtan2(dy, __builtin_sqrtf(dx + dz));
-    angles->w = __builtin_sqrtf(dx + dy * dy + dz);
+    dx = cameraFinite(dx * dx);
+    dz = cameraFinite(dz * dz);
+    angles->x = x2_xglAtan2(dy, __builtin_sqrtf(cameraFinite(dx + dz)));
+    angles->w = __builtin_sqrtf(cameraFinite(cameraFinite(dx + cameraFinite(dy * dy)) + dz));
 }
 
 #include "quadword.h"
@@ -573,13 +611,6 @@ void x2_cameraAnglesBetween(Vector4 *angles, const Vector4 *from, const Vector4 
 void x2_cameraRangeSetDefaults(struct CameraRange *range);
 extern float x2_cameraClearanceUpperLimit;
 extern float x2_cameraClearanceLowerLimit;
-
-/* Scratchpad block the move probe reads and writes: the probe's start point and its moving sample. */
-typedef struct MoveProbeScratch {
-    unsigned char unmodeled_000[0x150];
-    Vector4 from;   /* +0x150: the probe start (position plus delta) */
-    Vector4 sample; /* +0x160: the moving sample passed to UnduCheck */
-} MoveProbeScratch;
 
 float x2_cameraProbeSlideEpsilon = 0.0099999997764825821f;
 
@@ -595,55 +626,43 @@ float x2_cameraProbeSlide(Vector4 *position, const Vector4 *delta, void *result)
 /* Moves position by delta with UnduCheck; when the probe stopped short horizontally it keeps probing with halved steps
    until the step is below 0.01 in x and z. Returns the last probe height (-1000 for no floor). */
 float x2_cameraProbeSlide(Vector4 *position, const Vector4 *delta, void *result) {
-    MoveProbeScratch *scratch;
+    CameraPad *scratch;
     float hit;
     float dx;
 
-    ((MoveProbeScratch *)0x70000000)->from.x = position->x + delta->x;
-    ((MoveProbeScratch *)0x70000000)->from.y = position->y + delta->y;
-    ((MoveProbeScratch *)0x70000000)->from.z = position->z + delta->z;
+    cameraPad.slideFrom.x = position->x + delta->x;
+    cameraPad.slideFrom.y = position->y + delta->y;
+    cameraPad.slideFrom.z = position->z + delta->z;
     hit = x2_UnduCheck(position, delta, result);
-    scratch = (MoveProbeScratch *)0x70000000;
+    scratch = &cameraPad;
     if (hit != -1000.0f) {
         position->y = hit;
     }
-    dx = scratch->from.x - position->x;
+    dx = scratch->slideFrom.x - position->x;
     if (x2_cameraProbeSlideEpsilon < __builtin_fabsf(dx) ||
-        x2_cameraProbeSlideEpsilon < __builtin_fabsf(scratch->from.z - position->z)) {
-        scratch->sample.x = dx * 0.5f;
-        scratch->sample.y = (scratch->from.y - position->y) * 0.5f;
-        scratch->sample.z = (scratch->from.z - position->z) * 0.5f;
+        x2_cameraProbeSlideEpsilon < __builtin_fabsf(scratch->slideFrom.z - position->z)) {
+        scratch->slideSample.x = dx * 0.5f;
+        scratch->slideSample.y = (scratch->slideFrom.y - position->y) * 0.5f;
+        scratch->slideSample.z = (scratch->slideFrom.z - position->z) * 0.5f;
         for (;;) {
-            scratch->from.x = position->x;
-            scratch->from.z = position->z;
-            hit = x2_UnduCheck(position, &scratch->sample, result);
+            scratch->slideFrom.x = position->x;
+            scratch->slideFrom.z = position->z;
+            hit = x2_UnduCheck(position, &scratch->slideSample, result);
             setProbeHeight(position, hit);
-            if (!(__builtin_fabsf(position->x - scratch->from.x) < __builtin_fabsf(scratch->sample.x)) &&
-                !(__builtin_fabsf(position->z - scratch->from.z) < __builtin_fabsf(scratch->sample.z))) {
+            if (!(__builtin_fabsf(position->x - scratch->slideFrom.x) < __builtin_fabsf(scratch->slideSample.x)) &&
+                !(__builtin_fabsf(position->z - scratch->slideFrom.z) < __builtin_fabsf(scratch->slideSample.z))) {
                 continue;
             }
-            scratch->sample.x *= 0.5f;
-            scratch->sample.y *= 0.5f;
-            scratch->sample.z *= 0.5f;
-            if (0.01f > __builtin_fabsf(scratch->sample.x) && 0.01f > __builtin_fabsf(scratch->sample.z)) {
+            scratch->slideSample.x *= 0.5f;
+            scratch->slideSample.y *= 0.5f;
+            scratch->slideSample.z *= 0.5f;
+            if (0.01f > __builtin_fabsf(scratch->slideSample.x) && 0.01f > __builtin_fabsf(scratch->slideSample.z)) {
                 break;
             }
         }
     }
     return hit;
 }
-
-/* Scratchpad block of cameraPullInAlongSight: lookAt is the look-at point, goal the wanted camera position and
-   sight the vector from the look-at point to it. */
-typedef struct SlopeProbeScratch {
-    unsigned char unmodeled_000[0x30];
-    Vector4 lookAt;
-    unsigned char unmodeled_040[0x50];
-    Vector4 probePosition;
-    Vector4 probeDelta;
-    Vector4 sight;
-    Vector4 goal;
-} SlopeProbeScratch;
 
 static inline float slopeAlong(float base, float slope, float t) {
     return base + slope * t;
@@ -656,7 +675,7 @@ float x2_cameraClearanceLowerLimit = -0.05000000074505806f;
    the floor height at the end is outside the allowed clearance moves the goal along the look-at line down to that
    height (up to 16 times). */
 void x2_cameraPullInAlongSight(void) {
-    SlopeProbeScratch *scratch = (SlopeProbeScratch *)0x70000000;
+    CameraPad *scratch = &cameraPad;
     MapRecord *probeCleared;
     float lowerLimit;
     float upperLimit;
@@ -698,7 +717,9 @@ void x2_cameraPullInAlongSight(void) {
             break;
         }
         riseToFloor = floorHeight - scratch->lookAt.y;
-        along = riseToFloor / scratch->sight.y;
+        /* A level line of sight divides by zero: the original's processor gave the largest
+         * finite value there, not an infinity. */
+        along = zgs_vec_quotient(riseToFloor, scratch->sight.y);
         goalX = slopeAlong(scratch->lookAt.x, scratch->sight.x, along);
         goalY = slopeAlong(scratch->lookAt.y, scratch->sight.y, along);
         goalZ = slopeAlong(scratch->lookAt.z, scratch->sight.z, along);
@@ -709,29 +730,15 @@ void x2_cameraPullInAlongSight(void) {
     QuadwordCopy(&scratch->goal, &cameraProbePosition);
 }
 
-static inline void copyVector(AlignedVector4 *destination, AlignedVector4 *source) {
+static inline void copyVector(Vector4 *destination, Vector4 *source) {
     QuadwordCopy(destination, source);
 }
-
-/* The scratchpad block cameraSearchOrbitPitch works in (0x70000000). */
-typedef struct CameraSearchScratch {
-    struct CameraRecord *record; /* +0x00: the active camera record */
-    unsigned char unmodeled_04[0xC];
-    struct XenoActor *actor; /* +0x10: the actor the camera follows */
-    unsigned char unmodeled_14[0x1C];
-    AlignedVector4 lookAt; /* +0x30 */
-    unsigned char unmodeled_40[0x50];
-    AlignedVector4 delta;    /* +0x90 */
-    AlignedVector4 probe;    /* +0xA0 */
-    AlignedVector4 orbit;    /* +0xB0: pitch, yaw, -, distance */
-    AlignedVector4 position; /* +0xC0 */
-} CameraSearchScratch;
 
 /* Searches the orbit pitch (up to CAMERA_SEARCH_MAX_STEPS steps, halving and reversing the step when the floor height
    crosses the camera height) for a camera position that stands on the floor; the result is left in cameraProbePosition.
  */
 void x2_cameraSearchOrbitPitch(void) {
-    CameraSearchScratch *scratch;
+    CameraPad *scratch;
     float floorHeight;
     float pitchStep;
     float pitch;
@@ -739,26 +746,27 @@ void x2_cameraSearchOrbitPitch(void) {
     int flip;
     int iteration;
 
-    scratch = (CameraSearchScratch *)0x70000000;
+    scratch = &cameraPad;
     scratch->orbit.y = scratch->record->range.angles.y;
     scratch->orbit.w = scratch->record->range.angles.w;
     if (cameraPositionProbe.record == 0) {
-        *(int *)&scratch->orbit.x = 0;
-        x2_GetCameraPos((AlignedVector4 *)&cameraProbePosition, &scratch->lookAt, &scratch->orbit);
-        x2_mapBindAndSnapObject((AlignedVector4 *)&cameraProbePosition, &cameraPositionProbe);
-        x2_UnduCheck((AlignedVector4 *)&cameraProbePosition, 0, &cameraPositionProbe);
-        scratch->orbit.x = scratch->actor->position.x;
+        scratch->orbit.x = 0.0f;
+        x2_GetCameraPos(&cameraProbePosition.v, &scratch->lookAt, &scratch->orbit);
+        x2_mapBindAndSnapObject(&cameraProbePosition.v, &cameraPositionProbe);
+        x2_UnduCheck(&cameraProbePosition.v, 0, &cameraPositionProbe);
+        /* The current pitch of the camera travel (the original read the word at +0x10 of the travel block). */
+        scratch->orbit.x = scratch->travel->rotation.x;
         x2_GetCameraPos(&scratch->position, &scratch->lookAt, &scratch->orbit);
-        Vu0SubVectorXYZ(&scratch->probe, &scratch->position, (AlignedVector4 *)&cameraProbePosition);
-        x2_cameraProbeSlide((AlignedVector4 *)&cameraProbePosition, &scratch->probe, &cameraPositionProbe);
+        Vu0SubVectorXYZ(&scratch->probe, &scratch->position, &cameraProbePosition.v);
+        x2_cameraProbeSlide(&cameraProbePosition.v, &scratch->probe, &cameraPositionProbe);
     }
 
     pitch = scratch->record->range.angles.x;
     scratch->orbit.x = pitch;
     x2_GetCameraPos(&scratch->position, &scratch->lookAt, &scratch->orbit);
     pitchStep = CAMERA_SEARCH_STEP_FINE;
-    QuadwordCopy(&scratch->probe, (AlignedVector4 *)&cameraProbePosition);
-    Vu0SubVectorXYZ(&scratch->delta, &scratch->position, (AlignedVector4 *)&cameraProbePosition);
+    QuadwordCopy(&scratch->probe, &cameraProbePosition.v);
+    Vu0SubVectorXYZ(&scratch->delta, &scratch->position, &cameraProbePosition.v);
     cameraPositionProbe.flags |= 0x1000;
     if (scratch->record->range.probeMode == CAMERA_PROBE_MODE_SLIDE) {
         floorHeight = x2_cameraProbeSlide(&scratch->probe, &scratch->delta, &cameraPositionProbe);
@@ -790,13 +798,14 @@ void x2_cameraSearchOrbitPitch(void) {
     }
 
     if (floorHeight == -1000.0f) {
-        copyVector((AlignedVector4 *)&cameraProbePosition, &scratch->actor->velocity);
+        /* The current position of the camera travel (the quadword at +0x40 of the travel block). */
+        QuadwordCopy(&cameraProbePosition, &scratch->travel->position);
     } else {
         flip = 1;
-        *(int *)&scratch->delta.x = 0;
-        *(int *)&scratch->delta.y = 0;
-        *(int *)&scratch->delta.z = 0;
-        QuadwordCopy((AlignedVector4 *)&cameraProbePosition, &scratch->probe);
+        scratch->delta.x = 0.0f;
+        scratch->delta.y = 0.0f;
+        scratch->delta.z = 0.0f;
+        QuadwordCopy(&cameraProbePosition.v, &scratch->probe);
         iteration = 0;
         while (iteration < CAMERA_SEARCH_MAX_STEPS) {
             error = floorHeight - scratch->position.y;
@@ -804,16 +813,16 @@ void x2_cameraSearchOrbitPitch(void) {
                 x2_xglPointLength(&scratch->probe, &scratch->lookAt);
                 if (scratch->record->range.probeMode == CAMERA_PROBE_MODE_RESLIDE) {
                     scratch->delta.x = (scratch->probe.x + scratch->delta.x) -
-                                       ((AlignedVector4 *)(AlignedVector4 *)&cameraProbePosition)->x;
+                                       cameraProbePosition.v.x;
                     scratch->delta.y = (floorHeight + scratch->delta.y) -
-                                       ((AlignedVector4 *)(AlignedVector4 *)&cameraProbePosition)->y;
+                                       cameraProbePosition.v.y;
                     scratch->delta.z = (scratch->probe.z + scratch->delta.z) -
-                                       ((AlignedVector4 *)(AlignedVector4 *)&cameraProbePosition)->z;
+                                       cameraProbePosition.v.z;
                     cameraPositionProbe.flags |= 0x1000;
-                    x2_cameraProbeSlide((AlignedVector4 *)&cameraProbePosition, &scratch->delta, &cameraPositionProbe);
+                    x2_cameraProbeSlide(&cameraProbePosition.v, &scratch->delta, &cameraPositionProbe);
                 } else {
-                    QuadwordCopy((AlignedVector4 *)&cameraProbePosition, &scratch->probe);
-                    ((AlignedVector4 *)(AlignedVector4 *)&cameraProbePosition)->y = floorHeight;
+                    QuadwordCopy(&cameraProbePosition.v, &scratch->probe);
+                    cameraProbePosition.v.y = floorHeight;
                 }
                 break;
             }
@@ -840,36 +849,12 @@ void x2_cameraSearchOrbitPitch(void) {
             iteration = iteration + 1;
         }
         if (iteration >= CAMERA_SEARCH_MAX_STEPS) {
-            copyVector((AlignedVector4 *)&cameraProbePosition, &scratch->position);
+            copyVector(&cameraProbePosition.v, &scratch->position);
         }
     }
-    QuadwordCopy(&scratch->position, (AlignedVector4 *)&cameraProbePosition);
+    QuadwordCopy(&scratch->position, &cameraProbePosition.v);
 }
 
-struct CameraScratch {
-    struct CameraRecord *record; /* +0x00: the camera record pointer */
-    unsigned char unmodeled_04[0x04];
-    XglCamera *camera; /* +0x08 */
-    int anchorIndex;   /* +0x0C */
-    unsigned char unmodeled_10[0x08];
-    unsigned char moved; /* +0x18 */
-    unsigned char seen;  /* +0x19 */
-    unsigned char unmodeled_1A[0x02];
-    float step; /* +0x1C */
-    unsigned char unmodeled_20[0x10];
-    Vector4 lookAt; /* +0x30 */
-    unsigned char unmodeled_40[0x50];
-    Vector4 angles; /* +0x90 */
-    unsigned char unmodeled_A0[0x20];
-    Vector4 position; /* +0xC0 */
-};
-
-/* The scratchpad block the camera update functions share. The functions below also reach single words of it as
-   *(float *)0x700000xx: each such access loads the 0x7000 base again, as the original does, where a CAMERA_PAD field
-   shares one base register. */
-#define CAMERA_PAD ((struct CameraScratch *)0x70000000)
-
-extern int cameraPositionProbeGround[];
 /* Writes the angles from `to` to `from`: x the pitch, y the yaw (plus pi), w the length of the difference. */ void
 x2_cameraAnglesBetween(Vector4 *angles, const Vector4 *from, const Vector4 *to);
 void x2_cameraPullInAlongSight(void);
@@ -879,14 +864,16 @@ void x2_cameraSearchOrbitPitch(void);
    of the record), floor-probed when the position probe has a block, with the record's lock axes overriding the result;
    stores the position, look-at and the angles between them. */
 void x2_cameraUpdateFollow(void) {
-    struct CameraScratch *scratch;
+    CameraPad *scratch;
     struct CameraRecord *record;
     float lookAtX;
     float lookAtY;
     float lookAtZ;
 
-    scratch = (struct CameraScratch *)0x70000000;
-    x2_cameraApplyAnchorOffset(&scratch->lookAt, scratch->anchorIndex, -1, &x2_gameWork.camera.range.offset);
+    scratch = &cameraPad;
+    /* The actor itself: the original handed its address over as the anchor index. */
+    cameraApplyActorOffset(&scratch->lookAt, cameraActorPosition(&scratch->lookAt, scratch->anchor, -1),
+                           &x2_gameWork.camera.range.offset);
     scratch->lookAt.w = 1.0f;
     lookAtX = scratch->lookAt.x;
     x2_gameWork.camera.range.lookAt.x = lookAtX;
@@ -895,7 +882,7 @@ void x2_cameraUpdateFollow(void) {
     lookAtZ = scratch->lookAt.z;
     x2_gameWork.camera.range.lookAt.z = lookAtZ;
     x2_GetCameraPos(&scratch->position, &scratch->lookAt, &scratch->record->range.angles);
-    if (cameraPositionProbeGround[0] != 0) {
+    if (cameraPositionProbe.block != 0) {
         if (scratch->record->range.probeMode == 0) {
             x2_cameraPullInAlongSight();
         } else {
@@ -904,24 +891,23 @@ void x2_cameraUpdateFollow(void) {
     }
     record = scratch->record;
     if (record->range.lockX != 0) {
-        CAMERA_PAD->position.x = record->range.cameraPosition.x;
+        cameraPad.position.x = record->range.cameraPosition.x;
     }
     if (record->range.lockY != 0) {
-        CAMERA_PAD->position.y = record->range.cameraPosition.y;
+        cameraPad.position.y = record->range.cameraPosition.y;
     }
     if (record->range.lockZ != 0) {
-        CAMERA_PAD->position.z = record->range.cameraPosition.z;
+        cameraPad.position.z = record->range.cameraPosition.z;
     }
     x2_cameraAnglesBetween(&scratch->angles, &scratch->lookAt, &scratch->position);
-    x2_gameWork.camera.range.angles.x = CAMERA_PAD->angles.x;
-    x2_gameWork.camera.range.angles.y = *(float *)0x70000094;
-    x2_gameWork.camera.range.angles.w = *(float *)0x7000009C;
-    /* The Vector4Elements union: the original orders these three stores with alias set 0. */
-    ((Vector4Elements *)&cameraProbePosition)->vector.x = *(float *)0x700000C0;
-    ((Vector4Elements *)&cameraProbePosition)->vector.y = *(float *)0x700000C4;
-    x2_gameWork.camera.range.cameraPosition.x = *(float *)0x700000C0;
-    x2_gameWork.camera.range.cameraPosition.y = *(float *)0x700000C4;
-    x2_gameWork.camera.range.cameraPosition.z = ((Vector4Elements *)&cameraProbePosition)->vector.z = *(float *)0x700000C8;
+    x2_gameWork.camera.range.angles.x = cameraPad.angles.x;
+    x2_gameWork.camera.range.angles.y = cameraPad.angles.y;
+    x2_gameWork.camera.range.angles.w = cameraPad.angles.w;
+    cameraProbePosition.v.x = cameraPad.position.x;
+    cameraProbePosition.v.y = cameraPad.position.y;
+    x2_gameWork.camera.range.cameraPosition.x = cameraPad.position.x;
+    x2_gameWork.camera.range.cameraPosition.y = cameraPad.position.y;
+    x2_gameWork.camera.range.cameraPosition.z = cameraProbePosition.v.z = cameraPad.position.z;
     x2_gameWork.camera.range.cameraPosition.w = scratch->record->range.cameraPosition.w;
     x2_gameWork.camera.range.lookAt.w = scratch->record->range.lookAt.w;
 }
@@ -936,7 +922,7 @@ void x2_cameraUpdateFromRecord(void) {
     float stageZ;
 
     if (cameraPlayerProbe.block != 0) {
-        record = CAMERA_PAD->record;
+        record = cameraPad.record;
         x2_gameWork.camera.range.cameraPosition.x = record->range.cameraPosition.x;
         x2_gameWork.camera.range.cameraPosition.y = record->range.cameraPosition.y;
         x2_gameWork.camera.range.cameraPosition.z = record->range.cameraPosition.z;
@@ -946,11 +932,11 @@ void x2_cameraUpdateFromRecord(void) {
         x2_gameWork.camera.range.cameraPosition.w = record->range.cameraPosition.w;
         x2_gameWork.camera.range.lookAt.w = record->range.lookAt.w;
     } else {
-        record = CAMERA_PAD->record;
+        record = cameraPad.record;
     }
-    ((Vector4Elements *)&cameraProbePosition)->vector.x = x2_gameWork.camera.range.cameraPosition.x;
-    ((Vector4Elements *)&cameraProbePosition)->vector.y = x2_gameWork.camera.range.cameraPosition.y;
-    ((Vector4Elements *)&cameraProbePosition)->vector.z = x2_gameWork.camera.range.cameraPosition.z;
+    cameraProbePosition.v.x = x2_gameWork.camera.range.cameraPosition.x;
+    cameraProbePosition.v.y = x2_gameWork.camera.range.cameraPosition.y;
+    cameraProbePosition.v.z = x2_gameWork.camera.range.cameraPosition.z;
     if (record->range.anchorIndex >= 0) {
         x2_cameraApplyAnchorOffset(&anchorPosition, record->range.anchorIndex, record->range.anchorSubIndex,
                                 &x2_gameWork.camera.range.offset);
@@ -958,16 +944,16 @@ void x2_cameraUpdateFromRecord(void) {
         x2_gameWork.camera.range.lookAt.y = anchorPosition.y;
         x2_gameWork.camera.range.lookAt.z = anchorPosition.z;
     }
-    (CAMERA_PAD->lookAt.x) = x2_gameWork.camera.range.lookAt.x;
-    (*(float *)0x70000034) = x2_gameWork.camera.range.lookAt.y;
-    (*(float *)0x70000038) = x2_gameWork.camera.range.lookAt.z;
-    x2_cameraAnglesBetween(&CAMERA_PAD->angles, &CAMERA_PAD->lookAt, &cameraProbePosition.v);
-    x2_gameWork.camera.range.angles.x = *(float *)0x70000090;
-    x2_gameWork.camera.range.angles.y = *(float *)0x70000094;
-    x2_gameWork.camera.range.angles.w = *(float *)0x7000009C;
+    (cameraPad.lookAt.x) = x2_gameWork.camera.range.lookAt.x;
+    cameraPad.lookAt.y = x2_gameWork.camera.range.lookAt.y;
+    cameraPad.lookAt.z = x2_gameWork.camera.range.lookAt.z;
+    x2_cameraAnglesBetween(&cameraPad.angles, &cameraPad.lookAt, &cameraProbePosition.v);
+    x2_gameWork.camera.range.angles.x = cameraPad.angles.x;
+    x2_gameWork.camera.range.angles.y = cameraPad.angles.y;
+    x2_gameWork.camera.range.angles.w = cameraPad.angles.w;
 }
 
-/* Stages the current camera position and the anchor-adjusted look-at point for cameraApplyView (scratchpad +0x30). */
+/* Stages the current camera position and the anchor-adjusted look-at point for cameraApplyView (cameraPad.lookAt). */
 void x2_cameraStageLookAt(void) {
     Vector4 anchorPosition;
     int anchorIndex;
@@ -983,9 +969,9 @@ void x2_cameraStageLookAt(void) {
         x2_gameWork.camera.range.lookAt.y = anchorPosition.y;
         x2_gameWork.camera.range.lookAt.z = anchorPosition.z;
     }
-    CAMERA_PAD->lookAt.x = x2_gameWork.camera.range.lookAt.x;
-    *(float *)0x70000034 = x2_gameWork.camera.range.lookAt.y;
-    *(float *)0x70000038 = x2_gameWork.camera.range.lookAt.z;
+    cameraPad.lookAt.x = x2_gameWork.camera.range.lookAt.x;
+    cameraPad.lookAt.y = x2_gameWork.camera.range.lookAt.y;
+    cameraPad.lookAt.z = x2_gameWork.camera.range.lookAt.z;
 }
 
 /* Classifies angle against the arc from limits[0] to limits[1] (both wrapped into [0, 2pi)): -1 inside the arc,
@@ -1028,7 +1014,7 @@ int x2_cameraAngleLimitIndex(float *limits, float angle) {
 }
 
 /* Clamps the view yaw and pitch to the record's angle limits (looking at the nearest limit when outside), then
-   recomputes the look-at point from the position, angles and distance; flags in scratchpad +0x18 whether the look-at
+   recomputes the look-at point from the position, angles and distance; flags in cameraPad.moved whether the look-at
    point moved by more than 0.1. */
 void x2_cameraClampAngles(int afterCommit) {
     Vector4 back;
@@ -1047,18 +1033,20 @@ void x2_cameraClampAngles(int afterCommit) {
         yaw = x2_gameWork.camera.range.angles.y;
         pitch = x2_gameWork.camera.range.angles.x;
         yawDelta = yaw;
-        limitIndex = x2_cameraAngleLimitIndex(&(CAMERA_PAD->record)->range.angleLimits.z, yaw);
+        limitIndex = x2_cameraAngleLimitIndex(&cameraPad.record->range.angleLimits.z, yaw);
         if (limitIndex >= 0) {
-            yaw = (&(CAMERA_PAD->record)->range.angleLimits.z)[limitIndex];
+            yaw = (&cameraPad.record->range.angleLimits.z)[limitIndex];
             depth = x2_gameWork.camera.range.lookAt.z - x2_gameWork.camera.range.cameraPosition.z;
-            tanYaw = x2_xglSin(yaw) / x2_xglCos(yaw);
-            x2_gameWork.camera.range.lookAt.x = x2_gameWork.camera.range.cameraPosition.x + depth * tanYaw;
-            x2_cameraAnglesBetween(&CAMERA_PAD->angles, &x2_gameWork.camera.range.lookAt,
+            /* A limit of a quarter turn divides by a cosine of zero (cameraFinite). */
+            tanYaw = zgs_vec_quotient(x2_xglSin(yaw), x2_xglCos(yaw));
+            x2_gameWork.camera.range.lookAt.x =
+                cameraFinite(x2_gameWork.camera.range.cameraPosition.x + cameraFinite(depth * tanYaw));
+            x2_cameraAnglesBetween(&cameraPad.angles, &x2_gameWork.camera.range.lookAt,
                                 &x2_gameWork.camera.range.cameraPosition);
-            x2_gameWork.camera.range.angles.x = CAMERA_PAD->angles.x;
+            x2_gameWork.camera.range.angles.x = cameraPad.angles.x;
             pitch = x2_gameWork.camera.range.angles.x;
-            x2_gameWork.camera.range.angles.y = CAMERA_PAD->angles.y;
-            x2_gameWork.camera.range.angles.w = CAMERA_PAD->angles.w;
+            x2_gameWork.camera.range.angles.y = cameraPad.angles.y;
+            x2_gameWork.camera.range.angles.w = cameraPad.angles.w;
         }
         yawDelta = yaw - yawDelta;
         while (yawDelta < -CAMERA_PI) {
@@ -1070,9 +1058,9 @@ void x2_cameraClampAngles(int afterCommit) {
         if (yawDelta < -CAMERA_HALF_PI || CAMERA_HALF_PI < yawDelta) {
             pitch = CAMERA_PI - pitch;
         }
-        limitIndex = x2_cameraAngleLimitIndex(&(CAMERA_PAD->record)->range.angleLimits.x, pitch);
+        limitIndex = x2_cameraAngleLimitIndex(&cameraPad.record->range.angleLimits.x, pitch);
         if (limitIndex >= 0) {
-            pitch = (&(CAMERA_PAD->record)->range.angleLimits.x)[limitIndex];
+            pitch = (&cameraPad.record->range.angleLimits.x)[limitIndex];
         }
         x2_gameWork.camera.range.angles.x = pitch;
         x2_gameWork.camera.range.angles.y = yaw;
@@ -1103,7 +1091,7 @@ void x2_cameraClampAngles(int afterCommit) {
         if (shift < -0.1f || 0.1f < shift) {
             moved = 1;
         }
-        CAMERA_PAD->moved = moved;
+        cameraPad.moved = moved;
         x2_gameWork.camera.range.lookAt.x = matrix[3][0];
         x2_gameWork.camera.range.lookAt.y = matrix[3][1];
         x2_gameWork.camera.range.lookAt.z = matrix[3][2];
@@ -1148,7 +1136,7 @@ int x2_cameraCommitSlots(void) {
             state->camera.fromOffset.z = anchorZ;
             state->camera.range.offset.z = anchorZ;
             if (state->camera.range.rangeMode != 0) {
-                if (CAMERA_PAD->seen != 0 && CAMERA_PAD->moved == 0) {
+                if (cameraPad.seen != 0 && cameraPad.moved == 0) {
                     if (state->camera.anchorLocked == 0) {
                         state->camera.slot[0].duration = 0.0f;
                     }
@@ -1224,19 +1212,16 @@ float x2_cameraLerpAngle(float from, float to, float fraction) {
     return from + to * fraction;
 }
 
-/* VU0 linear interpolation of two vectors into destination, by fraction. */
+/* Linear interpolation of two vectors into destination by fraction: xyz = (to - from) * fraction + from; w keeps
+ * the value of destination. Both vectors are read before destination is written. */
 void x2_cameraLerpVector(Vector4 *destination, const Vector4 *from, const Vector4 *to, float fraction) {
-    __asm__ __volatile__("lqc2 vf4, 0(%0)\n\t"
-                         "lqc2 vf2, 0(%1)\n\t"
-                         "lqc2 vf1, 0(%2)\n\t"
-                         "qmtc2.ni %3, vf3\n\t"
-                         "vsub.xyz vf4, vf2, vf1\n\t"
-                         "vmulx.xyz vf2, vf4, vf3x\n\t"
-                         "vadd.xyz vf4, vf2, vf1\n\t"
-                         "sqc2 vf4, 0(%0)"
-                         :
-                         : "r"(destination), "r"(to), "r"(from), "r"(fraction)
-                         : "memory");
+    float x = (to->x - from->x) * fraction + from->x;
+    float y = (to->y - from->y) * fraction + from->y;
+    float z = (to->z - from->z) * fraction + from->z;
+
+    destination->x = x;
+    destination->y = y;
+    destination->z = z;
 }
 
 /* Advances the wave one frame and returns its offset: rising from -value to value over the first half of the
@@ -1279,16 +1264,11 @@ float x2_cameraWaveStep(struct CameraWave *wave) {
 float x2_cameraEase(u8 mode, float time, float duration);
 /* Interpolates an angle from `from` to `to` by `fraction` along the shorter way round the circle. */ float
 x2_cameraLerpAngle(float from, float to, float fraction);
-/* The scratchpad word at 0x70000010 (a union, so its access is alias set 0) holds the pointer to the camera travel
- * block. */
-typedef union CameraTravelPad {
-    CameraTravel *p;
-} CameraTravelPad;
 extern float x2_cameraSwaySpringScale;
 extern float x2_cameraSwayNoiseScale;
 
 /* Eases the four camera slots by the frame delta, copies finished vectors into the applied set and drives the
-   three shake waves through the scratchpad block; the camera move runs last. */
+   three shake waves through cameraPad; the camera move runs last. */
 float x2_cameraSwaySpringScale = 0.029999999329447746f;
 float x2_cameraSwayNoiseScale = 9.9999997473787516e-05f;
 
@@ -1313,15 +1293,15 @@ void x2_cameraAdvanceTracks(float *tracks) {
     float k2;
     float lim2;
     float d2;
-    CameraTravelPad *scratch;
+    CameraPad *scratch;
     float lim3;
     float d3;
     float cy;
     float cz;
 
-    scratch = (CameraTravelPad *)0x70000010;
+    scratch = &cameraPad;
     if (x2_gameWork.camera.slot[0].progress < x2_gameWork.camera.slot[0].duration) {
-        x2_gameWork.camera.slot[0].progress += CAMERA_PAD->step;
+        x2_gameWork.camera.slot[0].progress += cameraPad.step;
         x2_gameWork.camera.slot[0].fraction =
             x2_cameraEase((unsigned char)x2_gameWork.camera.slot[0].easeMode, x2_gameWork.camera.slot[0].progress,
                        x2_gameWork.camera.slot[0].duration);
@@ -1330,18 +1310,18 @@ void x2_cameraAdvanceTracks(float *tracks) {
     }
 
     if (x2_gameWork.camera.slot[1].progress < x2_gameWork.camera.slot[1].duration) {
-        x2_gameWork.camera.slot[1].progress += CAMERA_PAD->step;
+        x2_gameWork.camera.slot[1].progress += cameraPad.step;
         e = x2_cameraEase((unsigned char)x2_gameWork.camera.slot[1].easeMode, x2_gameWork.camera.slot[1].progress,
                        x2_gameWork.camera.slot[1].duration);
         x2_gameWork.camera.slot[1].fraction = e;
         if (x2_gameWork.camera.slot[1].blendMode == 0) {
             x2_cameraLerpVector(&x2_gameWork.camera.range.cameraPosition, &x2_gameWork.camera.from.position,
                              &x2_gameWork.camera.to.position, e);
-            x2_cameraAnglesBetween(&CAMERA_PAD->angles, &x2_gameWork.camera.range.lookAt,
+            x2_cameraAnglesBetween(&cameraPad.angles, &x2_gameWork.camera.range.lookAt,
                                 &x2_gameWork.camera.range.cameraPosition);
-            x2_gameWork.camera.range.angles.x = CAMERA_PAD->angles.x;
-            x2_gameWork.camera.range.angles.y = CAMERA_PAD->angles.y;
-            x2_gameWork.camera.range.angles.w = CAMERA_PAD->angles.w;
+            x2_gameWork.camera.range.angles.x = cameraPad.angles.x;
+            x2_gameWork.camera.range.angles.y = cameraPad.angles.y;
+            x2_gameWork.camera.range.angles.w = cameraPad.angles.w;
         } else {
             x2_gameWork.camera.range.angles.x =
                 x2_cameraLerpAngle(x2_gameWork.camera.from.angles.x, x2_gameWork.camera.to.angles.x, e);
@@ -1359,7 +1339,7 @@ void x2_cameraAdvanceTracks(float *tracks) {
     p2 = x2_gameWork.camera.slot[2].progress;
     lim2 = x2_gameWork.camera.slot[2].duration;
     if (p2 < lim2) {
-        float next2 = p2 + CAMERA_PAD->step;
+        float next2 = p2 + cameraPad.step;
         x2_gameWork.camera.slot[2].progress = next2;
         d2 = x2_cameraEase((unsigned char)x2_gameWork.camera.slot[2].easeMode, next2, lim2);
         x2_gameWork.camera.slot[2].fraction = d2;
@@ -1371,7 +1351,7 @@ void x2_cameraAdvanceTracks(float *tracks) {
     p3 = x2_gameWork.camera.slot[3].progress;
     lim3 = x2_gameWork.camera.slot[3].duration;
     if (p3 < lim3) {
-        float next3 = p3 + CAMERA_PAD->step;
+        float next3 = p3 + cameraPad.step;
         x2_gameWork.camera.slot[3].progress = next3;
         d3 = x2_cameraEase((unsigned char)x2_gameWork.camera.slot[3].easeMode, next3, lim3);
         x2_gameWork.camera.slot[3].fraction = d3;
@@ -1397,7 +1377,7 @@ void x2_cameraAdvanceTracks(float *tracks) {
         x2_gameWork.camera.from.angles.x = x2_gameWork.camera.range.angles.x;
         x2_gameWork.camera.from.angles.y = x2_gameWork.camera.range.angles.y;
         x2_gameWork.camera.from.angles.w = x2_gameWork.camera.range.angles.w;
-        ((GameWorkAlias0 *)&x2_gameWork)->flags = ((GameWorkAlias0 *)&x2_gameWork)->flags & 0xffef;
+        x2_gameWork.camera.flags = x2_gameWork.camera.flags & 0xffef;
         x2_gameWork.camera.slot[1].progress = 0.0f;
         x2_gameWork.camera.slot[1].duration = 0.0f;
         x2_gameWork.camera.range.offset.x = tracks[0];
@@ -1419,13 +1399,13 @@ void x2_cameraAdvanceTracks(float *tracks) {
         x2_gameWork.camera.slot[3].duration = 0.0f;
     }
 
-    *(int *)0x700000C0 = 0;
-    *(int *)0x700000C4 = 0;
-    *(int *)0x700000C8 = 0;
+    cameraPad.position.x = 0.0f;
+    cameraPad.position.y = 0.0f;
+    cameraPad.position.z = 0.0f;
     if (x2_gameWork.camera.shakeFlags != 0) {
-        CAMERA_PAD->position.x = x2_cameraWaveStep(&x2_gameWork.camera.waves[0]);
-        *(float *)0x700000C4 = x2_cameraWaveStep(&x2_gameWork.camera.waves[1]);
-        *(float *)0x700000C8 = x2_cameraWaveStep(&x2_gameWork.camera.waves[2]);
+        cameraPad.position.x = x2_cameraWaveStep(&x2_gameWork.camera.waves[0]);
+        cameraPad.position.y = x2_cameraWaveStep(&x2_gameWork.camera.waves[1]);
+        cameraPad.position.z = x2_cameraWaveStep(&x2_gameWork.camera.waves[2]);
         if (x2_gameWork.camera.waves[0].remaining == 0) {
             x2_gameWork.camera.shakeFlags &= 0xFE;
         }
@@ -1446,31 +1426,31 @@ void x2_cameraAdvanceTracks(float *tracks) {
             t2 = -(x2_gameWork.camera.sway[1] + x2_gameWork.camera.sway[3]) * ((r3 - 1.0f) * k1) + (r4 - 1.5f) * k2;
             x2_gameWork.camera.sway[2] += t1;
             x2_gameWork.camera.sway[0] += x2_gameWork.camera.sway[2];
-            CAMERA_PAD->position.x += x2_gameWork.camera.sway[0];
+            cameraPad.position.x += x2_gameWork.camera.sway[0];
             x2_gameWork.camera.sway[3] += t2;
             x2_gameWork.camera.sway[1] += x2_gameWork.camera.sway[3];
-            CAMERA_PAD->position.y += x2_gameWork.camera.sway[1];
+            cameraPad.position.y += x2_gameWork.camera.sway[1];
         }
     }
 
-    scratch->p->position.x = x2_gameWork.camera.range.cameraPosition.x;
+    scratch->travel->position.x = x2_gameWork.camera.range.cameraPosition.x;
     cy = x2_gameWork.camera.range.cameraPosition.y;
-    scratch->p->position.y = cy;
+    scratch->travel->position.y = cy;
     cz = x2_gameWork.camera.range.cameraPosition.z;
-    scratch->p->position.z = cz;
+    scratch->travel->position.z = cz;
     {
-        CameraTravel *q = scratch->p;
+        CameraTravel *q = scratch->travel;
         q->fov = x2_gameWork.camera.range.cameraPosition.w;
         q->chase_position.x = x2_gameWork.camera.range.lookAt.x;
     }
-    scratch->p->chase_position.y = x2_gameWork.camera.range.lookAt.y;
-    scratch->p->chase_position.z = x2_gameWork.camera.range.lookAt.z;
-    scratch->p->rotation.z = x2_gameWork.camera.range.lookAt.w + CAMERA_PAD->position.z;
-    x2_cameraAnglesBetween(&CAMERA_PAD->angles, &scratch->p->chase_position, &scratch->p->position);
-    scratch->p->rotation.y = *(float *)0x70000094 + *(float *)0x700000C0;
-    scratch->p->rotation.x = *(float *)0x70000090 + *(float *)0x700000C4;
-    QuadwordCopy(&scratch->p->chase_reference, &scratch->p->chase_position);
-    x2_xglCameraMove(*(XglCamera **)0x70000008);
+    scratch->travel->chase_position.y = x2_gameWork.camera.range.lookAt.y;
+    scratch->travel->chase_position.z = x2_gameWork.camera.range.lookAt.z;
+    scratch->travel->rotation.z = x2_gameWork.camera.range.lookAt.w + cameraPad.position.z;
+    x2_cameraAnglesBetween(&cameraPad.angles, &scratch->travel->chase_position, &scratch->travel->position);
+    scratch->travel->rotation.y = cameraPad.angles.y + cameraPad.position.x;
+    scratch->travel->rotation.x = cameraPad.angles.x + cameraPad.position.y;
+    QuadwordCopy(&scratch->travel->chase_reference, &scratch->travel->chase_position);
+    x2_xglCameraMove(cameraPad.camera);
 }
 
 /* The ground probe block at cameraPlayerProbe: a MapCollisionObject followed by the record index the probe was last
@@ -1478,25 +1458,6 @@ void x2_cameraAdvanceTracks(float *tracks) {
 void x2_cameraUpdateFollow(void);
 void x2_cameraUpdateFromRecord(void);
 int x2_cameraCommitSlots(void);
-
-/* The scratchpad block cameraUpdateFrame works in (0x70000000). */
-typedef struct CameraFrameScratch {
-    struct CameraRecord *record; /* +0x00: the active camera record */
-    struct CameraSlot *slot;     /* +0x04: the slot settings in use */
-    XglCamera *camera;           /* +0x08 */
-    struct XenoActor *anchor;    /* +0x0C: the actor the camera follows */
-    void *travel;                /* +0x10: &camera->travel */
-    short phase;                 /* +0x14 */
-    unsigned char unmodeled_16[2];
-    unsigned char anchorLocked;  /* +0x18 */
-    unsigned char anchorMatched; /* +0x19: the record anchors the current anchor index */
-    unsigned char unmodeled_1a[2];
-    float step; /* +0x1C: the frame step, camera->unknown_5f4 (0 while paused) */
-    unsigned char unmodeled_20[0x3C - 0x20];
-    float scale; /* +0x3C */
-    unsigned char unmodeled_40[0xC0 - 0x40];
-    Vector4 delta; /* +0xC0: the anchor move of this frame */
-} CameraFrameScratch;
 
 void x2_cameraUpdateFrame(void) {
     XglCamera *camera;
@@ -1511,8 +1472,10 @@ void x2_cameraUpdateFrame(void) {
     int previous;
     unsigned char anchorReady;
     float ret;
-    CameraFrameScratch *scratch = (CameraFrameScratch *)0x70000000;
+    CameraPad *scratch = &cameraPad;
 
+    x2_freecam_restore(); /* PORT: the game's pose over the free camera's (x2_freecam.h) */
+    x2_debug_gate();      /* PORT: the field gate of the debug actions (x2_debug_actions.h) */
     if (!(x2_gameWork.camera.flags & CAMERA_FLAG_DISABLED)) {
         if (x2_gameWork.camera.flags & CAMERA_FLAG_VIEW_ONLY) {
             x2_cameraApplyView();
@@ -1533,7 +1496,7 @@ void x2_cameraUpdateFrame(void) {
         scratch->anchorMatched = 0;
         scratch->scale = 1.0f;
         x2_gameWork.camera.shakeFlags = 0;
-        scratch->anchor = ((CameraAnchorHead *)&x2_uwamonoRecords[x2_uwamonoCurrentIndex].body)->actor;
+        scratch->anchor = x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor;
         if (!(control & 0x400)) {
             if (control & CONTROL_MAP_LOADED) {
                 x2_cameraStudioReset();
@@ -1546,7 +1509,7 @@ void x2_cameraUpdateFrame(void) {
                     x2_gameWork.camera.recordIndex = 0;
                     probe = &cameraPlayerProbe;
                     x2_UnduParamInit(probe);
-                    probe->recordSet = (MapRecordSet *)0x70000170;
+                    probe->recordSet = &cameraProbeRecordSet;
                     probe->flags = 0x800;
                     x2_cameraSetIndex(-1);
                     x2_gameWork.camera.surfaceGroup = 0;
@@ -1567,8 +1530,8 @@ void x2_cameraUpdateFrame(void) {
                     MapCollisionObject *probe = &cameraPlayerProbe;
                     if (probe->block != 0) {
                         anchor = scratch->anchor;
-                        Vu0SubVector(&scratch->delta, &anchor->position, &cameraPlayerPositionOld);
-                        ret = x2_UnduCheck(&cameraPlayerPositionOld, &scratch->delta, probe);
+                        Vu0SubVector(&scratch->anchorDelta, &anchor->position, &cameraPlayerPositionOld);
+                        ret = x2_UnduCheck(&cameraPlayerPositionOld, &scratch->anchorDelta, probe);
                         recordIndex = (unsigned char)probe->kind + 1;
                         if (__builtin_fabsf(cameraPlayerPositionOld.y - ret) > 4.0f) {
                             probe->flags |= 0x1000;
@@ -1597,7 +1560,7 @@ void x2_cameraUpdateFrame(void) {
                         if (x2_gameWork.camera.range.anchorIndex != -1) {
                             record = scratch->record;
                             if (x2_gameWork.camera.range.anchorIndex == record->range.anchorIndex &&
-                                !(*(long long *)&record->range.lockX & 0xFFFFFF)) {
+                                !(record->range.lockX | record->range.lockY | record->range.lockZ)) {
                                 scratch->anchorMatched = 1;
                             }
                         }
@@ -1606,7 +1569,7 @@ void x2_cameraUpdateFrame(void) {
                     if (x2_gameWork.camera.cameraType != record->cameraType) {
                         x2_gameWork.camera.previousCameraType = x2_gameWork.camera.cameraType;
                         x2_gameWork.camera.cameraType = record->cameraType;
-                        *(XglQuadword *)x2_gameWork.camera.typeState = 0;
+                        memset(x2_gameWork.camera.typeState, 0, sizeof(x2_gameWork.camera.typeState));
                         x2_gameWork.camera.cameraSubType = 0;
                     }
                     x2_gameWork.camera.range = record->range;
@@ -1650,6 +1613,8 @@ void x2_cameraUpdateFrame(void) {
                 }
                 x2_gameWork.camera.allSlotsFlagA = 0;
                 x2_gameWork.camera.flags &= 0xFF3F;
+                /* PORT: the free camera's pose for the drawing, after the game read its own camera (x2_freecam.h) */
+                x2_freecam_apply(scratch->camera);
             }
         }
     }
@@ -1673,14 +1638,15 @@ extern int x2_uwamonoKeyRangeTable[10 * 17];
 
 void x2_cameraStageLookAt(void);
 /* Eases the four camera slots by the frame delta, copies finished vectors into the applied set and drives the three
- * shake waves through the scratchpad block; the camera move runs last. */ void x2_cameraAdvanceTracks(float *tracks);
+ * shake waves through cameraPad; the camera move runs last. */ void x2_cameraAdvanceTracks(float *tracks);
 
-/* Publishes the studio camera to the scratchpad block, then runs the view update only while the camera is in
-   CAMERA_STATE_GAME; the scratchpad camera pointer is read back after the calls because they may have rewritten it. */
+/* Publishes the studio camera to cameraPad, then runs the view update only while the camera is in
+   CAMERA_STATE_GAME; the camera pointer of cameraPad is read back after the calls because they may have rewritten it. */
 void x2_cameraApplyView(void) {
     XglCamera *camera;
-    CameraFrameScratch *scratch = (CameraFrameScratch *)0x70000000;
+    CameraPad *scratch = &cameraPad;
 
+    x2_freecam_restore(); /* PORT: the game's pose over the free camera's (x2_freecam.h) */
     scratch->record = 0;
     scratch->phase = CAMERA_INITIAL_WAIT;
     camera = x2_xglStudioGetCamera2(0);
@@ -1692,11 +1658,12 @@ void x2_cameraApplyView(void) {
     scratch->step = camera->unknown_5f4;
     scratch->scale = 1.0f;
     if ((x2_gameWork.control & CONTROL_PAUSED) != 0) {
-        *(int *)&scratch->step = 0;
+        scratch->step = 0.0f;
     }
     x2_cameraStageLookAt();
     x2_cameraAdvanceTracks(&x2_gameWork.camera.range.offset.x);
     x2_xglCameraMove(scratch->camera);
+    x2_freecam_apply(scratch->camera); /* PORT: the free camera's pose for the drawing (x2_freecam.h) */
 }
 
 /* The attachment table uwamonoAttachIdTable: eight entries of four words {lo, hi, id0, id1}; the entry applies to the
@@ -1829,7 +1796,6 @@ extern short x2_uwamonoSquareWaitTable[3];
 extern short x2_uwamonoSearchEventTable[3];
 extern unsigned char x2_uwamonoKeyColorA[3];
 extern unsigned char x2_uwamonoKeyColorB[3];
-int sceCdSync(int mode);
 
 /* Changes the player model (key = request without the high bit; UWAMONO_KEY_FROM_CURRENT takes the key mapped from the
    current record): loads the model, creates or updates the player record (kind 4), re-creates its part records, copies
@@ -1897,13 +1863,14 @@ void x2_uwamonoChangePlayerModel(int request) {
             }
             x2_resPlayerSlotLoadID(slot, key, &modelParams);
             {
-                int *values = modelParams;
+                /* The file addresses of the model's file set. */
+                CdFileSetHeader *files = modelParams;
 
-                actor->rsrc[XAct_Rsrc_MDL] = values[0];
-                actor->rsrc[XAct_Rsrc_TEX] = values[1];
-                actor->rsrc[XAct_Rsrc_XHR] = values[2];
-                actor->rsrc[XAct_Rsrc_XAP] = values[4];
-                actor->rsrc[XAct_Rsrc_EntryTableC] = values[3];
+                actor->rsrc[XAct_Rsrc_MDL] = files->pxy;
+                actor->rsrc[XAct_Rsrc_TEX] = files->txy;
+                actor->rsrc[XAct_Rsrc_XHR] = files->xhr;
+                actor->rsrc[XAct_Rsrc_XAP] = files->xap;
+                actor->rsrc[XAct_Rsrc_EntryTableC] = files->epf;
             }
             x2_XenoActorAllocMatrices(actor);
             x2_XenoActorSetBlendFrames(actor, 4.0f);
@@ -1983,7 +1950,9 @@ void x2_uwamonoChangePlayerModel(int request) {
         effectFlags = 0x10000001;
         x2_uwamonoKeyEffectId = (short)effectId;
         x2_sefStartEffectKeyDefault(0, (((int)((unsigned int)effectId << 16)) >> 4) | effectFlags);
-        sceCdSync(0);
+        /* The original waited here for the drive to finish its last command (the CD library's blocking sync). */
+        while (x2_xglCdSyncDone() == 0) {
+        }
     }
 
     if (record->form == UWAMONO_FORM_FOOT) {
@@ -2116,6 +2085,297 @@ void x2_uwamonoPickTarget(short index) {
  * motions, talk/search targets, jumps, ground status and the move probe, then
  * copies the result to the record and to the part actors.
  */
+/*
+ * PORT: the player's own step on the pictures between two logic frames. The player update of a
+ * logic frame (x2_uwamonoPlayerUpdate) is the original's whole step, and the game reads only its
+ * result. Its movement is done by two parts: uwamonoPlayerSteer turns the stick into the heading
+ * and the velocity of a logic frame, and uwamonoPlayerAdvance moves the player by its step: the
+ * slopes and the elevator, the turn toward the heading, the move over the ground with the fall,
+ * the map units and the other actors. The choice of motion, the ladders, the waits of the search,
+ * the targets and the triggers stay with the logic frame.
+ *
+ * The logic frame keeps the player as it was before its move (uwamonoStepKeep). A picture at r
+ * below 1 makes the step again from there (x2_uwamonoPlayerStepShow): with the stick as it is at
+ * the picture when the logic frame steered by the stick, the steer, the move and its collisions,
+ * the fall and the turn. The player is shown at the part r of the way of that step, the turn the
+ * shorter way round, and the game's player is given back as the logic frame left it. The step is
+ * made whole and not in parts of a logic frame: the original's collisions take back a step that
+ * runs into a map unit or another actor, so a part of a step would go where the original's player
+ * never goes, and the picture at 1 would draw it back. The picture at 1 shows the logic frame's own
+ * step, so the game and a replay meet the player where the original's step puts it. The pose check
+ * (X2_STEP_POSE) makes the step again with the logic frame's stick at the start of the next logic
+ * frame: it must be the logic frame's step to the bit.
+ */
+static unsigned int uwamonoStepChecks;
+
+static struct {
+    int kept;            /* the logic frame's move was kept */
+    uint64_t logic;      /* its logic frame */
+    struct XenoActor *actor;
+    struct XenoActor before; /* the player before the move, after the steer */
+    struct XenoActor start;  /* the player before the steer: where the pieces of the pictures start */
+    struct XenoActor shown;  /* the step of a picture */
+    struct XenoActor check;  /* the player of the pose check */
+    int redo;                /* the pictures steer again */
+    float speed, frameScale;
+    int steered;         /* the stick steered the player in the logic frame */
+    float steeredDirection; /* the heading the steer left */
+    float headingBefore; /* the heading and the velocity before the steer */
+    float velocityX, velocityZ;
+    int stickX, stickY;  /* the stick of the logic frame */
+    unsigned int held;
+    Vector4 position, rotation; /* where the logic frame's move put the player */
+} uwamonoStep;
+
+/* The stick of the field: the d-pad pressure and the left analog stick (scaled to the same range):
+ * the one with the larger magnitude wins, opposite signs cancel. */
+static void uwamonoPlayerStick(const PadRecord *pad, int *stick_x, int *stick_y) {
+    int pressure;
+    int analog;
+
+    pressure = pad->horizontalPressure;
+    analog = pad->leftX * 2;
+    if (pressure != 0 && analog != 0 && (pressure ^ analog) < 0) {
+        *stick_x = 0;
+    } else if (pressure < 0 || analog < 0) {
+        *stick_x = MIN(pressure, analog);
+    } else {
+        *stick_x = MAX(pressure, analog);
+    }
+    pressure = pad->verticalPressure;
+    analog = pad->leftY * 2;
+    if (pressure != 0 && analog != 0 && (pressure ^ analog) < 0) {
+        *stick_y = 0;
+    } else if (pressure < 0 || analog < 0) {
+        *stick_y = MIN(pressure, analog);
+    } else {
+        *stick_y = MAX(pressure, analog);
+    }
+}
+
+/* Turns the stick into the heading and adds the velocity of a logic frame it asks for. Returns the
+ * speed. */
+static float uwamonoPlayerSteer(struct XenoActor *actor, int stick_x, int stick_y, unsigned int held, float frameScale) {
+    float x;
+    float y;
+    float angle;
+    float step;
+    float speed;
+
+    if (stick_x == 0 && stick_y == 0) {
+        cameraNorthAngle = x2_gameWork.camera.range.northAngle;
+    }
+    x = x2_I2F(stick_x);
+    y = x2_I2F(stick_y);
+    speed = __builtin_sqrtf(x * x + y * y);
+    if (speed > 256.0f) {
+        speed = 256.0f;
+    }
+    angle = x2_Get_Decimal_Surplus_for_Radius(
+        floorf((atan2f(x, y) + EIGHTH_TURN_HALF) / EIGHTH_TURN) * EIGHTH_TURN + cameraNorthAngle);
+    if (speed > 0.0f) {
+        actor->direction.y = angle;
+    }
+    if ((held & PAD_R2) && speed > 191.0f) {
+        speed = 191.0f;
+    }
+    step = speed * frameScale;
+    actor->velocity.x += x2_xglSin(actor->direction.y) * step;
+    actor->velocity.z += x2_xglCos(actor->direction.y) * step;
+    return speed;
+}
+
+/* Moves the player by its step of a logic frame (see above). */
+static void uwamonoPlayerAdvance(struct XenoActor *actor, float speed, float frameScale) {
+    Vector4 elevator;
+    AlignedVector4 old;
+    unsigned int status;
+    int target;
+
+    status = actor->collision.kind;
+    if ((status & 0xFFFF0000) == GROUND_SLOPE) {
+        float angle;
+        float distance;
+        unsigned int slope = status & 0xF0F;
+
+        if (!(slope & 0xF00)) {
+            float factor;
+
+            if (slope & 8) {
+                GameWorkSlope *entry = &x2_gameWork.slopes[slope & 7];
+                float push = frameScale * entry->push * 256.0f;
+
+                actor->velocity.x += entry->x * push;
+                actor->velocity.z += entry->z * push;
+                factor = entry->speed;
+            } else {
+                factor = x2_uwamonoSlopeFactorTable[slope & 3];
+            }
+            angle = actor->direction.y;
+            distance = frameScale * ((factor - 1.0f) * speed);
+        } else {
+            angle = x2_I2F(x2_uwamonoSlopeDirectionTable[slope >> 8]) * QUARTER_TURN_FLOAT;
+            distance = frameScale * x2_uwamonoSlopeFactorTable[slope & 3] * 256.0f;
+        }
+        actor->velocity.x += x2_xglSin(angle) * distance;
+        actor->velocity.z += x2_xglCos(angle) * distance;
+    }
+    if ((actor->collision.kind & ~0xFF) == GROUND_ELEVATOR) {
+        x2_elvGetPosition(actor->collision.kind & 0xF, 0, &elevator);
+        actor->velocity.x += elevator.x;
+        actor->velocity.z += elevator.z;
+    }
+    if (!(x2_gameWork.control & CONTROL_SCRIPTED)) {
+        actor->rotation.y = x2_Get_Cursol_by_Reduce_Speed_Angle_Loop(actor->rotation.y, actor->direction.y, 4.0f);
+    }
+    actor->collision.flags = (actor->collision.flags & ~7) | 0x302;
+    if (!(x2_uwamonoRecords[x2_uwamonoCurrentIndex].flags & 0x04000000)) {
+        float height;
+
+        old = actor->position;
+        height = x2_UnduCheck(&actor->position, &actor->velocity, &actor->collision);
+        actor->velocity.x = actor->position.x - old.x;
+        actor->velocity.z = actor->position.z - old.z;
+        if (height != -1000.0f) {
+            if ((actor->collision.bits & 0x10) && actor->velocity.y != 0.0f) {
+                actor->velocity.y = -0.011f;
+            }
+            if (actor->position.y < height ||
+                (actor->velocity.y == 0.0f && actor->position.y - actor->collision.heightTolerance < height)) {
+                actor->position.y = height;
+                actor->velocity.y = 0.0f;
+            } else {
+                actor->position.y += actor->velocity.y;
+                actor->velocity.y += -0.011f;
+            }
+        } else {
+            actor->velocity.x = 0.0f;
+            actor->velocity.y = 0.0f;
+            actor->velocity.z = 0.0f;
+        }
+    }
+    x2_HitCheckMapUnitWithNyuru(actor);
+    target = x2_uwamonoFindOverlapRecord(x2_uwamonoCurrentIndex, 0, 1.0f);
+    if (target != -1) {
+        x2_uwamonoPushOutOfActor(x2_uwamonoCurrentIndex, x2_uwamonoRecords[target].body.actor);
+    }
+    actor->velocity.x = actor->velocity.z = 0.0f;
+}
+
+/* The player's step of a logic frame from the state from, with the stick given (or the stick as
+ * it is now). Writes the state it reaches to to, and leaves the game's player as it was. */
+static void uwamonoPlayerStepFrom(const struct XenoActor *from, int liveStick, int stick_x, int stick_y, unsigned int held,
+                                  struct XenoActor *to) {
+    struct XenoActor *actor = uwamonoStep.actor;
+    struct XenoActor logical = *actor;
+    const float north = cameraNorthAngle;
+    float speed = uwamonoStep.speed;
+
+    *actor = *from;
+    if (uwamonoStep.redo) {
+        /* The steer of the stick as it is, from the velocity before the logic frame's steer. */
+        actor->velocity.x = uwamonoStep.velocityX;
+        actor->velocity.z = uwamonoStep.velocityZ;
+        if (liveStick && !(x2_gameWork.control & CONTROL_REPLAYED)) {
+            PadRecord pad;
+
+            x2_xglPadReadNow(0, &pad);
+            uwamonoPlayerStick(&pad, &stick_x, &stick_y);
+            held = pad.held;
+        }
+        speed = uwamonoPlayerSteer(actor, stick_x, stick_y, held, uwamonoStep.frameScale);
+    } else {
+        actor->velocity.x = uwamonoStep.before.velocity.x;
+        actor->velocity.z = uwamonoStep.before.velocity.z;
+    }
+    uwamonoPlayerAdvance(actor, speed, uwamonoStep.frameScale);
+    *to = *actor;
+    *actor = logical;
+    cameraNorthAngle = north;
+}
+
+/* The logic frame's player before its move (see above). */
+static void uwamonoStepKeep(struct XenoActor *actor, float speed, float frameScale) {
+    if (!zstep_active() || x2_StepDrawRun) {
+        return;
+    }
+    uwamonoStep.kept = 1;
+    uwamonoStep.logic = x2_xglStepLogicFrame();
+    uwamonoStep.actor = actor;
+    uwamonoStep.before = *actor;
+    uwamonoStep.speed = speed;
+    uwamonoStep.frameScale = frameScale;
+    /* The pictures steer again when the stick steered the player and nothing turned it after. */
+    uwamonoStep.redo = uwamonoStep.steered && actor->direction.y == uwamonoStep.steeredDirection;
+    /* Where the pieces of the pictures start: the player before the logic frame's steer. */
+    uwamonoStep.start = *actor;
+    if (uwamonoStep.redo) {
+        uwamonoStep.start.direction.y = uwamonoStep.headingBefore;
+    }
+}
+
+void x2_uwamonoPlayerStepShow(float r) {
+    struct XenoActor *actor;
+    Vector4 position, rotation;
+    float turn;
+    int i;
+
+    if (!uwamonoStep.kept || uwamonoStep.logic != x2_xglStepLogicFrame() || r >= 1.0f || x2_uwamonoCurrentIndex < 0) {
+        return;
+    }
+    actor = x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor;
+    if (actor != uwamonoStep.actor) {
+        return;
+    }
+    /* The step with the stick as it is, shown at the part r of its way. */
+    uwamonoPlayerStepFrom(&uwamonoStep.start, 1, uwamonoStep.stickX, uwamonoStep.stickY, uwamonoStep.held,
+                          &uwamonoStep.shown);
+    position = uwamonoStep.start.position;
+    position.x += (uwamonoStep.shown.position.x - position.x) * r;
+    position.y += (uwamonoStep.shown.position.y - position.y) * r;
+    position.z += (uwamonoStep.shown.position.z - position.z) * r;
+    rotation = uwamonoStep.shown.rotation;
+    turn = uwamonoStep.shown.rotation.y - uwamonoStep.start.rotation.y;
+    /* The turn goes the shorter way round. */
+    if (turn > 3.1415927f) {
+        turn -= 6.2831855f;
+    } else if (turn < -3.1415927f) {
+        turn += 6.2831855f;
+    }
+    rotation.y = uwamonoStep.start.rotation.y + turn * r;
+    x2_XenoActorStepPlace(actor, &position, &rotation);
+    if (UWAMONO_IS_FOOT(actor)) {
+        for (i = 0; i < 2; i++) {
+            if (x2_uwamonoPartIndices[i] != -1) {
+                x2_XenoActorStepPlace(x2_uwamonoRecords[x2_uwamonoPartIndices[i]].body.actor, &position, &rotation);
+            }
+        }
+    }
+}
+
+void x2_uwamonoPlayerStepAudit(unsigned long long logic, float reached) {
+    Vector4 position, rotation;
+    float place, turn;
+
+    if (!uwamonoStep.kept || uwamonoStep.logic + 1 != logic || x2_uwamonoCurrentIndex < 0 ||
+        x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor != uwamonoStep.actor) {
+        return;
+    }
+    /* The step of the whole logic frame with its own stick is the logic frame's step. */
+    uwamonoPlayerStepFrom(&uwamonoStep.start, 0, uwamonoStep.stickX, uwamonoStep.stickY, uwamonoStep.held,
+                          &uwamonoStep.check);
+    position = uwamonoStep.check.position;
+    rotation = uwamonoStep.check.rotation;
+    place = __builtin_sqrtf((position.x - uwamonoStep.position.x) * (position.x - uwamonoStep.position.x) +
+                            (position.y - uwamonoStep.position.y) * (position.y - uwamonoStep.position.y) +
+                            (position.z - uwamonoStep.position.z) * (position.z - uwamonoStep.position.z));
+    turn = fabsf(rotation.y - uwamonoStep.rotation.y);
+    x2_step_pose_count(X2_STEP_POSE_PLAYER, ++uwamonoStepChecks);
+    if (place != 0.0f || turn != 0.0f) {
+        x2_step_pose_mismatch(X2_STEP_POSE_PLAYER, x2_uwamonoCurrentIndex, uwamonoStep.logic, reached, place, turn);
+    }
+}
+
 void x2_uwamonoPlayerUpdate(void) {
     /* record and the indexed uwamonoRecords[uwamonoCurrentIndex] reads below are the same object; the mix
        is kept for the original code generation. */
@@ -2123,8 +2383,6 @@ void x2_uwamonoPlayerUpdate(void) {
     struct XenoActor *actor = x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor;
     struct XenoActor *partActors[2];
     Vector4 unused; /* Kept: the original builds this (0, 0, 0, 1) vector and never reads it. */
-    Vector4 elevator;
-    AlignedVector4 old;
     float speed;
     float frameScale;
     int i;
@@ -2134,8 +2392,10 @@ void x2_uwamonoPlayerUpdate(void) {
     int target;
     int stick_x;
     int stick_y;
-    unsigned int status;
 
+    /* PORT: the move of this logic frame is not kept until it is made. */
+    uwamonoStep.kept = 0;
+    uwamonoStep.steered = 0;
     if (x2_uwamonoPartIndices[0] != -1) {
         partActors[0] = x2_uwamonoRecords[x2_uwamonoPartIndices[0]].body.actor;
     } else {
@@ -2276,62 +2536,27 @@ void x2_uwamonoPlayerUpdate(void) {
                 } while (0);
             }
             if (!(x2_gameWork.control & CONTROL_SCRIPTED) || (x2_gameWork.control & CONTROL_REPLAYED)) {
-                float x;
-                float y;
-                float angle;
-                float step;
-                int pressure;
-                int analog;
-
                 if (x2_gameWork.control & CONTROL_REPLAYED) {
                     stick_x = x2_gameWork.replayStickX;
                     stick_y = x2_gameWork.replayStickY;
                     actor->collision.kind = x2_gameWork.replayStatus;
                 } else {
-                    /* D-pad pressure and the left analog stick (scaled to the same range): the one with
-                       the larger magnitude wins, opposite signs cancel. */
-                    pressure = x2_PadData[0].horizontalPressure;
-                    analog = x2_PadData[0].leftX * 2;
-                    if (pressure != 0 && analog != 0 && (pressure ^ analog) < 0) {
-                        stick_x = 0;
-                    } else if (pressure < 0 || analog < 0) {
-                        stick_x = MIN(pressure, analog);
-                    } else {
-                        stick_x = MAX(pressure, analog);
-                    }
-                    pressure = x2_PadData[0].verticalPressure;
-                    analog = x2_PadData[0].leftY * 2;
-                    if (pressure != 0 && analog != 0 && (pressure ^ analog) < 0) {
-                        stick_y = 0;
-                    } else if (pressure < 0 || analog < 0) {
-                        stick_y = MIN(pressure, analog);
-                    } else {
-                        stick_y = MAX(pressure, analog);
-                    }
+                    uwamonoPlayerStick(&x2_PadData[0], &stick_x, &stick_y);
                     x2_gameWork.replayStickX = stick_x;
                     x2_gameWork.replayStickY = stick_y;
                     x2_gameWork.replayStatus = actor->collision.kind;
                 }
-                if (stick_x == 0 && stick_y == 0) {
-                    cameraNorthAngle = x2_gameWork.camera.range.northAngle;
-                }
-                x = x2_I2F(stick_x);
-                y = x2_I2F(stick_y);
-                speed = __builtin_sqrtf(x * x + y * y);
-                if (speed > 256.0f) {
-                    speed = 256.0f;
-                }
-                angle = x2_Get_Decimal_Surplus_for_Radius(
-                    floorf((atan2f(x, y) + EIGHTH_TURN_HALF) / EIGHTH_TURN) * EIGHTH_TURN + cameraNorthAngle);
-                if (speed > 0.0f) {
-                    actor->direction.y = angle;
-                }
-                if ((x2_PadData[0].held & PAD_R2) && speed > 191.0f) {
-                    speed = 191.0f;
-                }
-                step = speed * frameScale;
-                actor->velocity.x += x2_xglSin(actor->direction.y) * step;
-                actor->velocity.z += x2_xglCos(actor->direction.y) * step;
+                /* PORT: the steer, which the pictures between two logic frames do again with the
+                 * stick as it is then (uwamonoPlayerStepFrom). */
+                uwamonoStep.steered = 1;
+                uwamonoStep.headingBefore = actor->direction.y;
+                uwamonoStep.velocityX = actor->velocity.x;
+                uwamonoStep.velocityZ = actor->velocity.z;
+                uwamonoStep.stickX = stick_x;
+                uwamonoStep.stickY = stick_y;
+                uwamonoStep.held = x2_PadData[0].held;
+                speed = uwamonoPlayerSteer(actor, stick_x, stick_y, x2_PadData[0].held, frameScale);
+                uwamonoStep.steeredDirection = actor->direction.y;
             }
             if (!(x2_gameWork.control & CONTROL_SCRIPTED)) {
                 do {
@@ -2507,81 +2732,18 @@ void x2_uwamonoPlayerUpdate(void) {
                 }
             }
         }
-        status = actor->collision.kind;
-        if ((status & 0xFFFF0000) == GROUND_SLOPE) {
-            float angle;
-            float distance;
-            unsigned int slope = status & 0xF0F;
-
-            if (!(slope & 0xF00)) {
-                float factor;
-
-                if (slope & 8) {
-                    GameWorkSlope *entry = &x2_gameWork.slopes[slope & 7];
-                    float push = frameScale * entry->push * 256.0f;
-
-                    actor->velocity.x += entry->x * push;
-                    actor->velocity.z += entry->z * push;
-                    factor = entry->speed;
-                } else {
-                    factor = x2_uwamonoSlopeFactorTable[slope & 3];
-                }
-                angle = actor->direction.y;
-                distance = frameScale * ((factor - 1.0f) * speed);
-            } else {
-                angle = x2_I2F(x2_uwamonoSlopeDirectionTable[slope >> 8]) * QUARTER_TURN_FLOAT;
-                distance = frameScale * x2_uwamonoSlopeFactorTable[slope & 3] * 256.0f;
-            }
-            actor->velocity.x += x2_xglSin(angle) * distance;
-            actor->velocity.z += x2_xglCos(angle) * distance;
-        }
-        if ((actor->collision.kind & ~0xFF) == GROUND_ELEVATOR) {
-            x2_elvGetPosition(actor->collision.kind & 0xF, 0, &elevator);
-            actor->velocity.x += elevator.x;
-            actor->velocity.z += elevator.z;
-        }
-        if (!(x2_gameWork.control & CONTROL_SCRIPTED)) {
-            actor->rotation.y = x2_Get_Cursol_by_Reduce_Speed_Angle_Loop(actor->rotation.y, actor->direction.y, 4.0f);
-        }
-        actor->collision.flags = (actor->collision.flags & ~7) | 0x302;
-        if (!(x2_uwamonoRecords[x2_uwamonoCurrentIndex].flags & 0x04000000)) {
-            float height;
-
-            old = actor->position;
-            height = x2_UnduCheck(&actor->position, &actor->velocity, &actor->collision);
-            actor->velocity.x = actor->position.x - old.x;
-            actor->velocity.z = actor->position.z - old.z;
-            if (height != -1000.0f) {
-                if ((actor->collision.bits & 0x10) && actor->velocity.y != 0.0f) {
-                    actor->velocity.y = -0.011f;
-                }
-                if (actor->position.y < height ||
-                    (actor->velocity.y == 0.0f && actor->position.y - actor->collision.heightTolerance < height)) {
-                    actor->position.y = height;
-                    actor->velocity.y = 0.0f;
-                } else {
-                    actor->position.y += actor->velocity.y;
-                    actor->velocity.y += -0.011f;
-                }
-            } else {
-                actor->velocity.x = 0.0f;
-                actor->velocity.y = 0.0f;
-                actor->velocity.z = 0.0f;
-            }
-        }
-        x2_HitCheckMapUnitWithNyuru(actor);
-        target = x2_uwamonoFindOverlapRecord(x2_uwamonoCurrentIndex, 0, 1.0f);
-        if (target != -1) {
-            x2_uwamonoPushOutOfActor(x2_uwamonoCurrentIndex, x2_uwamonoRecords[target].body.actor);
-        }
-        actor->velocity.x = actor->velocity.z = 0.0f;
-        if (!(((GameWorkAlias0 *)&x2_gameWork)->control & CONTROL_MAP_LOADED) &&
+        /* PORT: the move, which the pictures between two logic frames do again for their part. */
+        uwamonoStepKeep(actor, speed, frameScale);
+        uwamonoPlayerAdvance(actor, speed, frameScale);
+        uwamonoStep.position = actor->position;
+        uwamonoStep.rotation = actor->rotation;
+        if (!(x2_gameWork.control & CONTROL_MAP_LOADED) &&
             (actor->collision.kind & ~0x1F) == GROUND_MAP_JUMP) {
             if (!(x2_gameWork.control & 0x420)) {
                 x2_gameWork.control |= 0x400;
                 x2_uwamonoSendEvent(3, (actor->collision.kind & 0x1F) + 1, 0);
             }
-            ((GameWorkAlias0 *)&x2_gameWork)->control |= 0x400;
+            x2_gameWork.control |= 0x400;
         } else {
             x2_gameWork.control &= ~0x400;
         }

@@ -10,6 +10,7 @@
 #include "main/m_se_obj.h"
 #include "main/sm_initilize.h"
 #include "main/sef.h"
+#include "ov01/m_ef_draw.h"
 
 /* Actor origin, raised origin, or an accessory coordinate selector. */
 typedef enum MEfActorPoint {
@@ -29,11 +30,13 @@ typedef struct MEfCornerTable {
 } MEfCornerTable;
 
 extern const MEfCornerTable x2_MEfVertex2CornerTable;
+extern const float x2_mefWaitQuaternion[4];
 
-/* GIF tag fields: EOP is bit 15 of the low word, PRE, PRIM and NREG start at bits 46, 47 and 60. */
-#define MEF_GIF_TAG_PRE_SHIFT 46
-#define MEF_GIF_TAG_PRIM_SHIFT 47
-#define MEF_GIF_TAG_NREG_SHIFT 60
+/* Corner offset tables of the step and path trails, defined at the end of this file. */
+extern const float x2_mefStepCornerRadiusTable[4];
+extern const float x2_mefStepCornerDepthTable[4];
+extern const float x2_mefPathCornerRadiusTable[4];
+extern const float x2_mefPathCornerDepthTable[4];
 
 /* Height of the raised origin (MEF_POINT_ACTOR_RAISED) above the actor. */
 #define MEF_ACTOR_RAISED_HEIGHT 1.5f
@@ -47,39 +50,45 @@ extern const MEfCornerTable x2_MEfVertex2CornerTable;
 /* Steps of a phase-flag sweep (MEfSetPhaseFlags): from step MEF_PHASE_STEPS on, the flags stay clear. */
 #define MEF_PHASE_STEPS 30
 
-/* Points on the path curve (mefPathCurve) and its key walk size in bytes (two walks of 25 Vector4). */
+/* Points on the path curve (mefPathCurve). */
 #define MEF_CURVE_POINTS 4
-#define MEF_KEY_WALK_BYTES 0x320
 
 /* Bits of MEfStepRecord.flags_history[0]: the phase is active, starting or ending. */
 typedef enum MEfPhaseFlag { MEF_PHASE_ACTIVE = 0x01, MEF_PHASE_START = 0x10, MEF_PHASE_END = 0x20 } MEfPhaseFlag;
 
-/* Writes a GIF tag for regCount registers and returns its first data entry. */
-static inline MEfGsQword *OpenTag(MGsPacket *packet, int primEnable, int primitive, int regCount, u64 registers) {
-    MEfGsQword *entry = packet->current;
+/* The drawing of the step and path trails (m_ef_draw.h). */
+static MEfDraw mefTrailDraw;
 
-    entry->gif.tag = MEF_GIF_TAG_EOP | ((u64)primEnable << MEF_GIF_TAG_PRE_SHIFT) |
-                     ((u64)primitive << MEF_GIF_TAG_PRIM_SHIFT) | ((u64)regCount << MEF_GIF_TAG_NREG_SHIFT);
-    entry->gif.registers = registers;
-    packet->regCount = regCount;
-    return entry + 1;
+/*
+ * The state of the trails: alpha test (a pixel of alpha 0 is not drawn), depth test greater or equal, no depth
+ * write, and additive blending by the source alpha ((Cs - 0) * As + Cd), the original's TEST_1 0x5000D, ZBUF_1
+ * 0x131000000 and ALPHA_1 0x48.
+ */
+static void MEfEmitTrailSetup(void) {
+    mefDrawSetup(&mefTrailDraw, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE,
+                 MEF_GS_ALPHA_1_ADDITIVE);
 }
 
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *entry, unsigned char address, u64 data) {
-    entry->ad.data = data;
-    entry->ad.address = address;
+/* Opens a strip of one strand: a Gouraud-shaded, blended triangle strip without texture (the original's PRIM 0x4C). */
+static void MEfEmitStripOpen(void) {
+    mefDrawOpen(&mefTrailDraw, X2_DRAW_TRIANGLE_STRIP, 1);
 }
 
-/* Stores NLOOP into the open GIF tag and moves past its data; an empty tag stays open. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    if (nloop > 0) {
-        int entryCount = packet->regCount * nloop + 1;
+/*
+ * Adds the inner and outer vertex of a step to the strip: top in colour0 and bottom in colour1, the points
+ * MMathRotTransPersClip projected. A vertex with MEF_GS_XYZ_ADC in its last word (the two after a clipped one)
+ * closes no triangle.
+ */
+static void MEfEmitStripPair(const MEfGsColor *colour0, const MEfGsVertex *top, const MEfGsColor *colour1,
+                             const MEfGsVertex *bottom) {
+    mefDrawAdd(&mefTrailDraw, top, colour0->rgba);
+    mefDrawAdd(&mefTrailDraw, bottom, colour1->rgba);
+}
 
-        packet->current->nloop |= nloop;
-        packet->current += entryCount;
-        packet->count += entryCount;
-    }
+/* Draws the strip of pairCount pairs; a strip without pair draws nothing. */
+static void MEfEmitStripClose(int pairCount) {
+    (void)pairCount;
+    mefDrawClose(&mefTrailDraw);
 }
 
 /* Colour templates (two RGBAQ quadwords each) and the per-strand edge vectors read by MEfDrawStepTrail. */
@@ -91,65 +100,56 @@ extern const DoublewordAlignedVector4 x2_mefStepEndInnerEdgeVectors[4];
 extern const DoublewordAlignedVector4 x2_mefStepEndOuterEdgeVectors[4];
 
 /*
- * The object the step functions below receive. Offsets follow their loads and
- * stores: the phase-flags, update and advance callbacks at +0x08, +0x10 and
- * +0x14, and the step record at +0x20.
+ * The block of the wait and stepped trail objects (MSeObj.entry on): the request MSeFire copied in (its owner is the
+ * actor, ownerPart the coordinate, offset the point the trail starts from), then the trail state.
  */
 typedef struct MEfStepRecord {
-    unsigned char unmodeled_00[0x04];
-    struct XenoActor *actor; /* +0x04 */
-    u32 coordinate;          /* +0x08 */
-    unsigned char unmodeled_0c[0x20 - 0x0c];
-    Vector4 vector; /* +0x20 */
-    unsigned char unmodeled_30[0x40 - 0x30];
-    MGsPacket packet; /* +0x40 (object +0x60): MGsGPInit / MGsGPTerm */
-    short step;       /* +0x54 (object +0x74) */
-    unsigned char unmodeled_56[0x60 - 0x56];
-    Vector4 origin; /* +0x60: matrix row 3 with w = 1 */
+    MSeFireEntry entry;
+    MGsPacket packet; /* MGsGPInit / MGsGPTerm */
+    short step;
+    Vector4 origin; /* matrix row 3 with w = 1 */
     union {
-        int counter;    /* +0x70 (object +0x90): the wait step's frame count */
-        Matrix4 matrix; /* +0x70: the step's matrix, MEfStartFromActor/MEfSampleHermitePath */
+        int counter;    /* the wait step's frame count */
+        Matrix4 matrix; /* the step's matrix, MEfStartFromActor/MEfSampleHermitePath */
     };
-    float angle;                      /* +0xb0 */
-    unsigned short flags_history[25]; /* +0xb4 (object +0xd4): [0] is the flags halfword, [1..24] its history */
-    unsigned char unmodeled_e6[0xf0 - 0xe6];
+    float angle;
+    unsigned short flags_history[25]; /* [0] is the flags halfword, [1..24] its history */
     union {
         Vector4 path[4][25];
         RgVector path_rows[4][25];
-    }; /* +0xf0: rows 0 and 1 the two key walks, rows 2 and 3 the sampled curve */
+    }; /* rows 0 and 1 the two key walks, rows 2 and 3 the sampled curve */
 } MEfStepRecord;
 
+/* The wait and stepped trail object: the head of MSeObj (main/m_se_obj.h) with its mode callbacks, then the block. */
 typedef struct MEfStepObject {
-    unsigned char unmodeled_00[0x08];
-    void (*flags_callback)();
-    unsigned char unmodeled_0c[0x04];
-    void (*draw_callback)();
-    void (*advance_callback)();
-    unsigned char unmodeled_18[0x20 - 0x18];
-    MEfStepRecord record; /* +0x20 */
+    unsigned short flags; /* MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    unsigned int imageMapper;     /* MSeObj.imageMapper */
+    void (*flags_callback)();     /* MSeObj.modeProc[0] */
+    void (*modeProc1)();          /* MSeObj.modeProc[1], not set by these effects */
+    void (*draw_callback)();      /* MSeObj.modeProc[2] */
+    void (*advance_callback)();   /* MSeObj.modeProc[3] */
+    unsigned char unmodeled_18[8];
+    MEfStepRecord record; /* MSeObj.entry */
 } MEfStepObject;
 
+_Static_assert(offsetof(MEfStepObject, flags_callback) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(MEfStepObject, record) == offsetof(MSeObj, entry), "the block starts at MSeObj.entry");
+_Static_assert(sizeof(MEfStepObject) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
+
 /*
- * Record of the path step (the same object +0x20 slot as MEfStepRecord).
- * The path step keeps a matrix at +0x70 where the wait step keeps its
- * counter, so it has its own record type.
+ * The block of the path step object: the same request and trail state as MEfStepRecord up to the history, with a
+ * matrix where the wait step keeps its counter and a 19-step track.
  */
 typedef struct MEfPathRecord {
-    unsigned char unmodeled_00[0x04];
-    struct XenoActor *actor; /* +0x04 */
-    u32 coordinate;          /* +0x08 */
-    unsigned char unmodeled_0c[0x20 - 0x0c];
-    Vector4 offset; /* +0x20: MMathApplyMatrix input */
-    unsigned char unmodeled_30[0x40 - 0x30];
-    MGsPacket packet; /* +0x40: MGsGPInit / MGsGPTerm */
-    short step;       /* +0x54 */
-    unsigned char unmodeled_56[0x60 - 0x56];
-    Vector4 origin;             /* +0x60: matrix row 3 with w = 1 */
-    Matrix4 matrix;             /* +0x70 */
-    float angle;                /* +0xb0 */
-    unsigned short history[19]; /* +0xb4 */
-    unsigned char unmodeled_da[0xe0 - 0xda];
-    Vector4 track[4][19]; /* +0xe0: rows 0-1 sampled points, rows 2-3 their angles */
+    MSeFireEntry entry;
+    MGsPacket packet; /* MGsGPInit / MGsGPTerm */
+    short step;
+    Vector4 origin; /* matrix row 3 with w = 1 */
+    Matrix4 matrix;
+    float angle;
+    unsigned short history[19];
+    Vector4 track[4][19]; /* rows 0-1 sampled points, rows 2-3 their angles */
 } MEfPathRecord;
 
 
@@ -166,49 +166,10 @@ void x2_MEfDrawStepTrail(MEfStepObject *object);
 void x2_MEfStartPathFromActor(MEfPathRecord *record);
 void x2_MEfSamplePathTrack(MEfPathRecord *record);
 
-/* Vu0Sin/Vu0Cos with the COP1 hazard nop written into the block (the original schedules nothing into that slot). */
-#define MEfPathSin(result, angle)                                                                                      \
-    __asm__ __volatile__("mfc1 $8, %1\n"                                                                               \
-                         "qmtc2 $8, vf4\n"                                                                             \
-                         "vcallms 0x20\n"                                                                              \
-                         "qmfc2.i $8, vf1\n"                                                                           \
-                         "mtc1 $8, %0\n"                                                                               \
-                         "nop\n"                                                                                       \
-                         : "=f"(result)                                                                                \
-                         : "f"(angle)                                                                                  \
-                         : "$8")
-
-#define MEfPathCos(result, angle)                                                                                      \
-    __asm__ __volatile__("mfc1 $8, %1\n"                                                                               \
-                         "qmtc2 $8, vf4\n"                                                                             \
-                         "vcallms 0xe8\n"                                                                              \
-                         "qmfc2.i $8, vf1\n"                                                                           \
-                         "mtc1 $8, %0\n"                                                                               \
-                         "nop\n"                                                                                       \
-                         : "=f"(result)                                                                                \
-                         : "f"(angle)                                                                                  \
-                         : "$8")
-
-#define QuadwordCopyT0Dst(destination, source)                                                                         \
-    __asm__ __volatile__("lq $8, 0(%6)\n"                                                                              \
-                         "sq $8, 0(%5)\n"                                                                              \
-                         : "=m"(((float *)(destination))[0]), "=m"(((float *)(destination))[1]),                       \
-                           "=m"(((float *)(destination))[2]), "=m"(((float *)(destination))[3]),                       \
-                           "=m"(((float *)(destination))[3])                                                           \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8", "memory")
 
 Matrix4 *x2_MSeGetActorMatrix(Matrix4 *destination, struct XenoActor *actor, u32 coordinate) {
-    __asm__ __volatile__("lqc2 $vf1, 32(%1)\n"
-                         "lqc2 $vf2, 16(%1)\n"
-                         "lqc2 $vf3, 0(%1)\n"
-                         "sqc2 $vf0, 48(%0)\n"
-                         "sqc2 $vf1, 32(%0)\n"
-                         "sqc2 $vf2, 16(%0)\n"
-                         "sqc2 $vf3, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(x2_MMathUnitMatrix)
-                         : "memory");
+    /* Rows 0 to 2 of the unit matrix and the origin (0, 0, 0, 1) as row 3. */
+    Vu0CopyUnitMatrix(destination, x2_MMathUnitMatrix);
     if (actor == 0) {
         x2_MOutputDebugStringWarn("MSeGetActorMatrix: actor is NULL");
         return destination;
@@ -216,32 +177,17 @@ Matrix4 *x2_MSeGetActorMatrix(Matrix4 *destination, struct XenoActor *actor, u32
     switch (coordinate) {
     case MEF_POINT_ACTOR:
         x2_MMathRotateMatrixY(destination, destination, actor->rotation.y);
-        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                             "vmove.w $vf1w, $vf0w\n"
-                             "sqc2 $vf1, 48(%0)\n"
-                             :
-                             : "r"(destination), "r"(&actor->position)
-                             : "memory");
+        Vu0MMathSetTranslation(destination, &actor->position);
         return destination;
     case MEF_POINT_ACTOR_RAISED:
         x2_MMathRotateMatrixY(destination, destination, actor->rotation.y);
-        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                             "vmove.w $vf1w, $vf0w\n"
-                             "sqc2 $vf1, 48(%0)\n"
-                             :
-                             : "r"(destination), "r"(&actor->position)
-                             : "memory");
+        Vu0MMathSetTranslation(destination, &actor->position);
         (*destination)[3][1] = MEF_ACTOR_RAISED_HEIGHT;
         break;
     default:
         if (x2_sefActorMulLocalMatrix(actor, coordinate, destination, 1) == 0) {
             x2_MMathRotateMatrixY(destination, destination, actor->rotation.y);
-            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                                 "vmove.w $vf1w, $vf0w\n"
-                                 "sqc2 $vf1, 48(%0)\n"
-                                 :
-                                 : "r"(destination), "r"(&actor->position)
-                                 : "memory");
+            Vu0MMathSetTranslation(destination, &actor->position);
             x2_MOutputDebugStringWarn("MSeGetActorMatrix: Invalid point (%d)", coordinate);
         }
         break;
@@ -256,12 +202,7 @@ Vector4 *x2_MEfGetActorCoord(Vector4 *destination, struct XenoActor *actor, u32 
     Matrix4 actorMatrix;
 
     x2_MSeGetActorMatrix(&actorMatrix, actor, coordinate);
-    __asm__ __volatile__("lqc2 $vf1,48(%1)\n\t"
-                         "vmove.w $vf1w,$vf0w\n\t"
-                         "sqc2 $vf1,0(%0)\n\t"
-                         :
-                         : "r"(destination), "r"(actorMatrix)
-                         : "memory");
+    Vu0MMathCopyPoint(destination, actorMatrix[3]);
     return destination;
 }
 
@@ -276,39 +217,18 @@ Vector4 *x2_MEfMakeRandomVector(Vector4 *destination) {
 Vector4 *x2_MEfScatterXY(Vector4 *destination, Vector4 *target, Vector4 *source, float spread) {
     Vector4 angles;
     Matrix4 rotation;
-    Vector4 cosSin[2]; /* [0].x = cosine, [1].x = sine: the VU0 0xe8 and 0x20 microprogram results */
+    Vector4 cosSin[2]; /* [0].x = cosine, [1].x = sine */
     float randomAngle;
 
     x2_MMathCalcAngle(&angles, source, target);
     x2_MMathRotateMatrixYX(&rotation, 0, &angles);
-    __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "sqc2 $vf1, 48(%0)\n"
-                         :
-                         : "r"(&rotation), "r"(source)
-                         : "memory");
+    Vu0MMathSetTranslation(&rotation, source);
     randomAngle = x2_MMathMakeRandom2PI();
     spread *= x2_MMathMakeRandom();
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)\n" : : "r"(&angles) : "memory");
-    __asm__ __volatile__("mfc1 $8, %1\n"
-                         "qmtc2 $8, $vf4\n"
-                         "vcallms 0xe8\n"
-                         "qmfc2.i $8, $vf1\n"
-                         "mtc1 $8, %0\n"
-                         "nop\n"
-                         : "=f"(cosSin[0].x)
-                         : "f"(randomAngle)
-                         : "$8");
+    Vu0SetOrigin(&angles);
+    Vu0Cos(cosSin[0].x, randomAngle);
     angles.x = spread * cosSin[0].x;
-    __asm__ __volatile__("mfc1 $8, %1\n"
-                         "qmtc2 $8, $vf4\n"
-                         "vcallms 0x20\n"
-                         "qmfc2.i $8, $vf1\n"
-                         "mtc1 $8, %0\n"
-                         "nop\n"
-                         : "=f"(cosSin[1].x)
-                         : "f"(randomAngle)
-                         : "$8");
+    Vu0Sin(cosSin[1].x, randomAngle);
     angles.y = spread * cosSin[1].x;
     x2_MMathApplyMatrix(destination, &rotation, &angles);
     return destination;
@@ -324,26 +244,11 @@ int x2_MEfMake4Vertex(Vector4 *destination, const Vector4 *source, float halfSiz
 
     camera = &x2_MEfCamParams;
     rejected = 0;
-    __asm__ __volatile__("lq $8, 0(%4)\n"
-                         "lq $9, 16(%4)\n"
-                         "lq $10, 32(%4)\n"
-                         "lq $11, 48(%4)\n"
-                         "sq $8, %0\n"
-                         "sq $9, %1\n"
-                         "sq $10, %2\n"
-                         "sq $11, %3\n"
-                         : "=m"(basis[0][0]), "=m"(basis[1][0]), "=m"(basis[2][0]), "=m"(basis[3][0])
-                         : "r"(&camera->rotationMatrix)
-                         : "$8", "$9", "$10", "$11", "memory");
-    __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "sqc2 $vf1, %0\n"
-                         : "=m"(basis[3][0])
-                         : "r"(source)
-                         : "memory");
+    QuadwordCopyMatrix(basis, camera->rotationMatrix);
+    Vu0MMathSetTranslation(basis, source);
     vertex = destination;
     for (i = 0; i < 4; i++) {
-        __asm__ __volatile__("sqc2 $vf0, 0(%0)\n" : : "r"(&offset) : "memory");
+        Vu0SetOrigin(&offset);
         offset.x = (i & 2) ? -halfSize : halfSize;
         offset.y = (i & 1) ? -halfSize : halfSize;
         x2_MMathApplyMatrix(&offset, &basis, &offset);
@@ -360,7 +265,7 @@ int x2_MEfMake4Vertex2(Vector4 *destination, const Vector4 *source, float halfSi
     MEfPhaseBlock phaseCopy;
     Matrix4 basis;
     Vector4 offset;
-    Vector4 cosSin[2]; /* [0].x = cosine, [1].x = sine: the VU0 0xe8 and 0x20 microprogram results */
+    Vector4 cosSin[2]; /* [0].x = cosine, [1].x = sine */
     float cornerAngle;
     int rejected;
     int i;
@@ -371,38 +276,17 @@ int x2_MEfMake4Vertex2(Vector4 *destination, const Vector4 *source, float halfSi
     rejected = 0;
     phaseCopy = x2_MEfVertex2CornerTable.phases;
     QuadwordCopyMatrixT0(basis, camera->rotationMatrix);
-    __asm__ __volatile__("lqc2 $vf1, 0(%5)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "sqc2 $vf1, 48(%4)\n"
-                         : "=m"(basis[3][0]), "=m"(basis[3][1]), "=m"(basis[3][2]), "=m"(basis[3][3])
-                         : "r"(basis), "r"(source)
-                         : "memory");
+    Vu0MMathSetTranslation(basis, source);
     vertex = destination;
     viewMatrix = &camera->viewMatrix;
     /* The corners sit on the diagonal: their radius is the half side times sqrt(2). */
     halfSize *= MEF_SQRT2;
     for (i = 0; i <= 3; i++) {
         cornerAngle = angleBase + phaseCopy.cornerAngles[i];
-        __asm__ __volatile__("sqc2 $vf0, 0(%0)\n" : : "r"(&offset) : "memory");
-        __asm__ __volatile__("mfc1 $8, %1\n"
-                             "qmtc2 $8, $vf4\n"
-                             "vcallms 0xe8\n"
-                             "qmfc2.i $8, $vf1\n"
-                             "mtc1 $8, %0\n"
-                             "nop\n"
-                             : "=f"(cosSin[0].x)
-                             : "f"(cornerAngle)
-                             : "$8");
+        Vu0SetOrigin(&offset);
+        Vu0Cos(cosSin[0].x, cornerAngle);
         offset.x = halfSize * cosSin[0].x;
-        __asm__ __volatile__("mfc1 $8, %1\n"
-                             "qmtc2 $8, $vf4\n"
-                             "vcallms 0x20\n"
-                             "qmfc2.i $8, $vf1\n"
-                             "mtc1 $8, %0\n"
-                             "nop\n"
-                             : "=f"(cosSin[1].x)
-                             : "f"(cornerAngle)
-                             : "$8");
+        Vu0Sin(cosSin[1].x, cornerAngle);
         offset.y = halfSize * cosSin[1].x;
         x2_MMathApplyMatrix(&offset, &basis, &offset);
         if (x2_MMathRotTransPersClip(vertex, camera->camera, viewMatrix, &offset)) {
@@ -429,32 +313,22 @@ Matrix4 *x2_MEfMakeTranslationMatrix(Matrix4 *destination) {
 
     translation.words[0] = cornerWords[0];
     translation.words[1] = cornerWords[1];
-    __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "lqc2 $vf2, 32(%2)\n"
-                         "lqc2 $vf3, 16(%2)\n"
-                         "lqc2 $vf4, 0(%2)\n"
-                         "sqc2 $vf1, 48(%0)\n"
-                         "sqc2 $vf2, 32(%0)\n"
-                         "sqc2 $vf3, 16(%0)\n"
-                         "sqc2 $vf4, 0(%0)\n"
-                         :
-                         : "r"(destination), "r"(&translation), "r"(x2_MMathUnitMatrix)
-                         : "memory");
+    /* Rows 0 to 2 of the unit matrix and the translation, with w = 1, as row 3. */
+    Vu0CopyUnitMatrix(destination, x2_MMathUnitMatrix);
+    Vu0MMathSetTranslation(destination, &translation.vector);
     return destination;
 }
 
+/* Builds the matrix of the quaternion mefWaitQuaternion 0x14050 times, a delay; the result is not used. The original
+ * read the quaternion as the two doublewords after the corner words of MEfVertex2CornerTable, where it lies. */
 void x2_MEfWaitDraw(void) {
     Matrix4 scratch;
     DoublewordVector4 cornerVector;
-    const unsigned long long *followingCornerWords;
     int count;
 
-    followingCornerWords = x2_MEfVertex2CornerTable.corner + 2;
-    cornerVector.words[0] = followingCornerWords[0];
-    cornerVector.words[1] = followingCornerWords[1];
+    memcpy(&cornerVector, x2_mefWaitQuaternion, sizeof(cornerVector));
     for (count = 0x14050; count != 0; count--) {
-        x2_MMathQuatToMatrix_00272EC8(scratch, &cornerVector.vector);
+        x2_MMathQuatToMatrix_00272EC8((Vector4 *)scratch, &cornerVector.vector);
     }
 }
 
@@ -477,12 +351,8 @@ int x2_MEfCreateHermitePath(MEfStepObject *object) {
     record->step = 0;
     x2_MEfStartFromActor(record);
     memset(record->flags_history, 0, sizeof(record->flags_history));
-    memset(keyWalks, 0, MEF_KEY_WALK_BYTES);
-    __asm__ __volatile__("lq $8, 0(%4)\n"
-                         "sq $8, 0(%5)\n"
-                         : "=m"(keyWalks->x), "=m"(keyWalks->y), "=m"(keyWalks->z), "=m"(keyWalks->w)
-                         : "r"(&object->record.origin), "r"(keyWalks)
-                         : "$8", "memory");
+    memset(keyWalks, 0, sizeof(record->path[0]) * 2);
+    QuadwordCopy(keyWalks, &object->record.origin);
     QuadwordCopyT0(object->record.path[1], &object->record.origin);
     x2_MEfSampleHermitePath(record);
     x2_MGsGPInit(&object->record.packet, 0, 0);
@@ -493,9 +363,6 @@ int x2_MEfCreateHermitePath(MEfStepObject *object) {
 }
 
 void x2_MEfStartFromActor(MEfStepRecord *record) {
-    /* Corner offset tables, defined (const) at the end of this file. */
-    extern float x2_mefStepCornerRadiusTable[4];
-    extern float x2_mefStepCornerDepthTable[4];
     MEfPathCurve *curve;
     Matrix4 matrix;
     Vector4 corner;
@@ -506,21 +373,11 @@ void x2_MEfStartFromActor(MEfStepRecord *record) {
     int i;
 
     curve = &x2_mefPathCurve.curve;
-    x2_MSeGetActorMatrix(&matrix, record->actor, record->coordinate);
-    x2_MMathApplyMatrix(&corner, &matrix, &record->vector);
-    __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "sqc2 $vf1, 48(%0)\n"
-                         :
-                         : "r"(matrix), "r"(&corner)
-                         : "memory");
+    x2_MSeGetActorMatrix(&matrix, record->entry.owner, record->entry.ownerPart);
+    x2_MMathApplyMatrix(&corner, &matrix, &record->entry.offset);
+    Vu0MMathSetTranslation(matrix, &corner);
     QuadwordCopyMatrixT0(record->matrix, matrix);
-    __asm__ __volatile__("lqc2 $vf1, 48(%2)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "sqc2 $vf1, 0(%1)\n"
-                         : "=m"(record->origin)
-                         : "r"(&record->origin), "r"(matrix)
-                         : "memory");
+    Vu0MMathCopyPoint(&record->origin, matrix[3]);
     do {
         angle = x2_MMathMakeRandom2PI();
     } while (!(angle < 3.83972430229187f) && !(5.585053443908691f < angle));
@@ -532,26 +389,10 @@ void x2_MEfStartFromActor(MEfStepRecord *record) {
     randomScale = x2_MMathMakeRandom() + 0.05f;
     x2_MEfHermitePathInit(curve, MEF_CURVE_POINTS);
     for (i = 0; i < MEF_CURVE_POINTS; i++) {
-        __asm__ __volatile__("sqc2 $vf0, 0(%0)\n" : : "r"(&corner), "r"(&corner) : "memory");
-        __asm__ __volatile__("mfc1 $8, %1\n"
-                             "qmtc2 $8, $vf4\n"
-                             "vcallms 0xe8\n"
-                             "qmfc2.i $8, $vf1\n"
-                             "mtc1 $8, %0\n"
-                             "nop\n"
-                             : "=f"(lanes[0].x)
-                             : "f"(angle)
-                             : "$8");
+        Vu0SetOrigin(&corner);
+        Vu0Cos(lanes[0].x, angle);
         corner.x = lanes[0].x * x2_mefStepCornerRadiusTable[i] * randomScale;
-        __asm__ __volatile__("mfc1 $8, %1\n"
-                             "qmtc2 $8, $vf4\n"
-                             "vcallms 0x20\n"
-                             "qmfc2.i $8, $vf1\n"
-                             "mtc1 $8, %0\n"
-                             "nop\n"
-                             : "=f"(lanes[1].x)
-                             : "f"(angle)
-                             : "$8");
+        Vu0Sin(lanes[1].x, angle);
         corner.y = lanes[1].x * x2_mefStepCornerRadiusTable[i] * randomScale;
         corner.z = x2_mefStepCornerDepthTable[i];
         angle += angleStep;
@@ -573,7 +414,6 @@ void x2_MEfSampleHermitePath(MEfStepRecord *record) {
     float weight;
     float negWeight;
     int i;
-    Vector4 *recordCell;
     int segment;
     int segmentStep;
     int k;
@@ -583,36 +423,14 @@ void x2_MEfSampleHermitePath(MEfStepRecord *record) {
     weight = 0.0f;
     weightSpeed = 0.5f;
     angle = x2_MMathMakeRandom2PI();
-    __asm__ __volatile__("mfc1 $8, %1\n"
-                         "qmtc2 $8, $vf4\n"
-                         "vcallms 0x20\n"
-                         "qmfc2.i $8, $vf1\n"
-                         "mtc1 $8, %0\n"
-                         "nop\n"
-                         : "=f"(sineValue)
-                         : "f"(angle)
-                         : "$8");
+    Vu0Sin(sineValue, angle);
     lanes[0].x = sineValue;
-    __asm__ __volatile__("mfc1 $8, %1\n"
-                         "qmtc2 $8, $vf4\n"
-                         "vcallms 0xe8\n"
-                         "qmfc2.i $8, $vf1\n"
-                         "mtc1 $8, %0\n"
-                         "nop\n"
-                         : "=f"(cosineValue)
-                         : "f"(angle)
-                         : "$8");
+    Vu0Cos(cosineValue, angle);
     lanes[1].x = cosineValue;
     QuadwordCopyMatrixT0(matrix, record->matrix);
-    __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                         "vmove.w $vf1w, $vf0w\n"
-                         "sqc2 $vf1, 48(%0)\n"
-                         :
-                         : "r"(matrix), "r"(&x2_MMathUnitVector)
-                         : "memory");
+    Vu0MMathSetTranslation(matrix, &x2_MMathUnitVector);
 
     for (i = 0; i < 25; i++) {
-        recordCell = (Vector4 *)rec + i;
         segment = i / 8;
         segmentStep = i - segment * 8;
         if (segment == 3) {
@@ -621,46 +439,21 @@ void x2_MEfSampleHermitePath(MEfStepRecord *record) {
         }
         x2_MMathCalcHermiteKeyPrm(curve, segment);
         x2_MMathCalcHermiteKey(&hermitePoint, curve, segment, (float)segmentStep * 0.125f);
-        __asm__ __volatile__("sqc2 $vf0, 0(%4)\n"
-                             : "=m"(corner.x), "=m"(corner.y), "=m"(corner.z), "=m"(corner.w)
-                             : "r"(&corner)
-                             : "memory");
+        /* The two key walks: the curve point moved by +weight and -weight along the random direction, w from the
+         * curve point. */
+        Vu0SetOrigin(&corner);
         corner.x = cosineValue * weight;
         corner.y = sineValue * weight;
         x2_MMathApplyMatrix(&corner, &matrix, &corner);
-        __asm__ __volatile__("lqc2 $vf1, 0(%4)\n"
-                             "lqc2 $vf2, 0(%5)\n"
-                             "vadd.xyz $vf1xyz, $vf1xyz, $vf2xyz\n"
-                             "sqc2 $vf1, 0(%5)\n"
-                             : "=m"(corner.x), "=m"(corner.y), "=m"(corner.z), "=m"(corner.w)
-                             : "r"(&hermitePoint), "r"(&corner)
-                             : "memory");
-        __asm__ __volatile__("lq $8, 0(%3)\n"
-                             "sq $8, 0(%4)\n"
-                             : "=m"(recordCell[15].y), "=m"(recordCell[15].z), "=m"(recordCell[15].w)
-                             : "r"(&corner), "r"(&recordCell[15])
-                             : "$8", "memory");
-        __asm__ __volatile__("sqc2 $vf0, 0(%4)\n"
-                             : "=m"(corner.x), "=m"(corner.y), "=m"(corner.z), "=m"(corner.w)
-                             : "r"(&corner)
-                             : "memory");
+        Vu0AddVectorXYZ(&corner, &hermitePoint, &corner);
+        QuadwordCopy(&rec->path[0][i], &corner);
+        Vu0SetOrigin(&corner);
         negWeight = -weight;
         corner.x = cosineValue * negWeight;
         corner.y = sineValue * negWeight;
         x2_MMathApplyMatrix(&corner, &matrix, &corner);
-        __asm__ __volatile__("lqc2 $vf1, 0(%4)\n"
-                             "lqc2 $vf2, 0(%5)\n"
-                             "vadd.xyz $vf1xyz, $vf1xyz, $vf2xyz\n"
-                             "sqc2 $vf1, 0(%5)\n"
-                             : "=m"(corner.x), "=m"(corner.y), "=m"(corner.z), "=m"(corner.w)
-                             : "r"(&hermitePoint), "r"(&corner)
-                             : "memory");
-        __asm__ __volatile__("lq $8, 0(%4)\n"
-                             "sq $8, 0(%5)\n"
-                             : "=m"(recordCell[40].x), "=m"(recordCell[40].y), "=m"(recordCell[40].z),
-                               "=m"(recordCell[40].w)
-                             : "r"(&corner), "r"(&recordCell[40])
-                             : "$8", "memory");
+        Vu0AddVectorXYZ(&corner, &hermitePoint, &corner);
+        QuadwordCopy(&rec->path[1][i], &corner);
         if (i >= 11) {
             weightSpeed *= 0.85f;
             weight += weightSpeed;
@@ -696,32 +489,8 @@ void x2_MEfSetPhaseFlags(MEfStepObject *object) {
     }
 }
 
-/* Copies a vector through $8; the four lanes of the destination are the outputs. */
-#define QuadwordCopyT0Lanes(destination, source)                                                                       \
-    __asm__ __volatile__("lq $8, 0(%5)\n"                                                                              \
-                         "sq $8, 0(%4)\n"                                                                              \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination), "r"(source)                                                               \
-                         : "$8")
-
-/* Zeroes a vector from vf0; the four lanes of the destination are the outputs. */
-#define Vu0SetOriginLanes(destination)                                                                                 \
-    __asm__ __volatile__("sqc2 vf0, 0(%4)\n"                                                                           \
-                         : "=m"((destination)->x), "=m"((destination)->y), "=m"((destination)->z),                     \
-                           "=m"((destination)->w)                                                                      \
-                         : "r"(destination))
-
-/* Copies a point into the translation row of a matrix and sets its w to 1. */
-#define MEfSetTranslationRow(matrix, source)                                                                           \
-    __asm__ __volatile__("lqc2 vf1, 0(%5)\n"                                                                           \
-                         "vmove.w vf1, vf0\n"                                                                          \
-                         "sqc2 vf1, 48(%4)\n"                                                                          \
-                         : "=m"((matrix)[3][0]), "=m"((matrix)[3][1]), "=m"((matrix)[3][2]), "=m"((matrix)[3][3])      \
-                         : "r"(matrix), "r"(source))
-
 /*
- * Draws the stepped trail as GS triangle strips. Each visible step gives a pair of
+ * Draws the stepped trail as triangle strips. Each visible step gives a pair of
  * vertices: the strand's two edge vectors rotated by the step's angles, moved to the
  * step's point and projected; a clipped vertex restarts the strip (ADC on the next two).
  */
@@ -735,13 +504,10 @@ void x2_MEfDrawStepTrail(MEfStepObject *object) {
     MEfStepRecord *record;
     struct XglCamera *camera;
     Matrix4 *viewMatrix;
-    MEfGsQword *cursor;
-    MEfGsQword *stepQuads;
     int stripLength;
     int strand;
     int row;
     MGsPacket *packet;
-    MEfGsQword *header;
     int cullLeft;
     int step;
     int sample;
@@ -751,22 +517,14 @@ void x2_MEfDrawStepTrail(MEfStepObject *object) {
     camera = x2_MEfCamParams.camera;
     viewMatrix = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    cursor = header + 1;
-    SetRegister(cursor, MEF_GS_TEST_1, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(packet, 3);
+    MEfEmitTrailSetup();
     record = &object->record;
 
     /* The head of the trail: one strip per strand, fading with the step. */
     for (strand = 0; strand < 4; strand++) {
         stripLength = 0;
         cullLeft = 0;
-        cursor = OpenTag(&record->packet, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+        MEfEmitStripOpen();
         for (step = 0; step < 12; step++) {
             if ((short)record->flags_history[step] == 0) {
                 continue;
@@ -780,18 +538,18 @@ void x2_MEfDrawStepTrail(MEfStepObject *object) {
             colour[1].rgba[2] -= fade * 8;
             if ((record->flags_history[step] & (MEF_PHASE_START | MEF_PHASE_END)) != 0) {
                 colour[0].rgba[3] = colour[1].rgba[3] = 0;
-                Vu0SetOriginLanes(&edge[0]);
-                Vu0SetOriginLanes(&edge[1]);
+                Vu0SetOrigin(&edge[0]);
+                Vu0SetOrigin(&edge[1]);
             } else if (step == 11) {
                 colour[0].rgba[3] = colour[1].rgba[3] = 0;
-                QuadwordCopyT0Lanes(&edge[0], &x2_mefStepEndInnerEdgeVectors[strand]);
-                QuadwordCopyT0Lanes(&edge[1], &x2_mefStepEndOuterEdgeVectors[strand]);
+                QuadwordCopy(&edge[0], &x2_mefStepEndInnerEdgeVectors[strand]);
+                QuadwordCopy(&edge[1], &x2_mefStepEndOuterEdgeVectors[strand]);
             } else {
-                QuadwordCopyT0Lanes(&edge[0], &x2_mefStepBodyInnerEdgeVectors[strand]);
-                QuadwordCopyT0Lanes(&edge[1], &x2_mefStepBodyOuterEdgeVectors[strand]);
+                QuadwordCopy(&edge[0], &x2_mefStepBodyInnerEdgeVectors[strand]);
+                QuadwordCopy(&edge[1], &x2_mefStepBodyOuterEdgeVectors[strand]);
             }
             x2_MMathRotateMatrixYXZ(&matrix, 0, &record->path[2][step]);
-            MEfSetTranslationRow(matrix, &record->path[0][step]);
+            Vu0MMathSetTranslation(matrix, &record->path[0][step]);
             x2_MMathApplyMatrix(&corner, &matrix, &edge[0]);
             if (x2_MMathRotTransPersClip(&top.vector, camera, viewMatrix, &corner) != 0) {
                 cullLeft = 2;
@@ -806,19 +564,16 @@ void x2_MEfDrawStepTrail(MEfStepObject *object) {
                 cullLeft--;
                 bottom.words[3] = MEF_GS_XYZ_ADC;
             }
-            cursor[stripLength * 4 + 0].whole = colour[0].whole;
-            cursor[stripLength * 4 + 1].whole = top.whole;
-            cursor[stripLength * 4 + 2].whole = colour[1].whole;
-            cursor[stripLength * 4 + 3].whole = bottom.whole;
+            MEfEmitStripPair(&colour[0], &top, &colour[1], &bottom);
             stripLength++;
         }
-        CloseTag(&record->packet, stripLength);
+        MEfEmitStripClose(stripLength);
     }
 
     /* The tail: both rows of the path, with four samples between the points of steps 22 and 23. */
     for (row = 0; row < 2; row++) {
         for (strand = 0; strand < 4; strand++) {
-            cursor = OpenTag(&record->packet, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+            MEfEmitStripOpen();
             cullLeft = 0;
             stripLength = 0;
             for (step = 10; step < 25; step++) {
@@ -830,21 +585,19 @@ void x2_MEfDrawStepTrail(MEfStepObject *object) {
                 colour[1].rgba[1] -= step - 10;
                 if ((record->flags_history[step] & (MEF_PHASE_START | MEF_PHASE_END)) != 0) {
                     colour[0].rgba[3] = colour[1].rgba[3] = 0;
-                    Vu0SetOriginLanes(&edge[0]);
-                    Vu0SetOriginLanes(&edge[1]);
+                    Vu0SetOrigin(&edge[0]);
+                    Vu0SetOrigin(&edge[1]);
                 } else if (step == 10) {
                     colour[0].rgba[3] = colour[1].rgba[3] = 0;
                 } else {
-                    QuadwordCopyT0Lanes(&edge[0], &x2_mefStepEndInnerEdgeVectors[strand]);
-                    QuadwordCopyT0Lanes(&edge[1], &x2_mefStepEndOuterEdgeVectors[strand]);
+                    QuadwordCopy(&edge[0], &x2_mefStepEndInnerEdgeVectors[strand]);
+                    QuadwordCopy(&edge[1], &x2_mefStepEndOuterEdgeVectors[strand]);
                 }
                 x2_MMathRotateMatrixYXZ(&matrix, 0, &record->path[2 + row][step]);
-                /* The samples of one step are written from its first pair while the cursor advances. */
-                stepQuads = cursor;
                 for (sample = 0; sample < 4 && (sample == 0 || (step == 22 || step == 23)); sample++) {
                     x2_MMathVectorInterpolation(&corner, &record->path[row][step], &record->path[row][step + 1],
                                              (float)sample * 0.25f);
-                    MEfSetTranslationRow(matrix, &corner);
+                    Vu0MMathSetTranslation(matrix, &corner);
                     x2_MMathApplyMatrix(&corner, &matrix, &edge[0]);
                     if (x2_MMathRotTransPersClip(&top.vector, camera, viewMatrix, &corner) != 0) {
                         cullLeft = 2;
@@ -859,15 +612,11 @@ void x2_MEfDrawStepTrail(MEfStepObject *object) {
                         cullLeft--;
                         bottom.words[3] = MEF_GS_XYZ_ADC;
                     }
-                    stepQuads[sample * 4 + 0].whole = colour[0].whole;
-                    stepQuads[sample * 4 + 1].whole = top.whole;
-                    stepQuads[sample * 4 + 2].whole = colour[1].whole;
-                    stepQuads[sample * 4 + 3].whole = bottom.whole;
-                    cursor += 4;
+                    MEfEmitStripPair(&colour[0], &top, &colour[1], &bottom);
                     stripLength++;
                 }
             }
-            CloseTag(&record->packet, stripLength);
+            MEfEmitStripClose(stripLength);
         }
     }
     x2_MGsGPTerm(&record->packet);
@@ -897,21 +646,26 @@ void x2_MEfAdvanceStep(MEfStepObject *object) {
     }
 }
 
-/* The path step object: the same callback slots as MEfStepObject, with the path record at +0x20. */
+/* The path step object: the same head as MEfStepObject, with the path block. */
 typedef struct MEfPathObject {
-    unsigned char unmodeled_00[0x08];
-    void (*flags_callback)();
-    unsigned char unmodeled_0c[0x04];
-    void (*draw_callback)();
-    void (*advance_callback)();
-    unsigned char unmodeled_18[0x20 - 0x18];
-    MEfPathRecord record; /* +0x20 */
+    unsigned short flags; /* MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    unsigned int imageMapper;     /* MSeObj.imageMapper */
+    void (*flags_callback)();     /* MSeObj.modeProc[0] */
+    void (*modeProc1)();          /* MSeObj.modeProc[1], not set by this effect */
+    void (*draw_callback)();      /* MSeObj.modeProc[2] */
+    void (*advance_callback)();   /* MSeObj.modeProc[3] */
+    unsigned char unmodeled_18[8];
+    MEfPathRecord record; /* MSeObj.entry */
 } MEfPathObject;
 
-struct MEfShortStepObject;
-void x2_MEfSetPathPhaseFlags(MEfStepObject *object);
+_Static_assert(offsetof(MEfPathObject, flags_callback) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(MEfPathObject, record) == offsetof(MSeObj, entry), "the block starts at MSeObj.entry");
+_Static_assert(sizeof(MEfPathObject) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
+
+void x2_MEfSetPathPhaseFlags(MEfPathObject *object);
 void x2_MEfDrawPathStepTrail(MEfPathObject *object);
-void x2_MEfAdvanceStepShort(struct MEfShortStepObject *record);
+void x2_MEfAdvanceStepShort(MEfPathObject *object);
 
 /*
  * Creator of the path step: clears the step and the history, takes the actor
@@ -928,11 +682,7 @@ int x2_MEfCreatePathStep(MEfPathObject *object) {
     x2_MEfStartPathFromActor(record);
     memset(record->history, 0, sizeof(record->history));
     memset(trackRows, 0, sizeof(record->track[0]) * 2);
-    __asm__ __volatile__("lq $8, 0(%4)\n"
-                         "sq $8, 0(%5)\n"
-                         : "=m"(trackRows->x), "=m"(trackRows->y), "=m"(trackRows->z), "=m"(trackRows->w)
-                         : "r"(&object->record.origin), "r"(trackRows)
-                         : "$8", "memory");
+    QuadwordCopy(trackRows, &object->record.origin);
     QuadwordCopyT0(object->record.track[1], &object->record.origin);
     x2_MEfSamplePathTrack(record);
     x2_MGsGPInit(&record->packet, 0, 0);
@@ -945,9 +695,6 @@ int x2_MEfCreatePathStep(MEfPathObject *object) {
 /* Path step set-up: samples the actor's matrix, moves the offset point into it, and fills the four curve points on a
  * circle around that point. */
 void x2_MEfStartPathFromActor(MEfPathRecord *record) {
-    /* Ring offset tables, defined (const) at the end of this file. */
-    extern float x2_mefPathCornerRadiusTable[4];
-    extern float x2_mefPathCornerDepthTable[4];
     unsigned short randomBits;
     int i;
     Matrix4 matrix;
@@ -962,21 +709,11 @@ void x2_MEfStartPathFromActor(MEfPathRecord *record) {
     Vector4 *out;
     MEfPathCurve *curve = &x2_mefPathCurve.curve;
 
-    x2_MSeGetActorMatrix(&matrix, record->actor, record->coordinate);
-    x2_MMathApplyMatrix(&point, &matrix, &record->offset);
-    __asm__("lqc2 $vf1,0(%1)\n\t"
-            "vmove.w $vf1w,$vf0w\n\t"
-            "sqc2 $vf1,%0"
-            : "=m"(matrix[3])
-            : "r"(&point)
-            : "memory");
+    x2_MSeGetActorMatrix(&matrix, record->entry.owner, record->entry.ownerPart);
+    x2_MMathApplyMatrix(&point, &matrix, &record->entry.offset);
+    Vu0MMathSetTranslation(matrix, &point);
     QuadwordCopyMatrixT0(record->matrix, matrix);
-    __asm__("lqc2 $vf1,%3\n\t"
-            "vmove.w $vf1w,$vf0w\n\t"
-            "sqc2 $vf1,0(%2)"
-            : "=m"(record->origin), "=m"(record->origin.w)
-            : "r"(&record->origin), "m"(matrix[3][0])
-            : "memory");
+    Vu0MMathCopyPoint(&record->origin, matrix[3]);
     angle = x2_MMathMakeRandom2PI();
     angleStep = 0.10471976f;
     record->angle = angle;
@@ -988,13 +725,10 @@ void x2_MEfStartPathFromActor(MEfPathRecord *record) {
     x2_MEfHermitePathInit(curve, MEF_CURVE_POINTS);
     for (i = 0; i < MEF_CURVE_POINTS; i++) {
         out = &curve->points[i];
-        __asm__ __volatile__("sqc2 vf0, 0(%4)\n"
-                             : "=m"(point), "=m"(point.w), "=m"(*out), "=m"(out->w)
-                             : "r"(&point)
-                             : "memory");
-        MEfPathCos(cosine.x, angle);
+        Vu0SetOrigin(&point);
+        Vu0Cos(cosine.x, angle);
         point.x = cosine.x * x2_mefPathCornerRadiusTable[i] * scale;
-        MEfPathSin(sine.x, angle);
+        Vu0Sin(sine.x, angle);
         point.y = sine.x * x2_mefPathCornerRadiusTable[i] * scale;
         point.z = x2_mefPathCornerDepthTable[i];
         x2_MMathApplyMatrix(out, &matrix, &point);
@@ -1035,14 +769,7 @@ void x2_MEfSamplePathTrack(MEfPathRecord *record) {
     Vu0Cos(cosineValue, angle);
     cosine.x = cosineValue;
     QuadwordCopyMatrixT0(matrix, rec->matrix);
-    __asm__ __volatile__("lui $2,%%hi(MMathUnitVector)\n\t"
-                         "addiu $2,$2,%%lo(MMathUnitVector)\n\t"
-                         "lqc2 $vf1,0($2)\n\t"
-                         "vmove.w $vf1w,$vf0w\n\t"
-                         "sqc2 $vf1,%0"
-                         : "=m"(matrix[3])
-                         :
-                         : "$2", "memory");
+    Vu0MMathSetTranslation(matrix, &x2_MMathUnitVector);
     sixth = 1.0f / 6.0f;
     damp = 0.85f;
     for (i = 0, perSegment = 6; i < 19; i++) {
@@ -1054,36 +781,18 @@ void x2_MEfSamplePathTrack(MEfPathRecord *record) {
         }
         x2_MMathCalcHermiteKeyPrm(curve, segment);
         x2_MMathCalcHermiteKey(&point, curve, segment, (float)sampleInSegment * sixth);
-        __asm__ __volatile__("sqc2 $vf0,0(%4)"
-                             : "=m"(entry.x), "=m"(entry.y), "=m"(entry.z), "=m"(entry.w)
-                             : "r"(&entry)
-                             : "memory");
+        Vu0SetOrigin(&entry);
         entry.x = cosineValue * distance;
         entry.y = sineValue * distance;
         x2_MMathApplyMatrix(&entry, &matrix, &entry);
-        __asm__ __volatile__("lqc2 $vf1,0(%4)\n\t"
-                             "lqc2 $vf2,0(%5)\n\t"
-                             "vadd.xyz $vf1xyz,$vf1xyz,$vf2xyz\n\t"
-                             "sqc2 $vf1,0(%5)"
-                             : "=m"(entry.x), "=m"(entry.y), "=m"(entry.z), "=m"(entry.w)
-                             : "r"(&point), "r"(&entry)
-                             : "memory");
-        QuadwordCopyT0Dst(&rec->track[0][i], &entry);
-        __asm__ __volatile__("sqc2 $vf0,0(%4)"
-                             : "=m"(entry.x), "=m"(entry.y), "=m"(entry.z), "=m"(entry.w)
-                             : "r"(&entry)
-                             : "memory");
+        Vu0AddVectorXYZ(&entry, &point, &entry);
+        QuadwordCopy(&rec->track[0][i], &entry);
+        Vu0SetOrigin(&entry);
         entry.x = cosineValue * -distance;
         entry.y = sineValue * -distance;
         x2_MMathApplyMatrix(&entry, &matrix, &entry);
-        __asm__ __volatile__("lqc2 $vf1,0(%4)\n\t"
-                             "lqc2 $vf2,0(%5)\n\t"
-                             "vadd.xyz $vf1xyz,$vf1xyz,$vf2xyz\n\t"
-                             "sqc2 $vf1,0(%5)"
-                             : "=m"(entry.x), "=m"(entry.y), "=m"(entry.z), "=m"(entry.w)
-                             : "r"(&point), "r"(&entry)
-                             : "memory");
-        QuadwordCopyT0Dst(&rec->track[1][i], &entry);
+        Vu0AddVectorXYZ(&entry, &point, &entry);
+        QuadwordCopy(&rec->track[1][i], &entry);
         if (i >= 9) {
             spacing = spacing * damp;
             distance = distance + spacing;
@@ -1092,28 +801,28 @@ void x2_MEfSamplePathTrack(MEfPathRecord *record) {
     for (row = 0; row < 2; row++) {
         for (i = 0; i < 18; i++) {
             x2_MMathCalcAngle(&rec->track[row + 2][i], &rec->track[row][i], &rec->track[row][i + 1]);
-            /* the z lane as a float array element: a .z member store schedules differently */
-            ((float *)&rec->track[row + 2][i])[2] = rec->angle;
+            rec->track[row + 2][i].z = rec->angle;
         }
         QuadwordCopyT0(&rec->track[row + 2][18], &rec->track[row + 2][17]);
     }
 }
 
-void x2_MEfSetPathPhaseFlags(MEfStepObject *object) {
-    MEfStepRecord *record;
+/* MEfSetPhaseFlags for the path step: the same sweep over its history[0]. */
+void x2_MEfSetPathPhaseFlags(MEfPathObject *object) {
+    MEfPathRecord *record;
     short step;
 
     record = &object->record;
     if (x2_ov01EffectPauseGet() == 0) {
         step = record->step;
-        record->flags_history[0] = 0U;
+        record->history[0] = 0U;
         if (step < MEF_PHASE_STEPS) {
-            record->flags_history[0] = MEF_PHASE_ACTIVE;
+            record->history[0] = MEF_PHASE_ACTIVE;
             if (step == 0) {
-                record->flags_history[0] = MEF_PHASE_START | MEF_PHASE_ACTIVE;
+                record->history[0] = MEF_PHASE_START | MEF_PHASE_ACTIVE;
             }
             if (step == MEF_PHASE_STEPS - 1) {
-                record->flags_history[0] |= MEF_PHASE_END;
+                record->history[0] |= MEF_PHASE_END;
             }
         }
     }
@@ -1138,13 +847,10 @@ void x2_MEfDrawPathStepTrail(MEfPathObject *object) {
     MEfPathRecord *record;
     struct XglCamera *camera;
     Matrix4 *viewMatrix;
-    MEfGsQword *cursor;
-    MEfGsQword *stepQuads;
     int stripLength;
     int strand;
     int row;
     MGsPacket *packet;
-    MEfGsQword *header;
     int cullLeft;
     int step;
     int sample;
@@ -1154,22 +860,14 @@ void x2_MEfDrawPathStepTrail(MEfPathObject *object) {
     camera = x2_MEfCamParams.camera;
     viewMatrix = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    cursor = header + 1;
-    SetRegister(cursor, MEF_GS_TEST_1, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(packet, 3);
+    MEfEmitTrailSetup();
     record = &object->record;
 
     /* The head of the trail: one strip per strand, fading with the step. */
     for (strand = 0; strand < 4; strand++) {
         stripLength = 0;
         cullLeft = 0;
-        cursor = OpenTag(&record->packet, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+        MEfEmitStripOpen();
         for (step = 0; step < 10; step++) {
             if ((short)record->history[step] == 0) {
                 continue;
@@ -1183,18 +881,18 @@ void x2_MEfDrawPathStepTrail(MEfPathObject *object) {
             colour[1].rgba[2] -= fade * 8;
             if ((record->history[step] & (MEF_PHASE_START | MEF_PHASE_END)) != 0) {
                 colour[0].rgba[3] = colour[1].rgba[3] = 0;
-                Vu0SetOriginLanes(&edge[0]);
-                Vu0SetOriginLanes(&edge[1]);
+                Vu0SetOrigin(&edge[0]);
+                Vu0SetOrigin(&edge[1]);
             } else if (step == 9) {
                 colour[0].rgba[3] = colour[1].rgba[3] = 0;
-                QuadwordCopyT0Lanes(&edge[0], &x2_mefPathEndInnerEdgeVectors[strand]);
-                QuadwordCopyT0Lanes(&edge[1], &x2_mefPathEndOuterEdgeVectors[strand]);
+                QuadwordCopy(&edge[0], &x2_mefPathEndInnerEdgeVectors[strand]);
+                QuadwordCopy(&edge[1], &x2_mefPathEndOuterEdgeVectors[strand]);
             } else {
-                QuadwordCopyT0Lanes(&edge[0], &x2_mefPathBodyInnerEdgeVectors[strand]);
-                QuadwordCopyT0Lanes(&edge[1], &x2_mefPathBodyOuterEdgeVectors[strand]);
+                QuadwordCopy(&edge[0], &x2_mefPathBodyInnerEdgeVectors[strand]);
+                QuadwordCopy(&edge[1], &x2_mefPathBodyOuterEdgeVectors[strand]);
             }
             x2_MMathRotateMatrixYXZ(&matrix, 0, &record->track[2][step]);
-            MEfSetTranslationRow(matrix, &record->track[0][step]);
+            Vu0MMathSetTranslation(matrix, &record->track[0][step]);
             x2_MMathApplyMatrix(&corner, &matrix, &edge[0]);
             if (x2_MMathRotTransPersClip(&top.vector, camera, viewMatrix, &corner) != 0) {
                 cullLeft = 2;
@@ -1209,19 +907,16 @@ void x2_MEfDrawPathStepTrail(MEfPathObject *object) {
                 cullLeft--;
                 bottom.words[3] = MEF_GS_XYZ_ADC;
             }
-            cursor[stripLength * 4 + 0].whole = colour[0].whole;
-            cursor[stripLength * 4 + 1].whole = top.whole;
-            cursor[stripLength * 4 + 2].whole = colour[1].whole;
-            cursor[stripLength * 4 + 3].whole = bottom.whole;
+            MEfEmitStripPair(&colour[0], &top, &colour[1], &bottom);
             stripLength++;
         }
-        CloseTag(&record->packet, stripLength);
+        MEfEmitStripClose(stripLength);
     }
 
     /* The tail: both rows of the path, with four samples between the points of steps 16 and 17. */
     for (row = 0; row < 2; row++) {
         for (strand = 0; strand < 4; strand++) {
-            cursor = OpenTag(&record->packet, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+            MEfEmitStripOpen();
             cullLeft = 0;
             stripLength = 0;
             for (step = 8; step < 19; step++) {
@@ -1233,21 +928,19 @@ void x2_MEfDrawPathStepTrail(MEfPathObject *object) {
                 colour[1].rgba[1] -= step - 8;
                 if ((record->history[step] & (MEF_PHASE_START | MEF_PHASE_END)) != 0) {
                     colour[0].rgba[3] = colour[1].rgba[3] = 0;
-                    Vu0SetOriginLanes(&edge[0]);
-                    Vu0SetOriginLanes(&edge[1]);
+                    Vu0SetOrigin(&edge[0]);
+                    Vu0SetOrigin(&edge[1]);
                 } else if (step == 8) {
                     colour[0].rgba[3] = colour[1].rgba[3] = 0;
                 } else {
-                    QuadwordCopyT0Lanes(&edge[0], &x2_mefPathEndInnerEdgeVectors[strand]);
-                    QuadwordCopyT0Lanes(&edge[1], &x2_mefPathEndOuterEdgeVectors[strand]);
+                    QuadwordCopy(&edge[0], &x2_mefPathEndInnerEdgeVectors[strand]);
+                    QuadwordCopy(&edge[1], &x2_mefPathEndOuterEdgeVectors[strand]);
                 }
                 x2_MMathRotateMatrixYXZ(&matrix, 0, &record->track[2 + row][step]);
-                /* The samples of one step are written from its first pair while the cursor advances. */
-                stepQuads = cursor;
                 for (sample = 0; sample < 4 && (sample == 0 || (step == 16 || step == 17)); sample++) {
                     x2_MMathVectorInterpolation(&corner, &record->track[row][step], &record->track[row][step + 1],
                                              (float)sample * 0.25f);
-                    MEfSetTranslationRow(matrix, &corner);
+                    Vu0MMathSetTranslation(matrix, &corner);
                     x2_MMathApplyMatrix(&corner, &matrix, &edge[0]);
                     if (x2_MMathRotTransPersClip(&top.vector, camera, viewMatrix, &corner) != 0) {
                         cullLeft = 2;
@@ -1262,51 +955,27 @@ void x2_MEfDrawPathStepTrail(MEfPathObject *object) {
                         cullLeft--;
                         bottom.words[3] = MEF_GS_XYZ_ADC;
                     }
-                    stepQuads[sample * 4 + 0].whole = colour[0].whole;
-                    stepQuads[sample * 4 + 1].whole = top.whole;
-                    stepQuads[sample * 4 + 2].whole = colour[1].whole;
-                    stepQuads[sample * 4 + 3].whole = bottom.whole;
-                    cursor += 4;
+                    MEfEmitStripPair(&colour[0], &top, &colour[1], &bottom);
                     stripLength++;
                 }
             }
-            CloseTag(&record->packet, stripLength);
+            MEfEmitStripClose(stripLength);
         }
     }
     x2_MGsGPTerm(&record->packet);
 }
 
 /*
- * The block at +0x20 of the record MEfAdvanceStepShort updates; its step counter sits
- * at +0x54 of the block (+0x74 of the record).
- */
-typedef struct MEfShortStepBlock {
-    unsigned char unmodeled_00[0x54];
-    unsigned short step; /* +0x54 */
-    unsigned char unmodeled_56[0xb4 - 0x56];
-} MEfShortStepBlock;
-
-/*
- * The record MEfAdvanceStepShort updates: a 19-entry history at +0xd4 that the
- * function shifts one entry toward its end.
- */
-typedef struct MEfShortStepObject {
-    unsigned char unmodeled_00[0x20];
-    MEfShortStepBlock block;    /* +0x20 */
-    unsigned short history[19]; /* +0xd4 */
-} MEfShortStepObject;
-
-/*
- * Returns unless ov01EffectPauseGet reports 0. Otherwise shifts history[0..17] up
- * by one entry, advances the step counter, and calls MSeObjRequestFree once the
+ * The advance callback of the path step. Returns unless ov01EffectPauseGet reports 0. Otherwise shifts
+ * history[0..17] up by one entry, advances the step counter, and calls MSeObjRequestFree once the
  * incremented step reaches 0x31.
  */
-void x2_MEfAdvanceStepShort(MEfShortStepObject *record) {
+void x2_MEfAdvanceStepShort(MEfPathObject *object) {
     int shiftIndex;
     short next_step;
-    MEfShortStepBlock *block;
+    MEfPathRecord *record;
 
-    block = &record->block;
+    record = &object->record;
     if (x2_ov01EffectPauseGet() != 0) {
         return;
     }
@@ -1315,10 +984,10 @@ void x2_MEfAdvanceStepShort(MEfShortStepObject *record) {
         record->history[shiftIndex] = record->history[shiftIndex - 1];
         shiftIndex -= 1;
     } while (shiftIndex > 0);
-    next_step = (short)(block->step + 1);
-    block->step = (unsigned short)(block->step + 1);
+    next_step = (short)((unsigned short)record->step + 1);
+    record->step = (short)((unsigned short)record->step + 1);
     if (next_step >= 0x31) {
-        x2_MSeObjRequestFree(record);
+        x2_MSeObjRequestFree(object);
     }
 }
 

@@ -66,8 +66,8 @@ void *x2_batUnitRecordGet(int index) {
         record = index - BAT_DAT_ENEMY_FIRST;
         word = BAT_DAT_ENEMY_UNITS;
     }
-    word = *(int *)((unsigned char *)&batDat + word);
-    table = (unsigned char *)&batDat + word;
+    word = *(int *)(batDat.bytes + word);
+    table = batDat.bytes + word;
     return table + record * BAT_DAT_UNIT_SIZE;
 }
 
@@ -90,31 +90,35 @@ char *x2_batUnitNameGet(int index) {
         record = index - BAT_DAT_ENEMY_FIRST;
         word = BAT_DAT_ENEMY_UNITS;
     }
-    word = *(int *)((unsigned char *)&batDat + word);
-    table = (unsigned char *)&batDat + word;
+    word = *(int *)(batDat.bytes + word);
+    table = batDat.bytes + word;
     return (char *)table + *(short *)(table + record * BAT_DAT_UNIT_SIZE);
 }
 
 /*
- * The tables of bat.dat: dataBatDatLoad (data_file_load.c) reads the file to batDat (0x0061D040). Its header holds,
- * from +0x10, 17 words, each the offset of one table from the start of the file; a getter takes the address of its
- * word, subtracts the word's offset in the header and adds the word. With one header struct, (unsigned char *)&batDat +
- * batDat.offsets[n], the getters are two instructions shorter, so each keeps the address of its own word.
+ * The tables of bat.dat: dataBatDatLoad (data_file_load.c) reads the file to batDat. Its header holds, from +0x10,
+ * 17 words, each the offset of one table from the start of the file; a getter takes the address of its word,
+ * subtracts the word's offset in the header and adds the word. The names below are the header words.
  */
-extern int tecTableOffset;
-extern int effectIdListTableOffset;
-extern int slotPairTableOffset;
-extern int battleLookupTableOffset;
-extern int statusTableOffset;
-extern int itemTableOffset;
-extern int hitActionTableOffset;
-extern int batSecretKeyTableOffset;
-extern int batKeyItemTableOffset;
-extern int pairLinkTableOffset;
-extern int calcLevelTableOffset;
-extern int tgtIdTableOffset;
-extern int growthTableOffset;
-extern int stringTableOffset;
+BatDat batDat;
+
+#define tecTableOffset (batDat.header.tableOffset[0])
+#define tableKeyRowsOffset (batDat.header.tableOffset[1])
+#define effectIdListTableOffset (batDat.header.tableOffset[2])
+#define slotPairTableOffset (batDat.header.tableOffset[3])
+#define battleLookupTableOffset (batDat.header.tableOffset[4])
+#define statusTableOffset (batDat.header.tableOffset[5])
+#define itemTableOffset (batDat.header.tableOffset[6])
+#define hitActionTableOffset (batDat.header.tableOffset[7])
+#define batSecretKeyTableOffset (batDat.header.tableOffset[8])
+#define batKeyItemTableOffset (batDat.header.tableOffset[9])
+#define pairLinkTableOffset (batDat.header.tableOffset[10])
+#define calcLevelTableOffset (batDat.header.tableOffset[11])
+#define tgtIdTableOffset (batDat.header.tableOffset[12])
+#define tableKeyRecordsOffset (batDat.header.tableOffset[13])
+#define unitExpTableOffset (batDat.header.tableOffset[14])
+#define growthTableOffset (batDat.header.tableOffset[15])
+#define stringTableOffset (batDat.header.tableOffset[16])
 
 /* Technique records (0x20 bytes); index 0 and below give 0. */
 TecRecord *x2_tecRecordGet(int index) {
@@ -128,7 +132,6 @@ TecRecord *x2_tecRecordGet(int index) {
 }
 
 /* tableKeyRowsOffset: the table of 20-byte key rows; entry numbers start at 1. */
-extern int tableKeyRowsOffset;
 
 /* Row of the table for a key: the key is halfword +0x62 of the unit sub record, and
  * the callers read halfword entries of the returned row (tableKeyEntryGet in choice_menu.c). */
@@ -272,7 +275,6 @@ SpecialAttackRecord *x2_attackTargetRecordGet(int index) {
 }
 
 /* Self-relative table at tableKeyRecordsOffset: 16-byte entries, valid for index 16..143. */
-extern int tableKeyRecordsOffset;
 
 struct EnemyRewardRecord *x2_enemyRewardRecordGet(int key) {
     u32 offset = key - 16;
@@ -288,7 +290,6 @@ struct EnemyRewardRecord *x2_enemyRewardRecordGet(int key) {
 }
 
 /* Base of the self-relative table at unitExpTableOffset. */
-extern int unitExpTableOffset;
 
 UnitExpEntry *x2_dataExpTblGet(void) {
     return (UnitExpEntry *)((u8 *)&unitExpTableOffset - 72 + unitExpTableOffset);
@@ -440,13 +441,11 @@ char *x2_tgtIdTextGet(int index, int field) {
 
 /* The string table: record 1 of the table at stringTableOffset is its offset list; each offset counts from the list. */
 char *x2_tableStringGet(int index, int mode) {
-    int base;
+    char *base;
 
-    /* The list address is added as an int: with char * arithmetic (base + offset, &base[offset],
-     * offsets[index - 1]) the original keeps base in another register. */
-    base = (int)x2_stringOffsetsGet(1);
+    base = (char *)x2_stringOffsetsGet(1);
     if (mode == 1) {
-        return (char *)(base + *(short *)(((index - 1) << 1) + base));
+        return base + *(short *)(base + ((index - 1) << 1));
     }
     return 0;
 }

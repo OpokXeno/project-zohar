@@ -33,6 +33,8 @@ void x2_xglFontPrintDirect(const char *text);
 int x2_xglFontGetSPcodeSize(int code, const unsigned char *text);
 unsigned short x2_xglFontGetFlags(void);
 void x2_xglFontSetFlags(int flags);
+/* PORT: the debug text of the font, which the retail build masks off, for the program's debug option. */
+void x2_xglFontDebugPrintEnable(int enable);
 void x2_xglFontDebugPrintf(int x, int y, const char *format, ...);
 /* Copies one text unit (an inline command, a control code with its arguments, or a
  * one- or two-byte character) to word, or to the word buffer when word is 0; returns

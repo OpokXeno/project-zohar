@@ -1,0 +1,911 @@
+/* The game's detectors, see x2_detectors.h. */
+#include "x2_detectors.h"
+
+#include "x2_boot.h"
+#include "x2_debug_actions.h"
+#include "x2_debug_content.h"
+#include "x2_script_debug.h"
+#include "main/game_data.h"
+#include "main/pad.h"
+#include "main/sef.h"
+#include "main/test_128.h"
+#include "main/xenoActor.h"
+#include "main/xgl_camera.h"
+#include "main/xgl_cd.h"
+#include "main/xgl_flags.h"
+#include "main/xgl_studio.h"
+#include "main/ytachi_test.h"
+#include "ov01/sb_vm.h"
+#include "x2_script_hooks.h"
+#include "x2_sound.h"
+
+#include "zohar/za.h"
+#include "zohar/zdbg_content.h"
+#include "zohar/zdbg_problems.h"
+#include "zohar/zlog.h"
+#include "zohar/zrt.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+/* main/xenoActor.c, main/sef.c */
+extern XenoActor **x2_XenoActorActiveTable;
+extern int x2_XenoActorPoolCount;
+extern SefEffectRecord *x2_sefEffectRecords;
+extern int x2_sefEffectRecordCount;
+/* The model library's queues (main/nml_model_set.c): the number in use of queue 0 (the packet entries) and
+ * queue 1 (the draw entries) with the limit in *limit, -1 for another queue. Weak: counted only once that
+ * file defines it. */
+extern int x2_nmlModelQueueUsage(int queue, int *limit) __attribute__((weak));
+
+/* The game runs 30 logic frames per second: the thresholds are in logic frames. */
+#define SECONDS(n) ((uint64_t)(n) * 30u)
+#define RECORD_COUNT MAP_RECORD_COUNT
+#define HEAP_COUNT 6
+
+/* ---- The problems ---- */
+
+#define PROBLEM(name, id, severity)                                                                                    \
+    static const ZdbgProblem name = {id, severity, "x2.problem." id, "x2.problem." id ".advice", 0}
+
+PROBLEM(kWait, "x2.script.wait", ZDBG_WARNING);
+PROBLEM(kStall, "x2.scene.stall", ZDBG_WARNING);
+PROBLEM(kLoad, "x2.scene.load", ZDBG_WARNING);
+PROBLEM(kBattle, "x2.battle.stall", ZDBG_WARNING);
+PROBLEM(kHeapClose, "x2.heap.close", ZDBG_WARNING);
+PROBLEM(kPoolFull, "x2.pool.full", ZDBG_WARNING);
+PROBLEM(kNan, "x2.nan", ZDBG_ERROR);
+PROBLEM(kRunaway, "x2.runaway", ZDBG_WARNING);
+PROBLEM(kFell, "x2.fell", ZDBG_WARNING);
+PROBLEM(kSoftlock, "x2.softlock", ZDBG_WARNING);
+PROBLEM(kVoices, "x2.sound.voices", ZDBG_NOTE);
+
+/* ---- Detectors fed by the game's code (x2_detector_hooks.c): their checks arm the hooks ---- */
+
+static const int kHookIds[X2_HOOK_COUNT] = {X2_HOOK_GUARD, X2_HOOK_NO_YIELD, X2_HOOK_FATAL,
+                                            X2_HOOK_NATIVE, X2_HOOK_FILE,     X2_HOOK_HEAP};
+
+static void arm(void *user, const ZdbgDetectorContext *context) {
+    x2_detectorHookArmedUntil[*(const int *)user] = context->frame + X2_HOOK_ARM_FRAMES + 1;
+}
+
+/* ---- What the checks read ---- */
+
+/* Game time for the waits and the stalls: the play session runs, no battle, not paused. */
+static int game_time_runs(void) {
+    return x2_boot_in_game() && x2_gameWork.encounterReaction == -1 && !(x2_gameWork.control & CONTROL_PAUSED);
+}
+
+/* The native a thread waits in, when it does. */
+static int thread_native(const SbThread *thread, const char **owner, const char **method) {
+    if ((thread->status & SB_THREAD_SUSPENDED) || !(thread->status & 1) || thread->image == 0)
+        return 0;
+    return x2_script_native_at(thread, thread->pc, owner, method);
+}
+
+/* A thread that waits in a native of the "talk" owner (the message windows, the menus) waits for the
+ * person. */
+static int player_asked(void) {
+    const SbThread *thread;
+
+    for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread)) {
+        const char *owner, *method;
+
+        if (thread_native(thread, &owner, &method) && strcmp(owner, "talk") == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/* ---- Script waits that never end ----
+ *
+ * A thread that waits in a native for something the scene itself must bring about (a camera move, an
+ * actor's motion, a fade) and not for the person. Such a wait that lasts a minute of game time is
+ * reported once. Waits for frames and for the windows of the talk natives are not watched. */
+
+#define WAIT_FRAMES SECONDS(60)
+#define WAIT_SLOTS 64
+
+typedef struct WaitSlot {
+    X2DetectWait wait;
+    uint64_t frames;
+    int reported;
+    int seen;
+} WaitSlot;
+
+static WaitSlot sWaits[WAIT_SLOTS];
+static uint64_t sWaitFrame;
+
+void x2_detect_waits_step(uint64_t frame, int counted, const X2DetectWait *waits, int count) {
+    uint64_t elapsed = frame > sWaitFrame ? frame - sWaitFrame : 1;
+    int i, j;
+
+    sWaitFrame = frame;
+    for (j = 0; j < WAIT_SLOTS; j++)
+        sWaits[j].seen = 0;
+    for (i = 0; i < count; i++) {
+        const X2DetectWait *w = &waits[i];
+        WaitSlot *slot = 0;
+
+        for (j = 0; j < WAIT_SLOTS && !slot; j++) {
+            if (sWaits[j].wait.thread == w->thread && sWaits[j].frames > 0)
+                slot = &sWaits[j];
+        }
+        if (slot && (slot->wait.position != w->position || slot->wait.image != w->image)) {
+            memset(slot, 0, sizeof(*slot));
+            slot->wait = *w;
+        }
+        for (j = 0; j < WAIT_SLOTS && !slot; j++) {
+            if (sWaits[j].frames == 0 && !sWaits[j].seen) {
+                slot = &sWaits[j];
+                memset(slot, 0, sizeof(*slot));
+                slot->wait = *w;
+            }
+        }
+        if (!slot)
+            continue;
+        slot->seen = 1;
+        if (counted || slot->frames == 0)
+            slot->frames += counted ? elapsed : 1;
+        if (slot->frames >= WAIT_FRAMES && !slot->reported) {
+            slot->reported = 1;
+            zdbg_problem(&kWait, "thread %d (img%d) has waited %llu s in %s at 0x%x", w->thread, w->image,
+                         (unsigned long long)(slot->frames / 30u), w->what, (unsigned int)w->position);
+        }
+    }
+    for (j = 0; j < WAIT_SLOTS; j++) {
+        if (!sWaits[j].seen)
+            memset(&sWaits[j], 0, sizeof(sWaits[j]));
+    }
+}
+
+static void check_waits(void *user, const ZdbgDetectorContext *context) {
+    static X2DetectWait waits[WAIT_SLOTS];
+    const SbThread *thread;
+    int count = 0;
+
+    (void)user;
+    for (thread = x2_script_thread_next(0); thread != 0 && count < WAIT_SLOTS; thread = x2_script_thread_next(thread)) {
+        const char *owner, *method;
+        X2DetectWait *w = &waits[count];
+
+        if (!thread_native(thread, &owner, &method) || strcmp(owner, "talk") == 0)
+            continue;
+        w->thread = x2_script_thread_index(thread);
+        w->image = x2_script_image_number(thread->image);
+        w->position = thread->pc;
+        snprintf(w->what, sizeof(w->what), "%s.%s", owner, method);
+        count++;
+    }
+    x2_detect_waits_step(context->frame, game_time_runs(), waits, count);
+}
+
+/* ---- A place that does nothing ----
+ *
+ * The scripts call no native for a minute of game time while nothing asks the person for anything (no
+ * thread waits in a window native): every thread waits for something that does not come. The same
+ * rule ends an automated run with end=1. */
+
+#define STALL_FRAMES SECONDS(60)
+
+static struct {
+    uint64_t frame;
+    unsigned long calls;
+    uint64_t quiet;
+    int map_id;
+    int reported;
+} sStall;
+
+void x2_detect_stall_step(uint64_t frame, int in_scene, unsigned long native_calls, int asked, int map_id) {
+    uint64_t elapsed = frame > sStall.frame ? frame - sStall.frame : 1;
+
+    sStall.frame = frame;
+    if (map_id != sStall.map_id) {
+        sStall.map_id = map_id;
+        sStall.reported = 0;
+        sStall.quiet = 0;
+    }
+    if (!in_scene || asked || native_calls != sStall.calls) {
+        sStall.calls = native_calls;
+        sStall.quiet = 0;
+        return;
+    }
+    sStall.quiet += elapsed;
+    if (sStall.quiet >= STALL_FRAMES && !sStall.reported) {
+        sStall.reported = 1;
+        zdbg_problem(&kStall, "place %d: no script native was called for %llu s", map_id,
+                     (unsigned long long)(sStall.quiet / 30u));
+    }
+}
+
+static void check_stall(void *user, const ZdbgDetectorContext *context) {
+    const char *reason = x2_boot_in_game() ? x2_debug_gate_wait_reason() : 0;
+    /* Only a place that a script holds is watched: with the player in control nothing has to happen. */
+    int held = reason != 0 && strcmp(reason, "x2.debug.wait.script") == 0;
+
+    (void)user;
+    x2_detect_stall_step(context->frame, held && game_time_runs() && x2_script_thread_next(0) != 0,
+                         x2_script_native_calls(), player_asked(), x2_boot_in_game() ? x2_gameWork.mapId : -1);
+}
+
+/* ---- A place that never finishes loading ----
+ *
+ * The file layer has a read in progress for 20 s of game time without a break. */
+
+#define LOAD_FRAMES SECONDS(20)
+
+static struct {
+    uint64_t frame;
+    uint64_t busy;
+    int reported;
+} sLoad;
+
+void x2_detect_load_step(uint64_t frame, int in_scene, int reading, int map_id) {
+    uint64_t elapsed = frame > sLoad.frame ? frame - sLoad.frame : 1;
+
+    sLoad.frame = frame;
+    if (!in_scene || !reading) {
+        sLoad.busy = 0;
+        sLoad.reported = 0;
+        return;
+    }
+    sLoad.busy += elapsed;
+    if (sLoad.busy >= LOAD_FRAMES && !sLoad.reported) {
+        sLoad.reported = 1;
+        zdbg_problem(&kLoad, "place %d: the file layer has been reading for %llu s", map_id,
+                     (unsigned long long)(sLoad.busy / 30u));
+    }
+}
+
+static void check_load(void *user, const ZdbgDetectorContext *context) {
+    (void)user;
+    x2_detect_load_step(context->frame, x2_boot_in_game(), !x2_xglCdSyncDone(), x2_boot_in_game() ? x2_gameWork.mapId : -1);
+}
+
+/* ---- A battle that does not go on ----
+ *
+ * An enemy's turn began and for a minute of game time no turn began or ended: the battle waits for
+ * something that does not come. After a turn of the party the battle may wait for the person's command,
+ * so only an enemy turn is watched. */
+
+#define BATTLE_STALL_FRAMES SECONDS(60)
+
+static struct {
+    uint64_t progress;
+    int reported;
+} sBattle;
+
+void x2_detect_battle_step(uint64_t frame, int in_battle, uint64_t progress_frame, int turn_side, int monster_set) {
+    if (progress_frame != sBattle.progress) {
+        sBattle.progress = progress_frame;
+        sBattle.reported = 0;
+    }
+    if (!in_battle || turn_side != 1 || frame < progress_frame || sBattle.reported)
+        return;
+    if (frame - progress_frame >= BATTLE_STALL_FRAMES) {
+        sBattle.reported = 1;
+        zdbg_problem(&kBattle, "battle with enemy group %d: nothing went on for %llu s after an enemy turn began",
+                     monster_set, (unsigned long long)((frame - progress_frame) / 30u));
+    }
+}
+
+static void check_battle(void *user, const ZdbgDetectorContext *context) {
+    (void)user;
+    x2_detect_battle_step(context->frame, x2_boot_in_game() && x2_gameWork.encounterReaction != -1,
+                          x2_detect_battle_progress_frame(), x2_detect_battle_turn_side(), x2_gameWork.encounterTarget);
+}
+
+/* ---- Heaps and tables of the original ----
+ *
+ * A heap is close to full at 90 percent; a table is full when every record is in use. Each is reported
+ * once for a heap, once per place for a table. */
+
+#define LIMIT_CLOSE 0.9
+#define LIMIT_SLOTS 24
+
+static struct {
+    char name[40];
+    int map_id;
+    int reported;
+} sLimits[LIMIT_SLOTS];
+
+static int limit_slot(const char *name) {
+    int i;
+
+    for (i = 0; i < LIMIT_SLOTS; i++) {
+        if (strcmp(sLimits[i].name, name) == 0)
+            return i;
+        if (sLimits[i].name[0] == 0) {
+            snprintf(sLimits[i].name, sizeof(sLimits[i].name), "%s", name);
+            return i;
+        }
+    }
+    return -1;
+}
+
+void x2_detect_limit_step(const char *name, int map_id, double used, double limit, int bytes) {
+    int slot = limit_slot(name);
+
+    if (slot < 0 || limit <= 0.0)
+        return;
+    if (!bytes && map_id != sLimits[slot].map_id) {
+        sLimits[slot].map_id = map_id;
+        sLimits[slot].reported = 0;
+    }
+    if (sLimits[slot].reported)
+        return;
+    if (bytes && used >= limit * LIMIT_CLOSE) {
+        sLimits[slot].reported = 1;
+        zdbg_problem(&kHeapClose, "%s: %.0f of %.0f bytes in use (%.0f %%)", name, used, limit, 100.0 * used / limit);
+    } else if (!bytes && used >= limit) {
+        sLimits[slot].reported = 1;
+        zdbg_problem(&kPoolFull, "%s: all %.0f in use in place %d", name, limit, map_id);
+    }
+}
+
+static int actors_in_use(void) {
+    int i, count = 0;
+
+    if (x2_XenoActorActiveTable == 0)
+        return 0;
+    for (i = 0; i < x2_XenoActorPoolCount; i++)
+        count += x2_XenoActorActiveTable[i] != 0;
+    return count;
+}
+
+static int records_in_use(void) {
+    int i, count = 0;
+
+    for (i = 0; i < RECORD_COUNT; i++)
+        count += x2_uwamonoRecords[i].kind != MAP_KIND_FREE;
+    return count;
+}
+
+static int effects_in_use(void) {
+    int i, count = 0;
+
+    if (x2_sefEffectRecords == 0)
+        return 0;
+    for (i = 0; i < x2_sefEffectRecordCount; i++)
+        count += x2_sefEffectRecords[i].inUse != 0;
+    return count;
+}
+
+static int threads_in_use(void) {
+    const SbThread *thread;
+    int count = 0;
+
+    for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread))
+        count++;
+    return count;
+}
+
+/* The deepest operand stack of the threads, in words. */
+static int stack_deepest(void) {
+    const SbThread *thread;
+    int deepest = 0;
+
+    for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread)) {
+        if (thread->sp > deepest)
+            deepest = thread->sp;
+    }
+    return deepest;
+}
+
+static int voices_sounding(int *total) {
+    ZaBank *bank = x2_snd_bank();
+    int i, count = 0;
+
+    *total = 0;
+    if (bank == 0)
+        return 0;
+    *total = za_bank_voice_count(bank);
+    for (i = 0; i < *total; i++) {
+        ZaVoiceInfo info;
+
+        za_voice_info(bank, i, &info);
+        count += info.active;
+    }
+    return count;
+}
+
+static void check_limits(void *user, const ZdbgDetectorContext *context) {
+    char name[40];
+    int map_id = x2_boot_in_game() ? x2_gameWork.mapId : -1;
+    int heap, total, limit, used;
+
+    (void)user;
+    (void)context;
+    for (heap = 0; heap < HEAP_COUNT; heap++) {
+        int size, blocks = 0;
+
+        used = x2_RgHeapUsage((unsigned)heap, &size, &blocks);
+        if (used >= 0) {
+            snprintf(name, sizeof(name), "the original's heap %d", heap);
+            x2_detect_limit_step(name, map_id, used, size, 1);
+        }
+    }
+    x2_detect_limit_step("the deepest script stack (words)", map_id, stack_deepest(), SB_STACK_WORDS, 1);
+    if (!x2_boot_in_game())
+        return;
+    x2_detect_limit_step("the actor pool", map_id, actors_in_use(), x2_XenoActorPoolCount, 0);
+    x2_detect_limit_step("the map object records", map_id, records_in_use(), RECORD_COUNT, 0);
+    x2_detect_limit_step("the effect records", map_id, effects_in_use(), x2_sefEffectRecordCount, 0);
+    x2_detect_limit_step("the script threads", map_id, threads_in_use(), SB_THREAD_COUNT, 0);
+    used = voices_sounding(&total);
+    x2_detect_limit_step("the sound voices", map_id, used, total, 0);
+    if (x2_nmlModelQueueUsage != 0) {
+        for (heap = 0; heap < 2; heap++) {
+            used = x2_nmlModelQueueUsage(heap, &limit);
+            if (used >= 0) {
+                snprintf(name, sizeof(name), "the model library's queue %d", heap);
+                x2_detect_limit_step(name, map_id, used, limit, 0);
+            }
+        }
+    }
+}
+
+static double watch_heap(void *user) {
+    int size, blocks, used = x2_RgHeapUsage((unsigned)(intptr_t)user, &size, &blocks);
+
+    return used >= 0 ? (double)used : 0.0;
+}
+
+static double watch_effects(void *user) {
+    (void)user;
+    return x2_boot_in_game() ? (double)effects_in_use() : 0.0;
+}
+
+static double watch_voices(void *user) {
+    int total;
+
+    (void)user;
+    return (double)voices_sounding(&total);
+}
+
+static double watch_stack(void *user) {
+    (void)user;
+    return (double)stack_deepest();
+}
+
+/* ---- Invalid and runaway values ----
+ *
+ * The original's float unit has no infinity and no NaN: such a value in a position of the port is a
+ * fault of the port, reported at once. A position beyond a million units for a second means an actor or a
+ * camera has run away. */
+
+#define RUNAWAY_LIMIT 1.0e6f
+#define RUNAWAY_FRAMES 30
+#define VALUE_SLOTS 288
+
+static struct {
+    int map_id;
+    unsigned char nan_reported[2][VALUE_SLOTS];
+    unsigned char runaway_reported[2][VALUE_SLOTS];
+    unsigned char far_turns[2][VALUE_SLOTS];
+    unsigned char far_now[2][VALUE_SLOTS];
+} sValues;
+
+int x2_detect_values(int kind, int index, const char *member, const float *values, int count, int map_id, int positions) {
+    int i, sound = 1, far = 0;
+
+    if (map_id != sValues.map_id) {
+        memset(&sValues, 0, sizeof(sValues));
+        sValues.map_id = map_id;
+    }
+    if (kind < 0 || kind > 1 || index < 0 || index >= VALUE_SLOTS)
+        return 1;
+    for (i = 0; i < count; i++) {
+        if (!isfinite(values[i])) {
+            if (!sValues.nan_reported[kind][index]) {
+                sValues.nan_reported[kind][index] = 1;
+                zdbg_problem(&kNan, "%s %d: %s[%d] is %s", kind ? "camera" : "actor", index, member, i,
+                             isnan(values[i]) ? "NaN" : "infinite");
+            }
+            return 0;
+        }
+        if (positions && fabsf(values[i]) > RUNAWAY_LIMIT)
+            far = 1;
+    }
+    if (far) {
+        sValues.far_now[kind][index] = 1;
+        if (sValues.far_turns[kind][index] + 1 >= RUNAWAY_FRAMES && !sValues.runaway_reported[kind][index]) {
+            sValues.runaway_reported[kind][index] = 1;
+            zdbg_problem(&kRunaway, "%s %d: %s is beyond %.0f units for %d frames (%g, %g, %g)", kind ? "camera" : "actor",
+                         index, member, (double)RUNAWAY_LIMIT, RUNAWAY_FRAMES, (double)values[0],
+                         count > 1 ? (double)values[1] : 0.0, count > 2 ? (double)values[2] : 0.0);
+        }
+        sound = 0;
+    }
+    return sound;
+}
+
+void x2_detect_values_end_turn(void) {
+    int kind, index;
+
+    for (kind = 0; kind < 2; kind++) {
+        for (index = 0; index < VALUE_SLOTS; index++) {
+            if (sValues.far_now[kind][index]) {
+                if (sValues.far_turns[kind][index] < 255)
+                    sValues.far_turns[kind][index]++;
+            } else {
+                sValues.far_turns[kind][index] = 0;
+            }
+            sValues.far_now[kind][index] = 0;
+        }
+    }
+}
+
+static void check_values(void *user, const ZdbgDetectorContext *context) {
+    int map_id = x2_gameWork.mapId;
+    int i;
+
+    (void)user;
+    (void)context;
+    if (!x2_boot_in_game() || x2_XenoActorActiveTable == 0)
+        return;
+    for (i = 0; i < x2_XenoActorPoolCount && i < VALUE_SLOTS - 8; i++) {
+        const XenoActor *actor = x2_XenoActorActiveTable[i];
+
+        if (actor == 0)
+            continue;
+        x2_detect_values(0, i, "position", &actor->position.x, 3, map_id, 1);
+        x2_detect_values(0, i, "velocity", &actor->velocity.x, 3, map_id, 0);
+        x2_detect_values(0, i, "rotation", &actor->rotation.x, 3, map_id, 0);
+    }
+    for (i = 0; i < 4; i++) {
+        const XglCamera *camera = x2_xglStudioGetCamera2(i);
+
+        if (camera == 0)
+            continue;
+        x2_detect_values(1, VALUE_SLOTS - 8 + i, "position", &camera->travel.position.x, 3, map_id, 1);
+        x2_detect_values(1, VALUE_SLOTS - 8 + i, "rotation", &camera->travel.rotation.x, 3, map_id, 0);
+    }
+    x2_detect_values_end_turn();
+}
+
+/* ---- A fall out of the place ----
+ *
+ * In the field with the player in control, the player's height keeps moving away from the last height
+ * at which the player stood (no fall speed) for three seconds and is far from it. Events move
+ * characters freely and are not watched. */
+
+#define FALL_FRAMES 90
+#define FALL_DISTANCE 2000.0f
+
+static struct {
+    int map_id;
+    int frames;
+    float last_gap;
+    int reported;
+} sFall;
+
+void x2_detect_fall_step(int in_control, int map_id, float height, float ground) {
+    float gap = fabsf(height - ground);
+
+    if (map_id != sFall.map_id) {
+        memset(&sFall, 0, sizeof(sFall));
+        sFall.map_id = map_id;
+    }
+    if (!in_control || !isfinite(gap)) {
+        sFall.frames = 0;
+        sFall.last_gap = 0.0f;
+        return;
+    }
+    if (gap > sFall.last_gap && gap > 1.0f)
+        sFall.frames++;
+    else
+        sFall.frames = 0;
+    sFall.last_gap = gap;
+    if (sFall.frames >= FALL_FRAMES && gap >= FALL_DISTANCE && !sFall.reported) {
+        sFall.reported = 1;
+        zdbg_problem(&kFell, "place %d: the player is %.0f units from the last floor and still moving away", map_id,
+                     (double)gap);
+    }
+}
+
+static void check_fall(void *user, const ZdbgDetectorContext *context) {
+    static float ground;
+    const UwamonoRecord *record;
+    int in_control;
+
+    (void)user;
+    (void)context;
+    in_control = x2_boot_in_game() && x2_uwamonoCurrentIndex >= 0 && x2_uwamonoCurrentIndex < RECORD_COUNT &&
+                 x2_debug_gate_wait_reason() == 0;
+    if (!in_control) {
+        x2_detect_fall_step(0, x2_gameWork.mapId, 0.0f, 0.0f);
+        return;
+    }
+    record = &x2_uwamonoRecords[x2_uwamonoCurrentIndex];
+    /* The record's velocity y is the fall speed: the last height with none is the floor. */
+    if (fabsf(record->velocity.y) < 0.001f || ground == 0.0f)
+        ground = record->position.y;
+    x2_detect_fall_step(1, x2_gameWork.mapId, record->position.y, ground);
+}
+
+/* ---- A soft lock ----
+ *
+ * In the field, not paused, nothing loading, a script holds the player (the player is not in control) and
+ * nothing asks the person for anything (no window waits for an answer): the person pressed directions
+ * and other buttons at least ten times in all, and for 30 s nothing changed: no actor or camera moved,
+ * no script thread went on, the place and the game's flags stayed. With the player in control, buttons
+ * that do nothing are no sign of a lock. */
+
+#define SOFTLOCK_FRAMES SECONDS(30)
+#define SOFTLOCK_PRESSES 10
+
+static struct {
+    uint64_t frame;
+    uint64_t signature;
+    uint64_t still;
+    int presses, direction_presses, button_presses;
+    int reported;
+} sSoft;
+
+static int bit_count(unsigned value) {
+    int count = 0;
+
+    for (; value != 0; value &= value - 1)
+        count++;
+    return count;
+}
+
+void x2_detect_softlock_step(uint64_t frame, int field, unsigned buttons_pressed, unsigned directions_pressed,
+                             uint64_t signature) {
+    uint64_t elapsed = frame > sSoft.frame ? frame - sSoft.frame : 1;
+
+    sSoft.frame = frame;
+    if (!field || signature != sSoft.signature) {
+        sSoft.signature = signature;
+        sSoft.still = 0;
+        sSoft.presses = sSoft.direction_presses = sSoft.button_presses = 0;
+        sSoft.reported = 0;
+        return;
+    }
+    sSoft.still += elapsed;
+    sSoft.direction_presses += bit_count(directions_pressed);
+    sSoft.button_presses += bit_count(buttons_pressed);
+    sSoft.presses = sSoft.direction_presses + sSoft.button_presses;
+    if (sSoft.still >= SOFTLOCK_FRAMES && sSoft.presses >= SOFTLOCK_PRESSES && sSoft.direction_presses > 0 &&
+        sSoft.button_presses > 0 && !sSoft.reported) {
+        sSoft.reported = 1;
+        zdbg_problem(&kSoftlock, "%d presses (%d of directions) in %llu s and nothing in the place changed", sSoft.presses,
+                     sSoft.direction_presses, (unsigned long long)(sSoft.still / 30u));
+    }
+}
+
+static uint64_t mix(uint64_t hash, const void *bytes, size_t size) {
+    const unsigned char *b = bytes;
+    size_t i;
+
+    for (i = 0; i < size; i++)
+        hash = (hash ^ b[i]) * 0x100000001B3ull;
+    return hash;
+}
+
+/* Everything a person could see change, and the scripts' progress. */
+static uint64_t scene_signature(void) {
+    uint64_t hash = 0xCBF29CE484222325ull;
+    const SbThread *thread;
+    int i;
+
+    hash = mix(hash, &x2_gameWork.mapId, sizeof(x2_gameWork.mapId));
+    hash = mix(hash, &x2_gameWork.control, sizeof(x2_gameWork.control));
+    hash = mix(hash, &x2_gameWork.nextMap, sizeof(x2_gameWork.nextMap));
+    for (i = 0; x2_XenoActorActiveTable != 0 && i < x2_XenoActorPoolCount; i++) {
+        const XenoActor *actor = x2_XenoActorActiveTable[i];
+
+        if (actor == 0)
+            continue;
+        hash = mix(hash, &i, sizeof(i));
+        hash = mix(hash, &actor->position, sizeof(float) * 3);
+        hash = mix(hash, &actor->rotation, sizeof(float) * 3);
+    }
+    for (i = 0; i < 4; i++) {
+        const XglCamera *camera = x2_xglStudioGetCamera2(i);
+
+        if (camera != 0) {
+            hash = mix(hash, &camera->travel.position, sizeof(float) * 3);
+            hash = mix(hash, &camera->travel.rotation, sizeof(float) * 3);
+        }
+    }
+    for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread)) {
+        int index = x2_script_thread_index(thread);
+
+        hash = mix(hash, &index, sizeof(index));
+        hash = mix(hash, &thread->pc, sizeof(thread->pc));
+        hash = mix(hash, &thread->status, sizeof(thread->status));
+    }
+    return hash;
+}
+
+static void check_softlock(void *user, const ZdbgDetectorContext *context) {
+    int field;
+
+    (void)user;
+    field = game_time_runs() && !(x2_gameWork.control & CONTROL_MAP_LOADED) && x2_xglCdSyncDone() &&
+            x2_debug_gate_wait_reason() != 0 && !player_asked();
+    x2_detect_softlock_step(context->frame, field, field ? x2_PadData[0].pressed : 0u,
+                            field ? x2_PadData[0].directionPressed : 0u, field ? scene_signature() : 0u);
+}
+
+/* ---- Sound voices ----
+ *
+ * A note that finds no free voice takes one that still sounds, in the original driver as here. Only a
+ * second with every voice sounding is worth a note: the person may miss a sound. */
+
+#define VOICES_FULL_FRAMES SECONDS(1)
+
+static struct {
+    uint64_t frame;
+    uint64_t full;
+    int map_id;
+    int reported;
+} sVoices;
+
+void x2_detect_voices_step(uint64_t frame, int sounding, int total, int map_id) {
+    uint64_t elapsed = frame > sVoices.frame ? frame - sVoices.frame : 1;
+
+    sVoices.frame = frame;
+    if (map_id != sVoices.map_id) {
+        sVoices.map_id = map_id;
+        sVoices.reported = 0;
+    }
+    if (total <= 0 || sounding < total) {
+        sVoices.full = 0;
+        return;
+    }
+    sVoices.full += elapsed;
+    if (sVoices.full >= VOICES_FULL_FRAMES && !sVoices.reported) {
+        sVoices.reported = 1;
+        zdbg_problem(&kVoices, "all %d voices sounded for %llu s in place %d", total,
+                     (unsigned long long)(sVoices.full / 30u), map_id);
+    }
+}
+
+static void check_voices(void *user, const ZdbgDetectorContext *context) {
+    int total;
+    int sounding = voices_sounding(&total);
+
+    (void)user;
+    x2_detect_voices_step(context->frame, sounding, total, x2_boot_in_game() ? x2_gameWork.mapId : -1);
+}
+
+/* ---- Registration ---- */
+
+void x2_detectors_reset(void) {
+    memset(sWaits, 0, sizeof(sWaits));
+    sWaitFrame = 0;
+    memset(&sStall, 0, sizeof(sStall));
+    memset(&sLoad, 0, sizeof(sLoad));
+    memset(&sBattle, 0, sizeof(sBattle));
+    memset(sLimits, 0, sizeof(sLimits));
+    memset(&sValues, 0, sizeof(sValues));
+    memset(&sFall, 0, sizeof(sFall));
+    memset(&sSoft, 0, sizeof(sSoft));
+    memset(&sVoices, 0, sizeof(sVoices));
+    x2_detector_hooks_reset();
+}
+
+static void reset_detector(void *user) {
+    (void)user;
+    x2_detectors_reset();
+}
+
+/* The detectors, in the order of the registry. */
+typedef struct DetectorEntry {
+    const char *id;
+    void (*check)(void *user, const ZdbgDetectorContext *context);
+    const void *user;
+} DetectorEntry;
+
+static const DetectorEntry kDetectors[] = {
+    {"x2.script.guard", arm, &kHookIds[X2_HOOK_GUARD]},
+    {"x2.script.no_yield", arm, &kHookIds[X2_HOOK_NO_YIELD]},
+    {"x2.script.fatal", arm, &kHookIds[X2_HOOK_FATAL]},
+    {"x2.missing_native", arm, &kHookIds[X2_HOOK_NATIVE]},
+    {"x2.file.missing", arm, &kHookIds[X2_HOOK_FILE]},
+    {"x2.heap.assert", arm, &kHookIds[X2_HOOK_HEAP]},
+    {"x2.script.wait", check_waits, 0},
+    {"x2.scene.stall", check_stall, 0},
+    {"x2.scene.load", check_load, 0},
+    {"x2.battle.stall", check_battle, 0},
+    {"x2.limits", check_limits, 0},
+    {"x2.values", check_values, 0},
+    {"x2.fell", check_fall, 0},
+    {"x2.softlock", check_softlock, 0},
+    {"x2.sound.voices", check_voices, 0},
+};
+
+#define DETECTOR_COUNT ((int)(sizeof(kDetectors) / sizeof(kDetectors[0])))
+
+static void add_detector(const DetectorEntry *entry) {
+    ZdbgDetectorDesc d;
+    char key[64];
+
+    memset(&d, 0, sizeof(d));
+    /* The label's key is the id with "detector" in place of the game's prefix. */
+    snprintf(key, sizeof(key), "x2.detector.%s", entry->id + 3);
+    d.id = entry->id;
+    d.label_key = key;
+    d.audience = ZDBG_FOR_TESTER;
+    d.period_turns = 1;
+    d.check = entry->check;
+    d.reset = reset_detector;
+    d.user = (void *)entry->user;
+    zdbg_add_detector(&d);
+}
+
+/* The developer action "x2.detectors name=ID on=0|1": switches one of the game's detectors, or all of
+ * them with the name "all", from the command line or the console. */
+static const ZdbgParam kSwitchParams[] = {
+    {"name", ZDBG_PARAM_TEXT, 0, 0, 0, 0},
+    {"on", ZDBG_PARAM_BOOL, 0, 0, 1, 0},
+};
+
+static int run_switch(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    const char *name = texts[0];
+    int i, count = 0;
+
+    (void)user;
+    for (i = 0; i < DETECTOR_COUNT; i++) {
+        if (name[0] == 0 || strcmp(name, "all") == 0 || strcmp(name, kDetectors[i].id) == 0) {
+            zdbg_detector_set_enabled(kDetectors[i].id, values[1] != 0);
+            count++;
+        }
+    }
+    if (count == 0) {
+        snprintf(result, size, "The game has no detector %s.", name);
+        return Z_ERROR_NOT_FOUND;
+    }
+    snprintf(result, size, "%d of the game's detectors switched %s.", count, values[1] ? "on" : "off");
+    return Z_OK;
+}
+
+static void add_switch_action(void) {
+    ZdbgActionDesc a;
+
+    memset(&a, 0, sizeof(a));
+    a.id = "x2.detectors";
+    a.label_key = "Switch the game's detectors";
+    a.help_key = "x2.detectors name=x2.softlock on=0 switches one detector off; name=all switches all of them.";
+    a.audience = ZDBG_FOR_DEVELOPER;
+    a.params = kSwitchParams;
+    a.param_count = 2;
+    a.safe_point = ZDBG_AT_ANY_FRAME;
+    a.run = run_switch;
+    zdbg_add_action(&a);
+}
+
+static void add_watch(const char *id, const char *label_key, ZdbgUnit unit, double limit, double (*get)(void *),
+                      intptr_t which) {
+    ZdbgWatchDesc w;
+
+    memset(&w, 0, sizeof(w));
+    w.id = id;
+    w.label_key = label_key;
+    w.group = ZDBG_GROUP_STATE;
+    w.unit = unit;
+    w.limit = limit;
+    w.warn_at = limit * LIMIT_CLOSE;
+    w.error_at = limit;
+    w.get = get;
+    w.user = (void *)which;
+    zdbg_add_watch(&w);
+}
+
+void x2_detectors_register(void) {
+    int i;
+
+    for (i = 0; i < DETECTOR_COUNT; i++)
+        add_detector(&kDetectors[i]);
+    add_switch_action();
+
+    add_watch("x2.heap4", "x2.watch.heap4", ZDBG_UNIT_BYTES, 0, watch_heap, 4);
+    add_watch("x2.heap5", "x2.watch.heap5", ZDBG_UNIT_BYTES, 0, watch_heap, 5);
+    add_watch("x2.effect_records", "x2.watch.effect_records", ZDBG_UNIT_COUNT, 64, watch_effects, 0);
+    add_watch("x2.voices", "x2.watch.voices", ZDBG_UNIT_COUNT, X2_SND_VOICES, watch_voices, 0);
+    add_watch("x2.script_stack", "x2.watch.script_stack", ZDBG_UNIT_COUNT, SB_STACK_WORDS, watch_stack, 0);
+}

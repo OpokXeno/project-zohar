@@ -7,6 +7,7 @@
 #include "ov01/m_gs.h"
 #include "vu0_macro.h"
 #include "main/m_se_obj.h"
+#include "ov01/m_ef_draw.h"
 
 /* Fire type 12: a swirl projectile that follows the actor path. */
 /* Trail matrices are built while the step is below this count (the trail grows over 13 steps). */
@@ -45,25 +46,17 @@ typedef union TrailQword {
 } TrailQword;
 
 /*
- * Partial view of the pooled effect object that the path callbacks of this TU
- * receive. The work record starts at +0x20; its unsigned step count at +0x54 of
- * the work selects one of the 64-byte trail matrices that start at +0xC0 (the
- * draw reads that halfword as a signed trail index).
+ * The block of the pooled effect object (MSeObj, main/m_se_obj.h) that the path callbacks of this TU receive,
+ * from the entry on: the request MSeFire copied in (link and linkPart give the actor and its coordinate, offset the
+ * translation, target and targetPart the end actor and its coordinate), then the work of the path. Its unsigned step
+ * count selects one of the trail matrices (the draw reads that halfword as a signed trail index).
  */
 typedef struct MEfPathWork MEfPathWork;
 
 struct MEfPathWork {
-    unsigned char unmodeled_00[0x0C];
-    struct XenoActor *actor; /* +0x0C of the work */
-    u32 coordinate;          /* +0x10 of the work */
-    unsigned char unmodeled_14[0x20 - 0x14];
-    Vector4 translation;        /* +0x20 of the work */
-    struct XenoActor *endActor; /* +0x30 of the work */
-    u32 endCoordinate;          /* +0x34 of the work */
-    unsigned char unmodeled_38[0x40 - 0x38];
-    MGsPacket gsPacket;       /* +0x40 of the work: GS packet cleared by MGsGPInit */
-    unsigned short stepCount; /* +0x54 of the work: stepped by MEfAdvancePathStep */
-    unsigned char unmodeled_56[0x60 - 0x56];
+    MSeFireEntry entry;                  /* +0x00 of the work */
+    MGsPacket gsPacket;                  /* +0x40 of the work: GS packet cleared by MGsGPInit */
+    unsigned short stepCount;            /* +0x54 of the work: stepped by MEfAdvancePathStep */
     Matrix4 actorMatrix;                 /* +0x60 of the work */
     AlignedVector4 actorTranslation;     /* +0xA0 of the work */
     AlignedVector4 actorCoord;           /* +0xB0 of the work */
@@ -72,15 +65,22 @@ struct MEfPathWork {
 
 typedef struct MEfActorPathObject MEfActorPathObject;
 
+/* The head of MSeObj with three of its mode callbacks typed for this object, then the block. */
 struct MEfActorPathObject {
-    unsigned char unmodeled_00[0x08];
-    void (*updateTrail)(MEfActorPathObject *object); /* +0x08 */
-    unsigned char unmodeled_0C[0x10 - 0x0C];
+    unsigned short flags; /* +0x00: MSeObj.flags */
+    unsigned char unmodeled_02[2];
+    unsigned int imageMapper;                        /* +0x04 */
+    void (*updateTrail)(MEfActorPathObject *object); /* +0x08: MSeObj.modeProc[0] */
+    void (*unusedCallback)(MEfActorPathObject *object); /* +0x0C: MSeObj.modeProc[1], not set */
     void (*drawTrail)(MEfActorPathObject *object);   /* +0x10 */
     void (*advanceStep)(MEfActorPathObject *object); /* +0x14 */
-    unsigned char unmodeled_18[0x20 - 0x18];
-    MEfPathWork work; /* +0x20 */
+    unsigned char unmodeled_18[8];
+    MEfPathWork work; /* +0x20: MSeObj.entry */
 };
+
+_Static_assert(offsetof(MEfActorPathObject, updateTrail) == offsetof(MSeObj, modeProc), "callbacks are modeProc");
+_Static_assert(offsetof(MEfActorPathObject, work) == offsetof(MSeObj, entry), "the work starts at MSeObj.entry");
+_Static_assert(sizeof(MEfActorPathObject) <= sizeof(MSeObj), "the effect object fits in an MSeObj");
 
 void x2_MEfBuildPathCurve(MEfPathWork *work);
 void x2_MEfBuildPathKeyframes(MEfPathWork *work);
@@ -101,15 +101,11 @@ int x2_MEfCreateActorPath(MEfActorPathObject *object) {
     work = &object->work;
     matrix = &work->actorMatrix;
     work->stepCount = 0;
-    x2_MSeGetActorMatrix(matrix, work->actor, work->coordinate);
-    x2_MMathTranslateMatrix(matrix, matrix, &work->translation);
-    __asm__ __volatile__("lqc2 vf1, 48(%1)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 0(%0)\n"
-                         :
-                         : "r"(&work->actorTranslation), "r"(matrix)
-                         : "memory");
-    x2_MEfGetActorCoord(&work->actorCoord, work->endActor, work->endCoordinate);
+    x2_MSeGetActorMatrix(matrix, work->entry.link, work->entry.linkPart);
+    x2_MMathTranslateMatrix(matrix, matrix, &work->entry.offset);
+    /* The translation row of the actor matrix with w = 1. */
+    work->actorTranslation = (AlignedVector4){(*matrix)[3][0], (*matrix)[3][1], (*matrix)[3][2], 1.0f};
+    x2_MEfGetActorCoord(&work->actorCoord, work->entry.target, work->entry.targetPart);
     x2_MEfBuildPathCurve(work);
     x2_MEfBuildPathKeyframes(work);
     for (index = MEF_PATH_HEAD_SLOT; index < MEF_PATH_TRAIL_COUNT; index++) {
@@ -136,30 +132,21 @@ void x2_MEfBuildPathCurve(MEfPathWork *work) {
 
     curve = &x2_mefPathCurve.curve;
     x2_MEfHermitePathInit(curve, 4);
-    __asm__ __volatile__("lq $8, 0(%2)\n"
-                         "sq $8, 0(%1)"
-                         : "=m"(curve->points[0])
-                         : "r"(&curve->points[0]), "r"(&work->actorTranslation)
-                         : "$8");
-    __asm__ __volatile__("lq $8, 0(%3)\n"
-                         "sq $8, 0(%2)"
-                         : "=m"(curve->points[3]), "=m"(curve->points[3].w)
-                         : "r"(&curve->points[3]), "r"(&work->actorCoord)
-                         : "$8");
-    __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&offset) : "memory");
+    curve->points[0] = work->actorTranslation;
+    curve->points[3] = work->actorCoord;
+    offset = (Vector4){0.0f, 0.0f, 0.0f, 1.0f};
     offset.z = x2_MMathCalcDist(&work->actorTranslation, &work->actorCoord) * 0.33333298f;
     x2_MMathApplyMatrix(&curve->points[1], &work->actorMatrix, &offset);
     x2_MMathCalcAngle(&angles, &curve->points[0], &curve->points[1]);
     x2_MMathCalcAngle(&targetAngles, &curve->points[1], &curve->points[3]);
     x2_MMathVectorInterpolation(&angles, &angles, &targetAngles, 0.5f);
     x2_MMathRotateMatrixYX(&rotation, 0, &angles);
-    __asm__ __volatile__("lqc2 vf1, 0(%2)\n"
-                         "vmove.w vf1, vf0\n"
-                         "sqc2 vf1, 48(%1)\n"
-                         : "=m"(rotation[3])
-                         : "r"(&rotation), "r"(&curve->points[1]), "m"(curve->points[1])
-                         : "memory");
-    __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&offset) : "memory");
+    /* Row 3 of the rotation: the middle point with w = 1. */
+    rotation[3][0] = curve->points[1].x;
+    rotation[3][1] = curve->points[1].y;
+    rotation[3][2] = curve->points[1].z;
+    rotation[3][3] = 1.0f;
+    offset = (Vector4){0.0f, 0.0f, 0.0f, 1.0f};
     offset.z = x2_MMathCalcDist(&curve->points[1], &curve->points[3]) * 0.5f;
     x2_MMathApplyMatrix(&curve->points[2], &rotation, &offset);
 }
@@ -196,12 +183,11 @@ void x2_MEfBuildPathKeyframes(MEfPathWork *work) {
                               &curve->keyPosition[keyIndex], 0.0f);
     }
     QuadwordCopyMatrixT0(work->trail[12], work->trail[11]);
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                         "vmove.w vf1, vf0\n"
-                         :
-                         : "r"(&curve->keyPosition[12])
-                         : "memory");
-    __asm__ __volatile__("sqc2 vf1, 48(%0)\n" : : "r"(&work->trail[12]) : "memory");
+    /* Row 3 of trail matrix 12: key 12 with w = 1. */
+    work->trail[12][3][0] = curve->keyPosition[12].x;
+    work->trail[12][3][1] = curve->keyPosition[12].y;
+    work->trail[12][3][2] = curve->keyPosition[12].z;
+    work->trail[12][3][3] = 1.0f;
 }
 
 /*
@@ -211,7 +197,7 @@ void x2_MEfBuildPathKeyframes(MEfPathWork *work) {
  */
 void x2_MEfUpdatePathTrail(MEfActorPathObject *object) {
     MEfPathWork *work;
-    Matrix4 *slot;
+    int slotIndex;
     int count;
     int trailIndex;
 
@@ -219,56 +205,73 @@ void x2_MEfUpdatePathTrail(MEfActorPathObject *object) {
     if (x2_ov01EffectPauseGet() != 0) {
         return;
     }
-    slot = work->trail;
+    /* Trail matrices 16, 15 and 14 take the one before them. */
+    slotIndex = MEF_PATH_TRAIL_COUNT - 1;
     for (count = 3; count > 0; count--) {
-        QuadwordCopyMatrixT0(slot + 16, slot + 15);
-        slot--;
+        QuadwordCopyMatrixT0(&work->trail[slotIndex], &work->trail[slotIndex - 1]);
+        slotIndex--;
     }
     trailIndex = (short)work->stepCount;
     if (trailIndex < MEF_PATH_GROW_STEPS) {
-        /* trail[trailIndex] as int address arithmetic: the operand order of its addu is part of the matched code. */
-        QuadwordCopyMatrixT0(work->trail[MEF_PATH_HEAD_SLOT], (Matrix4 *)(trailIndex * 64 + (int)work + 0xC0));
+        QuadwordCopyMatrixT0(work->trail[MEF_PATH_HEAD_SLOT], &work->trail[trailIndex]);
     }
 }
 
-/* Writes one A+D register setting. */
-static inline void SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
+/* A packed RGBAQ quadword (R, G, B, A in words 0 to 3; Q 0). */
+#define MEF_RGBAQ(r, g, b, a) (((Quadword)(a) << 96) | ((Quadword)(b) << 64) | ((Quadword)(g) << 32) | (Quadword)(r))
+
+/*
+ * Drawing of the trail (m_ef_draw.h). The original wrote a packet of the graphics chip: the state, then one tag per
+ * strip with a fixed count of vertex pairs. Each strip here is drawn once its last pair is added.
+ */
+static MEfDraw mefActorPathDraw;
+/* The pairs the open strip still awaits (the NLOOP of its tag). */
+static int mefActorPathPairsLeft;
+
+/*
+ * The state of the trail from the original's register values: test (alpha test greater than 0, depth test greater
+ * or equal), zbuf (the depth write masked) and alpha ((Cs - 0) * As + Cd, additive by the source alpha).
+ */
+static void mefActorPathEmitSetup(u64 test, u64 zbuf, u64 alpha) {
+    mefDrawSetup(&mefActorPathDraw, test, zbuf, alpha);
+    mefActorPathPairsLeft = 0;
 }
 
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void CloseTag(MGsPacket *packet, int nloop) {
-    int size;
+/*
+ * Opens one strip of loops vertex pairs with the primitive prim (MEF_GS_STRIP_PRIM 0x4C: triangle strip, Gouraud
+ * shading, alpha blending). regCount and registers (RGBAQ, XYZ2, RGBAQ, XYZ2) say that each loop is a coloured pair.
+ */
+static void mefActorPathEmitStripTag(int prim, int regCount, u64 registers, int loops) {
+    (void)regCount;
+    (void)registers;
+    mefDrawOpen(&mefActorPathDraw, (prim & 7) == X2_DRAW_LINE_STRIP ? X2_DRAW_LINE_STRIP : X2_DRAW_TRIANGLE_STRIP,
+                (prim & 0x40) != 0);
+    mefActorPathPairsLeft = loops;
+}
 
-    if (nloop > 0) {
-        size = packet->regCount * nloop + 1;
-        packet->current->nloop |= nloop;
-        packet->current += size;
-        packet->count += size;
+/*
+ * Adds one vertex pair to the strip: the inner vertex in colour[0] and the outer one in colour[1], the points
+ * MMathRotTransPersClip projected; a vertex with MEF_GS_XYZ_ADC in word 3 closes no triangle. The last pair of the
+ * strip draws it.
+ */
+static void mefActorPathEmitStripPair(const TrailQword colour[2], const MEfGsVertex vertex[2]) {
+    mefDrawAdd(&mefActorPathDraw, &vertex[0], colour[0].words);
+    mefDrawAdd(&mefActorPathDraw, &vertex[1], colour[1].words);
+    if (--mefActorPathPairsLeft == 0) {
+        mefDrawClose(&mefActorPathDraw);
     }
-}
-
-/* Writes a GIF tag for regCount registers and returns its first data qword. */
-static inline MEfGsQword *OpenTag(MGsPacket *packet, int pre, int prim, int regCount, u64 registers) {
-    MEfGsQword *qword = packet->current;
-
-    qword->gif.tag = MEF_GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)regCount << 60);
-    qword->gif.registers = registers;
-    packet->regCount = regCount;
-    return qword + 1;
 }
 
 /* RGBAQ of the two edges of the growing path. */
 static const Quadword mefTrailGrowColors[2] = {
-    0x00000080000000600000002000000080,
-    0x00000080000000100000000000000020,
+    MEF_RGBAQ(0x80, 0x20, 0x60, 0x80),
+    MEF_RGBAQ(0x20, 0x00, 0x10, 0x80),
 };
 
 /* RGBAQ of the two edges of the path head. */
 static const Quadword mefTrailHeadColors[2] = {
-    0x000000FF000000300000001000000048,
-    0x000000FF000000000000000000000010,
+    MEF_RGBAQ(0x48, 0x10, 0x30, 0xFF),
+    MEF_RGBAQ(0x10, 0x00, 0x00, 0xFF),
 };
 
 /* The cross-section of the trail: the offset of each of its four edges from the path. */
@@ -294,9 +297,6 @@ void x2_MEfDrawPathTrail(MEfActorPathObject *object) {
     TrailQword edgeColour[2];
     MEfPathWork *work;
     MGsPacket *packet;
-    MEfGsQword *header;
-    MEfGsQword *firstData;
-    MEfGsQword *write; /* the next strip vertex of the open tag */
     struct XglCamera *camera;
     Matrix4 *view;
     short step;
@@ -313,21 +313,12 @@ void x2_MEfDrawPathTrail(MEfActorPathObject *object) {
     camera = x2_MEfCamParams.camera;
     view = &x2_MEfCamParams.viewMatrix;
     x2_MGsGPInit(packet, 0, 0);
-
-    header = packet->current;
-    header[0].gif.tag = MEF_GS_SETUP_TAG;
-    header[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->regCount = 1;
-    firstData = header + 1;
-    SetRegister(firstData, MEF_GS_TEST_1, MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL);
-    SetRegister(&header[2], MEF_GS_ZBUF_1, MEF_GS_ZBUF_1_NO_DEPTH_WRITE);
-    SetRegister(&header[3], MEF_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    CloseTag(packet, 3);
+    mefActorPathEmitSetup(MEF_GS_TEST_1_ATE_ATST_GREATER_ZGEQUAL, MEF_GS_ZBUF_1_NO_DEPTH_WRITE, MEF_GS_ALPHA_1_ADDITIVE);
 
     if (step < MEF_PATH_GROW_STEPS) {
         angle = 0.0f;
         for (i = 0; i < MEF_TRAIL_GROW_STRIPS; i++) {
-            firstData = OpenTag(&work->gsPacket, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+            mefActorPathEmitStripTag(MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS, 4);
             adcCountdown = 0;
             x2_MMathRotateMatrixZ(&rotation, &work->trail[step], angle);
             if (i & 1) {
@@ -337,12 +328,8 @@ void x2_MEfDrawPathTrail(MEfActorPathObject *object) {
             }
             edgeColour[0].whole = mefTrailGrowColors[0];
             edgeColour[1].whole = mefTrailGrowColors[1];
-            write = firstData;
             for (sectionIndex = 0; sectionIndex < MEF_TRAIL_SECTIONS; sectionIndex++) {
-                __asm__ __volatile__("lq $8, 0(%4)\nsq $8, 0(%3)\n"
-                                     : "=m"(offset), "=m"(offset.z), "=m"(offset.w)
-                                     : "r"(&offset), "r"(&mefTrailSection[sectionIndex])
-                                     : "$8");
+                offset = mefTrailSection[sectionIndex];
                 x2_MMathApplyMatrix(&outer, &rotation, &offset);
                 offset.x = 0.0f;
                 x2_MMathApplyMatrix(&inner, &rotation, &offset);
@@ -359,25 +346,19 @@ void x2_MEfDrawPathTrail(MEfActorPathObject *object) {
                     edgeVertex[1].words[3] = MEF_GS_XYZ_ADC;
                     adcCountdown--;
                 }
-                write[0].whole = edgeColour[0].whole;
-                write[1].whole = edgeVertex[0].whole;
-                write[2].whole = edgeColour[1].whole;
-                write[3].whole = edgeVertex[1].whole;
-                write += 4;
+                mefActorPathEmitStripPair(edgeColour, edgeVertex);
                 edgeColour[0].words[3] = edgeColour[0].words[3] * MEF_TRAIL_GROW_FADE_PERCENT / 100;
             }
-            CloseTag(&work->gsPacket, 4);
             angle += MEF_TRAIL_GROW_ANGLE_STEP;
         }
     }
 
     angle = 0.0f;
     for (i = 0; i < MEF_TRAIL_HEAD_STRIPS; i++) {
-        firstData = OpenTag(&work->gsPacket, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
+        mefActorPathEmitStripTag(MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS, 4);
         adcCountdown = 0;
         edgeColour[0].whole = mefTrailHeadColors[0];
         edgeColour[1].whole = mefTrailHeadColors[1];
-        write = firstData;
         for (slotIndex = 0; slotIndex < MEF_TRAIL_HEAD_SLOTS; slotIndex++) {
             x2_MMathRotateMatrixZ(&rotation, &work->trail[MEF_PATH_HEAD_SLOT + slotIndex], angle);
             Vu0SetOrigin(&offset);
@@ -402,15 +383,10 @@ void x2_MEfDrawPathTrail(MEfActorPathObject *object) {
                 edgeVertex[1].words[3] = MEF_GS_XYZ_ADC;
                 adcCountdown--;
             }
-            write[0].whole = edgeColour[0].whole;
-            write[1].whole = edgeVertex[0].whole;
-            write[2].whole = edgeColour[1].whole;
-            write[3].whole = edgeVertex[1].whole;
-            write += 4;
+            mefActorPathEmitStripPair(edgeColour, edgeVertex);
             edgeColour[0].words[3] = edgeColour[0].words[3] * MEF_TRAIL_HEAD_FADE_PERCENT / 100;
             edgeColour[1].words[3] = edgeColour[1].words[3] * MEF_TRAIL_HEAD_FADE_PERCENT / 100;
         }
-        CloseTag(&work->gsPacket, 4);
         angle += MEF_TRAIL_HEAD_ANGLE_STEP;
     }
     x2_MGsGPTerm(&work->gsPacket);

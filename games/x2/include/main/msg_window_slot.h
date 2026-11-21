@@ -6,6 +6,6 @@
 /* Functions of src/main/msg_window_slot.c that other files call. */
 
 void x2_msgWindowActivateTalk(void);
-int x2_msgWindowSetCurrentSlot(MsgWindow *window, int first, int second);
+void x2_msgWindowSetCurrentSlot(MsgWindow *window, int first, int second);
 
 #endif /* INCLUDE_MAIN_MSG_WINDOW_SLOT_H */

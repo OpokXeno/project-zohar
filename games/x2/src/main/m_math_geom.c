@@ -94,9 +94,9 @@ int x2_MMathIsWithinDistXZ(struct XenoActor *firstActor, struct XenoActor *secon
 }
 
 /* Returns 1 when the actor at secondActor stands inside the rectangle of XZ corners the actor firstActor
- * carries, turned by its facing angle. points[0] is firstActor's position (the VU0 translation row), points[1]
- * secondActor's, points[2..5] the four corners (limit wide, 50 deep) transformed in place by VU0; the store
- * asm names the stored vector and its w lane (destW) as outputs. */
+ * carries, turned by its facing angle. points[0] is firstActor's position (made row 3 of the current
+ * matrix), points[1] secondActor's, points[2..5] the four corners (limit wide, 50 deep) transformed in
+ * place by the current matrix. */
 int x2_MMathIsInFrontRectXZ(struct XenoActor *firstActor, struct XenoActor *secondActor, float limit) {
     AlignedVector4 points[6];
     AlignedVector4 *originPtr;
@@ -104,7 +104,6 @@ int x2_MMathIsInFrontRectXZ(struct XenoActor *firstActor, struct XenoActor *seco
     int i;
     AlignedVector4 *source;
     AlignedVector4 *dest;
-    float *destW;
 
     points[2].x = -limit;
     points[2].y = 0.0f;
@@ -129,21 +128,12 @@ int x2_MMathIsInFrontRectXZ(struct XenoActor *firstActor, struct XenoActor *seco
     x2_vu0SetCurrentRotationY(firstActor->rotation.y);
     QuadwordCopyT0(&points[0], &firstActor->position);
     points[0].y = 0.0f;
-    __asm__ __volatile__("lqc2 vf29, 0(%0)" : : "r"(&points[0]) : "memory");
+    zgs_vec_store(x2_vu0CurrentMatrix[3], zgs_vec_load(&points[0]));
 
     source = &points[2];
-    destW = &points[2].w;
     dest = &points[2];
-    for (i = 3; i >= 0; i--, destW += 4, dest++, source++) {
-        __asm__ __volatile__("lqc2 vf1, 0(%0)\n"
-                             "vmulax.xyzw ACC, vf26, vf1x\n"
-                             "vmadday.xyzw ACC, vf27, vf1y\n"
-                             "vmaddaz.xyzw ACC, vf28, vf1z\n"
-                             "vmaddw.xyzw vf20, vf29, vf1w\n"
-                             :
-                             : "r"(source), "r"(destW)
-                             : "memory");
-        __asm__ __volatile__("sqc2 vf20, 0(%2)" : "=m"(*dest), "=m"(*destW) : "r"(dest) : "memory");
+    for (i = 3; i >= 0; i--, dest++, source++) {
+        zgs_vec_store(dest, zgs_vec_apply(x2_vu0CurrentMatrix, zgs_vec_load(source)));
     }
 
     for (i = 2; i < 4; i++) {
@@ -155,8 +145,8 @@ int x2_MMathIsInFrontRectXZ(struct XenoActor *firstActor, struct XenoActor *seco
 
 /* Returns 1 when the actor at secondActor stands inside one of the fan triangles around the actor
  * firstActor, turned by its facing angle: kind - 3 sectors of pi/12 starting at pi/2, each tested at the
- * two radius scales of the table (50 units long). origin is copied with its four lanes named as asm
- * outputs; the matrix rows vf26..vf29 are stored without a memory clobber. */
+ * two radius scales of the table (50 units long). The current matrix (the Y rotation with firstActor's
+ * position as row 3) is copied to matrix for MMathApplyMatrix. */
 int x2_MMathIsInFanSectors(struct XenoActor *firstActor, struct XenoActor *secondActor, int kind) {
     AlignedVector4 translation;
     AlignedVector4 origin;
@@ -176,22 +166,13 @@ int x2_MMathIsInFanSectors(struct XenoActor *firstActor, struct XenoActor *secon
 
     originPtr = &origin;
     radius = 50.0f;
-    __asm__ __volatile__("lq $8, 0(%5)\n"
-                         "sq $8, 0(%4)\n"
-                         : "=m"(originPtr->x), "=m"(originPtr->y), "=m"(originPtr->z), "=m"(originPtr->w)
-                         : "r"(originPtr), "r"(&secondActor->position)
-                         : "$8", "memory");
+    QuadwordCopy(originPtr, &secondActor->position);
     originPtr->y = 0.0f;
     x2_vu0SetCurrentRotationY(firstActor->rotation.y);
     QuadwordCopyT0(&translation, &firstActor->position);
     translation.y = 0.0f;
-    __asm__ __volatile__("lqc2 vf29, 0(%0)" : : "r"(&translation) : "memory");
-    __asm__ __volatile__("sqc2 vf26, 0(%0)\n"
-                         "sqc2 vf27, 16(%0)\n"
-                         "sqc2 vf28, 32(%0)\n"
-                         "sqc2 vf29, 48(%0)\n"
-                         :
-                         : "r"(matrix));
+    zgs_vec_store(x2_vu0CurrentMatrix[3], zgs_vec_load(&translation));
+    memcpy(matrix, x2_vu0CurrentMatrix, sizeof(Matrix4));
 
     for (sector = 0; sector < sectors; sector++) {
         start = sector * 0.2617994f; /* pi/12 */
@@ -220,14 +201,6 @@ int x2_MMathIsInFanSectors(struct XenoActor *firstActor, struct XenoActor *secon
     return inside;
 }
 
-/* Returns 1 when the actor at secondActor stands inside the rectangle of XZ corners the actor firstActor * carries,
- * turned by its facing angle. points[0] is firstActor's position (the VU0 translation row), points[1] * secondActor's,
- * points[2..5] the four corners (limit wide, 50 deep) transformed in place by VU0; the store * asm names the stored
- * vector and its w lane (destW) as outputs. */ int x2_MMathIsInFrontRectXZ(struct XenoActor *firstActor, struct XenoActor *secondActor, float limit);
-/* Returns 1 when the actor at secondActor stands inside one of the fan triangles around the actor * firstActor, turned
- * by its facing angle: kind - 3 sectors of pi/12 starting at pi/2, each tested at the * two radius scales of the table
- * (50 units long). origin is copied with its four lanes named as asm * outputs; the matrix rows vf26..vf29 are stored
- * without a memory clobber. */ int x2_MMathIsInFanSectors(struct XenoActor *firstActor, struct XenoActor *secondActor, int kind);
 
 /* Tests two actors by kind (ov01 passes the XenoActor roots that two battle units keep at +0x1D0): 1 with
  * MMathIsInFrontRectXZ at half the limit, 2 and 3 by their XZ distance, 4 to 7 with MMathIsInFanSectors. 1 when the

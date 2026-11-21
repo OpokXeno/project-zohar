@@ -980,7 +980,7 @@ void test_damaged_twins() {
     bytes[0] = 'X';
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     bytes = good;
-    put_u32(bytes, 4, x1::kModelTwinVersionExtended + 1);
+    put_u32(bytes, 4, x1::kModelTwinVersionScroll + 1);
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     ZTEST_CHECK(error.find("version") != std::string::npos);
     /* Every section moved or grown past the end. */
@@ -1130,6 +1130,28 @@ void test_bindings() {
     bad = twin;
     bad.materials[changed].texture.status = x1::kModelTextureResolved;
     ZTEST_CHECK(!x1::write_model_twin(bad, damaged, error));
+
+    /* The material record of version 4 keeps the scroll; that of version 3 the fields before it. */
+    for (uint32_t version : {x1::kModelTwinVersionExtended, x1::kModelTwinVersionScroll}) {
+        ModelTwin scrolled = twin;
+        scrolled.version = version;
+        scrolled.materials[head].u_scale = 0.125f;
+        scrolled.materials[head].v_scale = 0.25f;
+        const uint8_t slots[4] = {5, 9, 0xFF, 2};
+        std::memcpy(scrolled.materials[head].scroll_slots, slots, 4);
+        scrolled.materials[head].second_u_scale = 0.0625f;
+        scrolled.materials[head].second_v_scale = -0.5f;
+        ZTEST_CHECK(x1::write_model_twin(scrolled, bytes, error));
+        ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
+        ZTEST_CHECK_EQ(back.version, version);
+        const x1::ModelTwinMaterial &m = back.materials[head];
+        ZTEST_CHECK(m.u_scale == 0.125f && m.v_scale == 0.25f);
+        ZTEST_CHECK(std::memcmp(m.scroll_slots, slots, 4) == 0);
+        if (version == x1::kModelTwinVersionScroll)
+            ZTEST_CHECK(m.second_u_scale == 0.0625f && m.second_v_scale == -0.5f);
+        else
+            ZTEST_CHECK(m.second_u_scale == 0.0f && m.second_v_scale == 0.0f);
+    }
 }
 
 } // namespace

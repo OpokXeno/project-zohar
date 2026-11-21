@@ -2,6 +2,7 @@
 #define INCLUDE_OV01_UNIT_CMD_H
 
 #include "shared.h"
+#include "x2_sb_ref.h"
 #include "ov01/obj_slot.h"
 #include "ov01/obj.h"
 #include "ov01/data_record_get.h"
@@ -21,29 +22,13 @@ void x2_unitInit(void);
 
 struct BattleUnit;
 
-/* One 12-byte entry of an attach record; only its first word is read here. */
-struct AttachEntry {
-    int value;
-    unsigned char unmodeled_04[0x8];
-};
-
-/*
- * The model entry (DataEntry, data_file_load.h) as unitAttachChild reads it: from +0xC the buffer words of its file
- * records, 12 bytes apart. Entries 0 to 3 (the model files) give the new actor's resources; entry index + 4 (the
- * two motions, the callers pass indexes 0 and 1) gives its rsrc[XAct_Rsrc_5].
- */
-struct AttachRecord {
-    unsigned char unmodeled_00[0xC];
-    struct AttachEntry entries[6];
-};
-
 struct DataEntry;
 struct DataSlot;
 
 /* Binds the unit's actors to the file buffers of its data slot (unitBind, the scene load steps). */
 int x2_unitBindActors(struct BattleUnit *unit, struct DataSlot *slot);
 
-/* Attaches a new child actor to the unit from the model entry (read through AttachRecord). */
+/* Attaches a new child actor to the unit from the files of the model entry. */
 int x2_unitAttachChild(struct BattleUnit *unit, struct DataEntry *entry, int index);
 
 /* The unit object of OV01 (unit_cmd.c and the callers that reach it): its types and unit command prototypes. */
@@ -88,6 +73,10 @@ typedef struct BattleUnit BattleUnit;
 struct FadeTask;
 
 typedef struct StatBlock StatBlock;
+
+/* The unit of StatBlock.source, and the value to store for a unit. */
+#define STAT_SOURCE(stats) ((BattleUnit *)x2_sb_deref((stats)->source))
+#define STAT_SOURCE_OF(unit) x2_sb_ref(unit)
 
 /* Unit keys (StatBlock.key): 1..10 party members, 11..15 the large units (DATA_UNIT_HEAP_LARGE from data_file_load.c),
  * 16..140 the other data ids; keys from UNIT_KEY_COUNT up are gattai codes. A range test subtracts the first key
@@ -138,10 +127,15 @@ struct StatBlock {
     signed char attributeReaction[8];     /* +0x24: the reaction to each attribute bit, read by calcDmg's status loop */
     signed char attributeReactionRoll[8]; /* +0x2C: percent rolled for each attribute bit by calcDmg */
     signed char effectCode[4]; /* +0x34: four effect codes, zero when empty (calcSkillEquipOrg writes them) */
-    unsigned char unmodeled_38[0x52 - 0x38]; /* +0x38..+0x51: status resistance bytes, row 1 at 0x38 and row 2 at 0x48
-                                                (calcStatResist) */
-    unsigned short altMask[5];               /* +0x52: only [3] and [4] (at 0x58 and 0x5A) are masks, used by
-                                                calcStatProtectSet/Reset; [0] to [2] lie in the resistance bytes */
+    union {
+        /* +0x38: the status resistances of rows 1 and 2, one signed byte per status bit (calcStatResist) */
+        signed char statResist[2][16];
+        struct {
+            unsigned char unmodeled_38[0x52 - 0x38];
+            unsigned short altMask[5]; /* +0x52: only [3] and [4] (at 0x58 and 0x5A) are masks, used by
+                                          calcStatProtectSet/Reset; [0] to [2] lie in the row 2 resistances */
+        };
+    };
     int hp;                                  /* +0x5C: HP (calcHp); calcPara2OrgSub copies it into the slot */
     short ep;                                /* +0x60: EP read by calcEp; calcPara2OrgSub copies it into the slot */
     union {
@@ -184,7 +178,9 @@ struct StatBlock {
     int comboHits;      /* +0xF4: hit count of the current combo, capped at 99 */
     int spawnArgC;      /* +0xF8: the spawn record's spawnArgC (scene_load.c), unitCreate arg 4 */
     int spawnArgD;      /* +0xFC: the spawn record's spawnArgD (scene_load.c), unitCreate arg 5 */
-    BattleUnit *source; /* +0x100: the unit whose effect sum monsGainSet adds; unitFaceTarget's target argument */
+    int source;         /* +0x100: the unit whose effect sum monsGainSet adds; unitFaceTarget's target argument. The
+                           block is part of the save image, made of 32-bit words: the unit is kept as its
+                           reference number (x2_sb_ref.h, STAT_SOURCE below), where the original kept its address */
     short sourceAction; /* +0x104: the action index of source (unitJobTypeAtk) */
     short handle;       /* +0x106: passed to handleFree by unitCmdRelease */
 };
@@ -195,12 +191,19 @@ typedef struct Ov01Command {
     int command; /* +0x0: the table index unitRunCommands dispatches on; the move dispatchers store the command they run
                   */
     int state;   /* +0x4: zero until the one-shot start has run */
-    int code;    /* +0x8: the key, id or motion code the command carries */
     union {
-        int wait;           /* the wait flag of the mode commands */
-        BattleUnit *owner;  /* compared with the object by unitCmdPlayVoice */
-    } arg;                  /* +0xC */
-    BattleUnit *faceTarget; /* +0x10 */
+        struct {
+            int code; /* +0x8: the key, id or motion code the command carries */
+            union {
+                int wait;          /* the wait flag of the mode commands */
+                BattleUnit *owner; /* compared with the object by unitCmdPlayVoice */
+            } arg;                 /* +0xC */
+            BattleUnit *faceTarget; /* +0x10 */
+        };
+        /* The goal point of UNIT_CMD_TURN_AIM (cmdExecute): x, y, z in the words of code, arg and faceTarget in the
+         * original. unitCmdDstSet reads x and z when poseIndex is set. */
+        float point[3];
+    };
     int poseIndex;          /* +0x14: the index unitPoseRamp takes (also the goal-key flag unit_cmd.c reads) */
     unsigned char unmodeled_18[0x8];
 } Ov01Command;
@@ -239,9 +242,8 @@ struct BattleUnit {
     u32 flags; /* +0xC: unitEnCreate ORs in 0x60 for an enemy-side unit, unitCreateSide clears it */
     struct DataLookup
         commandQueue;  /* +0x10: the command queue unitRunCommands walks; its flag word at +0x138 is the wait counter */
-    int commandTarget; /* +0x13C: the command's target unit, kept as a word like CmdListEntry.unit; an BattleUnit * here
-                          (or a union view) moves cmdExecute's store and the kind-1 event handler's schedule, so every
-                          reader casts the word */
+    intptr_t commandTarget; /* +0x13C: the command's target unit, kept as an integer as wide as a pointer like
+                               CmdListBody.arg.target (cmd_exec.h); every reader casts it to BattleUnit * */
     int commandCode;   /* +0x140: the command's code */
     StatBlock *stats;  /* +0x144: the battle block (the unit command handlers' motion record is the same block) */
     unsigned char unmodeled_148[0x8];

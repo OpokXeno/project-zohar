@@ -1,15 +1,10 @@
 #include "common.h"
-#include "gs.h"
 #include "main/assert_fail.h"
 #include "main/TiDrawJoint.h"
 #include "main/TiMRPackage.h"
 #include "main/xgl_2.h"
 #include "main/ti_dynamics_node.h"
 #include "main/xgl_studio.h"
-
-/* Scratchpad packet addresses. */
-#define SCRATCH_GIF_TAG ((TiDrawJointGifTag *)0x70000000)
-#define SCRATCH_QUAD_ROWS ((unsigned int *)0x70000010)
 
 /* Four-word GIF tag quadword written to the scratchpad packet. */
 typedef struct TiDrawJointGifTag {
@@ -37,24 +32,13 @@ typedef struct TiDrawJointGifState {
     unsigned char prim_fix;  /* +0x12 */
 } TiDrawJointGifState;
 
-/* Writes the GIF tag header for state into the packet: REGS is RGBAQ, ST, XYZ2. */
-void x2_tiDrawJointSetGifTag(TiDrawJointGifTag *tag, const TiDrawJointGifState *state) {
-    unsigned int nreg_prim;
-    unsigned int pre_flg;
-
-    tag->nloop_eop = state->eop != 0 ? state->nloop | GIF_TAG_EOP : state->nloop;
-    nreg_prim = (state->nreg << 28) |
-                ((state->prim_type | (state->prim_iip << 3) | (state->prim_tme << 4) | (state->prim_fge << 5) |
-                  (state->prim_abe << 6) | (state->prim_aa1 << 7) | (state->prim_ctxt << 9) | (state->prim_fix << 10))
-                 << 15);
-    pre_flg = (state->pre << 14) | (state->flg << 26);
-    tag->regs_lo = GIF_REGS_RGBAQ_ST_XYZ2;
-    tag->regs_hi = 0;
-    tag->nreg_flg_prim = nreg_prim | pre_flg;
-}
+/* Debug drawing, not drawn here. The original wrote the GIF tag header for state into the packet: NLOOP from
+ * state->nloop with EOP when state->eop is set, NREG, FLG, PRE and the PRIM bits (type, IIP, TME, FGE, ABE, AA1, CTXT,
+ * FIX) from state, and the register list RGBAQ, ST, XYZ2. */
+void x2_tiDrawJointSetGifTag(TiDrawJointGifTag *tag, const TiDrawJointGifState *state) {}
 
 #include "main/xgl_camera.h"
-#include "main/xgl_packet.h"
+#include "main/xenoActor.h"
 
 /* Transforms count points through the active camera's view matrix and screen (RTPS). */
 void x2_tiDrawJointScreenPoints(unsigned int count, const Vector4 *source, ScreenVector4 *destination) {
@@ -98,90 +82,14 @@ const char x2_tiDrawJointFileName[24] = "../TiDrawJoint.euc.c";
 const char x2_tiDrawJointAssertCol[8] = "pCol";
 const char x2_tiDrawJointAssertVif1Pk[8] = "pVIF1PK";
 
-/* Packs count points, two per pair, into the VIF1 direct packet: each vertex is an RGBAQ quadword
- * (colour words plus alpha 255), an ST quadword of zeros and an XYZ2 quadword. */
-void x2_tiDrawJointPackPoints(unsigned int count, const ScreenVector4 *source, const unsigned int *colour, int flag) {
-    const ScreenVector4 *points;
-    unsigned int *cursor;
-    XglPacket *packet;
-    unsigned int vertices;
-    unsigned int index;
-    x2_tiDrawJointGifState.prim_tme = 0;
-    vertices = 0;
-    cursor = SCRATCH_QUAD_ROWS;
-    if (source == 0) {
-        x2_assertFailed(x2_tiDrawJointAssertSrc, x2_tiDrawJointFileName, 90);
-    }
-    if (colour == 0) {
-        x2_assertFailed(x2_tiDrawJointAssertCol, x2_tiDrawJointFileName, 91);
-    }
-    index = 0;
-    if (count != 0) {
-        points = source;
-        do {
-            if ((points[0].x & 0xffff0000) != 0 || (points[0].y & 0xffff0000) != 0 || points[0].z < 0 ||
-                (points[1].x & 0xffff0000) != 0 || (points[1].y & 0xffff0000) != 0) {
-                return;
-            }
-            if (points[1].z < 0) {
-                return;
-            }
-            vertices += 2;
-            cursor[0] = colour[0];
-            cursor[1] = colour[1];
-            cursor[2] = colour[2];
-            cursor[3] = 255;
-            cursor += 4;
-            cursor[0] = 0;
-            cursor[1] = 0;
-            cursor[2] = 0;
-            cursor[3] = 0;
-            cursor += 4;
-            cursor[0] = points[0].x;
-            cursor[1] = points[0].y;
-            if (flag != 0) {
-                cursor[2] = points[0].z;
-            } else {
-                cursor[2] = 0xffff00;
-            }
-            cursor[3] = 0;
-            cursor += 4;
-            cursor[0] = colour[0];
-            cursor[1] = colour[1];
-            cursor[2] = colour[2];
-            cursor[3] = 255;
-            cursor += 4;
-            cursor[0] = 0;
-            cursor[1] = 0;
-            cursor[2] = 0;
-            cursor[3] = 0;
-            cursor += 4;
-            cursor[0] = points[1].x;
-            cursor[1] = points[1].y;
-            if (flag != 0) {
-                cursor[2] = points[0].z;
-            } else {
-                cursor[2] = 0xffff00;
-            }
-            cursor[3] = 0;
-            cursor += 4;
-            index += 2;
-            points += 2;
-        } while (index < count);
-    }
-    if (vertices != 0) {
-        packet = x2_xglPacketGetCurrent();
-        if (packet == 0) {
-            x2_assertFailed(x2_tiDrawJointAssertVif1Pk, x2_tiDrawJointFileName, 150);
-        }
-        x2_tiDrawJointGifState.nloop = vertices;
-        x2_tiDrawJointSetGifTag(SCRATCH_GIF_TAG, &x2_tiDrawJointGifState);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkOpenDirectHLCode(packet, 0);
-        sceVif1PkAddDirectDataN(packet, SCRATCH_GIF_TAG, vertices * 3 + 1);
-        sceVif1PkCloseDirectHLCode(packet);
-    }
-}
+/* Debug drawing, not drawn here. The original asserted source (pSrc) and colour (pCol), cleared the TME bit of
+ * tiDrawJointGifState and built, in the scratchpad, count / 2 lines from the screen points taken two at a time: per
+ * vertex an RGBAQ quadword (colour[0..2], alpha 255), an ST quadword of zeros and an XYZ2 quadword (x, y, and z = the
+ * first point's z when flag is set, else 0xFFFF00). It stopped at the first pair with a point outside the 16-bit
+ * GS window or a negative z. With vertices built, it asserted the current packet (pVIF1PK), set the tag's NLOOP to
+ * the vertex count, wrote the GIF tag (tiDrawJointSetGifTag from tiDrawJointGifState: EOP, PRE, NREG 3, PRIM type 1 = lines, Gouraud) and sent
+ * the tag and the vertices (3 quadwords each) as VIF1 CNT + DIRECTHL data. */
+void x2_tiDrawJointPackPoints(unsigned int count, const ScreenVector4 *source, const unsigned int *colour, int flag) {}
 
 const char x2_tiDrawJointAssertTransMat[16] = "pTransMat";
 extern AlignedVector4 x2_tiDrawJointAxisPointsX[];
@@ -285,26 +193,19 @@ extern unsigned int x2_tiDrawJointColourDefaultE[];
 extern unsigned int x2_tiDrawJointColourSelectE[];
 const char x2_tiDrawJointAssertGlobalMat[16] = "pGlobalMat";
 
-/* The view of the actor that tiDrawJointDrawLists is given (XenoActor, main/xenoActor.h): its hierarchy data at 0x710
- * (pHrcData) and the two selection cursors at 0x7A0 and 0x7A2 (itemCursorA, itemCursorB). */
-typedef struct TiDrawJointState {
-    unsigned char unmodeled_0000[0x710];
-    TiHrcData *hrc;
-    unsigned char unmodeled_0714[0x8C];
-    short selectMesh1;
-    short selectMesh2;
-} TiDrawJointState;
-
-typedef struct TiDrawJointGlobals {
-    unsigned char unmodeled_0000[0xF40];
+/* Two debug settings of the joint drawing: the extent of the joint mesh and the axis length (no axes when 0). The
+ * original read them at +0xF40 and +0xF44 of a .bss block (tiDrawJointGlobals, 0xACBA00) that nothing in the game
+ * writes, so both stay 0. */
+static struct {
     float pointExtent;
     float pointValue;
-} TiDrawJointGlobals;
+} tiDrawJointGlobals;
 
-extern TiDrawJointGlobals tiDrawJointGlobals;
-
-/* Builds the point table from the extent, then draws the six list groups through the current matrix. */
-void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4], float (*current)[4][4]) {
+/* Builds the point table from the extent, then draws the six list groups of the actor's hierarchy through the
+ * current matrix; the actor's two selection cursors (itemCursorA, itemCursorB) pick the highlighted meshes and are
+ * reset to -1 at the end. */
+void x2_tiDrawJointDrawLists(struct XenoActor *actor, float (*pGlobalMat)[4][4], float (*current)[4][4]) {
+    TiHrcData *hrc = actor->pack.hrcData;
     float jointMatrix[4][4];
     int meshCount;
     unsigned int drawCount;
@@ -320,13 +221,13 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
     TiHrcStatic *partsF;
     TiHrcLocator *head;
 
-    partsA = state->hrc->joints;
-    partsB = (TiHrcJoint *)((char *)state->hrc + state->hrc->joint2Offset);
-    partsC = (TiHrcJoint *)((char *)state->hrc + state->hrc->joint3Offset);
-    partsD = (TiHrcSkip *)((char *)state->hrc + state->hrc->skipOffset);
-    partsE = (TiHrcDynamics *)((char *)state->hrc + state->hrc->dynamicsOffset);
-    partsF = (TiHrcStatic *)((char *)state->hrc + state->hrc->staticOffset);
-    head = state->hrc->locators;
+    partsA = hrc->joints;
+    partsB = (TiHrcJoint *)((char *)hrc + hrc->joint2Offset);
+    partsC = (TiHrcJoint *)((char *)hrc + hrc->joint3Offset);
+    partsD = (TiHrcSkip *)((char *)hrc + hrc->skipOffset);
+    partsE = (TiHrcDynamics *)((char *)hrc + hrc->dynamicsOffset);
+    partsF = (TiHrcStatic *)((char *)hrc + hrc->staticOffset);
+    head = hrc->locators;
     meshCount = 0;
     if (pGlobalMat == 0) {
         x2_assertFailed(x2_tiDrawJointAssertGlobalMat, x2_tiDrawJointFileName, 309);
@@ -367,11 +268,11 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
     }
 
     {
-        for (i = 0; i < state->hrc->jointCount - 2; i += 1) {
+        for (i = 0; i < hrc->jointCount - 2; i += 1) {
             if (partsA[i].parent >= 0) {
                 x2_tiDrawJointOrientMesh(partsA[i].translationDefault);
                 x2_xglMatrixMul(jointMatrix, *current, pGlobalMat[partsA[i].parent]);
-                if ((int)i - 2 == state->selectMesh1) {
+                if ((int)i - 2 == actor->itemCursorA) {
                     x2_tiDrawJointDrawMesh(jointMatrix, x2_tiDrawJointColourSelectA);
                 } else {
                     x2_tiDrawJointDrawMesh(jointMatrix, x2_tiDrawJointColourDefault);
@@ -384,9 +285,9 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
         }
     }
 
-    if (state->hrc->joint2Offset != 0) {
+    if (hrc->joint2Offset != 0) {
         i = 0;
-        if (state->hrc->joint2Count != 0) {
+        if (hrc->joint2Count != 0) {
             do {
                 if (partsB[i].parent >= 0) {
                     x2_tiDrawJointOrientMesh(partsB[i].translationDefault);
@@ -398,13 +299,13 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
                     }
                 }
                 i += 1;
-            } while (i < state->hrc->joint2Count);
+            } while (i < hrc->joint2Count);
         }
     }
 
-    if (state->hrc->joint3Offset != 0) {
+    if (hrc->joint3Offset != 0) {
         i = 0;
-        if (state->hrc->joint3Count != 0) {
+        if (hrc->joint3Count != 0) {
             do {
                 if (partsC[i].parent >= 0) {
                     x2_tiDrawJointOrientMesh(partsC[i].translationDefault);
@@ -416,13 +317,13 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
                     }
                 }
                 i += 1;
-            } while (i < state->hrc->joint3Count);
+            } while (i < hrc->joint3Count);
         }
     }
 
-    if (state->hrc->skipOffset != 0) {
+    if (hrc->skipOffset != 0) {
         i = 0;
-        if (state->hrc->skipCount != 0) {
+        if (hrc->skipCount != 0) {
             do {
                 if (partsD[i].parent >= 0) {
                     x2_tiDrawJointOrientMesh(partsD[i].translationDefault);
@@ -434,18 +335,18 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
                     }
                 }
                 i += 1;
-            } while (i < state->hrc->skipCount);
+            } while (i < hrc->skipCount);
         }
     }
 
     i = 0;
-    if (state->hrc->dynamicsCount != 0) {
+    if (hrc->dynamicsCount != 0) {
         do {
             stride = (partsE->sphereCount + partsE->matrixCount + partsE->capsuleCount) << 4;
             if (partsE->parent >= 0) {
                 x2_tiDrawJointOrientMesh(&partsE->translationDefault.x);
                 x2_xglMatrixMul(jointMatrix, *current, pGlobalMat[partsE->parent]);
-                if (meshCount == state->selectMesh2) {
+                if (meshCount == actor->itemCursorB) {
                     x2_tiDrawJointDrawMesh(jointMatrix, x2_tiDrawJointColourSelectE);
                 } else {
                     x2_tiDrawJointDrawMesh(jointMatrix, x2_tiDrawJointColourDefaultE);
@@ -459,12 +360,12 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
             partsE = (TiHrcDynamics *)(nextPart + stride);
             meshCount++;
             i += 1;
-        } while (i < state->hrc->dynamicsCount);
+        } while (i < hrc->dynamicsCount);
     }
 
-    if (state->hrc->staticOffset != 0) {
+    if (hrc->staticOffset != 0) {
         i = 0;
-        if (state->hrc->staticCount != 0) {
+        if (hrc->staticCount != 0) {
             do {
                 if (partsF[i].transform.parent >= 0) {
                     x2_xglMatrixMul(jointMatrix, *current, pGlobalMat[partsF[i].transform.parent]);
@@ -476,12 +377,12 @@ void x2_tiDrawJointDrawLists(TiDrawJointState *state, float (*pGlobalMat)[4][4],
                     x2_tiDrawJointDrawAxes(jointMatrix, tiDrawJointGlobals.pointValue);
                 }
                 i += 1;
-            } while (i < state->hrc->staticCount);
+            } while (i < hrc->staticCount);
         }
     }
 
-    state->selectMesh1 = -1;
-    state->selectMesh2 = -1;
+    actor->itemCursorA = -1;
+    actor->itemCursorB = -1;
 }
 /* Per-joint GIF tag state; the struct is 19 bytes, the rest of its 32-byte slot is alignment fill. */
 TiDrawJointGifState x2_tiDrawJointGifState = {1, {0, 0, 0}, 0, 3, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0};

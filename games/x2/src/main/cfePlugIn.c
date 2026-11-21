@@ -1,4 +1,6 @@
 #include "common.h"
+#include "engine/zgs_vec.h"
+#include "main/gr_screen.h"
 #include "shared.h"
 #include "quadword.h"
 #include "main/cfePlugIn.h"
@@ -40,6 +42,8 @@
 #include "main/fade_ctrl.h"
 #include "main/game_pause_disp.h"
 #include "main/xgl_cd_arena.h"
+#include "main/pxy_packet_state.h"
+#include "x2_step_audit.h"
 
 /* The modes of cfeListSetKeyMode / cfeListSetAngleKeyMode: set the key plain or linear (CFE_TRACK_LINEAR), or
  * plain and mark the list's tail to reset its first, second or both direction pairs (CFE_TRACK_RESET_*). */
@@ -159,10 +163,11 @@ int x2_cfeStrCountChar(const char *text, char character) {
 const char x2_cfeMesEmpty[8] = {0};
 const char x2_cfeMesFontSettings[48] = "$bg3;$prop1;$han1;$xx0,22;$xx1,8;$xx2,0;";
 
-/* The scratchpad, where each line is laid out before it is appended. */
-#define CFE_MES_SCRATCHPAD ((char *)0x70000000)
-/* The size of the scratchpad line and of the laid-out text. */
+/* The size of the line buffer and of the laid-out text. */
 #define CFE_MES_BUFFER_SIZE 0x400
+/* Where each line is laid out before it is appended (the original used the scratchpad). */
+static char cfeMesLine[CFE_MES_BUFFER_SIZE];
+#define CFE_MES_SCRATCHPAD cfeMesLine
 /* A leading '@' indents the first line by one space. */
 #define CFE_MES_INDENT '@'
 /* Where the font settings string is printed and its colour. */
@@ -237,19 +242,12 @@ void x2_cfeMesUnescape(char *destination, const char *source) {
 }
 
 /* The resource block the cfe object loaders read. */
-typedef struct CfeResourceBlock {
-    int pack;
-    int texture;
-    int hierarchy;
-    int lookLink;
-    int slotTable;
-} CfeResourceBlock;
 
 /* Loads resource `id` (waiting for the CD first), creates an actor for it with the block's pack and
  * texture and sets the pack as the culling map. */
 XenoActor *x2_cfeLoadResourceObject(int id) {
     void *data;
-    CfeResourceBlock *resource;
+    CdFileSetHeader *resource;
     XenoActor *actor;
 
     data = 0;
@@ -260,20 +258,15 @@ XenoActor *x2_cfeLoadResourceObject(int id) {
     }
     resource = data;
     actor = x2_XenoActorAlloc();
-    ((XenoActorKindView *)actor)->kind = (void *)id;
-    actor->rsrc[XAct_Rsrc_MDL] = resource->pack;
-    actor->rsrc[XAct_Rsrc_TEX] = resource->texture;
-    if (resource->pack != 0) {
-        x2_xglCullingMapSet((const PxyHeader *)resource->pack);
+    actor->kind = id;
+    actor->rsrc[XAct_Rsrc_MDL] = resource->pxy;
+    actor->rsrc[XAct_Rsrc_TEX] = resource->txy;
+    if (resource->pxy != 0) {
+        x2_xglCullingMapSet((const PxyHeader *)resource->pxy);
     }
     return actor;
 }
 
-
-/* The record of part `index` with its address computed index first (index * size + records), as the
- * original computes it for the two quadword copies below; `&group->records[index]` adds in the other
- * order (addu operands swapped). */
-#define CFE_GROUP_RECORD(group, index) ((CfeEvalRecord *)((index) * sizeof(CfeEvalRecord) + (int)(group)->records))
 
 /* Starts the records of every part of the group from the part's matrix: the position (w = 1), the Euler
  * angles (x from the pitch row, y from the heading of the third row, z the roll, reflected across pi when the
@@ -307,18 +300,12 @@ void x2_cfeMapInitRecords(CfeMap *group) {
         group->records[i].evaluated[2].vector.y = 1.0f;
         group->records[i].evaluated[2].vector.z = 1.0f;
         group->records[i].evaluated[2].vector.w = 1.0f;
-        QuadwordCopy(&CFE_GROUP_RECORD(group, i)->initial[0], &CFE_GROUP_RECORD(group, i)->evaluated[0]);
-        QuadwordCopy(&CFE_GROUP_RECORD(group, i)->initial[1], &CFE_GROUP_RECORD(group, i)->evaluated[1]);
+        QuadwordCopy(&group->records[i].initial[0], &group->records[i].evaluated[0]);
+        QuadwordCopy(&group->records[i].initial[1], &group->records[i].evaluated[1]);
     }
 }
 
-/* The head of an actor's hierarchy as cfeLoadActorObject reads it. */
-typedef struct CfeHierarchyHeader {
-    unsigned char unmodeled_00[0x1C];
-    int needsShared; /* +0x1C: set when the hierarchy needs the shared resource */
-} CfeHierarchyHeader;
-
-/* The shared resource the hierarchy loads (0x30041). */
+/* The shared resource a hierarchy with skip joints loads (0x30041). */
 #define CFE_SHARED_RESOURCE_ID 0x30041
 
 /* Loads resource `id` as a full actor: pack, texture, hierarchy, slot table and look link from the
@@ -326,9 +313,9 @@ typedef struct CfeHierarchyHeader {
  * built and both channels start at 0. */
 XenoActor *x2_cfeLoadActorObject(int id) {
     void *data;
-    CfeResourceBlock *resource;
+    CdFileSetHeader *resource;
     XenoActor *actor;
-    int pack;
+    char *pack;
 
     data = 0;
     do {
@@ -340,15 +327,15 @@ XenoActor *x2_cfeLoadActorObject(int id) {
     actor = x2_XenoActorAlloc();
     do {
     } while (x2_xglCdServiceIfPending() != 0);
-    pack = resource->pack;
+    pack = resource->pxy;
     actor->shadowType = 6;
     actor->rsrc[XAct_Rsrc_MDL] = pack;
     actor->kind = id;
-    actor->rsrc[XAct_Rsrc_TEX] = resource->texture;
-    actor->rsrc[XAct_Rsrc_XHR] = resource->hierarchy;
-    actor->rsrc[XAct_Rsrc_XAP] = resource->slotTable;
-    actor->rsrc[XAct_Rsrc_EntryTableC] = resource->lookLink;
-    if (actor->rsrc[XAct_Rsrc_XHR] != 0 && ((CfeHierarchyHeader *)actor->rsrc[XAct_Rsrc_XHR])->needsShared != 0) {
+    actor->rsrc[XAct_Rsrc_TEX] = resource->txy;
+    actor->rsrc[XAct_Rsrc_XHR] = resource->xhr;
+    actor->rsrc[XAct_Rsrc_XAP] = resource->xap;
+    actor->rsrc[XAct_Rsrc_EntryTableC] = resource->epf;
+    if (actor->rsrc[XAct_Rsrc_XHR] != 0 && ((XenoHrc *)actor->rsrc[XAct_Rsrc_XHR])->skipCount != 0) {
         do {
         } while (x2_xglCdServiceIfPending() != 0);
         x2_GameResLoadID(CFE_SHARED_RESOURCE_ID, &data, 0, 0);
@@ -368,7 +355,7 @@ XenoActor *x2_cfeLoadActorObject(int id) {
  * pack geometry. */
 int x2_cfeCmdLoadActor(SbThread *handle) {
     XenoActor *actor;
-    CfePackHeader *pack;
+    PxyHeader *pack;
     void *block;
 
     if (x2_VM_PLUGIN_CNT_GET(handle) != 1) {
@@ -379,15 +366,14 @@ int x2_cfeCmdLoadActor(SbThread *handle) {
         x2_assertFailed("actor[numActor].pAct", "../cfePlugIn.euc.c", 398);
     }
     actor = x2_cfeActors[x2_cfeEntryCount].actor;
-    /* XenoActor keeps the pack as an int. */
-    pack = (CfePackHeader *)actor->rsrc[XAct_Rsrc_MDL];
+    pack = actor->rsrc[XAct_Rsrc_MDL];
     x2_cfeActors[x2_cfeEntryCount].playStart = actor->motion[0].range[0];
     x2_cfeActors[x2_cfeEntryCount].playEnd = actor->motion[0].range[1];
     x2_cfeActors[x2_cfeEntryCount].drawMode = 6;
     if (pack != 0 && pack->geometryCount != 0) {
-        block = x2_GameResBufferAlloc(pack->geometryCount * 8);
+        block = x2_GameResBufferAlloc(pack->geometryCount * sizeof(CfeFlagRecord));
         x2_cfeActors[x2_cfeEntryCount].records = block;
-        memset(block, 0, pack->geometryCount * 8);
+        memset(block, 0, pack->geometryCount * sizeof(CfeFlagRecord));
     } else {
         x2_cfeActors[x2_cfeEntryCount].records = 0;
     }
@@ -418,7 +404,7 @@ int x2_cfeCmdLoadMotion(SbThread *handle) {
     if (data != 0) {
         slotActor = &x2_cfeActors[slot].actor;
         actor = *slotActor;
-        actor->rsrc[XAct_Rsrc_XAP + index] = (int)data;
+        actor->rsrc[XAct_Rsrc_XAP + index] = data;
         if (index == 0) {
             x2_XenoActorSetModeInSlot(actor, 0, 0);
             x2_XenoActorSetSelector(*slotActor, 0);
@@ -473,8 +459,8 @@ int x2_cfeCmdLoadEffect(SbThread *handle) {
 int x2_cfeCmdLoadMap(SbThread *handle) {
     CfeMap *group;
     XenoActor *object;
-    CfePackHeader *pack;
-    CfePackHeader *parts;
+    PxyHeader *pack;
+    PxyHeader *parts;
     int offset;
     CfeEvalRecord *records;
 
@@ -482,17 +468,16 @@ int x2_cfeCmdLoadMap(SbThread *handle) {
         x2_assertFailed("VM_PLUGIN_CNT_GET() == 1", "../cfePlugIn.euc.c", 502);
     }
     object = x2_cfeLoadResourceObject(x2_vmArgGet(handle, 1));
-    /* XenoActor keeps the pack as an int. */
-    pack = (CfePackHeader *)object->rsrc[XAct_Rsrc_MDL];
+    pack = object->rsrc[XAct_Rsrc_MDL];
     offset = pack->subPackOffset;
     group = &x2_cfeMaps[x2_cfeGroupCount];
     group->object = object;
     /* subPackOffset is a byte offset from the pack. */
-    parts = (CfePackHeader *)((unsigned char *)pack + offset);
+    parts = (PxyHeader *)((unsigned char *)pack + offset);
     if (offset != 0) {
         group->parts = parts;
-        /* matrixOffset is a byte offset from the part pack. */
-        group->matrices = (Matrix4 *)((unsigned char *)parts + parts->matrixOffset);
+        /* entryMatrixOffset is a byte offset from the part pack. */
+        group->matrices = (Matrix4 *)((unsigned char *)parts + parts->entryMatrixOffset);
         records = x2_GameResBufferAlloc(parts->geometryCount * sizeof(CfeEvalRecord));
         group = &x2_cfeMaps[x2_cfeGroupCount];
         group->records = records;
@@ -1073,7 +1058,6 @@ void x2_cfeSoundSlotStartWait(const char *file, int id) {
 }
 
 /* The running fade (nonzero while a fade is under way). */
-extern int fadeUpdateHook;
 
 extern const char x2_cfeMesFontSettings[];
 
@@ -1094,11 +1078,415 @@ extern const char x2_cfeMesFontSettings[];
  * resumes (triangle while paused skips 30000 frames ahead), the cut scene is evaluated (camera, directions, nodes,
  * groups, commands, entries, slots, sound) and drawn with its subtitles, and the time to continue with is returned:
  * one frame later unless paused. */
+/* A sample as the word the effect command takes: the original converted the float with its
+ * processor's instruction, which gives the nearest end of the integer range for a value outside it. */
+static unsigned int cfeSampleWord(float sample) {
+    return (unsigned int)zgs_vec_to_fixed(sample, 0);
+}
+
+/*
+ * PORT: the event scene between two logic frames. The scene runs a frame of its tracks once per logic
+ * frame (cfeCmdStepFrame), at the time that the script gives it, one tick later on each logic frame
+ * while it plays. A picture that shows the part r below 1 of a logic frame shows what only the draw
+ * reads of the scene as its tracks give it at the time r of the way from the scene's frame of the
+ * logic frame before to this one, as Episode I samples the curves of its event camera between two
+ * logic frames: the light rows, the fog, the colour scale and the part matrices of the scene's maps
+ * and the place of its monitors, and the curve of the camera between the poses of the two logic
+ * frames (x2_cfeStepCameraCurve). Values without a track, and the values that the tracks give by
+ * steps (switches, modes, counts), keep the logic frame's. The shown values go into the draw only
+ * (x2_cfeStepShowPut, before the draws and before the render step) and the logic frame's come back
+ * after the render step (x2_cfeStepShowTake), each only while it still holds the value put in, so
+ * the game's code only ever sees the logic frame's values. A scene frame that does not follow the
+ * one of the logic frame before by one tick (the first frame, a pause, the skip to the end) shows
+ * the logic frame's values. The scene's actors and effects are shown between two logic frames by
+ * their own systems, its monitors are drawn again by every picture of the logic frame.
+ */
+static uint64_t cfeStepFrameLogic = ~(uint64_t)0;
+/* The time of the scene's frame of cfeStepFrameLogic, and whether it follows the frame of the logic
+ * frame before by one tick. */
+static int cfeStepTime;
+static int cfeStepPaired;
+/* The camera's tracks were evaluated by the scene's frame, and by the frame before it. */
+static int cfeStepCamera;
+static int cfeStepCameraBefore;
+/* The monitors wait for the render step of the picture (cfeStepMonitorsDraw). */
+static int cfeStepMonitorsDue;
+
+static XglLightSet cfeStepLightLogic;
+static XglLightSet cfeStepLightShown;
+static int cfeStepLightPut;
+static Vector4 cfeStepFogLogic[2];
+static Vector4 cfeStepFogShown[2];
+static int cfeStepFogPut;
+static Vector4 cfeStepColorLogic;
+static Vector4 cfeStepColorShown;
+static int cfeStepColorPut;
+#define CFE_STEP_PARTS 256
+static struct {
+    Matrix4 *at;
+    Matrix4 logic;
+    Matrix4 shown;
+} cfeStepParts[CFE_STEP_PARTS];
+static int cfeStepPartCount;
+
+/* The camera's tracks cut at the time: their move in the tick to it is far larger than in the tick
+ * before (x2_xglStudioStepCuts). A logic frame in which the scene cuts shows all of it at once. */
+static int cfeStepCameraCuts(int time) {
+    float values[3][7];
+    int i;
+    int k;
+
+    for (i = 0; i < 3; i++) {
+        for (k = 0; k < 7; k++) {
+            values[i][k] = x2_cfeCamera.eval.track[k] != 0
+                               ? x2_cfeTrackSampleAt(x2_cfeCamera.eval.track[k], (float)(time - 2 + i))
+                               : 0.0f;
+        }
+    }
+    return x2_xglStudioStepCuts(values[0], values[1], values[2]);
+}
+
+/* The time that a picture at the part r of the logic frame `logic` shows the scene at; 0 when it
+ * shows the logic frame's values. */
+static int cfeStepShownTime(uint64_t logic, float r, float *time) {
+    if (!cfeStepPaired || logic != cfeStepFrameLogic || !(r < 1.0f)) {
+        return 0;
+    }
+    *time = (float)(cfeStepTime - 1) + r;
+    return 1;
+}
+
+/* The light set at the time: the logic frame's set with the colours and directions of the light
+ * rows from their tracks. */
+static void cfeStepLightAt(XglLightSet *light, float time) {
+    int i;
+    int k;
+
+    *light = x2_cfeLightSet;
+    for (i = 0; i < 4; i++) {
+        CfeLight *row = &x2_cfeLights[i];
+        float angles[3];
+        int turned = 0;
+
+        if (row->color != 0) {
+            float *color = (float *)((char *)light + ((char *)row->color - (char *)&x2_cfeLightSet));
+
+            for (k = 0; k < 3; k++) {
+                if (row->track[CFE_LIGHT_TRACK_COLOR + k] != 0) {
+                    color[k] = x2_cfeTrackSampleAt(row->track[CFE_LIGHT_TRACK_COLOR + k], time);
+                }
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            angles[k] = row->angles[k];
+            if (row->track[CFE_LIGHT_TRACK_ANGLE + k] != 0) {
+                angles[k] = x2_cfeTrackSampleAt(row->track[CFE_LIGHT_TRACK_ANGLE + k], time);
+                turned = 1;
+            }
+        }
+        if (turned && row->direction != 0) {
+            x2_cfeDirectionFromAngles((float *)((char *)light + ((char *)row->direction - (char *)&x2_cfeLightSet)),
+                                      angles);
+        }
+    }
+}
+
+/* The fog's colour and distances at the time (cfeGlobalEvaluate's float tracks). */
+static void cfeStepFogAt(Vector4 fog[2], float time) {
+    int k;
+
+    fog[0] = x2_cfeFog.evaluated[0];
+    fog[1] = x2_cfeFog.evaluated[1];
+    for (k = 0; k < 7; k++) {
+        if (x2_cfeFog.source[k] != 0) {
+            float value = x2_cfeTrackSampleAt(x2_cfeFog.source[k], time);
+
+            if (k < 3) {
+                (&fog[0].x)[k] = value;
+            } else {
+                (&fog[1].x)[k - 3] = value;
+            }
+        }
+    }
+}
+
+/* The matrix of a part of a scene's map at the time: its record's tracks sampled into a copy of it. */
+static int cfeStepPartAt(const CfeEvalRecord *record, float time, Matrix4 matrix) {
+    CfeEvalRecord shown = *record;
+    int moved = 0;
+    int k;
+
+    for (k = 0; k < 9; k++) {
+        if (record->source[k] != 0) {
+            shown.evaluated[k / 3].component[k % 3] = x2_cfeTrackSampleAt(record->source[k], time);
+            moved = 1;
+        }
+    }
+    if (moved) {
+        x2_cfeRecordBuildMatrix(&shown, matrix);
+    }
+    return moved;
+}
+
+/* The colour scale that the scene's frame gave the model library (the last shown map in
+ * cfeGroupTableEvaluate's order), with the map's index; -1 for none. */
+static int cfeStepColorMap(void) {
+    int map = -1;
+    int i;
+
+    for (i = 0; i < x2_cfeGroupCount; i++) {
+        if (x2_cfeMaps[i].tracks[3] != 0 && !(x2_cfeMaps[i].object->drawFlags & 0x4)) {
+            map = i;
+        }
+    }
+    return map;
+}
+
+void x2_cfeStepShowPut(void) {
+    float time;
+    int i;
+    int j;
+
+    if (!cfeStepShownTime(x2_xglStepLogicFrame(), x2_StepShown, &time)) {
+        return;
+    }
+    if (!cfeStepLightPut) {
+        cfeStepLightLogic = *x2_pxyDefaultLight();
+        cfeStepLightAt(&cfeStepLightShown, time);
+        x2_pxySetDefaultLight(&cfeStepLightShown);
+        cfeStepLightPut = 1;
+    }
+    if (x2_cfeFog.fogEnabled != 0 && !cfeStepFogPut) {
+        x2_nmlModelGlobalFogGet(&cfeStepFogLogic[0], &cfeStepFogLogic[1]);
+        cfeStepFogAt(cfeStepFogShown, time);
+        x2_nmlModelSetGlobalFogDist(cfeStepFogShown[1].x, cfeStepFogShown[1].y, cfeStepFogShown[1].z,
+                                    cfeStepFogShown[1].w);
+        x2_nmlModelSetGlobalFogCol(&cfeStepFogShown[0]);
+        x2_nmlModelGlobalFogGet(&cfeStepFogShown[0], &cfeStepFogShown[1]);
+        cfeStepFogPut = 1;
+    }
+    if (cfeStepPartCount == 0) {
+        for (i = 0; i < x2_cfeGroupCount; i++) {
+            if (x2_cfeMaps[i].parts == 0) {
+                continue;
+            }
+            for (j = 0; j < x2_cfeMaps[i].parts->geometryCount && cfeStepPartCount < CFE_STEP_PARTS; j++) {
+                Matrix4 *at = &x2_cfeMaps[i].matrices[j];
+
+                if (!cfeStepPartAt(&x2_cfeMaps[i].records[j], time, cfeStepParts[cfeStepPartCount].shown)) {
+                    continue;
+                }
+                cfeStepParts[cfeStepPartCount].at = at;
+                memcpy(cfeStepParts[cfeStepPartCount].logic, *at, sizeof(Matrix4));
+                memcpy(*at, cfeStepParts[cfeStepPartCount].shown, sizeof(Matrix4));
+                cfeStepPartCount++;
+            }
+        }
+    }
+}
+
+/* The monitors of the scene at the place that the picture shows them: drawn by every picture of the
+ * logic frame, after the cameras of the picture have moved. Rewinding and playing stay with the
+ * scene's frame. */
+static void cfeStepMonitorsDraw(uint64_t logic) {
+    float time;
+    int shown;
+    int i;
+
+    shown = cfeStepShownTime(logic, x2_StepShown, &time);
+    for (i = 0; i < x2_cfeEvalEntryCount; i++) {
+        CfeMonitor *entry = &x2_cfeMonitors[i];
+        Vector4Elements logicValues[3];
+        int k;
+
+        if (__builtin_fabsf(entry->evaluated[2].vector.x) < 0.05f || __builtin_fabsf(entry->evaluated[2].vector.y) < 0.05f ||
+            __builtin_fabsf(entry->evaluated[2].vector.z) < 0.05f) {
+            continue;
+        }
+        memcpy(logicValues, entry->evaluated, sizeof(logicValues));
+        if (shown) {
+            for (k = 0; k < 9; k++) {
+                if (entry->source[k] != 0) {
+                    entry->evaluated[k / 3].component[k % 3] = x2_cfeTrackSampleAt(entry->source[k], time);
+                }
+            }
+        }
+        x2_cfeEntryDrawMovie(entry);
+        memcpy(entry->evaluated, logicValues, sizeof(logicValues));
+    }
+}
+
+int x2_cfeStepMonitorsLater(void) {
+    if (x2_StepShown < 1.0f && zstep_active()) {
+        cfeStepMonitorsDue = 1;
+        return 1;
+    }
+    return 0;
+}
+
+void x2_cfeStepShowRender(void) {
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
+    float time;
+    int map;
+
+
+    if (cfeStepMonitorsDue && logic == cfeStepFrameLogic && (x2_gameWork.control & CONTROL_CFE_SCENE)) {
+        cfeStepMonitorsDraw(logic);
+    }
+    cfeStepMonitorsDue = 0;
+    if (!cfeStepShownTime(logic, x2_StepShown, &time) || cfeStepColorPut) {
+        return;
+    }
+    map = cfeStepColorMap();
+    if (map < 0 || memcmp(&x2_pxyGlobalColor, &x2_cfeMaps[map].colorScale, sizeof(Vector4)) != 0) {
+        return;
+    }
+    cfeStepColorLogic = x2_pxyGlobalColor;
+    cfeStepColorShown = cfeStepColorLogic;
+    for (int k = 0; k < 3; k++) {
+        if (x2_cfeMaps[map].tracks[k] != 0) {
+            (&cfeStepColorShown.x)[k] = x2_cfeTrackSampleAt(x2_cfeMaps[map].tracks[k], time);
+        }
+    }
+    x2_pxyGlobalColor = cfeStepColorShown;
+    cfeStepColorPut = 1;
+}
+
+void x2_cfeStepShowTake(void) {
+    int i;
+
+    if (cfeStepLightPut && memcmp(x2_pxyDefaultLight(), &cfeStepLightShown, sizeof(XglLightSet)) == 0) {
+        x2_pxySetDefaultLight(&cfeStepLightLogic);
+    }
+    cfeStepLightPut = 0;
+    if (cfeStepFogPut) {
+        Vector4 fog[2];
+
+        x2_nmlModelGlobalFogGet(&fog[0], &fog[1]);
+        if (memcmp(fog, cfeStepFogShown, sizeof(fog)) == 0) {
+            x2_nmlModelGlobalFogPut(&cfeStepFogLogic[0], &cfeStepFogLogic[1]);
+        }
+    }
+    cfeStepFogPut = 0;
+    if (cfeStepColorPut && memcmp(&x2_pxyGlobalColor, &cfeStepColorShown, sizeof(Vector4)) == 0) {
+        x2_pxyGlobalColor = cfeStepColorLogic;
+    }
+    cfeStepColorPut = 0;
+    for (i = 0; i < cfeStepPartCount; i++) {
+        if (memcmp(*cfeStepParts[i].at, cfeStepParts[i].shown, sizeof(Matrix4)) == 0) {
+            memcpy(*cfeStepParts[i].at, cfeStepParts[i].logic, sizeof(Matrix4));
+        }
+    }
+    cfeStepPartCount = 0;
+}
+
+void x2_cfeStepCameraCurve(const XglCamera *camera, float r, float position[3], float rotation[3], float *fov) {
+    float time;
+    int k;
+
+    if (camera != x2_cfeCamera.eval.camera || !cfeStepCamera || !cfeStepCameraBefore ||
+        !cfeStepShownTime(x2_xglStepLogicFrame(), r, &time)) {
+        return;
+    }
+    for (k = 0; k < 7; k++) {
+        CfeTrackNode *track = x2_cfeCamera.eval.track[k];
+        float before;
+        float now;
+        float bend;
+
+        if (track == 0) {
+            continue;
+        }
+        before = x2_cfeTrackSampleAt(track, (float)(cfeStepTime - 1));
+        now = x2_cfeTrackSampleAt(track, (float)cfeStepTime);
+        bend = x2_cfeTrackSampleAt(track, time) - (before * (1.0f - r) + now * r);
+        if (k < 3) {
+            position[k] += bend;
+        } else if (k < 6) {
+            rotation[k - 3] += bend;
+        } else {
+            *fov += bend;
+        }
+    }
+}
+
+/* PORT: the pose check (X2_STEP_POSE): the values that the scene's tracks give at the part that the
+ * pieces reached at the boundary of the logic frame must be the scene's values of the logic frame
+ * before. */
+static unsigned int cfeStepChecks;
+
+void x2_cfeStepAudit(unsigned long long logic, float reached) {
+    XglLightSet light;
+    Vector4 fog[2];
+    float time;
+    int i;
+    int j;
+
+    if (!cfeStepPaired || cfeStepFrameLogic + 1 != logic || !(x2_gameWork.control & CONTROL_CFE_SCENE)) {
+        return;
+    }
+    time = (float)(cfeStepTime - 1) + reached;
+    cfeStepLightAt(&light, time);
+    if (memcmp(&light, &x2_cfeLightSet, sizeof(light)) != 0) {
+        x2_step_pose_mismatch(X2_STEP_POSE_EVENT, 0, cfeStepFrameLogic, reached, 0.0f, 0.0f);
+    }
+    cfeStepFogAt(fog, time);
+    if (memcmp(fog, x2_cfeFog.evaluated, sizeof(fog)) != 0) {
+        x2_step_pose_mismatch(X2_STEP_POSE_EVENT, 1, cfeStepFrameLogic, reached, 0.0f, 0.0f);
+    }
+    for (i = 0; i < x2_cfeGroupCount; i++) {
+        for (j = 0; x2_cfeMaps[i].parts != 0 && j < x2_cfeMaps[i].parts->geometryCount; j++) {
+            Matrix4 matrix;
+
+            if (cfeStepPartAt(&x2_cfeMaps[i].records[j], time, matrix) &&
+                memcmp(matrix, x2_cfeMaps[i].matrices[j], sizeof(Matrix4)) != 0) {
+                x2_step_pose_mismatch(X2_STEP_POSE_EVENT, 2 + i, cfeStepFrameLogic, reached, 0.0f, 0.0f);
+            }
+        }
+    }
+    /* The camera's curve adds nothing at the end of the logic frame. */
+    for (i = 0; cfeStepCamera && cfeStepCameraBefore && i < 7; i++) {
+        CfeTrackNode *track = x2_cfeCamera.eval.track[i];
+
+        if (track != 0 && x2_cfeTrackSampleAt(track, time) != x2_cfeTrackSampleAt(track, (float)cfeStepTime)) {
+            x2_step_pose_mismatch(X2_STEP_POSE_EVENT, 6, cfeStepFrameLogic, reached, 0.0f, 0.0f);
+        }
+    }
+    x2_step_pose_count(X2_STEP_POSE_EVENT, ++cfeStepChecks);
+}
+
+int x2_cfeDrawAgain(void) {
+    if (cfeStepFrameLogic != x2_xglStepLogicFrame()) {
+        return 0;
+    }
+    x2_pxySetDefaultLight(&x2_cfeLightSet);
+    if (x2_cfeFog.fogEnabled != 0) {
+        x2_nmlModelSetGlobalFogDist(x2_cfeFog.evaluated[1].x, x2_cfeFog.evaluated[1].y, x2_cfeFog.evaluated[1].z,
+                                 x2_cfeFog.evaluated[1].w);
+        x2_nmlModelSetGlobalFogCol(&x2_cfeFog.evaluated[0]);
+    }
+    /* PORT: the scene at the part of the logic frame that the picture shows, and its monitors. */
+    x2_cfeStepShowPut();
+    if (x2_cfeEvalEntryCount != 0) {
+        cfeStepMonitorsDue = 1;
+    }
+    x2_XenoActorDisp();
+    if (x2_cfePaused == 0) {
+        x2_sefExecEffect();
+    }
+    return 1;
+}
+
 int x2_cfeCmdStepFrame(SbThread *handle) {
     CfeActor *entry;
     int time;
     int i;
     int y;
+    /* PORT: the scene's frame of the logic frame before (x2_cfeStepShowPut). */
+    const uint64_t logicBefore = cfeStepFrameLogic;
+    const int timeBefore = cfeStepTime;
+
+    cfeStepFrameLogic = x2_xglStepLogicFrame();
 
     if (x2_VM_PLUGIN_CNT_GET(handle) != 1) {
         x2_assertFailed("VM_PLUGIN_CNT_GET() == 1", "../cfePlugIn.euc.c", 1250);
@@ -1106,11 +1494,15 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
     while (x2_xglCdServiceIfPending() != 0) {
     }
     time = x2_vmArgGet(handle, 1);
+    cfeStepTime = time;
+    cfeStepPaired = logicBefore + 1 == cfeStepFrameLogic && timeBefore + 1 == time;
+    cfeStepCameraBefore = cfeStepPaired && cfeStepCamera;
+    cfeStepCamera = 0;
     x2_cfeRangeSetValue(time);
     if (x2_cfeStartDelay != 0) {
         x2_cfeStartDelay--;
     }
-    if (x2_cfeRangeGetValue() - x2_cfeRangeGetMin() >= CFE_PAUSE_DELAY && fadeUpdateHook == 0 &&
+    if (x2_cfeRangeGetValue() - x2_cfeRangeGetMin() >= CFE_PAUSE_DELAY && x2_sRender.fade_update_callback == 0 &&
         (x2_PadData[0].pressed & PAD_START)) {
         x2_cfeStartDelay = 2;
         x2_cfePaused = x2_cfePaused == 0;
@@ -1122,8 +1514,13 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
     if (x2_cfeMessageCount > 0 && time == x2_cfeRangeGetMin() && strcmp(x2_cfeMessages->name, x2_cfeEmptyName) != 0) {
         x2_cfeSoundSlotStartWait(x2_cfeMessages->name, x2_cfeMessages->soundSlot);
     }
+
     if (x2_cfePaused == 0) {
         x2_cfeCameraEvaluate(time, 0);
+        cfeStepCamera = !(x2_cfeCamera.eval.flags & CFE_CAMERA_HELD);
+        if (cfeStepCamera && cfeStepCameraBefore && cfeStepCameraCuts(time)) {
+            cfeStepPaired = 0;
+        }
     }
     x2_cfeLightTableEvaluate(time);
     x2_cfeGlobalEvaluate(time);
@@ -1208,18 +1605,20 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
             x2_fadeClear();
         }
         if (x2_cfeScreenEffects[i].effectKind == 0x22) {
-            x2_effectRequestToCommand(i, 0x1A, x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT,
+            x2_effectRequestToCommand(i, 0x1A, cfeSampleWord(x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT),
                                    x2_cfeScreenEffects[i].sample_int);
         } else if (x2_cfeScreenEffects[i].effectKind == 0x23) {
-            x2_effectRequestToCommand(i, 0x1B, x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT,
+            x2_effectRequestToCommand(i, 0x1B, cfeSampleWord(x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT),
                                    x2_cfeScreenEffects[i].sample_int);
         } else {
-            x2_effectRequestToCommand(i, x2_cfeScreenEffects[i].effectKind, x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE,
+            x2_effectRequestToCommand(i, x2_cfeScreenEffects[i].effectKind, cfeSampleWord(x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE),
                                    x2_cfeScreenEffects[i].sample_int);
         }
     }
     x2_cfeEntryTableUpdate(x2_cfePaused);
     x2_XenoActorDoit();
+    /* PORT: the scene at the part of the logic frame that the picture shows. */
+    x2_cfeStepShowPut();
     x2_XenoActorDisp();
     if (x2_cfePaused == 0) {
         x2_sefExecEffect();
@@ -1246,8 +1645,6 @@ int x2_cfeCmdFadeOut(SbThread *handle) {
     return 1;
 }
 
-int sceGsSyncPath(int mode, int timeout);
-
 /* The record flag the cut-scene end clears on the current record. */
 #define CFE_RECORD_FLAG_2 0x2
 
@@ -1255,6 +1652,16 @@ int sceGsSyncPath(int mode, int timeout);
  * frame to the drawn one, clears the scene control bits and the current record's flag 0x2, frees the
  * message records, the group and entry buffers, the collision, wind, actors and resource slots, and
  * gives the player and part records new actors. */
+/* PORT: the frame that the end of a cut scene hands over, drawn again for each picture of the rest
+ * of its logic frame (x2_xglSleepFinish): the scene's frame and the copy over it. */
+static void cfeDestroyDrawAgain(void) {
+    x2_pxyFrameSettingsAgain();
+    x2_XenoActorDrawAgainBegin();
+    x2_cfeDrawAgain();
+    x2_xglRenderClearDepth();
+    x2_xglRenderCopyDisp2Draw();
+}
+
 int x2_cfeCmdDestroy(SbThread *handle) {
     int i;
     int current;
@@ -1263,9 +1670,11 @@ int x2_cfeCmdDestroy(SbThread *handle) {
     x2_soundSlotStop(1);
     x2_sefKillEffect(-1);
     x2_xglRenderClearDepth();
-    sceGsSyncPath(0, 0);
+    /* The original waited here for the graphics transfers to finish. */
     x2_xglRenderCopyDisp2Draw();
-    x2_xglSleep();
+    /* PORT: the cut scene's last picture shows its whole logic frame. */
+    x2_pxyFrameSettingsKeep();
+    x2_xglSleepFinish(cfeDestroyDrawAgain);
     x2_xglSleep();
     x2_xglRenderCopyDisp2Draw();
     current = x2_uwamonoCurrentIndex;
