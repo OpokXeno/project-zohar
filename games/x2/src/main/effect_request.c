@@ -8,6 +8,7 @@
 #include "main/msg_text_draw.h"
 #include "main/msg_slot_core.h"
 #include "main/text_tag.h"
+#include "x2_frame.h"
 
 /* Opens the .sdata of this file (0x69DCA0); read by msg_text_draw.c. */
 int x2_sellLabelTextOff = 0;
@@ -316,11 +317,17 @@ void x2_msgQueueSlot(MsgSlot *slot) {
     x2_msgSlotQueueCount = index + 1;
 }
 
-/* msgWindowFlush: runs the pending window's slots, then the queued slots, then clears the queue. */
+/* msgWindowFlush: runs the pending window's slots, then the queued slots, then clears the queue.
+ * PORT: the slots draw at the part of the logic frame that the picture shows (msg_window_run.c). The text that the
+ * logic frame queued before the flush is kept for the draw runs between two logic frames, which draw it again before
+ * the slots (x2_msgWindowFlushAgain). */
 void x2_msgWindowFlush(void) {
     int i;
 
+    x2_frame_keep_begin();
     x2_flushFontBatch();
+    x2_frame_keep_end(X2_KEEP_MSG_TEXT);
+    x2_msgSlotsKeepTalk();
     if (x2_msgPendingWindow != 0) {
         x2_msgWindowRunSlots(x2_msgPendingWindow);
     }
@@ -334,6 +341,12 @@ void x2_msgWindowFlush(void) {
     memset(x2_msgSlotQueue, 0, sizeof(MsgSlot *) * MSG_SLOT_QUEUE_SIZE);
     x2_msgSlotQueueCount = 0;
     x2_msgFrameHooks[0] = 0;
+}
+
+void x2_msgWindowFlushAgain(void) {
+    x2_frame_keep_replay(X2_KEEP_MSG_TEXT);
+    x2_flushFontBatch();
+    x2_msgSlotsDrawAgain();
 }
 
 /* Pending-window and queue state, defined here so the object holds the original zeroed items. */

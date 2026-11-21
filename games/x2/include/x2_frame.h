@@ -82,7 +82,16 @@ void x2_frame_layer_end(void);
  * frames (zr_frame_keep_begin and the functions after it): the render step keeps what its hooks
  * and the text of a logic frame draw and draws it again in a draw run (x2_StepDrawRun). Nothing
  * happens while every frame is a whole logic frame (zstep_active is 0). */
-enum { X2_KEEP_FONT = 0, X2_KEEP_RENDER_HOOKS = 1, X2_KEEP_RENDER_HOOK_COUNT = 17 };
+enum {
+    X2_KEEP_FONT = 0,
+    X2_KEEP_RENDER_HOOKS = 1,
+    X2_KEEP_RENDER_HOOK_COUNT = 17,
+    /* The battle's draw hook (ov01DrawAll): the tables drawn before the object table, and the tasks after it. */
+    X2_KEEP_BATTLE_TABLES = X2_KEEP_RENDER_HOOKS + X2_KEEP_RENDER_HOOK_COUNT,
+    X2_KEEP_BATTLE_TASKS,
+    /* The text that a logic frame queued before the flush of the message slots (msgWindowFlush). */
+    X2_KEEP_MSG_TEXT
+};
 void x2_frame_keep_begin(void);
 void x2_frame_keep_end(int slot);
 void x2_frame_keep_replay(int slot);

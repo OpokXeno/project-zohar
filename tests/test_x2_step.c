@@ -8,8 +8,8 @@
  * logic frames, the moment of a motion and the step of a dynamics node that the pose of a
  * picture between two logic frames is produced with, the forms of the map models between two
  * logic frames, the values of the effects between two logic frames, the tracks of the event
- * scenes between two ticks and the passes of the battle's effect objects in the pictures of a
- * logic frame.
+ * scenes between two ticks, the passes of the battle's effect objects in the pictures of a
+ * logic frame, the battle interface's objects and the message slots between two logic frames.
  * The game's code is linked in as it is in the program; no game data is read. */
 #include "main/nml_model_set.h"
 #include "main/xgl_2.h"
@@ -23,6 +23,11 @@
 #include "main/sef.h"
 #include "main/cfe_track.h"
 #include "main/m_se_obj.h"
+#include "main/msg_slot_core.h"
+#include "main/msg_window_run.h"
+#include "ov01/obj_slot.h"
+#include "ov01/obj.h"
+#include "ov01/menu_wep_sp_panel.h"
 #include "zohar/zstep.h"
 
 #include <math.h>
@@ -681,6 +686,129 @@ static void test_effect_objects(void) {
     x2_MSeObjShutdown();
 }
 
+/* One logic frame of a loop of pieces at the rate set: the rounds up to the one that holds its start. */
+static void next_tick(void) {
+    ZstepPiece pieces[2];
+    double time = 0;
+
+    do {
+        round_pieces(pieces, &time);
+    } while (!pieces[0].tick);
+}
+
+/* A picture of the render step at the part r of the logic frame, as a draw run or as the logic frame's picture. */
+static void interface_picture(float r, int run) {
+    x2_xglStepPictureBegin();
+    x2_StepShown = r;
+    x2_StepDrawRun = run;
+    x2_ov01DrawAll(0);
+    x2_StepDrawRun = 0;
+    x2_StepShown = 1.0f;
+}
+
+static float interface_drawn;
+
+static void interface_update(MenuState *panel) {
+    panel->slide.position.x += 8.0f;
+}
+
+static void interface_draw(MenuState *panel) {
+    interface_drawn = panel->slide.position.x;
+}
+
+/* The battle interface's objects between two logic frames: a place that the object's update moves is shown on its
+ * way from the place the logic frame before drew, in the logic frame's picture and in the draw runs; the logic
+ * frame's place comes back after each picture; a new object, a place that other code wrote before or after the
+ * update and the original rate show the logic frame's place. */
+static void test_interface_objects(void) {
+    MenuState *panel;
+
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    x2_ov01ClearTables();
+    panel = x2_objSlotAlloc();
+    check(panel != 0, "interface: a slot of the object table");
+    if (panel == 0)
+        return;
+    panel->update = interface_update;
+    panel->draw = interface_draw;
+    x2_objStdInit(&panel->slide);
+    next_tick();
+    x2_ov01UpdateAll();
+    interface_picture(0.25f, 0);
+    check(interface_drawn == 8.0f, "interface: an object allocated anew shows the logic frame's place");
+    interface_picture(1.0f, 1);
+    next_tick();
+    x2_ov01UpdateAll();
+    interface_picture(0.25f, 0);
+    check(interface_drawn == 10.0f, "interface: the logic frame's picture shows the place a quarter of the way");
+    check(panel->slide.position.x == 16.0f, "interface: the logic frame's place comes back after the picture");
+    interface_picture(0.5f, 1);
+    check(interface_drawn == 12.0f, "interface: a draw run shows the place half of the way");
+    interface_picture(1.0f, 1);
+    check(interface_drawn == 16.0f, "interface: the last picture shows the logic frame's place");
+    next_tick();
+    panel->slide.position.x = 100.0f;
+    x2_ov01UpdateAll();
+    interface_picture(0.25f, 0);
+    check(interface_drawn == 108.0f, "interface: a place that other code wrote shows at once");
+    interface_picture(1.0f, 1);
+    next_tick();
+    x2_ov01UpdateAll();
+    panel->slide.position.x = 50.0f;
+    interface_picture(0.25f, 0);
+    check(interface_drawn == 50.0f, "interface: a place written after the update shows at once");
+    interface_picture(1.0f, 1);
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+    next_tick();
+    x2_ov01UpdateAll();
+    interface_picture(1.0f, 0);
+    check(interface_drawn == 58.0f, "interface: the original rate draws the logic frame's place");
+    x2_ov01ClearTables();
+}
+
+/* The message slots between two logic frames: the scale of a frame that opens is shown on its way in the pictures of
+ * a logic frame, and the logic frame's own scale in its last picture and at the original rate. */
+static float message_scale;
+
+static void message_picture(MsgSlot *slot, float r) {
+    x2_xglStepPictureBegin();
+    x2_StepShown = r;
+    x2_StepDrawRun = 1;
+    x2_msgSlotsDrawAgain();
+    x2_StepDrawRun = 0;
+    x2_StepShown = 1.0f;
+    message_scale = x2_msgSlotOpenScale(slot);
+}
+
+static void test_message_slots(void) {
+    static MsgSlot slot;
+
+    memset(&slot, 0, sizeof(slot));
+    slot.flags = MSG_SLOT_ACTIVE | MSG_SLOT_OPENING;
+    slot.slot_type = MSG_SLOT_TYPE_TIMECODE;
+    slot.open_counter = 2;
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    next_tick();
+    x2_xglStepPictureBegin();
+    x2_msgSlotRun(&slot);
+    check(slot.open_counter == 3, "messages: the update runs in the logic frame's flush");
+    next_tick();
+    x2_xglStepPictureBegin();
+    x2_StepShown = 0.25f;
+    x2_msgSlotRun(&slot);
+    x2_StepShown = 1.0f;
+    check(slot.open_counter == 4, "messages: the logic frame's counter after its picture");
+    check(fabsf(x2_msgSlotOpenScale(&slot) - 0.32f) < 1e-6f, "messages: outside a draw the scale is the logic frame's");
+    message_picture(&slot, 0.5f);
+    check(slot.open_counter == 4 && slot.flags == (MSG_SLOT_ACTIVE | MSG_SLOT_OPENING),
+          "messages: a draw run gives the slot back as the logic frame left it");
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+}
+
 int main(void) {
     x2_xglRenderVSyncInterval = 2;
     test_equal_rates();
@@ -699,6 +827,8 @@ int main(void) {
     test_effect_values();
     test_event_tracks();
     test_effect_objects();
+    test_interface_objects();
+    test_message_slots();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

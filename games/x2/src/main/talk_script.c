@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/gr_screen.h"
 #include "main/talk_script.h"
+#include "main/msg_window_run.h"
 #include "main/talk_window_frame.h"
 #include "main/talk_draw_fade.h"
 #include "main/xgl_cd.h"
@@ -72,10 +73,10 @@ int x2_talkTakePending(void) {
 void x2_talkDrawFramesBasic(MsgSlot *slot) {
     x2_xglPacketTextureTrans(x2_talkTextureHandle);
     if (slot->flags & MSG_SLOT_CLOSING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, x2_msgSlotOpenScale(slot));
     }
     if (slot->flags & MSG_SLOT_OPENING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, x2_msgSlotOpenScale(slot));
     }
     if (slot->flags & MSG_SLOT_OPEN) {
         x2_talkWindowDrawFrame(slot, TALK_FRAME_FULL, 1.0f);
@@ -88,13 +89,13 @@ void x2_talkDrawFramesBasic(MsgSlot *slot) {
 void x2_talkDrawFramesWithCursor(MsgSlot *slot) {
     x2_xglPacketTextureTrans(x2_talkTextureHandle);
     if (slot->flags & MSG_SLOT_CLOSING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, x2_msgSlotOpenScale(slot));
         if (slot->u.list.list_active != 0) {
             x2_talkDrawListFooterWindow(slot);
         }
     }
     if (slot->flags & MSG_SLOT_OPENING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, x2_msgSlotOpenScale(slot));
         if (slot->u.list.list_active != 0) {
             x2_talkDrawListFooterWindow(slot);
         }
@@ -117,10 +118,10 @@ void x2_talkDrawFramesWithCursor(MsgSlot *slot) {
 void x2_talkDrawFramesWithBox(MsgSlot *slot) {
     x2_xglPacketTextureTrans(x2_talkTextureHandle);
     if (slot->flags & MSG_SLOT_CLOSING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, x2_msgSlotOpenScale(slot));
     }
     if (slot->flags & MSG_SLOT_OPENING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, x2_msgSlotOpenScale(slot));
     }
     if (slot->flags & MSG_SLOT_OPEN) {
         x2_talkWindowDrawFrame(slot, TALK_FRAME_FULL, 1.0f);
@@ -133,12 +134,12 @@ void x2_talkDrawFramesWithBox(MsgSlot *slot) {
 /* Draws the slot rectangle (origin plus extent) once per pending flag (2, 4, 8). */
 void x2_talkDrawFrameRects(MsgSlot *slot) {
     if (slot->flags & MSG_SLOT_CLOSING) {
-        x2_talkDrawFadeRect(slot->open_counter * 0.08f, slot->x, slot->y, slot->x + slot->extent_x,
-                         slot->y + slot->extent_y, 0);
+        x2_talkDrawFadeRect(x2_msgSlotOpenScale(slot), slot->x, slot->y, slot->x + slot->extent_x,
+                            slot->y + slot->extent_y, 0);
     }
     if (slot->flags & MSG_SLOT_OPENING) {
-        x2_talkDrawFadeRect(slot->open_counter * 0.08f, slot->x, slot->y, slot->x + slot->extent_x,
-                         slot->y + slot->extent_y, 0);
+        x2_talkDrawFadeRect(x2_msgSlotOpenScale(slot), slot->x, slot->y, slot->x + slot->extent_x,
+                            slot->y + slot->extent_y, 0);
     }
     if (slot->flags & MSG_SLOT_OPEN) {
         x2_talkDrawFadeRect(1.0f, slot->x, slot->y, slot->x + slot->extent_x, slot->y + slot->extent_y, 0);
@@ -150,17 +151,17 @@ void x2_talkDrawFrameRects(MsgSlot *slot) {
 void x2_talkDrawFramesWithFade(MsgSlot *slot) {
     x2_xglPacketTextureTrans(x2_talkTextureHandle);
     if (slot->flags & MSG_SLOT_CLOSING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_CLOSING, x2_msgSlotOpenScale(slot));
     }
     if (slot->flags & MSG_SLOT_OPENING) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, slot->open_counter * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, x2_msgSlotOpenScale(slot));
     }
     if (slot->flags & MSG_SLOT_OPEN) {
         x2_talkWindowDrawFrame(slot, TALK_FRAME_FULL, 1.0f);
     }
     if (slot->flags & MSG_SLOT_FADE) {
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, slot->u.item.pending * 0.08f);
-        x2_talkWindowDrawFrame(slot, TALK_FRAME_SIZED, 1.0f - slot->u.item.pending * 0.08f);
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_OPENING, x2_msgSlotFadeScale(slot));
+        x2_talkWindowDrawFrame(slot, TALK_FRAME_SIZED, 1.0f - x2_msgSlotFadeScale(slot));
     }
 }
 
@@ -188,7 +189,7 @@ void x2_talkDrawListFooterWindow(MsgSlot *slot) {
                       TALK_FOOTER_WINDOW_COLOR};
     float scale;
 
-    scale = slot->open_counter * 0.08f;
+    scale = x2_msgSlotOpenScale(slot);
     if (slot->flags & MSG_SLOT_OPENING) {
         x2_talkWindowDrawFrame(&window, TALK_FRAME_OPENING, scale);
     }

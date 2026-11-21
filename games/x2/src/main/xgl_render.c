@@ -24,6 +24,7 @@
 #include "main/xgl_studio.h"
 #include "main/sef.h"
 #include "main/xgl_thread.h"
+#include "main/effect_request.h"
 #include "x2_frame.h"
 #include "x2_step_audit.h"
 #include "zohar/zr.h"
@@ -443,12 +444,16 @@ void x2_DefocusMain(XglPacket *packet);
 void x2_gifStateDrawBlurFrame(XglPacket *packet);
 void x2_recordRenderAll(XglPacket *packet);
 
+/* The battle's draw hook (sRender.battle_draw_callback, ov01DrawAll). */
+#define RENDER_HOOK_BATTLE 8
+
 /* The effects' 2D and 3D passes (slots 3 and 7), the glow of the frame (gifStateDrawBlurFrame)
  * and the defocus layers draw from the state alone. The screen records (recordRenderAll) draw
- * from the values that the logic frame's draw kept. */
+ * from the values that the logic frame's draw kept. The battle's draw hook draws its objects at
+ * the part of the logic frame that the picture shows and keeps the rest itself (ov01DrawAll). */
 static int renderHookDrawsAgain(int index, XglRenderPacketCallback hook) {
-    return index == 3 || index == 7 || hook == x2_gifStateDrawBlurFrame || hook == x2_DefocusMain ||
-           hook == x2_recordRenderAll;
+    return index == 3 || index == 7 || index == RENDER_HOOK_BATTLE || hook == x2_gifStateDrawBlurFrame ||
+           hook == x2_DefocusMain || hook == x2_recordRenderAll;
 }
 
 static void renderHookKept(int index) {
@@ -470,7 +475,10 @@ static void xglRenderFinalPacketAgain(void) {
     if (renderTickEntryGroup != 0)
         renderTickEntryGroup(0);
     /* The copy of the picture that the frame copy hook makes belongs to the logic frame. */
-    if (renderTickMsg != 0)
+    /* The message slots draw again at the part of the logic frame that the picture shows. */
+    if (renderTickMsg == x2_msgWindowFlush)
+        x2_msgWindowFlushAgain();
+    else if (renderTickMsg != 0)
         x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_MSG);
     if (renderTickGifEffect != 0)
         x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_GIF_EFFECT);
@@ -494,7 +502,9 @@ static void xglRenderFinalPacket(void) {
     slots[11] = x2_sRender.fade_update_callback;
     for (i = 0; i < RENDER_STATE_CALLBACKS; i++) {
         renderTickSlots[i] = slots[i];
-        if (slots[i] != 0) {
+        if (slots[i] != 0 && renderHookDrawsAgain(i, slots[i])) {
+            slots[i](0);
+        } else if (slots[i] != 0) {
             x2_frame_keep_begin();
             slots[i](0);
             renderHookKept(i);
@@ -510,7 +520,9 @@ static void xglRenderFinalPacket(void) {
         x2_pxyEntryGroupHooks[0](0);
     if (x2_pxyFrameCopyHooks[0] != 0)
         x2_pxyFrameCopyHooks[0](0);
-    if (x2_msgFrameHooks[0] != 0) {
+    if (x2_msgFrameHooks[0] == x2_msgWindowFlush) {
+        x2_msgFrameHooks[0]();
+    } else if (x2_msgFrameHooks[0] != 0) {
         x2_frame_keep_begin();
         x2_msgFrameHooks[0]();
         renderHookKept(RENDER_HOOK_MSG);

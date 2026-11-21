@@ -55,6 +55,8 @@ uint64_t x2_xglStepLogicFrame(void);
 /* The number of the logic frame that the picture of the render step belongs to: the render step
  * runs after the program's turn has begun the next frame. */
 uint64_t x2_xglStepPictureLogicFrame(void);
+/* The frame boundary's mark of that logic frame, before the program's turn begins the next frame. */
+void x2_xglStepPictureBegin(void);
 /* 1: the frame being ended was a whole logic frame of a loop that does not know the step
  * service, and the next frame is one too (x2_xglSleep). 0: the loop advances by pieces
  * (x2_xglSleepFrame). */

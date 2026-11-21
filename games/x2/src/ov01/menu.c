@@ -134,6 +134,10 @@ void x2_menuStatRecordsCreate(void) {
         record->kind.stat.shown[0] = 0.0f;
         record->kind.stat.shown[1] = 0.0f;
         record->kind.stat.shown[2] = 0.0f;
+        /* PORT: the gauges ease between two logic frames too (menuPlStatPut). */
+        x2_objSlotShowValue(record, &record->kind.stat.shown[0], OBJ_SHOW_FLOAT);
+        x2_objSlotShowValue(record, &record->kind.stat.shown[1], OBJ_SHOW_FLOAT);
+        x2_objSlotShowValue(record, &record->kind.stat.shown[2], OBJ_SHOW_FLOAT);
     }
 }
 
@@ -232,6 +236,10 @@ void x2_menuStatObjDraw(MenuObject *record) {
  * cursor, the unit's face (menuKeyDraw), the HP and EP gauges (shown[0], shown[1] against maxHp and maxEp), then
  * for a party key the level pips (shown[2], up to MENU_STAT_LEVEL_MAX) or else the current gauge and number (shown[2]
  * against currentMax), and the HP and EP numbers.
+ *
+ * PORT: a picture between two logic frames shows the bars of the gauges on their way (x2_objSlotShowValue); the
+ * numbers and the pips change by whole steps and show the logic frame's values (x2_objSlotShowLogic). The pulse of
+ * the frame steps with the logic frame's counter, two in 256 a logic frame.
  */
 void x2_menuPlStatPut(MenuObject *record, GrPacket *packet) {
     BattleUnit *unit;
@@ -296,7 +304,7 @@ void x2_menuPlStatPut(MenuObject *record, GrPacket *packet) {
     if ((unsigned int)(unit->stats->keyUnsigned - UNIT_KEY_PARTY_FIRST) < UNIT_KEY_PARTY_COUNT) {
         /* Level pips: one pip per shown level (texture row 0x81), then the three pip cells (row 0x78). */
         x2_grOpenSpr(packet);
-        value = record->kind.stat.shown[2];
+        value = x2_objSlotShowLogic(record, &record->kind.stat.shown[2]);
         if (value > 0) {
             x2_menuStatSprite(packet, x + 0x48, y + 0x2A, 0x1A, 9, 0xAE, 0x81);
         }
@@ -322,7 +330,7 @@ void x2_menuPlStatPut(MenuObject *record, GrPacket *packet) {
         x2_menuStatSprite(packet, x + 0x48, y + 0x30, MENU_STAT_CURRENT_BAR_WIDTH, 5, 0x48, 0x98);
         x2_menuStatSprite(packet, x + 0x48, y + 0x2F, value, 5, 0x48, 0x93);
         x2_grCloseSpr();
-        x2_menuNumDraw(packet, x + 0x74, y + 0x26, record->kind.stat.shown[2], 3, 2);
+        x2_menuNumDraw(packet, x + 0x74, y + 0x26, x2_objSlotShowLogic(record, &record->kind.stat.shown[2]), 3, 2);
     }
     x2_menuNumTexState(packet);
     /* Icons at the HP and EP rows and at the third gauge (a different one for party keys), then the HP number (4
@@ -336,13 +344,14 @@ void x2_menuPlStatPut(MenuObject *record, GrPacket *packet) {
         x2_menuStatSprite(packet, x + 0x38, y + 0x28, 0x10, 0xE, 0x54, 0x32);
     }
     x2_grCloseSpr();
-    value = record->kind.stat.shown[0];
+    value = x2_objSlotShowLogic(record, &record->kind.stat.shown[0]);
     if ((unsigned int)(unit->stats->keyUnsigned - UNIT_KEY_PARTY_FIRST) < UNIT_KEY_PARTY_COUNT) {
         x2_menuNumDrawTarget(packet, x + 0x64, y - 8, value, 4, 0, unit);
     } else {
         x2_menuNumDrawTarget(packet, x + 0x58, y - 8, value, 5, 0, unit);
     }
-    x2_menuNumDrawTargetEp(packet, x + 0x7B, y + 0xE, record->kind.stat.shown[1], 2, 0, unit);
+    x2_menuNumDrawTargetEp(packet, x + 0x7B, y + 0xE, x2_objSlotShowLogic(record, &record->kind.stat.shown[1]), 2, 0,
+                           unit);
 }
 
 /* Screen points of the five path objects (x, y). */
@@ -391,6 +400,8 @@ void x2_menuStockObjCreate(void) {
         if (i >= OBJ_PATH_MOVING) {
             object->kind.path.shown = 0;
         }
+        /* PORT: the fade in rises between two logic frames too. */
+        x2_objSlotShowValue(object, &object->kind.path.fade, OBJ_SHOW_COUNT);
     }
 }
 
@@ -970,6 +981,9 @@ void x2_menuBoostGaugeCreate(void) {
             panel->counter = 0;
         } while (0);
         panel->gauge[0] = 0.0f;
+        /* PORT: the gauges ease between two logic frames too; the flash steps with the logic frame's counter. */
+        x2_objSlotShowValue(panel, &panel->gauge[0], OBJ_SHOW_FLOAT);
+        x2_objSlotShowValue(panel, &panel->gauge[1], OBJ_SHOW_FLOAT);
     }
 }
 
@@ -1139,6 +1153,8 @@ void x2_arrowCreate(int x, int y, int direction) {
             object->cycle = 0;
             object->counter = 0;
         } while (0);
+        /* PORT: the arrow moves along its cycle between two logic frames too; it starts over at once. */
+        x2_objSlotShowValue(object, &object->cycle, OBJ_SHOW_COUNT);
     }
 }
 
@@ -1247,6 +1263,12 @@ void x2_objDmgNumCreate(BattleUnit *owner, int amount, int kind, int scale) {
             }
         }
         object->cells[1][3] = MENU_POP_LIFETIME;
+        /* PORT: the digits grow between two logic frames too (the last cell is the lifetime). */
+        for (row = 0; row < 2; row++) {
+            for (column = 0; column < 4 && (row != 1 || column != 3); column++) {
+                x2_objSlotShowValue(object, &object->cells[row][column], OBJ_SHOW_BYTE_COUNT);
+            }
+        }
     }
 }
 

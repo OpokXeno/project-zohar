@@ -49,7 +49,7 @@ static uint64_t sPictureLogic = 0;
 static void frameBoundary(void) {
     /* The program's turn begins the next frame, which may count the next logic frame: the picture
      * of this one belongs to the logic frame of the piece advanced last. */
-    sPictureLogic = x2_xglStepLogicFrame();
+    x2_xglStepPictureBegin();
     zrt_coop_yield();
     /* The event scene's values of the picture that the render step reads, and the logic frame's
      * values back after it (cfePlugIn.c). */
@@ -177,6 +177,10 @@ void x2_xglStepRound(void) {
 
 int x2_xglStepRoundTick(void) {
     return sPieces[sPieceCount - 1].tick;
+}
+
+void x2_xglStepPictureBegin(void) {
+    sPictureLogic = x2_xglStepLogicFrame();
 }
 
 uint64_t x2_xglStepPictureLogicFrame(void) {

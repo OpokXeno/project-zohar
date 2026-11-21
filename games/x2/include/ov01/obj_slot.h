@@ -104,4 +104,16 @@ void x2_ov01UpdateAll(void);
 /* Releases a slot claimed with objSlotAlloc. */
 int x2_objSlotRelease(void *slot);
 
+/* PORT: the values of an object that its draw reads and that a picture between two logic frames shows on their way
+ * from the logic frame before (obj_slot.c): a place in pixels, a float, a count that rises (an int, or a signed
+ * byte). objStdInit names the place of an object's slide block; the constructors of the kinds name their own
+ * values. Nothing for a value outside the object slot. */
+enum { OBJ_SHOW_PLACE = 0, OBJ_SHOW_FLOAT = 1, OBJ_SHOW_COUNT = 2, OBJ_SHOW_BYTE_COUNT = 3 };
+void x2_objSlotShowValue(void *slot, void *value, int kind);
+/* The logic frame's value of a float named with x2_objSlotShowValue, while a picture shows another: for what the
+ * original changes in steps (a number, a pip), which the pictures between two logic frames do not move. */
+float x2_objSlotShowLogic(const void *slot, const float *value);
+/* Takes the starts of the shown values, before the update pass of a logic frame (ov01UpdateAll). */
+void x2_objSlotShowStart(void);
+
 #endif /* INCLUDE_OV01_OBJ_SLOT_H */

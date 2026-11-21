@@ -1,5 +1,6 @@
 #include "common.h"
 #include "main/xgl_font.h"
+#include "main/xgl_thread.h"
 #include "ov01/unit_cmd.h"
 #include "ov01/calc.h"
 #include "ov01/obj_slot.h"
@@ -379,7 +380,11 @@ void x2_menuTgtStatusDraw(MenuState *panel) {
     x2_menuTgtStatusTextBuffer.text[40] = x2_menuTgtStatusTextTemplate.text[40];
     nameText = x2_batUnitNameGet(unit->stats->key);
     strcat(x2_menuTgtStatusTextBuffer.text, nameText);
-    x2_xglFontPrint(x, y, MENU_STATUS_TEXT_COLOUR, x2_menuTgtStatusTextBuffer.text);
+    /* PORT: the text goes through the font's queue, which keeps the logic frame's text for the draw runs between
+     * two logic frames (x2_StepDrawRun): printed again there it would be drawn twice. The panel does not move. */
+    if (!x2_StepDrawRun) {
+        x2_xglFontPrint(x, y, MENU_STATUS_TEXT_COLOUR, x2_menuTgtStatusTextBuffer.text);
+    }
     x2_grGpInit(packet);
     x2_menuHighlightTexState(packet);
     /* (Cs - 0) * FIX + Cd: the frame added to the picture. */
