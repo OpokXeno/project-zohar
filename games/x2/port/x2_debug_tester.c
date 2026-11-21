@@ -7,7 +7,10 @@
 #include "x2_debug_actions.h"
 #include "x2_debug_content.h"
 #include "x2_sound_internal.h"
+#include "x2_files.h"
 #include "main/game_camera.h"
+#include "main/game_movie.h"
+#include "main/menu_selection.h"
 #include "main/game_data.h"
 #include "main/pt_member.h"
 #include "main/res_get_path.h"
@@ -15,14 +18,17 @@
 #include "main/se_bank_load.h"
 #include "main/sound_driver.h"
 #include "main/xgl_cd.h"
+#include "ov01/data_box.h"
 #include "main/gr_screen.h"
 #include "main/xgl_render.h"
 #include "ov01/data_box.h"
 #include "ov01/calc.h"
 
 #include "zohar/za.h"
+#include "zohar/zfs.h"
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
+#include "zohar/zdbg_world.h"
 #include "zohar/zstr.h"
 
 #include <math.h>
@@ -42,6 +48,10 @@
 #define SOUND_SLOT 3
 
 extern int x2_seBankAddressTable[];
+/* ov01/calc.c: the experience step of the battle result (not in a header). */
+int x2_calcLvUp(int key, int gain, struct BattleResultRow *row);
+/* main/menu_scene.c: puts a skill's selection record into an equip slot and makes the unit use it. */
+void x2_menuPlaceKey(PartyMember *context, int key, int count);
 
 /* ---- Helpers ---- */
 
@@ -356,6 +366,575 @@ static int run_sound_stop(void *user, const int *values, const char *const *text
     return Z_OK;
 }
 
+
+/* ---- Hit points, experience, abilities and equipment ---- */
+
+#define EXPERIENCE_CAP 99999999
+#define SKILL_CODE_LAST 59
+#define ETHER_FLAG_LAST 104
+#define PAIR_LAST 16
+/* The records of the skill tree: (group << 5) + slot * 4 + sub, groups 0 to 2 with eight slots and group 3 with
+ * four. The ones from 0x70 up are the extra entries of the equip list. */
+#define TREE_RECORD_LAST 0x6F
+#define EQUIP_ENTRY_LAST 0x76
+#define SKILL_SLOTS_MAX 4
+#define ACCESSORY_SLOTS 3
+#define ACCESSORY_ID_LAST 254
+#define ES_FIRST 11
+#define ES_LAST 15
+
+enum { LEARN_SKILL, LEARN_ETHER, LEARN_PAIR, LEARN_TREE };
+
+static int run_hp(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    char id[16], hp[32], ep[32];
+    const char *args[3] = {id, hp, ep};
+    StatBlock *held = values[0] >= 1 && values[0] < 16 ? x2_battleSlotGet(values[0]) : 0;
+    const StatBlock *total = held ? x2_calcTotalParaMenu(values[0]) : 0;
+    (void)user;
+    (void)texts;
+
+    number_text(id, sizeof(id), values[0]);
+    if (held == 0 || total == 0) {
+        result_text(result, size, "x2.debug.level.none", args, 1);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    /* The maxima the menus show (calcTotalParaMenu), which the recovery of a save point restores to. */
+    if (values[1] >= 0)
+        held->hp = values[1] > total->maxHp ? (int)total->maxHp : values[1];
+    if (values[2] >= 0)
+        held->ep = (short)(values[2] > total->maxEp ? total->maxEp : values[2]);
+    snprintf(hp, sizeof(hp), "%d/%d", held->hp, (int)total->maxHp);
+    snprintf(ep, sizeof(ep), "%d/%d", held->ep, total->maxEp);
+    result_text(result, size, "x2.debug.hp.done", args, 3);
+    return Z_OK;
+}
+
+static int run_experience(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    char id[16], gained[16], level[16];
+    const char *args[3] = {id, gained, level};
+    struct BattleResultRow row;
+    StatBlock *slot = values[0] >= 1 && values[0] < 16 ? x2_battleSlotGet(values[0]) : 0;
+    SlotRecord *record = slot ? x2_slotRecordByIndex(values[0]) : 0;
+    (void)user;
+    (void)texts;
+
+    number_text(id, sizeof(id), values[0]);
+    if (slot == 0 || record == 0) {
+        result_text(result, size, "x2.debug.level.none", args, 1);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    /* A battle's share as calcResultSub gives it (the total of the menus, capped), then calcLvUp spends it. */
+    record->expGain += values[1];
+    if (record->expGain > EXPERIENCE_CAP)
+        record->expGain = EXPERIENCE_CAP;
+    memset(&row, 0, sizeof(row));
+    x2_calcLvUp(values[0], values[1], &row);
+    number_text(gained, sizeof(gained), values[1]);
+    number_text(level, sizeof(level), slot->expLevel);
+    result_text(result, size, "x2.debug.experience.done", args, 3);
+    return Z_OK;
+}
+
+/* The tree record's text: group, slot and sub. */
+static void tree_text(char *out, size_t size, int record) {
+    snprintf(out, size, "%d-%d-%d", record >> 5, (record >> 2) & 7, record & 3);
+}
+
+static int run_learn(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    const int id = values[0], kind = values[1], value = values[2];
+    char who[16], what[24];
+    const char *args[3] = {who, what, kind == LEARN_SKILL ? "skill" : kind == LEARN_ETHER ? "ether"
+                                              : kind == LEARN_PAIR ? "pair" : "tree"};
+    (void)user;
+    (void)texts;
+
+    number_text(who, sizeof(who), id);
+    number_text(what, sizeof(what), value);
+    if (kind == LEARN_PAIR) {
+        /* The pair attacks are learnt for both members of the link (slotPairSet, the LEARN ALL row). */
+        if (value < 1 || value > PAIR_LAST) {
+            result_text(result, size, "x2.debug.learn.range", args, 3);
+            return Z_ERROR_INVALID_ARGUMENT;
+        }
+        if (x2_slotPairTest(value)) {
+            result_text(result, size, "x2.debug.learn.already", args, 3);
+            return Z_OK;
+        }
+        x2_slotPairSet(value);
+        result_text(result, size, "x2.debug.learn.learned", args, 3);
+        return Z_OK;
+    }
+    if (id < 1 || id > 10) {
+        result_text(result, size, "x2.debug.level.none", args, 1);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    if (kind == LEARN_SKILL || kind == LEARN_ETHER) {
+        const int last = kind == LEARN_SKILL ? SKILL_CODE_LAST : ETHER_FLAG_LAST;
+        const int known = value >= 1 && value <= last &&
+                          (kind == LEARN_SKILL ? x2_dataSkillLearnGet(id, value) : x2_dataEtherLearnGet(id, value));
+
+        if (value < 1 || value > last) {
+            result_text(result, size, "x2.debug.learn.range", args, 3);
+            return Z_ERROR_INVALID_ARGUMENT;
+        }
+        if (known) {
+            result_text(result, size, "x2.debug.learn.already", args, 3);
+            return Z_OK;
+        }
+        if (kind == LEARN_SKILL)
+            x2_dataSkillLearnSet(id, value);
+        else
+            x2_dataEtherLearnSet(id, value);
+        result_text(result, size, "x2.debug.learn.learned", args, 3);
+        return Z_OK;
+    }
+    {
+        /* The skill tree of the members' menu: the slot is opened and the sub taken as the menu does, with its
+         * costs given back first so that the pools stay as they are. */
+        const PartyMember *member = x2_ptFindRecord(id);
+        const int group = value >> 5, slot = (value >> 2) & 7, sub = value & 3;
+
+        tree_text(what, sizeof(what), value);
+        if (value < 0 || value > TREE_RECORD_LAST || (group == 3 && slot >= 4)) {
+            result_text(result, size, "x2.debug.learn.range", args, 3);
+            return Z_ERROR_INVALID_ARGUMENT;
+        }
+        if (member == 0 || member->buffer == 0 || member->limits == 0) {
+            result_text(result, size, "x2.debug.points.absent", args, 1);
+            return Z_ERROR_INVALID_ARGUMENT;
+        }
+        if (x2_selectionSubIsTaken((PartyMember *)member, group, slot, sub)) {
+            result_text(result, size, "x2.debug.learn.already", args, 3);
+            return Z_OK;
+        }
+        if (member->buffer->openGroup < group)
+            member->buffer->openGroup = (unsigned char)group;
+        if (!((member->buffer->header[group] >> slot) & 1)) {
+            member->limits->classPoints += x2_selectionSlotOpenCostTable[group * 8 + slot];
+            x2_selectionSlotOpen((PartyMember *)member, group, slot);
+        }
+        member->limits->skillPoints += x2_selectionSubCostGet(group, slot, sub);
+        x2_selectionApplyEntry((PartyMember *)member, group, slot, sub);
+        result_text(result, size, "x2.debug.learn.learned", args, 3);
+        return Z_OK;
+    }
+}
+
+/* The rows of the equip list: three, and four for the member who has opened the sub (1, 7, 1) of the tree. */
+static int skill_rows(PartyMember *member) {
+    return 3 + x2_selectionSubIsTaken(member, 1, 7, 1);
+}
+
+static int run_set_ability(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    const int id = values[0], row = values[1] - 1, entry = values[2];
+    char who[16], slot_text[8], what[16];
+    const char *args[3] = {who, slot_text, what};
+    PartyMember *member = id >= 1 && id <= 10 ? x2_ptFindRecord(id) : 0;
+    int count, i;
+    (void)user;
+    (void)texts;
+
+    number_text(who, sizeof(who), id);
+    number_text(slot_text, sizeof(slot_text), values[1]);
+    number_text(what, sizeof(what), entry);
+    if (member == 0 || member->buffer == 0) {
+        result_text(result, size, "x2.debug.points.absent", args, 1);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    count = member->buffer->entry_count;
+    if (row >= skill_rows(member)) {
+        result_text(result, size, "x2.debug.set_ability.no_slot", args, 3);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    if (entry >= 0) {
+        /* The equip list of the member's menu: what the member has taken, one place for each, filled without
+         * gaps (the Circle press of the list: place the key in the cursor's slot or after the last one). */
+        if (!x2_selectionHolderHasEntry(member, entry)) {
+            result_text(result, size, "x2.debug.set_ability.not_learned", args, 3);
+            return Z_ERROR_NOT_FOUND;
+        }
+        if (row > count) {
+            result_text(result, size, "x2.debug.set_ability.gap", args, 3);
+            return Z_ERROR_INVALID_ARGUMENT;
+        }
+        if (row == count && x2_selectionFindIndex(member, entry) != -1) {
+            result_text(result, size, "x2.debug.set_ability.already", args, 3);
+            return Z_ERROR_BUSY;
+        }
+        x2_menuPlaceKey(member, entry, row);
+        if (row == count)
+            member->buffer->entry_count++;
+        result_text(result, size, "x2.debug.set_ability.done", args, 3);
+        return Z_OK;
+    }
+    /* Taking the skill out: the slots after it move up, and the last one is emptied. */
+    if (row >= count) {
+        result_text(result, size, "x2.debug.set_ability.empty", args, 3);
+        return Z_OK;
+    }
+    x2_calcSkillEquipOrg(id, row, 0);
+    member->buffer->entries[row] = 0;
+    for (i = row + 1; i < count; i++) {
+        x2_calcSkillEquipOrg(id, i - 1, x2_selectionRecordTable[member->buffer->entries[i]].dispatch_value);
+        member->buffer->entries[i - 1] = member->buffer->entries[i];
+    }
+    if (row < count - 1) {
+        x2_calcSkillEquipOrg(id, count - 1, 0);
+        member->buffer->entries[count - 1] = 0;
+    }
+    member->buffer->entry_count--;
+    result_text(result, size, "x2.debug.set_ability.removed", args, 3);
+    return Z_OK;
+}
+
+static int run_equip_accessory(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    const int id = values[0], row = values[1] - 1, item = values[2];
+    char who[16], slot_text[8], what[16];
+    const char *args[3] = {who, slot_text, what};
+    PartyMember *member = x2_ptFindRecord(id);
+    int count, i, old;
+    (void)user;
+    (void)texts;
+
+    number_text(who, sizeof(who), id);
+    number_text(slot_text, sizeof(slot_text), values[1]);
+    number_text(what, sizeof(what), item);
+    if (id < ES_FIRST || id > ES_LAST || member == 0 || member->buffer == 0) {
+        result_text(result, size, "x2.debug.equip.not_es", args, 1);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    count = member->buffer->entry_count;
+    if (row > count) {
+        result_text(result, size, "x2.debug.set_ability.gap", args, 3);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    old = row < count ? member->buffer->entries[row] : 0;
+    if (item == 0) {
+        /* The menu's take-off: the accessory goes back to the box and the slots after it move up. */
+        if (row >= count) {
+            result_text(result, size, "x2.debug.set_ability.empty", args, 3);
+            return Z_OK;
+        }
+        x2_dataBoxIncCategory2(old);
+        x2_calcAccEquipOrg(id, row, 0);
+        member->buffer->entries[row] = 0;
+        for (i = row + 1; i < count; i++) {
+            x2_calcAccEquipOrg(id, i - 1, member->buffer->entries[i]);
+            member->buffer->entries[i - 1] = member->buffer->entries[i];
+        }
+        if (row < count - 1) {
+            x2_calcAccEquipOrg(id, count - 1, 0);
+            member->buffer->entries[count - 1] = 0;
+        }
+        member->buffer->entry_count--;
+        result_text(result, size, "x2.debug.equip.removed", args, 3);
+        return Z_OK;
+    }
+    if (x2_dataBoxChkCategory2(item) <= 0) {
+        result_text(result, size, "x2.debug.equip.not_in_box", args, 3);
+        return Z_ERROR_NOT_FOUND;
+    }
+    if (x2_selectionFindIndex(member, item) != -1) {
+        result_text(result, size, "x2.debug.set_ability.already", args, 3);
+        return Z_ERROR_BUSY;
+    }
+    /* The menu's equip step: the accessory leaves the box, a replaced one goes back into it. */
+    member->buffer->entries[row] = (unsigned char)item;
+    x2_calcAccEquipOrg(id, row, item);
+    x2_dataBoxDecCategory2(item);
+    if (row < count)
+        x2_dataBoxIncCategory2(old);
+    else
+        member->buffer->entry_count++;
+    result_text(result, size, "x2.debug.equip.done", args, 3);
+    return Z_OK;
+}
+
+/* ---- The story movies and the streams ---- */
+
+static int run_movie(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    char path[96], name[48];
+    const char *args[1] = {name};
+    ZfsFile *file;
+    (void)user;
+    (void)values;
+
+    if (texts[0] == 0 || texts[0][0] == 0) {
+        result_text(result, size, "x2.debug.movie.no_name", 0, 0);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    snprintf(name, sizeof(name), "%s", texts[0]);
+    snprintf(path, sizeof(path), "movie\\%s.sfd", name);
+    file = x2_files_system() ? zfs_open(x2_files_system(), path) : 0;
+    if (file == 0) {
+        result_text(result, size, "x2.debug.movie.not_found", args, 1);
+        return Z_ERROR_NOT_FOUND;
+    }
+    zfs_close(file);
+    /* The movie scene of the scripts' mpeg2 call: it plays to its end, or until it is skipped, and the field goes
+     * on where it was. */
+    x2_debug_action_take_frame();
+    x2_GameMpeg2Play(name);
+    result_text(result, size, "x2.debug.movie.done", args, 1);
+    return Z_OK;
+}
+
+static int run_sound_voice(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    char path[96], name[48], level[16];
+    const char *args[2] = {name, level};
+    ZfsFile *file;
+    (void)user;
+
+    if (texts[0] == 0 || texts[0][0] == 0) {
+        result_text(result, size, "x2.debug.sound.no_voice_name", 0, 0);
+        return Z_ERROR_INVALID_ARGUMENT;
+    }
+    snprintf(name, sizeof(name), "%s", texts[0]);
+    number_text(level, sizeof(level), values[1]);
+    snprintf(path, sizeof(path), "sound\\adx\\%s.adx", name);
+    for (char *c = path; *c; c++) {
+        if (*c == '/')
+            *c = '\\';
+    }
+    file = x2_files_system() ? zfs_open(x2_files_system(), path) : 0;
+    if (file == 0) {
+        result_text(result, size, "x2.debug.sound.no_voice", args, 1);
+        return Z_ERROR_NOT_FOUND;
+    }
+    zfs_close(file);
+    /* The scripts' adxLoad and adxPlay: the stream of the first slot at the level given, or the slot's level. */
+    x2_soundSlotSetPause(0, 1);
+    x2_soundSlotSetVolume(0, values[0] < 0 ? -1 : values[0], 0);
+    x2_adxSetSlotFile(0, name);
+    x2_soundSlotSetPause(0, 0);
+    result_text(result, size, "x2.debug.sound.voice", args, 2);
+    return Z_OK;
+}
+
+static int learn_kind_choices(void *user, ZdbgChoice *out, int max) {
+    static const char *const names[4] = {"skill", "ether", "pair", "tree"};
+    int i;
+    (void)user;
+
+    for (i = 0; i < 4 && i < max; i++) {
+        out[i].value = i;
+        out[i].name = names[i];
+        out[i].label = 0;
+    }
+    return 4;
+}
+
+
+static void light_kind_choices_for_panel(ZdbgChoice out[5]) {
+    static const char *const names[5] = {"ambient", "light1", "light2", "light3", "fourth"};
+    int i;
+
+    for (i = 0; i < 5; i++) {
+        out[i].value = i;
+        out[i].name = names[i];
+        out[i].label = names[i];
+    }
+}
+
+static void wind_choices_for_panel(ZdbgChoice out[2]) {
+    static const char *const names[2] = {"directional", "point"};
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        out[i].value = i;
+        out[i].name = names[i];
+        out[i].label = names[i];
+    }
+}
+
+/* ---- The panels of skills, equipment, the look and the media ---- */
+
+static int sAbId = 1, sHpValue = -1, sEpValue = -1, sExpAmount = 1000;
+static int sLearnKind = LEARN_SKILL, sLearnValue = 1, sAbSlot = 1, sAbEntry = -1;
+static int sEsId = ES_FIRST, sEsSlot = 1, sEsItem = 0;
+
+static void draw_abilities(void *user) {
+    ZdbgChoice kinds[4];
+    int i;
+    (void)user;
+
+    if (!x2_debug_in_game()) {
+        zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", text("x2.debug.where.outside"));
+        return;
+    }
+    zdbg_input_int(text("x2.debug.members.member"), &sAbId);
+    zdbg_separator();
+    zdbg_input_int(text("x2.debug.abilities.hp"), &sHpValue);
+    zdbg_input_int(text("x2.debug.abilities.ep"), &sEpValue);
+    if (zdbg_button(text("x2.debug.abilities.set_hp")))
+        request("x2.hp id=%d hp=%d ep=%d", sAbId, sHpValue, sEpValue);
+    zdbg_tooltip(text("x2.debug.action.hp.help"));
+    zdbg_separator();
+    zdbg_input_int(text("x2.debug.abilities.exp_amount"), &sExpAmount);
+    if (zdbg_button(text("x2.debug.abilities.give_exp")))
+        request("x2.experience id=%d amount=%d", sAbId, sExpAmount);
+    zdbg_tooltip(text("x2.debug.action.experience.help"));
+    zdbg_separator();
+    learn_kind_choices(0, kinds, 4);
+    for (i = 0; i < 4; i++)
+        kinds[i].label = kinds[i].name;
+    zdbg_combo(text("x2.debug.abilities.learn_kind"), kinds, 4, &sLearnKind);
+    zdbg_input_int(text("x2.debug.abilities.learn_value"), &sLearnValue);
+    if (zdbg_button(text("x2.debug.abilities.learn")))
+        request("x2.learn id=%d kind=%d value=%d", sAbId, sLearnKind, sLearnValue);
+    zdbg_tooltip(text("x2.debug.action.learn.help"));
+    zdbg_separator();
+    zdbg_input_int(text("x2.debug.abilities.slot"), &sAbSlot);
+    zdbg_input_int(text("x2.debug.abilities.entry"), &sAbEntry);
+    if (zdbg_button(text("x2.debug.abilities.equip")))
+        request("x2.set_ability id=%d slot=%d entry=%d", sAbId, sAbSlot, sAbEntry);
+    zdbg_tooltip(text("x2.debug.action.set_ability.help"));
+    zdbg_separator();
+    zdbg_input_int(text("x2.debug.abilities.es_unit"), &sEsId);
+    zdbg_input_int(text("x2.debug.abilities.es_slot"), &sEsSlot);
+    zdbg_input_int(text("x2.debug.abilities.es_item"), &sEsItem);
+    if (zdbg_button(text("x2.debug.abilities.equip_es")))
+        request("x2.equip_accessory id=%d slot=%d item=%d", sEsId, sEsSlot, sEsItem);
+    zdbg_tooltip(text("x2.debug.action.equip_accessory.help"));
+}
+
+static int sMapR = 255, sMapG = 255, sMapB = 255;
+static int sClearR, sClearG, sClearB;
+static int sFogNear = 50000, sFogFar = 200000, sFogMin, sFogMax = 100, sFogR = 128, sFogG = 128, sFogB = 128;
+static int sLightSet, sLightKind = 1, sLightR = 128, sLightG = 128, sLightB = 128, sLightX, sLightY = -100, sLightZ;
+static int sWindKind, sWindIndex, sWindSpeed = 100, sWindX = 100, sWindY, sWindZ;
+static bool sWindOn = true, sWindGlobal = true, sHold, sLayer[4];
+
+static void draw_look(void *user) {
+    static const char *const layers[4] = {"x2.debug.look.layer_actors", "x2.debug.look.layer_objects",
+                                          "x2.debug.look.layer_entries", "x2.debug.look.layer_camera"};
+    ZdbgChoice kinds[5], winds[2];
+    unsigned held = 0;
+    bool changed = false;
+    int i;
+    (void)user;
+
+    if (!x2_debug_in_game()) {
+        zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", text("x2.debug.where.outside"));
+        return;
+    }
+    zdbg_text_wrapped("%s", text("x2.debug.look.intro"));
+    if (zdbg_collapsing_header(text("x2.debug.look.map_and_clear"), true)) {
+        zdbg_input_int(text("x2.debug.look.map_r"), &sMapR);
+        zdbg_input_int(text("x2.debug.look.map_g"), &sMapG);
+        zdbg_input_int(text("x2.debug.look.map_b"), &sMapB);
+        if (zdbg_button(text("x2.debug.look.set_map")))
+            request("x2.map_color r=%d g=%d b=%d", sMapR, sMapG, sMapB);
+        zdbg_tooltip(text("x2.debug.action.map_color.help"));
+        zdbg_input_int(text("x2.debug.look.clear_r"), &sClearR);
+        zdbg_input_int(text("x2.debug.look.clear_g"), &sClearG);
+        zdbg_input_int(text("x2.debug.look.clear_b"), &sClearB);
+        if (zdbg_button(text("x2.debug.look.set_clear")))
+            request("x2.clear_color r=%d g=%d b=%d", sClearR, sClearG, sClearB);
+        zdbg_tooltip(text("x2.debug.action.clear_color.help"));
+    }
+    if (zdbg_collapsing_header(text("x2.debug.look.fog"), false)) {
+        zdbg_input_int(text("x2.debug.look.near"), &sFogNear);
+        zdbg_input_int(text("x2.debug.look.far"), &sFogFar);
+        zdbg_input_int(text("x2.debug.look.min"), &sFogMin);
+        zdbg_input_int(text("x2.debug.look.max"), &sFogMax);
+        zdbg_input_int(text("x2.debug.look.fog_r"), &sFogR);
+        zdbg_input_int(text("x2.debug.look.fog_g"), &sFogG);
+        zdbg_input_int(text("x2.debug.look.fog_b"), &sFogB);
+        if (zdbg_button(text("x2.debug.look.set_fog")))
+            request("x2.fog near=%d far=%d min=%d max=%d r=%d g=%d b=%d", sFogNear, sFogFar, sFogMin, sFogMax, sFogR,
+                    sFogG, sFogB);
+        zdbg_tooltip(text("x2.debug.action.fog.help"));
+    }
+    if (zdbg_collapsing_header(text("x2.debug.look.lights"), false)) {
+        light_kind_choices_for_panel(kinds);
+        zdbg_input_int(text("x2.debug.look.set"), &sLightSet);
+        zdbg_combo(text("x2.debug.look.kind"), kinds, 5, &sLightKind);
+        zdbg_input_int(text("x2.debug.look.light_r"), &sLightR);
+        zdbg_input_int(text("x2.debug.look.light_g"), &sLightG);
+        zdbg_input_int(text("x2.debug.look.light_b"), &sLightB);
+        zdbg_input_int(text("x2.debug.look.dx"), &sLightX);
+        zdbg_input_int(text("x2.debug.look.dy"), &sLightY);
+        zdbg_input_int(text("x2.debug.look.dz"), &sLightZ);
+        if (zdbg_button(text("x2.debug.look.set_light")))
+            request("x2.light set=%d kind=%d r=%d g=%d b=%d dx=%d dy=%d dz=%d", sLightSet, sLightKind, sLightR, sLightG,
+                    sLightB, sLightX, sLightY, sLightZ);
+        zdbg_tooltip(text("x2.debug.action.light.help"));
+    }
+    if (zdbg_collapsing_header(text("x2.debug.look.wind"), false)) {
+        wind_choices_for_panel(winds);
+        zdbg_combo(text("x2.debug.look.wind_kind"), winds, 2, &sWindKind);
+        zdbg_input_int(text("x2.debug.look.wind_index"), &sWindIndex);
+        zdbg_checkbox(text("x2.debug.look.wind_on"), &sWindOn);
+        zdbg_input_int(text("x2.debug.look.wind_speed"), &sWindSpeed);
+        zdbg_input_int(text("x2.debug.look.wind_x"), &sWindX);
+        zdbg_input_int(text("x2.debug.look.wind_y"), &sWindY);
+        zdbg_input_int(text("x2.debug.look.wind_z"), &sWindZ);
+        zdbg_checkbox(text("x2.debug.look.wind_global"), &sWindGlobal);
+        if (zdbg_button(text("x2.debug.look.set_wind")))
+            request("x2.wind kind=%d index=%d on=%d speed=%d dx=%d dy=%d dz=%d global=%d", sWindKind, sWindIndex,
+                    sWindOn, sWindSpeed, sWindX, sWindY, sWindZ, sWindGlobal);
+        zdbg_tooltip(text("x2.debug.action.wind.help"));
+    }
+    zdbg_separator();
+    x2_debug_light_state(&held);
+    sHold = held != 0;
+    if (zdbg_checkbox(text("x2.debug.look.hold"), &sHold))
+        request("x2.light_hold on=%d", sHold);
+    zdbg_tooltip(text("x2.debug.action.light_hold.help"));
+    zdbg_same_line();
+    if (zdbg_button(text("x2.debug.look.restore")))
+        request("x2.light_restore");
+    zdbg_tooltip(text("x2.debug.action.light_restore.help"));
+    zdbg_same_line();
+    if (zdbg_button(text("x2.debug.look.actions_text")))
+        request("x2.light_text form=0");
+    zdbg_same_line();
+    if (zdbg_button(text("x2.debug.look.script_text")))
+        request("x2.light_text form=1");
+    zdbg_tooltip(text("x2.debug.action.light_text.help"));
+    zdbg_separator();
+    zdbg_text("%s", text("x2.debug.look.layers"));
+    for (i = 0; i < 4; i++) {
+        static const char *const ids[4] = {"x2.actors", "x2.objects", "x2.entries", "x2.camera"};
+        bool on = zdbg_world_layer_on(ids[i]);
+
+        if (zdbg_checkbox(text(layers[i]), &on)) {
+            sLayer[i] = on;
+            changed = true;
+        } else {
+            sLayer[i] = on;
+        }
+    }
+    if (changed)
+        request("x2.display actors=%d objects=%d entries=%d camera=%d", sLayer[0], sLayer[1], sLayer[2], sLayer[3]);
+    zdbg_tooltip(text("x2.debug.action.display.help"));
+}
+
+static char sMovieName[48] = "s010100";
+static char sVoiceName[48];
+static int sVoiceVolume = -1;
+
+static void draw_media(void *user) {
+    (void)user;
+
+    zdbg_text_wrapped("%s", text("x2.debug.media.intro"));
+    zdbg_input_text(text("x2.debug.media.movie_name"), sMovieName, sizeof(sMovieName));
+    if (zdbg_button(text("x2.debug.media.play_movie")) && sMovieName[0])
+        request("x2.movie name=\"%s\"", sMovieName);
+    zdbg_tooltip(text("x2.debug.action.movie.help"));
+    zdbg_separator();
+    zdbg_input_text(text("x2.debug.media.voice_name"), sVoiceName, sizeof(sVoiceName));
+    zdbg_input_int(text("x2.debug.media.voice_volume"), &sVoiceVolume);
+    if (zdbg_button(text("x2.debug.media.play_voice")) && sVoiceName[0])
+        request("x2.sound_voice name=\"%s\" volume=%d", sVoiceName, sVoiceVolume);
+    zdbg_tooltip(text("x2.debug.action.sound_voice.help"));
+    zdbg_same_line();
+    if (zdbg_button(text("x2.debug.media.stop")))
+        request("x2.sound_stop");
+    zdbg_tooltip(text("x2.debug.action.sound_stop.help"));
+}
+
 /* ---- Registration of the actions ---- */
 
 static void add(const char *id, const char *name, const ZdbgParam *params, int count,
@@ -363,7 +942,7 @@ static void add(const char *id, const char *name, const ZdbgParam *params, int c
                 unsigned flags) {
     ZdbgActionDesc a;
     char *label, *help;
-    static char labels[40][64];
+    static char labels[80][64];
     static int used;
 
     memset(&a, 0, sizeof(a));
@@ -660,6 +1239,35 @@ void x2_debug_tester_register(void) {
         {"note", ZDBG_PARAM_INT, 0, 127, 1, 0},
     };
     static const ZdbgParam music[] = {{"name", ZDBG_PARAM_TEXT, 0, 0, 0, 0}};
+    static const ZdbgParam hp[] = {
+        {"id", ZDBG_PARAM_INT, 1, 15, 1, 0},
+        {"hp", ZDBG_PARAM_INT, -1, 99999999, -1, 0},
+        {"ep", ZDBG_PARAM_INT, -1, 9999, -1, 0},
+    };
+    static const ZdbgParam experience[] = {
+        {"id", ZDBG_PARAM_INT, 1, 15, 1, 0},
+        {"amount", ZDBG_PARAM_INT, 1, EXPERIENCE_CAP, 1000, 0},
+    };
+    static const ZdbgParam learn[] = {
+        {"id", ZDBG_PARAM_INT, 1, 10, 1, 0},
+        {"kind", ZDBG_PARAM_CHOICE, 0, 0, LEARN_SKILL, learn_kind_choices},
+        {"value", ZDBG_PARAM_INT, 0, ETHER_FLAG_LAST, 1, 0},
+    };
+    static const ZdbgParam set_ability[] = {
+        {"id", ZDBG_PARAM_INT, 1, 10, 1, 0},
+        {"slot", ZDBG_PARAM_INT, 1, SKILL_SLOTS_MAX, 1, 0},
+        {"entry", ZDBG_PARAM_INT, -1, EQUIP_ENTRY_LAST, -1, 0},
+    };
+    static const ZdbgParam equip_accessory[] = {
+        {"id", ZDBG_PARAM_INT, ES_FIRST, ES_LAST, ES_FIRST, 0},
+        {"slot", ZDBG_PARAM_INT, 1, ACCESSORY_SLOTS, 1, 0},
+        {"item", ZDBG_PARAM_INT, 0, ACCESSORY_ID_LAST, 0, 0},
+    };
+    static const ZdbgParam movie[] = {{"name", ZDBG_PARAM_TEXT, 0, 0, 0, 0}};
+    static const ZdbgParam voice[] = {
+        {"name", ZDBG_PARAM_TEXT, 0, 0, 0, 0},
+        {"volume", ZDBG_PARAM_INT, -1, 127, -1, 0},
+    };
 
     add("x2.party_add", "party_add", id_only, 1, run_party_add, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
     add("x2.party_remove", "party_remove", id_only, 1, run_party_remove, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
@@ -675,6 +1283,14 @@ void x2_debug_tester_register(void) {
     add("x2.battle_switches", "battle_switches", switches, 4, run_switches, ZDBG_AT_ANY_FRAME, 0);
     add("x2.sound_effect", "sound_effect", effect, 3, run_sound_effect, ZDBG_AT_ANY_FRAME, 0);
     add("x2.sound_music", "sound_music", music, 1, run_sound_music, ZDBG_AT_ANY_FRAME, 0);
+    add("x2.hp", "hp", hp, 3, run_hp, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x2.experience", "experience", experience, 2, run_experience, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x2.learn", "learn", learn, 3, run_learn, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x2.set_ability", "set_ability", set_ability, 3, run_set_ability, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x2.equip_accessory", "equip_accessory", equip_accessory, 3, run_equip_accessory, ZDBG_AT_GAME_GATE,
+        ZDBG_CHANGES_GAME);
+    add("x2.movie", "movie", movie, 1, run_movie, ZDBG_AT_GAME_GATE, ZDBG_CHANGES_GAME);
+    add("x2.sound_voice", "sound_voice", voice, 2, run_sound_voice, ZDBG_AT_ANY_FRAME, 0);
     add("x2.sound_stop", "sound_stop", 0, 0, run_sound_stop, ZDBG_AT_ANY_FRAME, 0);
 
     add_panel("x2.battle", "x2.debug.panel.battle", ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, draw_battle, ZDBG_CHANGES_GAME);
@@ -682,5 +1298,9 @@ void x2_debug_tester_register(void) {
     add_panel("x2.items", "x2.debug.panel.items", ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, draw_items, ZDBG_CHANGES_GAME);
     add_panel("x2.time_save", "x2.debug.panel.time_save", ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, draw_time_save,
               ZDBG_CHANGES_GAME);
+    add_panel("x2.abilities", "x2.debug.panel.abilities", ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, draw_abilities,
+              ZDBG_CHANGES_GAME);
+    add_panel("x2.look", "x2.debug.panel.look", ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, draw_look, ZDBG_CHANGES_GAME);
+    add_panel("x2.media", "x2.debug.panel.media", ZDBG_GROUP_TEST, ZDBG_FOR_TESTER, draw_media, ZDBG_CHANGES_GAME);
     add_panel("x2.audio", "x2.debug.panel.audio", ZDBG_GROUP_SOUND, ZDBG_FOR_DEVELOPER, draw_audio, 0);
 }

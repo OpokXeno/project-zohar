@@ -12,7 +12,14 @@
  *   money        the balance (msgBalanceSet, the value the save image keeps as balance)
  *   recover      the HP and EP of the party's members in the battle slot table to the maximum
  *                that calcTotalParaMenu gives (what the menus show)
- *   debug_text   the original's debug text (x2_debug_tools.h), a switch of the font */
+ *   debug_text   the original's debug text (x2_debug_tools.h), a switch of the font
+ *   flags_copy keep           a copy of the flag area kept and put back
+ *   travel_back               the place the last travel left, by its entry key
+ *   display actors objects entries camera
+ *                             the overlay's world layers of the field objects (the original's drawers are empty)
+ *   light set kind r g b dx dy dz, map_color, clear_color, fog, wind, light_hold, light_restore, light_text
+ *                             the look of the scene: the light sets, the map colour, the clear colour and the fog
+ *                             that the scripts write, and the wind of the dynamics. They run between two frames. */
 #ifndef X2_DEBUG_ACTIONS_H
 #define X2_DEBUG_ACTIONS_H
 
@@ -27,6 +34,10 @@ int x2_debug_gate(void);
  * frame by an action that changes the field's state (a travel, a battle, a screen). */
 const char *x2_debug_action_at_gate(void *user);
 void x2_debug_action_take_frame(void);
+/* For tests: the kinds of the look that the actions changed (and kept the scene's values of), and the kinds held
+ * (bit 0 lights, 1 map colour, 2 clear colour, 3 fog, 4 wind; the kept set has them all, the held none of 4). */
+unsigned x2_debug_light_state(unsigned *held);
+
 /* A zstr key of why the field takes no request now, or null when it does. */
 const char *x2_debug_gate_wait_reason(void);
 
