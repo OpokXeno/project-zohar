@@ -9,6 +9,8 @@
 #include "x2_draw.h"
 #include "x2_frame.h"
 #include "main/xgl_thread.h"
+#include "x2_freecam.h"
+#include "zohar/zdbg_freecam.h"
 #include <math.h>
 #include <string.h>
 
@@ -1294,6 +1296,10 @@ void x2_DefocusMain(XglPacket *packet) {
     int index;
     int type;
 
+    /* PORT: the free camera's switch "no filters" leaves the defocus layers out (x2_freecam.h). */
+    if (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS) {
+        return;
+    }
     layer = x2_GameDefocusParam;
     x2_GameDefocusShowPut();
     defocus_emit_frame_begin();

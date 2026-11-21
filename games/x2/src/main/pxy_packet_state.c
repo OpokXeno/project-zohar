@@ -52,6 +52,8 @@
 #include "x2_frame.h"
 #include "x2_models.h"
 #include "x2_nml.h"
+#include "x2_freecam.h"
+#include "zohar/zdbg_freecam.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
 
@@ -813,6 +815,12 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
     key[18] = (u32)((uint64_t)(uintptr_t)draw.tracks >> 32);
 }
 
+/* Whether the model's draws take fog: the model's fog switch, unless the free camera's switch "no
+ * fog" is on (x2_freecam.h). */
+static int draw_fog(void) {
+    return (draw.flag_bits & 2) != 0 && !(x2_freecam_draw_switches() & ZDBG_FREECAM_NO_FOG);
+}
+
 /*
  * The state of the runs of one material, as the vertex program chose it from the material's flags
  * and the values of the model: the test word and the depth write mask (see pxyUploadPacketState;
@@ -847,7 +855,7 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
     } else {
         state->blend = ZR_BLEND_NONE;
     }
-    state->fog = (draw.flag_bits & 2) && !(flags & 0x400);
+    state->fog = draw_fog() && !(flags & 0x400);
 }
 
 /*
@@ -1645,7 +1653,7 @@ void x2_pxyDrawPartData(void) {
     x2_draw_test_word(&item.state, draw.test[0]);
     x2_draw_depth_write(&item.state, !draw.depth_mask[4] && !pass->depth_masked);
     item.state.blend = ZR_BLEND_NONE;
-    item.state.fog = (draw.flag_bits & 2) != 0;
+    item.state.fog = draw_fog();
     if (material_tables(model, &info, pass, &base, vertex_color)) {
         item.material_states = materials.states;
         item.material_count = materials.count;
@@ -1766,6 +1774,9 @@ void x2_nmlPacketAddWaitMicrocodeIrq(void) {
  */
 void x2_pxyWorkPassOpen(void) {
     if (x2_frame_session() == 0 || x2_frame_current() == 0)
+        return;
+    /* PORT: the free camera's switch "no filters" leaves the glow out (x2_freecam.h). */
+    if (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS)
         return;
     view_close();
     if (x2_gsPageTarget(X2_GS_PAGE_WORK))

@@ -13,6 +13,7 @@
 #include "main/xgl_studio.h"
 #include "main/gr_screen.h"
 #include "x2_nml.h"
+#include "x2_freecam.h"
 #include "main/xgl_render.h"
 #include "main/nml_packet_add.h"
 #include "main/pxy_profile.h"
@@ -2137,6 +2138,10 @@ void x2_pxyCalcCameraVisibility(void) {
                 if (visible && (header->flags & 2)) {
                     visible = x2_nmlModelCalcClipCulling(camera, &pxyBoundSphere.vector) == 0;
                 }
+                /* PORT: the free camera's switch "no culling" keeps every model (x2_freecam.h). */
+                if (x2_freecam_draws_all(camera)) {
+                    visible = 1;
+                }
                 if ((pxyNext.cameraMask[i] = visible)) {
                     anyVisible = 1;
                 } else if ((pxyRenderLevel & 0x80) && pxyGlobalMatrices != 0 && !(pxyFlags & 0x10)) {
@@ -2211,6 +2216,7 @@ void x2_pxyCalcPartVisibility(PxyHeader *header) {
     u8 flags21;
     Matrix4 partMatrix;
     u8 flags96;
+    int all;
 
     for (i = 0; i < 4; i++) {
         camera = x2_xglStudioSelectGetActiveCamera(i);
@@ -2220,6 +2226,8 @@ void x2_pxyCalcPartVisibility(PxyHeader *header) {
             if ((header->nJointMatrix != 0 && pxyJointMatrices != 0) || (pxyRenderLevel & 0x8)) {
                 forcedBits = 15;
             }
+            /* PORT: the free camera's switch "no culling" keeps every part (x2_freecam.h). */
+            all = x2_freecam_draws_all(camera) ? 1 : 0;
             x2__ModelCalcClipInitMat1(camera->volume[0].planeSet[0], nmlModelDrawMatrix.rows);
             if (nmlRenderStatus & NML_RENDER_PART_MATRICES || header->flags & 0x88) {
                 flags21 = 1 << i;
@@ -2239,7 +2247,7 @@ void x2_pxyCalcPartVisibility(PxyHeader *header) {
                     }
                     x2__ModelCalcClipInitMat1(camera->volume[0].planeSet[0], partMatrix);
                     pxyPartVisibilityFlags[j] |=
-                        ((x2__ModelCalcClipMat1(&part->sphere) & visible) << i) | forcedBits | flags96;
+                        (((x2__ModelCalcClipMat1(&part->sphere) & visible) | all) << i) | forcedBits | flags96;
                     part++;
                 }
             } else {
@@ -2259,7 +2267,7 @@ void x2_pxyCalcPartVisibility(PxyHeader *header) {
                         inside = x2_nmlModelCalcClipCulling(camera, &sphereScaled) == 0;
                     }
                     x2__ModelCalcClipInitMat1(camera->volume[0].planeSet[0], nmlModelDrawMatrix.rows);
-                    *partFlagPtr |= ((x2__ModelCalcClipMat1(&sphereScaled) & inside) << i) | forcedBits | flags21;
+                    *partFlagPtr |= (((x2__ModelCalcClipMat1(&sphereScaled) & inside) | all) << i) | forcedBits | flags21;
                     part++;
                 }
             }

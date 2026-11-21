@@ -154,6 +154,8 @@ int x2_gsPageTarget(int page) {
     }
     if (gsPageOpen == X2_GS_PAGE_FRAME) {
         zr_target_capture(frame, gsPageSlots[X2_GS_PAGE_FRAME]);
+        /* PORT: until the frame is put back, the target holds the page (zr_target_page_begin). */
+        zr_target_page_begin(frame);
     } else {
         zr_target_capture(frame, gsPageSlots[gsPageOpen]);
         if (gsPageOpen == X2_GS_PAGE_TEXTURE) {
@@ -177,6 +179,9 @@ int x2_gsPageTarget(int page) {
         zr_2d_sprite(frame, corners);
     } else {
         gsPageShow(frame, gsPageSlots[page]);
+    }
+    if (page == X2_GS_PAGE_FRAME) {
+        zr_target_page_end(frame);
     }
     gsPageOpen = page;
     gsPageOpenFlips = x2_frame_drawn();

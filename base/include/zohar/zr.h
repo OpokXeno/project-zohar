@@ -408,6 +408,15 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
 void zr_target_aux_begin(ZrFrame *f, int width, int height);
 void zr_target_aux_end(ZrFrame *f);
 
+/* Marks the draws, clears and captures between begin and end as made while the game target
+ * holds a page of an effect: a picture other than the frame's, which the game draws over the
+ * frame after keeping the frame in a capture, and takes away again by drawing that capture back.
+ * The marks change no pixel. The render views and the pick tool leave the marked commands out,
+ * as they leave out the auxiliary target, and read the captures made of the page as the frame
+ * made them. An end without a begin is ignored, and the mark ends with the frame. */
+void zr_target_page_begin(ZrFrame *f);
+void zr_target_page_end(ZrFrame *f);
+
 /* Draws a capture slot over the whole current target. uv_rect is the part of the capture as
  * u0, v0, u1, v1 from 0 to 1, or null for all of it. state gives blend, tests and filtering,
  * its texture reference is replaced by the slot. A null state is an opaque copy without

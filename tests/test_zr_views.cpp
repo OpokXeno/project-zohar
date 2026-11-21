@@ -411,6 +411,58 @@ static void layers() {
     zr_frame_submit(f);
 }
 
+/* A draw that reads a capture of the view's own picture carries that picture in the views that
+ * recolor draws, and a stretch marked as a page of an effect is left out: the draws that read the
+ * page's capture read the frame's. */
+static void captures_and_pages() {
+    /* A red square, copied back over the whole picture from a capture. */
+    zr_views_keep_frames(ctx, 1);
+    ZrFrame *f = zr_frame_begin(ctx);
+    zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+    ZrState state;
+    zr_state_default(&state);
+    state.depth_write = 1;
+    zr_2d_set_state(f, &state);
+    sprite(f, 100, 100, 300, 300, 1000, rgba(255, 0, 0, 128));
+    zr_target_capture(f, 2);
+    zr_fx_draw_capture(f, 2, nullptr, nullptr, 0x80808080u);
+    zr_frame_submit(f);
+    view(ZR_VIEW_STATES);
+    const uint8_t *p = at(200, 200);
+    ZTEST_CHECK(p[0] == p[1] && p[1] == p[2] && p[0] > 40); /* the opaque square's grey */
+    ZTEST_CHECK(black(10, 10));
+    view(ZR_VIEW_NORMAL);
+
+    /* The frame kept in slot 2, a page drawn over the target (white with a green square) and taken
+     * into slot 3, the frame put back, then the page copied over everything. */
+    zr_views_keep_frames(ctx, 1);
+    f = zr_frame_begin(ctx);
+    zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+    zr_2d_set_state(f, &state);
+    sprite(f, 100, 100, 300, 300, 1000, rgba(255, 0, 0, 128));
+    zr_target_capture(f, 2);
+    zr_target_page_begin(f);
+    sprite(f, 0, 0, 512, 448, 2000, rgba(255, 255, 255, 128));
+    sprite(f, 50, 50, 150, 150, 3000, rgba(0, 255, 0, 128));
+    zr_target_capture(f, 3);
+    zr_fx_draw_capture(f, 2, nullptr, nullptr, 0x80808080u);
+    zr_target_page_end(f);
+    zr_target_page_end(f); /* without a begin: ignored */
+    zr_fx_draw_capture(f, 3, nullptr, nullptr, 0x80808080u);
+    zr_frame_submit(f);
+    std::vector<uint8_t> game(pixels.size());
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, game.data()), Z_OK);
+    view(ZR_VIEW_NORMAL);
+    ZTEST_CHECK(pixels == game);
+    ZTEST_CHECK(near(100, 100, 0, 255, 0));
+    /* Without the page's draws, the copy reads the page as the frame made it, not one tinted by the
+     * states view: the green square stays green. */
+    view(ZR_VIEW_STATES);
+    ZTEST_CHECK(near(100, 100, 0, 255, 0));
+    ZTEST_CHECK(near(400, 400, 255, 255, 255));
+    view(ZR_VIEW_NORMAL);
+}
+
 static bool run_backend(const std::string &backend) {
     ZrContextDesc desc = {};
     desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
@@ -428,6 +480,7 @@ static bool run_backend(const std::string &backend) {
     views(zr_gpu_polygon_lines(zr_context_gpu(ctx)));
     actions();
     layers();
+    captures_and_pages();
     zr_context_destroy(ctx);
     return true;
 }

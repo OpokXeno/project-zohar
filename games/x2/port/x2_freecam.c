@@ -86,6 +86,14 @@ int x2_freecam_replacing(void) {
     return sReplaced;
 }
 
+unsigned x2_freecam_draw_switches(void) {
+    return sReplaced ? zdbg_freecam_switches() : 0u;
+}
+
+int x2_freecam_draws_all(const XglCamera *camera) {
+    return camera != 0 && camera == sCamera && (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_CULLING) != 0;
+}
+
 /* ---- What the controller asks ---- */
 
 static bool game_pose(void *user, ZdbgFreecamPose *out) {

@@ -43,6 +43,9 @@ struct Record {
     int32_t item = -1; /* the scene item's record in the kept items, or -1 */
     uint32_t tag = 0;  /* the caller's tag of the draw (zr_frame_set_tag) */
     uint8_t layer = 0; /* ZR_LAYER_ of the draw */
+    /* Made while the game target held a page of an effect (zr_target_page_begin): the views and
+     * the pick pass leave it out, as what lies in the auxiliary target. */
+    bool page = false;
     uint8_t anchor = 255; /* ZR_ANCHOR_ of a 2D draw of the game target, 255 for none */
 };
 

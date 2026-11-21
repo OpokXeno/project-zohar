@@ -20,6 +20,8 @@
 #include "main/gs_queue.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
+#include "x2_freecam.h"
+#include "zohar/zdbg_freecam.h"
 
 /* The mode hook of gifState.h is slot 10 of the final packet callbacks of x2_sRender (+0x4C in the original). */
 #undef gifStateModeHook
@@ -901,6 +903,10 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
     int halfWidth = 256 / 2;
     int halfHeight = 224 / 2;
 
+    /* PORT: the free camera's switch "no filters" leaves the glow out (x2_freecam.h). */
+    if (x2_freecam_draw_switches() & ZDBG_FREECAM_NO_FILTERS) {
+        return;
+    }
     gif_blur_emit_add_page(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base, 0x7F);
     gif_blur_emit_shrink_work(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, 256, 224);
     gif_blur_emit_clear_work(x2_sRender.vram.work_buffer_base, x2_sRender.vram.texture_base,

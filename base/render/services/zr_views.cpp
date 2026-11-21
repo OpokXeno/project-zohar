@@ -68,7 +68,7 @@ const uint32_t kAnchorColors[7] = {
 
 /* The layout mark of a 2D draw of a kept frame (ZrViewStatus.layout_revealed). */
 bool layout_revealed(const zr_views::Kept &k, const zr_views::Record &r) {
-    if (r.op != zr_views::Op::Draw || r.card || r.anchor != ZR_ANCHOR_CENTRE || k.extend == 0)
+    if (r.op != zr_views::Op::Draw || r.card || r.page || r.anchor != ZR_ANCHOR_CENTRE || k.extend == 0)
         return false;
     const float width = static_cast<float>(k.space_width), height = static_cast<float>(ZR_GAME_HEIGHT);
     const float original0 = static_cast<float>(k.extend), original1 = original0 + ZR_GAME_WIDTH;
@@ -143,6 +143,9 @@ struct State {
     /* The targets of the views, made on first use. */
     ZrGpuTexture *start = nullptr, *work = nullptr, *out = nullptr, *depth = nullptr, *compose = nullptr;
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
+    /* The settings generation under which the views last captured each slot, 0 for none: a slot
+     * keeps its view picture into later frames, as the game's slot keeps the game's. */
+    uint64_t capture_settings[ZR_CAPTURE_SLOTS] = {};
     std::vector<uint32_t> scratch, lines;
     std::vector<uint8_t> readback;
     float depth_near = 0, depth_far = 0; /* of the depth view drawn last, under the kept lock */
@@ -269,6 +272,8 @@ void set_size(State *s, int width, int height, int space) {
         zr_gpu_texture_destroy(s->gpu, t);
         t = nullptr;
     }
+    for (uint64_t &g : s->capture_settings)
+        g = 0;
     s->width = width;
     s->height = height;
     s->shown = nullptr;
@@ -429,7 +434,11 @@ struct Replay {
             zr_gpu_draw(d, pipeline, texture, r.sampler, base + r.first, r.count, &p);
     }
 
-    /* A draw of the frame under the view's mode. */
+    /* A draw of the frame under the view's mode. A draw that samples a capture (a screen filter, a
+     * fade between pictures, the page of an effect added over the picture) is drawn as the frame drew
+     * it in the views that recolor draws: from a capture the view made of its own picture it carries
+     * that picture, where a recolored copy would cover what was drawn before it. The overdraw counts
+     * it as any draw. */
     void draw(const Record &r) {
         if (r.card && (!k.card_vertices || !k.card_indices))
             return;
@@ -438,7 +447,10 @@ struct Replay {
         ZrGpuTexture *texture = texture_of(r);
         if (st.hide & ZR_VIEW_HIDE_FOG)
             p.fog_enable = 0;
-        switch (st.mode) {
+        const bool copy = r.texture_kind == ZR_TEXTURE_CAPTURE;
+        const bool recolors = st.mode == ZR_VIEW_NO_TEXTURES || st.mode == ZR_VIEW_TEXTURES_ONLY ||
+                              st.mode == ZR_VIEW_STATES || st.mode == ZR_VIEW_LAYOUT;
+        switch (copy && recolors ? ZR_VIEW_NORMAL : st.mode) {
         case ZR_VIEW_WIREFRAME:
             as_lines(desc, p, wire_color(r));
             issue(r, desc, p, texture, true);
@@ -527,8 +539,8 @@ void whole_range(ZrViewDepthMapping *m) {
     m->raw_far = 0.0f;
 }
 
-/* Draws the view of the kept frame. */
-void render(State &s, const ZrViewSettings &st) {
+/* Draws the view of the kept frame. generation: the settings generation of st. */
+void render(State &s, const ZrViewSettings &st, uint64_t generation) {
     ZrGpuDevice *d = s.gpu;
     const Kept &k = s.kept;
     if (!targets_ready(s)) {
@@ -536,6 +548,8 @@ void render(State &s, const ZrViewSettings &st) {
         return;
     }
     Replay replay{s, d, k, st};
+    for (int slot = 0; slot < ZR_CAPTURE_SLOTS; slot++)
+        replay.captured[slot] = s.captures[slot] && s.capture_settings[slot] == generation;
     for (const Record &r : k.records)
         replay.has_scene = replay.has_scene || (r.op == Op::Draw && r.kind == ZR_DRAW_KIND_SCENE);
     if (!k.vertices.empty())
@@ -593,12 +607,12 @@ void render(State &s, const ZrViewSettings &st) {
             drawn++;
             if (drawn == limit)
                 marked = &r;
-            if (!in_aux && !hidden(r, st))
+            if (!in_aux && !r.page && !hidden(r, st))
                 replay.draw(r);
             break;
         }
         case Op::Clear: {
-            if (in_aux)
+            if (in_aux || r.page)
                 break;
             ZrGpuClear c = {};
             c.clear_color = r.clear_color && !lines_only;
@@ -616,11 +630,18 @@ void render(State &s, const ZrViewSettings &st) {
             break;
         }
         case Op::Capture:
-            if (in_aux || r.capture_slot < 0 || r.capture_slot >= ZR_CAPTURE_SLOTS)
+            if (r.capture_slot < 0 || r.capture_slot >= ZR_CAPTURE_SLOTS)
                 break;
+            if (in_aux || r.page) {
+                /* A capture of a page: its later readers take the frame's own. */
+                replay.captured[r.capture_slot] = false;
+                s.capture_settings[r.capture_slot] = 0;
+                break;
+            }
             if (color_target(s, s.captures[r.capture_slot])) {
                 zr_gpu_copy(d, s.work, s.captures[r.capture_slot]);
                 replay.captured[r.capture_slot] = true;
+                s.capture_settings[r.capture_slot] = generation;
             }
             zr_gpu_pass_begin(d, s.work, s.depth, nullptr);
             break;
@@ -636,7 +657,7 @@ void render(State &s, const ZrViewSettings &st) {
                 in_aux = true;
             else if (r.op == Op::AuxEnd)
                 in_aux = false;
-            if (r.op != Op::Draw || in_aux || hidden(r, st))
+            if (r.op != Op::Draw || in_aux || r.page || hidden(r, st))
                 continue;
             ZrGpuPipelineDesc desc = r.desc;
             ZrGpuDrawParams p = r.params;
@@ -711,7 +732,11 @@ ZrGpuTexture *current_view(State &s) {
         return nullptr;
     const uint64_t settings = s.settings_generation.load();
     if (!s.shown || s.drawn_kept != s.kept_generation || s.drawn_settings != settings) {
-        render(s, st);
+        /* New settings have no view pictures in the slots yet: a first drawing makes them, from the
+         * same frame, for the draws that read a slot before the frame captures it. */
+        if (s.drawn_settings != settings)
+            render(s, st, settings);
+        render(s, st, settings);
         s.drawn_kept = s.kept_generation;
         s.drawn_settings = settings;
     }
@@ -851,7 +876,7 @@ bool render_pick(State &s) {
             switch (r.op) {
             case Op::Draw: {
                 const int draw = n++;
-                if (in_aux || (r.card && (!k.card_vertices || !k.card_indices)))
+                if (in_aux || r.page || (r.card && (!k.card_vertices || !k.card_indices)))
                     break;
                 if ((pass == 1 && r.kind == ZR_DRAW_KIND_EFFECT) || (pass == 2 && r.kind != ZR_DRAW_KIND_SCENE))
                     break;
@@ -870,7 +895,7 @@ bool render_pick(State &s) {
                 break;
             }
             case Op::Clear: {
-                if (in_aux)
+                if (in_aux || r.page)
                     break;
                 ZrGpuClear c = {};
                 c.clear_color = pass < 2 && r.clear_color;

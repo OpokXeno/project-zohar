@@ -11,8 +11,13 @@
  * camera, not the free one). The game's pose before the replacement is kept for the controller.
  *
  * Only the camera update of the field and of a scene loop go through this: a cut scene whose
- * camera the cut scene evaluator moves itself is not replaced. The drawing switches of the
- * controller (no culling, no filters, no fog) are not carried out. */
+ * camera the cut scene evaluator moves itself is not replaced.
+ *
+ * The model library enters its models for the camera it draws with, so its view rule (the clip
+ * test of each model and part, the culling volumes of a map) runs for the free pose. The drawing
+ * switches of the controller apply while the pose is replaced: "no culling" makes that rule keep
+ * every model and part of the replaced camera, "no filters" leaves out the glow of the frame and the
+ * defocus layers, and "no fog" draws the models without fog. */
 #ifndef X2_FREECAM_H
 #define X2_FREECAM_H
 
@@ -27,5 +32,11 @@ void x2_freecam_apply(struct XglCamera *camera);
 void x2_freecam_restore(void);
 /* True while the drawing of the studio camera runs with the free camera's pose. */
 int x2_freecam_replacing(void);
+/* The controller's drawing switches (ZDBG_FREECAM_NO_CULLING and the others) while the drawing
+ * runs with the free camera's pose, 0 otherwise. */
+unsigned x2_freecam_draw_switches(void);
+/* True when the view rule keeps every model and part for camera: the free camera replaces it and
+ * its switch "no culling" is on. */
+int x2_freecam_draws_all(const struct XglCamera *camera);
 
 #endif
