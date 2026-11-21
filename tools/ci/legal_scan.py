@@ -233,7 +233,7 @@ def table_strings(folders):
 # with exactly these bytes is not a trace of the game in the program. Selection and Result come
 # from the debug panels, Cancel from SDL's key names and Location from the symbol names of the
 # graphics library, when SDL and the graphics library are linked in statically.
-LIBRARY_WORDS = {b"Selection", b"Result", b"Cancel", b"Location"}
+LIBRARY_WORDS = {b"Selection", b"Result", b"Cancel", b"Location", b"Vibration"}
 
 
 # Whole strings that linked third-party libraries hold and that name the hardware and formats

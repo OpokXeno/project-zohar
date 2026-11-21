@@ -98,3 +98,99 @@ call x2__Error debug
 where _Static_assert debug
 object x2_xglMc* ident
 call zdbg_report_save_failed debug
+
+# ---- Episode II: the field, the events, the battle and the menus
+# Tables of file names and the pieces file names are built from.
+decl src/main/res_get_path.c:x2_xglCd*Names* ident
+object src/main/res_get_path.c:x2_* ident
+decl src/ov01/data_file_load.c:x2_* ident
+object src/ov01/data_file_load.c:x2_* ident
+object x2_*Name ident
+object x2_*Names ident
+decl x2_*Names* ident
+object x2_*Extension* ident
+object x2_*Path* ident
+object x2_*Suffix* ident
+object x2_*Prefix* ident
+# Names of the methods that scripts call, and the names their tables are registered under.
+decl x2_*Methods* ident
+decl x2_*Natives* ident
+object x2_*NativeName* ident
+object x2_*MethodName* ident
+object x2_*OwnerName* ident
+# Keys of the data text files and the font's own directives.
+object x2_*TagFormat ident
+object x2_*FontSettings ident
+object x2_*Format ident
+# The development test screens and the dumps of the original's tools.
+object src/main/yajima_test.c:x2_* debug
+macro src/main/yajima_test.c:* debug
+decl src/main/yajima_test.c:* debug
+object src/main/debug_test.c:x2_* debug
+decl src/main/debug_test.c:* debug
+object src/main/test_129.c:x2_* debug
+decl src/main/test_129.c:* debug
+object src/ov01/debug_entry.c:x2_* debug
+decl src/ov01/debug_entry.c:* debug
+call x2_host_open ident
+call x2_assertFailed debug
+call x2_MOutputDebugStringWarn debug
+call x2_MOutputDebugString debug
+call x2_cfeFileLogf debug
+call x2_seBankLoad ident
+
+# Visible text of the field, the menus and the prompts: text
+object x2_gameDisk*Text text
+object x2_GameEnd*Question text
+object x2_intermission*Question text
+object x2_pause*Text text
+object x2_ysegf*Text text
+object x2_ysegfDetailTextHeader text
+object x2_sell*Text text
+object x2_sellAction* text
+object x2_acquiredCountLead text
+object x2_itemLabelText|x2_etherLabelText|x2_analyzeTitleText|x2_analyzeUnknownText text
+object x2_movieSeekErrorText text
+object x2_saveProgressSavingText text
+object x2_itemObtainedCountText text
+# Names, keys and font directives: ident
+decl x2_xglCdXapGroups ident
+decl x2_resCommandTable ident
+decl footName ident
+decl suffix ident
+call x2_sbFindNative ident
+call x2_XenoActorHidePart ident
+call x2_XenoActorShowPart ident
+content __builtin_strcpy /\A(?:Ex[A-Za-z]{3}|Dummy)\Z/ ident
+object x2_cullingMapName* ident
+call x2_textCopyCounted ident
+call x2_textFormatWrapped:1 ident
+content strcat|strcpy|x2_xglFontPrint /\A(?:\$[a-z]+[-+0-9a-f,]*;)*\Z/ ident
+content x2_msgBufferAppend /\A\s*\Z/ ident
+object x2_glyphTag* ident
+object x2_font*Tag ident
+object x2_fontXOffsetFmt|x2_entrySeparatorMark|x2_textBoxMarkText|x2_analyzeSeparatorText|x2_itemPickTextEnd ident
+object x2_menuNewlineText|x2_menuParagraphBreakText|x2_menuNewlineIndentText ident
+object x2_movieCaptionControl|x2_saveProgressStyleText|x2_snapname ident
+object x2_*Directory ident
+object x2_mefStencilModelName* ident
+call x2_GameResLoadName ident
+call x2_McFileSectionsReport ident
+call x2_xglMcEasySave ident
+call x2_xglMovieOpen ident
+call x2_svGetPrmFromName ident
+where expr* ident
+where assign path ident
+# Logs of the original: debug
+object x2_pathPadText|x2_cfeFileLogIndentTab|x2_cfeMovieOpenFailedText debug
+decl x2_pathPadText debug
+object *SourceFile debug
+object x2_sef*Label debug
+object x2_lightLog*Label debug
+where return debug
+object x2_fontShadowTag* ident
+# ---- The last files: the transfer and interrupt files, the install screens of the title
+call zdbg_assert_fail debug
+object x2_frameDropMessage|x2_ipuTimeoutMessage debug
+object hddSpinnerFormat|hddPercentFormat|x2_installScreenFontText ident
+object x2_hdd*Text text

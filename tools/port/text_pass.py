@@ -374,7 +374,7 @@ def analyse_file(rel, text, names=frozenset()):
             lits.append(lit)
             i = j + 1
             continue
-        if t.kind == "ident" and t.text in ("X1_TEXT_CELL", "X1_TEXT_ARRAY") and i + 3 < n and toks[i + 1].text == "(":
+        if t.kind == "ident" and t.text in MARKERS and i + 3 < n and toks[i + 1].text == "(":
             ref = Literal(rel, toks, i, i + 3)
             ref.name = t.text
             ref.marker = toks[i + 2].text
