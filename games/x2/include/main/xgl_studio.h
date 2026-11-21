@@ -90,6 +90,8 @@ void x2_xglStudioStepShow(float r);
  * after its move from `before` to `from`, by the rule of x2_xglStudioStepKeep. */
 int x2_xglStudioStepCuts(const float before[7], const float from[7], const float to[7]);
 void x2_xglStudioStepRestore(void);
+/* The logic frame's copy of a camera that the picture shows elsewhere, or the camera itself. */
+struct XglCamera *x2_xglStudioStepLogicCamera(struct XglCamera *camera);
 void x2_xglStudioStepAudit(unsigned long long logic, float reached);
 
 #endif /* INCLUDE_MAIN_XGL_STUDIO_H */

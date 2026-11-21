@@ -4587,8 +4587,7 @@ void x2_sefDrawEffect2D(void) {
                 x2_svDrawScene2D();
             }
             if (x2__sefBattleMode != 0) {
-                x2_MSeObjProc(2);
-                x2_MSeObjProc(3);
+                x2_MSeObjPicture2D();
             }
             sefShowEnd();
         }
@@ -4608,8 +4607,7 @@ void x2_sefDrawEffect(void) {
             x2_sefCalcInvView(x2_sefCameraMatrix);
             x2_svDrawEffectRecords3D();
             if (x2__sefBattleMode != 0) {
-                x2_MSeObjProc(0);
-                x2_MSeObjProc(1);
+                x2_MSeObjPicture3D();
             }
             sefShowEnd();
             return;

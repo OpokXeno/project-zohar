@@ -5,6 +5,7 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_cd.h"
 #include "main/cfePlugIn.h"
+#include "main/m_se_obj.h"
 #include "zohar/zrt.h"
 #include "x2_battle_pilot.h"
 
@@ -55,6 +56,7 @@ static void frameBoundary(void) {
     x2_cfeStepShowRender();
     x2_xglRenderFrame();
     x2_cfeStepShowTake();
+    x2_MSeObjShowTake();
     x2_StepShown = 1.0f;
     /* The game's code sees the logic frame's cameras again (x2_xglStudioStepShow). */
     x2_xglStudioStepRestore();

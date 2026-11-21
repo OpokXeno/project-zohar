@@ -105,6 +105,8 @@ void x2_gifStateBuildBreakShards(GifBreakShard *shards, GifBreakPoint *points);
 void x2_gifBreakShardUpdate(GifBreakShard *shard, f32 ratio);
 int x2_gifStateEffectReady(void);
 void x2_gifStateDisableEffect(void);
+/* PORT: 1 while the encounter's break effect is drawn (gifState.c). */
+int x2_gifStateBreakEffectLive(void);
 void x2_gifStateReset(void);
 void x2_gifStateFlush(void);
 void x2_gifStateUpdateDrawHook(void);

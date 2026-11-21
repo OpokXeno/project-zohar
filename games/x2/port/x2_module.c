@@ -38,14 +38,21 @@ static void main_turn(void *user) {
     /* How long the frame of the next round lasts is decided here, before the program latches
      * the pads for it. */
     x2_xglStepRound();
-    /* The reports count logic frames, and what they start in the game starts on the boundary
-     * of one: they run when the frame that the game has just built (the one the render step
-     * hands over in this round) holds the start of a logic frame. */
+    /* The reports count logic frames: they run when the frame that the game has just built (the
+     * one the render step hands over in this round) holds the start of a logic frame, and see the
+     * state that the logic frame left. What they start in the game starts on the boundary of a
+     * logic frame: the battle of battle= is decided there and begins before the frame that holds
+     * the next start of a logic frame (x2_xglStepRoundTick), after the pictures of the rest of
+     * the logic frame. */
     if (x2_xglStepHandedSpan().ticks) {
         x2_battle_report_frame();
         x2_battle_tools_main_turn();
-        x2_run_report_frame();
+        x2_run_report_battle_check();
     }
+    if (x2_xglStepRoundTick())
+        x2_run_report_battle_start();
+    if (x2_xglStepHandedSpan().ticks)
+        x2_run_report_frame();
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
     /* The game waits for this turn to end: the debug actions that touch no game record run here. */

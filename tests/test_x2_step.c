@@ -7,8 +7,9 @@
  * the cameras of the pictures between two logic frames, the forms of the actors between two
  * logic frames, the moment of a motion and the step of a dynamics node that the pose of a
  * picture between two logic frames is produced with, the forms of the map models between two
- * logic frames, the values of the effects between two logic frames and the tracks of the event
- * scenes between two ticks.
+ * logic frames, the values of the effects between two logic frames, the tracks of the event
+ * scenes between two ticks and the passes of the battle's effect objects in the pictures of a
+ * logic frame.
  * The game's code is linked in as it is in the program; no game data is read. */
 #include "main/nml_model_set.h"
 #include "main/xgl_2.h"
@@ -21,6 +22,7 @@
 #include "main/game_map_object.h"
 #include "main/sef.h"
 #include "main/cfe_track.h"
+#include "main/m_se_obj.h"
 #include "zohar/zstep.h"
 
 #include <math.h>
@@ -573,6 +575,112 @@ static void test_event_tracks(void) {
     }
 }
 
+/* The passes of the battle's effect objects (main/m_se_obj.c) in the pictures of a loop that
+ * advances by pieces: the step once per logic frame in the picture that holds its start, with the
+ * logic frame's camera, the draws in every picture with the picture's camera, the advance once per
+ * logic frame after the draw of its last picture, and the logic frame's camera snapshot back after
+ * the picture. At the original rate every picture runs the four passes in their order. */
+static struct {
+    char order[64];
+    int count;
+    float step_turn, draw_turn;
+} mse_seen;
+
+static void mse_note(char what) {
+    if (mse_seen.count < (int)sizeof(mse_seen.order) - 1)
+        mse_seen.order[mse_seen.count++] = what;
+}
+
+static void mse_step(MSeObj *object) {
+    (void)object;
+    mse_note('S');
+    mse_seen.step_turn = x2_MEfCamParams.rotation.y;
+}
+
+static void mse_models(MSeObj *object) {
+    (void)object;
+    mse_note('m');
+}
+
+static void mse_draw(MSeObj *object) {
+    (void)object;
+    mse_note('d');
+    mse_seen.draw_turn = x2_MEfCamParams.rotation.y;
+}
+
+static void mse_advance(MSeObj *object) {
+    (void)object;
+    mse_note('A');
+}
+
+/* The render step's passes of one picture: the program's turn has decided the next frame. */
+static void mse_picture(void) {
+    ZstepPiece pieces[2];
+    const int count = x2_xglStepPieces(pieces);
+
+    x2_StepDrawRun = !pieces[count - 1].tick;
+    x2_xglStepRound();
+    x2_MSeObjPicture3D();
+    x2_MSeObjPicture2D();
+    x2_MSeObjShowTake();
+    x2_StepDrawRun = 0;
+}
+
+static void test_effect_objects(void) {
+    XglCamera *camera;
+    MSeObj *object;
+    int i;
+
+    x2_xglStudioSetup();
+    camera = x2_xglStudioGetCamera2(0);
+    x2_MSeObjInit();
+    object = x2_MSeObjAlloc();
+    check(object != 0, "effect objects: a slot of the pool");
+    if (object == 0)
+        return;
+    object->modeProc[0] = mse_step;
+    object->modeProc[1] = mse_models;
+    object->modeProc[2] = mse_draw;
+    object->modeProc[3] = mse_advance;
+
+    zstep_set_rates(29970, 29970);
+    x2_xglStepLoopWhole(0);
+    x2_xglStepRound();
+    memset(&mse_seen, 0, sizeof(mse_seen));
+    for (i = 0; i < 2; i++)
+        mse_picture();
+    check(strcmp(mse_seen.order, "SmdASmdA") == 0, "effect objects: the original rate runs the four passes in every picture");
+
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    x2_xglStepRound();
+    memset(&mse_seen, 0, sizeof(mse_seen));
+    for (i = 0; i < 8; i++)
+        mse_picture();
+    check(strcmp(mse_seen.order, "SmdmdmdmdASmdmdmdmdA") == 0,
+          "effect objects: at 120 the step and the advance run once per logic frame, the draws in every picture");
+
+    /* A picture that shows the camera on its way: the step takes the logic frame's camera, the draws
+     * the picture's, and the snapshot of the logic frame comes back after the picture. */
+    set_camera(camera, 0.0f, 0.0f);
+    x2_xglStudioStepKeep(200);
+    set_camera(camera, 1.0f, 0.1f);
+    x2_xglStudioStepKeep(201);
+    set_camera(camera, 2.0f, 0.2f);
+    x2_xglStudioStepKeep(202);
+    x2_xglStudioStepShow(0.25f);
+    memset(&mse_seen, 0, sizeof(mse_seen));
+    x2_MSeObjPicture3D();
+    x2_MSeObjPicture2D();
+    x2_MSeObjShowTake();
+    x2_xglStudioStepRestore();
+    check(fabsf(mse_seen.step_turn - 0.2f) < 1e-6f, "effect objects: the step takes the logic frame's camera");
+    check(fabsf(mse_seen.draw_turn - 0.125f) < 1e-5f, "effect objects: the draws take the picture's camera");
+    check(fabsf(x2_MEfCamParams.rotation.y - 0.2f) < 1e-6f && x2_MEfCamParams.camera == camera,
+          "effect objects: the logic frame's camera snapshot comes back after the picture");
+    x2_MSeObjShutdown();
+}
+
 int main(void) {
     x2_xglRenderVSyncInterval = 2;
     test_equal_rates();
@@ -590,6 +698,7 @@ int main(void) {
     test_map_object_forms();
     test_effect_values();
     test_event_tracks();
+    test_effect_objects();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

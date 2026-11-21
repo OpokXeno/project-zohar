@@ -1721,6 +1721,12 @@ int x2_gifStateEffectReady(void) {
     return 1;
 }
 
+/* PORT: the encounter's break effect is drawn: it draws the picture before into the next, so the
+ * battle's loop ends whole logic frames while it plays. */
+int x2_gifStateBreakEffectLive(void) {
+    return x2_gifStateEffectHook[0] == x2_gifStateDrawBreakShards;
+}
+
 void x2_gifStateDisableEffect(void) {
     x2_gifStatus.ratio = 0.0f;
     x2_gifStateEffectHook[0] = 0;

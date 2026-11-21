@@ -447,6 +447,16 @@ void x2_xglStudioStepShow(float r) {
     }
 }
 
+XglCamera *x2_xglStudioStepLogicCamera(XglCamera *camera) {
+    int studio_index;
+
+    for (studio_index = 0; studio_index < 4; studio_index++) {
+        if (studioStep[studio_index].shown && studioStep[studio_index].camera == camera)
+            return &studioStep[studio_index].logic;
+    }
+    return camera;
+}
+
 void x2_xglStudioStepRestore(void) {
     int studio_index;
 

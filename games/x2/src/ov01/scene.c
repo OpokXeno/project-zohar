@@ -38,6 +38,8 @@
 #include "ov01/scene_load.h"
 #include "main/game_snap_shot.h"
 #include "main/xgl_thread.h"
+#include "main/xgl_studio.h"
+#include "main/game_data.h"
 #include "x2_battle_tools.h"
 
 /* Cleared when the scene loop starts; no code of the overlay reads it. */
@@ -90,15 +92,44 @@ int x2_pauseProc(void);
 int x2_ov01SceneIsDone(void);
 
 /*
+ * PORT: a frame that holds no start of a logic frame draws the battle again as the logic frame
+ * before it left it, with no time gone by (x2_StepDrawRun), as the field's loop does: the cameras
+ * and the actors at the part of the logic frame that the picture shows, the settings of the model
+ * library's frame that the logic frame gave, the effects' hooks, and in the render step what the
+ * logic frame's hooks and text drew.
+ */
+static void ov01SceneDrawRun(void) {
+    x2_StepDrawRun = 1;
+    x2_StepShown = x2_StepReached;
+    x2_xglStudioStepShow(x2_StepReached);
+    x2_pxyFrameSettingsAgain();
+    x2_XenoActorDrawAgainBegin();
+    x2_XenoActorDisp();
+    x2_sefExecEffect();
+    x2_xglSleepFrame();
+    x2_StepDrawRun = 0;
+}
+
+/*
  * Scene frame loop: each frame runs the update and draw passes (scripts, objects, camera, actors, effects, text
  * and messages) unless the wait hook pauseProc holds it, counts ov01SceneFrames, and ends when the scene is
  * done or the soft-reset combination is pressed (ov01SoftResetPressed; that sets CONTROL_SOFT_RESET and stops the
  * gif effect).
+ *
+ * PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The battle runs its logic frame on
+ * the piece that starts one, and a frame that holds no start of a logic frame runs the battle's draw code
+ * again (ov01SceneDrawRun). While the encounter's break effect plays (it draws the picture before into the
+ * next) the frames are whole logic frames.
  */
 void x2_ov01SceneLoop(void) {
     sceneLoopState = 0;
     x2_xglRenderClearSkipOn();
     for (;;) {
+        if (!x2_GameStepFrameBegin()) {
+            ov01SceneDrawRun();
+            continue;
+        }
+        x2_StepShown = x2_StepReached;
         if (x2_ov01SoftResetPressed()) {
             x2_gameWork.control |= CONTROL_SOFT_RESET;
             x2_gifStateDisableEffect();
@@ -128,7 +159,16 @@ void x2_ov01SceneLoop(void) {
             ov01SceneFrames++;
         }
         x2_GameSnapShotCheck();
-        x2_xglSleep();
+        if (x2_gifStateBreakEffectLive()) {
+            x2_xglSleep();
+            continue;
+        }
+        /* PORT: what the logic frame set in the model library and the cameras it left, for the
+         * pictures of the rest of the logic frame, and the cameras of this picture. */
+        x2_pxyFrameSettingsKeep();
+        x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+        x2_xglStudioStepShow(x2_StepReached);
+        x2_xglSleepFrame();
     }
     x2_xglRenderClearSkipOff();
 }

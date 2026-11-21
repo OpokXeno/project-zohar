@@ -58,8 +58,14 @@ void x2_scene_report_write_end(ZreportWriter *writer, unsigned long frames);
 /* Starts the report for path when the program has not started it yet (a test that runs the game
  * without the program), then adds the game's section. Null does nothing. */
 void x2_run_report_start(const char *path);
-/* Once per frame of the game, on the main thread's turn. */
+/* Once per logic frame of the game, on the main thread's turn. */
 void x2_run_report_frame(void);
+/* The battle of battle=: decided once per logic frame, on the main thread's turn before the
+ * report's frame, the first time the field gives control (x2_run_report_battle_check), and
+ * started on the turn before the frame that holds the next start of a logic frame
+ * (x2_run_report_battle_start). At the game's own rate both run on the same turn. */
+void x2_run_report_battle_check(void);
+void x2_run_report_battle_start(void);
 /* Writes the report (zreport_write), for a test that runs the game without the program: the
  * program writes the report itself when the game's run returns. exit_reason is what the game's
  * run returns. Nothing without a start. */

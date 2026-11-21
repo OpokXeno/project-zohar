@@ -373,9 +373,10 @@ static void GameFieldStepShown(void) {
     x2_StepShown = x2_gameWork.encounterReaction == -1 ? x2_StepReached : 1.0f;
 }
 
-/* PORT: takes the pieces of the frame that begins (x2_xglStepPieces). Returns 1 when the frame
- * holds the start of a logic frame: the field's code then runs that logic frame whole. */
-static int GameFieldFrameBegin(void) {
+/* PORT: takes the pieces of the frame that begins (x2_xglStepPieces), for the field's loop and the
+ * battle's. Returns 1 when the frame holds the start of a logic frame: the loop's code then runs
+ * that logic frame whole. */
+int x2_GameStepFrameBegin(void) {
     ZstepPiece pieces[2];
     int count = x2_xglStepPieces(pieces);
 
@@ -388,7 +389,6 @@ static int GameFieldFrameBegin(void) {
             x2_StepFrameDt = 0.0f;
         }
         x2_StepReached += x2_Step.dt;
-        GameFieldStepShown();
         return 0;
     }
     x2_Step.dt = 1.0f;
@@ -406,8 +406,14 @@ static int GameFieldFrameBegin(void) {
     /* The picture of this frame shows the part of the logic frame that its piece reaches; with the
      * developer's check X2_STEP_FREEZE the piece takes the whole logic frame. */
     x2_StepReached = x2_step_freeze() ? 1.0f : pieces[count - 1].dt;
-    GameFieldStepShown();
     return 1;
+}
+
+static int GameFieldFrameBegin(void) {
+    const int tick = x2_GameStepFrameBegin();
+
+    GameFieldStepShown();
+    return tick;
 }
 
 /*
@@ -614,7 +620,13 @@ void x2_Game(void) {
              * logic frame runs the field's draw code again (GameFieldDrawRun). */
             if (!GameFieldFrameBegin()) {
                 GameFieldDrawRun();
-                continue;
+                /* An encounter that the program's turn began (the game argument battle=) begins
+                 * before the frame of the next logic frame, which goes to it as at the original
+                 * rate. */
+                if (x2_gameWork.encounterReaction == -1) {
+                    continue;
+                }
+                goto fieldEncounter;
             }
             if ((x2_PadData[0].heldAndPressed & 0x0800010F) == 0x0800010F) {
                 x2_gameWork.control |= 0x10000000;
@@ -828,6 +840,7 @@ void x2_Game(void) {
                 }
             }
 
+        fieldEncounter:
             x2_xglRenderClearDepth();
             x2_xglSleep();
             x2_resResetScriptState();

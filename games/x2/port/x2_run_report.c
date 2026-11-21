@@ -98,15 +98,34 @@ static void check_end(void) {
         x2_scene_report_end(X2_SCENE_END_STALL, 0, 0);
 }
 
+/* The battle of battle=: decided the first time the field gives control. The check reads the
+ * state that the logic frame left, before the render step of its picture runs (the fades step
+ * there); the battle starts between two logic frames. With quit=1 the program ends when the
+ * field loop has left it. */
+static int battleDue;
+static int battleSeen;
+/* The battle started on this turn: the end is looked for from the next one. */
+static int battleStartedNow;
+
+void x2_run_report_battle_check(void) {
+    if (x2_boot_in_game() && x2_boot_battle_pending() && field_in_control())
+        battleDue = 1;
+}
+
+void x2_run_report_battle_start(void) {
+    if (!battleDue)
+        return;
+    battleDue = 0;
+    x2_boot_start_battle();
+    battleSeen = 1;
+    battleStartedNow = 1;
+}
+
 void x2_run_report_frame(void) {
     int in_game = x2_boot_in_game();
-    static int battleSeen;
 
-    /* The battle of battle=: started the first time the field gives control, and with quit=1 the
-     * program ends when the field loop has left it. */
-    if (in_game && x2_boot_battle_pending() && field_in_control()) {
-        x2_boot_start_battle();
-        battleSeen = 1;
+    if (battleStartedNow) {
+        battleStartedNow = 0;
     } else if (battleSeen && x2_boot_battle_quit() && x2_gameWork.encounterReaction == -1) {
         battleSeen = 0;
         zrt_coop_request_exit(Z_EXIT_QUIT);

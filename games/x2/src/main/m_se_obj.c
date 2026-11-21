@@ -7,6 +7,8 @@
 #include "main/xgl_studio.h"
 #include "main/sv_get_image_item.h"
 #include "engine/zgs_vec.h"
+#include "main/xgl_thread.h"
+#include "zohar/zstep.h"
 
 /* Builds in destination the rotation that turns the unit vector from onto
  * the unit vector to: the half-angle quaternion (cross(from, to) / s, s / 2)
@@ -86,6 +88,14 @@ void x2_MSeObjShutdown(void) {
 
 extern char x2_MSeObjProcInvalidTypeFormat[];
 
+/* The camera snapshot of mode 0 (MEfCamParams). */
+static void mseObjTakeCamera(XglCamera *camera) {
+    x2_MEfCamParams.camera = camera;
+    QuadwordCopyMatrixT0(x2_MEfCamParams.viewMatrix, camera->volume[0].viewMatrix);
+    QuadwordCopyT0(&x2_MEfCamParams.rotation, &camera->travel.rotation);
+    x2_MMathRotateMatrixYXZ(&x2_MEfCamParams.rotationMatrix, 0, &x2_MEfCamParams.rotation);
+}
+
 /* Runs one pass over the busy slots of the pool: mode 0 takes the camera snapshot first, mode 2 forces each
  * object's image mapper, mode 3 releases the slots MSeObjRequestFree marked; modes 1 and 2 end with their hook. */
 void x2_MSeObjProc(unsigned int mode) {
@@ -100,11 +110,10 @@ void x2_MSeObjProc(unsigned int mode) {
     }
     switch (mode) {
     case 0:
-        camera = x2_xglStudioGetCamera2(0);
-        x2_MEfCamParams.camera = camera;
-        QuadwordCopyMatrixT0(x2_MEfCamParams.viewMatrix, camera->volume[0].viewMatrix);
-        QuadwordCopyT0(&x2_MEfCamParams.rotation, &camera->travel.rotation);
-        x2_MMathRotateMatrixYXZ(&x2_MEfCamParams.rotationMatrix, 0, &x2_MEfCamParams.rotation);
+        /* PORT: the step takes the logic frame's camera, also in a picture that shows another
+         * (x2_xglStudioStepShow). */
+        camera = x2_xglStudioStepLogicCamera(x2_xglStudioGetCamera2(0));
+        mseObjTakeCamera(camera);
         while (slot-- != 0) {
             if (object->flags & MSE_OBJ_BUSY) {
                 if (object->modeProc[0] != 0) {
@@ -116,6 +125,8 @@ void x2_MSeObjProc(unsigned int mode) {
             }
             object++;
         }
+        /* PORT: the snapshot names the studio's camera, as when no picture shows it elsewhere. */
+        x2_MEfCamParams.camera = x2_xglStudioGetCamera2(0);
         break;
     case 1:
         while (slot-- != 0) {
@@ -172,6 +183,52 @@ void x2_MSeObjProc(unsigned int mode) {
         }
         break;
     default: x2_MOutputDebugStringWarn(x2_MSeObjProcInvalidTypeFormat, mode); break;
+    }
+}
+
+/*
+ * PORT: the effect objects in the pictures of a loop that advances by pieces (the battle's). The
+ * step (mode 0) and the advance (mode 3) are the logic's and run once per logic frame: the step in
+ * the picture that holds the start of the logic frame, with the logic frame's camera, and the
+ * advance after the draw of the last picture of the logic frame, the one before the frame that
+ * holds the next start (x2_xglStepRoundTick). Every picture draws the objects (modes 1 and 2) in the
+ * state that the step left, projected with the picture's camera, and the logic frame's snapshot of
+ * the camera comes back after the draws. At the original rate every picture is a logic frame and
+ * this is the original's order.
+ */
+static MEfCameraParams mseLogicCamParams;
+static int mseCamShown;
+
+void x2_MSeObjShowTake(void) {
+    if (mseCamShown) {
+        mseCamShown = 0;
+        x2_MEfCamParams = mseLogicCamParams;
+    }
+}
+
+void x2_MSeObjPicture3D(void) {
+    XglCamera *camera;
+
+    x2_MSeObjShowTake();
+    if (!x2_StepDrawRun) {
+        x2_MSeObjProc(0);
+    }
+    if (zstep_active() && (x2_MSeObjReady & 1)) {
+        camera = x2_xglStudioGetCamera2(0);
+        if (x2_StepDrawRun || x2_xglStudioStepLogicCamera(camera) != camera) {
+            mseLogicCamParams = x2_MEfCamParams;
+            mseCamShown = 1;
+            mseObjTakeCamera(camera);
+        }
+    }
+    x2_MSeObjProc(1);
+}
+
+void x2_MSeObjPicture2D(void) {
+    x2_MSeObjProc(2);
+    if (x2_xglStepRoundTick()) {
+        x2_MSeObjShowTake();
+        x2_MSeObjProc(3);
     }
 }
 

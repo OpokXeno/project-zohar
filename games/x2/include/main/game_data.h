@@ -255,6 +255,9 @@ void x2_uwamonoStoreCurrent(void);
 void x2_Game(void);
 /* PORT: the field's draws of its logic frame so far, again (x2_xglSleepFinish). */
 void x2_GameFieldDrawAgain(void);
+/* PORT: takes the pieces of the frame that begins; 1 when it holds the start of a logic frame
+ * (the field's loop and the battle's, game_data.c). */
+int x2_GameStepFrameBegin(void);
 
 /* A 16-byte row of the pose table at uwamonoEntries: a pose with its angle and its key. */
 typedef struct UwamonoEntry {
