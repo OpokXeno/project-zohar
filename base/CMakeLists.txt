@@ -30,6 +30,7 @@ add_library(zohar_base STATIC
     services/video/zv.cpp
     services/video/zv_pss.cpp
     services/video/zv_pss_reader.cpp
+    services/video/zv_sfd.cpp
     render/gpu/zr_gpu.cpp
     render/services/zr_effects.cpp
     render/services/zr_frame.cpp

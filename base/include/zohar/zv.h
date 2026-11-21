@@ -97,6 +97,27 @@ int zv_pss_read_audio(ZvPss *m, void *out, int bytes, int64_t *position);
 int64_t zv_pss_audio_total(ZvPss *m);
 void zv_pss_close(ZvPss *m);
 
+/* ---- The sound of the games' Sofdec movies (SFD) ----
+ *
+ * A Sofdec movie is an MPEG-1 system stream in packs of 2 KiB. Its video is decoded by zv_open
+ * (ZV_KIND_AUTO takes it for a program stream and reads the pictures). The sound is not decoded
+ * here: the reader hands out the bytes of one audio stream as the file holds them. The games'
+ * movies carry two, ADX in stream 0xC0 and AC-3 in 0xC1, and the bytes of the first are an ADX
+ * file. The reader runs on its own place in the file, so the pictures and the sound may be read
+ * at different speeds. Calls on one reader are for one thread. */
+typedef struct ZvSfdAudio ZvSfdAudio;
+
+/* Takes the file: zv_sfd_audio_close closes it, and so does a failed open. stream_id is the
+ * stream's code, 0xC0 to 0xDF. Returns null when the file is not an MPEG-1 system stream or has
+ * no such stream. */
+ZvSfdAudio *zv_sfd_audio_open(ZfsFile *file, int stream_id);
+/* Copies up to bytes bytes of the stream in file order and returns the count, which is smaller
+ * than asked only at the end and 0 after it. A negative ZError when the file cannot be read. */
+int zv_sfd_audio_read(ZvSfdAudio *a, void *out, int bytes);
+/* The time stamp of the stream's first packet in 90 kHz ticks, or -1 when it has none. */
+int64_t zv_sfd_audio_first_pts(ZvSfdAudio *a);
+void zv_sfd_audio_close(ZvSfdAudio *a);
+
 ZOHAR_EXTERN_C_END
 
 #endif

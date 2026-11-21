@@ -5,10 +5,9 @@
 #include "x1_run_report.h"
 #include "x1_sound_hw.h"
 
+#include "engine/zgs_sound_clock.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
-#include "zohar/zp.h"
-#include "zohar/zrt.h"
 #include "zohar/zv.h"
 
 #include <stdio.h>
@@ -154,62 +153,12 @@ static struct {
     X1MovieStreamStats stats;
 } stream_state;
 
-static struct {
-    const void *work; /* the movie the clock follows, or null */
-    ZrtClockMode previous;
-    uint64_t rendered;   /* the voice bank's frame count seen last */
-    uint64_t changed_at; /* host time when that count changed */
-    uint64_t first;      /* the frame count when the clock was taken */
-    uint64_t last;       /* the value returned last */
-} sound_clock;
-
-/* The time source of the frame clock: nanoseconds of sound mixed since the clock was taken,
- * carried on with the host's timer since the mixer's last block. It never runs backward:
- * when the sound device falls behind, the value waits for it. */
-static uint64_t sound_clock_ns(void *user) {
-    ZaBank *bank = x1_sound_hw_bank();
-    uint64_t now = zp_time_ns();
-    uint64_t rendered = bank != 0 ? za_bank_frames_rendered(bank) : sound_clock.rendered;
-    uint64_t value;
-
-    (void)user;
-    if (rendered != sound_clock.rendered) {
-        sound_clock.rendered = rendered;
-        sound_clock.changed_at = now;
-    }
-    value = (rendered - sound_clock.first) * 1000000000ull / ZA_OUTPUT_RATE + (now - sound_clock.changed_at);
-    if (value < sound_clock.last)
-        value = sound_clock.last;
-    sound_clock.last = value;
-    return value;
-}
-
 void x1_movie_clock_follow_sound(const void *work, int follow) {
-    ZaBank *bank = x1_sound_hw_bank();
-
-    if (follow) {
-        if (sound_clock.work != 0 || work == 0 || bank == 0 || zrt_clock_mode() == ZRT_CLOCK_STEP)
-            return;
-        sound_clock.work = work;
-        sound_clock.previous = zrt_clock_mode();
-        sound_clock.first = sound_clock.rendered = za_bank_frames_rendered(bank);
-        sound_clock.changed_at = zp_time_ns();
-        sound_clock.last = 0;
-        zrt_clock_set_audio_source(sound_clock_ns, 0);
-        zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
-        return;
-    }
-    if (sound_clock.work == 0 || (work != 0 && work != sound_clock.work))
-        return;
-    sound_clock.work = 0;
-    /* The mode is given back unless somebody else changed it in the meantime. */
-    if (zrt_clock_mode() == ZRT_CLOCK_AUDIO)
-        zrt_clock_set_mode(sound_clock.previous);
-    zrt_clock_set_audio_source(0, 0);
+    zgs_sound_clock_follow(work, follow, x1_sound_hw_bank);
 }
 
 int x1_movie_clock_follows_sound(void) {
-    return sound_clock.work != 0;
+    return zgs_sound_clock_following();
 }
 
 void x1_movie_stream_stats(X1MovieStreamStats *out) {
