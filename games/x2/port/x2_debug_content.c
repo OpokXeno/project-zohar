@@ -5,6 +5,8 @@
 #include "x2_boot.h"
 #include "x2_debug_actions.h"
 #include "x2_debug_panels.h"
+#include "x2_debug_places.h"
+#include "x2_debug_tester2.h"
 #include "x2_debug_tester.h"
 #include "x2_detectors.h"
 #include "x2_script_debug.h"
@@ -28,10 +30,12 @@ void x2_debug_register(void) {
     x2_detectors_register();
     x2_debug_actions_register();
     x2_debug_tester_register();
+    x2_debug_places_register();
+    x2_debug_tester2_register();
     x2_debug_world_register();
     x2_freecam_register();
     x2_pick_register();
-    zdbg_add_layout("tester", 0, "x2.where,x2.tester,x2.party,x2.battle,x2.members,x2.items,x2.time_save");
+    zdbg_add_layout("tester", 0, "x2.where,x2.travel,x2.tester,x2.party,x2.battle,x2.members,x2.items,x2.time_save");
     zdbg_add_layout("scripts", "overlay.layout.scripts",
                     "x2.script_threads,x2.script_debugger,x2.script_calls,x2.script_memory");
 }

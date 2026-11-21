@@ -9,6 +9,7 @@
  *   x2.camera         the game camera and the studio camera it moves (developer)
  * The records are only read. The script machine's panels are in x2_script_debug.c. */
 #include "x2_debug_panels.h"
+#include "x2_debug_world.h"
 
 #include "x2_debug_actions.h"
 #include "x2_debug_content.h"
@@ -83,6 +84,15 @@ static void draw_where(void *user) {
     wait = x2_debug_gate_wait_reason();
     row("x2.debug.where.control", text(wait ? wait : "x2.debug.where.in_control"),
         wait ? ZDBG_STATE_WARNING : ZDBG_STATE_GOOD, "x2.debug.where.control.help");
+    {
+        float at[3];
+
+        if (x2_debug_world_reference_point(at))
+            snprintf(value, sizeof(value), "x %.2f, y %.2f, z %.2f", (double)at[0], (double)at[1], (double)at[2]);
+        else
+            snprintf(value, sizeof(value), "-");
+        row("x2.debug.where.position", value, ZDBG_STATE_PLAIN, "x2.debug.where.position.help");
+    }
     x2_debug_party_text(party, sizeof(party), 0);
     row("x2.debug.where.party", party, ZDBG_STATE_PLAIN, "x2.debug.where.party.help");
     x2_debug_play_time_text(value, sizeof(value));
@@ -94,7 +104,6 @@ static void draw_where(void *user) {
 
 /* ---- The actions as buttons (tester) ---- */
 
-static int sTravelMap = 7001, sTravelEntry = -1;
 static int sFlagOffset, sFlagCount = 1, sFlagValue = 1;
 static int sEventIndex, sEventValue = 1;
 static int sMoneyAmount = 100000;
@@ -122,14 +131,6 @@ static void draw_tester(void *user) {
     zdbg_tooltip(text("x2.debug.gate.help"));
     if (zdbg_actions_pending_count() > 0)
         zdbg_text("%s", text("x2.debug.gate.pending"));
-    zdbg_separator();
-
-    zdbg_text("%s", text("x2.debug.action.travel"));
-    zdbg_input_int(text("x2.debug.param.map"), &sTravelMap);
-    zdbg_input_int(text("x2.debug.param.entry"), &sTravelEntry);
-    if (zdbg_button(text("x2.debug.button.travel")))
-        request("x2.travel map=%d entry=%d", sTravelMap, sTravelEntry);
-    zdbg_tooltip(text("x2.debug.action.travel.help"));
     zdbg_separator();
 
     zdbg_text("%s", text("x2.debug.action.flag"));

@@ -15,7 +15,9 @@
  * movie and the voice) need the game's data: the hidden runs check those (docs/x2/debug-tools.md). */
 #include "x2_boot.h"
 #include "x2_debug_actions.h"
+#include "x2_debug_places.h"
 #include "x2_debug_tester.h"
+#include "x2_files.h"
 #include "x2_debug_world.h"
 #include "main/game_data.h"
 #include "main/xgl_flags.h"
@@ -24,9 +26,11 @@
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_world.h"
+#include "zohar/zfs.h"
 #include "zohar/zstr.h"
 
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -216,6 +220,51 @@ static void test_flags_and_travel(void) {
     gate_reset();
 }
 
+/* The places of the data: a travel to a number that has no place script is refused, and the list holds the ones that
+ * have one. The data is a folder with the script files of two places. */
+static void test_places(void) {
+    char folder[] = "/tmp/zohar_x2_places_XXXXXX";
+    char path[96], result[256];
+    ZdbgChoice choices[16];
+    ZfsSystem *fs;
+    FILE *file;
+    int count, i;
+
+    CHECK(mkdtemp(folder) != 0);
+    snprintf(path, sizeof(path), "%s/cf", folder);
+    CHECK(mkdir(path, 0700) == 0);
+    for (i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "%s/cf/sc%04d.sb", folder, i ? 1020 : 1010);
+        file = fopen(path, "wb");
+        CHECK(file != 0);
+        if (file) {
+            fputs("SB  ", file);
+            fclose(file);
+        }
+    }
+    fs = zfs_create(0);
+    CHECK(fs != 0 && zfs_mount_folder(fs, folder, 0, ZFS_FOLDER_SLASHES) == Z_OK);
+    x2_files_set_system(fs);
+    CHECK(x2_boot_place_exists(1010) && x2_boot_place_exists(1020));
+    CHECK(!x2_boot_place_exists(7004) && !x2_boot_place_exists(-1) && !x2_boot_place_exists(10000));
+    count = x2_debug_place_choices(choices, 16);
+    CHECK(count == 2 && choices[0].value == 1010 && choices[1].value == 1020);
+    gate_reset();
+    x2_gameWork.nextMap = -1;
+    CHECK(run_at(ZDBG_AT_GAME_GATE, "x2.travel map=7004 entry=-1", result, sizeof(result)) == Z_ERROR_NOT_FOUND);
+    CHECK(strstr(result, "7004 does not exist") != 0);
+    CHECK(x2_gameWork.nextMap == -1);
+    gate_reset();
+    CHECK(run_at(ZDBG_AT_GAME_GATE, "x2.travel map=1020 entry=-1", result, sizeof(result)) == Z_OK);
+    CHECK(x2_gameWork.nextMap == 1020);
+    gate_reset();
+    x2_gameWork.nextMap = -1;
+    x2_files_set_system(0);
+    zfs_destroy(fs);
+    snprintf(path, sizeof(path), "rm -r %s", folder);
+    CHECK(system(path) == 0);
+}
+
 static unsigned clear_color(void) {
     return (unsigned)x2_ClearEnv.value.color_r | (unsigned)x2_ClearEnv.value.color_g << 8 |
            (unsigned)x2_ClearEnv.value.color_b << 16;
@@ -287,6 +336,39 @@ static void test_display(void) {
     CHECK(strstr(result, "2 world layers") != 0);
     CHECK(run_at(ZDBG_AT_ANY_FRAME, "x2.display actors=0 objects=0 entries=0 camera=0", result, sizeof(result)) == Z_OK);
     CHECK(!zdbg_world_layer_on("x2.actors"));
+}
+
+/* The layers of the map, the camera, the triggers, the enemies, the ladders, the lights, the joints and the battle's units
+ * are declared and switch on and off. */
+static const char *const kLayerIds[] = {"x2.actors",      "x2.objects",     "x2.entries",       "x2.camera",
+                                        "x2.walk_mesh",   "x2.exits",       "x2.territories",   "x2.keep_off",
+                                        "x2.camera_zones", "x2.camera_surfaces", "x2.footsteps", "x2.light_areas",
+                                        "x2.triggers",    "x2.enemies",     "x2.ladders",       "x2.lights",
+                                        "x2.skeletons",   "x2.joint_numbers", "x2.battle_units", "x2.actor_ground"};
+
+static void test_world_layers(void) {
+    size_t i;
+
+    zdbg_content_clear();
+    x2_debug_world_register();
+    for (i = 0; i < sizeof(kLayerIds) / sizeof(kLayerIds[0]); i++) {
+        CHECK(zdbg_world_layer_set(kLayerIds[i], true) == Z_OK);
+        CHECK(zdbg_world_layer_on(kLayerIds[i]));
+        CHECK(zdbg_world_layer_set(kLayerIds[i], false) == Z_OK);
+    }
+}
+
+/* Every layer has its title and its help in both languages. */
+static void check_world_texts(const char *english, const char *spanish) {
+    char pattern[128];
+    size_t i;
+
+    for (i = 0; i < sizeof(kLayerIds) / sizeof(kLayerIds[0]); i++) {
+        snprintf(pattern, sizeof(pattern), "\n\"x2.world.%s.title\" = ", kLayerIds[i] + 3);
+        CHECK(strstr(english, pattern) != 0 && strstr(spanish, pattern) != 0);
+        snprintf(pattern, sizeof(pattern), "\n\"x2.world.%s.help\" = ", kLayerIds[i] + 3);
+        CHECK(strstr(english, pattern) != 0 && strstr(spanish, pattern) != 0);
+    }
 }
 
 /* Every "x2.debug." key that a source file names has its English text and its Spanish line. */
@@ -366,10 +448,15 @@ int main(void) {
     test_flags_and_travel();
     test_look();
     test_display();
+    test_places();
+    test_world_layers();
     check_action_texts(english, spanish);
     check_panel_texts(english, spanish);
     check_keys(SOURCE_DIR "/games/x2/port/x2_debug_actions.c", english, spanish);
     check_keys(SOURCE_DIR "/games/x2/port/x2_debug_tester.c", english, spanish);
+    check_keys(SOURCE_DIR "/games/x2/port/x2_debug_places.c", english, spanish);
+    check_keys(SOURCE_DIR "/games/x2/port/x2_debug_tester2.c", english, spanish);
+    check_world_texts(english, spanish);
     free(english);
     free(spanish);
     printf("%d checks, %d failures\n", checks, failures);

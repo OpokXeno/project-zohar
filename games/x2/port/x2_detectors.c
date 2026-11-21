@@ -64,7 +64,7 @@ PROBLEM(kVoices, "x2.sound.voices", ZDBG_NOTE);
 /* ---- Detectors fed by the game's code (x2_detector_hooks.c): their checks arm the hooks ---- */
 
 static const int kHookIds[X2_HOOK_COUNT] = {X2_HOOK_GUARD, X2_HOOK_NO_YIELD, X2_HOOK_FATAL,
-                                            X2_HOOK_NATIVE, X2_HOOK_FILE,     X2_HOOK_HEAP};
+                                            X2_HOOK_NATIVE, X2_HOOK_FILE,     X2_HOOK_HEAP,  X2_HOOK_SAVE};
 
 static void arm(void *user, const ZdbgDetectorContext *context) {
     x2_detectorHookArmedUntil[*(const int *)user] = context->frame + X2_HOOK_ARM_FRAMES + 1;
@@ -808,6 +808,7 @@ static const DetectorEntry kDetectors[] = {
     {"x2.missing_native", arm, &kHookIds[X2_HOOK_NATIVE]},
     {"x2.file.missing", arm, &kHookIds[X2_HOOK_FILE]},
     {"x2.heap.assert", arm, &kHookIds[X2_HOOK_HEAP]},
+    {"x2.save.read", arm, &kHookIds[X2_HOOK_SAVE]},
     {"x2.script.wait", check_waits, 0},
     {"x2.scene.stall", check_stall, 0},
     {"x2.scene.load", check_load, 0},

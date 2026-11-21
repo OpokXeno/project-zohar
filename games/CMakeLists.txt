@@ -154,7 +154,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # Code written for the port.
     add_library(zohar_x2_port STATIC x2/port/x2_overlay.c x2/port/x2_files.c x2/port/x2_frame.c x2/port/x2_module.c x2/port/x2_pending.c x2/port/x2_font.c x2/port/x2_picture.c x2/port/x2_text.c x2/port/x2_models.c x2/port/x2_nml.c x2/port/x2_sb_ref.c x2/port/x2_saves.c x2/port/x2_draw.c x2/port/x2_sound.c x2/port/x2_sound_bank.c x2/port/x2_sound_seq.c x2/port/x2_sound_adx.c x2/port/x2_movie.c x2/port/x2_effect.c
     x2/port/x2_boot.c x2/port/x2_options.c x2/port/x2_debug_tools.c x2/port/x2_run_report.c x2/port/x2_scene_report.c
-    x2/port/x2_debug_content.c x2/port/x2_debug_actions.c x2/port/x2_debug_panels.c x2/port/x2_debug_world.c x2/port/x2_freecam.c x2/port/x2_pick.c
+    x2/port/x2_debug_content.c x2/port/x2_debug_actions.c x2/port/x2_debug_panels.c x2/port/x2_debug_world.c x2/port/x2_debug_world_map.c x2/port/x2_debug_places.c x2/port/x2_debug_tester2.c x2/port/x2_freecam.c x2/port/x2_pick.c
     x2/port/x2_script_debug.c x2/port/x2_script_flags.c x2/port/x2_detectors.c x2/port/x2_detector_hooks.c
     x2/port/x2_battle_report.c x2/port/x2_battle_tools.c x2/port/x2_battle_pilot.c x2/port/x2_effect_probe.c x2/port/x2_sound_probe.c x2/port/x2_debug_tester.c
     x2/port/x2_step_audit.c)

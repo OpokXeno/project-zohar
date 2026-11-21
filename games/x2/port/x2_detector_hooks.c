@@ -21,7 +21,7 @@
 
 uint64_t x2_detectorHookArmedUntil[X2_HOOK_COUNT] = {
     X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1,
-    X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1};
+    X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1, X2_HOOK_ARM_FRAMES + 1};
 
 int x2_detector_hook_armed(int hook) {
     return hook >= 0 && hook < X2_HOOK_COUNT && zrt_clock_frame_count() < x2_detectorHookArmedUntil[hook];
@@ -122,6 +122,15 @@ void x2_detect_heap_assert(const char *expression, const char *file, int line) {
 
     if (x2_detector_hook_armed(X2_HOOK_HEAP))
         zdbg_problem(&kHeap, "%s (in %s at %d)", expression ? expression : "?", file ? file : "?", line);
+}
+
+/* ---- Saves ---- */
+
+void x2_detect_save_read_failed(const char *path, int size) {
+    PROBLEM(kSaveRead, "x2.save.read", ZDBG_ERROR);
+
+    if (x2_detector_hook_armed(X2_HOOK_SAVE))
+        zdbg_problem(&kSaveRead, "the save %s (%d bytes) cannot be read", path ? path : "?", size);
 }
 
 /* ---- Battles ---- */

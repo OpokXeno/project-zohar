@@ -23,6 +23,8 @@
 #ifndef X2_DEBUG_ACTIONS_H
 #define X2_DEBUG_ACTIONS_H
 
+#include "zohar/zdbg.h"
+
 /* Declares the actions. */
 void x2_debug_actions_register(void);
 
@@ -37,6 +39,16 @@ void x2_debug_action_take_frame(void);
 /* For tests: the kinds of the look that the actions changed (and kept the scene's values of), and the kinds held
  * (bit 0 lights, 1 map colour, 2 clear colour, 3 fog, 4 wind; the kept set has them all, the held none of 4). */
 unsigned x2_debug_light_state(unsigned *held);
+
+/* The places of the data (the ones with a place script) as the choices of a list, by their four digits. Returns their
+ * count; at most max are written. */
+int x2_debug_place_choices(ZdbgChoice *out, int max);
+
+/* Whether a copy of the flags is kept (x2.flags_copy keep=1), for the panel's Restore button. */
+int x2_debug_flags_copy_kept(void);
+/* The place the last travel left and the entry key it was entered by, for the Travel panel's way back. Returns 0
+ * when no travel has left a place yet. */
+int x2_debug_travel_origin(int *place, int *entry);
 
 /* A zstr key of why the field takes no request now, or null when it does. */
 const char *x2_debug_gate_wait_reason(void);

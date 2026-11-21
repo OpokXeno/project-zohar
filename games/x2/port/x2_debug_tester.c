@@ -1011,6 +1011,14 @@ static void draw_battle(void *user) {
     zdbg_tooltip(text("x2.debug.battle.stock.help"));
 }
 
+static void member_row(const char *label_key, const char *value) {
+    zdbg_table_next_row();
+    zdbg_table_next_column();
+    zdbg_text("%s", text(label_key));
+    zdbg_table_next_column();
+    zdbg_text("%s", value);
+}
+
 static void draw_members(void *user) {
     (void)user;
     if (!x2_debug_in_game() || x2_ptState.progress == 0) {
@@ -1018,6 +1026,30 @@ static void draw_members(void *user) {
         return;
     }
     zdbg_input_int(text("x2.debug.members.member"), &sMemberId);
+    {
+        const PartyMember *member = x2_ptFindRecord(sMemberId);
+        const StatBlock *block = member != 0 ? x2_battleSlotGet(sMemberId) : 0;
+
+        if (block != 0 && member->limits != 0 && zdbg_begin_table("member", 2, 0)) {
+            char value[96];
+
+            snprintf(value, sizeof(value), "%d", (int)block->expLevel);
+            member_row("x2.debug.members.stat.level", value);
+            snprintf(value, sizeof(value), "%d", member->limits->total_exp);
+            member_row("x2.debug.members.stat.exp", value);
+            snprintf(value, sizeof(value), "%d", member->limits->next_level_exp);
+            member_row("x2.debug.members.stat.next", value);
+            snprintf(value, sizeof(value), "%d / %d", (int)block->hp, (int)block->maxHp);
+            member_row("x2.debug.members.stat.hp", value);
+            snprintf(value, sizeof(value), "%d / %d", (int)block->ep, (int)block->maxEp);
+            member_row("x2.debug.members.stat.ep", value);
+            snprintf(value, sizeof(value), "%d / %d", member->limits->skillPoints, member->limits->classPoints);
+            member_row("x2.debug.members.stat.points", value);
+            zdbg_end_table();
+        } else {
+            zdbg_text_colored(0xff909090u, "%s", text("x2.debug.members.not_in_party"));
+        }
+    }
     if (zdbg_button(text("x2.debug.members.add")))
         request("x2.party_add id=%d", sMemberId);
     zdbg_tooltip(text("x2.debug.action.party_add.help"));

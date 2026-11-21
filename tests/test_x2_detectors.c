@@ -76,6 +76,8 @@ static void test_hooks(void) {
     CHECK(count_of("x2.file.missing") == 1);
     x2_detect_heap_assert("(nBufSize & 0xf) == 0", "test_128.c", 321);
     CHECK(count_of("x2.heap.assert") == 1);
+    x2_detect_save_read_failed("BASLUS-20892", 4096);
+    CHECK(count_of("x2.save.read") == 1);
     x2_detect_native_missing("owner", "method");
     x2_detect_native_missing("owner", "method");
     x2_detect_native_missing("owner", "other");
@@ -309,11 +311,11 @@ static void test_registration_and_texts(void) {
                                             "x2.file.missing", "x2.heap.assert",     "x2.script.wait",  "x2.scene.stall",
                                             "x2.scene.load",   "x2.battle.stall",    "x2.heap.close",   "x2.pool.full",
                                             "x2.nan",          "x2.runaway",         "x2.fell",         "x2.softlock",
-                                            "x2.sound.voices"};
+                                            "x2.sound.voices", "x2.save.read"};
     static const char *const kDetectorIds[] = {"script.guard", "script.no_yield", "script.fatal", "missing_native",
                                                "file.missing", "heap.assert",     "script.wait",  "scene.stall",
                                                "scene.load",   "battle.stall",    "limits",       "values",
-                                               "fell",         "softlock",        "sound.voices"};
+                                               "fell",         "softlock",        "sound.voices", "save.read"};
     static const char *const kWatches[] = {"heap4", "heap5", "effect_records", "voices", "script_stack"};
     char *english = read_file(SOURCE_DIR "/app/lang/en.toml");
     char *spanish = read_file(SOURCE_DIR "/app/lang/es.toml");
@@ -333,7 +335,7 @@ static void test_registration_and_texts(void) {
         int n = zdbg_action_record_count();
 
         CHECK(n >= 2 && zdbg_action_record(n - 2, &record) && record.status == Z_OK &&
-              strstr(record.result, "15 of the game's detectors switched off") != 0);
+              strstr(record.result, "16 of the game's detectors switched off") != 0);
         CHECK(zdbg_action_record(n - 1, &record) && record.status == Z_OK &&
               strstr(record.result, "1 of the game's detectors switched on") != 0);
     }

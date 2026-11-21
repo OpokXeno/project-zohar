@@ -10,7 +10,21 @@
 #include "ov01/sb_natives.h"
 #include "ov01/sb_push_const.h"
 #include "x2_sb_ref.h"
+#include "zohar/zlog.h"
 #include "x2_script_hooks.h"
+#include "main/xgl_thread.h"
+
+/*
+ * The original stops for good in an empty endless loop where its script machine meets data it cannot run on (an image
+ * of another kind, a library that is not one, a machine fault). Here the stop is reported and the game thread yields
+ * every round instead, so the window, the overlay and the program's own turn go on and the problem can be read; the
+ * game does not go on. The caller has reported the stop.
+ */
+static void sbStopForGood(void) {
+    for (;;) {
+        x2_xglSleep();
+    }
+}
 
 static SbThread sbThreadTable[SB_THREAD_COUNT];
 
@@ -105,13 +119,13 @@ int x2_sbRun(SbThread *thread) {
 int x2_sbIsSbImage(struct SbImageHeader *header);
 int x2_sbThreadStart(struct SbImageHeader *key, int entry);
 
-/* Starts a thread at the image's entry; stops for good on an image without the SB magic. The call sits in a
+/* Starts a thread at the image's entry; stops for good (sbStopForGood) on an image without the SB magic. The call sits in a
  * do/while(0) (as from a macro): the original calls sbThreadStart with jal, and gcc only builds a sibcall for a
  * call outside every loop statement, so each plain form gives a tail call. */
 void x2_sbStartImage(struct SbImageHeader *image) {
     if (x2_sbIsSbImage(image) == 0) {
-        for (;;) {
-        }
+        zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, "B1: sbStartImage: the image is not an SB image (a place without its script, or a damaged one)");
+        sbStopForGood();
     }
     do {
         x2_sbThreadStart(image, image->entry);
@@ -227,8 +241,7 @@ void x2_sbFatal(SbThread *thread) {
     /* Debugger hook: the machine is about to stop for good; the hook reports where. */
     x2_script_hook_fatal(thread);
     x2_sbFatalReport(thread, thread->pc);
-    for (;;) {
-    }
+    sbStopForGood();
 }
 
 /* Registers the null-terminated method table methods under name: appends the methods to
@@ -271,15 +284,15 @@ int x2_sbIsSblImage(struct SbImageHeader *header) {
 
 /*
  * Links the library image (an SBL image) into image (sbLinkImage) and makes it the image's key table. Returns 0
- * when linking fails; hangs on a library that is not an SBL image.
+ * when linking fails; stops for good on a library that is not an SBL image.
  */
 int x2_sbLibraryLink(struct SbImageHeader *image, struct SbImageHeader *library) {
     if (x2_sbLinkImage(image, library) == 0) {
         return 0;
     }
     if (!x2_sbIsSblImage(library)) {
-        for (;;) {
-        }
+        zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, "B1: sbLibraryLink: the library image is not an SBL image (a place without its language file)");
+        sbStopForGood();
     }
     image->keys = x2_sb_ref(library);
     return 1;
@@ -319,8 +332,8 @@ int x2_sbLinkImage(struct SbImageHeader *image, struct SbImageHeader *library) {
     u16 opcode;
 
     if (x2_sbIsSbImage(image) == 0) {
-        for (;;) {
-        }
+        zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, "B1: sbLinkImage: the image is not an SB image (a place without its script, or a damaged one)");
+        sbStopForGood();
     }
     if (image->flags & SB_IMAGE_LINKED) {
         return 1;

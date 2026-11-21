@@ -3,12 +3,15 @@
 #include "x2_boot.h"
 
 #include "x2_debug_tools.h"
+#include "x2_files.h"
 #include "x2_run_report.h"
 #include "main/game_data.h"
 #include "main/xgl_cd.h"
 #include "ov02/title_game_init.h"
+#include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -156,6 +159,26 @@ int x2_boot_scene_id(const char *text) {
     return read_number(text, 0, PLACE_LIMIT, &value) ? (int)value : -1;
 }
 
+/* A place is there when the data holds its place script, cf\scNNNN.sb: the file mapSceneScriptLoad reads. A
+ * place number that has none leaves the script machine without an image to start, which the original never
+ * meets (its places come from its own scripts and tables). */
+int x2_boot_place_exists(int place) {
+    char path[32];
+    ZfsFile *file;
+
+    if (place < 0 || place > PLACE_LIMIT)
+        return 0;
+    /* Without a file system there is nothing to tell by (a program that links part of the game): the place stands. */
+    if (x2_files_system() == 0)
+        return 1;
+    snprintf(path, sizeof(path), "cf\\sc%04d.sb", place);
+    file = zfs_open(x2_files_system(), path);
+    if (file == 0)
+        return 0;
+    zfs_close(file);
+    return 1;
+}
+
 /* Reads ID[,ENTRY] of scene=. Returns 0 for a text that is not that. */
 static int read_scene(const char *text) {
     char id[64];
@@ -184,6 +207,12 @@ int x2_boot_run_start_scene(void) {
     if (!start_asked)
         return 0;
     start_asked = 0;
+    if (!x2_boot_place_exists(start_place)) {
+        zlog_write(log_channel(), ZLOG_WARN, "the place %d has no place script (cf\\sc%04d.sb): scene= is ignored",
+                   start_place, start_place);
+        start_pending = 0;
+        return 0;
+    }
     /* What the title's New Game leaves: the game work cleared, the first place as the next one
      * (it keeps the synopsis screen away) and no save to load. The configuration screen of the
      * New Game is not shown. */

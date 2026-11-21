@@ -53,6 +53,8 @@ void x2_detect_native_missing(const char *owner, const char *method);
 void x2_detect_file_missing(const char *name);
 /* The original's heap library stopped on an assertion (x2__Error): expression, file and line. */
 void x2_detect_heap_assert(const char *expression, const char *file, int line);
+/* A saved game that the card could not give back: path of the save file and the bytes asked (xglMcEasyLoad). */
+void x2_detect_save_read_failed(const char *path, int size);
 /* A unit's turn began (started != 0) or ended; party is 1 for a party unit, 0 for an enemy. */
 void x2_detect_battle_turn(int started, int party);
 
@@ -64,6 +66,7 @@ enum {
     X2_HOOK_NATIVE,
     X2_HOOK_FILE,
     X2_HOOK_HEAP,
+    X2_HOOK_SAVE,
     X2_HOOK_COUNT
 };
 #define X2_HOOK_ARM_FRAMES 4u

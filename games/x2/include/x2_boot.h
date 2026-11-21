@@ -38,6 +38,9 @@ void x2_boot_read_arguments(int argc, const char *const *argv);
  * behave as it does later in the game. */
 /* The place number of a number or a scene script name, -1 when the text is neither. */
 int x2_boot_scene_id(const char *text);
+/* Whether the data holds the place's script (cf\scNNNN.sb). A change of place to a number without one cannot
+ * load: the debug overlay's travel and the scene= argument refuse it. Without a file system it says yes. */
+int x2_boot_place_exists(int place);
 /* Runs the play session in the requested map when scene= was given (once) and returns 1. Returns
  * 0 when it was not given or already used: the caller shows the logos and the title. */
 int x2_boot_run_start_scene(void);

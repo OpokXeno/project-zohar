@@ -21,6 +21,7 @@
  *                values (x2_debug_light_frame) */
 #include "x2_debug_actions.h"
 
+#include "x2_boot.h"
 #include "x2_debug_content.h"
 #include "x2_debug_tools.h"
 #include "main/game_data.h"
@@ -34,6 +35,7 @@
 #include "ov01/calc.h"
 #include "ov01/unit_cmd.h"
 
+#include "x2_files.h"
 #include "zohar/zdbg_content.h"
 #include "zohar/zlog.h"
 #include "zohar/zstr.h"
@@ -121,6 +123,37 @@ static void number_text(char *out, size_t size, int value) {
     snprintf(out, size, "%d", value);
 }
 
+/* ---- The places ---- */
+
+/* The places of the data (a place script cf\scNNNN.sb), found once per set of discs. */
+#define PLACE_CHOICES_MAX 512
+static ZdbgChoice sPlaceChoices[PLACE_CHOICES_MAX];
+static char sPlaceNames[PLACE_CHOICES_MAX][8];
+static int sPlaceCount, sPlaceDiscs = -1;
+
+int x2_debug_place_choices(ZdbgChoice *out, int max) {
+    int discs = x2_files_discs(), place, i;
+
+    if (x2_files_system() == 0)
+        return 0;
+    if (sPlaceDiscs != discs) {
+        sPlaceDiscs = discs;
+        sPlaceCount = 0;
+        for (place = 0; place <= 9999 && sPlaceCount < PLACE_CHOICES_MAX; place++) {
+            if (!x2_boot_place_exists(place))
+                continue;
+            snprintf(sPlaceNames[sPlaceCount], sizeof(sPlaceNames[0]), "%04d", place);
+            sPlaceChoices[sPlaceCount].value = place;
+            sPlaceChoices[sPlaceCount].name = sPlaceNames[sPlaceCount];
+            sPlaceChoices[sPlaceCount].label = 0;
+            sPlaceCount++;
+        }
+    }
+    for (i = 0; i < sPlaceCount && i < max; i++)
+        out[i] = sPlaceChoices[i];
+    return sPlaceCount;
+}
+
 /* ---- The actions ---- */
 
 static int run_travel(void *user, const int *values, const char *const *texts, char *result, size_t size) {
@@ -129,6 +162,12 @@ static int run_travel(void *user, const int *values, const char *const *texts, c
     (void)user;
     (void)texts;
 
+    /* A place without a script cannot load: the script machine has no image to start for it. */
+    if (!x2_boot_place_exists(values[0])) {
+        number_text(place, sizeof(place), values[0]);
+        result_text(result, size, "x2.debug.travel.no_place", args, 1);
+        return Z_ERROR_NOT_FOUND;
+    }
     /* The way back: the place the travel leaves and the entry key it was entered by. */
     if (x2_gameWork.mapId != values[0] || x2_gameWork.entryKey != values[1]) {
         sOriginMap = x2_gameWork.mapId;
@@ -238,6 +277,14 @@ static int run_debug_text(void *user, const int *values, const char *const *text
 
 /* ---- The place a travel left ---- */
 
+int x2_debug_travel_origin(int *place, int *entry) {
+    if (sOriginMap < 0)
+        return 0;
+    *place = sOriginMap;
+    *entry = sOriginEntry;
+    return 1;
+}
+
 static int run_travel_back(void *user, const int *values, const char *const *texts, char *result, size_t size) {
     char place[16], entry[16];
     const char *args[2] = {place, entry};
@@ -281,6 +328,10 @@ static int run_flags_copy(void *user, const int *values, const char *const *text
     memcpy(x2_SaveData.scriptFlags, sFlagCopy, sizeof(sFlagCopy));
     result_text(result, size, "x2.debug.flags_copy.restored", 0, 0);
     return Z_OK;
+}
+
+int x2_debug_flags_copy_kept(void) {
+    return sFlagCopyKept;
 }
 
 /* ---- The world layers ---- */
@@ -801,7 +852,7 @@ static int text_form_choices(void *user, ZdbgChoice *out, int max) {
 
 void x2_debug_actions_register(void) {
     static const ZdbgParam travel[] = {
-        {"map", ZDBG_PARAM_INT, 1, 9999, 7001, 0},
+        {"map", ZDBG_PARAM_INT, 1, 9999, 1010, 0},
         {"entry", ZDBG_PARAM_INT, -2, 32767, -1, 0},
     };
     static const ZdbgParam flag[] = {

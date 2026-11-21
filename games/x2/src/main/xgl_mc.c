@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "main/xgl_mc_request.h"
 #include "engine/zgs_card.h"
+#include "x2_detectors.h"
 
 /* The modes a card file is opened in. */
 #define MC_OPEN_READ ZGS_CARD_OPEN_READ
@@ -27,6 +28,10 @@ int x2_xglMcEasyLoad(const char *path, void *buffer, int size) {
     zgs_card_sync(&result);
     descriptor = result;
     if (descriptor < 0) {
+        /* A save that is not there is not an error (the game asks to learn which slots are used). */
+        if (descriptor != ZGS_CARD_NOT_FOUND) {
+            x2_detect_save_read_failed(path, size);
+        }
         return descriptor;
     }
 
@@ -34,12 +39,14 @@ int x2_xglMcEasyLoad(const char *path, void *buffer, int size) {
     zgs_card_sync(&result);
     read_result = result;
     if (read_result < 0) {
+        x2_detect_save_read_failed(path, size);
         return read_result;
     }
 
     zgs_card_close(descriptor);
     zgs_card_sync(&result);
     if (result < 0) {
+        x2_detect_save_read_failed(path, size);
         return result;
     }
     return read_result;

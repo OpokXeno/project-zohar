@@ -15,10 +15,15 @@
 #include "main/xgl_studio.h"
 #include "main/ytachi_test.h"
 
+#include "x2_debug_content.h"
+#include "zohar/zdbg.h"
+#include "zohar/zdbg_content.h"
 #include "zohar/zdbg_world.h"
+#include "zohar/zlog.h"
 #include "zohar/zstr.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -35,6 +40,28 @@ extern int x2_uwamonoCurrentIndex;
 #define STUDIO_CAMERAS 8
 
 #define RGBA(r, g, b, a) ((uint32_t)(r) | (uint32_t)(g) << 8 | (uint32_t)(b) << 16 | (uint32_t)(a) << 24)
+
+/* ---- Labels ---- */
+
+/* Labels of the layers within this distance of the player (the game's units, one is a metre), 0 for every label. */
+static int sLabelRange = 30;
+
+void x2_debug_world_label(const float at[3], uint32_t rgba, const char *format, ...) {
+    char text[160];
+    va_list args;
+    float player[3];
+
+    if (sLabelRange > 0 && x2_debug_world_reference_point(player)) {
+        float dx = at[0] - player[0], dy = at[1] - player[1], dz = at[2] - player[2];
+
+        if (dx * dx + dy * dy + dz * dz > (float)sLabelRange * (float)sLabelRange)
+            return;
+    }
+    va_start(args, format);
+    vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    zdbg_world_text(at, rgba, "%s", text);
+}
 
 /* ---- The view ---- */
 
@@ -146,9 +173,9 @@ static void emit_actors(void *user) {
         zdbg_world_line(at, tip, colour);
         set3(label, at[0], at[1] + (a->height > 0.0f && a->height < 20.0f ? a->height : 1.0f), at[2]);
         if (record >= 0)
-            zdbg_world_text(label, colour, "%d r%d", i, record);
+            x2_debug_world_label(label, colour, "%d r%d", i, record);
         else
-            zdbg_world_text(label, colour, "%d", i);
+            x2_debug_world_label(label, colour, "%d", i);
     }
 }
 
@@ -182,6 +209,21 @@ void x2_debug_world_actor_text(int slot, char *out, size_t size) {
 
 /* ---- Map objects ---- */
 
+/* The kind of an extra object by its type: the traps, the treasure boxes, the save points and the items. */
+static const char *extra_object_key(int type) {
+    if (type < 0)
+        return "x2.world.type.none";
+    if (type <= 3)
+        return "x2.world.type.trap";
+    if (type <= 6)
+        return "x2.world.type.box";
+    if (type <= 9)
+        return "x2.world.type.save";
+    if (type <= 11)
+        return "x2.world.type.dummy";
+    return "x2.world.type.item";
+}
+
 static void emit_objects(void *user) {
     int i;
     (void)user;
@@ -200,8 +242,19 @@ static void emit_objects(void *user) {
         zdbg_world_pick_tag((uint64_t)i + 1);
         set3(at, r->positionCoords[0], r->positionCoords[1], r->positionCoords[2]);
         zdbg_world_sphere(at, 0.2f, colour);
+        /* A door, a lid or a lift moves between two positions. */
+        if (r->kind != MAP_KIND_FLAG && fabsf(r->closedPosition.vector.x - r->openPosition.vector.x) + fabsf(r->closedPosition.vector.y - r->openPosition.vector.y) +
+                                                fabsf(r->closedPosition.vector.z - r->openPosition.vector.z) > 0.01f &&
+            fabsf(r->closedPosition.vector.x) < 100000.0f && fabsf(r->openPosition.vector.x) < 100000.0f) {
+            float closed[3], open[3];
+
+            set3(closed, r->closedPosition.vector.x, r->closedPosition.vector.y, r->closedPosition.vector.z);
+            set3(open, r->openPosition.vector.x, r->openPosition.vector.y, r->openPosition.vector.z);
+            zdbg_world_line(closed, open, RGBA(255, 220, 80, 120));
+            zdbg_world_sphere(open, 0.12f, RGBA(255, 220, 80, 160));
+        }
         set3(label, at[0], at[1] + 0.4f, at[2]);
-        zdbg_world_text(label, colour, "r%d id%d t%d", i, (int)r->id, r->type);
+        x2_debug_world_label(label, colour, "r%d id%d t%d %s", i, (int)r->id, r->type, zstr_get(extra_object_key(r->type)));
     }
 }
 
@@ -244,7 +297,7 @@ static void emit_entries(void *user) {
         zdbg_world_circle(at, 0.3f, 1, colour);
         zdbg_world_line(at, tip, colour);
         set3(label, e->x, e->y + 1.1f, e->z);
-        zdbg_world_text(label, colour, "key %d", (int)e->key);
+        x2_debug_world_label(label, colour, "key %d", (int)e->key);
     }
 }
 
@@ -265,12 +318,12 @@ static void emit_camera(void *user) {
     zdbg_world_sphere(eye, 0.3f, RGBA(255, 255, 255, 255));
     zdbg_world_sphere(target, 0.3f, RGBA(255, 255, 255, 255));
     zdbg_world_line(eye, target, RGBA(255, 255, 255, 120));
-    zdbg_world_text(eye, RGBA(255, 255, 255, 255), "camera");
-    zdbg_world_text(target, RGBA(255, 255, 255, 255), "look-at");
+    x2_debug_world_label(eye, RGBA(255, 255, 255, 255), "camera");
+    x2_debug_world_label(target, RGBA(255, 255, 255, 255), "look-at");
 }
 
-static void add_layer(const char *id, const char *key, void (*emit)(void *),
-                      void (*describe)(void *, uint64_t, char *, size_t)) {
+void x2_debug_world_add_layer(const char *id, const char *key, void (*emit)(void *),
+                              void (*describe)(void *, uint64_t, char *, size_t), const char *(*unavailable)(void *)) {
     ZdbgWorldLayerDesc d;
     char title[64], help[64];
 
@@ -281,15 +334,98 @@ static void add_layer(const char *id, const char *key, void (*emit)(void *),
     d.title_key = title;
     d.help_key = help;
     d.emit = emit;
-    d.unavailable = need_game;
+    d.unavailable = unavailable;
     d.describe = describe;
     zdbg_add_world_layer(&d);
 }
 
+static void add_layer(const char *id, const char *key, void (*emit)(void *),
+                      void (*describe)(void *, uint64_t, char *, size_t)) {
+    x2_debug_world_add_layer(id, key, emit, describe, need_game);
+}
+
+/* Writes what every layer gives now to the log, also for layers that are off: for checks from the command line. Reads only. */
+static int run_measure(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    int channel = zlog_channel("x2"), i, count = zdbg_world_layer_count();
+    (void)user;
+    (void)values;
+    (void)texts;
+
+    for (i = 0; i < count; i++) {
+        const char *id = 0;
+        bool on = false;
+        ZdbgWorldStats last, now;
+
+        if (!zdbg_world_layer_info(i, &id, &on, &last) || id == 0 || strncmp(id, "x2.", 3) != 0)
+            continue;
+        memset(&now, 0, sizeof(now));
+        if (zdbg_world_layer_measure(id, &now) == Z_OK)
+            zlog_write(channel, ZLOG_INFO, "world layer %s: %d shapes, %d in view, %d labels", id, now.submitted, now.drawn,
+                       now.labels);
+        else
+            zlog_write(channel, ZLOG_INFO, "world layer %s: unavailable now", id);
+    }
+    snprintf(result, size, "%d layers measured", count);
+    return Z_OK;
+}
+
+static int run_label_range(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    const char *args[1];
+    char metres[16];
+    (void)user;
+    (void)texts;
+
+    sLabelRange = values[0];
+    snprintf(metres, sizeof(metres), "%d", values[0]);
+    args[0] = metres;
+    x2_debug_format(result, size, 1, values[0] > 0 ? "x2.world.label_range.done" : "x2.world.label_range.all", args, 1);
+    return Z_OK;
+}
+
+/* The end of the World drawing panel: the range of the labels and the way to the collision panel. */
+static void panel_extra(void *user) {
+    int range = sLabelRange;
+    (void)user;
+
+    if (zdbg_input_int(zstr_get("x2.world.label_range"), &range)) {
+        if (range < 0)
+            range = 0;
+        if (range > 1000)
+            range = 1000;
+        sLabelRange = range;
+    }
+    zdbg_tooltip(zstr_get("x2.world.label_range.help"));
+    zdbg_text_wrapped("%s", zstr_get("x2.world.original"));
+    if (zdbg_button(zstr_get("x2.world.open_original")))
+        zdbg_action_request("base.panel panel=x2.collision open=1");
+}
+
 void x2_debug_world_register(void) {
+    static const ZdbgParam range[] = {{"metres", ZDBG_PARAM_INT, 0, 1000, 30, 0}};
+    ZdbgActionDesc a;
+
     zdbg_world_set_view_source(view_source, 0);
+    memset(&a, 0, sizeof(a));
+    a.id = "x2.world_label_range";
+    a.label_key = "x2.world.action.label_range";
+    a.help_key = "x2.world.action.label_range.help";
+    a.audience = ZDBG_FOR_TESTER;
+    a.params = range;
+    a.param_count = 1;
+    a.safe_point = ZDBG_AT_ANY_FRAME;
+    a.run = run_label_range;
+    zdbg_add_action(&a);
+    memset(&a, 0, sizeof(a));
+    a.id = "x2.world_measure";
+    a.label_key = "Write what each world layer gives to the log";
+    a.audience = ZDBG_FOR_DEVELOPER;
+    a.safe_point = ZDBG_AT_ANY_FRAME;
+    a.run = run_measure;
+    zdbg_add_action(&a);
+    zdbg_world_set_panel_extra(panel_extra, 0);
     add_layer("x2.actors", "actors", emit_actors, describe_actor);
     add_layer("x2.objects", "objects", emit_objects, describe_object);
     add_layer("x2.entries", "entries", emit_entries, describe_entry);
     add_layer("x2.camera", "camera", emit_camera, 0);
+    x2_debug_world_map_register();
 }
