@@ -126,6 +126,11 @@ typedef struct ZrModelMaterialInfo {
      * scroll_scale[k]; the original's program then took the v values with the opposite sign. */
     uint32_t scroll_slot[4];
     float scroll_scale[4];
+    /* Of a twin of version 5, 0 and 0xFF otherwise: the distance fade of the material, a start and
+     * a range in the model's units (see ZrMaterialProgram.distance_fade), and the place of a track
+     * value in the model's table (as scroll_slot) that drives the opacity, 0xFF for none. */
+    float fade_start, fade_range;
+    uint32_t opacity_slot;
 } ZrModelMaterialInfo;
 
 /* Opens the model twin with this content key from the mounted packs. Null with a log line
@@ -302,6 +307,10 @@ typedef struct ZrMaterialProgram {
     float second_scale[2];
     uint32_t second_textured;
     ZrState second_state;
+    /* The fade of the vertex alpha by the distance d from the camera to the vertex, in the block's
+     * space: past a start s (when the whole part of d - s is above 0) the alpha is multiplied by
+     * 1 - |d - s| / r, held at 0. A start and a range r; a range of 0 is no fade. */
+    float distance_fade[2];
 } ZrMaterialProgram;
 
 /* What the programs with a highlight or a reflection map take besides the lights. An item

@@ -150,7 +150,7 @@ const L_AMBIENT_LOWER: u32 = 84u;
 const L_SPLIT_AXIS: u32 = 88u;
 const LIGHT_PROGRAM_SIX_SPLIT: u32 = 1u;
 // A material record.
-const MAT_WORDS: u32 = 36u;
+const MAT_WORDS: u32 = 38u;
 const M_COLOR: u32 = 0u;
 const M_MAP: u32 = 4u; // u scale, u offset, v scale, v offset
 const M_SPECULAR: u32 = 8u;
@@ -165,6 +165,7 @@ const M_FADE_SPECULAR: u32 = 29u; // 1: the strip highlight takes the vertex's f
 const M_SECOND_SCROLL: u32 = 30u;
 const M_SECOND_SCALE: u32 = 32u;
 const M_SCROLL: u32 = 34u; // the scroll of the run's first layer
+const M_DISTANCE_FADE: u32 = 36u; // start and range of the fade by the distance from the camera, range 0 for none
 // A block record, in the arena.
 const B_POSITIONS: u32 = 0u;
 const B_TEX_T: u32 = 1u;
@@ -671,6 +672,16 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             d = select(P[FX + 5u], d, x_lt(d, P[FX + 5u]));
             c.w = x_mul(c.w, d);
             fade = x_mul(P[FX + 6u], d);
+        }
+        // distance_fade: past the start (the whole part of the distance from the camera less the
+        // start above 0), the alpha times 1 - |distance - start| / range, held at 0.
+        if (P[M + M_DISTANCE_FADE + 1u] != ZERO) {
+            let to_camera = sub3(load3(L + L_CAMERA), p.xyz);
+            let past = x_sub(x_sqrt(dot3(to_camera, to_camera)), P[M + M_DISTANCE_FADE]);
+            if (i32(x_to_i32(past)) > 0) {
+                let keep = x_sub(ONE, x_div(x_abs(past), P[M + M_DISTANCE_FADE + 1u]));
+                c.w = x_mul(c.w, positive(keep));
+            }
         }
         base = 0u;
         for (var k = 0u; k < 3u; k = k + 1u) {

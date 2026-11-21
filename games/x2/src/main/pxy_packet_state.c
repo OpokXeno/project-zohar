@@ -128,6 +128,9 @@ static struct {
     u32 flag_bits;
     int fog_level; /* the fog value times 16 */
     float alpha, scale, fade;
+    /* The fog distances of the vertex colour program, sent with the state of a model with fog and
+     * kept for the models after it until the next such model (pxyUploadPacketState). */
+    float fog_params[4];
     int style_level; /* the part's face test (pxyUploadPartState) */
     int lit_only;    /* the part style word 1: every material kind drawn with the lit routine */
     /* The receiver words of a projected shadow (pxyEmitShadowReceiver): the light's direction and the
@@ -135,6 +138,10 @@ static struct {
     float receiver_drop[8];
     float receiver_scale;
     int receiver_mode4, receiver_all;
+    /* The track table of the vertex program (32 values), sent with the state of a model whose header
+     * has flag 4 and kept for the models after it until the next such model (pxyUploadPacketState):
+     * the parts of a model drawn in its parent's batch read the parent's. Null before the first. */
+    const float *tracks;
 } draw;
 
 /* The fog colour register: the original set it from the model with the upload of a texture set,
@@ -236,6 +243,8 @@ void x2_nmlPacketClrMatrixCache(void) {
 
 void x2_xglPacketModeReset(void) {
     x2_xglPacketMode = -1;
+    /* The track table is read from the packets of this flush only. */
+    draw.tracks = 0;
 }
 
 void x2_nmlPacketClrModelCache(void) {
@@ -427,6 +436,10 @@ void x2_pxyUploadPacketState(int mode, PxyPacket *model) {
 
         CURRENT_PXY = model;
         CURRENT_PART = 0;
+        if (model->renderStatus & 1)
+            memcpy(draw.fog_params, &model->fogParams, sizeof(draw.fog_params));
+        if (model->header->flags & 4)
+            draw.tracks = &model->unmodeled_1E0[0][0];
         x2_pxyUploadViewMatrices();
         x2_pxyUploadRenderFlags(mode);
         upload_part_state_default();
@@ -762,8 +775,11 @@ static struct {
     ZrState *states;
     ZrMaterialProgram *programs;
     u32 *flags;
-    /* The opacity each material batch stated, and whether a material of the model has one other than 1. */
+    /* The opacity of each material as the vertex program took it (the batch's, or 1 less a track
+     * value for a material with flag 0x2000), the opacity the twin states (which the render services
+     * take once for the lit programs), and whether a material of the model has one other than 1. */
     float *opacity;
+    float *file_opacity;
     int translucent;
     /* The places of each material's four scroll values in the track table and their factors. */
     u8 (*scroll_slot)[4];
@@ -792,6 +808,9 @@ static void material_key(u32 key[24], const PxyPassValues *pass) {
     memcpy(&key[14], &draw.fade, sizeof(float));
     key[15] = second->write_mask;
     key[16] = (u32)second->alpha_reference;
+    /* The track table the opacity and the scroll of the materials read. */
+    key[17] = (u32)(uintptr_t)draw.tracks;
+    key[18] = (u32)((uint64_t)(uintptr_t)draw.tracks >> 32);
 }
 
 /*
@@ -860,7 +879,9 @@ static void material_state(ZrState *state, const ZrModelMaterialInfo *info, cons
  * global color without the point lights and a second strip of that color plus the point lights with
  * the coordinates of the lit programs' kind 11, the material's second texture as an environment map,
  * with the same second register set. Its embossed kind 4 and its kind 13 have no material in the
- * game's models and take the plain routine here. A part of style word 1 drew nothing.
+ * game's models and take the plain routine here. A part of style word 1 drew nothing. Every routine
+ * of the vertex colour program faded the vertex alpha of a material with flag 0x4000 by the
+ * distance from the camera, past the start and over the range of the material batch.
  */
 static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *info, const ZrState *base,
                              int vertex_color) {
@@ -872,6 +893,12 @@ static void material_program(ZrMaterialProgram *out, const ZrModelMaterialInfo *
     memset(out, 0, sizeof(*out));
     out->program = ZR_MATERIAL_PROGRAM_LIGHT;
     out->second_scale[0] = out->second_scale[1] = 1.0f;
+    /* The vertex colour program's distance fade (material flag 0x4000): the alpha of a vertex past
+     * the material's start distance from the camera fades over its range. */
+    if (vertex_color && (flags & 0x4000) && info->fade_range != 0.0f) {
+        out->distance_fade[0] = info->fade_start;
+        out->distance_fade[1] = info->fade_range;
+    }
     if (vertex_color) {
         if (draw.lit_only) {
             out->program = ZR_MATERIAL_PROGRAM_NONE;
@@ -952,8 +979,9 @@ static int material_tables(ZrModel *model, const ZrModelInfo *info, const PxyPas
     materials.scroll_slot = x2_nml_frame_alloc((size_t)info->material_count * sizeof(*materials.scroll_slot));
     materials.scroll_scale = x2_nml_frame_alloc((size_t)info->material_count * sizeof(*materials.scroll_scale));
     materials.opacity = x2_nml_frame_alloc((size_t)info->material_count * sizeof(float));
+    materials.file_opacity = x2_nml_frame_alloc((size_t)info->material_count * sizeof(float));
     if (materials.states == 0 || materials.programs == 0 || materials.flags == 0 || materials.scroll_slot == 0 ||
-        materials.scroll_scale == 0 || materials.opacity == 0) {
+        materials.scroll_scale == 0 || materials.opacity == 0 || materials.file_opacity == 0) {
         materials.states = 0;
         return 0;
     }
@@ -965,6 +993,15 @@ static int material_tables(ZrModel *model, const ZrModelInfo *info, const PxyPas
 
         memset(&material, 0, sizeof(material));
         zr_model_material(model, i, &material);
+        materials.file_opacity[i] = material.alpha_scale;
+        /* Material flag 0x2000: the material batch took 1 less the value of the track table at its
+         * place as the opacity, and multiplied the value beside its flags by the same. */
+        if (material.opacity_slot < 32 && draw.tracks != 0) {
+            float keep = 1.0f - draw.tracks[material.opacity_slot];
+
+            material.alpha_scale = keep;
+            material.value1 *= keep;
+        }
         material_state(&materials.states[i], &material, pass, base);
         material_program(&materials.programs[i], &material, base, vertex_color);
         materials.flags[i] = material.flags;
@@ -1048,33 +1085,38 @@ static const float *material_multiply(const float multiply[4], int vertex_color,
         return 0;
     for (i = 0; i < materials.count; i++) {
         int keep = !(vertex_color && black) || (materials.flags[i] & 0x400) != 0;
-        float opacity = materials.opacity[i];
+        float opacity = materials.opacity[i], file = materials.file_opacity[i];
 
         out[i * 4 + 0] = keep ? multiply[0] : 0.0f;
         out[i * 4 + 1] = keep ? multiply[1] : 0.0f;
         out[i * 4 + 2] = keep ? multiply[2] : 0.0f;
-        out[i * 4 + 3] = vertex_color ? multiply[3] * opacity * opacity : multiply[3] * opacity;
+        if (vertex_color)
+            out[i * 4 + 3] = multiply[3] * opacity * opacity;
+        else if (opacity == file)
+            out[i * 4 + 3] = multiply[3] * opacity;
+        else
+            /* The render services take the twin's opacity once: the lane carries the rest. */
+            out[i * 4 + 3] = file != 0.0f ? multiply[3] * opacity * opacity / file : 0.0f;
     }
     return out;
 }
 
 /*
  * The scroll of the texture coordinates of each material (ZrDrawItem.material_scroll). The vertex
- * program read four values of the model's track table, which pxyUploadPacketState sent with the
- * model when its header has flag 4 (the value of track k at k + 1, see pxyEvaluateTracks), each
- * from the place the material states, and took them times the material's factors: the first
- * layer's s and t, then the second layer's, each t taken from 0. Null when no material of the model
- * reads a track: the table's first value belongs to no track and stays 0. A model without flag 4
- * left the table of the model before in the program's memory; such models have no material that
- * reads it.
+ * program read four values of the track table in its memory, which pxyUploadPacketState sent with
+ * the model of the batch when its header has flag 4 (the value of track k at k + 1, see
+ * pxyEvaluateTracks; draw.tracks), each from the place the material states, and took them times
+ * the material's factors: the first layer's s and t, then the second layer's, each t taken from 0.
+ * Null when no material of the model reads a track: the table's first value belongs to no track
+ * and stays 0. A model drawn in its parent's batch read the parent's table.
  */
-static const float *material_scroll(const PxyPacket *packet) {
-    const float *table = &packet->unmodeled_1E0[0][0];
+static const float *material_scroll(void) {
+    const float *table = draw.tracks;
     float *out;
     uint32_t i;
     int k;
 
-    if (!materials.scrolls || !(packet->header->flags & 4))
+    if (!materials.scrolls || table == 0)
         return 0;
     out = x2_nml_frame_alloc((size_t)materials.count * 4 * sizeof(float));
     if (out == 0)
@@ -1567,7 +1609,10 @@ void x2_pxyDrawPartData(void) {
     matrix = x2_nml_frame_copy(draw.part_matrix, sizeof(Matrix4));
     if (matrix == 0)
         return;
-    vertex_color = (packet->header->flags & 1) != 0;
+    /* The program is the one loaded for the batch (nmlPacketAddTransMicrocode with the batch's
+     * model): a model that joined the batch of its parent (nmlModelSetParent, the map's second
+     * model) is drawn by the parent's program, the vertex colour program of the map. */
+    vertex_color = x2_xglPacketMode == 1;
     /* Black fog: the material batches cleared the light colours and the global colour unless the
      * material had flag 0x400 (the lit materials take their lights from the material tables; the
      * global colour is per part here). */
@@ -1607,7 +1652,7 @@ void x2_pxyDrawPartData(void) {
         item.material_programs = materials.programs;
         if (!vertex_color)
             item.material_lights = material_lights(black);
-        item.material_scroll = material_scroll(packet);
+        item.material_scroll = material_scroll();
     }
 
     /* Fog: the colour register, and the value of the model's sphere (lit programs) or the model's
@@ -1617,7 +1662,7 @@ void x2_pxyDrawPartData(void) {
         for (i = 0; i < 3; i++)
             fog.color[i] = fog_register[i];
         if (vertex_color) {
-            memcpy(fog.params, &packet->fogParams, sizeof(fog.params));
+            memcpy(fog.params, draw.fog_params, sizeof(fog.params));
             fog.color[3] = 255.0f;
         } else {
             float value = (float)((draw.fog_level >> 4) & 0xFF);

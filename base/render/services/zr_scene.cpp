@@ -2,8 +2,8 @@
  * the model library's program families, see zr_scene.h.
  *
  * The twin layouts read here are the ones the converters document (engine/zgc_model_twin.h,
- * engine/zgc_texture_twin.h): a model twin "ZMD1" of version 2, or of version 3 with its
- * longer material record, and a texture set twin "ZTX1" of version 1. All values are
+ * engine/zgc_texture_twin.h): a model twin "ZMD1" of version 2, or of version 3, 4 or 5 with
+ * its longer material record, and a texture set twin "ZTX1" of version 1. All values are
  * little-endian.
  *
  * What the vertex stage computes follows the description of the original's vertex programs:
@@ -50,12 +50,14 @@ const uint32_t kModelMagic = 0x31444D5Au; /* "ZMD1" */
 const uint32_t kModelVersion = 2;         /* Episode I's twins */
 const uint32_t kModelVersionExtended = 3; /* with the longer material record */
 const uint32_t kModelVersionScroll = 4;   /* with the scroll in the material record */
+const uint32_t kModelVersionFade = 5;     /* with the distance fade and the opacity track */
 const size_t kModelHeaderSize = 0x108;
 const size_t kModelBlockSize = 0x148;
 const size_t kModelRunSize = 12;
 const size_t kModelMaterialSize = 0x100;
 const size_t kModelMaterialSizeExtended = 0x140;
 const size_t kModelMaterialSizeScroll = 0x150;
+const size_t kModelMaterialSizeFade = 0x160;
 const size_t kModelBindingSize = 24;
 const uint32_t kModelSections = 16;
 const uint32_t kNone = 0xFFFFFFFFu;
@@ -149,6 +151,10 @@ struct Material {
      * factors (ZrModelMaterialInfo.scroll_slot and scroll_scale). */
     uint32_t scroll_slot[4] = {};
     float scroll_scale[4] = {};
+    /* Of version 5: the distance fade and the place of the opacity's track value
+     * (ZrModelMaterialInfo.fade_start, fade_range and opacity_slot). */
+    float fade_start = 0, fade_range = 0;
+    uint32_t opacity_slot = 0xFF;
 };
 
 struct Run {
@@ -348,10 +354,12 @@ bool parse_model(ZrModel &m, const char *&error) {
         return false;
     }
     const uint32_t version = get_u32(d + 4);
-    const size_t material_size = version == kModelVersionScroll     ? kModelMaterialSizeScroll
+    const size_t material_size = version == kModelVersionFade       ? kModelMaterialSizeFade
+                                 : version == kModelVersionScroll   ? kModelMaterialSizeScroll
                                  : version == kModelVersionExtended ? kModelMaterialSizeExtended
                                                                     : kModelMaterialSize;
-    if (version != kModelVersion && version != kModelVersionExtended && version != kModelVersionScroll) {
+    if (version != kModelVersion && version != kModelVersionExtended && version != kModelVersionScroll &&
+        version != kModelVersionFade) {
         error = "its version is not the one this renderer reads";
         return false;
     }
@@ -423,6 +431,11 @@ bool parse_model(ZrModel &m, const char *&error) {
             mat.scroll_scale[3] = get_f32(p + 0x144);
             for (int k = 0; k < 4; k++)
                 mat.scroll_slot[k] = p[0x13C + k];
+        }
+        if (version >= kModelVersionFade) {
+            mat.fade_start = get_f32(p + 0x150);
+            mat.fade_range = get_f32(p + 0x154);
+            mat.opacity_slot = p[0x158];
         }
     }
 
@@ -1089,6 +1102,9 @@ struct StageInput {
     uint32_t six_program;
     bool fade_specular;
     float second_scroll[2], second_scale[2];
+    /* The fade of the alpha by the distance from the camera (ZrMaterialProgram.distance_fade): the
+     * start and the range, a range of 0 for none. */
+    float distance_fade[2];
 };
 
 /* The shape blend of the batch routines. The targets are pairs of quadwords, one pair per
@@ -1663,6 +1679,18 @@ void vertex_program(const StageInput &in, const ColorSetup &s, uint32_t i, const
     }
 }
 
+/* ZrMaterialProgram.distance_fade for the vertex at p: the distance d from the camera, and past the
+ * start s (the whole part of d - s above 0) the alpha c[3] times 1 - |d - s| / r, held at 0, in the
+ * order of the original's program. */
+void distance_fade(const float *f, const float *camera, const float *p, float c[4]) {
+    const float d[3] = {camera[0] - p[0], camera[1] - p[1], camera[2] - p[2]};
+    const float past = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) - f[0];
+    if (!(past >= 1.0f))
+        return;
+    const float keep = 1.0f - std::fabs(past) / f[1];
+    c[3] = c[3] * (keep > 0.0f ? keep : 0.0f);
+}
+
 /* ZrDrawItem.alpha_fade for the vertex at p: its alpha c[3] times 1 / l, then times the distance from
  * the plane past the start held to 0 to l, in the order of the original's program. Returns the fade
  * factor that the program kept beside: 1 / l times that distance. */
@@ -1706,6 +1734,8 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
         float fade = 1.0f;
         if (in.alpha_fade)
             fade = alpha_fade(in.alpha_fade, in.positions + i * 4ull, c);
+        if (in.distance_fade[1] != 0.0f)
+            distance_fade(in.distance_fade, s.lights->camera, in.positions + i * 4ull, c);
         const float *n = in.normals ? in.normals + i * 3ull : nullptr;
         const float *table_normal =
             table && in.normal_indices[i] < kNormalTableSize ? table + in.normal_indices[i] * 3ull : nullptr;
@@ -2122,6 +2152,7 @@ uint32_t card_add_material(zr_vstage::Frame &cf, const StageInput &in) {
     card_put(material + kMatSecondScroll, in.second_scroll, 2);
     card_put(material + kMatScroll, in.uv_scroll, 2);
     card_put(material + kMatSecondScale, in.second_scale, 2);
+    card_put(material + kMatDistanceFade, in.distance_fade, 2);
     return card_record(cf.materials, cf.material_index, material, kMaterialWords);
 }
 
@@ -2841,7 +2872,8 @@ void card_alpha_range(ZrModel *model, uint32_t run_index, const StageInput &in, 
         return;
     }
     double c_low, c_high;
-    if (blend_colors || in.alpha_fade || !card_run_alpha(model, run_index, in, n, &c_low, &c_high))
+    if (blend_colors || in.alpha_fade || in.distance_fade[1] != 0.0f ||
+        !card_run_alpha(model, run_index, in, n, &c_low, &c_high))
         return;
     if (second) {
         /* color_byte of c itself: no product to round. */
@@ -3330,6 +3362,12 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             (vertex_color_routines && in.six_program != ZR_MATERIAL_PROGRAM_ENVIRONMENT))
             in.six_program = ZR_MATERIAL_PROGRAM_LIGHT;
         in.fade_specular = six && six->fade_specular;
+        /* The distance fade of the run's material, which only the vertex colour program has. */
+        const ZrMaterialProgram *routine =
+            item.material_programs && run.material < item.material_count ? &item.material_programs[run.material]
+                                                                          : nullptr;
+        in.distance_fade[0] = vertex_color_routines && routine ? routine->distance_fade[0] : 0.0f;
+        in.distance_fade[1] = vertex_color_routines && routine ? routine->distance_fade[1] : 0.0f;
         /* The scroll of the run's material: the first layer's, and the second layer's. */
         const float *scroll = item.material_scroll && run.material < item.material_count
                                   ? item.material_scroll + run.material * 4ull
@@ -3859,6 +3897,9 @@ int zr_model_material(const ZrModel *model, uint32_t material, ZrModelMaterialIn
         out->scroll_slot[k] = m.scroll_slot[k];
         out->scroll_scale[k] = m.scroll_scale[k];
     }
+    out->fade_start = m.fade_start;
+    out->fade_range = m.fade_range;
+    out->opacity_slot = m.opacity_slot;
     return Z_OK;
 }
 

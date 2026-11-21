@@ -180,6 +180,15 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
             }
             m.second_u_scale = as_float(memory.words[7][2]);
             m.second_v_scale = as_float(memory.words[8][2]);
+            {
+                /* The program read the quadword named by the fourth row's third word and turned it
+                 * as many lanes as the last word of the row before the flags says. */
+                uint32_t quadword = memory.words[3][2] & 0xffff;
+                uint32_t lane = memory.words[second][3] & 0xffff;
+                m.opacity_slot = quadword < 8 ? static_cast<uint8_t>(quadword * 4 + (lane & 3)) : kPxyScrollNone;
+            }
+            m.fade_start = as_float(tail[4][2]);
+            m.fade_range = as_float(tail[4][3]);
             uint32_t frames = tail[4][0];
             if (second + 6 + frames > memory.top)
                 return fail(name + " has a frame list outside its material batch");

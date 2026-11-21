@@ -53,6 +53,13 @@ struct PxyMaterial {
      * quadword times 4 plus its lane, kPxyScrollNone for a quadword past the table. */
     uint8_t scroll_slot[4] = {};
     float second_u_scale = 0, second_v_scale = 0;
+    /* The distance fade of the vertex colour program (material flag 0x4000): the vertex alpha
+     * times 1 - (distance to the camera - fade_start) / fade_range, held at 0, past fade_start. */
+    float fade_start = 0, fade_range = 0;
+    /* Material flag 0x2000: the opacity is 1 - the value of the model's track table at this place
+     * (the quadword times 4 plus the lane, kPxyScrollNone for a quadword past the table), and the
+     * value beside the flags is multiplied by the same. */
+    uint8_t opacity_slot = 0;
     std::vector<uint64_t> frames; /* the TEX0 value of each frame of a texture animation */
     uint32_t quadwords = 0;       /* size of the batch */
 };

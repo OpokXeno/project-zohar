@@ -6,7 +6,8 @@
  * offsets count from the start of the twin. Version 2 is Episode I's. Version 3 has a longer
  * material record (0x140 bytes), whose added fields ModelTwinMaterial lists, and is otherwise
  * the same. Version 4 has a material record of 0x150 bytes, with the scroll of the texture
- * coordinates.
+ * coordinates. Version 5 has a material record of 0x160 bytes, with the distance fade and the
+ * track of the opacity.
  *
  *   header, 0x108 bytes
  *     +0x00 u32     magic "ZMD1"
@@ -38,12 +39,14 @@ const uint32_t kModelTwinMagic = 0x31444D5Au; /* "ZMD1" */
 const uint32_t kModelTwinVersion = 2;      /* Episode I */
 const uint32_t kModelTwinVersionExtended = 3; /* with the longer material record */
 const uint32_t kModelTwinVersionScroll = 4;   /* with the scroll in the material record */
+const uint32_t kModelTwinVersionFade = 5;     /* with the distance fade and the opacity track */
 const size_t kModelTwinHeaderSize = 0x108;
 const size_t kModelTwinBlockSize = 0x148;
 const size_t kModelTwinRunSize = 12;
 const size_t kModelTwinMaterialSize = 0x100;
 const size_t kModelTwinMaterialSizeExtended = 0x140;
 const size_t kModelTwinMaterialSizeScroll = 0x150;
+const size_t kModelTwinMaterialSizeFade = 0x160;
 const uint32_t kModelTwinSections = 16;
 const size_t kModelTwinBindingSize = 24;
 const uint32_t kModelTwinNone = 0xFFFFFFFFu;
@@ -142,6 +145,14 @@ struct ModelTwinMaterial {
     uint8_t scroll_slots[4] = {};
     float second_u_scale = 0, second_v_scale = 0; /* +0x140 the factors of the second layer's scroll */
     uint32_t reserved[2] = {};                    /* +0x148 */
+    /* Version 5 only. +0x150 the distance fade: the alpha of a vertex past fade_start from the camera
+     * fades over fade_range (0 for none). */
+    float fade_start = 0, fade_range = 0;
+    /* +0x158 the place of the opacity's track value in the model's table of track values (as the
+     * scroll's), 0xFF for none: the opacity is 1 less that value. */
+    uint8_t opacity_slot = 0xFF;
+    uint8_t padding[3] = {};
+    uint32_t reserved_fade = 0; /* +0x15C */
 };
 
 struct ModelTwinRun {

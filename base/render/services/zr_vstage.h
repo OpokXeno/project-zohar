@@ -49,7 +49,7 @@ const uint32_t kItemWords = 56;
 const uint32_t kRunWords = 8;
 const uint32_t kItemExtraWords = 72;
 const uint32_t kLightWords = 92;
-const uint32_t kMaterialWords = 36;
+const uint32_t kMaterialWords = 38;
 const uint32_t kBlockWords = 12;
 const uint32_t kPreviousWords = 28;
 const uint32_t kHeaderWords = 20;
@@ -202,7 +202,10 @@ enum {
     kMatSecondScroll = 30,
     kMatSecondScale = 32,
     /* The scroll of the run's first layer (ZrDrawItem.material_scroll or uv_scroll). */
-    kMatScroll = 34
+    kMatScroll = 34,
+    /* The fade of the alpha by the distance from the camera: start and range, a range of 0 for none
+     * (ZrMaterialProgram.distance_fade, the vertex colour program). */
+    kMatDistanceFade = 36
 };
 /* Words of a block record in the arena: where the block's arrays are (kNone for one it lacks). */
 enum {
