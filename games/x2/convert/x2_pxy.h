@@ -26,11 +26,14 @@ namespace x2 {
 const uint32_t kPxyMaterialUnlit = 0x1, kPxyMaterialTextured = 0x4, kPxyMaterialSecondTexture = 0x8,
                kPxyMaterialFaceVectors = 0x10, kPxyMaterialMipmaps = 0x40, kPxyMaterialMorph = 0x100,
                kPxyMaterialNoFog = 0x400;
+/* A scroll value from outside the model's table of track values. */
+const uint8_t kPxyScrollNone = 0xFF;
 
 /* A material as a material batch states it. Register values are the console's. */
 struct PxyMaterial {
     uint32_t kind = 0;   /* the shading type that selects the vertex program's routine */
     uint32_t word1 = 0, word2 = 0;
+    /* The factors of the scroll of the first layer's u and v (the fourth words of the first two rows). */
     float u_scale = 0, v_scale = 0;
     uint32_t register_rows = 0; /* 7, 8 with a second texture, 9 with mipmaps, 10 with both */
     uint64_t tex0 = 0, tex0_second = 0, clamp = 0, alpha = 0, alpha_second = 0, tex1 = 0, tex1_second = 0;
@@ -43,6 +46,13 @@ struct PxyMaterial {
     uint32_t highlight_count = 0;
     float color[4] = {};
     float window[4] = {};         /* u offset, u scale, v offset, v scale */
+    /* The scroll of the texture coordinates. The vertex program read four values from the model's
+     * table of track values (32 floats, the value of track k at k + 1) and took them times factors:
+     * the first layer's u and v (times u_scale and v_scale) and the second layer's (times
+     * second_u_scale and second_v_scale). scroll_slot holds the place of each in the table: its
+     * quadword times 4 plus its lane, kPxyScrollNone for a quadword past the table. */
+    uint8_t scroll_slot[4] = {};
+    float second_u_scale = 0, second_v_scale = 0;
     std::vector<uint64_t> frames; /* the TEX0 value of each frame of a texture animation */
     uint32_t quadwords = 0;       /* size of the batch */
 };

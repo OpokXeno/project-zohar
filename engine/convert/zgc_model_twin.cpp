@@ -165,11 +165,19 @@ template <typename IO, typename T> void visit_material(IO &io, T &m, uint32_t ve
     io.u32(m.word2);
     io.f32(m.u_scale);
     io.f32(m.v_scale);
-    io.u32(m.reserved);
+    io.bytes(m.scroll_slots, 4);
+    if (version < kModelTwinVersionScroll)
+        return;
+    io.f32(m.second_u_scale);
+    io.f32(m.second_v_scale);
+    io.u32(m.reserved[0]);
+    io.u32(m.reserved[1]);
 }
 
 /* The size of an element of a section in a twin of a version. */
 size_t section_element(uint32_t version, uint32_t section) {
+    if (section == kSectionMaterials && version >= kModelTwinVersionScroll)
+        return kModelTwinMaterialSizeScroll;
     if (section == kSectionMaterials && version >= kModelTwinVersionExtended)
         return kModelTwinMaterialSizeExtended;
     return kSectionElement[section];
@@ -463,7 +471,8 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
     r.u32(twin.version);
     if (magic != kModelTwinMagic)
         return fail("not a model twin");
-    if (twin.version != kModelTwinVersion && twin.version != kModelTwinVersionExtended)
+    if (twin.version != kModelTwinVersion && twin.version != kModelTwinVersionExtended &&
+        twin.version != kModelTwinVersionScroll)
         return fail("model twin version " + std::to_string(twin.version) + " is not supported");
     r.bytes(twin.content_key, 16);
     r.u32(total);

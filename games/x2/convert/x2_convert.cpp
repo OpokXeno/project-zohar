@@ -2,7 +2,9 @@
 
 #include "engine/zgc_arx.h"
 #include "engine/zgc_texture_twin.h"
+#include "x2_effect_twin.h"
 #include "x2_model_twin.h"
+#include "x2_texture_windows.h"
 #include "x2_txy.h"
 #include "zohar/zfs.h"
 
@@ -438,6 +440,9 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             continue;
         }
         set.default_windows(windows, flags);
+        /* And the windows that the drawing code reads from this file (x2_texture_windows.h). */
+        texture_set_windows(path, windows);
+        flags.resize(windows.size(), zgc::kTextureImageFromTable);
         if (!zgc::build_texture_twin(set, windows.data(), flags.data(), windows.size(), twin, why)) {
             report.notes.push_back(path + ": " + why);
             continue;
@@ -509,14 +514,130 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                 report.error = "cannot write the twin of " + set_path;
         }
     }
+    /* The effect files (.esd, .esp): one twin each, with the pictures of the image and palette pairs
+     * the game draws (x2_effect_twin.h), named for the run time by the lookup key of the file's
+     * bytes. The pairs that a reference with the bit 0x100 names belong to the common package
+     * (default.esp, or cfdef.esp), so the scripts of every file are read first. */
+    {
+        struct EffectFile {
+            std::string path;
+            uint64_t index = 0;
+        };
+        std::vector<EffectFile> effect_files;
+        std::vector<x2::EffectPair> common_pairs;
+        for (uint64_t index = 0; index < entry_count; index++) {
+            ZpkEntryInfo info;
+            if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 ||
+                (!has_suffix(info.key, ".esd") && !has_suffix(info.key, ".esp")))
+                continue;
+            effect_files.push_back({info.key, index});
+        }
+        std::sort(effect_files.begin(), effect_files.end(),
+                  [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
+        for (size_t n = 0; n < effect_files.size() && result == Z_OK; n++) {
+            if (options.cancel && options.cancel->load()) {
+                report.error = "interrupted";
+                result = Z_ERROR_BUSY;
+                break;
+            }
+            ZpkEntryInfo info;
+            zpk_entry_info(main_pack, effect_files[n].index, &info);
+            source.resize(static_cast<size_t>(info.size));
+            result = zpk_read(main_pack, effect_files[n].index, 0, source.data(), source.size());
+            if (result != Z_OK) {
+                report.error = "cannot read " + effect_files[n].path;
+                break;
+            }
+            std::vector<x2::EffectPair> own, common;
+            effect_script_pairs(source.data(), source.size(), own, common);
+            common_pairs.insert(common_pairs.end(), common.begin(), common.end());
+        }
+        std::sort(common_pairs.begin(), common_pairs.end());
+        common_pairs.erase(std::unique(common_pairs.begin(), common_pairs.end()), common_pairs.end());
+        static const std::vector<x2::EffectPair> no_pairs;
+        for (size_t n = 0; n < effect_files.size() && result == Z_OK; n++) {
+            if (options.cancel && options.cancel->load()) {
+                report.error = "interrupted";
+                result = Z_ERROR_BUSY;
+                break;
+            }
+            const std::string &path = effect_files[n].path;
+            ZpkEntryInfo info;
+            zpk_entry_info(main_pack, effect_files[n].index, &info);
+            source.resize(static_cast<size_t>(info.size));
+            result = zpk_read(main_pack, effect_files[n].index, 0, source.data(), source.size());
+            if (result != Z_OK) {
+                report.error = "cannot read " + path;
+                break;
+            }
+            report.effect_files++;
+            if (!is_effect_file(source.data(), source.size())) {
+                report.notes.push_back(path + ": not an effect file");
+                continue;
+            }
+            /* The common package is the list 0 of the mapper, which starts apart from the others. */
+            std::string lower;
+            for (char ch : path)
+                lower += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            const bool common_package = ends_with(lower, "\\esp\\default.esp") || ends_with(lower, "\\esp\\cfdef.esp");
+            EffectTwinReport twin_report;
+            std::string why;
+            if (!build_effect_twin(source.data(), source.size(), common_package ? common_pairs : no_pairs,
+                                   common_package ? kEffectCommonAreaBlock : kEffectListAreaBlock, twin, twin_report,
+                                   why)) {
+                report.notes.push_back(path + ": " + why);
+                continue;
+            }
+            report.effect_images += twin_report.images;
+            report.effect_palettes += twin_report.palettes;
+            report.effect_images_from_scripts += twin_report.images_from_scripts;
+            report.effect_images_from_names += twin_report.images_from_names;
+            report.effect_images_guessed += twin_report.images_guessed;
+            report.effect_pairs_refused += twin_report.pairs_refused;
+            report.effect_unreachable += twin_report.unreachable;
+            for (const std::string &failure : twin_report.failed) {
+                report.effect_images_failed++;
+                report.notes.push_back(path + ": image " + failure);
+            }
+            if (twin.empty())
+                continue;
+            uint8_t key[16];
+            zgc::content_key(source.data(), source.size(), key);
+            std::string name = hash_text(key);
+            if (std::find(written.begin(), written.end(), name) == written.end()) {
+                result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+                written.push_back(name);
+                report.twins_written++;
+                report.effect_twins++;
+                report.effect_pictures += twin_report.pictures;
+                report.effect_bytes += twin.size();
+            }
+            /* By path, for the study tools, and by lookup key, for the run time. */
+            std::string lookup = kTwinPathPrefix + effect_lookup_name(effect_lookup_key(source.data(), source.size()));
+            if (result == Z_OK) {
+                result = zpk_writer_add(writer, (kTwinPathPrefix + path).c_str(), key, sizeof(key), 0, 0);
+                report.paths_written++;
+            }
+            if (result == Z_OK && std::find(written.begin(), written.end(), lookup) == written.end()) {
+                result = zpk_writer_add(writer, lookup.c_str(), key, sizeof(key), 0, 0);
+                written.push_back(lookup);
+                report.paths_written++;
+            }
+            if (result != Z_OK)
+                report.error = "cannot write the twin of " + path;
+        }
+    }
     /* The models: every model file, the second model a file can hold, and the models inside
-     * the container files (.bin), which the game reaches by address and not by path. A twin is
+     * the container files (.bin, and the effect files .esd and .esp), which the game reaches by
+     * address and not by path. A twin is
      * named by the content key of the model's bytes. */
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
         ZpkEntryInfo info;
         if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0)
             continue;
-        bool model_file = has_suffix(info.key, ".pxy"), container = has_suffix(info.key, ".bin");
+        bool model_file = has_suffix(info.key, ".pxy");
+        /* Containers: the .bin files, and the effect files, whose chunks hold models and texture files. */
+        bool container = has_suffix(info.key, ".bin") || has_suffix(info.key, ".esd") || has_suffix(info.key, ".esp");
         if (!model_file && !container)
             continue;
         if (options.cancel && options.cancel->load()) {

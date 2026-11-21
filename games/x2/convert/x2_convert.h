@@ -109,6 +109,11 @@ struct RenderPackReport {
     uint64_t texture_files = 0, texture_file_sets = 0, texture_file_images = 0; /* texture files of models */
     uint64_t models = 0, model_bytes = 0;                         /* model twins and their size */
     uint64_t embedded_models = 0, embedded_texture_files = 0;     /* found inside container files */
+    uint64_t effect_files = 0, effect_twins = 0;                  /* effect files, and the twins written for them */
+    uint64_t effect_images = 0, effect_palettes = 0;              /* image and palette chunks of the files */
+    uint64_t effect_pictures = 0, effect_bytes = 0;               /* pictures of the twins, and their size */
+    uint64_t effect_images_from_scripts = 0, effect_images_from_names = 0, effect_images_guessed = 0;
+    uint64_t effect_images_failed = 0, effect_pairs_refused = 0, effect_unreachable = 0;
     uint64_t paths_written = 0;
     uint64_t sources_missing = 0;
     std::vector<std::string> notes; /* files that got no twin, with the reason */

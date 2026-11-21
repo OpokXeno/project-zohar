@@ -55,6 +55,9 @@ bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &er
     out.word2 = m.word2;
     out.u_scale = m.u_scale;
     out.v_scale = m.v_scale;
+    std::memcpy(out.scroll_slots, m.scroll_slot, sizeof(out.scroll_slots));
+    out.second_u_scale = m.second_u_scale;
+    out.second_v_scale = m.second_v_scale;
     return true;
 }
 
@@ -62,7 +65,7 @@ bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &er
 
 bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin, std::string &error) {
     twin = ModelTwin();
-    twin.version = kModelTwinVersionExtended;
+    twin.version = kModelTwinVersionScroll;
     pxy_content_key(data, file.file_size, twin.content_key);
     twin.part_count = static_cast<uint32_t>(file.geometry.size());
     twin.joint_count = file.joint_count;

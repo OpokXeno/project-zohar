@@ -169,6 +169,17 @@ bool PxyFile::read_mesh(const uint8_t *data, size_t size, PxyMesh &mesh, const s
                 m.color[i] = as_float(tail[2][i]);
                 m.window[i] = as_float(tail[3][i]);
             }
+            /* The scroll: the quadword of each value in the words of the register rows that the
+             * rasteriser does not read, and the lane in the next row's (the program turned the
+             * quadword that many times). */
+            const uint32_t scroll_words[4][2][2] = {{{2, 3}, {3, 3}}, {{4, 3}, {5, 3}}, {{2, 2}, {4, 2}}, {{5, 2}, {6, 2}}};
+            for (int k = 0; k < 4; k++) {
+                uint32_t quadword = memory.words[scroll_words[k][0][0]][scroll_words[k][0][1]] & 0xffff;
+                uint32_t lane = memory.words[scroll_words[k][1][0]][scroll_words[k][1][1]] & 0xffff;
+                m.scroll_slot[k] = quadword < 8 ? static_cast<uint8_t>(quadword * 4 + (lane & 3)) : kPxyScrollNone;
+            }
+            m.second_u_scale = as_float(memory.words[7][2]);
+            m.second_v_scale = as_float(memory.words[8][2]);
             uint32_t frames = tail[4][0];
             if (second + 6 + frames > memory.top)
                 return fail(name + " has a frame list outside its material batch");

@@ -306,6 +306,21 @@ static int cmd_twins_x2(const char *main_pack_path, const char *output) {
                 static_cast<double>(report.model_bytes) / (1024.0 * 1024.0),
                 static_cast<unsigned long long>(report.embedded_models),
                 static_cast<unsigned long long>(report.embedded_texture_files));
+    std::printf("effect files: %llu, %llu twins with %llu pictures, %.1f MiB (%llu images, %llu palettes; pictures of "
+                "images by script pairs %llu, by names %llu, guessed %llu; %llu without a picture, %llu common pairs "
+                "refused, %llu out of reach)\n",
+                static_cast<unsigned long long>(report.effect_files),
+                static_cast<unsigned long long>(report.effect_twins),
+                static_cast<unsigned long long>(report.effect_pictures),
+                static_cast<double>(report.effect_bytes) / (1024.0 * 1024.0),
+                static_cast<unsigned long long>(report.effect_images),
+                static_cast<unsigned long long>(report.effect_palettes),
+                static_cast<unsigned long long>(report.effect_images_from_scripts),
+                static_cast<unsigned long long>(report.effect_images_from_names),
+                static_cast<unsigned long long>(report.effect_images_guessed),
+                static_cast<unsigned long long>(report.effect_images_failed),
+                static_cast<unsigned long long>(report.effect_pairs_refused),
+                static_cast<unsigned long long>(report.effect_unreachable));
     std::printf("texture files: %llu with %llu sets and %llu images\n",
                 static_cast<unsigned long long>(report.texture_files),
                 static_cast<unsigned long long>(report.texture_file_sets),

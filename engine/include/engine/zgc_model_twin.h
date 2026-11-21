@@ -5,7 +5,8 @@
  * Twin layout. All values little-endian, every section starts on a multiple of 4 bytes,
  * offsets count from the start of the twin. Version 2 is Episode I's. Version 3 has a longer
  * material record (0x140 bytes), whose added fields ModelTwinMaterial lists, and is otherwise
- * the same.
+ * the same. Version 4 has a material record of 0x150 bytes, with the scroll of the texture
+ * coordinates.
  *
  *   header, 0x108 bytes
  *     +0x00 u32     magic "ZMD1"
@@ -36,11 +37,13 @@ namespace zgc {
 const uint32_t kModelTwinMagic = 0x31444D5Au; /* "ZMD1" */
 const uint32_t kModelTwinVersion = 2;      /* Episode I */
 const uint32_t kModelTwinVersionExtended = 3; /* with the longer material record */
+const uint32_t kModelTwinVersionScroll = 4;   /* with the scroll in the material record */
 const size_t kModelTwinHeaderSize = 0x108;
 const size_t kModelTwinBlockSize = 0x148;
 const size_t kModelTwinRunSize = 12;
 const size_t kModelTwinMaterialSize = 0x100;
 const size_t kModelTwinMaterialSizeExtended = 0x140;
+const size_t kModelTwinMaterialSizeScroll = 0x150;
 const uint32_t kModelTwinSections = 16;
 const size_t kModelTwinBindingSize = 24;
 const uint32_t kModelTwinNone = 0xFFFFFFFFu;
@@ -132,8 +135,13 @@ struct ModelTwinMaterial {
     uint32_t frame_count = 0;     /* +0x124 that follow each other and state one frame's window each */
     float value1 = 0;             /* +0x128 */
     uint32_t word1 = 0, word2 = 0; /* +0x12C the two words beside the kind */
-    float u_scale = 0, v_scale = 0; /* +0x134 */
-    uint32_t reserved = 0;        /* +0x13C */
+    float u_scale = 0, v_scale = 0; /* +0x134 the factors of the first layer's scroll */
+    /* Version 4 only. +0x13C the places of the four scroll values in the model's table of track
+     * values (32 floats): the first layer's u and v, the second layer's u and v, each the
+     * table's quadword times 4 plus the lane, 0xFF for none. */
+    uint8_t scroll_slots[4] = {};
+    float second_u_scale = 0, second_v_scale = 0; /* +0x140 the factors of the second layer's scroll */
+    uint32_t reserved[2] = {};                    /* +0x148 */
 };
 
 struct ModelTwinRun {
