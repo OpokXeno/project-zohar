@@ -4,6 +4,7 @@
  * models, the image indices in the model twins, a window that its set does not cover, an
  * embedded set and a set without a model. Then an effect file whose script pairs a model chunk
  * with a set chunk of another name, and a normal whose words the host cannot read. */
+#include "conversion.h"
 #include "x1_convert.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
@@ -639,7 +640,7 @@ static void test_sets_and_models(const std::filesystem::path &dir) {
     ZTEST_CHECK_EQ(r.paths_written, 6 + 5);
     options.progress = nullptr;
     std::string verify_error;
-    ZTEST_CHECK_EQ(x1::verify_pack(r.pack_path, options, verify_error), Z_OK);
+    ZTEST_CHECK_EQ(verify_pack(r.pack_path, ConvertControl{}, verify_error), Z_OK);
 
     int error = 0;
     ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
@@ -789,7 +790,7 @@ static void test_sets_and_models(const std::filesystem::path &dir) {
         ZTEST_CHECK_EQ(d.notes.size(), 2);
         ZTEST_CHECK_EQ(d.texture_set_twins, 0);
         ZTEST_CHECK_EQ(d.model_twins, 1);
-        ZTEST_CHECK_EQ(x1::verify_pack(d.pack_path, options, verify_error), Z_OK);
+        ZTEST_CHECK_EQ(verify_pack(d.pack_path, ConvertControl{}, verify_error), Z_OK);
     }
 }
 
@@ -878,7 +879,7 @@ static void test_stage_files(const std::filesystem::path &dir) {
     ZTEST_CHECK(r.uncovered.empty());
     ZTEST_CHECK_EQ(r.notes.size(), 2); /* the model and the set of the damaged stage */
     std::string verify_error;
-    ZTEST_CHECK_EQ(x1::verify_pack(r.pack_path, options, verify_error), Z_OK);
+    ZTEST_CHECK_EQ(verify_pack(r.pack_path, ConvertControl{}, verify_error), Z_OK);
 
     int error = 0;
     ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
@@ -1026,7 +1027,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(render.pack_path == (dir / "out" / "render.zpk").string());
     options.progress = nullptr;
     std::string verify_error;
-    ZTEST_CHECK_EQ(x1::verify_pack(render.pack_path, options, verify_error), Z_OK);
+    ZTEST_CHECK_EQ(verify_pack(render.pack_path, ConvertControl{}, verify_error), Z_OK);
 
     /* A build stopped from its progress (the launcher's Stop) leaves no file that opens, and the
      * next build starts again and finishes. */
@@ -1035,7 +1036,7 @@ int main(int argc, char **argv) {
         x1::ConvertOptions stop_options = options;
         stop_options.output_dir = (dir / "stopped").string();
         std::atomic<bool> cancel{false};
-        stop_options.cancel = &cancel;
+        stop_options.stop_requested = [&cancel]() { return cancel.load(); };
         stop_options.progress = [&](const x1::ConvertProgress &) { cancel.store(true); };
         x1::RenderPackReport stopped;
         ZTEST_CHECK_EQ(x1::build_render_pack(report.pack_path, stop_options, stopped), Z_ERROR_BUSY);
@@ -1046,7 +1047,7 @@ int main(int argc, char **argv) {
         x1::RenderPackReport again;
         ZTEST_CHECK_EQ(x1::build_render_pack(report.pack_path, stop_options, again), Z_OK);
         ZTEST_CHECK_EQ(again.twins_written, 2);
-        ZTEST_CHECK_EQ(x1::verify_pack(again.pack_path, stop_options, verify_error), Z_OK);
+        ZTEST_CHECK_EQ(verify_pack(again.pack_path, ConvertControl{}, verify_error), Z_OK);
     }
 
     ZpkPack *pack = zpk_open(render.pack_path.c_str(), &error);
@@ -1122,7 +1123,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(x1::build_render_pack(path, options, r), Z_OK);
         ZTEST_CHECK_EQ(r.twins_written, 0);
         ZTEST_CHECK_EQ(r.notes.size(), 2);
-        ZTEST_CHECK_EQ(x1::verify_pack(r.pack_path, options, verify_error), Z_OK);
+        ZTEST_CHECK_EQ(verify_pack(r.pack_path, ConvertControl{}, verify_error), Z_OK);
         /* A render pack is not a source of twins. */
         x1::RenderPackReport r2;
         ZTEST_CHECK_EQ(x1::build_render_pack(render.pack_path, options, r2), Z_ERROR_FORMAT);

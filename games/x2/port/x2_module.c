@@ -97,6 +97,9 @@ static void stats_text(char *buffer, int size) {
              in_game ? (unsigned int)x2_gameWork.control : 0u);
 }
 
+/* The game's converter (games/x2/convert): the program converts the discs through it. */
+extern const ZGameConverter x2_game_converter;
+
 static const ZGameDiscSpec discs[] = {
     {"disc 1", "SLUS_208.92", "SLUS-20892", 59940, "disc1.zpk"},
     {"disc 2", "SLUS_211.33", "SLUS-21133", 59940, "disc2.zpk"},
@@ -201,4 +204,5 @@ const ZGameModule x2_game_module = {
     x2_debug_where_text,
     x2_debug_state_text,
     2,
+    &x2_game_converter,
 };

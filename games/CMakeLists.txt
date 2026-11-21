@@ -1,4 +1,4 @@
-# Game modules. Each game has a converter part (used by zconv) and its game code.
+# Game modules. Each game has a converter part (used by the program and zconv) and its game code.
 add_library(zohar_x1_convert STATIC x1/convert/x1_convert.cpp
     x1/convert/x1_texture_twin.cpp
     x1/convert/x1_lex.cpp x1/convert/x1_model_twin.cpp)
@@ -81,6 +81,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_main)
     target_include_directories(zohar_x1_port PUBLIC x1/include)
     target_link_libraries(zohar_x1_port PRIVATE zohar_x1_flags)
+    # The module's descriptor names the game's converter.
+    target_link_libraries(zohar_x1_port PUBLIC zohar_x1_convert)
 
     zohar_x1_unit(main main 0)
     zohar_x1_unit(ov01 ov01 1)
@@ -158,6 +160,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     x2/port/x2_step_audit.c)
     target_include_directories(zohar_x2_port PUBLIC x2/include)
     target_link_libraries(zohar_x2_port PRIVATE zohar_x2_flags)
+    # The module's descriptor names the game's converter.
+    target_link_libraries(zohar_x2_port PUBLIC zohar_x2_convert)
 
     zohar_x2_unit(main 0)
     zohar_x2_unit(ov01 1)

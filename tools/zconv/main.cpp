@@ -1,4 +1,5 @@
 /* zconv: the command-line converter. */
+#include "conversion.h"
 #include "x1_archive.h"
 #include "x1_convert.h"
 #include "x2_convert.h"
@@ -103,14 +104,20 @@ static int cmd_hash(const char *path, const char *file) {
     return result == Z_OK ? 0 : 1;
 }
 
-/* The game a disc belongs to, by the name of its boot program: "x1", "x2" or null. */
+/* The games whose discs the tool converts, by their converters (zgame.h). */
+static const std::vector<const ZGameConverter *> &games() {
+    static const std::vector<const ZGameConverter *> list = {&x1_game_converter, &x2_game_converter};
+    return list;
+}
+static const char *const kGameIds[] = {"x1", "x2"};
+
+/* The game a disc belongs to: "x1", "x2" or null. */
 static const char *disc_game(ZdDisc *disc) {
-    ZdDiscInfo info;
-    zd_info(disc, &info);
-    if (!std::strcmp(info.boot_file, "SLUS_204.69"))
-        return "x1";
-    if (!std::strcmp(info.boot_file, "SLUS_208.92") || !std::strcmp(info.boot_file, "SLUS_211.33"))
-        return "x2";
+    for (size_t i = 0; i < games().size(); i++) {
+        ZGameDiscIdentity identity;
+        if (games()[i]->identify(disc, &identity) == Z_OK && identity.disc >= 0)
+            return kGameIds[i];
+    }
     return nullptr;
 }
 
@@ -162,7 +169,7 @@ static void print_identity(const x1::DiscIdentity &id) {
         std::printf("data set:         unknown\n%s", id.difference.c_str());
 }
 
-static void print_progress(const x1::ConvertProgress &p) {
+static void print_progress(const ZGameConvertProgress &p) {
     static uint64_t last_percent = 101;
     uint64_t percent = p.bytes_total ? p.bytes_done * 100 / p.bytes_total : 0;
     if (percent != last_percent) {
@@ -179,7 +186,13 @@ static int cmd_identify(const char *path) {
     if (!disc)
         return 1;
     const char *game = disc_game(disc);
-    if (game && !std::strcmp(game, "x2")) {
+    if (!game) {
+        std::fprintf(stderr, "zconv: this is not a disc of a game the converter knows\n");
+        zd_close(disc);
+        return 1;
+    }
+    std::printf("game:             %s\n", game);
+    if (!std::strcmp(game, "x2")) {
         x2::DiscIdentity id;
         int result = x2::identify(disc, id);
         if (result == Z_OK) {
@@ -203,12 +216,11 @@ static int cmd_identify(const char *path) {
     if (result == Z_OK)
         print_identity(id);
     else
-        std::fprintf(stderr, "zconv: this is not a disc of a game the converter knows\n");
+        std::fprintf(stderr, "zconv: the disc could not be identified\n");
     zd_close(disc);
     return result == Z_OK && id.known ? 0 : 1;
 }
 
-/* Builds the render pack from a main pack and verifies it. */
 /* Reads every model file of a main pack of Episode II and prints what the reader found. */
 static int cmd_pxycensus(const char *pack_path, const char *only) {
     int error = 0;
@@ -332,7 +344,9 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
     x1::ConvertOptions options;
     options.output_dir = output;
     options.threads = threads;
-    options.progress = print_progress;
+    options.progress = [](const x1::ConvertProgress &p) {
+        print_progress({p.stage, p.current, p.files_done, p.files_total, p.bytes_done, p.bytes_total});
+    };
     x1::RenderPackReport report;
     int result = x1::build_render_pack(main_pack_path, options, report);
     for (const std::string &note : report.notes)
@@ -385,7 +399,9 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
         for (const std::string &path : report.unpaired)
             std::printf("  no set: %s\n", path.c_str());
     std::string error;
-    result = x1::verify_pack(report.pack_path, options, error);
+    ConvertControl control;
+    control.progress = print_progress;
+    result = verify_pack(report.pack_path, control, error);
     if (result != Z_OK) {
         std::fprintf(stderr, "zconv: verification failed: %s\n", error.c_str());
         return 1;
@@ -403,86 +419,49 @@ static int cmd_convert(const char *path, const char *output, bool allow_unknown)
                      made ? made.message().c_str() : " (a file of that name exists)");
         return 1;
     }
-    ZdDisc *disc = open_disc(path);
-    if (!disc)
-        return 1;
-    const char *game = disc_game(disc);
-    if (game && !std::strcmp(game, "x2")) {
-        /* One disc of the two: the common pack unless it is there already, and the disc's own pack. */
-        x2::ConvertOptions options;
-        options.output_dir = output;
-        options.progress = [](const x2::ConvertProgress &p) {
-            print_progress({p.stage, p.current, p.files_done, p.files_total, p.bytes_done, p.bytes_total});
-        };
-        options.allow_unknown_disc = allow_unknown;
-        x2::ConvertReport report;
-        int result = x2::convert_disc(disc, options, report);
-        zd_close(disc);
-        if (result != Z_OK) {
-            std::fprintf(stderr, "\nzconv: %s\n", report.error.c_str());
-            return 1;
-        }
-        std::printf("written: %llu files (%llu kept from an earlier run), %llu expanded%s\n",
-                    static_cast<unsigned long long>(report.files_written),
-                    static_cast<unsigned long long>(report.files_resumed),
-                    static_cast<unsigned long long>(report.files_expanded),
-                    report.common_kept ? ", the common pack was there already" : "");
-        x1::ConvertOptions verify;
-        verify.progress = print_progress;
-        for (const std::string &pack : {report.common_pack_path, report.story_pack_path}) {
-            if (pack == report.common_pack_path && report.common_kept)
-                continue;
-            std::string error;
-            if (x1::verify_pack(pack, verify, error) != Z_OK) {
-                std::fprintf(stderr, "\nzconv: verification failed: %s\n", error.c_str());
-                return 1;
-            }
-            std::printf("verified: %s\n", pack.c_str());
-        }
-        /* The twins come from the common pack. */
-        x2::RenderPackReport render;
-        if (x2::build_render_pack(report.common_pack_path, options, render) != Z_OK) {
-            std::fprintf(stderr, "zconv: %s\n", render.error.c_str());
-            return 1;
-        }
-        for (const std::string &note : render.notes)
-            std::fprintf(stderr, "zconv: no twin: %s\n", note.c_str());
-        std::printf("twins: %llu written, %llu paths, %llu files not in the pack\n",
-                    static_cast<unsigned long long>(render.twins_written),
-                    static_cast<unsigned long long>(render.paths_written),
-                    static_cast<unsigned long long>(render.sources_missing));
-        return 0;
-    }
-    x1::ConvertOptions options;
-    options.output_dir = output;
-    options.progress = print_progress;
-    options.allow_unknown_disc = allow_unknown;
-    x1::ConvertReport report;
-    int result = x1::convert_main_pack(disc, options, report);
-    zd_close(disc);
-    if (result != Z_OK) {
-        std::fprintf(stderr, "\nzconv: %s\n", report.error.c_str());
+    /* The steps of the launcher's conversion (app/conversion.h): the disc's packs, a check of
+     * each pack written, and the render pack when the one in the folder is not current. */
+    DiscMatch match;
+    match_disc(path, games(), match);
+    if (!match.disc) {
+        std::fprintf(stderr, "zconv: cannot open '%s' (%s)\n", path,
+                     match.open_error == Z_ERROR_NOT_FOUND ? "not found" : "not a disc image this tool reads");
         return 1;
     }
-    std::printf("written: %llu files (%llu kept from an earlier run), %llu expanded\n",
-                static_cast<unsigned long long>(report.files_written),
-                static_cast<unsigned long long>(report.files_resumed),
-                static_cast<unsigned long long>(report.files_expanded));
-    std::string error;
-    result = x1::verify_pack(report.pack_path, options, error);
-    if (result != Z_OK) {
-        std::fprintf(stderr, "\nzconv: verification failed: %s\n", error.c_str());
+    if (match.game < 0) {
+        std::fprintf(stderr, "zconv: '%s' is not a disc of a game the converter knows\n", path);
         return 1;
     }
-    std::printf("verified: %s\n", report.pack_path.c_str());
-    return cmd_twins(report.pack_path.c_str(), output, false);
+    std::printf("game %s, disc %d, data set %s%s\n", kGameIds[match.game], match.identity.disc + 1,
+                match.identity.data_set, match.identity.known ? "" : " (unknown)");
+    ConvertControl control;
+    control.progress = print_progress;
+    control.allow_unknown_disc = allow_unknown;
+    ConvertResult result = convert_game_disc(match, games()[static_cast<size_t>(match.game)], output, control);
+    switch (result.outcome) {
+    case ConvertOutcome::Ready: break;
+    case ConvertOutcome::UnknownDataSet:
+        std::fprintf(stderr, "zconv: unknown disc (--unknown-disc converts it anyway):\n%s\n", result.detail.c_str());
+        return 1;
+    case ConvertOutcome::NotVerified:
+        std::fprintf(stderr, "\nzconv: verification failed: %s\n", result.detail.c_str());
+        return 1;
+    default: std::fprintf(stderr, "\nzconv: %s\n", result.detail.c_str()); return 1;
+    }
+    std::printf("written: %llu files (%llu kept from an earlier run)\n",
+                static_cast<unsigned long long>(result.files_written),
+                static_cast<unsigned long long>(result.files_resumed));
+    for (const std::string &pack : result.packs)
+        std::printf("verified: %s\n", pack.c_str());
+    std::printf(result.render_built ? "render pack built\n" : "the render pack was current\n");
+    return 0;
 }
 
 static int cmd_verify(const char *pack_path) {
-    x1::ConvertOptions options;
-    options.progress = print_progress;
+    ConvertControl control;
+    control.progress = print_progress;
     std::string error;
-    int result = x1::verify_pack(pack_path, options, error);
+    int result = verify_pack(pack_path, control, error);
     if (result != Z_OK) {
         std::fprintf(stderr, "\nzconv: verification failed: %s\n", error.c_str());
         return 1;
@@ -972,8 +951,10 @@ static int usage() {
                  "  zconv info <disc>            identify a disc image or folder\n"
                  "  zconv ls <disc> [directory]  list a directory of the disc\n"
                  "  zconv list <disc> [--totals] list the files of the three archive groups\n"
-                 "  zconv identify <disc>        say which data set a disc is\n"
-                 "  zconv convert <disc> <folder> [--unknown-disc]  write and verify the main pack\n"
+                 "  zconv identify <disc>        say which game, disc and data set a disc is\n"
+                 "  zconv convert <disc> <folder> [--unknown-disc]\n"
+                 "                               write and verify the packs of the disc, then the render\n"
+                 "                               pack when the one in the folder is not current\n"
                  "  zconv verify <pack>          re-read every entry of a pack\n"
                  "  zconv hash <disc> <file>     print the content hash of a file of the disc\n"
                  "  zconv xtxinfo <pack> <key>   print the upload rectangles of a texture set\n"

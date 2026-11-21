@@ -88,6 +88,9 @@ static void stats_text(char *buffer, int size) {
              (int)x1_GameLoopState.current_event_id, tasks);
 }
 
+/* The game's converter (games/x1/convert): the program converts the discs through it. */
+extern const ZGameConverter x1_game_converter;
+
 static const ZGameDiscSpec discs[] = {
     {"disc 1", "SLUS_204.69", "SLUS-20469", 59940},
 };
@@ -213,4 +216,5 @@ const ZGameModule x1_game_module = {
     x1_debug_where_text,
     x1_debug_state_text,
     2,
+    &x1_game_converter,
 };

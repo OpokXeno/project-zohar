@@ -4,7 +4,6 @@
 
 #include "zohar/zd.h"
 
-#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -37,7 +36,7 @@ struct ConvertOptions {
     std::string output_dir;
     int compression_level = 3;
     std::function<void(const ConvertProgress &)> progress; /* may be empty */
-    const std::atomic<bool> *cancel = nullptr;             /* checked between files */
+    std::function<bool()> stop_requested;                  /* may be empty: asked between files */
     uint64_t stop_after_files = 0;                         /* for tests: stop as if interrupted */
     bool allow_unknown_disc = false;
     unsigned threads = 0; /* decoding threads of the render pack builder, 0 for one per processor */
@@ -57,8 +56,6 @@ int identify(ZdDisc *disc, DiscIdentity &out);
 /* Writes main.zpk into the output folder. Returns Z_ERROR_BUSY when cancelled or stopped:
  * the next call continues where this one stopped. */
 int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport &report);
-/* Re-reads every entry of a pack and checks its content hash and the manifest's entry count. */
-int verify_pack(const std::string &pack_path, const ConvertOptions &options, std::string &error);
 
 /* ---- The render pack ----
  *
@@ -267,6 +264,9 @@ struct RenderPackReport {
     std::string error;
 };
 
+/* The identity of the render pack built from a main pack of this identity by this converter: a
+ * render pack whose identity differs was built from other data or by other formats. */
+void render_pack_identity(const uint8_t main_identity[16], uint8_t out[16]);
 /* The lowercase hexadecimal name of a twin. */
 std::string twin_entry_name(const uint8_t key[16]);
 /* Writes render.zpk into the output folder from the entries of a main pack ("rebuild twins").
@@ -274,5 +274,10 @@ std::string twin_entry_name(const uint8_t key[16]);
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
 
 } // namespace x1
+
+/* The game's converter for the program (zgame.h): identification, conversion and the render pack
+ * through the functions above. */
+struct ZGameConverter;
+extern "C" const ZGameConverter x1_game_converter;
 
 #endif

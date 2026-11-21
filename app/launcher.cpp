@@ -1,6 +1,7 @@
 /* The launcher: lists the games of the program, converts a disc into a game's data and
  * starts a session in a new process. */
 #include "app.h"
+#include "conversion.h"
 #include "debug_wiring.h"
 #include "problem_report.h"
 #include "display.h"
@@ -11,7 +12,6 @@
 #include "settings_view.h"
 #include "ui_strings.h"
 
-#include "x1_convert.h"
 #include "x1_save_card.h"
 #include "zohar/zcfg.h"
 #include "zohar/zd.h"
@@ -41,14 +41,27 @@
 
 namespace {
 
+/* A conversion on its own thread: a disc into a game's data, or the render pack alone. One runs
+ * at a time. */
 struct Conversion {
     std::thread thread;
     std::atomic<bool> running{false}, cancel{false};
     std::atomic<uint64_t> bytes_done{0}, bytes_total{0};
     std::mutex mutex;
-    std::string stage, message; /* message: the outcome of the last run, a key of the strings */
-    std::string detail;         /* the converter's own words for a failure, shown after it */
+    std::string stage;
+    const ZGameModule *game = nullptr; /* the game whose data it makes, null until the disc says it */
+    int disc = -1;                     /* the disc being converted, -1 while not known */
+    /* The outcome of the last run: a key of the strings, its arguments and the converter's own
+     * words for a failure, shown after it. */
+    std::string message;
+    std::vector<std::string> message_args;
+    std::string detail;
     bool succeeded = false;
+};
+
+/* The disc field of a game's section. */
+struct DiscField {
+    char path[1024] = "";
 };
 
 /* The saves screen: the port's save slots of the first game, import of the original's saves
@@ -86,8 +99,12 @@ struct Launcher {
     ZrContext *render = nullptr;
     ZdbgOverlay *overlay = nullptr;
     AppArgs args;
-    char disc_path[1024] = "";
+    std::vector<DiscField> disc_fields; /* one per game, in the order of app_games() */
     Conversion conversion;
+    /* What of each game's data is there, read again after a conversion and every few seconds. */
+    std::vector<GameDataState> data;
+    uint64_t data_read_ns = 0;
+    bool data_stale = false; /* a conversion ran since the data were read */
     bool play_requested = false;
     const ZGameModule *play_game = nullptr;
     bool quit = false;
@@ -103,106 +120,140 @@ struct Launcher {
     bool automatic = false, automatic_started = false;
 };
 
-/* The main pack opens: the files of the disc are converted. */
-bool data_ready(const ZGameModule *game, uint64_t *entries) {
-    int error = 0;
-    ZpkPack *pack = zpk_open(app_pack_path(game).c_str(), &error);
-    if (!pack)
-        return false;
-    if (entries)
-        *entries = zpk_entry_count(pack);
-    zpk_close(pack);
-    return true;
-}
-
-std::string render_pack_path(const ZGameModule *game) {
+/* The game's data folder, where its packs are. */
+std::string game_folder(const ZGameModule *game) {
     std::string path = app_pack_path(game);
-    return path.substr(0, path.find_last_of("/\\") + 1) + "render.zpk";
+    size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? std::string(".") : path.substr(0, slash);
 }
 
-/* The render pack beside the main pack opens as one. The builder writes the pack's header
- * last and deletes the file when it is stopped, so a build that did not finish never opens. */
-bool render_ready(const ZGameModule *game) {
-    int error = 0;
-    ZpkPack *pack = zpk_open(render_pack_path(game).c_str(), &error);
-    if (!pack)
-        return false;
-    bool ok = zpk_kind(pack) == ZPK_KIND_RENDER;
-    zpk_close(pack);
-    return ok;
+std::vector<const ZGameConverter *> game_converters() {
+    std::vector<const ZGameConverter *> converters;
+    for (const ZGameModule *game : app_games())
+        converters.push_back(game->converter);
+    return converters;
 }
 
-/* Converts the disc into the main pack, checks it and builds the render pack from it. With
- * an empty disc path only the render pack is built, from the main pack that is there. The
- * render pack builder cannot continue an interrupted build: a stopped build leaves no file
- * and the next one starts from the beginning. */
+/* "Disc 2": discs are named by their number in the interface. */
+std::string disc_name(int disc) {
+    return ui_format("launcher.disc_number", {std::to_string(disc + 1)});
+}
+
+/* The text of a key with {1}, {2} and on replaced by the arguments. */
+std::string message_text(const std::string &key, const std::vector<std::string> &args) {
+    std::string text = ui_text(key.c_str());
+    for (size_t i = 0; i < args.size(); i++) {
+        std::string mark = "{" + std::to_string(i + 1) + "}";
+        for (size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + args[i].size()))
+            text.replace(at, mark.size(), args[i]);
+    }
+    return text;
+}
+
+/* Reads again what of each game's data is there: after a conversion, at the start and every few
+ * seconds, for packs that were put in place by hand. */
+void read_data_state(Launcher *l, bool now) {
+    const uint64_t t = zp_time_ns();
+    if (l->data_stale && !l->conversion.running.load()) {
+        l->data_stale = false;
+        now = true;
+    }
+    if (!now && l->data_read_ns != 0 && t - l->data_read_ns < 3000000000ull)
+        return;
+    l->data_read_ns = t;
+    l->data.clear();
+    for (const ZGameModule *game : app_games())
+        l->data.push_back(game_data_state(game, game_folder(game)));
+}
+
+/* Converts a disc into the data of its game, or with an empty disc path builds the render pack
+ * of the game alone. game is the game whose section asked for it, or null for the game the disc
+ * belongs to (--launcher-open convert=DISC). The steps are those of app/conversion.h: the disc's
+ * packs, a check of each pack written, the render pack when the one there is not current. A
+ * stopped conversion continues where it stopped, a stopped build of the render pack starts again
+ * from the beginning. */
 void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path) {
     Conversion &c = l->conversion;
-    std::string folder = app_pack_path(game);
-    folder = folder.substr(0, folder.find_last_of("/\\"));
-    std::error_code ec;
-    std::filesystem::create_directories(folder, ec);
-    std::string outcome, detail;
-    bool ok = false;
-    int error = 0;
-    x1::ConvertOptions options;
-    options.output_dir = folder;
-    options.cancel = &c.cancel;
-    options.progress = [&](const x1::ConvertProgress &p) {
+    ConvertControl control;
+    control.stop_requested = [&c]() { return c.cancel.load(); };
+    control.progress = [&c](const ZGameConvertProgress &p) {
         c.bytes_done.store(p.bytes_done);
         c.bytes_total.store(p.bytes_total);
         std::lock_guard<std::mutex> lock(c.mutex);
         c.stage = p.stage;
     };
-    auto render_phase = [&](const std::string &main_pack) {
-        x1::RenderPackReport render_report;
-        int result = x1::build_render_pack(main_pack, options, render_report);
-        if (result == Z_OK) {
+    std::string outcome, detail;
+    std::vector<std::string> args;
+    bool ok = false;
+    auto finish = [&](const ConvertResult &result, int disc) {
+        switch (result.outcome) {
+        case ConvertOutcome::Ready:
             ok = true;
-            outcome = "launcher.convert.ready";
-        } else if (result == Z_ERROR_BUSY) {
-            outcome = "launcher.convert.render_stopped";
-        } else {
-            outcome = "launcher.convert.render_failed";
-            detail = render_report.error;
-        }
-    };
-    ZdDisc *disc = disc_path.empty() ? nullptr : zd_open(disc_path.c_str(), &error);
-    if (disc_path.empty()) {
-        render_phase(app_pack_path(game));
-    } else if (!disc) {
-        outcome = "launcher.convert.not_a_disc";
-    } else {
-        x1::ConvertReport report;
-        int result = x1::convert_main_pack(disc, options, report);
-        zd_close(disc);
-        if (result == Z_OK) {
-            std::string verify_error;
-            result = x1::verify_pack(report.pack_path, options, verify_error);
-            if (result == Z_OK) {
-                render_phase(report.pack_path);
+            /* A game of several discs names the disc, the list beside it says which are missing. */
+            if (disc >= 0 && game->disc_count > 1) {
+                outcome = "launcher.convert.disc_ready";
+                args = {disc_name(disc)};
             } else {
-                outcome = "launcher.convert.not_verified";
-                detail = verify_error;
+                outcome = "launcher.convert.ready";
             }
-        } else if (result == Z_ERROR_BUSY) {
-            outcome = "launcher.convert.stopped";
+            break;
+        case ConvertOutcome::UnknownDataSet:
+            outcome = "launcher.convert.unknown_data_set";
+            args = {disc_name(disc), game->discs[disc].data_set_id};
+            break;
+        case ConvertOutcome::Stopped: outcome = "launcher.convert.stopped"; break;
+        case ConvertOutcome::Failed: outcome = "launcher.convert.failed"; break;
+        case ConvertOutcome::NotVerified: outcome = "launcher.convert.not_verified"; break;
+        case ConvertOutcome::RenderStopped: outcome = "launcher.convert.render_stopped"; break;
+        case ConvertOutcome::RenderFailed: outcome = "launcher.convert.render_failed"; break;
+        }
+        if (!ok)
+            detail = result.detail;
+    };
+    if (disc_path.empty()) {
+        std::string folder = game_folder(game);
+        finish(build_game_render_pack(game->converter, folder, control), -1);
+    } else {
+        DiscMatch match;
+        match_disc(disc_path, game_converters(), match);
+        const ZGameModule *owner = match.game >= 0 ? app_games()[static_cast<size_t>(match.game)] : nullptr;
+        if (!game)
+            game = owner ? owner : app_games().front();
+        {
+            std::lock_guard<std::mutex> lock(c.mutex);
+            c.game = game;
+        }
+        if (!match.disc) {
+            outcome = "launcher.convert.not_a_disc";
+        } else if (!owner) {
+            outcome = "launcher.convert.no_game";
+        } else if (owner != game) {
+            /* A disc of another game is not converted from this game's section. */
+            outcome = "launcher.convert.other_game";
+            args = {disc_name(match.identity.disc), owner->label, match.identity.data_set};
         } else {
-            outcome = "launcher.convert.failed";
-            detail = report.error;
+            {
+                std::lock_guard<std::mutex> lock(c.mutex);
+                c.disc = match.identity.disc;
+            }
+            std::string folder = game_folder(game);
+            std::error_code ec;
+            std::filesystem::create_directories(folder, ec);
+            finish(convert_game_disc(match, game->converter, folder, control), match.identity.disc);
         }
     }
     std::lock_guard<std::mutex> lock(c.mutex);
     c.message = outcome;
+    c.message_args = args;
     c.detail = detail;
     c.succeeded = ok;
     c.running.store(false);
 }
 
 void file_chosen(void *user, const char *path) {
-    Launcher *l = static_cast<Launcher *>(user);
+    DiscField *field = static_cast<DiscField *>(user);
     if (path)
-        std::snprintf(l->disc_path, sizeof(l->disc_path), "%s", path);
+        std::snprintf(field->path, sizeof(field->path), "%s", path);
 }
 
 void saves_refresh(SavesScreen &screen) {
@@ -474,67 +525,135 @@ void start_conversion(Launcher *l, const ZGameModule *game, std::string disc) {
     {
         std::lock_guard<std::mutex> lock(c.mutex);
         c.stage.clear();
+        c.game = game;
+        c.disc = -1;
         c.message.clear();
+        c.message_args.clear();
         c.detail.clear();
     }
     c.running.store(true);
+    l->data_stale = true;
     c.thread = std::thread([l, game, disc = std::move(disc)]() mutable {
         zp_thread_set_name("convert");
         convert_thread(l, game, std::move(disc));
     });
 }
 
-/* The disc's path with its file dialog and the button that converts it. */
-void draw_disc_row(Launcher *l, const ZGameModule *game, bool ready) {
+/* The disc's path with its file dialog and the button that converts it. For a game of several
+ * discs the one field takes any of them: the disc says which one it is. */
+void draw_disc_row(Launcher *l, const ZGameModule *game, DiscField &field, bool ready) {
     const ImGuiStyle &style = ImGui::GetStyle();
     const char *convert = ready ? "launcher.convert_again" : "launcher.convert";
     float buttons = ImGui::CalcTextSize(ui_text("launcher.browse")).x + ImGui::CalcTextSize(ui_text(convert)).x +
                     style.FramePadding.x * 4.0f + style.ItemSpacing.x * 2.0f;
     ImGui::SetNextItemWidth(-buttons);
-    ImGui::InputTextWithHint("##disc", ui_text("launcher.disc_hint"), l->disc_path, sizeof(l->disc_path));
+    ImGui::InputTextWithHint("##disc", ui_text(game->disc_count > 1 ? "launcher.discs_hint" : "launcher.disc_hint"),
+                             field.path, sizeof(field.path));
+    if (game->disc_count > 1)
+        ImGui::SetItemTooltip("%s", ui_text("launcher.discs_help"));
     ImGui::SameLine();
+    ImGui::BeginDisabled(l->conversion.running.load());
     if (ImGui::Button(ui_label("launcher.browse", "browse").c_str()))
-        zp_open_file_dialog(l->window, ui_text("launcher.disc_dialog"), file_chosen, l);
+        zp_open_file_dialog(l->window, ui_text("launcher.disc_dialog"), file_chosen, &field);
     ImGui::SameLine();
-    ImGui::BeginDisabled(l->disc_path[0] == '\0');
+    ImGui::BeginDisabled(field.path[0] == '\0');
     if (ImGui::Button(ui_label(convert, "convert").c_str()))
-        start_conversion(l, game, l->disc_path);
+        start_conversion(l, game, field.path);
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
 }
 
+/* The discs of a game of several discs, each with its data set and whether it is converted. */
+void draw_disc_list(const ZGameModule *game, const GameDataState &state) {
+    if (!ImGui::BeginTable("discs", 3, ImGuiTableFlags_SizingFixedFit))
+        return;
+    /* The widths from the texts, so that the table is whole on the first frame it is drawn. */
+    float widths[3] = {0.0f, 0.0f, 0.0f};
+    for (int disc = 0; disc < game->disc_count; disc++) {
+        widths[0] = std::max(widths[0], ImGui::CalcTextSize(disc_name(disc).c_str()).x);
+        widths[1] = std::max(widths[1], ImGui::CalcTextSize(game->discs[disc].data_set_id).x);
+    }
+    widths[2] = std::max(ImGui::CalcTextSize(ui_text("launcher.disc_converted")).x,
+                         ImGui::CalcTextSize(ui_text("launcher.disc_missing")).x);
+    for (float width : widths)
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, width);
+    for (int disc = 0; disc < game->disc_count; disc++) {
+        bool present = disc < static_cast<int>(state.discs.size()) && state.discs[static_cast<size_t>(disc)];
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(disc_name(disc).c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextDisabled("%s", game->discs[disc].data_set_id);
+        ImGui::TableNextColumn();
+        if (present)
+            ImGui::TextColored(ImVec4(0.45f, 0.80f, 0.50f, 1.0f), "%s", ui_text("launcher.disc_converted"));
+        else
+            ImGui::TextColored(ImVec4(0.90f, 0.70f, 0.35f, 1.0f), "%s", ui_text("launcher.disc_missing"));
+    }
+    ImGui::EndTable();
+}
+
 /* The page of the games: for each one, Play when its data is there, and otherwise the disc to
- * convert, the progress of a conversion and how the last one went. */
+ * convert, the progress of a conversion and how the last one went. A game of several discs
+ * lists its discs, which are converted one by one. */
 void draw_play(Launcher *l) {
     Conversion &c = l->conversion;
     const ImVec2 kPlaySize(220.0f, 44.0f);
-    for (const ZGameModule *game : app_games()) {
+    const std::vector<const ZGameModule *> &games = app_games();
+    if (l->automatic && !l->automatic_started) {
+        /* convert=DISC converts into the data of the game the disc belongs to, or from the section
+         * of the game game=ID names as a person would; render[=ID] builds the render pack of that
+         * game or of the first game whose main pack is there. */
+        l->automatic_started = true;
+        std::string disc, id;
+        if (open_word(l->args.launcher_open, "convert", &disc)) {
+            const ZGameModule *section = nullptr;
+            if (open_word(l->args.launcher_open, "game", &id))
+                section = app_find_game(id);
+            start_conversion(l, section, disc);
+        } else {
+            open_word(l->args.launcher_open, "render", &id);
+            read_data_state(l, true);
+            const ZGameModule *target = id.empty() ? nullptr : app_find_game(id);
+            for (size_t i = 0; i < games.size() && !target && id.empty(); i++) {
+                if (l->data[i].main)
+                    target = games[i];
+            }
+            start_conversion(l, target ? target : games.front(), std::string());
+        }
+    }
+    bool running = c.running.load();
+    const ZGameModule *converting = nullptr;
+    int converting_disc = -1;
+    std::string stage, message, detail;
+    {
+        std::lock_guard<std::mutex> lock(c.mutex);
+        converting = c.game;
+        converting_disc = c.disc;
+        stage = c.stage;
+        if (!c.message.empty())
+            message = message_text(c.message, c.message_args);
+        detail = c.detail;
+    }
+    read_data_state(l, false);
+    for (size_t index = 0; index < games.size(); index++) {
+        const ZGameModule *game = games[index];
+        const GameDataState &state = l->data[index];
         ImGui::PushID(game->id);
         ImGui::SeparatorText(game->label);
         ImGui::Spacing();
-        bool running = c.running.load();
-        uint64_t entries = 0;
-        bool main_ready = !running && data_ready(game, &entries);
-        bool ready = main_ready && render_ready(game);
-        if (l->automatic && !l->automatic_started) {
-            std::string disc;
-            l->automatic_started = true;
-            if (open_word(l->args.launcher_open, "convert", &disc))
-                std::snprintf(l->disc_path, sizeof(l->disc_path), "%s", disc.c_str());
-            start_conversion(l, game, disc);
-            running = true;
-        }
-        if (running) {
+        /* The conversion is followed in the section of its game, or in the first one while the disc
+         * has not said which game it belongs to. */
+        if (running && (converting == game || (!converting && index == 0))) {
             uint64_t done = c.bytes_done.load(), total = c.bytes_total.load();
-            std::string stage;
-            {
-                std::lock_guard<std::mutex> lock(c.mutex);
-                stage = c.stage;
-            }
-            /* The render pack builder names its own stages (fonts, texture sets, models...). */
-            const char *stage_text = stage == "verify"                       ? "launcher.convert.verifying"
-                                     : stage.empty() || stage == "convert" ? "launcher.convert.reading"
-                                                                           : "launcher.convert.rendering";
+            const char *stage_text = stage == "verify"                         ? "launcher.convert.verifying"
+                                     : stage == "render"                       ? "launcher.convert.rendering"
+                                                                               : "launcher.convert.reading";
             ImGui::TextUnformatted(ui_text(stage_text));
+            if (game->disc_count > 1 && converting_disc >= 0) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", disc_name(converting_disc).c_str());
+            }
             ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total))
                                      : 0.0f,
                                ImVec2(-FLT_MIN, 0.0f));
@@ -543,48 +662,71 @@ void draw_play(Launcher *l) {
             ImGui::PopID();
             continue;
         }
+        const bool several = game->disc_count > 1;
+        const bool ready = state.can_start();
         if (ready) {
             if (ImGui::Button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
                 l->play_requested = true;
                 l->play_game = game;
             }
             ImGui::SameLine();
-            ImGui::TextDisabled("%s", ui_format("launcher.data_ready", {std::to_string(entries)}).c_str());
-        } else if (main_ready) {
-            ImGui::TextWrapped("%s", ui_text("launcher.no_render_pack"));
-            /* The data read from the disc is there and only the render pack is missing. */
+            ImGui::TextDisabled("%s", ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
+        } else if (state.main && state.any_disc()) {
+            /* The data read from the disc is there and only the render pack is missing or old. */
+            ImGui::TextWrapped("%s", ui_text(state.render ? "launcher.render_pack_old" : "launcher.no_render_pack"));
+            ImGui::BeginDisabled(running);
             if (ImGui::Button(ui_label("launcher.build_render_pack", "render").c_str(), ImVec2(0.0f, kPlaySize.y)))
                 start_conversion(l, game, std::string());
+            ImGui::EndDisabled();
+        } else if (several) {
+            std::string ids;
+            for (int disc = 0; disc < game->disc_count; disc++)
+                ids += std::string(disc ? ", " : "") + game->discs[disc].data_set_id;
+            ImGui::TextWrapped("%s", ui_format("launcher.no_data_discs", {ids}).c_str());
         } else {
             ImGui::TextWrapped("%s", ui_format("launcher.no_data", {game->discs[0].data_set_id}).c_str());
         }
-        {
-            std::lock_guard<std::mutex> lock(c.mutex);
-            if (!c.message.empty()) {
-                std::string text = ui_text(c.message.c_str());
-                if (!c.detail.empty())
-                    text += " " + c.detail;
-                ImGui::Spacing();
-                ImGui::TextWrapped("%s", text.c_str());
+        if (several) {
+            ImGui::Spacing();
+            draw_disc_list(game, state);
+            /* The game plays without a missing disc until the story reaches it, and then waits at
+             * the screen that asks for that disc. */
+            if (state.any_disc() && !state.every_disc()) {
+                std::string missing;
+                for (int disc = 0; disc < game->disc_count; disc++) {
+                    if (!state.discs[static_cast<size_t>(disc)])
+                        missing += (missing.empty() ? "" : ", ") + disc_name(disc);
+                }
+                ImGui::TextWrapped("%s", ui_format("launcher.disc_missing_play", {missing}).c_str());
             }
         }
+        if (!message.empty() && converting == game) {
+            std::string text = message;
+            if (!detail.empty())
+                text += " " + detail;
+            ImGui::Spacing();
+            ImGui::TextWrapped("%s", text.c_str());
+        }
         ImGui::Spacing();
-        /* With the data in place the disc is asked for only to convert it again. */
-        if (!ready)
-            draw_disc_row(l, game, false);
+        /* With every disc's data in place a disc is asked for only to convert it again. */
+        DiscField &field = l->disc_fields[index];
+        if (!ready || (several && !state.every_disc()))
+            draw_disc_row(l, game, field, false);
         else if (ImGui::CollapsingHeader(ui_label("launcher.data", "data").c_str()))
-            draw_disc_row(l, game, true);
+            draw_disc_row(l, game, field, true);
         ImGui::PopID();
     }
 }
 
 /* The saves of the first game, once its data is there. */
 void draw_saves_page(Launcher *l) {
-    for (const ZGameModule *game : app_games()) {
+    read_data_state(l, false);
+    for (size_t index = 0; index < app_games().size(); index++) {
+        const ZGameModule *game = app_games()[index];
         if (std::strcmp(game->id, "x1") != 0)
             continue;
         ImGui::SeparatorText(game->label);
-        if (!l->conversion.running.load() && data_ready(game, nullptr) && render_ready(game))
+        if (!l->conversion.running.load() && l->data[index].can_start())
             draw_saves(l, game);
         else
             ImGui::TextDisabled("%s", ui_text("launcher.saves.need_data"));
@@ -737,10 +879,11 @@ int app_run_launcher(const AppArgs &args) {
     log_file_start("launcher", l.log);
 
     l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);
+    l.disc_fields.resize(app_games().size());
     /* An automated run has no one to press Play: it starts the first game that has data. */
     if (!l.automatic && args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
         for (const ZGameModule *game : app_games()) {
-            if (!args.pack.empty() || data_ready(game, nullptr))
+            if (!args.pack.empty() || game_data_state(game, game_folder(game)).main)
                 return start_session(&l, game) == Z_EXIT_ERROR ? Z_EXIT_ERROR : Z_EXIT_QUIT;
         }
         zlog_write(l.log, ZLOG_ERROR, "no game data was found");
@@ -835,8 +978,8 @@ int app_run_launcher(const AppArgs &args) {
             std::lock_guard<std::mutex> lock(l.conversion.mutex);
             automatic_status = l.conversion.succeeded ? Z_EXIT_QUIT : Z_EXIT_ERROR;
             zlog_write(l.log, l.conversion.succeeded ? ZLOG_INFO : ZLOG_ERROR, "conversion: %s%s%s",
-                       ui_text(l.conversion.message.c_str()), l.conversion.detail.empty() ? "" : " ",
-                       l.conversion.detail.c_str());
+                       message_text(l.conversion.message, l.conversion.message_args).c_str(),
+                       l.conversion.detail.empty() ? "" : " ", l.conversion.detail.c_str());
             l.quit = true;
             if (!args.capture_path.empty())
                 capture_window(l.render, args.capture_path, l.log);

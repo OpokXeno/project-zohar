@@ -8,6 +8,7 @@
 
 #include "zohar/zbase.h"
 #include "zohar/zcfg.h"
+#include "zohar/zd.h"
 #include "zohar/zdbg.h"
 #include "zohar/zfs.h"
 #include "zohar/zi.h"
@@ -28,6 +29,69 @@ typedef struct ZGameDiscSpec {
      * zfs_set_disc. Null when the main pack holds everything. */
     const char *pack;
 } ZGameDiscSpec;
+
+/* ---- Conversion ----
+ *
+ * A game's discs are converted one by one, in any order, into the packs of the game's data
+ * folder: the main pack, the pack of each disc that has one (ZGameDiscSpec.pack) and the render
+ * pack, which the converter builds from the packs it reads its twins from. A game's converter
+ * gives the steps that know the game's discs. The program runs them in order (app/conversion.h,
+ * for the launcher and zconv alike): it identifies a disc with the converter of every game,
+ * converts it with its own game's, checks each pack that was written, and builds the render pack
+ * when the one in the folder is missing or was built from other data. */
+
+typedef struct ZGameDiscIdentity {
+    /* The disc of the game's list (0 for the first) that the boot program on the disc names, or
+     * -1 for a disc that is not one of the game's. */
+    int disc;
+    bool known;            /* the disc holds the data set the project knows for that disc */
+    char data_set[32];     /* that data set's label, for example "SLUS-20892"; empty for -1 */
+    char difference[1024]; /* for a disc of the game that is not known: what differs, in the converter's words */
+} ZGameDiscIdentity;
+
+typedef struct ZGameConvertProgress {
+    /* "convert" while the disc is read into packs, "verify" while a written pack is checked,
+     * "render" while the render pack is built. */
+    const char *stage;
+    const char *current; /* the file worked on, "" for none */
+    uint64_t files_done, files_total;
+    uint64_t bytes_done, bytes_total;
+} ZGameConvertProgress;
+
+enum { ZGAME_CONVERT_MAX_PACKS = 4 };
+
+typedef struct ZGameConvertJob {
+    const char *folder;      /* the game's data folder: the packs are read and written there */
+    bool allow_unknown_disc; /* convert a disc of the game that does not hold a known data set */
+    /* Called on the converting thread, between files. Both may be null. A stop request leaves
+     * what was written for the next run to continue from. */
+    void (*progress)(void *user, const ZGameConvertProgress *progress);
+    bool (*stop_requested)(void *user);
+    void *user;
+    /* Filled by the converter: the packs this run wrote (a pack that was complete and kept as
+     * it was is not listed), the files written and those kept from an interrupted run, and the
+     * converter's words for a failure. */
+    char packs[ZGAME_CONVERT_MAX_PACKS][1024];
+    int pack_count;
+    uint64_t files_written, files_resumed;
+    char error[1024];
+} ZGameConvertJob;
+
+typedef struct ZGameConverter {
+    /* Fills out for a disc. Z_OK when the disc could be looked at, out->disc -1 for a disc of
+     * another game; another ZError when the disc cannot be read. */
+    int (*identify)(ZdDisc *disc, ZGameDiscIdentity *out);
+    /* Writes the packs of one disc into job->folder. Z_ERROR_BUSY when stopped (the next call
+     * continues), Z_ERROR_NOT_FOUND for a disc of another game, Z_ERROR_UNSUPPORTED for a disc
+     * that is not known when job->allow_unknown_disc is false. */
+    int (*convert_disc)(ZdDisc *disc, ZGameConvertJob *job);
+    /* Writes the render pack into job->folder from the packs there. A stopped build leaves no
+     * file and returns Z_ERROR_BUSY. */
+    int (*build_render_pack)(ZGameConvertJob *job);
+    /* True when the render pack in the folder was built by this converter from the packs that
+     * are there now. */
+    bool (*render_pack_current)(const char *folder);
+} ZGameConverter;
 
 typedef struct ZGameRunArgs {
     ZfsSystem *files;     /* the game's packs are mounted */
@@ -87,6 +151,8 @@ typedef struct ZGameModule {
     /* Display fields per logic frame of the game: 2 for a game that advances once every second
      * field. 0 is taken as 2. */
     int fields_per_frame;
+    /* How the game's discs become its data. The order of its discs is that of discs above. */
+    const ZGameConverter *converter;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

@@ -7,6 +7,8 @@
 #include "x2_texture_windows.h"
 #include "x2_txy.h"
 #include "zohar/zfs.h"
+#include "zohar/zgame.h"
+#include "zohar/zlog.h"
 
 #include <xxhash.h>
 
@@ -118,7 +120,7 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
             report.files_resumed++;
             continue;
         }
-        if ((options.cancel && options.cancel->load()) ||
+        if ((options.stop_requested && options.stop_requested()) ||
             (options.stop_after_files && report.files_written >= options.stop_after_files)) {
             /* Leave the part file and its journal for the next run. */
             report.error = "interrupted";
@@ -337,6 +339,14 @@ std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_
 
 } // namespace
 
+void render_pack_identity(const uint8_t main_identity[16], uint8_t out[16]) {
+    /* The identity names what the pack was built from and by which formats, not what it holds. */
+    std::string text = render_manifest_text(main_identity, 0, 0);
+    XXH128_canonical_t identity;
+    XXH128_canonicalFromHash(&identity, XXH3_128bits(text.data(), text.size()));
+    std::memcpy(out, identity.digest, 16);
+}
+
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report) {
     int open_error = 0;
     ZpkPack *main_pack = zpk_open(main_pack_path.c_str(), &open_error);
@@ -352,13 +362,10 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     uint8_t main_identity[16];
     zpk_identity(main_pack, main_identity);
 
-    /* The identity names what the pack was built from and by which formats, not what it holds. */
-    std::string identity_text = render_manifest_text(main_identity, 0, 0);
-    XXH128_canonical_t identity;
-    XXH128_canonicalFromHash(&identity, XXH3_128bits(identity_text.data(), identity_text.size()));
+    uint8_t identity[16];
+    render_pack_identity(main_identity, identity);
     report.pack_path = options.output_dir + "/render.zpk";
-    ZpkWriter *writer =
-        zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity.digest, options.compression_level);
+    ZpkWriter *writer = zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity, options.compression_level);
     if (!writer) {
         zpk_close(main_pack);
         report.error = "cannot write " + report.pack_path;
@@ -371,7 +378,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     for (const char *path : kFontPaths) {
         if (result != Z_OK)
             break;
-        if (options.cancel && options.cancel->load()) {
+        if (options.stop_requested && options.stop_requested()) {
             report.error = "interrupted";
             result = Z_ERROR_BUSY;
             break;
@@ -412,18 +419,27 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         if (result != Z_OK)
             report.error = std::string("cannot write the twin of ") + path;
     }
+    uint64_t entry_count = zpk_entry_count(main_pack);
+    /* The progress: four passes, over the texture set files, the texture files, the effect files
+     * and the models, each a quarter of the whole. */
+    auto progress = [&](uint64_t pass, uint64_t done, uint64_t count, const char *path) {
+        if (!options.progress || count == 0)
+            return;
+        uint64_t total = 4 * entry_count, at = pass * entry_count + done * entry_count / count;
+        options.progress({"twins", path, at, total, at, total});
+    };
     /* The texture set files: every one gets the default windows, the whole rectangle of each
      * upload as 32-bit pixels and the indexed readings its palette uploads allow. */
-    uint64_t entry_count = zpk_entry_count(main_pack);
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
         ZpkEntryInfo info;
         if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".xtx"))
             continue;
-        if (options.cancel && options.cancel->load()) {
+        if (options.stop_requested && options.stop_requested()) {
             report.error = "interrupted";
             result = Z_ERROR_BUSY;
             break;
         }
+        progress(0, index, entry_count, info.key);
         std::string path = info.key;
         source.resize(static_cast<size_t>(info.size));
         result = zpk_read(main_pack, index, 0, source.data(), source.size());
@@ -467,11 +483,12 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         ZpkEntryInfo info;
         if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".txy"))
             continue;
-        if (options.cancel && options.cancel->load()) {
+        if (options.stop_requested && options.stop_requested()) {
             report.error = "interrupted";
             result = Z_ERROR_BUSY;
             break;
         }
+        progress(1, index, entry_count, info.key);
         std::string path = info.key;
         source.resize(static_cast<size_t>(info.size));
         result = zpk_read(main_pack, index, 0, source.data(), source.size());
@@ -535,7 +552,7 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         std::sort(effect_files.begin(), effect_files.end(),
                   [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
         for (size_t n = 0; n < effect_files.size() && result == Z_OK; n++) {
-            if (options.cancel && options.cancel->load()) {
+            if (options.stop_requested && options.stop_requested()) {
                 report.error = "interrupted";
                 result = Z_ERROR_BUSY;
                 break;
@@ -556,11 +573,12 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         common_pairs.erase(std::unique(common_pairs.begin(), common_pairs.end()), common_pairs.end());
         static const std::vector<x2::EffectPair> no_pairs;
         for (size_t n = 0; n < effect_files.size() && result == Z_OK; n++) {
-            if (options.cancel && options.cancel->load()) {
+            if (options.stop_requested && options.stop_requested()) {
                 report.error = "interrupted";
                 result = Z_ERROR_BUSY;
                 break;
             }
+            progress(2, n, effect_files.size(), effect_files[n].path.c_str());
             const std::string &path = effect_files[n].path;
             ZpkEntryInfo info;
             zpk_entry_info(main_pack, effect_files[n].index, &info);
@@ -640,11 +658,12 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         bool container = has_suffix(info.key, ".bin") || has_suffix(info.key, ".esd") || has_suffix(info.key, ".esp");
         if (!model_file && !container)
             continue;
-        if (options.cancel && options.cancel->load()) {
+        if (options.stop_requested && options.stop_requested()) {
             report.error = "interrupted";
             result = Z_ERROR_BUSY;
             break;
         }
+        progress(3, index, entry_count, info.key);
         std::string path = info.key;
         source.resize(static_cast<size_t>(info.size));
         result = zpk_read(main_pack, index, 0, source.data(), source.size());
@@ -747,4 +766,121 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     return result;
 }
 
+/* ---- The game's converter for the program (zgame.h) ---- */
+
+namespace {
+
+void copy_text(char *out, size_t size, const std::string &text) {
+    std::snprintf(out, size, "%s", text.c_str());
+}
+
+void job_options(ZGameConvertJob *job, ConvertOptions &options, const char *stage) {
+    options.output_dir = job->folder;
+    options.allow_unknown_disc = job->allow_unknown_disc;
+    if (job->stop_requested)
+        options.stop_requested = [job]() { return job->stop_requested(job->user); };
+    if (job->progress) {
+        options.progress = [job, stage](const ConvertProgress &p) {
+            ZGameConvertProgress out = {stage, p.current ? p.current : "", p.files_done, p.files_total, p.bytes_done,
+                                        p.bytes_total};
+            job->progress(job->user, &out);
+        };
+    }
+}
+
+int game_identify(ZdDisc *disc, ZGameDiscIdentity *out) {
+    *out = ZGameDiscIdentity{};
+    out->disc = -1;
+    ZdDiscInfo info;
+    int result = zd_info(disc, &info);
+    if (result != Z_OK)
+        return result;
+    /* The boot program's name tells the two discs apart, and from the discs of other games: both
+     * discs hold the same program under the names of their product codes. */
+    for (const KnownDisc &known : kKnownDiscs) {
+        if (std::strcmp(info.boot_file, known.boot_file) == 0) {
+            out->disc = known.story_group - 1;
+            copy_text(out->data_set, sizeof(out->data_set), known.label);
+        }
+    }
+    if (out->disc < 0)
+        return Z_OK;
+    DiscIdentity id;
+    result = identify(disc, id);
+    if (result != Z_OK) {
+        copy_text(out->difference, sizeof(out->difference), "the archive files of the disc cannot be read\n");
+        return Z_OK;
+    }
+    out->known = id.known;
+    copy_text(out->difference, sizeof(out->difference), id.difference);
+    return Z_OK;
+}
+
+int game_convert_disc(ZdDisc *disc, ZGameConvertJob *job) {
+    ZGameDiscIdentity identity;
+    int result = game_identify(disc, &identity);
+    if (result == Z_OK && identity.disc < 0) {
+        copy_text(job->error, sizeof(job->error), "not a disc of this game");
+        return Z_ERROR_NOT_FOUND;
+    }
+    ConvertOptions options;
+    job_options(job, options, "convert");
+    ConvertReport report;
+    result = convert_disc(disc, options, report);
+    job->files_written = report.files_written;
+    job->files_resumed = report.files_resumed;
+    job->pack_count = 0;
+    if (result != Z_OK) {
+        copy_text(job->error, sizeof(job->error), report.error);
+        return result;
+    }
+    if (!report.common_kept)
+        copy_text(job->packs[job->pack_count++], sizeof(job->packs[0]), report.common_pack_path);
+    copy_text(job->packs[job->pack_count++], sizeof(job->packs[0]), report.story_pack_path);
+    return result;
+}
+
+int game_build_render_pack(ZGameConvertJob *job) {
+    ConvertOptions options;
+    job_options(job, options, "render");
+    RenderPackReport report;
+    /* The twins come from the common pack alone: the packs of the discs hold no file that has one. */
+    int result = build_render_pack(std::string(job->folder) + "/" + pack_name(0), options, report);
+    for (const std::string &note : report.notes)
+        zlog_write(zlog_channel("convert"), ZLOG_DEBUG, "no twin: %s", note.c_str());
+    job->pack_count = 0;
+    if (result == Z_OK)
+        copy_text(job->packs[job->pack_count++], sizeof(job->packs[0]), report.pack_path);
+    else
+        copy_text(job->error, sizeof(job->error), report.error);
+    return result;
+}
+
+bool game_render_pack_current(const char *folder) {
+    int error = 0;
+    ZpkPack *main_pack = zpk_open((std::string(folder) + "/" + pack_name(0)).c_str(), &error);
+    if (!main_pack)
+        return false;
+    uint8_t main_identity[16], expected[16], have[16];
+    zpk_identity(main_pack, main_identity);
+    zpk_close(main_pack);
+    render_pack_identity(main_identity, expected);
+    ZpkPack *render_pack = zpk_open((std::string(folder) + "/render.zpk").c_str(), &error);
+    if (!render_pack)
+        return false;
+    zpk_identity(render_pack, have);
+    bool current = zpk_kind(render_pack) == ZPK_KIND_RENDER && std::memcmp(have, expected, 16) == 0;
+    zpk_close(render_pack);
+    return current;
+}
+
+} // namespace
+
 } // namespace x2
+
+extern "C" const ZGameConverter x2_game_converter = {
+    x2::game_identify,
+    x2::game_convert_disc,
+    x2::game_build_render_pack,
+    x2::game_render_pack_current,
+};

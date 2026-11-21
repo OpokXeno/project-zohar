@@ -4,13 +4,19 @@
 # The movie decoding libraries beside the programs of this folder on Windows (cmake/FFmpeg.cmake).
 cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
 
+# The steps that convert any game's disc through its converter (conversion.h), shared by the
+# launcher, zconv and the tests. It knows no game: the converters are given to it.
+add_library(zohar_app_convert STATIC conversion.cpp)
+target_include_directories(zohar_app_convert PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(zohar_app_convert PUBLIC zohar_base PRIVATE zohar_warnings)
+
 if(NOT TARGET zohar_x1_main)
     return()
 endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp problem_report.cpp launcher.cpp display.cpp input_options.cpp
     input_screen.cpp overrides.cpp
     settings_view.cpp ui_strings.cpp)
-target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
+target_link_libraries(zohar PRIVATE zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
 
 # The About section of the launcher shows the program's version and, for each third-party
 # component, the version it is pinned at and the license and notice texts the release carries for

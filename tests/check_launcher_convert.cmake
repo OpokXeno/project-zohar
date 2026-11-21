@@ -1,0 +1,61 @@
+# The launcher's conversion driven from the command line (--launcher-open convert=DISC), in hidden
+# runs on small folders written here: a file that is not a disc, a disc of no game the program
+# has, a disc of Episode II whose data are not the known data set, a disc of Episode II given to
+# Episode I's section, and a render pack asked for a game without data. Each run must end with an
+# error status, say why in the log and leave no pack. Last the page of the games is drawn with
+# no data. Needs -DPROGRAM=<zohar> -DOUT=<folder>.
+set(ENV{SDL_AUDIODRIVER} dummy)
+set(_root "${OUT}/launcher_convert")
+file(REMOVE_RECURSE "${_root}")
+
+# A folder disc whose boot program is NAME, without the game's archives.
+function(folder_disc dir name)
+    file(WRITE "${dir}/SYSTEM.CNF" "BOOT2 = cdrom0:\\${name};1\r\n")
+    file(WRITE "${dir}/${name}" "a boot program")
+endfunction()
+folder_disc("${_root}/discs/other_game" "SLUS_999.99")
+folder_disc("${_root}/discs/x2_disc2" "SLUS_211.33")
+file(WRITE "${_root}/discs/not_a_disc.iso" "not a disc image")
+
+# launcher(NAME OPEN): one hidden run of the launcher with --launcher-open OPEN on a data folder of
+# its own, its log in _log and its exit status in _result.
+function(launcher name open)
+    set(_data "${_root}/${name}")
+    file(MAKE_DIRECTORY "${_data}/config")
+    file(WRITE "${_data}/config/settings.toml" "ui.language = \"en\"\n")
+    execute_process(COMMAND "${PROGRAM}" --data-dir "${_data}" --hidden --launcher-open "${open}" ${ARGN}
+                    OUTPUT_VARIABLE _out ERROR_VARIABLE _out RESULT_VARIABLE _status TIMEOUT 300)
+    file(WRITE "${_data}/log.txt" "${_out}")
+    set(_log "${_out}" PARENT_SCOPE)
+    set(_result "${_status}" PARENT_SCOPE)
+endfunction()
+
+# refused(NAME OPEN TEXT): the run ends with an error, its log holds TEXT and no pack was written.
+function(refused name open text)
+    launcher(${name} "${open}")
+    if(_result EQUAL 0)
+        message(FATAL_ERROR "${name}: the launcher ended without an error; log in ${_root}/${name}/log.txt")
+    endif()
+    string(FIND "${_log}" "${text}" _at)
+    if(_at LESS 0)
+        message(FATAL_ERROR "${name}: the log does not say '${text}'; log in ${_root}/${name}/log.txt")
+    endif()
+    file(GLOB_RECURSE _packs "${_root}/${name}/data/*.zpk" "${_root}/${name}/data/*.part")
+    if(_packs)
+        message(FATAL_ERROR "${name}: packs were written: ${_packs}")
+    endif()
+endfunction()
+
+refused(not_a_disc "convert=${_root}/discs/not_a_disc.iso" "This file is not a disc image the program can read.")
+refused(other_game "convert=${_root}/discs/other_game" "This is not a disc of a game the program knows.")
+refused(unknown_data_set "convert=${_root}/discs/x2_disc2"
+        "This is Disc 2 of this game, but its data differ from SLUS-21133, the data set the program knows")
+refused(wrong_game "game=x1,convert=${_root}/discs/x2_disc2"
+        "This is Disc 2 of Episode II (SLUS-21133), not a disc of this game. Convert it in the section of Episode II.")
+refused(render_without_data "render=x2" "The render pack could not be built:")
+
+# The page of the games without any data: both games ask for their discs.
+launcher(page "" --launcher-frames 30 --capture "${_root}/page/page.png")
+if(NOT _result EQUAL 0 OR NOT EXISTS "${_root}/page/page.png")
+    message(FATAL_ERROR "the page of the games was not drawn (${_result}); log in ${_root}/page/log.txt")
+endif()

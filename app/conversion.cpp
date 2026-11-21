@@ -1,0 +1,213 @@
+#include "conversion.h"
+
+#include "zohar/zfs.h"
+
+#include <cstdlib>
+
+DiscMatch::~DiscMatch() {
+    if (disc)
+        zd_close(disc);
+}
+
+void match_disc(const std::string &path, const std::vector<const ZGameConverter *> &games, DiscMatch &out) {
+    out.disc = zd_open(path.c_str(), &out.open_error);
+    if (!out.disc)
+        return;
+    for (size_t i = 0; i < games.size(); i++) {
+        ZGameDiscIdentity identity;
+        if (games[i]->identify(out.disc, &identity) == Z_OK && identity.disc >= 0) {
+            out.game = static_cast<int>(i);
+            out.identity = identity;
+            return;
+        }
+    }
+}
+
+namespace {
+
+void job_progress(void *user, const ZGameConvertProgress *progress) {
+    const ConvertControl *control = static_cast<const ConvertControl *>(user);
+    if (control->progress)
+        control->progress(*progress);
+}
+
+bool job_stop_requested(void *user) {
+    const ConvertControl *control = static_cast<const ConvertControl *>(user);
+    return control->stop_requested && control->stop_requested();
+}
+
+void job_start(ZGameConvertJob &job, const std::string &folder, const ConvertControl &control) {
+    job = ZGameConvertJob{};
+    job.folder = folder.c_str();
+    job.allow_unknown_disc = control.allow_unknown_disc;
+    job.progress = job_progress;
+    job.stop_requested = job_stop_requested;
+    job.user = const_cast<ConvertControl *>(&control);
+}
+
+/* The render pack step of a conversion. */
+void render_step(const ZGameConverter *game, const std::string &folder, const ConvertControl &control,
+                 ConvertResult &result) {
+    ZGameConvertJob job;
+    job_start(job, folder, control);
+    int status = game->build_render_pack(&job);
+    if (status == Z_OK) {
+        result.outcome = ConvertOutcome::Ready;
+        result.render_built = true;
+    } else if (status == Z_ERROR_BUSY) {
+        result.outcome = ConvertOutcome::RenderStopped;
+    } else {
+        result.outcome = ConvertOutcome::RenderFailed;
+        result.detail = job.error;
+    }
+}
+
+} // namespace
+
+ConvertResult convert_game_disc(const DiscMatch &match, const ZGameConverter *game, const std::string &folder,
+                                const ConvertControl &control) {
+    ConvertResult result;
+    if (!match.identity.known && !control.allow_unknown_disc) {
+        result.outcome = ConvertOutcome::UnknownDataSet;
+        result.detail = match.identity.difference;
+        while (!result.detail.empty() && result.detail.back() == '\n')
+            result.detail.pop_back();
+        return result;
+    }
+    ZGameConvertJob job;
+    job_start(job, folder, control);
+    int status = game->convert_disc(match.disc, &job);
+    result.files_written = job.files_written;
+    result.files_resumed = job.files_resumed;
+    if (status != Z_OK) {
+        result.outcome = status == Z_ERROR_BUSY ? ConvertOutcome::Stopped : ConvertOutcome::Failed;
+        result.detail = job.error;
+        return result;
+    }
+    for (int i = 0; i < job.pack_count; i++) {
+        std::string error;
+        status = verify_pack(job.packs[i], control, error);
+        if (status != Z_OK) {
+            result.outcome = status == Z_ERROR_BUSY ? ConvertOutcome::Stopped : ConvertOutcome::NotVerified;
+            result.detail = error;
+            return result;
+        }
+        result.packs.push_back(job.packs[i]);
+    }
+    /* The render pack is built from some of the game's packs. A disc whose conversion left
+     * those as they were leaves the render pack current. */
+    if (game->render_pack_current(folder.c_str())) {
+        result.outcome = ConvertOutcome::Ready;
+        return result;
+    }
+    render_step(game, folder, control, result);
+    return result;
+}
+
+ConvertResult build_game_render_pack(const ZGameConverter *game, const std::string &folder,
+                                     const ConvertControl &control) {
+    ConvertResult result;
+    render_step(game, folder, control, result);
+    return result;
+}
+
+int verify_pack(const std::string &pack_path, const ConvertControl &control, std::string &error) {
+    int open_error = 0;
+    ZpkPack *pack = zpk_open(pack_path.c_str(), &open_error);
+    if (!pack) {
+        error = "cannot open " + pack_path;
+        return open_error ? open_error : Z_ERROR_IO;
+    }
+    uint64_t count = zpk_entry_count(pack), total_bytes = 0, bytes_done = 0;
+    for (uint64_t i = 0; i < count; i++) {
+        ZpkEntryInfo info;
+        zpk_entry_info(pack, i, &info);
+        total_bytes += info.size;
+    }
+    int result = Z_OK;
+    for (uint64_t i = 0; i < count && result == Z_OK; i++) {
+        ZpkEntryInfo info;
+        zpk_entry_info(pack, i, &info);
+        bytes_done += info.size;
+        if (control.progress)
+            control.progress({"verify", info.key, i + 1, count, bytes_done, total_bytes});
+        if (control.stop_requested && control.stop_requested()) {
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        result = zpk_verify_entry(pack, i);
+        if (result != Z_OK)
+            error = std::string("damaged entry: ") + info.key;
+    }
+    if (result == Z_OK) {
+        /* The manifest's entry count against the pack: every file plus the manifest itself. */
+        int64_t index = zpk_find(pack, ".manifest", 0);
+        if (index < 0) {
+            error = "the pack has no manifest";
+            result = Z_ERROR_CORRUPT;
+        } else {
+            ZpkEntryInfo info;
+            zpk_entry_info(pack, static_cast<uint64_t>(index), &info);
+            std::string text(info.size, '\0');
+            zpk_read(pack, static_cast<uint64_t>(index), 0, text.data(), text.size());
+            size_t at = text.find("entry_count = ");
+            uint64_t expected = at == std::string::npos ? 0 : std::strtoull(text.c_str() + at + 14, nullptr, 10);
+            if (expected + 1 != count) {
+                error = "the manifest lists " + std::to_string(expected) + " files, the pack holds " +
+                        std::to_string(count - 1);
+                result = Z_ERROR_CORRUPT;
+            }
+        }
+    }
+    zpk_close(pack);
+    return result;
+}
+
+bool GameDataState::any_disc() const {
+    for (bool present : discs)
+        if (present)
+            return true;
+    return false;
+}
+
+bool GameDataState::every_disc() const {
+    for (bool present : discs)
+        if (!present)
+            return false;
+    return true;
+}
+
+bool GameDataState::can_start() const {
+    return main && render_current && any_disc();
+}
+
+namespace {
+
+/* Opens a pack of the kind, adding its entries. */
+bool pack_present(const std::string &path, uint32_t kind, uint64_t *entries) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(path.c_str(), &error);
+    if (!pack)
+        return false;
+    bool ok = zpk_kind(pack) == kind;
+    if (ok && entries)
+        *entries += zpk_entry_count(pack);
+    zpk_close(pack);
+    return ok;
+}
+
+} // namespace
+
+GameDataState game_data_state(const ZGameModule *game, const std::string &folder) {
+    GameDataState state;
+    state.main = pack_present(folder + "/" + game->main_pack, ZPK_KIND_MAIN, &state.entries);
+    for (int i = 0; i < game->disc_count; i++) {
+        /* A disc without a pack of its own has its data in the main pack. */
+        const char *pack = game->discs[i].pack;
+        state.discs.push_back(pack ? pack_present(folder + "/" + pack, ZPK_KIND_MAIN, &state.entries) : state.main);
+    }
+    state.render = pack_present(folder + "/render.zpk", ZPK_KIND_RENDER, nullptr);
+    state.render_current = state.render && state.main && game->converter &&
+                           game->converter->render_pack_current(folder.c_str());
+    return state;
+}

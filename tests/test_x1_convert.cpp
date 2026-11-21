@@ -1,5 +1,6 @@
 /* The packed file coder, the resumable pack writer and a whole conversion of a synthetic disc. */
 #include "synthetic_iso.h"
+#include "conversion.h"
 #include "engine/zgc_arx.h"
 #include "x1_convert.h"
 #include "zohar/zfs.h"
@@ -205,7 +206,7 @@ int main(int argc, char **argv) {
     zd_close(disc);
 
     std::string verify_error;
-    ZTEST_CHECK_EQ(x1::verify_pack(report.pack_path, options, verify_error), Z_OK);
+    ZTEST_CHECK_EQ(verify_pack(report.pack_path, ConvertControl{}, verify_error), Z_OK);
     ZfsSystem *fs = zfs_create(1);
     ZTEST_CHECK_EQ(zfs_mount_pack(fs, report.pack_path.c_str(), 0, nullptr), Z_OK);
     auto read_all = [&](const char *key) {
@@ -240,7 +241,7 @@ int main(int argc, char **argv) {
         for (size_t i = 300; i < 340; i++)
             bytes[i] ^= 0xFF;
         write_file(dir / "out" / "damaged.zpk", bytes);
-        ZTEST_CHECK(x1::verify_pack((dir / "out" / "damaged.zpk").string(), options, verify_error) != Z_OK);
+        ZTEST_CHECK(verify_pack((dir / "out" / "damaged.zpk").string(), ConvertControl{}, verify_error) != Z_OK);
     }
     std::filesystem::remove_all(dir);
     ZTEST_END();

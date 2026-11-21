@@ -190,13 +190,17 @@ target_link_libraries(test_x1_gsmem PRIVATE zohar_x1_convert)
 zohar_test(test_x1_font_twin test_x1_font_twin.cpp)
 target_link_libraries(test_x1_font_twin PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_render_pack test_x1_render_pack.cpp)
-target_link_libraries(test_x1_render_pack PRIVATE zohar_x1_convert zohar_xxhash)
+target_link_libraries(test_x1_render_pack PRIVATE zohar_x1_convert zohar_app_convert zohar_xxhash)
 zohar_test(test_x1_texture_twin test_x1_texture_twin.cpp)
 target_link_libraries(test_x1_texture_twin PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_lex test_x1_lex.cpp)
 target_link_libraries(test_x1_lex PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_convert test_x1_convert.cpp)
-target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
+target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert zohar_app_convert)
+# The conversion of every game's discs through the game's converter, as the launcher and zconv
+# run it, on small discs in the layouts of both games.
+zohar_test(test_game_convert test_game_convert.cpp)
+target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_convert zohar_x2_convert)
 
 # Game code. Each test links the game's unit libraries it needs, with stand-ins for what it does not link.
 if(TARGET zohar_x1_main)
@@ -1100,6 +1104,10 @@ if(TARGET zohar_x1_main)
     # The pick tool in the program: a field place and a battle, characters, floor and 2D picked at
     # the pixels where the game's records put them.
     if(TARGET zohar)
+        # The launcher's conversion from the command line: the discs it refuses and why.
+        add_test(NAME launcher_convert COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar>
+                 -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_launcher_convert.cmake)
+        set_tests_properties(launcher_convert PROPERTIES LABELS gpu)
         add_test(NAME x1_pick COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:zohar>
                  -DPACK=${ZOHAR_X1_DATA_DIR}/main.zpk -DOUT=${CMAKE_CURRENT_BINARY_DIR}
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_x1_pick.cmake)

@@ -1,0 +1,85 @@
+/* Converting a disc into a game's data, as the launcher and zconv run it, and what of a game's
+ * data is in its folder.
+ *
+ * The steps that know a game's discs are the game's converter (ZGameConverter, zgame.h). This
+ * part runs them in their order for any game: it finds the game a disc belongs to, converts it,
+ * checks every pack that was written by reading each entry back, and builds the render pack
+ * when the one in the folder is missing or was built from other packs. */
+#ifndef ZOHAR_APP_CONVERSION_H
+#define ZOHAR_APP_CONVERSION_H
+
+#include "zohar/zgame.h"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+struct ConvertControl {
+    std::function<void(const ZGameConvertProgress &)> progress; /* may be empty */
+    std::function<bool()> stop_requested;                       /* may be empty */
+    bool allow_unknown_disc = false; /* convert a disc of a game whose data set the project does not know */
+};
+
+/* A disc and the game it belongs to. The disc stays open until the match is destroyed. */
+struct DiscMatch {
+    ZdDisc *disc = nullptr; /* null when the path is not a disc image or folder the program reads */
+    int open_error = Z_OK;
+    int game = -1; /* the index in the list of the game whose disc it is, -1 for none */
+    ZGameDiscIdentity identity = {};
+    DiscMatch() = default;
+    DiscMatch(const DiscMatch &) = delete;
+    DiscMatch &operator=(const DiscMatch &) = delete;
+    ~DiscMatch();
+};
+
+/* Opens a disc and asks the converter of each game of the list whose disc it is. */
+void match_disc(const std::string &path, const std::vector<const ZGameConverter *> &games, DiscMatch &out);
+
+enum class ConvertOutcome {
+    Ready,          /* the disc's packs are written and checked, and the render pack is current */
+    UnknownDataSet, /* a disc of the game that does not hold a known data set: nothing was written */
+    Stopped,        /* stopped while the disc was read or a pack checked: a new run continues */
+    Failed,         /* the disc could not be converted */
+    NotVerified,    /* a written pack did not pass the check */
+    RenderStopped,  /* stopped while the render pack was built: no render pack is left */
+    RenderFailed,   /* the render pack could not be built */
+};
+
+struct ConvertResult {
+    ConvertOutcome outcome = ConvertOutcome::Failed;
+    std::vector<std::string> packs; /* the packs written and checked in this run */
+    bool render_built = false;      /* the render pack was built in this run */
+    uint64_t files_written = 0, files_resumed = 0;
+    std::string detail; /* the converter's words for a failure, or what differs on an unknown disc */
+};
+
+/* Converts a disc that match_disc found to be one of this game's into the game's data folder:
+ * the disc's packs, a check of each pack written, then the render pack when the one in the
+ * folder is not current. */
+ConvertResult convert_game_disc(const DiscMatch &match, const ZGameConverter *game, const std::string &folder,
+                                const ConvertControl &control);
+/* Builds the render pack of the game from the packs in its data folder, whether or not the one
+ * there is current. */
+ConvertResult build_game_render_pack(const ZGameConverter *game, const std::string &folder,
+                                     const ConvertControl &control);
+/* Reads every entry of a pack back and checks its content hash, and the manifest's entry count
+ * against the pack. Z_ERROR_BUSY when stopped. */
+int verify_pack(const std::string &pack_path, const ConvertControl &control, std::string &error);
+
+/* What of a game's data is in its data folder. */
+struct GameDataState {
+    bool main = false;           /* the main pack opens */
+    bool render = false;         /* a render pack opens */
+    bool render_current = false; /* and it was built from the packs that are there */
+    std::vector<bool> discs;     /* for each disc of the game: its data are there */
+    uint64_t entries = 0;        /* the files of the main pack and of the discs' packs */
+    /* The game can start: the main pack, a current render pack and the data of at least one
+     * disc. The game asks for a disc that is missing when the play reaches it. */
+    bool can_start() const;
+    bool any_disc() const;
+    bool every_disc() const;
+};
+GameDataState game_data_state(const ZGameModule *game, const std::string &folder);
+
+#endif

@@ -18,7 +18,6 @@
 #include "engine/zgc_font_twin.h"
 #include "zohar/zd.h"
 
-#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -51,7 +50,7 @@ struct ConvertOptions {
     std::string output_dir;
     int compression_level = 3;
     std::function<void(const ConvertProgress &)> progress; /* may be empty */
-    const std::atomic<bool> *cancel = nullptr;             /* checked between files */
+    std::function<bool()> stop_requested;                  /* may be empty: asked between files */
     uint64_t stop_after_files = 0;                         /* for tests: stop as if interrupted */
     bool allow_unknown_disc = false;
 };
@@ -121,9 +120,17 @@ struct RenderPackReport {
     std::string error;
 };
 
+/* The identity of the render pack built from a common pack of this identity by this converter: a
+ * render pack whose identity differs was built from other data or by other formats. */
+void render_pack_identity(const uint8_t main_identity[16], uint8_t out[16]);
 /* Writes render.zpk into the output folder from the common pack. */
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
 
 } // namespace x2
+
+/* The game's converter for the program (zgame.h): identification, conversion and the render pack
+ * through the functions above. */
+struct ZGameConverter;
+extern "C" const ZGameConverter x2_game_converter;
 
 #endif
