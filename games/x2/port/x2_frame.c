@@ -40,7 +40,12 @@ static int current_anchor;
 /* The clear comes first in the frame, so everything drawn later lands on top of it. The
  * original sent its clear sprite to the hardware ahead of the frame's packet list. */
 static void begin(void) {
-    current = zr_frame_begin(x2_frame_session()->render);
+    const ZGameRunArgs *session = x2_frame_session();
+
+    /* A test without a render context draws nothing. */
+    if (session == 0 || session->render == 0)
+        return;
+    current = zr_frame_begin(session->render);
     if (clear_color || clear_depth)
         zr_clear(current, clear_color, clear_depth, clear_rgba);
 }

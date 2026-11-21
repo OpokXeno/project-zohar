@@ -8,6 +8,9 @@
 #include "main/gs_queue.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
+#include "main/xgl_thread.h"
+#include <math.h>
+#include <string.h>
 
 typedef struct XglPacket XglPacket;
 
@@ -124,6 +127,166 @@ static struct {
 
 /* Whether a type 09 layer asked this frame for the picture to be written back into the work page. */
 static int defocusFlipWriteBack;
+
+/* ---- Pictures shorter than a logic frame ----
+ *
+ * PORT: DefocusMain runs in the render step of every picture, the draw runs between two logic frames included. What
+ * its layers count (the fade steps and moves of type 10, the phases of type 11, the lifetimes and random sparks of
+ * type 08) advances on the picture that holds the start of a logic frame, as on every picture at the original rate,
+ * and the pictures between draw the layer at the part of the logic frame they show without counting. The layers that
+ * the logic frame sets (the screen filters of the effects' specials, sdvDrawSpecial, which sets them anew on every
+ * logic frame) show their place, size, colour, depth and strength on their way from the logic frame before to the
+ * logic frame's, as Episode I shows its specials: a layer that keeps its type from one logic frame to the next moves,
+ * one that starts, ends or changes type shows the logic frame's values. The game's code only sees the logic frame's
+ * values: the shown ones are put in before the layers draw and taken back after. At the original rate every picture
+ * holds a logic frame and shows all of it, and the layers draw as the original's did. */
+
+/* The picture advances the layers: it holds the start of a logic frame (no draw run). */
+static int defocus_logic(void) {
+    return !x2_StepDrawRun;
+}
+
+/* The part of the logic frame that the picture shows: 1 in a loop of whole logic frames. */
+static float defocus_reached(void) {
+    const float reached = x2_StepShown;
+
+    return reached > 0.0f && reached < 1.0f ? reached : 1.0f;
+}
+
+/* The value a part `reached` of the way from `before` to `after`; `after` at the end of the logic frame. */
+static int defocus_between(int before, int after, float reached) {
+    if (reached >= 1.0f) {
+        return after;
+    }
+    return before + (int)((float)(after - before) * reached);
+}
+
+/* A packed colour part of the way, a byte at a time. */
+static int defocus_between_color(int before, int after, float reached) {
+    u32 result = 0;
+    int shift;
+
+    for (shift = 0; shift < 32; shift += 8) {
+        result |= (u32)defocus_between((int)(((u32)before >> shift) & 0xFF), (int)(((u32)after >> shift) & 0xFF),
+                                       reached)
+                  << shift;
+    }
+    return (int)result;
+}
+
+/* A private generator for the random sparks of the pictures between two logic frames: the game's generator is drawn
+ * from once per logic frame, as the original drew from it. */
+static u32 defocusBetweenRandom = 0x2545F491u;
+
+static u32 defocus_between_rand(void) {
+    defocusBetweenRandom = defocusBetweenRandom * 1103515245u + 12345u;
+    return (defocusBetweenRandom >> 16) & 0x7FFF;
+}
+
+/* A number from 1.0 up to 2.0, as x2_xglFRand gives. */
+static float defocus_between_frand(void) {
+    return 1.0f + (float)defocus_between_rand() / 32768.0f;
+}
+
+/* The parameters of a layer type that move between two logic frames, one bit each, and the parameter that holds a
+ * packed colour (-1 for none). The other types count on their own (08, 10, 11) or have nothing that moves. */
+static u32 defocus_show_mask(int type, int *color) {
+    *color = -1;
+    switch (type) {
+    case 7:
+    case 6:
+    case 5:
+    case 3:
+        *color = 1;
+        return type == 7 ? 0x7Fu : 0x3Fu;
+    case 1:
+        *color = 3;
+        return 0xFEu;
+    default:
+        return 0;
+    }
+}
+
+/* Each layer's parameters as the logic frame before drew them and as this logic frame draws them, and the values
+ * that a picture put in. */
+static struct {
+    int type;
+    int start[DEFOCUS_LAYER_PARAMETERS];
+    int end[DEFOCUS_LAYER_PARAMETERS];
+    int shown[DEFOCUS_LAYER_PARAMETERS];
+    u32 put;
+    int paired;
+} defocusShow[DEFOCUS_LAYER_COUNT];
+/* The logic frame whose values defocusShow ends with, plus one (0: none). */
+static unsigned long long defocusShowLogic;
+
+/* Before the layers draw: keeps the logic frame's values once per logic frame and puts in the values of the part of
+ * the logic frame that the picture shows. */
+void x2_GameDefocusShowPut(void) {
+    const unsigned long long logic = x2_xglStepPictureLogicFrame() + 1;
+    const float reached = defocus_reached();
+    int index;
+    int p;
+
+    if (defocus_logic() && defocusShowLogic != logic) {
+        const int paired = defocusShowLogic != 0 && defocusShowLogic + 1 == logic;
+
+        for (index = 0; index < DEFOCUS_LAYER_COUNT; index++) {
+            DefocusLayer *layer = &x2_GameDefocusParam[index];
+            int color;
+
+            defocusShow[index].paired = paired && layer->type != 0 && defocusShow[index].type == layer->type &&
+                                        defocus_show_mask(layer->type, &color) != 0;
+            memcpy(defocusShow[index].start, defocusShow[index].end, sizeof(defocusShow[index].start));
+            memcpy(defocusShow[index].end, layer->parameters, sizeof(defocusShow[index].end));
+            defocusShow[index].type = layer->type;
+        }
+        defocusShowLogic = logic;
+    }
+    for (index = 0; index < DEFOCUS_LAYER_COUNT; index++) {
+        DefocusLayer *layer = &x2_GameDefocusParam[index];
+        int color;
+        u32 mask;
+
+        defocusShow[index].put = 0;
+        if (defocusShowLogic != logic || !defocusShow[index].paired || layer->type != defocusShow[index].type ||
+            !(reached < 1.0f)) {
+            continue;
+        }
+        mask = defocus_show_mask(layer->type, &color);
+        for (p = 0; p < DEFOCUS_LAYER_PARAMETERS; p++) {
+            const int start = defocusShow[index].start[p];
+            const int end = defocusShow[index].end[p];
+
+            /* A value that something wrote after the logic frame's draw is left as written. */
+            if (!(mask & (1u << p)) || start == end || layer->parameters[p] != end) {
+                continue;
+            }
+            layer->parameters[p] = p == color ? defocus_between_color(start, end, reached)
+                                              : defocus_between(start, end, reached);
+            defocusShow[index].shown[p] = layer->parameters[p];
+            defocusShow[index].put |= 1u << p;
+        }
+    }
+}
+
+/* After the layers draw: the logic frame's values back where they still hold the shown ones. */
+void x2_GameDefocusShowTake(void) {
+    int index;
+    int p;
+
+    for (index = 0; index < DEFOCUS_LAYER_COUNT; index++) {
+        DefocusLayer *layer = &x2_GameDefocusParam[index];
+
+        for (p = 0; p < DEFOCUS_LAYER_PARAMETERS && defocusShow[index].put != 0; p++) {
+            if ((defocusShow[index].put & (1u << p)) && layer->type == defocusShow[index].type &&
+                layer->parameters[p] == defocusShow[index].shown[p]) {
+                layer->parameters[p] = defocusShow[index].end[p];
+            }
+        }
+        defocusShow[index].put = 0;
+    }
+}
 
 static u32 defocus_rgba(int red, int green, int blue, int alpha) {
     return (u32)(red & 0xFF) | ((u32)(green & 0xFF) << 8) | ((u32)(blue & 0xFF) << 16) | ((u32)(alpha & 0xFF) << 24);
@@ -763,6 +926,11 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     int middle_rate;
     int middle_next_rate;
 
+    /* PORT: the sparks and the rings' lifetimes and phases are drawn from the game's generator once per logic frame
+     * (defocus_logic). The pictures between draw sparks of their own from a private generator and keep the rings'
+     * lifetimes. */
+    const int logic = defocus_logic();
+
     defocus_emit_type08_state();
     base_angle = x2_I2F(layer->parameters[3]) / 180.0f * 3.1415927f;
     spread = x2_I2F(layer->parameters[4]) / 180.0f * 3.1415927f;
@@ -770,9 +938,15 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     if (layer->parameters[2] != 0) {
         do {
             index++;
-            spark_x = x2_xglSRand() & 0x1fff;
-            spark_y = x2_xglSRand() & 0x1fff;
-            angle = base_angle + (x2_xglFRand() - 1.5f) * spread;
+            if (logic) {
+                spark_x = x2_xglSRand() & 0x1fff;
+                spark_y = x2_xglSRand() & 0x1fff;
+                angle = base_angle + (x2_xglFRand() - 1.5f) * spread;
+            } else {
+                spark_x = defocus_between_rand() & 0x1fff;
+                spark_y = defocus_between_rand() & 0x1fff;
+                angle = base_angle + (defocus_between_frand() - 1.5f) * spread;
+            }
             spark_x += 28672;
             spark_y += 29184;
             along_x = x2_F2I(x2_xglCos(angle) * 4.0f * 16.0f);
@@ -805,19 +979,21 @@ void x2_DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     for (row = 0; row < (u32)layer->parameters[5]; row++) {
         slot = (u32 *)&layer->parameters[8 + row];
         strip = stripVertices;
-        if ((*slot >> 24) == 0) {
-            spawn_x = x2_xglSRand();
-            spawn_y = x2_xglSRand();
-            lifetime = x2_xglSRand();
-            *slot = ((((spawn_x & 0x1fff) + 28672) & 0xfff0) << 8) + (((spawn_y & 0x1fff) + 29184) >> 4) +
-                    ((lifetime % (u32)layer->parameters[6] + 1) << 24);
+        if (logic) {
+            if ((*slot >> 24) == 0) {
+                spawn_x = x2_xglSRand();
+                spawn_y = x2_xglSRand();
+                lifetime = x2_xglSRand();
+                *slot = ((((spawn_x & 0x1fff) + 28672) & 0xfff0) << 8) + (((spawn_y & 0x1fff) + 29184) >> 4) +
+                        ((lifetime % (u32)layer->parameters[6] + 1) << 24);
+            }
+            *slot -= 0x1000000;
         }
-        *slot -= 0x1000000;
         x = (*slot >> 8) & 0xfff0;
         y = (*slot << 4) & 0xfff0;
         parameters = layer->parameters;
         depth = *parameters;
-        phase = x2_xglSRand() & 3;
+        phase = (logic ? x2_xglSRand() : defocus_between_rand()) & 3;
         /* Each of the six strip vertices per segment takes brightness 255 when its rate_9 entry
          * has bit 0 clear, else 0. */
         for (segment = 0; segment < 32; segment++) {
@@ -939,7 +1115,33 @@ static void DefocusMainType09Final(DefocusLayer *layer) {
     x2_DispEnv.extwrite &= ~1ULL;
 }
 
+/* PORT: the fade of each type 10 layer as the picture before its last step showed it and after it: the colour word and
+ * parameters[6..9]. */
+static int defocusFadeBefore[DEFOCUS_LAYER_COUNT][5];
+static int defocusFadeAfter[DEFOCUS_LAYER_COUNT][5];
+
+/* The copy of a type 10 layer at the part `reached` of a logic frame: the colour and the rectangle on their way from
+ * the values before the logic frame's step to the values after it (those at 1). */
+static void DefocusMainType10Draw(const int *before, const int *after, float reached) {
+    const u32 color = (u32)defocus_between_color(before[0], after[0], reached);
+    const int left = defocus_between(before[1] << 4, after[1] << 4, reached);
+    const int top = defocus_between(before[2] << 4, after[2] << 4, reached);
+    const int width = defocus_between(before[3] << 4, after[3] << 4, reached);
+    const int height = defocus_between(before[4] << 4, after[4] << 4, reached);
+    const u32 depth = 0xffffffff;
+
+    defocus_emit_alpha_test_texture_state(DefocusTexturePage(2), 0, 0);
+    defocus_emit_textured_sprite(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF, color >> 24, 0, 0,
+                                 left + DEFOCUS_SCREEN_X_BIAS, top + DEFOCUS_SCREEN_Y_BIAS, depth,
+                                 DEFOCUS_SCREEN_WIDTH_FIXED, DEFOCUS_SCREEN_HEIGHT_FIXED,
+                                 left + width + DEFOCUS_SCREEN_X_END, top + height + DEFOCUS_SCREEN_Y_END, depth);
+}
+
 void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
+    const int number = (int)(layer - x2_GameDefocusParam);
+    int *before = defocusFadeBefore[number];
+    int *after = defocusFadeAfter[number];
+    int started = 0;
     u8 red;
     u8 green;
     u8 blue;
@@ -960,8 +1162,19 @@ void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
         layer->parameters[7] = 0;
         layer->parameters[8] = 0;
         layer->parameters[9] = 0;
+        started = 1;
         /* The initial frame copy is followed by the first fade update. */
     case 1:
+        /* PORT: a picture between two logic frames draws the copy at the part of the logic frame it shows. */
+        if (!defocus_logic() && !started) {
+            DefocusMainType10Draw(before, after, defocus_reached());
+            break;
+        }
+        before[0] = layer->parameters[5];
+        before[1] = layer->parameters[6];
+        before[2] = layer->parameters[7];
+        before[3] = layer->parameters[8];
+        before[4] = layer->parameters[9];
         red_decrement = *(const u8 *)&layer->parameters[0];
         green_decrement = ((const u8 *)&layer->parameters[0])[1];
         blue_decrement = ((const u8 *)&layer->parameters[0])[2];
@@ -986,6 +1199,15 @@ void x2_DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
         layer->parameters[7] += layer->parameters[2];
         layer->parameters[8] += layer->parameters[3];
         layer->parameters[9] += layer->parameters[4];
+        after[0] = layer->parameters[5];
+        after[1] = layer->parameters[6];
+        after[2] = layer->parameters[7];
+        after[3] = layer->parameters[8];
+        after[4] = layer->parameters[9];
+        if (defocus_reached() < 1.0f) {
+            DefocusMainType10Draw(before, after, defocus_reached());
+            break;
+        }
         right = layer->parameters[6] + layer->parameters[8];
         depth = 0xffffffff;
         defocus_emit_alpha_test_texture_state(DefocusTexturePage(2), 0, 0);
@@ -1018,10 +1240,23 @@ void x2_DefocusMainType11(DefocusLayer *layer, XglPacket *packet) {
     defocus_emit_blend_texture_state(DefocusTexturePage(2), 0);
     color = (const u8 *)&layer->parameters[1];
     defocus_emit_wave_begin(color[0], color[1], color[2], color[3]);
-    layer->parameters[8] += layer->parameters[4];
-    layer->parameters[9] += layer->parameters[7];
-    phase_x = x2_I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
-    phase_y = x2_I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
+    /* PORT: the phases advance once per logic frame. A picture that shows a part of the logic frame shows them that
+     * much earlier, in the same units (4096 to a turn). */
+    if (defocus_logic()) {
+        layer->parameters[8] += layer->parameters[4];
+        layer->parameters[9] += layer->parameters[7];
+    }
+    if (defocus_reached() >= 1.0f) {
+        phase_x = x2_I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
+        phase_y = x2_I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
+    } else {
+        const float earlier = 1.0f - defocus_reached();
+        const float turn_x = (float)(layer->parameters[8] & 0xfff) - (float)layer->parameters[4] * earlier;
+        const float turn_y = (float)(layer->parameters[9] & 0xfff) - (float)layer->parameters[7] * earlier;
+
+        phase_x = (turn_x - 4096.0f * floorf(turn_x / 4096.0f)) * 0.0015339808f;
+        phase_y = (turn_y - 4096.0f * floorf(turn_y / 4096.0f)) * 0.0015339808f;
+    }
     for (index = 0; index <= 16; index++) {
         wave.x[index] = x2_F2I(x2_xglSin(phase_x) * x2_I2F(layer->parameters[2]));
         phase_x += x2_I2F(layer->parameters[3]) * (1.0f / 4096.0f);
@@ -1060,6 +1295,7 @@ void x2_DefocusMain(XglPacket *packet) {
     int type;
 
     layer = x2_GameDefocusParam;
+    x2_GameDefocusShowPut();
     defocus_emit_frame_begin();
     for (index = 0; index < DEFOCUS_LAYER_COUNT; index++) {
         type = layer->type;
@@ -1074,6 +1310,7 @@ void x2_DefocusMain(XglPacket *packet) {
     }
 
     defocus_emit_frame_end();
+    x2_GameDefocusShowTake();
 }
 
 void x2_GameDefocusCheck(void) {

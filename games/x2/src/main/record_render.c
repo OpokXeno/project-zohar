@@ -9,6 +9,7 @@
 #include "main/gs_queue.h"
 #include "x2_frame.h"
 #include "main/xgl_thread.h"
+#include "main/cfePlugIn.h"
 #include <string.h>
 
 /* Inclusive range test: lower <= value <= upper. */
@@ -26,6 +27,25 @@ typedef struct RecordBank {
 static RecordBank recordBanks[RECORD_BANK_COUNT];
 
 void x2_recordRenderAll(XglPacket *packet);
+
+/* PORT: the records of each bank as the request of the logic frame (the event scene's screen-effect
+ * slots, x2_recordShowKeepBank) left them, and the logic frame plus one, 0 for none. */
+static RecordBank recordShowBanks[RECORD_BANK_COUNT];
+static unsigned long long recordShowLogic[RECORD_BANK_COUNT];
+
+void x2_recordShowKeepBank(int bankIndex) {
+    if (bankIndex < 0 || bankIndex >= RECORD_BANK_COUNT) {
+        return;
+    }
+    recordShowBanks[bankIndex] = recordBanks[bankIndex];
+    recordShowLogic[bankIndex] = x2_xglStepLogicFrame() + 1;
+}
+
+int x2_recordShowBankIntact(int bankIndex) {
+    return bankIndex >= 0 && bankIndex < RECORD_BANK_COUNT &&
+           recordShowLogic[bankIndex] == x2_xglStepPictureLogicFrame() + 1 &&
+           memcmp(&recordShowBanks[bankIndex], &recordBanks[bankIndex], sizeof(RecordBank)) == 0;
+}
 
 /* Installs recordRenderAll as the render callback while any record is used, else removes it. The original scanned 30
  * banks although recordBanks holds 3, reading the type bytes of the memory after the banks (the actor pool); a
@@ -769,6 +789,9 @@ static void recordEmitPostDraw(XglPacket *packet) {
  * frame drew them. The draw of the logic frame keeps the records and the values that the draws of
  * the records move (the angles and phases of the patterns, the seeds, the random generator); the
  * draw run draws from the kept values and then puts back the values that the logic frame left.
+ * In a picture that shows a part of the logic frame, the records that the event scene's slots
+ * requested are written again just before the draw with the requests at the picture's moment
+ * (x2_cfeStepShowSlots); what is kept for the draw runs is the logic frame's.
  */
 extern signed char x2_recordGridCells[2500];
 extern int x2_recordAngle;
@@ -844,6 +867,7 @@ void x2_recordRenderAll(XglPacket *packet) {
         if (recordTickValuesKept) {
             recordValuesSave(&after);
             recordValuesLoad(&recordTickValues);
+            x2_cfeStepShowSlots();
             recordRenderAllDraw(packet);
             recordValuesLoad(&after);
         }
@@ -852,6 +876,7 @@ void x2_recordRenderAll(XglPacket *packet) {
     recordTickValuesKept = zstep_active();
     if (recordTickValuesKept) {
         recordValuesSave(&recordTickValues);
+        x2_cfeStepShowSlots();
     }
     recordRenderAllDraw(packet);
 }

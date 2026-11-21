@@ -9,10 +9,13 @@
  * picture between two logic frames is produced with, the forms of the map models between two
  * logic frames, the values of the effects between two logic frames, the tracks of the event
  * scenes between two ticks, the passes of the battle's effect objects in the pictures of a
- * logic frame, the battle interface's objects and the message slots between two logic frames.
+ * logic frame, the battle interface's objects and the message slots between two logic frames, and the screen
+ * filters between two logic frames.
  * The game's code is linked in as it is in the program; no game data is read. */
 #include "main/nml_model_set.h"
 #include "main/xgl_2.h"
+#include "main/game_defocus.h"
+#include "main/record_render.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
@@ -32,6 +35,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #undef printf
@@ -782,6 +786,216 @@ static void message_picture(MsgSlot *slot, float r) {
     message_scale = x2_msgSlotOpenScale(slot);
 }
 
+/* The records that an event scene's slot requested are kept with the logic frame, and a bank that something else
+ * wrote since is no longer the request's. */
+static void test_slot_records(void) {
+    int params[12];
+
+    memset(params, 0, sizeof(params));
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    next_tick();
+    x2_xglStepPictureBegin();
+    params[0] = 0x40000000;
+    x2_recordSetPreset(1, 10, 0, params);
+    x2_recordShowKeepBank(1);
+    check(x2_recordShowBankIntact(1), "slots: the bank holds the request of the logic frame");
+    check(!x2_recordShowBankIntact(2), "slots: a bank without a request");
+    params[0] = 0x50000000;
+    x2_recordSetPreset(1, 10, 0, params);
+    check(!x2_recordShowBankIntact(1), "slots: a bank written after the request");
+    x2_recordShowKeepBank(1);
+    next_tick();
+    x2_xglStepPictureBegin();
+    check(!x2_recordShowBankIntact(1), "slots: the request of the logic frame before is not this one's");
+    x2_recordClearBanks();
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+}
+
+/* The screen filters between two logic frames: a layer that the logic frame sets anew shows its values on their way
+ * from the logic frame before, and the logic frame's values come back after the picture; what the layers count (the
+ * fade of type 10, the phases of type 11, the random sparks of type 08) counts on the logic frame's picture only. */
+typedef struct TestDefocusLayer {
+    unsigned char type, state, index, unused;
+    int parameters[16];
+} TestDefocusLayer;
+extern TestDefocusLayer x2_GameDefocusParam[16];
+
+static void defocus_picture(float r, int run) {
+    x2_xglStepPictureBegin();
+    x2_StepShown = r;
+    x2_StepDrawRun = run;
+    x2_GameDefocusShowPut();
+}
+
+static void defocus_picture_end(void) {
+    x2_GameDefocusShowTake();
+    x2_StepDrawRun = 0;
+    x2_StepShown = 1.0f;
+}
+
+static void test_screen_filters(void) {
+    int settings[16];
+    unsigned long long random;
+
+    memset(settings, 0, sizeof(settings));
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    next_tick();
+    settings[0] = 0x100;
+    settings[1] = 0x80204060;
+    settings[2] = 10;
+    settings[4] = 100;
+    x2_GameDefocusSet(3, 6, settings);
+    defocus_picture(0.25f, 0);
+    check(x2_GameDefocusParam[3].parameters[2] == 10, "filters: a layer without a logic frame before shows its values");
+    defocus_picture_end();
+    next_tick();
+    settings[1] = 0x80406080;
+    settings[2] = 30;
+    settings[4] = 140;
+    x2_GameDefocusSet(3, 6, settings);
+    defocus_picture(0.25f, 0);
+    check(x2_GameDefocusParam[3].parameters[2] == 15 && x2_GameDefocusParam[3].parameters[4] == 110,
+          "filters: the logic frame's picture shows the place a quarter of the way");
+    check((unsigned int)x2_GameDefocusParam[3].parameters[1] == 0x80284868u,
+          "filters: the colour a quarter of the way, a byte at a time");
+    defocus_picture_end();
+    check(x2_GameDefocusParam[3].parameters[2] == 30 && (unsigned int)x2_GameDefocusParam[3].parameters[1] == 0x80406080u,
+          "filters: the logic frame's values after the picture");
+    defocus_picture(0.5f, 1);
+    check(x2_GameDefocusParam[3].parameters[2] == 20, "filters: a draw run halfway");
+    x2_GameDefocusParam[3].parameters[4] = 7;
+    defocus_picture_end();
+    check(x2_GameDefocusParam[3].parameters[4] == 7 && x2_GameDefocusParam[3].parameters[2] == 30,
+          "filters: a value written after the put is not given back");
+    x2_GameDefocusParam[3].parameters[4] = 140;
+    defocus_picture(1.0f, 1);
+    check(x2_GameDefocusParam[3].parameters[2] == 30, "filters: the picture at 1 shows the logic frame's values");
+    defocus_picture_end();
+    next_tick();
+    x2_GameDefocusSet(3, 5, settings);
+    defocus_picture(0.25f, 0);
+    check(x2_GameDefocusParam[3].parameters[2] == 30, "filters: a layer that changes its type shows the logic frame's values");
+    defocus_picture_end();
+    x2_GameDefocusSet(-1, 0, 0);
+
+    /* Type 11: the phases advance on the logic frame's picture and not in a draw run. */
+    memset(settings, 0, sizeof(settings));
+    settings[4] = 64;
+    settings[7] = 32;
+    x2_GameDefocusSet(5, 11, settings);
+    next_tick();
+    x2_xglStepPictureBegin();
+    x2_StepShown = 0.25f;
+    x2_DefocusMain(0);
+    check(x2_GameDefocusParam[5].parameters[8] == 64 && x2_GameDefocusParam[5].parameters[9] == 32,
+          "filters: the waves' phases advance on the logic frame's picture");
+    x2_StepDrawRun = 1;
+    x2_StepShown = 0.5f;
+    x2_DefocusMain(0);
+    check(x2_GameDefocusParam[5].parameters[8] == 64, "filters: the waves' phases do not advance in a draw run");
+    x2_StepDrawRun = 0;
+    x2_GameDefocusSet(-1, 0, 0);
+
+    /* Type 10: the fade steps once per logic frame. */
+    memset(settings, 0, sizeof(settings));
+    settings[0] = 0x08080808;
+    settings[1] = 2;
+    x2_GameDefocusSet(6, 10, settings);
+    next_tick();
+    x2_xglStepPictureBegin();
+    x2_StepShown = 0.25f;
+    x2_DefocusMain(0);
+    check((unsigned int)x2_GameDefocusParam[6].parameters[5] == 0x78787878u && x2_GameDefocusParam[6].parameters[6] == 2,
+          "filters: the fade steps on the logic frame's picture");
+    x2_StepDrawRun = 1;
+    x2_StepShown = 0.75f;
+    x2_DefocusMain(0);
+    check((unsigned int)x2_GameDefocusParam[6].parameters[5] == 0x78787878u && x2_GameDefocusParam[6].parameters[6] == 2,
+          "filters: the fade does not step in a draw run");
+    x2_StepDrawRun = 0;
+    x2_GameDefocusSet(-1, 0, 0);
+
+    /* Type 08: the game's random generator is drawn from on the logic frame's picture only. */
+    memset(settings, 0, sizeof(settings));
+    settings[2] = 3;
+    settings[5] = 2;
+    settings[6] = 5;
+    x2_GameDefocusSet(7, 8, settings);
+    next_tick();
+    x2_xglStepPictureBegin();
+    x2_StepShown = 0.25f;
+    random = x2_xglRandStateGet();
+    x2_DefocusMain(0);
+    check(x2_xglRandStateGet() != random, "filters: the sparks draw from the game's generator on the logic frame");
+    random = x2_xglRandStateGet();
+    x2_StepDrawRun = 1;
+    x2_StepShown = 0.5f;
+    x2_DefocusMain(0);
+    check(x2_xglRandStateGet() == random, "filters: the sparks of a draw run leave the game's generator");
+    x2_StepDrawRun = 0;
+    x2_StepShown = 1.0f;
+    x2_GameDefocusSet(-1, 0, 0);
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+}
+
+/* The pacing of every kind of loop: no loop advances its logic faster than the game's 30 logic frames a second. A
+ * loop in pieces lasts two fields per logic frame at every rate, also at rates that are no multiple of it; a loop of
+ * whole logic frames lasts two fields per logic frame; a frame of the 60 Hz mode (the save screen, the configuration
+ * screen, the battle's result) lasts one field and counts no logic frame. */
+extern signed char x2_pxyTickScaleDouble;
+
+static void pace_loop(unsigned int picture_millihertz, int whole, int frames, unsigned long long *fields,
+                      unsigned long long *logic, unsigned long long *pictures) {
+    int i;
+
+    zstep_set_rates(30000, picture_millihertz);
+    x2_xglStepLoopWhole(whole);
+    x2_xglStepRound();
+    *fields = *logic = *pictures = 0;
+    for (i = 0; i < frames; i++) {
+        unsigned long long frame_fields;
+        int tick;
+
+        x2_xglStepRound();
+        x2_xglRenderPaceOf(&frame_fields, &tick);
+        *fields += frame_fields;
+        *logic += (unsigned long long)tick;
+        (*pictures)++;
+    }
+}
+
+static void test_pacing(void) {
+    static const unsigned int rates[] = {60000, 120000, 144000, 165000, 240000};
+    unsigned long long fields, logic, pictures;
+    char what[160];
+    unsigned int i;
+
+    for (i = 0; i < sizeof(rates) / sizeof(rates[0]); i++) {
+        pace_loop(rates[i], 0, 1200, &fields, &logic, &pictures);
+        snprintf(what, sizeof(what), "pacing: a loop in pieces at %u mHz lasts two fields per logic frame", rates[i]);
+        check(logic > 1 && fields + pictures >= (logic - 1) * 2000000ull && fields <= (logic + 1) * 2000000ull, what);
+        snprintf(what, sizeof(what), "pacing: a loop in pieces at %u mHz draws rate / 30 pictures per logic frame",
+                 rates[i]);
+        check(llabs((long long)(pictures * 30000ull) - (long long)(logic * rates[i])) <= (long long)rates[i], what);
+        pace_loop(rates[i], 1, 300, &fields, &logic, &pictures);
+        snprintf(what, sizeof(what), "pacing: a loop of whole logic frames at %u mHz lasts two fields per logic frame",
+                 rates[i]);
+        check(logic == 300 && fields == 300ull * 2000000ull, what);
+        x2_pxyTickScaleDouble = 1;
+        pace_loop(rates[i], 1, 300, &fields, &logic, &pictures);
+        x2_pxyTickScaleDouble = 0;
+        snprintf(what, sizeof(what), "pacing: the 60 Hz mode at %u mHz lasts one field per picture", rates[i]);
+        check(logic == 0 && fields == 300ull * 1000000ull, what);
+    }
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+    x2_xglStepRound();
+}
+
 static void test_message_slots(void) {
     static MsgSlot slot;
 
@@ -820,6 +1034,7 @@ int main(void) {
     test_draw_run_frame_settings();
     test_draw_run_random();
     test_draw_run_records();
+    test_slot_records();
     test_cameras_between();
     test_actor_forms();
     test_actor_poses();
@@ -829,6 +1044,8 @@ int main(void) {
     test_effect_objects();
     test_interface_objects();
     test_message_slots();
+    test_screen_filters();
+    test_pacing();
     if (failures) {
         printf("%d failures\n", failures);
         return 1;

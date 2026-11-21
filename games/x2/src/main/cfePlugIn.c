@@ -14,6 +14,7 @@
 #include "main/xgl_mc_request.h"
 #include "main/menu_draw.h"
 #include "main/effect_request.h"
+#include "main/record_render.h"
 #include "main/msg_text_draw.h"
 #include "main/cfe_entry.h"
 #include "main/sef.h"
@@ -1146,6 +1147,50 @@ static int cfeStepCameraCuts(int time) {
     return x2_xglStudioStepCuts(values[0], values[1], values[2]);
 }
 
+/* The request of a screen-effect slot: the kind, the word and the strength that the effect command
+ * takes (x2_effectRequestToCommand), and the logic frame whose scene frame made it. */
+typedef struct CfeSlotRequest {
+    unsigned int kind;
+    unsigned int arg;
+    unsigned int value;
+    uint64_t logic;
+} CfeSlotRequest;
+
+static CfeSlotRequest cfeStepSlots[3] = {{0, 0, 0, ~(uint64_t)0}, {0, 0, 0, ~(uint64_t)0}, {0, 0, 0, ~(uint64_t)0}};
+
+static void cfeSlotRequestOf(const CfeScreenEffect *slot, CfeSlotRequest *request) {
+    if (slot->effectKind == 0x22) {
+        request->kind = 0x1A;
+        request->arg = cfeSampleWord(slot->sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT);
+    } else if (slot->effectKind == 0x23) {
+        request->kind = 0x1B;
+        request->arg = cfeSampleWord(slot->sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT);
+    } else {
+        request->kind = (unsigned int)slot->effectKind;
+        request->arg = cfeSampleWord(slot->sample_float * CFE_SLOT_SCALE);
+    }
+    request->value = (unsigned int)slot->sample_int;
+}
+
+/* The request of slot i as its tracks give it at the time: the kind stays the logic frame's, and a
+ * slot whose kind changed in the tick to the scene's frame has no way between the two and gives 0. */
+static int cfeSlotRequestAt(int i, float time, CfeSlotRequest *request) {
+    CfeScreenEffect shown = x2_cfeScreenEffects[i];
+    CfeTrackNode *kind = shown.source[CFE_SLOT_SOURCE_RESULT_INT];
+
+    if (kind != 0 && (int)x2_cfeTrackSampleStep(kind, cfeStepTime - 1) != shown.effectKind) {
+        return 0;
+    }
+    if (shown.source[CFE_SLOT_SOURCE_SAMPLE_FLOAT] != 0) {
+        shown.sample_float = x2_cfeTrackSampleAt(shown.source[CFE_SLOT_SOURCE_SAMPLE_FLOAT], time);
+    }
+    if (shown.source[CFE_SLOT_SOURCE_SAMPLE_INT] != 0) {
+        shown.sample_int = (int)x2_cfeTrackSampleAt(shown.source[CFE_SLOT_SOURCE_SAMPLE_INT], time);
+    }
+    cfeSlotRequestOf(&shown, request);
+    return 1;
+}
+
 /* The time that a picture at the part r of the logic frame `logic` shows the scene at; 0 when it
  * shows the logic frame's values. */
 static int cfeStepShownTime(uint64_t logic, float r, float *time) {
@@ -1380,6 +1425,31 @@ void x2_cfeStepShowTake(void) {
     cfeStepPartCount = 0;
 }
 
+void x2_cfeStepShowSlots(void) {
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
+    CfeSlotRequest shown;
+    float time;
+    int i;
+
+    if (!(x2_gameWork.control & CONTROL_CFE_SCENE) || !cfeStepShownTime(logic, x2_StepShown, &time)) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        const CfeSlotRequest *request = &cfeStepSlots[i];
+
+        if (request->logic != logic || request->kind == 0 || !cfeSlotRequestAt(i, time, &shown)) {
+            continue;
+        }
+        if (shown.arg == request->arg && shown.value == request->value) {
+            continue;
+        }
+        /* Only records that still hold what the request of the logic frame wrote. */
+        if (x2_recordShowBankIntact(i)) {
+            x2_effectRequestToCommand(i, shown.kind, shown.arg, shown.value);
+        }
+    }
+}
+
 void x2_cfeStepCameraCurve(const XglCamera *camera, float r, float position[3], float rotation[3], float *fov) {
     float time;
     int k;
@@ -1442,6 +1512,17 @@ void x2_cfeStepAudit(unsigned long long logic, float reached) {
                 memcmp(matrix, x2_cfeMaps[i].matrices[j], sizeof(Matrix4)) != 0) {
                 x2_step_pose_mismatch(X2_STEP_POSE_EVENT, 2 + i, cfeStepFrameLogic, reached, 0.0f, 0.0f);
             }
+        }
+    }
+    /* The requests of the screen-effect slots at the end of the logic frame are the scene frame's. */
+    for (i = 0; i < 3; i++) {
+        CfeSlotRequest shown;
+
+        if (cfeStepSlots[i].logic == cfeStepFrameLogic && cfeStepSlots[i].kind != 0 &&
+            cfeSlotRequestAt(i, time, &shown) &&
+            (shown.arg != cfeStepSlots[i].arg || shown.value != cfeStepSlots[i].value)) {
+            x2_step_pose_mismatch(X2_STEP_POSE_EVENT, 7 + i, cfeStepFrameLogic, reached,
+                                  (float)shown.value - (float)cfeStepSlots[i].value, 0.0f);
         }
     }
     /* The camera's curve adds nothing at the end of the logic frame. */
@@ -1601,19 +1682,16 @@ int x2_cfeCmdStepFrame(SbThread *handle) {
         }
     }
     for (i = 0; i < 3; i++) {
+        CfeSlotRequest *request = &cfeStepSlots[i];
+
         if ((unsigned int)(x2_cfeScreenEffects[i].effectKind - 1) < 2 && x2_cfeScreenEffects[i].sample_int > 0) {
             x2_fadeClear();
         }
-        if (x2_cfeScreenEffects[i].effectKind == 0x22) {
-            x2_effectRequestToCommand(i, 0x1A, cfeSampleWord(x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT),
-                                   x2_cfeScreenEffects[i].sample_int);
-        } else if (x2_cfeScreenEffects[i].effectKind == 0x23) {
-            x2_effectRequestToCommand(i, 0x1B, cfeSampleWord(x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE * CFE_SLOT_SHORT),
-                                   x2_cfeScreenEffects[i].sample_int);
-        } else {
-            x2_effectRequestToCommand(i, x2_cfeScreenEffects[i].effectKind, cfeSampleWord(x2_cfeScreenEffects[i].sample_float * CFE_SLOT_SCALE),
-                                   x2_cfeScreenEffects[i].sample_int);
-        }
+        cfeSlotRequestOf(&x2_cfeScreenEffects[i], request);
+        x2_effectRequestToCommand(i, request->kind, request->arg, request->value);
+        /* PORT: the request and the records it wrote, for the pictures between two logic frames. */
+        request->logic = cfeStepFrameLogic;
+        x2_recordShowKeepBank(i);
     }
     x2_cfeEntryTableUpdate(x2_cfePaused);
     x2_XenoActorDoit();

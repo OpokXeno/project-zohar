@@ -52,8 +52,8 @@
 /* The display switch of the display settings: the picture is shown while it is set. */
 #define RENDER_DISPLAY_ON 2
 
-/* Read by the wait at the end of the frame: 1 selects the wait without pacing. The model
- * profiler also sets it, to change its tick scale. */
+/* Read by the wait at the end of the frame: 1 selects the 60 Hz mode, a frame of one field
+ * that counts no logic frame. The model profiler also sets it, to change its tick scale. */
 signed char x2_pxyTickScaleDouble = 0;
 /* The global fade colour, one byte per channel with red in the low byte and alpha (0x80 is
  * 1.0) in the high byte. */
@@ -206,6 +206,39 @@ void x2_xglRenderDrawFlipPk(XglPacket *packet) {
  * frame clock now does the waiting and reports the extra fields. The render services take a
  * whole frame at the hand-over, so no transfer can be late.
  */
+X2RenderPace x2_xglRenderPaces[X2_RENDER_PACE_KINDS];
+
+int x2_xglRenderPaceOf(unsigned long long *fieldMillionths, int *logic) {
+    const int fields = x2_xglRenderVSyncInterval > 0 ? x2_xglRenderVSyncInterval : 1;
+    const ZstepSpan span = x2_xglStepHandedSpan();
+
+    if (x2_pxyTickScaleDouble == 1) {
+        *fieldMillionths = 1000000ull;
+        *logic = 0;
+        return X2_RENDER_PACE_FIELD;
+    }
+    if (span.num != span.den) {
+        *fieldMillionths = 1000000ull * (unsigned long long)fields * zstep_logic_millihertz() / zstep_picture_millihertz();
+        *logic = span.ticks != 0;
+        return X2_RENDER_PACE_PIECES;
+    }
+    *fieldMillionths = 1000000ull * (unsigned long long)fields;
+    *logic = 1;
+    return X2_RENDER_PACE_WHOLE;
+}
+
+/* PORT: counts the picture by the kind of loop that ended it (x2_xglRenderPaces, the run report). */
+static int xglRenderPaceCount(void) {
+    unsigned long long fieldMillionths;
+    int logic;
+    const int kind = x2_xglRenderPaceOf(&fieldMillionths, &logic);
+
+    x2_xglRenderPaces[kind].pictures++;
+    x2_xglRenderPaces[kind].logicFrames += (unsigned long long)logic;
+    x2_xglRenderPaces[kind].fieldMillionths += fieldMillionths;
+    return kind;
+}
+
 static void xglRenderSyncMove(void) {
     int late = 0;
     int fields = x2_xglRenderVSyncInterval > 0 ? x2_xglRenderVSyncInterval : 1;
@@ -213,12 +246,19 @@ static void xglRenderSyncMove(void) {
 
     xglRenderFrameDelta = 0;
     xglRenderSkippedFrameCount = 0;
-    if (x2_pxyTickScaleDouble == 1)
+    const int kind = xglRenderPaceCount();
+    /* The frames of the 60 Hz mode (the configuration screen, the save and load screen, the
+     * battle's result) last one field, as Episode I's 60 Hz mode does, and count no logic frame.
+     * Without the wait they would follow the display's refresh or the frame limiter, and run four
+     * times too fast at 240 pictures a second. */
+    if (kind == X2_RENDER_PACE_FIELD) {
+        zrt_clock_wait_span(1, 1, 1, false, &late);
         return;
+    }
     x2_step_test_delay();
     /* A frame shorter than a logic frame lasts its share of the logic frame's fields, or what it
      * took when nothing fixes the rate. A logic frame is counted when one began in it. */
-    if (span.num != span.den) {
+    if (kind == X2_RENDER_PACE_PIECES) {
         if (zstep_measured()) {
             x2_xglStepElapsed(zrt_clock_mark_span(fields, span.ticks != 0));
         } else {

@@ -9,6 +9,11 @@ void x2_recordPauseUpdates(void);
 void x2_recordClearBanks(void);
 int x2_recordGridCellCount(void);
 void x2_recordSetPreset(int bankIndex, int preset, int depth, int *params);
+/* PORT: keeps the records of a bank as a request of the logic frame left them, and tells whether
+ * they still hold that in the picture being drawn (the event scene's slots between two logic frames,
+ * cfePlugIn.c). */
+void x2_recordShowKeepBank(int bankIndex);
+int x2_recordShowBankIntact(int bankIndex);
 
 /* The draw handlers recordDrawHandlers (record_render.c) points at, one per record type (1..21; the type 15 and 21
    slots take the record and packet and ignore them). */

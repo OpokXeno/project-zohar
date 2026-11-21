@@ -204,6 +204,20 @@ static void write_section(ZreportWriter *w, void *user) {
     zreport_uint(w, "calls", (unsigned int)x2_script_native_calls());
     zreport_end_object(w);
     zreport_uint(w, "script_faults", x2_script_fault_count());
+    /* The pacing by kind of loop: the pictures, the logic frames they counted and the display fields
+     * they lasted. Whole logic frames and pieces last two fields per logic frame at every rate; the
+     * 60 Hz mode one field per picture. */
+    zreport_begin_object(w, "pacing", 0);
+    for (i = 0; i < X2_RENDER_PACE_KINDS; i++) {
+        static const char *const kinds[X2_RENDER_PACE_KINDS] = {"pieces", "whole", "field"};
+
+        zreport_begin_object(w, kinds[i], 0);
+        zreport_uint(w, "pictures", (unsigned int)x2_xglRenderPaces[i].pictures);
+        zreport_uint(w, "logic_frames", (unsigned int)x2_xglRenderPaces[i].logicFrames);
+        zreport_uint(w, "fields", (unsigned int)((x2_xglRenderPaces[i].fieldMillionths + 500000ull) / 1000000ull));
+        zreport_end_object(w);
+    }
+    zreport_end_object(w);
     x2_scene_report_write_end(w, frames);
     /* The battle section, null when no battle was played. */
     x2_battle_report_write(w);

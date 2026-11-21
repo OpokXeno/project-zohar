@@ -71,6 +71,21 @@ extern GsDispEnv x2_DispEnv;
  * loop count and the scan line interpolation mode. */
 extern signed char x2_pxyTickScaleDouble;
 extern signed char x2_xglRenderVSyncInterval;
+
+/* PORT: how the render step paces the frame it ends, by the kind of loop that ended it: a frame
+ * shorter than a logic frame (a loop of pieces), a whole logic frame of x2_xglRenderVSyncInterval
+ * fields, or a frame of the 60 Hz mode (x2_pxyTickScaleDouble 1: one field, no logic frame).
+ * x2_xglRenderPaceOf gives the kind of the frame being ended, the fields it lasts in millionths of
+ * a field and whether it counts a logic frame; x2_xglRenderPaces adds them up for the run report,
+ * so that a loop whose logic goes faster than the game's rate shows. */
+enum { X2_RENDER_PACE_PIECES, X2_RENDER_PACE_WHOLE, X2_RENDER_PACE_FIELD, X2_RENDER_PACE_KINDS };
+typedef struct X2RenderPace {
+    unsigned long long pictures;
+    unsigned long long logicFrames;
+    unsigned long long fieldMillionths;
+} X2RenderPace;
+extern X2RenderPace x2_xglRenderPaces[X2_RENDER_PACE_KINDS];
+int x2_xglRenderPaceOf(unsigned long long *fieldMillionths, int *logic);
 /* 1: the frame being ended drew nothing new, and the picture before is shown again. */
 extern int x2_xglRenderRepeat;
 extern int x2_LoopCount;

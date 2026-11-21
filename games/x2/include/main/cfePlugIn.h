@@ -22,6 +22,9 @@ void x2_cfeStepShowRender(void);
 void x2_cfeStepShowTake(void);
 void x2_cfeStepCameraCurve(const struct XglCamera *camera, float r, float position[3], float rotation[3], float *fov);
 void x2_cfeStepAudit(unsigned long long logic, float reached);
+/* PORT: the requests of the scene's screen-effect slots as their tracks give them at the picture's
+ * moment, written again into the draw records just before the records draw (record_render.c). */
+void x2_cfeStepShowSlots(void);
 void x2_cfeDirectionFromAngles(float *result, const float *angles);
 
 /* One 0x50-byte sound record of cfeSndRecords: the name is copied to offset 0 and the tween
