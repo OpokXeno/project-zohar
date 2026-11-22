@@ -9,6 +9,7 @@
 #include "ov01/menu_tex_state.h"
 #include "main/xgl_cd_arena.h"
 #include "x2_text.h"
+#include "x2_frame.h"
 
 extern unsigned char x2_textMarkerFound;
 
@@ -409,6 +410,15 @@ extern char x2_analyzeNoneText[];
 /* sprintf-like: formats one integer value into buffer. */
 /* ov01: name of an item by kind (kind 2 and the others). */
 
+/* PORT: where a box placed by its caller lies on a wider picture: a box in the left half of the original picture keeps
+ * its distance to the left edge, one in the right half to the right edge, one across the middle stays in the middle. */
+static int textBoxAnchor(int x, int width) {
+    if (x + width <= ZR_GAME_WIDTH / 2) {
+        return ZR_ANCHOR_LEFT;
+    }
+    return x >= ZR_GAME_WIDTH / 2 ? ZR_ANCHOR_RIGHT : ZR_ANCHOR_CENTRE;
+}
+
 /* Draws the text window, the text entries, the choice menus and the ANALYZE panel. */
 void x2_textDrawAll(void) {
     char buffer[16];
@@ -435,6 +445,8 @@ void x2_textDrawAll(void) {
         x2_menuDrawCell(0x2BE, 0x200, 0x1C0, 0x10000);
     }
     if (textWindow.fade > 0) {
+        /* PORT: the strip slides in from the left edge and waits beyond it: at the left edge of a wider picture. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_fontObjResetState();
         x2_fontObjSetAlpha(0x40);
         if (textWindow.fade < 8) {
@@ -449,6 +461,7 @@ void x2_textDrawAll(void) {
         x2_fontObjResetColor();
         x2_fontObjResetOpacity();
         x2_xglFontFlush();
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 
     for (slot = 0; slot < TEXT_ENTRY_POOL_SIZE; slot++) {
@@ -468,6 +481,7 @@ void x2_textDrawAll(void) {
             y = entry->y + ((entry->height - height) >> 1);
             x2_fontObjSetOpacity(entry->tick << 5);
         }
+        x2_frame_anchor_set(textBoxAnchor(entry->x, entry->width));
         x2_fontObjResetState();
         x2_menuDrawTitledWindow(x, y, width, height, entry->word_1c.title);
         x2_fontObjResetOpacity();
@@ -485,6 +499,7 @@ void x2_textDrawAll(void) {
         }
         x2_xglFontFlush();
         x2_grResetScissor();
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 
     for (slot = 0; slot < CHOICE_MENU_SLOTS; slot++) {
@@ -505,6 +520,7 @@ void x2_textDrawAll(void) {
             x2_fontObjSetOpacity(menu->phase << 5);
         }
         top = y + 5;
+        x2_frame_anchor_set(textBoxAnchor(menu->x, menu->width));
         x2_fontObjResetState();
         x2_menuDrawTitledWindow(x, y, width, height, (char *)menu->style_value);
         x2_fontObjResetOpacity();
@@ -555,6 +571,7 @@ void x2_textDrawAll(void) {
         }
         x2_xglFontFlush();
         x2_grResetScissor();
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 
     panel = &analyzePanel;

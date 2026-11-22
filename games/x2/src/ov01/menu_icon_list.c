@@ -6,6 +6,7 @@
 #include "ov01/menu.h"
 #include "ov01/menu_panel.h"
 #include "ov01/menu_tex_state.h"
+#include "x2_frame.h"
 
 /* An entry byte of a row: bit 7 marks the entry, the low seven bits are its kind. */
 #define ICON_ENTRY_MARK 0x80
@@ -183,6 +184,8 @@ void x2_menuIconListDraw(IconListPanel *panel) {
         y = panel->slide.position.y;
         i = 0;
         x2_menuTexFlush();
+        /* PORT: the list slides in from the left edge with its bar: at the left edge of a wider picture. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_grGpInit(&packet);
         x2_menuPanelTexState(&packet);
         x2_grOpenSpr(&packet);
@@ -217,6 +220,7 @@ void x2_menuIconListDraw(IconListPanel *panel) {
         }
         x2_grCloseSpr();
         x2_grPacketSend(&packet);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 

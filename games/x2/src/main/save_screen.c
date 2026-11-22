@@ -1001,6 +1001,9 @@ void x2_saveScreenDraw(void) {
     x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
     x2_textDrawSegment(0, 0, x2_saveScreenZoomText, 0);
     x2_fontObjSetColor(0x3F80000080381A1AULL);
+    /* PORT: the screen's name, with the line that fades in towards it and the line down from it, keeps its distance to
+     * the right edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     row = 0;
     alpha = 0;
     do {
@@ -1014,6 +1017,7 @@ void x2_saveScreenDraw(void) {
     x2_menuDrawCell(x2_saveIsLoad ? 0x28E : 0x280, 0x172, 0xD, 1);
     x2_menuDrawCell(x2_saveIsLoad ? 0x280 : 0x295, 0x195, 0xD, 1);
     x2_menuDrawCell(x2_saveIsLoad ? 0x283 : 0x284, 0x1B8, 0xD, 1);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x2_saveSlotListDraw();
     x2_xglFontFlush();
     x2_fontObjResetAndBuild();
@@ -1028,16 +1032,22 @@ void x2_saveScreenDraw(void) {
     }
     chars = x2_eucStrLength(saveHeaderText) >> 1;
     text_width = (chars << 4) - chars;
+    /* PORT: the banner with the screen's title hugs the left edge, the button hints the right one, and the band of
+     * the messages crosses the picture: on a wider picture they keep to its edges, the text of the band laid out from
+     * its left end. */
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_panelDrawNineSlice(x2_menuPanelFrame, 4, 8, text_width + 0x22, 0x25);
     x2_menuDrawShortOutlineFrame(8, 0xD, text_width + 0x1A, 0x1B);
     x2_textDrawSegment(0, 0, x2_saveOptionZoomText, 0);
     x2_textDrawSegment(0x14, 0x10, saveHeaderText, 0);
     x2_fontTrackEase(&saveMessagePanelTrack);
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     if (x2_saveMessageState != 0) {
         x2_menuDrawKindIcon(0x1A0, 0x17E - saveMessagePanelTrack.current_pair.y, 3);
         x2_menuDrawKindIcon(0x1B0, 0x17E - saveMessagePanelTrack.current_pair.y, 0);
         x2_textDrawSegment(0x1C0, 0x17E - saveMessagePanelTrack.current_pair.y, x2_menuMainTxdEntry(0xE3), 0);
     }
+    x2_frame_anchor_set(ZR_ANCHOR_SPAN);
     x2_fontObjSetColorRgba(0x10, 0x10, 0x10, 0x40);
     x2_menuDrawCellSized(0x33, 0, 0x198 - saveMessagePanelTrack.current_pair.y, 0x200,
                       saveMessagePanelTrack.current_pair.y + 0x1D, 0x104);
@@ -1045,10 +1055,12 @@ void x2_saveScreenDraw(void) {
                    saveMessagePanelTrack.current_pair.y + 0x1D, 0x3F80000040381A1AULL);
     x2_fontObjResetColor();
     x2_xglFontFlush();
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_grSetScissor(0, 0x199 - saveMessagePanelTrack.current_pair.y, 0x1FF, 0x1B2);
     x2_msgRangeDraw(saveMessageRange, 0x18, 0x19C - saveMessagePanelTrack.current_pair.y);
     x2_xglFontFlush();
     x2_grResetScissor();
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 void x2_saveScreenDrawCallback(void) {
@@ -1998,7 +2010,10 @@ void x2_configScreenDraw(void) {
     x2_fontObjSetOpacity(configFadeStep);
     x2_panelDrawNineSlice(x2_menuPanelFrame, 0x51, 0x96, 0x15E, 0x60);
     x2_menuDrawTitledFrame(0x55, 0x9B, 0x156, 0x56, x2_text(X2_TEXT_MAIN_CONFIG_SCREEN_TITLE_TEXT));
+    /* PORT: the bar of the help text crosses the picture: from edge to edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_SPAN);
     x2_menuDrawScrollFrame(4);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x2_fontObjResetOpacity();
     x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_CONFIG_STYLE_TEXT), 0);
     x2_textDrawSegment(0, 0, x2_configZoomText, 0);
@@ -2054,13 +2069,18 @@ void x2_configScreenDraw(void) {
         x2_textDrawSegment(0x10D, 0xAC, x2_menuMainTxdEntry(x2_SaveData.caption_all != 0 ? 0x16E : 0x16D), configCursor == 0);
         x2_textDrawSegment(0x10D, 0xC0, x2_menuMainTxdEntry(x2_SaveData.soundMode + 0x165), configCursor == 1);
         x2_textDrawSegment(0x10D, 0xD4, x2_menuMainTxdEntry(x2_SaveData.dolby_digital + 0x16B), configCursor == 2);
+        /* PORT: the help text is laid out from the left end of its bar. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_msgRangeDrawRevealed(saveMessageRange, 0x18, 0x188);
         if (configState == CONFIG_STATE_LIST) {
+            /* PORT: the button hints keep their distance to the right edge of a wider picture. */
+            x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x2_menuDrawKindIcon(0x188, 0x156, 3);
             x2_textDrawSegment(0x198, 0x156, x2_menuMainTxdEntry(0xE2), 0);
             x2_menuDrawKindIcon(0x188, 0x16A, 0);
             x2_textDrawSegment(0x198, 0x16A, x2_menuMainTxdEntry(0xE3), 0);
         }
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
         break;
     default: break;
     }

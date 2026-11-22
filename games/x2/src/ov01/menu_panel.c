@@ -11,6 +11,7 @@
 #include "ov01/calc.h"
 #include "main/xgl_flags.h"
 #include "ov01/menu_combo_panel.h"
+#include "x2_frame.h"
 
 #define SPRITE_Z 16777212.0f
 
@@ -177,6 +178,8 @@ void x2_menuPanelDraw(MenuState *menu) {
         x = (int)menu->slide.position.x;
         y = (int)menu->slide.position.y;
         x2_menuTexFlush();
+        /* PORT: the panel slides in from the left edge with its bar: at the left edge of a wider picture. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_grGpInit(&packet);
         x2_menuPanelTexState(&packet);
         x2_grOpenSpr(&packet);
@@ -185,6 +188,7 @@ void x2_menuPanelDraw(MenuState *menu) {
         x2_menuStatSprite(&packet, x, y, MENU_PANEL_BOX_W, MENU_PANEL_BOX_H, 0x180, 0x36);
         x2_grCloseSpr();
         x2_grPacketSend(&packet);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 
@@ -291,6 +295,8 @@ void x2_menuStatPanelDraw(MenuState *menu) {
     x = (int)menu->slide.position.x;
     y = (int)menu->slide.position.y;
     x2_menuTexFlush();
+    /* PORT: the panel slides in from the left edge with its bar: at the left edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_grGpInit(&packet);
     x2_menuPanelTexState(&packet);
     width = x2_menuStatRects[kind].width;
@@ -316,6 +322,7 @@ void x2_menuStatPanelDraw(MenuState *menu) {
         x2_menuNumPut(&packet, x + width, y, menu->value, MENU_STAT_VALUE_DIGITS, 3, MENU_NUM_COLOR_NORMAL);
     }
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Maps menu kinds 1, 2, 3 to rows 8, 10, 9 and creates that stat panel through menuStatPanelNew;

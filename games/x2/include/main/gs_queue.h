@@ -276,6 +276,10 @@ void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba
 /* The anchor x2_gsPageState gives: ZR_ANCHOR_FILL, or ZR_ANCHOR_COVER while a caller draws copies of the picture
  * back moved or inset by distances that keep their pixels in a wider picture. */
 void x2_gsPageAnchorSet(int anchor);
+/* PORT: on (1) the vertices of the pages' draws that follow are also enlarged downwards and upwards about the middle of
+ * a wider picture, as much as ZR_ANCHOR_FILL enlarges them across, together with where they read their page: the
+ * shapes of a draw over the whole screen (a tunnel, rings, a ripple, a turn of the screen) stay as they are. */
+void x2_gsPageRoundSet(int round);
 /* A state for the effects: placed over the whole picture (ZR_ANCHOR_FILL unless x2_gsPageAnchorSet asked for
  * another), depth not written, colours in the original's whole levels (ZrState.integer_color), and with slot >= 0
  * the capture slot as a texture modulated by the vertex colour, clamped at its edges. */

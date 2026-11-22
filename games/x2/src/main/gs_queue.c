@@ -302,6 +302,13 @@ void x2_gsPageKeepLast(void) {
     }
 }
 
+/* Whether the pages' draws that follow keep their shapes on a wider picture (x2_gsPageRoundSet). */
+static int gsPageRound;
+
+void x2_gsPageRoundSet(int round) {
+    gsPageRound = round;
+}
+
 void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba, int u, int v) {
     memset(vertex, 0, sizeof(*vertex));
     vertex->x = x;
@@ -312,6 +319,20 @@ void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba
     vertex->t = (float)v / (16.0f * GS_PAGE_HEIGHT);
     vertex->q = 1.0f;
     vertex->fog = 255;
+    if (gsPageRound) {
+        /* PORT: the draws spread over a wider picture's width (ZR_ANCHOR_FILL) are enlarged as much downwards and
+         * upwards about the middle of the picture, and the page is read at the same place, so that their circles
+         * stay round; what goes beyond the top and the bottom is not seen. */
+        const int width = x2_frame_picture_width();
+
+        if (width > GS_PAGE_WIDTH) {
+            const double scale = (double)width / GS_PAGE_WIDTH;
+            const int64_t middle = (GS_PAGE_HEIGHT / 2) * 16;
+
+            vertex->y = (int32_t)(middle + (int64_t)((double)(y - middle) * scale));
+            vertex->t = (float)(0.5 + ((double)vertex->t - 0.5) * scale);
+        }
+    }
 }
 
 /* The anchor of the pages' draws: ZR_ANCHOR_FILL unless a caller that draws copies of the picture back moved or

@@ -11,6 +11,7 @@
 #include "ov01/gr_gp_init.h"
 #include "ov01/menu_wep_sp_panel.h"
 #include "ov01/battle_init.h"
+#include "x2_frame.h"
 
 #define MENU_WEPSP_ROW_STRIDE 21    /* height of one wep-special row, also the footer step */
 #define MENU_TARGET_ROW_STRIDE 30   /* height of one target list row, also the cursor step */
@@ -146,6 +147,8 @@ void x2_menuWepSpPanelDraw(MenuState *panel) {
         x = (int)panel->slide.position.x;
         y = (int)panel->slide.position.y;
         currentUnit = battleState->current;
+        /* PORT: the list keeps its distance to the left edge of a wider picture, its bars start at that edge. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_grGpInit(&packet);
         x2_menuStepIconTexState(&packet);
         x2_grOpenSpr(&packet);
@@ -176,6 +179,7 @@ void x2_menuWepSpPanelDraw(MenuState *panel) {
         x2_menuStatSprite(&packet, 0, rowCount * rowStride + y, 123, 15, 256, 198);
         x2_grCloseSpr();
         x2_grPacketSend(&packet);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
         if (currentUnit->stats->keyUnsigned - 11U < 5U) {
             x2_menuRollPercentDraw(currentUnit);
         }
@@ -253,6 +257,8 @@ void x2_menuTargetListDraw(MenuState *panel) {
         currentUnit = x2_manWorkGet()->current;
         keyCount = x2_battleMaskWordsUnmatched(currentUnit, keys);
         memset(&targetObject, 0, sizeof(targetObject));
+        /* PORT: the list keeps its distance to the left edge of a wider picture. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_grGpInit(&packet);
         if (keyCount > 0) {
             remaining = keyCount;
@@ -292,6 +298,7 @@ void x2_menuTargetListDraw(MenuState *panel) {
         x2_menuStatSprite2(&packet, x - 2, y + cursor * MENU_TARGET_ROW_STRIDE - 2, 160, 32, 256, 198, 378, 212);
         x2_grCloseSpr();
         x2_grPacketSend(&packet);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 
@@ -380,6 +387,9 @@ void x2_menuTgtStatusDraw(MenuState *panel) {
     x2_menuTgtStatusTextBuffer.text[40] = x2_menuTgtStatusTextTemplate.text[40];
     nameText = x2_batUnitNameGet(unit->stats->key);
     strcat(x2_menuTgtStatusTextBuffer.text, nameText);
+    /* PORT: the target's panel, its name included, belongs to the event slot's group at the right edge of a wider
+     * picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     /* PORT: the text goes through the font's queue, which keeps the logic frame's text for the draw runs between
      * two logic frames (x2_StepDrawRun): printed again there it would be drawn twice. The panel does not move. */
     if (!x2_StepDrawRun) {
@@ -440,6 +450,7 @@ void x2_menuTgtStatusDraw(MenuState *panel) {
         }
     }
     x2_grPacketSend(packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /*
@@ -485,6 +496,8 @@ void x2_menuRollPercentDraw(BattleUnit *unit) {
     GrPacket packet[1];
 
     x2_menuTexFlush();
+    /* PORT: the gauge lies with the target's panel at the right edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x2_grGpInit(packet);
     x2_menuUnitSlotTexState(packet);
     x2_grOpenSpr(packet);
@@ -492,6 +505,7 @@ void x2_menuRollPercentDraw(BattleUnit *unit) {
     x2_grCloseSpr();
     x2_menuNumDraw(packet, 0x1AE, 0x154, unit->stats->counterGauge, 3, 2);
     x2_grPacketSend(packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The panels of this file, common globals: menuTgtStatusPanel is named by deco_flags.c too. */

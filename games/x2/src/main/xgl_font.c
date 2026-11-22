@@ -229,6 +229,9 @@ struct FontStateFromWindow {
 
 static struct FontStateFromWindow fontStateFromWindow;
 static FontPrintQueueStorage fontPrintQueueBuffer;
+/* PORT: the anchor that was current when the record at each offset of the queue was queued
+ * (x2_frame_anchor), so that the flush places each text where the element that printed it lies. */
+static unsigned char fontRecordAnchor[sizeof(FontPrintQueueStorage)];
 static unsigned char fontTextureBuffer[0x78800];
 
 /* The font state. The original reached it by its place in memory, just below the queue. */
@@ -574,6 +577,7 @@ void x2_set_ot(int ot) {
     previous[0] = offset;
     previous[1] = offset >> 8;
     slot->selfOffset = offset;
+    fontRecordAnchor[offset] = (unsigned char)x2_frame_anchor();
     state->queue_cursor[0] = 0;
     state->queue_cursor[1] = 0;
     state->queue_cursor += 2;
@@ -2590,13 +2594,17 @@ void x2_xglFontFlush(void) {
             do {
                 struct FontQueueRecord *record = (struct FontQueueRecord *)&fontPrintQueueBuffer.bytes[offset];
                 unsigned char *text = (unsigned char *)(record + 1);
+                const unsigned short own = offset;
+
                 offset = record->next_low + (record->next_high << 8);
+                x2_frame_anchor_apply(fontRecordAnchor[own]);
                 x2_xglFontFlushCore(cursor, text);
             } while (offset);
         }
         remaining--;
         slot++;
     } while (remaining >= 0);
+    x2_frame_anchor_apply(x2_frame_anchor());
     x2_frame_layer_end();
     x2_buffer_reset();
 }

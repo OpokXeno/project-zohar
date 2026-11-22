@@ -7,6 +7,7 @@
 #include "main/fade_ctrl.h"
 #include "main/xgl_cd_arena.h"
 #include "main/xenoActor.h"
+#include "x2_frame.h"
 
 /* The scissor of the font draws that follow set back to the whole frame: the columns 0..width - 1 and the rows
  * 0..height - 1 (the frame size of sRender), at its place among the font draws (x2_grScissorRecord). */
@@ -34,6 +35,32 @@ unsigned char bgLayerState0[8];
 #define BG_LAYER_WINDOW_HEIGHT 448
 
 static struct XenoActor *bgLayerObjects[4];
+
+/* PORT: the layers of the backdrop reach this far across the picture, in drawing units, at the camera's place and field
+ * of view: more than the original picture's 512 and less than a wide picture. */
+#define BG_LAYER_SPAN 698
+
+/* PORT: on a picture wider than the backdrop its layers are enlarged evenly about the middle of the picture so that
+ * they cover it. They are scaled across and up about the camera's axis, which enlarges their picture without changing
+ * its shape: the rings stay round. The camera itself is the one the menu's own models are drawn with, which keep their
+ * size. */
+static void bgLayerCover(struct XenoActor *layer) {
+    const int width = x2_frame_picture_width();
+    const float scale = width > BG_LAYER_SPAN ? (float)width / (float)BG_LAYER_SPAN : 1.0f;
+
+    layer->scale.x = scale;
+    layer->scale.y = scale;
+}
+
+void x2_bgLayerPictureWidth(void) {
+    int i;
+
+    for (i = 0; i < BG_OBJECT_COUNT; i++) {
+        if (bgLayerObjects[i] != 0) {
+            bgLayerCover(bgLayerObjects[i]);
+        }
+    }
+}
 static void *bgLayerPxyData[4];
 static void *bgLayerTxyData[8];
 
@@ -193,6 +220,7 @@ void x2_bgLayerAdvance(int index) {
             bgLayerObjects[BG_BACK]->rotation.x = 0.0f;
             bgLayerObjects[BG_BACK]->rotation.y = 0.0f;
             bgLayerObjects[BG_BACK]->rotation.z = 0.0f;
+            bgLayerCover(bgLayerObjects[BG_BACK]);
         }
         bgLayerState0[BG_BACK] = BG_LAYER_DONE;
     }
@@ -221,6 +249,7 @@ void x2_bgLayerAdvance(int index) {
                 bgLayerObjects[BG_MIDDLE]->rotation.x = 0.0f;
                 bgLayerObjects[BG_MIDDLE]->rotation.y = 0.0f;
                 bgLayerObjects[BG_MIDDLE]->rotation.z = 0.0f;
+                bgLayerCover(bgLayerObjects[BG_MIDDLE]);
             }
             bgLayerState0[BG_MIDDLE] = BG_LAYER_DONE;
         }
@@ -248,6 +277,7 @@ void x2_bgLayerAdvance(int index) {
                     bgLayerObjects[BG_FRONT]->rotation.x = 0.0f;
                     bgLayerObjects[BG_FRONT]->rotation.y = 0.0f;
                     bgLayerObjects[BG_FRONT]->rotation.z = 0.0f;
+                    bgLayerCover(bgLayerObjects[BG_FRONT]);
                 }
                 bgLayerState0[BG_FRONT] = BG_LAYER_DONE;
             }

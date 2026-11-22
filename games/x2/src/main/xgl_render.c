@@ -22,6 +22,7 @@
 #include "main/gifState.h"
 #include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
+#include "main/bg_layer.h"
 #include "main/sef.h"
 #include "main/xgl_thread.h"
 #include "main/effect_request.h"
@@ -386,6 +387,7 @@ static void xglRenderPictureWidth(void) {
     }
     x2_sRender.reso.frame_width = (short)now;
     x2_xglStudioPictureWidth(before, now);
+    x2_bgLayerPictureWidth();
     /* The wider or narrower picture does not follow on from the last one. */
     x2_frame_camera_cut();
 }

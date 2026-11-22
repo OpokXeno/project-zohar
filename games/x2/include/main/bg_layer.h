@@ -23,5 +23,7 @@ void x2_bgLayerCameraSetup(void);
 void x2_bgLayerClearFlags(int index);
 void x2_bgLayerClearAllFlags(void);
 void x2_bgLayerRelease(void);
+/* PORT: the layers take a picture width that changed (xglRenderPictureWidth). */
+void x2_bgLayerPictureWidth(void);
 
 #endif /* INCLUDE_MAIN_BG_LAYER_H */

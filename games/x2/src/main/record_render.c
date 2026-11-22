@@ -882,6 +882,27 @@ void x2_recordRenderAll(XglPacket *packet) {
 }
 
 /*
+ * PORT: the records whose patterns are round or turn about the middle of the screen: the tunnel (3), the spread of the
+ * screen (5), its turn (6), the ring (7), the waving ring (10), the circle (13), the turning quad (16), the orbits of
+ * the grid (18) and its ripple (19). Spread over a wider picture they are enlarged as much downwards and upwards, so
+ * that they keep their shapes (x2_gsPageRoundSet).
+ */
+static int recordRound(const GsQueueContext *record) {
+    switch (record->type) {
+    case 3:
+    case 5:
+    case 6:
+    case 7:
+    case 10:
+    case 13:
+    case 16:
+    case 18:
+    case 19: return 1;
+    default: return 0;
+    }
+}
+
+/*
  * PORT: where a record's draws lie in a wider picture. A copy of the picture drawn back over the whole screen, moved by
  * a few pixels or inset by the stage's size (type 1, the screen blur; type 2, a texture over the screen; type 20 over
  * the whole screen), keeps those distances in pixels and reaches the picture's edges (ZR_ANCHOR_COVER), as the
@@ -919,7 +940,9 @@ static void recordRenderAllDraw(XglPacket *packet) {
             switch (type) {
             case 1 ... 21:
                 x2_gsPageAnchorSet(recordAnchor(record));
+                x2_gsPageRoundSet(recordRound(record));
                 x2_recordDrawHandlers[type - 1](record, packet);
+                x2_gsPageRoundSet(0);
                 x2_gsPageAnchorSet(ZR_ANCHOR_FILL);
                 break;
             }

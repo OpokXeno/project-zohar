@@ -17,6 +17,7 @@
 #include "main/res_get_path.h"
 #include "main/xgl_cd.h"
 #include "x2_text.h"
+#include "x2_frame.h"
 
 /* Battle result screen: scene states (battleResultState), its frame timing and the display limits of the figures. */
 enum BattleResultState {
@@ -287,12 +288,18 @@ void x2_battleResultDrawScreen(void) {
 
     x2_fontObjResetAndBuild();
     x2_textDrawSegment(0, 0, x2_battleResultTextSetup, 0);
+    /* PORT: the banner with the screen's title hugs the left edge, the button hint keeps to the right one: on a wider
+     * picture they keep their distances to its edges, the panels of the results stay together in the middle. */
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_panelDrawNineSlice(x2_menuPanelFrame, 4, 8, 84, 37);
     x2_menuDrawShortOutlineFrame(8, 13, 76, 27);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x2_panelDrawNineSlice(x2_menuPanelFrame, 155, 20, 201, 37);
     x2_menuDrawShortOutlineFrame(159, 25, 193, 27);
     x2_fontObjSetColor(0x3F80000080808080ULL);
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_textDrawShadow(18, 19, x2_battleResultTitle, 0xFE00ULL << 46);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     x2_textDrawShadow(167, 31, x2_text(X2_TEXT_MAIN_BATTLE_RESULT_CLEAR_TIME_LABEL), 0xFE00ULL << 46);
     x2_textDrawShadow(247, 31, x2_text(X2_TEXT_MAIN_BATTLE_RESULT_TIME_TEMPLATE), 0xFE00ULL << 46);
     clearFrames = x2_battleResultClearFrames;
@@ -309,8 +316,10 @@ void x2_battleResultDrawScreen(void) {
     state = x2_battleResultState;
     if (state >= BATTLE_RESULT_STATE_ENTRY_LIST) {
         if (x2_battleResultCdServiceResult == 0) {
+            x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
             x2_menuDrawKindIcon(414, 410, 3);
             x2_textDrawSegment(434, 410, x2_menuMainTxdEntry(232), 0);
+            x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
         }
         x2_battleResultDrawEntries(133, 140);
         return;
@@ -322,6 +331,7 @@ void x2_battleResultDrawScreen(void) {
     }
     tally = state != 0 ? x2_battleResultStateTimer : 0;
     if (state == BATTLE_RESULT_STATE_SUMMARY) {
+        x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
         if (x2_battleResultEntryCount == 0) {
             if (x2_battleResultCdServiceResult == 0) {
                 x2_menuDrawKindIcon(414, 410, 3);
@@ -331,6 +341,7 @@ void x2_battleResultDrawScreen(void) {
             x2_menuDrawKindIcon(414, 410, 3);
             x2_textDrawSegment(434, 410, x2_menuMainTxdEntry(233), 0);
         }
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
     i = 0;
     if (rows > 0) {

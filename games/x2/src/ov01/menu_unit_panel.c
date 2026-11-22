@@ -7,6 +7,7 @@
 #include "ov01/menu_tex_state.h"
 #include "ov01/menu_panel.h"
 #include "ov01/obj.h"
+#include "x2_frame.h"
 
 UnitPanel *x2_menuUnitPanel;
 void x2_menuUnitPanelStep(UnitPanel *panel);
@@ -100,6 +101,8 @@ void x2_menuUnitPanelDraw(UnitPanel *panel) {
         originX = panel->slide.position.x;
         originY = panel->slide.position.y;
         x2_menuTexFlush();
+        /* PORT: the panel slides in from the left edge with its bar: at the left edge of a wider picture. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_grGpInit(packet);
         x2_menuPanelTexState(packet);
         x2_grOpenSpr(packet);
@@ -107,5 +110,6 @@ void x2_menuUnitPanelDraw(UnitPanel *panel) {
         x2_menuStatSprite(packet, originX, originY, width, 18, 256, srcY);
         x2_grCloseSpr();
         x2_grPacketSend(packet);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }

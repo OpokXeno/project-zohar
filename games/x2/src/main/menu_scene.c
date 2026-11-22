@@ -42,6 +42,7 @@
 #include "x2_picture.h"
 #include "main/uwamono_record.h"
 #include "x2_text.h"
+#include "x2_frame.h"
 
 /* Uninitialized static data of this TU (.bss 0x0069A4860..0x0069A4900 area): matrix and vector scratch objects used by
  * menuModelDraw and the menu scene; mainCommandCursors holds the two cursors of the main command cards. */
@@ -1768,10 +1769,16 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
     }
     originY = mainMenuBlock.position.current_pair.y;
     x2_fontObjResetAndBuild();
+    /* PORT: the bar of the help text and the bar of the page's labels cross the picture: they run from edge to edge of
+     * a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_SPAN);
     x2_menuDrawScrollFrame(x2_menuTutorialPanelFlag * 3 + 4);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if (x2_menuCurrentSlot != 0 && x2_menuCurrentSlot != 9) {
         if (x2_menuCurrentSlot != 10) {
+            x2_frame_anchor_set(ZR_ANCHOR_SPAN);
             x2_menuDrawLabelBarFrame(originY + 57);
+            x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
             if ((x2_menuSceneFlags & 2) == 0) {
                 labelCount = 12;
                 if (x2_menuCurrentSlot != 7) {
@@ -1875,7 +1882,10 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
             }
         }
     }
+    /* PORT: the help text is laid out from the left end of its bar, the button hints at its right end. */
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_msgRangeDrawRevealed(menuMessageRangeState, 24, (x2_menuTutorialPanelFlag != 0) ? 348 : 392);
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     if ((x2_menuTutorialHintFlags & 2) != 0) {
         x2_menuDrawKindIcon(440, 368, 3);
         x2_menuDrawKindIcon(440, 388, 0);
@@ -1889,6 +1899,7 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
         x2_textDrawSegment(458, 390, x2_menuMainTxdEntry(450), 0);
         x2_textDrawSegment(458, 410, x2_menuMainTxdEntry(452), 0);
     }
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Draws the item list of the slot's link, then the labels in the table itemMenuBlock. */
@@ -2165,6 +2176,9 @@ void x2_menuDrawPartyPage(ControlSlot *slot) {
         x2_fontTrackSetTarget(&extraPanelTrack, 0x200, 0xFF);
     }
     x2_fontTrackEase(&extraPanelTrack);
+    /* PORT: the panel of the extra page and the play time runs into the right edge of the picture and waits beyond it
+     * while hidden: at the right edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x2_panelDrawNineSlice(x2_menuPanelFrame, extraPanelTrack.current_pair.x, 0x149, 0xF0, 0x2B);
     x2_menuDrawTitledFrame(extraPanelTrack.current_pair.x + 6, 0x14E, 0x6B, 0x21, x2_extraTitleText);
     x2_menuDrawPlayTime(extraPanelTrack.current_pair.x + 0x75, 0x14E);
@@ -2172,6 +2186,7 @@ void x2_menuDrawPartyPage(ControlSlot *slot) {
         x2_textDrawGlyphString(extraPanelTrack.current_pair.x + 0x16, 0x15D, x2_menuMainTxdEntry(x2_menuExtraPageIndex + 0xB),
                             (((u64)0x3F800000 << 0x10) | 0x8054) << 0x10 | 0x200B);
     }
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     if ((unsigned int)(mainMenuBlock.layout - 5) < 2U) {
         /* the word at 0x14 is scaled_pair.y of the track; the menu reads it as the border step */
         step = extraPanelTrack.scaled_pair.y;

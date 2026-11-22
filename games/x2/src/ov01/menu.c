@@ -16,6 +16,7 @@
 #include "ov01/calc.h"
 #include "ov01/battle_init.h"
 #include "main/sef.h"
+#include "x2_frame.h"
 
 /* Menu panel rows: MENU_PANEL_ROW_COUNT slots, a slot holds the row's y
  * (MENU_PANEL_ROW_Y0 + MENU_PANEL_ROW_STEP * index) while the row is taken, 0
@@ -214,9 +215,12 @@ void x2_menuPlStatPut(MenuObject *record, GrPacket *packet);
 void x2_menuStatObjDraw(MenuObject *record) {
     GrPacket packet;
 
+    /* PORT: the party's status records keep their distance to the left edge of a wider picture as one group. */
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_grGpInit(&packet);
     x2_menuPlStatPut(record, &packet);
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Pulse of the frame: the doubled frame counter as an 8-bit phase, mirrored in its upper half (a triangle wave),
@@ -485,9 +489,12 @@ void x2_menuStockObjDraw(PathObject *object) {
     if (unit == x2_tgtUnitGet()) {
         y -= 4;
     }
+    /* PORT: the stock row belongs to the event slot's group at the right edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x2_grGpInit(&packet);
     x2_menuKeyCellDraw(&packet, x, y, unit->stats->key, 1, object->kind.path.fade);
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Puts every path object back on its own point, stopped, its fade restarted (staggered by -12 per object); all
@@ -652,6 +659,8 @@ void x2_menuBoostObjDrawSel(MenuCursor *cursor) {
     int x;
     int y;
 
+    /* PORT: the cursor of the boost works on the stock row, at the right edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x2_grGpInit(&packet);
     x = (int)cursor->slide.pos.x;
     y = (int)cursor->slide.pos.y;
@@ -675,6 +684,7 @@ void x2_menuBoostObjDrawSel(MenuCursor *cursor) {
         }
     }
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* Status sprite for the work unit (else the actor unit) at the cursor position. */
@@ -698,6 +708,7 @@ void x2_menuBoostObjDrawCha(MenuCursor *cursor) {
     }
     x = (int)cursor->slide.pos.x;
     y = (int)cursor->slide.pos.y;
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x2_grGpInit(&packet);
     x2_menuUnitSlotTexState(&packet);
     x2_grOpenSpr(&packet);
@@ -705,6 +716,7 @@ void x2_menuBoostObjDrawCha(MenuCursor *cursor) {
     x2_grCloseSpr();
     x2_menuKeyDraw(&packet, x, ((void *)actor != x2_tgtUnitGet()) ? y : y - 4, actor->stats->key, 1);
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The menu cursor object, a common global: deco_flags.c names it too. */
@@ -874,6 +886,8 @@ void x2_menuKeyGuideDisp(MenuObject *list) {
     }
     target = x2_tgtUnitGet();
     page = x2_manWorkGet()->selectionKind;
+    /* PORT: the command icons keep their distance to the left edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_LEFT);
     x2_grGpInit(&packet);
     if ((unsigned int)(unit->stats->keyUnsigned - UNIT_KEY_PARTY_FIRST) < UNIT_KEY_PARTY_COUNT) {
         rows = x2_menuIconTablesKeyed[page];
@@ -931,6 +945,7 @@ void x2_menuKeyGuideDisp(MenuObject *list) {
         } while (rows[r].kind != 0);
     }
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The icon list object, a common global: deco_flags.c names it too. */
@@ -1037,6 +1052,8 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     int shownValue; /* the gauge value, then the bar width the full check compares with, then the stock count */
     int numberX;
 
+    /* PORT: the boost gauges form one group with the event slot at the right edge of a wider picture. */
+    x2_frame_anchor_set(ZR_ANCHOR_RIGHT);
     x2_grGpInit(&packet);
     x2_menuGaugeTexState(&packet);
     x = panel->slide.position.x;
@@ -1096,6 +1113,7 @@ void x2_menuBoostGaugeDraw(struct MenuValuePanel *panel) {
     shownValue = x2_boost->stock;
     x2_menuNumDraw(&packet, numberX, y + 0xC, shownValue, 1, 0);
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 /* The value panel object, a common global. */
@@ -1179,6 +1197,8 @@ void x2_arrowDraw(struct ArrowObject *object) {
     int srcBottom;
 
     x2_menuTexFlush();
+    /* PORT: the arrow points at an element of the interface: it goes with the elements of its side of the picture. */
+    x2_frame_anchor_set(object->slide.position.x < ZR_GAME_WIDTH / 2 ? ZR_ANCHOR_LEFT : ZR_ANCHOR_RIGHT);
     x2_grGpInit(&packet);
     x2_menuStepIconTexState(&packet);
     screenX = object->slide.position.x + object->cycle;
@@ -1196,6 +1216,7 @@ void x2_arrowDraw(struct ArrowObject *object) {
     x2_menuStatSprite2(&packet, screenX, screenY, 24, 20, srcLeft, 214, srcRight, srcBottom);
     x2_grCloseSpr();
     x2_grPacketSend(&packet);
+    x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
 }
 
 void x2_arrowRemove(void) {

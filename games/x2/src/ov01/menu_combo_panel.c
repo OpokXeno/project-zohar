@@ -7,6 +7,7 @@
 #include "ov01/gr_gp_init.h"
 #include "ov01/menu_panel.h"
 #include "ov01/menu_tex_state.h"
+#include "x2_frame.h"
 
 /* Values of MenuState.state for the timed sequence. */
 enum TimedSeqStage {
@@ -119,6 +120,8 @@ void x2_menuComboPanelDraw(MenuState *sequence) {
         x = (int)sequence->slide.position.x;
         y = (int)sequence->slide.position.y;
         x2_menuTexFlush();
+        /* PORT: the panel slides in from the left edge with its bar: at the left edge of a wider picture. */
+        x2_frame_anchor_set(ZR_ANCHOR_LEFT);
         x2_grGpInit(&packet);
         x2_menuPanelTexState(&packet);
         x2_grOpenSpr(&packet);
@@ -136,6 +139,7 @@ void x2_menuComboPanelDraw(MenuState *sequence) {
         width = titleWidth + 75;
         x2_menuNumPut(&packet, x + width, y, sequence->value, 2, 3, 0);
         x2_grPacketSend(&packet);
+        x2_frame_anchor_set(ZR_ANCHOR_CENTRE);
     }
 }
 
