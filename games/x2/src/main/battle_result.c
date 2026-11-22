@@ -399,6 +399,7 @@ void x2_battleResultBuildEntries(struct BattleResult *result) {
 #include "main/xgl_cd_arena.h"
 #include "main/xgl_tick.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xgl_pad.h"
 
 /* Views of the structures the scene loop reads; each keeps only the members it uses. */
@@ -504,6 +505,11 @@ void x2_battleResultScene(int mode) {
 
         pad = &x2_PadData[0];
         while (1) {
+            /* PORT: a frame without the start of a logic frame draws the screen again (main/step_loop.h). */
+            if (!x2_StepLoopFrameBegin()) {
+                x2_StepLoopDrawRun(x2_battleResultDrawCallback);
+                continue;
+            }
             x2_battleResultCdServiceResult = (signed char)x2_xglCdServiceIfPending();
             if (((pad->directionPressed & PAD_START) != 0 &&
                  (pad->held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD) ||
@@ -579,26 +585,35 @@ void x2_battleResultScene(int mode) {
 
             x2_XenoActorSetFlagAll(2);
             x2_bgLayerClearAllFlags();
-            x2_xglCallbackQueueAdd(x2_battleResultDrawCallback);
+            x2_StepLoopQueueDraw(x2_battleResultDrawCallback);
             x2_XenoActorDoit();
             x2_XenoActorDisp();
             x2_xglTickAdvance();
-            x2_xglSleep();
+            x2_StepLoopDrawLogic(x2_battleResultDrawCallback);
+            x2_StepLoopFrameEnd();
         }
 
         x2_xglPadSetRepeat(0, PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT | PAD_L1 | PAD_R1, 8, 1);
         if ((x2_gameWork.control & CONTROL_SOFT_RESET) == 0) {
             x2_fadeStartOut(15);
             for (i = 0; i < 16; i++) {
+                /* PORT: as the loop above. */
+                if (!x2_StepLoopFrameBegin()) {
+                    x2_StepLoopDrawRun(x2_battleResultDrawCallback);
+                    i--;
+                    continue;
+                }
                 x2_XenoActorSetFlagAll(2);
                 x2_bgLayerClearAllFlags();
-                x2_xglCallbackQueueAdd(x2_battleResultDrawCallback);
+                x2_StepLoopQueueDraw(x2_battleResultDrawCallback);
                 x2_XenoActorDoit();
                 x2_XenoActorDisp();
                 x2_xglTickAdvance();
-                x2_xglSleep();
+                x2_StepLoopDrawLogic(x2_battleResultDrawCallback);
+                x2_StepLoopFrameEnd();
             }
         }
+        x2_StepLoopLeave();
         x2_calcDeadReset();
         x2_bgLayerResetState();
         x2_bgLayerRelease();

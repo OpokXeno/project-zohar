@@ -50,7 +50,16 @@ static void begin(void) {
         zr_clear(current, clear_color, clear_depth, clear_rgba);
 }
 
+/* The draws are muted (x2_frame_mute). */
+static int muted;
+
+void x2_frame_mute(int mute) {
+    muted = mute;
+}
+
 ZrFrame *x2_frame_current(void) {
+    if (muted)
+        return 0;
     if (!current)
         begin();
     return current;
@@ -104,10 +113,22 @@ static ZrFrame *frame_if_drawing(void) {
     return session != 0 && session->render != 0 ? x2_frame_current() : 0;
 }
 
+/* The frame being built for what its shape asks, also while the draws are muted: code that lays out its
+ * draws reads the same width whether or not they are drawn. */
+static ZrFrame *frame_for_shape(void) {
+    const ZGameRunArgs *session = x2_frame_session();
+
+    if (session == 0 || session->render == 0)
+        return 0;
+    if (!current)
+        begin();
+    return current;
+}
+
 int x2_frame_picture_width(void) {
     /* The width of the frame being built: one width for everything the frame draws, whenever the
      * option changes. */
-    return zr_frame_picture_width(frame_if_drawing());
+    return zr_frame_picture_width(frame_for_shape());
 }
 
 int x2_frame_picture_extend(void) {
@@ -124,7 +145,7 @@ int x2_frame_anchor(void) {
 }
 
 int x2_frame_anchor_shift(int anchor) {
-    ZrFrame *frame = frame_if_drawing();
+    ZrFrame *frame = frame_for_shape();
     const int extend = zr_frame_picture_extend(frame), edge = zr_frame_picture_edge(frame);
 
     switch (anchor) {

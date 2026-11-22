@@ -22,8 +22,8 @@ int x2_step_pose(void) {
     return pose;
 }
 
-static const char *const pose_systems[] = {"camera", "actor",       "player",   "map object",
-                                           "effect", "event scene", "interface"};
+static const char *const pose_systems[] = {"camera", "actor",       "player",    "map object",
+                                           "effect", "event scene", "interface", "menu"};
 
 void x2_step_pose_mismatch(int system, int index, unsigned long long logic, float reached, float place, float turn) {
     if (!x2_step_pose())

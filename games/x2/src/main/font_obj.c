@@ -6,6 +6,8 @@
 #include "main/gr_screen.h"
 #include "main/cursor_buffer.h"
 #include "main/xgl_camera.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 #include "engine/zgs_texture_set.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
@@ -39,6 +41,15 @@ void x2_fontTrackAdvance(struct FontTrack *track) {
     int target_x;
     int target_y;
 
+    /* PORT: a draw run of a screen that advances by pieces (main/step_loop.h) moves the track to its
+     * target for its own draw, as the logic frame's draw did, and leaves the speed as the logic frame
+     * left it. */
+    if (x2_StepDrawRun && x2_StepShownNoting()) {
+        track->current_pair = track->target_pair;
+        track->scaled_pair.x = track->target_pair.x << 4;
+        track->scaled_pair.y = track->target_pair.y << 4;
+        return;
+    }
     track->step_count--;
     target_x = track->target_pair.x;
     track->current_pair.x = target_x;

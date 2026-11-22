@@ -69,6 +69,7 @@ src/main/xgl_debug_file.c
 src/main/xgl_flags.c
 src/main/xgl_font_width.c
 src/main/xgl_tick.c
+src/main/step_loop.c
 src/main/yg2_text.c
 src/ov01/act_step_icon.c
 src/ov01/battle_init.c

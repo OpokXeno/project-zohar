@@ -28,6 +28,10 @@
 #include "main/m_se_obj.h"
 #include "main/msg_slot_core.h"
 #include "main/msg_window_run.h"
+#include "main/step_loop.h"
+#include "main/xgl_tick.h"
+#include "main/font_obj.h"
+#include "main/xgl_cd_arena.h"
 #include "ov01/obj_slot.h"
 #include "ov01/obj.h"
 #include "ov01/menu_wep_sp_panel.h"
@@ -132,7 +136,7 @@ static void test_no_multiple(void) {
 
 /* A loop that does not know the service ends whole logic frames at any rate; a loop of pieces
  * that follows it starts on a boundary. A loop whose frames last another number of fields than
- * the logic rate's (a movie, a phase of the title) also runs whole frames. */
+ * the logic rate's (a phase of the title, a movie) shows the pictures of the frame rate too. */
 static void test_whole_loops(void) {
     ZstepPiece pieces[2];
     double time = 0;
@@ -158,9 +162,17 @@ static void test_whole_loops(void) {
                   pieces[0].tick == (i % 6 == 0),
               "a loop of three fields: a sixth of a logic frame at 120, the logic frame's start every sixth");
     }
+    /* A movie: frames of one field, two pictures each at 120. */
     x2_xglRenderVSyncInterval = 1;
-    round_pieces(pieces, &time);
-    check(pieces[0].dt == 1.0f && pieces[0].tick, "a frame of one field is a whole frame");
+    for (i = 0; i < 8; i++) {
+        round_pieces(pieces, &time);
+        if (pieces[0].tick)
+            break;
+    }
+    for (i = 0; i < 8; i++) {
+        check(round_pieces(pieces, &time) == 1 && fabsf(pieces[0].dt - 0.5f) < 1e-6f && pieces[0].tick == (i % 2 == 1),
+              "a loop of one field: half of its frame at 120, the frame's start every second picture");
+    }
     x2_xglRenderVSyncInterval = 2;
 }
 
@@ -1005,10 +1017,139 @@ static void test_pacing(void) {
         check(logic == 0 && llabs((long long)(fields / 1000000ull * rates[i]) - (long long)(pictures * 60000ull)) <=
                                 (long long)rates[i],
               what);
+        /* The screens of the 60 Hz mode in pieces (main/step_loop.h). */
+        x2_pxyTickScaleDouble = 1;
+        pace_loop(rates[i], 0, 1200, &fields, &logic, &pictures);
+        x2_pxyTickScaleDouble = 0;
+        snprintf(what, sizeof(what), "pacing: the 60 Hz mode in pieces at %u mHz draws rate / 60 pictures per field",
+                 rates[i]);
+        check(logic == 0 && llabs((long long)(fields / 1000000ull * rates[i]) - (long long)(pictures * 60000ull)) <=
+                                (long long)rates[i],
+              what);
     }
     zstep_set_rates(30000, 30000);
     x2_xglStepLoopWhole(0);
     x2_xglStepRound();
+}
+
+/* The screens that advance by pieces (main/step_loop.h): a value that the logic frame moves is shown on its way in the
+ * pictures of the logic frame and given back after each, a value written after the move shows at once, a state that
+ * the end of a move changes holds its value before up to the last picture, a font track that the logic frame eases is
+ * drawn on its way and a draw run moves it no further, and at the original rate nothing is noted. */
+static void test_screen_values(void) {
+    static FontTrack track;
+    unsigned short value = 128, valueBefore;
+    unsigned char flag = 1, flagBefore;
+    FontTrack trackBefore, trackAfter;
+    int eased;
+
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    next_tick();
+    check(x2_StepLoopFrameBegin() == 1, "screens: the frame that holds a logic frame's start runs it");
+    check(x2_StepShownNoting(), "screens: a loop of pieces notes what it moves");
+    valueBefore = value;
+    value = 120;
+    x2_StepShownMoved(&value, X2_STEP_SHOWN_USHORT, &valueBefore);
+    flagBefore = flag;
+    flag = 0;
+    x2_StepShownMoved(&flag, X2_STEP_SHOWN_BYTE_HELD, &flagBefore);
+    valueBefore = value;
+    value = 112;
+    x2_StepShownMoved(&value, X2_STEP_SHOWN_USHORT, &valueBefore);
+    x2_StepShownPut(0.5f);
+    check(value == 120 && flag == 1, "screens: halfway from the value before the logic frame's first move");
+    x2_StepShownTake();
+    check(value == 112 && flag == 0, "screens: the logic frame's values after the picture");
+    x2_StepShownPut(0.25f);
+    check(value == 124, "screens: a quarter of the way");
+    value = 50;
+    x2_StepShownTake();
+    check(value == 50, "screens: a value written after the put is not given back");
+    x2_StepShownPut(0.75f);
+    check(value == 50 && flag == 1, "screens: a value written after the move shows as written");
+    x2_StepShownTake();
+    x2_StepShownPut(1.0f);
+    check(value == 50 && flag == 0 && !x2_StepShownIn(), "screens: the picture at 1 puts nothing in");
+    x2_StepLoopLeave();
+
+    /* A font track eased by the logic frame. */
+    x2_fontTrackSetBoth(&track, 0, 0);
+    x2_fontTrackSetTarget(&track, 256, 0);
+    next_tick();
+    x2_StepLoopFrameBegin();
+    trackBefore = track;
+    x2_fontTrackEase(&track);
+    x2_fontTrackEase(&track);
+    eased = track.current_pair.x;
+    trackAfter = track;
+    check(eased > 0 && eased < 256, "screens: the track moves in its logic frame");
+    x2_StepShownPut(0.5f);
+    check(track.current_pair.x == x2_StepShownBetween(trackBefore.current_pair.x, eased, 0.5f) &&
+              track.scaled_pair.x == x2_StepShownBetween(trackBefore.scaled_pair.x, trackAfter.scaled_pair.x, 0.5f) &&
+              track.current_pair.x != eased,
+          "screens: the track is drawn halfway from its place before the logic frame");
+    x2_StepShownTake();
+    x2_StepDrawRun = 1;
+    x2_StepShownPut(0.75f);
+    x2_fontTrackEase(&track);
+    check(track.current_pair.x == x2_StepShownBetween(trackBefore.current_pair.x, eased, 0.75f),
+          "screens: a draw run's ease writes the place shown and moves nothing");
+    x2_StepShownTake();
+    x2_StepDrawRun = 0;
+    check(track.current_pair.x == eased, "screens: the track's logic frame place after a draw run");
+    x2_StepLoopLeave();
+
+    /* The original rate. */
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+    x2_xglStepRound();
+    check(x2_StepLoopFrameBegin() == 1 && !x2_StepShownNoting(), "screens: the original rate notes nothing");
+    eased = track.current_pair.x;
+    x2_fontTrackEase(&track);
+    x2_StepShownPut(0.5f);
+    check(track.current_pair.x > eased && !x2_StepShownIn(), "screens: the original rate draws the logic frame's place");
+    x2_StepLoopLeave();
+}
+
+/* The draws of a screen that advances by pieces: once per logic frame for what they change, muted, and for the picture
+ * as a draw run; at the original rate the render step runs them whole. */
+static int screen_draws;
+static int screen_draw_runs;
+
+static void screen_draw(void) {
+    screen_draws++;
+    if (x2_StepDrawRun) {
+        screen_draw_runs++;
+    }
+}
+
+void x2_buffer_reset(void);
+
+static void test_screen_draws(void) {
+    /* The font queue that the muted draws empty. */
+    x2_buffer_reset();
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    next_tick();
+    x2_StepLoopFrameBegin();
+    screen_draws = screen_draw_runs = 0;
+    x2_StepLoopQueueDraw(screen_draw);
+    x2_StepLoopDrawLogic(screen_draw);
+    check(screen_draws == 1 && screen_draw_runs == 0, "screens: the logic frame's draws run once for what they change");
+    x2_xglCallbackQueueRun();
+    check(screen_draws == 2 && screen_draw_runs == 1, "screens: the logic frame's picture is drawn as a draw run");
+    x2_StepLoopLeave();
+    zstep_set_rates(30000, 30000);
+    x2_xglStepLoopWhole(0);
+    x2_xglStepRound();
+    x2_StepLoopFrameBegin();
+    screen_draws = screen_draw_runs = 0;
+    x2_StepLoopQueueDraw(screen_draw);
+    x2_StepLoopDrawLogic(screen_draw);
+    x2_xglCallbackQueueRun();
+    check(screen_draws == 1 && screen_draw_runs == 0, "screens: the original rate draws once, whole");
+    x2_StepLoopLeave();
 }
 
 static void test_message_slots(void) {
@@ -1059,6 +1200,8 @@ int main(void) {
     test_effect_objects();
     test_interface_objects();
     test_message_slots();
+    test_screen_values();
+    test_screen_draws();
     test_screen_filters();
     test_pacing();
     if (failures) {

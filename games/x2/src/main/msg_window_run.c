@@ -41,12 +41,13 @@ void x2_msgWindowRunSlots(MsgWindow *window) {
  * (x2_StepShown) shows what moves on its way from the value that the logic frame before drew to
  * the logic frame's: the open and close of the frame (open_counter, the scale of
  * x2_msgSlotOpenScale) and the fade of an item slot (x2_msgSlotFadeScale), the scroll of a text
- * slot, the slide of a list, the sweep of its cursor bar and the pulse of the bar's alpha. Across
+ * slot, the slide of a list, the sweep of its cursor bar and the pulse of the bar's alpha, the roll of
+ * the digit that a number entry box turns and the glide of its cursor between two digits. Across
  * the end of an opening or a closing the pictures keep the phase that the logic frame before drew,
  * so the frame grows to its full size or shrinks to nothing on the way. A slot that the logic frame
  * before did not draw, or whose values other code wrote since, shows the logic frame's values. The
- * revealed text, the page cursor's bob, the entry boxes' digits and blinks change by whole steps
- * and stay with the logic frame. The values are put in for the draw and given back after it, each
+ * revealed text, the page cursor's bob, the entry boxes' digit values and blinks change by whole
+ * steps and stay with the logic frame. The values are put in for the draw and given back after it, each
  * only while it still holds the value put in. A draw run (x2_StepDrawRun) draws the slots that the
  * logic frame ran again (x2_msgSlotsDrawAgain).
  */
@@ -90,6 +91,7 @@ static int msgShowFieldCount(const MsgSlot *slot) {
     switch (slot->slot_type) {
     case MSG_SLOT_TYPE_TEXT: return 1;
     case MSG_SLOT_TYPE_WINDOW: return 3;
+    case MSG_SLOT_TYPE_TIMECODE: return 2;
     default: return 0;
     }
 }
@@ -97,6 +99,9 @@ static int msgShowFieldCount(const MsgSlot *slot) {
 static int *msgShowField(MsgSlot *slot, int index) {
     if (slot->slot_type == MSG_SLOT_TYPE_TEXT) {
         return &slot->u.text.scroll_y;
+    }
+    if (slot->slot_type == MSG_SLOT_TYPE_TIMECODE) {
+        return index == 0 ? &slot->u.timecode.roll_angle : &slot->u.timecode.cursor_x;
     }
     switch (index) {
     case 0: return &slot->u.list.slide_pos;

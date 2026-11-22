@@ -33,8 +33,13 @@ const ZGameRunArgs *x2_frame_session(void);
  * function. Null returns to the module's session. Call it while no frame is being built. */
 void x2_frame_session_set(const ZGameRunArgs *args);
 
-/* The frame that drawing code adds to. Begins one when none is open. */
+/* The frame that drawing code adds to. Begins one when none is open. Null while the draws are
+ * muted. */
 ZrFrame *x2_frame_current(void);
+/* Mutes the draws (1) or lets them through again (0): drawing code that runs only for what it
+ * changes in the game's state (a screen's draws of a logic frame whose picture another pass
+ * draws, main/step_loop.h) draws into no frame. */
+void x2_frame_mute(int mute);
 /* What every new frame starts with: a clear of the color, of the depth, of both or of
  * neither. rgba has red in the low byte and alpha on the original scale. */
 void x2_frame_set_clear(int color, int depth, uint32_t rgba);

@@ -45,5 +45,6 @@ int x2_xglFontGetTextWidth(const char *text);
 /* Callbacks run in order by xglCallbackQueueRun; a null entry empties the queue. */
 void x2_xglCallbackQueueAdd(void (*entry)(void));
 void x2_xglCallbackQueueRun(void);
+int x2_xglCallbackQueuePending(void);
 
 #endif /* INCLUDE_MAIN_XGL_CD_ARENA_H */

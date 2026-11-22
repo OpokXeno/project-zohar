@@ -12,6 +12,7 @@
 #include "main/xgl_font.h"
 #include "main/se_bank_load.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xgl_cd.h"
 #include "main/xenoActor.h"
 #include "main/bg_layer.h"
@@ -946,6 +947,10 @@ void x2_saveSlotListDraw(void) {
     int y;
     int index;
     short cardResult;
+    int slide;
+    /* PORT: the list leaves to the right and waits at the right edge of the picture: on a wider picture its way
+     * reaches as far beyond the wider picture's edge, so that it leaves the picture before it is put away. */
+    const int extend = x2_frame_picture_extend() > 0 ? x2_frame_picture_extend() : 0;
 
     if (saveSlotListTrack.current_pair.x < 0x101) {
         if ((signed char)x2_saveListScroll > 0) {
@@ -960,11 +965,16 @@ void x2_saveSlotListDraw(void) {
         x2_fontTrackEase(&SAVE_SLOT_TRACK(index));
         x = saveSlotListTrack.current_pair.x +
             ((SAVE_SLOT_TRACK(index).current_pair.x < 0x1F) ? SAVE_SLOT_TRACK(index).current_pair.x : 0x1E);
+        /* The way from a row's place in the list (0x1E) to the edge is stretched to the wider picture's edge. */
+        slide = x - 0x1E;
+        if (extend > 0 && slide > 0) {
+            x = 0x1E + slide * (0x200 + extend - 0x1E) / (0x200 - 0x1E);
+        }
         y = saveSlotListTrack.current_pair.y + SAVE_SLOT_TRACK(index).current_pair.y;
         if (index == saveCursor.list.cursor) {
             x = (x < 0xC) ? 0xC : x;
         }
-        if (x >= 0x200 || SAVE_SLOT_TRACK(index).current_pair.x >= 0x1F0) {
+        if (x >= 0x200 + extend || SAVE_SLOT_TRACK(index).current_pair.x >= 0x1F0) {
             continue;
         }
         if (SAVE_SLOT_TRACK(index).current_pair.x >= 0x1F) {
@@ -1808,6 +1818,11 @@ int x2_MenuFileMain(int entryMode) {
         x2_xglSleep();
     }
     for (;;) {
+        /* PORT: a frame without the start of a logic frame draws the screen again (main/step_loop.h). */
+        if (!x2_StepLoopFrameBegin()) {
+            x2_StepLoopDrawRun(x2_saveScreenDrawCallback);
+            continue;
+        }
         save_mc_status_store(x2_xglMcMain());
         if (handlerResult != 0) {
             break;
@@ -1818,12 +1833,14 @@ int x2_MenuFileMain(int entryMode) {
         }
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
-        x2_xglCallbackQueueAdd(x2_saveScreenDrawCallback);
+        x2_StepLoopQueueDraw(x2_saveScreenDrawCallback);
         x2_XenoActorDoit();
         x2_XenoActorDisp();
         x2_xglTickAdvance();
-        x2_xglSleep();
+        x2_StepLoopDrawLogic(x2_saveScreenDrawCallback);
+        x2_StepLoopFrameEnd();
     }
+    x2_StepLoopLeave();
 
     x2_bgLayerResetState();
     x2_bgLayerRelease();
@@ -2530,6 +2547,11 @@ void x2_configScreenRun(void) {
     }
     x2_menuResetState(saveMessageRange);
     while (1) {
+        /* PORT: a frame without the start of a logic frame draws the screen again (main/step_loop.h). */
+        if (!x2_StepLoopFrameBegin()) {
+            x2_StepLoopDrawRun(x2_configScreenDraw);
+            continue;
+        }
         save_mc_status_store(x2_xglMcMain());
         if ((x2_PadData[0].directionPressed & PAD_START) != 0 &&
             (x2_PadData[0].held & PAD_SOFT_RESET_HELD) == PAD_SOFT_RESET_HELD && x2_saveCardBusy == 0) {
@@ -2542,12 +2564,14 @@ void x2_configScreenRun(void) {
         done = x2_configScreenUpdate();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearAllFlags();
-        x2_xglCallbackQueueAdd(x2_configScreenDraw);
+        x2_StepLoopQueueDraw(x2_configScreenDraw);
         x2_XenoActorDoit();
         x2_XenoActorDisp();
         x2_xglTickAdvance();
-        x2_xglSleep();
+        x2_StepLoopDrawLogic(x2_configScreenDraw);
+        x2_StepLoopFrameEnd();
     }
+    x2_StepLoopLeave();
     x2_bgLayerResetState();
     x2_bgLayerRelease();
     x2_xglCdArenaClose();

@@ -3,6 +3,8 @@
 #include "main/xgl_tick.h"
 #include "main/font_obj.h"
 #include "main/xgl_cd_arena.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 
 #include "main/xgl_2.h"
 void x2_swapWords(int *left, int *right) {
@@ -43,7 +45,30 @@ int x2_xglTickWave(float divisor, float amplitude) {
  * part of its distance in 1/16 units, and the speed grows. At the target the
  * speed word counts down and is reset to 1 when it runs out.
  */
+static void fontTrackEaseStep(struct FontTrack *track);
+
+/* PORT: in a screen that advances by the pieces of a frame (main/step_loop.h) the track's move of the
+ * logic frame is noted, and the pictures between two logic frames show the track on its way: a draw
+ * run moves nothing and writes the place shown again, and a picture's draws that move the track
+ * start from its logic frame's place. */
 void x2_fontTrackEase(struct FontTrack *track) {
+    struct FontTrack before;
+
+    if (!x2_StepShownNoting()) {
+        fontTrackEaseStep(track);
+        return;
+    }
+    if (x2_StepDrawRun) {
+        x2_StepShownAgain(track);
+        return;
+    }
+    x2_StepShownLogical(track);
+    before = *track;
+    fontTrackEaseStep(track);
+    x2_StepShownMoved(track, X2_STEP_SHOWN_TRACK, &before);
+}
+
+static void fontTrackEaseStep(struct FontTrack *track) {
     int target_scaled;
     int delta;
 

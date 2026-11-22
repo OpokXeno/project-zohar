@@ -310,6 +310,12 @@ void x2_xglCallbackQueueAdd(void (*entry)(void)) {
     x2_xglCallbackQueue[0] = 0;
 }
 
+/* PORT: 1 when draws are queued for the frame's render step (a screen's draw run queues its draws again,
+ * main/step_loop.h). */
+int x2_xglCallbackQueuePending(void) {
+    return x2_xglCallbackQueue[0] != 0;
+}
+
 /* xglCallbackQueueRun: calls each entry of xglCallbackQueue in order, up to the zero entry, then empties it. */
 void x2_xglCallbackQueueRun(void) {
     int i;

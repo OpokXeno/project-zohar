@@ -7,6 +7,7 @@
 #include "main/xgl_jpeg.h"
 #include "main/fade_ctrl.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xenoActor.h"
 #include "main/xgl_render.h"
 #include "main/xgl_cd.h"
@@ -326,14 +327,25 @@ void x2_redraw_frame(void *framebuffer) {
     x2_xglSleep();
 }
 
-/* One frame of the fade-out: present the image, darken it by the fade level and wait for the next frame. GameOver's
- * fade writes the same steps inline (see there). */
-#define DRAW_FADE_FRAME(alpha)                                                                                         \
-    do {                                                                                                               \
-        x2_DrawImage(IMAGE_FRAME_BUFFER);                                                                              \
-        gameOverEmitFade(alpha);                                                                                       \
-        x2_xglSleep();                                                                                                 \
-    } while (0)
+/* PORT: the fades of these screens in a loop that advances by pieces (main/step_loop.h). The level steps once per logic
+ * frame; a picture between two logic frames draws it on its way from the level that the logic frame before drew, and
+ * a frame without a logic frame's start draws the image and the fade again. */
+static void gameOverFadeDraw(u8 *framebuffer, int from, int to, int back) {
+    const int shown = x2_StepShownBetween(from, to, x2_StepShown);
+
+    x2_DrawImage(framebuffer);
+    if (back) {
+        x2_DrawBack(shown);
+    } else {
+        gameOverEmitFade(shown);
+    }
+}
+
+static void gameOverFadeDrawRun(u8 *framebuffer, int from, int to, int back) {
+    x2_StepLoopDrawRunBegin();
+    gameOverFadeDraw(framebuffer, from, to, back);
+    x2_StepLoopDrawRunEnd();
+}
 
 /* The ending screen: fade the ending image in, ask whether to save, and
  * either reset the scene for the save or (after a second confirmation)
@@ -359,6 +371,8 @@ void x2_GameEnd(void) {
      * registers). */
     int count;
     int buttons;
+    int shownFrom;
+    int drawn;
 
     x2_gameWork.resourceId = 10;
     x2_GameCopyFrame();
@@ -373,7 +387,13 @@ void x2_GameEnd(void) {
     /* Fade the image in, then hold it for 121 more frames. */
     alpha = 128;
     count = 0;
+    shownFrom = alpha;
     for (;;) {
+        if (!x2_StepLoopFrameBegin()) {
+            gameOverFadeDrawRun(framebuffer, shownFrom, alpha, 1);
+            continue;
+        }
+        shownFrom = alpha;
         if (alpha > 0) {
             alpha -= 2;
         } else {
@@ -382,10 +402,10 @@ void x2_GameEnd(void) {
                 break;
             }
         }
-        x2_DrawImage(framebuffer);
-        x2_DrawBack(alpha);
-        x2_xglSleep();
+        gameOverFadeDraw(framebuffer, shownFrom, alpha, 1);
+        x2_StepLoopFrameEnd();
     }
+    x2_StepLoopLeave();
 
     for (;;) {
         x2_DrawImage(framebuffer);
@@ -419,8 +439,17 @@ void x2_GameEnd(void) {
         /* Fade to black. The original re-checks the outcome every frame
          * (bne on it after xglSleep), although nothing in the loop changes it. */
         alpha = 4;
+        drawn = alpha;
         for (;;) {
-            DRAW_FADE_FRAME(alpha);
+            /* PORT: as the fade-in above; the level drawn is the one before its step. */
+            if (!x2_StepLoopFrameBegin()) {
+                gameOverFadeDrawRun(framebuffer, shownFrom, drawn, 0);
+                continue;
+            }
+            shownFrom = drawn;
+            drawn = alpha;
+            gameOverFadeDraw(framebuffer, shownFrom, drawn, 0);
+            x2_StepLoopFrameEnd();
             if (count != END_CHOICE_QUIT) {
                 break;
             }
@@ -433,6 +462,7 @@ void x2_GameEnd(void) {
                 break;
             }
         }
+        x2_StepLoopLeave();
     }
     x2_GameCopyFrame();
     x2_xglSleep();
@@ -447,6 +477,8 @@ void x2_GameOver(void) {
     u8 *jpeg_source;
     int alpha;
     int frame_count;
+    int shownFrom;
+    int drawn;
 
     if (x2_gameWork.control & CONTROL_SOFT_RESET) {
         return;
@@ -470,7 +502,14 @@ void x2_GameOver(void) {
         frame_count = 0;
         x2_xglSleep();
 
+        shownFrom = alpha;
         for (;;) {
+            /* PORT: a frame without a logic frame's start draws the fade again (gameOverFadeDraw). */
+            if (!x2_StepLoopFrameBegin()) {
+                gameOverFadeDrawRun(framebuffer, shownFrom, alpha, 1);
+                continue;
+            }
+            shownFrom = alpha;
             if (alpha > 0) {
                 alpha -= 2;
             } else {
@@ -479,20 +518,27 @@ void x2_GameOver(void) {
                     break;
                 }
             }
-            x2_DrawImage(framebuffer);
-            x2_DrawBack(alpha);
-            x2_xglSleep();
+            gameOverFadeDraw(framebuffer, shownFrom, alpha, 1);
+            x2_StepLoopFrameEnd();
         }
+        x2_StepLoopLeave();
         x2_xglSleep();
 
         /* Fade the music out (volume 0, fade length 2) and the image to
          * black. */
         alpha = 4;
         x2_seVolumeSet(0, 2);
+        drawn = alpha;
         for (;;) {
-            x2_DrawImage(framebuffer);
-            gameOverEmitFade(alpha);
-            x2_xglSleep();
+            /* PORT: as the fade-in above; the level drawn is the one before its step. */
+            if (!x2_StepLoopFrameBegin()) {
+                gameOverFadeDrawRun(framebuffer, shownFrom, drawn, 0);
+                continue;
+            }
+            shownFrom = drawn;
+            drawn = alpha;
+            gameOverFadeDraw(framebuffer, shownFrom, drawn, 0);
+            x2_StepLoopFrameEnd();
             if (alpha < 255) {
                 alpha += 4;
                 if (alpha > 255) {
@@ -502,6 +548,7 @@ void x2_GameOver(void) {
                 break;
             }
         }
+        x2_StepLoopLeave();
         x2_seBgmPlay(1, 0, 0x19000);
         x2_GameCopyFrame();
         x2_xglSleep();
@@ -522,6 +569,7 @@ void x2_Intermission(int chapter) {
     int alpha;
     int count;
     int buttons;
+    int shownFrom;
 
     if (x2_gameWork.loadStage == 1) {
         return;
@@ -550,7 +598,14 @@ void x2_Intermission(int chapter) {
     x2_xglRenderDrawFlipPk(0);
     x2_xglSleep();
 
+    shownFrom = alpha;
     for (;;) {
+        /* PORT: a frame without a logic frame's start draws the fade again (gameOverFadeDraw). */
+        if (!x2_StepLoopFrameBegin()) {
+            gameOverFadeDrawRun(framebuffer, shownFrom, alpha, 1);
+            continue;
+        }
+        shownFrom = alpha;
         if (alpha > 0) {
             alpha -= 2;
         } else {
@@ -559,10 +614,10 @@ void x2_Intermission(int chapter) {
                 break;
             }
         }
-        x2_DrawImage(framebuffer);
-        x2_DrawBack(alpha);
-        x2_xglSleep();
+        gameOverFadeDraw(framebuffer, shownFrom, alpha, 1);
+        x2_StepLoopFrameEnd();
     }
+    x2_StepLoopLeave();
 
     for (;;) {
         x2_DrawImage(framebuffer);

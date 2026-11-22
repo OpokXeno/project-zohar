@@ -18,6 +18,11 @@
 #include "main/save_party_init.h"
 #include "main/xgl_2.h"
 #include "x2_text.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
+
+#include <math.h>
+#include <string.h>
 
 /* The two-choice (yes/no) prompt at main 0x006a57d8. highlight is the track of the moving highlight
  * band: current_pair.x its x, current_pair.y the highlighted row's y (choiceUpdate keeps it as the
@@ -4645,6 +4650,60 @@ const unsigned char x2_msgRangeStyleTag[16] = "$prop1;$xx3,0;";
  * of its place), then advances drawn and reveal_pos by up to three tokens. A newline returns to x one
  * 0x14 line down; code 7 is skipped; a "$...;" span is drawn as one escape string; "&NN" draws inline
  * icon NN; a glyph advances by 13/16 of its font width plus 1. */
+/* PORT: the reveal of a message that the draws of a logic frame showed, and of the logic frame before, in a screen
+ * that advances by pieces (main/step_loop.h). The draw reveals three more glyphs once per logic frame; the pictures
+ * between two logic frames show the glyphs fading and sliding in on their way, and a draw run reveals nothing. */
+#define MSG_RANGE_SHOWN_COUNT 4
+
+typedef struct MsgRangeShown {
+    const MsgRange *range;
+    unsigned long long logic;
+    const unsigned char *text[2];
+    int drawn[2];
+    int reveal[2];
+    int paired;
+} MsgRangeShown;
+
+static MsgRangeShown msgRangeShown[MSG_RANGE_SHOWN_COUNT];
+
+static MsgRangeShown *msgRangeShownFor(const MsgRange *range) {
+    const unsigned long long logic = x2_xglStepLogicFrame();
+    MsgRangeShown *shown = 0;
+    int i;
+
+    for (i = 0; i < MSG_RANGE_SHOWN_COUNT; i++) {
+        if (msgRangeShown[i].range == range) {
+            shown = &msgRangeShown[i];
+            break;
+        }
+        if (shown == 0 && msgRangeShown[i].range == 0) {
+            shown = &msgRangeShown[i];
+        }
+    }
+    if (shown == 0) {
+        shown = &msgRangeShown[0];
+    }
+    if (x2_StepDrawRun) {
+        return shown->range == range ? shown : 0;
+    }
+    if (shown->range != range) {
+        memset(shown, 0, sizeof(*shown));
+        shown->range = range;
+        shown->logic = ~0ull;
+    }
+    if (shown->logic != logic) {
+        shown->paired = shown->logic != ~0ull && shown->logic + 1 == logic;
+        shown->logic = logic;
+        shown->text[0] = shown->text[1];
+        shown->drawn[0] = shown->drawn[1];
+        shown->reveal[0] = shown->reveal[1];
+    }
+    shown->text[1] = range->text;
+    shown->drawn[1] = range->drawn;
+    shown->reveal[1] = range->reveal_pos;
+    return shown;
+}
+
 void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
     unsigned char glyph[3];
     unsigned char *escape;
@@ -4654,9 +4713,31 @@ void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
     int icon;
     int index;
     int fade;
+    int drawnCount;
+    int revealPos;
+    int between = 0;
+    float revealShown = 0.0f;
+    float fadeShown;
 
     if (range == 0 || range->text == 0) {
         return;
+    }
+    drawnCount = range->drawn;
+    revealPos = range->reveal_pos;
+    if (x2_StepShownNoting()) {
+        const MsgRangeShown *shown = msgRangeShownFor(range);
+
+        if (shown == 0) {
+            return;
+        }
+        drawnCount = shown->drawn[1];
+        revealPos = shown->reveal[1];
+        if (x2_StepShown < 1.0f && shown->paired && shown->text[0] == shown->text[1] &&
+            shown->drawn[0] <= shown->drawn[1] && shown->reveal[0] <= shown->reveal[1]) {
+            between = 1;
+            revealShown = (float)shown->reveal[0] + (float)(shown->reveal[1] - shown->reveal[0]) * x2_StepShown;
+            drawnCount = (int)ceilf((float)shown->drawn[0] + (float)(shown->drawn[1] - shown->drawn[0]) * x2_StepShown);
+        }
     }
     x2_textDrawSegment(0, 0, x2_msgStyleInit, 0);
     penX = x;
@@ -4665,7 +4746,7 @@ void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
     advance = 0;
     escape = 0;
     icon = 0;
-    for (index = 0; index < range->drawn; index++) {
+    for (index = 0; index < drawnCount; index++) {
         if ((signed char)*p < 0) {
             glyph[0] = *p++;
             advance = 0x10;
@@ -4721,9 +4802,17 @@ void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
                 break;
             }
         }
-        if (range->reveal_pos < index) {
-            fade = index - range->reveal_pos;
-            x2_msgRevealFadeStyle[3] = 0x80 - fade * 16;
+        fadeShown = between ? (float)index - revealShown : (float)(index - revealPos);
+        if (fadeShown > 0.0f) {
+            if (between) {
+                const int alpha = 0x80 - (int)(fadeShown * 16.0f + 0.5f);
+
+                fade = (int)(fadeShown + 0.5f);
+                x2_msgRevealFadeStyle[3] = (unsigned char)(alpha < 0 ? 0 : alpha);
+            } else {
+                fade = index - revealPos;
+                x2_msgRevealFadeStyle[3] = 0x80 - fade * 16;
+            }
             x2_xglFontPrint(0, 0, 0xFFFFF0, x2_msgRevealFadeStyle);
             if (escape != 0) {
                 x2_textDrawSegment(penX + fade, y, escape, 0);
@@ -4765,7 +4854,7 @@ void x2_msgRangeDrawRevealed(MsgRange *range, int x, int y) {
             penX += advance;
         }
     }
-    for (index = 0; index < 3; index++) {
+    for (index = 0; index < 3 && !x2_StepDrawRun; index++) {
         if (range->drawn < range->glyph_count) {
             range->drawn++;
         }

@@ -26,6 +26,8 @@
 #include "main/sef.h"
 #include "main/xgl_thread.h"
 #include "main/effect_request.h"
+#include "main/xgl_cd_arena.h"
+#include "main/step_loop.h"
 #include "x2_frame.h"
 #include "x2_step_audit.h"
 #include "zohar/zr.h"
@@ -483,6 +485,8 @@ void x2_recordRenderAll(XglPacket *packet);
 
 /* The battle's draw hook (sRender.battle_draw_callback, ov01DrawAll). */
 #define RENDER_HOOK_BATTLE 8
+/* The screens' draw hook (sRender.menu_callback): the queue of their draw callbacks. */
+#define RENDER_HOOK_MENU 9
 
 /* The effects' 2D and 3D passes (slots 3 and 7), the glow of the frame (gifStateDrawBlurFrame)
  * and the defocus layers draw from the state alone. The screen records (recordRenderAll) draw
@@ -503,7 +507,11 @@ static void xglRenderFinalPacketAgain(void) {
     for (i = 0; i < RENDER_STATE_CALLBACKS; i++) {
         if (renderTickSlots[i] == 0)
             continue;
-        if (renderHookDrawsAgain(i, renderTickSlots[i]))
+        /* A screen that advances by pieces queues its draws again in its draw run, which draw the screen
+         * at the part of the logic frame that the picture shows (main/step_loop.h). */
+        if (renderHookDrawsAgain(i, renderTickSlots[i]) ||
+            (i == RENDER_HOOK_MENU && renderTickSlots[i] == (XglRenderPacketCallback)x2_xglCallbackQueueRun &&
+             x2_xglCallbackQueuePending()))
             renderTickSlots[i](0);
         else
             x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + i);
@@ -629,8 +637,44 @@ static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
  * (Cs - Cd) * FIX + Cd with FIX the fade alpha (0x80 is 1.0), with the depth test always
  * passing.
  */
+/* PORT: the fade colour that the picture of a logic frame drew, for the logic frame and the one before it. In a
+ * screen that advances by pieces (main/step_loop.h) a picture between two logic frames draws the fade on its way
+ * from the logic frame before, each byte along a line; the fade itself steps once per logic frame. */
+typedef struct RenderFadeKept {
+    uint64_t logic;
+    int color;
+} RenderFadeKept;
+
+static RenderFadeKept renderFadeKept[2] = {{~(uint64_t)0, 0}, {~(uint64_t)0, 0}};
+
+static int xglRenderGlobalFadeShown(void) {
+    const uint64_t logic = x2_xglStepPictureLogicFrame();
+    int shown = 0;
+    int shift;
+
+    if (!x2_StepDrawRun) {
+        if (renderFadeKept[1].logic != logic) {
+            renderFadeKept[0] = renderFadeKept[1];
+            renderFadeKept[1].logic = logic;
+        }
+        renderFadeKept[1].color = x2_xglRenderGlobalFadeColor;
+    }
+    if (!x2_StepShownNoting() || x2_StepShown >= 1.0f || renderFadeKept[1].logic != logic ||
+        renderFadeKept[0].logic == ~(uint64_t)0 || renderFadeKept[0].logic + 1 != logic) {
+        return x2_xglRenderGlobalFadeColor;
+    }
+    for (shift = 0; shift < 32; shift += 8) {
+        const int from = (int)(((unsigned int)renderFadeKept[0].color >> shift) & 0xff);
+        const int to = (int)(((unsigned int)renderFadeKept[1].color >> shift) & 0xff);
+
+        shown |= (x2_StepShownBetween(from, to, x2_StepShown) & 0xff) << shift;
+    }
+    return shown;
+}
+
 static void xglRenderGlobalFade(void) {
-    unsigned int alpha = ((unsigned int)x2_xglRenderGlobalFadeColor >> 24) & 0xff;
+    const int color = xglRenderGlobalFadeShown();
+    unsigned int alpha = ((unsigned int)color >> 24) & 0xff;
     ZrFrame *frame;
     ZrState state;
     Zr2dVertex corners[2];
@@ -639,7 +683,7 @@ static void xglRenderGlobalFade(void) {
     x2_frame_layer_begin(ZR_LAYER_POST);
     if (xglRenderGlobalFadeCallback != 0)
         xglRenderGlobalFadeCallback(0);
-    if (alpha != 0 && x2_xglRenderGlobalFadeColor != 0) {
+    if (alpha != 0 && color != 0) {
         frame = x2_frame_current();
         zr_state_default(&state);
         state.blend = ZR_BLEND_FIXED;
@@ -647,7 +691,7 @@ static void xglRenderGlobalFade(void) {
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 0;
         zr_2d_set_state(frame, &state);
-        xglRenderScreenSprite(corners, (u32)x2_xglRenderGlobalFadeColor & 0xFFFFFF, 0);
+        xglRenderScreenSprite(corners, (u32)color & 0xFFFFFF, 0);
         zr_2d_sprite(frame, corners);
     }
     x2_frame_layer_end();

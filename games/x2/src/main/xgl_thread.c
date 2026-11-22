@@ -6,6 +6,7 @@
 #include "main/xgl_cd.h"
 #include "main/cfePlugIn.h"
 #include "main/m_se_obj.h"
+#include "main/step_loop.h"
 #include "zohar/zrt.h"
 #include "x2_battle_pilot.h"
 
@@ -64,6 +65,9 @@ static void frameBoundary(void) {
     x2_xglRenderFrame();
     x2_cfeStepShowTake();
     x2_MSeObjShowTake();
+    /* The logic frame's values of a screen that advances by pieces, after the picture's draws
+     * (step_loop.c). */
+    x2_StepShownTake();
     x2_StepShown = 1.0f;
     /* The game's code sees the logic frame's cameras again (x2_xglStudioStepShow). */
     x2_xglStudioStepRestore();
@@ -90,6 +94,7 @@ static void stepWhole(void) {
 }
 
 void x2_xglSleep(void) {
+    x2_StepLoopWhole();
     x2_xglStepLoopWhole(1);
     stepWhole();
     frameBoundary();
@@ -201,9 +206,10 @@ void x2_xglStepRound(void) {
     sHandedWhole = sRoundWhole;
     sRoundWhole = sWholeLoop;
     /* A logic frame of the loop lasts its fields: three in a phase of the title, one in the 60 Hz
-     * mode. A movie's frames (one field outside the 60 Hz mode) keep the movie's own rate. */
+     * mode and in a movie, whose frames keep the movie's own rate and, as every loop's, show the
+     * pictures of the frame rate (x2_xglSleep shows each again up to the next one's start). */
     zstep_set_logic_length((unsigned int)fields, STEP_FIELDS_PER_LOGIC_FRAME);
-    if (!zstep_active() || (fields == 1 && x2_pxyTickScaleDouble != 1)) {
+    if (!zstep_active()) {
         zstep_frame_whole();
         sPieces[0].dt = 1.0f;
         sPieces[0].tick = 1;
