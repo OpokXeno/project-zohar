@@ -404,6 +404,41 @@ void zr_context_outputs_release(ZrContext *c, int kinds);
  * For tests and debug pictures. */
 int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void *out);
 
+/* Improvements of the picture beyond the original's, each off by default (video.dither,
+ * video.occlusion, video.glow_light): with all off nothing of them runs and the picture is the
+ * original's. See zr_picture.h of the render services.
+ *   dither            noise below one level in the scene's and the effects' draws, in the passes
+ *                     below and at presentation, so that smooth gradients do not round into bands
+ *   occlusion         ambient occlusion of the scene's surfaces, applied after the frame's last
+ *                     draw that writes depth into the game target, so that the glow, the effects
+ *                     and the blended draws after it are not darkened
+ *   occlusion_map     its strength on the places, whose light is painted (0 to 1)
+ *   occlusion_object  its strength on characters and objects (0 to 1)
+ *   occlusion_radius  its reach, in heights of a standing character (zr_picture::kCharacterHeight)
+ *   glow              the parts the game draws into its glow (zr_frame_glow) light the surfaces
+ *                     around them, and their bloom is a modern one
+ *   glow_light        the strength of that light on the surfaces (0 to 2)
+ *   glow_bloom        the strength of the bloom against the original glow's (0 to 2, 1 the same mean)
+ *   picture_rate      the pictures shown per second, for how long the occlusion's history lasts
+ * The occlusion asks for the motion and base color outputs and the glow for the base color output
+ * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+typedef struct ZrPictureOptions {
+    int dither;
+    int occlusion;
+    float occlusion_map, occlusion_object, occlusion_radius;
+    int glow;
+    float glow_light, glow_bloom;
+    int picture_rate;
+} ZrPictureOptions;
+void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *options);
+void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out);
+/* The glow of a frame: the game drew the parts that glow into the capture slot's page, and the glow
+ * of them is drawn here, over the picture: with options.glow, the light they throw on the surfaces
+ * around them and their bloom, made by the render services. True when the services draw it, and the
+ * game then leaves out its own spreading of the page (the original's pyramid of blurs). False with
+ * the option off: the game draws its own. */
+bool zr_frame_glow(ZrFrame *f, int slot);
+
 /* The auxiliary target: between begin and end the frame's clears and draws (2D and scene) go
  * to an off-screen target of the given size, in that target's own pixel coordinates (at a raised
  * internal resolution the target has the size times the game target's scale in each direction,

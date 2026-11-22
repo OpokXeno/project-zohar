@@ -72,6 +72,14 @@ const SectionRule kSections[] = {
     {"video.shadow_quality", "graphics"},
     {"video.shadow_strength", "graphics"},
     {"video.shadow_softness", "graphics"},
+    {"video.occlusion", "graphics"},
+    {"video.occlusion_places", "graphics"},
+    {"video.occlusion_characters", "graphics"},
+    {"video.occlusion_radius", "graphics"},
+    {"video.glow", "graphics"},
+    {"video.glow_light", "graphics"},
+    {"video.glow_bloom", "graphics"},
+    {"video.dither", "graphics"},
     {"video.filter", "advanced"},
     {"video.line_blend", "advanced"},
     {"video.field_rate", "advanced"},
@@ -95,6 +103,11 @@ const EnableRule kEnableRules[] = {
     {"video.shadow_quality", "video.shadows", "dynamic"},
     {"video.shadow_strength", "video.shadows", "dynamic"},
     {"video.shadow_softness", "video.shadows", "dynamic"},
+    {"video.occlusion_places", "video.occlusion", "true"},
+    {"video.occlusion_characters", "video.occlusion", "true"},
+    {"video.occlusion_radius", "video.occlusion", "true"},
+    {"video.glow_light", "video.glow", "true"},
+    {"video.glow_bloom", "video.glow", "true"},
 };
 
 /* The place of an option in its tab: its section's place, then its place in the section. */
@@ -391,7 +404,10 @@ bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
         if (std::strcmp(rule.key, zcfg_key(o)) != 0)
             continue;
         const ZcfgOption *controller = zcfg_find(r, rule.controller);
-        const char *choice = controller ? zcfg_enum_name(controller, zcfg_get_int(controller)) : nullptr;
+        /* The choice of an enumeration by its name, of a switch as true or false. */
+        const char *choice = !controller                          ? nullptr
+                             : zcfg_type(controller) == ZCFG_BOOL ? (zcfg_get_bool(controller) ? "true" : "false")
+                                                                  : zcfg_enum_name(controller, zcfg_get_int(controller));
         return !choice || !std::strcmp(choice, rule.choice);
     }
     return true;

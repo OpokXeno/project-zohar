@@ -170,12 +170,24 @@ fn shadow_cover(p: vec3f, n: vec3f, owner: u32) -> f32 {
 
 // The key light's share of the light of record i's surface facing n (ZR_GPU_LIGHT_SHADOW_SHARE of
 // zr_gpu.h), per lane: its term times its color and M over the three lights' times M plus the ambient.
+// In the six-light program (LIGHT_SIX_SPLIT) its term times its color over the six lights' and the
+// split ambient, as lit_rgb sums them: the lights there are not multiplied by M.
 fn key_share(i: u32, n: vec3f) -> vec3f {
     let w = vec3f(max(dot(n, lighting[i].direction[0].xyz), 0.0), max(dot(n, lighting[i].direction[1].xyz), 0.0),
                   max(dot(n, lighting[i].direction[2].xyz), 0.0));
-    let m = lighting[i].material.rgb;
+    var m = lighting[i].material.rgb;
     let sum = (w.x * lighting[i].color[0].rgb + w.y * lighting[i].color[1].rgb) + w.z * lighting[i].color[2].rgb;
-    let all = sum * m + lighting[i].ambient.rgb;
+    var all = sum * m + lighting[i].ambient.rgb;
+    if ((lighting[i].modes.y & LIGHT_SIX_SPLIT) != 0u) {
+        let v = vec3f(max(dot(n, lighting[i].direction_more[0].xyz), 0.0),
+                      max(dot(n, lighting[i].direction_more[1].xyz), 0.0),
+                      max(dot(n, lighting[i].direction_more[2].xyz), 0.0));
+        let h = (dot(n, lighting[i].split_axis.xyz) + 1.0) * 0.5;
+        let upper = ((v.x * lighting[i].color_more[0].rgb + v.y * lighting[i].color_more[1].rgb) +
+                     v.z * lighting[i].color_more[2].rgb) + h * lighting[i].ambient.rgb;
+        m = vec3f(1.0);
+        all = upper + sum + (1.0 - h) * lighting[i].ambient_lower.rgb;
+    }
     let key = w[min(lighting[i].shadow.y, 2u)] * lighting[i].color[min(lighting[i].shadow.y, 2u)].rgb * m;
     return select(vec3f(0.0), clamp(key / max(all, vec3f(1e-6)), vec3f(0.0), vec3f(1.0)), all > vec3f(0.0));
 }

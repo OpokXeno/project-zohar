@@ -103,6 +103,14 @@ set_tests_properties(test_zp test_zrt test_zrt_speed test_zmem_starts PROPERTIES
 zohar_test(test_x1_archive test_x1_archive.cpp)
 target_link_libraries(test_x1_archive PRIVATE zohar_x1_convert)
 
+# The passes of the picture's improvements (zr_picture.h) on the default graphics path.
+add_executable(test_zr_picture test_zr_picture.cpp)
+target_link_libraries(test_zr_picture PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_picture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                   ${PROJECT_SOURCE_DIR}/base/render/services)
+add_test(NAME test_zr_picture COMMAND test_zr_picture)
+set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
+
 # The device layer on each graphics path of the machine. A missing path skips its test.
 add_executable(test_zr_gpu test_zr_gpu.cpp)
 target_link_libraries(test_zr_gpu PRIVATE zohar_base zohar_warnings)

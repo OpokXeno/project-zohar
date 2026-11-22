@@ -2,7 +2,7 @@
 
 # Shader sources are embedded as string constants.
 set(ZOHAR_SHADER_SOURCES)
-foreach(shader draw lighting present shadow shadow_tiles views soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
+foreach(shader draw lighting present picture shadow shadow_tiles views soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
     set(_in "${CMAKE_CURRENT_SOURCE_DIR}/render/gpu/shaders/${shader}.wgsl")
     set(_out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.wgsl.cpp")
     add_custom_command(OUTPUT "${_out}"
@@ -34,6 +34,7 @@ add_library(zohar_base STATIC
     render/gpu/zr_gpu.cpp
     render/services/zr_effects.cpp
     render/services/zr_frame.cpp
+    render/services/zr_picture.cpp
     render/services/zr_scene.cpp
     render/services/zr_scene_history.cpp
     render/services/zr_vstage.cpp

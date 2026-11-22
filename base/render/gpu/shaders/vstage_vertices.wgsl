@@ -705,6 +705,10 @@ fn vertex_pass(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocation_
             }
             base = base | (lane << (k * 8u));
         }
+        // Lane w: 255 for the lit programs, the class of the surface (stage_surface).
+        if ((flags & FLAG_LIT) != 0u) {
+            base = base | 0xFF000000u;
+        }
         // The normal from the table by the vertex's index, for the point lights and the hard step
         // of a block without normals.
         var has_table = false;

@@ -1458,7 +1458,7 @@ void surface_outputs(ZrModel *model, ZrTextureSet *set, ZrModel *fmodel, ZrTextu
         auto base_is = [&](int x, int y, int r, int g, int b, int a, int tolerance, const char *what) {
             const uint8_t *p = base.at(x, y);
             const bool ok = std::abs(p[0] - r) <= tolerance && std::abs(p[1] - g) <= tolerance &&
-                            std::abs(p[2] - b) <= tolerance && p[3] == a;
+                            std::abs(p[2] - b) <= tolerance && std::abs(p[3] - a) <= 1;
             if (!ok)
                 std::fprintf(stderr, "  stage %d, %s: base color (%d,%d) is %d %d %d %d, expected %d %d %d %d\n", stage,
                              what, x, y, p[0], p[1], p[2], p[3], r, g, b, a);
@@ -1478,7 +1478,8 @@ void surface_outputs(ZrModel *model, ZrTextureSet *set, ZrModel *fmodel, ZrTextu
         /* The map block without normals at x 102 to 202, y 103 to 203: the plane of its triangle,
          * facing the camera of this view, which looks along z. Its shadow left it as it was. */
         normal_is(120, 130, {0, 0, -1}, 0.25, "map without normals");
-        base_is(120, 130, 128, 128, 128, 255, 0, "map without normals");
+        /* Its light is painted: the class in alpha is 0.5. */
+        base_is(120, 130, 128, 128, 128, 128, 0, "map without normals");
         ZTEST_CHECK(id.id(120, 130) == 0x55);
         /* The map block with normal indices at x 100 to 200, y 330 to 430. */
         double n[4];
@@ -1493,7 +1494,7 @@ void surface_outputs(ZrModel *model, ZrTextureSet *set, ZrModel *fmodel, ZrTextu
                 std::fprintf(stderr, "  stage %d: picture at (%d, 270) is %d %d %d\n", stage, x, red,
                              pixels[(270 * ZR_GAME_WIDTH + x) * 4 + 1], pixels[(270 * ZR_GAME_WIDTH + x) * 4 + 2]);
             ZTEST_CHECK(red > 4);
-            base_is(x, 270, red, 0, 0, 255, 1, "textured");
+            base_is(x, 270, red, 0, 0, 128, 1, "textured");
         }
         normal_is(330, 270, {0, 0, -1}, 0.25, "textured");
         /* Nothing drew here. */

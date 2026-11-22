@@ -55,6 +55,16 @@ struct DisplayOptions {
     ZcfgOption *shadow_quality = nullptr;  /* the shadow map's size (kShadowSizes), at the next frame */
     ZcfgOption *shadow_strength = nullptr; /* float 0 to 2, applied at the next frame */
     ZcfgOption *shadow_softness = nullptr; /* float 0 to 2, applied at the next frame */
+
+    /* The picture's improvements beyond the original (ZrPictureOptions of zr.h), at the next frame. */
+    ZcfgOption *dither = nullptr;             /* bool */
+    ZcfgOption *occlusion = nullptr;          /* bool */
+    ZcfgOption *occlusion_places = nullptr;   /* float 0 to 1 */
+    ZcfgOption *occlusion_characters = nullptr; /* float 0 to 1 */
+    ZcfgOption *occlusion_radius = nullptr;   /* float 0.1 to 1, in heights of a character */
+    ZcfgOption *glow = nullptr;               /* bool */
+    ZcfgOption *glow_light = nullptr;         /* float 0 to 2 */
+    ZcfgOption *glow_bloom = nullptr;         /* float 0 to 2 */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

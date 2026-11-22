@@ -118,6 +118,22 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     o->shadow_strength = zcfg_register_float(r, "video.shadow_strength", 1.0f, 0.0f, 2.0f, &now);
     now.description_key = "settings.video.shadow_softness";
     o->shadow_softness = zcfg_register_float(r, "video.shadow_softness", 1.0f, 0.0f, 2.0f, &now);
+    now.description_key = "settings.video.dither";
+    o->dither = zcfg_register_bool(r, "video.dither", false, &now);
+    now.description_key = "settings.video.occlusion";
+    o->occlusion = zcfg_register_bool(r, "video.occlusion", false, &now);
+    now.description_key = "settings.video.occlusion_places";
+    o->occlusion_places = zcfg_register_float(r, "video.occlusion_places", 0.4f, 0.0f, 1.0f, &now);
+    now.description_key = "settings.video.occlusion_characters";
+    o->occlusion_characters = zcfg_register_float(r, "video.occlusion_characters", 0.7f, 0.0f, 1.0f, &now);
+    now.description_key = "settings.video.occlusion_radius";
+    o->occlusion_radius = zcfg_register_float(r, "video.occlusion_radius", 0.35f, 0.1f, 1.0f, &now);
+    now.description_key = "settings.video.glow";
+    o->glow = zcfg_register_bool(r, "video.glow", false, &now);
+    now.description_key = "settings.video.glow_light";
+    o->glow_light = zcfg_register_float(r, "video.glow_light", 1.0f, 0.0f, 2.0f, &now);
+    now.description_key = "settings.video.glow_bloom";
+    o->glow_bloom = zcfg_register_float(r, "video.glow_bloom", 1.0f, 0.0f, 2.0f, &now);
     now.description_key = "settings.video.resolution";
     o->resolution = zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions,
                                        DISPLAY_RESOLUTION_COUNT, &now);
@@ -406,6 +422,30 @@ void apply_shadows(void *user) {
                use != asked ? ", in place of " : "", use != asked ? zcfg_enum_name(d->options.shadows, asked) : "");
 }
 
+void apply_picture(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    const DisplayOptions &o = d->options;
+    if (d->stopped || !o.dither || !o.occlusion || !o.glow)
+        return;
+    ZrPictureOptions p = {};
+    p.dither = zcfg_get_bool(o.dither) ? 1 : 0;
+    p.occlusion = zcfg_get_bool(o.occlusion) ? 1 : 0;
+    p.occlusion_map = o.occlusion_places ? zcfg_get_float(o.occlusion_places) : 0.4f;
+    p.occlusion_object = o.occlusion_characters ? zcfg_get_float(o.occlusion_characters) : 0.7f;
+    p.occlusion_radius = o.occlusion_radius ? zcfg_get_float(o.occlusion_radius) : 0.35f;
+    p.glow = zcfg_get_bool(o.glow) ? 1 : 0;
+    p.glow_light = o.glow_light ? zcfg_get_float(o.glow_light) : 1.0f;
+    p.glow_bloom = o.glow_bloom ? zcfg_get_float(o.glow_bloom) : 1.0f;
+    /* The pictures per second: the numbered frame rates, or the display's at most. */
+    const int rate = o.frame_rate ? zcfg_get_int(o.frame_rate) : DISPLAY_FRAME_RATE_ORIGINAL;
+    p.picture_rate = rate >= 0 && rate < static_cast<int>(sizeof(kFrameRateValues) / sizeof(kFrameRateValues[0]))
+                         ? kFrameRateValues[rate]
+                         : 144;
+    zr_context_set_picture_options(d->render, &p);
+    zlog_write(d->log, ZLOG_INFO, "picture: dither %s, occlusion %s, glow %s", p.dither ? "on" : "off",
+               p.occlusion ? "on" : "off", p.glow ? "on" : "off");
+}
+
 void apply_resolution(void *user) {
     DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
     if (d->stopped || !d->options.resolution)
@@ -484,6 +524,13 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
             if (option)
                 zcfg_on_change(option, apply_shadows, d);
         apply_shadows(d);
+    }
+    if (o.dither && o.occlusion && o.glow) {
+        for (ZcfgOption *option : {o.dither, o.occlusion, o.occlusion_places, o.occlusion_characters,
+                                   o.occlusion_radius, o.glow, o.glow_light, o.glow_bloom, o.frame_rate})
+            if (option)
+                zcfg_on_change(option, apply_picture, d);
+        apply_picture(d);
     }
     for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
         zcfg_on_change(option, apply_window, d);

@@ -713,6 +713,9 @@ struct Scene {
         float view[4] = {}, distance = 0;
         /* How far toward the light a caster may stand in front of its cascade (the world's scale). */
         float reach = 0;
+        /* The key light of the pass's light set (ZrSceneLightSet.key_light): the light whose share a
+         * lit surface in the shadow loses when its item's lights are its own (the six-light program). */
+        int key_light = -1;
         /* The casters' objects (ZrDrawItem.owner) in the order they first cast: the number the map
          * holds for an object is its place here plus 1. */
         std::vector<uint32_t> owners;
@@ -2570,16 +2573,18 @@ uint32_t pixel_light_color(const float c[4]) {
  *   vertex color programs 128 times the multiply color: the map's vertex colors are its light
  *   flat colors           128
  *   lit per pixel         the vertex color c, rounded (pixel_light_color)
- * Lanes above 255 are cut to 255, below 0 to 0. Lane w is 0. */
+ * Lanes above 255 are cut to 255, below 0 to 0. Lane w is 255 for the lit programs and 0 for the
+ * others, whose light is painted or flat: the class of the surface that the base color output's
+ * alpha gives (1 or 0.5). */
 uint32_t base_color(const StageInput &in, uint32_t i) {
     if (in.flat)
         return 0x808080u;
     float c[4];
     vertex_color(in, i, c);
     if (in.pixel_light)
-        return pixel_light_color(c);
+        return pixel_light_color(c) | 0xFF000000u;
     const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
-    uint32_t out = 0;
+    uint32_t out = lit ? 0xFF000000u : 0u;
     for (int k = 0; k < 3; k++) {
         const float v = lit ? c[k] * in.material_color[k] : 128.0f * in.multiply_color[k];
         const uint32_t lane = !(v > 0.0f) ? 0u : v >= 255.0f ? 255u : static_cast<uint32_t>(v);
@@ -3150,11 +3155,12 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                           !in.flat &&
                           (item.state.blend == ZR_BLEND_NONE || item.state.blend == ZR_BLEND_NORMAL ||
                            item.state.blend == ZR_BLEND_FIXED);
-    /* A character's or an object's surface lit by a set of the scene loses only what the key light
-     * gave it (ZR_GPU_LIGHT_SHADOW_SHARE). The map keeps its painted
-     * light, which the shadow darkens as a whole. */
-    const bool share = receives && light_set && item.lights && light_set->key_light >= 0 &&
-                       light_set->key_light <= 2 &&
+    /* A character's or an object's surface lit by a set of the scene, or by lights of its own in the
+     * six-light program, loses only what the key light gave it (ZR_GPU_LIGHT_SHADOW_SHARE): the set's
+     * key light, or for the six-light program the key light of the shadow pass's set, which is light
+     * 0 of its own lights. The map keeps its painted light, which the shadow darkens as a whole. */
+    const int key_light = light_set ? light_set->key_light : six_split ? scene.shadow.key_light : -1;
+    const bool share = receives && item.lights && key_light >= 0 && key_light <= 2 &&
                        (family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD ||
                         family == ZR_FAMILY_ADD_ENV) &&
                        variant != ZR_VARIANT_VERTEX_COLOR && (arrays & ZR_ARRAY_NORMALS) &&
@@ -3164,7 +3170,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     if (receives) {
         const uint32_t owner = shadow_owner_number(scene.shadow, item.owner);
         const uint32_t share_flags = share ? ZR_GPU_LIGHT_SHADOW_SHARE : 0u;
-        const uint32_t key = share ? static_cast<uint32_t>(light_set->key_light) : 0u;
+        const uint32_t key = share ? static_cast<uint32_t>(key_light) : 0u;
         if (pixel_lit) {
             lighting.flags |= ZR_GPU_LIGHT_SHADOW | share_flags;
             lighting.shadow_owner = owner;
@@ -3172,12 +3178,14 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         } else {
             /* A record of its own whose color is the vertices'. With the key light's share it holds
              * the item's lights and, per run (shade_run), the run's material color M. */
-            if (share)
+            if (share && six_split)
+                lighting_six(in, shade);
+            else if (share)
                 lighting_item(in, *light_set, shade);
             for (int c = 0; c < 3; c++)
                 shade.material[c] = 1.0f;
             shade.program = ZR_GPU_LIGHT_PROGRAM_SHADE;
-            shade.flags = ZR_GPU_LIGHT_SHADOW | share_flags;
+            shade.flags = ZR_GPU_LIGHT_SHADOW | share_flags | (share && six_split ? ZR_GPU_LIGHT_SIX_SPLIT : 0u);
             shade.point_count = 0;
             shade.shadow_owner = owner;
             shade.shadow_key = key;
@@ -3189,6 +3197,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         if (!share || !shade_record || material == shade_material)
             return;
         shade_material = material;
+        /* The six-light program's lights are the run's own: its material may have lights of its own. */
+        if (six_split)
+            lighting_six(in, shade);
         for (int c = 0; c < 3; c++)
             shade.material[c] = in.material_color[c];
         shade_record = zr_frame_scene_lighting(f, &shade);
@@ -5500,6 +5511,7 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     const ZrSceneLightSet &set = scene.light_sets[light_set - 1];
     if (set.key_light < 0 || set.key_light > 2)
         return 0;
+    sp.key_light = set.key_light;
     /* The light: the direction the caller's own shadows fall along, or the key light's. */
     const float *d = direction ? direction : set.direction[set.key_light];
     for (int k = 0; k < 3; k++)

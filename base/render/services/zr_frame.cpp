@@ -2,6 +2,7 @@
 #include "zohar/zr.h"
 
 #include "zr_effects_internal.h"
+#include "zr_picture.h"
 #include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -25,7 +26,7 @@
 
 namespace {
 
-enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd };
+enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd, Glow };
 
 struct Cmd {
     CmdType type = CmdType::Draw;
@@ -62,7 +63,7 @@ struct Cmd {
     bool page = false;
     /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
     uint8_t anchor = 255;
-    /* Capture, and PageBegin: the slot */
+    /* Capture, PageBegin and Glow: the slot */
     int slot = 0;
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
     int aux_width = 0, aux_height = 0;
@@ -234,6 +235,13 @@ struct ZrFrame {
     float jitter[2] = {0.0f, 0.0f}, jitter_space[2] = {0.0f, 0.0f};
     /* The extra outputs that readers asked for when the frame began (zr_context_outputs_ask). */
     int outputs_wanted = 0;
+    /* The picture's improvements as they were when the frame began (zr_context_set_picture_options),
+     * and the main scene view of the frame for the occlusion: the view with a camera whose visible
+     * window is largest. */
+    ZrPictureOptions picture = {};
+    bool picture_view_valid = false;
+    float picture_view_area = 0.0f;
+    ZrViewParams picture_view = {};
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
@@ -274,6 +282,14 @@ struct ZrContext {
     /* Per pass opening of the frame being executed (plan_output_passes): which passes on the game
      * target attach the extra outputs. Kept between frames for its storage. */
     std::vector<uint8_t> output_passes;
+    /* The picture's improvements (zr_context_set_picture_options) under picture_mutex, the outputs
+     * they ask for, and on the render side the state of their passes. */
+    std::mutex picture_mutex;
+    ZrPictureOptions picture = {};
+    int picture_outputs = 0;
+    zr_picture::State *picture_state = nullptr;
+    /* The dither of presentation (video.dither), for the render side. */
+    std::atomic<bool> present_dither{false};
     /* The offset of the scene's vertices of the frames begun from now on (zr_context_set_jitter). */
     float jitter[2] = {0.0f, 0.0f};
     /* Made on first use at the game target's size. */
@@ -380,6 +396,7 @@ void picture_rect(const ZrContext *c, const ZrPresentOptions &options, int *x, i
 void present_desc(const ZrContext *c, const ZrPresentOptions &options, ZrGpuPresentDesc *desc) {
     *desc = {};
     desc->filter = options.filter;
+    desc->dither = c->present_dither.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
     picture_rect(c, options, &desc->dest_x, &desc->dest_y, &desc->dest_w, &desc->dest_h);
     int lines = c->shown_blend_lines, weight = c->shown_blend_weight;
     if (options.line_blend == ZR_LINE_BLEND_OFF) {
@@ -1022,7 +1039,7 @@ inline bool writes_outputs(const Cmd &cmd) {
  * frame starts with, 1 + i for command i when it opens a pass there (a clear, a capture, the end
  * of an auxiliary target). A pass that has no draw writing the extra outputs opens without them,
  * so that it neither loads nor stores them. */
-void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &plan) {
+void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &plan, size_t occlusion_after) {
     plan.assign(commands.size() + 1, 0);
     bool in_aux = false;
     size_t open = 0, last = 0;
@@ -1032,6 +1049,7 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
         switch (cmd.type) {
         case CmdType::Clear:
         case CmdType::Capture:
+        case CmdType::Glow:
             if (!in_aux) {
                 open = last = i + 1;
                 on_target = true;
@@ -1056,10 +1074,37 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
         case CmdType::Draw:
             if (on_target && writes_outputs(cmd))
                 plan[open] |= kPassWrites;
+            /* The occlusion's passes end the pass after this draw: the next opens at 1 + i, which a
+             * draw never takes otherwise. */
+            if (i == occlusion_after)
+                open = last = i + 1;
             break;
         }
     }
     plan[last] |= kPassLast;
+}
+
+/* The command after which the frame's occlusion runs: the last draw into the game target, outside
+ * the auxiliary targets and the pages of effects, of the scene layer, from a scene item, that writes
+ * depth. SIZE_MAX for none. */
+size_t occlusion_point(const std::vector<Cmd> &commands) {
+    size_t point = SIZE_MAX;
+    bool in_aux = false, in_page = false;
+    for (size_t i = 0; i < commands.size(); i++) {
+        const Cmd &cmd = commands[i];
+        if (cmd.type == CmdType::AuxBegin)
+            in_aux = true;
+        else if (cmd.type == CmdType::AuxEnd)
+            in_aux = false;
+        else if (cmd.type == CmdType::PageBegin)
+            in_page = true;
+        else if (cmd.type == CmdType::PageEnd)
+            in_page = false;
+        else if (cmd.type == CmdType::Draw && !in_aux && !in_page && cmd.scene && cmd.layer == ZR_LAYER_SCENE &&
+                 writes_outputs(cmd))
+            point = i;
+    }
+    return point;
 }
 
 } // namespace
@@ -1148,7 +1193,8 @@ void ZrContext::set_target_size(int width, int height, int space) {
     bool outputs_made = made_depth != nullptr;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS && outputs_made; k++) {
         if (output_set & (1 << k)) {
-            made_outputs[k] = make(zr_gpu_output_format(k), ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE);
+            made_outputs[k] = make(zr_gpu_output_format(k),
+                                   ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_SAMPLED);
             outputs_made = made_outputs[k] != nullptr;
         }
     }
@@ -1231,7 +1277,8 @@ void ZrContext::set_outputs(int set) {
         outputs[k] = nullptr;
         if (!wanted)
             continue;
-        const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE;
+        /* Sampled by the passes of the picture's improvements (zr_picture.h). */
+        const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_SAMPLED;
         outputs[k] = original ? zr_gpu_texture_create(gpu, target_width, target_height, zr_gpu_output_format(k), usage)
                               : zr_gpu_texture_try_create(gpu, target_width, target_height, zr_gpu_output_format(k),
                                                           usage);
@@ -1247,6 +1294,21 @@ void ZrContext::execute(ZrFrame *frame) {
     /* The game target of the frame's size, and the extra outputs its readers ask for. */
     set_target_size(frame->width, frame->height, frame->space_width);
     set_outputs(frame->outputs_wanted);
+    /* The picture's improvements of the frame: the occlusion runs after its point when the outputs it
+     * reads are drawn and the frame has a main view; the passes of an option that is off keep
+     * nothing. */
+    const ZrPictureOptions &picture_options = frame->picture;
+    const int occlusion_kinds = 1 << ZR_GPU_OUTPUT_BASE_COLOR;
+    const size_t occlusion_after = picture_options.occlusion && frame->picture_view_valid &&
+                                           (output_set & occlusion_kinds) == occlusion_kinds
+                                       ? occlusion_point(frame->commands)
+                                       : SIZE_MAX;
+    if (picture_state && !picture_options.occlusion)
+        zr_picture::release_occlusion(gpu, picture_state);
+    if (picture_state && !picture_options.glow)
+        zr_picture::release_glow(gpu, picture_state);
+    if ((occlusion_after != SIZE_MAX || picture_options.glow) && !picture_state)
+        picture_state = zr_picture::create();
     /* Image work recorded before this frame was submitted. */
     std::vector<ZrImage *> to_destroy;
     for (ImageOp &op : frame->image_ops) {
@@ -1304,7 +1366,7 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuTexture *page_color = nullptr;
     bool pass_outputs = false, outputs_clear = false;
     if (output_set > 0)
-        plan_output_passes(frame->commands, output_passes);
+        plan_output_passes(frame->commands, output_passes, occlusion_after);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = false;
         if (pass_color != target || output_set <= 0) {
@@ -1443,6 +1505,10 @@ void ZrContext::execute(ZrFrame *frame) {
                     desc.output_source = vertex ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
                 }
             }
+            /* The dither of the scene's and the effects' draws into the game target. */
+            if (picture_options.dither && pass_color == target && desc.has_depth && desc.depth_write &&
+                (cmd.layer == ZR_LAYER_SCENE || cmd.layer == ZR_LAYER_EFFECTS))
+                desc.dither = 1;
             if (!last_known || !same_bytes(last_desc, desc)) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
                 last_desc = desc;
@@ -1485,6 +1551,42 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.layer = cmd.layer;
                 r.page = cmd.page;
                 r.anchor = cmd.anchor;
+            }
+            if (command == occlusion_after) {
+                /* The occlusion over the surfaces drawn so far, before the draws that do not write
+                 * depth after them: glow, effects, the interface. */
+                zr_picture::OcclusionInputs in;
+                in.target = target;
+                in.depth = depth;
+                in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
+                in.view = frame->picture_view;
+                in.width = target_width;
+                in.height = target_height;
+                in.space_width = space_width;
+                in.strength_map = picture_options.occlusion_map;
+                in.strength_object = picture_options.occlusion_object;
+                in.radius = picture_options.occlusion_radius * zr_picture::kCharacterHeight;
+                in.dither = picture_options.dither != 0;
+                in.picture_rate = picture_options.picture_rate;
+                zr_picture::occlusion(gpu, picture_state, in);
+                pass_begin(nullptr, command + 1);
+            }
+            break;
+        }
+        case CmdType::Glow: {
+            /* The glow of the page of the slot: its bloom and its light on the surfaces. */
+            ZrGpuTexture *page = capture(cmd.slot);
+            if (page && pass_color == target && picture_state) {
+                zr_picture::GlowInputs in;
+                in.target = target;
+                in.page = page;
+                in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
+                in.space_width = space_width;
+                in.light = picture_options.glow_light;
+                in.bloom = picture_options.glow_bloom;
+                in.dither = picture_options.dither != 0;
+                zr_picture::glow(gpu, picture_state, in);
+                pass_begin(nullptr, command + 1);
             }
             break;
         }
@@ -1767,6 +1869,8 @@ void zr_context_destroy(ZrContext *c) {
             delete op.image;
         }
     }
+    zr_picture::destroy(c->gpu, c->picture_state);
+    c->picture_state = nullptr;
     for (ZrGpuTexture *t : c->targets)
         zr_gpu_texture_destroy(c->gpu, t);
     for (ZrGpuTexture *t : c->captures)
@@ -1957,6 +2061,16 @@ int zr_frame_layer(const ZrFrame *f) {
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     if (f->views_level != zr_views::kNone)
         f->views.push_back(*view);
+    /* The main view of the occlusion: the view with a camera whose visible window is largest. */
+    if (f->picture.occlusion && (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
+        const float area = std::fabs(view->screen_scale[0] * view->screen_scale[1]) /
+                           (view->camera.guard * view->camera.guard);
+        if (!f->picture_view_valid || area > f->picture_view_area) {
+            f->picture_view = *view;
+            f->picture_view_area = area;
+            f->picture_view_valid = true;
+        }
+    }
     zr_effects_note_view(f, view);
 }
 
@@ -2217,6 +2331,10 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
         if (c->output_requests[k].load(std::memory_order_relaxed) > 0)
             f->outputs_wanted |= 1 << k;
+    {
+        std::lock_guard<std::mutex> lock(c->picture_mutex);
+        f->picture = c->picture;
+    }
     for (int k = 0; k < 2; k++) {
         f->jitter[k] = c->jitter[k];
         f->jitter_space[k] = c->jitter[k] * static_cast<float>(k == 0 ? f->space_width : ZR_GAME_HEIGHT) /
@@ -3107,6 +3225,44 @@ int zr_context_outputs_ask(ZrContext *c, int kinds) {
         if (kinds & (1 << k))
             c->output_requests[k].fetch_add(1, std::memory_order_relaxed);
     return std::max(c->output_supported, 0);
+}
+
+void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *options) {
+    if (!c || !options)
+        return;
+    /* The outputs the options read: the base color, whose alpha tells the class of a surface (the
+     * occlusion) and whose color takes the light of the glowing parts. */
+    const int wanted = options->occlusion || options->glow ? 1 << ZR_GPU_OUTPUT_BASE_COLOR : 0;
+    int before;
+    {
+        std::lock_guard<std::mutex> lock(c->picture_mutex);
+        c->picture = *options;
+        before = c->picture_outputs;
+        c->picture_outputs = wanted;
+    }
+    c->present_dither.store(options->dither != 0, std::memory_order_relaxed);
+    if (wanted != before) {
+        zr_context_outputs_ask(c, wanted);
+        zr_context_outputs_release(c, before);
+    }
+}
+
+void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out) {
+    if (!c || !out)
+        return;
+    std::lock_guard<std::mutex> lock(c->picture_mutex);
+    *out = c->picture;
+}
+
+bool zr_frame_glow(ZrFrame *f, int slot) {
+    if (!f || !f->picture.glow || slot < 0 || slot >= ZR_CAPTURE_SLOTS || f->aux_open || f->page_open)
+        return false;
+    Cmd cmd;
+    cmd.type = CmdType::Glow;
+    cmd.slot = slot;
+    cmd.layer = f->layer;
+    f->commands.push_back(cmd);
+    return true;
 }
 
 void zr_context_outputs_release(ZrContext *c, int kinds) {

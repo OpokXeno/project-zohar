@@ -28,6 +28,17 @@ override LEVEL_RULE: u32 = 0u;
 // the fragment stage runs and hidden pixels cost nothing.
 override DISCARDS: bool = true;
 
+// Noise of less than one level is added to the color (ZrGpuPipelineDesc.dither, video.dither), so
+// that a smooth gradient does not round into bands in the 8-bit target.
+override DITHER: bool = false;
+
+// Interleaved gradient noise (Jimenez 2014): a value from 0 to 1 for a pixel that differs from its
+// neighbours' in every direction, so that noise of it below one level shows no pattern. The same
+// at every frame, so that a still picture does not shimmer.
+fn gradient_noise(p: vec2f) -> f32 {
+    return fract(52.9829189 * fract(dot(floor(p), vec2f(0.06711056, 0.00583715))));
+}
+
 // The whole level of 255 that the target stores for a color from 0 to 1, by LEVEL_RULE.
 fn stored_level(x: vec4f) -> vec4f {
     let c = clamp(x, vec4f(0.0), vec4f(1.0));
@@ -215,6 +226,13 @@ fn base_color_of(in: VertexOutputs, texel: vec4f) -> vec4f {
     return base_color_from(in.base.rgb * 255.0, texel);
 }
 
+// The base color output with its alpha telling what light the surface has: 1 for a surface lit by
+// the scene's lights (characters, objects), 0.5 for one whose light is painted in its vertex colors
+// (the places), from lane w of the vertices' color before light (ZrGpuSurface.base_color).
+fn surface_class(base: vec4f, in: VertexOutputs) -> vec4f {
+    return vec4f(base.rgb, select(0.5, 1.0, in.base.a > 0.5));
+}
+
 // base_color_of with the color before light given, cf on the scale 0 to 255.
 fn base_color_from(cf: vec3f, texel: vec4f) -> vec4f {
     var rgb = cf;
@@ -355,6 +373,15 @@ fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: b
 // draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
 // a pixel lit here), and the second layer's by shade2.
 fn shaded_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+    let color = layered_color(in, shade, shade2);
+    if (!DITHER) {
+        return color;
+    }
+    return vec4f(color.rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0), color.a);
+}
+
+// The color of shaded_color before the dither.
+fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     // With point sampling the original takes the texel that contains the coordinate, and its
     // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
     // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.

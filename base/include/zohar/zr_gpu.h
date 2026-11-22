@@ -120,6 +120,10 @@ typedef struct ZrGpuPipelineDesc {
      * fog the layer takes: zr_gpu_second_vertices, or the second_first of
      * zr_gpu_draw_indexed_from_surface. Not for the debug views. */
     uint8_t second;
+    /* 1: noise of less than one level is added to the color the fragment stage gives, so that a
+     * smooth gradient does not round into bands in the 8-bit target (video.dither). Not for the
+     * debug views. */
+    uint8_t dither;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -380,6 +384,9 @@ typedef struct ZrGpuPresentDesc {
      * adds black. 0 lines for the picture alone. */
     float blend_lines;
     float blend_copy;
+    /* Noise of this many levels (0 to 1, 0 for none) added to each pixel of the picture before the
+     * window rounds it to whole levels, against bands in smooth gradients (video.dither). */
+    float dither;
 } ZrGpuPresentDesc;
 
 typedef struct ZrGpuInfo {
@@ -497,6 +504,29 @@ bool zr_gpu_resolve(ZrGpuDevice *d, ZrGpuTexture *dest, ZrGpuTexture *source, in
 /* False for a pipeline of the debug views that the device could not build: its draws are skipped. */
 bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
 
+/* Image passes: a program of its own drawn over the whole of a target, a full-screen triangle whose
+ * fragment program reads up to ZR_GPU_IMAGE_INPUTS textures and a block of parameters. The source
+ * is complete WGSL with an entry point vs_image for the vertices and the named fragment entry point,
+ * a uniform block at group 0 binding 0 (ZR_GPU_IMAGE_UNIFORM_BYTES), a linear sampler that clamps at
+ * binding 1 and the inputs at bindings 2 on, each of the kind given (ZR_GPU_IMAGE_). A depth and
+ * mask texture is read through its depth alone, as a float texture that is not filtered. The
+ * target is a texture made with ZR_GPU_USAGE_TARGET of the format given; the blend replaces it,
+ * adds to it or multiplies it (ZR_GPU_IMAGE_). Each pass is timed as the kind given (ZR_GPU_TIMED_).
+ * Null when the device cannot build the program, with a line in the log. */
+enum { ZR_GPU_IMAGE_INPUTS = 6, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
+enum { ZR_GPU_IMAGE_FLOAT = 0, ZR_GPU_IMAGE_UNFILTERED = 1, ZR_GPU_IMAGE_DEPTH = 2, ZR_GPU_IMAGE_UINT = 3 };
+enum { ZR_GPU_IMAGE_REPLACE = 0, ZR_GPU_IMAGE_ADD = 1, ZR_GPU_IMAGE_MULTIPLY = 2 };
+typedef struct ZrGpuImageProgram ZrGpuImageProgram;
+ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *source, const char *entry, int format,
+                                               int blend, const int *inputs, int input_count, int timed_kind);
+void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p);
+/* Records a pass of the program into target with the inputs (input_count of the program, each a
+ * texture made with ZR_GPU_USAGE_SAMPLED) and bytes of parameters (at most
+ * ZR_GPU_IMAGE_UNIFORM_BYTES). False when a texture is missing. At most kImageUniformSlots (512)
+ * passes may be recorded between two presents or flushes. */
+bool zr_gpu_image_pass(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
+                       const void *uniform, int bytes);
+
 /* Runs the recorded work. This and zr_gpu_present end a frame: they wait until the device
  * has finished the frame two frames back, so that queued work stays bounded. */
 void zr_gpu_flush(ZrGpuDevice *d);
@@ -523,6 +553,8 @@ enum {
     ZR_GPU_TIMED_SHADOW,
     ZR_GPU_TIMED_VIEWS,
     ZR_GPU_TIMED_PRESENT,
+    ZR_GPU_TIMED_OCCLUSION, /* the image passes of the ambient occlusion (zr_picture.h) */
+    ZR_GPU_TIMED_GLOW,      /* the image passes of the light of the glowing parts and their bloom */
     ZR_GPU_TIMED_KINDS
 };
 

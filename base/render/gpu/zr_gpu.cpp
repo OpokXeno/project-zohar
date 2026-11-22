@@ -62,7 +62,7 @@ struct BlitUniform {
     float blend[4];
 };
 
-enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback, Resolve, ShadowPass, ShadowDraw, ShadowTiles };
+enum class CmdType { PassBegin, Draw, PassEnd, Copy, Compute, Readback, Resolve, ShadowPass, ShadowDraw, ShadowTiles, Image };
 
 struct Cmd {
     CmdType type;
@@ -292,6 +292,10 @@ struct ZrGpuDevice {
     bool resolve_failed[2] = {};
     WGPUBuffer resolve_uniforms[4] = {};
     int resolve_next = 0;
+    /* The parameters of the image passes (zr_gpu_image_pass): one buffer of kImageUniformSlots
+     * blocks, used in turn. */
+    WGPUBuffer image_uniforms = nullptr;
+    uint32_t image_next = 0;
     WGPUShaderModule draw_shader = nullptr, present_shader = nullptr;
     /* The draw programs of the passes with extra outputs, per set (made on first use), and
      * whether a set can be drawn: 0 not tried, 1 yes, -1 no. */
@@ -761,6 +765,7 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     key = key * 2 + (desc.lighting && desc.view == ZR_GPU_VIEW_NONE ? 1 : 0);
     /* A second layer names the device's rule of whole levels it was made for: 1 + the rule. */
     key = key * 3 + (desc.view == ZR_GPU_VIEW_NONE ? desc.second % 3 : 0);
+    key = key * 2 + (desc.dither && desc.view == ZR_GPU_VIEW_NONE ? 1 : 0);
     return key;
 }
 
@@ -935,9 +940,9 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
     static const char *const kZero[ZR_GPU_OUTPUT_KINDS] = {"o.motion = vec2f(0.0);", "o.normal = vec4f(0.0);",
                                                            "o.base_color = vec4f(0.0);", "o.id = vec2u(0u);"};
     static const char *const kValue[ZR_GPU_OUTPUT_KINDS] = {
-        "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = base_color_of(in, texel);",
+        "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = surface_class(base_color_of(in, texel), in);",
         "o.id = in.id;"};
-    static const char kLitBase[] = "o.base_color = base_color_from(lit_base(in), texel);";
+    static const char kLitBase[] = "o.base_color = surface_class(base_color_from(lit_base(in), texel), in);";
     std::string fields = "struct Outputs {\n    @location(0) color: vec4f,\n";
     std::string zeros, values;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
@@ -1140,7 +1145,8 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     fragment.targets = targets;
     /* The pipeline-overridable constants of draw.wgsl: the second layer and the rule of whole
      * levels, and a fragment stage without discards. */
-    WGPUConstantEntry constants[3] = {WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT};
+    WGPUConstantEntry constants[4] = {WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT, WGPU_CONSTANT_ENTRY_INIT,
+                                      WGPU_CONSTANT_ENTRY_INIT};
     size_t constant_count = 0;
     if (p->second) {
         constants[constant_count].key = sv("SECOND_LAYER");
@@ -1152,6 +1158,10 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     if (!p->discards) {
         constants[constant_count].key = sv("DISCARDS");
         constants[constant_count++].value = 0.0;
+    }
+    if (desc.dither && desc.view == ZR_GPU_VIEW_NONE) {
+        constants[constant_count].key = sv("DITHER");
+        constants[constant_count++].value = 1.0;
     }
     fragment.constantCount = constant_count;
     fragment.constants = constant_count ? constants : nullptr;
@@ -2141,6 +2151,27 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             stats.passes++;
             break;
         }
+        case CmdType::Image: {
+            WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;
+            color.view = cmd.color->view;
+            color.loadOp = cmd.clear.clear_color ? WGPULoadOp_Clear : WGPULoadOp_Load;
+            color.storeOp = WGPUStoreOp_Store;
+            color.clearValue = {0, 0, 0, 0};
+            WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
+            rp.colorAttachmentCount = 1;
+            rp.colorAttachments = &color;
+            WGPUPassTimestampWrites times;
+            rp.timestampWrites = time_pass(d, cmd.timing, times);
+            WGPURenderPassEncoder image = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+            wgpuRenderPassEncoderSetPipeline(image, cmd.resolve);
+            wgpuRenderPassEncoderSetBindGroup(image, 0, cmd.group, 0, nullptr);
+            wgpuRenderPassEncoderDraw(image, 3, 1, 0, 0);
+            wgpuRenderPassEncoderEnd(image);
+            wgpuRenderPassEncoderRelease(image);
+            wgpuBindGroupRelease(cmd.group);
+            stats.passes++;
+            break;
+        }
         case CmdType::ShadowTiles: {
             const size_t layer = static_cast<size_t>(cmd.slot);
             WGPURenderPassColorAttachment colors[2] = {WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT,
@@ -2686,6 +2717,8 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             if (buffer)
                 wgpuBufferRelease(buffer);
         }
+        if (d->image_uniforms)
+            wgpuBufferRelease(d->image_uniforms);
         if (d->present_shader)
             wgpuShaderModuleRelease(d->present_shader);
         if (d->timestamp_set)
@@ -3760,6 +3793,189 @@ bool zr_gpu_resolve(ZrGpuDevice *d, ZrGpuTexture *dest, ZrGpuTexture *source, in
     return true;
 }
 
+struct ZrGpuImageProgram {
+    WGPURenderPipeline pipeline = nullptr;
+    WGPUBindGroupLayout layout = nullptr;
+    int inputs[ZR_GPU_IMAGE_INPUTS] = {};
+    int input_count = 0;
+    int timed = ZR_GPU_TIMED_FLAT;
+    bool replaces = false;
+};
+
+namespace {
+/* Blocks of the image passes' parameters, each at a multiple of kUniformStride. */
+const uint32_t kImageUniformSlots = 512;
+} // namespace
+
+ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *source, const char *entry, int format,
+                                               int blend, const int *inputs, int input_count, int timed_kind) {
+    if (!d || !source || !entry || input_count < 0 || input_count > ZR_GPU_IMAGE_INPUTS)
+        return nullptr;
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+    WGPUShaderModule module = make_shader(d, source, entry);
+    WGPUBindGroupLayoutEntry entries[2 + ZR_GPU_IMAGE_INPUTS];
+    for (WGPUBindGroupLayoutEntry &e : entries)
+        e = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
+    entries[0].binding = 0;
+    entries[0].visibility = WGPUShaderStage_Fragment;
+    entries[0].buffer.type = WGPUBufferBindingType_Uniform;
+    entries[0].buffer.minBindingSize = ZR_GPU_IMAGE_UNIFORM_BYTES;
+    entries[1].binding = 1;
+    entries[1].visibility = WGPUShaderStage_Fragment;
+    entries[1].sampler.type = WGPUSamplerBindingType_Filtering;
+    for (int i = 0; i < input_count; i++) {
+        WGPUBindGroupLayoutEntry &e = entries[2 + i];
+        e.binding = static_cast<uint32_t>(2 + i);
+        e.visibility = WGPUShaderStage_Fragment;
+        e.texture.viewDimension = WGPUTextureViewDimension_2D;
+        e.texture.sampleType = inputs[i] == ZR_GPU_IMAGE_FLOAT  ? WGPUTextureSampleType_Float
+                               : inputs[i] == ZR_GPU_IMAGE_UINT ? WGPUTextureSampleType_Uint
+                                                                : WGPUTextureSampleType_UnfilterableFloat;
+    }
+    WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
+    layout_desc.entryCount = static_cast<size_t>(2 + input_count);
+    layout_desc.entries = entries;
+    WGPUBindGroupLayout layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
+    WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
+    pl.bindGroupLayoutCount = 1;
+    pl.bindGroupLayouts = &layout;
+    WGPUPipelineLayout pipeline_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+    WGPUBlendState blend_state = WGPU_BLEND_STATE_INIT;
+    blend_state.color.operation = WGPUBlendOperation_Add;
+    blend_state.alpha.operation = WGPUBlendOperation_Add;
+    blend_state.alpha.srcFactor = WGPUBlendFactor_Zero;
+    blend_state.alpha.dstFactor = WGPUBlendFactor_One;
+    if (blend == ZR_GPU_IMAGE_ADD) {
+        blend_state.color.srcFactor = WGPUBlendFactor_One;
+        blend_state.color.dstFactor = WGPUBlendFactor_One;
+    } else {
+        blend_state.color.srcFactor = WGPUBlendFactor_Zero;
+        blend_state.color.dstFactor = WGPUBlendFactor_Src;
+    }
+    WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
+    target.format = library_format(format);
+    target.writeMask = WGPUColorWriteMask_All;
+    if (blend != ZR_GPU_IMAGE_REPLACE)
+        target.blend = &blend_state;
+    WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
+    fragment.module = module;
+    fragment.entryPoint = sv(entry);
+    fragment.targetCount = 1;
+    fragment.targets = &target;
+    WGPURenderPipelineDescriptor pd = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
+    pd.layout = pipeline_layout;
+    pd.vertex.module = module;
+    pd.vertex.entryPoint = sv("vs_image");
+    pd.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+    pd.primitive.cullMode = WGPUCullMode_None;
+    pd.multisample.count = 1;
+    pd.multisample.mask = 0xFFFFFFFFu;
+    pd.fragment = &fragment;
+    WGPURenderPipeline pipeline = module ? wgpuDeviceCreateRenderPipeline(d->device, &pd) : nullptr;
+    /* The scope's message goes to the log, since a program of an image pass is the caller's. */
+    struct Scope {
+        int result = 0;
+        std::string message;
+    } scope;
+    WGPUPopErrorScopeCallbackInfo callback = WGPU_POP_ERROR_SCOPE_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = [](WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, void *user,
+                           void *) {
+        Scope *s = static_cast<Scope *>(user);
+        s->result = status == WGPUPopErrorScopeStatus_Success && type == WGPUErrorType_NoError ? 1 : -1;
+        if (message.data)
+            s->message.assign(message.data, message.length == WGPU_STRLEN ? std::strlen(message.data) : message.length);
+    };
+    callback.userdata1 = &scope;
+    wgpuDevicePopErrorScope(d->device, callback);
+    for (int tries = 0; scope.result == 0 && tries < 1000; tries++)
+        wgpuDevicePoll(d->device, true, nullptr);
+    const bool passed = scope.result == 1;
+    if (!passed && !scope.message.empty())
+        zlog_write(log_channel(), ZLOG_WARN, "%s: %s", entry, scope.message.c_str());
+    if (module)
+        wgpuShaderModuleRelease(module);
+    if (pipeline_layout)
+        wgpuPipelineLayoutRelease(pipeline_layout);
+    if (!passed || !pipeline) {
+        if (pipeline)
+            wgpuRenderPipelineRelease(pipeline);
+        if (layout)
+            wgpuBindGroupLayoutRelease(layout);
+        zlog_write(log_channel(), ZLOG_WARN, "the image pass %s cannot be drawn on this device", entry);
+        return nullptr;
+    }
+    if (!d->image_uniforms)
+        d->image_uniforms =
+            make_buffer(d, static_cast<uint64_t>(kImageUniformSlots) * kUniformStride,
+                        WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+    ZrGpuImageProgram *p = new ZrGpuImageProgram();
+    p->pipeline = pipeline;
+    p->layout = layout;
+    p->input_count = input_count;
+    for (int i = 0; i < input_count; i++)
+        p->inputs[i] = inputs[i];
+    p->timed = timed_kind >= 0 && timed_kind < ZR_GPU_TIMED_KINDS ? timed_kind : ZR_GPU_TIMED_FLAT;
+    p->replaces = blend == ZR_GPU_IMAGE_REPLACE;
+    return p;
+}
+
+void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p) {
+    if (!p)
+        return;
+    if (d && !d->commands.empty()) {
+        end_open_pass(d);
+        flush_work(d);
+    }
+    wgpuRenderPipelineRelease(p->pipeline);
+    wgpuBindGroupLayoutRelease(p->layout);
+    delete p;
+}
+
+bool zr_gpu_image_pass(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
+                       const void *uniform, int bytes) {
+    if (!d || !p || !target || bytes < 0 || bytes > ZR_GPU_IMAGE_UNIFORM_BYTES)
+        return false;
+    WGPUBindGroupEntry entries[2 + ZR_GPU_IMAGE_INPUTS];
+    for (WGPUBindGroupEntry &e : entries)
+        e = WGPU_BIND_GROUP_ENTRY_INIT;
+    for (int i = 0; i < p->input_count; i++) {
+        ZrGpuTexture *t = inputs ? inputs[i] : nullptr;
+        WGPUTextureView view = !t ? nullptr : p->inputs[i] == ZR_GPU_IMAGE_DEPTH ? t->depth_view : t->view;
+        if (!view)
+            return false;
+        entries[2 + i].binding = static_cast<uint32_t>(2 + i);
+        entries[2 + i].textureView = view;
+    }
+    end_open_pass(d);
+    const uint64_t offset = static_cast<uint64_t>(d->image_next) * kUniformStride;
+    d->image_next = (d->image_next + 1) % kImageUniformSlots;
+    uint8_t block[ZR_GPU_IMAGE_UNIFORM_BYTES] = {};
+    if (uniform && bytes > 0)
+        std::memcpy(block, uniform, static_cast<size_t>(bytes));
+    wgpuQueueWriteBuffer(d->queue, d->image_uniforms, offset, block, sizeof(block));
+    entries[0].binding = 0;
+    entries[0].buffer = d->image_uniforms;
+    entries[0].offset = offset;
+    entries[0].size = sizeof(block);
+    entries[1].binding = 1;
+    entries[1].sampler = d->samplers[ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V];
+    WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    group_desc.layout = p->layout;
+    group_desc.entryCount = static_cast<size_t>(2 + p->input_count);
+    group_desc.entries = entries;
+    Cmd cmd;
+    cmd.type = CmdType::Image;
+    cmd.color = target;
+    cmd.clear.clear_color = p->replaces;
+    cmd.resolve = p->pipeline;
+    cmd.timing = p->timed;
+    cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+    d->commands.push_back(cmd);
+    target->alpha_high = 255;
+    return true;
+}
+
 bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p) {
     return p && p->pipeline;
 }
@@ -3884,6 +4100,8 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
             blit.blend[0] = desc->blend_lines;
             blit.blend[1] = std::min(desc->blend_copy, 1.0f);
         }
+        if (desc && desc->dither > 0.0f)
+            blit.blend[2] = std::min(desc->dither, 1.0f);
         wgpuQueueWriteBuffer(d->queue, d->blit_uniform_buffer, 0, &blit, sizeof(blit));
         wgpuRenderPassEncoderSetPipeline(pass, d->blit_pipeline);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, texture_group(d, game_target, sampler), 0, nullptr);

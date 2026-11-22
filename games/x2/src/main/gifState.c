@@ -908,6 +908,17 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
         return;
     }
     gif_blur_emit_add_page(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base, 0x7F);
+    /* PORT: with video.glow on, the render services spread the work page themselves (zr_frame_glow):
+     * a bloom of the same mean as the blurs below, and the light of the glowing parts on the
+     * surfaces around them, in place of the blurs. */
+    if (gifBlurActive && x2_frame_current() != 0) {
+        int slot = x2_gsPageTexture(gif_page(x2_sRender.vram.work_buffer_base));
+
+        if (slot >= 0 && zr_frame_glow(x2_frame_current(), slot)) {
+            x2_gsPageDone();
+            return;
+        }
+    }
     gif_blur_emit_shrink_work(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, 256, 224);
     gif_blur_emit_clear_work(x2_sRender.vram.work_buffer_base, x2_sRender.vram.texture_base,
                              0x28 / x2_gifStateBlurDivisor, 276, 244);

@@ -22,7 +22,13 @@ fn vs_blit(@builtin(vertex_index) index: u32) -> BlitOut {
 struct Blit {
     source_size: vec4f, // width, height of the game target
     dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp)
-    blend: vec4f,       // rows the mixed copy is moved up by, its share
+    blend: vec4f,       // rows the mixed copy is moved up by, its share, the dither's levels
+}
+
+// Interleaved gradient noise (Jimenez 2014): a value from 0 to 1 for a pixel that differs from its
+// neighbours' in every direction, so that noise of it below one level shows no pattern.
+fn gradient_noise(p: vec2f) -> f32 {
+    return fract(52.9829189 * fract(dot(floor(p), vec2f(0.06711056, 0.00583715))));
 }
 @group(1) @binding(1) var<uniform> blit: Blit;
 
@@ -55,6 +61,11 @@ fn fs_blit(in: BlitOut) -> @location(0) vec4f {
         let inside = select(0.0, 1.0, below.y < size.y);
         let copy = textureSampleLevel(tex, samp, below / size, 0.0).rgb * inside;
         color = mix(color, copy, blit.blend.y);
+    }
+    if (blit.blend.z > 0.0) {
+        // The dither: less than one level of the window's picture, centred on 0, so that the mean
+        // stays the picture's and a gradient that falls between two levels is not cut into bands.
+        color = color + vec3f((gradient_noise(in.position.xy) - 0.5) * blit.blend.z / 255.0);
     }
     return vec4f(color, 1.0);
 }
