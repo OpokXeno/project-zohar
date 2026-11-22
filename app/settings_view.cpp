@@ -80,6 +80,8 @@ const SectionRule kSections[] = {
     {"video.glow_light", "graphics"},
     {"video.glow_bloom", "graphics"},
     {"video.dither", "graphics"},
+    {"video.antialiasing", "graphics"},
+    {"video.antialiasing_level", "graphics"},
     {"video.filter", "advanced"},
     {"video.line_blend", "advanced"},
     {"video.field_rate", "advanced"},
@@ -94,7 +96,8 @@ const char *const kUnlisted[] = {"video.window_width", "video.window_height", "v
                                  "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect",
                                  "ui.font"};
 
-/* An option that only acts under one choice of another option. */
+/* An option that only acts under one choice of another option, or under any choice but one when the
+ * choice starts with '!'. */
 struct EnableRule {
     const char *key, *controller, *choice;
 };
@@ -108,6 +111,7 @@ const EnableRule kEnableRules[] = {
     {"video.occlusion_radius", "video.occlusion", "true"},
     {"video.glow_light", "video.glow", "true"},
     {"video.glow_bloom", "video.glow", "true"},
+    {"video.antialiasing_level", "video.antialiasing", "!off"},
 };
 
 /* The place of an option in its tab: its section's place, then its place in the section. */
@@ -408,6 +412,8 @@ bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
         const char *choice = !controller                          ? nullptr
                              : zcfg_type(controller) == ZCFG_BOOL ? (zcfg_get_bool(controller) ? "true" : "false")
                                                                   : zcfg_enum_name(controller, zcfg_get_int(controller));
+        if (rule.choice[0] == '!')
+            return !choice || std::strcmp(choice, rule.choice + 1) != 0;
         return !choice || !std::strcmp(choice, rule.choice);
     }
     return true;

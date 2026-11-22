@@ -111,6 +111,15 @@ target_include_directories(test_zr_picture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 add_test(NAME test_zr_picture COMMAND test_zr_picture)
 set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
 
+# The anti-aliasing (zr_picture.h): its levels, supersampling's size, and on a graphics device the area
+# filter, SMAA and TAA's history.
+add_executable(test_zr_antialias test_zr_antialias.cpp)
+target_link_libraries(test_zr_antialias PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_antialias PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                     ${PROJECT_SOURCE_DIR}/base/render/services)
+add_test(NAME test_zr_antialias COMMAND test_zr_antialias)
+set_tests_properties(test_zr_antialias PROPERTIES LABELS gpu)
+
 # The device layer on each graphics path of the machine. A missing path skips its test.
 add_executable(test_zr_gpu test_zr_gpu.cpp)
 target_link_libraries(test_zr_gpu PRIVATE zohar_base zohar_warnings)

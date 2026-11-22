@@ -195,8 +195,10 @@ struct ZrFrame {
     int page_slot = -1;                      /* the capture slot of that page */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
-    /* The game target's size for this frame (the internal resolution when the frame began). */
+    /* The game target's size for this frame (the internal resolution when the frame began), and
+     * its size without supersampling's factor. */
     int width = ZR_GAME_WIDTH, height = ZR_GAME_HEIGHT;
+    int base_width = ZR_GAME_WIDTH, base_height = ZR_GAME_HEIGHT;
     /* The width of the game target's drawing space for this frame (the picture's width), how far
      * it runs beyond the original's on each side, and how far the edge anchors go. */
     int space_width = ZR_GAME_WIDTH, extend = 0, edge = 0;
@@ -305,6 +307,8 @@ struct ZrContext {
     std::atomic<bool> present_dither{false};
     /* The offset of the scene's vertices of the frames begun from now on (zr_context_set_jitter). */
     float jitter[2] = {0.0f, 0.0f};
+    /* The pictures begun with TAA on, for the position of the next one's offset (game side). */
+    uint64_t taa_pictures = 0;
     /* Made on first use at the game target's size. */
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
     /* The game target's size now (render side), the choice of zr_context_set_resolution and the
@@ -316,6 +320,13 @@ struct ZrContext {
     int failed_width = 0, failed_height = 0;
     int limited_width = 0, limited_height = 0; /* the last size reduced by the limit, logged once */
     int max_side = 0;
+    /* The largest side of a texture the device makes, the limit of supersampling. */
+    int device_max_side = 0;
+    /* Supersampling: the size of the last supersampled target reduced by a limit (logged once), and
+     * the size of the game target of the last executed frame without the factor (render side), which
+     * the reads of whole pictures bring the target down to. */
+    int supersample_limited_width = 0, supersample_limited_height = 0;
+    int base_width = ZR_GAME_WIDTH, base_height = ZR_GAME_HEIGHT;
     int current_target = 0;  /* the target of the last executed frame */
     int shown_target = 0;    /* the target of the last frame that was shown */
     bool shown_once = false; /* a frame was presented: there is a picture to show again */
@@ -392,6 +403,10 @@ struct ZrContext {
     /* Shows the picture of the shown target with the current overlay. pace: the frame limiter and
      * the minimum interval between presents apply, and the interval is recorded. */
     void present_picture(bool pace);
+    /* A whole picture as the reads of whole pictures see it: a texture of the supersampled game
+     * target's size brought down to the size without the factor by the area filter, any other as
+     * it is. Call with the render thread idle. */
+    ZrGpuTexture *resolved(ZrGpuTexture *texture);
 };
 
 namespace {
@@ -1356,6 +1371,11 @@ void ZrContext::execute(ZrFrame *frame) {
     /* The game target of the frame's size, and the extra outputs its readers ask for. */
     set_target_size(frame->width, frame->height, frame->space_width);
     set_outputs(frame->outputs_wanted);
+    /* The size the reads of whole pictures bring a supersampled target down to: the frame's size
+     * without the factor, or the target's own when it could not be made at the frame's size. */
+    const bool made = target_width == frame->width && target_height == frame->height;
+    base_width = made ? frame->base_width : target_width;
+    base_height = made ? frame->base_height : target_height;
     /* The picture's improvements of the frame: the occlusion runs after its point when the outputs it
      * reads are drawn and the frame has a main view; the passes of an option that is off keep
      * nothing. */
@@ -1365,11 +1385,17 @@ void ZrContext::execute(ZrFrame *frame) {
         picture_options.occlusion && frame->picture_view_valid && (output_set & occlusion_kinds) == occlusion_kinds
             ? occlusion_point(frame->commands)
             : SIZE_MAX;
+    /* The anti-aliasing of the scene (SMAA, TAA) at the same point, after the occlusion. */
+    const bool antialias_at_point =
+        picture_options.antialiasing == ZR_ANTIALIASING_SMAA || picture_options.antialiasing == ZR_ANTIALIASING_TAA;
+    const size_t antialias_after = antialias_at_point ? occlusion_point(frame->commands) : SIZE_MAX;
     if (picture_state && !picture_options.occlusion)
         zr_picture::release_occlusion(gpu, picture_state);
     if (picture_state && !picture_options.glow)
         zr_picture::release_glow(gpu, picture_state);
-    if ((occlusion_after != SIZE_MAX || picture_options.glow) && !picture_state)
+    if (picture_state && !antialias_at_point)
+        zr_picture::release_antialias(gpu, picture_state);
+    if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow) && !picture_state)
         picture_state = zr_picture::create();
     /* Image work recorded before this frame was submitted. */
     std::vector<ZrImage *> to_destroy;
@@ -1428,7 +1454,8 @@ void ZrContext::execute(ZrFrame *frame) {
     ZrGpuTexture *page_color = nullptr;
     bool pass_outputs = false, outputs_clear = false;
     if (output_set > 0)
-        plan_output_passes(frame->commands, output_passes, occlusion_after);
+        plan_output_passes(frame->commands, output_passes,
+                           occlusion_after != SIZE_MAX ? occlusion_after : antialias_after);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = false;
         if (pass_color != target || output_set <= 0) {
@@ -1615,23 +1642,38 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.page = cmd.page;
                 r.anchor = cmd.anchor;
             }
-            if (command == occlusion_after) {
-                /* The occlusion over the surfaces drawn so far, before the draws that do not write
-                 * depth after them: glow, effects, the interface. */
-                zr_picture::OcclusionInputs in;
-                in.target = target;
-                in.depth = depth;
-                in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
-                in.view = frame->picture_view;
-                in.width = target_width;
-                in.height = target_height;
-                in.space_width = space_width;
-                in.strength_map = picture_options.occlusion_map;
-                in.strength_object = picture_options.occlusion_object;
-                in.radius = picture_options.occlusion_radius * zr_picture::kCharacterHeight;
-                in.dither = picture_options.dither != 0;
-                in.picture_rate = picture_options.picture_rate;
-                zr_picture::occlusion(gpu, picture_state, in);
+            if (command == occlusion_after || command == antialias_after) {
+                /* The occlusion and the anti-aliasing over the surfaces drawn so far, before the draws
+                 * that do not write depth after them: glow, effects, the interface. */
+                if (command == occlusion_after) {
+                    zr_picture::OcclusionInputs in;
+                    in.target = target;
+                    in.depth = depth;
+                    in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
+                    in.view = frame->picture_view;
+                    in.width = target_width;
+                    in.height = target_height;
+                    in.space_width = space_width;
+                    in.strength_map = picture_options.occlusion_map;
+                    in.strength_object = picture_options.occlusion_object;
+                    in.radius = picture_options.occlusion_radius * zr_picture::kCharacterHeight;
+                    in.dither = picture_options.dither != 0;
+                    in.picture_rate = picture_options.picture_rate;
+                    zr_picture::occlusion(gpu, picture_state, in);
+                }
+                if (command == antialias_after) {
+                    zr_picture::AntialiasInputs in;
+                    in.target = target;
+                    in.depth = depth;
+                    in.motion = outputs[ZR_GPU_OUTPUT_MOTION];
+                    in.kind = picture_options.antialiasing;
+                    in.level = picture_options.antialiasing_level;
+                    in.view = frame->picture_view;
+                    in.view_valid = frame->picture_view_valid;
+                    in.space_width = space_width;
+                    in.frame = frames.load() + 1;
+                    zr_picture::antialias(gpu, picture_state, in);
+                }
                 pass_begin(nullptr, command + 1);
             }
             break;
@@ -1915,6 +1957,8 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     ZrGpuInfo info = {};
     zr_gpu_get_info(gpu, &info);
     c->max_side = static_cast<int>(std::min<uint32_t>(info.max_texture_size ? info.max_texture_size : 8192, 8192));
+    c->device_max_side =
+        static_cast<int>(info.max_texture_size ? std::min<uint32_t>(info.max_texture_size, 65536) : 8192);
     c->set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GAME_WIDTH);
     /* Whether a second strip can be the second layer of its run's draw on this device, decided once,
      * before the render thread uses the device. */
@@ -2153,8 +2197,10 @@ int zr_frame_layer(const ZrFrame *f) {
 void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     if (f->views_level != zr_views::kNone)
         f->views.push_back(*view);
-    /* The main view of the occlusion: the view with a camera whose visible window is largest. */
-    if (f->picture.occlusion && (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
+    /* The main view of the occlusion and of TAA: the view with a camera whose visible window is
+     * largest. */
+    if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA) &&
+        (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
         const float area =
             std::fabs(view->screen_scale[0] * view->screen_scale[1]) / (view->camera.guard * view->camera.guard);
         if (!f->picture_view_valid || area > f->picture_view_area) {
@@ -2276,10 +2322,9 @@ int options_picture_width(const ZrPresentOptions &options) {
     return std::min(w & ~1, 4096);
 }
 
-/* The game target's size for a frame begun now, the width of its drawing space and how far the
- * edge anchors go from the original picture's sides. */
-void frame_size(ZrContext *c, int *width, int *height, int *space, int *edge) {
-    std::lock_guard<std::mutex> lock(c->options_mutex);
+/* The game target's size for a frame begun now without supersampling, the width of its drawing
+ * space and how far the edge anchors go from the original picture's sides. Under options_mutex. */
+void chosen_size(ZrContext *c, int *width, int *height, int *space, int *edge) {
     *space = options_picture_width(c->present);
     *edge = (*space - ZR_GAME_WIDTH) / 2;
     if (c->present.interface_width >= ZR_GAME_WIDTH)
@@ -2311,7 +2356,76 @@ void frame_size(ZrContext *c, int *width, int *height, int *space, int *edge) {
     *height = out[1];
 }
 
+/* The game target's size for a frame begun now: the chosen size times supersampling's factor
+ * (base_width and base_height get the chosen size), the width of its drawing space and how far the
+ * edge anchors go from the original picture's sides. */
+void frame_size(ZrContext *c, int *width, int *height, int *space, int *edge, int *base_width, int *base_height) {
+    float factor = 1.0f;
+    {
+        std::lock_guard<std::mutex> lock(c->picture_mutex);
+        if (c->picture.antialiasing == ZR_ANTIALIASING_SSAA) {
+            ZrAntialiasingLevel level;
+            zr_antialiasing_level(c->picture.antialiasing_level, &level);
+            factor = level.supersample;
+        }
+    }
+    std::lock_guard<std::mutex> lock(c->options_mutex);
+    chosen_size(c, width, height, space, edge);
+    *base_width = *width;
+    *base_height = *height;
+    if (!(factor > 1.0f))
+        return;
+    int out[2];
+    const bool reduced = zr_supersample_size(*width, *height, factor, c->device_max_side, out) != 0;
+    /* A size the card could not make keeps the size without the factor. */
+    if (out[0] == c->failed_width && out[1] == c->failed_height)
+        return;
+    if (reduced && (out[0] != c->supersample_limited_width || out[1] != c->supersample_limited_height)) {
+        c->supersample_limited_width = out[0];
+        c->supersample_limited_height = out[1];
+        zlog_write(log_channel(), ZLOG_WARN,
+                   "supersampling %g times %d x %d is above the limit of %d pixels a side and %d pixels in all, "
+                   "%d x %d is used (%.2f times)",
+                   static_cast<double>(factor), *width, *height, c->device_max_side, ZR_SUPERSAMPLE_MAX_PIXELS, out[0],
+                   out[1], static_cast<double>(out[1]) / *height);
+    }
+    *width = out[0];
+    *height = out[1];
+}
+
 } // namespace
+
+void zr_antialiasing_level(int level, ZrAntialiasingLevel *out) {
+    static const float kSupersample[ZR_ANTIALIASING_LEVELS] = {1.5f, 2.0f, 3.0f};
+    static const int kPositions[ZR_ANTIALIASING_LEVELS] = {2, 4, 8};
+    level = std::clamp(level, 0, ZR_ANTIALIASING_LEVELS - 1);
+    out->supersample = kSupersample[level];
+    out->smaa_quality = 1 + level;
+    out->taa_positions = kPositions[level];
+}
+
+int zr_supersample_size(int width, int height, float factor, int max_side, int out[2]) {
+    width = std::max(width, 1);
+    height = std::max(height, 1);
+    const double k = std::max(1.0, static_cast<double>(factor));
+    double w = width * k, h = height * k;
+    double limit = 1.0;
+    if (max_side > 0 && std::max(w, h) > max_side)
+        limit = max_side / std::max(w, h);
+    if (w * h * limit * limit > static_cast<double>(ZR_SUPERSAMPLE_MAX_PIXELS))
+        limit = std::sqrt(static_cast<double>(ZR_SUPERSAMPLE_MAX_PIXELS) / (w * h));
+    const bool reduced = limit < 1.0;
+    if (reduced) {
+        w = std::floor(w * limit);
+        h = std::floor(h * limit);
+    } else {
+        w = std::floor(w + 0.5);
+        h = std::floor(h + 0.5);
+    }
+    out[0] = std::max(width, static_cast<int>(w));
+    out[1] = std::max(height, static_cast<int>(h));
+    return reduced ? 1 : 0;
+}
 
 void zr_resolution_for_lines(int lines, int *width, int *height) {
     lines = std::max(lines, 1);
@@ -2406,7 +2520,7 @@ void zr_context_resolution(ZrContext *c, int *width, int *height) {
 ZrFrame *zr_frame_begin(ZrContext *c) {
     ZrFrame *f = new ZrFrame();
     f->context = c;
-    frame_size(c, &f->width, &f->height, &f->space_width, &f->edge);
+    frame_size(c, &f->width, &f->height, &f->space_width, &f->edge, &f->base_width, &f->base_height);
     f->extend = (f->space_width - ZR_GAME_WIDTH) / 2;
     {
         std::lock_guard<std::mutex> lock(c->spare_mutex);
@@ -2429,9 +2543,16 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
         std::lock_guard<std::mutex> lock(c->picture_mutex);
         f->picture = c->picture;
     }
+    /* TAA moves the scene of each picture to the next of its positions within a pixel. */
+    float taa_offset[2] = {0.0f, 0.0f};
+    if (f->picture.antialiasing == ZR_ANTIALIASING_TAA) {
+        ZrAntialiasingLevel level;
+        zr_antialiasing_level(f->picture.antialiasing_level, &level);
+        zr_picture::taa_jitter(c->taa_pictures++, level.taa_positions, taa_offset);
+    }
     for (int k = 0; k < 2; k++) {
-        f->jitter[k] = c->jitter[k];
-        f->jitter_space[k] = c->jitter[k] * static_cast<float>(k == 0 ? f->space_width : ZR_GAME_HEIGHT) /
+        f->jitter[k] = taa_offset[k] != 0.0f ? c->jitter[k] + taa_offset[k] : c->jitter[k];
+        f->jitter_space[k] = f->jitter[k] * static_cast<float>(k == 0 ? f->space_width : ZR_GAME_HEIGHT) /
                              static_cast<float>(k == 0 ? f->width : f->height);
     }
     return f;
@@ -3340,9 +3461,32 @@ ZrState fx_capture_state(ZrFrame *f, int slot, const ZrState *state, int anchor 
 
 } // namespace
 
+ZrGpuTexture *ZrContext::resolved(ZrGpuTexture *texture) {
+    if (!texture || (base_width == target_width && base_height == target_height))
+        return texture;
+    int w = 0, h = 0;
+    zr_gpu_texture_size(texture, &w, &h);
+    if (w != target_width || h != target_height)
+        return texture;
+    if (!picture_state)
+        picture_state = zr_picture::create();
+    ZrGpuTexture *down = zr_picture::area_resolve(gpu, picture_state, texture, base_width, base_height);
+    return down ? down : texture;
+}
+
 int zr_target_size(ZrContext *c, int source, int index, int *width, int *height) {
     zr_context_finish(c);
     ZrGpuTexture *texture = source_texture(c, source, index);
+    if (texture && source != ZR_SOURCE_CAPTURE && source != ZR_SOURCE_AUX &&
+        (c->base_width != c->target_width || c->base_height != c->target_height)) {
+        int w = 0, h = 0;
+        zr_gpu_texture_size(texture, &w, &h);
+        if (w == c->target_width && h == c->target_height) {
+            *width = c->base_width;
+            *height = c->base_height;
+            return Z_OK;
+        }
+    }
     if (!texture)
         return Z_ERROR_RANGE;
     zr_gpu_texture_size(texture, width, height);
@@ -3352,6 +3496,9 @@ int zr_target_size(ZrContext *c, int source, int index, int *width, int *height)
 int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out) {
     zr_context_finish(c);
     ZrGpuTexture *texture = source_texture(c, source, index);
+    /* Supersampling's pictures are read brought down to the size without the factor. */
+    if (source != ZR_SOURCE_CAPTURE && source != ZR_SOURCE_AUX)
+        texture = c->resolved(texture);
     if (!texture)
         return Z_ERROR_RANGE;
     return zr_gpu_read(c->gpu, texture, x, y, width, height, rgba_out);
@@ -3369,7 +3516,10 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
         return;
     /* The outputs the options read: the base color, whose alpha tells the class of a surface (the
      * occlusion) and whose color takes the light of the glowing parts. */
-    const int wanted = options->occlusion || options->glow ? 1 << ZR_GPU_OUTPUT_BASE_COLOR : 0;
+    int wanted = options->occlusion || options->glow ? 1 << ZR_GPU_OUTPUT_BASE_COLOR : 0;
+    /* TAA follows the surfaces by the motion output. */
+    if (options->antialiasing == ZR_ANTIALIASING_TAA)
+        wanted |= 1 << ZR_GPU_OUTPUT_MOTION;
     int before;
     {
         std::lock_guard<std::mutex> lock(c->picture_mutex);

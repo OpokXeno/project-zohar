@@ -653,3 +653,498 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
     }
     return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
 }
+
+// ---- program area_resolve
+// The picture of supersampling brought down by the area filter (area.wgsl): each pixel the mean of
+// the source pixels under it. p[0].xy: source pixels for one pixel along each side.
+@group(0) @binding(2) var area_source: texture_2d<f32>;
+
+@fragment
+fn area_resolve(in: ImageOut) -> @location(0) vec4f {
+    let ratio = u.p[0].xy;
+    let lo = floor(in.position.xy) * ratio;
+    return area_mean(area_source, lo, lo + ratio, 1e30);
+}
+
+// ---- program smaa_edges
+// SMAA 1x (Jimenez, Echevarria, Sousa and Gutierrez, "SMAA: Enhanced Subpixel Morphological
+// Antialiasing", 2012): the three programs smaa_edges, smaa_weights and smaa_blend follow the
+// reference SMAA.hlsl (https://github.com/iryoku/smaa), whose notice reads:
+//   Copyright (C) 2013 Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego
+//   Gutierrez. Permission is hereby granted, free of charge, to any person obtaining a copy of this
+//   software and associated documentation files (the "Software"), to deal in the Software without
+//   restriction, including without limitation the rights to use, copy, modify, merge, publish,
+//   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+//   Software is furnished to do so, subject to the following conditions: The above copyright notice
+//   and this permission notice shall be included in all copies or substantial portions of the
+//   Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND (the whole text is in
+//   licenses/smaa/LICENSE.txt).
+// The luma edge detection of the reference: a pixel has an edge on its left (red) or top (green) side
+// where the luma steps by the threshold and the step is at least half the largest one around it.
+// p[0]: 1 / width, 1 / height, width, height. p[1].x: the threshold.
+@group(0) @binding(2) var smaa_color: texture_2d<f32>;
+
+fn smaa_luma(p: vec2i) -> f32 {
+    let last = vec2i(textureDimensions(smaa_color)) - vec2i(1);
+    return dot(textureLoad(smaa_color, clamp(p, vec2i(0), last), 0).rgb, vec3f(0.2126, 0.7152, 0.0722));
+}
+
+@fragment
+fn smaa_edges(in: ImageOut) -> @location(0) vec4f {
+    let p = vec2i(floor(in.position.xy));
+    let threshold = vec2f(u.p[1].x);
+    let l = smaa_luma(p);
+    let left = smaa_luma(p + vec2i(-1, 0));
+    let top = smaa_luma(p + vec2i(0, -1));
+    let near = abs(vec2f(l) - vec2f(left, top));
+    var edges = step(threshold, near);
+    if (edges.x + edges.y == 0.0) {
+        return vec4f(0.0);
+    }
+    let right = smaa_luma(p + vec2i(1, 0));
+    let bottom = smaa_luma(p + vec2i(0, 1));
+    var max_delta = max(near, abs(vec2f(l) - vec2f(right, bottom)));
+    let left_left = smaa_luma(p + vec2i(-2, 0));
+    let top_top = smaa_luma(p + vec2i(0, -2));
+    max_delta = max(max_delta, abs(vec2f(left, top) - vec2f(left_left, top_top)));
+    let final_delta = max(max_delta.x, max_delta.y);
+    // The local contrast adaptation of the reference (a factor of 2).
+    edges = edges * step(vec2f(final_delta), 2.0 * near);
+    return vec4f(edges, 0.0, 0.0);
+}
+
+// ---- program smaa_weights
+// The blending weights of SMAA 1x (see smaa_edges for the reference and its notice): along each edge
+// the distances to its ends and the crossing edges there give the pattern, and the area texture the
+// share of the pixel on each side of the line that the pattern's real edge would cover. Diagonal
+// patterns first, then horizontal and vertical ones, with the corners rounded.
+// p[0]: 1 / width, 1 / height, width, height. p[1]: the threshold, the steps of the search, the
+// steps of the diagonal search (0: none), the rounding of the corners in percent (below 0: none).
+@group(0) @binding(2) var smaa_edges_tex: texture_2d<f32>;
+@group(0) @binding(3) var smaa_area: texture_2d<f32>;
+@group(0) @binding(4) var smaa_search: texture_2d<f32>;
+
+const SMAA_AREA_PIXEL: vec2f = vec2f(1.0 / 160.0, 1.0 / 560.0);
+const SMAA_AREA_MAX_DISTANCE: f32 = 16.0;
+const SMAA_AREA_MAX_DISTANCE_DIAG: f32 = 20.0;
+const SMAA_SEARCH_SIZE: vec2f = vec2f(66.0, 33.0);
+const SMAA_SEARCH_PACKED_SIZE: vec2f = vec2f(64.0, 16.0);
+
+fn smaa_rt() -> vec4f {
+    return u.p[0];
+}
+
+// The edges at a point, filtered: between two pixels the mean of their edges.
+fn smaa_e(c: vec2f) -> vec2f {
+    return textureSampleLevel(smaa_edges_tex, linear_clamp, c, 0.0).rg;
+}
+
+// smaa_e moved by a number of pixels.
+fn smaa_e_at(c: vec2f, offset: vec2f) -> vec2f {
+    return smaa_e(c + offset * smaa_rt().xy);
+}
+
+fn smaa_decode_diag(e: vec2f) -> vec2f {
+    return round(vec2f(e.x * abs(5.0 * e.x - 5.0 * 0.75), e.y));
+}
+
+fn smaa_decode_diag4(e: vec4f) -> vec4f {
+    return round(vec4f(e.x * abs(5.0 * e.x - 5.0 * 0.75), e.y, e.z * abs(5.0 * e.z - 5.0 * 0.75), e.w));
+}
+
+// The diagonal searches: how far the diagonal line runs in a direction (x) and the edge found at its
+// end (y), with the last edges read in e.
+fn smaa_search_diag1(texcoord: vec2f, dir: vec2f, e: ptr<function, vec2f>) -> vec2f {
+    var coord = vec4f(texcoord, -1.0, 1.0);
+    let t = vec3f(smaa_rt().xy, 1.0);
+    let steps = u.p[1].z;
+    loop {
+        if (!(coord.z < steps - 1.0 && coord.w > 0.9)) {
+            break;
+        }
+        let moved = t * vec3f(dir, 1.0) + coord.xyz;
+        coord = vec4f(moved, coord.w);
+        *e = smaa_e(coord.xy);
+        coord.w = dot(*e, vec2f(0.5, 0.5));
+    }
+    return coord.zw;
+}
+
+fn smaa_search_diag2(texcoord: vec2f, dir: vec2f, e: ptr<function, vec2f>) -> vec2f {
+    var coord = vec4f(texcoord, -1.0, 1.0);
+    coord.x += 0.25 * smaa_rt().x;
+    let t = vec3f(smaa_rt().xy, 1.0);
+    let steps = u.p[1].z;
+    loop {
+        if (!(coord.z < steps - 1.0 && coord.w > 0.9)) {
+            break;
+        }
+        let moved = t * vec3f(dir, 1.0) + coord.xyz;
+        coord = vec4f(moved, coord.w);
+        *e = smaa_decode_diag(smaa_e(coord.xy));
+        coord.w = dot(*e, vec2f(0.5, 0.5));
+    }
+    return coord.zw;
+}
+
+fn smaa_area_diag(dist: vec2f, e: vec2f, offset: f32) -> vec2f {
+    var texcoord = vec2f(SMAA_AREA_MAX_DISTANCE_DIAG) * e + dist;
+    texcoord = SMAA_AREA_PIXEL * texcoord + 0.5 * SMAA_AREA_PIXEL;
+    texcoord.x += 0.5;
+    texcoord.y += offset / 7.0;
+    return textureSampleLevel(smaa_area, linear_clamp, texcoord, 0.0).rg;
+}
+
+fn smaa_diag_weights(texcoord: vec2f, e: vec2f) -> vec2f {
+    let rt = smaa_rt();
+    var weights = vec2f(0.0);
+    var d = vec4f(0.0);
+    var end = vec2f(0.0);
+    if (e.x > 0.0) {
+        let r = smaa_search_diag1(texcoord, vec2f(-1.0, 1.0), &end);
+        d.x = r.x + select(0.0, 1.0, end.y > 0.9);
+        d.z = r.y;
+    }
+    let r2 = smaa_search_diag1(texcoord, vec2f(1.0, -1.0), &end);
+    d.y = r2.x;
+    d.w = r2.y;
+    if (d.x + d.y > 2.0) {
+        let coords = vec4f(-d.x + 0.25, d.x, d.y, -d.y - 0.25) * rt.xyxy + texcoord.xyxy;
+        let raw = vec4f(smaa_e_at(coords.xy, vec2f(-1.0, 0.0)), smaa_e_at(coords.zw, vec2f(1.0, 0.0)));
+        let dc = smaa_decode_diag4(raw);
+        let c = vec4f(dc.y, dc.x, dc.w, dc.z);
+        var cc = 2.0 * c.xz + c.yw;
+        cc = select(cc, vec2f(0.0), d.zw >= vec2f(0.9));
+        weights += smaa_area_diag(d.xy, cc, 0.0);
+    }
+    let r3 = smaa_search_diag2(texcoord, vec2f(-1.0, -1.0), &end);
+    d.x = r3.x;
+    d.z = r3.y;
+    if (smaa_e_at(texcoord, vec2f(1.0, 0.0)).x > 0.0) {
+        let r4 = smaa_search_diag2(texcoord, vec2f(1.0, 1.0), &end);
+        d.y = r4.x + select(0.0, 1.0, end.y > 0.9);
+        d.w = r4.y;
+    } else {
+        d.y = 0.0;
+        d.w = 0.0;
+    }
+    if (d.x + d.y > 2.0) {
+        let coords = vec4f(-d.x, -d.x, d.y, d.y) * rt.xyxy + texcoord.xyxy;
+        let right = smaa_e_at(coords.zw, vec2f(1.0, 0.0));
+        let c = vec4f(smaa_e_at(coords.xy, vec2f(-1.0, 0.0)).y, smaa_e_at(coords.xy, vec2f(0.0, -1.0)).x, right.y,
+                      right.x);
+        var cc = 2.0 * c.xz + c.yw;
+        cc = select(cc, vec2f(0.0), d.zw >= vec2f(0.9));
+        weights += smaa_area_diag(d.xy, cc, 0.0).yx;
+    }
+    return weights;
+}
+
+// How much length the last step of a search adds (0, 1 or 2), from the edges it read last.
+fn smaa_search_length(e: vec2f, offset: f32) -> f32 {
+    var scale = SMAA_SEARCH_SIZE * vec2f(0.5, -1.0);
+    var bias = SMAA_SEARCH_SIZE * vec2f(offset, 1.0);
+    scale += vec2f(-1.0, 1.0);
+    bias += vec2f(0.5, -0.5);
+    scale /= SMAA_SEARCH_PACKED_SIZE;
+    bias /= SMAA_SEARCH_PACKED_SIZE;
+    return textureSampleLevel(smaa_search, linear_clamp, scale * e + bias, 0.0).r;
+}
+
+fn smaa_search_x_left(start: vec2f, end: f32) -> f32 {
+    var texcoord = start;
+    var e = vec2f(0.0, 1.0);
+    loop {
+        if (!(texcoord.x > end && e.y > 0.8281 && e.x == 0.0)) {
+            break;
+        }
+        e = smaa_e(texcoord);
+        texcoord = -vec2f(2.0, 0.0) * smaa_rt().xy + texcoord;
+    }
+    let offset = -(255.0 / 127.0) * smaa_search_length(e, 0.0) + 3.25;
+    return smaa_rt().x * offset + texcoord.x;
+}
+
+fn smaa_search_x_right(start: vec2f, end: f32) -> f32 {
+    var texcoord = start;
+    var e = vec2f(0.0, 1.0);
+    loop {
+        if (!(texcoord.x < end && e.y > 0.8281 && e.x == 0.0)) {
+            break;
+        }
+        e = smaa_e(texcoord);
+        texcoord = vec2f(2.0, 0.0) * smaa_rt().xy + texcoord;
+    }
+    let offset = -(255.0 / 127.0) * smaa_search_length(e, 0.5) + 3.25;
+    return -smaa_rt().x * offset + texcoord.x;
+}
+
+fn smaa_search_y_up(start: vec2f, end: f32) -> f32 {
+    var texcoord = start;
+    var e = vec2f(1.0, 0.0);
+    loop {
+        if (!(texcoord.y > end && e.x > 0.8281 && e.y == 0.0)) {
+            break;
+        }
+        e = smaa_e(texcoord);
+        texcoord = -vec2f(0.0, 2.0) * smaa_rt().xy + texcoord;
+    }
+    let offset = -(255.0 / 127.0) * smaa_search_length(e.yx, 0.0) + 3.25;
+    return smaa_rt().y * offset + texcoord.y;
+}
+
+fn smaa_search_y_down(start: vec2f, end: f32) -> f32 {
+    var texcoord = start;
+    var e = vec2f(1.0, 0.0);
+    loop {
+        if (!(texcoord.y < end && e.x > 0.8281 && e.y == 0.0)) {
+            break;
+        }
+        e = smaa_e(texcoord);
+        texcoord = vec2f(0.0, 2.0) * smaa_rt().xy + texcoord;
+    }
+    let offset = -(255.0 / 127.0) * smaa_search_length(e.yx, 0.5) + 3.25;
+    return -smaa_rt().y * offset + texcoord.y;
+}
+
+// The areas on each side of the edge for a line of these distances to its ends and crossing edges.
+fn smaa_area_of(dist: vec2f, e1: f32, e2: f32, offset: f32) -> vec2f {
+    var texcoord = vec2f(SMAA_AREA_MAX_DISTANCE) * round(4.0 * vec2f(e1, e2)) + dist;
+    texcoord = SMAA_AREA_PIXEL * texcoord + 0.5 * SMAA_AREA_PIXEL;
+    texcoord.y = offset / 7.0 + texcoord.y;
+    return textureSampleLevel(smaa_area, linear_clamp, texcoord, 0.0).rg;
+}
+
+fn smaa_corner_horizontal(weights: vec2f, texcoord: vec4f, d: vec2f) -> vec2f {
+    let corner = u.p[1].w;
+    if (corner < 0.0) {
+        return weights;
+    }
+    let left_right = step(d.xy, d.yx);
+    let rounding = (1.0 - corner / 100.0) * left_right / (left_right.x + left_right.y);
+    var factor = vec2f(1.0);
+    factor.x -= rounding.x * smaa_e_at(texcoord.xy, vec2f(0.0, 1.0)).x;
+    factor.x -= rounding.y * smaa_e_at(texcoord.zw, vec2f(1.0, 1.0)).x;
+    factor.y -= rounding.x * smaa_e_at(texcoord.xy, vec2f(0.0, -2.0)).x;
+    factor.y -= rounding.y * smaa_e_at(texcoord.zw, vec2f(1.0, -2.0)).x;
+    return weights * clamp(factor, vec2f(0.0), vec2f(1.0));
+}
+
+fn smaa_corner_vertical(weights: vec2f, texcoord: vec4f, d: vec2f) -> vec2f {
+    let corner = u.p[1].w;
+    if (corner < 0.0) {
+        return weights;
+    }
+    let left_right = step(d.xy, d.yx);
+    let rounding = (1.0 - corner / 100.0) * left_right / (left_right.x + left_right.y);
+    var factor = vec2f(1.0);
+    factor.x -= rounding.x * smaa_e_at(texcoord.xy, vec2f(1.0, 0.0)).y;
+    factor.x -= rounding.y * smaa_e_at(texcoord.zw, vec2f(1.0, 1.0)).y;
+    factor.y -= rounding.x * smaa_e_at(texcoord.xy, vec2f(-2.0, 0.0)).y;
+    factor.y -= rounding.y * smaa_e_at(texcoord.zw, vec2f(-2.0, 1.0)).y;
+    return weights * clamp(factor, vec2f(0.0), vec2f(1.0));
+}
+
+@fragment
+fn smaa_weights(in: ImageOut) -> @location(0) vec4f {
+    let rt = smaa_rt();
+    let texcoord = in.position.xy * rt.xy;
+    let pixcoord = in.position.xy;
+    let steps = u.p[1].y;
+    let offset0 = rt.xyxy * vec4f(-0.25, -0.125, 1.25, -0.125) + texcoord.xyxy;
+    let offset1 = rt.xyxy * vec4f(-0.125, -0.25, -0.125, 1.25) + texcoord.xyxy;
+    let offset2 = rt.xxyy * vec4f(-2.0, 2.0, -2.0, 2.0) * steps + vec4f(offset0.xz, offset1.yw);
+    var weights = vec4f(0.0);
+    var e = smaa_e(texcoord);
+    if (e.y > 0.0) {
+        // An edge at the top: a diagonal first, else a horizontal line.
+        if (u.p[1].z > 0.0) {
+            let diag = smaa_diag_weights(texcoord, e);
+            weights.x = diag.x;
+            weights.y = diag.y;
+        }
+        if (weights.x == -weights.y) {
+            var coords = vec3f(smaa_search_x_left(offset0.xy, offset2.x), offset1.y, 0.0);
+            var d = vec2f(coords.x, 0.0);
+            let e1 = smaa_e(coords.xy).x;
+            coords.z = smaa_search_x_right(offset0.zw, offset2.y);
+            d.y = coords.z;
+            d = abs(round(rt.zz * d - pixcoord.xx));
+            let e2 = smaa_e_at(coords.zy, vec2f(1.0, 0.0)).x;
+            var w = smaa_area_of(sqrt(d), e1, e2, 0.0);
+            coords.y = texcoord.y;
+            w = smaa_corner_horizontal(w, coords.xyzy, d);
+            weights.x = w.x;
+            weights.y = w.y;
+        } else {
+            e.x = 0.0;
+        }
+    }
+    if (e.x > 0.0) {
+        // An edge at the left: a vertical line.
+        var coords = vec3f(offset0.x, smaa_search_y_up(offset1.xy, offset2.z), 0.0);
+        var d = vec2f(coords.y, 0.0);
+        let e1 = smaa_e(coords.xy).y;
+        coords.z = smaa_search_y_down(offset1.zw, offset2.w);
+        d.y = coords.z;
+        d = abs(round(rt.ww * d - pixcoord.yy));
+        let e2 = smaa_e_at(coords.xz, vec2f(0.0, 1.0)).y;
+        var w = smaa_area_of(sqrt(d), e1, e2, 0.0);
+        coords.x = texcoord.x;
+        w = smaa_corner_vertical(w, coords.xyxz, d);
+        weights.z = w.x;
+        weights.w = w.y;
+    }
+    return weights;
+}
+
+// ---- program smaa_blend
+// The neighbourhood blending of SMAA 1x (see smaa_edges for the reference and its notice): each pixel
+// mixed with the neighbour across its strongest edge by that edge's weight, through the linear
+// filter. A pixel without weights keeps its stored value exactly, and every pixel keeps its alpha.
+// p[0]: 1 / width, 1 / height, width, height.
+@group(0) @binding(2) var smaa_picture: texture_2d<f32>;
+@group(0) @binding(3) var smaa_blend_tex: texture_2d<f32>;
+
+@fragment
+fn smaa_blend(in: ImageOut) -> @location(0) vec4f {
+    let rt = u.p[0];
+    let texcoord = in.position.xy * rt.xy;
+    let own = textureLoad(smaa_picture, vec2i(floor(in.position.xy)), 0);
+    let offset = rt.xyxy * vec4f(1.0, 0.0, 0.0, 1.0) + texcoord.xyxy;
+    let here = textureSampleLevel(smaa_blend_tex, linear_clamp, texcoord, 0.0);
+    let a = vec4f(textureSampleLevel(smaa_blend_tex, linear_clamp, offset.xy, 0.0).a,
+                  textureSampleLevel(smaa_blend_tex, linear_clamp, offset.zw, 0.0).g, here.z, here.x);
+    if (dot(a, vec4f(1.0)) < 1e-5) {
+        return own;
+    }
+    let h = max(a.x, a.z) > max(a.y, a.w);
+    let blending_offset = select(vec4f(0.0, a.y, 0.0, a.w), vec4f(a.x, 0.0, a.z, 0.0), h);
+    var blending_weight = select(a.yw, a.xz, h);
+    blending_weight /= dot(blending_weight, vec2f(1.0));
+    let coord = blending_offset * vec4f(rt.xy, -rt.xy) + texcoord.xyxy;
+    let color = blending_weight.x * textureSampleLevel(smaa_picture, linear_clamp, coord.xy, 0.0).rgb +
+                blending_weight.y * textureSampleLevel(smaa_picture, linear_clamp, coord.zw, 0.0).rgb;
+    return vec4f(color, own.a);
+}
+
+// ---- program taa_resolve
+// The temporal anti-aliasing: the picture of the scene, which moves by a different fraction of a pixel
+// at every picture, mixed with the history of the pictures before it, found where the surface was: by
+// the motion output where a surface wrote depth, by the turn of the camera where none did. The
+// history is first clipped to the spread of this picture's 3 x 3 neighbourhood (variance clipping in
+// YCoCg, Salvi 2016), so that what moved, appeared or changed colour does not trail. Writes the new
+// history: its colour, and in alpha how many pictures it holds.
+// p[0]: width, height, the most pictures held, 1 when the history is dropped.
+// p[1]: 1 when the camera's projection is known, the depth mapping k and c, the history's width.
+// p[2], p[3]: the centre and a pixel's size at distance 1 of the camera now and of the one before.
+// p[4] to p[6]: the rows of the matrix from the camera now to the world; p[7] to p[9]: the rows of the
+//   matrix from the world to the camera before.
+@group(0) @binding(2) var taa_current: texture_2d<f32>;
+@group(0) @binding(3) var taa_history: texture_2d<f32>;
+@group(0) @binding(4) var taa_motion: texture_2d<f32>;
+@group(0) @binding(5) var taa_depth: texture_2d<f32>;
+
+fn rgb_to_ycocg(c: vec3f) -> vec3f {
+    return vec3f(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b);
+}
+
+fn ycocg_to_rgb(c: vec3f) -> vec3f {
+    return vec3f(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+}
+
+// The history at a point, through a Catmull-Rom filter of five bilinear taps (Jimenez 2016), which
+// keeps it sharp where a bilinear tap would soften it at every picture.
+fn taa_history_at(pos: vec2f) -> vec3f {
+    let size = vec2f(textureDimensions(taa_history));
+    let centre = floor(pos - 0.5) + 0.5;
+    let f = pos - centre;
+    let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    let w3 = f * f * (-0.5 + 0.5 * f);
+    let w12 = w1 + w2;
+    let c0 = (centre - 1.0) / size;
+    let c12 = (centre + w2 / w12) / size;
+    let c3 = (centre + 2.0) / size;
+    var sum = textureSampleLevel(taa_history, linear_clamp, vec2f(c12.x, c0.y), 0.0).rgb * (w12.x * w0.y);
+    sum += textureSampleLevel(taa_history, linear_clamp, vec2f(c0.x, c12.y), 0.0).rgb * (w0.x * w12.y);
+    sum += textureSampleLevel(taa_history, linear_clamp, vec2f(c12.x, c12.y), 0.0).rgb * (w12.x * w12.y);
+    sum += textureSampleLevel(taa_history, linear_clamp, vec2f(c3.x, c12.y), 0.0).rgb * (w3.x * w12.y);
+    sum += textureSampleLevel(taa_history, linear_clamp, vec2f(c12.x, c3.y), 0.0).rgb * (w12.x * w3.y);
+    let total = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    return max(sum / total, vec3f(0.0));
+}
+
+// A point clipped to a box towards the box's centre.
+fn clip_to_box(p: vec3f, low: vec3f, high: vec3f) -> vec3f {
+    let centre = 0.5 * (high + low);
+    let extent = 0.5 * (high - low) + vec3f(1e-5);
+    let v = p - centre;
+    let units = abs(v / extent);
+    let most = max(units.x, max(units.y, units.z));
+    return select(p, centre + v / most, most > 1.0);
+}
+
+@fragment
+fn taa_resolve(in: ImageOut) -> @location(0) vec4f {
+    let q = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(taa_current)) - vec2i(1);
+    let current = textureLoad(taa_current, q, 0).rgb;
+    if (u.p[0].w > 0.5) {
+        return vec4f(current, 1.0);
+    }
+    var m1 = vec3f(0.0);
+    var m2 = vec3f(0.0);
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let c = rgb_to_ycocg(textureLoad(taa_current, clamp(q + vec2i(x, y), vec2i(0), last), 0).rgb);
+            m1 += c;
+            m2 += c * c;
+        }
+    }
+    let mean = m1 / 9.0;
+    let sigma = sqrt(max(m2 / 9.0 - mean * mean, vec3f(0.0)));
+    var before = in.position.xy + textureLoad(taa_motion, q, 0).xy;
+    let stored = textureLoad(taa_depth, q, 0).r;
+    if (u.p[1].x > 0.5 && view_distance(stored, u.p[1].y, u.p[1].z) <= 0.0) {
+        // No surface wrote depth here: the direction alone, turned from the camera now to the one
+        // before.
+        let d = vec3f((in.position.x - u.p[2].x) * u.p[2].z, -(in.position.y - u.p[2].y) * u.p[2].w, -1.0);
+        let w = vec3f(dot(u.p[4].xyz, d), dot(u.p[5].xyz, d), dot(u.p[6].xyz, d));
+        let b = vec3f(dot(u.p[7].xyz, w), dot(u.p[8].xyz, w), dot(u.p[9].xyz, w));
+        if (-b.z <= 0.0) {
+            return vec4f(current, 1.0);
+        }
+        before = vec2f(b.x / (u.p[3].z * -b.z) + u.p[3].x, -b.y / (u.p[3].w * -b.z) + u.p[3].y);
+    }
+    let size = vec2f(textureDimensions(taa_history));
+    if (any(before < vec2f(0.0)) || any(before >= size)) {
+        return vec4f(current, 1.0);
+    }
+    let count = min(textureLoad(taa_history, vec2i(before), 0).a + 1.0, u.p[0].z);
+    let old = rgb_to_ycocg(taa_history_at(before));
+    let held = ycocg_to_rgb(clip_to_box(old, mean - sigma, mean + sigma));
+    return vec4f(mix(held, current, 1.0 / count), count);
+}
+
+// ---- program taa_apply
+// The history of the temporal anti-aliasing written into the game target, sharpened by the level's
+// share of its difference from its four neighbours' mean (against the softening of the mix), with
+// the alpha the picture had.
+// p[0].x: the sharpening.
+@group(0) @binding(2) var taa_result: texture_2d<f32>;
+@group(0) @binding(3) var taa_picture: texture_2d<f32>;
+
+@fragment
+fn taa_apply(in: ImageOut) -> @location(0) vec4f {
+    let q = vec2i(floor(in.position.xy));
+    let last = vec2i(textureDimensions(taa_result)) - vec2i(1);
+    let c = textureLoad(taa_result, q, 0).rgb;
+    let around = textureLoad(taa_result, clamp(q + vec2i(-1, 0), vec2i(0), last), 0).rgb +
+                 textureLoad(taa_result, clamp(q + vec2i(1, 0), vec2i(0), last), 0).rgb +
+                 textureLoad(taa_result, clamp(q + vec2i(0, -1), vec2i(0), last), 0).rgb +
+                 textureLoad(taa_result, clamp(q + vec2i(0, 1), vec2i(0), last), 0).rgb;
+    let sharp = clamp(c + u.p[0].x * (c - around * 0.25), vec3f(0.0), vec3f(1.0));
+    return vec4f(sharp, textureLoad(taa_picture, q, 0).a);
+}

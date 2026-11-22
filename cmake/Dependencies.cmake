@@ -164,6 +164,18 @@ target_include_directories(zohar_chdr PUBLIC "${libchdr_SOURCE_DIR}/include")
 target_compile_definitions(zohar_chdr PRIVATE CHDR_SYSTEM_ZSTD WANT_RAW_DATA_SECTOR=1 WANT_SUBCODE=1 VERIFY_BLOCK_CRC=1)
 target_link_libraries(zohar_chdr PRIVATE chdr-lzma zohar_zstd PUBLIC miniz)
 
+# ---- SMAA (the lookup textures of its reference) ---------------------------
+# The area and search textures of SMAA 1x, data the reference generates (Textures/AreaTex.h and
+# Textures/SearchTex.h), read by the anti-aliasing of the render services. The shaders are a port in
+# base/render/gpu/shaders/picture.wgsl.
+FetchContent_Declare(smaa
+    GIT_REPOSITORY https://github.com/iryoku/smaa.git
+    GIT_TAG 71c806a838bdd7d517df19192a20f0c61b3ca29d
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(smaa)
+add_library(zohar_smaa INTERFACE)
+target_include_directories(zohar_smaa SYSTEM INTERFACE "${smaa_SOURCE_DIR}/Textures")
+
 # ---- stb (image reading and writing for tools) ----------------------------
 FetchContent_Declare(stb
     GIT_REPOSITORY https://github.com/nothings/stb.git

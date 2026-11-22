@@ -2,7 +2,7 @@
 
 # Shader sources are embedded as string constants.
 set(ZOHAR_SHADER_SOURCES)
-foreach(shader draw lighting present picture shadow shadow_tiles views soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
+foreach(shader area draw lighting present picture shadow shadow_tiles views soft_float vstage_vertices vstage_triangles vstage_integer vstage_native)
     set(_in "${CMAKE_CURRENT_SOURCE_DIR}/render/gpu/shaders/${shader}.wgsl")
     set(_out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.wgsl.cpp")
     add_custom_command(OUTPUT "${_out}"
@@ -76,7 +76,7 @@ get_target_property(_fp_strict_options zohar_fp_strict INTERFACE_COMPILE_OPTIONS
 set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp render/services/zr_scene.cpp
     render/services/zr_scene_history.cpp render/services/zr_frame.cpp render/services/zr_vstage.cpp
     render/services/zr_effects.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
-target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui SDL3::SDL3)
+target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui zohar_smaa SDL3::SDL3)
 
 # Movie decoding uses the separately built shared libraries when they are present.
 if(ZOHAR_HAVE_FFMPEG)

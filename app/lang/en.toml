@@ -253,6 +253,17 @@
 "settings.video.glow_bloom" = "With video.glow on: the strength of the bloom around the glowing parts, 1 the strength of the original glow, 0 none, 2 twice as strong. Applies at the next frame."
 "settings.video.dither.label" = "Dithering"
 "settings.video.dither" = "An addition to the original: a fine noise of less than one step of brightness is added to the scene, to the additions above and to the picture in the window, so that smooth dark gradients show no bands. The noise is the same at every frame and cannot be seen as a pattern. Off by default: the picture is the original's. Applies at the next frame."
+"settings.video.antialiasing.label" = "Anti-aliasing"
+"settings.video.antialiasing" = "An addition to the original: smooths the stair steps along the edges in the picture. off: none, the picture is the original's (the default). ssaa (supersampling): the picture is drawn larger than the internal resolution and brought down to its place, each pixel the exact mean of the pixels under it, in linear light. It smooths everything, edges of models and places, hair and foliage, thin lines, the shimmer of textures and the text and interface too, without blur, and it costs the most: the graphics card draws 2.25 to 9 times the pixels. smaa: finds the edges in the picture of the scene and blends across them. It costs little and smooths the outlines of models, places, hair and foliage, but not lines thinner than a pixel or the shimmer inside textures. taa: the scene moves by a different fraction of a pixel at every picture, and the pictures before, followed along the motion, are mixed into the new one. Very smooth and steady while the camera is still, textures a little softer, and faint trails can follow fast motion. smaa and taa act before the effects, the glow and the interface are drawn: text and the original's screen effects are never blurred by them. The level is video.antialiasing_level. Applies at the next frame."
+"settings.video.antialiasing.choice.off" = "off"
+"settings.video.antialiasing.choice.ssaa" = "SSAA (supersampling)"
+"settings.video.antialiasing.choice.smaa" = "SMAA"
+"settings.video.antialiasing.choice.taa" = "TAA (temporal)"
+"settings.video.antialiasing_level.label" = "Anti-aliasing level"
+"settings.video.antialiasing_level" = "With video.antialiasing on: its level, about as many samples for each pixel. ssaa: 2x draws the picture 1.5 times larger on each side (2.25 pixels for one), 4x twice (4 pixels), 8x three times (9 pixels); a size above what the graphics card takes is reduced to the largest it takes and the log says so. smaa: 2x the medium quality, 4x high, 8x ultra. taa: 2, 4 or 8 positions within a pixel; more is smoother and a little softer, and trails last longer. Applies at the next frame."
+"settings.video.antialiasing_level.choice.2x" = "2x"
+"settings.video.antialiasing_level.choice.4x" = "4x"
+"settings.video.antialiasing_level.choice.8x" = "8x"
 
 # The interface options.
 "settings.ui.language.label" = "Language"

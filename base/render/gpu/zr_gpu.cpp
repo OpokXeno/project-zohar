@@ -25,6 +25,7 @@
 extern const char zr_gpu_shader_draw[];
 extern const char zr_gpu_shader_lighting[];
 extern const char zr_gpu_shader_present[];
+extern const char zr_gpu_shader_area[];
 extern const char zr_gpu_shader_shadow[];
 extern const char zr_gpu_shader_shadow_tiles[];
 extern const char zr_gpu_shader_views[];
@@ -1370,7 +1371,7 @@ void create_shared_objects(ZrGpuDevice *d) {
     /* With immediate data, the same program with its parameter block as immediate data and the
      * texture in the first group. */
     d->draw_shader = make_shader(d, draw_source(d).c_str(), "draw");
-    d->present_shader = make_shader(d, zr_gpu_shader_present, "present");
+    d->present_shader = make_shader(d, (std::string(zr_gpu_shader_area) + zr_gpu_shader_present).c_str(), "present");
 
     WGPUBindGroupLayoutEntry uniform_entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
     uniform_entry.binding = 0;

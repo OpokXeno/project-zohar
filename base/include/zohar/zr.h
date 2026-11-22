@@ -242,6 +242,13 @@ enum {
 };
 /* The largest game target in pixels (about 3840 x 2880). A larger size is reduced in proportion. */
 #define ZR_RESOLUTION_MAX_PIXELS (3840 * 2880)
+/* The largest game target of supersampling (ZR_ANTIALIASING_SSAA), which multiplies the chosen
+ * size: 8192 x 8192 pixels in all, and the largest side of a texture the device makes. */
+#define ZR_SUPERSAMPLE_MAX_PIXELS (8192 * 8192)
+/* The size of a target of width x height drawn factor times larger on each side, at most max_side
+ * a side and ZR_SUPERSAMPLE_MAX_PIXELS in all (reduced in proportion, never below the size given).
+ * Returns 1 when a limit reduced it. */
+int zr_supersample_size(int width, int height, float factor, int max_side, int out[2]);
 /* The target size for a picture of the given lines: width = lines * ZR_PICTURE_ASPECT_X /
  * ZR_PICTURE_ASPECT_Y, rounded to whole pixels. */
 void zr_resolution_for_lines(int lines, int *width, int *height);
@@ -441,6 +448,9 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *   glow_light        the strength of that light on the surfaces (0 to 2)
  *   glow_bloom        the strength of the bloom against the original glow's (0 to 2, 1 the same)
  *   picture_rate      the pictures shown per second, for how long the occlusion's history lasts
+ *   antialiasing      the smoothing of edges (ZR_ANTIALIASING_), off by default
+ *   antialiasing_level its level (ZR_ANTIALIASING_2X to 8X), what it means for each kind in
+ *                     zr_antialiasing_level
  * The occlusion asks for the motion and base color outputs and the glow for the base color output
  * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
 typedef struct ZrPictureOptions {
@@ -450,7 +460,40 @@ typedef struct ZrPictureOptions {
     int glow;
     float glow_light, glow_bloom;
     int picture_rate;
+    int antialiasing;
+    int antialiasing_level;
 } ZrPictureOptions;
+
+/* The kinds of anti-aliasing (video.antialiasing).
+ *   SSAA  the frame is drawn that many times larger on each side and brought down to its place
+ *         by the area filter: every source pixel under a pixel of the window, weighted by the
+ *         share of it the pixel covers, averaged in linear light. Captures and the picture hashes
+ *         read the game target brought down the same way to the size without the factor.
+ *   SMAA  the morphological anti-aliasing of Jimenez et al. (SMAA 1x) over the scene, after the
+ *         frame's last draw of the scene that writes depth: the effects, the glow and the
+ *         interface drawn after it are not touched.
+ *   TAA   the scene moves by a different part of a pixel at every picture, and the pictures
+ *         before, followed by the motion output, are mixed into the new one at the same point
+ *         as SMAA. */
+enum {
+    ZR_ANTIALIASING_OFF = 0,
+    ZR_ANTIALIASING_SSAA = 1,
+    ZR_ANTIALIASING_SMAA = 2,
+    ZR_ANTIALIASING_TAA = 3,
+    ZR_ANTIALIASING_KINDS
+};
+enum { ZR_ANTIALIASING_2X = 0, ZR_ANTIALIASING_4X = 1, ZR_ANTIALIASING_8X = 2, ZR_ANTIALIASING_LEVELS };
+/* What a level means for each kind, about that many samples for each pixel in all of them:
+ *   supersample   SSAA: the factor on each side, 1.5, 2 or 3 (2.25, 4 or 9 pixels drawn for one)
+ *   smaa_quality  SMAA: the preset of the reference, 1 medium, 2 high, 3 ultra
+ *   taa_positions TAA: the positions of the jitter, 2, 4 or 8, and the share of the new picture
+ *                 in the mix, 1 / positions (at least 1 / 8) */
+typedef struct ZrAntialiasingLevel {
+    float supersample;
+    int smaa_quality;
+    int taa_positions;
+} ZrAntialiasingLevel;
+void zr_antialiasing_level(int level, ZrAntialiasingLevel *out);
 void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *options);
 void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out);
 /* The glow of a frame: the game drew the parts that glow into the capture slot's page, and the glow

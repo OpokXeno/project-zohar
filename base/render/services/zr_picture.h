@@ -60,6 +60,41 @@ bool glow(ZrGpuDevice *gpu, State *state, const GlowInputs &in);
 /* Records the pass of the copies: their sum in whole levels added to the target. False when it could
  * not run (the device cannot build the program). */
 bool copies(ZrGpuDevice *gpu, State *state, const CopiesInputs &in);
+/* What the anti-aliasing at the frame's point reads: the game target (drawn into in place), its
+ * depth, the motion output (null: none), the kind and its level (ZR_ANTIALIASING_, zr.h). */
+struct AntialiasInputs {
+    ZrGpuTexture *target = nullptr, *depth = nullptr, *motion = nullptr;
+    int kind = ZR_ANTIALIASING_OFF;
+    int level = ZR_ANTIALIASING_4X;
+    /* TAA: the frame's main scene view (view_valid false: none, the history then follows the motion
+     * output alone), the width of the drawing space, and the number of the frame: a frame that does
+     * not follow the last one TAA ran in drops the history. */
+    ZrViewParams view = {};
+    bool view_valid = false;
+    int space_width = ZR_GAME_WIDTH;
+    uint64_t frame = 0;
+};
+/* Records the passes of the anti-aliasing of the scene drawn so far (SMAA or TAA) into the target.
+ * False when they could not run. */
+bool antialias(ZrGpuDevice *gpu, State *state, const AntialiasInputs &in);
+/* Frees what the anti-aliasing keeps (its textures and history) once it is off. */
+void release_antialias(ZrGpuDevice *gpu, State *state);
+/* The offset of TAA's scene for a picture, in pixels of the target from -0.5 to 0.5: the points of
+ * the Halton sequence of bases 2 and 3, one of positions in turn (2, 4 or 8). */
+void taa_jitter(uint64_t picture, int positions, float out[2]);
+/* Whether a picture's camera follows on from the one before, for the histories of the occlusion and
+ * of TAA: the same camera and count of cuts, a turn of less than 60 degrees and a field of view
+ * within a factor of 1.25. */
+bool camera_continues(const ZrViewCamera &before, const ZrViewCamera &now);
+/* The preset values of the SMAA reference for a quality (1 medium, 2 high, 3 ultra): the
+ * threshold, the steps of the search, those of the diagonal search (0: none) and the rounding of the
+ * corners in percent (below 0: none). */
+void smaa_preset(int quality, float out[4]);
+
+/* The picture of supersampling brought down to width x height by the area filter (area.wgsl): a
+ * texture the state keeps, made again at another size, with the passes recorded into the device's
+ * work. Null when the device cannot build the program or make the texture. */
+ZrGpuTexture *area_resolve(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, int width, int height);
 /* Frees what the passes keep (their textures and history) once their option is off. */
 void release_occlusion(ZrGpuDevice *gpu, State *state);
 void release_glow(ZrGpuDevice *gpu, State *state);

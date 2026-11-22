@@ -252,6 +252,17 @@
 "settings.video.glow_bloom" = "Con video.glow activada: la intensidad del bloom alrededor de las partes luminosas, 1 la intensidad del resplandor original, 0 ninguno, 2 el doble. Se aplica en el fotograma siguiente."
 "settings.video.dither.label" = "Tramado"
 "settings.video.dither" = "Un añadido al original: se suma un ruido fino de menos de un escalón de brillo a la escena, a los añadidos de arriba y a la imagen en la ventana, para que los degradados oscuros suaves no muestren bandas. El ruido es el mismo en cada fotograma y no se ve como un dibujo. Desactivado por defecto: la imagen es la del original. Se aplica en el fotograma siguiente."
+"settings.video.antialiasing.label" = "Antialiasing"
+"settings.video.antialiasing" = "Un añadido al original: suaviza los dientes de sierra de los bordes de la imagen. off: ninguno, la imagen es la del original (por defecto). ssaa (supermuestreo): la imagen se dibuja más grande que la resolución interna y se reduce a su sitio, cada píxel la media exacta de los píxeles que cubre, en luz lineal. Lo suaviza todo, bordes de modelos y escenarios, pelo y vegetación, líneas finas, el parpadeo de las texturas y también el texto y la interfaz, sin desenfocar, y es lo que más cuesta: la tarjeta gráfica dibuja de 2,25 a 9 veces los píxeles. smaa: busca los bordes en la imagen de la escena y los mezcla. Cuesta poco y suaviza los contornos de modelos, escenarios, pelo y vegetación, pero no las líneas más finas que un píxel ni el parpadeo dentro de las texturas. taa: la escena se mueve una fracción distinta de píxel en cada imagen, y las imágenes anteriores, seguidas a lo largo del movimiento, se mezclan con la nueva. Muy suave y estable con la cámara quieta, texturas algo más blandas, y puede dejar estelas leves tras un movimiento rápido. smaa y taa actúan antes de que se dibujen los efectos, el resplandor y la interfaz: nunca desenfocan el texto ni los efectos de pantalla del original. El nivel es video.antialiasing_level. Se aplica en el fotograma siguiente."
+"settings.video.antialiasing.choice.off" = "off"
+"settings.video.antialiasing.choice.ssaa" = "SSAA (supermuestreo)"
+"settings.video.antialiasing.choice.smaa" = "SMAA"
+"settings.video.antialiasing.choice.taa" = "TAA (temporal)"
+"settings.video.antialiasing_level.label" = "Nivel de antialiasing"
+"settings.video.antialiasing_level" = "Con video.antialiasing activado: su nivel, unas tantas muestras por píxel. ssaa: 2x dibuja la imagen 1,5 veces más grande en cada lado (2,25 píxeles por uno), 4x el doble (4 píxeles), 8x el triple (9 píxeles); un tamaño mayor del que admite la tarjeta gráfica se reduce al mayor que admite y el registro lo indica. smaa: 2x la calidad media, 4x alta, 8x ultra. taa: 2, 4 u 8 posiciones dentro de un píxel; más es más suave y algo más blando, y las estelas duran más. Se aplica en el fotograma siguiente."
+"settings.video.antialiasing_level.choice.2x" = "2x"
+"settings.video.antialiasing_level.choice.4x" = "4x"
+"settings.video.antialiasing_level.choice.8x" = "8x"
 
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"

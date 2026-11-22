@@ -1,4 +1,4 @@
-// Presentation of the game target and the overlay.
+// Presentation of the game target and the overlay. The area filter (area.wgsl) comes before this.
 
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -50,9 +50,38 @@ fn source_point(uv: vec2f) -> vec2f {
     return a + 0.5 + select(vec2f(0.0), p - i0, b > a);
 }
 
+// The picture where it is larger than its place in the window on a side: along that side each
+// window pixel takes the area mean of the game target's pixels under it (area.wgsl), along a side
+// where it is enlarged the filter's own sampling, as a box one source pixel wide about the filter's
+// point (which weighs the two nearest pixels as the linear filter does) or a box inside the nearest
+// pixel. rows: how far the copy of the line blend is moved down, in source pixels.
+fn area_blit(uv: vec2f, rows: f32) -> vec3f {
+    let size = blit.source_size.xy;
+    let ratio = size / blit.dest.xy;
+    let centre = uv * size;
+    let point = source_point(uv);
+    let nearest = blit.dest.z < 0.5;
+    let point_lo = select(point - vec2f(0.5), floor(point) + vec2f(0.25), nearest);
+    let point_hi = select(point + vec2f(0.5), floor(point) + vec2f(0.75), nearest);
+    let reduced = ratio > vec2f(1.0);
+    let lo = select(point_lo, centre - ratio * 0.5, reduced) + vec2f(0.0, rows);
+    let hi = select(point_hi, centre + ratio * 0.5, reduced) + vec2f(0.0, rows);
+    return area_mean(tex, lo, hi, size.y).rgb;
+}
+
 @fragment
 fn fs_blit(in: BlitOut) -> @location(0) vec4f {
     let size = blit.source_size.xy;
+    if (any(size > blit.dest.xy)) {
+        var reduced = area_blit(in.uv, 0.0);
+        if (blit.blend.x > 0.0) {
+            reduced = mix(reduced, area_blit(in.uv, blit.blend.x), blit.blend.y);
+        }
+        if (blit.blend.z > 0.0) {
+            reduced = reduced + vec3f((gradient_noise(in.position.xy) - 0.5) * blit.blend.z / 255.0);
+        }
+        return vec4f(reduced, 1.0);
+    }
     let point = source_point(in.uv);
     var color = textureSampleLevel(tex, samp, point / size, 0.0).rgb;
     if (blit.blend.x > 0.0) {

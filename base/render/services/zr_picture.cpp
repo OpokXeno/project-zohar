@@ -14,7 +14,13 @@
 #include <string>
 #include <vector>
 
+/* The lookup textures of SMAA's reference (areaTexBytes, 160 x 560 of two bytes; searchTexBytes,
+ * 64 x 16 of one byte), from its pinned source (licenses/smaa). */
+#include "AreaTex.h"
+#include "SearchTex.h"
+
 extern const char zr_gpu_shader_picture[];
+extern const char zr_gpu_shader_area[];
 
 namespace zr_picture {
 
@@ -37,7 +43,7 @@ std::string program_source(const char *name) {
     size_t end = all.find(marker, at + marker.size());
     if (end == std::string::npos)
         end = all.size();
-    return all.substr(0, first) + all.substr(at, end - at);
+    return zr_gpu_shader_area + all.substr(0, first) + all.substr(at, end - at);
 }
 
 namespace {
@@ -67,6 +73,23 @@ ZrGpuTexture *sized(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height, i
         zr_gpu_texture_destroy(gpu, t);
     }
     t = zr_gpu_texture_try_create(gpu, width, height, format, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    return t;
+}
+
+/* sized for a texture that copies of a target are also made into. */
+ZrGpuTexture *sized_copy(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height) {
+    width = std::max(width, 1);
+    height = std::max(height, 1);
+    if (t) {
+        int w = 0, h = 0;
+        zr_gpu_texture_size(t, &w, &h);
+        if (w == width && h == height)
+            return t;
+        zr_gpu_texture_destroy(gpu, t);
+    }
+    t = zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
+                                  ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST |
+                                      ZR_GPU_USAGE_COPY_SOURCE);
     return t;
 }
 
@@ -102,6 +125,26 @@ struct State {
     /* The copies of zr_fx_add_copies: their program. */
     bool copies_tried = false;
     ZrGpuImageProgram *copies = nullptr;
+    /* The area filter of supersampling's reads: its program and the picture brought down. */
+    bool area_tried = false;
+    ZrGpuImageProgram *area = nullptr;
+    ZrGpuTexture *area_picture = nullptr;
+    /* The anti-aliasing: SMAA's programs, its lookup textures (made once), the copy of the picture
+     * its blend reads, its edges and its weights. */
+    bool smaa_tried = false;
+    ZrGpuImageProgram *smaa_edges = nullptr, *smaa_weights = nullptr, *smaa_blend = nullptr;
+    ZrGpuTexture *smaa_area = nullptr, *smaa_search = nullptr;
+    ZrGpuTexture *aa_copy = nullptr, *aa_edges = nullptr, *aa_weights = nullptr;
+    /* TAA: its programs, the history (two, in turn), whether it holds a picture, the frame it was
+     * made in, and the main view's camera and projection then. */
+    bool taa_tried = false;
+    ZrGpuImageProgram *taa_resolve = nullptr, *taa_apply = nullptr;
+    ZrGpuTexture *taa_history[2] = {};
+    int taa_now = 0;
+    bool taa_valid = false;
+    uint64_t taa_frame = 0;
+    ZrViewCamera taa_camera = {};
+    float taa_projection[4] = {};
 };
 
 State *create() {
@@ -127,21 +170,33 @@ void release_glow(ZrGpuDevice *gpu, State *s) {
         free_texture(gpu, t);
 }
 
+void release_antialias(ZrGpuDevice *gpu, State *s) {
+    if (!s)
+        return;
+    free_texture(gpu, s->aa_copy);
+    free_texture(gpu, s->aa_edges);
+    free_texture(gpu, s->aa_weights);
+    free_texture(gpu, s->taa_history[0]);
+    free_texture(gpu, s->taa_history[1]);
+    s->taa_valid = false;
+}
+
 void destroy(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;
     release_occlusion(gpu, s);
     release_glow(gpu, s);
-    for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor,
-                                 s->occ_apply, s->glow_down, s->glow_spread, s->glow_apply, s->glow_light, s->copies})
+    release_antialias(gpu, s);
+    free_texture(gpu, s->area_picture);
+    free_texture(gpu, s->smaa_area);
+    free_texture(gpu, s->smaa_search);
+    for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor, s->occ_apply,
+                                 s->glow_down, s->glow_spread, s->glow_apply, s->glow_light, s->copies, s->area,
+                                 s->smaa_edges, s->smaa_weights, s->smaa_blend, s->taa_resolve, s->taa_apply})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
 }
 
-namespace {
-
-/* Whether the camera of this frame's main view follows on from the one before: the same camera
- * and count of cuts, a turn of less than 60 degrees and a field of view within a factor of 1.25. */
 bool camera_continues(const ZrViewCamera &before, const ZrViewCamera &now) {
     if (before.id != now.id || before.cut != now.cut || !(before.flags & ZR_VIEW_CAMERA_VALID))
         return false;
@@ -154,6 +209,69 @@ bool camera_continues(const ZrViewCamera &before, const ZrViewCamera &now) {
         return false;
     const float ratio = before.tan_half_fov > 0.0f ? now.tan_half_fov / before.tan_half_fov : 0.0f;
     return ratio > 0.8f && ratio < 1.25f;
+}
+
+namespace {
+
+/* The projection of a view in pixels of a target of width x height: its centre, the size of a pixel
+ * at distance 1 along each axis, and the half sizes of its visible window, from that window in the
+ * drawing space. False for a view without one. */
+struct ViewProjection {
+    float centre[2] = {}, pixel[2] = {}, half[2] = {};
+};
+
+bool view_projection(const ZrViewParams &view, int width, int height, int space_width, ViewProjection *out) {
+    const ZrViewCamera &camera = view.camera;
+    if (!(camera.flags & ZR_VIEW_CAMERA_VALID) || !(camera.guard > 0.0f) || !(camera.tan_half_fov > 0.0f))
+        return false;
+    const float to_x = static_cast<float>(width) / static_cast<float>(space_width);
+    const float to_y = static_cast<float>(height) / static_cast<float>(ZR_GAME_HEIGHT);
+    out->half[0] = std::fabs(view.screen_scale[0]) / camera.guard * to_x;
+    out->half[1] = std::fabs(view.screen_scale[1]) / camera.guard * to_y;
+    out->centre[0] = (view.screen_offset[0] - view.draw_origin[0]) * to_x;
+    out->centre[1] = (view.screen_offset[1] - view.draw_origin[1]) * to_y;
+    if (!(out->half[0] > 0.0f && out->half[1] > 0.0f))
+        return false;
+    out->pixel[0] = camera.tan_half_fov * camera.aspect / out->half[0];
+    out->pixel[1] = camera.tan_half_fov / out->half[1];
+    return true;
+}
+
+/* The rows of the matrix from the camera now to the world (the inverse of its view matrix, whose
+ * element of row i and column j is view[4 j + i]), three of four, and those of the view matrix of the
+ * camera before. False when the camera now has no inverse (to_world is then left as it was). */
+bool camera_rows(const ZrViewCamera &now, const ZrViewCamera &before, float to_world[12], float to_before[12]) {
+    bool valid = true;
+    const float *v = now.view;
+    double a[3][3], inverse[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+            a[i][j] = v[j * 4 + i];
+    const double det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+                       a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+                       a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+    if (!(std::fabs(det) > 1e-12))
+        valid = false;
+    else {
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                const int i1 = (j + 1) % 3, i2 = (j + 2) % 3, j1 = (i + 1) % 3, j2 = (i + 2) % 3;
+                inverse[i][j] = (a[i1][j1] * a[i2][j2] - a[i1][j2] * a[i2][j1]) / det;
+            }
+        for (int i = 0; i < 3; i++) {
+            double t = 0.0;
+            for (int j = 0; j < 3; j++) {
+                to_world[i * 4 + j] = static_cast<float>(inverse[i][j]);
+                t += inverse[i][j] * v[12 + j];
+            }
+            to_world[i * 4 + 3] = static_cast<float>(-t);
+        }
+    }
+    const float *b = before.view;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++)
+            to_before[i * 4 + j] = b[j * 4 + i];
+    return valid;
 }
 
 } // namespace
@@ -211,14 +329,12 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
      * along each axis, from the visible window in the drawing space. */
     const float to_x = static_cast<float>(in.width) / static_cast<float>(in.space_width);
     const float to_y = static_cast<float>(in.height) / static_cast<float>(ZR_GAME_HEIGHT);
-    const float half_x = std::fabs(view.screen_scale[0]) / camera.guard * to_x;
-    const float half_y = std::fabs(view.screen_scale[1]) / camera.guard * to_y;
-    const float centre_x = (view.screen_offset[0] - view.draw_origin[0]) * to_x;
-    const float centre_y = (view.screen_offset[1] - view.draw_origin[1]) * to_y;
-    if (!(half_x > 0.0f && half_y > 0.0f))
+    ViewProjection projection_now;
+    if (!view_projection(view, in.width, in.height, in.space_width, &projection_now))
         return false;
-    const float pixel_x = camera.tan_half_fov * camera.aspect / half_x;
-    const float pixel_y = camera.tan_half_fov / half_y;
+    const float half_x = projection_now.half[0], half_y = projection_now.half[1];
+    const float centre_x = projection_now.centre[0], centre_y = projection_now.centre[1];
+    const float pixel_x = projection_now.pixel[0], pixel_y = projection_now.pixel[1];
     /* The region of the view in half-size pixels: its visible window within the target and its
      * scissor. */
     float region[4] = {(centre_x - half_x) * 0.5f, (centre_y - half_y) * 0.5f, (centre_x + half_x) * 0.5f,
@@ -274,37 +390,8 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
         r[8 + k] = s->projection_before[k];
         s->projection_before[k] = projection[k];
     }
-    {
-        const float *v = camera.view;
-        double a[3][3], inverse[3][3];
-        for (int i = 0; i < 3; i++)
-            for (int j = 0; j < 3; j++)
-                a[i][j] = v[j * 4 + i];
-        const double det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
-                           a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
-                           a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
-        if (!(std::fabs(det) > 1e-12))
-            r[1] = 1.0f;
-        else {
-            for (int i = 0; i < 3; i++)
-                for (int j = 0; j < 3; j++) {
-                    const int i1 = (j + 1) % 3, i2 = (j + 2) % 3, j1 = (i + 1) % 3, j2 = (i + 2) % 3;
-                    inverse[i][j] = (a[i1][j1] * a[i2][j2] - a[i1][j2] * a[i2][j1]) / det;
-                }
-            for (int i = 0; i < 3; i++) {
-                double t = 0.0;
-                for (int j = 0; j < 3; j++) {
-                    r[12 + i * 4 + j] = static_cast<float>(inverse[i][j]);
-                    t += inverse[i][j] * v[12 + j];
-                }
-                r[12 + i * 4 + 3] = static_cast<float>(-t);
-            }
-        }
-        const float *b = before_camera.view;
-        for (int i = 0; i < 3; i++)
-            for (int j = 0; j < 4; j++)
-                r[24 + i * 4 + j] = b[j * 4 + i];
-    }
+    if (!camera_rows(camera, before_camera, &r[12], &r[24]))
+        r[1] = 1.0f;
     ZrGpuTexture *before = s->history[s->history_now];
     ZrGpuTexture *now = s->history[s->history_now ^ 1];
     ZrGpuTexture *resolve_inputs[3] = {raw, l0, before};
@@ -458,6 +545,200 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
     return ok;
 }
 
+void smaa_preset(int quality, float out[4]) {
+    /* SMAA_PRESET_MEDIUM, HIGH and ULTRA of the reference. */
+    static const float kPresets[3][4] = {
+        {0.1f, 8.0f, 0.0f, -1.0f}, {0.1f, 16.0f, 8.0f, 25.0f}, {0.05f, 32.0f, 16.0f, 25.0f}};
+    const int k = std::clamp(quality, 1, 3) - 1;
+    for (int i = 0; i < 4; i++)
+        out[i] = kPresets[k][i];
+}
+
+namespace {
+
+/* SMAA 1x over the target: the edges of a copy of the picture, their blending weights, and the
+ * picture blended from the copy back into the target. */
+bool smaa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int height) {
+    if (!s->smaa_tried) {
+        s->smaa_tried = true;
+        const int T = ZR_GPU_TIMED_ANTIALIAS;
+        s->smaa_edges =
+            make_program(gpu, "smaa_edges", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE, {ZR_GPU_IMAGE_UNFILTERED}, T);
+        s->smaa_weights = make_program(gpu, "smaa_weights", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
+                                       {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT}, T);
+        s->smaa_blend = make_program(gpu, "smaa_blend", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
+                                     {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT}, T);
+        /* The lookup textures as RGBA: the area's two channels in red and green, the search's one
+         * in red. */
+        std::vector<uint8_t> rgba(static_cast<size_t>(AREATEX_WIDTH) * AREATEX_HEIGHT * 4, 0);
+        for (int i = 0; i < AREATEX_WIDTH * AREATEX_HEIGHT; i++) {
+            rgba[static_cast<size_t>(i) * 4] = areaTexBytes[i * 2];
+            rgba[static_cast<size_t>(i) * 4 + 1] = areaTexBytes[i * 2 + 1];
+        }
+        s->smaa_area = zr_gpu_texture_try_create(gpu, AREATEX_WIDTH, AREATEX_HEIGHT, ZR_GPU_FORMAT_RGBA8,
+                                                 ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        if (s->smaa_area)
+            zr_gpu_texture_write(gpu, s->smaa_area, 0, 0, AREATEX_WIDTH, AREATEX_HEIGHT, rgba.data());
+        rgba.assign(static_cast<size_t>(SEARCHTEX_WIDTH) * SEARCHTEX_HEIGHT * 4, 0);
+        for (int i = 0; i < SEARCHTEX_WIDTH * SEARCHTEX_HEIGHT; i++)
+            rgba[static_cast<size_t>(i) * 4] = searchTexBytes[i];
+        s->smaa_search = zr_gpu_texture_try_create(gpu, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, ZR_GPU_FORMAT_RGBA8,
+                                                   ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        if (s->smaa_search)
+            zr_gpu_texture_write(gpu, s->smaa_search, 0, 0, SEARCHTEX_WIDTH, SEARCHTEX_HEIGHT, rgba.data());
+    }
+    if (!s->smaa_edges || !s->smaa_weights || !s->smaa_blend || !s->smaa_area || !s->smaa_search)
+        return false;
+    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height);
+    ZrGpuTexture *edges = sized(gpu, s->aa_edges, width, height, ZR_GPU_FORMAT_RGBA8);
+    ZrGpuTexture *weights = sized(gpu, s->aa_weights, width, height, ZR_GPU_FORMAT_RGBA8);
+    if (!copy || !edges || !weights)
+        return false;
+    ZrAntialiasingLevel level;
+    zr_antialiasing_level(in.level, &level);
+    float p[64] = {};
+    p[0] = 1.0f / static_cast<float>(width);
+    p[1] = 1.0f / static_cast<float>(height);
+    p[2] = static_cast<float>(width);
+    p[3] = static_cast<float>(height);
+    smaa_preset(level.smaa_quality, &p[4]);
+    zr_gpu_copy(gpu, in.target, copy);
+    zr_gpu_image_pass(gpu, s->smaa_edges, edges, &copy, p, sizeof(p));
+    ZrGpuTexture *weight_inputs[3] = {edges, s->smaa_area, s->smaa_search};
+    zr_gpu_image_pass(gpu, s->smaa_weights, weights, weight_inputs, p, sizeof(p));
+    ZrGpuTexture *blend_inputs[2] = {copy, weights};
+    return zr_gpu_image_pass(gpu, s->smaa_blend, in.target, blend_inputs, p, sizeof(p));
+}
+
+/* TAA over the target: the history resolved from a copy of the picture and the history before, then
+ * written back into the target, sharpened. */
+bool taa(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in, int width, int height) {
+    if (!s->taa_tried) {
+        s->taa_tried = true;
+        const int T = ZR_GPU_TIMED_ANTIALIAS;
+        s->taa_resolve =
+            make_program(gpu, "taa_resolve", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+                         {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH}, T);
+        s->taa_apply = make_program(gpu, "taa_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
+                                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED}, T);
+    }
+    if (!s->taa_resolve || !s->taa_apply || !in.motion || !in.depth)
+        return false;
+    int history_width = 0, history_height = 0;
+    if (s->taa_history[0])
+        zr_gpu_texture_size(s->taa_history[0], &history_width, &history_height);
+    const bool resized = history_width != width || history_height != height;
+    ZrGpuTexture *copy = sized_copy(gpu, s->aa_copy, width, height);
+    ZrGpuTexture *h0 = sized(gpu, s->taa_history[0], width, height, ZR_GPU_FORMAT_RGBA16F);
+    ZrGpuTexture *h1 = sized(gpu, s->taa_history[1], width, height, ZR_GPU_FORMAT_RGBA16F);
+    if (!copy || !h0 || !h1)
+        return false;
+    ZrAntialiasingLevel level;
+    zr_antialiasing_level(in.level, &level);
+    /* The history goes on through pictures that follow one another under a camera that follows on. */
+    ViewProjection projection;
+    const bool known = in.view_valid && view_projection(in.view, width, height, in.space_width, &projection);
+    bool cut = resized || !s->taa_valid || in.frame != s->taa_frame + 1;
+    if (known && !camera_continues(s->taa_camera, in.view.camera))
+        cut = true;
+    float p[64] = {};
+    p[0] = static_cast<float>(width);
+    p[1] = static_cast<float>(height);
+    p[2] = static_cast<float>(level.taa_positions);
+    ZrViewDepthMapping mapping;
+    if (known &&
+        zr_views_depth_mapping(in.view.clip_matrix, in.view.screen_scale[2], in.view.screen_offset[2], &mapping) &&
+        mapping.linear && camera_rows(in.view.camera, s->taa_camera, &p[16], &p[28])) {
+        p[4] = 1.0f;
+        p[5] = mapping.k;
+        p[6] = mapping.c;
+        const float now[4] = {projection.centre[0], projection.centre[1], projection.pixel[0], projection.pixel[1]};
+        for (int k = 0; k < 4; k++) {
+            p[8 + k] = now[k];
+            p[12 + k] = s->taa_projection[k];
+            s->taa_projection[k] = now[k];
+        }
+    }
+    p[3] = cut ? 1.0f : 0.0f;
+    if (known)
+        s->taa_camera = in.view.camera;
+    s->taa_frame = in.frame;
+    s->taa_valid = true;
+    zr_gpu_copy(gpu, in.target, copy);
+    ZrGpuTexture *before = s->taa_history[s->taa_now];
+    ZrGpuTexture *now = s->taa_history[s->taa_now ^ 1];
+    ZrGpuTexture *resolve_inputs[4] = {copy, before, in.motion, in.depth};
+    zr_gpu_image_pass(gpu, s->taa_resolve, now, resolve_inputs, p, sizeof(p));
+    s->taa_now ^= 1;
+    /* The sharpening by level: none at 2 positions, more as more pictures are mixed. */
+    float a[64] = {};
+    a[0] = level.taa_positions <= 2 ? 0.0f : level.taa_positions <= 4 ? 0.15f : 0.25f;
+    ZrGpuTexture *apply_inputs[2] = {now, copy};
+    return zr_gpu_image_pass(gpu, s->taa_apply, in.target, apply_inputs, a, sizeof(a));
+}
+
+} // namespace
+
+void taa_jitter(uint64_t picture, int positions, float out[2]) {
+    /* The radical inverse of the index in a base: the Halton sequence, from its first point. */
+    auto halton = [](uint64_t index, uint64_t base) {
+        double f = 1.0, r = 0.0;
+        while (index > 0) {
+            f /= static_cast<double>(base);
+            r += f * static_cast<double>(index % base);
+            index /= base;
+        }
+        return r;
+    };
+    const uint64_t index = picture % static_cast<uint64_t>(std::max(positions, 1)) + 1;
+    out[0] = static_cast<float>(halton(index, 2) - 0.5);
+    out[1] = static_cast<float>(halton(index, 3) - 0.5);
+}
+
+bool antialias(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in) {
+    if (!gpu || !s || !in.target)
+        return false;
+    int width = 0, height = 0;
+    zr_gpu_texture_size(in.target, &width, &height);
+    if (in.kind == ZR_ANTIALIASING_SMAA)
+        return smaa(gpu, s, in, width, height);
+    if (in.kind == ZR_ANTIALIASING_TAA)
+        return taa(gpu, s, in, width, height);
+    return false;
+}
+
+ZrGpuTexture *area_resolve(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, int width, int height) {
+    if (!gpu || !s || !source || width <= 0 || height <= 0)
+        return nullptr;
+    if (!s->area_tried) {
+        s->area_tried = true;
+        s->area = make_program(gpu, "area_resolve", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_REPLACE,
+                               {ZR_GPU_IMAGE_UNFILTERED}, ZR_GPU_TIMED_PRESENT);
+    }
+    if (!s->area)
+        return nullptr;
+    if (s->area_picture) {
+        int w = 0, h = 0;
+        zr_gpu_texture_size(s->area_picture, &w, &h);
+        if (w != width || h != height)
+            free_texture(gpu, s->area_picture);
+    }
+    if (!s->area_picture)
+        s->area_picture =
+            zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
+                                      ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE);
+    if (!s->area_picture)
+        return nullptr;
+    int sw = 0, sh = 0;
+    zr_gpu_texture_size(source, &sw, &sh);
+    float p[4] = {static_cast<float>(sw) / static_cast<float>(width),
+                  static_cast<float>(sh) / static_cast<float>(height), 0.0f, 0.0f};
+    float block[64] = {};
+    std::memcpy(block, p, sizeof(p));
+    if (!zr_gpu_image_pass(gpu, s->area, s->area_picture, &source, block, sizeof(block)))
+        return nullptr;
+    return s->area_picture;
+}
 
 bool copies(ZrGpuDevice *gpu, State *s, const CopiesInputs &in) {
     if (!s->copies_tried) {

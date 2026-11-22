@@ -583,6 +583,7 @@ enum {
     ZR_GPU_TIMED_PRESENT,
     ZR_GPU_TIMED_OCCLUSION, /* the image passes of the ambient occlusion (zr_picture.h) */
     ZR_GPU_TIMED_GLOW,      /* the image passes of the light of the glowing parts and their bloom */
+    ZR_GPU_TIMED_ANTIALIAS, /* the image passes of the anti-aliasing (SMAA, TAA) */
     ZR_GPU_TIMED_KINDS
 };
 
