@@ -8,7 +8,12 @@
 #include "main/sv_get_image_item.h"
 #include "engine/zgs_vec.h"
 #include "main/xgl_thread.h"
+#include "main/xenoActor.h"
+#include "x2_step_audit.h"
 #include "zohar/zstep.h"
+
+#include <math.h>
+#include <string.h>
 
 /* Builds in destination the rotation that turns the unit vector from onto
  * the unit vector to: the half-angle quaternion (cross(from, to) / s, s / 2)
@@ -195,11 +200,229 @@ void x2_MSeObjProc(unsigned int mode) {
  * state that the step left, projected with the picture's camera, and the logic frame's snapshot of
  * the camera comes back after the draws. At the original rate every picture is a logic frame and
  * this is the original's order.
+ *
+ * The values that a kind names (x2_MSeObjShowForm) are shown on their way: right after the step the
+ * object is kept as the pictures of the logic frame draw it, in one of two banks by the logic frame,
+ * and a picture at r below 1 puts in the values between the object kept in the logic frame before
+ * and the logic frame's, then gives the logic frame's object back after its draws. An object that
+ * the logic frame before did not keep (one taken anew) shows the logic frame's values.
  */
 static MEfCameraParams mseLogicCamParams;
 static int mseCamShown;
 
+/* The object kept after the step of a logic frame, by the logic frame's bank. */
+static _Alignas(16) MSeObj mseKept[2][MSE_OBJ_SLOTS];
+static unsigned long long mseKeptLogic[2][MSE_OBJ_SLOTS];
+static unsigned int mseKeptSerial[2][MSE_OBJ_SLOTS];
+/* The form of each slot's object and the number it was taken with. */
+static const MSeShownForm *mseForm[MSE_OBJ_SLOTS];
+static unsigned int mseSerial[MSE_OBJ_SLOTS];
+static unsigned int mseSerialNext;
+/* The objects whose shown values are in. */
+static unsigned char msePut[MSE_OBJ_SLOTS];
+static int msePutAny;
+static unsigned int mseStepChecks;
+
+void x2_MSeObjShowForm(void *object, const MSeShownForm *form) {
+    const int slot = (int)((MSeObj *)object - MSeObjPoolStorage);
+
+    if (slot >= 0 && slot < MSE_OBJ_SLOTS) {
+        mseForm[slot] = form;
+    }
+}
+
+static float mseShownBetween(float from, float to, float r) {
+    return from + (to - from) * r;
+}
+
+/* A turn on its way the shorter way round. */
+static float mseShownTurn(float from, float to, float r) {
+    float way = to - from;
+
+    while (way > 3.14159265f) {
+        way -= 6.28318531f;
+    }
+    while (way < -3.14159265f) {
+        way += 6.28318531f;
+    }
+    return to - way * (1.0f - r);
+}
+
+static short mseShownCounter(const void *object, const MSeShownForm *form) {
+    short counter;
+
+    memcpy(&counter, (const unsigned char *)object + form->counter, sizeof(counter));
+    return counter;
+}
+
+void x2_MSeObjShownAt(void *shown, const void *before, const void *logic, const MSeShownForm *form, float r) {
+    const int moved = mseShownCounter(before, form) != mseShownCounter(logic, form);
+    int v, i, lane;
+
+    if (shown != logic) {
+        memcpy(shown, logic, sizeof(MSeObj));
+    }
+    if (!(r < 1.0f)) {
+        return;
+    }
+    for (v = 0; v < form->valueCount; v++) {
+        const MSeShownValues *values = &form->values[v];
+        const unsigned char *from = (const unsigned char *)before + values->offset;
+        const unsigned char *to = (const unsigned char *)logic + values->offset;
+        unsigned char *out = (unsigned char *)shown + values->offset;
+
+        switch (values->kind) {
+        case MSE_SHOWN_POINTS:
+            for (i = 0; i < values->count; i++) {
+                const float *a = (const float *)from + i * 4, *b = (const float *)to + i * 4;
+                float *o = (float *)out + i * 4;
+
+                for (lane = 0; lane < 3; lane++) {
+                    o[lane] = mseShownBetween(a[lane], b[lane], r);
+                }
+            }
+            break;
+        case MSE_SHOWN_MATRICES:
+            for (i = 0; i < values->count; i++) {
+                float a[4][4], b[4][4], o[4][4];
+
+                memcpy(a, from + i * sizeof(Matrix4), sizeof(a));
+                memcpy(b, to + i * sizeof(Matrix4), sizeof(b));
+                x2_XenoActorStepMatrixAt(o, (const float(*)[4])a, (const float(*)[4])b, r);
+                memcpy(out + i * sizeof(Matrix4), o, sizeof(o));
+            }
+            break;
+        case MSE_SHOWN_FLOATS:
+            for (i = 0; i < values->count; i++) {
+                ((float *)out)[i] = mseShownBetween(((const float *)from)[i], ((const float *)to)[i], r);
+            }
+            break;
+        case MSE_SHOWN_TRAIL_POINTS:
+        case MSE_SHOWN_TRAIL_ANGLES:
+            /* Entry 0 is where the history starts; each later one comes from the point before it. Written from
+             * the last entry down, the entries read are still the logic frame's. */
+            for (i = values->count - 1; moved && i > 0; i--) {
+                const float *a = (const float *)to + (i - 1) * 4, *b = (const float *)to + i * 4;
+                float *o = (float *)out + i * 4;
+
+                for (lane = 0; lane < 3; lane++) {
+                    o[lane] = values->kind == MSE_SHOWN_TRAIL_POINTS ? mseShownBetween(a[lane], b[lane], r)
+                                                                     : mseShownTurn(a[lane], b[lane], r);
+                }
+            }
+            break;
+        }
+    }
+}
+
+/* The object of the slot was kept by the logic frame given and is the one taken with the slot's number. */
+static const MSeObj *mseKeptBy(int slot, unsigned long long logic) {
+    const int bank = (int)(logic & 1);
+
+    if (mseKeptLogic[bank][slot] != logic || mseKeptSerial[bank][slot] != mseSerial[slot]) {
+        return 0;
+    }
+    return &mseKept[bank][slot];
+}
+
+/* After the step of a logic frame: keeps every object that names its values, as the pictures draw it. */
+static void mseShowKeep(void) {
+    const unsigned long long logic = x2_xglStepPictureLogicFrame();
+    const int bank = (int)(logic & 1);
+    int slot;
+
+    for (slot = 0; slot < MSE_OBJ_SLOTS; slot++) {
+        if ((MSeObjPoolStorage[slot].flags & MSE_OBJ_BUSY) && mseForm[slot] != 0) {
+            memcpy(&mseKept[bank][slot], &MSeObjPoolStorage[slot], sizeof(MSeObj));
+            mseKeptLogic[bank][slot] = logic;
+            mseKeptSerial[bank][slot] = mseSerial[slot];
+        }
+    }
+}
+
+/* Before the draws of a picture at r below 1: the shown values in. */
+static void mseShowPut(float r) {
+    const unsigned long long logic = x2_xglStepPictureLogicFrame();
+    int slot;
+
+    if (!(r < 1.0f)) {
+        return;
+    }
+    for (slot = 0; slot < MSE_OBJ_SLOTS; slot++) {
+        const MSeObj *now, *before;
+
+        if (!(MSeObjPoolStorage[slot].flags & MSE_OBJ_BUSY) || mseForm[slot] == 0 || msePut[slot]) {
+            continue;
+        }
+        now = mseKeptBy(slot, logic);
+        before = mseKeptBy(slot, logic - 1);
+        /* The object must still be the logic frame's: nothing but its step writes it. */
+        if (now == 0 || before == 0 || memcmp(now, &MSeObjPoolStorage[slot], sizeof(MSeObj)) != 0) {
+            continue;
+        }
+        x2_MSeObjShownAt(&MSeObjPoolStorage[slot], before, now, mseForm[slot], r);
+        msePut[slot] = 1;
+        msePutAny = 1;
+    }
+}
+
+/* After the draws: the logic frame's objects back (also what the draws wrote into them). */
+static void mseShowTakeObjects(void) {
+    const unsigned long long logic = x2_xglStepPictureLogicFrame();
+    int slot;
+
+    if (!msePutAny) {
+        return;
+    }
+    msePutAny = 0;
+    for (slot = 0; slot < MSE_OBJ_SLOTS; slot++) {
+        if (msePut[slot]) {
+            const MSeObj *now = mseKeptBy(slot, logic);
+
+            msePut[slot] = 0;
+            if (now != 0) {
+                memcpy(&MSeObjPoolStorage[slot], now, sizeof(MSeObj));
+            }
+        }
+    }
+}
+
+void x2_MSeObjStepAudit(unsigned long long logic, float reached) {
+    static _Alignas(16) MSeObj shown;
+    int slot;
+
+    for (slot = 0; slot < MSE_OBJ_SLOTS; slot++) {
+        const MSeObj *last, *before;
+        float apart = 0.0f;
+        int v, i;
+
+        if (mseForm[slot] == 0 || (last = mseKeptBy(slot, logic - 1)) == 0 || (before = mseKeptBy(slot, logic - 2)) == 0) {
+            continue;
+        }
+        x2_MSeObjShownAt(&shown, before, last, mseForm[slot], reached > 0.9999f ? 1.0f : reached);
+        for (v = 0; v < mseForm[slot]->valueCount; v++) {
+            const MSeShownValues *values = &mseForm[slot]->values[v];
+            const int floats = values->count * (values->kind == MSE_SHOWN_MATRICES ? 16
+                                                : values->kind == MSE_SHOWN_FLOATS  ? 1
+                                                                                    : 4);
+            const float *a = (const float *)((const unsigned char *)&shown + values->offset);
+            const float *b = (const float *)((const unsigned char *)last + values->offset);
+
+            for (i = 0; i < floats; i++) {
+                if (fabsf(a[i] - b[i]) > apart) {
+                    apart = fabsf(a[i] - b[i]);
+                }
+            }
+        }
+        x2_step_pose_count(X2_STEP_POSE_EFFECT_OBJECT, ++mseStepChecks);
+        if (apart > 0.0f) {
+            x2_step_pose_mismatch(X2_STEP_POSE_EFFECT_OBJECT, slot, logic, reached, apart, 0.0f);
+        }
+    }
+}
+
 void x2_MSeObjShowTake(void) {
+    mseShowTakeObjects();
     if (mseCamShown) {
         mseCamShown = 0;
         x2_MEfCamParams = mseLogicCamParams;
@@ -212,6 +435,9 @@ void x2_MSeObjPicture3D(void) {
     x2_MSeObjShowTake();
     if (!x2_StepDrawRun) {
         x2_MSeObjProc(0);
+        if (zstep_active()) {
+            mseShowKeep();
+        }
     }
     if (zstep_active() && (x2_MSeObjReady & 1)) {
         camera = x2_xglStudioGetCamera2(0);
@@ -220,6 +446,7 @@ void x2_MSeObjPicture3D(void) {
             mseCamShown = 1;
             mseObjTakeCamera(camera);
         }
+        mseShowPut(x2_StepShown);
     }
     x2_MSeObjProc(1);
 }
@@ -243,6 +470,9 @@ MSeObj *x2_MSeObjAlloc(void) {
             if (!(object->flags & MSE_OBJ_BUSY)) {
                 object->imageMapper = 0;
                 object->flags = MSE_OBJ_BUSY;
+                /* PORT: an object taken anew names no values and was kept by no logic frame. */
+                mseForm[object - MSeObjPoolStorage] = 0;
+                mseSerial[object - MSeObjPoolStorage] = ++mseSerialNext;
                 x2_MSeObjCount++;
                 object->modeProc[0] = 0;
                 object->modeProc[1] = 0;

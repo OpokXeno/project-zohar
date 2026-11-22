@@ -30,7 +30,8 @@ enum {
     X2_STEP_POSE_EFFECT,
     X2_STEP_POSE_EVENT,
     X2_STEP_POSE_INTERFACE,
-    X2_STEP_POSE_MENU
+    X2_STEP_POSE_MENU,
+    X2_STEP_POSE_EFFECT_OBJECT
 };
 void x2_step_pose_mismatch(int system, int index, unsigned long long logic, float reached, float place, float turn);
 void x2_step_pose_count(int system, unsigned int checks);

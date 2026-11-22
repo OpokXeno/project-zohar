@@ -69,6 +69,43 @@ void x2_MSeObjProc(unsigned int mode);
 void x2_MSeObjPicture3D(void);
 void x2_MSeObjPicture2D(void);
 void x2_MSeObjShowTake(void);
+/*
+ * PORT: what a picture between two logic frames shows of an effect object. Each kind names the values
+ * of its block that its draws read and that move (x2_MSeObjShowForm, called by its constructor); the
+ * values of a kind that names none stay with the logic frame. A picture at r below 1 shows each value
+ * on its way from the value that the pictures of the logic frame before drew to the logic frame's.
+ */
+typedef enum MSeShownKind {
+    MSE_SHOWN_POINTS,       /* points: x, y and z along a line, w the logic frame's */
+    MSE_SHOWN_MATRICES,     /* matrices: the place and the lengths of the rows along a line, the turn along the shorter arc */
+    MSE_SHOWN_FLOATS,       /* floats along a line */
+    MSE_SHOWN_TRAIL_POINTS, /* a row of fixed points along which the object's history moves on by one entry per logic
+                               frame: entry i is shown on its way from the point of entry i - 1 */
+    MSE_SHOWN_TRAIL_ANGLES  /* the turns (x, y and z) of such a row, each the shorter way round */
+} MSeShownKind;
+
+typedef struct MSeShownValues {
+    unsigned short offset; /* from the start of the object */
+    unsigned short count;  /* points, matrices or floats */
+    unsigned char kind;    /* MSeShownKind */
+} MSeShownValues;
+
+typedef struct MSeShownForm {
+    const MSeShownValues *values;
+    int valueCount;
+    /* The offset of the short counter that the object's advance moves on: the trail rows move only in a logic frame
+     * whose counter differs from the logic frame before's (an effect that the battle pauses stands still). */
+    int counter;
+} MSeShownForm;
+
+/* Names the values of a new object that move between two logic frames. */
+void x2_MSeObjShowForm(void *object, const MSeShownForm *form);
+/* The object as a picture at r shows it: logic with the values of form on their way from before (shown may be
+ * logic). At r 1 and above it is logic. */
+void x2_MSeObjShownAt(void *shown, const void *before, const void *logic, const MSeShownForm *form, float r);
+/* The pose check (X2_STEP_POSE) of the objects at the start of a logic frame: the last picture of the logic frame
+ * before, at the part reached, showed the logic frame's values. */
+void x2_MSeObjStepAudit(unsigned long long logic, float reached);
 /* Takes a free slot of the pool; 0 when none is left. */
 MSeObj *x2_MSeObjAlloc(void);
 void x2_MSeSetMode1Hook(MSeHook hook);

@@ -9,7 +9,7 @@
  * picture between two logic frames is produced with, the forms of the map models between two
  * logic frames, the values of the effects between two logic frames, the tracks of the event
  * scenes between two ticks, the passes of the battle's effect objects in the pictures of a
- * logic frame, the battle interface's objects and the message slots between two logic frames, and the screen
+ * logic frame and the values those objects show between two logic frames, the battle interface's objects and the message slots between two logic frames, and the screen
  * filters between two logic frames.
  * The game's code is linked in as it is in the program; no game data is read. */
 #include "main/nml_model_set.h"
@@ -712,6 +712,157 @@ static void test_effect_objects(void) {
     x2_MSeObjShutdown();
 }
 
+/* The values of the battle's effect objects between two logic frames (x2_MSeObjShowForm): a picture at r below 1
+ * shows a point, a float and a matrix of an object on their way from what the logic frame before drew, the trail
+ * rows slide by one entry of their row when the object's counter moved on, and the turns of a trail go the shorter
+ * way round; at 1 the object is the logic frame's. In the pictures of a loop of pieces at four times the rate the
+ * drawn place goes in even steps, a new object shows the logic frame's place, and the logic frame's object comes
+ * back after each picture. */
+typedef struct MseShownTest {
+    MSeObj head;
+} MseShownTest;
+
+#define MSEV_POINT 0x60
+#define MSEV_FLOAT 0x70
+#define MSEV_MATRIX 0x80
+#define MSEV_TRAIL 0xC0
+#define MSEV_TURNS 0x100
+#define MSEV_COUNTER 0x140
+
+static const MSeShownValues msevValues[] = {
+    {MSEV_POINT, 1, MSE_SHOWN_POINTS},
+    {MSEV_FLOAT, 1, MSE_SHOWN_FLOATS},
+    {MSEV_MATRIX, 1, MSE_SHOWN_MATRICES},
+    {MSEV_TRAIL, 4, MSE_SHOWN_TRAIL_POINTS},
+    {MSEV_TURNS, 4, MSE_SHOWN_TRAIL_ANGLES},
+};
+static const MSeShownForm msevForm = {msevValues, 5, MSEV_COUNTER};
+
+static float *msev_floats(MSeObj *object, int offset) {
+    return (float *)((unsigned char *)object + offset);
+}
+
+static float msev_drawn[32];
+static int msev_count;
+
+static void msev_step(MSeObj *object) {
+    (void)object;
+}
+
+static void msev_draw(MSeObj *object) {
+    if (msev_count < 32)
+        msev_drawn[msev_count++] = msev_floats(object, MSEV_POINT)[0];
+}
+
+static void msev_advance(MSeObj *object) {
+    msev_floats(object, MSEV_POINT)[0] += 8.0f;
+    (*(short *)((unsigned char *)object + MSEV_COUNTER))++;
+}
+
+static float msev_reached;
+
+static void msev_picture(void) {
+    ZstepPiece pieces[2];
+    int count;
+
+    /* The loop takes the pieces of the frame, the program's turn decides the next frame, then the render step
+     * draws. */
+    count = x2_xglStepPieces(pieces);
+    x2_Step = pieces[count - 1];
+    x2_xglStepPictureBegin();
+    x2_xglStepRound();
+    x2_StepDrawRun = !pieces[count - 1].tick;
+    msev_reached = pieces[count - 1].tick ? pieces[count - 1].dt : msev_reached + pieces[count - 1].dt;
+    x2_StepShown = msev_reached > 0.9999f ? 1.0f : msev_reached;
+    x2_MSeObjPicture3D();
+    x2_MSeObjPicture2D();
+    x2_MSeObjShowTake();
+    x2_StepDrawRun = 0;
+    x2_StepShown = 1.0f;
+}
+
+static void test_effect_object_values(void) {
+    static _Alignas(16) MSeObj before, logic, shown;
+    float *m;
+    MSeObj *object;
+    int i;
+
+    memset(&before, 0, sizeof(before));
+    memset(&logic, 0, sizeof(logic));
+    msev_floats(&before, MSEV_POINT)[0] = 0.0f;
+    msev_floats(&logic, MSEV_POINT)[0] = 8.0f;
+    msev_floats(&logic, MSEV_POINT)[3] = 1.0f;
+    msev_floats(&before, MSEV_FLOAT)[0] = 1.0f;
+    msev_floats(&logic, MSEV_FLOAT)[0] = 0.5f;
+    /* The matrix: a half turn about y at the logic frame, none before, and a move of 4 in x. */
+    m = msev_floats(&before, MSEV_MATRIX);
+    m[0] = m[5] = m[10] = m[15] = 1.0f;
+    m = msev_floats(&logic, MSEV_MATRIX);
+    m[0] = 0.0f, m[2] = -1.0f, m[5] = 1.0f, m[8] = 1.0f, m[10] = 0.0f, m[12] = 4.0f, m[15] = 1.0f;
+    for (i = 0; i < 4; i++) {
+        msev_floats(&logic, MSEV_TRAIL)[i * 4] = (float)(i * 10);
+        msev_floats(&before, MSEV_TRAIL)[i * 4] = (float)(i * 10);
+        msev_floats(&logic, MSEV_TURNS)[i * 4] = i == 2 ? -3.0f : 3.0f;
+    }
+    *(short *)((unsigned char *)&logic + MSEV_COUNTER) = 1;
+
+    x2_MSeObjShownAt(&shown, &before, &logic, &msevForm, 0.25f);
+    check(fabsf(msev_floats(&shown, MSEV_POINT)[0] - 2.0f) < 1e-6f && msev_floats(&shown, MSEV_POINT)[3] == 1.0f,
+          "effect object values: a point a quarter of the way, w the logic frame's");
+    check(fabsf(msev_floats(&shown, MSEV_FLOAT)[0] - 0.875f) < 1e-6f, "effect object values: a float a quarter of the way");
+    m = msev_floats(&shown, MSEV_MATRIX);
+    check(fabsf(m[12] - 1.0f) < 1e-5f && fabsf(m[0] * m[0] + m[2] * m[2] - 1.0f) < 1e-4f && fabsf(m[2] + 0.3827f) < 1e-3f,
+          "effect object values: a matrix a quarter of the way, its place along a line and its turn along the arc");
+    check(fabsf(msev_floats(&shown, MSEV_TRAIL)[0]) < 1e-6f && fabsf(msev_floats(&shown, MSEV_TRAIL)[4] - 2.5f) < 1e-5f &&
+              fabsf(msev_floats(&shown, MSEV_TRAIL)[12] - 22.5f) < 1e-5f,
+          "effect object values: a trail entry shown on its way from the entry before it");
+    check(fabsf(cosf(msev_floats(&shown, MSEV_TURNS)[8]) - cosf(3.0708f)) < 1e-3f &&
+              fabsf(sinf(msev_floats(&shown, MSEV_TURNS)[8]) - sinf(3.0708f)) < 1e-3f,
+          "effect object values: a turn of a trail the shorter way round");
+    x2_MSeObjShownAt(&shown, &before, &logic, &msevForm, 1.0f);
+    check(memcmp(&shown, &logic, sizeof(logic)) == 0, "effect object values: at 1 the logic frame's object");
+    *(short *)((unsigned char *)&before + MSEV_COUNTER) = 1;
+    x2_MSeObjShownAt(&shown, &before, &logic, &msevForm, 0.25f);
+    check(fabsf(msev_floats(&shown, MSEV_TRAIL)[4] - 10.0f) < 1e-6f,
+          "effect object values: a trail whose counter stood still does not slide");
+
+    /* The pictures of a loop of pieces at four times the rate. */
+    x2_xglStudioSetup();
+    x2_MSeObjInit();
+    object = x2_MSeObjAlloc();
+    check(object != 0, "effect object values: a slot of the pool");
+    if (object == 0)
+        return;
+    memset(msev_floats(object, MSEV_POINT), 0, 16);
+    *(short *)((unsigned char *)object + MSEV_COUNTER) = 0;
+    object->modeProc[0] = msev_step;
+    object->modeProc[1] = 0;
+    object->modeProc[2] = msev_draw;
+    object->modeProc[3] = msev_advance;
+    x2_MSeObjShowForm(object, &msevForm);
+    zstep_set_rates(30000, 120000);
+    x2_xglStepLoopWhole(0);
+    x2_xglStepRound();
+    msev_count = 0;
+    for (i = 0; i < 12; i++)
+        msev_picture();
+    check(msev_count == 12, "effect object values: a draw in every picture");
+    check(msev_drawn[0] == 0.0f && msev_drawn[3] == 0.0f, "effect object values: a new object shows the logic frame's place");
+    for (i = 4; i < 12; i++) {
+        const float logicPlace = (float)(8 * (i / 4));
+        const float expected = logicPlace - 8.0f + 2.0f * (float)(i % 4 + 1);
+
+        if (fabsf(msev_drawn[i] - expected) > 1e-5f) {
+            printf("picture %d drew %g, %g expected\n", i, (double)msev_drawn[i], (double)expected);
+            check(0, "effect object values: the place goes in even steps of a quarter of the logic frame's move");
+            break;
+        }
+    }
+    check(fabsf(msev_floats(object, MSEV_POINT)[0] - 24.0f) < 1e-6f,
+          "effect object values: after the pictures the object holds the logic frame's place");
+    x2_MSeObjShutdown();
+}
+
 /* One logic frame of a loop of pieces at the rate set: the rounds up to the one that holds its start. */
 static void next_tick(void) {
     ZstepPiece pieces[2];
@@ -1198,6 +1349,7 @@ int main(void) {
     test_effect_values();
     test_event_tracks();
     test_effect_objects();
+    test_effect_object_values();
     test_interface_objects();
     test_message_slots();
     test_screen_values();

@@ -85,6 +85,14 @@ void x2_MEfSetWaveMode(WaveHost *host);
 void x2_MEfDrawWaveEffect(WaveHost *host);
 void x2_MEfAdvanceHistoryTrail(WaveHost *host);
 
+/* PORT: the pulse runs along the wave's fixed samples by one sample per logic frame (the history): between two
+ * logic frames the samples it is drawn at are shown on their way from the sample before. */
+static const MSeShownValues mefWaveShownValues[] = {
+    {offsetof(WaveHost, block.blendedSamples), MEF_WAVE_SAMPLE_COUNT, MSE_SHOWN_TRAIL_POINTS},
+    {offsetof(WaveHost, block.sineSamples), MEF_WAVE_SAMPLE_COUNT, MSE_SHOWN_TRAIL_POINTS},
+};
+static const MSeShownForm mefWaveShownForm = {mefWaveShownValues, 2, offsetof(WaveHost, block.frameCounter)};
+
 int x2_MEfCreateWaveEffect(WaveHost *host) {
     WaveBlock *block;
     Vector4 *startPoint;
@@ -113,6 +121,7 @@ int x2_MEfCreateWaveEffect(WaveHost *host) {
     host->setMode = x2_MEfSetWaveMode;
     host->draw = x2_MEfDrawWaveEffect;
     host->advance = x2_MEfAdvanceHistoryTrail;
+    x2_MSeObjShowForm(host, &mefWaveShownForm);
     return 1;
 }
 

@@ -269,8 +269,7 @@ int x2_gsPageDrawnThisFrame(int page);
 void x2_gsPageDone(void);
 /* The end of a pass of effects: the frame is the target again and the picture is kept as page 1 of the next frame
  * while an effect reads that page. */
-void x2_gsPageKeepLast(void);
-/* A vertex at x, y (sixteenths of a pixel, the drawing origin taken away) with a texture place u, v in sixteenths
+void x2_gsPageKeepLast(void);/* A vertex at x, y (sixteenths of a pixel, the drawing origin taken away) with a texture place u, v in sixteenths
  * of a texel of a page. */
 void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba, int u, int v);
 /* The anchor x2_gsPageState gives: ZR_ANCHOR_FILL, or ZR_ANCHOR_COVER while a caller draws copies of the picture

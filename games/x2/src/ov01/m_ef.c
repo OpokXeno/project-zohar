@@ -342,6 +342,16 @@ void x2_MEfWaitStep(MEfStepObject *object) {
     }
 }
 
+/* PORT: the trail runs along its fixed path by one step per logic frame (the history of its flags): between two
+ * logic frames the points and turns it is drawn at are shown on their way from the step before. */
+static const MSeShownValues mefStepShownValues[] = {
+    {offsetof(MEfStepObject, record.path[0]), 25, MSE_SHOWN_TRAIL_POINTS},
+    {offsetof(MEfStepObject, record.path[1]), 25, MSE_SHOWN_TRAIL_POINTS},
+    {offsetof(MEfStepObject, record.path[2]), 25, MSE_SHOWN_TRAIL_ANGLES},
+    {offsetof(MEfStepObject, record.path[3]), 25, MSE_SHOWN_TRAIL_ANGLES},
+};
+static const MSeShownForm mefStepShownForm = {mefStepShownValues, 4, offsetof(MEfStepObject, record.step)};
+
 int x2_MEfCreateHermitePath(MEfStepObject *object) {
     MEfStepRecord *record;
     Vector4 *keyWalks;
@@ -359,6 +369,7 @@ int x2_MEfCreateHermitePath(MEfStepObject *object) {
     object->flags_callback = x2_MEfSetPhaseFlags;
     object->draw_callback = x2_MEfDrawStepTrail;
     object->advance_callback = x2_MEfAdvanceStep;
+    x2_MSeObjShowForm(object, &mefStepShownForm);
     return 1;
 }
 
@@ -672,6 +683,15 @@ void x2_MEfAdvanceStepShort(MEfPathObject *object);
  * frame, clears both sampled rows and starts each at the frame origin, samples
  * the path, then installs the flags, draw and advance callbacks. Returns 1.
  */
+/* PORT: the path step's trail moves on its track as the stepped trail on its path. */
+static const MSeShownValues mefPathShownValues[] = {
+    {offsetof(MEfPathObject, record.track[0]), 19, MSE_SHOWN_TRAIL_POINTS},
+    {offsetof(MEfPathObject, record.track[1]), 19, MSE_SHOWN_TRAIL_POINTS},
+    {offsetof(MEfPathObject, record.track[2]), 19, MSE_SHOWN_TRAIL_ANGLES},
+    {offsetof(MEfPathObject, record.track[3]), 19, MSE_SHOWN_TRAIL_ANGLES},
+};
+static const MSeShownForm mefPathShownForm = {mefPathShownValues, 4, offsetof(MEfPathObject, record.step)};
+
 int x2_MEfCreatePathStep(MEfPathObject *object) {
     MEfPathRecord *record;
     Vector4 *trackRows;
@@ -689,6 +709,7 @@ int x2_MEfCreatePathStep(MEfPathObject *object) {
     object->flags_callback = x2_MEfSetPathPhaseFlags;
     object->draw_callback = x2_MEfDrawPathStepTrail;
     object->advance_callback = x2_MEfAdvanceStepShort;
+    x2_MSeObjShowForm(object, &mefPathShownForm);
     return 1;
 }
 

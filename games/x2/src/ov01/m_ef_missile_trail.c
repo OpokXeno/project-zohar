@@ -88,6 +88,17 @@ void x2_MEfDrawTrailMissiles(MEfMissileTrailObject *obj);
 void x2_MEfDrawTrailStrips(MEfMissileTrailObject *obj);
 void x2_MEfAdvanceMissileTrail(MEfMissileTrailObject *object);
 
+/* PORT: the values that move between two logic frames: the missiles, the edge points of the trails and the fade of
+ * the models. */
+static const MSeShownValues mefMissileTrailShownValues[] = {
+    {offsetof(MEfMissileTrailObject, sub.matrices), MEF_TRAIL_BLOCKS, MSE_SHOWN_MATRICES},
+    {offsetof(MEfMissileTrailObject, sub.leftEdge), MEF_TRAIL_BLOCKS * MEF_TRAIL_POINTS, MSE_SHOWN_POINTS},
+    {offsetof(MEfMissileTrailObject, sub.rightEdge), MEF_TRAIL_BLOCKS * MEF_TRAIL_POINTS, MSE_SHOWN_POINTS},
+    {offsetof(MEfMissileTrailObject, sub.transparency_b), 1, MSE_SHOWN_FLOATS},
+};
+static const MSeShownForm mefMissileTrailShownForm = {mefMissileTrailShownValues, 4,
+                                                       offsetof(MEfMissileTrailObject, sub.ticks)};
+
 int x2_MEfCreateMissileTrail(MEfMissileTrailObject *obj) {
     MEfMissileTrailSub *sub;
     Matrix4 actorMatrix;
@@ -126,6 +137,7 @@ int x2_MEfCreateMissileTrail(MEfMissileTrailObject *obj) {
     obj->drawFunc = x2_MEfDrawTrailMissiles;
     obj->drawStripsFunc = x2_MEfDrawTrailStrips;
     obj->advanceFunc = x2_MEfAdvanceMissileTrail;
+    x2_MSeObjShowForm(obj, &mefMissileTrailShownForm);
     return 1;
 }
 

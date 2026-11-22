@@ -19,6 +19,7 @@
 #include "main/msg_state.h"
 #include "main/ysegf.h"
 #include "main/sef.h"
+#include "main/m_se_obj.h"
 #include "main/xenoActor.h"
 #include "main/ytachi_test.h"
 #include "main/undulate.h"
@@ -402,6 +403,7 @@ int x2_GameStepFrameBegin(void) {
         x2_mapObjectStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
         x2_sefStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
         x2_cfeStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
+        x2_MSeObjStepAudit(x2_xglStepLogicFrame(), x2_StepReached + (count == 2 ? pieces[0].dt : 0.0f));
     }
     /* The picture of this frame shows the part of the logic frame that its piece reaches; with the
      * developer's check X2_STEP_FREEZE the piece takes the whole logic frame. */

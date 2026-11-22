@@ -92,6 +92,15 @@ void x2_MEfDrawSwayStrands(MEfSwayObject *object);
 void x2_MEfAdvanceSway(MEfSwayObject *object);
 void x2_MEfUpdateSway(MEfSwayObject *object);
 
+/* PORT: the values that move between two logic frames: the missiles, the samples of the strands and the fade of the
+ * models. */
+static const MSeShownValues mefSwayShownValues[] = {
+    {offsetof(MEfSwayObject, block.missileMatrices), MEF_SWAY_ARMS, MSE_SHOWN_MATRICES},
+    {offsetof(MEfSwayObject, block.samples), MEF_SWAY_ARMS * MEF_SWAY_SAMPLES, MSE_SHOWN_POINTS},
+    {offsetof(MEfSwayObject, block.modelOpacity), 1, MSE_SHOWN_FLOATS},
+};
+static const MSeShownForm mefSwayShownForm = {mefSwayShownValues, 3, offsetof(MEfSwayObject, block.step)};
+
 int x2_MEfCreateSway(MEfSwayObject *object) {
     MEfSwayBlock *block;
     Matrix4 baseMatrix;
@@ -132,6 +141,7 @@ int x2_MEfCreateSway(MEfSwayObject *object) {
     object->callbacks[1] = x2_MEfDrawSwayMissiles;
     object->callbacks[2] = x2_MEfDrawSwayStrands;
     object->callbacks[3] = x2_MEfAdvanceSway;
+    x2_MSeObjShowForm(object, &mefSwayShownForm);
     return 1;
 }
 
