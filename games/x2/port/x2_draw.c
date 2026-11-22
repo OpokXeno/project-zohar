@@ -28,11 +28,11 @@ void x2_draw_blend(ZrState *state, int a, int b, int c, int d, int fix) {
     if (a == b) {
         state->blend = d == 0 ? ZR_BLEND_NONE : d == 1 ? ZR_BLEND_KEEP : ZR_BLEND_ZERO;
     } else if (a == 0 && b == 1 && d == 1) {
-        state->blend = c == 2 ? ZR_BLEND_FIXED : ZR_BLEND_NORMAL;
+        state->blend = c == 2 ? ZR_BLEND_FIXED : c == 1 ? ZR_BLEND_BY_DEST_ALPHA : ZR_BLEND_NORMAL;
     } else if (a == 0 && b == 2 && d == 1) {
-        state->blend = c == 2 ? ZR_BLEND_FIXED_ADD : ZR_BLEND_ADD;
+        state->blend = c == 2 ? ZR_BLEND_FIXED_ADD : c == 1 ? ZR_BLEND_ADD_BY_DEST_ALPHA : ZR_BLEND_ADD;
     } else if (a == 2 && b == 0 && d == 1) {
-        state->blend = c == 2 ? ZR_BLEND_FIXED_SUBTRACT : ZR_BLEND_SUBTRACT;
+        state->blend = c == 2 ? ZR_BLEND_FIXED_SUBTRACT : c == 1 ? ZR_BLEND_SUBTRACT_BY_DEST_ALPHA : ZR_BLEND_SUBTRACT;
     } else if (a == 1 && b == 2 && d == 2) {
         state->blend = c == 2 ? ZR_BLEND_DARKEN_FIXED : ZR_BLEND_DARKEN;
     } else if (a == 1 && b == 2 && c == 2 && d == 0) {
@@ -44,7 +44,8 @@ void x2_draw_blend(ZrState *state, int a, int b, int c, int d, int fix) {
     } else {
         if (!reported) {
             reported = 1;
-            zlog_write(draw_log(), ZLOG_WARN, "the blend (%d - %d) * %d + %d is drawn with normal blending", a, b, c, d);
+            zlog_write(draw_log(), ZLOG_WARN, "the blend (%d - %d) * %d + %d is drawn with normal blending", a, b, c,
+                       d);
         }
         state->blend = ZR_BLEND_NORMAL;
     }
@@ -87,8 +88,8 @@ int x2_draw_texture(ZrState *state, unsigned int base_block, unsigned int buffer
     int w = 0, h = 0;
     ZrImage *image;
 
-    image = x2_picture_uploaded_image(base_block - area, buffer_width, pixel_format, indexed, palette_block - area, &w,
-                                      &h);
+    image =
+        x2_picture_uploaded_image(base_block - area, buffer_width, pixel_format, indexed, palette_block - area, &w, &h);
     if (!image && indexed)
         image = x2_picture_uploaded_image(base_block - area, buffer_width, pixel_format, 0, 0, &w, &h);
     if (width)
@@ -282,8 +283,8 @@ static int region_runs(RegionRun *runs, int pixels, int texel, int repeat, int l
     return count;
 }
 
-void x2_draw_sprite_region(const ZrState *state, int x0, int y0, int x1, int y1, int u, int v, int repeat,
-                           int u_limit, int v_limit, uint32_t z, uint32_t rgba, int width, int height) {
+void x2_draw_sprite_region(const ZrState *state, int x0, int y0, int x1, int y1, int u, int v, int repeat, int u_limit,
+                           int v_limit, uint32_t z, uint32_t rgba, int width, int height) {
     RegionRun across[REGION_RUNS], down[REGION_RUNS];
     int step_x = x1 < x0 ? -1 : 1, step_y = y1 < y0 ? -1 : 1;
     int columns = region_runs(across, (x1 - x0) * step_x, u, repeat, u_limit);

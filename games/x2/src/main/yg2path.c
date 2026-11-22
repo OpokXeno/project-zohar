@@ -28,6 +28,8 @@
 #include "main/gr_screen.h"
 
 #include "main/xgl_2.h"
+#include "x2_frame.h"
+#include "x2_text.h"
 /* Page shown by yg2PathDraw; yg2PathMode selects it and yg2PathRun dispatches the pad input on it. */
 enum YgPathPage { YG2PATH_PAGE_MENU = 0, YG2PATH_PAGE_GRID = 1, YG2PATH_PAGE_MESSAGE = 2, YG2PATH_PAGE_PROFILE = 3 };
 
@@ -72,7 +74,6 @@ typedef struct YgCitizenRecord {
     char hobby[0x17];
     char profile[0x97];
 } YgCitizenRecord;
-
 
 /* citizenFlags: one byte per citizen (0x32 of them) and questFlags: one byte
    per path (0x24 of them); the low nibble of a path byte is its status
@@ -306,7 +307,7 @@ extern const char x2_yg2PathCitizenPxyName[];
 extern const char x2_yg2PathCitizenTxyName[];
 extern const char x2_yg2PathCitizenXhrName[];
 extern const char x2_yg2PathCitizenMotionName[];
-extern const char x2_yg2PathAchievementHelpText[];
+extern char x2_yg2PathAchievementHelpText[];
 extern const char x2_yg2PathCitizenImageName[];
 extern const char x2_yg2PathCitizenImageAssertText[];
 extern const char x2_yg2PathCitizenAlphaImageName[];
@@ -617,7 +618,6 @@ extern char x2_yg2PathHobbyLabelText[];
 extern signed char x2_yg2PathPortraitIndexTable[];
 extern int x2_yg2PathMessagePanelImage[];
 extern char x2_yg2PathSubjectTitleText[];
-extern const char x2_yg2PathLocationTitleText[];
 extern char x2_yg2PathMessageTitleText[];
 extern char x2_yg2PathClientTitleText[];
 
@@ -635,7 +635,7 @@ void x2_yg2PathDrawMessagePage(int scroll) {
     x2_textDrawDigitsWideAlt(74, 15, yg2PathCurrentPath + 1, 2);
     x2_menuDrawOutlineWindow(24, 40, 391, 50);
     x2_menuDrawTitledFrameBlue(29, 47, 235, 37, x2_yg2PathSubjectTitleText);
-    x2_menuDrawTitledFrameBlue(267, 47, 144, 37, x2_yg2PathLocationTitleText);
+    x2_menuDrawTitledFrameBlue(267, 47, 144, 37, x2_text(X2_TEXT_MAIN_YG2_PATH_LOCATION_TITLE_TEXT));
     x2_panelDrawNineSlice(x2_yg2PathPanelImage, 26, 109, 460, 250);
     x2_menuDrawCell(490, 53, 114, 1);
     x2_menuDrawCell(418, 34, 140, 1);
@@ -906,8 +906,8 @@ void x2_yg2PathDrawFrame(void) {
     x2_gifStateSuppressDrawHook();
 }
 
-extern const char x2_yg2PathProfileHelpText[];
-extern const char x2_yg2PathPageSwitchHelpText[];
+extern char x2_yg2PathProfileHelpText[];
+extern char x2_yg2PathPageSwitchHelpText[];
 
 int x2_yg2PathHandleMenuInput(void) {
     if ((x2_PadData[0].pressed & PAD_CROSS) != 0) {
@@ -1175,6 +1175,9 @@ void x2_yg2PathUpdateCamera(int x, int y, int width, int height) {
     } else {
         x2_yg2PathModelHandles.actor->rotation.y = 0.0f;
     }
+    /* PORT: the window of the model is given on the original picture, which a wider picture keeps
+     * in its middle with the page around it. */
+    x += x2_frame_picture_extend();
     x2_xglCameraSetWindow(x2_xglStudioSelectGetActiveCamera(1), x, y, x + width, y + height);
     x2_pxySetCameraEnable(0, 1);
     x2_pxySetCameraEnable(1, 1);
@@ -1203,13 +1206,11 @@ const char x2_yg2PathCitizenXhrName[32] = "model\\char\\citizen\\ukun00.xhr";
 const char x2_yg2PathCitizenMotionName[24] = "motion\\ukun00.xap";
 /* JP: Look at your achievements. ♪\nPress &03 to view achievements.\nPress &04 to go back.
  * EN: Look at your achievements. (note)\nPress &03 to view achievements.\nPress &04 to go back. */
-const char x2_yg2PathAchievementHelpText[88] =
-    "Look at your achievements. \242\366\\nPress &03 to view achievements.\\nPress &04 to go back.";
+char x2_yg2PathAchievementHelpText[88] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_ACHIEVEMENT_HELP_TEXT);
 const char x2_yg2PathCitizenImageName[32] = "iwase\\img\\citizen\\c01.xtx";
 const char x2_yg2PathCitizenImageAssertText[16] = "imgCitizen";
 const char x2_yg2PathCitizenAlphaImageName[32] = "iwase\\img\\citizen\\ctz_alpha.xtx";
 const char x2_yg2PathCitizenAlphaAssertText[16] = "imgCtzAlpha";
-const char x2_yg2PathLocationTitleText[16] = "Location";
 const char x2_yg2PathTextHeader[72] = "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom14;$han1;$prop1;$xx0,20;";
 const YgCitizenFileName x2_yg2PathPortraitPathPrefix = {
     .first = 0x6d695c6573617769ULL, .second = 0x657a697469635c67ULL, .third = 6511726, .fourth = 0};
@@ -1219,9 +1220,8 @@ const char x2_yg2PathPortraitFormat[32] = "%s%d.xtx\000\000\000\000\000\000\000\
 const char x2_yg2PathDetailTextHeader[72] = "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom16;$han1;$prop1;$xx0,20;";
 /* JP: Find out who you've met. ♪\nPress &03 to view profiles.\nPress &04 to go back.
  * EN: Find out who you've met. (note)\nPress &03 to view profiles.\nPress &04 to go back. */
-const char x2_yg2PathProfileHelpText[80] =
-    "Find out who you've met. \242\366\\nPress &03 to view profiles.\\nPress &04 to go back.";
-const char x2_yg2PathPageSwitchHelpText[72] = "Use the L1 and R1 buttons to switch pages.\\nPress &04 to go back.";
+char x2_yg2PathProfileHelpText[80] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_PROFILE_HELP_TEXT);
+char x2_yg2PathPageSwitchHelpText[72] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_PAGE_SWITCH_HELP_TEXT);
 
 void x2_yg2PathEaseCursor(void) {
     double zero = 0.0;
@@ -1296,7 +1296,7 @@ void x2_yg2PathRun(void) {
                 x2_yg2PathUpdateCamera(0x115, 0x57, 0xD8, 0xFE);
             } else {
                 x2_yg2PathUpdateCamera(0x115, (int)(214.0f - (float)x2_yg2PathScroll * 0.0078125f * 127.0f), 0xD8,
-                                    (int)((float)x2_yg2PathScroll * 0.0078125f * 254.0f));
+                                       (int)((float)x2_yg2PathScroll * 0.0078125f * 254.0f));
             }
             if ((x2_PadData[0].pressed & PAD_CROSS) != 0) {
                 yg2PathDetailOpen = 0;
@@ -1311,7 +1311,7 @@ void x2_yg2PathRun(void) {
                     x2_yg2PathUpdateCamera(0x28, 0x50, 0xD8, 0xFE);
                 } else {
                     x2_yg2PathUpdateCamera(0x28, (int)(207.0f - (float)x2_yg2PathScroll * 0.0078125f * 127.0f), 0xD8,
-                                        (int)((float)x2_yg2PathScroll * 0.0078125f * 254.0f));
+                                           (int)((float)x2_yg2PathScroll * 0.0078125f * 254.0f));
                 }
                 break;
             case YG2PATH_PAGE_GRID:
@@ -1320,7 +1320,7 @@ void x2_yg2PathRun(void) {
                     x2_yg2PathUpdateCamera(0x13D, 0x61, 0xB2, 0xDD);
                 } else {
                     x2_yg2PathUpdateCamera(0x13D, (int)(207.0f - (float)x2_yg2PathScroll * 0.0078125f * 110.0f), 0xB2,
-                                        (int)((float)x2_yg2PathScroll * 0.0078125f * 221.0f));
+                                           (int)((float)x2_yg2PathScroll * 0.0078125f * 221.0f));
                 }
                 break;
             case YG2PATH_PAGE_MESSAGE: yg2PathMode = x2_yg2PathHandlePathInput(); break;
@@ -1366,16 +1366,13 @@ int x2_yg2PathMessagePanelImage[10] = {0x1B7, 0x1B8, 0x1B9, 0x193, 0x194, 0x195,
 int x2_yg2PathPanelImage[10] = {0x199, 0x19A, 0x19B, 0x193, 0x194, 0x195, 0x196, 0x197, 0x198, 0x0};
 
 signed char x2_yg2PathPortraitIndexTable[40] = {1,  0,  2,  26, 10, 43, 4,  5,  7,  42, 8,  45, 30, 46,
-                                             49, 25, 12, 28, 9,  14, 32, 19, 47, 36, 11, 20, 17, 34,
-                                             44, 18, 27, 37, 48, 40, 23, 39, 0,  0,  0,  0};
+                                                49, 25, 12, 28, 9,  14, 32, 19, 47, 36, 11, 20, 17, 34,
+                                                44, 18, 27, 37, 48, 40, 23, 39, 0,  0,  0,  0};
 
 /* JP: Path No. 01 achievement level. ♪\nGray = In Progress   Blue = Success   Red = Failed\nPress &03 for details.
  * Press &04 to go back. EN: Path No. 01 achievement level. (note)\nGray = In Progress   Blue = Success   Red =
  * Failed\nPress &03 for details. Press &04 to go back. */
-char x2_yg2PathNumberText[136] =
-    "Path No. 01 achievement level. \xa2"
-    "\xf6"
-    "\\nGray = In Progress   Blue = Success   Red = Failed\\nPress &03 for details. Press &04 to go back.";
+char x2_yg2PathNumberText[136] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_NUMBER_TEXT);
 
 char x2_yg2PathDigitChars[16] = "0123456789";
 
@@ -1413,22 +1410,40 @@ float x2_yg2PathModelStartX[1] = {-0.0f};
 
 int x2_yg2PathFrameDepth = 131071;
 
-char x2_yg2PathSubjectTitleText[8] = "Subject";
+char x2_yg2PathSubjectTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_SUBJECT_TITLE_TEXT);
 
-char x2_yg2PathMessageTitleText[8] = "Message";
+char x2_yg2PathMessageTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_MESSAGE_TITLE_TEXT);
 
-char x2_yg2PathClientTitleText[8] = "Client";
+char x2_yg2PathClientTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_CLIENT_TITLE_TEXT);
 
-char x2_yg2PathDataTitleText[8] = "Data";
+char x2_yg2PathDataTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_DATA_TITLE_TEXT);
 
-char x2_yg2PathProfileTitleText[8] = "Profile";
+char x2_yg2PathProfileTitleText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_PROFILE_TITLE_TEXT);
 
-char x2_yg2PathNameLabelText[8] = "Name:";
+char x2_yg2PathNameLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_NAME_LABEL_TEXT);
 
-char x2_yg2PathSexLabelText[8] = "Sex:";
+char x2_yg2PathSexLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_SEX_LABEL_TEXT);
 
-char x2_yg2PathAgeLabelText[8] = "Age:";
+char x2_yg2PathAgeLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_AGE_LABEL_TEXT);
 
-char x2_yg2PathHobbyLabelText[8] = "Hobby:";
+char x2_yg2PathHobbyLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_HOBBY_LABEL_TEXT);
 
 const char *x2_yg2PathNoDataText = &x2_yg2PathPortraitFormat[16];
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_yg2PathAchievementHelpText, X2_TEXT_MAIN_YG2_PATH_ACHIEVEMENT_HELP_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathProfileHelpText, X2_TEXT_MAIN_YG2_PATH_PROFILE_HELP_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathPageSwitchHelpText, X2_TEXT_MAIN_YG2_PATH_PAGE_SWITCH_HELP_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathNumberText, X2_TEXT_MAIN_YG2_PATH_NUMBER_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathSubjectTitleText, X2_TEXT_MAIN_YG2_PATH_SUBJECT_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathMessageTitleText, X2_TEXT_MAIN_YG2_PATH_MESSAGE_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathClientTitleText, X2_TEXT_MAIN_YG2_PATH_CLIENT_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathDataTitleText, X2_TEXT_MAIN_YG2_PATH_DATA_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathProfileTitleText, X2_TEXT_MAIN_YG2_PATH_PROFILE_TITLE_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathNameLabelText, X2_TEXT_MAIN_YG2_PATH_NAME_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathSexLabelText, X2_TEXT_MAIN_YG2_PATH_SEX_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathAgeLabelText, X2_TEXT_MAIN_YG2_PATH_AGE_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathHobbyLabelText, X2_TEXT_MAIN_YG2_PATH_HOBBY_LABEL_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)

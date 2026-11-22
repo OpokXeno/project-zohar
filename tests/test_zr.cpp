@@ -85,8 +85,8 @@ int main(int argc, char **argv) {
             const int fixed = as == 96 ? 48 : 200;
             const double fix = fixed / 128.0;
             for (int blend = 0; blend < ZR_BLEND_COUNT; blend++) {
-                if (blend == ZR_BLEND_DEST_ALPHA)
-                    continue; /* checked on its own below */
+                if (blend >= ZR_BLEND_DEST_ALPHA)
+                    continue; /* checked on their own below */
                 ZrFrame *f = zr_frame_begin(ctx);
                 zr_clear(f, 1, 1, rgba(64, 128, 191, 0));
                 zr_state_default(&state);
@@ -134,6 +134,33 @@ int main(int argc, char **argv) {
         read();
         ZTEST_CHECK(near(32, 32, clamp255((64 - 200) * 0.5 + 200), clamp255((128 - 100) * 0.5 + 100),
                          clamp255((191 - 40) * 0.5 + 40)));
+        /* By destination alpha: the source mixed over the destination by the destination's alpha,
+         * whatever the source's own. */
+        f = zr_frame_begin(ctx);
+        zr_clear(f, 1, 1, rgba(64, 128, 191, 32));
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_BY_DEST_ALPHA;
+        zr_2d_set_state(f, &state);
+        sprite(f, 0, 0, 64, 64, 0, rgba(200, 100, 40, 128));
+        zr_frame_submit(f);
+        read();
+        ZTEST_CHECK(near(32, 32, clamp255((200 - 64) * 0.25 + 64), clamp255((100 - 128) * 0.25 + 128),
+                         clamp255((40 - 191) * 0.25 + 191)));
+        /* Added and taken away by destination alpha. */
+        const uint8_t by_dest[2] = {ZR_BLEND_ADD_BY_DEST_ALPHA, ZR_BLEND_SUBTRACT_BY_DEST_ALPHA};
+        for (int i = 0; i < 2; i++) {
+            f = zr_frame_begin(ctx);
+            zr_clear(f, 1, 1, rgba(64, 128, 191, 32));
+            zr_state_default(&state);
+            state.blend = by_dest[i];
+            zr_2d_set_state(f, &state);
+            sprite(f, 0, 0, 64, 64, 0, rgba(200, 100, 40, 128));
+            zr_frame_submit(f);
+            read();
+            const double sign = i == 0 ? 1.0 : -1.0;
+            ZTEST_CHECK(near(32, 32, clamp255(64 + sign * 200 * 0.25), clamp255(128 + sign * 100 * 0.25),
+                             clamp255(191 + sign * 40 * 0.25)));
+        }
     }
 
     /* ---- Alpha test fail actions ---- */

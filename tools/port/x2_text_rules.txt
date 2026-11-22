@@ -90,6 +90,8 @@ object x2_battleResultHeadingStyleText ident
 object x2_battleResultTextSetup ident
 object x2_msgStyleInit ident
 object x2_*Path ident
+# The texts of the path menu, whose names hold "Path" as the file's own name does.
+object src/main/yg2path.c:x2_yg2Path*HelpText|x2_yg2Path*TitleText|x2_yg2Path*LabelText|x2_yg2PathNumberText text
 call x2_pxyProfileBegin debug
 call x2_pxyProfileEnd debug
 object x2_*Assert* debug

@@ -36,22 +36,26 @@ typedef struct ZrImage ZrImage;
 #define ZR_CAPTURE_SLOTS 6
 
 /* Blend equations of the original, by name. Cs is the source color, Cd the destination,
- * As the source alpha with 128 as 1.0 and FIX a constant on the same scale. */
+ * As the source alpha and Ad the destination's, with 128 as 1.0, and FIX a constant on the same
+ * scale. */
 enum {
-    ZR_BLEND_NONE = 0,         /* Cs */
-    ZR_BLEND_NORMAL,           /* (Cs - Cd) * As + Cd */
-    ZR_BLEND_ADD,              /* Cs * As + Cd */
-    ZR_BLEND_SUBTRACT,         /* Cd - Cs * As */
-    ZR_BLEND_FIXED,            /* (Cs - Cd) * FIX + Cd */
-    ZR_BLEND_FIXED_ADD,        /* Cs * FIX + Cd */
-    ZR_BLEND_FIXED_SUBTRACT,   /* Cd - Cs * FIX */
-    ZR_BLEND_DARKEN,           /* Cd * As */
-    ZR_BLEND_DARKEN_FIXED,     /* Cd * FIX */
-    ZR_BLEND_DARKEN_FIXED_ADD, /* Cd * FIX + Cs */
-    ZR_BLEND_DIFFERENCE,       /* (Cs - Cd) * As */
-    ZR_BLEND_KEEP,             /* Cd: color stays, alpha and depth are still written */
-    ZR_BLEND_ZERO,             /* 0 */
-    ZR_BLEND_DEST_ALPHA,       /* (Cd - Cs) * Ad + Cs */
+    ZR_BLEND_NONE = 0,               /* Cs */
+    ZR_BLEND_NORMAL,                 /* (Cs - Cd) * As + Cd */
+    ZR_BLEND_ADD,                    /* Cs * As + Cd */
+    ZR_BLEND_SUBTRACT,               /* Cd - Cs * As */
+    ZR_BLEND_FIXED,                  /* (Cs - Cd) * FIX + Cd */
+    ZR_BLEND_FIXED_ADD,              /* Cs * FIX + Cd */
+    ZR_BLEND_FIXED_SUBTRACT,         /* Cd - Cs * FIX */
+    ZR_BLEND_DARKEN,                 /* Cd * As */
+    ZR_BLEND_DARKEN_FIXED,           /* Cd * FIX */
+    ZR_BLEND_DARKEN_FIXED_ADD,       /* Cd * FIX + Cs */
+    ZR_BLEND_DIFFERENCE,             /* (Cs - Cd) * As */
+    ZR_BLEND_KEEP,                   /* Cd: color stays, alpha and depth are still written */
+    ZR_BLEND_ZERO,                   /* 0 */
+    ZR_BLEND_DEST_ALPHA,             /* (Cd - Cs) * Ad + Cs */
+    ZR_BLEND_BY_DEST_ALPHA,          /* (Cs - Cd) * Ad + Cd */
+    ZR_BLEND_ADD_BY_DEST_ALPHA,      /* Cs * Ad + Cd */
+    ZR_BLEND_SUBTRACT_BY_DEST_ALPHA, /* Cd - Cs * Ad */
     ZR_BLEND_COUNT
 };
 /* What happens to a pixel that fails the alpha test. */
@@ -147,9 +151,9 @@ enum {
 /* A state with the original's reset values: opaque, no tests, everything written. */
 void zr_state_default(ZrState *state);
 
-/* x and y are picture pixels (0 at the top left) with 4 fraction bits. z uses 24 bits, larger is nearer. rgba has red in the low
- * byte and alpha on the original scale. s and t are normalised texture coordinates already
- * divided by q, as the device layer takes them. fog is 0 to 255, 255 for none. */
+/* x and y are picture pixels (0 at the top left) with 4 fraction bits. z uses 24 bits, larger is nearer. rgba has red
+ * in the low byte and alpha on the original scale. s and t are normalised texture coordinates already divided by q, as
+ * the device layer takes them. fog is 0 to 255, 255 for none. */
 typedef struct Zr2dVertex {
     int32_t x, y;
     uint32_t z;
@@ -161,8 +165,8 @@ typedef struct Zr2dVertex {
 typedef struct ZrContextDesc {
     const ZpNativeHandle *window; /* null for a context that only renders to its targets */
     int window_width, window_height;
-    int backend;      /* ZR_GPU_BACKEND_ */
-    bool threaded;    /* execute frames on a render thread */
+    int backend;   /* ZR_GPU_BACKEND_ */
+    bool threaded; /* execute frames on a render thread */
 } ZrContextDesc;
 
 /* Presentation. The game target is 512 x 448 pixels meant for a 4:3 display, so its pixels are

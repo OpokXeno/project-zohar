@@ -4856,7 +4856,7 @@ void zr_scene_inspector_panel(void *) {
     static const char *const kSides[] = {"both", "front", "back"};
     static const char *const kBlends[ZR_BLEND_COUNT] = {
         "none",         "normal",           "add",        "subtract", "fixed", "fixed add", "fixed subtract", "darken",
-        "darken fixed", "darken fixed add", "difference", "keep",     "zero",  "dest alpha"};
+        "darken fixed", "darken fixed add", "difference", "keep",     "zero",  "dest alpha", "by dest alpha", "add by dest alpha", "subtract by dest alpha"};
     const ImVec4 kGood(0.42f, 0.80f, 0.42f, 1.0f), kWarning(0.92f, 0.78f, 0.30f, 1.0f),
         kError(0.92f, 0.38f, 0.36f, 1.0f);
     ZrGpuStats gpu;
