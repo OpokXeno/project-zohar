@@ -404,6 +404,11 @@ void x2_StepLoopWhole(void) {
     }
 }
 
+void x2_StepLoopFinish(void (*drawAgain)(void)) {
+    x2_xglStepFinishRest(drawAgain);
+    x2_StepLoopLeave();
+}
+
 void x2_StepLoopLeave(void) {
     x2_StepShownTake();
     stepShownCount = 0;

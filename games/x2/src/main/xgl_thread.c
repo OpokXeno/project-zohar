@@ -146,6 +146,13 @@ void x2_xglSleepFinish(void (*drawAgain)(void)) {
     }
     /* The frame drawn so far is the picture at the part that its piece reaches. */
     x2_xglSleepFrame();
+    x2_xglStepFinishRest(drawAgain);
+}
+
+void x2_xglStepFinishRest(void (*drawAgain)(void)) {
+    if (sWholeLoop || !zstep_active() || x2_StepDrawRun || x2_StepReached >= 1.0f || drawAgain == 0) {
+        return;
+    }
     for (;;) {
         const int step = x2_xglStepFinishPiece();
 

@@ -24,6 +24,7 @@
 #include "x2_frame.h"
 #include "x2_freecam.h"
 #include "zohar/zdbg_freecam.h"
+#include "zohar/zstep.h"
 
 /* The mode hook of gifState.h is slot 10 of the final packet callbacks of x2_sRender (+0x4C in the original). */
 #undef gifStateModeHook
@@ -1462,6 +1463,78 @@ static void gif_break_emit_blend_draw_page(unsigned int displayPage, unsigned in
                          gif_wide(x2_frame_current(), GIF_STATE_WIDTH) - (4 << 4), GIF_STATE_HEIGHT << 4, 0xFFFFFFu,
                          0x00808080u | ((alpha & 0xFF) << 24));
     x2_gsPageDone();
+}
+
+/*
+ * PORT: the encounter's break effect in a loop of pieces. Its draw advances the shards (their spins and falls) and
+ * lowers its ratio, and it reads the picture before (page 1: the last picture of the logic frame before). The
+ * picture of a logic frame runs the draw once for its changes, muted, and every picture draws the effect again from
+ * the state it had before that draw, at its ratio on the way from the logic frame before's to the logic frame's; the
+ * state that the logic frame left comes back after each picture.
+ */
+static GifStatusBlock gifEffectKeptStatus;
+static unsigned long long gifEffectKeptRandom;
+static GifBreakShard gifEffectKeptShards[GIF_BREAK_SHARDS];
+void x2_gifStateDrawBreakShards(XglPacket *packet);
+static GifBreakPoint gifEffectKeptPoints[3];
+static float gifEffectFromRatio;
+static int gifEffectKept;
+
+static void gifEffectDrawAt(XglPacket *packet, float ratio) {
+    static GifBreakShard shards[GIF_BREAK_SHARDS];
+    GifBreakPoint points[3];
+    const GifStatusBlock status = x2_gifStatus;
+    const unsigned long long random = x2_xglRandStateGet();
+    const __typeof__(x2_ClearEnv.value.target) clearTarget = x2_ClearEnv.value.target;
+    void (*const hook)(XglPacket *) = x2_gifStateEffectHook[0];
+
+    memcpy(shards, gifBreakShards, sizeof(shards));
+    memcpy(points, gifBreakPoints, sizeof(points));
+    x2_gifStatus = gifEffectKeptStatus;
+    x2_gifStatus.ratio = ratio;
+    x2_xglRandStateSet(gifEffectKeptRandom);
+    memcpy(gifBreakShards, gifEffectKeptShards, sizeof(gifBreakShards));
+    memcpy(gifBreakPoints, gifEffectKeptPoints, sizeof(gifBreakPoints));
+    x2_gifStateDrawBreakShards(packet);
+    memcpy(gifBreakShards, shards, sizeof(shards));
+    memcpy(gifBreakPoints, points, sizeof(points));
+    x2_gifStatus = status;
+    x2_xglRandStateSet(random);
+    x2_ClearEnv.value.target = clearTarget;
+    x2_gifStateEffectHook[0] = hook;
+}
+
+void x2_gifStateEffectDraw(XglPacket *packet) {
+    void (*const hook)(XglPacket *) = x2_gifStateEffectHook[0];
+    const float shown = x2_StepShown < 1.0f ? x2_StepShown : 1.0f;
+
+    if (hook != x2_gifStateDrawBreakShards || !zstep_active()) {
+        gifEffectKept = 0;
+        if (hook != 0 && !x2_StepDrawRun) {
+            hook(packet);
+        }
+        return;
+    }
+    if (x2_StepDrawRun) {
+        if (gifEffectKept) {
+            gifEffectDrawAt(packet, gifEffectFromRatio + (gifEffectKeptStatus.ratio - gifEffectFromRatio) * shown);
+        }
+        return;
+    }
+    gifEffectFromRatio = gifEffectKept ? gifEffectKeptStatus.ratio : x2_gifStatus.ratio;
+    gifEffectKeptStatus = x2_gifStatus;
+    gifEffectKeptRandom = x2_xglRandStateGet();
+    memcpy(gifEffectKeptShards, gifBreakShards, sizeof(gifEffectKeptShards));
+    memcpy(gifEffectKeptPoints, gifBreakPoints, sizeof(gifEffectKeptPoints));
+    gifEffectKept = 1;
+    if (shown >= 1.0f) {
+        hook(packet);
+        return;
+    }
+    x2_frame_mute(1);
+    hook(packet);
+    x2_frame_mute(0);
+    gifEffectDrawAt(packet, gifEffectFromRatio + (gifEffectKeptStatus.ratio - gifEffectFromRatio) * shown);
 }
 
 void x2_gifStateDrawBreakShards(XglPacket *packet) {

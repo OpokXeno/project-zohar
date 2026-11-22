@@ -54,6 +54,9 @@ void x2_StepLoopDrawRunEnd(void);
 void x2_StepLoopDrawRun(void (*draw)(void));
 /* The loop is left: the shown values are given back and forgotten. */
 void x2_StepLoopLeave(void);
+/* The loop is left after the picture of a logic frame (x2_StepLoopFrameEnd): the frames that show the rest of that
+ * logic frame are drawn by drawAgain as draw runs (x2_xglStepFinishRest), then the loop is left. */
+void x2_StepLoopFinish(void (*drawAgain)(void));
 /* A loop of whole logic frames runs inside the logic frame of such a loop (a page with a loop of its
  * own, x2_xglSleep): nothing is noted until the loop's next frame. */
 void x2_StepLoopWhole(void);

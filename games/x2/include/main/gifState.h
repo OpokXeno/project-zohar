@@ -98,6 +98,8 @@ void x2_gifStateAddReg(int gifAddress, u64 gifData);
 void x2_gifStateSetMode(int mode);
 /* PORT: draws the effect of the mode in the render step of every picture (gifState.c). */
 void x2_gifStateModeDraw(struct XglPacket *packet);
+/* PORT: draws the GIF effect hook (the encounter's break effect) in the render step of every picture (gifState.c). */
+void x2_gifStateEffectDraw(struct XglPacket *packet);
 void x2_gifStateSetDecrease(f32 decrease);
 void x2_gifStateSetCenter(int centerX, int centerY);
 void x2_gifStateSetEffectAlpha(int alphaType, int alpha);

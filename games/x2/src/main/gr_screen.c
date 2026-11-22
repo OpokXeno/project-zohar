@@ -237,6 +237,10 @@ static void grWorkDrawAgain(void) {
     }
 }
 
+void x2_grDarkenLoopFinish(void) {
+    x2_StepLoopFinish(grWorkDrawAgain);
+}
+
 void x2_grDarkenFrameBegin(void) {
     while (!x2_StepLoopFrameBegin()) {
         x2_StepLoopDrawRunBegin();

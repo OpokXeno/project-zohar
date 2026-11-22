@@ -1840,6 +1840,26 @@ void x2_pxyTrackStoreFocus(PxyHeader *header, PxyTrackRecord *record, int trackI
     }
 }
 
+/*
+ * PORT: the tracks of a model advance by a whole frame of their time once per logic frame. A picture at the part r
+ * below 1 of a logic frame (x2_StepShown) shows them at their time r of the way from the logic frame before's: the
+ * part of a frame taken back from the logic frame's time. At 1, and while the animation is frozen, nothing.
+ */
+static float pxyTrackShownBack(void) {
+    return pxyFreezeAnimation == 0 && x2_StepShown > 0.0f && x2_StepShown < 1.0f ? 1.0f - x2_StepShown : 0.0f;
+}
+
+/* The time of an entry of the tracks that choose a branch, at the part of the logic frame: taken back across the
+ * start of its loop to its end. */
+static float pxyTrackShownTime(int fixedTime, int loopStart, int loopEnd) {
+    float time = (float)(fixedTime / 256) + (float)(fixedTime % 256) / 256.0f - pxyTrackShownBack();
+
+    if (time < (float)loopStart && loopEnd > loopStart) {
+        time += (float)(loopEnd - loopStart);
+    }
+    return time;
+}
+
 typedef struct PxyTrack {
     float weight; /* +0x00 */
     int count;    /* +0x04 */
@@ -1890,8 +1910,9 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                     trackPart->time = trackPart->time + 256;
                 }
                 if ((nmlRenderStatus & NML_RENDER_ANIM_TIME) == 0) {
-                    /* time is 24.8 fixed point */
-                    value = (float)(trackPart->time / 256) + (float)(trackPart->time % 256) / 256.0f;
+                    /* time is 24.8 fixed point; PORT: a picture at the part r of a logic frame shows the time r of
+                     * the way from the logic frame before's (pxyTrackShownBack). */
+                    value = (float)(trackPart->time / 256) + (float)(trackPart->time % 256) / 256.0f - pxyTrackShownBack();
                 }
                 value = fmodf(value, (float)(trackPart->maxTime - trackPart->minTime)) + (float)trackPart->minTime;
                 result = x2_pxyInterpolateKeys(trackPart->count, &trackPart->keys, value, track->weight);
@@ -1952,7 +1973,7 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                             value = branch->leafValue;
                         } else {
                             value = x2_pxyInterpolateKeys(branch->count, &branch->keys,
-                                                       (float)(entry->time / 256) + (float)(entry->time % 256) / 256.0f,
+                                                       pxyTrackShownTime(entry->time, entry->loopStart, entry->loopEnd),
                                                        track->weight);
                         }
                         if (best < value) {

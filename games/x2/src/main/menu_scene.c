@@ -4431,7 +4431,7 @@ void x2_menuSceneEnter(void) {
         x2_xglTickAdvance();
         x2_StepLoopFrameEnd();
     } while (!(x2_bgLayerReady(0) && x2_bgLayerReady(1) && x2_bgLayerReady(2)));
-    x2_StepLoopLeave();
+    x2_grDarkenLoopFinish();
 
     x2_menuSceneCameraSetup();
     x2_bgLayerCameraSetup();
@@ -4808,7 +4808,7 @@ finish:
             x2_xglTickAdvance();
             x2_StepLoopFrameEnd();
         }
-        x2_StepLoopLeave();
+        x2_grDarkenLoopFinish();
         x2_xglTickAdvance();
         x2_xglSleep();
         x2_xglTickAdvance();

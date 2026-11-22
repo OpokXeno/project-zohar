@@ -79,5 +79,9 @@ int x2_xglStepLoopFields(void);
 /* 1 when the frame of this round holds the start of a logic frame: the pads are read and the
  * file service and the cameras do their per-frame work then. */
 int x2_xglStepRoundTick(void);
+/* PORT: after a loop of pieces ended the picture of a logic frame (x2_xglSleepFrame) and is left: the frames that
+ * show the rest of that logic frame draw again (drawAgain, as draw runs), up to the picture of the whole logic frame,
+ * which the loop of whole frames that follows starts from (as x2_xglSleepFinish does after its first picture). */
+void x2_xglStepFinishRest(void (*drawAgain)(void));
 
 #endif /* INCLUDE_MAIN_XGL_THREAD_H */

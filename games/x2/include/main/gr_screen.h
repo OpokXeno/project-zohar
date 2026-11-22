@@ -78,6 +78,8 @@ void x2_grFillFrame(void);
  * frame that holds it; the logic frame then ends with x2_StepLoopFrameEnd, and the loop with x2_StepLoopLeave.
  */
 void x2_grDarkenFrameBegin(void);
+/* PORT: leaves such a loop: the frames that show the rest of its last logic frame draw the work page again. */
+void x2_grDarkenLoopFinish(void);
 void x2_grResetScissor(void);
 void x2_grSetScissor(int x0, int y0, int x1, int y1);
 /* The scissor of the original, one register for every 2D draw: grSetScissor, grResetScissor and the font callbacks

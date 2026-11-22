@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_thread.h"
+#include "main/step_loop.h"
 #include "main/xgl_font.h"
 #include "main/xgl_jpeg.h"
 
@@ -250,6 +251,35 @@ static void logoDrawFadedPicture(const LogoPicture *picture, int brightness) {
 extern const char x2_logoCreditPath[];
 
 /*
+ * PORT: the slides run as a loop of pieces: each picture draws the slide with its brightness on its way from the
+ * logic frame before's to the logic frame's (a new slide starts from its own).
+ */
+static const LogoPicture *logoShownPicture;
+static int logoShownFrom;
+static int logoShownTo;
+
+static void logoDrawShown(void) {
+    logoDrawFadedPicture(logoShownPicture, x2_StepShownBetween(logoShownFrom, logoShownTo, x2_StepShown));
+}
+
+/* The brightness of the slide in this logic frame, drawn at the part of it that the picture shows. */
+static void logoDrawStep(const LogoPicture *picture, int brightness) {
+    logoShownFrom = picture == logoShownPicture ? logoShownTo : brightness;
+    logoShownTo = brightness;
+    logoShownPicture = picture;
+    logoDrawShown();
+}
+
+/* The pictures before the next logic frame's start, then the frame that holds it. */
+static void logoFrameBegin(void) {
+    while (!x2_StepLoopFrameBegin()) {
+        x2_StepLoopDrawRunBegin();
+        logoDrawShown();
+        x2_StepLoopDrawRunEnd();
+    }
+}
+
+/*
  * Loads credit.bin, decodes its pictures (whole frames of 512 by 448) and shows each one with
  * a fade in, a hold and a fade out.
  *
@@ -328,6 +358,7 @@ void x2_logoShowSlides(void) {
         phase = 0;
         row = 0;
         do {
+            logoFrameBegin();
             switch (phase) {
             case 0:
                 row = 0;
@@ -336,7 +367,7 @@ void x2_logoShowSlides(void) {
             case 1:
                 brightness = row;
                 row += 16;
-                logoDrawFadedPicture(band, brightness);
+                logoDrawStep(band, brightness);
                 if (row < LOGO_FADE_LEVELS) {
                     break;
                 }
@@ -344,7 +375,7 @@ void x2_logoShowSlides(void) {
                 phase = 2;
                 /* fall through */
             case 2:
-                logoDrawFadedPicture(band, LOGO_FADE_LEVELS);
+                logoDrawStep(band, LOGO_FADE_LEVELS);
                 if (row > 0) {
                     row -= 1;
                     break;
@@ -355,15 +386,17 @@ void x2_logoShowSlides(void) {
             case 3:
                 brightness = row;
                 row -= 16;
-                logoDrawFadedPicture(band, brightness);
+                logoDrawStep(band, brightness);
                 if (row <= 0) {
                     phase = 4;
                 }
                 break;
             }
-            x2_xglSleep();
+            x2_StepLoopFrameEnd();
         } while (phase != 4);
     }
+    x2_StepLoopFinish(logoDrawShown);
+    logoShownPicture = 0;
     logoDrawFadedPicture(0, 0);
     x2_xglSleep();
     logoDrawFadedPicture(0, 0);

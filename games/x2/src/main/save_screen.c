@@ -1795,7 +1795,7 @@ int x2_MenuFileMain(int entryMode) {
             x2_xglTickAdvance();
             x2_StepLoopFrameEnd();
         } while (x2_xglCdGetServicePending() != 0);
-        x2_StepLoopLeave();
+        x2_grDarkenLoopFinish();
     }
 
     x2_xglTickAdvance();
@@ -1860,7 +1860,7 @@ int x2_MenuFileMain(int entryMode) {
             x2_xglTickAdvance();
             x2_StepLoopFrameEnd();
         }
-        x2_StepLoopLeave();
+        x2_grDarkenLoopFinish();
         x2_xglTickAdvance();
         x2_xglSleep();
         x2_xglTickAdvance();
@@ -2595,7 +2595,7 @@ void x2_configScreenRun(void) {
                 x2_xglTickAdvance();
                 x2_StepLoopFrameEnd();
             } while (countdown >= 0);
-            x2_StepLoopLeave();
+            x2_grDarkenLoopFinish();
             x2_xglTickAdvance();
             x2_xglSleep();
             x2_xglTickAdvance();

@@ -482,6 +482,7 @@ static XglRenderPacketCallback renderTickPause;
 
 void x2_DefocusMain(XglPacket *packet);
 void x2_gifStateDrawBlurFrame(XglPacket *packet);
+void x2_gifStateDrawBreakShards(XglPacket *packet);
 void x2_recordRenderAll(XglPacket *packet);
 
 /* The battle's draw hook (sRender.battle_draw_callback, ov01DrawAll). */
@@ -528,7 +529,10 @@ static void xglRenderFinalPacketAgain(void) {
         x2_msgWindowFlushAgain();
     else if (renderTickMsg != 0)
         x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_MSG);
-    if (renderTickGifEffect != 0)
+    /* The encounter's break effect draws again at the part of the logic frame (x2_gifStateEffectDraw). */
+    if (renderTickGifEffect == x2_gifStateDrawBreakShards)
+        x2_gifStateEffectDraw(0);
+    else if (renderTickGifEffect != 0)
         x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_GIF_EFFECT);
     if (renderTickPause != 0)
         x2_frame_keep_replay(X2_KEEP_RENDER_HOOKS + RENDER_HOOK_PAUSE);
@@ -576,7 +580,9 @@ static void xglRenderFinalPacket(void) {
         x2_msgFrameHooks[0]();
         renderHookKept(RENDER_HOOK_MSG);
     }
-    if (x2_gifStateEffectHook[0] != 0) {
+    if (x2_gifStateEffectHook[0] == x2_gifStateDrawBreakShards) {
+        x2_gifStateEffectDraw(0);
+    } else if (x2_gifStateEffectHook[0] != 0) {
         x2_frame_keep_begin();
         x2_gifStateEffectHook[0](0);
         renderHookKept(RENDER_HOOK_GIF_EFFECT);

@@ -118,8 +118,8 @@ static void ov01SceneDrawRun(void) {
  *
  * PORT: a frame shorter than a logic frame advances in pieces (zstep.h). The battle runs its logic frame on
  * the piece that starts one, and a frame that holds no start of a logic frame runs the battle's draw code
- * again (ov01SceneDrawRun). While the encounter's break effect plays (it draws the picture before into the
- * next) the frames are whole logic frames.
+ * again (ov01SceneDrawRun). The encounter's break effect, which draws the picture before into the next, is drawn
+ * at the part of the logic frame of every picture (x2_gifStateEffectDraw).
  */
 void x2_ov01SceneLoop(void) {
     sceneLoopState = 0;
@@ -130,11 +130,6 @@ void x2_ov01SceneLoop(void) {
             continue;
         }
         x2_StepShown = x2_StepReached;
-        if (x2_gifStateBreakEffectLive()) {
-            /* PORT: the break effect's logic frames are whole (below): their draws show all of it. */
-            x2_StepReached = 1.0f;
-            x2_StepShown = 1.0f;
-        }
         if (x2_ov01SoftResetPressed()) {
             x2_gameWork.control |= CONTROL_SOFT_RESET;
             x2_gifStateDisableEffect();
@@ -164,13 +159,6 @@ void x2_ov01SceneLoop(void) {
             ov01SceneFrames++;
         }
         x2_GameSnapShotCheck();
-        if (x2_gifStateBreakEffectLive()) {
-            /* PORT: a whole logic frame: its picture shows all of it, as the frames of x2_xglSleep do. */
-            x2_StepReached = 1.0f;
-            x2_StepShown = 1.0f;
-            x2_xglSleep();
-            continue;
-        }
         /* PORT: what the logic frame set in the model library and the cameras it left, for the
          * pictures of the rest of the logic frame, and the cameras of this picture. */
         x2_pxyFrameSettingsKeep();

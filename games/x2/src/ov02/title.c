@@ -648,15 +648,49 @@ static void titleDrawKeptPicture(int red, int green, int blue) {
     x2_frame_layer_end();
 }
 
+/*
+ * PORT: the fade when the title is left runs as a loop of pieces: each picture shows the levels of the kept picture on
+ * their way from the logic frame before's to the logic frame's (the first logic frame shows its own levels).
+ */
+static int titleFadeFrom[3];
+static int titleFadeTo[3];
+
+static void titleDrawFadeShown(void) {
+    titleDrawKeptPicture(x2_StepShownBetween(titleFadeFrom[0], titleFadeTo[0], x2_StepShown),
+                         x2_StepShownBetween(titleFadeFrom[1], titleFadeTo[1], x2_StepShown),
+                         x2_StepShownBetween(titleFadeFrom[2], titleFadeTo[2], x2_StepShown));
+}
+
+/* The pictures before the next logic frame's start, then the frame that holds it. */
+static void titleFadeFrameBegin(void) {
+    while (!x2_StepLoopFrameBegin()) {
+        x2_StepLoopDrawRunBegin();
+        titleDrawFadeShown();
+        x2_StepLoopDrawRunEnd();
+    }
+}
+
+/* The levels of the logic frame: the levels before are those of the logic frame before, or these for the first. */
+static void titleFadeLevels(int red, int green, int blue, int first) {
+    titleFadeFrom[0] = first ? red : titleFadeTo[0];
+    titleFadeFrom[1] = first ? green : titleFadeTo[1];
+    titleFadeFrom[2] = first ? blue : titleFadeTo[2];
+    titleFadeTo[0] = red;
+    titleFadeTo[1] = green;
+    titleFadeTo[2] = blue;
+}
+
 void x2_titleFadeTransition(int mode) {
     int full_level;
     int red;
     int green;
     int blue;
+    int first = 1;
 
     titleState.fade_level = TITLE_FADE_MAX;
     full_level = TITLE_FADE_MAX;
     do {
+        titleFadeFrameBegin();
         if (mode == 0) {
             titleState.fade_level -= 16;
         } else {
@@ -681,13 +715,18 @@ void x2_titleFadeTransition(int mode) {
                 green = 0;
             }
         }
-        titleDrawKeptPicture(red, green, blue);
-        x2_xglSleep();
+        titleFadeLevels(red, green, blue, first);
+        first = 0;
+        titleDrawFadeShown();
+        x2_StepLoopFrameEnd();
         if (titleState.fade_level == 0) {
-            titleDrawKeptPicture(red, green, blue);
-            x2_xglSleep();
+            titleFadeFrameBegin();
+            titleFadeLevels(red, green, blue, 0);
+            titleDrawFadeShown();
+            x2_StepLoopFrameEnd();
         }
     } while (titleState.fade_level > 0);
+    x2_StepLoopFinish(titleDrawFadeShown);
     x2_copyframe();
     x2_xglSleep();
 }
