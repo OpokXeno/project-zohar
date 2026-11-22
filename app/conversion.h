@@ -67,6 +67,12 @@ ConvertResult build_game_render_pack(const ZGameConverter *game, const std::stri
  * against the pack. Z_ERROR_BUSY when stopped. */
 int verify_pack(const std::string &pack_path, const ConvertControl &control, std::string &error);
 
+/* Whether the pack at the path opens and is of the kind (ZPK_KIND_*): the rule that tells a finished
+ * pack from one that is missing, partial or of another kind. A pack is written beside its name
+ * and renamed to it as the last step, so a pack still being written does not open at its name.
+ * Adds the pack's entry count to *entries when given. */
+bool pack_present(const std::string &path, uint32_t kind, uint64_t *entries);
+
 /* What of a game's data is in its data folder. */
 struct GameDataState {
     bool main = false;           /* the main pack opens */

@@ -175,6 +175,14 @@ int zp_preferred_languages(char *out, size_t size);
 /* Starts this executable again with the given arguments (argv[0] excluded,
  * null-terminated) and waits for it to end. */
 int zp_spawn_self(const char *const *argv, int *exit_code);
+/* Starts this executable again like zp_spawn_self and returns at once with a handle to the other
+ * process, or null when it could not be started. zp_process_finished asks, without waiting,
+ * whether it has ended and gives its exit status when it has. zp_process_free lets go of the
+ * handle; it does not end the process. */
+typedef struct ZpProcess ZpProcess;
+ZpProcess *zp_spawn_self_start(const char *const *argv);
+bool zp_process_finished(ZpProcess *process, int *exit_code);
+void zp_process_free(ZpProcess *process);
 
 /* Opens the system's file chooser for one existing file. The callback runs later, on the
  * main thread during event handling, with the chosen path or null when the user cancelled. */

@@ -77,6 +77,7 @@ static int run(const ZGameRunArgs *args) {
     if (args->debug_break && x2_script_debug_set_break(args->debug_break) < 0)
         zlog_write(zlog_channel("x2"), ZLOG_WARN, "the breakpoint '%s' is not understood", args->debug_break);
     x2_run_report_start(args->report_path);
+    x2_files_set_disc_service(args->look_for_discs, args->wait_for_disc, args->service_user);
     x2_files_set_system(args->files);
     /* The game text, before the overlays keep the initial values of their data. */
     x2_text_mount(args->files, X2_TEXT_LANGUAGE);

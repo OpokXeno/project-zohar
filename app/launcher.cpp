@@ -107,6 +107,9 @@ struct Launcher {
     bool data_stale = false; /* a conversion ran since the data were read */
     bool play_requested = false;
     const ZGameModule *play_game = nullptr;
+    /* The game that plays now, in a process of its own: the launcher goes on beside it, so that a
+     * disc the game waits for can be converted from here. */
+    ZpProcess *session = nullptr;
     bool quit = false;
     int log = 0;
     SavesScreen saves;
@@ -665,10 +668,12 @@ void draw_play(Launcher *l) {
         const bool several = game->disc_count > 1;
         const bool ready = state.can_start();
         if (ready) {
+            ImGui::BeginDisabled(l->session != nullptr);
             if (ImGui::Button(ui_label("launcher.play", "play").c_str(), kPlaySize)) {
                 l->play_requested = true;
                 l->play_game = game;
             }
+            ImGui::EndDisabled();
             ImGui::SameLine();
             ImGui::TextDisabled("%s", ui_format("launcher.data_ready", {std::to_string(state.entries)}).c_str());
         } else if (state.main && state.any_disc()) {
@@ -827,7 +832,9 @@ void watch_memory(Launcher *l) {
         l->memory_limit_mib *= 2;
 }
 
-int start_session(Launcher *l, const ZGameModule *game) {
+/* Starts the game's session in a new process. With wait, returns when it has ended, with its exit
+ * status; without, returns at once with Z_EXIT_QUIT, and the loop sees the session end. */
+int start_session(Launcher *l, const ZGameModule *game, bool wait) {
     std::vector<std::string> strings = {"--game", game->id};
     if (l->args.frame_limit > 0) {
         strings.push_back("--frames");
@@ -862,6 +869,10 @@ int start_session(Launcher *l, const ZGameModule *game) {
         argv.push_back(text.c_str());
     argv.push_back(nullptr);
     int exit_code = 0;
+    if (!wait) {
+        l->session = zp_spawn_self_start(argv.data());
+        return l->session ? Z_EXIT_QUIT : Z_EXIT_ERROR;
+    }
     if (zp_spawn_self(argv.data(), &exit_code) != Z_OK)
         return Z_EXIT_ERROR;
     zlog_write(l->log, ZLOG_INFO, "the session ended with reason %d", exit_code);
@@ -884,7 +895,7 @@ int app_run_launcher(const AppArgs &args) {
     if (!l.automatic && args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
         for (const ZGameModule *game : app_games()) {
             if (!args.pack.empty() || game_data_state(game, game_folder(game)).main)
-                return start_session(&l, game) == Z_EXIT_ERROR ? Z_EXIT_ERROR : Z_EXIT_QUIT;
+                return start_session(&l, game, true) == Z_EXIT_ERROR ? Z_EXIT_ERROR : Z_EXIT_QUIT;
         }
         zlog_write(l.log, ZLOG_ERROR, "no game data was found");
         return Z_EXIT_ERROR;
@@ -942,6 +953,13 @@ int app_run_launcher(const AppArgs &args) {
     int settle = kStartFrames;
     uint64_t last_draw_ns = 0;
     while (!l.quit) {
+        int session_exit = 0;
+        if (l.session && zp_process_finished(l.session, &session_exit)) {
+            zlog_write(l.log, ZLOG_INFO, "the session ended with reason %d", session_exit);
+            zp_process_free(l.session);
+            l.session = nullptr;
+            settle = std::max(settle, kSettleFrames);
+        }
         bool busy = l.automatic || l.conversion.running.load() || l.play_requested;
         if (!busy && settle == 0)
             zp_wait_event(kIdleRedrawNs);
@@ -993,8 +1011,9 @@ int app_run_launcher(const AppArgs &args) {
         }
         if (l.play_requested && !l.conversion.running.load()) {
             l.play_requested = false;
-            /* The launcher's window stays open behind the game and is used again when the session ends. */
-            start_session(&l, l.play_game);
+            /* The launcher's window stays open beside the game and works: a disc that the game waits for
+             * can be converted here, and the game goes on by itself. */
+            start_session(&l, l.play_game, false);
         }
     }
     int status = l.automatic ? automatic_status : Z_EXIT_QUIT;
@@ -1003,6 +1022,9 @@ int app_run_launcher(const AppArgs &args) {
     l.conversion.cancel.store(true);
     if (l.conversion.thread.joinable())
         l.conversion.thread.join();
+    /* A game still playing goes on without the launcher. */
+    if (l.session)
+        zp_process_free(l.session);
     settings_autosave_flush(l.settings.autosave);
     input_stop(l.settings.input_runtime);
     zdbg_overlay_destroy(l.overlay);

@@ -103,6 +103,20 @@ typedef struct ZGameRunArgs {
      * asked to quit. */
     bool (*service)(void *user);
     void *service_user;
+    /* For a game that keeps one pack per disc (ZGameDiscSpec.pack): looks again in the data folder
+     * for the packs of the discs that were not there, mounts each one that is complete now (a pack
+     * that is still being written is never mounted), and returns the discs that are mounted:
+     * bit n for disc n of the game's list, set for a disc without a pack of its own too. The program
+     * looks at most about once a second, whatever the game's call rate, and in a deterministic run
+     * counts that second in the frames that have run; between looks it returns the last answer. The
+     * game calls it only where the original polled the drive for a disc that is not there, from
+     * the game's threads. Called with service_user. Null when the game has no disc packs. */
+    unsigned (*look_for_discs)(void *user);
+    /* While the game waits for a disc, it tells the program which one (1 for the first disc of the
+     * list), and the program shows a line over the game's screen in the interface language: the
+     * disc is converted in the launcher and the game goes on by itself. 0 takes the line away.
+     * Called with service_user, from the game's threads; may be called every frame. */
+    void (*wait_for_disc)(void *user, int disc);
     /* A break request for the game's own debugger, for example the name of a script method
      * (--script-break). Null for none. */
     const char *debug_break;

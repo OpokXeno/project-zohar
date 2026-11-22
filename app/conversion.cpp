@@ -181,9 +181,8 @@ bool GameDataState::can_start() const {
     return main && render_current && any_disc();
 }
 
-namespace {
-
-/* Opens a pack of the kind, adding its entries. */
+/* A pack is written beside its final name and renamed to it by the last call (zpk_writer_open_resumable),
+ * so a pack that opens at its name is a whole one. */
 bool pack_present(const std::string &path, uint32_t kind, uint64_t *entries) {
     int error = 0;
     ZpkPack *pack = zpk_open(path.c_str(), &error);
@@ -195,8 +194,6 @@ bool pack_present(const std::string &path, uint32_t kind, uint64_t *entries) {
     zpk_close(pack);
     return ok;
 }
-
-} // namespace
 
 GameDataState game_data_state(const ZGameModule *game, const std::string &folder) {
     GameDataState state;

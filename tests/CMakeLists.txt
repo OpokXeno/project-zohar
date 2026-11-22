@@ -207,6 +207,11 @@ target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert zohar_app_convert
 zohar_test(test_game_convert test_game_convert.cpp)
 target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_convert zohar_x2_convert)
 
+# The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
+# that is absent, being written or cut is not.
+zohar_test(test_disc_packs test_disc_packs.cpp)
+target_link_libraries(test_disc_packs PRIVATE zohar_app_convert)
+
 # Game code. Each test links the game's unit libraries it needs, with stand-ins for what it does not link.
 if(TARGET zohar_x1_main)
     add_executable(test_x1_thread test_x1_thread.c)

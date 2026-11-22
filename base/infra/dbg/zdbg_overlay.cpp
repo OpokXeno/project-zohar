@@ -80,6 +80,7 @@ struct ZdbgOverlay {
     int picture_units = ZR_GAME_WIDTH; /* the picture's width in drawing units */
     bool pick_press = false;           /* the left button went down for the pick tool: its release is taken too */
 
+    std::string banner; /* zdbg_overlay_set_banner */
     std::string status; /* zdbg_overlay_set_status, shown even with the panels hidden */
     ZdbgState status_state = ZDBG_STATE_PLAIN;
 
@@ -559,6 +560,10 @@ void zdbg_overlay_set_status(ZdbgOverlay *o, const char *text, ZdbgState state) 
     o->status_state = state;
 }
 
+void zdbg_overlay_set_banner(ZdbgOverlay *o, const char *text) {
+    o->banner = text ? text : "";
+}
+
 void zdbg_overlay_set_marks(ZdbgOverlay *o, bool allowed) {
     o->marks = allowed;
 }
@@ -570,10 +575,15 @@ bool marks_wanted(const ZdbgOverlay *o) {
     return o->marks && !o->single && zdbg_problems_marks_wanted(zdbg_game_changes_allowed());
 }
 
+bool banner_wanted(const ZdbgOverlay *o) {
+    return o->marks && !o->single && !o->banner.empty();
+}
+
 } // namespace
 
 bool zdbg_overlay_drawn(const ZdbgOverlay *o) {
-    return zdbg_overlay_active(o) || !o->status.empty() || marks_wanted(o) || (!o->single && zdbg_world_any_on());
+    return zdbg_overlay_active(o) || !o->status.empty() || banner_wanted(o) || marks_wanted(o) ||
+           (!o->single && zdbg_world_any_on());
 }
 
 void zdbg_overlay_set_picture_rect(ZdbgOverlay *o, int x, int y, int width, int height) {
@@ -808,6 +818,38 @@ void draw_status(ZdbgOverlay *o) {
     draw->AddText(ImVec2(low.x + padding.x, low.y + padding.y), colour, o->status.c_str());
 }
 
+/* The banner: a dark box with the text, under the text a game screen holds at the top left: from the
+ * left edge of the game picture (the whole window without a picture rectangle) a twentieth of its
+ * width in, a third of its height down, wrapped to half the picture's width. */
+void draw_banner(ZdbgOverlay *o) {
+    const ImGuiIO &io = ImGui::GetIO();
+    const ImVec2 scale = io.DisplayFramebufferScale;
+    const float sx = scale.x > 0 ? scale.x : 1.0f, sy = scale.y > 0 ? scale.y : 1.0f;
+    float left = 0, top = 0, width = io.DisplaySize.x, height = io.DisplaySize.y;
+    if (o->picture[2] > 0 && o->picture[3] > 0) {
+        left = o->picture[0] / sx;
+        top = o->picture[1] / sy;
+        width = o->picture[2] / sx;
+        height = o->picture[3] / sy;
+    }
+    const float font_size = ImGui::GetFontSize() * 1.4f;
+    const ImVec2 padding(12.0f, 8.0f);
+    const float wrap = width * 0.5f - 2 * padding.x;
+    /* CalcTextSize measures at the current font size: scale its answer to the size drawn. */
+    ImVec2 size = ImGui::CalcTextSize(o->banner.c_str(), nullptr, false, wrap / 1.4f);
+    size.x *= 1.4f;
+    size.y *= 1.4f;
+    if (size.x > wrap * 0.9f)
+        size.x = wrap; /* a wrapped text fills its width */
+    const ImVec2 low(left + width * 0.05f, top + height * 0.33f);
+    const ImVec2 high(low.x + size.x + 2 * padding.x, low.y + size.y + 2 * padding.y);
+    ImDrawList *draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(low, high, IM_COL32(20, 20, 24, 215), 4.0f);
+    draw->AddRect(low, high, IM_COL32(235, 199, 77, 255), 4.0f);
+    draw->AddText(ImGui::GetFont(), font_size, ImVec2(low.x + padding.x, low.y + padding.y), IM_COL32(255, 255, 255, 255),
+                  o->banner.c_str(), nullptr, wrap);
+}
+
 /* The open panels, each in its window. A panel that cannot be used now says why instead. */
 void draw_panels(ZdbgOverlay *o) {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
@@ -916,6 +958,8 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         zdbg_problems_draw_marks(zdbg_game_changes_allowed(), menu_height);
     if (!o->single && !o->status.empty())
         draw_status(o);
+    if (banner_wanted(o))
+        draw_banner(o);
     /* What the armed pick tool sees under the pointer, beside it. */
     if (!o->single && o->visible && zdbg_pick_hover_text()[0] && !ImGui::GetIO().WantCaptureMouse)
         ImGui::SetTooltip("%s", zdbg_pick_hover_text());

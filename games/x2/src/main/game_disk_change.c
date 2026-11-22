@@ -15,6 +15,7 @@
 #include "main/xgl_flags.h"
 #include "main/res_get_path.h"
 #include "x2_text.h"
+#include "x2_files.h"
 
 /* The image buffers lie at fixed places in the resource area (in the original at 0x01000000, 0x01E00000,
  * 0x01D00000 and 0x01C00000): the framebuffer GameDiskChange decodes into for a request of 0x10 and up, and the
@@ -162,6 +163,11 @@ int x2_GameDiskChange(int request) {
                     status = -3;
                 }
                 checked = 0;
+                /* The console's drive was asked again and again, and a disc put in was found. The port
+                 * looks again for the pack of the disc: one converted meanwhile is found, and the
+                 * check above passes in the next frames. */
+                x2_files_wait_for_disc(disc);
+                x2_files_look_for_discs();
             }
             x2_xglFontPrintDirectOT(0xFFFFFF, x2_gameFontStyleControl);
             x2_xglFontPrint(0x20, 0x40, 0xFFFFFF,
@@ -172,6 +178,7 @@ int x2_GameDiskChange(int request) {
             x2_xglSleep();
         }
     } while (0);
+    x2_files_wait_for_disc(0);
     x2_xglRenderGlobalFadeSetPacked(fade);
     x2_xglSleep();
     x2_xglSleep();

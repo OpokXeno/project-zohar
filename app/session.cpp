@@ -1,6 +1,7 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
 #include "debug_wiring.h"
+#include "disc_packs.h"
 #include "detector_wiring.h"
 #include "display.h"
 #include "input_options.h"
@@ -108,6 +109,8 @@ struct Session {
     bool replay_every_frame = false; /* --replay-every-frame */
     PerfStats *stats = nullptr; /* the statistics line and the Performance panel */
     uint64_t session_start_ns = 0;
+    DiscPacks *disc_packs = nullptr; /* the packs of the game's discs, looked for again while a disc is waited for */
+    int disc_wait = 0;               /* the disc the game waits for (1 for the first), 0 for none */
 };
 
 
@@ -533,6 +536,26 @@ bool hold_while_paused(Session *s) {
     return keep_running;
 }
 
+/* ZGameRunArgs.look_for_discs: the packs of the discs are looked for about once a second. A
+ * deterministic run counts the second in logic frames, so that the look does not depend on the
+ * wall clock. */
+unsigned look_for_discs(void *user) {
+    Session *s = static_cast<Session *>(user);
+    const uint64_t kSecondNs = 1000000000ull;
+    const uint64_t now_ns = s->step || s->replay ? zrt_clock_frame_count() * (kSecondNs / 60) : zp_time_ns();
+    return disc_packs_look(s->disc_packs, now_ns, kSecondNs);
+}
+
+/* ZGameRunArgs.wait_for_disc: a line over the game's screen that says how the disc is made ready. */
+void wait_for_disc(void *user, int disc) {
+    Session *s = static_cast<Session *>(user);
+    if (disc != s->disc_wait)
+        zlog_write(s->log, ZLOG_INFO, disc ? "the game waits for disc %d" : "the game does not wait for a disc now", disc);
+    s->disc_wait = disc;
+    if (s->overlay)
+        zdbg_overlay_set_banner(s->overlay, disc ? ui_format("session.disc_wait", {std::to_string(disc)}).c_str() : "");
+}
+
 /* The main thread's turn, once per round of the game's threads. */
 bool service(void *user) {
     Session *s = static_cast<Session *>(user);
@@ -701,16 +724,9 @@ int app_run_session(const AppArgs &args) {
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
     /* The packs of the game's discs, for a game that keeps one per disc. A disc that was not
      * converted is not an error here: the game asks for it when the play reaches it. */
-    for (int disc = 0; disc < game->disc_count; disc++) {
-        if (!game->discs[disc].pack)
-            continue;
-        std::string disc_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + game->discs[disc].pack;
-        int result = zfs_mount_pack(files, disc_pack.c_str(), 0, nullptr);
-        if (result == Z_OK)
-            zlog_write(s.log, ZLOG_INFO, "data of %s: %s", game->discs[disc].label, disc_pack.c_str());
-        else
-            zlog_write(s.log, ZLOG_WARN, "no data of %s at %s (%d)", game->discs[disc].label, disc_pack.c_str(), result);
-    }
+    s.disc_packs = disc_packs_create(files, pack.substr(0, pack.find_last_of("/\\") + 1), game->discs,
+                                     game->disc_count, s.log);
+    disc_packs_mount_present(s.disc_packs);
     /* The render pack holds what the converter decoded for drawing. It sits beside the main pack. */
     std::string render_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + "render.zpk";
     if (zfs_mount_pack(files, render_pack.c_str(), 0, nullptr) != Z_OK)
@@ -891,6 +907,8 @@ int app_run_session(const AppArgs &args) {
     run.service = service;
     run.service_user = &s;
     run.frame_limit = args.frame_limit;
+    run.look_for_discs = look_for_discs;
+    run.wait_for_disc = wait_for_disc;
     /* The game's own arguments, after its id in the place of a program name. */
     std::vector<const char *> game_argv;
     game_argv.push_back(game->id);
@@ -942,6 +960,8 @@ int app_run_session(const AppArgs &args) {
             status = Z_EXIT_ERROR;
     }
     debug_end(s.debug);
+    disc_packs_destroy(s.disc_packs);
+    s.disc_packs = nullptr;
     display_stop(s.display);
     input_stop(input);
     display_restore_overrides(&overridden);

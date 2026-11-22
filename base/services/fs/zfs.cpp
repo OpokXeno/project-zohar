@@ -61,6 +61,7 @@ struct ZfsJob {
 };
 
 struct ZfsSystem {
+    std::mutex mounts_mutex; /* a mount may come while the game runs and opens files */
     std::vector<Mount> mounts; /* sorted, first match wins */
     uint64_t next_order = 0;
     std::atomic<uint32_t> disc_tag{0};
@@ -162,8 +163,9 @@ int zfs_mount_pack(ZfsSystem *fs, const char *pack_path, int priority, ZpkPack *
         return error;
     Mount m;
     m.priority = priority;
-    m.order = fs->next_order++;
     m.pack = pack;
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
+    m.order = fs->next_order++;
     fs->mounts.push_back(m);
     fs->sort_mounts();
     if (out)
@@ -174,11 +176,12 @@ int zfs_mount_pack(ZfsSystem *fs, const char *pack_path, int priority, ZpkPack *
 int zfs_mount_folder(ZfsSystem *fs, const char *folder, int priority, uint32_t flags) {
     Mount m;
     m.priority = priority;
-    m.order = fs->next_order++;
     m.folder = folder;
     if (!m.folder.empty() && m.folder.back() != '/' && m.folder.back() != '\\')
         m.folder += '/';
     m.flags = flags;
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
+    m.order = fs->next_order++;
     fs->mounts.push_back(m);
     fs->sort_mounts();
     return Z_OK;
@@ -216,8 +219,9 @@ int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrid
     }
     Mount m;
     m.priority = priority;
-    m.order = fs->next_order++;
     m.pack = pack;
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
+    m.order = fs->next_order++;
     fs->mounts.push_back(m);
     fs->sort_mounts();
     if (info)
@@ -235,6 +239,7 @@ ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path) {
 
 ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
     uint32_t tag = fs->disc_tag.load();
+    std::lock_guard<std::mutex> lock(fs->mounts_mutex);
     for (const Mount &m : fs->mounts) {
         if (m.pack) {
             int64_t index = zpk_find(m.pack, game_path, tag);

@@ -656,10 +656,10 @@ int zp_preferred_languages(char *out, size_t size) {
     return copy_path(list, out, size);
 }
 
-int zp_spawn_self(const char *const *argv, int *exit_code) {
+ZpProcess *zp_spawn_self_start(const char *const *argv) {
     const char *base = SDL_GetBasePath();
     if (!base)
-        return Z_ERROR_IO;
+        return nullptr;
     /* The executable's own path: the base folder plus the name the system reports. */
     std::string exe;
 #if defined(__linux__)
@@ -681,13 +681,31 @@ int zp_spawn_self(const char *const *argv, int *exit_code) {
         args.push_back(argv[i]);
     args.push_back(nullptr);
     SDL_Process *process = SDL_CreateProcess(args.data(), false);
-    if (!process) {
+    if (!process)
         zlog_write(log_channel(), ZLOG_ERROR, "could not start %s: %s", exe.c_str(), SDL_GetError());
-        return Z_ERROR_IO;
-    }
+    return reinterpret_cast<ZpProcess *>(process);
+}
+
+bool zp_process_finished(ZpProcess *process, int *exit_code) {
     int code = -1;
-    SDL_WaitProcess(process, true, &code);
-    SDL_DestroyProcess(process);
+    if (!SDL_WaitProcess(reinterpret_cast<SDL_Process *>(process), false, &code))
+        return false;
+    if (exit_code)
+        *exit_code = code;
+    return true;
+}
+
+void zp_process_free(ZpProcess *process) {
+    SDL_DestroyProcess(reinterpret_cast<SDL_Process *>(process));
+}
+
+int zp_spawn_self(const char *const *argv, int *exit_code) {
+    ZpProcess *process = zp_spawn_self_start(argv);
+    if (!process)
+        return Z_ERROR_IO;
+    int code = -1;
+    SDL_WaitProcess(reinterpret_cast<SDL_Process *>(process), true, &code);
+    zp_process_free(process);
     if (exit_code)
         *exit_code = code;
     return Z_OK;

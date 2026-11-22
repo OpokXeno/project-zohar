@@ -5,8 +5,10 @@
  * path up through a stack of mounted packs and folders, highest priority
  * first, with exact-case comparison.
  *
- * Mounting and unmounting are for the main thread while no read is running.
- * Opening, reading and closing may happen on any thread. */
+ * Mounting and unmounting are for the main thread while no read is running, except that a pack
+ * may be mounted while the game runs (a disc's pack that appears later): opening is guarded
+ * against it, and files already open keep reading from the pack they were found in. Opening,
+ * reading and closing may happen on any thread. */
 #ifndef ZOHAR_ZFS_H
 #define ZOHAR_ZFS_H
 

@@ -5,6 +5,26 @@
 
 static ZfsSystem *sFiles;
 static int sDiscs;
+static unsigned (*sLook)(void *user);
+static void (*sWait)(void *user, int disc);
+static void *sUser;
+
+void x2_files_set_disc_service(unsigned (*look)(void *user), void (*wait)(void *user, int disc), void *user) {
+    sLook = look;
+    sWait = wait;
+    sUser = user;
+}
+
+void x2_files_look_for_discs(void) {
+    if (sLook != 0)
+        sLook(sUser);
+    x2_files_refresh_discs();
+}
+
+void x2_files_wait_for_disc(int disc) {
+    if (sWait != 0)
+        sWait(sUser, disc);
+}
 
 void x2_files_set_system(ZfsSystem *fs) {
     sFiles = fs;

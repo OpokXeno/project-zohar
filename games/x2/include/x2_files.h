@@ -14,6 +14,17 @@ ZfsSystem *x2_files_system(void);
  * shows: the files of both discs when both are there, or those of the only one. A disc is
  * there when its pack holds the mark the converter writes into it (".disc1", ".disc2"). */
 void x2_files_refresh_discs(void);
+/* Gives the file layer the program's means to look again for the packs of the discs and to say
+ * that a disc is waited for (ZGameRunArgs.look_for_discs and wait_for_disc, with the user pointer
+ * the program gave). Called at start with the run's arguments, with null functions for none. */
+void x2_files_set_disc_service(unsigned (*look)(void *user), void (*wait)(void *user, int disc), void *user);
+/* For the screen that waits for a disc that is not converted: asks the program to look again for
+ * its pack, and takes the discs found into account (x2_files_refresh_discs). Cheap to call every
+ * frame: the program looks about once a second. */
+void x2_files_look_for_discs(void);
+/* Says which disc the screen waits for (1 or 2), or 0 when it does not wait. The program shows how
+ * to make the disc ready over the screen. */
+void x2_files_wait_for_disc(int disc);
 /* The converted discs found: bit 0 for disc 1, bit 1 for disc 2. */
 int x2_files_discs(void);
 
