@@ -1175,13 +1175,16 @@ static int shadow_level(const PxyPacket *packet) {
 
 /* A sprite of the texture page (gs_queue.c's pages): corners and texels in pixels of the page; the
  * texels are given as the original's, and the rasteriser sampled a pixel at its corner: half a texel
- * is taken off so that the sample lies where the original's did. */
+ * is taken off so that the sample lies where the original's did. PORT: the shadow is a texture, not a
+ * part of the screen: its region keeps its 256 x 256 pixels at the left of the page in a wider picture
+ * (ZR_ANCHOR_PICTURE), and the page's texels are read in pixels of the picture's width. */
 static void shadow_page_sprite(ZrFrame *frame, int slot, int aux, int x0, int y0, int x1, int y1, float u0, float v0,
                                float u1, float v1, uint32_t rgba) {
     ZrState state;
     Zr2dVertex corners[2];
 
     x2_gsPageState(&state, slot, 1, 1);
+    state.anchor = ZR_ANCHOR_PICTURE;
     if (aux)
         state.texture.kind = ZR_TEXTURE_AUX;
     x2_gsPageVertex(&corners[0], x0 << 4, y0 << 4, 0, rgba, 0, 0);
@@ -1193,9 +1196,11 @@ static void shadow_page_sprite(ZrFrame *frame, int slot, int aux, int x0, int y0
         corners[1].s = u1 / SHADOW_SIZE;
         corners[1].t = v1 / SHADOW_SIZE;
     } else if (slot >= 0) {
-        corners[0].s = (u0 - 0.5f) / 512.0f;
+        const float width = (float)zr_frame_picture_width(frame);
+
+        corners[0].s = (u0 - 0.5f) / width;
         corners[0].t = (v0 - 0.5f) / 448.0f;
-        corners[1].s = (u1 - 0.5f) / 512.0f;
+        corners[1].s = (u1 - 0.5f) / width;
         corners[1].t = (v1 - 0.5f) / 448.0f;
     }
     zr_2d_set_state(frame, &state);
@@ -1306,7 +1311,7 @@ void x2_pxySoftenShadow(u32 frameBase, PxyPacket *packet) {
     shadow_pass.open = 0;
     if (packet->shadow == 0 || !x2_gsPageTarget(X2_GS_PAGE_TEXTURE))
         return;
-    shadow_page_sprite(frame, -1, 0, 0, 0, 512, 448, 0, 0, 0, 0, 0x80000000u);
+    shadow_page_sprite(frame, -1, 0, 0, 0, zr_frame_picture_width(frame), 448, 0, 0, 0, 0, 0x80000000u);
     shadow_page_sprite(frame, -1, 1, 0, 0, SHADOW_SIZE, SHADOW_SIZE, 0, 0, SHADOW_SIZE, SHADOW_SIZE, 0x80808080u);
     for (pass = 0; pass < 3; pass++) {
         slot = x2_gsPageTexture(X2_GS_PAGE_TEXTURE);
@@ -1357,9 +1362,9 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
     memset(&projection, 0, sizeof(projection));
     projection.kind = ZR_PROJECTION_SHADE;
     memcpy(projection.matrix, shadow->textureInverse.rows, sizeof(projection.matrix));
-    /* The window over the page, whose 448 lines the capture holds. */
-    projection.uv_window[0] = shadow->uv.x;
-    projection.uv_window[1] = shadow->uv.y;
+    /* The window over the page, whose 448 lines and the picture's width the capture holds. */
+    projection.uv_window[0] = shadow->uv.x * (512.0f / (float)zr_frame_picture_width(frame));
+    projection.uv_window[1] = shadow->uv.y * (512.0f / (float)zr_frame_picture_width(frame));
     projection.uv_window[2] = shadow->uv.z * (512.0f / 448.0f);
     projection.uv_window[3] = shadow->uv.w * (512.0f / 448.0f);
     zr_draw_item_default(&item, model, textures, (u32)part->entryIndex);
@@ -1972,6 +1977,7 @@ void x2_nmlPacketMakeCircleTexture(PxyPacket *model) {
     Zr2dVertex corners[4], triangle[3];
     ZrState state;
     float extent;
+    int originX = 2048 - x2_sRender.reso.frame_width / 2;
     int i;
 
     if (frame == 0 || camera == 0 || circle_image == 0)
@@ -1990,7 +1996,8 @@ void x2_nmlPacketMakeCircleTexture(PxyPacket *model) {
         kick[i] = x2__CurRotTransPersClipScreen(&screen[i], &world) == 0;
         z = (float)screen[i].z * 1.01f;
         memset(&corners[i], 0, sizeof(corners[i]));
-        corners[i].x = X2_DRAW_X(screen[i].x);
+        /* Places of the camera's picture, whose drawing origin moves left on a wider one. */
+        corners[i].x = (int32_t)screen[i].x - (originX << 4);
         corners[i].y = X2_DRAW_Y(screen[i].y);
         corners[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : (uint32_t)(int32_t)z;
         corners[i].rgba = 0x80808080u;

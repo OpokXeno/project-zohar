@@ -337,12 +337,56 @@ int x2_effect_state(ZrState *state, uint64_t tex0, uint64_t test, uint64_t alpha
     return x2_effect_texture(state, tex0, st_scale);
 }
 
+/*
+ * PORT: a draw that covers the whole original picture (a flash or a veil of the screen sized to the
+ * 4:3 screen with a margin) is made larger about the picture's middle on a wider picture, in both
+ * directions so that its texture keeps its shape, until the original's width becomes the picture's:
+ * it covers the sides too, as it covered the original screen. Other draws stay as they are.
+ */
+#define EFFECT_COVER_VERTICES 16
+
+static const Zr2dVertex *effect_cover(ZrFrame *frame, const ZrState *state, const Zr2dVertex *vertices, int count,
+                                      Zr2dVertex *scaled) {
+    int extend = zr_frame_picture_extend(frame);
+    int64_t left, middle_x, middle_y = (ZR_GAME_HEIGHT / 2) * 16;
+    double k;
+    int i;
+
+    if (extend <= 0 || count > EFFECT_COVER_VERTICES ||
+        (state->anchor != ZR_ANCHOR_CENTRE && state->anchor != ZR_ANCHOR_PICTURE))
+        return vertices;
+    left = state->anchor == ZR_ANCHOR_PICTURE ? (int64_t)extend * 16 : 0;
+    /* Covering: the draw's box holds the whole original picture. */
+    {
+        int64_t x0 = vertices[0].x, x1 = x0, y0 = vertices[0].y, y1 = y0;
+
+        for (i = 1; i < count; i++) {
+            x0 = vertices[i].x < x0 ? vertices[i].x : x0;
+            x1 = vertices[i].x > x1 ? vertices[i].x : x1;
+            y0 = vertices[i].y < y0 ? vertices[i].y : y0;
+            y1 = vertices[i].y > y1 ? vertices[i].y : y1;
+        }
+        if (x0 > left || x1 < left + ZR_GAME_WIDTH * 16 || y0 > 0 || y1 < ZR_GAME_HEIGHT * 16)
+            return vertices;
+    }
+    middle_x = left + (ZR_GAME_WIDTH / 2) * 16;
+    k = (double)(ZR_GAME_WIDTH + 2 * extend) / ZR_GAME_WIDTH;
+    for (i = 0; i < count; i++) {
+        scaled[i] = vertices[i];
+        scaled[i].x = (int32_t)(middle_x + (int64_t)((vertices[i].x - middle_x) * k));
+        scaled[i].y = (int32_t)(middle_y + (int64_t)((vertices[i].y - middle_y) * k));
+    }
+    return scaled;
+}
+
 void x2_effect_draw(const ZrState *state, int kind, const Zr2dVertex *vertices, int count) {
     ZrFrame *frame = x2_frame_current();
+    Zr2dVertex scaled[EFFECT_COVER_VERTICES];
     int i;
 
     if (!frame || count <= 0)
         return;
+    vertices = effect_cover(frame, state, vertices, count, scaled);
     x2_frame_layer_begin(ZR_LAYER_EFFECTS);
     zr_2d_set_state(frame, state);
     switch (kind) {

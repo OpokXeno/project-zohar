@@ -314,9 +314,17 @@ void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba
     vertex->fog = 255;
 }
 
+/* The anchor of the pages' draws: ZR_ANCHOR_FILL unless a caller that draws copies of the picture back moved or
+ * inset asks for ZR_ANCHOR_COVER for its draws (x2_gsPageAnchorSet). */
+static int gsPageAnchor = ZR_ANCHOR_FILL;
+
+void x2_gsPageAnchorSet(int anchor) {
+    gsPageAnchor = anchor;
+}
+
 void x2_gsPageState(ZrState *state, int slot, int textureAlpha, int linear) {
     zr_state_default(state);
-    state->anchor = ZR_ANCHOR_FILL;
+    state->anchor = (uint8_t)gsPageAnchor;
     state->depth_write = 0;
     /* The rasteriser of the original computed the texture function and the factor of an added blend
      * in whole levels: the glow's chains of faint shifted copies sum as they did there only so. */

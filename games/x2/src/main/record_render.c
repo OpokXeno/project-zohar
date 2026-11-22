@@ -881,6 +881,25 @@ void x2_recordRenderAll(XglPacket *packet) {
     recordRenderAllDraw(packet);
 }
 
+/*
+ * PORT: where a record's draws lie in a wider picture. A copy of the picture drawn back over the whole screen, moved by
+ * a few pixels or inset by the stage's size (type 1, the screen blur; type 2, a texture over the screen; type 20 over
+ * the whole screen), keeps those distances in pixels and reaches the picture's edges (ZR_ANCHOR_COVER), as the
+ * defocus layers that copy the picture do. The other records are spread over the picture's width (ZR_ANCHOR_FILL).
+ */
+static int recordAnchor(const GsQueueContext *record) {
+    switch (record->type) {
+    case 1:
+    case 2: return ZR_ANCHOR_COVER;
+    case 20:
+        if (record->u.queue.screen.left <= 16 && record->u.queue.screen.right >= 0x200 - 16) {
+            return ZR_ANCHOR_COVER;
+        }
+        return ZR_ANCHOR_FILL;
+    default: return ZR_ANCHOR_FILL;
+    }
+}
+
 static void recordRenderAllDraw(XglPacket *packet) {
     RecordBank *bank;
     GsQueueContext *record;
@@ -898,7 +917,11 @@ static void recordRenderAllDraw(XglPacket *packet) {
         for (slot = 0; slot < 10; slot++) {
             type = record->type;
             switch (type) {
-            case 1 ... 21: x2_recordDrawHandlers[type - 1](record, packet); break;
+            case 1 ... 21:
+                x2_gsPageAnchorSet(recordAnchor(record));
+                x2_recordDrawHandlers[type - 1](record, packet);
+                x2_gsPageAnchorSet(ZR_ANCHOR_FILL);
+                break;
             }
             record++;
         }

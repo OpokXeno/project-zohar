@@ -273,9 +273,12 @@ void x2_gsPageKeepLast(void);
 /* A vertex at x, y (sixteenths of a pixel, the drawing origin taken away) with a texture place u, v in sixteenths
  * of a texel of a page. */
 void x2_gsPageVertex(Zr2dVertex *vertex, int x, int y, uint32_t z, uint32_t rgba, int u, int v);
-/* A state for the effects: placed over the whole picture (ZR_ANCHOR_FILL), depth not written, colours in the
- * original's whole levels (ZrState.integer_color), and with slot >= 0 the capture slot as a texture modulated by the
- * vertex colour, clamped at its edges. */
+/* The anchor x2_gsPageState gives: ZR_ANCHOR_FILL, or ZR_ANCHOR_COVER while a caller draws copies of the picture
+ * back moved or inset by distances that keep their pixels in a wider picture. */
+void x2_gsPageAnchorSet(int anchor);
+/* A state for the effects: placed over the whole picture (ZR_ANCHOR_FILL unless x2_gsPageAnchorSet asked for
+ * another), depth not written, colours in the original's whole levels (ZrState.integer_color), and with slot >= 0
+ * the capture slot as a texture modulated by the vertex colour, clamped at its edges. */
 void x2_gsPageState(ZrState *state, int slot, int textureAlpha, int linear);
 
 #endif /* INCLUDE_MAIN_GS_QUEUE_H */

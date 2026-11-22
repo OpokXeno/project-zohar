@@ -511,8 +511,15 @@ void x2_xglCameraViewScreen(XglCamera *camera, const Vector4 *offset) {
     depthA = (float)screen->depthMin;
     depthB = (float)(unsigned int)(screen->depthMax - screen->depthMin);
     if (screen->resolution.z > screen->resolution.w) {
+        /* PORT: the clip volume reaches as far past the picture's edges as on the original's 512 pixels, by
+         * the same factor across and down: on a wider picture the drawing space's 4096 pixels would bring
+         * the edges of the volume nearer than the original's, and triangles that it drew, the ground near
+         * the camera, would be left out. */
+        const float width =
+            screen->resolution.z > (float)ZR_GAME_WIDTH ? (float)ZR_GAME_WIDTH : screen->resolution.z;
+
         x2_xglVectorScale(&scaled, &screen->resolution,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetX)) / screen->resolution.z);
+                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetX)) / width);
     } else {
         x2_xglVectorScale(&scaled, &screen->resolution,
                        (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetY)) / screen->resolution.w);

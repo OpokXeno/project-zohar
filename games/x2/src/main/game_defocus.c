@@ -98,8 +98,14 @@ extern u8 x2_rate_9[48];
  * page), the other picture buffer (the frame before) and the work page. A page read as a texture is a capture
  * (gs_queue.c's x2_gsPage functions), modulated by the vertex colour (0x80 is 1); tcc 1 takes the texel alpha, 0 the
  * vertex alpha. Every draw leaves depth unwritten, as the original masked depth writes for the whole pass, and covers
- * the whole of a wider picture (ZR_ANCHOR_FILL), as the captures do.
+ * the whole of a wider picture, as the captures do: a layer that draws a copy of the picture back over a rectangle it
+ * moves or widens (types 01 to 04 and 10) keeps those distances in pixels and reaches the picture's edges
+ * (ZR_ANCHOR_COVER), the other layers have no size of their own across the screen and are spread over its width
+ * (ZR_ANCHOR_FILL), as in Episode I.
  */
+
+/* The anchor of the layer being drawn. */
+static int defocusAnchor = ZR_ANCHOR_FILL;
 
 /* The vertices of the radial strip of type 07: 32 sectors of eight pairs and the centre. */
 #define DEFOCUS_RADIAL_VERTICES (32 * 17)
@@ -313,6 +319,7 @@ static int defocus_state(ZrState *state, int textured) {
         }
     }
     x2_gsPageState(state, slot, defocusDraw.textureAlpha, defocusDraw.linear);
+    state->anchor = (uint8_t)defocusAnchor;
     state->blend = (uint8_t)defocusDraw.blend;
     state->fixed_alpha = (uint8_t)defocusDraw.fixedAlpha;
     state->alpha_test = (uint8_t)defocusDraw.alphaTest;
@@ -579,6 +586,7 @@ static void defocus_emit_type02_copy(int displayPage, int workPage) {
         return;
     }
     x2_gsPageState(&state, slot, 0, 0);
+    state.anchor = (uint8_t)defocusAnchor;
     state.depth_test = ZR_DEPTH_GREATER;
     zr_2d_set_state(frame, &state);
     defocus_vertex(&corners[0], 0x6FF8, 0x71F7, 0xFFFFFFu, 0x80808080u, 0, 0);
@@ -597,6 +605,7 @@ static void defocus_emit_type02_depth_mask(int workPage, int displayPage, u32 de
     (void)displayPage;
     if (frame != NULL && x2_gsPageTarget(x2_gsPageOfBase((unsigned int)workPage))) {
         x2_gsPageState(&state, -1, 0, 0);
+        state.anchor = (uint8_t)defocusAnchor;
         state.depth_test = ZR_DEPTH_GREATER;
         zr_2d_set_state(frame, &state);
         defocus_vertex(&corners[0], 0x6FF8, 0x71F7, depth, 0, 0, 0);
@@ -1308,6 +1317,7 @@ void x2_DefocusMain(XglPacket *packet) {
         if (type != 0) {
             if (type >= 0) {
                 if (type < 0xD) {
+                    defocusAnchor = type <= 4 || type == 10 ? ZR_ANCHOR_COVER : ZR_ANCHOR_FILL;
                     x2_defocusTypeHandlers[type - 1](layer, packet);
                 }
             }
@@ -1315,6 +1325,7 @@ void x2_DefocusMain(XglPacket *packet) {
         layer++;
     }
 
+    defocusAnchor = ZR_ANCHOR_FILL;
     defocus_emit_frame_end();
     x2_GameDefocusShowTake();
 }
