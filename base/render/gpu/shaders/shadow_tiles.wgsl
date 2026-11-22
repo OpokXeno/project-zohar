@@ -16,6 +16,8 @@ const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 @group(0) @binding(2) var nearest_layer: texture_2d<f32>;
 @group(0) @binding(3) var owners_layer: texture_2d<u32>;
 @group(0) @binding(4) var nearest_sampler: sampler;
+// The tiles of the layer that a pixel of a caster touched (shadow.wgsl), one word each, row by row.
+@group(0) @binding(5) var<storage, read> touched: array<u32>;
 
 struct Tile {
     @location(0) depths: vec2f, // the nearest and the farthest
@@ -42,9 +44,14 @@ fn vs_tiles(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
 }
 
 // The texels of the tile 2 x 2 at a time (with a row and a column of the next tile when TILE is
-// odd, which only makes the tile's description hold more texels).
+// odd, which only makes the tile's description hold more texels). A tile no caster touched holds
+// the cleared depth (the far side) and no owner in every texel, which is what reading them gives.
 @fragment
 fn fs_tiles(@builtin(position) at: vec4f) -> Tile {
+    let tiles = u32(round(sqrt(f32(arrayLength(&touched)))));
+    if (touched[u32(at.y) * tiles + u32(at.x)] == 0u) {
+        return Tile(vec2f(1.0, 1.0), 0u);
+    }
     let side = textureDimensions(depth_layer).x;
     let tile = SHADOW_TILE;
     let origin = vec2f(vec2u(at.xy) * tile);

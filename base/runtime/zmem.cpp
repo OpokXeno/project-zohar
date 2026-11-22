@@ -504,6 +504,19 @@ size_t zmem_linear_mark(const ZmemLinear *l) {
 
 void zmem_linear_reset(ZmemLinear *l, size_t mark) {
     std::lock_guard<std::mutex> lock(g.mutex);
+    /* A reset to the start of an allocator that outgrew its first chunk gives every chunk back and
+     * takes one chunk of the whole size at the next allocation, so that memory filled again and again
+     * (the records of each frame) does not take, clear and free a chunk on every round. */
+    if (mark == 0 && l->chunks.size() > 1) {
+        const size_t total = l->total_before_last + l->chunks.back().used;
+        for (const ZmemLinear::Chunk &chunk : l->chunks)
+            free_block_locked(static_cast<uint32_t>(chunk.base - g.base));
+        l->chunks.clear();
+        l->total_before_last = 0;
+        while (l->initial < total)
+            l->initial *= 2;
+        return;
+    }
     /* Drop whole chunks that start at or after the mark, then cut the chunk that holds it. */
     while (!l->chunks.empty()) {
         ZmemLinear::Chunk &chunk = l->chunks.back();

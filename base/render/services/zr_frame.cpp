@@ -346,6 +346,10 @@ struct ZrContext {
     std::condition_variable queue_changed;
     std::deque<ZrFrame *> queue;
     bool busy = false, stopping = false;
+    /* Per command of the frame being executed: 1 for a capture that a later capture of the same frame
+     * replaces before anything reads the slot (find_dead_captures). */
+    std::vector<uint8_t> dead_captures;
+    std::vector<int8_t> open_pages;
 
     void execute(ZrFrame *frame);
     /* The frame's shadow passes, and what its lit draws read of them. */
@@ -683,11 +687,30 @@ bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low,
 
 /* Whether two draws' parameters are the same but for the highest vertex alpha, which a draw
  * that joins another takes the larger of. */
+/* Whether two records hold the same bytes, as std::memcmp(&a, &b, sizeof(T)) == 0 says, for the small
+ * records compared on every run and draw: compared as 8-byte words without a call, which the
+ * compiler keeps in vector registers. */
+template <typename T> inline bool same_bytes(const T &a, const T &b) {
+    const unsigned char *x = reinterpret_cast<const unsigned char *>(&a);
+    const unsigned char *y = reinterpret_cast<const unsigned char *>(&b);
+    uint64_t differ = 0;
+    size_t at = 0;
+    for (; at + 8 <= sizeof(T); at += 8) {
+        uint64_t u, v;
+        std::memcpy(&u, x + at, 8);
+        std::memcpy(&v, y + at, 8);
+        differ |= u ^ v;
+    }
+    for (; at < sizeof(T); at++)
+        differ |= static_cast<uint64_t>(x[at] ^ y[at]);
+    return differ == 0;
+}
+
 bool same_params_but_alpha(const ZrGpuDrawParams &a, const ZrGpuDrawParams &b) {
     ZrGpuDrawParams c;
     std::memcpy(&c, &b, sizeof(c));
     c.vertex_alpha_high = a.vertex_alpha_high;
-    return std::memcmp(&a, &c, sizeof(c)) == 0;
+    return same_bytes(a, c);
 }
 
 /* Whether the frame's 2D draws are placed: a wider picture, and the game target (an auxiliary
@@ -808,7 +831,7 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
                 last.texture2.kind == texture2.kind && last.texture2.image == texture2.image &&
                 last.sampler2 == sampler2 &&
-                std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
+                same_bytes(last.desc, variant.desc) &&
                 same_params_but_alpha(last.params, variant.params)) {
                 last.count += count;
                 last.params.vertex_alpha_high = std::max(last.params.vertex_alpha_high, variant.params.vertex_alpha_high);
@@ -1037,6 +1060,51 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
         }
     }
     plan[last] |= kPassLast;
+}
+
+} // namespace
+
+namespace {
+
+/* Marks the captures that copy a picture nobody sees: a later capture of the same frame into the same
+ * slot replaces it before a draw reads the slot, a page is drawn into it or a capture copies the page
+ * open in it. The last capture into a slot is always kept, since later frames and reads between
+ * frames may take it. */
+void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &dead, std::vector<int8_t> &open) {
+    dead.assign(commands.size(), 0);
+    /* open: the slot of the page open at each command, or -1. */
+    open.resize(commands.size());
+    int page = -1;
+    for (size_t i = 0; i < commands.size(); i++) {
+        if (commands[i].type == CmdType::PageBegin)
+            page = commands[i].slot;
+        else if (commands[i].type == CmdType::PageEnd)
+            page = -1;
+        open[i] = static_cast<int8_t>(page);
+    }
+    bool replaced[ZR_CAPTURE_SLOTS] = {};
+    for (size_t i = commands.size(); i-- > 0;) {
+        const Cmd &cmd = commands[i];
+        switch (cmd.type) {
+        case CmdType::Capture:
+            if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS) {
+                dead[i] = replaced[cmd.slot] && open[i] != cmd.slot;
+                replaced[cmd.slot] = true;
+            }
+            if (open[i] >= 0 && open[i] < ZR_CAPTURE_SLOTS)
+                replaced[open[i]] = false;
+            break;
+        case CmdType::Draw:
+            if (cmd.texture.kind == ZR_TEXTURE_CAPTURE && cmd.texture.slot < ZR_CAPTURE_SLOTS)
+                replaced[cmd.texture.slot] = false;
+            break;
+        case CmdType::PageBegin:
+            if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS)
+                replaced[cmd.slot] = false;
+            break;
+        default: break;
+        }
+    }
 }
 
 } // namespace
@@ -1301,6 +1369,11 @@ void ZrContext::execute(ZrFrame *frame) {
     /* The frame's extra outputs start cleared: a pixel no draw of the frame writes has no motion. */
     clear.clear_outputs = true;
     pass_begin(&clear, 0);
+    /* The views draw the frame again from its captures, so they keep every one. */
+    if (kept)
+        dead_captures.assign(frame->commands.size(), 0);
+    else
+        find_dead_captures(frame->commands, dead_captures, open_pages);
     for (size_t command = 0; command < frame->commands.size(); command++) {
         const Cmd &cmd = frame->commands[command];
         switch (cmd.type) {
@@ -1370,7 +1443,7 @@ void ZrContext::execute(ZrFrame *frame) {
                     desc.output_source = vertex ? ZR_GPU_OUTPUT_VERTEX : ZR_GPU_OUTPUT_ZERO;
                 }
             }
-            if (!last_known || std::memcmp(&last_desc, &desc, sizeof(desc)) != 0) {
+            if (!last_known || !same_bytes(last_desc, desc)) {
                 last_pipeline = zr_gpu_pipeline_get(gpu, &desc);
                 last_desc = desc;
                 last_known = true;
@@ -1417,9 +1490,10 @@ void ZrContext::execute(ZrFrame *frame) {
         }
         case CmdType::Capture:
             /* The picture drawn into now: the game target, or a page of an effect. */
-            if (ZrGpuTexture *slot = capture(cmd.slot))
-                if (slot != page_color)
-                    zr_gpu_copy(gpu, page_color ? page_color : target, slot);
+            if (!dead_captures[command])
+                if (ZrGpuTexture *slot = capture(cmd.slot))
+                    if (slot != page_color)
+                        zr_gpu_copy(gpu, page_color ? page_color : target, slot);
             pass_begin(nullptr, command + 1);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
@@ -2380,7 +2454,7 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
     const bool was_scene = f->scene_state;
     f->scene_state = false;
     /* The draws of an unchanged state are known already. */
-    if (!was_scene && f->given_valid && std::memcmp(&f->given_state, state, sizeof(*state)) == 0)
+    if (!was_scene && f->given_valid && same_bytes(f->given_state, *state))
         return;
     f->given_state = *state;
     f->given_valid = true;
@@ -2426,7 +2500,7 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
     }
     /* The anchor is not a state of the device. */
     placed_state.anchor = 0;
-    if (std::memcmp(&f->state, &placed_state, sizeof(placed_state)) == 0)
+    if (same_bytes(f->state, placed_state))
         return;
     f->state = placed_state;
     f->variants_topology = -1;
@@ -2732,7 +2806,7 @@ bool zr_frame_scene_second(ZrFrame *f, const ZrState *second, uint32_t lighting,
     /* The second strip's draws that can reach a pixel: one, whose mask write (a mask taken from the
      * alpha, which the alpha range decides for every pixel) the layered draw takes. The draws of the
      * state of the run before are known already. */
-    if (!f->second_variants_valid || std::memcmp(&f->second_variants_state, second, sizeof(*second)) != 0) {
+    if (!f->second_variants_valid || !same_bytes(f->second_variants_state, *second)) {
         expand_state(*second, ZR_TOPOLOGY_TRIANGLES, f->second_variants);
         f->second_variants_state = *second;
         f->second_variants_valid = true;

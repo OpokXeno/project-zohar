@@ -166,6 +166,19 @@ int main() {
     ZTEST_CHECK(again == b && all_zero(again, 3000));
     zmem_linear_reset(linear, 0);
     ZTEST_CHECK_EQ(zmem_linear_mark(linear), 0);
+    /* Filled past its first chunk and reset to the start, it takes one chunk of the whole size: the
+     * same allocations then lie side by side, zeroed. */
+    uint8_t *first = static_cast<uint8_t *>(zmem_linear_alloc(linear, 6000, 0));
+    uint8_t *second = static_cast<uint8_t *>(zmem_linear_alloc(linear, 6000, 0));
+    ZTEST_CHECK(first && second && (second < first || second > first + 6100));
+    std::memset(first, 4, 6000);
+    std::memset(second, 5, 6000);
+    zmem_linear_reset(linear, 0);
+    first = static_cast<uint8_t *>(zmem_linear_alloc(linear, 6000, 0));
+    second = static_cast<uint8_t *>(zmem_linear_alloc(linear, 6000, 0));
+    ZTEST_CHECK(first && second && second >= first + 6000 && second <= first + 6100);
+    ZTEST_CHECK(all_zero(first, 6000) && all_zero(second, 6000));
+    zmem_linear_reset(linear, 0);
     zmem_scope_close(frame);
 
     /* Many allocations of mixed sizes, freed in a scrambled order: the range comes back whole. */

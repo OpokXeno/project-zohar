@@ -3847,8 +3847,13 @@ bool zr_scene_alpha_product(double k, double c_low, double c_high, double limit,
     const double a = k * c_low, b = k * c_high;
     if (!(a >= 0.0) || !(b >= 0.0) || !(limit >= 0.0) || !(limit <= 255.0))
         return false;
-    *low = std::max(0, static_cast<int>(std::floor(std::min(std::min(a, b), limit))) - margin);
-    *high = static_cast<int>(std::min(std::ceil(std::min(std::max(a, b), limit)) + margin, limit));
+    /* Both ends lie in 0 to 255 here, where the cut of a cast is the floor and one more than it, where
+     * it is below the value, the ceiling. */
+    const double nearest = std::min(std::min(a, b), limit), farthest = std::min(std::max(a, b), limit);
+    const int floor_nearest = static_cast<int>(nearest), cut_farthest = static_cast<int>(farthest);
+    const double ceil_farthest = cut_farthest + (cut_farthest < farthest ? 1.0 : 0.0);
+    *low = std::max(0, floor_nearest - margin);
+    *high = static_cast<int>(std::min(ceil_farthest + margin, limit));
     return true;
 }
 

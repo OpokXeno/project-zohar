@@ -27,6 +27,19 @@ struct Item {
 @group(0) @binding(3) var<storage, read> cascades: array<mat4x4f>;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var samp: sampler;
+// The tiles of the layer drawn (SHADOW_TILE x SHADOW_TILE texels, shadow_tiles.wgsl), one word each,
+// row by row: a pixel of a caster sets its tile's word, so that the tiles' pass reads only the tiles
+// that may hold a caster. The words are cleared before the layer's pass.
+@group(2) @binding(0) var<storage, read_write> touched: array<u32>;
+
+const SHADOW_TILE: u32 = 8u;
+
+// Marks the tile of a pixel of a caster.
+fn touch(position: vec4f) {
+    let side = u32(round(sqrt(f32(arrayLength(&touched)))));
+    let tile = vec2u(position.xy) / SHADOW_TILE;
+    touched[tile.y * side + tile.x] = 1u;
+}
 
 const SHADOW_MIRROR_Y: u32 = 1u;
 
@@ -93,6 +106,7 @@ fn vs_shadow(in: VertexIn, @builtin(instance_index) index: u32) -> VertexOut {
 // An opaque caster: its object's number into the owner texture beside its depth.
 @fragment
 fn fs_shadow(in: VertexOut) -> @location(0) u32 {
+    touch(in.position);
     return in.owner;
 }
 
@@ -117,5 +131,6 @@ fn fs_shadow_alpha(in: VertexOut) -> @location(0) u32 {
     if (!shadow_alpha_passes(record.alpha_test, alpha, f32(record.alpha_ref))) {
         discard;
     }
+    touch(in.position);
     return in.owner;
 }
