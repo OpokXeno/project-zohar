@@ -1836,6 +1836,9 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
     bool lighting_bound = false;
     bool bound_lit = false; /* the bound pipeline lights each pixel (its layout is the lit one) */
+    /* The map whose touched tiles were cleared last, for its layers up to shadow_cleared_layer. */
+    const ZrGpuShadowMap *shadow_cleared = nullptr;
+    int shadow_cleared_layer = -1;
     for (const Cmd &cmd : d->commands) {
         switch (cmd.type) {
         case CmdType::PassBegin: {
@@ -2051,10 +2054,21 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             break;
         }
         case CmdType::ShadowPass: {
-            /* The layer's touched tiles start clear. */
-            wgpuCommandEncoderClearBuffer(encoder, cmd.shadow_map->touched,
-                                          cmd.shadow_map->touched_stride * static_cast<uint64_t>(cmd.slot),
-                                          static_cast<uint64_t>(cmd.shadow_map->tile_side) * cmd.shadow_map->tile_side * 4);
+            /* The layer's touched tiles start clear. The passes of a map's layers in order from the
+             * first clear them all at the first, which keeps a clear from standing between them. */
+            const uint64_t layer_bytes =
+                static_cast<uint64_t>(cmd.shadow_map->tile_side) * cmd.shadow_map->tile_side * 4;
+            if (cmd.slot == 0) {
+                wgpuCommandEncoderClearBuffer(
+                    encoder, cmd.shadow_map->touched, 0,
+                    cmd.shadow_map->touched_stride * static_cast<uint64_t>(cmd.shadow_map->layers - 1) + layer_bytes);
+            } else if (shadow_cleared != cmd.shadow_map || shadow_cleared_layer != cmd.slot - 1) {
+                wgpuCommandEncoderClearBuffer(encoder, cmd.shadow_map->touched,
+                                              cmd.shadow_map->touched_stride * static_cast<uint64_t>(cmd.slot),
+                                              layer_bytes);
+            }
+            shadow_cleared = cmd.shadow_map;
+            shadow_cleared_layer = cmd.slot;
             WGPURenderPassDepthStencilAttachment depth = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
             depth.view = cmd.shadow_map->layer_views[static_cast<size_t>(cmd.slot)];
             depth.depthLoadOp = WGPULoadOp_Clear;

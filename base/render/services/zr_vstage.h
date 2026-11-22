@@ -458,6 +458,12 @@ void zr_context_set_jitter(ZrContext *c, float x, float y);
  * of variants left out. */
 int zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool second = false, int64_t delta = 0,
                        int alpha_low = 0, int alpha_high = 255);
+/* Adds count indices from first_index on of the card's output to the frame's last command, where that
+ * is the one draw that the frame's last zr_frame_card_draw of main vertices gave and its indices end
+ * at first_index: what the calls of that draw give again for the indices that follow, when the
+ * caller makes them with the same state, second layer, lighting record, outputs and alpha range and
+ * nothing else was drawn since. False (nothing added) when the last command is not such a draw. */
+bool zr_frame_card_continue(ZrFrame *f, uint32_t first_index, uint32_t count);
 /* convert of zr_frame.cpp: the device vertex of a 2D vertex. */
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out);
 /* zr_scene.cpp: the 114 unit vectors that normal indices select, 3 floats each. */

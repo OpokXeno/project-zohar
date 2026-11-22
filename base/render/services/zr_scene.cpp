@@ -3008,6 +3008,21 @@ void alpha_check_run(Scene &scene, const StageInput &card_in, uint32_t n, const 
  * same bytes takes it again, any other is prepared anew, and draw_item does the rest for every
  * picture. The draws are therefore those of an item prepared every time. */
 
+/* Whether two states hold the same bytes, their padding too, compared as 8-byte words without a call. */
+inline bool same_state_bytes(const ZrState &a, const ZrState &b) {
+    static_assert(sizeof(ZrState) % 8 == 0, "a state compares as whole 8-byte words");
+    const unsigned char *x = reinterpret_cast<const unsigned char *>(&a);
+    const unsigned char *y = reinterpret_cast<const unsigned char *>(&b);
+    uint64_t differ = 0;
+    for (size_t at = 0; at < sizeof(ZrState); at += 8) {
+        uint64_t u, v;
+        std::memcpy(&u, x + at, 8);
+        std::memcpy(&v, y + at, 8);
+        differ |= u ^ v;
+    }
+    return differ == 0;
+}
+
 /* What prepare_item derived for a run of the block. The arrays point into the model. */
 struct PreparedRun {
     uint32_t material = 0;
@@ -3815,9 +3830,54 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             zr_frame_scene_lighting_number(f, 0);
         }
     }
-    auto shade_run = [&](uint32_t material) {
+    /* The run's fields of the item's input: its colors, highlight terms, texture window, scroll and
+     * arrays. A run on the card whose material is that of the run before reads none of them, so they
+     * are put in where something reads them, and in_run names the run whose fields it holds. */
+    const PreparedRun *in_run = nullptr;
+    auto run_input = [&](const PreparedRun &q) {
+        if (in_run == &q)
+            return;
+        in_run = &q;
+        in.six_program = q.six_program;
+        in.fade_specular = q.fade_specular;
+        in.distance_fade[0] = q.distance_fade[0];
+        in.distance_fade[1] = q.distance_fade[1];
+        /* The scroll of the run's material: the first layer's, and the second layer's. */
+        const float *scroll = item.material_scroll && q.material < item.material_count
+                                  ? item.material_scroll + q.material * 4ull
+                                  : nullptr;
+        for (int k = 0; k < 2; k++) {
+            in.uv_scroll[k] = scroll ? scroll[k] : item.uv_scroll[k];
+            in.second_scroll[k] = scroll ? scroll[2 + k] : 0.0f;
+            in.second_scale[k] = q.second_scale[k];
+        }
+        in.u_scale = q.map[0];
+        in.u_offset = q.map[1];
+        in.v_scale = q.map[2];
+        in.v_offset = q.map[3];
+        std::memcpy(in.multiply_color, q.multiply_color, sizeof(in.multiply_color));
+        std::memcpy(in.material_color, q.material_color, sizeof(in.material_color));
+        std::memcpy(in.specular, q.specular, sizeof(in.specular));
+        std::memcpy(in.specular_color, q.specular_color, sizeof(in.specular_color));
+        in.squarings = q.squarings;
+        in.positions = q.positions;
+        in.tex_t = q.tex_t;
+        in.normals = q.normals;
+        in.float_colors = q.float_colors;
+        in.byte_colors = q.byte_colors;
+        in.normal_indices = q.normal_indices;
+        in.face_normals = q.face_normals;
+        in.reflection_u_scale = q.reflection_map[0];
+        in.reflection_u_offset = q.reflection_map[1];
+        in.reflection_v_scale = q.reflection_map[2];
+        in.reflection_v_offset = q.reflection_map[3];
+        in.reflection_color = q.reflection_color;
+    };
+    auto shade_run = [&](const PreparedRun &q) {
+        const uint32_t material = q.material;
         if (!share || !shade_record || material == shade_material)
             return;
+        run_input(q);
         shade_material = material;
         /* The six-light program's lights are the run's own: its material may have lights of its own. */
         if (six_split)
@@ -3829,9 +3889,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     /* The frame's records of the item's runs, made again only when a run's material differs from
      * the run's before it: the run itself and its highlight strip. */
     uint32_t lit_material = kNone, lit_run = 0, lit_highlight = 0;
-    auto light_run = [&](uint32_t material) {
+    auto light_run = [&](const PreparedRun &q) {
+        const uint32_t material = q.material;
         if (material == lit_material)
             return;
+        run_input(q);
         lit_material = material;
         if (six_split)
             lighting_six(in, lighting);
@@ -3937,6 +3999,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         record->image = p.record_image;
         record->textured = 1;
     }
+    /* The card run whose draw is the frame's last command, with its second strip as a layer of it
+     * or none: a run after it with the same draw continues that command (zr_frame_card_continue). */
+    const PreparedRun *continued = nullptr;
+    bool continued_second = false, continued_layered = false;
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         const PreparedRun &pr = p.runs[r];
         const uint32_t n = pr.n;
@@ -3952,19 +4018,6 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         if (pr.none)
             continue;
-        in.six_program = pr.six_program;
-        in.fade_specular = pr.fade_specular;
-        in.distance_fade[0] = pr.distance_fade[0];
-        in.distance_fade[1] = pr.distance_fade[1];
-        /* The scroll of the run's material: the first layer's, and the second layer's. */
-        const float *scroll = item.material_scroll && pr.material < item.material_count
-                                  ? item.material_scroll + pr.material * 4ull
-                                  : nullptr;
-        for (int k = 0; k < 2; k++) {
-            in.uv_scroll[k] = scroll ? scroll[k] : item.uv_scroll[k];
-            in.second_scroll[k] = scroll ? scroll[2 + k] : 0.0f;
-            in.second_scale[k] = pr.second_scale[k];
-        }
         stats.runs++;
         stats.vertices_in += n;
         record->strips++;
@@ -3974,31 +4027,14 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         stats.triangles_in += n - 2;
         record->triangles_in += n - 2;
         stats.untextured_runs += pr.untextured;
+        const PreparedRun *before = continued;
+        const bool before_second = continued_second, before_layered = continued_layered;
+        continued = nullptr;
 
-        /* The run's texture, colors, highlight terms and arrays, and its second strip. */
+        /* The run's texture and its second strip. Its colors, highlight terms and arrays go into the
+         * item's input where something reads them (run_input). */
         const ZrState &state = pr.state;
-        in.u_scale = pr.map[0];
-        in.u_offset = pr.map[1];
-        in.v_scale = pr.map[2];
-        in.v_offset = pr.map[3];
-        std::memcpy(in.multiply_color, pr.multiply_color, sizeof(in.multiply_color));
-        std::memcpy(in.material_color, pr.material_color, sizeof(in.material_color));
-        std::memcpy(in.specular, pr.specular, sizeof(in.specular));
-        std::memcpy(in.specular_color, pr.specular_color, sizeof(in.specular_color));
-        in.squarings = pr.squarings;
         const uint32_t local = pr.local;
-        in.positions = pr.positions;
-        in.tex_t = pr.tex_t;
-        in.normals = pr.normals;
-        in.float_colors = pr.float_colors;
-        in.byte_colors = pr.byte_colors;
-        in.normal_indices = pr.normal_indices;
-        in.face_normals = pr.face_normals;
-        in.reflection_u_scale = pr.reflection_map[0];
-        in.reflection_u_offset = pr.reflection_map[1];
-        in.reflection_v_scale = pr.reflection_map[2];
-        in.reflection_v_offset = pr.reflection_map[3];
-        in.reflection_color = pr.reflection_color;
         const bool reflect = pr.reflect, six_second = pr.six_second;
         /* The strips whose second vertices carry their own color and coordinates. */
         const bool own_second = reflect || six_second;
@@ -4006,28 +4042,35 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         const bool second_strip = two_strips || own_second;
         const bool second_lit = pr.second_lit;
 
-        RunPrepare prepare;
-        if (blend_colors || blend_shape) {
-            prepare.targets = reinterpret_cast<const float *>(model->section[kSecMorph]) +
-                              (block.first[7] + static_cast<uint64_t>(local) * block.morph_quadwords) * 4ull;
-            prepare.blend_colors = blend_colors;
-            prepare.blend_shape = blend_shape;
-            prepare.shape_weight = shape_weight;
-            prepare.shape_lanes = p.shape_lanes;
+        if (blend_colors || blend_shape)
             stats.vertices_blended += n;
-        }
-        if (skinned) {
-            prepare.skinned = true;
-            prepare.joint_indices = model->section[kSecJointIndices] + (block.first[5] + local) * 4ull;
-            prepare.joint_weights =
-                reinterpret_cast<const float *>(model->section[kSecJointWeights]) + (block.first[6] + local) * 4ull;
-            prepare.joint_mode = block.info.joint_mode;
-            prepare.bones = item.bone_matrices;
-            prepare.bone_count = static_cast<uint32_t>(item.bone_count);
-            prepare.mirror = mirror;
+        if (skinned)
             stats.vertices_skinned += n;
-        }
-        prepare.raw_point_normals = p.raw_point_normals;
+        /* What the run's vertices go through on the processor: for its stage there and the check of
+         * the card's alpha ranges. */
+        auto run_prepare = [&]() {
+            RunPrepare prepare;
+            if (blend_colors || blend_shape) {
+                prepare.targets = reinterpret_cast<const float *>(model->section[kSecMorph]) +
+                                  (block.first[7] + static_cast<uint64_t>(local) * block.morph_quadwords) * 4ull;
+                prepare.blend_colors = blend_colors;
+                prepare.blend_shape = blend_shape;
+                prepare.shape_weight = shape_weight;
+                prepare.shape_lanes = p.shape_lanes;
+            }
+            if (skinned) {
+                prepare.skinned = true;
+                prepare.joint_indices = model->section[kSecJointIndices] + (block.first[5] + local) * 4ull;
+                prepare.joint_weights =
+                    reinterpret_cast<const float *>(model->section[kSecJointWeights]) + (block.first[6] + local) * 4ull;
+                prepare.joint_mode = block.info.joint_mode;
+                prepare.bones = item.bone_matrices;
+                prepare.bone_count = static_cast<uint32_t>(item.bone_count);
+                prepare.mirror = mirror;
+            }
+            prepare.raw_point_normals = p.raw_point_normals;
+            return prepare;
+        };
 
         /* A run on the card: its record, and a draw of its part of the card's output with the
          * run's state, then the same for its second strip. The card decides which triangles are
@@ -4049,6 +4092,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             zr_vstage::Frame &cf = *zr_frame_vstage(f);
             if (static_cast<uint64_t>(cf.vertices) + cf.seconds + n * (second_strip ? 2ull : 1ull) <= limit) {
                 if (card_item < 0) {
+                    run_input(pr);
                     if (scene.card_view < 0)
                         scene.card_view = static_cast<int32_t>(card_add_view(cf, scene.view));
                     card_item = static_cast<int32_t>(
@@ -4066,6 +4110,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     }
                 }
                 if (pr.material != card_material_of) {
+                    run_input(pr);
                     card_material = card_add_material(cf, in);
                     card_material_of = pr.material;
                 }
@@ -4081,16 +4126,39 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 stats.triangles_card += n - 2;
                 card_run = true;
                 if (!card_compare) {
+                    /* A run with the draw of the run before it, whose draw is still the frame's last
+                     * command: the same calls would only extend that command. */
+                    if (before && before_second == second_strip && pr.material == before->material &&
+                        pr.range[0] == before->range[0] && pr.range[1] == before->range[1] &&
+                        same_state_bytes(pr.state, before->state) &&
+                        (!second_strip ||
+                         (pr.second_lit == before->second_lit && pr.reflect == before->reflect &&
+                          pr.range[2] == before->range[2] && pr.range[3] == before->range[3] &&
+                          same_state_bytes(pr.second_state, before->second_state))) &&
+                        !alpha_check_on() && zr_frame_card_continue(f, place.first_index, (n - 2) * 3)) {
+                        stats.draws++;
+                        if (before_layered) {
+                            stats.second_layers++;
+                            if (reflect)
+                                stats.reflection_strips++;
+                            else
+                                stats.highlight_strips++;
+                        }
+                        continued = &pr;
+                        continued_second = second_strip;
+                        continued_layered = before_layered;
+                        continue;
+                    }
                     /* The ranges of the alpha bytes of the strip and its second strip (prepare_item). */
                     const int range[4] = {pr.range[0], pr.range[1], pr.range[2], pr.range[3]};
                     int left_out[2] = {0, 0};
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
                     if (pixel_lit) {
-                        light_run(pr.material);
+                        light_run(pr);
                         zr_frame_scene_lighting_number(f, lit_run);
                     }
-                    shade_run(pr.material);
+                    shade_run(pr);
                     if (shade_record)
                         zr_frame_scene_lighting_number(f, shade_record);
                     /* The second strip as the second layer of the run's draw where it can be, else as a
@@ -4126,8 +4194,15 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                             stats.highlight_strips++;
                     }
                     zr_frame_scene_lighting_number(f, 0);
-                    if (alpha_check_on())
-                        alpha_check_run(scene, in, n, prepare, two_strips, own_second, range, left_out, model);
+                    if (alpha_check_on()) {
+                        run_input(pr);
+                        alpha_check_run(scene, in, n, run_prepare(), two_strips, own_second, range, left_out, model);
+                    }
+                    if (!second_strip || layered) {
+                        continued = &pr;
+                        continued_second = second_strip;
+                        continued_layered = layered;
+                    }
                     continue;
                 }
             } else {
@@ -4135,6 +4210,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             }
         }
 
+        run_input(pr);
+        const RunPrepare prepare = run_prepare();
         const float *raw = in.positions;
         bad_joints += stage_prepare(scene, in, n, prepare);
         const bool run_lit = pixel_lit && !run_has_wide_normal(in, n);
@@ -4234,10 +4311,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         zr_frame_scene_state(f, &state);
         zr_frame_scene_surface_outputs(f, surface_outputs);
         if (run_lit) {
-            light_run(pr.material);
+            light_run(pr);
             zr_frame_scene_lighting_number(f, lit_run);
         }
-        shade_run(pr.material);
+        shade_run(pr);
         if (shade_record)
             zr_frame_scene_lighting_number(f, shade_record);
         /* The second strip goes over the first: the same vertices with the color of the

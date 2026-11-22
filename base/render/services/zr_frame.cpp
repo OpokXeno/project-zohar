@@ -232,6 +232,9 @@ struct ZrFrame {
     std::vector<ZrViewParams> views;
     /* A scene draw went into the game target: later 2D draws that write depth are counted. */
     bool scene_on_target = false;
+    /* The number of commands after the last draw of the card's output whose state reached pixels in
+     * one draw, that draw being the last command then (zr_frame_card_continue); 0 after any other. */
+    size_t card_tail = 0;
     /* The layer draws are recorded in now (zr_frame_layer_begin), the layers to return to and
      * the number of open marks, which can exceed the places kept. */
     uint8_t layer = ZR_LAYER_SCENE;
@@ -893,6 +896,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             cmd.anchor = draw_anchor;
         }
     }
+    if (card)
+        f->card_tail = drawn_count == 1 ? f->commands.size() : 0;
     return left_out;
 }
 
@@ -3086,6 +3091,17 @@ int zr_frame_card_draw(ZrFrame *f, uint32_t first_index, uint32_t count, bool se
         emit(f, ZR_TOPOLOGY_TRIANGLES, first_index, count, true, 0, 0, true, second, delta, alpha_low, alpha_high);
     f->emit_scene = false;
     return left_out;
+}
+
+bool zr_frame_card_continue(ZrFrame *f, uint32_t first_index, uint32_t count) {
+    if (f->card_tail == 0 || f->card_tail != f->commands.size() ||
+        static_cast<int64_t>(f->commands.size()) == f->keep_command)
+        return false;
+    Cmd &last = f->commands.back();
+    if (last.type != CmdType::Draw || !last.card || last.card_second || last.first + last.count != first_index)
+        return false;
+    last.count += count;
+    return true;
 }
 
 void zr_frame_convert(const Zr2dVertex *v, ZrGpuVertex *out) {
