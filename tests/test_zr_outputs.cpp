@@ -118,6 +118,8 @@ int main(int argc, char **argv) {
         zr_context_destroy(c);
         return 77;
     }
+    /* The test reads the outputs: they are drawn only for a reader that asks. */
+    ZTEST_CHECK((zr_context_outputs_ask(c, 1 << ZR_GPU_OUTPUT_MOTION) & (1 << ZR_GPU_OUTPUT_MOTION)) != 0);
 
     /* ---- What each draw leaves in the motion output ---- */
     draw_frame(c);
@@ -190,6 +192,7 @@ int main(int argc, char **argv) {
     c = zr_context_create(&desc);
     ZTEST_CHECK(c != nullptr);
     if (c) {
+        zr_context_outputs_ask(c, 1 << ZR_GPU_OUTPUT_MOTION);
         draw_frame(c);
         const std::vector<uint8_t> without = read_picture(c);
         ZTEST_CHECK(with == without);

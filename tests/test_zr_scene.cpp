@@ -2017,6 +2017,8 @@ int main(int argc, char **argv) {
         std::printf("no device for backend '%s', skipped\n", backend.c_str());
         return 77;
     }
+    /* The tests of the motion and the other outputs read them. */
+    zr_context_outputs_ask(ctx, (1 << ZR_GPU_OUTPUT_KINDS) - 1);
 
     camera_history();
     view_depths();

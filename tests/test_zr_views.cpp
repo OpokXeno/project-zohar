@@ -433,19 +433,17 @@ static void captures_and_pages() {
     ZTEST_CHECK(black(10, 10));
     view(ZR_VIEW_NORMAL);
 
-    /* The frame kept in slot 2, a page drawn over the target (white with a green square) and taken
-     * into slot 3, the frame put back, then the page copied over everything. */
+    /* A page drawn in place into slot 3 (white with a green square) while the target keeps the frame,
+     * then the page copied over everything. */
     zr_views_keep_frames(ctx, 1);
     f = zr_frame_begin(ctx);
     zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
     zr_2d_set_state(f, &state);
     sprite(f, 100, 100, 300, 300, 1000, rgba(255, 0, 0, 128));
-    zr_target_capture(f, 2);
-    zr_target_page_begin(f);
+    zr_target_page_begin(f, 3);
     sprite(f, 0, 0, 512, 448, 2000, rgba(255, 255, 255, 128));
     sprite(f, 50, 50, 150, 150, 3000, rgba(0, 255, 0, 128));
-    zr_target_capture(f, 3);
-    zr_fx_draw_capture(f, 2, nullptr, nullptr, 0x80808080u);
+    zr_target_capture(f, 3); /* the page's own slot: nothing to copy */
     zr_target_page_end(f);
     zr_target_page_end(f); /* without a begin: ignored */
     zr_fx_draw_capture(f, 3, nullptr, nullptr, 0x80808080u);

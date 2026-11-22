@@ -803,6 +803,142 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(50, 32, 0, 0, 255));
     }
 
+    /* ---- A second layer in the draw of the first gives what a second draw adding over the same
+     * triangles gives: opaque first draws with a depth test, then the additive second strip, against
+     * one draw with ZrGpuPipelineDesc.second, for factors at, below and above 1.0, whole levels,
+     * a texture of the second layer, its alpha test, fog toward a color of each layer, and
+     * triangles of one draw that overlap at different depths ---- */
+    {
+        /* Two textures of uneven texels, for the first and the second layer. */
+        auto make_texture = [](uint32_t seed) {
+            ZrGpuTexture *t = zr_gpu_texture_create(dev, 8, 8, ZR_GPU_FORMAT_RGBA8,
+                                                    ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+            std::vector<uint8_t> texels(8 * 8 * 4);
+            for (uint8_t &b : texels) {
+                seed = seed * 1103515245u + 12345u;
+                b = static_cast<uint8_t>(seed >> 16);
+            }
+            zr_gpu_texture_write(dev, t, 0, 0, 8, 8, texels.data());
+            return t;
+        };
+        ZrGpuTexture *first_texture = make_texture(7), *second_texture = make_texture(99);
+        const bool layers = zr_gpu_second_layers_supported(dev);
+        std::printf("second layers: %s\n", layers ? "yes" : "no");
+        /* A quad across the target with a color per corner, so that the pixels take many values. */
+        auto corners = [](std::vector<ZrGpuVertex> &out, float x0, float y0, float x1, float y1, uint32_t z,
+                          const uint8_t c[4][4]) {
+            ZrGpuVertex v[4] = {{x0, y0, float(z), 1, 0, 0, c[0][0], c[0][1], c[0][2], c[0][3], 1.0f},
+                                {x1, y0, float(z), 1, 1, 0, c[1][0], c[1][1], c[1][2], c[1][3], 0.6f},
+                                {x0, y1, float(z), 1, 0, 1, c[2][0], c[2][1], c[2][2], c[2][3], 0.25f},
+                                {x1, y1, float(z), 1, 1, 1, c[3][0], c[3][1], c[3][2], c[3][3], 0.0f}};
+            for (int i : {0, 1, 2, 2, 1, 3})
+                out.push_back(v[i]);
+        };
+        const uint8_t first_colors[4][4] = {{0, 40, 255, 128}, {255, 127, 63, 128}, {31, 255, 200, 128}, {180, 90, 5, 128}};
+        const uint8_t second_colors[4][4] = {{255, 0, 30, 0}, {10, 200, 255, 160}, {128, 64, 0, 255}, {77, 255, 140, 96}};
+        enum { kFixedAdd = 0, kAdd = 1 }; /* Cs * FIX + Cd and Cs * As + Cd */
+        struct Case {
+            int blend;
+            int fix, integer_color, textured, alpha_test, write_alpha, first_textured, fog;
+        };
+        const Case cases[] = {{kFixedAdd, 128, 0, 0, 0, 0, 0, 0}, {kFixedAdd, 64, 0, 0, 0, 0, 1, 0},
+                              {kFixedAdd, 255, 0, 1, 0, 0, 1, 0}, {kFixedAdd, 17, 1, 1, 0, 1, 0, 0},
+                              {kAdd, 128, 0, 1, 0, 1, 1, 0},       {kAdd, 128, 1, 0, 1, 0, 1, 0},
+                              {kFixedAdd, 200, 0, 1, 1, 1, 1, 0},         {kFixedAdd, 96, 0, 1, 0, 0, 1, 1}};
+        int differing = 0;
+        for (const Case &k : cases) {
+            if (!layers)
+                break;
+            ZrGpuPipelineDesc first_desc = base_desc();
+            first_desc.depth_test = ZR_DEPTH_GEQUAL;
+            first_desc.depth_write = 1;
+            ZrGpuDrawParams first_params = default_params();
+            ZrGpuPipelineDesc second_desc = first_desc;
+            second_desc.depth_write = 0;
+            second_desc.blend_enable = 1;
+            second_desc.blend_a = ZR_SEL_CS;
+            second_desc.blend_b = ZR_SEL_ZERO;
+            second_desc.blend_c = ZR_SEL_ONE;
+            second_desc.blend_d = ZR_SEL_CD;
+            second_desc.color_mask = ZR_COLOR_MASK_RGB | (k.write_alpha ? ZR_COLOR_MASK_ALPHA : 0);
+            ZrGpuDrawParams second_params = default_params();
+            second_params.premultiply = k.blend == kAdd ? ZR_PREMULTIPLY_ALPHA : ZR_PREMULTIPLY_FIX;
+            second_params.fix = static_cast<uint8_t>(k.fix);
+            second_params.integer_color = static_cast<uint8_t>(k.integer_color);
+            if (k.alpha_test) {
+                second_params.alpha_test = ZR_ATEST_GEQUAL;
+                second_params.alpha_ref = 100;
+            }
+            if (k.fog) {
+                /* Fog toward a color of each layer's own. */
+                first_params.fog_enable = second_params.fog_enable = 1;
+                first_params.fog_r = 200;
+                first_params.fog_g = 30;
+                first_params.fog_b = 90;
+                second_params.fog_r = 0;
+                second_params.fog_g = 77;
+                second_params.fog_b = 255;
+            }
+            /* The first draw: a quad at one depth, and over its middle a second quad of the same draw
+             * nearer the viewer, which hides part of it. */
+            std::vector<ZrGpuVertex> first, second;
+            corners(first, 0, 0, W, H, 5000, first_colors);
+            corners(first, 16, 8, 48, 56, 9000, second_colors);
+            corners(second, 0, 0, W, H, 5000, second_colors);
+            corners(second, 16, 8, 48, 56, 9000, first_colors);
+            for (ZrGpuVertex &v : second) {
+                v.u = v.u * 0.75f + 0.125f;
+                v.v = 1.0f - v.v;
+            }
+            ZrGpuTexture *texture1 = k.first_textured ? first_texture : nullptr;
+            ZrGpuTexture *texture2 = k.textured ? second_texture : nullptr;
+            const int sampler2 = k.textured == 1 ? ZR_SAMPLER_LINEAR : 0;
+            /* Two draws. */
+            begin(0.25f, 0.5f, 0.75f, 1.0f);
+            draw(first_desc, first, texture1, &first_params);
+            draw(second_desc, second, texture2, &second_params, sampler2);
+            zr_gpu_pass_end(dev);
+            read();
+            const std::vector<uint8_t> two = pixels;
+            /* One draw with the second layer. */
+            begin(0.25f, 0.5f, 0.75f, 1.0f);
+            ZrGpuPipelineDesc layered_desc = first_desc;
+            layered_desc.second = 1;
+            ZrGpuDrawParams layered = first_params;
+            layered.second.texture = texture2;
+            layered.second.sampler = sampler2;
+            layered.second.tfx = second_params.tfx;
+            layered.second.tcc = second_params.tcc;
+            layered.second.alpha_test = second_params.alpha_test;
+            layered.second.alpha_ref = second_params.alpha_ref;
+            layered.second.fix = second_params.fix;
+            layered.second.fog_enable = second_params.fog_enable;
+            layered.second.fog_r = second_params.fog_r;
+            layered.second.fog_g = second_params.fog_g;
+            layered.second.fog_b = second_params.fog_b;
+            layered.second.premultiply = second_params.premultiply;
+            layered.second.integer_color = second_params.integer_color;
+            layered.second.write_alpha = static_cast<uint8_t>(k.write_alpha);
+            const uint32_t at = zr_gpu_vertices(dev, first.data(), static_cast<uint32_t>(first.size()));
+            zr_gpu_second_vertices(dev, at, second.data(), static_cast<uint32_t>(second.size()));
+            zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &layered_desc), texture1, 0, at,
+                        static_cast<uint32_t>(first.size()), &layered);
+            zr_gpu_pass_end(dev);
+            read();
+            int case_differing = 0;
+            for (size_t i = 0; i < pixels.size(); i++)
+                case_differing += pixels[i] != two[i];
+            if (case_differing)
+                std::fprintf(stderr, "  second layer: %d of %zu bytes differ (blend %d, FIX %d, whole %d, texture %d, "
+                             "alpha test %d)\n",
+                             case_differing, pixels.size(), k.blend, k.fix, k.integer_color, k.textured, k.alpha_test);
+            differing += case_differing;
+        }
+        ZTEST_CHECK_EQ(differing, 0);
+        zr_gpu_texture_destroy(dev, first_texture);
+        zr_gpu_texture_destroy(dev, second_texture);
+    }
+
     /* ---- The upload rate measured at creation reaches the counters ---- */
     {
         zr_gpu_flush(dev);

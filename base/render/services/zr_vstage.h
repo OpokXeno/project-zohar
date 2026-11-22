@@ -23,8 +23,10 @@
  *
  * The output vertices: the main vertex of every card vertex in run order, then the vertices of
  * the second strips (the highlight strip of the two-strip programs and the reflection strip),
- * each run's at its place among the second vertices. A second strip is drawn with the indices of
- * its run and a base vertex that leads to its own vertices.
+ * beside the main vertices: the second vertex of main vertex v is v among the second vertices,
+ * whose number is the highest main vertex with a second strip plus one. A second strip is drawn
+ * with the indices of its run and a base vertex that leads to its own vertices, or as the second
+ * layer of its run's draw, whose vertex stage reads both.
  *
  * The triangle pass also counts per item the triangles kept, those dropped by the clip rule and
  * those dropped by the face test. The counts come back to the processor a frame or two later,
@@ -232,7 +234,8 @@ enum {
     kRunModes = 6, /* bits 0 and 1 the face mode (0 none, 1 stored face normals, 2 from the
                     * positions), bits 2 and 3 the second strip (1 the highlight strip, 2 the
                     * reflection strip, 3 the second strip of a routine of the six-light program) */
-    kRunSecond = 7 /* where the second strip's vertices start among the second vertices, or kNone */
+    kRunSecond = 7 /* where the second strip's vertices start among the second vertices (the run's first
+                    * vertex), or kNone */
 };
 
 enum Variant { kInteger = 0, kNative = 1, kVariants = 2 };
@@ -401,7 +404,24 @@ void zr_frame_scene_state(ZrFrame *f, const ZrState *state);
  * outputs know of each vertex (ZrGpuSurface): its position in the frame before, which the draw
  * writes to the motion output, and its place in the world. Without it the vertices have none. */
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy = nullptr, const ZrGpuSurface *surface = nullptr);
+                            int index_count, const float *xy = nullptr, const ZrGpuSurface *surface = nullptr,
+                            const Zr2dVertex *second = nullptr);
+/* The second layer of the scene draws from now on, set after their state and their lighting record:
+ * a second strip of the state second over the same triangles, with the lighting record lighting (0
+ * for none), drawn in the same draw (ZrGpuPipelineDesc.second). Returns whether it can be: the first
+ * strip's state is opaque and writes depth, the second adds to the pixels the first wrote, and the
+ * debug views do not keep the frame (see second_fits in zr_frame.cpp). Every alpha byte of the
+ * second strip's vertices lies in alpha_low to alpha_high, which decides which of its draws reach a
+ * pixel. When it returns false the second strip is a draw of its own. A draw of the processor's
+ * vertices gives the second strip's vertices to zr_frame_scene_indexed (second); a draw of the
+ * card's output finds them where the card writes them. Null ends the layer. */
+bool zr_frame_scene_second(ZrFrame *f, const ZrState *second, uint32_t lighting, int alpha_low = 0,
+                           int alpha_high = 255);
+/* Whether the draws of a state can blend with a factor above 1.0 (an alpha or FIX above 128 as C of
+ * a blend that is not an addition or a subtraction) when every vertex alpha byte lies in alpha_low to
+ * alpha_high: the device then draws the pixels above 1.0 in pairs of draws in the order of the
+ * primitives, which it can join only for vertices it sees (render-device.md). */
+bool zr_frame_blend_above_one(const ZrFrame *f, const ZrState *state, int alpha_low, int alpha_high);
 /* Whether the scene draws from now on write the extra outputs that describe a surface (normal,
  * base color, identity) where they write depth: the draws of a surface's main item and of its
  * depth pass. The others write the motion alone and leave those as the surface under them has

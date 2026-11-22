@@ -25,7 +25,7 @@
 
 namespace {
 
-enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd };
+enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd };
 
 struct Cmd {
     CmdType type = CmdType::Draw;
@@ -44,6 +44,9 @@ struct Cmd {
      * the end of the card's main vertices (zr_frame_card_draw). */
     bool card_second = false;
     int64_t card_delta = 0;
+    /* The second layer's texture and sampler (ZrGpuDrawParams.second), a runtime image or none. */
+    ZrTextureRef texture2 = {};
+    int sampler2 = 0;
     /* What drew it, for the debug views: a scene item's draw with its record and family, or a
      * 2D draw. */
     bool scene = false;
@@ -55,12 +58,11 @@ struct Cmd {
     int32_t item = -1;
     uint32_t tag = 0; /* the caller's tag of a 2D draw (zr_frame_set_tag), while the frame is kept */
     uint8_t layer = ZR_LAYER_SCENE; /* the frame's layer when the draw was recorded */
-    /* A draw, clear or capture made while the game target held a page of an effect
-     * (zr_target_page_begin). */
+    /* A draw, clear or capture made into a page of an effect (zr_target_page_begin). */
     bool page = false;
     /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
     uint8_t anchor = 255;
-    /* Capture */
+    /* Capture, and PageBegin: the slot */
     int slot = 0;
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
     int aux_width = 0, aux_height = 0;
@@ -88,7 +90,7 @@ struct ImageOp {
 
 /* The arrays of a frame, kept for the next frames when it is freed. */
 struct FrameArrays {
-    std::vector<ZrGpuVertex> vertices;
+    std::vector<ZrGpuVertex> vertices, seconds;
     std::vector<ZrGpuSurface> surface;
     std::vector<uint32_t> indices; /* into vertices */
     std::vector<Cmd> commands;
@@ -151,10 +153,24 @@ struct ZrFrame {
      * their draws write no output and are not sent. */
     std::vector<ZrGpuSurface> surface;
     std::vector<std::pair<uint32_t, uint32_t>> surface_ranges;
+    /* The second-layer vertices of the scene draws with a second layer, at the places of their
+     * vertices: only the ranges of second_ranges (first vertex and count) go to the device. */
+    std::vector<ZrGpuVertex> seconds;
+    std::vector<std::pair<uint32_t, uint32_t>> second_ranges;
     std::vector<uint32_t> indices;
     std::vector<Cmd> commands;
     std::vector<ImageOp> image_ops;
     ZrState state = {};
+    /* The second layer of the scene draws from now on (zr_frame_scene_second): its state, the one
+     * draw of it that reaches pixels, and its lighting record. */
+    bool second_on = false;
+    ZrState second_state = {};
+    Variant second_variant = {};
+    uint32_t second_lighting = 0;
+    /* What the last second state given expands to, kept for the runs after it with the same. */
+    std::vector<Variant> second_variants;
+    ZrState second_variants_state = {};
+    bool second_variants_valid = false;
     std::vector<Variant> variants; /* what the current state expands to, per topology */
     int variants_topology = -1;
     bool hold = false;                       /* the hold switch as it was at submit */
@@ -164,7 +180,8 @@ struct ZrFrame {
     std::fenv_t float_env = {};
     int blend_lines = 0, blend_weight = 255; /* zr_frame_line_blend as it was at submit */
     bool aux_open = false;                   /* draws go to the auxiliary target */
-    bool page_open = false;                  /* the game target holds a page of an effect */
+    bool page_open = false;                  /* draws go into a page of an effect */
+    int page_slot = -1;                      /* the capture slot of that page */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
     /* The game target's size for this frame (the internal resolution when the frame began). */
@@ -215,6 +232,8 @@ struct ZrFrame {
     /* The offset of the scene's vertices in pixels of the target (zr_frame_jitter), and the same in
      * units of the drawing space. */
     float jitter[2] = {0.0f, 0.0f}, jitter_space[2] = {0.0f, 0.0f};
+    /* The extra outputs that readers asked for when the frame began (zr_context_outputs_ask). */
+    int outputs_wanted = 0;
     ~ZrFrame() {
         if (scene && scene_destroy)
             scene_destroy(scene);
@@ -234,15 +253,24 @@ struct KeptDraws {
 struct ZrContext {
     KeptDraws kept[ZR_KEEP_SLOTS];
     ZrGpuDevice *gpu = nullptr;
+    /* The device draws a second strip as the second layer of its run's draw
+     * (zr_gpu_second_layers_supported). */
+    bool second_layers = false;
     bool has_window = false;
     int window_width = 0, window_height = 0;
     ZrGpuTexture *targets[2] = {};
     ZrGpuTexture *depth = nullptr;
     /* The extra outputs of the game target (zr_gpu.h), one texture per kind of output_set and
      * null for the others: per-pixel data of the surfaces the scene draws leave in the picture.
-     * The set is chosen once, from what the device can draw: the motion. */
+     * output_supported is the set the device can draw, chosen once (-1 before the first target);
+     * output_set the kinds a reader asks for (zr_context_outputs_ask) as the frame executed last
+     * took them, which are drawn; output_requests the readers' requests per kind. */
     ZrGpuTexture *outputs[ZR_GPU_OUTPUT_KINDS] = {};
-    int output_set = -1; /* -1 before the first target */
+    int output_supported = -1;
+    int output_set = 0;
+    std::atomic<uint32_t> output_requests[ZR_GPU_OUTPUT_KINDS] = {};
+    /* Makes the output textures of a set at the game target's size, freeing the others (render side). */
+    void set_outputs(int set);
     /* Per pass opening of the frame being executed (plan_output_passes): which passes on the game
      * target attach the extra outputs. Kept between frames for its storage. */
     std::vector<uint8_t> output_passes;
@@ -725,12 +753,39 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
     }
     /* What the debug views know of the draw's place: the anchor of a 2D draw of the game target. */
     const uint8_t draw_anchor = f->emit_scene || f->aux_open ? 255 : static_cast<uint8_t>(state_anchor(f));
+    /* The second layer of a scene draw (zr_frame_scene_second). */
+    const bool second = f->second_on && f->emit_scene && drawn_count == 1;
     for (size_t k = 0; k < drawn_count; k++) {
         Variant variant = *drawn[k];
         if (f->emit_scene && f->scene_lighting) {
             variant.desc.lighting = 1;
             variant.params.lighting = f->scene_lighting;
         }
+        if (second) {
+            const ZrGpuDrawParams &s = f->second_variant.params;
+            variant.desc.second = 1;
+            /* The mask the second strip writes, on the pixels the first wrote. */
+            if (variant.desc.mask_write == ZR_MASK_WRITE_KEEP)
+                variant.desc.mask_write = f->second_variant.desc.mask_write;
+            variant.params.second.tfx = s.tfx;
+            variant.params.second.tcc = s.tcc;
+            variant.params.second.alpha_test = s.alpha_test;
+            variant.params.second.alpha_ref = s.alpha_ref;
+            variant.params.second.fog_enable = s.fog_enable;
+            variant.params.second.fog_r = s.fog_r;
+            variant.params.second.fog_g = s.fog_g;
+            variant.params.second.fog_b = s.fog_b;
+            variant.params.second.fix = s.fix;
+            variant.params.second.premultiply = s.premultiply;
+            variant.params.second.integer_color = s.integer_color;
+            variant.params.second.write_alpha = (f->second_variant.desc.color_mask & ZR_COLOR_MASK_ALPHA) ? 1 : 0;
+            variant.params.second.lighting = f->second_lighting;
+        }
+        const ZrTextureRef texture2 = second ? f->second_state.texture : ZrTextureRef{};
+        const int sampler2 = second ? (f->second_state.filter_linear ? ZR_SAMPLER_LINEAR : 0) |
+                                          (f->second_state.clamp_u ? ZR_SAMPLER_CLAMP_U : 0) |
+                                          (f->second_state.clamp_v ? ZR_SAMPLER_CLAMP_V : 0)
+                                    : 0;
         /* The device does not see the card's vertices: the highest alpha of the range given. */
         if (card) {
             variant.params.vertex_alpha_known = 1;
@@ -751,6 +806,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
                 last.card_second == card_second && last.card_delta == card_delta && last.first + last.count == first &&
                 last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
                 last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
+                last.texture2.kind == texture2.kind && last.texture2.image == texture2.image &&
+                last.sampler2 == sampler2 &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
                 same_params_but_alpha(last.params, variant.params)) {
                 last.count += count;
@@ -764,6 +821,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
         cmd.params = variant.params;
         cmd.texture = f->state.texture;
         cmd.sampler = sampler;
+        cmd.texture2 = texture2;
+        cmd.sampler2 = sampler2;
         cmd.first = first;
         cmd.count = count;
         cmd.indexed = indexed;
@@ -964,6 +1023,13 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
             open = last = i + 1;
             on_target = true;
             break;
+        case CmdType::PageBegin:
+            on_target = false;
+            break;
+        case CmdType::PageEnd:
+            open = last = i + 1;
+            on_target = true;
+            break;
         case CmdType::Draw:
             if (on_target && writes_outputs(cmd))
                 plan[open] |= kPassWrites;
@@ -980,10 +1046,11 @@ ZrGpuTexture *ZrContext::capture(int slot) {
         return nullptr;
     if (!captures[slot]) {
         const bool original = target_width == space_width && target_height == ZR_GAME_HEIGHT;
-        captures[slot] = original
-                             ? zr_gpu_texture_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8, kCaptureUsage)
-                             : zr_gpu_texture_try_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
-                                                         kCaptureUsage | ZR_GPU_USAGE_TARGET);
+        /* A capture can be drawn into as a page of an effect (zr_target_page_begin). */
+        captures[slot] = original ? zr_gpu_texture_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
+                                                          kCaptureUsage | ZR_GPU_USAGE_TARGET)
+                                  : zr_gpu_texture_try_create(gpu, target_width, target_height, ZR_GPU_FORMAT_RGBA8,
+                                                              kCaptureUsage | ZR_GPU_USAGE_TARGET);
         if (!captures[slot])
             zlog_write(log_channel(), ZLOG_WARN, "no capture of %d x %d", target_width, target_height);
         zr_gpu_texture_set_space(captures[slot], space_width, ZR_GAME_HEIGHT);
@@ -1005,10 +1072,10 @@ void ZrContext::set_target_size(int width, int height, int space) {
     /* The depth can be sampled, which changes nothing it draws. */
     ZrGpuTexture *made_depth =
         made[1] ? make(ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED) : nullptr;
-    if (output_set < 0)
-        output_set = zr_gpu_outputs_supported(gpu, kOutputSet)                  ? kOutputSet
-                     : zr_gpu_outputs_supported(gpu, 1 << ZR_GPU_OUTPUT_MOTION) ? 1 << ZR_GPU_OUTPUT_MOTION
-                                                                                : 0;
+    if (output_supported < 0)
+        output_supported = zr_gpu_outputs_supported(gpu, kOutputSet)                  ? kOutputSet
+                           : zr_gpu_outputs_supported(gpu, 1 << ZR_GPU_OUTPUT_MOTION) ? 1 << ZR_GPU_OUTPUT_MOTION
+                                                                                      : 0;
     ZrGpuTexture *made_outputs[ZR_GPU_OUTPUT_KINDS] = {};
     bool outputs_made = made_depth != nullptr;
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS && outputs_made; k++) {
@@ -1081,9 +1148,37 @@ void ZrContext::set_target_size(int width, int height, int space) {
     zr_views::set_size(views, width, height, space);
 }
 
+void ZrContext::set_outputs(int set) {
+    set &= std::max(output_supported, 0);
+    if (set == output_set)
+        return;
+    /* Recorded work may still draw into the textures of the set before. */
+    zr_gpu_flush(gpu);
+    const bool original = target_width == space_width && target_height == ZR_GAME_HEIGHT;
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
+        const bool wanted = (set & (1 << k)) != 0;
+        if (wanted == (outputs[k] != nullptr))
+            continue;
+        zr_gpu_texture_destroy(gpu, outputs[k]);
+        outputs[k] = nullptr;
+        if (!wanted)
+            continue;
+        const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_COPY_SOURCE;
+        outputs[k] = original ? zr_gpu_texture_create(gpu, target_width, target_height, zr_gpu_output_format(k), usage)
+                              : zr_gpu_texture_try_create(gpu, target_width, target_height, zr_gpu_output_format(k),
+                                                          usage);
+        if (outputs[k])
+            zr_gpu_texture_set_space(outputs[k], space_width, ZR_GAME_HEIGHT);
+        else
+            set &= ~(1 << k);
+    }
+    output_set = set;
+}
+
 void ZrContext::execute(ZrFrame *frame) {
-    /* The game target of the frame's size. */
+    /* The game target of the frame's size, and the extra outputs its readers ask for. */
     set_target_size(frame->width, frame->height, frame->space_width);
+    set_outputs(frame->outputs_wanted);
     /* Image work recorded before this frame was submitted. */
     std::vector<ZrImage *> to_destroy;
     for (ImageOp &op : frame->image_ops) {
@@ -1108,11 +1203,12 @@ void ZrContext::execute(ZrFrame *frame) {
             aux_current--;
     }
 
-    /* While held, the shown target stays as it is and the frames after the first held one
-     * draw in place into the other target, which already has the picture before them. */
+    /* A frame draws in place into the picture of the frame before it. While held, the shown target
+     * stays as it is: the first held frame draws into the other target from a copy of the picture,
+     * and the held frames after it in place there. */
     const bool held = frame->hold;
-    const bool in_place = held && current_target != shown_target;
-    int target_index = in_place ? current_target : current_target ^ 1;
+    const bool copy = held && current_target == shown_target;
+    int target_index = copy ? current_target ^ 1 : current_target;
     ZrGpuTexture *target = targets[target_index];
     /* The debug views keep the frame's draws, or its scene views, or nothing (the normal case). */
     const int views_level = held ? zr_views::kNone : zr_views::level(views);
@@ -1125,8 +1221,9 @@ void ZrContext::execute(ZrFrame *frame) {
         first_frame = false;
         if (kept)
             kept->start_black = true;
-    } else if (!in_place) {
-        zr_gpu_copy(gpu, targets[current_target], target);
+    } else {
+        if (copy)
+            zr_gpu_copy(gpu, targets[current_target], target);
         if (kept)
             zr_views::keep_start_picture(views, target);
     }
@@ -1135,6 +1232,8 @@ void ZrContext::execute(ZrFrame *frame) {
      * for the next pass that has them, since no pass between writes them, or for the frame's last
      * pass on the game target. */
     ZrGpuTexture *pass_color = target, *pass_depth = depth;
+    /* The page of an effect that the draws go into (zr_target_page_begin), or null. */
+    ZrGpuTexture *page_color = nullptr;
     bool pass_outputs = false, outputs_clear = false;
     if (output_set > 0)
         plan_output_passes(frame->commands, output_passes);
@@ -1167,6 +1266,8 @@ void ZrContext::execute(ZrFrame *frame) {
     if (output_set > 0 || !frame->lighting.empty())
         for (const std::pair<uint32_t, uint32_t> &range : frame->surface_ranges)
             zr_gpu_vertex_surface(gpu, base + range.first, frame->surface.data() + range.first, range.second);
+    for (const std::pair<uint32_t, uint32_t> &range : frame->second_ranges)
+        zr_gpu_second_vertices(gpu, base + range.first, frame->seconds.data() + range.first, range.second);
     /* The lighting records of the draws lit per pixel, after those the device holds already. */
     const uint32_t lighting_base =
         frame->lighting.empty()
@@ -1245,6 +1346,13 @@ void ZrContext::execute(ZrFrame *frame) {
                 break; /* a target is not its own texture */
             ZrGpuDrawParams params = cmd.params;
             params.texture_is_target = cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX;
+            if (cmd.texture2.kind == ZR_TEXTURE_IMAGE && cmd.texture2.image) {
+                /* An image that never received pixels draws nothing: neither does the layer. */
+                params.second.texture = cmd.texture2.image->texture;
+                params.second.sampler = cmd.sampler2;
+                if (!params.second.texture)
+                    params.second.alpha_test = ZR_ATEST_NEVER;
+            }
             if (params.lighting)
                 params.lighting += lighting_base;
             /* On the game target, a draw that writes depth writes the extra outputs too, so that
@@ -1271,7 +1379,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 zr_gpu_draw_indexed_from_surface(
                     gpu, last_pipeline, texture, cmd.sampler, card_vertices, card_surface, card_indices, cmd.first,
                     cmd.count, cmd.card_second ? static_cast<int32_t>(card_main_vertices + cmd.card_delta) : 0,
-                    &params);
+                    static_cast<uint32_t>(card_main_vertices), &params);
             else if (cmd.indexed)
                 zr_gpu_draw_indexed(gpu, last_pipeline, texture, cmd.sampler, index_base + cmd.first, cmd.count,
                                     &params);
@@ -1308,8 +1416,10 @@ void ZrContext::execute(ZrFrame *frame) {
             break;
         }
         case CmdType::Capture:
+            /* The picture drawn into now: the game target, or a page of an effect. */
             if (ZrGpuTexture *slot = capture(cmd.slot))
-                zr_gpu_copy(gpu, target, slot);
+                if (slot != page_color)
+                    zr_gpu_copy(gpu, page_color ? page_color : target, slot);
             pass_begin(nullptr, command + 1);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
@@ -1336,11 +1446,31 @@ void ZrContext::execute(ZrFrame *frame) {
         }
         case CmdType::AuxEnd:
             aux_failed = false;
-            pass_color = target;
+            pass_color = page_color ? page_color : target;
             pass_depth = depth;
             pass_begin(nullptr, command + 1);
             if (kept)
                 kept->records.emplace_back().op = zr_views::Op::AuxEnd;
+            break;
+        case CmdType::PageBegin:
+            /* The page's picture takes the draws, with the game target's depth and mask. For the
+             * views, the slot holds a page: its readers take the frame's own picture of it. */
+            if (kept) {
+                zr_views::Record &r = kept->records.emplace_back();
+                r.op = zr_views::Op::Capture;
+                r.page = true;
+                r.capture_slot = static_cast<int8_t>(cmd.slot);
+            }
+            page_color = capture(cmd.slot);
+            pass_color = page_color ? page_color : target;
+            pass_depth = depth;
+            pass_begin(nullptr, command + 1);
+            break;
+        case CmdType::PageEnd:
+            page_color = nullptr;
+            pass_color = target;
+            pass_depth = depth;
+            pass_begin(nullptr, command + 1);
             break;
         }
     }
@@ -1386,10 +1516,12 @@ void ZrContext::execute(ZrFrame *frame) {
         if (spare.size() < kSpareArrays) {
             FrameArrays &arrays = spare.emplace_back();
             arrays.vertices.swap(frame->vertices);
+            arrays.seconds.swap(frame->seconds);
             arrays.surface.swap(frame->surface);
             arrays.indices.swap(frame->indices);
             arrays.commands.swap(frame->commands);
             arrays.vertices.clear();
+            arrays.seconds.clear();
             arrays.surface.clear();
             arrays.indices.clear();
             arrays.commands.clear();
@@ -1522,6 +1654,9 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
     zr_gpu_get_info(gpu, &info);
     c->max_side = static_cast<int>(std::min<uint32_t>(info.max_texture_size ? info.max_texture_size : 8192, 8192));
     c->set_target_size(ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GAME_WIDTH);
+    /* Whether a second strip can be the second layer of its run's draw on this device, decided once,
+     * before the render thread uses the device. */
+    c->second_layers = zr_gpu_second_layers_supported(gpu);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] {
@@ -1996,6 +2131,7 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
         if (!c->spare.empty()) {
             FrameArrays &arrays = c->spare.back();
             f->vertices.swap(arrays.vertices);
+            f->seconds.swap(arrays.seconds);
             f->surface.swap(arrays.surface);
             f->indices.swap(arrays.indices);
             f->commands.swap(arrays.commands);
@@ -2004,6 +2140,9 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     }
     zr_state_default(&f->state);
     f->views_level = zr_views::level(c->views);
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+        if (c->output_requests[k].load(std::memory_order_relaxed) > 0)
+            f->outputs_wanted |= 1 << k;
     for (int k = 0; k < 2; k++) {
         f->jitter[k] = c->jitter[k];
         f->jitter_space[k] = c->jitter[k] * static_cast<float>(k == 0 ? f->space_width : ZR_GAME_HEIGHT) /
@@ -2232,7 +2371,8 @@ inline void note_state(ZrFrame *f) {
 }
 
 void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
-                  const float *xy = nullptr, const ZrGpuSurface *surface = nullptr);
+                  const float *xy = nullptr, const ZrGpuSurface *surface = nullptr,
+                  const Zr2dVertex *second = nullptr);
 
 } // namespace
 
@@ -2373,7 +2513,7 @@ void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, con
 namespace {
 
 void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count,
-                  const float *xy, const ZrGpuSurface *surface) {
+                  const float *xy, const ZrGpuSurface *surface, const Zr2dVertex *second) {
     index_count -= index_count % 3;
     if (index_count <= 0 || vertex_count <= 0)
         return;
@@ -2409,6 +2549,18 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
                 f->surface_ranges.emplace_back(first_vertex, count);
         }
         f->emit_surface = surface != nullptr;
+        /* The second-layer vertices of a draw with a second layer, at the places of its vertices. */
+        if (second && f->second_on) {
+            f->seconds.resize(f->vertices.size());
+            ZrGpuVertex *s = f->seconds.data() + first_vertex;
+            for (uint32_t i = 0; i < count; i++)
+                s[i] = convert(second[low + i]);
+            std::pair<uint32_t, uint32_t> *last = f->second_ranges.empty() ? nullptr : &f->second_ranges.back();
+            if (last && last->first + last->second == first_vertex)
+                last->second += count;
+            else
+                f->second_ranges.emplace_back(first_vertex, count);
+        }
         /* The offset of the frame moves the vertices after the cut to sixteenths, and their
          * positions of the frame before with them, so that the motion leaves it out. Only an offset
          * other than 0 is added: adding 0 would turn -0 into 0. The silhouette draws into an
@@ -2507,6 +2659,104 @@ void zr_frame_scene_state(ZrFrame *f, const ZrState *state) {
     f->scene_state = true;
 }
 
+namespace {
+
+/* Whether a second draw of the state second over the triangles of a draw of first, right after it,
+ * gives what one draw of first with second as its second layer gives (ZrGpuPipelineDesc.second).
+ * The first draw writes every pixel it covers with its color and depth, opaque and without an alpha
+ * test, and the second adds to the pixels the first wrote: it passes the depth test exactly where
+ * the first wrote (greater or equal at the same depth), writes no depth, tests the mask as the first
+ * did on a mask the first left as it was, has a texture of its own that is an image or none, and has one draw that reaches pixels (zr_frame_scene_second), whose mask
+ * write the layered draw takes. Only where triangles of the same draw meet at the same depth do the
+ * two differ: the second draw then adds once for each of them. */
+bool second_fits(const ZrState &first, const ZrState &second) {
+    const bool first_opaque = first.blend == ZR_BLEND_NONE && first.depth_write &&
+                              (first.depth_test == ZR_DEPTH_GEQUAL || first.depth_test == ZR_DEPTH_GREATER) &&
+                              first.alpha_test == ZR_ATEST_ALWAYS && first.mask_write != ZR_MASK_FROM_ALPHA &&
+                              (first.color_mask & ZR_WRITE_RGB);
+    const bool second_adds = (second.blend == ZR_BLEND_FIXED_ADD || second.blend == ZR_BLEND_ADD) &&
+                             !second.depth_write && second.depth_test == ZR_DEPTH_GEQUAL &&
+                             (second.alpha_test == ZR_ATEST_ALWAYS || second.alpha_fail == ZR_AFAIL_KEEP) &&
+                             second.alpha_test != ZR_ATEST_NEVER &&
+                             (second.color_mask & ZR_WRITE_RGB) &&
+                             (second.texture.kind == ZR_TEXTURE_NONE || second.texture.kind == ZR_TEXTURE_IMAGE);
+    const bool same_mask = second.mask_test == first.mask_test && first.mask_write == ZR_MASK_KEEP;
+    const bool same_scissor = second.scissor_enable == first.scissor_enable &&
+                              (!first.scissor_enable ||
+                               std::memcmp(second.scissor, first.scissor, sizeof(first.scissor)) == 0);
+    return first_opaque && second_adds && same_mask && same_scissor && second.anchor == first.anchor;
+}
+
+} // namespace
+
+bool zr_frame_blend_above_one(const ZrFrame *f, const ZrState *state, int alpha_low, int alpha_high) {
+    (void)f;
+    (void)alpha_low;
+    const BlendMap &blend = kBlend[state->blend < ZR_BLEND_COUNT ? state->blend : 0];
+    if (!blend.enable || blend.premultiply != ZR_PREMULTIPLY_NONE || blend.a == blend.b ||
+        !(state->color_mask & ZR_WRITE_RGB))
+        return false;
+    if (blend.c == ZR_SEL_FIX)
+        return state->fixed_alpha > 128;
+    if (blend.c != ZR_SEL_AS)
+        return false;
+    /* The highest alpha a pixel can take after the texture function, as the device judges it. */
+    double high = alpha_high;
+    if (state->texture.kind != ZR_TEXTURE_NONE && state->texture_alpha) {
+        double texel = 255;
+        if (state->texture.kind == ZR_TEXTURE_IMAGE && state->texture.image) {
+            const uint32_t range = state->texture.image->alpha_range.load(std::memory_order_relaxed);
+            texel = (range & 0xFF) > ((range >> 8) & 0xFF) ? 0 : (range >> 8) & 0xFF;
+        } else if (state->texture.kind != ZR_TEXTURE_IMAGE) {
+            texel = 128; /* a target holds alpha up to 128 */
+        }
+        switch (state->texture_function) {
+        case ZR_TFX_MODULATE: high = std::min(texel * high / 128.0, 255.0); break;
+        case ZR_TFX_HIGHLIGHT: high = std::min(texel + high, 255.0); break;
+        default: high = texel; break;
+        }
+    }
+    return high > 128.25;
+}
+
+bool zr_frame_scene_second(ZrFrame *f, const ZrState *second, uint32_t lighting, int alpha_low, int alpha_high) {
+    f->second_on = false;
+    if (!second)
+        return false;
+    /* While the debug views keep the frame, which name every draw, or draws are kept for later
+     * frames, the second layer is a draw of its own. The record of a lit second layer needs a lit
+     * first layer. */
+    if (!f->context->second_layers || f->views_level == zr_views::kFrame || f->keep_command >= 0 || !f->given_valid ||
+        !second_fits(f->given_state, *second) || (lighting && !f->scene_lighting))
+        return false;
+    /* The second strip's draws that can reach a pixel: one, whose mask write (a mask taken from the
+     * alpha, which the alpha range decides for every pixel) the layered draw takes. The draws of the
+     * state of the run before are known already. */
+    if (!f->second_variants_valid || std::memcmp(&f->second_variants_state, second, sizeof(*second)) != 0) {
+        expand_state(*second, ZR_TOPOLOGY_TRIANGLES, f->second_variants);
+        f->second_variants_state = *second;
+        f->second_variants_valid = true;
+    }
+    const Variant *drawn = nullptr;
+    for (const Variant &v : f->second_variants) {
+        if (v.params.alpha_test != ZR_ATEST_ALWAYS && draws_nothing(*second, v, alpha_low, alpha_high))
+            continue;
+        if (drawn)
+            return false;
+        drawn = &v;
+    }
+    if (!drawn)
+        return false;
+    f->second_on = true;
+    f->second_state = *second;
+    f->second_variant = *drawn;
+    /* A draw for the pixels that fail a test, whose other draw draws nothing, takes every pixel. */
+    if (drawn->params.alpha_test_invert)
+        f->second_variant.params.alpha_test = ZR_ATEST_ALWAYS;
+    f->second_lighting = lighting <= f->lighting.size() ? lighting : 0;
+    return true;
+}
+
 void zr_context_set_jitter(ZrContext *c, float x, float y) {
     c->jitter[0] = x;
     c->jitter[1] = y;
@@ -2522,9 +2772,9 @@ bool zr_frame_unsnapped(const ZrFrame *f) {
 }
 
 void zr_frame_scene_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices,
-                            int index_count, const float *xy, const ZrGpuSurface *surface) {
+                            int index_count, const float *xy, const ZrGpuSurface *surface, const Zr2dVertex *second) {
     f->emit_scene = true;
-    indexed_draw(f, vertices, vertex_count, indices, index_count, xy, surface);
+    indexed_draw(f, vertices, vertex_count, indices, index_count, xy, surface, second);
     f->emit_scene = false;
 }
 
@@ -2648,7 +2898,8 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count) {
 }
 
 void zr_target_capture(ZrFrame *f, int slot) {
-    if (slot < 0 || slot >= ZR_CAPTURE_SLOTS)
+    /* A page's own slot holds what is drawn into it already. */
+    if (slot < 0 || slot >= ZR_CAPTURE_SLOTS || (f->page_open && slot == f->page_slot))
         return;
     Cmd cmd;
     cmd.type = CmdType::Capture;
@@ -2657,14 +2908,26 @@ void zr_target_capture(ZrFrame *f, int slot) {
     f->commands.push_back(cmd);
 }
 
-void zr_target_page_begin(ZrFrame *f) {
-    if (f)
-        f->page_open = true;
+void zr_target_page_begin(ZrFrame *f, int slot) {
+    if (!f || slot < 0 || slot >= ZR_CAPTURE_SLOTS || f->aux_open || (f->page_open && slot == f->page_slot))
+        return;
+    f->page_open = true;
+    f->page_slot = slot;
+    Cmd cmd;
+    cmd.type = CmdType::PageBegin;
+    cmd.slot = slot;
+    cmd.page = true;
+    f->commands.push_back(cmd);
 }
 
 void zr_target_page_end(ZrFrame *f) {
-    if (f)
-        f->page_open = false;
+    if (!f || !f->page_open)
+        return;
+    f->page_open = false;
+    f->page_slot = -1;
+    Cmd cmd;
+    cmd.type = CmdType::PageEnd;
+    f->commands.push_back(cmd);
 }
 
 int zr_target_pixel(double position, int space_size, int target_size) {
@@ -2763,6 +3026,23 @@ int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int w
     if (!texture)
         return Z_ERROR_RANGE;
     return zr_gpu_read(c->gpu, texture, x, y, width, height, rgba_out);
+}
+
+int zr_context_outputs_ask(ZrContext *c, int kinds) {
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
+        if (kinds & (1 << k))
+            c->output_requests[k].fetch_add(1, std::memory_order_relaxed);
+    return std::max(c->output_supported, 0);
+}
+
+void zr_context_outputs_release(ZrContext *c, int kinds) {
+    for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++) {
+        if (!(kinds & (1 << k)))
+            continue;
+        uint32_t count = c->output_requests[k].load(std::memory_order_relaxed);
+        while (count > 0 && !c->output_requests[k].compare_exchange_weak(count, count - 1, std::memory_order_relaxed)) {
+        }
+    }
 }
 
 int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void *out) {

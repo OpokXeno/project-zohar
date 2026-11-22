@@ -766,6 +766,9 @@ int app_run_session(const AppArgs &args) {
         report_start_failure(args, "session.start.no_device", true, s.log);
         return Z_EXIT_ERROR;
     }
+    /* Captures of the extra outputs read them: they are drawn for this run. */
+    if (s.capture_outputs)
+        zr_context_outputs_ask(s.render, (1 << ZR_GPU_OUTPUT_KINDS) - 1);
     s.stats = perf_stats_create(s.render, game, s.log, s.session_start_ns);
     perf_stats_set_period(s.stats, args.stats_every);
     /* The debug overlay with its panels, and the game's debug content. */

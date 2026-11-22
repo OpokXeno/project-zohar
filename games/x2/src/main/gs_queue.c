@@ -37,9 +37,10 @@
  * (3 here). The render services have one game target and capture slots: page 0 read as a texture
  * is a capture of the target made just before the draw, page 1 the picture as the effects left it
  * in the frame before (x2_gsPageKeepLast), pages 2 and 3 capture slots of their own. To draw into
- * page 2 or 3, the frame is kept in a capture, the page's picture is drawn over the target, the
- * draws go there, and the result is captured back into the page's slot when another page becomes
- * the target; the frame is put back when page 0 does.
+ * page 2 or 3, the frame is kept in a capture (page 0 read as a texture while another page is the
+ * target) and the draws go into the page's slot itself (zr_target_page_begin), with the game
+ * target's depth and mask; the game target keeps the frame until page 0 is the target again. A
+ * draw that reads the page it draws into reads a copy of it.
  *
  * A texture coordinate of a page is in texels of a 512 x 512 texture; a capture holds the
  * 512 x 448 picture (the whole width of a wider one), so v is divided by 448. The draws of the
@@ -154,13 +155,12 @@ int x2_gsPageTarget(int page) {
     }
     if (gsPageOpen == X2_GS_PAGE_FRAME) {
         zr_target_capture(frame, gsPageSlots[X2_GS_PAGE_FRAME]);
-        /* PORT: until the frame is put back, the target holds the page (zr_target_page_begin). */
-        zr_target_page_begin(frame);
+    }
+    /* PORT: the draws go into the page's slot (zr_target_page_begin) until page 0 is the target. */
+    if (page == X2_GS_PAGE_FRAME) {
+        zr_target_page_end(frame);
     } else {
-        zr_target_capture(frame, gsPageSlots[gsPageOpen]);
-        if (gsPageOpen == X2_GS_PAGE_TEXTURE) {
-            gsPageTextureFilled = 1;
-        }
+        zr_target_page_begin(frame, gsPageSlots[page]);
     }
     if (page == X2_GS_PAGE_TEXTURE && !gsPageTextureFilled) {
         /* A page never drawn into is black. */
@@ -177,11 +177,7 @@ int x2_gsPageTarget(int page) {
         corners[0].q = corners[1].q = 1.0f;
         corners[0].fog = corners[1].fog = 255;
         zr_2d_sprite(frame, corners);
-    } else {
-        gsPageShow(frame, gsPageSlots[page]);
-    }
-    if (page == X2_GS_PAGE_FRAME) {
-        zr_target_page_end(frame);
+        gsPageTextureFilled = 1;
     }
     gsPageOpen = page;
     gsPageOpenFlips = x2_frame_drawn();
@@ -236,10 +232,9 @@ int x2_gsPageTexture(int page) {
         break;
     default:
         if (gsPageOpen == page) {
-            zr_target_capture(frame, gsPageSlots[page]);
-            if (page == X2_GS_PAGE_TEXTURE) {
-                gsPageTextureFilled = 1;
-            }
+            /* The page the draws go into, read as a texture: a copy of it as it is now. */
+            zr_target_capture(frame, X2_FRAME_CAPTURE_PAGE_COPY);
+            return X2_FRAME_CAPTURE_PAGE_COPY;
         }
         break;
     }

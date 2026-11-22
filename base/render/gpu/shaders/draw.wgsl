@@ -7,12 +7,42 @@ struct Draw {
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
     flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
-    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part)
+    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none)
+    second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
+    second_flags: vec4u,  // the second layer: textured in x, fog in y, premultiply in z (1 by alpha, 2 by FIX; bit 4: whole levels rounded down), 1 in w when its alpha replaces the first layer's
+    second_fix: vec4f,    // the second layer's FIX / 128 in x, and the bias of its point sampling as target_size.w and space.zw give the first's
+    second_fog: vec4f,    // the second layer's fog color
+}
+
+// The draw has a second layer (ZrGpuPipelineDesc.second), set when the pipeline is made: the
+// fragment stage adds it over the first layer's color as the target stores it.
+override SECOND_LAYER: bool = false;
+
+// How the card turns a color written to the target into whole levels of 255, which the second layer
+// takes over: 0 the nearest level, 1 the color cut to twelve bits of fraction and halves rounded
+// down. The device finds the rule of its card when it is made (zr_gpu_second_layers_supported).
+override LEVEL_RULE: u32 = 0u;
+
+// The draw may discard pixels: its alpha test or the part of its blend (blend_part) leaves some
+// out. A pipeline made without (zr_gpu.cpp) keeps no discard, so that the card tests the depth before
+// the fragment stage runs and hidden pixels cost nothing.
+override DISCARDS: bool = true;
+
+// The whole level of 255 that the target stores for a color from 0 to 1, by LEVEL_RULE.
+fn stored_level(x: vec4f) -> vec4f {
+    let c = clamp(x, vec4f(0.0), vec4f(1.0));
+    if (LEVEL_RULE == 1u) {
+        return ceil(floor(c * 4096.0) / 4096.0 * 255.0 - 0.5);
+    }
+    return round(c * 255.0);
 }
 
 @group(0) @binding(0) var<uniform> draw: Draw;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var samp: sampler;
+// The second layer's texture (white without one).
+@group(1) @binding(2) var tex2: texture_2d<f32>;
+@group(1) @binding(3) var samp2: sampler;
 
 struct VertexIn {
     @location(0) position: vec4f,   // x, y, z, q
@@ -26,6 +56,18 @@ struct VertexOut {
     @location(0) uv: vec2f,
     @location(1) @interpolate(linear) color: vec4f,
     @location(2) @interpolate(linear) fog: f32,
+    // The second layer's texture coordinates, color and fog (zero without one).
+    @location(3) uv2: vec2f,
+    @location(4) @interpolate(linear) color2: vec4f,
+    @location(5) @interpolate(linear) fog2: f32,
+}
+
+// The second-layer vertex beside a vertex: its texture coordinates, color and fog. Its position is
+// the vertex's own.
+struct SecondIn {
+    @location(9) uv: vec2f,
+    @location(10) color: vec4f,
+    @location(11) fog: f32,
 }
 
 // The extra outputs' data of a vertex (ZrGpuSurface): its drawing position in the frame before
@@ -55,6 +97,9 @@ struct VertexOutputs {
     @location(5) normal: vec4f,
     @location(6) @interpolate(linear) base: vec4f,
     @location(7) @interpolate(flat) id: vec2u,
+    @location(8) uv2: vec2f,
+    @location(9) @interpolate(linear) color2: vec4f,
+    @location(10) @interpolate(linear) fog2: f32,
 }
 
 fn place(in: VertexIn) -> VertexOut {
@@ -72,6 +117,9 @@ fn place(in: VertexIn) -> VertexOut {
     out.uv = in.uv;
     out.color = in.color;
     out.fog = in.fog;
+    out.uv2 = vec2f(0.0);
+    out.color2 = vec4f(0.0);
+    out.fog2 = 0.0;
     return out;
 }
 
@@ -81,13 +129,38 @@ fn vs_main(in: VertexIn) -> VertexOut {
 }
 
 @vertex
+fn vs_second(in: VertexIn, second: SecondIn) -> VertexOut {
+    var out = place(in);
+    out.uv2 = second.uv;
+    out.color2 = second.color;
+    out.fog2 = second.fog;
+    return out;
+}
+
+@vertex
 fn vs_outputs(in: VertexIn, surface: SurfaceIn) -> VertexOutputs {
-    let placed = place(in);
+    return outputs_of(place(in), surface);
+}
+
+@vertex
+fn vs_outputs_second(in: VertexIn, surface: SurfaceIn, second: SecondIn) -> VertexOutputs {
+    var placed = place(in);
+    placed.uv2 = second.uv;
+    placed.color2 = second.color;
+    placed.fog2 = second.fog;
+    return outputs_of(placed, surface);
+}
+
+// VertexOutputs of a placed vertex and its ZrGpuSurface.
+fn outputs_of(placed: VertexOut, surface: SurfaceIn) -> VertexOutputs {
     var out: VertexOutputs;
     out.position = placed.position;
     out.uv = placed.uv;
     out.color = placed.color;
     out.fog = placed.fog;
+    out.uv2 = placed.uv2;
+    out.color2 = placed.color2;
+    out.fog2 = placed.fog2;
     out.previous = vec4f(0.0);
     if (surface.previous.z > 0.0) {
         let w = 1.0 / surface.previous.z;
@@ -185,7 +258,7 @@ fn part_half(word: u32, at: u32) -> f32 {
 fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
     let part = draw.light.y;
     let factor = select(alpha_whole / 128.0, draw.fog_color.a, (part & 4u) != 0u);
-    if ((part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
+    if (DISCARDS && (part & 3u) != 0u && (factor > 1.0) != ((part & 3u) == 2u)) {
         discard;
     }
     if ((part & 8u) == 0u) {
@@ -198,30 +271,31 @@ fn blend_part(rgb: vec3f, alpha: f32, alpha_whole: f32, shade: vec3f) -> vec4f {
 }
 
 // The color of a pixel: the texture function, the alpha test and its discards, the fog, the
-// factors above 1.0 and the part of the blend.
+// factors above 1.0 and the part of the blend, and the second layer over it.
 fn draw_color(in: VertexOut) -> vec4f {
-    return shaded_color(in, vec3f(1.0));
+    return shaded_color(in, vec3f(1.0), vec3f(1.0));
 }
 
-// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
-// a pixel lit here).
-fn shaded_color(in: VertexOut, shade: vec3f) -> vec4f {
-    // With point sampling the original takes the texel that contains the coordinate, and its
-    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
-    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
-    // A target of another size than its drawing space has a bias per direction in space.zw
-    // (zr_gpu_tie_bias) and none in target_size.w.
-    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    let texel = textureSample(tex, samp, in.uv + bias);
-    // Vertex color and texel alpha as 0..255 values.
-    let cf = in.color.rgb * 255.0;
-    var af = in.color.a * 255.0;
-    var ct = texel.rgb * 255.0;
-    // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
-    var at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
-    // The original's integer arithmetic: whole levels in, products rounded down.
-    let whole = (draw.flags.w & 4u) != 0u;
+// What one layer of a draw gives a pixel before the blend: its color and alpha on the scale 0 to
+// 255, the alpha in whole levels, and whether the alpha passes the test.
+struct LayerColor {
+    rgb: vec3f,
+    alpha: f32,
+    alpha_whole: f32,
+    passes: bool,
+}
+
+// The texture function, the alpha test and the fog of a layer: cf and af the vertex color and alpha
+// on the scale 0 to 255, ct and at the texel's (with at on the original's scale), textured whether
+// the layer samples its texel, modes its texture function, texture alpha flag, alpha test and
+// reference, fog the vertex's fog value toward fog_color where fog_on, whole the original's integer
+// arithmetic (whole levels in, products rounded down).
+fn layer_color(cf: vec3f, af_in: f32, ct_in: vec3f, at_in: f32, textured: bool, modes: vec4u, fog_on: bool,
+               fog: f32, fog_color: vec3f, whole: bool) -> LayerColor {
     var cv = cf;
+    var af = af_in;
+    var ct = ct_in;
+    var at = at_in;
     if (whole) {
         cv = floor(cv + 0.5);
         af = floor(af + 0.5);
@@ -230,9 +304,9 @@ fn shaded_color(in: VertexOut, shade: vec3f) -> vec4f {
     }
     var rgb = cv;
     var alpha = af;
-    if (draw.flags.x != 0u) {
-        let tcc = draw.modes.y != 0u;
-        switch draw.modes.x {
+    if (textured) {
+        let tcc = modes.y != 0u;
+        switch modes.x {
             case 0u: { // modulate
                 rgb = min(ct * cv / 128.0, vec3f(255.0));
                 if (tcc) { alpha = min(at * af / 128.0, 255.0); }
@@ -256,27 +330,84 @@ fn shaded_color(in: VertexOut, shade: vec3f) -> vec4f {
         }
     }
     let alpha_whole = floor(alpha + 0.5);
-    let passes = alpha_passes(draw.modes.z, alpha_whole, f32(draw.modes.w));
-    if (passes == (draw.flags.z != 0u)) {
-        discard;
+    let passes = alpha_passes(modes.z, alpha_whole, f32(modes.w));
+    if (fog_on) {
+        rgb = mix(fog_color * 255.0, rgb, clamp(fog, 0.0, 1.0));
     }
-    if (draw.flags.y != 0u) {
-        rgb = mix(draw.fog_color.rgb * 255.0, rgb, clamp(in.fog, 0.0, 1.0));
-    }
-    if ((draw.light.y & 8u) != 0u) {
-        return blend_part(rgb, alpha, alpha_whole, shade);
-    }
-    // Factors above 1.0 are applied here, before the target clamps them.
-    let premultiply = draw.flags.w & 3u;
+    return LayerColor(rgb, alpha, alpha_whole, passes);
+}
+
+// A source color scaled by the blend's factor in the fragment stage (premultiply 1 by the alpha, 2
+// by FIX), with factors above 1.0, before the target clamps them.
+fn premultiplied(rgb_in: vec3f, alpha: f32, premultiply: u32, fix: f32, whole: bool) -> vec3f {
+    var rgb = rgb_in;
     if (premultiply == 1u) {
         rgb = min(rgb * (alpha / 128.0), vec3f(255.0));
     } else if (premultiply == 2u) {
-        rgb = min(rgb * draw.fog_color.a, vec3f(255.0));
+        rgb = min(rgb * fix, vec3f(255.0));
     }
     if (whole && premultiply != 0u) {
         rgb = floor(rgb);
     }
-    return blend_part(rgb, alpha, alpha_whole, shade);
+    return rgb;
+}
+
+// draw_color with the color multiplied by shade before the blend's factors take it (the shadow of
+// a pixel lit here), and the second layer's by shade2.
+fn shaded_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
+    // With point sampling the original takes the texel that contains the coordinate, and its
+    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
+    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
+    // A target of another size than its drawing space has a bias per direction in space.zw
+    // (zr_gpu_tie_bias) and none in target_size.w.
+    let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
+    let texel = textureSample(tex, samp, in.uv + bias);
+    var texel2 = vec4f(0.0);
+    if (SECOND_LAYER) {
+        let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));
+        texel2 = textureSample(tex2, samp2, in.uv2 + bias2);
+    }
+    // Vertex color and texel alpha as 0..255 values.
+    let cf = in.color.rgb * 255.0;
+    // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
+    let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
+    let whole = (draw.flags.w & 4u) != 0u;
+    let layer = layer_color(cf, in.color.a * 255.0, texel.rgb * 255.0, at, draw.flags.x != 0u, draw.modes,
+                            draw.flags.y != 0u, in.fog, draw.fog_color.rgb, whole);
+    if (DISCARDS && layer.passes == (draw.flags.z != 0u)) {
+        discard;
+    }
+    var first: vec4f;
+    if ((draw.light.y & 8u) != 0u) {
+        first = blend_part(layer.rgb, layer.alpha, layer.alpha_whole, shade);
+    } else {
+        let rgb = premultiplied(layer.rgb, layer.alpha, draw.flags.w & 3u, draw.fog_color.a, whole);
+        first = blend_part(rgb, layer.alpha, layer.alpha_whole, shade);
+    }
+    if (!SECOND_LAYER) {
+        return first;
+    }
+    return with_second(first, in, texel2, shade2);
+}
+
+// The second layer over the first layer's color: the first as the target stores it, plus the second
+// layer's color times its factor as the blend takes it, clamped, which is what a second draw adding
+// to the pixel the first draw wrote gives. Both are taken in whole levels by the card's rule, and
+// the result is a whole level, which the target stores as it is.
+fn with_second(first: vec4f, in: VertexOut, texel: vec4f, shade: vec3f) -> vec4f {
+    let stored = stored_level(first);
+    let whole = (draw.second_flags.z & 4u) != 0u;
+    let layer = layer_color(in.color2.rgb * 255.0, in.color2.a * 255.0, texel.rgb * 255.0, texel.a * 255.0,
+                            draw.second_flags.x != 0u, draw.second_modes, draw.second_flags.y != 0u, in.fog2,
+                            draw.second_fog.rgb, whole);
+    if (!layer.passes) {
+        return stored / 255.0;
+    }
+    let rgb = premultiplied(layer.rgb, layer.alpha, draw.second_flags.z & 3u, draw.second_fix.x, whole);
+    let source = stored_level(vec4f(rgb * shade / 255.0, min(layer.alpha / 128.0, 1.0)));
+    let added = min(stored.rgb + source.rgb, vec3f(255.0));
+    let alpha = select(stored.a, source.a, draw.second_flags.w != 0u);
+    return vec4f(added, alpha) / 255.0;
 }
 
 @fragment

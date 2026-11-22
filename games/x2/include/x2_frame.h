@@ -22,6 +22,9 @@
 /* Capture slot that holds the picture of the last logic frame until the next one reads it as
  * the frame before (gs_queue.c). */
 #define X2_FRAME_CAPTURE_LAST_NEXT 4
+/* Capture slot for a copy of the page the effects draw into, for a draw that reads that page while
+ * it draws into it (gs_queue.c). */
+#define X2_FRAME_CAPTURE_PAGE_COPY 5
 
 /* The session the frame code draws for: the one given to x2_frame_session_set, or else the
  * running module's session. */

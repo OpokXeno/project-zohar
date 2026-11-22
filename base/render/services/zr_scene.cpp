@@ -2179,8 +2179,10 @@ CardPlace card_add_run(zr_vstage::Frame &cf, uint32_t item, const CardBlock &cb,
     w[kRunModes] = face_mode | second_kind << 2;
     w[kRunSecond] = kNone;
     if (second_kind) {
-        w[kRunSecond] = cf.seconds;
-        cf.seconds += n;
+        /* The second vertices lie beside the main ones: the second vertex of main vertex v is v among
+         * the second vertices, so that a draw of several runs reads both with one offset. */
+        w[kRunSecond] = first;
+        cf.seconds = std::max(cf.seconds, first + n);
     }
     while (cf.groups.size() * kGroupSize < first + n)
         cf.groups.push_back(r);
@@ -3560,7 +3562,19 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
          * card computes it beside. */
         bool card_run = false;
         uint32_t card_second = zr_vstage::kNone;
-        if (card) {
+        /* A run whose blend can take factors above 1.0 stays here: the device draws its pixels above
+         * 1.0 in pairs of draws in the order of its triangles, and joins the triangles that do not
+         * overlap only where it sees the vertices. On the card that is a pair of draws per triangle. */
+        bool above_one = false;
+        int first_range[2] = {0, 255};
+        if (card && !card_compare) {
+            card_alpha_range(model, block.info.first_run + r, in, n, run_program, blend_colors, false, false,
+                             scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? 1 : 0, &first_range[0], &first_range[1]);
+            above_one = zr_frame_blend_above_one(f, &state, first_range[0], first_range[1]);
+            if (above_one)
+                stats.runs_above_one++;
+        }
+        if (card && !above_one) {
             zr_vstage::Frame &cf = *zr_frame_vstage(f);
             const uint64_t limit = zr_vstage::frame_vertex_limit(zr_frame_vstage_context(zr_frame_context(f)));
             if (static_cast<uint64_t>(cf.vertices) + cf.seconds + n * (second_strip ? 2ull : 1ull) <= limit) {
@@ -3601,9 +3615,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                      * margin of one step for the rounding of a product. */
                     const int margin = scene.card_mode == ZR_VERTEX_STAGE_VERY_FAST ? 1 : 0;
                     const uint32_t run_index = block.info.first_run + r;
-                    int range[4] = {0, 255, 0, 255}, left_out[2] = {0, 0};
-                    card_alpha_range(model, run_index, in, n, run_program, blend_colors, false, false, margin,
-                                     &range[0], &range[1]);
+                    int range[4] = {first_range[0], first_range[1], 0, 255}, left_out[2] = {0, 0};
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
                     if (pixel_lit) {
@@ -3613,16 +3625,30 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     shade_run(run.material);
                     if (shade_record)
                         zr_frame_scene_lighting_number(f, shade_record);
-                    left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
-                    zr_frame_scene_surface_outputs(f, false);
-                    /* The highlight strip is lit per pixel with its run, the reflection strip keeps the
-                     * coordinates of its vertices. */
-                    zr_frame_scene_lighting_number(f, pixel_lit && second_lit ? lit_highlight : 0);
-                    stats.draws++;
+                    /* The second strip as the second layer of the run's draw where it can be, else as a
+                     * draw of its own after it. The highlight strip is lit per pixel with its run, the
+                     * reflection strip keeps the coordinates of its vertices. */
+                    bool layered = false;
+                    ZrState second_state;
                     if (second_strip) {
                         card_alpha_range(model, run_index, in, n, run_program, blend_colors, true, reflect, margin,
                                          &range[2], &range[3]);
-                        const ZrState second_state = second_strip_state(own_second, state, reflection_state, extra);
+                        second_state = second_strip_state(own_second, state, reflection_state, extra);
+                        layered = zr_frame_scene_second(f, &second_state, pixel_lit && second_lit ? lit_highlight : 0,
+                                                        range[2], range[3]);
+                    }
+                    left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
+                    zr_frame_scene_second(f, nullptr, 0);
+                    zr_frame_scene_surface_outputs(f, false);
+                    zr_frame_scene_lighting_number(f, pixel_lit && second_lit ? lit_highlight : 0);
+                    stats.draws++;
+                    if (layered) {
+                        stats.second_layers++;
+                        if (reflect)
+                            stats.reflection_strips++;
+                        else
+                            stats.highlight_strips++;
+                    } else if (second_strip) {
                         zr_frame_scene_state(f, &second_state);
                         left_out[1] = zr_frame_card_draw(
                             f, place.first_index, (n - 2) * 3, true,
@@ -3748,15 +3774,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         shade_run(run.material);
         if (shade_record)
             zr_frame_scene_lighting_number(f, shade_record);
-        zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
-                               static_cast<int>(scene.triangles.size()), xy, surface);
-        zr_frame_scene_surface_outputs(f, false);
-        zr_frame_scene_lighting_number(f, 0);
-        in.pixel_light = pixel_lit;
-        stats.draws++;
-
         /* The second strip goes over the first: the same vertices with the color of the
-         * highlight, or with the reflection's coordinates and color. */
+         * highlight, or with the reflection's coordinates and color. It is the second layer of the
+         * run's draw where it can be, else a draw of its own after it. */
+        bool layered = false;
+        ZrState second_state;
         if (second_strip) {
             if (!own_second) {
                 for (uint32_t i = 0; i < n; i++) {
@@ -3764,7 +3786,30 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     scene.second[i].rgba = scene.highlight[i];
                 }
             }
-            const ZrState second_state = second_strip_state(own_second, state, reflection_state, extra);
+            second_state = second_strip_state(own_second, state, reflection_state, extra);
+            int alpha_low = 255, alpha_high = 0;
+            for (uint32_t i = 0; i < n; i++) {
+                alpha_low = std::min<int>(alpha_low, static_cast<int>(scene.second[i].rgba >> 24));
+                alpha_high = std::max<int>(alpha_high, static_cast<int>(scene.second[i].rgba >> 24));
+            }
+            layered = zr_frame_scene_second(f, &second_state, run_lit && second_lit ? lit_highlight : 0, alpha_low,
+                                            alpha_high);
+        }
+        zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
+                               static_cast<int>(scene.triangles.size()), xy, surface,
+                               layered ? scene.second.data() : nullptr);
+        zr_frame_scene_second(f, nullptr, 0);
+        zr_frame_scene_surface_outputs(f, false);
+        zr_frame_scene_lighting_number(f, 0);
+        in.pixel_light = pixel_lit;
+        stats.draws++;
+        if (layered) {
+            stats.second_layers++;
+            if (reflect)
+                stats.reflection_strips++;
+            else
+                stats.highlight_strips++;
+        } else if (second_strip) {
             /* The clip and face tests are the same, so are the triangles. The highlight strips are lit
              * per pixel with their run, the reflection strip and the environment strip keep the color
              * and the coordinates of their vertices. */
@@ -4403,8 +4448,9 @@ void zr_scene_inspector_panel(void *) {
                     stats.vertices_blended);
         ImGui::Text("triangles: %u in, %u drawn, %u outside the clip volume, %u by the face test", stats.triangles_in,
                     stats.triangles_out, stats.triangles_rejected, stats.triangles_culled);
-        ImGui::Text("%u draws, %u highlight strips, %u reflection strips, %u strips without their image, stage %.3f ms",
-                    stats.draws, stats.highlight_strips, stats.reflection_strips, stats.untextured_runs,
+        ImGui::Text("%u draws, %u highlight strips, %u reflection strips (%u of them in their run's draw), %u strips "
+                    "without their image, stage %.3f ms",
+                    stats.draws, stats.highlight_strips, stats.reflection_strips, stats.second_layers, stats.untextured_runs,
                     static_cast<double>(stats.cpu_microseconds) / 1000.0);
         ImGui::Text("on the graphics card: %u vertices in %u strips of %u items (%u triangles), %u blocks sent and %u "
                     "kept here this frame, arrays %.1f MiB, parameters %.1f KiB",
@@ -4705,6 +4751,7 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
 
     const uint32_t view_index = card_add_view(frame, view);
     std::vector<ZrGpuVertex> expected, expected_second;
+    std::vector<uint8_t> second_written; /* the places of expected_second a run's second strip has */
     std::vector<uint8_t> expected_clip;
     std::vector<uint32_t> expected_triangles; /* the kept triangles, by card vertex index */
     std::vector<uint32_t> expected_counts;    /* per run (one item each): kept, outside, by the face test */
@@ -5133,7 +5180,12 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
                         s.rgba = highlight[i];
                 }
                 zr_frame_convert(&s, &g);
-                expected_second.push_back(g);
+                if (expected_second.size() < place.second + i + 1) {
+                    expected_second.resize(place.second + i + 1);
+                    second_written.resize(place.second + i + 1, 0);
+                }
+                expected_second[place.second + i] = g;
+                second_written[place.second + i] = 1;
             }
         }
         for (uint32_t corner : triangles)
@@ -5150,8 +5202,9 @@ bool card_self_test(ZrContext *c, zr_vstage::Context *vc) {
                 (flags[v] & 1) != expected_clip[v])
                 differ++;
         }
-        for (uint32_t v = 0; v < frame.seconds; v++)
-            if (std::memcmp(&vertices[(frame.vertices + v) * 8ull], &expected_second[v], sizeof(ZrGpuVertex)) != 0)
+        for (uint32_t v = 0; v < frame.seconds && v < second_written.size(); v++)
+            if (second_written[v] &&
+                std::memcmp(&vertices[(frame.vertices + v) * 8ull], &expected_second[v], sizeof(ZrGpuVertex)) != 0)
                 differ++;
         for (uint32_t t = 0; t < frame.triangles; t++) {
             const uint32_t *tri = &indices[t * 3ull];

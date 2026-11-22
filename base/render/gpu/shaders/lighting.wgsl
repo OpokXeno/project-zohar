@@ -286,15 +286,21 @@ fn lit_rgb(i: u32, n: vec3f, p: vec3f, c: vec3f) -> vec3f {
     return lit + shined;
 }
 
-// The vertex data of draw_color with the color of the pixel's light in place of the vertices'.
+// The vertex data of draw_color with the color of the pixel's light in place of the vertices', and
+// that of the second layer's light where the second layer has a record of its own.
 fn lit_vertex(in: VertexOutputs) -> VertexOut {
     var rgb = in.color.rgb * 255.0;
+    let n = lit_normal(in);
+    let c = in.base.rgb * 255.0;
     if (lighting[draw.light.x].modes.x != LIGHT_PROGRAM_SHADE) {
-        let c = in.base.rgb * 255.0;
-        rgb = clamp(lit_rgb(draw.light.x, lit_normal(in), in.world, c), vec3f(0.0), vec3f(255.0));
+        rgb = clamp(lit_rgb(draw.light.x, n, in.world, c), vec3f(0.0), vec3f(255.0));
     }
     let color = vec4f(rgb / 255.0, in.color.a);
-    return VertexOut(in.position, in.uv, color, in.fog);
+    var color2 = in.color2;
+    if (SECOND_LAYER && draw.light.z != 0u) {
+        color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0, in.color2.a);
+    }
+    return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2);
 }
 
 // The finished color of a pixel with a lighting record: draw_color of lit_vertex, its color multiplied
@@ -305,7 +311,12 @@ fn lit_color(in: VertexOutputs) -> vec4f {
     // The plane of the triangle, outside the branches, where the derivatives are defined.
     let plane = cross(dpdy(in.world), dpdx(in.world));
     let record = lighting[draw.light.x];
-    if ((record.modes.y & LIGHT_SHADOW) == 0u) {
+    // The second layer's record, when it has one: its light is shaded by the same shadow.
+    var second_shadow = false;
+    if (SECOND_LAYER && draw.light.z != 0u) {
+        second_shadow = (lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW) != 0u;
+    }
+    if ((record.modes.y & LIGHT_SHADOW) == 0u && !second_shadow) {
         return draw_color(lit_vertex(in));
     }
     var n = lit_normal(in);
@@ -313,12 +324,26 @@ fn lit_color(in: VertexOutputs) -> vec4f {
     if (dot(n, n) == 0.0 && square > 0.0 && square < 3.0e38) {
         n = plane * inverseSqrt(square);
     }
-    let cover = shadow_cover(in.world, n, record.shadow.x) * shadow.params.x;
-    var share = vec3f(1.0);
-    if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u) {
-        share = key_share(draw.light.x, n);
+    let owner = select(lighting[max(draw.light.z, 1u) - 1u].shadow.x, record.shadow.x,
+                       (record.modes.y & LIGHT_SHADOW) != 0u);
+    let cover = shadow_cover(in.world, n, owner) * shadow.params.x;
+    var shade = vec3f(1.0);
+    if ((record.modes.y & LIGHT_SHADOW) != 0u) {
+        var share = vec3f(1.0);
+        if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u) {
+            share = key_share(draw.light.x, n);
+        }
+        shade = vec3f(1.0) - cover * share;
     }
-    return shaded_color(lit_vertex(in), vec3f(1.0) - cover * share);
+    var shade2 = vec3f(1.0);
+    if (second_shadow) {
+        var share = vec3f(1.0);
+        if ((lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW_SHARE) != 0u) {
+            share = key_share(draw.light.z - 1u, n);
+        }
+        shade2 = vec3f(1.0) - cover * share;
+    }
+    return shaded_color(lit_vertex(in), shade, shade2);
 }
 
 // The color before light of a pixel lit here (the base color output): c times M. A record of the

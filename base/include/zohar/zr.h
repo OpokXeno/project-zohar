@@ -33,7 +33,7 @@ typedef struct ZrImage ZrImage;
 
 #define ZR_GAME_WIDTH 512
 #define ZR_GAME_HEIGHT 448
-#define ZR_CAPTURE_SLOTS 5
+#define ZR_CAPTURE_SLOTS 6
 
 /* Blend equations of the original, by name. Cs is the source color, Cd the destination,
  * As the source alpha with 128 as 1.0 and FIX a constant on the same scale. */
@@ -389,10 +389,18 @@ enum {
  * screenshots. */
 int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out);
 int zr_target_size(ZrContext *c, int source, int index, int *width, int *height);
+/* The extra outputs (ZR_GPU_OUTPUT_ of zr_gpu.h) are drawn beside the game target only while a
+ * reader asks for them: captures of the outputs, a test, a feature of the picture that reads them.
+ * zr_context_outputs_ask adds a request for each kind of a set (bit k: kind k) and returns the set
+ * the device can draw; zr_context_outputs_release takes the requests back. The frames begun while a
+ * kind has a request draw it, and once none has, its texture is freed. From any thread. */
+int zr_context_outputs_ask(ZrContext *c, int kinds);
+void zr_context_outputs_release(ZrContext *c, int kinds);
 /* Reads the extra output of a kind (ZR_GPU_OUTPUT_ of zr_gpu.h) that the frame executed last left
  * beside the game target: its pixels as stored, zr_gpu_format_bytes of the kind's format each, row
  * by row from the top, at the game target's size. With out null, only the size. Waits for
- * submitted frames first. Z_ERROR_UNSUPPORTED when the game target has no output of that kind.
+ * submitted frames first. Z_ERROR_UNSUPPORTED when the game target has no output of that kind:
+ * the device cannot draw it, or no reader asked for it (zr_context_outputs_ask).
  * For tests and debug pictures. */
 int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void *out);
 
@@ -408,13 +416,16 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
 void zr_target_aux_begin(ZrFrame *f, int width, int height);
 void zr_target_aux_end(ZrFrame *f);
 
-/* Marks the draws, clears and captures between begin and end as made while the game target
- * holds a page of an effect: a picture other than the frame's, which the game draws over the
- * frame after keeping the frame in a capture, and takes away again by drawing that capture back.
- * The marks change no pixel. The render views and the pick tool leave the marked commands out,
- * as they leave out the auxiliary target, and read the captures made of the page as the frame
- * made them. An end without a begin is ignored, and the mark ends with the frame. */
-void zr_target_page_begin(ZrFrame *f);
+/* A page of an effect: a picture other than the frame's, kept in a capture slot, that an effect
+ * draws into. Between zr_target_page_begin and zr_target_page_end the clears and draws go into the
+ * picture of the capture slot instead of the game target, with the game target's depth and mask,
+ * at the game target's size and drawing space; another begin moves them to another slot's page. A
+ * capture made meanwhile copies the page (a capture into the page's own slot changes nothing), and
+ * a draw cannot sample the page it draws into: the caller copies it into another slot first. The
+ * game target keeps the frame's picture all along. The render views and the pick tool leave the
+ * page's commands out, as they leave out the auxiliary target. An end without a begin is ignored,
+ * and the page ends with the frame. Not inside the auxiliary target. */
+void zr_target_page_begin(ZrFrame *f, int slot);
 void zr_target_page_end(ZrFrame *f);
 
 /* Draws a capture slot over the whole current target. uv_rect is the part of the capture as

@@ -115,6 +115,11 @@ typedef struct ZrGpuPipelineDesc {
      * ZrGpuDrawParams.lighting. Only where zr_gpu_lighting_supported says so. Not for the debug
      * views. */
     uint8_t lighting;
+    /* 1: the draw has a second layer (ZrGpuDrawParams.second) that the fragment stage adds over the
+     * first. Each vertex has a second-layer vertex beside it, whose texture coordinates, color and
+     * fog the layer takes: zr_gpu_second_vertices, or the second_first of
+     * zr_gpu_draw_indexed_from_surface. Not for the debug views. */
+    uint8_t second;
 } ZrGpuPipelineDesc;
 
 /* What a view pipeline writes. FLAT and TINT take their color from the fog color of the draw's
@@ -216,6 +221,25 @@ typedef struct ZrGpuDrawParams {
     /* For a pipeline with ZrGpuPipelineDesc.lighting: n names the record n - 1 of those given with
      * zr_gpu_lighting since the last flush or present. */
     uint32_t lighting;
+    /* For a pipeline with ZrGpuPipelineDesc.second: the second layer, an addition over the first
+     * layer's color as the target stores it, Cd + Cs * C with C the alpha or FIX
+     * (ZR_PREMULTIPLY_ALPHA or _FIX) and the result clamped, which is what a second draw with the
+     * blend Cs * C + Cd and no depth write gives on the pixels the first draw wrote. The layer has
+     * its own texture (an image or none), fog color and lighting record. A pixel whose layer fails
+     * its alpha test keeps the first layer's color. */
+    struct {
+        ZrGpuTexture *texture; /* the layer's texture, an image (null for none) */
+        int sampler;           /* ZR_SAMPLER_ bits of the layer's texture */
+        uint8_t tfx, tcc;
+        uint8_t alpha_test, alpha_ref;
+        uint8_t fog_enable;
+        uint8_t fog_r, fog_g, fog_b;
+        uint8_t fix;
+        uint8_t premultiply;
+        uint8_t integer_color;
+        uint8_t write_alpha; /* 1: the layer's alpha replaces the first layer's */
+        uint32_t lighting;   /* the layer's lighting record as ZrGpuDrawParams.lighting names one, or 0 */
+    } second;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -415,6 +439,11 @@ uint32_t zr_gpu_indices(ZrGpuDevice *d, const uint32_t *indices, uint32_t count,
  * zr_gpu_vertices returned), for the draws with ZR_GPU_OUTPUT_VERTEX. Calls of one frame name
  * increasing vertices. A vertex never given one reads an unknown value. Copied like the vertices. */
 void zr_gpu_vertex_surface(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuSurface *surface, uint32_t count);
+/* Gives the second-layer vertices of count vertices of the frame's stream from first_vertex on,
+ * for the draws with ZrGpuPipelineDesc.second: the vertex whose texture coordinates, color and fog
+ * the second layer takes at each vertex (its position is the first vertex's). Calls of one frame
+ * name increasing vertices. Copied like the vertices. */
+void zr_gpu_second_vertices(ZrGpuDevice *d, uint32_t first_vertex, const ZrGpuVertex *second, uint32_t count);
 
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
 /* A pass with extra outputs: outputs[k] the texture of the output kind k (of the target's size and
@@ -428,6 +457,13 @@ bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs);
 /* Whether the device can draw with per-pixel lighting (ZrGpuPipelineDesc.lighting): it tries a
  * pipeline once. Never on the OpenGL path. */
 bool zr_gpu_lighting_supported(ZrGpuDevice *d);
+/* Whether draws with a second layer (ZrGpuPipelineDesc.second) give what two draws give on this
+ * device. The first call finds out: it draws a pattern of opaque strips with additive second strips
+ * both ways and finds the rule by which the card turns a color into the whole levels of the target
+ * (the nearest level, or twelve bits of fraction with halves rounded down), which the second layer
+ * then follows; without a rule that gives the same picture it says no. Not on the OpenGL path. For
+ * the thread that uses the device, outside a pass. */
+bool zr_gpu_second_layers_supported(ZrGpuDevice *d);
 /* Adds lighting records for the draws recorded until the next flush or present, copied, and
  * returns the number of records given before them: a draw names record i of these with
  * ZrGpuDrawParams.lighting = returned + i + 1. */
@@ -621,11 +657,12 @@ void zr_gpu_draw_indexed_from(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *te
  * it (a frame or two later) the bytes can be taken. Returns a ticket, or 0 when the read cannot
  * be made. A ticket that is not taken is given up when every read-back buffer is in use. */
 /* zr_gpu_draw_indexed_from for a pipeline with ZR_GPU_OUTPUT_VERTEX: surface holds a ZrGpuSurface
- * for every vertex of vertices, at the same place. */
+ * for every vertex of vertices, at the same place. For a pipeline with ZrGpuPipelineDesc.second,
+ * the second-layer vertex of vertex v lies at second_first + v of vertices. */
 void zr_gpu_draw_indexed_from_surface(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler,
                                       ZrGpuBuffer *vertices, ZrGpuBuffer *surface, ZrGpuBuffer *indices,
                                       uint32_t first_index, uint32_t count, int32_t base_vertex,
-                                      const ZrGpuDrawParams *params);
+                                      uint32_t second_first, const ZrGpuDrawParams *params);
 uint64_t zr_gpu_readback_record(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size);
 /* Takes the bytes of a ticket into out (at most size bytes): Z_OK once they came back,
  * Z_ERROR_BUSY while they have not, another error when the read failed or the ticket is unknown
