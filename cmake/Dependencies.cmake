@@ -16,6 +16,8 @@ if(NOT SDL3_FOUND)
     # OpenGL or OpenGL ES context of its own.
     set(SDL_OPENGL OFF CACHE BOOL "" FORCE)
     set(SDL_OPENGLES OFF CACHE BOOL "" FORCE)
+    # The direct display output of SDL (no desktop) draws through OpenGL ES only; the program needs a desktop's window.
+    set(SDL_KMSDRM OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(SDL3
         GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
         GIT_TAG d9d5536704d585616d4db3c8ba3c4ff6fc2757e1 # release-3.4.8
