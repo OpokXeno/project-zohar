@@ -339,10 +339,12 @@ fn lit_color(in: VertexOutputs) -> vec4f {
     let owner = select(lighting[max(draw.light.z, 1u) - 1u].shadow.x, record.shadow.x,
                        (record.modes.y & LIGHT_SHADOW) != 0u);
     let cover = shadow_cover(in.world, n, owner) * shadow.params.x;
+    // Where no shadow covers the point, 1 - 0 s is 1 whatever the share (a number from 0 to 1): it is
+    // not computed.
     var shade = vec3f(1.0);
     if ((record.modes.y & LIGHT_SHADOW) != 0u) {
         var share = vec3f(1.0);
-        if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u) {
+        if ((record.modes.y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
             share = key_share(draw.light.x, n);
         }
         shade = vec3f(1.0) - cover * share;
@@ -350,7 +352,7 @@ fn lit_color(in: VertexOutputs) -> vec4f {
     var shade2 = vec3f(1.0);
     if (second_shadow) {
         var share = vec3f(1.0);
-        if ((lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW_SHARE) != 0u) {
+        if ((lighting[draw.light.z - 1u].modes.y & LIGHT_SHADOW_SHARE) != 0u && cover != 0.0) {
             share = key_share(draw.light.z - 1u, n);
         }
         shade2 = vec3f(1.0) - cover * share;

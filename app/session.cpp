@@ -631,7 +631,7 @@ int app_run_session(const AppArgs &args) {
     s.capture_window = args.capture_window;
     /* The extra outputs are a picture for tests, not for a session a person watches. */
     s.capture_outputs = args.capture_outputs && args.hidden;
-    s.follow_window = !args.hidden;
+    s.follow_window = !args.hidden && !args.no_present;
     s.replay_every_frame = args.replay_every_frame;
     if (!args.picture_hashes.empty())
         s.picture_hashes = std::fopen(args.picture_hashes.c_str(), "w");
@@ -769,6 +769,9 @@ int app_run_session(const AppArgs &args) {
     /* Captures of the extra outputs read them: they are drawn for this run. */
     if (s.capture_outputs)
         zr_context_outputs_ask(s.render, (1 << ZR_GPU_OUTPUT_KINDS) - 1);
+    /* Without presents every frame is drawn and handed to the card as for a covered window. */
+    if (args.no_present)
+        zr_context_set_window_shown(s.render, false);
     s.stats = perf_stats_create(s.render, game, s.log, s.session_start_ns);
     perf_stats_set_period(s.stats, args.stats_every);
     /* The debug overlay with its panels, and the game's debug content. */

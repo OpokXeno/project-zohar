@@ -153,8 +153,10 @@ int x2_gsPageTarget(int page) {
     if (page == gsPageOpen) {
         return 1;
     }
+    /* PORT: page 0 read as a texture while another page is the target reads this copy; every frame
+     * that reads page 0 makes it again first, so it is left out when nothing of this frame reads it. */
     if (gsPageOpen == X2_GS_PAGE_FRAME) {
-        zr_target_capture(frame, gsPageSlots[X2_GS_PAGE_FRAME]);
+        zr_target_capture_for_frame(frame, gsPageSlots[X2_GS_PAGE_FRAME]);
     }
     /* PORT: the draws go into the page's slot (zr_target_page_begin) until page 0 is the target. */
     if (page == X2_GS_PAGE_FRAME) {

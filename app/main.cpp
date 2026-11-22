@@ -114,6 +114,8 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --capture-window       captures hold the whole window with the overlay, not only the game\n"
                      "                         picture\n"
                      "  --hidden               do not show the window\n"
+                     "  --no-present           draw every frame without presenting it, as for a covered\n"
+                     "                         window (to measure what the program draws a second)\n"
                      "  --frames N             stop after N frames and check the run: the exit status is an\n"
                      "                         error when fewer frames ran or graphics errors were counted\n"
                      "  --launcher-frames N    show the launcher for N frames, then check and quit (with\n"
@@ -260,6 +262,8 @@ int main(int argc, char **argv) {
             args.capture_outputs = true;
         else if (!std::strcmp(argv[i], "--hidden"))
             args.hidden = true;
+        else if (!std::strcmp(argv[i], "--no-present"))
+            args.no_present = true;
         else if (!std::strcmp(argv[i], "--replay"))
             args.replay = value();
         else if (!std::strcmp(argv[i], "--capture-every"))

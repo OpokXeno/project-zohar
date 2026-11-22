@@ -362,6 +362,10 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count); /* pairs */
 
 /* Copies the game target as it is at this point of the frame into a capture slot. */
 void zr_target_capture(ZrFrame *f, int slot);
+/* The same for the draws of this frame alone: the copy is left out when nothing after it in the
+ * frame reads the slot (a draw of it, a page drawn into it, a capture of a page open in it, the glow
+ * of it), so the slot may hold an older picture for later frames. */
+void zr_target_capture_for_frame(ZrFrame *f, int slot);
 /* Reads pixels of the last executed frame's game target in the game's picture units: x, y, width
  * and height are pixels of the ZR_GAME_WIDTH by ZR_GAME_HEIGHT picture whatever the internal
  * resolution. A larger target gives, for each picture pixel, the target pixel whose sample lies

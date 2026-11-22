@@ -65,6 +65,8 @@ struct Cmd {
     uint8_t anchor = 255;
     /* Capture, PageBegin and Glow: the slot */
     int slot = 0;
+    /* Capture: for the draws of this frame alone (zr_target_capture_for_frame) */
+    bool frame_only = false;
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
@@ -1112,9 +1114,10 @@ size_t occlusion_point(const std::vector<Cmd> &commands) {
 namespace {
 
 /* Marks the captures that copy a picture nobody sees: a later capture of the same frame into the same
- * slot replaces it before a draw reads the slot, a page is drawn into it or a capture copies the page
- * open in it. The last capture into a slot is always kept, since later frames and reads between
- * frames may take it. */
+ * slot replaces it before a draw reads the slot, a page is drawn into it, a capture copies the page
+ * open in it or the glow reads it, or a capture for the frame alone (zr_target_capture_for_frame)
+ * that nothing after it reads. The last capture into a slot is otherwise kept, since later frames
+ * and reads between frames may take it. */
 void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &dead, std::vector<int8_t> &open) {
     dead.assign(commands.size(), 0);
     /* open: the slot of the page open at each command, or -1. */
@@ -1127,25 +1130,30 @@ void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &
             page = -1;
         open[i] = static_cast<int8_t>(page);
     }
-    bool replaced[ZR_CAPTURE_SLOTS] = {};
+    /* What the rest of the frame does with each slot after a command: nothing, replaces it before
+     * reading it, or reads it. */
+    enum : uint8_t { kNothing, kReplaced, kRead };
+    uint8_t later[ZR_CAPTURE_SLOTS] = {};
     for (size_t i = commands.size(); i-- > 0;) {
         const Cmd &cmd = commands[i];
         switch (cmd.type) {
         case CmdType::Capture:
             if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS) {
-                dead[i] = replaced[cmd.slot] && open[i] != cmd.slot;
-                replaced[cmd.slot] = true;
+                const uint8_t after = later[cmd.slot];
+                dead[i] = (after == kReplaced || (after == kNothing && cmd.frame_only)) && open[i] != cmd.slot;
+                later[cmd.slot] = kReplaced;
             }
             if (open[i] >= 0 && open[i] < ZR_CAPTURE_SLOTS)
-                replaced[open[i]] = false;
+                later[open[i]] = kRead;
             break;
         case CmdType::Draw:
             if (cmd.texture.kind == ZR_TEXTURE_CAPTURE && cmd.texture.slot < ZR_CAPTURE_SLOTS)
-                replaced[cmd.texture.slot] = false;
+                later[cmd.texture.slot] = kRead;
             break;
         case CmdType::PageBegin:
+        case CmdType::Glow:
             if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS)
-                replaced[cmd.slot] = false;
+                later[cmd.slot] = kRead;
             break;
         default: break;
         }
@@ -2003,14 +2011,18 @@ uint32_t zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record) {
         f->scene_lighting = f->scene_lighting_last + 1;
         return f->scene_lighting;
     }
-    static_assert(sizeof(ZrGpuLighting) % 8 == 0, "the record hashes as 64-bit words");
+    static_assert(sizeof(ZrGpuLighting) % 16 == 0, "the record hashes as pairs of 64-bit words");
     uint64_t words[sizeof(ZrGpuLighting) / 8];
     std::memcpy(words, record, sizeof(words));
-    uint64_t h = 0;
-    for (uint64_t w : words) {
-        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
-        h ^= h >> 29;
+    /* Two lanes, so that their multiplications overlap. */
+    uint64_t a = 0, b = 0x84222325cbf29ce4ull;
+    for (size_t i = 0; i < sizeof(words) / 8; i += 2) {
+        a = (a ^ words[i]) * 0x9E3779B97F4A7C15ull;
+        b = (b ^ words[i + 1]) * 0x9E3779B97F4A7C15ull;
+        a ^= a >> 29;
+        b ^= b >> 29;
     }
+    const uint64_t h = a ^ (b * 0x9E3779B97F4A7C15ull);
     auto it = f->lighting_index.find(h);
     if (it != f->lighting_index.end() && std::memcmp(&f->lighting[it->second], record, sizeof(*record)) == 0) {
         f->scene_lighting_last = it->second;
@@ -3089,7 +3101,9 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count) {
     emit(f, ZR_TOPOLOGY_TRIANGLES, first, static_cast<uint32_t>(count / 2 * 6));
 }
 
-void zr_target_capture(ZrFrame *f, int slot) {
+namespace {
+
+void target_capture(ZrFrame *f, int slot, bool frame_only) {
     /* A page's own slot holds what is drawn into it already. */
     if (slot < 0 || slot >= ZR_CAPTURE_SLOTS || (f->page_open && slot == f->page_slot))
         return;
@@ -3097,7 +3111,18 @@ void zr_target_capture(ZrFrame *f, int slot) {
     cmd.type = CmdType::Capture;
     cmd.slot = slot;
     cmd.page = f->page_open;
+    cmd.frame_only = frame_only;
     f->commands.push_back(cmd);
+}
+
+} // namespace
+
+void zr_target_capture(ZrFrame *f, int slot) {
+    target_capture(f, slot, false);
+}
+
+void zr_target_capture_for_frame(ZrFrame *f, int slot) {
+    target_capture(f, slot, true);
 }
 
 void zr_target_page_begin(ZrFrame *f, int slot) {

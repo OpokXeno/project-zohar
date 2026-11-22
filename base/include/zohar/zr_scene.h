@@ -538,6 +538,7 @@ typedef struct ZrSceneStats {
     uint32_t reflection_strips; /* second strips with the reflection map */
     uint32_t second_layers;     /* of the second strips, those drawn as the second layer of their run's draw */
     uint32_t runs_above_one;    /* runs of card items kept on the processor: their blend can take factors above 1.0 */
+    uint32_t items_prepared;    /* items whose set-up was made, not taken from the one kept for their block */
     /* The stage on the graphics card (zr_scene_set_vertex_stage). Of vertices_in, the vertices
      * and strips whose stage the card ran, and the triangles they hold. The card decides which of
      * them are kept and sends its counts back a frame or two later: zr_scene_stats leaves them
