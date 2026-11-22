@@ -35,6 +35,10 @@ struct Arena {
     uint64_t generation = 0;
     uint64_t vertex_capacity = 0, vertex_used = 0;
     uint64_t index_capacity = 0, index_used = 0;
+    /* A block found no room: the next shadow pass, of whichever frame, starts a larger arena. The
+     * flag lives here, with the arena, and not with a frame's scene: the scenes of freed frames
+     * serve later frames in an order that follows the render thread's progress. */
+    bool full = false;
 };
 
 /* What a frame's shadow passes draw, and what its lit draws read. */

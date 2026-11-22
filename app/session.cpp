@@ -717,13 +717,18 @@ int app_run_session(const AppArgs &args) {
         zlog_write(s.log, ZLOG_WARN, "no render pack at %s: text and textures will be missing", render_pack.c_str());
     /* The project data pack beside the program holds the game text tables. It is
      * mounted below the game's packs, so that a file of the same path in a pack or folder above it
-     * overrides the entries of a table it holds (x1_text.c). */
-    char program_folder[1024];
-    if (zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder)) == Z_OK) {
-        std::string project_pack = std::string(program_folder) + game->id + ".project.zpk";
-        if (zfs_mount_pack(files, project_pack.c_str(), -1, nullptr) != Z_OK)
-            zlog_write(s.log, ZLOG_WARN, "no project data pack at %s: the game text will be missing",
-                       project_pack.c_str());
+     * overrides the entries of a table it holds (x1_text.c). It is part of the program: without it
+     * the game would run with its text missing, so the session does not start. */
+    char program_folder[1024] = "";
+    zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder));
+    const std::string project_pack = std::string(program_folder) + game->id + ".project.zpk";
+    if (zfs_mount_pack(files, project_pack.c_str(), -1, nullptr) != Z_OK) {
+        zlog_write(s.log, ZLOG_ERROR,
+                   "the project data pack beside the program is missing or damaged: %s (the program's files are "
+                   "incomplete: install the program again, or copy the pack with the program)",
+                   project_pack.c_str());
+        report_start_failure(args, "session.start.no_program_files", true, s.log);
+        return Z_EXIT_ERROR;
     }
 
     /* Mods and translations go above every pack (overrides.cpp). */
@@ -772,8 +777,12 @@ int app_run_session(const AppArgs &args) {
     /* Captures of the extra outputs read them: they are drawn for this run. */
     if (s.capture_outputs)
         zr_context_outputs_ask(s.render, (1 << ZR_GPU_OUTPUT_KINDS) - 1);
-    /* Without presents every frame is drawn and handed to the card as for a covered window. */
-    if (args.no_present)
+    /* Without presents every frame is drawn and handed to the card as for a covered window. A
+     * hidden window shows nothing, so a hidden run presents nothing either: its pictures then owe
+     * nothing to the window system. Taking the hidden window's pictures and presenting them, while
+     * another program kept the graphics card busy, changed single pixels of the game's pictures by
+     * one step in a step run (docs/guide/automated-runs.md). */
+    if (args.no_present || args.hidden)
         zr_context_set_window_shown(s.render, false);
     s.stats = perf_stats_create(s.render, game, s.log, s.session_start_ns);
     perf_stats_set_period(s.stats, args.stats_every);

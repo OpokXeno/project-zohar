@@ -713,7 +713,6 @@ struct Scene {
     struct ShadowPass {
         bool open = false;   /* between begin and end: casters are taken */
         bool active = false; /* the frame's draws receive the shadow */
-        bool arena_full = false; /* a block found no room: the next pass starts a larger arena */
         float direction[3] = {}, right[3] = {}, up[3] = {}, forward[3] = {};
         /* The view's axis away from the camera with minus its product with the camera's position, and
          * the depth where the shadows end. */
@@ -1733,8 +1732,16 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
     const float *table =
         (in.point_lights || in.hard_step) && !in.normals && in.normal_indices ? normal_table() : nullptr;
     for (uint32_t i = 0; i < count; i++) {
-        if (clip[i])
+        /* A vertex outside the clip volume is drawn by no triangle. Its outputs are written all
+         * the same (stage_positions cleared its vertex), so that nothing after reads what an
+         * earlier run left in the scene's work arrays. */
+        if (clip[i]) {
+            if (highlight_out)
+                highlight_out[i] = 0;
+            if (reflection_out)
+                reflection_out[i] = Zr2dVertex{};
             continue;
+        }
         if (in.flat) {
             out[i].rgba = in.flat_color;
             continue;
@@ -4246,8 +4253,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 }
             }
             second_state = pr.second_state;
+            /* The alphas of the vertices that triangles draw: those inside the clip volume. */
             int alpha_low = 255, alpha_high = 0;
             for (uint32_t i = 0; i < n; i++) {
+                if (scene.clip[i])
+                    continue;
                 alpha_low = std::min<int>(alpha_low, static_cast<int>(scene.second[i].rgba >> 24));
                 alpha_high = std::max<int>(alpha_high, static_cast<int>(scene.second[i].rgba >> 24));
             }
@@ -5905,7 +5915,7 @@ const ZrModel::ShadowBlock *shadow_block(ZrFrame *f, Scene &scene, ZrModel *mode
         run_count.push_back(static_cast<uint32_t>(indices.size()) - run_first.back());
     }
     if (arena.vertex_used + n > arena.vertex_capacity || arena.index_used + indices.size() > arena.index_capacity) {
-        scene.shadow.arena_full = true;
+        arena.full = true;
         return nullptr;
     }
     zr_shadow::Frame &out = *scene.shadow.out;
@@ -6051,12 +6061,16 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     }
     sp.count = count;
     zr_shadow::Arena &arena = zr_context_shadow_arena(zr_frame_context(f));
-    if (arena.generation == 0 || sp.arena_full) {
+    if (arena.generation == 0 || arena.full) {
         arena.generation++;
-        arena.vertex_capacity = std::max(kShadowArenaVertices, arena.vertex_capacity * (sp.arena_full ? 2 : 1));
-        arena.index_capacity = std::max(kShadowArenaIndices, arena.index_capacity * (sp.arena_full ? 2 : 1));
+        arena.vertex_capacity = std::max(kShadowArenaVertices, arena.vertex_capacity * (arena.full ? 2 : 1));
+        arena.index_capacity = std::max(kShadowArenaIndices, arena.index_capacity * (arena.full ? 2 : 1));
         arena.vertex_used = arena.index_used = 0;
-        sp.arena_full = false;
+        if (arena.full)
+            zlog_write(log_channel(), ZLOG_INFO, "the shadow casters' arena grows to %llu vertices and %llu indices",
+                       static_cast<unsigned long long>(arena.vertex_capacity),
+                       static_cast<unsigned long long>(arena.index_capacity));
+        arena.full = false;
     }
     sp.owners.clear();
     sp.out = zr_frame_shadow(f);

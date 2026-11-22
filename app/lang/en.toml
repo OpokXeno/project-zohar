@@ -53,6 +53,7 @@
 "session.start.no_memory" = "The memory range for the game could not be reserved."
 "session.start.no_data" = "The game data was not found. Add the game's disc in the launcher first."
 "session.start.no_window" = "The window could not be created."
+"session.start.no_program_files" = "A file that comes with the program is missing or damaged. Install the program again."
 "launcher.settings" = "Settings"
 "launcher.about" = "About"
 "launcher.about_text" = "Project Zohar is free software under the MIT license. It contains no game data: the data comes from your own disc. The third-party components and their license texts are in the folder licenses of the distribution, listed in licenses/README.md."

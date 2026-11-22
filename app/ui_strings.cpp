@@ -262,6 +262,15 @@ std::string ui_apply_language(const char *setting, int log) {
     if (setting && std::strcmp(setting, "auto") != 0 && language.code != setting)
         zlog_write(log, ZLOG_WARN, "no language file for '%s': the interface is in English", setting);
     if (language.path.empty()) {
+        /* The program's own English. The shipped language files lie in the folder lang beside the
+         * program: when that folder is missing, the program's files are incomplete. */
+        char folder[1024];
+        std::error_code ec;
+        if (zp_path(ZP_PATH_EXECUTABLE, folder, sizeof(folder)) == Z_OK &&
+            !std::filesystem::is_directory(std::string(folder) + kLanguageFolder, ec))
+            zlog_write(log, ZLOG_WARN, "no folder %s beside the program (%s): the interface is in the built-in English",
+                       kLanguageFolder, folder);
+        zlog_write(log, ZLOG_INFO, "interface language en (built in)");
         zstr_use_english();
         return "en";
     }
