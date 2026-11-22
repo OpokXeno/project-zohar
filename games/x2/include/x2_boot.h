@@ -7,7 +7,7 @@
  *   end=1[,stall=N,settle=N]   with --report, the program ends with the map's event
  *                      (x2_run_report.h)
  *   battle=SET[,KEY=VALUE...]  a battle with the enemy group SET (below); the keys are the battle tools'
- *                      (x2_battle_tools.h: pilot, turns, party, level, invincible, ichigeki, stock, learn, quit)
+ *                      (x2_battle_tools.h: pilot, turns, party, level, invincible, ichigeki, defeat, stock, learn, quit)
  *   effect=LIST        effects played one after another in a battle (x2_effect_probe.h)
  *   sound=SPEC         one sound played alone in place of the title (x2_sound_probe.h)
  * Unknown keys and bad values are logged and ignored. */

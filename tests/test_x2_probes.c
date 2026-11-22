@@ -101,6 +101,8 @@ static void test_tools(void) {
     check(x2_battle_tools_read_argument("invincible=off") == 1 && x2_battle_tools_invincible() == X2_INVINCIBLE_NONE,
           "invincible=off");
     check(x2_battle_tools_read_argument("ichigeki=1") == 1 && x2_battle_tools_ichigeki() == 1, "ichigeki=1");
+    check(x2_battle_tools_read_argument("defeat=1") == 1 && x2_battle_tools_defeat() == 1, "defeat=1");
+    check(x2_battle_tools_read_argument("defeat=2") == 1 && x2_battle_tools_defeat() == 1, "defeat=2 is refused");
     check(x2_battle_tools_read_argument("stock=1") == 1 && x2_battle_tools_stock() == 1, "stock=1");
     check(x2_battle_tools_read_argument("stock=0") == 1 && x2_battle_tools_stock() == 0, "stock=0");
     check(x2_battle_tools_read_argument("pilot=1") == 1 && x2_battle_pilot_enabled() == 1, "pilot=1");
@@ -118,6 +120,7 @@ static void test_tools(void) {
     check(x2_battle_tools_read_list("") == 1, "an empty list");
     x2_battle_tools_set_invincible(X2_INVINCIBLE_NONE);
     x2_battle_tools_set_ichigeki(0);
+    x2_battle_tools_set_defeat(0);
     x2_battle_tools_set_stock(0);
     x2_battle_pilot_enable(0);
     check(!x2_battle_tools_in_battle() && !x2_battle_tools_after_battle(), "no battle runs in the test");

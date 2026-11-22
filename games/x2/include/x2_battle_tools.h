@@ -12,6 +12,8 @@
  *                      the hit points of those units do not fall (the original's PL MUTEKI and
  *                      EN MUTEKI rows)
  *   ichigeki=1|0       the party's hits take the hit points of the enemy they hit (PL ICHIGEKI)
+ *   defeat=1|0         a hit on a party member takes all its hit points, so that the party loses and the game
+ *                      over screen follows (no key of the original's battle tests does this)
  *   stock=1|0          the boost stock is full at all times (STOCK MUGEN)
  *   learn=1|0          the party knows every skill, pair attack and has every item (LEARN ALL)
  *   quit=1|0           end the program when the battle is over and the field has the control again
@@ -57,6 +59,8 @@ void x2_battle_tools_set_invincible(int who);
 int x2_battle_tools_invincible(void);
 void x2_battle_tools_set_ichigeki(int on);
 int x2_battle_tools_ichigeki(void);
+void x2_battle_tools_set_defeat(int on);
+int x2_battle_tools_defeat(void);
 void x2_battle_tools_set_stock(int on);
 int x2_battle_tools_stock(void);
 /* Raises party member id (1 to 15) to level: the experience calls of the battle's result step the level up

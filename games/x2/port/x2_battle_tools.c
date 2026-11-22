@@ -36,6 +36,7 @@ static struct {
     int level;
     int invincible;
     int ichigeki;
+    int defeat;
     int stock;
     int learn;
     int quit;
@@ -122,6 +123,8 @@ int x2_battle_tools_read(const char *key, const char *value) {
             ok = 0;
     } else if (strcmp(key, "ichigeki") == 0) {
         ok = read_flag(value, &args.ichigeki);
+    } else if (strcmp(key, "defeat") == 0) {
+        ok = read_flag(value, &args.defeat);
     } else if (strcmp(key, "stock") == 0) {
         ok = read_flag(value, &args.stock);
     } else if (strcmp(key, "learn") == 0) {
@@ -188,6 +191,14 @@ void x2_battle_tools_set_ichigeki(int on) {
 
 int x2_battle_tools_ichigeki(void) {
     return args.ichigeki;
+}
+
+void x2_battle_tools_set_defeat(int on) {
+    args.defeat = on != 0;
+}
+
+int x2_battle_tools_defeat(void) {
+    return args.defeat;
 }
 
 void x2_battle_tools_set_stock(int on) {
@@ -285,7 +296,10 @@ int x2_battle_tools_hp(struct BattleUnit *unit, int before, int after) {
 
     if (!in_battle)
         return after;
-    if (after < before) {
+    /* A hit by an enemy that does no damage (a weak enemy against a strong party) is a hit too. */
+    if (party && args.defeat && x2_battle_report_attacker() >= 16)
+        after = 0;
+    else if (after < before) {
         if ((party && (args.invincible == X2_INVINCIBLE_PARTY || args.invincible == X2_INVINCIBLE_BOTH)) ||
             (!party && (args.invincible == X2_INVINCIBLE_ENEMY || args.invincible == X2_INVINCIBLE_BOTH)))
             after = before;

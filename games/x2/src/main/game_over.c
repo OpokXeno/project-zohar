@@ -116,6 +116,7 @@ static void gameOverEmitImageUpload(const void *pixels, int frameBufferBase) {
         gameOverPictureCheck = check;
     }
     x2_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x2_picture_black_sides();
     x2_picture_draw(image, 0, 0, GAME_OVER_PICTURE_WIDTH, GAME_OVER_PICTURE_HEIGHT, 0, 0);
     x2_frame_layer_end();
 }

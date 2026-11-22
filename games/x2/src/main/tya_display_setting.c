@@ -49,6 +49,7 @@ static void tya_emit_frame_image(int displayBufferBase, const u8 *firstHalf, con
         tyaPictureCheck = check;
     }
     x2_frame_layer_begin(ZR_LAYER_INTERFACE);
+    x2_picture_black_sides();
     x2_picture_draw(image, 0, 0, width, height, 0, 0);
     x2_frame_layer_end();
 }

@@ -136,6 +136,38 @@ void x2_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32
     zr_2d_sprite(x2_frame_current(), corners);
 }
 
+void x2_picture_black_sides(void) {
+    ZrFrame *frame = x2_frame_current();
+    const int extend = x2_frame_picture_extend();
+    ZrState state;
+    Zr2dVertex corners[2];
+    int side;
+
+    if (!frame || !render_context() || extend <= 0)
+        return;
+    /* Opaque black as the transfer's texels would leave it, written without tests. */
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NONE;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 0;
+    state.alpha_test = ZR_ATEST_ALWAYS;
+    state.mask_write = ZR_MASK_FROM_ALPHA;
+    state.mask_test = ZR_MASKTEST_NONE;
+    state.scissor_enable = 0;
+    zr_2d_set_state(frame, &state);
+    for (side = 0; side < 2; side++) {
+        memset(corners, 0, sizeof(corners));
+        corners[0].x = (side == 0 ? -extend : ZR_GAME_WIDTH) * 16;
+        corners[1].x = (side == 0 ? 0 : ZR_GAME_WIDTH + extend) * 16;
+        corners[0].y = 0;
+        corners[1].y = ZR_GAME_HEIGHT * 16;
+        corners[0].rgba = corners[1].rgba = 0x80000000u;
+        corners[0].q = corners[1].q = 1.0f;
+        corners[0].fog = corners[1].fog = 255;
+        zr_2d_sprite(frame, corners);
+    }
+}
+
 void x2_picture_area_set(int base, const void *rgba, int width, int height) {
     Area *slot = 0;
     int i;

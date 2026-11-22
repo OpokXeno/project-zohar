@@ -34,6 +34,12 @@ void x2_picture_transfer_state(ZrState *state);
  * null state stands for x2_picture_transfer_state. */
 void x2_picture_draw(ZrImage *image, int x, int y, int width, int height, uint32_t depth, const ZrState *state);
 
+/* Blacks what a wider picture has beside the original's 512 columns. A draw that replaced the whole frame
+ * in the original (a decoded picture transferred into the picture buffer) replaces the whole of a wider one
+ * as well: the picture stays in the middle with black sides, and nothing the frame held before shows beside
+ * it. Does nothing on the original width. Call it just before such a draw, in its layer. */
+void x2_picture_black_sides(void);
+
 /* An area of picture memory outside the picture buffers, which the original filled with a
  * draw and then read back (the reduced copy of the screen for a save thumbnail). base is
  * the base value the original gave to the read, in its units. The pixels are RGBA and stay
