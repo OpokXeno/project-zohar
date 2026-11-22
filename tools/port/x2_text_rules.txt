@@ -36,6 +36,7 @@ call zmem_alloc:3 debug
 call strcmp ident
 call strncmp ident
 call zlog_channel ident
+call getenv ident
 call x2_xglCdReadFile ident
 # ---- String builders take any kind of string. Paths, extensions and bare formats are names.
 content sprintf|snprintf|strcpy|strcat|strncpy|__builtin_strcpy /\A(?:[%s.]*|[^ ]*[\\\/][^ ]*|\.[A-Za-z0-9]+|[A-Za-z0-9_]*\.[a-z]{2,4}|Java_|\?|\(\)|x1-snap-)\Z/ ident

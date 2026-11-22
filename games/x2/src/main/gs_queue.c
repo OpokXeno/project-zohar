@@ -45,7 +45,8 @@
  * A texture coordinate of a page is in texels of a 512 x 512 texture; a capture holds the
  * 512 x 448 picture (the whole width of a wider one), so v is divided by 448. The draws of the
  * effects are placed with ZR_ANCHOR_FILL, which spreads the original's 512 units over the whole
- * picture as the captures do.
+ * picture as the captures do, and at a higher internal resolution scale as areas of the picture
+ * (ZrState.area_scaled), so that chains of copies keep their place.
  */
 #define GS_PAGE_COUNT 4
 #define GS_PAGE_WIDTH 512
@@ -320,6 +321,9 @@ void x2_gsPageState(ZrState *state, int slot, int textureAlpha, int linear) {
     /* The rasteriser of the original computed the texture function and the factor of an added blend
      * in whole levels: the glow's chains of faint shifted copies sum as they did there only so. */
     state->integer_color = 1;
+    /* At a higher internal resolution each pixel of the original stands for the same area of the picture, so that the
+     * copies, reductions and enlargements of the pages keep their place however many of them follow each other. */
+    state->area_scaled = 1;
     if (slot >= 0) {
         state->texture.kind = ZR_TEXTURE_CAPTURE;
         state->texture.slot = (uint8_t)slot;

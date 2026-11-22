@@ -4,6 +4,7 @@
  * into targets of its own, changing what each draw writes but not which pixels it covers (except
  * the wireframe, which draws the edges). */
 #include "zr_views_internal.h"
+#include "zr_picture.h"
 
 #include <algorithm>
 #include <atomic>
@@ -143,6 +144,9 @@ struct State {
     /* The targets of the views, made on first use. */
     ZrGpuTexture *start = nullptr, *work = nullptr, *out = nullptr, *depth = nullptr, *compose = nullptr;
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
+    /* The passes of the glow (zr_picture.h), with textures of their own, made on the first glow
+     * a view draws. */
+    zr_picture::State *picture = nullptr;
     /* The settings generation under which the views last captured each slot, 0 for none: a slot
      * keeps its view picture into later frames, as the game's slot keeps the game's. */
     uint64_t capture_settings[ZR_CAPTURE_SLOTS] = {};
@@ -203,6 +207,8 @@ void destroy(State *s) {
         zr_gpu_texture_destroy(s->gpu, t);
     for (ZrGpuTexture *t : s->captures)
         zr_gpu_texture_destroy(s->gpu, t);
+    if (s->picture)
+        zr_picture::destroy(s->gpu, s->picture);
     delete s;
 }
 
@@ -647,6 +653,26 @@ void render(State &s, const ZrViewSettings &st, uint64_t generation) {
             break;
         case Op::AuxBegin: in_aux = true; break;
         case Op::AuxEnd: in_aux = false; break;
+        case Op::Glow:
+            /* The glow over the picture as the frame drew it there, in the views that show the
+             * picture's colors as drawn, unless the effects are left out. */
+            if (in_aux || r.page || !r.texture || (st.hide & ZR_VIEW_HIDE_EFFECTS) ||
+                (st.mode != ZR_VIEW_NORMAL && st.mode != ZR_VIEW_WIREFRAME_OVER && st.mode != ZR_VIEW_LAYOUT))
+                break;
+            if (!s.picture)
+                s.picture = zr_picture::create();
+            {
+                zr_picture::GlowInputs in;
+                in.target = s.work;
+                in.page = r.texture;
+                in.base = r.glow_base;
+                in.light = r.glow_light;
+                in.bloom = r.glow_bloom;
+                in.dither = r.glow_dither;
+                zr_picture::glow(d, s.picture, in);
+            }
+            zr_gpu_pass_begin(d, s.work, s.depth, nullptr);
+            break;
         }
     }
     if (st.mode == ZR_VIEW_WIREFRAME_OVER) {

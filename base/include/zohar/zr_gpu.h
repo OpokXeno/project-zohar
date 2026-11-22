@@ -550,6 +550,10 @@ void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p);
  * passes may be recorded between two presents or flushes. */
 bool zr_gpu_image_pass(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
                        const void *uniform, int bytes);
+/* zr_gpu_image_pass limited to a rectangle of the target: x, y, width and height in its pixels, held
+ * within it. Nothing is recorded for an empty one. */
+bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
+                            const void *uniform, int bytes, const int rect[4]);
 
 /* Runs the recorded work. This and zr_gpu_present end a frame: they wait until the device
  * has finished the frame two frames back, so that queued work stays bounded. */

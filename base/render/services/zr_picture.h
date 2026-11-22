@@ -39,6 +39,14 @@ struct GlowInputs {
     bool dither = false;
 };
 
+/* The copies of zr_fx_add_copies: the page drawn into, the picture copied, and the parameters of
+ * the program glow_copies (picture.wgsl): the texture coordinates at the rectangles' edges, the
+ * vertex color and the fixed alpha, the count, and each copy's edges in pixels of the target. */
+struct CopiesInputs {
+    ZrGpuTexture *target = nullptr, *source = nullptr;
+    float params[4 * (3 + ZR_FX_COPIES_MAX)] = {};
+};
+
 struct State;
 
 State *create();
@@ -49,6 +57,9 @@ bool occlusion(ZrGpuDevice *gpu, State *state, const OcclusionInputs &in);
 /* Records the passes of the glow: the bloom of the page added to the target, and its light on the
  * surfaces screened over it. False when they could not run. */
 bool glow(ZrGpuDevice *gpu, State *state, const GlowInputs &in);
+/* Records the pass of the copies: their sum in whole levels added to the target. False when it could
+ * not run (the device cannot build the program). */
+bool copies(ZrGpuDevice *gpu, State *state, const CopiesInputs &in);
 /* Frees what the passes keep (their textures and history) once their option is off. */
 void release_occlusion(ZrGpuDevice *gpu, State *state);
 void release_glow(ZrGpuDevice *gpu, State *state);

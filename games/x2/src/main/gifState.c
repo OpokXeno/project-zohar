@@ -1,4 +1,5 @@
 #include "common.h"
+#include <stdlib.h>
 #include "shared.h"
 #include "gs.h"
 #include "quadword.h"
@@ -62,7 +63,9 @@ static u32 gifStateVertexWords[GIF_STATE_VERTEX_WORDS];
  * functions stand for them with captures of the picture, and a page read as a texture is sampled as a 512 x 448
  * picture. Positions in the vertex lists are the original's (sixteenths of a pixel with the drawing origin added and
  * the pixel centre bias taken away); the corners the sprites are given are plain pixels of the page. Every draw
- * covers the whole of a wider picture (ZR_ANCHOR_FILL), as the captures do.
+ * covers the whole of a wider picture (ZR_ANCHOR_FILL), as the captures do, except the glow blur's and the break
+ * effect's, which keep their shapes across a wider picture (gif_wide, gifDrawCentred). At a higher internal
+ * resolution the draws scale as areas of the picture (ZrState.area_scaled, x2_gsPageState).
  */
 
 /* Vertices of one list at most: as many as the staging area holds in the smaller layout. */
@@ -85,6 +88,11 @@ static struct {
     int maskWrite;    /* ZR_MASK_ */
 } gifDraw;
 
+/* PORT: the lists drawn while this is set lie in the middle of a wider picture as they are (ZR_ANCHOR_CENTRE) and take
+ * their texels from the same place of the page, which is as wide as the picture: the break effect's shards, so that
+ * they keep their shape. */
+static int gifDrawCentred;
+
 /* Whether the glow blur has a picture to spread in this frame (gif_blur_emit_add_page). */
 static int gifBlurActive;
 
@@ -106,6 +114,9 @@ static int gif_draw_state(ZrState *state) {
         }
     }
     x2_gsPageState(state, slot, gifDraw.textureAlpha, gifDraw.linear);
+    if (gifDrawCentred) {
+        state->anchor = ZR_ANCHOR_CENTRE;
+    }
     state->blend = (uint8_t)gifDraw.blend;
     state->fixed_alpha = (uint8_t)gifDraw.fixedAlpha;
     state->alpha_test = (uint8_t)gifDraw.alphaTest;
@@ -162,8 +173,41 @@ static void gif_draw_sprite(int x0, int y0, int x1, int y1, int u0, int v0, int 
     zr_2d_sprite(frame, corners);
 }
 
+/* The glow blur's pages across a wider picture: the original's 512 units of width are the picture's whole width, the
+ * reduced levels keep its proportions and the shifted copies keep their distances in units, the same in both
+ * directions, so that a glow is as round and as wide as on the original picture. A width in units of the original
+ * page in sixteenths of the picture's own units; the same value on the original picture. */
+static int gif_wide(ZrFrame *frame, int units) {
+    int64_t width = zr_frame_picture_width(frame);
+
+    return (int)((units * 16 * width + GIF_STATE_WIDTH / 2) / GIF_STATE_WIDTH);
+}
+
+/* One sprite of the glow blur in the state of gifDraw: corners and texels in sixteenths of the picture's own units
+ * (ZR_ANCHOR_PICTURE), the corners placed as the original placed them, half a pixel up and to the left. The texture
+ * page is as wide as the picture. */
+static void gif_draw_wide_sprite(int x0, int y0, int x1, int y1, int u0, int v0, int u1, int v1, u32 z, u32 rgba) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    ZrState state;
+    float width;
+
+    if (frame == 0 || !gif_draw_state(&state)) {
+        return;
+    }
+    state.anchor = ZR_ANCHOR_PICTURE;
+    zr_2d_set_state(frame, &state);
+    width = (float)zr_frame_picture_width(frame);
+    x2_gsPageVertex(&corners[0], x0 - 8, y0 - 9, z, rgba, 0, v0);
+    x2_gsPageVertex(&corners[1], x1 - 8, y1 - 9, z, rgba, 0, v1);
+    corners[0].s = (float)u0 / (16.0f * width);
+    corners[1].s = (float)u1 / (16.0f * width);
+    zr_2d_sprite(frame, corners);
+}
+
 /* The vertices of a list in one of the two layouts as vertices of the render services. */
 static int gif_draw_convert(const u32 *vertices, int count, int colored) {
+    ZrFrame *frame = x2_frame_current();
     int i;
 
     if (count > GIF_DRAW_VERTEX_MAX) {
@@ -176,6 +220,10 @@ static int gif_draw_convert(const u32 *vertices, int count, int colored) {
 
             x2_gsPageVertex(&gifDrawVertices[i], X2_DRAW_X(word[8]), X2_DRAW_Y(word[9]), word[10], rgba, (int)word[4],
                             (int)word[5]);
+            if (gifDrawCentred && frame != 0) {
+                gifDrawVertices[i].s = (float)((int)word[4] + zr_frame_picture_extend(frame) * 16) /
+                                       (16.0f * (float)zr_frame_picture_width(frame));
+            }
         } else {
             const u32 *word = vertices + i * GIF_UV_VERTEX_WORDS;
 
@@ -251,14 +299,64 @@ static void gif_state_emit_copy_work_to_texture(unsigned int texturePage, unsign
  * tests. Nothing while the blur has no picture to spread. */
 static void gif_state_emit_blur_quad(unsigned int workPage, unsigned int texturePage, unsigned int width,
                                      unsigned int height, int offsetX, int offsetY, int alpha) {
-    if (!gifBlurActive) {
+    ZrFrame *frame = x2_frame_current();
+
+    if (!gifBlurActive || frame == 0) {
         return;
     }
     gif_draw_values(gif_page(workPage), gif_page(texturePage), 1, 1);
     gifDraw.blend = ZR_BLEND_FIXED_ADD;
     gifDraw.fixedAlpha = alpha;
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(offsetX, offsetY, offsetX + 256, offsetY + 224, 0, 0, (int)width, (int)height, 0, 0x7F7F7F7Fu);
+    gif_draw_wide_sprite(offsetX << 4, offsetY << 4, (offsetX << 4) + gif_wide(frame, 256), (offsetY + 224) << 4, 0, 0,
+                         gif_wide(frame, (int)width), (int)height << 4, 0, 0x7F7F7F7Fu);
+}
+
+/* PORT: an internal switch for comparing the two ways (X2_GLOW_ONE_DRAW in the environment): the copies of each level of
+ * the glow blur added in one pass of the render services (zr_fx_add_copies) instead of one sprite each. */
+static int gif_blur_one_draw(void) {
+    static int known, on;
+
+    if (!known) {
+        const char *value = getenv("X2_GLOW_ONE_DRAW");
+
+        known = 1;
+        on = value != 0 && value[0] != '\0' && value[0] != '0';
+    }
+    return on;
+}
+
+/* The count copies of a level of the reduced picture (width x height texels of the scratch page) added into the work
+ * page at once, at the offsets in pixels, as gif_state_emit_blur_quad draws each. Returns 0 when they are to be drawn
+ * one by one. */
+static int gif_blur_emit_copies(unsigned int width, unsigned int height, const int (*offsets)[2], int count,
+                                int alpha) {
+    ZrFrame *frame = x2_frame_current();
+    Zr2dVertex corners[2];
+    int16_t moves[ZR_FX_COPIES_MAX][2];
+    ZrState state;
+    int i;
+
+    if (!gifBlurActive || frame == 0 || !gif_blur_one_draw() || count > ZR_FX_COPIES_MAX) {
+        return 0;
+    }
+    gif_draw_values(gif_page(x2_sRender.vram.work_buffer_base), gif_page(x2_sRender.vram.texture_base), 1, 1);
+    gifDraw.blend = ZR_BLEND_FIXED_ADD;
+    gifDraw.fixedAlpha = alpha;
+    gifDraw.colorMask = ZR_WRITE_RGB;
+    if (!gif_draw_state(&state)) {
+        return 0;
+    }
+    state.anchor = ZR_ANCHOR_PICTURE;
+    x2_gsPageVertex(&corners[0], -8, -9, 0, 0x7F7F7F7Fu, 0, 0);
+    x2_gsPageVertex(&corners[1], gif_wide(frame, 256) - 8, (224 << 4) - 9, 0, 0x7F7F7F7Fu, 0, (int)height << 4);
+    corners[0].s = 0.0f;
+    corners[1].s = (float)gif_wide(frame, (int)width) / (16.0f * (float)zr_frame_picture_width(frame));
+    for (i = 0; i < count; i++) {
+        moves[i][0] = (int16_t)offsets[i][0];
+        moves[i][1] = (int16_t)offsets[i][1];
+    }
+    return zr_fx_add_copies(frame, &state, corners, moves, count);
 }
 
 /*
@@ -269,7 +367,9 @@ static void gif_state_emit_blur_quad(unsigned int workPage, unsigned int texture
  * draws nothing.
  */
 static void gif_blur_emit_add_page(unsigned int framePage, unsigned int sourcePage, int alpha) {
-    gifBlurActive = x2_gsPageDrawnThisFrame(gif_page(sourcePage));
+    ZrFrame *frame = x2_frame_current();
+
+    gifBlurActive = x2_gsPageDrawnThisFrame(gif_page(sourcePage)) && frame != 0;
     if (!gifBlurActive) {
         return;
     }
@@ -277,7 +377,8 @@ static void gif_blur_emit_add_page(unsigned int framePage, unsigned int sourcePa
     gifDraw.blend = ZR_BLEND_FIXED_ADD;
     gifDraw.fixedAlpha = alpha;
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0x7F7F7F7Fu);
+    gif_draw_wide_sprite(0, 0, gif_wide(frame, GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 0, 0,
+                         gif_wide(frame, GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 0, 0x7F7F7F7Fu);
 }
 
 /* The work page reduced into width x height pixels of the scratch page, colour only, without blending. */
@@ -287,7 +388,8 @@ static void gif_blur_emit_shrink_work(unsigned int texturePage, unsigned int wor
     }
     gif_draw_values(gif_page(texturePage), gif_page(workPage), 1, 1);
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(0, 0, width, height, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0x7F7F7F7Fu);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), width), height << 4, 0, 0,
+                         gif_wide(x2_frame_current(), GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 0, 0x7F7F7F7Fu);
 }
 
 /* The corner of width x height pixels of the work page cleared to black, colour only. */
@@ -300,7 +402,7 @@ static void gif_blur_emit_clear_work(unsigned int workPage, unsigned int texture
     }
     gif_draw_values(gif_page(workPage), -1, 0, 1);
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(0, 0, width, height, 0, 0, 0, 0, 0, 0);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), 256) + ((width - 256) << 4), height << 4, 0, 0, 0, 0, 0, 0);
 }
 
 /* The corner of width x height pixels of the scratch page cleared to black, colour only. */
@@ -310,7 +412,7 @@ static void gif_blur_emit_clear_texture(unsigned int texturePage, int width, int
     }
     gif_draw_values(gif_page(texturePage), -1, 0, 1);
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(0, 0, width, height, 0, 0, 0, 0, 0, 0);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), width), height << 4, 0, 0, 0, 0, 0, 0);
 }
 
 /* The 256 x 224 corner of the work page reduced into width x height pixels of the scratch page, colour only, without
@@ -323,7 +425,8 @@ static void gif_blur_emit_shrink_level(unsigned int texturePage, unsigned int wo
     }
     gif_draw_values(gif_page(texturePage), gif_page(workPage), 1, 1);
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(0, 0, width, height, 0, 0, 256, 224, 0, 0x7F7F7F7Fu);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), width), height << 4, 0, 0,
+                         gif_wide(x2_frame_current(), 256), 224 << 4, 0, 0x7F7F7F7Fu);
 }
 
 /* The last step of the glow blur: the 256 x 224 corner of the work page enlarged over the frame's page and added,
@@ -336,7 +439,8 @@ static void gif_blur_emit_add_to_display(unsigned int displayPage, unsigned int 
     gifDraw.blend = ZR_BLEND_FIXED_ADD;
     gifDraw.fixedAlpha = 0x7F;
     gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0, 0, 256, 224, 0, 0x7F7F7F7Fu);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 0, 0,
+                         gif_wide(x2_frame_current(), 256), 224 << 4, 0, 0x7F7F7F7Fu);
     x2_gsPageDone();
 }
 
@@ -898,6 +1002,7 @@ void x2_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int hei
  * added back eight times around its place at the blur offset; the result is shrunk again to a quarter and to a
  * sixth with eight and four offset copies, and finally added to the shown page. */
 void x2_gifStateDrawBlurFrame(XglPacket *packet) {
+    int i;
     int alpha = 0x28 / x2_gifStateBlurDivisor;
     float alphaScale = alpha;
     int halfWidth = 256 / 2;
@@ -923,36 +1028,46 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
     gif_blur_emit_clear_work(x2_sRender.vram.work_buffer_base, x2_sRender.vram.texture_base,
                              0x28 / x2_gifStateBlurDivisor, 276, 244);
 
-    x2_gifStateDrawQuad(packet, 256, 224, x2_gifStateBlurOffset, 0, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, -x2_gifStateBlurOffset, 0, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, 0, x2_gifStateBlurOffset, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, 0, -x2_gifStateBlurOffset, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, x2_gifStateBlurOffset, x2_gifStateBlurOffset, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, -x2_gifStateBlurOffset, x2_gifStateBlurOffset, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, x2_gifStateBlurOffset, -x2_gifStateBlurOffset, alpha);
-    x2_gifStateDrawQuad(packet, 256, 224, -x2_gifStateBlurOffset, -x2_gifStateBlurOffset, alpha);
+    {
+        const int o = x2_gifStateBlurOffset;
+        const int moves[8][2] = {{o, 0}, {-o, 0}, {0, o}, {0, -o}, {o, o}, {-o, o}, {o, -o}, {-o, -o}};
+
+        if (!gif_blur_emit_copies(256, 224, moves, 8, alpha)) {
+            for (i = 0; i < 8; i++) {
+                x2_gifStateDrawQuad(packet, 256, 224, moves[i][0], moves[i][1], alpha);
+            }
+        }
+    }
 
     gif_blur_emit_clear_texture(x2_sRender.vram.texture_base, 256, 224);
     gif_blur_emit_shrink_level(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, halfWidth, halfHeight,
                                0x30 / x2_gifStateBlurDivisor);
 
-    x2_gifStateDrawQuad(packet, 128, 112, x2_gifStateBlurOffset * 2, 0, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, -x2_gifStateBlurOffset * 2, 0, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, 0, x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, 0, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, x2_gifStateBlurOffset * 2, x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, -x2_gifStateBlurOffset * 2, x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
-    x2_gifStateDrawQuad(packet, 128, 112, -x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 1.5f));
+    {
+        const int o = x2_gifStateBlurOffset * 2;
+        const int moves[8][2] = {{o, 0}, {-o, 0}, {0, o}, {0, -o}, {o, o}, {-o, o}, {o, -o}, {-o, -o}};
+
+        if (!gif_blur_emit_copies(128, 112, moves, 8, (int)(alphaScale * 1.5f))) {
+            for (i = 0; i < 8; i++) {
+                x2_gifStateDrawQuad(packet, 128, 112, moves[i][0], moves[i][1], (int)(alphaScale * 1.5f));
+            }
+        }
+    }
 
     gif_blur_emit_clear_texture(x2_sRender.vram.texture_base, halfWidth, halfHeight);
     gif_blur_emit_shrink_level(x2_sRender.vram.texture_base, x2_sRender.vram.work_buffer_base, 85, 74,
                                0x30 / x2_gifStateBlurDivisor);
 
-    x2_gifStateDrawQuad(packet, 85, 74, x2_gifStateBlurOffset * 2, x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
-    x2_gifStateDrawQuad(packet, 85, 74, -x2_gifStateBlurOffset * 2, x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
-    x2_gifStateDrawQuad(packet, 85, 74, x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
-    x2_gifStateDrawQuad(packet, 85, 74, -x2_gifStateBlurOffset * 2, -x2_gifStateBlurOffset * 2, (int)(alphaScale * 2.0f));
+    {
+        const int o = x2_gifStateBlurOffset * 2;
+        const int moves[4][2] = {{o, o}, {-o, o}, {o, -o}, {-o, -o}};
+
+        if (!gif_blur_emit_copies(85, 74, moves, 4, (int)(alphaScale * 2.0f))) {
+            for (i = 0; i < 4; i++) {
+                x2_gifStateDrawQuad(packet, 85, 74, moves[i][0], moves[i][1], (int)(alphaScale * 2.0f));
+            }
+        }
+    }
 
     gif_blur_emit_add_to_display(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
 }
@@ -963,8 +1078,23 @@ typedef struct GifBreakXY {
     f32 y;
 } GifBreakXY;
 
-#define GIF_SCREEN_RIGHT 511.0f
 #define GIF_SCREEN_BOTTOM 447.0f
+
+/* PORT: the sides of the screen the break effect shatters, in pixels of the original picture: its own 0 and 511, and
+ * across a wider picture the wider picture's sides, so that the shards cover it whole without being stretched.
+ * gifBreakHalf is half the width. Set when the shards are built. */
+static f32 gifBreakLeft = 0.0f;
+static f32 gifBreakRight = 511.0f;
+static f32 gifBreakHalf = 256.0f;
+
+static void gif_break_sides(void) {
+    ZrFrame *frame = x2_frame_current();
+    int extend = frame != 0 ? zr_frame_picture_extend(frame) : 0;
+
+    gifBreakLeft = (f32)-extend;
+    gifBreakRight = (f32)(GIF_STATE_WIDTH - 1 + extend);
+    gifBreakHalf = (f32)(GIF_STATE_WIDTH / 2 + extend);
+}
 #define GIF_SET_POINT(point, px, py) ((point)[0].f = (px), (point)[1].f = (py))
 #define GIF_SET_VERTEX(vertex, source) ((vertex)[0].f = (source)[0].f, (vertex)[1].f = (source)[1].f)
 
@@ -981,6 +1111,8 @@ void x2_gifStateBuildBreakShards(GifBreakShard *shards, GifBreakPoint *points) {
     int right;
     int otherPoint;
     f32 angle;
+
+    gif_break_sides();
 
     top = 0;
     otherPoint = 0;
@@ -1021,61 +1153,61 @@ void x2_gifStateBuildBreakShards(GifBreakShard *shards, GifBreakPoint *points) {
     }
 
     GIF_SET_POINT(wedge[0][0], points[top].x, points[top].y);
-    GIF_SET_POINT(wedge[0][1], 0.0f, 0.0f);
-    GIF_SET_POINT(wedge[0][2], GIF_SCREEN_RIGHT, 0.0f);
+    GIF_SET_POINT(wedge[0][1], gifBreakLeft, 0.0f);
+    GIF_SET_POINT(wedge[0][2], gifBreakRight, 0.0f);
     GIF_SET_POINT(wedge[1][0], points[left].x, points[left].y);
-    GIF_SET_POINT(wedge[1][1], 0.0f, 0.0f);
-    GIF_SET_POINT(wedge[1][2], 0.0f, GIF_SCREEN_BOTTOM);
+    GIF_SET_POINT(wedge[1][1], gifBreakLeft, 0.0f);
+    GIF_SET_POINT(wedge[1][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
     GIF_SET_POINT(wedge[2][0], points[bottom].x, points[bottom].y);
-    GIF_SET_POINT(wedge[2][1], 0.0f, GIF_SCREEN_BOTTOM);
-    GIF_SET_POINT(wedge[2][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+    GIF_SET_POINT(wedge[2][1], gifBreakLeft, GIF_SCREEN_BOTTOM);
+    GIF_SET_POINT(wedge[2][2], gifBreakRight, GIF_SCREEN_BOTTOM);
     GIF_SET_POINT(wedge[3][0], points[right].x, points[right].y);
-    GIF_SET_POINT(wedge[3][1], GIF_SCREEN_RIGHT, 0.0f);
-    GIF_SET_POINT(wedge[3][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+    GIF_SET_POINT(wedge[3][1], gifBreakRight, 0.0f);
+    GIF_SET_POINT(wedge[3][2], gifBreakRight, GIF_SCREEN_BOTTOM);
 
     if (left == top && right != bottom) {
         GIF_SET_POINT(wedge[4][0], points[right].x, points[right].y);
         GIF_SET_POINT(wedge[4][1], points[top].x, points[top].y);
-        GIF_SET_POINT(wedge[4][2], GIF_SCREEN_RIGHT, 0.0f);
+        GIF_SET_POINT(wedge[4][2], gifBreakRight, 0.0f);
         GIF_SET_POINT(wedge[5][0], points[bottom].x, points[bottom].y);
         GIF_SET_POINT(wedge[5][1], points[top].x, points[top].y);
-        GIF_SET_POINT(wedge[5][2], 0.0f, GIF_SCREEN_BOTTOM);
+        GIF_SET_POINT(wedge[5][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
         GIF_SET_POINT(wedge[6][0], points[right].x, points[right].y);
         GIF_SET_POINT(wedge[6][1], points[bottom].x, points[bottom].y);
-        GIF_SET_POINT(wedge[6][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+        GIF_SET_POINT(wedge[6][2], gifBreakRight, GIF_SCREEN_BOTTOM);
     } else if (left == bottom && right != top) {
         GIF_SET_POINT(wedge[4][0], points[top].x, points[top].y);
         GIF_SET_POINT(wedge[4][1], points[bottom].x, points[bottom].y);
-        GIF_SET_POINT(wedge[4][2], 0.0f, 0.0f);
+        GIF_SET_POINT(wedge[4][2], gifBreakLeft, 0.0f);
         GIF_SET_POINT(wedge[5][0], points[bottom].x, points[bottom].y);
         GIF_SET_POINT(wedge[5][1], points[right].x, points[right].y);
-        GIF_SET_POINT(wedge[5][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+        GIF_SET_POINT(wedge[5][2], gifBreakRight, GIF_SCREEN_BOTTOM);
         GIF_SET_POINT(wedge[6][0], points[right].x, points[right].y);
         GIF_SET_POINT(wedge[6][1], points[top].x, points[top].y);
-        GIF_SET_POINT(wedge[6][2], GIF_SCREEN_RIGHT, 0.0f);
+        GIF_SET_POINT(wedge[6][2], gifBreakRight, 0.0f);
     } else if (left == top && right == bottom) {
         angle = x2_tiWaterVectorAngle(points[left].x - points[bottom].x, points[left].y - points[bottom].y);
         if (x2_tiWaterVectorAngle(points[otherPoint].x - points[bottom].x, points[otherPoint].y - points[bottom].y) <
             angle) {
             GIF_SET_POINT(wedge[4][0], points[bottom].x, points[bottom].y);
             GIF_SET_POINT(wedge[4][1], points[left].x, points[left].y);
-            GIF_SET_POINT(wedge[4][2], GIF_SCREEN_RIGHT, 0.0f);
+            GIF_SET_POINT(wedge[4][2], gifBreakRight, 0.0f);
             GIF_SET_POINT(wedge[5][0], points[left].x, points[left].y);
             GIF_SET_POINT(wedge[5][1], points[otherPoint].x, points[otherPoint].y);
-            GIF_SET_POINT(wedge[5][2], 0.0f, GIF_SCREEN_BOTTOM);
+            GIF_SET_POINT(wedge[5][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
             GIF_SET_POINT(wedge[6][0], points[otherPoint].x, points[otherPoint].y);
             GIF_SET_POINT(wedge[6][1], points[bottom].x, points[bottom].y);
-            GIF_SET_POINT(wedge[6][2], 0.0f, GIF_SCREEN_BOTTOM);
+            GIF_SET_POINT(wedge[6][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
         } else {
             GIF_SET_POINT(wedge[4][0], points[bottom].x, points[bottom].y);
             GIF_SET_POINT(wedge[4][1], points[otherPoint].x, points[otherPoint].y);
-            GIF_SET_POINT(wedge[4][2], GIF_SCREEN_RIGHT, 0.0f);
+            GIF_SET_POINT(wedge[4][2], gifBreakRight, 0.0f);
             GIF_SET_POINT(wedge[5][0], points[otherPoint].x, points[otherPoint].y);
             GIF_SET_POINT(wedge[5][1], points[left].x, points[left].y);
-            GIF_SET_POINT(wedge[5][2], GIF_SCREEN_RIGHT, 0.0f);
+            GIF_SET_POINT(wedge[5][2], gifBreakRight, 0.0f);
             GIF_SET_POINT(wedge[6][0], points[left].x, points[left].y);
             GIF_SET_POINT(wedge[6][1], points[bottom].x, points[bottom].y);
-            GIF_SET_POINT(wedge[6][2], 0.0f, GIF_SCREEN_BOTTOM);
+            GIF_SET_POINT(wedge[6][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
         }
     } else if (left == bottom && right == top) {
         angle = x2_tiWaterVectorAngle(points[right].x - points[bottom].x, points[right].y - points[bottom].y);
@@ -1083,44 +1215,44 @@ void x2_gifStateBuildBreakShards(GifBreakShard *shards, GifBreakPoint *points) {
             x2_tiWaterVectorAngle(points[otherPoint].x - points[bottom].x, points[otherPoint].y - points[bottom].y)) {
             GIF_SET_POINT(wedge[4][0], points[right].x, points[right].y);
             GIF_SET_POINT(wedge[4][1], points[bottom].x, points[bottom].y);
-            GIF_SET_POINT(wedge[4][2], 0.0f, 0.0f);
+            GIF_SET_POINT(wedge[4][2], gifBreakLeft, 0.0f);
             GIF_SET_POINT(wedge[5][0], points[bottom].x, points[bottom].y);
             GIF_SET_POINT(wedge[5][1], points[otherPoint].x, points[otherPoint].y);
-            GIF_SET_POINT(wedge[5][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+            GIF_SET_POINT(wedge[5][2], gifBreakRight, GIF_SCREEN_BOTTOM);
             GIF_SET_POINT(wedge[6][0], points[otherPoint].x, points[otherPoint].y);
             GIF_SET_POINT(wedge[6][1], points[right].x, points[right].y);
-            GIF_SET_POINT(wedge[6][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+            GIF_SET_POINT(wedge[6][2], gifBreakRight, GIF_SCREEN_BOTTOM);
         } else {
             GIF_SET_POINT(wedge[4][0], points[right].x, points[right].y);
             GIF_SET_POINT(wedge[4][1], points[otherPoint].x, points[otherPoint].y);
-            GIF_SET_POINT(wedge[4][2], 0.0f, 0.0f);
+            GIF_SET_POINT(wedge[4][2], gifBreakLeft, 0.0f);
             GIF_SET_POINT(wedge[5][0], points[otherPoint].x, points[otherPoint].y);
             GIF_SET_POINT(wedge[5][1], points[bottom].x, points[bottom].y);
-            GIF_SET_POINT(wedge[5][2], 0.0f, 0.0f);
+            GIF_SET_POINT(wedge[5][2], gifBreakLeft, 0.0f);
             GIF_SET_POINT(wedge[6][0], points[bottom].x, points[bottom].y);
             GIF_SET_POINT(wedge[6][1], points[right].x, points[right].y);
-            GIF_SET_POINT(wedge[6][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+            GIF_SET_POINT(wedge[6][2], gifBreakRight, GIF_SCREEN_BOTTOM);
         }
     } else if (right == bottom) {
         GIF_SET_POINT(wedge[4][0], points[bottom].x, points[bottom].y);
         GIF_SET_POINT(wedge[4][1], points[top].x, points[top].y);
-        GIF_SET_POINT(wedge[4][2], GIF_SCREEN_RIGHT, 0.0f);
+        GIF_SET_POINT(wedge[4][2], gifBreakRight, 0.0f);
         GIF_SET_POINT(wedge[5][0], points[top].x, points[top].y);
         GIF_SET_POINT(wedge[5][1], points[left].x, points[left].y);
-        GIF_SET_POINT(wedge[5][2], 0.0f, 0.0f);
+        GIF_SET_POINT(wedge[5][2], gifBreakLeft, 0.0f);
         GIF_SET_POINT(wedge[6][0], points[left].x, points[left].y);
         GIF_SET_POINT(wedge[6][1], points[bottom].x, points[bottom].y);
-        GIF_SET_POINT(wedge[6][2], 0.0f, GIF_SCREEN_BOTTOM);
+        GIF_SET_POINT(wedge[6][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
     } else if (right == top) {
         GIF_SET_POINT(wedge[4][0], points[right].x, points[right].y);
         GIF_SET_POINT(wedge[4][1], points[left].x, points[left].y);
-        GIF_SET_POINT(wedge[4][2], 0.0f, 0.0f);
+        GIF_SET_POINT(wedge[4][2], gifBreakLeft, 0.0f);
         GIF_SET_POINT(wedge[5][0], points[bottom].x, points[bottom].y);
         GIF_SET_POINT(wedge[5][1], points[left].x, points[left].y);
-        GIF_SET_POINT(wedge[5][2], 0.0f, GIF_SCREEN_BOTTOM);
+        GIF_SET_POINT(wedge[5][2], gifBreakLeft, GIF_SCREEN_BOTTOM);
         GIF_SET_POINT(wedge[6][0], points[right].x, points[right].y);
         GIF_SET_POINT(wedge[6][1], points[bottom].x, points[bottom].y);
-        GIF_SET_POINT(wedge[6][2], GIF_SCREEN_RIGHT, GIF_SCREEN_BOTTOM);
+        GIF_SET_POINT(wedge[6][2], gifBreakRight, GIF_SCREEN_BOTTOM);
     }
 
     GIF_SET_POINT(wedge[7][0], points[0].x, points[0].y);
@@ -1166,10 +1298,11 @@ void x2_gifStateBuildBreakShards(GifBreakShard *shards, GifBreakPoint *points) {
         }
         shards[i].spin[2].f = 0.0f;
         shards[i].spin[3].f = 1.0f;
-        if (shards[i].center[0].f >= 256.0f) {
-            shards[i].speed.f = ((512.0f - shards[i].center[0].f) / 256.0f * 30.0f + 5.0f) * 0.01f;
+        /* PORT: across a wider picture, by the distance from the nearer side of the whole picture. */
+        if (shards[i].center[0].f - gifBreakLeft >= gifBreakHalf) {
+            shards[i].speed.f = ((2.0f * gifBreakHalf - (shards[i].center[0].f - gifBreakLeft)) / gifBreakHalf * 30.0f + 5.0f) * 0.01f;
         } else {
-            shards[i].speed.f = (shards[i].center[0].f / 256.0f * 30.0f + 5.0f) * 0.01f;
+            shards[i].speed.f = ((shards[i].center[0].f - gifBreakLeft) / gifBreakHalf * 30.0f + 5.0f) * 0.01f;
         }
         shards[i].fall.f = 0.0f;
     }
@@ -1328,7 +1461,7 @@ static void gif_state_emit_color_uv_triangles(const u32 *vertices, int count) {
 /* The corner of 351 x 153 pixels of the scratch page cleared to black, without tests. */
 static void gif_break_emit_clear_texture(unsigned int texturePage) {
     gif_draw_values(gif_page(texturePage), -1, 0, 0);
-    gif_draw_sprite(0, 0, 351, 153, 0, 0, 0, 0, 0xFFFFFFu, 0);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), 175) + ((351 - 175) << 4), 153 << 4, 0, 0, 0, 0, 0xFFFFFFu, 0);
 }
 
 /* The frame's page reduced into 175 x 153 pixels of the scratch page, bilinear, without blending, where the frame's
@@ -1337,7 +1470,8 @@ static void gif_break_emit_shrink_display(unsigned int texturePage, unsigned int
     gif_draw_values(gif_page(texturePage), gif_page(displayPage), 1, 1);
     gifDraw.alphaTest = ZR_ATEST_LEQUAL;
     gifDraw.alphaRef = 1;
-    gif_draw_sprite(0, 0, 175, 153, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0xFFFFFFu, 0x80808080u);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), 175), 153 << 4, 0, 0, gif_wide(x2_frame_current(), GIF_STATE_WIDTH),
+                         GIF_STATE_HEIGHT << 4, 0xFFFFFFu, 0x80808080u);
 }
 
 /* The state of one glow pass: the reduced frame added into the scratch page, (Cs - 0) * 0x10 + Cd, where the frame's
@@ -1351,7 +1485,10 @@ static void gif_break_emit_glow_state(void) {
 
 /* One glow sprite: the whole frame's page from (x0, y0) to (x1, y1) of the scratch page, in the glow state. */
 static void gif_break_emit_glow_sprite(int x0, int y0, int x1, int y1) {
-    gif_draw_sprite(x0, y0, x1, y1, 0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 0xFFFFFFu, 0x80808080u);
+    ZrFrame *frame = x2_frame_current();
+
+    gif_draw_wide_sprite(x0 << 4, y0 << 4, (x0 << 4) + gif_wide(frame, x1 - x0), y1 << 4, 0, 0,
+                         gif_wide(frame, GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 0xFFFFFFu, 0x80808080u);
 }
 
 /* The glow enlarged from the scratch page (texels 1, 1 to 174, 152) over the frame's page and added,
@@ -1360,7 +1497,8 @@ static void gif_break_emit_add_glow(unsigned int displayPage, unsigned int textu
     gif_draw_values(gif_page(displayPage), gif_page(texturePage), 1, 1);
     gifDraw.blend = ZR_BLEND_FIXED_ADD;
     gifDraw.fixedAlpha = 0x80;
-    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 1, 1, 174, 152, 0xFFFFFFu, 0x80808080u);
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 1 << 4, 1 << 4,
+                         gif_wide(x2_frame_current(), 175) - (1 << 4), 152 << 4, 0xFFFFFFu, 0x80808080u);
 }
 
 /* The other picture buffer (the frame before; texels 4, 0 to 508, 448) mixed over the frame's page half and half,
@@ -1369,8 +1507,9 @@ static void gif_break_emit_blend_draw_page(unsigned int displayPage, unsigned in
     gif_draw_values(gif_page(displayPage), gif_page(drawPage), 1, 1);
     gifDraw.blend = ZR_BLEND_FIXED;
     gifDraw.fixedAlpha = 0x40;
-    gif_draw_sprite(0, 0, GIF_STATE_WIDTH, GIF_STATE_HEIGHT, 4, 0, 508, GIF_STATE_HEIGHT, 0xFFFFFFu,
-                    0x00808080u | ((alpha & 0xFF) << 24));
+    gif_draw_wide_sprite(0, 0, gif_wide(x2_frame_current(), GIF_STATE_WIDTH), GIF_STATE_HEIGHT << 4, 4 << 4, 0,
+                         gif_wide(x2_frame_current(), GIF_STATE_WIDTH) - (4 << 4), GIF_STATE_HEIGHT << 4, 0xFFFFFFu,
+                         0x00808080u | ((alpha & 0xFF) << 24));
     x2_gsPageDone();
 }
 
@@ -1415,12 +1554,13 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
         cursor = gifStateVertexWords;
         vertexCount = 0;
         x2_gifBreakShardUpdate(&gifBreakShards[i], x2_gifStatus.ratio);
-        if (gifBreakShards[i].projected[0][0].f < 0.0f && gifBreakShards[i].projected[1][0].f < 0.0f &&
-            gifBreakShards[i].projected[2][0].f < 0.0f) {
+        if (gifBreakShards[i].projected[0][0].f < gifBreakLeft && gifBreakShards[i].projected[1][0].f < gifBreakLeft &&
+            gifBreakShards[i].projected[2][0].f < gifBreakLeft) {
             continue;
         }
-        if (gifBreakShards[i].projected[0][0].f >= 512.0f && gifBreakShards[i].projected[1][0].f >= 512.0f &&
-            gifBreakShards[i].projected[2][0].f >= 512.0f) {
+        if (gifBreakShards[i].projected[0][0].f >= gifBreakRight + 1.0f &&
+            gifBreakShards[i].projected[1][0].f >= gifBreakRight + 1.0f &&
+            gifBreakShards[i].projected[2][0].f >= gifBreakRight + 1.0f) {
             continue;
         }
         for (j = 0; j < GIF_BREAK_VERTICES; j++) {
@@ -1441,7 +1581,9 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
             cursor += GIF_COLOR_VERTEX_WORDS;
             vertexCount++;
         }
+        gifDrawCentred = 1;
         gif_state_emit_color_uv_triangles(gifStateVertexWords, vertexCount);
+        gifDrawCentred = 0;
     }
 
     gif_break_emit_clear_texture(x2_sRender.vram.texture_base);

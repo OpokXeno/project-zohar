@@ -13,6 +13,7 @@
 #include "zohar/zr_scene.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cfenv>
 #include <cmath>
@@ -26,7 +27,7 @@
 
 namespace {
 
-enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd, Glow };
+enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd, PageBegin, PageEnd, Glow, Copies };
 
 struct Cmd {
     CmdType type = CmdType::Draw;
@@ -63,8 +64,10 @@ struct Cmd {
     bool page = false;
     /* The anchor of a 2D draw (ZR_ANCHOR_), while the frame is kept. A scene draw has none: 255. */
     uint8_t anchor = 255;
-    /* Capture, PageBegin and Glow: the slot */
+    /* Capture, PageBegin, Glow and Copies: the slot */
     int slot = 0;
+    /* Copies: its parameters in the frame's copies */
+    uint32_t copies = 0;
     /* Capture: for the draws of this frame alone (zr_target_capture_for_frame) */
     bool frame_only = false;
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
@@ -149,6 +152,8 @@ struct ZrImage {
 struct ZrFrame {
     ZrContext *context = nullptr;
     std::vector<ZrGpuVertex> vertices;
+    /* The parameters of the frame's copies (zr_fx_add_copies), as glow_copies takes them. */
+    std::vector<std::array<float, 4 * (3 + ZR_FX_COPIES_MAX)>> copies;
     /* The ZrGpuSurface of the vertices, from the first to the last scene or world effect vertex:
      * what the scene draws write to the extra outputs, and where each scene vertex lies in the
      * world. Only the ranges of surface_ranges (first vertex and count), those of the scene draws,
@@ -888,7 +893,47 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
     return left_out;
 }
 
+/* One direction of a sprite whose state has area_scaled, on a target of another size than its
+ * drawing space. Its edges p0 and p1 (sixteenths) cover the original's pixels whose middles lie
+ * from p0 up to p1, so they are put on the borders of those pixels' areas, ceil(p / 16) units, the
+ * area of the original's pixel n running from n - 0.5 to n + 0.5 of its positions. The texture
+ * coordinates there are those of the original's line through c0 at p0 and c1 at p1, taken half a
+ * unit before the border. q gets the drawing space positions that the device puts on the borders
+ * (draw.wgsl: x * scale + 0.5 target pixels). */
+void area_edges(int32_t p0, int32_t p1, float c0, float c1, int target, int space, float q[2], float c[2]) {
+    auto ceil16 = [](int32_t v) { return v >= 0 ? (v + 15) / 16 : -((-v) / 16); };
+    const int32_t p[2] = {p0, p1};
+    const double half = 0.5 * space / target;
+    for (int k = 0; k < 2; k++) {
+        const double border = ceil16(p[k]);
+        q[k] = static_cast<float>(border - half);
+        c[k] = p0 == p1 ? (k ? c1 : c0)
+                        : static_cast<float>(c0 + (border - 0.5 - p0 / 16.0) * (static_cast<double>(c1) - c0) /
+                                                       ((p1 - p0) / 16.0));
+    }
+}
+
+/* The vertices first to first + count of a draw whose state has area_scaled, moved on a target of
+ * another size than its drawing space by half a unit less half a target pixel: the device puts a
+ * unit's point x on the target pixel border x * scale + 0.5 (draw.wgsl), and the original's point x
+ * is the middle of its pixel x, whose area starts half a unit before it. */
+void area_scale(ZrFrame *f, uint32_t first, uint32_t count) {
+    if (!f->state.area_scaled || count == 0)
+        return;
+    int tw, th, sw, sh;
+    pass_sizes(f, &tw, &th, &sw, &sh);
+    if (tw == sw && th == sh)
+        return;
+    const float dx = static_cast<float>(0.5 - 0.5 * sw / tw), dy = static_cast<float>(0.5 - 0.5 * sh / th);
+    ZrGpuVertex *v = f->vertices.data() + first;
+    for (uint32_t i = 0; i < count; i++) {
+        v[i].x += dx;
+        v[i].y += dy;
+    }
+}
+
 void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
+    area_scale(f, first, count);
     emit(f, topology, first, count, false, first, count);
 }
 
@@ -1069,6 +1114,9 @@ void plan_output_passes(const std::vector<Cmd> &commands, std::vector<uint8_t> &
         case CmdType::PageBegin:
             on_target = false;
             break;
+        case CmdType::Copies:
+            /* Only inside a page: the pass it ends is the page's. */
+            break;
         case CmdType::PageEnd:
             open = last = i + 1;
             on_target = true;
@@ -1152,6 +1200,7 @@ void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &
             break;
         case CmdType::PageBegin:
         case CmdType::Glow:
+        case CmdType::Copies:
             if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS)
                 later[cmd.slot] = kRead;
             break;
@@ -1593,6 +1642,31 @@ void ZrContext::execute(ZrFrame *frame) {
                 in.bloom = picture_options.glow_bloom;
                 in.dither = picture_options.dither != 0;
                 zr_picture::glow(gpu, picture_state, in);
+                pass_begin(nullptr, command + 1);
+                if (kept) {
+                    zr_views::Record &r = kept->records.emplace_back();
+                    r.op = zr_views::Op::Glow;
+                    r.texture = page;
+                    r.capture_slot = static_cast<int8_t>(cmd.slot);
+                    r.glow_base = in.base;
+                    r.glow_light = in.light;
+                    r.glow_bloom = in.bloom;
+                    r.glow_dither = in.dither;
+                }
+            }
+            break;
+        }
+        case CmdType::Copies: {
+            /* The copies of zr_fx_add_copies into the page open, in one pass. */
+            ZrGpuTexture *source = capture(cmd.slot);
+            if (!picture_state)
+                picture_state = zr_picture::create();
+            if (page_color && source && cmd.copies < frame->copies.size()) {
+                zr_picture::CopiesInputs in;
+                in.target = page_color;
+                in.source = source;
+                std::memcpy(in.params, frame->copies[cmd.copies].data(), sizeof(in.params));
+                zr_picture::copies(gpu, picture_state, in);
                 pass_begin(nullptr, command + 1);
             }
             break;
@@ -2665,6 +2739,24 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     const uint32_t first = add_vertices(f, quad, 6);
     int tw, th, sw, sh;
     pass_sizes(f, &tw, &th, &sw, &sh);
+    if ((tw != sw || th != sh) && f->state.area_scaled) {
+        /* The original's rasteriser covers the pixels whose middles lie within the edges: the
+         * rectangle covers those pixels' areas, and its texture coordinates follow the original's
+         * line through the corners. */
+        float x[2], y[2], s[2], t[2];
+        area_edges(a.x, d.x, a.s, d.s, tw, sw, x, s);
+        area_edges(a.y, d.y, a.t, d.t, th, sh, y, t);
+        ZrGpuVertex *v = f->vertices.data() + first;
+        const int xi[6] = {0, 1, 0, 0, 1, 1}, yi[6] = {0, 0, 1, 1, 0, 1};
+        for (int i = 0; i < 6; i++) {
+            v[i].x = x[xi[i]];
+            v[i].y = y[yi[i]];
+            v[i].u = s[xi[i]];
+            v[i].v = t[yi[i]];
+        }
+        emit(f, ZR_TOPOLOGY_TRIANGLES, first, 6, false, first, 6);
+        return;
+    }
     if (tw != sw || th != sh) {
         /* A target of another size than its drawing space: the rectangle's edges are put on the
          * pixel borders that the rasteriser would choose for them anyway, and the texture
@@ -2729,6 +2821,7 @@ void indexed_draw(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, cons
     if (high >= static_cast<uint32_t>(vertex_count))
         return;
     const uint32_t first_vertex = add_vertices(f, vertices + low, high - low + 1);
+    area_scale(f, first_vertex, high - low + 1);
     if (xy) {
         ZrGpuVertex *v = f->vertices.data() + first_vertex;
         for (uint32_t i = 0; i <= high - low; i++) {
@@ -3370,6 +3463,94 @@ void zr_fx_draw_capture(ZrFrame *f, int slot, const ZrState *state, const float 
     fx_sprite(f, 0, 0, width * 16, height * 16, uv[0], uv[1], uv[2], uv[3], 0, rgba);
     zr_2d_set_state(f, &saved);
     f->scene_state = scene_state;
+}
+
+namespace {
+
+/* Where the device puts a position of the drawing space on a target of size pixels (scale pixels a
+ * unit) in one direction, as draw.wgsl and the viewport place a vertex (y down when down), on the
+ * rasteriser's grid of 256 steps a pixel. */
+float device_position(float position, float scale, int size, bool down) {
+    const float p = position * scale + 0.5f;
+    const float half = static_cast<float>(size) * 0.5f;
+    const float ndc = down ? 1.0f - p / static_cast<float>(size) * 2.0f : p / static_cast<float>(size) * 2.0f - 1.0f;
+    const float at = down ? half - ndc * half : ndc * half + half;
+    return std::round(at * 256.0f) / 256.0f;
+}
+
+} // namespace
+
+bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners[2], const int16_t offsets[][2],
+                      int count) {
+    if (!f || !state || !corners || !offsets || count <= 0 || count > ZR_FX_COPIES_MAX || !f->page_open ||
+        f->aux_open || f->keep_command >= 0)
+        return false;
+    if (state->blend != ZR_BLEND_FIXED_ADD || !state->integer_color || state->texture.kind != ZR_TEXTURE_CAPTURE ||
+        state->texture.slot >= ZR_CAPTURE_SLOTS || state->texture.slot == f->page_slot ||
+        state->texture_function != ZR_TFX_MODULATE || !state->filter_linear || !state->clamp_u || !state->clamp_v ||
+        state->color_mask != ZR_WRITE_RGB || state->depth_test != ZR_DEPTH_ALWAYS || state->depth_write ||
+        state->alpha_test != ZR_ATEST_ALWAYS || state->mask_test != ZR_MASKTEST_NONE ||
+        state->mask_write != ZR_MASK_KEEP || state->fog || state->scissor_enable)
+        return false;
+    int tw, th, sw, sh;
+    pass_sizes(f, &tw, &th, &sw, &sh);
+    const bool spaced = tw != sw || th != sh;
+    if (spaced && !state->area_scaled)
+        return false;
+    zr_2d_set_state(f, state);
+    const int anchor = state_anchor(f);
+    const float scale_x = spaced ? static_cast<float>(static_cast<double>(tw) / sw) : 1.0f;
+    const float scale_y = spaced ? static_cast<float>(static_cast<double>(th) / sh) : 1.0f;
+    std::array<float, 4 * (3 + ZR_FX_COPIES_MAX)> p = {};
+    for (int i = 0; i < count; i++) {
+        /* The sprite's corners as zr_2d_sprite takes them. */
+        Zr2dVertex a = corners[0], d = corners[1];
+        a.x += offsets[i][0] * 16;
+        d.x += offsets[i][0] * 16;
+        a.y += offsets[i][1] * 16;
+        d.y += offsets[i][1] * 16;
+        if (places(f)) {
+            a.x = placed_x(f, anchor, a.x);
+            d.x = placed_x(f, anchor, d.x);
+        }
+        float x[2] = {static_cast<float>(a.x) / 16.0f, static_cast<float>(d.x) / 16.0f};
+        float y[2] = {static_cast<float>(a.y) / 16.0f, static_cast<float>(d.y) / 16.0f};
+        float s[2] = {a.s, d.s}, t[2] = {a.t, d.t};
+        if (spaced) {
+            area_edges(a.x, d.x, a.s, d.s, tw, sw, x, s);
+            area_edges(a.y, d.y, a.t, d.t, th, sh, y, t);
+        }
+        /* The copies differ in their place alone. */
+        if (i == 0) {
+            p[0] = s[0];
+            p[1] = s[1];
+            p[2] = t[0];
+            p[3] = t[1];
+        } else if (p[0] != s[0] || p[1] != s[1] || p[2] != t[0] || p[3] != t[1]) {
+            return false;
+        }
+        float *edges = &p[4 * (3 + i)];
+        edges[0] = device_position(x[0], scale_x, tw, false);
+        edges[1] = device_position(x[1], scale_x, tw, false);
+        edges[2] = device_position(y[0], scale_y, th, true);
+        edges[3] = device_position(y[1], scale_y, th, true);
+        if (edges[1] < edges[0] || edges[3] < edges[2])
+            return false;
+    }
+    p[4] = static_cast<float>(corners[1].rgba & 0xFF);
+    p[5] = static_cast<float>((corners[1].rgba >> 8) & 0xFF);
+    p[6] = static_cast<float>((corners[1].rgba >> 16) & 0xFF);
+    p[7] = state->fixed_alpha / 128.0f;
+    p[8] = static_cast<float>(count);
+    Cmd cmd;
+    cmd.type = CmdType::Copies;
+    cmd.slot = state->texture.slot;
+    cmd.copies = static_cast<uint32_t>(f->copies.size());
+    cmd.page = true;
+    cmd.layer = f->layer;
+    f->copies.push_back(p);
+    f->commands.push_back(cmd);
+    return true;
 }
 
 void zr_fx_draw_capture_rects(ZrFrame *f, int slot, const ZrState *state, const ZrFxRect *rects, int count) {

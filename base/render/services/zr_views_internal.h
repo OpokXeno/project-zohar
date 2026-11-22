@@ -19,7 +19,7 @@ enum Level {
     kFrame = 2  /* every draw of each frame, for a view */
 };
 
-enum class Op : uint8_t { Clear, Draw, Capture, AuxBegin, AuxEnd };
+enum class Op : uint8_t { Clear, Draw, Capture, AuxBegin, AuxEnd, Glow };
 
 /* One command of a kept frame, as the frame's execution gave it to the device. */
 struct Record {
@@ -47,6 +47,12 @@ struct Record {
      * the pick pass leave it out, as what lies in the auxiliary target. */
     bool page = false;
     uint8_t anchor = 255; /* ZR_ANCHOR_ of a 2D draw of the game target, 255 for none */
+    /* Glow (zr_frame_glow with video.glow): texture is the page of the glowing parts as the frame
+     * made it, glow_base the frame's base color output (null for none), with the options the frame
+     * drew it with. */
+    ZrGpuTexture *glow_base = nullptr;
+    float glow_light = 0, glow_bloom = 0;
+    bool glow_dither = false;
 };
 
 /* A frame as the views keep it. */

@@ -100,6 +100,17 @@ typedef struct ZrState {
      * each without its fraction. Chains of faint copies of a picture added up (a glow spread by
      * many shifted copies at a small factor) give the original's sums only with it. */
     uint8_t integer_color;
+    /* 1: the positions are those of the original's rasteriser, whose pixel n has its middle at
+     * unit n and its area from n - 0.5 to n + 0.5 (the screen effects that copy, shrink and
+     * enlarge pictures of the screen into each other place a rectangle half a pixel up and to the
+     * left of the area it covers). On a target of another size than its drawing space, each of
+     * the target's pixels samples the drawing space at the middle of its own area so measured,
+     * a sprite covers the areas of the original's pixels it covers there, and the texture
+     * coordinates follow the original's: a copy keeps its place through any number of copies,
+     * reductions and enlargements at any resolution. Without it, a target pixel samples the unit
+     * at its own scaled position, half a target pixel off the scaled area's middle, which such
+     * chains add up. Without effect on the original picture. */
+    uint8_t area_scaled;
     int16_t scissor[4]; /* x, y, width, height in pixels */
     ZrTextureRef texture;
 } ZrState;
@@ -467,6 +478,18 @@ void zr_target_aux_end(ZrFrame *f);
  * and the page ends with the frame. Not inside the auxiliary target. */
 void zr_target_page_begin(ZrFrame *f, int slot);
 void zr_target_page_end(ZrFrame *f);
+
+/* Shifted copies of a capture added into the page of an effect in one pass (the chains of the glow
+ * of Episode II): what count zr_2d_sprite calls of the state would draw, one after another, with
+ * the corners moved by offsets[i] whole units in x and y. The state adds the copies with its fixed
+ * alpha (ZR_BLEND_FIXED_ADD) in whole levels (integer_color), samples a capture slot linearly and
+ * clamped with ZR_TFX_MODULATE, writes red, green and blue alone and tests nothing; the corners
+ * give one color (that of the second). Returns false, drawing nothing, for another state, outside
+ * a page (zr_target_page_begin), while draws are kept (zr_frame_keep_begin) or for more than
+ * ZR_FX_COPIES_MAX copies: the caller draws the sprites. */
+enum { ZR_FX_COPIES_MAX = 8 };
+bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners[2], const int16_t offsets[][2],
+                      int count);
 
 /* Draws a capture slot over the whole current target. uv_rect is the part of the capture as
  * u0, v0, u1, v1 from 0 to 1, or null for all of it. state gives blend, tests and filtering,

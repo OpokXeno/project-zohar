@@ -2165,6 +2165,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             WGPURenderPassEncoder image = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
             wgpuRenderPassEncoderSetPipeline(image, cmd.resolve);
             wgpuRenderPassEncoderSetBindGroup(image, 0, cmd.group, 0, nullptr);
+            wgpuRenderPassEncoderSetScissorRect(image, static_cast<uint32_t>(cmd.sx), static_cast<uint32_t>(cmd.sy),
+                                                static_cast<uint32_t>(cmd.sw), static_cast<uint32_t>(cmd.sh));
             wgpuRenderPassEncoderDraw(image, 3, 1, 0, 0);
             wgpuRenderPassEncoderEnd(image);
             wgpuRenderPassEncoderRelease(image);
@@ -3969,8 +3971,25 @@ void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p) {
 
 bool zr_gpu_image_pass(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
                        const void *uniform, int bytes) {
+    return zr_gpu_image_pass_rect(d, p, target, inputs, uniform, bytes, nullptr);
+}
+
+bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *target, ZrGpuTexture *const *inputs,
+                            const void *uniform, int bytes, const int rect[4]) {
     if (!d || !p || !target || bytes < 0 || bytes > ZR_GPU_IMAGE_UNIFORM_BYTES)
         return false;
+    int area[4] = {0, 0, target->width, target->height};
+    if (rect) {
+        const int x0 = std::clamp(rect[0], 0, target->width), y0 = std::clamp(rect[1], 0, target->height);
+        const int x1 = std::clamp(rect[0] + std::max(rect[2], 0), x0, target->width);
+        const int y1 = std::clamp(rect[1] + std::max(rect[3], 0), y0, target->height);
+        if (x1 == x0 || y1 == y0)
+            return true;
+        area[0] = x0;
+        area[1] = y0;
+        area[2] = x1 - x0;
+        area[3] = y1 - y0;
+    }
     WGPUBindGroupEntry entries[2 + ZR_GPU_IMAGE_INPUTS];
     for (WGPUBindGroupEntry &e : entries)
         e = WGPU_BIND_GROUP_ENTRY_INIT;
@@ -4003,6 +4022,10 @@ bool zr_gpu_image_pass(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *targe
     cmd.type = CmdType::Image;
     cmd.color = target;
     cmd.clear.clear_color = p->replaces;
+    cmd.sx = area[0];
+    cmd.sy = area[1];
+    cmd.sw = area[2];
+    cmd.sh = area[3];
     cmd.resolve = p->pipeline;
     cmd.timing = p->timed;
     cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);

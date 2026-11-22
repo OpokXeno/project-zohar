@@ -518,6 +518,38 @@ fn glow_apply(in: ImageOut) -> @location(0) vec4f {
     return vec4f(max(rgb, vec3f(0.0)), 0.0);
 }
 
+// ---- program glow_copies
+// Shifted copies of a picture added up in one pass (zr_fx_add_copies): what the copies drawn one
+// after another as sprites give, each in whole levels as the draws compute them (draw.wgsl,
+// integer_color): the texel modulated by the vertex color and taken by the fixed alpha, each
+// product rounded down. The blend adds the sum to the target, which holds at white as after the
+// last of the copies. p[0]: the texture coordinates at the rectangles' left, right, top and bottom
+// edges; p[1]: the vertex color on the scale 0 to 255, and the fixed alpha / 128; p[2].x: the count
+// of copies; p[3] on: each copy's left, right, top and bottom edges in pixels of the target. A
+// pixel takes a copy whose rectangle holds its middle, the left and top edges included, at the
+// coordinates interpolated along the rectangle.
+@group(0) @binding(2) var copies_source: texture_2d<f32>;
+
+@fragment
+fn glow_copies(in: ImageOut) -> @location(0) vec4f {
+    let at = in.position.xy;
+    let count = u32(u.p[2].x);
+    let cv = u.p[1].xyz;
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < count; i++) {
+        let r = u.p[3u + i];
+        if (at.x < r.x || at.x >= r.y || at.y < r.z || at.y >= r.w) {
+            continue;
+        }
+        let uv = vec2f(u.p[0].x + (at.x - r.x) / (r.y - r.x) * (u.p[0].y - u.p[0].x),
+                       u.p[0].z + (at.y - r.z) / (r.w - r.z) * (u.p[0].w - u.p[0].z));
+        let ct = floor(textureSampleLevel(copies_source, linear_clamp, uv, 0.0).rgb * 255.0 + 0.5);
+        let rgb = floor(min(ct * cv / 128.0, vec3f(255.0)));
+        sum = sum + floor(min(rgb * u.p[1].w, vec3f(255.0)));
+    }
+    return vec4f(min(sum, vec3f(255.0)) / 255.0, 0.0);
+}
+
 // ---- program glow_light
 // The light of the glowing parts on the surfaces around them: the page's mean over two wide levels
 // brought up by a cubic B-spline, times the surface's color before light (the base color output),

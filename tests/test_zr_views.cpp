@@ -461,6 +461,46 @@ static void captures_and_pages() {
     view(ZR_VIEW_NORMAL);
 }
 
+/* The glow of the render services (video.glow, zr_frame_glow): the views show the frame with it, as
+ * the game target holds it, and leave it out with the effects. */
+static void glow_in_views() {
+    ZrPictureOptions options = {};
+    options.glow = 1;
+    options.glow_light = 0.0f;
+    options.glow_bloom = 1.0f;
+    options.picture_rate = 60;
+    zr_context_set_picture_options(ctx, &options);
+    zr_views_keep_frames(ctx, 1);
+    ZrFrame *f = zr_frame_begin(ctx);
+    zr_clear(f, 1, 1, rgba(0, 0, 0, 0));
+    ZrState state;
+    zr_state_default(&state);
+    zr_2d_set_state(f, &state);
+    sprite(f, 100, 100, 140, 140, 1000, rgba(40, 40, 255, 128));
+    zr_target_page_begin(f, 3);
+    zr_clear(f, 1, 0, rgba(0, 0, 0, 0));
+    sprite(f, 300, 200, 316, 216, 1000, rgba(255, 255, 255, 128));
+    zr_target_page_end(f);
+    const bool drawn = zr_frame_glow(f, 3);
+    zr_frame_submit(f);
+    ZTEST_CHECK(drawn);
+    std::vector<uint8_t> game(pixels.size());
+    ZTEST_CHECK_EQ(zr_target_read(ctx, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, game.data()), Z_OK);
+    /* The game target has the bloom around the glowing square, which the frame drew nowhere else. */
+    const uint8_t *halo = &game[static_cast<size_t>(208 * ZR_GAME_WIDTH + 322) * 4];
+    ZTEST_CHECK(halo[0] > 0 && halo[1] > 0 && halo[2] > 0);
+    /* A draw limit past the frame's draws: the view draws the whole frame again. */
+    view(ZR_VIEW_NORMAL, 0, 1000);
+    ZTEST_CHECK(pixels == game);
+    ZTEST_CHECK(near(120, 120, 40, 40, 255));
+    view(ZR_VIEW_NORMAL, ZR_VIEW_HIDE_EFFECTS);
+    ZTEST_CHECK(black(322, 208));
+    ZTEST_CHECK(near(120, 120, 40, 40, 255));
+    view(ZR_VIEW_NORMAL);
+    options.glow = 0;
+    zr_context_set_picture_options(ctx, &options);
+}
+
 static bool run_backend(const std::string &backend) {
     ZrContextDesc desc = {};
     desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
@@ -477,6 +517,7 @@ static bool run_backend(const std::string &backend) {
     actions();
     layers();
     captures_and_pages();
+    glow_in_views();
     zr_context_destroy(ctx);
     return true;
 }

@@ -99,6 +99,9 @@ struct State {
     bool glow_tried = false;
     ZrGpuImageProgram *glow_down = nullptr, *glow_spread = nullptr, *glow_apply = nullptr, *glow_light = nullptr;
     ZrGpuTexture *glow[kGlowTextures] = {};
+    /* The copies of zr_fx_add_copies: their program. */
+    bool copies_tried = false;
+    ZrGpuImageProgram *copies = nullptr;
 };
 
 State *create() {
@@ -130,7 +133,7 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     release_occlusion(gpu, s);
     release_glow(gpu, s);
     for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor,
-                                 s->occ_apply, s->glow_down, s->glow_spread, s->glow_apply, s->glow_light})
+                                 s->occ_apply, s->glow_down, s->glow_spread, s->glow_apply, s->glow_light, s->copies})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
 }
@@ -447,6 +450,32 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         ok = zr_gpu_image_pass(gpu, s->glow_light, in.target, inputs, p, sizeof(p)) && ok;
     }
     return ok;
+}
+
+
+bool copies(ZrGpuDevice *gpu, State *s, const CopiesInputs &in) {
+    if (!s->copies_tried) {
+        s->copies_tried = true;
+        s->copies = make_program(gpu, "glow_copies", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_ADD, {ZR_GPU_IMAGE_FLOAT},
+                                 ZR_GPU_TIMED_FLAT);
+    }
+    if (!s->copies || !in.target || !in.source)
+        return false;
+    /* The pixels the copies can reach: the union of their rectangles. */
+    const int count = std::clamp(static_cast<int>(in.params[8]), 0, static_cast<int>(ZR_FX_COPIES_MAX));
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    for (int i = 0; i < count; i++) {
+        const float *r = &in.params[4 * (3 + i)];
+        x0 = i ? std::min(x0, r[0]) : r[0];
+        x1 = i ? std::max(x1, r[1]) : r[1];
+        y0 = i ? std::min(y0, r[2]) : r[2];
+        y1 = i ? std::max(y1, r[3]) : r[3];
+    }
+    const int rect[4] = {static_cast<int>(std::floor(x0)), static_cast<int>(std::floor(y0)),
+                         static_cast<int>(std::ceil(x1)) - static_cast<int>(std::floor(x0)),
+                         static_cast<int>(std::ceil(y1)) - static_cast<int>(std::floor(y0))};
+    ZrGpuTexture *inputs[1] = {in.source};
+    return zr_gpu_image_pass_rect(gpu, s->copies, in.target, inputs, in.params, sizeof(in.params), rect);
 }
 
 } // namespace zr_picture
