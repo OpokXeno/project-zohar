@@ -67,6 +67,11 @@ int x2_battle_tools_stock(void);
  * with its growth, then the member's hit points and energy are restored. A member above level is not
  * lowered. Returns the level the member has, or -1 for an id that has no battle slot. */
 int x2_battle_tools_raise_member(int id, int level);
+/* The party, the level and the learning of the next battle's start, as the battle= keys party, level and learn give
+ * them: party is "A+B+C" (member ids, 0 for an empty place; null or empty keeps the party), level 0 keeps the levels,
+ * learn gives the party every skill, pair attack and item. For the tester's action; the values hold for the next
+ * battle only if set again. Returns 0 for a party that is not understood (nothing of it is applied). */
+int x2_battle_tools_set_start(const char *party, int level, int learn);
 /* True while a battle's scene runs. */
 int x2_battle_tools_in_battle(void);
 /* True from the battle's end until the field has the control again (the result screens). */

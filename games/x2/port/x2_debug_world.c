@@ -14,6 +14,7 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_studio.h"
 #include "main/ytachi_test.h"
+#include "ov01/unit_cmd.h"
 
 #include "x2_debug_content.h"
 #include "zohar/zdbg.h"
@@ -369,6 +370,50 @@ static int run_measure(void *user, const int *values, const char *const *texts, 
     return Z_OK;
 }
 
+/* Writes where an actor of the pool is in the game picture (the pixel of its feet and of its chest) to the log, for checks
+ * of the pick tool from the command line. Slot -1 is the player in a field and the first party unit in a battle. Reads
+ * only. */
+static int run_actor_pixel(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    int slot = values[0];
+    const XenoActor *a = 0;
+    float feet[3], chest[3], p[2], q[2];
+    (void)user;
+    (void)texts;
+
+    if (!x2_boot_in_game() || x2_XenoActorActiveTable == 0) {
+        snprintf(result, size, "%s", zstr_english("x2.world.need_game"));
+        return Z_ERROR_NOT_FOUND;
+    }
+    if (slot < 0) {
+        const BattleUnit *unit = x2_debug_world_unit(0);
+
+        a = unit != 0 ? unit->unit : player_actor();
+        for (slot = 0; a != 0 && slot < x2_XenoActorPoolCount; slot++) {
+            if (x2_XenoActorActiveTable[slot] == a)
+                break;
+        }
+        if (a == 0 || slot >= x2_XenoActorPoolCount)
+            slot = -1;
+    }
+    if (slot >= 0 && slot < x2_XenoActorPoolCount)
+        a = x2_XenoActorActiveTable[slot];
+    if (slot < 0 || slot >= x2_XenoActorPoolCount || a == 0) {
+        snprintf(result, size, "%s", zstr_english("x2.world.actor_pixel.none"));
+        return Z_ERROR_NOT_FOUND;
+    }
+    set3(feet, a->position.x, a->position.y, a->position.z);
+    set3(chest, a->position.x, a->position.y + 0.9f, a->position.z);
+    if (!zdbg_world_project(feet, p) || !zdbg_world_project(chest, q)) {
+        snprintf(result, size, zstr_english("x2.world.actor_pixel.hidden"), slot);
+        return Z_ERROR_RANGE;
+    }
+    zlog_write(zlog_channel("x2"), ZLOG_INFO,
+               "actor %d at %.3f %.3f %.3f: feet at pixel %.0f %.0f, chest at pixel %.0f %.0f", slot, (double)feet[0],
+               (double)feet[1], (double)feet[2], (double)p[0], (double)p[1], (double)q[0], (double)q[1]);
+    snprintf(result, size, zstr_english("x2.world.actor_pixel.done"), slot, (double)q[0], (double)q[1]);
+    return Z_OK;
+}
+
 static int run_label_range(void *user, const int *values, const char *const *texts, char *result, size_t size) {
     const char *args[1];
     char metres[16];
@@ -422,6 +467,19 @@ void x2_debug_world_register(void) {
     a.safe_point = ZDBG_AT_ANY_FRAME;
     a.run = run_measure;
     zdbg_add_action(&a);
+    {
+        static const ZdbgParam slot[] = {{"slot", ZDBG_PARAM_INT, -1, 255, -1, 0}};
+
+        memset(&a, 0, sizeof(a));
+        a.id = "x2.actor_pixel";
+        a.label_key = "Write where an actor is in the game picture to the log";
+        a.audience = ZDBG_FOR_DEVELOPER;
+        a.params = slot;
+        a.param_count = 1;
+        a.safe_point = ZDBG_AT_ANY_FRAME;
+        a.run = run_actor_pixel;
+        zdbg_add_action(&a);
+    }
     zdbg_world_set_panel_extra(panel_extra, 0);
     add_layer("x2.actors", "actors", emit_actors, describe_actor);
     add_layer("x2.objects", "objects", emit_objects, describe_object);

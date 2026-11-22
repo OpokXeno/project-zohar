@@ -133,6 +133,19 @@ static void draw_collision(void *user) {
             block = probe.block; /* the default floor group the probe starts with */
         at = player->position;
         height = x2_UnduCheck(&at, 0, &probe);
+        /* An actor that has no floor group of its own (the player before its first step): the group of the walk block that
+         * holds the triangle the probe hit. */
+        if (block == 0 && probe.record != 0) {
+            int key;
+
+            for (key = 0; key < 32 && block == 0; key++) {
+                const MapFixupEntry *group = x2_UnduDataGetHeader(0x100, key);
+
+                if (group != 0 && group->records != 0 && probe.record >= group->records &&
+                    probe.record < group->records + group->recordCount)
+                    block = group;
+            }
+        }
         snprintf(value, sizeof(value), "%.2f %.2f %.2f", (double)player->position.x, (double)player->position.y,
                  (double)player->position.z);
         row("x2.debug.collision.position", value);

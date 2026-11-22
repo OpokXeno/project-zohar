@@ -15,6 +15,7 @@
  * movie and the voice) need the game's data: the hidden runs check those (docs/x2/debug-tools.md). */
 #include "x2_boot.h"
 #include "x2_debug_actions.h"
+#include "x2_debug_data.h"
 #include "x2_debug_places.h"
 #include "x2_debug_tester.h"
 #include "x2_files.h"
@@ -344,7 +345,8 @@ static const char *const kLayerIds[] = {"x2.actors",      "x2.objects",     "x2.
                                         "x2.walk_mesh",   "x2.exits",       "x2.territories",   "x2.keep_off",
                                         "x2.camera_zones", "x2.camera_surfaces", "x2.footsteps", "x2.light_areas",
                                         "x2.triggers",    "x2.enemies",     "x2.ladders",       "x2.lights",
-                                        "x2.skeletons",   "x2.joint_numbers", "x2.battle_units", "x2.actor_ground"};
+                                        "x2.skeletons",   "x2.joint_numbers", "x2.battle_units", "x2.actor_ground",
+                                        "x2.battle_positions", "x2.light_packs"};
 
 static void test_world_layers(void) {
     size_t i;
@@ -360,8 +362,18 @@ static void test_world_layers(void) {
 
 /* Every layer has its title and its help in both languages. */
 static void check_world_texts(const char *english, const char *spanish) {
+    static const char *const extra[] = {"x2.world.battle_camera", "x2.world.camera_from", "x2.world.camera_to",
+                                        "x2.world.pick.battle_camera", "x2.world.pick.battle_position",
+                                        "x2.world.pick.light_pack", "x2.world.blocked", "x2.world.open",
+                                        "x2.world.actor_pixel.none", "x2.world.actor_pixel.hidden",
+                                        "x2.world.actor_pixel.done"};
     char pattern[128];
     size_t i;
+
+    for (i = 0; i < sizeof(extra) / sizeof(extra[0]); i++) {
+        snprintf(pattern, sizeof(pattern), "\n\"%s\" = ", extra[i]);
+        CHECK(strstr(english, pattern) != 0 && strstr(spanish, pattern) != 0);
+    }
 
     for (i = 0; i < sizeof(kLayerIds) / sizeof(kLayerIds[0]); i++) {
         snprintf(pattern, sizeof(pattern), "\n\"x2.world.%s.title\" = ", kLayerIds[i] + 3);
@@ -416,6 +428,38 @@ static void check_action_texts(const char *english, const char *spanish) {
     }
 }
 
+/* The names come from the game's tables: without them loaded every name call gives an empty text and none reads
+ * past a table. */
+static void test_names(void) {
+    char name[64] = "x";
+    int category;
+
+    CHECK(!x2_debug_data_ready());
+    CHECK(x2_debug_member_name(1, name, sizeof(name))[0] == 0);
+    for (category = 0; category <= 5; category++) {
+        strcpy(name, "x");
+        CHECK(x2_debug_item_name(category, 1, name, sizeof(name))[0] == 0);
+        CHECK((x2_debug_item_last(category) > 0) == (category >= 1 && category <= 4));
+    }
+    CHECK(x2_debug_skill_name(1, name, sizeof(name))[0] == 0);
+    CHECK(x2_debug_ether_name(1, name, sizeof(name))[0] == 0);
+    CHECK(x2_debug_pair_name(1, name, sizeof(name))[0] == 0);
+    CHECK(x2_debug_tree_name(0, name, sizeof(name))[0] == 0);
+    CHECK(x2_debug_entry_name(0, name, sizeof(name))[0] == 0);
+    CHECK(x2_debug_member_name(1, name, 0) == name);
+}
+
+/* The actor pixel action reads the pool: with no actors it says so and refuses a slot out of range. */
+static void test_actor_pixel(void) {
+    char result[256];
+
+    gate_reset();
+    CHECK(submit("x2.actor_pixel slot=256") != Z_OK);
+    zdbg_actions_cancel_pending();
+    CHECK(run_at(ZDBG_AT_ANY_FRAME, "x2.actor_pixel slot=-1", result, sizeof(result)) != Z_OK);
+    CHECK(result[0] != 0);
+}
+
 static void check_panel_texts(const char *english, const char *spanish) {
     static const char *const names[] = {"abilities", "look", "media"};
     char pattern[160];
@@ -450,12 +494,17 @@ int main(void) {
     test_display();
     test_places();
     test_world_layers();
+    test_names();
+    test_actor_pixel();
     check_action_texts(english, spanish);
     check_panel_texts(english, spanish);
     check_keys(SOURCE_DIR "/games/x2/port/x2_debug_actions.c", english, spanish);
     check_keys(SOURCE_DIR "/games/x2/port/x2_debug_tester.c", english, spanish);
     check_keys(SOURCE_DIR "/games/x2/port/x2_debug_places.c", english, spanish);
     check_keys(SOURCE_DIR "/games/x2/port/x2_debug_tester2.c", english, spanish);
+    check_keys(SOURCE_DIR "/games/x2/port/x2_debug_content.c", english, spanish);
+    check_keys(SOURCE_DIR "/games/x2/port/x2_detectors.c", english, spanish);
+    check_keys(SOURCE_DIR "/games/x2/port/x2_debug_panels.c", english, spanish);
     check_world_texts(english, spanish);
     free(english);
     free(spanish);

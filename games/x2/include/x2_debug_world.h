@@ -18,6 +18,12 @@ void x2_debug_world_label(const float at[3], uint32_t rgba, const char *format, 
 /* Declares the layers of the map, the camera zones, the triggers, the enemies, the ladders, the lights, the joints and the
  * battle's units. Called by x2_debug_world_register. */
 void x2_debug_world_map_register(void);
+/* Declares the layers of the battle's positions and cameras and of the studio's light packs (x2_debug_world_stage.c).
+ * Called by x2_debug_world_map_register. */
+void x2_debug_world_stage_register(void);
+struct BattleUnit;
+/* The unit in a slot of the battle's unit table (0 to 2 the party, 3 to 7 the enemies), or null. */
+const struct BattleUnit *x2_debug_world_unit(int slot);
 /* The place the player's character stands on, for the free camera's "go to the player". Returns 0
  * when there is none. */
 int x2_debug_world_reference_point(float out[3]);

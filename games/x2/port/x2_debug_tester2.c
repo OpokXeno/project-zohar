@@ -9,6 +9,7 @@
 
 #include "x2_debug_actions.h"
 #include "x2_debug_content.h"
+#include "x2_debug_data.h"
 #include "x2_script_flags.h"
 #define X2_TEXT_KEYS
 #include "x2_text.h"
@@ -179,13 +180,26 @@ static void draw_story_flags(void *user) {
 
 static char sBank[48] = "";
 static char sMusic[48] = "";
-static int sSlot = 3, sNote = 1;
+static int sSlot = 3, sNote = 1, sBankChoice, sMusicChoice;
 
 static void draw_sound_test(void *user) {
+    static ZdbgChoice banks[1024], songs[256];
+    const int bank_count = x2_debug_list(X2_DEBUG_LIST_BANKS, banks, 1024);
+    const int song_count = x2_debug_list(X2_DEBUG_LIST_SONGS, songs, 256);
     char line[160];
     (void)user;
 
     zdbg_text_wrapped("%s", text("x2.debug.sound_test.intro"));
+    for (int i = 0; i < bank_count; i++) {
+        if (strcmp(banks[i].name, sBank) == 0)
+            sBankChoice = i;
+    }
+    for (int i = 0; i < song_count; i++) {
+        if (strcmp(songs[i].name, sMusic) == 0)
+            sMusicChoice = i;
+    }
+    if (bank_count > 0 && zdbg_combo(text("x2.debug.sound_test.bank_list"), banks, bank_count, &sBankChoice))
+        snprintf(sBank, sizeof(sBank), "%s", banks[sBankChoice].name);
     zdbg_input_text(text("x2.debug.sound_test.bank"), sBank, sizeof(sBank));
     zdbg_tooltip(text("x2.debug.action.sound_effect.help"));
     zdbg_input_int(text("x2.debug.sound_test.slot"), &sSlot);
@@ -197,6 +211,8 @@ static void draw_sound_test(void *user) {
         request("%s", line);
     zdbg_tooltip(line);
     zdbg_separator();
+    if (song_count > 0 && zdbg_combo(text("x2.debug.sound_test.song_list"), songs, song_count, &sMusicChoice))
+        snprintf(sMusic, sizeof(sMusic), "%s", songs[sMusicChoice].name);
     zdbg_input_text(text("x2.debug.sound_test.music"), sMusic, sizeof(sMusic));
     zdbg_tooltip(text("x2.debug.action.sound_music.help"));
     snprintf(line, sizeof(line), "x2.sound_music name=\"%s\"", sMusic);
@@ -243,7 +259,7 @@ static void draw_text_check(void *user) {
     zdbg_table_column(text("x2.debug.text.unit_column"));
     zdbg_table_column(text("x2.debug.text.shown_column"));
     zdbg_table_headers();
-    for (id = 0; id < X2_TEXT_COUNT && rows < 400; id++) {
+    for (id = 0; id < X2_TEXT_COUNT && rows < 4000; id++) {
         const char *string = x2_text((X2TextId)id);
 
         written_out(string, shown, sizeof(shown));
@@ -259,6 +275,7 @@ static void draw_text_check(void *user) {
         rows++;
     }
     zdbg_end_table();
+    zdbg_text_colored(COLOR_DIM, "%d / %d", rows, X2_TEXT_COUNT);
 }
 
 /* ---- Registration ---- */

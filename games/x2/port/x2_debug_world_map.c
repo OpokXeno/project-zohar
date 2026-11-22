@@ -776,22 +776,64 @@ static void emit_lights(void *user) {
                     (double)a->light.ambient[0], (double)a->light.ambient[1], (double)a->light.ambient[2]);
 }
 
-/* ---- Joints ---- */
+/* ---- Joints ----
+ *
+ * The hierarchy's nodes are numbered as the motion solver and the joint drawer number the global matrices
+ * (pMotionGlobalMat): the two locators, the main joints (the first jointCount nodes, the locators among them), the two
+ * further joint tables, the face (skip) nodes, the dynamics nodes (hair and cloth, of variable size) and the static
+ * nodes (attach points). Each table's record names its parent node. */
 
-/* The joint t of the hierarchy: the first jointCount are the main joints, the two groups after them follow. */
-static const TiHrcJoint *joint_of(const TiHrcData *hrc, int t) {
-    if (t < hrc->jointCount)
-        return &hrc->joints[t];
-    t -= hrc->jointCount;
-    if (t < hrc->joint2Count)
-        return &((const TiHrcJoint *)((const char *)hrc + hrc->joint2Offset))[t];
-    t -= hrc->joint2Count;
-    if (t < hrc->joint3Count)
-        return &((const TiHrcJoint *)((const char *)hrc + hrc->joint3Offset))[t];
-    return 0;
+#define NODE_MAX 512
+enum { NODE_LOCATOR, NODE_JOINT, NODE_SKIP, NODE_DYNAMICS, NODE_STATIC };
+
+/* Writes the parent node and the kind of every node of the hierarchy and returns the node count (0 for a hierarchy
+ * that does not fit). */
+static int node_table(const TiHrcData *hrc, int *parents, unsigned char *kinds) {
+    const TiHrcJoint *joint2 = (const TiHrcJoint *)((const char *)hrc + hrc->joint2Offset);
+    const TiHrcJoint *joint3 = (const TiHrcJoint *)((const char *)hrc + hrc->joint3Offset);
+    const TiHrcSkip *skips = (const TiHrcSkip *)((const char *)hrc + hrc->skipOffset);
+    const TiHrcDynamics *dynamics = (const TiHrcDynamics *)((const char *)hrc + hrc->dynamicsOffset);
+    const TiHrcStatic *statics = (const TiHrcStatic *)((const char *)hrc + hrc->staticOffset);
+    int n = 0, i;
+    const int total = hrc->jointCount + hrc->joint2Count + hrc->joint3Count + hrc->skipCount + hrc->dynamicsCount +
+                      hrc->staticCount;
+
+    if (hrc->jointCount < 2 || total > NODE_MAX || total > (int)hrc->transformCount)
+        return 0;
+    for (i = 0; i < 2; i++, n++) {
+        parents[n] = hrc->locators[i].parent;
+        kinds[n] = NODE_LOCATOR;
+    }
+    for (i = 0; i < hrc->jointCount - 2; i++, n++) {
+        parents[n] = hrc->joints[i].parent;
+        kinds[n] = NODE_JOINT;
+    }
+    for (i = 0; i < hrc->joint2Count; i++, n++) {
+        parents[n] = joint2[i].parent;
+        kinds[n] = NODE_JOINT;
+    }
+    for (i = 0; i < hrc->joint3Count; i++, n++) {
+        parents[n] = joint3[i].parent;
+        kinds[n] = NODE_JOINT;
+    }
+    for (i = 0; i < hrc->skipCount; i++, n++) {
+        parents[n] = skips[i].parent;
+        kinds[n] = NODE_SKIP;
+    }
+    for (i = 0; i < hrc->dynamicsCount; i++, n++) {
+        parents[n] = dynamics->parent;
+        kinds[n] = NODE_DYNAMICS;
+        dynamics = (const TiHrcDynamics *)((const char *)(dynamics + 1) +
+                                           ((dynamics->sphereCount + dynamics->matrixCount + dynamics->capsuleCount) << 4));
+    }
+    for (i = 0; i < hrc->staticCount; i++, n++) {
+        parents[n] = statics[i].transform.parent;
+        kinds[n] = NODE_STATIC;
+    }
+    return n;
 }
 
-/* The world point of joint t: the global matrix's translation through the actor's own matrix. */
+/* The world point of node t: the global matrix's translation through the actor's own matrix. */
 static int joint_point(const XenoActor *a, int t, float out[3]) {
     const XenoMatrix *global = a->pMotionGlobalMat;
     const float *m = a->localMatrix.m[0];
@@ -810,18 +852,6 @@ static int joint_point(const XenoActor *a, int t, float out[3]) {
     return isfinite(out[0]) && isfinite(out[1]) && isfinite(out[2]);
 }
 
-static int joint_count(const XenoActor *a) {
-    const TiHrcData *hrc = a->pack.hrcData;
-    int count;
-
-    if (hrc == 0 || a->pMotionGlobalMat == 0)
-        return 0;
-    count = hrc->jointCount + hrc->joint2Count + hrc->joint3Count;
-    if (count > (int)hrc->transformCount)
-        count = (int)hrc->transformCount;
-    return count > 0 && count <= 256 ? count : 0;
-}
-
 static void emit_joints(int numbers) {
     int i;
 
@@ -829,25 +859,30 @@ static void emit_joints(int numbers) {
         return;
     for (i = 0; i < x2_XenoActorPoolCount; i++) {
         const XenoActor *a = x2_XenoActorActiveTable[i];
-        int count, t;
+        int parents[NODE_MAX], count, t;
+        unsigned char kinds[NODE_MAX];
         uint32_t colour = palette(i, 255);
 
-        if (a == 0 || a->parent != 0 || (a->drawFlags & 0x4) || (count = joint_count(a)) == 0)
+        if (a == 0 || a->parent != 0 || (a->drawFlags & 0x4) || a->pMotionGlobalMat == 0 || a->pack.hrcData == 0)
             continue;
+        count = node_table(a->pack.hrcData, parents, kinds);
         zdbg_world_pick_tag((uint64_t)i + 1);
         for (t = 0; t < count; t++) {
-            const TiHrcJoint *j = joint_of(a->pack.hrcData, t);
             float p[3], q[3];
+            /* The hair and cloth nodes are lighter, the attach points of the weapons and accessories yellow. */
+            uint32_t node_colour = kinds[t] == NODE_DYNAMICS ? RGBA(255, 255, 255, 255)
+                                   : kinds[t] == NODE_STATIC ? RGBA(255, 220, 120, 255)
+                                                             : colour;
 
-            if (j == 0 || !joint_point(a, t, p))
+            if (!joint_point(a, t, p))
                 continue;
             if (numbers) {
-                x2_debug_world_label(p, colour, "%d", t);
+                x2_debug_world_label(p, node_colour, "%d", t);
                 continue;
             }
-            zdbg_world_sphere(p, 0.03f, colour);
-            if (j->parent >= 0 && j->parent < count && joint_point(a, j->parent, q))
-                zdbg_world_line(q, p, palette(i, 200));
+            zdbg_world_sphere(p, 0.03f, node_colour);
+            if (parents[t] >= 0 && parents[t] < count && parents[t] != t && joint_point(a, parents[t], q))
+                zdbg_world_line(q, p, kinds[t] == NODE_JOINT || kinds[t] == NODE_LOCATOR ? palette(i, 200) : node_colour);
         }
     }
 }
@@ -876,7 +911,7 @@ static const char *need_battle(void *user) {
     if (!x2_boot_in_game())
         return "x2.world.need_game";
     for (i = 0; i < 8; i++) {
-        if (x2_unitPtrGet(i) != 0)
+        if (x2_debug_world_unit(i) != 0)
             return 0;
     }
     return "x2.world.need_battle";
@@ -887,7 +922,7 @@ static void emit_battle_units(void *user) {
     (void)user;
 
     for (i = 0; i < 8; i++) {
-        const BattleUnit *u = x2_unitPtrGet(i);
+        const BattleUnit *u = x2_debug_world_unit(i);
         const XenoActor *a;
         float at[3], label[3];
         uint32_t colour = i < 3 ? RGBA(90, 220, 255, 255) : RGBA(255, 120, 90, 255);
@@ -912,7 +947,7 @@ static void describe_battle_unit(void *user, uint64_t tag, char *out, size_t siz
     (void)user;
 
     out[0] = 0;
-    if (i < 0 || i >= 8 || (u = x2_unitPtrGet(i)) == 0)
+    if (i < 0 || i >= 8 || (u = x2_debug_world_unit(i)) == 0)
         return;
     snprintf(out, size, zstr_get("x2.world.pick.battle_unit"), i, zstr_get(i < 3 ? "x2.world.party" : "x2.world.enemy"),
              u->stats != 0 ? u->stats->hp : 0, u->stats != 0 ? u->stats->maxHp : 0);
@@ -937,4 +972,5 @@ void x2_debug_world_map_register(void) {
     x2_debug_world_add_layer("x2.skeletons", "skeletons", emit_skeletons, describe_actor_tag, need_game);
     x2_debug_world_add_layer("x2.joint_numbers", "joint_numbers", emit_joint_numbers, describe_actor_tag, need_game);
     x2_debug_world_add_layer("x2.battle_units", "battle_units", emit_battle_units, describe_battle_unit, need_battle);
+    x2_debug_world_stage_register();
 }

@@ -240,6 +240,17 @@ int x2_battle_tools_raise_member(int id, int level) {
     return slot->expLevel;
 }
 
+int x2_battle_tools_set_start(const char *party, int level, int learn) {
+    int ok = 1;
+
+    args.level = level < 0 ? 0 : level > LEVEL_MAX ? LEVEL_MAX : level;
+    args.learn = learn != 0;
+    args.party_set = 0;
+    if (party != 0 && party[0] != 0)
+        ok = read_party(party);
+    return ok;
+}
+
 void x2_battle_tools_begin(void) {
     PartyStatusBlock *status = x2_ptGetStatusBlock();
     int i;

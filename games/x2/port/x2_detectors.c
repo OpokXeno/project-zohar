@@ -24,6 +24,7 @@
 #include "zohar/zdbg_problems.h"
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
+#include "zohar/zstr.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -897,9 +898,72 @@ static void add_watch(const char *id, const char *label_key, ZdbgUnit unit, doub
     zdbg_add_watch(&w);
 }
 
+/* ---- The limits panel: the counterpart of Episode I's resource table ---- */
+
+static void limit_row(const char *label, double used, double limit, ZdbgUnit unit) {
+    ZdbgState state = ZDBG_STATE_GOOD;
+
+    if (limit > 0.0 && used >= limit)
+        state = ZDBG_STATE_ERROR;
+    else if (limit > 0.0 && used >= limit * LIMIT_CLOSE)
+        state = ZDBG_STATE_WARNING;
+    zdbg_meter(label, used, limit, unit, state);
+}
+
+static void draw_limits(void *user) {
+    char name[64];
+    int heap, size, blocks, used, total, limit;
+    (void)user;
+
+    zdbg_text_wrapped("%s", zstr_get("x2.debug.limits.intro"));
+    zdbg_text("%s", zstr_get("x2.debug.limits.heaps"));
+    for (heap = 0; heap < HEAP_COUNT; heap++) {
+        used = x2_RgHeapUsage((unsigned)heap, &size, &blocks);
+        if (used < 0)
+            continue;
+        snprintf(name, sizeof(name), "%s %d (%d %s)", zstr_get("x2.debug.limits.heap"), heap, blocks,
+                 zstr_get("x2.debug.limits.blocks"));
+        limit_row(name, used, size, ZDBG_UNIT_BYTES);
+    }
+    if (x2_nmlModelQueueUsage != 0) {
+        for (heap = 0; heap < 2; heap++) {
+            used = x2_nmlModelQueueUsage(heap, &limit);
+            if (used < 0)
+                continue;
+            snprintf(name, sizeof(name), "%s %d", zstr_get("x2.debug.limits.queue"), heap);
+            limit_row(name, used, limit, ZDBG_UNIT_COUNT);
+        }
+    }
+    zdbg_separator();
+    zdbg_text("%s", zstr_get("x2.debug.limits.tables"));
+    limit_row(zstr_get("x2.debug.limits.stack"), stack_deepest(), SB_STACK_WORDS, ZDBG_UNIT_COUNT);
+    if (!x2_boot_in_game())
+        return;
+    limit_row(zstr_get("x2.debug.limits.actors"), actors_in_use(), x2_XenoActorPoolCount, ZDBG_UNIT_COUNT);
+    limit_row(zstr_get("x2.debug.limits.records"), records_in_use(), RECORD_COUNT, ZDBG_UNIT_COUNT);
+    limit_row(zstr_get("x2.debug.limits.effects"), effects_in_use(), x2_sefEffectRecordCount, ZDBG_UNIT_COUNT);
+    limit_row(zstr_get("x2.debug.limits.threads"), threads_in_use(), SB_THREAD_COUNT, ZDBG_UNIT_COUNT);
+    used = voices_sounding(&total);
+    limit_row(zstr_get("x2.debug.limits.voices"), used, total, ZDBG_UNIT_COUNT);
+}
+
+static void add_limits_panel(void) {
+    ZdbgPanelDesc desc;
+
+    memset(&desc, 0, sizeof(desc));
+    desc.id = "x2.limits";
+    desc.title_key = "x2.debug.panel.limits";
+    desc.group = ZDBG_GROUP_STATE;
+    desc.audience = ZDBG_FOR_DEVELOPER;
+    desc.help_key = "x2.debug.panel.limits.help";
+    desc.draw = draw_limits;
+    zdbg_add_panel(&desc);
+}
+
 void x2_detectors_register(void) {
     int i;
 
+    add_limits_panel();
     for (i = 0; i < DETECTOR_COUNT; i++)
         add_detector(&kDetectors[i]);
     add_switch_action();

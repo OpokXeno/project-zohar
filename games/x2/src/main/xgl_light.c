@@ -1099,6 +1099,43 @@ void x2_xglLightPackDebugAxis(XglLightKey *key) {
     x2_xglVectorSubXYZ_001AF3F0(&point0.vector, &zero, &point0.vector);
 }
 
+/* PORT, for the debug tools. */
+int x2_xglLightPackDebugCount(int slot) {
+    if (slot < 0 || slot >= 16 || xglLightPackTable[slot].pack == 0)
+        return -1;
+    return xglLightPackTable[slot].pack->entryCount;
+}
+
+/* PORT, for the debug tools. */
+int x2_xglLightPackDebugGet(int slot, int index, XglLightPackView *out) {
+    const XglLightPack *pack;
+    const XglLightKey *key;
+    const XglLightEntry *entry;
+
+    if (x2_xglLightPackDebugCount(slot) < 0 || index < 0 || index >= xglLightPackTable[slot].pack->entryCount)
+        return 0;
+    pack = xglLightPackTable[slot].pack;
+    key = (const XglLightKey *)((const u8 *)pack + pack->keyOffset) + index;
+    entry = (const XglLightEntry *)((const u8 *)pack + pack->entryOffsets[index]);
+    out->pack = pack->name;
+    out->type = entry->type;
+    out->position[0] = key->position.x;
+    out->position[1] = key->position.y;
+    out->position[2] = key->position.z;
+    out->rotation[0] = key->rotation.x;
+    out->rotation[1] = key->rotation.y;
+    out->rotation[2] = key->rotation.z;
+    out->extent[0] = key->extent.x;
+    out->extent[1] = key->extent.y;
+    out->extent[2] = key->extent.z;
+    out->color[0] = key->color.x;
+    out->color[1] = key->color.y;
+    out->color[2] = key->color.z;
+    out->coneAngle = key->coneAngle;
+    out->intensity = key->intensity;
+    return 1;
+}
+
 void x2_xglLightPackDebugDrawAll(void) {
     int i;
     XglLightKey *key;

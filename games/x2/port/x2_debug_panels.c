@@ -11,8 +11,11 @@
 #include "x2_debug_panels.h"
 #include "x2_debug_world.h"
 
+#include "x2_battle_tools.h"
 #include "x2_debug_actions.h"
+#include "x2_files.h"
 #include "x2_debug_content.h"
+#include "x2_debug_data.h"
 #include "x2_debug_tools.h"
 #include "x2_freecam.h"
 #include "main/game_data.h"
@@ -29,6 +32,7 @@
 #include "ov01/unit_cmd.h"
 
 #include "zohar/zdbg_content.h"
+#include "zohar/zrt.h"
 #include "zohar/zstr.h"
 
 #include <stdarg.h>
@@ -46,6 +50,8 @@ SbThread *x2_sbThreadTableGet(void);
 #define CHANGE_LOG_SIZE 64
 /* The records of uwamonoRecords. */
 #define RECORD_COUNT 256
+
+static double watch_threads(void *user);
 
 static const char *text(const char *key) {
     return zstr_get(key);
@@ -73,6 +79,8 @@ static void draw_where(void *user) {
     }
     if (!zdbg_begin_table("where", 2, 0))
         return;
+    row("x2.debug.where.mode", text(x2_battle_tools_in_battle() ? "x2.debug.mode.battle" : "x2.debug.mode.field"),
+        ZDBG_STATE_PLAIN, "x2.debug.where.mode.help");
     snprintf(value, sizeof(value), "%d", x2_gameWork.mapId);
     row("x2.debug.where.place", value, ZDBG_STATE_PLAIN, "x2.debug.where.place.help");
     snprintf(value, sizeof(value), "%d", x2_gameWork.nextMap);
@@ -100,6 +108,15 @@ static void draw_where(void *user) {
     snprintf(value, sizeof(value), "%d G", x2_msgBalanceGet());
     row("x2.debug.where.money", value, ZDBG_STATE_PLAIN, "x2.debug.where.money.help");
     zdbg_end_table();
+    /* What a report or a bug search asks for beside the sentence: the disc, the frame and the requests that wait. */
+    if (zdbg_collapsing_header(text("x2.debug.where.details"), false)) {
+        const int discs = x2_files_discs();
+
+        zdbg_text("%s: %d", text("x2.debug.where.disc"), discs);
+        zdbg_text("%s: %llu", text("x2.debug.where.frame"), (unsigned long long)zrt_clock_frame_count());
+        zdbg_text("%s: %d", text("x2.debug.where.pending"), (int)zdbg_actions_pending_count());
+        zdbg_text("%s: %d / %d", text("x2.debug.where.threads"), (int)watch_threads(0), SB_THREAD_COUNT);
+    }
 }
 
 /* ---- The actions as buttons (tester) ---- */
@@ -175,10 +192,11 @@ static void draw_party(void *user) {
         zdbg_text_state(ZDBG_STATE_INACTIVE, "%s", text("x2.debug.where.outside"));
         return;
     }
-    if (!zdbg_begin_table("party", 7, 0))
+    if (!zdbg_begin_table("party", 8, 0))
         return;
     zdbg_table_column(text("x2.debug.party.slot"));
     zdbg_table_column(text("x2.debug.party.member"));
+    zdbg_table_column(text("x2.debug.party.name"));
     zdbg_table_column(text("x2.debug.party.level"));
     zdbg_table_column("HP");
     zdbg_table_column("max HP");
@@ -197,6 +215,12 @@ static void draw_party(void *user) {
         zdbg_text("%d%s", slot, slot >= PARTY_FRONT_SLOTS ? " (back)" : "");
         zdbg_table_next_column();
         zdbg_text("%d", member->id);
+        zdbg_table_next_column();
+        {
+            char name[48];
+
+            zdbg_text("%s", x2_debug_member_name(member->id, name, sizeof(name)));
+        }
         if (block == 0)
             continue;
         zdbg_table_next_column();
@@ -228,7 +252,7 @@ static signed char sSeenEvents[EVENT_FLAG_COUNT];
 static int sSeenValid;
 static FlagChange sChanges[CHANGE_LOG_SIZE];
 static int sChangeCount;
-static int sFlagPage;
+static int sFlagPage, sFlagSearch, sFlagFirst, sFlagWidth = 1;
 
 static void log_change(unsigned long long frame, int kind, int index, int before, int after) {
     FlagChange *c = &sChanges[sChangeCount % CHANGE_LOG_SIZE];
@@ -279,6 +303,18 @@ static void draw_flags(void *user) {
         return;
     }
     zdbg_text("Script flags: bit offsets as the script natives setFlag and getFlag take them.");
+    /* A flag by its number: whether it is set and the button that shows its page. */
+    zdbg_input_int(text("x2.debug.flags.number"), &sFlagSearch);
+    if (sFlagSearch < 0)
+        sFlagSearch = 0;
+    if (sFlagSearch >= FLAG_AREA_BITS)
+        sFlagSearch = FLAG_AREA_BITS - 1;
+    zdbg_same_line();
+    if (zdbg_button(text("x2.debug.flags.show_page")))
+        sFlagPage = sFlagSearch / FLAGS_PER_PAGE;
+    zdbg_text("%d: %s", sFlagSearch,
+              text((x2_SaveData.scriptFlags[sFlagSearch >> 3] >> (sFlagSearch & 7)) & 1 ? "x2.debug.flags.is_set"
+                                                                                     : "x2.debug.flags.is_clear"));
     zdbg_input_int("page (256 bits)", &sFlagPage);
     if (sFlagPage < 0)
         sFlagPage = 0;
@@ -296,6 +332,17 @@ static void draw_flags(void *user) {
     }
     if (shown == 0)
         zdbg_text_state(ZDBG_STATE_INACTIVE, "none");
+    zdbg_separator();
+    /* A group of flags read as one number, as the scripts read a field with getFlag and a count. */
+    zdbg_input_int(text("x2.debug.flags.first"), &sFlagFirst);
+    zdbg_input_int(text("x2.debug.flags.in_number"), &sFlagWidth);
+    sFlagWidth = sFlagWidth < 1 ? 1 : sFlagWidth > 31 ? 31 : sFlagWidth;
+    sFlagFirst = sFlagFirst < 0 ? 0 : sFlagFirst > FLAG_AREA_BITS - sFlagWidth ? FLAG_AREA_BITS - sFlagWidth : sFlagFirst;
+    {
+        const int number = x2_xglFlagsGet(sFlagFirst, sFlagWidth);
+
+        zdbg_text("%s: %d (0x%x)", text("x2.debug.flags.their_number"), number, (unsigned int)number);
+    }
     zdbg_separator();
     if (zdbg_collapsing_header("Event flags (gameWork.eventFlags) that are not 0", false)) {
         shown = 0;

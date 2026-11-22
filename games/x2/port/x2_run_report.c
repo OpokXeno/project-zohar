@@ -3,12 +3,14 @@
 #include "zohar/zrt.h"
 
 #include "x2_battle_report.h"
+#include "x2_battle_tools.h"
 #include "x2_boot.h"
 #include "x2_frame.h"
 #include "x2_script_debug.h"
 #include "main/game_data.h"
 #include "main/get_ladder.h"
 #include "main/gr_screen.h"
+#include "ov01/sb_vm.h"
 #include "main/xgl_render.h"
 
 #include "zohar/zreport.h"
@@ -35,6 +37,11 @@ static int visitCount;
 static int sceneEntered;
 /* The script machine's threads in use at the last frame and the most at once. */
 static int lastThreads, maxThreads;
+/* The threads that were not waiting at the last frame, the most at once, and the frames with one. */
+static int lastRunnable, maxRunnable;
+static unsigned long framesRunnable;
+/* The frames in game by what the game ran: a battle or the field. */
+static unsigned long framesBattle;
 static unsigned long sceneEntryFrame;
 /* The last frame the map showed a sign of work: a cut scene, a fade, a map change. */
 static unsigned long lastBusyFrame;
@@ -141,13 +148,20 @@ void x2_run_report_frame(void) {
     framesInGame++;
     {
         const struct SbThread *thread;
-        int threads = 0;
+        int threads = 0, runnable = 0;
 
-        for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread))
+        for (thread = x2_script_thread_next(0); thread != 0; thread = x2_script_thread_next(thread)) {
             threads++;
+            runnable += ((unsigned int)thread->status & SB_THREAD_SUSPENDED) == 0;
+        }
         lastThreads = threads;
         if (threads > maxThreads)
             maxThreads = threads;
+        lastRunnable = runnable;
+        if (runnable > maxRunnable)
+            maxRunnable = runnable;
+        framesRunnable += runnable > 0;
+        framesBattle += x2_battle_tools_in_battle() != 0;
     }
     /* The next map is -1 from the load of a map until a request for another one. Before that
      * the session is still starting (the synopsis, the load of the first place). */
@@ -196,9 +210,22 @@ static void write_section(ZreportWriter *w, void *user) {
         zreport_end_object(w);
     }
     zreport_end_array(w);
+    zreport_begin_array(w, "frames_by_mode", 0);
+    zreport_begin_object(w, 0, 0);
+    zreport_string(w, "mode", "field");
+    zreport_uint(w, "frames", framesInGame - framesBattle);
+    zreport_end_object(w);
+    zreport_begin_object(w, 0, 0);
+    zreport_string(w, "mode", "battle");
+    zreport_uint(w, "frames", framesBattle);
+    zreport_end_object(w);
+    zreport_end_array(w);
     zreport_begin_object(w, "threads", 0);
     zreport_int(w, "last", lastThreads);
+    zreport_int(w, "last_runnable", lastRunnable);
     zreport_int(w, "max", maxThreads);
+    zreport_int(w, "max_runnable", maxRunnable);
+    zreport_uint(w, "frames_runnable", framesRunnable);
     zreport_end_object(w);
     zreport_begin_object(w, "natives", 0);
     zreport_uint(w, "calls", (unsigned int)x2_script_native_calls());

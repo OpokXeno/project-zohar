@@ -40,4 +40,23 @@ void x2_xglLightPackEvaluateAll(float time);
 void x2_xglLightPackBuildByName(XglLightSet *light, const char *packName, Vector4 *receiver);
 void x2_xglLightPackDebugDrawAll(void);
 
+/* PORT, for the debug tools: one light of a registered light pack with the values of its key as the pack's
+ * curves last wrote them. The type is the entry's type word (1 ambient, 2 axis, 3 point, 4 and 5 box, 6 spot,
+ * 8 and 10 directional, 11 marker, 24 cone, and the variants the debug drawer lists); the extent is the radii
+ * of a point, the slopes of a spot or the half sizes of a box by type. */
+typedef struct XglLightPackView {
+    const char *pack;
+    int type;
+    float position[3];
+    float rotation[3];
+    float extent[3];
+    float color[3];
+    float coneAngle;
+    float intensity;
+} XglLightPackView;
+/* The number of lights of the pack in the table slot (0 to 15), or -1 for a slot without a pack. */
+int x2_xglLightPackDebugCount(int slot);
+/* Writes the light at index of the pack in slot; returns 0 when there is none. */
+int x2_xglLightPackDebugGet(int slot, int index, XglLightPackView *out);
+
 #endif /* INCLUDE_MAIN_XGL_LIGHT_H */

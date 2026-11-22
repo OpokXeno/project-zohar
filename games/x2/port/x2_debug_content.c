@@ -2,8 +2,10 @@
  * sentences of where and what state the play is in (x2_debug_content.h). */
 #include "x2_debug_content.h"
 
+#include "x2_battle_tools.h"
 #include "x2_boot.h"
 #include "x2_debug_actions.h"
+#include "x2_debug_data.h"
 #include "x2_debug_panels.h"
 #include "x2_debug_places.h"
 #include "x2_debug_tester2.h"
@@ -78,10 +80,14 @@ void x2_debug_party_text(char *out, size_t size, int english) {
     out[0] = 0;
     for (slot = 0; slot < PARTY_FRONT_SLOTS; slot++) {
         const PartyMember *member = x2_ptState.slots[slot];
+        char name[48];
 
         if (member == 0)
             continue;
-        used += (size_t)snprintf(out + used, used < size ? size - used : 0, "%s%d", used ? ", " : "", member->id);
+        /* The member's id and, when the game's name table is loaded, its name. */
+        x2_debug_member_name(member->id, name, sizeof(name));
+        used += (size_t)snprintf(out + used, used < size ? size - used : 0, "%s%d%s%s", used ? ", " : "", member->id,
+                                 name[0] ? " " : "", name);
         if (used >= size)
             break;
     }
@@ -157,7 +163,12 @@ void x2_debug_state_text(char *buffer, int size, int detail) {
     }
     snprintf(place, sizeof(place), "%d", x2_gameWork.mapId);
     if (detail == 0) {
-        x2_debug_format(buffer, (size_t)size, 1, "x2.debug.state.field_short", args, 1);
+        x2_debug_format(buffer, (size_t)size, 1,
+                        x2_battle_tools_in_battle() ? "x2.debug.state.battle_short" : "x2.debug.state.field_short", args, 1);
+        return;
+    }
+    if (x2_battle_tools_in_battle()) {
+        x2_debug_format(buffer, (size_t)size, 0, "x2.debug.state.battle", args, 1);
         return;
     }
     wait = x2_debug_gate_wait_reason();
