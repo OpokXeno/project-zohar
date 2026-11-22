@@ -6,7 +6,7 @@
  * one texel per pixel has no seam and shows no texel of its atlas neighbours, a copy of the
  * picture drawn one picture pixel aside lands that many target pixels aside, a line keeps one
  * picture pixel of width, the game's read-back keeps picture units and the debug views and pick
- * follow the size. The backend comes from the second argument: default, vulkan or gl. */
+ * follow the size. The backend comes from the second argument: default or vulkan. */
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_views.h"
@@ -318,9 +318,7 @@ static void check_size(int lines, ZrImage *image) {
 
 static bool run_backend(const std::string &backend) {
     ZrContextDesc desc = {};
-    desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                         : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     desc.window_width = 1920;
     desc.window_height = 1080;
     ctx = zr_context_create(&desc);

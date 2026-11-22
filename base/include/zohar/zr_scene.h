@@ -661,8 +661,7 @@ int zr_scene_vertex_stage_card(ZrContext *c);
  * the vertex stage in both modes. */
 enum { ZR_LIGHTING_VERTEX = 0, ZR_LIGHTING_PIXEL = 1, ZR_LIGHTING_COUNT = 2 };
 /* Chooses where the lighting is evaluated from the next frame on, and returns the mode in use:
- * ZR_LIGHTING_VERTEX where the device cannot light per pixel (zr_gpu_lighting_supported, never on
- * the OpenGL path). The first request for per-pixel lighting waits for the submitted frames and
+ * ZR_LIGHTING_VERTEX where the device cannot light per pixel (zr_gpu_lighting_supported). The first request for per-pixel lighting waits for the submitted frames and
  * uses the device. For the thread that builds frames. */
 int zr_scene_set_lighting(ZrContext *c, int mode);
 /* The mode in use. */

@@ -1,6 +1,6 @@
 /* The render services without a window: frames, every blend equation by name, the alpha
  * test's fail actions, the mask, captures, runtime images and the render thread.
- * The backend comes from the second argument: default, vulkan or gl. */
+ * The backend comes from the second argument: default or vulkan. */
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "ztest.h"
@@ -46,9 +46,7 @@ int main(int argc, char **argv) {
     zlog_add_console_sink();
     std::string backend = argc > 2 ? argv[2] : "default";
     ZrContextDesc desc = {};
-    desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                         : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     desc.window_width = 1920;
     desc.window_height = 1080;
     ctx = zr_context_create(&desc);

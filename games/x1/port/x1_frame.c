@@ -40,8 +40,7 @@ static int current_anchor;
 static void begin(void) {
     current = zr_frame_begin(x1_frame_session()->render);
     if (clear_color || clear_depth)
-        zr_clear(current, clear_color, clear_depth, clear_rgba);
-}
+        zr_clear(current, clear_color, clear_depth, clear_rgba);}
 
 ZrFrame *x1_frame_current(void) {
     if (!current)

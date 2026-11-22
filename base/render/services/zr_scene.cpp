@@ -5710,17 +5710,14 @@ int zr_scene_set_vertex_stage(ZrContext *c, int stage, int compare_native) {
         std::atomic<int> &card = zr_vstage::card_state(vc);
         if (card.load() == 0) {
             zr_context_finish(c);
-            ZrGpuComputeCaps caps = {};
-            zr_gpu_compute_caps(zr_context_gpu(c), &caps);
-            const bool built = caps.compute && zr_vstage::build(vc, zr_vstage::kInteger);
+            const bool built = zr_vstage::build(vc, zr_vstage::kInteger);
             const bool passed = built && card_self_test(c, vc);
             card.store(passed ? 1 : -1);
             if (!passed)
                 zlog_write(log_channel(), ZLOG_WARN,
                            "the vertex stage cannot run on this graphics card (%s): it stays on the processor for "
                            "this session",
-                           !caps.compute ? "no compute shaders" : !built ? "its passes cannot be built"
-                                                                         : "its test gave other results");
+                           !built ? "its passes cannot be built" : "its test gave other results");
         }
         if (card.load() < 0) {
             use = ZR_VERTEX_STAGE_PRECISE;

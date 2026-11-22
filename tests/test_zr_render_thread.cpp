@@ -191,12 +191,10 @@ void end_run() {
 
 int main(int argc, char **argv) {
     zlog_add_console_sink();
-    /* The backend from the first argument: default, vulkan or gl. */
+    /* The backend from the first argument: default or vulkan. */
     const std::string name = argc > 1 ? argv[1] : "default";
-    backend = name == "gl" ? ZR_GPU_BACKEND_GL : name == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
-    /* No window for the GL backend: on Wayland a hidden window is never shown, and a GL swap
-     * that waits for the display can wait for it for ever. */
-    if (backend != ZR_GPU_BACKEND_GL && zp_init("test_zr_render_thread") == Z_OK) {
+    backend = name == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
+    if (zp_init("test_zr_render_thread") == Z_OK) {
         ZpWindowDesc desc = {};
         desc.title = "render thread";
         desc.width = 640;

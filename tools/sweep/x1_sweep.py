@@ -248,7 +248,7 @@ def run_scene(scene, args):
                 "seconds": 0.0, "log_tail": [], "report": None, "capture": "", "blank_picture": ""}
     for attempt in range(NO_DEVICE_TRIES):
         record = run_scene_once(scene, args)
-        if not any("no graphics device" in line for line in record["log_tail"]):
+        if not any("cannot run on this computer's graphics" in line for line in record["log_tail"]):
             break
         record["crash_site"] = "no graphics device"
         record["reason"] = f"no graphics device in {attempt + 1} tries"
@@ -692,7 +692,7 @@ def run_scene_deep(scene, args):
                 continue
             break
         if (not isinstance(status, str) and not os.path.exists(report) and
-                any("no graphics device" in line for line in tail(log_path, 60))):
+                any("cannot run on this computer's graphics" in line for line in tail(log_path, 60))):
             no_device += 1
             if no_device < NO_DEVICE_TRIES:
                 time.sleep(5 + no_device)
@@ -717,7 +717,7 @@ def run_scene_deep(scene, args):
         record["outcome"] = "crash"
         record["crash_signal"] = signal.Signals(-status).name if status < 0 else f"exit {status}"
         record["reason"] = record["crash_signal"]
-        if any("no graphics device" in line for line in record["log_tail"]):
+        if any("cannot run on this computer's graphics" in line for line in record["log_tail"]):
             record["outcome"], record["reason"] = "no_device", "no graphics device"
         elif args.gdb:
             record["backtrace"] = gdb_backtrace(command, args.timeout, work)

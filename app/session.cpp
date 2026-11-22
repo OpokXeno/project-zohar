@@ -763,7 +763,10 @@ int app_run_session(const AppArgs &args) {
         s.render = zr_context_create(&render_desc);
     }
     if (!s.render) {
-        report_start_failure(args, "session.start.no_device", true, s.log);
+        const std::string english = ui_gpu_failure_text(true);
+        zlog_write(s.log, ZLOG_ERROR, "%s", english.c_str());
+        if (!args.hidden)
+            zp_message_box("Project Zohar", ui_gpu_failure_text(false).c_str(), true);
         return Z_EXIT_ERROR;
     }
     /* Captures of the extra outputs read them: they are drawn for this run. */

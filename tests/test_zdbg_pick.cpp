@@ -3,7 +3,7 @@
  * projection, and the pick pass over a small synthetic frame without a window: the draw under a
  * pixel, blended draws that change nothing left out, an effect over everything told apart, the
  * tags of 2D draws, the mark following a draw, and the actions. The game target never changes.
- * The second argument chooses the backend: default, vulkan or gl. Exit 77 without a device for the
+ * The second argument chooses the backend: default or vulkan. Exit 77 without a device for the
  * picture part. */
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_pick.h"
@@ -322,9 +322,7 @@ int main(int argc, char **argv) {
     pure_functions();
     std::string backend = argc > 2 ? argv[2] : "default";
     ZrContextDesc desc = {};
-    desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                         : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     desc.window_width = 1280;
     desc.window_height = 720;
     ctx = zr_context_create(&desc);

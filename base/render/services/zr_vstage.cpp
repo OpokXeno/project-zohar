@@ -173,8 +173,6 @@ bool build(Context *c, int variant) {
     if (c->built[variant] != 0)
         return c->built[variant] > 0;
     c->built[variant] = -1;
-    if (!c->caps.compute || c->caps.max_storage_buffers < 6)
-        return false;
     /* Both passes compute with the operations of the variant (the face test is in the triangle
      * pass). */
     std::string operations;

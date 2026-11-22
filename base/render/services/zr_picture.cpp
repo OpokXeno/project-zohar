@@ -75,15 +75,9 @@ void free_texture(ZrGpuDevice *gpu, ZrGpuTexture *&t) {
     t = nullptr;
 }
 
-/* The glow's levels: each half the size of the one before. */
-const int kGlowLevels = 7;
-/* The share of the original pyramid's gain that reaches the picture: its pages hold 8 bits and
- * clamp at each step, which the arithmetic of original_glow_gain leaves out. Measured on the first
- * field of Episode II at night (frames 6950 and 8450 of its recording): the bloom at the full gain
- * added 1.45 and 1.49 times the mean the original's blurs add. With the soft limit of glow_apply
- * the bloom at this share adds 0.91 times the original's mean there and 1.14 times in place 5010,
- * whose glow is dense. */
-const float kGlowClampShare = 0.68f;
+/* The glow's textures: the page at the size of the original's first level, the three levels of
+ * its pyramid of blurs, the two smaller levels they spread, and the four levels of the light. */
+enum { kGlowPage, kGlowFirst, kGlowSecond, kGlowThird, kGlowHalf, kGlowSixth, kGlowLight0, kGlowTextures = kGlowLight0 + 4 };
 
 } // namespace
 
@@ -101,10 +95,10 @@ struct State {
     ZrViewCamera camera_before = {};
     float projection_before[4] = {};
     uint32_t frame = 0;
-    /* The glow: its programs, the levels down and the levels up. */
+    /* The glow: its programs and its textures. */
     bool glow_tried = false;
-    ZrGpuImageProgram *glow_down = nullptr, *glow_up = nullptr, *glow_apply = nullptr;
-    ZrGpuTexture *down[kGlowLevels] = {}, *up[kGlowLevels] = {};
+    ZrGpuImageProgram *glow_down = nullptr, *glow_spread = nullptr, *glow_apply = nullptr, *glow_light = nullptr;
+    ZrGpuTexture *glow[kGlowTextures] = {};
 };
 
 State *create() {
@@ -126,10 +120,8 @@ void release_occlusion(ZrGpuDevice *gpu, State *s) {
 void release_glow(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;
-    for (int k = 0; k < kGlowLevels; k++) {
-        free_texture(gpu, s->down[k]);
-        free_texture(gpu, s->up[k]);
-    }
+    for (ZrGpuTexture *&t : s->glow)
+        free_texture(gpu, t);
 }
 
 void destroy(ZrGpuDevice *gpu, State *s) {
@@ -138,7 +130,7 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     release_occlusion(gpu, s);
     release_glow(gpu, s);
     for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor,
-                                 s->occ_apply, s->glow_down, s->glow_up, s->glow_apply})
+                                 s->occ_apply, s->glow_down, s->glow_spread, s->glow_apply, s->glow_light})
         zr_gpu_image_program_destroy(gpu, p);
     delete s;
 }
@@ -333,33 +325,33 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     return true;
 }
 
-float original_glow_gain(int divisor) {
-    /* gifStateDrawBlurFrame: the page halved and copied 8 times at alpha a = 40 / divisor into the
-     * cleared work page, the result shrunk to a quarter and added 8 times at 1.5 a, shrunk to a sixth
-     * and added 4 times at 2 a, and the work page added to the picture at 127. The copies take
-     * the color 127 of 128, as the texture function multiplies the texel by it. */
-    if (divisor <= 0)
-        divisor = 1;
-    const float a = static_cast<float>(40 / divisor);
-    const float texel = 127.0f / 128.0f;
-    const float first = 8.0f * a / 128.0f * texel;
-    const float second = 8.0f * static_cast<float>(static_cast<int>(a * 1.5f)) / 128.0f * texel;
-    const float third = 4.0f * static_cast<float>(static_cast<int>(a * 2.0f)) / 128.0f * texel;
-    return first * (1.0f + second) * (1.0f + third) * (127.0f / 128.0f);
+GlowGrid glow_grid(int width, int height) {
+    GlowGrid g;
+    const double scale = static_cast<double>(std::max(height, 1)) / static_cast<double>(ZR_GAME_HEIGHT);
+    g.first[0] = std::max(1, static_cast<int>(std::ceil(width / (2.0 * scale) - 1e-6)));
+    g.first[1] = std::max(1, static_cast<int>(std::ceil(height / (2.0 * scale) - 1e-6)));
+    g.half[0] = (g.first[0] + 1) / 2;
+    g.half[1] = (g.first[1] + 1) / 2;
+    /* The original shrank its 256 x 224 level to 85 x 74. */
+    g.sixth[0] = std::max(1, static_cast<int>(std::ceil(g.first[0] * 85.0 / 256.0 - 1e-6)));
+    g.sixth[1] = std::max(1, static_cast<int>(std::ceil(g.first[1] * 74.0 / 224.0 - 1e-6)));
+    int w = g.first[0], h = g.first[1];
+    for (int k = 0; k < 4; k++) {
+        w = (w + 1) / 2;
+        h = (h + 1) / 2;
+        g.light[k][0] = w;
+        g.light[k][1] = h;
+    }
+    return g;
 }
 
-void bloom_weights(float gain, int levels, float *out) {
-    /* The original's three levels hold about a quarter, a third and the rest of its light at
-     * spreads of about 3, 8 and 16 picture pixels, the finest drawn crisp around its source: the
-     * bloom's five levels, from about one picture pixel to twenty, take shares that keep a bright
-     * core near the source and a soft tail. */
-    static const float kShares[8] = {0.22f, 0.24f, 0.22f, 0.18f, 0.14f, 0.0f, 0.0f, 0.0f};
-    levels = std::clamp(levels, 1, 8);
-    float sum = 0.0f;
-    for (int k = 0; k < levels; k++)
-        sum += kShares[k];
-    for (int k = 0; k < levels; k++)
-        out[k] = sum > 0.0f ? gain * kShares[k] / sum : 0.0f;
+float glow_dead_zone(float c) {
+    const float y = c * 255.0f;
+    if (y < 0.25f)
+        return 0.0f;
+    if (y < 1.25f)
+        return (y - 0.25f) * (y - 0.25f) * 0.5f / 255.0f;
+    return (y - 0.75f) / 255.0f;
 }
 
 bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
@@ -369,70 +361,92 @@ bool glow(ZrGpuDevice *gpu, State *s, const GlowInputs &in) {
         s->glow_tried = true;
         const int T = ZR_GPU_TIMED_GLOW;
         s->glow_down = make_program(gpu, "glow_down", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE, {ZR_GPU_IMAGE_FLOAT}, T);
-        s->glow_up = make_program(gpu, "glow_up", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
-                                  {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT}, T);
-        s->glow_apply = make_program(gpu, "glow_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_ADD,
-                                     {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED},
-                                     T);
+        s->glow_spread = make_program(gpu, "glow_spread", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
+                                      {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT}, T);
+        s->glow_apply = make_program(gpu, "glow_apply", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_ADD, {ZR_GPU_IMAGE_FLOAT}, T);
+        s->glow_light = make_program(gpu, "glow_light", ZR_GPU_FORMAT_RGBA8, ZR_GPU_IMAGE_SCREEN,
+                                     {ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_FLOAT, ZR_GPU_IMAGE_UNFILTERED}, T);
     }
-    if (!s->glow_down || !s->glow_up || !s->glow_apply)
+    if (!s->glow_down || !s->glow_spread || !s->glow_apply || !s->glow_light)
         return false;
     int width = 0, height = 0;
     zr_gpu_texture_size(in.target, &width, &height);
-    /* The levels: the first whose texel is about two picture pixels, and six more. */
-    const float scale = static_cast<float>(height) / static_cast<float>(ZR_GAME_HEIGHT);
-    const int skip = std::max(0, static_cast<int>(std::floor(std::log2(std::max(scale, 1.0f)))));
-    int w = width, h = height;
-    ZrGpuTexture *source = in.page;
-    float block[32] = {};
-    int made = 0;
-    for (int k = 0; k < skip + kGlowLevels && made < kGlowLevels; k++) {
-        w = std::max(1, (w + 1) / 2);
-        h = std::max(1, (h + 1) / 2);
-        if (k < skip) {
-            /* The levels finer than two picture pixels are not kept: the first kept level averages
-             * the page over its own texel in one pass. */
-            continue;
-        }
-        ZrGpuTexture *level = sized(gpu, s->down[made], w, h, ZR_GPU_FORMAT_RGBA16F);
-        if (!level)
+    const GlowGrid grid = glow_grid(width, height);
+    const int sizes[kGlowTextures][2] = {
+        {grid.first[0], grid.first[1]},       {grid.first[0], grid.first[1]},       {grid.first[0], grid.first[1]},
+        {grid.first[0], grid.first[1]},       {grid.half[0], grid.half[1]},         {grid.sixth[0], grid.sixth[1]},
+        {grid.light[0][0], grid.light[0][1]}, {grid.light[1][0], grid.light[1][1]}, {grid.light[2][0], grid.light[2][1]},
+        {grid.light[3][0], grid.light[3][1]}};
+    for (int k = 0; k < kGlowTextures; k++)
+        if (!sized(gpu, s->glow[k], sizes[k][0], sizes[k][1], ZR_GPU_FORMAT_RGBA16F))
             return false;
-        int sw = 0, sh = 0;
-        zr_gpu_texture_size(source, &sw, &sh);
-        block[0] = static_cast<float>(sw);
-        block[1] = static_cast<float>(sh);
-        block[2] = static_cast<float>(made == 0 ? (1 << (skip + 1)) : 2);
-        zr_gpu_image_pass(gpu, s->glow_down, level, &source, block, sizeof(block));
-        source = level;
-        made++;
+    ZrGpuTexture **t = s->glow;
+    /* gifStateDrawBlurFrame of Episode II, at the same share of the picture at every size: its
+     * levels are a fixed number of the original's 512 x 448 pixels a texel, two for the first.
+     * Every copy of the original took the texel at 127 of 128 (the color of its sprites) and its
+     * fixed alpha of 128; the divisor of 3 makes the alphas 13, 19 and 26. */
+    const float texel = 127.0f / 128.0f;
+    float p[32] = {};
+    auto down = [&](ZrGpuTexture *from, ZrGpuTexture *to, float factor) {
+        int sw = 0, sh = 0, dw = 0, dh = 0;
+        zr_gpu_texture_size(from, &sw, &sh);
+        zr_gpu_texture_size(to, &dw, &dh);
+        std::memset(p, 0, sizeof(p));
+        p[0] = static_cast<float>(sw);
+        p[1] = static_cast<float>(sh);
+        p[2] = static_cast<float>(dw);
+        p[3] = static_cast<float>(dh);
+        p[4] = factor;
+        zr_gpu_image_pass(gpu, s->glow_down, to, &from, p, sizeof(p));
+    };
+    auto spread = [&](ZrGpuTexture *before, ZrGpuTexture *copies, ZrGpuTexture *to, int alpha, float offset,
+                      int count) {
+        int cw = 0, ch = 0;
+        zr_gpu_texture_size(copies, &cw, &ch);
+        std::memset(p, 0, sizeof(p));
+        p[0] = before ? 1.0f : 0.0f;
+        p[1] = texel * static_cast<float>(alpha) / 128.0f;
+        p[2] = offset;
+        p[3] = static_cast<float>(count);
+        p[4] = static_cast<float>(cw) / static_cast<float>(grid.first[0]);
+        p[5] = static_cast<float>(ch) / static_cast<float>(grid.first[1]);
+        ZrGpuTexture *inputs[2] = {before ? before : copies, copies};
+        zr_gpu_image_pass(gpu, s->glow_spread, to, inputs, p, sizeof(p));
+    };
+    /* The page halved, and added back 8 times one texel around its place. */
+    down(in.page, t[kGlowPage], texel);
+    spread(nullptr, t[kGlowPage], t[kGlowFirst], 13, 1.0f, 8);
+    /* Halved again, and added 8 times two texels of the first level around. */
+    down(t[kGlowFirst], t[kGlowHalf], texel);
+    spread(t[kGlowFirst], t[kGlowHalf], t[kGlowSecond], 19, 2.0f, 8);
+    /* Shrunk to 85 of 256, and added 4 times on the diagonals two texels away. */
+    down(t[kGlowSecond], t[kGlowSixth], texel);
+    spread(t[kGlowSecond], t[kGlowSixth], t[kGlowThird], 26, 2.0f, 4);
+    /* The pyramid added to the picture. */
+    std::memset(p, 0, sizeof(p));
+    p[0] = std::clamp(in.bloom, 0.0f, 2.0f);
+    p[1] = in.dither ? 1.0f : 0.0f;
+    p[4] = static_cast<float>(width);
+    p[5] = static_cast<float>(height);
+    bool ok = true;
+    if (p[0] > 0.0f)
+        ok = zr_gpu_image_pass(gpu, s->glow_apply, in.target, &t[kGlowThird], p, sizeof(p));
+    /* The light: the page's mean at 4, 8, 16 and 32 of the original's pixels, the last two cast on
+     * the surfaces. */
+    const float light = std::clamp(in.light, 0.0f, 2.0f);
+    if (light > 0.0f && in.base) {
+        down(t[kGlowPage], t[kGlowLight0], 1.0f);
+        for (int k = 1; k < 4; k++)
+            down(t[kGlowLight0 + k - 1], t[kGlowLight0 + k], 1.0f);
+        std::memset(p, 0, sizeof(p));
+        p[0] = light;
+        p[1] = in.dither ? 1.0f : 0.0f;
+        p[4] = static_cast<float>(width);
+        p[5] = static_cast<float>(height);
+        ZrGpuTexture *inputs[3] = {t[kGlowLight0 + 2], t[kGlowLight0 + 3], in.base};
+        ok = zr_gpu_image_pass(gpu, s->glow_light, in.target, inputs, p, sizeof(p)) && ok;
     }
-    if (made < 5)
-        return false;
-    /* Up again, each level adding its share of the bloom to the wider ones below it. */
-    float weights[8];
-    bloom_weights(original_glow_gain(3) * kGlowClampShare * std::clamp(in.bloom, 0.0f, 2.0f), 5, weights);
-    ZrGpuTexture *wider = nullptr;
-    for (int k = made - 1; k >= 0; k--) {
-        int lw = 0, lh = 0;
-        zr_gpu_texture_size(s->down[k], &lw, &lh);
-        ZrGpuTexture *up = sized(gpu, s->up[k], lw, lh, ZR_GPU_FORMAT_RGBA16F);
-        if (!up)
-            return false;
-        std::memset(block, 0, sizeof(block));
-        block[0] = k < 5 ? weights[k] : 0.0f;
-        block[1] = wider ? 1.0f : 0.0f;
-        ZrGpuTexture *inputs[2] = {s->down[k], wider ? wider : s->down[k]};
-        zr_gpu_image_pass(gpu, s->glow_up, up, inputs, block, sizeof(block));
-        wider = up;
-    }
-    /* The bloom and the light on the surfaces, added to the picture. */
-    std::memset(block, 0, sizeof(block));
-    block[0] = std::clamp(in.light, 0.0f, 2.0f);
-    block[1] = in.dither ? 1.0f : 0.0f;
-    block[2] = in.base ? 1.0f : 0.0f;
-    ZrGpuTexture *inputs[4] = {s->up[0], s->down[std::min(made - 1, 4)], s->down[std::min(made - 1, 5)],
-                               in.base ? in.base : s->down[0]};
-    return zr_gpu_image_pass(gpu, s->glow_apply, in.target, inputs, block, sizeof(block));
+    return ok;
 }
 
 } // namespace zr_picture

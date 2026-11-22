@@ -22,7 +22,6 @@ typedef struct ZrGpuPipeline ZrGpuPipeline;
 enum {
     ZR_GPU_BACKEND_DEFAULT = 0,
     ZR_GPU_BACKEND_VULKAN,
-    ZR_GPU_BACKEND_GL,
     ZR_GPU_BACKEND_METAL,
     ZR_GPU_BACKEND_DX12
 };
@@ -395,7 +394,31 @@ typedef struct ZrGpuInfo {
     uint32_t max_texture_size;
 } ZrGpuInfo;
 
-/* Creates the device. With a native window the device can present. With null it is headless. */
+/* Why zr_gpu_create gave no device. The device needs an adapter of Vulkan, Direct3D 12 or Metal that
+ * offers every feature the renderer requires: compute shaders with at least ZR_GPU_MIN_STORAGE_BUFFERS
+ * storage buffers per stage and workgroups of at least ZR_GPU_MIN_WORKGROUP_INVOCATIONS invocations.
+ * The optional ones (immediate data, triangles as edges, timestamps) are used when the adapter has them. */
+enum {
+    ZR_GPU_FAIL_NONE = 0,
+    ZR_GPU_FAIL_LIBRARY,    /* the graphics library did not start */
+    ZR_GPU_FAIL_SURFACE,    /* the window's surface could not be made */
+    ZR_GPU_FAIL_NO_ADAPTER, /* no adapter of Vulkan, Direct3D 12 or Metal was found */
+    ZR_GPU_FAIL_FEATURE,    /* the adapter lacks a required feature: ZrGpuFailure.feature names it */
+    ZR_GPU_FAIL_DEVICE      /* the adapter refused to make the device */
+};
+enum { ZR_GPU_MIN_STORAGE_BUFFERS = 8, ZR_GPU_MIN_WORKGROUP_INVOCATIONS = 64 };
+typedef struct ZrGpuFailure {
+    int reason;        /* ZR_GPU_FAIL_ */
+    char adapter[128]; /* the adapter that was refused, empty without one */
+    char backend[16];  /* its backend: vulkan, dx12 or metal */
+    char feature[96];  /* the missing feature, for ZR_GPU_FAIL_FEATURE */
+} ZrGpuFailure;
+/* The reason the last zr_gpu_create that returned null failed. The text of the failure is also
+ * written to the log. */
+void zr_gpu_last_failure(ZrGpuFailure *out);
+
+/* Creates the device. With a native window the device can present. With null it is headless.
+ * Null when the machine cannot run the renderer (see zr_gpu_last_failure). */
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference);
 void zr_gpu_destroy(ZrGpuDevice *d);
 void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out);
@@ -458,17 +481,17 @@ void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_
 void zr_gpu_pass_begin_outputs(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *const *outputs,
                                ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
 /* Whether the device can draw passes with the extra outputs of a set (bit k: kind k): it tries
- * their formats and a pipeline once per set. Never on the OpenGL path. ZOHAR_GPU_OUTPUTS=0 in the
+ * their formats and a pipeline once per set. ZOHAR_GPU_OUTPUTS=0 in the
  * environment says no (for tests of the path without them). */
 bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs);
 /* Whether the device can draw with per-pixel lighting (ZrGpuPipelineDesc.lighting): it tries a
- * pipeline once. Never on the OpenGL path. */
+ * pipeline once. */
 bool zr_gpu_lighting_supported(ZrGpuDevice *d);
 /* Whether draws with a second layer (ZrGpuPipelineDesc.second) give what two draws give on this
  * device. The first call finds out: it draws a pattern of opaque strips with additive second strips
  * both ways and finds the rule by which the card turns a color into the whole levels of the target
  * (the nearest level, or twelve bits of fraction with halves rounded down), which the second layer
- * then follows; without a rule that gives the same picture it says no. Not on the OpenGL path. For
+ * then follows; without a rule that gives the same picture it says no. For
  * the thread that uses the device, outside a pass. */
 bool zr_gpu_second_layers_supported(ZrGpuDevice *d);
 /* Adds lighting records for the draws recorded until the next flush or present, copied, and
@@ -511,11 +534,12 @@ bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p);
  * binding 1 and the inputs at bindings 2 on, each of the kind given (ZR_GPU_IMAGE_). A depth and
  * mask texture is read through its depth alone, as a float texture that is not filtered. The
  * target is a texture made with ZR_GPU_USAGE_TARGET of the format given; the blend replaces it,
- * adds to it or multiplies it (ZR_GPU_IMAGE_). Each pass is timed as the kind given (ZR_GPU_TIMED_).
+ * adds to it, multiplies it or screens over it, adding the color times one minus the target's
+ * (ZR_GPU_IMAGE_). Each pass is timed as the kind given (ZR_GPU_TIMED_).
  * Null when the device cannot build the program, with a line in the log. */
 enum { ZR_GPU_IMAGE_INPUTS = 6, ZR_GPU_IMAGE_UNIFORM_BYTES = 256 };
 enum { ZR_GPU_IMAGE_FLOAT = 0, ZR_GPU_IMAGE_UNFILTERED = 1, ZR_GPU_IMAGE_DEPTH = 2, ZR_GPU_IMAGE_UINT = 3 };
-enum { ZR_GPU_IMAGE_REPLACE = 0, ZR_GPU_IMAGE_ADD = 1, ZR_GPU_IMAGE_MULTIPLY = 2 };
+enum { ZR_GPU_IMAGE_REPLACE = 0, ZR_GPU_IMAGE_ADD = 1, ZR_GPU_IMAGE_MULTIPLY = 2, ZR_GPU_IMAGE_SCREEN = 3 };
 typedef struct ZrGpuImageProgram ZrGpuImageProgram;
 ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *source, const char *entry, int format,
                                                int blend, const int *inputs, int input_count, int timed_kind);
@@ -617,7 +641,6 @@ void zr_gpu_upload_timing(ZrGpuUploadTiming *out);
 /* What the device offers for compute work, from the adapter's limits that the device was
  * created with. */
 typedef struct ZrGpuComputeCaps {
-    bool compute;                          /* compute shaders with storage buffers can run */
     bool timestamps;                       /* the device time of a compute pass can be measured */
     uint32_t max_storage_buffers;          /* storage buffers one shader stage may bind */
     uint64_t max_storage_binding_bytes;    /* bytes one storage buffer binding may span */
@@ -707,7 +730,7 @@ int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t si
  * nearest caster of each texel belongs to in a second texture of the same layers, drawn by depth
  * passes of their own before the frame's passes, and read by the draws with a lighting record
  * (ZrGpuLighting) of the same encode, which darken where a caster stands between a pixel and the
- * light. Never on the OpenGL path. */
+ * light. */
 enum { ZR_GPU_SHADOW_CASCADES = 4 };
 
 /* A caster's vertex in the buffers its draws read (zr_gpu_buffer_create_for with

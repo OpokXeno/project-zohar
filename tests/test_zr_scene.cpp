@@ -10,7 +10,7 @@
  * A third model carries random strips through every program the card's vertex stage takes: its
  * frame must give the same picture with the stage on the processor and on the card, and the
  * comparison must find no difference.
- * The backend comes from the second argument: default, vulkan or gl. */
+ * The backend comes from the second argument: default or vulkan. */
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
@@ -2008,9 +2008,7 @@ int main(int argc, char **argv) {
     zrt_float_mode_enter();
     std::string backend = argc > 2 ? argv[2] : "default";
     ZrContextDesc desc = {};
-    desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                         : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     desc.window_width = 1920;
     desc.window_height = 1080;
     ctx = zr_context_create(&desc);

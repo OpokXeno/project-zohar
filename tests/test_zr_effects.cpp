@@ -111,9 +111,7 @@ int main(int argc, char **argv) {
     zrt_float_mode_enter();
     std::string backend = argc > 2 ? argv[2] : "default";
     ZrContextDesc desc = {};
-    desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                         : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     ZrContext *c = zr_context_create(&desc);
     if (!c) {
         std::printf("no device for backend '%s', skipped\n", backend.c_str());

@@ -172,10 +172,7 @@ int main(int argc, char **argv) {
     }
 
     Device d;
-    d.gpu = zr_gpu_create(nullptr, 0, 0,
-                          backend == "gl"       ? ZR_GPU_BACKEND_GL
-                          : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                                : ZR_GPU_BACKEND_DEFAULT);
+    d.gpu = zr_gpu_create(nullptr, 0, 0, backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT);
     if (!d.gpu) {
         std::printf("no device for backend '%s', skipped\n", backend.c_str());
         return 77;
@@ -184,13 +181,7 @@ int main(int argc, char **argv) {
     zr_gpu_compute_caps(d.gpu, &caps);
     ZrGpuInfo info;
     zr_gpu_get_info(d.gpu, &info);
-    std::printf("adapter: %s (%s), compute %s, timestamps %s\n", info.adapter, info.backend,
-                caps.compute ? "yes" : "no", caps.timestamps ? "yes" : "no");
-    if (!caps.compute) {
-        zr_gpu_destroy(d.gpu);
-        std::printf("no compute shaders, skipped\n");
-        return 77;
-    }
+    std::printf("adapter: %s (%s), timestamps %s\n", info.adapter, info.backend, caps.timestamps ? "yes" : "no");
     const std::string source = std::string(zr_gpu_shader_soft_float) + kSoftFloatKernel;
     d.kernel = zr_gpu_compute_create(d.gpu, source.c_str(), "check");
     d.params = zr_gpu_buffer_create(d.gpu, sizeof(Params));

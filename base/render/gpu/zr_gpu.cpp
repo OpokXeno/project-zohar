@@ -1125,7 +1125,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc, co
     if (written) {
         fragment_module = output_shader(d, outputs, lit);
         fragment_entry = motion ? "fs_outputs" : "fs_zero";
-        /* Both stages from the one program: the OpenGL path links them by the program. */
+        /* Both stages from the one program. */
         module = fragment_module;
         if (motion || lit)
             vertex_entry = "vs_outputs";
@@ -2298,8 +2298,7 @@ uint32_t measure_upload_rate(ZrGpuDevice *d) {
     return static_cast<uint32_t>(std::min(rate, 4.0e9));
 }
 
-/* The compute side of the limits the device is created with. A device without compute (the
- * oldest OpenGL targets) reports no storage buffers or no workgroup invocations. */
+/* The compute side of the limits the device is created with. */
 void read_compute_caps(const WGPULimits &l, bool timestamps, ZrGpuComputeCaps &out) {
     auto u32 = [](uint32_t v) { return v == WGPU_LIMIT_U32_UNDEFINED ? 0u : v; };
     auto u64 = [](uint64_t v) { return v == WGPU_LIMIT_U64_UNDEFINED ? 0ull : static_cast<unsigned long long>(v); };
@@ -2314,9 +2313,7 @@ void read_compute_caps(const WGPULimits &l, bool timestamps, ZrGpuComputeCaps &o
     out.max_workgroup_invocations = u32(l.maxComputeInvocationsPerWorkgroup);
     out.max_workgroups_per_dimension = u32(l.maxComputeWorkgroupsPerDimension);
     out.max_workgroup_storage_bytes = u32(l.maxComputeWorkgroupStorageSize);
-    out.compute = out.max_storage_buffers > 0 && out.max_workgroup_invocations > 0 &&
-                  out.max_workgroups_per_dimension > 0 && out.max_storage_binding_bytes > 0;
-    out.timestamps = out.compute && timestamps;
+    out.timestamps = timestamps;
 }
 
 void on_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView, void *user, void *) {
@@ -2324,8 +2321,8 @@ void on_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView
 }
 
 /* Builds a compute pipeline of one line. The limits can claim compute shaders that the library
- * then fails to translate for the device (seen on an OpenGL driver), so the claim is tried
- * once. The errors stay inside an error scope and do not count as errors of the device. */
+ * then fails to build for the device, so the claim is tried once. The errors stay inside an error
+ * scope and do not count as errors of the device. */
 bool probe_compute(ZrGpuDevice *d) {
     static const char kProbe[] = "@group(0) @binding(0) var<storage, read_write> word: array<u32>;\n"
                                  "@compute @workgroup_size(1) fn probe() { word[0] = 1u; }\n";
@@ -2355,7 +2352,60 @@ bool probe_compute(ZrGpuDevice *d) {
 
 } // namespace
 
+namespace {
+
+/* The reason of the last failed zr_gpu_create, and the line in the log that says it. */
+ZrGpuFailure g_failure;
+
+void note_failure(int reason, const char *adapter, const char *backend, const char *feature) {
+    g_failure = {};
+    g_failure.reason = reason;
+    std::snprintf(g_failure.adapter, sizeof(g_failure.adapter), "%s", adapter ? adapter : "");
+    std::snprintf(g_failure.backend, sizeof(g_failure.backend), "%s", backend ? backend : "");
+    std::snprintf(g_failure.feature, sizeof(g_failure.feature), "%s", feature ? feature : "");
+    switch (reason) {
+    case ZR_GPU_FAIL_LIBRARY: zlog_write(log_channel(), ZLOG_ERROR, "the graphics library did not start"); break;
+    case ZR_GPU_FAIL_SURFACE: zlog_write(log_channel(), ZLOG_ERROR, "the window surface could not be created"); break;
+    case ZR_GPU_FAIL_NO_ADAPTER:
+        zlog_write(log_channel(), ZLOG_ERROR,
+                   "no graphics adapter with Vulkan, Direct3D 12 or Metal was found: the renderer cannot run on this "
+                   "machine");
+        break;
+    case ZR_GPU_FAIL_FEATURE:
+        zlog_write(log_channel(), ZLOG_ERROR,
+                   "the graphics adapter '%s' (%s) lacks a feature the renderer requires: %s", g_failure.adapter,
+                   g_failure.backend, g_failure.feature);
+        break;
+    case ZR_GPU_FAIL_DEVICE:
+        zlog_write(log_channel(), ZLOG_ERROR, "the graphics adapter '%s' (%s) did not make a device", g_failure.adapter,
+                   g_failure.backend);
+        break;
+    default: break;
+    }
+}
+
+/* The feature the renderer requires that the adapter's limits do not offer, or null. */
+const char *missing_required_feature(const WGPULimits &l) {
+    ZrGpuComputeCaps caps = {};
+    read_compute_caps(l, false, caps);
+    if (caps.max_storage_buffers < ZR_GPU_MIN_STORAGE_BUFFERS)
+        return "compute shaders with at least 8 storage buffers per shader stage";
+    if (caps.max_workgroup_invocations < ZR_GPU_MIN_WORKGROUP_INVOCATIONS ||
+        caps.max_workgroup_size_x < ZR_GPU_MIN_WORKGROUP_INVOCATIONS)
+        return "compute workgroups of at least 64 invocations";
+    if (caps.max_workgroups_per_dimension == 0 || caps.max_storage_binding_bytes == 0)
+        return "compute dispatches over storage buffers";
+    return nullptr;
+}
+
+} // namespace
+
+void zr_gpu_last_failure(ZrGpuFailure *out) {
+    *out = g_failure;
+}
+
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
+    g_failure = {};
     ZrGpuDevice *d = new ZrGpuDevice();
     wgpuSetLogCallback(on_log, nullptr);
     wgpuSetLogLevel(WGPULogLevel_Warn);
@@ -2364,30 +2414,30 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     extras.chain.sType = static_cast<WGPUSType>(WGPUSType_InstanceExtras);
     switch (backend_preference) {
     case ZR_GPU_BACKEND_VULKAN: extras.backends = WGPUInstanceBackend_Vulkan; break;
-    case ZR_GPU_BACKEND_GL: extras.backends = WGPUInstanceBackend_GL; break;
     case ZR_GPU_BACKEND_METAL: extras.backends = WGPUInstanceBackend_Metal; break;
     case ZR_GPU_BACKEND_DX12: extras.backends = WGPUInstanceBackend_DX12; break;
-    default: extras.backends = WGPUInstanceBackend_All; break;
+    default: extras.backends = WGPUInstanceBackend_Vulkan | WGPUInstanceBackend_DX12 | WGPUInstanceBackend_Metal; break;
     }
     /* The library always checks the calls it receives. The system's own validation layers are
-     * extra and only wanted while debugging the layer itself. Validation of indirect calls is
-     * never asked for: it needs compute shaders, which the oldest OpenGL targets lack. */
+     * extra and only wanted while debugging the layer itself. */
     const char *validation = std::getenv("ZOHAR_GPU_VALIDATION");
     extras.flags = (validation && validation[0] == '1') ? WGPUInstanceFlag_Validation : WGPUInstanceFlag_Empty;
-    /* The OpenGL backend needs the display connection to present on these systems. */
-    if (native_window && native_window->kind == ZP_NATIVE_WAYLAND) {
-        extras.displayHandle.type = WGPUNativeDisplayHandleType_Wayland;
-        extras.displayHandle.data.wayland.display = native_window->a;
-    } else if (native_window && native_window->kind == ZP_NATIVE_X11) {
-        extras.displayHandle.type = WGPUNativeDisplayHandleType_Xlib;
-        extras.displayHandle.data.xlib.display = native_window->a;
-    }
     WGPUInstanceDescriptor instance_desc = WGPU_INSTANCE_DESCRIPTOR_INIT;
     instance_desc.nextInChain = &extras.chain;
     d->instance = wgpuCreateInstance(&instance_desc);
     if (!d->instance) {
-        zlog_write(log_channel(), ZLOG_ERROR, "the graphics library did not start");
+        note_failure(ZR_GPU_FAIL_LIBRARY, nullptr, nullptr, nullptr);
         delete d;
+        return nullptr;
+    }
+
+    /* The library aborts the program when it makes a surface and no adapter exists at all: without
+     * one the renderer cannot run, and that is said before. */
+    WGPUInstanceEnumerateAdapterOptions enumerate = {};
+    enumerate.backends = extras.backends;
+    if (wgpuInstanceEnumerateAdapters(d->instance, &enumerate, nullptr) == 0) {
+        note_failure(ZR_GPU_FAIL_NO_ADAPTER, nullptr, nullptr, nullptr);
+        zr_gpu_destroy(d);
         return nullptr;
     }
 
@@ -2421,7 +2471,7 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         }
         d->surface = wgpuInstanceCreateSurface(d->instance, &surface_desc);
         if (!d->surface) {
-            zlog_write(log_channel(), ZLOG_ERROR, "the window surface could not be created");
+            note_failure(ZR_GPU_FAIL_SURFACE, nullptr, nullptr, nullptr);
             zr_gpu_destroy(d);
             return nullptr;
         }
@@ -2438,6 +2488,7 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     if (!d->adapter)
         wgpuInstanceProcessEvents(d->instance);
     if (!d->adapter) {
+        note_failure(ZR_GPU_FAIL_NO_ADAPTER, nullptr, nullptr, nullptr);
         zr_gpu_destroy(d);
         return nullptr;
     }
@@ -2449,28 +2500,22 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         const char *backend = "other";
         switch (adapter_info.backendType) {
         case WGPUBackendType_Vulkan: backend = "vulkan"; break;
-        case WGPUBackendType_OpenGL: backend = "opengl"; break;
-        case WGPUBackendType_OpenGLES: backend = "opengl-es"; break;
         case WGPUBackendType_Metal: backend = "metal"; break;
         case WGPUBackendType_D3D12: backend = "dx12"; break;
-        case WGPUBackendType_D3D11: backend = "dx11"; break;
         default: break;
         }
         std::snprintf(d->info.backend, sizeof(d->info.backend), "%s", backend);
         wgpuAdapterInfoFreeMembers(adapter_info);
     }
 
-    /* The draws need Vulkan, Direct3D 12 or Metal: on OpenGL the library cannot build every pipeline
-     * they use (the extra outputs, per-pixel lighting, the second layers). */
-    if (std::strncmp(d->info.backend, "opengl", 6) == 0) {
-        zlog_write(log_channel(), ZLOG_WARN, "the graphics adapter '%s' offers OpenGL only: no device is made",
-                   d->info.adapter);
-        zr_gpu_destroy(d);
-        return nullptr;
-    }
     /* Ask for what the adapter has: the defaults of the full feature level can exceed an older adapter. */
     WGPULimits limits = WGPU_LIMITS_INIT;
     wgpuAdapterGetLimits(d->adapter, &limits);
+    if (const char *missing = missing_required_feature(limits)) {
+        note_failure(ZR_GPU_FAIL_FEATURE, d->info.adapter, d->info.backend, missing);
+        zr_gpu_destroy(d);
+        return nullptr;
+    }
     d->info.max_texture_size = limits.maxTextureDimension2D;
     WGPUDeviceDescriptor device_desc = WGPU_DEVICE_DESCRIPTOR_INIT;
     device_desc.requiredLimits = &limits;
@@ -2537,6 +2582,7 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     if (!d->device)
         wgpuInstanceProcessEvents(d->instance);
     if (!d->device) {
+        note_failure(ZR_GPU_FAIL_DEVICE, d->info.adapter, d->info.backend, nullptr);
         zr_gpu_destroy(d);
         return nullptr;
     }
@@ -2550,9 +2596,12 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
                    "turning on the resizable window (Resizable BAR) in the firmware, avoids it",
                    d->upload_rate_mib_s);
     create_shared_objects(d);
-    if (d->compute.compute && !probe_compute(d)) {
-        d->compute.compute = false;
-        d->compute.timestamps = false;
+    /* The limits claim compute shaders: the library must build one. */
+    if (!probe_compute(d)) {
+        note_failure(ZR_GPU_FAIL_FEATURE, d->info.adapter, d->info.backend,
+                     "compute shaders (the graphics library cannot build a compute pipeline)");
+        zr_gpu_destroy(d);
+        return nullptr;
     }
     if (d->compute.timestamps) {
         WGPUQuerySetDescriptor query_desc = WGPU_QUERY_SET_DESCRIPTOR_INIT;
@@ -2580,24 +2629,16 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
                d->info.backend, d->info.max_texture_size, d->immediates ? "as immediate data" : "in a uniform buffer",
                d->upload_rate_mib_s);
     const ZrGpuComputeCaps &c = d->compute;
-    if (c.compute)
-        zlog_write(log_channel(), ZLOG_INFO,
-                   "compute: yes, timestamps %s, %u storage buffers of up to %llu MiB per stage, buffers up to %llu "
-                   "MiB, uniform bindings up to %llu KiB, %u bind groups of %u bindings (0: not reported), "
-                   "workgroups of %u invocations (%u along x) with %u KiB of shared memory, %u per dispatch axis",
-                   c.timestamps ? "yes" : "no", c.max_storage_buffers,
-                   static_cast<unsigned long long>(c.max_storage_binding_bytes >> 20),
-                   static_cast<unsigned long long>(c.max_buffer_bytes >> 20),
-                   static_cast<unsigned long long>(c.max_uniform_binding_bytes >> 10), c.max_bind_groups,
-                   c.max_bindings_per_group, c.max_workgroup_invocations, c.max_workgroup_size_x,
-                   c.max_workgroup_storage_bytes >> 10, c.max_workgroups_per_dimension);
-    else
-        zlog_write(log_channel(), ZLOG_INFO,
-                   "compute: no (%u storage buffers per stage, %u invocations per workgroup%s)", c.max_storage_buffers,
-                   c.max_workgroup_invocations,
-                   c.max_storage_buffers > 0 && c.max_workgroup_invocations > 0
-                       ? ", but the graphics library cannot build a compute shader for this device"
-                       : "");
+    zlog_write(log_channel(), ZLOG_INFO,
+               "compute: timestamps %s, %u storage buffers of up to %llu MiB per stage, buffers up to %llu "
+               "MiB, uniform bindings up to %llu KiB, %u bind groups of %u bindings (0: not reported), "
+               "workgroups of %u invocations (%u along x) with %u KiB of shared memory, %u per dispatch axis",
+               c.timestamps ? "yes" : "no", c.max_storage_buffers,
+               static_cast<unsigned long long>(c.max_storage_binding_bytes >> 20),
+               static_cast<unsigned long long>(c.max_buffer_bytes >> 20),
+               static_cast<unsigned long long>(c.max_uniform_binding_bytes >> 10), c.max_bind_groups,
+               c.max_bindings_per_group, c.max_workgroup_invocations, c.max_workgroup_size_x,
+               c.max_workgroup_storage_bytes >> 10, c.max_workgroups_per_dimension);
     return d;
 }
 
@@ -3022,8 +3063,6 @@ bool zr_gpu_second_layers_supported(ZrGpuDevice *d) {
     if (d->second_support != 0)
         return d->second_support > 0;
     d->second_support = -1;
-    if (std::strncmp(d->info.backend, "opengl", 6) == 0)
-        return false;
     /* Bands of opaque quads with a color per corner, each with an additive second strip at another
      * factor, drawn as two draws and as one draw with a second layer under each rule. */
     const int width = 64, height = 32;
@@ -3196,10 +3235,6 @@ bool zr_gpu_outputs_supported(ZrGpuDevice *d, int outputs) {
         if (env[0] == '0')
             return false;
     }
-    /* The OpenGL path is left out: the library cannot build the pipelines on one driver, and on
-     * the software rasteriser the draws that write zeros draw nothing at all. */
-    if (std::strncmp(d->info.backend, "opengl", 6) == 0)
-        return false;
     /* A texture of each format, and the pipelines that write the motion, that write zeros and
      * that write nothing to the outputs. */
     ZrGpuPipelineDesc descs[3] = {};
@@ -3249,9 +3284,6 @@ bool zr_gpu_lighting_supported(ZrGpuDevice *d) {
     if (d->lighting_support != 0)
         return d->lighting_support > 0;
     d->lighting_support = -1;
-    /* The OpenGL path stays with the lighting of the vertex stage. */
-    if (std::strncmp(d->info.backend, "opengl", 6) == 0 || d->compute.max_storage_buffers == 0)
-        return false;
     ZrGpuPipelineDesc desc = {};
     desc.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
     desc.has_depth = 1;
@@ -3713,7 +3745,7 @@ bool make_resolve(ZrGpuDevice *d, int kind) {
     entries[0].buffer.minBindingSize = 32;
     entries[1].visibility = WGPUShaderStage_Fragment;
     entries[1].texture.viewDimension = WGPUTextureViewDimension_2D;
-    /* The depth aspect is read as a float texture: OpenGL cannot load texels of a depth one. */
+    /* The depth aspect is read as an unfilterable float texture. */
     entries[1].binding = kind == ZR_GPU_RESOLVE_DEPTH ? 1 : 2;
     entries[1].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
     WGPUBindGroupLayoutDescriptor layout_desc = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
@@ -3847,6 +3879,9 @@ ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *sourc
     blend_state.alpha.dstFactor = WGPUBlendFactor_One;
     if (blend == ZR_GPU_IMAGE_ADD) {
         blend_state.color.srcFactor = WGPUBlendFactor_One;
+        blend_state.color.dstFactor = WGPUBlendFactor_One;
+    } else if (blend == ZR_GPU_IMAGE_SCREEN) {
+        blend_state.color.srcFactor = WGPUBlendFactor_OneMinusDst;
         blend_state.color.dstFactor = WGPUBlendFactor_One;
     } else {
         blend_state.color.srcFactor = WGPUBlendFactor_Zero;
@@ -4257,7 +4292,7 @@ void zr_gpu_compute_caps(ZrGpuDevice *d, ZrGpuComputeCaps *out) {
 }
 
 ZrGpuBuffer *zr_gpu_buffer_create(ZrGpuDevice *d, uint64_t size) {
-    if (!d->compute.compute || size == 0 || (size & 3) || size > d->compute.max_buffer_bytes)
+    if (size == 0 || (size & 3) || size > d->compute.max_buffer_bytes)
         return nullptr;
     ZrGpuBuffer *b = new ZrGpuBuffer();
     b->size = size;
@@ -4334,8 +4369,6 @@ int zr_gpu_buffer_read(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t
 }
 
 ZrGpuCompute *zr_gpu_compute_create(ZrGpuDevice *d, const char *source, const char *entry) {
-    if (!d->compute.compute)
-        return nullptr;
     const uint64_t errors = d->errors.load();
     ZrGpuCompute *c = new ZrGpuCompute();
     c->shader = make_shader(d, source, entry);
@@ -4438,7 +4471,7 @@ int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buff
 /* ---- Compute work inside the frames ---- */
 
 ZrGpuBuffer *zr_gpu_buffer_create_for(ZrGpuDevice *d, uint64_t size, int uses) {
-    if (!d->compute.compute || size == 0 || (size & 3) || size > d->compute.max_buffer_bytes)
+    if (size == 0 || (size & 3) || size > d->compute.max_buffer_bytes)
         return nullptr;
     WGPUBufferUsage usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc;
     if (uses & ZR_GPU_BUFFER_VERTEX)
@@ -4848,9 +4881,7 @@ bool zr_gpu_shadows_supported(ZrGpuDevice *d) {
     if (d->shadow_support != 0)
         return d->shadow_support > 0;
     d->shadow_support = -1;
-    /* The OpenGL path stays with the original's shadows. */
-    if (std::strncmp(d->info.backend, "opengl", 6) == 0 || d->compute.max_storage_buffers < 4 ||
-        !zr_gpu_lighting_supported(d))
+    if (!zr_gpu_lighting_supported(d))
         return false;
     wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
     bool made = make_shadow_pipelines(d);

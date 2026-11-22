@@ -32,10 +32,9 @@ struct OcclusionInputs {
 };
 
 /* What the glow of a frame reads: the game target, the page of the glowing parts, the base color
- * output (null: the light falls on the picture's own color), and the strengths. */
+ * output (null: no light on the surfaces), and the strengths. */
 struct GlowInputs {
     ZrGpuTexture *target = nullptr, *page = nullptr, *base = nullptr;
-    int space_width = ZR_GAME_WIDTH;
     float light = 0, bloom = 0;
     bool dither = false;
 };
@@ -47,8 +46,8 @@ void destroy(ZrGpuDevice *gpu, State *state);
 /* Records the passes of the occlusion into the device's work, outside any pass. False when they
  * could not run (a program the device cannot build, or a view without a depth that is known). */
 bool occlusion(ZrGpuDevice *gpu, State *state, const OcclusionInputs &in);
-/* Records the passes of the glow: the bloom of the page and its light on the surfaces, added to
- * the target. False when they could not run. */
+/* Records the passes of the glow: the bloom of the page added to the target, and its light on the
+ * surfaces screened over it. False when they could not run. */
 bool glow(ZrGpuDevice *gpu, State *state, const GlowInputs &in);
 /* Frees what the passes keep (their textures and history) once their option is off. */
 void release_occlusion(ZrGpuDevice *gpu, State *state);
@@ -58,12 +57,18 @@ void release_glow(ZrGpuDevice *gpu, State *state);
  * program's own section. Empty for a name the file does not have. */
 std::string program_source(const char *name);
 
-/* The gain of the original glow's pyramid of blurs (gifStateDrawBlurFrame of Episode II) on the mean
- * of its page, the levels' alphas and copies given, without the clamps of the 8-bit pages: what
- * the bloom keeps at a strength of 1. */
-float original_glow_gain(int divisor);
-/* The weights of the bloom's levels, from the finest, that sum to gain; levels at most 8. */
-void bloom_weights(float gain, int levels, float *out);
+/* The sizes of the glow's textures for a picture of width x height: the first level of the original
+ * glow's pyramid (gifStateDrawBlurFrame of Episode II), whose texel is two of the original's
+ * 512 x 448 pixels at any size of the picture, the smaller levels its blurs spread (half of it,
+ * and 85 of 256 of it as the original's 85 x 74 of 256 x 224), and the four halvings of the light. */
+struct GlowGrid {
+    int first[2] = {}, half[2] = {}, sixth[2] = {}, light[4][2] = {};
+};
+GlowGrid glow_grid(int width, int height);
+/* The dead zone of the original glow's 8-bit steps on a color of 0 to 1, as glow_spread and
+ * glow_apply take it: nothing under a quarter of a level of 255, smooth up to one and a quarter,
+ * three quarters of a level less above it. */
+float glow_dead_zone(float c);
 
 } // namespace zr_picture
 

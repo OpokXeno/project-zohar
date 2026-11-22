@@ -1,5 +1,5 @@
 /* Renders small scenes without a window and checks pixels against values computed here.
- * The backend comes from the first extra argument: default, vulkan or gl. */
+ * The backend comes from the first extra argument: default or vulkan. */
 #include "zohar/zlog.h"
 #include "zohar/zr_gpu.h"
 #include "ztest.h"
@@ -80,9 +80,7 @@ static ZrGpuDrawParams default_params() {
 int main(int argc, char **argv) {
     zlog_add_console_sink();
     std::string backend = argc > 2 ? argv[2] : "default";
-    int preference = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                     : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                           : ZR_GPU_BACKEND_DEFAULT;
+    int preference = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     dev = zr_gpu_create(nullptr, 0, 0, preference);
     if (!dev) {
         /* A machine without this backend skips the test instead of failing it. */
@@ -292,7 +290,6 @@ int main(int argc, char **argv) {
         std::vector<uint32_t> order(v.size());
         for (size_t i = 0; i < order.size(); i++)
             order[i] = static_cast<uint32_t>(i);
-        /* A device without compute work (the OpenGL path) has no such buffers. */
         const bool buffers = vertices && indices;
         if (buffers) {
             zr_gpu_buffer_write(dev, vertices, 0, v.data(), v.size() * sizeof(ZrGpuVertex));

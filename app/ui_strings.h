@@ -21,6 +21,10 @@ void ui_strings_register();
 const char *ui_text(const char *key);
 /* The text of a key with {1}, {2} and on replaced by the arguments. */
 std::string ui_format(const char *key, std::initializer_list<std::string> args);
+/* The message for a machine whose graphics cannot run the renderer, from the reason zr_gpu_create
+ * gave (zr_gpu_last_failure): in the interface language, or in English for the log and the error
+ * stream. */
+std::string ui_gpu_failure_text(bool english);
 /* A label for the interface library: the text of the key, then "###" and id, so that the item
  * keeps its state when the language changes. */
 std::string ui_label(const char *key, const char *id);

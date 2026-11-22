@@ -19,7 +19,7 @@
  * counted. The card's time is measured with timestamp queries around the dispatch, the
  * processor's with the steady clock, each repeated and reported as median and spread.
  *
- *   zvbench [--backend default|vulkan|gl] [--repeat N] [--cpu-repeat N] [--counts LIST]
+ *   zvbench [--backend default|vulkan] [--repeat N] [--cpu-repeat N] [--counts LIST]
  *
  * LIST is a comma-separated list of vertex counts (default 50000,100000,250000). */
 #include "render/gpu/zr_soft_float.h"
@@ -631,16 +631,13 @@ int main(int argc, char **argv) {
                 at = comma == std::string::npos ? value.size() : comma + 1;
             }
         } else {
-            std::fprintf(stderr, "usage: zvbench [--backend default|vulkan|gl] [--repeat N] [--cpu-repeat N] "
+            std::fprintf(stderr, "usage: zvbench [--backend default|vulkan] [--repeat N] [--cpu-repeat N] "
                                  "[--counts LIST]\n");
             return 2;
         }
     }
 
-    ZrGpuDevice *d = zr_gpu_create(nullptr, 0, 0,
-                                   backend == "gl"       ? ZR_GPU_BACKEND_GL
-                                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                                         : ZR_GPU_BACKEND_DEFAULT);
+    ZrGpuDevice *d = zr_gpu_create(nullptr, 0, 0, backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT);
     if (!d) {
         std::fprintf(stderr, "no graphics device\n");
         return 1;
@@ -649,12 +646,7 @@ int main(int argc, char **argv) {
     zr_gpu_compute_caps(d, &caps);
     ZrGpuInfo info;
     zr_gpu_get_info(d, &info);
-    std::printf("adapter %s (%s), compute %s, timestamps %s\n", info.adapter, info.backend, caps.compute ? "yes" : "no",
-                caps.timestamps ? "yes" : "no");
-    if (!caps.compute) {
-        zr_gpu_destroy(d);
-        return 1;
-    }
+    std::printf("adapter %s (%s), timestamps %s\n", info.adapter, info.backend, caps.timestamps ? "yes" : "no");
     const std::string integer_source = std::string(zr_gpu_shader_soft_float) + kBindings + kIntegerPass;
     const std::string native_source = std::string(kBindings) + kNativePass;
     Pass passes[2];

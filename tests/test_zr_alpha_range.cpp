@@ -391,7 +391,7 @@ int main(int argc, char **argv) {
     zfs_mount_pack(pack.fs, X1_TEST_RENDER_PACK, 0, nullptr);
 
     ZrContextDesc desc = {};
-    desc.backend = argc > 2 && std::strcmp(argv[2], "gl") == 0 ? ZR_GPU_BACKEND_GL : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = ZR_GPU_BACKEND_DEFAULT;
     desc.window_width = 1920;
     desc.window_height = 1080;
     ctx = zr_context_create(&desc);

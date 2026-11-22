@@ -3,7 +3,7 @@
  * picture drawn in each view and read back pixel by pixel, without a window. The views are drawn
  * again from the kept frame when their settings change while no frame comes, as in a paused
  * game, and the game target never changes. The second run takes the path of a device without
- * triangles drawn as lines. The backend comes from the second argument: default, vulkan or gl. */
+ * triangles drawn as lines. The backend comes from the second argument: default or vulkan. */
 #include "zohar/zdbg_content.h"
 #include "zohar/zdbg_render_views.h"
 #include "zohar/zlog.h"
@@ -463,9 +463,7 @@ static void captures_and_pages() {
 
 static bool run_backend(const std::string &backend) {
     ZrContextDesc desc = {};
-    desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                   : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                         : ZR_GPU_BACKEND_DEFAULT;
+    desc.backend = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     desc.window_width = 1280;
     desc.window_height = 720;
     ctx = zr_context_create(&desc);

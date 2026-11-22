@@ -86,7 +86,7 @@ void display_resolution_size(int value, int *width, int *height);
 /* Registers the options in the registry (once per registry) and returns them. */
 void display_register_options(ZcfgRegistry *r, DisplayOptions *out);
 /* The names of the graphics backends in the order of ZR_GPU_BACKEND_. */
-extern const char *const kDisplayBackends[5];
+extern const char *const kDisplayBackends[4];
 
 /* Parses video.exclusive_resolution: "desktop" (zeros) or "WxH" or "WxH@HZ" with HZ in hertz,
  * fractions allowed. Returns false for anything else, with the outputs set to zeros. */

@@ -911,10 +911,12 @@ int app_run_launcher(const AppArgs &args) {
     render_desc.window_height = h;
     l.render = zr_context_create(&render_desc);
     if (!l.render) {
-        std::fprintf(stderr, "[error] launcher: %s\n", zstr_english("launcher.no_device"));
+        ui_strings_register();
+        const std::string english = ui_gpu_failure_text(true);
+        zlog_write(l.log, ZLOG_ERROR, "%s", english.c_str());
         if (!args.hidden) {
             ui_apply_language_from_settings(l.log);
-            zp_message_box("Project Zohar", ui_text("launcher.no_device"), true);
+            zp_message_box("Project Zohar", ui_gpu_failure_text(false).c_str(), true);
         }
         return Z_EXIT_ERROR;
     }

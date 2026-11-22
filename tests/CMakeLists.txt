@@ -115,13 +115,10 @@ set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
 add_executable(test_zr_gpu test_zr_gpu.cpp)
 target_link_libraries(test_zr_gpu PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default vulkan gl)
+foreach(backend default vulkan)
     add_test(NAME test_zr_gpu_${backend} COMMAND test_zr_gpu ${CMAKE_CURRENT_BINARY_DIR} ${backend})
     set_tests_properties(test_zr_gpu_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 endforeach()
-add_test(NAME test_zr_gpu_software_gl COMMAND test_zr_gpu ${CMAKE_CURRENT_BINARY_DIR} gl)
-set_tests_properties(test_zr_gpu_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
-    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 
 # The integer float library of the card. Its host twin against the processor's float operations,
 # and the library itself in a compute pass on the card: the ctest run takes a sample, the whole
@@ -1141,23 +1138,16 @@ endif()
 add_executable(test_zr test_zr.cpp)
 target_link_libraries(test_zr PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default gl)
-    add_test(NAME test_zr_${backend} COMMAND test_zr ${CMAKE_CURRENT_BINARY_DIR} ${backend})
-    set_tests_properties(test_zr_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
-add_test(NAME test_zr_software_gl COMMAND test_zr ${CMAKE_CURRENT_BINARY_DIR} gl)
-set_tests_properties(test_zr_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
-    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+add_test(NAME test_zr_default COMMAND test_zr ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The scene renderer: the vertex stage against reference arithmetic and real models.
 add_executable(test_zr_scene test_zr_scene.cpp)
 target_link_libraries(test_zr_scene PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_scene PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/base)
-foreach(backend default gl)
-    add_test(NAME test_zr_scene_${backend} COMMAND test_zr_scene ${CMAKE_CURRENT_BINARY_DIR} ${backend}
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    set_tests_properties(test_zr_scene_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
+add_test(NAME test_zr_scene_default COMMAND test_zr_scene ${CMAKE_CURRENT_BINARY_DIR} default
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(test_zr_scene_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 # The same with the stage on the graphics card (video.vertex_stage fast): the same pixels. A
 # device that cannot run it falls back to the processor, and the test then checks that path.
 add_test(NAME test_zr_scene_default_fast COMMAND test_zr_scene ${CMAKE_CURRENT_BINARY_DIR} default
@@ -1195,22 +1185,15 @@ set_tests_properties(test_zr_outputs PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 add_executable(test_zr_services test_zr_services.cpp)
 target_link_libraries(test_zr_services PRIVATE zohar_base zohar_stb zohar_warnings)
 target_include_directories(test_zr_services PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default gl)
-    add_test(NAME test_zr_services_${backend} COMMAND test_zr_services ${CMAKE_CURRENT_BINARY_DIR} ${backend})
-    set_tests_properties(test_zr_services_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
-add_test(NAME test_zr_services_software_gl COMMAND test_zr_services ${CMAKE_CURRENT_BINARY_DIR} gl)
-set_tests_properties(test_zr_services_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
-    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+add_test(NAME test_zr_services_default COMMAND test_zr_services ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_services_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The debug views of the picture: a known picture in every view, read back, and their actions.
 add_executable(test_zr_views test_zr_views.cpp)
 target_link_libraries(test_zr_views PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_views PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default gl)
-    add_test(NAME test_zr_views_${backend} COMMAND test_zr_views ${CMAKE_CURRENT_BINARY_DIR} ${backend})
-    set_tests_properties(test_zr_views_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
+add_test(NAME test_zr_views_default COMMAND test_zr_views ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_views_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The internal resolution: the size choice, the window followed, the fallback, and known pictures
 # at the original, raised and lowered sizes (edges, atlas pieces, a shifted copy, lines, read-back,
@@ -1218,29 +1201,23 @@ endforeach()
 add_executable(test_zr_resolution test_zr_resolution.cpp)
 target_link_libraries(test_zr_resolution PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_resolution PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default gl)
-    add_test(NAME test_zr_resolution_${backend} COMMAND test_zr_resolution ${CMAKE_CURRENT_BINARY_DIR} ${backend})
-    set_tests_properties(test_zr_resolution_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
+add_test(NAME test_zr_resolution_default COMMAND test_zr_resolution ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zr_resolution_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The pick tool: hit tests of world shapes on a synthetic view, the world point of a pixel, and the
 # pick pass over a known frame read back without a window, with the tool's actions.
 add_executable(test_zdbg_pick test_zdbg_pick.cpp)
 target_link_libraries(test_zdbg_pick PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zdbg_pick PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default gl)
-    add_test(NAME test_zdbg_pick_${backend} COMMAND test_zdbg_pick ${CMAKE_CURRENT_BINARY_DIR} ${backend})
-    set_tests_properties(test_zdbg_pick_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
+add_test(NAME test_zdbg_pick_default COMMAND test_zdbg_pick ${CMAKE_CURRENT_BINARY_DIR} default)
+set_tests_properties(test_zdbg_pick_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The render thread as a session uses it: turns with a main thread, overlay, resize, read-back.
 add_executable(test_zr_render_thread test_zr_render_thread.cpp)
 target_link_libraries(test_zr_render_thread PRIVATE zohar_base zohar_warnings)
 target_include_directories(test_zr_render_thread PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-foreach(backend default gl)
-    add_test(NAME test_zr_render_thread_${backend} COMMAND test_zr_render_thread ${backend})
-    set_tests_properties(test_zr_render_thread_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
-endforeach()
+add_test(NAME test_zr_render_thread_default COMMAND test_zr_render_thread default)
+set_tests_properties(test_zr_render_thread_default PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
 # The bytecode decoder, the interface's C calls, and the script tool's listings on real volumes.
 zohar_test(test_zbc test_zbc.cpp)

@@ -4,7 +4,7 @@
  * the mask bit cases, a capture in the middle of the frame with a redraw, expanded
  * palette textures and the whole pipeline set with its creation time.
  *
- * Usage: zspike [--backend default|vulkan|gl] [--frames n] [--triangles n] [--out picture.png] [--no-sync] */
+ * Usage: zspike [--backend default|vulkan] [--frames n] [--triangles n] [--out picture.png] [--no-sync] */
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 #include "zohar/zr_gpu.h"
@@ -345,9 +345,7 @@ int main(int argc, char **argv) {
     }
     zp_init("zspike");
     uint64_t start = zp_time_ns();
-    int preference = backend == "gl"       ? ZR_GPU_BACKEND_GL
-                     : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
-                                           : ZR_GPU_BACKEND_DEFAULT;
+    int preference = backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN : ZR_GPU_BACKEND_DEFAULT;
     Scene s = {};
     s.gpu = zr_gpu_create(nullptr, 0, 0, preference);
     if (!s.gpu) {

@@ -46,6 +46,41 @@ fn view_distance(stored: f32, k: f32, c: f32) -> f32 {
     return select(0.0, z, z > 0.0);
 }
 
+// The dead zone of the original glow's 8-bit steps: each of its copies was (C * alpha) >> 7 of
+// 8-bit colours, which loses on average half a level and drops what falls under one. Smooth here,
+// in levels of 255: nothing under a quarter of a level, the square of the excess up to one and a
+// quarter, and three quarters of a level less above it.
+fn dead_zone(c: vec3f) -> vec3f {
+    let y = c * 255.0;
+    let knee = (y - vec3f(0.25)) * (y - vec3f(0.25));
+    let r = select(select(y - vec3f(0.75), knee * 0.5, y < vec3f(1.25)), vec3f(0.0), y < vec3f(0.25));
+    return r / 255.0;
+}
+
+// A texture at uv through a cubic B-spline, from four bilinear taps (Sigg and Hadwiger 2005): smooth
+// where a bilinear filter of a small level shows its texels as kinks.
+fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
+    let size = vec2f(textureDimensions(t));
+    let p = uv * size - 0.5;
+    let i = floor(p);
+    let f = p - i;
+    let f2 = f * f;
+    let f3 = f2 * f;
+    let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+    let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    let w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+    let w3 = f3 / 6.0;
+    let g0 = w0 + w1;
+    let g1 = w2 + w3;
+    let h0 = (i - 1.0 + w1 / g0 + 0.5) / size;
+    let h1 = (i + 1.0 + w3 / g1 + 0.5) / size;
+    let a = textureSampleLevel(t, linear_clamp, vec2f(h0.x, h0.y), 0.0).rgb;
+    let b = textureSampleLevel(t, linear_clamp, vec2f(h1.x, h0.y), 0.0).rgb;
+    let c = textureSampleLevel(t, linear_clamp, vec2f(h0.x, h1.y), 0.0).rgb;
+    let d = textureSampleLevel(t, linear_clamp, vec2f(h1.x, h1.y), 0.0).rgb;
+    return (a * g0.x + b * g1.x) * g0.y + (c * g0.x + d * g1.x) * g1.y;
+}
+
 // ---- program occlusion_depth
 // The half-size depth of the occlusion: of each 2 x 2 pixels of the target, the distance of the
 // nearest surface and its class (the base color output's alpha: 1 lit, 0.5 painted, 0 none).
@@ -113,14 +148,16 @@ fn view_point(h: vec2f, z: f32) -> vec3f {
     return vec3f((t.x - u.p[0].x) * u.p[0].z * z, -(t.y - u.p[0].y) * u.p[0].w * z, -z);
 }
 
-fn level_sample(h: vec2f, distance: f32) -> vec2f {
+// The depth and class at a half-size position, from the level the distance calls for, and the size
+// of that level's texel in half-size pixels.
+fn level_sample(h: vec2f, distance: f32) -> vec3f {
     if (distance < 8.0) {
-        return textureLoad(level0, vec2i(h), 0).rg;
+        return vec3f(textureLoad(level0, vec2i(h), 0).rg, 1.0);
     }
     if (distance < 20.0) {
-        return textureLoad(level1, vec2i(h * 0.5), 0).rg;
+        return vec3f(textureLoad(level1, vec2i(h * 0.5), 0).rg, 2.0);
     }
-    return textureLoad(level2, vec2i(h * 0.25), 0).rg;
+    return vec3f(textureLoad(level2, vec2i(h * 0.25), 0).rg, 4.0);
 }
 
 // The sectors from a to b (0 to 1 across the half circle) of 32. The ends are taken a tenth of a
@@ -178,6 +215,13 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
         return vec4f(1.0, z, 0.0, 0.0);
     }
     let thickness = radius * u.p[1].y;
+    // The size of a half-size texel at distance 1.
+    let texel_size = 2.0 * max(u.p[0].z, u.p[0].w);
+    // Where the screen's limit shrinks the reach to a small part of the radius in the world, as on
+    // a face close to the camera, the occlusion would find only the small creases of the surface:
+    // it fades out from a quarter of the radius down to a twelfth (a character's face from about 3
+    // to 1 units away at the usual field of view).
+    let reach = smoothstep(1.0 / 12.0, 0.25, radius / u.p[1].x);
     let receiver_painted = here.y < 0.75;
     let frame = u.p[1].w;
     let noise_slice = gradient_noise(in.position.xy + vec2f(5.588238 * frame, 0.0));
@@ -211,6 +255,12 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
                 }
                 let delta = view_point(at, found.x) - p;
                 let distance = length(delta);
+                // Each level keeps the nearest of the pixels under its texel, which on a surface seen
+                // at a grazing angle lies up to a texel's size above the surface's plane: a sample
+                // no higher than that above the plane is the surface itself and hides nothing.
+                if (dot(delta, n) < found.x * texel_size * found.z) {
+                    continue;
+                }
                 // The fade toward the radius, spread by the noise across the frames.
                 if (distance < 1e-5 || distance > radius * (0.6 + 0.4 * fract(noise_step * 7.0 + f))) {
                     continue;
@@ -234,7 +284,7 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
         mask = mask & 0x3FFFFFFCu;
         visible = visible + (1.0 - f32(countOneBits(mask)) / 28.0);
     }
-    return vec4f(visible / f32(slices), z, 0.0, 0.0);
+    return vec4f(mix(1.0, visible / f32(slices), reach), z, 0.0, 0.0);
 }
 
 // ---- program occlusion_resolve
@@ -398,78 +448,97 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
 }
 
 // ---- program glow_down
-// A level of the glow: each texel the mean of the F x F texels of the source under it (F = p[0].z),
-// taken as bilinear taps at the corners of each 2 x 2 group.
+// A level of the glow: each texel the mean of the source over the texel's own area, from a grid of
+// bilinear taps across it, times a factor. p[0]: the source's size, this level's size; p[1].x the
+// factor.
 @group(0) @binding(2) var glow_source: texture_2d<f32>;
 
 @fragment
 fn glow_down(in: ImageOut) -> @location(0) vec4f {
-    let f = max(u.p[0].z, 2.0);
-    let taps = i32(f * 0.5);
-    let corner = floor(in.position.xy) * f;
+    let ratio = u.p[0].xy / u.p[0].zw;
+    let taps = vec2i(max(ceil(ratio * 0.5), vec2f(1.0)));
+    let corner = floor(in.position.xy) * ratio;
+    let step = ratio / vec2f(taps);
     var sum = vec3f(0.0);
-    for (var y = 0; y < taps; y = y + 1) {
-        for (var x = 0; x < taps; x = x + 1) {
-            let at = corner + vec2f(f32(x) * 2.0 + 1.0, f32(y) * 2.0 + 1.0);
+    for (var y = 0; y < taps.y; y = y + 1) {
+        for (var x = 0; x < taps.x; x = x + 1) {
+            let at = corner + (vec2f(f32(x), f32(y)) + 0.5) * step;
             sum = sum + textureSampleLevel(glow_source, linear_clamp, at / u.p[0].xy, 0.0).rgb;
         }
     }
-    return vec4f(sum / f32(taps * taps), 1.0);
+    return vec4f(sum / f32(taps.x * taps.y) * u.p[1].x, 1.0);
 }
 
-// ---- program glow_up
-// A level of the bloom on the way up: its own level times its weight (p[0].x), and the wider
-// levels below it brought up with a 3 x 3 tent (p[0].y 1 when there are).
-@group(0) @binding(2) var glow_level: texture_2d<f32>;
-@group(0) @binding(3) var glow_wider: texture_2d<f32>;
+// ---- program glow_spread
+// A level of the original glow's pyramid of blurs, at its own size: the level before (p[0].x 1, or
+// nothing at 0), and the copies of a smaller level brought up to this size by its bilinear filter
+// and shifted around each texel by an offset of this level's texels, each times the copies'
+// factor through the dead zone of the original's 8-bit steps, the sum held at 1 as its 8-bit pages
+// held it. p[0]: the level before, the copies' factor, the offset, the copies (8 around, 4 on the
+// diagonals); p[1]: the smaller level's texels per texel of this one.
+@group(0) @binding(2) var spread_before: texture_2d<f32>;
+@group(0) @binding(3) var spread_copies: texture_2d<f32>;
 
 @fragment
-fn glow_up(in: ImageOut) -> @location(0) vec4f {
-    let size = vec2f(textureDimensions(glow_level));
-    let uv = in.position.xy / size;
-    var rgb = textureLoad(glow_level, vec2i(in.position.xy), 0).rgb * u.p[0].x;
-    if (u.p[0].y > 0.5) {
-        let d = 1.0 / size;
-        var wide = vec3f(0.0);
-        for (var y = -1; y <= 1; y = y + 1) {
-            for (var x = -1; x <= 1; x = x + 1) {
-                let w = f32((2 - abs(x)) * (2 - abs(y)));
-                wide = wide + w * textureSampleLevel(glow_wider, linear_clamp, uv + vec2f(f32(x), f32(y)) * d, 0.0).rgb;
-            }
+fn glow_spread(in: ImageOut) -> @location(0) vec4f {
+    let q = in.position.xy;
+    var rgb = textureLoad(spread_before, vec2i(q), 0).rgb * u.p[0].x;
+    let size = vec2f(textureDimensions(spread_copies));
+    let o = u.p[0].z;
+    let copies = i32(u.p[0].w);
+    for (var i = 0; i < copies; i = i + 1) {
+        // The four diagonals first, then the four sides.
+        let a = select(-o, o, (i & 1) == 1);
+        let b = select(-o, o, (i & 2) == 2);
+        var shift = vec2f(a, b);
+        if (i >= 4) {
+            shift = select(vec2f(a, 0.0), vec2f(0.0, a), (i & 2) == 2);
         }
-        rgb = rgb + wide / 16.0;
+        let at = (q - shift) * u.p[1].xy;
+        rgb = rgb + dead_zone(textureSampleLevel(spread_copies, linear_clamp, at / size, 0.0).rgb * u.p[0].y);
     }
-    return vec4f(rgb, 1.0);
+    return vec4f(min(rgb, vec3f(1.0)), 1.0);
 }
 
 // ---- program glow_apply
-// The bloom and the light of the glowing parts on the surfaces around them, added to the picture:
-// the light is the page's mean over a wide area times the surface's color before light (the base
-// color output), where a surface wrote one. p[0]: the light's strength, the dither (1 on), the base
-// color output (1 there).
-@group(0) @binding(2) var bloom: texture_2d<f32>;
-@group(0) @binding(3) var spread_near: texture_2d<f32>;
-@group(0) @binding(4) var spread_far: texture_2d<f32>;
-@group(0) @binding(5) var surface_base: texture_2d<f32>;
+// The original glow's last step, smoothed: its pyramid brought to the picture's size by a cubic
+// B-spline and added at 127 of 128 twice through the dead zone, times the bloom's strength. The
+// blend adds it to the picture, which holds at white as the original's page did. p[0]: the
+// strength, the dither (1 on); p[1]: the picture's size.
+@group(0) @binding(2) var glow_pyramid: texture_2d<f32>;
 
 @fragment
 fn glow_apply(in: ImageOut) -> @location(0) vec4f {
-    let size = vec2f(textureDimensions(surface_base));
-    let uv = in.position.xy / size;
-    var rgb = textureSampleLevel(bloom, linear_clamp, uv, 0.0).rgb;
-    if (u.p[0].z > 0.5 && u.p[0].x > 0.0) {
-        let base = textureLoad(surface_base, vec2i(in.position.xy), 0);
-        if (base.a > 0.25) {
-            let light = textureSampleLevel(spread_near, linear_clamp, uv, 0.0).rgb * 0.5 +
-                        textureSampleLevel(spread_far, linear_clamp, uv, 0.0).rgb * 0.5;
-            rgb = rgb + light * base.rgb * (1.5 * u.p[0].x);
-        }
-    }
-    // A soft limit of what is added, as the original's 8-bit pages saturated where the glow is
-    // dense: equal for faint light, never more than a full level of white.
-    rgb = vec3f(1.0) - exp(-max(rgb, vec3f(0.0)));
+    let uv = in.position.xy / u.p[1].xy;
+    let k = 127.0 / 128.0;
+    var rgb = dead_zone(bspline(glow_pyramid, uv) * (k * k)) * u.p[0].x;
     if (u.p[0].y > 0.5) {
         rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
     }
     return vec4f(max(rgb, vec3f(0.0)), 0.0);
+}
+
+// ---- program glow_light
+// The light of the glowing parts on the surfaces around them: the page's mean over two wide levels
+// brought up by a cubic B-spline, times the surface's color before light (the base color output),
+// where a surface wrote one. The blend screens it over the picture (the picture's own brightness
+// held back from it), so that already bright places are hardly lifted. p[0]: the light's strength,
+// the dither (1 on); p[1]: the picture's size.
+@group(0) @binding(2) var light_near: texture_2d<f32>;
+@group(0) @binding(3) var light_far: texture_2d<f32>;
+@group(0) @binding(4) var light_base: texture_2d<f32>;
+
+@fragment
+fn glow_light(in: ImageOut) -> @location(0) vec4f {
+    let base = textureLoad(light_base, vec2i(in.position.xy), 0);
+    if (base.a < 0.25) {
+        return vec4f(0.0);
+    }
+    let uv = in.position.xy / u.p[1].xy;
+    let light = bspline(light_near, uv) * 0.5 + bspline(light_far, uv) * 0.5;
+    var rgb = light * base.rgb * (1.5 * u.p[0].x);
+    if (u.p[0].y > 0.5) {
+        rgb = rgb + vec3f((gradient_noise(in.position.xy) - 0.5) / 255.0);
+    }
+    return vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 0.0);
 }

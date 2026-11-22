@@ -12,6 +12,10 @@ if(NOT SDL3_FOUND)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    # The program draws through wgpu-native only: SDL makes the window and takes its input, with no
+    # OpenGL or OpenGL ES context of its own.
+    set(SDL_OPENGL OFF CACHE BOOL "" FORCE)
+    set(SDL_OPENGLES OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(SDL3
         GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
         GIT_TAG d9d5536704d585616d4db3c8ba3c4ff6fc2757e1 # release-3.4.8
@@ -66,6 +70,8 @@ if(_wgpu_memory_hints)
     target_compile_definitions(zohar_wgpu INTERFACE ZOHAR_WGPU_HAS_MEMORY_HINTS)
 endif()
 if(WIN32)
+    # opengl32 is only what the prebuilt library itself links against (it carries code for backends the
+    # program never asks for, see zr_gpu_create).
     set_target_properties(zohar_wgpu PROPERTIES IMPORTED_LOCATION "${_wgpu_dir}/lib/wgpu_native.lib")
     target_link_libraries(zohar_wgpu INTERFACE ws2_32 userenv bcrypt ntdll d3dcompiler opengl32 propsys runtimeobject oleaut32 ole32)
 else()

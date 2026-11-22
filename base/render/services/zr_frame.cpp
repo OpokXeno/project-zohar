@@ -1589,7 +1589,6 @@ void ZrContext::execute(ZrFrame *frame) {
                 in.target = target;
                 in.page = page;
                 in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
-                in.space_width = space_width;
                 in.light = picture_options.glow_light;
                 in.bloom = picture_options.glow_bloom;
                 in.dither = picture_options.dither != 0;

@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
-const char *const kDisplayBackends[5] = {"default", "vulkan", "opengl", "metal", "dx12"};
+const char *const kDisplayBackends[4] = {"default", "vulkan", "metal", "dx12"};
 
 namespace {
 
@@ -79,7 +79,7 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.exclusive_resolution";
     o->exclusive_resolution = zcfg_register_string(r, "video.exclusive_resolution", "desktop", &now);
     restart.description_key = "settings.video.backend";
-    o->backend = zcfg_register_enum(r, "video.backend", 0, kDisplayBackends, 5, &restart);
+    o->backend = zcfg_register_enum(r, "video.backend", 0, kDisplayBackends, 4, &restart);
     now.description_key = "settings.video.vsync";
     o->vsync = zcfg_register_enum(r, "video.vsync", ZR_VSYNC_ON, kVsyncModes, 3, &now);
     now.description_key = "settings.video.frame_limiter";

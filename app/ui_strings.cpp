@@ -6,6 +6,7 @@
 
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
+#include "zohar/zr_gpu.h"
 #include "zohar/zp.h"
 #include "zohar/zstr.h"
 
@@ -99,6 +100,41 @@ std::string ui_format(const char *key, std::initializer_list<std::string> args) 
     }
     out.resize(n);
     return out;
+}
+
+namespace {
+
+/* The English text of a key with {1}, {2} and on replaced by the arguments. */
+std::string english_format(const char *key, const std::vector<std::string> &args) {
+    std::string out;
+    const char *text = zstr_english(key);
+    for (const char *p = text ? text : key; *p; p++) {
+        if (p[0] == '{' && p[1] >= '1' && p[1] <= '9' && p[2] == '}') {
+            const size_t i = static_cast<size_t>(p[1] - '1');
+            if (i < args.size())
+                out += args[i];
+            p += 2;
+        } else {
+            out += *p;
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+std::string ui_gpu_failure_text(bool english) {
+    ZrGpuFailure f;
+    zr_gpu_last_failure(&f);
+    const char *reason_key = f.reason == ZR_GPU_FAIL_LIBRARY   ? "gpu.reason.library"
+                             : f.reason == ZR_GPU_FAIL_SURFACE ? "gpu.reason.surface"
+                             : f.reason == ZR_GPU_FAIL_FEATURE ? "gpu.reason.feature"
+                             : f.reason == ZR_GPU_FAIL_DEVICE  ? "gpu.reason.device"
+                                                               : "gpu.reason.no_adapter";
+    const std::vector<std::string> reason_args = {f.adapter, f.backend, f.feature};
+    if (english)
+        return english_format("gpu.cannot_run", {english_format(reason_key, reason_args)});
+    return ui_format("gpu.cannot_run", {ui_format(reason_key, {f.adapter, f.backend, f.feature})});
 }
 
 std::string ui_label(const char *key, const char *id) {

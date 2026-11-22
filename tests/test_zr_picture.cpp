@@ -1,11 +1,12 @@
-/* The passes of the picture's improvements (zr_picture.h) without a window: the arithmetic of the
- * bloom's strength against the original glow, the dither of a draw, and the visibility of the
- * occlusion's main pass on depths made here. */
+/* The passes of the picture's improvements (zr_picture.h) without a window: the grid of the glow and
+ * its halo against the original glow's 8-bit pyramid, the dither of a draw, and the visibility of
+ * the occlusion's main pass on depths made here. */
 #include "zohar/zlog.h"
 #include "zohar/zr_gpu.h"
 #include "zr_picture.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -34,24 +35,175 @@ uint16_t to_half(float f) {
     return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | mantissa);
 }
 
-/* The gain of the original's pyramid, written out from gifStateDrawBlurFrame with the divisor 3:
- * alpha 13, 19 and 26, 8, 8 and 4 copies, the texel taken at 127 of 128 and the last add at 127. */
-void test_glow_gain() {
-    const float t = 127.0f / 128.0f;
-    const float expected = (8.0f * 13.0f / 128.0f * t) * (1.0f + 8.0f * 19.0f / 128.0f * t) *
-                           (1.0f + 4.0f * 26.0f / 128.0f * t) * t;
-    const float gain = zr_picture::original_glow_gain(3);
-    ZTEST_CHECK(std::fabs(gain - expected) < 1e-4f);
-    ZTEST_CHECK(gain > 3.0f && gain < 3.3f);
-    /* The bloom's levels add up to the gain asked for, each a part of it. */
-    float weights[8];
-    zr_picture::bloom_weights(gain, 5, weights);
-    float sum = 0.0f;
-    for (int k = 0; k < 5; k++) {
-        ZTEST_CHECK(weights[k] > 0.0f && weights[k] < gain);
-        sum += weights[k];
+/* The grid of the glow: its first level is two of the original's 512 x 448 pixels at any size of the
+ * picture, and the smaller levels follow from it as the original's did. */
+void test_glow_grid() {
+    const zr_picture::GlowGrid a = zr_picture::glow_grid(512, 448);
+    ZTEST_CHECK_EQ(a.first[0], 256);
+    ZTEST_CHECK_EQ(a.first[1], 224);
+    ZTEST_CHECK_EQ(a.half[0], 128);
+    ZTEST_CHECK_EQ(a.half[1], 112);
+    ZTEST_CHECK_EQ(a.sixth[0], 85);
+    ZTEST_CHECK_EQ(a.sixth[1], 74);
+    ZTEST_CHECK_EQ(a.light[3][1], 14);
+    const zr_picture::GlowGrid b = zr_picture::glow_grid(5123, 1440);
+    ZTEST_CHECK_EQ(b.first[1], 224);
+    ZTEST_CHECK_EQ(b.first[0], 797);
+    const zr_picture::GlowGrid c = zr_picture::glow_grid(3840, 2160);
+    ZTEST_CHECK_EQ(c.first[1], 224);
+    ZTEST_CHECK_EQ(c.first[0], 399);
+    /* The dead zone: nothing under a quarter of a level, three quarters of a level less above one and a
+     * quarter, continuous between. */
+    ZTEST_CHECK(zr_picture::glow_dead_zone(0.2f / 255.0f) == 0.0f);
+    ZTEST_CHECK(std::fabs(zr_picture::glow_dead_zone(1.25f / 255.0f) * 255.0f - 0.5f) < 1e-4f);
+    ZTEST_CHECK(std::fabs(zr_picture::glow_dead_zone(100.0f / 255.0f) * 255.0f - 99.25f) < 1e-3f);
+}
+
+/* The original glow of Episode II (gifStateDrawBlurFrame) at 512 x 448 with 8-bit pages, one channel:
+ * what it adds to the picture over a page. Each sprite samples its texture bilinearly at the
+ * pixels' centres, takes the texel at 127 of 128 and adds (C * alpha) >> 7, held at 255. */
+struct Plane {
+    int w = 0, h = 0;
+    std::vector<double> v;
+    Plane(int width, int height) : w(width), h(height), v(static_cast<size_t>(width) * height, 0.0) {}
+    double &at(int x, int y) { return v[static_cast<size_t>(y) * w + x]; }
+    double get(int x, int y) const {
+        x = x < 0 ? 0 : (x >= w ? w - 1 : x);
+        y = y < 0 ? 0 : (y >= h ? h - 1 : y);
+        return v[static_cast<size_t>(y) * w + x];
     }
-    ZTEST_CHECK(std::fabs(sum - gain) < 1e-4f);
+    /* The texture at (u, v) in texels, filtered. */
+    double sample(double u, double t) const {
+        u -= 0.5;
+        t -= 0.5;
+        const int x = static_cast<int>(std::floor(u)), y = static_cast<int>(std::floor(t));
+        const double fx = u - x, fy = t - y;
+        return (get(x, y) * (1 - fx) + get(x + 1, y) * fx) * (1 - fy) + (get(x, y + 1) * (1 - fx) + get(x + 1, y + 1) * fx) * fy;
+    }
+};
+
+/* A sprite of ow x oh pixels at (ox, oy) reading sw x sh texels of src, added at alpha into dst. */
+void sprite_add(Plane &dst, const Plane &src, int ox, int oy, int ow, int oh, int sw, int sh, int alpha) {
+    for (int y = 0; y < oh; y++)
+        for (int x = 0; x < ow; x++) {
+            const int px = x + ox, py = y + oy;
+            if (px < 0 || py < 0 || px >= dst.w || py >= dst.h)
+                continue;
+            const double c = std::floor(std::floor(src.sample((x + 0.5) * sw / ow, (y + 0.5) * sh / oh)) * 127 / 128);
+            dst.at(px, py) = std::min(255.0, dst.at(px, py) + std::floor(c * alpha / 128));
+        }
+}
+
+/* A sprite of ow x oh pixels reading sw x sh texels of src, written. */
+Plane sprite_copy(const Plane &src, int ow, int oh, int sw, int sh) {
+    Plane out(ow, oh);
+    for (int y = 0; y < oh; y++)
+        for (int x = 0; x < ow; x++)
+            out.at(x, y) = std::floor(std::floor(src.sample((x + 0.5) * sw / ow, (y + 0.5) * sh / oh)) * 127 / 128);
+    return out;
+}
+
+Plane original_glow(const Plane &page) {
+    const int a = 40 / 3;
+    Plane work(512, 448);
+    Plane t = sprite_copy(page, 256, 224, 512, 448);
+    const int ring[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+    for (const auto &o : ring)
+        sprite_add(work, t, o[0], o[1], 256, 224, 256, 224, a);
+    Plane t2 = sprite_copy(work, 128, 112, 256, 224);
+    for (const auto &o : ring)
+        sprite_add(work, t2, o[0] * 2, o[1] * 2, 256, 224, 128, 112, static_cast<int>(a * 1.5f));
+    Plane t3 = sprite_copy(work, 85, 74, 256, 224);
+    for (int k = 4; k < 8; k++)
+        sprite_add(work, t3, ring[k][0] * 2, ring[k][1] * 2, 256, 224, 85, 74, a * 2);
+    Plane out(512, 448);
+    sprite_add(out, work, 0, 0, 512, 448, 256, 224, 127);
+    return out;
+}
+
+/* The mean of a plane over rings one original pixel wide around a centre, the plane being scale
+ * times the original's size. */
+std::vector<double> radial(const std::vector<double> &v, int w, int h, double cx, double cy, double scale, int rings) {
+    std::vector<double> sum(rings, 0.0), count(rings, 0.0);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const int r = static_cast<int>(std::hypot(x + 0.5 - cx * scale, y + 0.5 - cy * scale) / scale);
+            if (r < rings) {
+                sum[r] += v[static_cast<size_t>(y) * w + x];
+                count[r] += 1.0;
+            }
+        }
+    for (int r = 0; r < rings; r++)
+        sum[r] = count[r] > 0 ? sum[r] / count[r] : 0.0;
+    return sum;
+}
+
+/* The bloom against the original glow: a round lamp of the page, white or half bright, spreads the
+ * same halo as the original's pyramid of 8-bit blurs, ring by ring, at the original's size and at
+ * three times it, where the halo covers the same share of the picture. */
+void test_glow_profile() {
+    const double cx = 256.3, cy = 224.3;
+    struct Lamp {
+        double radius, level;
+    };
+    const Lamp lamps[3] = {{2.0, 255.0}, {6.0, 255.0}, {4.0, 128.0}};
+    for (const Lamp &lamp : lamps) {
+        Plane page(512, 448);
+        for (int y = 0; y < 448; y++)
+            for (int x = 0; x < 512; x++)
+                page.at(x, y) = std::hypot(x + 0.5 - cx, y + 0.5 - cy) <= lamp.radius ? lamp.level : 0.0;
+        const Plane reference = original_glow(page);
+        const std::vector<double> expected = radial(reference.v, 512, 448, cx, cy, 1.0, 24);
+        double expected_sum = 0;
+        for (double v : reference.v)
+            expected_sum += v;
+        for (int scale = 1; scale <= 3; scale += 2) {
+            const int w = 512 * scale, h = 448 * scale;
+            const int usage = ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE | ZR_GPU_USAGE_COPY_DEST;
+            ZrGpuTexture *target = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA8, usage);
+            ZrGpuTexture *source = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RGBA8, usage);
+            std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4, 0);
+            zr_gpu_texture_write(dev, target, 0, 0, w, h, pixels.data());
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (std::hypot(x + 0.5 - cx * scale, y + 0.5 - cy * scale) <= lamp.radius * scale)
+                        for (int k = 0; k < 3; k++)
+                            pixels[(static_cast<size_t>(y) * w + x) * 4 + k] = static_cast<uint8_t>(lamp.level);
+            zr_gpu_texture_write(dev, source, 0, 0, w, h, pixels.data());
+            zr_picture::State *state = zr_picture::create();
+            zr_picture::GlowInputs in;
+            in.target = target;
+            in.page = source;
+            in.bloom = 1.0f;
+            ZTEST_CHECK(zr_picture::glow(dev, state, in));
+            ZTEST_CHECK_EQ(zr_gpu_read(dev, target, 0, 0, w, h, pixels.data()), Z_OK);
+            std::vector<double> got_plane(static_cast<size_t>(w) * h);
+            double got_sum = 0;
+            for (size_t i = 0; i < got_plane.size(); i++) {
+                got_plane[i] = pixels[i * 4];
+                got_sum += got_plane[i];
+            }
+            got_sum /= static_cast<double>(scale * scale);
+            const std::vector<double> got = radial(got_plane, w, h, cx, cy, static_cast<double>(scale), 24);
+            double worst = 0;
+            for (int r = 0; r < 24; r++)
+                worst = std::max(worst, std::fabs(got[r] - expected[r]));
+            std::printf("glow: lamp %.0f px at %.0f, %dx: sum %.0f against %.0f, rings off by %.1f at most\n",
+                        lamp.radius, lamp.level, scale, got_sum, expected_sum, worst);
+            std::printf("  original");
+            for (int r = 0; r < 20; r++)
+                std::printf(" %3.0f", expected[r]);
+            std::printf("\n  bloom   ");
+            for (int r = 0; r < 20; r++)
+                std::printf(" %3.0f", got[r]);
+            std::printf("\n");
+            ZTEST_CHECK(worst < 14.0);
+            ZTEST_CHECK(std::fabs(got_sum - expected_sum) < 0.12 * expected_sum);
+            zr_picture::destroy(dev, state);
+            zr_gpu_texture_destroy(dev, target);
+            zr_gpu_texture_destroy(dev, source);
+        }
+    }
 }
 
 /* A draw with the dither: a band whose color runs from 100 to 101 across 64 pixels comes out as a
@@ -153,17 +305,38 @@ void test_occlusion_main() {
     p[14] = 0.15f;
     std::vector<uint16_t> texels;
     std::vector<uint16_t> result(w * h * 2);
-    for (int scene = 0; scene < 2; scene++) {
-        /* Scene 0: everything at distance 5. Scene 1: the right half 0.4 nearer. */
+    for (int scene = 0; scene < 3; scene++) {
+        /* Scene 0: everything at distance 5. Scene 1: the right half 0.4 nearer. Scene 2: a floor
+         * one unit under the camera, seen at a grazing angle below the middle of the picture, each
+         * level the nearest of the 2 x 2 texels of the level before as the passes make them. */
+        std::vector<float> floor_depth;
         for (int k = 0; k < 3; k++) {
             const int lw = w >> k, lh = h >> k;
             texels.assign(static_cast<size_t>(lw) * lh * 2, 0);
+            std::vector<float> depth(static_cast<size_t>(lw) * lh, 0.0f);
             for (int y = 0; y < lh; y++)
                 for (int x = 0; x < lw; x++) {
-                    const bool near_half = scene == 1 && x >= lw / 2;
-                    texels[(y * lw + x) * 2] = to_half(near_half ? 4.6f : 5.0f);
-                    texels[(y * lw + x) * 2 + 1] = to_half(0.5f);
+                    float z = 5.0f;
+                    if (scene == 1 && x >= lw / 2)
+                        z = 4.6f;
+                    if (scene == 2) {
+                        if (k == 0) {
+                            const float t = (2.0f * y + 1.0f - 64.0f) * 0.01f;
+                            z = t > 0.15f ? 1.0f / t : 0.0f;
+                        } else {
+                            z = 0.0f;
+                            for (int i = 0; i < 4; i++) {
+                                const float s = floor_depth[static_cast<size_t>(2 * y + (i >> 1)) * (lw * 2) + 2 * x + (i & 1)];
+                                if (s > 0.0f && (z == 0.0f || s < z))
+                                    z = s;
+                            }
+                        }
+                    }
+                    depth[static_cast<size_t>(y) * lw + x] = z;
+                    texels[(y * lw + x) * 2] = to_half(z);
+                    texels[(y * lw + x) * 2 + 1] = to_half(z > 0.0f ? 0.5f : 0.0f);
                 }
+            floor_depth = depth;
             zr_gpu_texture_write(dev, levels[k], 0, 0, lw, lh, texels.data());
         }
         ZTEST_CHECK(zr_gpu_image_pass(dev, program, out, levels, p, sizeof(p)));
@@ -174,7 +347,15 @@ void test_occlusion_main() {
                 sum += from_half(result[(y * w + x) * 2]);
             return sum / (h - 16);
         };
-        if (scene == 0) {
+        if (scene == 2) {
+            double sum = 0;
+            for (int y = 44; y < 60; y++)
+                for (int x = 8; x < 56; x++)
+                    sum += from_half(result[(y * w + x) * 2]);
+            const double floor_open = sum / (16.0 * 48.0);
+            std::printf("occlusion: a floor at a grazing angle %.3f\n", floor_open);
+            ZTEST_CHECK(floor_open > 0.97);
+        } else if (scene == 0) {
             std::printf("occlusion: flat %.3f %.3f\n", column(16), column(40));
             ZTEST_CHECK(column(16) > 0.97 && column(40) > 0.97);
             ZTEST_CHECK(std::fabs(from_half(result[(32 * w + 16) * 2 + 1]) - 5.0f) < 0.01f);
@@ -198,7 +379,7 @@ void test_occlusion_main() {
 
 int main() {
     zlog_add_console_sink();
-    test_glow_gain();
+    test_glow_grid();
     dev = zr_gpu_create(nullptr, 0, 0, ZR_GPU_BACKEND_DEFAULT);
     if (!dev) {
         std::printf("no graphics device, the passes are skipped\n");
@@ -206,6 +387,7 @@ int main() {
     }
     test_dither();
     test_occlusion_main();
+    test_glow_profile();
     zr_gpu_destroy(dev);
     ZTEST_END();
 }

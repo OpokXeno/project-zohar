@@ -420,9 +420,10 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *   occlusion_object  its strength on characters and objects (0 to 1)
  *   occlusion_radius  its reach, in heights of a standing character (zr_picture::kCharacterHeight)
  *   glow              the parts the game draws into its glow (zr_frame_glow) light the surfaces
- *                     around them, and their bloom is a modern one
+ *                     around them, and their bloom is the original glow's halo drawn smoothly at
+ *                     the picture's resolution
  *   glow_light        the strength of that light on the surfaces (0 to 2)
- *   glow_bloom        the strength of the bloom against the original glow's (0 to 2, 1 the same mean)
+ *   glow_bloom        the strength of the bloom against the original glow's (0 to 2, 1 the same)
  *   picture_rate      the pictures shown per second, for how long the occlusion's history lasts
  * The occlusion asks for the motion and base color outputs and the glow for the base color output
  * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
