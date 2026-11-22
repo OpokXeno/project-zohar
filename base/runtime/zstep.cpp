@@ -2,12 +2,15 @@
 #include "zohar/zstep.h"
 
 #include <cmath>
+#include <cstdint>
 
 namespace {
 
 struct Step {
     uint32_t logic = 0;   /* millihertz */
     uint32_t picture = 0; /* millihertz, 0 for the logic rate */
+    /* The length of a logic frame in logic periods (zstep_set_logic_length). */
+    uint32_t length_num = 1, length_den = 1;
     /* The phase in units of 1/den of a logic frame, 0 on a boundary. A rendered frame adds num. */
     uint32_t num = 1, den = 1;
     uint32_t phase = 0;
@@ -21,16 +24,28 @@ Step g_step;
 
 } // namespace
 
+namespace {
+
+/* The length of a rendered frame in logic frames, num / den, from the rates and the length of a
+ * logic frame: one whole logic frame when pictures come no faster than logic frames. */
+void set_ratio(Step &s) {
+    const uint64_t num = static_cast<uint64_t>(s.logic) * s.length_den;
+    const uint64_t den = static_cast<uint64_t>(s.picture) * s.length_num;
+    if (num == 0 || den <= num || den > UINT32_MAX) {
+        s.num = s.den = 1;
+    } else {
+        s.num = static_cast<uint32_t>(num);
+        s.den = static_cast<uint32_t>(den);
+    }
+}
+
+} // namespace
+
 void zstep_set_rates(uint32_t logic_millihertz, uint32_t picture_millihertz) {
     Step &s = g_step;
     s.logic = logic_millihertz;
     s.picture = picture_millihertz;
-    if (logic_millihertz == 0 || picture_millihertz <= logic_millihertz) {
-        s.num = s.den = 1;
-    } else {
-        s.num = logic_millihertz;
-        s.den = picture_millihertz;
-    }
+    set_ratio(s);
     s.phase = 0;
     s.measured = false;
     s.span = {1, 1, 1};
@@ -41,8 +56,26 @@ uint32_t zstep_logic_millihertz(void) {
     return g_step.logic;
 }
 
+void zstep_set_logic_length(uint32_t num, uint32_t den) {
+    Step &s = g_step;
+    if (num == 0 || den == 0)
+        num = den = 1;
+    if (static_cast<uint64_t>(num) * s.length_den == static_cast<uint64_t>(den) * s.length_num)
+        return;
+    s.length_num = num;
+    s.length_den = den;
+    set_ratio(s);
+    s.phase = 0;
+    s.measured = false;
+}
+
 uint32_t zstep_picture_millihertz(void) {
     return g_step.picture;
+}
+
+uint32_t zstep_frame_millionths(void) {
+    const Step &s = g_step;
+    return static_cast<uint32_t>(1000000ull * s.num / s.den);
 }
 
 int zstep_active(void) {

@@ -72,9 +72,11 @@ extern GsDispEnv x2_DispEnv;
 extern signed char x2_pxyTickScaleDouble;
 extern signed char x2_xglRenderVSyncInterval;
 
-/* PORT: how the render step paces the frame it ends, by the kind of loop that ended it: a frame
- * shorter than a logic frame (a loop of pieces), a whole logic frame of x2_xglRenderVSyncInterval
- * fields, or a frame of the 60 Hz mode (x2_pxyTickScaleDouble 1: one field, no logic frame).
+/* PORT: how the render step paces the frame it ends, by the kind of loop that ended it: a frame of
+ * a loop of pieces, a frame of a loop of whole logic frames of x2_xglRenderVSyncInterval fields
+ * (the logic frame's own picture, or at a higher frame rate that picture shown again), or a frame
+ * of the 60 Hz mode (x2_pxyTickScaleDouble 1: one field, no logic frame). A frame lasts its share
+ * of the loop's logic frame at the frame rate.
  * x2_xglRenderPaceOf gives the kind of the frame being ended, the fields it lasts in millionths of
  * a field and whether it counts a logic frame; x2_xglRenderPaces adds them up for the run report,
  * so that a loop whose logic goes faster than the game's rate shows. */

@@ -58,17 +58,24 @@ uint64_t x2_xglStepPictureLogicFrame(void);
 /* The frame boundary's mark of that logic frame, before the program's turn begins the next frame. */
 void x2_xglStepPictureBegin(void);
 /* 1: the frame being ended was a whole logic frame of a loop that does not know the step
- * service, and the next frame is one too (x2_xglSleep). 0: the loop advances by pieces
- * (x2_xglSleepFrame). */
+ * service, and so is the next logic frame; the frames between them show its picture again
+ * (x2_xglSleep). 0: the loop advances by pieces (x2_xglSleepFrame). */
 void x2_xglStepLoopWhole(int whole);
 /* Decides how long the frame of the next round lasts, at the program's turn. */
 void x2_xglStepRound(void);
-/* What the render step measured the last frame to last, in millionths of a logic frame: for a
- * rate that nothing fixes, and for a frame of a fixed rate that was late. 0 for a frame of a
- * fixed rate that ended on time, which takes its exact share. */
+/* What the render step measured the last frame to last, in millionths of a logic frame, for a
+ * rate that nothing fixes. */
 void x2_xglStepElapsed(unsigned int millionths);
-/* The length of the frame that the render step hands over in this round. */
+/* Time that a frame of a fixed rate lasted beyond its share, in millionths of a logic frame: the
+ * next frames advance the game by it on top of their share. */
+void x2_xglStepLate(unsigned int millionths);
+/* The length of the frame that the render step hands over in this round, and whether its loop
+ * draws whole logic frames (x2_xglSleep), the pictures between them showing the last one again. */
 ZstepSpan x2_xglStepHandedSpan(void);
+int x2_xglStepHandedWhole(void);
+/* The display fields of a logic frame of the loop that runs: x2_xglRenderVSyncInterval, or one in
+ * the 60 Hz mode. */
+int x2_xglStepLoopFields(void);
 /* 1 when the frame of this round holds the start of a logic frame: the pads are read and the
  * file service and the cameras do their per-frame work then. */
 int x2_xglStepRoundTick(void);

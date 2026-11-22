@@ -677,6 +677,24 @@ extern const char x2_titleDisc2Path[];
 
 /* The title screen: loads the title assets, then runs the menu until it returns where to go next
  * (TITLE_SELECT_ in main/control_entry.h). */
+/*
+ * PORT: a frame that holds no start of a logic frame draws the demo scene again as the logic frame
+ * before it left it, with no time gone by (x2_StepDrawRun), as the battle's loop does: the cameras
+ * and the actors at the part of the logic frame that the picture shows, the settings of the model
+ * library's frame that the logic frame gave, and in the render step what the logic frame's text
+ * and the title's picture drew.
+ */
+static void titleDrawRun(void) {
+    x2_StepDrawRun = 1;
+    x2_StepShown = x2_StepReached;
+    x2_xglStudioStepShow(x2_StepReached);
+    x2_pxyFrameSettingsAgain();
+    x2_XenoActorDrawAgainBegin();
+    x2_XenoActorDisp();
+    x2_xglSleepFrame();
+    x2_StepDrawRun = 0;
+}
+
 static unsigned int titleRun(void) {
     int save_found[3];
     int object_size;
@@ -812,6 +830,13 @@ static unsigned int titleRun(void) {
     x2_padDebugCount = 0;
 
     for (;;) {
+        /* PORT: a frame that holds no start of a logic frame draws the demo scene again at the part of
+         * the logic frame it shows (titleDrawRun). */
+        if (!x2_GameStepFrameBegin()) {
+            titleDrawRun();
+            continue;
+        }
+        x2_StepShown = x2_StepReached;
         if (titleState.field_14 != 0) {
             if (input_lockout > 0) {
                 input_lockout--;
@@ -870,7 +895,12 @@ static unsigned int titleRun(void) {
         x2_titleRunScene();
         x2_titleFrameHookDummy();
         x2_xglFontPrintExtFunc(0, x2_titleDrawFrame, 0);
-        x2_xglSleep();
+        /* PORT: what the logic frame set in the model library and the cameras it left, for the
+         * pictures of the rest of the logic frame, and the cameras of this picture. */
+        x2_pxyFrameSettingsKeep();
+        x2_xglStudioStepKeep(x2_xglStepLogicFrame());
+        x2_xglStudioStepShow(x2_StepReached);
+        x2_xglSleepFrame();
     }
     switch (titleState.selected_group) {
     case -2: return x2_titleGroupMinus2Dummy();

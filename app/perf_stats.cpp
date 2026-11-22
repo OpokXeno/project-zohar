@@ -67,6 +67,9 @@ struct PerfStats {
      * arrays sent, and the sum and number of the card times seen. */
     uint64_t stats_card_vertices = 0, stats_param_bytes = 0, stats_param_sent = 0, stats_array_sent = 0;
     uint64_t stats_card_ns = 0, stats_card_times = 0, stats_card_runs = 0;
+    /* The device's sums of the time of the passes (ZrGpuStats.timed_ns) at the start of the period,
+     * and as the last picture left them. */
+    ZrGpuStats stats_timing_start = {}, stats_timing_now = {};
     ZpkCounters stats_reads_start = {};
     std::vector<uint32_t> stats_work_us;    /* the work time of each logic frame of the period */
     std::vector<uint32_t> stats_present_us; /* the time between two presents, of the period */
@@ -258,6 +261,7 @@ void stats_turn(PerfStats *s) {
     s->stats_turn_max_ns = std::max(s->stats_turn_max_ns, interval);
     ZrGpuStats gpu = {};
     zr_gpu_last_stats(&gpu);
+    s->stats_timing_now = gpu;
     s->stats_upload_bytes += gpu.vertex_bytes + gpu.index_bytes + gpu.uniform_bytes + gpu.texture_write_bytes -
                              gpu.upload_skipped_bytes + gpu.storage_bytes - gpu.storage_skipped_bytes +
                              gpu.buffer_write_bytes;
@@ -299,6 +303,24 @@ void stats_turn(PerfStats *s) {
     char game_text[256] = "";
     if (s->game && s->game->stats_text)
         s->game->stats_text(game_text, sizeof(game_text));
+    /* The device time of a picture's passes, over the pictures of the period whose times came back:
+     * the whole, by kind, the longest pass, the span from the first pass's start to the last one's
+     * end, and the passes. */
+    const ZrGpuStats &timing_now = s->stats_timing_now, &timing_start = s->stats_timing_start;
+    const uint64_t timed = timing_now.timed_frames - timing_start.timed_frames;
+    double timed_ms[ZR_GPU_TIMED_KINDS] = {}, timed_all_ms = 0, timed_longest_ms = 0, timed_span_ms = 0,
+           timed_passes = 0;
+    if (timed > 0 && timing_now.timed_frames >= timing_start.timed_frames) {
+        const double per = 1.0 / (static_cast<double>(timed) * 1e6);
+        for (int k = 0; k < ZR_GPU_TIMED_KINDS; k++) {
+            timed_ms[k] = static_cast<double>(timing_now.timed_ns[k] - timing_start.timed_ns[k]) * per;
+            timed_all_ms += timed_ms[k];
+        }
+        timed_longest_ms = static_cast<double>(timing_now.timed_longest_ns - timing_start.timed_longest_ns) * per;
+        timed_span_ms = static_cast<double>(timing_now.timed_span_ns - timing_start.timed_span_ns) * per;
+        timed_passes = static_cast<double>(timing_now.timed_passes - timing_start.timed_passes) / static_cast<double>(timed);
+    }
+    s->stats_timing_start = timing_now;
     /* The work time of the logic frames: average, median, 99th percentile and longest. */
     std::vector<uint32_t> &work = s->stats_work_us;
     double work_avg = 0, work_p50 = 0, work_p99 = 0, work_max = 0;
@@ -425,6 +447,14 @@ void stats_turn(PerfStats *s) {
             "perf.tip.upload", ZDBG_STATE_PLAIN);
         row("perf.row.draws", number("%.0f", static_cast<double>(s->stats_draws) / turns), "perf.tip.draws",
             ZDBG_STATE_PLAIN);
+        if (timed > 0)
+            row("perf.row.gpu_time",
+                say("perf.value.gpu_time",
+                    {number("%.2f", timed_all_ms), number("%.2f", timed_ms[ZR_GPU_TIMED_DEPTH]),
+                     number("%.2f", timed_ms[ZR_GPU_TIMED_SHADOW]),
+                     number("%.2f", timed_all_ms - timed_ms[ZR_GPU_TIMED_DEPTH] - timed_ms[ZR_GPU_TIMED_SHADOW]),
+                     number("%.2f", timed_span_ms)}),
+                "perf.tip.gpu_time", ZDBG_STATE_PLAIN);
         row("perf.row.scene",
             say("perf.value.scene", {number("%.0f", static_cast<double>(s->stats_scene_vertices) / turns),
                                      number("%.0f", static_cast<double>(s->stats_scene_triangles) / turns)}),
@@ -463,7 +493,9 @@ void stats_turn(PerfStats *s) {
             "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f "
             "present-ms avg=%.2f min=%.2f p50=%.2f p99=%.2f max=%.1f sd=%.2f "
             "cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
-            "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
+            "draws/turn=%.0f gpu-ms=%.2f (depth=%.2f flat=%.2f shadow=%.2f views=%.2f present=%.2f longest=%.2f "
+            "span=%.2f passes=%.1f) "
+            "upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
             "textures=%u (%.1fMiB) "
             "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
             "culled-models=%.1f culled-blocks=%.1f blocks-given=%.1f blocks-hidden=%.1f depth-writes-after-scene=%.1f "
@@ -479,7 +511,10 @@ void stats_turn(PerfStats *s) {
             work_avg, work_p50, work_p99, work_max, present_avg, present_min, present_p50, present_p99, present_max,
             present_sd, cpu_share * 100.0, static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6,
             static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
-            static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
+            static_cast<double>(s->stats_draws) / turns, timed_all_ms, timed_ms[ZR_GPU_TIMED_DEPTH],
+            timed_ms[ZR_GPU_TIMED_FLAT], timed_ms[ZR_GPU_TIMED_SHADOW], timed_ms[ZR_GPU_TIMED_VIEWS],
+            timed_ms[ZR_GPU_TIMED_PRESENT], timed_longest_ms, timed_span_ms, timed_passes,
+            static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
             static_cast<double>(s->stats_vertex_bytes) / turns / 1024.0,
             static_cast<double>(s->stats_index_bytes) / turns / 1024.0,
             static_cast<double>(s->stats_uniform_bytes) / turns / 1024.0,

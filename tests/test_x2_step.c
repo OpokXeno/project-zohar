@@ -140,14 +140,24 @@ static void test_whole_loops(void) {
 
     zstep_set_rates(30000, 120000);
     x2_xglStepLoopWhole(1);
-    for (i = 0; i < 10; i++) {
-        check(round_pieces(pieces, &time) == 1 && pieces[0].dt == 1.0f && pieces[0].tick,
-              "whole loop: a whole logic frame at 120");
-        check(zstep_frame_span().num == zstep_frame_span().den, "whole loop: the frame clock waits a whole frame");
+    /* The frames of a loop of whole logic frames keep the picture rate: the frame that holds a logic
+     * frame's start draws it, and the three after it show its picture again (x2_xglSleep). */
+    for (i = 0; i < 12; i++) {
+        check(round_pieces(pieces, &time) == 1 && fabsf(pieces[0].dt - 0.25f) < 1e-6f &&
+                  pieces[0].tick == (i % 4 == 0),
+              "whole loop: a quarter of a logic frame at 120, the logic frame's start every fourth");
+        check(zstep_frame_span().num * 4 == zstep_frame_span().den, "whole loop: the frame clock waits a quarter");
     }
     x2_xglStepLoopWhole(0);
     round_pieces(pieces, &time);
     check(pieces[0].tick && fabsf(pieces[0].dt - 0.25f) < 1e-6f, "pieces after a whole loop start on a boundary");
+    /* A phase of the title: logic frames of three fields, six pictures each at 120. */
+    x2_xglRenderVSyncInterval = 3;
+    for (i = 0; i < 12; i++) {
+        check(round_pieces(pieces, &time) == 1 && fabsf(pieces[0].dt - 1.0f / 6.0f) < 1e-6f &&
+                  pieces[0].tick == (i % 6 == 0),
+              "a loop of three fields: a sixth of a logic frame at 120, the logic frame's start every sixth");
+    }
     x2_xglRenderVSyncInterval = 1;
     round_pieces(pieces, &time);
     check(pieces[0].dt == 1.0f && pieces[0].tick, "a frame of one field is a whole frame");
@@ -164,10 +174,10 @@ static void test_measured(void) {
     zstep_set_rates(30000, 120000);
     x2_xglStepLoopWhole(0);
     round_pieces(pieces, &time);
-    x2_xglStepElapsed(600000);
+    x2_xglStepLate(350000);
     at = time;
     n = round_pieces(pieces, &time);
-    check(fabs(time - at - 0.6) < 1e-4, "a late frame takes the time it lasted");
+    check(fabs(time - at - 0.6) < 1e-4, "the frame after a late frame takes its share and the time lost");
     check(n == 1 || pieces[1].tick, "a late frame splits at the boundary it passes");
     at = time;
     round_pieces(pieces, &time);
@@ -981,15 +991,20 @@ static void test_pacing(void) {
         snprintf(what, sizeof(what), "pacing: a loop in pieces at %u mHz draws rate / 30 pictures per logic frame",
                  rates[i]);
         check(llabs((long long)(pictures * 30000ull) - (long long)(logic * rates[i])) <= (long long)rates[i], what);
-        pace_loop(rates[i], 1, 300, &fields, &logic, &pictures);
+        pace_loop(rates[i], 1, 1200, &fields, &logic, &pictures);
         snprintf(what, sizeof(what), "pacing: a loop of whole logic frames at %u mHz lasts two fields per logic frame",
                  rates[i]);
-        check(logic == 300 && fields == 300ull * 2000000ull, what);
+        check(logic > 1 && fields + pictures >= (logic - 1) * 2000000ull && fields <= (logic + 1) * 2000000ull, what);
+        snprintf(what, sizeof(what),
+                 "pacing: a loop of whole logic frames at %u mHz shows rate / 30 pictures per logic frame", rates[i]);
+        check(llabs((long long)(pictures * 30000ull) - (long long)(logic * rates[i])) <= (long long)rates[i], what);
         x2_pxyTickScaleDouble = 1;
-        pace_loop(rates[i], 1, 300, &fields, &logic, &pictures);
+        pace_loop(rates[i], 1, 1200, &fields, &logic, &pictures);
         x2_pxyTickScaleDouble = 0;
-        snprintf(what, sizeof(what), "pacing: the 60 Hz mode at %u mHz lasts one field per picture", rates[i]);
-        check(logic == 0 && fields == 300ull * 1000000ull, what);
+        snprintf(what, sizeof(what), "pacing: the 60 Hz mode at %u mHz shows rate / 60 pictures per field", rates[i]);
+        check(logic == 0 && llabs((long long)(fields / 1000000ull * rates[i]) - (long long)(pictures * 60000ull)) <=
+                                (long long)rates[i],
+              what);
     }
     zstep_set_rates(30000, 30000);
     x2_xglStepLoopWhole(0);

@@ -209,22 +209,15 @@ void x2_xglRenderDrawFlipPk(XglPacket *packet) {
 X2RenderPace x2_xglRenderPaces[X2_RENDER_PACE_KINDS];
 
 int x2_xglRenderPaceOf(unsigned long long *fieldMillionths, int *logic) {
-    const int fields = x2_xglRenderVSyncInterval > 0 ? x2_xglRenderVSyncInterval : 1;
     const ZstepSpan span = x2_xglStepHandedSpan();
 
+    *fieldMillionths = 1000000ull * (unsigned long long)x2_xglStepLoopFields() * span.num / span.den;
     if (x2_pxyTickScaleDouble == 1) {
-        *fieldMillionths = 1000000ull;
         *logic = 0;
         return X2_RENDER_PACE_FIELD;
     }
-    if (span.num != span.den) {
-        *fieldMillionths = 1000000ull * (unsigned long long)fields * zstep_logic_millihertz() / zstep_picture_millihertz();
-        *logic = span.ticks != 0;
-        return X2_RENDER_PACE_PIECES;
-    }
-    *fieldMillionths = 1000000ull * (unsigned long long)fields;
-    *logic = 1;
-    return X2_RENDER_PACE_WHOLE;
+    *logic = span.ticks != 0;
+    return x2_xglStepHandedWhole() ? X2_RENDER_PACE_WHOLE : X2_RENDER_PACE_PIECES;
 }
 
 /* PORT: counts the picture by the kind of loop that ended it (x2_xglRenderPaces, the run report). */
@@ -241,8 +234,8 @@ static int xglRenderPaceCount(void) {
 
 static void xglRenderSyncMove(void) {
     int late = 0;
-    int fields = x2_xglRenderVSyncInterval > 0 ? x2_xglRenderVSyncInterval : 1;
-    ZstepSpan span = x2_xglStepHandedSpan();
+    const int fields = x2_xglStepLoopFields();
+    const ZstepSpan span = x2_xglStepHandedSpan();
 
     xglRenderFrameDelta = 0;
     xglRenderSkippedFrameCount = 0;
@@ -251,35 +244,37 @@ static void xglRenderSyncMove(void) {
      * battle's result) last one field, as Episode I's 60 Hz mode does, and count no logic frame.
      * Without the wait they would follow the display's refresh or the frame limiter, and run four
      * times too fast at 240 pictures a second. */
-    if (kind == X2_RENDER_PACE_FIELD) {
-        zrt_clock_wait_span(1, 1, 1, false, &late);
-        return;
-    }
-    x2_step_test_delay();
-    /* A frame shorter than a logic frame lasts its share of the logic frame's fields, or what it
-     * took when nothing fixes the rate. A logic frame is counted when one began in it. */
-    if (kind == X2_RENDER_PACE_PIECES) {
-        if (zstep_measured()) {
-            x2_xglStepElapsed(zrt_clock_mark_span(fields, span.ticks != 0));
-        } else {
-            /* A frame that took longer than its share (a slow moment, or a display that shows
-             * fewer pictures than the rate asks for) tells the next one how long it was, and the
-             * next one advances the game by that: the game keeps pace with the clock and with
-             * the sound. The wait is the rate's own period. */
-            unsigned int num = zstep_logic_millihertz(), den = zstep_picture_millihertz();
-            unsigned int planned = (unsigned int)(1000000ull * num / den);
-            unsigned int actual = zrt_clock_wait_span(fields, num, den, span.ticks != 0, &late);
-
-            x2_xglStepElapsed(actual > planned + planned / 16 ? actual : 0);
+    const bool counts = kind != X2_RENDER_PACE_FIELD && span.ticks != 0;
+    if (span.num == span.den) {
+        if (kind == X2_RENDER_PACE_FIELD) {
+            zrt_clock_wait_span(1, 1, 1, false, &late);
+            return;
+        }
+        zrt_clock_wait_frame(fields, &late);
+        if (late > 0) {
+            xglRenderFrameDelta = 1;
+            xglRenderSkippedFrameCount = (fields + late) / 2 - 1;
+            if (xglRenderSkippedFrameCount < 0)
+                xglRenderSkippedFrameCount = 0;
         }
         return;
     }
-    zrt_clock_wait_frame(fields, &late);
-    if (late > 0) {
-        xglRenderFrameDelta = 1;
-        xglRenderSkippedFrameCount = (fields + late) / 2 - 1;
-        if (xglRenderSkippedFrameCount < 0)
-            xglRenderSkippedFrameCount = 0;
+    if (kind == X2_RENDER_PACE_PIECES)
+        x2_step_test_delay();
+    /* A frame shorter than a logic frame of the loop lasts its share of the logic frame's fields,
+     * or what it took when nothing fixes the rate. A logic frame is counted when one began in it. */
+    if (zstep_measured()) {
+        x2_xglStepElapsed(zrt_clock_mark_span(fields, counts));
+    } else {
+        /* A frame that took longer than its share (a slow moment, or a display that shows fewer
+         * pictures than the rate asks for) hands the time it lost to the next frames, which advance
+         * the game by that on top of their share: the game keeps pace with the clock and with the
+         * sound. The wait is the rate's own period, whatever the frame advanced. */
+        const unsigned int planned = zstep_frame_millionths();
+        const unsigned int actual = zrt_clock_wait_span(fields, planned, 1000000u, counts, &late);
+
+        if (actual > planned)
+            x2_xglStepLate(actual - planned);
     }
 }
 

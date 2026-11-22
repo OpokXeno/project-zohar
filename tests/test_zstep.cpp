@@ -45,6 +45,23 @@ int main() {
     zstep_set_rates(30000, 20000);
     ZTEST_CHECK(!zstep_active());
 
+    /* Logic frames of three fields where the logic rate counts two: at 60 a logic frame holds three
+     * frames, each a third of it, and the counts go on. At 20 they are whole again. */
+    zstep_set_rates(30000, 60000);
+    const uint64_t ticks_before = zstep_ticks();
+    zstep_set_logic_length(3, 2);
+    ZTEST_CHECK(zstep_active());
+    ZTEST_CHECK_EQ(zstep_frame_millionths(), 333333u);
+    for (int i = 0; i < 6; i++) {
+        ZTEST_CHECK_EQ(zstep_frame_begin(pieces), 1);
+        ZTEST_CHECK(std::fabs(pieces[0].dt - 1.0f / 3.0f) < 1e-6f && pieces[0].tick == (i % 3 == 0));
+    }
+    ZTEST_CHECK_EQ(static_cast<int>(zstep_ticks() - ticks_before), 2);
+    zstep_set_rates(30000, 20000);
+    ZTEST_CHECK(!zstep_active());
+    zstep_set_logic_length(1, 1);
+    ZTEST_CHECK_EQ(zstep_frame_millionths(), 1000000u);
+
     /* Twice the logic rate: halves, a tick on every second frame, never a split. */
     zstep_set_rates(30000, 60000);
     ZTEST_CHECK(zstep_active());

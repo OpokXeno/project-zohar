@@ -99,6 +99,21 @@ struct SpanSlot {
 };
 const int kSpanSlots = 4;
 
+/* A buffer that the times of a frame's passes come back through, with the kind of each pair of
+ * queries (kUntimed for a pair left out) and the number of queries. */
+struct TimingSlot {
+    WGPUBuffer buffer = nullptr;
+    std::atomic<int> state{0}; /* 0 free, 1 mapping, 2 mapped, 3 failed */
+    std::vector<uint8_t> kinds;
+    uint32_t queries = 0;
+};
+const int kTimingSlots = 4;
+/* Queries of one frame's passes: a pair per pass. The queries of each encode start at a multiple
+ * of kTimingAlign, so that their resolve lands at an offset the library accepts (256 bytes). */
+const uint32_t kTimingQueries = 1024;
+const uint32_t kTimingAlign = 32;
+const uint8_t kUntimed = 255;
+
 /* A buffer that a read of zr_gpu_readback_record comes back through. */
 struct ReadbackSlot {
     WGPUBuffer buffer = nullptr;
@@ -327,6 +342,18 @@ struct ZrGpuDevice {
     SpanSlot span_slots[kSpanSlots];
     int span_next = 0, span_pending = -1;
     uint64_t span_ns = 0;
+    /* The device time of the passes (ZrGpuStats.timed_ns): the queries of the frame so far with
+     * the kind of each pair, the first query not yet resolved, the buffer they are resolved into,
+     * the slots they come back through (the one copied last is mapped after its submission) and
+     * the sums of what came back. */
+    WGPUQuerySet timing_set = nullptr;
+    WGPUBuffer timing_resolve = nullptr;
+    uint32_t timing_queries = 0, timing_resolved = 0;
+    std::vector<uint8_t> timing_kinds;
+    TimingSlot timing_slots[kTimingSlots];
+    int timing_next = 0, timing_pending = -1;
+    uint64_t timed_frames = 0, timed_passes = 0, timed_ns[ZR_GPU_TIMED_KINDS] = {}, timed_longest_ns = 0,
+             timed_span_ns = 0;
     /* The reads that nothing waits for, and the slots whose copy the last encode made. */
     ReadbackSlot readback_slots[kReadbackSlots];
     std::vector<int> readback_encoded;
@@ -1312,6 +1339,10 @@ void on_readback_map(WGPUMapAsyncStatus status, WGPUStringView, void *user, void
     static_cast<ReadbackSlot *>(user)->state.store(status == WGPUMapAsyncStatus_Success ? 2 : 3);
 }
 
+void on_timing_map(WGPUMapAsyncStatus status, WGPUStringView, void *user, void *) {
+    static_cast<TimingSlot *>(user)->state.store(status == WGPUMapAsyncStatus_Success ? 2 : 3);
+}
+
 void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
     d->last_submission = wgpuQueueSubmitForIndex(d->queue, 1, &buffer);
@@ -1328,6 +1359,15 @@ void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         callback.callback = on_span_map;
         callback.userdata1 = &slot;
         wgpuBufferMapAsync(slot.buffer, WGPUMapMode_Read, 0, 16, callback);
+    }
+    if (d->timing_pending >= 0) {
+        TimingSlot &slot = d->timing_slots[d->timing_pending];
+        d->timing_pending = -1;
+        WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
+        callback.mode = WGPUCallbackMode_AllowSpontaneous;
+        callback.callback = on_timing_map;
+        callback.userdata1 = &slot;
+        wgpuBufferMapAsync(slot.buffer, WGPUMapMode_Read, 0, slot.queries * 8ull, callback);
     }
     /* The reads come back the same way. */
     for (int index : d->readback_encoded) {
@@ -1356,6 +1396,92 @@ void collect_spans(ZrGpuDevice *d) {
         } else if (state == 3) {
             slot.state.store(0);
         }
+    }
+}
+
+/* Gives a pass of a kind (ZR_GPU_TIMED_) the queries of its start and end, while the frame has
+ * queries left: the writes to put in its descriptor, or null. */
+const WGPUPassTimestampWrites *time_pass(ZrGpuDevice *d, int kind, WGPUPassTimestampWrites &writes) {
+    if (!d->timing_set || d->timing_queries + 2 > kTimingQueries)
+        return nullptr;
+    writes = WGPU_PASS_TIMESTAMP_WRITES_INIT;
+    writes.querySet = d->timing_set;
+    writes.beginningOfPassWriteIndex = d->timing_queries;
+    writes.endOfPassWriteIndex = d->timing_queries + 1;
+    d->timing_kinds.push_back(static_cast<uint8_t>(kind));
+    d->timing_queries += 2;
+    return &writes;
+}
+
+/* Resolves the queries that an encoder's passes wrote. The next encode's start at the next
+ * aligned query. */
+void timing_resolve(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
+    if (d->timing_queries == d->timing_resolved)
+        return;
+    wgpuCommandEncoderResolveQuerySet(encoder, d->timing_set, d->timing_resolved, d->timing_queries - d->timing_resolved,
+                                      d->timing_resolve, d->timing_resolved * 8ull);
+    const uint32_t next = std::min(kTimingQueries, (d->timing_queries + kTimingAlign - 1) / kTimingAlign * kTimingAlign);
+    d->timing_kinds.resize(next / 2, kUntimed);
+    d->timing_queries = d->timing_resolved = next;
+}
+
+/* Ends the timing of a frame: its times go to a free slot, mapped after the encoder's submission.
+ * A frame that finds no free slot is not measured. */
+void timing_frame_end(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
+    timing_resolve(d, encoder);
+    if (d->timing_queries == 0)
+        return;
+    for (int k = 0; k < kTimingSlots; k++) {
+        const int candidate = (d->timing_next + k) % kTimingSlots;
+        TimingSlot &slot = d->timing_slots[candidate];
+        if (slot.state.load() != 0)
+            continue;
+        wgpuCommandEncoderCopyBufferToBuffer(encoder, d->timing_resolve, 0, slot.buffer, 0, d->timing_queries * 8ull);
+        slot.state.store(1);
+        slot.kinds.swap(d->timing_kinds);
+        slot.queries = d->timing_queries;
+        d->timing_pending = candidate;
+        d->timing_next = (candidate + 1) % kTimingSlots;
+        break;
+    }
+    d->timing_kinds.clear();
+    d->timing_queries = d->timing_resolved = 0;
+}
+
+/* Adds the times of the frames that have come back to the sums. */
+void collect_timing(ZrGpuDevice *d) {
+    const double period = static_cast<double>(wgpuQueueGetTimestampPeriod(d->queue));
+    for (TimingSlot &slot : d->timing_slots) {
+        const int state = slot.state.load();
+        if (state == 3) {
+            slot.state.store(0);
+            continue;
+        }
+        if (state != 2)
+            continue;
+        const uint64_t *ticks =
+            static_cast<const uint64_t *>(wgpuBufferGetConstMappedRange(slot.buffer, 0, slot.queries * 8ull));
+        uint64_t first = UINT64_MAX, last = 0, longest = 0, passes = 0;
+        for (size_t p = 0; ticks && p < slot.kinds.size() && 2 * p + 1 < slot.queries; p++) {
+            const uint8_t kind = slot.kinds[p];
+            const uint64_t begin = ticks[2 * p], end = ticks[2 * p + 1];
+            if (kind >= ZR_GPU_TIMED_KINDS || end < begin)
+                continue;
+            const uint64_t ns = static_cast<uint64_t>(static_cast<double>(end - begin) * period);
+            d->timed_ns[kind] += ns;
+            longest = std::max(longest, ns);
+            first = std::min(first, begin);
+            last = std::max(last, end);
+            passes++;
+        }
+        if (passes > 0) {
+            d->timed_frames++;
+            d->timed_passes += passes;
+            d->timed_longest_ns += longest;
+            d->timed_span_ns += static_cast<uint64_t>(static_cast<double>(last - first) * period);
+        }
+        wgpuBufferUnmap(slot.buffer);
+        slot.state.store(0);
     }
 }
 
@@ -1615,6 +1741,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             rp.colorAttachmentCount = color_count;
             rp.colorAttachments = colors;
             rp.depthStencilAttachment = cmd.depth ? &depth : nullptr;
+            WGPUPassTimestampWrites times;
+            rp.timestampWrites = time_pass(d, cmd.depth ? ZR_GPU_TIMED_DEPTH : ZR_GPU_TIMED_FLAT, times);
             pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
             stats.passes++;
             pass_width = cmd.color->width;
@@ -1785,6 +1913,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             rp.colorAttachmentCount = 1;
             rp.colorAttachments = &owner;
             rp.depthStencilAttachment = &depth;
+            WGPUPassTimestampWrites times;
+            rp.timestampWrites = time_pass(d, ZR_GPU_TIMED_SHADOW, times);
             pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
             stats.passes++;
             pass_width = pass_height = cmd.shadow_map->size;
@@ -1853,6 +1983,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
             rp.colorAttachmentCount = 1;
             rp.colorAttachments = &color;
+            WGPUPassTimestampWrites times;
+            rp.timestampWrites = time_pass(d, ZR_GPU_TIMED_VIEWS, times);
             WGPURenderPassEncoder resolve = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
             wgpuRenderPassEncoderSetPipeline(resolve, cmd.resolve);
             wgpuRenderPassEncoderSetBindGroup(resolve, 0, cmd.group, 0, nullptr);
@@ -1877,6 +2009,8 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
             rp.colorAttachmentCount = 2;
             rp.colorAttachments = colors;
+            WGPUPassTimestampWrites times;
+            rp.timestampWrites = time_pass(d, ZR_GPU_TIMED_SHADOW, times);
             WGPURenderPassEncoder tiles = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
             wgpuRenderPassEncoderSetPipeline(tiles, d->shadow_tiles_pipelines[cmd.first]);
             wgpuRenderPassEncoderSetBindGroup(
@@ -1897,6 +2031,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         }
         }
     }
+    timing_resolve(d, encoder);
     d->commands.clear();
     for (Stream *s : {&d->vertex_stream, &d->index_stream, &d->surface_stream})
         s->used = s->given = 0;
@@ -1934,6 +2069,12 @@ void publish_stats(ZrGpuDevice *d) {
     d->stats.upload_rate_mib_s = d->upload_rate_mib_s;
     collect_spans(d);
     d->stats.compute_ns = d->span_ns;
+    collect_timing(d);
+    d->stats.timed_frames = d->timed_frames;
+    d->stats.timed_passes = d->timed_passes;
+    std::memcpy(d->stats.timed_ns, d->timed_ns, sizeof(d->timed_ns));
+    d->stats.timed_longest_ns = d->timed_longest_ns;
+    d->stats.timed_span_ns = d->timed_span_ns;
     {
         std::lock_guard<std::mutex> lock(last_stats.mutex);
         last_stats.stats = d->stats;
@@ -1946,13 +2087,15 @@ void end_open_pass(ZrGpuDevice *d) {
         zr_gpu_pass_end(d);
 }
 
-/* Runs the recorded work. */
-void flush_work(ZrGpuDevice *d) {
+/* Runs the recorded work, at the end of a frame (frame_end) or within one. */
+void flush_work(ZrGpuDevice *d, bool frame_end = false) {
     end_open_pass(d);
     if (d->commands.empty())
         return;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
     encode_commands(d, encoder);
+    if (frame_end)
+        timing_frame_end(d, encoder);
     submit(d, encoder);
 }
 
@@ -2164,7 +2307,8 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         !(polygon_lines && polygon_lines[0] == '0') && wgpuAdapterHasFeature(d->adapter, lines_feature);
     if (d->polygon_lines)
         features[feature_count++] = lines_feature;
-    /* Timestamps measure the device time of compute work. Nothing in the drawing uses them. */
+    /* Timestamps measure the device time of compute work and of the passes, for the statistics.
+     * Nothing in the drawing uses them. */
     const bool timestamps = wgpuAdapterHasFeature(d->adapter, WGPUFeatureName_TimestampQuery);
     if (timestamps)
         features[feature_count++] = WGPUFeatureName_TimestampQuery;
@@ -2233,6 +2377,15 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         d->span_resolve = make_buffer(d, 16, WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
         for (SpanSlot &slot : d->span_slots)
             slot.buffer = make_buffer(d, 16, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+    }
+    if (wgpuDeviceHasFeature(d->device, WGPUFeatureName_TimestampQuery)) {
+        WGPUQuerySetDescriptor query_desc = WGPU_QUERY_SET_DESCRIPTOR_INIT;
+        query_desc.type = WGPUQueryType_Timestamp;
+        query_desc.count = kTimingQueries;
+        d->timing_set = wgpuDeviceCreateQuerySet(d->device, &query_desc);
+        d->timing_resolve = make_buffer(d, kTimingQueries * 8ull, WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
+        for (TimingSlot &slot : d->timing_slots)
+            slot.buffer = make_buffer(d, kTimingQueries * 8ull, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
     }
     d->surface_width = width;
     d->surface_height = height;
@@ -2380,6 +2533,17 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         if (d->span_set)
             wgpuQuerySetRelease(d->span_set);
         for (SpanSlot &slot : d->span_slots) {
+            if (slot.buffer) {
+                if (slot.state.load() == 2)
+                    wgpuBufferUnmap(slot.buffer);
+                wgpuBufferRelease(slot.buffer);
+            }
+        }
+        if (d->timing_set)
+            wgpuQuerySetRelease(d->timing_set);
+        if (d->timing_resolve)
+            wgpuBufferRelease(d->timing_resolve);
+        for (TimingSlot &slot : d->timing_slots) {
             if (slot.buffer) {
                 if (slot.state.load() == 2)
                     wgpuBufferUnmap(slot.buffer);
@@ -3258,7 +3422,7 @@ bool zr_gpu_pipeline_valid(const ZrGpuPipeline *p) {
 }
 
 void zr_gpu_flush(ZrGpuDevice *d) {
-    flush_work(d);
+    flush_work(d, true);
     publish_stats(d);
     end_frame(d);
 }
@@ -3352,6 +3516,8 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
     WGPURenderPassDescriptor rp = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
     rp.colorAttachmentCount = 1;
     rp.colorAttachments = &color;
+    WGPUPassTimestampWrites times;
+    rp.timestampWrites = time_pass(d, ZR_GPU_TIMED_PRESENT, times);
     WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
     if (game_target) {
         int x = 0, y = 0, w = d->surface_width, h = d->surface_height;
@@ -3418,22 +3584,29 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
         zr_gpu_flush(d);
         return Z_ERROR_UNSUPPORTED;
     }
+    /* The frame's work is encoded before the window's picture is asked for: taking a picture of
+     * the window can wait for the device to give one back, and the encoding then overlaps that
+     * wait instead of following it. */
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    encode_commands(d, encoder);
     WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
     wgpuSurfaceGetCurrentTexture(d->surface, &frame);
     if (frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
         frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
-        /* The surface changed under the device. Set it up again and skip this picture. */
+        /* The surface changed under the device. The frame's work runs, the picture is skipped and
+         * the surface is set up again. */
         if (frame.texture)
             wgpuTextureRelease(frame.texture);
-        zr_gpu_flush(d);
+        timing_frame_end(d, encoder);
+        submit(d, encoder);
+        publish_stats(d);
+        end_frame(d);
         configure_surface(d);
         return Z_ERROR_BUSY;
     }
     WGPUTextureView view = wgpuTextureCreateView(frame.texture, nullptr);
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
-    encode_commands(d, encoder);
-
     record_present(d, encoder, view, game_target, desc);
+    timing_frame_end(d, encoder);
     submit(d, encoder);
     publish_stats(d);
     wgpuSurfacePresent(d->surface);
@@ -3901,8 +4074,8 @@ int zr_gpu_readback_take(ZrGpuDevice *d, uint64_t ticket, void *out, uint64_t si
 
 namespace {
 
-/* The tiles of a shadow map's layer along a side (SHADOW_TILES of shadow_tiles.wgsl). */
-const int kShadowTiles = 256;
+/* The texels of a tile of a shadow map's layer along a side (SHADOW_TILE of shadow_tiles.wgsl). */
+const int kShadowTile = 8;
 
 ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers) {
     WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
@@ -3931,13 +4104,12 @@ ZrGpuShadowMap *shadow_map_make(ZrGpuDevice *d, int size, int layers) {
         return nullptr;
     }
     map->owner_array_view = wgpuTextureCreateView(map->owners, &view);
-    /* A tile of ceil(size / 256) texels a side (SHADOW_TILES of shadow_tiles.wgsl). */
-    const int tile = (size + kShadowTiles - 1) / kShadowTiles;
-    map->tile_side = (size + tile - 1) / tile;
+    /* Tiles of kShadowTile texels a side (SHADOW_TILE of shadow_tiles.wgsl). */
+    map->tile_side = (size + kShadowTile - 1) / kShadowTile;
     desc.size = {static_cast<uint32_t>(map->tile_side), static_cast<uint32_t>(map->tile_side),
                  static_cast<uint32_t>(layers)};
     for (int k = 0; k < 2; k++) {
-        desc.format = k == 0 ? WGPUTextureFormat_R32Float : WGPUTextureFormat_R32Uint;
+        desc.format = k == 0 ? WGPUTextureFormat_RG32Float : WGPUTextureFormat_R32Uint;
         map->tiles[k] = wgpuDeviceCreateTexture(d->device, &desc);
         map->spread[k] = wgpuDeviceCreateTexture(d->device, &desc);
         if (!map->tiles[k] || !map->spread[k]) {
@@ -4057,7 +4229,7 @@ bool make_shadow_pipelines(ZrGpuDevice *d) {
         pl.bindGroupLayouts = &d->shadow_tiles_layouts[k];
         d->shadow_tiles_pipeline_layouts[k] = wgpuDeviceCreatePipelineLayout(d->device, &pl);
         WGPUColorTargetState tile_targets[2] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT};
-        tile_targets[0].format = WGPUTextureFormat_R32Float;
+        tile_targets[0].format = WGPUTextureFormat_RG32Float;
         tile_targets[1].format = WGPUTextureFormat_R32Uint;
         tile_targets[0].writeMask = tile_targets[1].writeMask = WGPUColorWriteMask_All;
         WGPUFragmentState tile_fragment = WGPU_FRAGMENT_STATE_INIT;

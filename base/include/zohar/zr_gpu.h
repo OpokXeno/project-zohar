@@ -478,6 +478,18 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
 int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc, int *width,
                         int *height, void *rgba_out);
 
+/* The kinds of pass whose device time ZrGpuStats gives: passes with depth (the game target and the
+ * auxiliary targets), passes without depth, the passes of the shadow maps, the debug views' passes,
+ * and the pass that draws the picture into the window. */
+enum {
+    ZR_GPU_TIMED_DEPTH,
+    ZR_GPU_TIMED_FLAT,
+    ZR_GPU_TIMED_SHADOW,
+    ZR_GPU_TIMED_VIEWS,
+    ZR_GPU_TIMED_PRESENT,
+    ZR_GPU_TIMED_KINDS
+};
+
 /* Counters of the work the layer encoded between two presents (or flushes), for the inspector. */
 typedef struct ZrGpuStats {
     uint32_t draws_recorded;  /* draws given to the layer */
@@ -506,6 +518,14 @@ typedef struct ZrGpuStats {
     /* The device time of the last timed span of dispatches whose result has come back (it comes
      * one or two frames late), in nanoseconds. 0 without timestamps or before the first. */
     uint64_t compute_ns;
+    /* The device time of the passes of the frames whose times have come back (two or three frames
+     * late), summed since the device was made, in nanoseconds: by kind of pass (ZR_GPU_TIMED_),
+     * the longest pass of each frame, and each frame's span from the start of its first pass to the
+     * end of its last, which holds the gaps between passes too. timed_frames counts those frames
+     * and timed_passes their passes. All 0 without timestamps. */
+    uint64_t timed_frames, timed_passes;
+    uint64_t timed_ns[ZR_GPU_TIMED_KINDS];
+    uint64_t timed_longest_ns, timed_span_ns;
 } ZrGpuStats;
 /* Below this upload rate the layer warns that its upload memory is not in host memory. */
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };

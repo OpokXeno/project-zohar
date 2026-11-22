@@ -1,12 +1,14 @@
 // What lies around each tile of a shadow map's layer (zr_gpu_shadow_tiles), in two passes. fs_tiles
-// keeps, for each tile of TILE x TILE texels with TILE = ceil(side / SHADOW_TILES), the nearest depth
+// keeps, for each tile of SHADOW_TILE x SHADOW_TILE texels, the nearest and the farthest depth
 // of its texels and the owner of its casters: the one object that every texel with a caster
 // belongs to, 0 when no texel has one, and SHADOW_MIXED when they belong to several objects or to
 // none. fs_spread keeps the same of each tile and its eight neighbours. The lit draws
-// (lighting.wgsl) read the second to skip the filter of a pixel that no caster around it can shadow.
-// SHADOW_TILES and SHADOW_MIXED are the same numbers there.
+// (lighting.wgsl) read the second to skip the filter of a pixel that no caster around it can shadow,
+// or that casters all around it shadow.
+// SHADOW_TILE and SHADOW_MIXED are the same numbers there. A tile of eight texels a side keeps the
+// tiles around a pixel's filter close to it, so that the filter runs only near a caster.
 
-const SHADOW_TILES: u32 = 256u;
+const SHADOW_TILE: u32 = 8u;
 const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 
 @group(0) @binding(0) var depth_layer: texture_depth_2d;
@@ -16,7 +18,7 @@ const SHADOW_MIXED: u32 = 0xFFFFFFFFu;
 @group(0) @binding(4) var nearest_sampler: sampler;
 
 struct Tile {
-    @location(0) nearest: f32,
+    @location(0) depths: vec2f, // the nearest and the farthest
     @location(1) owner: u32,
 }
 
@@ -44,15 +46,17 @@ fn vs_tiles(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
 @fragment
 fn fs_tiles(@builtin(position) at: vec4f) -> Tile {
     let side = textureDimensions(depth_layer).x;
-    let tile = (side + SHADOW_TILES - 1u) / SHADOW_TILES;
+    let tile = SHADOW_TILE;
     let origin = vec2f(vec2u(at.xy) * tile);
     var nearest = 1.0;
+    var farthest = 0.0;
     var owner = 0u;
     for (var y = 0u; y < tile; y = y + 2u) {
         for (var x = 0u; x < tile; x = x + 2u) {
             let point = (origin + vec2f(f32(x) + 1.0, f32(y) + 1.0)) / f32(side);
             let depths = textureGather(depth_layer, nearest_sampler, point);
             nearest = min(nearest, min(min(depths.x, depths.y), min(depths.z, depths.w)));
+            farthest = max(farthest, max(max(depths.x, depths.y), max(depths.z, depths.w)));
             // A texel the depth pass did not write keeps the far side and no owner. A caster
             // without an owner is no object's.
             if (any(depths < vec4f(1.0))) {
@@ -65,21 +69,22 @@ fn fs_tiles(@builtin(position) at: vec4f) -> Tile {
             }
         }
     }
-    return Tile(nearest, owner);
+    return Tile(vec2f(nearest, farthest), owner);
 }
 
 @fragment
 fn fs_spread(@builtin(position) at: vec4f) -> Tile {
     let last = vec2i(textureDimensions(nearest_layer)) - vec2i(1);
     let centre = vec2i(at.xy);
-    var nearest = textureLoad(nearest_layer, centre, 0).r;
+    var depths = textureLoad(nearest_layer, centre, 0).rg;
     var owner = 0u;
     for (var y = -1; y <= 1; y = y + 1) {
         for (var x = -1; x <= 1; x = x + 1) {
             let tile = clamp(centre + vec2i(x, y), vec2i(0), last);
-            nearest = min(nearest, textureLoad(nearest_layer, tile, 0).r);
+            let around = textureLoad(nearest_layer, tile, 0).rg;
+            depths = vec2f(min(depths.x, around.x), max(depths.y, around.y));
             owner = owner_join(owner, textureLoad(owners_layer, tile, 0).r);
         }
     }
-    return Tile(nearest, owner);
+    return Tile(depths, owner);
 }
