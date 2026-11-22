@@ -4419,6 +4419,16 @@ int x2_menuPartyChoiceStep(ControlSlot *slot) {
 void x2_menuSceneCameraSetup(void);
 void x2_menuSelectionRingDraw(int mode);
 
+/* PORT: a frame of the enter wait without the start of a logic frame: the rings and the backdrop's layers as the
+ * logic frame left them. */
+static void menuSceneEnterDrawRun(void) {
+    x2_StepLoopDrawRunBegin();
+    x2_menuSelectionRingDraw(0);
+    x2_XenoActorDrawAgainBegin();
+    x2_XenoActorDisp();
+    x2_StepLoopDrawRunEnd();
+}
+
 /* Scene start: waits until the three background layers are ready and CD reads are idle, sets the camera and the GS
  * clear colour, then plays every control entry once (menuSkillModelLoadOnce 0..10). */
 void x2_menuSceneEnter(void) {
@@ -4440,7 +4450,17 @@ void x2_menuSceneEnter(void) {
     x2_ClearEnv.value.color_b = 0;
     x2_ClearEnv.value.color_a = 0;
     x2_xglRenderClearFrame();
-    while (x2_xglCdServiceIfPending() != 0) {
+    /* PORT: a loop of pieces: the frames without the start of a logic frame draw the rings and the backdrop's
+     * layers again (main/step_loop.h); the frame that holds the start of the logic frame after the reads goes on
+     * with the menu. */
+    for (;;) {
+        if (!x2_StepLoopFrameBegin()) {
+            menuSceneEnterDrawRun();
+            continue;
+        }
+        if (x2_xglCdServiceIfPending() == 0) {
+            break;
+        }
         x2_pxyRequestOverlayPass();
         x2_XenoActorSetFlagAll(2);
         x2_bgLayerClearFlags(0);
@@ -4450,7 +4470,7 @@ void x2_menuSceneEnter(void) {
         x2_XenoActorDoit();
         x2_XenoActorDisp();
         x2_xglTickAdvance();
-        x2_xglSleep();
+        x2_StepLoopFrameEnd();
     }
     x2_xglCdWaitIdle();
     x2_menuSkillModelLoadOnce(0);
