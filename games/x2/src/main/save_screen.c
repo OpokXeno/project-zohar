@@ -1787,12 +1787,15 @@ int x2_MenuFileMain(int entryMode) {
     }
     if (mode == 0) {
         do {
-            /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
+            /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
+             * PORT: the darkening steps are shown on their way between two logic frames. */
+            x2_grDarkenFrameBegin();
             x2_grFillFrame();
             x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
             x2_xglTickAdvance();
-            x2_xglSleep();
+            x2_StepLoopFrameEnd();
         } while (x2_xglCdGetServicePending() != 0);
+        x2_StepLoopLeave();
     }
 
     x2_xglTickAdvance();
@@ -1849,12 +1852,15 @@ int x2_MenuFileMain(int entryMode) {
     if ((x2_gameWork.control & 0x10000000) == 0) {
         x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
         for (i = 0; i < 16; i++) {
-            /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
+            /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
+             * PORT: the darkening steps are shown on their way between two logic frames. */
+            x2_grDarkenFrameBegin();
             x2_grFillFrame();
             x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
             x2_xglTickAdvance();
-            x2_xglSleep();
+            x2_StepLoopFrameEnd();
         }
+        x2_StepLoopLeave();
         x2_xglTickAdvance();
         x2_xglSleep();
         x2_xglTickAdvance();
@@ -2580,13 +2586,16 @@ void x2_configScreenRun(void) {
             x2_grCopyFrame(x2_sRender.vram.work_buffer_base, x2_sRender.draw_buffer_base);
             countdown = 15;
             do {
-                /* The original waited for the vertical blank here first; the frame is paced by xglSleep. */
+                /* The original waited for the vertical blank here first; the frame is paced by xglSleep.
+                 * PORT: the darkening steps are shown on their way between two logic frames. */
+                x2_grDarkenFrameBegin();
                 countdown = countdown - 1;
                 x2_grFillFrame();
                 x2_grCopyFrame(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);
                 x2_xglTickAdvance();
-                x2_xglSleep();
+                x2_StepLoopFrameEnd();
             } while (countdown >= 0);
+            x2_StepLoopLeave();
             x2_xglTickAdvance();
             x2_xglSleep();
             x2_xglTickAdvance();

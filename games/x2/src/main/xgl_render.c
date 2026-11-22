@@ -68,6 +68,7 @@ signed char x2_xglRenderVSyncInterval = 0;
 int x2_xglRenderMoveCount = 0;
 int x2_LoopCount = 0;
 int x2_ScanLineInterpolate = 0;
+int x2_xglRenderFontAgain = 0;
 int x2_xglCullingMapEmptyName = 0;
 /* A frame in which the game drew nothing new: the render step draws nothing and the picture
  * before is shown again. Set by a loop that advances by pieces, for a frame without a logic
@@ -489,11 +490,13 @@ void x2_recordRenderAll(XglPacket *packet);
 #define RENDER_HOOK_MENU 9
 
 /* The effects' 2D and 3D passes (slots 3 and 7), the glow of the frame (gifStateDrawBlurFrame)
- * and the defocus layers draw from the state alone. The screen records (recordRenderAll) draw
+ * and the defocus layers draw from the state alone, and the effect of the GIF mode draws again from
+ * the state the logic frame's draw kept (x2_gifStateModeDraw). The screen records (recordRenderAll) draw
  * from the values that the logic frame's draw kept. The battle's draw hook draws its objects at
  * the part of the logic frame that the picture shows and keeps the rest itself (ov01DrawAll). */
 static int renderHookDrawsAgain(int index, XglRenderPacketCallback hook) {
     return index == 3 || index == 7 || index == RENDER_HOOK_BATTLE || hook == x2_gifStateDrawBlurFrame ||
+           hook == x2_gifStateModeDraw ||
            hook == x2_DefocusMain || hook == x2_recordRenderAll;
 }
 
@@ -543,7 +546,8 @@ static void xglRenderFinalPacket(void) {
         slots[i] = x2_sRender.final_packet_callback[i];
     slots[8] = x2_sRender.battle_draw_callback;
     slots[9] = x2_sRender.menu_callback;
-    slots[10] = x2_sRender.gif_mode_callback;
+    /* The effect of the mode draws again in the pictures between two logic frames (x2_gifStateModeDraw). */
+    slots[10] = x2_sRender.gif_mode_callback != 0 ? x2_gifStateModeDraw : 0;
     slots[11] = x2_sRender.fade_update_callback;
     for (i = 0; i < RENDER_STATE_CALLBACKS; i++) {
         renderTickSlots[i] = slots[i];
@@ -798,7 +802,8 @@ static void xglRenderMove(void) {
         xglRenderFinalPacket();
     /* PORT: the text of a logic frame is kept and drawn again in the draw runs after it. */
     if (x2_StepDrawRun) {
-        x2_frame_keep_replay(X2_KEEP_FONT);
+        if (!x2_xglRenderFontAgain)
+            x2_frame_keep_replay(X2_KEEP_FONT);
         x2_xglFontFlush();
     } else {
         x2_frame_keep_begin();

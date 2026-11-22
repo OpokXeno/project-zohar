@@ -5,6 +5,8 @@
 #include "main/xgl_camera.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
+#include "main/step_loop.h"
+#include "main/xgl_thread.h"
 
 /*
  * The functions below set drawing registers or draw full-screen sprites. In the original each one opened a packet of
@@ -201,6 +203,7 @@ void x2_grDrawScreenFade(int fade) {
  * take GR_DARKEN_FIX from each channel ((0 - Cs) * FIX + Cd with Cs grey 0x80). */
 static void grDrawDarken(int steps) {
     ZrState state;
+    const float shown = x2_StepShown;
     int i;
 
     x2_draw_state(&state);
@@ -208,8 +211,37 @@ static void grDrawDarken(int steps) {
     x2_draw_depth_write(&state, 0);
     x2_draw_blend(&state, 2, 0, 2, 1, GR_DARKEN_FIX);
     state.anchor = ZR_ANCHOR_FILL;
+    /* PORT: a picture at the part r of a logic frame of a loop of pieces shows the step of this logic frame r of the
+     * way: the last sprite takes r of GR_DARKEN_FIX. */
     for (i = 0; i < steps; i++) {
+        if (i == steps - 1 && shown < 1.0f) {
+            const int fix = x2_StepShownBetween(0, GR_DARKEN_FIX, shown);
+
+            if (fix <= 0) {
+                break;
+            }
+            x2_draw_blend(&state, 2, 0, 2, 1, fix);
+        }
         x2_draw_fill(&state, 0, 0, GR_FRAME_WIDTH, GR_FRAME_HEIGHT, 0, 0x80808080u);
+    }
+}
+
+/* PORT: the work page drawn over the picture as the last copy from it drew it (grEmitCopyFrame), at the part of the
+ * logic frame that the picture shows: the draw run of a loop whose picture is the darkened work page. */
+static void grWorkDrawAgain(void) {
+    ZrFrame *frame = x2_frame_current();
+
+    if (frame != 0 && grWork.source == GR_WORK_CAPTURE) {
+        zr_fx_draw_capture(frame, X2_FRAME_CAPTURE_FLIP, 0, 0, 0x80808080u);
+        grDrawDarken(grWork.darken);
+    }
+}
+
+void x2_grDarkenFrameBegin(void) {
+    while (!x2_StepLoopFrameBegin()) {
+        x2_StepLoopDrawRunBegin();
+        grWorkDrawAgain();
+        x2_StepLoopDrawRunEnd();
     }
 }
 

@@ -439,12 +439,15 @@ void x2_ov01UpdateAll(void) {
  * with a state that does not write depth (grGpInit).
  *
  * PORT: the hook runs in every picture. The object table draws at the part of the logic frame that the picture shows
- * (objSlotRunDrawShown), also in a draw run between two logic frames (x2_StepDrawRun). The other tables draw what
- * their logic frame holds and change state as they draw (a finished fade releases its task), so the logic frame's
- * draws of them are kept and a draw run draws those again in their place. */
+ * (objSlotRunDrawShown), also in a draw run between two logic frames (x2_StepDrawRun). The data objects (the target
+ * cursor) draw again in every picture: their draws only read, and they place the cursor on the screen with the
+ * picture's camera. The other tables draw what their logic frame holds and change state as they draw (a finished
+ * fade releases its task), so the logic frame's draws of them are kept and a draw run draws those again in their
+ * place. */
 void x2_ov01DrawAll(struct XglPacket *hookPacket) {
     if (x2_StepDrawRun) {
         x2_frame_keep_replay(X2_KEEP_BATTLE_TABLES);
+        x2_dataObjDrawAll();
         objSlotRunDrawShown();
         x2_frame_keep_replay(X2_KEEP_BATTLE_TASKS);
         return;
@@ -452,8 +455,8 @@ void x2_ov01DrawAll(struct XglPacket *hookPacket) {
     x2_frame_keep_begin();
     x2_monsSlotRunDraw();
     x2_unitSideRunDraw();
-    x2_dataObjDrawAll();
     x2_frame_keep_end(X2_KEEP_BATTLE_TABLES);
+    x2_dataObjDrawAll();
     objSlotRunDrawShown();
     x2_frame_keep_begin();
     x2_ov01TaskRunDraw();

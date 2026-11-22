@@ -12,6 +12,7 @@
 #include "main/xgl_cur_matrix.h"
 #include "main/xgl_cur_mul.h"
 #include "main/xgl_2.h"
+#include "main/xgl_thread.h"
 #include "main/xgl_render.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_vector_ops.h"
@@ -1789,6 +1790,44 @@ void x2_gifStateSetMode(int mode) {
         gifStateModeHook = x2_gifStateEffectDraws[mode];
         x2_gifStatus.ratio = 1.0f;
     }
+}
+
+/*
+ * PORT: the effect of the mode in a loop that advances by pieces. Its draw reads the picture as it is (it copies the
+ * shown page into the work page and draws it back moved, blurred or faded) and then lowers its ratio and draws from
+ * the game's generator. The picture of the logic frame draws it as the original did and keeps the state it drew
+ * from; each picture between two logic frames draws it again from that state over its own picture, and the state
+ * the logic frame left comes back after it. A kept copy of the logic frame's draws would draw its page copies as
+ * plain sprites and darken the pictures between.
+ */
+static GifStatusBlock gifModeKeptStatus;
+static unsigned long long gifModeKeptRandom;
+static GifEffectDraw gifModeKeptHook;
+
+void x2_gifStateModeDraw(XglPacket *packet) {
+    const GifEffectDraw hook = (GifEffectDraw)gifStateModeHook;
+    GifStatusBlock status;
+    unsigned long long random;
+
+    if (!x2_StepDrawRun) {
+        gifModeKeptStatus = x2_gifStatus;
+        gifModeKeptRandom = x2_xglRandStateGet();
+        gifModeKeptHook = hook;
+        if (hook != 0) {
+            hook(packet);
+        }
+        return;
+    }
+    if (hook == 0 || hook != gifModeKeptHook) {
+        return;
+    }
+    status = x2_gifStatus;
+    random = x2_xglRandStateGet();
+    x2_gifStatus = gifModeKeptStatus;
+    x2_xglRandStateSet(gifModeKeptRandom);
+    hook(packet);
+    x2_gifStatus = status;
+    x2_xglRandStateSet(random);
 }
 
 void x2_gifStateClearModeHook(void) {

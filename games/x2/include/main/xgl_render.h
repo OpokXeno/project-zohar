@@ -90,6 +90,9 @@ extern X2RenderPace x2_xglRenderPaces[X2_RENDER_PACE_KINDS];
 int x2_xglRenderPaceOf(unsigned long long *fieldMillionths, int *logic);
 /* 1: the frame being ended drew nothing new, and the picture before is shown again. */
 extern int x2_xglRenderRepeat;
+/* PORT: set by a draw run whose loop queued its text again: the render step draws that text in place of the
+ * logic frame's kept text. */
+extern int x2_xglRenderFontAgain;
 extern int x2_LoopCount;
 extern int x2_ScanLineInterpolate;
 /* Glyph digit strokes of the pxy debug draw (.data after the hooks). */

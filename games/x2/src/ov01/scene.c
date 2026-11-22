@@ -130,6 +130,11 @@ void x2_ov01SceneLoop(void) {
             continue;
         }
         x2_StepShown = x2_StepReached;
+        if (x2_gifStateBreakEffectLive()) {
+            /* PORT: the break effect's logic frames are whole (below): their draws show all of it. */
+            x2_StepReached = 1.0f;
+            x2_StepShown = 1.0f;
+        }
         if (x2_ov01SoftResetPressed()) {
             x2_gameWork.control |= CONTROL_SOFT_RESET;
             x2_gifStateDisableEffect();
@@ -160,6 +165,9 @@ void x2_ov01SceneLoop(void) {
         }
         x2_GameSnapShotCheck();
         if (x2_gifStateBreakEffectLive()) {
+            /* PORT: a whole logic frame: its picture shows all of it, as the frames of x2_xglSleep do. */
+            x2_StepReached = 1.0f;
+            x2_StepShown = 1.0f;
             x2_xglSleep();
             continue;
         }

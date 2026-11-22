@@ -71,6 +71,13 @@ void x2_grDrawScreenSprite(int expand, unsigned char alpha);
 void x2_grDrawScreenFade(int fade);
 void x2_grCopyFrame(unsigned short dstBase, unsigned short srcBase);
 void x2_grFillFrame(void);
+/*
+ * PORT: the frames of a loop that darkens the work page step by step and shows it (grFillFrame, then grCopyFrame
+ * from the work page, once per logic frame) as a loop of pieces: x2_grDarkenFrameBegin draws the pictures before the
+ * next logic frame's start again (the work page darkened at the part of the logic frame they show) and returns at the
+ * frame that holds it; the logic frame then ends with x2_StepLoopFrameEnd, and the loop with x2_StepLoopLeave.
+ */
+void x2_grDarkenFrameBegin(void);
 void x2_grResetScissor(void);
 void x2_grSetScissor(int x0, int y0, int x1, int y1);
 /* The scissor of the original, one register for every 2D draw: grSetScissor, grResetScissor and the font callbacks

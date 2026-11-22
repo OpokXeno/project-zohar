@@ -27,6 +27,7 @@
 #include "ov02/title_game_init.h"
 #include "ov02/logo.h"
 #include "main/xgl_render.h"
+#include "main/step_loop.h"
 #include "main/xgl_studio.h"
 #include "main/get.h"
 #include "main/save_party_init.h"
@@ -64,6 +65,9 @@
 /* The fade level (titleState.fade_level) starts at TITLE_FADE_MAX and drops TITLE_FADE_STEP per frame. */
 #define TITLE_FADE_MAX 128
 #define TITLE_FADE_STEP 4
+/* The steps of the cover of the demo scene and of the title's alpha per logic frame. */
+#define TITLE_COVER_STEP 4
+#define TITLE_ALPHA_STEP 2
 
 /* Frames a press is ignored after startup or a cursor move. */
 #define TITLE_PREROLL_FRAMES 4
@@ -466,6 +470,33 @@ void x2_titleRunScene(void) {
 }
 
 /*
+ * PORT: the pictures between two logic frames. The fade of the kept picture, the cover of the demo scene and the
+ * alpha of the title and its entries move by a small step once per logic frame (20 a second here); a picture at
+ * the part r of a logic frame shows each on its way from the value that the logic frame before drew. A value that
+ * jumps (the title that appears or goes at once) shows the logic frame's value. The draw runs queue the title's draw
+ * again in place of the kept text of the logic frame (titleDrawRun).
+ */
+static s16 titleDrawnFade;
+static s16 titleDrawnCover;
+static s16 titleDrawnAlpha;
+
+/* The value a picture at the part of the logic frame it shows draws: on its way from before when the step is no
+ * larger than step. */
+static int titleShown(int before, int now, int step) {
+    if (now - before > step || before - now > step) {
+        return now;
+    }
+    return x2_StepShownBetween(before, now, x2_StepShown);
+}
+
+/* The values that the logic frame before drew: kept at the start of each logic frame of the title. */
+static void titleKeepDrawn(void) {
+    titleDrawnFade = titleState.fade_level;
+    titleDrawnCover = titleState.scene_cover;
+    titleDrawnAlpha = titleState.field_14;
+}
+
+/*
  * Draws the title over the demo scene. It runs as a draw callback of the font layer, after
  * the 3D scene, and adds in this order: the cover of the scene, the title picture, the menu
  * entries and the mix with the picture kept by copyframe.
@@ -484,6 +515,9 @@ void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
     int height;
     int slot;
     int group_index;
+    const int fade = titleShown(titleDrawnFade, titleState.fade_level, TITLE_FADE_STEP);
+    const int cover = titleShown(titleDrawnCover, titleState.scene_cover, TITLE_COVER_STEP);
+    const u32 alpha = (u32)titleShown(titleDrawnAlpha, titleState.field_14, TITLE_ALPHA_STEP);
 
     (void)argument;
     if (frame == 0) {
@@ -493,10 +527,10 @@ void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
      * The cover of the demo scene: a white sprite over the whole picture, mixed as
      * (Cs - Cd) * FIX + Cd with FIX the cover value. The depth test always passes.
      */
-    if (titleState.scene_cover > 0) {
+    if (cover > 0) {
         zr_state_default(&state);
         state.blend = ZR_BLEND_FIXED;
-        state.fixed_alpha = (u8)titleState.scene_cover;
+        state.fixed_alpha = (u8)cover;
         state.depth_test = ZR_DEPTH_ALWAYS;
         state.depth_write = 1;
         zr_2d_set_state(frame, &state);
@@ -524,7 +558,7 @@ void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
         state.texture.image = picture;
         zr_2d_set_state(frame, &state);
         titleSprite(frame, TITLE_LEFT, TITLE_TOP, TITLE_RIGHT, TITLE_BOTTOM, 0.0f, 0.0f, 1.0f, 1.0f,
-                    TITLE_COLOR_NEUTRAL | ((u32)titleState.field_14 << 24));
+                    TITLE_COLOR_NEUTRAL | (alpha << 24));
     }
     /*
      * The menu entries, from the object texture: the same mix, with a linear filter. The
@@ -572,18 +606,18 @@ void x2_titleDrawFrame(FontDrawCursor *cursor, void *argument) {
                         (float)slot_offset / (float)(entries_height * 16),
                         (float)TITLE_ENTRY_TEXELS_WIDE / (float)(entries_width * 16),
                         (float)(slot_offset + TITLE_ENTRY_TEXELS_HIGH) / (float)(entries_height * 16),
-                        TITLE_COLOR_NEUTRAL | ((u32)titleState.field_14 << 24));
+                        TITLE_COLOR_NEUTRAL | (alpha << 24));
         }
     }
     /*
      * The picture kept by copyframe, over the whole frame, mixed as (Cs - Cd) * FIX + Cd with
      * FIX the fade value: the title appears out of the picture that was shown before it.
      */
-    if (titleState.fade_level > 0) {
+    if (fade > 0) {
         x2_frame_layer_begin(ZR_LAYER_POST);
         titleKeptPictureState(&state);
         state.blend = ZR_BLEND_FIXED;
-        state.fixed_alpha = (u8)titleState.fade_level;
+        state.fixed_alpha = (u8)fade;
         zr_2d_set_state(frame, &state);
         x2_frame_anchor_set(ZR_ANCHOR_FILL);
         titleSprite(frame, TITLE_LEFT, TITLE_TOP, TITLE_RIGHT, TITLE_BOTTOM, 0.0f, 0.0f, 1.0f, 1.0f,
@@ -691,7 +725,12 @@ static void titleDrawRun(void) {
     x2_pxyFrameSettingsAgain();
     x2_XenoActorDrawAgainBegin();
     x2_XenoActorDisp();
+    /* The title's text is queued again and drawn at the part of the logic frame, in place of the logic frame's
+     * kept text. */
+    x2_xglFontPrintExtFunc(0, x2_titleDrawFrame, 0);
+    x2_xglRenderFontAgain = 1;
     x2_xglSleepFrame();
+    x2_xglRenderFontAgain = 0;
     x2_StepDrawRun = 0;
 }
 
@@ -828,6 +867,7 @@ static unsigned int titleRun(void) {
     titleState.field_14 = 128;
     titleState.viewer_timer = 0;
     x2_padDebugCount = 0;
+    titleKeepDrawn();
 
     for (;;) {
         /* PORT: a frame that holds no start of a logic frame draws the demo scene again at the part of
@@ -837,6 +877,7 @@ static unsigned int titleRun(void) {
             continue;
         }
         x2_StepShown = x2_StepReached;
+        titleKeepDrawn();
         if (titleState.field_14 != 0) {
             if (input_lockout > 0) {
                 input_lockout--;
