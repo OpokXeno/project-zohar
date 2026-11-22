@@ -846,6 +846,8 @@
 "problem.frame.uneven.advice" = "Puede que otros programas mantengan ocupado el procesador: ciérrelos. Si continúa, guarde un informe de problemas."
 "problem.gpu.slow_upload" = "El envío de imágenes a la tarjeta gráfica se ha vuelto muy lento"
 "problem.gpu.slow_upload.advice" = "Cierre otros programas que usen la tarjeta gráfica y reinicie el juego."
+"problem.gpu.upload_waits" = "El envío de imágenes a la tarjeta gráfica tuvo que esperar: otros programas la mantienen ocupada, a ella o al procesador"
+"problem.gpu.upload_waits.advice" = "La tarjeta gráfica está bien. Cierre otros programas que dibujen o calculen en ella, como juegos o vídeo, para que las imágenes vayan más fluidas."
 "problem.render.no_room" = "El procesador ha preparado algunos modelos porque la tarjeta gráfica no tenía sitio"
 "problem.render.no_room.advice" = "Las imágenes siguen siendo correctas, pero el juego puede ir más lento aquí. Guarde un informe de problemas si ocurre a menudo."
 "problem.render.compare_differs" = "La etapa de vértices de la tarjeta gráfica ha dado resultados distintos de los del procesador"

@@ -12,6 +12,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace {
 
@@ -29,6 +30,7 @@ uint64_t g_differ = 0;
 char g_state[64] = "field cf0210";
 int g_settings_result = Z_ERROR_NOT_FOUND, g_settings_writes = 0;
 bool g_sound_paced = false;
+uint32_t g_probe = 100; /* the upload probe at the device's creation, MiB/s */
 
 void fake_clock(ZrtClockCounters *out) {
     *out = g_clock;
@@ -38,6 +40,9 @@ bool fake_sound_paced() {
 }
 void fake_uploads(ZrGpuUploadTiming *out) {
     *out = g_uploads;
+}
+uint32_t fake_probe() {
+    return g_probe;
 }
 void fake_sound(ZaDevOutputCounters *out) {
     *out = g_sound;
@@ -72,6 +77,7 @@ void fresh() {
     g_clock.speed_percent = ZRT_SPEED_NORMAL;
     g_clock.last_budget_us = 33366;
     g_uploads = {};
+    g_probe = 100;
     g_sound = {};
     g_resident = 0;
     g_kept = 0;
@@ -87,6 +93,7 @@ void fresh() {
     in.clock = fake_clock;
     in.sound_paced = fake_sound_paced;
     in.uploads = fake_uploads;
+    in.upload_probe = fake_probe;
     in.sound = fake_sound;
     in.resident_bytes = fake_resident;
     in.kept_no_room = fake_kept;
@@ -123,6 +130,26 @@ int count_of(const char *id) {
             return info.count;
     }
     return 0;
+}
+
+/* The first detail of a problem id, empty when it was not reported. */
+std::string detail_of(const char *id) {
+    char text[512] = "";
+    for (int i = 0; i < zdbg_problem_id_count(); i++) {
+        ZdbgProblemInfo info;
+        if (zdbg_problem_info(i, &info) && !std::strcmp(info.id, id) && zdbg_problem_detail(i, 0, text, sizeof(text), nullptr))
+            return text;
+    }
+    return "";
+}
+
+ZdbgSeverity severity_of(const char *id) {
+    for (int i = 0; i < zdbg_problem_id_count(); i++) {
+        ZdbgProblemInfo info;
+        if (zdbg_problem_info(i, &info) && !std::strcmp(info.id, id))
+            return info.severity;
+    }
+    return ZDBG_NOTE;
 }
 
 uint64_t fired_of(const char *id) {
@@ -270,6 +297,34 @@ int main() {
     upload_second(8 * kMiB, 12);
     upload_second(8 * kMiB, 12);
     ZTEST_CHECK_EQ(count_of("gpu.slow_upload"), 1); /* once until it is fast again */
+    ZTEST_CHECK_EQ(severity_of("gpu.slow_upload"), ZDBG_ERROR);
+    /* The probe at the start was slow too: the cause is the upload memory, and it is said. */
+    ZTEST_CHECK(detail_of("gpu.slow_upload").find("slow mappable window") != std::string::npos);
+    ZTEST_CHECK(detail_of("gpu.slow_upload").find("100 MiB/s at the start") != std::string::npos);
+    /* The same slow writes on a device whose upload memory was fast at its creation (the user's
+     * session: 13 MiB/s while three other game processes drew on the card, after a probe of
+     * 10,593 MiB/s): the writes waited. A warning that does not blame the upload memory. */
+    fresh();
+    g_probe = 10593;
+    turns_for(1);
+    for (int i = 0; i < 3; i++)
+        upload_second(8 * kMiB, 13);
+    ZTEST_CHECK_EQ(count_of("gpu.slow_upload"), 0);
+    ZTEST_CHECK_EQ(count_of("gpu.upload_waits"), 1);
+    ZTEST_CHECK_EQ(fired_of("gpu.slow_upload"), 1); /* one detector, either report */
+    ZTEST_CHECK_EQ(severity_of("gpu.upload_waits"), ZDBG_WARNING);
+    ZTEST_CHECK(detail_of("gpu.upload_waits").find("mappable") == std::string::npos);
+    ZTEST_CHECK(detail_of("gpu.upload_waits").find("10593 MiB/s at the start") != std::string::npos);
+    ZTEST_CHECK(detail_of("gpu.upload_waits").find("the writes waited") != std::string::npos);
+    /* No device measured yet: no cause is named. */
+    fresh();
+    g_probe = 0;
+    turns_for(1);
+    for (int i = 0; i < 3; i++)
+        upload_second(8 * kMiB, 13);
+    ZTEST_CHECK_EQ(count_of("gpu.slow_upload"), 1);
+    ZTEST_CHECK(detail_of("gpu.slow_upload").find("mappable") == std::string::npos);
+    ZTEST_CHECK(detail_of("gpu.slow_upload").find("not known") != std::string::npos);
     /* It also works in a deterministic run: a run that crawls is worth knowing. */
     fresh();
     g_deterministic = true;

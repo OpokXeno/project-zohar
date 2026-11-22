@@ -431,6 +431,9 @@ struct UploadTiming {
     std::atomic<uint64_t> writes{0}, bytes{0}, ns{0};
 } g_upload_timing;
 
+/* zr_gpu_upload_probe_mib_s */
+std::atomic<uint32_t> g_upload_probe_mib_s{0};
+
 uint64_t timing_now_ns() {
     return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                      std::chrono::steady_clock::now().time_since_epoch())
@@ -2590,6 +2593,7 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     }
     d->queue = wgpuDeviceGetQueue(d->device);
     d->upload_rate_mib_s = measure_upload_rate(d);
+    g_upload_probe_mib_s.store(std::max<uint32_t>(d->upload_rate_mib_s, 1), std::memory_order_relaxed);
     if (d->upload_rate_mib_s < kSlowUploadMibPerSecond)
         zlog_write(log_channel(), ZLOG_WARN,
                    "uploads run at %u MiB/s, far below the rate of host memory: the graphics library's upload "
@@ -2817,6 +2821,10 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
 
 void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out) {
     *out = d->info;
+}
+
+uint32_t zr_gpu_upload_probe_mib_s(void) {
+    return g_upload_probe_mib_s.load(std::memory_order_relaxed);
 }
 
 void zr_gpu_upload_timing(ZrGpuUploadTiming *out) {

@@ -2013,7 +2013,9 @@ void ZrContext::present_picture(bool pace) {
     {
         std::lock_guard<std::mutex> lock(options_mutex);
         options = present;
-        if (present_dirty && pace) {
+        /* The present mode follows the options at any present, paced or not: a change made in
+         * the settings page while the game holds shows at once. */
+        if (present_dirty) {
             zr_gpu_set_vsync_mode(gpu, options.vsync);
             present_dirty = false;
         }

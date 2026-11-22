@@ -27,6 +27,9 @@ const ZdbgProblem kFrameUneven = {"frame.uneven", ZDBG_WARNING, "problem.frame.u
                                   0};
 const ZdbgProblem kSlowUpload = {"gpu.slow_upload", ZDBG_ERROR, "problem.gpu.slow_upload",
                                  "problem.gpu.slow_upload.advice", 0};
+/* The same slow writes on a device whose upload memory was fast at its creation: they waited. */
+const ZdbgProblem kUploadWaits = {"gpu.upload_waits", ZDBG_WARNING, "problem.gpu.upload_waits",
+                                  "problem.gpu.upload_waits.advice", 0};
 const ZdbgProblem kNoRoom = {"render.no_room", ZDBG_WARNING, "problem.render.no_room", "problem.render.no_room.advice",
                              0};
 const ZdbgProblem kCompareDiffers = {"render.compare_differs", ZDBG_ERROR, "problem.render.compare_differs",
@@ -115,6 +118,7 @@ struct Detectors {
     int slow_upload_seconds = 0;
     bool slow_upload_reported = false;
     double slowest_mib_s = 0;
+    double slowest_write_ms = 0; /* the time of one write in the slowest second */
     /* render.no_room and render.compare_differs */
     uint64_t no_room_frames = 0, no_room_items = 0;
     uint64_t no_room_reported_frame = 0;
@@ -274,6 +278,7 @@ void check_uploads(void *, const ZdbgDetectorContext *c) {
         return;
     const uint64_t bytes = now.bytes - d.uploads.bytes;
     const uint64_t ns = now.ns - d.uploads.ns;
+    const uint64_t writes = now.writes - d.uploads.writes;
     d.uploads = now;
     d.upload_second_ns = c->now_ns;
     if (bytes < static_cast<uint64_t>(ZDBG_UPLOAD_MIN_BYTES) || ns == 0)
@@ -284,15 +289,39 @@ void check_uploads(void *, const ZdbgDetectorContext *c) {
         d.slow_upload_reported = false;
         return;
     }
-    if (d.slow_upload_seconds == 0 || mib_s < d.slowest_mib_s)
+    if (d.slow_upload_seconds == 0 || mib_s < d.slowest_mib_s) {
         d.slowest_mib_s = mib_s;
+        d.slowest_write_ms = static_cast<double>(ns) / 1e6 / static_cast<double>(writes ? writes : 1);
+    }
     if (++d.slow_upload_seconds >= ZDBG_UPLOAD_SLOW_SECONDS && !d.slow_upload_reported) {
         d.slow_upload_reported = true;
         zdbg_detector_fired("gpu.slow_upload");
-        zdbg_problem(&kSlowUpload,
-                     "uploads ran at %.0f MiB/s (the slowest second) for %d seconds in a row, below %d MiB/s: the "
-                     "graphics library's upload memory is in the slow mappable window of video memory",
-                     d.slowest_mib_s, d.slow_upload_seconds, static_cast<int>(ZR_GPU_SLOW_UPLOAD_MIB_S));
+        /* The time of a write holds the copy and whatever the graphics library waits for in it.
+         * The probe at the device's creation timed the copy alone: when it was fast, the upload
+         * memory is fast and the writes waited, for the card or the processor that other
+         * programs keep busy (three other game processes drawing on the card gave 13 MiB/s on a
+         * device whose probe took 10,593 MiB/s). Only a slow probe shows the upload memory in the
+         * slow mappable window of video memory. */
+        const uint32_t probe = d.in.upload_probe();
+        const int limit = static_cast<int>(ZR_GPU_SLOW_UPLOAD_MIB_S);
+        if (probe >= static_cast<uint32_t>(limit))
+            zdbg_problem(&kUploadWaits,
+                         "writes to the graphics card ran at %.0f MiB/s (the slowest second, %.1f ms a write) for %d "
+                         "seconds in a row, below %d MiB/s, while its upload memory took %u MiB/s at the start: the "
+                         "memory is fast and the writes waited, for the graphics card or the processor that other "
+                         "work keeps busy",
+                         d.slowest_mib_s, d.slowest_write_ms, d.slow_upload_seconds, limit, probe);
+        else if (probe > 0)
+            zdbg_problem(&kSlowUpload,
+                         "writes to the graphics card ran at %.0f MiB/s (the slowest second) for %d seconds in a row, "
+                         "below %d MiB/s, and its upload memory took %u MiB/s at the start too: the graphics library's "
+                         "upload memory is in the slow mappable window of video memory",
+                         d.slowest_mib_s, d.slow_upload_seconds, limit, probe);
+        else
+            zdbg_problem(&kSlowUpload,
+                         "writes to the graphics card ran at %.0f MiB/s (the slowest second) for %d seconds in a row, "
+                         "below %d MiB/s; the rate of its upload memory alone is not known",
+                         d.slowest_mib_s, d.slow_upload_seconds, limit);
     }
 }
 
@@ -582,6 +611,8 @@ void zdbg_base_detectors_register(const ZdbgDetectorInputs *inputs) {
         d.in.sound_paced = real_sound_paced;
     if (!d.in.uploads)
         d.in.uploads = zr_gpu_upload_timing;
+    if (!d.in.upload_probe)
+        d.in.upload_probe = zr_gpu_upload_probe_mib_s;
     if (!d.in.sound)
         d.in.sound = za_dev_output_counters;
     if (!d.in.resident_bytes)

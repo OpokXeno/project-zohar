@@ -847,6 +847,8 @@
 "problem.frame.uneven.advice" = "Other programs may be keeping the processor busy: close them. If it goes on, save a problem report."
 "problem.gpu.slow_upload" = "Sending pictures to the graphics card has become very slow"
 "problem.gpu.slow_upload.advice" = "Close other programs that use the graphics card and restart the game."
+"problem.gpu.upload_waits" = "Sending pictures to the graphics card had to wait: other programs are keeping it or the processor busy"
+"problem.gpu.upload_waits.advice" = "The graphics card itself is fine. Close other programs that draw or compute on it, such as games or video, for smoother pictures."
 "problem.render.no_room" = "Some models were prepared by the processor because the graphics card had no room"
 "problem.render.no_room.advice" = "The pictures stay right, but the game may run slower here. Save a problem report if it happens often."
 "problem.render.compare_differs" = "The vertex stage of the graphics card gave other results than the processor's"

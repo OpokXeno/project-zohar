@@ -627,16 +627,24 @@ typedef struct ZrGpuStats {
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };
 /* The counters of the last present or flush of any device. Safe from any thread. */
 void zr_gpu_last_stats(ZrGpuStats *out);
-/* The time spent copying the larger uploads (vertex, index and parameter streams, buffers and
+/* The time spent in the larger uploads (vertex, index and parameter streams, buffers and
  * textures, each write of at least ZR_GPU_TIMED_UPLOAD_BYTES), summed over every device since
- * the start: bytes over time is the rate the upload memory takes data at now, which drops far
- * below ZR_GPU_SLOW_UPLOAD_MIB_S when that memory lands in the slow mappable window of video
- * memory. Running totals, read by differences. Safe from any thread. */
+ * the start. Running totals, read by differences. Safe from any thread. The time of a write is
+ * the copy and whatever the graphics library waits for inside the call: it drops far below
+ * ZR_GPU_SLOW_UPLOAD_MIB_S when the upload memory lands in the slow mappable window of video
+ * memory, and also, with fast upload memory, while other programs keep the graphics card or the
+ * processor busy (measured: 13 MiB/s with three other game processes drawing on the card, on a
+ * device whose probe at creation took 10,593 MiB/s). zr_gpu_upload_probe_mib_s tells the two
+ * apart. */
 enum { ZR_GPU_TIMED_UPLOAD_BYTES = 32 * 1024 };
 typedef struct ZrGpuUploadTiming {
     uint64_t writes, bytes, ns;
 } ZrGpuUploadTiming;
 void zr_gpu_upload_timing(ZrGpuUploadTiming *out);
+/* The rate of the upload probe of the last device created (ZrGpuStats.upload_rate_mib_s), at
+ * least 1 once a device exists, 0 before. A single write timed on a device that nothing uses
+ * yet: the speed of the upload memory itself. Safe from any thread. */
+uint32_t zr_gpu_upload_probe_mib_s(void);
 
 /* ---- Compute ----
  * Work outside the drawing: compute shaders (WGSL) over storage buffers. The calls below are

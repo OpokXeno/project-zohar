@@ -24,6 +24,7 @@ typedef struct ZdbgDetectorInputs {
     void (*clock)(ZrtClockCounters *out);    /* zrt_clock_counters */
     bool (*sound_paced)(void);               /* the sound sets the frames' pace (a movie plays) */
     void (*uploads)(ZrGpuUploadTiming *out); /* zr_gpu_upload_timing */
+    uint32_t (*upload_probe)(void);          /* zr_gpu_upload_probe_mib_s */
     void (*sound)(ZaDevOutputCounters *out); /* za_dev_output_counters */
     uint64_t (*resident_bytes)(void);        /* the process's resident memory, 0 where unknown */
     /* The scene renderer: the items of the last frame kept on the processor because the card had
