@@ -294,58 +294,27 @@ static void gif_state_emit_copy_work_to_texture(unsigned int texturePage, unsign
     gif_draw_sprite(0, 0, width, height, 0, 0, width, height, 0, 0x7F7F7F7Fu);
 }
 
-/* One copy of the reduced picture in the scratch page (width x height texels) added into the work page over
- * 256 x 224 pixels at (offsetX, offsetY): (Cs - 0) * alpha + Cd with the fixed alpha, colour only, bilinear, without
- * tests. Nothing while the blur has no picture to spread. */
-static void gif_state_emit_blur_quad(unsigned int workPage, unsigned int texturePage, unsigned int width,
-                                     unsigned int height, int offsetX, int offsetY, int alpha) {
-    ZrFrame *frame = x2_frame_current();
-
-    if (!gifBlurActive || frame == 0) {
-        return;
-    }
-    gif_draw_values(gif_page(workPage), gif_page(texturePage), 1, 1);
-    gifDraw.blend = ZR_BLEND_FIXED_ADD;
-    gifDraw.fixedAlpha = alpha;
-    gifDraw.colorMask = ZR_WRITE_RGB;
-    gif_draw_wide_sprite(offsetX << 4, offsetY << 4, (offsetX << 4) + gif_wide(frame, 256), (offsetY + 224) << 4, 0, 0,
-                         gif_wide(frame, (int)width), (int)height << 4, 0, 0x7F7F7F7Fu);
-}
-
-/* PORT: an internal switch for comparing the two ways (X2_GLOW_ONE_DRAW in the environment): the copies of each level of
- * the glow blur added in one pass of the render services (zr_fx_add_copies) instead of one sprite each. */
-static int gif_blur_one_draw(void) {
-    static int known, on;
-
-    if (!known) {
-        const char *value = getenv("X2_GLOW_ONE_DRAW");
-
-        known = 1;
-        on = value != 0 && value[0] != '\0' && value[0] != '0';
-    }
-    return on;
-}
-
 /* The count copies of a level of the reduced picture (width x height texels of the scratch page) added into the work
- * page at once, at the offsets in pixels, as gif_state_emit_blur_quad draws each. Returns 0 when they are to be drawn
- * one by one. */
-static int gif_blur_emit_copies(unsigned int width, unsigned int height, const int (*offsets)[2], int count,
-                                int alpha) {
+ * page in one pass of the render services (zr_fx_add_copies): each a copy over 256 x 224 pixels moved by its offset
+ * in pixels, (Cs - 0) * alpha + Cd with the fixed alpha, colour only, bilinear, without tests, in whole levels as the
+ * original's sprites added them. Nothing while the blur has no picture to spread. */
+static void gif_blur_emit_copies(unsigned int width, unsigned int height, const int (*offsets)[2], int count,
+                                 int alpha) {
     ZrFrame *frame = x2_frame_current();
     Zr2dVertex corners[2];
     int16_t moves[ZR_FX_COPIES_MAX][2];
     ZrState state;
     int i;
 
-    if (!gifBlurActive || frame == 0 || !gif_blur_one_draw() || count > ZR_FX_COPIES_MAX) {
-        return 0;
+    if (!gifBlurActive || frame == 0 || count > ZR_FX_COPIES_MAX) {
+        return;
     }
     gif_draw_values(gif_page(x2_sRender.vram.work_buffer_base), gif_page(x2_sRender.vram.texture_base), 1, 1);
     gifDraw.blend = ZR_BLEND_FIXED_ADD;
     gifDraw.fixedAlpha = alpha;
     gifDraw.colorMask = ZR_WRITE_RGB;
     if (!gif_draw_state(&state)) {
-        return 0;
+        return;
     }
     state.anchor = ZR_ANCHOR_PICTURE;
     x2_gsPageVertex(&corners[0], -8, -9, 0, 0x7F7F7F7Fu, 0, 0);
@@ -356,7 +325,7 @@ static int gif_blur_emit_copies(unsigned int width, unsigned int height, const i
         moves[i][0] = (int16_t)offsets[i][0];
         moves[i][1] = (int16_t)offsets[i][1];
     }
-    return zr_fx_add_copies(frame, &state, corners, moves, count);
+    zr_fx_add_copies(frame, &state, corners, moves, count);
 }
 
 /*
@@ -991,18 +960,11 @@ void x2_gifStateCopyDisplayToWork(XglPacket *packet) {
 /* The original opened and closed an empty transfer in the frame packet here: nothing is drawn. */
 void x2_gifStateFlushEmptyPacket(XglPacket *packet) {}
 
-/* Draws a sprite of width x height texels at (offsetX, offsetY), textured from the texture page and added with the
- * fixed alpha into the work page. */
-void x2_gifStateDrawQuad(XglPacket *packet, unsigned int width, unsigned int height, int offsetX, int offsetY, int alpha) {
-    gif_state_emit_blur_quad(x2_sRender.vram.work_buffer_base, x2_sRender.vram.texture_base, width, height, offsetX,
-                             offsetY, alpha);
-}
-
 /* The glow blur of the frame: the work page is added to the shown page, shrunk to half into the texture page and
  * added back eight times around its place at the blur offset; the result is shrunk again to a quarter and to a
- * sixth with eight and four offset copies, and finally added to the shown page. */
+ * sixth with eight and four offset copies, and finally added to the shown page. PORT: the original drew each copy as
+ * a sprite of its own (gifStateDrawQuad); the copies of each level are added here in one pass, with the same result. */
 void x2_gifStateDrawBlurFrame(XglPacket *packet) {
-    int i;
     int alpha = 0x28 / x2_gifStateBlurDivisor;
     float alphaScale = alpha;
     int halfWidth = 256 / 2;
@@ -1032,11 +994,7 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
         const int o = x2_gifStateBlurOffset;
         const int moves[8][2] = {{o, 0}, {-o, 0}, {0, o}, {0, -o}, {o, o}, {-o, o}, {o, -o}, {-o, -o}};
 
-        if (!gif_blur_emit_copies(256, 224, moves, 8, alpha)) {
-            for (i = 0; i < 8; i++) {
-                x2_gifStateDrawQuad(packet, 256, 224, moves[i][0], moves[i][1], alpha);
-            }
-        }
+        gif_blur_emit_copies(256, 224, moves, 8, alpha);
     }
 
     gif_blur_emit_clear_texture(x2_sRender.vram.texture_base, 256, 224);
@@ -1047,11 +1005,7 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
         const int o = x2_gifStateBlurOffset * 2;
         const int moves[8][2] = {{o, 0}, {-o, 0}, {0, o}, {0, -o}, {o, o}, {-o, o}, {o, -o}, {-o, -o}};
 
-        if (!gif_blur_emit_copies(128, 112, moves, 8, (int)(alphaScale * 1.5f))) {
-            for (i = 0; i < 8; i++) {
-                x2_gifStateDrawQuad(packet, 128, 112, moves[i][0], moves[i][1], (int)(alphaScale * 1.5f));
-            }
-        }
+        gif_blur_emit_copies(128, 112, moves, 8, (int)(alphaScale * 1.5f));
     }
 
     gif_blur_emit_clear_texture(x2_sRender.vram.texture_base, halfWidth, halfHeight);
@@ -1062,11 +1016,7 @@ void x2_gifStateDrawBlurFrame(XglPacket *packet) {
         const int o = x2_gifStateBlurOffset * 2;
         const int moves[4][2] = {{o, o}, {-o, o}, {o, -o}, {-o, -o}};
 
-        if (!gif_blur_emit_copies(85, 74, moves, 4, (int)(alphaScale * 2.0f))) {
-            for (i = 0; i < 4; i++) {
-                x2_gifStateDrawQuad(packet, 85, 74, moves[i][0], moves[i][1], (int)(alphaScale * 2.0f));
-            }
-        }
+        gif_blur_emit_copies(85, 74, moves, 4, (int)(alphaScale * 2.0f));
     }
 
     gif_blur_emit_add_to_display(x2_sRender.display_buffer_base, x2_sRender.vram.work_buffer_base);

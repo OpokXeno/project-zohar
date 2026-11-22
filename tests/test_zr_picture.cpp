@@ -271,8 +271,10 @@ void test_dither() {
 }
 
 /* The main pass of the occlusion on half-size depths made here: a flat surface facing the camera is
- * open; beside a step toward the camera the surface is partly hidden; far from the step it is open
- * again. */
+ * open; beside a step toward the camera the surface is partly hidden; beyond the small radius it is
+ * open at the small scale alone and hidden at the large scale, whose reach takes the step in; far
+ * from the step, where the step lies within the sectors left open beside the plane, and on a floor
+ * at a grazing angle it is open at both. */
 void test_occlusion_main() {
     const int w = 64, h = 64;
     const std::string source = zr_picture::program_source("occlusion_main");
@@ -290,7 +292,8 @@ void test_occlusion_main() {
         levels[k] = zr_gpu_texture_create(dev, w >> k, h >> k, ZR_GPU_FORMAT_RG16F, usage);
     ZrGpuTexture *out = zr_gpu_texture_create(dev, w, h, ZR_GPU_FORMAT_RG16F, usage);
     /* The params of occlusion_main: the centre of the full-size view and a pixel's size at distance 1,
-     * a radius of 1 with a thickness of 0.35 of it, the region, 4 slices of 4 steps. */
+     * a radius of 1 with a thickness of 0.35 of it, the region, 4 slices of 4 steps, and for the large
+     * scale a radius of 6 with a thickness of 0.25 of it and 3 steps (none while its radius is 0). */
     float p[32] = {};
     p[0] = 64.0f;
     p[1] = 64.0f;
@@ -302,11 +305,18 @@ void test_occlusion_main() {
     p[11] = static_cast<float>(h);
     p[12] = 4.0f;
     p[13] = 4.0f;
-    p[14] = 0.15f;
+    p[14] = 1.0f;
+    p[15] = 1.0f;
+    p[17] = 0.25f;
+    p[18] = 100.0f;
+    p[19] = 3.0f;
     std::vector<uint16_t> texels;
     std::vector<uint16_t> result(w * h * 2);
-    for (int scene = 0; scene < 3; scene++) {
-        /* Scene 0: everything at distance 5. Scene 1: the right half 0.4 nearer. Scene 2: a floor
+    for (int run = 0; run < 8; run++) {
+        const int scene = run % 4;
+        const bool large = run >= 4;
+        p[16] = large ? 6.0f : 0.0f;
+        /* Scene 0: everything at distance 5. Scene 1: the right half 0.4 nearer, scene 3 2 nearer. Scene 2: a floor
          * one unit under the camera, seen at a grazing angle below the middle of the picture, each
          * level the nearest of the 2 x 2 texels of the level before as the passes make them. */
         std::vector<float> floor_depth;
@@ -319,6 +329,8 @@ void test_occlusion_main() {
                     float z = 5.0f;
                     if (scene == 1 && x >= lw / 2)
                         z = 4.6f;
+                    if (scene == 3 && x >= lw / 2)
+                        z = 3.0f;
                     if (scene == 2) {
                         if (k == 0) {
                             const float t = (2.0f * y + 1.0f - 64.0f) * 0.01f;
@@ -333,6 +345,8 @@ void test_occlusion_main() {
                         }
                     }
                     depth[static_cast<size_t>(y) * lw + x] = z;
+                    /* The distance and the class; the levels of the passes add to the distance in
+                     * blue what a half float leaves of it, which reads 0 here. */
                     texels[(y * lw + x) * 2] = to_half(z);
                     texels[(y * lw + x) * 2 + 1] = to_half(z > 0.0f ? 0.5f : 0.0f);
                 }
@@ -353,17 +367,21 @@ void test_occlusion_main() {
                 for (int x = 8; x < 56; x++)
                     sum += from_half(result[(y * w + x) * 2]);
             const double floor_open = sum / (16.0 * 48.0);
-            std::printf("occlusion: a floor at a grazing angle %.3f\n", floor_open);
+            std::printf("occlusion%s: a floor at a grazing angle %.3f\n", large ? " (large)" : "", floor_open);
             ZTEST_CHECK(floor_open > 0.97);
         } else if (scene == 0) {
-            std::printf("occlusion: flat %.3f %.3f\n", column(16), column(40));
+            std::printf("occlusion%s: flat %.3f %.3f\n", large ? " (large)" : "", column(16), column(40));
             ZTEST_CHECK(column(16) > 0.97 && column(40) > 0.97);
             ZTEST_CHECK(std::fabs(from_half(result[(32 * w + 16) * 2 + 1]) - 5.0f) < 0.01f);
+        } else if (scene == 3) {
+            /* A wall 2 nearer: 1.3 from it, beyond the small radius, part of the half circle is hidden. */
+            std::printf("occlusion%s: 1.3 from a wall %.3f\n", large ? " (large)" : "", column(19));
+            ZTEST_CHECK(large ? column(19) < 0.9 : column(19) > 0.97);
         } else {
             /* At distance 5 a half-size pixel is 0.1 across: the step of 0.4 lies within reach of the
              * columns up to 9 pixels to its left. */
-            std::printf("occlusion: beside the step %.3f, far from it %.3f, on the nearer side %.3f\n", column(30),
-                        column(4), column(40));
+            std::printf("occlusion%s: beside the step %.3f, far from it %.3f, on the nearer side %.3f\n",
+                        large ? " (large)" : "", column(30), column(4), column(40));
             ZTEST_CHECK(column(30) < 0.9);
             ZTEST_CHECK(column(4) > 0.97);
             ZTEST_CHECK(column(40) > 0.97);

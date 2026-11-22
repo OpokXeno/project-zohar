@@ -123,9 +123,9 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.occlusion";
     o->occlusion = zcfg_register_bool(r, "video.occlusion", false, &now);
     now.description_key = "settings.video.occlusion_places";
-    o->occlusion_places = zcfg_register_float(r, "video.occlusion_places", 0.4f, 0.0f, 1.0f, &now);
+    o->occlusion_places = zcfg_register_float(r, "video.occlusion_places", 0.8f, 0.0f, 1.0f, &now);
     now.description_key = "settings.video.occlusion_characters";
-    o->occlusion_characters = zcfg_register_float(r, "video.occlusion_characters", 0.7f, 0.0f, 1.0f, &now);
+    o->occlusion_characters = zcfg_register_float(r, "video.occlusion_characters", 0.8f, 0.0f, 1.0f, &now);
     now.description_key = "settings.video.occlusion_radius";
     o->occlusion_radius = zcfg_register_float(r, "video.occlusion_radius", 0.35f, 0.1f, 1.0f, &now);
     now.description_key = "settings.video.glow";
@@ -430,8 +430,8 @@ void apply_picture(void *user) {
     ZrPictureOptions p = {};
     p.dither = zcfg_get_bool(o.dither) ? 1 : 0;
     p.occlusion = zcfg_get_bool(o.occlusion) ? 1 : 0;
-    p.occlusion_map = o.occlusion_places ? zcfg_get_float(o.occlusion_places) : 0.4f;
-    p.occlusion_object = o.occlusion_characters ? zcfg_get_float(o.occlusion_characters) : 0.7f;
+    p.occlusion_map = o.occlusion_places ? zcfg_get_float(o.occlusion_places) : 0.8f;
+    p.occlusion_object = o.occlusion_characters ? zcfg_get_float(o.occlusion_characters) : 0.8f;
     p.occlusion_radius = o.occlusion_radius ? zcfg_get_float(o.occlusion_radius) : 0.35f;
     p.glow = zcfg_get_bool(o.glow) ? 1 : 0;
     p.glow_light = o.glow_light ? zcfg_get_float(o.glow_light) : 1.0f;

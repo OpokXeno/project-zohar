@@ -433,7 +433,8 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     and the blended draws after it are not darkened
  *   occlusion_map     its strength on the places, whose light is painted (0 to 1)
  *   occlusion_object  its strength on characters and objects (0 to 1)
- *   occlusion_radius  its reach, in heights of a standing character (zr_picture::kCharacterHeight)
+ *   occlusion_radius  its reach for creases and contacts, in heights of a standing character
+ *                     (zr_picture::kCharacterHeight); the scene's larger shapes reach six times as far
  *   glow              the parts the game draws into its glow (zr_frame_glow) light the surfaces
  *                     around them, and their bloom is the original glow's halo drawn smoothly at
  *                     the picture's resolution
@@ -490,7 +491,7 @@ void zr_target_page_end(ZrFrame *f);
  * clamped with ZR_TFX_MODULATE, writes red, green and blue alone and tests nothing; the corners
  * give one color (that of the second). Returns false, drawing nothing, for another state, outside
  * a page (zr_target_page_begin), while draws are kept (zr_frame_keep_begin) or for more than
- * ZR_FX_COPIES_MAX copies: the caller draws the sprites. */
+ * ZR_FX_COPIES_MAX copies. */
 enum { ZR_FX_COPIES_MAX = 8 };
 bool zr_fx_add_copies(ZrFrame *f, const ZrState *state, const Zr2dVertex corners[2], const int16_t offsets[][2],
                       int count);

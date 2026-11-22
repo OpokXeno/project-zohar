@@ -83,7 +83,10 @@ fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
 
 // ---- program occlusion_depth
 // The half-size depth of the occlusion: of each 2 x 2 pixels of the target, the distance of the
-// nearest surface and its class (the base color output's alpha: 1 lit, 0.5 painted, 0 none).
+// nearest surface and its class (the base color output's alpha: 0.8 to 1 lit, 0.3 to 0.5 painted,
+// 0 none, the fog lowering each range). The distance is kept in two half floats, red and blue, the
+// second what the first leaves of it: one half float holds a distance of 20 to a hundredth, which
+// would make a far surface a stair that hides itself.
 // p[0]: k, c of the view's depth, the target's size.
 @group(0) @binding(2) var depth_full: texture_2d<f32>;
 @group(0) @binding(3) var base_full: texture_2d<f32>;
@@ -104,7 +107,8 @@ fn occlusion_depth(in: ImageOut) -> @location(0) vec4f {
             best = vec2f(z, kind);
         }
     }
-    return vec4f(best, 0.0, 0.0);
+    let high = unpack2x16float(pack2x16float(vec2f(best.x, 0.0))).x;
+    return vec4f(high, best.y, best.x - high, 0.0);
 }
 
 // ---- program occlusion_reduce
@@ -115,28 +119,36 @@ fn occlusion_depth(in: ImageOut) -> @location(0) vec4f {
 fn occlusion_reduce(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
     let size = vec2i(textureDimensions(depth_level));
-    var best = vec2f(0.0, 0.0);
+    var best = vec4f(0.0);
     for (var i = 0; i < 4; i = i + 1) {
-        let s = textureLoad(depth_level, min(q * 2 + vec2i(i & 1, i >> 1), size - vec2i(1)), 0).rg;
-        if (s.x > 0.0 && (best.x == 0.0 || s.x < best.x)) {
+        let s = textureLoad(depth_level, min(q * 2 + vec2i(i & 1, i >> 1), size - vec2i(1)), 0);
+        if (s.x > 0.0 && (best.x == 0.0 || s.x + s.z < best.x + best.z)) {
             best = s;
         }
     }
-    return vec4f(best, 0.0, 0.0);
+    return best;
 }
 
 // ---- program occlusion_main
 // The occlusion at half size by visibility bitmasks (Therrien, Levesque, Gilet 2023): along a few
 // directions across the screen, the samples within the radius mark the sectors of the half circle
 // above the surface that they hide, each sample from its front to its back, a constant thickness
-// behind it, and the share of open sectors is the visibility.
+// behind it, and the share of open sectors is the visibility. Two scales: a small radius for the
+// contacts and creases, and a large one for the shapes of the scene (corners of rooms, the ground
+// under ledges and vehicles, walls meeting floors), whose samples reach the smaller levels of the
+// depth. The large scale's sectors are added to the small one's, and its share of the result is the
+// weight of the large scale.
 // p[0]: x, y of the view's centre and the size of a pixel of the target at distance 1 along x and
 //   y (the projection per axis, so that the footprint is round in the world at any shape).
-// p[1]: the radius in the world, the thickness as a share of it, the largest radius in half-size
-//   pixels, the frame's number for the noise.
+// p[1]: the small radius in the world, the thickness as a share of it, the largest small radius in
+//   half-size pixels, the frame's number for the noise.
 // p[2]: the region of the view in half-size pixels (x0, y0, x1, y1).
-// p[3]: slices, steps on each side, the share of the radius within which a character darkens the
-//   place under it.
+// p[3]: slices, small steps on each side, the share of the small radius within which a character
+//   darkens the place under it, the weight of the large scale.
+// p[4]: the large radius in the world (0: none), the thickness as a share of it, the largest large
+//   radius in half-size pixels, large steps on each side.
+// p[5].x: k of the view's depth, as a magnitude: a step of the stored depth at distance z is z^2 / k
+//   (0: none).
 @group(0) @binding(2) var level0: texture_2d<f32>;
 @group(0) @binding(3) var level1: texture_2d<f32>;
 @group(0) @binding(4) var level2: texture_2d<f32>;
@@ -148,16 +160,21 @@ fn view_point(h: vec2f, z: f32) -> vec3f {
     return vec3f((t.x - u.p[0].x) * u.p[0].z * z, -(t.y - u.p[0].y) * u.p[0].w * z, -z);
 }
 
+// The distance and class of a texel of a level: its two halves of the distance added.
+fn level_texel(t: vec4f) -> vec2f {
+    return vec2f(t.x + t.z, t.y);
+}
+
 // The depth and class at a half-size position, from the level the distance calls for, and the size
 // of that level's texel in half-size pixels.
 fn level_sample(h: vec2f, distance: f32) -> vec3f {
     if (distance < 8.0) {
-        return vec3f(textureLoad(level0, vec2i(h), 0).rg, 1.0);
+        return vec3f(level_texel(textureLoad(level0, vec2i(h), 0)), 1.0);
     }
     if (distance < 20.0) {
-        return vec3f(textureLoad(level1, vec2i(h * 0.5), 0).rg, 2.0);
+        return vec3f(level_texel(textureLoad(level1, vec2i(h * 0.5), 0)), 2.0);
     }
-    return vec3f(textureLoad(level2, vec2i(h * 0.25), 0).rg, 4.0);
+    return vec3f(level_texel(textureLoad(level2, vec2i(h * 0.25), 0)), 4.0);
 }
 
 // The sectors from a to b (0 to 1 across the half circle) of 32. The ends are taken a tenth of a
@@ -174,10 +191,73 @@ fn sectors(a: f32, b: f32) -> u32 {
     return bits << first;
 }
 
+// The surface at a point of the search and what it is to hide: the view and normal of the point
+// searched from, its angle in the slice and the side of the slice.
+struct Search {
+    h: vec2f,
+    p: vec3f,
+    v: vec3f,
+    n: vec3f,
+    n_angle: f32,
+    sign_side: f32,
+    texel_size: f32,
+}
+
+// The sectors that the surface at an offset in half-size pixels hides: none outside the picture,
+// where nothing was drawn, on the surface's own plane, or farther than the reach in the world (for
+// a character's surface, the reach of characters). Each is taken from its front to its back, the
+// thickness behind it.
+fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) -> u32 {
+    let at = s.h + offset;
+    let size = vec2f(textureDimensions(level0));
+    if (at.x < 0.0 || at.y < 0.0 || at.x >= size.x || at.y >= size.y) {
+        return 0u;
+    }
+    let found = level_sample(at, length(offset));
+    if (found.x <= 0.0) {
+        return 0u;
+    }
+    let delta = view_point(at, found.x) - s.p;
+    let distance = length(delta);
+    // Each level keeps the nearest of the pixels under its texel, which on a surface seen at a
+    // grazing angle lies up to a texel's size above the surface's plane: a sample no higher than
+    // that above the plane is the surface itself and hides nothing.
+    // The stored depth steps by a distance that grows with its square: a surface far from the
+    // camera, as under a long lens, is a stair of such steps, whose edges are no higher than a step
+    // or two.
+    let depth_step = select(0.0, found.x * found.x / u.p[5].x, u.p[5].x > 0.0);
+    if (dot(delta, s.n) < found.x * s.texel_size * (found.z + 1.0) + 2.0 * depth_step) {
+        return 0u;
+    }
+    if (distance < 1e-5 || distance > select(reach, reach_lit, found.y > 0.75)) {
+        return 0u;
+    }
+    let front = acos(clamp(dot(delta / distance, s.v), -1.0, 1.0));
+    let back = acos(clamp(dot(normalize(delta - s.v * thickness), s.v), -1.0, 1.0));
+    let a = s.sign_side * front;
+    let b = s.sign_side * back;
+    let low = (min(a, b) - (s.n_angle - PI * 0.5)) / PI;
+    let high = (max(a, b) - (s.n_angle - PI * 0.5)) / PI;
+    return sectors(clamp(low, 0.0, 1.0), clamp(high, 0.0, 1.0));
+}
+
+// The radius on the screen along each axis for a radius in the world at distance z, in half-size
+// pixels, held to the largest: the radii on the screen and in the world.
+fn screen_radius(radius: f32, z: f32, largest: f32) -> vec3f {
+    var r = vec2f(radius / (u.p[0].z * z), radius / (u.p[0].w * z)) * 0.5;
+    var world = radius;
+    let longest = max(r.x, r.y);
+    if (longest > largest) {
+        r = r * (largest / longest);
+        world = world * (largest / longest);
+    }
+    return vec3f(r, world);
+}
+
 @fragment
 fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
-    let here = textureLoad(level0, q, 0).rg;
+    let here = level_texel(textureLoad(level0, q, 0));
     let h = vec2f(q) + 0.5;
     if (here.x <= 0.0 || h.x < u.p[2].x || h.y < u.p[2].y || h.x > u.p[2].z || h.y > u.p[2].w) {
         return vec4f(1.0, here.x, 0.0, 0.0);
@@ -186,10 +266,10 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     let p = view_point(h, z);
     // The plane of the surface from the depth around it: on each axis the side nearer in depth.
     let size = vec2i(textureDimensions(level0)) - vec2i(1);
-    let zl = textureLoad(level0, clamp(q - vec2i(1, 0), vec2i(0), size), 0).r;
-    let zr = textureLoad(level0, clamp(q + vec2i(1, 0), vec2i(0), size), 0).r;
-    let zu = textureLoad(level0, clamp(q - vec2i(0, 1), vec2i(0), size), 0).r;
-    let zd = textureLoad(level0, clamp(q + vec2i(0, 1), vec2i(0), size), 0).r;
+    let zl = level_texel(textureLoad(level0, clamp(q - vec2i(1, 0), vec2i(0), size), 0)).x;
+    let zr = level_texel(textureLoad(level0, clamp(q + vec2i(1, 0), vec2i(0), size), 0)).x;
+    let zu = level_texel(textureLoad(level0, clamp(q - vec2i(0, 1), vec2i(0), size), 0)).x;
+    let zd = level_texel(textureLoad(level0, clamp(q + vec2i(0, 1), vec2i(0), size), 0)).x;
     var dx = view_point(h + vec2f(1.0, 0.0), zr) - p;
     if (zr <= 0.0 || (zl > 0.0 && abs(zl - z) < abs(zr - z))) {
         dx = p - view_point(h - vec2f(1.0, 0.0), zl);
@@ -203,88 +283,82 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     if (dot(n, v) < 0.0) {
         n = -n;
     }
-    // The radius on the screen along each axis, held to the largest radius.
-    var radius = u.p[1].x;
-    var r = vec2f(radius / (u.p[0].z * z), radius / (u.p[0].w * z)) * 0.5;
-    let longest = max(r.x, r.y);
-    if (longest > u.p[1].z) {
-        r = r * (u.p[1].z / longest);
-        radius = radius * (u.p[1].z / longest);
-    }
-    if (longest < 1.0) {
+    // The two radii on the screen, each held to its largest.
+    let small = screen_radius(u.p[1].x, z, u.p[1].z);
+    let small_longest = max(small.x, small.y);
+    if (small_longest < 1.0) {
         return vec4f(1.0, z, 0.0, 0.0);
     }
-    let thickness = radius * u.p[1].y;
-    // The size of a half-size texel at distance 1.
-    let texel_size = 2.0 * max(u.p[0].z, u.p[0].w);
-    // Where the screen's limit shrinks the reach to a small part of the radius in the world, as on
-    // a face close to the camera, the occlusion would find only the small creases of the surface:
-    // it fades out from a quarter of the radius down to a twelfth (a character's face from about 3
-    // to 1 units away at the usual field of view).
-    let reach = smoothstep(1.0 / 12.0, 0.25, radius / u.p[1].x);
+    let large = screen_radius(u.p[4].x, z, u.p[4].z);
+    let large_longest = max(large.x, large.y);
+    let large_steps = select(0u, u32(u.p[4].w), u.p[4].x > 0.0 && large_longest > small_longest * 1.25);
     let receiver_painted = here.y < 0.75;
+    // On a character's surface, where the screen's limit shrinks the reach to a small part of the
+    // radius in the world, as on a face close to the camera, the occlusion would find only the small
+    // creases of the surface: it fades out from a quarter of the radius down to a twelfth (a
+    // character's face from about 3 to 1 units away at the usual field of view). The places keep it.
+    let fade = select(smoothstep(1.0 / 12.0, 0.25, small.z / u.p[1].x), 1.0, receiver_painted);
+    // A character darkens the place under it only within its share of the small radius: its own
+    // shadow does the rest. The large scale is the shapes of the places alone: characters and objects
+    // hide nothing at it, so that a mech or a crowd does not darken itself or the ground as a whole.
+    let small_lit = select(small.z, small.z * u.p[3].z, receiver_painted);
+    let large_lit = 0.0;
+    // The share of the large radius inside the small one, where the large scale's samples start.
+    let inner = small_longest / max(large_longest, 1.0);
     let frame = u.p[1].w;
     let noise_slice = gradient_noise(in.position.xy + vec2f(5.588238 * frame, 0.0));
     let noise_step = gradient_noise(in.position.xy + vec2f(17.0, 23.0 + 5.588238 * frame));
     let slices = u32(u.p[3].x);
     let steps = u32(u.p[3].y);
-    var visible = 0.0;
-    for (var s = 0u; s < slices; s = s + 1u) {
-        let phi = (f32(s) + noise_slice) * PI / f32(slices);
+    var s: Search;
+    s.h = h;
+    s.p = p;
+    s.v = v;
+    s.n = n;
+    s.texel_size = 2.0 * max(u.p[0].z, u.p[0].w);
+    var visible_small = 0.0;
+    var visible_large = 0.0;
+    for (var slice = 0u; slice < slices; slice = slice + 1u) {
+        let phi = (f32(slice) + noise_slice) * PI / f32(slices);
         let omega = vec2f(cos(phi), sin(phi));
         let direction = vec3f(omega.x, -omega.y, 0.0);
         let ortho = direction - dot(direction, v) * v;
         let axis = normalize(cross(direction, v));
         let projected = n - axis * dot(n, axis);
         let length_projected = max(length(projected), 1e-4);
-        let n_angle = sign(dot(ortho, projected)) * acos(clamp(dot(projected, v) / length_projected, -1.0, 1.0));
+        s.n_angle = sign(dot(ortho, projected)) * acos(clamp(dot(projected, v) / length_projected, -1.0, 1.0));
         var mask = 0u;
+        var mask_large = 0u;
         for (var side = 0u; side < 2u; side = side + 1u) {
-            let sign_side = select(-1.0, 1.0, side == 0u);
+            s.sign_side = select(-1.0, 1.0, side == 0u);
+            let jitter = fract(noise_step + f32(side) * 0.5);
             for (var t = 0u; t < steps; t = t + 1u) {
-                var f = (f32(t) + fract(noise_step + f32(side) * 0.5)) / f32(steps);
-                f = max(f * f, 1.0 / longest);
-                let offset = omega * r * f * sign_side;
-                let at = h + offset;
-                if (at.x < 0.0 || at.y < 0.0 || at.x >= f32(size.x + 1) || at.y >= f32(size.y + 1)) {
-                    continue;
-                }
-                let found = level_sample(at, length(offset));
-                if (found.x <= 0.0) {
-                    continue;
-                }
-                let delta = view_point(at, found.x) - p;
-                let distance = length(delta);
-                // Each level keeps the nearest of the pixels under its texel, which on a surface seen
-                // at a grazing angle lies up to a texel's size above the surface's plane: a sample
-                // no higher than that above the plane is the surface itself and hides nothing.
-                if (dot(delta, n) < found.x * texel_size * found.z) {
-                    continue;
-                }
+                var f = (f32(t) + jitter) / f32(steps);
+                f = max(f * f, 1.0 / small_longest);
                 // The fade toward the radius, spread by the noise across the frames.
-                if (distance < 1e-5 || distance > radius * (0.6 + 0.4 * fract(noise_step * 7.0 + f))) {
-                    continue;
-                }
-                // A character darkens the place under it only close to it: its own shadow does the rest.
-                if (receiver_painted && found.y > 0.75 && distance > radius * u.p[3].z) {
-                    continue;
-                }
-                let front = acos(clamp(dot(delta / distance, v), -1.0, 1.0));
-                let back = acos(clamp(dot(normalize(delta - v * thickness), v), -1.0, 1.0));
-                let a = sign_side * front;
-                let b = sign_side * back;
-                let low = (min(a, b) - (n_angle - PI * 0.5)) / PI;
-                let high = (max(a, b) - (n_angle - PI * 0.5)) / PI;
-                mask = mask | sectors(clamp(low, 0.0, 1.0), clamp(high, 0.0, 1.0));
+                let reach = 0.6 + 0.4 * fract(noise_step * 7.0 + f);
+                mask = mask | hidden(s, omega * small.xy * f * s.sign_side, small.z * reach, small_lit * reach,
+                                     small.z * u.p[1].y);
+            }
+            for (var t = 0u; t < large_steps; t = t + 1u) {
+                let f = mix(inner, 1.0, pow((f32(t) + jitter) / f32(large_steps), 1.5));
+                // A longer fade, from a fifth of the radius, as the large scale's occluders weigh less
+                // with their distance.
+                let reach = 0.4 + 0.6 * fract(noise_step * 11.0 + f);
+                mask_large = mask_large | hidden(s, omega * large.xy * f * s.sign_side, large.z * reach,
+                                                 large_lit * reach, large.z * u.p[4].y);
             }
         }
         // The two sectors at each end, within about 11 degrees of the surface's plane, are left open:
         // a flat surface seen at a grazing angle, whose depth steps by whole pixels, would otherwise
         // hide them from itself.
         mask = mask & 0x3FFFFFFCu;
-        visible = visible + (1.0 - f32(countOneBits(mask)) / 28.0);
+        mask_large = (mask_large | mask) & 0x3FFFFFFCu;
+        visible_small = visible_small + (1.0 - f32(countOneBits(mask)) / 28.0);
+        visible_large = visible_large + (1.0 - f32(countOneBits(mask_large)) / 28.0);
     }
-    return vec4f(mix(1.0, visible / f32(slices), reach), z, 0.0, 0.0);
+    let visible = mix(visible_small, visible_large, select(0.0, u.p[3].w, large_steps > 0u)) / f32(slices);
+    return vec4f(mix(1.0, visible, fade), z, 0.0, 0.0);
 }
 
 // ---- program occlusion_resolve
@@ -305,7 +379,8 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
 @fragment
 fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
-    let here = textureLoad(half_depth, q, 0).rg;
+    let level = textureLoad(half_depth, q, 0);
+    let here = vec2f(level.x + level.z, level.y);
     if (here.x <= 0.0) {
         return vec4f(1.0, 0.0, 0.0, 0.0);
     }
@@ -358,7 +433,7 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
 // The factor that the picture is multiplied by, at half size: the visibility A raised and weakened
 // by the strength of the surface's class, through the bounce of light off the surface itself
 // (Jimenez et al. 2016, per channel with the picture's color as its albedo), and on the places held
-// back where the painted color is already dark. Alpha: the brightness of the picture there, for the
+// back to half where the painted color is nearly black. Alpha: the brightness of the picture there, for the
 // dither of the last step.
 // p[0]: the strength on the places, on characters and objects, the power on the places, on
 //   characters and objects.
@@ -381,9 +456,13 @@ fn occlusion_factor(in: ImageOut) -> @location(0) vec4f {
         return vec4f(1.0, 1.0, 1.0, bright);
     }
     let painted = s.b < 0.75;
-    var strength = select(u.p[0].y, u.p[0].x, painted);
+    // The share of the surface's own color that the fog left (the class's range, base color output):
+    // the occlusion fades out under thick fog, so that fogged scenery keeps its veil, and holds its
+    // strength under the light haze many places have at every distance.
+    let kept = clamp((s.b - select(0.8, 0.3, painted)) / (0.2 * 0.6), 0.0, 1.0);
+    var strength = select(u.p[0].y, u.p[0].x, painted) * kept;
     if (painted) {
-        strength = strength * smoothstep(0.06, 0.4, bright);
+        strength = strength * mix(0.5, 1.0, smoothstep(0.02, 0.2, bright));
     }
     let a = pow(clamp(s.r, 0.0, 1.0), select(u.p[0].w, u.p[0].z, painted));
     let rho = color;

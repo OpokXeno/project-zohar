@@ -171,10 +171,10 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     if (!s->occlusion_tried) {
         s->occlusion_tried = true;
         const int T = ZR_GPU_TIMED_OCCLUSION;
-        s->occ_depth = make_program(gpu, "occlusion_depth", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE,
+        s->occ_depth = make_program(gpu, "occlusion_depth", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
                                     {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED}, T);
         s->occ_reduce =
-            make_program(gpu, "occlusion_reduce", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE, {ZR_GPU_IMAGE_UNFILTERED}, T);
+            make_program(gpu, "occlusion_reduce", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE, {ZR_GPU_IMAGE_UNFILTERED}, T);
         s->occ_main = make_program(gpu, "occlusion_main", ZR_GPU_FORMAT_RG16F, ZR_GPU_IMAGE_REPLACE,
                                    {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_UNFILTERED}, T);
         s->occ_resolve = make_program(gpu, "occlusion_resolve", ZR_GPU_FORMAT_RGBA16F, ZR_GPU_IMAGE_REPLACE,
@@ -189,9 +189,9 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     if (!s->occ_depth || !s->occ_reduce || !s->occ_main || !s->occ_resolve || !s->occ_factor || !s->occ_apply)
         return false;
     const int hw = (in.width + 1) / 2, hh = (in.height + 1) / 2;
-    ZrGpuTexture *l0 = sized(gpu, s->levels[0], hw, hh, ZR_GPU_FORMAT_RG16F);
-    ZrGpuTexture *l1 = sized(gpu, s->levels[1], (hw + 1) / 2, (hh + 1) / 2, ZR_GPU_FORMAT_RG16F);
-    ZrGpuTexture *l2 = sized(gpu, s->levels[2], (hw + 3) / 4, (hh + 3) / 4, ZR_GPU_FORMAT_RG16F);
+    ZrGpuTexture *l0 = sized(gpu, s->levels[0], hw, hh, ZR_GPU_FORMAT_RGBA16F);
+    ZrGpuTexture *l1 = sized(gpu, s->levels[1], (hw + 1) / 2, (hh + 1) / 2, ZR_GPU_FORMAT_RGBA16F);
+    ZrGpuTexture *l2 = sized(gpu, s->levels[2], (hw + 3) / 4, (hh + 3) / 4, ZR_GPU_FORMAT_RGBA16F);
     ZrGpuTexture *raw = sized(gpu, s->raw, hw, hh, ZR_GPU_FORMAT_RG16F);
     int hist_w = 0, hist_h = 0;
     if (s->history[0])
@@ -239,7 +239,8 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     zr_gpu_image_pass(gpu, s->occ_depth, l0, depth_inputs, p, sizeof(p));
     zr_gpu_image_pass(gpu, s->occ_reduce, l1, &l0, p, sizeof(p));
     zr_gpu_image_pass(gpu, s->occ_reduce, l2, &l1, p, sizeof(p));
-    /* The occlusion. Its reach on the screen is held to 6 % of the picture's height. */
+    /* The occlusion at two scales: the small radius, whose reach on the screen is held to 6 % of the
+     * picture's height, and the large one, six times it, held to 30 %. */
     float m[32] = {};
     m[0] = centre_x;
     m[1] = centre_y;
@@ -251,10 +252,15 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     m[7] = static_cast<float>(s->frame % 64u);
     for (int k = 0; k < 4; k++)
         m[8 + k] = region[k];
-    m[12] = 2.0f;  /* slices */
-    m[13] = 3.0f;  /* steps on each side */
-    m[14] = 0.15f; /* the share of the radius within which a character darkens the place under it */
-    ZrGpuTexture *main_inputs[3] = {l0, l1, l2};
+    m[12] = 2.0f; /* slices */
+    m[13] = 3.0f; /* steps on each side */
+    m[14] = 1.0f; /* the share of the small radius within which a character darkens the place under it */
+    m[15] = 1.0f; /* the weight of the large scale */
+    m[16] = 6.0f * in.radius;
+    m[17] = 0.25f;
+    m[18] = 0.15f * static_cast<float>(in.height);
+    m[19] = 3.0f; /* large steps on each side */
+    m[20] = std::fabs(mapping.k);    ZrGpuTexture *main_inputs[3] = {l0, l1, l2};
     zr_gpu_image_pass(gpu, s->occ_main, raw, main_inputs, m, sizeof(m));
     /* The history: as many pictures as 50 ms hold, from 4 to 12, found through the cameras: the
      * matrix from the camera now to the world (the inverse of its view matrix, whose element of row i
@@ -309,8 +315,8 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     float f[32] = {};
     f[0] = std::clamp(in.strength_map, 0.0f, 1.0f);
     f[1] = std::clamp(in.strength_object, 0.0f, 1.0f);
-    f[2] = 1.0f;
-    f[3] = 1.5f;
+    f[2] = 2.0f;
+    f[3] = 2.0f;
     {
         /* A debug view of the factor pass (ZOHAR_PICTURE_VIEW): 1 the visibility, 2 the class, 3 the
          * distance in steps of 10 units. */

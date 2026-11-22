@@ -226,11 +226,14 @@ fn base_color_of(in: VertexOutputs, texel: vec4f) -> vec4f {
     return base_color_from(in.base.rgb * 255.0, texel);
 }
 
-// The base color output with its alpha telling what light the surface has: 1 for a surface lit by
-// the scene's lights (characters, objects), 0.5 for one whose light is painted in its vertex colors
-// (the places), from lane w of the vertices' color before light (ZrGpuSurface.base_color).
+// The base color output with its alpha telling what light the surface has and how much of it the
+// fog leaves: from 0.8 to 1 for a surface lit by the scene's lights (characters, objects), from 0.3
+// to 0.5 for one whose light is painted in its vertex colors (the places), from lane w of the
+// vertices' color before light (ZrGpuSurface.base_color); the top of each range without fog, the
+// bottom under fog alone.
 fn surface_class(base: vec4f, in: VertexOutputs) -> vec4f {
-    return vec4f(base.rgb, select(0.5, 1.0, in.base.a > 0.5));
+    let kept = select(1.0, clamp(in.fog, 0.0, 1.0), draw.flags.y != 0u);
+    return vec4f(base.rgb, select(0.3, 0.8, in.base.a > 0.5) + 0.2 * kept);
 }
 
 // base_color_of with the color before light given, cf on the scale 0 to 255.
