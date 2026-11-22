@@ -636,6 +636,15 @@ static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
  * is nonzero: one untextured sprite over the whole picture, mixed with the picture as
  * (Cs - Cd) * FIX + Cd with FIX the fade alpha (0x80 is 1.0), with the depth test always
  * passing.
+ *
+ * The original drew its sprite on every frame, with a factor of 0 that leaves the colours as
+ * they are when there is no fade, at depth 0 and with the depth written: the font's drawing
+ * settings, sent just before, leave the depth writes on. The depth is therefore back at its
+ * farthest after every frame, as the clear at the start of a frame leaves it, also while the
+ * field has that clear switched off (xglRenderClearSkipOn). The text of the next frame, drawn
+ * at the nearest depth with the depth test GREATER, needs it: the chapter-end screen asks its
+ * question over a picture that writes no depth while the clear is off, and without this the
+ * question would be drawn on its first frame only.
  */
 /* PORT: the fade colour that the picture of a logic frame drew, for the logic frame and the one before it. In a
  * screen that advances by pieces (main/step_loop.h) a picture between two logic frames draws the fade on its way
@@ -683,13 +692,18 @@ static void xglRenderGlobalFade(void) {
     x2_frame_layer_begin(ZR_LAYER_POST);
     if (xglRenderGlobalFadeCallback != 0)
         xglRenderGlobalFadeCallback(0);
-    if (alpha != 0 && color != 0) {
-        frame = x2_frame_current();
+    frame = x2_frame_current();
+    if (frame != 0) {
         zr_state_default(&state);
-        state.blend = ZR_BLEND_FIXED;
-        state.fixed_alpha = alpha;
         state.depth_test = ZR_DEPTH_ALWAYS;
-        state.depth_write = 0;
+        state.depth_write = 1;
+        if (alpha != 0 && color != 0) {
+            state.blend = ZR_BLEND_FIXED;
+            state.fixed_alpha = alpha;
+        } else {
+            /* Only the depth: the colours and their alpha stay. */
+            state.color_mask = 0;
+        }
         zr_2d_set_state(frame, &state);
         xglRenderScreenSprite(corners, (u32)color & 0xFFFFFF, 0);
         zr_2d_sprite(frame, corners);
