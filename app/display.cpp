@@ -43,7 +43,7 @@ static_assert(sizeof(kAntialiasingLevels) / sizeof(kAntialiasingLevels[0]) == ZR
               "one name per level");
 
 const char *const kShadowModes[] = {"original", "dynamic"};
-const char *const kMipmapModes[] = {"original", "all"};
+const char *const kMipmapModes[] = {"original", "scenery"};
 static_assert(sizeof(kMipmapModes) / sizeof(kMipmapModes[0]) == ZR_MIPMAPS_COUNT, "one name per mode");
 /* The values of video.anisotropy and the samples of each. */
 const char *const kAnisotropies[] = {"off", "2x", "4x", "8x", "16x"};

@@ -44,6 +44,9 @@ const int kSamplerCount = 160;
  * level 0 that is not the one of ZR_SAMPLER_LINEAR. From bit 5, the anisotropy: 0 none, 1 to 4
  * for 2, 4, 8 and 16 samples. The samplers are made at their first use. */
 const int kSamplerLevels = 1 << 3, kSamplerMinOther = 1 << 4, kSamplerAnisotropyShift = 5;
+/* The card's level below which a draw with ZR_GPU_LEVELS_CARD samples level 0 as without levels: the
+ * texture drawn at more than half its size (ZrGpuTextureLevels). */
+const float kCardLevelStart = 1.0f;
 
 struct DrawUniform {
     float target_size[4];
@@ -61,7 +64,8 @@ struct DrawUniform {
     float second_fix[4];
     float second_fog[4]; /* the second layer's fog color */
     /* The level of detail of a texture with smaller levels (ZrGpuTextureLevels): k, scale, the
-     * highest level (negative for the nearest level, 0 for level 0 alone) and q_scale. */
+     * highest level (negative for the nearest level, 0 for level 0 alone) and q_scale; for
+     * ZR_GPU_LEVELS_CARD the bias, the level where the card's levels start, 0 and -1. */
     float levels[4];
 };
 
@@ -915,6 +919,8 @@ WGPUShaderModule lit_shader(ZrGpuDevice *d) {
 const char kViewTail[] = R"(
 @fragment
 fn fs_view(in: VertexOut) -> @location(0) vec4f {
+    let uv_dx = dpdx(in.uv);
+    let uv_dy = dpdy(in.uv);
     let c = draw_color(in);
     if (VIEW_MODE == 1u) {
         return vec4f(draw.fog_color.rgb, c.a);
@@ -928,13 +934,17 @@ fn fs_view(in: VertexOut) -> @location(0) vec4f {
     }
     if (VIEW_MODE == 9u) {
         let brightness = 0.3 + 0.7 * dot(c.rgb, vec3f(0.299, 0.587, 0.114));
-        if (draw.levels.z == 0.0) {
+        var level = 0.0;
+        if (draw.levels.w < 0.0) {
+            level = clamp(card_level_used(card_level(uv_dx, uv_dy)), 0.0, 6.0);
+        } else if (draw.levels.z == 0.0) {
             return vec4f(vec3f(0.5 * brightness), c.a);
+        } else {
+            level = texture_level(in.q);
         }
         var ramp = array<vec3f, 7>(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 1.0), vec3f(0.0, 1.0, 0.0),
                                    vec3f(1.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), vec3f(1.0, 0.0, 1.0),
                                    vec3f(1.0, 1.0, 1.0));
-        let level = texture_level(in.q);
         let low = u32(floor(level));
         let high = min(low + 1u, 6u);
         return vec4f(mix(ramp[low], ramp[high], level - floor(level)) * brightness, c.a);
@@ -3669,10 +3679,12 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u);
     u.fog_color[3] = params->fix / 128.0f;
     if (texture && params->levels.mode == ZR_GPU_LEVELS_CARD) {
-        /* The card's own level, with the bias of the device (zr_gpu_set_texture_level_bias), and the
-         * anisotropy where every filter is linear. */
+        /* The card's own level from the level where it starts (kCardLevelStart), with the bias of the
+         * device (zr_gpu_set_texture_level_bias), and the anisotropy where every filter is linear. */
         const ZrGpuTextureLevels &l = params->levels;
         u.levels[0] = d->texture_level_bias;
+        u.levels[1] = kCardLevelStart;
+        u.levels[3] = -1.0f;
         sampler |= kSamplerLevels;
         if ((l.min_linear != 0) != ((sampler & ZR_SAMPLER_LINEAR) != 0))
             sampler |= kSamplerMinOther;

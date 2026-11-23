@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_STR(settings_section_for(display.anisotropy), "graphics");
     ZTEST_CHECK_EQ(zcfg_get_int(display.mipmaps), 0);
     ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, zcfg_get_int(display.anisotropy)), "off");
-    ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "all");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "scenery");
     ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, 4), "16x");
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */

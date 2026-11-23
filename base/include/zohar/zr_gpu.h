@@ -213,8 +213,12 @@ enum { ZR_SAMPLER_LINEAR = 1 << 0, ZR_SAMPLER_CLAMP_U = 1 << 1, ZR_SAMPLER_CLAMP
  * ZR_SAMPLER_LINEAR. A draw whose texture has one level, or whose mode is ZR_GPU_LEVELS_NONE,
  * samples level 0 as without. zr_gpu_texture_level computes the same on the processor.
  *
- * ZR_GPU_LEVELS_CARD instead lets the card choose the level from the change of the texture
- * coordinates between pixels, as modern games do, blending between levels, with the bias of
+ * ZR_GPU_LEVELS_CARD instead takes the level from the change of the texture coordinates between
+ * pixels, as modern games do, but only where the texture is truly made smaller: with c the card's
+ * level (log2 of the longer side of a pixel's footprint in texels of level 0), a pixel with c below
+ * 1 (the texture drawn at more than half its size) samples level 0 exactly as a draw without levels
+ * does, with no blend and no anisotropy; above, the level is min(c, 2 (c - 1)), from 0 at c = 1 to
+ * the card's own from c = 2 on, blending between levels, with the bias of
  * zr_gpu_set_texture_level_bias and up to anisotropy samples along the direction a surface
  * recedes in (1 or 0: none). k, scale, q_scale and max_level are not read then. Anisotropy needs
  * linear filtering: a draw with ZR_SAMPLER_LINEAR off or min_linear 0 takes none. */

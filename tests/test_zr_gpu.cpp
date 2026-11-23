@@ -733,7 +733,54 @@ int main(int argc, char **argv) {
             else
                 ZTEST_CHECK(p[0] <= 36 * 2);
         }
+        /* Where the texture is drawn at more than half its size the card's level takes level 0 exactly as a
+         * draw without levels does, with anisotropy or without: a checker whose smaller levels are grey,
+         * over 48 x 48 pixels (the card's level 0.4) and 128 x 128 (magnified), is the same byte for byte.
+         * Over 24 x 24 pixels (the card's level 1.4, used as 0.8) the grey levels blend in. */
+        ZrGpuTexture *checker = zr_gpu_texture_create_levels(dev, 64, 64, ZR_GPU_FORMAT_RGBA8,
+                                                             ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST, 7);
+        for (int level = 0; level < 7; level++) {
+            const int side = 64 >> level;
+            std::vector<uint8_t> texels(static_cast<size_t>(side) * side * 4);
+            for (int y = 0; y < side; y++)
+                for (int x = 0; x < side; x++) {
+                    uint8_t *t = &texels[(static_cast<size_t>(y) * side + x) * 4];
+                    const uint8_t value = level > 0 ? 128 : ((x / 3 + y / 5) % 2 ? 230 : 20);
+                    t[0] = value;
+                    t[1] = static_cast<uint8_t>(level > 0 ? 128 : x * 4);
+                    t[2] = static_cast<uint8_t>(level > 0 ? 128 : 255 - y * 4);
+                    t[3] = 128;
+                }
+            zr_gpu_texture_write_level(dev, checker, level, texels.data());
+        }
+        for (int side : {48, 128, 24}) {
+            for (int anisotropy : {0, 16}) {
+                std::vector<uint8_t> plain;
+                for (int card = 0; card < 2; card++) {
+                    begin(0, 0, 0, 0);
+                    std::vector<ZrGpuVertex> v;
+                    quad(v, 3, 5, 3 + side, 5 + side, 0, 128, 128, 128, 128);
+                    ZrGpuDrawParams params = default_params();
+                    params.tfx = ZR_TFX_DECAL;
+                    params.tcc = 0;
+                    if (card) {
+                        params.levels.mode = ZR_GPU_LEVELS_CARD;
+                        params.levels.min_linear = 1;
+                        params.levels.anisotropy = static_cast<uint8_t>(anisotropy);
+                    }
+                    draw(base_desc(), v, checker, &params, ZR_SAMPLER_LINEAR);
+                    read();
+                    if (!card)
+                        plain = pixels;
+                }
+                if (side == 24)
+                    ZTEST_CHECK(pixels != plain);
+                else
+                    ZTEST_CHECK(pixels == plain);
+            }
+        }
         ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors);
+        zr_gpu_texture_destroy(dev, checker);
         zr_gpu_texture_destroy(dev, tex);
     }
 

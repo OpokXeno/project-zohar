@@ -12,7 +12,7 @@ struct Draw {
     second_flags: vec4u,  // the second layer: textured in x, fog in y, premultiply in z (1 by alpha, 2 by FIX; bit 4: whole levels rounded down), 1 in w when its alpha replaces the first layer's
     second_fix: vec4f,    // the second layer's FIX / 128 in x, and the bias of its point sampling as target_size.w and space.zw give the first's
     second_fog: vec4f,    // the second layer's fog color
-    levels: vec4f,        // a texture with smaller levels (ZrGpuTextureLevels): k, scale, the highest level (negative: the nearest level; 0: the card's level or level 0 alone, by the sampler), the factor on q; with z 0, x is the bias of the card's level
+    levels: vec4f,        // a texture with smaller levels (ZrGpuTextureLevels): k, scale, the highest level (negative: the nearest level; 0: level 0 alone, or the card's level when w is negative), the factor on q; for the card's level (w -1): the bias in x and the card's level where the levels start in y
 }
 
 // The draw has a second layer (ZrGpuPipelineDesc.second), set when the pipeline is made: the
@@ -234,14 +234,45 @@ fn texture_level(q: f32) -> f32 {
     return clamp(level, 0.0, abs(draw.levels.z));
 }
 
+// The card's level of a pixel whose texture coordinates change by dx and dy to the next pixels: log2
+// of the longer side of its footprint in texels of level 0.
+fn card_level(dx: vec2f, dy: vec2f) -> f32 {
+    let size = vec2f(textureDimensions(tex, 0));
+    return log2(max(length(dx * size), length(dy * size)));
+}
+
+// The level a draw with the card's level samples at the card's level c (ZR_GPU_LEVELS_CARD): below
+// the start s none (level 0 as without levels, returned as -1), above min(c, 2 (c - s)) plus the bias.
+fn card_level_used(c: f32) -> f32 {
+    if (c < draw.levels.y) {
+        return -1.0;
+    }
+    return min(c, 2.0 * (c - draw.levels.y)) + draw.levels.x;
+}
+
+// The texel of a draw with the card's level at uv: level 0 exactly as without levels where the texture
+// is not drawn at less than half its size, else the card's sample with its blend between levels and
+// its anisotropy, its derivatives scaled so that its level is card_level_used.
+fn card_texel(uv: vec2f) -> vec4f {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let c = card_level(dx, dy);
+    let used = card_level_used(c);
+    if (used < 0.0) {
+        return textureSampleLevel(tex, samp, uv, 0.0);
+    }
+    let scale = exp2(used - c);
+    return textureSampleGrad(tex, samp, uv, dx * scale, dy * scale);
+}
+
 // The texel of the draw's texture at uv: at the level of texture_level where the draw samples smaller
 // levels, else at level 0 by the sampler alone.
 fn sample_texel(uv: vec2f, q: f32) -> vec4f {
     if (draw.levels.z != 0.0) {
         return textureSampleLevel(tex, samp, uv, texture_level(q));
     }
-    if (draw.levels.x != 0.0) {
-        return textureSampleBias(tex, samp, uv, draw.levels.x);
+    if (draw.levels.w < 0.0) {
+        return card_texel(uv);
     }
     return textureSample(tex, samp, uv);
 }

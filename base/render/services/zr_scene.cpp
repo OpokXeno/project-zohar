@@ -3111,8 +3111,8 @@ struct PreparedRun {
     int range[4] = {0, 255, 0, 255};
 };
 
-/* The image of a set with levels for video.mipmaps "all": its stored levels, else the levels
- * zr_texture_levels_generate makes, given to the image at its first draw in that mode. */
+/* The image of a set with levels for video.mipmaps "scenery": the levels zr_texture_levels_generate
+ * makes, given to the image at its first draw in that mode (an image with stored levels keeps them). */
 void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
     ZrTextureSet::Image &image = set->images[index];
     ZrImage *made = zr_texture_set_image(set, index);
@@ -3128,13 +3128,26 @@ void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
     zr_image_update_levels(made, levels, pixels.data());
 }
 
+/* Whether a run is scenery that video.mipmaps "scenery" and video.anisotropy act on: a surface of the
+ * map (an item of no object, in the picture as itself or in its depth pass, with its material's own
+ * texture), drawn with linear filtering, whose material has no levels of the game's own. The
+ * characters, their equipment, the objects, the projected textures and the materials with the game's
+ * levels are drawn as the original. */
+bool scenery_run(const ZrDrawItem &item, ZrTextureSet *set, const PreparedRun &pr) {
+    return item.owner == 0 && (item.role == ZR_ROLE_MAIN || item.role == ZR_ROLE_DEPTH_PREPASS) &&
+           !(item.flags & ZR_ITEM_STATE_TEXTURE) && pr.linear && pr.levels.mode == ZR_GPU_LEVELS_NONE && set &&
+           pr.image_index < set->images.size();
+}
+
 /* The levels of a run's draw (zr_frame_scene_texture_levels): the original's, with the view's factor on
- * q, or under video.mipmaps "all" or video.anisotropy the card's own, for a draw with linear filtering. */
-ZrGpuTextureLevels levels_for_run(const Scene &scene, ZrTextureSet *set, const PreparedRun &pr) {
+ * q, or for scenery (scenery_run) under video.mipmaps "scenery" or video.anisotropy the card's own, which
+ * keeps level 0 as the original samples it wherever the texture is not drawn at less than half its size
+ * (ZR_GPU_LEVELS_CARD). */
+ZrGpuTextureLevels levels_for_run(const Scene &scene, const ZrDrawItem &item, ZrTextureSet *set, const PreparedRun &pr) {
     ZrGpuTextureLevels levels = pr.levels;
-    const bool all = scene.mipmaps == ZR_MIPMAPS_ALL;
-    if ((all || scene.anisotropy > 1) && pr.linear && set && pr.image_index < set->images.size()) {
-        if (all)
+    const bool scenery = scene.mipmaps == ZR_MIPMAPS_SCENERY;
+    if ((scenery || scene.anisotropy > 1) && scenery_run(item, set, pr)) {
+        if (scenery)
             give_levels(set, pr.image_index, pr.alpha_reference);
         levels = ZrGpuTextureLevels{};
         levels.mode = ZR_GPU_LEVELS_CARD;
@@ -4258,7 +4271,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     int left_out[2] = {0, 0};
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
-                    const ZrGpuTextureLevels levels = levels_for_run(scene, item.texture_set, pr);
+                    const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
                     zr_frame_scene_texture_levels(f, &levels);
                     if (pixel_lit) {
                         light_run(pr);
@@ -4417,7 +4430,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         zr_frame_scene_state(f, &state);
         zr_frame_scene_surface_outputs(f, surface_outputs);
-        const ZrGpuTextureLevels levels = levels_for_run(scene, item.texture_set, pr);
+        const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
         zr_frame_scene_texture_levels(f, &levels);
         if (run_lit) {
             light_run(pr);
@@ -5966,9 +5979,9 @@ int zr_scene_lighting(ZrContext *c) {
 void zr_scene_set_mipmaps(ZrContext *c, int mode) {
     if (!c)
         return;
-    const int use = mode == ZR_MIPMAPS_ALL ? ZR_MIPMAPS_ALL : ZR_MIPMAPS_ORIGINAL;
+    const int use = mode == ZR_MIPMAPS_SCENERY ? ZR_MIPMAPS_SCENERY : ZR_MIPMAPS_ORIGINAL;
     if (level_options(c).mipmaps.exchange(use) != use)
-        zlog_write(log_channel(), ZLOG_INFO, "texture levels: %s", use == ZR_MIPMAPS_ALL ? "all" : "original");
+        zlog_write(log_channel(), ZLOG_INFO, "texture levels: %s", use == ZR_MIPMAPS_SCENERY ? "scenery" : "original");
 }
 
 int zr_scene_mipmaps(ZrContext *c) {
