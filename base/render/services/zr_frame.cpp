@@ -3547,6 +3547,36 @@ int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int w
     return zr_gpu_read(c->gpu, texture, x, y, width, height, rgba_out);
 }
 
+int zr_target_read_area(ZrContext *c, int source, const float rect[4], int width, int height, void *rgba_out) {
+    if (!c || !rect || !rgba_out || (source != ZR_SOURCE_FRAME && source != ZR_SOURCE_SHOWN) || width <= 0 ||
+        height <= 0 || width > 4096 || height > 4096)
+        return Z_ERROR_RANGE;
+    zr_context_finish(c);
+    ZrGpuTexture *texture = source_texture(c, source, 0);
+    if (!texture)
+        return Z_ERROR_RANGE;
+    int w = 0, h = 0;
+    zr_gpu_texture_size(texture, &w, &h);
+    /* The rectangle is in the pixels of the picture without supersampling's factor. */
+    double fx = 1.0, fy = 1.0;
+    if ((c->base_width != c->target_width || c->base_height != c->target_height) && w == c->target_width &&
+        h == c->target_height) {
+        fx = static_cast<double>(w) / c->base_width;
+        fy = static_cast<double>(h) / c->base_height;
+    }
+    const float part[4] = {static_cast<float>(rect[0] * fx), static_cast<float>(rect[1] * fy),
+                           static_cast<float>(rect[2] * fx), static_cast<float>(rect[3] * fy)};
+    if (!(part[0] >= 0.0f && part[1] >= 0.0f && part[2] <= static_cast<float>(w) && part[3] <= static_cast<float>(h) &&
+          part[2] - part[0] >= static_cast<float>(width) && part[3] - part[1] >= static_cast<float>(height)))
+        return Z_ERROR_RANGE;
+    if (!c->picture_state)
+        c->picture_state = zr_picture::create();
+    ZrGpuTexture *down = zr_picture::area_reduce(c->gpu, c->picture_state, texture, part, width, height);
+    if (!down)
+        return Z_ERROR_UNSUPPORTED;
+    return zr_gpu_read(c->gpu, down, 0, 0, width, height, rgba_out);
+}
+
 int zr_context_outputs_ask(ZrContext *c, int kinds) {
     for (int k = 0; k < ZR_GPU_OUTPUT_KINDS; k++)
         if (kinds & (1 << k))

@@ -129,6 +129,8 @@ struct State {
     bool area_tried = false;
     ZrGpuImageProgram *area = nullptr;
     ZrGpuTexture *area_picture = nullptr;
+    /* The part of a picture brought down by the same filter (area_reduce). */
+    ZrGpuTexture *area_part = nullptr;
     /* The anti-aliasing: SMAA's programs, its lookup textures (made once), the copy of the picture
      * its blend reads, its edges and its weights. */
     bool smaa_tried = false;
@@ -188,6 +190,7 @@ void destroy(ZrGpuDevice *gpu, State *s) {
     release_glow(gpu, s);
     release_antialias(gpu, s);
     free_texture(gpu, s->area_picture);
+    free_texture(gpu, s->area_part);
     free_texture(gpu, s->smaa_area);
     free_texture(gpu, s->smaa_search);
     for (ZrGpuImageProgram *p : {s->occ_depth, s->occ_reduce, s->occ_main, s->occ_resolve, s->occ_factor, s->occ_apply,
@@ -707,7 +710,12 @@ bool antialias(ZrGpuDevice *gpu, State *s, const AntialiasInputs &in) {
     return false;
 }
 
-ZrGpuTexture *area_resolve(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, int width, int height) {
+namespace {
+
+/* The pass of the area filter from the rectangle of source into a texture of width x height kept in
+ * *kept, made again at another size. */
+ZrGpuTexture *area_pass(ZrGpuDevice *gpu, State *s, ZrGpuTexture **kept, ZrGpuTexture *source, const float rect[4],
+                        int width, int height) {
     if (!gpu || !s || !source || width <= 0 || height <= 0)
         return nullptr;
     if (!s->area_tried) {
@@ -717,27 +725,42 @@ ZrGpuTexture *area_resolve(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, int
     }
     if (!s->area)
         return nullptr;
-    if (s->area_picture) {
+    if (*kept) {
         int w = 0, h = 0;
-        zr_gpu_texture_size(s->area_picture, &w, &h);
+        zr_gpu_texture_size(*kept, &w, &h);
         if (w != width || h != height)
-            free_texture(gpu, s->area_picture);
+            free_texture(gpu, *kept);
     }
-    if (!s->area_picture)
-        s->area_picture =
-            zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
-                                      ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE);
-    if (!s->area_picture)
+    if (!*kept)
+        *kept = zr_gpu_texture_try_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
+                                          ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE);
+    if (!*kept)
+        return nullptr;
+    float p[4] = {(rect[2] - rect[0]) / static_cast<float>(width), (rect[3] - rect[1]) / static_cast<float>(height),
+                  rect[0], rect[1]};
+    float block[64] = {};
+    std::memcpy(block, p, sizeof(p));
+    if (!zr_gpu_image_pass(gpu, s->area, *kept, &source, block, sizeof(block)))
+        return nullptr;
+    return *kept;
+}
+
+} // namespace
+
+ZrGpuTexture *area_resolve(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, int width, int height) {
+    if (!s || !source)
         return nullptr;
     int sw = 0, sh = 0;
     zr_gpu_texture_size(source, &sw, &sh);
-    float p[4] = {static_cast<float>(sw) / static_cast<float>(width),
-                  static_cast<float>(sh) / static_cast<float>(height), 0.0f, 0.0f};
-    float block[64] = {};
-    std::memcpy(block, p, sizeof(p));
-    if (!zr_gpu_image_pass(gpu, s->area, s->area_picture, &source, block, sizeof(block)))
+    const float rect[4] = {0.0f, 0.0f, static_cast<float>(sw), static_cast<float>(sh)};
+    return area_pass(gpu, s, &s->area_picture, source, rect, width, height);
+}
+
+ZrGpuTexture *area_reduce(ZrGpuDevice *gpu, State *s, ZrGpuTexture *source, const float rect[4], int width,
+                          int height) {
+    if (!s || !rect)
         return nullptr;
-    return s->area_picture;
+    return area_pass(gpu, s, &s->area_part, source, rect, width, height);
 }
 
 bool copies(ZrGpuDevice *gpu, State *s, const CopiesInputs &in) {

@@ -59,6 +59,9 @@ typedef struct ZgsCardConfig {
     int free_kilobytes;            /* the free space reported */
     void (*read_failed)(int slot, int size);
     void (*write_failed)(int slot, int size);
+    /* The sections (zsv.h) to write beside a save block of the game's own family: fills out with at most
+     * max of them and returns their count. Null, or 0, for none. */
+    int (*sections)(int slot, const void *block, uint32_t size, ZsvSection *out, int max);
 } ZgsCardConfig;
 
 /* One entry of a listing: the time of the last write, the size and the name. */

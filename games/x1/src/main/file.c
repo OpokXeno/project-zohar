@@ -29,6 +29,7 @@
 #include "x1_autosave.h"
 #include "x1_field_screens.h"
 #include "x1_frame.h"
+#include "x1_save_picture.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zsv.h"
@@ -819,6 +820,16 @@ void x1_FileJpegCheck(void) {
     }
 }
 
+/* PORT: the slot of the save store an entry shows (zsv.h): a save slot, the autosave slot, or none (-2) for the
+ * placeholder entries and the hard disk, which has no store. */
+static int FileStoreSlot(int number) {
+    if (x1_FileWork != 0 && x1_FileWork->use_hdd)
+        return -2;
+    if (number >= 0 && number < FILE_SLOT_COUNT)
+        return number;
+    return number == FILE_ENTRY_AUTOSAVE ? ZSV_SLOT_AUTOSAVE : -2;
+}
+
 /* Queues the thumbnail of object number for decoding into a free JPEG buffer; returns at once if a buffer already holds
  * it. */
 void x1_FileJpegDecode(int number) {
@@ -842,6 +853,9 @@ void x1_FileJpegDecode(int number) {
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
         if (slot->number < 0) {
             x1_FileThumbnailDecode(entry->thumbnail, slot->x1_image);
+            /* PORT: the sharper picture of the slot's save, drawn in place of these pixels above the
+             * original resolution when the slot has one for this thumbnail (engine/zgs_save_picture.h). */
+            zgs_save_picture_load(x1_save_picture_game(), slot->x1_image, FileStoreSlot(number), entry->thumbnail);
             entry->jpeg = slot;
             slot->number = number;
             return;
@@ -3486,9 +3500,13 @@ static void FileSnapShotTake(unsigned char *thumbnail) {
     if (size > FILE_THUMBNAIL_SIZE || size > sizeof(encoded)) {
         zlog_write(zlog_channel("x1"), ZLOG_ERROR, "save screen: the thumbnail takes %u bytes, more than %d",
                    size, FILE_THUMBNAIL_SIZE);
+        zgs_save_picture_take(x1_save_picture_game(), 0);
         return;
     }
     memcpy(thumbnail, encoded, size);
+    /* PORT: the sharper picture of the same frame, written beside the block that holds this thumbnail
+     * (engine/zgs_save_picture.h). */
+    zgs_save_picture_take(x1_save_picture_game(), thumbnail);
 }
 
 /*
@@ -3650,6 +3668,8 @@ int x1_MenuFileMain(int menu_mode) {
     }
     fileTasksStarted = 0;
     x1_StepPassLeave(&filePass);
+    /* PORT: the sharper pictures of the slots and the one taken for this screen's save. */
+    zgs_save_picture_release(x1_save_picture_game());
     x1_MenuBgTaskBreak();
     x1_xglTaskExecute(x1_FileTask);
     x1_MenuCfTaikiPop();

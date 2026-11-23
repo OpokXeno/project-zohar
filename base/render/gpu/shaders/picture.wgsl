@@ -656,13 +656,14 @@ fn glow_light(in: ImageOut) -> @location(0) vec4f {
 
 // ---- program area_resolve
 // The picture of supersampling brought down by the area filter (area.wgsl): each pixel the mean of
-// the source pixels under it. p[0].xy: source pixels for one pixel along each side.
+// the source pixels under it. p[0].xy: source pixels for one pixel along each side; p[0].zw: the
+// source position of the first pixel's corner (0 for the whole picture, the corner of a part of it).
 @group(0) @binding(2) var area_source: texture_2d<f32>;
 
 @fragment
 fn area_resolve(in: ImageOut) -> @location(0) vec4f {
     let ratio = u.p[0].xy;
-    let lo = floor(in.position.xy) * ratio;
+    let lo = u.p[0].zw + floor(in.position.xy) * ratio;
     return area_mean(area_source, lo, lo + ratio, 1e30);
 }
 

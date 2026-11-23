@@ -95,6 +95,11 @@ void smaa_preset(int quality, float out[4]);
  * texture the state keeps, made again at another size, with the passes recorded into the device's
  * work. Null when the device cannot build the program or make the texture. */
 ZrGpuTexture *area_resolve(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, int width, int height);
+/* A part of a picture brought down to width x height by the same filter: the rectangle x0, y0, x1, y1
+ * of source pixels (fractions allowed, at least one pixel for each of the result's along a side). A
+ * texture of its own, kept beside the one of area_resolve. Null as area_resolve. */
+ZrGpuTexture *area_reduce(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, const float rect[4], int width,
+                          int height);
 /* Frees what the passes keep (their textures and history) once their option is off. */
 void release_occlusion(ZrGpuDevice *gpu, State *state);
 void release_glow(ZrGpuDevice *gpu, State *state);

@@ -29,6 +29,7 @@
 #include "x2_draw.h"
 #include "x2_frame.h"
 #include "x2_picture.h"
+#include "x2_save_picture.h"
 #include "main/render_sprite.h"
 #include "main/ytachi_test.h"
 #include "zohar/zsv.h"
@@ -799,15 +800,24 @@ static void save_thumbnail_emit_sprite(const void *pixels, int x0, int y0, int x
     ZrImage *image;
     ZrState state;
     X2DrawVertex corners[2];
+    int width = SAVE_SPRITE_THUMBNAIL_WIDTH;
+    int height = SAVE_SPRITE_THUMBNAIL_HEIGHT;
 
     if (frame == 0 || pixels == 0) {
         return;
     }
-    image = x2_picture_image(pixels, SAVE_SPRITE_THUMBNAIL_WIDTH, SAVE_SPRITE_THUMBNAIL_HEIGHT);
+    /* PORT: above the original resolution, the save's sharper picture where it has one, the same part of
+     * the picture at about the size it is drawn at (x2_save_picture.h). */
+    image = zgs_save_picture_image(x2_save_picture_game(), pixels, &width, &height);
     if (image == 0) {
-        return;
+        width = SAVE_SPRITE_THUMBNAIL_WIDTH;
+        height = SAVE_SPRITE_THUMBNAIL_HEIGHT;
+        image = x2_picture_image(pixels, SAVE_SPRITE_THUMBNAIL_WIDTH, SAVE_SPRITE_THUMBNAIL_HEIGHT);
+        if (image == 0) {
+            return;
+        }
+        zr_image_update(image, pixels);
     }
-    zr_image_update(image, pixels);
     zr_target_capture(frame, X2_FRAME_CAPTURE_WORK);
     x2_draw_state(&state);
     x2_draw_test(&state, 0, 0, 0, 0, 0, 0, 1, 1);
@@ -826,10 +836,10 @@ static void save_thumbnail_emit_sprite(const void *pixels, int x0, int y0, int x
     corners[0].y = X2_DRAW_Y(y0);
     corners[1].x = X2_DRAW_X(x1);
     corners[1].y = X2_DRAW_Y(y1);
-    corners[1].u = SAVE_SPRITE_THUMBNAIL_WIDTH << 4;
-    corners[1].v = SAVE_SPRITE_THUMBNAIL_HEIGHT << 4;
+    corners[1].u = width << 4;
+    corners[1].v = height << 4;
     corners[0].rgba = corners[1].rgba = 0x80808080u;
-    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, SAVE_SPRITE_THUMBNAIL_WIDTH, SAVE_SPRITE_THUMBNAIL_HEIGHT);
+    x2_draw_primitives(&state, X2_DRAW_SPRITES, corners, 2, width, height);
     x2_renderBlendBackByDestAlpha(X2_DRAW_X(x0), X2_DRAW_Y(y0), X2_DRAW_X(x1), X2_DRAW_Y(y1));
 }
 
@@ -1340,8 +1350,9 @@ int x2_savePortSelectUpdate(void) {
     return 0;
 }
 
-/* PORT: the record of a slot filled from a save image, for the save slots and the autosave row alike. */
-static void save_record_from_data(SaveSlot *record, unsigned char *data) {
+/* PORT: the record of a slot filled from a save image, for the save slots and the autosave row alike. store_slot is
+ * the slot of the save store the image is from (zsv.h), whose sharper picture is loaded beside the thumbnail. */
+static void save_record_from_data(SaveSlot *record, unsigned char *data, int store_slot) {
     JpegDecodeControl decode;
     unsigned char *src;
     int i;
@@ -1350,6 +1361,7 @@ static void save_record_from_data(SaveSlot *record, unsigned char *data) {
     decode.source = data + 372;
     decode.destination = record->thumbnail;
     x2_xglJpegDecode(&decode);
+    zgs_save_picture_load(x2_save_picture_game(), record->thumbnail, store_slot, data + 372);
     i = 0;
     src = data + 20696;
     record->member_id = data[20694];
@@ -1363,7 +1375,8 @@ static void save_record_from_data(SaveSlot *record, unsigned char *data) {
 }
 
 void x2_saveSlotFromData(int slot, unsigned char *data) {
-    save_record_from_data(&saveSlotTable[slot], data);
+    /* The card's file of record slot is number slot + 1, the store's slot of that number. */
+    save_record_from_data(&saveSlotTable[slot], data, slot + 1);
     x2_saveSlotSetTexts(slot, *(int *)(data + 11928));
 }
 
@@ -1400,7 +1413,7 @@ static void save_auto_record_load(void) {
         return;
     }
     saveAutoRecord.state = SAVE_SLOT_LOADED;
-    save_record_from_data(&saveAutoRecord, saveAutoImage);
+    save_record_from_data(&saveAutoRecord, saveAutoImage, ZSV_SLOT_AUTOSAVE);
     save_record_set_texts(&saveAutoRecord, *(int *)(saveAutoImage + 11928));
     x2_autosave_age_text(saveAutoAge, sizeof(saveAutoAge));
 }
@@ -1905,6 +1918,7 @@ void x2_saveAutosaveBuild(unsigned char *image) {
         encodedSize = x2_saveThumbnailEncode(jpegQuality, thumbnail);
         jpegQuality -= 25;
     } while (encodedSize >= 0x1001);
+    zgs_save_picture_take(x2_save_picture_game(), thumbnail);
     x2_SaveData.thumbnail = *(SaveThumbnail *)thumbnail;
     x2_saveWriteImage();
     memcpy(image, &x2_SaveData, SAVE_IMAGE_SIZE);
@@ -1982,6 +1996,9 @@ int x2_MenuFileMain(int entryMode) {
             encodedSize = x2_saveThumbnailEncode(jpegQuality, saveThumbnailBuffer);
             jpegQuality -= 25;
         } while (encodedSize >= 0x1001);
+        /* PORT: the sharper picture of the same frame, written beside the image that holds this thumbnail
+         * (engine/zgs_save_picture.h). */
+        zgs_save_picture_take(x2_save_picture_game(), saveThumbnailBuffer);
     }
     if (mode == 0) {
         do {
@@ -2042,6 +2059,8 @@ int x2_MenuFileMain(int entryMode) {
         x2_StepLoopFrameEnd();
     }
     x2_StepLoopLeave();
+    /* PORT: the sharper pictures of the slots and the one taken for this screen's save. */
+    zgs_save_picture_release(x2_save_picture_game());
 
     x2_bgLayerResetState();
     x2_bgLayerRelease();

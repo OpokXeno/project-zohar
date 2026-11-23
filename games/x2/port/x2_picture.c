@@ -10,8 +10,8 @@
 #include "zohar/zlog.h"
 
 /* Pictures alive at the same time: the title picture, a logo, the thumbnails of a save
- * screen. */
-#define PICTURE_SLOTS 32
+ * screen and their sharper pictures (x2_save_picture.h). */
+#define PICTURE_SLOTS 64
 #define AREA_SLOTS 4
 
 typedef struct Picture {

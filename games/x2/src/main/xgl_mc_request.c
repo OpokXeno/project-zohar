@@ -2,6 +2,7 @@
 #include "main/xgl_mc_request.h"
 #include "main/xgl_cd.h"
 #include "engine/zgs_card.h"
+#include "x2_save_picture.h"
 #include "x2_saves.h"
 #include "zohar/zdbg_problems.h"
 #include <stdint.h>
@@ -284,7 +285,14 @@ static const ZgsCardSideFile cardSideFiles[5] = {{x2_xglMcIconSysName, sizeof(Mc
 static const ZgsCardFamily cardFamilies[3] = {{x2_xglMcBasePath, x2_saves_store, cardSideFiles, 5, 0},
                                               {x2_xglMcSaveDirBaslus20469, x2_saves_episode1_store, 0, 0, 1},
                                               {x2_xglMcSaveDirBislps29005, x2_saves_no_store, 0, 0, 1}};
-static const ZgsCardConfig cardConfig = {cardFamilies, 3, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed};
+/* PORT: a save image is written with the sharper picture taken with its thumbnail (x2_save_picture.h). */
+static int card_sections(int slot, const void *block, uint32_t size, ZsvSection *out, int max) {
+    (void)slot;
+    return zgs_save_picture_sections(x2_save_picture_game(), block, size, out, max);
+}
+
+static const ZgsCardConfig cardConfig = {cardFamilies, 3, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed,
+                                         card_sections};
 
 /* Starts the card: every file closed, no result waiting. */
 void x2_xglMcCardInit(void) {

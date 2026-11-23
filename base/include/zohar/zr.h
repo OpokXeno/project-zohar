@@ -415,6 +415,16 @@ enum {
  * screenshots. */
 int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out);
 int zr_target_size(ZrContext *c, int source, int index, int *width, int *height);
+/* Reads a part of ZR_SOURCE_FRAME or ZR_SOURCE_SHOWN brought down to width x height by the area filter
+ * (every source pixel under a pixel of the result, weighted by the share of it that pixel covers,
+ * colours averaged in linear light), as RGBA bytes row by row from the top. rect is x0, y0, x1, y1 in
+ * the pixels zr_target_size gives, fractions allowed; a supersampled picture is brought down from its
+ * full size, so the result keeps all of its detail. The part must lie inside the picture and be at
+ * least as large as the result along each side, and the result at most 4096 pixels a side. Waits
+ * for submitted frames first. Z_ERROR_RANGE for a source or a rectangle that does not qualify,
+ * Z_ERROR_UNSUPPORTED when the device cannot run the filter. For pictures of the frame kept beside
+ * a save. */
+int zr_target_read_area(ZrContext *c, int source, const float rect[4], int width, int height, void *rgba_out);
 /* The extra outputs (ZR_GPU_OUTPUT_ of zr_gpu.h) are drawn beside the game target only while a
  * reader asks for them: captures of the outputs, a test, a feature of the picture that reads them.
  * zr_context_outputs_ask adds a request for each kind of a set (bit k: kind k) and returns the set

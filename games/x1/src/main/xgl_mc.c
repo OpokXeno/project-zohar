@@ -5,6 +5,7 @@
 #include "main/xgl_mc.h"
 #include "main/xgl_2.h"
 #include "x1_detectors.h"
+#include "x1_save_picture.h"
 #include "x1_saves.h"
 #include "engine/zgs_card.h"
 #include "zohar/zdbg_problems.h"
@@ -150,7 +151,19 @@ static void card_write_failed(int slot, int size) {
 /* The two icon files of a folder were for the console's own browser. */
 static const ZgsCardSideFile cardSideFiles[2] = {{n_1, MC_ICON_SYS_SIZE}, {n_2, 0}};
 static const ZgsCardFamily cardFamilies[1] = {{base_0_00491770, x1_saves_store, cardSideFiles, 2, 0}};
-static const ZgsCardConfig cardConfig = {cardFamilies, 1, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed};
+/* PORT: a save block is written with the sharper picture taken with its thumbnail (x1_save_picture.h). The
+ * reference is weak: a test that links the card module without the save screen writes no picture. */
+__attribute__((weak)) const ZgsSavePictureGame *x1_save_picture_game(void);
+
+static int card_sections(int slot, const void *block, uint32_t size, ZsvSection *out, int max) {
+    (void)slot;
+    if (x1_save_picture_game == 0)
+        return 0;
+    return zgs_save_picture_sections(x1_save_picture_game(), block, size, out, max);
+}
+
+static const ZgsCardConfig cardConfig = {cardFamilies, 1, CARD_FREE_KILOBYTES, card_read_failed, card_write_failed,
+                                         card_sections};
 
 /*
  * Queues a memory-card request for card in the next free slot and copies its

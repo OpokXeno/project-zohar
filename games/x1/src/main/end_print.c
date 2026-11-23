@@ -11,6 +11,7 @@
 #include "x1_field_screens.h"
 #include "x1_frame.h"
 #include "x1_picture.h"
+#include "x1_save_picture.h"
 #include "x1_window.h"
 #include "zohar/zr.h"
 
@@ -1418,7 +1419,10 @@ static void PrintFrame(FontDrawCursor *context, void *param) {
 static void PrintThumbnail(FontDrawCursor *context, void *param) {
     PrintThumbnailInfo *thumbnail = param;
     ZrImage *image;
+    ZrImage *large;
     ZrState state;
+    float u = (float)THUMBNAIL_SPRITE_U / THUMBNAIL_WIDTH;
+    float v = (float)THUMBNAIL_SPRITE_V / THUMBNAIL_HEIGHT;
     Zr2dVertex corners[2];
     uint32_t gray = x1_screen_rgba(END_PRINT_COLOR_NEUTRAL, END_PRINT_COLOR_NEUTRAL, END_PRINT_COLOR_NEUTRAL,
                                    END_PRINT_COLOR_NEUTRAL);
@@ -1432,18 +1436,29 @@ static void PrintThumbnail(FontDrawCursor *context, void *param) {
     if (image == NULL) {
         return;
     }
-    zr_image_update(image, thumbnail->x1_image);
     print_state(&state, PRINT_TEST_DEPTH);
     state.blend = ZR_BLEND_NONE;
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = image;
+    /* PORT: above the original resolution, the save's sharper picture where it has one: the part of the
+     * picture these texels show, at about the size it is drawn at, filtered (x1_save_picture.h). */
+    large = zgs_save_picture_image(x1_save_picture_game(), thumbnail->x1_image, 0, 0);
+    if (large != NULL) {
+        state.texture.image = large;
+        state.filter_linear = 1;
+        state.clamp_u = 1;
+        state.clamp_v = 1;
+        u = 1.0f;
+        v = 1.0f;
+    } else {
+        zr_image_update(image, thumbnail->x1_image);
+    }
     zr_2d_set_state(context->frame, &state);
     x = thumbnail->x * 16 + END_PRINT_SPACE_OFFSET_X;
     y = thumbnail->y * 16 + END_PRINT_SPACE_OFFSET_Y;
     x1_screen_vertex(&corners[0], x, y, (unsigned int)thumbnail->depth, gray, 0.0f, 0.0f);
     x1_screen_vertex(&corners[1], x + THUMBNAIL_SPRITE_WIDTH * 16, y + THUMBNAIL_SPRITE_HEIGHT * 16,
-                     (unsigned int)thumbnail->depth, gray, (float)THUMBNAIL_SPRITE_U / THUMBNAIL_WIDTH,
-                     (float)THUMBNAIL_SPRITE_V / THUMBNAIL_HEIGHT);
+                     (unsigned int)thumbnail->depth, gray, u, v);
     zr_2d_sprite(context->frame, corners);
 }
 

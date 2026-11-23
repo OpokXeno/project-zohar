@@ -3,6 +3,7 @@
 
 #include "x1_debug_actions.h"
 #include "x1_module.h"
+#include "x1_save_picture.h"
 #include "x1_saves.h"
 #include "x1_text.h"
 #include "main/xgl_mc.h"
@@ -31,12 +32,17 @@ const char *x1_autosave_wait_reason(void) {
 int x1_autosave_write(void) {
     static unsigned char block[MC_SAVE_DATA_SIZE];
     ZsvStore *store = x1_saves_store();
+    ZsvSection sections[1];
     int result;
+    int count;
 
     if (!store)
         return Z_ERROR_NOT_FOUND;
     x1_FileAutosaveBuild(block);
-    result = zsv_slot_write(store, ZSV_SLOT_AUTOSAVE, block, MC_SAVE_DATA_SIZE);
+    /* The sharper picture taken with the block's thumbnail (x1_save_picture.h), then forgotten. */
+    count = zgs_save_picture_sections(x1_save_picture_game(), block, MC_SAVE_DATA_SIZE, sections, 1);
+    result = zsv_slot_write_sections(store, ZSV_SLOT_AUTOSAVE, block, MC_SAVE_DATA_SIZE, sections, count);
+    zgs_save_picture_release(x1_save_picture_game());
     if (result != Z_OK)
         zlog_write(zlog_channel("x1"), ZLOG_ERROR, "autosave: the save cannot be written (%d)", result);
     return result;

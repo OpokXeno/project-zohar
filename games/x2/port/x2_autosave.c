@@ -3,6 +3,7 @@
 
 #include "x2_debug_actions.h"
 #include "x2_module.h"
+#include "x2_save_picture.h"
 #include "x2_saves.h"
 #include "x2_text.h"
 #include "main/game_data.h"
@@ -40,12 +41,17 @@ const char *x2_autosave_wait_reason(void) {
 int x2_autosave_write(void) {
     static unsigned char image[sizeof(struct x2_SaveData)];
     ZsvStore *store = x2_saves_store();
+    ZsvSection sections[1];
     int result;
+    int count;
 
     if (!store)
         return Z_ERROR_NOT_FOUND;
     x2_saveAutosaveBuild(image);
-    result = zsv_slot_write(store, ZSV_SLOT_AUTOSAVE, image, sizeof(image));
+    /* The sharper picture taken with the image's thumbnail (x2_save_picture.h), then forgotten. */
+    count = zgs_save_picture_sections(x2_save_picture_game(), image, sizeof(image), sections, 1);
+    result = zsv_slot_write_sections(store, ZSV_SLOT_AUTOSAVE, image, sizeof(image), sections, count);
+    zgs_save_picture_release(x2_save_picture_game());
     if (result != Z_OK)
         zlog_write(zlog_channel("x2"), ZLOG_ERROR, "autosave: the save cannot be written (%d)", result);
     return result;

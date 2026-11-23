@@ -359,6 +359,18 @@ void zgs_card_read(int descriptor, void *buffer, int size) {
     card_finish(read);
 }
 
+/* Writes a save block into its slot, with the sections the game gives for a block of its own family. */
+static int card_write_block(const CardFile *file, ZsvStore *store, const void *buffer, int size) {
+    ZsvSection sections[ZSV_SECTIONS_MAX];
+    int count = 0;
+
+    if (file->family == &sConfig->families[0] && sConfig->sections != 0)
+        count = sConfig->sections(file->slot, buffer, (uint32_t)size, sections, ZSV_SECTIONS_MAX);
+    if (count < 0 || count > ZSV_SECTIONS_MAX)
+        count = 0;
+    return zsv_slot_write_sections(store, file->slot, buffer, (uint32_t)size, sections, count);
+}
+
 void zgs_card_write(int descriptor, const void *buffer, int size) {
     CardFile *file = card_file(descriptor);
     ZsvStore *store = file != 0 ? card_family_store(file->family, file->slot) : 0;
@@ -367,7 +379,7 @@ void zgs_card_write(int descriptor, const void *buffer, int size) {
         card_finish(ZGS_CARD_FAILED);
         return;
     }
-    if (file->kind == CARD_PATH_SAVE_DATA && zsv_slot_write(store, file->slot, buffer, (uint32_t)size) != Z_OK) {
+    if (file->kind == CARD_PATH_SAVE_DATA && card_write_block(file, store, buffer, size) != Z_OK) {
         if (sConfig->write_failed != 0)
             sConfig->write_failed(file->slot, size);
         card_finish(ZGS_CARD_FAILED);
