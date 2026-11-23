@@ -76,7 +76,18 @@ typedef struct ZiBinding {
     uint16_t code;
     uint8_t threshold; /* an axis on a button: percent of its travel that presses it, 0 for the profile's */
     uint8_t dead_zone; /* an axis on a stick direction: percent of its travel read as rest, 0 for the profile's */
+    uint8_t mode;      /* ZI_MODE_: how the source's press becomes the control's, 0 for the press itself */
+    /* A combination: when source2 is set, the binding presses only while that source (a modifier
+     * key, or a second gamepad button or trigger) is held together with source. Never a wheel. */
+    uint8_t source2; /* ZI_SOURCE_, 0 for none */
+    uint16_t code2;
 } ZiBinding;
+/* What a press of a source does to its control. Held: the control is pressed while the source is.
+ * Toggle: each press of the source switches the control on or off, so the control stays pressed
+ * after the source is let go. Turbo: while the source is held the control is pressed and let go
+ * again over and over, every ZiTuning.turbo_frames logic frames. All of them are worked out when
+ * the pad is latched, so a recording holds their result. */
+enum { ZI_MODE_HELD = 0, ZI_MODE_TOGGLE = 1, ZI_MODE_TURBO = 2, ZI_MODE_COUNT };
 
 /* A logical control as a game names it: the name is the one the settings file uses. A
  * remapping screen shows the interface string "input.action." and the name (zstr.h). */
@@ -96,7 +107,17 @@ typedef struct ZiTuning {
     uint8_t dead_zone;          /* percent of an axis's travel read as rest when it drives a stick, 0 to 90 */
     uint8_t threshold;          /* percent of an axis's travel that presses a button, 1 to 100 */
     uint16_t stick_sensitivity; /* percent: the factor on an axis's travel past the dead zone, 10 to 400 */
+    /* What follows is off in the built-in tuning, so a profile that does not name it behaves as before. */
+    uint8_t invert;       /* ZI_INVERT_ bits: the stick axes (of the pad the game reads) whose two directions swap */
+    uint8_t swap_sticks;  /* nonzero: the sources of the left stick drive the right stick and the other way round */
+    uint8_t round_sticks; /* ZI_ROUND_ bits: the sticks whose dead zone is a circle, not a square on each axis */
+    uint8_t turbo_frames; /* logic frames of a turbo binding's press, and of its release, 1 to 60, 0 for 2 */
 } ZiTuning;
+/* The sticks as the game reads them, after swap_sticks. A square dead zone cuts each axis of a
+ * stick by itself, as the module always did. A round one cuts the stick as a whole, from its
+ * two axes together, so that a diagonal does not need a harder push. */
+enum { ZI_INVERT_RIGHT_X = 1, ZI_INVERT_RIGHT_Y = 2, ZI_INVERT_LEFT_X = 4, ZI_INVERT_LEFT_Y = 8 };
+enum { ZI_ROUND_LEFT = 1, ZI_ROUND_RIGHT = 2 };
 
 /* Capture states, see zi_capture_begin. */
 enum {
@@ -112,7 +133,15 @@ typedef struct ZiDeviceInfo {
     int device;     /* the platform's gamepad id */
     int port;       /* the pad it drives, -1 for none */
     char model[32]; /* as reported when it connected, "" when unknown */
+    int family;     /* ZI_FAMILY_: whose layout and button names the gamepad has */
 } ZiDeviceInfo;
+/* The make of a gamepad, for the names of its buttons: the face buttons are in the same places
+ * on all of them but are called differently. Generic is any other make, shown by position. */
+/* Shapes: the face buttons are a cross, a circle, a square and a triangle. */
+enum { ZI_FAMILY_GENERIC = 0, ZI_FAMILY_XBOX = 1, ZI_FAMILY_SHAPES = 2, ZI_FAMILY_NINTENDO = 3 };
+/* The family a model id ("pad-VVVV-PPPP", see zp_gamepad_model) belongs to by its USB vendor,
+ * for a profile whose gamepad is not connected now. */
+int zi_model_family(const char *model);
 
 /* Resets the pads, the devices, the profiles to the built-in ones and the pad rules to "auto".
  * The action table is kept. */
@@ -187,10 +216,19 @@ int zi_port_set_gamepad(int port, const char *rule);
 /* Capture of a new source for a profile: the next key, mouse button or wheel turn for the
  * keyboard profile, the next gamepad button or axis pushed past half way for a gamepad profile
  * (any gamepad for "gamepad", a gamepad of that model otherwise). Escape cancels. The times are
- * of one monotonic clock that the caller chooses, zp_time_ns in the program. */
+ * of one monotonic clock that the caller chooses, zp_time_ns in the program. The profile id
+ * ZI_PROFILE_ANY takes a source of any device, for controls of the program itself. */
+#define ZI_PROFILE_ANY "any"
 int zi_capture_begin(const char *profile, uint64_t deadline_ns);
+/* With ZI_CAPTURE_COMBINATION the capture also takes a combination: a first press that is still
+ * held when a second source is pressed ends with both (the first in source2 and code2, the
+ * second in source and code), and a first press let go alone ends with that source alone. A
+ * wheel turn never waits. */
+#define ZI_CAPTURE_COMBINATION 1
+int zi_capture_begin_ex(const char *profile, uint64_t deadline_ns, int flags);
 /* WAITING while it waits. An outcome is returned once, with the source in out for DONE (the
- * control and the per-binding fields are left as they were), and the capture is IDLE after it. */
+ * control and the per-binding fields are left as they were, but source2 and code2 are set or cleared),
+ * and the capture is IDLE after it. */
 int zi_capture_poll(uint64_t now_ns, ZiBinding *out);
 void zi_capture_cancel(void);
 

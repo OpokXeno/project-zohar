@@ -408,7 +408,7 @@ void settings_open(SettingsScreen &screen, int log) {
     /* The bindings are named by the controls of the first game. */
     const ZGameModule *first = app_games().front();
     zi_set_actions(first->input_actions, first->input_action_count);
-    input_register_options(screen.registry, screen.path.c_str(), &screen.input);
+    input_register_options(screen.registry, screen.path.c_str(), &screen.input, app_input_games());
     SpeedOptions speed;
     speed_register_options(screen.registry, &speed);
     overrides_register_option(screen.registry);

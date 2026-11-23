@@ -5,6 +5,7 @@
 #include "strings/english.h"
 #include "display.h"
 #include "input_options.h"
+#include "program_controls.h"
 #include "zohar/zcfg.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
@@ -19,7 +20,7 @@
 
 namespace {
 
-enum { KEY_Z = 29, KEY_X = 27, KEY_SPACE = 44, KEY_ESCAPE = 41, KEY_Q = 20 };
+enum { KEY_Z = 29, KEY_X = 27, KEY_SPACE = 44, KEY_ESCAPE = 41, KEY_Q = 20, KEY_C = 6 };
 const int kCross = 14, kCircle = 13, kSquare = 15;
 const char kModel[] = "pad-054c-0ce6";
 
@@ -83,20 +84,23 @@ int main(int argc, char **argv) {
     zi_init();
     ZcfgRegistry *r = zcfg_registry_create();
     InputOptions o;
-    input_register_options(r, path.c_str(), &o);
-    ZTEST_CHECK_EQ(o.profiles.size(), 2u);
+    input_register_options(r, path.c_str(), &o, {{"x1", "Game one"}, {"x2", "Game two"}});
+    ZTEST_CHECK_EQ(o.schemes.size(), 1u);
+    ZTEST_CHECK_EQ(o.schemes[0]->profiles.size(), 2u);
     ZTEST_CHECK(zcfg_find(r, "input.keyboard.pad") && zcfg_find(r, "input.pad1.gamepad") &&
                 zcfg_find(r, "input.pad2.gamepad"));
     lang_english_register();
-    for (const char *key : {"input.profile.keyboard.bindings", "input.profile.gamepad.bindings",
-                            "input.profile.gamepad.dead_zone", "input.profile.gamepad.threshold",
-                            "input.profile.gamepad.sensitivity", "input.keyboard.pad", "input.pad1.gamepad"}) {
+    for (const char *key : {"input.profiles.default.keyboard.bindings", "input.profiles.default.gamepad.bindings",
+                            "input.profiles.default.gamepad.dead_zone", "input.profiles.default.gamepad.threshold",
+                            "input.profiles.default.gamepad.sensitivity", "input.profiles.default.gamepad.swap_sticks",
+                            "input.profiles.default.name", "input.profiles.default.turbo_frames", "input.active_profile",
+                            "input.game.x1.profile", "input.program.overlay", "input.keyboard.pad", "input.pad1.gamepad"}) {
         ZcfgOption *option = zcfg_find(r, key);
         ZTEST_CHECK(option && zcfg_description(option) && zcfg_description_key(option));
     }
-    ZTEST_CHECK(contains(zcfg_get_string(o.profiles[1]->bindings), "cross=pad:south"));
-    ZTEST_CHECK_EQ(zcfg_get_int(o.profiles[1]->threshold), 50);
-    InputRuntime *rt = input_start(&o, log);
+    ZTEST_CHECK(contains(zcfg_get_string(o.schemes[0]->profiles[1]->bindings), "cross=pad:south"));
+    ZTEST_CHECK_EQ(zcfg_get_int(o.schemes[0]->profiles[1]->tuning[INPUT_THRESHOLD]), 50);
+    InputRuntime *rt = input_start(&o, log, "x1");
     input_set_save_path(rt, path);
     ZTEST_CHECK_EQ(input_profile_ids(rt).size(), 2u);
     ZTEST_CHECK(input_conflicts(rt, ZI_PROFILE_KEYBOARD).empty());
@@ -130,7 +134,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(input_unbind(rt, ZI_PROFILE_KEYBOARD, kCross, 5), Z_ERROR_NOT_FOUND);
     ZTEST_CHECK_EQ(input_clear(rt, ZI_PROFILE_KEYBOARD, kSquare), Z_OK);
     ZTEST_CHECK_EQ(count_of(rt, ZI_PROFILE_KEYBOARD, kSquare), 0);
-    ZTEST_CHECK(!contains(zcfg_get_string(o.profiles[0]->bindings), "square="));
+    ZTEST_CHECK(!contains(zcfg_get_string(o.schemes[0]->profiles[0]->bindings), "square="));
 
     /* ---- Conflicts are shown, not forbidden ---- */
     ZTEST_CHECK_EQ(input_bind(rt, ZI_PROFILE_KEYBOARD, kSquare, source(ZI_SOURCE_KEY, KEY_SPACE), false), Z_OK);
@@ -156,11 +160,18 @@ int main(int argc, char **argv) {
     event(ZP_EVENT_KEY_DOWN, KEY_Q);
     ZTEST_CHECK_EQ(input_capture_update(rt, 4000), ZI_CAPTURE_DONE);
     ZTEST_CHECK(!input_capturing(rt, nullptr, nullptr, 0, nullptr));
+    /* Q already drives L1: the capture asks before it binds, and keeping both binds it. */
+    InputPending pending;
+    ZTEST_CHECK(input_pending(rt, &pending));
+    ZTEST_CHECK(!pending.program && pending.control == kCircle && pending.others.size() == 1 && pending.others[0].control == 10);
+    ZTEST_CHECK_EQ(count_of(rt, ZI_PROFILE_KEYBOARD, kCircle), 1); /* not bound yet: still the mouse button */
+    ZTEST_CHECK_EQ(input_resolve(rt, INPUT_KEEP_BOTH), Z_OK);
+    ZTEST_CHECK(!input_pending(rt, nullptr));
     ZTEST_CHECK_EQ(input_capture_update(rt, 5000), ZI_CAPTURE_IDLE);
     ZTEST_CHECK(latch(0).buttons & ZI_CIRCLE); /* held Q now presses circle at once */
     event(ZP_EVENT_KEY_UP, KEY_Q);
     ZTEST_CHECK(contains(read_file(path), "circle=key:Q"));
-    std::string before = zcfg_get_string(o.profiles[0]->bindings);
+    std::string before = zcfg_get_string(o.schemes[0]->profiles[0]->bindings);
     input_capture_begin(rt, ZI_PROFILE_KEYBOARD, kCircle, true, 0);
     event(ZP_EVENT_KEY_DOWN, KEY_ESCAPE);
     ZTEST_CHECK_EQ(input_capture_update(rt, 10), ZI_CAPTURE_CANCELLED);
@@ -171,7 +182,7 @@ int main(int argc, char **argv) {
     input_capture_begin(rt, ZI_PROFILE_KEYBOARD, kCircle, true, 0);
     ZTEST_CHECK_EQ(input_capture_update(rt, kInputCaptureNs - 1), ZI_CAPTURE_WAITING);
     ZTEST_CHECK_EQ(input_capture_update(rt, kInputCaptureNs), ZI_CAPTURE_TIMED_OUT);
-    CHECK_TEXT(std::string(zcfg_get_string(o.profiles[0]->bindings)), before);
+    CHECK_TEXT(std::string(zcfg_get_string(o.schemes[0]->profiles[0]->bindings)), before);
 
     /* ---- Gamepads: tuning, a model's own profile, hot plug ---- */
     pad_added(5, kModel);
@@ -190,9 +201,11 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(input_capture_update(rt, 10), ZI_CAPTURE_WAITING);
     event(ZP_EVENT_GAMEPAD_BUTTON, 5, 3, 1); /* north */
     ZTEST_CHECK_EQ(input_capture_update(rt, 20), ZI_CAPTURE_DONE);
+    ZTEST_CHECK(input_pending(rt, &pending)); /* north is triangle too */
+    ZTEST_CHECK_EQ(input_resolve(rt, INPUT_KEEP_BOTH), Z_OK);
     ZTEST_CHECK(input_profile_is_own(rt, kModel));
     ZTEST_CHECK_EQ(input_profile_ids(rt).size(), 4u);
-    ZTEST_CHECK_EQ(o.profiles.size(), 3u);
+    ZTEST_CHECK_EQ(o.schemes[0]->profiles.size(), 3u);
     /* The model now has north on cross, and still on triangle, from the gamepad profile it started
      * from: a conflict, shown. The other pad keeps the gamepad profile (north is triangle). */
     ZiPadState s = latch(0);
@@ -232,7 +245,7 @@ int main(int argc, char **argv) {
     /* A model with no binding at all. */
     for (int c = 0; c < ZI_CONTROL_COUNT; c++)
         input_clear(rt, kModel, c);
-    CHECK_TEXT(std::string(zcfg_get_string(o.profiles[2]->bindings)), std::string(INPUT_NO_BINDINGS));
+    CHECK_TEXT(std::string(zcfg_get_string(o.schemes[0]->profiles[2]->bindings)), std::string(INPUT_NO_BINDINGS));
     ZTEST_CHECK(input_bindings(rt, kModel).empty());
     ZTEST_CHECK_EQ(zi_profile_get(kModel, nullptr, 0, nullptr), 0);
     input_bind(rt, kModel, kCross, source(ZI_SOURCE_PAD_BUTTON, 3), false);
@@ -242,17 +255,17 @@ int main(int argc, char **argv) {
 
     /* ---- The file: descriptions, only what differs, model profiles read back ---- */
     ZTEST_CHECK(contains(saved, "# The keys and mouse buttons of each control"));
-    ZTEST_CHECK(contains(saved, "input.profile.gamepad.threshold = 60"));
-    ZTEST_CHECK(contains(saved, std::string("input.profile.") + kModel + ".bindings = \"cross=pad:north\""));
-    ZTEST_CHECK(contains(saved, std::string("input.profile.") + kModel + ".sensitivity = 150"));
+    ZTEST_CHECK(contains(saved, "input.profiles.default.gamepad.threshold = 60"));
+    ZTEST_CHECK(contains(saved, std::string("input.profiles.default.model.") + kModel + ".bindings = \"cross=pad:north\""));
+    ZTEST_CHECK(contains(saved, std::string("input.profiles.default.model.") + kModel + ".sensitivity = 150"));
     ZTEST_CHECK(contains(saved, "# input.pad1.gamepad = \"auto\""));
     zi_init();
     r = zcfg_registry_create();
     InputOptions o2;
-    input_register_options(r, path.c_str(), &o2);
-    ZTEST_CHECK_EQ(o2.profiles.size(), 3u); /* the model's profile from the file */
+    input_register_options(r, path.c_str(), &o2, {{"x1", "Game one"}, {"x2", "Game two"}});
+    ZTEST_CHECK_EQ(o2.schemes[0]->profiles.size(), 3u); /* the model's profile from the file */
     ZTEST_CHECK_EQ(zcfg_load(r, path.c_str()), Z_OK);
-    rt = input_start(&o2, log);
+    rt = input_start(&o2, log, "x1");
     ZTEST_CHECK(input_profile_is_own(rt, kModel));
     zi_profile_get(kModel, nullptr, 0, &t);
     ZTEST_CHECK(t.threshold == 60 && t.stick_sensitivity == 150);
@@ -265,7 +278,7 @@ int main(int argc, char **argv) {
     /* ---- Command line overrides reach the module and are taken back before the file ---- */
     DisplayOverrides overridden;
     ZTEST_CHECK_EQ(display_apply_overrides(
-                       r, {"input.profile.keyboard.bindings=cross=key:X", "input.keyboard.pad=none"}, &overridden, log),
+                       r, {"input.profiles.default.keyboard.bindings=cross=key:X", "input.keyboard.pad=none"}, &overridden, log),
                    0);
     ZTEST_CHECK_EQ(zi_keyboard_port(), -1);
     input_set_keyboard_pad(rt, 0); /* nothing is saved: no path for this runtime */
@@ -274,11 +287,11 @@ int main(int argc, char **argv) {
     event(ZP_EVENT_KEY_UP, KEY_X);
     display_restore_overrides(&overridden);
     ZTEST_CHECK_EQ(zi_keyboard_port(), 0);
-    ZTEST_CHECK(contains(zcfg_get_string(o2.profiles[0]->bindings), "circle=key:Q"));
+    ZTEST_CHECK(contains(zcfg_get_string(o2.schemes[0]->profiles[0]->bindings), "circle=key:Q"));
 
     /* ---- Reset: the built-in profiles, a model back to the gamepad profile ---- */
     ZTEST_CHECK_EQ(input_reset_profile(rt, ZI_PROFILE_KEYBOARD), Z_OK);
-    ZTEST_CHECK(zcfg_is_default(o2.profiles[0]->bindings));
+    ZTEST_CHECK(zcfg_is_default(o2.schemes[0]->profiles[0]->bindings));
     ZTEST_CHECK(input_conflicts(rt, ZI_PROFILE_KEYBOARD).empty());
     ZTEST_CHECK_EQ(input_reset_profile(rt, kModel), Z_OK);
     ZTEST_CHECK(!input_profile_is_own(rt, kModel));
@@ -292,6 +305,378 @@ int main(int argc, char **argv) {
     CHECK_TEXT(input_source_label(source(ZI_SOURCE_MOUSE_WHEEL, ZI_WHEEL_DOWN)), std::string("Mouse wheel down"));
     ZTEST_CHECK(input_profile_options(&o2, "not a key") == nullptr);
 
+    /* ---- Profiles: make, copy, rename, delete, choose per game, saved and read back ---- */
+    {
+        const std::string dir = argc > 1 ? argv[1] : ".";
+        std::string file2 = dir + "/test_input_profiles.toml";
+        std::remove(file2.c_str());
+        zi_init();
+        ZcfgRegistry *r3 = zcfg_registry_create();
+        InputOptions p;
+        input_register_options(r3, file2.c_str(), &p, {{"x1", "Game one"}, {"x2", "Game two"}});
+        InputRuntime *prt = input_start(&p, log, "x1");
+        input_set_save_path(prt, file2);
+        ZTEST_CHECK_EQ(input_scheme_ids(prt).size(), 1u);
+        CHECK_TEXT(input_scheme_label(prt, INPUT_SCHEME_DEFAULT), "Default");
+        CHECK_TEXT(input_scheme_active(prt), INPUT_SCHEME_DEFAULT);
+        std::string one;
+        ZTEST_CHECK_EQ(input_scheme_create(prt, "One hand", "", &one), Z_OK);
+        CHECK_TEXT(one, "one-hand");
+        ZTEST_CHECK_EQ(input_scheme_create(prt, "one HAND", "", nullptr), Z_ERROR_BUSY);
+        ZTEST_CHECK_EQ(input_scheme_create(prt, "Default", "", nullptr), Z_ERROR_BUSY);
+        ZTEST_CHECK_EQ(input_scheme_create(prt, "  ", "", nullptr), Z_ERROR_INVALID_ARGUMENT);
+        ZTEST_CHECK_EQ(input_scheme_create(prt, std::string(60, 'a'), "", nullptr), Z_ERROR_INVALID_ARGUMENT);
+        ZTEST_CHECK_EQ(input_scheme_ids(prt).size(), 2u);
+        /* Editing a profile that is not in effect changes nothing the game reads. */
+        ZTEST_CHECK_EQ(input_scheme_edit(prt, one), Z_OK);
+        ZTEST_CHECK_EQ(input_bind(prt, ZI_PROFILE_KEYBOARD, kCross, source(ZI_SOURCE_KEY, KEY_Q), true), Z_OK);
+        ZTEST_CHECK_EQ(input_set_tuning(prt, ZI_PROFILE_GAMEPAD, INPUT_SWAP_STICKS, 1), Z_OK);
+        ZTEST_CHECK_EQ(input_set_turbo_frames(prt, 5), Z_OK);
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(latch(0).buttons, ZI_CROSS);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        ZiTuning applied;
+        zi_profile_get(ZI_PROFILE_GAMEPAD, nullptr, 0, &applied);
+        ZTEST_CHECK(applied.swap_sticks == 0 && applied.turbo_frames == 2);
+        /* Choosing it for the running game applies it at once: Z no longer presses cross, Q does. */
+        ZTEST_CHECK_EQ(input_scheme_set_game(prt, "x1", one), Z_OK);
+        CHECK_TEXT(input_scheme_active(prt), one);
+        CHECK_TEXT(input_scheme_of_game(prt, "x2"), "");
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(latch(0).buttons, 0);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        event(ZP_EVENT_KEY_DOWN, KEY_Q);
+        ZTEST_CHECK(latch(0).buttons & ZI_CROSS);
+        event(ZP_EVENT_KEY_UP, KEY_Q);
+        zi_profile_get(ZI_PROFILE_GAMEPAD, nullptr, 0, &applied);
+        ZTEST_CHECK(applied.swap_sticks == 1 && applied.turbo_frames == 5);
+        /* The next profile wraps round; with the running game it is the game's choice that moves. */
+        CHECK_TEXT(input_scheme_next(prt), INPUT_SCHEME_DEFAULT);
+        CHECK_TEXT(input_scheme_of_game(prt, "x1"), INPUT_SCHEME_DEFAULT);
+        CHECK_TEXT(input_scheme_next(prt), one);
+        /* A copy, a rename and a deletion. */
+        std::string copy;
+        ZTEST_CHECK_EQ(input_scheme_create(prt, "Copy", one, &copy), Z_OK);
+        ZTEST_CHECK_EQ(input_scheme_edit(prt, copy), Z_OK);
+        ZTEST_CHECK(zcfg_get_int(input_scheme_profile_options(&p, copy, ZI_PROFILE_GAMEPAD)->tuning[INPUT_SWAP_STICKS]) == 1);
+        bool q_on_cross = false;
+        for (const ZiBinding &b : input_bindings(prt, ZI_PROFILE_KEYBOARD))
+            q_on_cross |= b.control == kCross && b.code == KEY_Q;
+        ZTEST_CHECK(q_on_cross);
+        ZTEST_CHECK_EQ(input_scheme_rename(prt, copy, "Spare"), Z_OK);
+        ZTEST_CHECK_EQ(input_scheme_rename(prt, copy, "One hand"), Z_ERROR_BUSY);
+        ZTEST_CHECK_EQ(input_scheme_rename(prt, INPUT_SCHEME_DEFAULT, "Mine"), Z_ERROR_INVALID_ARGUMENT);
+        CHECK_TEXT(input_scheme_label(prt, copy), "Spare");
+        ZTEST_CHECK_EQ(input_scheme_set_global(prt, copy), Z_OK);
+        ZTEST_CHECK_EQ(input_scheme_delete(prt, copy), Z_OK);
+        CHECK_TEXT(input_scheme_global(prt), INPUT_SCHEME_DEFAULT); /* whoever chose it goes back */
+        CHECK_TEXT(input_scheme_edited(prt), input_scheme_active(prt));
+        ZTEST_CHECK_EQ(input_scheme_ids(prt).size(), 2u);
+        ZTEST_CHECK_EQ(input_scheme_delete(prt, INPUT_SCHEME_DEFAULT), Z_ERROR_INVALID_ARGUMENT);
+        ZTEST_CHECK_EQ(input_scheme_delete(prt, "nothing"), Z_ERROR_NOT_FOUND);
+        ZTEST_CHECK_EQ(input_scheme_set_game(prt, "x9", one), Z_ERROR_NOT_FOUND);
+        ZTEST_CHECK_EQ(input_scheme_set_global(prt, "nothing"), Z_ERROR_NOT_FOUND);
+        /* The name of a deleted profile is free again. */
+        ZTEST_CHECK_EQ(input_scheme_create(prt, "Spare", "", &copy), Z_OK);
+        ZTEST_CHECK_EQ(input_scheme_edit(prt, copy), Z_OK);
+        ZTEST_CHECK(zcfg_get_int(input_scheme_profile_options(&p, copy, ZI_PROFILE_GAMEPAD)->tuning[INPUT_SWAP_STICKS]) == 0);
+        ZTEST_CHECK_EQ(input_scheme_delete(prt, copy), Z_OK);
+        std::string saved3 = read_file(file2);
+        ZTEST_CHECK(contains(saved3, "input.profiles.one-hand.name = \"One hand\""));
+        ZTEST_CHECK(contains(saved3, "input.game.x1.profile = \"one-hand\""));
+        ZTEST_CHECK(contains(saved3, "input.profiles.one-hand.turbo_frames = 5"));
+        ZTEST_CHECK(contains(saved3, "input.profiles.one-hand.gamepad.swap_sticks = 1"));
+        ZTEST_CHECK(!contains(saved3, "spare"));
+        ZTEST_CHECK(!contains(saved3, "input.profiles.copy"));
+        ZTEST_CHECK(contains(saved3, "# input.profiles.default.name = \"\""));
+        input_stop(prt);
+        zcfg_registry_destroy(r3);
+        /* Read back: the profile, its bindings and the game's choice come from the file. */
+        zi_init();
+        r3 = zcfg_registry_create();
+        InputOptions p2;
+        input_register_options(r3, file2.c_str(), &p2, {{"x1", "Game one"}, {"x2", "Game two"}});
+        ZTEST_CHECK_EQ(zcfg_load(r3, file2.c_str()), Z_OK);
+        prt = input_start(&p2, log, "x1");
+        CHECK_TEXT(input_scheme_active(prt), one);
+        CHECK_TEXT(input_scheme_label(prt, one), "One hand");
+        zi_profile_get(ZI_PROFILE_GAMEPAD, nullptr, 0, &applied);
+        ZTEST_CHECK(applied.swap_sticks == 1 && applied.turbo_frames == 5);
+        event(ZP_EVENT_KEY_DOWN, KEY_Q);
+        ZTEST_CHECK(latch(0).buttons & ZI_CROSS);
+        event(ZP_EVENT_KEY_UP, KEY_Q);
+        /* The other game has no choice of its own: the profile for all games, the default. */
+        InputRuntime *other = input_start(&p2, log, "x2");
+        CHECK_TEXT(input_scheme_active(other), INPUT_SCHEME_DEFAULT);
+        input_stop(other);
+        zi_init();
+        input_stop(prt);
+        prt = input_start(&p2, log, "x1");
+        /* Deleting the profile in effect sends the game back, and restoring the default undoes edits to it. */
+        ZTEST_CHECK_EQ(input_scheme_delete(prt, one), Z_OK);
+        CHECK_TEXT(input_scheme_active(prt), INPUT_SCHEME_DEFAULT);
+        CHECK_TEXT(input_scheme_of_game(prt, "x1"), "");
+        zi_profile_get(ZI_PROFILE_GAMEPAD, nullptr, 0, &applied);
+        ZTEST_CHECK(applied.swap_sticks == 0 && applied.turbo_frames == 2);
+        ZTEST_CHECK_EQ(input_bind(prt, ZI_PROFILE_KEYBOARD, kCross, source(ZI_SOURCE_KEY, KEY_SPACE), true), Z_OK);
+        ZTEST_CHECK(!zcfg_is_default(p2.schemes[0]->profiles[0]->bindings));
+        ZTEST_CHECK_EQ(input_scheme_restore_default(prt), Z_OK);
+        ZTEST_CHECK(zcfg_is_default(p2.schemes[0]->profiles[0]->bindings));
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(latch(0).buttons, ZI_CROSS);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        /* Only the default exists: the next profile has nowhere to go. */
+        CHECK_TEXT(input_scheme_next(prt), "");
+        input_stop(prt);
+        zcfg_registry_destroy(r3);
+        std::remove(file2.c_str());
+    }
+
+    /* ---- Behaviours and one source at a time: modes, one control reset, tuning, the turbo speed ---- */
+    {
+        zi_init();
+        ZcfgRegistry *r3 = zcfg_registry_create();
+        InputOptions p;
+        input_register_options(r3, nullptr, &p);
+        InputRuntime *prt = input_start(&p, log);
+        ZTEST_CHECK_EQ(input_set_mode(prt, ZI_PROFILE_KEYBOARD, kCross, 0, ZI_MODE_TOGGLE), Z_OK);
+        ZTEST_CHECK_EQ(input_set_mode(prt, ZI_PROFILE_KEYBOARD, kCross, 3, ZI_MODE_TOGGLE), Z_ERROR_NOT_FOUND);
+        ZTEST_CHECK_EQ(input_set_mode(prt, ZI_PROFILE_KEYBOARD, kCross, 0, 7), Z_ERROR_INVALID_ARGUMENT);
+        ZTEST_CHECK(contains(zcfg_get_string(p.schemes[0]->profiles[0]->bindings), "cross=key:Z/toggle"));
+        CHECK_TEXT(input_source_label(input_bindings(prt, ZI_PROFILE_KEYBOARD)[0]), "Key Z (toggle)");
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(latch(0).buttons, ZI_CROSS);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        ZTEST_CHECK_EQ(latch(0).buttons, ZI_CROSS); /* hold-to-toggle: still on */
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(latch(0).buttons, 0);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        /* One control back to the program's layout. */
+        ZTEST_CHECK_EQ(input_bind(prt, ZI_PROFILE_KEYBOARD, kCross, source(ZI_SOURCE_KEY, KEY_SPACE), true), Z_OK);
+        ZTEST_CHECK_EQ(input_reset_control(prt, ZI_PROFILE_KEYBOARD, kCross), Z_OK);
+        ZTEST_CHECK_EQ(count_of(prt, ZI_PROFILE_KEYBOARD, kCross), 1);
+        ZTEST_CHECK(contains(zcfg_get_string(p.schemes[0]->profiles[0]->bindings), "cross=key:Z"));
+        ZTEST_CHECK(!contains(zcfg_get_string(p.schemes[0]->profiles[0]->bindings), "Space"));
+        ZTEST_CHECK(zcfg_is_default(p.schemes[0]->profiles[0]->bindings)); /* the same text again: nothing to save */
+        /* A combination from a capture, then used. */
+        input_capture_begin(prt, ZI_PROFILE_KEYBOARD, kCircle, true, 0, true);
+        event(ZP_EVENT_KEY_DOWN, 225); /* left shift */
+        event(ZP_EVENT_KEY_DOWN, KEY_SPACE);
+        ZTEST_CHECK_EQ(input_capture_update(prt, 10), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(!input_pending(prt, nullptr)); /* space is nobody's */
+        event(ZP_EVENT_KEY_UP, KEY_SPACE);
+        event(ZP_EVENT_KEY_UP, 225);
+        ZTEST_CHECK(contains(zcfg_get_string(p.schemes[0]->profiles[0]->bindings), "circle=key:LeftShift&key:Space"));
+        CHECK_TEXT(input_source_label(input_bindings(prt, ZI_PROFILE_KEYBOARD)[1]), "Key LeftShift + Key Space");
+        event(ZP_EVENT_KEY_DOWN, KEY_SPACE);
+        ZTEST_CHECK_EQ(latch(0).buttons, 0);
+        event(ZP_EVENT_KEY_DOWN, 225);
+        ZTEST_CHECK_EQ(latch(0).buttons, ZI_CIRCLE);
+        event(ZP_EVENT_KEY_UP, 225);
+        event(ZP_EVENT_KEY_UP, KEY_SPACE);
+        /* The stick behaviours and the turbo speed reach the module, and a model follows the gamepad profile's. */
+        pad_added(3, kModel);
+        ZTEST_CHECK_EQ(input_set_tuning(prt, ZI_PROFILE_GAMEPAD, INPUT_INVERT_LEFT_Y, 1), Z_OK);
+        ZTEST_CHECK_EQ(input_set_tuning(prt, ZI_PROFILE_GAMEPAD, INPUT_ROUND_RIGHT, 1), Z_OK);
+        ZTEST_CHECK_EQ(input_set_turbo_frames(prt, 4), Z_OK);
+        ZTEST_CHECK_EQ(input_set_turbo_frames(prt, 0), Z_ERROR_RANGE);
+        ZiTuning tt = input_tuning(prt, kModel);
+        ZTEST_CHECK(tt.invert == ZI_INVERT_LEFT_Y && tt.round_sticks == ZI_ROUND_RIGHT && tt.turbo_frames == 4);
+        ZTEST_CHECK(input_tuning_value(prt, kModel, INPUT_INVERT_LEFT_Y) == 1 && !input_tuning_is_own(prt, kModel, INPUT_INVERT_LEFT_Y));
+        ZTEST_CHECK_EQ(input_set_tuning(prt, kModel, INPUT_INVERT_LEFT_Y, 0), Z_OK); /* the model says otherwise */
+        ZTEST_CHECK(input_tuning_value(prt, kModel, INPUT_INVERT_LEFT_Y) == 0 && input_tuning_is_own(prt, kModel, INPUT_INVERT_LEFT_Y));
+        ZTEST_CHECK_EQ(input_tuning(prt, kModel).invert, 0);
+        ZTEST_CHECK_EQ(input_set_tuning(prt, ZI_PROFILE_KEYBOARD, INPUT_SWAP_STICKS, 1), Z_ERROR_INVALID_ARGUMENT);
+        /* The names of the buttons follow the make of the gamepad. */
+        CHECK_TEXT(input_source_label(source(ZI_SOURCE_PAD_BUTTON, 0), ZI_FAMILY_GENERIC), "Pad south button");
+        CHECK_TEXT(input_source_label(source(ZI_SOURCE_PAD_BUTTON, 0), ZI_FAMILY_XBOX), "A button");
+        CHECK_TEXT(input_source_label(source(ZI_SOURCE_PAD_BUTTON, 0), ZI_FAMILY_SHAPES), "Cross button");
+        CHECK_TEXT(input_source_label(source(ZI_SOURCE_PAD_BUTTON, 0), ZI_FAMILY_NINTENDO), "B button");
+        CHECK_TEXT(input_source_label(source(ZI_SOURCE_PAD_AXIS_PLUS, 4), ZI_FAMILY_SHAPES), "L2 trigger");
+        CHECK_TEXT(input_source_label(source(ZI_SOURCE_PAD_BUTTON, 11), ZI_FAMILY_SHAPES), "Pad d-pad up");
+        ZTEST_CHECK_EQ(input_profile_family(prt, ZI_PROFILE_KEYBOARD), ZI_FAMILY_GENERIC);
+        ZTEST_CHECK_EQ(input_profile_family(prt, "pad-054c-0ce6"), ZI_FAMILY_SHAPES);
+        input_stop(prt);
+        zcfg_registry_destroy(r3);
+    }
+
+    /* ---- The program's own controls: bindings, conflicts, combinations and the events ---- */
+    {
+        zi_init();
+        ZcfgRegistry *r3 = zcfg_registry_create();
+        InputOptions p;
+        input_register_options(r3, nullptr, &p);
+        InputRuntime *prt = input_start(&p, log);
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F1");
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "key:F2 pad:guide");
+        ZTEST_CHECK(input_program_sources(prt, "next_profile").empty());
+        ZTEST_CHECK_EQ(input_program_bind(prt, "nothing", source(ZI_SOURCE_KEY, 1), false), Z_ERROR_NOT_FOUND);
+        /* A capture for a program control takes any device, and a source that the game uses asks first. */
+        ZTEST_CHECK_EQ(input_capture_begin_program(prt, "next_profile", false, 0), Z_OK);
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(input_capture_update(prt, 5), ZI_CAPTURE_DONE);
+        InputPending pending;
+        ZTEST_CHECK(input_pending(prt, &pending));
+        ZTEST_CHECK(pending.program && pending.id == "next_profile" && pending.others.size() == 1 &&
+                    !pending.others[0].program && pending.others[0].control == kCross);
+        ZTEST_CHECK_EQ(input_resolve(prt, INPUT_CANCEL), Z_OK);
+        ZTEST_CHECK(input_program_sources(prt, "next_profile").empty());
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        /* A source that another program control has: swapped, the other takes what this one had. */
+        ZTEST_CHECK_EQ(input_capture_begin_program(prt, "overlay", true, 0), Z_OK);
+        event(ZP_EVENT_KEY_DOWN, 59); /* F2 */
+        ZTEST_CHECK_EQ(input_capture_update(prt, 5), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(input_pending(prt, &pending) && pending.others.size() == 1 && pending.others[0].program &&
+                    pending.others[0].id == "settings");
+        ZTEST_CHECK_EQ(input_resolve(prt, INPUT_SWAP), Z_OK);
+        event(ZP_EVENT_KEY_UP, 59);
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F2");
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "settings")), "pad:guide key:F1");
+        ZTEST_CHECK_EQ(input_program_reset_all(prt), Z_OK);
+        CHECK_TEXT(program_sources_format(input_program_sources(prt, "overlay")), "key:F1");
+        /* A game control that takes a program control's key: asked, and swapped with the program control. */
+        ZTEST_CHECK_EQ(input_capture_begin(prt, ZI_PROFILE_KEYBOARD, kSquare, true, 0), Z_OK);
+        event(ZP_EVENT_KEY_DOWN, 58); /* F1 */
+        ZTEST_CHECK_EQ(input_capture_update(prt, 5), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(input_pending(prt, &pending) && !pending.program && pending.others.size() == 1 && pending.others[0].program &&
+                    pending.others[0].id == "overlay");
+        ZTEST_CHECK_EQ(input_resolve(prt, INPUT_SWAP), Z_OK);
+        event(ZP_EVENT_KEY_UP, 58);
+        ZTEST_CHECK(input_program_sources(prt, "overlay").size() == 1 && input_program_sources(prt, "overlay")[0].code == KEY_C);
+        ZTEST_CHECK_EQ(count_of(prt, ZI_PROFILE_KEYBOARD, kSquare), 1);
+        ZTEST_CHECK_EQ(input_resolve(prt, INPUT_SWAP), Z_ERROR_NOT_FOUND); /* nothing waits */
+        input_program_reset_all(prt);
+        input_reset_profile(prt, ZI_PROFILE_KEYBOARD);
+        /* The runtime: a key with its handler, a combination over a single key, a button held, the yield. */
+        ProgramControls *pc = program_controls_create(p.program);
+        struct Counts {
+            int overlay = 0, pause = 0, pause_up = 0, settings = 0;
+            bool yield = false;
+        } n;
+        program_controls_on(pc, "overlay", [](void *u, bool down) { static_cast<Counts *>(u)->overlay += down; return true; }, &n);
+        program_controls_on(pc, "pause", [](void *u, bool down) { (down ? static_cast<Counts *>(u)->pause : static_cast<Counts *>(u)->pause_up)++; return true; }, &n);
+        program_controls_on(pc, "settings", [](void *u, bool down) { static_cast<Counts *>(u)->settings += down; return true; }, &n);
+        program_controls_set_yield(pc, [](void *u, int, const ZiBinding &) { return static_cast<Counts *>(u)->yield; }, &n);
+        auto key = [&](int code, bool down, bool repeat = false, bool used = false) {
+            ZpEvent e = {};
+            e.type = down ? ZP_EVENT_KEY_DOWN : ZP_EVENT_KEY_UP;
+            e.a = code;
+            e.b = repeat;
+            return program_controls_event(pc, &e, used);
+        };
+        ZTEST_CHECK(key(58, true)); /* F1 */
+        ZTEST_CHECK(!key(58, true, true)); /* a repeat does nothing */
+        key(58, false);
+        ZTEST_CHECK(key(58, true));
+        key(58, false);
+        ZTEST_CHECK_EQ(n.overlay, 2);
+        ZTEST_CHECK(!key(KEY_Z, true)); /* a key of the game is not the program's */
+        key(KEY_Z, false);
+        ZTEST_CHECK(key(62, true)); /* F5: pause, held then let go */
+        ZTEST_CHECK_EQ(n.pause, 1);
+        ZTEST_CHECK_EQ(n.pause_up, 0);
+        key(62, false);
+        ZTEST_CHECK_EQ(n.pause_up, 1);
+        /* A combination wins over the single key it contains. */
+        input_program_bind(prt, "overlay", [] { ZiBinding b = {}; b.source = ZI_SOURCE_KEY; b.code = 62; b.source2 = ZI_SOURCE_KEY; b.code2 = 225; return b; }(), false);
+        n = Counts();
+        key(225, true);
+        ZTEST_CHECK(key(62, true));
+        ZTEST_CHECK(n.overlay == 1 && n.pause == 0);
+        key(62, false);
+        key(225, false);
+        key(62, true);
+        ZTEST_CHECK(n.overlay == 1 && n.pause == 1); /* alone, F5 is the pause again */
+        key(62, false);
+        /* While the overlay has the key, only a control that says so acts. */
+        ZTEST_CHECK(key(58, true, false, true)); /* overlay: always */
+        key(58, false, false, true);
+        input_program_bind(prt, "next_profile", source(ZI_SOURCE_KEY, 17), false);
+        int next = 0;
+        program_controls_on(pc, "next_profile", [](void *u, bool down) { *static_cast<int *>(u) += down; return true; }, &next);
+        ZTEST_CHECK(!key(17, true, false, true));
+        key(17, false, false, true);
+        ZTEST_CHECK(key(17, true));
+        key(17, false);
+        ZTEST_CHECK_EQ(next, 1);
+        /* A gamepad button of a control that yields to the game does not act while the game uses it. */
+        ZpEvent added = {};
+        added.type = ZP_EVENT_GAMEPAD_ADDED;
+        added.a = 7;
+        program_controls_event(pc, &added, false);
+        ZpEvent button = {};
+        button.type = ZP_EVENT_GAMEPAD_BUTTON;
+        button.a = 7;
+        button.b = 5; /* guide */
+        button.c = 1;
+        n = Counts();
+        n.yield = true;
+        ZTEST_CHECK(!program_controls_event(pc, &button, false));
+        button.c = 0;
+        program_controls_event(pc, &button, false);
+        n.yield = false;
+        button.c = 1;
+        ZTEST_CHECK(program_controls_event(pc, &button, false));
+        ZTEST_CHECK_EQ(n.settings, 1);
+        button.c = 0;
+        program_controls_event(pc, &button, false);
+        ZTEST_CHECK(program_controls_trigger(pc, "overlay", true));
+        ZTEST_CHECK(!program_controls_trigger(pc, "faster", true)); /* no handler */
+        input_stop(prt);
+        zcfg_registry_destroy(r3);
+    }
+
+    /* ---- The older settings file: one set of device profiles moves into the default profile, once ---- */
+    {
+        const std::string dir = argc > 1 ? argv[1] : ".";
+        std::string file2 = dir + "/test_input_legacy.toml";
+        {
+            std::ofstream out(file2);
+            out << "input.profile.keyboard.bindings = \"cross=key:X\"\n"
+                   "input.profile.gamepad.threshold = 70\n"
+                   "input.profile.pad-054c-0ce6.bindings = \"cross=pad:north\"\n"
+                   "input.profile.pad-054c-0ce6.sensitivity = 150\n"
+                   "input.keyboard.pad = \"pad2\"\n";
+        }
+        zi_init();
+        ZcfgRegistry *r3 = zcfg_registry_create();
+        InputOptions p;
+        input_register_options(r3, file2.c_str(), &p, {{"x1", "Game one"}});
+        ZTEST_CHECK_EQ(zcfg_load(r3, file2.c_str()), Z_OK);
+        InputRuntime *prt = input_start(&p, log, "x1");
+        ZTEST_CHECK(input_migrated(prt));
+        input_set_save_path(prt, file2);
+        ZTEST_CHECK(contains(zcfg_get_string(p.schemes[0]->profiles[0]->bindings), "cross=key:X"));
+        ZTEST_CHECK_EQ(zcfg_get_int(p.schemes[0]->profiles[1]->tuning[INPUT_THRESHOLD]), 70);
+        ZTEST_CHECK(input_profile_is_own(prt, "pad-054c-0ce6"));
+        ZTEST_CHECK_EQ(input_tuning(prt, "pad-054c-0ce6").stick_sensitivity, 150);
+        ZTEST_CHECK_EQ(zi_keyboard_port(), 1);
+        event(ZP_EVENT_KEY_DOWN, KEY_X);
+        ZTEST_CHECK_EQ(latch(1).buttons, ZI_CROSS);
+        event(ZP_EVENT_KEY_UP, KEY_X);
+        input_set_keyboard_pad(prt, 0); /* a save: the old keys are gone from the file */
+        std::string saved4 = read_file(file2);
+        ZTEST_CHECK(!contains(saved4, "input.profile.keyboard") && !contains(saved4, "input.profile.gamepad"));
+        ZTEST_CHECK(contains(saved4, "input.profiles.default.keyboard.bindings = \"cross=key:X\""));
+        ZTEST_CHECK(contains(saved4, "input.profiles.default.gamepad.threshold = 70"));
+        ZTEST_CHECK(contains(saved4, "input.profiles.default.model.pad-054c-0ce6.sensitivity = 150"));
+        input_stop(prt);
+        zcfg_registry_destroy(r3);
+        /* A second start reads the new form and moves nothing. */
+        zi_init();
+        r3 = zcfg_registry_create();
+        InputOptions p2;
+        input_register_options(r3, file2.c_str(), &p2, {{"x1", "Game one"}});
+        zcfg_load(r3, file2.c_str());
+        prt = input_start(&p2, log, "x1");
+        ZTEST_CHECK(!input_migrated(prt));
+        ZTEST_CHECK(contains(zcfg_get_string(p2.schemes[0]->profiles[0]->bindings), "cross=key:X"));
+        ZTEST_CHECK(p2.legacy.empty());
+        input_stop(prt);
+        zcfg_registry_destroy(r3);
+        std::remove(file2.c_str());
+    }
+
     /* ---- A replay replaces the devices whatever the bindings ---- */
     std::string recording = std::string(argc > 1 ? argv[1] : ".") + "/test_input_options.zrec";
     zi_init();
@@ -301,7 +686,7 @@ int main(int argc, char **argv) {
     event(ZP_EVENT_KEY_UP, KEY_Z);
     zi_frame_advance();
     zi_record_stop();
-    ZiBinding odd = {kCircle, ZI_SOURCE_KEY, KEY_Z, 0, 0};
+    ZiBinding odd = {kCircle, ZI_SOURCE_KEY, KEY_Z, 0, 0, 0, 0, 0};
     zi_profile_set(ZI_PROFILE_KEYBOARD, &odd, 1, nullptr);
     zi_keyboard_set_port(1);
     ZTEST_CHECK_EQ(zi_replay_start(recording.c_str()), Z_OK);

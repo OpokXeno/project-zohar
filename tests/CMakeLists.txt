@@ -37,8 +37,8 @@ zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
-               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp ${PROJECT_SOURCE_DIR}/app/speed_screen.cpp
-               ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+               ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
 target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
@@ -57,7 +57,7 @@ zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zrt_speed test_zrt_speed.cpp)
 # The player's fast forward and battle speed over the frame clock, built from the program's own source.
-zohar_test(test_speed_control test_speed_control.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp)
+zohar_test(test_speed_control test_speed_control.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp)
 target_include_directories(test_speed_control PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zstep test_zstep.cpp)
 # The hang watchdog with a main turn that stops and a game thread that never hands over.
@@ -66,7 +66,7 @@ zohar_test(test_zmem_starts test_zmem_starts.cpp)
 zohar_test(test_zi test_zi.cpp)
 zohar_test(test_zi_bindings test_zi_bindings.cpp)
 # The program's input options and remapping operations, built from the program's own source.
-zohar_test(test_input_options test_input_options.cpp ${PROJECT_SOURCE_DIR}/app/input_options.cpp
+zohar_test(test_input_options test_input_options.cpp ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp
            ${PROJECT_SOURCE_DIR}/app/display.cpp)
 target_include_directories(test_input_options PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zsv test_zsv.cpp)

@@ -544,6 +544,21 @@ int zp_gamepad_model(int device, char *out, size_t size) {
     return Z_OK;
 }
 
+int zp_gamepad_family(int device) {
+    switch (SDL_GetGamepadTypeForID(static_cast<SDL_JoystickID>(device))) {
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE: return ZP_GAMEPAD_XBOX;
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5: return ZP_GAMEPAD_SHAPES;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return ZP_GAMEPAD_NINTENDO;
+    default: return ZP_GAMEPAD_GENERIC;
+    }
+}
+
 uint64_t zp_time_ns(void) {
     return SDL_GetTicksNS();
 }

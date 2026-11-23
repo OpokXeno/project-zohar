@@ -9,6 +9,7 @@
 #include "overrides.h"
 #include "perf_stats.h"
 #include "problem_report.h"
+#include "program_controls.h"
 #include "settings_view.h"
 #include "speed_control.h"
 #include "ui_strings.h"
@@ -38,6 +39,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -48,12 +50,11 @@
 
 namespace {
 
-const int kScancodeF1 = 58, kScancodeF2 = 59, kScancodeF11 = 68;
-/* F5 to F8 in order: pause, one frame, slower, faster. */
-const int kScancodeF5 = 62, kScancodeF8 = 65;
-/* The gamepad's guide (home) button, by the platform library's number. The console pad had no
- * such button, so no control of the game is on it unless the user binds one there. */
-const int kPadGuide = 5;
+/* How long a notice over the picture stays. */
+const uint64_t kNoticeNs = 3000000000ull;
+/* The model a gamepad made up by --debug-action input.event has. */
+const char kInjectedModel[] = "pad-045e-028e";
+const int kInjectedPad = 900;
 
 /* The date of a deterministic run: 2001-01-01 12:00:00 (a Monday) when it starts, then moved
  * on by what the frames have lasted, as a clock moves in real time. Games count play time and
@@ -114,21 +115,49 @@ struct Session {
     uint64_t session_start_ns = 0;
     DiscPacks *disc_packs = nullptr; /* the packs of the game's discs, looked for again while a disc is waited for */
     int disc_wait = 0;               /* the disc the game waits for (1 for the first), 0 for none */
+    ProgramControls *controls = nullptr; /* the program's own controls: the keys and buttons of overlay, settings, ... */
+    std::string notice;                  /* a short line over the picture (a profile switched, a gamepad came) */
+    uint64_t notice_until_ns = 0;
+    std::string banner_shown;            /* what the overlay's banner shows now */
+    std::map<int, std::string> pad_names; /* the connected gamepads by device, for the notice when one goes */
 };
 
 
-/* Whether the guide button of a gamepad drives a control of the game in the profile in effect
- * for that gamepad: then it belongs to the game and does not open the settings page. */
-bool guide_bound(Session *s, int device) {
+/* Whether a button of a gamepad drives a control of the game in the profile in effect for that
+ * gamepad: then it belongs to the game and a program control on it (the guide button's opening of
+ * the settings page) does not act. */
+bool game_binds(void *user, int device, const ZiBinding &source) {
+    Session *s = static_cast<Session *>(user);
     if (!s->input)
         return false;
     char model[32] = "";
     std::string id = zp_gamepad_model(device, model, sizeof(model)) == Z_OK && model[0] ? model : ZI_PROFILE_GAMEPAD;
-    for (const ZiBinding &b : input_bindings(s->input, id)) {
-        if (b.source == ZI_SOURCE_PAD_BUTTON && b.code == kPadGuide)
+    for (const ZiBinding &b : input_bindings_in_effect(s->input, id)) {
+        if (b.source == source.source && b.code == source.code && !b.source2)
             return true;
     }
     return false;
+}
+
+/* The overlay's banner: the disc the game waits for, else a notice that has not run out. */
+void refresh_banner(Session *s) {
+    if (!s->overlay)
+        return;
+    std::string want;
+    if (s->disc_wait)
+        want = ui_format("session.disc_wait", {std::to_string(s->disc_wait)});
+    else if (!s->notice.empty() && zp_time_ns() < s->notice_until_ns)
+        want = s->notice;
+    if (want != s->banner_shown) {
+        s->banner_shown = want;
+        zdbg_overlay_set_banner(s->overlay, want.c_str());
+    }
+}
+
+void show_notice(Session *s, const std::string &text) {
+    s->notice = text;
+    s->notice_until_ns = zp_time_ns() + kNoticeNs;
+    refresh_banner(s);
 }
 
 void toggle_settings_page(Session *s) {
@@ -395,9 +424,6 @@ uint64_t hash_game_memory(size_t bytes) {
 
 /* One event of the platform layer. Returns false for the request to quit. */
 bool handle_event(Session *s, ZpEvent &event) {
-    /* The fast-forward control lets go of what was released and of everything on a lost focus,
-     * wherever the event goes next. */
-    speed_release_event(event);
     if (event.type == ZP_EVENT_FOCUS_LOST)
         s->unfocused = true;
     if (event.type == ZP_EVENT_FOCUS_GAINED)
@@ -405,57 +431,52 @@ bool handle_event(Session *s, ZpEvent &event) {
     /* A capture of a new binding on the settings page takes the presses first. */
     if (s->overlay && zdbg_overlay_page_open(s->overlay) && settings_view_route_event(&s->settings, &event))
         return true;
-    if (event.type == ZP_EVENT_GAMEPAD_BUTTON && event.b == kPadGuide && s->overlay && !guide_bound(s, event.a)) {
-        if (event.c)
-            toggle_settings_page(s);
-        return true;
-    }
     /* The free camera's mouse look and orbit keep the mouse until the button is let go. */
     if (zdbg_freecam_event(&event, ZDBG_FREECAM_BEFORE_OVERLAY))
         return true;
     bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
     if (event.type == ZP_EVENT_RESIZED)
         zr_context_resize(s->render, event.a, event.b);
-    /* The player's fast forward: its key or button, unless the settings page or a panel took it. */
-    if (!used)
-        speed_press_event(event);
-    if (event.type == ZP_EVENT_KEY_DOWN && !event.b) {
-        if (event.a == kScancodeF11 && s->display) {
-            display_cycle_window_mode(s->display);
-            return true;
-        }
-        if (event.a == kScancodeF1 && s->overlay) {
-            zdbg_overlay_set_visible(s->overlay, !zdbg_overlay_visible(s->overlay));
-            return true;
-        }
-        if (event.a == kScancodeF2 && s->overlay) {
-            toggle_settings_page(s);
-            return true;
-        }
-        /* The game speed's keys, while the tester tools are on. */
-        if (event.a >= kScancodeF5 && event.a <= kScancodeF8 && s->debug &&
-            debug_speed_key(s->debug, static_cast<DebugSpeedKey>(DEBUG_KEY_PAUSE + (event.a - kScancodeF5))))
-            return true;
-        /* The free camera, on and off. */
-        if (event.a == ZDBG_FREECAM_TOGGLE_SCANCODE && s->window) {
-            zdbg_action_request(zdbg_freecam_active() ? "freecam.off" : "freecam.on");
-            return true;
-        }
-    }
+    /* The program's own controls (program_controls.h): the overlay, the settings page, the window mode,
+     * the tester tools' speed keys and the free camera, and whatever else is registered there. A press
+     * that one of them uses goes no further. */
+    if (s->controls && program_controls_event(s->controls, &event, used))
+        return true;
     /* While the free camera flies, the keys, buttons and sticks it uses do not reach the game. */
     if (!used && zdbg_freecam_event(&event, ZDBG_FREECAM_AFTER_OVERLAY))
         return true;
+    std::string gone; /* the name of the gamepad that was removed */
     if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
         char name[128] = "";
         zp_gamepad_name(event.a, name, sizeof(name));
+        s->pad_names[event.a] = name;
         zlog_write(s->log, ZLOG_INFO, "gamepad connected: %s (device %d)", name, event.a);
     }
-    if (event.type == ZP_EVENT_GAMEPAD_REMOVED)
+    if (event.type == ZP_EVENT_GAMEPAD_REMOVED) {
         zlog_write(s->log, ZLOG_INFO, "gamepad disconnected (device %d)", event.a);
+        gone = s->pad_names.count(event.a) ? s->pad_names[event.a] : "";
+        s->pad_names.erase(event.a);
+    }
     /* Device changes always reach the input module. Presses do not while the overlay uses them. */
     if (!used || event.type == ZP_EVENT_GAMEPAD_ADDED || event.type == ZP_EVENT_GAMEPAD_REMOVED ||
         event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_FOCUS_LOST)
         zi_handle_event(&event);
+    /* A line over the picture says which gamepad came or went, and for a new one which pad it drives. */
+    if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
+        ZiDeviceInfo pads[16];
+        int count = std::min(zi_gamepad_list(pads, 16), 16);
+        int port = -1;
+        for (int i = 0; i < count; i++) {
+            if (pads[i].device == event.a)
+                port = pads[i].port;
+        }
+        const std::string &name = s->pad_names[event.a];
+        show_notice(s, port >= 0 ? ui_format("session.gamepad.connected", {name, std::to_string(port + 1)})
+                                 : ui_format("session.gamepad.connected_free", {name}));
+    } else if (event.type == ZP_EVENT_GAMEPAD_REMOVED) {
+        show_notice(s, gone.empty() ? std::string(ui_text("session.gamepad.disconnected_unknown"))
+                                    : ui_format("session.gamepad.disconnected", {gone}));
+    }
     return event.type != ZP_EVENT_QUIT;
 }
 
@@ -561,8 +582,7 @@ void wait_for_disc(void *user, int disc) {
     if (disc != s->disc_wait)
         zlog_write(s->log, ZLOG_INFO, disc ? "the game waits for disc %d" : "the game does not wait for a disc now", disc);
     s->disc_wait = disc;
-    if (s->overlay)
-        zdbg_overlay_set_banner(s->overlay, disc ? ui_format("session.disc_wait", {std::to_string(disc)}).c_str() : "");
+    refresh_banner(s);
 }
 
 /* The main thread's turn, once per round of the game's threads. */
@@ -573,6 +593,7 @@ bool service(void *user) {
     zreport_frame();
     while (zp_poll_event(&event))
         keep_running = handle_event(s, event) && keep_running;
+    refresh_banner(s);
     /* A minimised or covered window is given no pictures: the game goes on and draws, and the
      * picture comes back with the window. */
     if (s->follow_window && s->window && s->render)
@@ -645,6 +666,203 @@ void report_start_failure(const AppArgs &args, const char *key, bool language_lo
     zp_message_box("Project Zohar", ui_text(key), true);
 }
 
+/* ---- The program's own controls: what each does in a session ---- */
+
+bool control_overlay(void *user, bool down) {
+    Session *s = static_cast<Session *>(user);
+    if (!down || !s->overlay)
+        return false;
+    zdbg_overlay_set_visible(s->overlay, !zdbg_overlay_visible(s->overlay));
+    return true;
+}
+
+bool control_settings(void *user, bool down) {
+    Session *s = static_cast<Session *>(user);
+    if (!down || !s->overlay)
+        return false;
+    toggle_settings_page(s);
+    return true;
+}
+
+bool control_window_mode(void *user, bool down) {
+    Session *s = static_cast<Session *>(user);
+    if (!down || !s->display)
+        return false;
+    display_cycle_window_mode(s->display);
+    return true;
+}
+
+/* The game speed's keys, while the tester tools are on. */
+bool speed_control(Session *s, bool down, DebugSpeedKey key) {
+    return down && s->debug && debug_speed_key(s->debug, key);
+}
+bool control_pause(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_PAUSE); }
+bool control_step(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_STEP); }
+bool control_slower(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_SLOWER); }
+bool control_faster(void *user, bool down) { return speed_control(static_cast<Session *>(user), down, DEBUG_KEY_FASTER); }
+
+/* The free camera, on and off. */
+bool control_freecam(void *user, bool down) {
+    Session *s = static_cast<Session *>(user);
+    if (!down || !s->window)
+        return false;
+    zdbg_action_request(zdbg_freecam_active() ? "freecam.off" : "freecam.on");
+    return true;
+}
+
+/* The next control profile, for this game, with a notice that names it. */
+bool switch_profile(Session *s) {
+    std::string next = input_scheme_next(s->input);
+    show_notice(s, next.empty() ? std::string(ui_text("session.profile.only_one"))
+                                : ui_format("session.profile.changed", {input_scheme_label(s->input, next)}));
+    zlog_write(s->log, ZLOG_INFO, "control profile: %s", next.empty() ? "no other profile" : next.c_str());
+    return true;
+}
+
+/* The player's fast forward: held or toggled, as the speed settings say (speed_control.h). */
+bool control_fast_forward(void *, bool down) {
+    speed_fast_forward_control(down);
+    return down;
+}
+
+bool control_next_profile(void *user, bool down) {
+    return down && switch_profile(static_cast<Session *>(user));
+}
+
+/* Gives each control of the table its handler. A control added to the table in program_controls.cpp
+ * gets one more line here. */
+void install_program_controls(Session *s, const std::vector<ZcfgOption *> &options) {
+    s->controls = program_controls_create(options);
+    program_controls_set_yield(s->controls, game_binds, s);
+    struct Binding {
+        const char *name;
+        ProgramControlHandler handler;
+    };
+    static const Binding kHandlers[] = {
+        {"overlay", control_overlay},   {"settings", control_settings}, {"window_mode", control_window_mode},
+        {"pause", control_pause},       {"step", control_step},         {"slower", control_slower},
+        {"faster", control_faster},     {"freecam", control_freecam},   {"next_profile", control_next_profile},
+        {"fast_forward", control_fast_forward},
+    };
+    for (const Binding &b : kHandlers)
+        program_controls_on(s->controls, b.name, b.handler, s);
+}
+
+/* ---- Debug actions that drive the input of a run nobody plays ---- */
+
+/* input.event: a press or release of a source, as if a device made it. */
+int run_input_event(void *user, const int *values, const char *const *texts, char *result, size_t size) {
+    Session *s = static_cast<Session *>(user);
+    ZiBinding b = {};
+    if (zi_source_parse(texts[0], &b) != Z_OK || b.source2 || b.mode) {
+        std::snprintf(result, size, "'%s' is not a source (key:Z, mouse:left, pad:south, axis:lefty-)", texts[0]);
+        return Z_ERROR_FORMAT;
+    }
+    const bool down = values[1] != 0; /* values are by parameter: source is the first */
+    ZpEvent e = {};
+    switch (b.source) {
+    case ZI_SOURCE_KEY:
+        e.type = down ? ZP_EVENT_KEY_DOWN : ZP_EVENT_KEY_UP;
+        e.a = b.code;
+        break;
+    case ZI_SOURCE_MOUSE_BUTTON:
+        e.type = ZP_EVENT_MOUSE_BUTTON;
+        e.a = b.code;
+        e.b = down ? 1 : 0;
+        break;
+    case ZI_SOURCE_MOUSE_WHEEL:
+        e.type = ZP_EVENT_MOUSE_WHEEL;
+        e.x = b.code == ZI_WHEEL_LEFT ? -1.0f : b.code == ZI_WHEEL_RIGHT ? 1.0f : 0.0f;
+        e.y = b.code == ZI_WHEEL_UP ? 1.0f : b.code == ZI_WHEEL_DOWN ? -1.0f : 0.0f;
+        break;
+    default: {
+        /* A gamepad that the run made up comes first, once. */
+        ZiDeviceInfo pads[16];
+        int count = std::min(zi_gamepad_list(pads, 16), 16);
+        bool known = false;
+        for (int i = 0; i < count; i++)
+            known |= pads[i].device == kInjectedPad;
+        if (!known) {
+            ZpEvent added = {};
+            added.type = ZP_EVENT_GAMEPAD_ADDED;
+            added.a = kInjectedPad;
+            std::snprintf(added.text, sizeof(added.text), "%s", kInjectedModel);
+            handle_event(s, added);
+        }
+        e.a = kInjectedPad;
+        if (b.source == ZI_SOURCE_PAD_BUTTON) {
+            e.type = ZP_EVENT_GAMEPAD_BUTTON;
+            e.b = b.code;
+            e.c = down ? 1 : 0;
+        } else {
+            e.type = ZP_EVENT_GAMEPAD_AXIS;
+            e.b = b.code;
+            e.c = !down ? 0 : b.source == ZI_SOURCE_PAD_AXIS_PLUS ? 32767 : -32767;
+        }
+    }
+    }
+    handle_event(s, e);
+    std::snprintf(result, size, "%s %s", texts[0], down ? "pressed" : "released");
+    return Z_OK;
+}
+
+/* input.control: a program control is pressed and let go, as if its key was. */
+int run_input_control(void *user, const int *, const char *const *texts, char *result, size_t size) {
+    Session *s = static_cast<Session *>(user);
+    if (!s->controls || program_control_index(texts[0]) < 0) {
+        std::snprintf(result, size, "no program control '%s'", texts[0]);
+        return Z_ERROR_NOT_FOUND;
+    }
+    bool used = program_controls_trigger(s->controls, texts[0], true);
+    program_controls_trigger(s->controls, texts[0], false);
+    std::snprintf(result, size, "%s %s", texts[0], used ? "acted" : "had nothing to do");
+    return Z_OK;
+}
+
+int run_input_profile_next(void *user, const int *, const char *const *, char *result, size_t size) {
+    Session *s = static_cast<Session *>(user);
+    switch_profile(s);
+    std::snprintf(result, size, "control profile in effect: %s", input_scheme_active(s->input).c_str());
+    return Z_OK;
+}
+
+void register_input_actions(Session *s) {
+    static const ZdbgParam kEventParams[] = {{"source", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr},
+                                             {"down", ZDBG_PARAM_BOOL, 0, 0, 1, nullptr}};
+    ZdbgActionDesc action = {};
+    action.id = "input.event";
+    action.label_key = "Press or release a source of input";
+    action.help_key = "Makes a key, mouse button, wheel turn, gamepad button or stick direction be pressed (down=1, the "
+                      "default) or released (down=0), as if a device did it: input.event source=key:Z. A gamepad source "
+                      "makes up a gamepad (device 900, model pad-045e-028e) the first time. For runs that nobody plays.";
+    action.audience = ZDBG_FOR_DEVELOPER;
+    action.params = kEventParams;
+    action.param_count = 2;
+    action.run = run_input_event;
+    action.user = s;
+    zdbg_add_action(&action);
+    static const ZdbgParam kControlParams[] = {{"name", ZDBG_PARAM_TEXT, 0, 0, 0, nullptr}};
+    action = {};
+    action.id = "input.control";
+    action.label_key = "Press a program control";
+    action.help_key = "Presses and lets go a control of the program by its name (overlay, settings, next_profile, ...), "
+                      "as if its keys were pressed: input.control name=next_profile.";
+    action.audience = ZDBG_FOR_DEVELOPER;
+    action.params = kControlParams;
+    action.param_count = 1;
+    action.run = run_input_control;
+    action.user = s;
+    zdbg_add_action(&action);
+    action = {};
+    action.id = "input.profile.next";
+    action.label_key = "Next control profile";
+    action.help_key = "Switches this game to the control profile after the one in effect, as the next_profile control does.";
+    action.audience = ZDBG_FOR_DEVELOPER;
+    action.run = run_input_profile_next;
+    action.user = s;
+    zdbg_add_action(&action);
+}
+
 } // namespace
 
 int app_run_session(const AppArgs &args) {
@@ -703,7 +921,7 @@ int app_run_session(const AppArgs &args) {
     /* The game's controls name the bindings in the file. */
     zi_set_actions(game->input_actions, game->input_action_count);
     InputOptions input_options;
-    input_register_options(settings, settings_path.c_str(), &input_options);
+    input_register_options(settings, settings_path.c_str(), &input_options, app_input_games());
     SpeedOptions speed_options;
     speed_register_options(settings, &speed_options);
     if (game->register_options)
@@ -846,6 +1064,8 @@ int app_run_session(const AppArgs &args) {
     s.overlay = debug_overlay(s.debug);
     if (s.overlay)
         zdbg_overlay_set_page(s.overlay, "settings.page.title", draw_settings_page, &s);
+    /* The actions that drive input in a run nobody plays; the input module itself starts below. */
+    register_input_actions(&s);
     /* The detectors and the hang watchdog, from the first turn on; their actions can be asked
      * for on the command line. */
     DetectorStart detector_start;
@@ -863,8 +1083,9 @@ int app_run_session(const AppArgs &args) {
     zdbg_freecam_set_platform(s.window, zi_handle_event);
     /* The profiles and pad assignments, followed from now on. A replay replaces the devices
      * whatever they are. */
-    InputRuntime *input = input_start(&input_options, s.log);
+    InputRuntime *input = input_start(&input_options, s.log, game->id);
     s.input = input;
+    install_program_controls(&s, input_options.program);
     if (!args.replay.empty()) {
         int result = zi_replay_start(args.replay.c_str());
         ZiReplayInfo recorded = {};

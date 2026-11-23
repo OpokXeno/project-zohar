@@ -143,6 +143,10 @@ int zp_gamepad_name(int device, char *out, size_t size);
  * hexadecimal, or "pad-g" and a 64-bit hash of the library's device GUID in hexadecimal when it
  * has no such ids. At most 31 characters, which ZpEvent.text holds. */
 int zp_gamepad_model(int device, char *out, size_t size);
+/* Whose layout a gamepad has, by the make the platform library recognises: it decides how the
+ * buttons are called (the bottom face button is A on one, Cross on another). */
+enum { ZP_GAMEPAD_GENERIC = 0, ZP_GAMEPAD_XBOX = 1, ZP_GAMEPAD_SHAPES = 2, ZP_GAMEPAD_NINTENDO = 3 };
+int zp_gamepad_family(int device);
 
 /* Returns 1 and fills out when an event was waiting, 0 otherwise. */
 int zp_poll_event(ZpEvent *out);

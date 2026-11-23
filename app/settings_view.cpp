@@ -106,7 +106,7 @@ const SectionRule kSections[] = {
 const char *const kUnlisted[] = {"video.window_width", "video.window_height", "video.window_x",   "video.window_y",
                                  "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect",
                                  "ui.font",
-                                 /* the remapping screen sets the key and button of the fast forward */
+                                 /* the fast forward's older key and button, moved into the program control input.program.fast_forward */
                                  "input.fast_forward.key", "input.fast_forward.pad"};
 
 /* An option that only acts under one choice of another option, or under any choice but one when the

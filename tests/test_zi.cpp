@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     zi_frame_advance();
     zi_pad_poll(0, &s);
     ZTEST_CHECK(s.buttons & ZI_CROSS);
-    ZiBinding bad = {200, ZI_SOURCE_KEY, 1, 0, 0};
+    ZiBinding bad = {200, ZI_SOURCE_KEY, 1, 0, 0, 0, 0, 0};
     ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, &bad, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
 
     /* Record a scripted sequence, then replay it without any device input. */

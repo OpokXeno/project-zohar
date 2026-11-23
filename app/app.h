@@ -2,6 +2,8 @@
 #ifndef ZOHAR_APP_H
 #define ZOHAR_APP_H
 
+#include "input_options.h"
+
 #include "zohar/zgame.h"
 
 #include <string>
@@ -49,6 +51,8 @@ struct AppArgs {
 /* The game modules linked into the program. */
 const std::vector<const ZGameModule *> &app_games();
 const ZGameModule *app_find_game(const std::string &id);
+/* The game modules as the input options know them: each may choose its control profile. */
+std::vector<InputGame> app_input_games();
 /* Where a game's main pack is expected: <user data>/<id>/<pack name>. */
 std::string app_pack_path(const ZGameModule *game);
 

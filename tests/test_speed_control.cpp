@@ -2,6 +2,8 @@
  * control's sources fed with synthetic events, and the session's layer driving the frame clock. */
 #include "speed_control.h"
 
+#include "program_controls.h"
+
 #include "zohar/zcfg.h"
 #include "zohar/zp.h"
 #include "zohar/zrt.h"
@@ -31,13 +33,6 @@ ZpEvent pad_button(int button, int down) {
     e.a = 0;
     e.b = button;
     e.c = down;
-    return e;
-}
-ZpEvent pad_axis(int axis, int value) {
-    ZpEvent e = {};
-    e.type = ZP_EVENT_GAMEPAD_AXIS;
-    e.b = axis;
-    e.c = value;
     return e;
 }
 const int kTab = 43;       /* the scancode of Tab */
@@ -81,49 +76,18 @@ void test_resolve() {
     ZTEST_CHECK_EQ(speed_battle_percent(2), 200);
 }
 
-void test_sources() {
-    FastForwardSources s;
-    s.set("key:Tab", "pad:misc1 pad:touchpad axis:righttrigger+ wheel:nothing");
-    ZTEST_CHECK_EQ(s.sources.size(), 4u); /* the last one does not parse */
-    /* A key held, the repeats of the operating system change nothing, released. */
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_DOWN, kTab), true), 1);
-    ZTEST_CHECK(s.held());
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_DOWN, kTab, 1), true), 0);
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_UP, kTab), true), -1);
-    ZTEST_CHECK(!s.held());
-    /* Another key does nothing. */
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_DOWN, kTab + 1), true), 0);
-    /* A press that something else took does not count, its release does. */
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_DOWN, kTab), false), 0);
-    ZTEST_CHECK(!s.held());
-    s.event(key(ZP_EVENT_KEY_DOWN, kTab), true);
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_UP, kTab), false), -1);
-    /* The gamepad's button and trigger. */
-    ZTEST_CHECK_EQ(s.event(pad_button(kTouchpad, 1), true), 1);
-    ZTEST_CHECK_EQ(s.event(pad_button(kTouchpad, 0), true), -1);
-    ZTEST_CHECK_EQ(s.event(pad_axis(5, 8000), true), 0); /* less than half of the travel */
-    ZTEST_CHECK_EQ(s.event(pad_axis(5, 30000), true), 1);
-    ZTEST_CHECK_EQ(s.event(pad_axis(5, 0), true), -1);
-    /* Held on a key and a button together: let go of one, still held. */
-    s.event(key(ZP_EVENT_KEY_DOWN, kTab), true);
-    ZTEST_CHECK_EQ(s.event(pad_button(kTouchpad, 1), true), 0);
-    ZTEST_CHECK_EQ(s.event(key(ZP_EVENT_KEY_UP, kTab), true), 0);
-    ZTEST_CHECK(s.held());
-    /* A gamepad that goes away, a focus that is lost. */
-    ZpEvent removed = {};
-    removed.type = ZP_EVENT_GAMEPAD_REMOVED;
-    ZTEST_CHECK_EQ(s.event(removed, true), -1);
-    s.event(key(ZP_EVENT_KEY_DOWN, kTab), true);
-    ZpEvent lost = {};
-    lost.type = ZP_EVENT_FOCUS_LOST;
-    ZTEST_CHECK_EQ(s.event(lost, true), -1);
-    ZTEST_CHECK(!s.held());
-    /* The mouse wheel cannot hold anything. */
-    s.set("", "");
-    ZTEST_CHECK_EQ(s.sources.size(), 0u);
-    s.set("mouse:wheelup mouse:x1", "");
-    ZTEST_CHECK_EQ(s.sources.size(), 1u);
+/* The fast forward is a program control: its handler is the speed module's. */
+ProgramControls *g_controls = nullptr;
+bool fast_forward_handler(void *, bool down) {
+    speed_fast_forward_control(down);
+    return down;
 }
+/* A press or release of a source, as the platform sends it. Returns whether a press was used. */
+bool send(const ZpEvent &e, bool overlay_used = false) {
+    return program_controls_event(g_controls, &e, overlay_used);
+}
+void press_tab() { send(key(ZP_EVENT_KEY_DOWN, kTab)); }
+void release_tab() { send(key(ZP_EVENT_KEY_UP, kTab)); }
 
 void test_options_and_layer() {
     zstr_add("speed.indicator.fast", "Fast forward x{1}");
@@ -131,12 +95,21 @@ void test_options_and_layer() {
     ZcfgRegistry *r = zcfg_registry_create();
     SpeedOptions o;
     speed_register_options(r, &o);
+    /* The control's own sources: the table gives them their defaults. */
+    std::vector<ZcfgOption *> program;
+    int count = 0;
+    const ProgramControlDef *defs = program_control_defs(&count);
+    for (int i = 0; i < count; i++)
+        program.push_back(zcfg_register_string(r, (std::string("input.program.") + defs[i].name).c_str(), defs[i].defaults, nullptr));
+    ZcfgOption *sources = program[static_cast<size_t>(program_control_index("fast_forward"))];
+    ZTEST_CHECK_STR(zcfg_get_string(sources), "key:Tab pad:misc1 pad:touchpad");
+    g_controls = program_controls_create(program);
+    program_controls_on(g_controls, "fast_forward", fast_forward_handler, nullptr);
     /* What the player gets before choosing anything. */
     ZTEST_CHECK_EQ(speed_factor_percent(zcfg_get_int(o.factor)), 200);
     ZTEST_CHECK_EQ(zcfg_get_int(o.mode), SPEED_MODE_HOLD);
     ZTEST_CHECK(zcfg_get_bool(o.indicator));
     ZTEST_CHECK_EQ(speed_battle_percent(zcfg_get_int(o.battle)), 0);
-    ZTEST_CHECK_STR(zcfg_get_string(o.key), "key:Tab");
     ZTEST_CHECK_EQ(zcfg_set_from_text(o.factor, "3"), Z_OK);
     ZTEST_CHECK_EQ(speed_factor_percent(zcfg_get_int(o.factor)), 300);
     zcfg_reset(o.factor);
@@ -155,7 +128,7 @@ void test_options_and_layer() {
     ZTEST_CHECK(speed_indicator_text().empty());
 
     /* Hold the key: double speed, and the normal speed again when it is let go. */
-    speed_press_event(key(ZP_EVENT_KEY_DOWN, kTab));
+    press_tab();
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 200);
     ZTEST_CHECK_EQ(speed_source(), SPEED_SOURCE_FAST_FORWARD);
@@ -163,28 +136,46 @@ void test_options_and_layer() {
     zcfg_set_bool(o.indicator, false);
     ZTEST_CHECK(speed_indicator_text().empty());
     zcfg_set_bool(o.indicator, true);
-    speed_release_event(key(ZP_EVENT_KEY_UP, kTab));
+    release_tab();
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+
+    /* The gamepad's touchpad button and a press that the overlay took (no fast forward) and a lost focus. */
+    send(pad_button(kTouchpad, 1));
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 200);
+    send(pad_button(kTouchpad, 0));
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+    send(key(ZP_EVENT_KEY_DOWN, kTab), true);
+    speed_control_turn();
+    ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
+    send(key(ZP_EVENT_KEY_UP, kTab));
+    press_tab();
+    ZpEvent lost = {};
+    lost.type = ZP_EVENT_FOCUS_LOST;
+    send(lost);
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
 
     /* A movie keeps its pace: the clock's audio mode has no speed, and no mark is shown. */
-    speed_press_event(key(ZP_EVENT_KEY_DOWN, kTab));
+    press_tab();
     zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
     speed_control_turn();
     ZTEST_CHECK(speed_indicator_text().empty());
     zrt_clock_set_mode(ZRT_CLOCK_TIMER);
-    speed_release_event(key(ZP_EVENT_KEY_UP, kTab));
+    release_tab();
     speed_control_turn();
 
     /* Toggle mode: a press turns it on, the next one off, the release does nothing. */
     zcfg_set_from_text(o.mode, "toggle");
     speed_control_turn();
-    speed_press_event(key(ZP_EVENT_KEY_DOWN, kTab));
-    speed_release_event(key(ZP_EVENT_KEY_UP, kTab));
+    press_tab();
+    release_tab();
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 200);
-    speed_press_event(key(ZP_EVENT_KEY_DOWN, kTab));
-    speed_release_event(key(ZP_EVENT_KEY_UP, kTab));
+    press_tab();
+    release_tab();
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
     zcfg_reset(o.mode);
@@ -229,7 +220,7 @@ void test_options_and_layer() {
     start.player_layers = false;
     speed_start(start);
     g_battle = true;
-    speed_press_event(key(ZP_EVENT_KEY_DOWN, kTab));
+    press_tab();
     speed_fast_forward_command(1);
     speed_control_turn();
     ZTEST_CHECK_EQ(zrt_clock_speed(), 100);
@@ -245,7 +236,6 @@ void test_options_and_layer() {
 int main() {
     zp_init("zohar-test");
     test_resolve();
-    test_sources();
     test_options_and_layer();
     ZTEST_END();
 }

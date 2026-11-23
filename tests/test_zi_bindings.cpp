@@ -52,7 +52,18 @@ ZiPadState latch(int port) {
 
 ZiBinding bind(int control, int source, int code, int threshold = 0, int dead_zone = 0) {
     return {static_cast<uint8_t>(control), static_cast<uint8_t>(source), static_cast<uint16_t>(code),
-            static_cast<uint8_t>(threshold), static_cast<uint8_t>(dead_zone)};
+            static_cast<uint8_t>(threshold), static_cast<uint8_t>(dead_zone), 0, 0, 0};
+}
+
+/* A binding in a mode, or held together with a second source. */
+ZiBinding bind_mode(ZiBinding b, int mode) {
+    b.mode = static_cast<uint8_t>(mode);
+    return b;
+}
+ZiBinding bind_with(ZiBinding b, int source2, int code2) {
+    b.source2 = static_cast<uint8_t>(source2);
+    b.code2 = static_cast<uint16_t>(code2);
+    return b;
 }
 
 const int kCross = 14, kCircle = 13, kL2 = 8, kUp = 4;
@@ -165,7 +176,7 @@ int main() {
         ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, &wrong, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
         wrong = bind(kCross, ZI_SOURCE_KEY, KEY_Z);
         ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, &wrong, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
-        ZiTuning bad = {95, 50, 100};
+        ZiTuning bad = {95, 50, 100, 0, 0, 0, 0};
         ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, nullptr, 0, &bad), Z_ERROR_RANGE);
     }
 
@@ -195,7 +206,7 @@ int main() {
         b[count++] = bind(kUp, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_Y, 75);              /* its own threshold */
         b[count++] = bind(kCircle, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_TRIGGER);         /* the profile's */
         b[count++] = bind(ZI_CONTROL_LEFT_STICK_DOWN, ZI_SOURCE_PAD_BUTTON, PAD_START); /* digital on a stick */
-        ZiTuning t = {10, 25, 200};
+        ZiTuning t = {10, 25, 200, 0, 0, 0, 0};
         ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, b, count, &t), Z_OK);
         event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, 3000); /* inside the dead zone */
         ZTEST_CHECK_EQ(latch(0).sticks[2], 128);
@@ -223,7 +234,7 @@ int main() {
         /* A binding's own dead zone. */
         ZiBinding own[2] = {bind(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_X, 0, 50),
                             bind(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_Y)};
-        ZiTuning plain = {0, 50, 100};
+        ZiTuning plain = {0, 50, 100, 0, 0, 0, 0};
         ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, own, 2, &plain), Z_OK);
         event(ZP_EVENT_GAMEPAD_AXIS, 10, AXIS_LEFT_X, 16000);
         ZTEST_CHECK_EQ(latch(0).sticks[2], 128);
@@ -372,6 +383,226 @@ int main() {
         zi_set_actions(nullptr, 0);
         zi_actions(&count);
         ZTEST_CHECK_EQ(count, 24);
+    }
+
+    /* ---- Modes: toggle and turbo, worked out at the latch ---- */
+    {
+        zi_init();
+        ZiBinding b[3] = {bind_mode(bind(kCross, ZI_SOURCE_KEY, KEY_Z), ZI_MODE_TOGGLE),
+                          bind_mode(bind(kCircle, ZI_SOURCE_KEY, KEY_X), ZI_MODE_TURBO),
+                          bind_mode(bind(kL2, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_TRIGGER), ZI_MODE_TOGGLE)};
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, b, 2, nullptr), Z_OK);
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) == 0);
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) != 0); /* the press switches it on */
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) != 0); /* and it stays on */
+        /* A refresh between latches neither moves nor loses the toggle. */
+        event(ZP_EVENT_KEY_DOWN, KEY_Z, 0);
+        zi_frame_refresh();
+        ZiPadState held;
+        zi_pad_poll(0, &held);
+        ZTEST_CHECK((held.buttons & ZI_CROSS) != 0);
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) == 0); /* the second press switches it off */
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) == 0); /* held on, no second edge */
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        /* Turbo: pressed for two logic frames, released for two, while the key is held. */
+        event(ZP_EVENT_KEY_DOWN, KEY_X);
+        bool pattern[8];
+        for (bool &p : pattern)
+            p = (latch(0).buttons & ZI_CIRCLE) != 0;
+        const bool want[8] = {true, true, false, false, true, true, false, false};
+        for (int i = 0; i < 8; i++)
+            ZTEST_CHECK(pattern[i] == want[i]);
+        event(ZP_EVENT_KEY_UP, KEY_X);
+        ZTEST_CHECK((latch(0).buttons & ZI_CIRCLE) == 0);
+        /* The turbo's own period comes from the tuning. */
+        ZiTuning slow = {0, 50, 100, 0, 0, 0, 3};
+        zi_profile_set(ZI_PROFILE_KEYBOARD, b, 2, &slow);
+        event(ZP_EVENT_KEY_DOWN, KEY_X);
+        int pressed = 0;
+        for (int i = 0; i < 6; i++)
+            pressed += (latch(0).buttons & ZI_CIRCLE) != 0;
+        ZTEST_CHECK_EQ(pressed, 3);
+        event(ZP_EVENT_KEY_UP, KEY_X);
+        /* A toggle on a trigger presses when the axis passes the threshold, then stays. */
+        pad_added(31, "pad-test-mode");
+        zi_profile_set(ZI_PROFILE_GAMEPAD, &b[2], 1, nullptr);
+        event(ZP_EVENT_GAMEPAD_AXIS, 31, AXIS_LEFT_TRIGGER, 30000);
+        ZTEST_CHECK((latch(0).buttons & ZI_L2) != 0);
+        event(ZP_EVENT_GAMEPAD_AXIS, 31, AXIS_LEFT_TRIGGER, 0);
+        ZTEST_CHECK((latch(0).buttons & ZI_L2) != 0);
+        event(ZP_EVENT_GAMEPAD_REMOVED, 31);
+        /* The text form carries the mode. */
+        char text[128];
+        zi_bindings_format(b, 2, text, sizeof(text));
+        CHECK_TEXT(std::string(text), std::string("cross=key:Z/toggle; circle=key:X/turbo"));
+        ZiBinding back[4];
+        ZTEST_CHECK_EQ(zi_bindings_parse(text, back, 4, nullptr), 2);
+        ZTEST_CHECK(back[0].mode == ZI_MODE_TOGGLE && back[1].mode == ZI_MODE_TURBO);
+        ZiBinding ax = bind_mode(bind(kL2, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_TRIGGER, 30), ZI_MODE_TURBO);
+        zi_source_format(&ax, text, sizeof(text));
+        CHECK_TEXT(std::string(text), std::string("axis:lefttrigger+/threshold=30/turbo"));
+        ZiBinding parsed = {};
+        ZTEST_CHECK_EQ(zi_source_parse(text, &parsed), Z_OK);
+        ZTEST_CHECK(parsed.mode == ZI_MODE_TURBO && parsed.threshold == 30);
+        ZiBinding wrong = bind(kCross, ZI_SOURCE_KEY, KEY_Z);
+        wrong.mode = 9;
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, &wrong, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
+        ZiTuning range = {0, 50, 100, 16, 0, 0, 0};
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, b, 1, &range), Z_ERROR_RANGE);
+    }
+
+    /* ---- Combinations: a modifier key, two gamepad buttons together ---- */
+    {
+        zi_init();
+        enum { KEY_LEFT_SHIFT = 225 };
+        ZiBinding b[2] = {bind_with(bind(kCross, ZI_SOURCE_KEY, KEY_Z), ZI_SOURCE_KEY, KEY_LEFT_SHIFT),
+                          bind(kCircle, ZI_SOURCE_KEY, KEY_Z)};
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, b, 2, nullptr), Z_OK);
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZiPadState s = latch(0);
+        ZTEST_CHECK((s.buttons & ZI_CROSS) == 0 && (s.buttons & ZI_CIRCLE) != 0); /* alone it is the plain binding */
+        event(ZP_EVENT_KEY_DOWN, KEY_LEFT_SHIFT);
+        s = latch(0);
+        ZTEST_CHECK((s.buttons & ZI_CROSS) != 0);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        event(ZP_EVENT_KEY_UP, KEY_LEFT_SHIFT);
+        ZTEST_CHECK_EQ(latch(0).buttons, 0);
+        char text[96];
+        zi_bindings_format(b, 2, text, sizeof(text));
+        CHECK_TEXT(std::string(text), std::string("cross=key:LeftShift&key:Z; circle=key:Z"));
+        ZiBinding back[4];
+        ZTEST_CHECK_EQ(zi_bindings_parse(text, back, 4, nullptr), 2);
+        ZTEST_CHECK(back[0].source2 == ZI_SOURCE_KEY && back[0].code2 == KEY_LEFT_SHIFT && back[0].code == KEY_Z);
+        /* Two gamepad buttons, or a button and a trigger, of the same gamepad. */
+        ZiBinding pad = bind_with(bind(kCross, ZI_SOURCE_PAD_BUTTON, PAD_SOUTH), ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_TRIGGER);
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, &pad, 1, nullptr), Z_OK);
+        pad_added(32, "pad-test-combo");
+        event(ZP_EVENT_GAMEPAD_BUTTON, 32, PAD_SOUTH, 1);
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) == 0);
+        event(ZP_EVENT_GAMEPAD_AXIS, 32, AXIS_LEFT_TRIGGER, 30000);
+        ZTEST_CHECK((latch(0).buttons & ZI_CROSS) != 0);
+        event(ZP_EVENT_GAMEPAD_REMOVED, 32);
+        /* A wheel cannot be the held half, and a source cannot be held with itself. */
+        ZiBinding odd = bind_with(bind(kCross, ZI_SOURCE_KEY, KEY_Z), ZI_SOURCE_MOUSE_WHEEL, 0);
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, &odd, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
+        odd = bind_with(bind(kCross, ZI_SOURCE_KEY, KEY_Z), ZI_SOURCE_KEY, KEY_Z);
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, &odd, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
+        ZiBinding bad_text = {};
+        ZTEST_CHECK_EQ(zi_source_parse("key:A&key:B&key:C", &bad_text), Z_ERROR_FORMAT);
+        ZTEST_CHECK_EQ(zi_source_parse("mouse:wheelup&key:C", &bad_text), Z_ERROR_FORMAT);
+    }
+
+    /* ---- Capture of combinations, and of any device ---- */
+    {
+        zi_init();
+        enum { KEY_LEFT_SHIFT = 225 };
+        ZiBinding found = {};
+        /* A key let go alone is the whole binding. */
+        zi_capture_begin_ex(ZI_PROFILE_KEYBOARD, 1000, ZI_CAPTURE_COMBINATION);
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(zi_capture_poll(1, &found), ZI_CAPTURE_WAITING);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        ZTEST_CHECK_EQ(zi_capture_poll(2, &found), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(found.source == ZI_SOURCE_KEY && found.code == KEY_Z && found.source2 == 0);
+        /* A second key while the first is held makes the combination. */
+        zi_capture_begin_ex(ZI_PROFILE_KEYBOARD, 1000, ZI_CAPTURE_COMBINATION);
+        event(ZP_EVENT_KEY_DOWN, KEY_LEFT_SHIFT);
+        event(ZP_EVENT_KEY_DOWN, KEY_X);
+        ZTEST_CHECK_EQ(zi_capture_poll(3, &found), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(found.source == ZI_SOURCE_KEY && found.code == KEY_X);
+        ZTEST_CHECK(found.source2 == ZI_SOURCE_KEY && found.code2 == KEY_LEFT_SHIFT);
+        event(ZP_EVENT_KEY_UP, KEY_X);
+        event(ZP_EVENT_KEY_UP, KEY_LEFT_SHIFT);
+        /* A plain capture is unchanged: the first press ends it. */
+        zi_capture_begin(ZI_PROFILE_KEYBOARD, 1000);
+        event(ZP_EVENT_KEY_DOWN, KEY_Z);
+        ZTEST_CHECK_EQ(zi_capture_poll(4, &found), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(found.source2 == 0);
+        event(ZP_EVENT_KEY_UP, KEY_Z);
+        /* Any device: a key or a gamepad button, for the controls of the program. */
+        pad_added(33, "pad-test-any");
+        zi_capture_begin(ZI_PROFILE_ANY, 1000);
+        event(ZP_EVENT_GAMEPAD_BUTTON, 33, PAD_START, 1);
+        ZTEST_CHECK_EQ(zi_capture_poll(5, &found), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(found.source == ZI_SOURCE_PAD_BUTTON && found.code == PAD_START);
+        event(ZP_EVENT_GAMEPAD_BUTTON, 33, PAD_START, 0);
+        zi_capture_begin(ZI_PROFILE_ANY, 1000);
+        event(ZP_EVENT_KEY_DOWN, KEY_A);
+        ZTEST_CHECK_EQ(zi_capture_poll(6, &found), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(found.source == ZI_SOURCE_KEY);
+        event(ZP_EVENT_KEY_UP, KEY_A);
+        /* Two gamepad buttons together, and a key is not part of that. */
+        zi_capture_begin_ex(ZI_PROFILE_ANY, 1000, ZI_CAPTURE_COMBINATION);
+        event(ZP_EVENT_GAMEPAD_BUTTON, 33, PAD_SOUTH, 1);
+        event(ZP_EVENT_KEY_DOWN, KEY_A);
+        ZTEST_CHECK_EQ(zi_capture_poll(7, &found), ZI_CAPTURE_WAITING);
+        event(ZP_EVENT_GAMEPAD_BUTTON, 33, PAD_EAST, 1);
+        ZTEST_CHECK_EQ(zi_capture_poll(8, &found), ZI_CAPTURE_DONE);
+        ZTEST_CHECK(found.source == ZI_SOURCE_PAD_BUTTON && found.code == PAD_EAST && found.code2 == PAD_SOUTH);
+        event(ZP_EVENT_KEY_UP, KEY_A);
+        event(ZP_EVENT_GAMEPAD_BUTTON, 33, PAD_EAST, 0);
+        event(ZP_EVENT_GAMEPAD_BUTTON, 33, PAD_SOUTH, 0);
+        event(ZP_EVENT_GAMEPAD_REMOVED, 33);
+    }
+
+    /* ---- Stick behaviours: inversion, swap and the round dead zone ---- */
+    {
+        zi_init();
+        pad_added(34, "pad-test-stick");
+        ZiBinding left[4] = {bind(ZI_CONTROL_LEFT_STICK_LEFT, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_X),
+                             bind(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_X),
+                             bind(ZI_CONTROL_LEFT_STICK_UP, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_Y),
+                             bind(ZI_CONTROL_LEFT_STICK_DOWN, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_Y)};
+        /* Inverted up and down: pushing up reads as down. */
+        ZiTuning inverted = {0, 50, 100, ZI_INVERT_LEFT_Y, 0, 0, 0};
+        ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_GAMEPAD, left, 4, &inverted), Z_OK);
+        event(ZP_EVENT_GAMEPAD_AXIS, 34, AXIS_LEFT_Y, -32767);
+        ZiPadState s = latch(0);
+        ZTEST_CHECK(s.sticks[3] == 255 && s.sticks[2] == 128);
+        event(ZP_EVENT_GAMEPAD_AXIS, 34, AXIS_LEFT_X, 32767);
+        s = latch(0);
+        ZTEST_CHECK(s.sticks[2] == 255); /* x is not inverted */
+        /* Swapped: the left stick drives the right stick of the pad. */
+        ZiTuning swap = {0, 50, 100, 0, 1, 0, 0};
+        zi_profile_set(ZI_PROFILE_GAMEPAD, left, 4, &swap);
+        s = latch(0);
+        ZTEST_CHECK(s.sticks[0] == 255 && s.sticks[1] == 0 && s.sticks[2] == 128 && s.sticks[3] == 128);
+        /* A round dead zone of 40 percent: a diagonal push at 30 percent on both axes is 42 percent long and
+         * moves the stick; a square one reads each axis alone and rests. */
+        ZiTuning square = {40, 50, 100, 0, 0, 0, 0}, round = {40, 50, 100, 0, 0, ZI_ROUND_LEFT, 0};
+        event(ZP_EVENT_GAMEPAD_AXIS, 34, AXIS_LEFT_X, 9830);
+        event(ZP_EVENT_GAMEPAD_AXIS, 34, AXIS_LEFT_Y, 9830);
+        zi_profile_set(ZI_PROFILE_GAMEPAD, left, 4, &square);
+        s = latch(0);
+        ZTEST_CHECK(s.sticks[2] == 128 && s.sticks[3] == 128);
+        zi_profile_set(ZI_PROFILE_GAMEPAD, left, 4, &round);
+        s = latch(0);
+        ZTEST_CHECK(s.sticks[2] > 128 && s.sticks[3] > 128);
+        /* Along one axis the round zone is the same as the square one. */
+        event(ZP_EVENT_GAMEPAD_AXIS, 34, AXIS_LEFT_Y, 0);
+        event(ZP_EVENT_GAMEPAD_AXIS, 34, AXIS_LEFT_X, 32767);
+        ZiPadState round_full = latch(0);
+        zi_profile_set(ZI_PROFILE_GAMEPAD, left, 4, &square);
+        ZiPadState square_full = latch(0);
+        ZTEST_CHECK(round_full.sticks[2] == square_full.sticks[2] && round_full.sticks[2] == 255);
+        event(ZP_EVENT_GAMEPAD_REMOVED, 34);
+    }
+
+    /* ---- Gamepad families ---- */
+    {
+        ZTEST_CHECK_EQ(zi_model_family("pad-045e-028e"), ZI_FAMILY_XBOX);
+        ZTEST_CHECK_EQ(zi_model_family("pad-054c-0ce6"), ZI_FAMILY_SHAPES);
+        ZTEST_CHECK_EQ(zi_model_family("pad-057e-2009"), ZI_FAMILY_NINTENDO);
+        ZTEST_CHECK_EQ(zi_model_family("pad-1234-5678"), ZI_FAMILY_GENERIC);
+        ZTEST_CHECK_EQ(zi_model_family("pad-g0123456789abcdef"), ZI_FAMILY_GENERIC);
+        ZTEST_CHECK_EQ(zi_model_family(""), ZI_FAMILY_GENERIC);
+        zi_init();
+        pad_added(35, "pad-054c-0ce6");
+        ZiDeviceInfo info[2];
+        ZTEST_CHECK_EQ(zi_gamepad_list(info, 2), 1);
+        ZTEST_CHECK_EQ(info[0].family, ZI_FAMILY_SHAPES);
     }
 
     zi_shutdown();

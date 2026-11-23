@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(groups[2].remapping && !groups[0].remapping);
         ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
         ZTEST_CHECK_STR(groups[3].title.c_str(), "Speed");
-        /* The key and button of the fast forward are set on the remapping screen, not as text. */
+        /* The older key and button settings of the fast forward are not listed: the program control is. */
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.key")));
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.pad")));
         ZTEST_CHECK_EQ(groups[3].options.size(), 4u); /* the fast forward's three and the battle speed */
@@ -184,9 +184,9 @@ int main(int argc, char **argv) {
     /* An option registered later (a new gamepad model's) is followed from the next flush. */
     InputProfileOptions *model = input_profile_options(&input, "pad-1234-abcd");
     ZTEST_CHECK(!settings_autosave_flush(autosave));
-    zcfg_set_int(model->dead_zone, 12);
+    zcfg_set_int(model->tuning[INPUT_DEAD_ZONE], 12);
     ZTEST_CHECK(settings_autosave_flush(autosave));
-    ZTEST_CHECK(contains(read_file(settings_path), "input.profile.pad-1234-abcd.dead_zone = 12"));
+    ZTEST_CHECK(contains(read_file(settings_path), "input.profiles.default.model.pad-1234-abcd.dead_zone = 12"));
     ZTEST_CHECK_EQ(settings_autosave_writes(autosave), 2);
 
     /* ---- The run's command line settings never reach a file written during the run ---- */

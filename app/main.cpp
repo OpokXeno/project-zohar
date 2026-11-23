@@ -26,6 +26,13 @@ const std::vector<const ZGameModule *> &app_games() {
     return games;
 }
 
+std::vector<InputGame> app_input_games() {
+    std::vector<InputGame> games;
+    for (const ZGameModule *game : app_games())
+        games.push_back({game->id, game->label});
+    return games;
+}
+
 const ZGameModule *app_find_game(const std::string &id) {
     for (const ZGameModule *game : app_games()) {
         if (id == game->id)
@@ -55,7 +62,7 @@ void register_all_strings() {
     UiOptions ui;
     ui_register_options(r, &ui);
     InputOptions input;
-    input_register_options(r, nullptr, &input);
+    input_register_options(r, nullptr, &input, app_input_games());
     input_profile_options(&input, "pad-0000-0000"); /* a model's options, whose words every model shares */
     SpeedOptions speed;
     speed_register_options(r, &speed);
