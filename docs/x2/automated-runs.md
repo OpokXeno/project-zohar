@@ -26,7 +26,7 @@ The start runs what the title's New Game leaves, without the configuration scree
 
 ### Starting a battle
 
-`battle=SET` asks for the enemy group SET (a number from 0 to 32767, the one that the original's MONSTER SET debug row takes). The first time the field gives the player control, the module starts the battle as the game's encounter without a map enemy starts: it sets the game work's encounter fields and the field loop enters the battle ([battle](battle.md#what-the-module-adds)). A place that came without a battle script is refused with a warning, because the battle links the script image of the place and the original waits for ever without one. `quit=1` ends the program when the field loop has left the battle.
+`battle=SET` asks for the enemy group SET (a number from 0 to 32767, the one that the original's MONSTER SET debug row takes). The first time the field gives the player control, the module starts the battle as the game's encounter without a map enemy starts: it sets the game work's encounter fields and the field loop enters the battle ([battle](battle.md#what-the-module-adds)). A place that came without a battle script is refused with a warning, because the battle links the script image of the place and the original waits for ever without one. A battle whose enemy group does not belong to the place ends the run with an error message in the log, since the place's battle script gives no position table for it. `quit=1` ends the program when the field loop has left the battle.
 
 ### Test programs
 
