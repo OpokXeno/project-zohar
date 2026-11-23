@@ -271,7 +271,8 @@ void write_picture(const std::string &path, const Picture &picture, int log) {
  *   normal      x, y and z of the normal from -1 to 1 as 0 to 254 in red, green and blue, black
  *               where no surface wrote one
  *   base color  as written
- *   id          a color of its own for each identity, made from its bits, black for none */
+ *   id          a color of its own for each identity, made from its bits, black for none
+ *   reflect     as written: the share of the reflection in red */
 Picture read_output_picture(ZrContext *render, int kind) {
     Picture p;
     if (zr_target_read_output(render, kind, &p.width, &p.height, nullptr) != Z_OK)
@@ -281,7 +282,7 @@ Picture read_output_picture(ZrContext *render, int kind) {
     if (zr_target_read_output(render, kind, nullptr, nullptr, raw.data()) != Z_OK)
         return p;
     p.rgba.assign(pixels * 4, 255);
-    if (kind == ZR_GPU_OUTPUT_BASE_COLOR) {
+    if (kind == ZR_GPU_OUTPUT_BASE_COLOR || kind == ZR_GPU_OUTPUT_REFLECT) {
         for (size_t i = 0; i < pixels * 4; i++)
             p.rgba[i] = (i % 4 == 3) ? 255 : raw[i];
         return p;
@@ -356,7 +357,7 @@ void take_captures(Session *s, uint64_t frames) {
         if (!picture.rgba.empty()) {
             write_picture(capture_name(s->capture_path, due), picture, s->log);
             if (s->capture_outputs) {
-                static const char *const kNames[ZR_GPU_OUTPUT_KINDS] = {"motion", "normal", "base", "id"};
+                static const char *const kNames[ZR_GPU_OUTPUT_KINDS] = {"motion", "normal", "base", "id", "reflect"};
                 for (int kind = 0; kind < ZR_GPU_OUTPUT_KINDS; kind++) {
                     const Picture output = read_output_picture(s->render, kind);
                     if (!output.rgba.empty())

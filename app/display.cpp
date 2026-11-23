@@ -154,6 +154,10 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
     now.description_key = "settings.video.antialiasing_level";
     o->antialiasing_level = zcfg_register_enum(r, "video.antialiasing_level", ZR_ANTIALIASING_4X, kAntialiasingLevels,
                                                ZR_ANTIALIASING_LEVELS, &now);
+    now.description_key = "settings.video.reflections";
+    o->reflections = zcfg_register_bool(r, "video.reflections", false, &now);
+    now.description_key = "settings.video.reflection_strength";
+    o->reflection_strength = zcfg_register_float(r, "video.reflection_strength", 1.0f, 0.0f, 2.0f, &now);
     now.description_key = "settings.video.resolution";
     o->resolution = zcfg_register_enum(r, "video.resolution", DISPLAY_RESOLUTION_ORIGINAL, kResolutions,
                                        DISPLAY_RESOLUTION_COUNT, &now);
@@ -467,6 +471,8 @@ void apply_picture(void *user) {
     p.glow_bloom = o.glow_bloom ? zcfg_get_float(o.glow_bloom) : 1.0f;
     p.antialiasing = o.antialiasing ? zcfg_get_int(o.antialiasing) : ZR_ANTIALIASING_OFF;
     p.antialiasing_level = o.antialiasing_level ? zcfg_get_int(o.antialiasing_level) : ZR_ANTIALIASING_4X;
+    p.reflections = o.reflections && zcfg_get_bool(o.reflections) ? 1 : 0;
+    p.reflection_strength = o.reflection_strength ? zcfg_get_float(o.reflection_strength) : 1.0f;
     /* The pictures per second: the numbered frame rates, or the display's at most. */
     const int rate = o.frame_rate ? zcfg_get_int(o.frame_rate) : DISPLAY_FRAME_RATE_ORIGINAL;
     p.picture_rate = rate >= 0 && rate < static_cast<int>(sizeof(kFrameRateValues) / sizeof(kFrameRateValues[0]))
@@ -476,6 +482,8 @@ void apply_picture(void *user) {
     zlog_write(d->log, ZLOG_INFO, "picture: dither %s, occlusion %s, glow %s, anti-aliasing %s %s",
                p.dither ? "on" : "off", p.occlusion ? "on" : "off", p.glow ? "on" : "off",
                kAntialiasing[p.antialiasing], kAntialiasingLevels[p.antialiasing_level]);
+    if (p.reflections)
+        zlog_write(d->log, ZLOG_INFO, "picture: reflections on, strength %.2f", p.reflection_strength);
 }
 
 void apply_resolution(void *user) {
@@ -566,6 +574,9 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
         for (ZcfgOption *option :
              {o.dither, o.occlusion, o.occlusion_places, o.occlusion_characters, o.occlusion_radius, o.glow,
               o.glow_light, o.glow_bloom, o.frame_rate, o.antialiasing, o.antialiasing_level})
+            if (option)
+                zcfg_on_change(option, apply_picture, d);
+        for (ZcfgOption *option : {o.reflections, o.reflection_strength})
             if (option)
                 zcfg_on_change(option, apply_picture, d);
         apply_picture(d);

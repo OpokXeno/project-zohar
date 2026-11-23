@@ -125,6 +125,15 @@ target_include_directories(test_zr_picture PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 add_test(NAME test_zr_picture COMMAND test_zr_picture)
 set_tests_properties(test_zr_picture PROPERTIES LABELS gpu)
 
+# The screen-space reflections (zr_reflect.h): their geometry, and on a graphics device the rays and the
+# last pass over a scene made in the test.
+add_executable(test_zr_reflect test_zr_reflect.cpp)
+target_link_libraries(test_zr_reflect PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_reflect PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                   ${PROJECT_SOURCE_DIR}/base/render/services)
+add_test(NAME test_zr_reflect COMMAND test_zr_reflect)
+set_tests_properties(test_zr_reflect PROPERTIES LABELS gpu)
+
 # The anti-aliasing (zr_picture.h): its levels, supersampling's size, and on a graphics device the area
 # filter, SMAA and TAA's history.
 add_executable(test_zr_antialias test_zr_antialias.cpp)

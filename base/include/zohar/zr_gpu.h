@@ -54,7 +54,13 @@ enum {
      * scale of the picture, alpha 1 where a surface wrote it and 0 where none did. */
     ZR_GPU_OUTPUT_BASE_COLOR = 2,
     ZR_GPU_OUTPUT_ID = 3, /* RG32UI: a 64-bit identity of the surface's object, low word first, 0 for none */
-    ZR_GPU_OUTPUT_KINDS = 4
+    /* RGBA8: how much the surface mirrors the scene, in red: the share of its reflection strip that
+     * the original added over it (ZrGpuDrawParams.reflect / 255), 0 for a surface without one; in
+     * green its class: 1 lit by the scene's lights, 0.5 its light painted (as the base color's alpha
+     * tells them); 0 in both where no surface wrote it. Drawn only for the screen-space reflections
+     * (zr_reflect.h). */
+    ZR_GPU_OUTPUT_REFLECT = 4,
+    ZR_GPU_OUTPUT_KINDS = 5
 };
 /* The ZR_GPU_FORMAT_ of an output kind. */
 int zr_gpu_output_format(int kind);
@@ -290,6 +296,9 @@ typedef struct ZrGpuDrawParams {
     } second;
     /* The level of detail of the texture where it has smaller levels. Zero: level 0. */
     ZrGpuTextureLevels levels;
+    /* For a draw that writes ZR_GPU_OUTPUT_REFLECT from its vertices: the share of the surface's
+     * reflection strip, 255 for all of it, which the output holds. 0 for a surface without one. */
+    uint8_t reflect;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -639,6 +648,7 @@ enum {
     ZR_GPU_TIMED_OCCLUSION, /* the image passes of the ambient occlusion (zr_picture.h) */
     ZR_GPU_TIMED_GLOW,      /* the image passes of the light of the glowing parts and their bloom */
     ZR_GPU_TIMED_ANTIALIAS, /* the image passes of the anti-aliasing (SMAA, TAA) */
+    ZR_GPU_TIMED_REFLECT,   /* the image passes of the screen-space reflections (zr_reflect.h) */
     ZR_GPU_TIMED_KINDS
 };
 

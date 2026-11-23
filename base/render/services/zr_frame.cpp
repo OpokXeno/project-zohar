@@ -3,6 +3,7 @@
 
 #include "zr_effects_internal.h"
 #include "zr_picture.h"
+#include "zr_reflect.h"
 #include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -224,6 +225,8 @@ struct ZrFrame {
     bool emit_scene = false;
     bool emit_surface = false;    /* the draws emitted now carry their vertices' ZrGpuSurface */
     bool surface_outputs = false; /* zr_frame_scene_surface_outputs */
+    uint8_t scene_reflect = 0;    /* zr_frame_scene_reflect */
+    bool reflections = false;     /* zr_frame_reflections */
     /* The lighting records of the frame's draws lit per pixel (zr_frame_scene_lighting), each once,
      * and the record of the scene draws emitted now: 1 + its index, 0 for none. */
     std::vector<ZrGpuLighting> lighting;
@@ -307,6 +310,8 @@ struct ZrContext {
     ZrPictureOptions picture = {};
     int picture_outputs = 0;
     zr_picture::State *picture_state = nullptr;
+    /* The state of the screen-space reflections' passes (render side), made on first use. */
+    zr_reflect::State *reflect_state = nullptr;
     /* The dither of presentation (video.dither), for the render side. */
     std::atomic<bool> present_dither{false};
     /* The offset of the scene's vertices of the frames begun from now on (zr_context_set_jitter). */
@@ -836,6 +841,9 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
             variant.desc.lighting = 1;
             variant.params.lighting = f->scene_lighting;
         }
+        /* The share of the surface's reflection strip, for the reflect output while it is drawn. */
+        if (f->emit_scene && f->surface_outputs && (f->outputs_wanted & (1 << ZR_GPU_OUTPUT_REFLECT)))
+            variant.params.reflect = f->scene_reflect;
         if (second) {
             const ZrGpuDrawParams &s = f->second_variant.params;
             variant.desc.second = 1;
@@ -1432,6 +1440,17 @@ void ZrContext::execute(ZrFrame *frame) {
         zr_picture::release_antialias(gpu, picture_state);
     if ((occlusion_after != SIZE_MAX || antialias_after != SIZE_MAX || picture_options.glow) && !picture_state)
         picture_state = zr_picture::create();
+    /* The screen-space reflections at the same point, after the occlusion and before the
+     * anti-aliasing, when the outputs they read are drawn and the frame has a main view. */
+    const int reflect_kinds = 1 << ZR_GPU_OUTPUT_REFLECT;
+    const size_t reflect_after =
+        frame->reflections && frame->picture_view_valid && (output_set & reflect_kinds) == reflect_kinds
+            ? occlusion_point(frame->commands)
+            : SIZE_MAX;
+    if (reflect_state && !frame->reflections)
+        zr_reflect::release(gpu, reflect_state);
+    if (reflect_after != SIZE_MAX && !reflect_state)
+        reflect_state = zr_reflect::create();
     /* Image work recorded before this frame was submitted. */
     std::vector<ZrImage *> to_destroy;
     for (ImageOp &op : frame->image_ops) {
@@ -1494,7 +1513,9 @@ void ZrContext::execute(ZrFrame *frame) {
     bool pass_outputs = false, outputs_clear = false;
     if (output_set > 0)
         plan_output_passes(frame->commands, output_passes,
-                           occlusion_after != SIZE_MAX ? occlusion_after : antialias_after);
+                           occlusion_after != SIZE_MAX   ? occlusion_after
+                           : antialias_after != SIZE_MAX ? antialias_after
+                                                         : reflect_after);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = false;
         if (pass_color != target || output_set <= 0) {
@@ -1681,7 +1702,7 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.page = cmd.page;
                 r.anchor = cmd.anchor;
             }
-            if (command == occlusion_after || command == antialias_after) {
+            if (command == occlusion_after || command == antialias_after || command == reflect_after) {
                 /* The occlusion and the anti-aliasing over the surfaces drawn so far, before the draws
                  * that do not write depth after them: glow, effects, the interface. */
                 if (command == occlusion_after) {
@@ -1699,6 +1720,19 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.dither = picture_options.dither != 0;
                     in.picture_rate = picture_options.picture_rate;
                     zr_picture::occlusion(gpu, picture_state, in);
+                }
+                if (command == reflect_after) {
+                    zr_reflect::Inputs in;
+                    in.target = target;
+                    in.depth = depth;
+                    in.reflect = outputs[ZR_GPU_OUTPUT_REFLECT];
+                    in.view = frame->picture_view;
+                    in.width = target_width;
+                    in.height = target_height;
+                    in.space_width = space_width;
+                    in.strength = picture_options.reflection_strength;
+                    in.dither = picture_options.dither != 0;
+                    zr_reflect::reflect(gpu, reflect_state, in);
                 }
                 if (command == antialias_after) {
                     zr_picture::AntialiasInputs in;
@@ -2040,6 +2074,8 @@ void zr_context_destroy(ZrContext *c) {
     }
     zr_picture::destroy(c->gpu, c->picture_state);
     c->picture_state = nullptr;
+    zr_reflect::destroy(c->gpu, c->reflect_state);
+    c->reflect_state = nullptr;
     for (ZrGpuTexture *t : c->targets)
         zr_gpu_texture_destroy(c->gpu, t);
     for (ZrGpuTexture *t : c->captures)
@@ -2209,6 +2245,10 @@ void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes) {
     f->surface_outputs = writes;
 }
 
+void zr_frame_scene_reflect(ZrFrame *f, int share) {
+    f->scene_reflect = static_cast<uint8_t>(std::clamp(share, 0, 255));
+}
+
 void zr_frame_set_tag(ZrFrame *f, uint32_t tag) {
     if (f)
         f->tag = tag;
@@ -2242,7 +2282,7 @@ void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
         f->views.push_back(*view);
     /* The main view of the occlusion and of TAA: the view with a camera whose visible window is
      * largest. */
-    if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA) &&
+    if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA || f->reflections) &&
         (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
         const float area =
             std::fabs(view->screen_scale[0] * view->screen_scale[1]) / (view->camera.guard * view->camera.guard);
@@ -3612,6 +3652,15 @@ void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out) {
         return;
     std::lock_guard<std::mutex> lock(c->picture_mutex);
     *out = c->picture;
+}
+
+bool zr_frame_reflections(ZrFrame *f) {
+    if (!f || !f->picture.reflections)
+        return false;
+    /* The frame's surfaces write the share of their reflection strip, which the passes read. */
+    f->reflections = true;
+    f->outputs_wanted |= 1 << ZR_GPU_OUTPUT_REFLECT;
+    return true;
 }
 
 bool zr_frame_glow(ZrFrame *f, int slot) {

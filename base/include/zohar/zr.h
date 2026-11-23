@@ -461,6 +461,11 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *   antialiasing      the smoothing of edges (ZR_ANTIALIASING_), off by default
  *   antialiasing_level its level (ZR_ANTIALIASING_2X to 8X), what it means for each kind in
  *                     zr_antialiasing_level
+ *   reflections       screen-space reflections of the scene on the surfaces that the game draws
+ *                     with a reflection strip, laid over the picture and its strip at the point of
+ *                     the occlusion (zr_reflect.h of the render services), in the frames whose game
+ *                     asks for them (zr_frame_reflections)
+ *   reflection_strength their strength (0 to 2, 1 the share the original gave each strip)
  * The occlusion asks for the motion and base color outputs and the glow for the base color output
  * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
 typedef struct ZrPictureOptions {
@@ -472,6 +477,8 @@ typedef struct ZrPictureOptions {
     int picture_rate;
     int antialiasing;
     int antialiasing_level;
+    int reflections;
+    float reflection_strength;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).
@@ -512,6 +519,13 @@ void zr_context_picture_options(ZrContext *c, ZrPictureOptions *out);
  * game then leaves out its own spreading of the page (the original's pyramid of blurs). False with
  * the option off: the game draws its own. */
 bool zr_frame_glow(ZrFrame *f, int slot);
+/* The reflections of a frame: the game says, right after zr_frame_begin, that its scene's reflection
+ * strips are worth following on the screen. With options.reflections, the frame's surfaces then
+ * write the reflect output (ZR_GPU_OUTPUT_REFLECT) and the reflections are drawn at the point of the
+ * occlusion: true. False with the option off, and nothing of them runs. A game that never calls it
+ * (Episode I, whose strips are too faint to show a reflection) asks for no output and pays nothing,
+ * whatever the option says. */
+bool zr_frame_reflections(ZrFrame *f);
 
 /* The auxiliary target: between begin and end the frame's clears and draws (2D and scene) go
  * to an off-screen target of the given size, in that target's own pixel coordinates (at a raised

@@ -7,7 +7,7 @@ struct Draw {
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
     flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX; bit 4: whole levels rounded down)
     space: vec4f,         // target pixels per unit of the drawing space in x and y (1 when they are the same), point sampling bias in texels in x and y for such a target
-    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none)
+    light: vec4u,         // the draw's lighting record in x (lighting.wgsl), read only by the programs that light each pixel; the blend's part in y (blend_part); the second layer's lighting record + 1 in z (0 for none); the share of the surface's reflection strip in w (reflect_of)
     second_modes: vec4u,  // the second layer's texture function, texture alpha flag, alpha test and alpha reference
     second_flags: vec4u,  // the second layer: textured in x, fog in y, premultiply in z (1 by alpha, 2 by FIX; bit 4: whole levels rounded down), 1 in w when its alpha replaces the first layer's
     second_fix: vec4f,    // the second layer's FIX / 128 in x, and the bias of its point sampling as target_size.w and space.zw give the first's
@@ -312,6 +312,14 @@ fn base_color_from(cf: vec3f, texel: vec4f) -> vec4f {
         }
     }
     return vec4f(rgb / 255.0, 1.0);
+}
+
+// The reflect output of a surface (ZR_GPU_OUTPUT_REFLECT): the share of its reflection strip, 255 for
+// all of it (ZrGpuDrawParams.reflect), in red, and in green its class as the base color output's
+// alpha tells it: 1 for a surface lit by the scene's lights (characters, objects), 0.5 for one whose
+// light is painted (the places).
+fn reflect_of(in: VertexOutputs) -> vec4f {
+    return vec4f(f32(draw.light.w & 255u) / 255.0, select(0.5, 1.0, in.base.a > 0.5), 0.0, 0.0);
 }
 
 fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {

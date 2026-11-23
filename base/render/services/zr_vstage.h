@@ -427,6 +427,10 @@ bool zr_frame_blend_above_one(const ZrFrame *f, const ZrState *state, int alpha_
  * depth pass. The others write the motion alone and leave those as the surface under them has
  * them. */
 void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes);
+/* The share of the reflection strip of the surfaces the scene draws from now on draw, 255 for all of
+ * it and 0 for a surface without one, which those that describe a surface write to the reflect
+ * output while a reader asks for it (ZR_GPU_OUTPUT_REFLECT, zr_reflect.h). */
+void zr_frame_scene_reflect(ZrFrame *f, int share);
 /* The lighting record of the scene draws from now on, which then light each pixel with it
  * (ZrGpuLighting, ZrGpuPipelineDesc.lighting), or null for the light their vertices carry. The
  * record is copied, and equal records are kept once per frame. Returns the record's number in the

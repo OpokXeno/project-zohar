@@ -2858,6 +2858,27 @@ ZrState second_strip_state(bool reflect, const ZrState &state, const ZrState &re
     return second;
 }
 
+/* The share of a reflection strip, 255 for all of it, that the reflect output gives its surface
+ * (ZR_GPU_OUTPUT_REFLECT): the factor its blend adds the strip's color by, FIX for the fixed forms
+ * and the alpha of the strip's color otherwise (alpha, 128 for 1.0), 0 for a strip that adds
+ * nothing. The strip's texture is a stylised map of an environment, so its texels say nothing of how
+ * much the surface mirrors; the factor is what the original chose for it. */
+int reflection_share(const ZrState &second, uint32_t color) {
+    if (!(second.color_mask & ZR_WRITE_RGB) ||
+        (second.alpha_test == ZR_ATEST_NEVER && second.alpha_fail == ZR_AFAIL_KEEP))
+        return 0;
+    int factor = 0;
+    switch (second.blend) {
+    case ZR_BLEND_FIXED:
+    case ZR_BLEND_FIXED_ADD: factor = second.fixed_alpha; break;
+    case ZR_BLEND_NORMAL:
+    case ZR_BLEND_ADD: factor = color ? static_cast<int>(color >> 24) : 128; break;
+    case ZR_BLEND_NONE: factor = 128; break;
+    default: return 0;
+    }
+    return std::clamp(factor * 255 / 128, 0, 255);
+}
+
 void fill_record(ZrSceneItemRecord &record, const ZrDrawItem &item) {
     record = ZrSceneItemRecord{};
     record.key = item.key;
@@ -3088,6 +3109,9 @@ struct PreparedRun {
     ZrState state = {}, reflection_state = {};
     ZrState second_state = {}; /* the state of its second strip (second_strip_state) */
     bool reflect = false, six_second = false, second_lit = false;
+    /* The share of its reflection strip that its surface writes to the reflect output
+     * (reflection_share, zr_frame_scene_reflect), 0 for a run without one. */
+    uint8_t reflect_share = 0;
     /* The level of detail of its texture where the image has smaller levels (texture_levels). */
     ZrGpuTextureLevels levels = {};
     /* Its image in the item's set, the filter of its material (MMAG) and the alpha reference its
@@ -3683,6 +3707,9 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
         pr.reflection_state = reflection_state;
         if (variant == ZR_VARIANT_SPECULAR_TWO_STRIPS || reflect || six_second)
             pr.second_state = second_strip_state(reflect || six_second, state, reflection_state, extra);
+        if (reflect || (six_second && in.six_program == ZR_MATERIAL_PROGRAM_ENVIRONMENT))
+            pr.reflect_share =
+                static_cast<uint8_t>(reflection_share(pr.second_state, reflect ? in.reflection_color : 0));
         if (ranges) {
             /* The range of the alpha bytes of each strip. The card's own floats get a margin of one
              * step for the rounding of a product. The alpha fade is the item's, the arrays the
@@ -4271,6 +4298,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     int left_out[2] = {0, 0};
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
+                    zr_frame_scene_reflect(f, pr.reflect_share);
                     const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
                     zr_frame_scene_texture_levels(f, &levels);
                     if (pixel_lit) {
@@ -4294,6 +4322,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     zr_frame_scene_texture_levels(f, nullptr);
                     zr_frame_scene_second(f, nullptr, 0);
                     zr_frame_scene_surface_outputs(f, false);
+                    zr_frame_scene_reflect(f, 0);
                     zr_frame_scene_lighting_number(f, pixel_lit && second_lit ? lit_highlight : 0);
                     stats.draws++;
                     if (layered) {
@@ -4430,6 +4459,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         zr_frame_scene_state(f, &state);
         zr_frame_scene_surface_outputs(f, surface_outputs);
+        zr_frame_scene_reflect(f, pr.reflect_share);
         const ZrGpuTextureLevels levels = levels_for_run(scene, item, item.texture_set, pr);
         zr_frame_scene_texture_levels(f, &levels);
         if (run_lit) {
@@ -4469,6 +4499,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         zr_frame_scene_texture_levels(f, nullptr);
         zr_frame_scene_second(f, nullptr, 0);
         zr_frame_scene_surface_outputs(f, false);
+        zr_frame_scene_reflect(f, 0);
         zr_frame_scene_lighting_number(f, 0);
         in.pixel_light = pixel_lit;
         stats.draws++;

@@ -1,0 +1,241 @@
+/* The screen-space reflections of the picture (zr_reflect.h). Three image passes of the device layer
+ * (zr_gpu.h) with their programs from reflect.wgsl: the rays at half size, their filter, and the
+ * reflections laid over the picture at the target's size. */
+#include "zr_reflect.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zr_views.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <initializer_list>
+#include <vector>
+
+extern const char zr_gpu_shader_reflect[];
+
+namespace zr_reflect {
+
+namespace {
+
+int log_channel() {
+    static int channel = zlog_channel("render.picture");
+    return channel;
+}
+
+ZrGpuImageProgram *make_program(ZrGpuDevice *gpu, const char *name, int format, std::initializer_list<int> inputs) {
+    const std::string source = program_source(name);
+    const std::vector<int> kinds(inputs);
+    ZrGpuImageProgram *p = source.empty()
+                               ? nullptr
+                               : zr_gpu_image_program_create(gpu, source.c_str(), name, format, ZR_GPU_IMAGE_REPLACE,
+                                                             kinds.data(), static_cast<int>(kinds.size()),
+                                                             ZR_GPU_TIMED_REFLECT);
+    if (!p)
+        zlog_write(log_channel(), ZLOG_WARN, "the pass %s of the reflections cannot be made", name);
+    return p;
+}
+
+/* A texture of the passes, made again when its size changes. */
+ZrGpuTexture *sized(ZrGpuDevice *gpu, ZrGpuTexture *&t, int width, int height, int format, int usage) {
+    width = std::max(width, 1);
+    height = std::max(height, 1);
+    if (t) {
+        int w = 0, h = 0;
+        zr_gpu_texture_size(t, &w, &h);
+        if (w == width && h == height)
+            return t;
+        zr_gpu_texture_destroy(gpu, t);
+    }
+    t = zr_gpu_texture_try_create(gpu, width, height, format, usage);
+    return t;
+}
+
+void free_texture(ZrGpuDevice *gpu, ZrGpuTexture *&t) {
+    zr_gpu_texture_destroy(gpu, t);
+    t = nullptr;
+}
+
+} // namespace
+
+struct State {
+    /* The programs (made once, kept while the context lives), the half-size reflections and the copy
+     * of the picture that both passes read. */
+    bool tried = false;
+    ZrGpuImageProgram *trace = nullptr, *filter = nullptr, *apply = nullptr;
+    ZrGpuTexture *traced = nullptr, *filtered = nullptr, *before = nullptr;
+};
+
+std::string program_source(const char *name) {
+    const std::string all = zr_gpu_shader_reflect;
+    const std::string marker = "// ---- program ";
+    const size_t first = all.find(marker);
+    const size_t at = all.find(marker + name + "\n");
+    if (first == std::string::npos || at == std::string::npos)
+        return std::string();
+    size_t end = all.find(marker, at + marker.size());
+    if (end == std::string::npos)
+        end = all.size();
+    return all.substr(0, first) + all.substr(at, end - at);
+}
+
+State *create() {
+    return new State();
+}
+
+void release(ZrGpuDevice *gpu, State *s) {
+    if (!s)
+        return;
+    free_texture(gpu, s->traced);
+    free_texture(gpu, s->filtered);
+    free_texture(gpu, s->before);
+}
+
+void destroy(ZrGpuDevice *gpu, State *s) {
+    if (!s)
+        return;
+    release(gpu, s);
+    zr_gpu_image_program_destroy(gpu, s->trace);
+    zr_gpu_image_program_destroy(gpu, s->filter);
+    zr_gpu_image_program_destroy(gpu, s->apply);
+    delete s;
+}
+
+bool view_projection(const ZrViewParams &view, int width, int height, int space_width, Projection *out) {
+    const ZrViewCamera &camera = view.camera;
+    if (!(camera.flags & ZR_VIEW_CAMERA_VALID) || !(camera.guard > 0.0f) || !(camera.tan_half_fov > 0.0f) ||
+        space_width <= 0)
+        return false;
+    const float to_x = static_cast<float>(width) / static_cast<float>(space_width);
+    const float to_y = static_cast<float>(height) / static_cast<float>(ZR_GAME_HEIGHT);
+    out->half[0] = std::fabs(view.screen_scale[0]) / camera.guard * to_x;
+    out->half[1] = std::fabs(view.screen_scale[1]) / camera.guard * to_y;
+    out->centre[0] = (view.screen_offset[0] - view.draw_origin[0]) * to_x;
+    out->centre[1] = (view.screen_offset[1] - view.draw_origin[1]) * to_y;
+    if (!(out->half[0] > 0.0f && out->half[1] > 0.0f))
+        return false;
+    out->pixel[0] = camera.tan_half_fov * camera.aspect / out->half[0];
+    out->pixel[1] = camera.tan_half_fov / out->half[1];
+    return true;
+}
+
+void mirror_ray(const float point[3], const float normal[3], float out[3]) {
+    const float lp = std::sqrt(point[0] * point[0] + point[1] * point[1] + point[2] * point[2]);
+    const float ln = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+    if (!(lp > 0.0f) || !(ln > 0.0f)) {
+        out[0] = out[1] = out[2] = 0.0f;
+        return;
+    }
+    float v[3], n[3];
+    for (int k = 0; k < 3; k++) {
+        v[k] = point[k] / lp;
+        n[k] = normal[k] / ln;
+    }
+    float d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
+    if (d > 0.0f) {
+        for (float &x : n)
+            x = -x;
+        d = -d;
+    }
+    for (int k = 0; k < 3; k++)
+        out[k] = v[k] - 2.0f * d * n[k];
+}
+
+bool reflect(ZrGpuDevice *gpu, State *s, const Inputs &in) {
+    if (!gpu || !s || !in.target || !in.depth || !in.reflect)
+        return false;
+    const ZrViewParams &view = in.view;
+    ZrViewDepthMapping mapping;
+    if (!zr_views_depth_mapping(view.clip_matrix, view.screen_scale[2], view.screen_offset[2], &mapping) ||
+        !mapping.linear)
+        return false;
+    Projection projection;
+    if (!view_projection(view, in.width, in.height, in.space_width, &projection))
+        return false;
+    if (!s->tried) {
+        s->tried = true;
+        s->trace = make_program(gpu, "reflect_trace", ZR_GPU_FORMAT_RGBA16F,
+                                {ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_FLOAT});
+        s->filter = make_program(gpu, "reflect_filter", ZR_GPU_FORMAT_RGBA16F,
+                                 {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED});
+        s->apply = make_program(gpu, "reflect_apply", ZR_GPU_FORMAT_RGBA8,
+                                {ZR_GPU_IMAGE_UNFILTERED, ZR_GPU_IMAGE_DEPTH, ZR_GPU_IMAGE_UNFILTERED,
+                                 ZR_GPU_IMAGE_UNFILTERED});
+    }
+    if (!s->trace || !s->filter || !s->apply)
+        return false;
+    const int hw = (in.width + 1) / 2, hh = (in.height + 1) / 2;
+    ZrGpuTexture *traced = sized(gpu, s->traced, hw, hh, ZR_GPU_FORMAT_RGBA16F,
+                                 ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    ZrGpuTexture *before =
+        sized(gpu, s->before, in.width, in.height, ZR_GPU_FORMAT_RGBA8,
+              ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE);
+    ZrGpuTexture *filtered = sized(gpu, s->filtered, hw, hh, ZR_GPU_FORMAT_RGBA16F,
+                                   ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED);
+    if (!traced || !filtered || !before)
+        return false;
+    /* The region of the view in pixels of the target: its visible window within the target and its
+     * scissor. */
+    const float to_x = static_cast<float>(in.width) / static_cast<float>(in.space_width);
+    const float to_y = static_cast<float>(in.height) / static_cast<float>(ZR_GAME_HEIGHT);
+    float region[4] = {projection.centre[0] - projection.half[0], projection.centre[1] - projection.half[1],
+                       projection.centre[0] + projection.half[0], projection.centre[1] + projection.half[1]};
+    if (view.scissor[2] > 0 && view.scissor[3] > 0) {
+        region[0] = std::max(region[0], view.scissor[0] * to_x);
+        region[1] = std::max(region[1], view.scissor[1] * to_y);
+        region[2] = std::min(region[2], (view.scissor[0] + view.scissor[2]) * to_x);
+        region[3] = std::min(region[3], (view.scissor[1] + view.scissor[3]) * to_y);
+    }
+    region[0] = std::max(region[0], 0.0f);
+    region[1] = std::max(region[1], 0.0f);
+    region[2] = std::min(region[2], static_cast<float>(in.width));
+    region[3] = std::min(region[3], static_cast<float>(in.height));
+    if (!(region[2] > region[0] && region[3] > region[1]))
+        return false;
+    /* A debug view of the last pass (ZOHAR_REFLECT_VIEW): 1 the share of each surface over the
+     * dimmed picture, 2 the confidence, 3 the reflection alone. */
+    static const char *view_env = std::getenv("ZOHAR_REFLECT_VIEW");
+    const float debug_view = view_env ? static_cast<float>(std::atoi(view_env)) : 0.0f;
+    zr_gpu_copy(gpu, in.target, before);
+
+    float t[32] = {};
+    t[0] = mapping.k;
+    t[1] = mapping.c;
+    t[2] = static_cast<float>(in.width);
+    t[3] = static_cast<float>(in.height);
+    t[4] = projection.centre[0];
+    t[5] = projection.centre[1];
+    t[6] = projection.pixel[0];
+    t[7] = projection.pixel[1];
+    for (int k = 0; k < 4; k++)
+        t[8 + k] = region[k];
+    t[24] = kReach;
+    t[25] = 0.15f;  /* the thickness of a surface at distance 0 */
+    t[26] = 0.02f;  /* and its growth per unit of distance */
+    t[27] = static_cast<float>(kSteps);
+    t[28] = 0.012f; /* the spread of the colour per unit of the ray's length */
+    t[29] = 0.08f;  /* the share of the view's size over which the edges fade */
+    const int half_rect[4] = {static_cast<int>(std::floor(region[0] * 0.5f)),
+                              static_cast<int>(std::floor(region[1] * 0.5f)),
+                              static_cast<int>(std::ceil((region[2] - region[0]) * 0.5f)) + 1,
+                              static_cast<int>(std::ceil((region[3] - region[1]) * 0.5f)) + 1};
+    ZrGpuTexture *trace_inputs[3] = {in.depth, in.reflect, before};
+    zr_gpu_image_pass_rect(gpu, s->trace, traced, trace_inputs, t, sizeof(t), half_rect);
+    float f[8] = {mapping.k, mapping.c};
+    ZrGpuTexture *filter_inputs[3] = {traced, in.depth, in.reflect};
+    zr_gpu_image_pass_rect(gpu, s->filter, filtered, filter_inputs, f, sizeof(f), half_rect);
+
+    float a[32] = {};
+    a[0] = mapping.k;
+    a[1] = mapping.c;
+    a[2] = std::clamp(in.strength, 0.0f, 2.0f);
+    a[4] = debug_view;
+    a[5] = in.dither ? 1.0f : 0.0f;
+    const int rect[4] = {static_cast<int>(std::floor(region[0])), static_cast<int>(std::floor(region[1])),
+                         static_cast<int>(std::ceil(region[2] - region[0])) + 1,
+                         static_cast<int>(std::ceil(region[3] - region[1])) + 1};
+    ZrGpuTexture *apply_inputs[4] = {filtered, in.depth, in.reflect, before};
+    return zr_gpu_image_pass_rect(gpu, s->apply, in.target, apply_inputs, a, sizeof(a), rect);
+}
+
+} // namespace zr_reflect

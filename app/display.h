@@ -69,6 +69,8 @@ struct DisplayOptions {
     ZcfgOption *glow_bloom = nullptr;         /* float 0 to 2 */
     ZcfgOption *antialiasing = nullptr;       /* ZR_ANTIALIASING_ */
     ZcfgOption *antialiasing_level = nullptr; /* ZR_ANTIALIASING_2X to 8X */
+    ZcfgOption *reflections = nullptr;         /* bool */
+    ZcfgOption *reflection_strength = nullptr; /* float 0 to 2 */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

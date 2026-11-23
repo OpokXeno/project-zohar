@@ -1000,12 +1000,13 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
     if (made)
         return made;
     static const char *const kField[ZR_GPU_OUTPUT_KINDS] = {"motion: vec2f", "normal: vec4f", "base_color: vec4f",
-                                                            "id: vec2u"};
+                                                            "id: vec2u", "reflect: vec4f"};
     static const char *const kZero[ZR_GPU_OUTPUT_KINDS] = {"o.motion = vec2f(0.0);", "o.normal = vec4f(0.0);",
-                                                           "o.base_color = vec4f(0.0);", "o.id = vec2u(0u);"};
+                                                           "o.base_color = vec4f(0.0);", "o.id = vec2u(0u);",
+                                                           "o.reflect = vec4f(0.0);"};
     static const char *const kValue[ZR_GPU_OUTPUT_KINDS] = {
         "o.motion = motion_of(in);", "o.normal = normal_of(in, facing);", "o.base_color = surface_class(base_color_of(in, texel), in);",
-        "o.id = in.id;"};
+        "o.id = in.id;", "o.reflect = reflect_of(in);"};
     static const char kLitBase[] = "o.base_color = surface_class(base_color_from(lit_base(in), texel), in);";
     std::string fields = "struct Outputs {\n    @location(0) color: vec4f,\n";
     std::string zeros, values;
@@ -3706,6 +3707,8 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
             return;
         u.light[0] = params->lighting - 1;
     }
+    /* The share of the reflection strip that the reflect output holds (ZR_GPU_OUTPUT_REFLECT). */
+    u.light[3] = params->reflect;
     if (p->second) {
         const auto &s = params->second;
         /* The layer's texture, with the bias of point sampling as for the first layer's. */

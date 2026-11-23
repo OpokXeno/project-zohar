@@ -82,6 +82,8 @@ const SectionRule kSections[] = {
     {"video.glow", "graphics"},
     {"video.glow_light", "graphics"},
     {"video.glow_bloom", "graphics"},
+    {"video.reflections", "graphics"},
+    {"video.reflection_strength", "graphics"},
     {"video.dither", "graphics"},
     {"video.antialiasing", "graphics"},
     {"video.antialiasing_level", "graphics"},
@@ -126,6 +128,7 @@ const EnableRule kEnableRules[] = {
     {"video.occlusion_radius", "video.occlusion", "true"},
     {"video.glow_light", "video.glow", "true"},
     {"video.glow_bloom", "video.glow", "true"},
+    {"video.reflection_strength", "video.reflections", "true"},
     {"video.antialiasing_level", "video.antialiasing", "!off"},
 };
 
