@@ -37,7 +37,7 @@ The options for automated runs:
 
 | Option | Effect |
 | --- | --- |
-| `--hidden` | The window is never shown |
+| `--hidden` | The window is never shown and nothing is presented |
 | `--step` | Deterministic run: the clock steps, nothing waits for the wall clock |
 | `--frames N` | Stops after N pictures and checks the run |
 | `--no-input` | The game sees the pads at rest for the whole run |
@@ -52,6 +52,7 @@ The options for automated runs:
 | `--game-arg KEY=VALUE` | An argument for the game itself, may be repeated |
 | `--debug-action LINE` | Queues a debug action, may be repeated |
 | `--stats-every SECONDS` | Writes a line of performance figures to the log at that period |
+| `--no-present` | Draws every frame but presents none, as for a covered window: with `video.frame_rate=unlimited`, the pictures a second that the program and the card can draw, without the window system's waits |
 | `--log CHANNEL=LEVEL` | The level a log channel writes from |
 | `--data-dir DIR` | The root of the user folders: settings, saves, logs |
 | `--pack FILE` | The main pack, instead of the one in the data folder |
@@ -75,8 +76,13 @@ A run that must give the same result twice cannot depend on the settings, saves 
 - The layout file of the debug panels (which the code calls the overlay, `--overlay`) is neither read nor written unless `--debug-layout` names one, so every run starts from the same arrangement.
 - The problems' notice and mark are not drawn, unless the captures are of the window (`--capture-window`).
 - The game does not pause when the window loses the focus.
+- Nothing is presented, as with `--no-present`. Presenting the window's picture while another program kept the graphics card busy changed single pixels of the game's pictures by one step, so hidden runs leave the window system out.
 
 A hidden run without `--step` still runs at the real pace of the game.
+
+## Checking that step runs repeat
+
+The check of [the step determinism check](checks.md#the-step-determinism-check) runs each scene alone and then two copies at once beside a busy real-time copy of the program, and compares every picture hash. It exits with 1 on any difference.
 
 ## The step mode
 
@@ -84,7 +90,7 @@ A hidden run without `--step` still runs at the real pace of the game.
 
 - The frame clock advances by one field period per frame, the period being taken from the field rate of the game's disc description (`ZGameDiscSpec.field_rate_millihertz`), and nothing waits for the display. A hidden run in the step mode goes as fast as the machine can draw.
 - The sound is mixed one frame's worth per frame and not played. With `--audio-out FILE.wav` that mix is written to the file, which gives a sound recording that is the same on every machine. Without `--step`, `--audio-out` is ignored with a warning.
-- File reads finish at their first poll, so a load takes the same number of frames every time.
+- File reads finish at their first poll, so a load takes the same number of frames every time, and a read the game cancels is read whole, so the memory it leaves does not depend on the disk.
 - The date is fixed. The run starts at 2001-01-01 12:00:00 and the date moves on with the time the frames have lasted. Games count play time and seed things from the date, so a real date would make two runs differ.
 
 Some tools behave differently in a step run. The game speed controls have nothing to change and say so. Detectors that measure real time do not run, and the hang watchdog does not report hangs (it still ends a stuck process on a terminate signal). A replay of a recording without `--step` is treated the same way by the detectors, since its times mean nothing either.

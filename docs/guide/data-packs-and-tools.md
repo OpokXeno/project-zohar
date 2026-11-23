@@ -12,7 +12,8 @@ A pack's entries are named by a game path in the game's own form, with backslash
 
 | Pack | Kind | Made by | Where a session finds it |
 | --- | --- | --- | --- |
-| `main.zpk` | main | The converter, from the user's disc | `<data folder>/<game id>/main.zpk`, or `--pack FILE` |
+| `main.zpk` | main | The converter, from the user's disc (for a game of several discs, the files all its discs share, from whichever is converted first) | `<data folder>/<game id>/main.zpk`, or `--pack FILE` |
+| `disc1.zpk`, `disc2.zpk` | main | The converter, from each disc of a game of several discs: what only that disc holds | Beside the main pack |
 | `render.zpk` | render | The converter, from the main pack alone | Beside the main pack |
 | `<game id>.project.zpk` | project | The build, from the repository | Beside the program |
 | Overrides | override, or a plain folder | `zpack override`, the translation tools, or by hand | The setting `files.overrides` and `--override PATH` |
@@ -30,7 +31,7 @@ The session (`app_run_session` in `app/session.cpp`) mounts them at these priori
 
 The *main pack* holds every file of the game's archives on the disc under its game path, expanded from the game's own packing and otherwise with the bytes the disc holds. It is what the game reads in place of the disc. The converter first identifies the disc by its boot file and hashes of its directories, and refuses a disc it does not know unless told otherwise. A conversion can be stopped and continued: the pack is written with a journal beside it, and the next run goes on after the last complete entry. After writing, the converter reads every entry back and checks its content hash. Without a main pack a session does not start.
 
-The launcher converts a disc from its window, and `zconv convert` does the same from a command line. Both write the main pack and then the render pack into the same folder.
+The launcher converts a disc from its window, also while a game runs and waits for that disc, and `zconv convert` does the same from a command line, through the same steps (`app/conversion.h`, see [the game module interface](../base/game-module.md#the-converter)): they find the game and the disc, write the disc's packs, check them, and build the render pack in the same folder when the one there is missing or was built from other data.
 
 ### The render pack
 
@@ -68,21 +69,21 @@ The tools under `tools/` are of three sorts: compiled programs built with the pr
 | `tools/build/` | Building the movie decoding library | any |
 | `tools/ci/` | The repository checks, described in [Automated checks](checks.md) | any |
 
-The compiled tools are built by the same build as the program (see [Building](building.md)). Every compiled tool except the two comparison tools links the base, and `zconv` and `zmodel` also link the converter library of Episode I (`zohar_x1_convert`).
+The compiled tools are built by the same build as the program (see [Building](building.md)). Every compiled tool except the two comparison tools links the base. `zconv` also links the converter libraries of both games (`zohar_x1_convert`, `zohar_x2_convert`) and the program's conversion steps (`zohar_app_convert`), and `zmodel` the converter library of Episode I.
 
 ### zconv
 
-`tools/zconv/main.cpp`, with `saves.cpp` and `glyphs.cpp`, is the command line converter of Episode I and its inspection tool for discs and packs. `<disc>` is an ISO, CHD, CSO or ZSO image, or a folder holding the disc's files.
+`tools/zconv/main.cpp`, with `saves.cpp` and `glyphs.cpp`, is the command line converter of both games and the inspection tool for discs and packs. `<disc>` is an ISO, CHD, CSO or ZSO image, or a folder holding the disc's files.
 
 | Command | What it does |
 | --- | --- |
 | `info <disc>` | Kind of source, volume id, boot file, size, layers and the boot file's hash |
 | `ls <disc> [directory]` | A directory of the disc's file system |
 | `list <disc> [--totals]` | The files of the game's archive groups with their sizes |
-| `identify <disc>` | Which known data set the disc is, or how an unknown disc differs. Status 1 when unknown |
-| `convert <disc> <folder> [--unknown-disc]` | Writes and verifies the main pack, then builds the render pack in the same folder |
+| `identify <disc>` | Which game and which known data set the disc is, or how an unknown disc differs. Status 1 when unknown or of no game |
+| `convert <disc> <folder> [--unknown-disc]` | Finds the game and the disc, writes and verifies the disc's packs, then builds the render pack in the same folder when the one there is missing or was built from other data |
 | `verify <pack>` | Reads every entry of a pack back and checks it |
-| `twins <main.zpk> <folder> [--verbose] [--threads n]` | Rebuilds the render pack from a main pack and prints what it holds |
+| `twins <main.zpk> <folder> [--game x1\|x2] [--verbose] [--threads n]` | Rebuilds the render pack from a main pack and prints what it holds |
 | `hash <disc> <file>` | The content hash of one file of the disc |
 | `xtxinfo`, `texture`, `fonttwin`, `fontpng`, `texturetwin`, `texturepng`, `modeltex` | Inspect texture sets, fonts and model materials, and write them as pictures |
 | `glyphs <main.zpk> <patch.txt> <folder>` | Draws new or changed glyphs into a font and writes the font and its twin into an override folder |
@@ -163,9 +164,9 @@ The exit status is 0 for a pass, 1 for a fail and 2 for bad input.
 
 ### zvbench and zspike
 
-`tools/zvbench/main.cpp` measures what the scene renderer's vertex stage costs. It computes the vertex arithmetic of the most common vertex program family three times on synthetic vertices shaped like a field scene: with the processor's float operations, in a compute pass on the graphics card with the integer float library, and in a compute pass with the card's own float operations. It checks that the integer pass gives the processor's results bit for bit, counts the differences of the native pass, and reports times as median and spread. Options choose the graphics path (`--backend default|vulkan|gl`), the repetitions and the vertex counts. It is run by hand.
+`tools/zvbench/main.cpp` measures what the scene renderer's vertex stage costs. It computes the vertex arithmetic of the most common vertex program family three times on synthetic vertices shaped like a field scene: with the processor's float operations, in a compute pass on the graphics card with the integer float library, and in a compute pass with the card's own float operations. It checks that the integer pass gives the processor's results bit for bit, counts the differences of the native pass, and reports times as median and spread. Options choose the graphics path (`--backend default|vulkan`), the repetitions and the vertex counts. It is run by hand.
 
-`tools/zspike/main.cpp` draws a synthetic 512 x 448 scene through the graphics device layer and prints the device, the pipeline creation time and the frame times. The scene covers what Episode I's frames use: screen-space triangle lists at the game's counts with a vertex upload per frame, every blend equation the game uses, the mask cases, a capture of the picture in the middle of a frame and expanded palette textures. Its options are `--backend default|vulkan|gl` (`gl` here, where the program's own option says `opengl`), `--frames`, `--triangles`, `--out picture.png` and `--no-sync`. It exits with 77 when the chosen graphics path is absent.
+`tools/zspike/main.cpp` draws a synthetic 512 x 448 scene through the graphics device layer and prints the device, the pipeline creation time and the frame times. The scene covers what Episode I's frames use: screen-space triangle lists at the game's counts with a vertex upload per frame, every blend equation the game uses, the mask cases, a capture of the picture in the middle of a frame and expanded palette textures. Its options are `--backend default|vulkan`, `--frames`, `--triangles`, `--out picture.png` and `--no-sync`. It exits with 77 when the chosen graphics path is absent.
 
 ### The capture suite
 

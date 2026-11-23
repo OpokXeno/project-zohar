@@ -8,16 +8,16 @@ The game draws exactly as it would without them. The outputs are written by the 
 
 ## The four outputs
 
-Each output is a texture of the game target's size, made and remade with the [internal resolution](render.md#internal-resolution). The device layer attaches the output of kind k as colour attachment 1 + k of a pass, beside the picture at attachment 0 (see [The device layer](render-device.md#extra-outputs)).
+Each output is a texture of the game target's size, made and remade with the [internal resolution](render.md#internal-resolution), which passes of the render services can sample. The device layer attaches the output of kind k as colour attachment 1 + k of a pass, beside the picture at attachment 0 (see [The device layer](render-device.md#extra-outputs)).
 
 | Kind | Format | What a pixel holds | Where no surface wrote it |
 | --- | --- | --- | --- |
 | `ZR_GPU_OUTPUT_MOTION` | Two half floats | Where the surface was in the frame before, less where it is now, in pixels of the game target | 0, 0 |
 | `ZR_GPU_OUTPUT_NORMAL` | Four half floats | A unit vector in the world that faces out of the surface in x, y and z, and in w a marker that says where it came from | 0 in every lane |
-| `ZR_GPU_OUTPUT_BASE_COLOR` | Four bytes | The surface's colour before light in red, green and blue, on the scale of the picture, and 1 in alpha | 0 in every lane |
+| `ZR_GPU_OUTPUT_BASE_COLOR` | Four bytes | The surface's colour before light in red, green and blue, on the scale of the picture, and in alpha its class: 0.8 to 1 for a surface lit by the scene's lights (characters, enemies, mechs, objects) and 0.3 to 0.5 for one whose light is painted in its vertex colours or that has a flat colour (the places): the top of each range without fog, lower by the share the fog takes, 0.2 per full fog (`surface_class` in `draw.wgsl`) | 0 in every lane |
 | `ZR_GPU_OUTPUT_ID` | Two 32-bit unsigned integers | The key of the surface's draw item, low word first | 0 |
 
-Together they take 24 bytes per pixel beside the picture's 4, a fixed property of the formats. A device that cannot draw passes with all four keeps the motion output alone, and one that cannot draw even that, such as the OpenGL path, has none. The rest of the program works the same either way.
+Together they take 24 bytes per pixel beside the picture's 4, a fixed property of the formats. A device that cannot draw passes with all four keeps the motion output alone, and one that cannot draw even that has none. The rest of the program works the same either way.
 
 ## Which draws write them
 
@@ -45,7 +45,7 @@ Every vertex that a scene draw sends to the device has, beside its screen-space 
 | `previous` | The vertex's x and y in the frame before, in the same drawing coordinates as its position now, and its perspective term q there. A q of 0 or less means the vertex has no position of the frame before |
 | `world` | The vertex's position in the world |
 | `normal` | A unit vector in signed 16-bit fractions (32767 for 1), and in lane w where it came from: `ZR_GPU_NORMAL_VERTEX` (32767) the block's own normals, `ZR_GPU_NORMAL_TABLE` (16384) a direction of the normal table the block's vertices name, `ZR_GPU_NORMAL_NONE` (0) none |
-| `base_color` | The colour the texture function takes in place of the vertex's lit colour for the base colour output, with 128 for 1.0 as in the vertex colours |
+| `base_color` | The colour the texture function takes in place of the vertex's lit colour for the base colour output, with 128 for 1.0 as in the vertex colours, and in lane w 255 for the programs that compute light and 0 for the others, the class the output's alpha gives |
 | `id` | The key of the vertex's draw item, low word first |
 
 The vertex stage fills the record as it computes the vertex, from the same intermediate values. The world position is the vertex's position after the shape blend, the joints and the mirror, taken through the item's **world matrix**: the matrix from the block's space to the world. That matrix is the item's part matrix, unless the item gives another, which the drop shadow does because its part matrix flattens the block onto the ground and the surface's place in the world is the unflattened one. The normal goes through the same steps, with its y turned over when the mirror turns the position over, then through the transpose of the inverse of the world matrix, and is brought to length 1. The stage builds that matrix from the cofactors of the world matrix's upper 3 x 3 times the sign of its determinant, which differs from the transposed inverse only by a positive scale that the normalisation removes, and which a matrix without an inverse has too.
@@ -75,10 +75,12 @@ In the draw shader the record is interpolated across each triangle. The position
 
 - the motion is the interpolated position of the frame before less the pixel's own position, or 0 when any vertex of the triangle has no position of the frame before
 - the normal is the interpolated normal brought to length 1, with 1 in lane w for the block's own normals and 0.5 for a table's. Where the vertices have none, as on map blocks without normal indices, the pixel takes the plane of its triangle from the change of its world position across the target, which faces the camera, with 0.25 in lane w
-- the base colour is the colour before light through the texture function, with alpha 1
+- the base colour is the colour before light through the texture function, with its class in alpha (0.8 to 1 for a lit surface, 0.3 to 0.5 for a painted one)
 - the id is the item's key
 
 ## Passes and what they cost
+
+The outputs are drawn only while a reader asks for them. A reader, such as the captures of `--capture-outputs`, a test or a feature of the picture that works on them (the [improvements of the picture](render.md#improvements-of-the-picture) read the base colour, and the occlusion and the temporal anti-aliasing the motion), calls `zr_context_outputs_ask(context, kinds)` with the kinds it reads (bit k for kind k) and `zr_context_outputs_release` when it is done. The frames begun while a kind has a request draw it; once no reader asks for a kind its texture is freed, and the passes neither attach it nor write it. At 5123 x 1440 the four outputs take 24 bytes a pixel, 177 MB, and their writes cost the scene's draws a large part of their time, so a session that does not read them does not pay for them. `zr_context_outputs_ask` returns the kinds the device can draw.
 
 Attaching four more images to a pass costs memory traffic on every pass that has them, whether its draws write them or not. Before a frame's commands are executed, `plan_output_passes` in `zr_frame.cpp` walks them once and marks which passes on the game target hold a draw that writes the outputs. Only those passes attach them. A frame is executed as several passes on the game target whenever a capture or an auxiliary target interrupts it, and the passes without a depth-writing draw, those that only draw interface or full-screen filters for example, neither load nor store the outputs.
 
@@ -138,13 +140,13 @@ The last three are a safety net for cuts the game did not report. The scene coun
 
 ## Reading the outputs
 
-`zr_target_read_output(context, kind, &width, &height, out)` in `zr.h` reads an output that the frame executed last left beside the game target, as stored, row by row from the top, at the game target's size. It waits for the submitted frames first and returns `Z_ERROR_UNSUPPORTED` when the game target has no output of that kind. It is meant for tests and debug pictures. The program's option `--capture-outputs` writes a picture of each output beside each capture of a hidden run (see [Automated runs](../guide/automated-runs.md#captures)).
+`zr_target_read_output(context, kind, &width, &height, out)` in `zr.h` reads an output that the frame executed last left beside the game target, as stored, row by row from the top, at the game target's size. It waits for the submitted frames first and returns `Z_ERROR_UNSUPPORTED` when the game target has no output of that kind: the device cannot draw it, or no reader asked for it. It is meant for tests and debug pictures. The program's option `--capture-outputs` writes a picture of each output beside each capture of a hidden run (see [Automated runs](../guide/automated-runs.md#captures)).
 
 A reader needs these conventions:
 
 - **Motion** is in pixels of the game target, x to the right and y down, at whatever internal resolution is in use. It points from where the surface is to where it was: a pixel's position plus its motion is the surface's position in the frame before. To get picture pixels of 512 x 448, divide by the target's scale. Half floats hold whole pixels exactly up to 2048 and fractions finer the smaller the motion.
 - **Normal** is in the world's own axes. Lane w is 1 for the block's own normals, 0.5 for a normal table's, 0.25 for the plane of the triangle, and 0 where no surface wrote the pixel.
-- **Base colour** is on the scale of the picture as a target stores it. Alpha is 1 where a surface wrote the pixel and 0 where none did.
+- **Base colour** is on the scale of the picture as a target stores it. Alpha is 0.8 to 1 for a lit surface and 0.3 to 0.5 for a painted one: the top of each range without fog, lower by the share the fog takes, 0.2 per full fog (`surface_class` in `draw.wgsl`) where a surface wrote the pixel, and 0 where none did.
 - **Id** 0 means that no surface wrote the pixel. An item that keeps the key `zr_draw_item_default` gives it, the block index alone, writes 0 for its block 0 too, so a game that wants every surface told apart builds keys of its own.
 
 ### The depth of a view
@@ -165,7 +167,7 @@ With these, (D - raw_far) / (raw_near - raw_far) is the usual reversed depth, 1 
 
 A frame can shift its scene by a fraction of a target pixel. It takes the context's offset when it begins (`zr_frame_jitter`, set by `zr_context_set_jitter`, both internal to the render services), in pixels of its game target, x to the right and y down. The offset is added after the cut to sixteenths of a pixel, to the scene's vertices and to their positions of the frame before alike, so the motion output leaves it out. The processor adds it in the frame's scene draws, the card in the vertex pass from two words of the frame's header. 2D draws keep their place, and so does the silhouette, which draws into an auxiliary target.
 
-The offset is 0 unless set, and only the scene renderer's test sets another. At 0 nothing is added at all, because adding 0 would turn a negative zero into a positive one and change the bytes of the vertices. A picture drawn with an offset other than 0 is not the original's.
+The offset is 0 unless set. Temporal anti-aliasing sets it for each picture (a Halton sequence in bases 2 and 3 over 2, 4 or 8 positions, counted per picture so that it advances with the frame rate), and so does the scene renderer's test. At 0 nothing is added at all, because adding 0 would turn a negative zero into a positive one and change the bytes of the vertices. A picture drawn with an offset other than 0 is not the original's.
 
 ## How it is checked
 

@@ -12,7 +12,7 @@ Each game module brings its own converter, because the archive formats and the d
 
 | File | Content |
 | --- | --- |
-| `x1_convert.h`, `x1_convert.cpp` | Identification, the main pack, verification, the render pack builder, and the readers of battle stage files, card set chains and the shooting game's background containers |
+| `x1_convert.h`, `x1_convert.cpp` | Identification, the main pack, the render pack builder, the readers of battle stage files, card set chains and the shooting game's background containers, and the game's converter for the program (`x1_game_converter`) |
 | `x1_archive.h`, `x1_archive.cpp` | The archive groups of the disc and their directories |
 | `engine/include/engine/zgc_arx.h`, `zgc_arx.cpp` | The packed file format, shared by the games |
 | `x1_gsmem.h`, `x1_gsmem.cpp` | A model of the texture area of the console's graphics memory |
@@ -33,7 +33,7 @@ flowchart LR
     D["User's disc image"] -->|"identify: boot program hash, directory hashes"| I{"Known data set?"}
     I -->|yes| M["convert_main_pack: every archive file, packed ones expanded"]
     M --> MP["main.zpk"]
-    MP --> V["verify_pack"]
+    MP --> V["verify_pack (the program's)"]
     V --> R["build_render_pack: font, texture set, model and effect twins"]
     R --> RP["render.zpk"]
 ```
@@ -77,9 +77,9 @@ The result `DiscIdentity` says whether the disc is known, the label of its data 
 3. For every file of the three groups in directory order, it writes one entry under the file's game path, such as `data\font1.tex`, with tag 0, the tag the file system reads as the disc an entry belongs to. A packed file is expanded with `arx_expand`, and an expanded size that differs from the directory's is an error. Other files go through in pieces of up to 4 MiB. Movies (`.pss`, `.ipu`) are stored raw, because they are compressed already. Everything else is offered to the compressor at `compression_level`, 3 by default.
 4. It adds the entry `.manifest`, a text that names the game, the data set, the hashes, the file counts and the converter version (`kConverterVersion`), and finishes the pack.
 
-The cancel flag and `stop_after_files` (for tests) are checked between files. Either makes the function return `Z_ERROR_BUSY` with the part file left for the next run. The progress callback gets the stage, the path being worked on, and file and byte counts.
+The stop request (`stop_requested`) and `stop_after_files` (for tests) are checked between files. Either makes the function return `Z_ERROR_BUSY` with the part file left for the next run. The progress callback gets the stage, the path being worked on, and file and byte counts.
 
-`verify_pack(path, options, error)` reads every entry of a pack back, checks its content hash and checks the manifest's entry count.
+The check of a written pack is the program's, the same for every game: `verify_pack` of `app/conversion.h` reads every entry of a pack back, checks its content hash and checks the manifest's entry count.
 
 Every file of the archives is stored, also the scene archives (`data\scene\*.a`), which the game reads whole while it runs. Files are stored expanded, so the game reads every file at the size its code expects and never expands a whole file itself. Only the packed members inside scene archives are expanded while the game runs.
 
@@ -164,11 +164,10 @@ The content key of a model is the XXH3-128 hash over the parts of the file that 
 
 | Caller | What reaches the converter |
 | --- | --- |
-| The launcher (`app/launcher.cpp`) | `convert_main_pack`, `verify_pack` of the main pack, then `build_render_pack`, with a cancel flag and progress. Its button "Build the render pack" builds the render pack alone from the main pack that is there |
-| `zconv convert <disc> <folder> [--unknown-disc]` | `convert_main_pack`, `verify_pack` of the main pack, then the render pack as with `zconv twins` |
+| The launcher (`app/launcher.cpp`) and `zconv convert <disc> <folder> [--unknown-disc]` | The game's converter `x1_game_converter` (`base/include/zohar/zgame.h`), through the program's conversion steps (`app/conversion.h`): `identify` to find the game and the disc, `convert_main_pack`, `verify_pack` of the main pack, then `build_render_pack` when the render pack there was not built from this main pack by this converter (`render_pack_identity`), with a stop request and progress. The launcher's button "Build the render pack" builds the render pack alone from the main pack that is there |
 | `zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]` | `build_render_pack` and `verify_pack`, with a summary of the report |
 | `zconv identify <disc>`, `zconv list <disc> [--totals]` | `identify`, and `ArchiveGroup` of each group |
-| `zconv verify <pack>` | `verify_pack` |
+| `zconv verify <pack>` | `verify_pack` of `app/conversion.h` |
 | `zconv xtxinfo`, `texture`, `texturetwin`, `texturepng`, `modeltex` | The texture set parser, the memory model, and the texture and model twins, for looking at sets, windows and materials |
 | `zconv fonttwin`, `fontpng`, `glyphs`, `glyphcells` | The font twin builder and decoder |
 | `zmodel` | The model parser and the model twin builder |

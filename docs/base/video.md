@@ -106,6 +106,10 @@ The voice bank and its stream voices are described in [Audio](audio.md). Because
 
 The general decoder reads only the video stream. A replacement movie therefore plays without its own sound track, and an IPU movie has none.
 
+## The sound of Sofdec movies
+
+The full-screen movies of Episode II are MPEG-1 system streams in packs of 2 KiB (Sofdec files, `.sfd`). `zv_open` reads their pictures. Their sound is not decoded by the video library. A movie carries it twice: stream `0xC0` is an ADX file in stereo at 48 kHz and stream `0xC1` is Dolby Digital. `zv_sfd_audio_open` takes a second handle of the file and walks its packets for one stream. `zv_sfd_audio_read` hands out the stream's bytes in file order, which for `0xC0` is the ADX file the game's sound system decodes (the movie player of Episode II feeds it to the stream player of its sound system). The reader keeps its own place in the file, so the sound may run ahead of the pictures. It reads packets with MPEG-1 headers (buffer size field, time stamps, stuffing) and, for files that carry them, MPEG-2 style headers, and takes a packet that the file cuts short as far as it goes. A file that is not an MPEG-1 system stream, or has no such stream, gives null.
+
 ## Replacement movies
 
 A replacement movie is a file at the same path as a game's movie in an override, a folder or pack that the file system mounts above the game's data packs for mods and translations (see [Packs and the file system](files.md)). When the game opens the path, the file system gives the override's file. If that file is not a program stream, `zv_pss_probe` says so, the game opens it with `zv_open`, and the library's probing recognises its container. AV1 and VP9 in Matroska or WebM are the formats the build is meant for.
@@ -120,4 +124,4 @@ A replacement movie is a file at the same path as a game's movie in an override,
 
 ## How it is checked
 
-The tests need a build with the decoding library and the user's converted game data, and are skipped without them, because no movie can be part of the repository. One decodes a small IPU movie to its end and checks that a second decode gives the same pictures. The other checks program stream movies against an independent reading of the file in the test: picture counts, the sound header, sound read in odd pieces, looping, and closing in the middle of decoding without hanging.
+The tests need a build with the decoding library and the user's converted game data, and are skipped without them, because no movie can be part of the repository. One decodes a small IPU movie to its end and checks that a second decode gives the same pictures. The other checks program stream movies against an independent reading of the file in the test: picture counts, the sound header, sound read in odd pieces, looping, and closing in the middle of decoding without hanging. A further test (`test_zv_sfd`) builds an MPEG-1 system stream in memory, reads the wanted audio stream with reads of every size and compares it with what went in. With the user's converted disc 1 of Episode II it also checks the length of a real movie's ADX stream against its header, and is not skipped without the data.

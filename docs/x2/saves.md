@@ -1,0 +1,59 @@
+# Saves
+
+Episode II saves and loads its progress through its own save screens and its own memory card module, as on the console. The module keeps both and replaces only what lies under them. The memory card that the game talks to is a view of save stores, folders of numbered slot files in the user's data folder that the base's save module manages. The game also looks at Episode I's saves, as the original looked at Episode I's save folder on the card.
+
+What is saved is one record, the save image of 0x5160 bytes, written and read byte for byte as the console wrote it ([the save block](save-block.md)). The image keeps the bytes of the console's record, so the program and the console lay it out alike. The stores, their slot files and backups, and the console's card formats are described in [saves (zsv)](../base/saves.md).
+
+[← Back to the index](README.md)
+
+## The save screens
+
+The screens are game code of Episode II in `games/x2/src/main/save_screen.c`. `x2_MenuFileMain` runs the save and load screens, and `x2_configScreenRun` runs the configuration screen. The save UI is a state machine with a mode (save or load) and one state for each step the player sees: choose the card, scan the slots, browse the list with its thumbnails, confirm, write or read, and show the result. The list shows 20 slots, and each slot shows the thumbnail, the leader's id and level, the party's seven row values, the play time and the place.
+
+The screens talk to the card with requests. `x2_xglMcRequest` in `xgl_mc_request.c` queues a request in a queue of 16 entries and runs one step of the card's state machine. The commands are free space, exist, list, load, save, create, format, check old data and unformat. A request gives its result through a pointer and calls a callback for each entry of a list or a scan. The slot scan reads each slot's image and accepts it when its checksum matches and its version marker is 0xC8 (200). Anything else is shown as a damaged slot ([the save block](save-block.md#version-and-checksum)).
+
+### The thumbnail
+
+When a save starts, the screen encodes an 88 by 77 thumbnail of the frame as a JPEG with 4:4:4 sampling. It starts at quality 100 and lowers the quality by 25 until the result fits in the thumbnail block of 0x1000 bytes. The thumbnail block is part of the image, and the list decodes it for each slot (`x2_saveSlotFromData`).
+
+## The card is a set of save stores
+
+The memory card library of the console is replaced by `engine/zgs_card.h`, which every game module can use. The card it presents is made of save stores: one formatted card with free space in port 0 and an empty port 1. A game describes the kinds of save folder its card can hold, each kind a family: a base name, the store that holds its saves and the other files of a folder. The library keeps the asynchronous shape of the original. A call does its work at once and holds its result, and `zgs_card_sync` hands it over when the game's state machine asks.
+
+A save folder of a family is its base name and the two digits of a slot, and it exists when the slot holds a save. Inside it, the file with the folder's own name is the save block, the slot's payload. The other files are the icons that the console's own browser showed. They are accepted when written and dropped, and a folder lists them with the size the family gives, so that a game that looks for them finds them. Reading one fails as a missing file.
+
+Episode II's card (`cardFamilies` in `src/main/xgl_mc_request.c`) has three families.
+
+| Family | Base name | Store | Rule |
+| --- | --- | --- | --- |
+| Its own saves | `/BASLUS-20892Xeno2` | `x2_saves_store` | Read and written. Five side files: `icon.sys` (0x3C4 bytes), the system, copy and delete icons, and a dummy file |
+| Episode I's saves | `/BASLUS-20469Xeno` | `x2_saves_episode1_store` | Read only |
+| Saves of the other release of Episode I | `/BISLPS-29005Xeno` | `x2_saves_no_store`, always null | Read only, always empty |
+
+The card reports 0x10000 kilobytes free. A read or write that fails goes to the base's problem report (`zdbg_report_save_failed`).
+
+## The stores
+
+`port/x2_saves.c` opens the stores the first time the game asks, once per run, so that a folder that cannot be used does not start working between two frames.
+
+- **Its own store** is in `x2/saves` under the user data folder, with 100 slots (the game's 100 save numbers), the game id `x2` and the data set `SLUS-20892`. Both discs of the game share it.
+- **Episode I's store** is in `x1/saves`, with 99 slots, the game id `x1` and the data set `SLUS-20469`, the same folder and identity as Episode I's own store. Nothing is written to it.
+- When a folder cannot be used, the store is null and the game sees no memory card.
+
+`x2_saves_set_stores` gives the module other stores for tests, and null returns it to the user's data folders. Where the user data folder lies is decided by the program option `--data-dir` ([running the program](../guide/running.md)).
+
+## The check for Episode I's saves
+
+The configuration screen of a new game checks the card for old data. It asks both ports for a scan of the families (the request `MC_REQ_CHECK_OLD`) and gets a callback for each entry. `x2_configOldDataCallback` turns the callback into notice bits: an Episode I save was found (code 0), a save of Episode I Reloaded, the other release of the first game, was found (code 1), or, for code 2, two marker bytes of a file set the kind bits and a flag. A found save raises the maxima the screen shows (`x2_oldDataMaximaRaise`), and the screen shows a notice before the player goes on. Only the family of Episode I's store has saves here, because the other family has no store.
+
+## At the start
+
+The logos check the card before the title. `src/ov02/logo.c` asks both ports for their free space and the number of saves. A port with no save of the game and less than 34 KB free gets a message: no card, not enough room on slot 1, on slot 2 or on both, or the prompt to insert a card with 34 KB free.
+## Limits
+
+- One formatted card in port 0. Port 1 is always empty.
+- Saves are read and written only through the card's families.
+
+## How it is checked
+
+The console's card formats are covered by `test_zsv_card` and the save store tests of the base ([saves (zsv)](../base/saves.md)). The save image's size is a compile-time check (`_Static_assert` on `sizeof(struct x2_SaveData)`).

@@ -1,6 +1,6 @@
 # The game module interface
 
-`zgame` is the contract between the program and a game. A game module gives the program one descriptor, a `ZGameModule`, that names the game, describes its discs and its data, registers its settings and controls, and supplies a `run` function and a few optional hooks. The program prepares everything a session needs (memory, files, settings, the window, rendering, input, debug panels, detectors) and then calls `run`, which returns an exit reason when the game ends. The interface is the header `base/include/zohar/zgame.h` and nothing else. The base has no implementation for it: the program in `app/` is the caller and the game module is the callee.
+`zgame` is the contract between the program and a game. A game module gives the program one descriptor, a `ZGameModule`, that names the game, describes its discs and its data, names the converter that makes the data from the discs, registers its settings and controls, and supplies a `run` function and a few optional hooks. The program prepares everything a session needs (memory, files, settings, the window, rendering, input, debug panels, detectors) and then calls `run`, which returns an exit reason when the game ends. The interface is the header `base/include/zohar/zgame.h` and nothing else. The base has no implementation for it: the program in `app/` is the caller and the game module is the callee.
 
 This page is written for someone who writes or maintains a game module. It explains what the descriptor and the run arguments mean, what the program does before and after `run`, what `run` is expected to do, and which parts of the contract are still shaped by having one game. Episode I's module, in `games/x1/port/x1_module.c`, serves as the example throughout.
 
@@ -30,6 +30,8 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `register_debug` | Declares the game's debug content: panels, actions, watch values and detectors. May be null |
 | `where_text` | Writes where the play is, in one sentence, for a problem report or a tester's note. May be null |
 | `state_text` | Writes the game's state in one sentence or as a short label. May be null |
+| `fields_per_frame` | Display fields per logic frame of the game, 2 for a game that advances once every second field. 0 is taken as 2 |
+| `converter` | The game's converter: how its discs become its packs (see [The converter](#the-converter)) |
 
 | Field of `ZGameDiscSpec` | Meaning |
 | --- | --- |
@@ -37,6 +39,7 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `boot_file` | The name of the boot program on the disc |
 | `data_set_id` | The product code of the data set, which the launcher names when no converted data was found |
 | `field_rate_millihertz` | The display field rate the game's data was made for, 59940 for 59.94 fields per second |
+| `pack` | For a game whose discs are converted one by one: the file name of the pack that holds what only this disc has, beside the main pack, such as `"disc1.zpk"`. Its entries carry the disc's number as their tag. Null when the main pack holds everything |
 
 The field rate is the fact the base cares about most. The program sets the frame clock's field period from it ([runtime](runtime.md)), the display's pacing derives from it, and a replay is refused when its recording was made at another rate.
 
@@ -52,6 +55,21 @@ The four hooks after the controls let the program describe the game without know
 
 `state_text(buffer, size, detail)` writes the game's state. With detail 1 it is a sentence for the Performance panel. With detail 0 it is a short label, such as "field cf2130", which the hang watchdog keeps and puts into a hang report. When a game has no `state_text`, the program uses the part of its `stats_text` line before the bar.
 
+## The converter
+
+The data of a game comes from the user's discs, and only the game knows its discs. The descriptor's `converter` points to a `ZGameConverter`, four functions that the game's converter library provides (`games/<id>/convert`): Episode I's `x1_game_converter` and Episode II's `x2_game_converter`. The program never includes a game's converter header. It calls these functions in a fixed order, and the same order serves the launcher and `zconv` (`app/conversion.h`, the library `zohar_app_convert`).
+
+| Function | What it does |
+| --- | --- |
+| `identify(disc, out)` | Says which disc of the game a disc is, by the name of the boot program on it: `out->disc` is its index in the descriptor's `discs`, or -1 for a disc of another game. For a disc of the game it also says whether the disc holds the data set the project knows (`known`), the label of that data set and, when it does not, what differs in the converter's words |
+| `convert_disc(disc, job)` | Writes the packs of one disc into the game's data folder and lists in the job the packs it wrote. A pack that was complete and kept as it was is not listed. A stop request leaves what was written, and the next call continues where it stopped (`Z_ERROR_BUSY`). A disc of another game is refused with `Z_ERROR_NOT_FOUND`, a disc that is not known with `Z_ERROR_UNSUPPORTED` unless the job allows it |
+| `build_render_pack(job)` | Builds the render pack in the folder from the packs there. A stopped build leaves no file |
+| `render_pack_current(folder)` | True when the render pack in the folder was built by this converter from the packs that are there now. The render pack's identity is made from the identity of the pack it is built from and the versions of the twin formats, so a new main pack or a new converter makes it old |
+
+A `ZGameConvertJob` carries the data folder, whether an unknown disc may be converted, a progress callback and a stop request, both called on the converting thread between files. Progress names its stage: `convert` while the disc is read, `verify` while a written pack is checked and `render` while the render pack is built, with the files and bytes done and in total. The converter fills in the packs written, the files written and those kept from an interrupted run, and its words for a failure.
+
+The program's steps (`convert_game_disc`) are: refuse a disc that is not known (unless the caller allows it), `convert_disc`, check every pack written by reading each entry back against its content hash and the manifest's entry count (`verify_pack`), and build the render pack when `render_pack_current` says the one in the folder is missing or old. Before them `match_disc` opens the disc and asks the converter of every game whose disc it is. `game_data_state` reads what of a game's data is in its folder: the main pack, whether the render pack is there and current, and for each disc whether its data are there (its own pack, or the main pack for a disc without one). A game can start with the main pack, a current render pack and the data of at least one disc.
+
 ## The run arguments
 
 `run` receives a `ZGameRunArgs`. Every pointer in it stays valid until `run` returns, and the program owns everything it passes in: the game must not destroy the file system, the registry, the render context or the debug panels.
@@ -63,6 +81,8 @@ The four hooks after the controls let the program describe the game without know
 | `render` | The render context, with its render thread running ([rendering](render.md)) |
 | `overlay` | The debug panels, or null in a session without a window surface |
 | `service`, `service_user` | The program's turn. The game calls it once per round of its threads, on the main thread. It returns false when the user asked to quit |
+| `look_for_discs` | Looks again for the packs of the discs that were not converted when the session started (a pack counts only when it opens at its final name; one still being written is never mounted), mounts a pack that has appeared and returns the mounted discs: bit n for disc n of the game's list, set for a disc without a pack of its own too. The program looks about once a second whatever the game's call rate (in a deterministic run it counts that second in frames that have run) and gives the last answer between looks. The game calls it, with `service_user`, only where the original polled the drive for a disc that is not there. Null when the game has no disc packs |
+| `wait_for_disc` | Called while the game waits for a disc, with `service_user` and the disc (1 for the first disc of the list); the program shows a line over the game's screen in the interface language, which says that the disc is converted in the launcher and the game goes on by itself. 0 takes the line away. It may be called every frame |
 | `debug_break` | A break request for the game's own debugger, such as the name of a script method (`--script-break`), or null |
 | `frame_limit` | For automated runs: stop after this many frames (`--frames`), or 0 for no limit |
 | `argc`, `argv` | The game's own arguments: `argv[0]` is the game's id, then one `KEY=VALUE` per `--game-arg`, in the order given |
@@ -85,7 +105,7 @@ The exit reason of `run` becomes the exit status of the session's process, which
 1. It reserves the game memory range with `zmem_reserve`, before anything else takes address space ([game memory](memory.md)). If the system refuses, the session ends with a message.
 2. It finds the descriptor by id, starts the platform layer and opens the run log ([logging](logging.md)).
 3. It registers the interface strings and the settings: the program's display and interface options, the game's controls (`zi_set_actions`), the input options, the game's options (`register_options`), the debug options and the override list. Then it loads `settings.toml`, applies the command line's settings for this run only and sets the interface language.
-4. It creates the file system with two workers and mounts the main pack (`data/<id>/<main_pack>` in the user folder, or `--pack`), the render pack beside it, the project pack `<id>.project.zpk` beside the program and the overrides. A missing main pack ends the session with a message to the user.
+4. It creates the file system with two workers and mounts the main pack (`data/<id>/<main_pack>` in the user folder, or `--pack`), the pack of each disc that has one (a disc that was not converted is only logged: the game asks for it when the play reaches it), the render pack beside it, the project pack `<id>.project.zpk` beside the program and the overrides. A missing main pack ends the session with a message to the user, and so does a missing or damaged project pack (`session.start.no_program_files`); a missing render pack is a warning.
 5. It creates the window, and the render context with its render thread. With a native surface it creates the debug panels.
 6. It starts the debug wiring: the problems hub's log bridge, the problem report, the program's own debug content and then the game's `register_debug`, and the panels' saved layout.
 7. It starts the detectors and the hang watchdog, and queues the actions given with `--debug-action`.
@@ -109,6 +129,8 @@ After `run` returns, the game's threads are parked. The program stops the detect
 
 The main turn is where the game calls `service`. Episode I's `x1_session_main_turn` calls it, and when it returns false asks the threads to exit with `Z_EXIT_QUIT`. In the same turn it runs the queued debug actions that touch no game record, which may run at any frame since every game thread waits there. The frame limit is the game's to enforce: Episode I counts the frames it submits (`x1_frame_flip` in `games/x1/port/x1_frame.c`) and asks for exit at the limit.
 
+A game with discs in separate packs, as Episode II, uses the two disc callbacks. At the start it hands them and `service_user` to its file layer. In its disc-change loop it calls `wait_for_disc` with the disc it needs and `look_for_discs` every frame while the disc is absent, reads the mounted discs again from the mask that comes back, and calls `wait_for_disc` with 0 when the loop ends.
+
 The rules for a game module follow from this:
 
 - `service` must be called on the thread that called `run`, which is the only thread where the platform's events may be handled. A game calls it from the main turn of its cooperative threads, while none of them runs.
@@ -120,11 +142,10 @@ The rules for a game module follow from this:
 
 The interface is meant for three games. Several parts of the program around it still call Episode I directly or assume what Episode I happens to need. Each of these is a known limit, and each needs work before a second game module can run.
 
-- **The list of games is fixed at build time.** `app_games` in `app/main.cpp` holds `x1_game_module` and nothing else, and the program includes Episode I's header to get it. Adding a game means adding it there.
-- **The converter is not part of the descriptor.** The launcher includes Episode I's converter header and calls `x1::convert_main_pack`, `x1::verify_pack` and `x1::build_render_pack` directly (`app/launcher.cpp`). A second game needs a converter entry in the descriptor, or the launcher cannot make its packs.
+- **The list of games is fixed at build time.** `app_games` in `app/main.cpp` holds `x1_game_module` and `x2_game_module`, and the program includes each game's module header to get them. Adding a game means adding it there.
 - **Saves in the launcher are Episode I's.** The launcher's save section is drawn only for the id `"x1"` and calls Episode I's save card functions directly to import and export saves. The save service itself is in the base ([saves](saves.md)), but nothing in the descriptor describes a game's saves.
-- **Only the first disc is used.** The program reads `discs[0]` for the field rate, the replay check and the launcher's message, and nothing ever selects a disc in the file system (`zfs_set_disc`). The pack format and the file system already support entries per disc ([files](files.md)). Episode II and III are games of several discs, so this is a real gap in the interface: the descriptor can list several discs, but the program has no notion of which one is in use or of changing discs during play.
-- **`label` and `boot_file` of a disc are not read by the program.** Episode I's converter identifies discs by its own table.
+- **The field rate is the first disc's.** The program reads `discs[0]` for the field rate and the replay check. The session mounts the pack of every disc, and which disc is in play is the game's business: Episode II selects it in the file system (`zfs_set_disc`) from the discs that are converted ([files](files.md)).
+- **`label` and `boot_file` of a disc are not read by the program.** The launcher names a disc by its number, and each converter identifies its discs by its own table of boot programs and hashes.
 - **The interface strings of a game live in the program.** A game has no hook to register its own interface strings. The English texts of Episode I's debug panels, tester tools and detectors are in the program's English language file, `app/lang/en.toml`.
 - **The pack names are the same for every game.** The session always mounts `render.zpk` beside the main pack and `<id>.project.zpk` beside the program, whether the game has such packs or not. A game without them gets a warning in the log.
 - **No return to the launcher.** `Z_EXIT_TO_LAUNCHER` is defined and unused. A game that wants to offer "back to the launcher" cannot do so.

@@ -53,7 +53,8 @@ The program's own detectors know nothing of a game. `zdbg_base_detectors_registe
 | `audio.output_dry` | yes | The sound mix came late more than twice in 10 seconds |
 | `memory.growth` | yes | The process's resident memory grew steadily: the lowest reading of each minute rose six minutes in a row, by 32 MiB or more in all |
 | `hang` | yes | The main turn did not come for a long time (from the hang watchdog) |
-| `gpu.slow_upload` | no | Uploads to the graphics card ran below 512 MiB/s for 3 seconds in a row |
+| `gpu.slow_upload` | no | Uploads to the graphics card ran below 512 MiB/s for 3 seconds in a row, and the speed measured at the start was slow too or is unknown |
+| `gpu.upload_waits` | no | Uploads ran below 512 MiB/s for 3 seconds in a row although the upload memory was fast at the start: the writes waited (a warning) |
 | `gpu.error` | no | The graphics library reported an error (from the device layer's callback) |
 | `render.no_room` | no | Scene items were kept on the processor because the card had no room for them |
 | `render.compare_differs` | no | The comparison of the vertex stages found a difference |

@@ -8,7 +8,7 @@ This guide follows those steps for *Xenosaga Episode I*. It is written for someo
 
 ## What you need
 
-You need your own disc of the game. For Episode I the program knows one disc: the one with the product code SLUS-20469, which is the data set id the launcher names when it asks for data. The disc can be given in any of these forms:
+You need your own disc of the game. For Episode I the program knows one disc: the one with the product code SLUS-20469, which is the data set id the launcher names when it asks for data. Episode II came on two discs, SLUS-20892 and SLUS-21133, which are converted one by one into the same folder (see [With the launcher](#with-the-launcher)). The disc can be given in any of these forms:
 
 | Form | Notes |
 | --- | --- |
@@ -20,6 +20,8 @@ You need your own disc of the game. For Episode I the program knows one disc: th
 The converter identifies the disc before it writes anything. A disc it does not know, or one whose files were modified, is refused with a list of what differs. `zconv identify <disc>` tells what a disc is without converting it.
 
 On Windows the programs also need the Microsoft Visual C++ Redistributable for x64 (versions 2015 to 2022), which most computers that run games already have. When Windows reports that `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` or `MSVCP140.dll` was not found, that package is missing.
+
+The program draws through the graphics card, with no other path (there is no OpenGL, and no drawing on the processor alone). It needs a graphics card or integrated graphics with a current driver for **Vulkan** on Linux (the Vulkan loader `libvulkan.so.1` and the driver of the card), **Direct3D 12** on Windows (Windows 10 or later) or **Metal** on macOS. The graphics library the program uses (wgpu-native) states no minimum version of these interfaces. The program asks for what it needs when it starts: compute shaders with at least 8 storage buffers per shader stage and workgroups of 64 invocations, which any card of the last years offers on those interfaces. When the machine cannot run it, the launcher (or the game, when started with `--game`) shows one message that says why (no adapter with Vulkan, Direct3D 12 or Metal, or the missing feature by name, with the adapter's name), writes the same text to the log and ends. Updating the graphics driver is the first thing to try. A software Vulkan driver such as Mesa's lavapipe works, slowly, on a machine without a card.
 
 ## Where the programs are
 
@@ -73,11 +75,13 @@ The conversion takes a while, and both ways of running it show progress and can 
 
 ### With the launcher
 
-Start `zohar` without options and the launcher opens. For a game without data it shows a sentence that asks for your disc, a field for the disc's path with a button that opens a file dialog, and a Convert button. Press Convert and the launcher runs the conversion on a thread of its own, with a progress bar and a Stop button. It reads the disc into the main pack, verifies the pack by reading every entry back, and then builds the render pack.
+Start `zohar` without options and the launcher opens. For a game without data it shows a sentence that asks for your disc, a field for the disc's path with a button that opens a file dialog, and a Convert button. Press Convert and the launcher runs the conversion on a thread of its own, with a progress bar and a Stop button. It first checks that the disc is one of this game's, then reads it into the game's packs, verifies each pack it wrote by reading every entry back, and then builds the render pack.
 
-When the conversion ends the launcher says how it went. A stopped conversion of the main pack continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the main pack is there and only the render pack is missing, the launcher says so and offers a button that builds the render pack alone.
+A disc of the other game, a disc of no game the program knows, or a disc whose data differ from the data set the program knows is refused with a sentence that says which it is, and nothing is written. When the conversion ends the launcher says how it went. A stopped conversion continues where it stopped when you press Convert again. A stopped build of the render pack leaves no file, and the next build starts from its beginning. When the data read from the disc is there and only the render pack is missing or was built by another version of the program, the launcher says so and offers a button that builds the render pack alone.
 
-The same conversion runs without a person at the window: `zohar --launcher-open convert=DISC` starts it at once and quits when it ends, with the outcome as the exit status. `--launcher-open render` builds the render pack alone from the main pack that is there.
+A game of two discs, such as Episode II, lists its discs with their product codes and whether each is converted. Its one field takes either disc: the program recognises which disc it is and converts it beside the other, in any order. The disc read second leaves the shared files and the render pack as they are and adds its own pack. The game can be played as soon as one disc is converted. Until the other one is, the launcher names it: the game plays without it until the story reaches it, and then waits at the screen that asks for that disc.
+
+The same conversion runs without a person at the window: `zohar --launcher-open convert=DISC` converts the disc into the data of the game it belongs to, quits when it ends and gives the outcome as the exit status. `--launcher-open render=ID` builds the render pack of a game alone from the packs that are there.
 
 ### With zconv
 
@@ -94,7 +98,7 @@ The same conversion runs without a person at the window: `zohar --launcher-open 
 zconv.exe convert C:\path\to\your-disc.iso "%APPDATA%\zohar\data\x1"
 ```
 
-It identifies the disc, writes `main.zpk` and prints how many files it wrote and how many it kept from an earlier run that was stopped. Then it verifies the pack by reading every entry back and builds `render.zpk` beside it. Interrupt it and run the same command again, and it continues where the main pack stopped.
+It finds the game and the disc, writes the disc's packs (`main.zpk` for Episode I) and prints how many files it wrote and how many it kept from an earlier run that was stopped. Then it verifies each pack it wrote by reading every entry back and builds `render.zpk` beside them when the one there is missing or was built from other data. Interrupt it and run the same command again, and it continues where it stopped. These are the launcher's steps, run by the same code.
 
 `zconv twins <main.zpk> <folder>` rebuilds the render pack alone from a main pack, for example when the render pack is missing or damaged. `zconv verify <pack>` reads every entry of a pack again and reports a damaged one. [Data packs and tools](data-packs-and-tools.md) lists the other commands of `zconv`.
 
@@ -102,7 +106,7 @@ It identifies the disc, writes `main.zpk` and prints how many files it wrote and
 
 When both packs are in place, the launcher shows how many files the game data holds and a Play button. Play starts the game in a new process of the same program, and the launcher's window waits behind it until the game ends. `zohar --game x1` skips the launcher and starts the game at once.
 
-At the start the program mounts three packs into one file system: the main pack, the render pack beside it, and the project data pack beside the program. A missing main pack ends the start with a message that asks for the disc. A missing render pack or project data pack is a warning in the log, and the game then runs without its text and textures, or without the texts of its tables. If you see a game with missing text or blank surfaces, look at the log first ([Reporting a problem](reporting-problems.md) says where it is).
+At the start the program mounts three packs into one file system: the main pack, the render pack beside it, and the project data pack beside the program. A missing main pack ends the start with a message that asks for the disc. A missing or damaged project data pack ends the start too: the log has an error line with the path, and a person sees the message that a file that comes with the program is missing. A missing render pack is a warning in the log, and the game then runs without its textures and the text it holds. If you see a game with missing text or blank surfaces, look at the log first ([Reporting a problem](reporting-problems.md) says where it is).
 
 A start can also fail before the game runs: when the program cannot reserve the game's memory, cannot open a window, or finds no usable graphics device. Each failure shows a dialog in the interface language and writes a line on the error stream.
 

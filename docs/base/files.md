@@ -123,7 +123,7 @@ A session mounts, in `app_run_session` (`app/session.cpp`) and `overrides_mount`
  lookups go from the top down, the first mount that has the path wins
 ```
 
-The render pack is mounted after the main pack at the same priority, so it would win on a shared path, but the two hold different paths. A missing main pack ends the session with an error and a message to the user. A missing render or project pack is logged as a warning, and the game runs with the text or textures it lacks.
+The render pack is mounted after the main pack at the same priority, so it would win on a shared path, but the two hold different paths. A missing main pack ends the session with an error and a message to the user. A missing or damaged project data pack ends the start: the log has an error line with the path, and a person sees the message that a file that comes with the program is missing (`session.start.no_program_files`). A missing render pack is a warning.
 
 ## Overrides
 
@@ -151,12 +151,12 @@ Game code written for a disc drive asks for a read, goes on with its frame, and 
 | --- | --- |
 | `zfs_job_poll(job, &bytes_done)` | Returns 0 while the read runs, 1 when it is done, a negative error when it failed. `bytes_done` gets the progress |
 | `zfs_job_wait(job)` | Blocks until the job ends and returns `Z_OK` or the error |
-| `zfs_job_cancel(job)` | Asks the job to stop. A job stopped before its end ends with `Z_ERROR_BUSY` |
+| `zfs_job_cancel(job)` | Asks the job to stop. A job stopped before its end ends with `Z_ERROR_BUSY`. While reads complete at their first poll (below), a cancel does not stop the read: it is read whole |
 | `zfs_job_release(job)` | Waits until the worker lets go of the job, then frees it |
 
 A worker reads a job in pieces of 256 KiB, so progress is visible and a cancel takes effect after the current piece. Jobs are taken from one queue in the order they were queued, but with more than one worker several jobs run at the same time, so they may finish in another order. The buffer and the file must stay valid until the job is released.
 
-A background read that finishes after a varying number of polls would make a deterministic run depend on the disk's speed. `zfs_set_reads_complete_at_poll(fs, true)` changes `zfs_job_poll` to wait for the job, so that every read is complete at its first poll. The session enables it for `--step` runs.
+A background read that finishes after a varying number of polls would make a deterministic run depend on the disk's speed. `zfs_set_reads_complete_at_poll(fs, true)` changes `zfs_job_poll` to wait for the job, so that every read is complete at its first poll. The session enables it for `--step` runs. A cancel is treated the same way. Stopped after its current piece, a read would leave as much of itself in its buffer as the worker had read by then, and the game may cancel a read whose buffer stays in its memory. So in this mode a cancelled read is read whole before `zfs_job_release` returns.
 
 ## Twins
 
@@ -166,7 +166,7 @@ How a game finds the key of a twin is up to its render pack. For example, Episod
 
 ## Rules
 
-- Mounting and `zfs_set_disc` are for the main thread while no read runs. Opening, reading and closing may happen on any thread. A loose file has a mutex around its seek and read. A pack read needs none.
+- A pack may be mounted while the game runs, as when the game waits for a disc that was converted meanwhile: mounting is guarded against concurrent opens, and files already open keep reading from their pack. `zfs_set_disc` is for the main thread while no read runs. Opening, reading and closing may happen on any thread. A loose file has a mutex around its seek and read. A pack read needs none.
 - There is no unmount. Mounts last as long as the file system, which lasts as long as the session.
 - Pack lookup is exact and case sensitive. Loose files are opened with `fopen`, so their case follows the host file system, and every lookup in a folder mount tries to open the file, without a directory index.
 - The file system does not compare pack identities or read the tables of contents of scene archives. Those checks belong to the launcher and the converter.

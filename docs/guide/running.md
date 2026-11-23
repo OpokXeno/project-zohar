@@ -14,7 +14,7 @@ An option that takes a value reads the next argument. An unknown option is repor
 
 | Option | What it does |
 | --- | --- |
-| `--game ID` | Runs the game `ID` (`x1` for Episode I) in this process instead of opening the launcher |
+| `--game ID` | Runs the game `ID` (`x1` for Episode I, `x2` for Episode II) in this process instead of opening the launcher |
 | `--data-dir DIR` | Uses `DIR` as the user folder for this run: `DIR/data/` and `DIR/config/` |
 | `--pack FILE` | Mounts this main pack instead of `data/<id>/main.zpk`. The render pack is looked for beside it |
 | `--override PATH` | Mounts a folder or a pack over the game's data for this run. May repeat, and the last one named wins |
@@ -27,7 +27,7 @@ These options are short forms of `--set` for the display settings described [bel
 
 | Option | Setting |
 | --- | --- |
-| `--backend NAME` | `video.backend`: `default`, `vulkan`, `opengl`, `metal` or `dx12` |
+| `--backend NAME` | `video.backend`: `default`, `vulkan`, `metal` or `dx12` |
 | `--window-mode M` | `video.window_mode` |
 | `--window-size WxH` | `video.window_width` and `video.window_height` |
 | `--display N` | `video.display` |
@@ -59,7 +59,8 @@ These options are short forms of `--set` for the display settings described [bel
 
 | Option | What it does |
 | --- | --- |
-| `--hidden` | Runs without showing a window. A failure at the start prints a line and opens no dialog |
+| `--hidden` | Runs without showing a window. A failure at the start prints a line and opens no dialog. Presents no picture, as `--no-present` |
+| `--no-present` | Draws every frame and hands it to the graphics card but presents none, as for a covered window. With an unlimited frame rate this measures how many pictures a second the program draws, without the waits of the window system. A hidden run does this always |
 | `--frames N` | Stops after `N` frames. The exit status is an error when fewer ran or the graphics device reported errors |
 | `--step` | A deterministic run: frames do not wait for the wall clock, sound is mixed per frame and not played, file reads finish at once and the date is fixed |
 | `--audio-out FILE.wav` | With `--step`, writes the mixed sound to a file |
@@ -99,14 +100,14 @@ The launcher is one window of 900 x 600 pixels. A bar at its left names four pag
 
 | Page | What it shows |
 | --- | --- |
-| Play | For each game linked into the program, the state of that game's data: a request for the disc with the disc field and the Convert button when there is none, a button that builds the render pack when only that is missing, or a Play button and the number of files when both packs are there. A conversion shows its progress and a Stop button here. With the data in place the disc field sits under a closed "Game data" heading |
+| Play | For each game linked into the program, the state of that game's data: a request for the disc with the disc field and the Convert button when there is none, a button that builds the render pack when only that is missing or old, or a Play button and the number of files when the game can start. A game of several discs lists each disc with its product code and whether it is converted, and names the discs still missing; its one disc field takes any of them and the program recognises which disc it is. A conversion shows its progress and a Stop button in the section of its game, and a refused disc (of the other game, of no known game, or with data that differ from the known data set) is said there. With every disc's data in place the disc field sits under a closed "Game data" heading |
 | Saves | For Episode I, once its data is there: the slots, the import of saves from the console's memory card and the export of a slot |
 | Settings | The settings view described [below](#the-settings-page) |
 | About | The program's version and the third-party components with their licenses |
 
 The launcher draws only when something can have changed: for its first second, for a few frames after each event, and all the time while a conversion runs. Otherwise it sleeps until an event comes and draws twice a second.
 
-Play starts the game in a new process and waits for it. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--override`, and nothing else. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
+Play starts the game in a new process, and the launcher stays usable beside it with the Play buttons off while the game plays, so that a disc can be converted in it while the game waits for that disc (Episode II shows a line under its request for the disc, looks for the disc's pack about once a second and goes on by itself when the pack is whole). A launcher started with `--frames` or `--hidden` waits for the game. The launcher passes on `--frames`, `--hidden`, `--overlay`, `--backend`, `--data-dir`, `--pack`, every `--set` and every `--override`, and nothing else. A launcher started with `--frames` or `--hidden` has nobody to press Play, so it starts the first game that has data at once (any game when `--pack` is given) and returns its status.
 
 ### Opening sections from the command line
 
@@ -119,8 +120,9 @@ The words of `--launcher-open` are separated by commas.
 | `input`, `input=PROFILE` | The input settings, showing the profile `keyboard`, `gamepad` or a gamepad model |
 | `capture=ACTION` | A capture of a new binding for that action of the profile shown, waiting from the start |
 | `ui`, `files`, `video`, `debug`, `game.ID` | The tab of that group of settings. The first group named is the tab shown |
-| `convert=DISC` | Converts that disc at once, then quits with the outcome as the exit status, also with `--hidden` |
-| `render` | Builds the render pack from the main pack that is there, then quits the same way |
+| `convert=DISC` | Converts that disc at once into the data of the game it belongs to, then quits with the outcome as the exit status, also with `--hidden` |
+| `game=ID` | With `convert=DISC`: converts from the section of that game, as a person would, so that a disc of another game is refused |
+| `render`, `render=ID` | Builds the render pack of that game, or of the first game whose main pack is there, from the packs that are there, then quits the same way |
 
 ## Settings
 
@@ -156,7 +158,7 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.display` | -1 | The display by its number in the system's list. -1 for the primary |
 | `video.display_name` | empty | A display found by this name first, so the choice survives displays being added or removed |
 | `video.exclusive_resolution` | `desktop` | `desktop`, `WxH` or `WxH@HZ` for the exclusive mode. The closest mode is taken |
-| `video.backend` | `default` | `default`, `vulkan`, `opengl`, `metal` or `dx12`. Read at start |
+| `video.backend` | `default` | `default`, `vulkan`, `metal` or `dx12`. Read at start |
 | `video.vsync` | `on` | `on`, `off` or `adaptive` |
 | `video.frame_rate` | `30` | Frames per second: `30` (the original's), `60`, `75`, `90`, `120`, `144`, `165`, `180`, `200`, `240`, `display` (the display's refresh rate) or `unlimited` |
 | `video.frame_limiter` | `true` | At most one new picture per display field of the game, or per frame of a higher frame rate |
@@ -174,6 +176,18 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.shadow_quality` | `medium` | `low`, `medium` or `high` |
 | `video.shadow_strength` | 1 | 0 to 2 |
 | `video.shadow_softness` | 1 | 0 to 2 |
+| `video.occlusion` | `false` | `true` or `false` |
+| `video.occlusion_places` | 0.8 | 0 to 1 |
+| `video.occlusion_characters` | 0.8 | 0 to 1 |
+| `video.occlusion_radius` | 0.35 | 0.1 to 1 |
+| `video.glow` | `false` | `true` or `false` |
+| `video.glow_light` | 1 | 0 to 2 |
+| `video.glow_bloom` | 1 | 0 to 2 |
+| `video.dither` | `false` | `true` or `false` |
+| `video.antialiasing` | `off` | `off`, `ssaa`, `smaa` or `taa` |
+| `video.antialiasing_level` | `4x` | `2x`, `4x` or `8x`. Used while the anti-aliasing is on |
+| `video.mipmaps` | `original` | `original` or `scenery` |
+| `video.anisotropy` | `off` | `off`, `2x`, `4x`, `8x` or `16x` |
 | `video.pause_unfocused` | `true` | Pause the game while its window does not have the focus |
 | `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
 | `ui.font` | empty | A TrueType or OpenType font file for the launcher and the panels. Empty for the built-in font. Not shown in the settings view |
@@ -236,9 +250,23 @@ The sizes have square pixels in 4:3 proportions. The game itself never learns th
 
 `video.vertex_stage` chooses where the corners of the 3D models are computed each frame. `precise` uses the processor, exactly as the original does. `fast` uses the graphics card with the processor's own arithmetic, so the picture is the same with less work for the processor. `very_fast` uses the card's own arithmetic, which is lighter still and may change a few pixels by a shade. `compare` runs two stages and reports where they differ, for developers. A card that cannot run the work on its side leaves it to the processor, and the settings page says so. [The scene renderer](../base/render-scene.md) has the details.
 
-`video.lighting` chooses where the light on characters and objects is worked out. `vertex` works it out at the corners of the models and blends the colours across each triangle, exactly as the original does. `pixel` applies the same lights and the same formulas at every pixel: shading and highlights are rounder on models with few corners, and curved surfaces are slightly brighter between corners. Places and rooms keep their painted light in both. With the OpenGL graphics interface the light stays at the corners. It applies at the next frame.
+`video.lighting` chooses where the light on characters and objects is worked out. `vertex` works it out at the corners of the models and blends the colours across each triangle, exactly as the original does. `pixel` applies the same lights and the same formulas at every pixel: shading and highlights are rounder on models with few corners, and curved surfaces are slightly brighter between corners. Places and rooms keep their painted light in both. It applies at the next frame.
 
 `video.shadows` chooses the shadows of characters and objects. `original` draws the original's own shadows: a circle, a flattened model or a silhouette under each character. `dynamic` replaces them with shadows cast from the scene's key light and looked up at each pixel, in both lighting modes. Only characters and lit objects cast them. The places never cast, because their light and their shadows are painted, and nothing shadows itself. On the places a shadow takes away 45/128 of the picture's colour at a strength of 1. On a character or an object it takes away only the share of the surface's light that the key light gave, so a surface lit by the other lights keeps its colour. `video.shadow_strength` scales the darkness, `video.shadow_softness` the width of the edge (0 is a hard edge), and `video.shadow_quality` sets the size of the shadow maps: 1024, 2048 or 4096 points along a side. The three settings act only while the shadows are dynamic.
+
+Three additions to the original picture are off by default, so that the picture stays the original's until a player chooses them. Each costs graphics card time only while it is on.
+
+- `video.occlusion` darkens the corners, creases and contacts of the scene where the light around them is hidden, worked out from the picture's depth at every frame. It works at two scales: a small one for contacts and creases and one six times larger for the shapes of the scenery. `video.occlusion_places` sets the strength on the places and `video.occlusion_characters` on characters, enemies, mechs and objects, and the darkening is held back to half where the painted colour is nearly black and fades out under thick fog. A character darkens the ground under it only close to its feet, since the shadow there is the game's own. `video.occlusion_radius` is the reach of the small scale as a share of a character's height. Glows, effects, see-through surfaces and the interface are drawn after it and are never darkened.
+- `video.glow` acts in the games that mark their glowing parts, Episode II: their glow is drawn again smoothly at the picture's full resolution, with the halo of the original glow (its size, its strength and how it fades) at a `video.glow_bloom` of 1, and the same share of the picture at every size and shape of it; and neon signs, lamps and screens cast their colour on the surfaces near them (`video.glow_light`), less on places that are already bright. The painted light of the places is kept and only added to. Episode I marks no glowing parts, and the setting changes nothing there.
+- `video.dither` adds a fine noise of less than one step of brightness to the scene's surfaces, to the two additions above and to the picture in the window, so that smooth dark gradients show no bands. The noise is the same at every frame.
+
+[Rendering](../base/render.md#improvements-of-the-picture) describes how they are made.
+
+### Anti-aliasing and texture detail
+
+`video.antialiasing` smooths the stair steps along the edges in the picture, and is off by default, so the picture is the original's. `ssaa` (supersampling) draws the picture larger than the internal resolution and brings it down to its place, each pixel the exact mean of the pixels under it, in linear light. It smooths everything, including the shimmer of textures and the text and interface, without blur, and costs the most: the graphics card draws 2.25 to 9 times the pixels. `smaa` finds the edges in the picture of the scene and blends across them. It costs little and smooths the outlines of models, places, hair and foliage, but not lines thinner than a pixel or the shimmer inside textures. `taa` moves the scene by a different fraction of a pixel at every picture and mixes the pictures before, followed along the motion, into the new one. It is very smooth and steady while the camera is still, makes textures a little softer, and faint trails can follow fast motion. `smaa` and `taa` act before the effects, the glow and the interface are drawn, so text and the original's screen effects are never blurred by them. `video.antialiasing_level` is the level, about as many samples for each pixel: for `ssaa` 2x draws the picture 1.5 times larger on each side, 4x twice and 8x three times (a size above what the graphics card takes is reduced and the log says so), for `smaa` it picks the medium, high or ultra quality, and for `taa` it is 2, 4 or 8 positions within a pixel, where more is smoother and a little softer and the trails last longer. The settings apply at the next frame. In the settings page the level is greyed out while the anti-aliasing is off.
+
+`video.mipmaps` gives textures smaller copies, so that where the places' ground, roads and walls are seen far away, drawn much smaller than they are, they do not shimmer or turn to noise. `original` is as each game did: Episode II draws the smaller copies its places' ground, roads and walls store, with the one the console chose from the distance alone, and Episode I has none. `scenery` also gives smaller copies to the other textures of the places' own surfaces, made from the picture at its first use and keeping the cut-out parts of leaves and grilles. They are used only where a texture is drawn at less than half its size, mostly far away, which calms the shimmer there. Wherever a texture is drawn at half its size or larger, as near the camera, it looks exactly as with `original`. Characters, their equipment, objects, the surfaces with the game's own smaller copies, the interface, the text and the effects never change. `video.anisotropy` keeps the places' surfaces sharp where they are seen far away at a slant, such as floors and roads, by taking up to that many samples along the direction the surface recedes in. It acts on the same surfaces as `scenery` and only where their texture is drawn at less than half its size: with `original` it smooths the full picture of those textures, with `scenery` it works with their smaller copies. It costs a little graphics time at 16x. Both apply at the next frame.
 
 ### Timing
 

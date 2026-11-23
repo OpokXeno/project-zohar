@@ -101,7 +101,7 @@ Then follow the subject at hand. Someone who wants to change the code reads [Bui
 
 ## Episode I
 
-The game module of Episode I is `games/x1/`. Episode II and Episode III will get their own folders here, `x2/` and `x3/`, when their work starts.
+The game module of Episode I is `games/x1/`. Episode III will get its own folder here, `x3/`, when its work starts.
 
 | Page | Subjects |
 | --- | --- |
@@ -127,3 +127,26 @@ The game module of Episode I is `games/x1/`. Episode II and Episode III will get
 | [Debug tools of Episode I](x1/debug-tools.md) | The game's debug menu and test screens, the module's panels, layers and tester actions |
 | [Options and the defect register](x1/options-and-defects.md) | The game's settings and the register of the original's defects |
 | [Automated runs of Episode I](x1/automated-runs.md) | The game's arguments, its report sections and the sweeps |
+
+## Episode II
+
+The game module of Episode II is `games/x2/`.
+
+| Page | Subjects |
+| --- | --- |
+| [Episode II](x2/README.md) | Overview of the game module: layout, units, how it differs from Episode I, where each subsystem is |
+| [Start-up, the frame and code overlays](x2/start-up-and-code-overlays.md) | How the game starts, the one thread, the frame, the two code overlays |
+| [Files and resources](x2/files-and-resources.md) | The file layer, the two discs and their packs, the resource script of a place |
+| [Disc conversion](x2/conversion.md) | What the converter reads from the two discs and writes to the packs |
+| [Text](x2/text.md) | The text tables and how they fill the game's text cells |
+| [The script machine](x2/script-machine.md) | The SB machine: images, libraries, threads and engine calls |
+| [Field](x2/field.md) | The field loop, places, actors, cut scenes and cameras |
+| [Battle](x2/battle.md) | The battle overlay |
+| [Menus](x2/menus.md) | The pause menu, message windows and the screens of the main program |
+| [Movies](x2/movies.md) | Story movies with sound and the event movies of cut scenes |
+| [Sound](x2/sound.md) | Sample banks, songs, streams and the voice bank |
+| [Saves](x2/saves.md) | The memory card module on save stores and the check for Episode I's saves |
+| [The save block](x2/save-block.md) | The format of the saved image |
+| [Options and the defect register](x2/options-and-defects.md) | The game's setting, the register and the places where the code departs from the original |
+| [Automated runs of Episode II](x2/automated-runs.md) | The game's arguments and the report's section |
+| [Debug tools of Episode II](x2/debug-tools.md) | The module's panels, actions, world layers, free camera, script debugger and detectors |

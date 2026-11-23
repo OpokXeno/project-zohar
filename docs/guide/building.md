@@ -17,7 +17,7 @@ This guide says what the build needs, which presets exist, what is fetched and f
 | Python 3 | The rule checks and the scans that `ctest` runs. Without Python they are not registered, and the rest of the build works |
 | A network connection | For the first configure, which downloads the components into a cache |
 
-On Linux, building SDL from its source (always the case with the `release` preset) needs the development packages of the window systems, the input devices and the audio servers. On Debian or Ubuntu these are the packages the continuous integration file `.github/workflows/ci.yml` installs: the Wayland, xkbcommon and X11 libraries with their extensions, EGL and the Mesa OpenGL libraries, ALSA, PulseAudio, PipeWire, D-Bus, udev and libdecor. With `ZOHAR_SYSTEM_SDL` on (the default for the other presets) and an SDL 3.4 package installed, those are not needed.
+On Linux, building SDL from its source (always the case with the `release` preset) needs the development packages of the window systems, the input devices and the audio servers. On Debian or Ubuntu these are the packages the continuous integration file `.github/workflows/ci.yml` installs: the Wayland, xkbcommon and X11 libraries with their extensions, ALSA, PulseAudio, PipeWire, D-Bus, udev and libdecor. With `ZOHAR_SYSTEM_SDL` on (the default for the other presets) and an SDL 3.4 package installed, those are not needed.
 
 ## A first build
 
@@ -76,7 +76,7 @@ The configure step fetches every component at a pinned version, so two builds of
 | Component | What the project uses it for |
 | --- | --- |
 | SDL 3 | The window, events, gamepads, audio output, file dialogs and the user folders |
-| wgpu-native | The graphics interface: Vulkan, Direct3D 12, Metal or OpenGL under one API |
+| wgpu-native | The graphics interface: Vulkan, Direct3D 12 or Metal under one API |
 | Dear ImGui | The launcher, the settings screens and the debug panels |
 | Zstandard | Compression of the data packs |
 | LZ4 | Reading compressed disc images of the `.zso` kind |
