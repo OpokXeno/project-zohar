@@ -210,15 +210,54 @@ void TextureSetSource::default_windows(std::vector<TextureWindow> &windows, std:
     }
 }
 
+void texture_twin_level_size(uint32_t width, uint32_t height, uint32_t level, uint32_t &level_width,
+                             uint32_t &level_height) {
+    level_width = level < 32 ? std::max(width >> level, 1u) : 1u;
+    level_height = level < 32 ? std::max(height >> level, 1u) : 1u;
+}
+
+uint64_t texture_twin_image_bytes(uint32_t width, uint32_t height, uint32_t levels) {
+    uint64_t bytes = 0;
+    for (uint32_t level = 0; level <= levels; level++) {
+        uint32_t w, h;
+        texture_twin_level_size(width, height, level, w, h);
+        bytes += static_cast<uint64_t>(w) * h * 4;
+    }
+    return bytes;
+}
+
 bool build_texture_twin(const TextureSetSource &source, const TextureWindow *windows, const uint32_t *flags,
                         size_t window_count, std::vector<uint8_t> &twin, std::string &error) {
+    return build_texture_twin_levels(source, windows, flags, nullptr, window_count, twin, error);
+}
+
+bool build_texture_twin_levels(const TextureSetSource &source, const TextureWindow *windows, const uint32_t *flags,
+                               const std::vector<TextureWindow> *levels, size_t window_count,
+                               std::vector<uint8_t> &twin, std::string &error) {
     uint64_t pixel_bytes = 0;
+    bool any_level = false;
     for (size_t i = 0; i < window_count; i++) {
         if (!window_in_range(windows[i])) {
             error = "window " + std::to_string(i) + " has values out of range";
             return false;
         }
-        pixel_bytes += static_cast<uint64_t>(windows[i].width) * windows[i].height * 4;
+        const uint32_t level_count = levels ? static_cast<uint32_t>(levels[i].size()) : 0;
+        if (level_count > kTextureTwinMaxLevels) {
+            error = "window " + std::to_string(i) + " has more levels than a texture can have";
+            return false;
+        }
+        for (uint32_t n = 0; n < level_count; n++) {
+            const TextureWindow &l = levels[i][n];
+            uint32_t w, h;
+            texture_twin_level_size(windows[i].width, windows[i].height, n + 1, w, h);
+            if (!window_in_range(l) || l.width != w || l.height != h) {
+                error = "level " + std::to_string(n + 1) + " of window " + std::to_string(i) +
+                        " is not half the size of the level above it";
+                return false;
+            }
+        }
+        any_level = any_level || level_count > 0;
+        pixel_bytes += texture_twin_image_bytes(windows[i].width, windows[i].height, level_count);
     }
     size_t records = kTextureTwinHeaderSize;
     uint64_t pixels_at = records + static_cast<uint64_t>(window_count) * kTextureTwinRecordSize;
@@ -229,7 +268,7 @@ bool build_texture_twin(const TextureSetSource &source, const TextureWindow *win
     twin.assign(static_cast<size_t>(pixels_at + pixel_bytes), 0);
     uint8_t *h = twin.data();
     put_u32(h, kTextureTwinMagic);
-    put_u32(h + 4, kTextureTwinVersion);
+    put_u32(h + 4, any_level ? kTextureTwinVersionLevels : kTextureTwinVersion);
     std::memcpy(h + 8, source.content_key(), 16);
     put_u32(h + 24, static_cast<uint32_t>(twin.size()));
     put_u32(h + 28, static_cast<uint32_t>(window_count));
@@ -247,7 +286,8 @@ bool build_texture_twin(const TextureSetSource &source, const TextureWindow *win
         put_u16(r, w.width);
         put_u16(r + 2, w.height);
         put_u32(r + 4, kTextureTwinFormatRgba);
-        put_u32(r + 8, 0);
+        const uint32_t level_count = levels ? static_cast<uint32_t>(levels[i].size()) : 0;
+        put_u32(r + 8, level_count);
         put_u32(r + 12, flags ? flags[i] : 0);
         put_u32(r + 16, static_cast<uint32_t>(at));
         put_u32(r + 20, 0);
@@ -258,6 +298,16 @@ bool build_texture_twin(const TextureSetSource &source, const TextureWindow *win
         put_u16(r + 42, w.y);
         put_u32(r + 44, w.palette_block);
         at += count * 4;
+        for (uint32_t n = 0; n < level_count; n++) {
+            const TextureWindow &l = levels[i][n];
+            if (!source.decode(l, twin.data() + at)) {
+                error = "level " + std::to_string(n + 1) + " of window " + std::to_string(i) +
+                        " reaches outside the texture memory";
+                twin.clear();
+                return false;
+            }
+            at += static_cast<size_t>(l.width) * l.height * 4;
+        }
     }
     return true;
 }
@@ -277,7 +327,7 @@ bool parse_texture_twin(const uint8_t *twin, size_t size, TextureTwinView &view,
         return false;
     }
     view.version = get_u32(twin + 4);
-    if (view.version != kTextureTwinVersion) {
+    if (view.version != kTextureTwinVersion && view.version != kTextureTwinVersionLevels) {
         error = "a texture set twin of version " + std::to_string(view.version);
         return false;
     }
@@ -297,8 +347,12 @@ bool parse_texture_twin(const uint8_t *twin, size_t size, TextureTwinView &view,
         image.width = get_u16(r);
         image.height = get_u16(r + 2);
         uint64_t offset = get_u64(r + 16);
-        uint64_t bytes = static_cast<uint64_t>(image.width) * image.height * 4;
-        if (get_u32(r + 4) != kTextureTwinFormatRgba || bytes == 0 || offset > size || size - offset < bytes) {
+        image.levels = view.version == kTextureTwinVersionLevels ? get_u32(r + 8) : 0;
+        uint64_t bytes = image.levels <= kTextureTwinMaxLevels
+                             ? texture_twin_image_bytes(image.width, image.height, image.levels)
+                             : 0;
+        if (get_u32(r + 4) != kTextureTwinFormatRgba || image.width == 0 || image.height == 0 || bytes == 0 ||
+            offset > size || size - offset < bytes) {
             error = "image " + std::to_string(i) + " does not fit the twin";
             view.images.clear();
             return false;

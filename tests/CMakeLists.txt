@@ -215,6 +215,9 @@ target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert zohar_app_convert
 # run it, on small discs in the layouts of both games.
 zohar_test(test_game_convert test_game_convert.cpp)
 target_link_libraries(test_game_convert PRIVATE zohar_app_convert zohar_x1_convert zohar_x2_convert)
+# The smaller levels of Episode II's mipmapped textures, from the texture file into the twin.
+zohar_test(test_x2_texture_levels test_x2_texture_levels.cpp)
+target_link_libraries(test_x2_texture_levels PRIVATE zohar_x2_convert zohar_xxhash)
 
 # The packs of a game's discs while a session runs: a pack that appears whole is mounted once, one
 # that is absent, being written or cut is not.

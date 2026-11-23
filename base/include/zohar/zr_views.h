@@ -47,7 +47,11 @@ enum {
      * (zr_view_anchor_color) over the scene as drawn, with the sides of the original picture in
      * white and the sides of the interface width in yellow. */
     ZR_VIEW_LAYOUT = 8,
-    ZR_VIEW_MODES = 9
+    /* The level of detail each pixel's texture was sampled at, where the draw samples smaller levels
+     * (ZR_GPU_VIEW_LEVELS): blue at level 0 through cyan, green, yellow and red to magenta at 5 and
+     * white at 6; grey elsewhere. */
+    ZR_VIEW_TEXTURE_LEVELS = 9,
+    ZR_VIEW_MODES = 10
 };
 
 /* What a draw of a frame is. */

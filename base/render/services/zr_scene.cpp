@@ -36,6 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -53,6 +54,7 @@ const uint32_t kModelVersion = 2;         /* Episode I's twins */
 const uint32_t kModelVersionExtended = 3; /* with the longer material record */
 const uint32_t kModelVersionScroll = 4;   /* with the scroll in the material record */
 const uint32_t kModelVersionFade = 5;     /* with the distance fade and the opacity track */
+const uint32_t kModelVersionLevels = 6;   /* with the whole TEX1 values */
 const size_t kModelHeaderSize = 0x108;
 const size_t kModelBlockSize = 0x148;
 const size_t kModelRunSize = 12;
@@ -88,6 +90,8 @@ const size_t kSectionElement[kModelSections] = {
 
 const uint32_t kTextureMagic = 0x3158545Au; /* "ZTX1" */
 const uint32_t kTextureVersion = 1;
+const uint32_t kTextureVersionLevels = 2; /* with the smaller levels of the images */
+const uint32_t kTextureMaxLevels = 6;
 const size_t kTextureHeaderSize = 32;
 const size_t kTextureRecordSize = 48;
 const uint32_t kTextureFormatRgba = 3;
@@ -131,6 +135,7 @@ struct Window {
     uint32_t log2_width = 0, log2_height = 0, wrap_s = 0, wrap_t = 0;
     uint32_t x = 0, y = 0, width = 0, height = 0;
     uint32_t filter = 0, alpha_from_texture = 0, function = 0;
+    uint32_t filter_upper = 0; /* the upper word of TEX1 (version 6): K in bits 0 to 11 */
 };
 
 struct Material {
@@ -254,7 +259,9 @@ struct ZrTextureSet {
         uint32_t width, height;
         uint64_t offset;
         uint32_t base_block, buffer_width, pixel_format, x, y, palette_block;
+        uint32_t levels; /* the smaller levels after the pixels */
         ZrImage *image;
+        bool generated; /* the image has the levels zr_texture_levels_generate made (video.mipmaps) */
     };
     ZrContext *context = nullptr;
     TwinBytes bytes;
@@ -361,12 +368,12 @@ bool parse_model(ZrModel &m, const char *&error) {
         return false;
     }
     const uint32_t version = get_u32(d + 4);
-    const size_t material_size = version == kModelVersionFade       ? kModelMaterialSizeFade
+    const size_t material_size = version == kModelVersionFade || version == kModelVersionLevels ? kModelMaterialSizeFade
                                  : version == kModelVersionScroll   ? kModelMaterialSizeScroll
                                  : version == kModelVersionExtended ? kModelMaterialSizeExtended
                                                                     : kModelMaterialSize;
     if (version != kModelVersion && version != kModelVersionExtended && version != kModelVersionScroll &&
-        version != kModelVersionFade) {
+        version != kModelVersionFade && version != kModelVersionLevels) {
         error = "its version is not the one this renderer reads";
         return false;
     }
@@ -443,6 +450,10 @@ bool parse_model(ZrModel &m, const char *&error) {
             mat.fade_start = get_f32(p + 0x150);
             mat.fade_range = get_f32(p + 0x154);
             mat.opacity_slot = p[0x158];
+        }
+        if (version >= kModelVersionLevels) {
+            mat.texture.filter_upper = get_u32(p + 0x148);
+            mat.reflection.filter_upper = get_u32(p + 0x14C);
         }
     }
 
@@ -565,7 +576,8 @@ bool parse_texture_set(ZrTextureSet &s, const char *&error) {
         error = "it is not a texture set twin";
         return false;
     }
-    if (get_u32(d + 4) != kTextureVersion) {
+    const uint32_t version = get_u32(d + 4);
+    if (version != kTextureVersion && version != kTextureVersionLevels) {
         error = "its version is not the one this renderer reads";
         return false;
     }
@@ -592,10 +604,15 @@ bool parse_texture_set(ZrTextureSet &s, const char *&error) {
         image.x = get_u16(p + 40);
         image.y = get_u16(p + 42);
         image.palette_block = get_u32(p + 44);
+        image.levels = version == kTextureVersionLevels ? get_u32(p + 8) : 0;
         image.image = nullptr;
-        uint64_t bytes = static_cast<uint64_t>(image.width) * image.height * 4;
-        if (get_u32(p + 4) != kTextureFormatRgba || image.width == 0 || image.height == 0 || image.offset > size ||
-            bytes > size - image.offset) {
+        image.generated = false;
+        /* The pixels of the image and of its smaller levels. */
+        uint64_t bytes = 0;
+        for (uint32_t level = 0; level <= image.levels && image.levels <= kTextureMaxLevels; level++)
+            bytes += static_cast<uint64_t>(std::max(image.width >> level, 1u)) * std::max(image.height >> level, 1u) * 4;
+        if (get_u32(p + 4) != kTextureFormatRgba || image.width == 0 || image.height == 0 ||
+            image.levels > kTextureMaxLevels || image.offset > size || bytes > size - image.offset) {
             error = "an image has a format or pixels that this renderer does not read";
             return false;
         }
@@ -672,6 +689,20 @@ const BoundSet *bound_set(ZrModel *model, ZrTextureSet *set) {
 
 /* ---- The scene of a frame ---- */
 
+/* The texture options of each context (video.mipmaps, video.anisotropy). */
+struct LevelOptions {
+    std::atomic<int> mipmaps{ZR_MIPMAPS_ORIGINAL}, anisotropy{1};
+};
+LevelOptions &level_options(ZrContext *c) {
+    static std::mutex mutex;
+    static std::map<ZrContext *, std::unique_ptr<LevelOptions>> options;
+    std::lock_guard<std::mutex> lock(mutex);
+    std::unique_ptr<LevelOptions> &o = options[c];
+    if (!o)
+        o = std::make_unique<LevelOptions>();
+    return *o;
+}
+
 struct Scene {
     bool view_open = false;
     ZrViewParams view = {};
@@ -703,6 +734,7 @@ struct Scene {
     bool card_native = false;
     /* Where the lit programs are evaluated in this frame (ZR_LIGHTING_, taken at its start). */
     int lighting = ZR_LIGHTING_VERTEX;
+    int mipmaps = ZR_MIPMAPS_ORIGINAL, anisotropy = 1; /* zr_scene_set_mipmaps, zr_scene_set_anisotropy */
     /* Shadows (ZR_SHADOWS_, taken at the frame's start with the map's size, the strength and the
      * softness), and the frame's shadow pass (zr_scene_shadow_begin to zr_scene_shadow_end). */
     int shadows = ZR_SHADOWS_ORIGINAL;
@@ -848,6 +880,8 @@ Scene *scene_of(ZrFrame *f) {
         scene->card_mode = card ? zr_vstage::active_mode(card).load() : ZR_VERTEX_STAGE_PRECISE;
         scene->card_native = card && zr_vstage::compare_native(card).load() != 0;
         scene->lighting = zr_context_lighting(zr_frame_context(f)).load();
+        scene->mipmaps = level_options(zr_frame_context(f)).mipmaps.load();
+        scene->anisotropy = level_options(zr_frame_context(f)).anisotropy.load();
         scene->shadows = zr_context_shadows(zr_frame_context(f)).load();
         scene->shadow_size = zr_context_shadow_size(zr_frame_context(f)).load();
         scene->shadow_strength = zr_context_shadow_strength(zr_frame_context(f)).load();
@@ -1897,6 +1931,28 @@ void window_state(const Window &w, ZrImage *image, ZrState &state, float map[4])
     map[1] = w.wrap_s != kWrapRegionRepeat ? -static_cast<float>(w.x) / static_cast<float>(w.width) : 0.0f;
     map[3] = w.wrap_t != kWrapRegionRepeat ? -static_cast<float>(w.y) / static_cast<float>(w.height) : 0.0f;
 }
+
+/* The level of detail of a material's texture as the original's rasteriser chose it (ZrGpuTextureLevels,
+ * without the view's factor on q): from the whole TEX1 value when it asks for mipmapping (MMIN 2 to 5
+ * and MXL above 0) and the image has smaller levels, else none. TEX1 holds LCM in bit 0, MXL in bits 2
+ * to 4, MMIN in bits 6 to 8, L in bits 19 and 20 and K, signed with 4 fraction bits, in bits 32 to 43.
+ * With MXL 0 the console ignores MMIN and samples level 0 by MMAG, as without levels. Levels past the
+ * last one the texture file stores are left out. */
+ZrGpuTextureLevels texture_levels(const Window &w, uint32_t image_levels) {
+    ZrGpuTextureLevels levels = {};
+    const uint32_t lcm = w.filter & 1u, mxl = (w.filter >> 2) & 7u, mmin = (w.filter >> 6) & 7u;
+    const uint32_t l = (w.filter >> 19) & 3u;
+    if (mmin < 2 || mmin > 5 || mxl == 0 || image_levels == 0)
+        return levels;
+    const int32_t k = static_cast<int32_t>(w.filter_upper << 20) >> 20;
+    levels.k = static_cast<float>(k) / 16.0f;
+    levels.scale = lcm ? 0.0f : static_cast<float>(1u << l);
+    levels.mode = mmin == 2 || mmin == 4 ? ZR_GPU_LEVELS_NEAREST : ZR_GPU_LEVELS_LINEAR;
+    levels.max_level = static_cast<uint8_t>(std::min(mxl, image_levels));
+    levels.min_linear = mmin == 4 || mmin == 5 ? 1 : 0;
+    return levels;
+}
+
 
 /* ---- The stage on the card ----
  *
@@ -3032,6 +3088,13 @@ struct PreparedRun {
     ZrState state = {}, reflection_state = {};
     ZrState second_state = {}; /* the state of its second strip (second_strip_state) */
     bool reflect = false, six_second = false, second_lit = false;
+    /* The level of detail of its texture where the image has smaller levels (texture_levels). */
+    ZrGpuTextureLevels levels = {};
+    /* Its image in the item's set, the filter of its material (MMAG) and the alpha reference its
+     * levels keep their coverage at, for video.mipmaps and video.anisotropy (levels_for_run). */
+    uint32_t image_index = kNone;
+    bool linear = false;
+    uint8_t alpha_reference = 0;
     ColorProgram program = kProgramLight; /* the run's program on the card */
     const float *positions = nullptr, *tex_t = nullptr, *normals = nullptr, *float_colors = nullptr,
                 *face_normals = nullptr;
@@ -3047,6 +3110,41 @@ struct PreparedRun {
      * for a frame whose stage is on the card and not the comparison. */
     int range[4] = {0, 255, 0, 255};
 };
+
+/* The image of a set with levels for video.mipmaps "all": its stored levels, else the levels
+ * zr_texture_levels_generate makes, given to the image at its first draw in that mode. */
+void give_levels(ZrTextureSet *set, uint32_t index, int alpha_reference) {
+    ZrTextureSet::Image &image = set->images[index];
+    ZrImage *made = zr_texture_set_image(set, index);
+    if (!made || image.levels > 0 || image.generated)
+        return;
+    image.generated = true;
+    const int width = static_cast<int>(image.width), height = static_cast<int>(image.height);
+    const int levels = zr_texture_levels_count(width, height);
+    if (levels < 2)
+        return;
+    std::vector<uint8_t> pixels(zr_texture_levels_bytes(width, height, levels));
+    zr_texture_levels_generate(set->bytes.data + image.offset, width, height, alpha_reference, pixels.data());
+    zr_image_update_levels(made, levels, pixels.data());
+}
+
+/* The levels of a run's draw (zr_frame_scene_texture_levels): the original's, with the view's factor on
+ * q, or under video.mipmaps "all" or video.anisotropy the card's own, for a draw with linear filtering. */
+ZrGpuTextureLevels levels_for_run(const Scene &scene, ZrTextureSet *set, const PreparedRun &pr) {
+    ZrGpuTextureLevels levels = pr.levels;
+    const bool all = scene.mipmaps == ZR_MIPMAPS_ALL;
+    if ((all || scene.anisotropy > 1) && pr.linear && set && pr.image_index < set->images.size()) {
+        if (all)
+            give_levels(set, pr.image_index, pr.alpha_reference);
+        levels = ZrGpuTextureLevels{};
+        levels.mode = ZR_GPU_LEVELS_CARD;
+        levels.min_linear = 1;
+        levels.anisotropy = static_cast<uint8_t>(scene.anisotropy > 1 ? scene.anisotropy : 0);
+        return levels;
+    }
+    levels.q_scale = scene.view.texture_q_scale > 0.0f ? scene.view.texture_q_scale : 1.0f;
+    return levels;
+}
 
 /* What prepare_item derived for an item, with the bytes of the inputs it read. */
 struct PreparedItem {
@@ -3437,6 +3535,12 @@ void prepare_item(const Scene &scene, const ZrDrawItem &item, PreparedItem &p) {
             if (image) {
                 float map[4];
                 window_state(w, image, state, map);
+                pr.levels = texture_levels(w, item.texture_set->images[index].levels);
+                pr.image_index = index;
+                pr.linear = state.filter_linear != 0;
+                pr.alpha_reference = state.alpha_test == ZR_ATEST_GEQUAL || state.alpha_test == ZR_ATEST_GREATER
+                                         ? state.alpha_ref
+                                         : 64;
                 in.u_scale = map[0];
                 in.u_offset = map[1];
                 in.v_scale = map[2];
@@ -4154,6 +4258,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                     int left_out[2] = {0, 0};
                     zr_frame_scene_state(f, &state);
                     zr_frame_scene_surface_outputs(f, surface_outputs);
+                    const ZrGpuTextureLevels levels = levels_for_run(scene, item.texture_set, pr);
+                    zr_frame_scene_texture_levels(f, &levels);
                     if (pixel_lit) {
                         light_run(pr);
                         zr_frame_scene_lighting_number(f, lit_run);
@@ -4172,6 +4278,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                                                         range[2], range[3]);
                     }
                     left_out[0] = zr_frame_card_draw(f, place.first_index, (n - 2) * 3, false, 0, range[0], range[1]);
+                    zr_frame_scene_texture_levels(f, nullptr);
                     zr_frame_scene_second(f, nullptr, 0);
                     zr_frame_scene_surface_outputs(f, false);
                     zr_frame_scene_lighting_number(f, pixel_lit && second_lit ? lit_highlight : 0);
@@ -4310,6 +4417,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         zr_frame_scene_state(f, &state);
         zr_frame_scene_surface_outputs(f, surface_outputs);
+        const ZrGpuTextureLevels levels = levels_for_run(scene, item.texture_set, pr);
+        zr_frame_scene_texture_levels(f, &levels);
         if (run_lit) {
             light_run(pr);
             zr_frame_scene_lighting_number(f, lit_run);
@@ -4344,6 +4453,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         zr_frame_scene_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
                                static_cast<int>(scene.triangles.size()), xy, surface,
                                layered ? scene.second.data() : nullptr);
+        zr_frame_scene_texture_levels(f, nullptr);
         zr_frame_scene_second(f, nullptr, 0);
         zr_frame_scene_surface_outputs(f, false);
         zr_frame_scene_lighting_number(f, 0);
@@ -4579,7 +4689,11 @@ ZrImage *zr_texture_set_image(ZrTextureSet *set, uint32_t index) {
         return nullptr;
     ZrTextureSet::Image &image = set->images[index];
     if (!image.image && set->context) {
-        image.image = zr_image_create(set->context, static_cast<int>(image.width), static_cast<int>(image.height));
+        image.image = image.levels > 0 ? zr_image_create_levels(set->context, static_cast<int>(image.width),
+                                                                 static_cast<int>(image.height),
+                                                                 static_cast<int>(image.levels) + 1)
+                                       : zr_image_create(set->context, static_cast<int>(image.width),
+                                                         static_cast<int>(image.height));
         if (image.image)
             zr_image_update(image.image, set->bytes.data + image.offset);
     }
@@ -5847,6 +5961,30 @@ int zr_scene_set_lighting(ZrContext *c, int mode) {
 
 int zr_scene_lighting(ZrContext *c) {
     return c ? zr_context_lighting(c).load() : ZR_LIGHTING_VERTEX;
+}
+
+void zr_scene_set_mipmaps(ZrContext *c, int mode) {
+    if (!c)
+        return;
+    const int use = mode == ZR_MIPMAPS_ALL ? ZR_MIPMAPS_ALL : ZR_MIPMAPS_ORIGINAL;
+    if (level_options(c).mipmaps.exchange(use) != use)
+        zlog_write(log_channel(), ZLOG_INFO, "texture levels: %s", use == ZR_MIPMAPS_ALL ? "all" : "original");
+}
+
+int zr_scene_mipmaps(ZrContext *c) {
+    return c ? level_options(c).mipmaps.load() : ZR_MIPMAPS_ORIGINAL;
+}
+
+void zr_scene_set_anisotropy(ZrContext *c, int samples) {
+    if (!c)
+        return;
+    const int use = samples >= 16 ? 16 : samples >= 8 ? 8 : samples >= 4 ? 4 : samples >= 2 ? 2 : 1;
+    if (level_options(c).anisotropy.exchange(use) != use)
+        zlog_write(log_channel(), ZLOG_INFO, "anisotropy: %d", use);
+}
+
+int zr_scene_anisotropy(ZrContext *c) {
+    return c ? level_options(c).anisotropy.load() : 1;
 }
 
 /* ---- Shadows ---- */

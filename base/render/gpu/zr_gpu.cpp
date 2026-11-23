@@ -12,6 +12,7 @@
 #include <numeric>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -37,7 +38,12 @@ const WGPUTextureFormat kDepthFormat = WGPUTextureFormat_Depth24PlusStencil8;
 /* The sets of extra outputs, one bit per kind. */
 const int kOutputSets = 1 << ZR_GPU_OUTPUT_KINDS;
 const uint32_t kUniformStride = 256; /* a multiple of every backend's uniform offset alignment */
-const int kSamplerCount = 8;
+const int kSamplerCount = 160;
+/* The sampler bits the device adds for a draw that samples a texture's smaller levels
+ * (ZrGpuDrawParams.levels): a linear blend between levels, and a filter within a level above
+ * level 0 that is not the one of ZR_SAMPLER_LINEAR. From bit 5, the anisotropy: 0 none, 1 to 4
+ * for 2, 4, 8 and 16 samples. The samplers are made at their first use. */
+const int kSamplerLevels = 1 << 3, kSamplerMinOther = 1 << 4, kSamplerAnisotropyShift = 5;
 
 struct DrawUniform {
     float target_size[4];
@@ -54,6 +60,9 @@ struct DrawUniform {
     uint32_t second_flags[4];
     float second_fix[4];
     float second_fog[4]; /* the second layer's fog color */
+    /* The level of detail of a texture with smaller levels (ZrGpuTextureLevels): k, scale, the
+     * highest level (negative for the nearest level, 0 for level 0 alone) and q_scale. */
+    float levels[4];
 };
 
 /* The presentation pass's parameters (struct Blit of present.wgsl). */
@@ -211,6 +220,7 @@ struct ZrGpuTexture {
     WGPUTextureView view = nullptr;
     WGPUTextureView depth_view = nullptr; /* the depth alone, of a sampled depth and mask texture */
     int width = 0, height = 0, format = 0, usage = 0;
+    int levels = 1;                        /* zr_gpu_texture_create_levels */
     int space_width = 0, space_height = 0; /* zr_gpu_texture_set_space */
     WGPUBindGroup bind_groups[kSamplerCount] = {};
     uint32_t pairs = 0; /* groups of draws with a second layer that name it (ZrGpuDevice.pair_groups) */
@@ -344,6 +354,7 @@ struct ZrGpuDevice {
                         blit_uniform_layout = nullptr;
     WGPUPipelineLayout draw_layout = nullptr, blit_layout = nullptr, ui_layout = nullptr;
     WGPUSampler samplers[kSamplerCount] = {};
+    float texture_level_bias = 0.0f; /* zr_gpu_set_texture_level_bias */
     ZrGpuTexture *white = nullptr;
     std::unordered_map<TexturePair, WGPUBindGroup, TexturePairHash> pair_groups;
     /* Draws with a second layer: whether the device draws them as two draws give them (0 not tried,
@@ -530,6 +541,32 @@ void grow_buffer(ZrGpuDevice *d, WGPUBuffer *buffer, uint64_t *capacity, uint64_
     *capacity = size;
 }
 
+/* The sampler of a set of sampler bits (ZR_SAMPLER_ and the device's own), made at its first use. */
+WGPUSampler sampler_of(ZrGpuDevice *d, int i) {
+    i = std::clamp(i, 0, kSamplerCount - 1);
+    if (d->samplers[i])
+        return d->samplers[i];
+    WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
+    WGPUFilterMode filter = (i & ZR_SAMPLER_LINEAR) ? WGPUFilterMode_Linear : WGPUFilterMode_Nearest;
+    WGPUFilterMode other = (i & ZR_SAMPLER_LINEAR) ? WGPUFilterMode_Nearest : WGPUFilterMode_Linear;
+    sd.magFilter = filter;
+    sd.minFilter = (i & kSamplerMinOther) ? other : filter;
+    sd.mipmapFilter = (i & kSamplerLevels) ? WGPUMipmapFilterMode_Linear : WGPUMipmapFilterMode_Nearest;
+    /* Without the levels bit a texture with smaller levels is sampled at level 0. */
+    sd.lodMaxClamp = (i & kSamplerLevels) ? 32.0f : 0.0f;
+    sd.addressModeU = (i & ZR_SAMPLER_CLAMP_U) ? WGPUAddressMode_ClampToEdge : WGPUAddressMode_Repeat;
+    sd.addressModeV = (i & ZR_SAMPLER_CLAMP_V) ? WGPUAddressMode_ClampToEdge : WGPUAddressMode_Repeat;
+    sd.addressModeW = WGPUAddressMode_ClampToEdge;
+    /* The library takes anisotropy only with every filter linear (zr_gpu_sampler_anisotropy). */
+    const int anisotropy = (i >> kSamplerAnisotropyShift) & 7;
+    sd.maxAnisotropy = static_cast<uint16_t>(anisotropy > 0 && filter == WGPUFilterMode_Linear &&
+                                                     sd.minFilter == WGPUFilterMode_Linear && (i & kSamplerLevels)
+                                                 ? 1 << std::min(anisotropy, 4)
+                                                 : 1);
+    d->samplers[i] = wgpuDeviceCreateSampler(d->device, &sd);
+    return d->samplers[i];
+}
+
 WGPUBindGroup make_texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, ZrGpuTexture *second,
                                  int second_sampler) {
     WGPUBindGroupEntry entries[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
@@ -537,11 +574,11 @@ WGPUBindGroup make_texture_group(ZrGpuDevice *d, ZrGpuTexture *t, int sampler, Z
     entries[0].binding = 0;
     entries[0].textureView = t->view;
     entries[1].binding = 1;
-    entries[1].sampler = d->samplers[sampler];
+    entries[1].sampler = sampler_of(d, sampler);
     entries[2].binding = 2;
     entries[2].textureView = second->view;
     entries[3].binding = 3;
-    entries[3].sampler = d->samplers[second_sampler];
+    entries[3].sampler = sampler_of(d, second_sampler);
     WGPUBindGroupDescriptor desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     desc.layout = d->texture_layout;
     desc.entryCount = 4;
@@ -889,6 +926,19 @@ fn fs_view(in: VertexOut) -> @location(0) vec4f {
     if (VIEW_MODE == 3u) {
         return vec4f(1.0 / 255.0, 0.0, 0.0, 1.0);
     }
+    if (VIEW_MODE == 9u) {
+        let brightness = 0.3 + 0.7 * dot(c.rgb, vec3f(0.299, 0.587, 0.114));
+        if (draw.levels.z == 0.0) {
+            return vec4f(vec3f(0.5 * brightness), c.a);
+        }
+        var ramp = array<vec3f, 7>(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 1.0), vec3f(0.0, 1.0, 0.0),
+                                   vec3f(1.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), vec3f(1.0, 0.0, 1.0),
+                                   vec3f(1.0, 1.0, 1.0));
+        let level = texture_level(in.q);
+        let low = u32(floor(level));
+        let high = min(low + 1u, 6u);
+        return vec4f(mix(ramp[low], ramp[high], level - floor(level)) * brightness, c.a);
+    }
     if (VIEW_MODE >= 5u) {
         let strongest = max(c.r, max(c.g, c.b));
         if ((VIEW_MODE == 6u && c.a < 2.0 / 128.0) || (VIEW_MODE == 7u && strongest < 2.0 / 255.0) ||
@@ -958,12 +1008,12 @@ WGPUShaderModule output_shader(ZrGpuDevice *d, int outputs, bool lit) {
     }
     fields += "}\n";
     const char *const color = lit ? "    o.color = lit_color(in);\n"
-                                  : "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog, in.uv2, in.color2, in.fog2));\n";
+                                  : "    o.color = draw_color(VertexOut(in.position, in.uv, in.color, in.fog, in.uv2, in.color2, in.fog2, in.q));\n";
     std::string source =
         (lit ? lighting_source(d) : draw_source(d)) + "\n" + fields +
         "\n@fragment\nfn fs_outputs(in: VertexOutputs) -> Outputs {\n    var o: Outputs;\n" +
         /* The sample and the derivatives come before draw_color, whose test may discard. */
-        ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv);\n" : "") +
+        ((outputs & (1 << ZR_GPU_OUTPUT_BASE_COLOR)) ? "    let texel = texel_of(in.uv, in.q);\n" : "") +
         ((outputs & (1 << ZR_GPU_OUTPUT_NORMAL)) ? "    let facing = cross(dpdy(in.world), dpdx(in.world));\n" : "") +
         color + values + "    return o;\n}\n" + "\n@fragment\nfn fs_zero(in: " + (lit ? "VertexOutputs" : "VertexOut") +
         ") -> Outputs {\n    var o: Outputs;\n" + (lit ? color : "    o.color = draw_color(in);\n") + zeros +
@@ -1429,18 +1479,8 @@ void create_shared_objects(ZrGpuDevice *d) {
     pl.bindGroupLayouts = ui_groups;
     d->ui_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
 
-    for (int i = 0; i < kSamplerCount; i++) {
-        WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
-        WGPUFilterMode filter = (i & ZR_SAMPLER_LINEAR) ? WGPUFilterMode_Linear : WGPUFilterMode_Nearest;
-        sd.magFilter = filter;
-        sd.minFilter = filter;
-        sd.mipmapFilter = WGPUMipmapFilterMode_Nearest;
-        sd.addressModeU = (i & ZR_SAMPLER_CLAMP_U) ? WGPUAddressMode_ClampToEdge : WGPUAddressMode_Repeat;
-        sd.addressModeV = (i & ZR_SAMPLER_CLAMP_V) ? WGPUAddressMode_ClampToEdge : WGPUAddressMode_Repeat;
-        sd.addressModeW = WGPUAddressMode_ClampToEdge;
-        sd.maxAnisotropy = 1;
-        d->samplers[i] = wgpuDeviceCreateSampler(d->device, &sd);
-    }
+    for (int i = 0; i < kSamplerLevels; i++)
+        sampler_of(d, i);
 
     d->white = zr_gpu_texture_create(d, 1, 1, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
     const uint8_t white_pixel[4] = {255, 255, 255, 255};
@@ -2925,12 +2965,35 @@ int zr_gpu_output_format(int kind) {
     }
 }
 
+namespace {
+
+/* The bytes a texture takes with its levels. */
+uint64_t texture_bytes(const ZrGpuTexture *t) {
+    uint64_t bytes = 0;
+    for (int level = 0; level < t->levels; level++)
+        bytes += static_cast<uint64_t>(std::max(t->width >> level, 1)) *
+                 static_cast<uint64_t>(std::max(t->height >> level, 1)) *
+                 static_cast<uint64_t>(zr_gpu_format_bytes(t->format));
+    return bytes;
+}
+
+} // namespace
+
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage) {
+    return zr_gpu_texture_create_levels(d, width, height, format, usage, 1);
+}
+
+int zr_gpu_texture_levels(const ZrGpuTexture *t) {
+    return t ? t->levels : 0;
+}
+
+ZrGpuTexture *zr_gpu_texture_create_levels(ZrGpuDevice *d, int width, int height, int format, int usage,
+                                           int levels) {
     WGPUTextureDescriptor desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
     desc.dimension = WGPUTextureDimension_2D;
     desc.size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
     desc.format = library_format(format);
-    desc.mipLevelCount = 1;
+    desc.mipLevelCount = static_cast<uint32_t>(std::max(levels, 1));
     desc.sampleCount = 1;
     desc.usage = WGPUTextureUsage_None;
     if (usage & ZR_GPU_USAGE_SAMPLED)
@@ -2954,14 +3017,14 @@ ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int f
     }
     t->width = width;
     t->height = height;
+    t->levels = static_cast<int>(desc.mipLevelCount);
     t->space_width = width;
     t->space_height = height;
     t->format = format;
     t->usage = usage;
     t->alpha_high = (usage & ZR_GPU_USAGE_TARGET) || format != ZR_GPU_FORMAT_RGBA8 ? 255 : 0;
     d->live_textures++;
-    d->live_texture_bytes += static_cast<uint64_t>(width) * static_cast<uint64_t>(height) *
-                             static_cast<uint64_t>(zr_gpu_format_bytes(format));
+    d->live_texture_bytes += texture_bytes(t);
     return t;
 }
 
@@ -2996,8 +3059,7 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
     wgpuTextureDestroy(t->texture);
     wgpuTextureRelease(t->texture);
     d->live_textures--;
-    d->live_texture_bytes -= static_cast<uint64_t>(t->width) * static_cast<uint64_t>(t->height) *
-                             static_cast<uint64_t>(zr_gpu_format_bytes(t->format));
+    d->live_texture_bytes -= texture_bytes(t);
     delete t;
 }
 
@@ -3068,6 +3130,51 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
     if (start)
         count_timed_upload(bytes, start);
+}
+
+void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels) {
+    if (level < 0 || level >= t->levels)
+        return;
+    const uint32_t width = std::max(static_cast<uint32_t>(t->width) >> level, 1u);
+    const uint32_t height = std::max(static_cast<uint32_t>(t->height) >> level, 1u);
+    WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    destination.texture = t->texture;
+    destination.mipLevel = static_cast<uint32_t>(level);
+    WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+    layout.bytesPerRow = width * 4;
+    layout.rowsPerImage = height;
+    WGPUExtent3D size = {width, height, 1};
+    const uint64_t bytes = static_cast<uint64_t>(width) * height * 4;
+    d->stats.texture_write_bytes += bytes;
+    /* The smaller levels hold no alpha above their level 0's (zr_texture_levels_generate). */
+    const uint8_t *texels = static_cast<const uint8_t *>(pixels);
+    for (uint64_t i = 3; level == 0 && i < bytes && t->alpha_high < 255; i += 4)
+        t->alpha_high = std::max<int>(t->alpha_high, texels[i]);
+    wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+}
+
+void zr_gpu_set_texture_level_bias(ZrGpuDevice *d, float bias) {
+    if (d)
+        d->texture_level_bias = std::isfinite(bias) ? std::clamp(bias, -4.0f, 4.0f) : 0.0f;
+}
+
+int zr_gpu_sampler_anisotropy(int anisotropy, int sampler) {
+    if (anisotropy < 2 || !(sampler & ZR_SAMPLER_LINEAR) || (sampler & kSamplerMinOther))
+        return 0;
+    return anisotropy >= 16 ? 4 : anisotropy >= 8 ? 3 : anisotropy >= 4 ? 2 : 1;
+}
+
+float zr_gpu_texture_level(const ZrGpuTextureLevels *levels, float q) {
+    if (!levels || levels->mode == ZR_GPU_LEVELS_NONE)
+        return 0.0f;
+    float level = levels->k;
+    if (levels->scale != 0.0f) {
+        const float scaled = q * (levels->q_scale > 0.0f ? levels->q_scale : 1.0f);
+        level -= std::log2(std::fabs(scaled)) * levels->scale;
+    }
+    if (levels->mode == ZR_GPU_LEVELS_NEAREST)
+        level = std::floor(level + 0.5f);
+    return std::clamp(level, 0.0f, static_cast<float>(levels->max_level));
 }
 
 ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc) {
@@ -3561,6 +3668,26 @@ void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     /* The premultiplication in bits 0 and 1, the integer arithmetic of the texture function in bit 2. */
     u.flags[3] = params->premultiply | (params->integer_color ? 4u : 0u);
     u.fog_color[3] = params->fix / 128.0f;
+    if (texture && params->levels.mode == ZR_GPU_LEVELS_CARD) {
+        /* The card's own level, with the bias of the device (zr_gpu_set_texture_level_bias), and the
+         * anisotropy where every filter is linear. */
+        const ZrGpuTextureLevels &l = params->levels;
+        u.levels[0] = d->texture_level_bias;
+        sampler |= kSamplerLevels;
+        if ((l.min_linear != 0) != ((sampler & ZR_SAMPLER_LINEAR) != 0))
+            sampler |= kSamplerMinOther;
+        sampler |= zr_gpu_sampler_anisotropy(l.anisotropy, sampler) << kSamplerAnisotropyShift;
+    } else if (texture && texture->levels > 1 && params->levels.mode != ZR_GPU_LEVELS_NONE) {
+        const ZrGpuTextureLevels &l = params->levels;
+        const float highest = static_cast<float>(std::min<int>(l.max_level, texture->levels - 1));
+        u.levels[0] = l.k;
+        u.levels[1] = l.scale;
+        u.levels[2] = l.mode == ZR_GPU_LEVELS_NEAREST ? -highest : highest;
+        u.levels[3] = l.q_scale > 0.0f ? l.q_scale : 1.0f;
+        sampler |= kSamplerLevels;
+        if ((l.min_linear != 0) != ((sampler & ZR_SAMPLER_LINEAR) != 0))
+            sampler |= kSamplerMinOther;
+    }
     if (p->lit) {
         /* A lit draw without a record of this encode is not drawn. */
         if (params->lighting == 0 || params->lighting > d->lighting.size())

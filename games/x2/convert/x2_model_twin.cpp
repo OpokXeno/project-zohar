@@ -34,12 +34,18 @@ void put_name(char out[32], const std::string &text) {
 
 bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &error) {
     out = ModelTwinMaterial();
-    if ((m.flags & kPxyMaterialTextured) && m.tex0 != 0 &&
-        !model_twin_texture(out.texture, m.tex0, m.tex1, m.clamp, kPxyTextureAreaBlock, error))
-        return false;
-    if ((m.flags & kPxyMaterialSecondTexture) && m.tex0_second != 0 &&
-        !model_twin_texture(out.reflection, m.tex0_second, m.tex1_second, m.clamp_second, kPxyTextureAreaBlock, error))
-        return false;
+    if ((m.flags & kPxyMaterialTextured) && m.tex0 != 0) {
+        if (!model_twin_texture(out.texture, m.tex0, m.tex1, m.clamp, kPxyTextureAreaBlock, error))
+            return false;
+        /* The upper word of TEX1, the second word of its register row: K. */
+        out.filter_upper[0] = m.tex1_upper[0];
+    }
+    if ((m.flags & kPxyMaterialSecondTexture) && m.tex0_second != 0) {
+        if (!model_twin_texture(out.reflection, m.tex0_second, m.tex1_second, m.clamp_second, kPxyTextureAreaBlock,
+                                error))
+            return false;
+        out.filter_upper[1] = m.tex1_second_upper[0];
+    }
     out.flags = m.flags;
     std::memcpy(out.color, m.color, sizeof(out.color));
     std::memcpy(out.specular, m.highlight, sizeof(m.highlight));
@@ -68,7 +74,7 @@ bool fill_material(const PxyMaterial &m, ModelTwinMaterial &out, std::string &er
 
 bool build_model_twin(const PxyFile &file, const uint8_t *data, ModelTwin &twin, std::string &error) {
     twin = ModelTwin();
-    twin.version = kModelTwinVersionFade;
+    twin.version = kModelTwinVersionLevels;
     pxy_content_key(data, file.file_size, twin.content_key);
     twin.part_count = static_cast<uint32_t>(file.geometry.size());
     twin.joint_count = file.joint_count;

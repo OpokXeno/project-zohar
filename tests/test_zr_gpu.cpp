@@ -2,6 +2,7 @@
  * The backend comes from the first extra argument: default or vulkan. */
 #include "zohar/zlog.h"
 #include "zohar/zr_gpu.h"
+#include "zohar/zr_scene.h"
 #include "ztest.h"
 
 #include <cmath>
@@ -528,6 +529,211 @@ int main(int argc, char **argv) {
         read();
         /* The green of the vertex colors is linear on the screen: half way at the middle. */
         ZTEST_CHECK(near(32, 32, 128, 129, 128, 3));
+        zr_gpu_texture_destroy(dev, tex);
+    }
+
+/* ---- The level of a texture with smaller levels, from q as the original's rasteriser chose it ---- */
+    {
+        /* On the processor, against values worked out by hand: level = k + log2(1 / (q q_scale)) scale. */
+        ZrGpuTextureLevels l = {};
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 0.5f) == 0.0f); /* none: level 0 */
+        l.mode = ZR_GPU_LEVELS_LINEAR;
+        l.k = -3.5625f;
+        l.scale = 1.0f;
+        l.max_level = 4;
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 1.0f / 64.0f) == 2.4375f);
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 0.5f) == 0.0f);         /* below 0: level 0 */
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 1.0f / 1024.0f) == 4.0f); /* past MXL */
+        l.q_scale = 2.0f;                                             /* a zoomed view: one level less */
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 1.0f / 64.0f) == 1.4375f);
+        l.q_scale = 0.0f;
+        l.mode = ZR_GPU_LEVELS_NEAREST;
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 1.0f / 64.0f) == 2.0f);  /* 2.4375 to the nearest */
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 1.0f / 128.0f) == 3.0f); /* 3.4375 */
+        l.k = 0.5f;
+        l.scale = 2.0f; /* L = 1 */
+        l.max_level = 5;
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 0.25f) == 5.0f); /* 4.5, a half up */
+        l.mode = ZR_GPU_LEVELS_LINEAR;
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 0.25f) == 4.5f);
+        l.scale = 0.0f; /* LCM 1: K everywhere */
+        l.k = 2.25f;
+        ZTEST_CHECK(zr_gpu_texture_level(&l, 1.0f / 512.0f) == 2.25f && zr_gpu_texture_level(&l, 1.0f) == 2.25f);
+
+        /* On the card: a 64 x 64 texture with its six smaller levels, each a flat color, red 36 times
+         * its level. Eight bands of the target with q = 2^-j, j = 0 to 7. */
+        ZrGpuTexture *tex = zr_gpu_texture_create_levels(dev, 64, 64, ZR_GPU_FORMAT_RGBA8,
+                                                         ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST, 7);
+        ZTEST_CHECK_EQ(zr_gpu_texture_levels(tex), 7);
+        for (int level = 0; level < 7; level++) {
+            const int side = 64 >> level;
+            std::vector<uint8_t> flat(static_cast<size_t>(side) * side * 4);
+            for (size_t i = 0; i < flat.size(); i += 4) {
+                flat[i] = static_cast<uint8_t>(36 * level);
+                flat[i + 1] = 0;
+                flat[i + 2] = static_cast<uint8_t>(255 - 36 * level);
+                flat[i + 3] = 128;
+            }
+            zr_gpu_texture_write_level(dev, tex, level, flat.data());
+        }
+        auto bands = [&](const ZrGpuTextureLevels &levels, int sampler) {
+            begin(0, 0, 0, 0);
+            std::vector<ZrGpuVertex> v;
+            for (int j = 0; j < 8; j++) {
+                const size_t at = v.size();
+                quad(v, static_cast<float>(j * 8), 0, static_cast<float>(j * 8 + 8), 64, 0, 128, 128, 128, 128);
+                for (size_t i = at; i < v.size(); i++)
+                    v[i].q = std::ldexp(1.0f, -j);
+            }
+            ZrGpuDrawParams params = default_params();
+            params.tfx = ZR_TFX_DECAL;
+            params.tcc = 0;
+            params.levels = levels;
+            draw(base_desc(), v, tex, &params, sampler);
+            read();
+        };
+        ZrGpuTextureLevels nearest = {};
+        nearest.mode = ZR_GPU_LEVELS_NEAREST;
+        nearest.k = -0.25f; /* level j - 0.25, to the nearest: j */
+        nearest.scale = 1.0f;
+        nearest.max_level = 6;
+        nearest.min_linear = 1;
+        bands(nearest, ZR_SAMPLER_LINEAR);
+        for (int j = 0; j < 8; j++) {
+            const int level = std::min(j, 6);
+            ZTEST_CHECK(near(j * 8 + 4, 32, 36 * level, 0, 255 - 36 * level));
+        }
+        /* Between levels: halfway from level j - 1 to j. */
+        ZrGpuTextureLevels linear = nearest;
+        linear.mode = ZR_GPU_LEVELS_LINEAR;
+        linear.k = -0.5f;
+        bands(linear, ZR_SAMPLER_LINEAR);
+        ZTEST_CHECK(near(4, 32, 0, 0, 255));
+        for (int j = 1; j < 7; j++)
+            ZTEST_CHECK(near(j * 8 + 4, 32, 36 * j - 18, 0, 255 - (36 * j - 18), 2));
+        /* The factor on q of a zoomed view takes two levels less, and a highest level stops them. */
+        ZrGpuTextureLevels zoomed = nearest;
+        zoomed.q_scale = 4.0f;
+        zoomed.max_level = 3;
+        bands(zoomed, ZR_SAMPLER_LINEAR);
+        for (int j = 0; j < 8; j++) {
+            const int level = std::min(std::max(j - 2, 0), 3);
+            ZTEST_CHECK(near(j * 8 + 4, 32, 36 * level, 0, 255 - 36 * level));
+        }
+        /* A draw that asks for no level samples level 0, however small the texture is drawn. */
+        bands(ZrGpuTextureLevels{}, ZR_SAMPLER_LINEAR);
+        for (int j = 0; j < 8; j++)
+            ZTEST_CHECK(near(j * 8 + 4, 32, 0, 0, 255));
+        zr_gpu_texture_destroy(dev, tex);
+    }
+
+/* ---- video.mipmaps "all": levels made from a known pattern ---- */
+    {
+        /* A 4 x 4 checker of black and white texels, opaque: level 1 is one grey in linear light (the
+         * stored level nearest half the light, 188), level 2 the same. */
+        std::vector<uint8_t> checker(4 * 4 * 4);
+        for (int i = 0; i < 16; i++) {
+            const uint8_t v = ((i % 4) + (i / 4)) % 2 ? 255 : 0;
+            checker[i * 4] = checker[i * 4 + 1] = checker[i * 4 + 2] = v;
+            checker[i * 4 + 3] = 128;
+        }
+        ZTEST_CHECK_EQ(zr_texture_levels_count(4, 4), 3);
+        ZTEST_CHECK_EQ(zr_texture_levels_count(8, 2), 4);
+        std::vector<uint8_t> chain(zr_texture_levels_bytes(4, 4, 3));
+        ZTEST_CHECK_EQ(chain.size(), (16u + 4u + 1u) * 4u);
+        ZTEST_CHECK_EQ(zr_texture_levels_generate(checker.data(), 4, 4, 0, chain.data()), 3);
+        ZTEST_CHECK(std::memcmp(chain.data(), checker.data(), checker.size()) == 0);
+        for (int t = 16; t < 21; t++) {
+            ZTEST_CHECK_EQ(chain[t * 4], 188);
+            ZTEST_CHECK_EQ(chain[t * 4 + 3], 128);
+        }
+        /* The color of a clear texel does not bleed in: a red opaque texel beside three clear green
+         * ones gives red, at a quarter of the alpha. */
+        uint8_t mixed[2 * 2 * 4] = {255, 0, 0, 128, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0};
+        uint8_t mixed_chain[(4 + 1) * 4];
+        ZTEST_CHECK_EQ(zr_texture_levels_generate(mixed, 2, 2, 0, mixed_chain), 2);
+        ZTEST_CHECK(mixed_chain[16] == 255 && mixed_chain[17] == 0 && mixed_chain[19] == 32);
+        /* A cut-out: an 8 x 8 grille of one opaque texel in four (columns 0 and 4 and rows 0 and 4 of a
+         * pattern of 16, here every second texel of every second row). An average lowers the alpha to
+         * a quarter at level 1 and fails an alpha test at 64 everywhere; the levels keep a quarter of
+         * their texels at or above the reference. */
+        std::vector<uint8_t> grille(8 * 8 * 4, 0);
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++)
+                if (x % 2 == 0 && y % 2 == 0) {
+                    uint8_t *p = &grille[(y * 8 + x) * 4];
+                    p[0] = p[1] = p[2] = 200;
+                    p[3] = 128;
+                }
+        std::vector<uint8_t> grille_chain(zr_texture_levels_bytes(8, 8, 4));
+        ZTEST_CHECK_EQ(zr_texture_levels_generate(grille.data(), 8, 8, 64, grille_chain.data()), 4);
+        int passing = 0;
+        for (int t = 0; t < 16; t++)
+            passing += grille_chain[(64 + t) * 4 + 3] >= 64;
+        ZTEST_CHECK_EQ(passing, 16); /* level 1: every texel a quarter opaque, scaled up to pass */
+        std::vector<uint8_t> plain_chain(grille_chain.size());
+        zr_texture_levels_generate(grille.data(), 8, 8, 0, plain_chain.data());
+        ZTEST_CHECK_EQ(plain_chain[64 * 4 + 3], 32); /* without the reference: the plain average */
+    }
+
+    /* ---- The card's level and the anisotropy (ZR_GPU_LEVELS_CARD) ---- */
+    {
+        ZTEST_CHECK_EQ(zr_gpu_sampler_anisotropy(16, ZR_SAMPLER_LINEAR), 4);
+        ZTEST_CHECK_EQ(zr_gpu_sampler_anisotropy(8, ZR_SAMPLER_LINEAR | ZR_SAMPLER_CLAMP_U), 3);
+        ZTEST_CHECK_EQ(zr_gpu_sampler_anisotropy(4, ZR_SAMPLER_LINEAR), 2);
+        ZTEST_CHECK_EQ(zr_gpu_sampler_anisotropy(2, ZR_SAMPLER_LINEAR), 1);
+        ZTEST_CHECK_EQ(zr_gpu_sampler_anisotropy(1, ZR_SAMPLER_LINEAR), 0);
+        ZTEST_CHECK_EQ(zr_gpu_sampler_anisotropy(16, 0), 0); /* nearest: none */
+        /* A 64 x 64 texture with flat colored levels drawn at 8 x 8 pixels: the card takes level 3. */
+        ZrGpuTexture *tex = zr_gpu_texture_create_levels(dev, 64, 64, ZR_GPU_FORMAT_RGBA8,
+                                                         ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST, 7);
+        for (int level = 0; level < 7; level++) {
+            const int side = 64 >> level;
+            std::vector<uint8_t> flat(static_cast<size_t>(side) * side * 4);
+            for (size_t i = 0; i < flat.size(); i += 4) {
+                flat[i] = static_cast<uint8_t>(36 * level);
+                flat[i + 1] = 0;
+                flat[i + 2] = static_cast<uint8_t>(255 - 36 * level);
+                flat[i + 3] = 128;
+            }
+            zr_gpu_texture_write_level(dev, tex, level, flat.data());
+        }
+        const uint64_t errors = zr_gpu_error_count(dev);
+        for (int anisotropy : {0, 16}) {
+            begin(0, 0, 0, 0);
+            std::vector<ZrGpuVertex> v;
+            quad(v, 0, 0, 8, 8, 0, 128, 128, 128, 128);
+            ZrGpuDrawParams params = default_params();
+            params.tfx = ZR_TFX_DECAL;
+            params.tcc = 0;
+            params.levels.mode = ZR_GPU_LEVELS_CARD;
+            params.levels.min_linear = 1;
+            params.levels.anisotropy = static_cast<uint8_t>(anisotropy);
+            draw(base_desc(), v, tex, &params, ZR_SAMPLER_LINEAR);
+            read();
+            ZTEST_CHECK(near(4, 4, 108, 0, 147, 3));
+        }
+        /* A long thin quad, 64 texels across 64 pixels and 64 texels down 4 pixels: without anisotropy
+         * the card takes the level of the shorter side (4), with 16 samples the level of the longer (0). */
+        for (int anisotropy : {0, 16}) {
+            begin(0, 0, 0, 0);
+            std::vector<ZrGpuVertex> v;
+            quad(v, 0, 0, 64, 4, 0, 128, 128, 128, 128);
+            ZrGpuDrawParams params = default_params();
+            params.tfx = ZR_TFX_DECAL;
+            params.tcc = 0;
+            params.levels.mode = ZR_GPU_LEVELS_CARD;
+            params.levels.min_linear = 1;
+            params.levels.anisotropy = static_cast<uint8_t>(anisotropy);
+            draw(base_desc(), v, tex, &params, ZR_SAMPLER_LINEAR);
+            read();
+            const uint8_t *p = &pixels[(2 * W + 32) * 4];
+            if (anisotropy == 0)
+                ZTEST_CHECK(p[0] >= 36 * 3);
+            else
+                ZTEST_CHECK(p[0] <= 36 * 2);
+        }
+        ZTEST_CHECK_EQ(zr_gpu_error_count(dev), errors);
         zr_gpu_texture_destroy(dev, tex);
     }
 

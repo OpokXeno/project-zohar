@@ -68,6 +68,8 @@ const SectionRule kSections[] = {
     {"video.frame_rate", "picture"},
     {"video.frame_limiter", "picture"},
     {"video.lighting", "graphics"},
+    {"video.mipmaps", "graphics"},
+    {"video.anisotropy", "graphics"},
     {"video.shadows", "graphics"},
     {"video.shadow_quality", "graphics"},
     {"video.shadow_strength", "graphics"},

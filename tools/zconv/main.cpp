@@ -333,10 +333,14 @@ static int cmd_twins_x2(const char *main_pack_path, const char *output) {
                 static_cast<unsigned long long>(report.effect_images_failed),
                 static_cast<unsigned long long>(report.effect_pairs_refused),
                 static_cast<unsigned long long>(report.effect_unreachable));
-    std::printf("texture files: %llu with %llu sets and %llu images\n",
+    std::printf("mipmapped materials that ask other levels of a texture than one before them: %llu\n",
+                static_cast<unsigned long long>(report.mipmap_conflicts));
+    std::printf("texture files: %llu with %llu sets and %llu images, %llu of them with %llu smaller levels\n",
                 static_cast<unsigned long long>(report.texture_files),
                 static_cast<unsigned long long>(report.texture_file_sets),
-                static_cast<unsigned long long>(report.texture_file_images));
+                static_cast<unsigned long long>(report.texture_file_images),
+                static_cast<unsigned long long>(report.texture_file_mipmapped),
+                static_cast<unsigned long long>(report.texture_file_levels));
     return 0;
 }
 

@@ -43,6 +43,11 @@ static_assert(sizeof(kAntialiasingLevels) / sizeof(kAntialiasingLevels[0]) == ZR
               "one name per level");
 
 const char *const kShadowModes[] = {"original", "dynamic"};
+const char *const kMipmapModes[] = {"original", "all"};
+static_assert(sizeof(kMipmapModes) / sizeof(kMipmapModes[0]) == ZR_MIPMAPS_COUNT, "one name per mode");
+/* The values of video.anisotropy and the samples of each. */
+const char *const kAnisotropies[] = {"off", "2x", "4x", "8x", "16x"};
+const int kAnisotropySamples[] = {1, 2, 4, 8, 16};
 const char *const kShadowQualities[] = {"low", "medium", "high"};
 /* The shadow map's texels along a side for each value of video.shadow_quality. */
 const int kShadowSizes[] = {1024, 2048, 4096};
@@ -113,6 +118,10 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         zcfg_register_enum(r, "video.vertex_stage", ZR_VERTEX_STAGE_FAST, kVertexStages, ZR_VERTEX_STAGE_COUNT, &now);
     now.description_key = "settings.video.lighting";
     o->lighting = zcfg_register_enum(r, "video.lighting", ZR_LIGHTING_VERTEX, kLightingModes, ZR_LIGHTING_COUNT, &now);
+    now.description_key = "settings.video.mipmaps";
+    o->mipmaps = zcfg_register_enum(r, "video.mipmaps", ZR_MIPMAPS_ORIGINAL, kMipmapModes, ZR_MIPMAPS_COUNT, &now);
+    now.description_key = "settings.video.anisotropy";
+    o->anisotropy = zcfg_register_enum(r, "video.anisotropy", 0, kAnisotropies, 5, &now);
     now.description_key = "settings.video.shadows";
     o->shadows = zcfg_register_enum(r, "video.shadows", ZR_SHADOWS_ORIGINAL, kShadowModes, ZR_SHADOWS_COUNT, &now);
     now.description_key = "settings.video.shadow_quality";
@@ -407,6 +416,15 @@ void apply_vertex_stage(void *user) {
                use != asked ? zcfg_enum_name(d->options.vertex_stage, asked) : "");
 }
 
+/* video.mipmaps and video.anisotropy, at the next frame. */
+void apply_texture_levels(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || !d->options.mipmaps || !d->options.anisotropy)
+        return;
+    zr_scene_set_mipmaps(d->render, zcfg_get_int(d->options.mipmaps));
+    zr_scene_set_anisotropy(d->render, kAnisotropySamples[std::min(std::max(zcfg_get_int(d->options.anisotropy), 0), 4)]);
+}
+
 void apply_lighting(void *user) {
     DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
     if (d->stopped || !d->options.lighting)
@@ -531,6 +549,11 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
     if (o.lighting) {
         zcfg_on_change(o.lighting, apply_lighting, d);
         apply_lighting(d);
+    }
+    if (o.mipmaps && o.anisotropy) {
+        zcfg_on_change(o.mipmaps, apply_texture_levels, d);
+        zcfg_on_change(o.anisotropy, apply_texture_levels, d);
+        apply_texture_levels(d);
     }
 
     if (o.shadows) {

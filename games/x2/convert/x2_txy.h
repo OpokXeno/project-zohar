@@ -71,11 +71,29 @@ class TxySetSource : public zgc::TextureSetSource {
     bool load(const TxyFile &file, const uint8_t *data, size_t size, uint32_t set, std::string &error);
 };
 
+/* The levels a model asks of a texture: the window of a mipmapped material's texture (TEX0 and
+ * the region of CLAMP) and the windows of its levels 1 to MXL, at the bases and buffer widths of
+ * MIPTBP1 and MIPTBP2, in the base's pixel format and through the base's palette (the console
+ * takes CBP from TEX0 for every level), each side halved per level. */
+struct TxyLevelRequest {
+    zgc::TextureWindow base = {};
+    std::vector<zgc::TextureWindow> levels;
+};
+
 /* The windows of the textures of a set, sorted: one per texture record of the set that is not
  * a smaller mipmap level, as far as the set's uploads cover it. The base and the palette are
- * the record's blocks, the buffer width is the sheet's, the rectangle starts at the base. */
+ * the record's blocks, the buffer width is the sheet's, the rectangle starts at the base.
+ *
+ * When levels is given, it receives per window the windows of its smaller levels. Where requests
+ * (the materials of the models drawn with the file) name the window, the levels are those the
+ * first request names: what the console read through MIPTBP. Otherwise the base picture of a
+ * mipmapped texture (level -1) takes the records that follow it in the table, levels 1, 2 and
+ * so on, read through the base's palette. The levels stop at the first that is not half the
+ * size of the level above or lies outside the set's uploads. */
 void txy_windows(const TxyFile &file, const TxySetSource &source, uint32_t set,
-                 std::vector<zgc::TextureWindow> &windows);
+                 std::vector<zgc::TextureWindow> &windows,
+                 std::vector<std::vector<zgc::TextureWindow>> *levels = nullptr,
+                 const std::vector<TxyLevelRequest> *requests = nullptr);
 
 } // namespace x2
 

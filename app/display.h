@@ -50,6 +50,8 @@ struct DisplayOptions {
     ZcfgOption *vertex_stage = nullptr;    /* ZR_VERTEX_STAGE_, applied at the next frame */
     ZcfgOption *resolution = nullptr;      /* DISPLAY_RESOLUTION_, applied at the next frame */
     ZcfgOption *lighting = nullptr;        /* ZR_LIGHTING_, applied at the next frame */
+    ZcfgOption *mipmaps = nullptr;         /* ZR_MIPMAPS_, applied at the next frame */
+    ZcfgOption *anisotropy = nullptr;      /* off, 2x, 4x, 8x, 16x, applied at the next frame */
 
     ZcfgOption *shadows = nullptr;         /* ZR_SHADOWS_, applied at the next frame */
     ZcfgOption *shadow_quality = nullptr;  /* the shadow map's size (kShadowSizes), at the next frame */

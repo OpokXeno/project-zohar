@@ -92,6 +92,7 @@ struct ImageOp {
     enum Kind { Update, Destroy } kind;
     ZrImage *image;
     std::vector<uint8_t> pixels;
+    int levels = 0; /* the levels of an update of zr_image_update_levels, 0 for the image's own */
 };
 
 /* The arrays of a frame, kept for the next frames when it is freed. */
@@ -146,6 +147,7 @@ int log_channel() {
 struct ZrImage {
     ZrContext *context = nullptr;
     int width = 0, height = 0;
+    int levels = 1; /* zr_image_create_levels */
     ZrGpuTexture *texture = nullptr; /* owned by the render side */
     /* The lowest alpha byte in the low byte and the highest in the next, over every update so
      * far (0x00FF before the first), so that it holds whichever update a draw sees. */
@@ -228,6 +230,8 @@ struct ZrFrame {
     std::unordered_map<uint64_t, uint32_t> lighting_index;
     uint32_t scene_lighting = 0;
     uint32_t scene_lighting_last = UINT32_MAX; /* the record given last, for the next run */
+    /* The level of detail of the scene draws' texture from now on (zr_frame_scene_texture_levels). */
+    ZrGpuTextureLevels scene_levels = {};
     int8_t scene_family = -1;
     int32_t scene_item = -1;
     uint32_t tag = 0; /* zr_frame_set_tag, kept with the draws while the views keep the frame */
@@ -826,6 +830,8 @@ int emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed,
     const bool second = f->second_on && f->emit_scene && drawn_count == 1;
     for (size_t k = 0; k < drawn_count; k++) {
         Variant variant = *drawn[k];
+        if (f->emit_scene)
+            variant.params.levels = f->scene_levels;
         if (f->emit_scene && f->scene_lighting) {
             variant.desc.lighting = 1;
             variant.params.lighting = f->scene_lighting;
@@ -1229,6 +1235,35 @@ void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &
     }
 }
 
+/* The bytes of an image's pixels with its smaller levels. */
+size_t image_bytes(const ZrImage *image) {
+    size_t bytes = 0;
+    for (int level = 0; level < image->levels; level++)
+        bytes += static_cast<size_t>(std::max(image->width >> level, 1)) *
+                 static_cast<size_t>(std::max(image->height >> level, 1)) * 4;
+    return bytes;
+}
+
+/* An update of an image with smaller levels: every level from the update's pixels. */
+void write_image_levels(ZrGpuDevice *gpu, ImageOp &op) {
+    ZrImage *image = op.image;
+    const int levels = op.levels > 0 ? op.levels : image->levels;
+    /* An image given levels later (video.mipmaps) gets a texture with them in place of its own. */
+    if (image->texture && zr_gpu_texture_levels(image->texture) != levels) {
+        zr_gpu_texture_destroy(gpu, image->texture);
+        image->texture = nullptr;
+    }
+    if (!image->texture)
+        image->texture = zr_gpu_texture_create_levels(gpu, image->width, image->height, ZR_GPU_FORMAT_RGBA8,
+                                                      ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST, levels);
+    size_t at = 0;
+    for (int level = 0; level < levels && at < op.pixels.size(); level++) {
+        zr_gpu_texture_write_level(gpu, image->texture, level, op.pixels.data() + at);
+        at += static_cast<size_t>(std::max(image->width >> level, 1)) *
+              static_cast<size_t>(std::max(image->height >> level, 1)) * 4;
+    }
+}
+
 } // namespace
 
 ZrGpuTexture *ZrContext::capture(int slot) {
@@ -1401,6 +1436,10 @@ void ZrContext::execute(ZrFrame *frame) {
     std::vector<ZrImage *> to_destroy;
     for (ImageOp &op : frame->image_ops) {
         if (op.kind == ImageOp::Update) {
+            if (op.image->levels > 1 || op.levels > 1) {
+                write_image_levels(gpu, op);
+                continue;
+            }
             if (!op.image->texture)
                 op.image->texture = zr_gpu_texture_create(gpu, op.image->width, op.image->height, ZR_GPU_FORMAT_RGBA8,
                                                           ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
@@ -2122,6 +2161,10 @@ void zr_frame_scene_item(ZrFrame *f, int32_t record, int family) {
 
 void zr_frame_scene_lighting_number(ZrFrame *f, uint32_t number) {
     f->scene_lighting = number <= f->lighting.size() ? number : 0;
+}
+
+void zr_frame_scene_texture_levels(ZrFrame *f, const ZrGpuTextureLevels *levels) {
+    f->scene_levels = levels ? *levels : ZrGpuTextureLevels{};
 }
 
 uint32_t zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record) {
@@ -3746,13 +3789,20 @@ ZrImage *zr_image_create(ZrContext *c, int width, int height) {
     return image;
 }
 
+ZrImage *zr_image_create_levels(ZrContext *c, int width, int height, int levels) {
+    ZrImage *image = zr_image_create(c, width, height);
+    if (image)
+        image->levels = std::clamp(levels, 1, 16);
+    return image;
+}
+
 void zr_image_update(ZrImage *image, const void *rgba_pixels) {
     ImageOp op;
     op.kind = ImageOp::Update;
     op.image = image;
     const uint8_t *bytes = static_cast<const uint8_t *>(rgba_pixels);
     const size_t size = static_cast<size_t>(image->width) * static_cast<size_t>(image->height) * 4;
-    op.pixels.assign(bytes, bytes + size);
+    op.pixels.assign(bytes, bytes + image_bytes(image));
     uint32_t alpha_low = 255, alpha_high = 0;
     for (size_t i = 3; i < size; i += 4) {
         alpha_low = std::min<uint32_t>(alpha_low, bytes[i]);
@@ -3762,6 +3812,22 @@ void zr_image_update(ZrImage *image, const void *rgba_pixels) {
     do {
         widened = std::min(range & 0xFF, alpha_low) | std::max((range >> 8) & 0xFF, alpha_high) << 8;
     } while (!image->alpha_range.compare_exchange_weak(range, widened, std::memory_order_relaxed));
+    std::lock_guard<std::mutex> lock(image->context->ops_mutex);
+    image->context->pending_ops.push_back(std::move(op));
+}
+
+void zr_image_update_levels(ZrImage *image, int levels, const void *rgba_pixels) {
+    levels = std::clamp(levels, 1, 16);
+    ImageOp op;
+    op.kind = ImageOp::Update;
+    op.image = image;
+    op.levels = levels;
+    size_t size = 0;
+    for (int level = 0; level < levels; level++)
+        size += static_cast<size_t>(std::max(image->width >> level, 1)) *
+                static_cast<size_t>(std::max(image->height >> level, 1)) * 4;
+    const uint8_t *bytes = static_cast<const uint8_t *>(rgba_pixels);
+    op.pixels.assign(bytes, bytes + size);
     std::lock_guard<std::mutex> lock(image->context->ops_mutex);
     image->context->pending_ops.push_back(std::move(op));
 }

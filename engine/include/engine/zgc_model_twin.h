@@ -7,7 +7,8 @@
  * material record (0x140 bytes), whose added fields ModelTwinMaterial lists, and is otherwise
  * the same. Version 4 has a material record of 0x150 bytes, with the scroll of the texture
  * coordinates. Version 5 has a material record of 0x160 bytes, with the distance fade and the
- * track of the opacity.
+ * track of the opacity. Version 6 has the same record with the upper words of the two TEX1 values,
+ * which hold the level of detail of a mipmapped texture.
  *
  *   header, 0x108 bytes
  *     +0x00 u32     magic "ZMD1"
@@ -40,6 +41,7 @@ const uint32_t kModelTwinVersion = 2;      /* Episode I */
 const uint32_t kModelTwinVersionExtended = 3; /* with the longer material record */
 const uint32_t kModelTwinVersionScroll = 4;   /* with the scroll in the material record */
 const uint32_t kModelTwinVersionFade = 5;     /* with the distance fade and the opacity track */
+const uint32_t kModelTwinVersionLevels = 6;   /* with the whole TEX1 values */
 const size_t kModelTwinHeaderSize = 0x108;
 const size_t kModelTwinBlockSize = 0x148;
 const size_t kModelTwinRunSize = 12;
@@ -144,7 +146,10 @@ struct ModelTwinMaterial {
      * table's quadword times 4 plus the lane, 0xFF for none. */
     uint8_t scroll_slots[4] = {};
     float second_u_scale = 0, second_v_scale = 0; /* +0x140 the factors of the second layer's scroll */
-    uint32_t reserved[2] = {};                    /* +0x148 */
+    /* +0x148 version 6, zero before: the upper words of the TEX1 values of texture and reflection,
+     * whose bits 0 to 11 are K, the level of detail at Q = 1 in signed fixed point with 4 fraction
+     * bits (the lower words are ModelTwinTexture.filter). */
+    uint32_t filter_upper[2] = {};
     /* Version 5 only. +0x150 the distance fade: the alpha of a vertex past fade_start from the camera
      * fades over fade_range (0 for none). */
     float fade_start = 0, fade_range = 0;

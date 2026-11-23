@@ -8,7 +8,9 @@
  * performs the uploads into the model of the texture memory (zgc_gsmem.h) and reads each
  * window back in its format. Which windows a set gets is a rule of each game's converter.
  *
- * Twin layout, version 1. All values little-endian.
+ * Twin layout, version 1, and version 2, which adds the smaller levels of an image (a texture
+ * that the drawing code samples with mipmapping). A twin without levels is written in version 1.
+ * All values little-endian.
  *
  *   +0   u32     magic "ZTX1"
  *   +4   u32     version
@@ -21,7 +23,8 @@
  *          +0   u16  width in pixels
  *          +2   u16  height in pixels
  *          +4   u32  format of the stored pixels: always 3, RGBA with 4 bytes per pixel
- *          +8   u32  palette entries stored with the image: always 0
+ *          +8   u32  version 1: palette entries stored with the image, always 0. Version 2: the
+ *                    number of smaller levels stored after the image's pixels, 0 for none
  *          +12  u32  flags: where the window comes from (kTextureImage values). Twins
  *                    written before the rules 2 and 3 existed have zero here
  *          +16  u64  offset of the pixels from the start of the twin
@@ -40,7 +43,9 @@
  *                    0xFFFFFFFF for a window without a palette
  *   pixels: per image width * height * 4 bytes, row by row from the top, in the order red,
  *           green, blue, alpha. Alpha is on the original scale, where 128 is opaque. Indexed
- *           windows are stored resolved through their palette.
+ *           windows are stored resolved through their palette. An image with smaller levels has
+ *           their pixels right after its own, level 1 first: level n is max(1, width >> n) by
+ *           max(1, height >> n) pixels, read from the window of that level (texture_twin_level_size).
  *
  *
  * The run time finds an image by its window values (engine/zgs_texture_set.h) and never
@@ -59,6 +64,9 @@ namespace zgc {
 
 const uint32_t kTextureTwinMagic = 0x3158545Au; /* "ZTX1" */
 const uint32_t kTextureTwinVersion = 1;
+const uint32_t kTextureTwinVersionLevels = 2; /* with the smaller levels of the images */
+/* The most smaller levels an image can have: the console's mipmapping reads up to six. */
+const uint32_t kTextureTwinMaxLevels = 6;
 const size_t kTextureTwinHeaderSize = 32;
 const size_t kTextureTwinRecordSize = 48;
 const uint32_t kTextureTwinFormatRgba = 3;
@@ -96,7 +104,14 @@ struct TextureTwinImage {
     uint32_t flags = 0; /* kTextureImage */
     TextureWindow window = {};
     const uint8_t *rgba = nullptr;
+    /* The number of smaller levels, whose pixels follow those of rgba (version 2). */
+    uint32_t levels = 0;
 };
+/* The size of level n of an image of width by height pixels: each side halved n times, at least 1. */
+void texture_twin_level_size(uint32_t width, uint32_t height, uint32_t level, uint32_t &level_width,
+                             uint32_t &level_height);
+/* The bytes of an image's pixels with its smaller levels. */
+uint64_t texture_twin_image_bytes(uint32_t width, uint32_t height, uint32_t levels);
 struct TextureTwinView {
     uint32_t version = 0;
     uint8_t content_key[16] = {};
@@ -144,6 +159,13 @@ class TextureSetSource {
  * a window has values out of range or reaches outside the texture memory. */
 bool build_texture_twin(const TextureSetSource &source, const TextureWindow *windows, const uint32_t *flags,
                         size_t window_count, std::vector<uint8_t> &twin, std::string &error);
+
+/* build_texture_twin with smaller levels: levels, when not null, holds per window the windows of
+ * its levels 1, 2 and so on (empty for none), each of the size texture_twin_level_size gives, read
+ * through the palette of the level's own window. A twin with any level is written in version 2. */
+bool build_texture_twin_levels(const TextureSetSource &source, const TextureWindow *windows, const uint32_t *flags,
+                               const std::vector<TextureWindow> *levels, size_t window_count,
+                               std::vector<uint8_t> &twin, std::string &error);
 
 /* Builds the twin of a texture set file from its windows. The content key is computed from
  * the bytes given. Fails when the file is not a texture set or a window reaches outside the

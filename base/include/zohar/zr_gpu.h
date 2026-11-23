@@ -142,7 +142,11 @@ enum {
     ZR_GPU_VIEW_ID_ALPHA = 6,
     ZR_GPU_VIEW_ID_COLOR = 7,
     ZR_GPU_VIEW_ID_COLOR_ALPHA = 8,
-    ZR_GPU_VIEW_KINDS = 9
+    /* The level of detail each pixel's texture was sampled at (ZrGpuDrawParams.levels), as a ramp of
+     * colors from blue at level 0 through cyan, green, yellow and red to magenta at level 5 and white
+     * at 6, over the pixel's brightness; grey by brightness where the draw samples no levels. */
+    ZR_GPU_VIEW_LEVELS = 9,
+    ZR_GPU_VIEW_KINDS = 10
 };
 
 /* A screen-space vertex. x and y are pixels of the target in the original's
@@ -198,6 +202,43 @@ enum {
 };
 enum { ZR_SAMPLER_LINEAR = 1 << 0, ZR_SAMPLER_CLAMP_U = 1 << 1, ZR_SAMPLER_CLAMP_V = 1 << 2 };
 
+/* The level of detail of a texture with smaller levels (zr_gpu_texture_create_levels), chosen as the
+ * original's rasteriser chose it: from the pixel's perspective term q, interpolated across the
+ * triangle in screen space, never from the change of the texture coordinates between pixels, so that
+ * the level does not depend on the size of the target. With q' = q times q_scale,
+ *   level = k + log2(1 / q') * scale,
+ * clamped to 0 to max_level, and for ZR_GPU_LEVELS_NEAREST rounded to the nearest whole level (a
+ * half up) before the clamp; ZR_GPU_LEVELS_LINEAR blends the two levels around it. Above level 0
+ * the texels of a level are taken nearest or linear by min_linear, at level 0 by the sampler's
+ * ZR_SAMPLER_LINEAR. A draw whose texture has one level, or whose mode is ZR_GPU_LEVELS_NONE,
+ * samples level 0 as without. zr_gpu_texture_level computes the same on the processor.
+ *
+ * ZR_GPU_LEVELS_CARD instead lets the card choose the level from the change of the texture
+ * coordinates between pixels, as modern games do, blending between levels, with the bias of
+ * zr_gpu_set_texture_level_bias and up to anisotropy samples along the direction a surface
+ * recedes in (1 or 0: none). k, scale, q_scale and max_level are not read then. Anisotropy needs
+ * linear filtering: a draw with ZR_SAMPLER_LINEAR off or min_linear 0 takes none. */
+enum { ZR_GPU_LEVELS_NONE = 0, ZR_GPU_LEVELS_LINEAR = 1, ZR_GPU_LEVELS_NEAREST = 2, ZR_GPU_LEVELS_CARD = 3 };
+typedef struct ZrGpuTextureLevels {
+    float k;          /* the level at q' = 1 */
+    float scale;      /* the factor of log2(1 / q'), 0 for the level k everywhere */
+    float q_scale;    /* the factor on q (0 is taken as 1) */
+    uint8_t mode;     /* ZR_GPU_LEVELS_ */
+    uint8_t max_level;
+    uint8_t min_linear;
+    uint8_t anisotropy; /* ZR_GPU_LEVELS_CARD: 2, 4, 8 or 16 samples, else none */
+} ZrGpuTextureLevels;
+/* The bias added to the level the card chooses for the draws with ZR_GPU_LEVELS_CARD: where a way
+ * of drawing that blends several pictures or samples (temporal anti-aliasing) wants sharper
+ * textures, it gives a negative bias here. 0 by default. The original's levels are never biased. */
+void zr_gpu_set_texture_level_bias(ZrGpuDevice *d, float bias);
+/* The anisotropy step a draw with ZR_GPU_LEVELS_CARD takes for an anisotropy of 2, 4, 8 or 16 and its
+ * sampler bits: 0 none (below 2, or a filter that is not linear), 1 to 4 for 2, 4, 8 and 16 samples. */
+int zr_gpu_sampler_anisotropy(int anisotropy, int sampler);
+/* The level of levels at the perspective term q (a fraction for ZR_GPU_LEVELS_LINEAR), 0 for
+ * ZR_GPU_LEVELS_NONE. */
+float zr_gpu_texture_level(const ZrGpuTextureLevels *levels, float q);
+
 typedef struct ZrGpuDrawParams {
     uint8_t tfx;        /* ZR_TFX_, used when a texture is given */
     uint8_t tcc;        /* 1: the texture's alpha takes part */
@@ -243,6 +284,8 @@ typedef struct ZrGpuDrawParams {
         uint8_t write_alpha; /* 1: the layer's alpha replaces the first layer's */
         uint32_t lighting;   /* the layer's lighting record as ZrGpuDrawParams.lighting names one, or 0 */
     } second;
+    /* The level of detail of the texture where it has smaller levels. Zero: level 0. */
+    ZrGpuTextureLevels levels;
 } ZrGpuDrawParams;
 
 /* Per-pixel lighting: the color programs of the scene's vertex stage (the lit variants of
@@ -433,6 +476,12 @@ void zr_gpu_set_vsync_mode(ZrGpuDevice *d, int vsync);
 int zr_gpu_present_mode(ZrGpuDevice *d);
 
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage);
+/* zr_gpu_texture_create with levels levels: level n has each side halved n times, at least 1.
+ * Draws that do not ask for a level (ZrGpuDrawParams.levels) sample level 0. */
+ZrGpuTexture *zr_gpu_texture_create_levels(ZrGpuDevice *d, int width, int height, int format, int usage,
+                                           int levels);
+/* The number of levels of a texture. */
+int zr_gpu_texture_levels(const ZrGpuTexture *t);
 void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);
 void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
 /* zr_gpu_texture_create for a large target whose creation may fail: null when the size is above
@@ -453,6 +502,8 @@ void zr_gpu_texture_space(const ZrGpuTexture *t, int *width, int *height);
 float zr_gpu_tie_bias(int target, int space);
 /* Writes a rectangle of RGBA pixels, row by row without padding. */
 void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height, const void *pixels);
+/* Writes the whole of level level of a texture with levels, its size as zr_gpu_texture_create_levels says. */
+void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels);
 
 /* Returns the pipeline for a state, creating it on first use. */
 ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc);

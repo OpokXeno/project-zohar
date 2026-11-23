@@ -434,6 +434,9 @@ void zr_frame_scene_surface_outputs(ZrFrame *f, bool writes);
  * their vertices' ZrGpuSurface, so they are scene draws with one. */
 uint32_t zr_frame_scene_lighting(ZrFrame *f, const ZrGpuLighting *record);
 void zr_frame_scene_lighting_number(ZrFrame *f, uint32_t number);
+/* The level of detail of the scene draws' texture from now on, where their image has smaller levels
+ * (ZrGpuDrawParams.levels), or null for level 0. Their second layer samples level 0. */
+void zr_frame_scene_texture_levels(ZrFrame *f, const ZrGpuTextureLevels *levels);
 /* The lighting mode of the frames a context begins (ZR_LIGHTING_, zr_scene_set_lighting). */
 std::atomic<int> &zr_context_lighting(ZrContext *c);
 /* Whether the frame's game target is larger or smaller than the drawing space (a raised internal

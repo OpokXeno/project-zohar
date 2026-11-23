@@ -170,8 +170,8 @@ template <typename IO, typename T> void visit_material(IO &io, T &m, uint32_t ve
         return;
     io.f32(m.second_u_scale);
     io.f32(m.second_v_scale);
-    io.u32(m.reserved[0]);
-    io.u32(m.reserved[1]);
+    io.u32(m.filter_upper[0]);
+    io.u32(m.filter_upper[1]);
     if (version < kModelTwinVersionFade)
         return;
     io.f32(m.fade_start);
@@ -481,7 +481,8 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
     if (magic != kModelTwinMagic)
         return fail("not a model twin");
     if (twin.version != kModelTwinVersion && twin.version != kModelTwinVersionExtended &&
-        twin.version != kModelTwinVersionScroll && twin.version != kModelTwinVersionFade)
+        twin.version != kModelTwinVersionScroll && twin.version != kModelTwinVersionFade &&
+        twin.version != kModelTwinVersionLevels)
         return fail("model twin version " + std::to_string(twin.version) + " is not supported");
     r.bytes(twin.content_key, 16);
     r.u32(total);

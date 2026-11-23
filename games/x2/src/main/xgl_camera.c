@@ -876,6 +876,10 @@ void x2_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewPara
         view->screen_scale[lane] = (&camera->screen.screenScale.x)[lane];
         view->screen_offset[lane] = (&camera->screen.screenOffset.x)[lane];
     }
+    /* xglPacketInitVuState: the vertex program multiplies S, T and Q by tan(20 degrees) / tan(fov / 2)
+     * below a field of view of 40 degrees, so that a zoomed view takes larger mipmap levels. */
+    view->texture_q_scale =
+        camera->travel.fov < 0.69813174f ? tanf(0.34906587f) / tanf(camera->travel.fov * 0.5f) : 1.0f;
 }
 
 /*

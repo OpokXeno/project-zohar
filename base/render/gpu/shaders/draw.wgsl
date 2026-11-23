@@ -12,6 +12,7 @@ struct Draw {
     second_flags: vec4u,  // the second layer: textured in x, fog in y, premultiply in z (1 by alpha, 2 by FIX; bit 4: whole levels rounded down), 1 in w when its alpha replaces the first layer's
     second_fix: vec4f,    // the second layer's FIX / 128 in x, and the bias of its point sampling as target_size.w and space.zw give the first's
     second_fog: vec4f,    // the second layer's fog color
+    levels: vec4f,        // a texture with smaller levels (ZrGpuTextureLevels): k, scale, the highest level (negative: the nearest level; 0: the card's level or level 0 alone, by the sampler), the factor on q; with z 0, x is the bias of the card's level
 }
 
 // The draw has a second layer (ZrGpuPipelineDesc.second), set when the pipeline is made: the
@@ -71,6 +72,9 @@ struct VertexOut {
     @location(3) uv2: vec2f,
     @location(4) @interpolate(linear) color2: vec4f,
     @location(5) @interpolate(linear) fog2: f32,
+    // The perspective term q, which the original's rasteriser interpolated across the triangle in
+    // screen space and took the level of a texture with smaller levels from.
+    @location(6) @interpolate(linear) q: f32,
 }
 
 // The second-layer vertex beside a vertex: its texture coordinates, color and fog. Its position is
@@ -111,6 +115,7 @@ struct VertexOutputs {
     @location(8) uv2: vec2f,
     @location(9) @interpolate(linear) color2: vec4f,
     @location(10) @interpolate(linear) fog2: f32,
+    @location(11) @interpolate(linear) q: f32,
 }
 
 fn place(in: VertexIn) -> VertexOut {
@@ -131,6 +136,7 @@ fn place(in: VertexIn) -> VertexOut {
     out.uv2 = vec2f(0.0);
     out.color2 = vec4f(0.0);
     out.fog2 = 0.0;
+    out.q = in.position.w;
     return out;
 }
 
@@ -172,6 +178,7 @@ fn outputs_of(placed: VertexOut, surface: SurfaceIn) -> VertexOutputs {
     out.uv2 = placed.uv2;
     out.color2 = placed.color2;
     out.fog2 = placed.fog2;
+    out.q = placed.q;
     out.previous = vec4f(0.0);
     if (surface.previous.z > 0.0) {
         let w = 1.0 / surface.previous.z;
@@ -213,10 +220,36 @@ fn normal_of(in: VertexOutputs, facing: vec3f) -> vec4f {
     return vec4f(0.0);
 }
 
+// The level of a texture with smaller levels that the original's rasteriser took for a pixel whose
+// perspective term is q (draw.levels, zr_gpu_texture_level): k + log2(1 / q') * scale with q' = q times
+// the view's factor, for the nearest level rounded, clamped to the levels the texture has.
+fn texture_level(q: f32) -> f32 {
+    var level = draw.levels.x;
+    if (draw.levels.y != 0.0) {
+        level = level - log2(abs(q * draw.levels.w)) * draw.levels.y;
+    }
+    if (draw.levels.z < 0.0) {
+        level = floor(level + 0.5);
+    }
+    return clamp(level, 0.0, abs(draw.levels.z));
+}
+
+// The texel of the draw's texture at uv: at the level of texture_level where the draw samples smaller
+// levels, else at level 0 by the sampler alone.
+fn sample_texel(uv: vec2f, q: f32) -> vec4f {
+    if (draw.levels.z != 0.0) {
+        return textureSampleLevel(tex, samp, uv, texture_level(q));
+    }
+    if (draw.levels.x != 0.0) {
+        return textureSampleBias(tex, samp, uv, draw.levels.x);
+    }
+    return textureSample(tex, samp, uv);
+}
+
 // The texel draw_color samples.
-fn texel_of(uv: vec2f) -> vec4f {
+fn texel_of(uv: vec2f, q: f32) -> vec4f {
     let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    return textureSample(tex, samp, uv + bias);
+    return sample_texel(uv + bias, q);
 }
 
 // The surface's color before light: the texture function of draw_color with the vertices' color
@@ -391,7 +424,7 @@ fn layered_color(in: VertexOut, shade: vec3f, shade2: vec3f) -> vec4f {
     // A target of another size than its drawing space has a bias per direction in space.zw
     // (zr_gpu_tie_bias) and none in target_size.w.
     let bias = (vec2f(draw.target_size.w) + draw.space.zw) / vec2f(textureDimensions(tex));
-    let texel = textureSample(tex, samp, in.uv + bias);
+    let texel = sample_texel(in.uv + bias, in.q);
     var texel2 = vec4f(0.0);
     if (SECOND_LAYER) {
         let bias2 = (vec2f(draw.second_fix.y) + draw.second_fix.zw) / vec2f(textureDimensions(tex2));

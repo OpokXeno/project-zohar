@@ -560,6 +560,13 @@ void zr_fx_draw_capture_rects(ZrFrame *f, int slot, const ZrState *state, const 
  * original scale. May be called from a game thread: the work is done with the next frame. */
 ZrImage *zr_image_create(ZrContext *c, int width, int height);
 void zr_image_update(ZrImage *image, const void *rgba_pixels); /* the pixels are copied */
+/* An image with levels - 1 smaller levels, level n of each side halved n times, at least 1. Its
+ * updates take the pixels of every level, level 0 first, one after the other. Draws sample level 0
+ * unless the scene asks for a level (zr_frame_scene_texture_levels). */
+ZrImage *zr_image_create_levels(ZrContext *c, int width, int height, int levels);
+/* An update of an image with levels levels from now on (level 0 first, one after the other), which
+ * replaces its texture with one of that many levels. The image's level 0 must stay what it was. */
+void zr_image_update_levels(ZrImage *image, int levels, const void *rgba_pixels);
 void zr_image_destroy(ZrImage *image);
 void zr_image_size(const ZrImage *image, int *width, int *height);
 

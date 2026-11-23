@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <vector>
 
 namespace x2 {
@@ -324,6 +325,64 @@ bool has_suffix(const char *text, const char *suffix) {
     return true;
 }
 
+std::string lower_text(const std::string &text) {
+    std::string lower;
+    for (char ch : text)
+        lower += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return lower;
+}
+
+/* Adds the levels the mipmapped materials of a model ask of its textures (TxyLevelRequest) to
+ * requests, once per base window. Returns the number of materials that ask other levels of a
+ * window than a material before them, which keep the first's. */
+uint64_t model_level_requests(const PxyFile &model, std::vector<TxyLevelRequest> &requests) {
+    uint64_t conflicts = 0;
+    for (const PxyMesh &mesh : model.meshes) {
+        for (const PxyMaterial &m : mesh.materials) {
+            if (!(m.flags & kPxyMaterialMipmaps) || !(m.flags & kPxyMaterialTextured) || m.tex0 == 0)
+                continue;
+            zgc::ModelTwinTexture texture;
+            zgc::TextureWindow base;
+            std::string why;
+            if (!zgc::model_twin_texture(texture, m.tex0, m.tex1, m.clamp, kPxyTextureAreaBlock, why) ||
+                !zgc::model_texture_window(texture, base))
+                continue;
+            TxyLevelRequest request;
+            request.base = base;
+            const uint32_t levels = std::min<uint32_t>((m.tex1 >> 2) & 7u, zgc::kTextureTwinMaxLevels);
+            for (uint32_t level = 1; level <= levels; level++) {
+                const uint64_t registers = level <= 3 ? m.miptbp1 : m.miptbp2;
+                const uint32_t shift = ((level - 1) % 3) * 20;
+                const uint32_t block = static_cast<uint32_t>((registers >> shift) & 0x3FFF);
+                if (block < kPxyTextureAreaBlock)
+                    break;
+                zgc::TextureWindow w = base;
+                w.base_block = block - kPxyTextureAreaBlock;
+                w.buffer_width = static_cast<uint32_t>((registers >> (shift + 14)) & 0x3F);
+                w.x = w.y = 0;
+                zgc::texture_twin_level_size(base.width, base.height, level, w.width, w.height);
+                request.levels.push_back(w);
+            }
+            if (request.levels.empty())
+                continue;
+            bool known = false;
+            for (const TxyLevelRequest &before : requests) {
+                if (!zgc::texture_window_equal(before.base, base))
+                    continue;
+                known = true;
+                bool same = before.levels.size() == request.levels.size();
+                for (size_t n = 0; same && n < request.levels.size(); n++)
+                    same = zgc::texture_window_equal(before.levels[n], request.levels[n]);
+                conflicts += same ? 0 : 1;
+                break;
+            }
+            if (!known)
+                requests.push_back(std::move(request));
+        }
+    }
+    return conflicts;
+}
+
 std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_count, uint64_t entry_count) {
     std::string text;
     text += "format = \"zohar render pack\"\n";
@@ -331,6 +390,8 @@ std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_
     text += "converter_version = " + std::to_string(kConverterVersion) + "\n";
     text += "container_version = " + std::to_string(ZPK_CONTAINER_VERSION) + "\n";
     text += "font_twin_version = " + std::to_string(zgc::kFontTwinVersion) + "\n";
+    text += "texture_twin_version = " + std::to_string(zgc::kTextureTwinVersionLevels) + "\n";
+    text += "model_twin_version = " + std::to_string(zgc::kModelTwinVersionLevels) + "\n";
     text += "main_pack_identity = \"" + hash_text(main_identity) + "\"\n";
     text += "twin_count = " + std::to_string(twin_count) + "\n";
     text += "entry_count = " + std::to_string(entry_count) + "\n";
@@ -477,8 +538,24 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         if (result != Z_OK)
             report.error = "cannot write the twin of " + path;
     }
+    /* The levels the mipmapped materials of each model file ask of the texture file of its name. */
+    std::map<std::string, std::vector<TxyLevelRequest>> level_requests;
+    for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".pxy"))
+            continue;
+        source.resize(static_cast<size_t>(info.size));
+        if (zpk_read(main_pack, index, 0, source.data(), source.size()) != Z_OK)
+            continue;
+        PxyFile model;
+        if (!model.parse(source.data(), source.size()))
+            continue;
+        std::string texture_path = lower_text(info.key);
+        texture_path.replace(texture_path.size() - 4, 4, ".txy");
+        report.mipmap_conflicts += model_level_requests(model, level_requests[texture_path]);
+    }
     /* The texture files of the models: one twin per set, with a window for every texture the
-     * file's records name in it. */
+     * file's records name in it, and the levels of mipmapped textures. */
     for (uint64_t index = 0; index < entry_count && result == Z_OK; index++) {
         ZpkEntryInfo info;
         if (zpk_entry_info(main_pack, index, &info) != Z_OK || info.tag != 0 || !has_suffix(info.key, ".txy"))
@@ -506,12 +583,16 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
             std::string why, set_path = path + "#" + std::to_string(set_index);
             TxySetSource set;
             std::vector<zgc::TextureWindow> windows;
+            std::vector<std::vector<zgc::TextureWindow>> levels;
             if (!set.load(file, source.data(), source.size(), set_index, why)) {
                 report.notes.push_back(set_path + ": " + why);
                 continue;
             }
-            txy_windows(file, set, set_index, windows);
-            if (!zgc::build_texture_twin(set, windows.data(), nullptr, windows.size(), twin, why)) {
+            auto requests = level_requests.find(lower_text(path));
+            txy_windows(file, set, set_index, windows, &levels,
+                        requests != level_requests.end() ? &requests->second : nullptr);
+            if (!zgc::build_texture_twin_levels(set, windows.data(), nullptr, levels.data(), windows.size(), twin,
+                                                why)) {
                 report.notes.push_back(set_path + ": " + why);
                 continue;
             }
@@ -522,6 +603,10 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                 report.twins_written++;
                 report.texture_file_sets++;
                 report.texture_file_images += windows.size();
+                for (const std::vector<zgc::TextureWindow> &image_levels : levels) {
+                    report.texture_file_mipmapped += image_levels.empty() ? 0 : 1;
+                    report.texture_file_levels += image_levels.size();
+                }
             }
             if (result == Z_OK) {
                 result = zpk_writer_add(writer, (kTwinPathPrefix + set_path).c_str(), set.content_key(), 16, 0, 0);
@@ -687,10 +772,12 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                         std::string why;
                         TxySetSource set;
                         std::vector<zgc::TextureWindow> windows;
+                        std::vector<std::vector<zgc::TextureWindow>> levels;
                         if (!set.load(textures, at, length, set_index, why))
                             continue;
-                        txy_windows(textures, set, set_index, windows);
-                        if (!zgc::build_texture_twin(set, windows.data(), nullptr, windows.size(), twin, why))
+                        txy_windows(textures, set, set_index, windows, &levels);
+                        if (!zgc::build_texture_twin_levels(set, windows.data(), nullptr, levels.data(),
+                                                            windows.size(), twin, why))
                             continue;
                         std::string name = hash_text(set.content_key());
                         if (std::find(written.begin(), written.end(), name) != written.end())
@@ -700,6 +787,10 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
                         report.twins_written++;
                         report.texture_file_sets++;
                         report.texture_file_images += windows.size();
+                        for (const std::vector<zgc::TextureWindow> &image_levels : levels) {
+                            report.texture_file_mipmapped += image_levels.empty() ? 0 : 1;
+                            report.texture_file_levels += image_levels.size();
+                        }
                     }
                     report.embedded_texture_files++;
                     offset += (length + 15) & ~static_cast<size_t>(15);

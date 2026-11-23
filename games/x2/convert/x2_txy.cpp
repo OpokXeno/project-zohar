@@ -2,6 +2,7 @@
 
 #include "engine/zgc_font_twin.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace x2 {
@@ -122,11 +123,17 @@ bool TxySetSource::load(const TxyFile &file, const uint8_t *data, size_t size, u
 }
 
 void txy_windows(const TxyFile &file, const TxySetSource &source, uint32_t set,
-                 std::vector<zgc::TextureWindow> &windows) {
+                 std::vector<zgc::TextureWindow> &windows, std::vector<std::vector<zgc::TextureWindow>> *levels,
+                 const std::vector<TxyLevelRequest> *requests) {
     windows.clear();
+    if (levels)
+        levels->clear();
     if (set >= file.sets().size())
         return;
-    for (const TxyTexture &t : file.sets()[set].textures) {
+    const std::vector<TxyTexture> &textures = file.sets()[set].textures;
+    std::vector<std::vector<zgc::TextureWindow>> found;
+    for (size_t i = 0; i < textures.size(); i++) {
+        const TxyTexture &t = textures[i];
         if (t.set != set || t.mip_level > 0 || t.width == 0 || t.height == 0)
             continue;
         bool indexed = t.pixel_format == zgc::kPixelFormatT8 || t.pixel_format == zgc::kPixelFormatT4;
@@ -134,10 +141,64 @@ void txy_windows(const TxyFile &file, const TxySetSource &source, uint32_t set,
             continue;
         zgc::TextureWindow w = {t.base_block, t.sheet_width / 64, t.pixel_format,
                                 indexed ? t.palette_block : zgc::kTextureTwinNoPalette, 0, 0, t.width, t.height};
-        if (source.covers(w))
-            windows.push_back(w);
+        if (!source.covers(w))
+            continue;
+        windows.push_back(w);
+        found.emplace_back();
+        const TxyLevelRequest *request = nullptr;
+        for (size_t r = 0; requests && !request && r < requests->size(); r++)
+            if (zgc::texture_window_equal((*requests)[r].base, w))
+                request = &(*requests)[r];
+        if (request) {
+            for (const zgc::TextureWindow &lw : request->levels) {
+                uint32_t width, height;
+                zgc::texture_twin_level_size(w.width, w.height, static_cast<uint32_t>(found.back().size()) + 1,
+                                             width, height);
+                if (found.back().size() >= zgc::kTextureTwinMaxLevels || lw.width != width || lw.height != height ||
+                    !source.covers(lw))
+                    break;
+                found.back().push_back(lw);
+            }
+            continue;
+        }
+        if (t.mip_level != -1)
+            continue;
+        for (size_t j = i + 1; j < textures.size() && found.back().size() < zgc::kTextureTwinMaxLevels; j++) {
+            const TxyTexture &l = textures[j];
+            const uint32_t level = static_cast<uint32_t>(found.back().size()) + 1;
+            uint32_t width, height;
+            zgc::texture_twin_level_size(t.width, t.height, level, width, height);
+            if (l.mip_level != static_cast<int32_t>(level) || l.set != set || l.pixel_format != t.pixel_format ||
+                l.width != width || l.height != height)
+                break;
+            zgc::TextureWindow lw = {l.base_block, l.sheet_width / 64, l.pixel_format, w.palette_block, 0, 0,
+                                     width, height};
+            if (!source.covers(lw))
+                break;
+            found.back().push_back(lw);
+        }
     }
-    zgc::sort_texture_windows(windows);
+    /* The order of zgc::sort_texture_windows, a window's levels with it. A window that comes
+     * again keeps the levels of its first record that has some. */
+    std::vector<size_t> order(windows.size());
+    for (size_t i = 0; i < order.size(); i++)
+        order[i] = i;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](size_t a, size_t b) { return zgc::texture_window_less(windows[a], windows[b]); });
+    std::vector<zgc::TextureWindow> sorted;
+    std::vector<std::vector<zgc::TextureWindow>> sorted_levels;
+    for (size_t i : order) {
+        if (!sorted.empty() && zgc::texture_window_equal(sorted.back(), windows[i])) {
+            if (sorted_levels.back().empty())
+                sorted_levels.back() = found[i];
+            continue;
+        }
+        sorted.push_back(windows[i]);
+        sorted_levels.push_back(found[i]);
+    }
+    windows.swap(sorted);
+    if (levels)
+        levels->swap(sorted_levels);
 }
 
 } // namespace x2

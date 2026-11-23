@@ -34,6 +34,7 @@ add_library(zohar_base STATIC
     render/gpu/zr_gpu.cpp
     render/services/zr_effects.cpp
     render/services/zr_frame.cpp
+    render/services/zr_levels.cpp
     render/services/zr_picture.cpp
     render/services/zr_scene.cpp
     render/services/zr_scene_history.cpp
@@ -75,7 +76,7 @@ target_include_directories(zohar_base PUBLIC include)
 get_target_property(_fp_strict_options zohar_fp_strict INTERFACE_COMPILE_OPTIONS)
 set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp render/services/zr_scene.cpp
     render/services/zr_scene_history.cpp render/services/zr_frame.cpp render/services/zr_vstage.cpp
-    render/services/zr_effects.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
+    render/services/zr_effects.cpp render/services/zr_levels.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
 target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui zohar_smaa SDL3::SDL3)
 
 # Movie decoding uses the separately built shared libraries when they are present.

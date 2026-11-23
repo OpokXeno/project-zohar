@@ -980,7 +980,7 @@ void test_damaged_twins() {
     bytes[0] = 'X';
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     bytes = good;
-    put_u32(bytes, 4, x1::kModelTwinVersionFade + 1);
+    put_u32(bytes, 4, x1::kModelTwinVersionLevels + 1);
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     ZTEST_CHECK(error.find("version") != std::string::npos);
     /* Every section moved or grown past the end. */
@@ -1131,9 +1131,11 @@ void test_bindings() {
     bad.materials[changed].texture.status = x1::kModelTextureResolved;
     ZTEST_CHECK(!x1::write_model_twin(bad, damaged, error));
 
-    /* The material record of version 5 keeps the distance fade and the opacity track, that of
-     * version 4 the scroll, that of version 3 the fields before it. */
-    for (uint32_t version : {x1::kModelTwinVersionExtended, x1::kModelTwinVersionScroll, x1::kModelTwinVersionFade}) {
+    /* The material record of version 6 keeps the upper words of TEX1, that of version 5 the
+     * distance fade and the opacity track, that of version 4 the scroll, that of version 3 the
+     * fields before it. */
+    for (uint32_t version : {x1::kModelTwinVersionExtended, x1::kModelTwinVersionScroll, x1::kModelTwinVersionFade,
+                             x1::kModelTwinVersionLevels}) {
         ModelTwin scrolled = twin;
         scrolled.version = version;
         scrolled.materials[head].u_scale = 0.125f;
@@ -1145,6 +1147,8 @@ void test_bindings() {
         scrolled.materials[head].fade_start = 13.0f;
         scrolled.materials[head].fade_range = 37.0f;
         scrolled.materials[head].opacity_slot = 20;
+        if (version == x1::kModelTwinVersionLevels)
+            scrolled.materials[head].filter_upper[0] = 0xFFFFFFC7u; /* K = -3.5625 */
         ZTEST_CHECK(x1::write_model_twin(scrolled, bytes, error));
         ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
         ZTEST_CHECK_EQ(back.version, version);
@@ -1155,10 +1159,11 @@ void test_bindings() {
             ZTEST_CHECK(m.second_u_scale == 0.0625f && m.second_v_scale == -0.5f);
         else
             ZTEST_CHECK(m.second_u_scale == 0.0f && m.second_v_scale == 0.0f);
-        if (version == x1::kModelTwinVersionFade)
+        if (version >= x1::kModelTwinVersionFade)
             ZTEST_CHECK(m.fade_start == 13.0f && m.fade_range == 37.0f && m.opacity_slot == 20);
         else
             ZTEST_CHECK(m.fade_start == 0.0f && m.fade_range == 0.0f && m.opacity_slot == 0xFF);
+        ZTEST_CHECK_EQ(m.filter_upper[0], version == x1::kModelTwinVersionLevels ? 0xFFFFFFC7u : 0u);
     }
 }
 

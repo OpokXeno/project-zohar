@@ -230,6 +230,9 @@ typedef struct ZrViewParams {
     float fog_color[4];  /* red, green, blue as 0 to 255 */
     float fog_params[4]; /* fog value = clamp(z + w * Q, x, y): 255 is no fog, 0 all fog */
     int16_t scissor[4];  /* x, y, width, height in pixels. A width of 0 leaves the items' own */
+    /* The factor the original's vertex program put on the perspective term Q, which the level of a
+     * mipmapped texture comes from (ZrGpuTextureLevels.q_scale), 0 for 1. */
+    float texture_q_scale;
 } ZrViewParams;
 
 /* The inputs of the lighting, as the model library computes them per block. */
@@ -666,6 +669,38 @@ enum { ZR_LIGHTING_VERTEX = 0, ZR_LIGHTING_PIXEL = 1, ZR_LIGHTING_COUNT = 2 };
 int zr_scene_set_lighting(ZrContext *c, int mode);
 /* The mode in use. */
 int zr_scene_lighting(ZrContext *c);
+
+/* ---- Texture levels and anisotropy (video.mipmaps, video.anisotropy) ----
+ *
+ * ZR_MIPMAPS_ORIGINAL: the scene's textures have the levels the game stored and draw them as the
+ * game's materials ask, with the level the original's rasteriser chose (ZrGpuTextureLevels); the
+ * others have none. ZR_MIPMAPS_ALL: every texture of a model that the scene draws with linear
+ * filtering gets the levels the game stored, else levels made by zr_texture_levels_generate at its
+ * first draw, and every such draw takes the card's own level (ZR_GPU_LEVELS_CARD), which follows
+ * the internal resolution. Draws with nearest filtering keep level 0. The 2D draws, the effects,
+ * the captures of the picture and the images written while the game runs are never touched.
+ * Anisotropy (1 none, 2, 4, 8 or 16): the scene's linear draws take that many samples along the
+ * direction a surface recedes in, from whatever levels their texture has, with the card's own
+ * level: with ZR_MIPMAPS_ORIGINAL the materials with the game's levels then take the card's level
+ * in place of the original's, and the others sample their single level. Both apply at the next
+ * frame. */
+enum { ZR_MIPMAPS_ORIGINAL = 0, ZR_MIPMAPS_ALL = 1, ZR_MIPMAPS_COUNT = 2 };
+void zr_scene_set_mipmaps(ZrContext *c, int mode);
+int zr_scene_mipmaps(ZrContext *c);
+void zr_scene_set_anisotropy(ZrContext *c, int samples);
+int zr_scene_anisotropy(ZrContext *c);
+/* The number of levels of a picture's full chain, down to one texel. */
+int zr_texture_levels_count(int width, int height);
+/* The bytes of a picture's pixels with levels levels. */
+size_t zr_texture_levels_bytes(int width, int height, int levels);
+/* Writes into out (zr_texture_levels_bytes of the full chain) the picture rgba (red, green, blue,
+ * alpha on the original's scale) and its smaller levels down to one texel, and returns how many
+ * levels that is. Each texel of a level averages the 2 x 2 texels of the level above (3 at the last
+ * texel along an odd side), in linear light, weighted by their alpha so that the color of clear texels
+ * does not bleed in. A cut-out picture (nine texels in ten clear or opaque) has the alpha of each
+ * level scaled so that as many texels pass an alpha test at alpha_reference as in the picture itself
+ * (0: none kept), never above the picture's highest alpha. */
+int zr_texture_levels_generate(const uint8_t *rgba, int width, int height, int alpha_reference, uint8_t *out);
 
 /* ---- Shadows ----
  *

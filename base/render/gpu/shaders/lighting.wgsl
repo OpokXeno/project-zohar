@@ -312,7 +312,7 @@ fn lit_vertex(in: VertexOutputs) -> VertexOut {
     if (SECOND_LAYER && draw.light.z != 0u) {
         color2 = vec4f(clamp(lit_rgb(draw.light.z - 1u, n, in.world, c), vec3f(0.0), vec3f(255.0)) / 255.0, in.color2.a);
     }
-    return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2);
+    return VertexOut(in.position, in.uv, color, in.fog, in.uv2, color2, in.fog2, in.q);
 }
 
 // The finished color of a pixel with a lighting record: draw_color of lit_vertex, its color multiplied

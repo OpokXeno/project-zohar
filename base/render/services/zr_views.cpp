@@ -455,7 +455,8 @@ struct Replay {
             p.fog_enable = 0;
         const bool copy = r.texture_kind == ZR_TEXTURE_CAPTURE;
         const bool recolors = st.mode == ZR_VIEW_NO_TEXTURES || st.mode == ZR_VIEW_TEXTURES_ONLY ||
-                              st.mode == ZR_VIEW_STATES || st.mode == ZR_VIEW_LAYOUT;
+                              st.mode == ZR_VIEW_STATES || st.mode == ZR_VIEW_LAYOUT ||
+                              st.mode == ZR_VIEW_TEXTURE_LEVELS;
         switch (copy && recolors ? ZR_VIEW_NORMAL : st.mode) {
         case ZR_VIEW_WIREFRAME:
             as_lines(desc, p, wire_color(r));
@@ -471,6 +472,7 @@ struct Replay {
             p.texture_is_target = 0;
             break;
         case ZR_VIEW_TEXTURES_ONLY: desc.view = ZR_GPU_VIEW_TEXTURE_ONLY; break;
+        case ZR_VIEW_TEXTURE_LEVELS: desc.view = ZR_GPU_VIEW_LEVELS; break;
         case ZR_VIEW_STATES:
             desc.view = ZR_GPU_VIEW_TINT;
             set_color(p, kClassColors[class_of(r.desc, r.params)]);

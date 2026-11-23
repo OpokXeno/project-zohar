@@ -35,12 +35,13 @@ const Named kModes[ZR_VIEW_MODES] = {
     {"overdraw", "views.mode.overdraw"},
     {"states", "views.mode.states"},
     {"layout", "views.mode.layout"},
+    {"texture_levels", "views.mode.texture_levels"},
 };
 const char *const kModeHelp[ZR_VIEW_MODES] = {
     "views.mode.normal.help",   "views.mode.wireframe.help",     "views.mode.wireframe_over.help",
     "views.mode.depth.help",    "views.mode.no_textures.help",   "views.mode.textures_only.help",
     "views.mode.overdraw.help", "views.mode.states.help",
-    "views.mode.layout.help",
+    "views.mode.layout.help",   "views.mode.texture_levels.help",
 };
 
 /* The switches of render.option: the kinds of drawing left out, and the depth mapping. */

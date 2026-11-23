@@ -106,6 +106,8 @@ struct RenderPackReport {
     uint64_t twins_written = 0;
     uint64_t texture_sets = 0; /* of them, the twins of texture set files */
     uint64_t texture_files = 0, texture_file_sets = 0, texture_file_images = 0; /* texture files of models */
+    uint64_t texture_file_mipmapped = 0, texture_file_levels = 0; /* of their images, those with smaller levels, and the levels */
+    uint64_t mipmap_conflicts = 0; /* mipmapped materials that ask other levels of a texture than one before them */
     uint64_t models = 0, model_bytes = 0;                         /* model twins and their size */
     uint64_t embedded_models = 0, embedded_texture_files = 0;     /* found inside container files */
     uint64_t effect_files = 0, effect_twins = 0;                  /* effect files, and the twins written for them */

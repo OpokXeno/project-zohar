@@ -91,6 +91,15 @@ int main(int argc, char **argv) {
 
     /* ---- Which widget for which option ---- */
     ZTEST_CHECK_EQ(settings_widget_for(display.frame_limiter), SETTINGS_WIDGET_CHECKBOX);
+    /* The texture levels and the anisotropy: choices beside the other graphics options, both off by default. */
+    ZTEST_CHECK_EQ(settings_widget_for(display.mipmaps), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_EQ(settings_widget_for(display.anisotropy), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_STR(settings_section_for(display.mipmaps), "graphics");
+    ZTEST_CHECK_STR(settings_section_for(display.anisotropy), "graphics");
+    ZTEST_CHECK_EQ(zcfg_get_int(display.mipmaps), 0);
+    ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, zcfg_get_int(display.anisotropy)), "off");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.mipmaps, 1), "all");
+    ZTEST_CHECK_STR(zcfg_enum_name(display.anisotropy, 4), "16x");
     ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
     ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
     ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 12 */
