@@ -23,6 +23,9 @@
 #include "ov01/scene_finish.h"
 #include "ov01/scene_script.h"
 #include "ov01/effect_pos.h"
+#include "zohar/zlog.h"
+#include "zohar/zrt.h"
+#include "zohar/zgame.h"
 #include "ov01/sb_vm.h"
 #include "ov01/sb_natives.h"
 #include "ov01/sb_natives_unit.h"
@@ -217,6 +220,15 @@ void x2_ov01StepLoadPartyIds(struct SaveStack *context) {
         entry_index += 1;
     } while (source_index < 3);
     positions = x2_posDataGet();
+    if (positions == 0) {
+        /* The battle script never chose a position table (posDataSet): the original would read address 0 here. The
+         * start of a battle with an enemy group the place does not know (battle=) ends the run with a message. */
+        zlog_write(zlog_channel("x2"), ZLOG_ERROR,
+                   "the battle script of place %d gave no position table for the enemy group %d: the group does not belong to this place",
+                   (int)x2_gameWork.mapId, (int)x2_gameWork.encounterTarget);
+        zrt_coop_request_exit(Z_EXIT_ERROR);
+        return;
+    }
     x2_effectPosTableSet(positions);
     x2_ov01StepSetNext(context, x2_ov01StepSpawnPartyMember);
 }
