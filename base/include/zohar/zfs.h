@@ -99,7 +99,9 @@ int zfs_mount_folder(ZfsSystem *fs, const char *folder, int priority, uint32_t f
 #define ZFS_DISC_ALL 0xFFFFFFFFu
 void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag);
 /* For deterministic runs: an asynchronous read is complete when it is polled the first time
- * (the poll waits for it), so the number of polls a read takes does not depend on the disk. */
+ * (the poll waits for it), so the number of polls a read takes does not depend on the disk, and
+ * a cancelled read is read whole, so the bytes it leaves in its buffer do not depend on how far
+ * it had come. */
 void zfs_set_reads_complete_at_poll(ZfsSystem *fs, bool enabled);
 
 /* Override mounts (mods and translations).
@@ -134,7 +136,7 @@ void zfs_close(ZfsFile *file);
 ZfsJob *zfs_read_async(ZfsFile *file, int64_t offset, void *out, int64_t size);
 int zfs_job_poll(ZfsJob *job, int64_t *bytes_done); /* 0 running, 1 done, negative ZError */
 int zfs_job_wait(ZfsJob *job);                      /* blocks, returns Z_OK or the error */
-void zfs_job_cancel(ZfsJob *job);                   /* asks the job to stop early */
+void zfs_job_cancel(ZfsJob *job);                   /* asks the job to stop early (see above) */
 void zfs_job_release(ZfsJob *job);                  /* waits for the worker to let go, then frees */
 
 /* Twin lookup by content key. The data stays valid until zfs_twin_release. */

@@ -2,6 +2,7 @@
 #include "zohar/zfs.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <filesystem>
@@ -216,6 +217,16 @@ int main(int argc, char **argv) {
     int cancel_result = zfs_job_wait(cancelled);
     ZTEST_CHECK(cancel_result == Z_OK || cancel_result == Z_ERROR_BUSY);
     zfs_job_release(cancelled);
+    /* In a deterministic run a cancelled read is read whole: what it leaves in its buffer does not
+     * depend on how far the worker had come. */
+    zfs_set_reads_complete_at_poll(fs, true);
+    std::fill(a.begin(), a.end(), 0);
+    cancelled = zfs_read_async(f, 0, a.data(), static_cast<int64_t>(a.size()));
+    zfs_job_cancel(cancelled);
+    ZTEST_CHECK_EQ(zfs_job_wait(cancelled), Z_OK);
+    ZTEST_CHECK(a == large);
+    zfs_job_release(cancelled);
+    zfs_set_reads_complete_at_poll(fs, false);
     zfs_close(f);
 
     /* Higher priority wins, whatever the mount order. */

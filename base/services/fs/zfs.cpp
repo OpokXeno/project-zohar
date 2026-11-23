@@ -346,6 +346,10 @@ int zfs_job_wait(ZfsJob *job) {
 }
 
 void zfs_job_cancel(ZfsJob *job) {
+    /* A deterministic run lets the read finish: how much of it a cancel would leave written
+     * depends on how far the worker got, and those bytes stay in the game's memory. */
+    if (job->file->fs->complete_at_poll.load())
+        return;
     job->cancel.store(true);
 }
 
