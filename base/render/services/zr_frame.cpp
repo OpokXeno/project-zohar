@@ -1,6 +1,7 @@
 /* Frames, the 2D interface, runtime images, captures and presentation on the device layer. */
 #include "zohar/zr.h"
 
+#include "zr_contact.h"
 #include "zr_effects_internal.h"
 #include "zr_picture.h"
 #include "zr_reflect.h"
@@ -388,6 +389,8 @@ struct ZrContext {
     ZrGpuBuffer *shadow_vertices = nullptr, *shadow_indices = nullptr;
     uint64_t shadow_generation = 0;
     zr_shadow::Frame *shadow_spare = nullptr;
+    /* The contact shadows of the dynamic shadows: on the render side the state of their passes. */
+    zr_contact::State *contact_state = nullptr;
     zr_views::State *views = nullptr; /* the debug views */
 
     bool threaded = false;
@@ -1432,6 +1435,17 @@ void ZrContext::execute(ZrFrame *frame) {
     const bool antialias_at_point =
         picture_options.antialiasing == ZR_ANTIALIASING_SMAA || picture_options.antialiasing == ZR_ANTIALIASING_TAA;
     const size_t antialias_after = antialias_at_point ? occlusion_point(frame->commands) : SIZE_MAX;
+    /* The contact shadows at the same point, after the occlusion and before the anti-aliasing: with the
+     * frame's dynamic shadows, its main view and the id output. */
+    const bool contact_on = frame->shadow && frame->shadow->contact && frame->shadow->cascades > 0 &&
+                            frame->picture_view_valid && (output_set & (1 << ZR_GPU_OUTPUT_ID)) != 0;
+    const size_t contact_after = contact_on ? occlusion_point(frame->commands) : SIZE_MAX;
+    if (contact_state && shadows.load() != ZR_SHADOWS_DYNAMIC)
+        zr_contact::release(gpu, contact_state);
+    if (contact_after != SIZE_MAX && !contact_state)
+        contact_state = zr_contact::create();
+    /* Whether the occlusion ran at the point, which the contact shadows then take into account. */
+    bool occluded = false;
     if (picture_state && !picture_options.occlusion)
         zr_picture::release_occlusion(gpu, picture_state);
     if (picture_state && !picture_options.glow)
@@ -1515,7 +1529,7 @@ void ZrContext::execute(ZrFrame *frame) {
         plan_output_passes(frame->commands, output_passes,
                            occlusion_after != SIZE_MAX   ? occlusion_after
                            : antialias_after != SIZE_MAX ? antialias_after
-                                                         : reflect_after);
+                                                         : contact_after != SIZE_MAX ? contact_after : reflect_after);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = false;
         if (pass_color != target || output_set <= 0) {
@@ -1702,7 +1716,8 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.page = cmd.page;
                 r.anchor = cmd.anchor;
             }
-            if (command == occlusion_after || command == antialias_after || command == reflect_after) {
+            if (command == occlusion_after || command == antialias_after || command == contact_after ||
+                command == reflect_after) {
                 /* The occlusion and the anti-aliasing over the surfaces drawn so far, before the draws
                  * that do not write depth after them: glow, effects, the interface. */
                 if (command == occlusion_after) {
@@ -1719,7 +1734,22 @@ void ZrContext::execute(ZrFrame *frame) {
                     in.radius = picture_options.occlusion_radius * zr_picture::kCharacterHeight;
                     in.dither = picture_options.dither != 0;
                     in.picture_rate = picture_options.picture_rate;
-                    zr_picture::occlusion(gpu, picture_state, in);
+                    occluded = zr_picture::occlusion(gpu, picture_state, in);
+                }
+                if (command == contact_after) {
+                    zr_contact::Inputs in;
+                    in.target = target;
+                    in.depth = depth;
+                    in.ids = outputs[ZR_GPU_OUTPUT_ID];
+                    in.view = frame->picture_view;
+                    in.width = target_width;
+                    in.height = target_height;
+                    in.space_width = space_width;
+                    in.shadow = frame->shadow;
+                    in.dither = picture_options.dither != 0;
+                    if (occluded)
+                        zr_picture::occlusion_result(picture_state, &in.occlusion, &in.occlusion_distance);
+                    zr_contact::run(gpu, contact_state, in);
                 }
                 if (command == reflect_after) {
                     zr_reflect::Inputs in;
@@ -2076,6 +2106,8 @@ void zr_context_destroy(ZrContext *c) {
     c->picture_state = nullptr;
     zr_reflect::destroy(c->gpu, c->reflect_state);
     c->reflect_state = nullptr;
+    zr_contact::destroy(c->gpu, c->contact_state);
+    c->contact_state = nullptr;
     for (ZrGpuTexture *t : c->targets)
         zr_gpu_texture_destroy(c->gpu, t);
     for (ZrGpuTexture *t : c->captures)
@@ -2282,7 +2314,8 @@ void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
         f->views.push_back(*view);
     /* The main view of the occlusion and of TAA: the view with a camera whose visible window is
      * largest. */
-    if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA || f->reflections) &&
+    if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA || f->reflections ||
+         (f->shadow && f->shadow->contact)) &&
         (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
         const float area =
             std::fabs(view->screen_scale[0] * view->screen_scale[1]) / (view->camera.guard * view->camera.guard);
@@ -3143,7 +3176,6 @@ std::atomic<float> &zr_context_shadow_softness(ZrContext *c) {
 std::atomic<float> &zr_context_shadow_scale(ZrContext *c) {
     return c->shadow_scale;
 }
-
 zr_vstage::Frame *zr_frame_vstage(ZrFrame *f) {
     if (!f->vstage) {
         ZrContext *c = f->context;

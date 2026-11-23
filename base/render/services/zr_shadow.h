@@ -56,6 +56,17 @@ struct Frame {
     std::vector<float> bones; /* 16 per matrix */
     std::vector<ZrGpuShadowDraw> records;
     std::vector<Draw> draws;
+    /* The contact shadows of the frame (part of the dynamic shadows, zr_contact.h): on, their strength and the
+     * length of their rays on the places in the world; the light set of the shadow pass, whose key
+     * light's share a lit surface in a shadow loses; and the receivers of the shadow, four words each:
+     * the item's key (low word, then high), its object's number in the map, and its flags
+     * (zr_contact::Receiver: 1 it loses only the key light's share, ZR_GPU_LIGHT_SHADOW_SHARE; 2 it
+     * belongs to an object; 4 it is see-through). */
+    bool contact = false;
+    float contact_strength = 0, contact_length = 0;
+    float light_direction[3][3] = {}, light_color[3][3] = {}, light_ambient[3] = {};
+    int light_key = 0;
+    std::vector<uint32_t> receivers;
     void clear() {
         size = cascades = 0;
         receive = ZrGpuShadowReceive{};
@@ -69,6 +80,8 @@ struct Frame {
         bones.clear();
         records.clear();
         draws.clear();
+        contact = false;
+        receivers.clear();
     }
 };
 
@@ -86,5 +99,4 @@ std::atomic<float> &zr_context_shadow_strength(ZrContext *c);
 std::atomic<float> &zr_context_shadow_softness(ZrContext *c);
 /* The size of the game's world against the shadows' distances (zr_scene_set_shadow_scale). */
 std::atomic<float> &zr_context_shadow_scale(ZrContext *c);
-
 #endif

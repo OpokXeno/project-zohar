@@ -102,6 +102,11 @@ ZrGpuTexture *area_reduce(ZrGpuDevice *gpu, State *state, ZrGpuTexture *source, 
                           int height);
 /* Frees what the passes keep (their textures and history) once their option is off. */
 void release_occlusion(ZrGpuDevice *gpu, State *state);
+/* What the occlusion's last run multiplied the picture by, for a later pass of the same frame that
+ * takes it into account (the contact shadows): the factor at half size in red, green and blue, and the
+ * half-size texture whose green holds the distance each texel's factor was taken at, as occlusion_apply
+ * reads them. False when the occlusion keeps none. */
+bool occlusion_result(State *state, ZrGpuTexture **factor, ZrGpuTexture **distance);
 void release_glow(ZrGpuDevice *gpu, State *state);
 
 /* The source of a program of picture.wgsl by its name: the part every program shares and the

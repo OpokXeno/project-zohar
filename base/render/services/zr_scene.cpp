@@ -18,6 +18,8 @@
 #include "zohar/zr_views.h"
 
 #include "zr_scene_history.h"
+#include "zr_contact.h"
+#include "zr_picture.h"
 #include "zr_shadow.h"
 #include "zr_views_internal.h"
 #include "zr_vstage.h"
@@ -3951,6 +3953,14 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     if (receives) {
         const uint32_t owner = shadow_owner_number(scene.shadow, item.owner);
         const uint32_t share_flags = share ? ZR_GPU_LIGHT_SHADOW_SHARE : 0u;
+        /* The receivers of the contact shadows: the item's key, its object, and its flags: it loses only
+         * the key light's share, it belongs to an object, it is see-through (a fading model). */
+        if (scene.shadow.out && scene.shadow.out->contact) {
+            std::vector<uint32_t> &receivers = scene.shadow.out->receivers;
+            receivers.push_back(static_cast<uint32_t>(item.key));
+            receivers.push_back(static_cast<uint32_t>(item.key >> 32));
+            receivers.push_back(owner);
+            receivers.push_back((share ? 1u : 0u) | (item.owner != 0 ? 2u : 0u) | (item.transparency < 0.99f ? 4u : 0u));        }
         const uint32_t key = share ? static_cast<uint32_t>(key_light) : 0u;
         if (pixel_lit) {
             lighting.flags |= ZR_GPU_LIGHT_SHADOW | share_flags;
@@ -6044,7 +6054,14 @@ int zr_scene_set_shadows(ZrContext *c, int mode) {
         if (refused)
             use = ZR_SHADOWS_ORIGINAL;
     }
-    if (zr_context_shadows(c).exchange(use) != use || refused)
+    const int before = zr_context_shadows(c).exchange(use);
+    /* The contact shadows of the dynamic shadows read the id output, which the draws write while a
+     * reader asks for it. */
+    if (use == ZR_SHADOWS_DYNAMIC && before != ZR_SHADOWS_DYNAMIC)
+        zr_context_outputs_ask(c, 1 << ZR_GPU_OUTPUT_ID);
+    else if (use != ZR_SHADOWS_DYNAMIC && before == ZR_SHADOWS_DYNAMIC)
+        zr_context_outputs_release(c, 1 << ZR_GPU_OUTPUT_ID);
+    if (before != use || refused)
         zlog_write(log_channel(), ZLOG_INFO, "shadows: %s%s", use == ZR_SHADOWS_DYNAMIC ? "dynamic" : "the original's",
                    refused ? ", shadow maps cannot be drawn on this device" : "");
     return use;
@@ -6338,6 +6355,19 @@ int zr_scene_shadow_begin(ZrFrame *f, const ZrViewCamera *camera, uint32_t light
     sp.out->generation = arena.generation;
     sp.out->vertex_capacity = arena.vertex_capacity;
     sp.out->index_capacity = arena.index_capacity;
+    /* The contact shadows of the frame, with the pass's light set, whose key light's share a lit
+     * surface loses. */
+    sp.out->contact = true;
+    sp.out->contact_strength = zr_contact::kStrength;
+    sp.out->contact_length = zr_contact::kLength * zr_picture::kCharacterHeight;
+    for (int j = 0; j < 3; j++)
+        for (int i = 0; i < 3; i++) {
+            sp.out->light_direction[j][i] = set.direction[j][i];
+            sp.out->light_color[j][i] = set.color[j][i];
+        }
+    for (int i = 0; i < 3; i++)
+        sp.out->light_ambient[i] = set.ambient[i];
+    sp.out->light_key = set.key_light;
     sp.open = true;
     return 1;
 }

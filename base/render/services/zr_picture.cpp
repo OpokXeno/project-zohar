@@ -165,6 +165,14 @@ void release_occlusion(ZrGpuDevice *gpu, State *s) {
     s->history_valid = false;
 }
 
+bool occlusion_result(State *s, ZrGpuTexture **factor, ZrGpuTexture **distance) {
+    if (!s || !s->history_valid || !s->factor || !s->history[s->history_now])
+        return false;
+    *factor = s->factor;
+    *distance = s->history[s->history_now];
+    return true;
+}
+
 void release_glow(ZrGpuDevice *gpu, State *s) {
     if (!s)
         return;

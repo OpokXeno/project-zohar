@@ -517,6 +517,10 @@ float zr_gpu_tie_bias(int target, int space);
 void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height, const void *pixels);
 /* Writes the whole of level level of a texture with levels, its size as zr_gpu_texture_create_levels says. */
 void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels);
+/* Writes a part of a color texture of any format: the pixels zr_gpu_format_bytes each, row by row
+ * without padding. */
+void zr_gpu_texture_write_packed(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height,
+                                 const void *pixels);
 
 /* Returns the pipeline for a state, creating it on first use. */
 ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc);
@@ -607,6 +611,14 @@ enum { ZR_GPU_IMAGE_REPLACE = 0, ZR_GPU_IMAGE_ADD = 1, ZR_GPU_IMAGE_MULTIPLY = 2
 typedef struct ZrGpuImageProgram ZrGpuImageProgram;
 ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *source, const char *entry, int format,
                                                int blend, const int *inputs, int input_count, int timed_kind);
+/* An image program that also reads the shadow map of the lit draws, at group 1 with the bindings of the
+ * lighting group of lighting.wgsl: the map's parameters (ZrGpuShadowReceive) at 1, its layers at 2, the
+ * owners of their casters at 3, the sampler of its gathers at 4 and the tiles around each tile at 5 and
+ * 6. Its passes read what the lit draws of the same work read (zr_gpu_shadow_receive), and draw nothing
+ * in work that has no lit draw. Null where the device cannot draw shadow maps. */
+ZrGpuImageProgram *zr_gpu_image_program_create_shadowed(ZrGpuDevice *d, const char *source, const char *entry,
+                                                        int format, int blend, const int *inputs, int input_count,
+                                                        int timed_kind);
 void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p);
 /* Records a pass of the program into target with the inputs (input_count of the program, each a
  * texture made with ZR_GPU_USAGE_SAMPLED) and bytes of parameters (at most
@@ -649,6 +661,7 @@ enum {
     ZR_GPU_TIMED_GLOW,      /* the image passes of the light of the glowing parts and their bloom */
     ZR_GPU_TIMED_ANTIALIAS, /* the image passes of the anti-aliasing (SMAA, TAA) */
     ZR_GPU_TIMED_REFLECT,   /* the image passes of the screen-space reflections (zr_reflect.h) */
+    ZR_GPU_TIMED_CONTACT,   /* the image passes of the contact shadows (zr_contact.h) */
     ZR_GPU_TIMED_KINDS
 };
 

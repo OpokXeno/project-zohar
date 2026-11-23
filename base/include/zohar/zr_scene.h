@@ -734,7 +734,15 @@ int zr_texture_levels_generate(const uint8_t *rgba, int width, int height, int a
  * (ZrDrawItem.owner, the same and not 0: hair on a face, an arm on the body). Along one line toward
  * the light the map holds the caster nearest to the light. The edges are softened over a width in the
  * world that the softness scales (zr_scene_set_shadow_softness). Where the device cannot draw shadow
- * maps the mode stays ZR_SHADOWS_ORIGINAL. */
+ * maps the mode stays ZR_SHADOWS_ORIGINAL.
+ *
+ * The dynamic shadows include contact shadows (zr_contact.h of the render services): the small
+ * shadows of the key light that the maps miss where a caster touches or nearly touches what it stands
+ * on or against (feet on the ground, a prop on a table, a chin over the neck, a character against a
+ * wall), found by a short ray from each pixel's surface toward the light over the depth of the
+ * picture, after the frame's last scene draw that writes depth (the point of the occlusion). They take
+ * the maps' darkness, the strength included, and where a pixel is in the map's shadow already the
+ * larger of the two is taken. The id output is asked for while the mode is dynamic. */
 enum { ZR_SHADOWS_ORIGINAL = 0, ZR_SHADOWS_DYNAMIC = 1, ZR_SHADOWS_COUNT = 2 };
 #define ZR_SHADOW_CASCADES 3
 /* Chooses the shadows from the next frame on and returns the mode in use. For the thread that

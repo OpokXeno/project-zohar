@@ -118,6 +118,8 @@ struct Cmd {
      * of the map's tiles: the map, its layer (in slot) and the pass (in first: 0 the tiles, 1 around
      * them). */
     ZrGpuShadowMap *shadow_map = nullptr;
+    /* An image pass whose program reads the shadow map: the lighting group goes at group 1. */
+    bool lit_group = false;
 };
 
 /* A buffer that the device time of a span of dispatches is read back through, a frame or two
@@ -2236,7 +2238,12 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             wgpuRenderPassEncoderSetBindGroup(image, 0, cmd.group, 0, nullptr);
             wgpuRenderPassEncoderSetScissorRect(image, static_cast<uint32_t>(cmd.sx), static_cast<uint32_t>(cmd.sy),
                                                 static_cast<uint32_t>(cmd.sw), static_cast<uint32_t>(cmd.sh));
-            wgpuRenderPassEncoderDraw(image, 3, 1, 0, 0);
+            /* A program that reads the shadow map takes the lighting group of this work's lit draws, and
+             * draws nothing where the work has none. */
+            if (cmd.lit_group && d->lighting_group)
+                wgpuRenderPassEncoderSetBindGroup(image, 1, d->lighting_group, 0, nullptr);
+            if (!cmd.lit_group || d->lighting_group)
+                wgpuRenderPassEncoderDraw(image, 3, 1, 0, 0);
             wgpuRenderPassEncoderEnd(image);
             wgpuRenderPassEncoderRelease(image);
             wgpuBindGroupRelease(cmd.group);
@@ -3143,6 +3150,23 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
         count_timed_upload(bytes, start);
 }
 
+void zr_gpu_texture_write_packed(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height,
+                                 const void *pixels) {
+    const int pixel_bytes = zr_gpu_format_bytes(t->format);
+    if (pixel_bytes <= 0 || t->format == ZR_GPU_FORMAT_DEPTH24_STENCIL8 || width <= 0 || height <= 0)
+        return;
+    WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    destination.texture = t->texture;
+    destination.origin = {static_cast<uint32_t>(x), static_cast<uint32_t>(y), 0};
+    WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
+    layout.bytesPerRow = static_cast<uint32_t>(width * pixel_bytes);
+    layout.rowsPerImage = static_cast<uint32_t>(height);
+    WGPUExtent3D size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
+    const uint64_t bytes = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * pixel_bytes;
+    d->stats.texture_write_bytes += bytes;
+    wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(bytes), &layout, &size);
+}
+
 void zr_gpu_texture_write_level(ZrGpuDevice *d, ZrGpuTexture *t, int level, const void *pixels) {
     if (level < 0 || level >= t->levels)
         return;
@@ -3999,6 +4023,8 @@ struct ZrGpuImageProgram {
     int input_count = 0;
     int timed = ZR_GPU_TIMED_FLAT;
     bool replaces = false;
+    /* The program reads the shadow map of the lit draws at group 1 (zr_gpu_image_program_create_shadowed). */
+    bool shadowed = false;
 };
 
 namespace {
@@ -4006,8 +4032,27 @@ namespace {
 const uint32_t kImageUniformSlots = 512;
 } // namespace
 
+namespace {
+ZrGpuImageProgram *image_program_make(ZrGpuDevice *d, const char *source, const char *entry, int format, int blend,
+                                      const int *inputs, int input_count, int timed_kind, bool shadowed);
+} // namespace
+
 ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *source, const char *entry, int format,
                                                int blend, const int *inputs, int input_count, int timed_kind) {
+    return image_program_make(d, source, entry, format, blend, inputs, input_count, timed_kind, false);
+}
+
+ZrGpuImageProgram *zr_gpu_image_program_create_shadowed(ZrGpuDevice *d, const char *source, const char *entry,
+                                                        int format, int blend, const int *inputs, int input_count,
+                                                        int timed_kind) {
+    if (!d || !zr_gpu_shadows_supported(d) || !d->lighting_layout)
+        return nullptr;
+    return image_program_make(d, source, entry, format, blend, inputs, input_count, timed_kind, true);
+}
+
+namespace {
+ZrGpuImageProgram *image_program_make(ZrGpuDevice *d, const char *source, const char *entry, int format, int blend,
+                                      const int *inputs, int input_count, int timed_kind, bool shadowed) {
     if (!d || !source || !entry || input_count < 0 || input_count > ZR_GPU_IMAGE_INPUTS)
         return nullptr;
     wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
@@ -4038,6 +4083,12 @@ ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *sourc
     WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
     pl.bindGroupLayoutCount = 1;
     pl.bindGroupLayouts = &layout;
+    /* A program that reads the shadow map takes the lighting group of the lit draws after its own. */
+    WGPUBindGroupLayout both[2] = {layout, d->lighting_layout};
+    if (shadowed) {
+        pl.bindGroupLayoutCount = 2;
+        pl.bindGroupLayouts = both;
+    }
     WGPUPipelineLayout pipeline_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
     WGPUBlendState blend_state = WGPU_BLEND_STATE_INIT;
     blend_state.color.operation = WGPUBlendOperation_Add;
@@ -4119,8 +4170,10 @@ ZrGpuImageProgram *zr_gpu_image_program_create(ZrGpuDevice *d, const char *sourc
         p->inputs[i] = inputs[i];
     p->timed = timed_kind >= 0 && timed_kind < ZR_GPU_TIMED_KINDS ? timed_kind : ZR_GPU_TIMED_FLAT;
     p->replaces = blend == ZR_GPU_IMAGE_REPLACE;
+    p->shadowed = shadowed;
     return p;
 }
+} // namespace
 
 void zr_gpu_image_program_destroy(ZrGpuDevice *d, ZrGpuImageProgram *p) {
     if (!p)
@@ -4193,6 +4246,7 @@ bool zr_gpu_image_pass_rect(ZrGpuDevice *d, ZrGpuImageProgram *p, ZrGpuTexture *
     cmd.sh = area[3];
     cmd.resolve = p->pipeline;
     cmd.timing = p->timed;
+    cmd.lit_group = p->shadowed;
     cmd.group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
     d->commands.push_back(cmd);
     target->alpha_high = 255;
