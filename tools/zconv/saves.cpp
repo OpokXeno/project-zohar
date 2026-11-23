@@ -204,6 +204,22 @@ int cmd_slots(const Options &o) {
         std::printf("  slot %2d  %s  %u bytes%s\n", slot, when, info.size,
                     info.from_backup ? "  (from the backup)" : "");
     }
+    /* The automatic save's slot, beside the numbered ones (zsv.h). */
+    ZsvSlotInfo autosave;
+    if (zsv_slot_info(store, ZSV_SLOT_AUTOSAVE, &autosave) == Z_OK && autosave.state != ZSV_SLOT_ABSENT) {
+        shown++;
+        if (autosave.state != ZSV_SLOT_VALID) {
+            std::printf("  autosave damaged\n");
+        } else {
+            std::time_t t = static_cast<std::time_t>(autosave.write_time);
+            char when[32] = "";
+            std::tm tm_utc;
+            if (gmtime_r(&t, &tm_utc))
+                std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &tm_utc);
+            std::printf("  autosave %s  %u bytes%s\n", when, autosave.size,
+                        autosave.from_backup ? "  (from the backup)" : "");
+        }
+    }
     if (!shown)
         std::printf("no saves\n");
     zsv_store_close(store);

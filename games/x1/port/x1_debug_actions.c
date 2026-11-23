@@ -13,6 +13,7 @@
  *   play time     the play time record and PartyTimePauseEnd, as a pause ends
  *   save          GameStateSave and MenuFileMain(0), as a save point does */
 #include "x1_debug_actions.h"
+#include "x1_autosave.h"
 
 #include "x1_battle_pilot.h"
 #include "x1_boot.h"
@@ -1030,9 +1031,7 @@ static int run_save(void *user, const int *values, const char *const *texts, cha
     (void)texts;
     /* What the field does when Circle is pressed on a save point (checkTalkPoint). The screen
      * runs until the person leaves it, saved or not. */
-    x1_GameStateSave();
-    x1_MenuFileMain(0);
-    x1_GameLoopState.status = GAME_STATUS_LOCK_LONG;
+    x1_GameSaveScreenOpen();
     sGateTaken = 1;
     result_text(result, size, "x1.debug.save.closed", 0, 0);
     return Z_OK;

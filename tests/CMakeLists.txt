@@ -40,7 +40,8 @@ add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/a
                ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
                ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
-               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
+               ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
+               ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
 target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
 add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
@@ -48,6 +49,10 @@ zohar_test(test_zp test_zp.cpp)
 zohar_test(test_zp_pace test_zp_pace.cpp)
 zohar_test(test_zr_present test_zr_present.cpp)
 # The program's display options, built from the program's own source.
+add_executable(test_autosave test_autosave.cpp ${PROJECT_SOURCE_DIR}/app/autosave.cpp ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp)
+target_link_libraries(test_autosave PRIVATE zohar_base zohar_lang zohar_imgui zohar_warnings)
+target_include_directories(test_autosave PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+add_test(NAME test_autosave COMMAND test_autosave)
 zohar_test(test_display_options test_display_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp)
 zohar_test(test_audio_options test_audio_options.cpp ${PROJECT_SOURCE_DIR}/app/audio_options.cpp)
 target_include_directories(test_audio_options PRIVATE ${PROJECT_SOURCE_DIR}/app)

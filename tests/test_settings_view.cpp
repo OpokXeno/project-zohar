@@ -2,6 +2,7 @@
  * option, the groups, the save at each change, the run's command line settings that a save keeps
  * out of the file, the language files (the shipped Spanish file is complete and switches the
  * strings), and every key the program's sources look up has an English text. */
+#include "autosave.h"
 #include "debug_wiring.h"
 #include "display.h"
 #include "input_options.h"
@@ -81,6 +82,8 @@ int main(int argc, char **argv) {
     overrides_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);
+    AutosaveOptions autosave_options;
+    autosave_register_options(r, &autosave_options);
     ZTEST_CHECK(!zcfg_get_bool(debug.tester_tools)); /* the tools that change the game are off at first */
     /* Options of the kinds a game registers. */
     ZcfgMeta now = {"settings.game.test.fix.a", ZCFG_APPLY_NEXT_SCENE};
@@ -119,16 +122,17 @@ int main(int argc, char **argv) {
 
     /* ---- The groups: in order, every option in exactly one ---- */
     std::vector<SettingsGroup> groups = settings_groups(r);
-    ZTEST_CHECK(groups.size() == 8);
-    if (groups.size() == 8) {
+    ZTEST_CHECK(groups.size() == 9);
+    if (groups.size() == 9) {
         ZTEST_CHECK_STR(groups[0].id.c_str(), "video");
         ZTEST_CHECK_STR(groups[1].id.c_str(), "ui");
         ZTEST_CHECK_STR(groups[2].id.c_str(), "input");
         ZTEST_CHECK_STR(groups[3].id.c_str(), "speed");
-        ZTEST_CHECK_STR(groups[4].id.c_str(), "files");
-        ZTEST_CHECK_STR(groups[5].id.c_str(), "game.test");
-        ZTEST_CHECK_STR(groups[6].id.c_str(), "debug"); /* the program's other groups by name */
-        ZTEST_CHECK_STR(groups[7].id.c_str(), "zz");
+        ZTEST_CHECK_STR(groups[4].id.c_str(), "saves");
+        ZTEST_CHECK_STR(groups[5].id.c_str(), "files");
+        ZTEST_CHECK_STR(groups[6].id.c_str(), "game.test");
+        ZTEST_CHECK_STR(groups[7].id.c_str(), "debug"); /* the program's other groups by name */
+        ZTEST_CHECK_STR(groups[8].id.c_str(), "zz");
         ZTEST_CHECK(groups[2].remapping && !groups[0].remapping);
         ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
         ZTEST_CHECK_STR(groups[3].title.c_str(), "Speed");
@@ -136,9 +140,23 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.key")));
         ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.pad")));
         ZTEST_CHECK_EQ(groups[3].options.size(), 4u); /* the fast forward's three and the battle speed */
-        ZTEST_CHECK_STR(groups[5].title.c_str(), "Game options (test)");
-        ZTEST_CHECK_EQ(groups[5].options.size(), 3u); /* fix and limit of one game together */
+        ZTEST_CHECK_STR(groups[4].title.c_str(), "Saves");
+        ZTEST_CHECK_EQ(groups[4].options.size(), 5u);
+        ZTEST_CHECK_STR(groups[6].title.c_str(), "Game options (test)");
+        ZTEST_CHECK_EQ(groups[6].options.size(), 3u); /* fix and limit of one game together */
     }
+    /* The automatic save: on every 10 minutes by default, its interval and notice greyed while it is
+     * off, the interval for tests not shown. */
+    ZTEST_CHECK(zcfg_get_bool(autosave_options.enabled));
+    ZTEST_CHECK_STR(zcfg_enum_name(autosave_options.minutes, zcfg_get_int(autosave_options.minutes)), "10");
+    ZTEST_CHECK(!settings_option_listed(autosave_options.test_seconds));
+    ZTEST_CHECK(!zcfg_get_bool(autosave_options.save_anywhere)); /* saving at the save points only, as the original */
+    ZTEST_CHECK(settings_option_listed(autosave_options.save_anywhere));
+    ZTEST_CHECK(settings_option_listed(autosave_options.minutes));
+    ZTEST_CHECK(settings_option_enabled(r, autosave_options.minutes));
+    zcfg_set_bool(autosave_options.enabled, false);
+    ZTEST_CHECK(!settings_option_enabled(r, autosave_options.minutes) && !settings_option_enabled(r, autosave_options.notice));
+    zcfg_reset(autosave_options.enabled);
     size_t grouped = 0;
     for (const SettingsGroup &g : groups)
         grouped += g.options.size();

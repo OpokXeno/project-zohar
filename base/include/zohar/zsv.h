@@ -17,6 +17,10 @@ typedef struct ZsvStore ZsvStore;
  * it as the slot's backup. */
 enum { ZSV_SLOT_ABSENT = 0, ZSV_SLOT_VALID = 1, ZSV_SLOT_CORRUPT = 2, ZSV_SLOT_OTHER_DATA_SET = 3 };
 
+/* The automatic save's slot: one more slot of every store, beside the numbered ones, in the file
+ * autosave.zsav. It is not counted by zsv_slot_count. The slot functions take it as a slot number. */
+enum { ZSV_SLOT_AUTOSAVE = -1 };
+
 typedef struct ZsvSlotInfo {
     int state;           /* ZSV_SLOT_ */
     uint32_t size;       /* payload bytes */

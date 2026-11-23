@@ -1,5 +1,6 @@
 /* Program entry: the launcher, or one game session when a game is named. */
 #include "app.h"
+#include "autosave.h"
 #include "debug_wiring.h"
 #include "audio_options.h"
 #include "display.h"
@@ -69,6 +70,8 @@ void register_all_strings() {
     overrides_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);
+    AutosaveOptions autosave;
+    autosave_register_options(r, &autosave);
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)
             game->register_options(r);

@@ -96,7 +96,9 @@ typedef struct FileObjectSystem {
     unsigned char load_state; /* FileObjectAllLoad's step, enum FileLoadState */
     unsigned char load_index; /* the slot it reads */
     signed char card_status[MC_SAVE_SLOT_COUNT];
-    unsigned char state[MC_SAVE_SLOT_COUNT]; /* enum FileSlotState */
+    /* enum FileSlotState. PORT: by entry number: the save slots, then the placeholder entries and the
+     * autosave entry (file.c's FILE_ENTRY_AUTOSAVE), which the list shows first. */
+    unsigned char state[MC_SAVE_SLOT_COUNT + 5];
 } FileObjectSystem;
 
 typedef struct FileExplanation {

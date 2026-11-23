@@ -101,6 +101,8 @@ enum EndPrintUvTable {
 
 void x1_endPrintInit(void);
 void x1_endPrintExtFunc(int order, int command, void *param);
+/* PORT: the width in pixels of a text of the tag font (END_PRINT_CMD_TAG_FONT). */
+int x1_endPrintTagFontWidth(const char *text);
 void x1_endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh);
 
 #endif /* INCLUDE_MAIN_END_PRINT_H */

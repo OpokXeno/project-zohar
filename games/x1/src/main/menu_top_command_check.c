@@ -16,6 +16,7 @@
 #include "x1_frame.h"
 #include "zohar/zr.h"
 #include "x1_text.h"
+#include "x1_autosave.h"
 #include "x1_item_key.h"
 
 /* TopMenu states (MenuWork.state). */
@@ -30,6 +31,11 @@
  * cancel row (exit). */
 #define MENU_TOP_COMMAND_COUNT 9
 #define MENU_TOP_CANCEL_CURSOR 9
+/* PORT: with the setting saves.save_anywhere the tenth row, which the original leaves empty, is Save: it
+ * leaves the menu as the cancel row does and the field opens the save screen (x1_GameSaveScreenOpen).
+ * Its help line is the original's own unused one for that row. */
+#define MENU_TOP_SAVE_CURSOR 9
+#define MENU_TOP_ROWS (MENU_TOP_COMMAND_COUNT + topSaveShown)
 #define MENU_TOP_FORMATION_CURSOR 6 /* row that opens the formation screen */
 /* The most a formation model grows in a wider picture: a row of the party column holds it. */
 #define MENU_TOP_FORMATION_WIDE_SCALE 1.4f
@@ -171,6 +177,11 @@ MenuPointaOutcome x1_MenuPointaOutcome(const PartyDataPrefix *party, int index) 
     return index != 3 ? MENU_POINTA_DRAWN : MENU_POINTA_IDLE;
 }
 
+/* PORT: the Save row is shown (saves.save_anywhere), and it was chosen (read by the field, game.c). */
+static int topSaveShown;
+int x1_MenuTopSaveChosen;
+extern char x1_MenuFileSaveText[];
+
 /* Returns nonzero when the top-level command is not locked. */
 int x1_MenuTopCommandCheck(int commandId) {
     unsigned int commandBit = 1 << (commandId - 1);
@@ -295,7 +306,7 @@ void x1_TopInfoMain(void) {
             break;
         default: slideTarget = MENU_TOP_INFO_Y_HIDDEN; break;
         }
-        if (x1_MenuWork.topCursor < MENU_TOP_COMMAND_COUNT) {
+        if (x1_MenuWork.topCursor < MENU_TOP_ROWS) {
             info->panel.text = text[x1_MenuWork.topCursor];
         } else {
             info->panel.text = x1_topMenuEmptyText;
@@ -337,7 +348,8 @@ void x1_TopMenuWinMain(void) {
         menu->window.y = 0x1C;
         menu->window.style = menu->color;
         menu->window.width = 0xC2;
-        menu->window.height = 0xDE;
+        menu->window.height = 0xDE + (topSaveShown ? 24 : 0);
+        command_0[MENU_TOP_SAVE_CURSOR].name = topSaveShown ? x1_MenuFileSaveText : x1_topMenuEmptyText;
         menu->window.close_callback = x1_MenuSelectWindow;
         menu->window.close_callback_arg = &menu->panel;
         menu->window.tag_id = x1_topMenuTitleText;
@@ -403,7 +415,8 @@ void x1_TopFaceExWinMain(void) {
         for (j = face->first; j < 3; j++) {
             x1_eRibbonSet(&face->ribbon[j], 3);
             face->ribbon[j].x = MENU_TOP_FACE_X_HIDDEN;
-            face->ribbon[j].y = ((j - face->first) << 5) + 0x100;
+            /* PORT: below the Save row when the command column has it. */
+            face->ribbon[j].y = ((j - face->first) << 5) + 0x100 + (topSaveShown ? 24 : 0);
             face->ribbon[j].work = face->color;
             face->ribbon[j].width = 0xF8;
             face->ribbon[j].height = 0x18;
@@ -523,6 +536,8 @@ void x1_TopMenu(void) {
         if (x1_PartyFriendLockCheck(3, 1) == 0) {
             MenuTopCommandLock |= MENU_TOP_LOCK_UMN;
         }
+        topSaveShown = x1_save_anywhere_on();
+        x1_MenuTopSaveChosen = 0;
         if (x1_MenuScenarioNo == MENU_TOP_SCENARIO_PROLOGUE) {
             MenuTopCommandLock |= MENU_TOP_LOCK_UMN;
         }
@@ -538,12 +553,13 @@ void x1_TopMenu(void) {
         /* fall through */
     case MENU_TOP_STATE_SELECT:
         if (x1_MenuWork.countdown == 0) {
-            x1_MenuWork.topCursor = x1_MenuSelectMove(x1_MenuWork.topCursor, MENU_TOP_COMMAND_COUNT, 0);
+            x1_MenuWork.topCursor = x1_MenuSelectMove(x1_MenuWork.topCursor, MENU_TOP_ROWS, 0);
             if ((x1_PadData.half_2a & PAD_CIRCLE) != 0) {
                 unsigned int commandBit = 1u << ((unsigned int)MenuTopCommand[x1_MenuWork.topCursor] - 1u);
                 if ((commandBit & ~(unsigned int)MenuTopCommandLock) != 0) {
                     soundEffect = SE_DECIDE;
                     x1_MenuWork.state = MENU_TOP_STATE_LEAVE;
+                    x1_MenuTopSaveChosen = topSaveShown && x1_MenuWork.topCursor == MENU_TOP_SAVE_CURSOR;
                 } else {
                     soundEffect = SE_BUZZER;
                 }

@@ -727,3 +727,10 @@ menu_skill_title_text "Skills"
 
 # src/main/tya.c
 tya_si_pic_notice "(c)monolithsoft"
+autosave_slot_label "AUTOSAVE"
+autosave_slot_empty "No autosave yet"
+autosave_slot_locked "Autosave: load only"
+autosave_age_now "just now"
+autosave_age_minutes "%d min ago"
+autosave_age_hours "%d h ago"
+autosave_age_days "%d days ago"

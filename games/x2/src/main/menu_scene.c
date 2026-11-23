@@ -44,6 +44,7 @@
 #include "main/uwamono_record.h"
 #include "x2_text.h"
 #include "x2_frame.h"
+#include "x2_autosave.h"
 
 #include <math.h>
 
@@ -132,6 +133,10 @@ static float menuRingTiltPrev;
 static unsigned char learnedEtherList[4];
 static int equipItemCount;
 static signed char mainCommandKindTable[8];
+/* PORT: the kind of the Save card that the setting saves.save_anywhere adds after the others of the lower row; it leaves
+ * the menu and the field opens the save screen (x2_GameSaveScreenOpen). */
+#define MENU_KIND_SAVE 4
+int x2_menuSaveChosen;
 static unsigned char menuTutorialSavedHeader[4];
 static unsigned char menuTutorialSavedFlags0;
 static unsigned char menuTutorialSavedFlags1;
@@ -587,7 +592,11 @@ void x2_menuMessageTextUpdate(void) {
                 nextText = x2_menuMainTxdEntry(mainCommandCursors[0].cursor + 410);
             }
         } else {
-            nextText = x2_menuMainTxdEntry(mainCommandKindTable[mainCommandCursors[1].cursor] + 416);
+            if (mainCommandKindTable[mainCommandCursors[1].cursor] == MENU_KIND_SAVE) {
+                nextText = (void *)x2_save_anywhere_help();
+            } else {
+                nextText = x2_menuMainTxdEntry(mainCommandKindTable[mainCommandCursors[1].cursor] + 416);
+            }
         }
     } else if ((x2_menuSceneFlags & 2) != 0) {
         if (x2_menuCopilotModeFlag != 0 && mainCommandCursors[0].cursor == 4) {
@@ -1320,6 +1329,10 @@ void x2_menuSceneInit(void) {
     x2_selectionRebuildWindowList();
     x2_selectionRebuildList();
     x2_menuFocusRootSlot();
+    x2_menuSaveChosen = 0;
+    if (x2_save_anywhere_on()) {
+        x2_menuCardAvailabilityBits += 16;
+    }
     x2_cursorBufferSetOrInit(mainCommandCursors, 6, 6, 0);
     x2_cursorBufferSetOrInit(&mainCommandCursors[1], x2_menuCardAvailabilityBits >> 4, 4, 0);
 
@@ -1339,6 +1352,9 @@ void x2_menuSceneInit(void) {
                 seen++;
             }
         }
+    }
+    if (x2_save_anywhere_on()) {
+        mainCommandKindTable[(x2_menuCardAvailabilityBits >> 4) - 1] = MENU_KIND_SAVE;
     }
 
     x2_menuResetItems(&mainMenuBlock, x2_menuCopilotModeFlag);
@@ -1860,6 +1876,21 @@ extern char x2_menuMainCardLabelBuffer[];
 extern signed char x2_menuMainCardLabelRangeTable[];
 extern short x2_menuMainCardLabelIdTable[];
 
+/* PORT: the label of the Save card (MENU_KIND_SAVE), which has no picture of its own: the save screen's own word for
+ * saving, centred at (centreX, y), brighter on the selected card. */
+static void menuSaveCardLabel(int centreX, int y, int selected) {
+    const unsigned char *label = x2_menuMainTxdEntry(0x200);
+    int width = x2_xglFontGetStringWidth((const char *)label);
+
+    if (selected) {
+        x2_fontObjSetColor(0x3F80000080808080ULL);
+    } else {
+        x2_fontObjSetColor(0x3F80000080606060ULL);
+    }
+    x2_textDrawShadow(centreX - width / 2, y, label, 0xFE00ULL << 46);
+    x2_fontObjResetColor();
+}
+
 void x2_menuDrawMainCards(ControlSlot *slot) {
     int originY;
     int labelCount;
@@ -1995,7 +2026,13 @@ void x2_menuDrawMainCards(ControlSlot *slot) {
                 x2_panelDrawNineSlice(x2_menuCardPanelFrame, cellDrawX, originY + 58, cellW, 24);
                 if ((unsigned char)slot->state == 1 && i == slot->link[1].cursor) {
                     x2_panelDrawNineSlice(x2_menuCardSelectedPanelFrame, cellX + 2, originY + 50, cellPitch + 12, 40);
-                    x2_menuDrawCell(mainCommandKindTable[i] * 2 + 215, cellDrawX + (cellW >> 1) - 48, originY + 54, 1);
+                    if (mainCommandKindTable[i] == MENU_KIND_SAVE) {
+                        menuSaveCardLabel(cellDrawX + (cellW >> 1), originY + 62, 1);
+                    } else {
+                        x2_menuDrawCell(mainCommandKindTable[i] * 2 + 215, cellDrawX + (cellW >> 1) - 48, originY + 54, 1);
+                    }
+                } else if (mainCommandKindTable[i] == MENU_KIND_SAVE) {
+                    menuSaveCardLabel(cellDrawX + (cellW >> 1), originY + 62, 0);
                 } else {
                     x2_menuDrawCell(mainCommandKindTable[i] * 2 + 214, cellDrawX + (cellW >> 1) - 48, originY + 54, 1);
                 }
@@ -3154,6 +3191,11 @@ int x2_menuMainCommandStep(ControlSlot *slot) {
         case 3:
             x2_menuSceneSetState(9);
             x2_seVoiceStartDefault(0x01000006);
+            break;
+        case MENU_KIND_SAVE:
+            x2_menuSaveChosen = 1;
+            result = 1;
+            x2_seVoiceStartDefault(MENU_SE_CONFIRM);
             break;
         }
     } else if ((x2_PadData[0].directionPressed & PAD_UP) != 0) {

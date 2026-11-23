@@ -3,6 +3,7 @@
  * The game has no threads of its own: one cooperative thread runs its entry point, and the
  * program gets its turn at every frame boundary (x2_xglSleep). */
 #include "x2_module.h"
+#include "x2_autosave.h"
 #include "x2_battle_report.h"
 #include "x2_battle_tools.h"
 #include "x2_boot.h"
@@ -208,4 +209,6 @@ const ZGameModule x2_game_module = {
     2,
     &x2_game_converter,
     x2_debug_in_battle,
+    x2_autosave_wait_reason,
+    x2_autosave_write,
 };

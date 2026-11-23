@@ -24,11 +24,14 @@
 #include "main/xgl_cd_arena.h"
 #include "main/save_party_init.h"
 #include "main/res_get_path.h"
+#include "x2_autosave.h"
 #include "x2_text.h"
 #include "x2_draw.h"
 #include "x2_frame.h"
 #include "x2_picture.h"
 #include "main/render_sprite.h"
+#include "main/ytachi_test.h"
+#include "zohar/zsv.h"
 
 /* Text strings of the save and config screens, in address order (read by the draw helpers below). */
 const char x2_saveProgressStyleText[56] = "$init;$bg0;$zoom13;$han1;$prop1;$xx0,21;$colc0c0c0;";
@@ -196,6 +199,48 @@ static unsigned char configOldDataKind;
 static unsigned char configFadeStep;
 static signed short configCardNoticeResults[2];
 
+/*
+ * PORT: the autosave row (port/x2_autosave.c). While the list shows it, it is the list's first row,
+ * above slot 1, and the rows of the save slots follow it: row r shows slot r - 1. Its record and the
+ * track of the list's last row lie outside the screen's allocations, which keep their sizes, so that the
+ * screen without the row is the original's. The row is only loaded from.
+ */
+static int saveAutoShown;               /* 1 while the list shows the autosave row */
+static int saveAutoChosen;              /* the load reads the autosave */
+static int saveStartRow;                /* the row the cursor starts on when the list opens */
+static SaveSlot saveAutoRecord;         /* the autosave row's record */
+static struct FontTrack saveAutoTrack;  /* the track of the last row while the autosave row is shown */
+static unsigned char saveAutoImage[0x5160];
+static unsigned char saveAutoLabel[48];
+static unsigned char saveAutoAge[32];
+static unsigned char saveAutoEmpty[48];
+static unsigned char saveAutoLocked[48];
+
+/* The rows of the list, and the first row the band of three can start at for the last rows. */
+#define SAVE_ROW_COUNT (SAVE_SLOT_COUNT + saveAutoShown)
+#define SAVE_ROW_SCROLL_MAX (SAVE_ROW_COUNT - 3)
+
+static int save_row_is_auto(int row) {
+    return saveAutoShown && row == 0;
+}
+
+/* The slot a row shows, and the row of a slot. */
+static int save_row_slot(int row) {
+    return row - saveAutoShown;
+}
+
+static int save_slot_row(int slot) {
+    return slot + saveAutoShown;
+}
+
+static SaveSlot *save_row_record(int row) {
+    return save_row_is_auto(row) ? &saveAutoRecord : &saveSlotTable[save_row_slot(row)];
+}
+
+static struct FontTrack *save_row_track(int row) {
+    return row < SAVE_SLOT_COUNT ? &saveSlotRows[row] : &saveAutoTrack;
+}
+
 /* Stores the status word of xglMcMain in mcPortResult: port 0's status halfword (the low one) in mcPortResult[0], port
  * 1's in mcPortResult[1]. */
 static void save_mc_status_store(int status) {
@@ -248,34 +293,35 @@ typedef struct SaveTextEntry {
 
 extern SaveTextEntry x2_saveTextIndexTable[];
 
-void x2_saveSlotSetTexts(int slot, int value) {
+/* PORT: the place texts of a record by the place id of its save, for the save slots and the autosave row alike. */
+static void save_record_set_texts(SaveSlot *record, int value) {
     SaveTextEntry *entry;
 
     if (x2_saveTextIndexTable[0].id != 0) {
         entry = x2_saveTextIndexTable;
         do {
             if (value == entry->id) {
-                SaveSlot *table;
                 if (entry->firstIndex != 0) {
-                    void *first = x2_txdTableEntry(saveTextTable, entry->firstIndex - 1);
-                    table = saveSlotTable;
-                    (table + slot)->title_text = first;
+                    record->title_text = x2_txdTableEntry(saveTextTable, entry->firstIndex - 1);
                 } else {
-                    table = saveSlotTable;
-                    (table + slot)->title_text = 0;
+                    record->title_text = 0;
                 }
                 if (entry->secondIndex != 0) {
-                    (saveSlotTable + slot)->subtitle_text = x2_txdTableEntry(saveTextTable, entry->secondIndex - 1);
+                    record->subtitle_text = x2_txdTableEntry(saveTextTable, entry->secondIndex - 1);
                 } else {
-                    (table + slot)->subtitle_text = 0;
+                    record->subtitle_text = 0;
                 }
                 return;
             }
             entry++;
         } while (entry->id != 0);
     }
-    (saveSlotTable + slot)->subtitle_text = 0;
-    (saveSlotTable + slot)->title_text = 0;
+    record->subtitle_text = 0;
+    record->title_text = 0;
+}
+
+void x2_saveSlotSetTexts(int slot, int value) {
+    save_record_set_texts(&saveSlotTable[slot], value);
 }
 
 extern unsigned char *x2_saveLabelSeparator;
@@ -521,7 +567,7 @@ void x2_saveMessageSetChoice(unsigned char *text, int choice) {
 }
 
 /* The eased position track of slot row `index`. Its target x is the row's draw value. */
-#define SAVE_SLOT_TRACK(index) (saveSlotRows[index])
+#define SAVE_SLOT_TRACK(index) (*save_row_track(index))
 
 extern unsigned char x2_saveListScroll;
 /* The save screen's list cursor in its 0x18-byte slot (the word after the ListCursor is not accessed). */
@@ -549,8 +595,8 @@ void x2_saveSlotRowsLayout(void) {
             row->target_pair.x = 0x200;
         }
         index += 1;
-        row += 1;
-    } while (index < 0x14);
+        row = &SAVE_SLOT_TRACK(index);
+    } while (index < SAVE_ROW_COUNT);
 }
 
 #include "main/gr_screen.h"
@@ -594,13 +640,13 @@ void x2_saveUiSetMode(unsigned char mode) {
         break;
     case 2:
         if (x2_saveUiMode < 2) {
-            x2_cursorBufferInit(&saveCursor.list, 20, 20, 0);
+            x2_cursorBufferInit(&saveCursor.list, SAVE_ROW_COUNT, SAVE_ROW_COUNT, 0);
             saveCursor.list.mode_flags &= ~0x100;
-            x2_cursorBufferSetOffset(&saveCursor.list, x2_saveSlotIndex);
-            while ((signed char)x2_saveSlotIndex < (signed char)x2_saveListScroll) {
+            x2_cursorBufferSetOffset(&saveCursor.list, saveStartRow);
+            while ((signed char)saveStartRow < (signed char)x2_saveListScroll) {
                 x2_saveListScroll = (signed char)x2_saveListScroll - 1;
             }
-            while ((signed char)x2_saveListScroll + 2 < (signed char)x2_saveSlotIndex) {
+            while ((signed char)x2_saveListScroll + 2 < (signed char)saveStartRow) {
                 x2_saveListScroll++;
             }
             x2_fontTrackSetBoth(&saveSlotListTrack, 0x200, -(signed char)x2_saveListScroll * 0x73);
@@ -630,7 +676,7 @@ void x2_saveUiSetMode(unsigned char mode) {
         saveSlotListTrack.step_count = 1;
         SAVE_SLOT_TRACK(saveCursor.list.cursor).target_pair.x = -0x1F4;
         x2_saveItemInit(saveUiOptionItem, 1 - x2_saveIsLoad, x2_menuMainTxdEntry(0x20A));
-        if (saveSlotTable[saveCursor.list.cursor].state == mode) {
+        if (save_row_record(saveCursor.list.cursor)->state == mode) {
             x2_saveMessageSetChoice(x2_menuMainTxdEntry(0x224), x2_savePort);
             x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(0x224));
         } else {
@@ -671,14 +717,23 @@ void x2_saveUiInit(int isLoad) {
     x2_fontTrackSetBoth(&saveMessagePanelTrack, 0, 0x14);
     x2_saveOptionItemFadeOut(saveUiOptionItem);
     saveUiOptionItem[0].flag = 0;
-    x2_saveListScroll = x2_saveSlotIndex;
-    if ((signed char)x2_saveSlotIndex >= 0x12) {
-        x2_saveListScroll = 0x11;
+    /* PORT: the autosave row, first; the load screen opens on it when it is the newest save. Without it
+     * the cursor and the band start at the last slot used, as in the original. */
+    saveAutoShown = x2_autosave_entry_shown();
+    saveAutoChosen = 0;
+    saveAutoRecord.state = SAVE_SLOT_NONE;
+    saveStartRow = save_slot_row(x2_saveSlotIndex);
+    if (saveAutoShown && isLoad != 0 && x2_autosave_newer_than(x2_saveSlotIndex)) {
+        saveStartRow = 0;
+    }
+    x2_saveListScroll = saveStartRow == 0 ? 0 : x2_saveSlotIndex;
+    if ((signed char)x2_saveListScroll >= SAVE_ROW_SCROLL_MAX + 1) {
+        x2_saveListScroll = SAVE_ROW_SCROLL_MAX;
     }
     trackTarget = 0x35;
     saveSlotRows = x2_xglCdSectorAlloc(SAVE_SLOT_COUNT * sizeof(struct FontTrack));
     x2_saveSlotRowsLayout();
-    for (i = 0; i < 20; i++) {
+    for (i = 0; i < SAVE_ROW_COUNT; i++) {
         struct FontTrack *track = &SAVE_SLOT_TRACK(i);
 
         x2_fontTrackSetBoth(track, track->target_pair.x, trackTarget);
@@ -803,9 +858,9 @@ void x2_saveSlotWindowDraw(int windowX, int y, int slot) {
     x2_menuDrawCell(565, frameX + 72, lowerY, 0);
     x2_menuDrawCellSized(566, frameX, innerY, 88, 45, 256);
     x2_menuDrawCellSized(566, innerX, y, 56, 77, 256);
-    if (saveSlotTable[slot].state == SAVE_SLOT_LOADED) {
+    if (save_row_record(slot)->state == SAVE_SLOT_LOADED) {
         x2_xglFontFlush();
-        x2_saveThumbnailSprite(frameX, y, saveSlotTable[slot].thumbnail);
+        x2_saveThumbnailSprite(frameX, y, save_row_record(slot)->thumbnail);
         x2_fontObjResetAndBuild();
         x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
     } else {
@@ -829,6 +884,25 @@ extern unsigned char x2_saveSlotTimeLabelText[];
 extern unsigned char x2_saveSlotTimeColonText[];
 extern unsigned char x2_saveSlotNoDataText[];
 
+/* PORT: the head of the autosave row: its panel in amber, its name in gold where a slot shows its number, and how long
+ * ago it was made at the right end of the line. */
+static void save_auto_draw_head(const int *panel, int x, int y) {
+    int width;
+
+    x2_panelDrawNineSlice(panel, x, y, 0x1D0, 0x72);
+    /* An amber frame over the panel's own, drawn twice for a full colour. */
+    x2_menuDrawBorder(x - 2, y - 2, 0x1D4, 0x76, 0x3F80000080104C80ULL);
+    x2_menuDrawBorder(x - 2, y - 2, 0x1D4, 0x76, 0x3F80000080104C80ULL);
+    x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
+    x2_fontObjSetColorRgba(0x80, 0x68, 0x18, 0x80);
+    x2_textDrawShadow(x + 0x10, y, saveAutoLabel, 0xFE00ULL << 46);
+    if (saveAutoAge[0] != 0) {
+        width = x2_xglFontGetStringWidth((const char *)saveAutoAge);
+        x2_textDrawShadow(x + 0x1C0 - width, y, saveAutoAge, 0xFE00ULL << 46);
+    }
+    x2_fontObjResetColor();
+}
+
 /* Draws the detail panel of save slot `slot` at (x, y): a slot with no data (status below 2) shows a note only;
  * otherwise its member name, its level and play time, and its item rows are drawn. */
 void x2_saveSlotDrawDetail(int x, int y, int slot) {
@@ -844,17 +918,24 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
     int item_x;
     int row;
 
+    SaveSlot *record = save_row_record(slot);
+
     if (slot == saveCursor.list.cursor) {
         panel = x2_saveSlotPanelSelectedTable;
     } else {
         panel = x2_saveSlotPanelIdleTable;
     }
     title_x = x + 0xC;
-    x2_panelDrawNineSlice(panel, x, y, 0x1D0, 0x72);
-    x2_menuDrawCell(0x26A, title_x, y - 1, 1);
-    x2_textDrawDigitsWide(x + 0x36, y, slot + 1, 2);
+    if (save_row_is_auto(slot)) {
+        /* PORT: the autosave row: an amber panel, its name in gold for the number, its age at the right. */
+        save_auto_draw_head(panel, x, y);
+    } else {
+        x2_panelDrawNineSlice(panel, x, y, 0x1D0, 0x72);
+        x2_menuDrawCell(0x26A, title_x, y - 1, 1);
+        x2_textDrawDigitsWide(x + 0x36, y, save_row_slot(slot) + 1, 2);
+    }
     x2_textDrawSegment(0, 0, x2_text(X2_TEXT_MAIN_SAVE_SCREEN_STYLE_TEXT), 0);
-    if (saveSlotTable[slot].state < SAVE_SLOT_LOADED) {
+    if (record->state < SAVE_SLOT_LOADED) {
         image = x2_menuMainTxdEntry(0x20F);
         x2_textDrawSegment(x + 0xA0, y + 0x34, image, 4);
         return;
@@ -872,29 +953,29 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
     x2_menuDrawCellSized(0x29E, bar_x2, bar_y, 0x14E, 0x16, 0x800);
     x2_menuDrawCell(0x29F, x + 0x1C0, bar_y, 0);
     x2_saveSlotWindowDraw(title_x, text_y, slot);
-    switch (saveSlotTable[slot].state) {
+    switch (record->state) {
     case SAVE_SLOT_LOADED:
         x2_menuDrawCell(0x252, x + 0x76, y + 0x2E, 0);
         x2_menuDrawCell(0x255, x + 0x76, y + 0x2E, 1);
         x2_menuDrawCell(0x252, x + 0x76, y + 0x49, 0);
         x2_menuDrawCell(0x255, x + 0x76, y + 0x49, 1);
-        if (saveSlotTable[slot].title_text != 0) {
-            x2_textDrawSegment(x + 0x78, y + 0x31, saveSlotTable[slot].title_text, 4);
+        if (record->title_text != 0) {
+            x2_textDrawSegment(x + 0x78, y + 0x31, record->title_text, 4);
         }
-        if (saveSlotTable[slot].subtitle_text != 0) {
-            x2_textDrawSegment(x + 0x78, y + 0x4C, saveSlotTable[slot].subtitle_text, 4);
+        if (record->subtitle_text != 0) {
+            x2_textDrawSegment(x + 0x78, y + 0x4C, record->subtitle_text, 4);
         }
         x2_fontObjSetColor(0x3F80000080808080ULL);
-        if (saveSlotTable[slot].member_id != 0) {
-            member = x2_ptMemberRecordFindById(saveSlotTable[slot].member_id);
+        if (record->member_id != 0) {
+            member = x2_ptMemberRecordFindById(record->member_id);
             if (member != 0) {
                 x2_textDrawShadow(x + 0x78, text_y, member->status->text, 0xFE00ULL << 46);
             }
             x2_textDrawShadow(x + 0xD0, text_y, x2_saveSlotLevelLabelText, 0xFE00ULL << 46);
-            x2_textDrawDecimalShadow(x + 0xF0, text_y, saveSlotTable[slot].level, 2, 0xFE00ULL << 46);
+            x2_textDrawDecimalShadow(x + 0xF0, text_y, record->level, 2, 0xFE00ULL << 46);
         }
         x2_textDrawShadow(x + 0x138, text_y, x2_saveSlotTimeLabelText, 0xFE00ULL << 46);
-        x2_xglClockUInt2DayTime(&clock, saveSlotTable[slot].play_time);
+        x2_xglClockUInt2DayTime(&clock, record->play_time);
         x2_PartyTimeDispChange(&clock);
         x2_textDrawDecimalShadow(x + 0x16E, text_y, clock.hour, 2, 0xFE00ULL << 46);
         x2_textDrawShadow(x + 0x180, text_y, x2_saveSlotTimeColonText, 0xFE00ULL << 46);
@@ -905,13 +986,13 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
         row = 0;
         item_x = x + 0x114;
         do {
-            if (saveSlotTable[slot].row_value[row] != 0) {
-                x2_menuDrawLitIcon(item_x, y + 0x47, saveSlotTable[slot].row_value[row] - 1);
+            if (record->row_value[row] != 0) {
+                x2_menuDrawLitIcon(item_x, y + 0x47, record->row_value[row] - 1);
             }
             item_x += 0x18;
             row++;
         } while (row < 7);
-        if (saveSlotTable[slot].flag != 0) {
+        if (record->flag != 0) {
             x2_textDrawSegment(x + 0x12C, y + 0x2E, x2_text(X2_TEXT_MAIN_SAVE_SLOT_DETAIL_DIM_COLOR_TEXT), 0);
             image = x2_menuMainTxdEntry(0x236);
             x2_textDrawSegment(x + 0x13E, y + 0x2E, image, 0);
@@ -919,6 +1000,10 @@ void x2_saveSlotDrawDetail(int x, int y, int slot) {
         }
         break;
     case SAVE_SLOT_EMPTY:
+        if (save_row_is_auto(slot)) {
+            x2_textDrawSegment(x + 0x78, y + 0x16, saveAutoEmpty, 4);
+            break;
+        }
         if (x2_saveIsLoad != 0) {
             image = x2_menuMainTxdEntry(0x211);
             x2_textDrawSegment(x + 0x78, y + 0x16, image, 4);
@@ -956,12 +1041,12 @@ void x2_saveSlotListDraw(void) {
         if ((signed char)x2_saveListScroll > 0) {
             x2_menuDrawCell(0x26C, 0x1DD, 0x26, 1);
         }
-        if ((signed char)x2_saveListScroll < 0x11) {
+        if ((signed char)x2_saveListScroll < SAVE_ROW_SCROLL_MAX) {
             x2_menuDrawCell(0x26B, 0x1DD, 0x188, 1);
         }
     }
     x2_fontTrackEase(&saveSlotListTrack);
-    for (index = 0; index < SAVE_SLOT_COUNT; index++) {
+    for (index = 0; index < SAVE_ROW_COUNT; index++) {
         x2_fontTrackEase(&SAVE_SLOT_TRACK(index));
         x = saveSlotListTrack.current_pair.x +
             ((SAVE_SLOT_TRACK(index).current_pair.x < 0x1F) ? SAVE_SLOT_TRACK(index).current_pair.x : 0x1E);
@@ -982,7 +1067,7 @@ void x2_saveSlotListDraw(void) {
         }
         cardResult = mcPortResult[x2_savePort];
         if (cardResult != 1 && cardResult != 0xFF) {
-            saveSlotTable[index].state = SAVE_SLOT_NONE;
+            save_row_record(index)->state = SAVE_SLOT_NONE;
         }
         x2_saveSlotDrawDetail(x, y, index);
         x2_fontObjResetOpacity();
@@ -1255,25 +1340,30 @@ int x2_savePortSelectUpdate(void) {
     return 0;
 }
 
-void x2_saveSlotFromData(int slot, unsigned char *data) {
+/* PORT: the record of a slot filled from a save image, for the save slots and the autosave row alike. */
+static void save_record_from_data(SaveSlot *record, unsigned char *data) {
     JpegDecodeControl decode;
     unsigned char *src;
     int i;
 
     memset(&decode, 0, sizeof(decode));
     decode.source = data + 372;
-    decode.destination = saveSlotTable[slot].thumbnail;
+    decode.destination = record->thumbnail;
     x2_xglJpegDecode(&decode);
     i = 0;
     src = data + 20696;
-    saveSlotTable[slot].member_id = data[20694];
-    saveSlotTable[slot].level = data[20695];
+    record->member_id = data[20694];
+    record->level = data[20695];
     for (; i < 7; i++) {
-        saveSlotTable[slot].row_value[i] = *src;
+        record->row_value[i] = *src;
         src += 2;
     }
-    (saveSlotTable + slot)->play_time = x2_xglClockDayTime2UInt((XglClock *)(data + 104));
-    (saveSlotTable + slot)->flag = data[20710];
+    record->play_time = x2_xglClockDayTime2UInt((XglClock *)(data + 104));
+    record->flag = data[20710];
+}
+
+void x2_saveSlotFromData(int slot, unsigned char *data) {
+    save_record_from_data(&saveSlotTable[slot], data);
     x2_saveSlotSetTexts(slot, *(int *)(data + 11928));
 }
 
@@ -1281,6 +1371,39 @@ enum {
     SAVE_IMAGE_MARKER = 0xC8,
     SAVE_IMAGE_SIZE = 0x5160,
 };
+
+/* PORT: fills the autosave row's record from the autosave slot as the scan fills a slot's: an image read and checked
+ * by its checksum and version, a damaged one, or none yet. The image is kept for the load. */
+static void save_auto_record_load(void) {
+    unsigned long long computed_checksum;
+    int state;
+
+    if (!saveAutoShown) {
+        return;
+    }
+    x2_autosave_entry_texts(saveAutoLabel, saveAutoEmpty, saveAutoLocked, sizeof(saveAutoLabel));
+    saveAutoAge[0] = 0;
+    saveAutoRecord.title_text = saveAutoRecord.subtitle_text = 0;
+    state = x2_autosave_slot_state(0);
+    if (state == ZSV_SLOT_ABSENT) {
+        saveAutoRecord.state = SAVE_SLOT_EMPTY;
+        return;
+    }
+    if (state != ZSV_SLOT_VALID || x2_autosave_read(saveAutoImage, SAVE_IMAGE_SIZE) != Z_OK) {
+        saveAutoRecord.state = SAVE_SLOT_BAD;
+        return;
+    }
+    x2_saveChecksum((struct x2_SaveData *)saveAutoImage, &computed_checksum);
+    if (((struct x2_SaveData *)saveAutoImage)->checksum != computed_checksum ||
+        ((struct x2_SaveData *)saveAutoImage)->version != SAVE_IMAGE_MARKER) {
+        saveAutoRecord.state = SAVE_SLOT_BAD;
+        return;
+    }
+    saveAutoRecord.state = SAVE_SLOT_LOADED;
+    save_record_from_data(&saveAutoRecord, saveAutoImage);
+    save_record_set_texts(&saveAutoRecord, *(int *)(saveAutoImage + 11928));
+    x2_autosave_age_text(saveAutoAge, sizeof(saveAutoAge));
+}
 
 /* Slot request handler: -2 sets saveUiState to 0x12, -1 returns saveCursor.list.cursor + 1, -3 writes state 0 to record
  * slot - 1 = -4, four records before the table (an original bug: no real record is cleared). For slots 1..20 the image
@@ -1347,8 +1470,8 @@ int x2_saveSlotListUpdate(void) {
         } else if (x2_PadData[0].directionRepeated & PAD_R1) {
             x2_cursorBufferMoveBy(&saveCursor.list, 3);
             x2_saveListScroll = (signed char)x2_saveListScroll + 3;
-            if ((signed char)x2_saveListScroll >= 0x11) {
-                x2_saveListScroll = 0x11;
+            if ((signed char)x2_saveListScroll >= SAVE_ROW_SCROLL_MAX) {
+                x2_saveListScroll = SAVE_ROW_SCROLL_MAX;
             }
         }
         if (saveCursor.list.cursor != saveCursor.list.previous_cursor) {
@@ -1385,10 +1508,17 @@ int x2_saveSlotListUpdate(void) {
             x2_seVoiceStartDefault(SAVE_SE_CANCEL);
             x2_saveUiSetMode(0);
         } else if (x2_padCirclePressedAlone() != 0) {
-            if (x2_saveIsLoad != 0 && saveSlotTable[saveCursor.list.cursor].state != SAVE_SLOT_LOADED) {
+            if (save_row_is_auto(saveCursor.list.cursor) && x2_saveIsLoad == 0) {
+                /* PORT: the autosave row is only loaded from: the band says so, as for a card that is full. */
+                x2_msgRangeSetText(saveMessageRange, saveAutoLocked);
+                x2_saveUiState = 0xA;
+                x2_saveMessageState = 2;
+                x2_seVoiceStartDefault(SAVE_SE_DENY);
+                x2_fontTrackSetTarget(&saveMessagePanelTrack, 0, 0x28);
+            } else if (x2_saveIsLoad != 0 && save_row_record(saveCursor.list.cursor)->state != SAVE_SLOT_LOADED) {
                 x2_seVoiceStartDefault(SAVE_SE_DENY);
             } else {
-                slotState = saveSlotTable[saveCursor.list.cursor].state;
+                slotState = save_row_record(saveCursor.list.cursor)->state;
                 if (slotState >= 4) {
                     x2_seVoiceStartDefault(SAVE_SE_DENY);
                 } else if (x2_saveIsLoad != 0 || slotState != SAVE_SLOT_EMPTY || x2_saveCardFreeSpace >= 0x22) {
@@ -1413,6 +1543,7 @@ int x2_saveSlotListUpdate(void) {
         x2_xglMcRequest(x2_savePort, MC_REQ_LIST, &request, saveCardRequestResult);
         x2_saveUiState = 0x11;
         x2_saveSlotsActivateAll();
+        save_auto_record_load();
         x2_saveMessageTimer = 0;
         x2_saveCardBusy = 1;
         break;
@@ -1442,6 +1573,8 @@ int x2_saveSlotListUpdate(void) {
     }
     return 0;
 }
+
+static void save_image_keep_position(struct x2_SaveData *save);
 
 int x2_saveSlotTransferUpdate(void) {
     McRequestParam entry_block; /* MC_REQ_CREATE: the file number and the save image (McCreateData) */
@@ -1501,15 +1634,24 @@ int x2_saveSlotTransferUpdate(void) {
             item = saveUiOptionItem;
             x2_saveOptionItemFadeOut(item);
             if (x2_saveItemGetValue(item) == 0) {
-                x2_saveSlotIndex = saveCursor.list.cursor;
+                /* PORT: the slot the row shows; the autosave row leaves the slot to start at as it was. */
+                saveAutoChosen = save_row_is_auto(saveCursor.list.cursor);
+                if (!saveAutoChosen) {
+                    x2_saveSlotIndex = save_row_slot(saveCursor.list.cursor);
+                }
+                saveStartRow = saveCursor.list.cursor;
                 if (x2_saveIsLoad == 0) {
-                    signed char cursorSlot = saveCursor.list.cursor;
+                    signed char cursorSlot = x2_saveSlotIndex;
                     entry_block.file = cursorSlot + 1;
                     entry_block.data = cardDataBuffer;
                     dest = &x2_SaveData.thumbnail;
                     source = saveThumbnailBuffer;
                     *dest = *source;
                     x2_saveWriteImage();
+                    /* PORT: opened away from a save point (saves.save_anywhere): the save loads where the party stood. */
+                    if (x2_saveKeepPosition) {
+                        save_image_keep_position(&x2_SaveData);
+                    }
                     clock = x2_SaveData.playTime;
                     x2_PartyTimeDispChange(&clock);
                     x2_xglMcSetEntryNumbers(entry_block.data, entry_block.file, &clock);
@@ -1521,12 +1663,18 @@ int x2_saveSlotTransferUpdate(void) {
                     x2_saveProgressTotal = 0;
                     break;
                 }
-                slotIndex = saveCursor.list.cursor;
+                slotIndex = x2_saveSlotIndex;
                 request.data = &x2_SaveData;
                 request.file = slotIndex + 1;
                 request.size = SAVE_IMAGE_SIZE;
                 slot = x2_savePort;
-                x2_xglMcRequest(slot, MC_REQ_LOAD, &request, saveCardRequestResult);
+                if (saveAutoChosen) {
+                    /* PORT: the autosave is read from its slot at once; the card has no request to finish
+                     * and the next frame goes on as after a card's read. */
+                    memcpy(&x2_SaveData, saveAutoImage, SAVE_IMAGE_SIZE);
+                } else {
+                    x2_xglMcRequest(slot, MC_REQ_LOAD, &request, saveCardRequestResult);
+                }
                 x2_saveUiState = 20;
                 x2_saveCardBusy = 1;
                 x2_msgRangeSetText(saveMessageRange, x2_menuMainTxdEntry(557));
@@ -1713,6 +1861,56 @@ unsigned int x2_saveThumbnailEncode(int quality, void *output_buffer) {
     params.samplingMode = JPEG_SAMPLING_444;
     x2_xglJpegEncode(&params);
     return params.outputSize;
+}
+
+/*
+ * PORT: the automatic save (port/x2_autosave.c). Writes into image the save image that the save screen would write if
+ * a save point opened it here: a thumbnail of the last picture, encoded as the screen encodes it, and saveWriteImage's
+ * copy of the game's state. The live image (which holds the flags while the game runs) and the progress record's map
+ * flag are put back as they were, so that the game goes on as if nothing had happened.
+ *
+ * Where the party stands is kept as the game's own way to enter a place at the party's stored position: the entry key
+ * -2 (gameWork.entryKey) with the position in the party record. A load of the image (x2_saveReadImage,
+ * x2_saveReadGameWork) then puts the party where it stood (game_data.c), where the game's own saves put it at the save
+ * point of the place.
+ */
+/* PORT: a save made away from a save point (the automatic save, saves.save_anywhere): the image enters its place at
+ * the party's stored position, the entry key -2 of gameWork.entryKey with the position in the party record, so that a
+ * load of it puts the party where it stood (game_data.c). The checksum is made again. */
+int x2_saveKeepPosition;
+
+static void save_image_keep_position(struct x2_SaveData *save) {
+    const float *position = x2_uwamonoRecords[x2_uwamonoCurrentIndex].positionCoords;
+    long long sum;
+
+    ((GameWork *)(unsigned char *)&save->game)->entryKey = -2;
+    save->party.position[0].coords[0] = position[0];
+    save->party.position[0].coords[1] = position[1];
+    save->party.position[1].coords[0] = position[2];
+    x2_saveChecksum(save, &sum);
+    save->checksum = sum;
+}
+
+void x2_saveAutosaveBuild(unsigned char *image) {
+    static unsigned char live[SAVE_IMAGE_SIZE];
+    static unsigned char thumbnail[SAVE_SLOT_THUMBNAIL_BYTES];
+    const int mapFlag = x2_ptState.progress->mapFlag;
+    int jpegQuality;
+    int encodedSize;
+
+    memcpy(live, &x2_SaveData, SAVE_IMAGE_SIZE);
+    memset(thumbnail, 0, sizeof(thumbnail));
+    jpegQuality = 100;
+    do {
+        encodedSize = x2_saveThumbnailEncode(jpegQuality, thumbnail);
+        jpegQuality -= 25;
+    } while (encodedSize >= 0x1001);
+    x2_SaveData.thumbnail = *(SaveThumbnail *)thumbnail;
+    x2_saveWriteImage();
+    memcpy(image, &x2_SaveData, SAVE_IMAGE_SIZE);
+    memcpy(&x2_SaveData, live, SAVE_IMAGE_SIZE);
+    x2_ptState.progress->mapFlag = mapFlag;
+    save_image_keep_position((struct x2_SaveData *)image);
 }
 
 extern int (*x2_saveUiUpdateTable[])(void);

@@ -128,6 +128,14 @@ typedef struct ZGameRunArgs {
     /* For automated runs: a file where the game writes at exit what the run met (faults,
      * missing parts, what was drawn), as one JSON object. Null for none. */
     const char *report_path;
+    /* Whether the automatic save is on now (ZGameModule.autosave_write): a game's save and load
+     * screens show the autosave entry while it is on or while an autosave exists. Called with
+     * service_user, from the game's threads. Null when the program has no automatic save. */
+    bool (*autosave_on)(void *user);
+    /* Whether the player may save away from the game's save points (the setting saves.save_anywhere):
+     * the game's menu then offers its save screen wherever the menu opens. Called with service_user, from
+     * the game's threads. Null when the program has no such setting. */
+    bool (*save_anywhere_on)(void *user);
 } ZGameRunArgs;
 
 typedef struct ZGameModule {
@@ -172,6 +180,16 @@ typedef struct ZGameModule {
      * program's turn between two rounds of the game's threads, which wait meanwhile. Null for a
      * game without battles. */
     bool (*in_battle)(void);
+    /* The automatic save. The program counts the play time and, when a save is due, asks the game at
+     * its main turn, while the game's threads wait. autosave_wait_reason returns null when the game is
+     * at a moment its own save screen could save from and the save would load back cleanly (a field
+     * with the player in control: no battle, event, movie, menu or place change), otherwise the key of
+     * the reason in the interface strings; the program then asks again at the next turns.
+     * autosave_write writes the save data that the game's save screen would write into the autosave
+     * slot of the game's store (zsv.h, ZSV_SLOT_AUTOSAVE) and leaves the game's state as it was: Z_OK
+     * or the error. Main thread. Both null for a game without the automatic save. */
+    const char *(*autosave_wait_reason)(void);
+    int (*autosave_write)(void);
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

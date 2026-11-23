@@ -1,5 +1,6 @@
 /* The tester's tools of the debug overlay, see x2_debug_tester.h. */
 #include "x2_debug_tester.h"
+#include "x2_autosave.h"
 
 #include "x2_battle_pilot.h"
 #include "x2_battle_tools.h"
@@ -285,12 +286,8 @@ static int run_save(void *user, const int *values, const char *const *texts, cha
         result_text(result, size, "x2.debug.save.fading", 0, 0);
         return Z_ERROR_BUSY;
     }
-    x2_resResetScriptState();
-    x2_GameCameraStateSave();
-    x2_soundSetMuted(1);
-    x2_MenuFileMain(0);
-    x2_soundSetMuted(0);
-    x2_GameCameraStateRestore();
+    /* The save screen as the menu's Save card opens it (saves.save_anywhere): the save loads where the party stood. */
+    x2_GameSaveScreenOpen(1);
     x2_debug_action_take_frame();
     result_text(result, size, "x2.debug.save.closed", 0, 0);
     return Z_OK;

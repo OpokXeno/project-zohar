@@ -31,10 +31,12 @@
 #include "main/xgl_studio.h"
 #include "main/get.h"
 #include "main/save_party_init.h"
+#include "x2_autosave.h"
 #include "x2_frame.h"
 #include "x2_picture.h"
 #include "zohar/zmem.h"
 #include "zohar/zr.h"
+#include "zohar/zsv.h"
 
 /* The title picture: raw pixels of the whole screen, four bytes each. */
 #define TITLE_PICTURE_WIDTH 512
@@ -866,7 +868,8 @@ static unsigned int titleRun(void) {
         }
     }
 
-    if (save_found[0] > 0 || save_found[1] > 0 || save_found[2] > 0) {
+    /* PORT: an autosave (x2_autosave.h) is a save to continue from too. */
+    if (save_found[0] > 0 || save_found[1] > 0 || save_found[2] > 0 || x2_autosave_slot_state(0) == ZSV_SLOT_VALID) {
         titleState.selected_group = 1;
     } else {
         titleState.selected_group = 0;

@@ -22,12 +22,16 @@
 #include "main/xgl_thread.h"
 #include "main/window_tex_load.h"
 #include "main/game_snap_shot.h"
+#include "main/menu_system.h"
+#include "quadword.h"
 #include "tya_draw_gauge.h"
 #include "main/tya_draw_gauge.h"
+#include "x1_autosave.h"
 #include "x1_field_screens.h"
 #include "x1_frame.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
+#include "zohar/zsv.h"
 #include "x1_text.h"
 
 /* FileWork->text_index / MenuFileMain's mode: what the menu was opened for. */
@@ -84,7 +88,8 @@ enum FileSlotState {
     FILE_SLOT_EXISTING = 1, /* a save exists */
     FILE_SLOT_NEW = 2,      /* empty, room for a new save */
     FILE_SLOT_FULL = 3,     /* empty, no room left */
-    FILE_SLOT_CORRUPT = 4
+    FILE_SLOT_CORRUPT = 4,
+    FILE_SLOT_AUTO_NONE = 5 /* PORT: the autosave entry without an autosave yet */
 };
 
 /* Save slots and the placeholder entries after them in FileObjectData. */
@@ -93,7 +98,10 @@ enum FileSlotState {
 #define FILE_ENTRY_UNUSABLE 100 /* ... for FILE_SLOT_FULL */
 #define FILE_ENTRY_CORRUPT 101  /* ... for FILE_SLOT_CORRUPT */
 #define FILE_ENTRY_SNAPSHOT 102 /* the current game's snapshot */
-#define FILE_ENTRY_COUNT 103
+/* PORT: the automatic save's slot (port/x1_autosave.c), shown first in the list before slot 1. Its
+ * number stands for it where the screen keeps a slot: the selected and current slots, a panel's slot. */
+#define FILE_ENTRY_AUTOSAVE 103
+#define FILE_ENTRY_COUNT 104
 
 /* The map whose saves are counted in unit_map_count; the load list refuses
  * such saves. Map names are two 33-byte lines. */
@@ -127,6 +135,9 @@ enum FileSlotState {
 /* Party members stored per save, and the face icons a panel shows. */
 #define FILE_PARTY_IDS_MAX 16
 #define FILE_PARTY_FACES_MAX 6
+
+/* PORT: the pieces of the autosave's age (FileThumbnailTab.note). */
+#define FILE_AUTO_NOTE_PIECES 8
 
 /* Slot panels: three visible plus one scrolling in. */
 #define FILE_PANELS_VISIBLE 3
@@ -320,6 +331,9 @@ struct FileThumbnailContext {
         ETagFontMainData label;
         ENumberMainData number;
         ERibbonMainData ribbon;
+        /* PORT: the age of the autosave, at the right end of the window's title line: its words and each
+         * of its digits, since a digit ends a text of the tag font. */
+        ETagFontMainData note[FILE_AUTO_NOTE_PIECES];
     } tab;
     struct FileThumbnailPacket thumbnail;
 };
@@ -600,14 +614,34 @@ static void VersionChange00To01(SaveDataVersions *save_data) {
 /* Does nothing. */
 void x1_FileVersionCheck(SaveDataHeader *save_data) {}
 
-/* Returns the slot index of number + offset, wrapped into the range of the save slots. */
+/* PORT: 1 while the list shows the autosave entry before slot 1 (FILE_ENTRY_AUTOSAVE). */
+static int fileAutoShown;
+
+/* PORT: the place of a slot in the list, and the slot at a place: the autosave entry, when shown, is
+ * the first place and the save slots follow it. */
+static int FileListPlace(int slot) {
+    if (!fileAutoShown)
+        return slot;
+    return slot == FILE_ENTRY_AUTOSAVE ? 0 : slot + 1;
+}
+
+static int FileListSlot(int place) {
+    if (!fileAutoShown)
+        return place;
+    return place == 0 ? FILE_ENTRY_AUTOSAVE : place - 1;
+}
+
+/* Returns the slot index of number + offset, wrapped into the range of the save slots.
+ * PORT: the range of the list, with the autosave entry first when it is shown. */
 int x1_FileObjectDataNoGet(int number, int offset) {
-    number += offset;
+    const int count = FILE_SLOT_COUNT + fileAutoShown;
+
+    number = FileListPlace(number) + offset;
     if (number < 0)
-        return number + FILE_SLOT_COUNT;
-    if (number < FILE_SLOT_COUNT)
-        return number;
-    return number - FILE_SLOT_COUNT;
+        return FileListSlot(number + count);
+    if (number < count)
+        return FileListSlot(number);
+    return FileListSlot(number - count);
 }
 
 /* Marks the save entries up to FILE_ENTRY_UNUSABLE as empty and frees every JPEG decoder buffer. */
@@ -618,6 +652,8 @@ void x1_FileObjectDataClear(void) {
         x1_FileObjectData[i].state = 0;
         x1_FileObjectData[i].number = -1;
     }
+    x1_FileObjectData[FILE_ENTRY_AUTOSAVE].state = 0;
+    x1_FileObjectData[FILE_ENTRY_AUTOSAVE].number = -1;
     for (i = 0; i <= FILE_JPEG_BUFFERS - 1; ++i)
         x1_FileJpegDec[i].number = -1;
 }
@@ -798,6 +834,9 @@ void x1_FileJpegDecode(int number) {
             return;
         ++queued;
     }
+    /* PORT: the autosave entry has a thumbnail only when it holds a save. */
+    if (number == FILE_ENTRY_AUTOSAVE && x1_FileObjectDataSystem->state[number] != FILE_SLOT_EXISTING)
+        return;
 
     slot = jpeg;
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
@@ -994,6 +1033,65 @@ int x1_FileObjectAllLoad(void) {
     return 1;
 }
 
+/*
+ * PORT: fills the autosave entry from the autosave slot (port/x1_autosave.c): a save read and checked
+ * as the slot list checks each slot (FileObjectDataInput), a damaged one, or none yet. The age and
+ * label texts are taken once, as the screen opens.
+ */
+static char fileAutoLabel[48];
+static char fileAutoNote[32];
+static char fileAutoNoteText[FILE_AUTO_NOTE_PIECES][32];
+static int fileAutoNotePieces;
+static int fileAutoNoteWidth;
+
+/* Cuts the age into the pieces the tag font draws: runs of words, and one piece per digit. */
+static void FileAutosaveNoteSplit(void) {
+    const char *at = fileAutoNote;
+    int length;
+
+    fileAutoNotePieces = 0;
+    fileAutoNoteWidth = 0;
+    while (*at != 0 && fileAutoNotePieces < FILE_AUTO_NOTE_PIECES) {
+        length = 0;
+        if (*at >= '0' && *at <= '9') {
+            length = 1;
+        } else {
+            while (at[length] != 0 && !(at[length] >= '0' && at[length] <= '9') && length < 31)
+                length++;
+        }
+        memcpy(fileAutoNoteText[fileAutoNotePieces], at, (size_t)length);
+        fileAutoNoteText[fileAutoNotePieces][length] = 0;
+        fileAutoNoteWidth += x1_endPrintTagFontWidth(fileAutoNoteText[fileAutoNotePieces]);
+        fileAutoNotePieces++;
+        at += length;
+    }
+}
+static char fileAutoEmpty[48];
+static char fileAutoLocked[48];
+
+static void FileAutosaveEntryLoad(void) {
+    int state = x1_autosave_slot_state(0);
+
+    x1_autosave_entry_texts(fileAutoLabel, fileAutoEmpty, fileAutoLocked, sizeof(fileAutoLabel));
+    fileAutoNote[0] = 0;
+    if (state == ZSV_SLOT_VALID && x1_autosave_read(x1_FileSaveData, MC_SAVE_DATA_SIZE) == Z_OK) {
+        x1_FileObjectDataSystem->state[FILE_ENTRY_AUTOSAVE] = FILE_SLOT_EXISTING;
+        x1_FileObjectDataInput(FILE_ENTRY_AUTOSAVE, FILE_SLOT_EXISTING);
+        x1_autosave_age_text(fileAutoNote, sizeof(fileAutoNote));
+    } else if (state == ZSV_SLOT_ABSENT) {
+        /* The details of an empty slot (its time, money and level are shown as blanks), without its picture. */
+        x1_FileObjectDataSystem->state[FILE_ENTRY_AUTOSAVE] = FILE_SLOT_AUTO_NONE;
+        x1_FileObjectData[FILE_ENTRY_AUTOSAVE] = x1_FileObjectData[FILE_ENTRY_NEW_DATA];
+        memset(x1_FileObjectData[FILE_ENTRY_AUTOSAVE].thumbnail, 0, FILE_THUMBNAIL_SIZE);
+        x1_FileObjectData[FILE_ENTRY_AUTOSAVE].jpeg = 0;
+        x1_FileObjectData[FILE_ENTRY_AUTOSAVE].number = FILE_ENTRY_AUTOSAVE;
+    } else {
+        x1_FileObjectDataSystem->state[FILE_ENTRY_AUTOSAVE] = FILE_SLOT_CORRUPT;
+        x1_FileObjectDataInput(FILE_ENTRY_AUTOSAVE, FILE_SLOT_CORRUPT);
+    }
+    FileAutosaveNoteSplit();
+}
+
 /* Does nothing. */
 void x1_FileSinkiSaveDataPush(void) {}
 
@@ -1005,8 +1103,10 @@ static FileSaveRecord *FileSaveBlock(void) {
 /*
  * Prepares the save buffer for writing: copies the snapshot thumbnail, sets
  * the map name, unit count, scenario rank and time, then the checksum.
+ * PORT: the thumbnail is given, and the map name goes into the card's icon data only when card_data
+ * is set (the automatic save, x1_FileAutosaveBuild, writes no icon data).
  */
-void x1_FileSaveDataPush(void) {
+static void FileSaveDataFill(const unsigned char *thumbnail, int card_data) {
     FileSaveRecord *save = FileSaveBlock();
     long long checksum;
     const unsigned char *name;
@@ -1017,11 +1117,13 @@ void x1_FileSaveDataPush(void) {
 
     x1_GamePushSaveDataUser();
     for (i = 0; i < FILE_THUMBNAIL_SIZE; ++i)
-        save->thumbnail[i] = x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail[i];
+        save->thumbnail[i] = thumbnail[i];
     map_no = x1_GameLoopState.map_number;
     save->map_number = map_no;
-    name = x1_MenuSaveMapNameGet(map_no);
-    x1_xglMcSetMapName(name, name + FILE_MAP_NAME_LINE_SIZE);
+    if (card_data) {
+        name = x1_MenuSaveMapNameGet(map_no);
+        x1_xglMcSetMapName(name, name + FILE_MAP_NAME_LINE_SIZE);
+    }
     if (map_no == FILE_UNIT_MAP_NO)
         save->unit_map_count++;
     scenario = x1_MenuScenarioNoGet();
@@ -1038,6 +1140,41 @@ void x1_FileSaveDataPush(void) {
     x1_xglClockRead(&save->date);
     x1_FileCheckSumGet((FileChecksumData *)x1_SaveData, &checksum);
     save->checksum = checksum;
+}
+
+void x1_FileSaveDataPush(void) {
+    FileSaveDataFill(x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail, 1);
+}
+
+static void FileSnapShotTake(unsigned char *thumbnail);
+
+/*
+ * PORT: the automatic save (port/x1_autosave.c). Writes into block the save block that the save
+ * screen would write if it were opened here, as a save symbol opens it: the controlled actor's state
+ * kept as GameStateSave keeps it, a thumbnail of the last picture, and FileSaveDataPush's fields. The
+ * live block (which holds the story flags and the party while the game runs), the game loop's state
+ * and the play time's count are put back as they were, so that the game goes on as if nothing had
+ * happened: the save count and the unit map count of the live block do not grow.
+ */
+void x1_FileAutosaveBuild(unsigned char *block) {
+    static unsigned char live[MC_SAVE_DATA_SIZE];
+    static unsigned char thumbnail[FILE_THUMBNAIL_SIZE];
+    static GameLoopState state;
+    XglClock count_time = x1__CountTime;
+    Actor *actor = x1_GameLoopState.controlled_actor;
+
+    memcpy(live, x1_SaveData, MC_SAVE_DATA_SIZE);
+    state = x1_GameLoopState;
+    if (actor != 0) {
+        QuadwordCopy(&x1_GameLoopState.saved_actor_position, &actor->position);
+        QuadwordCopy(&x1_GameLoopState.saved_actor_rotation, &actor->rotation);
+    }
+    FileSnapShotTake(thumbnail);
+    FileSaveDataFill(thumbnail, 0);
+    memcpy(block, x1_SaveData, MC_SAVE_DATA_SIZE);
+    memcpy(x1_SaveData, live, MC_SAVE_DATA_SIZE);
+    x1_GameLoopState = state;
+    x1__CountTime = count_time;
 }
 
 char *x1_FileSlotNameGet(int slot) {
@@ -1329,6 +1466,16 @@ static void MenuFileInfo(TskObject *task, void *data) {
             target_height = 30;
             break;
         case FILE_STATE_SLOT_REJECTED:
+            /* PORT: the autosave entry says why it cannot be chosen. */
+            if (x1_FileWork->selected_slot == FILE_ENTRY_AUTOSAVE) {
+                x1_eMessageCpy(view->text,
+                               x1_FileObjectDataSystem->state[FILE_ENTRY_AUTOSAVE] == FILE_SLOT_AUTO_NONE &&
+                                       x1_FileWork->text_index == FILE_MODE_LOAD
+                                   ? fileAutoEmpty
+                                   : x1_FileWork->text_index == FILE_MODE_SAVE ? fileAutoLocked
+                                                                              : slot_state_text.text[1][1]);
+                break;
+            }
             switch (x1_FileObjectDataSystem->state[x1_FileWork->selected_slot]) {
             case FILE_SLOT_NEW: x1_eMessageCpy(view->text, slot_state_text.text[x1_FileWork->text_index][2]); break;
             case FILE_SLOT_FULL: x1_eMessageCpy(view->text, slot_state_text.text[x1_FileWork->text_index][0]); break;
@@ -1723,6 +1870,36 @@ static void tskFileEx(TskObject *task, void *data) {
  * Draws one save-slot panel: state 0 builds its widgets once, state 2 places
  * and draws them for the panel's slot each frame.
  */
+/*
+ * PORT: the look of the autosave entry. Its ribbon, the band behind the thumbnail and the slot tab, is
+ * amber where the save slots' is blue-grey, and its tab reads AUTOSAVE in gold instead of the slot
+ * number. A panel shows one slot after another while the list scrolls, so each draw sets the look of
+ * the slot it shows.
+ */
+static void FileRibbonLook(ERibbonMainData *ribbon, int autosave) {
+    int point;
+
+    for (point = 0; point < 6; point++) {
+        if (point < 4) {
+            ribbon->points[point].red = autosave ? 120 : 32;
+            ribbon->points[point].green = autosave ? 80 : 52;
+            ribbon->points[point].blue = autosave ? 8 : 52;
+        } else {
+            ribbon->points[point].red = autosave ? 72 : 0;
+            ribbon->points[point].green = autosave ? 40 : 32;
+            ribbon->points[point].blue = autosave ? 0 : 52;
+        }
+    }
+}
+
+/* The colour of a tag of the tab: gold for the autosave, the tag's own grey otherwise. A tag keeps
+ * red, blue and green in this order. */
+static void FileTagLook(ETagFontMainData *tag, int autosave) {
+    tag->color[0] = 0x80;
+    tag->color[1] = autosave ? 0x28 : 0x80;
+    tag->color[2] = autosave ? 0x70 : 0x80;
+}
+
 void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
     int i;
     int party_index;
@@ -1772,6 +1949,10 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
             panel->tab.ribbon.width = 144;
             panel->tab.ribbon.work = panel->color + 1;
             panel->tab.ribbon.height = 110;
+            for (i = 0; i < FILE_AUTO_NOTE_PIECES; ++i) {
+                x1_eTagFontSet(&panel->tab.note[i], 0);
+                panel->tab.note[i].work = panel->color + 2;
+            }
             panel->state = 2;
             /* Fall through to the first display. */
         case 2:
@@ -1782,6 +1963,10 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 break;
             panel->body.window.x = panel->x + 144;
             panel->body.window.y = panel->y;
+            /* PORT: the autosave's window is tinted amber; a window keeps red, blue and green in this order. */
+            panel->body.window.color_r = panel->slot == FILE_ENTRY_AUTOSAVE ? 0x98 : 0x80;
+            panel->body.window.color_g = panel->slot == FILE_ENTRY_AUTOSAVE ? 0x48 : 0x80;
+            panel->body.window.color_b = panel->slot == FILE_ENTRY_AUTOSAVE ? 0x78 : 0x80;
             x1_WindowDXMain(&panel->body.window);
             {
                 ETagFontMainData *label = panel->body.labels;
@@ -1794,6 +1979,10 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 }
             }
             switch (x1_FileObjectDataSystem->state[panel->slot]) {
+            case FILE_SLOT_AUTO_NONE:
+                panel->body.messages[1].text = 0;
+                panel->body.messages[0].text = fileAutoEmpty;
+                break;
             case FILE_SLOT_NEW:
                 panel->body.messages[1].text = 0;
                 panel->body.messages[0].text = x1_text(X1_TEXT_MAIN_NEW_FILE_TEXT);
@@ -1876,16 +2065,33 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
             }
             panel->tab.ribbon.x = panel->x;
             panel->tab.ribbon.y = panel->y - 14;
+            FileRibbonLook(&panel->tab.ribbon, panel->slot == FILE_ENTRY_AUTOSAVE);
             x1_eRibbonMain(&panel->tab.ribbon);
             panel->tab.label.x = panel->x + 8;
             panel->tab.label.y = panel->y - 14;
+            panel->tab.label.render.text = panel->slot == FILE_ENTRY_AUTOSAVE ? fileAutoLabel : x1_slotNumberText;
+            FileTagLook(&panel->tab.label, panel->slot == FILE_ENTRY_AUTOSAVE);
             x1_eTagFontMain(&panel->tab.label);
-            panel->tab.number.x1_digits = 2;
-            panel->tab.number.value = panel->slot + 1;
-            panel->tab.number.format = 1;
-            panel->tab.number.x = panel->tab.label.x + 30;
-            panel->tab.number.y = panel->tab.label.y + 2;
-            x1_eNumberMain(&panel->tab.number);
+            if (panel->slot == FILE_ENTRY_AUTOSAVE) {
+                /* PORT: the autosave has no number; its age stands at the right of the title line. */
+                int x = panel->body.window.x + panel->body.window.width - 6 - fileAutoNoteWidth;
+
+                for (i = 0; i < fileAutoNotePieces; ++i) {
+                    panel->tab.note[i].render.text = fileAutoNoteText[i];
+                    panel->tab.note[i].x = x;
+                    panel->tab.note[i].y = panel->body.window.y - 14;
+                    FileTagLook(&panel->tab.note[i], 1);
+                    x1_eTagFontMain(&panel->tab.note[i]);
+                    x += x1_endPrintTagFontWidth(fileAutoNoteText[i]);
+                }
+            } else {
+                panel->tab.number.x1_digits = 2;
+                panel->tab.number.value = panel->slot + 1;
+                panel->tab.number.format = 1;
+                panel->tab.number.x = panel->tab.label.x + 30;
+                panel->tab.number.y = panel->tab.label.y + 2;
+                x1_eNumberMain(&panel->tab.number);
+            }
             panel->thumbnail.x1_image = entry->jpeg != 0 ? entry->jpeg->x1_image : 0;
             panel->thumbnail.x = panel->x + 16;
             panel->thumbnail.y = panel->y + 1;
@@ -2376,6 +2582,11 @@ void x1_MenuFile(void) {
                                 switch (x1_FileWork->directory_result) {
                                 default: x1_FileWork->command = FILE_STATE_LOAD_SLOTS; break;
                                 case 0:
+                                    /* PORT: an autosave alone is a save to load. */
+                                    if (x1_autosave_slot_state(0) == ZSV_SLOT_VALID) {
+                                        x1_FileWork->command = FILE_STATE_LOAD_SLOTS;
+                                        break;
+                                    }
                                     x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
                                     x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                                     break;
@@ -2409,6 +2620,22 @@ void x1_MenuFile(void) {
             x1_FileWork->scroll_direction = 0;
             x1_FileWork->current_slot = x1_FileWork->selected_slot;
             x1_FileObjectDataClear();
+            /* PORT: the autosave entry before slot 1, and in the load screen the cursor on it when it
+             * is the newest save. */
+            fileAutoShown = !x1_FileWork->use_hdd && x1_autosave_entry_shown();
+            if (fileAutoShown) {
+                FileAutosaveEntryLoad();
+                if (x1_FileWork->text_index == FILE_MODE_LOAD &&
+                    x1_FileObjectDataSystem->state[FILE_ENTRY_AUTOSAVE] == FILE_SLOT_EXISTING &&
+                    (x1_FileWork->directory_result == 0 || x1_autosave_newer_than(x1_FileWork->selected_slot))) {
+                    x1_FileWork->selected_slot = FILE_ENTRY_AUTOSAVE;
+                    x1_FileWork->current_slot = FILE_ENTRY_AUTOSAVE;
+                } else if (x1_FileWork->selected_slot == 0) {
+                    /* A list that opens on slot 1 shows the autosave above it. */
+                    x1_FileWork->current_slot = FILE_ENTRY_AUTOSAVE;
+                    x1_FileWork->selected_panel = 1;
+                }
+            }
             x1_FileObjectDataSystem->first_slot = x1_FileWork->current_slot;
         } else if (x1_FileWork->use_hdd) {
             int load_result = x1_FileObjectAllLoad();
@@ -2523,7 +2750,13 @@ void x1_MenuFile(void) {
                     x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
                     x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                 }
-                if (action == PAD_CIRCLE) {
+                if (action == PAD_CIRCLE && x1_FileWork->selected_slot == FILE_ENTRY_AUTOSAVE &&
+                    (x1_FileWork->text_index == FILE_MODE_SAVE ||
+                     x1_FileObjectDataSystem->state[FILE_ENTRY_AUTOSAVE] != FILE_SLOT_EXISTING)) {
+                    /* PORT: the autosave entry is only loaded from, and only when it holds a save. */
+                    x1_FileWork->command = FILE_STATE_SLOT_REJECTED;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                } else if (action == PAD_CIRCLE) {
                     unsigned char object_status = x1_FileObjectDataSystem->state[x1_FileWork->selected_slot];
                     switch (object_status) {
                     case FILE_SLOT_NEW:
@@ -2895,6 +3128,15 @@ void x1_MenuFile(void) {
         if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
             if (x1_FileWork->use_hdd) {
                 x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
+            } else if (x1_FileWork->selected_slot == FILE_ENTRY_AUTOSAVE) {
+                /* PORT: the autosave is read from its slot at once; the card has no request to finish,
+                 * and the next frame goes on as after a card's read. */
+                memset(x1_FileSaveData, 0, MC_SAVE_DATA_SIZE);
+                x1_FileWork->directory_result = x1_autosave_read(x1_FileSaveData, MC_SAVE_DATA_SIZE) == Z_OK ? 0 : -1;
+                if (x1_FileWork->directory_result != 0) {
+                    x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                }
             } else {
                 card_request.slot = x1_FileWork->selected_slot;
                 card_request.buffer = x1_FileSaveData;
@@ -3301,6 +3543,7 @@ int x1_MenuFileMain(int menu_mode) {
      * names in the menu work area. */
     x1_FileWork = &fileWorkBlock;
     memset(x1_FileWork, 0, sizeof(*x1_FileWork));
+    fileAutoShown = 0;
     task_work = x1_MenuBgTaskInit(x1_MenuWorkEndGet(), 1);
     x1_FileTask = (XglTaskScheduler *)task_work;
     task_work = x1_xglTaskInitial(task_work, 0x10, 0);

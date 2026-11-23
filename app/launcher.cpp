@@ -1,6 +1,7 @@
 /* The launcher: lists the games of the program, converts a disc into a game's data and
  * starts a session in a new process. */
 #include "app.h"
+#include "autosave.h"
 #include "conversion.h"
 #include "debug_wiring.h"
 #include "problem_report.h"
@@ -71,6 +72,7 @@ struct DiscField {
 struct SavesScreen {
     bool loaded = false;
     std::vector<ZsvSlotInfo> slots;
+    ZsvSlotInfo autosave = {}; /* the automatic save's slot (zsv.h, ZSV_SLOT_AUTOSAVE) */
     char source[1024] = "";
     char target[1024] = "";
     bool overwrite = false;
@@ -275,6 +277,8 @@ void saves_refresh(SavesScreen &screen) {
         zsv_slot_info(store, slot, &info);
         screen.slots.push_back(info);
     }
+    screen.autosave = {};
+    zsv_slot_info(store, ZSV_SLOT_AUTOSAVE, &screen.autosave);
     zsv_store_close(store);
 }
 
@@ -337,6 +341,18 @@ void draw_saves(Launcher *l, const ZGameModule *game) {
     SavesScreen &screen = l->saves;
     if (!screen.loaded)
         saves_refresh(screen);
+    /* The automatic save first, as the game's screens show it; it is loaded in the game. */
+    if (screen.autosave.state == ZSV_SLOT_VALID) {
+        ZsvCardTime t = zsv_card_time_from_unix(screen.autosave.write_time);
+        char when[32];
+        std::snprintf(when, sizeof(when), "%04u-%02u-%02u %02u:%02u", t.year, t.month, t.day, t.hour, t.minute);
+        ImGui::TextUnformatted(
+            ui_format(screen.autosave.from_backup ? "launcher.saves.autosave_backup" : "launcher.saves.autosave", {when})
+                .c_str());
+    } else {
+        ImGui::TextDisabled("%s", ui_text(screen.autosave.state == ZSV_SLOT_ABSENT ? "launcher.saves.autosave_none"
+                                                                                   : "launcher.saves.autosave_damaged"));
+    }
     int used = 0;
     for (size_t slot = 0; slot < screen.slots.size(); slot++) {
         const ZsvSlotInfo &info = screen.slots[slot];
@@ -414,6 +430,8 @@ void settings_open(SettingsScreen &screen, int log) {
     overrides_register_option(screen.registry);
     DebugOptions debug;
     debug_register_options(screen.registry, &debug);
+    AutosaveOptions autosave;
+    autosave_register_options(screen.registry, &autosave);
     /* Every game's options too, so that the screen shows them and writing the file keeps them. */
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)

@@ -28,10 +28,12 @@
 #include "main/control_entry.h"
 #include "main/file.h"
 #include "xgl_mc.h"
+#include "x1_autosave.h"
 #include "x1_boot.h"
 #include "x1_frame.h"
 #include "x1_picture.h"
 #include "zohar/zmem.h"
+#include "zohar/zsv.h"
 
 /* Options of the title menu (flag in Title). */
 #define TITLE_CHOICE_NEW_GAME 0
@@ -496,7 +498,8 @@ int x1_Title(void) {
     } while (0 != x1_xglCdSync() || MC_STATUS_BUSY == MC_PORT_1(portStatus) ||
              MC_STATUS_ERROR == MC_PORT_1(portStatus) || MC_STATUS_BUSY == MC_PORT_2(portStatus) ||
              MC_STATUS_ERROR == MC_PORT_2(portStatus) || x1_xglMcQueued());
-    if (mcResult[0] > 0 || mcResult[1] > 0 || mcResult[2] > 0)
+    /* PORT: an autosave (x1_autosave.h) is a save to continue from too. */
+    if (mcResult[0] > 0 || mcResult[1] > 0 || mcResult[2] > 0 || x1_autosave_slot_state(0) == ZSV_SLOT_VALID)
         flag = TITLE_CHOICE_CONTINUE;
     else
         flag = TITLE_CHOICE_NEW_GAME;

@@ -5,6 +5,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "x1_boot.h"
+#include "x1_autosave.h"
 #include "x1_debug_actions.h"
 #include "x1_frame.h"
 #include "x1_run_report.h"
@@ -1534,6 +1535,33 @@ static int GameModeEvtDebug(void) {
     return 0;
 }
 
+/* PORT: field frames with the player in control until the save screen that the menu's Save row asked for
+ * opens (saves.save_anywhere), 0 for none. */
+#define GAME_SAVE_SCREEN_DELAY 3
+static int gameSaveScreenFrames;
+
+/*
+ * PORT: the automatic save (port/x1_autosave.c). 0 when a save made now would be one the game itself
+ * could make and load back as the field left it: the field's frame with the player in control (the
+ * debug gate's conditions, which the port checks first) and the conditions under which GameModeCfMain
+ * lets START and TRIANGLE open the pause screen and the menu: no talk, window or held actor, no scene
+ * change, no enemy locking the player into a battle, no disc read and no screen in progress. Otherwise
+ * what holds the save (enum X1AutosaveWait).
+ */
+int x1_GameAutosaveWait(void) {
+    if ((x1_GameLoopState.flags_wide &
+         (GAME_FLAG_NO_TALK_POINT | GAME_FLAG_ACTOR_LOOK_AT | GAME_FLAG_ACTOR_HOLD | GAME_FLAG_SCRIPT_END)) ||
+        x1_WIN_checkActiveWindow() != 0 || x1_SCRIPT_sceneChangeTimeGet() != 0 || x1_SCRIPT_talkIgnoreGet() != 0)
+        return X1_AUTOSAVE_WAIT_SCRIPT;
+    if (x1_enepc[x1_GameLoopState.controlled_actor->number].encount_lock != 0)
+        return X1_AUTOSAVE_WAIT_BATTLE;
+    if (x1_xglCdSync() != 0)
+        return X1_AUTOSAVE_WAIT_DISC;
+    if (x1_GameLoopState.status != 0 || (x1_GameLoopState.flags & (GAME_FLAG_PAUSE | GAME_FLAG_UMN)))
+        return X1_AUTOSAVE_WAIT_MENU;
+    return X1_AUTOSAVE_WAIT_NONE;
+}
+
 /*
  * Per-frame update of the field mode: pause and menu buttons, battle starts,
  * then the player, actor and map updates. Returns 1 to quit, 0 otherwise.
@@ -1561,7 +1589,7 @@ int x1_GameModeCfMain(void) {
     }
     /* START pauses and TRIANGLE opens the main menu, when no talk, window or script blocks it. */
     if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending() || x1_boot_battle_pending() ||
-        x1_run_report_end_asked() || x1_debug_gate_pending()) {
+        x1_run_report_end_asked() || x1_debug_gate_pending() || gameSaveScreenFrames != 0) {
         const u64 *button_words;
         u64 held_buttons;
 
@@ -1585,6 +1613,11 @@ int x1_GameModeCfMain(void) {
             }
             if (x1_ControlBattleRun()) {
                 /* The port's battle entry (x1_boot.h) starts its battle once, here. */
+                return 0;
+            }
+            /* PORT: the save screen that the menu's Save row asked for. */
+            if (gameSaveScreenFrames != 0 && --gameSaveScreenFrames == 0) {
+                x1_GameSaveScreenOpen();
                 return 0;
             }
             if (x1_debug_gate()) {
@@ -1614,6 +1647,13 @@ int x1_GameModeCfMain(void) {
                 x1_GameStateRestoreCameraLight();
                 if (x1_GameLoopState.flags & GAME_FLAG_EXIT) {
                     return 1;
+                }
+                /* PORT: the menu's Save row (saves.save_anywhere) opens the save screen once the field has drawn
+                 * itself again, so that the save's picture is the field's (below). */
+                if (x1_MenuTopSaveChosen) {
+                    x1_MenuTopSaveChosen = 0;
+                    gameSaveScreenFrames = GAME_SAVE_SCREEN_DELAY;
+                    return 0;
                 }
                 if (x1_UmnSimulationNo) {
                     const u64 *position_tail;
@@ -1831,6 +1871,14 @@ int x1_GameModeCfMain(void) {
  * order. */
 const char x1_eobMethodName[4] = "EOB";
 
+/* Opens the save screen where the player stands: the controlled actor's state is kept in the game loop state,
+ * which the save block takes, so a save made away from a save symbol loads where the player stood. */
+void x1_GameSaveScreenOpen(void) {
+    x1_GameStateSave();
+    x1_MenuFileMain(0);
+    x1_GameLoopState.status = GAME_STATUS_LOCK_LONG;
+}
+
 /*
  * Handles CIRCLE at the player's position: opens the save, event, return or shop
  * symbol under the player, or else starts a talk or an item box action.
@@ -1842,9 +1890,7 @@ void x1_checkTalkPoint(void) {
     if (x1_PadData.pressed & PAD_CIRCLE) {
         if (x1_GameLoopState.status == 0 && x1_xglCdSync() == 0) {
             if (x1_GameLoopState.flags_wide & (GAME_FLAG_ON_SAVE_SYMBOL | GAME_FLAG_ON_EVENT_SYMBOL)) {
-                x1_GameStateSave();
-                x1_MenuFileMain(0);
-                x1_GameLoopState.status = GAME_STATUS_LOCK_LONG;
+                x1_GameSaveScreenOpen();
                 return;
             }
             if (x1_GameLoopState.flags & GAME_FLAG_ON_RETURN_SYMBOL) {

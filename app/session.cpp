@@ -1,6 +1,7 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
 #include "audio_options.h"
+#include "autosave.h"
 #include "debug_wiring.h"
 #include "disc_packs.h"
 #include "detector_wiring.h"
@@ -120,6 +121,7 @@ struct Session {
     uint64_t notice_until_ns = 0;
     std::string banner_shown;            /* what the overlay's banner shows now */
     std::map<int, std::string> pad_names; /* the connected gamepads by device, for the notice when one goes */
+    AutosaveRuntime *game_autosave = nullptr; /* the automatic save of the game */
 };
 
 
@@ -585,6 +587,24 @@ void wait_for_disc(void *user, int disc) {
     refresh_banner(s);
 }
 
+/* ZGameRunArgs.save_anywhere_on. */
+ZcfgOption *g_save_anywhere = nullptr;
+bool save_anywhere_on(void *user) {
+    (void)user;
+    return g_save_anywhere && zcfg_get_bool(g_save_anywhere);
+}
+
+/* The automatic save's notice goes through the session's own, with the profile switches and the gamepads. */
+void autosave_notify(void *user, const char *text) {
+    show_notice(static_cast<Session *>(user), text);
+}
+
+/* ZGameRunArgs.autosave_on. */
+bool autosave_on(void *user) {
+    Session *s = static_cast<Session *>(user);
+    return s->game_autosave && autosave_enabled(s->game_autosave);
+}
+
 /* The main thread's turn, once per round of the game's threads. */
 bool service(void *user) {
     Session *s = static_cast<Session *>(user);
@@ -617,6 +637,8 @@ bool service(void *user) {
     }
     perf_stats_turn(s->stats);
     debug_turn(s->debug, s->step || s->replay, s->unfocused);
+    if (s->game_autosave)
+        autosave_turn(s->game_autosave);
     detectors_turn();
     audio_turn(s->audio, s->unfocused);
     /* In a deterministic run the sound follows the frames: what they have lasted is mixed now. */
@@ -928,6 +950,8 @@ int app_run_session(const AppArgs &args) {
         game->register_options(settings);
     DebugOptions debug_options;
     debug_register_options(settings, &debug_options);
+    AutosaveOptions autosave_options;
+    autosave_register_options(settings, &autosave_options);
     ZcfgOption *override_setting = overrides_register_option(settings);
     if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
@@ -1073,6 +1097,8 @@ int app_run_session(const AppArgs &args) {
     detector_start.deterministic = args.step || !args.replay.empty();
     detector_start.has_window = s.window != nullptr;
     detectors_start(detector_start);
+    /* The automatic save, with its debug action, before the actions of the command line are queued. */
+    s.game_autosave = autosave_start(game, autosave_options, detector_start.deterministic, autosave_notify, &s, s.log);
     if (!debug_submit_command_line(s.debug, args.debug_actions))
         return Z_EXIT_ERROR;
     /* The interface language and the overlay's font, followed from now on. */
@@ -1155,6 +1181,9 @@ int app_run_session(const AppArgs &args) {
     run.frame_limit = args.frame_limit;
     run.look_for_discs = look_for_discs;
     run.wait_for_disc = wait_for_disc;
+    run.autosave_on = autosave_on;
+    g_save_anywhere = autosave_options.save_anywhere;
+    run.save_anywhere_on = save_anywhere_on;
     /* The game's own arguments, after its id in the place of a program name. */
     std::vector<const char *> game_argv;
     game_argv.push_back(game->id);

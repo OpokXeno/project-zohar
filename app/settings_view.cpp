@@ -105,7 +105,7 @@ const SectionRule kSections[] = {
  * every display. They stay in the settings file and on the command line. */
 const char *const kUnlisted[] = {"video.window_width", "video.window_height", "video.window_x",   "video.window_y",
                                  "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect",
-                                 "ui.font",
+                                 "ui.font", "saves.autosave_test_seconds",
                                  /* the fast forward's older key and button, moved into the program control input.program.fast_forward */
                                  "input.fast_forward.key", "input.fast_forward.pad"};
 
@@ -116,6 +116,8 @@ struct EnableRule {
 };
 const EnableRule kEnableRules[] = {
     {"video.exclusive_resolution", "video.window_mode", "exclusive"},
+    {"saves.autosave_minutes", "saves.autosave", "true"},
+    {"saves.autosave_notice", "saves.autosave", "true"},
     {"video.shadow_quality", "video.shadows", "dynamic"},
     {"video.shadow_strength", "video.shadows", "dynamic"},
     {"video.shadow_softness", "video.shadows", "dynamic"},
@@ -468,7 +470,7 @@ bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
 }
 
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
-    static const char *const kOrder[] = {"video", "audio", "ui", "input", "speed", "files"};
+    static const char *const kOrder[] = {"video", "audio", "ui", "input", "speed", "saves", "files"};
     const int kOrderCount = static_cast<int>(sizeof(kOrder) / sizeof(kOrder[0]));
     std::vector<SettingsGroup> groups;
     auto group_of = [&](const std::string &id) -> SettingsGroup & {

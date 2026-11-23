@@ -38,8 +38,16 @@ struct ZsvStore {
 
     std::filesystem::path path(int slot, const char *suffix) const {
         char name[64];
-        std::snprintf(name, sizeof(name), "slot%03d.zsav%s", slot, suffix);
+        if (slot == ZSV_SLOT_AUTOSAVE)
+            std::snprintf(name, sizeof(name), "autosave.zsav%s", suffix);
+        else
+            std::snprintf(name, sizeof(name), "slot%03d.zsav%s", slot, suffix);
         return folder / name;
+    }
+
+    /* A numbered slot or the autosave slot. */
+    bool has(int slot) const {
+        return slot == ZSV_SLOT_AUTOSAVE || (slot >= 0 && slot < slots);
     }
 
     /* Loads and checks one file. Returns ZSV_SLOT_ state: a whole file of this game with another
@@ -99,7 +107,7 @@ int zsv_slot_count(const ZsvStore *s) {
 }
 
 int zsv_slot_info(ZsvStore *s, int slot, ZsvSlotInfo *out) {
-    if (slot < 0 || slot >= s->slots)
+    if (!s->has(slot))
         return Z_ERROR_RANGE;
     *out = {};
     std::vector<uint8_t> payload;
@@ -122,7 +130,7 @@ int zsv_slot_info(ZsvStore *s, int slot, ZsvSlotInfo *out) {
 }
 
 int zsv_slot_read(ZsvStore *s, int slot, void *block, uint32_t size) {
-    if (slot < 0 || slot >= s->slots)
+    if (!s->has(slot))
         return Z_ERROR_RANGE;
     std::vector<uint8_t> payload;
     int state = s->load(s->path(slot, ""), &payload, nullptr);
@@ -144,7 +152,7 @@ int zsv_slot_read(ZsvStore *s, int slot, void *block, uint32_t size) {
 }
 
 int zsv_slot_write(ZsvStore *s, int slot, const void *block, uint32_t size) {
-    if (slot < 0 || slot >= s->slots || size > kMaxPayload)
+    if (!s->has(slot) || size > kMaxPayload)
         return Z_ERROR_RANGE;
     uint8_t header[kHeaderSize] = {};
     put_u32(header, kMagic);
@@ -173,16 +181,34 @@ int zsv_slot_write(ZsvStore *s, int slot, const void *block, uint32_t size) {
     }
     std::error_code ec;
     /* The current slot file, if it is good, becomes the backup, also when it belongs to another data
-     * set. A damaged one does not replace a good backup. */
+     * set. A damaged one does not replace a good backup. The backup is made as a second name of the
+     * slot file (or a copy where the file system has no such names) that then replaces the old backup,
+     * and the new file replaces the slot file in one rename: at every moment of the write, a crash
+     * included, the slot file is whole, either the old one or the new one. */
     int current = s->load(final_path, nullptr, nullptr);
-    if (current == ZSV_SLOT_VALID || current == ZSV_SLOT_OTHER_DATA_SET)
-        std::filesystem::rename(final_path, backup, ec);
+    if (current == ZSV_SLOT_VALID || current == ZSV_SLOT_OTHER_DATA_SET) {
+        std::filesystem::path backup_temp = s->path(slot, ".bak.tmp");
+        std::filesystem::remove(backup_temp, ec);
+        ec.clear();
+        std::filesystem::create_hard_link(final_path, backup_temp, ec);
+        if (ec) {
+            ec.clear();
+            std::filesystem::copy_file(final_path, backup_temp, ec);
+        }
+        if (!ec)
+            std::filesystem::rename(backup_temp, backup, ec);
+        if (ec) {
+            std::filesystem::remove(backup_temp, ec);
+            std::remove(temp.string().c_str());
+            return Z_ERROR_IO;
+        }
+    }
     std::filesystem::rename(temp, final_path, ec);
     return ec ? Z_ERROR_IO : Z_OK;
 }
 
 int zsv_slot_delete(ZsvStore *s, int slot) {
-    if (slot < 0 || slot >= s->slots)
+    if (!s->has(slot))
         return Z_ERROR_RANGE;
     std::error_code ec;
     bool existed = std::filesystem::remove(s->path(slot, ""), ec);

@@ -58,6 +58,7 @@
 #include "main/sound_driver.h"
 #include "main/xgl_cd.h"
 #include "main/res_get_path.h"
+#include "x2_autosave.h"
 #include "x2_boot.h"
 
 extern unsigned char x2_mapSceneScriptBuffer[];
@@ -687,7 +688,16 @@ void x2_Game(void) {
                 x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor->collision.flags |= 0x1000;
                 x2_gameWork.camera.flags |= 0x80;
             }
-            if (x2_gameWork.loadStage != 0) {
+            /* PORT: a save that keeps where the party stood (the automatic save, x2_autosave.h, enters with the
+             * stored position, entry key -2) loads there: the load ends as at a save point, the party where it
+             * was put. The game's own saves load at the place's save point. */
+            if (x2_gameWork.loadStage != 0 && x2_gameWork.entryKey == -2) {
+                x2_gameWork.loadStage--;
+                x2_gameWork.control &= ~0x400;
+                x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor->collision.flags |= 0x1000;
+                CURRENT_ACTOR->drawFlags &= ~4;
+                x2_gameWork.camera.flags |= 0x80;
+            } else if (x2_gameWork.loadStage != 0) {
                 int slot;
 
                 for (slot = 0; slot < 256; slot++) {
@@ -739,6 +749,11 @@ void x2_Game(void) {
                     if (!(x2_gameWork.control & 0x40008400) && x2_uwamonoLadderState.state == 0 &&
                         x2_gameWork.encounterReaction == -1) {
                         pressed = x2_PadData[0].pressed;
+                        if (x2_menuSaveChosen && x2_sRender.fade_update_callback == 0) {
+                            x2_menuSaveChosen = 0;
+                            x2_GameSaveScreenOpen(1);
+                            pressed = 0;
+                        }
                         if (pressed & 0x10) {
                             x2_resResetScriptState();
                             x2_GameCameraStateSave();
@@ -746,15 +761,12 @@ void x2_Game(void) {
                             x2_menuSceneRunLoop();
                             x2_soundSetMuted(0);
                             x2_GameCameraStateRestore();
+                            /* PORT: the menu's Save card (saves.save_anywhere): the save screen opens once the menu's
+                             * fade back to the field has ended (below), as a save point's does from the field. */
                         } else if (pressed & 0x20) {
                             choice = x2_uwamonoGetNearbyUnitType();
                             if ((unsigned int)(choice - 7) < 2) {
-                                x2_resResetScriptState();
-                                x2_GameCameraStateSave();
-                                x2_soundSetMuted(1);
-                                x2_MenuFileMain(0);
-                                x2_soundSetMuted(0);
-                                x2_GameCameraStateRestore();
+                                x2_GameSaveScreenOpen(0);
                             }
                             if (choice == 9) {
                                 x2_menuSceneRunKeyCheck();
@@ -1022,3 +1034,16 @@ UwamonoEntry *x2_uwamonoEntries = 0;
  * other modules share. */
 GameWork x2_gameWork = {0};
 GameLinks x2_gameLinks = {0};
+
+/* PORT: opens the save screen where the player stands, as a save point does. anywhere: opened away from a save point
+ * (the menu's Save card, the debug tools), so that the save loads where the party stood (x2_saveKeepPosition). */
+void x2_GameSaveScreenOpen(int anywhere) {
+    x2_resResetScriptState();
+    x2_GameCameraStateSave();
+    x2_soundSetMuted(1);
+    x2_saveKeepPosition = anywhere;
+    x2_MenuFileMain(0);
+    x2_saveKeepPosition = 0;
+    x2_soundSetMuted(0);
+    x2_GameCameraStateRestore();
+}

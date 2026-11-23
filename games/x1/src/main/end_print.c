@@ -1048,6 +1048,55 @@ static void PrintRibbon(FontDrawCursor *context, void *param) {
     endPrintInfoSet(context, 0, 0);
     subPrintRibbon(context, param);
 }
+/* The width of a tag's text in pixels, every digit counted as wide as the first digit's column. */
+static int tagFontMeasure(const unsigned char *measure, PrintSpriteInfo *sprite) {
+    unsigned int character;
+    unsigned int symbol;
+    int shift = 0;
+
+    while ((character = *measure) != 0) {
+        if ((unsigned char)(character - 'A') < 26) {
+            sprite->uv = *measure - 'A' + TAG_UV_UPPER_A;
+        } else if ((unsigned char)(character - 'a') < 26) {
+            sprite->uv = *measure - 'a' + TAG_UV_LOWER_A;
+        } else {
+            symbol = (unsigned char)character;
+            if ((unsigned char)(character - '0') < 10) {
+                sprite->uv = NUM_UV_DIGIT_0;
+            } else if (symbol == ':') {
+                sprite->uv = NUM_UV_COLON;
+            } else if (symbol == '/') {
+                sprite->uv = NUM_UV_SLASH;
+            } else if (symbol == '.') {
+                sprite->uv = NUM_UV_PERIOD;
+            } else if (symbol == '-') {
+                sprite->uv = NUM_UV_MINUS;
+            } else if (symbol == ' ') {
+                shift += TAG_TEXT_SPACE_WIDTH;
+                measure++;
+                continue;
+            } else if (symbol == TAG_TEXT_ADVANCE_CODE) {
+                measure++;
+                shift += *measure;
+                measure++;
+                continue;
+            }
+        }
+        x1_endSpriteSet(sprite, 1);
+        measure++;
+        shift += sprite->width;
+    }
+    return shift;
+}
+
+/* PORT: the width of a tag's text (the save screen lays out the autosave's age with it). */
+int x1_endPrintTagFontWidth(const char *text) {
+    PrintSpriteInfo sprite;
+
+    memset(&sprite, 0, sizeof(sprite));
+    return tagFontMeasure((const unsigned char *)text, &sprite);
+}
+
 /*
  * Draws a text tag one character sprite at a time. A leading TAG_TEXT_RIGHT_ALIGN
  * byte right-aligns the string.
@@ -1057,7 +1106,6 @@ static void PrintTagFont(FontDrawCursor *context, void *param) {
     PrintSpriteInfo sprite;
     unsigned char *text;
     unsigned char *x1_start;
-    unsigned char *measure;
     int x;
     int shift;
     int baseHeight;
@@ -1071,39 +1119,7 @@ static void PrintTagFont(FontDrawCursor *context, void *param) {
     /* Measure a right-aligned tag first; the draw pass starts shift pixels to the left. */
     if (*text == TAG_TEXT_RIGHT_ALIGN) {
         x1_start = text + 1;
-        measure = x1_start;
-        while ((character = *measure) != 0) {
-            if ((unsigned char)(character - 'A') < 26) {
-                sprite.uv = *measure - 'A' + TAG_UV_UPPER_A;
-            } else if ((unsigned char)(character - 'a') < 26) {
-                sprite.uv = *measure - 'a' + TAG_UV_LOWER_A;
-            } else {
-                symbol = (unsigned char)character;
-                if ((unsigned char)(character - '0') < 10) {
-                    sprite.uv = NUM_UV_DIGIT_0;
-                } else if (symbol == ':') {
-                    sprite.uv = NUM_UV_COLON;
-                } else if (symbol == '/') {
-                    sprite.uv = NUM_UV_SLASH;
-                } else if (symbol == '.') {
-                    sprite.uv = NUM_UV_PERIOD;
-                } else if (symbol == '-') {
-                    sprite.uv = NUM_UV_MINUS;
-                } else if (symbol == ' ') {
-                    shift += TAG_TEXT_SPACE_WIDTH;
-                    measure++;
-                    continue;
-                } else if (symbol == TAG_TEXT_ADVANCE_CODE) {
-                    measure++;
-                    shift += *measure;
-                    measure++;
-                    continue;
-                }
-            }
-            x1_endSpriteSet(&sprite, 1);
-            measure++;
-            shift += sprite.width;
-        }
+        shift = tagFontMeasure(x1_start, &sprite);
         text = x1_start;
     }
     sprite.uv = TAG_UV_UPPER_A;
