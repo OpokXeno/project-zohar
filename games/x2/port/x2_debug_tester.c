@@ -286,10 +286,13 @@ static int run_save(void *user, const int *values, const char *const *texts, cha
         result_text(result, size, "x2.debug.save.fading", 0, 0);
         return Z_ERROR_BUSY;
     }
-    /* The save screen as the menu's Save card opens it (saves.save_anywhere): the save loads where the party stood. */
-    x2_GameSaveScreenOpen(1);
+    /* The save screen as the menu's Save card opens it (saves.save_anywhere): the field opens it later in this logic
+     * frame, at the place where a save point opens it (game_data.c), and the save loads where the party stood. The gate
+     * runs before the field draws the map and the effects (x2_cameraUpdateFrame), and the screen takes its thumbnail
+     * and its darkened backdrop from the frame drawn so far: opened here, they would show the actors on black. */
+    x2_menuSaveChosen = 1;
     x2_debug_action_take_frame();
-    result_text(result, size, "x2.debug.save.closed", 0, 0);
+    result_text(result, size, "x2.debug.save.opening", 0, 0);
     return Z_OK;
 }
 
