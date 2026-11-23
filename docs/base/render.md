@@ -226,6 +226,8 @@ Reads wait for the submitted frames and return RGBA bytes row by row from the to
 
 `zr_target_read_output` reads one of the extra outputs the last executed frame left beside the game target, as stored, once a reader has asked for them with `zr_context_outputs_ask` (see [Per-pixel outputs and the frame before](render-outputs.md#reading-the-outputs)). `zr_context_read_window` reads what the window shows, overlay included, without presenting. The program's `--capture` reads `ZR_SOURCE_VIEW` at the target's size, `--capture-window` reads the window, the problem report saves the window, and the state hash of an automated run always reads `ZR_SOURCE_FRAME`, so neither the overlay nor the debug views change it (see [Automated runs](../guide/automated-runs.md)).
 
+`zr_target_read_area` reads a part of the frame (`ZR_SOURCE_FRAME` or `ZR_SOURCE_SHOWN`) brought down to a given size by the area filter on the card, with the part's corner as the origin of the filter's pass. The rectangle is given in the pixels `zr_target_size` reports, and a supersampled picture is brought down from its full size, so the result keeps its detail. The save pictures are taken this way (see [Saves](saves.md#the-picture-of-a-save)).
+
 ## Runtime images
 
 `zr_image_create`, `zr_image_update` and `zr_image_destroy` manage RGBA pictures with alpha on the console's scale. They may be called from a game thread at any time: the pixels are copied, and the upload or release is done with the next frame executed. A destroyed image is released only after the frames that drew it have been executed. The scene renderer creates the images of its texture sets through the same calls.

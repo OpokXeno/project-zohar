@@ -72,7 +72,7 @@ A run that must give the same result twice cannot depend on the settings, saves 
 `--hidden` creates the window without showing it. The game draws as usual into its own target, so captures and the picture hash work, but the run changes a few things for an audience that is not there.
 
 - A failure before the session starts (no data, no graphics device) is printed on the error stream and opens no dialog, since nobody would close it.
-- Without `--step` the sound is mixed at the real rate and played nowhere.
+- Without `--step` the sound is mixed at the real rate and played nowhere, whatever `audio.device` and `audio.latency` say.
 - The layout file of the debug panels (which the code calls the overlay, `--overlay`) is neither read nor written unless `--debug-layout` names one, so every run starts from the same arrangement.
 - The problems' notice and mark are not drawn, unless the captures are of the window (`--capture-window`).
 - The game does not pause when the window loses the focus.
@@ -89,11 +89,11 @@ The check of [the step determinism check](checks.md#the-step-determinism-check) 
 `--step` makes a run independent of the wall clock, which is the condition for two runs of the same input to end in the same state. It changes four things.
 
 - The frame clock advances by one field period per frame, the period being taken from the field rate of the game's disc description (`ZGameDiscSpec.field_rate_millihertz`), and nothing waits for the display. A hidden run in the step mode goes as fast as the machine can draw.
-- The sound is mixed one frame's worth per frame and not played. With `--audio-out FILE.wav` that mix is written to the file, which gives a sound recording that is the same on every machine. Without `--step`, `--audio-out` is ignored with a warning.
+- The sound is mixed one frame's worth per frame and not played. With `--audio-out FILE.wav` that mix is written to the file, which gives a sound recording that is the same on every machine. Without `--step`, `--audio-out` is ignored with a warning. The file never depends on the output device, the buffer size or the mute in the background, and the group levels given with `--set audio.volume.GROUP=N` apply to it.
 - File reads finish at their first poll, so a load takes the same number of frames every time, and a read the game cancels is read whole, so the memory it leaves does not depend on the disk.
 - The date is fixed. The run starts at 2001-01-01 12:00:00 and the date moves on with the time the frames have lasted. Games count play time and seed things from the date, so a real date would make two runs differ.
 
-Some tools behave differently in a step run. The game speed controls have nothing to change and say so. Detectors that measure real time do not run, and the hang watchdog does not report hangs (it still ends a stuck process on a terminate signal). A replay of a recording without `--step` is treated the same way by the detectors, since its times mean nothing either.
+Some tools behave differently in a step run. The game speed controls have nothing to change and say so, and the player's fast forward and battle speed are not started in a step run or a replay: `--set speed.battle=2` and `--set` of the fast-forward settings are ignored there, and so is the `speed.fast_forward` action. They are for hidden real-time runs. The automatic save is also off in a deterministic run, so its pictures are those of a run without it. Detectors that measure real time do not run, and the hang watchdog does not report hangs (it still ends a stuck process on a terminate signal). A replay of a recording without `--step` is treated the same way by the detectors, since its times mean nothing either.
 
 ## Frame limit and exit status
 
@@ -115,6 +115,14 @@ Without input options an automated run reads the devices of the machine like any
 `--no-input` gives the game the pads at rest for the whole run. A scene that plays by itself (an opening, a cutscene) can be checked this way.
 
 `--replay FILE` gives the game the pad states of an *input recording*: one record per logic frame of what the two controller ports held, written earlier. Because the game sees exactly the same pads at exactly the same logic frames, a recording reproduces a played stretch of the game, as long as nothing else differs (see the step mode above). When the recording ends the replay stops and the devices take over. The program checks a recording before the run starts and refuses it, with the reason in the log and exit status 2, when the file cannot be opened, is not a recording, has a format version the program does not read, is cut (its last record is not whole), was made with another game, or was made at another field rate.
+
+An automated run can also feed input without a recording. The debug actions `input.event`, `input.control` and `input.profile.next` act as a device would: `input.event source=KEY down=0|1` presses or releases a source (`key:Z`, `mouse:left`, `pad:south`, `axis:lefty-`), `input.control name=NAME` presses and lets go a program control such as `next_profile`, and `input.profile.next` switches the game to the next control profile. `settings.set option=input.active_profile value=ID` switches the profile in a run. For example, to hold Down for eight frames from frame 360:
+
+```
+zohar --game x2 ... --step --frames 480 \
+  --debug-action "@360 input.event source=key:Down" \
+  --debug-action "@368 input.event source=key:Down down=0"
+```
 
 The program itself has no option that records. Recordings are written by the tools that need them, which write the format directly (the sweeps of Episode I make theirs this way), and by the input module's `zi_record_start` for code that links it. While a recording is made or replayed, the free camera refuses to turn on, since it would change the pictures that such a run is usually checked by (see [Debug tools](debug-tools.md)).
 
@@ -196,7 +204,7 @@ The report decides nothing by itself. It is the input of tools that do: a sweep 
 
 ## Debug actions and logs in a run
 
-`--debug-action LINE` queues a debug action before the game starts, in the same text the debug Console takes. `@N` first waits for logic frame N and `@ready` until the action can run. An automated run uses them to reach a state without playing to it, to open panels for a capture of the window, or to switch a tool on at a known frame. A line that is not valid ends the run with exit status 2 before the game starts. The results go to the log channel `debug.action` and to the report's `debug_actions`. Actions that change the game do not need the tester tools from the command line. The actions are described in [Debug tools](debug-tools.md).
+`--debug-action LINE` queues a debug action before the game starts, in the same text the debug Console takes. `@N` first waits for logic frame N and `@ready` until the action can run. An automated run uses them to reach a state without playing to it, to open panels for a capture of the window, or to switch a tool on at a known frame. A line that is not valid ends the run with exit status 2 before the game starts. The results go to the log channel `debug.action` and to the report's `debug_actions`. Actions that change the game do not need the tester tools from the command line. The actions are described in [Debug tools](debug-tools.md). `saves.autosave` asks for an automatic save at the first moment the game allows, whatever the settings (a field with the party in control; a run that asks in a battle waits until it ends). `--set saves.autosave_test_seconds=N` makes a run save every N seconds of play. Without the action or that setting a deterministic run never saves by itself. In a real-time hidden run, `--set speed.battle=2` and `--debug-action "speed.fast_forward state=on"` speed the game up.
 
 Every run writes its log to `logs/zohar.log` in the data folder, and keeps the three logs before it as `zohar.1.log` and on. The file reaches the disk every two seconds, so little is lost when a run is killed. `--log CHANNEL=LEVEL` changes what a channel writes, several channels separated by commas, `*` for every channel. `--stats-every SECONDS` adds a `stats:` line of performance figures at that period of wall time, with the time of the first picture and each change of the game's state (see [Debug tools](debug-tools.md#performance)).
 

@@ -4,7 +4,7 @@
 
 The point of one registry is that an option is declared once, with its rules, and every way of changing it obeys them. A value from the file, from `--set` or from a slider on the settings page goes through the same setter, is checked against the same range, and reaches the same callbacks. The settings pages need no list of their own: they walk the registry and draw what they find.
 
-`zcfg` registers no option of its own. The program registers its options in `app/`: the display (`video.*`), the input profiles and pad assignments (`input.*`), the interface language and font (`ui.*`), the override list (`files.overrides`) and the tester tools switch (`debug.tester_tools`). Each game module registers its options through the `register_options` function of its descriptor ([game module interface](game-module.md)), under keys that start with `game.` and its id. The options themselves are listed in [running the program](../guide/running.md) and, for Episode I, in [options and defects](../x1/options-and-defects.md).
+`zcfg` registers no option of its own. The program registers its options in `app/`: the display (`video.*`), the sound levels, output device and buffer (`audio.*`), the control profiles, program controls and pad assignments (`input.*`), the interface language and font (`ui.*`), the fast forward and battle speed (`speed.*`), the automatic save and save anywhere (`saves.*`), the override list (`files.overrides`) and the tester tools switch (`debug.tester_tools`). Each game module registers its options through the `register_options` function of its descriptor ([game module interface](game-module.md)), under keys that start with `game.` and its id. The options themselves are listed in [running the program](../guide/running.md) and, for Episode I, in [options and defects](../x1/options-and-defects.md).
 
 [← Back to the index](README.md)
 
@@ -30,7 +30,9 @@ An option's description in plain English words is the interface string of its de
 
 ### Options that come from data
 
-Most options are known when the program starts. A few are not. The input settings keep one profile per gamepad model, under keys such as `input.profile.pad-045e-028e.bindings`, and which models exist depends on which pads the user has connected over time. `zcfg_file_keys(path, prefix, key, user)` reads the settings file before it is loaded and calls `key` for each key with a value that begins with `prefix`, in file order. The input code registers the options of every model it finds that way, and only then is the file loaded, so the values of those options are not skipped as unknown.
+Most options are known when the program starts. A few are not. The input settings keep one profile per gamepad model inside each control profile, under keys such as `input.profiles.default.model.pad-045e-028e.bindings`, and named control profiles appear as `input.profiles.ID.*` once the settings file holds them. Which models and which profiles exist depends on what the player has made and which pads the player has connected over time. `zcfg_file_keys(path, prefix, key, user)` reads the settings file before it is loaded and calls `key` for each key with a value that begins with `prefix`, in file order. The input code registers the options of every profile and model it finds that way, and only then is the file loaded, so the values of those options are not skipped as unknown.
+
+A key that a later version replaced can stay registered without a description, so that its value is still read and moved. The input settings do this for the keys of the first single set of profiles (`input.profile.*`, moved into the default control profile once) and for `input.fast_forward.key` and `input.fast_forward.pad`. `input.program.fast_forward` holds the sources of the fast forward, written as `key:Tab pad:misc1 pad:touchpad`; combinations are `key:LeftShift&key:Tab`. When either older key had been changed and the new option is still at its default, the two texts are joined into it once and the older keys are reset, so the file keeps one format. The speed settings are `speed.fast_forward.factor`, `speed.fast_forward.mode`, `speed.fast_forward.indicator` and `speed.battle` ([Running the program](../guide/running.md#fast-forward-and-battle-speed)).
 
 A model connected for the first time while the program runs gets its options registered then. The header allows this: registration happens at start from one thread, and later only on the main thread. The list of options is walked only on the main thread, and an option never moves once it exists, so a pointer that another thread holds stays good.
 
@@ -66,7 +68,7 @@ The settings file is `settings.toml` in the user's config folder (`ZP_PATH_CONFI
 
 `zcfg_save(r, path)` writes the options in registration order:
 
-- An option without a description is written only when its saved value differs from the default.
+- An option without a description is written only when its saved value differs from the default. The options of a control profile the player made have none, so such a profile writes only what differs from the defaults; the default profile's options are described.
 - An option with a description is always listed. A blank line and the description as `#` comment lines of at most about 96 columns come first. For an enum the comment ends with its choices ("One of: fit, integer, square-pixels, stretch."), for an integer with its range ("From 1 to 8."). An option at its default is then written as a comment (`# key = default`).
 - Values are TOML: `true` and `false`, integers, enum names and strings as basic strings with escapes, floats with up to nine significant digits and always with a fraction or an exponent.
 

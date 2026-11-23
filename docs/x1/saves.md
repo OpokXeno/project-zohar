@@ -12,6 +12,8 @@ What is saved is one record, the save block of 0x163B0 bytes, written and read b
 
 The screen is a state machine with one state per step a player sees: choose the device, check it, read every slot, browse the slot list with its thumbnails, confirm, write or read, show the result. Before it lets a save load, it checks the block's version (3) with `x1_FileVersionCheck` and its checksum with `x1_FileCheckSumGet`. A block that fails either check is shown as damaged.
 
+The save symbol, the main menu's Save row (the setting `saves.save_anywhere`) and the debug tools open the screen through `x1_GameSaveScreenOpen` in `game.c`, which keeps the controlled actor's state first (`x1_GameStateSave`). A save made away from a save symbol therefore holds the actor's position and loads there. The facing after a load is the place's default, as for every save.
+
 At save time, `GameUserSave` in `game.c` copies the live game state into the block: the current event, the actor's position and rotation, script parameters and a few words the game keeps for jumps into minigames. Much of the block is not copied at all because the game keeps it there all the time: the story flags, the party state, the mail and the minigame records live in the block while the game runs. The [save block](save-block.md) page marks which is which.
 
 ## The card is the save store
@@ -36,9 +38,17 @@ Because the store never runs out of room, is always formatted and does not chang
 
 **The thumbnail.** Each save holds a JPEG of the screen at the moment of saving, at most 0x1000 bytes. The console version encoded straight into those bytes and ended the program when the picture came out larger. `FileSnapShotTake` encodes into a buffer of its own and stores an empty thumbnail in that case, which the slot list draws black.
 
+Above the original internal resolution the slot list draws a sharper picture where the slot has one (`port/x1_save_picture.c`, see [the picture of a save](../base/saves.md#the-picture-of-a-save)). It shows the same part as the thumbnail panel, rows 0 to 408 of the 4:3 picture (the middle of a wide one), at the size of the panel's 128 x 94 rectangle at the internal resolution: 480 x 302 at 1440p 16:9, about 40 KB. `FileSnapShotTake` takes it together with the game's thumbnail, for the save screen and the autosave alike, and the card writes it beside the block that holds that thumbnail. `x1_FileJpegDecode` loads it with the thumbnail it belongs to. At the original resolution nothing is taken or drawn, and the screen is the original's.
+
 **The checksum.** The game sums `byte × offset + 0x7CA` over the block, with the checksum field counted as zero. The console version cleared a copy of the block first. The game module reads the field as zero in place, which gives the same sum.
 
 **Card results and the queue.** On the console, the card module gave the status of the request that just ended, even with more requests queued. The game module gives the same status. Two callers, the card check before the logos and the title screen, queue several requests into their own local variables and stop polling when the status reads ready. On the console some of those results could arrive after the function had returned. Here both loops also wait until the queue is empty (`x1_xglMcQueued`), so every result is written while its variable still exists. This is entry B10 of the defect register.
+
+## The autosave entry
+
+The save and load screen shows the autosave slot as the first entry, before slot 1, while the automatic save is on or an autosave exists (`file.c`, `FILE_ENTRY_AUTOSAVE`). Its window and ribbon are amber, its tab reads AUTOSAVE in gold with its age at the right, and an empty one reads "No autosave yet". It loads as a slot does and cannot be chosen when saving: the screen buzzes and reads "Autosave: load only". The list wraps through 100 entries. The load screen opens on whichever save is newer, and the title offers Continue when only an autosave exists. The block is the one the screen writes (`x1_FileAutosaveBuild`), taken from the controlled actor's live position, so a loaded autosave puts the party where it stood. The live block, the loop state and the play time clock are put back after the build. The file is `autosave.zsav` in the store's folder, beside the slot files. The program's timer and the rules for when it saves are in [the game module interface](../base/game-module.md#the-automatic-save).
+
+The texts of the entry (the AUTOSAVE label, its age, the empty and the load-only notes) are entries of the game's text table `games/x1/text/main.en.txt` (`autosave_*`), English whatever the interface language, like every text drawn inside the game.
 
 ## Names inside a save
 

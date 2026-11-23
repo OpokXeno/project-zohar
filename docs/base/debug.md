@@ -164,7 +164,7 @@ The free camera, the pick tool, the world layers and the render views change onl
 
 ## Speed control
 
-The Speed panel (`base.speed`) and its actions pause the game, run it one logic frame at a time, slow it down or speed it up. They work through the program's frame clock alone (`zrt_clock_set_paused`, `zrt_clock_step`, `zrt_clock_set_speed`, see [Threads, clock and float mode](runtime.md)): the game does not know its speed changed. They change the game's timing, so they need the tester tools.
+The Speed panel (`base.speed`) and its actions pause the game, run it one logic frame at a time, slow it down or speed it up. The panel shows the clock's real speed, whichever layer set it ([Threads, clock and float mode](runtime.md#game-speed)), with a line that says who. They work through the program's frame clock alone (`zrt_clock_set_paused`, `zrt_clock_step`, `zrt_clock_set_speed`, see [Threads, clock and float mode](runtime.md)): the game does not know its speed changed. They change the game's timing, so they need the tester tools.
 
 | Action | Parameters | Effect |
 | --- | --- | --- |
@@ -173,8 +173,9 @@ The Speed panel (`base.speed`) and its actions pause the game, run it one logic 
 | `speed.step` | `frames` (1 to 3600) | Runs that many logic frames, then waits |
 | `speed.set` | `speed`: `quarter`, `half`, `normal`, `double`, `quadruple` | Sets the speed |
 | `speed.normal` | | Normal speed, not paused |
+| `speed.fast_forward` | `state`: `on`, `off`, `toggle` | Acts as the player's fast-forward control. It is off in a deterministic run |
 
-With the tester tools on, F5 pauses or resumes, F6 steps one frame, F7 and F8 choose the next slower or faster speed. In the step mode of automated runs nothing waits, so the speed actions are not available there.
+With the tester tools on, F5 pauses or resumes, F6 steps one frame, F7 and F8 choose the next slower or faster speed. These keys, like the one that opens the overlay object, the settings page and the free camera, come from the program's controls table (`app/program_controls.cpp`), not from fixed keys, so the player can rebind them ([Input](input.md#profiles-and-program-controls)). In the step mode of automated runs nothing waits, so the speed actions are not available there.
 
 While the game is paused, the program holds the game's threads at its own turn, about sixty times a second takes events, runs the requests that touch no game record (so a resume or a step can come), and shows the last picture again with the overlay object (`zr_context_present_last`), which stays usable. The sound outputs are paused with the game, so nothing plays on and the sound's time stands still. At the other speeds the sound keeps its own pace, as the console's sound processor kept its own clock: the music keeps its tempo and pitch, and the effects come when the game asks for them. Faster than normal, the game makes more pictures than the display shows, so pictures that come within three quarters of a field of the last one shown are drawn but not shown, and the game does not wait for the display. A status line at the top right says "Paused" or the speed. When the tester tools are switched off, the game goes back to its normal speed.
 

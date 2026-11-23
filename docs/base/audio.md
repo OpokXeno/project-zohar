@@ -130,6 +130,12 @@ A stream is fed in one of two ways. A caller can push frames into its ring buffe
 
 As an example, Episode I's driver uses the first stream for its block input, fed by a pull callback, and leaves the second free.
 
+## Mix groups
+
+A player wants separate volumes for music, sound effects, voices and movies, and the games mix them all in one bank. The bank therefore knows five groups (`ZaGroup`): none, music, effects, voices and movies. A game tags what it plays: `za_voice_set_group` tags a voice, and the tag holds across key on until it is changed, and `za_pcm_stream_set_group` tags a PCM stream. The program sets the levels: `za_mix_set_group_level(group, level)` for a group and `za_mix_set_master_level(level)` for the whole mix, each 0.0 to 1.0. The levels are process-wide and apply to every bank, also those made later. A voice or stream without a tag follows the master level only.
+
+Each tagged voice is scaled before it enters its core's sums, the reverb send included, and the master level scales the final output of the bank. The driver's own volumes are not touched: they and the group levels multiply. A change of level ramps over about 10 ms from silence to full, counted in output frames, so it is heard without a click and a rendered file does not depend on the wall clock. A group at level 1 and a master at level 1 leave the mix bit-identical: the scaling code is not run at all.
+
 ## Callbacks: address and tick
 
 A sound driver on the console reacted to two kinds of events: the chip reaching a given address in sound memory, and a timer. The bank offers both.
@@ -155,6 +161,10 @@ Mixing is pulled and deterministic. The bank has no clock and starts no thread: 
 `za_dev_open(bank)` opens the system's default sound output through SDL3 at 48 kHz stereo 16-bit (`ZA_DEV_SAMPLE_RATE`) and starts pulling. The system's audio thread asks for sound, the device renders the requested frames from the bank, applies its output volume (`za_dev_set_volume`, 0.0 to 1.0) and hands them over. When the system has no usable output, `za_dev_open` returns null and logs a warning. The game then runs silent, and the caller renders the bank itself so that the driver's time, which counts mixed frames, keeps moving.
 
 `za_dev_played_ns` is the time of sound handed to the system so far, minus what the system still holds queued: the time the listener has actually heard. `za_dev_clock_source` gives the same in the form the frame clock takes (`zrt_clock_set_audio_source`, see [Threads, clock and float mode](runtime.md)). A game can let its frame clock follow the sound while a long stream or a movie plays, so that picture and sound cannot drift apart. Episode I does so for its movies, with a source of its own built on the bank's frame count.
+
+The system's default device is what the outputs play on, and they follow it when the system changes it. A named device can be chosen instead, also while sound plays: `za_dev_list_outputs` lists the playback devices by the system's names, and `za_dev_set_output(name)` chooses one (an empty name is the default and follows it). The output then moves to the device without restarting the game, and the few hundredths of a second of sound the old device still held are dropped. A name that no device has is kept: the default plays meanwhile and the choice is taken up when the device appears. When the chosen device goes away the output falls back to the default device, and returns to the chosen one when it is back. Each move is an event (`ZA_DEV_EVENT_FELL_BACK`, `ZA_DEV_EVENT_RETURNED`, `ZA_DEV_EVENT_FAILED`) that `za_dev_poll_event` hands out, for the program to show. The program calls `za_dev_service` a few times a second to notice devices that come and go, and `za_dev_active_output` gives the name of the device the first output plays on. `za_dev_set_latency` sets the size of the output's buffer: `ZA_DEV_LATENCY_NORMAL` leaves it to the platform library, low asks for 512 frames and high for 4096. A change opens the outputs again.
+
+The stream the games give is always 48 kHz stereo, and SDL converts it to what the device takes: a device of another sample rate is resampled, and a device with more than two channels (5.1 or 7.1) gets the mix on its front left and right channels with the other channels silent. Stepped and silent outputs have no choice of device, so sound written to a file never depends on it, or on the buffer size.
 
 ### Speed, pause and late output
 
@@ -189,4 +199,4 @@ The audio module decodes no format other than its ADPCM blocks. Sound reaches it
 
 ## How it is checked
 
-Unit tests build ADPCM blocks themselves and check decoding against a reference decoder in the test, loop flags, pitch, every envelope phase and rate, volumes, interpolation, key order, address callbacks, PCM streams, the tick, noise and pitch modulation, the reverb rooms and the lock against a mixing thread. The device tests open outputs on the platform library's null driver, so they run on machines without sound hardware.
+Unit tests build ADPCM blocks themselves and check decoding against a reference decoder in the test, loop flags, pitch, every envelope phase and rate, volumes, interpolation, key order, address callbacks, PCM streams, the tick, noise and pitch modulation, the reverb rooms and the lock against a mixing thread. The group tests check that each group's level silences only its own sources, that the master halves the peak at 50 percent, that a level change ramps and that the defaults leave the mix unchanged. The device tests open outputs on the platform library's null driver, so they run on machines without sound hardware.

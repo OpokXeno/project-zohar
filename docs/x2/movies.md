@@ -32,6 +32,8 @@ The game's two sound slots hold both stream players, and they are stopped while 
 
 **The clock follows the sound.** The original's display and sound chip kept their ratio, a PC's do not. While a movie with sound plays, the player asks the base's clock to follow the sound that the voice bank has mixed (`zgs_sound_clock_follow`, `engine/zgs_sound_clock.h`). A frame then lasts until the bank has mixed that many output samples, and picture and sound cannot drift apart. In the deterministic clock mode of automated runs the clock is not used and the session mixes the bank by the logic frame, which gives the same ratio.
 
+The clock's audio mode also keeps the player's speed-up (fast forward and battle speed, see [threads, clock and float mode](../base/runtime.md#game-speed)) from changing a movie with sound: it plays at its own pace, and the fast-forward mark is hidden meanwhile. The silent movies inside scenes speed up with the scene.
+
 The movie's path is the movie folder prefix plus the name with `/` turned into `\`, at most 256 bytes.
 
 ## Event movies

@@ -16,6 +16,14 @@ The screens talk to the card with requests. `x2_xglMcRequest` in `xgl_mc_request
 
 When a save starts, the screen encodes an 88 by 77 thumbnail of the frame as a JPEG with 4:4:4 sampling. It starts at quality 100 and lowers the quality by 25 until the result fits in the thumbnail block of 0x1000 bytes. The thumbnail block is part of the image, and the list decodes it for each slot (`x2_saveSlotFromData`).
 
+Above the original internal resolution the slot windows draw a sharper picture where the slot has one (`port/x2_save_picture.c`, see [the picture of a save](../base/saves.md#the-picture-of-a-save)): the whole 4:3 picture (the middle of a wide one) at the size of the 88 x 77 rectangle at the internal resolution, 330 x 248 at 1440p 16:9, about 20 KB. It is taken after the game encodes its thumbnail, at a save screen's start and in the autosave, and written beside the image that holds that thumbnail. `save_record_from_data` loads it for each record (record r is store slot r + 1, the autosave row the autosave slot). At the original resolution nothing is taken or drawn.
+
+`x2_GameSaveScreenOpen(anywhere)` (`game_data.c`) opens the save screen. A save point uses 0 and its saves are the original's. The menu's Save card (the setting `saves.save_anywhere`) and the debug action `x2.save` use 1 (`x2_saveKeepPosition`): their images, like the autosave's, enter the place at the party's stored position (entry key -2 with the position in the party record), so a load puts the party where it stood.
+
+### The autosave row
+
+The save and load screens show the autosave slot as the first row, above slot 1 (`save_screen.c`). It has a yellow frame and its AUTOSAVE label and age in gold, and it is only loaded from: on the save screen it buzzes and reads "Autosave: load only". The image is `x2_saveWriteImage`'s with the entry key -2 and the party's position, so a load enters the place at the party's stored position: `game_data.c` ends the load there instead of at the save point. The game's own saves still load at the save point. The file is `autosave.zsav` in the store's folder. The texts of the row, and the help line of the menu's Save card (`save_anywhere_menu_help`), are entries of the game's text table `games/x2/text/main.en.txt` (`autosave_*`), English whatever the interface language, like every text drawn inside the game.
+
 ## The card is a set of save stores
 
 The memory card library of the console is replaced by `engine/zgs_card.h`, which every game module can use. The card it presents is made of save stores: one formatted card with free space in port 0 and an empty port 1. A game describes the kinds of save folder its card can hold, each kind a family: a base name, the store that holds its saves and the other files of a folder. The library keeps the asynchronous shape of the original. A call does its work at once and holds its result, and `zgs_card_sync` hands it over when the game's state machine asks.

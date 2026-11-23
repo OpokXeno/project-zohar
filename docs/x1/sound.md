@@ -99,6 +99,19 @@ The driver's records hold pointers, which are 8 bytes on a PC, so its records ar
 
 Stream calls without a ring buffer or with too many channels are checked in `ssd_strm.c`. `x1_xglMakeSePacket` copies only the argument words a command takes and sets the others to 0, where the console copied four words whatever the command. Both are in the defect register (see [options and defects](options-and-defects.md)).
 
+## Mix groups
+
+The player's volume levels for music, effects, voices and movies ([audio](../base/audio.md#mix-groups)) need each sound tagged with the group it belongs to. The game module tags at the points where the driver starts a source, and the program sets the levels.
+
+| Source | Group |
+| --- | --- |
+| Music sequences and the MIDI device | Music |
+| Effects | Effects |
+| Voice streams and the block input | Voices |
+| Movie sound | Movies |
+
+Voice streams and movie sound use the same driver stream voices, so the stream's group is set when a stream opens. The movie player sets it (`x1_sound_hw_stream_group`) around its own stream, and a stream opened outside a movie is a voice. The content of the cutscene stereo streams is not separated: whether they carry background music is not known, so they follow their stream's group.
+
 ## Threads and timing
 
 The voice bank has one recursive mutex. The tick, the address handler and the block handler run on the thread that renders the bank, with the mutex held. A caller on another thread brackets a group of driver calls with `x1_sound_hw_lock` and `x1_sound_hw_unlock`. Nothing in the hardware layer waits for anything else, so the mixing thread can never be blocked by the game for longer than one driver call.

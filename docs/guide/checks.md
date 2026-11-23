@@ -29,7 +29,7 @@ The test names say what they cover. There are no CTest labels beside `gpu`, so a
 | --- | --- | --- |
 | `test_z*` (for example `test_zfs`, `test_zi`, `test_zdbg_world`, `test_zreport`) | One base module each: memory, threads, files, settings, input, audio, rendering, debug tools, the run report | no, except the movie tests |
 | `test_zr_*` (most as `test_zr_*_<path>`) | The device layer, the render services, the scene renderer, the extra outputs, the world effects, the render views, internal resolution and the render thread. Those with a path in their name run once per graphics path | no |
-| `test_settings_view`, `test_display_options`, `test_input_options` | The program's own code in `app/`, built from its sources | no |
+| `test_settings_view`, `test_display_options`, `test_input_options`, `test_audio_options`, `test_speed_control`, `test_autosave` | The program's own code in `app/`, built from its sources. `test_input_options` and `test_speed_control` also build `program_controls.cpp` | no |
 | `app_smoke_pack`, `app_smoke` | A whole session of the program on a small pack the test writes | no |
 | `language_es_complete` | The Spanish interface file against every interface string of the program | no |
 | `test_imgcmp`, `test_audcmp`, `suite_runner` | The picture and audio metrics and the capture suite's runner | no |
@@ -38,6 +38,8 @@ The test names say what they cover. There are no CTest labels beside `gpu`, so a
 | `test_x1_*` on the game code | Episode I's subsystems: files, scripts, field, drawing, effects, sound, movies, menus, saves, battle, minigames, debug tools | mostly yes |
 | `x1_pick`, `x1_world_battle_layers`, `test_zscript_disasm`, `x1_translation_sample_build` | Runs of the program or a tool on the user's data, checked by their output | yes |
 | `check_includes`, `check_defect_register`, `legal_scan_*`, `text_pass_report`, `package_archive` | The repository rules, below | no |
+
+Some of the base tests cover the features of the player's options. `test_zi` and `test_zi_bindings` cover the input module, including the modes, combinations, capture, stick tuning and pad families of a binding. `test_za_groups` checks the volume groups of the mix, `test_za_dev_output` the choice of the output device (against the devices of the machine, on the null driver where there are none) and `test_zsv` the slot store with its sections and the picture of a save. `test_input_options` covers the control profiles, the move of the older settings keys, the program controls and the conflict questions. `test_speed_control` drives the speed layers through the program controls, and `test_autosave` the timer of the automatic save: pause, deferral, the one second of settling, off, asked and retry.
 
 Tests that need a graphics device carry the label `gpu`, so `ctest -LE gpu` leaves them out. That is what the sanitizer and GCC jobs of the continuous integration do.
 

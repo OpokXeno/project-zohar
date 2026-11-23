@@ -77,6 +77,8 @@ On the console the display and the sound chip were driven by the same machine an
 
 While a program stream with sound plays, `x1_movie_clock_follow_sound` switches the base's frame clock to the audio mode (`ZRT_CLOCK_AUDIO`) with a time source that counts the voice bank's mixed frames (`za_bank_frames_rendered`). A logic frame then lasts until the bank has mixed that many output samples, so picture and sound cannot drift. Between two blocks of the sound device the time is carried on with the host's timer, which keeps the frames evenly spaced and keeps them coming when nothing pulls the bank. The value never runs backward. The clock is given back when the movie closes.
 
+The audio mode is also why the player's speed-up (fast forward and battle speed, see [threads, clock and float mode](../base/runtime.md#game-speed)) does not change a cutscene with sound: the clock follows the sound's own pace, and the fast-forward mark is hidden meanwhile. The small silent movies that play on monitors inside scenes have no sound to follow and speed up with the scene.
+
 In the deterministic clock mode of a step run (`ZRT_CLOCK_STEP`) nothing changes, because the program then mixes the bank by the logic frame, which gives the same ratio. See [threads, clock and float mode](../base/runtime.md) and [sound](sound.md).
 
 ### Replacement movies

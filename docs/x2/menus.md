@@ -14,6 +14,8 @@ The field loop checks the pad once per frame when nothing holds the player: no c
 - **The file menu.** Another button opens `x2_MenuFileMain`, which runs the save and load screens, when the nearest map object is of type 7 or 8.
 - **A key check.** The same button with a nearest object of type 9 runs `x2_menuSceneRunKeyCheck`. It sets a pending key check when the progress record holds no map and then runs the main menu scene.
 
+With the setting `saves.save_anywhere` the main menu's lower row gets one more card, Save (`MENU_KIND_SAVE` in `menu_scene.c`), drawn with the save screen's own word and a help line from the game's text table. Choosing it leaves the menu. Once the fade back to the field has ended, the field loop opens the save screen through `x2_GameSaveScreenOpen(1)`. The save and load screens show the automatic save first ([saves](saves.md#the-autosave-row)).
+
 A script can also open menus and choices through the `menu` and `talk` calls ([the script machine](script-machine.md#engine-calls)).
 
 ## The main menu scene

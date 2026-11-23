@@ -74,7 +74,7 @@ The party, item, play time, save and battle actions are declared by `port/x2_deb
 | `x2.equip_accessory` | id 11 to 15, slot 1 to 3, item 0 to 254 | Equips an accessory of the item box (category 2) on an E.S. unit of the party: it leaves the box, a replaced one goes back, and `calcAccEquipOrg` makes the unit use it. Item 0 takes the slot's accessory off |
 | `x2.item` | category 1 to 4, id, count | Sets the quantity of an item through the data box's own calls |
 | `x2.play_time` | h, m, s | Sets the play time the menus show |
-| `x2.save`, `x2.load` | none | Opens the game's save screen or its load screen |
+| `x2.save`, `x2.load` | none | Opens the game's save screen or its load screen. The save screen opens as the menu's Save card opens it: the save loads where the party stood |
 | `x2.battle` | set, party, level, learn | Starts a battle with an enemy group. The party ids, the party's level and learning everything are options of the start |
 | `x2.battle_switches` | pilot, invincible, ichigeki, stock | The switches of the battle tools. Runs between two frames. The key `defeat` of the start arguments is not among them |
 | `x2.movie` | name | Plays a movie of the movie folder by its name (for example `s010100`) with its captions, through `GameMpeg2Play`, the call of the scripts' `mpeg2`. The movie plays to its end or until it is skipped |

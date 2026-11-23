@@ -31,6 +31,9 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `where_text` | Writes where the play is, in one sentence, for a problem report or a tester's note. May be null |
 | `state_text` | Writes the game's state in one sentence or as a short label. May be null |
 | `fields_per_frame` | Display fields per logic frame of the game, 2 for a game that advances once every second field. 0 is taken as 2 |
+| `in_battle` | True while a battle runs, from its start to its end, the fight and its result screens: the program's battle speed applies while it is. Main thread, at the program's turn between two rounds of the game's threads, which wait meanwhile. Null for a game without battles |
+| `autosave_wait_reason` | Null when a save made now is one the game's own save screen could make and load back cleanly, otherwise the interface-string key of the reason. Main thread, at the main turn. Null for a game without the automatic save |
+| `autosave_write` | Writes the save data the game's save screen would write into the autosave slot of its store and leaves the game's state as it was. Returns `Z_OK` or the error. Null for a game without the automatic save |
 | `converter` | The game's converter: how its discs become its packs (see [The converter](#the-converter)) |
 
 | Field of `ZGameDiscSpec` | Meaning |
@@ -87,6 +90,8 @@ The program's steps (`convert_game_disc`) are: refuse a disc that is not known (
 | `frame_limit` | For automated runs: stop after this many frames (`--frames`), or 0 for no limit |
 | `argc`, `argv` | The game's own arguments: `argv[0]` is the game's id, then one `KEY=VALUE` per `--game-arg`, in the order given |
 | `report_path` | For automated runs: the file of the run report (`--report`), or null |
+| `autosave_on` | Whether the automatic save is on now, called with `service_user` from the game's threads, so that a game's save screens show the autosave entry. Null when the program has none |
+| `save_anywhere_on` | Whether the player may save away from the game's save points (`saves.save_anywhere`), called with `service_user` from the game's threads: the game's menu then offers its save screen wherever the menu opens. Null when the program has no such setting |
 
 ### Exit reasons
 
@@ -97,6 +102,10 @@ The program's steps (`convert_game_disc`) are: refuse a disc that is not known (
 | `Z_EXIT_ERROR` | 2 | The session failed |
 
 The exit reason of `run` becomes the exit status of the session's process, which the launcher logs. A limited run (`--frames`) ends with `Z_EXIT_ERROR` instead when graphics errors were counted or fewer frames than asked for were drawn, so that an automated check fails on either.
+
+## The automatic save
+
+The program counts play time as the game's logic frames, so pause, the background and the game's speed are taken into account. When the interval of `saves.autosave_minutes` has passed (or the debug action `saves.autosave` asks), it asks `autosave_wait_reason` at every main turn. Once the game has allowed a save for one second of play without a break, it calls `autosave_write` (`app/autosave.cpp`). A failed save is tried again after a minute of play. Deterministic runs save only with the test setting `saves.autosave_test_seconds` or the action. When the save is written the program shows a short notice through the session's notice, unless `saves.autosave_notice` is off. Episode I allows a save in the field with the player in control under the conditions in which the field accepts START and TRIANGLE. Episode II allows one in the field under the conditions in which the field loop opens its menu. The slot is `ZSV_SLOT_AUTOSAVE` ([saves](saves.md#slots-and-stores)).
 
 ## A session from the program's side
 

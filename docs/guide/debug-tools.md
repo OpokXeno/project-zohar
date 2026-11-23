@@ -124,7 +124,7 @@ zohar --game x1 --overlay --debug-action "@ready base.layout name=tester" --debu
 | `settings.set option=KEY value=TEXT` | Gives a setting a value, written as the settings file writes it, for example `option=video.aspect value=16:9` | no |
 | `base.problem_report note=TEXT` | Saves a problem report folder | no |
 | `base.detector name=ID on=0\|1` | Switches a detector off or on for the session | no |
-| `speed.pause`, `speed.resume`, `speed.step`, `speed.set`, `speed.normal` | The game speed, see below | yes |
+| `speed.pause`, `speed.resume`, `speed.step`, `speed.set`, `speed.normal`, `speed.fast_forward` | The game speed, see below | yes |
 | `freecam.on`, `freecam.off`, `freecam.home`, `freecam.player`, `freecam.set`, `freecam.speed`, `freecam.pad`, `freecam.game_keys`, `freecam.no_culling`, `freecam.no_filters`, `freecam.no_fog` | The free camera, see below | no |
 | `pick.at`, `pick.clear`, `pick.arm` | The pick tool, see below | no |
 | `world.layer`, `world.labels`, `world.depth` | The world drawing, see below | no |
@@ -163,7 +163,7 @@ With the tester tools on, four function keys work without the panel.
 | F7 | One step slower |
 | F8 | One step faster |
 
-The same requests are actions: `speed.pause` (with `seconds=N` it goes on by itself after N seconds), `speed.resume`, `speed.step frames=N`, `speed.set speed=quarter|half|normal|double|quadruple` and `speed.normal`. A short line at the top right of the window says the speed while it is not normal, also with the panels hidden. A deterministic run (`--step`, see [Automated runs](automated-runs.md)) has no speed: every frame runs as soon as the one before it ends, and the panel and its actions say so.
+The same requests are actions: `speed.pause` (with `seconds=N` it goes on by itself after N seconds), `speed.resume`, `speed.step frames=N`, `speed.set speed=quarter|half|normal|double|quadruple` and `speed.normal`. `speed.fast_forward state=on|off|toggle` acts as the player's fast-forward control ([Fast forward and battle speed](running.md#fast-forward-and-battle-speed)), and `speed.set` to normal or `speed.normal` clears the panel's own speed, so that the player's layers act again. The Speed panel shows the speed whoever set it, with a line that says which: the panel, the player's fast forward or the battle speed. A short line at the top right of the window says the speed while it is not normal, also with the panels hidden. A deterministic run (`--step`, see [Automated runs](automated-runs.md)) has no speed, and the player's fast forward is off in it: every frame runs as soon as the one before it ends, and the panel and its actions say so.
 
 ## The free camera
 

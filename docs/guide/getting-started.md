@@ -125,21 +125,22 @@ The game sees the console's pad. A gamepad drives it by the position of its butt
 | Left stick | W, A, S, D |
 | Right stick | I, J, K, L |
 
-Every binding can be changed in the launcher's input screen or in the game's settings page, and each gamepad model can have a profile of its own. [Running the program](running.md#input-and-remapping) explains the profiles.
+Every binding can be changed in the launcher's input screen or in the game's settings page. A layout is a named control profile, which can be chosen for all games or for one game, and each gamepad model can have settings of its own inside it. [Running the program](running.md#input-and-remapping) explains the profiles.
 
-A few function keys belong to the program, not to the game:
+A few keys belong to the program, not to the game. They can be changed in the Program controls tab of the input screen:
 
 | Key | What it does |
 | --- | --- |
 | F2, or a gamepad's guide button | Opens and closes the settings page over the game |
 | F11 | Switches the window between windowed, borderless and exclusive full screen |
 | F1 | Shows and hides the debug panels |
+| Tab, or a gamepad's share button or touchpad click | Fast forward, while held ([Running the program](running.md#fast-forward-and-battle-speed)) |
 
 The settings page and the launcher show the same settings. Every setting starts at the original's behaviour, and the settings file describes each one.
 
 ## Saves
 
-The game saves into slots of the program, numbered 0 to 98 as the folders of the console's memory card were. They live in `data/x1/saves/` and need no memory card.
+The game saves into slots of the program, numbered 0 to 98 as the folders of the console's memory card were. They live in `data/x1/saves/` and need no memory card. Beside them the program keeps an automatic save, which every game's save and load screens list first ([Running the program](running.md#saves)).
 
 Saves made on the console can come along. The launcher's Saves section, shown once the game data is ready, imports every save of Episode I from a memory card image, a folder that holds save folders, a `.psu` file or a `.max` file into the slots of the same numbers. It checks each save as the game's own save screen does before it lets a save load, and keeps occupied slots unless you tick the box that replaces them. The same section exports a slot as a `.psu` file or into a card image. `zconv saves import <source> --game x1 --data-dir <user folder>` and `zconv saves export` do the same from a terminal. [Saves](../x1/saves.md) describes the slots and the formats.
 

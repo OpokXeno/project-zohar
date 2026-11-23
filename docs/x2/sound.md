@@ -58,6 +58,19 @@ A stream player (two of them, one for each PCM input of the bank) reads its file
 
 A movie's sound is a fed stream: the movie player appends the bytes as it reads them, and the player plays from a small preroll on ([movies](movies.md)).
 
+## Mix groups
+
+The player's volume levels for music, effects, voices and movies ([audio](../base/audio.md#mix-groups)) need each sound tagged with the group it belongs to.
+
+| Source | Group |
+| --- | --- |
+| Unit 0 (the sequences) and ADX slot 0 | Music |
+| Units 1 to 4 (the sound banks) | Effects |
+| ADX slot 1 | Voices |
+| The movie stream | Movies |
+
+`x2_snd_stream_set_group` tags a stream player. Two cases cannot be separated: the battle cries that the game plays from sound banks (unit 4) count as effects, and a script's `adx` stream on slot 0 follows the music even when it is a spoken line, because neither the slot nor the file name says what it carries.
+
 ## Threads and timing
 
 All state of the sound system is guarded by the bank's recursive mutex, and every function takes it for its own duration, so any function may be called from any thread. Functions that read a file do so before they take the mutex. The driver runs on the bank's tick, every 48 output frames (1 ms of output), inside the bank's render. Sequences advance in output frames, so a render of the same frames after the same calls gives the same sound. Without an output device the game runs silent and whoever owns the frame loop renders the bank to keep the driver's time moving.

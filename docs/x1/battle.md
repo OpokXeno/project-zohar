@@ -153,6 +153,10 @@ The debug panels (opened with F1, the code calls them the overlay, `zdbg_overlay
 
 A few oddities of the battle are kept because they are what the game does, and are reported where they happen: a one-frame camera spline divides by a step of 0, a motion frame past the last step curve, reads in front of the battle data tables, a weapon without a technique that has no motion name in the menu, an item drop list without a bound, a battle message still open when the settlement screen starts. The defect register lists each one with what a player can observe (see [options and defects](options-and-defects.md)).
 
+### Battle speed
+
+The program's battle speed (`speed.battle`, see [Running the program](../guide/running.md#fast-forward-and-battle-speed)) applies by itself from the start of a battle to its end, the result screens included. The module tells the program through the descriptor's `in_battle` hook (`x1_debug_in_battle`), which is true while the game loop's mode is the battle mode (`GAME_MODE_BATTLE`). The player's fast forward works in a battle too, and the faster of the two counts.
+
 ## Where the code is
 
 | Folder or file | What it holds |

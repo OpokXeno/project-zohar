@@ -81,6 +81,10 @@ Effect objects (`m_ef*.c`) draw the battle's visual effects: sprays, spirals, wa
 - **The developers' battle menu.** The test program of overlay 1 (`YamamotoTest`) runs a battle config menu with the think, the monster set, the party rows, the invincible and one-hit rows, learn all, the cut scene flag, fusion and member ([debug tools](debug-tools.md#the-developers-test-programs)).
 - **A detector for a battle that stops.** An enemy's turn began and a minute of game time passed without a turn beginning or ending: the detector `x2.battle.stall` reports it ([debug tools](debug-tools.md#detectors)).
 
+### Battle speed
+
+The program's battle speed (`speed.battle`, see [Running the program](../guide/running.md#fast-forward-and-battle-speed)) applies by itself from the start of a battle to its end, the result screens included. The module tells the program through the descriptor's `in_battle` hook (`x2_debug_in_battle`), which is true while the battle scene runs. The player's fast forward works in a battle too, and the faster of the two counts.
+
 ## Where the code is
 
 | Path | What it holds |

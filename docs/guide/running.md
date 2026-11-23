@@ -144,7 +144,7 @@ The program writes the file as soon as a setting changes, from the launcher, the
 
 ### The settings page
 
-In a game, F2 or a gamepad's guide button opens the settings page over the picture. It is the same view as the launcher's Settings page. Each group is a tab: `video`, `ui`, `input`, `files`, one group per game, and then the rest. A tab lists one setting per row, the label at the left and the control at the right, and the display tab orders its rows under the headings Window, Picture, Graphics and Advanced. The view leaves out the settings the program keeps by itself (the window's size and place and the display it was on) and the way the picture fills the window (`video.scale`, `video.integer_aspect`): the settings file and `--set` change those. A label in blue marks a value that is not the default, and a greyed row is a setting that does nothing under the present choice of another, such as the shadow detail while the shadows are the original's. A strip under the rows holds the description of the setting pointed at, with its key in the settings file and a note when the change waits for the next start or the next scene. A search field lists the settings of every group that match by key, label or description, and each tab has a button that puts its settings back to their defaults. The game keeps running behind the page and sees its pads at rest while the page is open.
+In a game, F2 or a gamepad's guide button opens the settings page over the picture. It is the same view as the launcher's Settings page. Each group is a tab: `video` (shown as Display), `audio` (Sound), `ui` (Interface), `input`, `speed`, `saves`, `files`, one group per game, and then the rest. A tab lists one setting per row, the label at the left and the control at the right, and the display tab orders its rows under the headings Window, Picture, Graphics and Advanced. The view leaves out the settings the program keeps by itself (the window's size and place and the display it was on) and the way the picture fills the window (`video.scale`, `video.integer_aspect`): the settings file and `--set` change those. A label in blue marks a value that is not the default, and a greyed row is a setting that does nothing under the present choice of another, such as the shadow detail while the shadows are the original's. A strip under the rows holds the description of the setting pointed at, with its key in the settings file and a note when the change waits for the next start or the next scene. A search field lists the settings of every group that match by key, label or description, and each tab has a button that puts its settings back to their defaults. The game keeps running behind the page and sees its pads at rest while the page is open.
 
 ### The settings
 
@@ -189,9 +189,23 @@ The input settings are described in [Input and remapping](#input-and-remapping).
 | `video.mipmaps` | `original` | `original` or `scenery` |
 | `video.anisotropy` | `off` | `off`, `2x`, `4x`, `8x` or `16x` |
 | `video.pause_unfocused` | `true` | Pause the game while its window does not have the focus |
+| `audio.volume.master` | 100 | The volume of everything you hear, 0 to 100 percent |
+| `audio.volume.music`, `audio.volume.effects`, `audio.volume.voices`, `audio.volume.movies` | 100 | The volume of each mix group, 0 to 100 percent. They multiply with the master volume and with the game's own volume options |
+| `audio.device` | empty | The output device by the name the system gives it. Empty is the system's default device |
+| `audio.latency` | `normal` | The output buffer: `normal`, `low` (512 frames) or `high` (4096 frames) |
+| `audio.mute_unfocused` | `false` | Silence the sound while the window does not have the focus and the game keeps running. It acts only while `video.pause_unfocused` is off |
 | `ui.language` | `auto` | The interface language by the code of its file, `en` for English, `auto` for the system's language |
 | `ui.font` | empty | A TrueType or OpenType font file for the launcher and the panels. Empty for the built-in font. Not shown in the settings view |
 | `ui.font_size` | 0 | Pixels added to the size of the interface's letters, 0 to 12. 0 for the built-in size of 13 |
+| `speed.fast_forward.factor` | `2` | How much faster the game runs while the fast forward is on: `1.5`, `2`, `3` or `4` |
+| `speed.fast_forward.mode` | `hold` | `hold` (faster for as long as the control is held) or `toggle` (one press on, the next off) |
+| `speed.fast_forward.indicator` | `true` | Show a small mark at the top right of the picture while a speed-up is on |
+| `speed.battle` | `off` | A speed that applies by itself while a battle runs: `off`, `1.5`, `2`, `3` or `4` |
+| `saves.autosave` | `true` | Saves the game by itself after every few minutes of play into the autosave slot, at the first moment the game could save |
+| `saves.autosave_minutes` | `10` | The minutes of play between two automatic saves: `5`, `10`, `15` or `30` |
+| `saves.autosave_notice` | `true` | A short note after each automatic save |
+| `saves.autosave_test_seconds` | 0 | An interval in seconds for tests, also in deterministic runs. 0 for none. Not shown in the settings view |
+| `saves.save_anywhere` | `false` | The game's own menu offers its save screen wherever the menu can be opened. A save made this way loads where the party stood |
 | `files.overrides` | empty | Folders and packs mounted over the game's data, separated by `;`. Read at start |
 | `debug.tester_tools` | `false` | Shows the debug panels and actions that change the game, and the problem mark in the corner of the window |
 | `game.x1.limit.battle_file_areas` | `false` | Raises a limit of Episode I's battle file areas. Read at start |
@@ -203,7 +217,7 @@ The settings of Episode I are explained in [Options and the defect register](../
 
 ## Files the program keeps
 
-The program keeps its files in the user folder, whose place [From a disc to a running game](getting-started.md#the-user-folder) gives for each system, with `portable.txt` and `--data-dir` to move it. Besides the game data and the saves, these files appear there:
+The program keeps its files in the user folder, whose place [From a disc to a running game](getting-started.md#the-user-folder) gives for each system, with `portable.txt` and `--data-dir` to move it. Besides the game data and the numbered slot files of the saves, these files appear there:
 
 | Path | Contents |
 | --- | --- |
@@ -212,6 +226,7 @@ The program keeps its files in the user folder, whose place [From a disc to a ru
 | `config/lang/` | Interface language files of the player's own |
 | `data/logs/` | The log of the last runs of the game (`zohar.log`) and of the launcher (`launcher.log`) |
 | `data/problem_reports/` | One folder per problem report |
+| `data/<game>/saves/autosave.zsav` | The automatic save of a game, with its backup `autosave.zsav.bak`, beside the slot files. The launcher's saves screen lists it first |
 
 Beside the program the folder `lang/` holds the interface languages that come with it, and each game's project data pack holds its text tables.
 
@@ -280,40 +295,89 @@ The game runs at its own rate whatever the display does. `video.field_rate` sets
 
 With `video.pause_unfocused` on, which is the default, the game stops when its window loses the focus: no logic frame, no new picture and no sound. The program still takes events a few times a second, so the focus coming back, a request to quit or a change of the window reach it. When the window has the focus again the game goes on, and its frame clock forgets the pause, as it does after a long load. The log notes both moments. A hidden run and a deterministic run never pause this way, since their windows have no focus to lose.
 
+## Sound
+
+The Sound group of the launcher's settings and of the settings page (`--launcher-open audio` opens it) has two sections. Volume has five sliders, 0 to 100 percent, all at 100 by default: Master, Music, Sound effects, Voices and Movies. Each game tags its sounds with these groups, so a slider changes only its own kind of sound, and Master changes everything. A change is heard at once, without a click, and the levels multiply with the game's own volume options. At 100 the sound is exactly what the game makes. Output has the output device, the output buffer and mute in the background.
+
+`audio.device` names the device the sound plays on, as the system names it. Empty is the system's default device, and the game follows it when the system changes it. A change applies while the game plays. When the chosen device is unplugged the sound moves to the default device with a notice at the top of the window, and a second notice says when it is back and the sound returns to it. A device with more than two channels plays the stereo mix on its front left and right channels. `audio.latency` sets the buffer the sound is handed to the system in: `normal` leaves it to the sound library, `low` is 512 frames (about 11 ms), which can make the sound break up on a slow computer, and `high` is 4096 frames (about 85 ms). `audio.mute_unfocused` silences the sound while the window is in the background and the game keeps running, which only happens while `video.pause_unfocused` is off; while the game is paused in the background nothing plays either way.
+
+The mix groups are described in [Audio](../base/audio.md#mix-groups), and which sound of each game belongs to which group in the sound pages of [Episode I](../x1/sound.md#mix-groups) and [Episode II](../x2/sound.md#mix-groups). A few sounds cannot be told apart and follow another group. `--set audio.volume.music=0` sets a level for one run. The sound files of automated runs (`--audio-out`) never depend on the device or the buffer, and the levels given with `--set` do apply to them ([Automated runs](automated-runs.md)).
+
 ## Input and remapping
 
-The game sees the console's pads, two of them. The program maps the computer's devices onto those pads through profiles, sets of bindings from keys, mouse buttons, gamepad buttons and axes to the pad's controls. The base's input module does the mapping ([Input](../base/input.md)). The settings decide which device drives which pad and what each profile binds.
+The game sees the console's pads, two of them. The program maps the computer's devices onto those pads through control profiles, named sets of bindings from keys, mouse buttons, gamepad buttons and axes to the pad's controls. The base's input module does the mapping ([Input](../base/input.md)). The settings decide which device drives which pad, which profile each game uses and what each profile binds.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `input.keyboard.pad` | `pad1` | The pad that the keyboard and mouse drive: `pad1`, `pad2` or `none` |
 | `input.pad1.gamepad` | `auto` | The gamepad that drives pad 1: `auto` for the first connected one that pad 2 does not have, `none`, or a model id such as `pad-045e-028e` for the first gamepad of that model |
 | `input.pad2.gamepad` | `auto` | The gamepad that drives pad 2, by default the second one connected |
+| `input.active_profile` | `default` | The control profile for all games |
+| `input.game.GAME.profile` | empty | One game's control profile, for example `input.game.x2.profile`. Empty means the one for all games |
+| `input.program.NAME` | per control | The sources of a program control, see below |
 
 A gamepad keeps its pad while it stays connected, and a pad that loses its gamepad takes the next one.
 
 ### Profiles
 
-There are three kinds of profile. The keyboard profile binds keys, mouse buttons and the mouse wheel. The gamepad profile binds buttons and axes for every gamepad whose model has no profile of its own. A model profile, `input.profile.<model>.*`, holds the bindings and tuning of one gamepad model and starts empty, meaning "as the gamepad profile". Model profiles that the settings file names are registered when it is loaded.
+A control profile is one complete layout. It has the keyboard profile, which binds keys, mouse buttons and the mouse wheel, the gamepad profile, which binds buttons and axes for every gamepad whose model has no profile of its own, and a model profile for each gamepad model the player tuned, which starts empty, meaning "as the gamepad profile". The profile the program makes itself is `default`. A profile the player makes has an id and a name. The keys are under `input.profiles.ID.`, and the settings file holds named profiles as the player makes them. A profile of the player's writes only the options that differ from their defaults.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `input.profile.keyboard.bindings` | The keyboard layout | The keys and mouse buttons of each control |
-| `input.profile.gamepad.bindings` | The layout by position | The buttons and axes of each control |
-| `input.profile.gamepad.dead_zone` | 0 | Percent of a stick's travel read as rest, for a worn stick |
-| `input.profile.gamepad.threshold` | 50 | Percent of an axis's travel that presses a button bound to it, such as a trigger on L2 |
-| `input.profile.gamepad.sensitivity` | 100 | Percent factor on a stick's travel past the dead zone |
-| `input.profile.<model>.name` | empty | The name the gamepad gave, for reading the file |
-| `input.profile.<model>.bindings` | empty | That model's bindings. Empty for those of the gamepad profile, `none` for no binding |
-| `input.profile.<model>.dead_zone`, `threshold`, `sensitivity` | -1 | That model's tuning. -1 for the gamepad profile's value |
+| `input.profiles.ID.name` | empty | The name the player gave the profile |
+| `input.profiles.ID.turbo_frames` | 2 | Logic frames that a turbo binding presses its control, and then releases it, 1 to 60 |
+| `input.profiles.ID.keyboard.bindings` | The keyboard layout | The keys and mouse buttons of each control |
+| `input.profiles.ID.gamepad.bindings` | The layout by position | The buttons and axes of each control |
+| `input.profiles.ID.gamepad.dead_zone` | 0 | Percent of a stick's travel read as rest, for a worn stick |
+| `input.profiles.ID.gamepad.threshold` | 50 | Percent of an axis's travel that presses a button bound to it, such as a trigger on L2 |
+| `input.profiles.ID.gamepad.sensitivity` | 100 | Percent factor on a stick's travel past the dead zone |
+| `input.profiles.ID.gamepad.invert_left_x`, `invert_left_y`, `invert_right_x`, `invert_right_y` | 0 | 1 swaps the two directions of that stick axis, as the game reads it |
+| `input.profiles.ID.gamepad.swap_sticks` | 0 | 1: the sources bound to the left stick drive the right stick and the other way round |
+| `input.profiles.ID.gamepad.round_left`, `round_right` | 0 | 1: the dead zone of that stick is a circle, so a diagonal needs no harder push |
+| `input.profiles.ID.model.MODEL.name` | empty | The name the gamepad gave, for reading the file |
+| `input.profiles.ID.model.MODEL.bindings` | empty | That model's bindings. Empty for those of the gamepad profile, `none` for no binding |
+| `input.profiles.ID.model.MODEL.dead_zone`, `threshold`, `sensitivity` and the stick keys above | -1 | That model's tuning. -1 for the gamepad profile's value |
 
-A bindings value is a list of `ACTION=SOURCE SOURCE` entries joined by `; `. A keyboard source is `key:NAME` (such as `key:Z`, `key:Space`, `key:Up`), `mouse:left` and the other mouse buttons, or a wheel direction such as `mouse:wheelup`. A gamepad source is `pad:BUTTON` (`south`, `east`, `west`, `north`, `start`, the shoulders, the d-pad and so on) or `axis:AXIS+` and `axis:AXIS-`, optionally with `/threshold=N` or `/dead_zone=N`. Several sources may drive one control and one source may drive several. The default layouts are in [From a disc to a running game](getting-started.md#controls).
+Model profiles that the settings file names are registered when it is loaded. The keys of an older version, `input.profile.*`, are moved into the default profile once, when the program starts.
+
+A bindings value is a list of `ACTION=SOURCE SOURCE` entries joined by `; `. A keyboard source is `key:NAME` (such as `key:Z`, `key:Space`, `key:Up`), `mouse:left` and the other mouse buttons, or a wheel direction such as `mouse:wheelup`. A gamepad source is `pad:BUTTON` (`south`, `east`, `west`, `north`, `start`, the shoulders, the d-pad and so on) or `axis:AXIS+` and `axis:AXIS-`, optionally with `/threshold=N` or `/dead_zone=N`. `A&B` is a combination of two sources held together, the held one first (`key:LeftShift&key:Z`), and `/toggle` or `/turbo` after a source gives its mode. Several sources may drive one control and one source may drive several. The default layouts are in [From a disc to a running game](getting-started.md#controls).
 
 ### The remapping screen
 
-The input group of the launcher and of the settings page shows the pads and their gamepads, a tab per profile, and the bindings of each control with their conflicts. A new binding is made by capture: choose the control, then press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else.
+The Input group of the launcher and of the settings page (F2 in a game) has a Control profiles section, the pads and their gamepads, a tab per device profile and the bindings of each control with their conflicts.
+
+- **Managing profiles.** New, Copy, Rename and Delete work on the player's profiles, and Restore Default puts the default profile back as the program made it. The default profile cannot be deleted or renamed. A combo chooses the profile for all games, and one row per game chooses that game's profile, which is "as for all games" until it is set; the running game's row is marked. A separate combo, Profile being edited, chooses what the bindings below belong to and does not switch any game. Choosing a profile for a game applies at once, in play too.
+- **The next profile key.** The program control Next control profile is unbound by default. When it is bound, it switches the running game to the next profile and shows "Control profile: NAME" over the picture.
+- **Binding.** Every control has Set, Add, Combo and More (Clear and Reset). A new binding is made by capture: choose the control, then press the key, button or stick within five seconds. Escape cancels a capture. While a capture waits, it takes the presses before anything else. Combo takes a combination: hold a key or button and press a second one. A first press let go alone is a single source. Combinations work for a modifier and a key, for two pad buttons, and for a button and a trigger. Reset puts one control back to the program's own layout. Clicking a source opens a popup where its mode is set (Held, Toggle or Turbo) or the source is removed. Held presses the control while the source is held, Toggle switches it on and off with each press, and Turbo repeats it while the source is held at the profile's turbo speed.
+- **Conflicts.** When a captured source already drives another control of the game or of the program, the screen asks what it should do for the new one: Swap, Keep both or Cancel.
+- **Sticks.** The gamepad tabs have a Sticks section: swap the two sticks, invert each stick axis, the round dead zone of each stick and the profile's turbo speed. One-handed or left-handed layouts are made from a rebind, Swap and Toggle.
+- **Gamepads.** The button names follow the pad's make: "A button" and "LB" for an Xbox layout, "Cross button" and "L1" for a cross and circle layout, "B button" and "ZL" for a Nintendo layout. A notice such as "Gamepad connected: NAME (pad 2)" appears when a gamepad connects or leaves, and the pad list shows each one's make.
 
 The names of the controls come from the game module, which gives each a name for the file and a label for the screen. Episode I names the console pad's controls: `cross`, `circle`, `square`, `triangle`, the directions, `l1` to `r3`, `start`, `select` and the stick directions such as `left_stick_up`. A keyboard binding then reads, for example, `cross=key:Z key:Space`.
+
+### Program controls
+
+The Program controls tab lists the keys and buttons that belong to the program and not to a game. They are shared by every profile, and each one is rebound like a pad control, with Set, Add, Combo and the conflict question, and has no modes. The tab has a button that restores every program control. [Keys of the program](#keys-of-the-program) lists them with their defaults. A press that a program control uses is not passed on to the game.
+
+## Fast forward and battle speed
+
+Fast forward speeds the game up while a key or button is held, so that long stretches such as text, walking and menus pass quickly. It is a program control, `fast_forward`, and by default it is Tab, the share button of a gamepad and the touchpad click of a gamepad, buttons that no game uses. It is bound in the Program controls tab like the other program controls. The Speed group of the settings has the factor (×1.5, ×2, ×3 or ×4, default ×2), the mode (`hold`, the default, or `toggle`), the mark and the battle speed.
+
+`speed.battle` is a speed that applies by itself from the start of a battle to its end, the result screens included, so that battles go faster without holding anything. It is `off` by default. The fast forward still works in a battle, and the faster of the two counts. A small mark at the top right of the picture, "Fast forward ×2" or "Battle speed ×2", says that a speed-up is on, and `speed.fast_forward.indicator` turns it off.
+
+Menus and text boxes speed up like the rest of the game. The music keeps its tempo and pitch. A movie with sound keeps its own pace, which follows its sound, and the mark is hidden meanwhile; the small silent movies on monitors inside scenes speed up with the scene. Voice streams in cutscenes keep their own pace while the scene speeds up, so a held fast forward in a voiced scene can leave the voice behind the picture. At a high picture rate the display still gets its pictures: at 240 pictures a second, double speed shows 240. In a deterministic run (`--step`) and in a recording the player's fast forward and battle speed are off. [Game speed](../base/runtime.md#game-speed) describes how the layers combine, and [Debug tools](debug-tools.md#game-speed) the Speed panel, which wins while it is set.
+
+## Saves
+
+The Saves group of the settings has the automatic save and save anywhere.
+
+The automatic save writes the game by itself, into a slot of its own, after the chosen minutes of play: `saves.autosave` (on by default), `saves.autosave_minutes` (5, 10, 15 or 30, default 10) and `saves.autosave_notice` (on by default, a short note "Game autosaved" when it is done). The interval and the notice are greyed while the autosave is off. Time while the game is paused or the window is in the background does not count. When the time has passed, the save is made at the first moment the game itself could save: a field with the party in the player's control, never in a battle, an event, a movie, a menu, a fade, a change of place or a disc read. The game must have been in that state for one second of play before the save is made. A save that fails is tried again after a minute of play. The write takes a few milliseconds on the game's thread, once per interval.
+
+The autosave is the first entry of the game's save and load screens, above slot 1, marked AUTOSAVE with its age. It loads like any other slot, with the party where it stood, and cannot be chosen when saving: the screen refuses it. The load screen opens with the cursor on the newest save, and the title's Continue is offered when only an autosave exists. With `saves.autosave` off nothing is written, and the entry stays visible while an autosave exists so that it can still be loaded. Your own slots are never touched by it. It is the file `autosave.zsav` with its backup in the game's save folder of the user folder, `data/x1/saves/` or `data/x2/saves/`, beside the slot files. The launcher's saves screen and `zconv saves slots` list it, an import never writes over it, and an export does not offer it.
+
+`saves.save_anywhere` is off by default, so that a game saves at its save points as in the original. When it is on, the game's own menu offers its save screen wherever the menu can be opened: Episode I's main menu gets a Save row (its tenth row, which the original leaves empty), and Episode II's main menu gets a Save card. A save made this way loads with the party where it stood, and a save made at a save point is the same as without the option.
+
+The interface language does not apply inside the games: their screens, the autosave entry included, are in English.
 
 ## Interface language
 
@@ -329,7 +393,7 @@ An override is a folder or a pack mounted above the game's data. A file in it wi
 
 ## Keys of the program
 
-These keys belong to the program in a session. The game never sees them.
+These keys belong to the program in a session. The game never sees them. They are the program controls of the input screen's Program controls tab, so each one can be rebound or have more sources added, except F10, which belongs to the free camera. The table gives the defaults.
 
 | Key | What it does |
 | --- | --- |
@@ -341,5 +405,7 @@ These keys belong to the program in a session. The game never sees them.
 | F9 | Turns the free camera on and off |
 | F10 | While the free camera is on, gives the keyboard back to the game and takes it again |
 | F11 | Cycles the window mode |
+| Tab, or a gamepad's share button or touchpad click | Fast forward, held or toggled as the Speed settings say ([Fast forward and battle speed](#fast-forward-and-battle-speed)) |
+| none | Next control profile. It has no key until the player binds one |
 
 The speed keys do nothing in a deterministic run. While the free camera flies, the keys, buttons and sticks it uses do not reach the game. [Debug tools](debug-tools.md) explains the speed controls and the free camera.

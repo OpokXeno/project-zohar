@@ -76,6 +76,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Code overlay**: A part of a game's program that the console loaded on demand into one shared address range (`ov01` and so on). Episode I has five, all linked into the program, with the rule kept that only one is current. Not to be confused with the **Debug panels**, which the code calls the overlay. See [Episode I](x1/README.md#what-the-game-is-made-of) and [Start-up, the frame and code overlays](x1/start-up-and-code-overlays.md#code-overlays-in-one-program).
 
+**Combination**: A binding of two sources held together, such as a modifier key and a key, two gamepad buttons, or a button and a trigger. It presses its control only while both are held. It is written `A&B` with the held source first. See [Input](base/input.md#sources-controls-bindings-and-profiles) and [Running the program](guide/running.md#the-remapping-screen).
 **Collision and layout file**: In Episode I, the `.id` file of a map: walk floors with wall and script attributes, camera zones, entrances and event triggers, read as it lies on the disc. See [Field and maps](x1/field.md#the-collision-and-layout-file).
 
 **Compile policy for game logic**: In Episode I, the compiler options that every library of the game logic is built with (`zohar_x1_flags`), each keeping one assumption of the console true or turning a pointer size mistake into an error. See [Episode I](x1/README.md#the-compile-policy-for-game-logic).
@@ -92,6 +93,7 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Control**: One thing on a logical pad that can be driven: one of the sixteen buttons or one direction of a stick. See [Input](base/input.md#sources-controls-bindings-and-profiles).
 
+**Control profile**: The player's whole layout of controls: a named set of keyboard bindings, gamepad bindings, per-model bindings and stick settings, chosen for all games or for one game. The program makes the profile `default`. The code calls it an input scheme. Not to be confused with an **Input profile**. See [Input](base/input.md#profiles-and-program-controls) and [Running the program](guide/running.md#profiles).
 **Converter**: The tool `zconv` (also run from the launcher) that reads the user's disc once, checks that the game module knows it and writes the main pack and the render pack. See [Project Zohar documentation](README.md#how-the-port-is-put-together) and [Disc conversion](x1/conversion.md).
 
 **Cooperative thread**: One of a game's threads, run by the base so that exactly one runs at a time and control passes only when it yields. The threads of Episode I's script machine are a separate thing, see **Script thread**. See [Threads, clock and float mode](base/runtime.md#cooperative-threads).
@@ -392,10 +394,11 @@ The glossary gathers the terms of the whole documentation in one place, each wit
 
 **Problems hub**: The one place where the program, the game and the detectors report problems, shown in the Problems panel, the mark over the picture and the notice. See [Problems, detectors, stand-ins and the run report](base/problems-and-reports.md#the-problems-hub).
 
-**Profile**: See **Input profile**.
+**Profile**: See **Input profile**, and for the player's whole layout **Control profile**.
 
 **Program**: The executable `zohar`, which holds the base, the application code and the game modules and runs one game at a time. See [Project Zohar documentation](README.md).
 
+**Program control**: A key or button that belongs to the program and not to a game, such as the debug panels, the settings page, the window mode, the free camera, the next control profile and the fast forward. Its sources are kept in `input.program.NAME`, shared by every control profile, and never reach the logical pad. See [Input](base/input.md#profiles-and-program-controls) and [Running the program](guide/running.md#program-controls).
 **Program stream**: In Episode I, a cutscene movie (`.pss`): MPEG-2 video with stereo sound, played full screen. See [Movies of Episode I](x1/movies.md) and **PSS**.
 
 **Project data pack**: The data pack `<id>.project.zpk` that the build writes beside the program from data the repository provides. For Episode I it is `x1.project.zpk` with the game's text tables. See [Data packs and tools](guide/data-packs-and-tools.md#the-project-data-pack) and [Text](x1/text.md#the-project-data-pack).

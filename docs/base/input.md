@@ -27,15 +27,23 @@ A **control** is one thing on the logical pad that can be driven: the sixteen bu
 
 A **source** is one physical input: a key by its scancode, a mouse button, one direction of the mouse wheel, a gamepad button, or one half of a gamepad axis (`ZI_SOURCE_PAD_AXIS_PLUS` and `ZI_SOURCE_PAD_AXIS_MINUS`). Splitting an axis into halves lets the left half of a stick drive "left" and the right half drive "right", and lets a trigger, which moves only one way, drive a button.
 
-A **binding** (`ZiBinding`) ties one source to one control. It may carry its own press threshold and dead zone in percent, which then override the profile's.
+A **binding** (`ZiBinding`) ties one source to one control. It may carry its own press threshold and dead zone in percent, which then override the profile's. It also has a mode and may carry a second source.
 
-A **profile** is the list of bindings of one kind of device, with its tuning (`ZiTuning`: dead zone, press threshold and stick sensitivity). There are three kinds of profile id:
+The mode (`mode`: `ZI_MODE_HELD`, `ZI_MODE_TOGGLE` or `ZI_MODE_TURBO`) says how a press of the source becomes the control's press. Held presses the control while the source is held. Toggle switches the control on or off with each press of the source. Turbo repeats the control, pressed and released, while the source is held, every `ZiTuning.turbo_frames` logic frames. The modes are worked out at the latch, so a recording holds their result.
+
+A binding may carry a second source (`source2`, `code2`): a modifier key, or a second button or trigger. It then presses only while both are held, a combination. A wheel turn cannot be the held half.
+
+The word profile also has a second sense in the program. A **control profile** is the player's whole layout: a named set of keyboard bindings, gamepad bindings, per-model bindings and stick settings, from which the program loads the module's profiles. The code calls it an `InputScheme`; the module's own profile, one device kind's bindings, is unchanged. See [Profiles and program controls](#profiles-and-program-controls).
+
+A **profile** is the list of bindings of one kind of device, with its tuning (`ZiTuning`: dead zone, press threshold and stick sensitivity, and the stick settings below). There are three kinds of profile id:
 
 | Id | Serves |
 | --- | --- |
 | `keyboard` (`ZI_PROFILE_KEYBOARD`) | The keyboard and the mouse |
 | `gamepad` (`ZI_PROFILE_GAMEPAD`) | Every gamepad whose model has no profile of its own |
 | any other text | One gamepad model, by the id the platform layer reports when the gamepad connects, such as `pad-045e-028e` |
+
+`ZiTuning` also has `invert` (bits per stick axis, `ZI_INVERT_LEFT_X` and its kin), `swap_sticks`, `round_sticks` (bits `ZI_ROUND_LEFT` and `ZI_ROUND_RIGHT`) and `turbo_frames` (1 to 60, 0 for 2). All are off by default, so a profile that does not name them behaves as before. Swap makes the sources of the left stick drive the right stick and the other way round. Invert and round apply to the sticks as the game reads them, after the swap. A square dead zone cuts each axis of a stick by itself, as the module always did. A round dead zone cuts the stick as a whole, from its two axes together, so a diagonal needs no harder push.
 
 Per-model profiles exist because gamepads differ. A model with an unusual button layout, or a worn stick that needs a larger dead zone, can be tuned without changing every other gamepad.
 
@@ -88,7 +96,7 @@ Each pad has a gamepad rule, set with `zi_port_set_gamepad`:
 | `none` | No gamepad |
 | a model id | The first connected gamepad of that model |
 
-A gamepad is placed when it connects. Pads whose rule names its model are tried first, then pads with `auto`. A gamepad keeps its pad while it stays connected, and a pad that loses its gamepad takes the next free one by its rule. Changing a rule assigns every connected gamepad again, in the order they connected. `zi_gamepad_list` gives the connected gamepads with their model and pad, which the remapping screen shows.
+A gamepad is placed when it connects. Pads whose rule names its model are tried first, then pads with `auto`. A gamepad keeps its pad while it stays connected, and a pad that loses its gamepad takes the next free one by its rule. Changing a rule assigns every connected gamepad again, in the order they connected. `zi_gamepad_list` gives the connected gamepads with their model, pad and family, which the remapping screen shows. The family (`ZiDeviceInfo.family`: `ZI_FAMILY_GENERIC`, `ZI_FAMILY_XBOX`, `ZI_FAMILY_SHAPES` for the cross and circle layout, `ZI_FAMILY_NINTENDO`) says what the face and shoulder buttons are called, since they sit in the same places on all of them. `zi_model_family` gives the family of a model id by its USB vendor, for a profile whose gamepad is not connected, and the platform layer reports it for a connected one (`zp_gamepad_family`).
 
 A pad is connected when the keyboard or at least one gamepad drives it. With the defaults, pad 0 is connected from the start because the keyboard drives it, and pad 1 becomes connected when a second gamepad arrives.
 
@@ -119,7 +127,7 @@ The gamepad layout goes by position, so the controller's cross is wherever the h
 
 ### Capturing a source
 
-A remapping screen needs to ask "press the key you want". `zi_capture_begin(profile, deadline_ns)` starts waiting for the next source of the profile's kind of device: a key press (key repeats are ignored), a mouse button or a wheel turn for the keyboard profile, a gamepad button or an axis that crosses half of its travel for a gamepad profile. The `gamepad` profile takes any gamepad, a model's profile only a gamepad of that model. Escape cancels.
+A remapping screen needs to ask "press the key you want". `zi_capture_begin(profile, deadline_ns)` starts waiting for the next source of the profile's kind of device: a key press (key repeats are ignored), a mouse button or a wheel turn for the keyboard profile, a gamepad button or an axis that crosses half of its travel for a gamepad profile. The `gamepad` profile takes any gamepad, a model's profile only a gamepad of that model. Escape cancels. `zi_capture_begin_ex(profile, deadline_ns, ZI_CAPTURE_COMBINATION)` also takes combinations: a first press that is still held when a second source is pressed ends with both, the held one in `source2` and the second in `source`, and a first press let go alone is the whole binding. A wheel turn never waits. The profile id `ZI_PROFILE_ANY` takes a source from any device, for the program's own controls.
 
 `zi_capture_poll(now_ns, out)` returns `ZI_CAPTURE_WAITING` while it waits, and then once one of `ZI_CAPTURE_DONE` (with the source in `out`), `ZI_CAPTURE_CANCELLED` or `ZI_CAPTURE_TIMED_OUT`. After that the capture is idle again. The clock is the caller's, so the module itself never reads time.
 
@@ -139,6 +147,8 @@ A source is written as:
 
 `zi_source_format` and `zi_source_parse` do the same for a single source, for the labels of the remapping screen.
 
+A combination is written `A&B`, the held source first (`key:LeftShift&key:Z`), and the mode follows the source as `/toggle` or `/turbo` (`key:Z/toggle`).
+
 ### Settings
 
 The module registers no settings itself. The program does, in `app/input_options.cpp`, and hands the values to the calls above whenever they change:
@@ -147,13 +157,31 @@ The module registers no settings itself. The program does, in `app/input_options
 | --- | --- | --- |
 | `input.keyboard.pad` | `pad1` | The pad the keyboard and mouse drive: `pad1`, `pad2` or `none` |
 | `input.pad1.gamepad`, `input.pad2.gamepad` | `auto` | The gamepad rule of each pad |
-| `input.profile.keyboard.bindings` | the built-in keyboard text | Bindings of the keyboard profile |
-| `input.profile.gamepad.bindings` | the built-in gamepad text | Bindings of the gamepad profile |
-| `input.profile.gamepad.dead_zone` | 0 (0 to 90) | Tuning of the gamepad profile |
-| `input.profile.gamepad.threshold` | 50 (1 to 100) | Tuning of the gamepad profile |
-| `input.profile.gamepad.sensitivity` | 100 (10 to 400) | Tuning of the gamepad profile |
+| `input.active_profile` | `default` | The control profile for all games |
+| `input.game.GAME.profile` | empty | One game's control profile. Empty means the one for all games |
+| `input.profiles.ID.name` | empty | The name the player gave the profile |
+| `input.profiles.ID.turbo_frames` | 2 (1 to 60) | Logic frames of a turbo binding's press, and of its release |
+| `input.profiles.ID.keyboard.bindings` | the built-in keyboard text | Bindings of the keyboard profile |
+| `input.profiles.ID.gamepad.bindings` | the built-in gamepad text | Bindings of the gamepad profile |
+| `input.profiles.ID.gamepad.dead_zone` | 0 (0 to 90) | Tuning of the gamepad profile |
+| `input.profiles.ID.gamepad.threshold` | 50 (1 to 100) | Tuning of the gamepad profile |
+| `input.profiles.ID.gamepad.sensitivity` | 100 (10 to 400) | Tuning of the gamepad profile |
+| `input.profiles.ID.gamepad.invert_left_x`, `invert_left_y`, `invert_right_x`, `invert_right_y` | 0 (0 or 1) | 1 swaps the two directions of that stick axis |
+| `input.profiles.ID.gamepad.swap_sticks` | 0 (0 or 1) | 1: the sources of one stick drive the other |
+| `input.profiles.ID.gamepad.round_left`, `round_right` | 0 (0 or 1) | 1: a round dead zone for that stick |
+| `input.program.NAME` | the control's default | The sources of a program control, shared by all profiles |
 
-A model's profile appears as keys under `input.profile.MODEL.` (`name`, `bindings`, `dead_zone`, `threshold`, `sensitivity`) once the settings file holds them. For a model, empty bindings mean "those of the gamepad profile", `none` means no binding at all, and a tuning value of -1 means "the gamepad profile's value". How settings are stored and applied is described in [Settings](settings.md).
+ID is the profile's id, `default` for the profile the program makes itself. A gamepad model's profile is under `input.profiles.ID.model.MODEL.` (`name`, `bindings`, `dead_zone`, `threshold`, `sensitivity` and the stick fields above), once the settings file holds them. For a model, empty bindings mean "those of the gamepad profile", `none` means no binding at all, and a tuning value of -1 means "the gamepad profile's value". The keys of an older version, `input.profile.*`, are moved into the default profile once, when the program starts; where the default profile has already been changed they are dropped. How settings are stored and applied is described in [Settings](settings.md).
+
+### Profiles and program controls
+
+The program loads one control profile into the module's profiles (`app/input_options.cpp`). The profile that applies to a game is the game's own choice (`input.game.GAME.profile`) when it has one, else the choice for all games (`input.active_profile`), else `default`. The player makes, copies, renames and deletes profiles in the input screen and switches the running game's profile at once. The default profile cannot be deleted or renamed, and it can be restored to the program's own layout. Only the default profile's options carry description comments in the settings file, so a profile the player makes writes only the options that differ from their defaults.
+
+The program's own controls (`app/program_controls.cpp`) are not part of any profile: the debug panels, the settings page, the window mode, the tester tools' speed keys, the free camera, the next control profile and the fast forward. Each holds a list of sources in `input.program.NAME`, bound with the same capture, combinations and conflict questions as the pad's controls. A program control has no modes. The control's sources are tracked from the platform's events by the program, and a press that a handler uses does not reach the pad. Some controls work while the overlay has the keyboard, and the settings page's guide button yields to a game control that uses it. When a captured source already drives another control of the profile or of the program, the input screen asks whether to swap, keep both or cancel.
+
+The fast forward is a program control, `fast_forward`, bound and shown in the Program controls tab like the others. By default it is Tab, the share button (`pad:misc1`) and the touchpad click (`pad:touchpad`): no control of the pad profile and no game uses those. Whether it holds or toggles, and its factor, are chosen in the Speed settings ([Game speed](runtime.md#game-speed)). It does not act while a debug panel or the settings page has the keyboard, and its sources never reach the logical pad, so it does not change when the player switches control profile. A key, a mouse button, a pad button or one half of a pad axis can be bound to it; a wheel turn cannot, since a wheel is a moment and not a state.
+
+To add a program control: add one line to the table `kProgramControls` in `app/program_controls.cpp` (name, default sources, flags), add its texts `input.program.NAME` and `settings.input.program.NAME` to the language files, and give it a handler with `program_controls_on` in `install_program_controls` in `app/session.cpp`. The instructions are at the top of `app/program_controls.h`.
 
 ## Record and replay
 
@@ -218,4 +246,4 @@ A replay ends when fewer than one record's worth of bytes is left. The module th
 
 ## How it is checked
 
-Unit tests drive the module with synthetic platform events: the latch, sticks driven by keys and axes, focus loss, blocking, gamepads arriving and leaving with pad rules and per-model profiles, the text form of bindings, capture, and a recorded sequence replayed with live input ignored. A separate test builds the program's input options around the module. Recordings are what the end-to-end checks are built on, described in [Automated checks](../guide/checks.md).
+Unit tests drive the module with synthetic platform events: the latch, sticks driven by keys and axes, focus loss, blocking, gamepads arriving and leaving with pad rules and per-model profiles, the text form of bindings, capture, and a recorded sequence replayed with live input ignored. A separate test builds the program's input options around the module (the control profiles, the move of the older keys, the program controls and the conflict questions). Recordings are what the end-to-end checks are built on, described in [Automated checks](../guide/checks.md).
