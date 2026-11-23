@@ -37,9 +37,9 @@ zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
 # The settings view of the launcher and the in-game page, and the program's interface strings,
 # built from the program's own source. It reads the shipped language files and the sources.
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
-               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp ${PROJECT_SOURCE_DIR}/app/speed_screen.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
-               ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp
+               ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp)
 target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
 target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
@@ -53,6 +53,9 @@ target_include_directories(test_display_options PRIVATE ${PROJECT_SOURCE_DIR}/ap
 zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zrt_speed test_zrt_speed.cpp)
+# The player's fast forward and battle speed over the frame clock, built from the program's own source.
+zohar_test(test_speed_control test_speed_control.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp)
+target_include_directories(test_speed_control PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zstep test_zstep.cpp)
 # The hang watchdog with a main turn that stops and a game thread that never hands over.
 zohar_test(test_zrt_watchdog test_zrt_watchdog.cpp)

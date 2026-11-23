@@ -9,6 +9,7 @@
 #define X2_DEBUG_CONTENT_H
 
 #include <stddef.h>
+#include <stdbool.h>
 
 /* Declares everything once per session: the module's register_debug. */
 void x2_debug_register(void);
@@ -17,6 +18,8 @@ void x2_debug_where_text(char *buffer, int size);
 /* The game's state in a sentence: detail 1 for the Performance panel, detail 0 as a short label
  * for the statistics line (the module's state_text). */
 void x2_debug_state_text(char *buffer, int size, int detail);
+/* ZGameModule.in_battle: a battle scene is running. */
+bool x2_debug_in_battle(void);
 /* The same sentence of where_text in the reader's language, for the Where panel. */
 void x2_debug_where_text_translated(char *buffer, size_t size);
 

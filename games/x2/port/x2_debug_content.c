@@ -149,6 +149,10 @@ void x2_debug_where_text_translated(char *buffer, size_t size) {
     where(buffer, size, 0);
 }
 
+bool x2_debug_in_battle(void) {
+    return x2_debug_in_game() && x2_battle_tools_in_battle() != 0;
+}
+
 void x2_debug_state_text(char *buffer, int size, int detail) {
     char place[16], state[96];
     const char *args[2] = {place, state};

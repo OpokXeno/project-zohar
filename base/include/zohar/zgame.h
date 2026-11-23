@@ -167,6 +167,11 @@ typedef struct ZGameModule {
     int fields_per_frame;
     /* How the game's discs become its data. The order of its discs is that of discs above. */
     const ZGameConverter *converter;
+    /* True while a battle runs, from its start to its end, the fight and its result screens: the
+     * program's battle speed (app/speed_control.h) applies while it is. Main thread, at the
+     * program's turn between two rounds of the game's threads, which wait meanwhile. Null for a
+     * game without battles. */
+    bool (*in_battle)(void);
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

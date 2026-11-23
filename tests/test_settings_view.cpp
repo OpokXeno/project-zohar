@@ -7,6 +7,7 @@
 #include "input_options.h"
 #include "overrides.h"
 #include "settings_view.h"
+#include "speed_control.h"
 #include "ui_strings.h"
 
 #include "zohar/zcfg.h"
@@ -75,6 +76,8 @@ int main(int argc, char **argv) {
     ui_register_options(r, &ui);
     InputOptions input;
     input_register_options(r, nullptr, &input);
+    SpeedOptions speed;
+    speed_register_options(r, &speed);
     overrides_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);
@@ -116,19 +119,25 @@ int main(int argc, char **argv) {
 
     /* ---- The groups: in order, every option in exactly one ---- */
     std::vector<SettingsGroup> groups = settings_groups(r);
-    ZTEST_CHECK(groups.size() == 7);
-    if (groups.size() == 7) {
+    ZTEST_CHECK(groups.size() == 8);
+    if (groups.size() == 8) {
         ZTEST_CHECK_STR(groups[0].id.c_str(), "video");
         ZTEST_CHECK_STR(groups[1].id.c_str(), "ui");
         ZTEST_CHECK_STR(groups[2].id.c_str(), "input");
-        ZTEST_CHECK_STR(groups[3].id.c_str(), "files");
-        ZTEST_CHECK_STR(groups[4].id.c_str(), "game.test");
-        ZTEST_CHECK_STR(groups[5].id.c_str(), "debug"); /* the program's other groups by name */
-        ZTEST_CHECK_STR(groups[6].id.c_str(), "zz");
+        ZTEST_CHECK_STR(groups[3].id.c_str(), "speed");
+        ZTEST_CHECK_STR(groups[4].id.c_str(), "files");
+        ZTEST_CHECK_STR(groups[5].id.c_str(), "game.test");
+        ZTEST_CHECK_STR(groups[6].id.c_str(), "debug"); /* the program's other groups by name */
+        ZTEST_CHECK_STR(groups[7].id.c_str(), "zz");
         ZTEST_CHECK(groups[2].remapping && !groups[0].remapping);
         ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
-        ZTEST_CHECK_STR(groups[4].title.c_str(), "Game options (test)");
-        ZTEST_CHECK_EQ(groups[4].options.size(), 3u); /* fix and limit of one game together */
+        ZTEST_CHECK_STR(groups[3].title.c_str(), "Speed");
+        /* The key and button of the fast forward are set on the remapping screen, not as text. */
+        ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.key")));
+        ZTEST_CHECK(!settings_option_listed(zcfg_find(r, "input.fast_forward.pad")));
+        ZTEST_CHECK_EQ(groups[3].options.size(), 4u); /* the fast forward's three and the battle speed */
+        ZTEST_CHECK_STR(groups[5].title.c_str(), "Game options (test)");
+        ZTEST_CHECK_EQ(groups[5].options.size(), 3u); /* fix and limit of one game together */
     }
     size_t grouped = 0;
     for (const SettingsGroup &g : groups)

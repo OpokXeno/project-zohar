@@ -4,6 +4,7 @@
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
+#include "speed_control.h"
 #include "ui_strings.h"
 
 #include "x1_module.h"
@@ -53,6 +54,8 @@ void register_all_strings() {
     InputOptions input;
     input_register_options(r, nullptr, &input);
     input_profile_options(&input, "pad-0000-0000"); /* a model's options, whose words every model shares */
+    SpeedOptions speed;
+    speed_register_options(r, &speed);
     overrides_register_option(r);
     DebugOptions debug;
     debug_register_options(r, &debug);

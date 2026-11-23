@@ -153,6 +153,10 @@ static void party_text(char *out, size_t size, int english) {
         x1_debug_format(out, size, english, "x1.debug.where.no_party", 0, 0);
 }
 
+bool x1_debug_in_battle(void) {
+    return in_game_loop() && x1_GameLoopState.kind == GAME_MODE_BATTLE;
+}
+
 /* ---- The module's sentences ---- */
 
 static void where(char *buffer, size_t size, int english) {

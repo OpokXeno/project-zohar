@@ -1,6 +1,7 @@
 /* The remapping screen. */
 #include "input_screen.h"
 
+#include "speed_screen.h"
 #include "ui_strings.h"
 
 #include "zohar/zi.h"
@@ -216,6 +217,8 @@ void input_screen_draw(InputScreen *screen, InputRuntime *rt, uint64_t now_ns) {
     std::vector<std::string> ids = input_profile_ids(rt);
     ImGui::SeparatorText(ui_text("input.pads"));
     draw_pads(rt, ids);
+    /* The fast-forward control is not a control of the game: it has a section of its own. */
+    speed_screen_draw(rt, now_ns);
     ImGui::SeparatorText(ui_text("input.bindings"));
     draw_capture(screen, rt, now_ns);
     if (!ImGui::BeginTabBar("profiles"))
@@ -243,6 +246,8 @@ void input_screen_draw(InputScreen *screen, InputRuntime *rt, uint64_t now_ns) {
 
 bool input_screen_route_event(InputScreen *screen, InputRuntime *rt, const ZpEvent *event) {
     std::string id;
+    if (speed_screen_route_event(event))
+        return true;
     if (!rt || !input_capturing(rt, &id, nullptr, 0, nullptr))
         return false;
     bool keyboard = id == ZI_PROFILE_KEYBOARD;

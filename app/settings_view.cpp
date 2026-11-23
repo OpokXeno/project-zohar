@@ -96,7 +96,9 @@ const SectionRule kSections[] = {
  * every display. They stay in the settings file and on the command line. */
 const char *const kUnlisted[] = {"video.window_width", "video.window_height", "video.window_x",   "video.window_y",
                                  "video.display",      "video.display_name",  "video.scale",      "video.integer_aspect",
-                                 "ui.font"};
+                                 "ui.font",
+                                 /* the remapping screen sets the key and button of the fast forward */
+                                 "input.fast_forward.key", "input.fast_forward.pad"};
 
 /* An option that only acts under one choice of another option, or under any choice but one when the
  * choice starts with '!'. */
@@ -422,7 +424,8 @@ bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
 }
 
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
-    static const char *const kOrder[] = {"video", "ui", "input", "files"};
+    static const char *const kOrder[] = {"video", "ui", "input", "speed", "files"};
+    const int kOrderCount = static_cast<int>(sizeof(kOrder) / sizeof(kOrder[0]));
     std::vector<SettingsGroup> groups;
     auto group_of = [&](const std::string &id) -> SettingsGroup & {
         for (SettingsGroup &g : groups) {
@@ -457,16 +460,16 @@ std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
         group_of(id).options.push_back(o);
     }
     /* The built-in groups first in their order, the games next, then the rest by name. */
-    auto rank = [](const SettingsGroup &g) {
-        for (int i = 0; i < 4; i++) {
+    auto rank = [&](const SettingsGroup &g) {
+        for (int i = 0; i < kOrderCount; i++) {
             if (g.id == kOrder[i])
                 return i;
         }
-        return g.id.compare(0, 5, "game.") == 0 ? 4 : 5;
+        return g.id.compare(0, 5, "game.") == 0 ? kOrderCount : kOrderCount + 1;
     };
     std::stable_sort(groups.begin(), groups.end(), [&](const SettingsGroup &a, const SettingsGroup &b) {
         int ra = rank(a), rb = rank(b);
-        return ra != rb ? ra < rb : (ra >= 4 && a.id < b.id);
+        return ra != rb ? ra < rb : (ra >= kOrderCount && a.id < b.id);
     });
     groups.erase(std::remove_if(groups.begin(), groups.end(), [](const SettingsGroup &g) { return g.options.empty(); }),
                  groups.end());

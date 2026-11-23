@@ -49,6 +49,8 @@ InputProfileOptions *input_profile_options(InputOptions *o, const std::string &i
 
 /* What the input module is given from the options and keeps being given at each change. */
 struct InputRuntime;
+/* The registry the options live in. */
+ZcfgRegistry *input_registry(const InputRuntime *rt);
 /* Applies the options to the input module (after zi_init and zi_set_actions) and follows them. */
 InputRuntime *input_start(InputOptions *o, int log);
 /* Stops following. The runtime stays allocated: the registry's change callbacks keep its address. */

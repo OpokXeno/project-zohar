@@ -10,6 +10,7 @@
 #include "overrides.h"
 #include "perf_stats.h"
 #include "settings_view.h"
+#include "speed_control.h"
 #include "ui_strings.h"
 
 #include "x1_save_card.h"
@@ -405,6 +406,8 @@ void settings_open(SettingsScreen &screen, int log) {
     const ZGameModule *first = app_games().front();
     zi_set_actions(first->input_actions, first->input_action_count);
     input_register_options(screen.registry, screen.path.c_str(), &screen.input);
+    SpeedOptions speed;
+    speed_register_options(screen.registry, &speed);
     overrides_register_option(screen.registry);
     DebugOptions debug;
     debug_register_options(screen.registry, &debug);

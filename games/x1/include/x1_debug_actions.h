@@ -11,6 +11,7 @@
 #define X1_DEBUG_ACTIONS_H
 
 #include <stddef.h>
+#include <stdbool.h>
 
 /* Registers the actions (x1_debug_actions.c) and the panels (x1_debug_tester.c). */
 void x1_debug_actions_register(void);
@@ -127,6 +128,8 @@ int x1_debug_flag_scripts_used(int index, int *bit, int *count);
 /* The module's hooks (ZGameModule.where_text and state_text). */
 void x1_debug_where_text(char *buffer, int size);
 void x1_debug_state_text(char *buffer, int size, int detail);
+/* ZGameModule.in_battle: the game's mode is the battle. */
+bool x1_debug_in_battle(void);
 /* The where text in the chosen language, for the panel. */
 void x1_debug_where_text_translated(char *buffer, size_t size);
 

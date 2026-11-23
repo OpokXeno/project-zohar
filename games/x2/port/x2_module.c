@@ -207,4 +207,5 @@ const ZGameModule x2_game_module = {
     x2_debug_state_text,
     2,
     &x2_game_converter,
+    x2_debug_in_battle,
 };

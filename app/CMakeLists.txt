@@ -14,7 +14,7 @@ if(NOT TARGET zohar_x1_main)
     return()
 endif()
 add_executable(zohar main.cpp session.cpp perf_stats.cpp debug_wiring.cpp detector_wiring.cpp problem_report.cpp launcher.cpp display.cpp input_options.cpp
-    input_screen.cpp overrides.cpp
+    input_screen.cpp overrides.cpp speed_control.cpp speed_screen.cpp
     settings_view.cpp ui_strings.cpp)
 target_link_libraries(zohar PRIVATE zohar_app_convert zohar_x1_saves zohar_lang zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
 

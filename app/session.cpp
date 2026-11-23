@@ -9,6 +9,7 @@
 #include "perf_stats.h"
 #include "problem_report.h"
 #include "settings_view.h"
+#include "speed_control.h"
 #include "ui_strings.h"
 
 #include "zohar/za_dev.h"
@@ -392,6 +393,9 @@ uint64_t hash_game_memory(size_t bytes) {
 
 /* One event of the platform layer. Returns false for the request to quit. */
 bool handle_event(Session *s, ZpEvent &event) {
+    /* The fast-forward control lets go of what was released and of everything on a lost focus,
+     * wherever the event goes next. */
+    speed_release_event(event);
     if (event.type == ZP_EVENT_FOCUS_LOST)
         s->unfocused = true;
     if (event.type == ZP_EVENT_FOCUS_GAINED)
@@ -410,6 +414,9 @@ bool handle_event(Session *s, ZpEvent &event) {
     bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
     if (event.type == ZP_EVENT_RESIZED)
         zr_context_resize(s->render, event.a, event.b);
+    /* The player's fast forward: its key or button, unless the settings page or a panel took it. */
+    if (!used)
+        speed_press_event(event);
     if (event.type == ZP_EVENT_KEY_DOWN && !event.b) {
         if (event.a == kScancodeF11 && s->display) {
             display_cycle_window_mode(s->display);
@@ -692,6 +699,8 @@ int app_run_session(const AppArgs &args) {
     zi_set_actions(game->input_actions, game->input_action_count);
     InputOptions input_options;
     input_register_options(settings, settings_path.c_str(), &input_options);
+    SpeedOptions speed_options;
+    speed_register_options(settings, &speed_options);
     if (game->register_options)
         game->register_options(settings);
     DebugOptions debug_options;
@@ -819,6 +828,15 @@ int app_run_session(const AppArgs &args) {
     debug_start_args.marks = !args.hidden || args.capture_window;
     debug_start_args.options = debug_options;
     debug_start_args.log = s.log;
+    /* The speed of the clock: the debug panel's, and the player's fast forward and battle speed,
+     * which a deterministic run and a recording do not have. */
+    SpeedStart speed_start_args;
+    speed_start_args.options = speed_options;
+    speed_start_args.game = game;
+    speed_start_args.render = s.render;
+    speed_start_args.log = s.log;
+    speed_start_args.player_layers = !args.step && args.replay.empty();
+    speed_start(speed_start_args);
     s.debug = debug_start(debug_start_args);
     s.overlay = debug_overlay(s.debug);
     if (s.overlay)
@@ -960,6 +978,7 @@ int app_run_session(const AppArgs &args) {
             status = Z_EXIT_ERROR;
     }
     debug_end(s.debug);
+    speed_stop();
     disc_packs_destroy(s.disc_packs);
     s.disc_packs = nullptr;
     display_stop(s.display);

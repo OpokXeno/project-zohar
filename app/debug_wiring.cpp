@@ -1,6 +1,7 @@
 /* The debugging facilities of a session (debug_wiring.h). */
 #include "debug_wiring.h"
 #include "problem_report.h"
+#include "speed_control.h"
 
 #include "zohar/zdbg.h"
 #include "zohar/zdbg_content.h"
@@ -29,8 +30,8 @@ struct DebugWiring {
     uint64_t flushed_ns = 0; /* when the log file was last written to the disk */
     ZrContext *render = nullptr;
     bool changes_allowed = false; /* the tester tools at the last turn */
-    int speed = ZRT_SPEED_NORMAL; /* the speed the presents were set for */
     std::string status;           /* the status line shown last */
+    ZdbgState status_state = ZDBG_STATE_WARNING;
 };
 
 namespace {
@@ -101,15 +102,37 @@ int run_step(void *, const int *values, const char *const *, char *result, size_
 }
 
 int run_set_speed(void *, const int *values, const char *const *, char *result, size_t size) {
-    zrt_clock_set_speed(values[0]);
+    /* The panel's layer of the one speed (speed_control.h): normal clears it, so that the player's
+     * fast forward and battle speed can act again. */
+    speed_set_debug(values[0]);
     std::snprintf(result, size, "the game runs at %g times the normal speed%s", zrt_clock_speed() / 100.0,
                   zrt_clock_paused() ? " once it goes on" : "");
     return Z_OK;
 }
 
+int ff_choices(void *, ZdbgChoice *out, int max) {
+    static const char *const kNames[] = {"off", "on", "toggle"};
+    for (int i = 0; i < 3 && i < max; i++)
+        out[i] = {i == 2 ? -1 : i, kNames[i], zstr_get(i == 0 ? "speed.ff.off" : i == 1 ? "speed.ff.on" : "speed.ff.toggle")};
+    return 3;
+}
+
+/* speed.fast_forward: the player's fast forward as a command, for automated runs: it acts as the
+ * key does. */
+int run_fast_forward(void *, const int *values, const char *const *, char *result, size_t size) {
+    speed_fast_forward_command(values[0]);
+    speed_control_turn();
+    std::snprintf(result, size, "the game runs at %g times the normal speed (%s)", zrt_clock_speed() / 100.0,
+                  speed_source() == SPEED_SOURCE_FAST_FORWARD ? "fast forward"
+                  : speed_source() == SPEED_SOURCE_BATTLE     ? "battle speed"
+                  : speed_source() == SPEED_SOURCE_DEBUG      ? "set with the Speed panel"
+                                                              : "normal");
+    return Z_OK;
+}
+
 int run_normal(void *, const int *, const char *const *, char *result, size_t size) {
     g_resume_at_ns = 0;
-    zrt_clock_set_speed(ZRT_SPEED_NORMAL);
+    speed_set_debug(0);
     zrt_clock_set_paused(false);
     std::snprintf(result, size, "the game runs at its normal speed from logic frame %llu",
                   static_cast<unsigned long long>(zrt_clock_frame_count()));
@@ -151,6 +174,9 @@ std::string speed_sentence(bool for_status) {
     }
     if (zrt_clock_speed() == ZRT_SPEED_NORMAL)
         return for_status ? std::string() : std::string(zstr_get("speed.state.normal"));
+    /* The player's own speeds have their words, and an indicator that can be turned off. */
+    if (for_status && (speed_source() == SPEED_SOURCE_FAST_FORWARD || speed_source() == SPEED_SOURCE_BATTLE))
+        return speed_indicator_text();
     const char *args[] = {speed_text};
     zstr_format(text, sizeof(text),
                 zrt_clock_speed() < ZRT_SPEED_NORMAL ? (for_status ? "speed.status.slow" : "speed.state.slow")
@@ -166,6 +192,13 @@ void draw_speed(void *) {
     zdbg_text_state(changed ? ZDBG_STATE_WARNING : ZDBG_STATE_GOOD, "%s", sentence.c_str());
     if (zrt_clock_mode() == ZRT_CLOCK_AUDIO)
         zdbg_text_wrapped("%s", zstr_get("speed.movie"));
+    /* Whoever set the speed, the panel shows it: here is who. */
+    if (speed_source() != SPEED_SOURCE_NONE) {
+        const char *who = speed_source() == SPEED_SOURCE_DEBUG          ? "speed.source.debug"
+                          : speed_source() == SPEED_SOURCE_FAST_FORWARD ? "speed.source.fast_forward"
+                                                                        : "speed.source.battle";
+        zdbg_text_wrapped("%s", zstr_get(who));
+    }
     char line[128];
     std::snprintf(line, sizeof(line), "%llu", static_cast<unsigned long long>(zrt_clock_frame_count()));
     const char *frame_args[] = {line};
@@ -283,15 +316,23 @@ void register_speed_content(DebugWiring *d) {
     action.param_count = 0;
     action.run = run_normal;
     zdbg_add_action(&action);
+    static const ZdbgParam kFastForwardParams[] = {{"state", ZDBG_PARAM_CHOICE, 0, 0, 1, ff_choices}};
+    action.id = "speed.fast_forward";
+    action.label_key = "speed.action.fast_forward";
+    action.help_key = "speed.action.fast_forward.help";
+    action.params = kFastForwardParams;
+    action.param_count = 1;
+    action.run = run_fast_forward;
+    zdbg_add_action(&action);
 }
 
 /* Once per main turn and while the game is held: a pause with a duration that has run out, the
  * tester tools switched off (the game goes back to its normal speed), and the status line. */
 void speed_turn(DebugWiring *d) {
     const bool allowed = zdbg_game_changes_allowed();
-    if (d->changes_allowed && !allowed && (zrt_clock_paused() || zrt_clock_speed() != ZRT_SPEED_NORMAL)) {
+    if (d->changes_allowed && !allowed && (zrt_clock_paused() || speed_debug_set())) {
         g_resume_at_ns = 0;
-        zrt_clock_set_speed(ZRT_SPEED_NORMAL);
+        speed_set_debug(0);
         zrt_clock_set_paused(false);
         zlog_write(d->log, ZLOG_INFO, "the tester tools are off: the game runs at its normal speed again");
     }
@@ -303,19 +344,19 @@ void speed_turn(DebugWiring *d) {
         zlog_write(d->log, ZLOG_INFO, "the timed pause ends: the game goes on at logic frame %llu",
                    static_cast<unsigned long long>(zrt_clock_frame_count()));
     }
-    /* Faster than normal, the game makes more pictures than the display shows: those that come
-     * within three quarters of a field of the last one shown are drawn but not shown, so that the game does not
-     * wait for the display. */
-    if (zrt_clock_speed() != d->speed && d->render) {
-        d->speed = zrt_clock_speed();
-        zr_context_set_present_min_interval(d->render,
-                                            d->speed > ZRT_SPEED_NORMAL ? zrt_clock_field_period_ns() * 3 / 4 : 0);
-    }
+    /* The speed of the clock: the panel's layer, the player's fast forward and the battle speed
+     * are worked out together (speed_control.h), with the present interval that goes with it. */
+    speed_control_turn();
     if (d->overlay) {
         std::string status = speed_sentence(true);
-        if (status != d->status) {
+        /* The player's own speeds are shown quietly, the tester's as the program's mark. */
+        const bool player = !zrt_clock_paused() && (speed_source() == SPEED_SOURCE_FAST_FORWARD ||
+                                                    speed_source() == SPEED_SOURCE_BATTLE);
+        const ZdbgState state = player ? ZDBG_STATE_PLAIN : ZDBG_STATE_WARNING;
+        if (status != d->status || state != d->status_state) {
             d->status = status;
-            zdbg_overlay_set_status(d->overlay, status.c_str(), ZDBG_STATE_WARNING);
+            d->status_state = state;
+            zdbg_overlay_set_status(d->overlay, status.c_str(), state);
         }
     }
 }

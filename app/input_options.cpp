@@ -569,6 +569,10 @@ int input_set_pad_gamepad(InputRuntime *rt, int port, const std::string &rule) {
     return result;
 }
 
+ZcfgRegistry *input_registry(const InputRuntime *rt) {
+    return rt->options->registry;
+}
+
 int input_capture_begin(InputRuntime *rt, const std::string &id, int control, bool replace, uint64_t now_ns) {
     if (control < 0 || control >= ZI_CONTROL_COUNT || !valid_id(id))
         return Z_ERROR_INVALID_ARGUMENT;
