@@ -84,6 +84,10 @@ const SectionRule kSections[] = {
     {"video.glow_bloom", "graphics"},
     {"video.reflections", "graphics"},
     {"video.reflection_strength", "graphics"},
+    {"video.bounce_light", "graphics"},
+    {"video.bounce_light_strength", "graphics"},
+    {"video.bounce_light_radius", "graphics"},
+    {"video.bounce_light_scenery", "graphics"},
     {"video.dither", "graphics"},
     {"video.antialiasing", "graphics"},
     {"video.antialiasing_level", "graphics"},
@@ -129,6 +133,9 @@ const EnableRule kEnableRules[] = {
     {"video.glow_light", "video.glow", "true"},
     {"video.glow_bloom", "video.glow", "true"},
     {"video.reflection_strength", "video.reflections", "true"},
+    {"video.bounce_light_strength", "video.bounce_light", "true"},
+    {"video.bounce_light_radius", "video.bounce_light", "true"},
+    {"video.bounce_light_scenery", "video.bounce_light", "true"},
     {"video.antialiasing_level", "video.antialiasing", "!off"},
 };
 

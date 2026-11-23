@@ -1,6 +1,7 @@
 /* Frames, the 2D interface, runtime images, captures and presentation on the device layer. */
 #include "zohar/zr.h"
 
+#include "zr_bounce.h"
 #include "zr_contact.h"
 #include "zr_effects_internal.h"
 #include "zr_picture.h"
@@ -313,6 +314,8 @@ struct ZrContext {
     zr_picture::State *picture_state = nullptr;
     /* The state of the screen-space reflections' passes (render side), made on first use. */
     zr_reflect::State *reflect_state = nullptr;
+    /* The state of the light the scenery throws on the lit surfaces (zr_bounce.h), render side. */
+    zr_bounce::State *bounce_state = nullptr;
     /* The dither of presentation (video.dither), for the render side. */
     std::atomic<bool> present_dither{false};
     /* The offset of the scene's vertices of the frames begun from now on (zr_context_set_jitter). */
@@ -1446,6 +1449,17 @@ void ZrContext::execute(ZrFrame *frame) {
         contact_state = zr_contact::create();
     /* Whether the occlusion ran at the point, which the contact shadows then take into account. */
     bool occluded = false;
+    /* The light the scenery throws on the lit surfaces at the same point, before the occlusion, when the
+     * outputs it reads are drawn and the frame has a main view. */
+    const int bounce_kinds = (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
+    const size_t bounce_after =
+        picture_options.bounce && frame->picture_view_valid && (output_set & bounce_kinds) == bounce_kinds
+            ? occlusion_point(frame->commands)
+            : SIZE_MAX;
+    if (bounce_state && !picture_options.bounce)
+        zr_bounce::release(gpu, bounce_state);
+    if (bounce_after != SIZE_MAX && !bounce_state)
+        bounce_state = zr_bounce::create();
     if (picture_state && !picture_options.occlusion)
         zr_picture::release_occlusion(gpu, picture_state);
     if (picture_state && !picture_options.glow)
@@ -1529,7 +1543,8 @@ void ZrContext::execute(ZrFrame *frame) {
         plan_output_passes(frame->commands, output_passes,
                            occlusion_after != SIZE_MAX   ? occlusion_after
                            : antialias_after != SIZE_MAX ? antialias_after
-                                                         : contact_after != SIZE_MAX ? contact_after : reflect_after);
+                                                         : contact_after != SIZE_MAX ? contact_after
+                                                         : reflect_after != SIZE_MAX ? reflect_after : bounce_after);
     auto pass_begin = [&](const ZrGpuClear *pass_clear, size_t opening) {
         pass_outputs = false;
         if (pass_color != target || output_set <= 0) {
@@ -1717,9 +1732,26 @@ void ZrContext::execute(ZrFrame *frame) {
                 r.anchor = cmd.anchor;
             }
             if (command == occlusion_after || command == antialias_after || command == contact_after ||
-                command == reflect_after) {
+                command == reflect_after || command == bounce_after) {
                 /* The occlusion and the anti-aliasing over the surfaces drawn so far, before the draws
                  * that do not write depth after them: glow, effects, the interface. */
+                if (command == bounce_after) {
+                    zr_bounce::Inputs in;
+                    in.target = target;
+                    in.depth = depth;
+                    in.base = outputs[ZR_GPU_OUTPUT_BASE_COLOR];
+                    in.normal = outputs[ZR_GPU_OUTPUT_NORMAL];
+                    in.view = frame->picture_view;
+                    in.width = target_width;
+                    in.height = target_height;
+                    in.space_width = space_width;
+                    in.strength = picture_options.bounce_strength;
+                    in.radius = picture_options.bounce_radius * zr_picture::kCharacterHeight;
+                    in.scenery = picture_options.bounce_scenery ? picture_options.bounce_strength : 0.0f;
+                    in.dither = picture_options.dither != 0;
+                    in.picture_rate = picture_options.picture_rate;
+                    zr_bounce::run(gpu, bounce_state, in);
+                }
                 if (command == occlusion_after) {
                     zr_picture::OcclusionInputs in;
                     in.target = target;
@@ -2108,6 +2140,8 @@ void zr_context_destroy(ZrContext *c) {
     c->reflect_state = nullptr;
     zr_contact::destroy(c->gpu, c->contact_state);
     c->contact_state = nullptr;
+    zr_bounce::destroy(c->gpu, c->bounce_state);
+    c->bounce_state = nullptr;
     for (ZrGpuTexture *t : c->targets)
         zr_gpu_texture_destroy(c->gpu, t);
     for (ZrGpuTexture *t : c->captures)
@@ -2315,7 +2349,7 @@ void zr_frame_note_view(ZrFrame *f, const ZrViewParams *view) {
     /* The main view of the occlusion and of TAA: the view with a camera whose visible window is
      * largest. */
     if ((f->picture.occlusion || f->picture.antialiasing == ZR_ANTIALIASING_TAA || f->reflections ||
-         (f->shadow && f->shadow->contact)) &&
+         f->picture.bounce || (f->shadow && f->shadow->contact)) &&
         (view->camera.flags & ZR_VIEW_CAMERA_VALID) && view->camera.guard > 0.0f) {
         const float area =
             std::fabs(view->screen_scale[0] * view->screen_scale[1]) / (view->camera.guard * view->camera.guard);
@@ -3665,6 +3699,10 @@ void zr_context_set_picture_options(ZrContext *c, const ZrPictureOptions *option
     /* TAA follows the surfaces by the motion output. */
     if (options->antialiasing == ZR_ANTIALIASING_TAA)
         wanted |= 1 << ZR_GPU_OUTPUT_MOTION;
+    /* The bounce light finds the lit surfaces and their colour by the base color and turns their light
+     * by the normal. */
+    if (options->bounce)
+        wanted |= (1 << ZR_GPU_OUTPUT_BASE_COLOR) | (1 << ZR_GPU_OUTPUT_NORMAL);
     int before;
     {
         std::lock_guard<std::mutex> lock(c->picture_mutex);

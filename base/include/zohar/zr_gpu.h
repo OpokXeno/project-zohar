@@ -662,6 +662,7 @@ enum {
     ZR_GPU_TIMED_ANTIALIAS, /* the image passes of the anti-aliasing (SMAA, TAA) */
     ZR_GPU_TIMED_REFLECT,   /* the image passes of the screen-space reflections (zr_reflect.h) */
     ZR_GPU_TIMED_CONTACT,   /* the image passes of the contact shadows (zr_contact.h) */
+    ZR_GPU_TIMED_BOUNCE,    /* the image passes of the light the scenery throws on lit surfaces (zr_bounce.h) */
     ZR_GPU_TIMED_KINDS
 };
 

@@ -71,6 +71,10 @@ struct DisplayOptions {
     ZcfgOption *antialiasing_level = nullptr; /* ZR_ANTIALIASING_2X to 8X */
     ZcfgOption *reflections = nullptr;         /* bool */
     ZcfgOption *reflection_strength = nullptr; /* float 0 to 2 */
+    ZcfgOption *bounce_light = nullptr;       /* bool */
+    ZcfgOption *bounce_light_strength = nullptr; /* float 0 to 2 */
+    ZcfgOption *bounce_light_radius = nullptr; /* float 1 to 6, in heights of a character */
+    ZcfgOption *bounce_light_scenery = nullptr; /* bool */
 };
 
 /* The values of video.resolution, the internal resolution, in the order of the setting. */

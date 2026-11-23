@@ -142,6 +142,14 @@ target_include_directories(test_zr_contact PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
                                                    ${PROJECT_SOURCE_DIR}/base/render/services)
 add_test(NAME test_zr_contact COMMAND test_zr_contact)
 set_tests_properties(test_zr_contact PROPERTIES LABELS gpu)
+# The light the scenery throws on lit surfaces (zr_bounce.h): the sizes of its levels, its history, and on a
+# graphics device its gather pass.
+add_executable(test_zr_bounce test_zr_bounce.cpp)
+target_link_libraries(test_zr_bounce PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_bounce PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+                                                  ${PROJECT_SOURCE_DIR}/base/render/services)
+add_test(NAME test_zr_bounce COMMAND test_zr_bounce)
+set_tests_properties(test_zr_bounce PROPERTIES LABELS gpu)
 
 # The anti-aliasing (zr_picture.h): its levels, supersampling's size, and on a graphics device the area
 # filter, SMAA and TAA's history.

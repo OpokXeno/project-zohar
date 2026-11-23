@@ -466,8 +466,16 @@ int zr_target_read_output(ZrContext *c, int kind, int *width, int *height, void 
  *                     the occlusion (zr_reflect.h of the render services), in the frames whose game
  *                     asks for them (zr_frame_reflections)
  *   reflection_strength their strength (0 to 2, 1 the share the original gave each strip)
- * The occlusion asks for the motion and base color outputs and the glow for the base color output
- * while they are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
+ *   bounce            the places near the surfaces lit by the scene's lights (characters, objects)
+ *                     throw their painted colour on them as added light, gathered in screen space at
+ *                     the occlusion's point and before it (zr_bounce.h); the places are not changed
+ *   bounce_strength   the strength of that light (0 to 2)
+ *   bounce_radius     its reach in heights of a standing character (zr_picture::kCharacterHeight)
+ *   bounce_scenery    with bounce, the places take a tint of the colours of the other surfaces near
+ *                     them too (their neighbours' colour beyond grey), at the same strength
+ * The occlusion asks for the motion and base color outputs, the glow for the base color output, the
+ * bounce for the base color and normal outputs and the contact shadows for the id output while they
+ * are on (zr_context_outputs_ask). From the game thread; from the next frame begun. */
 typedef struct ZrPictureOptions {
     int dither;
     int occlusion;
@@ -479,6 +487,9 @@ typedef struct ZrPictureOptions {
     int antialiasing_level;
     int reflections;
     float reflection_strength;
+    int bounce;
+    float bounce_strength, bounce_radius;
+    int bounce_scenery;
 } ZrPictureOptions;
 
 /* The kinds of anti-aliasing (video.antialiasing).

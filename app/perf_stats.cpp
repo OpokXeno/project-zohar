@@ -501,7 +501,7 @@ void stats_turn(PerfStats *s) {
             "present-ms avg=%.2f min=%.2f p50=%.2f p99=%.2f max=%.1f sd=%.2f "
             "cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
             "draws/turn=%.0f gpu-ms=%.2f (depth=%.2f flat=%.2f shadow=%.2f views=%.2f present=%.2f occlusion=%.2f "
-            "glow=%.2f aa=%.2f reflect=%.2f contact=%.2f longest=%.2f "
+            "glow=%.2f aa=%.2f reflect=%.2f contact=%.2f bounce=%.2f longest=%.2f "
             "span=%.2f passes=%.1f) "
             "upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
             "textures=%u (%.1fMiB) "
@@ -523,7 +523,7 @@ void stats_turn(PerfStats *s) {
             timed_ms[ZR_GPU_TIMED_FLAT], timed_ms[ZR_GPU_TIMED_SHADOW], timed_ms[ZR_GPU_TIMED_VIEWS],
             timed_ms[ZR_GPU_TIMED_PRESENT], timed_ms[ZR_GPU_TIMED_OCCLUSION], timed_ms[ZR_GPU_TIMED_GLOW],
             timed_ms[ZR_GPU_TIMED_ANTIALIAS], timed_ms[ZR_GPU_TIMED_REFLECT], timed_ms[ZR_GPU_TIMED_CONTACT],
-            timed_longest_ms, timed_span_ms, timed_passes,
+            timed_ms[ZR_GPU_TIMED_BOUNCE], timed_longest_ms, timed_span_ms, timed_passes,
             static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
             static_cast<double>(s->stats_vertex_bytes) / turns / 1024.0,
             static_cast<double>(s->stats_index_bytes) / turns / 1024.0,
