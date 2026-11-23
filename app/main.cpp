@@ -1,6 +1,7 @@
 /* Program entry: the launcher, or one game session when a game is named. */
 #include "app.h"
 #include "debug_wiring.h"
+#include "audio_options.h"
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
@@ -49,6 +50,8 @@ void register_all_strings() {
     ZcfgRegistry *r = zcfg_registry_create();
     DisplayOptions display;
     display_register_options(r, &display);
+    AudioOptions audio;
+    audio_register_options(r, &audio);
     UiOptions ui;
     ui_register_options(r, &ui);
     InputOptions input;
@@ -124,7 +127,7 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --launcher-frames N    show the launcher for N frames, then check and quit (with\n"
                      "                         --capture FILE.png the window is written at the end)\n"
                      "  --launcher-open LIST   the launcher's page shown at the start: saves, settings, about,\n"
-                     "                         or a group of the settings for its tab: display, input,\n"
+                     "                         or a group of the settings for its tab: display, audio, input,\n"
                      "                         input=PROFILE (keyboard, gamepad or a model) for the profile\n"
                      "                         shown, capture=ACTION for a capture waiting for that action,\n"
                      "                         ui, files, debug or game.ID,\n"

@@ -4,6 +4,7 @@
 #include "display.h"
 #include "ui_strings.h"
 
+#include "zohar/za_dev.h"
 #include "zohar/zp.h"
 #include "zohar/zstr.h"
 
@@ -57,7 +58,7 @@ const ImVec4 kChangedColor(0.55f, 0.80f, 1.0f, 1.0f);
 struct SectionRule {
     const char *key, *section;
 };
-const char *const kSectionOrder[] = {"window", "picture", "graphics", "advanced"};
+const char *const kSectionOrder[] = {"window", "picture", "graphics", "advanced", "volume", "output"};
 const SectionRule kSections[] = {
     {"video.window_mode", "window"},
     {"video.exclusive_resolution", "window"},
@@ -89,6 +90,14 @@ const SectionRule kSections[] = {
     {"video.field_rate", "advanced"},
     {"video.vertex_stage", "advanced"},
     {"video.backend", "advanced"},
+    {"audio.volume.master", "volume"},
+    {"audio.volume.music", "volume"},
+    {"audio.volume.effects", "volume"},
+    {"audio.volume.voices", "volume"},
+    {"audio.volume.movies", "volume"},
+    {"audio.device", "output"},
+    {"audio.latency", "output"},
+    {"audio.mute_unfocused", "output"},
 };
 
 /* Settings the view leaves out: the window's place and size and the display it was on, which the
@@ -153,6 +162,36 @@ bool draw_language(ZcfgOption *o, const std::string &label) {
         for (const UiLanguage &l : languages) {
             if (ImGui::Selectable((l.name + "###" + l.code).c_str(), current == l.code))
                 changed = zcfg_set_string(o, l.code.c_str()) == Z_OK;
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+/* audio.device: "system default" and the output devices the system has now, listed when the choice
+ * opens. A chosen device that is not connected stays shown, with a note. */
+bool draw_audio_device(ZcfgOption *o, const std::string &label) {
+    std::string current = zcfg_get_string(o);
+    std::string shown = current.empty() ? std::string(ui_text("settings.audio.device.default")) : current;
+    bool changed = false;
+    if (ImGui::BeginCombo(label.c_str(), shown.c_str())) {
+        ZaDevOutput devices[32];
+        int count = za_dev_list_outputs(devices, 32);
+        if (ImGui::Selectable((std::string(ui_text("settings.audio.device.default")) + "###default").c_str(),
+                              current.empty()))
+            changed = zcfg_set_string(o, "") == Z_OK;
+        bool present = current.empty();
+        for (int i = 0; i < count; i++) {
+            bool is_current = current == devices[i].name;
+            present = present || is_current;
+            if (ImGui::Selectable((std::string(devices[i].name) + "###" + std::to_string(i)).c_str(), is_current))
+                changed = zcfg_set_string(o, devices[i].name) == Z_OK;
+        }
+        if (!present) {
+            std::string absent = ui_format("settings.audio.device.absent", {current});
+            ImGui::BeginDisabled();
+            ImGui::Selectable((absent + "###absent").c_str(), true);
+            ImGui::EndDisabled();
         }
         ImGui::EndCombo();
     }
@@ -227,7 +266,9 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index) {
         double min = 0, max = 0;
         zcfg_range(o, &min, &max);
         int value = zcfg_get_int(o);
-        if (ImGui::SliderInt(label.c_str(), &value, static_cast<int>(min), static_cast<int>(max)))
+        /* A volume reads as a percentage. */
+        const char *format = starts_with(zcfg_key(o), "audio.volume.") ? "%d%%" : "%d";
+        if (ImGui::SliderInt(label.c_str(), &value, static_cast<int>(min), static_cast<int>(max), format))
             zcfg_set_int(o, value);
         break;
     }
@@ -260,6 +301,7 @@ void draw_option(SettingsView *v, ZcfgOption *o, int index) {
     }
     case SETTINGS_WIDGET_LANGUAGE: draw_language(o, label); break;
     case SETTINGS_WIDGET_DISPLAY: draw_display(v->registry, o, label); break;
+    case SETTINGS_WIDGET_AUDIO_DEVICE: draw_audio_device(o, label); break;
     case SETTINGS_WIDGET_REMAPPING: break;
     }
     if (hovered || ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemActive())
@@ -372,6 +414,8 @@ SettingsWidget settings_widget_for(const ZcfgOption *o) {
         return SETTINGS_WIDGET_LANGUAGE;
     if (!std::strcmp(key, "video.display") && zcfg_type(o) == ZCFG_INT)
         return SETTINGS_WIDGET_DISPLAY;
+    if (!std::strcmp(key, "audio.device") && zcfg_type(o) == ZCFG_STRING)
+        return SETTINGS_WIDGET_AUDIO_DEVICE;
     if (starts_with(key, "input."))
         return SETTINGS_WIDGET_REMAPPING;
     double min = 0, max = 0;
@@ -424,7 +468,7 @@ bool settings_option_enabled(ZcfgRegistry *r, const ZcfgOption *o) {
 }
 
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r) {
-    static const char *const kOrder[] = {"video", "ui", "input", "speed", "files"};
+    static const char *const kOrder[] = {"video", "audio", "ui", "input", "speed", "files"};
     const int kOrderCount = static_cast<int>(sizeof(kOrder) / sizeof(kOrder[0]));
     std::vector<SettingsGroup> groups;
     auto group_of = [&](const std::string &id) -> SettingsGroup & {

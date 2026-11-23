@@ -2,6 +2,7 @@
 
 #include "za_reverb.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -154,6 +155,7 @@ struct Voice {
     uint16_t pitch = 0;
     uint16_t envelope1 = 0, envelope2 = 0;
     Volume volume[2];
+    uint8_t group = ZA_GROUP_NONE; /* the mix group the voice's output is scaled by */
 
     /* Play state. */
     bool active = false;
@@ -197,9 +199,35 @@ struct Stream {
     ZaPcmPull pull = nullptr;
     void *pull_user = nullptr;
     int32_t volume[2] = {ZA_PCM_VOLUME_UNITY, ZA_PCM_VOLUME_UNITY};
+    uint8_t group = ZA_GROUP_NONE;
 };
 
 const int kChunkFrames = 256;
+
+/* ---- Mix group levels ----
+ * Levels are 16.16 fixed point, 0x10000 for full level. The targets are process-wide and set from
+ * any thread; each bank ramps its own present levels toward them while it renders. */
+const int32_t kLevelUnity = 0x10000;
+/* A ramp from silence to full lasts 480 output frames (10 ms): one step per frame. */
+const int32_t kLevelStep = kLevelUnity / 480 + 1;
+/* The index of the master level in the arrays of levels. */
+const int kMaster = ZA_GROUP_COUNT;
+
+std::atomic<int32_t> g_level_target[ZA_GROUP_COUNT + 1] = {kLevelUnity, kLevelUnity, kLevelUnity,
+                                                           kLevelUnity, kLevelUnity, kLevelUnity};
+
+int32_t level_to_fixed(float level) {
+    if (!(level > 0.0f))
+        return 0;
+    if (level >= 1.0f)
+        return kLevelUnity;
+    return static_cast<int32_t>(level * static_cast<float>(kLevelUnity) + 0.5f);
+}
+
+/* The sample scaled by a level; a full level passes it unchanged. */
+inline int32_t scaled(int32_t sample, int32_t level) {
+    return level == kLevelUnity ? sample : static_cast<int32_t>((static_cast<int64_t>(sample) * level) >> 16);
+}
 
 } // namespace
 
@@ -220,6 +248,11 @@ struct ZaBank {
     void *tick_user = nullptr;
     uint64_t frames_rendered = 0;
     int peak[2] = {0, 0}; /* largest absolute output samples since za_bank_take_peak */
+    /* The levels of the mix groups and of the master as this bank plays them now, and what they
+     * ramp toward (read from the process-wide targets once per piece of rendering). */
+    int32_t level_now[ZA_GROUP_COUNT + 1] = {kLevelUnity, kLevelUnity, kLevelUnity, kLevelUnity, kLevelUnity, kLevelUnity};
+    int32_t level_goal[ZA_GROUP_COUNT + 1] = {kLevelUnity, kLevelUnity, kLevelUnity, kLevelUnity, kLevelUnity, kLevelUnity};
+    bool levels_active = false; /* some level is not full, or ramps toward another */
 };
 
 namespace {
@@ -388,8 +421,33 @@ void noise_frame(Core &c) {
         c.noise_timer += reload;
 }
 
+/* Moves each present level one step toward its goal. */
+void step_levels(ZaBank *b) {
+    for (int g = 1; g <= kMaster; g++) {
+        int32_t &now = b->level_now[g];
+        const int32_t goal = b->level_goal[g];
+        if (now < goal)
+            now = now + kLevelStep > goal ? goal : now + kLevelStep;
+        else if (now > goal)
+            now = now - kLevelStep < goal ? goal : now - kLevelStep;
+    }
+}
+
+/* Reads the process-wide goals. A bank whose levels are all full and whose goals are full too
+ * takes the plain path. */
+void load_level_goals(ZaBank *b) {
+    bool active = false;
+    for (int g = 1; g <= kMaster; g++) {
+        b->level_goal[g] = g_level_target[g].load(std::memory_order_relaxed);
+        active = active || b->level_goal[g] != kLevelUnity || b->level_now[g] != kLevelUnity;
+    }
+    b->levels_active = active;
+}
+
 /* Mixes one output frame. stream_in holds one stereo frame per stream. */
 void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
+    if (b->levels_active)
+        step_levels(b);
     /* The output of the core mixed last: core 0's is core 1's external input, core 1's is the
      * output of the bank. */
     int32_t core_out[2] = {0, 0};
@@ -405,8 +463,9 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
             for (int st = 0; st < ZA_PCM_STREAMS; st++) {
                 const Stream &stream = b->streams[st];
                 for (int side = 0; side < 2; side++)
-                    dry[side] += static_cast<int32_t>(
-                        (static_cast<int64_t>(stream_in[st * 2 + side]) * stream.volume[side]) >> 15);
+                    dry[side] += scaled(static_cast<int32_t>((static_cast<int64_t>(stream_in[st * 2 + side]) *
+                                                              stream.volume[side]) >> 15),
+                                        b->level_now[stream.group]);
             }
         }
         int32_t previous_output = 0;
@@ -432,8 +491,9 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
 
             v.sample = (c.noise & bit) ? static_cast<int16_t>(c.noise_level) : interpolate(b, v);
             v.output = (v.sample * v.level) >> 15;
-            const int32_t left = (v.output * v.volume[0].level) >> 15;
-            const int32_t right = (v.output * v.volume[1].level) >> 15;
+            const int32_t group_level = b->level_now[v.group];
+            const int32_t left = scaled((v.output * v.volume[0].level) >> 15, group_level);
+            const int32_t right = scaled((v.output * v.volume[1].level) >> 15, group_level);
             if (c.dry & bit) {
                 dry[0] += left;
                 dry[1] += right;
@@ -462,8 +522,8 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
             core_out[side] = clamp16((sum * c.master[side].level) >> 15);
         }
     }
-    out[0] = static_cast<int16_t>(core_out[0]);
-    out[1] = static_cast<int16_t>(core_out[1]);
+    out[0] = static_cast<int16_t>(scaled(core_out[0], b->level_now[kMaster]));
+    out[1] = static_cast<int16_t>(scaled(core_out[1], b->level_now[kMaster]));
 
     /* Address callbacks of this frame. A callback may change its own slot. A block
      * entered by a key on inside a callback is reported after the next frame. */
@@ -807,6 +867,46 @@ void za_pcm_stream_set_pull(ZaBank *b, int stream, ZaPcmPull pull, void *user) {
     b->streams[stream].pull_user = user;
 }
 
+void za_voice_set_group(ZaBank *b, int voice, int group) {
+    if (!valid_voice(b, voice))
+        return;
+    Guard guard(b->mutex);
+    b->voices[voice].group = static_cast<uint8_t>(group > ZA_GROUP_NONE && group < ZA_GROUP_COUNT ? group : ZA_GROUP_NONE);
+}
+
+void za_pcm_stream_set_group(ZaBank *b, int stream, int group) {
+    if (!valid_stream(b, stream))
+        return;
+    Guard guard(b->mutex);
+    b->streams[stream].group = static_cast<uint8_t>(group > ZA_GROUP_NONE && group < ZA_GROUP_COUNT ? group : ZA_GROUP_NONE);
+}
+
+void za_mix_set_group_level(int group, float level) {
+    if (group > ZA_GROUP_NONE && group < ZA_GROUP_COUNT)
+        g_level_target[group].store(level_to_fixed(level), std::memory_order_relaxed);
+}
+
+void za_mix_set_master_level(float level) {
+    g_level_target[kMaster].store(level_to_fixed(level), std::memory_order_relaxed);
+}
+
+float za_mix_group_level(int group) {
+    if (!(group > ZA_GROUP_NONE && group < ZA_GROUP_COUNT))
+        return 1.0f;
+    return static_cast<float>(g_level_target[group].load(std::memory_order_relaxed)) / static_cast<float>(kLevelUnity);
+}
+
+float za_mix_master_level(void) {
+    return static_cast<float>(g_level_target[kMaster].load(std::memory_order_relaxed)) / static_cast<float>(kLevelUnity);
+}
+
+float za_bank_group_level_now(ZaBank *b, int group) {
+    if (!b || group < ZA_GROUP_NONE || group >= ZA_GROUP_COUNT)
+        return 1.0f;
+    Guard guard(b->mutex);
+    return static_cast<float>(b->level_now[group]) / static_cast<float>(kLevelUnity);
+}
+
 void za_pcm_stream_set_volume(ZaBank *b, int stream, int32_t left, int32_t right) {
     if (!valid_stream(b, stream))
         return;
@@ -841,6 +941,7 @@ void za_bank_render(ZaBank *b, int16_t *stereo_out, int frames) {
         if (b->tick && b->tick_countdown < n)
             n = b->tick_countdown;
         gather_streams(b, stream_in, n);
+        load_level_goals(b);
         for (int i = 0; i < n; i++) {
             mix_frame(b, stream_in + i * 4, stereo_out + i * 2);
             for (int side = 0; side < 2; side++) {

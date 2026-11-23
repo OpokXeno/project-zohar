@@ -438,10 +438,16 @@ X2SndStream *x2_snd_stream_create(void) {
         s->state = X2_SND_STREAM_STOP;
         s->buffered_frame = UINT32_MAX;
         volume_apply(s);
+        za_pcm_stream_set_group(x2_snd.bank, i, ZA_GROUP_NONE);
         za_pcm_stream_set_pull(x2_snd.bank, i, stream_pull, s);
         return s;
     }
     return NULL;
+}
+
+void x2_snd_stream_set_group(X2SndStream *s, int group) {
+    if (s != NULL && x2_snd.bank != NULL)
+        za_pcm_stream_set_group(x2_snd.bank, s->index, group);
 }
 
 void x2_snd_stream_stop(X2SndStream *s) {

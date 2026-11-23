@@ -48,6 +48,62 @@ typedef struct ZaDevOutputCounters {
 } ZaDevOutputCounters;
 void za_dev_output_counters(ZaDevOutputCounters *out);
 
+/* ---- Choice of the output device and of the buffer ----
+ *
+ * The outputs play on the system's default device, which they follow when the system changes it
+ * (the platform library moves a default output to the new default device). A named device can be
+ * chosen instead, also while sound plays: the output moves to it without restarting the game (the
+ * sound that the old device still held, a few hundredths of a second, is dropped). When the chosen
+ * device goes away the output falls back to the default device, and returns to the chosen one when
+ * it is back; each move is reported as an event for the program to show. The program calls
+ * za_dev_service now and then (a few times a second is enough) to notice devices that come and go.
+ *
+ * The stream the games give is always 48 kHz stereo. The platform library converts it to what the
+ * device takes: a device of another sample rate is resampled, and one with more than two channels
+ * gets the stereo mix on its front left and right channels, the other channels silent (the library's
+ * own rule: checked with SDL 3.4 for 5.1 and 7.1). Neither stepped devices (--step) nor silent outputs (--hidden) have a
+ * choice of device: sound written to a file never depends on it. */
+#define ZA_DEV_NAME_MAX 160
+
+typedef struct ZaDevOutput {
+    char name[ZA_DEV_NAME_MAX]; /* the system's name of the device */
+} ZaDevOutput;
+/* The playback devices the system has now, up to max of them, in the system's order. Returns the
+ * number written, or 0 when the system has no audio. Starts the platform's audio system when it
+ * has not started (for the launcher). */
+int za_dev_list_outputs(ZaDevOutput *out, int max);
+
+/* Chooses the device by the name of za_dev_list_outputs ("" for the system's default, which is the
+ * start value). Applies to open outputs at once and to those opened later. A name that no device
+ * has is kept: the default plays meanwhile and the choice is taken up when the device appears. */
+void za_dev_set_output(const char *name);
+
+enum { ZA_DEV_LATENCY_NORMAL = 0, ZA_DEV_LATENCY_LOW = 1, ZA_DEV_LATENCY_HIGH = 2 };
+/* The size of the output's buffer: normal leaves it to the platform library (what the outputs
+ * always did), low asks for 512 frames (10.7 ms) and high for 4096 (85 ms). Applies to open outputs
+ * at once, by opening them again, and to those opened later. Low can make the sound break up on a
+ * slow machine, which the output counters (za_dev_output_counters) show. */
+void za_dev_set_latency(int latency);
+
+#define ZA_DEV_EVENT_FELL_BACK 1 /* the chosen device is gone: the default plays instead */
+#define ZA_DEV_EVENT_RETURNED 2  /* the chosen device is back and plays again */
+#define ZA_DEV_EVENT_FAILED 3    /* the chosen device could not be opened: the default plays */
+typedef struct ZaDevEvent {
+    int type;
+    char name[ZA_DEV_NAME_MAX]; /* the chosen device */
+} ZaDevEvent;
+/* Takes the oldest event not yet taken. Returns false when there is none. Any thread. */
+bool za_dev_poll_event(ZaDevEvent *out);
+
+/* Looks at the devices the system has and moves the outputs to the chosen device, or to the default
+ * when it is missing. Cheap when called often: it looks at most twice a second, unless force is
+ * set. Call it from the thread that runs the game. No effect for stepped or silent outputs. */
+void za_dev_service(bool force);
+
+/* The name of the device the first system output plays on now, or "" when there is none or the
+ * platform library does not say. */
+void za_dev_active_output(char *name, int size);
+
 /* ---- Silent output, for hidden runs ----
  * Chosen before the first za_dev_open, it makes the system outputs consume the mix at the real
  * rate without playing it anywhere: the platform library's null output takes the place of the

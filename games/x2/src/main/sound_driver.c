@@ -244,6 +244,9 @@ int x2_soundSlotReopen(int index) {
         x2_snd_stream_destroy(slot->stream);
     }
     slot->stream = x2_snd_stream_create();
+    /* Slot 0 plays the background music and the music of events, slot 1 the battle actions' spoken lines
+     * and the scripts' streams. */
+    x2_snd_stream_set_group(slot->stream, index == 0 ? ZA_GROUP_MUSIC : ZA_GROUP_VOICES);
     x2_soundSlotSetVolume(index, -1, 0);
     return 0;
 }

@@ -1,0 +1,96 @@
+/* The choice of the output device and of the buffer, on the platform library's dummy output: the
+ * list of devices, a chosen name that does not exist (the default plays and a notice is made, then
+ * a notice when a device of that name is there), a change of the buffer size and of the choice while
+ * sound plays, and that the sound clock goes on across the changes. */
+#include "zohar/za_dev.h"
+#include "zohar/zp.h"
+#include "ztest.h"
+
+#include <cstring>
+
+namespace {
+
+void wait_ms(uint64_t ms) {
+    zp_sleep_until_ns(zp_time_ns() + ms * 1000000ull);
+}
+
+} // namespace
+
+int main() {
+    zp_init("zohar-test");
+    ZaDevOutput list[32];
+    const int listed = za_dev_list_outputs(list, 32);
+    printf("%d output devices", listed);
+    for (int i = 0; i < listed; i++)
+        printf(", '%s'", list[i].name);
+    printf("\n");
+    if (za_dev_list_outputs(nullptr, 4) != 0)
+        ZTEST_CHECK(false);
+
+    /* A name no device has: the default plays, and one notice says so. */
+    za_dev_set_output("There is no such device");
+    ZaBank *bank = za_bank_create(2u << 20, 48);
+    ZaDevice *device = za_dev_open(bank);
+    if (!device) {
+        printf("no audio output on this machine, skipped\n");
+        return 77;
+    }
+    ZaDevEvent event;
+    ZTEST_CHECK(za_dev_poll_event(&event));
+    ZTEST_CHECK_EQ(event.type, ZA_DEV_EVENT_FELL_BACK);
+    ZTEST_CHECK_EQ(std::strcmp(event.name, "There is no such device"), 0);
+    ZTEST_CHECK(!za_dev_poll_event(&event));
+    wait_ms(150);
+    ZTEST_CHECK(za_bank_frames_rendered(bank) > 0);
+    /* Looking again changes nothing and makes no second notice. */
+    za_dev_service(true);
+    za_dev_service(true);
+    ZTEST_CHECK(!za_dev_poll_event(&event));
+
+    /* The buffer size changes while it plays: the output is opened again and the clock goes on. */
+    const uint64_t played_before = za_dev_played_ns(device);
+    za_dev_set_latency(ZA_DEV_LATENCY_LOW);
+    wait_ms(150);
+    const uint64_t rendered_low = za_bank_frames_rendered(bank);
+    ZTEST_CHECK(za_dev_played_ns(device) >= played_before);
+    za_dev_set_latency(ZA_DEV_LATENCY_HIGH);
+    wait_ms(150);
+    ZTEST_CHECK(za_bank_frames_rendered(bank) > rendered_low);
+    za_dev_set_latency(ZA_DEV_LATENCY_NORMAL);
+    wait_ms(100);
+    ZTEST_CHECK(za_dev_played_ns(device) >= played_before);
+
+    /* A device the system lists is chosen by its name; the notice of the missing name does not return
+     * (the new choice has not failed), and the active output is that device. */
+    if (listed > 0) {
+        za_dev_set_output(list[0].name);
+        wait_ms(150);
+        char active[ZA_DEV_NAME_MAX];
+        za_dev_active_output(active, sizeof(active));
+        printf("active output: '%s'\n", active);
+        ZTEST_CHECK_EQ(std::strcmp(active, list[0].name), 0);
+        ZTEST_CHECK(!za_dev_poll_event(&event));
+        const uint64_t played = za_dev_played_ns(device);
+        wait_ms(100);
+        ZTEST_CHECK(za_dev_played_ns(device) > played);
+    }
+    /* Back to the default. */
+    za_dev_set_output("");
+    wait_ms(100);
+    ZTEST_CHECK(!za_dev_poll_event(&event));
+
+    /* Pausing and the rate survive a change of output. */
+    za_dev_pause(device, true);
+    za_dev_set_latency(ZA_DEV_LATENCY_LOW);
+    const uint64_t frozen = za_dev_played_ns(device);
+    wait_ms(200);
+    ZTEST_CHECK_EQ(za_dev_played_ns(device), frozen);
+    za_dev_pause(device, false);
+    wait_ms(150);
+    ZTEST_CHECK(za_dev_played_ns(device) > frozen);
+
+    za_dev_close(device);
+    za_bank_destroy(bank);
+    zp_shutdown();
+    ZTEST_END();
+}

@@ -4,6 +4,7 @@
 #include "ssd/ssd_mem.h"
 #include "ssd/ssd_voic.h"
 #include "ssd/ssd_wave.h"
+#include "zohar/za.h"
 
 int x1_SsdGetNewDeivceID(void);
 void x1_SsdLinkMidiDevice(SsdMidiDevice *device);
@@ -34,6 +35,7 @@ SsdMidiDevice *x1_SsdNewMidiDevice(int channel_count, int allocation_mode, const
     device->id = x1_SsdGetNewDeivceID();
     device->channel_count = channel_count;
     device->output_volume = SSD_MIDI_VALUE_MAX;
+    device->group = ZA_GROUP_EFFECTS; /* the sequences of music change it */
     if (voice_range != 0) {
         device->voice_range = *voice_range;
         if (device->voice_range.first >= SSD_VOICE_COUNT)

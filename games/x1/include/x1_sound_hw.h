@@ -61,6 +61,20 @@
 #define X1_SOUND_HW_CORES 2
 #define X1_SOUND_HW_CORE_VOICES 24
 
+/* ---- Mix groups ----
+ *
+ * The bank scales its voices by a level for each mix group (za.h, ZaGroup), which the player sets.
+ * The driver tags each hardware voice with the group it plays for when it keys it on: the voices
+ * of music sequences are ZA_GROUP_MUSIC and those of effects ZA_GROUP_EFFECTS (the group of their
+ * MIDI device, ssd_chan.h). A voice that no sequence owns plays a stream: the voice streams and
+ * the movie sound use the same stream voices of the driver, so the game tells them apart by the
+ * group it sets before it opens a stream (x1_sound_hw_stream_group): ZA_GROUP_VOICES at the start,
+ * ZA_GROUP_MOVIES while a movie's sound plays. The block input (stream 0 of the bank) is always
+ * ZA_GROUP_VOICES. */
+void x1_sound_hw_voice_group(int voice, int group);
+void x1_sound_hw_stream_group(int group);
+int x1_sound_hw_stream_group_get(void);
+
 /* ---- Start and stop ---- */
 
 /* Creates the bank with 2 MiB of sound memory and 48 voices and opens the output device.

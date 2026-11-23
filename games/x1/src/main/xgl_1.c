@@ -20,6 +20,7 @@
 #include "main/ssd_3.h"
 #include "main/ssd_init.h"
 #include "x1_movie.h"
+#include "x1_sound_hw.h"
 #include "zohar/zlog.h"
 
 /* The "XTX" signature word of the texture header written by xglMovieMakeXtxHeader and the
@@ -269,6 +270,9 @@ static void movie_audio_open(XglMovieInfo *info) {
         info->audioSampleRate = sound.sample_rate;
     else
         info->audioEnded = 1;
+    /* The movie's sound plays on the driver's stream voices, as the voice streams do: the mix
+     * group of the player's movie volume is set before they start. */
+    x1_sound_hw_stream_group(ZA_GROUP_MOVIES);
     x1_SsdInitVagStreamStereo(MPEG_AUDIO_CHUNK_BYTES, MPEG_AUDIO_CHUNK_SLOTS);
     do {
     } while (x1_SsdGetResultValue(&result) < 0);
@@ -347,6 +351,7 @@ static void movie_audio_close(XglMovieInfo *info) {
     x1_SsdDisposeVagStream();
     do {
     } while (x1_SsdGetResultValue(&value) < 0);
+    x1_sound_hw_stream_group(ZA_GROUP_VOICES);
     info->audioOpen = 0;
     info->audioPending = 0;
 }

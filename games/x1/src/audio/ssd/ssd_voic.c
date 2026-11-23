@@ -101,6 +101,11 @@ SsdVoice *x1_SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
 void x1_SsdKeyonVoice(SsdVoice *voice) {
     int core;
     unsigned int mask;
+    /* The voice's mix group: its sequence's (music or effects), or for a voice that no sequence
+     * owns (a stream or a sampling voice) the group the stream in play was opened for. */
+    x1_sound_hw_voice_group(voice->core * SSD_CORE_VOICE_COUNT + voice->number,
+                            voice->channel != 0 && voice->channel->device != 0 ? voice->channel->device->group
+                                                                               : x1_sound_hw_stream_group_get());
     voice->allocation.priority |= SSD_VOICE_PRIORITY_ACTIVE;
     voice->flags = SSD_VOICE_FLAG_ALL;
     core = voice->core;

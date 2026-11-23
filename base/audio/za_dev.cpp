@@ -8,12 +8,18 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <mutex>
+#include <string>
 #include <vector>
 
 struct ZaDevice {
     ZaBank *bank = nullptr;
-    SDL_AudioStream *stream = nullptr; /* null for a stepped device */
+    /* Null for a stepped device. Changed only by reopen, with stream_lock held; read by other threads
+     * with it held (the audio thread's callback gets the stream as an argument and never reads it). */
+    SDL_AudioStream *stream = nullptr;
+    std::mutex stream_lock;
+    SDL_AudioDeviceID open_id = 0; /* what the stream was opened on: a device, or the system default */
     std::atomic<uint64_t> frames_given{0};
     std::atomic<float> volume{1.0f};
     std::vector<int16_t> buffer;
@@ -46,6 +52,25 @@ struct Rate {
 
 /* za_dev_set_silent: the outputs open on the platform library's null device. */
 std::atomic<bool> g_silent{false};
+
+/* The choice of the output device and the buffer size, and the notices of a device that went away or
+ * came back (za_dev_set_output, za_dev_poll_event). */
+struct Choice {
+    std::mutex mutex;
+    std::string name;      /* "" for the system default */
+    int latency = ZA_DEV_LATENCY_NORMAL;
+    bool fell_back = false; /* the chosen device is missing and the default plays instead */
+    std::deque<ZaDevEvent> events;
+    uint64_t checked_ns = 0; /* the last time za_dev_service looked at the devices */
+} g_choice;
+
+void push_event(int type, const std::string &name) {
+    ZaDevEvent e = {};
+    e.type = type;
+    std::snprintf(e.name, sizeof(e.name), "%s", name.c_str());
+    if (g_choice.events.size() < 16)
+        g_choice.events.push_back(e);
+}
 
 /* za_dev_output_counters */
 struct OutputCounters {
@@ -106,6 +131,100 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional_amount, in
     }
 }
 
+/* Starts the platform's audio system for the first use. False when it has none. */
+bool ensure_audio() {
+    if (!SDL_WasInit(SDL_INIT_AUDIO)) {
+        /* The null output is chosen above the environment, so that a hidden run never reaches
+         * the speakers. It takes the sound at the rate of a real device. */
+        if (g_silent.load())
+            SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    }
+    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        zlog_write(zlog_channel("audio"), ZLOG_WARN, "no audio system: %s", SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
+/* The id of the playback device with this name, or 0. */
+SDL_AudioDeviceID find_device(const std::string &name) {
+    int count = 0;
+    SDL_AudioDeviceID *ids = SDL_GetAudioPlaybackDevices(&count);
+    SDL_AudioDeviceID found = 0;
+    for (int i = 0; ids && i < count && !found; i++) {
+        const char *device_name = SDL_GetAudioDeviceName(ids[i]);
+        if (device_name && name == device_name)
+            found = ids[i];
+    }
+    SDL_free(ids);
+    return found;
+}
+
+/* The device to open now: the chosen one, or the system default when none is chosen or the chosen
+ * one is missing. missing tells the second case. */
+SDL_AudioDeviceID wanted_device(const std::string &chosen, bool *missing) {
+    *missing = false;
+    if (chosen.empty())
+        return SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+    SDL_AudioDeviceID id = find_device(chosen);
+    if (id)
+        return id;
+    *missing = true;
+    return SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+}
+
+/* Opens a stream on a device, paused, with the buffer size of the choice. */
+SDL_AudioStream *open_stream(ZaDevice *d, SDL_AudioDeviceID id, int latency) {
+    SDL_AudioSpec spec;
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = 2;
+    spec.freq = ZA_DEV_SAMPLE_RATE;
+    if (latency == ZA_DEV_LATENCY_LOW)
+        SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
+    else if (latency == ZA_DEV_LATENCY_HIGH)
+        SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "4096");
+    else
+        SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
+    SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(id, &spec, feed, d);
+    if (stream && g_rate.ratio != 1.0)
+        SDL_SetAudioStreamFrequencyRatio(stream, static_cast<float>(g_rate.ratio));
+    return stream;
+}
+
+/* Lets a freshly opened stream play, unless the output is paused. g_rate.mutex is held. */
+void start_stream(ZaDevice *d) {
+    if (!g_rate.paused && !d->paused)
+        SDL_ResumeAudioStreamDevice(d->stream);
+}
+
+/* Moves a system output to another device, with g_rate.mutex held. The new stream is opened first
+ * and the old one is destroyed after the swap, so that the output is never without a stream. What
+ * the old device still held is dropped, and taken from the count of frames given so that the played
+ * time stays where it was. False when the device could not be opened (the output stays). */
+bool reopen(ZaDevice *d, SDL_AudioDeviceID id, int latency) {
+    SDL_AudioStream *fresh = open_stream(d, id, latency);
+    if (!fresh)
+        return false;
+    SDL_AudioStream *old;
+    int queued_bytes;
+    {
+        std::lock_guard<std::mutex> lock(d->stream_lock);
+        old = d->stream;
+        queued_bytes = SDL_GetAudioStreamQueued(old);
+        d->stream = fresh;
+        d->open_id = id;
+    }
+    SDL_PauseAudioStreamDevice(old);
+    SDL_DestroyAudioStream(old); /* waits for a callback that is running */
+    if (queued_bytes > 0) {
+        const uint64_t dropped = static_cast<uint64_t>(queued_bytes) / 4;
+        uint64_t given = d->frames_given.load();
+        d->frames_given.store(given > dropped ? given - dropped : 0);
+    }
+    start_stream(d);
+    return true;
+}
+
 } // namespace
 
 ZaDevice *za_dev_open(ZaBank *bank) {
@@ -121,37 +240,44 @@ ZaDevice *za_dev_open(ZaBank *bank) {
             return d;
         }
     }
-    if (!SDL_WasInit(SDL_INIT_AUDIO)) {
-        /* The null output is chosen above the environment, so that a hidden run never reaches
-         * the speakers. It takes the sound at the rate of a real device. */
-        if (g_silent.load())
-            SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
-    }
-    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        zlog_write(zlog_channel("audio"), ZLOG_WARN, "no audio system: %s", SDL_GetError());
+    if (!ensure_audio())
         return nullptr;
-    }
     ZaDevice *d = new ZaDevice();
     d->bank = bank;
-    SDL_AudioSpec spec;
-    spec.format = SDL_AUDIO_S16;
-    spec.channels = 2;
-    spec.freq = ZA_DEV_SAMPLE_RATE;
-    d->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed, d);
+    std::string chosen;
+    int latency;
+    {
+        std::lock_guard<std::mutex> lock(g_choice.mutex);
+        chosen = g_silent.load() ? std::string() : g_choice.name;
+        latency = g_choice.latency;
+    }
+    bool missing = false;
+    SDL_AudioDeviceID id = wanted_device(chosen, &missing);
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    d->stream = open_stream(d, id, latency);
+    if (!d->stream && id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) {
+        /* The chosen device did not open: the default plays. */
+        zlog_write(zlog_channel("audio"), ZLOG_WARN, "the output device '%s' did not open: %s", chosen.c_str(),
+                   SDL_GetError());
+        id = SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+        missing = true;
+        d->stream = open_stream(d, id, latency);
+    }
     if (!d->stream) {
         zlog_write(zlog_channel("audio"), ZLOG_WARN, "no audio output: %s", SDL_GetError());
         delete d;
         return nullptr;
     }
+    d->open_id = id;
     {
-        std::lock_guard<std::mutex> lock(g_rate.mutex);
-        if (g_rate.ratio != 1.0)
-            SDL_SetAudioStreamFrequencyRatio(d->stream, static_cast<float>(g_rate.ratio));
-        g_rate.devices.push_back(d);
-        if (g_rate.paused)
-            return d;
+        std::lock_guard<std::mutex> choice_lock(g_choice.mutex);
+        if (missing && !g_choice.fell_back) {
+            g_choice.fell_back = true;
+            push_event(ZA_DEV_EVENT_FELL_BACK, chosen);
+        }
     }
-    SDL_ResumeAudioStreamDevice(d->stream);
+    g_rate.devices.push_back(d);
+    start_stream(d);
     return d;
 }
 
@@ -173,9 +299,10 @@ void za_dev_pause_outputs(bool paused) {
         return;
     g_rate.paused = paused;
     for (ZaDevice *d : g_rate.devices) {
+        std::lock_guard<std::mutex> stream_lock(d->stream_lock);
         if (paused)
             SDL_PauseAudioStreamDevice(d->stream);
-        else
+        else if (!d->paused)
             SDL_ResumeAudioStreamDevice(d->stream);
     }
 }
@@ -184,8 +311,10 @@ void za_dev_set_rate(double ratio) {
     ratio = std::clamp(ratio, 0.5, 2.0);
     std::lock_guard<std::mutex> lock(g_rate.mutex);
     g_rate.ratio = ratio;
-    for (ZaDevice *d : g_rate.devices)
+    for (ZaDevice *d : g_rate.devices) {
+        std::lock_guard<std::mutex> stream_lock(d->stream_lock);
         SDL_SetAudioStreamFrequencyRatio(d->stream, static_cast<float>(ratio));
+    }
 }
 
 void za_dev_close(ZaDevice *d) {
@@ -215,9 +344,12 @@ void za_dev_pause(ZaDevice *d, bool paused) {
         d->paused = paused;
         return;
     }
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    std::lock_guard<std::mutex> stream_lock(d->stream_lock);
+    d->paused = paused;
     if (paused)
         SDL_PauseAudioStreamDevice(d->stream);
-    else
+    else if (!g_rate.paused)
         SDL_ResumeAudioStreamDevice(d->stream);
 }
 
@@ -229,7 +361,11 @@ uint64_t za_dev_played_ns(ZaDevice *d) {
     if (!d->stream)
         return d->frames_given.load() * 1000000000ull / ZA_DEV_SAMPLE_RATE;
     uint64_t given = d->frames_given.load();
-    int queued_bytes = SDL_GetAudioStreamQueued(d->stream);
+    int queued_bytes;
+    {
+        std::lock_guard<std::mutex> lock(d->stream_lock);
+        queued_bytes = SDL_GetAudioStreamQueued(d->stream);
+    }
     uint64_t queued = queued_bytes > 0 ? static_cast<uint64_t>(queued_bytes) / 4 : 0;
     uint64_t played = given > queued ? given - queued : 0;
     return played * 1000000000ull / ZA_DEV_SAMPLE_RATE;
@@ -288,5 +424,137 @@ void za_dev_step_to(uint64_t time_ns) {
             write_wav_header(d->wav, d->wav_frames);
             std::fflush(d->wav);
         }
+    }
+}
+
+int za_dev_list_outputs(ZaDevOutput *out, int max) {
+    if (!out || max <= 0 || !ensure_audio())
+        return 0;
+    int count = 0;
+    SDL_AudioDeviceID *ids = SDL_GetAudioPlaybackDevices(&count);
+    int written = 0;
+    for (int i = 0; ids && i < count && written < max; i++) {
+        const char *name = SDL_GetAudioDeviceName(ids[i]);
+        if (!name || !*name)
+            continue;
+        std::snprintf(out[written].name, sizeof(out[written].name), "%s", name);
+        written++;
+    }
+    SDL_free(ids);
+    return written;
+}
+
+/* Moves the system outputs to the device the choice now calls for. */
+static void apply_choice(bool latency_changed) {
+    std::string chosen;
+    int latency;
+    {
+        std::lock_guard<std::mutex> lock(g_choice.mutex);
+        chosen = g_choice.name;
+        latency = g_choice.latency;
+    }
+    bool missing = false;
+    std::vector<ZaDevice *> devices;
+    {
+        std::lock_guard<std::mutex> lock(g_rate.mutex);
+        devices = g_rate.devices;
+    }
+    if (devices.empty())
+        return;
+    SDL_AudioDeviceID id = wanted_device(chosen, &missing);
+    bool failed = false;
+    {
+        std::lock_guard<std::mutex> lock(g_rate.mutex);
+        for (ZaDevice *d : devices) {
+            if (std::find(g_rate.devices.begin(), g_rate.devices.end(), d) == g_rate.devices.end())
+                continue; /* closed meanwhile */
+            if (d->open_id == id && !latency_changed)
+                continue;
+            if (!reopen(d, id, latency)) {
+                zlog_write(zlog_channel("audio"), ZLOG_WARN, "the output device '%s' did not open: %s", chosen.c_str(),
+                           SDL_GetError());
+                failed = !chosen.empty() && id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+            }
+        }
+    }
+    std::lock_guard<std::mutex> lock(g_choice.mutex);
+    if (failed) {
+        if (!g_choice.fell_back)
+            push_event(ZA_DEV_EVENT_FAILED, chosen);
+        g_choice.fell_back = true;
+    } else if (missing && !g_choice.fell_back) {
+        g_choice.fell_back = true;
+        push_event(ZA_DEV_EVENT_FELL_BACK, chosen);
+    } else if (!missing && g_choice.fell_back) {
+        g_choice.fell_back = false;
+        if (!chosen.empty())
+            push_event(ZA_DEV_EVENT_RETURNED, chosen);
+    }
+}
+
+void za_dev_set_output(const char *name) {
+    {
+        std::lock_guard<std::mutex> lock(g_choice.mutex);
+        const std::string wanted = name ? name : "";
+        if (wanted != g_choice.name) {
+            g_choice.name = wanted;
+            g_choice.fell_back = false; /* a new choice has not failed yet */
+        }
+    }
+    za_dev_service(true);
+}
+
+void za_dev_set_latency(int latency) {
+    if (latency < ZA_DEV_LATENCY_NORMAL || latency > ZA_DEV_LATENCY_HIGH)
+        latency = ZA_DEV_LATENCY_NORMAL;
+    {
+        std::lock_guard<std::mutex> lock(g_choice.mutex);
+        if (g_choice.latency == latency)
+            return;
+        g_choice.latency = latency;
+    }
+    if (!g_silent.load())
+        apply_choice(true);
+}
+
+bool za_dev_poll_event(ZaDevEvent *out) {
+    std::lock_guard<std::mutex> lock(g_choice.mutex);
+    if (g_choice.events.empty())
+        return false;
+    if (out)
+        *out = g_choice.events.front();
+    g_choice.events.pop_front();
+    return true;
+}
+
+void za_dev_service(bool force) {
+    if (g_silent.load() || !SDL_WasInit(SDL_INIT_AUDIO))
+        return;
+    {
+        std::lock_guard<std::mutex> lock(g_choice.mutex);
+        const uint64_t now = SDL_GetTicksNS();
+        if (!force && now - g_choice.checked_ns < 500000000ull)
+            return;
+        g_choice.checked_ns = now;
+    }
+    apply_choice(false);
+}
+
+void za_dev_active_output(char *name, int size) {
+    if (!name || size <= 0)
+        return;
+    name[0] = 0;
+    ZaDevice *d = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_rate.mutex);
+        if (!g_rate.devices.empty())
+            d = g_rate.devices.front();
+        if (!d)
+            return;
+        std::lock_guard<std::mutex> stream_lock(d->stream_lock);
+        const SDL_AudioDeviceID id = SDL_GetAudioStreamDevice(d->stream);
+        const char *device_name = id ? SDL_GetAudioDeviceName(id) : nullptr;
+        if (device_name)
+            std::snprintf(name, static_cast<size_t>(size), "%s", device_name);
     }
 }

@@ -284,6 +284,8 @@ static void layer_start(int unit, int channel, int note, int velocity, int slot,
     params.envelope1 = layer->envelope1;
     params.envelope2 = layer->envelope2;
     za_voice_set(x2_snd.bank, voice, &params, ZA_VOICE_ALL);
+    /* The mix group: unit 0 plays the music, units 1 to 4 the sound effects (x2_sound.h). */
+    za_voice_set_group(x2_snd.bank, voice, unit == 0 ? ZA_GROUP_MUSIC : ZA_GROUP_EFFECTS);
     voice_apply_reverb(voice);
     za_voice_key(x2_snd.bank, (uint64_t)1 << voice, 0);
 }

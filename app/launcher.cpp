@@ -4,6 +4,7 @@
 #include "conversion.h"
 #include "debug_wiring.h"
 #include "problem_report.h"
+#include "audio_options.h"
 #include "display.h"
 #include "input_options.h"
 #include "input_screen.h"
@@ -83,6 +84,7 @@ struct SavesScreen {
 struct SettingsScreen {
     ZcfgRegistry *registry = nullptr;
     DisplayOptions display;
+    AudioOptions audio;
     InputOptions input;
     UiOptions ui;
     InputRuntime *input_runtime = nullptr;
@@ -401,6 +403,7 @@ void settings_open(SettingsScreen &screen, int log) {
         screen.path = std::string(folder) + "settings.toml";
     screen.registry = zcfg_registry_create();
     display_register_options(screen.registry, &screen.display);
+    audio_register_options(screen.registry, &screen.audio);
     ui_register_options(screen.registry, &screen.ui);
     /* The bindings are named by the controls of the first game. */
     const ZGameModule *first = app_games().front();
@@ -481,14 +484,14 @@ void draw_about() {
 }
 
 /* The words of --launcher-open, read before the first draw: the page shown first, the settings
- * group whose tab is shown (display, input, or a group's id such as ui or files), the profile of
+ * group whose tab is shown (display, input, or a group's id such as audio, ui or files), the profile of
  * the remapping screen and a capture that waits from the start. */
 void apply_open_words(Launcher *l) {
     SettingsScreen &screen = l->settings;
     std::string open, profile, action;
     if (open_word(l->args.launcher_open, "display", nullptr))
         open += "video,";
-    for (const char *group : {"ui", "files", "video", "debug"}) {
+    for (const char *group : {"audio", "ui", "files", "video", "debug"}) {
         if (open_word(l->args.launcher_open, group, nullptr))
             open += std::string(group) + ",";
     }

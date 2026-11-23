@@ -30,6 +30,7 @@ enum SettingsWidget {
     SETTINGS_WIDGET_TEXT,         /* string */
     SETTINGS_WIDGET_LANGUAGE,     /* ui.language: the language files found */
     SETTINGS_WIDGET_DISPLAY,      /* video.display: the displays connected */
+    SETTINGS_WIDGET_AUDIO_DEVICE, /* audio.device: the sound output devices the system has */
     SETTINGS_WIDGET_REMAPPING     /* input.*: edited by the remapping screen, not one by one */
 };
 const int kSettingsSliderSpan = 400;
@@ -46,7 +47,7 @@ struct SettingsGroup {
 std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r);
 
 /* The section of its group's tab that an option is listed under ("window", "picture", "graphics",
- * "advanced": the title is the string settings.section.NAME), or null for a group without
+ * "advanced", "volume", "output": the title is the string settings.section.NAME), or null for a group without
  * sections. */
 const char *settings_section_for(const ZcfgOption *o);
 /* False for an option the view does not show: the settings file and the command line set it. */

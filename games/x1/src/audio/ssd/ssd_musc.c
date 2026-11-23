@@ -5,6 +5,7 @@
 #include "ssd/ssd_mem.h"
 #include "ssd/ssd_seq.h"
 #include "ssd/ssd_wave.h"
+#include "zohar/za.h"
 
 void x1_SsdInitMusicTrackRec(SsdSequence *sequence);
 int x1_SsdGetSeqWorkSize(SsdMusicData *data);
@@ -89,6 +90,7 @@ int x1_ssd_SsdAddSequenceData(SsdMusicData *data) {
         x1_SsdDisposeSequenceBuffer(sequence);
         return SSD_ERROR_NO_MIDI_DEVICE;
     }
+    sequence->device->group = ZA_GROUP_MUSIC;
     x1_SsdSetDataAddress(sequence);
     x1_SsdInitSequence(sequence);
     x1_SsdSetSeqReverb(sequence);

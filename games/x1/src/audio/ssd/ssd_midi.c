@@ -1,6 +1,7 @@
 #include "ssd/ssd_midi.h"
 #include "ssd/ssd_chan.h"
 #include "ssd/ssd_mem.h"
+#include "zohar/za.h"
 
 typedef void (*SsdMidiController)(SsdChannel *channel, int value);
 
@@ -39,6 +40,8 @@ SsdMidiDevice *x1_SsdMakeMidiSequenceRec(int channel) {
         x1_SsdMidi.queues[queue].count = 0;
     x1_SsdMidi.queue_index = 0;
     device = x1_SsdNewMidiDevice(channel, 0, 0);
+    if (device != 0)
+        device->group = ZA_GROUP_MUSIC;
     x1_SsdMidi.device = device;
     x1_SsdResetMidiDeviceParam(device, x1_SsdMidi.queue_index);
     x1_SsdResetChannelAll(device, x1_SsdMidi.queue_index);

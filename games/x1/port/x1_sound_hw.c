@@ -49,6 +49,8 @@ typedef struct SoundHw {
      * volume words were not both 0. */
     unsigned int key_ons;
     unsigned int key_ons_with_volume;
+
+    int stream_group; /* the mix group of the stream voices keyed on from now (x1_sound_hw_stream_group) */
 } SoundHw;
 
 static SoundHw hw;
@@ -67,6 +69,7 @@ static void reset_state(void) {
     int core;
 
     memset(&hw, 0, sizeof(hw));
+    hw.stream_group = ZA_GROUP_VOICES;
     /* A new bank has every voice in the dry mix and nothing else switched on. */
     for (core = 0; core < X1_SOUND_HW_CORES; core++)
         hw.dry[core] = 0xffffff;
@@ -79,6 +82,7 @@ int x1_sound_hw_start_with_bank(ZaBank *bank) {
         x1_sound_hw_stop();
     reset_state();
     hw.bank = bank;
+    za_pcm_stream_set_group(bank, BLOCK_STREAM, ZA_GROUP_VOICES);
     hw.scope = zmem_scope_open(ZMEM_PROCESS, "x1 sound driver");
     return 0;
 }
@@ -142,6 +146,19 @@ void x1_sound_hw_free(void *memory) {
 }
 
 /* ---- Voices ---- */
+
+void x1_sound_hw_voice_group(int voice, int group) {
+    if (voice_valid(voice))
+        za_voice_set_group(hw.bank, voice, group);
+}
+
+void x1_sound_hw_stream_group(int group) {
+    hw.stream_group = group;
+}
+
+int x1_sound_hw_stream_group_get(void) {
+    return hw.stream_group;
+}
 
 void x1_sound_hw_voice_volume(int voice, int left, int right) {
     ZaVoiceParams params;

@@ -131,6 +131,7 @@ struct SsdMidiDevice {
     unsigned short reset_flags;
     unsigned char output_volume;
     unsigned char volume;
+    unsigned char group; /* the mix group (ZaGroup) of the device's voices: music, or effects */
     int master_note;
     int master_volume;
     int master_panpot;

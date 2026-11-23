@@ -124,6 +124,7 @@ static void sound_open(MoviePlayer *player, const char *path, int extra_enabled,
         return;
     }
     player->stream = sound_take_stream(player);
+    x2_snd_stream_set_group(player->stream, ZA_GROUP_MOVIES);
     if (player->stream == 0 || x2_snd_stream_start_fed(player->stream) != 0) {
         zlog_write(movie_log(), ZLOG_WARN, "no stream player for the sound of %s", path);
         player->sound = sound;

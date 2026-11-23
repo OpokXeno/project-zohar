@@ -1,5 +1,6 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
+#include "audio_options.h"
 #include "debug_wiring.h"
 #include "disc_packs.h"
 #include "detector_wiring.h"
@@ -98,6 +99,7 @@ struct Session {
     uint64_t capture_every = 0;           /* one capture every this many frames, 0 for none */
     uint64_t capture_every_next = 0;      /* the next of those, 0 for none */
     InputRuntime *input = nullptr;
+    AudioRuntime *audio = nullptr; /* the sound options: levels, output device, muting in the background */
     SettingsView settings;                /* the in-game settings page */
     SettingsAutosave *autosave = nullptr; /* writes the settings file at each change */
     /* video.pause_unfocused, followed in a session with a window that a person uses: never in
@@ -595,6 +597,7 @@ bool service(void *user) {
     perf_stats_turn(s->stats);
     debug_turn(s->debug, s->step || s->replay, s->unfocused);
     detectors_turn();
+    audio_turn(s->audio, s->unfocused);
     /* In a deterministic run the sound follows the frames: what they have lasted is mixed now. */
     if (s->step) {
         za_dev_step_to(zrt_clock_step_ns());
@@ -693,6 +696,8 @@ int app_run_session(const AppArgs &args) {
     ZcfgRegistry *settings = zcfg_registry_create();
     DisplayOptions display_options;
     display_register_options(settings, &display_options);
+    AudioOptions audio_options;
+    audio_register_options(settings, &audio_options);
     UiOptions ui_options;
     ui_register_options(settings, &ui_options);
     /* The game's controls name the bindings in the file. */
@@ -906,6 +911,8 @@ int app_run_session(const AppArgs &args) {
                       s.log);
     if (!args.hidden && !args.step)
         s.pause_unfocused = display_options.pause_unfocused;
+    /* The sound options, after the choice of a silent or a stepped output above. */
+    s.audio = audio_start(audio_options, s.log);
     /* From here on every change of a setting is written at once, so that a crash loses none. The
      * command line's settings are held for the run and do not reach the file (display.h). */
     s.autosave = settings_autosave_start(settings, settings_path);
@@ -982,6 +989,7 @@ int app_run_session(const AppArgs &args) {
     disc_packs_destroy(s.disc_packs);
     s.disc_packs = nullptr;
     display_stop(s.display);
+    audio_stop(s.audio);
     input_stop(input);
     display_restore_overrides(&overridden);
     if (!settings_path.empty())

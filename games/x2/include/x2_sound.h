@@ -178,6 +178,10 @@ typedef struct X2SndStream X2SndStream;
 X2SndStream *x2_snd_stream_create(void);
 /* Stops the player and gives it back. */
 void x2_snd_stream_destroy(X2SndStream *stream);
+/* The mix group (ZaGroup, za.h) that the stream's sound plays in, for the player's volume levels.
+ * A new stream has none (ZA_GROUP_NONE: only the master level scales it) until the game says what it
+ * plays: music, a spoken line or the sound of a movie. */
+void x2_snd_stream_set_group(X2SndStream *stream, int group);
 void x2_snd_stream_destroy_all(void);
 /* With the flag set, a stream whose header has a loop repeats it; a stream without a loop plays
  * once either way. Kept across starts. */

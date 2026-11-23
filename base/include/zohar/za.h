@@ -288,6 +288,43 @@ typedef struct ZaPcmStreamInfo {
 } ZaPcmStreamInfo;
 void za_pcm_stream_info(ZaBank *b, int stream, ZaPcmStreamInfo *out);
 
+/* ---- Mix groups ----
+ *
+ * Every voice and every PCM stream can carry a group tag, and the mix stage scales each group by a
+ * level of its own, after the driver has computed the voice's volume and before the voice enters
+ * its core's sums, the reverb send included. The driver's own volumes are not touched: its
+ * levels and the group levels multiply. The levels are process-wide and apply to every bank: a
+ * game sets the tags (it knows what each voice plays), the program sets the levels (the player
+ * chose them). A level changes by a short ramp (10 ms from silence to full) per output frame,
+ * counted in output frames, so a change is heard without a click and a rendered file does not
+ * depend on the wall clock. A group at level 1 and a master at level 1 leave the mix exactly as
+ * it was: the scaling is not applied at all.
+ *
+ * The master level scales the whole output of the bank, tagged or not. A voice or stream
+ * without a tag (ZA_GROUP_NONE, the start value) follows the master level only. */
+typedef enum ZaGroup {
+    ZA_GROUP_NONE = 0, /* untagged: master level only */
+    ZA_GROUP_MUSIC,    /* sequenced music and streamed music */
+    ZA_GROUP_EFFECTS,  /* sound effects */
+    ZA_GROUP_VOICES,   /* spoken lines */
+    ZA_GROUP_MOVIES,   /* the sound of movies */
+    ZA_GROUP_COUNT
+} ZaGroup;
+
+/* Tags a voice or a PCM stream with a group (the tag of a voice holds until it is changed, also
+ * across key on). A value outside the groups is ZA_GROUP_NONE. Thread safety: any thread. */
+void za_voice_set_group(ZaBank *b, int voice, int group);
+void za_pcm_stream_set_group(ZaBank *b, int stream, int group);
+/* The level of a group (1 to 4 of ZaGroup) or of the whole mix, 0.0 to 1.0, for every bank, also
+ * those made later. The banks ramp toward it as they render. ZA_GROUP_NONE has no level.
+ * Thread safety: any thread. */
+void za_mix_set_group_level(int group, float level);
+void za_mix_set_master_level(float level);
+float za_mix_group_level(int group);
+float za_mix_master_level(void);
+/* The level a bank's group is at now, the ramp's present value, 0.0 to 1.0, for tests. */
+float za_bank_group_level_now(ZaBank *b, int group);
+
 /* ---- Mixing ---- */
 
 typedef enum ZaInterpolation {
