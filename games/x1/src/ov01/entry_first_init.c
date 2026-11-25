@@ -664,6 +664,12 @@ extern void x1_camInit(void);
 extern int x1_camInitExec(void);
 static int encEffCmd;
 
+/* The logic frames that the encounter effect has turned while the battle loads, and those that the
+ * console's drive needs for what is read meanwhile (the music, the menu textures, the map): about
+ * 2.4 MB at 4x DVD speed (176 KB in a logic frame) and an access of 0.1 s for each of 7 files. */
+static int encLoadFrames;
+#define ENC_LOAD_FRAMES 35
+
 int x1_entryPhase16(void) {
     if (x1_dataCdSync() <= loadNum) {
         loadNum = x1_dataCdSync();
@@ -677,9 +683,13 @@ int x1_entryPhase16(void) {
 /*
  * Ends the map load: initializes the map and camera, plays the entry camera event,
  * then moves to entryPhase25. While data is still loading, the fade is held.
+ *
+ * The turn of the encounter effect grows while the battle loads and runs back as long as it grew,
+ * so its length is the drive's. The port's loads end in a few frames: the turn grows for as long
+ * as the console's drive took for the same reads.
  */
 int x1_entryPhase20(void) {
-    if (x1_dataCdSync() <= loadNum) {
+    if (x1_dataCdSync() <= loadNum && encLoadFrames >= ENC_LOAD_FRAMES) {
         x1_mapInit(x1_mapNoGet());
         x1_camInit();
         x1_camInitExec();
@@ -1439,6 +1449,7 @@ void x1_encEffObjInit(void) {
     encObjCnt = 0;
     theta = 0.0f;
     thetaInc = ENC_THETA_STEP;
+    encLoadFrames = 0;
     encEffCmd = 0;
     encStepFrame = 0;
 
@@ -1549,6 +1560,7 @@ void x1_encEffObj(ObjectTask *task) {
     encSizeBefore = self->speed;
     switch (encEffCmd) {
     case 0:
+        encLoadFrames++;
         theta += thetaInc;
         if (theta > ENC_THETA_TURN) {
             theta -= ENC_THETA_TURN;

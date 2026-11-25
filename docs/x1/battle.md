@@ -36,7 +36,11 @@ flowchart LR
     H --> I[100: end]
 ```
 
-After the phase of the frame, the battle loop runs the think processes, the battle objects, the actors and the effects, then draws the frame and waits for the next one. A pause flag exists but the pause handler always answers "run", so a battle cannot be paused. Holding SELECT, L1 and R1 and pressing START leaves at once with a win and sets the game's exit flag, a shortcut of the developers.
+After the phase of the frame, the battle loop runs the think processes, the battle objects, the actors and the effects, then draws the frame and waits for the next one. A pause flag exists but the pause handler always answers "run", so a battle cannot be paused.
+
+The encounter effect turns the field's last picture while the battle loads (phases 10 to 20) and turns it back for as long as it turned, while a square of the battle grows over it by 16 pixels a logic frame, which takes 32 logic frames to fill the picture. The port's loads end in a few logic frames, so phase 20 waits until the effect has turned for as long as the console's drive took for the same reads (`ENC_LOAD_FRAMES` in `src/ov01/entry_first_init.c`).
+
+Holding SELECT, L1 and R1 and pressing START leaves at once with a win and sets the game's exit flag, a shortcut of the developers.
 
 ## How a turn runs
 
