@@ -189,3 +189,11 @@ autosave_age_minutes "%d min ago"
 autosave_age_hours "%d h ago"
 autosave_age_days "%d days ago"
 save_anywhere_menu_help "Save the game where you stand."
+
+# src/main/save_screen.c
+save_slot_level_label_text "/ Lv "
+save_slot_time_label_text "Time  /"
+save_slot_no_data_text "NO DATA"
+
+# src/main/yg2path.c
+yg2_path_no_data_text "NO  DATA"

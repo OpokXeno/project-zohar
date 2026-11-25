@@ -213,7 +213,7 @@ if(Python3_FOUND)
         list(PREPEND _zohar_programs $<TARGET_FILE:zohar>)
     endif()
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
-             --text ${PROJECT_SOURCE_DIR}/games/x1/text ${_zohar_programs})
+             --text ${PROJECT_SOURCE_DIR}/games/x1/text --text ${PROJECT_SOURCE_DIR}/games/x2/text ${_zohar_programs})
     if(TARGET zohar_archive)
         # The release archive of this build (cmake/Package.cmake) passes the release checklist: only
         # release files, no disc data, no names, no network imports, the license texts of every
@@ -230,7 +230,7 @@ if(Python3_FOUND)
             set(_archive_movies --expect-movies)
         endif()
         add_test(NAME legal_scan_archive COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py archive
-                 --repo ${PROJECT_SOURCE_DIR} --text ${PROJECT_SOURCE_DIR}/games/x1/text
+                 --repo ${PROJECT_SOURCE_DIR} --text ${PROJECT_SOURCE_DIR}/games/x1/text --text ${PROJECT_SOURCE_DIR}/games/x2/text
                  --forbid-path ${CMAKE_BINARY_DIR} --forbid-path ${ZOHAR_DEP_CACHE} ${_archive_movies}
                  ${ZOHAR_PACKAGE_FILE})
         set_tests_properties(legal_scan_archive PROPERTIES FIXTURES_REQUIRED release_archive)

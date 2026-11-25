@@ -604,7 +604,7 @@ typedef union YgCitizenFileRequest {
 } YgCitizenFileRequest;
 
 extern int x2_yg2PathPanelImage[];
-extern const char *x2_yg2PathNoDataText;
+extern char x2_yg2PathNoDataText[16];
 extern const char x2_yg2PathTextHeader[];
 extern const YgCitizenFileName x2_yg2PathPortraitPathPrefix;
 extern const YgCitizenFileName x2_yg2PathPortraitPathPrefixPadded[];
@@ -1216,7 +1216,7 @@ const YgCitizenFileName x2_yg2PathPortraitPathPrefix = {
     .first = 0x6d695c6573617769ULL, .second = 0x657a697469635c67ULL, .third = 6511726, .fourth = 0};
 const YgCitizenFileName x2_yg2PathPortraitPathPrefixPadded[1] = {
     {.first = 0x6d695c6573617769ULL, .second = 0x657a697469635c67ULL, .third = 811818094, .fourth = 0}};
-const char x2_yg2PathPortraitFormat[32] = "%s%d.xtx\000\000\000\000\000\000\000\000NO  DATA";
+const char x2_yg2PathPortraitFormat[16] = "%s%d.xtx";
 const char x2_yg2PathDetailTextHeader[72] = "$init;$bg2;$shadow+1,+3,000000;$colc0c0c0;$zoom16;$han1;$prop1;$xx0,20;";
 /* JP: Find out who you've met. ♪\nPress &03 to view profiles.\nPress &04 to go back.
  * EN: Find out who you've met. (note)\nPress &03 to view profiles.\nPress &04 to go back. */
@@ -1428,7 +1428,7 @@ char x2_yg2PathAgeLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_AGE_LABEL_T
 
 char x2_yg2PathHobbyLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_HOBBY_LABEL_TEXT);
 
-const char *x2_yg2PathNoDataText = &x2_yg2PathPortraitFormat[16];
+char x2_yg2PathNoDataText[16] = X2_TEXT_ARRAY(X2_TEXT_MAIN_YG2_PATH_NO_DATA_TEXT);
 
 /* TEXT: cells of the tables of this file that x2_text_mount fills. */
 static const X2TextCell x2_text_cells[] = {
@@ -1445,5 +1445,6 @@ static const X2TextCell x2_text_cells[] = {
     X2_TEXT_ARRAY_CELL(x2_yg2PathSexLabelText, X2_TEXT_MAIN_YG2_PATH_SEX_LABEL_TEXT),
     X2_TEXT_ARRAY_CELL(x2_yg2PathAgeLabelText, X2_TEXT_MAIN_YG2_PATH_AGE_LABEL_TEXT),
     X2_TEXT_ARRAY_CELL(x2_yg2PathHobbyLabelText, X2_TEXT_MAIN_YG2_PATH_HOBBY_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_yg2PathNoDataText, X2_TEXT_MAIN_YG2_PATH_NO_DATA_TEXT),
 };
 X2_TEXT_CELLS(x2_text_cells)

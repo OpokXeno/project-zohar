@@ -284,13 +284,24 @@ def names_in(data, lowered=None):
     return found
 
 
+# The font's style commands ("$zoom12;", "$prop1;") carry no text: a table text of commands alone is
+# no text that a player reads, and the drawing code holds such strings of its own.
+STYLE_COMMANDS = re.compile(rb"(?:\$[a-z]+[-+0-9a-f,]*;)+")
+
+
+def is_game_text(piece):
+    """Whether a piece of a table text is one that a program must not hold as a string of its own."""
+    return (piece not in LIBRARY_WORDS and not STYLE_COMMANDS.fullmatch(piece) and len(piece) >= 6 and
+            sum(1 for b in piece if b < 0x80 and chr(b).isalpha()) >= 3)
+
+
 def scan_binary(paths, text_folders=()):
     problems = []
     moved = {}
     for table, key, data in table_strings(text_folders):
         # A text with font control codes holds zero bytes: each run between them is a string.
         for piece in data.split(b"\0"):
-            if piece not in LIBRARY_WORDS and len(piece) >= 6 and sum(1 for b in piece if b < 0x80 and chr(b).isalpha()) >= 3:
+            if is_game_text(piece):
                 moved.setdefault(piece, f"{table}:{key}")
     for path in paths:
         with open(path, "rb") as handle:
@@ -608,8 +619,7 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False, exp
         moved = {}
         for table, key, data in table_strings(text_folders):
             for piece in data.split(b"\0"):
-                if piece not in LIBRARY_WORDS and len(piece) >= 6 and \
-                        sum(1 for b in piece if b < 0x80 and chr(b).isalpha()) >= 3:
+                if is_game_text(piece):
                     moved.setdefault(piece, f"{table}:{key}")
 
         forbidden = set()

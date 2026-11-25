@@ -130,7 +130,7 @@ jobs:
           checked=0
           for archive in build/release/package/zohar-*.tar.gz build/release/package/zohar-*.zip; do
             [ -f "$archive" ] || continue
-            "$PY" tools/ci/legal_scan.py archive --repo . --text games/x1/text --list --expect-movies \
+            "$PY" tools/ci/legal_scan.py archive --repo . --text games/x1/text --text games/x2/text --list --expect-movies \
               --forbid-path "$GITHUB_WORKSPACE" "$archive"
             checked=$((checked + 1))
           done

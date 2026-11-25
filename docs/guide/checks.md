@@ -93,7 +93,7 @@ The rules are what lets the base serve three games: a base that included Episode
 | `legal_scan.py binary [--text <folder>]... <file>...` | Built programs | The names of the title, the publisher and the developer, a character name and the console's names, in plain bytes and as 16-bit characters, imports of network functions, and with `--text` any string of the game text tables that a program holds as a string of its own (the text belongs in the project data pack) |
 | `legal_scan.py archive [--repo <root>] [--text <folder>]... [--forbid-path <folder>]... [--list] [--expect-movies] <archive>` | A release archive or its unpacked folder | Every check of the release checklist that a program can make: only release files, no disc data and nothing converted from a disc, no denied name, no network import, the license text of every third-party component, shared libraries that belong to listed components and are found from the unpacked folder, no folder of the build machine, and with `--expect-movies` the movie decoding libraries present and needed |
 
-CTest runs the source scan as `legal_scan_source`, the binary scan as `legal_scan_binary` on `zohar`, `zconv` and `zimgcmp` with `--text games/x1/text`, and the archive check as `legal_scan_archive` after `package_archive` has built the release archive of the build. The source scan also prints the number of inline assembly statements without failing on it.
+CTest runs the source scan as `legal_scan_source`, the binary scan as `legal_scan_binary` on `zohar`, `zconv` and `zimgcmp` with `--text games/x1/text --text games/x2/text`, and the archive check as `legal_scan_archive` after `package_archive` has built the release archive of the build. The source scan also prints the number of inline assembly statements without failing on it.
 
 ## The defect register check
 
@@ -101,7 +101,7 @@ A game module keeps a register of the defects and limits of the original game th
 
 ## The text pass report
 
-The visible text of Episode I's game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
+The visible text of the game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report` for Episode I and, with `--game x2`, as `x2_text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt` or `x2_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
 
 ## The float checks
 

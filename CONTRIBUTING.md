@@ -34,8 +34,8 @@ A new third-party component needs a row in `licenses/README.md` and a folder bes
 | Check | How |
 | --- | --- |
 | No disc file, no development kit header or call prefix, no assembly file | `tools/ci/legal_scan.py source` |
-| No trademarked name, no network import and no text of the text tables inside a program | `tools/ci/legal_scan.py binary --text games/x1/text <programs>` |
+| No trademarked name, no network import and no text of the text tables inside a program | `tools/ci/legal_scan.py binary --text games/x1/text --text games/x2/text <programs>` |
 | The include rules above | `tools/ci/check_includes.py` |
 | The register of the original's defects agrees with the code | `tools/ci/check_defect_register.py` |
-| The release archive holds only release files, no disc data, no forbidden name, no network import, the license text of every component, only listed libraries, relative run paths and no folder of the build machine | `tools/ci/legal_scan.py archive --repo . --text games/x1/text <archive>` |
+| The release archive holds only release files, no disc data, no forbidden name, no network import, the license text of every component, only listed libraries, relative run paths and no folder of the build machine | `tools/ci/legal_scan.py archive --repo . --text games/x1/text --text games/x2/text <archive>` |
 | Formatting | `clang-format --dry-run --Werror` on the C and C++ files |

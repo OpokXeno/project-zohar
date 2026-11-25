@@ -2869,8 +2869,16 @@ unsigned char x2_saveChoiceMarkEucZero[8] = {0xa3, 0xb0, 0, 0, 0, 0, 0, 0};
 unsigned char x2_saveChoiceMarkHashText[8] = {0x23, 0x23, 0, 0, 0, 0, 0, 0};
 unsigned char x2_saveChoiceDigitText[8] = {0x31, 0x32, 0, 0, 0, 0, 0, 0};
 unsigned char x2_saveHeaderSeparatorText[8] = {0x20, 0x2f, 0x20, 0, 0, 0, 0, 0};
-unsigned char x2_saveSlotLevelLabelText[8] = {0x2f, 0x20, 0x4c, 0x76, 0x20, 0, 0, 0};
-unsigned char x2_saveSlotTimeLabelText[8] = {0x54, 0x69, 0x6d, 0x65, 0x20, 0x20, 0x2f, 0};
+unsigned char x2_saveSlotLevelLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SAVE_SLOT_LEVEL_LABEL_TEXT);
+unsigned char x2_saveSlotTimeLabelText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SAVE_SLOT_TIME_LABEL_TEXT);
 unsigned char x2_saveSlotTimeColonText[8] = {0x3a, 0, 0, 0, 0, 0, 0, 0};
-unsigned char x2_saveSlotNoDataText[8] = {0x4e, 0x4f, 0x20, 0x44, 0x41, 0x54, 0x41, 0};
+unsigned char x2_saveSlotNoDataText[8] = X2_TEXT_ARRAY(X2_TEXT_MAIN_SAVE_SLOT_NO_DATA_TEXT);
 int x2_saveMessageTimer = 0;
+
+/* TEXT: cells of the tables of this file that x2_text_mount fills. */
+static const X2TextCell x2_text_cells[] = {
+    X2_TEXT_ARRAY_CELL(x2_saveSlotLevelLabelText, X2_TEXT_MAIN_SAVE_SLOT_LEVEL_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_saveSlotTimeLabelText, X2_TEXT_MAIN_SAVE_SLOT_TIME_LABEL_TEXT),
+    X2_TEXT_ARRAY_CELL(x2_saveSlotNoDataText, X2_TEXT_MAIN_SAVE_SLOT_NO_DATA_TEXT),
+};
+X2_TEXT_CELLS(x2_text_cells)
