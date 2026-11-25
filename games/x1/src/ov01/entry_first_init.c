@@ -115,6 +115,7 @@ extern int x1_rnd(int max);
 #define ENTRY_DEFOCUS_CALLBACK_SLOT 4
 #define ENTRY_OBJECT_DRAW_CALLBACK_SLOT 6
 
+extern void x1_eBattleWinDrawing(int on);
 extern void x1_menuShowBegin(void);
 extern void x1_menuShowEnd(void);
 extern void x1_objShowBegin(void);
@@ -131,7 +132,9 @@ static void battleObjectDrawHook(XglPacket *packet) {
     x1_frame_layer_begin(ZR_LAYER_INTERFACE);
     /* A picture inside a logic frame draws the interface part of the way along its steps. */
     x1_menuShowBegin();
+    x1_eBattleWinDrawing(1);
     x1_objExec2();
+    x1_eBattleWinDrawing(0);
     x1_menuShowEnd();
     x1_frame_layer_end();
     x1_freecam_scope_end();

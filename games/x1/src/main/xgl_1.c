@@ -409,6 +409,7 @@ static void mpeg2_emit(void *user) {
     sprite.alpha_greater = 1;
     sprite.depth_greater = 1;
     sprite.linear = 1;
+    sprite.whole = 1;
     /* A movie closed before the flush is no longer found and draws nothing. */
     x1_movie_draw(user, &sprite);
 }

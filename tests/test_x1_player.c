@@ -27,6 +27,7 @@
 #include "main/act_2.h"
 #include "main/enemy_1.h"
 #include "main/game_loop_state.h"
+#include "main/get.h"
 #include "main/jnt.h"
 #include "main/look_at_player.h"
 #include "main/near_dir.h"
@@ -71,6 +72,7 @@ void x1_overlay_load(int overlay);
 void x1_GameResourceInit(int unused_area, int size);
 void x1_Player_System_Init(Actor *player_actor);
 void x1_GameCfPlayerMove(void);
+void x1_GameCfPlayerPiece(void);
 void x1_GameCfPlayerMoveInit(void);
 void x1_xglPadInitial(void);
 void x1_ACT_setModelWrapper(Actor *actor, int unused);
@@ -725,6 +727,72 @@ static void test_player(void) {
         }
         printf("wall runs that ended at a wall: %d of 8\n", stopped);
         CHECK(stopped >= 1);
+    }
+
+    /* Event lines with the player's steps on eight pieces of each logic frame: the ways of the
+     * checks join, so a line anywhere on the run is crossed once. */
+    {
+        Vector4 checked;
+        Vector4 first;
+        Vector4 ends[2];
+        int crossings = 0;
+        int frame;
+        int piece;
+
+        x1_MapChangeResource(slot, 0);
+        x1_tsk.state = 0;
+        x1_sRender.final_packet_callback[3] = 0;
+        x1_UnduParamInit(&player->ground_query);
+        x1_CfCameraDefine[0].angles.values[1] = yaw;
+        stick(0, -32767);
+        x1_Step.dt = 0.125f;
+        memset(ends, 0, sizeof(ends));
+        for (frame = 0; frame < 12; frame++) {
+            pad_frame();
+            x1_GameCfPlayerMove();
+            if (frame == 0) {
+                first = player->position;
+            } else {
+                CHECK(player->previous_position.x == checked.x && player->previous_position.z == checked.z);
+                if (frame == 1) {
+                    /* Across the run, at a place that the player passes on a piece. */
+                    float dx = player->position.x - first.x;
+                    float dz = player->position.z - first.z;
+
+                    CHECK(hypotf(dx, dz) > 0.05f);
+                    ends[0] = ends[1] = first;
+                    ends[0].x += dx * 0.5f - dz * 50.0f;
+                    ends[0].z += dz * 0.5f + dx * 50.0f;
+                    ends[1].x += dx * 0.5f + dz * 50.0f;
+                    ends[1].z += dz * 0.5f - dx * 50.0f;
+                }
+                crossings += x1_Check_CrossingOver(&ends[0], &ends[1], &player->previous_position, &player->position) == 1;
+            }
+            checked = player->position;
+            for (piece = 1; piece < 8; piece++)
+                x1_GameCfPlayerPiece();
+            CHECK(player->position.x != checked.x || player->position.z != checked.z);
+        }
+        CHECK_INT(crossings, 1);
+
+        /* A player that a script puts elsewhere has no way from where it was: put there after the
+         * pieces, and put there between the check and the pieces. */
+        player->position.x = first.x;
+        player->position.z = first.z;
+        pad_frame();
+        x1_GameCfPlayerMove();
+        CHECK(player->previous_position.x == first.x && player->previous_position.z == first.z);
+        player->position.x = first.x;
+        player->position.z = first.z;
+        for (piece = 1; piece < 8; piece++)
+            x1_GameCfPlayerPiece();
+        pad_frame();
+        x1_GameCfPlayerMove();
+        CHECK(player->previous_position.x == first.x && player->previous_position.z == first.z);
+        x1_Step.dt = 1.0f;
+        stick(0, 0);
+        pad_frame();
+        x1_GameCfPlayerMove();
     }
 
     x1_ACT_init();

@@ -392,6 +392,32 @@ static void PlayerAdvance(Actor *player, float dt) {
 }
 
 /*
+ * Where the player was when the event lines were checked last, and where its own steps have left
+ * it since. The check of a line takes the way from previous_position to the player. The original
+ * moves the player once per check, so that way starts where the frame found it. With steps on
+ * every piece the player has gone on after the check, and the way must start at the check, or a
+ * line crossed on those pieces is never seen. A player that something else has put elsewhere (a
+ * script, an entrance) has no such way, as in the original.
+ */
+static Vector4 sPlayerChecked;
+static Vector4 sPlayerLeft;
+static const Actor *sPlayerWho;
+
+static int PlayerStandsWhereLeft(const Actor *player) {
+    return sPlayerWho == player && sPlayerLeft.x == player->position.x && sPlayerLeft.y == player->position.y &&
+           sPlayerLeft.z == player->position.z;
+}
+
+static void PlayerStepFrom(Actor *player) {
+    const Vector4 *from = PlayerStandsWhereLeft(player) ? &sPlayerChecked : &player->position;
+
+    player->previous_position.x = from->x;
+    player->previous_position.y = from->y;
+    player->previous_position.z = from->z;
+    sPlayerWho = 0;
+}
+
+/*
  * Advances the player by one frame: flash and ladder state, stick-driven
  * velocity, collision with actors and map units, then the transform.
  */
@@ -450,9 +476,7 @@ void x1_GameCfPlayerMove(void) {
     stick_speed = 0;
     player->flags |= 0x20;
     player->acceleration.y = -0.05f;
-    player->previous_position.x = player->position.x;
-    player->previous_position.y = player->position.y;
-    player->previous_position.z = player->position.z;
+    PlayerStepFrom(player);
     player->velocity.x = 0.0f;
     player->velocity.z = 0.0f;
     player->acceleration.x = 0.0f;
@@ -519,6 +543,9 @@ void x1_GameCfPlayerMove(void) {
     } else {
         PlayerAdvance(player, x1_Step.dt);
         sPlayerSteps = 1;
+        sPlayerChecked = player->position;
+        sPlayerLeft = player->position;
+        sPlayerWho = player;
     }
     if (x1_GameLoopState.shoot_control & 1) {
         x1_ShootMapUnit();
@@ -545,6 +572,11 @@ void x1_GameCfPlayerPiece(void) {
     if (!sPlayerSteps || player == 0 || !(x1_Step.dt > 0.0f)) {
         return;
     }
+    if (!PlayerStandsWhereLeft(player)) {
+        /* Something else has put the player here: the way to the next check starts here. */
+        sPlayerChecked = player->position;
+        sPlayerWho = player;
+    }
     player->acceleration.y = -0.05f;
     player->velocity.x = 0.0f;
     player->velocity.z = 0.0f;
@@ -558,6 +590,7 @@ void x1_GameCfPlayerPiece(void) {
         PlayerSteer(player, stick[PLAYER_STICK_X], stick[PLAYER_STICK_Y], buttons, &drive);
     }
     PlayerAdvance(player, x1_Step.dt);
+    sPlayerLeft = player->position;
     x1_GameIdLightSet(player, 0);
     x1_Set_Shadow(player);
 }

@@ -44,7 +44,7 @@ Captions are read from a file next to the movie (the same name with `.cap`) thro
 | `x1_movie_clock_follow_sound` | Makes the frame clock follow the mixed sound while the movie plays |
 | `x1_movie_release_memory` | Closes movies whose record or bytes lie in a block of memory about to be freed. The resource system calls it (`x1_resource.c`) |
 
-Pictures come from the decoder as RGBA. `x1_movie_next` applies the transparency rule of the console's decoder when the caller asks for it: a pixel whose red, green and blue are all below a first threshold becomes transparent black, one whose components are all below a second threshold gets alpha 0x40, and every other pixel keeps alpha 0x80 (the console's scale, where 0x80 is opaque). A scene movie can set a darkness threshold, so that the dark parts of the movie leave the scene visible behind it.
+Pictures come from the decoder as RGBA. `x1_movie_next` applies the transparency rule of the console's decoder when the caller asks for it: a pixel whose red, green and blue are all below a first threshold becomes transparent black, one whose components are all below a second threshold gets alpha 0x40, and every other pixel keeps alpha 0x80 (the console's scale, where 0x80 is opaque). A scene movie can set a darkness threshold, so that the dark parts of the movie leave the scene visible behind it. A full screen movie marks its sprite `whole`: on a wider picture its sides are black, whatever its alpha test and its half-pixel offset are.
 
 The decoders themselves are the base's video services, which need a build with the movie decoding library (see [movies in the base](../base/video.md)). Without it no movie opens and the players report that the file is not one the build decodes.
 

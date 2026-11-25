@@ -79,13 +79,23 @@ static int sBetweenOn;
 /* The logic frame, plus one, in which each window's code last ran. */
 static uint64_t sRanFrame[BATTLE_WIN_COUNT];
 
+/* The battle's objects are being drawn: what prints then runs on every drawn frame by itself. */
+static int sDrawing;
+
+/* Around the draw of the battle's objects. The name of a unit's status is a window that the draw
+ * opens and prints anew on every frame: held back, it would wait for x1_eBattleWinDrawBetween of the
+ * next frame, and the first frame of every logic frame would be without it. */
+void x1_eBattleWinDrawing(int on) {
+    sDrawing = on;
+}
+
 void x1_eBattleWinBetweenSet(int on) {
     sBetweenOn = on;
 }
 
 /* Frames can be shorter than a logic frame and the windows are drawn between them. */
 static int winBetween(void) {
-    return sBetweenOn && zstep_active() && x1_xglFontQueueMute != 0;
+    return sBetweenOn && !sDrawing && zstep_active() && x1_xglFontQueueMute != 0;
 }
 
 /* The code of a window runs in this logic frame: its prints are held back for the draw run. */

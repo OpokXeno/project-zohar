@@ -76,7 +76,7 @@ typedef float ExMatrixRow[4];
 
 static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], float referencePosition[4], u32 flags);
 
-static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position);
+static void AdjustJrCoatWidth(float width, float step, Vector4 *position, const Vector4 *joint_position);
 
 /* Palette records are 0x150-byte tables; only their base addresses are used here. */
 static u32 kosmoscol[84] = {
@@ -2150,14 +2150,15 @@ static void EXM_CheckSkirtCollision(ExMotionJointWork *work, float *position, fl
 
 /*
  * Moves position halfway toward the point width away from joint_position, along
- * the joint-to-position direction.
+ * the joint-to-position direction, and by the share of a part of a logic frame.
  */
-static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position) {
+static void AdjustJrCoatWidth(float width, float step, Vector4 *position, const Vector4 *joint_position) {
     Vector4 difference;
     float adjusted_x;
     float adjusted_y;
     float adjusted_z;
     float adjusted_width;
+    float half; /* the share of the way that the joint goes: half of it in a whole logic frame */
 
     difference.x = position->x - joint_position->x;
     difference.y = position->y - joint_position->y;
@@ -2166,10 +2167,11 @@ static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joi
     if (difference.w == 0.0f) {
         difference.w = 1.0f;
     }
+    half = zstep_spring(0.5f, step);
     adjusted_width = width / difference.w;
-    adjusted_x = ((joint_position->x + difference.x * adjusted_width) * 0.5f) + (position->x * 0.5f);
-    adjusted_y = ((joint_position->y + difference.y * adjusted_width) * 0.5f) + (position->y * 0.5f);
-    adjusted_z = ((joint_position->z + difference.z * adjusted_width) * 0.5f) + (position->z * 0.5f);
+    adjusted_x = ((joint_position->x + difference.x * adjusted_width) * half) + (position->x * (1.0f - half));
+    adjusted_y = ((joint_position->y + difference.y * adjusted_width) * half) + (position->y * (1.0f - half));
+    adjusted_z = ((joint_position->z + difference.z * adjusted_width) * half) + (position->z * (1.0f - half));
     position->x = adjusted_x;
     position->y = adjusted_y;
     position->z = adjusted_z;
@@ -2289,6 +2291,9 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
             Matrix *parent;
             float amount;
             float distance;
+            /* How far the pushes and the pull move a joint in the part of a logic frame, as a
+             * share of a whole one's: what holds against them takes the same share. */
+            float moved[3] = {1.0f, 1.0f, 1.0f};
             state = &work->chain_slots[index];
             if (work->animation_flags & EX_ANIM_FLAG_RELATIVE_PREVIOUS) {
                 int matrixIndex = work->saved_index;
@@ -2331,23 +2336,22 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     position[1] += (current->elements[13] - position[1]) * parameters->response[1] * response;
                     position[2] += (current->elements[14] - position[2]) * parameters->response[2] * response;
                 } else {
-                    /* A part of a logic frame went by since the last pose. The pull toward the
-                     * animated pose becomes the pull of that part, and what pushes the joint away
-                     * from it (gravity, wind, sway) shrinks in the same proportion, so that the
-                     * joint comes to rest where the original's does. */
+                    /* A part of a logic frame went by since the last pose. What pushes the joint
+                     * away from the animated pose (gravity, wind, sway) acts for that part, and
+                     * the pull toward the pose is the spring's of that part (zstep_spring), so
+                     * that the joint rests where the original's does and lags as far behind. */
                     float pull[3];
-                    float push[3];
                     float blown[3];
                     int axis;
 
                     for (axis = 0; axis < 3; axis++) {
                         float whole = parameters->response[axis] * response;
 
-                        pull[axis] = zstep_blend(whole, step);
-                        push[axis] = whole != 0.0f ? pull[axis] / whole : step;
+                        pull[axis] = zstep_spring(whole, step);
+                        moved[axis] = whole != 0.0f ? pull[axis] / whole : step;
                     }
                     if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
-                        position[1] -= parameters->gravity * push[1];
+                        position[1] -= parameters->gravity * step;
                     }
                     if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
                         /* The wind writes only what it moves, so it starts from the joint. */
@@ -2355,20 +2359,20 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                         blown[1] = position[1];
                         blown[2] = position[2];
                         x1_EXM_GetWindPower(blown, work, position);
-                        position[0] += (blown[0] - position[0]) * push[0];
-                        position[1] += (blown[1] - position[1]) * push[1];
-                        position[2] += (blown[2] - position[2]) * push[2];
+                        position[0] += (blown[0] - position[0]) * step;
+                        position[1] += (blown[1] - position[1]) * step;
+                        position[2] += (blown[2] - position[2]) * step;
                     }
-                    position[0] += sway.x * amount * push[0];
-                    position[1] += sway.y * amount * push[1];
-                    position[2] += sway.z * amount * push[2];
+                    position[0] += sway.x * amount * step;
+                    position[1] += sway.y * amount * step;
+                    position[2] += sway.z * amount * step;
                     position[0] += (current->elements[12] - position[0]) * pull[0];
                     position[1] += (current->elements[13] - position[1]) * pull[1];
                     position[2] += (current->elements[14] - position[2]) * pull[2];
                 }
                 if (flags & EX_HAIR_FLAG_COAT_WIDTH) {
                     int coatIndex;
-                    AdjustJrCoatWidth(0.25f, (Vector4 *)position,
+                    AdjustJrCoatWidth(0.25f, step, (Vector4 *)position,
                                       (Vector4 *)&ExMotionMatrices(work)[index + 74].elements[12]);
                     coatIndex = 0;
                     switch (work->saved_index) {
@@ -2377,11 +2381,12 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     }
                     if (index < 4) {
                         Vector4 *coatJoint = (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12];
-                        AdjustJrCoatWidth(JR_coatAdjust[index - 1], coatJoint, (Vector4 *)position);
+                        AdjustJrCoatWidth(JR_coatAdjust[index - 1], step, coatJoint, (Vector4 *)position);
                     } else {
-                        AdjustJrCoatWidth(JR_coatAdjust[2], (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12],
+                        AdjustJrCoatWidth(JR_coatAdjust[2], step,
+                                          (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12],
                                           (Vector4 *)position);
-                        AdjustJrCoatWidth(JR_coatAdjust[2],
+                        AdjustJrCoatWidth(JR_coatAdjust[2], step,
                                           (Vector4 *)&ExMotionMatrices(work)[coatIndex + 1].elements[12],
                                           (Vector4 *)position);
                     }
@@ -2413,7 +2418,10 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     /* The code after the joints reads this value as the last joint left it, so
                      * it keeps the original's, and the part of a logic frame gets its own. */
                     response = parameters->length_response / distance;
-                    pullLength = step == 1.0f ? response : zstep_blend(parameters->length_response, step) / distance;
+                    pullLength = step == 1.0f ? response
+                                              : zgs_console_div(zstep_spring(parameters->length_response,
+                                                                             (moved[0] + moved[1] + moved[2]) / 3.0f),
+                                                                distance);
                     weightedX = pullLength * difference.x;
                     weightedY = pullLength * difference.y;
                     weightedZ = pullLength * difference.z;
@@ -2433,12 +2441,13 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                         const float keep = zstep_decay(0.9f, step);
 
                         if (step != 1.0f) {
-                            /* The push out of the collider is one of a whole logic frame: a part
-                             * of one pushes by its share, so that the joint settles in the same
-                             * place however many poses a logic frame has. */
-                            collision.correction[0] *= step;
-                            collision.correction[1] *= step;
-                            collision.correction[2] *= step;
+                            /* The push out of the collider is one of a whole logic frame, and holds
+                             * against the moves of one: a part of one pushes by its share, so that
+                             * the joint settles in the same place however many poses a logic frame
+                             * has. */
+                            collision.correction[0] *= moved[0] * (keep / 0.9f);
+                            collision.correction[1] *= moved[1];
+                            collision.correction[2] *= moved[2] * (keep / 0.9f);
                         }
                         position[0] =
                             (position[0] - previousPosition[0]) * keep + collision.correction[0] + previousPosition[0];

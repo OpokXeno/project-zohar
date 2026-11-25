@@ -644,6 +644,11 @@ static void PrintFlush(FontDrawCursor *context, void *argument) {
 void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, void *param), void *param) {
     PrintFuncEntry *entry;
 
+    /* Held back with the texts (x1_xglFontQueueMute): the list is drawn by the next flush that is
+     * not, and a frame or a ribbon put here twice in a frame is drawn twice. */
+    if (x1_xglFontQueueMuted()) {
+        return;
+    }
     entry = pPrintFuncTop;
     entry->func = func;
     entry->param = param;

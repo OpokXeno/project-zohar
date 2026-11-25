@@ -520,8 +520,9 @@ void x1_movie_draw(const void *work, const X1MovieSprite *sprite) {
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = movie->image;
     frame = x1_frame_current();
-    if (x1_frame_picture_extend() != 0 && sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater &&
-        sprite->x0 <= 0 && sprite->y0 <= 0 && sprite->x1 >= ZR_GAME_WIDTH * 16 && sprite->y1 >= ZR_GAME_HEIGHT * 16) {
+    if (x1_frame_picture_extend() != 0 &&
+        (sprite->whole || (sprite->blend == ZR_BLEND_NONE && !sprite->alpha_greater && sprite->x0 <= 0 &&
+                           sprite->y0 <= 0 && sprite->x1 >= ZR_GAME_WIDTH * 16 && sprite->y1 >= ZR_GAME_HEIGHT * 16))) {
         /* A movie that replaces the whole original picture keeps its shape in the middle of a
          * wider one, and the sides beside it are black. */
         const int extend = x1_frame_picture_extend();

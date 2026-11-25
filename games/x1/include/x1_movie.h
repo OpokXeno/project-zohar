@@ -130,6 +130,7 @@ typedef struct X1MovieSprite {
     uint8_t alpha_greater; /* draw only pixels whose alpha is above 0 */
     uint8_t depth_greater; /* depth test "greater" instead of "always" */
     uint8_t linear;        /* linear filter */
+    uint8_t whole;         /* the movie replaces the whole picture: a wider picture is black beside it */
 } X1MovieSprite;
 
 /* Draws the record's current picture into the frame being built. The original sprite showed

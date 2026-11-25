@@ -2,6 +2,8 @@
 #include "zohar/zstep.h"
 #include "ztest.h"
 
+#include <initializer_list>
+
 #include <cmath>
 
 namespace {
@@ -112,6 +114,22 @@ int main() {
     }
     ZTEST_CHECK(std::fabs(x - 2.5f) < 1e-4f);
     ZTEST_CHECK(std::fabs(v - 0.9f) < 1e-5f);
+    /* A spring with a force rests, and follows a moving target, where the original's does. */
+    ZTEST_CHECK(zstep_spring(0.9f, 1.0f) == 0.9f && zstep_spring(1.0f, 0.125f) == 1.0f);
+    ZTEST_CHECK(zstep_spring(0.0f, 0.125f) == 0.0f && zstep_spring(0.9f, 0.0f) == 0.0f);
+    for (float k : {0.2f, 0.5f, 0.9f}) {
+        for (float dt : {1.0f, 0.5f, 0.125f}) {
+            float rest = 0.0f, follower = 0.0f, target = 0.0f;
+            for (int i = 0; i < 2000; i++) {
+                rest += -0.02f * dt;
+                rest += (0.0f - rest) * zstep_spring(k, dt);
+                target += 0.01f * dt;
+                follower += (target - follower) * zstep_spring(k, dt);
+            }
+            ZTEST_CHECK(std::fabs(rest - -0.02f * (1.0f - k) / k) < 1e-4f);
+            ZTEST_CHECK(std::fabs(target - follower - 0.01f * (1.0f - k) / k) < 1e-3f);
+        }
+    }
     /* Two half steps of a fall land where the original's whole step lands. */
     float p = 0.0f, speed = 2.0f;
     for (int i = 0; i < 2; i++) {

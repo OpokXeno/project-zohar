@@ -441,6 +441,10 @@ void x1_xglFontQueueMute(int mute) {
     fontQueueMuted = mute;
 }
 
+int x1_xglFontQueueMuted(void) {
+    return fontQueueMuted;
+}
+
 static int set_ot(int ot) {
     FontQueueSlot *slot = &fontQueueSlots[((ot >> 22) & 0x3c) / 4];
     unsigned short offset = FS.queue_cursor;

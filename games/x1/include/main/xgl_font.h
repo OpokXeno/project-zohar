@@ -164,6 +164,7 @@ void x1_xglFontFlush(void);
 /* The code of a logic frame has printed what it prints: the queue as it stands is kept and
  * drawn again on the frames that start no logic frame. For loops that advance by pieces. */
 void x1_xglFontTickEnd(void);
+int x1_xglFontQueueMuted(void);
 void x1_xglFontInitial(void);
 void x1_xglFontDebugMode(int mode);
 void *x1_xglFontGetLoadAddress(void);
