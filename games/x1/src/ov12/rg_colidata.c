@@ -370,9 +370,9 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
                     if (denom >= -RG_COLI_EPSILON) {
                         status = RG_COLI_MISS_NOT_FACING;
                     } else {
-                        t = -(pPlane[0] * pSegment->m_start[0] + pPlane[1] * pSegment->m_start[1] +
-                              pPlane[2] * pSegment->m_start[2] + pPlane[3]) /
-                            denom;
+                        t = zgs_console_div(-(pPlane[0] * pSegment->m_start[0] + pPlane[1] * pSegment->m_start[1] +
+                                              pPlane[2] * pSegment->m_start[2] + pPlane[3]),
+                                            denom);
                         if (0.0f <= t && t <= 1.0f) {
                             fraction = t;
                             status = RG_COLI_HIT;

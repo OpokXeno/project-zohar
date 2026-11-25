@@ -1578,11 +1578,11 @@ void x1_ModelTest(void) {
                     temp_f20 = camera_matrix[3][2];
                     temp_17_4->position.vector.z = temp_f20;
                     if (temp_16 & PAD_R1) {
-                        temp_f0_24 = pipo_2 + 0.2;
+                        temp_f0_24 = ZGS_DOUBLE_TO_FLOAT(pipo_2 + 0.2);
                         pipo_2 = temp_f0_24;
                     }
                     if (temp_16 & PAD_R2) {
-                        temp_f0_26 = pipo_2 - 0.2;
+                        temp_f0_26 = ZGS_DOUBLE_TO_FLOAT(pipo_2 - 0.2);
                         pipo_2 = temp_f0_26;
                     }
                     temp_f0_25 = pipo_2;

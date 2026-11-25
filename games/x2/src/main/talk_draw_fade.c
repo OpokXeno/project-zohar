@@ -107,7 +107,7 @@ void x2_talkDrawFadeRect(float scale, int x0, int y0, int x1, int y1, unsigned i
     int half_w;
     int half_h;
 
-    color = ((unsigned int)(scale * RECT_FADE_STEPS) << 24) | (color & 0xFFFFFF);
+    color = ((unsigned int)zgs_console_to_uint(scale * RECT_FADE_STEPS) << 24) | (color & 0xFFFFFF);
     center_x = (x1 + x0) >> 1;
     center_y = (y1 + y0) >> 1;
     width = x1 - x0;

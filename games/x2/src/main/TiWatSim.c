@@ -90,7 +90,7 @@ void x2_tiWatSimComputeNormals(TiWatSimItem *item) {
             normals[index].vector.z = dz;
             dy = item->cell_spacing + item->cell_spacing;
             length_squared = dx * dx + dy * dy + dz * dz;
-            inverse = 1.0f / length_squared;
+            inverse = zgs_console_div(1.0f, length_squared);
             normals[index].vector.x = dx * inverse;
             normals[index].vector.y = dy * inverse;
             normals[index].vector.z = dz * inverse;
@@ -151,8 +151,8 @@ void x2_tiWatSimDisturbAt(TiWatSimItem *item, Vector4 *pPos) {
     x2_xglVectorMulMat(&pos, item->matrix.rows, pPos);
     pos.x = pos.x - item->grid_origin_x;
     pos.z = pos.z - item->grid_origin_z;
-    col = (int)(pos.x / item->cell_spacing);
-    row = (int)(pos.z / -item->cell_spacing);
+    col = (int)zgs_console_div(pos.x, item->cell_spacing);
+    row = (int)zgs_console_div(pos.z, -item->cell_spacing);
     if (col > 0 && col < item->cols - 1 && row > 0 && row < item->rows - 1) {
         index = row * item->cols + col;
         if (mask[index] != 0.0f) {

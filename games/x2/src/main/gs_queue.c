@@ -533,7 +533,8 @@ static void gsQueueVertex(const Vector4 *pos, const Vector4 *uv, int kick) {
     }
     /* The original added the drawing origin (1792, 1824) and kept four fraction bits. */
     x2_gsPageVertex(&vertex, (int)((pos->x + 1792.0f) * 16.0f) - (1792 << 4),
-                    (int)((pos->y + 1824.0f) * 16.0f) - (1824 << 4), (unsigned int)pos->z, gsQueue.rgba, u, v);
+                    (int)((pos->y + 1824.0f) * 16.0f) - (1824 << 4), (unsigned int)zgs_console_to_uint(pos->z),
+                    gsQueue.rgba, u, v);
     switch (gsQueue.primitive) {
     case GS_QUEUE_TRISTRIP:
         if (kick && gsQueue.entered >= 2) {

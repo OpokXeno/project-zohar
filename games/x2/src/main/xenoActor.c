@@ -1239,7 +1239,7 @@ void x2_XenoActorUpdateCameraFade(XenoActor *actor) {
         } else {
             fadeEnd = radius * 1.6f;
             if (distance < fadeEnd) {
-                actor->alphaScale = 1.0f - (fadeEnd - distance) / (fadeEnd - radius);
+                actor->alphaScale = 1.0f - zgs_console_div(fadeEnd - distance, fadeEnd - radius);
             }
         }
         if (actor->alphaScale < 0.0f) {
@@ -1369,7 +1369,7 @@ void x2_XenoActorUpdateTree(XenoActor *actor) {
         if ((actor->pHrcData != 0 && (actor->motionKeys[0] != 0 || actor->motionKeys[1] != 0)) ||
             actor->rsrc[XAct_Rsrc_PAM] != 0) {
             actor->sourceBlock = actor->vector80;
-            x2_xglVectorScaleXYZ(&scaled, &actor->sourceBlock, 1.0f / actor->scale.x);
+            x2_xglVectorScaleXYZ(&scaled, &actor->sourceBlock, zgs_console_div(1.0f, actor->scale.x));
             scaled.w = 1.0f;
             x2_xglVectorMulMat(&actor->sourceBlock, actor->localMatrix.m, &scaled);
             QuadwordCopy(&scaled, &actor->sourceBlock);

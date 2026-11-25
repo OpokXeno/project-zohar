@@ -89,9 +89,9 @@ void x2_objHatoVec(SlideBlock *block, int frames) {
     f32 dx = goalX - block->position.x;
     dy = goalY - block->position.y;
 
-    block->velocity.x = dx / frames;
-    block->velocity.y = dy / frames;
-    block->velocity.z = (block->goal.z - block->position.z) / frames;
+    block->velocity.x = zgs_console_div(dx, frames);
+    block->velocity.y = zgs_console_div(dy, frames);
+    block->velocity.z = zgs_console_div(block->goal.z - block->position.z, frames);
 
     if ((dx < 0.0f ? -dx : dx) < snapRadius) {
         block->position.x = goalX;
@@ -127,7 +127,7 @@ void x2_slideLimitGoalXZ(SlideBlock *block, f32 numerator) {
     f32 fraction;
     f32 positionZ;
 
-    fraction = numerator / x2_slideHorizontalDistance(block);
+    fraction = zgs_console_div(numerator, x2_slideHorizontalDistance(block));
     block->goal.x = block->position.x + (block->goal.x - block->position.x) * fraction;
     positionZ = block->position.z;
     block->goal.z = positionZ + (block->goal.z - positionZ) * fraction;

@@ -290,9 +290,9 @@ void x1_MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, 
     float zero = 0.0f;
     float oneMinusCos;
 
-    axisX = axisX / length;
-    axisY = axisY / length;
-    axisZ = axisZ / length;
+    axisX = zgs_console_div(axisX, length);
+    axisY = zgs_console_div(axisY, length);
+    axisZ = zgs_console_div(axisZ, length);
     oneMinusCos = one - cosine;
     rotation[3][3] = one;
     rotation[2][3] = zero;
@@ -413,9 +413,9 @@ void x1_MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
     int lastAxis;
 
     if (trace > 0.0f) {
-        root = __builtin_sqrtf(trace + 1.0f);
+        root = zgs_console_sqrt(trace + 1.0f);
         quaternion[3] = root * 0.5f;
-        root = 0.5f / root;
+        root = zgs_console_div(0.5f, root);
         quaternion[0] = (matrix[1 * 4 + 2] - matrix[2 * 4 + 1]) * root;
         quaternion[1] = (matrix[2 * 4 + 0] - matrix[0 * 4 + 2]) * root;
         quaternion[2] = (matrix[0 * 4 + 1] - matrix[1 * 4 + 0]) * root;
@@ -430,10 +430,10 @@ void x1_MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
     }
     nextAxis = quatNextAxisTable[dominantAxis];
     lastAxis = quatNextAxisTable[nextAxis];
-    root = __builtin_sqrtf(matrix[dominantAxis * 5] - (matrix[nextAxis * 5] + matrix[lastAxis * 5]) + 1.0f);
+    root = zgs_console_sqrt(matrix[dominantAxis * 5] - (matrix[nextAxis * 5] + matrix[lastAxis * 5]) + 1.0f);
     components[dominantAxis] = root * 0.5f;
     if (root != 0.0f) {
-        root = 0.5f / root;
+        root = zgs_console_div(0.5f, root);
     }
     components[3] = (matrix[nextAxis * 4 + lastAxis] - matrix[lastAxis * 4 + nextAxis]) * root;
     components[nextAxis] = (matrix[dominantAxis * 4 + nextAxis] + matrix[nextAxis * 4 + dominantAxis]) * root;
@@ -452,16 +452,16 @@ void x1_MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
 void x1_QUAT_toAxis(const float quaternion[4], float axisAngle[4]) {
     const float quatAxisEpsilon = 0.000001f;
     double cosine = fptodp(quaternion[3]);
-    double angleDouble = acos(cosine);
+    double angleDouble = ZGS_DOUBLE(acos(cosine));
     float angle = dptofp(angleDouble);
     float sine;
 
     axisAngle[3] = angle * -2.0f;
     sine = sinf(angle);
     if (quatAxisEpsilon < __builtin_fabsf(sine)) {
-        axisAngle[0] = quaternion[0] / sine;
-        axisAngle[1] = quaternion[1] / sine;
-        axisAngle[2] = quaternion[2] / sine;
+        axisAngle[0] = zgs_console_div(quaternion[0], sine);
+        axisAngle[1] = zgs_console_div(quaternion[1], sine);
+        axisAngle[2] = zgs_console_div(quaternion[2], sine);
     }
 }
 
@@ -550,15 +550,15 @@ void x1_QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination
     interpolationThreshold = 1.0f - dot;
     if (quatInterpThreshold < interpolationThreshold) {
         double promotedDot = fptodp(dot);
-        double angleDouble = acos(promotedDot);
+        double angleDouble = ZGS_DOUBLE(acos(promotedDot));
         float angle = dptofp(angleDouble);
         float sine = sinf(angle);
 
         firstWeight = sinf(firstWeight * angle);
-        firstWeight = firstWeight / sine;
+        firstWeight = zgs_console_div(firstWeight, sine);
         secondWeight = sinf(secondWeight * angle);
         firstX = first->x;
-        secondWeight = secondWeight / sine;
+        secondWeight = zgs_console_div(secondWeight, sine);
     }
     destination->x = firstWeight * firstX + secondWeight * adjusted.x;
     destination->y = firstWeight * first->y + secondWeight * adjusted.y;

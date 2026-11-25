@@ -4,6 +4,9 @@
 #ifndef ZGS_COMPAT_H
 #define ZGS_COMPAT_H
 
+#include "engine/zgs_console_float.h"
+#include "zohar/zrt.h"
+
 #include <math.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -50,6 +53,28 @@ float zgs_dptofp(double value);
 double zgs_fptodp(float value);
 double zgs_litodp(int value);
 int zgs_dptoli(double value);
+/* The same for a whole expression, with the operators of the language: the value of an
+ * expression in double precision, computed as that library did, and that value as a float. Every
+ * operation inside is one of the library's, so arithmetic on floats, which the float unit did,
+ * stands before the expression. Only for expressions whose calls are functions of the C library.
+ *
+ *     total = ZGS_DOUBLE(total + price / 10.0 * damage);
+ *     step = ZGS_DOUBLE_TO_FLOAT(speed * 0.1);
+ */
+#define ZGS_DOUBLE(expression)                                                                                         \
+    __extension__({                                                                                                    \
+        _Pragma("STDC FENV_ACCESS ON") uint32_t zgs_mode_ = zrt_float_mode_suspend();                                  \
+        double zgs_value_ = (expression);                                                                              \
+        zrt_float_mode_resume(zgs_mode_);                                                                              \
+        zgs_value_;                                                                                                    \
+    })
+#define ZGS_DOUBLE_TO_FLOAT(expression)                                                                                \
+    __extension__({                                                                                                    \
+        _Pragma("STDC FENV_ACCESS ON") uint32_t zgs_mode_ = zrt_float_mode_suspend();                                  \
+        float zgs_value_ = (float)(expression);                                                                        \
+        zrt_float_mode_resume(zgs_mode_);                                                                              \
+        zgs_console_number(zgs_value_);                                                                                \
+    })
 #define dpadd(left, right) zgs_dpadd(left, right)
 #define dpsub(left, right) zgs_dpsub(left, right)
 #define dpmul(left, right) zgs_dpmul(left, right)

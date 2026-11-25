@@ -316,4 +316,51 @@ static inline int32_t zgs_console_to_int(float value) {
     return (int32_t)value;
 }
 
+/* A float that the double precision library made, as the float units read it: its infinity and its
+ * not-a-number, which has no sign, are numbers beyond the host's range. */
+static inline float zgs_console_number(float value) {
+    if (!zgs_console_is_wide(value))
+        return value;
+    return zgs_console_bits(value) == 0xff800000u ? -FLT_MAX : FLT_MAX;
+}
+
+/* The conversion to an unsigned integer as the console's compiler wrote it: a value of 2^31 or
+ * more is converted less 2^31 and gets its top bit back, every other value takes cvt.w.s, so a
+ * negative one gives the bits of the signed result. */
+static inline uint32_t zgs_console_to_uint(float value) {
+    if (zgs_console_le(2147483648.0f, value))
+        return (uint32_t)zgs_console_to_int(zgs_console_sub(value, 2147483648.0f)) | 0x80000000u;
+    return (uint32_t)zgs_console_to_int(value);
+}
+
+/*
+ * The functions of the console's C library whose result outside their domain the library
+ * computes as 0 / 0 in the float unit, which is the largest float (R3). They look at the bits of
+ * the argument, so a word the host calls NaN is outside the domain like every magnitude above 1.
+ */
+static inline float zgs_console_asin(float value) {
+    if ((zgs_console_bits(value) & ~ZGS_CONSOLE_SIGN) > 0x3f800000u)
+        return FLT_MAX;
+    return asinf(value);
+}
+
+static inline float zgs_console_acos(float value) {
+    if ((zgs_console_bits(value) & ~ZGS_CONSOLE_SIGN) > 0x3f800000u)
+        return FLT_MAX;
+    return acosf(value);
+}
+
+static inline float zgs_console_fmod(float value, float divisor) {
+    if (divisor == 0.0f || zgs_console_is_wide(value) || zgs_console_is_wide(divisor))
+        return FLT_MAX;
+    return fmodf(value, divisor);
+}
+
+/* The library's square root, which is not the unit's: a negative argument is outside its domain. */
+static inline float zgs_console_library_sqrt(float value) {
+    if (zgs_console_is_wide(value) || value < 0.0f)
+        return FLT_MAX;
+    return __builtin_sqrtf(value);
+}
+
 #endif /* ZGS_CONSOLE_FLOAT_H */

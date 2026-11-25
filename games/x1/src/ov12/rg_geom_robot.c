@@ -76,7 +76,7 @@ void x1_RgGeomRobotSetRotate(RgGeom *geom, float rotate) {
 
 /* Sets the rotation from the X and Z components of direction. */
 void x1_RgGeomRobotSetDir(RgGeom *geom, RgVector direction) {
-    x1_RgGeomRobotSetRotate(geom, atan2(direction[0], direction[2]));
+    x1_RgGeomRobotSetRotate(geom, ZGS_DOUBLE_TO_FLOAT(atan2(direction[0], direction[2])));
 }
 
 void x1_RgGeomRobotSetRotVel(RgGeom *geom, float rotVel) {
@@ -173,7 +173,7 @@ void x1_RgGeomRobotPassTime(RgGeom *geom, float deltaTime) {
     }
     x1_RgGeomBallPassTime(&robot->ball, deltaTime);
 
-    angularIncrement = robot->rotForce * deltaTime / x1_RgGeomPointGetWeight(&robot->ball.point);
+    angularIncrement = zgs_console_div(robot->rotForce * deltaTime, x1_RgGeomPointGetWeight(&robot->ball.point));
     robot->rotVel += angularIncrement;
     if (robot->rotVel < -robot->maxRotVel) {
         robot->rotVel = -robot->maxRotVel;

@@ -3,7 +3,7 @@
 
 /* The change from start to target divided by divisor, as a float then truncated to int. */
 int x2_deltaPerStep(int start, int target, int divisor) {
-    return (int)((float)(target - start) / (float)divisor);
+    return (int)zgs_console_div((float)(target - start), (float)divisor);
 }
 
 /* The ease step override: easeStepOverrideEnabled is its enable flag, easeStepOverrideValue its value (set by

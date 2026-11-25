@@ -140,7 +140,7 @@ static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening) 
         shoot->hasPrevious = 1;
     }
     x1_XrgCopyMatrix(shoot->previousMatrix, localMatrix);
-    invCount = 1.0f / (float)(unsigned int)count;
+    invCount = zgs_console_div(1.0f, (float)(unsigned int)count);
     requested = count;
     count = count - 1;
     if (requested != 0) {

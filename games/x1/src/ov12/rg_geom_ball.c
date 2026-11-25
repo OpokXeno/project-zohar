@@ -113,7 +113,7 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         /* Two equal motions make both terms 0. The console's 0 / 0 is the largest float, so s
          * clamps to 1 below, where IEEE's NaN passed both clamps and made the contact NaN. */
         s = zgs_console_div(numerator, speedSq1 * speedSq2 - dot12 * dot12);
-        t = (s * dot12 + offsetDot2) / speedSq2;
+        t = zgs_console_div(s * dot12 + offsetDot2, speedSq2);
         if (s < 0.0f) {
             s = 0.0f;
         } else if (one < s) {
@@ -149,9 +149,10 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         RgVector closest;
         float one = 1.0f;
         float *position2 = ball2->point.position;
-        s = ((position2[0] * motion1[0] + position2[1] * motion1[1] + position2[2] * motion1[2]) -
-             (oldPosition1[0] * motion1[0] + oldPosition1[1] * motion1[1] + oldPosition1[2] * motion1[2])) /
-            speedSq1;
+        s = zgs_console_div(
+            (position2[0] * motion1[0] + position2[1] * motion1[1] + position2[2] * motion1[2]) -
+                (oldPosition1[0] * motion1[0] + oldPosition1[1] * motion1[1] + oldPosition1[2] * motion1[2]),
+            speedSq1);
         if (s < 0.0f) {
             s = 0.0f;
         } else if (one < s) {
@@ -173,9 +174,10 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         RgVector closest;
         float one = 1.0f;
         float *position1 = ball1->point.position;
-        s = ((position1[0] * motion2[0] + position1[1] * motion2[1] + position1[2] * motion2[2]) -
-             (oldPosition2[0] * motion2[0] + oldPosition2[1] * motion2[1] + oldPosition2[2] * motion2[2])) /
-            speedSq2;
+        s = zgs_console_div(
+            (position1[0] * motion2[0] + position1[1] * motion2[1] + position1[2] * motion2[2]) -
+                (oldPosition2[0] * motion2[0] + oldPosition2[1] * motion2[1] + oldPosition2[2] * motion2[2]),
+            speedSq2);
         if (s < 0.0f) {
             s = 0.0f;
         } else if (one < s) {

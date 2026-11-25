@@ -164,7 +164,7 @@ static void makeHermiteCoord(float *destination, SolbState *state) {
     short segment_index = state->segment;
     short frame_index = state->frame;
 
-    x1_MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index],
+    x1_MMathCalcHermite(destination, zgs_console_div((float)frame_index, (float)timetbl[segment_index]),
                         &state->tangent_at_segment_start, &state->tangent_at_segment_end,
                         &state->control[segment_index], &state->control[segment_index + 1]);
 }
@@ -349,7 +349,7 @@ static void fnSOLB_DP000(void *self, void *workArea) {
 
                     if (x1_StepDrawTick) {
                         width = x1_MMathMakeRandom2PI();
-                        *kept = (unsigned short)(unsigned int)(width * (65536.0f / 6.2831855f));
+                        *kept = (unsigned short)(unsigned int)zgs_console_to_uint(width * (65536.0f / 6.2831855f));
                     } else {
                         width = (float)*kept * (6.2831855f / 65536.0f);
                     }

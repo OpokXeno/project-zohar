@@ -1928,10 +1928,10 @@ void x1_CharCategoryMain(void) {
                 work->icons[i].x = arcSpan + i * 110;
                 cosVal = x1_xglCos((float)i * 3.1415927f);
                 negTwicePulse = -(pulseShown * 2.0f);
-                work->icons[i].x = (short)((float)work->icons[i].x + cosVal * negTwicePulse);
+                work->icons[i].x = (short)(int)((float)work->icons[i].x + cosVal * negTwicePulse);
                 work->icons[i].y = rowY;
                 work->icons[i].x += edgeShown[i];
-                work->icons[i].alpha = (unsigned char)(128.0f - pulseShown * 0.125f * 128.0f);
+                work->icons[i].alpha = (unsigned char)zgs_console_to_uint(128.0f - pulseShown * 0.125f * 128.0f);
             }
 
             for (i = 2; i < 5; i++) {
@@ -1943,9 +1943,9 @@ void x1_CharCategoryMain(void) {
                 cosVal = x1_xglCos((float)(i - 2) * 1.0471976f);
                 negTwicePulse = -(pulseShown * 2.0f);
                 work->icons[i].y = rowY;
-                x = (short)((float)work->icons[i].x + cosVal * negTwicePulse);
+                x = (short)(int)((float)work->icons[i].x + cosVal * negTwicePulse);
                 work->icons[i].x = x;
-                work->icons[i].alpha = (unsigned char)(128.0f - pulseShown * 0.125f * 128.0f);
+                work->icons[i].alpha = (unsigned char)zgs_console_to_uint(128.0f - pulseShown * 0.125f * 128.0f);
                 if (i - 2 == x1_MenuWork.character.accessoryList) {
                     work->icons[i].color[2] = -0x80;
                     work->icons[i].color[1] = -0x80;
@@ -4055,7 +4055,8 @@ static void charLineFieldDraw(CharLineFieldTask *line) {
                 points[vertexIndex].color.red = 96;
                 points[vertexIndex].color.blue = 160;
                 points[vertexIndex].color.green = 160;
-                points[vertexIndex].color.alpha = (unsigned char)(rowOpacity[vertexIndex] * lineAlpha);
+                points[vertexIndex].color.alpha =
+                    (unsigned char)zgs_console_to_uint(rowOpacity[vertexIndex] * lineAlpha);
                 vertexIndex++;
             } while (vertexIndex < 5);
             points[vertexIndex].coordinates.component[2] = 0;
@@ -4071,7 +4072,8 @@ static void charLineFieldDraw(CharLineFieldTask *line) {
                 points[vertexIndex].color.red = 96;
                 points[vertexIndex].color.blue = 160;
                 points[vertexIndex].color.green = 160;
-                points[vertexIndex].color.alpha = (unsigned char)(columnOpacity[vertexIndex] * lineAlpha);
+                points[vertexIndex].color.alpha =
+                    (unsigned char)zgs_console_to_uint(columnOpacity[vertexIndex] * lineAlpha);
                 vertexIndex++;
             } while (vertexIndex < 6);
             points[vertexIndex].coordinates.component[2] = 0;

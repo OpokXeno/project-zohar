@@ -19,10 +19,10 @@ long long x2_xglColorLerp(long long from, long long to, float t) {
     long long blue;
     long long alpha;
 
-    red = (u32)((float)fromRed + (float)(toRed - fromRed) * t) & 0xFF;
-    green = (u32)((float)fromGreen + (float)(toGreen - fromGreen) * t) & 0xFF00;
-    blue = (u32)((float)fromBlue + (float)(toBlue - fromBlue) * t) & 0xFF0000;
-    alpha = (u32)((float)fromAlpha + (float)(toAlpha - fromAlpha) * t) & 0xFF000000;
+    red = (u32)zgs_console_to_uint((float)fromRed + (float)(toRed - fromRed) * t) & 0xFF;
+    green = (u32)zgs_console_to_uint((float)fromGreen + (float)(toGreen - fromGreen) * t) & 0xFF00;
+    blue = (u32)zgs_console_to_uint((float)fromBlue + (float)(toBlue - fromBlue) * t) & 0xFF0000;
+    alpha = (u32)zgs_console_to_uint((float)fromAlpha + (float)(toAlpha - fromAlpha) * t) & 0xFF000000;
     return red | green | blue | alpha;
 }
 

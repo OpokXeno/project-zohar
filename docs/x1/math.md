@@ -57,7 +57,9 @@ The float mode cannot make the host read a word with an all-ones exponent as a n
 - `zgs_console_add_aligned` and `zgs_console_sub_aligned` apply R8, and `zgs_console_orient` computes the side of a point against an edge with six products and five sums in the console's order, as the field's floor and camera zone tests do. It takes the slow path through the console's adder only when the exact sum lies near zero, where the order and the guard bits decide the sign.
 - The console's largest magnitude does not fit a host float, so the float functions return `FLT_MAX` with the sign in its place. For sites that compute with such numbers, `zgs_console_value` reads a word as a double by R1, and the `zgs_console_wide_*` family computes on doubles in the console's range, rounding each step to single precision (`zgs_console_round`), with `zgs_console_narrow` back to a float.
 
-The functions are used only where an IEEE result differs in a way the game depends on. Entry A5 of the defect register lists those places (see [options and the defect register](options-and-defects.md)): zero divisors and zero lengths in enemy steps, splines, inverse kinematics, the camera and the shooting game's balls, the alpha sort of the model library, and the script machine's float operations. On the host, the IEEE results there gave positions that were NaN and two hangs that the console does not have. R8 is applied in the field's floor and camera zone tests (`src/main/Undulate.c`, `src/main/game_camera.c`).
+The functions stand wherever an operation of the game logic could meet such a case: every division whose divisor is not shown to be other than zero, every square root of a value that can be negative, the inverse sine and cosine and `fmodf` (`zgs_console_asin`, `zgs_console_acos`, `zgs_console_fmod`), whose results outside their domain the console's library computed as 0 / 0 in the float unit. `zgs_console_library_sqrt` is the library's root, which gives the largest float for a negative argument, where the unit's root takes the magnitude. Since the threads round toward zero, an operation that overflows gives `FLT_MAX` by itself, so once these operations follow the rules every later value stays a number. A script over the compiler's syntax trees keeps the code that way ([automated checks](../guide/checks.md#the-float-checks)). Entry A5 of the defect register lists the places where the difference was seen (see [options and the defect register](options-and-defects.md)): zero divisors and zero lengths in enemy steps, splines, inverse kinematics, the camera, shadows, doors and the shooting game's balls, the alpha sort of the model library, and the script machine's float operations. On the host, the IEEE results there gave positions that were NaN and two hangs that the console does not have. R8 is applied in the field's floor and camera zone tests (`src/main/Undulate.c`, `src/main/game_camera.c`).
+
+A conversion to `int` follows R5 through a compiler option (`zohar_console_casts` in the top `CMakeLists.txt`): the language leaves a value outside the type undefined and processors differ, and with the option the compiler saturates as the console's instruction did. The option would saturate an unsigned or a narrow type at that type's own ends, where the console converted to 32 bits and kept the low ones, so a conversion to such a type is written through `int`, or through `zgs_console_to_uint` for an unsigned one.
 
 ## The vector library
 
@@ -102,6 +104,15 @@ The console had no double precision hardware. Its compiler turned double arithme
 - `zgs_fptodp` and `zgs_litodp` are exact and need no change of mode.
 - `zgs_dpcmp` returns -1, 0 or 1, and 1 for an unordered pair.
 - `zgs_dptoli` truncates toward zero and saturates at the ends of the 32-bit range, with 0 for a value that is not a number.
+
+Arithmetic in double precision that the game logic writes with the language's operators stands inside `ZGS_DOUBLE`, or `ZGS_DOUBLE_TO_FLOAT` when its value becomes a float. Both suspend the float mode for the whole expression:
+
+```c
+ownTotal = ZGS_DOUBLE(ownTotal + price / 10.0 * damage);
+b3 = ZGS_DOUBLE_TO_FLOAT(t3 / 6.0);
+```
+
+Everything inside is computed as the library did, so arithmetic on floats, which the float unit did, stands in a statement before. A result that is infinite or not a number becomes the largest float, since the float unit reads such a word as a number beyond the host's range.
 
 Math functions that the game logic calls directly, such as `fmodf`, `sinf` or `sqrtf`, come from the host's math library.
 

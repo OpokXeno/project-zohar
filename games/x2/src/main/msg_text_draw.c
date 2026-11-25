@@ -80,7 +80,7 @@ int x2_debtBoxCenterX(MsgSlot *box, int value) {
 
     do {
         text_w += DEBT_DIGIT_PITCH;
-        value = value * 0.1;
+        value = ZGS_DOUBLE(value * 0.1);
     } while ((value < 0 ? -value : value) > 0);
     text_w += DEBT_DIGIT_PITCH;
     return box->x + (box->extent_x >> 1) - (text_w >> 1);
@@ -352,7 +352,9 @@ void x2_drawSellPanel(MsgSlot *widget) {
 
 /* Scales an integer by a float constant and rounds to nearest. */
 int x2_pixelsToRows(int value) {
-    return (float)value * 0.0333f + 0.5;
+    float rows = (float)value * 0.0333f;
+
+    return ZGS_DOUBLE(rows + 0.5);
 }
 
 int x2_sellItemFirstRowY(const MsgSlot *slot);
@@ -391,7 +393,8 @@ void x2_drawSellItemList(MsgSlot *list) {
 /* Returns how many of the SELL_LIST_SLOTS slots are walked before the rounded scaled value runs out of filled slots. */
 int x2_sellCursorFilledRank(int value, int *slots) {
     int *end = slots + SELL_LIST_SLOTS;
-    int remaining = (float)value * 0.0333f + 0.5;
+    float rows = (float)value * 0.0333f;
+    int remaining = ZGS_DOUBLE(rows + 0.5);
     int count;
 
     for (count = 0; slots < end; count++, slots++) {
@@ -639,7 +642,8 @@ void x2_talkBoxDrawRollingDigit(int x, int y, int color, int slot, MsgSlot *menu
 /* Draws the digit row of a talk box; the animated or highlighted cell is drawn through the accent path. */
 void x2_timecodeDrawDigitRow(MsgSlot *box, int x, int y) {
     MsgSlotTimecode *state = &box->u.timecode;
-    int highlight = (float)state->cursor_x / TALK_SCROLL_DIVISOR + 0.5;
+    float step = (float)state->cursor_x / TALK_SCROLL_DIVISOR;
+    int highlight = ZGS_DOUBLE(step + 0.5);
     int pos;
     int cell;
     int digit;
@@ -796,17 +800,17 @@ int x2_formatEntryHms(char *buffer, MsgSlot *entry) {
     minutes = (long long)total / FRAMES_PER_MINUTE;
     total -= (long long)minutes * FRAMES_PER_MINUTE;
     seconds = (long long)total / FRAMES_PER_SECOND;
-    digit[0] = hours * 0.1;
+    digit[0] = (int)ZGS_DOUBLE(hours * 0.1);
     tens_h = digit[0];
     hours -= tens_h * 10;
     ones_h = hours;
     digit[1] = ones_h;
-    digit[2] = minutes * 0.1;
+    digit[2] = (int)ZGS_DOUBLE(minutes * 0.1);
     tens_m = digit[2];
     minutes -= tens_m * 10;
     ones_m = minutes;
     digit[3] = ones_m;
-    digit[4] = seconds * 0.1;
+    digit[4] = (int)ZGS_DOUBLE(seconds * 0.1);
     tens_s = digit[4];
     seconds -= tens_s * 10;
     ones_s = seconds;
@@ -817,7 +821,7 @@ int x2_formatEntryHms(char *buffer, MsgSlot *entry) {
 /* Formats the entry's frame count (30 per second) as the six digits mm:ss:ff, ff being hundredths. */
 int x2_formatEntryMsf(char *buffer, MsgSlot *entry) {
     char digit[6];
-    float total, hours, minutes, seconds, frames;
+    float total, hours, minutes, seconds, frames, rest;
 
     total = entry->u.timecode.elapsed_frames;
     hours = (long long)total / FRAMES_PER_HOUR;
@@ -825,14 +829,15 @@ int x2_formatEntryMsf(char *buffer, MsgSlot *entry) {
     minutes = (long long)total / FRAMES_PER_MINUTE;
     total -= (long long)minutes * FRAMES_PER_MINUTE;
     seconds = (long long)total / FRAMES_PER_SECOND;
-    frames = (long long)((total - (long long)seconds * FRAMES_PER_SECOND) * HUNDREDTHS_PER_FRAME);
-    digit[0] = minutes * 0.1;
+    rest = total - (long long)seconds * FRAMES_PER_SECOND;
+    frames = (long long)ZGS_DOUBLE(rest * HUNDREDTHS_PER_FRAME);
+    digit[0] = (int)ZGS_DOUBLE(minutes * 0.1);
     minutes -= digit[0] * 10;
-    digit[1] = minutes;
-    digit[2] = seconds * 0.1;
+    digit[1] = (int)minutes;
+    digit[2] = (int)ZGS_DOUBLE(seconds * 0.1);
     seconds -= digit[2] * 10;
-    digit[3] = seconds;
-    digit[4] = frames * 0.1;
+    digit[3] = (int)seconds;
+    digit[4] = (int)ZGS_DOUBLE(frames * 0.1);
     frames -= digit[4] * 10;
     digit[5] = (int)frames - x2_entryFrameDigitCorrection[digit[4]];
     digit[5] = x2_xglClampInt(digit[5], 0, 9);

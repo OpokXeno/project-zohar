@@ -2333,7 +2333,7 @@ static void nml_emit_drop_circle(LayoutStore *layout, StudioCamera *camera) {
         }
         clipped[i] = fabsf(clip[0]) > fabsf(clip[3]) || fabsf(clip[1]) > fabsf(clip[3]) ||
                      fabsf(clip[2]) > fabsf(clip[3]);
-        q = 1.0f / clip[3];
+        q = zgs_console_div(1.0f, clip[3]);
         memset(&corners[i], 0, sizeof(corners[i]));
         corners[i].x = (int)((clip[0] * q * camera->screenScale.x + camera->screenOffset.x) * 16.0f) -
                        (2048 - ZR_GAME_WIDTH / 2) * 16;
@@ -2669,7 +2669,7 @@ static void CONSTRUCT_CIRCLR_SHADOW(void) {
             } else {
                 distance = (distance - 1.0f) / 31.0f;
             }
-            shadow->pixels[row][column] = (unsigned char)((1.0f - distance) * pixelScale);
+            shadow->pixels[row][column] = (unsigned char)zgs_console_to_uint((1.0f - distance) * pixelScale);
         }
     }
 
@@ -3237,9 +3237,9 @@ static float nmlBackBufferBlend(int count, float later) {
     float blend;
 
     if (later == 0.0f) {
-        return (float)count / (float)s_inBackBuffer[2];
+        return zgs_console_div((float)count, (float)s_inBackBuffer[2]);
     }
-    blend = ((float)count + later) / (float)s_inBackBuffer[2];
+    blend = zgs_console_div((float)count + later, (float)s_inBackBuffer[2]);
     if (blend > 1.0f) {
         blend = 1.0f;
     }
@@ -3861,8 +3861,9 @@ static void nmlModelFogPara(Vector4 *fog, float fogNear, float fogFar, float fog
     }
     fog->x = shadeMax;
     fog->y = shadeMin;
-    fog->w = (fogFar * fogNear * (shadeMin - shadeMax)) / (fogFar - fogNear);
-    fog->z = ((((shadeMax - shadeMin) * (fogFar + fogNear)) / (fogFar - fogNear)) + (shadeMax + shadeMin)) * 0.5f;
+    fog->w = zgs_console_div(fogFar * fogNear * (shadeMin - shadeMax), fogFar - fogNear);
+    fog->z =
+        (zgs_console_div((shadeMax - shadeMin) * (fogFar + fogNear), fogFar - fogNear) + (shadeMax + shadeMin)) * 0.5f;
 }
 
 void x1_nmlModelSetFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
@@ -3894,7 +3895,7 @@ unsigned int x1_nmlModelGetFogPara(const Vector4 *position) {
     camera = x1_xglStudioSelectGetActiveCamera(x1_s_inLayout.fields.window);
     if (camera != 0) {
         _CurRotTransPersFog(&projected, camera->viewMatrix, position, fog);
-        result = (unsigned int)projected.w;
+        result = (unsigned int)zgs_console_to_uint(projected.w);
     }
     return result;
 }
@@ -3913,7 +3914,7 @@ unsigned int x1_nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     camera = x1_xglStudioSelectGetActiveCamera(studio);
     if (camera != 0) {
         _CurRotTransPersFog(&projected, camera->viewMatrix, position, fog);
-        result = (unsigned int)projected.w;
+        result = (unsigned int)zgs_console_to_uint(projected.w);
     }
     return result;
 }
@@ -4562,12 +4563,13 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
 
                         s_aShapeId[s_nShapeNum] = partId;
                         weightEntry = &s_aShapeWeight[s_nShapeNum];
-                        *weightEntry = (phase >= (float)halfDivisor ? (float)divisor - phase : phase) / (float)halfDivisor *
+                        *weightEntry = zgs_console_div(phase >= (float)halfDivisor ? (float)divisor - phase : phase,
+                                                       (float)halfDivisor) *
                                        (float)block->shapeWeight;
                         break;
                     }
                     case 1: {
-                        float phaseFraction = phase / (float)divisor;
+                        float phaseFraction = zgs_console_div(phase, (float)divisor);
 
                         s_aShapeId[s_nShapeNum] = partId;
                         s_aShapeWeight[s_nShapeNum] = phaseFraction * (float)block->shapeWeight;
@@ -4598,7 +4600,7 @@ static void nmlModelStealthEntry(NmlModel *model, StudioCamera *camera) {
 
     samplePosition = &x1_s_inLayout.fields.center.v;
     _CurRotTransPersClip(projected, camera, samplePosition);
-    depth = ((float)projected[2] * x1_stealthDepthScale) / tanf(camera->fov * 0.5f);
+    depth = zgs_console_div((float)projected[2] * x1_stealthDepthScale, tanf(camera->fov * 0.5f));
 
     if (model->sampleCount != 0) {
         LayoutStore *const layout = &x1_s_inLayout;
@@ -4755,7 +4757,7 @@ static float deapth_for_studio(int studio, Vector4 *position, float scale) {
         return depth;
     }
     _CurRotTransPersClip(projected, camera, position);
-    depth = ((float)projected[2] * factor) / tanf(camera->fov * 0.5f);
+    depth = zgs_console_div((float)projected[2] * factor, tanf(camera->fov * 0.5f));
     return depth;
 }
 
@@ -4827,8 +4829,8 @@ static void nmlModelCalcSpecularClip(NmlModel *model, int useParentDepth) {
                     x1_s_inLayout.fields.viewportAlpha[index] = 0.0f;
                 } else if (subwindowAbsoluteDepth <= subwindowEnd) {
                     x1_s_inLayout.fields.viewportAlpha[index] =
-                        (x1_s_inLayout.fields.viewportAlpha[index] * (subwindowAbsoluteDepth - 62582.0f)) /
-                        subwindowRange;
+                        zgs_console_div(x1_s_inLayout.fields.viewportAlpha[index] * (subwindowAbsoluteDepth - 62582.0f),
+                                        subwindowRange);
                 }
             }
         }
@@ -4917,7 +4919,7 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     modelScale = model->entryTranslation.w * inverseScale;
     scale = 1.0f;
     one = 1.0f;
-    scale /= modelScale;
+    scale = zgs_console_div(scale, modelScale);
 
     screenScaleStorage.x *= scale;
     screenScaleStorage.y *= scale;
@@ -4959,8 +4961,8 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     s_inProReal[0].fields.unmodeled_114 = 0x13;
     s_inProReal[0].fields.unmodeled_110 = 0;
     s_inProReal[0].fields.unmodeled_112 = 0;
-    s_inProReal[0].fields.unmodeled_120 = 64.0f / (scale * 64.0f);
-    s_inProReal[0].fields.unmodeled_124 = 64.0f / (scale * 64.0f);
+    s_inProReal[0].fields.unmodeled_120 = zgs_console_div(64.0f, scale * 64.0f);
+    s_inProReal[0].fields.unmodeled_124 = zgs_console_div(64.0f, scale * 64.0f);
     s_inProReal[0].fields.unmodeled_170[0].v.x = s_inProReal[0].fields.unmodeled_170[0].v.y =
         s_inProReal[0].fields.unmodeled_170[0].v.z = 0.0f;
     s_inProReal[0].fields.unmodeled_170[0].v.w = one;
@@ -4983,7 +4985,7 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     s_inProReal[0].fields.unmodeled_080[0].v.x = 0.0f;
     s_inProReal[0].fields.unmodeled_080[1].v.x = one;
     s_inProReal[0].fields.unmodeled_080[2].v.x = 0.0f;
-    offset = (x1_s_inLayout.fields.texMapWeight * 0.8f) / scale;
+    offset = zgs_console_div(x1_s_inLayout.fields.texMapWeight * 0.8f, scale);
     s_inProReal[0].fields.unmodeled_190[2].v.x += offset;
     s_inProReal[0].fields.unmodeled_190[2].v.z += offset;
     s_inProReal[0].fields.unmodeled_190[1].v.x -= offset;
@@ -4999,7 +5001,7 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     normal.y = one;
     normal.z = 0.0f;
     x1_xglVectorNormal(&normal, &normal);
-    inverseScale = one / scale;
+    inverseScale = zgs_console_div(one, scale);
     x1_xglVectorScaleXYZ(&normal, &normal, inverseScale);
     if (normal.x < 0.0f) {
         s_inProReal[0].fields.unmodeled_190[1].v.x += normal.x;
@@ -5097,7 +5099,7 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     s_inProReal[0].fields.unmodeled_116 = x1_sRender.texture_buffer_base;
     s_inProReal[0].fields.unmodeled_110 = 0;
     s_inProReal[0].fields.unmodeled_112 = 0;
-    s_inProReal[0].fields.unmodeled_120 = 64.0f / (scale * 128.0f);
+    s_inProReal[0].fields.unmodeled_120 = zgs_console_div(64.0f, scale * 128.0f);
     s_inProReal[0].fields.unmodeled_124 = s_inProReal[0].fields.unmodeled_120;
     s_inProReal[0].fields.unmodeled_170[0].v.x = s_inProReal[0].fields.unmodeled_170[0].v.y =
         s_inProReal[0].fields.unmodeled_170[0].v.z = 0.0f;
@@ -5137,7 +5139,7 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
         normal.z = -s_inShadowVec.z;
     }
     x1_xglVectorNormal(&normal, &normal);
-    x1_xglVectorScaleXYZ(&normal, &normal, 1.0f / scale);
+    x1_xglVectorScaleXYZ(&normal, &normal, zgs_console_div(1.0f, scale));
     if (normal.x < 0.0f) {
         s_inProReal[0].fields.unmodeled_190[1].v.x += normal.x;
     } else {

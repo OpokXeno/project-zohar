@@ -298,7 +298,7 @@ static __inline__ float FloorSlope(float rise, float run) {
     if (run <= 0.0f && -0.001f < run) {
         return rise * -100.0f;
     }
-    return rise / run;
+    return zgs_console_div(rise, run);
 }
 
 /*
@@ -599,7 +599,8 @@ static void CalcLookAt(struct CameraWork *work) {
         work->look_at_delta = zgs_vec_sub(work->look_at, CamLookAtPos);
         lookAtDeltaX = work->look_at_delta.x;
         lookAtDeltaZ = work->look_at_delta.z;
-        distance = 2.0f * (float)sqrt((lookAtDeltaX * lookAtDeltaX) + (lookAtDeltaZ * lookAtDeltaZ));
+        distance = (lookAtDeltaX * lookAtDeltaX) + (lookAtDeltaZ * lookAtDeltaZ);
+        distance = 2.0f * ZGS_DOUBLE_TO_FLOAT(sqrt(distance));
         if (distance > 10.0f) {
             distance = 10.0f;
         }
@@ -810,8 +811,8 @@ static void CameraType0(void) {
                 hit_z = zgs_console_mul(eye_slope, hit_x - work->look_at.x) + work->look_at.z;
                 hit.x = hit_x;
                 hit.z = hit_z;
-                hit.y = edge_start->y +
-                        (edge_end->y - edge_start->y) * ((hit_x - edge_start->x) / (edge_end->x - edge_start->x));
+                hit.y = edge_start->y + (edge_end->y - edge_start->y) *
+                                            zgs_console_div(hit_x - edge_start->x, edge_end->x - edge_start->x);
                 run_x = hit_x - work->look_at.x;
                 run_z = hit_z - work->look_at.z;
                 ray_length = __builtin_sqrtf(run_x * run_x + run_z * run_z);

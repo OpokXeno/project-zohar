@@ -1514,7 +1514,7 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
         /* Gradient bands and fills for the name, header and stats. */
         work->nameShade.vertex[0].x = work->nameShade.vertex[1].x = left + 3;
         work->nameShade.vertex[0].y = work->nameShade.vertex[2].y = nameY;
-        work->nameShade.vertex[2].x = work->nameShade.vertex[3].x = (float)left + 148.5f - 3.0f;
+        work->nameShade.vertex[2].x = work->nameShade.vertex[3].x = (int)((float)left + 148.5f - 3.0f);
         work->nameShade.vertex[0].color = work->nameShade.vertex[1].color = work->nameShade.vertex[2].color =
             work->nameShade.vertex[3].color = window->style + 1;
         work->nameShade.vertex[1].y = work->nameShade.vertex[3].y = window->height + top - 3;

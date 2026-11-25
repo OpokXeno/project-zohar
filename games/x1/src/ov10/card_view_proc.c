@@ -266,7 +266,7 @@ void x1_COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *ca
     int i;
 
     position[1] = position[2] = 0.0f;
-    spacing = 3.9757f / (float)(cardCount - 1);
+    spacing = zgs_console_div(3.9757f, (float)(cardCount - 1));
     if (cardCount != 0) {
         for (i = 0; i < cardCount; i++) {
             position[0] = spacing * (float)i + -1.98785f;

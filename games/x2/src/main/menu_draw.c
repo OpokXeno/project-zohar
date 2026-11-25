@@ -1714,7 +1714,7 @@ void x2_menuDrawWindowFrame(int x, int y, int width, int height) {
 
     bandHeight = height + 20;
     for (i = 0; i < bandHeight; i += 5) {
-        alpha = (int)(x2_xglSin((float)i * 3.1415927f / (float)bandHeight) * 128.0f);
+        alpha = (int)(x2_xglSin(zgs_console_div((float)i * 3.1415927f, (float)bandHeight)) * 128.0f);
         x2_fontObjSetColor(((u64)alpha << 24) | 0x3F80000000808080LL);
         alpha >>= 1;
         offset = 1;
@@ -1899,7 +1899,7 @@ void x2_menuDrawTitledWindow(int x, int y, int width, int height, char *title) {
 
     bandHeight = height + 20;
     for (i = 0; i < bandHeight; i += 5) {
-        alpha = (int)(x2_xglSin((float)i * 3.1415927f / (float)bandHeight) * 128.0f);
+        alpha = (int)(x2_xglSin(zgs_console_div((float)i * 3.1415927f, (float)bandHeight)) * 128.0f);
         x2_fontObjSetColor(((u64)alpha << 24) | 0x3F80000000808080LL);
         alpha >>= 1;
         offset = 1;

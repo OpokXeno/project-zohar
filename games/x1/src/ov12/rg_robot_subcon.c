@@ -77,9 +77,11 @@ float x1_RgRobSubTargetting(RgGeomPoint *geometry, RgVector targetPosition, floa
 
     x1_RgGeomRobotSetRotVel(&geometry->geom, 0.0f);
     if (angle < 0.0f) {
-        x1_RgGeomRobotSetRotVel(&geometry->geom, (-speed < angle / turnRate) ? angle / turnRate : -speed);
+        x1_RgGeomRobotSetRotVel(
+            &geometry->geom, (-speed < zgs_console_div(angle, turnRate)) ? zgs_console_div(angle, turnRate) : -speed);
     } else if (angle > 0.0f) {
-        x1_RgGeomRobotSetRotVel(&geometry->geom, speed < angle / turnRate ? speed : angle / turnRate);
+        x1_RgGeomRobotSetRotVel(&geometry->geom,
+                                speed < zgs_console_div(angle, turnRate) ? speed : zgs_console_div(angle, turnRate));
     }
     return angle;
 }

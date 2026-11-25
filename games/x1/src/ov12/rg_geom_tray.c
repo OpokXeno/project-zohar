@@ -120,7 +120,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.z < -RG_GEOM_TRAY_MOVE_EPSILON) {
         boundary = radius - height;
-        time = (boundary - start_position[2]) / movement.z;
+        time = zgs_console_div(boundary - start_position[2], movement.z);
         if (time >= 0.0f && time <= 1.0f) {
             current_position[2] = boundary;
             last_contact[0] = start_position[0] + time * movement.x;
@@ -144,7 +144,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.z > RG_GEOM_TRAY_MOVE_EPSILON) {
         boundary = height - radius;
-        time = (boundary - start_position[2]) / movement.z;
+        time = zgs_console_div(boundary - start_position[2], movement.z);
         if (time >= 0.0f && time <= 1.0f) {
             current_position[2] = boundary;
             last_contact[0] = start_position[0] + time * movement.x;
@@ -168,7 +168,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.x < -RG_GEOM_TRAY_MOVE_EPSILON) {
         left_boundary = radius - width;
-        time = (left_boundary - start_position[0]) / movement.x;
+        time = zgs_console_div(left_boundary - start_position[0], movement.x);
         if (time >= 0.0f && time <= 1.0f) {
             current_position[0] = left_boundary;
             last_contact[0] = start_position[0] + time * movement.x;
@@ -191,7 +191,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.x > RG_GEOM_TRAY_MOVE_EPSILON) {
         right_boundary = width - radius;
-        time = (right_boundary - start_position[0]) / movement.x;
+        time = zgs_console_div(right_boundary - start_position[0], movement.x);
         if (time >= 0.0f && time <= 1.0f) {
             current_position[0] = right_boundary;
             last_contact[0] = start_position[0] + time * movement.x;

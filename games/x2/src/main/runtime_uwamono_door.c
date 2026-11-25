@@ -154,14 +154,14 @@ int x2_uwamonoSetDoorAll(SbThread *thread) {
         if (reach < 0.0) {
             reach = -reach;
         }
-        motionDelta[0] = sine * reach;
+        motionDelta[0] = ZGS_DOUBLE_TO_FLOAT(sine * reach);
         motionDelta[1] = 0.0f;
         cosine = cosf(record->rotation.y + halfPi);
         reach = record->swingLength;
         if (reach < 0.0) {
             reach = -reach;
         }
-        motionDelta[2] = cosine * reach;
+        motionDelta[2] = ZGS_DOUBLE_TO_FLOAT(cosine * reach);
     } else {
         motionDelta[0] = (float)x2_vmArgGet(thread, 5) / 100.0f;
         motionDelta[1] = (float)x2_vmArgGet(thread, 6) / 100.0f;

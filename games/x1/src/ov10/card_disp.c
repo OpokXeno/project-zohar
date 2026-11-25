@@ -769,7 +769,7 @@ void x1_CardDispGun(Matrix4 matrix) {
     x1_xglMatrixTrans(transformed, matrix, translation.v);
     x1_xglMatrixScale(transformed, transformed, scale.v);
     x1_CardDisp(&transformed, CARD_ID_HANDGUN, 1, 0);
-    transformed[3][1] -= 1.33;
+    transformed[3][1] = ZGS_DOUBLE_TO_FLOAT(transformed[3][1] - 1.33);
     x1_CardDisp(&transformed, CARD_ID_OGRE, 1, 0);
 }
 

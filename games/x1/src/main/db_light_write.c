@@ -474,7 +474,7 @@ void x1_drawGrid(Matrix4 matrix, float scale) {
     }
     for (vertex_index = 0; vertex_index < 5; vertex_index++) {
         debugVertex(&vertices[vertex_index], positions[vertex_index].x, positions[vertex_index].y,
-                    (uint32_t)positions[vertex_index].z, &x1_cCursor[0]);
+                    (uint32_t)zgs_console_to_uint(positions[vertex_index].z), &x1_cCursor[0]);
     }
     debugPrimDraw(DEBUG_PRIM_LINE_STRIP, vertices, 5);
 }
@@ -1588,7 +1588,7 @@ void x1_initLight(void) {
 
         direction.x = source->x;
         direction.y = source->y;
-        direction.z = __builtin_sqrtf(1.0f - ((direction.x * direction.x) + (direction.y * direction.y)));
+        direction.z = zgs_console_sqrt(1.0f - ((direction.x * direction.x) + (direction.y * direction.y)));
         if (source->z < 0.0f)
             direction.z = -direction.z;
 
@@ -1750,7 +1750,7 @@ void x1_updateLight(int mode) {
 
     horizontal = 1.0f - (source->x * source->x + source->z * source->z);
     direction.x = source->x;
-    direction.y = __builtin_sqrtf(horizontal);
+    direction.y = zgs_console_sqrt(horizontal);
     direction.z = source->z;
     if (source->y < 0.0f)
         direction.y = -direction.y;
@@ -1806,9 +1806,9 @@ void x1_updateLight(int mode) {
         x1_xglLightIntensityAmbient(light, &intensity.quadword);
         break;
     case 4:
-        x1_ClearEnv.value.color_r = (unsigned int)(stick.x * 255.0f);
-        x1_ClearEnv.value.color_g = (unsigned int)(stick.y * 255.0f);
-        x1_ClearEnv.value.color_b = (unsigned int)(stick.z * 255.0f);
+        x1_ClearEnv.value.color_r = (unsigned int)zgs_console_to_uint(stick.x * 255.0f);
+        x1_ClearEnv.value.color_g = (unsigned int)zgs_console_to_uint(stick.y * 255.0f);
+        x1_ClearEnv.value.color_b = (unsigned int)zgs_console_to_uint(stick.z * 255.0f);
         break;
     case 5:
         x1_GameLoopState.map_color.x = lightCol[5].components[0];

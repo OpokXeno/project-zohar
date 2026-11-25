@@ -282,6 +282,7 @@ void x1_MoveSlide(short *current, short *target, float rate) {
     short current_position;
     short target_position = *target;
     short from;
+    float step;
     int movement;
 
     if (x1_StepDrawRun) {
@@ -294,11 +295,13 @@ void x1_MoveSlide(short *current, short *target, float rate) {
         return;
 
     if (target_position < current_position) {
-        movement = (int)(((float)(current_position - target_position) / rate) + 1.5);
+        step = zgs_console_div((float)(current_position - target_position), rate);
+        movement = (int)ZGS_DOUBLE(step + 1.5);
         if (movement < 0)
             movement = 0;
     } else {
-        movement = (int)(((float)(current_position - target_position) / rate) - 1.5);
+        step = zgs_console_div((float)(current_position - target_position), rate);
+        movement = (int)ZGS_DOUBLE(step - 1.5);
         if (movement > 0)
             movement = 0;
     }

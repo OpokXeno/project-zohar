@@ -79,7 +79,7 @@ void x2_tiGlobalCollPushOutSpheres(TiGlobalCollSet *set, TiHrcDynamics *pNode, T
                 if (__builtin_fabsf(offset.y) < sphere->radius) {
                     if (__builtin_fabsf(offset.z) < sphere->radius) {
                         lengthSquared = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z;
-                        distance = __builtin_sqrtf(lengthSquared);
+                        distance = zgs_console_sqrt(lengthSquared);
                         if (distance == 0.0f) {
                             distance = 0.000001f;
                         }
@@ -181,7 +181,7 @@ void x2_tiGlobalCollPushOutCylinders(TiGlobalCollSet *set, TiHrcDynamics *pNode,
                 radialDistance = localPoint.x;
                 radialDistance = radialDistance * localPoint.x;
                 radialDistance = radialDistance + localPoint.z * localPoint.z;
-                radialDistance = __builtin_sqrtf(radialDistance);
+                radialDistance = zgs_console_sqrt(radialDistance);
                 if (radialDistance < cylinder->radius) {
                     if (radialDistance == 0.0f) {
                         radialDistance = 0.0000001f;

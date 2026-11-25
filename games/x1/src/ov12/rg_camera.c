@@ -521,7 +521,7 @@ static void _PassTimeVersion3(RgCamera *camera, float elapsed) {
 
     x1_XrgCopyVector(yAxis, x1_XrgVectorY());
 
-    ratio = (camera->enemyRange - dist) / camera->enemyRange;
+    ratio = zgs_console_div(camera->enemyRange - dist, camera->enemyRange);
     diff = enemyYaw - robotRot;
     while (diff > XRG_PI) {
         diff -= XRG_TWO_PI;
@@ -533,7 +533,7 @@ static void _PassTimeVersion3(RgCamera *camera, float elapsed) {
         diff = -diff;
     }
     limit = camera->lockAngle;
-    limit = limit / (XRG_PI - limit);
+    limit = zgs_console_div(limit, XRG_PI - limit);
     excess = diff - limit;
     if (ratio > 0.0f) {
         if (excess > 0.0f) {

@@ -1841,7 +1841,7 @@ static void save_thumbnail_emit_copy(unsigned int drawBufferBase, int width, int
                     float bottom = c[channel] + (d[channel] - c[channel]) * fu;
 
                     saveThumbnailCopy[(y * SAVE_THUMBNAIL_WIDTH + x) * 4 + channel] =
-                        (unsigned char)(top + (bottom - top) * fv + 0.5f);
+                        (unsigned char)zgs_console_to_uint(top + (bottom - top) * fv + 0.5f);
                 }
             }
         }

@@ -112,7 +112,7 @@ void x2_elvUpdateMotion(UwamonoRecord *holder) {
     if (record->elapsed < record->duration) {
         record->elapsed = record->elapsed + 1.0f;
         if (0.0f < record->duration) {
-            record->progress = x2_I2F((int)record->elapsed) / x2_I2F((int)record->duration);
+            record->progress = zgs_console_div(x2_I2F((int)record->elapsed), x2_I2F((int)record->duration));
         } else {
             record->progress = 1.0f;
         }

@@ -44,7 +44,8 @@ void zrt_float_mode_enter(void) {
 uint32_t zrt_float_mode_suspend(void) {
 #if defined(ZRT_X86)
     unsigned int csr = _mm_getcsr();
-    _mm_setcsr(csr & ~(0x6000u | 0x8000u | 0x0040u)); /* round to nearest, no flushing */
+    /* Round to nearest, no flushing, and no stops of the float trap: a not-a-number is a value there. */
+    _mm_setcsr((csr & ~(0x6000u | 0x8000u | 0x0040u)) | 0x1f80u);
     return csr;
 #elif defined(__aarch64__)
     uint64_t fpcr;
@@ -144,6 +145,7 @@ void thread_main(ZrtCoop *c, int index) {
     std::snprintf(name, sizeof(name), "game-%d", index);
     zp_thread_set_name(name);
     zrt_float_mode_enter();
+    zrt_float_trap_enter();
     {
         std::unique_lock<std::mutex> lock(c->mutex);
         c->turn.wait(lock, [&] { return c->baton == index || c->exit_requested; });

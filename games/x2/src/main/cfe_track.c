@@ -148,7 +148,7 @@ void x2_cfeChainUnwrapAngles(CfeTrackNode *node) {
 
 /* The value at `time` between the keys `from` and `to`, interpolated linearly. */
 float x2_cfeTrackLerp(CfeTrackNode *from, CfeTrackNode *to, float time) {
-    float t = (time - (float)from->startTime) / (float)(to->startTime - from->startTime);
+    float t = zgs_console_div(time - (float)from->startTime, (float)(to->startTime - from->startTime));
     float end = CFE_FIXED_TO_FLOAT(to->value);
     float start = CFE_FIXED_TO_FLOAT(from->value);
 

@@ -407,16 +407,19 @@ static short SlideLogical(short *field) {
  * step layer.
  */
 static short SlideStep(short current, short target, float rate) {
+    float step;
     int movement;
 
     if (current == target)
         return current;
     if (target < current) {
-        movement = (int)(((float)(current - target) / rate) + 1.5);
+        step = zgs_console_div((float)(current - target), rate);
+        movement = (int)ZGS_DOUBLE(step + 1.5);
         if (movement < 0)
             movement = 0;
     } else {
-        movement = (int)(((float)(current - target) / rate) - 1.5);
+        step = zgs_console_div((float)(current - target), rate);
+        movement = (int)ZGS_DOUBLE(step - 1.5);
         if (movement > 0)
             movement = 0;
     }

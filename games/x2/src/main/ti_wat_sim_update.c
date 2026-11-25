@@ -55,7 +55,7 @@ void x2_tiWatSimAdvance(float step, TiWatSimItem *item) {
             normals[row + x].vector.z = nz;
             dy = item->cell_spacing * 2.25f;
             length_squared = nx * nx + dy * dy + nz * nz;
-            inverse = 1.0f / length_squared;
+            inverse = zgs_console_div(1.0f, length_squared);
             normals[row + x].vector.z = nz * inverse;
             normals[row + x].vector.x = nx * inverse;
             dy = dy * inverse;

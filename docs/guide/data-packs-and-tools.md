@@ -191,6 +191,7 @@ Points with the same start share one run of the program: hidden, in the step mod
 | `x1_battle_sound_check.py` | The battle sweep with the sound loading lines of each battle kept and summarised |
 | `x1_stage_sweep.py` | One battle per battle stage, with captures of the entry camera and a contact sheet per stage |
 | `x1_effect_sheets.py` | Contact sheets of an effect probe run, one per effect |
+| `float_sweep.py` | Runs of any game with the float trap, with every float operation that differs from the console's and its place ([the float checks](checks.md#the-float-checks)) |
 
 What each run of a sweep looks like and how its outcome is decided is described in [Automated runs of Episode I](../x1/automated-runs.md).
 
@@ -210,9 +211,11 @@ What each run of a sweep looks like and how its outcome is decided is described 
 | `x1_debug_text_overrides.txt` | English labels that the generator cannot take from the source comments |
 | `backlog.py` | Compiles every game code file of the game given with `--game` with the game code's compiler flags and writes what fails, per file and by kind, to `BACKLOG.txt` in the game's folder |
 | `screen.py` | Lists the game code files that compile for the host and carry no trace of the console's hardware or development kit, and adds them to the build list `games/x1/PORT_STATUS.txt` with `--add` |
+| `float_pass.py` | Finds the float operations of a game's code whose result can differ from the console's (`report`, run by ctest) and rewrites them (`rewrite`) |
+| `x1_float_rules.txt`, `x2_float_rules.txt` | The operations that cannot meet those cases, each with its reason |
 | `libc_pass.py`, `pointer_pass.py`, `static_pass.py` | Mechanical rewrites of the game code for a 64-bit host: C library declarations, address arithmetic in 32-bit integers, conflicting static declarations |
 
-The text pass is described in [Text](../x1/text.md) and its report in [Automated checks](checks.md#the-text-pass-report).
+The text pass is described in [Text](../x1/text.md) and its report in [Automated checks](checks.md#the-text-pass-report). The float pass is described in [Automated checks](checks.md#the-float-checks).
 
 ### Building the movie decoding library
 

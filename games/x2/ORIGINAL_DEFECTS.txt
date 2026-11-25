@@ -20,6 +20,29 @@
 # does, what a player can observe, what the port does.
 #
 # ==============================================================================================
+# Class a: reproduced
+# ==============================================================================================
+
+A1  Console float results at zero divisors and overflows
+    Reported: no run-time site
+    Sites: engine/include/engine/zgs_console_float.h, zgs_vec.h and their callers. Seen in play:
+          src/main/init_uwamono_sys.c, HitCheckBox (a box without a size), src/main/xgl_2.c,
+          xglMatrixInverse (a model scaled to 0), src/main/uwamono_light_blend.c (a blend of 0
+          steps), src/main/cfePlugIn.c, cfeMapInitRecords (the angles of a part that points
+          straight up), src/main/xenoActor.c (scale 0), src/main/act_3.c (the segments of a shadow
+          of length 0), src/main/xgl_camera.c, xglCameraViewTravel (the first move of a camera
+          after init), src/main/nml_model_set.c (a track of no length, a fog of no depth),
+          src/main/game_camera.c (a level line of sight). Every other division, root and library
+          function of the game code that could meet such a case follows the same rules
+          (tools/port/float_pass.py keeps it so).
+    Original: the console has no infinity and no NaN: x/0 gives the largest float with the
+          sign, overflows clamp, conversions saturate, the library's functions give the largest
+          float outside their domain.
+    Observable: on the host the IEEE results would give NaN matrices and blends that never
+          recover, and a box without a size that actors run into.
+    Port: the console's results.
+
+# ==============================================================================================
 # Class b: always fixed
 # ==============================================================================================
 

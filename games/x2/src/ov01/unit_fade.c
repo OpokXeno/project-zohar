@@ -250,7 +250,8 @@ FadeTask *x2_unitFadeTo(BattleUnit *unit, int frames, int targetPercent) {
     task->draw = 0;
     task->payload.x2_unitFade.progress = unit->unit->alpha;
     task->payload.x2_unitFade.target = (float)targetPercent / 100.0f;
-    task->payload.x2_unitFade.step = (task->payload.x2_unitFade.target - task->payload.x2_unitFade.progress) / (float)frames;
+    task->payload.x2_unitFade.step =
+        zgs_console_div(task->payload.x2_unitFade.target - task->payload.x2_unitFade.progress, (float)frames);
     unit->unit->drawFlags |= ACTOR_STATE_FADING;
     for (slotIndex = 0; slotIndex < FADE_SLOT_COUNT; slotIndex++) {
         if (unit->children[slotIndex] != 0) {

@@ -1088,7 +1088,7 @@ int x2_cameraShake(SbThread *scriptHandle) {
     paramA = x2_vmArgGet(scriptHandle, 3);
     paramC = x2_vmArgGet(scriptHandle, 4);
     frames = x2_vmArgGet(scriptHandle, 5);
-    step = amplitude / x2_I2F(frames);
+    step = zgs_console_div(amplitude, x2_I2F(frames));
     x2_gameWork.camera.shakeFlags = shakeMode;
     if (shakeMode & CAMERA_SHAKE_CHANNEL_A) {
         x2_gameWork.camera.waves[0].value = amplitude;

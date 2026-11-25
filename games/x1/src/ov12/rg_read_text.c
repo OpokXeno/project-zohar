@@ -184,7 +184,7 @@ static float _GetFloat(RgReadText *pReader) {
         x1_assert_prog(x1_readTextAssertCursorNotNil, x1_readTextSourcePath, 198);
     }
     _GetString(pReader, szToken, RG_READ_TEXT_TOKEN_MAX - 1);
-    return (float)atof(szToken);
+    return ZGS_DOUBLE_TO_FLOAT(atof(szToken));
 }
 
 int x1__GetInt(RgReadText *pReader) {

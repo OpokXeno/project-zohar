@@ -38,14 +38,14 @@ void x2_xacBuildCubicSegment(f32 *coeffs, const f32 *times, const f32 *values) {
     /* The (double) compare keeps the double-precision dpcmp call of the original; the plain float compare changes the
      * code. */
     if ((double)fromStep != 0.0) {
-        endRatio = (toEnd - values[2]) / fromStep;
+        endRatio = zgs_console_div(toEnd - values[2], fromStep);
     }
     startTerm = span * startRatio;
     endTerm = span * endRatio;
-    inverseSquare = 1.0f / (span * span);
+    inverseSquare = zgs_console_div(1.0f, span * span);
     coeffs[2] = startRatio;
     coeffs[1] = (((2.0f * toDelta) + toDelta) - startTerm - startTerm - endTerm) * inverseSquare;
-    coeffs[0] = (((startTerm + endTerm) - toDelta - toDelta) * inverseSquare) / span;
+    coeffs[0] = zgs_console_div(((startTerm + endTerm) - toDelta - toDelta) * inverseSquare, span);
     coeffs[3] = values[0];
 }
 
@@ -134,7 +134,7 @@ f32 x2_xacEvalLinearKeys(f32 time, TiXacKey *key, TiXacKey *nextKey) {
     span = span / 30.0f;
     valueA = x2_xacGetKeyValue(key);
     valueB = x2_xacGetKeyValue(nextKey);
-    fraction = offsetScaled / span;
+    fraction = zgs_console_div(offsetScaled, span);
     return valueA + (valueB - valueA) * fraction;
 }
 

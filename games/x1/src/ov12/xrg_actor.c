@@ -736,7 +736,7 @@ void x1__PassTime(XrgActor *pActor, float dt) {
         pXenoAct->position.x = pActor->local[12];
         pXenoAct->position.y = pActor->local[13] - 1.5f;
         pXenoAct->position.z = pActor->local[14];
-        pXenoAct->rotation.y = atan2(-pActor->local[8], -pActor->local[10]);
+        pXenoAct->rotation.y = ZGS_DOUBLE_TO_FLOAT(atan2(-pActor->local[8], -pActor->local[10]));
         if (shown != 0) {
             _ShownMove(shown, pXenoAct, continued);
         }

@@ -604,7 +604,7 @@ static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage) {
 
     paint = pAnn->paint;
     font = x1_RgBattleCommonDataAnnounceFont(x1_InstanceOfRgBattleCommonData());
-    damageValue = (unsigned int)floorf(damage);
+    damageValue = (unsigned int)zgs_console_to_uint(floorf(damage));
     sprintf(damageText, x1_text(X1_TEXT_OV12_ANNOUNCE_DAMAGE_FORMAT), damageValue);
     x1_RgFontStr(paint, font, damageText, x + 0x11F, y, 1);
     _paint_add(pAnn, RG_ANNOUNCE_TEX_DAMAGE_LABEL, x, y - 0x10);

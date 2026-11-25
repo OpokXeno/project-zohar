@@ -158,7 +158,7 @@ void x2_tiMtnBlendUpdateGlobal(TiMRPackage *ctx) {
             if (ctx->globalMat == 0) {
                 x2_assertFailed(x2_tiMtnBlendPackGlobalMatAssertExpr, x2_tiMtnBlendSourceFile, 146);
             }
-            progress = remaining / ctx->state_a.blendFrames;
+            progress = zgs_console_div(remaining, ctx->state_a.blendFrames);
             matrixIndex = 0;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -202,7 +202,7 @@ void x2_tiMtnBlendUpdateGlobal(TiMRPackage *ctx) {
             if (ctx->globalMat == 0) {
                 x2_assertFailed(x2_tiMtnBlendPackGlobalMatAssertExpr, x2_tiMtnBlendSourceFile, 192);
             }
-            progress = remaining / ctx->state_b.blendFrames;
+            progress = zgs_console_div(remaining, ctx->state_b.blendFrames);
             matrixIndex = ctx->hrcData->jointCount + ctx->hrcData->joint2Count + ctx->hrcData->joint3Count;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -245,7 +245,7 @@ void x2_tiMtnBlendUpdateLocal(TiMRPackage *ctx) {
             if (ctx->localMat == 0) {
                 x2_assertFailed(x2_tiMtnBlendPackLocalMatAssertExpr, x2_tiMtnBlendSourceFile, 242);
             }
-            progress = remaining / ctx->state_a.blendFrames;
+            progress = zgs_console_div(remaining, ctx->state_a.blendFrames);
             matrixIndex = 0;
             if (progress < 0.0f) {
                 progress = 0.0f;
@@ -289,7 +289,7 @@ void x2_tiMtnBlendUpdateLocal(TiMRPackage *ctx) {
             if (ctx->localMat == 0) {
                 x2_assertFailed(x2_tiMtnBlendPackLocalMatAssertExpr, x2_tiMtnBlendSourceFile, 288);
             }
-            progress = remaining / ctx->state_b.blendFrames;
+            progress = zgs_console_div(remaining, ctx->state_b.blendFrames);
             matrixIndex = ctx->hrcData->jointCount + ctx->hrcData->joint2Count + ctx->hrcData->joint3Count;
             if (progress < 0.0f) {
                 progress = 0.0f;

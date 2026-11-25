@@ -322,12 +322,15 @@ int x2_mapObjectAdvanceTweens(UwamonoRecord *record) {
         advanced = 1;
     }
     if (record->scaleStep != -1) {
-        record->scale.x = record->scaleFrom.x + ((record->scaleTo.x - record->scaleFrom.x) * (float)record->scaleStep) /
-                                                    (float)record->scaleCount;
-        record->scale.y = record->scaleFrom.y + ((record->scaleTo.y - record->scaleFrom.y) * (float)record->scaleStep) /
-                                                    (float)record->scaleCount;
-        record->scale.z = record->scaleFrom.z + ((record->scaleTo.z - record->scaleFrom.z) * (float)record->scaleStep) /
-                                                    (float)record->scaleCount;
+        record->scale.x =
+            record->scaleFrom.x + zgs_console_div((record->scaleTo.x - record->scaleFrom.x) * (float)record->scaleStep,
+                                                  (float)record->scaleCount);
+        record->scale.y =
+            record->scaleFrom.y + zgs_console_div((record->scaleTo.y - record->scaleFrom.y) * (float)record->scaleStep,
+                                                  (float)record->scaleCount);
+        record->scale.z =
+            record->scaleFrom.z + zgs_console_div((record->scaleTo.z - record->scaleFrom.z) * (float)record->scaleStep,
+                                                  (float)record->scaleCount);
         record->scaleStep = record->scaleStep + 1;
         if (record->scaleCount < record->scaleStep) {
             record->scaleStep = -1;
@@ -336,9 +339,10 @@ int x2_mapObjectAdvanceTweens(UwamonoRecord *record) {
         advanced = 1;
     }
     if (record->transparencyStep != -1) {
-        record->transparency = record->transparencyFrom +
-                               ((record->transparencyTo - record->transparencyFrom) * (float)record->transparencyStep) /
-                                   (float)record->transparencyCount;
+        record->transparency =
+            record->transparencyFrom +
+            zgs_console_div((record->transparencyTo - record->transparencyFrom) * (float)record->transparencyStep,
+                            (float)record->transparencyCount);
         record->transparencyStep = record->transparencyStep + 1;
         if (record->transparencyCount < record->transparencyStep) {
             record->transparencyStep = -1;
@@ -1064,12 +1068,15 @@ int x2_DispMapObject(void) {
                 }
             }
             if (record->scaleStep != -1) {
-                record->scale.x = record->scaleFrom.x +
-                                  (record->scaleTo.x - record->scaleFrom.x) * record->scaleStep / record->scaleCount;
-                record->scale.y = record->scaleFrom.y +
-                                  (record->scaleTo.y - record->scaleFrom.y) * record->scaleStep / record->scaleCount;
-                record->scale.z = record->scaleFrom.z +
-                                  (record->scaleTo.z - record->scaleFrom.z) * record->scaleStep / record->scaleCount;
+                record->scale.x =
+                    record->scaleFrom.x +
+                    zgs_console_div((record->scaleTo.x - record->scaleFrom.x) * record->scaleStep, record->scaleCount);
+                record->scale.y =
+                    record->scaleFrom.y +
+                    zgs_console_div((record->scaleTo.y - record->scaleFrom.y) * record->scaleStep, record->scaleCount);
+                record->scale.z =
+                    record->scaleFrom.z +
+                    zgs_console_div((record->scaleTo.z - record->scaleFrom.z) * record->scaleStep, record->scaleCount);
                 record->scaleStep++;
                 if (record->scaleStep > record->scaleCount) {
                     record->scaleStep = -1;

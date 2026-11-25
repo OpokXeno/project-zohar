@@ -85,7 +85,7 @@ int x2_pointRadialAngles(Vector4 *out, f32 x, f32 y, const GsQueueContext *param
     int limitB = params->u.grid.maxAngle;
     f32 dx = x - (f32)centerX;
     f32 dy = y - (f32)centerY;
-    f32 fraction = (dx * dx + dy * dy) / (f32)(radius * radius);
+    f32 fraction = zgs_console_div(dx * dx + dy * dy, (f32)(radius * radius));
 
     if (invert != 0) {
         fraction = 1.0f - fraction;
@@ -354,7 +354,7 @@ int x2_randomSeededIndexX(f32 *values, int limit) {
     if (x2_recordUpdatePaused == 0) {
         return x2_xglSRand();
     }
-    return (int)(((values[1] * 20.0f) / values[0]) + (f32)x2_randomSeed) % limit;
+    return (int)(zgs_console_div(values[1] * 20.0f, values[0]) + (f32)x2_randomSeed) % limit;
 }
 
 /* Seeded random index below limit (or the game RNG when the seed flag is clear). */
@@ -362,7 +362,7 @@ int x2_randomSeededIndexY(f32 *values, int limit) {
     if (x2_recordUpdatePaused == 0) {
         return x2_xglSRand();
     }
-    return (int)(((values[0] * 20.0f) / values[1]) + (f32)x2_randomSeed) % limit;
+    return (int)(zgs_console_div(values[0] * 20.0f, values[1]) + (f32)x2_randomSeed) % limit;
 }
 
 void x2_randomRefreshSeed(void) {
@@ -470,9 +470,9 @@ f32 x2_quadOrbitPoint(Vector4 *position, Vector4 *center, int centerX, int cente
     top = orbit->u.orbitGrid.screen.top;
     left = orbit->u.orbitGrid.screen.left;
     radiusX = orbit->u.orbitGrid.radiusX;
-    speedY = (f32)(orbit->u.orbitGrid.speedY * 0.1);
+    speedY = ZGS_DOUBLE_TO_FLOAT(orbit->u.orbitGrid.speedY * 0.1);
     radiusY = orbit->u.orbitGrid.radiusY;
-    speedX = (f32)(orbit->u.orbitGrid.speedX * 0.1);
+    speedX = ZGS_DOUBLE_TO_FLOAT(orbit->u.orbitGrid.speedX * 0.1);
     radiusYf = (f32)radiusY;
     radiusXf = (f32)radiusX;
     centerXf = (f32)centerX;
@@ -507,7 +507,7 @@ void x2_gsQueueFadeToColorPhases(XglPacket *packet, int colorB, GsQueueContext *
     int from = context->u.queue.color;
     f32 divisor = (f32)(context->u.colorFade.phase1Frames + context->u.colorFade.phase2Frames);
     if (t > 0.0f) {
-        int color = x2_xglColorLerp(from, colorB, __builtin_fabsf(t / divisor));
+        int color = x2_xglColorLerp(from, colorB, __builtin_fabsf(zgs_console_div(t, divisor)));
         x2_gsQueueAddColor(packet, color, context);
         return;
     }
@@ -638,7 +638,7 @@ f32 x2_ringWavePoint(Vector4 *wave, Vector4 *flat, int x, int y, GsQueueContext 
     {
         f32 flatX = (f32)x;
         f32 height = (f32)amplitude;
-        f32 phase = ((f32)(distanceSq - innerSq) / (f32)(outerSq - innerSq)) * 180.0f * (f32)phaseScale;
+        f32 phase = zgs_console_div((f32)(distanceSq - innerSq), (f32)(outerSq - innerSq)) * 180.0f * (f32)phaseScale;
 
         wave->x = flatX;
         offset = height * sinf(((f32)x2_ringWaveAngle + phase) * x2_ringWaveDegToRad);
@@ -666,7 +666,7 @@ void x2_gsQueueFadeToColor(XglPacket *packet, int colorB, GsQueueContext *contex
     int from = context->u.queue.color;
     int divisor = context->u.colorFade.fadeFrames;
     if (t > 0.0f) {
-        int color = x2_xglColorLerp(from, colorB, __builtin_fabsf(t / (f32)divisor));
+        int color = x2_xglColorLerp(from, colorB, __builtin_fabsf(zgs_console_div(t, (f32)divisor)));
         x2_gsQueueAddColor(packet, color, context);
         return;
     }

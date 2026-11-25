@@ -551,9 +551,9 @@ static inline void OrientExMotionJoint(ExMotionJointWork *work, int index, Vecto
     horizontalLength = __builtin_sqrtf(transformed->x * transformed->x + transformed->y * transformed->y);
     length = __builtin_sqrtf(transformed->x * transformed->x + transformed->y * transformed->y +
                              transformed->z * transformed->z);
-    yawSin = -transformed->y / horizontalLength;
-    yawCos = transformed->x / horizontalLength;
-    pitchAngle = -atan2f(transformed->z / length, horizontalLength / length);
+    yawSin = zgs_console_div(-transformed->y, horizontalLength);
+    yawCos = zgs_console_div(transformed->x, horizontalLength);
+    pitchAngle = -atan2f(zgs_console_div(transformed->z, length), zgs_console_div(horizontalLength, length));
     x1_MATRIX_rotY4s(ExMotionMatrices(work)[work->saved_index + index].rows, pitchAngle);
     yawAngle = -atan2f(yawSin, yawCos);
     matrixIndex = work->saved_index + index;
@@ -1505,7 +1505,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                     float correctedX;
                     float correctedY;
                     float correctedZ;
-                    correctionScale = correctionScale / __builtin_sqrtf(separationMeasure) - 1.0f;
+                    correctionScale = zgs_console_div(correctionScale, zgs_console_sqrt(separationMeasure)) - 1.0f;
                     count++;
                     correctedX = vel_0[0] + difference.x * correctionScale;
                     correctedY = vel_0[1] + difference.y * correctionScale;
@@ -1519,7 +1519,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                     float correctedX;
                     float correctedY;
                     float correctedZ;
-                    correctionScale = correctionScale / __builtin_sqrtf(separationMeasure) - 1.0f;
+                    correctionScale = zgs_console_div(correctionScale, zgs_console_sqrt(separationMeasure)) - 1.0f;
                     count++;
                     correctedX = vel_0[0] + difference.x * correctionScale;
                     correctedY = vel_0[1] + difference.y * correctionScale;
@@ -1546,7 +1546,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 }
                 radiusSquared = correctionScale * correctionScale;
                 if (separationMeasure < radiusSquared) {
-                    correctionScale = correctionScale / __builtin_sqrtf(separationMeasure) - 1.0f;
+                    correctionScale = zgs_console_div(correctionScale, zgs_console_sqrt(separationMeasure)) - 1.0f;
                     count++;
                     {
                         float correctedX = vel_0[0] + difference.x * correctionScale;
@@ -1616,7 +1616,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 capsuleRadius *= jointMatrix[0][3];
                 if (separationMeasure < capsuleRadius * capsuleRadius) {
                     if (separationMeasure != 0.0f) {
-                        separationMeasure = capsuleRadius / __builtin_sqrtf(separationMeasure) - 1.0f;
+                        separationMeasure = zgs_console_div(capsuleRadius, zgs_console_sqrt(separationMeasure)) - 1.0f;
                         {
                             float correctedX = vel_0[0] + axis.x * separationMeasure;
                             float correctedY = vel_0[1] + axis.y * separationMeasure;
@@ -1847,7 +1847,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
             deltaZ *= deltaZ;
             {
                 const float firstPointDistanceSquared = deltaX + deltaY + deltaZ;
-                distanceScale = __builtin_sqrtf(firstPointDistanceSquared);
+                distanceScale = zgs_console_sqrt(firstPointDistanceSquared);
             }
             {
                 float segmentX = (*firstEnd)[0] - (*firstStart)[0];
@@ -1856,7 +1856,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 segmentX *= segmentX;
                 segmentY *= segmentY;
                 segmentZ *= segmentZ;
-                lengthMeasure = distanceScale / __builtin_sqrtf(segmentX + segmentY + segmentZ);
+                lengthMeasure = zgs_console_div(distanceScale, zgs_console_sqrt(segmentX + segmentY + segmentZ));
             }
             segmentScale = skirtColliSize;
             firstX = ((*firstEnd)[0] - (*firstStart)[0]) * lengthMeasure + (*firstStart)[0];
@@ -1879,7 +1879,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 pointX *= pointX;
                 pointY *= pointY;
                 pointZ *= pointZ;
-                distanceScale = __builtin_sqrtf(pointX + pointY + pointZ);
+                distanceScale = zgs_console_sqrt(pointX + pointY + pointZ);
             }
             {
                 float segmentX = (*secondEnd)[0] - (*secondStart)[0];
@@ -1888,7 +1888,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 segmentX *= segmentX;
                 segmentY *= segmentY;
                 segmentZ *= segmentZ;
-                lengthMeasure = distanceScale / __builtin_sqrtf(segmentX + segmentY + segmentZ);
+                lengthMeasure = zgs_console_div(distanceScale, zgs_console_sqrt(segmentX + segmentY + segmentZ));
             }
             segmentScale = skirtColliSize;
             {
@@ -1986,7 +1986,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 }
                 {
                     float referenceRadius;
-                    lengthMeasure = __builtin_sqrtf((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
+                    lengthMeasure = zgs_console_sqrt((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
                     referenceRadius = __builtin_sqrtf(referencePosition[0] * referencePosition[0] +
                                                       referencePosition[2] * referencePosition[2]);
                     if (!(referenceRadius < lengthMeasure)) {
@@ -1994,7 +1994,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                     }
                     distanceScale = __builtin_sqrtf(position[0] * position[0] + position[2] * position[2]);
                     if (distanceScale != 0.0f) {
-                        distanceScale = lengthMeasure / distanceScale;
+                        distanceScale = zgs_console_div(lengthMeasure, distanceScale);
                     } else {
                         distanceScale = 1.0f;
                     }
@@ -2028,10 +2028,10 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 } else {
                     endpoint = secondEnd;
                 }
-                lengthMeasure = __builtin_sqrtf((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
+                lengthMeasure = zgs_console_sqrt((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
                 distanceScale = __builtin_sqrtf(position[0] * position[0] + position[2] * position[2]);
                 if (distanceScale != 0.0f) {
-                    distanceScale = lengthMeasure / distanceScale;
+                    distanceScale = zgs_console_div(lengthMeasure, distanceScale);
                 } else {
                     distanceScale = 1.0f;
                 }
@@ -2072,7 +2072,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
             }
             {
                 float referenceRadius;
-                lengthMeasure = __builtin_sqrtf((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
+                lengthMeasure = zgs_console_sqrt((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
                 referenceRadius = __builtin_sqrtf(referencePosition[0] * referencePosition[0] +
                                                   referencePosition[2] * referencePosition[2]);
                 if (!(referenceRadius < lengthMeasure)) {
@@ -2080,7 +2080,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 }
                 distanceScale = __builtin_sqrtf(position[0] * position[0] + position[2] * position[2]);
                 if (distanceScale != 0.0f) {
-                    distanceScale = lengthMeasure / distanceScale;
+                    distanceScale = zgs_console_div(lengthMeasure, distanceScale);
                 } else {
                     distanceScale = 1.0f;
                 }
@@ -2316,7 +2316,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                 x1_MATRIX_rotY4s(current->rows, state->rotation.y);
                 x1_MATRIX_rotX4s(current->rows, state->rotation.z);
                 amount = (float)index * 0.3f + 0.4f;
-                response = parameters->chain_response / ((float)(index - 1) + parameters->chain_response);
+                response = zgs_console_div(parameters->chain_response, (float)(index - 1) + parameters->chain_response);
                 if (step == 1.0f) {
                     if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
                         position[1] -= parameters->gravity;
@@ -2467,10 +2467,10 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
             x1_xglVectorNormal(&firstDirection, &firstDirection);
             x1_xglVectorNormal(&secondDirection, &secondDirection);
             x1_xglVectorInner(&response, &firstDirection, &secondDirection);
-            response = asinf(response);
+            response = zgs_console_asin(response);
             jointCount = work->matrix_index;
         }
-        response /= (float)jointCount;
+        response = zgs_console_div(response, (float)jointCount);
         /* Orient each joint toward the next one, adding the bend when flag 1 is set. */
         index = 1;
         if (index < jointCount) {

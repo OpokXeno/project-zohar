@@ -189,8 +189,8 @@ static void SPL_cardinalInit(SplineState *spline) {
                     workspace->interval[segment] = interval;
                     if (interval == 0.0f)
                         workspace->interval[segment] = x1_minCardinalInterval;
-                    workspace->slope[segment] = (samples[next + component + 1] - samples[current + component + 1]) /
-                                                workspace->interval[segment];
+                    workspace->slope[segment] = zgs_console_div(
+                        samples[next + component + 1] - samples[current + component + 1], workspace->interval[segment]);
                 } while (++segment < last);
             }
 
@@ -200,11 +200,12 @@ static void SPL_cardinalInit(SplineState *spline) {
                 float previous_interval = workspace->interval[segment - 1];
                 float previous_diagonal = workspace->diagonal[segment - 1];
 
-                workspace->diagonal[segment] = (workspace->interval[segment] + previous_interval) * 2.0f -
-                                               previous_interval * previous_interval / previous_diagonal;
+                workspace->diagonal[segment] =
+                    (workspace->interval[segment] + previous_interval) * 2.0f -
+                    zgs_console_div(previous_interval * previous_interval, previous_diagonal);
                 workspace->right_hand_side[segment] =
                     (workspace->slope[segment] - workspace->slope[segment - 1]) * 6.0f -
-                    previous_interval * workspace->right_hand_side[segment - 1] / previous_diagonal;
+                    zgs_console_div(previous_interval * workspace->right_hand_side[segment - 1], previous_diagonal);
             }
         }
 
@@ -213,9 +214,9 @@ static void SPL_cardinalInit(SplineState *spline) {
         *last_curvature = 0.0f;
         for (segment = penultimate; segment > 0; --segment) {
             workspace->second_derivative[segment] =
-                (workspace->right_hand_side[segment] -
-                 workspace->interval[segment] * workspace->second_derivative[segment + 1]) /
-                workspace->diagonal[segment];
+                zgs_console_div(workspace->right_hand_side[segment] -
+                                    workspace->interval[segment] * workspace->second_derivative[segment + 1],
+                                workspace->diagonal[segment]);
         }
 
         /* Derive the quadratic, linear and cubic terms of each segment for this component. */
@@ -234,13 +235,13 @@ static void SPL_cardinalInit(SplineState *spline) {
                 interval = workspace->interval[segment];
                 difference = samples[(segment + 1) * stride + component + 1] - samples[index + 1];
                 linear[index] = (-interval / 6.0f) * *next_curvature_cell - (interval / 3.0f) * second_derivative[0] +
-                                (1.0f / interval) * difference;
+                                zgs_console_div(1.0f, interval) * difference;
                 {
                     float next_curvature = *next_curvature_cell;
                     float current_curvature = (*curvatures)[segment];
                     float curvature_change = next_curvature - current_curvature;
 
-                    cubic[index] = (1.0f / (workspace->interval[segment] * 6.0f)) * curvature_change;
+                    cubic[index] = zgs_console_div(1.0f, workspace->interval[segment] * 6.0f) * curvature_change;
                 }
             } while (++segment <= penultimate);
         }
@@ -288,7 +289,7 @@ float x1_SPL_getValue(void *spline, int index, float frame) {
         }
         upper_offset = selection * (components + 1);
         sample_offset = (selection - 1) * (components + 1);
-        distance = (frame - row_base[sample_offset]) / (row_base[upper_offset] - row_base[sample_offset]);
+        distance = zgs_console_div(frame - row_base[sample_offset], row_base[upper_offset] - row_base[sample_offset]);
         value = row_base[sample_offset + index];
         difference = row_base[upper_offset + index] - value;
         return value + distance * difference;
@@ -420,7 +421,7 @@ void x1_SPL_getValueXYZ(float *destination, void *state, float frame) {
         }
         row_index = segment * stride;
         end = (segment - 1) * stride;
-        elapsed = (frame - samples[end]) / (samples[row_index] - samples[end]);
+        elapsed = zgs_console_div(frame - samples[end], samples[row_index] - samples[end]);
         for (segment = 0; segment < components; ++segment) {
             float difference = samples[row_index + segment + 1] - samples[end + segment + 1];
             destination[segment] = samples[end + segment + 1] + difference * elapsed;

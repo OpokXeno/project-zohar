@@ -364,8 +364,8 @@ static void unit6003_draw(MapUnitRecord *unit) {
         const Unit6003Corner *in = &corners[corner];
         /* The texture position of the original, as a texel of its texture, then as a
          * fraction of the image. */
-        float u = in->texture_s / in->texture_q * texture_size;
-        float v = in->texture_t / in->texture_q * texture_size;
+        float u = zgs_console_div(in->texture_s, in->texture_q) * texture_size;
+        float v = zgs_console_div(in->texture_t, in->texture_q) * texture_size;
 
         x1_screen_vertex(out, in->x, in->y, (uint32_t)in->z,
                          x1_screen_rgba(in->red, in->green, in->blue, in->alpha), (u - (float)image_left) / (float)image_width,

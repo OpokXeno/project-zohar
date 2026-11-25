@@ -2429,7 +2429,7 @@ int x1_cmdDeadTime(ThinkProcess *proc) {
     int duration = cmdOperand(proc);
 
     if (unit != 0 && unit->x1_actor != 0) {
-        x1_actorBattle(unit->x1_actor)->posSnapX = 1.0f / (float)duration;
+        x1_actorBattle(unit->x1_actor)->posSnapX = zgs_console_div(1.0f, (float)duration);
     }
     return 0;
 }

@@ -562,24 +562,30 @@ void x1_DoorCommonFunc(MapUnitRecord *door) {
         opening_frame = (short)door->sequenceNo;
         opening_progress = (float)opening_frame;
         opening_limit = (float)params->doorOpenFrames;
-        DoorModelPosition(door)[0] = door->doorPosition.x + opening_x_distance * opening_progress / opening_limit;
+        DoorModelPosition(door)[0] =
+            door->doorPosition.x + zgs_console_div(opening_x_distance * opening_progress, opening_limit);
         DoorModelPosition(door)[2] =
-            door->doorPosition.z + DoorModelDirection(door)[2] * params->travelDistance * opening_progress / opening_limit;
+            door->doorPosition.z +
+            zgs_console_div(DoorModelDirection(door)[2] * params->travelDistance * opening_progress, opening_limit);
         break;
     case DOOR_MOTION_SLIDE_BACK:
         closing_x_distance = DoorModelDirection(door)[0] * params->travelDistance;
         closing_frame = (short)door->sequenceNo;
         closing_progress = (float)closing_frame;
         closing_limit = (float)params->doorOpenFrames;
-        DoorModelPosition(door)[0] = door->doorPosition.x - closing_x_distance * closing_progress / closing_limit;
+        DoorModelPosition(door)[0] =
+            door->doorPosition.x - zgs_console_div(closing_x_distance * closing_progress, closing_limit);
         DoorModelPosition(door)[2] =
-            door->doorPosition.z - DoorModelDirection(door)[2] * params->travelDistance * closing_progress / closing_limit;
+            door->doorPosition.z -
+            zgs_console_div(DoorModelDirection(door)[2] * params->travelDistance * closing_progress, closing_limit);
         break;
     case DOOR_MOTION_RISE:
-        DoorModelPosition(door)[1] = door->doorPosition.y + resting.y * (float)(short)door->sequenceNo / (float)params->doorOpenFrames;
+        DoorModelPosition(door)[1] = door->doorPosition.y + zgs_console_div(resting.y * (float)(short)door->sequenceNo,
+                                                                            (float)params->doorOpenFrames);
         break;
     case DOOR_MOTION_SINK:
-        DoorModelPosition(door)[1] = door->doorPosition.y - resting.y * (float)(short)door->sequenceNo / (float)params->doorOpenFrames;
+        DoorModelPosition(door)[1] = door->doorPosition.y - zgs_console_div(resting.y * (float)(short)door->sequenceNo,
+                                                                            (float)params->doorOpenFrames);
         break;
     }
     door->position.x = DoorModelPosition(door)[0];

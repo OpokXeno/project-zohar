@@ -287,9 +287,9 @@ static void sefBuildAtanTable(void) {
     int index;
 
     for (index = 0; index < SEF_ATAN_COUNT; index++) {
-        double angle = atan((double)((float)index / 1024.0f));
+        double angle = ZGS_DOUBLE(atan(index / 1024.0));
 
-        sefAtanTbl[index] = (float)(floor(angle * 1000000.0 + 0.5) / 1000000.0);
+        sefAtanTbl[index] = ZGS_DOUBLE_TO_FLOAT(floor(angle * 1000000.0 + 0.5) / 1000000.0);
     }
     sefAtanTblReady = 1;
 }
@@ -359,7 +359,7 @@ float x2_srsAtan2(float x, float y) {
         }
 
         if (x <= y) {
-            angle = x2_atanTbl_0[(int)(x * 1024.0f / y)];
+            angle = x2_atanTbl_0[(int)zgs_console_div(x * 1024.0f, y)];
             if (y_is_positive) {
                 if (!x_is_positive) {
                     angle = -angle;
@@ -370,7 +370,7 @@ float x2_srsAtan2(float x, float y) {
                 angle += 3.1415927f;
             }
         } else {
-            angle = x2_atanTbl_0[(int)(y * 1024.0f / x)];
+            angle = x2_atanTbl_0[(int)zgs_console_div(y * 1024.0f, x)];
             if (y_is_positive) {
                 if (x_is_positive) {
                     angle = 1.5707964f - angle;
@@ -743,7 +743,7 @@ void x2_sefSampleColorTrack(SefTrackKey16 *keys, SefColorTrackCursor *cursor, co
             float scaled[3];
             int lane;
 
-            fraction = (cursor->track.time - (float)start) / (float)(end - start);
+            fraction = zgs_console_div(cursor->track.time - (float)start, (float)(end - start));
             for (lane = 0; lane < 3; lane++) {
                 lerp[lane] = (key[1].value[lane] - key[0].value[lane]) * fraction + key[0].value[lane];
             }
@@ -773,7 +773,8 @@ void x2_sefSampleTrack(SefTrackKey *keys, SefTrackCursor *cursor) {
         if (key->key == (key + 1)->key) {
             return;
         }
-        sample = ((key + 1)->value - key->value) * ((cursor->time - (f32)key->key) / (f32)((key + 1)->key - key->key)) +
+        sample = ((key + 1)->value - key->value) *
+                     zgs_console_div(cursor->time - (f32)key->key, (f32)((key + 1)->key - key->key)) +
                  key->value;
     }
     cursor->sampled = sample;
@@ -794,9 +795,10 @@ void x2_sefSampleTrackTruncated(SefTrackKey *keys, SefTrackCursor *cursor) {
     if (key->key == (key + 1)->key) {
         return;
     }
-    sample = ((key + 1)->value - key->value) * ((cursor->time - (f32)key->key) / (f32)((key + 1)->key - key->key)) +
+    sample = ((key + 1)->value - key->value) *
+                 zgs_console_div(cursor->time - (f32)key->key, (f32)((key + 1)->key - key->key)) +
              key->value;
-    cursor->sampled_s16 = (short)sample;
+    cursor->sampled_s16 = (short)(int)(sample);
 }
 
 void x2_sefProgressInt(SefKeyframe *keys, SefKeyCursor *cursor) {
@@ -2059,7 +2061,7 @@ int x2_sefCreateParticle(SefLocalData *data, int kind) {
             if (keys[3] != 0) {
                 particle->textureIndex.i = keys[3][-1].header.kind;
                 if (data->constantKeys & 0x40) {
-                    particle->textureFrame = keys[3]->vector.y;
+                    particle->textureFrame = (int)(keys[3]->vector.y);
                 }
             }
             particle->scale.w = 1.0f;
@@ -2361,8 +2363,8 @@ int x2_sefExecLineData(SefLocalData *data, int slotFrame) {
                            x2_sefCurrentRecord->object, x2_sefCurrentRecord->ownerHigh);
         value = x2_sefGlobalTransform.scaled;
         if (value != 0) {
-            x2_sefPointMotion.floor +=
-                x2_sefGlobalTransform.position.y - x2_sefGlobalTransform.position.y / x2_sefGlobalTransform.scale;
+            x2_sefPointMotion.floor += x2_sefGlobalTransform.position.y -
+                                       zgs_console_div(x2_sefGlobalTransform.position.y, x2_sefGlobalTransform.scale);
         }
     }
     data->pointCount = x2_sefExecLineLocalData(data, frame);
@@ -2371,7 +2373,7 @@ int x2_sefExecLineData(SefLocalData *data, int slotFrame) {
     if (frameMillis % 10 == 9) {
         frameMillis++;
     }
-    data->frame = frameMillis * 0.001;
+    data->frame = ZGS_DOUBLE_TO_FLOAT(frameMillis * 0.001);
     if ((int)data->frame >= 1016) {
         if (data->mode & 2) {
             /* the value of the keyframe cursor sampled from keys[6] above */
@@ -3442,7 +3444,7 @@ int x2_sefExecScheduler(SefEffectRecord *only) {
             if (time % 10 == 9) {
                 time++;
             }
-            record->coord_a = time * 0.001;
+            record->coord_a = ZGS_DOUBLE_TO_FLOAT(time * 0.001);
             frame = time / 1000;
             request = &sefRequestBuffer;
             /* the key, the time scale and the spawn block of the record */
@@ -4408,7 +4410,7 @@ int x2_sefShowDiffers(const SefShowKept *kept, int count, float r, float *place)
             }
         }
     }
-    *place = sqrtf(distance);
+    *place = zgs_console_library_sqrt(distance);
     return differs;
 }
 
@@ -6410,7 +6412,7 @@ void x2_sefAccumulateEntryInfluence(Vector4 *position, int *laneOffsets, float r
         sefSubXYZ(&difference, position, &slotVector);
         dot = x2_MMathVectorDotProduct(&difference, &difference);
         if (dot < radiusSquared) {
-            weight = ((radiusSquared - dot) / radiusSquared) * 0.0078125f; /* 1/128 */
+            weight = zgs_console_div(radiusSquared - dot, radiusSquared) * 0.0078125f; /* 1/128 */
             if (entry->resetHalf == 0) {
                 row = (Vector4 *)sefActorLightRows(entry->id);
                 for (k = 2; k >= 0; k--) {

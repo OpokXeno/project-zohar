@@ -343,10 +343,10 @@ int x2_xglLightPointColor(Vector4 *color, XglLightKey *key, Vector4 *receiver) {
     if (key->extent.y * key->extent.y <= distance) {
         return 0;
     }
-    distance = sqrtf(distance);
+    distance = zgs_console_library_sqrt(distance);
     x2_xglVectorCopy(color, &key->color);
     if (distance > key->extent.x) {
-        distance = (key->extent.y - distance) / (key->extent.y - key->extent.x);
+        distance = zgs_console_div(key->extent.y - distance, key->extent.y - key->extent.x);
         x2_xglVectorScale(color, color, distance);
     }
     return 1;
@@ -367,13 +367,13 @@ int x2_xglLightSpotColor(Vector4 *color, Vector4 *lightDirection, XglLightKey *k
     x2_xglMatrixStackRotX(key->rotation.x);
     x2_xglMatrixStackMulVector(&coneAxis.vector, &coneAxis.vector);
     x2_xglVectorInner(&angle, &coneAxis.vector, lightDirection);
-    angle = acosf(angle);
+    angle = zgs_console_acos(angle);
     if (angle > halfCone) {
         return 0;
     }
     x2_xglVectorCopy(color, &key->color);
     if (halfCone - __builtin_fabsf(key->penumbra) < angle) {
-        halfCone = (halfCone - angle) / __builtin_fabsf(key->penumbra);
+        halfCone = zgs_console_div(halfCone - angle, __builtin_fabsf(key->penumbra));
         x2_xglVectorScale(color, color, halfCone);
     }
     x2_xglVectorScale(lightDirection, lightDirection, -1.0f);
@@ -438,8 +438,8 @@ int x2_xglLightCylinderColor(Vector4 *color, Vector4 *lightDirection, XglLightKe
     DoublewordVector4 edgePoint;
     DoublewordVector4 spareVector0;
 
-    innerSlope = key->extent.x / key->extent.z;
-    outerSlope = key->extent.y / key->extent.z;
+    innerSlope = zgs_console_div(key->extent.x, key->extent.z);
+    outerSlope = zgs_console_div(key->extent.y, key->extent.z);
     fade = 1.0f;
     coneRatio = 1.0f;
     coneScale.x = key->extent.y;
@@ -476,7 +476,7 @@ int x2_xglLightCylinderColor(Vector4 *color, Vector4 *lightDirection, XglLightKe
             return 0;
         }
         if (coneRatio > innerSlope) {
-            fade = 1.0f - (coneRatio - innerSlope) / (outerSlope - innerSlope);
+            fade = 1.0f - zgs_console_div(coneRatio - innerSlope, outerSlope - innerSlope);
         }
         x2_xglVectorSubXYZ_001AF3F0(lightDirection, lightDirection, &edgePoint.vector);
         x2_xglMatrixStackLoad(keyMatrix);
@@ -496,7 +496,7 @@ int x2_xglLightCylinderColor(Vector4 *color, Vector4 *lightDirection, XglLightKe
                 return 0;
             }
             if (coneRatio > innerSlope) {
-                fade = 1.0f - (coneRatio - innerSlope) / (outerSlope - innerSlope);
+                fade = 1.0f - zgs_console_div(coneRatio - innerSlope, outerSlope - innerSlope);
             }
             lightDirection->y = 0.0f;
             x2_xglMatrixStackLoad(keyMatrix);
@@ -957,8 +957,8 @@ void x2_xglLightPackDebugCone(XglLightKey *key) {
     point1.words[0] = x2_lightDebugConePointTable[2];
     point1.words[1] = x2_lightDebugConePointTable[3];
     radius = 1.0f;
-    point0.vector.y = (1.0f / key->extent.z) * key->extent.y + 1.0f;
-    point1.vector.y = -1.0f - (1.0f / key->extent.z) * key->extent.y;
+    point0.vector.y = zgs_console_div(1.0f, key->extent.z) * key->extent.y + 1.0f;
+    point1.vector.y = -1.0f - zgs_console_div(1.0f, key->extent.z) * key->extent.y;
     scaled[0] = key->color.x * 128.0f * key->intensity;
     scaled[1] = key->color.y * 128.0f * key->intensity;
     scaled[2] = key->color.z * 128.0f * key->intensity;
@@ -1037,10 +1037,10 @@ void x2_xglLightPackDebugCone(XglLightKey *key) {
             entry2->x = entry4->x = cosf(2.0f * ((float)i / 8.0f * 3.141592f)) * 0.707f;
             off7 = i * 16 + 4;
             tbc2 = (uintptr_t)ringC;
-            *(float *)(tbc2 + off7) = (0.707f / key->extent.z) * key->extent.y + 1.0f;
+            *(float *)(tbc2 + off7) = zgs_console_div(0.707f, key->extent.z) * key->extent.y + 1.0f;
             off8 = i * 16 + 4;
             tbd2 = (uintptr_t)ringD;
-            *(float *)(tbd2 + off8) = -1.0f - (0.707f / key->extent.z) * key->extent.y;
+            *(float *)(tbd2 + off8) = -1.0f - zgs_console_div(0.707f, key->extent.z) * key->extent.y;
             off9 = i * 16 + 8;
             tbd3 = (uintptr_t)ringD;
             zD = (float *)(tbd3 + off9);

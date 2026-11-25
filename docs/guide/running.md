@@ -72,6 +72,7 @@ These options are short forms of `--set` for the display settings described [bel
 | `--capture-outputs` | In a hidden run, writes beside each capture a picture of each per-pixel output of the game target. [Automated runs](automated-runs.md#captures) describes them |
 | `--state-hash` | Prints at exit one line with the frame counts, a hash of the last picture and a hash of the game memory |
 | `--report FILE.json` | Writes at exit what the run met, as one JSON object |
+| `--float-trap` | Reports every float operation of the game that divides by zero or makes a value that is not a number, with its place ([the float checks](checks.md#the-float-checks)). Linux on x86-64 |
 
 [Automated runs](automated-runs.md) explains how these fit together.
 

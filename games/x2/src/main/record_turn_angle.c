@@ -13,7 +13,7 @@ int x2_recordTurnAngleAt(Vector4 *angles, GsQueueContext *record, f32 x) {
     int startX = record->u.turn.startX;
     f32 endAngle = (f32)record->u.turn.endAngle[0];
     int endX = record->u.turn.endX;
-    f32 fraction = (x - (f32)startX) / (f32)(endX - startX);
+    f32 fraction = zgs_console_div(x - (f32)startX, (f32)(endX - startX));
     f32 startAngle = (f32)record->u.turn.startAngle[0];
     int maxAngle = record->u.turn.maxAngle;
     f32 angle = x2_recordLerp(startAngle, endAngle, fraction);

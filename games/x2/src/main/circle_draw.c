@@ -250,7 +250,9 @@ void x2_circleDrawSegments(GsQueueContext *record, XglPacket *packet) {
             }
             for (ring = 0; ring < ringCount; ring++) {
                 if (endColor != 0) {
-                    x2_gsQueueAddColor(packet, x2_xglColorLerp(color, endColor, (float)ring / (float)ringCount), record);
+                    x2_gsQueueAddColor(packet,
+                                       x2_xglColorLerp(color, endColor, zgs_console_div((float)ring, (float)ringCount)),
+                                       record);
                 }
                 for (segment = 0; segment < segments; segment++) {
                     radius = (float)(radiusStep * (ring + 1));
@@ -352,8 +354,10 @@ void x2_gridDrawCells(GsQueueContext *record, XglPacket *packet) {
                     break;
                 case GRID_CELL_TRANSFORMED:
                     if (endColor != 0) {
-                        x2_gsQueueAddColor(
-                            packet, x2_xglColorLerp(color, endColor, transform.x / (float)(maxAngle - minAngle)), record);
+                        x2_gsQueueAddColor(packet,
+                                           x2_xglColorLerp(color, endColor,
+                                                           zgs_console_div(transform.x, (float)(maxAngle - minAngle))),
+                                           record);
                     }
                     x2_quadDrawTransformed(packet, quad, record, &transform);
                     break;

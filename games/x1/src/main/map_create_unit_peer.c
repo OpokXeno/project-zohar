@@ -200,7 +200,7 @@ void x1_SEQ_rotateUnit(MapUnitRecord *unit) {
             if (track->flags & 0x1)
                 goal[1] = x1_xglAtan2(target->position.y - position->y, target->position.z - position->z);
             if (track->frames[0] > 0) {
-                float inverse = 1.0f / track->frames[0];
+                float inverse = zgs_console_div(1.0f, track->frames[0]);
 
                 step[0] = x1_nearDir(x1_start[0], goal[0]) * inverse;
             }
@@ -217,7 +217,7 @@ void x1_SEQ_rotateUnit(MapUnitRecord *unit) {
             if (track->flags & 0x2)
                 goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.z - position->z);
             if (track->frames[1] > 0) {
-                float inverse = 1.0f / track->frames[1];
+                float inverse = zgs_console_div(1.0f, track->frames[1]);
 
                 step[1] = x1_nearDir(x1_start[1], goal[1]) * inverse;
             }
@@ -234,7 +234,7 @@ void x1_SEQ_rotateUnit(MapUnitRecord *unit) {
             if (track->flags & 0x4)
                 goal[1] = x1_xglAtan2(unit->position.x - position->x, unit->position.y - position->y);
             if (track->frames[2] > 0) {
-                float inverse = 1.0f / track->frames[2];
+                float inverse = zgs_console_div(1.0f, track->frames[2]);
 
                 step[2] = x1_nearDir(x1_start[2], goal[2]) * inverse;
             }
@@ -300,7 +300,7 @@ void x1_SEQ_scaleUnit(MapUnitRecord *unit) {
         if (sequence->state & 0x20) {
             x1_start[0] = scale->x;
             if (track->frames[0] > 0)
-                step[0] = (goal[0] - x1_start[0]) * (1.0f / track->frames[0]);
+                step[0] = (goal[0] - x1_start[0]) * zgs_console_div(1.0f, track->frames[0]);
             sequence->flags |= 0x20;
             *mapSequenceFrameCounter(sequence) = 0;
         } else {
@@ -312,7 +312,7 @@ void x1_SEQ_scaleUnit(MapUnitRecord *unit) {
         if (sequence->state & 0x40) {
             x1_start[1] = scale->y;
             if (track->frames[1] > 0)
-                step[1] = (goal[1] - x1_start[1]) * (1.0f / track->frames[1]);
+                step[1] = (goal[1] - x1_start[1]) * zgs_console_div(1.0f, track->frames[1]);
             sequence->flags |= 0x40;
             *mapSequenceFrameCounter(sequence) = 0;
         } else {
@@ -324,7 +324,7 @@ void x1_SEQ_scaleUnit(MapUnitRecord *unit) {
         if (sequence->state & 0x80) {
             x1_start[2] = scale->z;
             if (track->frames[2] > 0)
-                step[2] = (goal[2] - x1_start[2]) * (1.0f / track->frames[2]);
+                step[2] = (goal[2] - x1_start[2]) * zgs_console_div(1.0f, track->frames[2]);
             sequence->flags |= 0x80;
             *mapSequenceFrameCounter(sequence) = 0;
         } else {
@@ -466,7 +466,7 @@ void x1_SEQ_moveUnitChr(MapUnitRecord *unit) {
         x1_start[1] = position->y;
         x1_start[2] = position->z;
         if (track->frames > 0) {
-            float inverse = 1.0f / track->frames;
+            float inverse = zgs_console_div(1.0f, track->frames);
 
             velocity.x = (target->x - x1_start[0]) * inverse;
             velocity.z = (target->z - x1_start[2]) * inverse;
@@ -484,7 +484,7 @@ void x1_SEQ_moveUnitChr(MapUnitRecord *unit) {
     delta.x = target->x - position->x;
     delta.z = target->z - position->z;
     delta.w = delta.x * delta.x + delta.z * delta.z;
-    delta.w = __builtin_sqrtf(delta.w);
+    delta.w = zgs_console_sqrt(delta.w);
     if (delta.w < __builtin_sqrtf((*step + 0.5f) * (*step + 0.5f))) {
         sequence->state &= ~0x1;
         if ((sequence->state & ~0x10) == 0)
@@ -519,7 +519,7 @@ void x1_SEQ_moveUnitXZ(MapUnitRecord *unit) {
         x1_start[1] = position->y;
         x1_start[2] = position->z;
         if (track->frames > 0) {
-            float inverse = 1.0f / track->frames;
+            float inverse = zgs_console_div(1.0f, track->frames);
 
             velocity.x = (target->x - x1_start[0]) * inverse;
             velocity.y = 0.0f;
@@ -537,7 +537,7 @@ void x1_SEQ_moveUnitXZ(MapUnitRecord *unit) {
     delta.x = target->x - position->x;
     delta.z = target->z - position->z;
     delta.w = delta.x * delta.x + delta.z * delta.z;
-    delta.w = __builtin_sqrtf(delta.w);
+    delta.w = zgs_console_sqrt(delta.w);
     if (delta.w <= __builtin_sqrtf(*step * *step)) {
         sequence->state &= ~0x1;
         if ((sequence->state & ~0x10) == 0)

@@ -338,9 +338,10 @@ void x1_RgDispLifeDisp(RgDispLife *pDisp) {
 
     /* Timer text: minutes, seconds and centiseconds. */
     if (x1_RgShownReached < 1.0f && pDisp->timerSerial == x1_RgShownSerial) {
-        centis = (unsigned int)floorf(x1_RgShownBetween(pDisp->timerBefore, pDisp->timer) * 100.0f);
+        centis =
+            (unsigned int)zgs_console_to_uint(floorf(x1_RgShownBetween(pDisp->timerBefore, pDisp->timer) * 100.0f));
     } else {
-        centis = (unsigned int)floorf(pDisp->timer * 100.0f);
+        centis = (unsigned int)zgs_console_to_uint(floorf(pDisp->timer * 100.0f));
     }
     x1_timeText[0] = (char)('0' + (centis / (RG_DISP_LIFE_CENTIS_PER_MINUTE * 10U)) % 10U);
     x1_timeText[1] = (char)('0' + (centis / RG_DISP_LIFE_CENTIS_PER_MINUTE) % 10U);

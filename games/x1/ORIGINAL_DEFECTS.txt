@@ -357,7 +357,10 @@ A5  Console float results at zero divisors and overflows
           src/main/init_vm.c (script float operations), src/main/xgl_camera.c, xglCameraMove (the first
           move of a camera after init: the wide window ratio is 0 / 0, the largest value, and
           the wide lanes of the frustum are 0), src/ov12/rg_geom_collision.c, _BallVsBall (two pushed-out
-          balls of weight 0 share 0 / 0).
+          balls of weight 0 share 0 / 0), src/main/act_3.c (the segments of a shadow of length 0),
+          src/main/init_map_door.c (a door that opens in 0 frames). Every other division, root
+          and library function of the game code that could meet such a case follows the same
+          rules (tools/port/float_pass.py keeps it so).
     Original: the console has no infinity and no NaN: x/0 gives the largest float with the
           sign, overflows clamp, conversions saturate.
     Observable: on the host the IEEE results would give NaN positions and two hangs (the

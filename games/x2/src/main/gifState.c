@@ -466,7 +466,7 @@ void x2_gifStateDrawRing(XglPacket *packet) {
     int u;
     int v;
 
-    step = 6.2831855f / x2_gifStateRingCount;
+    step = zgs_console_div(6.2831855f, x2_gifStateRingCount);
     if (x2_gifStatus.ratio == 0.0f) {
         return;
     }
@@ -626,7 +626,7 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     k = 0;
     count = 1;
     pos = 0;
-    x2_gifStateSetupContext(packet, x2_gifStatus.effectAlpha * x2_gifStatus.ratio);
+    x2_gifStateSetupContext(packet, (int)(x2_gifStatus.effectAlpha * x2_gifStatus.ratio));
     step = x2_gifStatus.subWindow[0];
     if (step < GIF_BLUR_MIN_STEP) {
         step = GIF_BLUR_MIN_STEP;
@@ -643,8 +643,8 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     cursor = &gifStateVertexWords[GIF_UV_VERTEX_WORDS];
     do {
         scale = gifBlurScales[k++];
-        cursor[0] = (x2_gifStatus.centerX + (pos - x2_gifStatus.centerX) * scale) * 16.0f;
-        cursor[1] = (x2_gifStatus.centerY + (0 - x2_gifStatus.centerY) * scale) * 16.0f;
+        cursor[0] = zgs_console_to_uint((x2_gifStatus.centerX + (pos - x2_gifStatus.centerX) * scale) * 16.0f);
+        cursor[1] = zgs_console_to_uint((x2_gifStatus.centerY + (0 - x2_gifStatus.centerY) * scale) * 16.0f);
         cursor[2] = 0;
         cursor[3] = 0;
         count++;
@@ -657,8 +657,9 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     } while (pos < GIF_STATE_WIDTH);
     for (pos = 0; pos < GIF_STATE_HEIGHT; pos += step) {
         scale = gifBlurScales[k++];
-        cursor[0] = (x2_gifStatus.centerX + ((GIF_STATE_WIDTH - 1) - x2_gifStatus.centerX) * scale) * 16.0f;
-        cursor[1] = (x2_gifStatus.centerY + (pos - x2_gifStatus.centerY) * scale) * 16.0f;
+        cursor[0] = zgs_console_to_uint(
+            (x2_gifStatus.centerX + ((GIF_STATE_WIDTH - 1) - x2_gifStatus.centerX) * scale) * 16.0f);
+        cursor[1] = zgs_console_to_uint((x2_gifStatus.centerY + (pos - x2_gifStatus.centerY) * scale) * 16.0f);
         cursor[2] = 0;
         cursor[3] = 0;
         count++;
@@ -670,8 +671,9 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     }
     for (pos = GIF_STATE_WIDTH - 1; pos >= 0; pos -= step) {
         scale = gifBlurScales[k++];
-        cursor[0] = (x2_gifStatus.centerX + (pos - x2_gifStatus.centerX) * scale) * 16.0f;
-        cursor[1] = (x2_gifStatus.centerY + ((GIF_STATE_HEIGHT - 1) - x2_gifStatus.centerY) * scale) * 16.0f;
+        cursor[0] = zgs_console_to_uint((x2_gifStatus.centerX + (pos - x2_gifStatus.centerX) * scale) * 16.0f);
+        cursor[1] = zgs_console_to_uint(
+            (x2_gifStatus.centerY + ((GIF_STATE_HEIGHT - 1) - x2_gifStatus.centerY) * scale) * 16.0f);
         cursor[2] = 0;
         cursor[3] = 0;
         count++;
@@ -683,8 +685,8 @@ void x2_gifStateDrawRadialBlur(XglPacket *packet) {
     }
     for (pos = GIF_STATE_HEIGHT - 1; pos >= 0; pos -= step) {
         scale = gifBlurScales[k++];
-        cursor[0] = (x2_gifStatus.centerX + (0 - x2_gifStatus.centerX) * scale) * 16.0f;
-        cursor[1] = (x2_gifStatus.centerY + (pos - x2_gifStatus.centerY) * scale) * 16.0f;
+        cursor[0] = zgs_console_to_uint((x2_gifStatus.centerX + (0 - x2_gifStatus.centerX) * scale) * 16.0f);
+        cursor[1] = zgs_console_to_uint((x2_gifStatus.centerY + (pos - x2_gifStatus.centerY) * scale) * 16.0f);
         cursor[2] = 0;
         cursor[3] = 0;
         count++;
@@ -741,7 +743,7 @@ void x2_gifStateDrawCameraQuad(XglPacket *packet) {
     corners[2][1] = y;
     corners[3][0] = x;
     corners[3][1] = y;
-    x2_gifStateSetupContext(packet, x2_gifStatus.ratio * x2_gifStatus.effectAlpha);
+    x2_gifStateSetupContext(packet, (int)(x2_gifStatus.ratio * x2_gifStatus.effectAlpha));
     cursor = &gifStateVertexWords[0 * GIF_UV_VERTEX_WORDS];
     cursor[0] = 0;
     cursor[1] = 0;
@@ -804,7 +806,7 @@ void x2_gifStateDrawJitterGrid(XglPacket *packet) {
         x = y;
         count = x;
         cursor = gifStateVertexWords;
-        x2_gifStateSetupContext(packet, x2_gifStatus.effectAlpha * x2_gifStatus.ratio);
+        x2_gifStateSetupContext(packet, (int)(x2_gifStatus.effectAlpha * x2_gifStatus.ratio));
         if (x2_gifStatus.blur == 0) {
             x2_gifStatus.blur = 1;
         }
@@ -897,15 +899,17 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     if (x2_gifStatus.ratio <= 0.0f) {
         return;
     }
-    x2_gifStateSetupContext(packet, x2_gifStatus.ratio * x2_gifStatus.effectAlpha);
+    x2_gifStateSetupContext(packet, (int)(x2_gifStatus.ratio * x2_gifStatus.effectAlpha));
     cursor = gifStateVertexWords;
     count = 0;
     cursor[0] = 0;
     cursor[1] = 0;
     cursor[2] = 0;
     cursor[3] = 0;
-    cursor[4] = (x2_gifStateOriginX + x2_gifStatus.subWindow[0] * x2_gifStatus.ratio) * 16.0f - 8.0f;
-    cursor[5] = (x2_gifStateOriginY + x2_gifStatus.subWindow[1] * x2_gifStatus.ratio) * 16.0f - 9.0f;
+    cursor[4] =
+        zgs_console_to_uint((x2_gifStateOriginX + x2_gifStatus.subWindow[0] * x2_gifStatus.ratio) * 16.0f - 8.0f);
+    cursor[5] =
+        zgs_console_to_uint((x2_gifStateOriginY + x2_gifStatus.subWindow[1] * x2_gifStatus.ratio) * 16.0f - 9.0f);
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
     cursor += GIF_UV_VERTEX_WORDS;
@@ -914,8 +918,10 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[1] = 0;
     cursor[2] = 0;
     cursor[3] = 0;
-    cursor[4] = (x2_gifStateOriginX + (GIF_STATE_WIDTH - 1) + x2_gifStatus.subWindow[0] * x2_gifStatus.ratio) * 16.0f - 8.0f;
-    cursor[5] = (x2_gifStateOriginY + x2_gifStatus.subWindow[1] * x2_gifStatus.ratio) * 16.0f - 9.0f;
+    cursor[4] = zgs_console_to_uint(
+        (x2_gifStateOriginX + (GIF_STATE_WIDTH - 1) + x2_gifStatus.subWindow[0] * x2_gifStatus.ratio) * 16.0f - 8.0f);
+    cursor[5] =
+        zgs_console_to_uint((x2_gifStateOriginY + x2_gifStatus.subWindow[1] * x2_gifStatus.ratio) * 16.0f - 9.0f);
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
     cursor += GIF_UV_VERTEX_WORDS;
@@ -924,8 +930,10 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[1] = (GIF_STATE_HEIGHT - 1) << 4;
     cursor[2] = 0;
     cursor[3] = 0;
-    cursor[4] = (x2_gifStateOriginX + x2_gifStatus.subWindow[2] * x2_gifStatus.ratio) * 16.0f - 8.0f;
-    cursor[5] = (x2_gifStateOriginY + (GIF_STATE_HEIGHT - 1) + x2_gifStatus.subWindow[3] * x2_gifStatus.ratio) * 16.0f - 9.0f;
+    cursor[4] =
+        zgs_console_to_uint((x2_gifStateOriginX + x2_gifStatus.subWindow[2] * x2_gifStatus.ratio) * 16.0f - 8.0f);
+    cursor[5] = zgs_console_to_uint(
+        (x2_gifStateOriginY + (GIF_STATE_HEIGHT - 1) + x2_gifStatus.subWindow[3] * x2_gifStatus.ratio) * 16.0f - 9.0f);
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
     cursor += GIF_UV_VERTEX_WORDS;
@@ -934,8 +942,10 @@ void x2_gifStateDrawFadeQuad(XglPacket *packet) {
     cursor[1] = (GIF_STATE_HEIGHT - 1) << 4;
     cursor[2] = 0;
     cursor[3] = 0;
-    cursor[4] = (x2_gifStateOriginX + (GIF_STATE_WIDTH - 1) + x2_gifStatus.subWindow[2] * x2_gifStatus.ratio) * 16.0f - 8.0f;
-    cursor[5] = (x2_gifStateOriginY + (GIF_STATE_HEIGHT - 1) + x2_gifStatus.subWindow[3] * x2_gifStatus.ratio) * 16.0f - 9.0f;
+    cursor[4] = zgs_console_to_uint(
+        (x2_gifStateOriginX + (GIF_STATE_WIDTH - 1) + x2_gifStatus.subWindow[2] * x2_gifStatus.ratio) * 16.0f - 8.0f);
+    cursor[5] = zgs_console_to_uint(
+        (x2_gifStateOriginY + (GIF_STATE_HEIGHT - 1) + x2_gifStatus.subWindow[3] * x2_gifStatus.ratio) * 16.0f - 9.0f);
     cursor[6] = x2_gifStatus.depth;
     cursor[7] = 0;
     count++;
@@ -1244,17 +1254,23 @@ void x2_gifStateBuildBreakShards(GifBreakShard *shards, GifBreakPoint *points) {
         shards[i].vertex[2][1].f = (int)(shards[i].vertex[2][1].f - shards[i].center[1].f);
         {
             int sign[2] = {1, -1};
+            int degrees = (x2_xglSRand() % 20 + 30) * sign[x2_xglSRand() & 1];
 
-            shards[i].spin[0].f = (x2_xglSRand() % 20 + 30) * sign[x2_xglSRand() & 1] * 3.141592 / 180.0;
-            shards[i].spin[1].f = (x2_xglSRand() % 20 + 30) * sign[x2_xglSRand() & 1] * 3.141592 / 180.0;
+            shards[i].spin[0].f = ZGS_DOUBLE_TO_FLOAT(degrees * 3.141592 / 180.0);
+            degrees = (x2_xglSRand() % 20 + 30) * sign[x2_xglSRand() & 1];
+            shards[i].spin[1].f = ZGS_DOUBLE_TO_FLOAT(degrees * 3.141592 / 180.0);
         }
         shards[i].spin[2].f = 0.0f;
         shards[i].spin[3].f = 1.0f;
         /* PORT: across a wider picture, by the distance from the nearer side of the whole picture. */
         if (shards[i].center[0].f - gifBreakLeft >= gifBreakHalf) {
-            shards[i].speed.f = ((2.0f * gifBreakHalf - (shards[i].center[0].f - gifBreakLeft)) / gifBreakHalf * 30.0f + 5.0f) * 0.01f;
+            shards[i].speed.f =
+                (zgs_console_div(2.0f * gifBreakHalf - (shards[i].center[0].f - gifBreakLeft), gifBreakHalf) * 30.0f +
+                 5.0f) *
+                0.01f;
         } else {
-            shards[i].speed.f = ((shards[i].center[0].f - gifBreakLeft) / gifBreakHalf * 30.0f + 5.0f) * 0.01f;
+            shards[i].speed.f =
+                (zgs_console_div(shards[i].center[0].f - gifBreakLeft, gifBreakHalf) * 30.0f + 5.0f) * 0.01f;
         }
         shards[i].fall.f = 0.0f;
     }
@@ -1593,12 +1609,12 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
             cursor[1] = 0x80;
             cursor[2] = x2_gifBreakFaceBlueTable[faceIndex];
             cursor[3] = 0x80;
-            cursor[4] = (gifBreakShards[i].vertex[j][0].f + gifBreakShards[i].center[0].f) * 16.0f;
-            cursor[5] = (gifBreakShards[i].vertex[j][1].f + gifBreakShards[i].center[1].f) * 16.0f;
+            cursor[4] = zgs_console_to_uint((gifBreakShards[i].vertex[j][0].f + gifBreakShards[i].center[0].f) * 16.0f);
+            cursor[5] = zgs_console_to_uint((gifBreakShards[i].vertex[j][1].f + gifBreakShards[i].center[1].f) * 16.0f);
             cursor[6] = 0;
             cursor[7] = 0;
-            cursor[8] = (x2_gifStateOriginX + gifBreakShards[i].projected[j][0].f) * 16.0f - 8.0f;
-            cursor[9] = (x2_gifStateOriginY + gifBreakShards[i].projected[j][1].f) * 16.0f - 9.0f;
+            cursor[8] = zgs_console_to_uint((x2_gifStateOriginX + gifBreakShards[i].projected[j][0].f) * 16.0f - 8.0f);
+            cursor[9] = zgs_console_to_uint((x2_gifStateOriginY + gifBreakShards[i].projected[j][1].f) * 16.0f - 9.0f);
             /* The depth goes through a signed conversion, as in the original: a negative z wraps. */
             cursor[10] = (u32)(int)gifBreakShards[i].projected[j][2].f + 0xFF0000;
             cursor[11] = 0;
@@ -1628,7 +1644,7 @@ void x2_gifStateDrawBreakShards(XglPacket *packet) {
 
     /* in the second half of the effect the final blend fades in with the ratio */
     if (!(x2_gifStatus.ratio > 0.5)) {
-        finalAlpha = x2_gifStatus.ratio * 64.0f * 2.0f;
+        finalAlpha = zgs_console_to_uint(x2_gifStatus.ratio * 64.0f * 2.0f);
     }
     gif_break_emit_blend_draw_page(x2_sRender.display_buffer_base, x2_sRender.draw_buffer_base, finalAlpha);
 

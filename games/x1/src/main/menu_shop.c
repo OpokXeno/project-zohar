@@ -2675,7 +2675,7 @@ static void MenuShopIcon(TskObject *task, void *data) {
                 if (work->slide != 0)
                     work->slide--;
                 if (work->scale != 1.0f)
-                    work->scale += 0.2;
+                    work->scale = ZGS_DOUBLE_TO_FLOAT(work->scale + 0.2);
                 break;
             case SHOP_STATE_QUANTITY:
             case SHOP_STATE_RESULT:

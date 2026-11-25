@@ -459,7 +459,7 @@ static void Footstep(Actor *x1_actor) {
             contacts = foot_tbl[leader - 1];
             if (motion == FOOT_MOTION_RUN)
                 contacts += 2;
-            frame = x1_F2I(x1_actor->animation.slot.frame / x1_footstepFrameTime);
+            frame = x1_F2I(zgs_console_div(x1_actor->animation.slot.frame, x1_footstepFrameTime));
             contact_frame = contacts[0];
             before_first = previous < contact_frame;
             if ((before_first != 0 && frame >= contact_frame) || (frame < previous && before_first != 0)) {
@@ -656,7 +656,7 @@ static void DrawZeldaShadow(Actor *x1_actor) {
     camera_index = shadow_camera();
     QuadwordCopyMatrix(root, matrices[0].elements);
     direction = &x1_actor->shadow_offset.x;
-    radius = __builtin_sqrtf(1.0f - direction[1] * direction[1]) * 0.5f;
+    radius = zgs_console_sqrt(1.0f - direction[1] * direction[1]) * 0.5f;
     if (radius < x1_zeldaShadowMinRadius) {
         radius = x1_zeldaShadowMinRadius;
     }
@@ -802,13 +802,16 @@ static DropShadowContactRecord *DrawDropShadowSub(Actor *x1_actor, ActDropShadow
         zgs_vec_store(work->temporary.values, zgs_vec_sub_xyz(zgs_vec_load(second_position), zgs_vec_load(first_position)));
         x1_xglVectorOuter(&work->perpendicular, &work->temporary.vector, &x1_actor->shadow_offset);
         x1_xglVectorLength(&length, &work->perpendicular);
-        x1_xglVectorScaleXYZ(&work->outer_offset, &work->perpendicular,
-                             x1_I2F(contact->payload.segment.end_width) * x1_contactCoordScale / length);
-        x1_xglVectorScaleXYZ(&work->inner_offset, &work->perpendicular,
-                             x1_I2F(contact->payload.segment.midpoint_width) * x1_contactCoordScale / length);
+        x1_xglVectorScaleXYZ(
+            &work->outer_offset, &work->perpendicular,
+            zgs_console_div(x1_I2F(contact->payload.segment.end_width) * x1_contactCoordScale, length));
+        x1_xglVectorScaleXYZ(
+            &work->inner_offset, &work->perpendicular,
+            zgs_console_div(x1_I2F(contact->payload.segment.midpoint_width) * x1_contactCoordScale, length));
         x1_xglVectorLength(&length, &work->temporary.vector);
-        x1_xglVectorScaleXYZ(&work->axial_offset, &work->temporary.vector,
-                             x1_I2F(contact->payload.segment.end_width) * x1_contactCoordScale / length);
+        x1_xglVectorScaleXYZ(
+            &work->axial_offset, &work->temporary.vector,
+            zgs_console_div(x1_I2F(contact->payload.segment.end_width) * x1_contactCoordScale, length));
 
         /* The flatten matrix takes the plane height from lane w of its input. */
         work->temporary.values[3] = ground_height;

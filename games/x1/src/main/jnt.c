@@ -934,7 +934,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                         z_component = two_link_axis.z;
                         norm_squared = two_link_axis.x * two_link_axis.x + two_link_axis.y * two_link_axis.y +
                                        z_component * z_component;
-                        __builtin_sqrtf(norm_squared);
+                        zgs_console_sqrt(norm_squared);
                         z_component = two_link_axis.z;
                         /* The five angles about the bone axis divide by the distance from it. A
                          * target on the axis makes it 0: the console's quotients are the largest
@@ -953,13 +953,14 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     }
                     upper_translation = &work->chain_slots[2].translation;
                     lower_translation = &work->chain_slots[3].translation;
-                    distance = __builtin_sqrtf(distance);
+                    distance = zgs_console_sqrt(distance);
                     segment_length = upper_translation->x;
                     if (0.0f <= segment_length) {
                         float final_length = lower_translation->x;
                         squared_difference = segment_length * segment_length - final_length * final_length;
-                        cosine = (distance * distance + squared_difference) / ((2.0f * segment_length) * distance);
-                        sine_magnitude = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(distance * distance + squared_difference,
+                                                 (2.0f * segment_length) * distance);
+                        sine_magnitude = zgs_console_sqrt(1.0f - cosine * cosine);
                         sine = sine_magnitude;
                     } else {
                         float final_length;
@@ -967,8 +968,9 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                         upper_translation->x = magnitude;
                         final_length = lower_translation->x;
                         squared_difference = magnitude * magnitude - final_length * final_length;
-                        cosine = (distance * distance + squared_difference) / ((2.0f * magnitude) * distance);
-                        sine_magnitude = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine =
+                            zgs_console_div(distance * distance + squared_difference, (2.0f * magnitude) * distance);
+                        sine_magnitude = zgs_console_sqrt(1.0f - cosine * cosine);
                         sine = -sine_magnitude;
                     }
                     if (1.0f < cosine) {
@@ -1073,7 +1075,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                         z_component = chain_axis.z;
                         norm_squared =
                             chain_axis.x * chain_axis.x + chain_axis.y * chain_axis.y + z_component * z_component;
-                        __builtin_sqrtf(norm_squared);
+                        zgs_console_sqrt(norm_squared);
                         z_component = chain_axis.z;
                         chain_slot->rotation.z =
                             -x1_xglAtan2(zgs_console_div(-z_component, radius), zgs_console_div(chain_axis.y, radius));
@@ -1086,7 +1088,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                         float sine_magnitude;
                         float segment_length;
                         float squared_difference;
-                        distance = __builtin_sqrtf(distance);
+                        distance = zgs_console_sqrt(distance);
                         segment_length = *joint_length;
                         if (0.0f <= segment_length) {
                             float segment_squared;
@@ -1094,8 +1096,8 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                             segment_squared = segment_length * segment_length;
                             squared_difference = segment_squared - remaining_length * remaining_length;
                             denominator = (2.0f * segment_length) * distance;
-                            cosine = (distance * distance + squared_difference) / denominator;
-                            sine_magnitude = __builtin_sqrtf(1.0f - cosine * cosine);
+                            cosine = zgs_console_div(distance * distance + squared_difference, denominator);
+                            sine_magnitude = zgs_console_sqrt(1.0f - cosine * cosine);
                             sine = sine_magnitude;
                         } else {
                             float magnitude;
@@ -1104,8 +1106,8 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                             *joint_length = magnitude;
                             squared_difference = magnitude * magnitude - remaining_length * remaining_length;
                             denominator = (2.0f * magnitude) * distance;
-                            cosine = (distance * distance + squared_difference) / denominator;
-                            sine_magnitude = __builtin_sqrtf(1.0f - cosine * cosine);
+                            cosine = zgs_console_div(distance * distance + squared_difference, denominator);
+                            sine_magnitude = zgs_console_sqrt(1.0f - cosine * cosine);
                             sine = -sine_magnitude;
                         }
                         if (1.0f < cosine) {
@@ -1167,7 +1169,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                 JntStaticChannel *channels = work->channels;
                 current[3][1] *=
                     (channels[work->current_index - 1].translation.y + work->matrix_buffer[0].elements[3][1]) *
-                    (1.0f / work->matrix_buffer[work->current_index - 1].elements[3][1]);
+                    zgs_console_div(1.0f, work->matrix_buffer[work->current_index - 1].elements[3][1]);
             }
             if ((channel_index & 7) == 0) {
                 unsigned short parent_index = channel->matrix_index;
@@ -1566,19 +1568,19 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     Vector4 *upper_joint = &jntChainAt(work, 2)->translation;
                     Vector4 *lower_joint = &jntChainAt(work, 3)->translation;
 
-                    root_len = __builtin_sqrtf(root_len);
+                    root_len = zgs_console_sqrt(root_len);
                     a_ref = upper_joint->x;
                     if (0.0f <= a_ref) {
                         diff = a_ref * a_ref - lower_joint->x * lower_joint->x;
-                        cosine = (root_len * root_len + diff) / ((a_ref + a_ref) * root_len);
-                        sine = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(root_len * root_len + diff, (a_ref + a_ref) * root_len);
+                        sine = zgs_console_sqrt(1.0f - cosine * cosine);
                         yv = sine;
                     } else {
                         a_abs = __builtin_fabsf(a_ref);
                         upper_joint->x = a_abs;
                         diff = a_abs * a_abs - lower_joint->x * lower_joint->x;
-                        cosine = (root_len * root_len + diff) / ((a_abs + a_abs) * root_len);
-                        sine = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(root_len * root_len + diff, (a_abs + a_abs) * root_len);
+                        sine = zgs_console_sqrt(1.0f - cosine * cosine);
                         yv = -sine;
                     }
                     if (1.0f < cosine) {
@@ -1680,7 +1682,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     axis_c.z = (work->transform_basis[2][0] * lane_x + work->transform_basis[2][1] * lane_y) +
                                work->transform_basis[2][2] * lane_z;
                     direction_z = axis_c.y * axis_c.y + axis_c.z * axis_c.z;
-                    len = __builtin_sqrtf(direction_z);
+                    len = zgs_console_sqrt(direction_z);
                     __builtin_sqrtf(axis_c.x * axis_c.x + axis_c.y * axis_c.y + axis_c.z * axis_c.z);
                     slot->rotation.z = -x1_xglAtan2(zgs_console_div(-axis_c.z, len), zgs_console_div(axis_c.y, len));
                 }
@@ -1696,19 +1698,19 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     Vector4 *joint_translation = &jntChainAt(work, index + 1)->translation;
 
                     b_val = work->chain_length - joint_translation->x;
-                    root_len = __builtin_sqrtf(root_len);
+                    root_len = zgs_console_sqrt(root_len);
                     a_val = joint_translation->x;
                     if (0.0f <= a_val) {
                         diff = a_val * a_val - b_val * b_val;
-                        cosine = (root_len * root_len + diff) / ((a_val + a_val) * root_len);
-                        sine = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(root_len * root_len + diff, (a_val + a_val) * root_len);
+                        sine = zgs_console_sqrt(1.0f - cosine * cosine);
                         yv = sine;
                     } else {
                         a_abs = __builtin_fabsf(a_val);
                         joint_translation->x = a_abs;
                         diff = a_abs * a_abs - b_val * b_val;
-                        cosine = (root_len * root_len + diff) / ((a_abs + a_abs) * root_len);
-                        sine = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(root_len * root_len + diff, (a_abs + a_abs) * root_len);
+                        sine = zgs_console_sqrt(1.0f - cosine * cosine);
                         yv = -sine;
                     }
                     if (1.0f < cosine) {
@@ -2104,8 +2106,8 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
                     axis_a.z = (work->transform_basis[2][0] * pivot_x + work->transform_basis[2][1] * pivot_y) +
                                work->transform_basis[2][2] * pivot_z;
                     lane_z = axis_a.y * axis_a.y + axis_a.z * axis_a.z;
-                    len = __builtin_sqrtf(lane_z);
-                    __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.z + axis_a.z * axis_a.z);
+                    len = zgs_console_sqrt(lane_z);
+                    zgs_console_sqrt(axis_a.x * axis_a.x + axis_a.y * axis_a.z + axis_a.z * axis_a.z);
                     angle = -x1_xglAtan2(zgs_console_div(-axis_a.z, len), zgs_console_div(axis_a.y, len));
                     x1_CUR_MATRIX_Set(work->transform_basis);
                     x1_CUR_MATRIX_Rx4s((const int *)&angle);
@@ -2128,19 +2130,19 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
                     Vector4 *upper_joint = &jntChainAt(work, 2)->translation;
                     Vector4 *lower_joint = &jntChainAt(work, 3)->translation;
 
-                    root_len = __builtin_sqrtf(root_len);
+                    root_len = zgs_console_sqrt(root_len);
                     a_ref = upper_joint->x;
                     if (a_ref >= 0.0f) {
                         diff = a_ref * a_ref - lower_joint->x * lower_joint->x;
-                        cosine = (root_len * root_len + diff) / (2.0f * a_ref * root_len);
-                        sine = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(root_len * root_len + diff, 2.0f * a_ref * root_len);
+                        sine = zgs_console_sqrt(1.0f - cosine * cosine);
                         yv = sine;
                     } else {
                         a_abs = __builtin_fabsf(a_ref);
                         upper_joint->x = a_abs;
                         diff = a_abs * a_abs - lower_joint->x * lower_joint->x;
-                        cosine = (root_len * root_len + diff) / ((a_abs + a_abs) * root_len);
-                        sine = __builtin_sqrtf(1.0f - cosine * cosine);
+                        cosine = zgs_console_div(root_len * root_len + diff, (a_abs + a_abs) * root_len);
+                        sine = zgs_console_sqrt(1.0f - cosine * cosine);
                         yv = -sine;
                     }
                     if (1.0f < cosine) {
@@ -2232,8 +2234,8 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
         dest = (matrices + work->current_index)->elements;
         previous = (matrices + work->current_index - 1)->elements;
         previous_channel = work->channels + work->current_index - 1;
-        dest[3][1] =
-            dest[3][1] * ((previous_channel->translation.y + matrices[0].elements[3][1]) * (1.0f / previous[3][1]));
+        dest[3][1] = dest[3][1] * ((previous_channel->translation.y + matrices[0].elements[3][1]) *
+                                   zgs_console_div(1.0f, previous[3][1]));
         if ((value_mask & 7) == 0) {
             float (*source)[4] = matrices[channel->matrix_index].elements;
             float previous_channel_y;
@@ -2245,7 +2247,7 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
             previous_channel_y = previous_channel->translation.y;
             previous_matrix_y = previous[3][1];
             dest[3][0] = source[3][0];
-            dest[3][1] = source[3][1] * (previous_matrix_y * (1.0f / previous_channel_y));
+            dest[3][1] = source[3][1] * (previous_matrix_y * zgs_console_div(1.0f, previous_channel_y));
             dest[3][2] = source[3][2];
         }
     }

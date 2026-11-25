@@ -1651,7 +1651,7 @@ static void menuItemIconDraw(MenuItemIconWork *icon) {
         slideOffset = -2.0f * slide;
         icon->sprites[i].y = 13;
         icon->sprites[i].x += cosine * slideOffset;
-        icon->sprites[i].alpha = 128.0f - (slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f;
+        icon->sprites[i].alpha = zgs_console_to_uint(128.0f - (slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f);
         if (x1_MenuWork.mode == MENU_ITEM_MODE_SEGMENT) {
             icon->sprites[i].red = icon->sprites[i].green = icon->sprites[i].blue = 64;
         } else {
@@ -1670,7 +1670,7 @@ static void menuItemIconDraw(MenuItemIconWork *icon) {
         icon->sprites[i].x += cosine * slideOffset;
         icon->sprites[i].y += x1_StepBetween(menuItemIconFrom[MENU_ITEM_MOTION_BOUNCE + tab],
                                              menuItemIconTo[MENU_ITEM_MOTION_BOUNCE + tab], reached);
-        icon->sprites[i].alpha = 128.0f - (slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f;
+        icon->sprites[i].alpha = zgs_console_to_uint(128.0f - (slide / MENU_ITEM_ICON_SLIDE_MAX_F) * 128.0f);
     }
     for (i = 0; i < MENU_ITEM_ICON_COUNT; i++) {
         x1_eSpriteMain(&icon->sprites[i]);

@@ -388,7 +388,7 @@ static int _ReadCommon(void *pEss, RgReadText *pReader, char *pszToken) {
         if (strcasecmp(szName, x1_weaponDbInfiniteKeyword) == 0) {
             pWeapon->capacity = 1.0e8f;
         } else {
-            pWeapon->capacity = dptofp(atof(szName));
+            pWeapon->capacity = dptofp(ZGS_DOUBLE(atof(szName)));
         }
         return 1;
     }

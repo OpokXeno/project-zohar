@@ -253,9 +253,10 @@ int x1_Check_InsideID(void *actor_ptr, LayoutHeader *first, LayoutHeader *second
     /* Mode 10 moves the test origin along the actor's facing by an interpolated distance. */
     if (enemy->action == 10) {
         float x1_start = x1_actor->body_radius;
-        float interpolated = x1_start + (enemy->locator_distance - x1_start) *
-                                         (float)((short)enemy->hit_count - enemy->locator_start_frame) /
-                                         (float)(enemy->locator_end_frame - enemy->locator_start_frame);
+        float interpolated =
+            x1_start + zgs_console_div((enemy->locator_distance - x1_start) *
+                                           (float)((short)enemy->hit_count - enemy->locator_start_frame),
+                                       (float)(enemy->locator_end_frame - enemy->locator_start_frame));
         x1_Get_Point_By_AngleLength(&x1_actor->position, &adjusted, x1_actor->rotation.y, interpolated);
         __builtin_memcpy(&origin[0], &adjusted, sizeof(origin[0]));
     }

@@ -302,7 +302,7 @@ void x2_tiWindDirApply(DirWind *entry, TiHrcDynamics *step, TiSolverState *state
     if (entry->radius == 0.0f || !(dist <= entry->radius)) {
         return;
     }
-    falloff = dist / entry->radius;
+    falloff = zgs_console_div(dist, entry->radius);
     state->position.vector.x += entry->velocity[0] * step->windMultiplier * falloff * state->gust;
     state->position.vector.y += entry->velocity[1] * step->windMultiplier * falloff * state->gust;
     state->position.vector.z += entry->velocity[2] * step->windMultiplier * falloff * state->gust;
@@ -345,7 +345,7 @@ void x2_tiWindPointApply(PointWind *entry, TiHrcDynamics *step, TiSolverState *s
     if (entry->radius == 0.0f || !(dist <= entry->radius)) {
         return;
     }
-    scale = dist / entry->radius;
+    scale = zgs_console_div(dist, entry->radius);
     state->position.vector.x += delta[0] * entry->wave * step->windMultiplier * scale * state->gust;
     state->position.vector.y += delta[1] * entry->wave * step->windMultiplier * scale * state->gust;
     state->position.vector.z += delta[2] * entry->wave * step->windMultiplier * scale * state->gust;

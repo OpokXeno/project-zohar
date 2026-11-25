@@ -575,12 +575,14 @@ void x2_mapPushOutOfKeepOff(MapRecordSet *probe, Vector4 *point) {
                                                            ringVertex[edgeIndex + 1]);
                         if (insideTriangle) {
                             if (edgeDistance < probe->correction.vector.w) {
-                                probe->correction.vector.x = probe->edgeOffset.x * (-1.0f - (pushLimit / edgeDistance));
-                                probe->correction.vector.z = probe->edgeOffset.z * (-1.0f - (pushLimit / edgeDistance));
+                                probe->correction.vector.x =
+                                    probe->edgeOffset.x * (-1.0f - zgs_console_div(pushLimit, edgeDistance));
+                                probe->correction.vector.z =
+                                    probe->edgeOffset.z * (-1.0f - zgs_console_div(pushLimit, edgeDistance));
                                 probe->correction.vector.w = edgeDistance;
                             }
                         } else if (edgeDistance < pushLimit) {
-                            pushScale = (pushLimit / edgeDistance) - 1.0f;
+                            pushScale = zgs_console_div(pushLimit, edgeDistance) - 1.0f;
                             probe->correction.vector.x += probe->edgeOffset.x * pushScale;
                             probe->correction.vector.z += probe->edgeOffset.z * pushScale;
                         }
@@ -937,7 +939,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                 } else if (-0.01f < moveZ && moveZ < 0.01f) {
                     moveSlope = x2_mapHorizontalSlope[0];
                 } else {
-                    moveSlope = moveZ / moveX;
+                    moveSlope = zgs_console_div(moveZ, moveX);
                 }
                 edgeVecX = crossEnd->x - crossStartX;
                 edgeVecZ = crossEnd->z - crossStartZ;
@@ -946,7 +948,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                 } else if (-0.01f < edgeVecZ && edgeVecZ < 0.01f) {
                     edgeSlope = x2_mapHorizontalSlope[0];
                 } else {
-                    edgeSlope = edgeVecZ / edgeVecX;
+                    edgeSlope = zgs_console_div(edgeVecZ, edgeVecX);
                 }
                 if (FLOAT_BITS(moveSlope) == 0) {
                     if (FLOAT_BITS(edgeSlope) == 0) {
@@ -993,15 +995,16 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                         hitX = rangeHi;
                         hitZ = crossStartZ;
                     } else {
-                        hitX = (startPtr->z - crossStartZ) / edgeSlope + crossStartX;
+                        hitX = zgs_console_div(startPtr->z - crossStartZ, edgeSlope) + crossStartX;
                         hitZ = startPtr->z;
                     }
                 } else if (FLOAT_BITS(edgeSlope) == 0x80000000) {
-                    hitX = (crossStartZ - startPtr->z) / moveSlope + startPtr->x;
+                    hitX = zgs_console_div(crossStartZ - startPtr->z, moveSlope) + startPtr->x;
                     hitZ = crossStartZ;
                 } else {
-                    hitX = ((edgeSlope * crossStartX - crossStartZ) - moveSlope * startPtr->x + startPtr->z) /
-                           (edgeSlope - moveSlope);
+                    hitX =
+                        zgs_console_div((edgeSlope * crossStartX - crossStartZ) - moveSlope * startPtr->x + startPtr->z,
+                                        edgeSlope - moveSlope);
                     hitZ = moveSlope * (hitX - startPtr->x) + startPtr->z;
                 }
                 offsetX = hitX - startPtr->x;
@@ -1011,7 +1014,7 @@ void x2_UnduCheckSubCrossCheck(MapRecordSet *set, MapCollisionObject *object, Ma
                 offsetZ = endPtr->z - startPtr->z;
                 wallDistance -= 0.001f;
                 motionLength = __builtin_sqrtf(offsetX * offsetX + offsetZ * offsetZ);
-                reachFraction = wallDistance / motionLength;
+                reachFraction = zgs_console_div(wallDistance, motionLength);
                 hitX = startPtr->x + offsetX * reachFraction;
                 hitZ = startPtr->z + offsetZ * reachFraction;
                 set->origin.z = hitZ;
@@ -1218,7 +1221,7 @@ int x2_mapPushOutByRadius(MapRecordSet *set, MapCollisionObject *object) {
     } else {
         sampleCount = x2_F2I((set->radius * 2.0f) * 3.1415927f * 10.0f) / 4 * 4;
     }
-    angleStep = 6.2831855f / x2_I2F(sampleCount);
+    angleStep = zgs_console_div(6.2831855f, x2_I2F(sampleCount));
     record = set->collisionRecord;
     if (!record) {
         return 0;
@@ -1281,7 +1284,7 @@ int x2_mapPushOutByRadius(MapRecordSet *set, MapCollisionObject *object) {
         set->edgeSx = originOffsetX;
         originOffsetZ = set->origin.z - edgeStart->z;
         set->edgeSz = originOffsetZ;
-        projection = (originOffsetX * edgeVecX + originOffsetZ * edgeVecZ) / lenSq;
+        projection = zgs_console_div(originOffsetX * edgeVecX + originOffsetZ * edgeVecZ, lenSq);
         offsetX = originOffsetX - projection * edgeVecX;
         offsetZ = originOffsetZ - projection * edgeVecZ;
         absX = __builtin_fabsf(offsetX);

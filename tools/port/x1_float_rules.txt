@@ -1,0 +1,30 @@
+# Float operations of Episode I that cannot meet the cases float_pass.py looks for.
+# nonzero FILE FUNCTION DIVISOR-REGEX # reason        skip FILE FUNCTION # reason
+
+# ---- The drawing code of the port: sizes of pictures, sheets and textures ----
+nonzero * * .*x1_frame_picture_width\(\).*   # the picture is at least as wide as the original's
+nonzero src/main/end_print.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/endou_test.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/ew_sprt_set_cursor_uv.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/game_pause_disp.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/game_radar.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/nml_model_set.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/sv_get_image_item.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/unit6003.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/xgl_font.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/yajima_test.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov01/menu.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov01/gr_gp_init.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov02/title.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov11/mini_g.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov12/xrg_paint2d.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov12/xrg_particle.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/nml_model_set.c * (regionWidth|regionHeight)   # the size of the region drawn
+nonzero src/ov01/gr_gp_init.c * \(float\)size   # the size of a texture
+skip src/main/end_print.c print_aa_*   # line drawing of the port, in its own arithmetic
+
+# ---- Constants that the original keeps in variables ----
+nonzero src/main/effect.c * pi   # pi
+nonzero src/main/script.c * half_turn   # 180
+nonzero src/main/toolkit.c * half_turn   # 180
+nonzero src/main/tcamera.c * radiansPerHalfTurn   # 180 degrees

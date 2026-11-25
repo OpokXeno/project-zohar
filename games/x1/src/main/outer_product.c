@@ -59,7 +59,7 @@ void x1_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector
     x1_xglVectorNormal(&normal, &normal);
     *cross_point = zgs_vec_sub_xyz(*fourth, *third);
     x1_xglVectorInner(&intersection_values[0], cross_point, &normal);
-    intersection_values[0] = intersection_values[1] / intersection_values[0];
+    intersection_values[0] = zgs_console_div(intersection_values[1], intersection_values[0]);
     x1_xglVectorLength(&intersection_values[1], cross_point);
     x1_xglVectorNormal(cross_point, cross_point);
     cross_point->x *= intersection_values[0] * intersection_values[1];

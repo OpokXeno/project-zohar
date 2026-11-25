@@ -387,8 +387,8 @@ void x2_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, Matrix4 matrix) {
             clipped[i] = grPoint(&vertices[i], point, matrix, grColor(quad->color), 0);
         }
         /* The original sent the texel position in sixteenths, as an unsigned integer. */
-        vertices[i].s = (float)(unsigned int)(quad->s[i] * 16.0f) / (16.0f * (float)width);
-        vertices[i].t = (float)(unsigned int)(quad->t[i] * 16.0f) / (16.0f * (float)height);
+        vertices[i].s = (float)(unsigned int)zgs_console_to_uint(quad->s[i] * 16.0f) / (16.0f * (float)width);
+        vertices[i].t = (float)(unsigned int)zgs_console_to_uint(quad->t[i] * 16.0f) / (16.0f * (float)height);
     }
     grSendState(packet, 1);
     grStrip4(packet, vertices, clipped);

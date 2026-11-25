@@ -113,8 +113,9 @@ int x2_xglPointDistanceInt(Vector4 *from, Vector4 *to) {
     float dx = to->x - from->x;
     float dy = to->y - from->y;
     float dz = to->z - from->z;
+    float square = dx * dx + dy * dy + dz * dz;
 
-    return sqrt(dx * dx + dy * dy + dz * dz);
+    return ZGS_DOUBLE(sqrt(square));
 }
 
 extern int x2_xglCosDegTableReady;

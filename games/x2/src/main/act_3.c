@@ -411,7 +411,7 @@ static void act_shadow_emit_drop_front_quad(u32 frame, u32 alpha, const DropShad
     for (corner = 0; corner < 4; corner++) {
         shadow_vertex(&quad[corner], points[corner].point.x, points[corner].point.y, points[corner].point.z,
                       (alpha & 0xFF) << 24);
-        quad[corner].s = (points[corner].s * 512.0f + extend) / width;
+        quad[corner].s = zgs_console_div(points[corner].s * 512.0f + extend, width);
         quad[corner].t = points[corner].t * 512.0f / (float)ZR_GAME_HEIGHT;
     }
 }
@@ -687,7 +687,7 @@ void x2_DrawZeldaShadow(void *actor_pointer) {
     } else {
         direction = actor->light.fourthDirection;
     }
-    scratchpad->radius = __builtin_sqrtf(1.0f - direction[1] * direction[1]) * 0.5f;
+    scratchpad->radius = zgs_console_sqrt(1.0f - direction[1] * direction[1]) * 0.5f;
     if (scratchpad->radius < 0.15f) {
         scratchpad->radius = 0.15f;
     }
@@ -950,13 +950,17 @@ DropShadowContactRecord *x2_DrawDropShadowSub(XenoActor *actor, ActDropShadowWor
             Vu0SubVectorXYZ(work->temporary.component, minuend, subtrahend);
             x2_xglVectorOuter(perpendicular, &work->temporary.vector, selected_light);
             x2_xglVectorLength(&length, perpendicular);
-            x2_xglVectorScaleXYZ(&work->outer_offset, perpendicular,
-                              x2_I2F(contact->payload.segment.end_width) * SHADOW_CONTACT_COORDINATE_SCALE / length);
-            x2_xglVectorScaleXYZ(inner_offset, perpendicular,
-                              x2_I2F(contact->payload.segment.midpoint_width) * SHADOW_CONTACT_COORDINATE_SCALE / length);
+            x2_xglVectorScaleXYZ(
+                &work->outer_offset, perpendicular,
+                zgs_console_div(x2_I2F(contact->payload.segment.end_width) * SHADOW_CONTACT_COORDINATE_SCALE, length));
+            x2_xglVectorScaleXYZ(
+                inner_offset, perpendicular,
+                zgs_console_div(x2_I2F(contact->payload.segment.midpoint_width) * SHADOW_CONTACT_COORDINATE_SCALE,
+                                length));
             x2_xglVectorLength(&length, &work->temporary.vector);
-            x2_xglVectorScaleXYZ(axial_offset, &work->temporary.vector,
-                              x2_I2F(contact->payload.segment.end_width) * SHADOW_CONTACT_COORDINATE_SCALE / length);
+            x2_xglVectorScaleXYZ(
+                axial_offset, &work->temporary.vector,
+                zgs_console_div(x2_I2F(contact->payload.segment.end_width) * SHADOW_CONTACT_COORDINATE_SCALE, length));
 
             work->temporary.component[3] = ground_height;
             work->temporary.component[0] = first_position[0];

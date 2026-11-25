@@ -1236,7 +1236,7 @@ void x2_yg2PathEaseCursor(void) {
 
     deltaX = cursorX - targetX;
     if (deltaX < zero) {
-        deltaX = zero - deltaX;
+        deltaX = ZGS_DOUBLE(zero - deltaX);
     }
     if (deltaX < 1.1f) {
         yg2PathCursorBox[0] = targetX;
@@ -1244,7 +1244,7 @@ void x2_yg2PathEaseCursor(void) {
 
     deltaY = yg2PathCursorBox[1] - yg2PathCursorBox[3];
     if (deltaY < zero) {
-        deltaY = zero - deltaY;
+        deltaY = ZGS_DOUBLE(zero - deltaY);
     }
     if (deltaY < 1.1f) {
         yg2PathCursorBox[1] = yg2PathCursorBox[3];

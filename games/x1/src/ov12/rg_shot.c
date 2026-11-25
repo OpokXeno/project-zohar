@@ -505,7 +505,7 @@ static void _GrenadeBomPassTime(RgChar *character, float deltaTime) {
         }
         maxTransparency = 0.9f;
         fadeWindow = 0.5f;
-        radius = grenade->explosionRadius * factor / grenade->duration;
+        radius = zgs_console_div(grenade->explosionRadius * factor, grenade->duration);
         x1_RgGeomBallSetRadius(geom, radius);
         x1_RgShotEffectSetScale(shot->effect, radius * 1.5f);
 
@@ -532,7 +532,7 @@ static void _GrenadeBomPassTime(RgChar *character, float deltaTime) {
         } else {
             x1_RgShotEffectSetAddAlpha(shot->effect);
             if (grenade->duration < grenade->elapsedTime + fadeWindow) {
-                alpha = (grenade->duration - grenade->elapsedTime) / fadeWindow * maxTransparency;
+                alpha = zgs_console_div(grenade->duration - grenade->elapsedTime, fadeWindow) * maxTransparency;
                 if (alpha < 0.0f) {
                     alpha = 0.0f;
                 } else if (maxTransparency < alpha) {
@@ -674,7 +674,7 @@ static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence, RgShotR
     shot->common.common.hitBg = _GrenadeHitBg;
     shot->common.common.expire = _GrenadeShotZeroLife;
     shot->historyCount = 0;
-    shot->confuseTime = (unsigned int)essence->confuseTime;
+    shot->confuseTime = (unsigned int)zgs_console_to_uint(essence->confuseTime);
 }
 
 /* Allocates and initializes a grenade shot. */

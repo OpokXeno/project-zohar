@@ -389,7 +389,7 @@ static void sefBuildAtanTable(void) {
     for (index = 0; index < SEF_ATAN_COUNT; index++) {
         double angle = (double)atanf((float)index / 1024.0f);
 
-        atanTbl_0[index] = (float)(floor(angle * 1000000.0 + 0.5) / 1000000.0);
+        atanTbl_0[index] = ZGS_DOUBLE_TO_FLOAT(floor(angle * 1000000.0 + 0.5) / 1000000.0);
     }
     atanTblReady = 1;
 }
@@ -426,7 +426,7 @@ float x1_srsAtan2(float x, float y) {
         }
 
         if (x <= y) {
-            angle = atanTbl_0[(int)(x * 1024.0f / y)];
+            angle = atanTbl_0[(int)zgs_console_div(x * 1024.0f, y)];
             if (y_is_positive) {
                 if (!x_is_positive) {
                     angle = -angle;
@@ -437,7 +437,7 @@ float x1_srsAtan2(float x, float y) {
                 angle += 3.1415927f;
             }
         } else {
-            angle = atanTbl_0[(int)(y * 1024.0f / x)];
+            angle = atanTbl_0[(int)zgs_console_div(y * 1024.0f, x)];
             if (y_is_positive) {
                 if (x_is_positive) {
                     angle = 1.5707964f - angle;
@@ -956,7 +956,7 @@ int x1_sefLerpVector(const SefKey5 *keys, void *state_data) {
     start_frame = key->end_frame;
     end_frame = key[1].end_frame;
     if (start_frame != end_frame) {
-        float factor = (float)(state->x1_cursor.frame - start_frame) / (float)(end_frame - start_frame);
+        float factor = zgs_console_div((float)(state->x1_cursor.frame - start_frame), (float)(end_frame - start_frame));
         const SefKey5 *next_key = key + 1;
 
         *vector = sefLerpWords(x1_doubleword_load(key) >> 16, x1_doubleword_load(next_key) >> 16, factor);
@@ -1007,7 +1007,7 @@ void x1_sefLerpIVector(const SefKey5 *keys, SefProgressState *state) {
     start_frame = key->end_frame;
     end_frame = key[1].end_frame;
     if (start_frame != end_frame) {
-        factor = (float)(state->x1_cursor.frame - start_frame) / (float)(end_frame - start_frame);
+        factor = zgs_console_div((float)(state->x1_cursor.frame - start_frame), (float)(end_frame - start_frame));
         next_key = key + 1;
 
         sefStoreFixed(vector,
@@ -1054,7 +1054,8 @@ void x1_sefLerpFloat(const SefKey3 *keys, SefFloatProgressState *state) {
         sefProgressKey3(keys, &state->x1_cursor);
         key = &keys[state->x1_cursor.key_index];
         if (key->frame != key[1].frame) {
-            fraction = (float)(state->x1_cursor.frame - key->frame) / (float)(key[1].frame - key->frame);
+            fraction =
+                zgs_console_div((float)(state->x1_cursor.frame - key->frame), (float)(key[1].frame - key->frame));
             state->value = ((float)(key[1].value - key->value) * fraction + (float)key->value) * 0.01f;
             return;
         }
@@ -1082,8 +1083,8 @@ void x1_sefLerpInt(const SefKey3 *keys, SefIntegerProgressState *state) {
         if (key->frame != key[1].frame) {
             frame_delta = key[1].frame - key->frame;
             frame_offset = state->x1_cursor.frame - key->frame;
-            fraction = (float)frame_offset / (float)frame_delta;
-            state->value = (short)((float)(key[1].value - key->value) * fraction + (float)key->value);
+            fraction = zgs_console_div((float)frame_offset, (float)frame_delta);
+            state->value = (short)(int)((float)(key[1].value - key->value) * fraction + (float)key->value);
         } else {
             state->value = key->value;
         }
@@ -3595,7 +3596,7 @@ static void sefAddLightActor(const Vector4 *position, const int *light) {
         }
 
         lights = battle_actor->x1_actor->light.parameters;
-        weight = (range_squared - distance_squared) / range_squared * 0.0078125f;
+        weight = zgs_console_div(range_squared - distance_squared, range_squared) * 0.0078125f;
         if (battle_actor->lightCount == 0) {
             /* The default light set: the seven light quadwords and the two matrices behind them. */
             memcpy(&battle_actor->x1_actor->light, x1__defLight, sizeof(x1__defLight));

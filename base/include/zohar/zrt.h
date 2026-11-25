@@ -139,6 +139,31 @@ void zrt_float_mode_resume(uint32_t token);
  * zero, and tiny results and inputs flushed to zero where the processor has those controls. A
  * read of the control register: cheap enough for every call of a stage, not for every value. */
 bool zrt_float_mode_active(void);
+/* ---- The float trap, for developers ----
+ * The console's float units have no infinity and no not-a-number, so an operation of a game that
+ * would make or meet one on the host gives another result than on the console. With the trap the
+ * processor reports every such operation of the cooperative threads: a division by zero, or an
+ * invalid operation (0 / 0, infinity times 0, the root of a negative number, a comparison with a
+ * not-a-number, a conversion to an integer that does not hold the value). The operation then gives its ordinary
+ * result, and the run goes on as without the trap. In code built without ZOHAR_FLOAT_TRAP the
+ * compiler may compute lanes or branches that the code does not ask for, which are reported too.
+ * Linux on x86-64 only. */
+typedef struct ZrtFloatSite {
+    uint64_t address;        /* of the instruction, from the start of the program: what addr2line takes */
+    bool division_by_zero;   /* else an invalid operation */
+    const char *operation;   /* "divide", "multiply", "compare", "convert" and so on */
+    bool packed;             /* an instruction on several lanes: a lane that nobody reads may be the cause */
+    uint64_t count;
+    uint64_t callers[8];     /* of the first time, the nearest first */
+    int caller_count;
+} ZrtFloatSite;
+/* Before zrt_coop_create. False where the trap does not exist. */
+bool zrt_float_trap_start(void);
+bool zrt_float_trap_running(void);
+/* Turns the trap on for the calling thread when it runs. The cooperative threads do it themselves. */
+void zrt_float_trap_enter(void);
+/* Copies up to max of the places met so far and returns how many there are. Any thread. */
+int zrt_float_trap_sites(ZrtFloatSite *out, int max);
 /* Float to integer conversion with the console's rule: toward zero, saturating, not-a-number gives the largest value of
  * its sign bit. */
 int32_t zrt_float_to_int(float value);

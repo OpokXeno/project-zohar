@@ -130,6 +130,10 @@ The console's processor computed single-precision floats with rounding toward ze
 
 `zrt_float_to_int(value)` converts a float to an integer the console's way: toward zero, saturating at the limits, with not-a-number giving the largest value of its sign bit. A plain C cast is undefined for those inputs and gives a different result on x86.
 
+### The float trap
+
+`zrt_float_trap_start`, called before the threads are created, makes every cooperative thread stop at an invalid float operation (0 / 0, infinity times 0, a comparison with a not-a-number) and at a division by zero. The signal handler records the address, the kind, the operation and the callers of the first time, lets the one instruction give its ordinary result and goes on, so the run computes what it would without the trap. `zrt_float_trap_sites` gives the places met so far. A thread that a game thread starts inherits the processor's setting and is let go at its first exception. `zrt_float_mode_suspend` turns the stops off, because a not-a-number is an ordinary value of the console's double precision library. The trap exists on Linux on x86-64, and `zrt_float_trap_start` returns false elsewhere. [The float checks](../guide/checks.md#the-float-checks) describe its use.
+
 ## The hang watchdog
 
 A game stuck in a loop of its own code never yields, so the main turn never comes. Nothing in the program notices: the window freezes, a terminate signal is turned by the platform library into a quit event that nobody reads, and the close button does nothing. The hang watchdog in `zohar/zrt_watchdog.h` is a thread of its own that notices this state, reports what it can see of it, and makes sure that a process stuck there can still be ended.

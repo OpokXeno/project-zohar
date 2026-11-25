@@ -228,7 +228,7 @@ void x1_Enemy_Init(Actor *self) {
             work->homing_count = 0;
             for (i = 0; i < params->homing_value_count / 4; i++) {
                 x1_Homing_Add(self->number, homing_values[i].x, homing_values[i].y, homing_values[i].z,
-                              (short)homing_values[i].w);
+                              (short)(int)(homing_values[i].w));
             }
         }
     }
@@ -393,9 +393,9 @@ void x1_Enemy_Tentacle(Actor *self) {
 
     if (work->locator_start_frame <= (short)work->hit_count && (short)work->hit_count <= work->locator_end_frame) {
         distance = x1_Get_Distance(&self->position, &x1_GameLoopState.controlled_actor->position);
-        radius = self->body_radius + (work->locator_distance - self->body_radius) *
-                                         ((short)work->hit_count - work->locator_start_frame) /
-                                         (work->locator_end_frame - work->locator_start_frame);
+        radius = self->body_radius + zgs_console_div((work->locator_distance - self->body_radius) *
+                                                         ((short)work->hit_count - work->locator_start_frame),
+                                                     work->locator_end_frame - work->locator_start_frame);
         self->target_angle = x1_Get_Angle(&self->position, &x1_GameLoopState.controlled_actor->position);
 
         if (x1_FLAG_FRAME_60) {
@@ -1180,9 +1180,10 @@ void x1_ACT_updateEnemy(Actor *self) {
         short count = work->escape_target.scale_frame_count;
         float scale;
 
-        work->escape_target.scale =
-            work->escape_target.scale_to - (work->escape_target.scale_to - work->escape_target.scale_from) *
-                                               (float)(count * count - frame * frame) / (float)(count * count);
+        work->escape_target.scale = work->escape_target.scale_to -
+                                    zgs_console_div((work->escape_target.scale_to - work->escape_target.scale_from) *
+                                                        (float)(count * count - frame * frame),
+                                                    (float)(count * count));
         x1_ACT_setMotion(self, self->animation.slot.currentDataId);
         work->escape_target.scale_frame++;
         if (work->escape_target.scale_frame >= work->escape_target.scale_frame_count)

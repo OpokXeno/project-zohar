@@ -118,7 +118,7 @@ void x1_MEfShownTrailColor(unsigned int out[4], const unsigned int (*table)[4], 
         for (i = 0; i < 4; i++) {
             float before = slot > 0 ? (float)table[slot - 1][i] : (i == 3 ? 0.0f : (float)table[slot][i]);
 
-            out[i] = (unsigned int)(before + ((float)table[slot][i] - before) * reached);
+            out[i] = (unsigned int)zgs_console_to_uint(before + ((float)table[slot][i] - before) * reached);
         }
     }
 }
@@ -139,5 +139,5 @@ void x1_MEfShownTailColor(unsigned int out[4], const unsigned int (*table)[4], i
     for (i = 0; i < 4; i++) {
         out[i] = table[slot][i];
     }
-    out[3] = (unsigned int)((float)table[slot][3] * (1.0f - reached));
+    out[3] = (unsigned int)zgs_console_to_uint((float)table[slot][3] * (1.0f - reached));
 }

@@ -171,9 +171,12 @@ void x1_Get_MiddlePoint(const float *x1_start, const float *following, short poi
         result[2] = following[2];
         result[3] = 1.0f;
     } else {
-        result[0] = x1_start[0] + (following[0] - x1_start[0]) * (float)point_index / (float)point_count;
-        result[1] = x1_start[1] + (following[1] - x1_start[1]) * (float)point_index / (float)point_count;
-        result[2] = x1_start[2] + (following[2] - x1_start[2]) * (float)point_index / (float)point_count;
+        result[0] =
+            x1_start[0] + zgs_console_div((following[0] - x1_start[0]) * (float)point_index, (float)point_count);
+        result[1] =
+            x1_start[1] + zgs_console_div((following[1] - x1_start[1]) * (float)point_index, (float)point_count);
+        result[2] =
+            x1_start[2] + zgs_console_div((following[2] - x1_start[2]) * (float)point_index, (float)point_count);
         result[3] = 1.0f;
     }
 }
@@ -188,7 +191,7 @@ void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *se
     int total_value = (short)total;
     int midpoint = (int)((short)total + ((unsigned int)(total << 16) >> 31)) >> 1;
     int delta = midpoint - current_value;
-    float adjusted_height = height * (float)(delta * delta) / (float)(midpoint * midpoint);
+    float adjusted_height = zgs_console_div(height * (float)(delta * delta), (float)(midpoint * midpoint));
     height -= adjusted_height;
 
     if (current_value == total_value) {
@@ -197,10 +200,11 @@ void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *se
         destination->z = second->z;
         destination->w = second->w;
     } else {
-        destination->x = first->x + (second->x - first->x) * (float)current_value / (float)total_value;
-        destination->y = first->y + (second->y - first->y) * (float)current_value / (float)total_value + height;
-        destination->z = first->z + (second->z - first->z) * (float)current_value / (float)total_value;
-        destination->w = first->w + (second->w - first->w) * (float)current_value / (float)total_value;
+        destination->x = first->x + zgs_console_div((second->x - first->x) * (float)current_value, (float)total_value);
+        destination->y =
+            first->y + zgs_console_div((second->y - first->y) * (float)current_value, (float)total_value) + height;
+        destination->z = first->z + zgs_console_div((second->z - first->z) * (float)current_value, (float)total_value);
+        destination->w = first->w + zgs_console_div((second->w - first->w) * (float)current_value, (float)total_value);
     }
 }
 
@@ -233,7 +237,7 @@ void x1_Check_Wall(float distance_scale, float wall_parameter, const float *posi
         do {
             float direction_index = (float)index;
             angle = direction_index * full_turn;
-            angle /= direction_count;
+            angle = zgs_console_div(angle, direction_count);
             sample.x = position[0] + sinf(angle) * distance_scale;
             sample.y = position[1];
             sample.z = position[2] + cosf(angle) * distance_scale;
@@ -272,7 +276,7 @@ void x1_Check_Octpus(float length, float radius, const Vector4 *origin, Vector4 
         do {
             float angle = (float)iteration;
             angle *= full_turn;
-            angle /= direction_count;
+            angle = zgs_console_div(angle, direction_count);
             sample.x = origin->x + sinf(angle) * length;
             sample.y = origin->y;
             sample.z = origin->z + cosf(angle) * length;
@@ -318,7 +322,8 @@ float x1_Get_WallSpace(int unused, const signed char *wall_flags, short count, f
     int half_count = count / 2;
     short checked = 0;
     short selected = 0;
-    short x1_start = (short)(angle / (x1_wallFullTurnRadians / count_as_float) + (float)half_count);
+    short x1_start = (short)(int)(zgs_console_div(angle, zgs_console_div(x1_wallFullTurnRadians, count_as_float)) +
+                                  (float)half_count);
 
     if (half_count > 0) {
         short steps = half_count;
@@ -338,7 +343,7 @@ float x1_Get_WallSpace(int unused, const signed char *wall_flags, short count, f
             checked++;
         } while (checked < steps);
     }
-    return (float)selected * (x1_wallAngleStep / count_as_float);
+    return (float)selected * zgs_console_div(x1_wallAngleStep, count_as_float);
 }
 
 /*
@@ -380,9 +385,9 @@ int x1_Check_Straight(const Vector4 *x1_start, const Vector4 *end, short steps, 
     if (steps >= 0) {
         float step_count = (float)steps;
         do {
-            current.x = x1_start->x + (end->x - x1_start->x) * (float)step / step_count;
-            current.y = x1_start->y + (end->y - x1_start->y) * (float)step / step_count;
-            current.z = x1_start->z + (end->z - x1_start->z) * (float)step / step_count;
+            current.x = x1_start->x + zgs_console_div((end->x - x1_start->x) * (float)step, step_count);
+            current.y = x1_start->y + zgs_console_div((end->y - x1_start->y) * (float)step, step_count);
+            current.z = x1_start->z + zgs_console_div((end->z - x1_start->z) * (float)step, step_count);
             if ((territory_index != 0 &&
                  x1_Get_Attr(&current, map_index, 0x10) != x1_EneTerritoryID[territory_index]) ||
                 x1_HitCheckMapUnitPosSize(&current, radius) != -1 ||
@@ -418,9 +423,9 @@ int x1_Check_Straight_ID(const Vector4 *x1_start, const Vector4 *end, short coun
         float count_as_float = (float)signed_count;
         do {
             float step = (float)checked;
-            current.x = x1_start->x + (end->x - x1_start->x) * step / count_as_float;
-            current.y = x1_start->y + (end->y - x1_start->y) * step / count_as_float;
-            current.z = x1_start->z + (end->z - x1_start->z) * step / count_as_float;
+            current.x = x1_start->x + zgs_console_div((end->x - x1_start->x) * step, count_as_float);
+            current.y = x1_start->y + zgs_console_div((end->y - x1_start->y) * step, count_as_float);
+            current.z = x1_start->z + zgs_console_div((end->z - x1_start->z) * step, count_as_float);
             if (x1_UnduCheck(&current, 0, &x1_UnduTemp) == GROUND_HEIGHT_NONE ||
                 x1_HitCheckMapUnitPos(&current) != -1) {
                 destination->x = previous.x;
@@ -574,11 +579,11 @@ float x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float target, floa
     x1_cursor = target - current;
     /* __builtin_fabsf keeps the absolute value inline instead of calling fabsf. */
     if (__builtin_fabsf(x1_cursor) < 3.1415927f)
-        x1_cursor = current + x1_cursor / speed;
+        x1_cursor = current + zgs_console_div(x1_cursor, speed);
     else if (x1_cursor < -3.1415927f)
-        x1_cursor = current + (x1_cursor + 6.2831855f) / speed;
+        x1_cursor = current + zgs_console_div(x1_cursor + 6.2831855f, speed);
     else
-        x1_cursor = current - (6.2831855f - x1_cursor) / speed;
+        x1_cursor = current - zgs_console_div(6.2831855f - x1_cursor, speed);
     if (x1_cursor <= -3.1415927f)
         x1_cursor += 6.2831855f;
     if (3.1415927f <= x1_cursor)
@@ -829,15 +834,15 @@ void x1_GetBSplineLoopDummy(short frame, short count, short period, const Vector
             float step_count = segment_steps;
             {
                 float coordinate = points[index].x;
-                coordinate += (points[following].x - coordinate) * phase_value / step_count;
+                coordinate += zgs_console_div((points[following].x - coordinate) * phase_value, step_count);
                 destination->x = coordinate;
             }
             {
                 float coordinate = points[index].y;
-                coordinate += (points[following].y - coordinate) * phase_value / step_count;
+                coordinate += zgs_console_div((points[following].y - coordinate) * phase_value, step_count);
                 destination->y = coordinate;
                 coordinate = points[index].z;
-                coordinate += (points[following].z - coordinate) * phase_value / step_count;
+                coordinate += zgs_console_div((points[following].z - coordinate) * phase_value, step_count);
                 destination->z = coordinate;
             }
         }

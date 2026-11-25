@@ -508,7 +508,7 @@ static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
  * coordinates. */
 #define NML_STEALTH_CLIP_ENDPOINT(numerator, denominator)                                                              \
     {                                                                                                                  \
-        float fraction = __builtin_fabsf((float)(numerator) / (float)(denominator));                                   \
+        float fraction = __builtin_fabsf(zgs_console_div((float)(numerator), (float)(denominator)));                   \
         float complement = 1.0f - fraction;                                                                            \
         uv[outside].u = (int)(fraction * (float)uv[1 - outside].u + complement * (float)uv[outside].u);                \
         uv[outside].v = (int)(fraction * (float)uv[1 - outside].v + complement * (float)uv[outside].v);                \
@@ -905,7 +905,7 @@ void x1_nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model) {
     }
     mapAlpha = (float)model->fields.texMapSize;
     fillWeight = model->fields.textureTransparency;
-    alpha = (u32)(fillScale - ((fillScale - (fillScale - mapAlpha)) * fillWeight)) & 0xff;
+    alpha = (u32)zgs_console_to_uint(fillScale - ((fillScale - (fillScale - mapAlpha)) * fillWeight)) & 0xff;
 
     /* Fill pass: where the mask is clear, color 128 and the shadow strength as alpha. */
     zr_state_default(&state);

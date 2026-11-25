@@ -122,7 +122,7 @@ static void _AnaAutoHoming(void *destination, char *pszString, int index) {
         if (nID >= RG_AUTO_HOMING_ENTRY_NUM) {
             x1_assert_prog(x1_robotSpecAssertAutoHomingIdInRange, x1_robotSpecSourcePath, 77);
         }
-        pSpec->m_aAutoHoming[nID].value = atof(pszString) * 3.1415927f;
+        pSpec->m_aAutoHoming[nID].value = ZGS_DOUBLE_TO_FLOAT(atof(pszString) * 3.1415927f);
         pSpec->m_aAutoHoming[nID].flags = 0;
         return;
     }
@@ -242,8 +242,8 @@ void x1_RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader) 
     _ResetAnaAutoHoming();
     x1_RgTextInfoRead(pReader, paraList, (char *)pSpec);
 
-    pSpec->rotateForce = vec[0] * 6.2831855f * vec[1] / vec[2];
-    pSpec->turnRate = 6.2831855f / rotSpdMax;
+    pSpec->rotateForce = zgs_console_div(vec[0] * 6.2831855f * vec[1], vec[2]);
+    pSpec->turnRate = zgs_console_div(6.2831855f, rotSpdMax);
 
     /* An unknown dash-mode keyword leaves the type unchanged. */
     if (strcasecmp(szMode, x1_robotSpecDashModeNormalKeyword) == 0) {

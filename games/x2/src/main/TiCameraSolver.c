@@ -14,7 +14,7 @@ f32 x2_tiCameraFovDegrees(f32 focal_length_mm, f32 frame_size) {
     f32 half_frame;
 
     half_frame = frame_size * 0.5f;
-    return 2.0f * atanf(half_frame / (focal_length_mm * 0.03937f)) * 57.29578f;
+    return 2.0f * atanf(zgs_console_div(half_frame, focal_length_mm * 0.03937f)) * 57.29578f;
 }
 
 /* The scalar and angle readers zero two words of the camera's travel block (fov_velocity and scale of

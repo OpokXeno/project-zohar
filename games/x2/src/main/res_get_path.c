@@ -2324,7 +2324,7 @@ u32 x2_seVoicePanVolumeFromPosition(f32 *position) {
     if (seMaxDistance < distance) {
         return 0;
     }
-    volume = x2_F2I((1.0f - distance / seMaxDistance) * 127.0f);
+    volume = x2_F2I((1.0f - zgs_console_div(distance, seMaxDistance)) * 127.0f);
     angle = x2_xglAtan2(offset.x, offset.z) + x2_gameWork.camera.range.northAngle + 1.5707963705062866f;
     while (6.2831854820251465f < angle) {
         angle -= 6.2831854820251465f;
@@ -3318,9 +3318,9 @@ void x2_resJumpPointsBuild(void) {
                             center[1] = center[1] + record->positionRadius[1].f * count;
                             center[2] = center[2] + record->positionRadius[2].f * count;
                             record->triangleCount = (signed char)((u8)record->triangleCount + 1);
-                            record->positionRadius[0].f = center[0] / denom;
-                            record->positionRadius[1].f = center[1] / denom;
-                            record->positionRadius[2].f = center[2] / denom;
+                            record->positionRadius[0].f = zgs_console_div(center[0], denom);
+                            record->positionRadius[1].f = zgs_console_div(center[1], denom);
+                            record->positionRadius[2].f = zgs_console_div(center[2], denom);
                             break;
                         }
                     }

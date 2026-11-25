@@ -369,8 +369,8 @@ static void PlayerAdvance(Actor *player, float dt) {
 
         if (dt != 1.0f) {
             /* The velocity goes back from the part's displacement to one of a whole logic frame. */
-            player->velocity.x /= dt;
-            player->velocity.z /= dt;
+            player->velocity.x = zgs_console_div(player->velocity.x, dt);
+            player->velocity.z = zgs_console_div(player->velocity.z, dt);
             player->velocity.y = speed_after_fall;
         }
         if (floor_height != GROUND_HEIGHT_NONE && player->position.y < floor_height) {
@@ -383,7 +383,7 @@ static void PlayerAdvance(Actor *player, float dt) {
     }
     /* Turn toward the target heading, then rebuild the player's transform. */
     player->rotation.y = x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(
-        player->rotation.y, player->target_angle, dt == 1.0f ? 4.0f : 1.0f / zstep_blend(0.25f, dt));
+        player->rotation.y, player->target_angle, dt == 1.0f ? 4.0f : zgs_console_div(1.0f, zstep_blend(0.25f, dt)));
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&player->position.x);
     x1_xglMatrixStackRotZ(player->rotation.z);
@@ -481,10 +481,10 @@ void x1_GameCfPlayerMove(void) {
             player->animation.slot.speed = 0.033333335f;
         } else if (abs_speed < RUN_THRESHOLD_I) {
             x1_ACT_setMotion2(player, MOTION_ID_WALK, MOTION_BLEND_DEFAULT);
-            player->animation.slot.speed = speed * 0.5f / run_scale;
+            player->animation.slot.speed = zgs_console_div(speed * 0.5f, run_scale);
         } else {
             x1_ACT_setMotion2(player, MOTION_ID_RUN, MOTION_BLEND_DEFAULT);
-            player->animation.slot.speed = speed * 0.23333335f / run_scale;
+            player->animation.slot.speed = zgs_console_div(speed * 0.23333335f, run_scale);
             x1_Enemy_FindByEar(player, &player->position);
         }
     }

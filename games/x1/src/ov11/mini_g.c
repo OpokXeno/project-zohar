@@ -885,7 +885,7 @@ static void decprint(int value, int x1_digits, int x, int y) {
         while (1) {
             if (x1_digits < 11) {
                 number = (double)value;
-                if (number < pow(10.0, x1_digits)) {
+                if (number < ZGS_DOUBLE(pow(10.0, x1_digits))) {
                     break;
                 }
                 x1_digits++;
@@ -900,8 +900,8 @@ static void decprint(int value, int x1_digits, int x, int y) {
         for (i = 0; i < x1_digits;) {
             rect.x = x - i * 16;
             rect.y = y;
-            power = pow(10.0, i++);
-            MakeSprite(&decfont[(int)((double)value / power) % 10], &rect);
+            power = ZGS_DOUBLE(pow(10.0, i++));
+            MakeSprite(&decfont[(int)(ZGS_DOUBLE((double)value / power)) % 10], &rect);
         }
     } else {
         rect.x = x;
@@ -1040,7 +1040,7 @@ static void SlDecPrintSmall(int x, int y, int w, int value) {
     while (1) {
         if (x1_digits < 11) {
             number = (double)value;
-            if (number < pow(10.0, x1_digits)) {
+            if (number < ZGS_DOUBLE(pow(10.0, x1_digits))) {
                 break;
             }
             x1_digits++;
@@ -1054,8 +1054,8 @@ static void SlDecPrintSmall(int x, int y, int w, int value) {
         for (i = 0; i < x1_digits;) {
             rect.x = x - i * w;
             rect.y = y;
-            power = pow(10.0, i++);
-            MakeSprite(&DeciList_9[(int)((double)value / power) % 10], &rect);
+            power = ZGS_DOUBLE(pow(10.0, i++));
+            MakeSprite(&DeciList_9[(int)(ZGS_DOUBLE((double)value / power)) % 10], &rect);
         }
     } else {
         rect.x = x;
@@ -1234,7 +1234,7 @@ static void SlModePrint(void) {
         MakeSprite(&Bar_18, &rect);
         bar = x1_bonusTimeBarRect;
         elapsed = Gwork.slot.bonus_time;
-        elapsed = 180.0f * (elapsed / RES_GetBonusTime());
+        elapsed = 180.0f * zgs_console_div(elapsed, RES_GetBonusTime());
         bar.w = (int)elapsed;
         MakeSprite(&TimeBar_19, &bar);
         if (!x1_StepDrawRun) {
@@ -2079,7 +2079,7 @@ static void NgTimePrint(int time) {
  * by the current power-of-two streak factor (2 to the power of the counter,
  * in double precision and truncated to an integer). */
 static void NgPaidPrint(void) {
-    decprint(Gwork.nine.payout * (int)pow(2.0, (double)Gwork.nine.counter), 7, 0x1B2, 0x182);
+    decprint(Gwork.nine.payout * (int)ZGS_DOUBLE(pow(2.0, (double)Gwork.nine.counter)), 7, 0x1B2, 0x182);
 }
 
 /* Nine-game: draws the "gets down" button. A non-negative
@@ -2405,8 +2405,8 @@ static void NgGame_GetsDown(void) {
     double scale;
 
     Gwork.nine.guide = 2;
-    scale = pow(2.0, (double)Gwork.nine.counter);
-    Gwork.nine.payout = (int)((double)Gwork.nine.payout * scale);
+    scale = ZGS_DOUBLE(pow(2.0, (double)Gwork.nine.counter));
+    Gwork.nine.payout = (int)(ZGS_DOUBLE((double)Gwork.nine.payout * scale));
     Gwork.nine.counter = 0;
     NgGetsDownBtnPrint(16);
     NgAllStop();
@@ -2632,7 +2632,7 @@ static void PoMoneyPrint(int mode, int value) {
     double scale;
 
     while (x1_digits < 11) {
-        if ((double)value >= pow(10.0, x1_digits)) {
+        if ((double)value >= ZGS_DOUBLE(pow(10.0, x1_digits))) {
             x1_digits++;
         } else {
             break;
@@ -2643,8 +2643,8 @@ static void PoMoneyPrint(int mode, int value) {
     if (x1_digits > 0) {
         for (i = 0; i < x1_digits;) {
             digit_rect.x = 472 - i * 16;
-            scale = pow(10.0, i++);
-            MakeSprite(&fontlist_52[(int)((double)value / scale) % 10], &digit_rect);
+            scale = ZGS_DOUBLE(pow(10.0, i++));
+            MakeSprite(&fontlist_52[(int)(ZGS_DOUBLE((double)value / scale)) % 10], &digit_rect);
         }
     } else {
         MakeSprite(&fontlist_52[0], &digit_rect);
@@ -4141,7 +4141,7 @@ static void DecPrint2(int value, int x1_digits, int x, int y, int flag) {
         while (1) {
             if (x1_digits < 11) {
                 number = (double)value;
-                if (number < pow(10.0, x1_digits)) {
+                if (number < ZGS_DOUBLE(pow(10.0, x1_digits))) {
                     break;
                 }
                 x1_digits++;
@@ -4156,8 +4156,8 @@ static void DecPrint2(int value, int x1_digits, int x, int y, int flag) {
         for (i = 0; i < x1_digits;) {
             rect.x = x - i * 14;
             rect.y = y;
-            power = pow(10.0, i++);
-            MakeSprite(&tex_105[(int)((double)value / power) % 10], &rect);
+            power = ZGS_DOUBLE(pow(10.0, i++));
+            MakeSprite(&tex_105[(int)(ZGS_DOUBLE((double)value / power)) % 10], &rect);
         }
     } else {
         rect.x = x;

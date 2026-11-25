@@ -38,6 +38,30 @@ else()
     target_compile_options(zohar_fp_strict INTERFACE -ffp-contract=off)
 endif()
 
+# A float converted to an int saturates on the console. The language leaves a value outside the
+# type undefined, and the processors differ: with this option the compiler saturates, and a float
+# of any size gives the console's int. Clang only, linked by the game code. Conversions to the
+# unsigned and the narrow types, which this option would saturate at their own ends, are written
+# through the int conversion in the game code (tools/port/float_pass.py checks it).
+add_library(zohar_console_casts INTERFACE)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    if(MSVC)
+        target_compile_options(zohar_console_casts INTERFACE /clang:-fno-strict-float-cast-overflow)
+    else()
+        target_compile_options(zohar_console_casts INTERFACE -fno-strict-float-cast-overflow)
+    endif()
+endif()
+
+# Game code built for the float trap (--float-trap, docs/guide/checks.md): the compiler computes
+# no float operation that the code does not ask for, so an operation that the processor traps is
+# one the game does.
+option(ZOHAR_FLOAT_TRAP "Build the game code for runs with --float-trap" OFF)
+add_library(zohar_float_trap INTERFACE)
+if(ZOHAR_FLOAT_TRAP)
+    target_compile_options(zohar_float_trap INTERFACE -ffp-exception-behavior=strict -fno-vectorize -fno-slp-vectorize
+                           -fno-omit-frame-pointer)
+endif()
+
 # Unused code of the static libraries is dropped at link time. This also removes
 # the imports that such code would bring in (the Rust runtime inside the graphics
 # library carries network functions that nothing calls).

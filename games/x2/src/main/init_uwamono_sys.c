@@ -286,10 +286,10 @@ int x2_HitCheckBox(struct XenoActor *query, UwamonoRecord *record) {
         major = extent.z;
         minor = extent.x;
     }
-    scaled = (minor / major) * 0.3f;
+    scaled = zgs_console_div(minor, major) * 0.3f;
     limit = 1.0f - scaled;
     if (value > 1e-5f) {
-        value = (query->velocity.x * deltaX + query->velocity.z * deltaZ) / value;
+        value = zgs_console_div(query->velocity.x * deltaX + query->velocity.z * deltaZ, value);
     }
     if (!(limit < value)) {
         return 1;
@@ -535,7 +535,7 @@ int x2_CrossPointUwamono(const Vector4 *origin, const Vector4 *target, float rad
     dir.y = 0.0f;
     dir.w = 1.0f;
     limit = dir.x * dir.x + dir.y + dir.z * dir.z;
-    limit = __builtin_sqrtf(limit) + radius;
+    limit = zgs_console_sqrt(limit) + radius;
 
     for (i = 0; i < 256; i++) {
         hitIndex[i] = -1;
@@ -993,7 +993,7 @@ void x2_CheckUwamonoHeight(UwamonoRecord *record) {
         if (newY < groundY) {
             record->position.y = groundY + 0.001f;
             if ((record->flags & 0x10000010) == 0) {
-                record->velocity.y = -velocity / x2_gameWork.bounceDivisor;
+                record->velocity.y = zgs_console_div(-velocity, x2_gameWork.bounceDivisor);
             } else {
                 record->velocity.y = 0.0f;
             }
@@ -1006,7 +1006,7 @@ void x2_CheckUwamonoHeight(UwamonoRecord *record) {
             if (hitIndex != -1) {
                 record->position.y = x2_uwamonoRecords[hitIndex].position.y + x2_uwamonoRecords[hitIndex].extent.y + 0.001f;
                 if ((record->flags & 0x10000010) == 0) {
-                    record->velocity.y = -record->velocity.y / x2_gameWork.bounceDivisor;
+                    record->velocity.y = zgs_console_div(-record->velocity.y, x2_gameWork.bounceDivisor);
                 } else {
                     record->velocity.y = 0.0f;
                 }

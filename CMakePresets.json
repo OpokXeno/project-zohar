@@ -45,6 +45,15 @@
       }
     },
     {
+      "name": "float-trap",
+      "inherits": "base",
+      "displayName": "Build for runs with --float-trap: the game code computes no float operation it does not ask for",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "ZOHAR_FLOAT_TRAP": "ON"
+      }
+    },
+    {
       "name": "gcc",
       "inherits": "base",
       "displayName": "GCC build of the base and tools",
@@ -71,6 +80,10 @@
     {
       "name": "asan",
       "configurePreset": "asan"
+    },
+    {
+      "name": "float-trap",
+      "configurePreset": "float-trap"
     },
     {
       "name": "gcc",

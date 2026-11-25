@@ -596,8 +596,8 @@ void x2_cameraAnglesBetween(Vector4 *angles, const Vector4 *from, const Vector4 
     angles->y = x2_xglAtan2(dx, dz) + CAMERA_PI;
     dx = cameraFinite(dx * dx);
     dz = cameraFinite(dz * dz);
-    angles->x = x2_xglAtan2(dy, __builtin_sqrtf(cameraFinite(dx + dz)));
-    angles->w = __builtin_sqrtf(cameraFinite(cameraFinite(dx + cameraFinite(dy * dy)) + dz));
+    angles->x = x2_xglAtan2(dy, zgs_console_sqrt(cameraFinite(dx + dz)));
+    angles->w = zgs_console_sqrt(cameraFinite(cameraFinite(dx + cameraFinite(dy * dy)) + dz));
 }
 
 #include "quadword.h"
@@ -1254,9 +1254,9 @@ float x2_cameraWaveStep(struct CameraWave *wave) {
     half = wave->period >> 1;
     doubled = wave->value + wave->value;
     if (wave->phase < half) {
-        result = (doubled * x2_I2F(wave->phase)) / x2_I2F(half) - wave->value;
+        result = zgs_console_div(doubled * x2_I2F(wave->phase), x2_I2F(half)) - wave->value;
     } else {
-        result = wave->value - (doubled * x2_I2F(wave->phase - half)) / x2_I2F(half);
+        result = wave->value - zgs_console_div(doubled * x2_I2F(wave->phase - half), x2_I2F(half));
     }
     return result;
 }

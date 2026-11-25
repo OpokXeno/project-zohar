@@ -99,7 +99,7 @@ void x2_sdvExecAmbient(void) {
         float half = 0.5f;
         float divisor = 20.0f;
 
-        parameter = (float)x2__sdvAmbFrame / divisor;
+        parameter = zgs_console_div((float)x2__sdvAmbFrame, divisor);
         /* The halves of the map colour and the ambient colour (x, y and z halved, w copied). */
         map_rgb.x = x2__sdvMapRgb[0] * half;
         map_rgb.y = x2__sdvMapRgb[1] * half;
@@ -806,7 +806,7 @@ float x2_sdvWrapAngle(float angle) {
 float x2_sdvNearestAngle(float angle, float current) {
     float wrappedCurrent = x2_sdvWrapAngle(current);
     float delta = x2_sdvWrapAngle(angle) - wrappedCurrent;
-    float degrees = __builtin_fabs(delta) * 57.29578f;
+    float degrees = ZGS_DOUBLE_TO_FLOAT(__builtin_fabs(delta) * 57.29578f);
 
     if (degrees == 0.0f) {
         return current;
@@ -951,7 +951,7 @@ int x2_sdvProgressPrm(int kind, SdvScheduleChannel *channel, int keySize, int fr
                             wave->remaining = shakeKey->cycles;
                             wave->value = amplitude;
                             if (shakeKey->cycles != 0) {
-                                wave->step = amplitude / (float)shakeKey->cycles;
+                                wave->step = zgs_console_div(amplitude, (float)shakeKey->cycles);
                             } else {
                                 wave->step = 0.0f;
                             }
@@ -1567,8 +1567,8 @@ void x2_sdvDrawSpecial(SdvSpecial *special) {
             sizeVector->vector.y = 0.0f;
             sizeVector->vector.z = 0.0f;
             sizeVector->vector.w = 1.0f;
-            scale.component[0] = key->width * 0.01;
-            scale.component[1] = key->height * 0.01;
+            scale.component[0] = ZGS_DOUBLE_TO_FLOAT(key->width * 0.01);
+            scale.component[1] = ZGS_DOUBLE_TO_FLOAT(key->height * 0.01);
             if (x2_sdvTransOffset(screen, offset, table->part, key->depth, sizeVector, argument, matrix) == 0) {
                 break;
             }
@@ -2314,7 +2314,7 @@ void x2_sdvSlerpVector(AlignedVector4 *out, AlignedVector4 *target, AlignedVecto
             return;
         }
     }
-    angle = acosf(cosine);
+    angle = zgs_console_acos(cosine);
     sine = x2_xglSin(angle);
     if (sine != 0.0f) {
         targetWeight = x2_xglSin(t * angle) / sine;
@@ -2442,7 +2442,7 @@ void x2_sdvExecAlter(SdvAlter *alter) {
         if (request->mode >= 3 && request->mode <= 7) {
             float progress = alter->progress;
 
-            alter->progress = progress + alter->request.length / (float)alter->request.maxSamples;
+            alter->progress = progress + zgs_console_div(alter->request.length, (float)alter->request.maxSamples);
             if (request->mode == 3) {
                 if (alter->wrapped == 0) {
                     alter->texturePhases[alter->index] = progress;
@@ -2608,13 +2608,13 @@ static int sdvAlterProject(Zr2dVertex *out, const SdvAlterVertex *vertex, const 
         point[lane] = point[lane] + vertex->xyz[2] * clip[2][lane];
         point[lane] = point[lane] + clip[3][lane];
     }
-    q = 1.0f / point[3];
+    q = zgs_console_div(1.0f, point[3]);
     divided[0] = point[0] * q;
     divided[1] = point[1] * q;
     divided[2] = point[2] * q;
     if (vertex->st[2] != 0.0f) {
-        s /= vertex->st[2];
-        t /= vertex->st[2];
+        s = zgs_console_div(s, vertex->st[2]);
+        t = zgs_console_div(t, vertex->st[2]);
     }
     x2_effect_vertex(out, divided, s * stScale[0], t * stScale[1], vertex->st[2] * q, x2_effect_rgba(vertex->rgba));
     w = fabsf(point[3]);
@@ -2834,7 +2834,7 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
      * the scroll of the logic frame before. */
     if (request->mode == SDV_ALTER_MODE_SCROLL) {
         const int shown = alter >= sdvAlterTable && alter < sdvAlterTable + 49;
-        const float scroll = alter->request.length / ((float)alter->request.maxSamples * 2.0f);
+        const float scroll = zgs_console_div(alter->request.length, (float)alter->request.maxSamples * 2.0f);
 
         if (x2_StepDrawTick || !shown) {
             if (shown) {
@@ -2859,9 +2859,9 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
     color.rgba[2] = alter->request.rgba[2];
     alpha = alter->request.rgba[3];
     if (count >= 2) {
-        progressStep = alpha / (float)(count - 1);
+        progressStep = zgs_console_div(alpha, (float)(count - 1));
         alphaStep = progressStep * 0.25f;
-        progressStep = alter->request.length / (float)alter->request.maxSamples;
+        progressStep = zgs_console_div(alter->request.length, (float)alter->request.maxSamples);
         progressStep *= 0.25f;
     }
     if (request->imageCount != 0) {
@@ -2965,7 +2965,7 @@ void x2_sdvDrawAlter(SdvAlter *alter) {
             progressStep = (alter->texturePhases[next] - progress) * 0.25f;
         }
         for (step = 0; step < SDV_ALTER_STEPS + 1; step++) {
-            color.rgba[3] = (unsigned int)alpha;
+            color.rgba[3] = (unsigned int)zgs_console_to_uint(alpha);
             if (line) {
                 vertex[0].quad = color.quad;
                 if (sdvAlterIsFlat(request)) {
@@ -3414,7 +3414,7 @@ static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsi
             continue;
         }
         for (corner = 0; corner < 4; corner++) {
-            float q = 1.0f / clip[sefParticleProgram.alternate ? corner : 0][3];
+            float q = zgs_console_div(1.0f, clip[sefParticleProgram.alternate ? corner : 0][3]);
             float divided[3];
             float s = unit[corner][0];
             float t = unit[corner][1];
@@ -3432,7 +3432,7 @@ static void sef_emit_particle_block(const SefUnpackBlock *block, int count, unsi
         }
         if (sefParticleProgram.alternate) {
             /* The second corner's texture position times its 1 / w, w 0. */
-            float q = 1.0f / clip[1][3];
+            float q = zgs_console_div(1.0f, clip[1][3]);
 
             secondTexture[0] = unit[1][0] * q;
             secondTexture[1] = unit[1][1] * q;
@@ -5748,7 +5748,7 @@ void x2_sefUpdateKinds17To19Particles(ResourceSlot *slot, int index) {
                 emitter->liveCount++;
                 if (index != 2) {
                     if (index == 1) {
-                        entry->drift.speed -= 0.00125;
+                        entry->drift.speed = ZGS_DOUBLE_TO_FLOAT(entry->drift.speed - 0.00125);
                         Vu0SefScaleVectorXYZNI(&move, &entry->drift.velocity, entry->drift.speed);
                         Vu0SefAddVectorXYZ(&entry->drift.position, &entry->drift.position, &move);
                         if (entry->drift.age <= 5.0f) {

@@ -184,7 +184,7 @@ static int _ReadHomingMain(RgReadText *pReader, RgHomingShotEssence *essence, ch
     if (strcmp(pszToken, x1_shotDbSpeedKeyword) == 0) {
         essence->speed = x1_RgReadTextGetFloat(pReader);
     } else if (strcmp(pszToken, x1_shotDbAimKeyword) == 0) {
-        essence->turnRate = XRG_PI / x1_RgReadTextGetFloat(pReader);
+        essence->turnRate = zgs_console_div(XRG_PI, x1_RgReadTextGetFloat(pReader));
     } else if (strcmp(pszToken, x1_shotDbAccuracyKeyword) == 0) {
         essence->cosThreshold = x1_RgReadTextGetFloat(pReader) * XRG_PI / 180.0f;
     } else if (strcmp(pszToken, x1_shotDbWaitKeyword) == 0) {

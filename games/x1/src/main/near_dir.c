@@ -140,7 +140,7 @@ void x1_SEQ_scale(Actor *x1_actor) {
         if (sequence->state.state_flags & SEQ_CHANNEL_SCALE_X) {
             x1_start[0] = scale->x;
             if (track->duration[0] > 0)
-                step[0] = (goal[0] - x1_start[0]) * (1.0f / track->duration[0]);
+                step[0] = (goal[0] - x1_start[0]) * zgs_console_div(1.0f, track->duration[0]);
             sequence->state.flags |= SEQ_CHANNEL_SCALE_X;
             sequence->frame_counter = 0;
         } else {
@@ -152,7 +152,7 @@ void x1_SEQ_scale(Actor *x1_actor) {
         if (sequence->state.state_flags & SEQ_CHANNEL_SCALE_Y) {
             x1_start[1] = scale->y;
             if (track->duration[1] > 0)
-                step[1] = (goal[1] - x1_start[1]) * (1.0f / track->duration[1]);
+                step[1] = (goal[1] - x1_start[1]) * zgs_console_div(1.0f, track->duration[1]);
             sequence->state.flags |= SEQ_CHANNEL_SCALE_Y;
             sequence->frame_counter = 0;
         } else {
@@ -164,7 +164,7 @@ void x1_SEQ_scale(Actor *x1_actor) {
         if (sequence->state.state_flags & SEQ_CHANNEL_SCALE_Z) {
             x1_start[2] = scale->z;
             if (track->duration[2] > 0)
-                step[2] = (goal[2] - x1_start[2]) * (1.0f / track->duration[2]);
+                step[2] = (goal[2] - x1_start[2]) * zgs_console_div(1.0f, track->duration[2]);
             sequence->state.flags |= SEQ_CHANNEL_SCALE_Z;
             sequence->frame_counter = 0;
         } else {
@@ -224,7 +224,7 @@ void x1_SEQ_rotate(Actor *x1_actor) {
             if (track->face_flags & ROTATION_FACE_X)
                 goal[1] = x1_xglAtan2(target->position.y - position->y, target->position.z - position->z);
             if (track->duration[0] > 0) {
-                float inverse = 1.0f / track->duration[0];
+                float inverse = zgs_console_div(1.0f, track->duration[0]);
 
                 step[0] = x1_nearDir(x1_start[0], goal[0]) * inverse;
             }
@@ -241,7 +241,7 @@ void x1_SEQ_rotate(Actor *x1_actor) {
             if (track->face_flags & ROTATION_FACE_Y)
                 goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.z - position->z);
             if (track->duration[1] > 0) {
-                float inverse = 1.0f / track->duration[1];
+                float inverse = zgs_console_div(1.0f, track->duration[1]);
 
                 step[1] = x1_nearDir(x1_start[1], goal[1]) * inverse;
             }
@@ -258,7 +258,7 @@ void x1_SEQ_rotate(Actor *x1_actor) {
             if (track->face_flags & ROTATION_FACE_Z)
                 goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.y - position->y);
             if (track->duration[2] > 0) {
-                float inverse = 1.0f / track->duration[2];
+                float inverse = zgs_console_div(1.0f, track->duration[2]);
 
                 step[2] = x1_nearDir(x1_start[2], goal[2]) * inverse;
             }
@@ -409,7 +409,7 @@ void x1_SEQ_moveChr(Actor *x1_actor) {
         x1_start->y = position->y;
         x1_start->z = position->z;
         if (track->frames > 0) {
-            float inverse = 1.0f / track->frames;
+            float inverse = zgs_console_div(1.0f, track->frames);
 
             velocity.x = (target->x - x1_start->x) * inverse;
             velocity.z = (target->z - x1_start->z) * inverse;
@@ -427,7 +427,7 @@ void x1_SEQ_moveChr(Actor *x1_actor) {
     delta.x = target->x - position->x;
     delta.z = target->z - position->z;
     delta.w = delta.x * delta.x + delta.z * delta.z;
-    delta.w = __builtin_sqrtf(delta.w);
+    delta.w = zgs_console_sqrt(delta.w);
     if (delta.w < __builtin_sqrtf((*step + 0.5f) * (*step + 0.5f))) {
         sequence->state.state_flags &= ~SEQ_CHANNEL_MOVE;
         if ((sequence->state.state_flags & ~SEQ_CHANNEL_MOTION) == 0)
@@ -520,7 +520,7 @@ void x1_SEQ_moveNPC_XZ(Actor *x1_actor) {
         x1_start->y = position->y;
         x1_start->z = position->z;
         if (track->frames > 0) {
-            float inverse = 1.0f / track->frames;
+            float inverse = zgs_console_div(1.0f, track->frames);
 
             velocity.x = (target->x - x1_start->x) * inverse;
             velocity.y = 0.0f;
@@ -548,7 +548,7 @@ void x1_SEQ_moveNPC_XZ(Actor *x1_actor) {
     delta.x = target->x - position->x;
     delta.z = target->z - position->z;
     delta.w = delta.x * delta.x + delta.z * delta.z;
-    delta.w = __builtin_sqrtf(delta.w);
+    delta.w = zgs_console_sqrt(delta.w);
     if (delta.w <= __builtin_sqrtf(*step * *step)) {
         sequence->state.state_flags &= ~SEQ_CHANNEL_MOVE;
         if ((sequence->state.state_flags & ~SEQ_CHANNEL_MOTION) == 0)
@@ -578,7 +578,7 @@ void x1_SEQ_moveXZ(Actor *x1_actor) {
         x1_start->y = position->y;
         x1_start->z = position->z;
         if (track->frames > 0) {
-            float inverse = 1.0f / track->frames;
+            float inverse = zgs_console_div(1.0f, track->frames);
 
             velocity.x = (target->x - x1_start->x) * inverse;
             velocity.y = 0.0f;
@@ -602,7 +602,7 @@ void x1_SEQ_moveXZ(Actor *x1_actor) {
     delta.x = target->x - position->x;
     delta.z = target->z - position->z;
     delta.w = delta.x * delta.x + delta.z * delta.z;
-    delta.w = __builtin_sqrtf(delta.w);
+    delta.w = zgs_console_sqrt(delta.w);
     if (delta.w <= __builtin_sqrtf(*step * *step)) {
         sequence->state.state_flags &= ~SEQ_CHANNEL_MOVE;
         if ((sequence->state.state_flags & ~SEQ_CHANNEL_MOTION) == 0)

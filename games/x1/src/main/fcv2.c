@@ -163,12 +163,12 @@ f32 x1_FCV_getValue(FCVCurve *curve, f32 frame) {
         f32 frame_offset = frame - previous_frame;
         f32 frame_span = next_frame - previous_frame;
 
-        return previous_value + value_difference * frame_offset / frame_span;
+        return previous_value + zgs_console_div(value_difference * frame_offset, frame_span);
     }
     case 0: return previous_value;
     case 2: {
         f32 frame_offset = frame - previous_frame;
-        f32 inverse_span = 1.0f / (next_frame - previous_frame);
+        f32 inverse_span = zgs_console_div(1.0f, next_frame - previous_frame);
         f32 offset_squared = frame_offset * frame_offset;
         f32 offset_cubed = offset_squared * frame_offset;
         f32 three_times_offset_squared = offset_squared * 3.0f;
@@ -352,11 +352,11 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame) {
     switch (previous_type) {
     case 0:
         return previous_value +
-               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
+               zgs_console_div((next_value - previous_value) * (frame - previous_frame), next_frame - previous_frame);
     case 1:
     case 2:
     case 4: {
-        f32 inverse_span = 1.0f / (next_frame - previous_frame);
+        f32 inverse_span = zgs_console_div(1.0f, next_frame - previous_frame);
         f32 frame_offset = frame - previous_frame;
         f32 offset_squared = frame_offset * frame_offset;
         f32 offset_cubed = offset_squared * frame_offset;
@@ -491,10 +491,10 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame) {
     switch (previous_type) {
     case 0:
         return previous_value +
-               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
+               zgs_console_div((next_value - previous_value) * (frame - previous_frame), next_frame - previous_frame);
     case 1:
     case 2: {
-        f32 inverse_span = 1.0f / (next_frame - previous_frame);
+        f32 inverse_span = zgs_console_div(1.0f, next_frame - previous_frame);
         f32 frame_offset = frame - previous_frame;
         f32 offset_squared = frame_offset * frame_offset;
         f32 offset_cubed = offset_squared * frame_offset;
@@ -655,11 +655,11 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
     case 3: return previous_value;
     case 0:
         return previous_value +
-               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
+               zgs_console_div((next_value - previous_value) * (frame - previous_frame), next_frame - previous_frame);
     case 1:
     case 2:
     case 4: {
-        f32 inverse_span = 1.0f / (next_frame - previous_frame);
+        f32 inverse_span = zgs_console_div(1.0f, next_frame - previous_frame);
         f32 frame_offset = frame - previous_frame;
         f32 offset_squared = frame_offset * frame_offset;
         f32 offset_cubed = offset_squared * frame_offset;
@@ -790,10 +790,10 @@ static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame) {
     case 3: return previous_value;
     case 0:
         return previous_value +
-               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
+               zgs_console_div((next_value - previous_value) * (frame - previous_frame), next_frame - previous_frame);
     case 1:
     case 2: {
-        f32 inverse_span = 1.0f / (next_frame - previous_frame);
+        f32 inverse_span = zgs_console_div(1.0f, next_frame - previous_frame);
         f32 frame_offset = frame - previous_frame;
         f32 offset_squared = frame_offset * frame_offset;
         f32 offset_cubed = offset_squared * frame_offset;

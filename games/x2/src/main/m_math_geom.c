@@ -52,7 +52,7 @@ void x2_MMathEvalHermiteKeys(Vector4 *result, MMathHermiteKey *keys, float time)
     next = first + 1;
     previous = first - (first != 0);
     after = first < count - 2 ? first + 2 : next;
-    parameter = (time - keys[first].key.time) / (float)(keys[next].key.time - keys[first].key.time);
+    parameter = zgs_console_div(time - keys[first].key.time, (float)(keys[next].key.time - keys[first].key.time));
     x2_MMathCalcHermitePrm(&tangent[0], &tangent[1], &keys[previous].point, &keys[first].point, &keys[next].point,
                         &keys[after].point);
     x2_MMathCalcHermite(&result->x, &tangent[0], &tangent[1], &keys[first].point, &keys[next].point, parameter);

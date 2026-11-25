@@ -344,7 +344,7 @@ static void _JobEnemy(RgRobotControl *control) {
     direction[1] = 0.0f;
     direction[3] = 0.0f;
     rotate = x1_RgGeomRobotGetRotate(&pGeom->geom);
-    enemyAngle = atan2(direction[0], direction[2]);
+    enemyAngle = ZGS_DOUBLE_TO_FLOAT(atan2(direction[0], direction[2]));
     distance = x1_XrgNormalizeVector(direction, direction);
     relAngle = _RoundAngle(enemyAngle - rotate);
     absAngle = _Abs(relAngle);
@@ -519,7 +519,7 @@ static void _JobEnemy(RgRobotControl *control) {
             } else {
                 pJob->param = 0;
             }
-            pJob->angle = atan2(pCtrl->lastVelocity[0], pCtrl->lastVelocity[2]);
+            pJob->angle = ZGS_DOUBLE_TO_FLOAT(atan2(pCtrl->lastVelocity[0], pCtrl->lastVelocity[2]));
             if (cosine < 0.0f) {
                 pJob->angle += RG_PI * 3 / 8;
             } else {
@@ -911,7 +911,7 @@ static void _JobEnemy(RgRobotControl *control) {
                         if (!(lastBusyTime + lastBusyTime < shotEssence->busyTime) &&
                             !(shotEssence->busyTime + shotEssence->busyTime < lastBusyTime)) {
                             /* From the frame time to the busy time in frames. */
-                            time = shotEssence->busyTime / (time + time);
+                            time = zgs_console_div(shotEssence->busyTime, time + time);
                             if (wait < time) {
                                 wait = time;
                             }
@@ -967,7 +967,7 @@ static void _JobEnemy(RgRobotControl *control) {
                         chance = _Abs(_GetCosine(direction, enemyVelocity));
 
                         if (essence != 0 && essence->capacity > 0.0f) {
-                            chance += x1_RgWeaponGetShotNum(weapons[pJob->flags]) / essence->capacity;
+                            chance += zgs_console_div(x1_RgWeaponGetShotNum(weapons[pJob->flags]), essence->capacity);
                         } else {
                             chance += 1.0f;
                         }

@@ -2266,11 +2266,11 @@ int x2_EdgeTestOrientationSign(PointXZ *origin, PointXZ *point1, PointXZ *point2
     length1Squared = d1x * d1x + d1z * d1z;
     length2Squared = d2x * d2x + d2z * d2z;
     length3Squared = d3x * d3x + d3z * d3z;
-    inverseLength1 = 1.0f / sqrtf(length1Squared);
+    inverseLength1 = zgs_console_div(1.0f, zgs_console_library_sqrt(length1Squared));
     cross12 = d1x * d2z - d2x * d1z;
     cross13 = d1x * d3z - d3x * d1z;
-    side2 = inverseLength1 * (cross12 / sqrtf(length2Squared));
-    side3 = inverseLength1 * (cross13 / sqrtf(length3Squared));
+    side2 = inverseLength1 * zgs_console_div(cross12, zgs_console_library_sqrt(length2Squared));
+    side3 = inverseLength1 * zgs_console_div(cross13, zgs_console_library_sqrt(length3Squared));
     orientation = side2 * side3;
     if (orientation >= 0.0f) {
         return 1;
@@ -2331,7 +2331,7 @@ void x2_EdgeTest(int selection) {
             to.z = end1.z - start1.z;
             from.x = start2.x - start1.x;
             from.z = start2.z - start1.z;
-            t = x2_I2F(from.x * to.x + from.z * to.z) / x2_I2F(to.x * to.x + to.z * to.z);
+            t = zgs_console_div(x2_I2F(from.x * to.x + from.z * to.z), x2_I2F(to.x * to.x + to.z * to.z));
             from.x = (float)to.x * t - (float)from.x;
             from.z = (float)to.z * t - (float)from.z;
             if (t < 0.0f || t > 1.0f) {
@@ -2339,7 +2339,7 @@ void x2_EdgeTest(int selection) {
             }
             to.x = end2.x - start2.x;
             to.z = end2.z - start2.z;
-            t = x2_I2F(from.x * from.x + from.z * from.z) / x2_I2F(to.x * from.x + to.z * from.z);
+            t = zgs_console_div(x2_I2F(from.x * from.x + from.z * from.z), x2_I2F(to.x * from.x + to.z * from.z));
             x2_xglFontDebugPrintf(0, 0x20, "%f", t);
             crossing.x = (float)start2.x + (float)to.x * t;
             crossing.z = (float)start2.z + (float)to.z * t;

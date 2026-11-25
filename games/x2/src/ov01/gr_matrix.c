@@ -56,7 +56,7 @@ float x2_grRotTransPers(GrScreenVertex *out, Matrix4 matrix, const Vector4 *poin
     int outside;
 
     x2_xglVectorMulMat(&clip, matrix, point);
-    invW = 1.0f / clip.w;
+    invW = zgs_console_div(1.0f, clip.w);
     clip.w = 1.0f;
     clip.x = clip.x * invW;
     clip.y = clip.y * invW;

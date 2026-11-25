@@ -50,7 +50,7 @@ void x2_timecodeSplit(MsgSlot *slot, int *hours, int *minutes, int *seconds, int
         remaining -= (long long)mm * FRAMES_PER_MINUTE;
         ss = remaining / FRAMES_PER_SECOND;
         remaining -= (long long)ss * FRAMES_PER_SECOND;
-        ff = (long long)((float)remaining * HUNDREDTHS_PER_FRAME);
+        ff = (long long)(ZGS_DOUBLE((float)remaining * HUNDREDTHS_PER_FRAME));
         *hours = hh;
         *minutes = mm;
         *seconds = ss;

@@ -379,7 +379,8 @@ static void GameBgDrawType2Pass(void) {
                 half_turn = 3.1415927f;
                 negative_full_turn = -6.2831855f;
                 do {
-                    angle = band_angle + (x1_I2F(animation_point_index) * 2.0f * half_turn) / x1_I2F(param->point_count);
+                    angle = band_angle + zgs_console_div(x1_I2F(animation_point_index) * 2.0f * half_turn,
+                                                         x1_I2F(param->point_count));
                     while (angle <= negative_full_turn) {
                         angle += full_turn;
                     }
@@ -447,8 +448,8 @@ static void GameBgDrawType2Pass(void) {
                     t_back += row_shift;
                 }
                 for (point_index = 0; point_index < param->point_count; point_index++) {
-                    s_start = x1_I2F(point_index) * 7.0f / x1_I2F(param->point_count);
-                    s_end = x1_I2F(point_index + 1) * 7.0f / x1_I2F(param->point_count);
+                    s_start = zgs_console_div(x1_I2F(point_index) * 7.0f, x1_I2F(param->point_count));
+                    s_end = zgs_console_div(x1_I2F(point_index + 1) * 7.0f, x1_I2F(param->point_count));
                     if (point_index == 0) {
                         point_x = param->bands[draw_band_index].coordinates[(param->point_count - 1) * 2];
                         points[1].x = point_x;

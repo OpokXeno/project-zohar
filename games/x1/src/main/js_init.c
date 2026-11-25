@@ -295,7 +295,7 @@ int x1_JS_checkArgs(JSCallArguments *call_arguments, int argument_count, char **
                     break;
                 case JS_ENTRY_FLOAT:
                     argument_types[index] = JS_ARGUMENT_FLOAT;
-                    argument_values[index].floating = (float)atof(argument);
+                    argument_values[index].floating = ZGS_DOUBLE_TO_FLOAT(atof(argument));
                     break;
                 case JS_ENTRY_STRING:
                     argument_types[index] = JS_ARGUMENT_STRING;

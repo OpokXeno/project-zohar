@@ -6,6 +6,7 @@
 #include "disc_packs.h"
 #include "detector_wiring.h"
 #include "display.h"
+#include "float_trap.h"
 #include "input_options.h"
 #include "overrides.h"
 #include "perf_stats.h"
@@ -1197,6 +1198,8 @@ int app_run_session(const AppArgs &args) {
      * the renderer finishes, so that its draw counters are those of the last executed frame. */
     if (run.report_path)
         zreport_start(run.report_path, s.render);
+    if (args.float_trap && float_trap_start())
+        float_trap_report();
     int reason = game->run(&run);
     detectors_end();
     if (run.report_path)

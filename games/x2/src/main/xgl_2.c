@@ -67,7 +67,7 @@ void x2_xglEulerFromRotation(Vector4 *euler, Vector4 *rotation) {
     if (matrix[2][0] < 0.0001f && -0.0001f < matrix[2][0] && matrix[2][2] < 0.0001f && -0.0001f < matrix[2][2]) {
         *euler = *rotation;
     } else {
-        euler->x = -asinf(matrix[2][1]);
+        euler->x = -zgs_console_asin(matrix[2][1]);
         euler->y = atan2f(matrix[2][0], matrix[2][2]);
         euler->z = atan2f(matrix[0][1], matrix[1][1]);
     }
@@ -111,10 +111,10 @@ float x2_xglAtan2(float y, float x) {
     y = __builtin_fabsf(y);
     x = __builtin_fabsf(x);
     if (y > x) {
-        y = x / y;
+        y = zgs_console_div(x, y);
         swap = 1;
     } else {
-        y = y / x;
+        y = zgs_console_div(y, x);
     }
 
     s = y * y;
@@ -246,16 +246,16 @@ float x2_xglCos(register float angle) {
 }
 
 void x2_xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
-    destination->x = numerator->x / divisor->x;
-    destination->y = numerator->y / divisor->y;
-    destination->z = numerator->z / divisor->z;
-    destination->w = numerator->w / divisor->w;
+    destination->x = zgs_console_div(numerator->x, divisor->x);
+    destination->y = zgs_console_div(numerator->y, divisor->y);
+    destination->z = zgs_console_div(numerator->z, divisor->z);
+    destination->w = zgs_console_div(numerator->w, divisor->w);
 }
 
 void x2_xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
-    destination->x = numerator->x / divisor->x;
-    destination->y = numerator->y / divisor->y;
-    destination->z = numerator->z / divisor->z;
+    destination->x = zgs_console_div(numerator->x, divisor->x);
+    destination->y = zgs_console_div(numerator->y, divisor->y);
+    destination->z = zgs_console_div(numerator->z, divisor->z);
     destination->w = numerator->w;
 }
 
@@ -288,32 +288,32 @@ void x2_xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left, const Vect
 }
 
 void x2_xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
-    destination->x = numerator->x / divisor->x + addend->x;
-    destination->y = numerator->y / divisor->y + addend->y;
-    destination->z = numerator->z / divisor->z + addend->z;
-    destination->w = numerator->w / divisor->w + addend->w;
+    destination->x = zgs_console_div(numerator->x, divisor->x) + addend->x;
+    destination->y = zgs_console_div(numerator->y, divisor->y) + addend->y;
+    destination->z = zgs_console_div(numerator->z, divisor->z) + addend->z;
+    destination->w = zgs_console_div(numerator->w, divisor->w) + addend->w;
 }
 
 void x2_xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
-    destination->x = numerator->x / divisor->x + addend->x;
-    destination->y = numerator->y / divisor->y + addend->y;
-    destination->z = numerator->z / divisor->z + addend->z;
+    destination->x = zgs_console_div(numerator->x, divisor->x) + addend->x;
+    destination->y = zgs_console_div(numerator->y, divisor->y) + addend->y;
+    destination->z = zgs_console_div(numerator->z, divisor->z) + addend->z;
     destination->w = numerator->w;
 }
 
 void x2_xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
                      const Vector4 *subtrahend) {
-    destination->x = numerator->x / divisor->x - subtrahend->x;
-    destination->y = numerator->y / divisor->y - subtrahend->y;
-    destination->z = numerator->z / divisor->z - subtrahend->z;
-    destination->w = numerator->w / divisor->w - subtrahend->w;
+    destination->x = zgs_console_div(numerator->x, divisor->x) - subtrahend->x;
+    destination->y = zgs_console_div(numerator->y, divisor->y) - subtrahend->y;
+    destination->z = zgs_console_div(numerator->z, divisor->z) - subtrahend->z;
+    destination->w = zgs_console_div(numerator->w, divisor->w) - subtrahend->w;
 }
 
 void x2_xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
                         const Vector4 *subtrahend) {
-    destination->x = numerator->x / divisor->x - subtrahend->x;
-    destination->y = numerator->y / divisor->y - subtrahend->y;
-    destination->z = numerator->z / divisor->z - subtrahend->z;
+    destination->x = zgs_console_div(numerator->x, divisor->x) - subtrahend->x;
+    destination->y = zgs_console_div(numerator->y, divisor->y) - subtrahend->y;
+    destination->z = zgs_console_div(numerator->z, divisor->z) - subtrahend->z;
     destination->w = numerator->w;
 }
 
@@ -563,7 +563,7 @@ void x2_xglMatrixInverse(Matrix *destination, Matrix *source) {
     inverseDeterminant = source->elements[0] * cofactor[0];
     inverseDeterminant += source->elements[1] * cofactor[4];
     inverseDeterminant += source->elements[2] * cofactor[8];
-    inverseDeterminant = 1.0f / inverseDeterminant;
+    inverseDeterminant = zgs_console_div(1.0f, inverseDeterminant);
 
     destination->elements[0] = cofactor[0] * inverseDeterminant;
     destination->elements[1] = cofactor[1] * inverseDeterminant;
@@ -678,21 +678,21 @@ void x2_xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float 
                       float nearPlane, float farPlane) {
     Matrix projection;
 
-    projection.elements[0] = (2.0f * nearPlane) / (right - left);
+    projection.elements[0] = zgs_console_div(2.0f * nearPlane, right - left);
     projection.elements[1] = 0.0f;
     projection.elements[2] = 0.0f;
     projection.elements[3] = 0.0f;
     projection.elements[4] = 0.0f;
-    projection.elements[5] = (2.0f * nearPlane) / (top - bottom);
+    projection.elements[5] = zgs_console_div(2.0f * nearPlane, top - bottom);
     projection.elements[6] = 0.0f;
     projection.elements[7] = 0.0f;
-    projection.elements[8] = (right + left) / (right - left);
-    projection.elements[9] = (top + bottom) / (top - bottom);
-    projection.elements[10] = -(farPlane + nearPlane) / (farPlane - nearPlane);
+    projection.elements[8] = zgs_console_div(right + left, right - left);
+    projection.elements[9] = zgs_console_div(top + bottom, top - bottom);
+    projection.elements[10] = zgs_console_div(-(farPlane + nearPlane), farPlane - nearPlane);
     projection.elements[11] = -1.0f;
     projection.elements[12] = 0.0f;
     projection.elements[13] = 0.0f;
-    projection.elements[14] = -(2.0f * farPlane * nearPlane) / (farPlane - nearPlane);
+    projection.elements[14] = zgs_console_div(-(2.0f * farPlane * nearPlane), farPlane - nearPlane);
     projection.elements[15] = 0.0f;
     x2_xglMatrixMul(destination->rows, source->rows, projection.rows);
 }
@@ -802,9 +802,9 @@ void x2_xglMatrix2Quaternion(Matrix *quaternion, Matrix *source) {
         register Matrix *alias = quaternion;
         register float w;
 
-        alias->elements[3] = sqrtf(trace + 1.0f) * 0.5f;
+        alias->elements[3] = zgs_console_library_sqrt(trace + 1.0f) * 0.5f;
         w = quaternion->elements[3];
-        trace = 0.5f / (w + w);
+        trace = zgs_console_div(0.5f, w + w);
         quaternion->elements[0] = (source->elements[6] - source->elements[9]) * trace;
         quaternion->elements[1] = (source->elements[8] - source->elements[2]) * trace;
         quaternion->elements[2] = (source->elements[1] - source->elements[4]) * trace;
@@ -827,11 +827,12 @@ void x2_xglMatrix2Quaternion(Matrix *quaternion, Matrix *source) {
         lastAxis = nextAxisTable[nextAxis];
         base = quaternion->elements;
         largestComponent = base + largestAxis;
-        *largestComponent = sqrtf(source->elements[largestAxis * 5] -
-                                  (source->elements[nextAxis * 5] + source->elements[lastAxis * 5]) + 1.0f) *
-                            0.5f;
+        *largestComponent =
+            zgs_console_library_sqrt(source->elements[largestAxis * 5] -
+                                     (source->elements[nextAxis * 5] + source->elements[lastAxis * 5]) + 1.0f) *
+            0.5f;
         w = quaternion->elements[largestAxis];
-        trace = 0.5f / (w + w);
+        trace = zgs_console_div(0.5f, w + w);
         quaternion->elements[3] =
             (source->elements[nextAxis * 4 + lastAxis] - source->elements[lastAxis * 4 + nextAxis]) * trace;
         quaternion->elements[nextAxis] =

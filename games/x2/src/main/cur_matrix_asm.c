@@ -74,7 +74,7 @@ int x2__CurBoxVisible(Vector4 *boxMin, Vector4 *boxMax) {
 
         x2_xglCurTransform(v, (corner & 1) ? boxMax->x : boxMin->x, (corner & 2) ? boxMax->y : boxMin->y,
                            (corner & 4) ? boxMax->z : boxMin->z, 1.0f);
-        q = 1.0f / v[3];
+        q = zgs_console_div(1.0f, v[3]);
         for (axis = 0; axis < 3; axis++) {
             float value = v[axis] * q;
 

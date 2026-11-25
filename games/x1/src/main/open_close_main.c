@@ -344,9 +344,10 @@ static void OpenSubType01(OpenCloseController *controller) {
         half_height = (short)controller->height / 2;
         final_duration = total_frames;
         center_y = controller->y + half_height;
-        displacement = half_height * ((double)openCloseShownFrame(controller) / final_duration);
-        top = (int)(center_y - displacement);
-        bottom = (int)(center_y + displacement);
+        displacement = openCloseShownFrame(controller);
+        displacement = ZGS_DOUBLE(half_height * (displacement / final_duration));
+        top = (int)ZGS_DOUBLE(center_y - displacement);
+        bottom = (int)ZGS_DOUBLE(center_y + displacement);
         draw_height = bottom - top;
         x1_primitive->y = top;
         x1_primitive->work = controller->work;

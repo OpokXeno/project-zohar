@@ -137,7 +137,7 @@ float x1_XrgLengthVector(RgVector source) {
     float y_squared = source[1] * source[1];
     float x_squared = source[0] * source[0];
 
-    return __builtin_sqrtf(x_squared + y_squared + z_squared);
+    return zgs_console_sqrt(x_squared + y_squared + z_squared);
 }
 
 /* Normalizes source into destination and returns its length; a zero-length source gives a zero destination. */
@@ -149,9 +149,9 @@ float x1_XrgNormalizeVector(RgVector destination, RgVector source) {
         destination[1] = 0.0f;
         destination[2] = 0.0f;
     } else {
-        destination[0] = source[0] / length;
-        destination[1] = source[1] / length;
-        destination[2] = source[2] / length;
+        destination[0] = zgs_console_div(source[0], length);
+        destination[1] = zgs_console_div(source[1], length);
+        destination[2] = zgs_console_div(source[2], length);
     }
     return length;
 }
@@ -427,7 +427,7 @@ void x1_XrgInvMatrix(RgMatrix destination, const RgMatrix source) {
 
 /* Returns the angle of the vector's xz direction from +Z, as atan2(x, z). */
 float x1_XrgCalcRotY(RgVector vector) {
-    return (float)atan2((double)vector[0], (double)vector[2]);
+    return ZGS_DOUBLE_TO_FLOAT(atan2((double)vector[0], (double)vector[2]));
 }
 
 #define XRG_MAT_STACK_DEPTH 16
@@ -545,7 +545,7 @@ int x1_XrgIsTriIntersectedByRay(RgVector origin, RgVector direction, RgVector tr
     if (facing >= -0.0001f) {
         return 0;
     }
-    t = -(x1_XrgInnerVector(normal, origin) + normal[3]) / facing;
+    t = zgs_console_div(-(x1_XrgInnerVector(normal, origin) + normal[3]), facing);
     *distance = t;
     if (0.0f <= t && t < 1.0f) {
         return 1;

@@ -97,7 +97,7 @@ void x2_xglVectorNormal_00292E90(Vector4 *destination, const Vector4 *source) {
 
     square = square + source->y * source->y;
     square = square + source->z * source->z;
-    scale = 1.0f / sqrtf(square);
+    scale = zgs_console_div(1.0f, zgs_console_library_sqrt(square));
     result.x = result.x * scale;
     result.y = result.y * scale;
     result.z = result.z * scale;

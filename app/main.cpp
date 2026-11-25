@@ -186,6 +186,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         assertion reports, problems, stand-ins and missing parts that\n"
                      "                         were reached, warnings of the log, debug actions that ran, what\n"
                      "                         the last frame drew, and the game's own section\n"
+                     "  --float-trap           report every float operation of the game that divides by zero or\n"
+                     "                         makes a not-a-number, with its place (the report's float_trap;\n"
+                     "                         Linux on x86-64, in a build with ZOHAR_FLOAT_TRAP)\n"
                      "  --no-input             the game sees the pads at rest for the whole run\n"
                      "  --stats-every SECONDS  write a statistics line to the log every SECONDS of wall time:\n"
                      "                         the time between frames, the work time of the frames (average,\n"
@@ -308,6 +311,8 @@ int main(int argc, char **argv) {
             args.game_args.push_back(value());
         else if (!std::strcmp(argv[i], "--report"))
             args.report = value();
+        else if (!std::strcmp(argv[i], "--float-trap"))
+            args.float_trap = true;
         else if (!std::strcmp(argv[i], "--no-input"))
             args.no_input = true;
         else if (!std::strcmp(argv[i], "--stats-every"))

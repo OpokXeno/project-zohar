@@ -2511,7 +2511,7 @@ s32 x1_CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage) {
                 ownTotal += x1_GetPrice(&ownSide->disposal[slotIndex].battle);
             } else {
                 s32 price = x1_GetPrice(&ownSide->disposal[slotIndex].battle);
-                ownTotal = ownTotal + price / 10.0 * damage;
+                ownTotal = ZGS_DOUBLE(ownTotal + price / 10.0 * damage);
             }
         }
         if (otherSide->disposal[slotIndex].battle.layers[0].cardId >= 0) {
@@ -2519,7 +2519,7 @@ s32 x1_CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage) {
                 otherTotal += x1_GetPrice(&otherSide->disposal[slotIndex].battle);
             } else {
                 s32 price = x1_GetPrice(&otherSide->disposal[slotIndex].battle);
-                otherTotal = otherTotal + price / 10.0 * damage;
+                otherTotal = ZGS_DOUBLE(otherTotal + price / 10.0 * damage);
             }
         }
         if (ownSide->battle[slotIndex].battle.layers[0].cardId >= 0) {
@@ -2527,7 +2527,7 @@ s32 x1_CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage) {
                 ownTotal += x1_GetShoukin(&ownSide->battle[slotIndex].battle);
             } else {
                 s32 reward = x1_GetShoukin(&ownSide->battle[slotIndex].battle);
-                ownTotal = ownTotal + reward / 10.0 * damage;
+                ownTotal = ZGS_DOUBLE(ownTotal + reward / 10.0 * damage);
             }
         }
         if (otherSide->battle[slotIndex].battle.layers[0].cardId >= 0) {
@@ -2535,7 +2535,7 @@ s32 x1_CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage) {
                 otherTotal += x1_GetShoukin(&otherSide->battle[slotIndex].battle);
             } else {
                 s32 reward = x1_GetShoukin(&otherSide->battle[slotIndex].battle);
-                otherTotal = otherTotal + reward / 10.0 * damage;
+                otherTotal = ZGS_DOUBLE(otherTotal + reward / 10.0 * damage);
             }
         }
     }

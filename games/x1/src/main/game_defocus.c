@@ -129,7 +129,7 @@ static u32 defocus_feedback_alpha(u32 alpha, u32 passes) {
     kept = 1.0f - powf(1.0f - pass, (float)passes);
     kept = zstep_decay(kept, dt);
     pass = 1.0f - powf(1.0f - kept, 1.0f / (float)passes);
-    return (u32)(pass * 128.0f + 0.5f);
+    return (u32)zgs_console_to_uint(pass * 128.0f + 0.5f);
 }
 
 /* A colour whose alpha byte is converted by defocus_feedback_alpha. */

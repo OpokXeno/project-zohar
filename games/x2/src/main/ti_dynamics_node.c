@@ -21,7 +21,7 @@ static void tiDynamicsNodeIntegratePart(TiHrcDynamics *node, TiSolverState *stat
     memcpy(state->previous_position, &state->position.vector, 12);
     length = state->velocity.vector.x * state->velocity.vector.x + state->velocity.vector.y * state->velocity.vector.y +
              state->velocity.vector.z * state->velocity.vector.z;
-    length = __builtin_sqrtf(length);
+    length = zgs_console_sqrt(length);
     if (length >= 0.2f) {
         inv = 1.0f / length;
         state->velocity.vector.x = state->velocity.vector.x * inv * 0.2f;
@@ -91,12 +91,12 @@ void x2_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix) {
 
     trace = matrix[0][0] + matrix[1][1] + matrix[2][2] + matrix[3][3];
     if (trace >= 1.0f) {
-        s = __builtin_sqrtf(trace);
+        s = zgs_console_sqrt(trace);
         two_s = s + s;
         quat[3] = two_s * 0.25f;
-        quat[0] = (matrix[1][2] - matrix[2][1]) / two_s;
-        quat[1] = (matrix[2][0] - matrix[0][2]) / two_s;
-        quat[2] = (matrix[0][1] - matrix[1][0]) / two_s;
+        quat[0] = zgs_console_div(matrix[1][2] - matrix[2][1], two_s);
+        quat[1] = zgs_console_div(matrix[2][0] - matrix[0][2], two_s);
+        quat[2] = zgs_console_div(matrix[0][1] - matrix[1][0], two_s);
     } else {
         if (matrix[1][1] < matrix[0][0]) {
             i = 0;
@@ -112,8 +112,8 @@ void x2_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix) {
         off_i = 20 * i;
         off_j = 20 * j;
         off_k = 20 * k;
-        s = __builtin_sqrtf(*(float *)((char *)matrix + off_i) - *(float *)((char *)matrix + off_j) -
-                            *(float *)((char *)matrix + off_k) + 1.0f);
+        s = zgs_console_sqrt(*(float *)((char *)matrix + off_i) - *(float *)((char *)matrix + off_j) -
+                             *(float *)((char *)matrix + off_k) + 1.0f);
         two_s = s + s;
         slot = &quat[i];
         *slot = two_s * 0.25f;
@@ -121,15 +121,15 @@ void x2_XrgMatrixToQuaternion(float quat[4], Matrix4 matrix) {
         off_ij = 16 * i + 4 * j;
         quat_off_j = 4 * j;
         *(float *)((char *)quat + quat_off_j) =
-            (*(float *)((char *)matrix + off_ji) + *(float *)((char *)matrix + off_ij)) / two_s;
+            zgs_console_div(*(float *)((char *)matrix + off_ji) + *(float *)((char *)matrix + off_ij), two_s);
         off_ki = 16 * k + 4 * i;
         off_ik = 16 * i + 4 * k;
         quat_off_k = 4 * k;
         *(float *)((char *)quat + quat_off_k) =
-            (*(float *)((char *)matrix + off_ki) + *(float *)((char *)matrix + off_ik)) / two_s;
+            zgs_console_div(*(float *)((char *)matrix + off_ki) + *(float *)((char *)matrix + off_ik), two_s);
         off_jk = 16 * j + 4 * k;
         off_kj = 16 * k + 4 * j;
-        quat[3] = (*(float *)((char *)matrix + off_jk) - *(float *)((char *)matrix + off_kj)) / two_s;
+        quat[3] = zgs_console_div(*(float *)((char *)matrix + off_jk) - *(float *)((char *)matrix + off_kj), two_s);
     }
 }
 
@@ -142,12 +142,12 @@ int x2_XrgQuaternionFromVectors(Vector4 *destination, const Vector4 *left, const
 
     x2_xglVectorOuter(&cross, left, right);
     x2_xglVectorInner(&dot, left, right);
-    length = __builtin_sqrtf((dot + 1.0f) * 2.0f);
+    length = zgs_console_sqrt((dot + 1.0f) * 2.0f);
     zero = 0.0;
     abs_length = length;
     if (abs_length >= zero) {
     } else {
-        abs_length = zero - abs_length;
+        abs_length = ZGS_DOUBLE(zero - abs_length);
     }
     if (abs_length < 0.01f) {
         cross.y = 1.0f;
@@ -160,7 +160,7 @@ int x2_XrgQuaternionFromVectors(Vector4 *destination, const Vector4 *left, const
         return 0;
     }
     {
-        float inverse = 1.0f / length;
+        float inverse = zgs_console_div(1.0f, length);
 
         destination->w = 0.5f * length;
         destination->x = cross.x * inverse;
@@ -195,7 +195,7 @@ void x2_tiDynamicsNodeIntegrate(TiHrcDynamics *node, TiSolverState *state) {
     length = state->velocity.vector.x * state->velocity.vector.x;
     length = length + delta * delta;
     length = length + state->velocity.vector.z * state->velocity.vector.z;
-    root = __builtin_sqrtf(length);
+    root = zgs_console_sqrt(length);
     if (root >= 0.2f) {
         float inv = 1.0f / root;
 

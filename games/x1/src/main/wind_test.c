@@ -227,12 +227,12 @@ static void MoveCamera(void) {
     moveZ = (float)x1_PadData[0].axis[3] * 0.0001f;
     position = fptodp(cpos.particle.position.x);
     horizontalMove = moveX;
-    rotatedMove = horizontalMove * cos(-cry);
+    rotatedMove = ZGS_DOUBLE(horizontalMove * cos(-cry));
     verticalMove = moveZ;
-    cpos.particle.position.x = position + (rotatedMove - verticalMove * sin(-cry));
+    cpos.particle.position.x = ZGS_DOUBLE_TO_FLOAT(position + (rotatedMove - verticalMove * sin(-cry)));
     position = cpos.particle.position.z;
-    rotatedMove = verticalMove * cos(-cry);
-    cpos.particle.position.z = position + (rotatedMove + horizontalMove * sin(-cry));
+    rotatedMove = ZGS_DOUBLE(verticalMove * cos(-cry));
+    cpos.particle.position.z = ZGS_DOUBLE_TO_FLOAT(position + (rotatedMove + horizontalMove * sin(-cry)));
     x1_ppNextEnd(&cpos.particle);
     pCamera->position.vector = cpos.particle.position;
     pCamera->rotation.vector.x = crx;
@@ -266,13 +266,13 @@ static void MoveWind(void) {
     movementZ = (float)x1_PadData[0].axis[3] * movementScale;
     positionX = fptodp(wpos.particle.position.x);
     forward = fptodp(movementX);
-    forwardOffset = dpmul(forward, cos(fptodp(-cry)));
+    forwardOffset = dpmul(forward, ZGS_DOUBLE(cos(fptodp(-cry))));
     side = fptodp(movementZ);
-    sideOffset = dpmul(side, sin(fptodp(-cry)));
+    sideOffset = dpmul(side, ZGS_DOUBLE(sin(fptodp(-cry))));
     wpos.particle.position.x = dptofp(dpadd(positionX, dpsub(forwardOffset, sideOffset)));
     positionZ = fptodp(wpos.particle.position.z);
-    sideOffset = dpmul(side, cos(fptodp(-cry)));
-    forwardOffset = dpmul(forward, sin(fptodp(-cry)));
+    sideOffset = dpmul(side, ZGS_DOUBLE(cos(fptodp(-cry))));
+    forwardOffset = dpmul(forward, ZGS_DOUBLE(sin(fptodp(-cry))));
     wpos.particle.position.z = dptofp(dpadd(positionZ, dpadd(sideOffset, forwardOffset)));
     x1_ppNextEnd(&wpos.particle);
 }
@@ -303,13 +303,13 @@ static void MoveWind2(void) {
     movementZ = (float)x1_PadData[0].axis[3] * movementScale;
     positionX = fptodp(wvec.particle.position.x);
     forward = fptodp(movementX);
-    forwardOffset = dpmul(forward, cos(fptodp(-cry)));
+    forwardOffset = dpmul(forward, ZGS_DOUBLE(cos(fptodp(-cry))));
     side = fptodp(movementZ);
-    sideOffset = dpmul(side, sin(fptodp(-cry)));
+    sideOffset = dpmul(side, ZGS_DOUBLE(sin(fptodp(-cry))));
     wvec.particle.position.x = dptofp(dpadd(positionX, dpsub(forwardOffset, sideOffset)));
     positionZ = fptodp(wvec.particle.position.z);
-    sideOffset = dpmul(side, cos(fptodp(-cry)));
-    forwardOffset = dpmul(forward, sin(fptodp(-cry)));
+    sideOffset = dpmul(side, ZGS_DOUBLE(cos(fptodp(-cry))));
+    forwardOffset = dpmul(forward, ZGS_DOUBLE(sin(fptodp(-cry))));
     wvec.particle.position.z = dptofp(dpadd(positionZ, dpadd(sideOffset, forwardOffset)));
     x1_ppNextEnd(&wvec.particle);
 }

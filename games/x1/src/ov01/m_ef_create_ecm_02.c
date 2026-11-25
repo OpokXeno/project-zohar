@@ -169,10 +169,10 @@ static void fnECM02_DP000(void *self, void *workArea) {
                                                                       : state->color[3];
                     unsigned int before1 = segment > ECM02_FADE_START ? 32 * (21 - segment) / 10 : 32;
 
-                    colour[0][3] = (unsigned int)x1_MEfShownBlend((float)before0,
-                                                                  (float)(colour[0][3] * (20 - segment) / 10), reached);
-                    colour[1][3] = (unsigned int)x1_MEfShownBlend((float)before1,
-                                                                  (float)(colour[1][3] * (20 - segment) / 10), reached);
+                    colour[0][3] = (unsigned int)zgs_console_to_uint(
+                        x1_MEfShownBlend((float)before0, (float)(colour[0][3] * (20 - segment) / 10), reached));
+                    colour[1][3] = (unsigned int)zgs_console_to_uint(
+                        x1_MEfShownBlend((float)before1, (float)(colour[1][3] * (20 - segment) / 10), reached));
                 } else {
                     colour[0][3] = colour[0][3] * (20 - segment) / 10;
                     colour[1][3] = colour[1][3] * (20 - segment) / 10;

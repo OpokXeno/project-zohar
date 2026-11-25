@@ -905,7 +905,7 @@ void x2_CONSTRUCT_CIRCLR_SHADOW(void) {
                 offset = cellIndex + 32;
                 base = pxyCircleShadowTexture;
                 cell = base + offset;
-                level = (unsigned int)radius;
+                level = (unsigned int)zgs_console_to_uint(radius);
                 *cell = level;
             }
         }
@@ -1219,8 +1219,9 @@ void x2_nmlModelFogPara(AlignedVector4 *out, float fogNear, float fogFar, float 
     }
     out->x = shadeMax;
     out->y = shadeMin;
-    out->z = (((shadeMax - shadeMin) * (fogFar + fogNear)) / (fogFar - fogNear) + (shadeMax + shadeMin)) * 0.5f;
-    out->w = (fogFar * fogNear) * (shadeMin - shadeMax) / (fogFar - fogNear);
+    out->z =
+        (zgs_console_div((shadeMax - shadeMin) * (fogFar + fogNear), fogFar - fogNear) + (shadeMax + shadeMin)) * 0.5f;
+    out->w = zgs_console_div((fogFar * fogNear) * (shadeMin - shadeMax), fogFar - fogNear);
 }
 
 
@@ -1242,9 +1243,9 @@ int x2_nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     if (camera != 0) {
         x2__CurMatrixSet(&camera->volume[0].viewMatrix);
         x2__CurRotTransPersFog(&projected, position, fogPara);
-        result = (u32)projected.w;
+        result = (u32)zgs_console_to_uint(projected.w);
         if (projected.z < 0.0f) {
-            result = (u32)fogPara->y;
+            result = (u32)zgs_console_to_uint(fogPara->y);
         }
     }
     return result;
@@ -1755,8 +1756,8 @@ void x2_pxySetupShadowProjector(PxyHeader *header) {
         shadow->repeatU = 0;
         shadow->repeatV = 0;
         shadow->frameBase = sRenderTextureBase;
-        shadow->scaleU = 64.0f / (zoom * 128.0f);
-        shadow->scaleV = 64.0f / (zoom * 128.0f);
+        shadow->scaleU = zgs_console_div(64.0f, zoom * 128.0f);
+        shadow->scaleV = zgs_console_div(64.0f, zoom * 128.0f);
         shadow->unk330 = 0;
         shadow->clutOffset = 0;
         shadow->psm = PXY_SHADOW_FORMAT_32;
@@ -1914,7 +1915,8 @@ void x2_pxyEvaluateTracks(PxyHeader *header) {
                      * the way from the logic frame before's (pxyTrackShownBack). */
                     value = (float)(trackPart->time / 256) + (float)(trackPart->time % 256) / 256.0f - pxyTrackShownBack();
                 }
-                value = fmodf(value, (float)(trackPart->maxTime - trackPart->minTime)) + (float)trackPart->minTime;
+                value = zgs_console_fmod(value, (float)(trackPart->maxTime - trackPart->minTime)) +
+                        (float)trackPart->minTime;
                 result = x2_pxyInterpolateKeys(trackPart->count, &trackPart->keys, value, track->weight);
                 if (trackPart->mode == 2) {
                     float fraction;
@@ -2109,7 +2111,7 @@ float x2_pxyCalcFadeMetric(int cameraIndex, const Vector4 *point, float scale) {
     x2__CurMatrixSet(&camera->volume[0].viewMatrix);
     x2__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);
     x2__CurRotTransPersClipScreen(&screen.projected, point);
-    result = (float)screen.words[2] * scale / tanf(camera->travel.fov * 0.5f);
+    result = zgs_console_div((float)screen.words[2] * scale, tanf(camera->travel.fov * 0.5f));
     if (result < 0.0f) {
         result = 10000000.0f;
     }
@@ -2120,7 +2122,7 @@ void x2_pxyCalcModelBounds(PxyHeader *header) {
     DoublewordVector4 sphere;
     Vector4 spare;
 
-    x2_xglVectorScaleXYZ(&sphere.vector, &pxyModelPosition, 1.0f / pxyModelScaleMax);
+    x2_xglVectorScaleXYZ(&sphere.vector, &pxyModelPosition, zgs_console_div(1.0f, pxyModelScaleMax));
     if (pxyJointMatrices == 0) {
         x2_xglVectorCopy_001CC998(&sphere.vector, &header->sphere);
     }
@@ -2548,8 +2550,10 @@ int x2_pxySubmitModel(PxyHeader *header) {
             pxyReflTransparency = 0;
             pxyFadeAlpha = 0;
         } else if (pxyFadeMetric < fadeFullDistance) {
-            pxyReflTransparency *= 1.0f - (fadeFullDistance - pxyFadeMetric) / (fadeFullDistance - fadeZeroDistance);
-            pxyFadeAlpha *= 1.0f - (fadeFullDistance - pxyFadeMetric) / (fadeFullDistance - fadeZeroDistance);
+            pxyReflTransparency *=
+                1.0f - zgs_console_div(fadeFullDistance - pxyFadeMetric, fadeFullDistance - fadeZeroDistance);
+            pxyFadeAlpha *=
+                1.0f - zgs_console_div(fadeFullDistance - pxyFadeMetric, fadeFullDistance - fadeZeroDistance);
         }
         if (pxyRenderLevel & 0x800) {
             pxyReflTransparency = 0;
@@ -2565,7 +2569,7 @@ int x2_pxySubmitModel(PxyHeader *header) {
         if (pxyFadeMetric < fadeFullDistance) {
             fadeFactor = 0;
         } else if (pxyFadeMetric < fadeZeroDistance) {
-            fadeFactor *= 1.0f - (fadeZeroDistance - pxyFadeMetric) / (fadeZeroDistance - fadeFullDistance);
+            fadeFactor *= 1.0f - zgs_console_div(fadeZeroDistance - pxyFadeMetric, fadeZeroDistance - fadeFullDistance);
         }
         if (fadeFactor <= 0.0f) {
             x2_pxyResetGlobals();
@@ -3356,7 +3360,7 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
             m.rows[0][2] = shadow->center.x;
             m.rows[1][2] = shadow->center.y;
             m.rows[2][2] = shadow->center.z;
-            m.rows[0][0] = 128.0f / (packet->center.w * 2.0f);
+            m.rows[0][0] = zgs_console_div(128.0f, packet->center.w * 2.0f);
             if (packet->drawMode == 4) {
                 m.words[0][1] = 1;
             }
@@ -3491,7 +3495,7 @@ void x2_pxyDrawShadowCaster(int caster, u32 frameBase) {
                     local.rows[0][2] = sphere.x;
                     local.rows[1][2] = sphere.y;
                     local.rows[2][2] = sphere.z;
-                    local.rows[0][0] = 128.0f / (packet->center.w * 2.0f);
+                    local.rows[0][0] = zgs_console_div(128.0f, packet->center.w * 2.0f);
                     if (packet->drawMode == 4) {
                         local.words[0][1] = 1;
                     }

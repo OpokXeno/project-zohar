@@ -137,7 +137,7 @@ f32 x2_MMathCalcRotNear(f32 fromAngle, f32 toAngle) {
     f32 result;
 
     twoPi = 6.2831850f;
-    result = fmodf(toAngle - fromAngle, twoPi);
+    result = zgs_console_fmod(toAngle - fromAngle, twoPi);
     if (3.14159274f < __builtin_fabsf(result)) {
         if (result < 0.0f) {
             result = result + twoPi;
@@ -154,7 +154,7 @@ f32 x2_MMathCalcRotFar(f32 fromAngle, f32 toAngle) {
     f32 result;
 
     twoPi = 6.2831850f;
-    result = fmodf(toAngle - fromAngle, twoPi);
+    result = zgs_console_fmod(toAngle - fromAngle, twoPi);
     if (__builtin_fabsf(result) < 3.14159274f) {
         if (result < 0.0f) {
             result = result + twoPi;

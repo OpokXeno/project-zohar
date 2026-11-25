@@ -1396,10 +1396,10 @@ static void shadow_receiver_part(ZrFrame *frame, PxyPacket *packet, PxyPart *par
 
         if (window->z > window->x && window->w > window->y) {
             item.state.scissor_enable = 1;
-            item.state.scissor[0] = (int16_t)window->x;
-            item.state.scissor[1] = (int16_t)window->y;
-            item.state.scissor[2] = (int16_t)(window->z - window->x);
-            item.state.scissor[3] = (int16_t)(window->w - window->y);
+            item.state.scissor[0] = (int16_t)(int)(window->x);
+            item.state.scissor[1] = (int16_t)(int)(window->y);
+            item.state.scissor[2] = (int16_t)(int)(window->z - window->x);
+            item.state.scissor[3] = (int16_t)(int)(window->w - window->y);
         }
     }
     item.projection = x2_nml_frame_copy(&projection, sizeof(projection));
@@ -1648,10 +1648,10 @@ void x2_pxyDrawPartData(void) {
 
         if (window->z > window->x && window->w > window->y) {
             base.scissor_enable = 1;
-            base.scissor[0] = (int16_t)window->x;
-            base.scissor[1] = (int16_t)window->y;
-            base.scissor[2] = (int16_t)(window->z - window->x);
-            base.scissor[3] = (int16_t)(window->w - window->y);
+            base.scissor[0] = (int16_t)(int)(window->x);
+            base.scissor[1] = (int16_t)(int)(window->y);
+            base.scissor[2] = (int16_t)(int)(window->z - window->x);
+            base.scissor[3] = (int16_t)(int)(window->w - window->y);
         }
     }
     item.state = base;
@@ -1728,7 +1728,7 @@ void x2_pxyDrawPartData(void) {
             fade[3] = planes->plane[0].w;
             fade[4] = planes->angle[0].x;
             fade[5] = planes->angle[0].y;
-            fade[6] = 1.0f / planes->angle[0].y;
+            fade[6] = zgs_console_div(1.0f, planes->angle[0].y);
             item.alpha_fade = x2_nml_frame_copy(fade, sizeof(fade));
         }
     }
@@ -1739,7 +1739,7 @@ void x2_pxyDrawPartData(void) {
          * alpha for every vertex: the texel's alpha times the scale meets the alpha test of the
          * materials with flag 2, and only the depth is written (the pass masks every colour bit). */
         float level = 128.0f * draw.scale;
-        uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? (uint32_t)level : 0u;
+        uint32_t alpha = level >= 255.0f ? 255u : level > 0.0f ? (uint32_t)zgs_console_to_uint(level) : 0u;
 
         item.flags |= ZR_ITEM_FLAT_COLOR;
         item.flat_color = 0x808080u | alpha << 24;
@@ -1842,10 +1842,10 @@ void x2_nmlPacketAddScreenClear(u32 frameBase, u32 flags) {
              window->w < (float)x2_sRender.reso.frame_height)) {
             state.anchor = ZR_ANCHOR_PICTURE;
             state.scissor_enable = 1;
-            state.scissor[0] = (int16_t)window->x;
-            state.scissor[1] = (int16_t)window->y;
-            state.scissor[2] = (int16_t)(window->z - window->x);
-            state.scissor[3] = (int16_t)(window->w - window->y);
+            state.scissor[0] = (int16_t)(int)(window->x);
+            state.scissor[1] = (int16_t)(int)(window->y);
+            state.scissor[2] = (int16_t)(int)(window->z - window->x);
+            state.scissor[3] = (int16_t)(int)(window->w - window->y);
         }
     }
     x2_draw_fill(&state, 0, 0, x2_sRender.reso.frame_width, x2_sRender.reso.frame_height, 1, rgba);
@@ -2033,10 +2033,10 @@ void x2_nmlPacketMakeCircleTexture(PxyPacket *model) {
 
         if (window->z > window->x && window->w > window->y) {
             state.scissor_enable = 1;
-            state.scissor[0] = (int16_t)window->x;
-            state.scissor[1] = (int16_t)window->y;
-            state.scissor[2] = (int16_t)(window->z - window->x);
-            state.scissor[3] = (int16_t)(window->w - window->y);
+            state.scissor[0] = (int16_t)(int)(window->x);
+            state.scissor[1] = (int16_t)(int)(window->y);
+            state.scissor[2] = (int16_t)(int)(window->z - window->x);
+            state.scissor[3] = (int16_t)(int)(window->w - window->y);
         }
     }
     zr_2d_set_state(frame, &state);

@@ -281,7 +281,7 @@ static float _CalcMaxSpeed(RgBody *body, float baseSpeed) {
     if (!(baseSpeed > 0.0f)) {
         x1_assert_prog(x1_robotAssertBaseSpeedPositive, x1_robotSourcePath, 247);
     }
-    return (baseSpeed * specWeight) / geomWeight;
+    return zgs_console_div(baseSpeed * specWeight, geomWeight);
 }
 
 static void _StopAllShotThread(RgBody *body) {
@@ -964,7 +964,7 @@ static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         weight = x1_RgGeomPointGetWeight(body->geometry);
         status->scratch4 = 0;
         action = x1_RgMotionInfoGetActionInTime(motionInfo, 3, RG_ROBOT_TIME_UNLIMITED);
-        x1_XrgScaleVector(force, status->shieldForce, -weight * 7.0f / deltaTime);
+        x1_XrgScaleVector(force, status->shieldForce, zgs_console_div(-weight * 7.0f, deltaTime));
         x1_RgGeomPointAddForce(body->geometry, force);
         if (action != 0) {
             _BodyPlayMotion(body, action->shiftMotionNo);
@@ -1165,12 +1165,12 @@ static void _InitTargettingStatus(RgRobotStatus *status, RgBody *body, int jump)
         x1___RgGeomPointGetPos(geometry, position, x1_robotSourcePath, 0x70D);
         gravity = x1_RgGetGeomGravity();
         if (0.0f < 7.5f - position[1]) {
-            velocity[1] = __builtin_sqrtf((gravity + gravity) * (7.5f - position[1]));
+            velocity[1] = zgs_console_sqrt((gravity + gravity) * (7.5f - position[1]));
         }
         x1_RgGeomPointSetVel(geometry, velocity);
         gravity = x1_RgGetGeomGravity();
         sound = body->landingSound;
-        status->scratch2AsFloat = (velocity[1] + velocity[1]) / gravity;
+        status->scratch2AsFloat = zgs_console_div(velocity[1] + velocity[1], gravity);
         x1_XrgSoundRingStopMoving(sound);
         x1_XrgSoundRingMoving(body->landingSound, 1, status->scratch2AsFloat);
         x1_RgRobotEffectStartJet(body->effect, status->scratch2AsFloat * 0.4f);
@@ -2233,7 +2233,7 @@ static void _BodyGeomPassTime(RgBody *body, float deltaTime) {
     speed = x1_RgGeomPointGetSpeed(geometry);
     maxSpeed = _CalcMaxSpeed(body, spec->moveSpeedMax);
     if (!(body->flags & RG_BODY_FLAG_FREE_TURN)) {
-        rotVelScale = (maxSpeed - speed) / maxSpeed;
+        rotVelScale = zgs_console_div(maxSpeed - speed, maxSpeed);
         if (!(rotVelScale > 0.5f)) {
             rotVelScale = 0.5f;
         }

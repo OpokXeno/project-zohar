@@ -1480,7 +1480,7 @@ static void PrintCircleCore(ZrFrame *frame, PrintCircleInfo *circle) {
                      (unsigned int)circle->depth, PRINT_COLOR(circle->color), 0.0f, 0.0f);
     count = 1;
     for (i = 0; i < circle->pointCount && count < (int)(sizeof(fan) / sizeof(fan[0])); i++) {
-        angle = 6.2831855f / ((float)circle->pointCount - 1.0f) * (float)i;
+        angle = zgs_console_div(6.2831855f, (float)circle->pointCount - 1.0f) * (float)i;
         x1_screen_vertex(
             &fan[count],
             (int)(((float)(circle->x + END_PRINT_SPACE_ORIGIN_X) + x1_xglSin(angle) * (float)circle->radius) * 16.0f -
@@ -1635,15 +1635,15 @@ static void PrintEtherLine(FontDrawCursor *context, void *param) {
     line[0].x = (int)(endpoints[0].x);
     line[0].y = (int)(endpoints[0].y);
     line[2].depth = 0;
-    line[0].depth = (unsigned int)endpoints[0].depth;
+    line[0].depth = (unsigned int)zgs_console_to_uint(endpoints[0].depth);
     line[1].x = (int)(endpoints[1].x);
     line[1].y = (int)(endpoints[1].y);
-    line[1].depth = (unsigned int)endpoints[1].depth;
+    line[1].depth = (unsigned int)zgs_console_to_uint(endpoints[1].depth);
     subPrintLine(context, line);
     opacity = 1.0f;
     ribbon[4].depth = 0;
-    ribbon[0].depth = ribbon[1].depth = (unsigned int)endpoints[0].depth;
-    ribbon[2].depth = ribbon[3].depth = (unsigned int)endpoints[1].depth;
+    ribbon[0].depth = ribbon[1].depth = (unsigned int)zgs_console_to_uint(endpoints[0].depth);
+    ribbon[2].depth = ribbon[3].depth = (unsigned int)zgs_console_to_uint(endpoints[1].depth);
     ribbon[0].color[0] = ribbon[1].color[0] = endpoints[0].color[0];
     ribbon[0].color[1] = ribbon[1].color[1] = endpoints[0].color[1];
     ribbon[0].color[2] = ribbon[1].color[2] = endpoints[0].color[2];
@@ -1666,9 +1666,9 @@ static void PrintEtherLine(FontDrawCursor *context, void *param) {
             ribbon[1].y = (int)(endpoints[0].y + i);
             ribbon[2].y = (int)(endpoints[1].y - i);
             ribbon[3].y = (int)(endpoints[1].y + i);
-            startAlpha = (unsigned int)(endpoints[0].color[3] * opacity);
+            startAlpha = (unsigned int)zgs_console_to_uint(endpoints[0].color[3] * opacity);
             ribbon[0].color[3] = ribbon[1].color[3] = startAlpha;
-            endAlpha = (unsigned int)(endpoints[1].color[3] * opacity);
+            endAlpha = (unsigned int)zgs_console_to_uint(endpoints[1].color[3] * opacity);
             ribbon[2].color[3] = ribbon[3].color[3] = endAlpha;
             opacity *= 0.5f;
             subPrintRibbon(context, ribbon);
@@ -1686,9 +1686,9 @@ static void PrintEtherLine(FontDrawCursor *context, void *param) {
             ribbon[2].y = (int)(endpoints[1].y + i);
             ribbon[3].x = (int)(endpoints[1].x + i);
             ribbon[3].y = ribbon[2].y;
-            startAlpha = (unsigned int)(endpoints[0].color[3] * opacity);
+            startAlpha = (unsigned int)zgs_console_to_uint(endpoints[0].color[3] * opacity);
             ribbon[0].color[3] = ribbon[1].color[3] = startAlpha;
-            endAlpha = (unsigned int)(endpoints[1].color[3] * opacity);
+            endAlpha = (unsigned int)zgs_console_to_uint(endpoints[1].color[3] * opacity);
             ribbon[2].color[3] = ribbon[3].color[3] = endAlpha;
             opacity *= 0.5f;
             subPrintRibbon(context, ribbon);

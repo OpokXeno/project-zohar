@@ -697,7 +697,7 @@ void x1_MAP_updateUnitSpecialSymbol(MapUnitRecord *unit) {
         unit->rotation.y += UNIT_ITEM_SYMBOL_SPIN_STEP;
         unit->position.y += ITEM_SYMBOL_RISE_STEP;
         unit->sequenceNo++;
-        unit->scale.x = unit->scale.y = unit->scale.z = unit->sequenceNo * ITEM_SYMBOL_SCALE_STEP;
+        unit->scale.x = unit->scale.y = unit->scale.z = ZGS_DOUBLE_TO_FLOAT(unit->sequenceNo * ITEM_SYMBOL_SCALE_STEP);
         unit->scale.w = 1.0f;
         if (unit->scale.x > 1.0f) {
             unit->scale.x = unit->scale.y = unit->scale.z = 1.0f;
@@ -710,11 +710,15 @@ void x1_MAP_updateUnitSpecialSymbol(MapUnitRecord *unit) {
     case 5:
         targetBlock = x1_GameLoopState.controlled_actor->position;
         target->y += ITEM_SYMBOL_PLAYER_HEIGHT;
-        unit->position.x = target->x + (unit->savedPosition.x - target->x) * unit->sequenceNo / unit->sequenceSub;
-        unit->position.y = target->y + (unit->savedPosition.y - target->y) * unit->sequenceNo / unit->sequenceSub;
-        unit->position.z = target->z + (unit->savedPosition.z - target->z) * unit->sequenceNo / unit->sequenceSub;
+        unit->position.x =
+            target->x + zgs_console_div((unit->savedPosition.x - target->x) * unit->sequenceNo, unit->sequenceSub);
+        unit->position.y =
+            target->y + zgs_console_div((unit->savedPosition.y - target->y) * unit->sequenceNo, unit->sequenceSub);
+        unit->position.z =
+            target->z + zgs_console_div((unit->savedPosition.z - target->z) * unit->sequenceNo, unit->sequenceSub);
         unit->rotation.y += UNIT_ITEM_SYMBOL_SPIN_STEP;
-        unit->scale.x = unit->scale.y = unit->scale.z = --unit->sequenceNo * ITEM_SYMBOL_SCALE_STEP;
+        unit->scale.x = unit->scale.y = unit->scale.z =
+            ZGS_DOUBLE_TO_FLOAT(--unit->sequenceNo * ITEM_SYMBOL_SCALE_STEP);
         if (unit->scale.x < 0.0f) {
             unit->update = 0;
             unit->serial = -1;

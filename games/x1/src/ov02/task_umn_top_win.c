@@ -401,9 +401,9 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
                     } else {
                         shownFade = work->option[k].fade;
                     }
-                    work->option[k].sprite.color[0] = (unsigned char)(shownFade * 128.0f);
-                    work->option[k].sprite.color[1] = (unsigned char)(shownFade * 128.0f);
-                    work->option[k].sprite.color[2] = (unsigned char)(shownFade * 128.0f);
+                    work->option[k].sprite.color[0] = (unsigned char)zgs_console_to_uint(shownFade * 128.0f);
+                    work->option[k].sprite.color[1] = (unsigned char)zgs_console_to_uint(shownFade * 128.0f);
+                    work->option[k].sprite.color[2] = (unsigned char)zgs_console_to_uint(shownFade * 128.0f);
                     x1_eSpriteMain(&work->option[k].sprite);
                 } else {
                     int px[5] = {work->option[k].x, work->option[k].x + 100, work->option[k].x + 100, work->option[k].x,

@@ -3047,7 +3047,7 @@ void x1_CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 ma
         angle = 0.0f;
         spacing = x1_HandPos1P[0][0] - x1_HandPos1P[3][0];
         if (count >= 2) {
-            spacing = spacing / ((float)count - 1.0f);
+            spacing = zgs_console_div(spacing, (float)count - 1.0f);
         }
 
         translation[3] = 1.0f;
@@ -4013,7 +4013,7 @@ void x1_CGCPHandDispSubCore(CardHand *hand, int selected, Matrix4 *matrix, int f
     if (count < 2) {
         spacing = (win0pos[1][0] - win0pos[0][0]) * CARD_SINGLE_CARD_SPACING;
     } else {
-        spacing = (win0pos[1][0] - win0pos[0][0]) / (float)(count - 1);
+        spacing = zgs_console_div(win0pos[1][0] - win0pos[0][0], (float)(count - 1));
     }
     position[1] = win0pos[0][1];
     position[2] = win0pos[0][2];
@@ -4226,7 +4226,7 @@ void x1_CGCPHandDispSub3(CardDefinition *definitions, CardPlaySide *side, int se
     if (count < 2) {
         spacing = (NewWin0pos[3][0] - NewWin0pos[2][0]) * CARD_SINGLE_CARD_SPACING;
     } else {
-        spacing = (NewWin0pos[3][0] - NewWin0pos[2][0]) / (float)(count - 1);
+        spacing = zgs_console_div(NewWin0pos[3][0] - NewWin0pos[2][0], (float)(count - 1));
     }
     position[1] = NewWin0pos[2][1];
     position[2] = NewWin0pos[2][2];
@@ -4351,7 +4351,7 @@ void x1_CGCPHandDispSub2(CardDefinition *definitions, CardPlaySide *side, int se
     if (count < 2) {
         spacing = (NewWin0pos[1][0] - NewWin0pos[0][0]) * CARD_SINGLE_CARD_SPACING;
     } else {
-        spacing = (NewWin0pos[1][0] - NewWin0pos[0][0]) / (float)(count - 1);
+        spacing = zgs_console_div(NewWin0pos[1][0] - NewWin0pos[0][0], (float)(count - 1));
     }
     position[1] = NewWin0pos[0][1];
     position[2] = NewWin0pos[0][2];
@@ -4515,7 +4515,7 @@ void x1_CGCPYamaDispSub(CardPlaySide *side, int selectedOffset, int count, u16 f
     } else if (count < 2) {
         spacing = (win0pos[1][0] - win0pos[0][0]) * CARD_SINGLE_CARD_SPACING;
     } else {
-        spacing = (win0pos[1][0] - win0pos[0][0]) / (float)(count - 1);
+        spacing = zgs_console_div(win0pos[1][0] - win0pos[0][0], (float)(count - 1));
     }
     x1_xglMatrixUnit(base);
     position[0] = 0.0f;

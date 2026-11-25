@@ -74,14 +74,16 @@ void x2_uwamonoObjectEntryAnglesGet(Vector4 *angles, int index) {
 
     if (entry->matrix[1][1] >= 0.0f) {
         double sine = entry->matrix[0][1];
+        float cosineSquared = 1.0f - entry->matrix[2][1] * entry->matrix[2][1];
 
-        roll = asinf(sine / sqrt(1.0f - entry->matrix[2][1] * entry->matrix[2][1]));
+        roll = zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
     } else {
         double sine = entry->matrix[0][1];
+        float cosineSquared = 1.0f - entry->matrix[2][1] * entry->matrix[2][1];
 
-        roll = 3.1415927f - asinf(sine / sqrt(1.0f - entry->matrix[2][1] * entry->matrix[2][1]));
+        roll = 3.1415927f - zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
     }
-    angles->x = asinf(entry->matrix[2][1]);
+    angles->x = zgs_console_asin(entry->matrix[2][1]);
     angles->y = atan2f(entry->matrix[2][0], entry->matrix[2][2]);
     angles->z = roll;
     angles->w = 1.0f;
@@ -649,17 +651,18 @@ int x2_uwamonoSetTarget(int index, int target, short flag) {
             x2_uwamonoRecords[index].positionCoords[3] = 1.0f;
             if (x2_uwamonoRecords[index].matrix[1][1] >= 0.0f) {
                 double sine = x2_uwamonoRecords[index].matrix[0][1];
+                float cosineSquared =
+                    1.0f - x2_uwamonoRecords[index].matrix[2][1] * x2_uwamonoRecords[index].matrix[2][1];
 
-                roll =
-                    asinf(sine / sqrt(1.0f - x2_uwamonoRecords[index].matrix[2][1] * x2_uwamonoRecords[index].matrix[2][1]));
+                roll = zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
             } else {
                 double sine = x2_uwamonoRecords[index].matrix[0][1];
+                float cosineSquared =
+                    1.0f - x2_uwamonoRecords[index].matrix[2][1] * x2_uwamonoRecords[index].matrix[2][1];
 
-                roll =
-                    3.1415927f -
-                    asinf(sine / sqrt(1.0f - x2_uwamonoRecords[index].matrix[2][1] * x2_uwamonoRecords[index].matrix[2][1]));
+                roll = 3.1415927f - zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
             }
-            x2_uwamonoRecords[index].rotationCoords[0] = asinf(x2_uwamonoRecords[index].matrix[2][1]);
+            x2_uwamonoRecords[index].rotationCoords[0] = zgs_console_asin(x2_uwamonoRecords[index].matrix[2][1]);
             x2_uwamonoRecords[index].rotationCoords[1] =
                 atan2f(x2_uwamonoRecords[index].matrix[2][0], x2_uwamonoRecords[index].matrix[2][2]);
             x2_uwamonoRecords[index].rotationCoords[2] = roll;

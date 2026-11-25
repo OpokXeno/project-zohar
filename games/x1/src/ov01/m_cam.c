@@ -522,7 +522,7 @@ static float MCamCalcBaseCoord(Vector4 *coord, MCamPointParams *point) {
         if (length == 0.0f || numerator == 0.0f) {
             QuadwordCopy(coord, &coordA);
         } else {
-            x1_MMathVectorInterpolation(coord, &coordA, &coordB, numerator / length);
+            x1_MMathVectorInterpolation(coord, &coordA, &coordB, zgs_console_div(numerator, length));
         }
         coord->w = MCamCalcDir(&coordB, &coordA);
         break;

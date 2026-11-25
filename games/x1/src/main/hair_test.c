@@ -315,12 +315,12 @@ void x1_HairTest(void) {
         moveZ = x1_PadData[0].rightY * HAIR_TEST_PAD_SCALE;
         position = cpos_00585200.position.x;
         horizontalMove = moveX;
-        rotatedMove = horizontalMove * cos(-cry_004DC654);
+        rotatedMove = ZGS_DOUBLE(horizontalMove * cos(-cry_004DC654));
         verticalMove = moveZ;
-        cpos_00585200.position.x = position + (rotatedMove - verticalMove * sin(-cry_004DC654));
+        cpos_00585200.position.x = ZGS_DOUBLE_TO_FLOAT(position + (rotatedMove - verticalMove * sin(-cry_004DC654)));
         position = cpos_00585200.position.z;
-        rotatedMove = verticalMove * cos(-cry_004DC654);
-        cpos_00585200.position.z = position + (rotatedMove + horizontalMove * sin(-cry_004DC654));
+        rotatedMove = ZGS_DOUBLE(verticalMove * cos(-cry_004DC654));
+        cpos_00585200.position.z = ZGS_DOUBLE_TO_FLOAT(position + (rotatedMove + horizontalMove * sin(-cry_004DC654)));
         x1_ppNextEnd(&cpos_00585200);
         /* Yaw and pitch that point the camera from its position toward the look target. */
         lookX = -cpos_00585200.position.x;

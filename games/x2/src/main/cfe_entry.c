@@ -22,7 +22,7 @@ void *x2_cfeGetEntry(int index) {
 
 /* x + y in double precision, returned as float (the soft-float calls fptodp, dpadd, dptofp). */
 float x2_cfeFloatAddDouble(float x, double y) {
-    return x + y;
+    return ZGS_DOUBLE_TO_FLOAT(x + y);
 }
 
 extern int x2_cfeRangeMin;

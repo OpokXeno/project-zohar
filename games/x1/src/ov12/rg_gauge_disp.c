@@ -164,7 +164,7 @@ static void _disp_bar(XrgPaint2D *paint, RgGaugeDisp *disp, RgGaugeDispRect *res
     y = disp->posY;
     barHeight = disp->barUVWH[3];
     x = disp->posX;
-    filledWidth = (int)((float)barWidth * disp->currentValue / disp->maxValue);
+    filledWidth = (int)zgs_console_div((float)barWidth * disp->currentValue, disp->maxValue);
     if (disp->order != 0) {
         remainingWidth = barWidth - filledWidth;
         x += remainingWidth;

@@ -423,7 +423,7 @@ void x2_cfeCameraEvaluate(int time, int paused) {
             x2_cfeCamera.eval.to.rotation[2] =
                 x2_xglSRand() % (x2_cfeCamera.eval.shakeAmount + 1) * CFE_SHAKE_ROTATION_UNIT * x2_cfeShakeSigns[x2_xglSRand() & 1];
         }
-        blend = (float)x2_cfeCamera.eval.shakeCounter / (float)(x2_cfeCamera.eval.shakeFrames + 1);
+        blend = zgs_console_div((float)x2_cfeCamera.eval.shakeCounter, (float)(x2_cfeCamera.eval.shakeFrames + 1));
         if (1.0f < blend) {
             blend = 1.0f;
         }
@@ -744,7 +744,7 @@ void x2_cfeSndRecordEvaluate(CfeSndRecord *record, int time) {
         value = (int)x2_cfeTrackSampleStep(record->track[CFE_SND_TRACK_VALUE], time);
         record->value = value;
         if (record->duration != 0) {
-            steps = (int)(__builtin_fabsf((float)(old - value)) / (float)record->duration);
+            steps = (int)zgs_console_div(__builtin_fabsf((float)(old - value)), (float)record->duration);
             if (steps == 0) {
                 steps = 1;
             }
@@ -795,11 +795,11 @@ void x2_cfeDrawLine(int x0, int y0, int x1, int y1, unsigned int color0, unsigne
 }
 
 /* A 0..1 float channel scaled to the 0..128 GS range. */
-#define COLOR_BYTE(f) ((unsigned int)((f) * 128.0f) & 0xFF)
+#define COLOR_BYTE(f) (zgs_console_to_uint((f) * 128.0f) & 0xFF)
 /* Screen position of a camera-space point around (x + 60, y + 40): a
    perspective with the eye 300 units behind the plane and a 450-unit scale. */
-#define SCREEN_X(coord, depth) (x + 60 + (coord) * (distance + (depth)) / screen)
-#define SCREEN_Y(coord, depth) (y + 40 + (coord) * (distance + (depth)) / screen)
+#define SCREEN_X(coord, depth) (x + 60 + zgs_console_div((coord) * (distance + (depth)), screen))
+#define SCREEN_Y(coord, depth) (y + 40 + zgs_console_div((coord) * (distance + (depth)), screen))
 /* One 8-bit channel of a packed RGBA colour. */
 #define CHANNEL(c, shift) (((c) >> (shift)) & 0xFF)
 
@@ -875,17 +875,17 @@ void x2_cfeDrawRotationGrid(int x, int y, Vector4 *angles, float *color0, float 
             x2_cfeDrawLine(SCREEN_X(line[0].x, line[0].z), SCREEN_Y(line[0].y, line[0].z), SCREEN_X(line[1].x, line[1].z),
                         SCREEN_Y(line[1].y, line[1].z), near_color, far_color, 0xFFFFFF);
             mixed_color = 0;
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 0) + (1.0f - near_weight) * CHANNEL(far_color, 0));
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 8) + (1.0f - near_weight) * CHANNEL(far_color, 8))
-                << 8;
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 16) + (1.0f - near_weight) * CHANNEL(far_color, 16))
-                << 16;
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 24) + (1.0f - near_weight) * CHANNEL(far_color, 24))
-                << 24;
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 0) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 0));
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 8) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 8))
+                           << 8;
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 16) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 16))
+                           << 16;
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 24) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 24))
+                           << 24;
             x2_cfeDrawLine(SCREEN_X(line[2].x, line[2].z), SCREEN_Y(line[2].y, line[2].z), SCREEN_X(line[3].x, line[3].z),
                         SCREEN_Y(line[3].y, line[3].z), mixed_color, mixed_color, 0xFFFFFF);
             near_weight += 0.1f;
@@ -976,17 +976,17 @@ void x2_cfeDrawDirectionGrid(int x, int y, Vector4 *direction, float *color0, fl
             x2_cfeDrawLine(SCREEN_X(line[0].x, line[0].z), SCREEN_Y(line[0].y, line[0].z), SCREEN_X(line[1].x, line[1].z),
                         SCREEN_Y(line[1].y, line[1].z), near_color, far_color, 0xFFFFFF);
             mixed_color = 0;
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 0) + (1.0f - near_weight) * CHANNEL(far_color, 0));
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 8) + (1.0f - near_weight) * CHANNEL(far_color, 8))
-                << 8;
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 16) + (1.0f - near_weight) * CHANNEL(far_color, 16))
-                << 16;
-            mixed_color +=
-                (unsigned char)(near_weight * CHANNEL(near_color, 24) + (1.0f - near_weight) * CHANNEL(far_color, 24))
-                << 24;
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 0) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 0));
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 8) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 8))
+                           << 8;
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 16) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 16))
+                           << 16;
+            mixed_color += (unsigned char)zgs_console_to_uint(near_weight * CHANNEL(near_color, 24) +
+                                                              (1.0f - near_weight) * CHANNEL(far_color, 24))
+                           << 24;
             x2_cfeDrawLine(SCREEN_X(line[2].x, line[2].z), SCREEN_Y(line[2].y, line[2].z), SCREEN_X(line[3].x, line[3].z),
                         SCREEN_Y(line[3].y, line[3].z), mixed_color, mixed_color, 0xFFFFFF);
             near_weight += 0.1f;
@@ -1110,14 +1110,16 @@ void x2_cfeEntryDrawMovie(CfeMonitor *entry) {
     scratch->stq[0].x = 0.0f;
     scratch->stq[0].y = CFE_MOVIE_TOP;
     scratch->stq[0].z = 1.0f;
-    scratch->stq[1].x = (float)entry->movie.width / x2_xglRoundUpPow2(entry->movie.width);
+    scratch->stq[1].x = zgs_console_div((float)entry->movie.width, x2_xglRoundUpPow2(entry->movie.width));
     scratch->stq[1].y = CFE_MOVIE_TOP;
     scratch->stq[1].z = 1.0f;
     scratch->stq[2].x = 0.0f;
-    scratch->stq[2].y = (float)entry->movie.height / x2_xglRoundUpPow2(entry->movie.height) - CFE_MOVIE_BOTTOM_INSET;
+    scratch->stq[2].y =
+        zgs_console_div((float)entry->movie.height, x2_xglRoundUpPow2(entry->movie.height)) - CFE_MOVIE_BOTTOM_INSET;
     scratch->stq[2].z = 1.0f;
-    scratch->stq[3].x = (float)entry->movie.width / x2_xglRoundUpPow2(entry->movie.width);
-    scratch->stq[3].y = (float)entry->movie.height / x2_xglRoundUpPow2(entry->movie.height) - CFE_MOVIE_BOTTOM_INSET;
+    scratch->stq[3].x = zgs_console_div((float)entry->movie.width, x2_xglRoundUpPow2(entry->movie.width));
+    scratch->stq[3].y =
+        zgs_console_div((float)entry->movie.height, x2_xglRoundUpPow2(entry->movie.height)) - CFE_MOVIE_BOTTOM_INSET;
     scratch->stq[3].z = 1.0f;
     x2__CurMatrixSet(&camera->volume[0].viewMatrix);
     x2__CurSetViewScaleTrans(&camera->screen.screenScale, &camera->screen.screenOffset);

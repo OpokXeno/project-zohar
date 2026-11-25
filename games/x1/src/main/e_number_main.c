@@ -588,7 +588,7 @@ void x1_eLineMain(ELineEntry *line) {
     render->blue = line->points[0].blue;
     render->alpha = line->points[0].alpha;
     for (point = 1; point < line->count; point++) {
-        progress = (float)line->progress[point - 1] / (float)line->duration;
+        progress = zgs_console_div((float)line->progress[point - 1], (float)line->duration);
         line->render[point].x = (int)((float)(line->points[point].x - line->render[point - 1].x) * progress +
                                       (float)line->render[point - 1].x);
         line->render[point].y = (int)((float)(line->points[point].y - line->render[point - 1].y) * progress +

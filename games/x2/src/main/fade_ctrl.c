@@ -172,10 +172,10 @@ void x2_fadeDeltaVector(Vector4 *dst, const Vector4 *minuend, const Vector4 *sub
     x2_fadeSubVector(dst, minuend, subtrahend);
     if (divisor != 0) {
         scale = (float)divisor;
-        dst->x = dst->x / scale;
-        dst->y = dst->y / scale;
-        dst->z = dst->z / scale;
-        dst->w = dst->w / scale;
+        dst->x = zgs_console_div(dst->x, scale);
+        dst->y = zgs_console_div(dst->y, scale);
+        dst->z = zgs_console_div(dst->z, scale);
+        dst->w = zgs_console_div(dst->w, scale);
     }
 }
 

@@ -91,7 +91,8 @@ void x2_uwamonoLightBlendStep(int index) {
     if (record->cursorE != UWAMONO_TRACK_IDLE) {
         short cursor;
         cursor = record->cursorE;
-        object->drawParam = record->blendStart + (record->blendEnd - record->blendStart) * cursor / record->totalE;
+        object->drawParam =
+            record->blendStart + zgs_console_div((record->blendEnd - record->blendStart) * cursor, record->totalE);
         record->cursorE = record->cursorE + 1;
         if (cursor >= record->totalE) {
             record->cursorE = UWAMONO_TRACK_IDLE;

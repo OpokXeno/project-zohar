@@ -39,7 +39,8 @@ void x1_RgDispWpnDat_CreateRestNumStr(RgWeapon *weapon, char *buffer) {
         sprintf(buffer, x1_text(X1_TEXT_OV12_DISP_WPN_DAT_REST_NUM_FRACTION_FORMAT), (int)shotNum, (int)capacity);
         break;
     case RG_WEAPON_REST_UNIT_PERCENT:
-        sprintf(buffer, x1_text(X1_TEXT_OV12_DISP_WPN_DAT_REST_NUM_PERCENT_FORMAT), (int)(shotNum / capacity * 100.0f));
+        sprintf(buffer, x1_text(X1_TEXT_OV12_DISP_WPN_DAT_REST_NUM_PERCENT_FORMAT),
+                (int)(zgs_console_div(shotNum, capacity) * 100.0f));
         break;
     case RG_WEAPON_REST_UNIT_NONE: *buffer = 0; break;
     }

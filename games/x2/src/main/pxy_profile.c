@@ -14,7 +14,7 @@ float x2_pxyKeyInterpolate(Vector4Elements *keyA, Vector4Elements *keyB, float t
     const float *a = keyA->component, *b = keyB->component;
     float span = b[0] - a[0];
     float into = time - a[0];
-    float t = into / span;
+    float t = zgs_console_div(into, span);
     float rise = a[1] - b[1];
     float back = t - 1.0f;
     float slope = b[2] * t;
@@ -50,7 +50,7 @@ void x2__CurMatrixMul33normXYZW(float *dst, const float *src) {
         square = out[0] * out[0];
         square = square + out[1] * out[1];
         square = square + out[2] * out[2];
-        scale = 1.0f / sqrtf(square);
+        scale = zgs_console_div(1.0f, zgs_console_library_sqrt(square));
         dst[i] = out[0] * scale;
         dst[4 + i] = out[1] * scale;
         dst[8 + i] = out[2] * scale;

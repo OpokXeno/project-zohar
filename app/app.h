@@ -40,6 +40,7 @@ struct AppArgs {
     std::string picture_hashes;       /* a file that gets one line per frame: frames, logic frames, picture hash */
     std::vector<std::string> game_args; /* the game's own arguments, KEY=VALUE (--game-arg) */
     std::string report;               /* the game writes what the run met to this file at exit */
+    bool float_trap = false;          /* report the float operations that differ from the console's */
     bool no_input = false;            /* the game sees the pads at rest for the whole run */
     std::vector<std::string> settings; /* KEY=VALUE settings for this run only (--set and the display options) */
     std::vector<std::string> overrides; /* folders and packs mounted over the game's data (--override) */

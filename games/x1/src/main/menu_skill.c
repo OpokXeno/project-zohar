@@ -914,12 +914,13 @@ void x1_MenuSkillCategoryMain(void) {
             work->icons[icon_index].sprite.x = 288 + icon_index * 110;
             cosVal = x1_xglCos((float)icon_index * 3.1415927f);
             negTwicePulse = -(pulse * 2.0f);
-            work->icons[icon_index].sprite.x = (short)((float)work->icons[icon_index].sprite.x + cosVal * negTwicePulse);
+            work->icons[icon_index].sprite.x =
+                (short)(int)((float)work->icons[icon_index].sprite.x + cosVal * negTwicePulse);
             edge = (unsigned char)x1_StepBetween(skillCategoryEdgeFrom[icon_index], (signed char)edge_delta_reference[icon_index],
                                                  x1_StepDrawReached);
             work->icons[icon_index].sprite.y = 120;
             work->icons[icon_index].sprite.x += (signed char)edge;
-            work->icons[icon_index].sprite.alpha = (unsigned char)(128.0f - pulse * 0.125f * 128.0f);
+            work->icons[icon_index].sprite.alpha = (unsigned char)zgs_console_to_uint(128.0f - pulse * 0.125f * 128.0f);
         }
 
         for (icon_index = SKILL_CATEGORY_ARROW_COUNT; icon_index < SKILL_CATEGORY_ICON_COUNT; icon_index++) {
@@ -931,9 +932,9 @@ void x1_MenuSkillCategoryMain(void) {
             cosVal = x1_xglCos((float)(icon_index - 2) * 1.0471976f);
             negTwicePulse = -(pulse * 2.0f);
             work->icons[icon_index].sprite.y = 119;
-            x = (short)((float)work->icons[icon_index].sprite.x + cosVal * negTwicePulse);
+            x = (short)(int)((float)work->icons[icon_index].sprite.x + cosVal * negTwicePulse);
             work->icons[icon_index].sprite.x = x;
-            work->icons[icon_index].sprite.alpha = (unsigned char)(128.0f - pulse * 0.125f * 128.0f);
+            work->icons[icon_index].sprite.alpha = (unsigned char)zgs_console_to_uint(128.0f - pulse * 0.125f * 128.0f);
             {
                 SkillCategoryIcon *icon = &work->icons[icon_index];
 

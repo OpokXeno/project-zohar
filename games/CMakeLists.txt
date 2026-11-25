@@ -39,7 +39,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_include_directories(zohar_x1_flags INTERFACE x1/include)
     # Every float operation of the game rounded on its own, as on the console (no fused
     # multiply-add): every game library and the port's code link these flags.
-    target_link_libraries(zohar_x1_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict)
+    target_link_libraries(zohar_x1_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts
+        zohar_float_trap)
 
     file(STRINGS x1/PORT_STATUS.txt _x1_ported REGEX "^src/.*\\.c$")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x1/PORT_STATUS.txt)
@@ -124,7 +125,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         -Werror=excess-initializers -Werror=many-braces-around-scalar-init)
     target_compile_options(zohar_x2_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x2/include/x2_port.h\"")
     target_include_directories(zohar_x2_flags INTERFACE x2/include)
-    target_link_libraries(zohar_x2_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict)
+    target_link_libraries(zohar_x2_flags INTERFACE zohar_base zohar_engine_support zohar_fp_strict zohar_console_casts
+        zohar_float_trap)
 
     file(STRINGS x2/PORT_STATUS.txt _x2_ported REGEX "^src/.*\\.c$")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x2/PORT_STATUS.txt)

@@ -166,7 +166,7 @@ static void fnECM01_DP000(void *self, void *workArea) {
                 }
                 colour[0][3] = 255 - segment * 8;
                 if (segment != 0 && back > 0.0f) {
-                    colour[0][3] += (unsigned int)(back * 8.0f);
+                    colour[0][3] += (unsigned int)zgs_console_to_uint(back * 8.0f);
                 }
                 if (work->frame_age[segment] >= 40) {
                     colour[0][3] = colour[0][3] * (60 - work->frame_age[segment]) / 20;

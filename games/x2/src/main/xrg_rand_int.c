@@ -81,7 +81,7 @@ double fptodp(f32);
 f32 dptofp(double);
 
 static inline f32 XrgArcTangent2(f32 y, f32 x) {
-    return dptofp(atan2(fptodp(y), fptodp(x)));
+    return dptofp(ZGS_DOUBLE(atan2(fptodp(y), fptodp(x))));
 }
 
 /* Euler angles (x, y, z in radians) from a quaternion, through its rotation matrix. */
@@ -89,6 +89,7 @@ void x2_XrgQuaternionToEuler(Vector4 *euler, Vector4 *quaternion) {
     f32 matrix[3][3];
     Vector4 cosine;
     Vector4 sine;
+    float cosineSquared;
 
     matrix[0][0] = 1.0f - 2.0f * quaternion->y * quaternion->y - 2.0f * quaternion->z * quaternion->z;
     matrix[1][0] = 2.0f * quaternion->x * quaternion->y + 2.0f * quaternion->w * quaternion->z;
@@ -97,20 +98,21 @@ void x2_XrgQuaternionToEuler(Vector4 *euler, Vector4 *quaternion) {
     matrix[2][1] = 2.0f * quaternion->y * quaternion->z + 2.0f * quaternion->w * quaternion->x;
     /* The original has a plus before 2yy here, a sign error kept as it is; no caller uses this function. */
     matrix[2][2] = 1.0f - 2.0f * quaternion->x * quaternion->x + 2.0f * quaternion->y * quaternion->y;
-    cosine.y = dptofp(sqrt(fptodp(1.0f - sine.y * sine.y)));
+    cosineSquared = 1.0f - sine.y * sine.y;
+    cosine.y = ZGS_DOUBLE_TO_FLOAT(sqrt(cosineSquared));
     euler->y = XrgArcTangent2(sine.y, cosine.y);
     if (sine.y != 1.0f && sine.y != -1.0f) {
-        sine.x = matrix[2][1] / cosine.y;
-        cosine.x = matrix[2][2] / cosine.y;
+        sine.x = zgs_console_div(matrix[2][1], cosine.y);
+        cosine.x = zgs_console_div(matrix[2][2], cosine.y);
         euler->x = XrgArcTangent2(sine.x, cosine.x);
-        sine.z = matrix[1][0] / cosine.y;
-        cosine.z = matrix[0][0] / cosine.y;
+        sine.z = zgs_console_div(matrix[1][0], cosine.y);
+        cosine.z = zgs_console_div(matrix[0][0], cosine.y);
         euler->z = XrgArcTangent2(sine.z, cosine.z);
     } else {
         matrix[1][1] = 1.0f - 2.0f * quaternion->x * quaternion->x - 2.0f * quaternion->z * quaternion->z;
         matrix[1][2] = 2.0f * quaternion->y * quaternion->z - 2.0f * quaternion->w * quaternion->x;
         euler->x = XrgArcTangent2(-matrix[1][2], matrix[1][1]);
-        euler->z = dptofp(atan2(0.0, 1.0));
+        euler->z = dptofp(ZGS_DOUBLE(atan2(0.0, 1.0)));
     }
 }
 
@@ -121,7 +123,7 @@ void x2_XrgQuaternionToAxisAngle(Vector4 *axis_angle, Vector4 *quaternion) {
     f32 angle;
     f32 divisor;
 
-    angle = 2.0f * acosf(quaternion->w);
+    angle = 2.0f * zgs_console_acos(quaternion->w);
     divisor = sinf(angle * 0.5f);
     if (divisor == 0.0f) {
         divisor = 0.000001f;
@@ -214,11 +216,11 @@ void x2_XrgQuaternionSlerp(Vector4 *result, Vector4 *from, Vector4 *to, f32 t) {
         to->z = -to->z;
         to->w = -to->w;
     }
-    theta = acosf(dot);
+    theta = zgs_console_acos(dot);
     inv_sin = sinf(theta);
     to_weight = sinf(theta * t);
     from_weight = sinf(theta * (1.0f - t));
-    inv_sin = 1.0f / inv_sin;
+    inv_sin = zgs_console_div(1.0f, inv_sin);
     result->x = (from->x * from_weight + to->x * to_weight) * inv_sin;
     result->y = (from->y * from_weight + to->y * to_weight) * inv_sin;
     result->z = (from->z * from_weight + to->z * to_weight) * inv_sin;

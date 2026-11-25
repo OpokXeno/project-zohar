@@ -85,7 +85,7 @@ static int tiWaterProject(const TiWaterDraw *draw, const float position[4], floa
         point[lane] = point[lane] + position[3] * draw->viewObject[3][lane];
     }
     w = fabsf(point[3]);
-    q = 1.0f / point[3];
+    q = zgs_console_div(1.0f, point[3]);
     /* The point relative to the screen's centre: through the scale, without the offset. */
     screen[0] = point[0] * q * draw->screenScale.x;
     screen[1] = point[1] * q * draw->screenScale.y;
@@ -157,10 +157,10 @@ static void tiWaterEmitStrip(const TiWaterDraw *draw, const void *header, const 
         z = screen[2] + draw->screenOffset.z;
         vertices[i].x = (int32_t)x;
         vertices[i].y = (int32_t)y;
-        vertices[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : (uint32_t)z;
+        vertices[i].z = z <= 0.0f ? 0u : z >= 16777215.0f ? 0xFFFFFFu : (uint32_t)zgs_console_to_uint(z);
         vertices[i].rgba = 0x01808080u;
         /* The point's place in the picture, moved by the gradient. */
-        vertices[i].s = (screen[0] + draw->screenOffset.x - originX + bend * gradients[i][0]) / width;
+        vertices[i].s = zgs_console_div(screen[0] + draw->screenOffset.x - originX + bend * gradients[i][0], width);
         vertices[i].t = (screen[1] + draw->screenOffset.y - originY + bend * gradients[i][2]) / (float)ZR_GAME_HEIGHT;
         vertices[i].q = 1.0f;
         vertices[i].fog = 255;

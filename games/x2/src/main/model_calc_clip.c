@@ -12,7 +12,7 @@ void x2__CurRotTransPersFog(Vector4 *out, const Vector4 *in, const Vector4 *fog)
     float v[4], q, value;
 
     x2_xglCurTransform(v, in->x, in->y, in->z, 1.0f);
-    q = 1.0f / v[3];
+    q = zgs_console_div(1.0f, v[3]);
     value = fog->z + fog->w * q;
     if (value < fog->x)
         value = fog->x;
@@ -38,7 +38,7 @@ int x2__CurRotTransPersClipFloat(Vector4 *out, const Vector4 *in) {
         if (v[axis] < -limit)
             flags |= 2 << (axis * 2);
     }
-    q = 1.0f / v[3];
+    q = zgs_console_div(1.0f, v[3]);
     out->x = x2_xglCurViewTranslation.x + (v[0] * q) * x2_xglCurViewScale.x;
     out->y = x2_xglCurViewTranslation.y + (v[1] * q) * x2_xglCurViewScale.y;
     out->z = x2_xglCurViewTranslation.z + (v[2] * q) * x2_xglCurViewScale.z;

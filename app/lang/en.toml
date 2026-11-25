@@ -729,6 +729,8 @@
 "problems.notice.hint" = "F1, then Problems, for the details."
 "problem.gpu.error" = "The graphics card reported an error"
 "problem.gpu.error.advice" = "Pictures may be wrong from here on. Save a problem report."
+"problem.float.divide" = "A float operation of the game divided by zero"
+"problem.float.invalid" = "A float operation of the game made a value that is not a number"
 "problem.save_failed" = "The game could not be saved"
 "problem.save_failed.advice" = "Check that the data folder can be written and has free room, then save again. Save a problem report if it fails again."
 "problem.script_stopped" = "A script of the game stopped because of an error"

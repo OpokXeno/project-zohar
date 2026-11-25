@@ -247,9 +247,9 @@ void x1_PLAY_ctrl(void) {
 
             if (stick.w > PLAY_STICK_THRESHOLD || (pad_data->buttons.half_28 & PLAY_PAD_SHOW_FRAME)) {
                 debug_frame_step = PLAY_SECONDS_PER_FRAME;
-                current_frame = (int)(play->currentTime / debug_frame_step);
-                start_frame = (int)(play->startTime / debug_frame_step);
-                end_frame = (int)(play->endTime / debug_frame_step);
+                current_frame = (int)zgs_console_div(play->currentTime, debug_frame_step);
+                start_frame = (int)zgs_console_div(play->startTime, debug_frame_step);
+                end_frame = (int)zgs_console_div(play->endTime, debug_frame_step);
                 x1_DB_reset(4, 8);
                 x1_DB_println(x1_playFrameFormat, current_frame, start_frame, end_frame);
             }
@@ -285,7 +285,7 @@ void x1_PLAY_ctrl(void) {
         for (observer = play->observers, observer_index = 31; observer_index >= 0; observer_index--, observer++) {
             if (observer->argument != 0) {
                 callback_params = &play->callbackParams;
-                play->callbackParams.frame = (int)(play->currentTime / observer_frame_step);
+                play->callbackParams.frame = (int)zgs_console_div(play->currentTime, observer_frame_step);
                 curve_index = 0;
                 curve_set = x1_TCH_getInfo(play->timeChart, observer->keyIndex);
                 if (curve_set->count != 0) {

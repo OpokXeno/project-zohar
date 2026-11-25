@@ -285,16 +285,19 @@ void x2_cfeMapInitRecords(CfeMap *group) {
         group->records[i].evaluated[0].vector.y = matrix[13];
         group->records[i].evaluated[0].vector.z = matrix[14];
         group->records[i].evaluated[0].vector.w = 1.0f;
-        group->records[i].evaluated[1].vector.x = asinf(matrix[9]);
+        group->records[i].evaluated[1].vector.x = zgs_console_asin(matrix[9]);
         group->records[i].evaluated[1].vector.y = atan2f(matrix[8], matrix[10]);
         if (matrix[5] >= 0.0f) {
             double sine = matrix[1];
+            float cosineSquared = 1.0f - matrix[9] * matrix[9];
 
-            group->records[i].evaluated[1].vector.z = asinf(sine / sqrt(1.0f - matrix[9] * matrix[9]));
+            group->records[i].evaluated[1].vector.z = zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
         } else {
             double sine = matrix[1];
+            float cosineSquared = 1.0f - matrix[9] * matrix[9];
 
-            group->records[i].evaluated[1].vector.z = 3.1415927f - asinf(sine / sqrt(1.0f - matrix[9] * matrix[9]));
+            group->records[i].evaluated[1].vector.z =
+                3.1415927f - zgs_console_asin(ZGS_DOUBLE_TO_FLOAT(sine / sqrt(cosineSquared)));
         }
         group->records[i].evaluated[1].vector.w = 1.0f;
         group->records[i].evaluated[2].vector.x = 1.0f;

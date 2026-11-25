@@ -186,7 +186,7 @@ static int GetIntersectionPointLineX(float *intersection, const float *line_star
         return 0;
     }
 
-    *intersection = (x - line_start[0]) / (line_end[0] - line_start[0]);
+    *intersection = zgs_console_div(x - line_start[0], line_end[0] - line_start[0]);
     return 1;
 }
 
@@ -196,7 +196,7 @@ static int GetIntersectionPointLineZ(float *intersection, const RgVector lineSta
         return 0;
     }
 
-    *intersection = (z - lineStart[2]) / (lineEnd[2] - lineStart[2]);
+    *intersection = zgs_console_div(z - lineStart[2], lineEnd[2] - lineStart[2]);
     return 1;
 }
 

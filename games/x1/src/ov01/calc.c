@@ -4441,32 +4441,32 @@ int x1_calcSpline(CalcSpline *spline, Vector4 *out, int mode) {
     switch (mode) {
     case 2:
         frame = spline->frame;
-        x1_calcBezierSub(spline, out, 0, 1.0f / (spline->duration - 1.0f) * frame);
+        x1_calcBezierSub(spline, out, 0, zgs_console_div(1.0f, spline->duration - 1.0f) * frame);
         break;
     case 1:
         frame = spline->frame;
-        step = (spline->duration - 1.0f) / (spline->count - 3);
+        step = zgs_console_div(spline->duration - 1.0f, spline->count - 3);
         if (calcSplineStepZero(step))
             break;
-        idx = frame / step;
-        x1_calcSplineSub(spline, out, idx, 1.0f / step * (frame - idx * step));
+        idx = zgs_console_div(frame, step);
+        x1_calcSplineSub(spline, out, idx, zgs_console_div(1.0f, step) * (frame - idx * step));
         break;
     case 3:
         frame = spline->frame;
-        step = (spline->duration - 1.0f) / (spline->count - 1);
+        step = zgs_console_div(spline->duration - 1.0f, spline->count - 1);
         if (calcSplineStepZero(step))
             break;
-        idx = frame / step;
-        x1_calcHermiteSub(spline, out, idx, 1.0f / step * (frame - idx * step));
+        idx = zgs_console_div(frame, step);
+        x1_calcHermiteSub(spline, out, idx, zgs_console_div(1.0f, step) * (frame - idx * step));
         break;
     case 0:
     default:
         frame = spline->frame;
-        step = (spline->duration - 1.0f) / (spline->count - 1);
+        step = zgs_console_div(spline->duration - 1.0f, spline->count - 1);
         if (calcSplineStepZero(step))
             break;
-        idx = frame / step;
-        x1_calcLinerSub(spline, out, idx, 1.0f / step * (frame - idx * step));
+        idx = zgs_console_div(frame, step);
+        x1_calcLinerSub(spline, out, idx, zgs_console_div(1.0f, step) * (frame - idx * step));
         break;
     }
     if (spline->duration <= frame) {
@@ -4536,10 +4536,13 @@ void x1_calcSplineSub(CalcSpline *spline, Vector4 *out, int idx, float t) {
     p1 = spline->points[idx + 1];
     p2 = spline->points[idx + 2];
     p3 = spline->points[idx + 3];
-    b0 = (-t3 + 3 * t2 - 3 * t + 1) / 6.0;
-    b1 = (3 * t3 - 6 * t2 + 4) / 6.0;
-    b2 = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6.0;
-    b3 = t3 / 6.0;
+    b0 = -t3 + 3 * t2 - 3 * t + 1;
+    b0 = ZGS_DOUBLE_TO_FLOAT(b0 / 6.0);
+    b1 = 3 * t3 - 6 * t2 + 4;
+    b1 = ZGS_DOUBLE_TO_FLOAT(b1 / 6.0);
+    b2 = -3 * t3 + 3 * t2 + 3 * t + 1;
+    b2 = ZGS_DOUBLE_TO_FLOAT(b2 / 6.0);
+    b3 = ZGS_DOUBLE_TO_FLOAT(t3 / 6.0);
     out->x = b0 * p0.x + b1 * p1.x + b2 * p2.x + b3 * p3.x;
     out->y = b0 * p0.y + b1 * p1.y + b2 * p2.y + b3 * p3.y;
     out->z = b0 * p0.z + b1 * p1.z + b2 * p2.z + b3 * p3.z;
@@ -4600,7 +4603,7 @@ void x1_calcHermiteSub(CalcSpline *spline, Vector4 *out, int idx, float t) {
 void x1_calcNormal(Vector4 *vec) {
     float scale;
 
-    scale = 1.0f / __builtin_sqrtf(vec->x * vec->x + vec->y * vec->y + vec->z * vec->z);
+    scale = zgs_console_div(1.0f, __builtin_sqrtf(vec->x * vec->x + vec->y * vec->y + vec->z * vec->z));
     if (scale == 0.0f) {
         vec->x = 0.0f;
         vec->y = 0.0f;

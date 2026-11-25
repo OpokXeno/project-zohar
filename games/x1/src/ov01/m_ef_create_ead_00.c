@@ -206,8 +206,8 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                         if (level > 8.0f) {
                             level = 8.0f;
                         }
-                        alpha[0] = (unsigned int)((float)alpha[0] * level / 8.0f);
-                        alpha[1] = (unsigned int)((float)alpha[1] * level / 8.0f);
+                        alpha[0] = (unsigned int)zgs_console_to_uint((float)alpha[0] * level / 8.0f);
+                        alpha[1] = (unsigned int)zgs_console_to_uint((float)alpha[1] * level / 8.0f);
                     } else {
                         alpha[0] = alpha[0] * (70 - stepFrame) / 8;
                         alpha[1] = alpha[1] * (70 - stepFrame) / 8;

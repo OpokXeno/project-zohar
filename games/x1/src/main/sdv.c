@@ -502,7 +502,7 @@ static void sdvAmbientApply(float frame) {
     float half = 0.5f;
     float divisor = 20.0f;
 
-    parameter = frame / divisor;
+    parameter = zgs_console_div(frame, divisor);
     /* Halve the RGB of both saved colors; the interpolation below moves toward these. */
     map_rgb = zgs_vec_scale_xyz(_sdvMapRgb, half);
     ambient = zgs_vec_scale_xyz(_sdvAmbient, half);
@@ -1614,7 +1614,7 @@ void x1_sdvExecAlter(SdvAlter *alter) {
         if (alter->parameters.mode >= 3) {
             float phase = alter->phase;
 
-            alter->phase = phase + alter->parameters.length / alter->parameters.max_samples;
+            alter->phase = phase + zgs_console_div(alter->parameters.length, alter->parameters.max_samples);
             if (alter->parameters.mode == 3) {
                 if (alter->wrapped == 0)
                     alter->level[alter->samples] = phase;
@@ -1755,7 +1755,8 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     /* The trail is drawn on every frame: its texture slides by the length of the drawn frame
      * and its images change once per logic frame. */
     if (alter->parameters.mode == 2) {
-        alter->phase -= alter->parameters.length / ((float)alter->parameters.max_samples * 2.0f) * x1_StepFrameDt;
+        alter->phase -=
+            zgs_console_div(alter->parameters.length, (float)alter->parameters.max_samples * 2.0f) * x1_StepFrameDt;
         if (alter->phase < -20.0f) {
             alter->phase += 20.0f;
         }
@@ -1763,8 +1764,8 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     memcpy(color, alter->parameters.rgba, sizeof(color));
     alpha = (float)alter->parameters.rgba[3];
     if (count >= 2) {
-        alpha_step = alpha / (count - 1) * 0.25f;
-        s_step = alter->parameters.length / (count - 1) * 0.25f;
+        alpha_step = zgs_console_div(alpha, count - 1) * 0.25f;
+        s_step = zgs_console_div(alter->parameters.length, count - 1) * 0.25f;
     }
     /* Textured strips when the trail has images, plain ones otherwise. The texture repeats
      * along the trail except in mode 3, and is clamped across it. */
@@ -1822,7 +1823,7 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             s_step = (alter->level[next] - textureS) * 0.25f;
         }
         for (k = 0; k < 5; k++) {
-            color[3] = (unsigned int)alpha;
+            color[3] = (unsigned int)zgs_console_to_uint(alpha);
             for (j = 0; j < 2; j++) {
                 SdvAlterVertex *vertex = &vertices[k * 2 + j];
 

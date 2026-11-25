@@ -493,8 +493,8 @@ static void xglCameraViewScreen(StudioCamera *studio, const Vector4 *offset) {
     float centerY;
 
     centerX = (screen->window.z + screen->window.x) * 0.5f - screen->resolution.x * 0.5f;
-    magnify = 54.0f / (float)(((int)(x1_DispEnv.display >> 23) & 0xf) + 1);
-    aspect = 12.272727f / magnify;
+    magnify = zgs_console_div(54.0f, (float)(((int)(x1_DispEnv.display >> 23) & 0xf) + 1));
+    aspect = zgs_console_div(12.272727f, magnify);
     centerY = (screen->window.w + screen->window.y) * 0.5f - screen->resolution.y * 0.5f;
     if ((int)near >= 0) {
         depth[0] = (int)near;
@@ -510,14 +510,16 @@ static void xglCameraViewScreen(StudioCamera *studio, const Vector4 *offset) {
         depth[1] = half + half;
     }
     if (screen->resolution.z > screen->resolution.w) {
-        x1_xglVectorScale(&scaled, &screen->resolution,
-                          (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerX)) / screen->resolution.z);
+        x1_xglVectorScale(
+            &scaled, &screen->resolution,
+            zgs_console_div(CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerX), screen->resolution.z));
     } else {
-        x1_xglVectorScale(&scaled, &screen->resolution,
-                          (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerY)) / screen->resolution.w);
+        x1_xglVectorScale(
+            &scaled, &screen->resolution,
+            zgs_console_div(CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerY), screen->resolution.w));
     }
-    screen->clipRange.z = screen->projection.x * (scaled.z / screen->resolution.z);
-    screen->clipRange.w = screen->projection.y * (scaled.w / screen->resolution.w);
+    screen->clipRange.z = screen->projection.x * zgs_console_div(scaled.z, screen->resolution.z);
+    screen->clipRange.w = screen->projection.y * zgs_console_div(scaled.w, screen->resolution.w);
     QuadwordCopy(&screen->projection, &screen->resolution);
     screen->projection.x *= aspect;
     screen->screenOffset.x = centerX + CAMERA_GS_COORD_CENTER;
@@ -658,8 +660,8 @@ void x1_xglCameraViewRecord(const StudioCamera *studio, ZrViewCamera *out) {
         out->position[i] = camera->transform[3][i];
     out->position[3] = 1.0f;
     out->tan_half_fov = tanf(camera->travel.fov * 0.5f);
-    out->aspect = screen->projection.y != 0.0f ? screen->projection.x / screen->projection.y : 0.0f;
-    guard = screen->projection.y != 0.0f ? screen->clipRange.w / screen->projection.y : 0.0f;
+    out->aspect = screen->projection.y != 0.0f ? zgs_console_div(screen->projection.x, screen->projection.y) : 0.0f;
+    guard = screen->projection.y != 0.0f ? zgs_console_div(screen->clipRange.w, screen->projection.y) : 0.0f;
     out->guard = guard;
     out->near_z = screen->clipRange.x;
     out->far_z = screen->clipRange.y;

@@ -416,7 +416,7 @@ static int _Geom2D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
         /* The vertical axis is scaled by the pixel aspect of the original's video mode: its
          * display circuit magnified the picture horizontally by the dots per pixel. */
         int dotsPerPixel = (XRG_PAINT2D_DISPLAY_DOTS + ZR_GAME_WIDTH - 1) / ZR_GAME_WIDTH;
-        float scale = 12.272727f / (54.0f / (float)dotsPerPixel);
+        float scale = zgs_console_div(12.272727f, zgs_console_div(54.0f, (float)dotsPerPixel));
 
         for (i = 0; i < 4; i++) {
             quad[i].y = quad[i].y * scale;

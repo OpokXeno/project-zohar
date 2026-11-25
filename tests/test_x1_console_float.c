@@ -185,6 +185,26 @@ static void test_helper_rules(void) {
     CHECK(zgs_console_sqrt(-4.0f) == 2.0f);
     CHECK(isfinite(zgs_console_sqrt(from_bits(0xffc00000u))));
 
+    /* R5 and the conversions made of it. */
+    CHECK(zgs_console_to_int(FLT_MAX) == INT32_MAX && zgs_console_to_int(-FLT_MAX) == INT32_MIN);
+    CHECK(zgs_console_to_uint(-5.0f) == 0xfffffffbu);
+    CHECK(zgs_console_to_uint(3000000000.0f) == 3000000000u);
+    CHECK(zgs_console_to_uint(FLT_MAX) == 0xffffffffu);
+    CHECK(zgs_console_to_uint(-FLT_MAX) == 0x80000000u);
+    {
+        /* A plain conversion to int of the game code (zohar_console_casts). */
+        volatile float large = 1e20f;
+
+        CHECK((int)large == INT32_MAX && (int)-large == INT32_MIN && (int)(large - large) == 0);
+    }
+
+    /* The functions of the C library outside their domain. */
+    CHECK(zgs_console_asin(1.5f) == FLT_MAX && zgs_console_asin(-1.5f) == FLT_MAX);
+    CHECK(zgs_console_acos(1.5f) == FLT_MAX && zgs_console_acos(from_bits(0xffc00000u)) == FLT_MAX);
+    CHECK(zgs_console_asin(0.5f) == asinf(0.5f) && zgs_console_acos(-1.0f) == acosf(-1.0f));
+    CHECK(zgs_console_fmod(3.0f, 0.0f) == FLT_MAX && zgs_console_fmod(7.5f, 2.0f) == 1.5f);
+    CHECK(zgs_console_library_sqrt(-4.0f) == FLT_MAX && zgs_console_library_sqrt(4.0f) == 2.0f);
+
     /* R6: every word compares, in the order of R1. */
     CHECK(zgs_console_lt(1.0f, from_bits(0x7fc00000u)));
     CHECK(zgs_console_lt(from_bits(0xffc00000u), -FLT_MAX));

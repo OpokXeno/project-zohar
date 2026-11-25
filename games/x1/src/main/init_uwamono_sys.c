@@ -2598,7 +2598,7 @@ static int NyuruCircle(Actor *x1_actor, const MapUnitRecord *unit) {
     gapZ = x1_actor->position.z - target.z;
     distance = __builtin_sqrtf(gapX * gapX + gapZ * gapZ);
     scale = (displacementLength - distance) * 0.25f;
-    angleCorrection = scale / (unit->dimensions.x * 2.0f);
+    angleCorrection = zgs_console_div(scale, unit->dimensions.x * 2.0f);
     if (0.0f < movedAngle - displacementAngle) {
         displacementAngle -= angleCorrection;
     } else {
@@ -2666,7 +2666,7 @@ static int NyuruMatrix(Actor *x1_actor, MapUnitRecord *unit, int mode) {
     relativeX = remainingX - unit->position.x;
     relativeZ = remainingZ - unit->position.z;
     alongX = relativeX * basis[0][0] + relativeZ * basis[0][2];
-    distance = __builtin_sqrtf(distanceSquared);
+    distance = zgs_console_sqrt(distanceSquared);
     if (distance == 0.0f) {
         return 0;
     }
@@ -2900,7 +2900,7 @@ int x1_CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float
     normal.y = 0.0f;
     scaledRadius = radius * UWAMONO_RADIUS_SCALE;
     reach = normal.x * normal.x + normal.y * normal.y + normal.z * normal.z;
-    reach = __builtin_sqrtf(reach) + scaledRadius;
+    reach = zgs_console_sqrt(reach) + scaledRadius;
     for (i = MAP_UNIT_COUNT - 1; i >= 0; i--) {
         candidates[i] = -1;
     }

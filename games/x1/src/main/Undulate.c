@@ -270,7 +270,7 @@ static float unduPlaneHeight(const UnduTriangle *triangle, const UnduVertex *nor
 
     if (!zgs_console_is_wide(normal->x) && !zgs_console_is_wide(normal->y) && !zgs_console_is_wide(normal->z) &&
         !zgs_console_is_wide(triangle->planeOffset) && normal->y != 0.0f)
-        return (triangle->planeOffset - normal->x * x - normal->z * z) / normal->y;
+        return zgs_console_div(triangle->planeOffset - normal->x * x - normal->z * z, normal->y);
     numerator = zgs_console_wide_sub(zgs_console_value(triangle->planeOffset),
                                     zgs_console_wide_mul(zgs_console_value(normal->x), zgs_console_value(x)));
     numerator = zgs_console_wide_sub(numerator, zgs_console_wide_mul(zgs_console_value(normal->z), zgs_console_value(z)));
@@ -744,7 +744,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduParam *query, const UnduT
                 else if (nearZeroMin < moveDz && moveDz < nearZeroMax)
                     moveSlope = x1_unduInitialSlopeTable[0];
                 else
-                    moveSlope = moveDz / moveDx;
+                    moveSlope = zgs_console_div(moveDz, moveDx);
                 edgeDx = edgeEnd->x - startX;
                 edgeDz = edgeEnd->z - startZ;
                 if (nearZeroMin < edgeDx && edgeDx < nearZeroMax)
@@ -752,7 +752,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduParam *query, const UnduT
                 else if (nearZeroMin < edgeDz && edgeDz < nearZeroMax)
                     edgeSlope = x1_unduInitialSlopeTable[0];
                 else
-                    edgeSlope = edgeDz / edgeDx;
+                    edgeSlope = zgs_console_div(edgeDz, edgeDx);
                 if (unduSlopeBits(&moveSlope) == 0) {
                     if (unduSlopeBits(&edgeSlope) == 0) {
                         lowZ = highZ;
@@ -789,15 +789,16 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduParam *query, const UnduT
                         crossX = highX;
                         crossZ = startZ;
                     } else {
-                        crossX = (collisionPoint[2] - startZ) / edgeSlope + startX;
+                        crossX = zgs_console_div(collisionPoint[2] - startZ, edgeSlope) + startX;
                         crossZ = collisionPoint[2];
                     }
                 } else if (unduSlopeBits(&edgeSlope) == UNDU_NEGATIVE_ZERO_BITS) {
-                    crossX = (startZ - collisionPoint[2]) / moveSlope + collisionPoint[0];
+                    crossX = zgs_console_div(startZ - collisionPoint[2], moveSlope) + collisionPoint[0];
                     crossZ = startZ;
                 } else {
-                    crossX = (edgeSlope * startX - startZ - moveSlope * collisionPoint[0] + collisionPoint[2]) /
-                             (edgeSlope - moveSlope);
+                    crossX =
+                        zgs_console_div(edgeSlope * startX - startZ - moveSlope * collisionPoint[0] + collisionPoint[2],
+                                        edgeSlope - moveSlope);
                     crossZ = moveSlope * (crossX - collisionPoint[0]) + collisionPoint[2];
                 }
                 dx = crossX - collisionPoint[0];
@@ -805,7 +806,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduParam *query, const UnduT
                 crossLength = __builtin_sqrtf(dx * dx + dz * dz);
                 dx = hitPoint[0] - collisionPoint[0];
                 dz = hitPoint[2] - collisionPoint[2];
-                scale = (crossLength - 0.001f) / __builtin_sqrtf(dx * dx + dz * dz);
+                scale = zgs_console_div(crossLength - 0.001f, __builtin_sqrtf(dx * dx + dz * dz));
                 status = UNDU_CROSS_DONE;
                 work->collisionAttribute = triangle;
                 normal = (const UnduVertex *)(work->normalData + triangle->normalOffset);

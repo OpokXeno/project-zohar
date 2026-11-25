@@ -727,6 +727,8 @@
 "problems.notice.hint" = "F1 y luego Problemas para ver los detalles."
 "problem.gpu.error" = "La tarjeta gráfica ha informado de un error"
 "problem.gpu.error.advice" = "Las imágenes pueden ser incorrectas a partir de ahora. Guarde un informe de problemas."
+"problem.float.divide" = "Una operación en coma flotante del juego ha dividido entre cero"
+"problem.float.invalid" = "Una operación en coma flotante del juego ha dado un valor que no es un número"
 "problem.save_failed" = "No se ha podido guardar la partida"
 "problem.save_failed.advice" = "Compruebe que se puede escribir en la carpeta de datos y que tiene espacio libre, y vuelva a guardar. Guarde un informe de problemas si vuelve a fallar."
 "problem.script_stopped" = "Un guion del juego se ha detenido por un error"

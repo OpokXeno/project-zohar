@@ -1,0 +1,23 @@
+# Float operations of Episode II that cannot meet the cases float_pass.py looks for.
+# nonzero FILE FUNCTION DIVISOR-REGEX # reason        skip FILE FUNCTION # reason
+
+# ---- The drawing code of the port: sizes of pictures, sheets and textures ----
+nonzero * * .*zr_frame_picture_width\(frame\).*   # the picture is at least as wide as the original's
+nonzero src/main/cfeEvaluate.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/nml_model_set.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/xgl_font.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov01/gr_gp_init.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/ov02/title.c * \(float\)\(?[\w>.-]*([wW]idth|[hH]eight)(\*16)?\)?   # the size of a texture or a sheet the code draws from
+nonzero src/main/cfeEvaluate.c cfe_emit_movie_quad x2_xglRoundUpPow2.*   # the size of the movie
+nonzero src/main/act_3.c x2_DrawDropShadowSubFront width   # the width of the picture
+nonzero src/main/gifState.c * \(16\.0f\*width\)   # the width of the picture
+nonzero src/main/pxy_packet_state.c shadow_page_sprite width   # the width of the picture
+nonzero src/main/xgl_packet_unpack.c tiWaterSendStrip width   # the width of the picture
+nonzero src/main/render_sprite.c * pictureWidth   # the width of the picture
+nonzero src/ov01/gr_gp_init.c * \(16\.0f\*\(float\)(width|height)\)   # the size of a texture
+skip src/main/gs_queue.c x2_gsPageVertex   # page drawing of the port, in its own arithmetic
+skip src/main/xenoActor.c xenoStep*   # the port's poses between two logic frames, every divisor tested
+
+# ---- Constants that the original keeps in variables ----
+nonzero src/main/runtime_camera.c * x2_cameraRadPerCentiDegDiv   # a constant
+nonzero src/main/runtime_math.c * centiScale   # 100

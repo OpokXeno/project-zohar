@@ -421,8 +421,10 @@ void x1_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
             grPoint(&vertices[i], point, matrix, &clipFlags, grColor(quad->color), 0);
         }
         /* The original sent the texel position in sixteenths, as an unsigned integer. */
-        vertices[i].s = grTexel((float)(unsigned int)(quad->s[i] * 16.0f) / 16.0f, packet->textureLeft, width);
-        vertices[i].t = grTexel((float)(unsigned int)(quad->t[i] * 16.0f) / 16.0f, packet->textureTop, height);
+        vertices[i].s =
+            grTexel((float)(unsigned int)zgs_console_to_uint(quad->s[i] * 16.0f) / 16.0f, packet->textureLeft, width);
+        vertices[i].t =
+            grTexel((float)(unsigned int)zgs_console_to_uint(quad->t[i] * 16.0f) / 16.0f, packet->textureTop, height);
     }
     grSendState(packet, 1);
     zr_2d_strip(packet->frame, vertices, 4);
@@ -554,7 +556,7 @@ float x1_grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vect
     x1_xglVectorMulMat(&local, matrix, point);
 
     outOfBounds = 0;
-    invW = 1.0f / local.w;
+    invW = zgs_console_div(1.0f, local.w);
     local.w = 1.0f;
     local.x *= invW;
     local.y *= invW;

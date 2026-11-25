@@ -210,9 +210,9 @@ short x2_uwamonoFindSelected(void) {
                                       &x2_uwamonoRecords[index].position);
             height = x2_uwamonoRecords[x2_uwamonoCurrentIndex].body.actor->position.y - x2_uwamonoRecords[index].position.y;
             if (height < 0) {
-                height = 0.0 - height;
+                height = ZGS_DOUBLE(0.0 - height);
             }
-            heightDistance = height;
+            heightDistance = ZGS_DOUBLE_TO_FLOAT(height);
             if (!(x2_gameWork.playerParams[0][0] < distance) && !(x2_gameWork.playerParams[1][0] < heightDistance) &&
                 x2_uwamonoRecords[index].state == 1) {
                 result = index;
@@ -293,7 +293,7 @@ void x2_uwamonoUpdateInReach(struct XenoActor *actor, int index) {
     if (height < 0) {
         height = -height;
     }
-    heightDistance = height;
+    heightDistance = ZGS_DOUBLE_TO_FLOAT(height);
     saved = record->position;
 
     if ((unsigned int)(actor->kind - 0x10000) < 0x4000) {

@@ -103,6 +103,31 @@ A game module keeps a register of the defects and limits of the original game th
 
 The visible text of Episode I's game code lives in text tables, not in the code (see [Text](../x1/text.md)). `tools/port/text_pass.py report`, registered as `text_pass_report`, puts every string literal of the game code files of the build list into one of three classes (`text`, `debug`, `ident`) with the rules of `tools/port/x1_text_rules.txt`, and prints the counts. It passes when no literal is undecided, when no literal that stays in the code carries a name the legal scan denies, and when no text of the tables ends inside a font control code, because the font would then read the next text as the code's operands. The pass's other commands rewrite the code and are run by hand.
 
+## The float checks
+
+The console's float units have no infinity and no not-a-number, saturate where IEEE arithmetic overflows or leaves a conversion undefined, and round toward zero, while double precision was computed in software with rounding to nearest. [Math](../x1/math.md) lists the rules. Game logic that meets such a case on a PC takes another path than on the console: a value that is not a number fails every comparison, spreads to everything computed from it, and never goes away. Two tools look for these cases, and neither depends on one game.
+
+`tools/port/float_pass.py --game GAME report` reads the compiler's syntax tree of every game code file in the build and lists the operations whose result can differ. CTest runs it as `x1_float_pass_report` and `x2_float_pass_report`, and it fails when one is left.
+
+| Class | What it lists |
+| --- | --- |
+| `div` | A float division whose divisor is not shown to be other than zero |
+| `sqrt` | A square root whose argument is not shown to be zero or more |
+| `libm` | `asinf`, `acosf` and `fmodf`, outside whose domain the console gave the largest float |
+| `double` | Arithmetic in double precision, and its conversion to float, outside `ZGS_DOUBLE` |
+| `convert` | A float converted to an unsigned or a narrow integer in one step |
+
+A divisor is shown to be other than zero by being a constant, by a test around the division or before it, or by a rule with a reason in `tools/port/GAME_float_rules.txt`. `rewrite` puts the functions of `engine/zgs_console_float.h` and the macros of `engine/zgs_compat.h` in, `list` prints the safe operations as well. An operation inside the text of a macro, or an expression that mixes float and double arithmetic, is listed with "by hand" and left. The pass is part of bringing a game's code into the build: it is run with `rewrite` when the files compile, and the report keeps later changes to the same rule.
+
+The second tool finds what happens in play. The program's option `--float-trap` (Linux on x86-64) lets the processor stop at every invalid operation and division by zero of the game's threads, records the place and goes on with the ordinary result, so the run stays the same ([the runtime](../base/runtime.md#the-float-trap)). The places are problems (`float.divide`, `float.invalid`) and the member `float_trap` of the run report. The preset `float-trap` builds the game code without operations that the code does not ask for, such as the unused lanes of packed instructions, which would be reported too. `tools/sweep/float_sweep.py` runs the program over scenes and recordings and gives every place its function and line:
+
+```sh
+cmake --preset float-trap && cmake --build --preset float-trap --target zohar
+python3 tools/sweep/float_sweep.py --game x2 --pack out/x2/main.zpk --scenes 2540,6317 --runs runs.txt
+```
+
+Each line of `runs.txt` is a run: a name and the program's arguments. The status is 0 when nothing is left, 1 when a place is and 2 when a run failed. The trap sees what a run reaches, also values that come from the game's data, and the pass sees every line of the code. Integer divisions by zero stop the process on x86-64 with or without the trap.
+
 ## The interface language check
 
 `language_en_complete` runs `zohar --check-language app/lang/en.toml`, the file the program's English texts are built from: it fails for a text that cannot be used and for a key that only the code adds. `language_es_complete` runs `zohar --check-language app/lang/es.toml`. The program registers every interface string it has, the descriptions of every option of every linked game included, then checks the file: syntax, entries that are not text or are empty, placeholders that do not match the English text, keys the program does not have, keys the file lacks, and text that is not UTF-8. The status is 1 when there is any problem, so the Spanish file must translate every string of the program, the game modules' included.

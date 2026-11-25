@@ -450,8 +450,10 @@ void x1_Script_Action(struct Actor *x1_actor) {
             }
         }
         if (script->turn.frame != -1) {
-            float heading = script->turn.start_angle + (script->turn.target_angle - script->turn.start_angle) *
-                                                           (float)script->turn.frame / (float)script->turn.duration;
+            float heading =
+                script->turn.start_angle +
+                zgs_console_div((script->turn.target_angle - script->turn.start_angle) * (float)script->turn.frame,
+                                (float)script->turn.duration);
             script->turn.frame++;
             x1_actor->rotation.y = heading;
             x1_actor->target_angle = heading;
@@ -836,16 +838,17 @@ void x1_Homing_Search(Actor *enemy) {
             float x = state->homing_positions[order[i]].elements[0];
             float y = state->homing_positions[order[i]].elements[1];
             float z = state->homing_positions[order[i]].elements[2];
-            short steps =
-                (short)(__builtin_sqrtf((previous_x - x) * (previous_x - x) + (previous_z - z) * (previous_z - z)) /
-                        HOMING_STEP_LENGTH);
+            short steps = (short)(int)(__builtin_sqrtf((previous_x - x) * (previous_x - x) +
+                                                       (previous_z - z) * (previous_z - z)) /
+                                       HOMING_STEP_LENGTH);
 
             if (steps != 0) {
                 steps++;
                 for (j = 0; j < steps; j++) {
-                    x1_TM_Script_Spline_Add(enemy->number, previous_x + (x - previous_x) * (j + 1) / steps,
-                                         previous_y + (y - previous_y) * (j + 1) / steps,
-                                         previous_z + (z - previous_z) * (j + 1) / steps);
+                    x1_TM_Script_Spline_Add(enemy->number,
+                                            previous_x + zgs_console_div((x - previous_x) * (j + 1), steps),
+                                            previous_y + zgs_console_div((y - previous_y) * (j + 1), steps),
+                                            previous_z + zgs_console_div((z - previous_z) * (j + 1), steps));
                 }
             } else {
                 x1_TM_Script_Spline_Add(enemy->number, x, y, z);

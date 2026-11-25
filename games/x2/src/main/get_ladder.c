@@ -272,13 +272,13 @@ body:
         xPlusSq = xPlusA * xPlusB;
         zPlusA = actor->position.z - (slot->position.z + cosf(slot->angle + 2.1816616f) * 0.87f);
         zPlusB = actor->position.z - (slot->position.z + cosf(slot->angle + 2.1816616f) * 0.87f);
-        leftDistance = __builtin_sqrtf(xPlusSq + zPlusA * zPlusB);
+        leftDistance = zgs_console_sqrt(xPlusSq + zPlusA * zPlusB);
         xMinusA = actor->position.x - (slot->position.x + sinf(slot->angle - 2.1816616f) * 0.87f);
         xMinusB = actor->position.x - (slot->position.x + sinf(slot->angle - 2.1816616f) * 0.87f);
         xMinusSq = xMinusA * xMinusB;
         zMinusA = actor->position.z - (slot->position.z + cosf(slot->angle - 2.1816616f) * 0.87f);
         zMinusB = actor->position.z - (slot->position.z + cosf(slot->angle - 2.1816616f) * 0.87f);
-        rightDistance = __builtin_sqrtf(xMinusSq + zMinusA * zMinusB);
+        rightDistance = zgs_console_sqrt(xMinusSq + zMinusA * zMinusB);
 
         if (footDistance < 0.7f &&
             x2_Check_Angle(actor->rotation.y, slot->angle - 0.5235988f, slot->angle + 0.5235988f) == 1 &&
@@ -424,7 +424,8 @@ void x2_On_Ladder(void) {
             actor->flags |= 1;
             x2_XenoActorApplySourceValue(actor);
         }
-        climb = ladderClimbFrom + (ladderClimbTo - ladderClimbFrom) * ladderClimbFrame / x2_gameWork.climbFrames -
+        climb = ladderClimbFrom +
+                zgs_console_div((ladderClimbTo - ladderClimbFrom) * ladderClimbFrame, x2_gameWork.climbFrames) -
                 actor->position.y;
         target = actor->position;
         target.y += 5.0f;
@@ -437,7 +438,8 @@ void x2_On_Ladder(void) {
             actor->flags |= 1;
             x2_XenoActorApplySourceValue(actor);
         }
-        climb = ladderClimbFrom + (ladderClimbTo - ladderClimbFrom) * ladderClimbFrame / x2_gameWork.climbFrames -
+        climb = ladderClimbFrom +
+                zgs_console_div((ladderClimbTo - ladderClimbFrom) * ladderClimbFrame, x2_gameWork.climbFrames) -
                 actor->position.y;
         /* The original adjusts target here without setting it first (only the climb-up case copies the position); kept
          * as is. */
@@ -458,7 +460,8 @@ void x2_On_Ladder(void) {
             x2_uwamonoSetMotion(x2_uwamonoCurrentIndex, 0x14, -2.0f);
             x2_XenoActorSetPlayRange(actor, 0, 0x1D);
             actor->flags &= ~1;
-            climb = ladderClimbFrom + (ladderClimbTo - ladderClimbFrom) * ladderClimbFrame / x2_gameWork.climbFrames -
+            climb = ladderClimbFrom +
+                    zgs_console_div((ladderClimbTo - ladderClimbFrom) * ladderClimbFrame, x2_gameWork.climbFrames) -
                     actor->position.y;
         }
         if (climb > 0.0f) {
@@ -477,7 +480,8 @@ void x2_On_Ladder(void) {
             x2_uwamonoSetMotion(x2_uwamonoCurrentIndex, 0x14, 2.0f);
             x2_XenoActorSetPlayRange(actor, 0, 0x1D);
             actor->flags &= ~1;
-            climb = ladderClimbFrom + (ladderClimbTo - ladderClimbFrom) * ladderClimbFrame / x2_gameWork.climbFrames -
+            climb = ladderClimbFrom +
+                    zgs_console_div((ladderClimbTo - ladderClimbFrom) * ladderClimbFrame, x2_gameWork.climbFrames) -
                     actor->position.y;
         }
         break;

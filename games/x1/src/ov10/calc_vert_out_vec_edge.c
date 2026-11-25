@@ -93,15 +93,15 @@ void x1_CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned
             diff.y = vertex->position.y - vertices[index].position.y;
             diff.z = vertex->position.z - vertices[index].position.z;
             length = __builtin_sqrtf(diff.x * diff.x + diff.y * diff.y + diff.z * diff.z);
-            vertex->outVec.x += diff.x / length;
-            vertex->outVec.y += diff.y / length;
-            vertex->outVec.z += diff.z / length;
+            vertex->outVec.x += zgs_console_div(diff.x, length);
+            vertex->outVec.y += zgs_console_div(diff.y, length);
+            vertex->outVec.z += zgs_console_div(diff.z, length);
         }
         length = __builtin_sqrtf(vertex->outVec.x * vertex->outVec.x + vertex->outVec.y * vertex->outVec.y +
                                  vertex->outVec.z * vertex->outVec.z);
-        vertex->outVec.x /= length;
-        vertex->outVec.y /= length;
-        vertex->outVec.z /= length;
+        vertex->outVec.x = zgs_console_div(vertex->outVec.x, length);
+        vertex->outVec.y = zgs_console_div(vertex->outVec.y, length);
+        vertex->outVec.z = zgs_console_div(vertex->outVec.z, length);
         vertex++;
     }
 }

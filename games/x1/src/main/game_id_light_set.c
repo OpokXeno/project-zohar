@@ -165,7 +165,7 @@ void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
             show->from = *light;
         }
         ACTOR_LIGHT_BLEND_STEPS(x1_actor)--;
-        fraction = 1.0f / x1_I2F(ACTOR_LIGHT_BLEND_STEPS(x1_actor) + 1);
+        fraction = zgs_console_div(1.0f, x1_I2F(ACTOR_LIGHT_BLEND_STEPS(x1_actor) + 1));
         x1_xglVectorInter(fraction, &light->ambient_color, &light->ambient_color, &target->ambient_color);
         for (pair = 0; pair < 3; pair++) {
             x1_xglVectorInter(fraction, &light->lights[pair].color, &light->lights[pair].color,

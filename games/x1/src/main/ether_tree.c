@@ -894,9 +894,9 @@ void x1_subRightDraw(EtherTreeRightData *record) {
     screenX = (*positionX + node->x) + center->x;
     screenY = (*positionY + node->y) + center->y;
     depth = node->z + 4.0f;
-    record->screenX = screenX;
-    record->screenY = screenY;
-    record->depth = depth;
+    record->screenX = (int)(screenX);
+    record->screenY = (int)(screenY);
+    record->depth = zgs_console_to_uint(depth);
     x1_endPrintExtFunc(0, END_PRINT_CMD_CIRCLE, &record->screenX);
 }
 
@@ -964,7 +964,7 @@ void x1_EtherTreeBlackDraw(void) {
             EtherTreeRibbonPoint *lowerLeft = &record->points[1];
             EtherTreeRibbonPoint *upperRight = &record->points[2];
             EtherTreeRibbonPoint *lowerRight = &record->points[3];
-            depth = system->node.z + 2.0f;
+            depth = zgs_console_to_uint(system->node.z + 2.0f);
             points[0].x = 0;
             points[0].y = 0;
             points[1].x = 0;
@@ -1307,11 +1307,11 @@ void x1_sub2ObjectLampDraw(EtherTreeObjectData *object) {
     originX = object->sprite.x;
     positionScale = node->scale;
     lampHeight = object->lamp.height;
-    object->lamp.width = lampWidth * sizeScale;
-    object->lamp.height = lampHeight * sizeScale;
+    object->lamp.width = (int)(lampWidth * sizeScale);
+    object->lamp.height = (int)(lampHeight * sizeScale);
     object->lamp.depth = object->sprite.depth + 1;
-    lamp->x = (originX + positionScale * 27.0f) - 2.0f;
-    object->lamp.y = (object->sprite.y + positionScale) - 3.0f;
+    lamp->x = (int)((originX + positionScale * 27.0f) - 2.0f);
+    object->lamp.y = (int)((object->sprite.y + positionScale) - 3.0f);
     x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE, lamp);
 }
 
@@ -1350,14 +1350,14 @@ void x1_EtherTreeObjectDraw(void) {
             object->sprite.y = (int)position.y;
             object->sprite.width = (int)(object->sprite.width * node->scale);
             object->sprite.height = (int)(object->sprite.height * node->scale);
-            object->sprite.depth = (unsigned int)position.z;
+            object->sprite.depth = (unsigned int)zgs_console_to_uint(position.z);
             {
                 EtherTreeObjectData *dimmedObject = &objects[i];
 
                 if (object->flags & 0x10) {
-                    dimmedObject->sprite.color[0] = (unsigned int)(object->sprite.color[0] * fade);
-                    objects[i].sprite.color[1] = (unsigned int)(object->sprite.color[1] * fade);
-                    objects[i].sprite.color[2] = (unsigned int)(object->sprite.color[2] * fade);
+                    dimmedObject->sprite.color[0] = (unsigned int)zgs_console_to_uint(object->sprite.color[0] * fade);
+                    objects[i].sprite.color[1] = (unsigned int)zgs_console_to_uint(object->sprite.color[1] * fade);
+                    objects[i].sprite.color[2] = (unsigned int)zgs_console_to_uint(object->sprite.color[2] * fade);
                 }
             }
             x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE, &objects[i].sprite.x);
@@ -1558,13 +1558,13 @@ void x1_EtherTreeCursolDraw(void) {
     x1_endSpriteSet(x1_cursor, 255);
     node = &system->node;
     position = &target->position;
-    x1_cursor->x = (position->x - 23.0f) + (node->x + center->x);
-    x1_cursor->y = (position->y - 28.0f) + (node->y + center->y);
-    x1_cursor->width = x1_cursor->width * node->scale;
-    x1_cursor->height = x1_cursor->height * node->scale;
-    x1_cursor->x = x1_cursor->x * node->scale;
-    x1_cursor->y = x1_cursor->y * node->scale;
-    x1_cursor->depth = (unsigned int)(node->z + 2.0f);
+    x1_cursor->x = (int)((position->x - 23.0f) + (node->x + center->x));
+    x1_cursor->y = (int)((position->y - 28.0f) + (node->y + center->y));
+    x1_cursor->width = (int)(x1_cursor->width * node->scale);
+    x1_cursor->height = (int)(x1_cursor->height * node->scale);
+    x1_cursor->x = (int)(x1_cursor->x * node->scale);
+    x1_cursor->y = (int)(x1_cursor->y * node->scale);
+    x1_cursor->depth = (unsigned int)zgs_console_to_uint(node->z + 2.0f);
     x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE, x1_cursor);
 }
 

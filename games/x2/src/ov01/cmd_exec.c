@@ -252,8 +252,8 @@ int x2_cmdExecute(BattleUnit *unit, CmdListBody *body) {
                             point[2] += units[i]->pose.position.z;
                         }
                     }
-                    point[0] /= (float)found;
-                    point[2] /= (float)found;
+                    point[0] = zgs_console_div(point[0], (float)found);
+                    point[2] = zgs_console_div(point[2], (float)found);
                     command.full.command = UNIT_CMD_TURN_AIM;
                     command.body.attackKind = 1;
                     x2_eventQueueAddUnitCommand(unit, &command.body);

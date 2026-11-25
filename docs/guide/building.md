@@ -39,6 +39,7 @@ The program is then `build/dev/app/zohar`, with the project data pack `x1.projec
 | `debug` | `Debug` | Clang | Unoptimised, for stepping through code |
 | `release` | `Release` | Clang | The build of the release archive. SDL is built from the pinned source and linked statically (`ZOHAR_SYSTEM_SDL=OFF`) |
 | `asan` | `Debug` | Clang | The address and undefined behaviour sanitizers (`ZOHAR_SANITIZE=ON`). The test preset passes the suppression files in `tools/ci/` |
+| `float-trap` | `RelWithDebInfo` | Clang | For runs with `--float-trap` (`ZOHAR_FLOAT_TRAP=ON`): the game code computes no float operation it does not ask for ([the float checks](checks.md#the-float-checks)) |
 | `gcc` | `RelWithDebInfo` | GCC | The base, the converter, the tools and their tests, built with a second compiler |
 
 The game code builds with Clang only, and the configure step warns when another compiler is chosen. A GCC build therefore has no game libraries, and without them no program `zohar` and no release archive. It still checks that the base and the tools are portable C and C++.
@@ -52,6 +53,7 @@ These cache variables change what the configure step does. Pass them with `-D` a
 | `ZOHAR_SYSTEM_SDL` | `ON` | Use an installed SDL 3.4 package when CMake finds one, and build SDL from the pinned source otherwise |
 | `ZOHAR_BUILD_TESTS` | `ON` | Build the tests and register them with `ctest` |
 | `ZOHAR_SANITIZE` | `OFF` | Build everything with the address and undefined behaviour sanitizers, at `-O1` with frame pointers |
+| `ZOHAR_FLOAT_TRAP` | `OFF` | Build the game code for runs with `--float-trap` |
 | `ZOHAR_DEP_CACHE` | `third_party/_cache` | Where downloads and the movie decoding library are kept |
 | `ZOHAR_WGPU_ROOT` | empty | A folder of a graphics library build (with `include/webgpu/webgpu.h` and `lib/`) to use in place of the pinned binary |
 | `ZOHAR_X1_DATA_DIR` | `out/x1` | The folder of converted Episode I data that the tests read. Tests that need it skip when its packs are absent |

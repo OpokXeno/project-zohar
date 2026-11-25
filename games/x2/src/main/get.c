@@ -59,13 +59,14 @@ int x2_padRightStickRotate(int sector_count) {
     float count = (float)sector_count;
     int sector = x2_padDebugSector;
 
-    if ((float)(sector + 1) * GET_TWO_PI / count <= angle && angle <= (float)(sector + 2) * GET_TWO_PI / count) {
+    if (zgs_console_div((float)(sector + 1) * GET_TWO_PI, count) <= angle &&
+        angle <= zgs_console_div((float)(sector + 2) * GET_TWO_PI, count)) {
         sector = (sector + 1) % (sector_count - 1);
         x2_padDebugSector = sector;
         if (sector == 0)
             x2_padDebugCount++;
-    } else if (!((float)x2_padDebugSector * GET_TWO_PI / count <= angle &&
-                 angle <= (float)(x2_padDebugSector + 1) * GET_TWO_PI / count)) {
+    } else if (!(zgs_console_div((float)x2_padDebugSector * GET_TWO_PI, count) <= angle &&
+                 angle <= zgs_console_div((float)(x2_padDebugSector + 1) * GET_TWO_PI, count))) {
         sector = 0;
         x2_padDebugSector = 0;
     }
@@ -215,9 +216,9 @@ void x2_Get_MiddlePoint(const Vector4 *start, const Vector4 *following, short po
         result->z = following->z;
         result->w = 1.0f;
     } else {
-        result->x = start->x + (following->x - start->x) * (float)point_index / (float)point_count;
-        result->y = start->y + (following->y - start->y) * (float)point_index / (float)point_count;
-        result->z = start->z + (following->z - start->z) * (float)point_index / (float)point_count;
+        result->x = start->x + zgs_console_div((following->x - start->x) * (float)point_index, (float)point_count);
+        result->y = start->y + zgs_console_div((following->y - start->y) * (float)point_index, (float)point_count);
+        result->z = start->z + zgs_console_div((following->z - start->z) * (float)point_index, (float)point_count);
         result->w = 1.0f;
     }
 }
@@ -262,13 +263,14 @@ void x2_Get_MiddlePoint_Curve(const Vector4 *start, const Vector4 *following, sh
         part_weight += curve_weights[k];
         part_product += curve_weights[k] * curve_values[k];
         sample = span_start;
-        ratio = part_product / sum_product;
+        ratio = zgs_console_div(part_product, sum_product);
         /* Steps sample over the samples of this span. The blend and the point_index test sit in the
            loop condition (the original's shape: its first test is copied ahead of the loop with
            sample == span_start, and the span limit is recomputed on every step). */
         while (sample < (point_count * (int)part_weight) / total_weight &&
-               (blend = prev_ratio + (ratio - prev_ratio) * (float)(sample - span_start) /
-                                         ((float)point_count * part_weight / sum_weight - (float)span_start),
+               (blend = prev_ratio + zgs_console_div((ratio - prev_ratio) * (float)(sample - span_start),
+                                                     zgs_console_div((float)point_count * part_weight, sum_weight) -
+                                                         (float)span_start),
                 sample != point_index || (reached_from = 1, 0)))
             sample++;
         if (reached_from == 1)
@@ -288,7 +290,7 @@ void x2_Get_MiddlePoint_Parabora(const Vector4 *first, const Vector4 *second, in
     int total_value = (short)total;
     int midpoint = (int)((short)total + ((unsigned int)(total << 16) >> 31)) >> 1;
     int delta = midpoint - current_value;
-    float adjusted_height = height * (float)(delta * delta) / (float)(midpoint * midpoint);
+    float adjusted_height = zgs_console_div(height * (float)(delta * delta), (float)(midpoint * midpoint));
     height -= adjusted_height;
 
     if (current_value == total_value) {
@@ -297,10 +299,11 @@ void x2_Get_MiddlePoint_Parabora(const Vector4 *first, const Vector4 *second, in
         destination->z = second->z;
         destination->w = second->w;
     } else {
-        destination->x = first->x + (second->x - first->x) * (float)current_value / (float)total_value;
-        destination->y = first->y + (second->y - first->y) * (float)current_value / (float)total_value + height;
-        destination->z = first->z + (second->z - first->z) * (float)current_value / (float)total_value;
-        destination->w = first->w + (second->w - first->w) * (float)current_value / (float)total_value;
+        destination->x = first->x + zgs_console_div((second->x - first->x) * (float)current_value, (float)total_value);
+        destination->y =
+            first->y + zgs_console_div((second->y - first->y) * (float)current_value, (float)total_value) + height;
+        destination->z = first->z + zgs_console_div((second->z - first->z) * (float)current_value, (float)total_value);
+        destination->w = first->w + zgs_console_div((second->w - first->w) * (float)current_value, (float)total_value);
     }
 }
 
@@ -335,7 +338,7 @@ void x2_Check_Wall(const Vector4 *start, char *flags, short steps, int unused, i
 
         probe.w = 0.0f;
         for (index = first_index; index < end_index; index++) {
-            angle = (float)index * GET_TWO_PI / (float)steps;
+            angle = zgs_console_div((float)index * GET_TWO_PI, (float)steps);
             probe.x = start->x + sinf(angle) * radius;
             probe.y = start->y;
             probe.z = start->z + cosf(angle) * radius;
@@ -354,7 +357,7 @@ void x2_Check_Wall(const Vector4 *start, char *flags, short steps, int unused, i
 void x2_Get_One_Step(float length, const Vector4 *source, const Vector4 *destination, Vector4 *output) {
     float x_step = destination->x - source->x;
     float z_step = destination->z - source->z;
-    float inverse_distance = 1.0f / x2_Get_Distance(source, destination);
+    float inverse_distance = zgs_console_div(1.0f, x2_Get_Distance(source, destination));
 
     output->x = x_step * inverse_distance * length;
     output->y = 0.0f;
@@ -380,9 +383,9 @@ short x2_Check_Straight(const Vector4 *first, const Vector4 *second, short steps
     step = 0;
     if (steps >= 0) {
         for (; step <= steps; step++) {
-            cur.x = first->x + (second->x - first->x) * (float)step / (float)steps;
-            cur.y = first->y + (second->y - first->y) * (float)step / (float)steps;
-            cur.z = first->z + (second->z - first->z) * (float)step / (float)steps;
+            cur.x = first->x + zgs_console_div((second->x - first->x) * (float)step, (float)steps);
+            cur.y = first->y + zgs_console_div((second->y - first->y) * (float)step, (float)steps);
+            cur.z = first->z + zgs_console_div((second->z - first->z) * (float)step, (float)steps);
             if ((territory_index != 0 && x2_Get_Attr(&cur, map_index, 0) != x2_eneTerritoryID[territory_index]) ||
                 x2_HitCheckMapUnitPosSize(&cur, radius) != -1 || x2_Check_Actor(&cur, ready) == 1) {
                 *destination = prev;
@@ -420,9 +423,9 @@ int x2_Check_Straight_ID(float radius, const Vector4 *start, const Vector4 *end,
     last_step = steps;
     if (last_step >= 0) {
         do {
-            pos.x = start->x + (end->x - start->x) * (float)index / steps;
-            pos.y = start->y + (end->y - start->y) * (float)index / steps;
-            pos.z = start->z + (end->z - start->z) * (float)index / steps;
+            pos.x = start->x + zgs_console_div((end->x - start->x) * (float)index, steps);
+            pos.y = start->y + zgs_console_div((end->y - start->y) * (float)index, steps);
+            pos.z = start->z + zgs_console_div((end->z - start->z) * (float)index, steps);
             if (x2_UnduCheck(&pos, 0, &x2_UnduTemp.object) == -1000.0f || x2_HitCheckMapUnitPos(&pos) != -1) {
                 result->x = cur.x;
                 result->y = cur.y;
@@ -585,11 +588,11 @@ float x2_Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float target, floa
 
     delta = target - current;
     if (__builtin_fabsf(delta) < GET_PI) {
-        current += delta / speed;
+        current += zgs_console_div(delta, speed);
     } else if (delta < -GET_PI) {
-        current += (delta + GET_TWO_PI) / speed;
+        current += zgs_console_div(delta + GET_TWO_PI, speed);
     } else {
-        current -= (GET_TWO_PI - delta) / speed;
+        current -= zgs_console_div(GET_TWO_PI - delta, speed);
     }
     if (current <= -GET_PI)
         current += GET_TWO_PI;
@@ -809,7 +812,7 @@ void x2_GetBSplineLoopDummy(short frame, short count, short period, Vector4 *poi
     phase = (unsigned short)(frame % period);
     base = (unsigned short)(segment % count);
     next = base + 1;
-    steps = (int)(x2_Get_Distance(&points[base], &points[next % count]) / cursor->moveSpeed);
+    steps = (int)zgs_console_div(x2_Get_Distance(&points[base], &points[next % count]), cursor->moveSpeed);
     cursor->timerLimit = (short)steps;
     if (phase >= cursor->timerLimit - 1) {
         cursor->trailStep = (short)((unsigned short)cursor->trailStep - cursor->trailStep % 128 + 128);
@@ -823,9 +826,12 @@ void x2_GetBSplineLoopDummy(short frame, short count, short period, Vector4 *poi
         destination->y = points[base].y;
         destination->z = points[base].z;
     } else {
-        out->vector.x = points[base].x + (points[next % count].x - points[base].x) * phase / cursor->timerLimit;
-        out->vector.y = points[base].y + (points[next % count].y - points[base].y) * phase / cursor->timerLimit;
-        out->vector.z = points[base].z + (points[next % count].z - points[base].z) * phase / cursor->timerLimit;
+        out->vector.x =
+            points[base].x + zgs_console_div((points[next % count].x - points[base].x) * phase, cursor->timerLimit);
+        out->vector.y =
+            points[base].y + zgs_console_div((points[next % count].y - points[base].y) * phase, cursor->timerLimit);
+        out->vector.z =
+            points[base].z + zgs_console_div((points[next % count].z - points[base].z) * phase, cursor->timerLimit);
     }
     destination->w = 1.0f;
 }

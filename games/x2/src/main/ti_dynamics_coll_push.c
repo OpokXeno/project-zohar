@@ -144,7 +144,7 @@ void x2_tiDynamicsCollPushOutCapsule(Vector4 *position, Vector4 *velocity, TiCol
     x2_tiDynamicsCollPushPointOutOfSphere(&point, &x2_tiDynamicsCollCapsuleCenter, capsule->radius);
     absHeight = point.y;
     if (absHeight < 0.0) {
-        absHeight = 0.0 - absHeight;
+        absHeight = ZGS_DOUBLE(0.0 - absHeight);
     }
     if (!(absHeight < capsule->height + 0.0f)) {
         return;

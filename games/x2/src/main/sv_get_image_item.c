@@ -566,7 +566,8 @@ static void svProgramDrawQuad(const SvQueuedRecord *record, int drawMode) {
         for (corner = 0; corner < 4; corner++) {
             /* Boards divide each corner by its own w and keep 1 / w for the texture; the other modes divide every
              * corner by the first corner's w. */
-            float q = drawMode >= 5 && drawMode <= 10 ? 1.0f / clip[corner][3] : 1.0f / clip[0][3];
+            float q = drawMode >= 5 && drawMode <= 10 ? zgs_console_div(1.0f, clip[corner][3])
+                                                      : zgs_console_div(1.0f, clip[0][3]);
 
             divided[corner][0] = clip[corner][0] * q;
             divided[corner][1] = clip[corner][1] * q;
@@ -609,7 +610,7 @@ static void svProgramDrawPolygon(const SvQueuedRecord *record) {
         float q;
 
         svProgramApply(point, at, clip);
-        q = 1.0f / point[3];
+        q = zgs_console_div(1.0f, point[3]);
         divided[0] = point[0] * q;
         divided[1] = point[1] * q;
         divided[2] = point[2] * q;
@@ -2025,7 +2026,7 @@ int x2_svProjectVertex(SvScreenVertex *out, Matrix4 *matrix, const Vector4 *vect
     XglCamera *camera;
 
     x2_MMathApplyMatrix(&clip, matrix, vector);
-    invW = 1.0f / clip.w;
+    invW = zgs_console_div(1.0f, clip.w);
     clip = zgs_vec_scale_xyz(clip, invW);
     if (clip.x < -1.0f || 1.0f < clip.x || clip.y < -1.0f || 1.0f < clip.y || clip.z < -1.0f || 1.0f < clip.z) {
         clipFlags = 0x8000;

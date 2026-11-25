@@ -495,9 +495,9 @@ void x1_objHatoVec(ObjectTask *task, int steps) {
     work = task->work;
     transform = &work->transform;
     deltaX = transform->target.x - transform->homogeneousVector.x;
-    transform->velocity.x = deltaX / steps;
-    transform->velocity.y = (transform->target.y - transform->homogeneousVector.y) / steps;
-    transform->velocity.z = (transform->target.z - transform->homogeneousVector.z) / steps;
+    transform->velocity.x = zgs_console_div(deltaX, steps);
+    transform->velocity.y = zgs_console_div(transform->target.y - transform->homogeneousVector.y, steps);
+    transform->velocity.z = zgs_console_div(transform->target.z - transform->homogeneousVector.z, steps);
 
     if ((deltaX < 0.0f ? (magnitudeX = -deltaX) : deltaX) < 0.5f) {
         transform->homogeneousVector.x = transform->target.x;

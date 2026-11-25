@@ -1179,7 +1179,8 @@ int x2_recordStageColor(int mode, int alpha) {
     case 1: return (alpha << 24) | 0x808080;
     case 0: return 0x40808080;
     case 2:
-        alpha = x2_xglWrapIntRange((int)(sinf(x2_recordAngle * 3.141592 / 180.0) * 5.0f + 80.0f), 0, 0x7F);
+        alpha = x2_xglWrapIntRange((int)(sinf(ZGS_DOUBLE_TO_FLOAT(x2_recordAngle * 3.141592 / 180.0)) * 5.0f + 80.0f),
+                                   0, 0x7F);
         return (alpha << 24) | 0x808080;
     default: return 0;
     }
@@ -1191,7 +1192,8 @@ int x2_recordStageColor(int mode, int alpha) {
 int x2_recordPulseColor(void) {
     int alpha;
 
-    alpha = x2_xglWrapIntRange((int)(cosf(x2_recordAngle * 3.141592 / 180.0) * 5.0f + 80.0f), 0, 0x7F);
+    alpha =
+        x2_xglWrapIntRange((int)(cosf(ZGS_DOUBLE_TO_FLOAT(x2_recordAngle * 3.141592 / 180.0)) * 5.0f + 80.0f), 0, 0x7F);
     return (alpha << 24) | 0x808080;
 }
 

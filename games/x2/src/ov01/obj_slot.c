@@ -140,7 +140,7 @@ static void objSlotShowWrite(struct ObjSlot *slot, const ObjSlotShowValue *value
 
     switch (value->kind) {
     case OBJ_SHOW_COUNT: *(int *)at = (int)floorf(shown + 0.5f); break;
-    case OBJ_SHOW_BYTE_COUNT: *(signed char *)at = (signed char)floorf(shown + 0.5f); break;
+    case OBJ_SHOW_BYTE_COUNT: *(signed char *)at = (signed char)(int)(floorf(shown + 0.5f)); break;
     default: *(float *)at = shown; break;
     }
 }

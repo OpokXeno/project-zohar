@@ -1,5 +1,6 @@
 /* The debugging facilities of a session (debug_wiring.h). */
 #include "debug_wiring.h"
+#include "float_trap.h"
 #include "problem_report.h"
 #include "speed_control.h"
 
@@ -512,6 +513,7 @@ void debug_turn(DebugWiring *d, bool deterministic, bool unfocused) {
     context.settings_page_open = d->overlay && zdbg_overlay_page_open(d->overlay);
     context.unfocused = unfocused;
     zdbg_detectors_run(&context);
+    float_trap_turn();
     zdbg_problems_turn();
     /* The log file reaches the disk every two seconds, so that little is lost when the process
      * ends abruptly. */

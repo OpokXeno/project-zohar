@@ -39,7 +39,8 @@ zohar_test(test_zdbg_freecam test_zdbg_freecam.cpp)
 add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
                ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
                ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
-               ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
+               ${PROJECT_SOURCE_DIR}/app/overrides.cpp ${PROJECT_SOURCE_DIR}/app/debug_wiring.cpp ${PROJECT_SOURCE_DIR}/app/float_trap.cpp
+               ${PROJECT_SOURCE_DIR}/app/speed_control.cpp
                ${PROJECT_SOURCE_DIR}/app/perf_stats.cpp ${PROJECT_SOURCE_DIR}/app/problem_report.cpp
                ${PROJECT_SOURCE_DIR}/app/autosave.cpp)
 target_link_libraries(test_settings_view PRIVATE zohar_base zohar_lang zohar_imgui zohar_stb zohar_warnings)
@@ -61,6 +62,9 @@ target_include_directories(test_display_options PRIVATE ${PROJECT_SOURCE_DIR}/ap
 zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zrt_speed test_zrt_speed.cpp)
+# The float trap, which exists on one kind of system only and is skipped on the others.
+zohar_test(test_zrt_float_trap test_zrt_float_trap.cpp)
+set_tests_properties(test_zrt_float_trap PROPERTIES SKIP_RETURN_CODE 77)
 # The player's fast forward and battle speed over the frame clock, built from the program's own source.
 zohar_test(test_speed_control test_speed_control.cpp ${PROJECT_SOURCE_DIR}/app/speed_control.cpp ${PROJECT_SOURCE_DIR}/app/program_controls.cpp)
 target_include_directories(test_speed_control PRIVATE ${PROJECT_SOURCE_DIR}/app)
@@ -234,6 +238,14 @@ if(Python3_FOUND)
     add_test(NAME text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py report)
     add_test(NAME x2_text_pass_report
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py --game x2 report)
+    # Every float operation of the game code whose result can differ from the console's follows the
+    # console's rules. Reads the syntax trees of the compiler that builds the game code.
+    if(TARGET zohar_x1_main AND CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
+        foreach(_game x1 x2)
+            add_test(NAME ${_game}_float_pass_report COMMAND ${Python3_EXECUTABLE}
+                     ${PROJECT_SOURCE_DIR}/tools/port/float_pass.py --game ${_game} --build ${CMAKE_BINARY_DIR} report)
+        endforeach()
+    endif()
     # The reference capture suite's runner, with pictures and a stand-in program made by the test.
     add_test(NAME suite_runner COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_suite_runner.py
              $<TARGET_FILE:zimgcmp>)

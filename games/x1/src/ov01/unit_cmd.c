@@ -412,8 +412,8 @@ BattleUnit *x1_unitCreate(s16 *pl, int side, UnitTaskFunc func) {
     act->position.x = ((Vector4 *)x1_dataPosTblGet(pl[1]))->x;
     act->position.y = ((Vector4 *)x1_dataPosTblGet(pl[1]))->y;
     act->position.z = ((Vector4 *)x1_dataPosTblGet(pl[1]))->z;
-    act->rotation.z = zero;
-    act->rotation.x = zero;
+    act->rotation.z = ZGS_DOUBLE_TO_FLOAT(zero);
+    act->rotation.x = ZGS_DOUBLE_TO_FLOAT(zero);
     act->rotation.y = up->defaultYaw;
     if (pos < 0) {
         act->position.x = -act->position.x;
@@ -431,7 +431,7 @@ BattleUnit *x1_unitCreate(s16 *pl, int side, UnitTaskFunc func) {
     act->flags |= 0x300;
     act->drawEnv.renderLevel |= 0x200;
     unit->x1_actor->flags |= 8;
-    x1_actorBattle(act)->transparency = zero;
+    x1_actorBattle(act)->transparency = ZGS_DOUBLE_TO_FLOAT(zero);
     x1_unitTransPlaced(act);
     x1_actorBattle(act)->posSnapX = 0.1f;
     x1_actorBattle(act)->motionFrame = 0;
@@ -1770,8 +1770,8 @@ int x1_unitCmdTurn(BattleUnit *unit) {
             }
             if (n > 0) {
                 f = n;
-                tgt->x = tgt->x / f;
-                tgt->z = tgt->z / f;
+                tgt->x = zgs_console_div(tgt->x, f);
+                tgt->z = zgs_console_div(tgt->z, f);
             }
         }
         if (idx < 0) {
@@ -1853,10 +1853,10 @@ int x1_unitCmdTurnSub(BattleUnit *unit, int mode) {
                 dst->y = dst->y + 6.2831855f;
             } else {
                 tgt->y = tgt->y - 6.2831855f;
-                dst->y = dst->y + 6.2831854820251465;
+                dst->y = ZGS_DOUBLE_TO_FLOAT(dst->y + 6.2831854820251465);
             }
         }
-        tgt->y = tgt->y / rate;
+        tgt->y = zgs_console_div(tgt->y, rate);
         if (mode == 0) {
             if (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
                 x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
@@ -2121,7 +2121,7 @@ int x1_unitCmdMoveChaJump2(BattleUnit *unit) {
     hopLength = unitWorkHopLength(unit->work);
     if (x1_actor->moveState == 0) {
         length = x1_unitCmdLenGet(unit);
-        *hopLength = length / hops;
+        *hopLength = zgs_console_div(length, hops);
         x1_unitCmdDivSet(unit, length, *hopLength);
         x1_unitCmdVASet(unit, 3, 0);
         x1_actor->moveState++;
@@ -3056,8 +3056,8 @@ void x1_unitCmdVASet(BattleUnit *unit, int cmdId, int arg2) {
         float ax = act->position.x;
         float t0 = tgt[0];
 
-        act->velocity.x = (t0 - ax) / len;
-        act->velocity.z = (tgt[2] - az) / len;
+        act->velocity.x = zgs_console_div(t0 - ax, len);
+        act->velocity.z = zgs_console_div(tgt[2] - az, len);
         act->acceleration.x = 0.0f;
         act->acceleration.z = 0.0f;
     }

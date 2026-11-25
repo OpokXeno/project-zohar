@@ -507,7 +507,8 @@ void x2_xglCameraViewScreen(XglCamera *camera, const Vector4 *offset) {
 
     offsetX = (screen->window.z + screen->window.x) * 0.5f - screen->resolution.x * 0.5f;
     offsetY = (screen->window.w + screen->window.y) * 0.5f - screen->resolution.y * 0.5f;
-    scale = (135.0f / 11.0f) / (54.0f / (float)(((int)(x2_DispEnv.display1.value >> 23) & 0xF) + 1));
+    scale = zgs_console_div(135.0f / 11.0f,
+                            zgs_console_div(54.0f, (float)(((int)(x2_DispEnv.display1.value >> 23) & 0xF) + 1)));
     depthA = (float)screen->depthMin;
     depthB = (float)(unsigned int)(screen->depthMax - screen->depthMin);
     if (screen->resolution.z > screen->resolution.w) {
@@ -519,13 +520,14 @@ void x2_xglCameraViewScreen(XglCamera *camera, const Vector4 *offset) {
             screen->resolution.z > (float)ZR_GAME_WIDTH ? (float)ZR_GAME_WIDTH : screen->resolution.z;
 
         x2_xglVectorScale(&scaled, &screen->resolution,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetX)) / width);
+                          zgs_console_div(CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetX), width));
     } else {
-        x2_xglVectorScale(&scaled, &screen->resolution,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetY)) / screen->resolution.w);
+        x2_xglVectorScale(
+            &scaled, &screen->resolution,
+            zgs_console_div(CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * offsetY), screen->resolution.w));
     }
-    screen->clipRange.vector.z = screen->projection.x * (scaled.z / screen->resolution.z);
-    screen->clipRange.vector.w = screen->projection.y * (scaled.w / screen->resolution.w);
+    screen->clipRange.vector.z = screen->projection.x * zgs_console_div(scaled.z, screen->resolution.z);
+    screen->clipRange.vector.w = screen->projection.y * zgs_console_div(scaled.w, screen->resolution.w);
     x2_xglVectorCopy_001B2008(&screen->projection, &screen->resolution);
     screen->projection.x = screen->projection.x * scale;
     screen->projection.z = screen->projection.z * scale;
@@ -550,11 +552,11 @@ void x2_xglCameraViewTravel(XglCamera *camera, Vector4 *offset) {
 
     scale.x = tanf(travel->fov * 0.5f);
     scale.y = scale.x;
-    scale.z = scale.x * (screen->clipRange.vector.w / screen->projection.y);
+    scale.z = scale.x * zgs_console_div(screen->clipRange.vector.w, screen->projection.y);
     scale.w = scale.z;
-    aspect.x = screen->projection.x / screen->projection.y;
+    aspect.x = zgs_console_div(screen->projection.x, screen->projection.y);
     aspect.y = aspect.x;
-    aspect.z = screen->clipRange.vector.z / screen->clipRange.vector.w;
+    aspect.z = zgs_console_div(screen->clipRange.vector.z, screen->clipRange.vector.w);
     aspect.w = aspect.z;
     travel->frustum.corner[3].x = screen->clipRange.vector.x;
     travel->frustum.corner[3].y = screen->clipRange.vector.y;
@@ -853,8 +855,8 @@ void x2_xglCameraViewRecord(const XglCamera *camera, ZrViewCamera *out) {
         out->position[i] = camera->travel.transform[3][i];
     out->position[3] = 1.0f;
     out->tan_half_fov = tanf(camera->travel.fov * 0.5f);
-    out->aspect = screen->projection.y != 0.0f ? screen->projection.x / screen->projection.y : 0.0f;
-    guard = screen->projection.y != 0.0f ? screen->clipRange.component[3] / screen->projection.y : 0.0f;
+    out->aspect = screen->projection.y != 0.0f ? zgs_console_div(screen->projection.x, screen->projection.y) : 0.0f;
+    guard = screen->projection.y != 0.0f ? zgs_console_div(screen->clipRange.component[3], screen->projection.y) : 0.0f;
     out->guard = guard;
     out->near_z = screen->clipRange.component[0];
     out->far_z = screen->clipRange.component[1];
@@ -879,7 +881,7 @@ void x2_xglCameraViewParams(const XglCamera *camera, unsigned int id, ZrViewPara
     /* xglPacketInitVuState: the vertex program multiplies S, T and Q by tan(20 degrees) / tan(fov / 2)
      * below a field of view of 40 degrees, so that a zoomed view takes larger mipmap levels. */
     view->texture_q_scale =
-        camera->travel.fov < 0.69813174f ? tanf(0.34906587f) / tanf(camera->travel.fov * 0.5f) : 1.0f;
+        camera->travel.fov < 0.69813174f ? zgs_console_div(tanf(0.34906587f), tanf(camera->travel.fov * 0.5f)) : 1.0f;
 }
 
 /*

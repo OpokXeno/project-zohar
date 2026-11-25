@@ -17,7 +17,7 @@ void x1_transformVector(Vector4 *destination, const Vector4 *vectors, int count,
     if (remaining > 0) {
         do {
             x1_xglVectorMulMat(destination, params->matrix, vectors);
-            invW = 1.0f / destination->w;
+            invW = zgs_console_div(1.0f, destination->w);
             destination->x *= invW;
             destination->y *= invW;
             destination->z *= invW;
@@ -42,7 +42,7 @@ void x1_transformVector2(Vector4 *destination, const Vector4 *vectors, int count
     if (remaining > 0) {
         do {
             x1_xglVectorMulMat(destination, params->matrix, vectors);
-            invW = 1.0f / destination->w;
+            invW = zgs_console_div(1.0f, destination->w);
             destination->x *= invW;
             destination->y *= invW;
             destination->w *= invW;

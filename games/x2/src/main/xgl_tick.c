@@ -33,7 +33,7 @@ void x2_xglTickIncrement(void) {
 
 /* sin(tick * pi / divisor) * amplitude, truncated; textDrawSegment (main/menu_draw.c) passes 32.0 and 24.0. */
 int x2_xglTickWave(float divisor, float amplitude) {
-    return (int)(x2_xglSin(((float)x2_xglTickCounter * 3.14159274f) / divisor) * amplitude);
+    return (int)(x2_xglSin(zgs_console_div((float)x2_xglTickCounter * 3.14159274f, divisor)) * amplitude);
 }
 
 /* The speed grows by this much each tick while the track moves, up to the maximum. */

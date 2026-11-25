@@ -525,7 +525,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals, int chromin
         scale = JPEG_QUALITY_MAX;
     }
     if (scale < JPEG_QUALITY_KNEE) {
-        scale = JPEG_QUALITY_LOW_NUMERATOR / scale;
+        scale = zgs_console_div(JPEG_QUALITY_LOW_NUMERATOR, scale);
     } else {
         scale = JPEG_QUALITY_HIGH_BASE - 2.0f * scale;
     }
@@ -539,7 +539,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals, int chromin
             value = JPEG_QUANT_MAX;
         }
         quantizers[index] = value;
-        *reciprocalDest++ = 1.0f / x1_I2F(value);
+        *reciprocalDest++ = zgs_console_div(1.0f, x1_I2F(value));
     }
 }
 

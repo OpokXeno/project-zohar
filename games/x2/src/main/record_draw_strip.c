@@ -119,7 +119,8 @@ void x2_recordDrawTurnColumns(GsQueueContext *record, XglPacket *packet) {
             corners[3].z = 0.0f;
             x2_recordDrawFlatColumn(packet, corners, record);
         } else {
-            x2_gsQueueAddColor(packet, x2_xglColorLerp(0x80FFFFFF, color, angles.x / (f32)maxAngle), record);
+            x2_gsQueueAddColor(packet, x2_xglColorLerp(0x80FFFFFF, color, zgs_console_div(angles.x, (f32)maxAngle)),
+                               record);
             rowTop = (f32)(bottom + rowHeight);
             corners[2].x = columnLeft;
             corners[2].y = rowTop;
