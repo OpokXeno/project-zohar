@@ -31,20 +31,22 @@ fn source_weight_of(kind: f32, all: bool) -> f32 {
     return source_weight(kind);
 }
 
-// ---- program bounce_light
-// The left half of the first level: of each 4 x 4 pixels, the mean of the picture's colour and of the
+// ---- program bounce_level
+// The first level, both halves in one pass. The left half: of each 4 x 4 pixels, the mean of the picture's colour and of the
 // distance of those whose light is painted (the base color output's class 0.3 to 0.5), each weighed by
 // the share of its colour the fog left, so that a fogged place throws the fog's colour less.
-// p[0]: k, c of the view's depth, the target's size; p[2].y: 1 when the surfaces lit by the scene's
-//   lights are sources too (source_weight_of); p[2].z: the pixels between two pixels read (0: 1), for a
-//   level whose texels stand for 16 x 16 pixels, read from one pixel of each 4 x 4.
+// The right half: of the same 4 x 4 pixels the mean weight, and the direction of the surface across the
+// view from the depth of the block's corners (none, 0, where a corner is not painted or lies at another
+// depth), times the weight.
+// p[0]: k, c of the view's depth, the target's size; p[1]: the view's centre and the size of a pixel at
+//   distance 1 along x and y; p[2].x: the width of a half of the level; p[2].y: 1 when the surfaces lit
+//   by the scene's lights are sources too (source_weight_of); p[2].z: the pixels between two pixels read
+//   (0: 1), for a level whose texels stand for more than 4 x 4 pixels, read from one of each few.
 @group(0) @binding(2) var light_picture: texture_2d<f32>;
 @group(0) @binding(3) var light_base: texture_2d<f32>;
 @group(0) @binding(4) var light_depth: texture_2d<f32>;
 
-@fragment
-fn bounce_light(in: ImageOut) -> @location(0) vec4f {
-    let q = vec2i(in.position.xy);
+fn light_half(q: vec2i) -> vec4f {
     let size = vec2i(u.p[0].zw);
     let stride = select(1, i32(u.p[2].z), u.p[2].z > 0.5);
     var sum = vec4f(0.0);
@@ -63,15 +65,6 @@ fn bounce_light(in: ImageOut) -> @location(0) vec4f {
     return sum / 16.0;
 }
 
-// ---- program bounce_shape
-// The right half of the first level, added to the cleared texture: of the same 4 x 4 pixels the mean
-// weight, and the direction of the surface across the view from the depth of the block's corners (none,
-// 0, where a corner is not painted or lies at another depth), times the weight.
-// p[0]: k, c of the view's depth, the target's size; p[1]: the view's centre and the size of a pixel at
-//   distance 1 along x and y; p[2].x: the width of a half of the level; p[2].y: 1 when the surfaces lit by
-//   the scene's lights are sources too (source_weight_of).
-@group(0) @binding(2) var shape_base: texture_2d<f32>;
-@group(0) @binding(3) var shape_depth: texture_2d<f32>;
 
 // The point of the camera's space at a pixel of the target and a distance: x right, y up, the camera
 // looking along -z.
@@ -79,15 +72,13 @@ fn shape_point(t: vec2f, z: f32) -> vec3f {
     return vec3f((t.x - u.p[1].x) * u.p[1].z * z, -(t.y - u.p[1].y) * u.p[1].w * z, -z);
 }
 
-@fragment
-fn bounce_shape(in: ImageOut) -> @location(0) vec4f {
-    let q = vec2i(in.position.xy) - vec2i(i32(u.p[2].x), 0);
+fn shape_half(q: vec2i) -> vec4f {
     let size = vec2i(u.p[0].zw);
     let stride = select(1, i32(u.p[2].z), u.p[2].z > 0.5);
     var w = 0.0;
     for (var i = 0; i < 16; i = i + 1) {
         let p = min(q * 4 * stride + vec2i(i & 3, i >> 2) * stride + vec2i(stride / 2), size - vec2i(1));
-        w = w + source_weight_of(textureLoad(shape_base, p, 0).a, u.p[2].y > 0.5);
+        w = w + source_weight_of(textureLoad(light_base, p, 0).a, u.p[2].y > 0.5);
     }
     w = w / 16.0;
     if (w <= 0.0) {
@@ -97,8 +88,8 @@ fn bounce_shape(in: ImageOut) -> @location(0) vec4f {
     var known = true;
     for (var i = 0; i < 4; i = i + 1) {
         let p = min(q * 4 * stride + vec2i(i & 1, i >> 1) * (4 * stride - 1), size - vec2i(1));
-        let z = view_distance(textureLoad(shape_depth, p, 0).r, u.p[0].x, u.p[0].y);
-        if (z <= 0.0 || source_weight_of(textureLoad(shape_base, p, 0).a, u.p[2].y > 0.5) <= 0.0) {
+        let z = view_distance(textureLoad(light_depth, p, 0).r, u.p[0].x, u.p[0].y);
+        if (z <= 0.0 || source_weight_of(textureLoad(light_base, p, 0).a, u.p[2].y > 0.5) <= 0.0) {
             known = false;
         }
         corner[i] = shape_point(vec2f(p) + 0.5, z);
@@ -123,17 +114,26 @@ fn bounce_shape(in: ImageOut) -> @location(0) vec4f {
     return vec4f(w, n * w, 0.0);
 }
 
+@fragment
+fn bounce_level(in: ImageOut) -> @location(0) vec4f {
+    let q = vec2i(in.position.xy);
+    let half = i32(u.p[2].x);
+    if (q.x < half) {
+        return light_half(q);
+    }
+    return shape_half(q - vec2i(half, 0));
+}
+
 // ---- program bounce_reduce
-// A smaller level: each texel the mean of 4 x 4 texels of the level before in the same half. Drawn
-// twice, the left half replacing the texture and the right half added to it.
+// A smaller level: each texel the mean of 4 x 4 texels of the level before in the same half.
 // p[0].x: the width of a half of this level, of a half of the level before, the height of the level
-//   before, 1 for the right half.
+//   before.
 @group(0) @binding(2) var reduce_level: texture_2d<f32>;
 
 @fragment
 fn bounce_reduce(in: ImageOut) -> @location(0) vec4f {
-    let right = u.p[0].w > 0.5;
     let half_now = i32(u.p[0].x);
+    let right = i32(in.position.x) >= half_now;
     let half_before = i32(u.p[0].y);
     let height_before = i32(u.p[0].z);
     let q = vec2i(in.position.xy) - vec2i(select(0, half_now, right), 0);
@@ -164,7 +164,8 @@ fn bounce_reduce(in: ImageOut) -> @location(0) vec4f {
 //   source has half its weight as a share of the radius, the width of the fade at the screen's edges.
 // p[4] to p[6]: the rows of the matrix from the world to the camera.
 // p[7].x: 1 for the light on the scenery: painted receivers, levels that hold every surface, and no
-//   source in the receiver's own plane.
+//   source in the receiver's own plane; p[7].y: the pixels of the target on each side of a pixel of the
+//   passes' grid (1; more for a large picture): the sizes in pixels above and below are of that grid.
 @group(0) @binding(2) var level1: texture_2d<f32>;
 @group(0) @binding(3) var level2: texture_2d<f32>;
 @group(0) @binding(4) var level3: texture_2d<f32>;
@@ -197,12 +198,12 @@ fn level_mix(at: vec2f, level: f32) -> Source {
     var b: Source;
     var f = 0.0;
     if (level < 1.0) {
-        a = level_at(level1, at, 16.0);
-        b = level_at(level2, at, 64.0);
+        a = level_at(level1, at, 16.0 * u.p[7].y);
+        b = level_at(level2, at, 64.0 * u.p[7].y);
         f = level;
     } else {
-        a = level_at(level2, at, 64.0);
-        b = level_at(level3, at, 256.0);
+        a = level_at(level2, at, 64.0 * u.p[7].y);
+        b = level_at(level3, at, 256.0 * u.p[7].y);
         f = level - 1.0;
     }
     var s: Source;
@@ -220,7 +221,7 @@ fn bounce_gather(in: ImageOut) -> @location(0) vec4f {
     let scenery = u.p[7].x > 0.5;
     var px = vec2i(-1);
     for (var i = 0; i < 4; i = i + 1) {
-        let p = min(q * 4 + vec2i(1 + (i & 1), 1 + (i >> 1)), size - vec2i(1));
+        let p = min((q * 4 + vec2i(1 + (i & 1), 1 + (i >> 1))) * i32(u.p[7].y), size - vec2i(1));
         let kind = textureLoad(gather_base, p, 0).a;
         if ((!scenery && kind >= 0.75) || (scenery && source_weight(kind) > 0.0)) {
             px = p;
@@ -253,7 +254,7 @@ fn bounce_gather(in: ImageOut) -> @location(0) vec4f {
     }
     let count = 16.0;
     // The level whose texels are as wide as the gaps between the points: 16, 64 or 256 pixels.
-    let gap = max(r.x, r.y) * sqrt(PI / count);
+    let gap = max(r.x, r.y) * sqrt(PI / count) / u.p[7].y;
     let level = clamp(log2(max(gap, 16.0) / 16.0) * 0.5, 0.0, 2.0);
     let margin = u.p[3].w;
     let region = u.p[2];
@@ -432,7 +433,7 @@ fn scenery_light(p: vec2i, base: vec4f, z: f32, position: vec2f) -> vec4f {
     let light = min(gathered.rgb, vec3f(1.0));
     let grey = dot(light, vec3f(0.299, 0.587, 0.114));
     let chroma = max(light - vec3f(grey), vec3f(0.0));
-    let q = p / 4;
+    let q = p / i32(u.p[1].w);
     let half = i32(textureDimensions(apply_level).x) / 2;
     let own_w = textureLoad(apply_level, q + vec2i(half, 0), 0).x;
     let own = textureLoad(apply_level, q, 0).rgb / max(own_w, 1e-4);
@@ -448,7 +449,7 @@ fn scenery_light(p: vec2i, base: vec4f, z: f32, position: vec2f) -> vec4f {
 fn bounce_apply(in: ImageOut) -> @location(0) vec4f {
     let p = vec2i(in.position.xy);
     if (u.p[1].y > 1.5 && u.p[1].y < 3.5) {
-        let q = p / 4;
+        let q = p / i32(u.p[1].w);
         let half = i32(textureDimensions(apply_level).x) / 2;
         let light = textureLoad(apply_level, q, 0);
         let shape = textureLoad(apply_level, q + vec2i(half, 0), 0);
@@ -474,27 +475,11 @@ fn bounce_apply(in: ImageOut) -> @location(0) vec4f {
     if (z <= 0.0) {
         discard;
     }
-    let size = vec2i(textureDimensions(resolved_light)) - vec2i(1);
-    let h = (in.position.xy - 2.0) * 0.25;
-    let corner = vec2i(floor(h));
-    let t = h - floor(h);
-    var sum = vec3f(0.0);
-    var weights = 0.0;
-    for (var i = 0; i < 4; i = i + 1) {
-        let o = vec2i(i & 1, i >> 1);
-        let s = textureLoad(resolved_light, clamp(corner + o, vec2i(0), size), 0);
-        if (s.w <= 0.0) {
-            continue;
-        }
-        let bilinear = select(1.0 - t.x, t.x, o.x == 1) * select(1.0 - t.y, t.y, o.y == 1);
-        let w = (bilinear + 1e-3) * exp(-abs(s.w - z) / (0.03 * z));
-        sum = sum + s.rgb * w;
-        weights = weights + w;
-    }
-    if (weights <= 1e-5) {
+    let gathered = quarter_light(resolved_light, in.position.xy, z, u.p[1].w);
+    if (gathered.w <= 1e-5) {
         discard;
     }
-    let light = min(sum / weights, vec3f(1.0));
+    let light = min(gathered.rgb, vec3f(1.0));
     if (u.p[1].y > 0.5) {
         return vec4f(light, 0.0);
     }

@@ -388,6 +388,11 @@ void zr_target_capture(ZrFrame *f, int slot);
  * frame reads the slot (a draw of it, a page drawn into it, a capture of a page open in it, the glow
  * of it), so the slot may hold an older picture for later frames. */
 void zr_target_capture_for_frame(ZrFrame *f, int slot);
+/* The same for a part of the picture: only the pixels of the rectangle are copied (in pixels of the
+ * original's picture, whose left edge is 0: a wider picture has some below 0 and from ZR_GAME_WIDTH
+ * on), and the rest of the slot holds what it held. For draws that read the picture at their own place, as the
+ * passes of a shadow volume do: a copy of the whole picture for each costs more than they do. */
+void zr_target_capture_area(ZrFrame *f, int slot, float x0, float y0, float x1, float y1);
 /* Reads pixels of the last executed frame's game target in the game's picture units: x, y, width
  * and height are pixels of the ZR_GAME_WIDTH by ZR_GAME_HEIGHT picture whatever the internal
  * resolution. A larger target gives, for each picture pixel, the target pixel whose sample lies

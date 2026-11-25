@@ -73,6 +73,10 @@ struct Cmd {
     uint32_t copies = 0;
     /* Capture: for the draws of this frame alone (zr_target_capture_for_frame) */
     bool frame_only = false;
+    /* Capture: whether only the area is copied (zr_target_capture_area), in pixels of the picture
+     * from its left edge */
+    bool partial = false;
+    float area[4] = {};
     /* AuxBegin: the size the game gave (the target's drawing space) and the target's own size */
     int aux_width = 0, aux_height = 0;
     int aux_target_width = 0, aux_target_height = 0;
@@ -1229,7 +1233,9 @@ void find_dead_captures(const std::vector<Cmd> &commands, std::vector<uint8_t> &
             if (cmd.slot >= 0 && cmd.slot < ZR_CAPTURE_SLOTS) {
                 const uint8_t after = later[cmd.slot];
                 dead[i] = (after == kReplaced || (after == kNothing && cmd.frame_only)) && open[i] != cmd.slot;
-                later[cmd.slot] = kReplaced;
+                /* A part leaves the rest of the slot to the captures before it. */
+                if (!cmd.partial)
+                    later[cmd.slot] = kReplaced;
             }
             if (open[i] >= 0 && open[i] < ZR_CAPTURE_SLOTS)
                 later[open[i]] = kRead;
@@ -1858,8 +1864,21 @@ void ZrContext::execute(ZrFrame *frame) {
             /* The picture drawn into now: the game target, or a page of an effect. */
             if (!dead_captures[command])
                 if (ZrGpuTexture *slot = capture(cmd.slot))
-                    if (slot != page_color)
-                        zr_gpu_copy(gpu, page_color ? page_color : target, slot);
+                    if (slot != page_color) {
+                        ZrGpuTexture *from = page_color ? page_color : target;
+                        if (cmd.partial) {
+                            const float to_x = static_cast<float>(target_width) / static_cast<float>(space_width);
+                            const float to_y = static_cast<float>(target_height) / static_cast<float>(ZR_GAME_HEIGHT);
+                            /* The pixels that the area's edges touch, and one more for the rounding of the draws. */
+                            const int x0 = static_cast<int>(std::floor(cmd.area[0] * to_x)) - 1;
+                            const int y0 = static_cast<int>(std::floor(cmd.area[1] * to_y)) - 1;
+                            const int x1 = static_cast<int>(std::ceil(cmd.area[2] * to_x)) + 1;
+                            const int y1 = static_cast<int>(std::ceil(cmd.area[3] * to_y)) + 1;
+                            zr_gpu_copy_rect(gpu, from, slot, x0, y0, x1 - x0, y1 - y0);
+                        } else {
+                            zr_gpu_copy(gpu, from, slot);
+                        }
+                    }
             pass_begin(nullptr, command + 1);
             if (kept) {
                 zr_views::Record &r = kept->records.emplace_back();
@@ -3484,7 +3503,7 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count) {
 
 namespace {
 
-void target_capture(ZrFrame *f, int slot, bool frame_only) {
+void target_capture(ZrFrame *f, int slot, bool frame_only, const float *area = nullptr) {
     /* A page's own slot holds what is drawn into it already. */
     if (slot < 0 || slot >= ZR_CAPTURE_SLOTS || (f->page_open && slot == f->page_slot))
         return;
@@ -3493,10 +3512,20 @@ void target_capture(ZrFrame *f, int slot, bool frame_only) {
     cmd.slot = slot;
     cmd.page = f->page_open;
     cmd.frame_only = frame_only;
+    if (area) {
+        cmd.partial = true;
+        std::copy(area, area + 4, cmd.area);
+    }
     f->commands.push_back(cmd);
 }
 
 } // namespace
+
+void zr_target_capture_area(ZrFrame *f, int slot, float x0, float y0, float x1, float y1) {
+    const float left = static_cast<float>(zr_frame_picture_extend(f));
+    const float area[4] = {x0 + left, y0, x1 + left, y1};
+    target_capture(f, slot, true, area);
+}
 
 void zr_target_capture(ZrFrame *f, int slot) {
     target_capture(f, slot, false);

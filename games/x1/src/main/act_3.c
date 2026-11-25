@@ -353,6 +353,32 @@ static void shadow_volume_side(ZrFrame *frame, const ActDropShadowDraw *draw, in
     zr_2d_triangles(frame, triangles, count);
 }
 
+/* Captures the part of the picture that the quads of one side of a volume segment cover. */
+static void shadow_volume_capture(ZrFrame *frame, const ActDropShadowDraw *draw, int status) {
+    float left = 1.0e6f, top = 1.0e6f, right = -1.0e6f, bottom = -1.0e6f;
+    int quad;
+    int corner;
+
+    for (quad = 0; quad < SHADOW_CIRCLE_QUAD_COUNT; quad++) {
+        if (draw->status[quad] != status) {
+            continue;
+        }
+        for (corner = 0; corner < 4; corner++) {
+            const float x = (float)draw->quads[quad][corner].x / 16.0f;
+            const float y = (float)draw->quads[quad][corner].y / 16.0f;
+
+            left = x < left ? x : left;
+            right = x > right ? x : right;
+            top = y < top ? y : top;
+            bottom = y > bottom ? y : bottom;
+        }
+    }
+    if (right >= left) {
+        /* The texture stands half a pixel of the original's beside the quads. */
+        zr_target_capture_area(frame, SHADOW_CAPTURE_SLOT, left - 1.0f, top - 1.0f, right + 1.0f, bottom + 1.0f);
+    }
+}
+
 /* One volume segment (the passes described at the top of the file): the back faces clear
  * the mask where they are in front of the scene, the front faces darken by the shadow
  * strength where they are in front of the scene, the mask is set and the pixel's alpha is
@@ -373,7 +399,7 @@ static void shadow_volume_draw(void *user) {
     /* The texture flush: the front quads read the picture as it is now. The original's
      * alpha test sees the whole byte. Here the mask test takes its top bit and the alpha
      * test the rest, which the capture holds: 128 where nothing darkened the pixel. */
-    zr_target_capture(frame, SHADOW_CAPTURE_SLOT);
+    shadow_volume_capture(frame, draw, 2);
     zr_state_default(&state);
     state.blend = ZR_BLEND_FIXED;
     state.fixed_alpha = (u8)draw->alpha;

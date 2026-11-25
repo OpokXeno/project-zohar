@@ -574,6 +574,8 @@ void zr_gpu_draw_indexed(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture
 void zr_gpu_pass_end(ZrGpuDevice *d);
 /* Copies a whole texture to another of the same size and format. Not allowed inside a pass. */
 void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to);
+/* Copies a rectangle of it to the same place. The rectangle is held to the texture; an empty one copies nothing. */
+void zr_gpu_copy_rect(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to, int x, int y, int width, int height);
 /* Whether the device draws the edges of triangles (ZrGpuPipelineDesc.polygon_lines). An optional
  * feature of the graphics library, asked for at creation when the adapter has it.
  * ZOHAR_GPU_POLYGON_LINES=0 leaves it off, for tests of the other path. */

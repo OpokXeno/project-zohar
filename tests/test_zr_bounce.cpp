@@ -184,6 +184,7 @@ void gather(ZrGpuImageProgram *program, const Scene &scene, float out[4]) {
     p[16] = 1.0f;
     p[21] = 1.0f;
     p[26] = 1.0f;
+    p[29] = 1.0f; /* the grid is the target's */
     ZrGpuTexture *inputs[6] = {levels[0], levels[1], levels[2], depth, normal, base};
     ZTEST_CHECK(zr_gpu_image_pass(dev, program, target, inputs, p, sizeof(p)));
     std::vector<uint16_t> result(static_cast<size_t>(w / 4) * (h / 4) * 4);

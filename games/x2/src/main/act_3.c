@@ -317,6 +317,32 @@ static void shadow_volume_quads(ZrFrame *frame, const ActShadowVolumeDraw *draw)
     zr_2d_triangles(frame, triangles, count);
 }
 
+/* The texture flush was queued before the draw that comes. */
+static int shadowCapturePending;
+
+/* Captures the part of the picture that the quads of a pass cover. */
+static void shadow_volume_capture(ZrFrame *frame, const ActShadowVolumeDraw *draw) {
+    float left = 1.0e6f, top = 1.0e6f, right = -1.0e6f, bottom = -1.0e6f;
+    int quad;
+    int corner;
+
+    for (quad = 0; quad < draw->count; quad++) {
+        for (corner = 0; corner < 4; corner++) {
+            const float x = (float)draw->quads[quad][corner].x / 16.0f;
+            const float y = (float)draw->quads[quad][corner].y / 16.0f;
+
+            left = x < left ? x : left;
+            right = x > right ? x : right;
+            top = y < top ? y : top;
+            bottom = y > bottom ? y : bottom;
+        }
+    }
+    if (right >= left) {
+        /* The texture stands half a pixel of the original's beside the quads. */
+        zr_target_capture_area(frame, SHADOW_CAPTURE_SLOT, left - 1.0f, top - 1.0f, right + 1.0f, bottom + 1.0f);
+    }
+}
+
 /* One pass of a volume segment. Back quads: no colour, only the mask, cleared by alpha 0 and set by alpha 0x80, where
  * the back of the volume is in front of the scene. Front quads: black blended by the shadow strength where they are in
  * front of the scene, the mask is set and the pixel's alpha is still the begin's 0x80 (the alpha test "equal" to the
@@ -326,6 +352,10 @@ static void shadow_volume_draw(void *user) {
     ZrFrame *frame = x2_frame_current();
     ZrState state;
 
+    if (draw->front && shadowCapturePending) {
+        shadow_volume_capture(frame, draw);
+        shadowCapturePending = 0;
+    }
     x2_draw_state(&state);
     state.depth_test = ZR_DEPTH_GREATER;
     state.depth_write = 0;
@@ -351,10 +381,11 @@ static void shadow_volume_draw(void *user) {
     shadow_volume_quads(frame, draw);
 }
 
-/* The texture flush between the passes: the front quads read the picture as it is at this point. */
+/* The texture flush between the passes: the front quads read the picture as it is at this point.
+ * The draw that reads it captures the part that its quads cover: nothing is drawn between. */
 static void shadow_capture_draw(void *user) {
     (void)user;
-    zr_target_capture(x2_frame_current(), SHADOW_CAPTURE_SLOT);
+    shadowCapturePending = 1;
 }
 
 /* Queues the quads collected so far as one draw. */

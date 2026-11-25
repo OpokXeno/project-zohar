@@ -310,6 +310,7 @@ void test_occlusion_main() {
     p[17] = 0.25f;
     p[18] = 100.0f;
     p[19] = 3.0f;
+    p[21] = 2.0f; /* a texel for each 2 x 2 pixels */
     std::vector<uint16_t> texels;
     std::vector<uint16_t> result(w * h * 2);
     for (int run = 0; run < 8; run++) {

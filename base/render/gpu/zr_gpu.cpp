@@ -2197,7 +2197,9 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             from.texture = cmd.color->texture;
             WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
             to.texture = cmd.depth->texture;
-            WGPUExtent3D size = {static_cast<uint32_t>(cmd.color->width), static_cast<uint32_t>(cmd.color->height), 1};
+            from.origin = {cmd.first, static_cast<uint32_t>(cmd.base_vertex), 0};
+            to.origin = from.origin;
+            WGPUExtent3D size = {cmd.count, cmd.uniform, 1};
             wgpuCommandEncoderCopyTextureToTexture(encoder, &from, &to, &size);
             break;
         }
@@ -3903,12 +3905,24 @@ void zr_gpu_pass_end(ZrGpuDevice *d) {
 }
 
 void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to) {
+    zr_gpu_copy_rect(d, from, to, 0, 0, from->width, from->height);
+}
+
+void zr_gpu_copy_rect(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to, int x, int y, int width, int height) {
+    const int x0 = std::clamp(x, 0, from->width), y0 = std::clamp(y, 0, from->height);
+    const int x1 = std::clamp(x + width, x0, from->width), y1 = std::clamp(y + height, y0, from->height);
     end_open_pass(d);
+    if (x1 == x0 || y1 == y0)
+        return;
     ZDBG_ASSERT(from->width == to->width && from->height == to->height && from->format == to->format);
     Cmd cmd;
     cmd.type = CmdType::Copy;
     cmd.color = from;
     cmd.depth = to;
+    cmd.first = static_cast<uint32_t>(x0);
+    cmd.base_vertex = y0;
+    cmd.count = static_cast<uint32_t>(x1 - x0);
+    cmd.uniform = static_cast<uint32_t>(y1 - y0);
     d->commands.push_back(cmd);
     to->alpha_high = std::max(to->alpha_high, from->alpha_high);
 }

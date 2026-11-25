@@ -317,7 +317,12 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     }
     if (!s->occ_depth || !s->occ_reduce || !s->occ_main || !s->occ_resolve || !s->occ_factor || !s->occ_apply)
         return false;
-    const int hw = (in.width + 1) / 2, hh = (in.height + 1) / 2;
+    /* A texel for each d x d pixels: about 720 lines whatever the picture's size, and never more than
+     * half of it. The occlusion has nothing finer to show, its cost would grow with the pixels, and a
+     * supersampled picture would pay for samples that its own reduction averages away. */
+    const int d = std::max(2, static_cast<int>(std::lround(in.height / 720.0)));
+    const float cell = static_cast<float>(d);
+    const int hw = (in.width + d - 1) / d, hh = (in.height + d - 1) / d;
     ZrGpuTexture *l0 = sized(gpu, s->levels[0], hw, hh, ZR_GPU_FORMAT_RGBA16F);
     ZrGpuTexture *l1 = sized(gpu, s->levels[1], (hw + 1) / 2, (hh + 1) / 2, ZR_GPU_FORMAT_RGBA16F);
     ZrGpuTexture *l2 = sized(gpu, s->levels[2], (hw + 3) / 4, (hh + 3) / 4, ZR_GPU_FORMAT_RGBA16F);
@@ -348,13 +353,13 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     const float pixel_x = projection_now.pixel[0], pixel_y = projection_now.pixel[1];
     /* The region of the view in half-size pixels: its visible window within the target and its
      * scissor. */
-    float region[4] = {(centre_x - half_x) * 0.5f, (centre_y - half_y) * 0.5f, (centre_x + half_x) * 0.5f,
-                       (centre_y + half_y) * 0.5f};
+    float region[4] = {(centre_x - half_x) / cell, (centre_y - half_y) / cell, (centre_x + half_x) / cell,
+                       (centre_y + half_y) / cell};
     if (view.scissor[2] > 0 && view.scissor[3] > 0) {
-        region[0] = std::max(region[0], view.scissor[0] * to_x * 0.5f);
-        region[1] = std::max(region[1], view.scissor[1] * to_y * 0.5f);
-        region[2] = std::min(region[2], (view.scissor[0] + view.scissor[2]) * to_x * 0.5f);
-        region[3] = std::min(region[3], (view.scissor[1] + view.scissor[3]) * to_y * 0.5f);
+        region[0] = std::max(region[0], view.scissor[0] * to_x / cell);
+        region[1] = std::max(region[1], view.scissor[1] * to_y / cell);
+        region[2] = std::min(region[2], (view.scissor[0] + view.scissor[2]) * to_x / cell);
+        region[3] = std::min(region[3], (view.scissor[1] + view.scissor[3]) * to_y / cell);
     }
     float p[32] = {};
     /* The half-size depth and its levels. */
@@ -362,6 +367,7 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     p[1] = mapping.c;
     p[2] = static_cast<float>(in.width);
     p[3] = static_cast<float>(in.height);
+    p[4] = cell;
     ZrGpuTexture *depth_inputs[2] = {in.depth, in.base};
     zr_gpu_image_pass(gpu, s->occ_depth, l0, depth_inputs, p, sizeof(p));
     zr_gpu_image_pass(gpu, s->occ_reduce, l1, &l0, p, sizeof(p));
@@ -375,19 +381,22 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     m[3] = pixel_y;
     m[4] = in.radius;
     m[5] = 0.35f;
-    m[6] = 0.03f * static_cast<float>(in.height);
+    m[6] = 0.06f * static_cast<float>(in.height) / cell;
     m[7] = static_cast<float>(s->frame % 64u);
     for (int k = 0; k < 4; k++)
         m[8 + k] = region[k];
-    m[12] = 2.0f; /* slices */
+    /* Slices: the history holds twice as many pictures of the same time at a high rate. */
+    m[12] = in.picture_rate >= 90.0 ? 1.0f : 2.0f;
     m[13] = 3.0f; /* steps on each side */
     m[14] = 1.0f; /* the share of the small radius within which a character darkens the place under it */
     m[15] = 1.0f; /* the weight of the large scale */
     m[16] = 6.0f * in.radius;
     m[17] = 0.25f;
-    m[18] = 0.15f * static_cast<float>(in.height);
+    m[18] = 0.3f * static_cast<float>(in.height) / cell;
     m[19] = 3.0f; /* large steps on each side */
-    m[20] = std::fabs(mapping.k);    ZrGpuTexture *main_inputs[3] = {l0, l1, l2};
+    m[20] = std::fabs(mapping.k);
+    m[21] = cell;
+    ZrGpuTexture *main_inputs[3] = {l0, l1, l2};
     zr_gpu_image_pass(gpu, s->occ_main, raw, main_inputs, m, sizeof(m));
     /* The history: as many pictures as 50 ms hold, from 4 to 12, found through the cameras: the
      * matrix from the camera now to the world (the inverse of its view matrix, whose element of row i
@@ -395,6 +404,7 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     float r[64] = {};
     r[0] = static_cast<float>(std::clamp(static_cast<int>(std::lround(in.picture_rate * 0.05)), 4, 12));
     r[1] = cut ? 1.0f : 0.0f;
+    r[2] = cell;
     const float projection[4] = {centre_x, centre_y, pixel_x, pixel_y};
     for (int k = 0; k < 4; k++) {
         r[4 + k] = projection[k];
@@ -427,6 +437,7 @@ bool occlusion(ZrGpuDevice *gpu, State *s, const OcclusionInputs &in) {
     a[0] = mapping.k;
     a[1] = mapping.c;
     a[2] = in.dither ? 1.0f : 0.0f;
+    a[3] = cell;
     ZrGpuTexture *apply_inputs[4] = {factor, now, in.depth, in.base};
     zr_gpu_image_pass(gpu, s->occ_apply, in.target, apply_inputs, a, sizeof(a));
     return true;

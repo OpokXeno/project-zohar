@@ -82,22 +82,36 @@ fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
 }
 
 // ---- program occlusion_depth
-// The half-size depth of the occlusion: of each 2 x 2 pixels of the target, the distance of the
+// The small depth of the occlusion: of each d x d pixels of the target (d: 2, more for a large picture;
+// "half size" below stands for that size whatever d is), from four of them, the distance of the
 // nearest surface and its class (the base color output's alpha: 0.8 to 1 lit, 0.3 to 0.5 painted,
 // 0 none, the fog lowering each range). The distance is kept in two half floats, red and blue, the
 // second what the first leaves of it: one half float holds a distance of 20 to a hundredth, which
 // would make a far surface a stair that hides itself.
-// p[0]: k, c of the view's depth, the target's size.
+// p[0]: k, c of the view's depth, the target's size; p[1].x: d.
 @group(0) @binding(2) var depth_full: texture_2d<f32>;
 @group(0) @binding(3) var base_full: texture_2d<f32>;
+
+// The distance in two parts that half floats hold: nine bits of it, which one holds exactly, and the
+// rest. Rounding it to a half float here and taking the rest leaves the rounding to the card, which
+// may do it again as it writes the texel, the other way where the distance lies between two half floats.
+fn split_distance(found: vec2f) -> vec4f {
+    if (found.x <= 0.0) {
+        return vec4f(0.0, found.y, 0.0, 0.0);
+    }
+    let step = exp2(floor(log2(found.x)) - 8.0);
+    let high = floor(found.x / step) * step;
+    return vec4f(high, found.y, found.x - high, 0.0);
+}
 
 @fragment
 fn occlusion_depth(in: ImageOut) -> @location(0) vec4f {
     let q = vec2i(in.position.xy);
     let size = vec2i(u.p[0].zw);
+    let d = i32(u.p[1].x);
     var best = vec2f(0.0, 0.0);
     for (var i = 0; i < 4; i = i + 1) {
-        let p = min(q * 2 + vec2i(i & 1, i >> 1), size - vec2i(1));
+        let p = min(q * d + vec2i(i & 1, i >> 1) * (d - 1), size - vec2i(1));
         let kind = textureLoad(base_full, p, 0).a;
         if (kind < 0.25) {
             continue;
@@ -107,8 +121,7 @@ fn occlusion_depth(in: ImageOut) -> @location(0) vec4f {
             best = vec2f(z, kind);
         }
     }
-    let high = unpack2x16float(pack2x16float(vec2f(best.x, 0.0))).x;
-    return vec4f(high, best.y, best.x - high, 0.0);
+    return split_distance(best);
 }
 
 // ---- program occlusion_reduce
@@ -148,7 +161,7 @@ fn occlusion_reduce(in: ImageOut) -> @location(0) vec4f {
 // p[4]: the large radius in the world (0: none), the thickness as a share of it, the largest large
 //   radius in half-size pixels, large steps on each side.
 // p[5].x: k of the view's depth, as a magnitude: a step of the stored depth at distance z is z^2 / k
-//   (0: none).
+//   (0: none); p[5].y: d.
 @group(0) @binding(2) var level0: texture_2d<f32>;
 @group(0) @binding(3) var level1: texture_2d<f32>;
 @group(0) @binding(4) var level2: texture_2d<f32>;
@@ -156,7 +169,7 @@ fn occlusion_reduce(in: ImageOut) -> @location(0) vec4f {
 // The point of the view at a half-size position and distance: x right, y up, the camera looking
 // along -z.
 fn view_point(h: vec2f, z: f32) -> vec3f {
-    let t = h * 2.0;
+    let t = h * u.p[5].y;
     return vec3f((t.x - u.p[0].x) * u.p[0].z * z, -(t.y - u.p[0].y) * u.p[0].w * z, -z);
 }
 
@@ -244,7 +257,7 @@ fn hidden(s: Search, offset: vec2f, reach: f32, reach_lit: f32, thickness: f32) 
 // The radius on the screen along each axis for a radius in the world at distance z, in half-size
 // pixels, held to the largest: the radii on the screen and in the world.
 fn screen_radius(radius: f32, z: f32, largest: f32) -> vec3f {
-    var r = vec2f(radius / (u.p[0].z * z), radius / (u.p[0].w * z)) * 0.5;
+    var r = vec2f(radius / (u.p[0].z * z), radius / (u.p[0].w * z)) / u.p[5].y;
     var world = radius;
     let longest = max(r.x, r.y);
     if (longest > largest) {
@@ -315,7 +328,7 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
     s.p = p;
     s.v = v;
     s.n = n;
-    s.texel_size = 2.0 * max(u.p[0].z, u.p[0].w);
+    s.texel_size = u.p[5].y * max(u.p[0].z, u.p[0].w);
     var visible_small = 0.0;
     var visible_large = 0.0;
     for (var slice = 0u; slice < slices; slice = slice + 1u) {
@@ -367,7 +380,7 @@ fn occlusion_main(in: ImageOut) -> @location(0) vec4f {
 // point of the world; the history is kept where its distance and class agree with this picture's,
 // and held to the range of the neighbours. A surface that moved on its own finds no such history and
 // starts again.
-// p[0]: the history's weight limit, 1 when the history is dropped (a cut), unused.
+// p[0]: the history's weight limit, 1 when the history is dropped (a cut), d.
 // p[1], p[2]: the centre and a pixel's size at distance 1 of the camera now and of the one before, in
 //   pixels of the target.
 // p[3] to p[5]: the rows of the matrix from the camera now to the world; p[6] to p[8]: the rows of the
@@ -410,12 +423,12 @@ fn occlusion_resolve(in: ImageOut) -> @location(0) vec4f {
     var result = now;
     if (u.p[0].y < 0.5) {
         // The point in the camera now, in the world, and in the camera before.
-        let full = vec2f(q) * 2.0 + vec2f(1.0);
+        let full = (vec2f(q) + 0.5) * u.p[0].z;
         let c = vec4f((full.x - u.p[1].x) * u.p[1].z * z, -(full.y - u.p[1].y) * u.p[1].w * z, -z, 1.0);
         let w = vec4f(dot(u.p[3], c), dot(u.p[4], c), dot(u.p[5], c), 1.0);
         let b = vec3f(dot(u.p[6], w), dot(u.p[7], w), dot(u.p[8], w));
         let z_before = -b.z;
-        let before = vec2f(b.x / (u.p[2].z * z_before) + u.p[2].x, -b.y / (u.p[2].w * z_before) + u.p[2].y) * 0.5;
+        let before = vec2f(b.x / (u.p[2].z * z_before) + u.p[2].x, -b.y / (u.p[2].w * z_before) + u.p[2].y) / u.p[0].z;
         let hsize = vec2f(textureDimensions(history));
         if (z_before > 0.0 && before.x >= 0.0 && before.y >= 0.0 && before.x < hsize.x && before.y < hsize.y) {
             let old = textureLoad(history, vec2i(before), 0);
@@ -477,7 +490,7 @@ fn occlusion_factor(in: ImageOut) -> @location(0) vec4f {
 // ---- program occlusion_apply
 // The factor brought to the target's size, each pixel taking the half-size texels around it that lie
 // at its own depth, multiplied into the picture by the blend. p[0]: k, c of the view's depth, the
-// dither (1 on), unused.
+// dither (1 on), d.
 @group(0) @binding(2) var factor: texture_2d<f32>;
 @group(0) @binding(3) var factor_depth: texture_2d<f32>;
 @group(0) @binding(4) var target_depth: texture_2d<f32>;
@@ -494,7 +507,7 @@ fn occlusion_apply(in: ImageOut) -> @location(0) vec4f {
         return vec4f(1.0);
     }
     let size = vec2i(textureDimensions(factor)) - vec2i(1);
-    let h = (in.position.xy - 1.0) * 0.5;
+    let h = in.position.xy / u.p[0].w - 0.5;
     let base = vec2i(floor(h));
     let t = h - floor(h);
     var sum = vec4f(0.0);
