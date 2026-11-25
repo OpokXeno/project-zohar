@@ -40,7 +40,7 @@ After the phase of the frame, the battle loop runs the think processes, the batt
 
 The encounter effect turns the field's last picture while the battle loads (phases 10 to 20) and turns it back for as long as it turned, while a square of the battle grows over it by 16 pixels a logic frame, which takes 32 logic frames to fill the picture. The port's loads end in a few logic frames, so phase 20 waits until the effect has turned for as long as the console's drive took for the same reads (`ENC_LOAD_FRAMES` in `src/ov01/entry_first_init.c`).
 
-Holding SELECT, L1 and R1 and pressing START leaves at once with a win and sets the game's exit flag, a shortcut of the developers.
+Holding SELECT, L1 and R1 and pressing START is the game's soft reset, in a battle as on the field and in events. The battle loop sets the exit flag (`GAME_FLAG_EXIT`) and ends with the result code of a win, but the field tests the flag before it reads the result: nothing is won, the game loop ends and the title follows.
 
 ## How a turn runs
 
