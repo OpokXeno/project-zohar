@@ -363,6 +363,10 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
         task->vertical_offset = x1_I2F((8 - task->index) * 2) * MENU_BG_VERTICAL_OFFSET_FACTOR;
         task->depth_offset = (x1_xglFRand() - 1.5f) * 0.5f;
         task->horizontal_scale = 2.0f * x1_xglFRand() + 7.0f;
+        /* The row starts here: it has no width before this step. */
+        if (task->index < MENU_BG_TASK_COUNT) {
+            menuBgScaleFrom[task->index] = task->horizontal_scale;
+        }
         task->mirrored_depth_offset = (x1_xglFRand() - 1.5f) * 0.5f;
         frame_delay = x1_xglSRand() & MENU_BG_START_DELAY_MASK;
         task->state = MENU_BG_STATE_DELAY;

@@ -3,6 +3,7 @@
 
 #include "zohar/za_dev.h"
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
 #include "zohar/zstep.h"
@@ -11,6 +12,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <string>
+#include <system_error>
 
 const char *const kDisplayBackends[4] = {"default", "vulkan", "metal", "dx12"};
 
@@ -598,6 +602,23 @@ DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrConte
         zcfg_on_change(option, apply_window, d);
     apply_rate(d); /* and the present options */
     return d;
+}
+
+void display_own_shader_cache() {
+#if defined(__linux__)
+    /* The variable of NVIDIA's driver. The other Linux drivers do not read it. */
+    static const char kFolder[] = "__GL_SHADER_DISK_CACHE_PATH";
+    if (std::getenv(kFolder))
+        return;
+    char path[1024];
+    if (zp_path(ZP_PATH_CACHE, path, sizeof(path)) != Z_OK)
+        return;
+    const std::string folder = std::string(path) + "shaders";
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (!error)
+        setenv(kFolder, folder.c_str(), 0);
+#endif
 }
 
 void display_stop(DisplayRuntime *d) {

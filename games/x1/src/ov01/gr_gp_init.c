@@ -196,6 +196,7 @@ void x1_grVramCopyFBtoFB(int source, int destination) {
 /* Draws a rectangle of a capture slot at a rectangle of the target, without blending and
  * without touching the depth, keeping the slot's alpha. */
 static void grCopyRect(ZrFrame *frame, int slot, int source_x, int source_y, int x, int y, int width, int height) {
+    const int anchor = x1_frame_anchor_applied();
     ZrState state;
     ZrFxRect rect;
 
@@ -212,10 +213,11 @@ static void grCopyRect(ZrFrame *frame, int slot, int source_x, int source_y, int
     rect.v1 = (float)(source_y + height) / ZR_GAME_HEIGHT;
     rect.rgba = 0x80808080u;
     rect.z = 0;
-    /* A copy of the picture onto the picture: over the whole width of a wider one. */
+    /* A copy of the picture onto the picture: over the whole width of a wider one. What is drawn
+     * after it goes on with the anchor it had. */
     x1_frame_anchor_apply(ZR_ANCHOR_FILL);
     zr_fx_draw_capture_rects(frame, slot, &state, &rect, 1);
-    x1_frame_anchor_apply(x1_frame_anchor());
+    x1_frame_anchor_apply(anchor);
 }
 
 /*

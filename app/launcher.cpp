@@ -911,6 +911,8 @@ int app_run_launcher(const AppArgs &args) {
     l.log = zlog_channel("launcher");
     if (zp_init("zohar") != Z_OK)
         return Z_EXIT_ERROR;
+    if (args.data_dir.empty())
+        display_own_shader_cache();
     log_file_start("launcher", l.log);
 
     l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);

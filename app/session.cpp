@@ -928,6 +928,9 @@ int app_run_session(const AppArgs &args) {
     }
     if (zp_init("zohar") != Z_OK)
         return Z_EXIT_ERROR;
+    /* A run in folders of its own keeps the driver's shaders, which other runs have compiled. */
+    if (args.data_dir.empty())
+        display_own_shader_cache();
     log_file_start("zohar", s.log);
 
     char folder[1024];

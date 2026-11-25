@@ -21,7 +21,7 @@ The program keeps everything it writes in one root folder per user, with three s
 | `ZP_PATH_EXECUTABLE` | The executable's folder | Read only: the project packs and the shipped language files beside the program |
 | `ZP_PATH_USER_DATA` | `data/` below the root | The converted packs in a folder per game id (`data/x1/main.zpk`, `data/x1/render.zpk`), the saves (`data/x1/saves`), the run logs (`data/logs/`) and saved problem reports (`data/problem_reports/`) |
 | `ZP_PATH_CONFIG` | `config/` below the root | `settings.toml`, the debug panels' layout `debug_layout.ini`, and the user's language files in `lang/` |
-| `ZP_PATH_CACHE` | `cache/` below the root | Meant for data that can be rebuilt. Nothing uses it |
+| `ZP_PATH_CACHE` | `cache/` below the root | Data that can be rebuilt: `shaders/`, the graphics driver's compiled shaders (`display_own_shader_cache` in `app/display.cpp`). On Linux the program points NVIDIA's driver there (`__GL_SHADER_DISK_CACHE_PATH`) unless the player has set the variable or the run has its own folders (`--data-dir`). The driver keeps the shaders of every program in one folder of limited size, and once that is full it stores no more: every run then compiles its shaders again on their first use, and the picture stops for up to 0.4 s each time |
 
 The root is chosen once, in this order:
 

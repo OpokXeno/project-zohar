@@ -123,6 +123,10 @@ extern void x1_menuBatFrame(void);
 extern void x1_menuListFrame(void);
 extern void x1_curSelFrame(void);
 
+/* A fade out ended in the last logic frame: its pictures are black. */
+static int fadeOutBlack;
+extern void x1_fadeObjDraw(FadeObjTask *self);
+
 /* The draw pass of the battle's objects, run as a final callback of the render step. */
 static void battleObjectDrawHook(XglPacket *packet) {
     (void)packet;
@@ -138,6 +142,16 @@ static void battleObjectDrawHook(XglPacket *packet) {
     x1_menuShowEnd();
     x1_frame_layer_end();
     x1_freecam_scope_end();
+    /* The last picture of a fade out, whose task has ended: the black that its step draws lies under
+     * what the scene draws after it. */
+    if (fadeOutBlack) {
+        FadeObjTask black;
+
+        memset(&black, 0, sizeof(black));
+        x1_frame_anchor_apply(ZR_ANCHOR_FILL);
+        x1_fadeObjDraw(&black);
+        x1_frame_anchor_apply(x1_frame_anchor());
+    }
 }
 
 /* PadPrefix (include/shared.h) fields this loop reads: half_2a holds the
@@ -164,8 +178,6 @@ extern void x1_eBattleWinDrawBetween(float reached);
 static int battleDispMode;
 /* The encounter effect is running: it feeds the picture back into itself. */
 static int encEffLive;
-/* The logic frame, plus one, whose fade out drew its last, black picture from the logic. */
-static uint64_t fadeOutBlackFrame;
 extern int x1_menuWinOpenChk(void);
 extern int x1_battleMsgOpenChk(void);
 extern int x1_specWinOpenChk(void);
@@ -227,6 +239,7 @@ void x1_battleProc(void) {
     memset(battleSeqWk, 0, 0x20);
     battlePieceBefore = 1.0f;
     encEffLive = 0;
+    fadeOutBlack = 0;
     battleEffectsShow = 1;
     x1_eBattleWinBetweenSet(1);
     for (;;) {
@@ -257,6 +270,7 @@ void x1_battleProc(void) {
             }
             x1_FieldStepTick();
             x1_StepPhase = 0.0f;
+            fadeOutBlack = 0;
             /* What the frames before showed of the particles, the effects and their trails
              * and filters goes back to the logic's values before the logic reads them. */
             x1_sefShowRestore();
@@ -1100,14 +1114,6 @@ static int battleFramePieces(void) {
  * result view for mode 2, and nothing for mode 0.
  */
 int x1_battleDisp(void) {
-    /* The last picture of a fade out, which the logic drew once, on the frames of its logic
-     * frame that start none. */
-    if (!x1_StepDrawTick && fadeOutBlackFrame == x1_xglStepLogicFrame() + 1) {
-        FadeObjTask black;
-
-        memset(&black, 0, sizeof(black));
-        x1_fadeObjDraw(&black);
-    }
     switch (battleDispMode) {
     case 0: break;
     case 1:
@@ -1261,8 +1267,8 @@ void x1_fadeOutObj(FadeObjTask *self) {
         /* A second store of 0 to life is kept from the original, though life
          * is already 0 on this path. */
         self->life = 0;
-        x1_fadeObjDraw(self);
-        fadeOutBlackFrame = x1_xglStepLogicFrame() + 1;
+        /* The original draws the fade from here: the draw pass of the objects does (battleObjectDrawHook). */
+        fadeOutBlack = 1;
         fadeFlag = 1;
         x1_objRemove(&self->node.base);
     }

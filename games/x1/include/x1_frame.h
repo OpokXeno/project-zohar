@@ -61,6 +61,8 @@ int x1_frame_anchor(void);
 /* For a queue that draws later: makes an anchor current for the draws of one queued record
  * without changing what x1_frame_anchor gives. */
 void x1_frame_anchor_apply(int anchor);
+/* The anchor that the draws take now, for code that applies another and gives this one back. */
+int x1_frame_anchor_applied(void);
 /* How far right of its place in the original picture a point of an element with the given
  * anchor lies in the coordinates of the wide picture (0 at its left edge): for code that places
  * something in those coordinates (a camera's window) inside an anchored element. 0 for the
