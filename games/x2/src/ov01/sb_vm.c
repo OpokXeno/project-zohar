@@ -10,7 +10,7 @@
 #include "ov01/sb_natives.h"
 #include "ov01/sb_push_const.h"
 #include "x2_sb_ref.h"
-#include "zohar/zlog.h"
+#include "x2_original_defect.h"
 #include "x2_script_hooks.h"
 #include "main/xgl_thread.h"
 
@@ -119,12 +119,13 @@ int x2_sbRun(SbThread *thread) {
 int x2_sbIsSbImage(struct SbImageHeader *header);
 int x2_sbThreadStart(struct SbImageHeader *key, int entry);
 
-/* Starts a thread at the image's entry; stops for good (sbStopForGood) on an image without the SB magic. The call sits in a
- * do/while(0) (as from a macro): the original calls sbThreadStart with jal, and gcc only builds a sibcall for a
+/* Starts a thread at the image's entry; stops for good (sbStopForGood) on an image without the SB magic. The call sits
+ * in a do/while(0) (as from a macro): the original calls sbThreadStart with jal, and gcc only builds a sibcall for a
  * call outside every loop statement, so each plain form gives a tail call. */
 void x2_sbStartImage(struct SbImageHeader *image) {
     if (x2_sbIsSbImage(image) == 0) {
-        zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, "B1: sbStartImage: the image is not an SB image (a place without its script, or a damaged one)");
+        X2_ORIGINAL_DEFECT(B2,
+                           "sbStartImage: the image is not an SB image (a place without its script, or a damaged one)");
         sbStopForGood();
     }
     do {
@@ -291,7 +292,8 @@ int x2_sbLibraryLink(struct SbImageHeader *image, struct SbImageHeader *library)
         return 0;
     }
     if (!x2_sbIsSblImage(library)) {
-        zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, "B1: sbLibraryLink: the library image is not an SBL image (a place without its language file)");
+        X2_ORIGINAL_DEFECT(B2,
+                           "sbLibraryLink: the library image is not an SBL image (a place without its language file)");
         sbStopForGood();
     }
     image->keys = x2_sb_ref(library);
@@ -332,7 +334,8 @@ int x2_sbLinkImage(struct SbImageHeader *image, struct SbImageHeader *library) {
     u16 opcode;
 
     if (x2_sbIsSbImage(image) == 0) {
-        zdbg_assert_fail(ZDBG_KIND_ORIGINAL_BUG, __FILE__, __LINE__, "B1: sbLinkImage: the image is not an SB image (a place without its script, or a damaged one)");
+        X2_ORIGINAL_DEFECT(B2,
+                           "sbLinkImage: the image is not an SB image (a place without its script, or a damaged one)");
         sbStopForGood();
     }
     if (image->flags & SB_IMAGE_LINKED) {

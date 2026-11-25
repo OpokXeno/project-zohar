@@ -53,3 +53,12 @@ B1  Assertions of the original that fail
           the console's handler returns and the code goes on after the assertion.
     Observable: nothing by itself. What follows depends on the site.
     Port: the trap is reported and counted, and the code goes on as on the console.
+
+B2  Script images that the script machine stops on for good
+    Reported: at run time
+    Sites: src/ov01/sb_vm.c, sbStartImage, sbLibraryLink and sbLinkImage (through sbStopForGood).
+    Original: an image without the script magic, or a library that is not one, ends in an empty
+          endless loop.
+    Observable: the game stops there, as on the console.
+    Port: the game does not go on either, but the thread yields every round, so that the window
+          stays alive and the stop is reported.

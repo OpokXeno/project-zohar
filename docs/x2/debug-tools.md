@@ -196,7 +196,7 @@ The last seven are fed by the game's code where the thing happens (`port/x2_dete
 
 ### Endless loops of the original
 
-The original's script machine stops for good in an empty endless loop where it meets data it cannot run on: an image without the script magic (`sbStartImage`, `sbLinkImage`), a library image that is not a library (`sbLibraryLink`) and a machine fault (`sbFatal`). Run as it is, the loop never lets the program's turn run, so the window and the overlay freeze. In the port the stop is reported as a defect of the original (the problem `original.B1`) and the game thread yields every round from then on, so the program stays alive, the overlay shows the problem and the run ends when it is asked to. The game does not go on. The debug overlay's travel and the `scene=` argument refuse a place that has no place script, so that the stop is not reached by a typed number.
+The original's script machine stops for good in an empty endless loop where it meets data it cannot run on: an image without the script magic (`sbStartImage`, `sbLinkImage`), a library image that is not a library (`sbLibraryLink`) and a machine fault (`sbFatal`). Run as it is, the loop never lets the program's turn run, so the window and the overlay freeze. In the port the stop is reported (the bad images as the problem `original.B2`, a machine fault by the detector `x2.script.fatal`) and the game thread yields every round from then on, so the program stays alive, the overlay shows the problem and the run ends when it is asked to. The game does not go on. The debug overlay's travel and the `scene=` argument refuse a place that has no place script, so that the stop is not reached by a typed number.
 
 ## Where the code is
 

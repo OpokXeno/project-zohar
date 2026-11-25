@@ -204,6 +204,8 @@ if(Python3_FOUND)
     # and every entry reported at run time has a site.
     add_test(NAME check_defect_register COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_defect_register.py
         ${PROJECT_SOURCE_DIR})
+    add_test(NAME x2_check_defect_register
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_defect_register.py ${PROJECT_SOURCE_DIR} x2)
     add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
     # The programs hold no name and no string of the game text tables.
     set(_zohar_programs $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)

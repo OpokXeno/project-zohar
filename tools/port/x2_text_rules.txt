@@ -194,6 +194,8 @@ where return debug
 object x2_fontShadowTag* ident
 # ---- The last files: the transfer and interrupt files, the install screens of the title
 call zdbg_assert_fail debug
+call X2_ORIGINAL_DEFECT debug
+call X2_ORIGINAL_LIMIT debug
 object x2_frameDropMessage|x2_ipuTimeoutMessage debug
 object hddSpinnerFormat|hddPercentFormat|x2_installScreenFontText ident
 object x2_hdd*Text text

@@ -51,16 +51,19 @@ The register is a text file. Each entry has an id, a title, the line `Reported:`
 | c | Reproduces it by default, with an option `game.x2.fix.*` that fixes it |
 | d | Keeps an original limit by default, with an option `game.x2.limit.*` that raises it |
 
-The register holds two entries:
+The register holds three entries:
 
 | Id | Class | Subject |
 | --- | --- | --- |
 | A1 | a | Console float results at zero divisors and overflows |
 | B1 | b | The assertions of the original that fail |
+| B2 | b | Script images that the script machine stops on for good |
 
 **A1.** The console's float units have no infinity and no not-a-number: a division by zero gives the largest float with its sign, overflows clamp and conversions saturate. On a PC the plain results would give matrices and blends that are not numbers and never recover, and other collision decisions. The module computes the console's results with the functions of `engine/zgs_console_float.h`, by the rules that [math](../x1/math.md) describes for both games, and [the float checks](../guide/checks.md#the-float-checks) keep the code to them.
 
 **B1.** The original's assertion macros print their text and run a debugger trap. Without a debugger the console's handler returns and the code goes on after the assertion. The module keeps that: `DEBUG_BREAK` in `include/debug_break.h` reports the trap and counts it, and the code goes on as on the console. Nothing is observable by itself. What follows depends on the site.
+
+**B2.** The script machine ends in an empty endless loop where it gets an image without the script magic or a library that is not one. The module does not go on either, but the game thread yields every round, so the window stays alive and the stop is reported ([debug tools](debug-tools.md#endless-loops-of-the-original)).
 
 ## Reports at run time
 
