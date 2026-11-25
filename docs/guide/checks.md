@@ -2,7 +2,7 @@
 
 Project Zohar is checked in three ways. Test programs registered with CTest check the base modules, the program's own code, the converter and the game code, many of them on the user's converted data. Python scripts enforce the rules of the repository: which code may include which headers, that no disc data and no protected names are in the sources or the built programs, that the defects the code reports match their register. And runs of the program check the game as a whole, by replaying recorded input and comparing what comes out.
 
-The checks are built around one fact: the repository holds no game data. A test that needs a game's files reads them from the user's own conversion and skips when there is none, so the same test suite runs on a public build machine (where those tests skip) and on a developer's machine with a converted disc (where they run). How to build the program and the presets is in [Building](building.md).
+The repository holds no game data, so a test that needs a game's files reads them from the user's own conversion and skips when there is none. The same test suite therefore runs on a public build machine (where those tests skip) and on a developer's machine with a converted disc (where they run). How to build the program and the presets is in [Building](building.md).
 
 [← Back to the index](../README.md)
 
@@ -141,7 +141,7 @@ The C and C++ sources follow the repository's `.clang-format`. The continuous in
 | `address sanitizer` | The `asan` preset on Linux, then `ctest --preset asan -LE gpu` |
 | `gcc build` | The `gcc` preset on Linux, then `ctest --preset gcc -LE gpu` |
 
-The fetched dependencies and the movie decoding library are cached by a hash of `cmake/Dependencies.cmake` and `tools/build/build_ffmpeg.sh`. The tests that need the user's data skip in every job, since a public build machine has no game data. The workflow defines the builds and tests for Linux, Windows and macOS.
+The fetched dependencies and the movie decoding library are cached by a hash of `cmake/Dependencies.cmake` and `tools/build/build_ffmpeg.sh`. The tests that need the user's data skip in every job, since a public build machine has no game data.
 
 ## Checking a change by replaying a recording
 

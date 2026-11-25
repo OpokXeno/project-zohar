@@ -2,7 +2,7 @@
 
 Episode I plays its music, sound effects, voice streams and the sound of its cutscene movies through a sound driver of its own. The driver is a sequencer: it reads music and effect data, decides which of the 48 voices of the console's sound chip plays which note, and computes, 500 times per second, the pitch, volume, envelope and loop settings that the chip's registers needed. On the console it ran on a separate processor beside the sound chip, and the game sent it requests by remote calls.
 
-In Project Zohar the driver is ordinary C code of the game module (`games/x1/src/audio/ssd`), built as a unit of its own, and runs on the PC's processor. A thin hardware layer (`games/x1/port/x1_sound_hw.c`) takes the register values the driver computes and hands them to the voice bank of the base's audio module, which mixes 48 voices from a 2 MiB sound memory in the way the console's sound chip did (see [audio](../base/audio.md)). The audio module has that shape because all three games ran on the same console. This page explains the layers from the game down to the voice bank, what each one does, and what changed between the console and the PC.
+In Project Zohar the driver is ordinary C code of the game module (`games/x1/src/audio/ssd`), built as a unit of its own, and runs on the PC's processor. A thin hardware layer (`games/x1/port/x1_sound_hw.c`) takes the register values the driver computes and hands them to the voice bank of the base's audio module, which mixes 48 voices from a 2 MiB sound memory in the way the console's sound chip did (see [audio](../base/audio.md)). The audio module has that shape because all three games ran on the same console.
 
 [← Back to the index](README.md)
 
@@ -62,7 +62,7 @@ sequenceDiagram
 
 The console's sound chip had two cores of 24 voices each, 2 MiB of sound memory, a reverb unit per core, a timer that called the driver every 2 ms, an interrupt that fired when a voice reached a given sound memory address, and a looped block input for raw samples. The base's voice bank has the same shape, and `include/x1_sound_hw.h` lists, register by register, where each value the driver writes goes. The principle is that the driver keeps computing exactly what it computed for the chip (pitch in 4.12 fixed point where `0x1000` is one source sample per output sample at 48 kHz, volume words, the two envelope words, byte addresses in sound memory) and the layer passes each value unchanged to the bank.
 
-A few points are worth knowing before changing this layer:
+Points to check before changing this layer:
 
 - Voice `v` is voice `v % 24` of core `v / 24`. Key masks, noise, pitch modulation, reverb send and dry masks are per core.
 - The chip had separate left and right masks for the reverb send and for the dry mix. The driver always writes the same value to both, so the bank keeps one mask of each.
@@ -85,7 +85,7 @@ The console delivered the driver's notifications (a stream ran out, a sampling v
 
 ### The tick is sample time
 
-The console's hardware timer called the driver every 2 ms. Here `x1_SsdInitTimer` asks the bank to run the driver's tick every 96 output frames at 48 kHz (`X1_SOUND_HW_TICK_FRAMES`), inside the mix. The driver's timing is then tied to the sound actually produced, not to the PC's timer, so music tempo and envelope times follow the sound that is produced, whatever the PC's timer does. The driver's own cost per tick is no longer measured, only the passes are counted.
+The console's hardware timer called the driver every 2 ms. Here `x1_SsdInitTimer` asks the bank to run the driver's tick every 96 output frames at 48 kHz (`X1_SOUND_HW_TICK_FRAMES`), inside the mix. The driver's timing is then tied to the sound actually produced, not to the PC's timer, so music tempo and envelope times follow the sound that is produced. The driver's own cost per tick is no longer measured, only the passes are counted.
 
 ### Heap size
 

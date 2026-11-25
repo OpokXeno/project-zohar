@@ -49,7 +49,7 @@ A *layout* is a named set of panels that the Layout menu opens together while cl
 
 ### The layout file
 
-A *layout file* keeps where each panel is, its size and which panels are open, from one session to the next. A session with a visible window keeps it in `debug_layout.ini` beside the settings file, reads it at the start, writes it again a few seconds after the panels change and once more at the end. `--debug-layout FILE` names another file and works in a hidden run too. A session started with `--overlay-panels`, or a hidden run without `--debug-layout`, keeps no file, so that an automated run always starts from the same arrangement. "Put the panels back in their first places" in the Layout menu forgets the places without closing anything.
+A *layout file* keeps where each panel is, its size and which panels are open, from one session to the next. A session with a visible window keeps it in `debug_layout.ini` beside the settings file, reads it at the start, writes it again a few seconds after the panels change and once more at the end. `--debug-layout FILE` names another file and works in a hidden run too. A session started with `--overlay-panels`, or a hidden run without `--debug-layout`, keeps no file, so that an automated run always starts from the same arrangement. "Put the panels back in their first places" in the Layout menu discards the saved places without closing anything.
 
 ## The panels of the base
 
@@ -89,7 +89,7 @@ base.note text="the door opens here"
 
 Parameters go by name (`name=value`) or by position in their declared order. A parameter has one of four kinds: a number (decimal or `0x` hexadecimal, checked against its range), a switch (`1`, `0`, `true`, `false`, `on`, `off`, `yes`, `no`), a choice from a list (by name or by number) or free text, in double quotes when it has spaces. A line may start with `@N` to wait until logic frame N, or with `@ready` to wait until the action is available instead of failing when it is not. The id, the parameter names and the numbers are checked when the line is given. Choice names are looked up when the action runs, because a list may depend on the game's state.
 
-Actions do not run at once. They are queued and the game runs them at its *safe points*: actions that touch no game record run at the next frame, and actions that change the game's records wait for the place where the game allows that (for Episode I, a field place with the player in control). An action that cannot run now says why in one sentence ("only in a field place"). The last 256 results are kept for the Console and the run report.
+Actions do not run at once. They are queued and the game runs them at its *safe points*: actions that touch no game record run at the next frame, and actions that change the game's records wait until the game allows that (for Episode I, a field place with the player in control). An action that cannot run now says why in one sentence ("only in a field place"). The last 256 results are kept for the Console and the run report.
 
 ### The console panel
 
@@ -163,7 +163,7 @@ With the tester tools on, four function keys work without the panel.
 | F7 | One step slower |
 | F8 | One step faster |
 
-The same requests are actions: `speed.pause` (with `seconds=N` it goes on by itself after N seconds), `speed.resume`, `speed.step frames=N`, `speed.set speed=quarter|half|normal|double|quadruple` and `speed.normal`. `speed.fast_forward state=on|off|toggle` acts as the player's fast-forward control ([Fast forward and battle speed](running.md#fast-forward-and-battle-speed)), and `speed.set` to normal or `speed.normal` clears the panel's own speed, so that the player's layers act again. The Speed panel shows the speed whoever set it, with a line that says which: the panel, the player's fast forward or the battle speed. A short line at the top right of the window says the speed while it is not normal, also with the panels hidden. A deterministic run (`--step`, see [Automated runs](automated-runs.md)) has no speed, and the player's fast forward is off in it: every frame runs as soon as the one before it ends, and the panel and its actions say so.
+The same requests are actions: `speed.pause` (with `seconds=N` it goes on by itself after N seconds), `speed.resume`, `speed.step frames=N`, `speed.set speed=quarter|half|normal|double|quadruple` and `speed.normal`. `speed.fast_forward state=on|off|toggle` works as the player's fast-forward control ([Fast forward and battle speed](running.md#fast-forward-and-battle-speed)), and `speed.set` to normal or `speed.normal` clears the panel's own speed, so that the player's layers act again. The Speed panel shows the speed whoever set it, with a line that says which: the panel, the player's fast forward or the battle speed. A short line at the top right of the window says the speed while it is not normal, also with the panels hidden. A deterministic run (`--step`, see [Automated runs](automated-runs.md)) has no speed, and the player's fast forward is off in it: every frame runs as soon as the one before it ends, and the panel and its actions say so.
 
 ## The free camera
 
@@ -186,7 +186,7 @@ While the camera is on, the keys and buttons it uses do not reach the game. F10 
 
 The free view draws what lies in its own field of view, also the parts of the world the game left out because they were outside the game camera's view. What the game decides before it draws, such as each model's level of detail and the order of transparent surfaces at the entry, stays the game camera's. Three switches change what is drawn from the free camera's place: `freecam.no_culling` draws every part of the scene the game hands over, whatever the free camera sees, `freecam.no_filters` leaves out full-screen filters that look wrong from another place, and `freecam.no_fog` draws without fog. `freecam.set pos=x,y,z yaw=30 pitch=-10 fov=50` places the camera exactly (angles in degrees), which is how an automated capture repeats a view.
 
-The free camera is the one tool that refuses to work while an input recording is made or replayed. It does not change the game's records, but it changes the picture, and a replayed run is usually checked by its pictures. `freecam.on force=1` and `freecam.set ... force=1` turn it on anyway, for automated checks that want both. It does not need the tester tools.
+The free camera is the one tool that does not work while an input recording is made or replayed. It does not change the game's records, but it changes the picture, and a replayed run is usually checked by its pictures. `freecam.on force=1` and `freecam.set ... force=1` turn it on anyway, for automated checks that want both. It does not need the tester tools.
 
 Which scenes honour the free camera is up to the game. Episode I supports it in field places, event scenes and battles, as [Debug tools of Episode I](../x1/debug-tools.md) describes.
 

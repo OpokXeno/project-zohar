@@ -1,6 +1,6 @@
 # Translations
 
-A translation of Episode I, or any other change to what the game shows, works by mounting files over the game's data. The program's file system is a stack of mounts, and a game path resolves to the highest mount that holds it. A folder or a pack mounted above the user's converted data replaces the game files of the same path, and nothing of the converted data is rewritten. This override mount is a mechanism of the program, the same for every game. What follows from it for Episode I is where the game keeps its text, and how a translation can reach each place.
+A translation of Episode I, or any other change to what the game shows, works by mounting files over the game's data. The program's file system is a stack of mounts, and a game path resolves to the highest mount that holds it. A folder or a pack mounted above the user's converted data replaces the game files of the same path, and nothing of the converted data is rewritten. This override mount is a mechanism of the program, the same for every game.
 
 Episode I keeps text in three places: the project's text tables (menus, system messages, names, the battle interface), the script volumes on the disc (dialogue, event messages, script menus) and the font files (the glyphs). A translation can change all three. The tools in `tools/translation` build an override from a recipe, and the sample in `tests/data/x1_translation_sample` shows each kind of change. Its `README.txt` is the detailed guide for translators: the font layout, the encoding and every control code.
 

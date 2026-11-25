@@ -104,7 +104,7 @@ At the start of each viewport the flush asks the scene, for each block, which of
 
 ### Camera records and cuts
 
-Every scene view the flush opens carries the camera record of the studio camera it draws (`x1_xglCameraViewParams` in `src/main/xgl_camera.c`): the camera's view matrix and position, the tangent of half its field of view, the aspect and guard band of its screen, its clip range, an id, the game's cut count and a jump distance of 1.0, which is the distance the game's own jump test of the camera uses. The id is 1 plus the studio times 8 plus the camera's slot in the studio (`x1_xglStudioCameraId`), and the free camera's copy has the id of the game camera it draws in place of. The projection's fields are marked valid only once the camera's move has computed a guard band, which its first move after it is set up does not.
+Every scene view the flush opens carries the camera record of the studio camera it draws (`x1_xglCameraViewParams` in `src/main/xgl_camera.c`): the camera's view matrix and position, the tangent of half its field of view, the aspect and guard band of its screen, its clip range, an id, the game's cut count and a jump distance of 1.0, which is the distance the game's own jump test of the camera uses. The id is 1 plus the studio times 8 plus the camera's slot in the studio (`x1_xglStudioCameraId`), and the free camera's copy has the id of the game camera it draws in place of. The projection's fields are marked valid only once the camera's move has computed a guard band, and the first move after the camera is set up has not computed one.
 
 The game counts a cut (`x1_frame_camera_cut` in `port/x1_frame.c`) wherever it knows that the picture does not follow on from the frame before:
 

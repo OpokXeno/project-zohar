@@ -3,6 +3,7 @@
 Episode II plays music, sound effects, voices and streams through two libraries that ran beside the game on the console: a sound driver, which played sample banks with MIDI messages and MIDI files on the console's sound chip, and a stream player, which decoded ADX files from the disc. The module replaces both. The game code calls the same functions as before, and the module answers them on the base's voice bank, which mixes in software.
 
 The replacement is written for the base's audio module ([audio](../base/audio.md)). The base's voice model comes from the console, which the three games share, so the same bank serves every game.
+
 [← Back to the index](README.md)
 
 ## The layers

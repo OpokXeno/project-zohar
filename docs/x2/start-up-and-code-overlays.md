@@ -1,6 +1,6 @@
 # Start-up, the frame and code overlays
 
-A session of Episode II begins when the program calls the module's `run` function and ends when that function returns. Between the two, the game logic runs on one cooperative thread, draws one frame of the render services for every frame it sleeps, keeps its memory in scopes of the base's game memory and moves between its two code overlays. This page follows that path from the descriptor to the running game and explains the load rule of the overlays.
+A session of Episode II begins when the program calls the module's `run` function and ends when that function returns. Between the two, the game logic runs on one cooperative thread, draws one frame of the render services for every frame it sleeps, keeps its memory in scopes of the base's game memory and moves between its two code overlays.
 
 The console ran the game on one main thread with helpers on a second processor. The module keeps the one thread and gives everything else back to the base: the program owns the window, the input, the debug panels and the pace of the frames, and the game logic takes its turn in between.
 

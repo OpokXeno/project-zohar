@@ -2,7 +2,7 @@
 
 The story of Episode I, its cutscenes and the behaviour of each place are not written in the game's compiled code. They are scripts: class files in the format of the Java virtual machine, which the game carries in script volumes on the disc and runs on a small virtual machine of its own. A script moves characters, opens message windows, sets story flags, starts battles and movies and jumps to the next scene. It reaches the engine through native methods, functions of the game that a script class declares and the machine binds by name.
 
-The machine, its loader and the natives are game code of Episode I in `games/x1/src/main`. The game module adds the guards and the memory that a 64-bit PC needs (scripts hold 32-bit references), the engine records that scripts reference, and a debugger. The script panels of the debug panels are a service of the base that any game's machine can feed (see [script bytecode and script inspection](../base/bytecode.md)). This page explains how the machine runs, how scripts and the engine talk, and what the module adds and why.
+The machine, its loader and the natives are game code of Episode I in `games/x1/src/main`. The game module adds the guards and the memory that a 64-bit PC needs (scripts hold 32-bit references), the engine records that scripts reference, and a debugger. The script panels of the debug panels are a service of the base that any game's machine can feed (see [script bytecode and script inspection](../base/bytecode.md)).
 
 [← Back to the index](README.md)
 

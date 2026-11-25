@@ -2,7 +2,7 @@
 
 `zgame` is the contract between the program and a game. A game module gives the program one descriptor, a `ZGameModule`, that names the game, describes its discs and its data, names the converter that makes the data from the discs, registers its settings and controls, and supplies a `run` function and a few optional hooks. The program prepares everything a session needs (memory, files, settings, the window, rendering, input, debug panels, detectors) and then calls `run`, which returns an exit reason when the game ends. The interface is the header `base/include/zohar/zgame.h` and nothing else. The base has no implementation for it: the program in `app/` is the caller and the game module is the callee.
 
-This page is written for someone who writes or maintains a game module. It explains what the descriptor and the run arguments mean, what the program does before and after `run`, what `run` is expected to do, and which parts of the contract are still shaped by having one game. Episode I's module, in `games/x1/port/x1_module.c`, serves as the example throughout.
+This page is written for someone who writes or maintains a game module. It explains what the descriptor and the run arguments mean, what the program does before and after `run`, what `run` is expected to do, and which parts of the contract are still shaped by having one game. Episode I's module, in `games/x1/port/x1_module.c`, is the example throughout.
 
 [← Back to the index](README.md)
 
@@ -44,7 +44,7 @@ The program finds a game's descriptor by its id. The list of descriptors is `app
 | `field_rate_millihertz` | The display field rate the game's data was made for, 59940 for 59.94 fields per second |
 | `pack` | For a game whose discs are converted one by one: the file name of the pack that holds what only this disc has, beside the main pack, such as `"disc1.zpk"`. Its entries carry the disc's number as their tag. Null when the main pack holds everything |
 
-The field rate is the fact the base cares about most. The program sets the frame clock's field period from it ([runtime](runtime.md)), the display's pacing derives from it, and a replay is refused when its recording was made at another rate.
+The base depends on the field rate more than on any other field. The program sets the frame clock's field period from it ([runtime](runtime.md)), the display's pacing derives from it, and a replay is refused when its recording was made at another rate.
 
 ### The optional hooks
 

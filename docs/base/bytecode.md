@@ -8,9 +8,9 @@ The games of the series keep their event logic out of their compiled program. St
 
 ## Why the base decodes bytecode
 
-A script machine never needs a text form of its code. People do. A developer who wants to know why a scene stalls needs the instruction the thread is at, and the instructions around it. An offline reader of the converted data needs listings of whole methods. Tools that scan scripts for a pattern need to step from one instruction to the next without running anything. Each of these readers would otherwise carry its own copy of the instruction table, and the copies would drift.
+A script machine needs no text form of its code, but people do. A developer who wants to know why a scene stalls needs the instruction the thread is at, and the instructions around it. An offline reader of the converted data needs listings of whole methods. Tools that scan scripts for a pattern need to step from one instruction to the next without running anything. Each of these readers would otherwise carry its own copy of the instruction table, and the copies would drift.
 
-`zbc` is that table, shared. Its users are:
+`zbc` is that shared table. Its users are:
 
 | User | What it does with the decoder |
 | --- | --- |
@@ -80,7 +80,7 @@ The debug panels are the windows the program shows with F1. The code calls them 
 
 ### The table
 
-A game module fills one `ZscriptInspect` and passes it to `zscript_inspect_register(prefix, table)` from the function that adds its debug content (`register_debug` of the game module interface, see [The game module interface](game-module.md)). The table is copied. Registering again replaces it and forgets what the panels had seen.
+A game module fills one `ZscriptInspect` and passes it to `zscript_inspect_register(prefix, table)` from the function that adds its debug content (`register_debug` of the game module interface, see [The game module interface](game-module.md)). The table is copied. Registering again replaces it, and the panels lose what they had seen.
 
 The table's functions fall into groups:
 
@@ -94,7 +94,7 @@ The table's functions fall into groups:
 
 Two plain values complete it: `frames_per_second`, the game's logic rate, which turns ages counted in frames into seconds, and `user`, the pointer handed back to every function.
 
-A thread is an opaque handle (`ZscriptThread`). The base only compares handles and hands them back. It never sees the layout of a thread, a frame or an object. This is what lets one set of panels serve machines that differ in every detail: the game decides what a "kind" of thread is, how a class name matches a breakpoint and how a value on the operand stack is shown.
+A thread is an opaque handle (`ZscriptThread`). The base only compares handles and hands them back. It never sees the layout of a thread, a frame or an object. Because of this, one set of panels can serve machines that differ in every detail: the game decides what a "kind" of thread is, how a class name matches a breakpoint and how a value on the operand stack is shown.
 
 A thread's state is one of five (`ZscriptThreadState`): running, waiting (for frames, a window, an actor, a signal or another thread), idle (waiting to be started), done, or faulted, which means a guard of the machine stopped it. The game also gives the state as words, such as `sleeping 3/30 frames`, for the panel to show.
 

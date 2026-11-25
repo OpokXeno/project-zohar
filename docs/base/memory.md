@@ -10,7 +10,7 @@ The other half of the module is about lifetimes. Game code does not free most of
 
 ## The range
 
-`zmem_reserve(range_size)` reserves the range. It is called once, as the very first step of a session in `app_run_session` (`app/session.cpp`), before anything else in the process takes address space. The program asks for `ZMEM_DEFAULT_RANGE`, 512 MiB. The size must lie between 1 MiB and 4 GiB minus 64 KiB, so that every offset fits in a `zref`, and it is rounded up to whole MiB. A second call returns `Z_ERROR_BUSY`, and a refusal by the system returns `Z_ERROR_OUT_OF_MEMORY`, which ends the session with a message to the user. `zmem_release` gives the range back and is meant for tests only. `zmem_range_base` and `zmem_range_size` tell where the range is.
+`zmem_reserve(range_size)` reserves the range. It is called once, as the very first step of a session in `app_run_session` (`app/session.cpp`), before anything else in the process takes address space. The program asks for `ZMEM_DEFAULT_RANGE`, 512 MiB. The size must lie between 1 MiB and 4 GiB minus 64 KiB, so that every offset fits in a `zref`, and it is rounded up to whole MiB. A second call returns `Z_ERROR_BUSY`, and a reservation that the system refuses returns `Z_ERROR_OUT_OF_MEMORY`, which ends the session with a message to the user. `zmem_release` gives the range back and is meant for tests only. `zmem_range_base` and `zmem_range_size` tell where the range is.
 
 Reserving is not allocating. The range is reserved with no access (`mmap` with `PROT_NONE` on Linux and macOS, `VirtualAlloc` with `MEM_RESERVE` on Windows), so it costs address space and nothing else. As allocations reach further into it, the allocator makes the memory up to the furthest allocation usable in steps of 1 MiB (`commit_to`). Memory made usable is never given back while the range lives. The game's working set grows to its high-water mark and stays there, which matches how the games used the console's fixed memory.
 
@@ -20,7 +20,7 @@ The range is asked for at one fixed address, 32 TiB (`kPreferredBase`, `1 << 45`
 
 The reason is determinism. A deterministic run replays recorded input and must leave the same bytes in game memory every time, so that two runs can be compared by a hash ([automated runs](../guide/automated-runs.md)). Game records hold addresses of the range. When a later record reuses the same memory without clearing it, the bytes it does not write still hold parts of those old addresses. If the range lay at a different place in each run, those leftover bytes would differ, and nothing could tell them apart from real differences. With the range at the same place, they are the same.
 
-The program's state hash (`hash_game_memory` in `app/session.cpp`) completes the picture. It reads every committed byte of the range and replaces each aligned 64-bit word that looks like a pointer: a pointer into the range becomes a marker plus its offset, any other user-space pointer becomes a fixed marker. Runtime structures that hold pointers to the C++ heap or to the program's code would otherwise make the hash differ from run to run with the system's address randomisation.
+The program's state hash (`hash_game_memory` in `app/session.cpp`) reads every committed byte of the range and replaces each aligned 64-bit word that looks like a pointer: a pointer into the range becomes a marker plus its offset, any other user-space pointer becomes a fixed marker. Runtime structures that hold pointers to the C++ heap or to the program's code would otherwise make the hash differ from run to run with the system's address randomisation.
 
 ## Scopes
 
@@ -43,7 +43,7 @@ For example, Episode I opens one `ZMEM_OVERLAY` scope per code overlay it loads,
 
 `zmem_scope_set_limit(scope, bytes)` gives a scope a logical limit, usually the size the original had for that memory. A limit is never enforced. The first allocation that takes the scope's live bytes above it logs a warning on the `mem` channel and reports a limit (`ZDBG_KIND_LIMIT`, see [logging](logging.md)), and the allocation succeeds. Setting the limit again arms the report again.
 
-The design follows from what a port needs. On the console, exceeding a buffer meant a crash or corrupted data. On a PC it would be wrong to fail where the original would have worked by luck, and equally wrong to hide that the game went past what the original had room for. A report that does not stop the game shows the overrun to a developer and in the run report, and lets the play go on.
+On the console, exceeding a buffer meant a crash or corrupted data. On a PC it would be wrong to fail where the original would have worked by luck, and equally wrong to hide that the game went past what the original had room for. A report that does not stop the game shows the overrun to a developer and in the run report, and lets the play go on.
 
 ## The allocator
 

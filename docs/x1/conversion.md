@@ -26,7 +26,7 @@ The headers document the formats field by field. This page gives the overview an
 
 ## The path from the disc to the packs
 
-The following diagram shows what each stage reads and writes. The main pack is the only stage that touches the disc. The render pack is built from the main pack alone, so a change of a twin format needs no disc, only a rebuild of `render.zpk`.
+The main pack is the only stage that touches the disc. The render pack is built from the main pack alone, so a change of a twin format needs no disc, only a rebuild of `render.zpk`.
 
 ```mermaid
 flowchart LR

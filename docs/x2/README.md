@@ -22,7 +22,7 @@ The console's sound driver ran on a second processor and played the sound chip. 
 
 ## How it differs from Episode I
 
-Episode I is the first game module and the model for the layout of this one. The two games differ in a few ways that shape the module.
+Episode I is the first game module and the model for the layout of this one.
 
 | Subject | Episode I | Episode II |
 | --- | --- | --- |

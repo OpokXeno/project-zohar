@@ -64,7 +64,7 @@ The games' full-screen movies need more than pictures. Their sound has to reach 
 | `zv_pss_audio_total` | The number of sound body bytes the file really holds |
 | `zv_pss_close` | Stops the thread and frees the movie and its file |
 
-A game opens a movie file by first asking `zv_pss_probe`. A program stream goes to `zv_pss_open`, anything else to `zv_open`. Because the probe leaves the file open and either opener takes it, the game does not need to know in advance which kind of file a path holds. This is what lets a replacement movie in another container take the place of a program stream movie at the same path.
+A game opens a movie file by first asking `zv_pss_probe`. A program stream goes to `zv_pss_open`, anything else to `zv_open`. Because the probe leaves the file open and either opener takes it, the game does not need to know in advance which kind of file a path holds. So a replacement movie in another container can take the place of a program stream movie at the same path.
 
 ### The pack reader
 

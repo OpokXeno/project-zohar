@@ -1,6 +1,6 @@
 # Glossary
 
-The glossary gathers the terms of the whole documentation in one place, each with a short definition and a link to the page that explains it. Terms of the base, the code shared by every game, and terms of every game are listed together. An entry says when a term belongs to an specific episode only, and words with more than one meaning say each one.
+The glossary gathers the terms of the whole documentation in one place, each with a short definition and a link to the page that explains it. Terms of the base, the code shared by every game, and terms of every game are listed together. An entry says when a term belongs to a specific episode only, and words with more than one meaning say each one.
 
 [← Back to the index](README.md)
 

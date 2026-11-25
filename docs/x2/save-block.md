@@ -2,7 +2,7 @@
 
 A save of Episode II is one record of 0x5160 bytes, the save image. The game writes it to a memory card, and the module writes it into a slot file, exactly as it lies in memory. The sections below are the reference of its layout: the fields the game names, the checksum and the version that guard it, and how the game fills and reads it.
 
-The image has one property that matters more than any single field: it holds no addresses and no field the size of a pointer. That is why the same bytes work in a program built for a PC with 64-bit pointers and on the console. The section [Why the image holds no addresses](#why-the-image-holds-no-addresses) explains how that is kept.
+The image holds no addresses and no field the size of a pointer, so the same bytes work in a program built for a PC with 64-bit pointers and on the console. The section [Why the image holds no addresses](#why-the-image-holds-no-addresses) explains how that is kept.
 
 [← Back to the index](README.md)
 
@@ -29,7 +29,7 @@ The regions marked kept are the live copy that the game reads and writes in plac
 
 ## Version and checksum
 
-Two values guard the image.
+Two values guard the image:
 
 - **Version** at 0x50, a 64-bit number. It is 200 (0xC8). The save screen accepts only that value and shows any other slot as damaged.
 - **Checksum** at 0x08, a 64-bit number. It is the sum over every byte of the image, with the eight checksum bytes counted as zero, of `byte[i] × (i + 1) + 0x793`, where i is the byte's offset. The sum is 64 bits wide and wraps (`x2_saveChecksum` in `pt_member.c`).

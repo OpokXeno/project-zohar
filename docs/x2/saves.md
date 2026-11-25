@@ -2,7 +2,7 @@
 
 Episode II saves and loads its progress through its own save screens and its own memory card module, as on the console. The module keeps both and replaces only what lies under them. The memory card that the game talks to is a view of save stores, folders of numbered slot files in the user's data folder that the base's save module manages. The game also looks at Episode I's saves, as the original looked at Episode I's save folder on the card.
 
-What is saved is one record, the save image of 0x5160 bytes, written and read byte for byte as the console wrote it ([the save block](save-block.md)). The image keeps the bytes of the console's record, so the program and the console lay it out alike. The stores, their slot files and backups, and the console's card formats are described in [saves (zsv)](../base/saves.md).
+What is saved is one record, the save image of 0x5160 bytes, written and read byte for byte as the console wrote it ([the save block](save-block.md)). The stores, their slot files and backups, and the console's card formats are described in [saves (zsv)](../base/saves.md).
 
 [← Back to the index](README.md)
 
@@ -16,7 +16,7 @@ The screens talk to the card with requests. `x2_xglMcRequest` in `xgl_mc_request
 
 When a save starts, the screen encodes an 88 by 77 thumbnail of the frame as a JPEG with 4:4:4 sampling. It starts at quality 100 and lowers the quality by 25 until the result fits in the thumbnail block of 0x1000 bytes. The thumbnail block is part of the image, and the list decodes it for each slot (`x2_saveSlotFromData`).
 
-Above the original internal resolution the slot windows draw a sharper picture where the slot has one (`port/x2_save_picture.c`, see [the picture of a save](../base/saves.md#the-picture-of-a-save)): the whole 4:3 picture (the middle of a wide one) at the size of the 88 x 77 rectangle at the internal resolution, 330 x 248 at 1440p 16:9, about 20 KB. It is taken after the game encodes its thumbnail, at a save screen's start and in the autosave, and written beside the image that holds that thumbnail. `save_record_from_data` loads it for each record (record r is store slot r + 1, the autosave row the autosave slot). At the original resolution nothing is taken or drawn.
+Above the original internal resolution the slot windows draw a sharper picture where the slot has one (`port/x2_save_picture.c`, see [the picture of a save](../base/saves.md#the-picture-of-a-save)): the whole 4:3 picture (the middle of a wide one) at the size of the 88 x 77 rectangle at the internal resolution. It is taken after the game encodes its thumbnail, at a save screen's start and in the autosave, and written beside the image that holds that thumbnail. `save_record_from_data` loads it for each record (record r is store slot r + 1, the autosave row the autosave slot). At the original resolution nothing is taken or drawn.
 
 `x2_GameSaveScreenOpen(anywhere)` (`game_data.c`) opens the save screen. A save point uses 0 and its saves are the original's. The menu's Save card (the setting `saves.save_anywhere`) and the debug action `x2.save` use 1 (`x2_saveKeepPosition`): their images, like the autosave's, enter the place at the party's stored position (entry key -2 with the position in the party record), so a load puts the party where it stood.
 
@@ -57,6 +57,7 @@ The configuration screen of a new game checks the card for old data. It asks bot
 ## At the start
 
 The logos check the card before the title. `src/ov02/logo.c` asks both ports for their free space and the number of saves. A port with no save of the game and less than 34 KB free gets a message: no card, not enough room on slot 1, on slot 2 or on both, or the prompt to insert a card with 34 KB free.
+
 ## Limits
 
 - One formatted card in port 0. Port 1 is always empty.

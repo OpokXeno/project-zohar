@@ -1,7 +1,6 @@
 # Files and resources
 
-Episode II reads every file it needs by a path, as the original read its discs. The module keeps the game's own file layer and puts the converted data packs under it. This page explains where the files come from, how a path becomes a file, how two discs share one file system, and how the game turns the name of a place into the files that place needs.
-
+Episode II reads every file it needs by a path, as the original read its discs. The module keeps the game's own file layer and puts the converted data packs under it.
 The repository holds no game data. The user converts each disc once ([disc conversion](conversion.md)), and the program plays from the packs.
 
 [← Back to the index](README.md)

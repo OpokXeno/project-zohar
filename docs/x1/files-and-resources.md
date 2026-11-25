@@ -1,6 +1,6 @@
 # Files and resources
 
-Episode I reads its data through two layers of its own. The file layer turns a game path such as `data\font1.tex` into bytes in a buffer, with synchronous and queued reads, completion events and streams. Above it, the resource system loads what a scene needs (models, maps, motions, textures, effects, sound banks) into a table of slots, driven by a small script per scene. Both layers keep their interfaces and their rules, because the rest of the game depends on the values they return and the order of their events. What changed is the bottom: the file layer reads the data packs mounted through the base's file system ([packs and the file system](../base/files.md)) instead of a disc, and every loaded file is an allocation of the base's game memory ([game memory](../base/memory.md)) instead of an extent of a fixed area.
+Episode I reads its data through two layers of its own. The file layer turns a game path such as `data\font1.tex` into bytes in a buffer, with synchronous and queued reads, completion events and streams. Above it, the resource system loads what a scene needs (models, maps, motions, textures, effects, sound banks) into a table of slots, driven by a small script per scene. Both layers keep their interfaces and their rules, because the rest of the game depends on the values they return and the order of their events. Only the bottom changed: the file layer reads the data packs mounted through the base's file system ([packs and the file system](../base/files.md)) instead of a disc, and every loaded file is an allocation of the base's game memory ([game memory](../base/memory.md)) instead of an extent of a fixed area.
 
 The card game has a small file store of its own, described at the end.
 
@@ -66,7 +66,7 @@ A stream reads a file a little at a time into a ring buffer, for the sound strea
 - `x1_xglCdArcCheck` does nothing: the packs need no directory in the game's memory.
 - `x1_xglCdSifLoadModule` only logs, because there are no modules of a second processor to load.
 - `x1_xglCdPowerOffCB` only records the request of the console's power button.
-- `x1_xglCdLoadOverlay` makes a code overlay current, see [start-up, the frame and code overlays](start-up-and-code-overlays.md#code-overlays-in-one-program).
+- `x1_xglCdLoadOverlay` makes a code overlay current (see [start-up, the frame and code overlays](start-up-and-code-overlays.md#code-overlays-in-one-program)).
 - Timer 0 of `src/main/xgl_timer0.c`, a 16-bit counter of the console, counts from the host's monotonic clock at the rate its mode selects, and in a step run from the time the step frames have lasted, so a run gives the same counts every time.
 
 ## The resource system

@@ -20,7 +20,7 @@ On the console the game was not one program but several. A main program stayed i
 | Overlay 12 | `src/ov12` | The shooting game, a battle of piloted robots with its own file system, heaps and pictures |
 | Sound driver | `src/audio/ssd` | The sequencer, voices, sound memory and streams. In the module it runs inside the program on the base's audio module, see [sound](sound.md) |
 
-On the console only one overlay was in memory at a time, and loading one reset its data. The module links all five into the program and keeps the rule that one is current. How that works is the subject of [start-up, the frame and code overlays](start-up-and-code-overlays.md).
+On the console only one overlay was in memory at a time, and loading one reset its data. The module links all five into the program and keeps the rule that one is current. [Start-up, the frame and code overlays](start-up-and-code-overlays.md) explains how that works.
 
 ## The folder
 
@@ -34,7 +34,7 @@ On the console only one overlay was in memory at a time, and loading one reset i
 | `PORT_STATUS.txt` | The list of the game source files the build compiles |
 | `ORIGINAL_DEFECTS.txt` | The defect register: every defect and limit of the original that the module meets, with what it does about each. See [options and the defect register](options-and-defects.md) |
 
-`PORT_STATUS.txt` binds the repository rules to every file it lists. A listed file builds for the host and carries no trace of the console's hardware or of its maker's development kit. Being listed says nothing about whether the file behaves as the original. That is what the checks are for. The build reads only the lines that name a C file under `src/` and configures itself again when the list changes.
+`PORT_STATUS.txt` binds the repository rules to every file it lists. A listed file builds for the host and carries no trace of the console's hardware or of its maker's development kit. Being listed says nothing about whether the file behaves as the original; the checks cover that. The build reads only the lines that name a C file under `src/` and configures itself again when the list changes.
 
 The text of the game, its menus, item names and messages, is not in the C files. The C files hold text cells that the table of their unit fills when the program starts and again when an overlay is loaded. That is why `text/` is part of the module and why the overlays take the snapshot of their data only after the text is mounted.
 
@@ -63,7 +63,7 @@ The interface library `zohar_x1_flags` carries the compile options of every unit
 | `-fsigned-char` | `char` is signed on every host, as the code expects. Compilers for ARM64 Linux make it unsigned otherwise |
 | `-ftrivial-auto-var-init=zero` | A local variable read before it is written is zero, the same on every run and every platform, instead of whatever the stack held |
 | `-Wno-everything` | Warnings are off for game logic. New code under `base/`, `app/` and the converter builds with all warnings as errors (`zohar_warnings`) |
-| `-Werror=int-to-pointer-cast`, `pointer-to-int-cast`, `void-pointer-to-int-cast`, `int-conversion`, `incompatible-pointer-types` | Pointers had 32 bits on the console and have 64 on the host. A cast that cuts a pointer to an integer of another size would lose its upper half without a word, so it stops the build |
+| `-Werror=int-to-pointer-cast`, `pointer-to-int-cast`, `void-pointer-to-int-cast`, `int-conversion`, `incompatible-pointer-types` | Pointers had 32 bits on the console and have 64 on the host. A cast that cuts a pointer to an integer of another size would lose its upper half with no message, so it stops the build |
 | `-Werror=implicit-function-declaration`, `implicit-int`, `return-type` | A function called without a declaration is assumed to return `int`, which would cut a returned pointer. A missing return value would hand the caller garbage |
 | `-Werror=excess-initializers`, `many-braces-around-scalar-init` | A table whose initialiser does not match its type is an error, not a truncated table |
 | `-ffp-contract=off` (through `zohar_fp_strict`) | Every multiply and every add rounds on its own, as on the console's float unit. Compilers fuse a multiply and an add into one instruction by default on ARM64, which would change results and make them differ between platforms. See [math](math.md) |
@@ -72,7 +72,7 @@ The policy also adds `games/x1/include` to the include path and forces the heade
 
 ### The forced header
 
-`x1_port.h` is placed in front of every file of game logic with the compiler option `-include`, also in front of the sound driver's files, which include none of the game's common headers. It gives every file the same ground to stand on:
+`x1_port.h` is placed in front of every file of game logic with the compiler option `-include`, also in front of the sound driver's files, which include none of the game's common headers. It gives every file the same declarations and replacements:
 
 - the host's C library headers (`math.h`, `stdarg.h`, `stddef.h`, `stdint.h`, `stdio.h`, `stdlib.h`, `string.h`), so that every call of the C library is checked against the host's own declarations
 - `x1_s64` and `x1_u64`, the fixed 64-bit types used where the code had `long`. On the console `long` had 64 bits. On a 64-bit Windows host it has 32, so a plain `long` would mean different things on different hosts

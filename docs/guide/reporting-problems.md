@@ -12,7 +12,7 @@ Every run writes a log file in `data/logs/` of the user folder ([From a disc to 
 
 Each line carries the time since the process started and the logic frame of the game, a logic frame being one step of the game's logic. During a game the file reaches the disk every two seconds and whenever a problem report is written, so little is lost when the process ends abruptly. The same lines also go to the terminal the program was started from, warnings and errors on the error stream.
 
-Every line belongs to a channel, such as `session`, `watchdog` or `problem`, and each channel writes from a level up. `--log CHANNEL=LEVEL` changes that for one run, for example `--log '*=debug'` for every channel or `--log session=trace,watchdog=debug` for two. Higher detail makes larger files, so it is for reproducing one problem, not for everyday play.
+Every line belongs to a channel, such as `session`, `watchdog` or `problem`, and each channel writes from a level up. `--log CHANNEL=LEVEL` changes that for one run, for example `--log '*=debug'` for every channel or `--log session=trace,watchdog=debug` for two. Higher detail makes larger files, so use it to reproduce one problem and leave it off for everyday play.
 
 The log file is the first thing to read when a game does not start or starts without its text: it names the packs it mounted and the ones it could not find, and says when the chosen graphics interface was not available and the default took its place.
 

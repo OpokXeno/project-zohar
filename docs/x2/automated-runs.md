@@ -2,7 +2,7 @@
 
 An automated run is a session of the game that nobody plays: the program runs hidden, in its deterministic step mode, from a chosen start, driven by an input recording or by pads at rest, for a number of frames, and writes a report of what it met. The mechanisms are the same for every game and are described in [Automated runs](../guide/automated-runs.md): step mode, the frame limit, input recording and replay, captures, the state hash, the run report and its common members.
 
-What is specific to Episode II is three things. The game arguments choose where a run starts, in a place, in a battle or in a developers' test program, and when it ends. The game adds its own section to the run report, with the places visited and the way the event of a place ended. And the module's detectors watch every run for waits that never end and other faults ([debug tools](debug-tools.md#detectors)).
+Three things are specific to Episode II. The game arguments choose where a run starts, in a place, in a battle or in a developers' test program, and when it ends. The game adds its own section to the run report, with the places visited and the way the event of a place ended. And the module's detectors watch every run for waits that never end and other faults ([debug tools](debug-tools.md#detectors)).
 
 [← Back to the index](README.md)
 

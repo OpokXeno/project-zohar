@@ -2,7 +2,7 @@
 
 Project Zohar reproduces how the original behaves, including its defects. The rule for Episode II is the same as for the other games. Where a defect or a limit of the original is visible to a player, the default is the original's behaviour, and a setting may fix or raise it. Where the original's behaviour would crash or corrupt memory on a PC, the module bounds it, because the console's memory layout that made it harmless does not exist here. The register of the original's defects and limits, `games/x2/ORIGINAL_DEFECTS.txt`, lists what the module has met.
 
-The module has one setting, which opens the original's debug text, and one registered entry, the debug trap of the original's assertions. The sections below give the rules, the setting, the register and the places where the code states that it departs from the original's arithmetic or layout on purpose.
+The module has one setting, which opens the original's debug text, and one registered entry, the debug trap of the original's assertions.
 
 [← Back to the index](README.md)
 
@@ -51,7 +51,7 @@ The register is a text file. Each entry has an id, a title, the line `Reported:`
 | c | Reproduces it by default, with an option `game.x2.fix.*` that fixes it |
 | d | Keeps an original limit by default, with an option `game.x2.limit.*` that raises it |
 
-The register holds one entry.
+The register holds one entry:
 
 | Id | Class | Subject |
 | --- | --- | --- |

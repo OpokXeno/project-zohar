@@ -2,7 +2,7 @@
 
 The program never reads a game disc while it plays. The repository holds no game data, and a user converts their own disc once into *data packs*: single files (`.zpk`) that hold many entries, each found by a key. A session mounts a few packs on top of each other and reads every game file through them. Next to the program the build makes a set of command line tools: the converter, inspectors for the converted data, comparison tools for pictures and sound, and scripts that run the program many times and gather what it met.
 
-This page names the packs a session reads and where each comes from, then goes through the tools under `tools/`, what each is for and its main commands. The container format of a pack and the mount stack are described in [Packs and the file system](../base/files.md), the converter of Episode I in [Disc conversion](../x1/conversion.md).
+The container format of a pack and the mount stack are described in [Packs and the file system](../base/files.md), the converter of Episode I in [Disc conversion](../x1/conversion.md).
 
 [← Back to the index](../README.md)
 

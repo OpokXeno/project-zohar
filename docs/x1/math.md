@@ -2,7 +2,7 @@
 
 The game logic of Episode I computes positions, cameras, collisions and animations in single precision floats, and its decisions depend on the exact bits of the results: which side of a floor edge the player stands on, which camera zone is active, whether a sort ends. The console's float units did not follow IEEE arithmetic in every respect. They rounded toward zero, had no infinity and no NaN, and saturated where IEEE overflows. A host that computed the same formulas with its default rules would put characters on the wrong side of an edge, pick another camera, or hang in a loop that the console left.
 
-The module keeps the console's results in four ways. The game threads run in a float mode that rounds as the console did. The compile policy keeps every multiply and add a separate, rounded operation. A header writes the console's rules down as functions for the places where they differ from IEEE. And a vector library in plain C replaces the code of the console's vector unit operation for operation. This page explains each of them, then the game's matrix stack, its double arithmetic and its random generators.
+The module keeps the console's results in four ways. The game threads run in a float mode that rounds as the console did. The compile policy keeps every multiply and add a separate, rounded operation. A header writes the console's rules down as functions for the places where they differ from IEEE. And a vector library in plain C replaces the code of the console's vector unit operation for operation.
 
 [← Back to Episode I](README.md)
 

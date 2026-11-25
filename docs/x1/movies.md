@@ -73,7 +73,7 @@ Every cutscene of the game has stereo sound in the sound driver's own compressed
 
 ### The frame clock follows the sound
 
-On the console the display and the sound chip were driven by the same machine and kept their ratio of 1,601.6 samples per frame (48,000 samples per second over 29.97 frames) for the length of any movie. A PC's display, timer and sound device are three separate clocks, and nothing keeps them in step. Over the length of a cutscene the small differences between them add up.
+On the console the display and the sound chip were driven by the same machine and kept their ratio of 1,601.6 samples per frame (48,000 samples per second over 29.97 frames) for the length of any movie. A PC's display, timer and sound device are three separate clocks that nothing keeps in step. Over the length of a cutscene the small differences between them add up.
 
 While a program stream with sound plays, `x1_movie_clock_follow_sound` switches the base's frame clock to the audio mode (`ZRT_CLOCK_AUDIO`) with a time source that counts the voice bank's mixed frames (`za_bank_frames_rendered`). A logic frame then lasts until the bank has mixed that many output samples, so picture and sound cannot drift. Between two blocks of the sound device the time is carried on with the host's timer, which keeps the frames evenly spaced and keeps them coming when nothing pulls the bank. The value never runs backward. The clock is given back when the movie closes.
 

@@ -35,7 +35,7 @@ Each option carries a description in English that says what the original does an
 
 ### The interface in code
 
-The enumeration `X1Option` names the options in the order of the table above, ending with `X1_OPTION_COUNT`. `x1_options_register(registry)` is the game module's `register_options` hook: it registers each option as a boolean of the settings registry with its description, and called with null it forgets the registry. `x1_option(option)` returns the value, 0 or 1. Without a registry it returns the option's default, and for a number outside the enumeration it returns 0. `x1_option_key(option)` gives the settings key. The registry must outlive every later call of `x1_option`. Settings themselves are described in [Settings (zcfg)](../base/settings.md).
+The enumeration `X1Option` names the options in the order of the table above, ending with `X1_OPTION_COUNT`. `x1_options_register(registry)` is the game module's `register_options` hook: it registers each option as a boolean of the settings registry with its description, and called with null it drops the registry. `x1_option(option)` returns the value, 0 or 1. Without a registry it returns the option's default, and for a number outside the enumeration it returns 0. `x1_option_key(option)` gives the settings key. The registry must outlive every later call of `x1_option`. Settings themselves are described in [Settings (zcfg)](../base/settings.md).
 
 ### How a value reaches an option
 
@@ -66,7 +66,7 @@ A line `Reported:` says whether the code reports the entry at run time ("at run 
 | c | Reproduced by default and fixed by an option | `game.x1.fix.*` |
 | d | A limit of the original, kept by default and raised by an option | `game.x1.limit.*` |
 
-Some examples show what each class looks like in practice:
+Examples of the classes:
 
 - **D1, battle file areas of fixed size.** The original reads a battle's models and motions into areas of fixed size that lie one behind the other. A few files on the disc are larger than their area and run into the next one, where a file loaded later overwrites their end. Some battles then cannot go on: in one, the boss's attack never reaches its hit frame because its motion timing was overwritten. The game module lays the areas out as one block at the original's offsets, so the same files overlap and the same battles stop, unless the option raises the areas.
 - **C1, the card game's attack effect files overlap.** One file is read 0x380 bytes before the end of another, and the end of a palette is lost. The game module copies the overwritten bytes over by default, so the picture shows as on the console (see [Minigames](minigames.md)).

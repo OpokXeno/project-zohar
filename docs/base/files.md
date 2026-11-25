@@ -37,7 +37,7 @@ An entry's data is cut into chunks of `ZPK_CHUNK_SIZE`, 256 KiB of uncompressed 
 
 ### Resumable writing
 
-Converting a disc takes minutes and writes gigabytes. `zpk_writer_open_resumable` gives a writer whose work survives an interruption, whether the user stopped it or the machine went down. It writes the pack as `PATH.part` with a journal `PATH.journal` beside it. After each complete entry, it first flushes the pack data to the disk and then appends a journal record with the entry's key, size, tag, flags, content hash and chunk table, followed by an XXH3-64 of the record. The order matters: the journal never vouches for data that is not on the disk yet.
+Converting a disc takes minutes and writes gigabytes. `zpk_writer_open_resumable` gives a writer whose work survives an interruption, whether the user stopped it or the machine went down. It writes the pack as `PATH.part` with a journal `PATH.journal` beside it. After each complete entry, it first flushes the pack data to the disk and then appends a journal record with the entry's key, size, tag, flags, content hash and chunk table, followed by an XXH3-64 of the record. The journal therefore never vouches for data that is not on the disk yet.
 
 When both files of an earlier run exist at the next call, the writer reads the journal, keeps every entry whose record is complete and whose hash matches, rewrites the journal without a torn last record, and continues writing after the data of the last kept entry. `zpk_writer_has(w, key, tag)` lets the caller skip the entries that are already there, and `zpk_writer_entry_count` tells how many there are. `zpk_writer_finish` cuts off whatever an interrupted entry left after the index, renames `PATH.part` to `PATH` and deletes the journal.
 

@@ -22,7 +22,7 @@ To change an English text, or to add a key, edit `app/lang/en.toml` and build. A
 
 Texts can hold placeholders `{1}` to `{9}`. `zstr_format(out, size, key, args, count)` takes the text of `zstr_get` and replaces each `{N}` with `args[N - 1]`. `{{` and `}}` stand for one brace. A placeholder without an argument stays as it is. The function returns the length of the whole result and writes as much as fits into `out`, always ended by a zero byte, as `snprintf` does.
 
-Placeholders carry numbers and names into a sentence without fixing their order, which languages need: "{1} of {2} files" may become "{2} 個のファイルのうち {1}". The rule that guards them is strict. A translation must use exactly the same set of placeholders as the English text, in any order, or it is refused and the English text is shown. A language file can therefore never make the program show the wrong value, or drop one, or read past the arguments it was given.
+Placeholders carry numbers and names into a sentence without fixing their order, which languages need: "{1} of {2} files" may become "{2} 個のファイルのうち {1}". A translation must use exactly the same set of placeholders as the English text, in any order, or it is refused and the English text is shown. A language file can therefore never make the program show the wrong value, or drop one, or read past the arguments it was given.
 
 The check needs the English text. A translation whose English text is not registered yet when the language loads, such as the description of an option registered later, is checked on its first use. It is checked again when `zstr_add` changes the English text later.
 

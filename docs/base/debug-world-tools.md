@@ -2,7 +2,7 @@
 
 Four debug tools work on the game's world and picture rather than on its records. **World drawing** draws lines, shapes and labels in the game's world coordinates over the picture: walk meshes, trigger areas, the positions of characters. The **free camera** lets a person fly through the world while the game goes on with its own camera. The **pick tool** answers "what is this pixel": which draw put it there and in which layer, which model and who entered it, which world point lies under it, which world shapes cover it. The **render views** show the picture in other ways: wireframe, depth, overdraw, the state of each draw, the first N draws only.
 
-All four only look. They change what is drawn in the window, never the game's records, so they are there without the tester tools, and they never reach the game picture: captures of the game picture, `zr_target_read` and the picture hash of an automated run are the same with any of them on. The base provides the mechanism and its panels and actions, and works for every game. A game supplies what only it knows: its camera, its layers, the names of its draws. This page explains how each tool works and what a game must provide. The usage tour is in [Debug tools](../guide/debug-tools.md), the panel and action machinery in [Debug panels](debug.md) (which the code calls the overlay), and what Episode I provides in [Debug tools of Episode I](../x1/debug-tools.md).
+All four only look. They change what is drawn in the window, never the game's records, so they are there without the tester tools, and they never reach the game picture: captures of the game picture, `zr_target_read` and the picture hash of an automated run are the same with any of them on. The base provides the mechanism and its panels and actions, and works for every game. A game supplies what only it knows: its camera, its layers, the names of its draws. The usage tour is in [Debug tools](../guide/debug-tools.md), the panel and action machinery in [Debug panels](debug.md) (which the code calls the overlay), and what Episode I provides in [Debug tools of Episode I](../x1/debug-tools.md).
 
 [← Back to the index](README.md)
 
@@ -22,7 +22,7 @@ The base cannot know a game's camera, so the game gives a **view source** (`zdbg
 
 Lines and filled shapes are clipped against the near plane, the far plane and w = 0 before the divide, so a shape that passes behind the camera is cut where it leaves the view instead of being drawn mirrored. They are not clipped in x and y: the drawing is cut at the edges of the picture instead. The overlay object maps the picture's pixels to the rectangle the picture takes in the window (`zdbg_overlay_set_picture_rect`), so the shapes stay on the picture at any window size, scale mode and internal resolution.
 
-The timing matters for moving cameras. The interface built in the program's main turn is shown with the next frame the game draws, and that frame draws with the camera the turn saw. The shapes therefore match the picture also while the camera moves.
+The interface built in the program's main turn is shown with the next frame the game draws, and that frame draws with the camera the turn saw. The shapes therefore match the picture also while the camera moves.
 
 ### Primitives
 
@@ -79,7 +79,7 @@ First, it gives the controller two callbacks with `zdbg_freecam_set_game`: `game
 
 Second, at each **drawing scope** (each place in its drawing code where the game sets up its camera for drawing the world) it asks `zdbg_freecam_active`, one atomic read, and when the camera is on it takes `zdbg_freecam_view` and draws with that pose instead of its own camera's. This replacement must be limited to drawing: every computation that uses the camera for the game's logic (movement relative to the camera, which objects are active, where text balloons go) keeps the game's camera. While the view is **attached**, the game must draw with its own camera's pose through the same path, and that must give the same picture as without the free camera. That is the check that the redirection is right. The view's `serial` changes with every change of the pose, so a game can rebuild its camera only when needed.
 
-Third, it honours the switches (`zdbg_freecam_switches`), which are 0 while the camera is off: `ZDBG_FREECAM_NO_CULLING` draws every block the game hands to the scene, whatever its bounds, `ZDBG_FREECAM_NO_FILTERS` turns off screen filters (motion trails, blurs, effects that redraw captures of the picture), and `ZDBG_FREECAM_NO_FOG` turns off fog. Each changes only what is drawn.
+Third, it applies the switches (`zdbg_freecam_switches`), which are 0 while the camera is off: `ZDBG_FREECAM_NO_CULLING` draws every block the game hands to the scene, whatever its bounds, `ZDBG_FREECAM_NO_FILTERS` turns off screen filters (motion trails, blurs, effects that redraw captures of the picture), and `ZDBG_FREECAM_NO_FOG` turns off fog. Each changes only what is drawn.
 
 ### Culling for the free view
 

@@ -1,6 +1,6 @@
 # Start-up, the frame and code overlays
 
-A session of Episode I begins when the program calls the module's `run` function and ends when that function returns. In between, the game logic runs on four cooperative threads in a fixed rotation, draws one frame of the render services per round, keeps its memory in scopes of the base's game memory, and moves between its code overlays. This page follows that path from the descriptor to the running game, and explains the two mechanisms that hold the rest together: the round of the threads that makes a logic frame, and the load rule of the code overlays.
+A session of Episode I begins when the program calls the module's `run` function and ends when that function returns. In between, the game logic runs on four cooperative threads in a fixed rotation, draws one frame of the render services per round, keeps its memory in scopes of the base's game memory, and moves between its code overlays. This page follows that path from the descriptor to the running game, and explains the two mechanisms that the rest depends on: the round of the threads that makes a logic frame, and the load rule of the code overlays.
 
 A code overlay is a part of the game's program that the console loaded on demand. On the console the five overlays of Episode I shared one address range, so only one was in memory at a time, and loading one wrote its initial data over whatever was there. In the module every overlay is linked into the program, and `port/x1_overlay.c` keeps the rule that one is current and that loading it resets its data.
 
@@ -22,7 +22,7 @@ The program finds the game through `x1_game_module` (`port/x1_module.c`), a `ZGa
 8. sets a break of the script debugger when the program was asked for one
 9. calls the game's entry point `x1_main`, which returns when the game threads stop, and returns their exit reason
 
-The order of steps 6 and 7 matters. The game's tables hold text cells that the text tables fill in, and in the overlays those cells are part of the initial data that every load restores. The text must be in place before the snapshot is taken. The program writes the run report itself after `run` returns.
+Step 6 must come before step 7. The game's tables hold text cells that the text tables fill in, and in the overlays those cells are part of the initial data that every load restores. The text must be in place before the snapshot is taken. The program writes the run report itself after `run` returns.
 
 ## Start-up of the game logic
 
@@ -163,7 +163,7 @@ The linear allocators of the script heap (`port/x1_script_mem.c`) and of the mod
 
 ## Code overlays in one program
 
-Every code overlay is a static library linked into the program. Its functions are always present at fixed host addresses, so the code itself needs no loading. What needs care is the data. On the console a load wrote the overlay's initialised data from the file and cleared its zero-initialised data, so every entry into a mode started from the same data. The module reproduces exactly that, and nothing more.
+Every code overlay is a static library linked into the program. Its functions are always present at fixed host addresses, so the code itself needs no loading. What needs care is the data. On the console a load wrote the overlay's initialised data from the file and cleared its zero-initialised data, so every entry into a mode started from the same data. The module reproduces that behaviour and does nothing beyond it.
 
 ### Data sections and the snapshot
 
@@ -202,7 +202,7 @@ The game's own call for a load is `x1_xglCdLoadOverlay` in `src/main/xgl_cd.c`, 
 
 ### Calls into an overlay
 
-The main unit calls functions of the overlays, and on the console it did so by fixed addresses inside the shared range, trusting that the right overlay was loaded. In the module such a call names the function and goes through the macro of the forced header, `X1_OVERLAY_CALL(n, function)(...)`. The macro first calls `x1_overlay_expect(n)`, then the function. When another overlay is current, `x1_overlay_expect` reports an invariant failure (`zdbg_assert_fail`), because on the console the call would have run whatever code lay at that address. The call itself still happens, so a run with such a defect goes on and the report names it. `x1_overlay_current` gives the current number.
+The main unit calls functions of the overlays, and on the console it did so by fixed addresses inside the shared range, and it trusted that the right overlay was loaded. In the module such a call names the function and goes through the macro of the forced header, `X1_OVERLAY_CALL(n, function)(...)`. The macro first calls `x1_overlay_expect(n)`, then the function. When another overlay is current, `x1_overlay_expect` reports an invariant failure (`zdbg_assert_fail`), because on the console the call would have run whatever code lay at that address. The call itself still happens, so a run with such a defect goes on and the report names it. `x1_overlay_current` gives the current number.
 
 ### Memory of an overlay
 
@@ -217,7 +217,7 @@ Some overlays used memory outside their slot without asking: heaps and buffers a
 | `x1_overlay_changed_bytes` | Bytes that differ now from the copy of the last tracked load, with the offset of the first, or -1 without a tracked load |
 | `x1_overlay_load_count` | Loads that restored the overlay since the start |
 
-These answer the question that matters for an overlay: after a round trip into a mode and back, does its data still look as a fresh load leaves it?
+They answer one question about an overlay: after a round trip into a mode and back, does its data still look as a fresh load leaves it?
 
 ## Game arguments
 

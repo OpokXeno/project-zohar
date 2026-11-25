@@ -67,7 +67,7 @@ The same file serves several purposes, distinguished by which mesh or locator gr
 - **Entrances.** One locator group gives the position and facing for each entrance number. A script that moves the player to another map names the entrance.
 - **Event triggers.** Pairs of locators mark lines, circles and squares. The angle of the first locator selects the shape and whether the trigger needs a button press or fires on touch. `x1_Check_Locater` in `src/main/call_java_method.c` tests the player against every pair and calls the script method `KickEvent` with the pair number as the event id.
 
-The `.id` file therefore carries no code. It only says where things are. What happens there is decided by the scene's script, which receives the event id or floor number and acts on it.
+The `.id` file therefore carries no code: it only says where things are, and the scene's script, which receives the event id or floor number, decides what happens there.
 
 ## Things on a map
 

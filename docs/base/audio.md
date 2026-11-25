@@ -1,8 +1,8 @@
 # Audio
 
-The audio module, `za`, makes the sound of a game. It has two parts. The voice bank (header `base/include/zohar/za.h`) is a software sample player: it holds sample data in a memory of its own, plays up to 48 voices from it with pitch, volume and envelope, sends them through reverb and mixes everything to one 48 kHz stereo signal. The audio device (header `base/include/zohar/za_dev.h`) hands that signal to the system's sound output, and serves as a clock while sound plays.
+The audio module, `za`, makes the sound of a game. It has two parts. The voice bank (header `base/include/zohar/za.h`) is a software sample player: it holds sample data in a memory of its own, plays up to 48 voices from it with pitch, volume and envelope, sends them through reverb and mixes everything to one 48 kHz stereo signal. The audio device (header `base/include/zohar/za_dev.h`) hands that signal to the system's sound output, and is a clock while sound plays.
 
-The voice bank has the shape of the console's sound chip: two cores of 24 voices, sample data in a 4-bit compressed format, envelopes and volumes described by the chip's own register words, reverb rooms, and two inputs for sound that is already mixed. That is deliberate. All three games drove that chip through a sound driver of their own, and each game module keeps its driver. A bank that behaves like the chip lets every driver run unchanged on top of it, setting the same values and reading back the same two things it read on the console: the level of each voice's envelope and which voices reached the end of their sample.
+The voice bank has the shape of the console's sound chip: two cores of 24 voices, sample data in a 4-bit compressed format, envelopes and volumes described by the chip's own register words, reverb rooms, and two inputs for sound that is already mixed. The shape is deliberate: all three games drove that chip through a sound driver of their own, and each game module keeps its driver. A bank that behaves like the chip lets every driver run unchanged on top of it, setting the same values and reading back the same two things it read on the console: the level of each voice's envelope and which voices reached the end of their sample.
 
 The implementation is in `base/audio/`: `za_voice_bank.cpp` (voices, mixing, inputs), `za_reverb.cpp` with its internal header `za_reverb.h` (the reverb unit), and `za_dev.cpp` (the device). How Episode I's sound driver uses the bank is described in [Sound](../x1/sound.md).
 
@@ -120,7 +120,7 @@ Running the network costs time on every frame even when nothing plays. When a re
 
 The network does not always settle after a sound. Its shifts round toward minus infinity, so small negative values can stay in the buffer and keep moving from turn to turn, and in most rooms the network then runs on.
 
-The shortcut is on in a new bank. `za_bank_set_reverb_shortcut` turns it off and on, and the environment variable `ZOHAR_AUDIO_REVERB_SHORTCUT=0` turns it off for every bank, so that a developer can check that the output is indeed the same. `za_bank_reverb_settled_frames` counts the frames it gave.
+The shortcut is on in a new bank. `za_bank_set_reverb_shortcut` turns it off and on, and the environment variable `ZOHAR_AUDIO_REVERB_SHORTCUT=0` turns it off for every bank, so that a developer can check that the output is the same. `za_bank_reverb_settled_frames` counts the frames it gave.
 
 ## Inputs for mixed sound
 
@@ -174,7 +174,7 @@ The calls below act on every system output at once, including outputs opened lat
 
 `za_dev_pause_outputs(paused)` stops handing sound to the system, and the played time stands still. The program pauses the outputs while the window is unfocused (when that option is on) and while the debug panels hold the game.
 
-`za_dev_output_counters` gives running totals of how the outputs kept up: how many times the system asked for sound, how many of those were mixed more slowly than the sound plays (the output ran dry and played a gap), and by how much in sum. A detector of the debug panels reads them to report gaps in the sound, see [Problems, detectors, stand-ins and the run report](problems-and-reports.md).
+`za_dev_output_counters` gives running totals of how the outputs kept up: how many times the system asked for sound, how many of those were mixed more slowly than the sound plays (the output ran dry and played a gap), and by how much in sum. A detector of the debug panels reads them to report gaps in the sound (see [Problems, detectors, stand-ins and the run report](problems-and-reports.md)).
 
 ### Silent and stepped output
 

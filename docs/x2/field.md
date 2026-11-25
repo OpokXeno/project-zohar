@@ -1,6 +1,6 @@
 # Field
 
-The field is the part of Episode II where the player walks through a place. A place is a map with its objects, characters and enemies, driven by the place's script. The field loop runs the place frame by frame, hands control to cut scenes when the script asks for them, opens the menus, starts battles and moves to the next place. This page explains what a place is made of, how the loop runs, and how a battle starts and ends from the field.
+The field is the part of Episode II where the player walks through a place. A place is a map with its objects, characters and enemies, driven by the place's script. The field loop runs the place frame by frame, hands control to cut scenes when the script asks for them, opens the menus, starts battles and moves to the next place.
 
 The field logic is game code of the main program in `games/x2/src/main`. The loop is `x2_Game` in `game_data.c`. The module adds the code that gives the loop its files, its frame and its debug tools.
 
@@ -61,6 +61,7 @@ Field enemies are driven by the `enepc` calls of the script (`runtime_enepc.c`).
 ### Water
 
 A place with water runs a height simulation (`TiWatSim.c`): a table of items, each with a grid of cells, a spacing, a drop amount and two height buffers, and the normals computed from them. `TiWater.c` owns the water scene, its object registry and its drawing.
+
 ### Cut scenes
 
 A cut scene is a timeline that the cut scene system evaluates, and the script drives it with the `cfe` calls ([the script machine](script-machine.md#engine-calls)). The system (`cfePlugIn.c`, `cfeEvaluate.c`, `cfe_init.c`) keeps tables of what a scene can use: 64 actor entries, 4 lights, 4 maps, 16 monitors, one fog, 3 screen effects and a sound record. Lists of keys, set by the script, give the value of each at each frame, with plain or linear interpolation. The system sets `CONTROL_CFE_SCENE` when a cut scene starts and clears it when it ends. A monitor shows an event movie ([movies](movies.md)). While a cut scene runs, the loop does not run the map objects, the player update or the menu check. At a frame rate above the logic rate the scene evaluates its keys once per logic frame, and a picture between two logic frames shows the lights, the fog, the maps' colour and parts, the monitors, the bend of the camera's path and the requests of the screen effects as the keys give them at that picture's moment, while the shot changes and the pauses show at once ([the logic frame](start-up-and-code-overlays.md#the-logic-frame)).

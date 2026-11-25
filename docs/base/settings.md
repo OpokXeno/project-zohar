@@ -30,7 +30,7 @@ An option's description in plain English words is the interface string of its de
 
 ### Options that come from data
 
-Most options are known when the program starts. A few are not. The input settings keep one profile per gamepad model inside each control profile, under keys such as `input.profiles.default.model.pad-045e-028e.bindings`, and named control profiles appear as `input.profiles.ID.*` once the settings file holds them. Which models and which profiles exist depends on what the player has made and which pads the player has connected over time. `zcfg_file_keys(path, prefix, key, user)` reads the settings file before it is loaded and calls `key` for each key with a value that begins with `prefix`, in file order. The input code registers the options of every profile and model it finds that way, and only then is the file loaded, so the values of those options are not skipped as unknown.
+Most options are known when the program starts. A few become known only later. The input settings keep one profile per gamepad model inside each control profile, under keys such as `input.profiles.default.model.pad-045e-028e.bindings`, and named control profiles appear as `input.profiles.ID.*` once the settings file holds them. Which models and which profiles exist depends on what the player has made and which pads the player has connected over time. `zcfg_file_keys(path, prefix, key, user)` reads the settings file before it is loaded and calls `key` for each key with a value that begins with `prefix`, in file order. The input code registers the options of every profile and model it finds that way, and only then is the file loaded, so the values of those options are not skipped as unknown.
 
 A key that a later version replaced can stay registered without a description, so that its value is still read and moved. The input settings do this for the keys of the first single set of profiles (`input.profile.*`, moved into the default control profile once) and for `input.fast_forward.key` and `input.fast_forward.pad`. `input.program.fast_forward` holds the sources of the fast forward, written as `key:Tab pad:misc1 pad:touchpad`; combinations are `key:LeftShift&key:Tab`. When either older key had been changed and the new option is still at its default, the two texts are joined into it once and the older keys are reset, so the file keeps one format. The speed settings are `speed.fast_forward.factor`, `speed.fast_forward.mode`, `speed.fast_forward.indicator` and `speed.battle` ([Running the program](../guide/running.md#fast-forward-and-battle-speed)).
 
@@ -50,11 +50,11 @@ A model connected for the first time while the program runs gets its options reg
 
 ## Values for this run only
 
-Settings given on the command line are for one run. A user who starts the program once with `--set video.scale=integer` to try something should not find that value in the settings file afterwards. The registry supports this directly.
+Settings given on the command line are for one run. A user who starts the program once with `--set video.scale=integer` to try something should not find that value in the settings file afterwards. The registry supports this.
 
 `zcfg_hold_for_run(o, saved_text)` marks the present value as one for this run only. Until the option's value changes again, `zcfg_save` writes `saved_text`, the value from before, in its place. The text is parsed as `zcfg_set_from_text` parses it, and a text the option does not take returns `Z_ERROR_FORMAT` or `Z_ERROR_RANGE` and holds nothing. `zcfg_held_for_run` tells whether a hold is active.
 
-A change made during the run ends the hold. That rule decides a case that could otherwise surprise the user: they start with a command line setting, then change the same option on the settings page. The change is a deliberate choice made in the program, so it is saved. The session applies its command line settings and holds them in `display_apply_overrides` (`app/display.cpp`), and puts back the values that are still held when the session ends.
+A change made during the run ends the hold. That rule covers a case that could otherwise surprise the user: they start with a command line setting, then change the same option on the settings page. The change is a deliberate choice made in the program, so it is saved. The session applies its command line settings and holds them in `display_apply_overrides` (`app/display.cpp`), and puts back the values that are still held when the session ends.
 
 ## The settings file
 
@@ -72,7 +72,7 @@ The settings file is `settings.toml` in the user's config folder (`ZP_PATH_CONFI
 - An option with a description is always listed. A blank line and the description as `#` comment lines of at most about 96 columns come first. For an enum the comment ends with its choices ("One of: fit, integer, square-pixels, stretch."), for an integer with its range ("From 1 to 8."). An option at its default is then written as a comment (`# key = default`).
 - Values are TOML: `true` and `false`, integers, enum names and strings as basic strings with escapes, floats with up to nine significant digits and always with a fraction or an exponent.
 
-Writing a default as a comment is the important choice. The user sees every described option, its choices and its default in one file, yet an option they never touched is not pinned to today's default. When a later version changes a default, the file follows it.
+Writing a default as a comment lets the user see every described option, its choices and its default in one file, while an option they never touched is not pinned to today's default. When a later version changes a default, the file follows it.
 
 The file is written to `PATH.tmp` first and then renamed over `PATH`, so a failed write keeps the old file whole. A registry where every option is at its default and none has a description gives an empty file.
 

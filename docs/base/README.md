@@ -80,7 +80,7 @@ The thread names are set with `zp_thread_set_name`. On Linux they show in proces
 
 A game module is a set of libraries, one per unit of the game (the main program, each code overlay, the sound driver), plus a small port layer that implements the descriptor `ZGameModule` from `zohar/zgame.h`. The descriptor names the game, its discs and its main pack, registers its settings and controls, and supplies the `run` function and a few optional hooks. When the program calls `run`, it passes a `ZGameRunArgs` with the mounted file system, the settings registry, the render context, the debug panels, the turn function and the run's arguments. Everything else the game needs it reaches through the base's headers: memory, threads and the clock, input, audio, movies, saves and the disc.
 
-[The game module interface](game-module.md) describes the contract in detail and says plainly which parts of it are shaped by Episode I alone.
+[The game module interface](game-module.md) describes the contract in detail and says which parts of it are shaped by Episode I alone.
 
 ## The pages of the base
 

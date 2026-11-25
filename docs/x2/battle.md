@@ -1,6 +1,6 @@
 # Battle
 
-A battle in Episode II is a program of its own inside the play session: overlay 1 holds its loop, its units, its commands, its interface and its effects. The field starts it when an encounter begins and takes control back when it ends. This page follows a battle from its start to its end, explains how a unit's turn runs, and says what the module adds around it.
+A battle in Episode II is a program of its own inside the play session: overlay 1 holds its loop, its units, its commands, its interface and its effects. The field starts it when an encounter begins and takes control back when it ends.
 
 The battle code is game code of Episode II in `games/x2/src/ov01`. Its interface to the rest of the game is a few functions of the main program and the script machine, which also lives in overlay 1 ([the script machine](script-machine.md)).
 
@@ -8,7 +8,7 @@ The battle code is game code of Episode II in `games/x2/src/ov01`. Its interface
 
 ## How a battle starts
 
-The field decides that a battle starts by setting `encounterReaction` of the game work, with `encounterRecord`, `encounterTarget` and `encounterFlags` that name the enemy group and how it was met. The field loop saves its state and calls `x2_ov01SceneEnter` ([field](field.md#from-the-field-into-a-battle-and-back)). That function turns culling off, initialises the scene and starts the step chain. The scene loop, `x2_ov01SceneLoop`, then runs until the scene is done.
+The field starts a battle by setting `encounterReaction` of the game work, with `encounterRecord`, `encounterTarget` and `encounterFlags` that name the enemy group and how it was met. The field loop saves its state and calls `x2_ov01SceneEnter` ([field](field.md#from-the-field-into-a-battle-and-back)). That function turns culling off, initialises the scene and starts the step chain. The scene loop, `x2_ov01SceneLoop`, then runs until the scene is done.
 
 ### The step chain
 

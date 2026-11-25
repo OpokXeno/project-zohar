@@ -82,7 +82,7 @@ A hidden run without `--step` still runs at the real pace of the game.
 
 ## Checking that step runs repeat
 
-The check of [the step determinism check](checks.md#the-step-determinism-check) runs each scene alone and then two copies at once beside a busy real-time copy of the program, and compares every picture hash. It exits with 1 on any difference.
+[The step determinism check](checks.md#the-step-determinism-check) runs each scene alone and then two copies at once beside a busy real-time copy of the program, and compares every picture hash. It exits with 1 on any difference.
 
 ## The step mode
 
@@ -175,7 +175,7 @@ state-hash frames=<drawn> logic-frames=<logic> picture=<hash> memory=<hash> memo
 
 `frames` counts the pictures the renderer drew and `logic-frames` the logic frames of the frame clock. `picture` is the XXH3 hash of the RGBA bytes of the last game picture. It reads the game's own target, never a render view, the world drawing or the debug panels, so the debug tools do not change it. It does depend on the internal resolution, so two runs compared by it must use the same `video.resolution`. `memory` is a hash of every committed byte of the game's memory range, and `memory-bytes` is how many bytes that is.
 
-The memory hash solves a specific problem. The game's memory holds, beside the game's own data, records of the program that contain host pointers, and their values change from run to run because the system places the program's memory at random addresses. Before hashing, every aligned 8-byte word that points into the game's range is replaced by a tag and its offset in the range, and every word that looks like a pointer elsewhere by a constant. The range itself and the game's text tables are also placed at the same addresses in every run, because records that reuse memory without clearing it keep fragments of such addresses in bytes they do not overwrite, and no tag can find a fragment. The result is that two runs of one recording in the step mode on one build print the same line.
+The game's memory holds, beside the game's own data, records of the program that contain host pointers, and their values change from run to run because the system places the program's memory at random addresses. Before hashing, every aligned 8-byte word that points into the game's range is replaced by a tag and its offset in the range, and every word that looks like a pointer elsewhere by a constant. The range itself and the game's text tables are also placed at the same addresses in every run, because records that reuse memory without clearing it keep fragments of such addresses in bytes they do not overwrite, and no tag can find a fragment. The result is that two runs of one recording in the step mode on one build print the same line.
 
 ## The run report
 
@@ -200,7 +200,7 @@ The report has members that every game has, written by the base (`base/infra/dbg
 
 A game adds members of its own through *section writers* (`zreport_add_section`), which the base calls after its first members and before its lists. A game may also name a *phase*, a part of its play that the report counts apart: while the phase is active, each message also counts in `<phase>_count` and each stand-in call in `<phase>_calls`. Episode I adds its section and a `battle` phase, and keeps log lines that contain "not ported" among the messages although they are below the warning level. The members of its section are described in [Automated runs of Episode I](../x1/automated-runs.md).
 
-The report decides nothing by itself. It is the input of tools that do: a sweep reads the report of each run and calls a run a fault when, for example, it shows assertion reports, script faults or graphics errors.
+The report judges nothing by itself. A sweep reads the report of each run and calls a run a fault when, for example, it shows assertion reports, script faults or graphics errors.
 
 ## Debug actions and logs in a run
 
@@ -216,4 +216,4 @@ For Episode I the arguments start the session in a scene instead of the title, s
 
 ## Checking a change by replaying a recording
 
-The step mode, a recording and the state hash together give a check of a change that needs no picture of the original: replay a recording of a played stretch of the game on the build before the change and on the build after it, and compare the hash lines. When the change was meant to leave the game's behaviour alone (a rewrite of a renderer path, a cleanup of the base), the lines must be equal. When it was meant to change behaviour, the place where the pictures first differ shows where it did. Recordings hold input for one game's data and are kept outside the repository. [Automated checks](checks.md) describes how such checks fit with the other checks of the project.
+The step mode, a recording and the state hash together give a check of a change that needs no picture of the original: replay a recording of a played stretch of the game on the build before the change and on the build after it, and compare the hash lines. When the change was meant to leave the game's behaviour alone (a rewrite of a renderer path, a cleanup of the base), the lines must be equal. When it was meant to change behaviour, the first picture that differs shows where it did. Recordings hold input for one game's data and are kept outside the repository. [Automated checks](checks.md) describes how such checks fit with the other checks of the project.

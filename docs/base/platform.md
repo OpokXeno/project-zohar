@@ -97,7 +97,7 @@ Gamepads are opened as they appear and closed as they go. `zp_gamepad_model(devi
 
 `zp_time_ns` returns monotonic nanoseconds and may be called from any thread. It is the time base of the frame clock, the pacer, the statistics and the watchdog.
 
-`zp_sleep_until_ns(t)` sleeps until the monotonic time `t`. It sleeps in the kernel until half a millisecond before `t`, then uses SDL3's precise delay for the rest. Kernel sleeps can wake late by a fraction of a millisecond, which at 59.94 fields per second would be visible as uneven frames. Spinning for the whole wait would burn a processor core, which a machine with two cores cannot spare while the game, the render thread and the audio thread run. Half a millisecond of precise waiting at the end is the compromise. The frame clock and the pacer both sleep this way.
+`zp_sleep_until_ns(t)` sleeps until the monotonic time `t`. It sleeps in the kernel until half a millisecond before `t`, then uses SDL3's precise delay for the rest. Kernel sleeps can wake late by a fraction of a millisecond, which at 59.94 fields per second would be visible as uneven frames. Spinning for the whole wait would burn a processor core, which a machine with two cores cannot spare while the game, the render thread and the audio thread run. The frame clock and the pacer both sleep this way.
 
 `zp_wall_clock(out)` gives the local date and time, with the weekday (0 for Sunday). Games read it for their play time and for anything they seed from the date. `zp_wall_clock_fix(at)` makes `zp_wall_clock` return a given date from then on, and null gives the system's clock back. A deterministic run fixes the date at its start and moves it on by the time the frames have lasted, so the game sees the same dates in every run (`step_date` in `app/session.cpp`, see [automated runs](../guide/automated-runs.md)). `zp_time_ns` is never fixed, so deterministic code must use the frame clock's step time instead ([runtime](runtime.md)).
 
@@ -111,7 +111,7 @@ Gamepads are opened as they appear and closed as they go. `zp_gamepad_model(devi
 
 ## Pacing
 
-A pacer releases events at an exact period. The render thread's frame limiter uses one to present at most one picture per display field ([rendering](render.md)). The design problem it solves is drift. A loop that sleeps for one period after each event slowly falls behind, because every wake-up is a little late and every period rounded. Over ten minutes at 59.94 per second those errors add up to frames.
+A pacer releases events at an exact period. The render thread's frame limiter uses one to present at most one picture per display field ([rendering](render.md)). A loop that sleeps for one period after each event drifts: it falls behind slowly, because every wake-up is a little late and every period rounded. Over ten minutes at 59.94 per second those errors add up to frames.
 
 `ZpPacer` takes its period as a fraction of nanoseconds, `period_num / period_den`, so that a rate such as 60000/1001 per second is kept exactly. Event k is due at `anchor + k * period`, computed from the anchor and the count, never by adding periods one after another. Rounding errors and late wake-ups therefore never accumulate: each due time is exact, however long the program runs.
 

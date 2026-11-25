@@ -2,7 +2,7 @@
 
 Project Zohar builds with CMake and Ninja, and Clang compiles the game code. One configure step fetches every third-party component at a pinned version, so a fresh clone builds without anything installed beyond the compilers, the build tools and, on Linux, the system's development headers. The build makes the base libraries, the libraries of each game module, the program `zohar`, the converter and the other tools, the project data pack of each game, and the tests. A separate target packs a release archive.
 
-This guide says what the build needs, which presets exist, what is fetched and from where, how to add the movie decoding library, what differs per platform, and how a release archive is made. [Automated checks](checks.md) covers the tests that the build registers. [Running the program](running.md) starts where this page ends.
+[Automated checks](checks.md) covers the tests that the build registers. [Running the program](running.md) starts where this page ends.
 
 [← Back to the index](../README.md)
 

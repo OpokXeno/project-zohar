@@ -64,7 +64,7 @@ flowchart LR
 
 Platform events arrive through `zi_handle_event` on the main thread (the event types come from the platform layer, see [Window, events, time and pacing](platform.md)). They only update the device picture: which keys and mouse buttons are held, how many wheel turns happened since the last latch, and for each gamepad its held buttons and axis values.
 
-Nothing reaches the game until `zi_frame_advance`, which the program calls once per logic frame. It computes each pad from the device picture and stores the result. `zi_pad_poll` returns that latched state until the next latch. This split is what makes the input deterministic. Every read within a frame agrees, however often or from whichever thread the game polls, and the state of a frame depends only on events that arrived before its latch. A replay can then substitute recorded states at exactly the same point.
+Nothing reaches the game until `zi_frame_advance`, which the program calls once per logic frame. It computes each pad from the device picture and stores the result. `zi_pad_poll` returns that latched state until the next latch. The split makes the input deterministic. Every read within a frame agrees, however often or from whichever thread the game polls, and the state of a frame depends only on events that arrived before its latch. A replay can then substitute recorded states at exactly the same point.
 
 ### Computing a pad
 
@@ -76,7 +76,7 @@ For each pad, the module evaluates the keyboard profile when the keyboard drives
 
 The two directions of each stick axis then become one byte: the positive amount minus the negative amount, mapped so that 0 is fully left or up, 128 is rest and 255 is fully right or down. Opposite directions held together cancel out.
 
-Three details keep the behaviour sane on a PC:
+Three details matter on a PC:
 
 - A wheel turn counts as a press for the one logic frame in which it happened, and the turn counter is cleared at every latch. A wheel has no "held" state.
 - When the window loses the focus, every held key and mouse button is released. A key released while another window has the focus never reports its release, and the game would otherwise see it held forever.
@@ -187,7 +187,7 @@ To add a program control: add one line to the table `kProgramControls` in `app/p
 
 The latch is also where recording and replay happen. While a recording runs, every latch appends the two pad states it just computed to a file. During a replay, the latch takes the states from the file instead of from the devices. Live device events still update the device picture, but they never reach the pads. The game cannot tell the difference: it polls the same latched states either way.
 
-This is what makes automated runs possible. Combined with the program's step mode, in which the clock advances by exactly one logic frame per step, a recording reproduces a play session frame for frame. The checks of the project rely on that.
+Automated runs depend on it. With the program's step mode, in which the clock advances by exactly one logic frame per step, a recording reproduces a play session frame for frame. The checks of the project rely on that.
 
 `zi_record_start(path, game_id, rate_millihertz, start_state)` starts a recording and `zi_record_stop` ends it. `zi_replay_start(path)` loads a recording and starts playing it from the next latch. `zi_replay_active`, `zi_record_active`, `zi_frame_count` (frames latched since `zi_init`) and `zi_replay_frames_left` report the state. Only one recording or replay may run at a time: a second start returns `Z_ERROR_BUSY`.
 

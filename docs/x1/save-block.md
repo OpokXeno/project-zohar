@@ -1,8 +1,8 @@
 # The save block
 
-A save of Episode I is one record of 0x163B0 bytes, the save block. The game writes it to a memory card, and the game module writes it into a slot file, exactly as it lies in memory. The sections below are the reference of its layout: every field with its offset, size and meaning, the checksum and version that guard it, and the limits the game applies to the values it stores.
+A save of Episode I is one record of 0x163B0 bytes, the save block. The game writes it to a memory card, and the game module writes it into a slot file, exactly as it lies in memory. This page lists every field with its offset, size and meaning, the checksum and version that guard the block, and the limits the game applies to the values it stores.
 
-The block has one property that matters more than any single field: it holds no addresses and no field the size of a pointer. That is why the same bytes work in a program built for a PC with 64-bit pointers and on the console, and why a save of one loads in the other. The section [Why the block holds no addresses](#why-the-block-holds-no-addresses) explains how that is kept.
+The block holds no addresses and no field the size of a pointer. That is why the same bytes work in a program built for a PC with 64-bit pointers and on the console, and why a save of one loads in the other. The section [Why the block holds no addresses](#why-the-block-holds-no-addresses) explains how that is kept.
 
 [← Back to the index](README.md)
 
@@ -11,8 +11,6 @@ The block has one property that matters more than any single field: it holds no 
 Offsets on this page are from the start of the block. Numbers are little-endian. The types are `u8`, `s8`, `u16`, `s16`, `s32`, `u32`, `u64`, `s64` and `f32`, a clock record of 8 bytes, and `bytes` for a region the game stores without reading it as a field.
 
 The block falls into a few regions. Some are kept in the block all the time while the game runs, so the game reads and writes them in place. Others are copied in from the live game state when the player saves.
-
-The diagram below shows the regions in order, with their offsets.
 
 ```text
 0x00000  header: version, checksum, save counts, game options      kept
@@ -34,7 +32,7 @@ The item boxes and the money have live copies outside the block while the game r
 
 ## Version and checksum
 
-The first 16 bytes guard the rest.
+The first 16 bytes, the version and the checksum, guard the rest.
 
 - **Version** at 0x00, a `u64`. It is 3. The save screen refuses any other value and shows the slot as damaged.
 - **Checksum** at 0x08, a `u64`. It is the sum over every byte of the block of `byte[i] × i + 0x7CA`, where `i` is the byte's offset and the eight bytes of the checksum field count as zero. The sum is 64 bits wide and wraps.

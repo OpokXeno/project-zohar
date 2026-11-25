@@ -37,7 +37,7 @@ A slot's state is one of:
 
 ### Writing without losing a save
 
-A save is the one file a player cannot get back. The store is built so that no failure, whether a full disk, a crash or a power cut in the middle of a write, leaves a slot worse than it was.
+The store is built so that no failure, whether a full disk, a crash or a power cut in the middle of a write, leaves a slot worse than it was.
 
 Slot `n` lives in `slotNNN.zsav` (three digits), with `slotNNN.zsav.bak` as its backup and `slotNNN.zsav.tmp` while a write is in progress. `zsv_slot_write` writes the header and the block to `slotNNN.zsav.tmp`, flushes and closes it, and reads it back. Only a file that reads back valid replaces anything. When the current slot file is whole (valid, or valid for another data set), a second name of it is made (`.bak.tmp`, a hard link, or a copy where the file system has none) and renamed over the backup. Then the temporary file is renamed over the slot file. At every moment of a write, a crash included, the slot file is whole: the old one or the new one. A stale `.tmp` or `.bak.tmp` left by a cut write is ignored and replaced by the next write. A damaged slot file never replaces a good backup, and a failed write leaves the slot as it was.
 
@@ -145,7 +145,7 @@ The program never touches a memory card format while a game runs. Import and exp
 - the launcher's saves screen lists the slots, imports the saves of a card image, folder card, `.psu` or `.max` file into the slots, and exports a slot as a `.psu` file or into a card image.
 - the converter's `zconv saves` commands do the same from the command line, and add `list` (the save folders of a source) and `check` (a card image's consistency walk, or a `.max` file decoded whole with its checksum compared).
 
-Both call the game module's import and export functions, which pick the game's save folders, check each save block, and build the folder to write, including the icon files taken from the game's data pack. How to use them is described in [Data packs and tools](../guide/data-packs-and-tools.md).
+Both call the game module's import and export functions, which pick the game's save folders, check each save block, and build the folder to write. That folder includes the icon files, which come from the game's data pack. How to use them is described in [Data packs and tools](../guide/data-packs-and-tools.md).
 
 ## Things to know before changing it
 
